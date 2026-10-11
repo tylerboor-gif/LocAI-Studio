@@ -1,24 +1,76 @@
+# LocAI .gitignore — v6.8.3.2 reissue security hardening (preparation for a future PRIVATE repository; no remote is
+# configured or contacted). .gitignore only affects UNTRACKED files: it never removes committed files or rewrites
+# history. Every exclusion that existed before this reissue is preserved below (duplicates collapsed, same meaning).
+
+# ── Preserved: Hub self-build, contained execution and local state (DO NOT REMOVE) ────────────────────────────────
+.locai/
 .hub-backups/
 .hub-roots.json
-
+.scratch/
 node_modules/
+node_modules
 dist/
 *.tsbuildinfo
-.env
-.env.local
-.DS_Store
-.locai/
-node_modules/
-dist/
-.DS_Store
-node_modules/
-dist/
-.locai/
-.scratch/
-
-node_modules
-
-node_modules
-
 __pycache__/
 *.pyc
+.DS_Store
+.env
+.env.local
+
+# ── Credentials and secrets ───────────────────────────────────────────────────────────────────────────────────────
+# All .env variants, but keep committed templates (.env.example / .env.sample / .env.template).
+.env.*
+!.env.example
+!.env.sample
+!.env.template
+# Merged into the process environment by scripts/with-app-env.mjs — may hold provider keys.
+.grok/app-env.json
+.grok/*.tmp
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa
+id_rsa.*
+id_ed25519
+id_ed25519.*
+.npmrc
+.netrc
+credentials.json
+service-account*.json
+
+# ── Python virtual environments (dev-local.mjs and the Laya governor resolve these locally) ─────────────────────────
+.venv/
+venv/
+.python-version
+
+# ── Local model weights and inference caches (Hugging Face / MLX / Ollama / ONNX) ───────────────────────────────────
+.cache/
+.huggingface/
+hf_cache/
+.ollama/
+models/**/*.safetensors
+models/**/*.gguf
+models/**/*.bin
+models/**/*.onnx
+models/**/*.npz
+*.gguf
+*.safetensors
+mlx_models/
+
+# ── Machine-specific configuration ───────────────────────────────────────────────────────────────────────────────
+.vscode/settings.json
+.idea/
+*.code-workspace
+.swiftpm/
+.build/
+Thumbs.db
+
+# ── Temporary execution artifacts (root-level only; qualification logs under docs/ are evidence and stay tracked) ───
+/*.log
+npm-debug.log*
+yarn-error.log*
+.vite/
+coverage/
+*.tmp
+*.swp

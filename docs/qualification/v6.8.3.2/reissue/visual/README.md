@@ -12,3 +12,11 @@ Captured with Playwright Chromium (headless, ANGLE/SwiftShader WebGL2) against t
 Test-environment instrumentation (not product code): this sandbox has 1 CPU and a software GPU, so TAI's 4 s first-frame
 watchdog trips before the first frame. With `SLOWGPU=1` the harness extends ONLY that 4000 ms timer inside the test browser
 so real frames can be captured. Owner acceptance on real hardware remains PENDING.
+
+## Mission Control — Independent Batch work in the settings rail
+| file | state | measured |
+|---|---|---|
+| `mc-pinned-batch-open-1440x900.png` | rail pinned, Batch section expanded | rail x ≥ 1128; main area ends 1082 → no overlap with the composer/DAG |
+| `mc-unpinned-rest-1440x900.png` | rail unpinned, at rest | rail off-canvas (x = 1440); main area 916 px wide, unobscured |
+| `mc-unpinned-revealed-1440x900.png` | unpinned, revealed by real pointer hover | the existing overlay rail (with scrim) temporarily covers the right of the workspace while hovered, then slides away — unchanged rail behaviour for every space |
+Collapsed, the section is one row (“Independent Batch work · N eligible models / N in progress”). Harness: `mission-control-harness.py`.
