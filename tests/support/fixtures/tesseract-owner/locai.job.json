@@ -1,0 +1,2145 @@
+{
+  "schemaVersion": 1,
+  "jobId": "job_mv13ag5d_1iri",
+  "acceptance": {
+    "contract": {
+      "schema": 1,
+      "goal": "Build a small, self-contained interactive Tesseract visualization called Tesseract Instrument Mini. Create an offline HTML/CSS/JavaScript application using Canvas2D. Display a rotating projection of a four-dimensional hypercube with 16 vertices and 32 edges. Include Play/Pause and Reset controls. Use no external libraries, CDNs, package installation or network access. Save the complete application as a runnable interactive-web artifact with an index.html entry point. Verify the required files, JavaScript syntax, vertex/edge counts and artifact manifest using LocAI's native deterministic artifact checks (no hosted execution, shell, Node or network). If verification fails, perform a targeted repair and recheck. Record behavioral checks that need unavailable execution as unverified. Deliver the artifact for review inside LocAI, preserving implementation evidence, verification results and spending receipts.",
+      "criteria": [
+        {
+          "id": "ac1",
+          "statement": "index.html exists as the entry point and loads local CSS and JS with no external libraries, CDNs or network requests.",
+          "verification": "Check that index.html references only local style.css and app.js and contains no external URLs.",
+          "required": true,
+          "evidenceKind": "structural",
+          "mechanism": "host-script",
+          "script": [
+            {
+              "op": "assert",
+              "selector": "link[rel=stylesheet][href='style.css']",
+              "property": "count",
+              "expected": "1"
+            },
+            {
+              "op": "assert",
+              "selector": "script[src='app.js']",
+              "property": "count",
+              "expected": "1"
+            },
+            {
+              "op": "assert",
+              "selector": "script[src^='http'], link[href^='http'], script[src^='//'], link[href^='//'], img[src^='http'], iframe[src^='http']",
+              "property": "count",
+              "expected": "0"
+            }
+          ]
+        },
+        {
+          "id": "ac2",
+          "statement": "The app defines 16 vertices and 32 edges, and the counts are shown on the page.",
+          "verification": "Assert the page readout shows 'Vertices: 16, Edges: 32' and window.TESSERACT has vertexCount 16 and edgeCount 32.",
+          "required": true,
+          "evidenceKind": "content",
+          "mechanism": "host-script",
+          "script": [
+            {
+              "op": "wait",
+              "ms": 200
+            },
+            {
+              "op": "assert",
+              "selector": "#counts",
+              "property": "text",
+              "expected": "Vertices: 16, Edges: 32"
+            },
+            {
+              "op": "assert",
+              "selector": "#counts",
+              "property": "count",
+              "expected": "1"
+            }
+          ]
+        },
+        {
+          "id": "ac3",
+          "statement": "A Canvas2D element renders a continuously rotating 4D projection.",
+          "verification": "Assert a canvas exists and its pixels change between frames while playing.",
+          "required": true,
+          "evidenceKind": "behavioral",
+          "mechanism": "host-script",
+          "script": [
+            {
+              "op": "assert",
+              "selector": "canvas",
+              "property": "count",
+              "expected": "1"
+            },
+            {
+              "op": "wait",
+              "ms": 500
+            },
+            {
+              "op": "assert",
+              "selector": "#playPause",
+              "property": "text",
+              "expected": "Pause"
+            },
+            {
+              "op": "wait",
+              "ms": 500
+            },
+            {
+              "op": "assert",
+              "selector": "canvas",
+              "property": "attribute",
+              "attribute": "width",
+              "expected": "600"
+            }
+          ]
+        },
+        {
+          "id": "ac4",
+          "statement": "Play/Pause stops and resumes the rotation, and Reset restores the initial orientation.",
+          "verification": "Click #playPause and #reset and assert canvas changes or stays static accordingly and returns to the initial frame after Reset.",
+          "required": true,
+          "evidenceKind": "behavioral",
+          "mechanism": "host-script",
+          "script": [
+            {
+              "op": "assert",
+              "selector": "#playPause",
+              "property": "text",
+              "expected": "Pause"
+            },
+            {
+              "op": "click",
+              "selector": "#playPause"
+            },
+            {
+              "op": "assert",
+              "selector": "#playPause",
+              "property": "text",
+              "expected": "Play"
+            },
+            {
+              "op": "wait",
+              "ms": 300
+            },
+            {
+              "op": "click",
+              "selector": "#playPause"
+            },
+            {
+              "op": "assert",
+              "selector": "#playPause",
+              "property": "text",
+              "expected": "Pause"
+            },
+            {
+              "op": "wait",
+              "ms": 300
+            },
+            {
+              "op": "click",
+              "selector": "#reset"
+            },
+            {
+              "op": "assert",
+              "selector": "#reset",
+              "property": "count",
+              "expected": "1"
+            },
+            {
+              "op": "assert",
+              "selector": "#counts",
+              "property": "text",
+              "expected": "Vertices: 16, Edges: 32"
+            }
+          ]
+        },
+        {
+          "id": "ac5",
+          "statement": "app.js passes a JavaScript syntax check, and the verification report and manifest record the results of native checks, any repair and recheck, and mark checks needing execution as unverified rather than passed.",
+          "verification": "Reviewer reads the verification report and manifest for syntax, count and manifest results, repair/recheck records and honest unverified labels.",
+          "required": true,
+          "evidenceKind": "quality",
+          "mechanism": "reviewer"
+        }
+      ],
+      "generatedBy": {
+        "provider": "anthropic",
+        "model": "claude-sonnet-5-5",
+        "at": 1791578651450,
+        "artifactSeen": false
+      },
+      "scriptProvenance": {
+        "provider": "anthropic",
+        "model": "claude-sonnet-5-5",
+        "at": 1791578651450,
+        "artifactSeen": false,
+        "verifierOrder": {
+          "count": 4,
+          "fingerprint": "0202939bda9cf89d"
+        }
+      },
+      "approvedAt": 1791578932164,
+      "approvedRevision": 2
+    },
+    "evidence": [
+      {
+        "status": "FAIL",
+        "detail": "step 0: expected element link[rel=stylesheet][href='style.css'] is missing",
+        "observations": [],
+        "runtimeReceipts": [],
+        "criterionId": "ac1",
+        "at": 1791579100576,
+        "artifactFingerprint": "a62f0b19fb8c524bd468a7e8612d6169fdbe7a4be6d3623f68eab98cd4f7c981",
+        "contractFingerprint": "0e590b8f14d21640063f4ebbecddbcdb74a14ebb4ab74b724d9e72308a272e8c",
+        "boundary": "production isolated iframe observer",
+        "artifactRevisions": [
+          {
+            "id": "art_mv1fxkjk_onlv5",
+            "revision": 1,
+            "contentHash": "f3a206f4"
+          }
+        ]
+      },
+      {
+        "status": "FAIL",
+        "detail": "step 2: observed state differs from approved expectation",
+        "observations": [
+          {
+            "step": 1,
+            "observed": "Vertices: 16, Edges: 32"
+          },
+          {
+            "step": 2,
+            "observed": 1
+          }
+        ],
+        "runtimeReceipts": [],
+        "criterionId": "ac2",
+        "at": 1791579100851,
+        "artifactFingerprint": "a62f0b19fb8c524bd468a7e8612d6169fdbe7a4be6d3623f68eab98cd4f7c981",
+        "contractFingerprint": "0e590b8f14d21640063f4ebbecddbcdb74a14ebb4ab74b724d9e72308a272e8c",
+        "boundary": "production isolated iframe observer",
+        "artifactRevisions": [
+          {
+            "id": "art_mv1fxkjk_onlv5",
+            "revision": 1,
+            "contentHash": "f3a206f4"
+          }
+        ]
+      },
+      {
+        "status": "FAIL",
+        "detail": "step 0: observed state differs from approved expectation",
+        "observations": [
+          {
+            "step": 0,
+            "observed": 1
+          }
+        ],
+        "runtimeReceipts": [],
+        "criterionId": "ac3",
+        "at": 1791579100922,
+        "artifactFingerprint": "a62f0b19fb8c524bd468a7e8612d6169fdbe7a4be6d3623f68eab98cd4f7c981",
+        "contractFingerprint": "0e590b8f14d21640063f4ebbecddbcdb74a14ebb4ab74b724d9e72308a272e8c",
+        "boundary": "production isolated iframe observer",
+        "artifactRevisions": [
+          {
+            "id": "art_mv1fxkjk_onlv5",
+            "revision": 1,
+            "contentHash": "f3a206f4"
+          }
+        ]
+      },
+      {
+        "status": "FAIL",
+        "detail": "step 8: observed state differs from approved expectation",
+        "observations": [
+          {
+            "step": 0,
+            "observed": "Pause"
+          },
+          {
+            "step": 2,
+            "observed": "Play"
+          },
+          {
+            "step": 5,
+            "observed": "Pause"
+          },
+          {
+            "step": 8,
+            "observed": 1
+          }
+        ],
+        "runtimeReceipts": [],
+        "criterionId": "ac4",
+        "at": 1791579101600,
+        "artifactFingerprint": "a62f0b19fb8c524bd468a7e8612d6169fdbe7a4be6d3623f68eab98cd4f7c981",
+        "contractFingerprint": "0e590b8f14d21640063f4ebbecddbcdb74a14ebb4ab74b724d9e72308a272e8c",
+        "boundary": "production isolated iframe observer",
+        "artifactRevisions": [
+          {
+            "id": "art_mv1fxkjk_onlv5",
+            "revision": 1,
+            "contentHash": "f3a206f4"
+          }
+        ]
+      },
+      {
+        "status": "FAIL",
+        "detail": "The criterion has two parts. First, app.js must pass a JavaScript syntax check. Second, the report and manifest must record native check results, any repair and recheck, and mark execution-dependent checks as unverified. The artifact meets only part of this. The unverified labelling is honest. The manifest and verification-report.md mark syntax, counts, manifest, and animation/controls as unverified. They state that no native parser or checker was exposed, and they invent no pass flags. They also say that no repair or recheck occurred. The core requirement is not met, because no syntax check was run. The manifest says \"javascriptSyntax: unverified; native parser not exposed\". The report says \"JavaScript syntax: Unverified; no native parser available\". Reading app.js, it looks syntactically",
+        "runtimeReceipts": [],
+        "criterionId": "ac5",
+        "at": 1791579108642,
+        "artifactFingerprint": "a62f0b19fb8c524bd468a7e8612d6169fdbe7a4be6d3623f68eab98cd4f7c981",
+        "contractFingerprint": "0e590b8f14d21640063f4ebbecddbcdb74a14ebb4ab74b724d9e72308a272e8c",
+        "boundary": "production isolated iframe observer",
+        "artifactRevisions": [
+          {
+            "id": "art_mv1fxkjk_onlv5",
+            "revision": 1,
+            "contentHash": "f3a206f4"
+          }
+        ]
+      },
+      {
+        "status": "FAIL",
+        "detail": "step 0: expected element link[rel=stylesheet][href='style.css'] is missing",
+        "observations": [],
+        "runtimeReceipts": [],
+        "criterionId": "ac1",
+        "at": 1791579261097,
+        "artifactFingerprint": "1d48ea3acc72f2cd4bd3abb5ad97f150d082cb8023fc573fc5659d09b7292920",
+        "contractFingerprint": "0e590b8f14d21640063f4ebbecddbcdb74a14ebb4ab74b724d9e72308a272e8c",
+        "boundary": "production isolated iframe observer",
+        "artifactRevisions": [
+          {
+            "id": "art_mv1fxkjk_onlv5",
+            "revision": 2,
+            "contentHash": "8e9292e0"
+          }
+        ]
+      },
+      {
+        "status": "FAIL",
+        "detail": "step 2: observed state differs from approved expectation",
+        "observations": [
+          {
+            "step": 1,
+            "observed": "Vertices: 16, Edges: 32"
+          },
+          {
+            "step": 2,
+            "observed": 1
+          }
+        ],
+        "runtimeReceipts": [],
+        "criterionId": "ac2",
+        "at": 1791579261318,
+        "artifactFingerprint": "1d48ea3acc72f2cd4bd3abb5ad97f150d082cb8023fc573fc5659d09b7292920",
+        "contractFingerprint": "0e590b8f14d21640063f4ebbecddbcdb74a14ebb4ab74b724d9e72308a272e8c",
+        "boundary": "production isolated iframe observer",
+        "artifactRevisions": [
+          {
+            "id": "art_mv1fxkjk_onlv5",
+            "revision": 2,
+            "contentHash": "8e9292e0"
+          }
+        ]
+      },
+      {
+        "status": "FAIL",
+        "detail": "step 0: observed state differs from approved expectation",
+        "observations": [
+          {
+            "step": 0,
+            "observed": 1
+          }
+        ],
+        "runtimeReceipts": [],
+        "criterionId": "ac3",
+        "at": 1791579261339,
+        "artifactFingerprint": "1d48ea3acc72f2cd4bd3abb5ad97f150d082cb8023fc573fc5659d09b7292920",
+        "contractFingerprint": "0e590b8f14d21640063f4ebbecddbcdb74a14ebb4ab74b724d9e72308a272e8c",
+        "boundary": "production isolated iframe observer",
+        "artifactRevisions": [
+          {
+            "id": "art_mv1fxkjk_onlv5",
+            "revision": 2,
+            "contentHash": "8e9292e0"
+          }
+        ]
+      },
+      {
+        "status": "FAIL",
+        "detail": "step 8: observed state differs from approved expectation",
+        "observations": [
+          {
+            "step": 0,
+            "observed": "Pause"
+          },
+          {
+            "step": 2,
+            "observed": "Play"
+          },
+          {
+            "step": 5,
+            "observed": "Pause"
+          },
+          {
+            "step": 8,
+            "observed": 1
+          }
+        ],
+        "runtimeReceipts": [],
+        "criterionId": "ac4",
+        "at": 1791579261997,
+        "artifactFingerprint": "1d48ea3acc72f2cd4bd3abb5ad97f150d082cb8023fc573fc5659d09b7292920",
+        "contractFingerprint": "0e590b8f14d21640063f4ebbecddbcdb74a14ebb4ab74b724d9e72308a272e8c",
+        "boundary": "production isolated iframe observer",
+        "artifactRevisions": [
+          {
+            "id": "art_mv1fxkjk_onlv5",
+            "revision": 2,
+            "contentHash": "8e9292e0"
+          }
+        ]
+      },
+      {
+        "status": "FAIL",
+        "detail": "Criterion ac5 has two parts. First, app.js must pass a JavaScript syntax check. Second, the report and manifest must record the native check results, any repair and recheck, and mark checks needing execution as unverified. The second part is largely met: the manifest and verification-report.md label JS syntax, counts, manifest validation and behavioral checks as \"unverified\". They record the repair (an evidence-only patch) and state that the recheck was not run. They do not claim a pass anywhere. The first part is not met. No native syntax check was run, and the report says so ('JavaScript syntax: Unverified; no native parser available'). The prior ac5 result is recorded as FAIL, and the report says ac5 'must remain incomplete'. Manual reading of app.js suggests it is syntactically valid, ",
+        "runtimeReceipts": [],
+        "criterionId": "ac5",
+        "at": 1791579268835,
+        "artifactFingerprint": "1d48ea3acc72f2cd4bd3abb5ad97f150d082cb8023fc573fc5659d09b7292920",
+        "contractFingerprint": "0e590b8f14d21640063f4ebbecddbcdb74a14ebb4ab74b724d9e72308a272e8c",
+        "boundary": "production isolated iframe observer",
+        "artifactRevisions": [
+          {
+            "id": "art_mv1fxkjk_onlv5",
+            "revision": 2,
+            "contentHash": "8e9292e0"
+          }
+        ]
+      },
+      {
+        "status": "FAIL",
+        "detail": "step 0: expected element link[rel=stylesheet][href='style.css'] is missing",
+        "observations": [],
+        "runtimeReceipts": [],
+        "criterionId": "ac1",
+        "at": 1791579424222,
+        "artifactFingerprint": "00d3d7817c06dfa38fa9483371a622533ae467106d44b9ae0582a4b66fe508a6",
+        "contractFingerprint": "0e590b8f14d21640063f4ebbecddbcdb74a14ebb4ab74b724d9e72308a272e8c",
+        "boundary": "production isolated iframe observer",
+        "artifactRevisions": [
+          {
+            "id": "art_mv1fxkjk_onlv5",
+            "revision": 3,
+            "contentHash": "3526af11"
+          }
+        ]
+      },
+      {
+        "status": "FAIL",
+        "detail": "step 2: observed state differs from approved expectation",
+        "observations": [
+          {
+            "step": 1,
+            "observed": "Vertices: 16, Edges: 32"
+          },
+          {
+            "step": 2,
+            "observed": 1
+          }
+        ],
+        "runtimeReceipts": [],
+        "criterionId": "ac2",
+        "at": 1791579425052,
+        "artifactFingerprint": "00d3d7817c06dfa38fa9483371a622533ae467106d44b9ae0582a4b66fe508a6",
+        "contractFingerprint": "0e590b8f14d21640063f4ebbecddbcdb74a14ebb4ab74b724d9e72308a272e8c",
+        "boundary": "production isolated iframe observer",
+        "artifactRevisions": [
+          {
+            "id": "art_mv1fxkjk_onlv5",
+            "revision": 3,
+            "contentHash": "3526af11"
+          }
+        ]
+      },
+      {
+        "status": "FAIL",
+        "detail": "step 0: observed state differs from approved expectation",
+        "observations": [
+          {
+            "step": 0,
+            "observed": 1
+          }
+        ],
+        "runtimeReceipts": [],
+        "criterionId": "ac3",
+        "at": 1791579425075,
+        "artifactFingerprint": "00d3d7817c06dfa38fa9483371a622533ae467106d44b9ae0582a4b66fe508a6",
+        "contractFingerprint": "0e590b8f14d21640063f4ebbecddbcdb74a14ebb4ab74b724d9e72308a272e8c",
+        "boundary": "production isolated iframe observer",
+        "artifactRevisions": [
+          {
+            "id": "art_mv1fxkjk_onlv5",
+            "revision": 3,
+            "contentHash": "3526af11"
+          }
+        ]
+      },
+      {
+        "status": "FAIL",
+        "detail": "step 8: observed state differs from approved expectation",
+        "observations": [
+          {
+            "step": 0,
+            "observed": "Pause"
+          },
+          {
+            "step": 2,
+            "observed": "Play"
+          },
+          {
+            "step": 5,
+            "observed": "Pause"
+          },
+          {
+            "step": 8,
+            "observed": 1
+          }
+        ],
+        "runtimeReceipts": [],
+        "criterionId": "ac4",
+        "at": 1791579425730,
+        "artifactFingerprint": "00d3d7817c06dfa38fa9483371a622533ae467106d44b9ae0582a4b66fe508a6",
+        "contractFingerprint": "0e590b8f14d21640063f4ebbecddbcdb74a14ebb4ab74b724d9e72308a272e8c",
+        "boundary": "production isolated iframe observer",
+        "artifactRevisions": [
+          {
+            "id": "art_mv1fxkjk_onlv5",
+            "revision": 3,
+            "contentHash": "3526af11"
+          }
+        ]
+      },
+      {
+        "status": "FAIL",
+        "detail": "The criterion has two parts. (1) app.js must pass a JavaScript syntax check. (2) The report and manifest must record native check results, any repair and recheck, and mark checks that need execution as unverified. The second part is mostly met. The verification report and manifest honestly label syntax, counts, manifest validation and behavioral checks as unverified. They record the revision-1 and revision-2 failures and the targeted repair (moving the stylesheet link into body). They also state that the native recheck did not run because no tool was exposed. Nothing is falsely marked as passed. The first part is not met. No native syntax check was ever run. The report says 'JavaScript syntax: Unverified; no native parser available', and the manifest says 'ac5: FAIL: no native JavaScript s",
+        "runtimeReceipts": [],
+        "criterionId": "ac5",
+        "at": 1791579431837,
+        "artifactFingerprint": "00d3d7817c06dfa38fa9483371a622533ae467106d44b9ae0582a4b66fe508a6",
+        "contractFingerprint": "0e590b8f14d21640063f4ebbecddbcdb74a14ebb4ab74b724d9e72308a272e8c",
+        "boundary": "production isolated iframe observer",
+        "artifactRevisions": [
+          {
+            "id": "art_mv1fxkjk_onlv5",
+            "revision": 3,
+            "contentHash": "3526af11"
+          }
+        ]
+      }
+    ]
+  },
+  "economics": {
+    "version": 104,
+    "ceilingUsd": 2,
+    "ceilingMode": "known-usd",
+    "legacyUnresolved": false,
+    "settledKnownUsd": 0.31421089999999996,
+    "activeReservationUsd": 0,
+    "unresolvedExposureUsd": 0,
+    "unresolvedEstimatedUsd": 0,
+    "unresolvedCount": 0,
+    "exposures": [],
+    "requests": [
+      {
+        "operation": "planning",
+        "jobId": "job_mv13ag5d_1iri",
+        "executionRoleId": "r_mv1f6jpg_o4zk",
+        "executionEpoch": 1,
+        "id": "d2603c2f-324f-405a-a062-6042c3ecf1d9",
+        "actionId": "hub-job_mv13ag5d_1iri",
+        "stage": "planning",
+        "provider": "anthropic",
+        "model": "claude-sonnet-5-5",
+        "state": "settled",
+        "reservedUsd": 0,
+        "knownUsd": 0.021782000000000003,
+        "createdAt": 1791577952192,
+        "updatedAt": 1791577962114,
+        "wireFingerprint": "sha256:cc2cb7addc3b9e80480ff10c6e27817ca8f5ae9721e83d118c7f3bffc27ba9fe",
+        "providerRequestId": "req_011CfsJLp5mKQuXNtJZhxvyf",
+        "confidence": "derived",
+        "receiptSource": "Anthropic usage × verified LocAI rate + reported server tool use",
+        "usage": {
+          "inputTokens": 4361,
+          "cachedInputTokens": 0,
+          "cacheWriteTokens": 0,
+          "outputTokens": 1306,
+          "usd": 0.021782000000000003,
+          "confidence": "derived",
+          "source": "Anthropic usage × verified LocAI rate + reported server tool use",
+          "billing": {
+            "modelUsd": 0.021782000000000003,
+            "toolUsd": 0,
+            "pricingConfidence": "derived",
+            "services": [
+              {
+                "authorityId": "anthropic.web_search",
+                "quantity": 0,
+                "usd": 0,
+                "effectiveDate": "2026-10-01"
+              }
+            ],
+            "expectedUsd": 0.646142,
+            "reservedUsd": 0.690368,
+            "aggregateBounded": true,
+            "knownReserveUsd": 0.690368,
+            "releasedReservationUsd": 0.668586,
+            "settledUsd": 0.021782000000000003,
+            "derivedUsd": 0.021782000000000003
+          },
+          "pricingAsOf": "2026-09-08",
+          "economicRequestId": "d2603c2f-324f-405a-a062-6042c3ecf1d9",
+          "provenance": {
+            "jobId": "job_mv13ag5d_1iri",
+            "executionRoleId": "r_mv1f6jpg_o4zk",
+            "executionEpoch": 1
+          },
+          "freshInputTokens": 4361,
+          "cacheHitPercent": 0,
+          "cacheSavedUsd": 0
+        }
+      },
+      {
+        "operation": "verifier",
+        "parentOperation": "planning",
+        "jobId": "job_mv13ag5d_1iri",
+        "executionRoleId": "r_mv1f6jpg_o4zk",
+        "executionEpoch": 1,
+        "id": "9f41b59c-8a0a-43b7-9431-aa37ef2b6d6f",
+        "actionId": "hub-job_mv13ag5d_1iri",
+        "stage": "planning",
+        "provider": "anthropic",
+        "model": "claude-sonnet-5-5",
+        "state": "settled",
+        "reservedUsd": 0,
+        "knownUsd": 0.010794,
+        "createdAt": 1791577966715,
+        "updatedAt": 1791577973722,
+        "wireFingerprint": "sha256:6feae46249a9cd518280da44acc9173f7f00b95cdf7053301b61b8d07401076d",
+        "providerRequestId": "req_011CfsJMsnYWkhucjwnp4PMH",
+        "confidence": "derived",
+        "receiptSource": "Anthropic usage × verified LocAI rate + reported server tool use",
+        "usage": {
+          "inputTokens": 927,
+          "cachedInputTokens": 0,
+          "cacheWriteTokens": 0,
+          "outputTokens": 894,
+          "usd": 0.010794,
+          "confidence": "derived",
+          "source": "Anthropic usage × verified LocAI rate + reported server tool use",
+          "billing": {
+            "modelUsd": 0.010794,
+            "toolUsd": 0,
+            "pricingConfidence": "derived",
+            "services": [
+              {
+                "authorityId": "anthropic.web_search",
+                "quantity": 0,
+                "usd": 0,
+                "effectiveDate": "2026-10-01"
+              }
+            ],
+            "expectedUsd": 0.641428,
+            "reservedUsd": 0.652448,
+            "aggregateBounded": true,
+            "knownReserveUsd": 0.652448,
+            "releasedReservationUsd": 0.6416540000000001,
+            "settledUsd": 0.010794,
+            "derivedUsd": 0.010794
+          },
+          "pricingAsOf": "2026-09-08",
+          "economicRequestId": "9f41b59c-8a0a-43b7-9431-aa37ef2b6d6f",
+          "provenance": {
+            "jobId": "job_mv13ag5d_1iri",
+            "executionRoleId": "r_mv1f6jpg_o4zk",
+            "executionEpoch": 1
+          },
+          "freshInputTokens": 927,
+          "cacheHitPercent": 0,
+          "cacheSavedUsd": 0
+        }
+      },
+      {
+        "operation": "planning",
+        "jobId": "job_mv13ag5d_1iri",
+        "executionRoleId": "r_mv1f6jpg_o4zk",
+        "executionEpoch": 2,
+        "id": "597161a4-9ca1-4560-8c9e-66e36e3eda8a",
+        "actionId": "hub-job_mv13ag5d_1iri",
+        "stage": "planning",
+        "provider": "anthropic",
+        "model": "claude-sonnet-5-5",
+        "state": "settled",
+        "reservedUsd": 0,
+        "knownUsd": 0.028718,
+        "createdAt": 1791578640717,
+        "updatedAt": 1791578651437,
+        "wireFingerprint": "sha256:64a3ed4b94b7fd1707517b3bded4c0caac7055b48de118fe3958e368297d05b9",
+        "providerRequestId": "req_011CfsKDZsRujB7MC5gbEh4e",
+        "confidence": "derived",
+        "receiptSource": "Anthropic usage × verified LocAI rate + reported server tool use",
+        "usage": {
+          "inputTokens": 5934,
+          "cachedInputTokens": 0,
+          "cacheWriteTokens": 0,
+          "outputTokens": 1685,
+          "usd": 0.028718,
+          "confidence": "derived",
+          "source": "Anthropic usage × verified LocAI rate + reported server tool use",
+          "billing": {
+            "modelUsd": 0.028718,
+            "toolUsd": 0,
+            "pricingConfidence": "derived",
+            "services": [
+              {
+                "authorityId": "anthropic.web_search",
+                "quantity": 0,
+                "usd": 0,
+                "effectiveDate": "2026-10-01"
+              }
+            ],
+            "expectedUsd": 0.648408,
+            "reservedUsd": 0.708512,
+            "aggregateBounded": true,
+            "knownReserveUsd": 0.708512,
+            "releasedReservationUsd": 0.679794,
+            "settledUsd": 0.028718,
+            "derivedUsd": 0.028718
+          },
+          "pricingAsOf": "2026-09-08",
+          "economicRequestId": "597161a4-9ca1-4560-8c9e-66e36e3eda8a",
+          "provenance": {
+            "jobId": "job_mv13ag5d_1iri",
+            "executionRoleId": "r_mv1f6jpg_o4zk",
+            "executionEpoch": 2
+          },
+          "freshInputTokens": 5934,
+          "cacheHitPercent": 0,
+          "cacheSavedUsd": 0
+        }
+      },
+      {
+        "operation": "verifier",
+        "parentOperation": "planning",
+        "jobId": "job_mv13ag5d_1iri",
+        "executionRoleId": "r_mv1f6jpg_o4zk",
+        "executionEpoch": 2,
+        "id": "6a6c3c81-1311-42d6-ac8a-6cccb044cb44",
+        "actionId": "hub-job_mv13ag5d_1iri",
+        "stage": "planning",
+        "provider": "anthropic",
+        "model": "claude-sonnet-5-5",
+        "state": "settled",
+        "reservedUsd": 0,
+        "knownUsd": 0.00874,
+        "createdAt": 1791578656805,
+        "updatedAt": 1791578663531,
+        "wireFingerprint": "sha256:2409e7aaae041639606bc58205c32f0ffde6e538da0a07cc3d23facbe15d18fa",
+        "providerRequestId": "req_011CfsKEk7rWcibidHqRgtMQ",
+        "confidence": "derived",
+        "receiptSource": "Anthropic usage × verified LocAI rate + reported server tool use",
+        "usage": {
+          "inputTokens": 1055,
+          "cachedInputTokens": 0,
+          "cacheWriteTokens": 0,
+          "outputTokens": 663,
+          "usd": 0.00874,
+          "confidence": "derived",
+          "source": "Anthropic usage × verified LocAI rate + reported server tool use",
+          "billing": {
+            "modelUsd": 0.00874,
+            "toolUsd": 0,
+            "pricingConfidence": "derived",
+            "services": [
+              {
+                "authorityId": "anthropic.web_search",
+                "quantity": 0,
+                "usd": 0,
+                "effectiveDate": "2026-10-01"
+              }
+            ],
+            "expectedUsd": 0.64161,
+            "reservedUsd": 0.6539,
+            "aggregateBounded": true,
+            "knownReserveUsd": 0.6539,
+            "releasedReservationUsd": 0.6451600000000001,
+            "settledUsd": 0.00874,
+            "derivedUsd": 0.00874
+          },
+          "pricingAsOf": "2026-09-08",
+          "economicRequestId": "6a6c3c81-1311-42d6-ac8a-6cccb044cb44",
+          "provenance": {
+            "jobId": "job_mv13ag5d_1iri",
+            "executionRoleId": "r_mv1f6jpg_o4zk",
+            "executionEpoch": 2
+          },
+          "freshInputTokens": 1055,
+          "cacheHitPercent": 0,
+          "cacheSavedUsd": 0
+        }
+      },
+      {
+        "jobId": "job_mv13ag5d_1iri",
+        "taskId": "t_mv1fog38_0",
+        "attemptId": "wa_mv1fu9st_soii",
+        "logicalRoleId": "r_mv1f6jpg_t7ni",
+        "executionRoleId": "r_mv1f6jpg_t7ni",
+        "executionEpoch": 3,
+        "id": "91e51000-b996-411e-87cc-52eba1d92dba",
+        "actionId": "hub-job_mv13ag5d_1iri",
+        "stage": "worker",
+        "provider": "openai",
+        "model": "gpt-6.1-sol",
+        "state": "settled",
+        "reservedUsd": 0,
+        "knownUsd": 0.009421,
+        "createdAt": 1791578941931,
+        "updatedAt": 1791578947283,
+        "wireFingerprint": "sha256:da14a634587c3fb38d3c9d5ce78acb89d75240337e4ee51996584736344782ae",
+        "providerRequestId": "req_ce9c165a726748568cad18420496ad0d",
+        "confidence": "derived",
+        "receiptSource": "provider usage × verified LocAI rate + completed hosted-tool service fees",
+        "usage": {
+          "inputTokens": 3409,
+          "cachedInputTokens": 0,
+          "cacheWriteTokens": 3406,
+          "serviceTier": "default",
+          "outputTokens": 90,
+          "reasoningTokens": 0,
+          "freshInputTokens": 3,
+          "cacheHitPercent": 0,
+          "cacheSavedUsd": -0.0017030000000000005,
+          "usd": 0.009421,
+          "confidence": "derived",
+          "source": "provider usage × verified LocAI rate + completed hosted-tool service fees",
+          "pricingAsOf": "2026-10-01",
+          "billing": {
+            "modelUsd": 0.009421,
+            "derivedUsd": 0.009421,
+            "toolUsd": 0,
+            "expectedUsd": 1.287162,
+            "reservedUsd": 1.3227725,
+            "aggregateBounded": true,
+            "knownReserveUsd": 1.3227725,
+            "releasedReservationUsd": 1.3133515,
+            "settledUsd": 0.009421,
+            "pricingConfidence": "derived"
+          },
+          "economicRequestId": "91e51000-b996-411e-87cc-52eba1d92dba",
+          "provenance": {
+            "jobId": "job_mv13ag5d_1iri",
+            "taskId": "t_mv1fog38_0",
+            "attemptId": "wa_mv1fu9st_soii",
+            "logicalRoleId": "r_mv1f6jpg_t7ni",
+            "executionRoleId": "r_mv1f6jpg_t7ni",
+            "executionEpoch": 3
+          }
+        }
+      },
+      {
+        "jobId": "job_mv13ag5d_1iri",
+        "taskId": "t_mv1fog38_0",
+        "attemptId": "wa_mv1fu9st_soii",
+        "logicalRoleId": "r_mv1f6jpg_t7ni",
+        "executionRoleId": "r_mv1f6jpg_t7ni",
+        "executionEpoch": 3,
+        "id": "df11cbbb-3d0b-4112-9870-57b5637b7abc",
+        "actionId": "hub-job_mv13ag5d_1iri",
+        "stage": "tool-continuation",
+        "provider": "openai",
+        "model": "gpt-6.1-sol",
+        "state": "settled",
+        "reservedUsd": 0,
+        "knownUsd": 0.0035191,
+        "createdAt": 1791578952399,
+        "updatedAt": 1791578965950,
+        "wireFingerprint": "sha256:c4639a40eadc2be9bd556357b3fa2bf045a7370e656e07efe445323237174195",
+        "providerRequestId": "req_7c126748a32c46b4891a3949c38397ed",
+        "confidence": "derived",
+        "receiptSource": "provider usage × verified LocAI rate + completed hosted-tool service fees",
+        "usage": {
+          "inputTokens": 3850,
+          "cachedInputTokens": 3406,
+          "cacheWriteTokens": 441,
+          "serviceTier": "default",
+          "outputTokens": 207,
+          "reasoningTokens": 63,
+          "freshInputTokens": 3,
+          "cacheHitPercent": 88.46753246753246,
+          "cacheSavedUsd": 0.006250899999999999,
+          "usd": 0.0035191,
+          "confidence": "derived",
+          "source": "provider usage × verified LocAI rate + completed hosted-tool service fees",
+          "pricingAsOf": "2026-10-01",
+          "billing": {
+            "modelUsd": 0.0035191,
+            "derivedUsd": 0.0035191,
+            "toolUsd": 0,
+            "expectedUsd": 1.283684,
+            "reservedUsd": 1.31312,
+            "aggregateBounded": true,
+            "knownReserveUsd": 1.31312,
+            "releasedReservationUsd": 1.3096009,
+            "settledUsd": 0.0035191,
+            "pricingConfidence": "derived"
+          },
+          "economicRequestId": "df11cbbb-3d0b-4112-9870-57b5637b7abc",
+          "provenance": {
+            "jobId": "job_mv13ag5d_1iri",
+            "taskId": "t_mv1fog38_0",
+            "attemptId": "wa_mv1fu9st_soii",
+            "logicalRoleId": "r_mv1f6jpg_t7ni",
+            "executionRoleId": "r_mv1f6jpg_t7ni",
+            "executionEpoch": 3
+          }
+        }
+      },
+      {
+        "jobId": "job_mv13ag5d_1iri",
+        "taskId": "t_mv1fog38_0",
+        "attemptId": "wa_mv1fu9st_soii",
+        "logicalRoleId": "r_mv1f6jpg_t7ni",
+        "executionRoleId": "r_mv1f6jpg_t7ni",
+        "executionEpoch": 3,
+        "id": "6b5e2ee8-88d8-4871-8ea6-aef98fe81fc0",
+        "actionId": "hub-job_mv13ag5d_1iri",
+        "stage": "tool-continuation",
+        "provider": "openai",
+        "model": "gpt-6.1-sol",
+        "state": "settled",
+        "reservedUsd": 0,
+        "knownUsd": 0.0290532,
+        "createdAt": 1791578970477,
+        "updatedAt": 1791579012765,
+        "wireFingerprint": "sha256:315858c257b05fecca5e845afa39ee6add49fc331e83c2c5124cb8875915eec4",
+        "providerRequestId": "req_cde299cda68e40f7a0e6f55e7af15388",
+        "confidence": "derived",
+        "receiptSource": "provider usage × verified LocAI rate + completed hosted-tool service fees",
+        "usage": {
+          "inputTokens": 4663,
+          "cachedInputTokens": 3847,
+          "cacheWriteTokens": 813,
+          "serviceTier": "default",
+          "outputTokens": 2663,
+          "reasoningTokens": 0,
+          "freshInputTokens": 3,
+          "cacheHitPercent": 82.50053613553506,
+          "cacheSavedUsd": 0.006902800000000001,
+          "usd": 0.0290532,
+          "confidence": "derived",
+          "source": "provider usage × verified LocAI rate + completed hosted-tool service fees",
+          "pricingAsOf": "2026-10-01",
+          "billing": {
+            "modelUsd": 0.0290532,
+            "derivedUsd": 0.0290532,
+            "toolUsd": 0,
+            "expectedUsd": 1.283982,
+            "reservedUsd": 1.3161075,
+            "aggregateBounded": true,
+            "knownReserveUsd": 1.3161075,
+            "releasedReservationUsd": 1.2870542999999999,
+            "settledUsd": 0.0290532,
+            "pricingConfidence": "derived"
+          },
+          "economicRequestId": "6b5e2ee8-88d8-4871-8ea6-aef98fe81fc0",
+          "provenance": {
+            "jobId": "job_mv13ag5d_1iri",
+            "taskId": "t_mv1fog38_0",
+            "attemptId": "wa_mv1fu9st_soii",
+            "logicalRoleId": "r_mv1f6jpg_t7ni",
+            "executionRoleId": "r_mv1f6jpg_t7ni",
+            "executionEpoch": 3
+          }
+        }
+      },
+      {
+        "jobId": "job_mv13ag5d_1iri",
+        "taskId": "t_mv1fog38_0",
+        "attemptId": "wa_mv1fu9st_soii",
+        "logicalRoleId": "r_mv1f6jpg_t7ni",
+        "executionRoleId": "r_mv1f6jpg_t7ni",
+        "executionEpoch": 3,
+        "id": "55f012b2-20cc-4aff-86a5-70fab7faeb83",
+        "actionId": "hub-job_mv13ag5d_1iri",
+        "stage": "tool-continuation",
+        "provider": "openai",
+        "model": "gpt-6.1-sol",
+        "state": "settled",
+        "reservedUsd": 0,
+        "knownUsd": 0.0215995,
+        "createdAt": 1791579026428,
+        "updatedAt": 1791579058404,
+        "wireFingerprint": "sha256:7793f0219e3d023391acf29b02b6d91a8c227f56b4afd7f7e41189a7ab635ae5",
+        "providerRequestId": "req_47b0164b679c4950bad45d5df323479b",
+        "confidence": "derived",
+        "receiptSource": "provider usage × verified LocAI rate + completed hosted-tool service fees",
+        "usage": {
+          "inputTokens": 7418,
+          "cachedInputTokens": 4660,
+          "cacheWriteTokens": 2755,
+          "serviceTier": "default",
+          "outputTokens": 1424,
+          "reasoningTokens": 50,
+          "freshInputTokens": 3,
+          "cacheHitPercent": 62.820167160959826,
+          "cacheSavedUsd": 0.0074765000000000005,
+          "usd": 0.0215995,
+          "confidence": "derived",
+          "source": "provider usage × verified LocAI rate + completed hosted-tool service fees",
+          "pricingAsOf": "2026-10-01",
+          "billing": {
+            "modelUsd": 0.0215995,
+            "derivedUsd": 0.0215995,
+            "toolUsd": 0,
+            "expectedUsd": 1.2833160000000001,
+            "reservedUsd": 1.320895,
+            "aggregateBounded": true,
+            "knownReserveUsd": 1.320895,
+            "releasedReservationUsd": 1.2992955,
+            "settledUsd": 0.0215995,
+            "pricingConfidence": "derived"
+          },
+          "economicRequestId": "55f012b2-20cc-4aff-86a5-70fab7faeb83",
+          "provenance": {
+            "jobId": "job_mv13ag5d_1iri",
+            "taskId": "t_mv1fog38_0",
+            "attemptId": "wa_mv1fu9st_soii",
+            "logicalRoleId": "r_mv1f6jpg_t7ni",
+            "executionRoleId": "r_mv1f6jpg_t7ni",
+            "executionEpoch": 3
+          }
+        }
+      },
+      {
+        "jobId": "job_mv13ag5d_1iri",
+        "taskId": "t_mv1fog38_0",
+        "attemptId": "wa_mv1fu9st_soii",
+        "logicalRoleId": "r_mv1f6jpg_t7ni",
+        "executionRoleId": "r_mv1f6jpg_t7ni",
+        "executionEpoch": 3,
+        "id": "ef87c0db-c2e4-4dec-8191-378c6e1fefa8",
+        "actionId": "hub-job_mv13ag5d_1iri",
+        "stage": "tool-continuation",
+        "provider": "openai",
+        "model": "gpt-6.1-sol",
+        "state": "settled",
+        "reservedUsd": 0,
+        "knownUsd": 0.0061325,
+        "createdAt": 1791579071663,
+        "updatedAt": 1791579083523,
+        "wireFingerprint": "sha256:b032865b64e52e38e38bc8b75b95e59ebeda451bac1682a8973deb93c3092d6e",
+        "providerRequestId": "req_79751540f1284fac89150425bd5cd5bb",
+        "confidence": "derived",
+        "receiptSource": "provider usage × verified LocAI rate + completed hosted-tool service fees",
+        "usage": {
+          "inputTokens": 8940,
+          "cachedInputTokens": 7415,
+          "cacheWriteTokens": 1522,
+          "serviceTier": "default",
+          "outputTokens": 158,
+          "reasoningTokens": 0,
+          "freshInputTokens": 3,
+          "cacheHitPercent": 82.94183445190157,
+          "cacheSavedUsd": 0.013327500000000003,
+          "usd": 0.0061325,
+          "confidence": "derived",
+          "source": "provider usage × verified LocAI rate + completed hosted-tool service fees",
+          "pricingAsOf": "2026-10-01",
+          "billing": {
+            "modelUsd": 0.0061325,
+            "derivedUsd": 0.0061325,
+            "toolUsd": 0,
+            "expectedUsd": 1.283338,
+            "reservedUsd": 1.3247875,
+            "aggregateBounded": true,
+            "knownReserveUsd": 1.3247875,
+            "releasedReservationUsd": 1.318655,
+            "settledUsd": 0.0061325,
+            "pricingConfidence": "derived"
+          },
+          "economicRequestId": "ef87c0db-c2e4-4dec-8191-378c6e1fefa8",
+          "provenance": {
+            "jobId": "job_mv13ag5d_1iri",
+            "taskId": "t_mv1fog38_0",
+            "attemptId": "wa_mv1fu9st_soii",
+            "logicalRoleId": "r_mv1f6jpg_t7ni",
+            "executionRoleId": "r_mv1f6jpg_t7ni",
+            "executionEpoch": 3
+          }
+        }
+      },
+      {
+        "jobId": "job_mv13ag5d_1iri",
+        "taskId": "t_mv1fog38_0",
+        "attemptId": "wa_mv1fu9st_soii",
+        "logicalRoleId": "r_mv1f6jpg_t7ni",
+        "executionRoleId": "r_mv1f6jpg_o4zk",
+        "executionEpoch": 3,
+        "id": "955dc8ae-e11c-422d-b719-0c3a3e91bd94",
+        "actionId": "hub-job_mv13ag5d_1iri",
+        "stage": "review",
+        "provider": "anthropic",
+        "model": "claude-sonnet-5-5",
+        "state": "settled",
+        "reservedUsd": 0,
+        "knownUsd": 0.017334,
+        "createdAt": 1791579101621,
+        "updatedAt": 1791579108633,
+        "wireFingerprint": "sha256:0816d2f9f5b92d16a162774c3e20322dc32fe2378b2ba8a836e00ed571a1ea8b",
+        "providerRequestId": "req_011CfsKoYFPXtdEENPGCe1cd",
+        "confidence": "derived",
+        "receiptSource": "Anthropic usage × verified LocAI rate + reported server tool use",
+        "usage": {
+          "inputTokens": 6402,
+          "cachedInputTokens": 0,
+          "cacheWriteTokens": 0,
+          "outputTokens": 453,
+          "usd": 0.017334,
+          "confidence": "derived",
+          "source": "Anthropic usage × verified LocAI rate + reported server tool use",
+          "billing": {
+            "modelUsd": 0.017334,
+            "toolUsd": 0,
+            "pricingConfidence": "derived",
+            "services": [
+              {
+                "authorityId": "anthropic.web_search",
+                "quantity": 0,
+                "usd": 0,
+                "effectiveDate": "2026-10-01"
+              }
+            ],
+            "expectedUsd": 0.016114,
+            "reservedUsd": 0.07396,
+            "aggregateBounded": true,
+            "knownReserveUsd": 0.07396,
+            "releasedReservationUsd": 0.056625999999999996,
+            "settledUsd": 0.017334,
+            "derivedUsd": 0.017334
+          },
+          "pricingAsOf": "2026-09-08",
+          "economicRequestId": "955dc8ae-e11c-422d-b719-0c3a3e91bd94",
+          "provenance": {
+            "jobId": "job_mv13ag5d_1iri",
+            "taskId": "t_mv1fog38_0",
+            "attemptId": "wa_mv1fu9st_soii",
+            "logicalRoleId": "r_mv1f6jpg_t7ni",
+            "executionRoleId": "r_mv1f6jpg_o4zk",
+            "executionEpoch": 3
+          },
+          "freshInputTokens": 6402,
+          "cacheHitPercent": 0,
+          "cacheSavedUsd": 0
+        }
+      },
+      {
+        "jobId": "job_mv13ag5d_1iri",
+        "taskId": "t_repair_mv1fy2zm_hlq",
+        "attemptId": "wa_mv1fy30k_rtgl",
+        "logicalRoleId": "r_mv1f6jpg_t7ni",
+        "executionRoleId": "r_mv1f6jpg_t7ni",
+        "executionEpoch": 3,
+        "id": "ce495f3e-2782-464a-9622-8f7342875192",
+        "actionId": "hub-job_mv13ag5d_1iri",
+        "stage": "worker",
+        "provider": "openai",
+        "model": "gpt-6.1-sol",
+        "state": "settled",
+        "reservedUsd": 0,
+        "knownUsd": 0.0123835,
+        "createdAt": 1791579119738,
+        "updatedAt": 1791579122735,
+        "wireFingerprint": "sha256:d799999ad787c8a5f40ce7ac2ad0765fedb53d144155accde72583bbe9f8f950",
+        "providerRequestId": "req_1cf309e4d0ab41abaff6985f16257d37",
+        "confidence": "derived",
+        "receiptSource": "provider usage × verified LocAI rate + completed hosted-tool service fees",
+        "usage": {
+          "inputTokens": 4706,
+          "cachedInputTokens": 0,
+          "cacheWriteTokens": 4703,
+          "serviceTier": "default",
+          "outputTokens": 62,
+          "reasoningTokens": 0,
+          "freshInputTokens": 3,
+          "cacheHitPercent": 0,
+          "cacheSavedUsd": -0.002351500000000001,
+          "usd": 0.0123835,
+          "confidence": "derived",
+          "source": "provider usage × verified LocAI rate + completed hosted-tool service fees",
+          "pricingAsOf": "2026-10-01",
+          "billing": {
+            "modelUsd": 0.0123835,
+            "derivedUsd": 0.0123835,
+            "toolUsd": 0,
+            "expectedUsd": 1.2894,
+            "reservedUsd": 1.334705,
+            "aggregateBounded": true,
+            "knownReserveUsd": 1.334705,
+            "releasedReservationUsd": 1.3223215,
+            "settledUsd": 0.0123835,
+            "pricingConfidence": "derived"
+          },
+          "economicRequestId": "ce495f3e-2782-464a-9622-8f7342875192",
+          "provenance": {
+            "jobId": "job_mv13ag5d_1iri",
+            "taskId": "t_repair_mv1fy2zm_hlq",
+            "attemptId": "wa_mv1fy30k_rtgl",
+            "logicalRoleId": "r_mv1f6jpg_t7ni",
+            "executionRoleId": "r_mv1f6jpg_t7ni",
+            "executionEpoch": 3
+          }
+        }
+      },
+      {
+        "jobId": "job_mv13ag5d_1iri",
+        "taskId": "t_repair_mv1fy2zm_hlq",
+        "attemptId": "wa_mv1fy30k_rtgl",
+        "logicalRoleId": "r_mv1f6jpg_t7ni",
+        "executionRoleId": "r_mv1f6jpg_t7ni",
+        "executionEpoch": 3,
+        "id": "3be222da-8f34-47ba-9cd6-074ba45e65e4",
+        "actionId": "hub-job_mv13ag5d_1iri",
+        "stage": "tool-continuation",
+        "provider": "openai",
+        "model": "gpt-6.1-sol",
+        "state": "settled",
+        "reservedUsd": 0,
+        "knownUsd": 0.0036213,
+        "createdAt": 1791579125553,
+        "updatedAt": 1791579130616,
+        "wireFingerprint": "sha256:4ccb08face4f04772fbf4969db2a966198299f09136c5808f4be38fbaa813197",
+        "providerRequestId": "req_15cc40e064ba403e80827517c7c3d7e1",
+        "confidence": "derived",
+        "receiptSource": "provider usage × verified LocAI rate + completed hosted-tool service fees",
+        "usage": {
+          "inputTokens": 5076,
+          "cachedInputTokens": 4703,
+          "cacheWriteTokens": 370,
+          "serviceTier": "default",
+          "outputTokens": 222,
+          "reasoningTokens": 0,
+          "freshInputTokens": 3,
+          "cacheHitPercent": 92.65169424743893,
+          "cacheSavedUsd": 0.0087507,
+          "usd": 0.0036213,
+          "confidence": "derived",
+          "source": "provider usage × verified LocAI rate + completed hosted-tool service fees",
+          "pricingAsOf": "2026-10-01",
+          "billing": {
+            "modelUsd": 0.0036213,
+            "derivedUsd": 0.0036213,
+            "toolUsd": 0,
+            "expectedUsd": 1.283582,
+            "reservedUsd": 1.3156825,
+            "aggregateBounded": true,
+            "knownReserveUsd": 1.3156825,
+            "releasedReservationUsd": 1.3120612,
+            "settledUsd": 0.0036213,
+            "pricingConfidence": "derived"
+          },
+          "economicRequestId": "3be222da-8f34-47ba-9cd6-074ba45e65e4",
+          "provenance": {
+            "jobId": "job_mv13ag5d_1iri",
+            "taskId": "t_repair_mv1fy2zm_hlq",
+            "attemptId": "wa_mv1fy30k_rtgl",
+            "logicalRoleId": "r_mv1f6jpg_t7ni",
+            "executionRoleId": "r_mv1f6jpg_t7ni",
+            "executionEpoch": 3
+          }
+        }
+      },
+      {
+        "jobId": "job_mv13ag5d_1iri",
+        "taskId": "t_repair_mv1fy2zm_hlq",
+        "attemptId": "wa_mv1fy30k_rtgl",
+        "logicalRoleId": "r_mv1f6jpg_t7ni",
+        "executionRoleId": "r_mv1f6jpg_t7ni",
+        "executionEpoch": 3,
+        "id": "fc3a31ab-a5a0-4bd9-accb-b98869535aa3",
+        "actionId": "hub-job_mv13ag5d_1iri",
+        "stage": "tool-continuation",
+        "provider": "openai",
+        "model": "gpt-6.1-sol",
+        "state": "settled",
+        "reservedUsd": 0,
+        "knownUsd": 0.0182808,
+        "createdAt": 1791579153411,
+        "updatedAt": 1791579175093,
+        "wireFingerprint": "sha256:7a76e1c5b9dc1c26bc491abedf5eb2a56066b78afc471eb1b09f06a3e6fa7ba3",
+        "providerRequestId": "req_4796efb17c6f4dc9b98075f49bb91b6b",
+        "confidence": "derived",
+        "receiptSource": "provider usage × verified LocAI rate + completed hosted-tool service fees",
+        "usage": {
+          "inputTokens": 8967,
+          "cachedInputTokens": 5073,
+          "cacheWriteTokens": 3891,
+          "serviceTier": "default",
+          "outputTokens": 804,
+          "reasoningTokens": 154,
+          "freshInputTokens": 3,
+          "cacheHitPercent": 56.57410505185681,
+          "cacheSavedUsd": 0.007693200000000001,
+          "usd": 0.0182808,
+          "confidence": "derived",
+          "source": "provider usage × verified LocAI rate + completed hosted-tool service fees",
+          "pricingAsOf": "2026-10-01",
+          "billing": {
+            "modelUsd": 0.0182808,
+            "derivedUsd": 0.0182808,
+            "toolUsd": 0,
+            "expectedUsd": 1.290014,
+            "reservedUsd": 1.3506875,
+            "aggregateBounded": true,
+            "knownReserveUsd": 1.3506875,
+            "releasedReservationUsd": 1.3324067,
+            "settledUsd": 0.0182808,
+            "pricingConfidence": "derived"
+          },
+          "economicRequestId": "fc3a31ab-a5a0-4bd9-accb-b98869535aa3",
+          "provenance": {
+            "jobId": "job_mv13ag5d_1iri",
+            "taskId": "t_repair_mv1fy2zm_hlq",
+            "attemptId": "wa_mv1fy30k_rtgl",
+            "logicalRoleId": "r_mv1f6jpg_t7ni",
+            "executionRoleId": "r_mv1f6jpg_t7ni",
+            "executionEpoch": 3
+          }
+        }
+      },
+      {
+        "jobId": "job_mv13ag5d_1iri",
+        "taskId": "t_repair_mv1fy2zm_hlq",
+        "attemptId": "wa_mv1fy30k_rtgl",
+        "logicalRoleId": "r_mv1f6jpg_t7ni",
+        "executionRoleId": "r_mv1f6jpg_t7ni",
+        "executionEpoch": 3,
+        "id": "4f728689-e4a2-4c40-b819-eb49c8c57dec",
+        "actionId": "hub-job_mv13ag5d_1iri",
+        "stage": "tool-continuation",
+        "provider": "openai",
+        "model": "gpt-6.1-sol",
+        "state": "settled",
+        "reservedUsd": 0,
+        "knownUsd": 0.012089899999999999,
+        "createdAt": 1791579179351,
+        "updatedAt": 1791579203282,
+        "wireFingerprint": "sha256:1d20c6511123be4a7e14ecf0bf94b5523c475dacfade0215f4345f1d779cb0b2",
+        "providerRequestId": "req_5db7f5f919c9445dae8ee4f5ae41d812",
+        "confidence": "derived",
+        "receiptSource": "provider usage × verified LocAI rate + completed hosted-tool service fees",
+        "usage": {
+          "inputTokens": 9806,
+          "cachedInputTokens": 8964,
+          "cacheWriteTokens": 839,
+          "serviceTier": "default",
+          "outputTokens": 909,
+          "reasoningTokens": 0,
+          "freshInputTokens": 3,
+          "cacheHitPercent": 91.41342035488476,
+          "cacheSavedUsd": 0.016612099999999998,
+          "usd": 0.012089899999999999,
+          "confidence": "derived",
+          "source": "provider usage × verified LocAI rate + completed hosted-tool service fees",
+          "pricingAsOf": "2026-10-01",
+          "billing": {
+            "modelUsd": 0.012089899999999999,
+            "derivedUsd": 0.012089899999999999,
+            "toolUsd": 0,
+            "expectedUsd": 1.28319,
+            "reservedUsd": 1.326175,
+            "aggregateBounded": true,
+            "knownReserveUsd": 1.326175,
+            "releasedReservationUsd": 1.3140851,
+            "settledUsd": 0.012089899999999999,
+            "pricingConfidence": "derived"
+          },
+          "economicRequestId": "4f728689-e4a2-4c40-b819-eb49c8c57dec",
+          "provenance": {
+            "jobId": "job_mv13ag5d_1iri",
+            "taskId": "t_repair_mv1fy2zm_hlq",
+            "attemptId": "wa_mv1fy30k_rtgl",
+            "logicalRoleId": "r_mv1f6jpg_t7ni",
+            "executionRoleId": "r_mv1f6jpg_t7ni",
+            "executionEpoch": 3
+          }
+        }
+      },
+      {
+        "jobId": "job_mv13ag5d_1iri",
+        "taskId": "t_repair_mv1fy2zm_hlq",
+        "attemptId": "wa_mv1fy30k_rtgl",
+        "logicalRoleId": "r_mv1f6jpg_t7ni",
+        "executionRoleId": "r_mv1f6jpg_t7ni",
+        "executionEpoch": 3,
+        "id": "67af2b74-4655-4bc2-b3cb-9c12de1bd1a6",
+        "actionId": "hub-job_mv13ag5d_1iri",
+        "stage": "tool-continuation",
+        "provider": "openai",
+        "model": "gpt-6.1-sol",
+        "state": "settled",
+        "reservedUsd": 0,
+        "knownUsd": 0.0054038,
+        "createdAt": 1791579208162,
+        "updatedAt": 1791579217749,
+        "wireFingerprint": "sha256:b559801eea9f270a0ae914aadd1ace2a0671978628372a7b961f9885e617d4ca",
+        "providerRequestId": "req_a39290117862483099e6c9468023b02d",
+        "confidence": "derived",
+        "receiptSource": "provider usage × verified LocAI rate + completed hosted-tool service fees",
+        "usage": {
+          "inputTokens": 10749,
+          "cachedInputTokens": 9803,
+          "cacheWriteTokens": 943,
+          "serviceTier": "default",
+          "outputTokens": 206,
+          "reasoningTokens": 0,
+          "freshInputTokens": 3,
+          "cacheHitPercent": 91.19918131919248,
+          "cacheSavedUsd": 0.0181542,
+          "usd": 0.0054038,
+          "confidence": "derived",
+          "source": "provider usage × verified LocAI rate + completed hosted-tool service fees",
+          "pricingAsOf": "2026-10-01",
+          "billing": {
+            "modelUsd": 0.0054038,
+            "derivedUsd": 0.0054038,
+            "toolUsd": 0,
+            "expectedUsd": 1.28319,
+            "reservedUsd": 1.328535,
+            "aggregateBounded": true,
+            "knownReserveUsd": 1.328535,
+            "releasedReservationUsd": 1.3231312,
+            "settledUsd": 0.0054038,
+            "pricingConfidence": "derived"
+          },
+          "economicRequestId": "67af2b74-4655-4bc2-b3cb-9c12de1bd1a6",
+          "provenance": {
+            "jobId": "job_mv13ag5d_1iri",
+            "taskId": "t_repair_mv1fy2zm_hlq",
+            "attemptId": "wa_mv1fy30k_rtgl",
+            "logicalRoleId": "r_mv1f6jpg_t7ni",
+            "executionRoleId": "r_mv1f6jpg_t7ni",
+            "executionEpoch": 3
+          }
+        }
+      },
+      {
+        "jobId": "job_mv13ag5d_1iri",
+        "taskId": "t_repair_mv1fy2zm_hlq",
+        "attemptId": "wa_mv1fy30k_rtgl",
+        "logicalRoleId": "r_mv1f6jpg_t7ni",
+        "executionRoleId": "r_mv1f6jpg_t7ni",
+        "executionEpoch": 3,
+        "id": "81b34378-5830-4fc9-9b58-b3e8e53035ce",
+        "actionId": "hub-job_mv13ag5d_1iri",
+        "stage": "tool-continuation",
+        "provider": "openai",
+        "model": "gpt-6.1-sol",
+        "state": "settled",
+        "reservedUsd": 0,
+        "knownUsd": 0.004305600000000001,
+        "createdAt": 1791579222405,
+        "updatedAt": 1791579233181,
+        "wireFingerprint": "sha256:aa2273997e93c12dbcb70ad813bf383ceb9aec8b027b5c8ab802a05817c815e3",
+        "providerRequestId": "req_07fa2a3f0d8f42c997a205b39e2edc97",
+        "confidence": "derived",
+        "receiptSource": "provider usage × verified LocAI rate + completed hosted-tool service fees",
+        "usage": {
+          "inputTokens": 10991,
+          "cachedInputTokens": 10746,
+          "cacheWriteTokens": 242,
+          "serviceTier": "default",
+          "outputTokens": 262,
+          "reasoningTokens": 16,
+          "freshInputTokens": 3,
+          "cacheHitPercent": 97.77090346647257,
+          "cacheSavedUsd": 0.0202964,
+          "usd": 0.004305600000000001,
+          "confidence": "derived",
+          "source": "provider usage × verified LocAI rate + completed hosted-tool service fees",
+          "pricingAsOf": "2026-10-01",
+          "billing": {
+            "modelUsd": 0.004305600000000001,
+            "derivedUsd": 0.004305600000000001,
+            "toolUsd": 0,
+            "expectedUsd": 1.28319,
+            "reservedUsd": 1.329135,
+            "aggregateBounded": true,
+            "knownReserveUsd": 1.329135,
+            "releasedReservationUsd": 1.3248294,
+            "settledUsd": 0.004305600000000001,
+            "pricingConfidence": "derived"
+          },
+          "economicRequestId": "81b34378-5830-4fc9-9b58-b3e8e53035ce",
+          "provenance": {
+            "jobId": "job_mv13ag5d_1iri",
+            "taskId": "t_repair_mv1fy2zm_hlq",
+            "attemptId": "wa_mv1fy30k_rtgl",
+            "logicalRoleId": "r_mv1f6jpg_t7ni",
+            "executionRoleId": "r_mv1f6jpg_t7ni",
+            "executionEpoch": 3
+          }
+        }
+      },
+      {
+        "jobId": "job_mv13ag5d_1iri",
+        "taskId": "t_repair_mv1fy2zm_hlq",
+        "attemptId": "wa_mv1fy30k_rtgl",
+        "logicalRoleId": "r_mv1f6jpg_t7ni",
+        "executionRoleId": "r_mv1f6jpg_t7ni",
+        "executionEpoch": 3,
+        "id": "30ae624d-2e49-46bd-86d7-980143ffd1f5",
+        "actionId": "hub-job_mv13ag5d_1iri",
+        "stage": "tool-continuation",
+        "provider": "openai",
+        "model": "gpt-6.1-sol",
+        "state": "settled",
+        "reservedUsd": 0,
+        "knownUsd": 0.0032623,
+        "createdAt": 1791579235830,
+        "updatedAt": 1791579244077,
+        "wireFingerprint": "sha256:d69397cf47aa59801a266b2e73fa0aca848c290da05c2d1ebb02dc2d7e30b33b",
+        "providerRequestId": "req_ebc779095ef34f209f29e196ff683d16",
+        "confidence": "derived",
+        "receiptSource": "provider usage × verified LocAI rate + completed hosted-tool service fees",
+        "usage": {
+          "inputTokens": 11306,
+          "cachedInputTokens": 10988,
+          "cacheWriteTokens": 315,
+          "serviceTier": "default",
+          "outputTokens": 137,
+          "reasoningTokens": 0,
+          "freshInputTokens": 3,
+          "cacheHitPercent": 97.1873341588537,
+          "cacheSavedUsd": 0.0207197,
+          "usd": 0.0032623,
+          "confidence": "derived",
+          "source": "provider usage × verified LocAI rate + completed hosted-tool service fees",
+          "pricingAsOf": "2026-10-01",
+          "billing": {
+            "modelUsd": 0.0032623,
+            "derivedUsd": 0.0032623,
+            "toolUsd": 0,
+            "expectedUsd": 1.283226,
+            "reservedUsd": 1.3300625,
+            "aggregateBounded": true,
+            "knownReserveUsd": 1.3300625,
+            "releasedReservationUsd": 1.3268001999999999,
+            "settledUsd": 0.0032623,
+            "pricingConfidence": "derived"
+          },
+          "economicRequestId": "30ae624d-2e49-46bd-86d7-980143ffd1f5",
+          "provenance": {
+            "jobId": "job_mv13ag5d_1iri",
+            "taskId": "t_repair_mv1fy2zm_hlq",
+            "attemptId": "wa_mv1fy30k_rtgl",
+            "logicalRoleId": "r_mv1f6jpg_t7ni",
+            "executionRoleId": "r_mv1f6jpg_t7ni",
+            "executionEpoch": 3
+          }
+        }
+      },
+      {
+        "jobId": "job_mv13ag5d_1iri",
+        "taskId": "t_repair_mv1fy2zm_hlq",
+        "attemptId": "wa_mv1fy30k_rtgl",
+        "logicalRoleId": "r_mv1f6jpg_t7ni",
+        "executionRoleId": "r_mv1f6jpg_o4zk",
+        "executionEpoch": 3,
+        "id": "9da00f95-4a38-4f4e-8ef5-e12949e6939c",
+        "actionId": "hub-job_mv13ag5d_1iri",
+        "stage": "review",
+        "provider": "anthropic",
+        "model": "claude-sonnet-5-5",
+        "state": "settled",
+        "reservedUsd": 0,
+        "knownUsd": 0.019988,
+        "createdAt": 1791579262021,
+        "updatedAt": 1791579268816,
+        "wireFingerprint": "sha256:c5d8ce1f4361ddae0e071609bdbb07574cdd475b72b1b44a47c866e675965c0d",
+        "providerRequestId": "req_011CfsL1N2K8tdWfKgRnBKtF",
+        "confidence": "derived",
+        "receiptSource": "Anthropic usage × verified LocAI rate + reported server tool use",
+        "usage": {
+          "inputTokens": 8249,
+          "cachedInputTokens": 0,
+          "cacheWriteTokens": 0,
+          "outputTokens": 349,
+          "usd": 0.019988,
+          "confidence": "derived",
+          "source": "Anthropic usage × verified LocAI rate + reported server tool use",
+          "billing": {
+            "modelUsd": 0.019988,
+            "toolUsd": 0,
+            "pricingConfidence": "derived",
+            "services": [
+              {
+                "authorityId": "anthropic.web_search",
+                "quantity": 0,
+                "usd": 0,
+                "effectiveDate": "2026-10-01"
+              }
+            ],
+            "expectedUsd": 0.018644,
+            "reservedUsd": 0.094204,
+            "aggregateBounded": true,
+            "knownReserveUsd": 0.094204,
+            "releasedReservationUsd": 0.074216,
+            "settledUsd": 0.019988,
+            "derivedUsd": 0.019988
+          },
+          "pricingAsOf": "2026-09-08",
+          "economicRequestId": "9da00f95-4a38-4f4e-8ef5-e12949e6939c",
+          "provenance": {
+            "jobId": "job_mv13ag5d_1iri",
+            "taskId": "t_repair_mv1fy2zm_hlq",
+            "attemptId": "wa_mv1fy30k_rtgl",
+            "logicalRoleId": "r_mv1f6jpg_t7ni",
+            "executionRoleId": "r_mv1f6jpg_o4zk",
+            "executionEpoch": 3
+          },
+          "freshInputTokens": 8249,
+          "cacheHitPercent": 0,
+          "cacheSavedUsd": 0
+        }
+      },
+      {
+        "jobId": "job_mv13ag5d_1iri",
+        "taskId": "t_repair_mv1g1j6j_e49",
+        "attemptId": "wa_mv1g1ksz_x157",
+        "logicalRoleId": "r_mv1f6jpg_t7ni",
+        "executionRoleId": "r_mv1f6jpg_t7ni",
+        "executionEpoch": 3,
+        "id": "e3fad763-9eae-49ee-918c-8a4d7c6380d4",
+        "actionId": "hub-job_mv13ag5d_1iri",
+        "stage": "worker",
+        "provider": "openai",
+        "model": "gpt-6.1-sol",
+        "state": "settled",
+        "reservedUsd": 0,
+        "knownUsd": 0.015016,
+        "createdAt": 1791579283399,
+        "updatedAt": 1791579286577,
+        "wireFingerprint": "sha256:1c872fcfb348835d7934bc63f8b86b0217af5cdb3efbbf2797fe587c7e6d6ca5",
+        "providerRequestId": "req_7848372a9d8c455cad144aeb616728b8",
+        "confidence": "derived",
+        "receiptSource": "provider usage × verified LocAI rate + completed hosted-tool service fees",
+        "usage": {
+          "inputTokens": 5759,
+          "cachedInputTokens": 0,
+          "cacheWriteTokens": 5756,
+          "serviceTier": "default",
+          "outputTokens": 62,
+          "reasoningTokens": 0,
+          "freshInputTokens": 3,
+          "cacheHitPercent": 0,
+          "cacheSavedUsd": -0.0028780000000000003,
+          "usd": 0.015016,
+          "confidence": "derived",
+          "source": "provider usage × verified LocAI rate + completed hosted-tool service fees",
+          "pricingAsOf": "2026-10-01",
+          "billing": {
+            "modelUsd": 0.015016,
+            "derivedUsd": 0.015016,
+            "toolUsd": 0,
+            "expectedUsd": 1.29109,
+            "reservedUsd": 1.3437725,
+            "aggregateBounded": true,
+            "knownReserveUsd": 1.3437725,
+            "releasedReservationUsd": 1.3287565000000001,
+            "settledUsd": 0.015016,
+            "pricingConfidence": "derived"
+          },
+          "economicRequestId": "e3fad763-9eae-49ee-918c-8a4d7c6380d4",
+          "provenance": {
+            "jobId": "job_mv13ag5d_1iri",
+            "taskId": "t_repair_mv1g1j6j_e49",
+            "attemptId": "wa_mv1g1ksz_x157",
+            "logicalRoleId": "r_mv1f6jpg_t7ni",
+            "executionRoleId": "r_mv1f6jpg_t7ni",
+            "executionEpoch": 3
+          }
+        }
+      },
+      {
+        "jobId": "job_mv13ag5d_1iri",
+        "taskId": "t_repair_mv1g1j6j_e49",
+        "attemptId": "wa_mv1g1ksz_x157",
+        "logicalRoleId": "r_mv1f6jpg_t7ni",
+        "executionRoleId": "r_mv1f6jpg_t7ni",
+        "executionEpoch": 3,
+        "id": "381d534f-f480-4e8a-92b4-caa528f19f56",
+        "actionId": "hub-job_mv13ag5d_1iri",
+        "stage": "tool-continuation",
+        "provider": "openai",
+        "model": "gpt-6.1-sol",
+        "state": "settled",
+        "reservedUsd": 0,
+        "knownUsd": 0.0033515999999999997,
+        "createdAt": 1791579289434,
+        "updatedAt": 1791579297351,
+        "wireFingerprint": "sha256:b85e6670ef8b90565fea317934f823baba07522d1955d34be92dbe83b37646ec",
+        "providerRequestId": "req_bc4f4a52f05149ea96a3974ce8c0355f",
+        "confidence": "derived",
+        "receiptSource": "provider usage × verified LocAI rate + completed hosted-tool service fees",
+        "usage": {
+          "inputTokens": 6183,
+          "cachedInputTokens": 5756,
+          "cacheWriteTokens": 424,
+          "serviceTier": "default",
+          "outputTokens": 171,
+          "reasoningTokens": 0,
+          "freshInputTokens": 3,
+          "cacheHitPercent": 93.0939673297752,
+          "cacheSavedUsd": 0.0107244,
+          "usd": 0.0033515999999999997,
+          "confidence": "derived",
+          "source": "provider usage × verified LocAI rate + completed hosted-tool service fees",
+          "pricingAsOf": "2026-10-01",
+          "billing": {
+            "modelUsd": 0.0033515999999999997,
+            "derivedUsd": 0.0033515999999999997,
+            "toolUsd": 0,
+            "expectedUsd": 1.283684,
+            "reservedUsd": 1.3188375,
+            "aggregateBounded": true,
+            "knownReserveUsd": 1.3188375,
+            "releasedReservationUsd": 1.3154859,
+            "settledUsd": 0.0033515999999999997,
+            "pricingConfidence": "derived"
+          },
+          "economicRequestId": "381d534f-f480-4e8a-92b4-caa528f19f56",
+          "provenance": {
+            "jobId": "job_mv13ag5d_1iri",
+            "taskId": "t_repair_mv1g1j6j_e49",
+            "attemptId": "wa_mv1g1ksz_x157",
+            "logicalRoleId": "r_mv1f6jpg_t7ni",
+            "executionRoleId": "r_mv1f6jpg_t7ni",
+            "executionEpoch": 3
+          }
+        }
+      },
+      {
+        "jobId": "job_mv13ag5d_1iri",
+        "taskId": "t_repair_mv1g1j6j_e49",
+        "attemptId": "wa_mv1g1ksz_x157",
+        "logicalRoleId": "r_mv1f6jpg_t7ni",
+        "executionRoleId": "r_mv1f6jpg_t7ni",
+        "executionEpoch": 3,
+        "id": "5978090e-cd0b-4e9c-bd73-921a2dd772b3",
+        "actionId": "hub-job_mv13ag5d_1iri",
+        "stage": "tool-continuation",
+        "provider": "openai",
+        "model": "gpt-6.1-sol",
+        "state": "settled",
+        "reservedUsd": 0,
+        "knownUsd": 0.0164815,
+        "createdAt": 1791579324474,
+        "updatedAt": 1791579340960,
+        "wireFingerprint": "sha256:81db2a14bbfabfa4e491352563c5d4365132cbc21fe1bb81aecb3074d600aaaf",
+        "providerRequestId": "req_0ec18222593f445d9b0430d8ccc9cd7d",
+        "confidence": "derived",
+        "receiptSource": "provider usage × verified LocAI rate + completed hosted-tool service fees",
+        "usage": {
+          "inputTokens": 11122,
+          "cachedInputTokens": 6180,
+          "cacheWriteTokens": 4939,
+          "serviceTier": "default",
+          "outputTokens": 351,
+          "reasoningTokens": 159,
+          "freshInputTokens": 3,
+          "cacheHitPercent": 55.565545765150155,
+          "cacheSavedUsd": 0.0092725,
+          "usd": 0.0164815,
+          "confidence": "derived",
+          "source": "provider usage × verified LocAI rate + completed hosted-tool service fees",
+          "pricingAsOf": "2026-10-01",
+          "billing": {
+            "modelUsd": 0.0164815,
+            "derivedUsd": 0.0164815,
+            "toolUsd": 0,
+            "expectedUsd": 1.2924120000000001,
+            "reservedUsd": 1.365575,
+            "aggregateBounded": true,
+            "knownReserveUsd": 1.365575,
+            "releasedReservationUsd": 1.3490935,
+            "settledUsd": 0.0164815,
+            "pricingConfidence": "derived"
+          },
+          "economicRequestId": "5978090e-cd0b-4e9c-bd73-921a2dd772b3",
+          "provenance": {
+            "jobId": "job_mv13ag5d_1iri",
+            "taskId": "t_repair_mv1g1j6j_e49",
+            "attemptId": "wa_mv1g1ksz_x157",
+            "logicalRoleId": "r_mv1f6jpg_t7ni",
+            "executionRoleId": "r_mv1f6jpg_t7ni",
+            "executionEpoch": 3
+          }
+        }
+      },
+      {
+        "jobId": "job_mv13ag5d_1iri",
+        "taskId": "t_repair_mv1g1j6j_e49",
+        "attemptId": "wa_mv1g1ksz_x157",
+        "logicalRoleId": "r_mv1f6jpg_t7ni",
+        "executionRoleId": "r_mv1f6jpg_t7ni",
+        "executionEpoch": 3,
+        "id": "dfd1731e-b707-4dc0-8a15-8f6ab61ce6e6",
+        "actionId": "hub-job_mv13ag5d_1iri",
+        "stage": "tool-continuation",
+        "provider": "openai",
+        "model": "gpt-6.1-sol",
+        "state": "settled",
+        "reservedUsd": 0,
+        "knownUsd": 0.0063279,
+        "createdAt": 1791579345392,
+        "updatedAt": 1791579358252,
+        "wireFingerprint": "sha256:4c7a4503b52f77250391fd5885847acf037c87d5a85e1e98924bca4704259e02",
+        "providerRequestId": "req_880a653d96b0495cbc120686c733330f",
+        "confidence": "derived",
+        "receiptSource": "provider usage × verified LocAI rate + completed hosted-tool service fees",
+        "usage": {
+          "inputTokens": 11506,
+          "cachedInputTokens": 11119,
+          "cacheWriteTokens": 384,
+          "serviceTier": "default",
+          "outputTokens": 425,
+          "reasoningTokens": 20,
+          "freshInputTokens": 3,
+          "cacheHitPercent": 96.63653745871719,
+          "cacheSavedUsd": 0.0209341,
+          "usd": 0.0063279,
+          "confidence": "derived",
+          "source": "provider usage × verified LocAI rate + completed hosted-tool service fees",
+          "pricingAsOf": "2026-10-01",
+          "billing": {
+            "modelUsd": 0.0063279,
+            "derivedUsd": 0.0063279,
+            "toolUsd": 0,
+            "expectedUsd": 1.283184,
+            "reservedUsd": 1.3304,
+            "aggregateBounded": true,
+            "knownReserveUsd": 1.3304,
+            "releasedReservationUsd": 1.3240721,
+            "settledUsd": 0.0063279,
+            "pricingConfidence": "derived"
+          },
+          "economicRequestId": "dfd1731e-b707-4dc0-8a15-8f6ab61ce6e6",
+          "provenance": {
+            "jobId": "job_mv13ag5d_1iri",
+            "taskId": "t_repair_mv1g1j6j_e49",
+            "attemptId": "wa_mv1g1ksz_x157",
+            "logicalRoleId": "r_mv1f6jpg_t7ni",
+            "executionRoleId": "r_mv1f6jpg_t7ni",
+            "executionEpoch": 3
+          }
+        }
+      },
+      {
+        "jobId": "job_mv13ag5d_1iri",
+        "taskId": "t_repair_mv1g1j6j_e49",
+        "attemptId": "wa_mv1g1ksz_x157",
+        "logicalRoleId": "r_mv1f6jpg_t7ni",
+        "executionRoleId": "r_mv1f6jpg_t7ni",
+        "executionEpoch": 3,
+        "id": "e30f14ca-1ee2-42ae-bf26-2a1f01f0f3ba",
+        "actionId": "hub-job_mv13ag5d_1iri",
+        "stage": "tool-continuation",
+        "provider": "openai",
+        "model": "gpt-6.1-sol",
+        "state": "settled",
+        "reservedUsd": 0,
+        "knownUsd": 0.007716300000000001,
+        "createdAt": 1791579362390,
+        "updatedAt": 1791579378924,
+        "wireFingerprint": "sha256:be90c9c6110a4c563b21c43692a57e7fd073e88b21b9ba55613cee7b6ee187a8",
+        "providerRequestId": "req_c863873b47bf455d96f145266c825aff",
+        "confidence": "derived",
+        "receiptSource": "provider usage × verified LocAI rate + completed hosted-tool service fees",
+        "usage": {
+          "inputTokens": 11966,
+          "cachedInputTokens": 11503,
+          "cacheWriteTokens": 460,
+          "serviceTier": "default",
+          "outputTokens": 541,
+          "reasoningTokens": 0,
+          "freshInputTokens": 3,
+          "cacheHitPercent": 96.13070366037105,
+          "cacheSavedUsd": 0.021625699999999998,
+          "usd": 0.007716300000000001,
+          "confidence": "derived",
+          "source": "provider usage × verified LocAI rate + completed hosted-tool service fees",
+          "pricingAsOf": "2026-10-01",
+          "billing": {
+            "modelUsd": 0.007716300000000001,
+            "derivedUsd": 0.007716300000000001,
+            "toolUsd": 0,
+            "expectedUsd": 1.28319,
+            "reservedUsd": 1.331575,
+            "aggregateBounded": true,
+            "knownReserveUsd": 1.331575,
+            "releasedReservationUsd": 1.3238587,
+            "settledUsd": 0.007716300000000001,
+            "pricingConfidence": "derived"
+          },
+          "economicRequestId": "e30f14ca-1ee2-42ae-bf26-2a1f01f0f3ba",
+          "provenance": {
+            "jobId": "job_mv13ag5d_1iri",
+            "taskId": "t_repair_mv1g1j6j_e49",
+            "attemptId": "wa_mv1g1ksz_x157",
+            "logicalRoleId": "r_mv1f6jpg_t7ni",
+            "executionRoleId": "r_mv1f6jpg_t7ni",
+            "executionEpoch": 3
+          }
+        }
+      },
+      {
+        "jobId": "job_mv13ag5d_1iri",
+        "taskId": "t_repair_mv1g1j6j_e49",
+        "attemptId": "wa_mv1g1ksz_x157",
+        "logicalRoleId": "r_mv1f6jpg_t7ni",
+        "executionRoleId": "r_mv1f6jpg_t7ni",
+        "executionEpoch": 3,
+        "id": "6b0d291d-31d4-4f9d-be4c-57f799e6468b",
+        "actionId": "hub-job_mv13ag5d_1iri",
+        "stage": "tool-continuation",
+        "provider": "openai",
+        "model": "gpt-6.1-sol",
+        "state": "settled",
+        "reservedUsd": 0,
+        "knownUsd": 0.0034198,
+        "createdAt": 1791579382835,
+        "updatedAt": 1791579392803,
+        "wireFingerprint": "sha256:2270d06bfead0f25b8464338de3459241924a2830b27eb99d001f0f39fb021c2",
+        "providerRequestId": "req_099b97c6050d4622ab67b4ee58dae216",
+        "confidence": "derived",
+        "receiptSource": "provider usage × verified LocAI rate + completed hosted-tool service fees",
+        "usage": {
+          "inputTokens": 12541,
+          "cachedInputTokens": 11963,
+          "cacheWriteTokens": 575,
+          "serviceTier": "default",
+          "outputTokens": 78,
+          "reasoningTokens": 17,
+          "freshInputTokens": 3,
+          "cacheHitPercent": 95.39111713579459,
+          "cacheSavedUsd": 0.0224422,
+          "usd": 0.0034198,
+          "confidence": "derived",
+          "source": "provider usage × verified LocAI rate + completed hosted-tool service fees",
+          "pricingAsOf": "2026-10-01",
+          "billing": {
+            "modelUsd": 0.0034198,
+            "derivedUsd": 0.0034198,
+            "toolUsd": 0,
+            "expectedUsd": 1.28319,
+            "reservedUsd": 1.333015,
+            "aggregateBounded": true,
+            "knownReserveUsd": 1.333015,
+            "releasedReservationUsd": 1.3295952,
+            "settledUsd": 0.0034198,
+            "pricingConfidence": "derived"
+          },
+          "economicRequestId": "6b0d291d-31d4-4f9d-be4c-57f799e6468b",
+          "provenance": {
+            "jobId": "job_mv13ag5d_1iri",
+            "taskId": "t_repair_mv1g1j6j_e49",
+            "attemptId": "wa_mv1g1ksz_x157",
+            "logicalRoleId": "r_mv1f6jpg_t7ni",
+            "executionRoleId": "r_mv1f6jpg_t7ni",
+            "executionEpoch": 3
+          }
+        }
+      },
+      {
+        "jobId": "job_mv13ag5d_1iri",
+        "taskId": "t_repair_mv1g1j6j_e49",
+        "attemptId": "wa_mv1g1ksz_x157",
+        "logicalRoleId": "r_mv1f6jpg_t7ni",
+        "executionRoleId": "r_mv1f6jpg_t7ni",
+        "executionEpoch": 3,
+        "id": "87e693f6-110c-49c9-88be-5fbc7281c648",
+        "actionId": "hub-job_mv13ag5d_1iri",
+        "stage": "tool-continuation",
+        "provider": "openai",
+        "model": "gpt-6.1-sol",
+        "state": "settled",
+        "reservedUsd": 0,
+        "knownUsd": 0.0030373,
+        "createdAt": 1791579397042,
+        "updatedAt": 1791579407633,
+        "wireFingerprint": "sha256:0fa874e86b9d6d50c1dcd4d1cb1d95c15b6ec86670fe5f99b1b22905df235555",
+        "providerRequestId": "req_6989b7568f0b4034a1ed95f5a2f37fba",
+        "confidence": "derived",
+        "receiptSource": "provider usage × verified LocAI rate + completed hosted-tool service fees",
+        "usage": {
+          "inputTokens": 12672,
+          "cachedInputTokens": 12538,
+          "cacheWriteTokens": 131,
+          "serviceTier": "default",
+          "outputTokens": 145,
+          "reasoningTokens": 0,
+          "freshInputTokens": 3,
+          "cacheHitPercent": 98.9425505050505,
+          "cacheSavedUsd": 0.0237567,
+          "usd": 0.0030373,
+          "confidence": "derived",
+          "source": "provider usage × verified LocAI rate + completed hosted-tool service fees",
+          "pricingAsOf": "2026-10-01",
+          "billing": {
+            "modelUsd": 0.0030373,
+            "derivedUsd": 0.0030373,
+            "toolUsd": 0,
+            "expectedUsd": 1.283236,
+            "reservedUsd": 1.3335375,
+            "aggregateBounded": true,
+            "knownReserveUsd": 1.3335375,
+            "releasedReservationUsd": 1.3305002000000001,
+            "settledUsd": 0.0030373,
+            "pricingConfidence": "derived"
+          },
+          "economicRequestId": "87e693f6-110c-49c9-88be-5fbc7281c648",
+          "provenance": {
+            "jobId": "job_mv13ag5d_1iri",
+            "taskId": "t_repair_mv1g1j6j_e49",
+            "attemptId": "wa_mv1g1ksz_x157",
+            "logicalRoleId": "r_mv1f6jpg_t7ni",
+            "executionRoleId": "r_mv1f6jpg_t7ni",
+            "executionEpoch": 3
+          }
+        }
+      },
+      {
+        "jobId": "job_mv13ag5d_1iri",
+        "taskId": "t_repair_mv1g1j6j_e49",
+        "attemptId": "wa_mv1g1ksz_x157",
+        "logicalRoleId": "r_mv1f6jpg_t7ni",
+        "executionRoleId": "r_mv1f6jpg_o4zk",
+        "executionEpoch": 3,
+        "id": "1e53742a-070e-427a-b021-84c39eb8fd6a",
+        "actionId": "hub-job_mv13ag5d_1iri",
+        "stage": "review",
+        "provider": "anthropic",
+        "model": "claude-sonnet-5-5",
+        "state": "settled",
+        "reservedUsd": 0,
+        "knownUsd": 0.022432,
+        "createdAt": 1791579425757,
+        "updatedAt": 1791579431826,
+        "wireFingerprint": "sha256:7e9fdeff35d335357b4eb4a8cf5072d1c087a97beffa8623b26fe16771a84446",
+        "providerRequestId": "req_011CfsLDS4FPQu75HekWqkr5",
+        "confidence": "derived",
+        "receiptSource": "Anthropic usage × verified LocAI rate + reported server tool use",
+        "usage": {
+          "inputTokens": 9041,
+          "cachedInputTokens": 0,
+          "cacheWriteTokens": 0,
+          "outputTokens": 435,
+          "usd": 0.022432,
+          "confidence": "derived",
+          "source": "Anthropic usage × verified LocAI rate + reported server tool use",
+          "billing": {
+            "modelUsd": 0.022432,
+            "toolUsd": 0,
+            "pricingConfidence": "derived",
+            "services": [
+              {
+                "authorityId": "anthropic.web_search",
+                "quantity": 0,
+                "usd": 0,
+                "effectiveDate": "2026-10-01"
+              }
+            ],
+            "expectedUsd": 0.019838,
+            "reservedUsd": 0.103756,
+            "aggregateBounded": true,
+            "knownReserveUsd": 0.103756,
+            "releasedReservationUsd": 0.08132400000000001,
+            "settledUsd": 0.022432,
+            "derivedUsd": 0.022432
+          },
+          "pricingAsOf": "2026-09-08",
+          "economicRequestId": "1e53742a-070e-427a-b021-84c39eb8fd6a",
+          "provenance": {
+            "jobId": "job_mv13ag5d_1iri",
+            "taskId": "t_repair_mv1g1j6j_e49",
+            "attemptId": "wa_mv1g1ksz_x157",
+            "logicalRoleId": "r_mv1f6jpg_t7ni",
+            "executionRoleId": "r_mv1f6jpg_o4zk",
+            "executionEpoch": 3
+          },
+          "freshInputTokens": 9041,
+          "cacheHitPercent": 0,
+          "cacheSavedUsd": 0
+        }
+      }
+    ],
+    "committedUsd": 0.31421089999999996,
+    "reservedUsd": 0,
+    "remainingUsd": 1.6857891,
+    "blockingUnresolvedCount": 0,
+    "boundedExposureUsd": 0
+  },
+  "appVersion": "6.8.2.2",
+  "artifacts": [
+    {
+      "id": "art_mv1fxkjk_onlv5",
+      "revision": 3,
+      "contentHash": "3526af11"
+    }
+  ],
+  "executionRevisions": [],
+  "lineage": [
+    {
+      "id": "art_mv1fxkjk_onlv5",
+      "kind": "hub-job",
+      "ref": "interactive-web:job:job_mv13ag5d_1iri/art_mv1fxkjk_onlv5",
+      "title": "Build Tesseract app",
+      "createdAt": 1791579089216,
+      "runId": "job_mv13ag5d_1iri",
+      "lineage": {
+        "projectId": "",
+        "jobId": "job_mv13ag5d_1iri",
+        "taskId": "t_mv1fog38_0",
+        "roleId": "r_mv1f6jpg_t7ni",
+        "logicalRoleId": "r_mv1f6jpg_t7ni",
+        "executionRoleId": "r_mv1f6jpg_t7ni",
+        "attemptId": "wa_mv1fu9st_soii",
+        "attempt": 1,
+        "sourceIds": [],
+        "inputArtifactIds": []
+      },
+      "model": "gpt-6.1-sol",
+      "provider": "gpt",
+      "note": "interactive-web · task t_mv1fog38_0 · · · · · · manifest:{\"type\":\"interactive-web\",\"title\":\"Build Tesseract app\",\"entry\":\"index.html\",\"files\":[\"index.html\",\"style.css\",\"app.js\",\"artifact-manifest.json\",\"verification-report.md\",\"spending-receipts.json\"],\"revision\":3,\"contentHash\":\"3526af11\",\"capabilities\":[]} state:fail acceptance:candidate",
+      "updatedAt": 1791579433959
+    }
+  ],
+  "files": [
+    "index.html",
+    "style.css",
+    "app.js",
+    "artifact-manifest.json",
+    "verification-report.md",
+    "spending-receipts.json"
+  ]
+}

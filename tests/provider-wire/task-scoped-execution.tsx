@@ -1,0 +1,30 @@
+import '../support/setup';
+import {strict as assert} from 'node:assert';
+import {ensureJobsLoaded,newJob,setJobs,getJobs,approvePlanRevision,runJob,isJobBusy} from '../../src/utils/hub';
+import {ensureProjectsLoaded,setProjects} from '../../src/utils/projectStore';
+import {makeRunRoundtableSpeaker} from '../../src/utils/senders';
+import {role,connections,until} from '../support/fixtures';
+import {provesAsync,finishEvidenceSuite} from '../support/evidence';
+await ensureJobsLoaded();await ensureProjectsLoaded();setProjects([]);
+await provesAsync({claim:['hub.execution.task_scoped_egress','hub.execution.offline_verification_isolated'],id:'hub679.scheduler_task_contract_on_wire',evidence:['production-callsite','production-behavior','wire-request'],sourceRef:'Actual runJob → runHubWorkerTurn → shared sender → executeBinding → Managed Agent environment/session wire (Node fetch fixture)'},async()=>{
+ const j=newJob('Task isolation','','Build then verify offline',{output:'job',reviewPolicy:'off',reviewGate:false,allowUnknownSpend:true,execution:{environmentId:'auto',allowUnknownCost:true}} as never);j.roles=[role('build','anthropic','claude-sonnet-5-5'),role('verify','anthropic','claude-sonnet-5-5',{canWrite:false})];
+ j.tasks=[{id:'a',title:'Build dependency',detail:'Build',roleId:'build',status:'todo',dependsOn:[],createdBy:'you',order:0,spendUsd:0,executionRequirements:{node:true,packageInstall:true,filesystemRead:true}},{id:'b',title:'Verify offline',detail:'Check results',roleId:'verify',status:'todo',dependsOn:['a'],createdBy:'you',order:1,spendUsd:0,executionRequirements:{node:true,shell:true,filesystemRead:true,network:'none'}}];j.status='planned';setJobs([j]);assert.equal(approvePlanRevision(j.id),true);
+ const calls:Array<{url:string;body:any}>=[];let agents=0,envs=0,sessions=0,sent=0;const json=(v:unknown)=>new Response(JSON.stringify(v),{headers:{'Content-Type':'application/json'}});
+ globalThis.fetch=async(input,init)=>{const url=String(input),body=typeof init?.body==='string'?JSON.parse(init.body):undefined;calls.push({url,body});
+ if(url.endsWith('/agents'))return json({id:'agent'+(++agents)});
+ if(url.endsWith('/environments'))return json({id:'environment'+(++envs)});
+ if(url.endsWith('/sessions'))return json({id:'session'+(++sessions)});
+ if(url.endsWith('/events')&&init?.method==='POST')return json({data:[{id:'sent'+(++sent)}]});
+ if(url.includes('/events?'))return json({data:[{id:'sent'+sent,type:'user.message',processed_at:'2026-10-05T10:00:00Z'},{type:'session.status_idle',processed_at:'2026-10-05T10:00:01Z',stop_reason:'end_turn'},{type:'agent.message',content:[{type:'text',text:'Verified'}]}]});
+ if(/\/environment\d$/.test(url))return json({status:'active'});
+ if(/\/session\d$/.test(url))return json({status:'idle',usage:{list_cost:{currency:'USD',amount:'1'},input_tokens:20,output_tokens:4,active_seconds:1}});
+ if(url.includes('/files?scope_id'))return json({data:[],has_more:false});
+ throw new Error('Unexpected production request fixture '+url);
+ };
+ const runTurn=makeRunRoundtableSpeaker({apiKey:'',openaiKey:'',claudeKey:'fixture',geminiKey:'',kimiKey:'',deepseekKey:'',zaiKey:'',alibabaKey:'',alibabaApiBase:'',mcpServers:[],pendingToolCalls:{current:[]},xaiPriceFor:()=>null});
+ await runJob({runTurn,onSpend:()=>{},getConnections:()=>connections},j.id);await until(()=>!isJobBusy(j.id),'task scheduler completion',10000);
+ const environments=calls.filter(c=>c.url.endsWith('/environments'));assert.equal(environments.length,2);assert.deepEqual(environments[0].body.config.networking,{type:'limited',allowed_hosts:['registry.npmjs.org']});assert.deepEqual(environments[1].body.config.networking,{type:'limited',allowed_hosts:[]});
+ const wires=calls.filter(c=>c.url.endsWith('/sessions'));assert.equal(wires.length,2);assert.notEqual(wires[0].body.environment_id,wires[1].body.environment_id);assert.equal(getJobs()[0].tasks.filter(t=>t.status==='done').length,2);assert.ok(calls.every(c=>!c.url.includes('http')));
+});
+finishEvidenceSuite('Hub real task-scoped execution wire');
+

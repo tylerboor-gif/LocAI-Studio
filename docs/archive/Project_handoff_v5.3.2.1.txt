@@ -1,0 +1,264 @@
+LocAI STUDIO — PROJECT HANDOFF v5.3.2.1
+Built 4 Sep 2026. Base: v5.3.2. Plan: docs/Build_Plan_v5.3.2.1.md.
+
+═══════════════════════════════════════════════════════════════════════════════
+0. NOT VERIFIED — FIRST, NOT A FOOTNOTE
+═══════════════════════════════════════════════════════════════════════════════
+NO LIVE PROVIDER CALL. No keys in the build environment. `npx tsc -b` exit 0
+after every gate, `npx vite build` succeeds, `check-version` passes at 5.3.2.1.
+
+TWO THINGS ARE INSTRUMENTS, NOT FIXES, and they are labelled as such:
+  · The Anthropic credit refusal (§6). The cause is on Anthropic's side; what
+    this build adds is enough evidence to name which cause.
+  · The memory stamp (§5). The DISPLAY is fixed outright; the underlying stamp
+    failure now reports itself instead of going quiet.
+
+═══════════════════════════════════════════════════════════════════════════════
+1. THE STANDING RULE THIS BUILD WAS ABOUT
+═══════════════════════════════════════════════════════════════════════════════
+Ty: a fix belongs on every surface where the thing it fixes is offered, without
+being asked and without being caught later.
+
+Applied as a method, not a note. Concretely, in this build:
+  · The Gemini schema adapter moved INTO the transport rather than being added
+    at three more call sites (§2).
+  · The rail's app-tools block was EXTRACTED into a shared component rather than
+    copied into Projects (§4).
+  · Release Notes was audited across all eight spaces rather than added to the
+    two Ty named (§4).
+  · Compare's tool snapping was added per pane, all five, not for the one that
+    would have shown the bug (§4).
+  · Tips were generated from the registries rather than written out, so a tool
+    added later appears without an edit (§4).
+
+The test for whether a fix is finished is no longer "does the reported symptom
+stop" — it is "can a future surface make this mistake again". Where the answer is
+still yes, it is written down here.
+
+═══════════════════════════════════════════════════════════════════════════════
+2. THE GEMINI DIALECT — ONE OMISSION, FOUR SURFACES
+═══════════════════════════════════════════════════════════════════════════════
+Ty's error, once per tool:
+  Invalid JSON payload received. Unknown name "additionalProperties" at
+  'tools[0].function_declarations[0].parameters': Cannot find field.
+
+This bug was SOLVED IN v5.2.5. `appTools.ts` carries a full write-up: Google's
+function declarations take a subset of OpenAPI 3.0 and refuse
+`additionalProperties`, which the other four providers require. `geminiSchema()`
+exists to strip it, and there is even a v5.2.5.1 note about the follow-up bug
+that fix introduced.
+
+`geminiSchema()` was called in EXACTLY ONE PLACE — inside `geminiSender`, the
+Gemini chat space. Then I wired Gemini tools onto Projects (v5.3.2), Compare
+(v5.3.2) and the Roundtable (v5.3.1) and carried the capability without the
+adapter it needs. Three surfaces, all sending raw schemas, all 400ing.
+
+FIXED IN THE TRANSPORT. `generateContent` sanitises its own declarations, and the
+call in App.tsx is REMOVED — a redundant second sanitiser is a second place
+someone can later "fix". Every existing caller is now correct and so is the next
+one.
+
+CLOSES: Test 3A, Test 4 (Gemini), Test 7, Test 12.
+
+═══════════════════════════════════════════════════════════════════════════════
+3. EVERY IMAGE CAME FROM xAI
+═══════════════════════════════════════════════════════════════════════════════
+All five Compare panes reported "Image engine: xai (borrowed — this space has
+none)", including xAI's own pane and GPT's, both of which have engines.
+
+`runAppTool` chose the engine from `activeSpace` — the TAB you are on — not from
+the model that asked. In a single-provider space those are the same thing, which
+is why it has looked correct since v5.2.7.3. In Compare and the Roundtable
+`activeSpace` is 'compare' for every pane and every seat, so all five fell
+through to xAI and the Gallery recorded xAI for requests four other models made.
+
+`borrowed` was wrong in the other direction for the same reason: it compared
+against the tab, so xAI's own pane reported itself as borrowing.
+
+FIXED: `runClientTool` already knew who asked — it stamps `provider` on the
+approval and the work-log row — and was passing only `providerName(provider)`,
+which is a LABEL. The raw key now travels alongside it, routing keys on the
+asker, and `borrowed` means "the asker has no engine of its own".
+
+ON THE RELATED QUESTION: GPT and xAI both have HOSTED image tools as well as this
+app's `generate_image`. Which one answers depends on which toggle is on, and a
+hosted tool raises no card because the app is not executing anything. That is why
+Grok never asked and GPT did.
+
+═══════════════════════════════════════════════════════════════════════════════
+4. THE SWEEPS
+═══════════════════════════════════════════════════════════════════════════════
+PROJECTS, ALL FIVE PROVIDERS AT ONCE. `ProjectWorkspace` is one component, so
+this is one edit that lands everywhere — which is the point.
+  · The rail lists THIS APP'S TOOLS. Projects gained them in v5.3.1 and the rail
+    only ever described HOSTED tools, so Ty watched Claude generate an image in a
+    project whose rail said it had none. The block was INLINE in ChatConfigPanel
+    — the exact shape that let Gemini's panel miss it once before — and is now a
+    shared `AppToolsSection` used by both.
+  · Tool flags SNAP on a model change. The v5.2.8.2 work landed in
+    ChatConfigPanel and Projects builds its own rail, so a persisted illegal pair
+    survived a model switch. Gemini's renamed keys go through the same map, so
+    nothing in storage is rewritten.
+  · The token ceiling OPENS AT MAXIMUM. 4,096 was the chat default carried over;
+    Ty asked Claude to read eight documents and the turn ended mid-answer with
+    nothing on screen to say why. Projects is long-form work and the DOLLAR
+    ceiling is the bound that matters.
+  · TIPS PILL, ENTER TO SEND, DRAG AND DROP onto the files pane. The drop
+    listener is on the PANE, not the window: every project surface is keep-alive
+    and mounted at once, so a window listener would land one file on five
+    providers' projects.
+
+TIPS, EVERYWHERE. The pill published `introTips` — the short per-space blurb — so
+it showed four bullets about the provider and nothing about what the tools do or
+which models enforce a shape. `ChatTips` already generates all of that FROM THE
+REGISTRIES. The pill now publishes both, and because ChatTips renders regardless
+of whether a space passes `introTips`, xAI and GPT got their missing pills from
+the same edit. No hand-written tips document, so nothing to drift.
+
+COMPARE. Panes grow to fit their answers — `maxHeight: 520` was capping every
+pane and pushing overflow into a nested scroller, which got worse when v5.3.2
+gave each pane a history to hold. Tool flags snap per pane, all five. The rail's
+work log opens by default: it landed collapsed in v5.3.2 and a collapsed section
+showing a count reads as an absent one, which is what Ty reported. Same in the
+Roundtable rail.
+
+WORK LOG READABILITY. The account page gets its own scroll and rows tall enough
+to be lines of text, scoped to `.wlog-full` so the rail stays deliberately dense.
+
+RELEASE NOTES. Audited across all eight spaces, not the two reported. Kimi and
+Claude were the gaps; the entry count now matches the space count.
+
+GPT-6 ASTRA. Added to the CODE order as well as chat — it was in CHAT_ORDER alone,
+so the Code tab could never offer it. And the GPT account page now carries a MODEL
+CATALOG card: what /v1/models returned, what this build curated into each menu,
+and which known ids the key did not have. "Astra is not available anywhere" was a
+question the app could not answer about itself. Kept permanently, because the next
+model raises the same question.
+
+═══════════════════════════════════════════════════════════════════════════════
+5. THE CLAUDE PROJECTS HANG, AND THE MEMORY STAMP
+═══════════════════════════════════════════════════════════════════════════════
+THE HANG HAS A MECHANISM AND IT IS CIRCULAR. v5.3.2 mounted Projects'
+`ApprovalHost` against the LAST ASSISTANT MESSAGE. That message does not exist
+while the turn raising the card is still in flight — the assistant turn is
+committed after the send resolves, and the send is waiting on the card. So a tool
+request could hang with no host rendered to answer it, and the only way out was a
+reload. That also explains why the exchange vanished afterwards: it had never
+been committed.
+
+FIXED: the host lives at the transcript foot, always mounted, still scoped to
+this space. Projects also gained the Stop treatment Chat got in v5.3.1 — abort,
+stand the page down locally, and cancel anything still waiting, because a card
+nobody will answer is the other half of a hung turn.
+
+THE TOKEN CEILING was the first half of what Ty saw. Both are fixed; they were
+two faults in one report.
+
+MEMORY "LAST BY". The provenance HEADER lives inside the file and is regenerated
+on every write, so it cannot be stale relative to the body. The Account pane now
+uses it as a floor — whichever of the sidecar record and the header is newer
+wins — so the pane can no longer contradict the text directly beneath it.
+The underlying cause is worth knowing: the body write and the stamp are two
+separate IndexedDB operations, and only the FIRST is on the path the caller
+awaits for its result string. A stamp could fail and the model would still report
+success. It now writes a work-log row when that happens, so next time there is a
+reason on screen instead of a mystery.
+
+═══════════════════════════════════════════════════════════════════════════════
+6. THE ANTHROPIC CREDIT REFUSAL — AN INSTRUMENT, NOT A FIX
+═══════════════════════════════════════════════════════════════════════════════
+Ty's key reports "your credit balance is too low" on an account holding $20 of
+purchased credits that have never moved. This build cannot fix that; the cause is
+on Anthropic's side. What it can do is make the cause NAMEABLE.
+
+That sentence is returned for at least six different situations, and from inside
+the app they are indistinguishable:
+  · the organisation really is out of credit
+  · the key belongs to a DIFFERENT organisation than the one holding the credit
+  · the key is scoped to a workspace with no credit grant of its own
+  · a spend limit on the key or the workspace is set to zero
+  · the credits are expired, or of a type this endpoint cannot draw on
+  · the proxy is attaching the wrong Authorization header
+
+`utils/providerDiagnostics.ts` records the whole refusal — status, body,
+`request-id`, model, time — and the Claude account page shows it under "Last
+refused request", with those six causes listed.
+
+WHAT TO DO WITH IT: reproduce the refusal once, then read that card.
+  · `error.type` in the body separates a BILLING refusal from an AUTHENTICATION
+    one. If it is not a billing type, the credits are not the problem.
+  · The `request-id` is the first thing Anthropic support asks for. Nothing in
+    this app had ever captured it.
+  · If `request-id` reads "not returned by the proxy", the refusal may not be
+    reaching Anthropic at all — check the proxy before the account.
+
+Keyed by provider rather than hard-wired to Anthropic: every provider refuses
+eventually and none of them have ever left a trace here.
+
+═══════════════════════════════════════════════════════════════════════════════
+7. FILES TOUCHED
+═══════════════════════════════════════════════════════════════════════════════
+NEW  src/utils/providerDiagnostics.ts        the last refusal, in full
+NEW  src/components/ProviderRefusalCard.tsx  and the account-page readout
+NEW  src/components/CatalogReadoutCard.tsx   why a model is not in the menu
+EDIT gemini.ts            schema sanitised in the transport
+EDIT appTools/App.tsx     redundant sanitiser removed
+EDIT toolBridge.ts        provider KEY travels with the label
+EDIT App.tsx              image engine follows the asker; borrowed fixed
+EDIT openai.ts            Astra on Code; catalog readout
+EDIT ChatConfigPanel.tsx  AppToolsSection extracted
+EDIT ProjectWorkspace.tsx tools rail, snap, tokens, tips, Enter, host at foot, Stop
+EDIT FileContextPanel.tsx drag and drop
+EDIT Compare.tsx          pane growth, per-pane snap, rail log open
+EDIT RoundtableWorkspace  rail log open
+EDIT Chat.tsx             tips publish full guidance
+EDIT MemoryManager.tsx    file header is the floor
+EDIT memoryTool.ts        stamp failure logged; readFileProvenance
+EDIT anthropic.ts         refusal recorded
+EDIT nav.ts               Release Notes x8
+EDIT 14-worklog.css       account log scroll + padding
+EDIT Releases/types/package.json  5.3.2.1
+
+═══════════════════════════════════════════════════════════════════════════════
+8. SMOKE TESTS — 1, 2 AND 3 FIRST
+═══════════════════════════════════════════════════════════════════════════════
+ 1. Gemini, with tools on, in ALL FOUR places: chat, Projects, a Compare pane, a
+    Roundtable seat. Ask for a memory write. No additionalProperties error.
+ 2. Compare: ask all five for an image. Each pane's picture comes from its OWN
+    engine where it has one — Grok from xAI, GPT from GPT Image — and only Claude
+    and Kimi report borrowing.
+ 3. Claude Projects: ask for an image. A card appears at the foot of the
+    transcript and can be answered without reloading. Press Stop mid-turn: it
+    ends at once. Then reload — the exchange is still there.
+ 4. Any project: the rail lists "This app's tools". Switch to a model that cannot
+    host Computer use with it on — it clears itself.
+ 5. Any project: max tokens opens at 32,768. Enter sends. Drag a file onto the
+    files pane.
+ 6. Tips pill on xAI and GPT chat. Open it: tools, structured-output support and
+    effort guidance, not just four provider bullets. Same pill in Projects.
+ 7. Compare: a long answer grows its pane instead of scrolling inside a box.
+ 8. Any account page: the work log scrolls and each row is a readable line.
+ 9. Compare and Roundtable rails: the work log is open, not collapsed.
+10. GPT account: the Model catalog card. If Astra is not listed under "In your
+    menus", it is in "Known to this build, not on your key" — that is a key
+    question, not an app one.
+11. Kimi: write to Core memory, then open the Account memory pane. The "last by"
+    time matches the entry.
+12. Claude: reproduce the credit refusal once, then read "Last refused request"
+    on the Claude account page. Send me the error.type and the request-id.
+13. Kimi and Claude sidebars: Release Notes is there.
+14. Regression: a Roundtable two-seat round; one image filed to the Gallery; a
+    GPT chat tool turn.
+
+═══════════════════════════════════════════════════════════════════════════════
+9. STILL OWED
+═══════════════════════════════════════════════════════════════════════════════
+1. Compare's user-prompt display for multi-round panes — DEFERRED BY TY, to be
+   mocked first. The current per-entry label repeats the question five times
+   across the row and does not scale past two rounds.
+2. apply_patch execution. Registered, gated, wired on the request side, and NOT
+   offered until the stream parser can answer its calls.
+3. The App.tsx seam. Overdue; this build touched it in five places.
+4. Bundle chunking past Releases. Suspense INSIDE each KeepAlive.
+5. Lint: 174 findings counted, unfixed.
+6. Tiered memory, then the Hub.

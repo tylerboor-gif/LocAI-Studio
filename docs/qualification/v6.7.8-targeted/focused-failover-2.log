@@ -1,0 +1,18 @@
+
+══ suite recovery-review — Recovery / review / lifecycle semantics (1 file) ══
+
+━━ tests/recovery-review/cost-aware-failover.ts ━━
+PASS v672.recovery.opt_in_remaining_reservation — production-behavior @ autoReplacement cost-aware policy uses finite reservation, never output-rate alone
+PASS v672.recovery.durable_cost_checkpoint — production-behavior @ existing Hub ledger checkpoint → autoResumeDecision capability/remaining wallet evidence
+FAIL v673.recovery.execution_remaining_job_wallet — execution.cost_aware_composition: No eligible worker has a conservative reservation within the remaining wallet; owner decision required. {"at":1791170348649,"policy":"cost-aware","checkpointAt":1791170348250,"from":{"provider":"gpt","model":"gpt-6-sol"},"remainingUsd":999.81,"candidates":[{"reservationUsd":null,"unknownApproved":false,"aggregateBounded":false,"knownReserveUsd":0,"executionRoleId":"fallback","seat":{"id":"fallback","name":"fallback","icon":"F","kind":"worker","provider":"xai","model":"grok-4.7","canWrite":false,"tools":{},"ceilingUsd":1000,"brief":"Finish existing output","requestedModelConfig":{"maxTokens":1500}},"provider":"xai","model":"grok-4.7","connected":true,"costKnown":true,"costPer1kOut":6}],"continuingReservationUsd":50.19,"spentBefore":0.19}
+
+undefined !== 'xai'
+
+PASS v673.recovery.near_role_boundary_owner_pause — production-behavior @ runJob conservative upcoming execution reservation protects role headroom; no unsafe replacement
+PASS recovery.approved_unknown_candidate — production-callsite+production-behavior @ autoResumeDecision → capability resolver / independent shaped reserves → durable checkpoint
+PASS reissue.functional_optional_and_contained_candidates — production-callsite+production-behavior @ eligibleReplacements → exact task requirements + hubExecutionContract; planApprovalBlockers and dispatch share offline contract
+PASS autonomy.policy_retry_and_holdpoint — production-callsite+production-behavior @ real scheduler catch/continuation → typed provisioning failure / checkpoint / shared replacement evaluator
+
+Cost-aware recovery preserves the existing wallet · $0: 1 production assertion failed.
+
+Bench suites: FAILED tests/recovery-review/cost-aware-failover.ts

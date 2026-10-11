@@ -1,0 +1,20 @@
+import '../support/setup';
+import {strict as assert} from 'node:assert';
+import React,{act} from 'react';
+import TestRenderer from 'react-test-renderer';
+import {QualificationDraftPanel} from '../../src/components/QualificationDraftPanel';
+import {learnAndIntegrate,openPacketDraft,editPacketDraft,packets,packetFor,packetBrief,PACKET_FIELDS,__resetDiscoveriesForTests,type PacketSurface} from '../../src/utils/modelDiscovery';
+import {providerApiPrice} from '../../src/utils/pricingRegistry';
+import {proves,provesAsync,finishEvidenceSuite} from '../support/evidence';
+__resetDiscoveriesForTests();const target=learnAndIntegrate({provider:'anthropic',model:'claude-haiku-5-5',firstSeenAt:1791540000000});
+proves({claim:'models.qualification_packet',id:'v6823.exact_haiku_unknowns_no_integration',evidence:'production-behavior',sourceRef:'learnAndIntegrate / packetBrief / canonical pricing'},()=>{
+assert.equal(target.state,'unqualified');assert.ok(PACKET_FIELDS.every(f=>target.facts[f].status==='unknown'));assert.equal(providerApiPrice('anthropic','claude-haiku-5-5'),undefined);const text=packetBrief(target);for(const t of ['research only','claude-haiku-5-5',target.id,'account Unknown','provider-appropriate mapping','No production registry writes','no paid canary','independent'])assert.ok(text.toLowerCase().includes(t.toLowerCase()),t);
+});
+await provesAsync({claim:'models.qualification_packet',id:'v6823.every_surface_editable_durable_draft_no_auto_use',evidence:['production-mount','production-behavior'],sourceRef:'openPacketDraft → canonical per-surface persisted edits → QualificationDraftPanel'},async()=>{
+let used=0;for(const surface of ['interact','projects','roundtable','hub'] as PacketSurface[]){openPacketDraft(target.id,surface);let r!:TestRenderer.ReactTestRenderer;await act(async()=>{r=TestRenderer.create(<QualificationDraftPanel surface={surface} onUse={async(p,text)=>{assert.equal(p.id,target.id);assert.ok(text.includes('owner edit'));used++;}}/>);});assert.equal(r.root.findByProps({'data-qualification-surface':surface}).props['data-qualification-packet'],target.id);const input=r.root.findByProps({'aria-label':'Editable qualification research prompt'});assert.ok(input.props.value.includes('claude-haiku-5-5'));await act(async()=>input.props.onChange({target:{value:`${input.props.value}\nowner edit ${surface}`}}));assert.ok(packetFor('anthropic','claude-haiku-5-5')!.drafts![surface]!.text.includes('owner edit'));assert.equal(used,['interact','projects','roundtable','hub'].indexOf(surface));await act(async()=>r.root.findAllByType('button').find(n=>n.props.className==='btn btn-primary')!.props.onClick());await act(async()=>r.unmount());openPacketDraft(target.id,surface);await act(async()=>{r=TestRenderer.create(<QualificationDraftPanel surface={surface} onUse={async()=>{throw new Error('destination unavailable; choose a conversation then retry');}}/>);});assert.ok(r.root.findByProps({'aria-label':'Editable qualification research prompt'}).props.value.includes(`owner edit ${surface}`));await act(async()=>r.root.findAllByType('button').find(n=>n.props.className==='btn btn-primary')!.props.onClick());assert.ok(r.root.findByProps({role:'alert'}));assert.ok(r.root.findAllByType('button').some(n=>n.children.includes('Copy prompt')));await act(async()=>r.unmount());}
+assert.equal(used,4);assert.equal(packets().length,1);assert.equal(packetFor('anthropic','claude-haiku-5-5')!.state,'unqualified');assert.equal(packetFor('anthropic','claude-haiku-5-5')!.routedTo.length,8);
+});
+proves({claim:'models.qualification_packet',id:'v6823.draft_storage_failure_is_explicit',evidence:'production-behavior',sourceRef:'editPacketDraft fail-closed durable write'},()=>{
+const prior=localStorage.setItem;localStorage.setItem=()=>{throw new Error('quota');};try{assert.throws(()=>editPacketDraft(target.id,'interact','not saved'),/quota/);}finally{localStorage.setItem=prior;}assert.ok(packetFor('anthropic','claude-haiku-5-5')!.drafts!.interact!.text.includes('owner edit'));
+});
+finishEvidenceSuite('Canonical exact-ID qualification drafts; no provider calls');

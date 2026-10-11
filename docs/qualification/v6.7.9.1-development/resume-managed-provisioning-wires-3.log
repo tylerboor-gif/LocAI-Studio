@@ -1,0 +1,48 @@
+
+══ suite provider-wire — Provider wire contracts (3 files) ══
+
+━━ tests/provider-wire/execution-environments.ts ━━
+PASS v672.execution.openai_roundtrip — wire-request+production-behavior @ providerExecution → explicit container upload / Responses / download → durable pinned snapshot
+PASS v672.execution.strict_preflight_binary_guard — production-behavior @ executionSpec + runProviderExecution before provisioning
+PASS v672.execution.anthropic_code_reuse — wire-request+production-behavior @ runProviderExecution current Claude tool + pause_turn + files
+PASS v672.execution.antigravity_roundtrip_reuse_cancel — production-callsite+wire-request+production-behavior @ runProviderExecution agent, filesystem copy, model receipt and cancellation
+PASS v672.execution.managed_session_delta — production-callsite+wire-request+production-behavior @ runProviderExecution Managed Agent idle acknowledgement, cumulative billing and files
+PASS v672.execution.hub_resume_document_delivery — production-callsite+artifact+production-behavior @ runHubWorkerTurn → real shared sender → explicit sandbox copies → Job Files / artifact registry / immutable package
+PASS execution.wallet_shaped_hosted_shell — production-callsite+production-behavior+wire-request @ runHubWorkerTurn → shared sender → runProviderExecution → broker/receipt
+PASS execution.large_mount_and_settled_runtime — production-callsite+production-behavior+wire-request @ runProviderExecution → 16MB mounted files vs actual Responses context → separately settled container → live wallet shaping
+PASS execution.provider_error_truth — production-callsite+wire-request+production-behavior @ actual container create failure → typed safe evidence / readiness
+
+v6.7.2 execution environment wires · $0: all production assertions passed. $0 — no provider, no network.
+
+━━ tests/provider-wire/execution-recovery.tsx ━━
+PASS execution.terminal_incomplete — production-callsite+wire-request+production-behavior @ runProviderExecution actual Gemini terminal response → checkpoint first → typed executionTerminalError
+PASS execution.terminal_max_tokens — production-callsite+wire-request+production-behavior @ runProviderExecution actual Gemini terminal response → checkpoint first → typed executionTerminalError
+PASS execution.terminal_budget — production-callsite+wire-request+production-behavior @ runProviderExecution actual Gemini terminal response → checkpoint first → typed executionTerminalError
+PASS execution.terminal_terminated — production-callsite+wire-request+production-behavior @ runProviderExecution actual Gemini terminal response → checkpoint first → typed executionTerminalError
+PASS execution.terminal_confirmation — production-callsite+wire-request+production-behavior @ runProviderExecution actual Gemini terminal response → checkpoint first → typed executionTerminalError
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS execution.http_failure_429_rate_limit — production-callsite+wire-request+production-behavior+production-mount @ actual container provisioning refusal → safe typed evidence → zero model dispatch / released hold / inspector
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS execution.http_failure_503_upstream_unavailable — production-callsite+wire-request+production-behavior+production-mount @ actual container provisioning refusal → safe typed evidence → zero model dispatch / released hold / inspector
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS execution.http_failure_401_invalid_key — production-callsite+wire-request+production-behavior+production-mount @ actual container provisioning refusal → safe typed evidence → zero model dispatch / released hold / inspector
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS execution.http_failure_400_network_policy_rejected — production-callsite+wire-request+production-behavior+production-mount @ actual container provisioning refusal → safe typed evidence → zero model dispatch / released hold / inspector
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS execution.http_failure_400_schema_error — production-callsite+wire-request+production-behavior+production-mount @ actual container provisioning refusal → safe typed evidence → zero model dispatch / released hold / inspector
+PASS execution.claude_legal_uploads_canonical_mounts — production-callsite+wire-request+production-behavior @ runProviderExecution Managed Agent upload mapping: hashed legal basenames → exact original mount paths → canonical returned paths
+PASS execution.classification_and_bounded_recovery_matrix — production-behavior @ classifyHubFailure / applyRecoveryPolicy / exact terminal classifier
+
+Typed execution recovery, safe evidence and Claude filename authority · $0: all production assertions passed. $0 — no provider, no network.
+
+━━ tests/provider-wire/managed-provisioning-recovery.ts ━━
+PASS managed.provisioning.confirmed_partial_setup — production-callsite+wire-request+production-behavior @ runProviderExecution → strict provisioning journal → actual inferenceFetch + IndexedDB
+PASS managed.provisioning.lost-session — production-callsite+wire-request+production-behavior @ runProviderExecution → ambiguous setup response → persisted unknown authority blocks recreation
+PASS managed.provisioning.lost-upload — production-callsite+wire-request+production-behavior @ runProviderExecution → ambiguous setup response → persisted unknown authority blocks recreation
+PASS managed.provisioning.session_checkpoint_write_failure — production-callsite+wire-request+production-behavior @ runProviderExecution → native IndexedDB state write fault → acknowledged setup and uploaded IDs reused
+PASS managed.provisioning.read_failure_and_corruption — production-callsite+production-behavior @ runProviderExecution → strict checkpoint reads fail closed without a new provider resource
+PASS managed.provisioning.acknowledgement_write_failure — production-callsite+wire-request+production-behavior @ runProviderExecution → lost journal acknowledgement → durable prepared state blocks duplicate agent creation
+
+undefined: all production assertions passed. $0 — no provider, no network.
+
+Bench suites: all 3 files in 1 suites passed.

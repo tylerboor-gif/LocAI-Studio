@@ -1,0 +1,219 @@
+/**
+ * LocAI v6.8.3 Gate B — TAI services mounted on the loopback launcher via createLocalServices().use().
+ *
+ *   GET  /tai/speech/status       helper binary, ownership, last error
+ *   POST /tai/speech/launch       start the Apple speech helper (does NOT open the microphone)
+ *   POST /tai/speech/command      relay ONE allowlisted verb with re-built, validated fields
+ *   GET  /tai/speech/events       NDJSON stream of helper events (one subscriber; a new one replaces it)
+ *   POST /tai/speech/stop         shut down the helper this LocAI session started
+ *   POST /tai/xai/client-secret   mint a short-lived xAI Realtime client secret (≤ 300 s)
+ *
+ * Every route uses the same guard as /governor/* (loopback Host, loopback Origin, X-LocAI-Client).
+ * The long-lived xAI key is never put in a WebSocket URL or logged here. LocAI may already hold it in browser state. It is read from
+ * the server-side .env (XAI_API_KEY) when present, otherwise accepted once in this loopback request body,
+ * used for one mint, and not retained.
+ */
+import { spawn } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { join } from 'node:path';
+import { createInterface } from 'node:readline';
+import { guardRequest, readBoundedJson } from './locai-local-services.mjs';
+
+const VERBS = {
+  hello: () => ({}),
+  voices: () => ({}),
+  start: (c) => ({ locale: typeof c.locale === 'string' && /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(c.locale) ? c.locale : 'en-US', maxSeconds: Number.isInteger(c.maxSeconds) ? Math.max(10, Math.min(1800, c.maxSeconds)) : 300 }),
+  stop: () => ({}),
+  speak: (c) => {
+    if (typeof c.utteranceId !== 'string' || !/^[\w.:-]{1,80}$/.test(c.utteranceId)) throw new Error('speak needs a short utteranceId');
+    if (typeof c.text !== 'string' || !c.text.trim() || c.text.length > 4000) throw new Error('speak needs 1–4000 characters');
+    return { utteranceId: c.utteranceId, text: c.text, ...(typeof c.voiceId === 'string' && c.voiceId.length <= 200 ? { voiceId: c.voiceId } : {}), ...(typeof c.rate === 'number' && c.rate > 0 && c.rate <= 1 ? { rate: c.rate } : {}) };
+  },
+  interrupt: (c) => ({ cause: c.cause === 'stop-control' ? 'stop-control' : 'interrupt' }),
+  bargeIn: (c) => ({ enabled: c.enabled !== false }),
+};
+
+export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImpl = spawn, fetchImpl = fetch, now = () => Date.now(), platform = process.platform }) {
+  const fixture = envValue('LOCAI_TAI_SPEECH_FIXTURE') === '1';
+  const binary = fixture ? join(selfRoot, 'scripts', 'tai-speech', 'fixture-helper.mjs') : join(selfRoot, '.locai', 'bin', 'tai-speech-helper');
+  const srcDir = join(selfRoot, 'scripts', 'tai-speech');
+  const stampFile = `${binary}.source-sha256`;
+  let helper = null, lastError = '', subscriber = null, lastMint = 0, building = null;
+  const buildLog = [];
+
+  /* v6.8.3 — build once, reuse forever: the cached binary is valid while its source stamp matches. */
+  function sourceHash() {
+    try { return createHash('sha256').update(Buffer.concat(['TaiSpeechHelper.swift', 'Info.plist', 'build.sh'].map((f) => readFileSync(join(srcDir, f))))).digest('hex'); }
+    catch { return null; }
+  }
+  function freshness() {
+    if (fixture) return 'fresh';
+    if (!existsSync(binary)) return 'missing';
+    let stamp = '';
+    try { stamp = readFileSync(stampFile, 'utf8').trim(); } catch { return 'unstamped'; }
+    return stamp && stamp === sourceHash() ? 'fresh' : 'stale';
+  }
+  function startBuild() {
+    if (building) return building;
+    buildLog.length = 0; lastError = '';
+    log('[tai-speech] building the speech helper once (sources changed or binary missing)…');
+    building = new Promise((resolve) => {
+      let child;
+      try { child = spawnImpl('bash', [join(srcDir, 'build.sh'), '--no-smoke'], { cwd: selfRoot, stdio: ['ignore', 'pipe', 'pipe'], env: { PATH: process.env.PATH, HOME: process.env.HOME } }); }
+      catch (e) { lastError = `Speech helper build could not start: ${e?.message || e}`; building = null; return resolve(false); }
+      const keep = (d) => { for (const line of String(d).split('\n').filter(Boolean)) { buildLog.push(line.slice(0, 300)); if (buildLog.length > 60) buildLog.shift(); } };
+      child.stdout?.on('data', keep); child.stderr?.on('data', keep);
+      child.on('exit', (code) => {
+        building = null;
+        if (code === 0 && freshness() === 'fresh') { log('[tai-speech] helper built and cached'); resolve(true); }
+        else { lastError = `Speech helper build failed (exit ${code}). See buildLog.`; resolve(false); }
+      });
+    });
+    return building;
+  }
+  const backlog = [];
+
+  /* v6.8.3.1 INFRA-01 — one lifecycle owner per helper and per subscriber. A closed peer (EPIPE, reset, destroyed
+     socket) is an EXPECTED transition recorded as a typed, bounded fault — never an unhandled 'error' that kills the
+     shared launcher and every unrelated route with it. Unexpected errors are recorded too, never swallowed silently. */
+  const faults = [];
+  const fault = (kind, err) => {
+    const code = err?.code ?? null;
+    faults.push({ at: now(), kind, code, message: String(err?.message ?? err ?? '').slice(0, 200) });
+    if (faults.length > 12) faults.shift();
+    log(`[tai-speech] ${kind}${code ? ` (${code})` : ''}: handled; launcher unaffected`);
+  };
+  const writable = (stream) => !!stream && !stream.destroyed && !stream.writableEnded && stream.writable !== false;
+  /** Write only to a live stream; asynchronous write errors are captured by the callback and the stream's 'error' owner. */
+  const safeWrite = (stream, text, kind) => {
+    if (!writable(stream)) return false;
+    try { stream.write(text, (err) => { if (err) fault(kind, err); }); return true; }
+    catch (err) { fault(kind, err); return false; }
+  };
+  const deliver = (event) => {
+    if (subscriber && safeWrite(subscriber, JSON.stringify(event) + '\n', 'subscriber-write')) return;
+    if (subscriber && !writable(subscriber)) subscriber = null;
+    backlog.push(event); if (backlog.length > 50) backlog.shift();
+  };
+
+  function status() {
+    const fresh = freshness();
+    return { state: helper ? 'running' : building ? 'building' : lastError ? 'failed' : 'stopped', owned: !!helper, pid: helper?.pid ?? null, runtime: fixture ? 'fixture' : 'apple-speech', binary,
+      built: fresh === 'fresh', freshness: fresh, building: !!building, buildLog: buildLog.slice(-12), subscribed: !!subscriber, lastError: lastError || null, faults: faults.slice(-5),
+      buildHint: fresh === 'fresh' ? null : platform !== 'darwin' ? 'The Apple speech helper builds only on macOS.' : 'Starting Local Apple voice builds and caches the helper once (about a minute).' };
+  }
+
+  function launch() {
+    if (helper) return { code: 200, body: { ok: true, already: true } };
+    if (building) return { code: 202, body: { ok: true, building: true } };
+    if (!fixture && freshness() !== 'fresh') {
+      if (platform !== 'darwin') return { code: 424, body: { error: 'The Apple speech helper builds only on macOS; nothing was downloaded.' } };
+      void startBuild();                                    // owner-started session only; reused on every later launch
+      return { code: 202, body: { ok: true, building: true, reason: freshness() } };
+    }
+    lastError = ''; backlog.length = 0;
+    const [exe, args] = fixture ? [process.execPath, [binary]] : [binary, []];
+    try { helper = spawnImpl(exe, args, { cwd: selfRoot, stdio: ['pipe', 'pipe', 'pipe'], env: { PATH: process.env.PATH, HOME: process.env.HOME } }); }
+    catch (e) { lastError = String(e?.message || e); helper = null; return { code: 500, body: { error: lastError } }; }
+    const mine = helper;
+    /* Error owners attached at creation, before any write can race the child's exit. */
+    mine.on('error', (e) => { fault('helper-process', e); if (helper === mine) { helper = null; lastError = `Speech helper failed to run (${e?.code ?? 'error'})`; } });
+    mine.stdin?.on('error', (e) => fault('helper-stdin', e));
+    mine.stdout?.on('error', (e) => fault('helper-stdout', e));
+    mine.stderr?.on('error', (e) => fault('helper-stderr', e));
+    createInterface({ input: mine.stdout }).on('line', (line) => { try { deliver(JSON.parse(line)); } catch { /* helper wrote a non-JSON line; ignored */ } });
+    mine.stderr?.on('data', (d) => log(`[tai-speech] ${String(d).trim().slice(0, 300)}`));
+    mine.on('exit', (code, signal) => {
+      if (helper !== mine) return;
+      helper = null;
+      if (code !== 0) { lastError = `Speech helper exited (${signal ?? code})`; faults.push({ at: now(), kind: 'helper-exit', code: signal ?? code, message: lastError }); if (faults.length > 12) faults.shift(); }
+      deliver({ type: 'helperExited', code, signal, at: now() });
+    });
+    log(`[tai-speech] started ${fixture ? 'fixture' : 'Apple'} speech helper pid ${mine.pid}`);
+    return { code: 202, body: { ok: true, pid: mine.pid, runtime: fixture ? 'fixture' : 'apple-speech' } };
+  }
+
+  function command(body) {
+    if (!helper) return { code: 409, body: { error: 'The speech helper is not running.' } };
+    const verb = String(body?.cmd ?? '');
+    const build = VERBS[verb] ?? (fixture && verb === 'simulate' ? (c) => ({ text: String(c.text ?? '').slice(0, 400) }) : null);
+    if (!build) return { code: 422, body: { error: `Unsupported speech verb "${verb.slice(0, 40)}".` } };
+    let fields;
+    try { fields = build(body); } catch (e) { return { code: 422, body: { error: e.message } }; }
+    if (!safeWrite(helper.stdin, JSON.stringify({ cmd: verb, ...fields }) + '\n', 'helper-stdin'))
+      return { code: 409, body: { error: 'The speech helper is no longer accepting commands (it exited or closed its input). Start the session again.' } };
+    return { code: 202, body: { ok: true } };
+  }
+
+  async function stop() {
+    const mine = helper;
+    if (!mine) return { code: 200, body: { ok: true, stopped: false, note: 'No LocAI-started speech helper is running.' } };
+    safeWrite(mine.stdin, JSON.stringify({ cmd: 'shutdown' }) + '\n', 'helper-stdin');
+    const exited = await new Promise((r) => { const t = setTimeout(() => r(false), 3000); mine.once('exit', () => { clearTimeout(t); r(true); }); });
+    if (!exited) { try { mine.kill('SIGTERM'); } catch { /* gone */ } }
+    if (helper === mine) helper = null;
+    return { code: 200, body: { ok: true, stopped: true, note: 'Speech helper stopped; the microphone is released.' } };
+  }
+
+  /* v6.8.3.1 A-02 — every broker answer names its failure CLASS so the browser never confuses them:
+     broker (LocAI refused: purpose/key/rate) · transport (LocAI could not reach xAI) · upstream (xAI answered with an
+     error) · malformed (xAI answered with an unrecognized shape). A launcher outage never reaches this code — the
+     proxy's own 502 carries no class, and the client reports it as the launcher. The key is never logged or returned. */
+  function brokerStatus(hasBrowserKey) {
+    const envKey = !!envValue('XAI_API_KEY');
+    return { ok: true, kind: 'broker', keySource: envKey ? 'server-env' : hasBrowserKey ? 'loopback-request' : 'none', rateLimitedForMs: Math.max(0, lastMint + 3000 - now()) };
+  }
+  async function mintSecret(body) {
+    if (now() - lastMint < 3000) return { code: 429, body: { kind: 'broker', error: 'One client secret per 3 s.' } };
+    if (body?.purpose !== 'tai-live-session') return { code: 422, body: { kind: 'broker', error: 'Secrets are minted only for an owner-started TAI Live Session.' } };
+    const envKey = envValue('XAI_API_KEY');
+    const key = envKey || (typeof body.apiKey === 'string' ? body.apiKey.trim() : '');
+    if (!key) return { code: 412, body: { kind: 'broker', error: 'No xAI key available. Connect xAI in LocAI or set XAI_API_KEY in .env; nothing was sent.' } };
+    const seconds = Number.isInteger(body.expiresSeconds) ? Math.max(30, Math.min(300, body.expiresSeconds)) : 300;
+    lastMint = now();
+    let r;
+    try {
+      r = await fetchImpl('https://api.x.ai/v1/realtime/client_secrets', { method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ expires_after: { seconds } }) });
+    } catch (e) {
+      return { code: 502, body: { kind: 'transport', error: `LocAI could not reach xAI (${e?.name ?? 'network error'}). Nothing was billed.` } };
+    }
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) return { code: r.status === 401 || r.status === 403 ? r.status : 502, body: { kind: 'upstream', upstreamStatus: r.status, error: `xAI refused the client secret (HTTP ${r.status}).`, providerCode: typeof j?.code === 'string' ? j.code : undefined } };
+    const value = typeof j.value === 'string' ? j.value : typeof j.client_secret?.value === 'string' ? j.client_secret.value : null;
+    const expiresAt = Number(j.expires_at ?? j.client_secret?.expires_at);
+    if (!value || !Number.isFinite(expiresAt)) return { code: 502, body: { kind: 'malformed', error: 'Unrecognized client-secret response shape from xAI; nothing was returned to the browser.' } };
+    log(`[tai-xai] minted a ${seconds}s client secret (key source: ${envKey ? 'server .env' : 'loopback request'})`);
+    return { code: 200, body: { kind: 'ok', value, expiresAt, requestedSeconds: seconds, keySource: envKey ? 'server-env' : 'loopback-request' } };
+  }
+
+  async function handle(url, req, json, res) {
+    if (!url.pathname.startsWith('/tai/')) return false;
+    const isGet = url.pathname === '/tai/speech/status' || url.pathname === '/tai/speech/events' || url.pathname === '/tai/xai/broker-status';
+    const g = guardRequest(req, { mutating: !isGet });
+    if (!g.ok) { json(g.code, { error: g.error }); return true; }
+    if (url.pathname === '/tai/speech/status') { json(200, status()); return true; }
+    if (url.pathname === '/tai/xai/broker-status') { json(200, brokerStatus(url.searchParams.get('browserKey') === '1')); return true; }
+    if (url.pathname === '/tai/speech/launch') { const r = launch(); json(r.code, r.body); return true; }
+    if (url.pathname === '/tai/speech/stop') { const r = await stop(); json(r.code, r.body); return true; }
+    if (url.pathname === '/tai/speech/events') {
+      if (!res) { json(500, { error: 'streaming unavailable' }); return true; }
+      if (subscriber && writable(subscriber)) { try { subscriber.end(); } catch (e) { fault('subscriber-end', e); } }
+      res.on('error', (e) => { fault('subscriber-socket', e); if (subscriber === res) subscriber = null; });
+      res.writeHead(200, { 'Content-Type': 'application/x-ndjson', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' });
+      res.flushHeaders?.();   // the stream is live NOW, even before the first event (an empty backlog wrote nothing)
+      subscriber = res;
+      for (const e of backlog.splice(0)) if (!safeWrite(res, JSON.stringify(e) + '\n', 'subscriber-replay')) break;
+      req.on('close', () => { if (subscriber === res) subscriber = null; });
+      res.on('close', () => { if (subscriber === res) subscriber = null; });
+      return true;
+    }
+    const { body, error } = await readBoundedJson(req, 32 * 1024);
+    if (error) { json(400, { error: 'Bad or oversized request.' }); return true; }
+    if (url.pathname === '/tai/speech/command') { const r = command(body); json(r.code, r.body); return true; }
+    if (url.pathname === '/tai/xai/client-secret') { const r = await mintSecret(body); json(r.code, r.body); return true; }
+    json(404, { error: 'unknown TAI route' }); return true;
+  }
+
+  return { handle, status, launch, command, stop, mintSecret, brokerStatus, shutdown: () => { if (helper) safeWrite(helper.stdin, '{"cmd":"shutdown"}\n', 'helper-stdin'); }, faults: () => faults.slice() };
+}

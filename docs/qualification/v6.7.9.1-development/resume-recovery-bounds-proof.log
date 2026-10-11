@@ -1,0 +1,13 @@
+
+══ suite hub-execution — Hub execution / scheduler truth (1 file) ══
+
+━━ tests/hub-execution/recovery-bounds.ts ━━
+FAIL resume.recovery_durable_history_and_preflight_parity — hub.recovery.bounded_attempts: The input did not match the regular expression /exhausted/. Input:
+
+'Reservation exceeds remaining job or execution-seat wallet'
+
+PASS resume.retry_hint_bounded — production-behavior @ executionResponseError native HTTP Retry-After → shared boundedRecoveryDelay; fake header/time values, no waiting
+
+Shared durable finite recovery bounds — fake elapsed time, real storage/preflight, no network: 1 production assertion failed.
+
+Bench suites: FAILED tests/hub-execution/recovery-bounds.ts

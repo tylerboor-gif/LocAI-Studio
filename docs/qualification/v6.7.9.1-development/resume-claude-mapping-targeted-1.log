@@ -1,0 +1,42 @@
+━━ tests/mounted-ui/product-truth.tsx
+PASS hub679.outputs_canonical_complete — production-mount+production-behavior @ Actual JobOutputs → listJobFiles / readJobOutputFile → current FileCard and single job package
+PASS accounts679.actual_content_panes — production-mount+production-behavior @ Eight actual Account pages and Connections → WidgetBoard measured content → AccountSurface; IDs preserved
+PASS alibaba679.actual_catalog_action — production-callsite+production-mount+production-behavior+wire-request @ AlibabaProfileManager native Inspect catalog → safe regional GET pagination → recordRawC
+PASS pricing679.exact_regional_production_gate — production-callsite+production-behavior @ Normal surface price gate and canonical exactPriceRecord / creativeQuote (explicit Tokyo account)
+PASS generate679.actual_composer_and_tips — production-mount+production-behavior @ Actual ProviderImagePage / ProviderVideoPage controls → canonical quote; shared TipsSlot and stable source wells
+PASS generate679.veo_shared_negative_wire — production-mount+production-behavior+wire-request @ GeminiVideoPage canonical secondary prompt injection/save → production runVeo request parameters
+PASS finance679.owner_snapshots_do_not_rewrite_telemetry — production-callsite+production-mount+production-behavior @ Actual BillingReconciliation / BalancePresentation handlers → separate append jour
+PASS squad679.actual_lens_requirements — production-callsite+production-mount+production-behavior @ CapabilityLens real query controls → existing model profile/roster/contract/execution/pricing author
+PASS ledger679.actual_scene_coordinates — production-behavior @ Production buildEvidenceScene / evidenceCoordinates → original canonical LeaderboardRow meshes and unknown omission
+PASS ledger679.actual_renderer_boundary_and_controls — production-mount+production-behavior @ Actual LeaderboardEvidenceConstellation → injected Node renderer boundary, real native reset/expand/legend
+PASS ledger679.actual_canonical_table_selection — production-mount+production-behavior @ Actual LeaderboardView filtered canonical evidence rows → native table selection + shared fallback and expanded
+PASS squad6791.exclusive_subviews — production-callsite+production-mount+production-behavior @ Actual HubAccountPage published header nav → mutually exclusive Models/Presets/Capabilities; DOM mount wi
+PASS ledger6791.explained_reconciliation_and_trace — production-mount+production-behavior @ Actual HubGlobalLedger Spend → separate reconciliation and trace evidence disclosure; 30 native date-labelle
+PASS product679.supplemental_visual_tokens — source-static @ 46-v676.css applied Account panes, Draft columns, mission controls, source wells and readable Ledger
+exit 0
+━━ tests/hub-execution/recovery-bounds.ts
+PASS resume.recovery_durable_history_and_preflight_parity — production-callsite+production-behavior @ actual recoveryCoverageFor / autoResumeDecision share durable attempt and elapsed-bound authority;
+PASS resume.retry_hint_bounded — production-behavior @ executionResponseError native HTTP Retry-After → shared boundedRecoveryDelay; fake header/time values, no waiting
+exit 0
+━━ tests/mounted-ui/dependency-readiness.tsx
+PASS resume.readiness.real_contained_preflight — production-callsite+production-behavior @ heal.session.preflightDependencies → runner.dependencyReadiness exact contained source/cache bytes
+PASS resume.readiness.actual_owner_control — production-mount+production-callsite+production-behavior @ CodeWorkspacePanel native click → healDependencyReadiness → actual contained Node preflight (HTT
+exit 0
+━━ tests/ui-honesty/approval-resolvers.tsx
+PASS hub679.typed_task_authority — production-behavior @ hub.planApprovalBlockers → hubExecutionContract → resolveExecutionEnvironment → exportHubDiagnostics
+PASS hub679.resolvers_and_approve_dispatch — production-mount+production-behavior @ HubWorkspace actual resolver buttons → canonical edits; actual Approve & run → held production scheduler
+PASS contained.unexercisable_native_owner_ack — production-mount+production-callsite+production-behavior @ HubWorkspace actual Success criteria checkbox → acknowledgeAcceptanceJudgment → canonical app
+exit 0
+━━ tests/hub-execution/output-coverage.tsx
+PASS hub.output.native_admission_preserves_approved_requirement — production-callsite+production-behavior+wire-request @ approvePlanRevision freezes task envelope → runJob → real Hub request resolver 
+PASS hub.recovery.mounted_coverage_uses_dispatch_eligibility — production-callsite+production-behavior+production-mount @ RecoveryCoveragePanel → recoveryCoverageFor → evaluateHubReplacements / exact 
+exit 0
+━━ tests/provider-wire/blind-acceptance-hub.ts
+PASS acceptance.actual_hub_passes_generic — production-callsite+wire-request+production-behavior+artifact @ planJob → actual Gemini sender / provider-shaped transport → source-blind scripts → approval
+PASS acceptance.actual_hub_rejects_broken — production-callsite+wire-request+production-behavior+artifact @ planJob → actual Gemini sender / provider-shaped transport → source-blind scripts → approval
+exit 0
+━━ tests/hub-execution/502-complete-job.tsx
+PASS hub.complete_502-same — production-callsite+wire-request+production-behavior+production-mount+artifact @ approved runJob → real shared sender → providerExecution fixture transport → checkpoint / 
+PASS hub.complete_502-replacement — production-callsite+wire-request+production-behavior+production-mount+artifact @ approved runJob → real shared sender → providerExecution fixture transport → checkp
+PASS hub.complete_502-stop-backoff — production-callsite+wire-request+production-behavior+production-mount @ approved runJob → real shared sender → providerExecution fixture transport → checkpoint / a
+exit 0

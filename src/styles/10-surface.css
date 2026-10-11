@@ -1,0 +1,348 @@
+/* ══════════════════════════════════════════════════════════════════════════
+   v5.0 — THE LIVING SURFACE
+   The field canvas, the tier hooks, and the truth zone.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/* ── The field ─────────────────────────────────────────────────────────────
+   One canvas, full bleed, for the whole application. Sidebar, topbar, every
+   provider pane and every gap between them are lit by the same continuous
+   lattice — which is what makes it seamless: there is nothing to seam,
+   because there is one surface.
+
+   `z-index: -1` and mounted LAST, both inherited from C11a.3 and both
+   load-bearing:
+
+     · Lifting `.app-shell`'s children to `z-index: 1` to sit above a
+       zero-index backdrop would give the topbar, sidebar, main-content and
+       rail each a NEW STACKING CONTEXT, which re-homes every `position:
+       fixed` overlay inside them — the settings rail at z-index 60, the
+       floating command bar, every portaled popover. They would keep
+       positioning against the viewport and lose the ability to stack against
+       anything outside their new parent.
+     · Mounting it anywhere but last shifts `.app-shell > *:nth-child(2)` and
+       `:nth-child(4)`, which style the sidebar and place the rail in the grid.
+
+   Neither would throw. Both would be reported later as "the rail is in the
+   wrong place now."
+
+   `contain: strict` keeps layout, paint and size changes inside the canvas —
+   it can never invalidate the page around it. `will-change` is deliberately
+   ABSENT: the canvas never transforms, and promising a layer we do not use
+   costs real memory on a machine that may be holding twelve gigabytes of
+   model weights. */
+.surface-field {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  contain: strict;
+  /* Fades in once the first frame has drawn, so a slow shader start is a
+     surface arriving rather than a flash of empty canvas. */
+  opacity: 0;
+  transition: opacity 420ms ease;
+}
+.surface-field[data-ready="1"] { opacity: 1; }
+
+/* WELCOME GETS THE FIELD TOO, and that is the point of the whole exercise.
+   The Welcome sky is where the honeycomb has always been at its best and
+   where it was most obviously inert — a fixed pattern with a light moving
+   over it. It is now the same reactive lattice as every other surface, so the
+   hexagons under the cursor swirl, subdivide and settle, and a click ripples
+   out across the sky. `.welcome-launcher` carries no background of its own
+   (it is `position: relative` with `isolation: isolate` and an aurora bloom),
+   so the field reaches it without a single change to the launcher.
+
+   v5.2.0 — it is the LOUDEST surface, on purpose. The previous 0.80 / 40px
+   plus a whisper of ambient drift lost to the cursor spotlight, which is why
+   Welcome looked still. Strength and cell size live here; the ambient mapping
+   (drift, standing subdivision, rest brightness) lives in the shader and is
+   gated on u_ambient, which is 0 everywhere except Welcome. */
+.app-shell[data-welcome="on"] { --sf-strength: 1.05; --sf-cell: 34px; }
+@media (prefers-color-scheme: dark) {
+  .app-shell[data-welcome="on"] { --sf-strength: 0.92; }
+}
+
+/* ── Field tuning ──────────────────────────────────────────────────────────
+   Two numbers, read once per space/theme change by `surface/palette.ts`.
+
+   `--sf-strength` is the master intensity and IS THE REVERT. If the field ever
+   reads as noise rather than depth, set it to 0: the canvas still mounts, the
+   tier machinery still reports, and nothing renders. That is deliberately a
+   one-token change rather than a code change, because "turn it down" and "tear
+   it out" should not cost the same.
+
+   LIGHT MODE GETS MORE THAN DARK, and this is the single most repeated lesson
+   in this project. v4.9 shipped an entire design layer mixed from `--accent`,
+   which is near-black in the light theme, so every glow was a grey smudge on a
+   white page — present, correct, invisible. v4.10.2 hit the same wall from the
+   other side. A tint at dark-mode strength over near-white is absent, not
+   subtle. */
+/* ⚠️ THE LATTICE HAS ITS OWN INK, AND IT IS AN EXPLICIT HEX.
+
+   v5.0.0 read `--comb-ink` for this, on the reasoning that it carried the
+   v4.6.1 light-mode legibility correction. It does not, in this position.
+   `--comb-ink` is declared on `:root` as
+
+       color-mix(in srgb, var(--space-tint, var(--accent)) 62%, #0b0b12)
+
+   and custom properties are substituted AT THE ELEMENT THAT DECLARES THEM.
+   `--space-tint` is set on `.app-shell`, a descendant of `:root`, so at `:root`
+   it is undefined and the fallback fires: `--accent`, which is #0a0a0a in the
+   light theme. The shipped field drew a NEAR-BLACK lattice at full strength
+   over a white page. Diagnostics reported it exactly — "lattice
+   color(srgb 0.040706 0.040706 0.051137)" — and I read that line as healthy
+   because my check only asked whether it was *visible*, not whether it was
+   *right*.
+
+   This is the trap ARCHITECTURE states in bold: `--accent` is a STATE colour,
+   never an atmosphere colour. It erased a design layer in v4.9 and it did it
+   again here, one indirection further away, which is the only reason it was not
+   obvious. Decorative colour is explicit and chromatic, with a per-theme
+   strength. No `var()` chains, so there is nothing left to resolve in the wrong
+   scope. Space identity is carried by the wash (`--bd-a1..a3`), which is what
+   that palette exists for. */
+.app-shell {
+  --sf-ink: #6f7891;
+  --sf-strength: 0.88;
+  --sf-cell: 34px;
+}
+@media (prefers-color-scheme: dark) {
+  .app-shell {
+    --sf-ink: #9fa9c6;
+    --sf-strength: 0.74;
+    --sf-cell: 34px;
+  }
+}
+/* Compare carries four provider colours at once; the lattice would read as
+   mud at full strength across all of them, so it runs slightly quieter and
+   slightly larger to let each colour hold its own region. */
+.app-shell[data-space="compare"], .app-shell[data-space="hub"], .app-shell[data-space="projects"] { --sf-strength: 0.82; --sf-cell: 38px; }
+
+/* ── Tier hooks ────────────────────────────────────────────────────────────
+   `surface/tier.ts` writes `data-surface` on <html>, so CSS can stand down
+   with the renderer without a single React render. Everything the v5 pass
+   adds that MOVES is gated on this, in one place, rather than each component
+   re-querying `prefers-reduced-motion` and drifting. */
+:root[data-surface="calm"] {
+  --sf-motion: 0;         /* multiplier: components scale their durations by it */
+  --sf-lift: 0px;         /* hover translate distance */
+}
+:root[data-surface="lit"]    { --sf-motion: 0.7; --sf-lift: 1px; }
+:root[data-surface="living"] { --sf-motion: 1;   --sf-lift: 2px; }
+/* Before `initTier` runs, assume the quiet end. A first paint that is too
+   still is invisible; a first paint that is too busy is a jolt. */
+:root { --sf-motion: 0; --sf-lift: 0px; }
+
+/* ── The truth zone (C13) ──────────────────────────────────────────────────
+
+   ⚠️ READ THIS BEFORE ADDING ANY LAYER THAT PAINTS OVER CONTENT.
+
+   This application exists so you can look at what a model produced and judge
+   it. Any chrome that alters those pixels on their way to your eye is not a
+   styling choice, it is a correctness bug — the image you are evaluating stops
+   being the image you generated.
+
+   v4.10.3 shipped exactly that bug, honestly and for good reasons.
+   `.app-backdrop-light` was a full-viewport `mix-blend-mode: soft-light` layer
+   introduced to get ambient colour ONTO opaque panes, which a `z-index: -1`
+   backdrop structurally cannot do. It worked. It also blended over every
+   generated image, every Gallery thumbnail, the ResultPanel and the lightbox,
+   in the current space's tint, following the cursor — so the same output read
+   bluer in xAI than it did in GPT. The comment shipped alongside it said "text
+   keeps its own contrast and nothing needs its background changed", which was
+   true of text and silently untrue of pixels.
+
+   THE MECHANISM, STATED PLAINLY, BECAUSE IT IS EASY TO GET WRONG:
+   `isolation: isolate` on a media container does NOT protect it from an
+   ancestor-level blend layer. Isolation stops a DESCENDANT from blending
+   outside its own subtree; it cannot stop a layer painted later, higher up the
+   tree, from blending over the finished result. There is no partial fix and no
+   masking trick. A blend layer over content either exists or it does not.
+
+   SO v5 DOES NOT HAVE ONE. `.app-backdrop-light` is deleted (see
+   11-glass.css). Ambient colour reaches a pane by being visible THROUGH it —
+   the pane is translucent and the field is behind it — rather than by being
+   painted ON it. A pane's children are composited on top of its background and
+   are never touched. That is the whole reason the glass redesign is a
+   correctness fix and not just a look.
+
+   What `.truth-zone` does, then, is the remaining half of the job: it gives
+   media an OPAQUE, NEUTRAL BACKING. Without it, a PNG with transparency would
+   be composited straight onto a glowing per-space-tinted lattice, and its
+   transparent regions would read as coloured. It also carries `isolation:
+   isolate` — not for protection from above, which is impossible, but so that a
+   future blend effect added INSIDE one of these surfaces cannot reach out
+   across the rest of the app, and so that the contract has a real selector a
+   reviewer can grep for. */
+:root {
+  --truth-bg: #ececed;
+  --truth-edge: rgba(0, 0, 0, 0.10);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --truth-bg: #0c0c10;
+    --truth-edge: rgba(255, 255, 255, 0.08);
+  }
+}
+
+/* ⚠️ v5.0.6 — THE PLATE HUGS THE MEDIA, NOT THE PANE.
+   Until now `.truth-zone` painted an opaque background on the CONTAINER, which
+   is why the glass vanished the moment a generation landed: `ResultPanel` puts
+   this class on its body wrapper, so a 16:9 image in a wide pane turned the
+   whole pane — the image AND all the empty space around it — opaque.
+   The contract was right and the placement was wrong. A container marked as a
+   truth zone now carries only the ISOLATION; the opaque plate moves onto the
+   media itself, where the actual requirement lives (a transparent PNG must not
+   composite onto a lit lattice). Frame stays glass, pixels stay true. */
+.truth-zone {
+  isolation: isolate;
+}
+
+/* The primary result and media surfaces. Named individually rather than as a
+   blanket `img, video` rule, because a 24px avatar or a provider glyph inside
+   a chip is chrome, not output, and giving it an opaque plate would just make
+   it look boxy. The distinction is "is the user judging these pixels". */
+.result-media,
+.gal-card-media,
+.history-thumb {
+  isolation: isolate;
+  background-color: var(--truth-bg);
+}
+
+/* The plate, on the pixels. Media inside a truth zone gets the opaque neutral
+   backing; the container around it does not. */
+.truth-zone img,
+.truth-zone video,
+.truth-zone canvas {
+  background-color: var(--truth-bg);
+}
+
+/* A media element inside a truth zone renders at its own fidelity, full stop:
+   no inherited filter, no blend, no opacity animation on the pixels
+   themselves. If a loading state needs to dim a result, it dims a sibling
+   overlay — which is what `GenerationShell` and `ResultPanel` already do. */
+.truth-zone img,
+.truth-zone video,
+.truth-zone canvas {
+  mix-blend-mode: normal;
+  filter: none;
+}
+
+
+/* ══════════════════════════════════════════════════════════════════════════
+   v5.0.1 — FOUR CORRECTIONS TO THE v5.0.0 SURFACE
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/* ── 1 · THE CENTRE COLUMN HAS NEVER BEEN TRANSPARENT ─────────────────────
+   v4.10.2 wrote `.main-content { background: transparent }` to let the backdrop
+   through. It never took effect. A v3.4 rule two files earlier says
+
+       .app-shell .main-content { background: …, …, var(--bg); }
+
+   which is specificity (0,2,0) against (0,1,0) — so the opaque `var(--bg)` at
+   the bottom of that gradient stack won, and has won since v3.4. The backdrop
+   has never been visible in the centre of this app, and neither was the v5.0.0
+   field: it rendered full-bleed and was covered everywhere except the two
+   chrome columns, which is exactly what the screenshots showed.
+
+   THE WIDER MISTAKE WAS MINE. v5.0 made panes translucent without ever
+   checking what was BEHIND them. That is the v4.9.1 lesson verbatim —
+   "verifying the pure module is not verifying the feature" — and I verified
+   contrast, the uniform contract and the CSS split while never asking what the
+   glass was glass ONTO.
+
+   Matched specificity, later in the cascade. The two v3.4 accent washes go with
+   it, and good riddance: they were mixed from `--accent`, which is near-black
+   in the light theme, so they were the grey smudge that trap describes. */
+.app-shell .main-content,
+body.locai-welcome .app-shell .main-content {
+  background: transparent;
+}
+
+/* ── 2 · A LEGIBILITY FLOOR FOR THE TEXT-DENSE COLUMNS ────────────────────
+   The sidebar is the one surface in the app where text sits DIRECTLY on the
+   field with no pane between them. v5.0.0 measured contrast for text on glass
+   and never measured this case at all, which is how the nav ended up unreadable
+   over a lattice at full strength.
+
+   The column now carries a translucent wash: the field still reads through it
+   as texture and light, but every label has a predictable floor under it. It is
+   the same glass language as the panes, applied to the place that needed it
+   most. */
+.sidebar {
+  /* v5.0.4 — 55% -> 76%. THE TEXT TIERS IN 00-tokens.css ARE SOLVED AGAINST
+     THIS NUMBER. At 55% even `--text-dim` measured 3.03:1 here, and the
+     sidebar carries the densest small text in the app: section headers, nav
+     labels, offline badges. 76% still shows the lattice plainly and buys back
+     a whole step of legibility. Change this and re-solve the tiers. */
+  /* v5.0.5 — 76% -> 40%. The column no longer has to be legible on its own,
+     because every piece of text in it now sits on its own plate (12-nav.css).
+     That is what buys the tint back: the field runs at near-full strength in
+     the gaps between rows, where there is nothing to read.
+
+     ⚠️ NOTHING MAY PLACE BARE TEXT ON THIS SURFACE. Measured: `--text-dimmer`
+     against a 40% column is 3.31:1 light and 2.83:1 dark — under the floor.
+     Any new label in the sidebar needs a plate of its own. */
+  background: color-mix(in srgb, var(--bg) 40%, transparent);
+}
+
+
+/* ── v5.0.2 · WELCOME COULD NEVER HAVE SHOWN THE FIELD ────────────────────
+   `.wl-sky` is PORTALLED TO document.body — deliberately, since v4.4, because
+   `.app-shell { overflow: hidden }` was scissoring its blurred blobs into a
+   hard rectangle. That fix was right and it is still right.
+
+   But it also meant the sky is a SIBLING of `.app-shell`, not a descendant,
+   and it was `z-index: 0` with an OPAQUE `background: var(--bg)`. The Surface
+   field lives inside `.app-shell` at `z-index: -1`, so the sky covered it
+   completely. Welcome was not "missing the treatment" — it was receiving it
+   underneath an opaque lid.
+
+   Two changes, both minimal: the sky drops to `z-index: -2` so it sits BEHIND
+   the field rather than over it, and it stops painting its own background —
+   `body` already carries `var(--bg)`, so nothing is lost and the blobs keep
+   their exact appearance. The result is layered rather than replaced: the
+   aurora well drifts behind, the lattice reacts in front of it. */
+.wl-sky {
+  z-index: -2;
+  background: transparent;
+}
+
+/* ⚠️ v5.0.3 — THE SELECTOR ABOVE WAS TOO WEAK AND THE RULE NEVER APPLIED.
+   `.topbar` is (0,1,0). `03-studio-chrome.css` carries
+   `.app-shell[data-ui="studio"] .topbar { background: var(--bg) }` at (0,3,0),
+   which wins regardless of order — so the top bar stayed opaque through
+   v5.0.2 and v5.0.3 while the rule sat here looking correct.
+
+   This is the SAME failure I diagnosed for `.main-content` one build earlier
+   and then did not carry one file across. Writing a transparency rule is not
+   the job; outranking whatever already paints that surface is the job, and in
+   a 4,433-line stylesheet the winner is rarely the obvious one. Grep every
+   background declaration for a selector before overriding it.
+
+   v5.0.4 — the losing `.topbar` rule that used to sit above this one is now
+   DELETED rather than left in place with a warning. A dead rule with an
+   explanation attached is still a dead rule, and the next reader has to
+   re-derive which of the two is live.
+
+   A wash rather than full transparency: the top bar carries four spend figures
+   and the destination chips at small sizes, and 76% is the rung the text tiers
+   are solved against. */
+.app-shell[data-ui="studio"] .topbar {
+  /* v5.0.5 — 76% -> 66%. Unlike the sidebar, the top bar carries LOOSE text —
+     the wordmark, four spend figures, the export age — none of which sits on a
+     plate. So it cannot open up freely, and at 66% it is now the most
+     transmissive bare-text surface in the app: the rung the tiers in
+     00-tokens.css are solved against. Lower it and small text goes under the
+     floor. */
+  background: color-mix(in srgb, var(--bg) 66%, transparent);
+}
+
+/* Welcome is the front door and holds almost no body text, so it can afford to
+   be the most alive surface in the app — see `--sf-ambient` below. */
+.app-shell[data-welcome="on"] {
+  --sf-ambient: 1;
+}

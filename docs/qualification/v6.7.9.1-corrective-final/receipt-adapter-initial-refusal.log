@@ -1,0 +1,10 @@
+file:///workspace/LocAI-v6.7.9.1-corrective/.locai/bench-receipts.mjs:22
+  if(!assertionIds.size||/^FAIL /m.test(stdout)||/could not build|UNQUALIFIED/.test(stdout))throw Error('Empty or failing final suite section: '+id);
+                                                                                                  ^
+
+Error: Empty or failing final suite section: bench-integrity
+    at finalReceiptPlugin (file:///workspace/LocAI-v6.7.9.1-corrective/.locai/bench-receipts.mjs:22:99)
+    at loadBench (file:///workspace/LocAI-v6.7.9.1-corrective/.locai/finalize.mjs:296:36)
+    at async file:///workspace/LocAI-v6.7.9.1-corrective/.locai/finalize.mjs:37:15
+
+Node.js v24.19.0

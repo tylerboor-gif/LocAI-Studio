@@ -1,0 +1,17 @@
+
+══ suite hub-execution — Hub execution / scheduler truth (1 file) ══
+
+━━ tests/hub-execution/owner-revision-reconciliation.tsx ━━
+Warning: KaTeX doesn't work in quirks mode. Make sure your website has a suitable doctype.
+FAIL hub.owner_revision_reconciliation — v682.popover.adaptive_size, v682.popover.recovery.form_fit, hub.plan.execution_intent_semantic, hub.plan.revision_bundle_atomic, hub.plan.derived_state_current, hub.diagnostics.blocker_not_invariant, hub.recovery.owner_summary_truth, hub.ui.prerun_progressive_disclosure, hub.approval.owner_level_resolution, hub.owner_flow.revision_to_approval: approval reachable: ["AC-1: acknowledge the disclosed owner judgment before approval: Canvas movement/pixels/orientation are UNVERIFIED by the DOM-state observer. Labels and element counts cannot prove them; owner behavioral review is required.","AC-3: acknowledge the disclosed owner judgment before approval: Canvas movement/pixels/orientation are UNVERIFIED by the DOM-state observer. Labels and element counts cannot prove them; owner behavioral review is required."]
+
+false !== true
+
+FAIL hub.owner_fix_plan_reconciliation — hub.approval.owner_level_resolution: all genuine authorities including visual acknowledgment satisfied, no Advanced needed
+
+false !== true
+
+
+v6.7.9.2 owner revision reconciliation gate · planner normalization → atomic revision → approval → dispatch · scripted model replies, $0: 2 production assertions failed.
+
+Bench suites: FAILED tests/hub-execution/owner-revision-reconciliation.tsx

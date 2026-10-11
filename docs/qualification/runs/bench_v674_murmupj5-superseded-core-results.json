@@ -1,0 +1,47 @@
+{
+  "id": "bench_v674_murmupj5",
+  "input": {
+    "baselineVersion": "6.7.3",
+    "candidateVersion": "6.7.4",
+    "profile": "full-release",
+    "buildPlan": "/workspace/LocAI-studio_v6.7.4/docs/build-contract/LocAI_v6_7_4_COST_AUTHORITY_EXECUTION_SOURCE_NAVIGATION_CORRECTIVE_CLOSURE_BUILD_PLAN_2026-10-02.md",
+    "candidateHash": "b80b0bf8a55fdc8d74cdd6d5e09b444a1070b85e98e0a67b9ba42511f051371c",
+    "startedAt": 1790986051265
+  },
+  "results": [
+    {
+      "caseId": "version",
+      "verdict": "PROVEN",
+      "durationMs": 284,
+      "exitCode": 0,
+      "stdout": "",
+      "stderr": "",
+      "assertions": [],
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "bash -c npm run check:version > /workspace/LocAI-v674-final-version.log 2>&1",
+          "detail": "exit 0"
+        }
+      ],
+      "startedAt": 1790986051266
+    },
+    {
+      "caseId": "typecheck",
+      "verdict": "PROVEN",
+      "durationMs": 21553,
+      "exitCode": 0,
+      "stdout": "",
+      "stderr": "",
+      "assertions": [],
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "bash -c npm run typecheck > /workspace/LocAI-v674-final-typecheck.log 2>&1",
+          "detail": "exit 0"
+        }
+      ],
+      "startedAt": 1790986051550
+    }
+  ]
+}

@@ -1,0 +1,45 @@
+{
+  "id": "bench_v672_muq58w9i",
+  "input": {
+    "baselineVersion": "6.7.1",
+    "candidateVersion": "6.7.2",
+    "profile": "full-release",
+    "buildPlan": "/workspace/LocAI-studio_v6.7.2/docs/V6_7_2_CHANGELOG.md",
+    "candidateHash": "0cab900a83be945ecfc9d645008bc8ff9440a61d1abe079e655f270e0abaaa23",
+    "startedAt": 1790896013910
+  },
+  "results": [
+    {
+      "caseId": "version",
+      "verdict": "PROVEN",
+      "durationMs": 210,
+      "exitCode": 0,
+      "stdout": "",
+      "stderr": "",
+      "assertions": [],
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "bash -c npm run check:version > /workspace/LocAI-v672-final-version.log 2>&1",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "caseId": "typecheck",
+      "verdict": "PROVEN",
+      "durationMs": 19177,
+      "exitCode": 0,
+      "stdout": "",
+      "stderr": "",
+      "assertions": [],
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "bash -c npm run typecheck > /workspace/LocAI-v672-final-typecheck.log 2>&1",
+          "detail": "exit 0"
+        }
+      ]
+    }
+  ]
+}

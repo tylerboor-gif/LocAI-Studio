@@ -1,0 +1,2285 @@
+LocAI STUDIO - PROJECT HANDOFF - v5.1.8
+========================================
+Date: 30 Aug 2026
+Previous: v5.1.7.3 (handoff below). E1 + E2 shipped, plus two QOL fixes.
+
+1. E2 - IMAGES RETURN TO THE CONVERSATION
+   `runAppTool(name, args, onImage?)` - the third argument is an image sink.
+   Optional, so no existing call site changed. ChatPage passes one that appends
+   to the most recent assistant message.
+   ⚠️ THEY GO IN `generatedImages`, NEVER IN `content`. That field already
+   existed for this. A data URI in the message text is replayed as tokens on
+   every later turn and re-regexed on every render - the v3.9.6.4 incident that
+   hung the conversation and burned credits. Do not "simplify" this.
+
+2. E1 - ATTRIBUTION ON THE ARCHIVE ENTRY
+   The generate_image tool filed entries with no `model` and no `estimatedCost`.
+   Both now recorded; the model is named EXPLICITLY at the call site rather than
+   left to the client default, because the archive is the permanent record and
+   an entry that cannot say what made it cannot be judged later.
+   Bonus: these were exactly the entries that would render '—' after v5.1.7.3.
+
+3. THE EXPORT MENU WAS CLIPPED, NOT MIS-STYLED
+   `position: absolute` inside the Roundtable's scrolling session column.
+   ⚠️ ABSOLUTE ESCAPES LAYOUT FLOW BUT NOT AN ANCESTOR'S `overflow`, AND NO
+   Z-INDEX BEATS A CLIP. Portaled to document.body, `position: fixed`, anchored
+   from the trigger's getBoundingClientRect() at click time and clamped to the
+   viewport. Same house pattern as the v4.9.2 filter menus and the v5.1.4
+   lightbox. If a third popover appears, portal it from the start.
+
+4. SAVE A WHOLE CONVERSATION TO THE GALLERY
+   New `buildTranscriptEntry` in chatArchive.ts, used by BOTH the Roundtable
+   session rows and the Projects rail, so the two cannot drift.
+   WHY IT MATTERS: export writes a file to disk; this keeps the transcript in
+   the app. Sessions are capped at five, so "clear one to make room" was
+   previously lossy unless the user remembered to download first.
+   Speakers are carried - a roundtable transcript without them is prose.
+   Wired to all five ProjectWorkspace mounts + the Roundtable.
+
+5. NOTES BY TAB, CONDENSED
+   Was a full-width stacked block per note (name on one line, text on the next)
+   in a Gallery that can be 2,500px wide. Now a wrapping flex row of chips:
+   one line each, ellipsised, full note on the tooltip, `flex: 1 1 260px` so
+   they fill the available width instead of one per row.
+
+VERIFIED: build green at every step; clean-room rebuild below.
+NOT VERIFIED: a browser.
+
+FILES CHANGED v5.1.7.3 -> v5.1.8
+  src/App.tsx                       runAppTool image sink + attribution;
+                                    onGenerated wired to 6 mounts; notes list
+  src/pages/Chat.tsx                image sink -> generatedImages
+  src/utils/chatArchive.ts          buildTranscriptEntry
+  src/components/ExportButton.tsx   portaled menu
+  src/components/RoundtableWorkspace.tsx, ProjectWorkspace.tsx  save to gallery
+  src/styles/05-canvas-notes.css    condensed note chips
+  src/pages/Releases.tsx, types.ts, package.json  5.1.8
+
+SMOKE
+ 1. Ask Claude (or GPT) in chat to generate an image. It should appear IN the
+    conversation, and the Gallery entry should name the model and a cost.
+ 2. Roundtable -> a session row -> the ⭳ menu opens fully, not cropped.
+ 3. Same row -> ▦ saves the transcript to the Gallery with speakers intact.
+ 4. Projects rail -> "Save chat to Gallery".
+ 5. Gallery with several tab notes: compact chips, not full-width blocks.
+
+==========================================================================
+BELOW: the v5.1.7.3 handoff, unedited.
+==========================================================================
+
+LocAI STUDIO - PROJECT HANDOFF - v5.1.7.3
+==========================================
+Date: 30 Aug 2026
+Patch on v5.1.7.2 (handoff below). Both open bugs LOCATED and fixed.
+
+1. THE xAI WHITE SCREEN WAS AN ARCHIVE BUG
+   Crash report (produced by the v5.1.7.2 guard):
+     undefined is not an object (evaluating 'amount.toFixed')
+     formatCost @ utils/costs.ts  <-  HistoryPanel.tsx  <-  map
+   ROOT: `HistoryEntry.estimatedCost` was declared REQUIRED (`number`) while
+   archive records written before that field existed simply lack it. C6.5 says
+   in as many words: do not declare a required field the spine does not
+   guarantee. Every reader compiled against a promise the data never made.
+   WHY ONLY xAI: `HistoryPanel` is the recent-work rail, rendered only by spaces
+   with `showsHistoryRail`. Nothing in the xAI PAGES was ever wrong - it was
+   what the xAI RAIL renders. That is why three passes hunting xAI-specific page
+   code found nothing.
+   FIX: `formatCost(amount: number | undefined | null)` returns '—' for a
+   non-finite value. Done in costs.ts, NOT at the call site, so the next caller
+   cannot repeat it. Type made optional; the compiler then reported ZERO other
+   unguarded readers.
+   ⚠️ '—' NOT '$0.00': "nobody recorded what this cost" and "this cost nothing"
+   are different facts (C7.3).
+
+2. WELCOME -> GALLERY ENTRY HAD NO PREVIEW
+   The detail overlay rendered `detail.thumb`. That field is populated by the
+   GRID's hydration pass for cards near the viewport. An entry opened from
+   Welcome sets focus and opens the overlay BEFORE the grid hydrates anything,
+   so the field is empty - and the `{detail.thumb && ...}` gate meant no <img>
+   at all, which also removed the lightbox click target. One missing value,
+   both halves of Ty's symptom.
+   FIX: `useArchiveThumb(detail?.id ?? '', detail?.mode, detail?.thumb)` at
+   component level (Gallery has NO early return; verified - last hook 792, no
+   guards), used as `detail.thumb || detailThumb`.
+   This is the ARCHITECTURE trap verbatim: ARCHIVE MEDIA IS NOT ON THE ENTRY.
+   Hook placed AFTER `const [detail,...]` (L603) at L622 to avoid TDZ.
+
+3. WHAT MADE THIS A ONE-PASS FIX
+   The v5.1.7.2 crash guards. The report named the function, the file and the
+   line. The two previous white screens cost three releases between them
+   because "it went white" carries no information. Keep the guards.
+
+VERIFIED: build green; formatCost driven by node (6/6, incl. 0 vs undefined not
+being confused); Gallery hook order checked; clean-room rebuild below.
+
+FILES CHANGED v5.1.7.2 -> v5.1.7.3
+  src/utils/costs.ts    formatCost tolerates a missing cost
+  src/types.ts          estimatedCost optional (honest to the data); 5.1.7.3
+  src/pages/Gallery.tsx detail overlay resolves via useArchiveThumb
+  src/pages/Releases.tsx, package.json
+
+SMOKE
+ 1. Open the xAI space from Welcome, from the Gallery, and from another space.
+    It must open - no blank page, no crash panel.
+ 2. Welcome -> click a recent generation. The Gallery detail card must show the
+    image, and clicking it must open the lightbox.
+ 3. An old entry with no recorded cost shows '—' in the rail, not $0.00.
+
+STILL EARMARKED
+  E1 image-generation tool results should record provider/model on the Gallery
+     entry. E2 render the generated image inline in the chat that asked for it.
+
+==========================================================================
+BELOW: the v5.1.7.2 handoff, unedited.
+==========================================================================
+
+LocAI STUDIO - PROJECT HANDOFF - v5.1.7.2
+==========================================
+Date: 30 Aug 2026
+Patch on v5.1.7.1 (handoff below). ONE structural change + one open bug.
+
+1. CRASH GUARDS - NO MORE BLANK PAGES, EVER
+   components/CrashGuard.tsx, mounted TWICE:
+     · main.tsx, around <App/>        -> nothing can produce a blank document
+     · App.tsx, around <main>, keyed by `page`
+       -> a page throw leaves the topbar and sidebar alive so the user can
+          navigate away; the key remounts the boundary on navigation so a
+          previous page's error does not linger on a healthy one.
+   Shows the message, the component stack, and a Copy report button.
+   ⚠️ IT IS THE ONLY CLASS COMPONENT IN THIS CODEBASE, and must stay one:
+   getDerivedStateFromError has no hooks equivalent, and a render throw cannot
+   be caught by try/catch inside a function component.
+   ⚠️ IT DOES NOT FIX BUGS. It changes what a bug costs. Do not treat a caught
+   error as handled.
+
+2. THE xAI SPACE CRASH IS STILL UNLOCATED - and I stopped guessing
+   Symptom: navigating to the xAI space (from Welcome, Gallery, or another
+   space) blanks the page. Every other space opens. xAI's landing is 'chat'.
+   RULED OUT this pass by reading:
+     · ProjectWorkspace hook order (verified: last hook 417, guards 423/427)
+     · `project`/`chat` TDZ in the moved block (defined at 208/209)
+     · MediaLightbox portal structure (single return, correctly closed)
+     · xAI Projects is conditionally mounted like every other provider's
+   NOTED, not yet proven: the xAI chat rail receives NO `provider` prop, so
+   ChatConfigPanel runs with `provider === undefined`. Every branch I added in
+   v5.1.5 handles that (falls through to 'xai'), but ToolsSection takes it as a
+   required prop and is worth checking first.
+   ALSO SUSPICIOUS, because it pairs with Ty's second report: the Gallery entry
+   card now renders with NO image preview and no lightbox target. Archive
+   thumbnails and the xAI history rail (showsHistoryRail: true) are the two
+   surfaces that share `useArchiveThumb`. If one component in that family
+   throws, it would explain BOTH symptoms at once. START THERE.
+   NEXT STEP IS NOW ONE SCREENSHOT: open xAI, read the panel, fix exactly.
+
+3. EARMARKED (Ty asked; budget did not allow)
+   E1  Image-generation tool results should record WHICH provider/model made
+       the image on the Gallery entry. Today the entry lands with no attribution
+       because the tool result is a text confirmation, not a generation record.
+   E2  Render the generated image INLINE in the chat that requested it. The tool
+       currently returns a text confirmation only; the image id would need to
+       come back with it so the message can show it.
+
+FILES CHANGED v5.1.7.1 -> v5.1.7.2
+  NEW src/components/CrashGuard.tsx
+  src/main.tsx, src/App.tsx   boundaries mounted
+  src/pages/Releases.tsx, types.ts, package.json
+
+SMOKE
+ 1. Open the xAI space. It must NOT be blank. Expect either the space, or a
+    panel naming the failure. Copy that report - it is the fix.
+ 2. Every other space still opens normally.
+
+==========================================================================
+BELOW: the v5.1.7.1 handoff, unedited.
+==========================================================================
+
+LocAI STUDIO - PROJECT HANDOFF - v5.1.7.1
+==========================================
+Date: 30 Aug 2026
+Patch on v5.1.7 (handoff below, unedited). Two fixes.
+
+1. THE WHITE SCREEN - THE BUG WAS MY VERIFICATION
+   ProjectWorkspace has TWO early returns:
+       if (!loaded)   -> line ~423
+       if (!project)  -> line ~427
+   v5.1.6 put the cross-chat useMemo below BOTH. v5.1.7 moved it above the
+   SECOND and I verified "no hooks after `if (!project)`" - which passed, while
+   the hook still sat below `if (!loaded)`. `loaded` is false on the first
+   render and true on the next, so the hook count still changed and React still
+   threw. White screen, twice, same root, because the CHECK was scoped to the
+   guard I already had in mind.
+   ⚠️ THE RULE: a hook must sit above EVERY early return in the component, and
+   the check must enumerate every guard, not the one you are thinking about.
+   Verified now: last hook line 417, first early return line 423.
+   ⚠️ A NOTE ON THE CHECK ITSELF: a naive repo-wide regex for this produces ~14
+   false positives, because module-level helper functions also contain
+   `if (...) return`. Scope any such check to the component body (from
+   `export function <Name>(`), or it will cry wolf and be ignored.
+
+2. GEMINI - STOP RE-PAYING FOR A MODEL THAT WILL NOT ANSWER
+   Ty's console: three 503s on gemini-3.7-flash, then 3.6 answers. The v5.1.7
+   retry+fallback was working exactly as designed; the design was wrong for a
+   model that is persistently unavailable rather than briefly busy. Three doomed
+   requests plus two backoffs = ~12s on EVERY message.
+   Now: a model that exhausts its retries is added to OVERLOADED_THIS_SESSION
+   and skipped straight to its fallback on later turns. Cleared by a reload, on
+   purpose - capacity that recovers should be picked up again, not written off.
+   ⚠️ THE FIRST CUT DID NOTHING. Both the Set and FALLBACK_CHAIN were declared
+   INSIDE geminiGenerate, so they were rebuilt per call and remembered nothing.
+   It compiled and ran and had no effect. Caught only by driving TWO consecutive
+   turns against a stubbed fetch and seeing the second still make four requests.
+   A cache recreated per call is a local variable with an optimistic name.
+   Hoisted to module scope. 4/4 assertions pass, including that a different
+   model is unaffected by another's memory.
+
+3. THE MODEL LIST LOOKED REDUNDANT BECAUSE IT IS TWO KINDS OF ID
+   Ty asked whether "Flash Latest" is just 3.7. Not quite: `-latest` ids are
+   Google's ROUTING ALIASES (they resolve to whatever is currently serving),
+   while numbered ids PIN a specific version. Pinning a brand-new version is
+   precisely how you end up waiting on one that is capacity-limited.
+   Defaults for the Gemini tab and Compare are now `gemini-flash-latest`.
+   The pinned ids remain available and are labelled for what they are.
+
+VERIFIED: build green; hook order checked against every guard in the component;
+gemini logic driven by node across consecutive turns.
+NOT VERIFIED: a browser.
+
+FILES CHANGED v5.1.7 -> v5.1.7.1
+  src/components/ProjectWorkspace.tsx  hook above ALL early returns
+  src/utils/gemini.ts                  module-scope session memory, alias entry
+  src/App.tsx, src/pages/Compare.tsx   default to gemini-flash-latest
+  src/pages/Releases.tsx, types.ts, package.json
+
+SMOKE
+ 1. Projects: open on EVERY provider tab, from a cold reload. No white screen.
+ 2. Gemini tab: first message may fall back with the note. The SECOND should be
+    fast - one request, still noted. Reload clears the memory.
+ 3. Model picker: "Gemini Flash (latest)" is the default.
+
+==========================================================================
+BELOW: the v5.1.7 handoff, unedited.
+==========================================================================
+
+LocAI STUDIO - PROJECT HANDOFF - v5.1.7
+========================================
+Date: 30 Aug 2026
+Previous: v5.1.6. That handoff follows below, unedited.
+Scope: the Projects white screen, the Gemini root cause, Gemini chat parity,
+Roundtable per-session export.
+
+1. THE PROJECTS WHITE SCREEN - MINE, FROM v5.1.6
+   The cross-chat `useMemo` was placed BELOW `if (!project) return`. With no
+   project selected the component exits early and the hook never runs; select a
+   project and it does. Different hook counts between renders = React throws =
+   white screen on a keep-alive page (C2.4).
+   FIX: moved above the early return, with the guards INSIDE the expressions
+   (`project && chat && project.crossChat ? ... : ''`) rather than around the
+   hook. A hook may never be conditional.
+   VERIFIED mechanically: zero `use*(` calls appear after the early return.
+   ⚠️ IF YOU ADD ANY HOOK TO ProjectWorkspace, IT GOES ABOVE LINE ~400.
+
+2. GEMINI - ROOT CAUSE, at last
+   Ty's terminal showed `[vite] http proxy error: ... socket hang up`.
+   The proxy route already disables keep-alive (COMMON carries
+   `agent: noKeepAlive` + `Connection: close`), so this was NOT the v2.9.5
+   pooling bug repeating.
+   ⚠️ THE ACTUAL BUG: A DROPPED CONNECTION HAS NO HTTP STATUS. `fetch` THROWS.
+   The v5.1.4 retry loop only ever inspected `res.status` and had NO try/catch,
+   so a socket hang up skipped the retries AND the fallback entirely and went
+   straight to the pane.
+   THAT IS WHY THE TAB WORKED AND COMPARE DID NOT: the tab's failures arrive as
+   503s (handled); Compare's connection dies outright (not handled). Same code,
+   two failure modes, one covered.
+   FIX: `attempt()` wraps fetch in try/catch; a thrown network error is
+   retryable like a 503 and is REMEMBERED, so if every attempt dies the thrown
+   message says the connection dropped and that it is a transport failure, not
+   a refusal. AbortError still propagates untouched.
+   VERIFIED by stubbing global fetch and driving the REAL geminiGenerate: 9/9,
+   including "dead connection still reaches the fallback", "400 fails fast, no
+   retry, no fallback", and the happy path making exactly one call.
+   STILL POSSIBLE, NOT YET DISTINGUISHED: five concurrent requests on one key
+   may be hitting a per-minute quota, which Google sometimes expresses as a
+   dropped connection. The honest error now makes the next occurrence
+   diagnosable. If it recurs with "connection dropped", stagger Compare's
+   provider calls before adding more retries.
+
+3. GEMINI CHAT TAB PARITY - it had never adopted the shared surface
+   Missing: MessageContent (so its markdown, including v5.1.6's tables, arrived
+   as raw source), per-message token/elapsed receipts, a themed bubble (it used
+   a hardcoded rgba blue), and an intro tips panel.
+   Also: spend was estimated as characters/4. It now prices from the token
+   counts Gemini actually returns, with the character estimate kept ONLY as the
+   fallback for a reply that came back without usage.
+
+4. ROUNDTABLE PER-SESSION EXPORT
+   An export existed since v4.8 - in the Sessions header, compact, bundling the
+   ACTIVE session only. Useless for the real workflow: sessions cap at five, so
+   the session worth exporting is the one you are about to DELETE, which is by
+   definition not the one you are looking at.
+   Now one per row, beside Delete, and the delete confirmation names it.
+   ExportButton takes only bundle/disabled/compact - the tooltip is a wrapping
+   <span> rather than widening that component's API for one caller.
+
+VERIFIED: build green at every step; two modules driven by node against real
+inputs; clean-room rebuild below.
+NOT VERIFIED: a browser, and specifically whether Gemini's Compare failure is
+now fully resolved or reveals a quota story (see §2).
+
+FILES CHANGED v5.1.6 -> v5.1.7
+  src/components/ProjectWorkspace.tsx     hook moved above the early return
+  src/utils/gemini.ts                     try/catch retry, honest transport error
+  src/pages/GeminiChat.tsx                MessageContent, receipts, themed
+                                          bubbles, tips, real-token pricing
+  src/components/RoundtableWorkspace.tsx  per-session export + confirm copy
+  src/pages/Releases.tsx, types.ts, package.json  5.1.7
+
+SMOKE LIST
+ 1. Projects, EVERY provider tab: opens. Select a project, switch chats, switch
+    providers. No white screen. (This is the unblock.)
+ 2. Compare: Gemini should answer, or fall back with the note, or fail with
+    "connection dropped ... not a refusal". Any of the three is correct; a
+    silent generic failure is not.
+ 3. Gemini tab: ask for a markdown table -> renders. Reply carries tokens +
+    elapsed. Empty state shows the tips panel.
+ 4. Roundtable: each session row has a ⭳ beside its ×. Export one, then delete
+    it, and confirm the file has the full transcript with speakers.
+
+STILL OPEN
+  Cross-chat digest could become an LLM summary (priced, opt-in) if the digest
+  proves thin. checkProviderTransports for the other three providers.
+
+==========================================================================
+BELOW: the v5.1.6 handoff, unedited.
+==========================================================================
+
+LocAI STUDIO - PROJECT HANDOFF - v5.1.6
+========================================
+Date: 30 Aug 2026
+Previous: v5.1.5 (same session). That handoff follows below, unedited.
+Scope: post-incident audit + the one real bug it found. No feature work.
+
+AUDIT RESULT AFTER THE v5.1.5 ENOSPC: NO LOSS.
+  · 220 files in the v5.1.4 package, 220 in v5.1.5. Only expected delta is the
+    handoff filename.
+  · No file shrank by more than 10% (truncation detector) - none at all.
+  · Exports across ALL of src/: 747 in v5.1.4, 750 in v5.1.5. Nothing lost
+    anywhere; the three additions are exactly effortWire,
+    effortAllowedWithoutThinking and ThinkingStyle.
+  · Both restored files brace-balanced, and every internal marker present
+    (tool loop, tool_result echo, final-round tool withholding, per-round usage
+    accounting, onDone, the legacy price table, all six modelCapabilities
+    exports).
+  · Clean-room npm ci + build green from the shipped zip.
+  Ty does NOT need to re-attach v5.1.4. The recovery was complete.
+
+THEN THE AUDIT FOUND SOMETHING ELSE - unrelated to the incident.
+  Transpiled utils/modelCapabilities.ts with esbuild and asserted its real
+  output against every model id on Ty's key. Two assertions failed:
+      thinkingFor('claude-sonnet-4-5-20250929') -> 'adaptive'  (want 'budget')
+      temperatureFor('claude-sonnet-4-5-...')  -> unsupported  (want supported)
+  ROOT: `/-5(\b|$)/` matches the `-5` INSIDE `claude-sonnet-4-5-20250929`.
+  `5` is a word character and the following `-` is a boundary, so the alternation
+  fired on every 4.5 id. Consequence: EVERY 4.5 MODEL was treated as 5-series -
+  temperature stripped, and adaptive thinking sent to models that only accept a
+  fixed budget. That is a 400 on models the account actually exposes.
+  FIX: anchor the family to the version -
+      /(opus|sonnet|haiku|fable|mythos)-5(\b|$)/
+  Re-tested across the full catalogue: 13/13 assertions pass, 4.x and 5.x now
+  classified correctly.
+
+⚠️ THE METHOD, NOT THE REGEX, IS THE TAKEAWAY
+  A too-permissive pattern is still valid TypeScript, so `npm run build` was
+  green through v5.1.4 AND v5.1.5. Transpiling ONE pure module with esbuild and
+  asserting it against real inputs took two minutes and caught what three green
+  builds did not.
+  WHERE A MODULE IS PURE AND ITS INPUTS ARE KNOWN STRINGS, DO THIS ROUTINELY.
+  modelCapabilities, promptScope, galleryIndex, costs and referenceSpec all
+  qualify. Recipe:
+      npx --yes esbuild@0.23.0 src/utils/<mod>.ts --format=cjs --outfile=/tmp/m.cjs
+      node -e "const m=require('/tmp/m.cjs'); /* assert real ids */"
+
+⚠️ DISK: REMOVE /tmp CLEAN-ROOM VERIFY DIRS AFTER EVERY PACKAGE.
+  ~15 builds' worth at ~556MB each filled the disk and caused the v5.1.5
+  incident. `rm -rf /tmp/<verifydir>` is now part of the package step.
+
+FILES CHANGED v5.1.5 -> v5.1.6
+  src/utils/modelCapabilities.ts  version regexes anchored to the family (x2)
+  src/pages/Releases.tsx, types.ts, package.json  5.1.6
+
+SMOKE LIST (v5.1.5's list still applies; add)
+ 8. Claude Account -> pick a 4.5 model (Sonnet 4.5 / Opus 4.5) and send. It must
+    not 400, and its temperature slider should be ENABLED - those models do
+    accept one.
+
+==========================================================================
+BELOW: the v5.1.5 handoff, unedited.
+==========================================================================
+
+LocAI STUDIO - PROJECT HANDOFF - v5.1.5
+========================================
+Date: 30 Aug 2026
+Previous: v5.1.4. That handoff follows below, unedited.
+Scope: the effort/thinking split, app-tool visibility, Gemini fallback.
+
+1. EFFORT AND THINKING ARE TWO PARAMETERS - Ty was right, I was wrong
+   He spotted it in the macOS app (model selector and an "Effort" submenu as
+   separate items) and asked. Verified against Anthropic's docs:
+     · `output_config.effort` - low / medium / high / xhigh / max. How many
+       tokens Claude may spend. THE API DEFAULTS TO HIGH, and sending 'high'
+       is identical to omitting the field.
+     · `thinking` - {type:'adaptive'} | {type:'disabled'} | {type:'enabled',
+       budget_tokens:N}. ON THE 5-SERIES, ADAPTIVE RUNS BY DEFAULT.
+   v5.1.3 merged them into one ladder that set only a budget and sent no effort
+   at all. THE "OFF" RUNG WAS A LIE: omitting the thinking field on a 5-series
+   model runs adaptive thinking, so "Off" spent thinking tokens and billed them
+   as output. A control that claimed to save money was spending it.
+
+   ⚠️ THE COUPLING (this one returns a 400):
+   With thinking DISABLED, effort is capped at 'high'. xhigh or max alongside
+   disabled thinking = invalid_request_error. Enforced in BOTH places:
+     · the rail greys those two rungs with the reason attached (C5.6), and
+       snaps effort down to high if you switch thinking off while on xhigh/max
+     · the client clamps at the wire - CLAMPED, NOT THROWN. The user asked for
+       a valid amount of effort; the honest answer is the most this request can
+       carry, not a failure.
+
+   ⚠️ THINKING STYLE IS PER MODEL, NOT PER PROVIDER.
+   Fable 5 and Opus 4.7 accept ONLY adaptive - a fixed budget is a 400. Older
+   models take only the budget form. `thinkingFor` returns the style and
+   `sendClaudeMessage` resolves the shape from it, so no caller has to know.
+
+   UI SPELLING vs WIRE: the rail says "Extra"; the wire is `xhigh`.
+   `effortWire()` is the single mapping. Do not hand-write either spelling.
+
+   DEFAULTS for a new Claude session: effort 'high', thinking 'adaptive' -
+   i.e. exactly what Anthropic's own defaults are, rather than what this app
+   previously guessed.
+
+2. APP TOOLS BECAME VISIBLE (they already worked)
+   Ty's screenshot shows Claude correctly enumerating generate_image,
+   save_prompt and add_note - so v5.1.4's wiring landed. Nothing on screen said
+   they existed, which is indistinguishable from missing.
+   Now listed in the rail, rendered FROM `APP_TOOLS` so the list cannot drift
+   from what is offered on the wire.
+   ⚠️ DELIBERATELY NOT TOGGLES. The safety is the approval prompt, not a
+   switch; a toggle would imply that leaving it on lets things run unattended,
+   which is the opposite of the standing rule. The copy says there is no switch
+   and no slash command - ask in plain language.
+
+3. GEMINI: AUTOMATIC FALLBACK, ALWAYS DISCLOSED
+   Three retries, then ONE attempt on the previous Flash generation
+   (3.7 -> 3.6 -> 3.5). Only for 429/500/503; a 400 still fails immediately.
+   `servedBy` is returned AND the substitution is written into the reply's
+   first line. A silent swap would make a five-way comparison meaningless -
+   the reader would be drawing conclusions about a model they did not pick.
+
+   ⚠️ CORRECTION TO THE v5.1.4 HANDOFF. It blamed "the app's own burst" of five
+   simultaneous provider calls. That reasoning was WRONG - five different
+   companies' servers; this app's traffic has no bearing on Google's capacity.
+   The real cause is demand for a two-week-old model. Recorded in HISTORY §2.
+
+4. PROCESS - AN ENOSPC CORRUPTED TWO SOURCE FILES MID-BUILD
+   `/tmp` clean-room verify directories had accumulated across ~15 builds at
+   ~556MB each and filled the disk. npm and two in-flight file writes failed
+   partway, truncating utils/anthropic.ts and utils/modelCapabilities.ts, and
+   damaging node_modules.
+   RECOVERY: both files restored from the SHIPPED v5.1.4 zip and the edits
+   re-applied, rather than reconstructing ~200 lines by hand. node_modules
+   reinstalled. Nothing was lost.
+   ⚠️ REMOVE /tmp/<verify-dir> AFTER EACH PACKAGE. This will happen again
+   otherwise.
+
+VERIFIED: build green at every step; clean-room rebuild below.
+NOT VERIFIED: a browser. Specifically unexercised - an effort/thinking pair on
+a live 5-series call, and a Gemini fallback.
+
+FILES CHANGED v5.1.4 -> v5.1.5
+  src/utils/modelCapabilities.ts  effortWire, effortAllowedWithoutThinking,
+                                  ThinkingStyle, per-model thinkingFor,
+                                  Claude effort levels lose the false 'none'
+  src/utils/anthropic.ts          output_config.effort + thinking shapes,
+                                  coupling clamp, temperature omitted when
+                                  thinking
+  src/utils/api.ts                ChatOptions.thinkingMode
+  src/utils/gemini.ts             disclosed fallback chain
+  src/components/ChatConfigPanel.tsx  two controls, coupling in the UI,
+                                  app-tools section
+  src/pages/Chat.tsx              passes thinkingMode at both send sites
+  src/App.tsx                     effort + thinkingMode through the sender,
+                                  Claude session defaults
+  src/pages/Releases.tsx, types.ts, package.json  5.1.5
+
+SMOKE LIST
+ 1. Claude rail: TWO controls now - Effort (Low..Max, High selected) and
+    Extended thinking (Adaptive selected).
+ 2. Set thinking Off: Extra and Max should grey out with a reason. If you were
+    on one of them, effort should snap to High.
+ 3. Send on Opus 5 at Effort=Max, thinking Adaptive. Must not 400.
+ 4. Send with thinking Off, Effort High. Must not 400.
+ 5. Rail: "This app's tools" lists three, with the no-switch note.
+ 6. Compare: if Gemini falls back, the reply's first line should name the model
+    that actually answered.
+
+STILL OPEN
+  D1 cross-chat memory (cost-aware). D2 export project -> roundtable.
+  checkProviderTransports for the other three providers.
+
+==========================================================================
+BELOW: the v5.1.4 handoff, unedited.
+==========================================================================
+
+LocAI STUDIO - PROJECT HANDOFF - v5.1.4
+========================================
+Date: 29 Aug 2026
+Previous: v5.1.3. That handoff follows below, unedited.
+Scope: Ty's eight items. Two failed API calls, three v5.1.3 misses I owned,
+three genuine gaps.
+
+THE TWO FAILED CALLS
+1. OPUS 5 HAS RETIRED `temperature`.
+   Live error: "`temperature` is deprecated for this model." Not a range
+   complaint - the PARAMETER IS GONE, so no value works and the field must be
+   OMITTED entirely. The registry entry therefore leaves `fixed` UNDEFINED on
+   purpose; a caller reaching for `fixed` would send something.
+   `sendClaudeMessage` now consults `temperatureFor` ITSELF before building the
+   body. That duplication is deliberate: the client is the last gate before the
+   wire, and one temperature reaching a 5-series model costs the entire request.
+   Ty's tools being on had nothing to do with it.
+2. GEMINI'S "HIGH DEMAND" IS A 503 ASKING TO BE RETRIED.
+   The message literally says "please try again later" and the app treated it
+   as terminal. Two bounded retries, 600ms then 1.8s.
+   ⚠️ NARROW ON PURPOSE: only 429/500/503. A 400 will be malformed again; a 401
+   is a key problem. Abort breaks out immediately. No double-charge risk - a
+   503 means nothing was produced.
+   WHY COMPARE SPECIFICALLY: five providers fire at once, so Gemini's request
+   lands inside the app's own burst every single time. "2 in 5" was the app
+   competing with itself.
+
+THREE MISSES FROM v5.1.3 - all mine, all now fixed
+3. Claude's readout chip was nested INSIDE the Kimi group, so `ComposerReadout`
+   spaced FOUR groups while five providers were displayed and the last cell
+   carried two names. One group per provider is the contract (C4.2).
+4. Claude never got a thinking control in the COMPARE rail - only the model
+   picker. Every other provider card there carries its depth control.
+5. The Claude aurora well was placed at 54% 88% - centre-BOTTOM, exactly where
+   the floating composer sits. It rendered correctly every frame and was
+   covered every frame. Moved to 50% 52%.
+   LESSON WORTH KEEPING: "the rule is present and correct" is not "the user can
+   see it". Same family as the v5.1.1 topbar specificity miss.
+
+THREE GENUINE GAPS
+6. CLAUDE'S APP TOOLS WERE OFF, NOT HIDDEN.
+   v5.1.3 shipped the tool_use loop AND the approval prompt, but `appTools.ts`
+   still excluded Anthropic from BOTH gates - `TOOL_CAPABLE` (model allow-list)
+   and `providerSupportsTools` (transport allow-list). `toolsForRequest`
+   returned [] and the entire path was unreachable. Ty could not find a toggle
+   because there was nothing to toggle.
+   Now: /^claude-(opus|sonnet|fable)/ is tool-capable; /anthropic/ is a
+   supported transport (it does NOT use the Responses path - sendClaudeMessage
+   converts each schema to `input_schema` and runs its own loop). Haiku is
+   blocked by the same "cheap tier" rule that blocks `mini`.
+   Discoverability was the actual complaint, so the Claude tips panel now says
+   the capability exists, that there is no toggle, and that nothing runs
+   without confirmation.
+7. THE LIGHTBOX COULD NOT ESCAPE THE TRUTH ZONE.
+   `position: fixed` escapes SCROLLING but not a STACKING CONTEXT.
+   `.truth-zone` carries `isolation: isolate`, which is a stacking context by
+   definition, and ResultPanel wraps its body in one - so a z-index of 300 lost
+   to the sidebar's 1. It only misbehaved from the RESULT pane because the
+   Gallery's lightbox opens outside any truth zone: same component, different
+   parent, different outcome.
+   Portaled to document.body - the house pattern since the v4.9.2 filter menus.
+   The isolation is correct and stays; overlays must not be BORN inside one.
+8. THINKING vs EFFORT, and what temperature does.
+   They are different mechanisms and were sharing a label. GPT/xAI/Kimi take an
+   EFFORT ENUM the provider interprets; Anthropic takes a THINKING TOKEN BUDGET
+   billed as output. Labels and tooltips now say which is which.
+   Temperature had a range, two end labels and no explanation - and on some
+   models does nothing because the provider rejects it. It now explains itself,
+   and disables with the registry's reason where unsupported.
+
+VERIFIED: build green at every step; clean-room rebuild below.
+NOT VERIFIED: a browser. Specifically unexercised - an Opus 5 turn (the fix is
+an omitted field), a Gemini retry, and a Claude app-tool approval.
+
+FILES CHANGED v5.1.3 -> v5.1.4
+  src/utils/modelCapabilities.ts  Claude 5-series temperature rule
+  src/utils/anthropic.ts          omits temperature per registry
+  src/utils/gemini.ts             bounded overload retry
+  src/utils/appTools.ts           Anthropic in both gates; haiku blocked
+  src/components/MediaLightbox.tsx  portaled to document.body
+  src/components/ChatConfigPanel.tsx  thinking/effort labels, temperature copy
+  src/styles/09-backdrop.css      aurora well moved off the composer
+  src/pages/Compare.tsx           Claude own readout group + thinking control
+  src/App.tsx                     Claude tips mention app tools
+  src/pages/Releases.tsx, types.ts, package.json  5.1.4
+
+SMOKE LIST
+ 1. Claude Chat on OPUS 5: send anything. Must not 400. The temperature slider
+    should be disabled with a reason.
+ 2. Compare with all five: Gemini should succeed more often. When it does fail
+    the message should be Google's own text, not a bare status.
+ 3. Claude Chat: ask it to "save that as a prompt". A confirmation should name
+    the tool. Decline once - it should continue and say what it skipped.
+ 4. Generate an image, click it in the RESULT pane. The sidebar must not show
+    through. Check the Gallery lightbox still works.
+ 5. Compare composer row: five evenly spaced groups, Claude its own.
+ 6. Compare rail: Claude has a thinking dropdown.
+ 7. Compare backdrop: clay well visible mid-canvas.
+
+STILL OPEN (unchanged from v5.1.3)
+  D1 cross-chat memory, cost-aware. D2 export project -> roundtable.
+  Extending checkProviderTransports to the other three providers.
+
+==========================================================================
+BELOW: the v5.1.3 handoff, unedited.
+==========================================================================
+
+LocAI STUDIO - PROJECT HANDOFF - v5.1.3
+========================================
+Date: 29 Aug 2026
+Previous: v5.1.2. That handoff follows below, unedited.
+Scope: all four phases of the v5.1.3 plan. Built cheapest-first so progress
+banked as it went (P3 -> P2 -> P1 -> P4).
+
+P1 - CLAUDE'S TOOL LOOP  (the big one)
+   utils/anthropic.ts now LOOPS: model returns stop_reason 'tool_use' -> caller
+   runs the tools -> results go back as a user turn of tool_result blocks ->
+   model continues. Bounded by `maxToolRounds` (default 6).
+   ⚠️ TOOLS ARE WITHHELD ON THE FINAL ROUND. That is what forces prose instead
+   of another request - the same technique that fixed the Roundtable's silent
+   speaker in v5.0.6. Without it a capped loop ends on an unanswered request.
+   ⚠️ USAGE ACCUMULATES ACROSS ROUNDS. Each round is a separately billed
+   request; reporting only the last would under-count every tool-using turn.
+   Input adds at message_start, output is assigned per round at message_delta
+   (cumulative for that round) and added when the round closes.
+   SCHEMA SPELLING: Anthropic wants `input_schema`; the rest of this app uses
+   OpenAI's `parameters`. Converted at the boundary so callers keep one shape.
+
+   APPROVAL: the prompt lives INSIDE `onClientTool`, not around it. The client
+   hands the request over and awaits the promise, so the turn is genuinely
+   paused until the user answers - the model cannot proceed on an assumption.
+   A REFUSAL IS RETURNED AS A TOOL RESULT, not thrown: the model can then say
+   what it could not do, instead of losing the turn and the tokens already
+   spent on it.
+
+   ROUNDTABLE: the arm now passes fileTools + onFileTool. v5.1.2 shipped it
+   WITHOUT them, so Claude could talk at the table and not see anything on it -
+   Ty found that by asking, not by hitting it. NO approval modal on that path,
+   deliberately: those tools are role-gated (fileToolsFor gives write only to
+   the builder) and every call shows in the transcript, which is the review
+   mechanism the other four already run under. A modal on one speaker would
+   make Claude the only one that stops the room.
+
+   ⚠️ TDZ HAZARD CLOSED - read this before touching claudeSender.
+   `runAppTool` is declared ~1,300 lines BELOW the sender. Calling it from the
+   body works (the call happens after render). Putting it in the sender's
+   DEPENDENCY ARRAY would not: deps evaluate during render, above the
+   declaration = ReferenceError = white screen on keep-alive pages (C2.4).
+   Omitting it from deps would capture render 1's copy and go stale.
+   `runAppToolRef` sidesteps both. Do not "tidy" it into a direct reference.
+
+P2 - A REAL EFFORT LADDER
+   Effort was THREE RUNGS PRETENDING TO BE FIVE: claudeSender collapsed
+   everything above 'medium' into 12,288 tokens, so high/extra/max were the
+   same request wearing three labels.
+   Levels, copy and budgets now all come from modelCapabilities:
+     EFFORT_COPY (label + tooltip per rung), thinkingBudgetFor (rung -> tokens),
+     effortFor (which rungs a MODEL accepts).
+   'xhigh' renamed 'extra' across the union to match what the UI shows.
+   ChatConfigPanel's hand-written ladder is GONE - including the
+   `provider === 'kimi'` special case, the ternary chain whose final else
+   described xAI, and a duplicate "this model has no effort control" card that
+   now double-explained what the registry block already says.
+   Haiku correctly offers NO ladder (it takes no thinking block).
+   Claude's rail also states the budget and that temperature is fixed at 1
+   while thinking is on.
+
+P3 - THREE COUNTING BUGS, all the same shape
+   1. `compareResponders` answered TWO questions: "who replies to this request"
+      (mode-dependent) and "who does Compare represent" (the tab icon). The
+      icon used the first, so off the Compare page it collapsed to three and
+      Kimi + Claude vanished. Split: `compareRoster` for the icon, gated only
+      by which keys exist. The old variable is DELETED, not kept with a comment
+      - Compare computes its own engine list internally, so nothing consumed it.
+   2. Compare's `engines` array never got Claude, so every "four engines" was
+      stale (hero, button, both placeholders).
+   3. `engineWord = engineCount === 4 ? 'four' : 'three'` - a binary test
+      standing in for a count. FIVE would have rendered as "three". Now a map
+      with a digit fallback: ugly and honest beats confidently wrong.
+   Also: roundtable copy no longer claims a fixed seat count, and Claude's clay
+   joined the Compare aurora (five wells, the fifth held slightly back).
+
+P4 - PRESETS AND PRICES
+   CLAUDE_PRESETS: General / Pair programmer / Straight answer / Critical
+   reviewer / Plain language. Written for how Claude differs in THIS app, not
+   the xAI set renamed. Kept short on purpose - a system prompt rides every
+   turn, so personality is billed repeatedly and competes with the question.
+   Legacy prices added for the 4.x families Ty's key exposes. NOTE THE
+   REASONING: Anthropic prices BY TIER (every Opus 4.x $15/$75, every Sonnet
+   4.x $3/$15), so these are published tier prices, not guesses at point
+   releases. An unknown id still falls through to the assumed-price path and
+   says so.
+
+EARMARKED FOR NEXT BUILD (both need design thought, neither is started)
+  D1  CROSS-CHAT MEMORY, done cost-aware. Ty confirmed his original report was
+      a misread - nothing reads across chats today. Making it REAL is the ask.
+      Sketch before building: a per-project opt-in that summarises sibling
+      chats rather than concatenating them (concatenation is what makes this
+      expensive), the summary cached against a fingerprint so it is recomputed
+      only when a sibling actually changes, and the scope row must show it as
+      its own line with its own token count. If the row cannot state what it
+      costs, it should not ship.
+  D2  EXPORT PROJECT -> ROUNDTABLE. Ty's alternative to giving Projects write
+      access (which stays refused: no builder role, no reviewable log). Carries
+      files + selected history into a new roundtable session. Open question is
+      what happens to the chat scope and which speaker inherits the builder
+      seat.
+
+VERIFIED: build green at every step; clean-room rebuild below.
+NOT VERIFIED: a browser. Specifically unexercised - an actual Claude tool round
+trip, and the approval prompt.
+
+FILES CHANGED v5.1.2 -> v5.1.3
+  src/utils/anthropic.ts          tool loop, clientTools/onClientTool, per-round
+                                  usage, legacy prices
+  src/utils/modelCapabilities.ts  EFFORT_COPY, thinkingBudgetFor, Claude ladder,
+                                  'extra' rung
+  src/utils/api.ts                effort union
+  src/components/ChatConfigPanel.tsx  registry-driven effort block
+  src/components/RoundtableWorkspace.tsx  seat-count copy
+  src/styles/09-backdrop.css      Claude aurora stop
+  src/types.ts                    CLAUDE_PRESETS, effort union, 5.1.3
+  src/pages/Compare.tsx           engines +Claude, number-word map
+  src/App.tsx                     compareRoster split, tool wiring,
+                                  runAppToolRef, budget map, presets
+  src/pages/Releases.tsx, package.json
+
+SMOKE LIST
+ 1. Claude Chat: set thinking to Extra. The rail should state the budget and
+    that temperature is fixed at 1. Send - it must not 400.
+ 2. Claude Chat with an app tool available: ask it to use one. A confirm should
+    appear naming the tool and its arguments. Decline once - Claude should say
+    what it could not do and keep going.
+ 3. Roundtable with files attached and Claude as BUILDER: it should read the
+    files and be able to write. This is the v5.1.2 gap.
+ 4. Compare, on any OTHER space's tab: the Compare icon must show five colours.
+ 5. Compare chat: hero, button and placeholders should say "five".
+ 6. Claude Account: the 4.x models should show real prices, not "estimated".
+ 7. Claude rail: preset chips should be Claude's, not xAI's.
+
+==========================================================================
+BELOW: the v5.1.2 handoff, unedited.
+==========================================================================
+
+LocAI STUDIO - PROJECT HANDOFF - v5.1.2
+========================================
+Date: 29 Aug 2026
+Previous: v5.1.1. That handoff follows below, unedited.
+Scope: Phase C, items C1-C5, complete. Claude is now a full participant.
+
+C1/C3 - SEATED, ON ITS OWN TRANSPORT
+   v5.1.0 widened the `Speaker` union and DELIBERATELY left the rotation array
+   alone, so a provider could not appear at the table before it could speak.
+   Both moved together here: the array in RoundtableWorkspace, `available` in
+   App (key-gated, like every other seat), and the models map.
+   runRoundtableSpeaker gained an `a.speaker === 'anthropic'` arm calling
+   sendClaudeMessage DIRECTLY. Routing it through makeOpenAiCompatSender would
+   have 400'd on turn one - Anthropic does not speak that dialect.
+   maxTokens: 2048 passed explicitly (the API requires it; there is no default).
+   NO THINKING BUDGET on a roundtable turn: a contribution among four, and
+   private reasoning billed as output would raise the cost of every round
+   without changing what the table hears.
+
+C2 - THE STRIPE COUNTS ITSELF
+   compareResponders drives the multi-colour Ask all / Render button through
+   compareSplit, so adding a fifth responder grew the stripe with NO styling
+   change. That is the C4 contract working as designed - the count was always
+   meant to follow the live provider list.
+   Claude is in the chat/roundtable responder list and ABSENT from the generate
+   list, for the same reason Kimi is: no image endpoint.
+   Compare gained claudeKey + claudeChatModels props (optional - absent means
+   no pane, no request, exactly like Kimi), a ChatPane, a rail model card, a
+   tools card, temperature-audience entry, composer readout chip, Save to
+   Gallery, and a slot in the 5-way export bundle. onSpend widened to carry
+   'anthropic' and App routes it to addClaudeSpend.
+
+C4 - TWO SERVER-SIDE TOOLS, AND A NAMING DECISION WORTH KEEPING
+   Added: web fetch, code execution. Both run on ANTHROPIC's side.
+   ⚠️ WEB FETCH REUSES THE EXISTING `urlContext` ID rather than inventing
+   `webFetch`. Gemini calls the same capability url_context; Anthropic calls it
+   web_fetch. Stable internal id + per-provider wire name is the entire point
+   of toolCapabilities, and two ids for one capability is how two surfaces end
+   up disagreeing about whether it is on.
+   Beta headers ACCUMULATE (mcp-client, web-fetch, code-execution) and each is
+   sent only when its feature is actually on.
+   DELIBERATELY NOT ADDED: bash, text editor, computer use, memory. Those are
+   CLIENT-side - the model asks the APP to execute something. That belongs in
+   the appTools proposal-card flow (nothing runs without approval) and is its
+   own build plus its own risk conversation.
+
+C5 - THE PRESETS WERE COUNTING, AND THE COUNT WAS ALWAYS FRAGILE
+   Every stance preset opened "You are one of four models...". Wrong the moment
+   a fifth seat existed - and ALREADY wrong for anyone running three, since a
+   seat requires a key. systemFor() already tells each speaker exactly who else
+   is in the room, so the number was redundant BEFORE it was inaccurate.
+   All five presets are now count-agnostic. Claude gained a discipline in the
+   design sprint: implementation detail and honesty about cost - what breaks,
+   what it touches, and saying when something is more work than it looks
+   BEFORE the room commits rather than after.
+
+COLOUR
+   Claude uses the deeper clay (#a8482a) everywhere it sits beside Kimi's coral
+   - SPEAKER_TINTS, roundtable chips, Compare pane, button stripe. The lighter
+   #d97757 stays on the topbar tab, which never appears next to Kimi's.
+
+VERIFIED: build green at every step; clean-room rebuild below.
+NOT VERIFIED: a browser. Specifically unexercised - a five-way Compare send and
+a roundtable round with Claude seated.
+
+FILES CHANGED v5.1.1 -> v5.1.2
+  src/components/RoundtableWorkspace.tsx  rotation array
+  src/components/StudioTopBar.tsx         SPEAKER_TINTS.anthropic
+  src/utils/roundtable.ts                 count-agnostic presets, Claude discipline
+  src/utils/toolCapabilities.ts           urlContext + codeInterpreter for anthropic
+  src/utils/anthropic.ts                  tool wiring, accumulated beta headers
+  src/utils/api.ts                        ChatOptions.urlContext
+  src/pages/Compare.tsx                   full Claude seat
+  src/App.tsx                             seats, models, speaker arm, Compare
+                                          props, spend routing, responder list
+  src/pages/Releases.tsx, types.ts, package.json  5.1.2
+
+SMOKE LIST
+ 1. Roundtable: Claude should appear under "Who is at the table" (only with a
+    key stored). Run one round - it must speak, and its chip must be visibly
+    distinct from Kimi's at chip size.
+ 2. Compare -> Chat: five panes. Ask all - the button should show FIVE stripes.
+ 3. Claude pane: Save to Gallery works; Export includes Claude under its own
+    model heading.
+ 4. Claude rail card in Compare: model picker reads the live catalogue.
+ 5. Claude tools card: three toggles (web search, read a URL, code
+    interpreter). Turn on Read a URL and ask it to read a page.
+ 6. Roundtable stance presets should no longer say "four models".
+
+STILL OPEN
+  * Extending checkProviderTransports to the other three providers (few lines
+    each; only Claude is wired).
+  * Claude-specific system-prompt presets for the CLAUDE SPACE chat rail (C5
+    covered the roundtable stances; the space's own preset chips are separate).
+  * Client-side Anthropic tools via the appTools proposal flow.
+
+==========================================================================
+BELOW: the v5.1.1 handoff, unedited.
+==========================================================================
+
+LocAI STUDIO - PROJECT HANDOFF - v5.1.1
+========================================
+Date: 29 Aug 2026
+Previous: v5.1.0. That handoff follows below, unedited.
+Scope: phases 1 and 2 of the v5.1.1 plan. Tool additions and Claude's system-
+prompt presets were EARMARKED, not cut silently - see the numbering below.
+
+1. THE CORS FAILURE - PROXYING WAS NECESSARY AND NOT SUFFICIENT
+   Ty restarted the dev server (correctly) and got the same error. The route
+   was working. `changeOrigin: true` rewrites the HOST header but FORWARDS the
+   browser's `Origin` untouched. Anthropic reads Origin, concludes the request
+   came from a page, and enforces its browser policy:
+     "CORS requests must set 'anthropic-dangerous-direct-browser-access'"
+   The call really was server-side; the forwarded header made it look otherwise.
+   FIX: a `configure` block on /anthropic stripping `origin` and `referer`.
+   Chosen over sending the dangerous-direct-browser-access header, because the
+   request IS server-to-server - the honest fix is to stop claiming an origin
+   it does not have, not to assert a browser exemption.
+   NO OTHER PROVIDER ENFORCES THIS, which is why the /openai and /kimi pattern
+   held and this one did not. Copying a working proxy route is not proof.
+
+2. THE SMOKE PANEL WAS GREEN WHILE FIRST CONTACT FAILED
+   Ty called this "suspiciously green" and he was right. Every existing check
+   exercises registries, storage or pure functions. NONE contacts a provider,
+   so a space whose transport is broken reports perfect health until the user
+   pays to discover otherwise.
+   NEW: checkProviderTransports - calls each CONFIGURED provider's model-list
+   endpoint, which is FREE on all four.
+     · deliberately NOT an inference call. A self-test that spends money is one
+       people stop running; the Imagine 2.0 probe already taught this project
+       what a billed self-test feels like.
+     · 401/403 PASSES. That is a key problem, not a transport problem, and
+       failing on it would cry wolf for an empty-credit key.
+     · providers with no key are SKIPPED, not failed. Not configured is not
+       broken.
+   Currently wired for Claude. Extending it to the other three is a few lines
+   each and is the obvious follow-up.
+
+3. --accent STRUCK TWICE MORE (this is the fifth and sixth time)
+   · Top bar's "Last export" stamp used --accent-text, a STATE colour that is
+     near-black in light mode, so it read as plain bold in every space.
+   · The session spend figure fell through to xAI's number for any space it did
+     not explicitly name - so Claude AND Kimi both displayed xAI's spend. Not a
+     colour bug; a wrong number in the chrome.
+   Both now take SPACE_TINT[activeSpace] and both name every space.
+
+4. THE RAIL DESCRIBED AN xAI MODEL ON CLAUDE'S TAB
+   The effort explainer was a three-way branch: grok-4.20, else openai, else
+   "Grok Code Fast - optimized for speed". Any provider that was neither got
+   Grok's copy. Registry-driven via effortFor now, so the NEXT provider added
+   cannot inherit it either - which is the actual fix, not the Claude string.
+
+5. SMALLER, ALL VERIFIED
+   · [data-space="claude"] added to 09-backdrop.css. It had NO row, so it
+     inherited the default palette. Deeper clay ramp than the tab tint:
+     atmosphere supports the chip rather than repeating it.
+   · Roundtable clay deepened to #a8482a (tab keeps #d97757). At chip size
+     beside Kimi's #ff6f61 the tab tint was hard to separate. The tab never
+     appears next to Kimi's; the speaker chip always does. Ty signed off.
+   · Parameters moved under System prompt, above Tools.
+   · Claude Code gained an intro panel, written for Code rather than copied
+     from Chat.
+
+6. NOT FIXED, AND WHY - message details on a Claude reply
+   Ty flagged missing token/elapsed subtext. That was the errored turn: onDone
+   never fires on a failed request, so there was no usage to render. It should
+   appear now that requests succeed. ON THE SMOKE LIST rather than assumed -
+   if it is still missing after a successful turn, it is a real bug and the
+   place to look is ChatPage's receipt line, not the Claude client.
+
+EARMARKED (numbering, as requested)
+  C1  Roundtable rotation array + speaker plumbing for Claude
+  C2  Compare: 5-pane grid, chip-row justification, multi-colour button stripe
+  C3  runRoundtableSpeaker gains a Claude arm (its own transport, not OpenAI-compat)
+  C4  Tools: web fetch + code execution as server-side toggles, for Claude AND
+      Compare together. NOT the client-side tools (bash, text editor, computer
+      use, memory) - those require the app to execute what the model asks, which
+      needs the appTools proposal-card flow and its own risk conversation.
+  C5  Claude-tailored system-prompt presets, done WITH the Compare preset pass
+      (design sprint / panel of experts / devil's advocate / bad friends / jury)
+      since those prompts are being edited anyway.
+
+VERIFIED: build green at every step; clean-room rebuild below.
+NOT VERIFIED: a browser, and specifically the CORS fix - it is a proxy-layer
+change and cannot be exercised from this container.
+
+FILES CHANGED v5.1.0 -> v5.1.1
+  vite.config.ts                  strip origin/referer on /anthropic
+  src/styles/09-backdrop.css      [data-space="claude"]
+  src/utils/roundtable.ts         deeper clay for the Claude speaker
+  src/utils/smokeTest.ts          checkProviderTransports
+  src/components/ChatConfigPanel.tsx  registry-driven effort copy; Parameters
+                                  moved under System prompt
+  src/App.tsx                     topbar tint + spend fallthrough; Code tips
+  src/pages/Releases.tsx, types.ts, package.json  5.1.1
+
+SMOKE LIST
+ 1. RESTART THE DEV SERVER (proxy config changed again).
+ 2. Claude -> Chat: send "test". It must answer. This is the whole build.
+ 3. Check the reply carries tokens + elapsed + cost underneath it (item 6).
+ 4. Account -> Diagnostics: "Provider transports" should appear and PASS.
+    Then break it deliberately if you like - a wrong key still passes (401),
+    a broken route fails.
+ 5. Claude space: backdrop should be clay, not the default palette; top bar
+    session + last-export text clay; rail must not mention Grok.
+ 6. Parameters sits under the system prompt in the rail.
+ 7. Claude -> Code: intro panel shows before first use.
+
+==========================================================================
+BELOW: the v5.1.0 handoff, unedited.
+==========================================================================
+
+LocAI STUDIO - PROJECT HANDOFF - v5.1.0
+========================================
+Date: 29 Aug 2026
+Previous: v5.0.8. That handoff follows below, unedited.
+Theme: the Claude (Anthropic) provider space, plus the provider-lineup refresh.
+
+>>> PHASE C IS THE START POINT FOR THE NEXT BUILD. See the bottom of this
+>>> section. Nothing about Compare or Roundtable changed here, deliberately.
+
+1. WHY utils/anthropic.ts IS ITS OWN TRANSPORT
+   Kimi and GPT reuse sendChatMessage because both speak OpenAI
+   chat/completions. Anthropic does not, and the differences are structural:
+     · `system` is a TOP-LEVEL field, not a message role
+     · `max_tokens` is REQUIRED (a 400 without it)
+     · streaming is typed events, not one `choices` array
+     · usage is SPLIT: input at message_start, output at message_delta
+       (output is cumulative and final - assign, never accumulate)
+     · thinking is a token BUDGET, not an effort enum
+   Threading a second protocol through that 400-line function would have put
+   every existing caller at risk. Instead ChatPage gained an optional `sendFn`
+   with the SAME CALLBACK SIGNATURE. Different protocol, identical contract -
+   which is why no consuming surface needed changes.
+
+2. THE COMPILER FOUND THE INTEGRATION POINTS - this is the method to reuse
+   Widening ProviderKey to include 'anthropic' produced exactly FOUR errors:
+   toolCapabilities, mcp, structuredOutput, ChatTips. Every place needing a
+   Claude entry named itself. That is the "fix the class, not the instance"
+   rule made mechanical: widen the type first, let tsc enumerate the sites.
+   STRUCTURED OUTPUT IS MARKED UNSUPPORTED ON PURPOSE. Anthropic shapes output
+   via tool schemas, not the `response_format` this app emits. Claiming support
+   would render a control that then fails.
+
+3. CORS / THE PROXY ROUTE
+   Browser calls to api.anthropic.com are refused unless the page sends an
+   explicit opt-in header. Routing via Vite (`/anthropic`) is safer and matches
+   /openai and /kimi. ⚠️ ADDING A PROXY ROUTE REQUIRES A DEV-SERVER RESTART -
+   Vite does not hot-reload proxy config. If the first Claude call 404s or
+   CORS-fails, restart `npm run dev` before debugging anything else.
+
+4. EXTENDED THINKING, AND THE TEMPERATURE COUPLING
+   Thinking is `{type:'enabled', budget_tokens:N}` and REQUIRES
+   budget < max_tokens; clampThinkingBudget is the single place that is
+   enforced. Enabling thinking also FIXES temperature at 1 - sending both is a
+   400, the same class of failure as GPT-5 rejecting 0.7. modelCapabilities
+   knows it (temperatureFor takes {thinking}) AND the client omits temperature
+   entirely on a thinking turn. Belt and braces, because that constraint costs
+   a whole request when missed.
+
+5. NO BALANCE READOUT - A DECISION, NOT AN OMISSION
+   Kimi's account tab shows live credit because Moonshot publishes
+   /v1/users/me/balance. Anthropic exposes usage/cost only through the Admin
+   API, which needs an admin key (sk-ant-admin...), not the workspace key this
+   app holds. Building it would produce a control that fails and looks like the
+   app's fault. Account tab links to the Console and explains.
+   IT ALSO STATES THE BILLING FACT: a Pro/Max subscription does NOT cover API
+   usage. Separate products, separate billing, prepaid Console credits. Ty had
+   been told the opposite by an earlier session; it is wrong and it is now
+   corrected in the UI where it matters.
+
+6. SPEAKER UNION WIDENED, ROUNDTABLE ROTATION UNTOUCHED
+   'anthropic' is a valid Speaker so ChatPage can identify the mount. The
+   rotation is an EXPLICIT ARRAY in RoundtableWorkspace
+   (['xai','gpt','gemini','kimi']), so widening the type seats Claude at
+   nothing. Verified before widening.
+
+7. PROVIDER REFRESH (phase A)
+   · Gemini 3.7 Flash added (launched 13 Aug 2026), now the default for new
+     chats. 3.6 retained. Intro pricing for both runs THROUGH 31 DEC 2026 then
+     DOUBLES 1 Jan 2027 - dated note in gemini.ts and the pricing log.
+   · Reasoning effort is per-model now (effortFor). GPT-5.6 accepts six levels;
+     the rail offered three, so two were unreachable. Models with no effort
+     control return an empty list and a reason instead of a dead dial.
+   · Moonshot v1: ALREADY CLEAN. The catalogue was purged in v4.5 and
+     smokeTest.ts guards both the model list and the pricing table. Nothing to
+     remove - reported rather than pretending to fix.
+   · Claude + Gemini price tables added to LocAI_HISTORY.md §4, where the other
+     providers' verification log lives. NOTE the Sonnet 5 line: $2/$10 is the
+     STANDARD price now; the 1 Sep increase was cancelled. A table built from
+     the launch announcement would have overcharged from Monday.
+
+FILES CHANGED v5.0.8 -> v5.1.0
+  NEW src/utils/anthropic.ts, src/pages/ClaudeAccount.tsx
+  vite.config.ts              /anthropic proxy route
+  src/types.ts                ProviderKey += 'anthropic'; 5.1.0
+  src/spaces.ts               SpaceId, SPACE_TINT, SPACES.claude, SPACE_ORDER,
+                              spaceForPage prefix
+  src/nav.ts                  claude nav; acceptsPrompt deny-list
+  src/utils/mcp.ts            MCP_SUPPORT.anthropic = true
+  src/utils/toolCapabilities.ts, structuredOutput.ts, components/ChatTips.tsx
+  src/utils/modelCapabilities.ts  effortFor, thinkingFor, temperature+thinking
+  src/utils/roundtable.ts     Speaker += 'anthropic' (rotation untouched)
+  src/utils/projectChat.ts    ProviderId += 'claude'
+  src/utils/gemini.ts         3.7 Flash
+  src/pages/Chat.tsx          sendFn prop; speaker derivation
+  src/pages/CompareAccount.tsx  Claude spend row
+  src/App.tsx                 key/spend/catalogue/sender, 4 mounts, config
+                              panel branch, spend chip, rail host, titles
+  src/pages/Releases.tsx      5.1.0
+
+SMOKE LIST
+ 1. RESTART THE DEV SERVER before testing (new proxy route).
+ 2. Claude tab appears between Kimi and Compare; no other tab moved.
+ 3. Claude -> Account: paste key, Save. Model list should populate FROM THE KEY
+    (the card says "read live from your key - N models"). If it says otherwise,
+    the fallback is being shown and the message explains why.
+ 4. Claude -> Chat: send a message. Check the spend chip appears in the top bar
+    (C, clay-coloured) and the per-message receipt shows tokens + elapsed.
+ 5. Turn effort up (thinking): temperature control should disable itself with a
+    reason. Send again - must not 400.
+ 6. Claude -> Projects: create a project, add a file, send. Scope row should
+    read "full files - all N".
+ 7. Compare -> Account: five rows now, session total includes Claude.
+ 8. Gemini: new chat should start on 3.7 Flash.
+
+>>> PHASE C - START HERE NEXT BUILD
+    Seating Claude at Compare and Roundtable. Blast radius, all of which move
+    together or not at all:
+      · RoundtableWorkspace rotation array ['xai','gpt','gemini','kimi']
+      · the multi-colour Ask all / Render buttons derive stripe count from the
+        live provider list (C4 - do not restyle away)
+      · Compare's chip row justifies across FOUR groups (space-between)
+      · Compare side-by-side is a 4-pane grid; 5 panes changes the layout
+      · CompareAccount already has the 5th row (done here)
+      · runRoundtableSpeaker in App.tsx routes 4 speakers through
+        makeOpenAiCompatSender + the Gemini sender; Claude needs its own arm
+    Everything else for Claude is already registry-driven and should follow.
+
+==========================================================================
+BELOW: the v5.0.8 handoff, unedited.
+==========================================================================
+
+LocAI STUDIO - PROJECT HANDOFF - v5.0.8
+========================================
+Date: 28 Aug 2026
+Previous: v5.0.7 (same session). The v5.0.7 handoff follows below, unedited.
+Surgical patch: ONE bug class, THREE call sites, nothing else touched.
+
+THE HALF-BILLED TURN. Ty's screenshot: GPT-5.6 Terra Projects chat with files,
+error "Unsupported value: 'temperature' does not support 0.7 with this model."
+The rail showed the slider correctly disabled at 1.0 - and 0.7 went out anyway.
+ROOT: App.tsx has FOUR sendChatMessage call sites. v5.0.6 routed the first-leg
+request through resolveTemperature; the FILE-TOOL CONTINUATION LOOP (the
+request that runs after read_file returns) had its own options block with
+`temperature: 0.7` hardcoded for every provider. Projects with files ALWAYS
+has file tools armed, so the first GPT project that touched read_file died on
+its second leg - with the first leg already billed. The hardcode predates this
+cycle (v4.8-era); v5.0.6's fix simply never reached it.
+FIX: all four sites resolve via modelCapabilities and honour a.temperature /
+a.maxTokens. Roundtable's speaker runner ("speaker === 'xai' ? 0.8 : 1") was
+sending valid values BY COINCIDENCE and is registry-routed too, preserving its
+exact current values. Gemini arms removed where TS proves the speaker union
+cannot carry it (it has its own sender).
+ALSO CAUGHT BY THE SWEEP, SAME PATCH: pages/Chat.tsx sent
+`config.temperature` RAW at both of its send sites, and the GPT chat config
+DEFAULTS to 0.7 - so the first message of any fresh GPT chat session was the
+same fire, one surface over. Both sites resolve via the registry now
+(provider derived from the mount's `speaker`). Six wire paths total, all
+routed through modelCapabilities: OpenAI-compat first leg, file-tool
+continuation, two Roundtable speaker sites, two Chat sites (+ Compare and
+Projects rails already registry-aware).
+GREP THAT SHOULD STAY CLEAN: `temperature: [0-9]` in src/ outside
+modelCapabilities-routed expressions. If it ever matches, that is the fifth
+call site being born.
+
+FILES CHANGED v5.0.7 -> v5.0.8
+  src/App.tsx   three sendChatMessage option blocks -> resolveTemperature
+  src/pages/Releases.tsx, types.ts, package.json  5.0.8
+
+Everything in the v5.0.7 list below still stands, including STILL OPEN.
+
+==========================================================================
+BELOW: the v5.0.7 handoff, unedited.
+==========================================================================
+
+LocAI STUDIO - PROJECT HANDOFF - v5.0.7
+========================================
+Date: 28 Aug 2026
+Previous: v5.0.6. That handoff follows below, unedited.
+Theme: the Projects scope row that was cut from v5.0.6 against Ty's explicit
+scope decision, plus the remaining Projects catch-up. NOTE ON PROCESS: the cut
+was the wrong call - the item the user names specifically is the item the build
+exists for. If budget forces a cut, say so UP FRONT and let him choose.
+
+1. THE SCOPE ROW (ProjectWorkspace composer)
+   Pills: This turn / Recent / Everything. Readout beside them:
+       "full files · 3 of 5 · history 8/24 · ~1,204 tok est."
+   DESIGN RULE THAT MATTERS: one slicing function (`sliceForMode`) feeds BOTH
+   the wire and the readout. The row cannot describe a request the app does
+   not make, because they read the same values (C10).
+   THE FILE HALF COUNTS THE REAL SELECTION. Discovery: the per-file checkbox
+   mechanism already existed END TO END (shared FilesPanel -> contextFileIds ->
+   selection-aware packers -> fingerprint). Only the readout ignored it and
+   claimed "full files" regardless of unticked boxes. A true control wearing a
+   lying label. `riding = contextFileIds === undefined ? all : count of ids
+   still present in files`. Zero files reads "no files".
+   'This turn' honesty: pre-send the draft is not in the list, so the slicer
+   takes an `includesDraft` flag - readout counts NO history, send slices to
+   the draft. Both moments truthful, still one function.
+
+2. PER-MESSAGE RECEIPTS
+   ProjectMessage += inputTokens? / outputTokens? / cost? / elapsedMs?
+   (all optional, C6.5 - pre-5.0.7 saves render no line, no migration).
+   Captured via a BOXED local (`turnUsage.u`) because the write happens inside
+   the onUsage callback, which TS flow analysis cannot see - a bare `let`
+   narrows to null at the read site. `lastUsage` header line RETIRED - keeping
+   it would be two truths.
+
+3. GLASS ON PROJECTS (the part v5.0.6 skipped for lack of reading budget)
+   Transcript container + all three right panels (files / instruction / notes)
+   -> `.pane-glass` frames; bubbles/content stay solid plates (v5.0.6). The
+   composer was ALREADY the chat pill (v4.3.4.2) - the scope row lives in it.
+
+4. FORGE/COMFY emptyHeight={132}
+   The v5.0.6 note said "anchor not unique". Truth: ONE call site each,
+   single-line, so the multi-line pattern matched zero and the miss was
+   recorded with the wrong reason. Fixed deliberately.
+
+5. GEMINI ERRORS CARRY THE BODY
+   generateContent non-ok: body read ONCE as text, JSON parsed from that (a
+   Response body drains on first read - json() then text() returns nothing).
+   Non-JSON bodies ride the Error as a 160-char slice. "Gemini 500" from the
+   Roundtable screenshot is now diagnosable on its next occurrence. The
+   Roundtable full-files Gemini failure itself is NOT yet root-caused - Kimi's
+   was (temperature, fixed v5.0.2-v5.0.6) - watch the next error text.
+
+VERIFIED: build green at every step; clean-room verify below. NOT verified:
+a browser.
+
+FILES CHANGED v5.0.6 -> v5.0.7
+  src/utils/projectChat.ts        ProjectMessage accounting fields
+  src/utils/gemini.ts             error body surfacing (generateContent)
+  src/components/ProjectWorkspace.tsx  tMode + sliceForMode + scope row,
+                                  receipts, glass, lastUsage retired
+  src/pages/ForgeImage.tsx, ComfyImage.tsx  emptyHeight
+  src/pages/Releases.tsx, types.ts, package.json  5.0.7
+
+STILL OPEN
+  * MCP in the Projects rail (C4 permits it; not started).
+  * Roundtable Gemini-with-full-files failure - awaiting a diagnosable error.
+  * Unify the four provider account tabs (Ty: later build).
+  * Next planned: the major Claude integration - Ty wants this to be the last
+    bug/aesthetic build before it.
+
+==========================================================================
+BELOW: the v5.0.6 handoff, unedited.
+==========================================================================
+
+LocAI STUDIO - PROJECT HANDOFF - v5.0.6
+========================================
+Date: 28 Aug 2026
+Previous: v5.0.5. That handoff follows below, unedited.
+Theme: one root cause behind three reported symptoms, the truth-zone
+       misplacement, and the Projects audit.
+
+1. A TOOL-CALL-ONLY TURN WAS BEING READ AS AN EMPTY ANSWER  (the big one)
+   The v5.0.2 empty-reply notice in api.ts fired on `if (!gotText)`. A turn
+   that produces only tool calls produces no text, so it fired there too - and
+   the real answer then streamed in behind it. Ty saw:
+     · replies reading "No response was returned.The product has a strong..."
+     · Roundtable: "_[Kimi used tools without adding anything]_"
+     · Roundtable: Grok appearing to end its turn right after [called read_file]
+   ONE CAUSE, THREE SYMPTOMS. Now `if (!gotText && !sawToolCall)`; sawToolCall
+   is set where onToolCall fires.
+   This is the v4.8 lesson again: a tool-call turn is an INTERMEDIATE STEP, not
+   a blank message, and treating it as blank poisons what follows.
+
+2. ROUNDTABLE: ONE BOUNDED CONTINUATION WHEN A SPEAKER READS AND NEVER SPEAKS
+   The v4.7 file tools let a model spend its whole turn reading. v4.8 recorded
+   that honestly and moved on - correct as a record, wrong as a response: the
+   roundtable paid for the reading and got no answer.
+   RETRY BOUNDS, all deliberate:
+     · only when the turn produced NO prose at all (a partial answer is the
+       model's own choice and is left alone)
+     · exactly once per speaker per turn - a model that will not speak cannot
+       loop
+     · TOOLS WITHHELD on the retry, which is what forces prose; with them
+       available the same turn just reads again
+     · gated on cfg.spendCeiling - a silent extra paid call is the thing this
+       project least wants
+   If it still says nothing, the v4.8 placeholder stands.
+
+3. THE TRUTH ZONE WAS PLATING THE PANE, NOT THE PIXELS
+   `.truth-zone` set an opaque background on the CONTAINER, and ResultPanel
+   puts that class on its body wrapper. So the moment a generation landed, the
+   entire result pane - image plus all the empty space around it - went opaque.
+   That is why the glass "disappeared once a generation lands" while the source
+   pane still looked glassy (it has no truth zone on its container).
+   The contract was right and the PLACEMENT was wrong. Containers now carry the
+   isolation only; the opaque plate moved to `.truth-zone img/video/canvas`,
+   where the actual requirement lives (a transparent PNG must not composite on
+   to a lit lattice). Frame glass, pixels true, no trade.
+
+4. THE NAV MARKER HAD ALWAYS BEEN UNDERNEATH THE ROWS
+   `07-welcome-comb.css`: `.sidebar > *:not(.comb) { position: relative;
+   z-index: 1 }`. The marker is a direct child of .sidebar, so it gets z-index 1
+   - AND SO DOES EVERY .sidebar-section. Equal z-index resolves by DOM order and
+   the marker renders first, so the sections paint over it. It was always
+   underneath; v5.0.5's opaque row plates just stopped it showing through.
+   Fixed with `z-index: 2`, AND `--nav-x` moved from +4 (inside the row, on top
+   of its plate) to -6 (in the sidebar's 8px gutter, beside the row).
+   THAT ONE CSS RULE HAS NOW CAUSED THREE SEPARATE DEFECTS in this control
+   (v5.0.2 offsetTop, v5.0.4 wrong column, v5.0.6 occlusion). If a fourth
+   appears, suspect it first.
+
+5. PROJECTS AUDIT - WHAT WAS ACTUALLY MISSING
+   Better than it looked: MessageContent, ExportButton and ToolsSection were
+   already there, so rich text and export were never absent - the screenshot
+   reply simply had no markdown in it. All four provider Projects tabs are ONE
+   component (ProjectWorkspace.tsx), so one fix lands in four places.
+   FIXED THIS PASS:
+     · Temperature + Max tokens in the rail. Both were ALREADY BEING SENT -
+       `temperature: apiBase ? 1 : 0.7`, `maxTokens: 4096`, hardcoded in
+       App.tsx's sender - so the rail was describing a request it did not
+       control. Temperature asks `modelCapabilities` and disables itself with
+       the reason on models that only accept their own (C5.6).
+     · The v3.10.1 comment "Kimi and the GPT-5/o-series reject any temperature
+       but 1" was a rule the CODE knew and no registry did - the same shape as
+       the Compare/Kimi bug from v5.0.2. Registry-driven now.
+     · GEMINI HONOURS IT TOO. Wiring a control for three providers and silently
+       ignoring it for the fourth is the "lying control" pattern.
+     · Assistant bubbles off flat `--bg3` and onto the surface scale.
+   STILL OUTSTANDING ON PROJECTS (scoped, not started):
+     · per-message response details (tokens / cost / elapsed). Today there is
+       one header line reading "last N in / N out" and nothing per message.
+       ChatMessage.elapsedMs exists (v5.0.5) but ProjectChat has no equivalent.
+     · the transcript-scope control. AGREED SHAPE with Ty: ONE row that states
+       both the file scope and the history scope ("full files - recent 24"), and
+       the file half must respect INDIVIDUALLY UNCHECKED FILES rather than
+       reporting "full files" when some are off.
+     · MCP in the Projects rail. Legitimate gap, not a rule - C4 makes MCP
+       chat-only for GENERATIVE tabs and Projects is a chat surface.
+
+6. CONTENT-SHAPED RESULT PANES, six more tabs
+   TextToImage, TextToVideo, ImageToVideo, ReferenceToVideo, VideoEdit,
+   VideoToFrame. ForgeImage and ComfyImage were SKIPPED DELIBERATELY - their
+   `<ResultPanel` anchor is not unique in the file and I would have been
+   guessing which one to edit. They are local-backend tabs and can be done
+   deliberately next pass.
+
+NOT DONE, AND WORTH KNOWING WHY
+   Glass on the Projects transcript / files panel / project list. Those surfaces
+   are inline-styled and I could not name their elements confidently at the
+   budget left. Guessing at selectors is how v5.0.2 shipped a rule that never
+   applied and v5.0.5 shipped one that was painted underneath. Left for a pass
+   with room to read the file properly.
+
+VERIFIED: build green; typecheck clean. NOT verified: a browser.
+
+FILES CHANGED v5.0.5 -> v5.0.6
+  src/utils/api.ts                 sawToolCall guard on the empty-reply notice
+  src/components/RoundtableWorkspace.tsx  bounded no-prose continuation
+  src/styles/10-surface.css        truth-zone plate moved to the media
+  src/styles/12-nav.css            .nav-marker z-index: 2
+  src/components/StudioSidebar.tsx --nav-x into the gutter (-6)
+  src/components/ProjectWorkspace.tsx  SendArgs temperature/maxTokens, rail
+                                   controls, bubbles onto the scale
+  src/App.tsx                      both Projects senders honour them;
+                                   temperature via modelCapabilities
+  six pages/*.tsx                  emptyHeight on ResultPanel
+  src/pages/Releases.tsx, types.ts, package.json  5.0.6
+
+==========================================================================
+BELOW: the v5.0.5 handoff, unedited.
+==========================================================================
+
+LocAI STUDIO - PROJECT HANDOFF - v5.0.5
+========================================
+Date: 28 Aug 2026
+Previous: v5.0.4. That handoff follows below, unedited.
+Theme: six bugs from Ty's smoke pass. Three of them are the SAME ROOT CAUSE
+       wearing different clothes, and it is one this project has now hit four
+       times.
+
+THE PATTERN, STATED ONCE: `--accent` IS #0a0a0a IN THE LIGHT THEME.
+Anything decorative mixed from it becomes a black smudge. v4.9 lost a whole
+design layer to this. v5.0.1 lost the lattice colour to it. This build fixes
+TWO MORE instances that were shipped in v5.0 and v5.0.4:
+  - chat bubbles (`--accent-bg` for the user, `--bg3` for the assistant)
+  - the nav marker (an --accent bar under a 12px --accent glow)
+If a future change reaches for `--accent` for anything that is not STATE
+(selected / active / focused), that is the bug already happening.
+
+1. THE SIDEBAR TINT, WITHOUT PAYING FOR IT IN TEXT WEIGHT
+   v5.0.4 took the chrome from 55% -> 76% to buy legibility, and that is why
+   the backdrop went faint. Ty chose the per-row-plate option instead.
+   Column is now 40%; EVERY LABEL IN IT SITS ON ITS OWN PLATE (--nav-plate,
+   92% of --bg2). Field runs near full strength in the gaps between rows,
+   where there is nothing to read.
+   ⚠️ THE CONSTRAINT THIS CREATES, and it is in the CSS in bold:
+   NOTHING MAY PUT BARE TEXT ON `.sidebar`. Measured: --text-dimmer on a 40%
+   column is 3.31:1 light / 2.83:1 dark. Under the floor. Any new sidebar
+   label needs a plate. The failure mode is silent - it renders, it looks
+   deliberate, and it is unreadable.
+   BOTH THEMES BY CONSTRUCTION: the plate mixes from --bg2, which flips with
+   the theme, so it is a light plate on light and a dark plate on dark. There
+   is no theme in which plate and text move the same direction.
+   Topbar could NOT open up the same way - it carries loose text (wordmark,
+   four spend figures, export age) that sits on no plate. It went 76% -> 66%
+   and is now THE most transmissive bare-text surface in the app, i.e. the rung
+   the tiers are solved against.
+   TIERS RE-SOLVED for the new structure:
+       light  --text-dim #3d3d3d   --text-dimmer #595959
+       dark   --text-dim #cdcdcd   --text-dimmer #a4a4a4
+   VERIFIED: every rung x every tier x both themes, plus both bubble fills.
+   All pass. The verifier is ~20 lines of node and should be re-run whenever a
+   rung's transmissivity changes.
+
+2. CHAT BUBBLES -> THE ELEVATION LADDER
+   user was `var(--accent-bg)`, assistant was
+   `color-mix(tint 9%, var(--bg3))`. In light mode the first is a grey slab;
+   and for xAI the speaker tint is deliberately grey too, so a grey reply sat
+   on a grey question. Both now mix from --bd-a1 / the speaker tint over
+   --bg2. Planned in the v5.0.4 Phase 1 and NOT DONE then - only the text
+   tokens were changed. Called out honestly rather than quietly caught up.
+
+3. THE NAV MARKER WAS THE RIGHT POSITION IN THE WRONG PAINT
+   v5.0.4 measured both axes correctly. The marker was still an --accent bar
+   with a 12px --accent glow = ~27px of black smudge over the row. Now
+   `--nav-marker: var(--bd-a1)`, chromatic and per-space.
+
+4. ELAPSED TIME IN THE PER-PROVIDER CHAT SUMMARY
+   Added to Compare in v5.0.4 and not to Chat.tsx, which was an omission, not a
+   decision. `ChatMessage.elapsedMs` is OPTIONAL because every message written
+   before this field existed simply lacks it (C6.5) - the readout omits the
+   figure rather than printing 0.0s. One clock per turn, started before the
+   request goes out, on BOTH completion paths (handleSend and runProposal).
+
+5. COMPARE'S GEMINI PICKER WAS LYING
+   Three hardcoded <option>s (2.5 Flash / 2.5 Pro / 2.0 Flash) while the page's
+   own default is gemini-3.6-flash. Because that id was not among its own
+   options, the <select> fell back to rendering the FIRST one - so the rail
+   displayed a model that was not the one being used. Not a stale list, a
+   lying control.
+   Now takes `geminiChatModels` from App, the same catalogue the Gemini space
+   gets. Rule 2 / C10: a page must never write its own model vocabulary. The
+   fallback is the CURRENT default, not a legacy list, so an unfetched
+   catalogue shows what is actually in use.
+
+6. THE PANES ARE ACTUALLY GLASS NOW
+   v5.0.4 content-shaped the source panes and never came back for the second
+   half. --pane-tint-content was still 97%, the value set in v5.0.3 when the
+   panes were SLOT-shaped slabs and any transmission read as wallpaper. The
+   original plan said "then, and only then, the residual panes get real
+   transmission" - this is that step, and without it content-shaping had only
+   made the opaque bars smaller.
+   Now 86% light / 88% dark. FRAME transmits; media and prose still sit on an
+   opaque inner plate (.truth-zone / .pane-inset), so glass edges and true
+   pixels are not a trade.
+   ResultPanel gained `emptyHeight` and the two piloted tabs pass 132 - the
+   empty result box was the largest opaque object left on a fresh generate tab.
+
+VERIFIED: build green; contrast verified numerically across every rung, tier
+and theme; sidebar/topbar/plate/pane values confirmed in the BUILT bundle.
+NOT verified: a browser.
+
+FILES CHANGED v5.0.4 -> v5.0.5
+  src/styles/00-tokens.css     tiers re-solved (#3d3d3d/#595959, #cdcdcd/#a4a4a4)
+  src/styles/10-surface.css    sidebar column 40%, topbar 66%, both with the
+                               constraint written next to them
+  src/styles/11-glass.css      --pane-tint-content 97% -> 86/88%
+  src/styles/12-nav.css        --nav-plate, --nav-marker, per-row plates,
+                               .sidebar-label plate, calm-tier closure
+  src/types.ts                 ChatMessage.elapsedMs (optional)
+  src/pages/Chat.tsx           turn clock on both paths, elapsed in summary,
+                               bubbles onto the ladder
+  src/pages/Compare.tsx        geminiChatModels prop, catalogue-driven options
+  src/App.tsx                  passes geminiChatModels
+  src/components/ResultPanel.tsx   emptyHeight
+  src/pages/ImageToImage.tsx, MultiImageEdit.tsx   emptyHeight={132}
+  src/pages/Releases.tsx, package.json             5.0.5
+
+STILL OPEN
+  * Glass + content-shaping beyond the two piloted tabs (seven more).
+  * Unify the four provider account tabs.
+  * Everything carried in the v5.0.4 list below.
+
+==========================================================================
+BELOW: the v5.0.4 handoff, unedited.
+==========================================================================
+
+LocAI STUDIO - PROJECT HANDOFF - v5.0.4
+========================================
+Date: 28 Aug 2026
+Previous: v5.0.3. That handoff follows below, unedited.
+Theme: legibility solved rather than chosen, four Compare fixes, and the
+       multi-slot drop pilot on xAI i2i + Multi-Image Edit.
+
+1. THE TEXT TIERS ARE NOW MEASURED, NOT PICKED (the headline)
+   --text-dim and --text-dimmer were hand-chosen greys for an OPAQUE page.
+   Against the glass rungs v5.0 introduced they measure:
+       light  --text-dim 3.03:1   --text-dimmer 1.32:1
+       dark   --text-dim 2.61:1   --text-dimmer 1.24:1
+   BOTH tiers were failing, not just the dimmer one - which is why the
+   illegibility showed up on Roundtable labels, side-by-side subtext,
+   breadcrumbs, turn counts and message metadata all at once.
+   SOLVED, not adjusted: the dimmest value that still clears 7:1 (secondary)
+   and 4.5:1 (metadata) against EVERY rung, both themes.
+       light  --text-dim #444444  --text-dimmer #606060
+       dark   --text-dim #bcbcbc  --text-dimmer #969696
+   484 call sites across 76 files were fixed by editing TWO NUMBERS, because
+   every one of them reads the token. No call site changed.
+   THE CHROME RUNG MOVED 55% -> 76% AND THE TIERS ARE SOLVED AGAINST IT.
+   At 55% even secondary text fell to 3.03; 76% still shows the lattice plainly
+   and buys back a whole step of legibility on the two surfaces carrying the
+   most small text. IF YOU CHANGE THAT RUNG, RE-SOLVE THE TIERS. The solver is
+   ~20 lines and is described in the ARCHITECTURE trap entry.
+   Also deleted: the dead v5.0.2 `.topbar` rule. A losing rule with a warning
+   comment attached is still a losing rule and the next reader has to work out
+   which of the two is live.
+
+2. ROUNDTABLE CAPS SPLIT FROM PROJECTS
+   Both features shared MAX_PROJECTS_PER_PROVIDER / MAX_CHATS_PER_PROJECT, so a
+   Roundtable decision would have landed silently in four Projects tabs. New
+   MAX_ROUNDTABLES = 5 and MAX_SESSIONS_PER_ROUNDTABLE = 5; Projects keeps 3/3.
+   These are STORAGE ceilings. Per-request cost is driven by MAX_ROUNDS and
+   transcript length, both unchanged - which is why 5 is safe here and why
+   raising MAX_ROUNDS would not have been.
+   The roundtables list now shows its count. A cap you cannot see until the
+   New field stops working reads as a bug.
+
+3. COMPARE: THREE INDEPENDENT WORKSPACES
+   prompt + the three result URLs + the three errors were ONE set of state
+   serving t2i, i2i and chat, so switching modes carried the previous mode's
+   work across. Same family as the v4.8.3 shared-rail-host bug.
+   Each mode now owns a Workspace record. The derived `prompt` / `setXaiUrl` /
+   … keep the EXACT names and signatures the rest of the 1,100-line file used,
+   so ~40 call sites are untouched - the rename would have been the risky part.
+   Async completions land correctly for free: each handler closes over the mode
+   of the render that created it, so a t2i generation finishing after you
+   switch to i2i still writes to t2i.
+
+4. IMAGINE 2.0 IN COMPARE - AN ARGUMENT BUG, NOT A WIRING BUG
+   Compare and pages/ImageToImage.tsx have ALWAYS called the same
+   `generateImage` in api.ts. The xAI page sends
+     { model, aspectRatio, imageResolution, n, ...(is20 ? { quality } : {}) }
+   Compare's i2i sent only the first two. 2.0 is the tiered model, and calling
+   a tiered model without its tier is the empty 500 on the proxy path.
+   Compare's t2i branch already passed quality for 2.0 - only i2i was missing
+   it, which is exactly why one tab worked and the other did not.
+   THE xAI PAGE WAS NOT TOUCHED. Not made contingent on the probe (see §8).
+
+5. COMPARE SIDE-BY-SIDE: RICH TEXT, SAVE, EXPORT
+   The panes rendered raw markdown into a `white-space: pre-wrap` div - a bad
+   way to judge four models, since the one that formats most heavily reads
+   worst. Now MessageContent, the same component Chat/Roundtable/Projects use.
+   Save to Gallery per pane via buildResponseNoteEntry, carrying the question.
+   Export writes ONE document: the prompt once, then each reply under its own
+   model heading. Four separate single-model exports would lose the comparison.
+
+6. THE NAV PADDLE, THIRD AND FINAL TIME
+   v5.0.3 measured the vertical axis and left `left: 6px` hardcoded - a guess
+   written before I knew .sidebar carries 12px 8px padding, so the active pill
+   starts at 8px. Right row, wrong column. BOTH AXES ARE MEASURED NOW; the
+   marker is anchored at 0,0 and the transform carries the whole position, so
+   no stylesheet can disagree with the measurement.
+
+7. THE DROP PILOT - hooks/useSourceDrop.ts
+   ONE mechanism, parameterised by slot count, because MultiImageEdit takes 3,
+   ReferenceToVideo up to 7, ReferenceBuilder is variable and every provider
+   space has its own edit shape. A page DECLARES "three slots, fill in order".
+   N=1 (ImageToImage): the whole page is the target. One destination means
+   precision is meaningless.
+   N=3 (MultiImageEdit): slots grow and go dashed while a drag is live so each
+   is a large target; a drop that misses them all fills the NEXT EMPTY slot;
+   several files fill consecutive slots.
+   Source panes collapse when empty (emptyHeight) and grow back the instant a
+   drag enters the window - that is what makes collapsing safe.
+   THREE THINGS THAT DECIDE WHETHER IT FEELS SOLID:
+     · depth COUNTER not a boolean - dragenter/dragleave fire per element, so a
+       boolean strobes as you cross any child;
+     · arms only when dataTransfer.types contains 'Files', so dragging a Gallery
+       card does not dim the canvas and promise something impossible;
+     · hostRef + offsetParent check AT EVENT TIME. Generate pages are keep-alive
+       and all mounted at once - without this, one dropped file would land on
+       nine tabs. This is the single most important line in the hook.
+   The visual overlay is pointer-events:none and drops are caught at the window;
+   a slot claiming a targeted drop just calls stopPropagation. No z-index
+   contest, no overlay swallowing the drop it was drawn to invite.
+
+8. THE IMAGINE 2.0 PROBE WAS UNDER-REPORTING ITS COST
+   Ty was charged more than expected. The button runs TWO bodies - minimal then
+   full - which is the whole point of the probe, but the copy said "one image
+   generation (~$0.04-0.08)". Behaviour unchanged; the sentence was wrong and
+   now says two paid calls, on the button and in the card.
+
+NOT DONE, DELIBERATELY
+  * Compare landing on side-by-side - Ty dropped it to protect the first-run
+    animation.
+  * Content-shaped RESULT panes - the pilot covers source panes only. Result
+    panes are the second half and want their own look.
+  * The other seven generate tabs keep their fixed panes until the pilot is
+    reviewed.
+
+VERIFIED: build green; typecheck clean; contrast solved numerically for every
+tier x every rung x both themes; topbar/sidebar/pane overrides confirmed in the
+BUILT bundle. NOT verified: a browser.
+
+FILES CHANGED v5.0.3 -> v5.0.4
+  NEW src/hooks/useSourceDrop.ts
+  src/styles/00-tokens.css     measured text tiers, both themes
+  src/styles/10-surface.css    chrome rung 76%, dead .topbar rule deleted
+  src/styles/12-nav.css        marker positioned from both measured axes
+  src/components/StudioSidebar.tsx   --nav-x measured
+  src/components/SourcePanel.tsx     emptyHeight + dragActive
+  src/components/RoundtableWorkspace.tsx  own caps + roundtables counter
+  src/components/DiagnosticsPanel.tsx     honest probe cost
+  src/utils/projectChat.ts     MAX_ROUNDTABLES / MAX_SESSIONS_PER_ROUNDTABLE
+  src/pages/Compare.tsx        workspaces, imagine 2.0 args, rich text,
+                               save, export
+  src/pages/ImageToImage.tsx   useSourceDrop (N=1)
+  src/pages/MultiImageEdit.tsx useSourceDrop (N=3)
+  src/pages/Releases.tsx, src/types.ts, package.json   5.0.4
+
+==========================================================================
+BELOW: the v5.0.3 handoff, unedited.
+==========================================================================
+
+LocAI STUDIO - PROJECT HANDOFF - v5.0.3
+========================================
+Date: 27 Aug 2026
+Previous: v5.0.2. The v5.0.2 handoff follows below, unedited.
+(This build was briefly cut as 5.0.4 in error and renumbered before release;
+there is no 5.0.4 and no gap in the sequence.)
+
+Theme: three corrections from Ty's second test pass. Two of them are the SAME
+MISTAKE I had already diagnosed and written up one build earlier.
+
+1. RESPONSE PANES ARE SOLID AGAIN - and this is the interesting failure.
+   v5.0.2 put `.pane-glass` on Compare's four side-by-side chat panes and the
+   Roundtable transcript at 86-90% fill. Every contrast measurement passed.
+   The page still got worse.
+   THIS WAS NOT A CONTRAST FAILURE, IT WAS A HIERARCHY FAILURE. Four large,
+   mostly-empty rectangles in a row, all transmitting the lattice, stop reading
+   as containers and become wallpaper. With nothing opaque left mid-canvas the
+   eye has nowhere to rest and figure/ground collapses.
+   The rule was already written in 11-glass.css and I did not follow it:
+   "glass is read at its edges, not through its middle." The inset highlight,
+   the lift and the tinted border are what say glass. Transmission adds nothing
+   on a large content pane and costs it its edges.
+   FIX: new `--pane-tint-content` (97%/96%) for LARGE CONTENT PANES -
+   `.pane-glass` and `.chat-transcript`. Chrome and small surfaces (.card,
+   .right-panel, .srail) are UNCHANGED, because there the field showing through
+   IS the effect and they are too small to flatten the page.
+   The composer also goes to 97%: it floats over everything, it is where you
+   act, and in v5.0.2 it was among the faintest things on screen. The
+   `!important` there is deliberate - the v3.4 rule it overrides is itself
+   `!important`, so matched specificity alone cannot win.
+   C11a.7 gains a second axis for this. Legibility asks "can this be read";
+   hierarchy asks "does the page still have a foreground". A pane can pass the
+   first and fail the second.
+
+2. THE TOP BAR - the rule had been dead since v5.0.2.
+   `10-surface.css` had `.topbar { background: color-mix(...) }` at (0,1,0).
+   `03-studio-chrome.css` has `.app-shell[data-ui="studio"] .topbar
+   { background: var(--bg) }` at (0,3,0), which wins regardless of order.
+   THIS IS THE `.main-content` FAILURE FROM v5.0.1, ONE FILE OVER, AND I HAD
+   ALREADY WRITTEN IT UP. Writing a transparency rule is not the job;
+   outranking whatever already paints that surface is the job.
+   FIX: matched specificity, and VERIFIED IN THE BUILT BUNDLE rather than
+   assumed - `.app-shell[data-ui=studio] .topbar` now appears twice, ours last.
+   ARCHITECTURE gains a general trap entry, because this has now happened three
+   times across three builds.
+
+3. THE NAV MARKER SAT ONE SECTION TOO HIGH.
+   `StudioSidebar.measure` used `btn.offsetTop`, which is measured from the
+   nearest POSITIONED ancestor. `07-welcome-comb.css` carries
+       .sidebar > *:not(.comb) { position: relative; z-index: 1; }
+   so every `.sidebar-section` is positioned, and the offset came back relative
+   to the item's own GROUP. Selecting Chat lit the row above it.
+   I kept that rule during the honeycomb retirement with a note saying
+   `.sidebar { position: relative }` was load-bearing for `offsetTop`. It was -
+   and so were its children, which the note did not say.
+   FIX: `getBoundingClientRect()` deltas plus `host.scrollTop` (the marker is
+   absolutely positioned inside the scroll container, so it scrolls with the
+   list and the offset must be in content coordinates). Rects do not care what
+   a distant stylesheet decided to position. A zero-height rect is treated as
+   no measurement, not as position zero.
+
+VERIFIED THIS PASS: build green; and the three CSS overrides checked IN THE
+BUILT BUNDLE, not in source. That check is cheap and it is the only thing that
+can see a rule that lost - it is now the habit for any override.
+
+NOT VERIFIED: a browser. Whether the panes now read correctly against the field
+is Ty's call; `--pane-tint-content` is the one number if they are still wrong in
+either direction.
+
+4. SWITCHING INTO A PROVIDER SPACE NOW LANDS ON ITS CHAT TAB.
+   `spaces.ts` -> `landing` for xai / gpt / gemini / kimi. That field is read by
+   `runSpaceTransition`, which v3.8.1 made the single place a space switch
+   decides where to go. Chat is the tab that always works - no source image, no
+   collection, no local backend - so it is the honest "I just arrived" default.
+   Forge and unComfy keep their txt2img landings: they have no chat.
+   NOTE FOR A LATER BUILD, NOT CHANGED HERE: `App.defaultPageFor()` derives a
+   second landing from `nav.ts` (first non-archive item) and is used by the
+   WELCOME EXIT button only. It now disagrees with the registry for GPT, Gemini
+   and Kimi. Two sources for one decision is the C10 shape; folding
+   `defaultPageFor` into `cfg.landing` is a one-liner but it also moves Welcome's
+   exit destination, which is Ty's call rather than a tidy-up.
+
+FILES CHANGED v5.0.2 -> v5.0.3
+  src/styles/10-surface.css    topbar override at matched specificity
+  src/styles/11-glass.css      --pane-tint-content, .pane-glass/.chat-transcript
+                               fill, composer solidity
+  src/components/StudioSidebar.tsx  rect-based marker measurement
+  src/spaces.ts                landing -> chat for the four provider spaces
+  src/pages/Releases.tsx, src/types.ts, package.json   5.0.3
+  docs/LocAI_CONTRACTS.md      C11a.7 hierarchy axis
+  docs/LocAI_ARCHITECTURE.md   specificity trap + offsetTop trap
+
+STILL OPEN
+  * Glass beyond Compare's chat surfaces - pending Ty's look at this pass.
+  * Unify the four provider account tabs (Ty: later build).
+  * --text-dimmer below 3:1 (pre-existing, its own build).
+  * Everything carried in the v5.0.2 list below.
+
+==========================================================================
+BELOW: the v5.0.2 handoff, unedited.
+==========================================================================
+
+LocAI STUDIO - PROJECT HANDOFF - v5.0.2
+========================================
+Date: 27 Aug 2026
+Previous: v5.0.1. That handoff follows below, unedited.
+
+Theme: Ty's first real test pass on the surface. Welcome brought to life, the
+last opaque shell region opened, and four Compare bugs he surfaced.
+
+1. WELCOME - THE MISS, AND WHY IT WAS INVISIBLE TO ME
+   `.wl-sky` is PORTALLED TO document.body (v4.4, deliberately: `.app-shell`
+   has `overflow: hidden` and was scissoring its blurred blobs into a hard
+   rectangle). That made it a SIBLING of `.app-shell`, not a descendant - and
+   it carried `z-index: 0` with an OPAQUE `background: var(--bg)`. The field
+   lives INSIDE `.app-shell` at `z-index: -1`, so the sky covered it entirely.
+   Welcome was never missing the treatment; it was receiving it under a lid.
+   FIX: `.wl-sky` drops to `z-index: -2` and stops painting its own background
+   (body already carries `--bg`). Layered, not replaced: aurora well behind,
+   reactive lattice in front.
+
+   THEN MADE IT THE LIVELIEST SURFACE IN THE APP, per Ty:
+   - `--sf-ambient: 1` on `[data-welcome="on"]` only. New `u_ambient` uniform:
+     a slow domain drift plus a diagonal swell, so the lattice moves without a
+     pointer. It is a warp of the sample coordinate, so it costs nothing extra.
+   - A soft bloom every 7s from a wandering point (golden-ratio stepping, so
+     consecutive pulses never land near each other and no rhythm emerges).
+     IMPULSE_EVENT - the slowest, softest kind.
+   - Both are OFF at the Calm tier, so reduced motion or a watchdog demotion
+     silences them with everything else.
+   - The renderer's idle guard now checks `palette.ambient`, or an ambient
+     field would stutter to a halt the moment the pointer left the window.
+   EVERYWHERE ELSE IS STILL UNTIL APPROACHED, deliberately. Welcome earns the
+   exception because it holds a headline and some chips, not a transcript or a
+   generated image you are trying to judge.
+
+2. VERSION ON WELCOME. It lives in the top bar, which Welcome hides. Mirrors
+   `.wl-exit` in the opposite corner.
+
+3. THE TOPBAR - the last opaque shell region. Same fault as the centre column
+   in v5.0.1, one file over: `01-base.css` paints `.topbar { background:
+   var(--bg) }` and the v4.10.2 pass only ever made `.sidebar` and
+   `.main-content` transparent. A 55% wash, matching the sidebar, because it
+   carries four spend figures at small sizes.
+
+4. KIMI NEVER ANSWERED IN COMPARE - and Ty's read was reasonable but wrong.
+   It was NOT inheriting xAI's temperature. Compare hardcoded FOUR
+   temperatures: 0.7 xAI, 1 GPT (with a comment explaining why), 0.7 Gemini,
+   and 0.7 Kimi. K3 answers `invalid temperature: only 1 is allowed for this
+   model`, so the request failed before it started.
+   The rule was not unknown - the rail copy said in plain English that GPT-5
+   and the o-series reject a custom temperature. IT WAS KNOWN BY THE COPY AND
+   NOT BY THE CODE, which is the `gemTools.googleSearch` shape exactly (C9.1).
+   FIX: new `utils/modelCapabilities.ts` - `temperatureFor` /
+   `resolveTemperature` / `temperatureAudience`. Every entry traces to an
+   observed API error or a published constraint; an unrecognised id is
+   `supported` with the user's value passed through, because inventing a
+   restriction is as bad as missing one (C7.5, C10.3). The rail caption is now
+   GENERATED from the same registry, so copy and wire cannot drift.
+   SIDE EFFECT WORTH KNOWING: Gemini now honours the shared temperature
+   slider, where it previously ignored it at a hardcoded 0.7. The control is
+   relabelled from "xAI temperature" to "Temperature" and names its audience.
+
+5. "No response was returned." -> an explanation. Ty's GPT pane read
+   `44689 in · 2048 out · $0.06098`: empty answer, output cap hit EXACTLY, real
+   charge. That is a reasoning model spending its whole output budget on
+   reasoning tokens. The numbers were already in scope; the message never used
+   them. It now says so, and names which of Max tokens / Effort to change -
+   but ONLY when output actually reached the cap. Otherwise the old message
+   stands, because the two cases need opposite responses.
+
+6. TOKEN COUNTS + DURATION on all four Compare panes. Neither Gemini nor Kimi
+   was a parsing failure: Kimi's usage arrived through the shared
+   `sendChatMessage` callback and was discarded, and Gemini's `usageMetadata`
+   was never read by the client. Both fixed at the source, so every caller gets
+   one shape. Gemini folds `thoughtsTokenCount` into output because it is
+   billed as output. Gemini cost shows nothing rather than 0.00000 - this app
+   has no Gemini chat price table and C7.3 forbids a confident wrong number.
+   TIME IS TOTAL, one clock started before any request goes out, so the four
+   figures are comparable with each other.
+
+7. GLASS on Compare's side-by-side panes and the Roundtable transcript, per
+   Ty's "start here and we'll see". Provider tint stays on the border.
+
+8. COMPARE ACCOUNT (`pages/CompareAccount.tsx`, page id `compare-account`).
+   All four running spends plus DiagnosticsPanel. Deliberately NOT a link to a
+   provider's account tab: those are four different pages with four key forms,
+   and routing to one would say Compare belongs to that provider - the exact
+   mistake v4.3.2 fixed in the top bar. `spaceForPage` returns null for it,
+   same as `compare-projects`, which is existing tolerated behaviour.
+   THE FOUR ACCOUNT TABS ARE NOT UNIFIED. Earmarked, per Ty.
+
+9. RENAMES. xAI 'Billing & Usage' -> 'Account' (LABEL only; page id unchanged,
+   nothing routes differently). Compare wordmark 'Roundtable' -> 'LocAI'.
+
+VERIFIED: build green; both shader stages re-parsed; all 17 uniforms
+declared/looked-up/uploaded. NOT verified: a browser.
+
+FILES CHANGED v5.0.1 -> v5.0.2
+  NEW src/utils/modelCapabilities.ts, src/pages/CompareAccount.tsx
+  src/styles/10-surface.css   topbar wash, .wl-sky z-index/background,
+                              --sf-ambient on welcome
+  src/styles/12-nav.css       .wl-version
+  src/surface/field.glsl.ts   u_ambient (drift + swell)
+  src/surface/palette.ts      reads --sf-ambient
+  src/surface/renderer.webgl.ts  uploads u_ambient; idle guard respects it
+  src/components/WelcomeLauncher.tsx  version stamp, 7s heartbeat
+  src/components/RoundtableWorkspace.tsx  transcript glass
+  src/pages/Compare.tsx       registry temps, usage+duration x4, glass panes,
+                              generated temperature caption
+  src/utils/gemini.ts         returns usage
+  src/utils/api.ts            empty-reply explanation
+  src/nav.ts, src/spaces.ts, src/App.tsx, Releases.tsx, types.ts, package.json
+
+STILL OPEN
+  * Unify the four provider account tabs (Ty: later build).
+  * Glass beyond Compare's chat surfaces - pending Ty's look.
+  * --text-dimmer below 3:1 (pre-existing, its own build).
+  * Everything carried in the v5.0.1 list below.
+
+==========================================================================
+BELOW: the v5.0.1 handoff, unedited.
+==========================================================================
+
+LocAI STUDIO - PROJECT HANDOFF - v5.0.1
+========================================
+Date: 27 Aug 2026
+Previous: v5.0.0 (same day). The v5.0.0 handoff follows below, unedited.
+
+WHY THIS EXISTS: v5.0.0 shipped a surface that was invisible where it mattered,
+near-black where it was visible, and heavy where it should have been quiet. Ty
+ran it and said so. Four bugs, three of them mine, one inherited and older than
+this build. All four are fixed; nothing was reverted.
+
+B1  THE CENTRE COLUMN HAS NEVER BEEN TRANSPARENT - and this is the big one.
+    styles/02-system-v34.css (v3.4) has
+        .app-shell .main-content { background: <gradients>, var(--bg); }
+    at specificity (0,2,0). v4.10.2 wrote `.main-content { background:
+    transparent }` at (0,1,0) to let its backdrop through. IT NEVER TOOK
+    EFFECT. The opaque var(--bg) has won since v3.4, so the v4.10.2 and
+    v4.10.3 backdrops were never visible behind the main stage either - the
+    "colour in the margins" complaint in the v4.10.3 notes had a second cause
+    nobody found. The v5.0.0 field rendered full-bleed and was covered
+    everywhere except the sidebar and the rail gutter, which is exactly what
+    Ty's screenshots show.
+    FIX: matched specificity, later in the cascade, in 10-surface.css. The two
+    v3.4 accent washes go with it - they were mixed from --accent (near-black
+    in light) and were the grey smudge that trap describes.
+    MY ERROR: I made panes translucent and never checked what was behind them.
+    That is the v4.9.1 lesson word for word.
+
+B2  THE LATTICE DREW IN NEAR-BLACK. palette.ts read `--comb-ink`, which is
+    declared ON :root as
+        color-mix(in srgb, var(--space-tint, var(--accent)) 62%, #0b0b12)
+    Custom properties are substituted AT THE ELEMENT THAT DECLARES THEM.
+    --space-tint is set on .app-shell, a DESCENDANT of :root, so at :root it is
+    undefined, the fallback fires, and --accent is #0a0a0a in the light theme.
+    Diagnostics printed the answer - "lattice color(srgb 0.040706 0.040706
+    0.051137)" - and I read it as healthy because my check only asked whether
+    the ink was VISIBLE, not whether it was RIGHT. 244 luma from a white page
+    is exactly what near-black scores.
+    FIX: --sf-ink, an explicit hex per theme on .app-shell. No var() chain, so
+    nothing is left to resolve in the wrong scope. Space identity is carried by
+    the wash (--bd-a1..a3), which is what that palette is for.
+
+B3  THE FIELD WAS WALLPAPER. Resting intensity was 0.34 - a third of full
+    brightness everywhere, permanently. It fought every label sitting on it,
+    and because it looked identical whether you were moving or not, the
+    reactive part was invisible against its own background. Ty's spec was
+    "still by default, alive on proximity"; still has to mean almost not there.
+    FIX: resting 0.055, pool 1.55, pulse 2.4, and strengths raised to
+    0.88/0.74 to compensate. Quiet at rest, dramatic on response.
+
+B4  ON RETINA THE LIGHT TRACKED THE WRONG POINT. gl_FragCoord is in
+    DRAWING-BUFFER pixels; u_res, u_pointer and every impulse are in CSS
+    pixels. At the 1.5x DPR cap the lattice drew 1.5x too small, the cursor
+    pool sat at two-thirds of the distance to the pointer, and the vertical
+    flip went negative over the lower half of the screen. On a 1x display the
+    two units are identical, which is why it survived.
+    FIX: one /u_dpr at the top of main(). Nothing downstream changes.
+
+B5  SIDEBAR TEXT ON BARE FIELD. It is the one surface where labels sit
+    DIRECTLY on the lattice with no pane between. v5.0.0 measured contrast for
+    text on glass and never measured this case at all.
+    FIX: the column carries a translucent wash (bg at 55%) - same glass
+    language, applied where it was actually needed.
+
+B6  THE SELF-CHECK WAS A FALSE PASS. checkSurfaceField verified the canvas was
+    mounted, in the right parent, with resolvable colours - and never that a
+    frame had been drawn. It reported a healthy field while nothing rendered.
+    I wrote a lesson about exactly this in the same build.
+    FIX: tier.ts counts drawn frames; the check fails at zero and warns if
+    data-ready is unset (canvas still at opacity 0).
+
+VERIFIED THIS PASS: build green; both shader stages re-parsed against a real
+GLSL grammar; all 16 uniforms declared/looked-up/uploaded; and the built bundle
+inspected to confirm `.app-shell .main-content { background: transparent }` now
+appears AFTER the v3.4 opaque rule - the failure mode was a cascade order I had
+not checked, so checking it is now part of the gate.
+
+STILL NOT VERIFIED: a real browser. Whether the field now reads as elegant
+rather than absent is the open question, and --sf-strength is the one number.
+
+FILES CHANGED v5.0.0 -> v5.0.1
+  src/styles/10-surface.css   --sf-ink tokens, strengths, main-content
+                              transparency, sidebar legibility floor
+  src/surface/field.glsl.ts   u_dpr, resting intensity curve, colour mix
+  src/surface/renderer.webgl.ts  uploads u_dpr
+  src/surface/palette.ts      reads --sf-ink
+  src/surface/tier.ts         getFramesDrawn()
+  src/utils/smokeTest.ts      frames-drawn assertion, --sf-ink
+  src/pages/Releases.tsx      v5.0.1 entry
+  src/types.ts, package.json  5.0.1
+
+==========================================================================
+BELOW: the original v5.0.0 handoff, unedited.
+==========================================================================
+
+LocAI STUDIO - PROJECT HANDOFF - v5.0.0  "The Living Surface"
+==============================================================
+Date: 27 Aug 2026
+Previous: v4.10.3
+Theme: the honeycomb becomes a real, reactive surface behind the whole app;
+       pages become glass over it; and the chrome stops editing your images.
+
+FULL PACKAGE. npm ci --ignore-scripts && npm run build && npm run dev
+Gate: npm run build (tsc -b && vite build). Green as shipped.
+
+--------------------------------------------------------------------------
+0. THE ONE-PARAGRAPH VERSION
+--------------------------------------------------------------------------
+The v4 honeycomb was ONE <path> inside ONE <pattern> painted onto ONE <rect>,
+mounted three times. It had no per-tile identity, so nothing could ever swirl,
+subdivide or ripple - that is why previous attempts to make it react could not
+land, and no amount of CSS on that component would have got there. It is
+replaced by a hex distance field rendered in a single WebGL2 fragment shader on
+one full-bleed canvas behind the entire app. Tile count is free in a shader, so
+swirl / expand / multiply / ripple are all domain warps on the sample coordinate
+rather than per-object animation. Panes became translucent windows onto it,
+which - as a side effect that turned out to be the most important fix in the
+build - let us DELETE the v4.10.3 blend layer that was tinting every generated
+image in the app.
+
+--------------------------------------------------------------------------
+1. THE BUG THAT MATTERED MOST (found while planning, not reported)
+--------------------------------------------------------------------------
+v4.10.3's `.app-backdrop-light` was `position: fixed; inset: 0;
+mix-blend-mode: soft-light` at 42% cursor strength, with NO `isolation` anywhere
+in the app except `.welcome-launcher`.
+
+Consequence: every generated image, every Gallery thumbnail, the ResultPanel,
+the MediaLightbox and the contact sheet were being colour-shifted by a
+per-space-tinted layer that followed the cursor. The same output read bluer in
+xAI than in GPT. This app exists so Ty can judge model output; the chrome was
+editing the evidence in flight.
+
+THE OBVIOUS FIX DOES NOT WORK, and this is worth carrying forward:
+`isolation: isolate` on a media container does NOT protect it from an
+ancestor-level blend layer. Isolation stops a DESCENDANT blending outside its
+own subtree; it cannot stop a layer painted later and higher up from blending
+over the finished result. There is no masking trick either. A blend layer over
+content either exists or it does not.
+
+So it was deleted. Ambient colour now reaches a pane by being VISIBLE THROUGH
+IT (translucent pane, field behind) rather than PAINTED ON IT. A pane's children
+composite on top of its background and are never touched. That is why the glass
+work is a correctness fix and not only a look, and it is what made deleting the
+layer possible rather than merely desirable.
+
+The planning brief said `isolation` would fix it. The brief was wrong about the
+mechanism. Corrected here and in HISTORY §2.
+
+--------------------------------------------------------------------------
+2. WHAT WAS BUILT, BY PHASE
+--------------------------------------------------------------------------
+
+PHASE 1 - FOUNDATION
+  * src/index.css (4,433 lines) split into src/styles/00..09 behind an ordered
+    @import manifest. Split by VERSION ERA, not by topic: the file is
+    chronological accretion (v4.2.1 corrects v4.1, v4.10.3 corrects v4.10.2)
+    and regrouping by topic would have reordered rules that depend on following
+    each other. Concatenation was PROVEN byte-identical before the switch, and
+    the built bundle verified to contain zero surviving @import.
+  * src/surface/pointerBus.ts REPLACES App.tsx's inline v4.5 listener. Still
+    exactly one pointer owner (C11a.1). Still writes --wl-mx/--wl-my, still
+    rAF-coalesced, still skipped under reduced motion. Adds velocity and dwell,
+    derived inside the frame that was already scheduled.
+    DWELL IS NOT A TIMER - it is `now - lastMoveAt`, so a still pointer costs
+    nothing at all.
+  * src/surface/impulses.ts - fixed ring buffer, MAX_IMPULSES = 8, packed into
+    a Float32Array the renderer owns. No React, no subscriptions, no allocation.
+  * src/surface/tier.ts - capability detection, frame watchdog, GPU-lock hook,
+    plain-sentence readout.
+
+PHASE 2 - THE SURFACE ENGINE
+  * field.glsl.ts        VERT (full-screen triangle from gl_VertexID, no VBO)
+                         FRAG (~165 lines: hex SDF, swirl, breathe, subdivide,
+                         impulse ripple)
+  * palette.ts           resolves --comb-ink / --bd-a1..a3 through a probe
+                         element, because unregistered custom properties come
+                         back UNRESOLVED (--comb-ink's raw text is a
+                         `color-mix()` expression). Parser accepts rgb(), rgba(),
+                         hex AND `color(srgb ...)` - Safari's dialect, which
+                         has already broken one smoke test in this project.
+  * renderer.webgl.ts    one context, one program, one draw call. Handles
+                         `webglcontextlost` by DEMOTING, never throwing.
+  * renderer.canvas.ts   tiers B and C. Lattice stroked ONCE into an offscreen
+                         tile, reused as a repeating pattern: per frame it is a
+                         fillRect plus one radial gradient, regardless of hex
+                         count.
+  * SurfaceField.tsx     mounted LAST in App.tsx, z-index:-1, after AppBackdrop
+                         so the lattice paints ON the base wash.
+
+  VERIFICATION (a browser was not available, so this was done instead):
+    - both shader stages parsed against a real GLSL grammar
+    - all 15 uniforms cross-checked: declared in shader == looked up in
+      renderer == actually uploaded
+    - u_impulses[8] == MAX_IMPULSES == the shader's compiled-in loop bound
+  A mistyped uniform returns null from getUniformLocation and SILENTLY no-ops,
+  which is the same shape as the Gemini `googleSearch` bug that sat inert for
+  three builds. That class of failure is now checked, not hoped for.
+
+PHASE 3 - GLASS AND THE SIDEBAR
+  * `.app-backdrop-light` deleted (CSS, component, mount). Base wash restored
+    from 18/12% to 24/18% since it carries the ambience again, now with the
+    lattice drawn over it.
+  * styles/11-glass.css. NO backdrop-filter: the field is deliberately
+    low-frequency, and low-frequency content through a translucent surface
+    already reads as blurred. Recipe is translucent fill + 1px inset top
+    highlight + soft lift. Zero per-frame cost.
+  * `--pane-base` differs by theme and the reason is MEASURED: in light mode the
+    field darkens what is behind a pane, so mixing from --bg (white) instead of
+    --bg2 buys SIX PERCENTAGE POINTS of glass at identical text contrast. In
+    dark mode --bg is darker than --bg2 and a card darker than its page reads as
+    a hole, so dark keeps --bg2.
+  * CONTRAST MEASURED, worst-case field, both themes:
+        light  text 16.60:1   text-dim 4.62:1   (floor 4.5)
+        dark   text 14.38:1   text-dim 4.62:1   (floor 4.5)
+    Below ~84% (light) / ~86% (dark) --text-dim drops under 4.5:1. Re-measure
+    before lowering; do not eyeball it.
+  * ResultPanel + SourcePanel now carry `.pane-glass` instead of duplicating
+    translucency into their inline style objects.
+  * ResultPanel body and MediaLightbox carry `.truth-zone`.
+  * StudioSidebar reworked: ONE travelling marker element replaces the per-item
+    left border (two indicators for one piece of state drift apart). Measured by
+    CALLBACK REF plus a ResizeObserver - not a mount effect, because the active
+    item is a conditional node and the sidebar is display:none whenever Welcome
+    is up. `nav.ts` untouched; every route, icon, label, hint and offline badge
+    preserved. Nav click emits a field impulse from the item's own rect.
+  * styles/12-nav.css - lean, press physics, icon wake, focus rings against
+    glass, topbar/rail adopting the same language. ALL CSS, all gated on
+    --sf-motion which tier.ts sets from one place.
+
+PHASE 4 - RETIREMENT AND POLISH
+  * The field now runs on WELCOME too (quieter: 0.58/0.46, cell 40px), so the
+    Welcome honeycomb is the reactive one. `.welcome-launcher` carries no
+    background of its own, so this needed no change to the launcher.
+  * HoneycombLayer.tsx DELETED, all three mounts removed, comb CSS removed.
+    DELIBERATELY KEPT, and each for a reason:
+      --comb-ink            the field's line colour. Carries the v4.6.1
+                            light-mode legibility correction (darken, don't
+                            fade) that took four attempts to get right.
+      --comb-strength etc.  utils/smokeTest.ts reads them.
+      .topbar / .sidebar { position: relative }
+                            written for the comb, now load-bearing for the nav
+                            marker's absolute positioning and offsetTop.
+  * backdrop-filter audit: 18 live sites -> 14.
+      removed  .topbar in 01-base     (had an OPAQUE background too; the blur
+                                       could never show - pure cost)
+      removed  .wl-explode-panel      (now sits over an ANIMATING field)
+      removed  GenerationShell veil   (v4.7's own comment named this the first
+                                       line to delete if generation stuttered;
+                                       the pane is glass now and the backdrop
+                                       moves, so the cost went from once-at-
+                                       mount to per-frame during a generation)
+      removed  ResultPanel veil       (same)
+      kept     both composers (the documented budget), the two full-screen
+               modal scrims, HistoryPanel, and small badge chips.
+  * GPU LOCK: ForgeImage and ComfyImage announce `announceGpuBusy(loading)`.
+    The field drops to Calm for the duration and restores after. A background
+    animation must never take frames from the thing the user asked for.
+  * DiagnosticsPanel gained SurfaceTierRow: tier, reason, measured p95, the
+    ceiling this machine could do, and manual pinning.
+  * smokeTest.ts: checkCombVisibility -> checkSurfaceField. THE OLD ONE WOULD
+    HAVE PASSED SPURIOUSLY - it built a probe with `.comb comb-topbar`, and a
+    probe carrying a class nothing styles inherits opacity 1 and the body text
+    colour. Passing for the wrong reason is worse than failing, because nobody
+    investigates a green check.
+
+--------------------------------------------------------------------------
+3. THE THREE TIERS
+--------------------------------------------------------------------------
+  living  WebGL2. Lattice, swirl, dwell breathing, subdivision, ripples.
+  lit     Canvas2D. Static lattice + cursor pool. No warp.
+  calm    One paint, no animation. Panes also close up (--pane-tint 94%+).
+
+Demotes on: no WebGL2 / no canvas / prefers-reduced-motion / frame watchdog
+(rolling p95 over 2s above 12ms, PERSISTED so a machine that stuttered once
+does not stutter every load) / local generation in flight (NOT persisted).
+
+Reduced motion is absolute - no stored choice can climb back over it.
+
+THE TIER AND ITS REASON ARE ALWAYS VISIBLE IN DIAGNOSTICS. Silent degradation
+is the failure mode this project has a whole HISTORY section about.
+
+--------------------------------------------------------------------------
+4. HOW TO TUNE IT (and how to revert)
+--------------------------------------------------------------------------
+  --sf-strength   master field intensity. styles/10-surface.css.
+                  0.72 light / 0.55 dark / 0.58 on Welcome / 0.62 on Compare.
+                  SET IT TO 0 AND THE FIELD IS OFF. Canvas still mounts, tiers
+                  still report, nothing renders. "Turn it down" and "tear it
+                  out" should not cost the same.
+  --sf-cell       lattice spacing in px (34, 38 on Compare, 40 on Welcome).
+  --pane-tint     how much pane vs how much field. styles/11-glass.css.
+                  RE-MEASURE CONTRAST BEFORE LOWERING - see §2 Phase 3.
+  --sf-motion     0/0.7/1 by tier. Every transition in 12-nav.css multiplies
+                  by it, so Calm snaps instead of animating.
+
+Full revert of the field: --sf-strength: 0. Full revert of glass: raise
+--pane-tint to 100%. Neither needs a code change.
+
+--------------------------------------------------------------------------
+5. SMOKE LIST (Ty)
+--------------------------------------------------------------------------
+ 1. Move the cursor slowly across the middle of any page. Hexagons should
+    swirl toward it, subdivide under it, and settle behind it.
+ 2. Hold the cursor still for two seconds. The lattice should breathe.
+ 3. Click empty chrome. A ripple should cross the whole window from that point,
+    including over panes.
+ 4. Click a sidebar item. The ripple should start at the ITEM, and the active
+    marker should SLIDE rather than blink.
+ 5. Welcome screen: the sky honeycomb should now react like everything else.
+ 6. Generate an image, then hover the result. IT MUST NOT CHANGE COLOUR. Then
+    switch to another space and hover it again - still no change. This is the
+    v4.10.3 bug.
+ 7. Open Diagnostics (any Account tab). It should name a tier, a reason and a
+    measured p95. Pin "calm" and confirm all motion stops; press "auto".
+ 8. Start a Forge or unComfy generation. The field should go still for the
+    duration and come back after.
+ 9. Light theme AND dark theme: read a Compare rail and a card. Small grey
+    labels must still be readable.
+10. System reduced-motion on: nothing should animate anywhere, and panes
+    should close up.
+11. Exit Welcome by all three routes (Exit, Launch, sidebar) - a real page,
+    never blank. The whole non-welcome branch mounts at once.
+12. Everything from the v4.10.3 list still holds: rail and composer above
+    everything, pinned rail does not change the page colour.
+
+--------------------------------------------------------------------------
+6. WHAT I COULD NOT VERIFY, STATED PLAINLY
+--------------------------------------------------------------------------
+No browser was available in the build environment. TYPECHECKED AND GATED, and
+additionally: GLSL parsed against a real grammar, uniform contract cross-checked
+programmatically, CSS split proven byte-identical, contrast computed numerically
+on both themes. NOT verified: that the shader compiles on a real driver, actual
+frame rate, and how the field reads aesthetically at the chosen strength.
+
+If the shader fails to compile on the target machine, THE APP DOES NOT BREAK -
+it logs the compile error and falls through to the Canvas2D tier. Check
+Diagnostics: it will say "Lit" with a reason.
+
+--------------------------------------------------------------------------
+7. FILES CHANGED
+--------------------------------------------------------------------------
+NEW   src/surface/{SurfaceField.tsx, field.glsl.ts, palette.ts, renderer.ts,
+                   renderer.webgl.ts, renderer.canvas.ts, pointerBus.ts,
+                   impulses.ts, tier.ts, useImpulse.ts}
+NEW   src/styles/{00-tokens,01-base,02-system-v34,03-studio-chrome,
+                  04-contrast-depth,05-canvas-notes,06-workspace,
+                  07-welcome-comb,08-gallery,09-backdrop,
+                  10-surface,11-glass,12-nav}.css
+DEL   src/components/HoneycombLayer.tsx
+EDIT  src/index.css                  -> manifest only
+      src/App.tsx                    pointer bus + tier init, SurfaceField
+                                     mounted last, AppBackdropLight and
+                                     HoneycombLayer unmounted
+      src/components/AppBackdrop.tsx AppBackdropLight removed (+ why)
+      src/components/StudioSidebar.tsx  travelling marker, impulse on nav
+      src/components/StudioTopBar.tsx   comb unmounted
+      src/components/WelcomeLauncher.tsx comb unmounted
+      src/components/ResultPanel.tsx    .pane-glass + .truth-zone, veil blur out
+      src/components/SourcePanel.tsx    .pane-glass
+      src/components/MediaLightbox.tsx  .truth-zone
+      src/components/GenerationShell.tsx veil blur out
+      src/components/DiagnosticsPanel.tsx SurfaceTierRow
+      src/pages/ForgeImage.tsx          announceGpuBusy
+      src/pages/ComfyImage.tsx          announceGpuBusy
+      src/pages/Releases.tsx            v5.0.0 entry, old Current cleared
+      src/utils/smokeTest.ts            checkSurfaceField
+      src/types.ts, package.json        5.0.0
+
+--------------------------------------------------------------------------
+8. STILL OPEN
+--------------------------------------------------------------------------
+* --text-dimmer measures 2.17:1 (light) / 2.47:1 (dark) against an OPAQUE
+  v4.10.3 pane. It was already below 3:1 before any of this; glass moves it to
+  1.97 / 2.15. Used for 10px uppercase micro-labels. Fixing it means changing a
+  global token across seven spaces - its own build, deliberately not bundled
+  into an aesthetics pass.
+* 14 backdrop-filter sites remain. The two composers are the documented budget;
+  the rest are worth a pass.
+* Earmarks carried forward unchanged: Gallery second pass (chip overflow above
+  ~15 collections, pre-v4.9 lightbox), B6 orphaned files, B7 bundle splitting,
+  Roundtable settings -> rail, <IMAGE_n> tokens, own-audio voice references,
+  xAI Collections API, custom voices in reference_audios.
+* dataUri-to-bytes duplication (5-6 private copies).
+* The field's aesthetic is the one thing that could not be verified here. If it
+  reads as noise rather than depth, that is --sf-strength, one number.
+
+==========================================================================
+v5.1.6 ADDENDUM - THREE FEATURES ADDED AFTER THE AUDIT
+==========================================================================
+
+5. MARKDOWN TABLES  (Ty: "why can no provider format a table?")
+   Nobody's provider was at fault. MessageContent's own header lists what it
+   supports - bold, italic, inline code, headings, bullets, fenced code - and
+   tables were never on it. Pipe rows fell through to plain text, so all five
+   providers looked individually broken because they share ONE renderer.
+   ⚠️ TABLES ARE EXTRACTED TO PLACEHOLDERS **FIRST**, BEFORE CODE SPANS.
+   Same reason code spans got that treatment in v4.7: if a table were converted
+   in place, the bullet rule would match any row starting `-`, and the final
+   \n -> <br> pass would shred the markup. ORDER was the bug then and would be
+   again. Cell contents ARE run through the inline pass on the way in, so bold
+   and `code` inside a cell still work.
+   Guards: needs a header row AND a dash separator row; a single-column match is
+   rejected (prose with one pipe); a stray `|` in a sentence is left alone.
+   VERIFIED by extracting TABLE_RE from source and running it against Ty's
+   actual GPT output plus adversarial inputs - 8/8.
+
+6. D1 - CROSS-CHAT AWARENESS  (per project, OFF by default)
+   ⚠️ IT IS A DIGEST, NOT AN LLM SUMMARY, AND THAT IS THE COST DECISION.
+   Summarising properly = one extra model call per sibling whenever a sibling
+   changes, spent silently, forever. This takes the FIRST user message and LAST
+   assistant message of the newest 4 chats, truncated to 240 chars each. No API
+   call. Deterministic. Bounded at ~1.5KB whatever the project holds.
+   Rides on the SYSTEM prompt, not as a message - a synthetic turn would be
+   indistinguishable from something Ty actually said.
+   The scope row gives it its OWN segment with its OWN token count. A context
+   feature you cannot price is one you cannot judge.
+   ⚠️ THERE IS NO FINGERPRINT, AND THAT IS DELIBERATE - READ BEFORE ADDING ONE.
+   The first cut cached on `id:messageCount:lastTimestamp` per sibling. Testing
+   against a REGENERATED reply (same chat, same count, same ts, new text) showed
+   the key could not see the change: it would have served a stale digest.
+   Deleted the optimisation instead of patching it. Building the digest is a few
+   string ops over <=4 chats - free. Only `encode()` is expensive, and that is
+   memoised on the DIGEST STRING, which cannot be stale because it is the thing
+   being measured.
+   A CACHE KEY THAT CANNOT SEE EVERY INPUT IT DEPENDS ON IS A BUG WITH A
+   SCHEDULE ATTACHED.
+   VERIFIED by executing the module: 6/6 including the regenerate case, the
+   4-sibling cap and bounded size under 12 huge chats.
+
+7. D2 - EXPORT PROJECT -> ROUNDTABLE
+   Ty's alternative to giving Projects write access. PROJECTS STILL CANNOT
+   WRITE, and that stays refused for the original v4.8 reason: no builder role,
+   no reviewable log. The Roundtable has both. So the answer to "this project
+   needs editing" is to move it somewhere that can do it safely.
+   Copies files + the last 6 messages of the current chat into a new roundtable
+   project, then navigates there.
+   ⚠️ NO BUILDER IS ASSIGNED. That was the open question in the v5.1.3 handoff.
+   The safe answer is the one the Roundtable already defaults to and states on
+   screen: everyone reads, nobody writes, until Ty says who builds. Choosing
+   would hand write access to a model he never nominated.
+   Writes through loadProjects/saveProjects - the two workspaces do not share
+   an in-memory store, so the Roundtable picks it up on its next load.
+   Hidden inside the Roundtable itself (provider === 'compare'), where it would
+   only duplicate the project.
+
+VERIFICATION METHOD USED THROUGHOUT THIS PASS
+   esbuild one module -> node -> assert against real inputs. It found the 4.5
+   regex bug AND the digest staleness bug, both invisible to `npm run build`.
+     npx --yes esbuild@0.23.0 src/utils/<mod>.ts --bundle --format=cjs \
+       --outfile=/tmp/m.cjs --external:gpt-tokenizer
+   Worth doing for any pure module whose inputs are known strings.
+
+SMOKE ADDITIONS
+ 9. Ask any provider for a markdown table - it should render as a real table.
+10. Projects -> rail -> tick "Cross-chat awareness" on a project with 2+ chats.
+    The composer should gain a "cross-chat N tok" segment. Untick: it vanishes.
+11. Projects with files -> "Send to Roundtable". Lands in Compare -> Roundtable
+    with the files attached and a carried-over first message. No builder set.

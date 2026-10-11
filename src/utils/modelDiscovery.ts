@@ -1,0 +1,459 @@
+export const OPEN_NEW_MODELS_EVENT='locai:open-new-models';
+// ── modelDiscovery.ts (v6.6.6.5 Gates C/D/E) — DISCOVERY ≠ SUPPORT ────────────
+//
+// Provider raw catalog → detect ids LocAI does not know → record the discovery
+// → only THEN does curation decide what a picker shows. Detection is
+// deterministic and free; integration is staged and evidence-gated through a
+// portable Qualification Packet. Nothing here mutates production support.
+
+import { supportedCatalogIds, subscribeRoster, type ModelSurface } from './hubRoster';
+import { exactCreativePrice } from './exactPricing';
+import { publishedTextPrices } from './pricingProvenance';
+import { exactContractFor } from '../data/exactModelContracts';
+import { hubModelContract } from './hubModelContract';
+import type { Provider } from './modelCapabilities';
+import { authoritativeLifecycle } from './modelLifecycle';
+import { profileFor } from './modelProfile';
+import { modelClassOf, seedFor, ALERTING_CLASSES, HUB_CANDIDATE_CLASSES, type LifecycleState, type ModelClass } from '../data/modelLifecycleRegistry';
+
+export type QualificationState = 'discovered' | 'unqualified' | 'researched' | 'candidate' | 'qualified' | 'supported';
+export const QUALIFICATION_STATES: readonly QualificationState[] = ['discovered', 'unqualified', 'researched', 'candidate', 'qualified', 'supported'];
+
+/**
+ * v6.7 §13.2 — the machine-readable facts a provider RETURNED for a model, kept for later qualification. Every field is optional and an
+ * absent one stays UNKNOWN: nothing is inferred from a neighbouring model or family, and nothing here is a support claim.
+ */
+export interface RawModelFacts {
+  displayName?: string;
+  /** Provider-reported capabilities / generation methods, as the provider named them. */
+  capabilities?: string[];
+  /** Release / created_at as the provider supplied it. */
+  releasedAt?: string;
+  maxInputTokens?: number;
+  maxOutputTokens?: number;
+  observedAvailability: 'listed';
+  sourceEndpoint?: string;
+  fetchedAt: number;
+  /** Account/project scope when availability is account-dependent. */
+  accountScope?: string;
+  /** A bounded, string-valued subset of the raw provider row needed for later qualification (never credentials, never prompts). */
+  raw?: Record<string, string | number | boolean>;
+}
+/** One raw catalog entry: an id, or an id with the facts the provider returned alongside it. */
+export interface RawModelRow {
+  id: string; displayName?: string; capabilities?: readonly string[]; releasedAt?: string;
+  maxInputTokens?: number; maxOutputTokens?: number; raw?: Record<string, unknown>;
+}
+
+export interface DiscoveredModel {
+  provider: Provider;
+  /** v6.7 §13.2 — what the provider said about this exact id (see RawModelFacts). Unknown when the provider said nothing. */
+  facts?: RawModelFacts;
+  model: string;
+  firstSeenAt: number;
+  lastSeenAt: number;
+  /** Where it was seen: the provider's raw model list, before LocAI curation. */
+  source: 'raw-catalog';
+  account?: string;
+  state: QualificationState;
+  dismissed?: boolean;
+  /** v6.6.6.6 Gate D — reconciled lifecycle. Only 'new' is New / Unqualified. */
+  lifecycle: LifecycleState;
+  /** v6.6.6.6 Gate D5 — modality class; non-chat is recorded, never a Hub candidate. */
+  modelClass: ModelClass;
+  aliasOf?: string;
+  replacement?: string;
+  sunsetAt?: string;
+  lifecycleSource?: string;
+}
+
+/* v6.6.6.6 Gate D — every raw id is RECORDED (provider offers it) and
+   RECONCILED against the lifecycle registry (LocAI knows / supports it). The
+   v6.6.6.5 filter that silently discarded non-chat ids is gone: image, video,
+   audio, realtime and embedding ids are kept with their class. */
+const DATED_SNAPSHOT = /-(?:\d{4}-\d{2}-\d{2}|\d{8}|\d{4})$/;
+
+const KEY = 'locai:model-discovery:v1';
+const TOMBSTONES_KEY = 'locai:model-tombstones:v1';
+const PACKETS_KEY = 'locai:model-qualification-packets:v1';
+const listeners = new Set<() => void>();
+let cache: DiscoveredModel[] | null = null;
+function load(): DiscoveredModel[] {
+  if (cache) return cache;
+  try { cache = JSON.parse(localStorage.getItem(KEY) ?? '[]') as DiscoveredModel[]; } catch { cache = []; }
+  /* Migration is the explicit write path for legacy discoveries and seeded
+     retirements. Complete the cache before notifying a subscriber. */
+  const known = new Map<Provider, Set<string>>();
+  for (const d of cache) {
+    if (!known.has(d.provider)) known.set(d.provider, knownIds(d.provider));
+    persistRetirement(d.provider, d.model, known.get(d.provider)!);
+  }
+  const migrated = reconcileStored(cache);
+  cache = migrated.list;
+  if (migrated.changed) save(cache);
+  return cache;
+}
+function save(list: DiscoveredModel[]) {
+  const serialized = JSON.stringify(list.slice(-2000));
+  try {
+    if (localStorage.getItem(KEY) === serialized) { cache = list; return; }
+  } catch { /* storage unavailable; compare the in-memory snapshot below */
+    if (JSON.stringify(cache?.slice(-2000)) === serialized) { cache = list; return; }
+  }
+  cache = list;
+  try { localStorage.setItem(KEY, serialized); } catch { /* storage unavailable */ }
+  listeners.forEach(fn => fn());
+}
+export function subscribeDiscoveries(fn: () => void): () => void {
+  /* Roster changes (a model integrated / registered) re-notify, so New → Supported shows without rediscovery. */
+  const offRoster = subscribeRoster(fn);
+  listeners.add(fn);
+  return () => { listeners.delete(fn); offRoster(); };
+}
+
+// ── D4 — durable tombstones ────────────────────────────────────────────────
+type Tombstone = { provider: string; model: string; at: number; sunsetAt?: string; replacement?: string; source: string };
+function loadTombstones(): Tombstone[] {
+  try { return JSON.parse(localStorage.getItem(TOMBSTONES_KEY) ?? '[]') as Tombstone[]; } catch { return []; }
+}
+/** Retire an id durably. It never becomes New again, whatever a catalog lists. */
+export function tombstoneModel(provider: string, model: string, info: Omit<Tombstone, 'provider' | 'model' | 'at'>, now = Date.now()): void {
+  const list = loadTombstones();
+  if (list.some(t => t.provider === provider && t.model === model)) return;
+  try { localStorage.setItem(TOMBSTONES_KEY, JSON.stringify([...list, { provider, model, at: now, ...info }])); } catch { /* */ }
+  listeners.forEach(fn => fn());   // readers re-reconcile: Supported → Retired with no rediscovery
+}
+export function tombstones(): Tombstone[] { return loadTombstones(); }
+
+/** Only mutation/migration paths persist lifecycle retirement. Read selectors stay pure. */
+function persistRetirement(provider: Provider, id: string, known: Set<string>): void {
+  if (loadTombstones().some(t => t.provider === provider && t.model === id)) return;
+  const seed = seedFor(provider, id);
+  const profileLife = known.has(id) ? authoritativeLifecycle(provider, id) : undefined;
+  if (seed?.state !== 'retired' && profileLife !== 'retired') return;
+  const info = { sunsetAt: seed?.sunsetAt, replacement: seed?.replacement, source: seed?.source ?? 'LocAI model profile lifecycle' };
+  try { localStorage.setItem(TOMBSTONES_KEY, JSON.stringify([...loadTombstones(), { provider, model: id, at: Date.now(), ...info }])); } catch { /* */ }
+}
+
+/** v6.7 — why an id has no resolvable price, or undefined when it does (text tokens, or an exact image/video/audio/Omni rate). */
+export interface PricingAuthority { resolved: boolean; kind: 'exact-rate' | 'creative-rate' | 'not-metered' | 'unresolved'; reason?: string }
+/**
+ * v6.7 — is the model's PRICING AUTHORITY resolved? Not "is some number positive". Resolved means one of:
+ *   · an exact published rate (the ledger's own check), or an exact image / video / audio / Omni rate; or
+ *   · an EXPLICIT `not-metered` declaration on the model's profile (free / local / self-hosted) — supportable with no dollar rate.
+ * A remote metered model with no resolved authority is `unresolved` and can never be Supported; it never borrows a neighbour's rate.
+ */
+export function pricingAuthorityFor(provider: Provider, id: string): PricingAuthority {
+  const row = publishedTextPrices([{ provider: (provider === 'openai' ? 'gpt' : provider) as never, model: id }])[0];
+  if (row?.status === 'exact') return { resolved: true, kind: 'exact-rate' };
+  if (exactCreativePrice(provider, id).status === 'exact') return { resolved: true, kind: 'creative-rate' };
+  if (profileFor(provider, id)?.pricing?.basis === 'not-metered') return { resolved: true, kind: 'not-metered' };
+  return { resolved: false, kind: 'unresolved', reason: `no resolved pricing authority for "${id}" (a remote metered model needs an exact rate; a free/local one must be declared not-metered)` };
+}
+function priceGap(provider: Provider, id: string): string | undefined {
+  const a = pricingAuthorityFor(provider, id);
+  return a.resolved ? undefined : `${a.reason} — supported requires it`;
+}
+
+/** Every id LocAI already supports for a provider (curated catalogs and exact contracts — NOT merely-listed live ids). */
+function knownIds(provider: Provider): Set<string> {
+  return supportedCatalogIds(provider);
+}
+
+export interface Reconciled {
+  lifecycle: LifecycleState;
+  modelClass: ModelClass;
+  aliasOf?: string;
+  replacement?: string;
+  sunsetAt?: string;
+  lifecycleSource?: string;
+}
+
+/**
+ * D3 — reconcile ONE raw id against LocAI's lifecycle knowledge. Order matters:
+ * a tombstone outranks everything (a retired slug a provider still lists stays
+ * dead); seeded retirement is persisted by mutation/migration; deprecated outranks
+ * supported (it must not look shiny); then supported; then aliases; then
+ * intentionally-ignored families; only what is left is genuinely 'new'.
+ */
+export function reconcileRawId(provider: Provider, id: string, known = knownIds(provider)): Reconciled {
+  const modelClass = modelClassOf(id);
+  const tomb = loadTombstones().find(t => t.provider === provider && t.model === id);
+  if (tomb) return { lifecycle: 'retired', modelClass, sunsetAt: tomb.sunsetAt, replacement: tomb.replacement, lifecycleSource: tomb.source };
+  const seed = seedFor(provider, id);
+  const profileLife = known.has(id) ? authoritativeLifecycle(provider, id) : undefined;
+  if (seed?.state === 'retired' || profileLife === 'retired') {
+    const info = { sunsetAt: seed?.sunsetAt, replacement: seed?.replacement, source: seed?.source ?? 'LocAI model profile lifecycle' };
+    return { lifecycle: 'retired', modelClass, sunsetAt: info.sunsetAt, replacement: info.replacement, lifecycleSource: info.source };
+  }
+  if (seed?.state === 'deprecated' || profileLife === 'deprecated') return { lifecycle: 'deprecated', modelClass, sunsetAt: seed?.sunsetAt, replacement: seed?.replacement, lifecycleSource: seed?.source ?? 'LocAI model profile lifecycle' };
+  /* A declared rolling alias stays an ALIAS even when LocAI lists it: its
+     pricing/contract must follow the resolved model (Gate F), never be read
+     as the alias's own. It is not New either way. */
+  if (seed?.state === 'alias') return { lifecycle: 'alias', modelClass, aliasOf: seed.aliasOf, lifecycleSource: seed.source };
+  if (known.has(id) || exactContractFor(provider, id)) {
+    /* v6.7 STANDING RULE — a model is not `supported` until its price resolves. A known id with no exact published rate is listed but
+       NOT supportable yet; it says why, and never borrows a neighbour's rate to look finished. */
+    const gap = priceGap(provider, id);
+    if (gap) return { lifecycle: 'known-unsupported', modelClass, lifecycleSource: `Known to LocAI but not supportable yet: ${gap}` };
+    return { lifecycle: 'supported', modelClass, lifecycleSource: 'LocAI roster / exact contract' };
+  }
+  // A registered exact profile is already known to LocAI even if this account's
+  // selectable roster has not registered it yet. Knowledge is not eligibility.
+  if (profileFor(provider, id)) return { lifecycle: 'known-unsupported', modelClass, lifecycleSource: 'LocAI exact model profile (not selectable here)' };
+  const base = id.replace(DATED_SNAPSHOT, '');
+  if (base !== id && (known.has(base) || exactContractFor(provider, base))) return { lifecycle: 'alias', modelClass, aliasOf: base, lifecycleSource: 'dated snapshot of a supported id' };
+  if (seed) return { lifecycle: seed.state, modelClass, replacement: seed.replacement, lifecycleSource: seed.source };
+  if (!ALERTING_CLASSES.includes(modelClass)) return { lifecycle: 'ignored', modelClass, lifecycleSource: 'non-alerting class (embedding / moderation / internal)' };
+  if (base !== id) return { lifecycle: 'alias', modelClass, aliasOf: base, lifecycleSource: 'dated snapshot (base unresolved)' };
+  return { lifecycle: 'new', modelClass };
+}
+
+/** Alerts the New Models pill: genuinely new AND in a LocAI-relevant modality family. */
+export function isDiscoveryCandidate(provider: Provider, id: string, known = knownIds(provider)): boolean {
+  if (!id) return false;
+  const r = reconcileRawId(provider, id, known);
+  return r.lifecycle === 'new' && ALERTING_CLASSES.includes(r.modelClass);
+}
+/** Eligible to be qualified for the Hub (chat-class). Non-chat alerts are qualified for their own surfaces. */
+export function isHubCandidate(d: Pick<DiscoveredModel, 'modelClass'>): boolean {
+  return HUB_CANDIDATE_CLASSES.includes(d.modelClass);
+}
+
+/**
+ * Record a provider's RAW model list. Call it with the ids exactly as the
+ * provider returned them, before any curation. EVERY id is recorded and
+ * reconciled. Returns the newly-seen New Models alert candidates.
+ * Safe to call repeatedly; it never throws.
+ */
+const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : undefined);
+function factsFrom(row: RawModelRow, ctx: { account?: string; endpoint?: string }, now: number): RawModelFacts {
+  const raw: Record<string, string | number | boolean> = {};
+  for (const [k, v] of Object.entries(row.raw ?? {})) if (['string', 'number', 'boolean'].includes(typeof v) && Object.keys(raw).length < 12) raw[k] = typeof v === 'string' ? v.slice(0, 240) : (v as number | boolean);
+  return {
+    ...(row.displayName ? { displayName: String(row.displayName).slice(0, 120) } : {}),
+    ...(row.capabilities?.length ? { capabilities: row.capabilities.map(String).slice(0, 24) } : {}),
+    ...(row.releasedAt ? { releasedAt: String(row.releasedAt) } : {}),
+    ...(num(row.maxInputTokens) ? { maxInputTokens: num(row.maxInputTokens) } : {}),
+    ...(num(row.maxOutputTokens) ? { maxOutputTokens: num(row.maxOutputTokens) } : {}),
+    observedAvailability: 'listed', fetchedAt: now,
+    ...(ctx.endpoint ? { sourceEndpoint: ctx.endpoint } : {}),
+    ...(ctx.account ? { accountScope: ctx.account } : {}),
+    ...(Object.keys(raw).length ? { raw } : {}),
+  };
+}
+
+export function recordRawCatalog(provider: Provider, rawIds: ReadonlyArray<string | RawModelRow>, ctx: { account?: string; now?: number; endpoint?: string } = {}): DiscoveredModel[] {
+  try {
+    const now = ctx.now ?? Date.now();
+    // ids stay the canonical key; a row additionally carries the provider's facts for that id
+    const rows = new Map<string, RawModelRow | undefined>();
+    for (const x of rawIds) {
+      const id = typeof x === 'string' ? x : x?.id;
+      if (typeof id === 'string' && id) rows.set(id, typeof x === 'string' ? rows.get(id) : x);
+    }
+    const list = [...load()];
+    const known = knownIds(provider);
+    const fresh: DiscoveredModel[] = [];
+    for (const id of rows.keys()) {
+      const facts = rows.get(id) ? factsFrom(rows.get(id)!, ctx, now) : undefined;
+      persistRetirement(provider, id, known);
+      const r = reconcileRawId(provider, id, known);
+      const existing = list.find(d => d.provider === provider && d.model === id);
+      if (existing) {
+        const next = canonicalDiscovery(existing, r);
+        // a later sighting refreshes the facts it supplies; it never erases facts an earlier sighting recorded
+        list[list.indexOf(existing)] = { ...next, lastSeenAt: now, ...(facts || existing.facts ? { facts: { ...existing.facts, ...facts } as RawModelFacts } : {}) };
+        continue;
+      }
+      const d: DiscoveredModel = { provider, model: id, firstSeenAt: now, lastSeenAt: now, source: 'raw-catalog', account: ctx.account, ...(facts ? { facts } : {}),
+        state: r.lifecycle === 'supported' ? 'supported' : 'discovered', ...r };
+      list.push(d);
+      if (r.lifecycle === 'new' && ALERTING_CLASSES.includes(r.modelClass)) fresh.push(d);
+    }
+    save(list);
+    return fresh;
+  } catch { return []; }
+}
+/**
+ * v6.6.6.6 Gate D — LIFECYCLE MOVES WITHOUT REDISCOVERY. A stored record is
+ * re-reconciled every time it is read, so New → Supported (LocAI integrated
+ * it) and Supported → Retired (a tombstone or a retired lifecycle) take effect
+ * immediately, without waiting for the provider catalog to be fetched again.
+ */
+const reconciledFields = ['lifecycle', 'modelClass', 'state', 'aliasOf', 'replacement', 'sunsetAt', 'lifecycleSource'] as const;
+/** A reconciliation owns these fields, including their absence. */
+function canonicalDiscovery(d: DiscoveredModel, r: Reconciled): DiscoveredModel {
+  const state: QualificationState = r.lifecycle === 'supported' ? 'supported' : d.state === 'supported' ? 'discovered' : d.state;
+  return { ...d, lifecycle: r.lifecycle, modelClass: r.modelClass, state,
+    aliasOf: r.aliasOf, replacement: r.replacement, sunsetAt: r.sunsetAt, lifecycleSource: r.lifecycleSource };
+}
+function reconcileStored(list: DiscoveredModel[]): { list: DiscoveredModel[]; changed: boolean } {
+  const known = new Map<Provider, Set<string>>();
+  let changed = false;
+  const out = list.map(d => {
+    if (!known.has(d.provider)) known.set(d.provider, knownIds(d.provider));
+    const r = reconcileRawId(d.provider, d.model, known.get(d.provider)!);
+    const next = canonicalDiscovery(d, r);
+    if (reconciledFields.every(field => next[field] === d[field])) return d;
+    changed = true;
+    return next;
+  });
+  return { list: out, changed };
+}
+export function discoveries(opts: { includeDismissed?: boolean } = {}): DiscoveredModel[] {
+  const { list, changed } = reconcileStored(load());
+  if (changed) save(list);
+  return list.filter(d => opts.includeDismissed || !d.dismissed).sort((a, b) => b.firstSeenAt - a.firstSeenAt);
+}
+/** Models that light the top-bar indicator: genuinely NEW ids in an alerting modality family, not yet supported or dismissed. */
+export function pendingDiscoveries(): DiscoveredModel[] {
+  return discoveries().filter(d => d.lifecycle === 'new' && ALERTING_CLASSES.includes(d.modelClass) && d.state !== 'supported');
+}
+/* v6.7 — NOTIFICATION state is separate from QUALIFICATION lifecycle. An unqualified model stays `new` in lifecycle terms until LocAI has
+   qualified it, but it must not shout "brand new" forever. One persisted watermark (the last time the owner looked at the New Models
+   popover) splits the SAME canonical discovery records into FRESH (first seen after it) and BACKLOG (discovered earlier, still awaiting
+   qualification). No second discovery store: `firstSeenAt` is already persisted on each record. */
+const ACK_KEY = 'locai.discovery.ackAt.v1';
+export function lastDiscoveryAck(): number { try { return Number(localStorage.getItem(ACK_KEY) ?? 0) || 0; } catch { return 0; } }
+export function acknowledgeDiscoveries(at = Date.now()): void {
+  try { localStorage.setItem(ACK_KEY, String(at)); } catch { /* storage unavailable */ }
+  listeners.forEach(fn => fn());
+}
+export function freshDiscoveries(): DiscoveredModel[] { const ack = lastDiscoveryAck(); return pendingDiscoveries().filter(d => d.firstSeenAt > ack); }
+export function backlogDiscoveries(): DiscoveredModel[] { const ack = lastDiscoveryAck(); return pendingDiscoveries().filter(d => d.firstSeenAt <= ack); }
+
+/** D5 — new non-chat ids in alerting families: they DO count toward the pill, but are never Hub candidates. */
+export function nonChatDiscoveries(): DiscoveredModel[] {
+  return pendingDiscoveries().filter(d => !isHubCandidate(d));
+}
+/** Owner-facing reconciliation summary per provider (offers / knows / supports / new). */
+export function lifecycleSummary(provider?: Provider): Record<LifecycleState, number> & { offered: number } {
+  const rows = load().filter(d => !provider || d.provider === provider);
+  const out = { offered: rows.length, supported: 0, 'known-unsupported': 0, alias: 0, deprecated: 0, retired: 0, ignored: 0, new: 0 } as Record<LifecycleState, number> & { offered: number };
+  for (const d of rows) out[d.lifecycle]++;
+  return out;
+}
+export function setDiscoveryState(provider: Provider, model: string, patch: Partial<Pick<DiscoveredModel, 'state' | 'dismissed'>>): void {
+  save(load().map(d => d.provider === provider && d.model === model ? { ...d, ...patch } : d));
+}
+/** Drop the in-memory cache so the next read reloads (and re-reconciles) storage. */
+export function __reloadDiscoveriesForTests(): void { cache = null; }
+export function __resetDiscoveriesForTests(): void { cache = []; save([]); try { localStorage.removeItem(ACK_KEY); } catch { /* */ } try { localStorage.removeItem(PACKETS_KEY); localStorage.removeItem(TOMBSTONES_KEY); } catch { /* */ } }
+
+// ── Gate E — the portable Qualification Packet ────────────────────────────
+export type PacketSurface = Extract<ModelSurface, 'interact' | 'projects' | 'roundtable' | 'hub'>;
+export interface PacketFact { value: string | number | null; status: 'known' | 'unknown'; source?: string }
+export const PACKET_FIELDS = [
+  'modalities.input', 'modalities.output', 'limits.context', 'limits.maxOutput', 'reasoning.effortLevels', 'reasoning.defaultEffort',
+  'thinking', 'temperature', 'tools.functionCalling', 'tools.structuredOutput', 'tools.hosted', 'transport.restrictions',
+  'pricing.input', 'pricing.output', 'pricing.cachedInput', 'pricing.tools', 'lifecycle.aliases', 'lifecycle.deprecation',
+] as const;
+export type PacketField = typeof PACKET_FIELDS[number];
+export interface QualificationPacket {
+  id: string;
+  provider: Provider;
+  model: string;
+  discovery: { firstSeenAt: number; source: 'raw-catalog'; account?: string };
+  state: QualificationState;
+  facts: Record<PacketField, PacketFact>;
+  confidence: 'low' | 'medium' | 'high';
+  recommendedTests: string[];
+  recommendedCanary?: string;
+  /** Every surface the packet has been handed to, in order — research is never repeated. */
+  routedTo: Array<{ surface: PacketSurface; at: number }>;
+  drafts?:Partial<Record<PacketSurface,{text:string;openedAt:number;updatedAt:number;visible:boolean}>>;
+  createdAt: number;
+  updatedAt: number;
+}
+function loadPackets(): QualificationPacket[] { try { return JSON.parse(localStorage.getItem(PACKETS_KEY) ?? '[]') as QualificationPacket[]; } catch { return []; } }
+function savePackets(p: QualificationPacket[]) { try { localStorage.setItem(PACKETS_KEY, JSON.stringify(p.slice(-100))); } catch { /* */ } listeners.forEach(fn => fn()); }
+export function packets(): QualificationPacket[] { return loadPackets(); }
+export function packetFor(provider: Provider, model: string): QualificationPacket | undefined { return loadPackets().find(p => p.provider === provider && p.model === model); }
+
+/**
+ * One packet per model: created once, then reused on every surface. Facts are
+ * pre-filled ONLY where LocAI has a non-default rule for this exact id;
+ * everything else is Unknown. No family guessing.
+ */
+export function learnAndIntegrate(d: Pick<DiscoveredModel, 'provider' | 'model' | 'firstSeenAt' | 'account'>, now = Date.now()): QualificationPacket {
+  const existing = packetFor(d.provider, d.model);
+  if (existing) return existing;
+  const unknown = (): PacketFact => ({ value: null, status: 'unknown' });
+  const facts = Object.fromEntries(PACKET_FIELDS.map(f => [f, unknown()])) as Record<PacketField, PacketFact>;
+  const known = (f: PacketField, value: string | number | undefined, source: string) => { if (value !== undefined && value !== '') facts[f] = { value, status: 'known', source }; };
+  /* ONLY facts known for THIS exact id: an exact contract, or an exact-id price
+     row. LocAI's family rules (e.g. /^gpt-[5-9]/) are NOT evidence for a new id. */
+  const exact = exactContractFor(d.provider, d.model);
+  if (exact) {
+    const src = `${exact.sources[0]} (verified ${exact.verifiedOn})`;
+    known('modalities.input', exact.input.join('/'), src); known('modalities.output', exact.output.join('/'), src);
+    known('limits.context', exact.contextWindow, src); known('limits.maxOutput', exact.maxOutput, src);
+    known('reasoning.effortLevels', exact.efforts.join('/'), src); known('reasoning.defaultEffort', exact.defaultEffort, src);
+    known('thinking', exact.thinking, src); known('transport.restrictions', exact.restrictions.join(' | '), src);
+    known('pricing.input', exact.pricing.input, src); known('pricing.output', exact.pricing.output, src); known('pricing.cachedInput', exact.pricing.cachedInput, src);
+  } else {
+    const c = hubModelContract(d.provider, d.model);
+    if (c.pricing.how === 'exact' && c.pricing.inputPerM !== undefined) { known('pricing.input', c.pricing.inputPerM, 'LocAI pricing table (exact id)'); known('pricing.output', c.pricing.outputPerM, 'LocAI pricing table (exact id)'); }
+  }
+  const p: QualificationPacket = {
+    id: `qp_${d.provider}_${d.model}`.replace(/[^\w.-]/g, '_'),
+    provider: d.provider, model: d.model,
+    discovery: { firstSeenAt: d.firstSeenAt, source: 'raw-catalog', account: d.account },
+    state: 'unqualified', facts,
+    confidence: exact ? 'high' : 'low',
+    recommendedTests: ['request-shape test for every documented control', 'census row shows exact provenance', 'pricing row + change-log entry', 'capability eligibility (Hub planner) test'],
+    recommendedCanary: 'Only if deterministic qualification leaves a provider-runtime question (e.g. an undocumented parameter).',
+    routedTo: [], createdAt: now, updatedAt: now,
+  };
+  savePackets([...loadPackets(), p]);
+  setDiscoveryState(d.provider, d.model, { state: 'unqualified' });
+  return p;
+}
+export function routePacket(packetId: string, surface: PacketSurface, now = Date.now()): QualificationPacket | undefined {
+  let out: QualificationPacket | undefined;
+  savePackets(loadPackets().map(p => p.id !== packetId ? p : (out = { ...p, routedTo: [...p.routedTo, { surface, at: now }], updatedAt: now })));
+  return out;
+}
+export function updatePacketFact(packetId: string, field: PacketField, fact: PacketFact): void {
+  savePackets(loadPackets().map(p => p.id !== packetId ? p : { ...p, facts: { ...p.facts, [field]: fact }, updatedAt: Date.now(),
+    state: Object.values({ ...p.facts, [field]: fact }).every(f => f.status === 'known') ? 'researched' : p.state }));
+}
+/** Canonical packet drafts are durable per destination; reopening never overwrites edits. */
+export function openPacketDraft(packetId:string,surface:PacketSurface,now=Date.now()):QualificationPacket {
+  const list=loadPackets(),p=list.find(p=>p.id===packetId);if(!p)throw new Error('Qualification packet is unavailable. Retry from discovery.');
+  const previous=p.drafts?.[surface];
+  const out={...p,routedTo:[...p.routedTo,{surface,at:now}],updatedAt:now,drafts:{...p.drafts,[surface]:{text:previous?.text??packetBrief(p),openedAt:now,updatedAt:previous?.updatedAt??now,visible:true}}};
+  writePacketDraftList(list.map(p=>p.id===packetId?out:p));return out;
+}
+function writePacketDraftList(list:QualificationPacket[]):void {
+  const raw=JSON.stringify(list.slice(-100));
+  localStorage.setItem(PACKETS_KEY,raw);
+  if(localStorage.getItem(PACKETS_KEY)!==raw)throw new Error('Qualification draft could not be saved. Copy it explicitly and retry.');
+  listeners.forEach(fn=>fn());
+}
+export function editPacketDraft(packetId:string,surface:PacketSurface,text:string):void {
+  const list=loadPackets(),p=list.find(p=>p.id===packetId),draft=p?.drafts?.[surface];if(!p||!draft)throw new Error('Qualification draft is unavailable. Reopen from discovery.');
+  writePacketDraftList(list.map(p=>p.id!==packetId?p:{...p,drafts:{...p.drafts,[surface]:{...draft,text,updatedAt:Date.now()}}}));
+}
+export function hidePacketDraft(packetId:string,surface:PacketSurface):void {
+  writePacketDraftList(loadPackets().map(p=>p.id!==packetId||!p.drafts?.[surface]?p:{...p,drafts:{...p.drafts,[surface]:{...p.drafts[surface]!,visible:false}}}));
+}
+
+/** The research brief any surface receives. Only Unknown fields are asked for; known facts are carried, not re-researched. */
+export function packetBrief(p: QualificationPacket): string {
+  const known = PACKET_FIELDS.filter(f => p.facts[f].status === 'known');
+  const unknown = PACKET_FIELDS.filter(f => p.facts[f].status === 'unknown');
+  return [
+    `Model qualification request — research only. MODEL QUALIFICATION PACKET ${p.id}`,
+    `Provider: ${p.provider} · Model id: ${p.model} · Discovered ${new Date(p.discovery.firstSeenAt).toISOString()} from the provider's raw model list${p.discovery.account ? ` (account ${p.discovery.account})` : ' (account Unknown)'}.`,
+    `State: ${p.state}. Previously routed to: ${p.routedTo.map(r => r.surface).join(' → ') || 'nowhere yet'}.`,
+    known.length ? `ALREADY KNOWN (do not re-research):\n${known.map(f => `- ${f}: ${p.facts[f].value} [${p.facts[f].source}]`).join('\n')}` : 'ALREADY KNOWN: nothing yet.',
+    `RESEARCH ONLY THESE UNKNOWNS, from the provider's OFFICIAL documentation, citing the URL for every fact:\n${unknown.map(f => `- ${f}`).join('\n')}`,
+    'Rules: exact model id only; never infer from the model family or treat this target as integrated. Research documentation dates, request/response formats, alias/retirement behavior, context/output/thinking/tool constraints, published pricing, cache and service charges. Cite direct official URLs; leave unverified fields Unknown with the reason.',
+    'Deliver an evidence table, exact-ID integration checklist and draft qualification packet. For Hub, prepare exact-contract.json where the canonical schema applies, or a provider-appropriate mapping with explicit gaps, and integration-notes.md. Independent read-only V&V must review claims and preserve unresolved fields.',
+    'No production registry writes, no paid canary, no outbound tool usage or provider selection without separate owner authorization. This request researches the target using an already eligible model; it does not authorize inference to the unqualified target.',
+    `Recommended deterministic tests: ${p.recommendedTests.join('; ')}.`,
+    `Live canary: ${p.recommendedCanary}`,
+  ].join('\n\n');
+}

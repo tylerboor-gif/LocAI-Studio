@@ -1,0 +1,12 @@
+{"claimId":"ui.new_models_containment","id":"v6668.nm.card_regions_bounded","passed":true,"evidenceKind":"production-mount","sourceRef":"NewModelsIndicator nm-card regions (id → meta → chips → facts → actions)"}
+{"claimId":"ui.leaderboard_size","id":"v6668.lb.size_changes_bounds_not_data","passed":true,"evidenceKind":"production-mount","sourceRef":"HubLedgerEvidence Leaderboard Size ← LEADERBOARD_SIZES (localStorage preference)"}
+{"claimId":"ledger.containment","id":"v6664r.w.pricing_contained","passed":true,"evidenceKind":"production-mount","sourceRef":"src/components/HubLedgerEvidence.tsx PublishedPricingView"}
+{"claimId":"ledger.containment","id":"v6664r.w.leaderboard_contained","passed":true,"evidenceKind":"production-mount","sourceRef":"src/components/HubLedgerEvidence.tsx LeaderboardView"}
+{"claimId":"ui.page_header_nav","id":"v6668.ui.ledger_nav_in_header_row","passed":true,"evidenceKind":"production-mount","sourceRef":"StudioPageHeader .studio-pagehead-row ← BannerSlot ← LedgerHeaderNav (usePublishBanner)"}
+{"claimId":"ui.page_header_nav","id":"v6668.ui.squad_nav_in_header_row","passed":true,"evidenceKind":"production-mount","sourceRef":"StudioPageHeader ← HubAccountPage LocalSurfaceHeader (publisher)"}
+{"claimId":"ledger.leaderboard_visual","id":"v6666.g.scatter_same_rows","passed":true,"evidenceKind":"production-mount","sourceRef":"LedgerCharts.LeaderboardScatter ← the page leaderboardRows"}
+{"claimId":"ledger.leaderboard_visual","id":"v6666.g.selection_syncs_table","passed":true,"evidenceKind":"production-mount","sourceRef":"HubLedgerEvidence Leaderboard (picked shared by chart + table)"}
+{"claimId":"ledger.pricing_visual","id":"v6666.g.pricing_views_honest_units","passed":true,"evidenceKind":"production-mount","sourceRef":"LedgerCharts.PriceCompareChart / CreativeUnitCharts ← PublishedPricingView rows"}
+{"claimId":"ledger.owner_evidence_detail","id":"v6667.led.labeled_and_detail","passed":true,"evidenceKind":"production-mount","sourceRef":"HubLedgerEvidence.LeaderboardView → LedgerCharts.LeaderboardScatter"}
+{"claimId":"pricing.owner_detail","id":"v6667.led.price_filter_detail","passed":true,"evidenceKind":"production-mount","sourceRef":"HubLedgerEvidence.PublishedPricingView → pricingProvenance.publishedTextPrices"}
+{"claimId":"ui.corrective_controls","id":"v673.pricing.runtime_after_model_tables","passed":true,"evidenceKind":"production-mount","sourceRef":"PublishedPricingView rendered panel sequence"}

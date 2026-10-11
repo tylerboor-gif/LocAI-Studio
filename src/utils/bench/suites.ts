@@ -1,0 +1,272 @@
+// ── bench/suites.ts (v6.6.6.6 Gate B) — PERMANENT SUITES + RELEASE MANIFESTS ──
+//
+// Until v6.6.6.5 every release grew a new version-named test pile
+// (`tests/v6664/`, `tests/v6664-reissue/`, `tests/v6665/`) plus a runner per pile
+// plus a hand-listed Bench case per gate. The same contract ended up tested under
+// three version numbers and the Bench had to be rewired every release.
+//
+// The Bench is now:
+//
+//   stable engine (lanes.ts / runner.ts / report.ts)
+//     + permanent NAMED SUITES          ← this file, one folder each under tests/
+//     + a small RELEASE MANIFEST        ← this file, one entry per release
+//
+// A suite is a folder. Adding a regression = dropping a file into the folder of
+// the contract it protects. A release manifest only says which suites block
+// that release and which regressions are genuinely new in it. Nothing is ever
+// duplicated because a version number changed.
+//
+// Browser-safe data only: the Test Bench UI imports this, and the CLI
+// (`scripts/run-suites.mjs`) bundles the same module. One authority, two doors.
+
+import type { BenchLane } from './types';
+
+export type SuiteId =
+  | 'hub-execution' | 'planner-routing' | 'provider-wire' | 'model-discovery'
+  | 'exact-models' | 'pricing' | 'ui-honesty' | 'surface-parity'
+  | 'storage-integrity' | 'artifact-contracts' | 'recovery-review'
+  | 'artifact-runtime' | 'work-queue' | 'mounted-ui' | 'benchmark-canaries'
+  | 'bench-integrity' | 'live-session';
+
+/**
+ * The evidence classes a suite is EXPECTED to produce. Descriptive only — the
+ * harness (`tests/support/evidence.ts`) still earns every label by mechanism,
+ * and a behavioural claim can never be satisfied by source text alone.
+ */
+export type SuiteEvidenceClass =
+  | 'source-static' | 'deterministic-behavior' | 'mounted-ui' | 'provider-request-shape' | 'live-owner-canary';
+
+export interface PermanentSuite {
+  id: SuiteId;
+  label: string;
+  /** What contract family this suite owns. */
+  description: string;
+  /** Folder under `tests/` holding the suite's files. Never version-named. */
+  dir: string;
+  /** Test Bench lane the suite reports under. */
+  lane: BenchLane['id'];
+  evidence: SuiteEvidenceClass[];
+  /** v6.6.6.6 Gate C — a former Hub preset now owned by the Bench. */
+  replacesHubPreset?: string;
+}
+
+export const PERMANENT_SUITES: PermanentSuite[] = [
+  { id: 'hub-execution', label: 'Hub execution / scheduler truth', description: 'Parallel attempts, live burn, handoff, scheduler honesty', dir: 'hub-execution', lane: 'hub', evidence: ['deterministic-behavior', 'mounted-ui'] },
+  { id: 'planner-routing', label: 'Planner / capability routing', description: 'Plan normalization, capability gates, decisioning, causal repair routing', dir: 'planner-routing', lane: 'hub', evidence: ['deterministic-behavior'] },
+  { id: 'provider-wire', label: 'Provider wire contracts', description: 'Exact outbound request shapes: auth, headers, body fields, transport details', dir: 'provider-wire', lane: 'wire', evidence: ['provider-request-shape'] },
+  { id: 'model-discovery', label: 'Model discovery / lifecycle', description: 'Raw catalog before curation, lifecycle registry, tombstones, New Models', dir: 'model-discovery', lane: 'wire', evidence: ['deterministic-behavior', 'provider-request-shape', 'mounted-ui'] },
+  { id: 'exact-models', label: 'Exact-model contracts', description: 'Per-exact-id contract authority, census, Unknown semantics', dir: 'exact-models', lane: 'plan', evidence: ['deterministic-behavior'] },
+  { id: 'pricing', label: 'Pricing / cost settlement', description: 'Published rates, tiers, coverage vs freshness, spend settlement', dir: 'pricing', lane: 'plan', evidence: ['deterministic-behavior', 'mounted-ui'] },
+  { id: 'ui-honesty', label: 'UI / Button Honesty', description: 'Every rendered action is consumed by a real production route', dir: 'ui-honesty', lane: 'ui', evidence: ['mounted-ui', 'deterministic-behavior'], replacesHubPreset: 'Button Honesty' },
+  { id: 'surface-parity', label: 'Surface parity / capability matrix', description: 'Provider/surface capability claims match the exact transport', dir: 'surface-parity', lane: 'interact', evidence: ['deterministic-behavior'], replacesHubPreset: 'Parity Audit' },
+  { id: 'storage-integrity', label: 'Storage / path / persistence integrity', description: 'Paths, fingerprints, persisted stores survive reload', dir: 'storage-integrity', lane: 'core', evidence: ['deterministic-behavior'], replacesHubPreset: 'Path Check' },
+  { id: 'artifact-contracts', label: 'Artifact / file contracts', description: 'Owed files, shapes, lineage, scoped repairs, specialist acceptance', dir: 'artifact-contracts', lane: 'artifact', evidence: ['deterministic-behavior'] },
+  { id: 'recovery-review', label: 'Recovery / review / lifecycle semantics', description: 'Closing review, bounded repair, drafts, Mission Control lifecycle truth', dir: 'recovery-review', lane: 'hub', evidence: ['deterministic-behavior', 'mounted-ui'] },
+  { id: 'artifact-runtime', label: 'Artifact Runtime', description: 'Sandbox, CSP, state, revision isolation, capability manifest', dir: 'artifact-runtime', lane: 'artifact', evidence: ['deterministic-behavior', 'mounted-ui'] },
+  { id: 'work-queue', label: 'Work Queue lifecycle', description: 'Ticket actions, routing, resolution evidence', dir: 'work-queue', lane: 'ui', evidence: ['deterministic-behavior', 'mounted-ui'] },
+  { id: 'mounted-ui', label: 'Mounted UI behavior', description: 'Composition invariants of mounted screens', dir: 'mounted-ui', lane: 'ui', evidence: ['mounted-ui', 'source-static'] },
+  { id: 'benchmark-canaries', label: 'Benchmark canaries', description: '$0 fixture canaries for first-class Benchmarks (plumbing, not intelligence)', dir: 'benchmark-canaries', lane: 'hub', evidence: ['deterministic-behavior'] },
+  { id: 'live-session', label: 'TAI live session / voice / local Governor', description: 'Versioned TAI session contract, voice adapters (fixture, Apple bridge, xAI Realtime wire), interruption truth, local Laya worker and adapter. Fast dev check: npm run test:suite live-session', dir: 'live-session', lane: 'interact', evidence: ['deterministic-behavior', 'provider-request-shape'] },
+  { id: 'bench-integrity', label: 'Bench integrity', description: 'Evidence is earned by mechanism; suites are permanent, never version piles', dir: 'bench-integrity', lane: 'plan', evidence: ['deterministic-behavior'] },
+];
+
+export function permanentSuite(id: string): PermanentSuite | undefined {
+  return PERMANENT_SUITES.find(s => s.id === id);
+}
+
+/**
+ * An EXECUTABLE test location: a `.ts`/`.tsx` file directly inside a top-level
+ * folder of `tests/` — exactly what `scripts/run-suites.mjs` discovers and runs.
+ * `tests/support/`, nested `fixtures/` folders and `docs/archive/tests/` are not
+ * executable locations; the runner never runs them and the guard ignores them.
+ */
+export function isExecutableTestPath(path: string): boolean {
+  const m = /^tests\/([^/]+)\/[^/]+\.tsx?$/.exec(path.replace(/\\/g, '/'));
+  return !!m && m[1] !== 'support';
+}
+
+/** A test file belongs to the suite whose folder it sits in (fixtures excluded). */
+export function suiteForTestPath(path: string): PermanentSuite | undefined {
+  if (!isExecutableTestPath(path)) return undefined;
+  const dir = path.replace(/\\/g, '/').split('/')[1];
+  return PERMANENT_SUITES.find(s => s.dir === dir);
+}
+
+/** Version-named folders are the thing this architecture exists to stop. */
+export const VERSION_PILE_DIR = /^v\d/;
+
+/** `run-suites.mjs` exit code when every selected suite passed except empty ones. */
+export const UNQUALIFIED_EXIT = 3;
+/** Verdict text for a permanent suite with no executable files. Never PROVEN. */
+export const EMPTY_SUITE_UNQUALIFIED = 'Empty permanent suite — UNQUALIFIED until it is populated.';
+
+// ── Release manifests ────────────────────────────────────────────────────────
+
+export interface ReleaseManifest {
+  version: string;
+  /** Suites whose failure blocks this release. */
+  releaseBlocking: SuiteId[];
+  /** Regressions genuinely new in this release (paths under a permanent suite). */
+  newRegressions: string[];
+  /** Plain-language note for the Bench UI. */
+  note?: string;
+}
+
+export const RELEASE_MANIFESTS: ReleaseManifest[] = [
+  {version:'6.8.3.1',note:'Stabilization, lifecycle closure & UI debt: TAI stage as a Test Lab home-screen prototype, launcher stream lifecycle, Laya result truth, Hub inspector/popover, Gemini evidence inside turns (Compare deferred by owner). All permanent suites block; owner live/visual gates separate.',releaseBlocking:PERMANENT_SUITES.map(s=>s.id),newRegressions:['tests/mounted-ui/taui-stage.tsx','tests/live-session/launcher-resilience.ts','tests/live-session/grok-broker-taxonomy.ts','tests/live-session/laya-result-truth.tsx','tests/hub-execution/gate-b-lifecycle.tsx','tests/surface-parity/gemini-evidence-in-turn.tsx','tests/artifact-contracts/verification-evidence-compat.tsx']},
+  {version:'6.8.3',note:'TAI Intelligence, Live Voice, Companion & Radial qualification: versioned TAI session contract, local Laya Governor audition, Apple/xAI voice adapters, Composer inside TAI, responsive radial. All 17 permanent suites block (new: live-session). Owner live/visual gates separate; paid Luna/Grok only with owner authorization.',releaseBlocking:PERMANENT_SUITES.map(s=>s.id),newRegressions:['tests/live-session/session-contract.ts','tests/live-session/laya-governor.ts','tests/live-session/apple-bridge.ts','tests/live-session/xai-realtime.ts','tests/mounted-ui/tai-composer.tsx','tests/mounted-ui/radial-wheel.tsx','tests/mounted-ui/radial-slot-closure.tsx','tests/mounted-ui/tai-companion.tsx','tests/mounted-ui/test-lab.tsx','tests/storage-integrity/governor-evidence-integrity.tsx']},
+  {version:'6.8.2.3',note:'Verification truth, owner exceptions, interaction closure, Test Lab Radial and visible qualification drafts. Owner live/visual acceptance remains separate.',releaseBlocking:PERMANENT_SUITES.map(s=>s.id),newRegressions:['tests/mounted-ui/radial-slot-closure.tsx','tests/model-discovery/qualification-drafts.tsx','tests/mounted-ui/app-root.tsx','tests/hub-execution/typed-estimates.tsx','tests/mounted-ui/roundtable-presentation-scope.tsx','tests/mounted-ui/stabilization-controls.tsx','tests/artifact-contracts/owner-verification-exceptions.ts','tests/artifact-contracts/verification-truth.ts','tests/artifact-contracts/stabilization-baseline.ts']},
+  {version:'6.8.2.2',note:'Explicit Advisory/Hard Stop spending posture, independent Roundtable seats, Kimi per-hop usage and chronological tool evidence. Fresh permanent grid required; original owner gates and unidentified live billing hop remain BLOCKED.',releaseBlocking:PERMANENT_SUITES.map(s=>s.id),newRegressions:['tests/mounted-ui/v6822-roundtable-continuity.tsx','tests/provider-wire/v6822-spend-posture.ts','tests/mounted-ui/v6822-spend-controls.tsx']},
+  {version:'6.8.2',note:'32 verbatim owner plan claims; Lab interaction, canonical shell/pricing, TAI liveness and honest Hosted Shell qualification. All permanent suites block; owner visual/live pending.',releaseBlocking:PERMANENT_SUITES.map(s=>s.id),newRegressions:['tests/mounted-ui/tai-companion.tsx','tests/mounted-ui/app-root.tsx','tests/mounted-ui/decision-lab.tsx','tests/mounted-ui/test-lab.tsx','tests/provider-wire/v682-pricing-economics.tsx','tests/hub-execution/hosted-shell-export.tsx','tests/hub-execution/owner-revision-reconciliation.tsx','tests/bench-integrity/v681-claim-traceability.ts']},
+  {version:'6.8.2.1',note:'34 verbatim owner plan claims (31 implemented, 1 partial, 2 owner-pending — disposition BLOCKED). Same-version Moonshot standalone Search Basic/Pro/Fetch through canonical registries and broker; deterministic qualification, owner live smoke pending. Surgical guided Draft, native execution provenance, contained npm build, immutable delivery and authority/lifecycle gaps. Shipped passing evidence carried; targeted corrective checks only. All permanent suites block; owner smokes pending.',releaseBlocking:PERMANENT_SUITES.map(s=>s.id),newRegressions:['tests/provider-wire/moonshot-standalone-tools.ts','tests/surface-parity/moonshot-surface-integration.tsx','tests/mounted-ui/v6821-roundtable-kimi-web.tsx','tests/mounted-ui/v6821-roundtable-conversation.tsx','tests/artifact-contracts/v6821-canary-closeout.ts','tests/provider-wire/v6821-canary-lifecycle.tsx','tests/provider-wire/v6821-full-send.tsx','tests/provider-wire/v6821-workflow-rehearsals.ts','tests/mounted-ui/v6821-spending-posture.tsx','tests/bench-integrity/v6821-claim-traceability.ts','tests/mounted-ui/v6821-guided-draft.tsx','tests/mounted-ui/v6821-preview-quality.tsx','tests/provider-wire/v6821-execution-provenance.ts','tests/provider-wire/v6821-authority-lifecycle.tsx','tests/hub-execution/v6821-contained-large-build.ts','tests/hub-execution/v6821-contained-profile.ts']},
+  {version:'6.8.1',note:'Frozen 23-claim owner-plan projection; evidence integrity/provenance, owner Lab UX, Test Plans/radial, isolated TAI, guide/shells. Owner visual/live pending.',releaseBlocking:PERMANENT_SUITES.map(s=>s.id),newRegressions:['tests/storage-integrity/governor-evidence-integrity.tsx','tests/bench-integrity/v681-claim-traceability.ts','tests/mounted-ui/decision-lab.tsx','tests/mounted-ui/test-lab.tsx','tests/mounted-ui/about-locai.tsx','tests/mounted-ui/tai-companion.tsx','tests/mounted-ui/app-root.tsx']},
+  {version:'6.8.0',note:'Frozen Hub protocol repair; audition-only Governor/Decision Lab; Test Lab draft navigation; About/local policy/safe retirement. Owner visual/live pending.',releaseBlocking:PERMANENT_SUITES.map(s=>s.id),newRegressions:['tests/hub-execution/structured-protocol-boundary.tsx','tests/provider-wire/governor-decisions.ts','tests/storage-integrity/governor-evidence.ts','tests/mounted-ui/decision-lab.tsx','tests/mounted-ui/test-lab.tsx','tests/mounted-ui/about-locai.tsx']},
+  {
+    version: '6.6.6.6',
+    note: 'First release on permanent suites. Every suite blocks; v6.6.6.4/.5 contracts are retained inside their families, not re-run as version piles.',
+    releaseBlocking: PERMANENT_SUITES.map(s => s.id),
+    newRegressions: [
+      'tests/bench-integrity/permanent-suites.ts',
+      'tests/bench-integrity/full-release-execution.ts',
+      'tests/benchmark-canaries/website.tsx',
+      'tests/benchmark-canaries/behold-svg.ts',
+      'tests/artifact-contracts/causal-repair.ts',
+      'tests/benchmark-canaries/tablature.ts',
+      'tests/provider-wire/xai-discovery-auth.ts',
+      'tests/model-discovery/lifecycle-registry.tsx',
+      'tests/mounted-ui/app-root.tsx',
+      'tests/provider-wire/opus-fast-mode.ts',
+      'tests/pricing/frontier-pricing.ts',
+      'tests/surface-parity/exact-contract-parity.ts',
+      'tests/pricing/gemini-pricing.tsx',
+      'tests/ui-honesty/lifecycle-actions.tsx',
+      'tests/work-queue/actions-and-resolution.tsx',
+      'tests/recovery-review/discard-draft.tsx',
+      'tests/planner-routing/decisioning-provenance.tsx',
+      'tests/recovery-review/creative-closing-review.ts',
+      'tests/ui-honesty/mission-surfaces.tsx',
+      'tests/mounted-ui/ledger-visuals.tsx',
+      'tests/artifact-runtime/capability-substrate.ts',
+    ],
+  },
+  {
+    version: '6.6.6.7',
+    note: 'Owner-smoke corrective build from v6.6.6.6. All 16 permanent suites block; no paid provider calls.',
+    releaseBlocking: PERMANENT_SUITES.map(s => s.id),
+    newRegressions: [
+      'tests/planner-routing/native-json-and-recovery.ts',
+      'tests/provider-wire/deepseek-control-normalization.ts',
+      'tests/work-queue/owner-smoke-ticket.tsx',
+      'tests/recovery-review/return-to-plan-owner.ts',
+      'tests/model-discovery/supported-catalog-reconciliation.ts',
+      'tests/provider-wire/gemini-planning-json.ts',
+      'tests/mounted-ui/ledger-visuals.tsx',
+      'tests/pricing/published-exact-667.ts',
+      'tests/mounted-ui/roundtable-notes.tsx',
+      'tests/mounted-ui/code-setup.tsx',
+      'tests/bench-integrity/permanent-suites.ts',
+    ],
+  },  {
+    version: '6.6.6.8',
+    note: 'Pricing truth, Release Bench UX, cohesion polish and Artifact Runtime II (+ corrective addendum 1). Every permanent suite blocks.',
+    releaseBlocking: PERMANENT_SUITES.map(s => s.id),
+    newRegressions: [
+      'tests/ui-honesty/layer-contract.ts',
+      'tests/mounted-ui/cohesion-polish.tsx',
+      'tests/provider-wire/gemini-estimate-budget.ts',
+      'tests/pricing/canonical-registry.ts',
+      'tests/hub-execution/typed-estimates.tsx',
+      'tests/bench-integrity/build-contract.ts',
+      'tests/ui-honesty/test-bench-ux.tsx',
+      'tests/artifact-runtime/runtime-ii-host.ts',
+      'tests/benchmark-canaries/chess-vs-grok.ts',
+      'tests/artifact-runtime/runtime-ii-live-wiring.tsx',
+    ],
+  },  {
+    version: '6.6.6.9',
+    note: 'De-benchmarked Hub, Repository Intelligence, Self-Heal/Self-Build handoffs, memory provenance. Every permanent suite blocks.',
+    releaseBlocking: PERMANENT_SUITES.map(s => s.id),
+    newRegressions: [
+      'tests/planner-routing/benchmark-isolation.ts',
+      'tests/ui-honesty/test-bench-lifecycle.tsx',
+      'tests/ui-honesty/new-models-containment.ts',
+      'tests/storage-integrity/repository-intelligence.ts',
+      'tests/surface-parity/locai-source-surfaces.tsx',
+      'tests/storage-integrity/memory-provenance.ts',
+      'tests/work-queue/surface-handoffs.ts',
+      'tests/bench-integrity/self-build-manifest.tsx',
+      'tests/artifact-runtime/runtime-ii-reissue.ts',
+      'tests/mounted-ui/draft-header-pill.tsx',
+      'tests/surface-parity/roundtable-stances.ts',
+      'tests/bench-integrity/reissue-flow.ts',
+      'tests/benchmark-canaries/chess-owner-path.ts',
+      'tests/recovery-review/owner-decision.tsx',
+      'tests/bench-integrity/candidate-download.tsx',
+      'tests/hub-execution/job-level-live.tsx',
+      'tests/provider-wire/openai-settlement.ts',
+      'tests/artifact-runtime/viewer-stage.tsx',
+    ],
+  },  {
+    version: '6.7.0',
+    note: 'Gemini Interactions transport authority, Gemini 3.8 / Omni 1.1 / Veo refresh, frontier-model discovery lifecycle + Claude Sonnet 5.5 exact contract, and Self-Build verification/repair evidence closure. Every permanent suite blocks; no paid provider calls.',
+    releaseBlocking: PERMANENT_SUITES.map(s => s.id),
+    newRegressions: [
+      'tests/provider-wire/gemini-transport-resolver.ts',
+      'tests/provider-wire/gemini-interactions-engine.ts',
+      'tests/exact-models/gemini-capability-authority.tsx',
+      'tests/surface-parity/gemini-defaults.ts',
+      'tests/surface-parity/gemini-surfaces-transport.ts',
+      'tests/exact-models/gemini-profile-authority.ts',
+      'tests/surface-parity/gemini-surfaces-projects-ledger.tsx',
+      'tests/surface-parity/gemini-search-widget.tsx',
+      'tests/surface-parity/gemini-turn-identity.ts',
+      'tests/surface-parity/gemini-creative.tsx',
+      'tests/surface-parity/gemini-image-ui.tsx',
+      'tests/exact-models/sonnet-5-5-contract.ts',
+      'tests/model-discovery/v67-discovery-truth.tsx',
+      'tests/benchmark-canaries/runtime-verifier-truth.tsx',
+      'tests/surface-parity/gemini-plan-closure.ts',
+      'tests/bench-integrity/plan-intent.ts',
+      'tests/bench-integrity/package-hygiene.ts',
+      'tests/surface-parity/gemini-creative-closure.tsx',
+      'tests/surface-parity/gemini-projects-roundtable-integration.ts',
+    ],
+  },
+  { version: '6.7.1', note: 'Billing/cache and ceiling integrity, GPT-6.1 Sol exact integration, Runtime-II verifier/review provenance, artifact package export and Interact coherence. No paid/browser smokes.', releaseBlocking: PERMANENT_SUITES.map(s => s.id), newRegressions: ['tests/provider-wire/openai-settlement.ts', 'tests/exact-models/frontier-contracts.ts', 'tests/benchmark-canaries/runtime-verifier-truth.tsx', 'tests/recovery-review/owner-decision.tsx', 'tests/surface-parity/gemini-image-ui.tsx', 'tests/mounted-ui/conversation-navigation.tsx', 'tests/artifact-runtime/package-export.ts', 'tests/surface-parity/control-coherence.tsx', 'tests/provider-wire/gemini-interactions-engine.ts', 'tests/artifact-runtime/website-preview.tsx'] },
+  { version: '6.7.2', note: 'Shared provider execution, durable binary artifacts, exact service prices/tool wires, opt-in cost-aware recovery and corrective shared UI/cache closure. No paid or browser smokes.', releaseBlocking: PERMANENT_SUITES.map(s => s.id), newRegressions: ['tests/pricing/service-prices.ts', 'tests/provider-wire/billing-allowance.ts', 'tests/provider-wire/execution-environments.ts', 'tests/provider-wire/current-native-tools.ts', 'tests/provider-wire/kimi-native-search.ts', 'tests/provider-wire/cache-production-paths.ts', 'tests/artifact-contracts/execution-binary-roundtrip.ts', 'tests/recovery-review/cost-aware-failover.ts', 'tests/mounted-ui/conversation-navigation.tsx', 'tests/surface-parity/control-coherence.tsx'] },
+  { version: '6.7.3', note: 'Enforceable execution bounds, partial cost truth, checkpoint replacement wallet, iterative source authority and Roundtable/shared UI closure. No paid/browser smokes.', releaseBlocking: PERMANENT_SUITES.map(s=>s.id), newRegressions: ['tests/provider-wire/execution-cost-composition.ts','tests/recovery-review/cost-aware-failover.ts','tests/surface-parity/source-iterative-authority.tsx','tests/surface-parity/control-coherence.tsx','tests/mounted-ui/app-root.tsx','tests/mounted-ui/conversation-navigation.tsx','tests/mounted-ui/provider-store-popover.tsx','tests/mounted-ui/ledger-visuals.tsx'] },
+
+  { version: '6.7.4', note: 'Frozen owner cost/execution/source/Hub/navigation closure; all permanent suites block. No paid/browser smokes.', releaseBlocking: PERMANENT_SUITES.map(s=>s.id), newRegressions: ['tests/provider-wire/canonical-cost-authority.ts','tests/provider-wire/execution-delivery.ts','tests/storage-integrity/source-production-contract.ts','tests/planner-routing/corrective-lifecycle.ts','tests/mounted-ui/workspace-recovery.tsx','tests/mounted-ui/app-root.tsx','tests/bench-integrity/owner-plan-authority.ts'] },
+  {version:'6.7.5',note:'Frozen owner navigation and Hub spend authority corrective closure. All 16 permanent suites block; no paid/browser calls.',releaseBlocking:PERMANENT_SUITES.map(s=>s.id),newRegressions:['tests/mounted-ui/conversation-navigation.tsx','tests/mounted-ui/workspace-recovery.tsx','tests/provider-wire/hub-spend-authority.tsx','tests/provider-wire/canonical-cost-authority.ts','tests/surface-parity/source-iterative-authority.tsx']},
+  {version:'6.7.6',note:'Frozen owner execution spend/resilience/UI/balance closure; all 16 permanent suites; no paid/browser smoke.',releaseBlocking:PERMANENT_SUITES.map(s=>s.id),newRegressions:['tests/provider-wire/execution-environments.ts','tests/recovery-review/cost-aware-failover.ts','tests/planner-routing/tool-recommendations.ts','tests/mounted-ui/mission-control-composition.tsx','tests/mounted-ui/workspace-recovery.tsx','tests/artifact-runtime/website-preview.tsx','tests/provider-wire/account-balances.tsx']},
+  {version:'6.7.7',note:'Frozen owner autonomy/provider/Accounts corrective closure; all 16 permanent suites; owner visual/live promotion pending.',releaseBlocking:PERMANENT_SUITES.map(s=>s.id),newRegressions:['tests/provider-wire/execution-environments.ts','tests/recovery-review/cost-aware-failover.ts','tests/mounted-ui/mission-control-composition.tsx','tests/mounted-ui/workspace-recovery.tsx','tests/mounted-ui/app-root.tsx','tests/provider-wire/account-balances.tsx','tests/pricing/canonical-registry.ts','tests/bench-integrity/owner-plan-authority.ts']},
+  {version:'6.7.8',note:'Frozen Hub/Alibaba closure plus surgical financial-truth, executor economics, Account glass, management and capability corrections; same 16 permanent suites; no paid/browser calls.',releaseBlocking:PERMANENT_SUITES.map(s=>s.id),newRegressions:['tests/provider-wire/hub-spend-truth.tsx','tests/hub-execution/composed-recovery.tsx','tests/provider-wire/execution-recovery.tsx','tests/provider-wire/alibaba-request-contracts.tsx','tests/recovery-review/execution-seats.ts','tests/recovery-review/cost-aware-failover.ts','tests/provider-wire/execution-environments.ts','tests/mounted-ui/mission-control-composition.tsx','tests/mounted-ui/workspace-recovery.tsx','tests/mounted-ui/app-root.tsx','tests/provider-wire/account-balances.tsx','tests/storage-integrity/memory-provenance.ts','tests/pricing/canonical-registry.ts','tests/bench-integrity/owner-plan-authority.ts']},
+  {version:'6.7.9',note:'Frozen Hub product-truth / Sterling closure; real native action and task wire proofs, Account/Alibaba/finance/Squad/3D production seams. All 16 permanent suites; owner live/browser smokes pending.',releaseBlocking:PERMANENT_SUITES.map(s=>s.id),newRegressions:['tests/ui-honesty/approval-resolvers.tsx','tests/mounted-ui/hub-product-truth.tsx','tests/mounted-ui/product-truth.tsx','tests/provider-wire/task-scoped-execution.tsx','tests/recovery-review/owner-decision.tsx','tests/bench-integrity/candidate-download.tsx','tests/bench-integrity/evidence-integrity.ts','tests/bench-integrity/owner-plan-authority.ts']},
+
+  {version:'6.7.9.1',note:'Frozen Hub economic recovery / product polish corrective closure (59 claims): durable single economic authority, bounded persistent recovery, goal-derived blind acceptance, Runtime II network-edge typed faults, truncation never complete. All 16 permanent suites; owner A0 → A1 → Self-Build live smokes pending.',releaseBlocking:PERMANENT_SUITES.map(s=>s.id),newRegressions:['tests/provider-wire/runtime-ii-network-edge.tsx', 'tests/provider-wire/durable-hub-economics.ts', 'tests/provider-wire/interrupted-hub-economics.ts', 'tests/provider-wire/blind-acceptance-hub.ts', 'tests/provider-wire/contained-source-acceptance.ts', 'tests/provider-wire/managed-provisioning-recovery.ts', 'tests/provider-wire/hub-adapter-recovery.ts', 'tests/hub-execution/502-complete-job.tsx', 'tests/hub-execution/output-coverage.tsx', 'tests/hub-execution/recovery-bounds.ts', 'tests/hub-execution/durable-ownership.ts', 'tests/mounted-ui/dependency-readiness.tsx', 'tests/artifact-runtime/blind-acceptance.ts', 'tests/bench-integrity/amended-authoring-claims.ts']},
+  {version:'6.7.9.2',note:'Hub owner revision reconciliation and provider-neutral conversational evidence; 21 new claims + all 60 accepted v6.7.9.1 invariants. All 16 permanent suites; owner live/visual smokes pending.',releaseBlocking:PERMANENT_SUITES.map(s=>s.id),newRegressions:['tests/hub-execution/owner-revision-reconciliation.tsx','tests/surface-parity/conversation-presentation-parity.tsx','tests/surface-parity/conversation-workspace-lifecycle.tsx','tests/mounted-ui/workspace-recovery.tsx']},
+];
+
+export function releaseManifest(version: string): ReleaseManifest | undefined {
+  return RELEASE_MANIFESTS.find(m => m.version === version);
+}
+
+/** Problems with a manifest against the suites on disk (paths are `tests/...`). */
+export function releaseManifestProblems(m: ReleaseManifest, testFiles: string[]): string[] {
+  const problems: string[] = [];
+  const onDisk = new Set(testFiles.map(f => f.replace(/\\/g, '/')));
+  for (const id of m.releaseBlocking) if (!permanentSuite(id)) problems.push(`release-blocking suite "${id}" is not a permanent suite`);
+  for (const r of m.newRegressions) {
+    if (!onDisk.has(r)) problems.push(`new regression ${r} does not exist`);
+    else if (!suiteForTestPath(r)) problems.push(`new regression ${r} is not inside a permanent suite folder`);
+  }
+  /* Scoped to EXECUTABLE test locations only: an archived pile under
+     docs/archive/tests, or a fixture folder that happens to be version-named,
+     is not something the runner executes and is not a version pile. */
+  for (const f of onDisk) {
+    if (!isExecutableTestPath(f)) continue;
+    const top = f.split('/')[1] ?? '';
+    if (VERSION_PILE_DIR.test(top)) problems.push(`${f} lives in a version-named pile; move it into its permanent suite`);
+  }
+  return problems;
+}

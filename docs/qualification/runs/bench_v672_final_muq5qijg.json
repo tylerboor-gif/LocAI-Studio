@@ -1,0 +1,1408 @@
+{
+  "runId": "bench_v672_final_muq5qijg",
+  "runAddressed": true,
+  "version": "6.7.2",
+  "baseline": "LocAI-studio_v6_7_1.zip",
+  "candidate": "LocAI-studio_v6.7.2 (v6.7.2)",
+  "buildPlan": "V6_7_2_CHANGELOG.md",
+  "generatedAt": "2026-10-01T23:21:19.223Z",
+  "profile": "full-release",
+  "qualificationLevel": "release",
+  "inputs": [
+    {
+      "role": "baseline",
+      "label": "LocAI-studio_v6_7_1.zip",
+      "bytes": 16724329,
+      "sha256": "d6c59131180f9e556cd4b1ed55c4925b1cdae4883728d5c0d835c0aec7d7eda0",
+      "source": "/workspace/LocAI-studio_v6_7_1.zip",
+      "present": true,
+      "identityBasis": "archive-bytes"
+    },
+    {
+      "role": "candidate",
+      "label": "LocAI-studio_v6.7.2 (v6.7.2)",
+      "bytes": 0,
+      "sha256": "6a9ec981fa10881213769d2c5aa28c8c66dc2cd075b30f3c577166e8267b8b2f",
+      "source": "/workspace/LocAI-studio_v6.7.2",
+      "present": true,
+      "isDirectory": true,
+      "declaredVersion": "6.7.2",
+      "identityBasis": "tree-fingerprint",
+      "fileCount": 1173
+    },
+    {
+      "role": "build-plan",
+      "label": "V6_7_2_CHANGELOG.md",
+      "bytes": 6508,
+      "sha256": "c2d11e3d8ada35ca941503097d265bc54ff0183243bec1da5795cc12e1a85d29",
+      "source": "/workspace/LocAI-studio_v6.7.2/docs/V6_7_2_CHANGELOG.md",
+      "present": true,
+      "identityBasis": "archive-bytes"
+    },
+    {
+      "role": "build-plan-addendum",
+      "label": "LocAI_v6_7_2_EXECUTION_ENVIRONMENTS_COST_GOVERNOR_TOOL_TRUTH_FINAL_CLOSURE_BUILD_PLAN_2026-10-01.md",
+      "bytes": 66987,
+      "sha256": "649c278b1cc2d670a306594fb3642528a9fac13c9455df220cb2d183ddf1fb4f",
+      "source": "/workspace/LocAI-studio_v6.7.2/docs/build-contract/LocAI_v6_7_2_EXECUTION_ENVIRONMENTS_COST_GOVERNOR_TOOL_TRUTH_FINAL_CLOSURE_BUILD_PLAN_2026-10-01.md",
+      "present": true,
+      "identityBasis": "archive-bytes"
+    }
+  ],
+  "planCoverage": {
+    "authority": {
+      "label": "V6_7_2_CHANGELOG.md",
+      "sha256": "c2d11e3d8ada35ca941503097d265bc54ff0183243bec1da5795cc12e1a85d29",
+      "claimManifestSha256": "66d190273f59dfab6d5b7ec83928c527ee364d8530b1984f0be45ccf4f8fa790",
+      "parserVersion": "locai-plan-claim-parser-1",
+      "release": "6.7.2"
+    },
+    "accounted": 12,
+    "deferred": 0,
+    "total": 12,
+    "unaccounted": [],
+    "claims": [
+      {
+        "id": "pricing.canonical_registry",
+        "planLine": 29,
+        "required": true,
+        "requiredEvidence": [
+          "production-behavior"
+        ],
+        "emittedEvidence": [
+          "production-behavior"
+        ],
+        "assertions": [
+          {
+            "id": "v6668.pp.representative_rates",
+            "passed": true,
+            "claimId": "pricing.canonical_registry",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "pricingRegistry ← openai/costs/geminiPricing/modelProfile source tables",
+            "caseId": "suite:pricing"
+          },
+          {
+            "id": "v6668.pp.no_known_rate_unknown",
+            "passed": true,
+            "claimId": "pricing.canonical_registry",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "pricingProvenance.publishedTextPrices / exactCreativePrice ← registry",
+            "caseId": "suite:pricing"
+          },
+          {
+            "id": "v6668.pp.family_never_exact",
+            "passed": true,
+            "claimId": "pricing.canonical_registry",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "pricingRegistry exact ids only; publishedTextPrices",
+            "caseId": "suite:pricing"
+          },
+          {
+            "id": "v6668.pp.coverage_equals_rows",
+            "passed": true,
+            "claimId": "pricing.canonical_registry",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "pricingProvenance.pricingCoverage over the SAME rows",
+            "caseId": "suite:pricing"
+          },
+          {
+            "id": "v672.pricing.runtime_services",
+            "passed": true,
+            "claimId": "pricing.canonical_registry",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "servicePricing frozen list authority",
+            "caseId": "suite:pricing"
+          }
+        ],
+        "caseIds": [
+          "suite:pricing"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "pricing.cross_surface",
+        "planLine": 32,
+        "required": true,
+        "requiredEvidence": [
+          "production-behavior"
+        ],
+        "emittedEvidence": [
+          "production-behavior"
+        ],
+        "assertions": [
+          {
+            "id": "v6668.pp.cross_surface_matrix",
+            "passed": true,
+            "claimId": "pricing.cross_surface",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "registry = pricing.rateOrNull (Hub/Roundtable) = costs.estimateCost (Generate) = modelProfile (Squad)",
+            "caseId": "suite:pricing"
+          },
+          {
+            "id": "v672.pricing.x_item_dimensions",
+            "passed": true,
+            "claimId": "pricing.cross_surface",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "xaiToolUsage native usage dimensions, no X per-call fee",
+            "caseId": "suite:pricing"
+          }
+        ],
+        "caseIds": [
+          "suite:pricing"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "spend.execution_allowance",
+        "planLine": 35,
+        "required": true,
+        "requiredEvidence": [
+          "wire-request",
+          "production-behavior"
+        ],
+        "emittedEvidence": [
+          "wire-request",
+          "production-behavior"
+        ],
+        "assertions": [
+          {
+            "id": "v672.allowance.atomic_expected_reserved_settled",
+            "passed": true,
+            "claimId": "spend.execution_allowance",
+            "evidenceKind": "wire-request",
+            "sourceRef": "inferenceFetch → real atomic budget reserve / settleInferenceResponse",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "v672.allowance.atomic_expected_reserved_settled",
+            "passed": true,
+            "claimId": "spend.execution_allowance",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "inferenceFetch → real atomic budget reserve / settleInferenceResponse",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "v672.allowance.bounded_hosted_search",
+            "passed": true,
+            "claimId": "spend.execution_allowance",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "billingEnvelope current Search / Fetch bounds use paid list price",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "v672.telemetry.unpriced_success_is_not_free",
+            "passed": true,
+            "claimId": "spend.execution_allowance",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "real execution/outcome telemetry → aggregateLessons",
+            "caseId": "suite:provider-wire"
+          }
+        ],
+        "caseIds": [
+          "suite:provider-wire"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "execution.environment_wires",
+        "planLine": 38,
+        "required": true,
+        "requiredEvidence": [
+          "wire-request",
+          "production-behavior"
+        ],
+        "emittedEvidence": [
+          "wire-request",
+          "production-behavior"
+        ],
+        "assertions": [
+          {
+            "id": "v672.execution.openai_roundtrip",
+            "passed": true,
+            "claimId": "execution.environment_wires",
+            "evidenceKind": "wire-request",
+            "sourceRef": "providerExecution → explicit container upload / Responses / download → durable pinned snapshot",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "v672.execution.openai_roundtrip",
+            "passed": true,
+            "claimId": "execution.environment_wires",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "providerExecution → explicit container upload / Responses / download → durable pinned snapshot",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "v672.execution.strict_preflight_binary_guard",
+            "passed": true,
+            "claimId": "execution.environment_wires",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "executionSpec + runProviderExecution before provisioning",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "v672.execution.anthropic_code_reuse",
+            "passed": true,
+            "claimId": "execution.environment_wires",
+            "evidenceKind": "wire-request",
+            "sourceRef": "runProviderExecution current Claude tool + pause_turn + files",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "v672.execution.anthropic_code_reuse",
+            "passed": true,
+            "claimId": "execution.environment_wires",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "runProviderExecution current Claude tool + pause_turn + files",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "v672.execution.antigravity_roundtrip_reuse_cancel",
+            "passed": true,
+            "claimId": "execution.environment_wires",
+            "evidenceKind": "wire-request",
+            "sourceRef": "runProviderExecution agent, filesystem copy, model receipt and cancellation",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "v672.execution.antigravity_roundtrip_reuse_cancel",
+            "passed": true,
+            "claimId": "execution.environment_wires",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "runProviderExecution agent, filesystem copy, model receipt and cancellation",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "v672.execution.managed_session_delta",
+            "passed": true,
+            "claimId": "execution.environment_wires",
+            "evidenceKind": "wire-request",
+            "sourceRef": "runProviderExecution Managed Agent idle acknowledgement, cumulative billing and files",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "v672.execution.managed_session_delta",
+            "passed": true,
+            "claimId": "execution.environment_wires",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "runProviderExecution Managed Agent idle acknowledgement, cumulative billing and files",
+            "caseId": "suite:provider-wire"
+          }
+        ],
+        "caseIds": [
+          "suite:provider-wire"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "artifact.execution_binary_roundtrip",
+        "planLine": 41,
+        "required": true,
+        "requiredEvidence": [
+          "production-behavior",
+          "artifact"
+        ],
+        "emittedEvidence": [
+          "production-callsite",
+          "artifact",
+          "production-behavior"
+        ],
+        "assertions": [
+          {
+            "id": "v672.execution.hub_resume_document_delivery",
+            "passed": true,
+            "claimId": "artifact.execution_binary_roundtrip",
+            "evidenceKind": "production-callsite",
+            "sourceRef": "runHubWorkerTurn → real shared sender → explicit sandbox copies → Job Files / artifact registry / immutable package",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "v672.execution.hub_resume_document_delivery",
+            "passed": true,
+            "claimId": "artifact.execution_binary_roundtrip",
+            "evidenceKind": "artifact",
+            "sourceRef": "runHubWorkerTurn → real shared sender → explicit sandbox copies → Job Files / artifact registry / immutable package",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "v672.execution.hub_resume_document_delivery",
+            "passed": true,
+            "claimId": "artifact.execution_binary_roundtrip",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "runHubWorkerTurn → real shared sender → explicit sandbox copies → Job Files / artifact registry / immutable package",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "execution.document_byte_roundtrip",
+            "passed": true,
+            "claimId": "artifact.execution_binary_roundtrip",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "verifyExecutionOutputs → pinExecutionOutputs → immutable snapshot and manifest",
+            "caseId": "suite:artifact-contracts"
+          }
+        ],
+        "caseIds": [
+          "suite:provider-wire",
+          "suite:artifact-contracts"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "tools.current_native_wires",
+        "planLine": 44,
+        "required": true,
+        "requiredEvidence": [
+          "wire-request"
+        ],
+        "emittedEvidence": [
+          "wire-request",
+          "production-behavior"
+        ],
+        "assertions": [
+          {
+            "id": "v672.tools.xai_file_wires_and_actual_money",
+            "passed": true,
+            "claimId": "tools.current_native_wires",
+            "evidenceKind": "wire-request",
+            "sourceRef": "sendChatMessage → Responses input_file vs Collections; provider total wins and native units reach Ledger",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "v672.tools.xai_file_wires_and_actual_money",
+            "passed": true,
+            "claimId": "tools.current_native_wires",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "sendChatMessage → Responses input_file vs Collections; provider total wins and native units reach Ledger",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "v672.tools.claude_current_search_fetch_discovery",
+            "passed": true,
+            "claimId": "tools.current_native_wires",
+            "evidenceKind": "wire-request",
+            "sourceRef": "sendClaudeMessage current native tools, MCP toolset and deferred client schema",
+            "caseId": "suite:provider-wire"
+          }
+        ],
+        "caseIds": [
+          "suite:provider-wire"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "tools.kimi_native_search",
+        "planLine": 47,
+        "required": true,
+        "requiredEvidence": [
+          "wire-request"
+        ],
+        "emittedEvidence": [
+          "wire-request",
+          "production-behavior"
+        ],
+        "assertions": [
+          {
+            "id": "v672.tools.kimi_builtin_echo_and_mixed_calls",
+            "passed": true,
+            "claimId": "tools.kimi_native_search",
+            "evidenceKind": "wire-request",
+            "sourceRef": "sendChatMessage native $web_search exact echo + scoped client function continuation",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "v672.tools.kimi_builtin_echo_and_mixed_calls",
+            "passed": true,
+            "claimId": "tools.kimi_native_search",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "sendChatMessage native $web_search exact echo + scoped client function continuation",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "v672.tools.kimi_exhaustion_keeps_protocol",
+            "passed": true,
+            "claimId": "tools.kimi_native_search",
+            "evidenceKind": "wire-request",
+            "sourceRef": "native search terminal request preserves builtin declaration and disables further calls",
+            "caseId": "suite:provider-wire"
+          }
+        ],
+        "caseIds": [
+          "suite:provider-wire"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "gemini.interactions.builtin_tools",
+        "planLine": 50,
+        "required": true,
+        "requiredEvidence": [
+          "wire-request"
+        ],
+        "emittedEvidence": [
+          "wire-request",
+          "production-callsite"
+        ],
+        "assertions": [
+          {
+            "id": "v67.engine.builtin_tool_shapes",
+            "passed": true,
+            "claimId": "gemini.interactions.builtin_tools",
+            "evidenceKind": "wire-request",
+            "sourceRef": "utils/geminiInteractionsEngine.runInteractions",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "v67.engine.builtin_tool_shapes",
+            "passed": true,
+            "claimId": "gemini.interactions.builtin_tools",
+            "evidenceKind": "production-callsite",
+            "sourceRef": "utils/geminiInteractionsEngine.runInteractions",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "v67.engine.stream_server_tool_google_search",
+            "passed": true,
+            "claimId": "gemini.interactions.builtin_tools",
+            "evidenceKind": "wire-request",
+            "sourceRef": "utils/geminiInteractionsEngine.runInteractions → InteractionStreamAssembler",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "v67.engine.stream_server_tool_google_search",
+            "passed": true,
+            "claimId": "gemini.interactions.builtin_tools",
+            "evidenceKind": "production-callsite",
+            "sourceRef": "utils/geminiInteractionsEngine.runInteractions → InteractionStreamAssembler",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "v67.engine.stream_server_tool_code_execution",
+            "passed": true,
+            "claimId": "gemini.interactions.builtin_tools",
+            "evidenceKind": "wire-request",
+            "sourceRef": "utils/geminiInteractionsEngine.runInteractions → InteractionStreamAssembler",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "v67.engine.stream_server_tool_code_execution",
+            "passed": true,
+            "claimId": "gemini.interactions.builtin_tools",
+            "evidenceKind": "production-callsite",
+            "sourceRef": "utils/geminiInteractionsEngine.runInteractions → InteractionStreamAssembler",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "v67.engine.stream_server_tool_url_context",
+            "passed": true,
+            "claimId": "gemini.interactions.builtin_tools",
+            "evidenceKind": "wire-request",
+            "sourceRef": "utils/geminiInteractionsEngine.runInteractions → InteractionStreamAssembler",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "v67.engine.stream_server_tool_url_context",
+            "passed": true,
+            "claimId": "gemini.interactions.builtin_tools",
+            "evidenceKind": "production-callsite",
+            "sourceRef": "utils/geminiInteractionsEngine.runInteractions → InteractionStreamAssembler",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "v67.engine.stream_server_tool_file_search",
+            "passed": true,
+            "claimId": "gemini.interactions.builtin_tools",
+            "evidenceKind": "wire-request",
+            "sourceRef": "utils/geminiInteractionsEngine.runInteractions → InteractionStreamAssembler",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "v67.engine.stream_server_tool_file_search",
+            "passed": true,
+            "claimId": "gemini.interactions.builtin_tools",
+            "evidenceKind": "production-callsite",
+            "sourceRef": "utils/geminiInteractionsEngine.runInteractions → InteractionStreamAssembler",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "v67.engine.stream_search_plus_function_mixed",
+            "passed": true,
+            "claimId": "gemini.interactions.builtin_tools",
+            "evidenceKind": "wire-request",
+            "sourceRef": "utils/geminiInteractionsEngine.runInteractions",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "v67.engine.stream_search_plus_function_mixed",
+            "passed": true,
+            "claimId": "gemini.interactions.builtin_tools",
+            "evidenceKind": "production-callsite",
+            "sourceRef": "utils/geminiInteractionsEngine.runInteractions",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "v672.tools.gemini_maps_computer_exact_wire",
+            "passed": true,
+            "claimId": "gemini.interactions.builtin_tools",
+            "evidenceKind": "wire-request",
+            "sourceRef": "runInteractions exact tool gate → v1beta Maps/Computer native wire",
+            "caseId": "suite:provider-wire"
+          }
+        ],
+        "caseIds": [
+          "suite:provider-wire"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "hub.cost_aware_recovery",
+        "planLine": 53,
+        "required": true,
+        "requiredEvidence": [
+          "production-behavior"
+        ],
+        "emittedEvidence": [
+          "production-behavior"
+        ],
+        "assertions": [
+          {
+            "id": "v672.recovery.opt_in_remaining_reservation",
+            "passed": true,
+            "claimId": "hub.cost_aware_recovery",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "autoReplacement cost-aware policy uses finite reservation, never output-rate alone",
+            "caseId": "suite:recovery-review"
+          },
+          {
+            "id": "v672.recovery.durable_cost_checkpoint",
+            "passed": true,
+            "claimId": "hub.cost_aware_recovery",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "existing Hub ledger checkpoint → autoResumeDecision capability/remaining wallet evidence",
+            "caseId": "suite:recovery-review"
+          }
+        ],
+        "caseIds": [
+          "suite:recovery-review"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "cache.production_identity",
+        "planLine": 56,
+        "required": true,
+        "requiredEvidence": [
+          "wire-request"
+        ],
+        "emittedEvidence": [
+          "wire-request"
+        ],
+        "assertions": [
+          {
+            "id": "v672.cache.actual_project_sender",
+            "passed": true,
+            "claimId": "cache.production_identity",
+            "evidenceKind": "wire-request",
+            "sourceRef": "makeOpenAiCompatSenderFactory → sendChatMessage → Responses",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "v672.cache.actual_roundtable_seat_sender",
+            "passed": true,
+            "claimId": "cache.production_identity",
+            "evidenceKind": "wire-request",
+            "sourceRef": "makeRunRoundtableSpeaker → sendChatMessage → Responses",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "v672.cache.actual_hub_lead_worker",
+            "passed": true,
+            "claimId": "cache.production_identity",
+            "evidenceKind": "wire-request",
+            "sourceRef": "runHubWorkerTurn → shared production sender → Responses",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "v672.cache.reasoning_update_preserves_base",
+            "passed": true,
+            "claimId": "cache.production_identity",
+            "evidenceKind": "wire-request",
+            "sourceRef": "actual Project sender → GPT-6 Responses configuration_update",
+            "caseId": "suite:provider-wire"
+          }
+        ],
+        "caseIds": [
+          "suite:provider-wire"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "interact.navigation",
+        "planLine": 59,
+        "required": true,
+        "requiredEvidence": [
+          "production-mount",
+          "production-behavior"
+        ],
+        "emittedEvidence": [
+          "production-mount",
+          "production-behavior"
+        ],
+        "assertions": [
+          {
+            "id": "nav.meaningful_count_and_header_actions",
+            "passed": true,
+            "claimId": "interact.navigation",
+            "evidenceKind": "production-mount",
+            "sourceRef": "conversationStore → ConversationNavSiblings / ConversationRail",
+            "caseId": "suite:mounted-ui"
+          },
+          {
+            "id": "nav.meaningful_count_and_header_actions",
+            "passed": true,
+            "claimId": "interact.navigation",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "conversationStore → ConversationNavSiblings / ConversationRail",
+            "caseId": "suite:mounted-ui"
+          },
+          {
+            "id": "v672.interact.empty_metadata_not_work",
+            "passed": true,
+            "claimId": "interact.navigation",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "conversationStore meaningfulActiveConversation canonical predicate",
+            "caseId": "suite:mounted-ui"
+          }
+        ],
+        "caseIds": [
+          "suite:mounted-ui"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "parity.exact_contracts",
+        "planLine": 62,
+        "required": true,
+        "requiredEvidence": [
+          "production-mount",
+          "production-behavior"
+        ],
+        "emittedEvidence": [
+          "production-behavior",
+          "production-mount"
+        ],
+        "assertions": [
+          {
+            "id": "v672.tools.no_family_permission",
+            "passed": true,
+            "claimId": "parity.exact_contracts",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "toolAllowedOnModel exact additions",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "parity.gemini_thinking_and_sonnet_lowest_mounted",
+            "passed": true,
+            "claimId": "parity.exact_contracts",
+            "evidenceKind": "production-mount",
+            "sourceRef": "RoleModelControls / RoundtableRail → modelConfiguration",
+            "caseId": "suite:surface-parity"
+          },
+          {
+            "id": "parity.gemini_thinking_and_sonnet_lowest_mounted",
+            "passed": true,
+            "claimId": "parity.exact_contracts",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "RoleModelControls / RoundtableRail → modelConfiguration",
+            "caseId": "suite:surface-parity"
+          },
+          {
+            "id": "v672.controls.shared_execution_saved_prompt_budget",
+            "passed": true,
+            "claimId": "parity.exact_contracts",
+            "evidenceKind": "production-mount",
+            "sourceRef": "ExecutionControl / SavedPromptControl / TurnBudgetSection actual mounted controls",
+            "caseId": "suite:surface-parity"
+          },
+          {
+            "id": "v672.controls.shared_execution_saved_prompt_budget",
+            "passed": true,
+            "claimId": "parity.exact_contracts",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "ExecutionControl / SavedPromptControl / TurnBudgetSection actual mounted controls",
+            "caseId": "suite:surface-parity"
+          },
+          {
+            "id": "v6666.p.price_tables_agree",
+            "passed": true,
+            "claimId": "parity.exact_contracts",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "pricing.rateOrNull / openai.openaiCachedInputRate / anthropic.claudeCacheReadMultiplier / types.CHAT_MODELS vs data/exactModelContracts",
+            "caseId": "suite:surface-parity"
+          },
+          {
+            "id": "v6666.p.hub_contract_agrees",
+            "passed": true,
+            "claimId": "parity.exact_contracts",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "hubModelContract vs data/exactModelContracts",
+            "caseId": "suite:surface-parity"
+          },
+          {
+            "id": "v6666.p.roster_surfaces",
+            "passed": true,
+            "claimId": "parity.exact_contracts",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "hubRoster.modelRoster",
+            "caseId": "suite:surface-parity"
+          }
+        ],
+        "caseIds": [
+          "suite:provider-wire",
+          "suite:surface-parity"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      }
+    ],
+    "integrity": []
+  },
+  "claims": [
+    {
+      "id": "suite:hub-execution",
+      "title": "Hub execution / scheduler truth — Parallel attempts, live burn, handoff, scheduler honesty",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm test (scripts/run-suites.mjs --release current)",
+          "detail": "Single full run, actual permanent suite packets. /workspace/LocAI-v672-final-tests.log"
+        },
+        {
+          "kind": "command",
+          "ref": "suite:hub-execution",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "suite:planner-routing",
+      "title": "Planner / capability routing — Plan normalization, capability gates, decisioning, causal repair routing",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm test (scripts/run-suites.mjs --release current)",
+          "detail": "Single full run, actual permanent suite packets. /workspace/LocAI-v672-final-tests.log"
+        },
+        {
+          "kind": "command",
+          "ref": "suite:planner-routing",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "suite:provider-wire",
+      "title": "Provider wire contracts — Exact outbound request shapes: auth, headers, body fields, transport details",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm test (scripts/run-suites.mjs --release current)",
+          "detail": "Single full run, actual permanent suite packets. /workspace/LocAI-v672-final-tests.log"
+        },
+        {
+          "kind": "command",
+          "ref": "bash -c node scripts/run-suites.mjs --suite provider-wire gemini-estimate-budget execution-environments billing-allowance current-native-tools > /workspace/LocAI-v672-qualified-correction-provider-wire.log 2>&1",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "suite:provider-wire",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "suite:model-discovery",
+      "title": "Model discovery / lifecycle — Raw catalog before curation, lifecycle registry, tombstones, New Models",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm test (scripts/run-suites.mjs --release current)",
+          "detail": "Single full run, actual permanent suite packets. /workspace/LocAI-v672-final-tests.log"
+        },
+        {
+          "kind": "command",
+          "ref": "suite:model-discovery",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "suite:exact-models",
+      "title": "Exact-model contracts — Per-exact-id contract authority, census, Unknown semantics",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm test (scripts/run-suites.mjs --release current)",
+          "detail": "Single full run, actual permanent suite packets. /workspace/LocAI-v672-final-tests.log"
+        },
+        {
+          "kind": "command",
+          "ref": "bash -c node scripts/run-suites.mjs --suite exact-models sonnet-5-5-contract frontier-contracts > /workspace/LocAI-v672-qualified-correction-exact-models.log 2>&1",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "suite:exact-models",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "suite:pricing",
+      "title": "Pricing / cost settlement — Published rates, tiers, coverage vs freshness, spend settlement",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm test (scripts/run-suites.mjs --release current)",
+          "detail": "Single full run, actual permanent suite packets. /workspace/LocAI-v672-final-tests.log"
+        },
+        {
+          "kind": "command",
+          "ref": "suite:pricing",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "suite:ui-honesty",
+      "title": "UI / Button Honesty — Every rendered action is consumed by a real production route",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm test (scripts/run-suites.mjs --release current)",
+          "detail": "Single full run, actual permanent suite packets. /workspace/LocAI-v672-final-tests.log"
+        },
+        {
+          "kind": "command",
+          "ref": "suite:ui-honesty",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "suite:surface-parity",
+      "title": "Surface parity / capability matrix — Provider/surface capability claims match the exact transport",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm test (scripts/run-suites.mjs --release current)",
+          "detail": "Single full run, actual permanent suite packets. /workspace/LocAI-v672-final-tests.log"
+        },
+        {
+          "kind": "command",
+          "ref": "bash -c node scripts/run-suites.mjs --suite surface-parity gemini-search-widget gemini-surfaces-transport gemini-surfaces-projects-ledger gemini-projects-roundtable-integration > /workspace/LocAI-v672-qualified-correction-surface-parity.log 2>&1",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "suite:surface-parity",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "suite:storage-integrity",
+      "title": "Storage / path / persistence integrity — Paths, fingerprints, persisted stores survive reload",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm test (scripts/run-suites.mjs --release current)",
+          "detail": "Single full run, actual permanent suite packets. /workspace/LocAI-v672-final-tests.log"
+        },
+        {
+          "kind": "command",
+          "ref": "suite:storage-integrity",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "suite:artifact-contracts",
+      "title": "Artifact / file contracts — Owed files, shapes, lineage, scoped repairs, specialist acceptance",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm test (scripts/run-suites.mjs --release current)",
+          "detail": "Single full run, actual permanent suite packets. /workspace/LocAI-v672-final-tests.log"
+        },
+        {
+          "kind": "command",
+          "ref": "suite:artifact-contracts",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "suite:recovery-review",
+      "title": "Recovery / review / lifecycle semantics — Closing review, bounded repair, drafts, Mission Control lifecycle truth",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm test (scripts/run-suites.mjs --release current)",
+          "detail": "Single full run, actual permanent suite packets. /workspace/LocAI-v672-final-tests.log"
+        },
+        {
+          "kind": "command",
+          "ref": "suite:recovery-review",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "suite:artifact-runtime",
+      "title": "Artifact Runtime — Sandbox, CSP, state, revision isolation, capability manifest",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm test (scripts/run-suites.mjs --release current)",
+          "detail": "Single full run, actual permanent suite packets. /workspace/LocAI-v672-final-tests.log"
+        },
+        {
+          "kind": "command",
+          "ref": "suite:artifact-runtime",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "suite:work-queue",
+      "title": "Work Queue lifecycle — Ticket actions, routing, resolution evidence",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm test (scripts/run-suites.mjs --release current)",
+          "detail": "Single full run, actual permanent suite packets. /workspace/LocAI-v672-final-tests.log"
+        },
+        {
+          "kind": "command",
+          "ref": "suite:work-queue",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "suite:mounted-ui",
+      "title": "Mounted UI behavior — Composition invariants of mounted screens",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm test (scripts/run-suites.mjs --release current)",
+          "detail": "Single full run, actual permanent suite packets. /workspace/LocAI-v672-final-tests.log"
+        },
+        {
+          "kind": "command",
+          "ref": "bash -c node scripts/run-suites.mjs --suite mounted-ui ledger-containment > /workspace/LocAI-v672-qualified-correction-mounted-ui.log 2>&1",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "suite:mounted-ui",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "suite:benchmark-canaries",
+      "title": "Benchmark canaries — $0 fixture canaries for first-class Benchmarks (plumbing, not intelligence)",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm test (scripts/run-suites.mjs --release current)",
+          "detail": "Single full run, actual permanent suite packets. /workspace/LocAI-v672-final-tests.log"
+        },
+        {
+          "kind": "command",
+          "ref": "suite:benchmark-canaries",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "suite:bench-integrity",
+      "title": "Bench integrity — Evidence is earned by mechanism; suites are permanent, never version piles",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm test (scripts/run-suites.mjs --release current)",
+          "detail": "Single full run, actual permanent suite packets. /workspace/LocAI-v672-final-tests.log"
+        },
+        {
+          "kind": "command",
+          "ref": "suite:bench-integrity",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "version",
+      "title": "package.json and APP_VERSION agree",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "bash -c npm run check:version > /workspace/LocAI-v672-final-version.log 2>&1",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "version",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "typecheck",
+      "title": "TypeScript typecheck passes",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "bash -c npm run typecheck > /workspace/LocAI-v672-final-typecheck.log 2>&1",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "typecheck",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "build",
+      "title": "Production build succeeds",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "bash -c npm run build > /workspace/LocAI-v672-final-build.log 2>&1",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "build",
+          "detail": "exit 0"
+        }
+      ]
+    }
+  ],
+  "tests": {
+    "name": "full-release",
+    "passed": 19,
+    "failed": 0
+  },
+  "typecheck": "pass",
+  "productionBuild": "pass",
+  "deferments": [],
+  "ownerSmoke": [
+    "Owner visual/live promotion pending: V6_7_2_OWNER_SMOKE.md.",
+    "Self-Build remains UNEARNED/DEFERRED."
+  ],
+  "liveCanaries": [
+    "No paid/provider calls or browser/computer-use smokes."
+  ],
+  "blockers": [],
+  "executionStrategy": "Scoped development checks → final typecheck → one complete npm test (all 16 permanent suites) → targeted corrections with actual packets and corrected typecheck → production build of final candidate → existing Bench grading → fresh canonical package identity. Initial full-run failures and the superseded pre-handoff build are preserved. Matching assertion IDs are replaced only by actually executed newer packets; no second full npm test.",
+  "sourcePlan": {
+    "path": "/workspace/LocAI-studio_v6.7.2/docs/build-contract/LocAI_v6_7_2_EXECUTION_ENVIRONMENTS_COST_GOVERNOR_TOOL_TRUTH_FINAL_CLOSURE_BUILD_PLAN_2026-10-01.md",
+    "sha256": "649c278b1cc2d670a306594fb3642528a9fac13c9455df220cb2d183ddf1fb4f"
+  },
+  "baselineArchiveSha256": "d6c59131180f9e556cd4b1ed55c4925b1cdae4883728d5c0d835c0aec7d7eda0",
+  "supersededBuild": {
+    "id": "bench_v672_muq58w9i",
+    "input": {
+      "baselineVersion": "6.7.1",
+      "candidateVersion": "6.7.2",
+      "profile": "full-release",
+      "buildPlan": "/workspace/LocAI-studio_v6.7.2/docs/V6_7_2_CHANGELOG.md",
+      "candidateHash": "6da082a6d86567d5f5d67e4d24b726773b50b358742ee5ebb02c67da27b450b6",
+      "startedAt": 1790896013910
+    },
+    "results": [
+      {
+        "caseId": "version",
+        "verdict": "PROVEN",
+        "durationMs": 210,
+        "exitCode": 0,
+        "stdout": "",
+        "stderr": "",
+        "assertions": [],
+        "evidence": [
+          {
+            "kind": "command",
+            "ref": "bash -c npm run check:version > /workspace/LocAI-v672-final-version.log 2>&1",
+            "detail": "exit 0"
+          }
+        ]
+      },
+      {
+        "caseId": "typecheck",
+        "verdict": "PROVEN",
+        "durationMs": 19903,
+        "exitCode": 0,
+        "stdout": "",
+        "stderr": "",
+        "assertions": [],
+        "evidence": [
+          {
+            "kind": "command",
+            "ref": "bash -c npm run typecheck > /workspace/LocAI-v672-final-typecheck.log 2>&1",
+            "detail": "exit 0"
+          }
+        ]
+      },
+      {
+        "caseId": "build",
+        "verdict": "PROVEN",
+        "durationMs": 20695,
+        "exitCode": 0,
+        "stdout": "",
+        "stderr": "",
+        "assertions": [],
+        "evidence": [
+          {
+            "kind": "command",
+            "ref": "bash -c npm run build > /workspace/LocAI-v672-final-build.log 2>&1",
+            "detail": "exit 0"
+          }
+        ]
+      }
+    ]
+  },
+  "fullCommand": {
+    "exitCode": 1,
+    "log": "/workspace/LocAI-v672-final-tests.log",
+    "originalCandidateHash": "0cab900a83be945ecfc9d645008bc8ff9440a61d1abe079e655f270e0abaaa23"
+  },
+  "targetedCorrections": [
+    {
+      "caseId": "suite:surface-parity",
+      "exitCode": 0,
+      "log": "/workspace/LocAI-v672-qualified-correction-surface-parity.log",
+      "filters": [
+        "gemini-search-widget",
+        "gemini-surfaces-transport",
+        "gemini-surfaces-projects-ledger",
+        "gemini-projects-roundtable-integration"
+      ],
+      "candidateHash": "6a9ec981fa10881213769d2c5aa28c8c66dc2cd075b30f3c577166e8267b8b2f",
+      "assertionIds": [
+        "v67.projects.real_sender_context_and_file_authority",
+        "v67.projects.real_sender_context_and_file_authority",
+        "v67.projects.real_sender_context_and_file_authority",
+        "v67.projects.real_sender_context_and_file_authority",
+        "v67.roundtable.real_speaker_context_and_file_authority",
+        "v67.roundtable.real_speaker_context_and_file_authority",
+        "v67.roundtable.real_speaker_context_and_file_authority",
+        "v67.roundtable.real_speaker_context_and_file_authority",
+        "v67.search.quickask_widget_renders_interactions_grounding",
+        "v67.search.ungrounded_ask_has_no_search_ui",
+        "v67.search.interact_tool_event_carries_suggestions",
+        "v67.search.streamed_turn_without_citations_degrades_honestly",
+        "v67.pricing.legacy_trace_equals_exact_settlement",
+        "v67.pricing.legacy_trace_equals_exact_settlement",
+        "v67.pricing.legacy_trace_equals_exact_settlement",
+        "v67.pricing.legacy_trace_equals_exact_settlement",
+        "v67.pricing.legacy_trace_equals_exact_settlement",
+        "v67.pricing.legacy_trace_equals_exact_settlement",
+        "v67.closure.actual_composer_exact_or_explicit_unknown",
+        "v67.closure.actual_composer_exact_or_explicit_unknown",
+        "v67.closure.actual_composer_exact_or_explicit_unknown",
+        "v67.closure.actual_composer_exact_or_explicit_unknown",
+        "v67.surface.projects_sender_streams_and_prices_exactly",
+        "v67.surface.projects_sender_streams_and_prices_exactly",
+        "v67.surface.projects_sender_streams_and_prices_exactly",
+        "v67.surface.projects_sender_streams_and_prices_exactly",
+        "v67.surface.ledger_shows_transport_and_fallback",
+        "v67.surface.ledger_shows_transport_and_fallback",
+        "v67.surface.no_direct_geminiGenerate_callers",
+        "v67.closure.alias_settles_only_reported_exact_model",
+        "v67.closure.alias_settles_only_reported_exact_model",
+        "v67.closure.alias_settles_only_reported_exact_model",
+        "v67.closure.video_pdf_reach_shared_wire",
+        "v67.closure.video_pdf_reach_shared_wire",
+        "v67.closure.video_pdf_reach_shared_wire",
+        "v67.surface.interact_streams_over_v1",
+        "v67.surface.interact_streams_over_v1",
+        "v67.surface.interact_streams_over_v1",
+        "v67.surface.interact_streams_over_v1",
+        "v67.surface.interact_streams_over_v1",
+        "v67.surface.interact_streams_over_v1",
+        "v67.surface.interact_streams_over_v1",
+        "v67.surface.interact_streams_over_v1",
+        "v67.surface.interact_streams_over_v1",
+        "v67.surface.interact_streams_over_v1",
+        "v67.surface.interact_cost_from_exact_authority",
+        "v67.surface.interact_cost_from_exact_authority",
+        "v67.surface.interact_cost_from_exact_authority",
+        "v67.surface.interact_cost_from_exact_authority",
+        "v67.surface.interact_cost_from_exact_authority",
+        "v67.surface.interact_cost_from_exact_authority",
+        "v67.surface.envelope_keyed_by_turn_identity",
+        "v67.surface.envelope_keyed_by_turn_identity",
+        "v67.surface.envelope_keyed_by_turn_identity",
+        "v67.surface.envelope_keyed_by_turn_identity",
+        "v67.surface.envelope_keyed_by_turn_identity",
+        "v67.surface.envelope_keyed_by_turn_identity",
+        "v67.surface.semantic_edit_invalidates_turn_and_downstream",
+        "v67.surface.semantic_edit_invalidates_turn_and_downstream",
+        "v67.surface.semantic_edit_invalidates_turn_and_downstream",
+        "v67.surface.prompt_trimming_starts_fresh_chain_recorded",
+        "v67.surface.prompt_trimming_starts_fresh_chain_recorded",
+        "v67.surface.prompt_trimming_starts_fresh_chain_recorded",
+        "v67.surface.envelope_isolated_per_conversation_and_idless_fallback",
+        "v67.surface.envelope_isolated_per_conversation_and_idless_fallback",
+        "v67.surface.envelope_isolated_per_conversation_and_idless_fallback",
+        "v67.surface.alias_uses_compat_lane_with_unknown_cost",
+        "v67.surface.alias_uses_compat_lane_with_unknown_cost",
+        "v67.surface.alias_uses_compat_lane_with_unknown_cost",
+        "v67.surface.alias_uses_compat_lane_with_unknown_cost",
+        "v67.surface.alias_uses_compat_lane_with_unknown_cost",
+        "v67.surface.alias_uses_compat_lane_with_unknown_cost",
+        "v67.surface.interact_search_indicator",
+        "v67.surface.interact_search_indicator",
+        "v67.surface.interact_stop_cancels",
+        "v67.surface.interact_stop_cancels",
+        "v67.surface.sender_never_names_a_wire",
+        "v67.surface.fallback_reresolved_and_priced_on_actual_model"
+      ]
+    },
+    {
+      "caseId": "suite:mounted-ui",
+      "exitCode": 0,
+      "log": "/workspace/LocAI-v672-qualified-correction-mounted-ui.log",
+      "filters": [
+        "ledger-containment"
+      ],
+      "candidateHash": "6a9ec981fa10881213769d2c5aa28c8c66dc2cd075b30f3c577166e8267b8b2f",
+      "assertionIds": [
+        "v6664r.w.pricing_contained",
+        "v6664r.w.leaderboard_contained"
+      ]
+    },
+    {
+      "caseId": "suite:exact-models",
+      "exitCode": 0,
+      "log": "/workspace/LocAI-v672-qualified-correction-exact-models.log",
+      "filters": [
+        "sonnet-5-5-contract",
+        "frontier-contracts"
+      ],
+      "candidateHash": "6a9ec981fa10881213769d2c5aa28c8c66dc2cd075b30f3c577166e8267b8b2f",
+      "assertionIds": [
+        "v6665.b.roster_and_provenance",
+        "v6665.b.opus_5_5",
+        "v6665.b.gpt6_sol_luna",
+        "v6665.b.grok_4_7",
+        "v6665.b.change_record",
+        "v671.sol61.exact_contract_and_admission",
+        "v671.sol61.exact_contract_and_admission",
+        "v67.sonnet55.exact_contract_facts",
+        "v67.sonnet55.exact_contract_facts",
+        "v67.sonnet55.exact_contract_facts",
+        "v67.sonnet55.exact_contract_facts",
+        "v67.sonnet55.exact_contract_facts",
+        "v67.sonnet55.exact_contract_facts",
+        "v67.sonnet55.family_rules_never_override_an_exact_contract",
+        "v67.sonnet55.family_rules_never_override_an_exact_contract",
+        "v67.sonnet55.no_borrowed_prices",
+        "v67.sonnet55.no_borrowed_prices",
+        "v67.sonnet55.no_borrowed_prices",
+        "v67.sonnet55.no_borrowed_prices",
+        "v67.sonnet55.no_borrowed_prices",
+        "v67.sonnet55.no_borrowed_prices",
+        "v67.sonnet55.off_is_between_tools_never_disabled",
+        "v67.sonnet55.off_is_between_tools_never_disabled",
+        "v67.sonnet55.off_is_between_tools_never_disabled",
+        "v67.sonnet55.off_is_between_tools_never_disabled",
+        "v67.sonnet55.effort_change_moves_conversation_to_adaptive_visibly",
+        "v67.sonnet55.effort_change_moves_conversation_to_adaptive_visibly",
+        "v67.sonnet55.earlier_models_wire_unchanged",
+        "v67.sonnet55.earlier_models_wire_unchanged",
+        "v67.sonnet55.catalog_prefix_match_removed",
+        "v67.sonnet55.catalog_prefix_match_removed",
+        "v67.sonnet55.lock_follows_preserved_history_not_surface_names",
+        "v67.sonnet55.lock_follows_preserved_history_not_surface_names",
+        "v67.sonnet55.tool_loop_replays_signed_thinking_and_never_forces_a_tool",
+        "v67.sonnet55.tool_loop_replays_signed_thinking_and_never_forces_a_tool",
+        "v67.sonnet55.new_stop_reasons_are_stated",
+        "v67.sonnet55.new_stop_reasons_are_stated"
+      ]
+    },
+    {
+      "caseId": "suite:provider-wire",
+      "exitCode": 0,
+      "log": "/workspace/LocAI-v672-qualified-correction-provider-wire.log",
+      "filters": [
+        "gemini-estimate-budget",
+        "execution-environments",
+        "billing-allowance",
+        "current-native-tools"
+      ],
+      "candidateHash": "6a9ec981fa10881213769d2c5aa28c8c66dc2cd075b30f3c577166e8267b8b2f",
+      "assertionIds": [
+        "v672.allowance.atomic_expected_reserved_settled",
+        "v672.allowance.atomic_expected_reserved_settled",
+        "v672.allowance.bounded_hosted_search",
+        "v672.telemetry.unpriced_success_is_not_free",
+        "v672.tools.xai_file_wires_and_actual_money",
+        "v672.tools.xai_file_wires_and_actual_money",
+        "v672.tools.claude_current_search_fetch_discovery",
+        "v672.tools.gemini_maps_computer_exact_wire",
+        "v672.tools.no_family_permission",
+        "v672.execution.openai_roundtrip",
+        "v672.execution.openai_roundtrip",
+        "v672.execution.strict_preflight_binary_guard",
+        "v672.execution.anthropic_code_reuse",
+        "v672.execution.anthropic_code_reuse",
+        "v672.execution.antigravity_roundtrip_reuse_cancel",
+        "v672.execution.antigravity_roundtrip_reuse_cancel",
+        "v672.execution.managed_session_delta",
+        "v672.execution.managed_session_delta",
+        "v672.execution.hub_resume_document_delivery",
+        "v672.execution.hub_resume_document_delivery",
+        "v672.execution.hub_resume_document_delivery",
+        "v6668.gem.base64_not_text",
+        "v6668.gem.audio_request_not_blocked_by_fake_text",
+        "v6668.gem.budget_denial_no_retry",
+        "v6668.gem.network_still_retries"
+      ]
+    }
+  ]
+}

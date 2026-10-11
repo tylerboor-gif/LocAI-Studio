@@ -1,0 +1,114 @@
+// v6.8.3 Gate C — Universal Composer inside the TAI Companion. $0: no provider, no network, no microphone.
+import "../support/setup";
+import { strict as assert } from "node:assert";
+import React, { act } from "react";
+import TestRenderer from "react-test-renderer";
+import { TestLab } from "../../src/pages/TestLab";
+import { ensureProjectsLoaded, setProjects } from "../../src/utils/projectStore";
+import { idbGetStrict, idbPutStrict } from "../../src/utils/idb";
+import { loadExperiments, saveExperiment, EXPERIMENTS } from "../../src/utils/testLab/experiments";
+import { subscribeTestLabEvents, __resetTestLabEventsForTests } from "../../src/utils/testLab/events";
+import type { NavigationPlan } from "../../src/utils/testLab/commands";
+import { provesAsync, finishEvidenceSuite } from "../support/evidence";
+
+let network = 0;
+/* v6.8.3.1 A-02: picking Grok runs a read-only LOOPBACK broker preflight (never xAI); answer it as a healthy broker.
+   Every other request — and anything that could reach a provider — still counts as forbidden network. */
+globalThis.fetch = (async (u: string) => { if (String(u).startsWith("/launcher/tai/xai/broker-status")) return new Response(JSON.stringify({ ok: true, kind: "broker", keySource: "loopback-request", rateLimitedForMs: 0 }), { status: 200 }); network++; throw new Error("no network in Gate C fixtures"); }) as typeof fetch;
+const settle = async (ms = 40) => { await act(async () => { await new Promise((r) => setTimeout(r, ms)); }); };
+const txt = (n: TestRenderer.ReactTestInstance | string): string => (typeof n === "string" ? n : n.children.map(txt).join(""));
+let r!: TestRenderer.ReactTestRenderer;
+const byData = (k: string, v?: string) => r.root.findAll((n) => typeof n.type === "string" && n.props[k] !== undefined && (v === undefined || n.props[k] === v))[0];
+const composer = () => r.root.find((n) => n.type === "textarea" && n.props.id === "tl-command");
+const type = async (s: string) => { await act(async () => composer().props.onChange({ target: { value: s } })); await settle(10); };
+const enter = async () => { await act(async () => composer().props.onKeyDown({ key: "Enter", preventDefault() {} })); await settle(); };
+const transcript = () => txt(r.root.findByProps({ "aria-label": "Conversation transcript" }));
+
+await ensureProjectsLoaded(); setProjects([]);
+/* A legacy Composer evaluation saved by v6.8.2.x must survive the tab's retirement byte-for-byte. */
+const legacy = { id: "universal-composer", status: "owner-tested", note: "Slash nav felt fast; keep the chooser.", updatedAt: 1791000000000 };
+await idbPutStrict("test-lab:experiments:v1", JSON.stringify([{ id: "tai-companion", status: "experiment", note: "", updatedAt: 0 }, { id: "radial-send-to", status: "experiment", note: "", updatedAt: 0 }, legacy]));
+
+await provesAsync({ claim: ["v683.composer.one_surface", "v683.composer.navigate_prefill_never_send", "v683.composer.plain_text_is_conversation", "v683.composer.no_duplicate_tab"], id: "v683.c.one_surface", evidence: ["production-mount", "production-behavior"], sourceRef: "TestLab → useLabComposer/LabComposer slot → TaiCompanion → TaiConversation" }, async () => {
+  __resetTestLabEventsForTests();
+  const nav: NavigationPlan[] = [];
+  await act(async () => { r = TestRenderer.create(<TestLab onNavigate={async (p) => { nav.push(p); }} />); });
+  await settle(80);
+  assert.deepEqual(EXPERIMENTS.map((e) => e.id), ["tai-companion", "radial-send-to"], "no standalone Composer tab");
+  assert.equal(r.root.findAll((n) => n.props?.className === "tai-panel").length, 1, "TAI is the default experiment");
+  assert.ok(r.root.findAll((n) => n.props?.className === "tai-panel")[0].find((n) => n.props?.id === "tl-command"), "the composer lives inside TAI");
+  await type("What should I work on next?");
+  assert.ok(byData("data-composer-mode", "conversation"), "plain text is a conversation turn, not a command");
+  await enter();
+  assert.match(transcript(), /What should I work on next\?/);
+  assert.match(transcript(), /typed/);
+  assert.equal(byData("data-tai-posture")?.props["data-tai-posture"], "rest", "typing-only mode never shows TAI thinking about a reply that cannot come");
+  assert.equal(nav.length, 0, "conversation never navigates");
+  await type("/generate-xAI a quiet forest");
+  await enter();
+  assert.equal(nav.length, 1); assert.equal(nav[0].prompt, "a quiet forest", "slash commands prefill an unsent draft");
+  assert.equal(network, 0);
+  await act(async () => r.unmount());
+});
+
+await provesAsync({ claim: ["v683.composer.rehearsal_conversation", "v683.composer.truthful_orb_events", "v683.composer.stop_always_visible"], id: "v683.c.rehearsal_session", evidence: ["production-mount", "production-behavior"], sourceRef: "TaiConversation transport → TestLab startSession → TaiSessionController(fixture) → testLabObserver" }, async () => {
+  __resetTestLabEventsForTests();
+  const facts: Array<{ type: string; rehearsal?: boolean }> = [];
+  const off = subscribeTestLabEvents((e) => facts.push(e.event as never));
+  await act(async () => { r = TestRenderer.create(<TestLab onNavigate={async () => {}} />); });
+  await settle(80);
+  await act(async () => byData("data-tai-transport", "fixture").props.onClick()); await settle(10);
+  assert.match(txt(byData("data-tai-disclosure", "fixture")), /No cost/);
+  await act(async () => byData("data-tai-session", "start").props.onClick()); await settle(60);
+  assert.ok(byData("data-tai-session", "stop"), "a live session always shows Stop");
+  await type("Tell me about the Hub"); await enter(); await settle(80);
+  assert.match(transcript(), /Fixture reply 1/); assert.match(transcript(), /fixture dialogue/);
+  assert.ok(facts.some((f) => f.type === "voice.final") && facts.filter((f) => f.type.startsWith("voice.")).every((f) => f.rehearsal), "orb facts are real session events, labelled rehearsal");
+  await act(async () => byData("data-tai-session", "stop").props.onClick()); await settle(40);
+  assert.ok(!byData("data-tai-session", "stop"), "Stop ends the session");
+  off(); assert.equal(network, 0);
+  await act(async () => r.unmount());
+});
+
+await provesAsync({ claim: ["v683.composer.paid_consent_ui", "v683.composer.no_speculative_paid_connection"], id: "v683.c.grok_consent", evidence: ["production-mount", "production-behavior"], sourceRef: "TaiConversation paid disclosure ← xAI adapter disclosure ← canonical service price" }, async () => {
+  await act(async () => { r = TestRenderer.create(<TestLab onNavigate={async () => {}} />); });
+  await settle(80);
+  await act(async () => byData("data-tai-transport", "xai-realtime").props.onClick()); await settle(60);
+  const disclosure = txt(byData("data-tai-disclosure", "xai-realtime"));
+  assert.match(disclosure, /Paid session/); assert.match(disclosure, /\$0\.08 per session minute/); assert.match(disclosure, /tools are OFF/i);
+  assert.equal(byData("data-tai-session", "start").props.disabled, true, "no paid start without explicit consent");
+  await act(async () => byData("data-tai-consent").props.onChange({ target: { checked: true } })); await settle(10);
+  assert.equal(byData("data-tai-session", "start").props.disabled, false);
+  assert.match(txt(r.root.findByProps({ "aria-label": "Paid session consent" })), /about \$0\.16 base/, "default 2-minute cap ≈ $0.16 base");
+  assert.equal(network, 0, "choosing Grok and consenting opened nothing; only Start would");
+  await act(async () => r.unmount());
+});
+
+await provesAsync({ claim: ["v683.composer.legacy_notes_preserved", "v683.composer.no_history_rewrite"], id: "v683.c.legacy_composer", evidence: ["production-mount", "production-behavior"], sourceRef: "experiments decode (visible + legacy) → TAI lifecycle read-only panel → saveExperiment" }, async () => {
+  await act(async () => { r = TestRenderer.create(<TestLab onNavigate={async () => {}} />); });
+  await settle(80);
+  const panel = byData("data-legacy-composer");
+  assert.ok(panel, "retired Composer evaluation is shown inside TAI");
+  assert.match(txt(panel), /Slash nav felt fast/); assert.match(txt(panel), /read-only/);
+  const tai = (await loadExperiments()).find((x) => x.id === "tai-companion")!;
+  await saveExperiment({ ...tai, note: "TAI note" }, "owner-tested");
+  const stored = JSON.parse(String(await idbGetStrict("test-lab:experiments:v1"))) as Array<{ id: string }>;
+  assert.deepEqual(stored.find((x) => x.id === "universal-composer"), legacy, "saving TAI never rewrites the legacy record");
+  await act(async () => r.unmount());
+});
+
+await provesAsync({ claim: "v683.composer.leaving_ends_session", id: "v683.c.leave_stops", evidence: ["production-mount", "production-behavior"], sourceRef: "TestLab active=false effect → controller.stop" }, async () => {
+  let active = true;
+  const el = () => <TestLab active={active} onNavigate={async () => {}} />;
+  await act(async () => { r = TestRenderer.create(el()); });
+  await settle(80);
+  await act(async () => byData("data-tai-transport", "fixture").props.onClick()); await settle(10);
+  await act(async () => byData("data-tai-session", "start").props.onClick()); await settle(60);
+  assert.ok(byData("data-tai-session", "stop"));
+  active = false; await act(async () => r.update(el())); await settle(60);
+  active = true; await act(async () => r.update(el())); await settle(80);
+  assert.ok(!byData("data-tai-session", "stop"), "leaving Test Lab ended the session; nothing listens in the background");
+  await act(async () => r.unmount());
+});
+
+finishEvidenceSuite("v6.8.3 Gate C — Composer inside TAI (mounted; owner visual acceptance pending)");

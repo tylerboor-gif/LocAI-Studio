@@ -1,0 +1,28 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm.
+npm error code 1
+npm error path /workspace/LocAI-studio_v6.7.9.2-corrective/node_modules/onnxruntime-node
+npm error command failed
+npm error command sh -c node ./script/install
+npm error node:https:386
+npm error       const err = new ERR_PROXY_TUNNEL(`Connection to establish proxy tunnel timed out after ${proxyTunnelTimeout}ms`);
+npm error                   ^
+npm error
+npm error Error [ERR_PROXY_TUNNEL]: Connection to establish proxy tunnel timed out after 5000ms
+npm error     at Socket.onTimeout (node:https:386:19)
+npm error     at Object.onceWrapper (node:events:630:28)
+npm error     at Socket.emit (node:events:521:24)
+npm error     at Socket._onTimeout (node:net:740:8)
+npm error     at Timeout.onStreamTimeout (node:internal/stream_base_commons:237:10)
+npm error     at listOnTimeout (node:internal/timers:637:11)
+npm error     at process.processTimers (node:internal/timers:571:7) {
+npm error   code: 'ERR_PROXY_TUNNEL',
+npm error   proxyTunnelTimeout: 5000
+npm error }
+npm error
+npm error Node.js v24.19.0
+npm notice
+npm notice New major version of npm available! 11.9.0 -> 12.2.0
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.0
+npm notice To update run: npm install -g npm@12.2.0
+npm notice
+npm error A complete log of this run can be found in: /root/.npm/_logs/2026-10-07T14_11_12_071Z-debug-0.log

@@ -1,0 +1,209 @@
+/**
+ * v6.8.1 §25 — TAI Companion: the PURE model behind the visualization.
+ *
+ * Everything here is deterministic and renderer-free so it can be proven
+ * without WebGL: the seeded network graph, the cluster language, the energy
+ * model, quality tiers and the mapping from Test Lab events to visual
+ * reactions. `taiScene.ts` only draws what this file decides.
+ *
+ * ⚠️ HONESTY. This is a product visualization language for TAI, ported from the
+ * owner-approved Opus v3 "volatile neural core" concept. Its nodes, clusters and
+ * pulses are NOT literal neural activations, hidden model cognition, or a live
+ * picture of any model's internals. Clusters are LocAI destinations; motion is
+ * driven only by real Test Lab events and by the owner's direct interaction.
+ */
+
+export type TaiClusterId = 'interact' | 'generate' | 'projects' | 'collaborate' | 'hub';
+
+export interface TaiCluster {
+  id: TaiClusterId;
+  label: string;
+  /** Linear RGB 0..1, tuned for additive blending on the dark stage. */
+  color: readonly [number, number, number];
+  roles: readonly [string, string, string];
+  /** Unit direction of the cluster's seed on the sphere. */
+  seed: readonly [number, number, number];
+}
+
+/** The five TAI clusters. Compare and Roundtable share one "collaborate" lobe. */
+export const TAI_CLUSTERS: readonly TaiCluster[] = [
+  { id: 'interact', label: 'Interact', color: [0.3, 0.95, 0.85], roles: ['chat', 'tools', 'search'], seed: [1, 0.3, 0] },
+  { id: 'generate', label: 'Generate', color: [1, 0.4, 0.72], roles: ['image', 'video', 'edit'], seed: [-0.3, 0.8, 0.5] },
+  { id: 'projects', label: 'Projects', color: [0.35, 0.62, 1], roles: ['sources', 'memory', 'files'], seed: [-0.8, -0.2, 0.6] },
+  { id: 'collaborate', label: 'Compare & Roundtable', color: [0.68, 0.52, 1], roles: ['panelist', 'judge', 'reconciler'], seed: [0.1, -0.8, -0.6] },
+  { id: 'hub', label: 'Hub', color: [1, 0.72, 0.12], roles: ['lead', 'implementer', 'reviewer'], seed: [0.5, 0.1, -0.9] },
+];
+export const TAI_BASE_COLOR: readonly [number, number, number] = [0.42, 0.62, 1];
+
+/** Which cluster a LocAI destination lights. Gallery/Accounts are not routing lobes. */
+export function clusterForDestination(destination: string | undefined): TaiClusterId | null {
+  switch (destination) {
+    case 'interact': return 'interact';
+    case 'generate': return 'generate';
+    case 'projects': return 'projects';
+    case 'compare': case 'roundtable': return 'collaborate';
+    case 'hub': return 'hub';
+    default: return null;
+  }
+}
+export const clusterIndex = (id: TaiClusterId) => TAI_CLUSTERS.findIndex(c => c.id === id);
+
+// ── Seeded graph ────────────────────────────────────────────────────────────
+
+/** mulberry32 — small, fast, deterministic. Same seed → same network on every load. */
+export function seededRandom(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export interface TaiGraph {
+  n: number;
+  /** Rest positions, xyz interleaved. */
+  pos: Float32Array;
+  /** Unit outward directions, xyz interleaved (wobble axis). */
+  dir: Float32Array;
+  /** Per-node wobble phase. */
+  phase: Float32Array;
+  cluster: Uint8Array;
+  role: string[];
+  adj: number[][];
+  /** Undirected edges, pairs interleaved. */
+  edges: Uint16Array;
+  /** Unit centroid per cluster (used to face a cluster toward the viewer). */
+  centroid: Array<[number, number, number]>;
+}
+
+/**
+ * Fibonacci shell with seeded radial jitter, nearest-seed clustering and
+ * 3-nearest-neighbour edges — the Opus v3 topology, made deterministic.
+ */
+export function buildTaiGraph(n: number, radius = 130, seed = 0x7a1): TaiGraph {
+  const rand = seededRandom(seed);
+  const pos = new Float32Array(n * 3), dir = new Float32Array(n * 3), phase = new Float32Array(n);
+  const cluster = new Uint8Array(n), role: string[] = [], adj: number[][] = [];
+  const seeds = TAI_CLUSTERS.map(c => { const l = Math.hypot(...c.seed); return c.seed.map(v => v / l) as [number, number, number]; });
+  for (let i = 0; i < n; i++) {
+    const y = 1 - 2 * (i + 0.5) / n, r = Math.sqrt(1 - y * y), th = i * 2.399963, jr = 1 + (rand() - 0.5) * 0.12;
+    const x = Math.cos(th) * r * 1.1, yy = y * 0.94, z = Math.sin(th) * r * 1.1;
+    const l = Math.hypot(x, yy, z);
+    pos.set([x * radius * jr, yy * radius * jr, z * radius * jr], i * 3);
+    dir.set([x / l, yy / l, z / l], i * 3);
+    phase[i] = rand() * Math.PI * 2;
+    let best = 0, bd = -2;
+    for (let c = 0; c < seeds.length; c++) {
+      const d = (x / l) * seeds[c][0] + (yy / l) * seeds[c][1] + (z / l) * seeds[c][2];
+      if (d > bd) { bd = d; best = c; }
+    }
+    cluster[i] = best;
+    role.push(TAI_CLUSTERS[best].roles[i % 3]);
+    adj.push([]);
+  }
+  const seen = new Set<number>(), edgeList: number[] = [];
+  for (let i = 0; i < n; i++) {
+    const ds: Array<[number, number]> = [];
+    for (let j = 0; j < n; j++) if (j !== i) {
+      const dx = pos[i * 3] - pos[j * 3], dy = pos[i * 3 + 1] - pos[j * 3 + 1], dz = pos[i * 3 + 2] - pos[j * 3 + 2];
+      ds.push([dx * dx + dy * dy + dz * dz, j]);
+    }
+    ds.sort((a, b) => a[0] - b[0]);
+    for (let q = 0; q < 3; q++) {
+      const j = ds[q][1], key = i < j ? i * n + j : j * n + i;
+      if (!seen.has(key)) { seen.add(key); edgeList.push(i, j); adj[i].push(j); adj[j].push(i); }
+    }
+  }
+  const centroid = TAI_CLUSTERS.map((_, c) => {
+    let x = 0, yy = 0, z = 0;
+    for (let i = 0; i < n; i++) if (cluster[i] === c) { x += pos[i * 3]; yy += pos[i * 3 + 1]; z += pos[i * 3 + 2]; }
+    const l = Math.hypot(x, yy, z) || 1;
+    return [x / l, yy / l, z / l] as [number, number, number];
+  });
+  return { n, pos, dir, phase, cluster, role, adj, edges: Uint16Array.from(edgeList), centroid };
+}
+
+/** Breadth-first hop distance from one node — drives ripple wavefronts. */
+export function hopDistances(g: TaiGraph, source: number): Int16Array {
+  const d = new Int16Array(g.n).fill(-1), q = [source];
+  d[source] = 0;
+  for (let h = 0; h < q.length; h++) {
+    const u = q[h];
+    for (const w of g.adj[u]) if (d[w] < 0) { d[w] = d[u] + 1; q.push(w); }
+  }
+  return d;
+}
+
+// ── Quality tiers ───────────────────────────────────────────────────────────
+
+export type TaiQuality = 'high' | 'balanced' | 'low';
+export interface TaiQualityConfig {
+  nodes: number;
+  dust: number;
+  maxPulses: number;
+  maxArcs: number;
+  arcSegments: number;
+  bloom: boolean;
+  /** Bloom render-target scale (fraction of canvas resolution). */
+  bloomScale: number;
+  maxPixelRatio: number;
+  rings: boolean;
+}
+export const TAI_QUALITY: Record<TaiQuality, TaiQualityConfig> = {
+  high: { nodes: 240, dust: 900, maxPulses: 120, maxArcs: 36, arcSegments: 10, bloom: true, bloomScale: 1, maxPixelRatio: 2, rings: true },
+  balanced: { nodes: 180, dust: 500, maxPulses: 80, maxArcs: 20, arcSegments: 8, bloom: true, bloomScale: 0.5, maxPixelRatio: 1.5, rings: true },
+  low: { nodes: 130, dust: 0, maxPulses: 40, maxArcs: 8, arcSegments: 6, bloom: false, bloomScale: 0, maxPixelRatio: 1, rings: false },
+};
+export const nextLowerQuality = (q: TaiQuality): TaiQuality | null => q === 'high' ? 'balanced' : q === 'balanced' ? 'low' : null;
+
+/**
+ * Adaptive quality governor for the RENDERER (no relation to the Intelligence
+ * Governor). Steps down one tier after a sustained run of slow frames; never
+ * steps up automatically, so the owner never sees it oscillate.
+ */
+export class FrameBudget {
+  private slow = 0;
+  constructor(private readonly budgetMs = 22, private readonly sustainMs = 2000) {}
+  /** Returns true when the tier should drop. */
+  sample(frameMs: number): boolean {
+    if (frameMs > this.budgetMs) this.slow += frameMs; else this.slow = Math.max(0, this.slow - frameMs * 0.5);
+    if (this.slow >= this.sustainMs) { this.slow = 0; return true; }
+    return false;
+  }
+}
+
+// ── Events and energy ───────────────────────────────────────────────────────
+
+/** Visual reactions. Each one is caused by a real Test Lab event or by direct owner interaction. */
+export type TaiReaction =
+  | { kind: 'focus'; cluster: TaiClusterId | null }
+  | { kind: 'handoff'; cluster: TaiClusterId }
+  | { kind: 'deliberate'; clusters: TaiClusterId[] }
+  | { kind: 'settle'; cluster: TaiClusterId | null; ok: boolean }
+  | { kind: 'pulse'; cluster: TaiClusterId | null; strength: number };
+
+export interface TaiEnergyState {
+  focused: boolean;
+  deliberating: boolean;
+  handoffCharge: number;
+  compact: boolean;
+}
+
+/**
+ * Where energy wants to settle. Energy is the one scalar that drives bloom,
+ * arc rate, wobble and ring speed, so it must mean something: it rises only
+ * with real activity and decays to a quiet drift at rest (Opus's own caution).
+ */
+export function energyTarget(s: TaiEnergyState): number {
+  const base = 0.08 + (s.focused ? 0.15 : 0) + (s.deliberating ? 0.6 : 0) + s.handoffCharge * 1.4;
+  return s.compact ? Math.min(base, 0.5) : base;
+}
+export const ENERGY_MAX = 2.2;
+
+export function easeInOutCubic(t: number): number {
+  const x = Math.max(0, Math.min(1, t));
+  return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+}

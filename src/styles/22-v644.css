@@ -1,0 +1,135 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   v6.4.4 — provider completion: inline source wells, bounded result pane,
+   settings-rail mirroring, compact provider errors, nav hierarchy.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* ── §5 · PROGRESSIVE SOURCE WELLS FLOW INLINE ───────────────────────────────
+   Default stays a column, so every existing single-source page is unchanged.
+   A page opts in with `data-sources="inline"` and gets a responsive row that
+   wraps at capacity — which is what progressive reveal was always for. */
+.gen-sources { display: flex; flex-direction: column; gap: 10px; }
+.gen-sources[data-sources="inline"] { flex-direction: row; flex-wrap: wrap; align-items: flex-start; }
+.gen-sources[data-sources="inline"] > * { flex: 1 1 190px; min-width: 160px; max-width: 100%; }
+.gen-sources[data-sources="inline"] > .src-progressive-hint { flex-basis: 100%; }
+.src-progressive-hint { font-size: 10px; line-height: 1.45; color: var(--text-dimmer); padding: 2px 2px 0; }
+@media (max-width: 760px) { .gen-sources[data-sources="inline"] { flex-direction: column; } }
+
+/* ── §8.1 · A LONG PROVIDER ERROR IS A SUMMARY PLUS A DISCLOSURE ─────────────
+   A raw provider payload could fill the composer area and push the controls
+   off-screen — so the thing you need in order to react to the error was hidden
+   BY the error. Summary line stays short; the payload is one click away and
+   scrolls inside its own box. Nothing is discarded. */
+.provider-error { display: grid; gap: 6px; }
+.provider-error-summary {
+  display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap;
+  font-size: 12px; line-height: 1.45; color: #f2787c;
+}
+.provider-error-code {
+  font-family: var(--font-mono); font-size: 10px; padding: 1px 7px; border-radius: 999px;
+  border: 1px solid color-mix(in srgb, #e5484d 55%, transparent); color: #f2787c; white-space: nowrap;
+}
+.provider-error-toggle {
+  border: 0; background: transparent; padding: 0; cursor: pointer;
+  font-size: 11px; color: var(--text-dimmer); text-decoration: underline;
+}
+.provider-error-toggle:hover { color: var(--text-dim); }
+.provider-error-detail {
+  margin: 0; max-height: 160px; overflow: auto; overscroll-behavior: contain;
+  padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--bg2) 70%, transparent);
+  font-family: var(--font-mono); font-size: 10.5px; line-height: 1.5;
+  color: var(--text-dim); white-space: pre-wrap; overflow-wrap: anywhere;
+}
+
+/* ── §6.1 · PROVIDER PARENTS READ AS MASTER ROWS ─────────────────────────────
+   Owner observation after v6.4.3.2: functionally right, visually still weak.
+   A modest step up in size and weight — not oversized tabs. */
+.nav-provider { font-size: 13.25px; padding: 9px 10px; }
+.nav-provider .nav-provider-name { font-weight: 700; }
+.sidebar-section.provider-section .nav-item { font-size: 10.5px; }
+
+/* ── §6.2 · SAME-PROVIDER NAVIGATION IS NOT A SPACE CHANGE ───────────────────
+   The transition veil belongs to entering a provider, not to moving between
+   that provider's own pages. Suppressed when the shell marks the navigation
+   as intra-provider. */
+.app-shell[data-nav="intra-provider"] .space-transition,
+.app-shell[data-nav="intra-provider"] .space-veil { display: none !important; }
+
+/* ── §5.3 · generation settings in the pinned rail ───────────────────────────
+   The composer lays its chips in a row; the rail is a narrow column, so the
+   same nodes wrap rather than being re-authored for the second location. */
+.srail-generate-options { padding: 12px 14px; display: grid; gap: 10px; }
+.srail-generate-body { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; }
+.srail-generate-body > * { max-width: 100%; }
+.srail-generate-body select,
+.srail-generate-body input[type="text"] { max-width: 100%; }
+
+/* ── v6.4.4 · ONE SELECTION INDICATOR, NOT TWO ───────────────────────────────
+   HISTORICAL (both are gone): v6.4.3 added a `.nav-provider::before` paddle
+   while `.nav-marker` — the travelling indicator once measured in
+   StudioSidebar — was already marking the
+   selected row. Two indicators for one piece of state is the duplicate-registry
+   mistake 12-nav.css warns about in its own header comment, and it is why the
+   selection read as a CSS accident: two bars, tuned separately, agreeing only
+   by luck.
+
+   The pseudo-element is gone. The parent's selected state is carried by its
+   accent fill and border (below/21-v6432). (v6.6.3.1: the measured marker was
+   retired too; the active row itself is the single indicator.) */
+
+/* ── §7.2/§7.4 · provider-native mode row ────────────────────────────────────
+   The supported workflows are named above the source wells, so a legal
+   combination is chosen up front rather than discovered from a rejection. */
+.provider-mode-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.provider-source-wells { display: contents; }
+
+/* Qwen keeps positive and negative instructions as two full writing surfaces. */
+.fcb-secondary-prompt {
+  display: flex; align-items: flex-start; gap: 10px; margin: 0 8px 8px; padding: 8px 8px 0;
+  border-top: 1px solid color-mix(in srgb, #ef4444 28%, var(--border)); color: #ef6b70;
+}
+.fcb-secondary-prompt textarea {
+  flex: 1; min-height: 22px; max-height: 110px; padding: 4px 0; resize: none; overflow-y: auto;
+  border: 0 !important; outline: 0; box-shadow: none !important; background: transparent;
+  color: var(--text); font: 13px/1.5 var(--font-sans); border-radius: 0 !important;
+}
+.fcb-save-negative { color: #ef6b70 !important; white-space: nowrap; }
+.saved-prompt-negative { border-color: color-mix(in srgb, #ef4444 46%, var(--border)) !important; }
+.saved-prompt-negative::before { content: 'NEGATIVE'; display: block; padding: 4px 6px 0; color: #ef6b70; font-size: 8px; font-weight: 800; letter-spacing: .08em; }
+.pw-home-button { flex: none; font-size: 10px !important; padding: 4px 9px !important; white-space: nowrap; }
+.pw-home-button.on { border-color: var(--accent); color: var(--accent); }
+
+/* ── v6.4.4 · NEW-PROVIDER ACCOUNT SURFACES RESPECT THEIR BOUNDS ─────────────
+   These pages render `.connections-page`, which is `height: 100%` with its own
+   scroller — correct, but only when its parent is actually bounded. Mounted
+   through KeepAlive they need the fill chain to reach them, or the page grows
+   past the shell row and the overflow is clipped with no scrollbar.
+
+   Paired with the rail-width correction above (the rail was 28px wider than the
+   column reserved for it, so it covered the right edge of whatever was beneath),
+   these surfaces now sit inside sidebar + rail bounds and scroll their own
+   content. Geometry only — nothing about Accounts is redesigned here. */
+[data-page-mount] > .connections-page {
+  height: 100%;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+/* The grids inside must be allowed to shrink, or a wide card forces horizontal
+   overflow that the bounded parent then clips. */
+.connections-page .pa-grid,
+.connections-page .connections-grid { min-width: 0; }
+.connections-page .pa-grid > *,
+.connections-page .connections-grid > * { min-width: 0; }
+.connections-page .connection-resolved dd { overflow-wrap: anywhere; }
+
+/* New-provider Account mounts own the remaining center height. The global
+   168px composer allowance is correct on generation pages and was incorrectly
+   shortening these pages even though they have no floating composer. */
+.app-shell:is([data-page="deepseek-account"], [data-page="zai-account"], [data-page="alibaba-account"]) .main-content {
+  overflow: hidden;
+  padding-bottom: 0;
+}
+.app-shell:is([data-page="deepseek-account"], [data-page="zai-account"], [data-page="alibaba-account"]) .studio-pagehead {
+  flex: none;
+}

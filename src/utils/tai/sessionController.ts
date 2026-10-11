@@ -1,0 +1,243 @@
+/**
+ * v6.8.3 P0 — TAI SESSION CONTROLLER.
+ *
+ * Owns ONE conversation: the session record, which adapter is live, audio ownership,
+ * interruption and adapter switching. It is deliberately independent of React and of Test Lab
+ * so v6.9 can host the same controller on the Welcome surface without extraction.
+ *
+ * Authority stays with LocAI: the controller has no navigation, send, spend-admission or tool
+ * callbacks. Hosts observe facts through `observe` (Test Lab forwards them to its event bus) and
+ * decide everything consequential themselves.
+ */
+import { AudioCoordinator, type AudioOwnership } from './audioCoordinator';
+import {
+  newTaiSession, reduceTaiSession,
+  type TaiSessionEvent, type TaiSessionMode, type TaiSessionV1, type TaiSpendBasisV1,
+} from './sessionProtocol';
+import type { TaiAdapterEvent, TaiVoiceAdapter } from './voiceAdapter';
+
+export interface TaiPaidConsent {
+  /** The exact published base rate the owner saw and accepted. Must match the adapter disclosure. */
+  acknowledgedRatePerMinuteUsd: number;
+  /** Owner duration cap. Not a vendor-enforced ceiling; the controller stops the session when reached. */
+  capMs: number;
+  /** Tools the owner enabled. v6.8.3 accepts only an empty list. */
+  tools: string[];
+}
+
+export interface TaiTimers {
+  setInterval: (fn: () => void, ms: number) => unknown;
+  clearInterval: (id: unknown) => void;
+}
+
+export interface TaiSessionControllerOptions {
+  adapters: Partial<Record<TaiSessionMode, () => TaiVoiceAdapter>>;
+  /** Accepted (non-stale) events, after reduction. Presentation/observation only. */
+  observe?: (event: TaiSessionEvent, session: TaiSessionV1) => void;
+  /** Final connection facts; the host owns durable accounting. No audio or transcript. */
+  onClosed?: (session: TaiSessionV1, connectedAt: number, consent: TaiPaidConsent | null) => void | Promise<void>;
+  now?: () => number;
+  newId?: (prefix: string) => string;
+  timers?: TaiTimers;
+  /** Spend meter cadence. */
+  meterMs?: number;
+}
+
+const defaultTimers: TaiTimers = {
+  setInterval: (fn, ms) => globalThis.setInterval(fn, ms),
+  clearInterval: id => globalThis.clearInterval(id as ReturnType<typeof setInterval>),
+};
+
+export class TaiSessionController {
+  private session: TaiSessionV1;
+  private adapter: TaiVoiceAdapter | null = null;
+  private abort: AbortController | null = null;
+  private mic: AudioOwnership | null = null;
+  private playback: AudioOwnership | null = null;
+  private meter: unknown = null;
+  private connectedAt: number | null = null;
+  private consent: TaiPaidConsent | null = null;
+  private readonly listeners = new Set<() => void>();
+  readonly audio = new AudioCoordinator();
+  private readonly now: () => number;
+  private readonly newId: (prefix: string) => string;
+  private readonly timers: TaiTimers;
+  private epochSeq = 0;
+  /** Serializes start/stop so a rapid Apple↔Grok switch can never overlap two live adapters. */
+  private queue: Promise<unknown> = Promise.resolve();
+
+  constructor(private readonly opts: TaiSessionControllerOptions) {
+    this.now = opts.now ?? (() => Date.now());
+    this.newId = opts.newId ?? (p => `${p}-${this.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`);
+    this.timers = opts.timers ?? defaultTimers;
+    this.session = newTaiSession({ sessionId: this.newId('tai'), mode: 'text', at: this.now() });
+  }
+
+  /* ── observable store (useSyncExternalStore-compatible) ── */
+  getSnapshot = (): TaiSessionV1 => this.session;
+  subscribe = (fn: () => void): (() => void) => { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; };
+  get currentAdapter(): TaiVoiceAdapter | null { return this.adapter; }
+  modes(): TaiSessionMode[] { return Object.keys(this.opts.adapters) as TaiSessionMode[]; }
+  adapterFor(mode: TaiSessionMode): TaiVoiceAdapter | null { return this.opts.adapters[mode]?.() ?? null; }
+
+  private dispatch(event: TaiSessionEvent) {
+    const next = reduceTaiSession(this.session, event);
+    if (next === this.session) return false;
+    this.session = next;
+    try { this.opts.observe?.(event, next); } catch { /* an observer can never break the conversation */ }
+    this.listeners.forEach(fn => fn());
+    return true;
+  }
+
+  private sinkFor(epoch: number, mode: TaiSessionMode) {
+    return {
+      emit: (e: TaiAdapterEvent) => {
+        if (epoch !== this.session.epoch) return; // stale adapter: discarded before reduction
+        const event = { ...e, epoch } as TaiSessionEvent;
+        /* Playback ownership follows real playback facts. */
+        if (event.type === 'playback.started') {
+          try { this.playback = this.audio.acquire('playback', mode, epoch); }
+          catch (err) { this.dispatch({ type: 'error', epoch, at: this.now(), reason: String((err as Error).message), retryable: true }); return; }
+        }
+        const accepted = this.dispatch(event);
+        if (event.type === 'playback.ended' || event.type === 'response.cancelled') { this.audio.release(this.playback); this.playback = null; }
+        if (event.type === 'session.connected' && accepted) this.startMeter(epoch);
+        if (event.type === 'mic.stopped' && event.reason !== 'switch') { this.audio.release(this.mic); this.mic = null; }
+        /* Natural barge-in: the owner started speaking while TAI is audible. One place decides it. */
+        if (event.type === 'user.speech-started' && this.adapter?.capabilities.bargeIn === 'natural' && this.session.activeResponseId && this.playback)
+          void this.interrupt('user-speech');
+      },
+    };
+  }
+
+  /** Start (or switch to) a mode. Paid modes require explicit consent matching the disclosed rate. */
+  start(mode: TaiSessionMode, opts: { voiceId?: string | null; consent?: TaiPaidConsent } = {}): Promise<TaiSessionV1> {
+    const run = async () => {
+      const factory = this.opts.adapters[mode];
+      if (mode !== 'text' && !factory) throw new Error(`No ${mode} adapter is installed`);
+      const adapter = factory?.() ?? null;
+      if (adapter) {
+        const paid = adapter.disclosure.egress !== 'none' || (adapter.disclosure.ratePerMinuteUsd ?? 0) > 0;
+        if (paid) {
+          const c = opts.consent;
+          if (!c) throw new Error('This voice session is billed by the provider. Review the cost disclosure and consent before connecting.');
+          if (adapter.disclosure.ratePerMinuteUsd == null || c.acknowledgedRatePerMinuteUsd !== adapter.disclosure.ratePerMinuteUsd)
+            throw new Error('The consented rate does not match the current disclosure; review it again.');
+          if (!(c.capMs > 0) || !Number.isFinite(c.capMs)) throw new Error('A finite session duration cap is required.');
+          if (c.tools.length) throw new Error('Provider tools are disabled in v6.8.3; nothing was enabled.');
+        }
+      }
+      await this.stopNow('switch');
+      const epoch = ++this.epochSeq;
+      this.session = newTaiSession({ sessionId: this.newId('tai'), mode, at: this.now(), epoch, voice: { adapter: mode, id: opts.voiceId ?? null, label: null } });
+      this.consent = opts.consent ?? null;
+      this.listeners.forEach(fn => fn());
+      if (!adapter) return this.session; // text mode: typed conversation only
+      this.adapter = adapter;
+      this.abort = new AbortController();
+      this.dispatch({ type: 'session.requested', epoch, mode, at: this.now(), egress: adapter.disclosure.egress });
+      if (this.consent) this.dispatch({ type: 'spend.updated', epoch, at: this.now(), spend: this.spendBasis(0) });
+      try {
+        if (adapter.capabilities.capture) this.mic = this.audio.acquire('microphone', mode, epoch);
+        await adapter.connect({ sink: this.sinkFor(epoch, mode), voiceId: opts.voiceId ?? null, signal: this.abort.signal });
+        if (epoch !== this.session.epoch) return this.session; // superseded while connecting
+        if (adapter.capabilities.capture) await adapter.startCapture();
+      } catch (err) {
+        if (epoch === this.session.epoch) {
+          this.dispatch({ type: 'error', epoch, at: this.now(), reason: (err as Error)?.message ?? String(err), retryable: (err as { retryable?: boolean })?.retryable ?? true, hint: 'Typed conversation still works. Nothing falls back to a paid service.' });
+          await this.teardown('connect failed');
+        }
+      }
+      return this.session;
+    };
+    const task = this.queue.then(run, run);
+    this.queue = task.catch(() => undefined);
+    return task;
+  }
+
+  /** Record a typed user turn and hand it to the live responder, if any. Never navigates or sends to LocAI. */
+  async say(text: string): Promise<string | null> {
+    const trimmed = text.trim();
+    if (!trimmed) return null;
+    const turnId = this.newId('typed');
+    if (!this.dispatch({ type: 'user.typed', epoch: this.session.epoch, at: this.now(), turnId, text: trimmed })) return null;
+    if (this.adapter && this.adapter.capabilities.responder !== 'none') await this.adapter.sendText(turnId, trimmed);
+    return turnId;
+  }
+
+  /** Idempotent interruption. Stops audible output first, then cancels remotely where supported. */
+  async interrupt(cause: 'user-speech' | 'stop-control' | 'keyword' = 'stop-control'): Promise<boolean> {
+    const id = this.session.activeResponseId;
+    if (!id) return false;
+    this.dispatch({ type: 'interruption.detected', epoch: this.session.epoch, at: this.now(), cause });
+    this.audio.release(this.playback); this.playback = null;
+    await this.adapter?.interrupt(id);
+    return true;
+  }
+
+  /** Stop the conversation: capture, playback, transport, meter. Always safe. */
+  stop(reason = 'stopped by owner'): Promise<void> {
+    const run = () => this.stopNow(reason);
+    const task = this.queue.then(run, run);
+    this.queue = task.catch(() => undefined);
+    return task;
+  }
+
+  private async stopNow(reason: string) {
+    if (!this.adapter) {
+      if (this.session.state !== 'stopped' && this.session.turns.length) this.dispatch({ type: 'session.stopped', epoch: this.session.epoch, at: this.now(), reason });
+      return;
+    }
+    await this.teardown(reason);
+  }
+
+  private async teardown(reason: string) {
+    const adapter = this.adapter, epoch = this.session.epoch;
+    this.stopMeter(true); // final derived tick while the adapter's disclosure is still known
+    this.adapter = null;
+    this.abort?.abort(); this.abort = null;
+    try { await adapter?.stop(reason); } catch { /* stop must always complete cleanup */ }
+    try { adapter?.dispose(); } catch { /* ditto */ }
+    this.audio.releaseOwner(this.session.mode, epoch);
+    this.mic = null; this.playback = null;
+    this.dispatch({ type: 'session.stopped', epoch, at: this.now(), reason });
+    if (this.connectedAt != null) {
+      try { await this.opts.onClosed?.(this.session, this.connectedAt, this.consent); } catch { /* accounting cannot prevent cleanup */ }
+    }
+    this.connectedAt = null; this.consent = null;
+  }
+
+  /* ── spend meter: a DERIVED elapsed-time estimate for metered adapters; never a settled invoice ── */
+  private spendBasis(elapsedMs: number): TaiSpendBasisV1 {
+    const d = this.adapter?.disclosure;
+    const rate = d?.ratePerMinuteUsd ?? null;
+    if (!d || !rate) return { ...this.session.spend, kind: 'local-zero', elapsedMs, estimateUsd: 0, confidence: 'local-zero', source: 'On-device speech; no provider request', ratePerMinuteUsd: null };
+    return {
+      kind: 'xai-realtime-minute', ratePerMinuteUsd: rate, elapsedMs,
+      estimateUsd: Math.round(((rate * elapsedMs) / 60000) * 1e6) / 1e6,
+      confidence: 'derived', toolsEnabled: [...(this.consent?.tools ?? [])], toolChargesUsd: this.consent?.tools.length ? null : 0,
+      source: `${d.rateSource ?? 'published rate'} × session elapsed time since connect (provider may bill silence; not an invoice)`,
+      asOf: d.rateAsOf, capMs: this.consent?.capMs ?? null,
+    };
+  }
+
+  private startMeter(epoch: number) {
+    if (this.connectedAt != null) return; // duplicate connected facts cannot restart billing
+    this.connectedAt = this.now();
+    if (!this.adapter?.disclosure.ratePerMinuteUsd) { this.dispatch({ type: 'spend.updated', epoch, at: this.now(), spend: this.spendBasis(0) }); return; }
+    this.meter = this.timers.setInterval(() => this.tickMeter(epoch), this.opts.meterMs ?? 1000);
+  }
+
+  /** Exposed for deterministic tests; production calls it from the interval. */
+  tickMeter(epoch = this.session.epoch, allowCapStop = true) {
+    if (epoch !== this.session.epoch || this.connectedAt == null) return;
+    const elapsed = this.now() - this.connectedAt;
+    this.dispatch({ type: 'spend.updated', epoch, at: this.now(), spend: this.spendBasis(elapsed) });
+    if (allowCapStop && this.consent && elapsed >= this.consent.capMs) void this.stop('duration cap reached');
+  }
+
+  private stopMeter(finalTick: boolean) {
+    if (this.meter != null) { this.timers.clearInterval(this.meter); this.meter = null; }
+    if (finalTick && this.connectedAt != null) this.tickMeter(this.session.epoch, false);
+  }
+}

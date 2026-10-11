@@ -1,0 +1,30 @@
+{
+  "version": "6.7.9.2",
+  "runId": "bench_muy4hjos",
+  "qualifiedSourceCommit": "366bfe26b1c311166800337a5314ab0c8db9f9c5",
+  "preservedCheckpoint": "155808745728a1b8b51274543a824f98e77aed1a",
+  "sourceIdentity": {
+    "fileCount": 1292,
+    "sha256": "9df39300160864f42d76a4a4e1c9a1a4497f54c56a4d8be6dc994b32ecaea1fc"
+  },
+  "planCoverage": "81/81",
+  "typecheck": "pass",
+  "build": "pass",
+  "benchCases": {
+    "name": "full-release",
+    "passed": 19,
+    "failed": 0
+  },
+  "fullPermanentRegression": {
+    "files": 149,
+    "suites": 16,
+    "allPassed": true,
+    "basis": "Canonical full-release run executes every populated permanent suite on this exact source; 19 proven command cases, all exit 0."
+  },
+  "sourceUnchanged": true,
+  "packagedProjectionMatches": true,
+  "ownerVisualLive": "PENDING",
+  "selfBuild": "UNEARNED",
+  "builderPaidProviderCalls": 0,
+  "browserOrDevServerStarted": false
+}

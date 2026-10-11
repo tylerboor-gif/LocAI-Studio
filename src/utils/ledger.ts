@@ -1,0 +1,194 @@
+// ── ledger.ts (v6.0) — APPEND-ONLY SPEND LEDGER ──────────────────────────────
+// Five floats in localStorage (one per provider) were the whole spend record.
+// They can say "how much"; they cannot say who, where, on what, or when — and
+// the Hub's scoreboard is exactly those questions. Every charge now also
+// appends a row here. The floats stay (they are what the account chips read);
+// the ledger is the record behind them.
+//
+// Rows are small, keyed `ledger:<at>-<rand>` in IndexedDB, never edited, and
+// never deleted by the app (Gallery wipe leaves them; a factory reset is the
+// user's call). The archive exporter's app-state sweep picks them up.
+
+import { idbGet, idbKeys, idbPut } from './idb';
+
+export interface LedgerRow {
+  economicRequestId?:string;
+  id: string;
+  at: number;
+  /** Space or surface: 'xai' | 'gpt' | 'gemini' | 'kimi' | 'claude' | 'compare' | 'hub' | 'quickask'. */
+  space: string;
+  provider: string;
+  model?: string;
+  usd: number;
+  inputTokens?: number;
+  billedOutputTokens?: number;
+  outputTokens?: number;
+  /** Hub fields. */
+  jobId?: string;
+  roleId?: string;
+  logicalRoleId?: string;
+  executionRoleId?: string;
+  attemptId?: string;
+  environmentId?: string;
+  resumedFromAttemptId?: string;
+  taskId?: string;
+  projectId?: string;
+  note?: string;
+  /** v6.8 — concrete operation provenance (e.g. `planning`, `planning-repair`, `verifier-repair`,
+   *  `governor-audition`). Owner views may group a child under `parentOperation`; the row itself
+   *  always remains its own canonical spend record. */
+  operation?: string;
+  parentOperation?: string;
+  operationReason?: string;
+  /* ── v6.4.2 (§15) — telemetry correlation, all additive ──────────────────
+     Old rows without these load unchanged. They exist so `recordLedger` can be
+     the ONE place a ModelExecution is emitted: a surface that pays for a call
+     already calls this, so telemetry cannot drift from spend and the Hub does
+     not need a private copy of the instrumentation. */
+  region?: string;
+  /** Explicit account/profile correlation; old unscoped rows remain unscoped. */
+  accountScope?: string;
+  runId?: string;
+  taskClass?: string;
+  requestSummary?: string;
+  jobTypeLabel?: string;
+  routing?: import('./telemetry').ExecutionCorrelation['routing'];
+  recommendationId?: string;
+  userOverrode?: boolean;
+  contextManifestRef?: string;
+  cachedInputTokens?: number;
+  cacheWriteTokens?: number;
+  cacheWrite1hTokens?: number;
+  serviceTier?: string;
+  cacheSavedUsd?: number;
+  reasoningTokens?: number;
+  images?: number;
+  videoSeconds?: number;
+  wallMs?: number;
+  ttftMs?: number;
+  retries?: number;
+  continuations?: number;
+  fallbackFrom?: string;
+  spendClassification?: SpendClassification;
+  pricingBasis?: PricingBasis;
+  pricingTier?: PricingTierName;
+  providerUsage?: Record<string, number | string>;
+  billing?: import('./servicePricing').BillingBreakdown;
+}
+
+import { recordExecution, type SpendClassification } from './telemetry';
+import type { PricingBasis, PricingTierName } from './modelProfile';
+
+const PREFIX = 'ledger:';
+const RING = 4000;
+
+let rows: LedgerRow[] = [];
+let loaded = false;
+let loading: Promise<void> | null = null;
+const listeners = new Set<() => void>();
+function emit() { for (const fn of [...listeners]) { try { fn(); } catch { /* keep going */ } } }
+
+export function subscribeLedger(fn: () => void): () => void {
+  listeners.add(fn);
+  return () => { listeners.delete(fn); };
+}
+export function getLedger(): LedgerRow[] { return rows; }
+
+export function ensureLedgerLoaded(): Promise<void> {
+  if (loaded) return Promise.resolve();
+  if (loading) return loading;
+  loading = (async () => {
+    try {
+      const keys = (await idbKeys(PREFIX)).sort();
+      const tail = keys.slice(-RING);
+      const out: LedgerRow[] = [];
+      for (let i = 0; i < tail.length; i += 200) {
+        const vals = await Promise.all(tail.slice(i, i + 200).map(k => idbGet(k)));
+        for (const v of vals) {
+          if (typeof v !== 'string' || !v) continue;
+          try { out.push(JSON.parse(v) as LedgerRow); } catch { /* skip */ }
+        }
+      }
+      rows = out.sort((a, b) => a.at - b.at);
+    } catch (e) {
+      console.warn('[ledger] load failed', e);
+    }
+    loaded = true;
+    emit();
+  })();
+  return loading;
+}
+
+/** Append one row. Never throws; a ledger write must never cost a turn. */
+export function recordLedger(row: Omit<LedgerRow, 'id' | 'at'> & { at?: number }): import('./telemetry').ModelExecution {
+  /* ⚠️ A zero-cost call is still an EXECUTION. The ledger has always ignored
+     `usd <= 0` because a $0 row is noise in a spend view — but a local Ollama
+     turn, a cached hit or an unpriced provider is real work that Lessons
+     Learned must count, or every rate it reports is computed against a
+     denominator that silently excludes free execution. So telemetry is emitted
+     FIRST, and only the money is filtered. */
+  const at = row.at ?? Date.now();
+  const id = row.economicRequestId?`economic-${row.economicRequestId}`:`${at}-${Math.random().toString(36).slice(2, 7)}`;
+  const priced = row.usd > 0 || row.spendClassification === 'unknown';
+  const full: LedgerRow = { ...row, at, id };
+
+  const execution = recordExecution({
+    economicRequestId:row.economicRequestId,
+    at,
+    surface: row.space,
+    provider: row.provider,
+    model: row.model ?? '',
+    region: row.region,
+    projectId: row.projectId,
+    jobId: row.jobId,
+    runId: row.runId,
+    taskId: row.taskId,
+    roleId: row.executionRoleId ?? row.roleId,
+    logicalRoleId: row.logicalRoleId, executionRoleId: row.executionRoleId, attemptId:row.attemptId, environmentId:row.environmentId, resumedFromAttemptId:row.resumedFromAttemptId,
+    taskClass: row.taskClass,
+    requestSummary: row.requestSummary, jobTypeLabel:row.jobTypeLabel, routing:row.routing,
+    recommendationId: row.recommendationId,
+    userOverrode: row.userOverrode,
+    contextManifestRef: row.contextManifestRef,
+    operation: row.operation, parentOperation: row.parentOperation, operationReason: row.operationReason,
+    usage: {
+      inputTokens: row.inputTokens,
+      outputTokens: row.outputTokens,
+      billedOutputTokens: row.billedOutputTokens,
+      cachedInputTokens: row.cachedInputTokens,
+      cacheWriteTokens: row.cacheWriteTokens,
+      cacheWrite1hTokens:row.cacheWrite1hTokens,
+      serviceTier: row.serviceTier,
+      cacheSavedUsd: row.cacheSavedUsd,
+      reasoningTokens: row.reasoningTokens,
+      images: row.images,
+      videoSeconds: row.videoSeconds,
+    },
+    timing: { wallMs: row.wallMs, ttftMs: row.ttftMs },
+    /* `usd: null` means "could not be priced", which is NOT the same as $0 and
+       must never be rendered as free. A genuinely free call reports 0. */
+    usd: row.spendClassification === 'unknown' ? null : row.usd,
+    spendClassification: row.spendClassification ?? (priced ? 'measured' : 'measured'),
+    pricingBasis: row.pricingBasis,
+    pricingTier: row.pricingTier,
+    ledgerId: priced ? id : undefined,
+    retries: row.retries,
+    continuations: row.continuations,
+    fallbackFrom: row.fallbackFrom,
+    providerUsage: row.providerUsage,
+    billing: row.billing,
+  });
+
+  if (!priced) return execution;
+  rows = [...rows.filter(r=>r.id!==full.id), full].slice(-RING);
+  emit();
+  void idbPut(`${PREFIX}${full.id}`, JSON.stringify(full)).catch(e => console.warn('[ledger] write failed', e));
+  return execution;
+}
+
+/** Sum helper for scoreboards. */
+export function sumLedger(filter: (r: LedgerRow) => boolean): number {
+  let s = 0;
+  for (const r of rows) if (filter(r)) s += r.usd;
+  return s;
+}

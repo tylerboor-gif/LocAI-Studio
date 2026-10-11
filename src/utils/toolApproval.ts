@@ -1,0 +1,142 @@
+// ── utils/toolApproval.ts (v5.2.2) ───────────────────────────────────────────
+//
+// ONE APPROVAL SURFACE, FOR EVERY PROVIDER.
+//
+// The standing rule is that nothing the model requests executes without user
+// approval (ARCHITECTURE rule 8, C9.5). That rule was upheld everywhere — but
+// by two different mechanisms, and one of them was `window.confirm`.
+//
+// The OpenAI-dialect transports REPORT a tool call (`onToolCall`) and the page
+// renders a `ToolProposalCard`: styled, editable, cancellable, and consistent
+// with the rest of the app. The Claude transport instead AWAITS a promise
+// inside the round loop, and v5.1.3 satisfied that with a native
+// `window.confirm` carrying a slice of raw JSON. Same rule, worse surface: no
+// editing, no cost hint, no provider label, a blocking browser modal, and
+// arguments truncated at 400 characters mid-token.
+//
+// The awaiting shape is the right one — it genuinely pauses the turn, so the
+// model cannot proceed on an assumption. What was wrong was answering it with a
+// browser primitive. This broker keeps the promise and hands the QUESTION to
+// the UI, so a Claude tool call now raises exactly the same card as a GPT one.
+//
+// It is deliberately provider-neutral and transport-neutral: the orchestration
+// work will need a subordinate agent's tool request to reach the same card
+// without either side knowing about the other.
+
+export interface ApprovalRequest {
+  id: string;
+  /** Wire name — `generate_image`, `save_prompt`. */
+  name: string;
+  args: Record<string, unknown>;
+  /** Who is billed if this runs. Shown on the card. */
+  providerLabel: string;
+  /** Space key, for the card's accent. */
+  provider?: string;
+  at: number;
+}
+
+export interface ApprovalOutcome {
+  approved: boolean;
+  /** The card allows editing, so the args that RUN are not always the args that
+   *  were asked for. The caller must use these, not the ones it sent in. */
+  args: Record<string, unknown>;
+}
+
+type Listener = () => void;
+
+const listeners = new Set<Listener>();
+let pending: ApprovalRequest[] = [];
+const resolvers = new Map<string, (o: ApprovalOutcome) => void>();
+let seq = 0;
+
+export function subscribeApprovals(fn: Listener): () => void {
+  listeners.add(fn);
+  return () => { listeners.delete(fn); };
+}
+
+function notify(): void {
+  for (const fn of [...listeners]) {
+    try { fn(); } catch { /* one bad subscriber must not stop the others */ }
+  }
+}
+
+export function getPendingApprovals(): ApprovalRequest[] {
+  return pending;
+}
+
+/**
+ * Ask the user. Resolves when they answer — never rejects, because a refusal is
+ * an ANSWER the model should hear ("I could not do that"), not an exception
+ * that loses the turn and the tokens already spent on it.
+ */
+export function requestToolApproval(req: {
+  name: string;
+  args: Record<string, unknown>;
+  providerLabel: string;
+  provider?: string;
+}): Promise<ApprovalOutcome> {
+  const id = `ap-${Date.now().toString(36)}-${(seq++).toString(36)}`;
+  const entry: ApprovalRequest = { ...req, id, at: Date.now() };
+  return new Promise<ApprovalOutcome>(resolve => {
+    resolvers.set(id, resolve);
+    pending = [...pending, entry];
+    notify();
+  });
+}
+
+/** Called by the card. Idempotent: a double-click must not resolve twice. */
+export function settleApproval(id: string, outcome: ApprovalOutcome): void {
+  const resolve = resolvers.get(id);
+  if (!resolve) return;
+  resolvers.delete(id);
+  pending = pending.filter(p => p.id !== id);
+  notify();
+  resolve(outcome);
+}
+
+/**
+ * Abandon everything outstanding — the user stopped the turn, or navigated away
+ * from the conversation that raised it.
+ *
+ * ⚠️ EVERY PENDING PROMISE IS RESOLVED, not dropped. An unresolved promise
+ * inside the Claude round loop is a turn that hangs forever holding an abort
+ * signal nobody will fire: the exact class of bug that looks like the app
+ * freezing for no reason.
+ */
+/**
+ * v5.3.0 — CANCEL ONLY WHAT THIS KEY RAISED.
+ *
+ * `cancelAllApprovals` was registered as unmount cleanup by all six ChatPage
+ * mounts against one shared broker, so any single page unmounting silently
+ * declined every OTHER provider's waiting card — the model was then told "the
+ * user declined" when the user had done nothing. The display side already
+ * scopes by provider (see the note in Chat.tsx on filtering at the subscriber
+ * rather than in the broker); cancellation has to agree with it.
+ *
+ * `cancelAllApprovals` is kept for genuine app teardown and should have no
+ * page-level caller. The Hub will want this same shape keyed by role id.
+ *
+ * Order mirrors `settleApproval`: mutate the queue, notify, THEN resolve.
+ * Resolving first can re-enter a round loop that reads a queue not yet updated.
+ */
+export function cancelApprovalsFor(provider: string): void {
+  const mine = pending.filter(p => p.provider === provider);
+  if (!mine.length) return;
+  pending = pending.filter(p => p.provider !== provider);
+  notify();
+  for (const p of mine) {
+    const resolve = resolvers.get(p.id);
+    resolvers.delete(p.id);
+    resolve?.({ approved: false, args: {} });
+  }
+}
+
+export function cancelAllApprovals(): void {
+  const ids = [...resolvers.keys()];
+  for (const id of ids) {
+    const resolve = resolvers.get(id);
+    resolvers.delete(id);
+    resolve?.({ approved: false, args: {} });
+  }
+  if (pending.length) { pending = []; notify(); }
+}

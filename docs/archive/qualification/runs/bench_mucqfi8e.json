@@ -1,0 +1,1857 @@
+{
+  "runId": "bench_mucqfi8e",
+  "runAddressed": true,
+  "version": "6.6.6.3",
+  "baseline": "LocAI-studio_v6.6.6.2.zip",
+  "candidate": ". (v6.6.6.3)",
+  "buildPlan": "01-LocAI_v6_6_6_3_THREE_SMOKE_CLOSURE_BUILD_PLAN.md",
+  "generatedAt": "2026-09-22T13:51:07.790Z",
+  "profile": "full-release",
+  "qualificationLevel": "checkpoint",
+  "inputs": [
+    {
+      "role": "baseline",
+      "label": "LocAI-studio_v6.6.6.2.zip",
+      "bytes": 16477101,
+      "sha256": "86fab6f9f15e0d4bd49de1dc5ceaf83bc5a2a28b035570dd39fb45054eb5d8ba",
+      "source": "/workspace/scratch/1ad3ff8bf95a/deliverables/LocAI-studio_v6.6.6.2.zip",
+      "present": true,
+      "identityBasis": "archive-bytes"
+    },
+    {
+      "role": "candidate",
+      "label": ". (v6.6.6.3)",
+      "bytes": 0,
+      "sha256": "03a46713abfd782750b96eb3c67b0d9df4ef3926f404318d1f9cd0f0e872ec4e",
+      "source": ".",
+      "present": true,
+      "isDirectory": true,
+      "declaredVersion": "6.6.6.3",
+      "identityBasis": "tree-fingerprint",
+      "fileCount": 885
+    },
+    {
+      "role": "build-plan",
+      "label": "01-LocAI_v6_6_6_3_THREE_SMOKE_CLOSURE_BUILD_PLAN.md",
+      "bytes": 54505,
+      "sha256": "1ab2848b87f247f9d5cef05f6410ddb36a4d28ef5e04b4cf9361960340b39d61",
+      "source": "/workspace/scratch/1ad3ff8bf95a/upload/01-LocAI_v6_6_6_3_THREE_SMOKE_CLOSURE_BUILD_PLAN.md",
+      "present": true,
+      "identityBasis": "archive-bytes"
+    }
+  ],
+  "planCoverage": {
+    "authority": {
+      "label": "01-LocAI_v6_6_6_3_THREE_SMOKE_CLOSURE_BUILD_PLAN.md",
+      "sha256": "1ab2848b87f247f9d5cef05f6410ddb36a4d28ef5e04b4cf9361960340b39d61",
+      "claimManifestSha256": "498cfb3786d10481a70425c0526143d7ec3e5b0611eb225775dd89330328a143",
+      "parserVersion": "locai-plan-claim-parser-1",
+      "release": "6.6.6.3"
+    },
+    "accounted": 28,
+    "deferred": 0,
+    "total": 30,
+    "unaccounted": [
+      "hub.spend_ceiling_in_place (plan line 892) — the plan requires production-behavior for this claim and no passed assertion emitted it.",
+      "regression.v6662_closure_suite (plan line 970) — the plan requires production-behavior for this claim and no passed assertion emitted it."
+    ],
+    "claims": [
+      {
+        "id": "hub.active_request_truth",
+        "planLine": 872,
+        "required": true,
+        "requiredEvidence": [
+          "production-callsite",
+          "production-behavior"
+        ],
+        "emittedEvidence": [
+          "production-callsite",
+          "production-behavior"
+        ],
+        "assertions": [
+          {
+            "id": "v6663.active.callsite",
+            "passed": true,
+            "claimId": "hub.active_request_truth",
+            "evidenceKind": "production-callsite",
+            "sourceRef": "src/utils/hub.ts runTask active attempt",
+            "caseId": "v6663-closure"
+          },
+          {
+            "id": "v6663.active.behavior",
+            "passed": true,
+            "claimId": "hub.active_request_truth",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "src/utils/hub.ts activeAttemptsSnapshot",
+            "caseId": "v6663-closure"
+          }
+        ],
+        "caseIds": [
+          "v6663-closure"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "hub.live_burn_truth",
+        "planLine": 876,
+        "required": true,
+        "requiredEvidence": [
+          "production-mount",
+          "production-behavior"
+        ],
+        "emittedEvidence": [
+          "production-mount",
+          "production-behavior"
+        ],
+        "assertions": [
+          {
+            "id": "v6663.live_burn.mount",
+            "passed": true,
+            "claimId": "hub.live_burn_truth",
+            "evidenceKind": "production-mount",
+            "sourceRef": "src/components/HubWorkspace.tsx Scoreboard",
+            "caseId": "v6663-closure"
+          },
+          {
+            "id": "v6663.burn.behavior",
+            "passed": true,
+            "claimId": "hub.live_burn_truth",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "src/components/HubWorkspace.tsx activeAttemptFor",
+            "caseId": "v6663-closure"
+          }
+        ],
+        "caseIds": [
+          "v6663-closure"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "hub.resume_queued_semantics",
+        "planLine": 880,
+        "required": true,
+        "requiredEvidence": [
+          "production-callsite",
+          "production-behavior"
+        ],
+        "emittedEvidence": [
+          "production-behavior",
+          "production-callsite"
+        ],
+        "assertions": [
+          {
+            "id": "v6663.resume.queued_not_started",
+            "passed": true,
+            "claimId": "hub.resume_queued_semantics",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "src/utils/hub.ts resumeTaskWith + activeAttemptFor",
+            "caseId": "v6663-closure"
+          },
+          {
+            "id": "v6663.resume.callsite",
+            "passed": true,
+            "claimId": "hub.resume_queued_semantics",
+            "evidenceKind": "production-callsite",
+            "sourceRef": "src/utils/hub.ts resumeTaskWith",
+            "caseId": "v6663-closure"
+          }
+        ],
+        "caseIds": [
+          "v6663-closure"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "hub.recovery_worker_visibility",
+        "planLine": 884,
+        "required": true,
+        "requiredEvidence": [
+          "production-mount",
+          "production-behavior"
+        ],
+        "emittedEvidence": [
+          "production-mount",
+          "production-behavior"
+        ],
+        "assertions": [
+          {
+            "id": "v6663.recovery.mount",
+            "passed": true,
+            "claimId": "hub.recovery_worker_visibility",
+            "evidenceKind": "production-mount",
+            "sourceRef": "src/components/HubWorkspace.tsx recovery worker",
+            "caseId": "v6663-closure"
+          },
+          {
+            "id": "v6663.recovery.behavior",
+            "passed": true,
+            "claimId": "hub.recovery_worker_visibility",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "src/utils/hub.ts workerOverride",
+            "caseId": "v6663-closure"
+          }
+        ],
+        "caseIds": [
+          "v6663-closure"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "hub.execution_policy_does_not_stale_plan",
+        "planLine": 888,
+        "required": true,
+        "requiredEvidence": [
+          "production-callsite",
+          "production-behavior"
+        ],
+        "emittedEvidence": [
+          "production-behavior",
+          "production-callsite"
+        ],
+        "assertions": [
+          {
+            "id": "v6663.ceiling.in_place",
+            "passed": true,
+            "claimId": "hub.execution_policy_does_not_stale_plan",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "src/utils/hub.ts updateJobSpendCeiling",
+            "caseId": "v6663-closure"
+          },
+          {
+            "id": "v6663.ceiling.callsite",
+            "passed": true,
+            "claimId": "hub.execution_policy_does_not_stale_plan",
+            "evidenceKind": "production-callsite",
+            "sourceRef": "src/utils/hub.ts updateJobSpendCeiling",
+            "caseId": "v6663-closure"
+          }
+        ],
+        "caseIds": [
+          "v6663-closure"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "hub.spend_ceiling_in_place",
+        "planLine": 892,
+        "required": true,
+        "requiredEvidence": [
+          "production-mount",
+          "production-behavior"
+        ],
+        "emittedEvidence": [
+          "production-mount"
+        ],
+        "assertions": [
+          {
+            "id": "v6663.ceiling.mount",
+            "passed": true,
+            "claimId": "hub.spend_ceiling_in_place",
+            "evidenceKind": "production-mount",
+            "sourceRef": "src/components/HubWorkspace.tsx SpendCeilingSheet",
+            "caseId": "v6663-closure"
+          }
+        ],
+        "caseIds": [
+          "v6663-closure"
+        ],
+        "verdict": "UNPROVEN",
+        "reasons": [
+          "the plan requires production-behavior for this claim and no passed assertion emitted it."
+        ]
+      },
+      {
+        "id": "hub.spend_ceiling_resume",
+        "planLine": 896,
+        "required": true,
+        "requiredEvidence": [
+          "production-callsite",
+          "production-behavior"
+        ],
+        "emittedEvidence": [
+          "production-callsite",
+          "production-behavior"
+        ],
+        "assertions": [
+          {
+            "id": "v6663.ceiling.resume.callsite",
+            "passed": true,
+            "claimId": "hub.spend_ceiling_resume",
+            "evidenceKind": "production-callsite",
+            "sourceRef": "src/utils/hub.ts spend blocker clear",
+            "caseId": "v6663-closure"
+          },
+          {
+            "id": "v6663.ceiling.resume.behavior",
+            "passed": true,
+            "claimId": "hub.spend_ceiling_resume",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "src/utils/hub.ts updateJobSpendCeiling",
+            "caseId": "v6663-closure"
+          }
+        ],
+        "caseIds": [
+          "v6663-closure"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "planner.task_capability_preapproval",
+        "planLine": 900,
+        "required": true,
+        "requiredEvidence": [
+          "production-callsite",
+          "production-behavior"
+        ],
+        "emittedEvidence": [
+          "production-behavior",
+          "production-callsite"
+        ],
+        "assertions": [
+          {
+            "id": "v6663.capability.preapproval",
+            "passed": true,
+            "claimId": "planner.task_capability_preapproval",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "src/utils/hub.ts routeTasksForTurnPayload + assignmentCapabilityProblems",
+            "caseId": "v6663-closure"
+          },
+          {
+            "id": "v6663.planner.callsite",
+            "passed": true,
+            "claimId": "planner.task_capability_preapproval",
+            "evidenceKind": "production-callsite",
+            "sourceRef": "src/utils/hub.ts assignmentCapabilityProblems",
+            "caseId": "v6663-closure"
+          }
+        ],
+        "caseIds": [
+          "v6663-closure"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "planner.repair_capability_preapproval",
+        "planLine": 904,
+        "required": true,
+        "requiredEvidence": [
+          "production-callsite",
+          "production-behavior"
+        ],
+        "emittedEvidence": [
+          "production-behavior",
+          "production-callsite"
+        ],
+        "assertions": [
+          {
+            "id": "v6663.repair.capability",
+            "passed": true,
+            "claimId": "planner.repair_capability_preapproval",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "src/utils/hubRepair.ts requestScopedRepair",
+            "caseId": "v6663-closure"
+          },
+          {
+            "id": "v6663.repair.callsite",
+            "passed": true,
+            "claimId": "planner.repair_capability_preapproval",
+            "evidenceKind": "production-callsite",
+            "sourceRef": "src/utils/hubRepair.ts capability gate",
+            "caseId": "v6663-closure"
+          }
+        ],
+        "caseIds": [
+          "v6663-closure"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "tablature.artifact_shape_guard",
+        "planLine": 908,
+        "required": true,
+        "requiredEvidence": [
+          "production-callsite",
+          "production-behavior"
+        ],
+        "emittedEvidence": [
+          "production-behavior",
+          "production-callsite"
+        ],
+        "assertions": [
+          {
+            "id": "v6663.tablature.shape",
+            "passed": true,
+            "claimId": "tablature.artifact_shape_guard",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "src/utils/hub.ts tablatureShapeValid",
+            "caseId": "v6663-closure"
+          },
+          {
+            "id": "v6663.shape.callsite",
+            "passed": true,
+            "claimId": "tablature.artifact_shape_guard",
+            "evidenceKind": "production-callsite",
+            "sourceRef": "src/utils/hub.ts tablature check",
+            "caseId": "v6663-closure"
+          }
+        ],
+        "caseIds": [
+          "v6663-closure"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "artifact.standalone_registry",
+        "planLine": 912,
+        "required": true,
+        "requiredEvidence": [
+          "production-callsite",
+          "production-behavior",
+          "artifact"
+        ],
+        "emittedEvidence": [
+          "production-behavior",
+          "production-callsite",
+          "artifact"
+        ],
+        "assertions": [
+          {
+            "id": "v6663.artifact.single_owner",
+            "passed": true,
+            "claimId": "artifact.standalone_registry",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "src/utils/hub.ts artifactOwnerForJob + registerJobArtifact",
+            "caseId": "v6663-closure"
+          },
+          {
+            "id": "v6663.registry.callsite",
+            "passed": true,
+            "claimId": "artifact.standalone_registry",
+            "evidenceKind": "production-callsite",
+            "sourceRef": "src/utils/hub.ts registerJobArtifact",
+            "caseId": "v6663-closure"
+          },
+          {
+            "id": "v6663.registry.artifact",
+            "passed": true,
+            "claimId": "artifact.standalone_registry",
+            "evidenceKind": "artifact",
+            "sourceRef": "HubJob.artifacts durable record",
+            "caseId": "v6663-closure"
+          }
+        ],
+        "caseIds": [
+          "v6663-closure"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "hub.closing_review_authority",
+        "planLine": 916,
+        "required": true,
+        "requiredEvidence": [
+          "production-callsite",
+          "production-behavior"
+        ],
+        "emittedEvidence": [
+          "production-behavior",
+          "production-callsite"
+        ],
+        "assertions": [
+          {
+            "id": "v6663.closing_review.blocks",
+            "passed": true,
+            "claimId": "hub.closing_review_authority",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "src/utils/hub.ts parseClosingReview + settleJobCompletion",
+            "caseId": "v6663-closure"
+          },
+          {
+            "id": "v6663.review.callsite",
+            "passed": true,
+            "claimId": "hub.closing_review_authority",
+            "evidenceKind": "production-callsite",
+            "sourceRef": "src/utils/hub.ts settleJobCompletion",
+            "caseId": "v6663-closure"
+          }
+        ],
+        "caseIds": [
+          "v6663-closure"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "selfheal.handoff_first_render",
+        "planLine": 920,
+        "required": true,
+        "requiredEvidence": [
+          "production-mount",
+          "production-behavior"
+        ],
+        "emittedEvidence": [
+          "production-mount",
+          "production-behavior"
+        ],
+        "assertions": [
+          {
+            "id": "v6663.selfheal.pending_handoff",
+            "passed": true,
+            "claimId": "selfheal.handoff_first_render",
+            "evidenceKind": "production-mount",
+            "sourceRef": "src/App.tsx + src/utils/hubSeed.ts",
+            "caseId": "v6663-closure"
+          },
+          {
+            "id": "v6663.selfheal.pending_behavior",
+            "passed": true,
+            "claimId": "selfheal.handoff_first_render",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "src/utils/hubSeed.ts rememberPendingHubSeed + takePendingHubSeed",
+            "caseId": "v6663-closure"
+          }
+        ],
+        "caseIds": [
+          "v6663-closure"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "selfbuild.source_target_versions",
+        "planLine": 924,
+        "required": true,
+        "requiredEvidence": [
+          "production-callsite",
+          "production-behavior",
+          "artifact"
+        ],
+        "emittedEvidence": [
+          "production-behavior",
+          "production-callsite",
+          "artifact"
+        ],
+        "assertions": [
+          {
+            "id": "v6663.receipt.versions",
+            "passed": true,
+            "claimId": "selfbuild.source_target_versions",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "src/utils/bench/receipts.ts createBuildInputReceipt",
+            "caseId": "v6663-closure"
+          },
+          {
+            "id": "v6663.receipt.callsite",
+            "passed": true,
+            "claimId": "selfbuild.source_target_versions",
+            "evidenceKind": "production-callsite",
+            "sourceRef": "src/utils/bench/receipts.ts receipt writer",
+            "caseId": "v6663-closure"
+          },
+          {
+            "id": "v6663.receipt.artifact",
+            "passed": true,
+            "claimId": "selfbuild.source_target_versions",
+            "evidenceKind": "artifact",
+            "sourceRef": "BuildInputReceipt persisted fields",
+            "caseId": "v6663-closure"
+          }
+        ],
+        "caseIds": [
+          "v6663-closure"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "package.canonical_diff_totals",
+        "planLine": 928,
+        "required": true,
+        "requiredEvidence": [
+          "production-callsite",
+          "production-behavior",
+          "artifact"
+        ],
+        "emittedEvidence": [
+          "production-callsite",
+          "production-behavior",
+          "artifact"
+        ],
+        "assertions": [
+          {
+            "id": "v6663.package.canonical_totals",
+            "passed": true,
+            "claimId": "package.canonical_diff_totals",
+            "evidenceKind": "production-callsite",
+            "sourceRef": "scripts/heal/packageCandidate.mjs",
+            "caseId": "v6663-closure"
+          },
+          {
+            "id": "v6663.package.canonical_behavior",
+            "passed": true,
+            "claimId": "package.canonical_diff_totals",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "scripts/heal/packageCandidate.mjs canonicalPackageDiffTotals",
+            "caseId": "v6663-closure"
+          },
+          {
+            "id": "v6663.package.artifact",
+            "passed": true,
+            "claimId": "package.canonical_diff_totals",
+            "evidenceKind": "artifact",
+            "sourceRef": "scripts/heal/packageCandidate.mjs package record",
+            "caseId": "v6663-closure"
+          }
+        ],
+        "caseIds": [
+          "v6663-closure"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "hub.standalone_binding_regression",
+        "planLine": 932,
+        "required": true,
+        "requiredEvidence": [
+          "production-mount",
+          "production-behavior"
+        ],
+        "emittedEvidence": [
+          "production-behavior",
+          "production-mount"
+        ],
+        "assertions": [
+          {
+            "id": "v6663.standalone.binding",
+            "passed": true,
+            "claimId": "hub.standalone_binding_regression",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "src/utils/hub.ts bindJobToProject",
+            "caseId": "v6663-closure"
+          },
+          {
+            "id": "v6663.standalone.mount",
+            "passed": true,
+            "claimId": "hub.standalone_binding_regression",
+            "evidenceKind": "production-mount",
+            "sourceRef": "src/components/HubWorkspace.tsx binding controls",
+            "caseId": "v6663-closure"
+          }
+        ],
+        "caseIds": [
+          "v6663-closure"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "hub.sticky_chrome_polish",
+        "planLine": 936,
+        "required": true,
+        "resolution": "OWNER_SMOKE",
+        "requiredEvidence": [
+          "production-mount"
+        ],
+        "emittedEvidence": [
+          "production-mount"
+        ],
+        "assertions": [
+          {
+            "id": "v6663.chrome.mount",
+            "passed": true,
+            "claimId": "hub.sticky_chrome_polish",
+            "evidenceKind": "production-mount",
+            "sourceRef": "src/components/HubWorkspace.tsx sticky header",
+            "caseId": "v6663-closure"
+          }
+        ],
+        "caseIds": [
+          "v6663-closure"
+        ],
+        "verdict": "OWNER_SMOKE",
+        "reasons": []
+      },
+      {
+        "id": "hub.lead_activity_visible",
+        "planLine": 941,
+        "required": true,
+        "resolution": "OWNER_SMOKE",
+        "requiredEvidence": [
+          "production-mount"
+        ],
+        "emittedEvidence": [
+          "production-mount"
+        ],
+        "assertions": [
+          {
+            "id": "v6663.lead.mount",
+            "passed": true,
+            "claimId": "hub.lead_activity_visible",
+            "evidenceKind": "production-mount",
+            "sourceRef": "src/components/HubWorkspace.tsx planning role",
+            "caseId": "v6663-closure"
+          }
+        ],
+        "caseIds": [
+          "v6663-closure"
+        ],
+        "verdict": "OWNER_SMOKE",
+        "reasons": []
+      },
+      {
+        "id": "hub.verification_profile_guidance",
+        "planLine": 946,
+        "required": true,
+        "requiredEvidence": [
+          "production-mount",
+          "production-behavior"
+        ],
+        "emittedEvidence": [
+          "production-mount",
+          "production-behavior"
+        ],
+        "assertions": [
+          {
+            "id": "v6663.profile.guidance",
+            "passed": true,
+            "claimId": "hub.verification_profile_guidance",
+            "evidenceKind": "production-mount",
+            "sourceRef": "src/components/HubCodeJobUI.tsx",
+            "caseId": "v6663-closure"
+          },
+          {
+            "id": "v6663.profile.behavior",
+            "passed": true,
+            "claimId": "hub.verification_profile_guidance",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "src/components/HubCodeJobUI.tsx verification groups",
+            "caseId": "v6663-closure"
+          }
+        ],
+        "caseIds": [
+          "v6663-closure"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "hub.tool_permission_guidance",
+        "planLine": 950,
+        "required": true,
+        "requiredEvidence": [
+          "production-mount",
+          "production-behavior"
+        ],
+        "emittedEvidence": [
+          "production-mount",
+          "production-behavior"
+        ],
+        "assertions": [
+          {
+            "id": "v6663.tool.guidance",
+            "passed": true,
+            "claimId": "hub.tool_permission_guidance",
+            "evidenceKind": "production-mount",
+            "sourceRef": "src/components/HubWorkspace.tsx Tips",
+            "caseId": "v6663-closure"
+          },
+          {
+            "id": "v6663.tools.behavior",
+            "passed": true,
+            "claimId": "hub.tool_permission_guidance",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "src/components/HubWorkspace.tsx tool boundary",
+            "caseId": "v6663-closure"
+          }
+        ],
+        "caseIds": [
+          "v6663-closure"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "model.registry_integrity",
+        "planLine": 954,
+        "required": true,
+        "requiredEvidence": [
+          "production-callsite",
+          "production-behavior"
+        ],
+        "emittedEvidence": [
+          "production-behavior",
+          "production-callsite"
+        ],
+        "assertions": [
+          {
+            "id": "v6663.model.unknown",
+            "passed": true,
+            "claimId": "model.registry_integrity",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "src/utils/hubModelPolicy.ts hubModelPolicy",
+            "caseId": "v6663-closure"
+          },
+          {
+            "id": "v6663.model.callsite",
+            "passed": true,
+            "claimId": "model.registry_integrity",
+            "evidenceKind": "production-callsite",
+            "sourceRef": "src/utils/hubModelPolicy.ts registry lookup",
+            "caseId": "v6663-closure"
+          }
+        ],
+        "caseIds": [
+          "v6663-closure"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "artifact.bridge_declared_capabilities",
+        "planLine": 958,
+        "required": true,
+        "requiredEvidence": [
+          "production-callsite",
+          "production-behavior"
+        ],
+        "emittedEvidence": [
+          "production-behavior",
+          "production-callsite"
+        ],
+        "assertions": [
+          {
+            "id": "v6663.artifact.bridge_state",
+            "passed": true,
+            "claimId": "artifact.bridge_declared_capabilities",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "src/utils/artifactRuntimeState.ts handleArtifactStateRequest",
+            "caseId": "v6663-closure"
+          },
+          {
+            "id": "v6663.artifact.bridge_isolation",
+            "passed": true,
+            "claimId": "artifact.bridge_declared_capabilities",
+            "evidenceKind": "production-callsite",
+            "sourceRef": "src/components/ArtifactViewer.tsx message host + iframe",
+            "caseId": "v6663-closure"
+          }
+        ],
+        "caseIds": [
+          "v6663-closure"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "artifact.runtime_state_persistence",
+        "planLine": 962,
+        "required": true,
+        "requiredEvidence": [
+          "production-callsite",
+          "production-behavior",
+          "artifact"
+        ],
+        "emittedEvidence": [
+          "artifact",
+          "production-callsite",
+          "production-behavior"
+        ],
+        "assertions": [
+          {
+            "id": "v6663.artifact.state_artifact",
+            "passed": true,
+            "claimId": "artifact.runtime_state_persistence",
+            "evidenceKind": "artifact",
+            "sourceRef": "IndexedDB artifact-runtime:counter:r1",
+            "caseId": "v6663-closure"
+          },
+          {
+            "id": "v6663.state.callsite",
+            "passed": true,
+            "claimId": "artifact.runtime_state_persistence",
+            "evidenceKind": "production-callsite",
+            "sourceRef": "src/utils/artifactRuntimeState.ts IDB authority",
+            "caseId": "v6663-closure"
+          },
+          {
+            "id": "v6663.state.behavior",
+            "passed": true,
+            "claimId": "artifact.runtime_state_persistence",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "src/utils/artifactRuntimeState.ts revision key",
+            "caseId": "v6663-closure"
+          }
+        ],
+        "caseIds": [
+          "v6663-closure"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "artifact.bridge_fail_closed",
+        "planLine": 966,
+        "required": true,
+        "requiredEvidence": [
+          "production-callsite",
+          "production-behavior"
+        ],
+        "emittedEvidence": [
+          "production-callsite",
+          "production-behavior"
+        ],
+        "assertions": [
+          {
+            "id": "v6663.bridge.fail.callsite",
+            "passed": true,
+            "claimId": "artifact.bridge_fail_closed",
+            "evidenceKind": "production-callsite",
+            "sourceRef": "src/components/ArtifactViewer.tsx source gate",
+            "caseId": "v6663-closure"
+          },
+          {
+            "id": "v6663.bridge.fail.behavior",
+            "passed": true,
+            "claimId": "artifact.bridge_fail_closed",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "src/utils/artifactRuntimeState.ts declaration gate",
+            "caseId": "v6663-closure"
+          }
+        ],
+        "caseIds": [
+          "v6663-closure"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "regression.v6662_closure_suite",
+        "planLine": 970,
+        "required": true,
+        "requiredEvidence": [
+          "production-behavior"
+        ],
+        "emittedEvidence": [],
+        "assertions": [],
+        "caseIds": [],
+        "verdict": "UNPROVEN",
+        "reasons": [
+          "the plan requires production-behavior for this claim and no passed assertion emitted it.",
+          "No assertion anywhere in this run names this claim, so nothing attempted to prove it."
+        ]
+      },
+      {
+        "id": "release.package_hygiene",
+        "planLine": 974,
+        "required": true,
+        "requiredEvidence": [
+          "artifact",
+          "production-behavior"
+        ],
+        "emittedEvidence": [
+          "production-behavior",
+          "artifact"
+        ],
+        "assertions": [
+          {
+            "id": "release.package.excludes_vcs_deps_build_and_workspaces",
+            "passed": true,
+            "claimId": "release.package_hygiene",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "scripts/release-package.mjs",
+            "caseId": "finalization-recovery"
+          },
+          {
+            "id": "release.package.archive_on_disk_contains_no_excluded_path",
+            "passed": true,
+            "claimId": "release.package_hygiene",
+            "evidenceKind": "artifact",
+            "sourceRef": "scripts/release-package.mjs packageRelease → zipCandidateIdentity",
+            "caseId": "finalization-recovery"
+          },
+          {
+            "id": "release.package.ships_the_built_app_and_excludes_it_from_identity",
+            "passed": true,
+            "claimId": "release.package_hygiene",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "scripts/release-package.mjs archiveFileSet + zipCandidateIdentity",
+            "caseId": "finalization-recovery"
+          }
+        ],
+        "caseIds": [
+          "finalization-recovery"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "smoke.tablature_end_to_end",
+        "planLine": 978,
+        "required": true,
+        "resolution": "OWNER_SMOKE",
+        "requiredEvidence": [
+          "production-mount",
+          "production-callsite"
+        ],
+        "emittedEvidence": [
+          "wire-request",
+          "production-mount",
+          "production-callsite"
+        ],
+        "assertions": [
+          {
+            "id": "tablature.payload_routes_each_turn_not_just_the_model_capability",
+            "passed": true,
+            "claimId": "smoke.tablature_end_to_end",
+            "evidenceKind": "wire-request",
+            "sourceRef": "src/utils/hub.ts routeTasksForTurnPayload + runHubWorkerTurn payload guard",
+            "caseId": "audio-gptaudio"
+          },
+          {
+            "id": "smoke.tablature.surface_mount",
+            "passed": true,
+            "claimId": "smoke.tablature_end_to_end",
+            "evidenceKind": "production-mount",
+            "sourceRef": "HubWorkspace AudioClipSource",
+            "caseId": "hub-lifecycle"
+          },
+          {
+            "id": "smoke.tablature.production_callsite",
+            "passed": true,
+            "claimId": "smoke.tablature_end_to_end",
+            "evidenceKind": "production-callsite",
+            "sourceRef": "HubWorkspace audio source → planJob",
+            "caseId": "hub-lifecycle"
+          }
+        ],
+        "caseIds": [
+          "audio-gptaudio",
+          "hub-lifecycle"
+        ],
+        "verdict": "OWNER_SMOKE",
+        "reasons": []
+      },
+      {
+        "id": "smoke.selfbuild_end_to_end",
+        "planLine": 983,
+        "required": true,
+        "resolution": "OWNER_SMOKE",
+        "requiredEvidence": [
+          "production-mount",
+          "production-callsite"
+        ],
+        "emittedEvidence": [
+          "production-mount",
+          "production-callsite"
+        ],
+        "assertions": [
+          {
+            "id": "smoke.selfbuild.surface_mount",
+            "passed": true,
+            "claimId": "smoke.selfbuild_end_to_end",
+            "evidenceKind": "production-mount",
+            "sourceRef": "HubWorkspace SourceIntakeCard",
+            "caseId": "hub-lifecycle"
+          },
+          {
+            "id": "smoke.selfbuild.production_callsite",
+            "passed": true,
+            "claimId": "smoke.selfbuild_end_to_end",
+            "evidenceKind": "production-callsite",
+            "sourceRef": "SourceIntakeCard preferredRootId → healStageRoot",
+            "caseId": "hub-lifecycle"
+          }
+        ],
+        "caseIds": [
+          "hub-lifecycle"
+        ],
+        "verdict": "OWNER_SMOKE",
+        "reasons": []
+      },
+      {
+        "id": "smoke.selfheal_end_to_end",
+        "planLine": 988,
+        "required": true,
+        "resolution": "OWNER_SMOKE",
+        "requiredEvidence": [
+          "production-mount",
+          "production-callsite"
+        ],
+        "emittedEvidence": [
+          "production-mount",
+          "production-callsite"
+        ],
+        "assertions": [
+          {
+            "id": "smoke.selfheal.surface_mount",
+            "passed": true,
+            "claimId": "smoke.selfheal_end_to_end",
+            "evidenceKind": "production-mount",
+            "sourceRef": "WorkQueue Repair Bundle",
+            "caseId": "hub-lifecycle"
+          },
+          {
+            "id": "smoke.selfheal.production_callsite",
+            "passed": true,
+            "claimId": "smoke.selfheal_end_to_end",
+            "evidenceKind": "production-callsite",
+            "sourceRef": "WorkQueue → App → Hub repair handoff",
+            "caseId": "hub-lifecycle"
+          }
+        ],
+        "caseIds": [
+          "hub-lifecycle"
+        ],
+        "verdict": "OWNER_SMOKE",
+        "reasons": []
+      },
+      {
+        "id": "tablature.musical_accuracy",
+        "planLine": 993,
+        "required": false,
+        "resolution": "LIVE_CANARY",
+        "requiredEvidence": [],
+        "emittedEvidence": [],
+        "assertions": [],
+        "caseIds": [],
+        "verdict": "LIVE_CANARY",
+        "reasons": []
+      }
+    ],
+    "integrity": []
+  },
+  "claims": [
+    {
+      "id": "version",
+      "title": "package.json and APP_VERSION agree",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "node scripts/check-version.mjs",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "version",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "typecheck",
+      "title": "TypeScript typecheck passes",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm run typecheck",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "typecheck",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "build",
+      "title": "Production build succeeds",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm run build",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "build",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "intake",
+      "title": "Contained source intake, self-heal fixture, original immutable",
+      "verdict": "CONTRADICTED",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm run test:v666",
+          "detail": "exit 1"
+        },
+        {
+          "kind": "command",
+          "ref": "intake",
+          "detail": "exit 1"
+        }
+      ],
+      "stdoutTail": "safe ZIP is accepted with its real file count\nPASS §41: a traversal ZIP is refused before anything is written\nPASS §41: limits refuse oversized archives rather than truncating them\nPASS §41: staging produces a contained copy, a fingerprint, and preview truth\nPASS §4: a source with no test script is NOT offered npm test\nPASS §5: the fixture fails, is repaired inside the copy, and then passes\nPASS §3C: a prepared repository is reusable, identified, and never written\nPASS §41: prepared-repository reuse produces the same contained shape\nPASS §4: the Repository tab no longer carries an Output selector\nPASS §4: the card states containment and offers three ways in\nv6.6.6 checkpoint one: 11 passed, 0 failed. $0 — no provider, no network.\nPASS §22: the grammar is SHARED with Interact, not merely similar\nPASS §22: Projects storage was NOT rewritten\nPASS §23: archive keeps history and leaves the live list\nPASS §24: existing chats migrate idempotently — by needing no migration\nPASS §23: live chats are ordered by recency, so the current one is findable\nPASS §24: a conversation earns a title from its first user turn\nPASS §23: the project list hides archived conversations without losing them\nPASS §23: delete asks, archive does not\nv6.6.6 projects: 8 passed, 0 failed. $0 — no provider, no network.\nPASS §29: the whole file is the canonical default\nPASS §29: selecting a range never modifies the source, and clearing restores it\nPASS §28: bounds are POLICY, not baked into the range type\nPASS §28: a too-short and a too-long selection fail differently, with corrections\nPASS §28: a file shorter than the minimum is accepted whole, not blamed\nPASS §27: edges nudge by keyboard, clamp to the file, and never cross\nPASS §32: the summary names the file AND the range\nPASS §30/§6: materialization goes through Controlled Dependency Access\nPASS §30: an unavailable tool REFUSES rather than silently widening scope\nv6.6.6 audio clip: 9 passed, 0 failed. $0 — no provider, no network.\nPASS §2: an OpenAI-compatible input_audio part becomes native inlineData\nPASS §2: every documented container maps to a real mime type\nPASS §2: an unknown format is DROPPED, never sent under a guessed type\nPASS §7: the audio bytes are present in the real outbound Gemini request\nPASS §8: text-only worker turns are unchanged, and same-role merging still works\nPASS §Audio: merging must not discard a clip attached to a merged turn\nPASS §3: audioInput is registered only for exact proven Hub model pairs\nPASS §5/§10: compatibility resolves before Run, with a crew-card badge\nPASS §6: the payload is the materialized clip, never the original file\nPASS §4: no Interactions, streaming or provider-state machinery was added\nPASS §13.6: the Hub worker route sends only the materialized clip to Gemini\nPASS §13.7: the Hub worker route keeps GPT-Audio-1.5 on Chat Completions\nPASS §13.6: unsupported workers block before the sender is called\nv6.6.6 audio worker delivery: 13 passed, 0 failed. $0 — fetch stubbed; nothing left the machine.\nPASS §34: the bridge normalizes into telemetry v2 — no third schema\nPASS §36: confidence comes from what happened, not from which surface\nPASS §36/§37: silence is history, never a quality signal\nPASS §37: a small amount of real evidence beats a large amount of silence\nPASS §38: quality evidence carries no spend\nPASS §39: a failed generation still costs money, and says so\nPASS §35: outcomes carry references, never payloads\nv6.6.6 telemetry bridge: 7 passed, 0 failed. $0 — no provider, no network.\nPASS projects production mount uses bounded current-chat navigation\nPASS repository intake reaches job.codeJob without mutating output\nPASS CDA policy and bounded acquisition receipt\nPASS production audio source is mounted\nPASS exact Hub audio catalog and structured production message\nPASS Interact, Projects and Roundtable settlement callsites use the existing datastore\nPASS Test Bench controller and UI token contract\nPASS Releases and renderer follow current qualification authority\n",
+      "stderrTail": "cher applies it and runs `tsc -b` (the verify\\n' +\n  '// gate). A role at its ceiling stops. Stop aborts every in-flight turn.\\n' +\n  '//\\n' +\n  '// Money: every turn is estimated before it runs (hubCost.ts, list-price\\n' +\n  '// arithmetic, labelled est.) and recorded after (ledger.ts). The job keeps\\n' +\n  '// both, which is what the Global Ledger compares.\\n' +\n  '\\n' +\n  \"import { idbGet, idbPut } from './idb';\\n\" +\n  \"import { getProjects, setProjects, ensureProjectsLoaded } from './projectStore';\\n\" +\n  \"import type { ProjectArtifact } from './projectChat';\\n\" +\n  \"import { INTERACTIVE_WEB, defaultManifest, encodeManifestNote, interactiveRef, stampArtifactNote, type InteractiveWebManifest } from './interactiveArtifact';\\n\" +\n  \"import { checkInteractiveWeb, checkOddMeterBenchmark, referencedLocalAssets } from './artifactChecks';\\n\" +\n  \"import { classifyHubFailure } from './hubFailure';\\n\" +\n  \"import { readWorkspaceFile, runWorkspaceScript } from './jobWorkspace';\\n\" +\n  \"import { putJobFile, listJobFiles } from './jobFiles';\\n\" +\n  \"import { applyFileWrite, applyV4A, resolveContextFiles, readFileForTool, type ChatProject } from './projectChat';\\n\" +\n  \"import { searchProjectSources } from './projectModel';\\n\" +\n  \"import { searchPreparedProjectSources } from './documentSources';\\n\" +\n  \"import { BUILDER_TOOLS, type Speaker, type SpeakerTools } from './roundtable';\\n\" +\n  \"import { toolsForRequest, WRITE_TOOLS, toolSchema } from './appTools';\\n\" +\n  \"import { runClientTool } from './toolBridge';\\n\" +\n  \"import { recordLedger } from './ledger';\\n\" +\n  \"import { recordOutcome, getExecutions } from './telemetry';\\n\" +\n  \"import { logWork } from './workLog';\\n\" +\n  \"import { requestAttention, clearAttention } from './attention';\\n\" +\n  \"import { compactRunTier, setMemoryAuthority, promoteEntryManually, runMemoryCommand, resolveScope, USER_AUTHORITIES, type MemoryAuthority } from './memoryTool';\\n\" +\n  \"import { resolveProductionRequest } from './modelContract';\\n"
+    },
+    {
+      "id": "hub-durability",
+      "title": "Build Crew continuity and checkpoint durability",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm run test:v6642",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "hub-durability",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "self-heal-core",
+      "title": "Contained self-heal core (real execution)",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm run test:v6631",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "self-heal-core",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "interact-durability",
+      "title": "Sibling conversations, reload isolation, delete, mode isolation",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm run test:v665-interact",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "interact-durability",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "interact-nav",
+      "title": "Interact navigation grammar and ticket policy",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm run test:v6653",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "interact-nav",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "projects",
+      "title": "Projects share the Interact conversation grammar without a second store",
+      "verdict": "CONTRADICTED",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm run test:v666",
+          "detail": "exit 1"
+        },
+        {
+          "kind": "command",
+          "ref": "projects",
+          "detail": "exit 1"
+        }
+      ],
+      "stdoutTail": "safe ZIP is accepted with its real file count\nPASS §41: a traversal ZIP is refused before anything is written\nPASS §41: limits refuse oversized archives rather than truncating them\nPASS §41: staging produces a contained copy, a fingerprint, and preview truth\nPASS §4: a source with no test script is NOT offered npm test\nPASS §5: the fixture fails, is repaired inside the copy, and then passes\nPASS §3C: a prepared repository is reusable, identified, and never written\nPASS §41: prepared-repository reuse produces the same contained shape\nPASS §4: the Repository tab no longer carries an Output selector\nPASS §4: the card states containment and offers three ways in\nv6.6.6 checkpoint one: 11 passed, 0 failed. $0 — no provider, no network.\nPASS §22: the grammar is SHARED with Interact, not merely similar\nPASS §22: Projects storage was NOT rewritten\nPASS §23: archive keeps history and leaves the live list\nPASS §24: existing chats migrate idempotently — by needing no migration\nPASS §23: live chats are ordered by recency, so the current one is findable\nPASS §24: a conversation earns a title from its first user turn\nPASS §23: the project list hides archived conversations without losing them\nPASS §23: delete asks, archive does not\nv6.6.6 projects: 8 passed, 0 failed. $0 — no provider, no network.\nPASS §29: the whole file is the canonical default\nPASS §29: selecting a range never modifies the source, and clearing restores it\nPASS §28: bounds are POLICY, not baked into the range type\nPASS §28: a too-short and a too-long selection fail differently, with corrections\nPASS §28: a file shorter than the minimum is accepted whole, not blamed\nPASS §27: edges nudge by keyboard, clamp to the file, and never cross\nPASS §32: the summary names the file AND the range\nPASS §30/§6: materialization goes through Controlled Dependency Access\nPASS §30: an unavailable tool REFUSES rather than silently widening scope\nv6.6.6 audio clip: 9 passed, 0 failed. $0 — no provider, no network.\nPASS §2: an OpenAI-compatible input_audio part becomes native inlineData\nPASS §2: every documented container maps to a real mime type\nPASS §2: an unknown format is DROPPED, never sent under a guessed type\nPASS §7: the audio bytes are present in the real outbound Gemini request\nPASS §8: text-only worker turns are unchanged, and same-role merging still works\nPASS §Audio: merging must not discard a clip attached to a merged turn\nPASS §3: audioInput is registered only for exact proven Hub model pairs\nPASS §5/§10: compatibility resolves before Run, with a crew-card badge\nPASS §6: the payload is the materialized clip, never the original file\nPASS §4: no Interactions, streaming or provider-state machinery was added\nPASS §13.6: the Hub worker route sends only the materialized clip to Gemini\nPASS §13.7: the Hub worker route keeps GPT-Audio-1.5 on Chat Completions\nPASS §13.6: unsupported workers block before the sender is called\nv6.6.6 audio worker delivery: 13 passed, 0 failed. $0 — fetch stubbed; nothing left the machine.\nPASS §34: the bridge normalizes into telemetry v2 — no third schema\nPASS §36: confidence comes from what happened, not from which surface\nPASS §36/§37: silence is history, never a quality signal\nPASS §37: a small amount of real evidence beats a large amount of silence\nPASS §38: quality evidence carries no spend\nPASS §39: a failed generation still costs money, and says so\nPASS §35: outcomes carry references, never payloads\nv6.6.6 telemetry bridge: 7 passed, 0 failed. $0 — no provider, no network.\nPASS projects production mount uses bounded current-chat navigation\nPASS repository intake reaches job.codeJob without mutating output\nPASS CDA policy and bounded acquisition receipt\nPASS production audio source is mounted\nPASS exact Hub audio catalog and structured production message\nPASS Interact, Projects and Roundtable settlement callsites use the existing datastore\nPASS Test Bench controller and UI token contract\nPASS Releases and renderer follow current qualification authority\n",
+      "stderrTail": "cher applies it and runs `tsc -b` (the verify\\n' +\n  '// gate). A role at its ceiling stops. Stop aborts every in-flight turn.\\n' +\n  '//\\n' +\n  '// Money: every turn is estimated before it runs (hubCost.ts, list-price\\n' +\n  '// arithmetic, labelled est.) and recorded after (ledger.ts). The job keeps\\n' +\n  '// both, which is what the Global Ledger compares.\\n' +\n  '\\n' +\n  \"import { idbGet, idbPut } from './idb';\\n\" +\n  \"import { getProjects, setProjects, ensureProjectsLoaded } from './projectStore';\\n\" +\n  \"import type { ProjectArtifact } from './projectChat';\\n\" +\n  \"import { INTERACTIVE_WEB, defaultManifest, encodeManifestNote, interactiveRef, stampArtifactNote, type InteractiveWebManifest } from './interactiveArtifact';\\n\" +\n  \"import { checkInteractiveWeb, checkOddMeterBenchmark, referencedLocalAssets } from './artifactChecks';\\n\" +\n  \"import { classifyHubFailure } from './hubFailure';\\n\" +\n  \"import { readWorkspaceFile, runWorkspaceScript } from './jobWorkspace';\\n\" +\n  \"import { putJobFile, listJobFiles } from './jobFiles';\\n\" +\n  \"import { applyFileWrite, applyV4A, resolveContextFiles, readFileForTool, type ChatProject } from './projectChat';\\n\" +\n  \"import { searchProjectSources } from './projectModel';\\n\" +\n  \"import { searchPreparedProjectSources } from './documentSources';\\n\" +\n  \"import { BUILDER_TOOLS, type Speaker, type SpeakerTools } from './roundtable';\\n\" +\n  \"import { toolsForRequest, WRITE_TOOLS, toolSchema } from './appTools';\\n\" +\n  \"import { runClientTool } from './toolBridge';\\n\" +\n  \"import { recordLedger } from './ledger';\\n\" +\n  \"import { recordOutcome, getExecutions } from './telemetry';\\n\" +\n  \"import { logWork } from './workLog';\\n\" +\n  \"import { requestAttention, clearAttention } from './attention';\\n\" +\n  \"import { compactRunTier, setMemoryAuthority, promoteEntryManually, runMemoryCommand, resolveScope, USER_AUTHORITIES, type MemoryAuthority } from './memoryTool';\\n\" +\n  \"import { resolveProductionRequest } from './modelContract';\\n"
+    },
+    {
+      "id": "projects-nav",
+      "title": "Projects navigation behaves: select, create, rename, archive, delete",
+      "verdict": "CONTRADICTED",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm run test:v666",
+          "detail": "exit 1"
+        },
+        {
+          "kind": "command",
+          "ref": "projects-nav",
+          "detail": "exit 1"
+        }
+      ],
+      "stdoutTail": "safe ZIP is accepted with its real file count\nPASS §41: a traversal ZIP is refused before anything is written\nPASS §41: limits refuse oversized archives rather than truncating them\nPASS §41: staging produces a contained copy, a fingerprint, and preview truth\nPASS §4: a source with no test script is NOT offered npm test\nPASS §5: the fixture fails, is repaired inside the copy, and then passes\nPASS §3C: a prepared repository is reusable, identified, and never written\nPASS §41: prepared-repository reuse produces the same contained shape\nPASS §4: the Repository tab no longer carries an Output selector\nPASS §4: the card states containment and offers three ways in\nv6.6.6 checkpoint one: 11 passed, 0 failed. $0 — no provider, no network.\nPASS §22: the grammar is SHARED with Interact, not merely similar\nPASS §22: Projects storage was NOT rewritten\nPASS §23: archive keeps history and leaves the live list\nPASS §24: existing chats migrate idempotently — by needing no migration\nPASS §23: live chats are ordered by recency, so the current one is findable\nPASS §24: a conversation earns a title from its first user turn\nPASS §23: the project list hides archived conversations without losing them\nPASS §23: delete asks, archive does not\nv6.6.6 projects: 8 passed, 0 failed. $0 — no provider, no network.\nPASS §29: the whole file is the canonical default\nPASS §29: selecting a range never modifies the source, and clearing restores it\nPASS §28: bounds are POLICY, not baked into the range type\nPASS §28: a too-short and a too-long selection fail differently, with corrections\nPASS §28: a file shorter than the minimum is accepted whole, not blamed\nPASS §27: edges nudge by keyboard, clamp to the file, and never cross\nPASS §32: the summary names the file AND the range\nPASS §30/§6: materialization goes through Controlled Dependency Access\nPASS §30: an unavailable tool REFUSES rather than silently widening scope\nv6.6.6 audio clip: 9 passed, 0 failed. $0 — no provider, no network.\nPASS §2: an OpenAI-compatible input_audio part becomes native inlineData\nPASS §2: every documented container maps to a real mime type\nPASS §2: an unknown format is DROPPED, never sent under a guessed type\nPASS §7: the audio bytes are present in the real outbound Gemini request\nPASS §8: text-only worker turns are unchanged, and same-role merging still works\nPASS §Audio: merging must not discard a clip attached to a merged turn\nPASS §3: audioInput is registered only for exact proven Hub model pairs\nPASS §5/§10: compatibility resolves before Run, with a crew-card badge\nPASS §6: the payload is the materialized clip, never the original file\nPASS §4: no Interactions, streaming or provider-state machinery was added\nPASS §13.6: the Hub worker route sends only the materialized clip to Gemini\nPASS §13.7: the Hub worker route keeps GPT-Audio-1.5 on Chat Completions\nPASS §13.6: unsupported workers block before the sender is called\nv6.6.6 audio worker delivery: 13 passed, 0 failed. $0 — fetch stubbed; nothing left the machine.\nPASS §34: the bridge normalizes into telemetry v2 — no third schema\nPASS §36: confidence comes from what happened, not from which surface\nPASS §36/§37: silence is history, never a quality signal\nPASS §37: a small amount of real evidence beats a large amount of silence\nPASS §38: quality evidence carries no spend\nPASS §39: a failed generation still costs money, and says so\nPASS §35: outcomes carry references, never payloads\nv6.6.6 telemetry bridge: 7 passed, 0 failed. $0 — no provider, no network.\nPASS projects production mount uses bounded current-chat navigation\nPASS repository intake reaches job.codeJob without mutating output\nPASS CDA policy and bounded acquisition receipt\nPASS production audio source is mounted\nPASS exact Hub audio catalog and structured production message\nPASS Interact, Projects and Roundtable settlement callsites use the existing datastore\nPASS Test Bench controller and UI token contract\nPASS Releases and renderer follow current qualification authority\n",
+      "stderrTail": "cher applies it and runs `tsc -b` (the verify\\n' +\n  '// gate). A role at its ceiling stops. Stop aborts every in-flight turn.\\n' +\n  '//\\n' +\n  '// Money: every turn is estimated before it runs (hubCost.ts, list-price\\n' +\n  '// arithmetic, labelled est.) and recorded after (ledger.ts). The job keeps\\n' +\n  '// both, which is what the Global Ledger compares.\\n' +\n  '\\n' +\n  \"import { idbGet, idbPut } from './idb';\\n\" +\n  \"import { getProjects, setProjects, ensureProjectsLoaded } from './projectStore';\\n\" +\n  \"import type { ProjectArtifact } from './projectChat';\\n\" +\n  \"import { INTERACTIVE_WEB, defaultManifest, encodeManifestNote, interactiveRef, stampArtifactNote, type InteractiveWebManifest } from './interactiveArtifact';\\n\" +\n  \"import { checkInteractiveWeb, checkOddMeterBenchmark, referencedLocalAssets } from './artifactChecks';\\n\" +\n  \"import { classifyHubFailure } from './hubFailure';\\n\" +\n  \"import { readWorkspaceFile, runWorkspaceScript } from './jobWorkspace';\\n\" +\n  \"import { putJobFile, listJobFiles } from './jobFiles';\\n\" +\n  \"import { applyFileWrite, applyV4A, resolveContextFiles, readFileForTool, type ChatProject } from './projectChat';\\n\" +\n  \"import { searchProjectSources } from './projectModel';\\n\" +\n  \"import { searchPreparedProjectSources } from './documentSources';\\n\" +\n  \"import { BUILDER_TOOLS, type Speaker, type SpeakerTools } from './roundtable';\\n\" +\n  \"import { toolsForRequest, WRITE_TOOLS, toolSchema } from './appTools';\\n\" +\n  \"import { runClientTool } from './toolBridge';\\n\" +\n  \"import { recordLedger } from './ledger';\\n\" +\n  \"import { recordOutcome, getExecutions } from './telemetry';\\n\" +\n  \"import { logWork } from './workLog';\\n\" +\n  \"import { requestAttention, clearAttention } from './attention';\\n\" +\n  \"import { compactRunTier, setMemoryAuthority, promoteEntryManually, runMemoryCommand, resolveScope, USER_AUTHORITIES, type MemoryAuthority } from './memoryTool';\\n\" +\n  \"import { resolveProductionRequest } from './modelContract';\\n"
+    },
+    {
+      "id": "audio",
+      "title": "Audio Clip Source: range model, provenance, contained materialization",
+      "verdict": "CONTRADICTED",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm run test:v666",
+          "detail": "exit 1"
+        },
+        {
+          "kind": "command",
+          "ref": "audio",
+          "detail": "exit 1"
+        }
+      ],
+      "stdoutTail": "safe ZIP is accepted with its real file count\nPASS §41: a traversal ZIP is refused before anything is written\nPASS §41: limits refuse oversized archives rather than truncating them\nPASS §41: staging produces a contained copy, a fingerprint, and preview truth\nPASS §4: a source with no test script is NOT offered npm test\nPASS §5: the fixture fails, is repaired inside the copy, and then passes\nPASS §3C: a prepared repository is reusable, identified, and never written\nPASS §41: prepared-repository reuse produces the same contained shape\nPASS §4: the Repository tab no longer carries an Output selector\nPASS §4: the card states containment and offers three ways in\nv6.6.6 checkpoint one: 11 passed, 0 failed. $0 — no provider, no network.\nPASS §22: the grammar is SHARED with Interact, not merely similar\nPASS §22: Projects storage was NOT rewritten\nPASS §23: archive keeps history and leaves the live list\nPASS §24: existing chats migrate idempotently — by needing no migration\nPASS §23: live chats are ordered by recency, so the current one is findable\nPASS §24: a conversation earns a title from its first user turn\nPASS §23: the project list hides archived conversations without losing them\nPASS §23: delete asks, archive does not\nv6.6.6 projects: 8 passed, 0 failed. $0 — no provider, no network.\nPASS §29: the whole file is the canonical default\nPASS §29: selecting a range never modifies the source, and clearing restores it\nPASS §28: bounds are POLICY, not baked into the range type\nPASS §28: a too-short and a too-long selection fail differently, with corrections\nPASS §28: a file shorter than the minimum is accepted whole, not blamed\nPASS §27: edges nudge by keyboard, clamp to the file, and never cross\nPASS §32: the summary names the file AND the range\nPASS §30/§6: materialization goes through Controlled Dependency Access\nPASS §30: an unavailable tool REFUSES rather than silently widening scope\nv6.6.6 audio clip: 9 passed, 0 failed. $0 — no provider, no network.\nPASS §2: an OpenAI-compatible input_audio part becomes native inlineData\nPASS §2: every documented container maps to a real mime type\nPASS §2: an unknown format is DROPPED, never sent under a guessed type\nPASS §7: the audio bytes are present in the real outbound Gemini request\nPASS §8: text-only worker turns are unchanged, and same-role merging still works\nPASS §Audio: merging must not discard a clip attached to a merged turn\nPASS §3: audioInput is registered only for exact proven Hub model pairs\nPASS §5/§10: compatibility resolves before Run, with a crew-card badge\nPASS §6: the payload is the materialized clip, never the original file\nPASS §4: no Interactions, streaming or provider-state machinery was added\nPASS §13.6: the Hub worker route sends only the materialized clip to Gemini\nPASS §13.7: the Hub worker route keeps GPT-Audio-1.5 on Chat Completions\nPASS §13.6: unsupported workers block before the sender is called\nv6.6.6 audio worker delivery: 13 passed, 0 failed. $0 — fetch stubbed; nothing left the machine.\nPASS §34: the bridge normalizes into telemetry v2 — no third schema\nPASS §36: confidence comes from what happened, not from which surface\nPASS §36/§37: silence is history, never a quality signal\nPASS §37: a small amount of real evidence beats a large amount of silence\nPASS §38: quality evidence carries no spend\nPASS §39: a failed generation still costs money, and says so\nPASS §35: outcomes carry references, never payloads\nv6.6.6 telemetry bridge: 7 passed, 0 failed. $0 — no provider, no network.\nPASS projects production mount uses bounded current-chat navigation\nPASS repository intake reaches job.codeJob without mutating output\nPASS CDA policy and bounded acquisition receipt\nPASS production audio source is mounted\nPASS exact Hub audio catalog and structured production message\nPASS Interact, Projects and Roundtable settlement callsites use the existing datastore\nPASS Test Bench controller and UI token contract\nPASS Releases and renderer follow current qualification authority\n",
+      "stderrTail": "cher applies it and runs `tsc -b` (the verify\\n' +\n  '// gate). A role at its ceiling stops. Stop aborts every in-flight turn.\\n' +\n  '//\\n' +\n  '// Money: every turn is estimated before it runs (hubCost.ts, list-price\\n' +\n  '// arithmetic, labelled est.) and recorded after (ledger.ts). The job keeps\\n' +\n  '// both, which is what the Global Ledger compares.\\n' +\n  '\\n' +\n  \"import { idbGet, idbPut } from './idb';\\n\" +\n  \"import { getProjects, setProjects, ensureProjectsLoaded } from './projectStore';\\n\" +\n  \"import type { ProjectArtifact } from './projectChat';\\n\" +\n  \"import { INTERACTIVE_WEB, defaultManifest, encodeManifestNote, interactiveRef, stampArtifactNote, type InteractiveWebManifest } from './interactiveArtifact';\\n\" +\n  \"import { checkInteractiveWeb, checkOddMeterBenchmark, referencedLocalAssets } from './artifactChecks';\\n\" +\n  \"import { classifyHubFailure } from './hubFailure';\\n\" +\n  \"import { readWorkspaceFile, runWorkspaceScript } from './jobWorkspace';\\n\" +\n  \"import { putJobFile, listJobFiles } from './jobFiles';\\n\" +\n  \"import { applyFileWrite, applyV4A, resolveContextFiles, readFileForTool, type ChatProject } from './projectChat';\\n\" +\n  \"import { searchProjectSources } from './projectModel';\\n\" +\n  \"import { searchPreparedProjectSources } from './documentSources';\\n\" +\n  \"import { BUILDER_TOOLS, type Speaker, type SpeakerTools } from './roundtable';\\n\" +\n  \"import { toolsForRequest, WRITE_TOOLS, toolSchema } from './appTools';\\n\" +\n  \"import { runClientTool } from './toolBridge';\\n\" +\n  \"import { recordLedger } from './ledger';\\n\" +\n  \"import { recordOutcome, getExecutions } from './telemetry';\\n\" +\n  \"import { logWork } from './workLog';\\n\" +\n  \"import { requestAttention, clearAttention } from './attention';\\n\" +\n  \"import { compactRunTier, setMemoryAuthority, promoteEntryManually, runMemoryCommand, resolveScope, USER_AUTHORITIES, type MemoryAuthority } from './memoryTool';\\n\" +\n  \"import { resolveProductionRequest } from './modelContract';\\n"
+    },
+    {
+      "id": "audio-wire",
+      "title": "Audio clip bytes reach the real outbound Gemini worker request",
+      "verdict": "CONTRADICTED",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm run test:v666",
+          "detail": "exit 1"
+        },
+        {
+          "kind": "command",
+          "ref": "audio-wire",
+          "detail": "exit 1"
+        }
+      ],
+      "stdoutTail": "safe ZIP is accepted with its real file count\nPASS §41: a traversal ZIP is refused before anything is written\nPASS §41: limits refuse oversized archives rather than truncating them\nPASS §41: staging produces a contained copy, a fingerprint, and preview truth\nPASS §4: a source with no test script is NOT offered npm test\nPASS §5: the fixture fails, is repaired inside the copy, and then passes\nPASS §3C: a prepared repository is reusable, identified, and never written\nPASS §41: prepared-repository reuse produces the same contained shape\nPASS §4: the Repository tab no longer carries an Output selector\nPASS §4: the card states containment and offers three ways in\nv6.6.6 checkpoint one: 11 passed, 0 failed. $0 — no provider, no network.\nPASS §22: the grammar is SHARED with Interact, not merely similar\nPASS §22: Projects storage was NOT rewritten\nPASS §23: archive keeps history and leaves the live list\nPASS §24: existing chats migrate idempotently — by needing no migration\nPASS §23: live chats are ordered by recency, so the current one is findable\nPASS §24: a conversation earns a title from its first user turn\nPASS §23: the project list hides archived conversations without losing them\nPASS §23: delete asks, archive does not\nv6.6.6 projects: 8 passed, 0 failed. $0 — no provider, no network.\nPASS §29: the whole file is the canonical default\nPASS §29: selecting a range never modifies the source, and clearing restores it\nPASS §28: bounds are POLICY, not baked into the range type\nPASS §28: a too-short and a too-long selection fail differently, with corrections\nPASS §28: a file shorter than the minimum is accepted whole, not blamed\nPASS §27: edges nudge by keyboard, clamp to the file, and never cross\nPASS §32: the summary names the file AND the range\nPASS §30/§6: materialization goes through Controlled Dependency Access\nPASS §30: an unavailable tool REFUSES rather than silently widening scope\nv6.6.6 audio clip: 9 passed, 0 failed. $0 — no provider, no network.\nPASS §2: an OpenAI-compatible input_audio part becomes native inlineData\nPASS §2: every documented container maps to a real mime type\nPASS §2: an unknown format is DROPPED, never sent under a guessed type\nPASS §7: the audio bytes are present in the real outbound Gemini request\nPASS §8: text-only worker turns are unchanged, and same-role merging still works\nPASS §Audio: merging must not discard a clip attached to a merged turn\nPASS §3: audioInput is registered only for exact proven Hub model pairs\nPASS §5/§10: compatibility resolves before Run, with a crew-card badge\nPASS §6: the payload is the materialized clip, never the original file\nPASS §4: no Interactions, streaming or provider-state machinery was added\nPASS §13.6: the Hub worker route sends only the materialized clip to Gemini\nPASS §13.7: the Hub worker route keeps GPT-Audio-1.5 on Chat Completions\nPASS §13.6: unsupported workers block before the sender is called\nv6.6.6 audio worker delivery: 13 passed, 0 failed. $0 — fetch stubbed; nothing left the machine.\nPASS §34: the bridge normalizes into telemetry v2 — no third schema\nPASS §36: confidence comes from what happened, not from which surface\nPASS §36/§37: silence is history, never a quality signal\nPASS §37: a small amount of real evidence beats a large amount of silence\nPASS §38: quality evidence carries no spend\nPASS §39: a failed generation still costs money, and says so\nPASS §35: outcomes carry references, never payloads\nv6.6.6 telemetry bridge: 7 passed, 0 failed. $0 — no provider, no network.\nPASS projects production mount uses bounded current-chat navigation\nPASS repository intake reaches job.codeJob without mutating output\nPASS CDA policy and bounded acquisition receipt\nPASS production audio source is mounted\nPASS exact Hub audio catalog and structured production message\nPASS Interact, Projects and Roundtable settlement callsites use the existing datastore\nPASS Test Bench controller and UI token contract\nPASS Releases and renderer follow current qualification authority\n",
+      "stderrTail": "cher applies it and runs `tsc -b` (the verify\\n' +\n  '// gate). A role at its ceiling stops. Stop aborts every in-flight turn.\\n' +\n  '//\\n' +\n  '// Money: every turn is estimated before it runs (hubCost.ts, list-price\\n' +\n  '// arithmetic, labelled est.) and recorded after (ledger.ts). The job keeps\\n' +\n  '// both, which is what the Global Ledger compares.\\n' +\n  '\\n' +\n  \"import { idbGet, idbPut } from './idb';\\n\" +\n  \"import { getProjects, setProjects, ensureProjectsLoaded } from './projectStore';\\n\" +\n  \"import type { ProjectArtifact } from './projectChat';\\n\" +\n  \"import { INTERACTIVE_WEB, defaultManifest, encodeManifestNote, interactiveRef, stampArtifactNote, type InteractiveWebManifest } from './interactiveArtifact';\\n\" +\n  \"import { checkInteractiveWeb, checkOddMeterBenchmark, referencedLocalAssets } from './artifactChecks';\\n\" +\n  \"import { classifyHubFailure } from './hubFailure';\\n\" +\n  \"import { readWorkspaceFile, runWorkspaceScript } from './jobWorkspace';\\n\" +\n  \"import { putJobFile, listJobFiles } from './jobFiles';\\n\" +\n  \"import { applyFileWrite, applyV4A, resolveContextFiles, readFileForTool, type ChatProject } from './projectChat';\\n\" +\n  \"import { searchProjectSources } from './projectModel';\\n\" +\n  \"import { searchPreparedProjectSources } from './documentSources';\\n\" +\n  \"import { BUILDER_TOOLS, type Speaker, type SpeakerTools } from './roundtable';\\n\" +\n  \"import { toolsForRequest, WRITE_TOOLS, toolSchema } from './appTools';\\n\" +\n  \"import { runClientTool } from './toolBridge';\\n\" +\n  \"import { recordLedger } from './ledger';\\n\" +\n  \"import { recordOutcome, getExecutions } from './telemetry';\\n\" +\n  \"import { logWork } from './workLog';\\n\" +\n  \"import { requestAttention, clearAttention } from './attention';\\n\" +\n  \"import { compactRunTier, setMemoryAuthority, promoteEntryManually, runMemoryCommand, resolveScope, USER_AUTHORITIES, type MemoryAuthority } from './memoryTool';\\n\" +\n  \"import { resolveProductionRequest } from './modelContract';\\n"
+    },
+    {
+      "id": "telemetry",
+      "title": "Cross-space outcome telemetry normalized into the existing schema",
+      "verdict": "CONTRADICTED",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm run test:v666",
+          "detail": "exit 1"
+        },
+        {
+          "kind": "command",
+          "ref": "telemetry",
+          "detail": "exit 1"
+        }
+      ],
+      "stdoutTail": "safe ZIP is accepted with its real file count\nPASS §41: a traversal ZIP is refused before anything is written\nPASS §41: limits refuse oversized archives rather than truncating them\nPASS §41: staging produces a contained copy, a fingerprint, and preview truth\nPASS §4: a source with no test script is NOT offered npm test\nPASS §5: the fixture fails, is repaired inside the copy, and then passes\nPASS §3C: a prepared repository is reusable, identified, and never written\nPASS §41: prepared-repository reuse produces the same contained shape\nPASS §4: the Repository tab no longer carries an Output selector\nPASS §4: the card states containment and offers three ways in\nv6.6.6 checkpoint one: 11 passed, 0 failed. $0 — no provider, no network.\nPASS §22: the grammar is SHARED with Interact, not merely similar\nPASS §22: Projects storage was NOT rewritten\nPASS §23: archive keeps history and leaves the live list\nPASS §24: existing chats migrate idempotently — by needing no migration\nPASS §23: live chats are ordered by recency, so the current one is findable\nPASS §24: a conversation earns a title from its first user turn\nPASS §23: the project list hides archived conversations without losing them\nPASS §23: delete asks, archive does not\nv6.6.6 projects: 8 passed, 0 failed. $0 — no provider, no network.\nPASS §29: the whole file is the canonical default\nPASS §29: selecting a range never modifies the source, and clearing restores it\nPASS §28: bounds are POLICY, not baked into the range type\nPASS §28: a too-short and a too-long selection fail differently, with corrections\nPASS §28: a file shorter than the minimum is accepted whole, not blamed\nPASS §27: edges nudge by keyboard, clamp to the file, and never cross\nPASS §32: the summary names the file AND the range\nPASS §30/§6: materialization goes through Controlled Dependency Access\nPASS §30: an unavailable tool REFUSES rather than silently widening scope\nv6.6.6 audio clip: 9 passed, 0 failed. $0 — no provider, no network.\nPASS §2: an OpenAI-compatible input_audio part becomes native inlineData\nPASS §2: every documented container maps to a real mime type\nPASS §2: an unknown format is DROPPED, never sent under a guessed type\nPASS §7: the audio bytes are present in the real outbound Gemini request\nPASS §8: text-only worker turns are unchanged, and same-role merging still works\nPASS §Audio: merging must not discard a clip attached to a merged turn\nPASS §3: audioInput is registered only for exact proven Hub model pairs\nPASS §5/§10: compatibility resolves before Run, with a crew-card badge\nPASS §6: the payload is the materialized clip, never the original file\nPASS §4: no Interactions, streaming or provider-state machinery was added\nPASS §13.6: the Hub worker route sends only the materialized clip to Gemini\nPASS §13.7: the Hub worker route keeps GPT-Audio-1.5 on Chat Completions\nPASS §13.6: unsupported workers block before the sender is called\nv6.6.6 audio worker delivery: 13 passed, 0 failed. $0 — fetch stubbed; nothing left the machine.\nPASS §34: the bridge normalizes into telemetry v2 — no third schema\nPASS §36: confidence comes from what happened, not from which surface\nPASS §36/§37: silence is history, never a quality signal\nPASS §37: a small amount of real evidence beats a large amount of silence\nPASS §38: quality evidence carries no spend\nPASS §39: a failed generation still costs money, and says so\nPASS §35: outcomes carry references, never payloads\nv6.6.6 telemetry bridge: 7 passed, 0 failed. $0 — no provider, no network.\nPASS projects production mount uses bounded current-chat navigation\nPASS repository intake reaches job.codeJob without mutating output\nPASS CDA policy and bounded acquisition receipt\nPASS production audio source is mounted\nPASS exact Hub audio catalog and structured production message\nPASS Interact, Projects and Roundtable settlement callsites use the existing datastore\nPASS Test Bench controller and UI token contract\nPASS Releases and renderer follow current qualification authority\n",
+      "stderrTail": "cher applies it and runs `tsc -b` (the verify\\n' +\n  '// gate). A role at its ceiling stops. Stop aborts every in-flight turn.\\n' +\n  '//\\n' +\n  '// Money: every turn is estimated before it runs (hubCost.ts, list-price\\n' +\n  '// arithmetic, labelled est.) and recorded after (ledger.ts). The job keeps\\n' +\n  '// both, which is what the Global Ledger compares.\\n' +\n  '\\n' +\n  \"import { idbGet, idbPut } from './idb';\\n\" +\n  \"import { getProjects, setProjects, ensureProjectsLoaded } from './projectStore';\\n\" +\n  \"import type { ProjectArtifact } from './projectChat';\\n\" +\n  \"import { INTERACTIVE_WEB, defaultManifest, encodeManifestNote, interactiveRef, stampArtifactNote, type InteractiveWebManifest } from './interactiveArtifact';\\n\" +\n  \"import { checkInteractiveWeb, checkOddMeterBenchmark, referencedLocalAssets } from './artifactChecks';\\n\" +\n  \"import { classifyHubFailure } from './hubFailure';\\n\" +\n  \"import { readWorkspaceFile, runWorkspaceScript } from './jobWorkspace';\\n\" +\n  \"import { putJobFile, listJobFiles } from './jobFiles';\\n\" +\n  \"import { applyFileWrite, applyV4A, resolveContextFiles, readFileForTool, type ChatProject } from './projectChat';\\n\" +\n  \"import { searchProjectSources } from './projectModel';\\n\" +\n  \"import { searchPreparedProjectSources } from './documentSources';\\n\" +\n  \"import { BUILDER_TOOLS, type Speaker, type SpeakerTools } from './roundtable';\\n\" +\n  \"import { toolsForRequest, WRITE_TOOLS, toolSchema } from './appTools';\\n\" +\n  \"import { runClientTool } from './toolBridge';\\n\" +\n  \"import { recordLedger } from './ledger';\\n\" +\n  \"import { recordOutcome, getExecutions } from './telemetry';\\n\" +\n  \"import { logWork } from './workLog';\\n\" +\n  \"import { requestAttention, clearAttention } from './attention';\\n\" +\n  \"import { compactRunTier, setMemoryAuthority, promoteEntryManually, runMemoryCommand, resolveScope, USER_AUTHORITIES, type MemoryAuthority } from './memoryTool';\\n\" +\n  \"import { resolveProductionRequest } from './modelContract';\\n"
+    },
+    {
+      "id": "wire-truth",
+      "title": "Provider offers vs transport vs UI exposure",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm run test:v665-capabilities",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "wire-truth",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "wire-serialization",
+      "title": "Actual request serialization reaches the wire",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm run test:v665",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "wire-serialization",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "projects-production",
+      "title": "Production Projects workspace mounts bounded conversation navigation",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "node scripts/run-v666-corrective-tests.mjs projects",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "projects-production",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "repo-production",
+      "title": "Repository intake activates a durable contained code job without changing output",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "node scripts/run-v666-corrective-tests.mjs repository",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "repo-production",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "cda-policy",
+      "title": "Controlled Dependency Access policy refuses unsafe acquisition",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "node scripts/run-v666-corrective-tests.mjs cda-policy",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "cda-policy",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "cda-runtime",
+      "title": "Controlled Dependency Access performs only approved bounded acquisition",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "node scripts/run-v666-corrective-tests.mjs cda-runtime",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "cda-runtime",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "audio-source-production",
+      "title": "Mission Control mounts an owner-facing Audio Clip source",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "node scripts/run-v666-corrective-tests.mjs audio-source",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "audio-source-production",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "audio-hub-wire",
+      "title": "Hub sends the scoped clip on proven Gemini and GPT Audio transports",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "node scripts/run-v666-corrective-tests.mjs audio-wire",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "audio-hub-wire",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "telemetry-production",
+      "title": "Interact, Projects, and Roundtable settlements emit normalized outcomes",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "node scripts/run-v666-corrective-tests.mjs telemetry",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "telemetry-production",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "bench-ui",
+      "title": "Test Bench profiles, staged intake, controller, and report use the shared authority",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "node scripts/run-v666-corrective-tests.mjs bench-ui",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "bench-ui",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "ui-contract",
+      "title": "Changed UI obeys token, theme, wrapping, semantics, and production-mount contracts",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "node scripts/run-v666-corrective-tests.mjs ui-contract",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "ui-contract",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "tablature-artifact",
+      "title": "A scoped audio task registers tablature.md with source lineage",
+      "verdict": "CONTRADICTED",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "node scripts/run-v666-corrective-tests.mjs artifact",
+          "detail": "exit 1"
+        },
+        {
+          "kind": "command",
+          "ref": "tablature-artifact",
+          "detail": "exit 1"
+        }
+      ],
+      "stderrTail": "'./jobWorkspace';\\n\" +\n  \"import { putJobFile, listJobFiles } from './jobFiles';\\n\" +\n  \"import { applyFileWrite, applyV4A, resolveContextFiles, readFileForTool, type ChatProject } from './projectChat';\\n\" +\n  \"import { searchProjectSources } from './projectModel';\\n\" +\n  \"import { searchPreparedProjectSources } from './documentSources';\\n\" +\n  \"import { BUILDER_TOOLS, type Speaker, type SpeakerTools } from './roundtable';\\n\" +\n  \"import { toolsForRequest, WRITE_TOOLS, toolSchema } from './appTools';\\n\" +\n  \"import { runClientTool } from './toolBridge';\\n\" +\n  \"import { recordLedger } from './ledger';\\n\" +\n  \"import { recordOutcome, getExecutions } from './telemetry';\\n\" +\n  \"import { logWork } from './workLog';\\n\" +\n  \"import { requestAttention, clearAttention } from './attention';\\n\" +\n  \"import { compactRunTier, setMemoryAuthority, promoteEntryManually, runMemoryCommand, resolveScope, USER_AUTHORITIES, type MemoryAuthority } from './memoryTool';\\n\" +\n  \"import { resolveProductionRequest } from './modelContract';\\n\" +\n  \"import { registryKeyFor } from './providerNames';\\n\" +\n  \"import { estimateTurn, estimateTask, reasoningFactor } from './hubCost';\\n\" +\n  \"import { BudgetExceededError, UnknownPricingBudgetError } from './inferenceBroker';\\n\" +\n  \"import type { SpeakerRunArgs } from '../components/RoundtableWorkspace';\\n\" +\n  \"import { useSyncExternalStore } from 'react';\\n\" +\n  'import {\\n' +\n  '  reviewPolicyOf, explicitReviewPolicy, withReviewPolicy, mayProduceInteractiveArtifact, lineageFileNames,\\n' +\n  '  upstreamFileNames, jobProducedFileNames, declaredProducers, isRepairHelper, repairRootOf, taskIsGated, isCodeChangeProducer,\\n' +\n  '  taskIsSettled, isVerifierTask, parseModelVerdict, effectiveChecks, artifactReviewReadiness, descendantIds,\\n' +\n  '  producerAncestorOf, type ReviewPolicy, type ModelVerdict,\\n' +\n  \"} from './hubLifecycle';\\n\" +\n  \"import { pinArtifactSnapshot, loadArtifactSnapshot } from './artifactSnapshots';\\n\" +\n  'import {\\n' +\n  '  co"
+    },
+    {
+      "id": "release-authority",
+      "title": "Releases and generated summary follow the current promoted manifest",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "node scripts/run-v666-corrective-tests.mjs release-authority",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "release-authority",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "grader-authority",
+      "title": "The frozen build plan is the claim authority and evidence derives from assertions",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm run test:v6661",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "grader-authority",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "planner-contract",
+      "title": "Planner Output Contract: deterministic recovery, schema validation, no hidden paid retry",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm run test:v6661-planner",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "planner-contract",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "build-from-plan",
+      "title": "Build From Plan: frozen plan as planner context, claim→task coverage, Build Input Receipt",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm run test:v6661-bfp",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "build-from-plan",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "bench-loop",
+      "title": "Test Bench: candidate intake, run lifecycle, Send to Hub for Fix, Baseline Candidate",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm run test:v6661-loop",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "bench-loop",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "build-crew",
+      "title": "Build Crew: the master gates recovery behaviour and never rewrites child preferences",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm run test:v6661-buildcrew",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "build-crew",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "standalone-identity",
+      "title": "Standalone is an explicit, durable Hub identity through one shared Project-binding transition",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm run test:v6661-standalone",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "standalone-identity",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "candidate-package",
+      "title": "Candidate package is the self-build product boundary; tasks settling is not Complete",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm run test:v6661-package",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "candidate-package",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "audio-gptaudio",
+      "title": "Audio Clip Source, local decode + contained WAV, exact preflight, GPT-Audio-1.5 catalog/wire/guard, tablature readiness",
+      "verdict": "CONTRADICTED",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm run test:v6661-audio",
+          "detail": "exit 1"
+        },
+        {
+          "kind": "command",
+          "ref": "audio-gptaudio",
+          "detail": "exit 1"
+        }
+      ],
+      "stdoutTail": "\n> locai-studio@6.6.6.3 test:v6661-audio\n> node scripts/run-v6661-audio-tests.mjs\n\nPASS audio.decode.injected_decoder_to_frame_exact_pcm — production-callsite @ src/utils/audioMaterialize.ts decodeToPcm + sliceSamples + encodeWav16\nPASS audio.decode.failure_names_the_missing_capability_and_never_substitutes — artifact @ src/utils/audioMaterialize.ts AudioDecodeError\nPASS audio.contained.provenance_is_complete_and_hashes_are_real — artifact @ src/utils/audioMaterialize.ts materializeClip\nPASS audio.contained.path_exists_only_because_bytes_were_written — production-callsite @ scripts/dev-local.mjs /workspace/audio-materialize + src/components/AudioClipSource.tsx\nPASS audio.contained.non_code_jobs_use_generic_workspace — production-behavior @ scripts/job-workspace.mjs writeWorkspaceBinaryFile + Hub audio job contract\nPASS audio.ui.waveform_transport_handles_and_direct_controls_are_mounted — production-mount @ src/components/AudioClipSource.tsx\nPASS audio.ui.range_changes_invalidate_the_derivative_and_summary_tracks_state — production-behavior @ src/components/AudioClipSource.tsx setRange\nPASS audio.playback.play_selection_seeks_plays_and_stops_at_end — production-behavior @ src/components/AudioClipSource.tsx play/onTime\nPASS audio.policy.30s_to_3m_enforced_by_preflight_not_merely_displayed — production-behavior @ src/utils/audioWorker.ts audioWorkerPreflight + policyForGoal\nPASS audio.preflight.blocks_unsupported_and_unknown_before_fetch — production-behavior @ src/utils/audioWorker.ts audioWorkerPreflight\nPASS audio.preflight.is_wired_before_the_sender_in_runHubWorkerTurn — production-callsite @ src/utils/hub.ts runHubWorkerTurn\nPASS gptaudio.squad.sees_the_same_catalog_as_hub — production-callsite @ src/App.tsx hubCatalogs → withHubOnlyModels; HubAccountPage catalogs={hubCatalogs}\nPASS gptaudio.catalog.capability_truth_is_complete — production-behavior @ src/utils/audioWorker.ts HUB_ONLY_MODELS\nPASS gptaudio.planner.eligibility_derives_from_the_catalog_not_the_family — production-behavior @ src/utils/audioWorker.ts HUB_AUDIO_WORKERS ← HUB_ONLY_MODELS\nPASS gptaudio.exclusions.interact_and_projects_never_see_it — production-callsite @ src/App.tsx collaborationCatalogs consumers\nPASS gptaudio.wire.real_hub_worker_emits_input_audio_with_the_derivative_only — wire-request @ src/utils/hub.ts runHubWorkerTurn → deps.runTurn\nPASS tablature.payload_routes_each_turn_not_just_the_model_capability — wire-request @ src/utils/hub.ts routeTasksForTurnPayload + runHubWorkerTurn payload guard\nPASS gptaudio.wire.assembled_at_the_production_callsite_on_the_existing_sender — production-callsite @ src/utils/hub.ts runHubWorkerTurn firstContent → audioContentPart\nPASS gptaudio.guard.non_chat_completions_route_blocked_before_fetch_zero_requests — production-behavior @ src/utils/audioWorker.ts audioWorkerPreflight(transport) + hub.ts runHubWorkerTurn\nPASS gptaudio.guard.is_a_production_callsite_not_a_test_only_check — production-callsite @ src/utils/hub.ts runHubWorkerTurn transport: route\nPASS tablature.readiness.real_hub_request_sends_derivative_only_with_provenance — wire-request @ src/utils/hub.ts runHubWorkerTurn\nPASS audio.codec.production_decoder_is_the_browser_audiocontext — production-callsite @ src/components/AudioClipSource.tsx browserDecoder\n",
+      "stderrTail": "} from './hubFailure';\\n\" +\n  \"import { readWorkspaceFile, runWorkspaceScript } from './jobWorkspace';\\n\" +\n  \"import { putJobFile, listJobFiles } from './jobFiles';\\n\" +\n  \"import { applyFileWrite, applyV4A, resolveContextFiles, readFileForTool, type ChatProject } from './projectChat';\\n\" +\n  \"import { searchProjectSources } from './projectModel';\\n\" +\n  \"import { searchPreparedProjectSources } from './documentSources';\\n\" +\n  \"import { BUILDER_TOOLS, type Speaker, type SpeakerTools } from './roundtable';\\n\" +\n  \"import { toolsForRequest, WRITE_TOOLS, toolSchema } from './appTools';\\n\" +\n  \"import { runClientTool } from './toolBridge';\\n\" +\n  \"import { recordLedger } from './ledger';\\n\" +\n  \"import { recordOutcome, getExecutions } from './telemetry';\\n\" +\n  \"import { logWork } from './workLog';\\n\" +\n  \"import { requestAttention, clearAttention } from './attention';\\n\" +\n  \"import { compactRunTier, setMemoryAuthority, promoteEntryManually, runMemoryCommand, resolveScope, USER_AUTHORITIES, type MemoryAuthority } from './memoryTool';\\n\" +\n  \"import { resolveProductionRequest } from './modelContract';\\n\" +\n  \"import { registryKeyFor } from './providerNames';\\n\" +\n  \"import { estimateTurn, estimateTask, reasoningFactor } from './hubCost';\\n\" +\n  \"import { BudgetExceededError, UnknownPricingBudgetError } from './inferenceBroker';\\n\" +\n  \"import type { SpeakerRunArgs } from '../components/RoundtableWorkspace';\\n\" +\n  \"import { useSyncExternalStore } from 'react';\\n\" +\n  'import {\\n' +\n  '  reviewPolicyOf, explicitReviewPolicy, withReviewPolicy, mayProduceInteractiveArtifact, lineageFileNames,\\n' +\n  '  upstreamFileNames, jobProducedFileNames, declaredProducers, isRepairHelper, repairRootOf, taskIsGated, isCodeChangeProducer,\\n' +\n  '  taskIsSettled, isVerifierTask, parseModelVerdict, effectiveChecks, artifactReviewReadiness, descendantIds,\\n' +\n  '  producerAncestorOf, type ReviewPolicy, type ModelVerdict,\\n' +\n  \"} from './hubLifecycle';\\n\" +\n  \"import { pinArtifactSnaps"
+    },
+    {
+      "id": "bench-visual-telemetry",
+      "title": "Test Bench visual contract (deterministic half) and three separate telemetry settlement fixtures",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm run test:v6661-benchui",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "bench-visual-telemetry",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "self-build",
+      "title": "Self-build golden fixture: intake → receipt → Build From Plan → contained fix → grader RELEASE → package → original unchanged; same-lineage resume",
+      "verdict": "CONTRADICTED",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm run test:v6661-selfbuild",
+          "detail": "exit 1"
+        },
+        {
+          "kind": "command",
+          "ref": "self-build",
+          "detail": "exit 1"
+        }
+      ],
+      "stdoutTail": "\n> locai-studio@6.6.6.3 test:v6661-selfbuild\n> node scripts/make-selfheal-fixture.mjs && node scripts/run-v6661-selfbuild-tests.mjs\n\ntests/fixtures/LocAI-SelfHeal-Smoke.zip · 6 files · 1527 B\ntests/fixtures/LocAI-SelfHeal-Smoke.zip · 6 files · 1527 B\nPASS selfbuild.chain.intake_plan_receipt_planner_coverage_approval_and_bir — production-behavior @ src/utils/hub.ts planJob + approvePlanRevision, real heal session stage\nPASS selfbuild.chain.contained_edit_failing_check_repair_passing_check — production-behavior @ src/utils/hub.ts runJob → workspace tools → heal verify (real npm test)\nPASS selfbuild.chain.exportzip_sidecar_and_original_hash_unchanged — artifact @ scripts/heal/session.mjs exportZip + hub.ts completeBuildFromPlan\nPASS selfbuild.resume.same_job_same_workspace_same_ledger_after_interruption — production-behavior @ src/utils/hub.ts runJob/resumeTaskWith + buildLedger (existing machinery)\nPASS selfbuild.package.production_route_produced_the_sidecar_artifact — artifact @ contained workspace artifacts/*.package.json\nPASS selfbuild.artifacts.receipt_plan_and_package_exist_on_disk — artifact @ contained workspace artifacts/\nPASS selfbuild.registered_root_is_staged_and_the_original_is_untouched — production-behavior @ src/utils/sourceIntake.ts intakePrepared → healStageRoot → heal/session stage\nPASS selfbuild.registered_root_is_offered_and_repair_does_not_restage_it — production-callsite @ scripts/dev-local.mjs roots[self] + SourceIntakeCard + HubWorkspace repair lineage\nPASS selfbuild.no_hard_coded_repair_engine — production-behavior @ src/utils/*.ts\n",
+      "stderrTail": "npm warn Unknown env config \"http-proxy\". This will stop working in the next major version of npm.\nFAIL selfbuild.chain.grader_reaches_release_from_the_fixtures_own_evidence — selfbuild.product_path: tasks settling is not Complete\n+ actual - expected\n\n+ undefined\n- 'implemented'\n\n\nv6.6.6.1 self-build golden fixture: 1 production assertion failed.\n"
+    },
+    {
+      "id": "releases-authority",
+      "title": "One promoted manifest drives Test Bench, Releases, Markdown and the summary with identical values",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm run test:v6661-releases",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "releases-authority",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "hub-lifecycle",
+      "title": "v6.6.6.2 Gate A/B: lifecycle and button honesty, Standalone owner path through the real Composer",
+      "verdict": "CONTRADICTED",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm run test:v6662",
+          "detail": "exit 1"
+        },
+        {
+          "kind": "command",
+          "ref": "hub-lifecycle",
+          "detail": "exit 1"
+        }
+      ],
+      "stdoutTail": "nted — production-mount @ HubWorkspace Start over + SourceIntakeCard\nPASS presets.navigation_reaches_app_route — production-behavior @ HubWorkspace openSquad → App setPage\nPASS smoke.tablature.surface_mount — production-mount @ HubWorkspace AudioClipSource\nPASS smoke.tablature.production_callsite — production-callsite @ HubWorkspace audio source → planJob\nPASS smoke.selfbuild.surface_mount — production-mount @ HubWorkspace SourceIntakeCard\nPASS smoke.selfbuild.production_callsite — production-callsite @ SourceIntakeCard preferredRootId → healStageRoot\nPASS smoke.selfheal.surface_mount — production-mount @ WorkQueue Repair Bundle\nPASS smoke.selfheal.production_callsite — production-callsite @ WorkQueue → App → Hub repair handoff\n\nv6.6.6.2 Hub lifecycle and Standalone owner path: all production assertions passed. $0 — no provider, no network.\nPASS audio.estimate.duration_and_text_are_separate_semantic_units — production-behavior @ src/utils/requestUsage.ts estimateNormalizedUsage + src/utils/hubCost.ts estimateTask\nPASS audio.estimate.api_and_hub_call_the_normalized_usage_contract — production-callsite @ src/utils/api.ts requestEstimate + src/utils/hubCost.ts estimateUsageTurn\nPASS audio.estimate.base64_transport_bytes_are_zero_text_tokens — production-behavior @ src/utils/requestUsage.ts semanticTextCharacters\nPASS audio.reservation.production_sender_does_not_block_on_encoded_wav_size — wire-request @ src/utils/api.ts requestEstimate → inferenceFetch reserve\nPASS audio.settlement.modality_detail_is_preserved_and_not_double_counted — production-behavior @ src/utils/api.ts OpenAI Chat Completions usage settlement + requestUsage.ts normalizedReportedUsage\nPASS audio.settlement.production_sender_splits_provider_modality_totals — production-callsite @ src/utils/api.ts sendChatMessage usage settlement\nPASS audio.authority.api_and_hub_import_the_same_semantic_estimator — production-callsite @ src/utils/api.ts requestEstimate + src/utils/hubCost.ts estimateUsageTurn\nPASS audio.authority.normalized_contract_prices_identical_semantic_units_once — production-behavior @ src/utils/requestUsage.ts estimateNormalizedUsage\nPASS audio.spend_policy.typed_reservation_refusal_blocks_with_exact_evidence — production-behavior @ src/utils/hub.ts runJob task catch BudgetExceededError\nPASS audio.spend_policy.hub_catches_typed_reservation_refusal_before_recovery — production-callsite @ src/utils/hub.ts runJob task catch\nPASS audio.spend_policy.never_enters_recovery_or_failover — production-behavior @ src/utils/hub.ts spendPolicy early return before classifyHubFailure/applyRecoveryPolicy\nPASS audio.capability.team_chip_uses_the_planner_preflight_authority — production-callsite @ src/components/HubWorkspace.tsx Team → audioCapabilityOf\nPASS audio.capability.team_mounts_truthful_three_state_chip — production-mount @ src/components/HubWorkspace.tsx Team capability chips\n\nv6662-audio-cost: all production assertions passed. $0 — no provider, no network.\nPASS selfbuild.watch.config_ignores_only_locai_runtime_state — production-callsite @ vite.config.ts server.watch.ignored\nPASS selfbuild.watch.real_vite_observes_source_but_not_locai_staging — production-behavior @ vite.config.ts loaded by Vite createServer watcher\n\nv6662 Gate D watcher isolation: all production assertions passed. $0 — no provider, no network.\nPASS selfbuild.source_picker.has_one_registered_root_staging_authority — production-callsite @ src/utils/sourceIntake.ts + SourceIntakeCard.tsx + HubWorkspace.tsx\nPASS selfbuild.immutability.contained_edit_never_changes_registered_root — production-behavior @ scripts/heal/session.mjs stage/tool/diff + src/utils/buildLedger.ts\nPASS selfbuild.immutability.source_manifest_and_ledger_bind_distinct_trees — artifact @ .locai/code-workspaces source.json + base-manifest.json + Build Ledger checkpoint\nPASS selfbuild.zip.validation_identity_and_contained_staging_remain_intact — production-behavior @ scripts/heal/intake.mjs inspectZip/extractZip + session.mjs stage\n",
+      "stderrTail": "npm warn Unknown env config \"http-proxy\". This will stop working in the next major version of npm.\nWarning: KaTeX doesn't work in quirks mode. Make sure your website has a suitable doctype.\nreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer\nAn update to HubWorkspace inside a test was not wrapped in act(...).\n\nWhen testing, code that causes React state updates should be wrapped into act(...):\n\nact(() => {\n  /* fire events that update state */\n});\n/* assert on the output */\n\nThis ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act\nreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer\nreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer\nWarning: KaTeX doesn't work in quirks mode. Make sure your website has a suitable doctype.\nreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer\nFAIL selfbuild.source_picker.stages_self_without_losing_the_draft — selfbuild.registered_root_staging: Cannot read properties of undefined (reading 'props')\nFAIL selfbuild.identity.root_id_reaches_job_and_build_input_receipt — selfbuild.root_identity: Expected values to be strictly equal:\n+ actual - expected\n\n+ undefined\n- 'self'\n\nFAIL selfbuild.identity.receipt_is_the_persisted_root_artifact — selfbuild.root_identity: Cannot read properties of undefined (reading 'preparedRepositoryId')\n\nv6662 Gate D self-build source: 3 production assertions failed.\n"
+    },
+    {
+      "id": "v6663-closure",
+      "title": "v6.6.6.3 execution truth, recovery, planner discipline, artifact authority and Runtime II bridge kernel",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm run test:v6663-closure",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "v6663-closure",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "finalization-recovery",
+      "title": "Recovery: repair handoff binding, durable baseline + promotion, audio CDA fallback, planner audio truth, production package route, release hygiene + shipped fingerprint gate",
+      "verdict": "CONTRADICTED",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm run test:v6661-recovery",
+          "detail": "exit 1"
+        },
+        {
+          "kind": "command",
+          "ref": "finalization-recovery",
+          "detail": "exit 1"
+        }
+      ],
+      "stdoutTail": " src/App.tsx sendBenchRunToHub → HubWorkspaceSeed.repairPacket → HubJob.repairContext\nPASS fixpass.handler_passes_the_packet_not_only_prose — production-callsite @ src/App.tsx sendBenchRunToHub\nPASS fixpass.plan_is_bound_not_reattached — production-callsite @ src/components/HubWorkspace.tsx repair seed binding\nPASS fixpass.repair_planner_receives_structured_evidence — production-behavior @ src/utils/hub.ts planJob repairContext\nPASS fixpass.repair_job_reuses_the_failed_candidate_lineage — production-behavior @ src/components/HubWorkspace.tsx candidateWorkspaceId binding\nPASS fixpass.candidate_binding_is_a_production_callsite — production-callsite @ src/App.tsx sendBenchRunToHub → candidateWorkspaceId; HubWorkspace creation\nPASS fixpass.external_candidate_is_staged_from_the_exact_failed_file — production-behavior @ src/App.tsx candidateSourcePath → HubWorkspace pendingRepairStage → /heal/stage-path\nPASS fixpass.planning_is_blocked_until_candidate_and_plan_are_bound — production-behavior @ src/utils/hub.ts planningBlockers + planJob guard\nPASS selfbuild.root_id_survives_intake_snapshot_source_and_receipt — production-callsite @ sourceIntake.snapshot.rootId → containedSource.rootId → codeJob.source.rootId → Build Input Receipt\nPASS baseline.nomination_survives_reload — production-behavior @ src/utils/benchHandoff.ts nominateBaselineDurable + ensureBaselinesLoaded\nPASS baseline.persistence_is_a_production_callsite_not_component_state — production-callsite @ src/utils/benchHandoff.ts idbPut(BASELINE_KEY) ← src/App.tsx nominateBenchBaseline\nPASS baseline.explicit_promotion_persists_and_red_cannot_overwrite — production-behavior @ src/utils/benchHandoff.ts acceptBaselineCandidate\nPASS baseline.accept_action_is_mounted_and_owner_driven — production-mount @ src/pages/TestBench.tsx [data-accept-baseline] + src/App.tsx acceptBenchBaseline\nPASS baseline.production_freeze_route_archives_a_current_tree_candidate — artifact @ scripts/release-package.mjs writeCandidateArchive ← /bench/freeze-baseline\nPASS baseline.accepted_baseline_is_usable_by_new_run — production-mount @ src/pages/TestBench.tsx [data-use-accepted-baseline] + benchHandoff acceptedBaselineSource\nPASS baseline.promotion_freezes_an_immutable_snapshot — production-behavior @ src/utils/benchHandoff.ts acceptBaselineCandidate freeze\nPASS squad.recommendation_can_evaluate_an_audio_task — production-behavior @ src/components/HubAccount.tsx recommendModels modality\nPASS audio.cda.real_package_api_is_driven_and_produces_a_real_wav — production-behavior @ scripts/heal/audioDecoders.mjs decodeWithApprovedTool + cutToWav\nPASS audio.cda.request_approval_acquisition_and_contained_cut — production-behavior @ src/utils/audioCdaFallback.ts + scripts/dev-local.mjs /workspace/audio-cda-materialize\nPASS audio.cda.is_mounted_and_reuses_the_existing_authority — production-callsite @ src/components/AudioClipSource.tsx [data-audio-cda]\nPASS audio.cda.receipt_is_part_of_the_derivative_provenance — artifact @ src/utils/hub.ts audioSource.cdaReceipt\nPASS planner.audio.brief_names_eligible_workers_and_preflight_still_blocks — production-callsite @ src/utils/hub.ts audioAssignmentBrief + planPrompt; audioWorkerPreflight\nPASS selfbuild.package.fixture_calls_the_production_route — production-behavior @ tests/v6661-selfbuild.ts healPackage\nPASS release.package.excludes_vcs_deps_build_and_workspaces — production-behavior @ scripts/release-package.mjs\nPASS release.package.archive_on_disk_contains_no_excluded_path — artifact @ scripts/release-package.mjs packageRelease → zipCandidateIdentity\nPASS release.package.ships_the_built_app_and_excludes_it_from_identity — production-behavior @ scripts/release-package.mjs archiveFileSet + zipCandidateIdentity\nPASS release.package.refuses_delivery_on_any_fingerprint_difference — artifact @ scripts/release-package.mjs packageRelease\nPASS release.package.identity_is_recomputed_from_the_archive_itself — production-behavior @ scripts/release-package.mjs zipCandidateIdentity\n",
+      "stderrTail": "npm warn Unknown env config \"http-proxy\". This will stop working in the next major version of npm.\nFAIL planner.audio.exact_profile_registered_and_roster_carries_truth — planner.audio_capability_context: The input did not match the regular expression /CAN RECEIVE AUDIO/. Input:\n\n'REQUIRES AUDIO ON EVERY REQUEST (proven audio worker; never assign text-only work)'\n\n\nv6.6.6.1 finalization recovery: 1 production assertion failed.\n"
+    }
+  ],
+  "tests": {
+    "name": "full-release",
+    "passed": 29,
+    "failed": 11
+  },
+  "typecheck": "pass",
+  "productionBuild": "pass",
+  "deferments": [],
+  "ownerSmoke": [
+    "hub.sticky_chrome_polish",
+    "hub.lead_activity_visible",
+    "smoke.tablature_end_to_end",
+    "smoke.selfbuild_end_to_end",
+    "smoke.selfheal_end_to_end"
+  ],
+  "liveCanaries": [
+    "tablature.musical_accuracy",
+    "Provider-facing behaviour: no paid call was made by the builder."
+  ],
+  "blockers": []
+}

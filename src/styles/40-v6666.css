@@ -1,0 +1,155 @@
+/* ══════════════════════════════════════════════════════════════════════════
+   40-v6666.css — v6.6.6.6 changed UI. Same ladder: backdrop → structural glass
+   → interactive glass → selected. Tokens only; both themes; no wrapping pills.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/* ── Gate B — permanent suites / release manifest (Test Bench) ───────────── */
+.bench-suites { border: 1px solid var(--border); border-radius: 12px; padding: 8px 12px; margin: 8px 0 12px;
+  background: color-mix(in srgb, var(--bg2) 70%, transparent); }
+.bench-suites > summary { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; cursor: pointer; font-weight: 600; }
+.bench-suite-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
+.bench-suite-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name chip" "desc chip"; gap: 2px 10px; align-items: center;
+  padding: 6px 10px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--border) 85%, transparent); background: var(--bg-panel); }
+.bench-suite-list li > strong { grid-area: name; font-size: 12.5px; }
+.bench-suite-list li > small { grid-area: desc; }
+.bench-suite-chip { grid-area: chip; white-space: nowrap; font-size: 10.5px; font-weight: 650; padding: 2px 8px; border-radius: 999px; border: 1px dashed var(--border-light); color: var(--text-dim); }
+.bench-suite-chip.on { border-style: solid; border-color: color-mix(in srgb, var(--green) 60%, var(--border)); color: var(--text); background: color-mix(in srgb, var(--green) 12%, transparent); }
+
+/* ── Gate C — Benchmark is a first-class label ───────────────────────────── */
+.hub-benchmark-chip { white-space: nowrap; border-color: color-mix(in srgb, var(--planning, var(--accent)) 55%, var(--border)); background: color-mix(in srgb, var(--planning, var(--accent)) 12%, transparent); color: var(--text); font-weight: 650; }
+
+/* ── Gate D — New Models: modality class chip (non-chat discoveries) ────── */
+.nm-tags { display: inline-flex; gap: 6px; flex: none; align-items: center; }
+.nm-class { white-space: nowrap; font-size: 10.5px; font-weight: 650; padding: 2px 8px; border-radius: 999px; text-transform: capitalize;
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border)); background: color-mix(in srgb, var(--accent) 8%, transparent); color: var(--text); }
+
+/* Squad scrolls in main-content; Ledger scrolls inside hub-global. The same
+   local-header class sticks to the corresponding actual scroll container. */
+.ledger-sticky-nav { position: sticky; top: 0; z-index: 24; flex: none; padding: 10px 8px; margin: -10px -8px 4px;
+  border-bottom: 1px solid var(--border); background: color-mix(in srgb, var(--bg-panel-strong) 94%, transparent);
+  backdrop-filter: blur(14px); }
+@media (prefers-reduced-motion: reduce) { .ledger-sticky-nav { backdrop-filter: none; } }
+
+/* ── Gate F — rate coverage (distinct from freshness) + creative units ──── */
+.pp-coverage { font-size: 11.5px; font-weight: 600; color: var(--text); padding: 4px 8px; border-radius: 8px;
+  background: color-mix(in srgb, var(--bg2) 80%, transparent); border: 1px solid color-mix(in srgb, var(--border) 90%, transparent); }
+.pp-unit-points { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pp-deprecated { color: var(--amber); font-weight: 650; }
+
+/* ── Gate H — settled-with-failures mission state ───────────────────────── */
+.mc-state.is-failed { border-color: color-mix(in srgb, var(--red) 45%, var(--border)); background: color-mix(in srgb, var(--red) 10%, transparent); }
+.mc-state.is-failed .mc-state-dot { background: var(--red); }
+
+/* ── Gate K — Work Queue action bar, Resolve form, dev utilities ────────── */
+.wq-bulk { flex-wrap: wrap; row-gap: 8px; }
+.wq-bulk-opt { white-space: nowrap; }
+.wq-resolve { flex-basis: 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; align-items: end;
+  padding: 10px; border-radius: 12px; border: 1px solid var(--border); background: color-mix(in srgb, var(--bg2) 75%, transparent); }
+.wq-resolve .btn { justify-self: start; }
+.bench-dev-utils { border: 1px dashed var(--border-light); border-radius: 12px; padding: 8px 12px; margin: 8px 0; }
+.bench-dev-utils > summary { cursor: pointer; font-size: 12px; color: var(--text-dim); }
+
+/* ── Gate I — Standalone: explicit no-Project state, discard in composer ── */
+.nj-no-project { display: grid; gap: 4px; padding: 10px 12px; border-radius: 12px; border: 1px dashed var(--border-light); background: color-mix(in srgb, var(--bg2) 60%, transparent); }
+.nj-source-tab.is-empty { color: var(--text-dim); }
+.mc-discard { margin-left: auto; white-space: nowrap; }
+
+/* ── Gate J — why a model is in this seat ───────────────────────────────── */
+.hub-role-basis { align-self: flex-start; white-space: nowrap; font-size: 10.5px; font-weight: 650; padding: 2px 8px; border-radius: 999px; margin: 2px 0 4px;
+  border: 1px solid var(--border); color: var(--text-dim); background: color-mix(in srgb, var(--bg2) 70%, transparent); }
+.hub-role-basis.is-evidence-recommendation { color: var(--text); border-color: color-mix(in srgb, var(--green) 55%, var(--border)); background: color-mix(in srgb, var(--green) 10%, transparent); }
+.hub-role-basis.is-no-evidence-default { border-style: dashed; }
+.hub-role-basis.is-capability-fallback { color: var(--text); border-color: color-mix(in srgb, var(--amber) 55%, var(--border)); }
+.hub-role-basis.is-legacy-unknown { border-style: dotted; font-style: italic; }
+
+/* ── Gate H3 — one context-popover layer: never two panels stacked ───────── */
+.mc-chip[data-popover-layer="context"] > .mc-pop { z-index: 60; }
+.mc-chip[data-popover-layer="context"]:not([open]) > .mc-pop { display: none; }
+
+/* ── Gate H6 — artifact-workspace header row ───────────────────────────── */
+.hub-stage-head { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 12px; min-width: 0;
+  padding: 8px 10px; margin-bottom: 8px; border-radius: 12px; border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--bg-panel) 92%, transparent); backdrop-filter: blur(10px); }
+.hub-stage-id { display: flex; align-items: baseline; gap: 8px; min-width: 0; flex: 0 1 auto; }
+.hub-stage-rev { white-space: nowrap; font-size: 11px; font-weight: 650; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--border-light); color: var(--text-dim); }
+.hub-stage-head .hub-stage-tabs { flex: 1 1 auto; margin: 0; border: 0; }
+.hub-stage-close { flex: none; white-space: nowrap; }
+
+/* ── Gate G4 — Sources & Freshness: facts, then one need-driven action ──── */
+.pp-source { display: grid; gap: 8px; }
+.pp-facts { display: grid; gap: 4px; margin: 0; }
+.pp-facts > div { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 8px; align-items: baseline; }
+.pp-facts dt { font-size: 10.5px; font-weight: 650; text-transform: uppercase; letter-spacing: .04em; color: var(--text-dim); }
+.pp-facts dd { margin: 0; min-width: 0; font-size: 12px; }
+.pp-facts dd.pp-coverage { padding: 0; border: 0; background: none; font-weight: 600; }
+.pp-source .pp-actions { display: flex; align-items: center; gap: 10px; justify-content: flex-start; }
+.pp-source[data-freshness="fresh"] .pp-recheck { opacity: .85; }
+.pp-confirm { display: grid; gap: 6px; }
+
+/* v6.6.6.7 corrective reissue — compact identity and local navigation. */
+.local-surface-header { position: sticky; top: 0; z-index: 24; display: flex; align-items: center; gap: 12px; min-width: 0;
+  padding: 7px 2px; margin: -10px 0 4px; border-bottom: 1px solid color-mix(in srgb, var(--border) 76%, transparent);
+  background: color-mix(in srgb, var(--bg-panel) 84%, transparent); backdrop-filter: blur(16px); }
+.local-surface-identity { flex: none; font-size: 12px; font-weight: 730; letter-spacing: .015em; color: var(--text); }
+.local-surface-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; min-width: 0; }
+.local-surface-tabs button { font: inherit; font-size: 11.5px; font-weight: 600; color: var(--text-dim); cursor: pointer;
+  padding: 5px 9px; border: 1px solid transparent; border-radius: 9px; background: transparent; transition: background .15s, border-color .15s; }
+.local-surface-tabs button:hover, .local-surface-tabs button:focus-visible { color: var(--text); border-color: var(--border); background: color-mix(in srgb, var(--bg2) 75%, transparent); }
+.local-surface-tabs button.on { color: var(--text); border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); background: color-mix(in srgb, var(--accent) 12%, var(--bg-panel)); }
+@media (max-width: 680px) { .local-surface-header { align-items: flex-start; flex-direction: column; gap: 3px; } }
+@media (prefers-reduced-motion: reduce) { .local-surface-header { backdrop-filter: none; } .local-surface-tabs button { transition: none; } }
+
+/* The plotted view has a measured height and labels only the focused mark.
+   All model identities remain available in a compact, wrapping legend. */
+.hub-global .lb-visual { align-content: start; }
+.ledger-chart { min-width: 0; max-width: 100%; margin: 0; padding: 8px 10px; border: 1px solid var(--border);
+  border-radius: 12px; background: color-mix(in srgb, var(--bg-panel) 72%, transparent); }
+.ledger-chart-svg { display: block; width: 100%; height: min(220px, 33vh); min-height: 155px; overflow: visible; }
+.lc-axis { stroke: var(--border-light); stroke-width: 1; }
+.lc-label, .lc-tick { fill: var(--text-dim); font-size: 10px; font-family: inherit; }
+.lc-selected-label { fill: var(--text); font-size: 11px; font-weight: 650; paint-order: stroke; stroke: var(--bg-panel); stroke-width: 3px; }
+.lc-point { cursor: pointer; opacity: .74; }
+.lc-point:hover, .lc-point:focus-visible, .lc-point.is-selected { opacity: 1; outline: none; }
+.lc-point.is-selected circle { stroke: var(--text); stroke-width: 2; }
+.lc-legend { display: flex; flex-wrap: wrap; gap: 5px; margin: 4px 0 8px; }
+.lc-legend button { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; min-width: 0; border: 1px solid var(--border);
+  border-radius: 8px; background: color-mix(in srgb, var(--bg2) 65%, transparent); color: var(--text); padding: 3px 7px; cursor: pointer; font-size: 11px; }
+.lc-legend button.is-selected { border-color: var(--accent); background: var(--accent-bg); }
+.lc-legend button i { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+.lc-legend button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lc-legend button small { color: var(--text-dim); white-space: nowrap; }
+.lc-legend button:focus-visible, .lc-point:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.lc-bars { display: grid; gap: 4px; min-width: 0; }
+.lc-more { margin-top: 8px; font-size: 11px; color: var(--text-dim); }
+.lc-more summary { cursor: pointer; padding: 3px 0; }
+.lc-more .lc-bars { margin-top: 8px; }
+.lc-bar-row { display: grid; grid-template-columns: minmax(90px, 190px) minmax(40px, 1fr) 72px; gap: 9px; align-items: center; min-width: 0; font-size: 11.5px; }
+.lc-bar-track { height: 7px; min-width: 0; background: color-mix(in srgb, var(--border) 58%, transparent); border-radius: 99px; overflow: hidden; }
+.lc-bar { display: block; height: 100%; background: var(--accent); border-radius: inherit; }
+.lc-bar-val { text-align: right; font-variant-numeric: tabular-nums; }
+.ledger-chart figcaption { margin-top: 7px; font-size: 11px; }
+.hub-global .pp-table, .hub-global .pp-units-table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+.hub-global .pp-table th, .hub-global .pp-units-table th { position: sticky; top: 0; z-index: 1; background: var(--bg-panel); white-space: nowrap; }
+.hub-global .pp-table td, .hub-global .pp-units-table td { vertical-align: middle; line-height: 1.35; }
+.hub-global .pp-table td:first-child, .hub-global .pp-units-table td:first-child { max-width: 220px; overflow-wrap: anywhere; }
+.hub-global .pp-table td:nth-child(n+3):nth-child(-n+5) { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hub-global .pp-table th:nth-child(n+3):nth-child(-n+5) { text-align: right; }
+.hub-global .pp-table tbody tr { cursor: pointer; }
+.hub-global .pp-table tbody tr[data-price-selected="yes"] { outline: 1px solid var(--accent); background: var(--accent-bg); }
+.hub-global .pp-table tbody tr:focus-visible { outline: 2px solid var(--accent); }
+.hub-global .pp-expanded td { padding: 9px 12px; border-left: 2px solid var(--accent); background: color-mix(in srgb, var(--accent) 7%, var(--bg-panel)); }
+.pp-unit-detail { margin-top: 2px; font-size: 11px; }
+.pp-unit-detail summary { cursor: pointer; color: var(--text-dim); }
+.pp-unit-points { white-space: normal; }
+@media (max-width: 540px) { .lc-bar-row { grid-template-columns: minmax(75px, 110px) minmax(20px, 1fr) 60px; gap: 5px; } }
+
+/* No horizontal scroll: each discovered model stays within its own card. */
+.nm-pop { box-sizing: border-box; width: min(420px, calc(100vw - 24px)); min-width: 0; }
+.nm-pop *, .nm-item * { box-sizing: border-box; }
+.nm-head, .nm-head .hub-fine, .nm-list, .nm-item, .nm-row, .nm-model, .nm-model b, .nm-facts, .nm-dest { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+.nm-row { grid-template-columns: minmax(0, 1fr); gap: 5px; }
+.nm-tags { min-width: 0; max-width: 100%; flex-wrap: wrap; }
+.nm-actions { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px; width: 100%; }
+.nm-actions .btn { min-width: 0; width: 100%; overflow-wrap: anywhere; line-height: 1.2; padding: 7px 5px; }
+.nm-dest { justify-content: flex-start; }
+@media (max-width: 310px) { .nm-actions { grid-template-columns: minmax(0, 1fr); } }

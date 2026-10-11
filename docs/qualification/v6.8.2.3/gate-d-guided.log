@@ -1,0 +1,19 @@
+
+══ suite mounted-ui — Mounted UI behavior (1 file) ══
+
+━━ tests/mounted-ui/v6821-guided-draft.tsx ━━
+Warning: KaTeX doesn't work in quirks mode. Make sure your website has a suitable doctype.
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+FAIL v6821.draft.connected_defaults_create_and_edit — v6821.hub.guided_defaults_owner_flow: Expected values to be strictly equal:
+
+false !== true
+
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS v6821.draft.preserve_existing_scope_and_no_credentials — production-mount+production-behavior @ production Composer existing durable source/crew/settings + disconnected empty catalog shows specific next step
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS v6821.draft.hub_new_job_entrypoint — production-mount+production-behavior @ actual HubWorkspace → New job → Composer receives live Connections; durable safe defaults
+
+v6.8.2.1 corrective · guided Hub Draft, connected defaults and preserved explicit scope · $0: 1 production assertion failed.
+
+Bench suites: FAILED tests/mounted-ui/v6821-guided-draft.tsx

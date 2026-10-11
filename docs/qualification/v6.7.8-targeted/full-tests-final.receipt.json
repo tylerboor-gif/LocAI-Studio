@@ -1,0 +1,16 @@
+{
+  "name": "full-tests-final",
+  "command": [
+    "npm",
+    "test"
+  ],
+  "startedAt": "2026-10-05T03:26:24.105Z",
+  "finishedAt": "2026-10-05T03:29:12.623Z",
+  "exitCode": 0,
+  "log": "docs/qualification/v6.7.8-targeted/full-tests-final.log",
+  "evidence": "docs/qualification/v6.7.8-targeted/full-tests-final.assertions.jsonl",
+  "candidate": {
+    "sha256": "a76efb9ed57addeb22748b252c328742fa75e724d8a04da498fd4eed5910dd30",
+    "fileCount": 1232
+  }
+}

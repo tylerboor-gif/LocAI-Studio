@@ -1,0 +1,28 @@
+
+══ suite provider-wire — Provider wire contracts (1 file) ══
+
+━━ tests/provider-wire/alibaba-request-contracts.tsx ━━
+PASS alibaba.active_profile_authority — production-behavior @ providerConnections explicit migration/save/activate → config/credential selectors → alibabaDeployment
+PASS alibaba.curated_models_separate_from_catalog — production-behavior @ seedProviderProfiles → V642_ROSTERS / recordRawCatalog lifecycle
+PASS alibaba.exact_tokyo_price_qwen3.8-max — production-behavior @ alibabaExactTextRate → exactPricing / pricing rateOrNull, no prefix fallback
+PASS alibaba.exact_tokyo_price_qwen3.8-flash — production-behavior @ alibabaExactTextRate → exactPricing / pricing rateOrNull, no prefix fallback
+PASS alibaba.exact_tokyo_price_qwen3.8-omni-flash — production-behavior @ alibabaExactTextRate → exactPricing / pricing rateOrNull, no prefix fallback
+PASS alibaba.exact_tokyo_price_qwen3.7-plus — production-behavior @ alibabaExactTextRate → exactPricing / pricing rateOrNull, no prefix fallback
+PASS alibaba.exact_tokyo_price_qwen3.7-flash — production-behavior @ alibabaExactTextRate → exactPricing / pricing rateOrNull, no prefix fallback
+PASS alibaba.no_sibling_price_borrowing — production-behavior @ exactPricing scoped exact ID and date authority
+PASS alibaba.modern_responses_production_wire — production-callsite+wire-request+production-behavior @ sendChatMessage selects exact Qwen Responses → canonical serializer → mediated workspace endpoint
+PASS alibaba.image_contracts_isolated_and_sync — wire-request+production-behavior @ buildQwenImageSubmit / runQwenImage transport-specific parser
+PASS alibaba.wan_exact_media_and_parameters — wire-request+production-behavior @ buildWanSubmit exact 2.7 profiles preserve 3.0 serializer and rates
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS alibaba.console_full_raw_safe_paging_and_price_freshness — production-mount+wire-request+production-behavior @ ApiConsole mounted next-page/append/expand → consoleRequest; exact price API metadata
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+FAIL alibaba.profile_catalog_ui_exact_profile — owner.24.28, owner.24.29, owner.24.30: No instances found with props: {"data-profile-catalog":true}
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+FAIL alibaba.native_pages_model_switch_controls — owner.24.43, owner.24.44, owner.24.45, owner.24.46: The expression evaluated to a falsy value:
+
+  assert.ok(JSON.stringify(r.toJSON()).includes("10 references"))
+
+
+Alibaba exact request, regional, lifecycle and operator contracts · $0: 2 production assertions failed.
+
+Bench suites: FAILED tests/provider-wire/alibaba-request-contracts.tsx

@@ -1,0 +1,21 @@
+
+══ suite hub-execution — Hub execution / scheduler truth (1 file) ══
+
+━━ tests/hub-execution/502-complete-job.tsx ━━
+Warning: KaTeX doesn't work in quirks mode. Make sure your website has a suitable doctype.
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+`NaN` is an invalid value for the `left` css style property.
+FAIL hub.complete_502-same — hub.recovery.complete_job_mock_runtime_ii, hub.budget.failed_request_release, hub.budget.unknown_cost_not_treated_as_free, hub.recovery.exact_502_seam, hub.completion.production_job_after_retry, hub.budget.single_durable_authority, hub.execution.retry_reuses_runtime, hub.budget.unresolved_exposure_truth, hub.budget.exposure_basis_and_policy, hub.ui.spend_details_reachable: Expected values to be strictly equal:
+
+false !== true
+
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+FAIL hub.complete_502-replacement — hub.recovery.complete_job_mock_runtime_ii, hub.budget.failed_request_release, hub.budget.unknown_cost_not_treated_as_free, hub.recovery.valid_alternate_continues, hub.completion.production_job_after_replacement, hub.budget.single_durable_authority, hub.budget.unresolved_exposure_truth, hub.budget.exposure_basis_and_policy, hub.ui.spend_details_reachable: Expected values to be strictly equal:
+
+false !== true
+
+PASS hub.complete_502-stop-backoff — production-callsite+wire-request+production-behavior+production-mount @ approved runJob → real shared sender → providerExecution fixture transport → checkpoint / automatic recovery → independent production observer with emulated DOM + Runtime II bridge → mounted attempt timeline
+
+Complete-job 502 same-seat and approved replacement · actual sender/hosted adapters, offline wire, production observer with emulated DOM: 2 production assertions failed.
+
+Bench suites: FAILED tests/hub-execution/502-complete-job.tsx

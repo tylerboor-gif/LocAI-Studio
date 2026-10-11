@@ -1,0 +1,11 @@
+
+══ suite hub-execution — Hub execution / scheduler truth (1 file) ══
+
+━━ tests/hub-execution/owner-revision-reconciliation.tsx ━━
+Warning: KaTeX doesn't work in quirks mode. Make sure your website has a suitable doctype.
+PASS hub.owner_revision_reconciliation — production-callsite+production-behavior+production-mount @ planJob → validateHubPlan semantic normalization → planApprovalBlockers → returnJobToPlan → revisePlanWithIntent → planJob single bundle commit → savePlanEdits gate → mounted HubPlanActionRow → approvePlanRevision → runJob dispatch
+FAIL hub.owner_fix_plan_reconciliation — hub.approval.owner_level_resolution: Cannot read properties of null (reading 'hasAttribute')
+
+v6.7.9.2 owner revision reconciliation gate · planner normalization → atomic revision → approval → dispatch · scripted model replies, $0: 1 production assertion failed.
+
+Bench suites: FAILED tests/hub-execution/owner-revision-reconciliation.tsx

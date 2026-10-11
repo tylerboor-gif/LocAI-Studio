@@ -1,0 +1,224 @@
+/* ══════════════════════════════════════════════════════════════════════════
+   v5.0 — NAVIGATION & THE INTERACTION LANGUAGE
+
+   Every moving thing in this file is CSS. None of it is React state, and that
+   is the performance budget's rule rather than a preference: "Reveal-on-hover
+   is CSS, never React state. Re-rendering a panel of live controls on mouse
+   movement is what stuttered."
+
+   Everything is also gated on `--sf-motion`, which `surface/tier.ts` sets from
+   ONE place via `data-surface` on <html>. At the Calm tier every duration below
+   multiplies to zero and the interface simply snaps — states still change, and
+   change instantly, which is what a reduced-motion request actually asks for.
+   The alternative, each component re-querying `prefers-reduced-motion` for
+   itself, is how six components end up disagreeing about whether motion is on.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+.app-shell {
+  /* One easing curve for the whole app. A fast start into a long, soft
+     settle — the difference between a control that acknowledges a click and
+     one that reports it. */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-press: cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* v6.6.3.1 — the travelling marker (.nav-marker) is retired. The active row's
+   plate, border and inset accent are the only selection indicator (29-v662). */
+
+/* ── Nav items ─────────────────────────────────────────────────────────────
+   The hover state is a lean toward the pointer plus an accent wash. The lean
+   distance comes from `--sf-lift`, so it scales down with the tier and reaches
+   zero at Calm without this rule knowing anything about motion preferences. */
+.app-shell[data-ui="studio"] .nav-item {
+  position: relative;
+  border-left: 2px solid transparent;
+  border-radius: 10px;
+  transform: translateX(0);
+  transition:
+    background calc(160ms * var(--sf-motion)) ease,
+    color calc(160ms * var(--sf-motion)) ease,
+    transform calc(220ms * var(--sf-motion)) var(--ease-out);
+}
+
+.app-shell[data-ui="studio"] .nav-item:hover {
+  background: color-mix(in srgb, var(--accent) 13%, transparent);
+  border-left-color: transparent;
+  color: var(--text);
+  transform: translateX(calc(var(--sf-lift) * 2));
+}
+
+/* The marker owns the active indicator now. Clearing the border here rather
+   than editing the v4.2.1 rule keeps that build's reasoning intact and
+   readable — this file is the amendment, and the cascade is the record. */
+.app-shell[data-ui="studio"] .nav-item.active {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  border-left-color: transparent;
+  color: var(--text);
+}
+
+/* PRESS PHYSICS. Short, and shorter than the release: a control should give
+   way immediately and come back on its own time. `:active` beats `:hover` here
+   only because it is declared after it at equal specificity — CSS order is
+   load-bearing, in the small as well as the large. */
+.app-shell[data-ui="studio"] .nav-item:active {
+  transform: translateX(1px) scale(0.982);
+  transition-duration: calc(70ms * var(--sf-motion));
+  transition-timing-function: var(--ease-press);
+}
+
+/* The icon leads the movement. It is a couple of degrees and a few percent —
+   enough to read as the row waking up, not enough to notice as an animation. */
+.app-shell[data-ui="studio"] .nav-item .icon {
+  display: inline-block;
+  transition: transform calc(240ms * var(--sf-motion)) var(--ease-out);
+}
+.app-shell[data-ui="studio"] .nav-item:hover .icon {
+  transform: scale(1.16) rotate(-5deg);
+}
+.app-shell[data-ui="studio"] .nav-item.active .icon {
+  transform: scale(1.08);
+}
+
+/* ── Focus, against glass ──────────────────────────────────────────────────
+   A translucent pane is a worse background for a subtle focus ring than an
+   opaque one, so the ring gets its own solid halo rather than relying on the
+   surface behind it. `:focus-visible` and not `:focus`, so a mouse click never
+   leaves a ring behind — but every keyboard route through the app does. */
+.app-shell[data-ui="studio"] .nav-item:focus-visible,
+.topbar button:focus-visible,
+.srail button:focus-visible,
+.card button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--bg) 88%, transparent);
+}
+
+/* ── The same language, elsewhere ──────────────────────────────────────────
+   The topbar and the rail are the other two pieces of chrome you touch
+   constantly. They get the press, not the lean — a destination chip that slid
+   sideways would fight the row it sits in. Consistency across spaces beats
+   local convenience (C5.5), and that applies to feel as much as to layout. */
+.topbar button,
+.srail button,
+.destination-chip {
+  transition: transform calc(200ms * var(--sf-motion)) var(--ease-out),
+              background calc(160ms * var(--sf-motion)) ease;
+}
+.topbar button:active,
+.srail button:active,
+.destination-chip:active {
+  transform: scale(0.97);
+  transition-duration: calc(70ms * var(--sf-motion));
+  transition-timing-function: var(--ease-press);
+}
+
+/* Primary actions lift instead of shrinking. A Generate button is a commitment
+   and should feel like one — it rises to meet the cursor and drops when
+   pressed. The multi-coloured Ask all / Generate / Render buttons keep their
+   stripes untouched (C4): this adds transform only, and never a background. */
+.btn-primary:hover,
+.btn-generate:hover {
+  transform: translateY(calc(var(--sf-lift) * -1));
+}
+.btn-primary:active,
+.btn-generate:active {
+  transform: translateY(0) scale(0.985);
+  transition-duration: calc(70ms * var(--sf-motion));
+}
+
+/* ── The last word on motion ───────────────────────────────────────────────
+   `--sf-motion` is 0 at the Calm tier, which zeroes every duration above. This
+   block is the belt to that braces: it covers anything added later that forgot
+   to multiply, and it answers the OS setting directly rather than through the
+   tier, so it holds even if the tier machinery never initialises. */
+@media (prefers-reduced-motion: reduce) {
+  .app-shell[data-ui="studio"] .nav-item,
+  .app-shell[data-ui="studio"] .nav-item .icon,
+  .topbar button,
+  .srail button,
+  .destination-chip {
+    transition: none !important;
+  }
+  .app-shell[data-ui="studio"] .nav-item:hover,
+  .app-shell[data-ui="studio"] .nav-item:active,
+  .btn-primary:hover,
+  .btn-generate:hover {
+    transform: none !important;
+  }
+}
+
+/* ── v5.0.2 · the version, on the front door ──────────────────────────────
+   Welcome is a takeover — no top bar, so no version stamp, on the one screen
+   you see before doing anything. Mirrors `.wl-exit` in the opposite corner and
+   is deliberately quiet: it should be findable, not read. */
+.wl-version {
+  position: fixed;
+  top: 20px;
+  left: 22px;
+  z-index: 30;
+  font-family: var(--mono, monospace);
+  font-size: 10.5px;
+  letter-spacing: 0.14em;
+  color: var(--text-dimmer);
+  pointer-events: none;
+  user-select: none;
+}
+
+
+/* ══════════════════════════════════════════════════════════════════════════
+   v5.0.5 — PER-ROW PLATES
+
+   The sidebar column dropped from 76% to 40% so the field reads at close to
+   full strength between the rows. That is only safe because nothing in this
+   column places text directly on it any more: every label sits on its own
+   plate, and the plate — not the column — is the rung the text tiers are
+   solved against.
+
+   Measured, so the constraint is not a matter of taste: `--text-dimmer` on a
+   bare 40% column is 3.31:1 in light and 2.83:1 in dark. Under the floor. On a
+   92% plate it is 4.5:1 or better on both themes.
+
+   ⚠️ IF YOU ADD ANYTHING TO THE SIDEBAR THAT CARRIES TEXT, GIVE IT A PLATE.
+   The failure mode is silent: it renders, it looks deliberate, and it is
+   unreadable for anyone without perfect vision.
+
+   Both themes are covered by construction — the plate mixes from `--bg2`,
+   which flips with the theme, so it is a light plate on a light theme and a
+   dark plate on a dark one. There is no theme in which the plate and the text
+   move in the same direction. */
+.app-shell {
+  --nav-plate: color-mix(in srgb, var(--bg2) 92%, transparent);
+}
+
+/* The rows. `transparent` at rest would put the label back on the 40% column,
+   so the plate is unconditional and the states composite ON TOP of it rather
+   than replacing it — which is also why the hover and active mixes below take
+   `var(--nav-plate)` as their base instead of `transparent`. */
+.app-shell[data-ui="studio"] .nav-item {
+  background: var(--nav-plate);
+}
+.app-shell[data-ui="studio"] .nav-item:hover {
+  background: color-mix(in srgb, var(--accent) 12%, var(--nav-plate));
+}
+.app-shell[data-ui="studio"] .nav-item.active {
+  background: color-mix(in srgb, var(--accent) 15%, var(--nav-plate));
+}
+
+/* Section headers — INTERACT / GENERATE / ARCHIVE. Small, uppercase, and at
+   the metadata tier, so they are the most vulnerable text in the column.
+   `inline-block` keeps the plate tight to the word rather than running the
+   width of the sidebar, which would close the gap the transparency exists to
+   open. */
+.sidebar-label {
+  display: inline-block;
+  background: var(--nav-plate);
+  border-radius: 7px;
+  padding: 3px 7px;
+}
+
+/* At the Calm tier the field is a single static paint, so there is far less
+   behind the column for 40% to reveal — and the plates stop earning their
+   keep. Everything closes up together. */
+:root[data-surface="calm"] .app-shell {
+  --nav-plate: color-mix(in srgb, var(--bg2) 97%, transparent);
+}

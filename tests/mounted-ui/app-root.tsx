@@ -1,0 +1,280 @@
+import {NewModelsIndicator} from '../../src/components/NewModelsIndicator';
+import {QualificationDraftPanel} from '../../src/components/QualificationDraftPanel';
+import { ChatPage } from '../../src/pages/Chat';
+// v6.6.6.6 corrective reissue — production App root, $0 StrictMode mount.
+import '../support/setup';
+import { EXPERIMENTS as TEST_LAB_EXPERIMENTS } from '../../src/utils/testLab/experiments';
+import { strict as assert } from 'node:assert';
+import { act, StrictMode } from 'react';
+import TestRenderer from 'react-test-renderer';
+import {readFileSync} from 'node:fs';
+import {ApiConsole} from '../../src/components/ApiConsole';
+import {PROVIDER_CONNECTIONS} from '../../src/utils/providerConnections';
+import {providerApiPrice} from '../../src/utils/pricingRegistry';
+import {modelRoster} from '../../src/utils/hubRoster';
+import {BuildCrewPanel} from '../../src/components/HubBuildCrew';
+import {ConnectionsPage} from '../../src/pages/Connections';
+import {WidgetBoard} from '../../src/components/WidgetBoard';
+import {SystemPromptCard} from '../../src/components/SystemPromptCard';
+import {ModelSweepPanel} from '../../src/components/ModelSweepPanel';
+import {systemPromptDefs,systemPromptFor,setSystemPrompt,chatSystemFor,CHAT_DEFAULT,legacyChatPrompts} from '../../src/utils/systemPrompts';
+import {ReleasesPage} from '../../src/pages/Releases';
+import App from '../../src/App';
+import { ProjectHome } from '../../src/components/ProjectPanels';
+import { ProjectWorkspace } from '../../src/components/ProjectWorkspace';
+import { WorkspaceParentNav } from '../../src/components/WorkspaceParentNav';
+import { StudioPageHeader, StudioRail, StudioRailHost } from '../../src/components/StudioRail';
+import { ensureProjectsLoaded, setProjects as setSharedProjects, getProjects } from '../../src/utils/projectStore';
+import { StudioSidebar } from '../../src/components/StudioSidebar';
+import { HubGlobalLedger } from '../../src/components/HubGlobalLedger';
+import { HubAccountPage } from '../../src/components/HubAccount';
+import { StageStrip,ClaimCoveragePanel } from '../../src/components/HubWorkspace';
+import { role } from '../support/fixtures';
+import { HubWorkspace } from '../../src/components/HubWorkspace';
+import { RoundtableWorkspace } from '../../src/components/RoundtableWorkspace';
+import { StudioTopBar } from '../../src/components/StudioTopBar';
+import { newProject, newChat, loadProjects, saveProjects } from '../../src/utils/projectChat';
+import { ensureJobsLoaded, newJob, setJobs } from '../../src/utils/hub';
+import { idbPut } from '../../src/utils/idb';
+import { MODEL_CATALOG_SOURCES, type CatalogSource } from '../../src/utils/hubRoster';
+import {learnAndIntegrate,packets,packetFor,PACKET_FIELDS, pendingDiscoveries, __reloadDiscoveriesForTests, __resetDiscoveriesForTests } from '../../src/utils/modelDiscovery';
+import { provesAsync, provesStatic, finishEvidenceSuite } from '../support/evidence';
+
+document.cookie = '';
+globalThis.fetch = async () => { throw new Error('No provider or network calls in app-root regression'); };
+type Root = TestRenderer.ReactTestRenderer;
+async function mount(): Promise<Root> {
+  let root!: Root;
+  await act(async () => { root = TestRenderer.create(<StrictMode><App /></StrictMode>); });
+  assert.ok(root.root.findAll(n => typeof n.type === 'string' && n.props.className === 'app-shell').length, 'application shell renders');
+  assert.equal(root.root.findAll(n => typeof n.type === 'string' && n.children?.some(c => typeof c === 'string' && c.includes('Something in this view failed'))).length, 0, 'root and page CrashGuards stay clear');
+  return root;
+}
+const close = (r: Root) => act(async () => { r.unmount(); });
+
+await provesAsync({ claim: 'app.root_boot', id: 'v6666.reissue.fresh_boot', evidence: 'production-mount', sourceRef: 'src/App.tsx App in StrictMode' }, async () => {
+  sessionStorage.clear(); __resetDiscoveriesForTests();
+  const root = await mount(); await close(root);
+});
+
+// A display catalog that reads discovery recreates the reported selector edge:
+// pendingDiscoveries → knownIds → modelRoster → source.list → pendingDiscoveries.
+// The supported-id index must break the cycle without hiding stored records.
+const sources = MODEL_CATALOG_SOURCES as CatalogSource[];
+sources.push({ id: 'discovery-display-probe', provider: 'openai', kind: 'text', surfaces: ['squad'], status: 'selectable', declaredIn: 'test discovery display', list: () => { pendingDiscoveries(); return []; } });
+try {
+  await provesAsync({ claim: 'app.persisted_boot', id: 'v6666.reissue.persisted_boot', evidence: 'production-mount', sourceRef: 'src/App.tsx App → NewModelsIndicator with persisted discovery and Hub job' }, async () => {
+    localStorage.setItem('locai:model-discovery:v1', JSON.stringify([{ provider: 'openai', model: 'gpt-99-unqualified', firstSeenAt: 1, lastSeenAt: 1, source: 'raw-catalog', state: 'discovered' }]));
+    __reloadDiscoveriesForTests();
+    await ensureJobsLoaded();
+    const saved = newJob('Persisted local job', '', 'Read local history', { output: 'job' } as never);
+    await act(async () => { setJobs([saved]); });
+    await idbPut('hub:jobs', JSON.stringify([saved]));
+    sessionStorage.setItem('locai-navigation-v1', JSON.stringify({ page: 'hub', space: 'hub', welcome: false }));
+    const root = await mount();
+    assert.ok(root.root.findAllByType(HubWorkspace).length, 'Hub restored');
+    assert.deepEqual(pendingDiscoveries().map(d => d.model), ['gpt-99-unqualified'], 'stored discovery remains visible');
+    await close(root);
+  });
+
+  await provesAsync({ claim: 'app.shared_navigation', id: 'v6666.reissue.hub_ledger_squad', evidence: 'production-mount', sourceRef: 'src/App.tsx StudioSidebar navigation → HubWorkspace / HubGlobalLedger / HubAccountPage' }, async () => {
+    const root = await mount();
+    for (const [page, view] of [['hub-ledger', HubGlobalLedger], ['hub-account', HubAccountPage], ['hub', HubWorkspace]] as const) {
+      await act(async () => { root.root.findByType(StudioSidebar).props.onNavigate(page); });
+      assert.equal(root.root.findByType(StudioSidebar).props.page, page, `${page} is selected`);
+      assert.ok(root.root.findAllByType(view).length, `${page} is mounted`);
+      assert.equal(root.root.findAll(n => typeof n.type === 'string' && n.children?.some(c => typeof c === 'string' && c.includes('Something in this view failed'))).length, 0, `${page} has no crash`);
+    }
+    await close(root);
+  });
+} finally {
+  sources.pop(); __resetDiscoveriesForTests();
+  await act(async () => { setJobs([]); });
+}
+await provesAsync({claim:'roundtable.route_state',id:'v673.roundtable.legacy_route_same_state',evidence:['production-mount','production-behavior'],sourceRef:'App legacy navigation canonicalization → existing compare Project store / RoundtableWorkspace'},async()=>{
+ const table=newProject('Existing table');table.chats.push(newChat('Selected session'));table.lastActiveChatId=table.chats[1].id;table.chats[1].messages=[{id:'old-message',role:'assistant',content:'Preserved table history'}] as never;
+ table.files=[{id:'old-file',name:'kept.txt',content:'existing file',bytes:13}] as never;table.notes='Existing notes';table.sourceProjectId='linked-project';table.roundtable={participants:['gpt','anthropic'],models:{gpt:'gpt-6-sol',anthropic:'claude-sonnet-5-5'},builder:'gpt',rounds:2,locaiSource:'armed',tools:{gpt:{memory:true,fileSearch:true,vectorStoreIds:'vs_existing'}},systemPrompt:'Existing settings',spendCeiling:12} as never;
+ await saveProjects('compare',[table]);sessionStorage.setItem('locai-navigation-v1',JSON.stringify({page:'compare-projects',space:'compare',welcome:false}));
+ const root=await mount();await act(async()=>{await new Promise(r=>setTimeout(r,40));});assert.equal(root.root.findByType(StudioSidebar).props.page,'roundtable');assert.equal(root.root.findByType(StudioTopBar).props.activeDestination,'roundtable');assert.ok(root.root.findAllByType(RoundtableWorkspace).length);assert.match(JSON.stringify(root.toJSON()),/Preserved table history/);
+ const persisted=(await loadProjects('compare'))[0];for(const key of ['id','name','files','notes','sourceProjectId','roundtable','chats','lastActiveChatId'] as const)assert.deepEqual(persisted[key],table[key],`same ${key}`);
+ await act(async()=>{root.root.findByType(StudioTopBar).props.onSwitchDestination('compare');await new Promise(r=>setTimeout(r,450));});assert.equal(root.root.findByType(StudioTopBar).props.activeDestination,'compare');
+ await act(async()=>{root.root.findByType(StudioTopBar).props.onSwitchDestination('roundtable');await new Promise(r=>setTimeout(r,450));});assert.equal(root.root.findByType(StudioSidebar).props.page,'roundtable');await close(root);
+ const reload=await mount();await act(async()=>{await new Promise(r=>setTimeout(r,40));});assert.equal(reload.root.findByType(StudioSidebar).props.page,'roundtable');assert.match(JSON.stringify(reload.toJSON()),/Preserved table history/);await close(reload);
+});
+await provesAsync({claim:['roundtable.sacred_topbar','owner.08.11','owner.08.12'],id:'v673.roundtable.topbar_structure',evidence:['production-mount','production-behavior'],sourceRef:'App → StudioTopBar destination sequence and unchanged absolute search/ticket anchor geometry classes'},async()=>{
+ const root=await mount(),bar=root.root.findByType(StudioTopBar);const tabs=bar.findByProps({className:'studio-dests'}).findAll(n=>n.type==='button').map(n=>n.props.title);
+ assert.deepEqual(tabs.slice(0,6),['Provider-native image and video generation','Provider-native Chat and Code','Shared Projects and conversations','Compare configured providers','Collaborative tables and conversations','Multi-model jobs']);
+ await act(async()=>{bar.findByProps({className:'studio-dests'}).findAllByType('button')[5].props.onClick();await new Promise(r=>setTimeout(r,450));});assert.ok(root.root.findAllByType(HubWorkspace).length);
+ await act(async()=>{bar.findByProps({className:'studio-dests'}).findAllByType('button')[4].props.onClick();await new Promise(r=>setTimeout(r,450));});assert.ok(root.root.findAllByType(RoundtableWorkspace).length);assert.equal(root.root.findByType(StudioSidebar).props.page,'roundtable');
+ const region=bar.findByProps({className:'topbar-search-region'});assert.equal(region.children.length,1);const anchor=region.findByProps({className:'topbar-quick-anchor'});assert.equal(anchor.children.length,2);assert.equal((anchor.children[0] as TestRenderer.ReactTestInstance).props.className,'topbar-ticket-anchor');const tickets=anchor.findByProps({className:'topbar-ticket-anchor'});assert.equal(tickets.children.length,2);assert.equal((tickets.children[0] as TestRenderer.ReactTestInstance).type.name,'NewModelsIndicator');assert.equal((tickets.children[1] as TestRenderer.ReactTestInstance).type.name,'TicketPill');assert.equal((anchor.children[1] as TestRenderer.ReactTestInstance).type.name,'QuickAsk');assert.equal(bar.findAllByProps({className:'topbar-search-region'}).length,1);await close(root);
+});
+await provesAsync({claim:['owner.07.01','owner.07.02','owner.07.03','owner.07.04','owner.07.05','owner.07.06','owner.07.07','owner.07.08','owner.07.09'],id:'workspace.projects.parent_sidebar_live_store',evidence:['production-mount','production-behavior'],sourceRef:'App → ProjectWorkspace canonical Project store → StudioSidebar fixed parents/children → StudioPageHeader and local Home'},async()=>{
+ await ensureProjectsLoaded();const a=newProject('Antigravity test'),b=newProject('Self Build Smoke');a.createdAt=20;b.createdAt=10;a.files=[{id:'kept-source',name:'source.txt',text:'original',bytes:8,addedAt:1,source:'upload'}];a.notes='Preserved notes';a.chats[0].title='Create a small self-contained page';a.chats[0].messages=[{role:'user',content:'Preserved transcript',ts:1}];a.lastActiveChatId=a.chats[0].id;
+ setSharedProjects([a,b]);sessionStorage.setItem('locai-navigation-v1',JSON.stringify({page:'projects',space:'projects',welcome:false}));const root=await mount();await act(async()=>{await new Promise(r=>setTimeout(r,60));});
+ const sidebar=root.root.findByType(StudioSidebar);const nav=sidebar.findByType(WorkspaceParentNav);assert.equal(nav.props.items.length,2);assert.equal(sidebar.findByProps({'data-parent-children':a.id}).findAll(n=>n.type==='button'&&n.children.includes(a.chats[0].title)).length,1);assert.equal(root.root.findByType(ProjectWorkspace).findAllByType(WorkspaceParentNav).length,0,'no old selection column');assert.match(root.root.findByType(StudioPageHeader).findByType('h1').children.filter(c=>typeof c==='string').join(''),/Antigravity test/);
+ const home=root.root.findByType(StudioPageHeader).findAll(n=>n.type==='button'&&n.children.includes('⌂ Home / Overview'));assert.equal(home.length,1);assert.equal(root.root.findByType(ProjectWorkspace).findAll(n=>n.type==='button'&&n.children.includes(a.name)).length,0,'parent title is identity');await act(async()=>home[0].props.onClick());assert.equal(root.root.findAllByType(ProjectHome).length,1);await act(async()=>root.root.findAll(n=>n.type==='button'&&n.props.className==='workspace-child-title')[0].props.onClick());assert.match(JSON.stringify(root.toJSON()),/Preserved transcript/);
+ const original=structuredClone(getProjects());await act(async()=>sidebar.findByType(WorkspaceParentNav).props.onSelect(b.id,b.chats[0].id));await act(async()=>sidebar.findByProps({'data-parent-children':b.id}).findAll(n=>n.type==='button'&&n.children.filter(c=>typeof c==='string').join('')==='＋ New chat')[0].props.onClick());assert.equal(getProjects().find(p=>p.id===b.id)!.chats.length,2);assert.equal(getProjects().find(p=>p.id===a.id)!.chats.length,1);assert.deepEqual(getProjects().find(p=>p.id===a.id)!.files,original.find(p=>p.id===a.id)!.files);assert.equal(root.root.findByType(WorkspaceParentNav).props.selectedParent,b.id);await close(root);
+ const reload=await mount();await act(async()=>{await new Promise(r=>setTimeout(r,40));});assert.equal(reload.root.findByType(WorkspaceParentNav).props.items.find((p:any)=>p.id===b.id).chats.length,2);await close(reload);
+});
+await provesAsync({claim:['owner.08.01','owner.08.02','owner.08.03','owner.08.04','owner.08.05','owner.08.06','owner.08.07','owner.08.08','owner.08.09','owner.08.10'],id:'workspace.roundtable.parent_sidebar_home',evidence:['production-mount','production-behavior'],sourceRef:'App → existing compare storage → RoundtableWorkspace local Home and StudioSidebar parent sessions'},async()=>{
+ const a=newProject('Robot Parts'),b=newProject('Anti-gravity love');a.chats[0].title='Chat 1';a.chats[0].messages=[{role:'assistant',content:'Table history',ts:1,speaker:'gpt',cost:.04}];a.spend={gpt:.04};a.notes='Shared table notes';a.lastActiveChatId=a.chats[0].id;await saveProjects('compare',[a,b]);sessionStorage.setItem('locai-navigation-v1',JSON.stringify({page:'roundtable',space:'roundtable',welcome:false}));const root=await mount();await act(async()=>{await new Promise(r=>setTimeout(r,60));});
+ const side=root.root.findByType(StudioSidebar),work=root.root.findByType(RoundtableWorkspace);assert.equal(side.findByType(WorkspaceParentNav).props.items.length,2);await act(async()=>side.findByType(WorkspaceParentNav).props.onSelect(a.id,a.chats[0].id));assert.equal(work.findAllByType(WorkspaceParentNav).length,0);assert.match(root.root.findByType(StudioPageHeader).findByType('h1').children.filter(c=>typeof c==='string').join(''),/Robot Parts/);assert.equal(work.findAll(n=>n.type==='button'&&n.children.includes(a.name)).length,0);const home=root.root.findByType(StudioPageHeader).findAll(n=>n.type==='button'&&n.children.includes('⌂ Home / Overview'));assert.equal(home.length,1);await act(async()=>home[0].props.onClick());assert.ok(work.findByProps({'data-roundtable-home':true}));await act(async()=>work.findByProps({className:'workspace-child-title'}).props.onClick());assert.ok(work.findByProps({'data-seat-spend':'gpt'}));
+ await act(async()=>side.findByType(WorkspaceParentNav).props.onSelect(b.id,b.chats[0].id));await act(async()=>side.findByProps({'data-parent-children':b.id}).findAll(n=>n.type==='button'&&n.children.filter(c=>typeof c==='string').join('')==='＋ New session')[0].props.onClick());await act(async()=>{await new Promise(r=>setTimeout(r,40));});const persisted=await loadProjects('compare');assert.equal(persisted.find(p=>p.id===b.id)!.chats.length,2);for(const key of ['id','name','files','notes','chats','spend'] as const)assert.deepEqual(persisted.find(p=>p.id===a.id)![key],a[key]);await close(root);
+});
+await provesAsync({claim:['owner.05.01','owner.05.02','owner.05.05'],id:'hub.standalone_stage_views_claim_navigation',evidence:['production-mount','production-behavior'],sourceRef:'App → HubWorkspace New job Standalone + stage navigation + actionable ClaimCoveragePanel'},async()=>{
+ await ensureProjectsLoaded();setSharedProjects([newProject('Active Project')]);await ensureJobsLoaded();setJobs([]);sessionStorage.setItem('locai-navigation-v1',JSON.stringify({page:'hub',space:'hub',welcome:false}));const root=await mount();await act(async()=>{await new Promise(r=>setTimeout(r,50));});const button=root.root.findAll(n=>n.type==='button'&&n.children.includes('＋ New job'))[0];assert.ok(button);await act(async()=>button.props.onClick());const created=(await import('../../src/utils/hub')).getJobs()[0];assert.equal(created.projectId,'');assert.equal(created.workspaceKind,'standalone');assert.equal(created.settings.output,'job');assert.equal(created.settings.sourcePolicy,'none');assert.ok(!JSON.stringify(root.toJSON()).includes('0 files selected from Active Project'));await close(root);
+ let selected='';let strip!:Root;await act(async()=>{strip=TestRenderer.create(<StageStrip stage="run" composing={false} onSelect={s=>{selected=s;}}/>);});const stages=strip.root.findByType('ol');assert.match(stages.props['aria-label'],/navigation does not roll back lifecycle/);await act(async()=>strip.root.findAllByType('button')[2].props.onClick());assert.equal(selected,'plan');await close(strip);
+ const j={...created,roles:[role('writer','xai','grok-4.7')],tasks:[{id:'task',title:'Task',detail:'Write',roleId:'writer',status:'todo',dependsOn:[],spendUsd:0,createdBy:'you',order:0}],settings:{...created.settings,buildPlan:{claims:[{id:'required.claim',required:true,evidence:['production-behavior'],line:9}],release:'6.7.4',schema:'locai-build-claims-v1',parserVersion:'fixture'}}} as never;
+ let panel!:Root;await act(async()=>{panel=TestRenderer.create(<ClaimCoveragePanel job={j}/>);});const inspect=panel.root.findByProps({'data-unmapped-claims':true});await act(async()=>inspect.props.onClick());assert.equal(panel.root.findAll(n=>n.type==='li'&&n.props['data-claim-id']==='required.claim')[0].props.className,'is-active');await close(panel);
+});
+await provesAsync({claim:'owner.10.09',id:'release.current_ui_notes_render',evidence:['production-mount','production-behavior','artifact'],sourceRef:'ReleasesPage current v6.8.3.1 candidate notes and expandable prior history'},async()=>{
+ let root!:Root;await act(async()=>{root=TestRenderer.create(<ReleasesPage/>);});let text=JSON.stringify(root.toJSON());
+ /* rolled forward to the current release */for(const required of ['v6.8.3.1','Current · Stabilization, lifecycle closure & UI debt','CANDIDATE · OWNER-LIVE PENDING','Laya is NOT qualified','Gemini Search in Compare (deferred)','CANDIDATE, not RELEASE'])assert.ok(text.includes(required),`current release must show ${required}`);
+ const history=root.root.findAll(n=>n.type==='button'&&n.children.includes('6')&&n.children.includes(' line'))[0];assert.ok(history,'v6 history remains accessible');await act(async()=>history.props.onClick());text=JSON.stringify(root.toJSON());
+ for(const required of ['v6.7.9.1','canonical durable Hub budget broker','Revise crew','owner visual acceptance'])assert.ok(text.includes(required),`prior release history must preserve ${required}`);await close(root);
+});
+await provesAsync({claim:['owner.05.01','owner.05.02','owner.05.03','owner.05.06','owner.05.10','reissue.accounts.global_instances','reissue.accounts.canonical_prompts','reissue.accounts.glass_and_layout','reissue.accounts.viewport','owner.24.17','owner.24.18'],id:'accounts.global_operator_composition',evidence:['production-mount','production-behavior'],sourceRef:'Actual App → ConnectionsPage production ten-widget board → saved provider pages + canonical prompt store + ModelSweep'},async()=>{
+ sessionStorage.setItem('locai-navigation-v1',JSON.stringify({page:'connections',space:'xai',welcome:false}));const root=await mount();await act(async()=>{await new Promise(r=>setTimeout(r,60));});
+ const connections=root.root.findByType(ConnectionsPage);assert.equal(connections.findAllByType(WidgetBoard).length,1);const global=connections.findByType(WidgetBoard);assert.equal(global.props.widgets.length,10);assert.equal(new Set(global.props.widgets.map((w:any)=>w.id)).size,10);assert.equal(connections.findAllByType(ModelSweepPanel).length,1);assert.equal(connections.findAllByType(SystemPromptCard).length,1);
+ const prompts=connections.findByType(SystemPromptCard);assert.equal(prompts.props.provider,'all');const expected=['chat','roundtable','projects','compare'];assert.deepEqual(systemPromptDefs('all').map(d=>d.id),expected);assert.deepEqual(prompts.findAll(n=>n.type==='div'&&n.props['data-system-prompt-id']).map(n=>n.props['data-system-prompt-id']),expected);assert.deepEqual(prompts.findAll(n=>n.type==='span'&&n.props.className==='mem-name').map(n=>n.children.join('')),['Chat & Code','Roundtable','Projects','Compare']);assert.equal(prompts.findAll(n=>n.type==='div'&&n.props.className==='mem-row').length,expected.length);
+ const sentinel='Global prompt edit applies to existing Projects';await act(async()=>setSystemPrompt('projects',sentinel));assert.equal(systemPromptFor('projects','fallback'),sentinel);assert.ok(JSON.stringify(root.toJSON()).includes(sentinel));await act(async()=>setSystemPrompt('projects',''));
+ const globalIds=['global-spend','repo','system-prompts','memory','memory-test','semantic','diagnostics','ollama','archive-maintenance','sweep'];
+ assert.deepEqual(global.props.widgets.map((w:any)=>w.id),globalIds);
+ for(const id of globalIds)assert.equal(connections.findAll(n=>n.type==='section'&&n.props['data-widget-id']===id).length,1,id);
+ assert.equal(connections.findAllByType(ApiConsole).length,0,'provider consoles stay provider-owned');
+ const cm=root.root.findByProps({'data-page-mount':'connections'});assert.equal(cm.props.style.flex,1);assert.equal(cm.props.style.minHeight,0);assert.equal(cm.props.style.display,'flex');
+ const accountMain=root.root.findByType('main');assert.ok(accountMain.props.className.includes('accounts-content'));assert.deepEqual(accountMain.props.style,{display:'flex',flexDirection:'column',minHeight:0,overflow:'hidden'});
+ assert.equal(root.root.findByType(StudioRailHost).props.quiet,true);assert.equal(root.root.findAllByType(StudioRail).length,1);
+ assert.equal(root.root.findByType(StudioRail).findAll(n=>typeof n.type==='string'&&n.props.className==='srail-group').length,0,'quiet standard Accounts rail');
+ assert.equal(connections.findAll(n=>n.type==='h2'&&n.children.includes('Provider Connections')).length,0,'App owns the sole page title');
+ const operator=['connection-readiness','provider-models-pricing'];
+ const expectedPanes:Record<string,string[]>={account:[...operator,'api-console','provider-balance','provider-spend','team','work-log'],'gpt-account':[...operator,'provider-balance','spend-ledger','tokenizer','api-console','work-log'],'gemini-account':[...operator,'spend-ledger','provider-balance','api-console','work-log'],'claude-account':[...operator,'provider-balance','spend-ledger','provider-diagnostics','api-console','work-log'],'kimi-account':[...operator,'provider-balance','spend-ledger','api-console','work-log']};
+ for(const page of ['account','gpt-account','gemini-account','kimi-account'])expectedPanes[page].splice(operator.length,0,'provider-diagnostics');
+ const aux=['connection-readiness','provider-spend','connection-diagnostics','models-and-pricing'];for(const provider of ['deepseek','zai','alibaba'])expectedPanes[`${provider}-account`]=[...(provider==='alibaba'?['regional-profiles']:[]),...aux,...(provider==='alibaba'?[]:['provider-balance']),'api-console','work-log'];
+ for(const page of ['account','gpt-account','gemini-account','claude-account','kimi-account','deepseek-account','zai-account','alibaba-account']){await act(async()=>root.root.findByType(StudioSidebar).props.onNavigate(page));await act(async()=>{await new Promise(r=>setTimeout(r,40));});assert.equal(root.root.findAllByType(ModelSweepPanel).length,1,'only global sweep retained');assert.equal(root.root.findAllByType(SystemPromptCard).length,1,'only global prompt card retained');
+ const mount=root.root.findByProps({'data-page-mount':page});assert.equal(mount.props.style.flex,1,page);assert.equal(root.root.findByType(StudioRailHost).props.quiet,true);
+ const board=mount.findByType(WidgetBoard);assert.deepEqual(board.props.widgets.filter((w:any)=>w.id!=='billing-reconciliation').map((w:any)=>w.id),expectedPanes[page],'all original provider panes and relative order retained');assert.equal(board.props.widgets.filter((w:any)=>w.id==='billing-reconciliation').length,1);
+ assert.equal(mount.findAllByType(ApiConsole).length,1);assert.equal(board.findAll(n=>n.type==='div'&&String(n.props.className).includes('wb-measure')&&n.props['data-account-surface']!==undefined).length,expectedPanes[page].length+1);for(const pane of board.findAll(n=>n.type==='div'&&String(n.props.className).includes('wb-measure')&&n.props['data-account-surface']!==undefined)){assert.equal(pane.props.style.background,undefined,'shared translucent CSS owns pane paint');assert.ok(String(pane.props.className).includes('account-pane'));assert.equal(pane.props.style.color,undefined,'theme owns text color');assert.equal(pane.props.style.borderRadius,undefined,'theme owns matching radius');assert.equal(pane.props.style.border,undefined,'theme owns the thin glass border');}
+ const oldOrder=[...expectedPanes[page]].reverse();const first=oldOrder[0];await act(async()=>board.findAll(n=>n.type==='button'&&n.props.className?.includes('wb-arrange'))[0].props.onClick());
+ const handle=board.findAll(n=>n.type==='div'&&n.props.className==='wb-handle')[0];await act(async()=>handle.props.onKeyDown({key:'ArrowRight',preventDefault(){}}));
+ const saved=JSON.parse(localStorage.getItem(board.props.storageKey)!);assert.ok(saved.spans[expectedPanes[page][0]]>=6,'resizing persists');
+ const retained=board.props.widgets.map((w:any)=>w.id);localStorage.setItem(board.props.storageKey,JSON.stringify({order:oldOrder,spans:{[first]:9}}));
+ let restored!:Root;await act(async()=>{restored=TestRenderer.create(<WidgetBoard storageKey={board.props.storageKey} widgets={board.props.widgets}/>);});
+ assert.deepEqual(restored.root.findAll(n=>n.type==='section'&&n.props['data-widget-id']).map(n=>n.props['data-widget-id']),[...oldOrder,'billing-reconciliation']);
+ assert.equal(restored.root.findByProps({'data-widget-id':first}).props.style.gridColumn,'span 9');assert.deepEqual(restored.root.findByType(WidgetBoard).props.widgets.map((w:any)=>w.id),retained);await close(restored);
+ }
+ assert.equal(root.root.findAll(n=>n.type==='div'&&n.props.className==='app-shell').length,1);await close(root);
+});
+
+provesStatic({claim:undefined as never,id:'accounts.shared_frame_and_glass_styles',sourceRef:'Account fill-chain CSS and one glass pane surface; mounted claims are tested separately'},()=>{
+ const css=readFileSync('src/styles/46-v676.css','utf8');
+ assert.match(css,/\.app-shell \.main-content\.accounts-content\s*\{[^}]*overflow: hidden;[^}]*padding-bottom: 0;/);
+ assert.match(css,/\.accounts-content \[data-page-mount\] > \.connections-page\s*\{[^}]*height: auto;[^}]*flex: 1;/);
+ assert.match(css,/\.account-widget-board \.account-pane\s*\{[^}]*background: color-mix/);
+ assert.match(css,/\.account-pane > :is\(\.card, \.ph-card, \.acct-card\)\s*\{[^}]*background: transparent;/);
+});
+await provesAsync({claim:'reissue.accounts.canonical_prompts',id:'accounts.legacy_prompts_shared_authority',evidence:['production-mount','production-behavior'],sourceRef:'systemPrompts canonical definitions + compatibility resolver → actual SystemPromptCard edit and reset'},async()=>{
+ const old=localStorage.getItem('locai-system-prompts');let root!:Root;
+ try{localStorage.setItem('locai-system-prompts',JSON.stringify({'chat:xai':'Saved xAI custom instruction','chat:openai':'Saved OpenAI custom instruction'}));
+ await act(async()=>{root=TestRenderer.create(<SystemPromptCard provider="all" label="all providers"/>);});
+ assert.equal(root.root.findAll(n=>n.type==='div'&&n.props['data-system-prompt-id']==='chat').length,1);assert.equal(chatSystemFor('xai'),'Saved xAI custom instruction');assert.equal(chatSystemFor('openai'),'Saved OpenAI custom instruction');
+ assert.ok(JSON.stringify(root.toJSON()).includes('Saved OpenAI custom instruction'));
+ const chat=root.root.findByProps({'data-system-prompt-id':'chat'});await act(async()=>chat.findAll(n=>n.type==='button'&&n.children.includes('Edit'))[0].props.onClick());await act(async()=>chat.findByType('textarea').props.onChange({target:{value:'Canonical shared instruction'}}));await act(async()=>chat.findAll(n=>n.type==='button'&&n.children.includes('Save'))[0].props.onClick());
+ for(const provider of PROVIDER_CONNECTIONS.map(p=>p.id))assert.equal(chatSystemFor(provider),'Canonical shared instruction');assert.equal(chatSystemFor('openai','Explicit per-chat prompt'),'Explicit per-chat prompt');
+ assert.equal(legacyChatPrompts().length,2);assert.equal(legacyChatPrompts().some(p=>p.active),false);await act(async()=>chat.findAll(n=>n.type==='button'&&n.children.includes('Reset to default'))[0].props.onClick());for(const p of PROVIDER_CONNECTIONS)assert.equal(chatSystemFor(p.id),CHAT_DEFAULT);assert.equal(legacyChatPrompts().length,2);
+ }finally{if(root)await close(root);if(old===null)localStorage.removeItem('locai-system-prompts');else localStorage.setItem('locai-system-prompts',old);}
+});
+await provesAsync({claim:['reissue.accounts.credentials','reissue.alibaba.inspection_only'],id:'accounts.app_saved_console_auth_and_raw_catalog',evidence:['production-mount','production-behavior','wire-request'],sourceRef:'App canonical saved credential → provider Account ApiConsole → actual safe GET; raw Alibaba catalog never mutates support'},async()=>{
+ const originalFetch=globalThis.fetch;const providers=['deepseek','zai','alibaba'] as const;const priorProfiles=localStorage.getItem('locai-alibaba-profiles');localStorage.removeItem('locai-alibaba-profiles');
+ const saved=new Map<string,string|null>();for(const p of providers){const key=PROVIDER_CONNECTIONS.find(c=>c.id===p)!.credentialKey!;saved.set(key,localStorage.getItem(key));localStorage.setItem(key,`saved-${p}-credential`);}
+ const configKey='locai-provider-alibaba-config';saved.set(configKey,localStorage.getItem(configKey));localStorage.setItem(configKey,JSON.stringify({region:'ap-northeast-1',workspaceId:'llm-owner-tokyo'}));
+ const writes:string[]=[];const put=localStorage.setItem.bind(localStorage);localStorage.setItem=(key,value)=>{if(saved.has(key))writes.push(key);put(key,value);};
+ const requests:Array<{url:string;auth:string|null;method:string|undefined}>=[];
+ globalThis.fetch=async(input,init)=>{const url=String(input);if(!['/deepseek/v1/models','/zai/api/paas/v4/models','/alibaba-api/ap-northeast-1/llm-owner-tokyo/api/v1/models'].includes(url))throw new Error('Unrelated request is not authorized by this fixture');requests.push({url,auth:new Headers(init?.headers).get('Authorization'),method:init?.method});return new Response(JSON.stringify({data:[{id:'qwen-unqualified-catalog-only',object:'model',owner_extension:{raw:true}}]}),{status:200,statusText:'OK'});};
+ let root!:Root;try{sessionStorage.setItem('locai-navigation-v1',JSON.stringify({page:'connections',space:'xai',welcome:false}));root=await mount();const roster=JSON.stringify(modelRoster().map(m=>[m.provider,m.id]));const discoveryKeys=['locai:model-discovery:v1','locai:model-tombstones:v1','locai:model-qualification-packets:v1'];const discovery=discoveryKeys.map(k=>localStorage.getItem(k));
+ for(const provider of providers){await act(async()=>root.root.findByType(StudioSidebar).props.onNavigate(`${provider}-account`));const console=root.root.findByProps({'data-page-mount':`${provider}-account`}).findByType(ApiConsole);assert.equal(console.props.apiKey,`saved-${provider}-credential`);
+ if(provider==='zai')await act(async()=>console.findByType('input').props.onChange({target:{value:'/api/paas/v4/models'}}));
+ const count=requests.length;await act(async()=>console.findAll(n=>n.type==='button'&&n.children.includes('Send'))[0].props.onClick());assert.equal(requests.length,count+1);assert.equal(requests.at(-1)!.auth,`Bearer saved-${provider}-credential`);assert.equal(requests.at(-1)!.method,'GET');assert.match(requests.at(-1)!.url,new RegExp(provider==='alibaba'?'ap-northeast-1/llm-owner-tokyo/api/v1/models':`^/${provider}/`));assert.ok(JSON.stringify(console.findAllByType('pre').map(n=>n.children)).includes('owner_extension'));
+ }
+ assert.equal(JSON.stringify(modelRoster().map(m=>[m.provider,m.id])),roster);assert.deepEqual(discoveryKeys.map(k=>localStorage.getItem(k)),discovery);assert.equal(providerApiPrice('alibaba','qwen-unqualified-catalog-only'),undefined);assert.deepEqual(writes,[],'opening/sending never rotates or resaves credentials/config');
+ }finally{if(root)await close(root);globalThis.fetch=originalFetch;localStorage.setItem=put;if(priorProfiles===null)localStorage.removeItem('locai-alibaba-profiles');else localStorage.setItem('locai-alibaba-profiles',priorProfiles);for(const [key,value]of saved){if(value===null)localStorage.removeItem(key);else localStorage.setItem(key,value);}}
+});
+await provesAsync({claim:'reissue.hub.failover_copy',id:'accounts.build_crew_current_recovery_help',evidence:['production-mount','production-behavior'],sourceRef:'Actual BuildCrewPanel recovery control help describes current Cost-aware contract'},async()=>{
+ const job=newJob('Copy-only recovery audit');let root!:Root;await act(async()=>{root=TestRenderer.create(<BuildCrewPanel job={job} engine={{} as never} catalogs={{}} connections={[]}/>);});
+ try{const label=root.root.findAll(n=>n.type==='label'&&n.props.title)[0];assert.match(label.props.title,/Cost-aware failover/);assert.match(label.props.title,/capability, containment and remaining spend authority/);assert.match(label.props.title,/Unknown exposure uses existing approved authority/);assert.match(label.props.title,/new authority is requested only when absent/);assert.doesNotMatch(label.props.title,/Unknown costs still require owner approval/);assert.doesNotMatch(label.props.title,/at or below|same cost or cheaper|known cost at/);}finally{await close(root);}
+});
+
+
+await provesAsync({claim:'plan.35.17',id:'v681.lab.radial_app_rehearsal',evidence:['production-mount','production-callsite'],sourceRef:'actual App → TestLab → Radial Gallery selection → Generate capability choice → real GptImage edit source; no generation'},async()=>{
+ const prior=localStorage.getItem('grok-studio-openai-key'),originalFetch=globalThis.fetch;let posts=0;let root:Root|undefined;
+ const image='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl2Oc8AAAAASUVORK5CYII=';
+ try{
+  localStorage.setItem('grok-studio-openai-key','fixture-only');
+  globalThis.fetch=async(input,init)=>{if((init?.method??'GET').toUpperCase()!=='GET'){posts++;throw new Error('No generation authorized');}if(String(input)==='/openai/v1/models')return new Response(JSON.stringify({data:[{id:'gpt-image-2',object:'model'},{id:'gpt-6.1-sol',object:'model'}]}));throw new Error('Unrelated network request blocked');};
+  await idbPut('meta:radial-app-fixture',JSON.stringify({id:'radial-app-fixture',mode:'text-to-image',prompt:'App radial source',collections:[]}));await idbPut('out:radial-app-fixture',image);
+  sessionStorage.setItem('locai-navigation-v1',JSON.stringify({page:'hub-test-lab',space:'hub',welcome:false}));root=await mount();await act(async()=>{await new Promise(r=>setTimeout(r,80));});
+  const text=(n:TestRenderer.ReactTestInstance|string):string=>typeof n==='string'?n:n.children.map(text).join('');
+  const click=async(label:string)=>{const b=root!.root.findAll(n=>n.type==='button'&&text(n)===label)[0];assert.ok(b,label);await act(async()=>b.props.onClick());await act(async()=>{await new Promise(r=>setTimeout(r,35));});};
+  /* v6.8.2 Lane A — experiments are header pills in the canonical page-header row. */await click('Radial Send To');
+  /* v6.8.2.1 Lane D — the Test Lab radial is a REHEARSAL: it reads the real Gallery index (thumbnail), and choosing a real
+     destination yields a receipt while the App stays in Test Lab (v6.8.2 navigated to gpt-edit; the v6.8.2.1 plan forbids it). */
+  await idbPut('thumb:radial-app-fixture',image);
+  await click('Gallery / Collections');await act(async()=>{await new Promise(r=>setTimeout(r,60));});
+  const thumb=root.root.findAll(n=>n.type==='button'&&n.props['data-gallery-thumb']==='radial-app-fixture')[0];assert.ok(thumb,'real Gallery thumbnail');await act(async()=>thumb.props.onClick());await act(async()=>{await new Promise(r=>setTimeout(r,40));});
+  assert.equal(root!.root.findByProps({'data-radial-send-to':true}).props['aria-expanded'],true);await click('OpenAI');
+  const target=root.root.findAll(n=>n.type==='button'&&n.props['data-route']==='gpt-edit')[0];assert.ok(target,'actual Image Edit destination');await act(async()=>target.props.onClick());
+  assert.match(text(root.root.findByProps({'data-rehearsal-receipt':true})),/nothing sent/);
+  assert.equal(root.root.findByProps({className:'app-shell'}).props['data-page'],'hub-test-lab','no navigation to live Generate');assert.equal(posts,0);
+ }finally{if(root)await close(root);globalThis.fetch=originalFetch;if(prior===null)localStorage.removeItem('grok-studio-openai-key');else localStorage.setItem('grok-studio-openai-key',prior);}
+});
+
+await provesAsync({claim:['v682.surface_header.decision_lab.canonical','v682.surface_header.test_lab.canonical','v682.surface_header.about.canonical','v682.topbar.about.nav_pill','v682.workspace_shell.full_height','v682.workspace_shell.hub.full_height','v682.test_lab.layout.no_header_overlap'],id:'v682.app.canonical_headers_and_shell',evidence:'production-mount',sourceRef:'actual App → canonical page header slot → active KeepAlive mount → workspace/scroll root; no pixel-height claim'},async()=>{
+ sessionStorage.setItem('locai-navigation-v1',JSON.stringify({page:'hub',space:'hub',welcome:false}));const root=await mount();
+ try{for(const [page,surface] of [['hub','hub'],['hub-decision-lab','decision-lab'],['hub-test-lab','test-lab'],['about-locai','about']]){
+   if(page==='about-locai'){const b=root.root.findByProps({'aria-label':'About LocAI'});assert.ok(b.props.className.includes('locai-pill'));await act(async()=>b.props.onClick());}
+   else await act(async()=>root.root.findByType(StudioSidebar).props.onNavigate(page));
+   await act(async()=>{await new Promise(r=>setTimeout(r,100));});
+   assert.equal(root.root.findByProps({className:'app-shell'}).props['data-workspace'],'fill');
+   const mountNode=root.root.findByProps({'data-page-mount':page});assert.equal(mountNode.props['aria-hidden'],false);
+   const workspace=mountNode.findByProps({'data-workspace-root':surface});assert.ok(workspace.findAll(n=>typeof n.type==='string'&&n.props['data-workspace-scroll']!==undefined).length || workspace.props['data-workspace-scroll']!==undefined);
+   assert.equal(workspace.findAll(n=>typeof n.type==='string'&&['dl-header','tl-header','about-header'].includes(n.props.className)).length,0,'no duplicate body slab');
+   if(page!=='hub'){const nav=root.root.findByType(StudioPageHeader).findByProps({'data-page-header-nav':surface});/* v6.8.3 (owner-approved): the Composer tab merged into TAI, so Test Lab's nav is exactly its visible experiments. */ assert.ok(nav.findAll(n=>n.type==='button').length>=(surface==='test-lab'?TEST_LAB_EXPERIMENTS.length:3));assert.equal(workspace.findAll(n=>typeof n.type==='string'&&n.props['data-page-header-nav']).length,0,'nav belongs to header, not page body');}
+ } }finally{await close(root);}
+});
+
+await provesAsync({claim:'models.qualification_packet',id:'v6823.app_exact_packet_handoff_all_four_destinations',evidence:['production-mount','production-callsite'],sourceRef:'App NewModelsIndicator callback → visible canonical draft → explicit current composer append / Model Integration seed'},async()=>{
+ const prior=localStorage.getItem('grok-studio-openai-key'),originalFetch=globalThis.fetch;let posts=0,root:Root|undefined;
+ try{
+  localStorage.setItem('grok-studio-openai-key','fixture-only');
+  globalThis.fetch=async(input,init)=>{if((init?.method??'GET').toUpperCase()!=='GET'){posts++;throw new Error('No paid research calls');}if(String(input)==='/openai/v1/models')return new Response(JSON.stringify({data:[{id:'gpt-6.1-sol',object:'model'}]}));throw new Error('Unrelated network request blocked');};
+  __resetDiscoveriesForTests();const packet=learnAndIntegrate({provider:'anthropic',model:'claude-haiku-5-5',firstSeenAt:1791540000000});assert.ok(PACKET_FIELDS.every(f=>packet.facts[f].status==='unknown'));
+  await ensureProjectsLoaded();setSharedProjects([newProject('Owner research project')]);const researchRoom=newProject('Owner research room');researchRoom.chats=[newChat('Owner research session')];researchRoom.lastActiveChatId=researchRoom.chats[0].id;await saveProjects('compare',[researchRoom]);
+  sessionStorage.setItem('locai-navigation-v1',JSON.stringify({page:'gpt-chat',space:'gpt',welcome:false}));root=await mount();await act(async()=>{await new Promise(r=>setTimeout(r,80));});
+  const chat=root.root.findAllByType(ChatPage).find(n=>n.props.sessionKey==='gpt-chat')!;await act(async()=>chat.props.setInput('Owner existing draft'));const beforeModel=chat.props.config.model;
+  for(const surface of ['interact','projects','roundtable','hub'] as const){
+   await act(async()=>root!.root.findByType(NewModelsIndicator).props.onRoute(surface,packet));await act(async()=>{await new Promise(r=>setTimeout(r,350));});
+   assert.ok(root.root.findAllByProps({'data-qualification-surface':surface}).length,`visible draft on ${surface}`);
+   const panel=root.root.findByProps({'data-qualification-surface':surface});assert.equal(panel.props['data-qualification-packet'],packet.id);/* v6.8.3.1 NM-04: once the prompt is IN the Hub draft, the panel is a compact receipt; the editor is one click away. */if(panel.props['data-qualification-receipt']){assert.equal(surface,'hub','only a successful insertion collapses the editor');await act(async()=>panel.findAll(n=>n.type==='button'&&n.children.join('')==='Edit research prompt here')[0].props.onClick());}const prompt=root.root.findByProps({'data-qualification-surface':surface}).findByProps({'aria-label':'Editable qualification research prompt'});assert.ok(prompt.props.value.includes('claude-haiku-5-5'));assert.ok(prompt.props.value.includes(packet.id));
+   if(surface==='interact'){
+    const current=root.root.findAllByType(ChatPage).find(n=>n.props.sessionKey==='gpt-chat')!;assert.equal(current.props.input,'Owner existing draft');assert.equal(current.props.config.model,beforeModel);
+    await act(async()=>panel.findAllByType('button').find(n=>n.props.className==='btn btn-primary')!.props.onClick());assert.ok(root.root.findAllByType(ChatPage).find(n=>n.props.sessionKey==='gpt-chat')!.props.input.startsWith('Owner existing draft\n\n'));assert.equal(root.root.findAllByType(ChatPage).find(n=>n.props.sessionKey==='gpt-chat')!.props.config.model,beforeModel);
+   }
+   if(surface==='projects'||surface==='roundtable'){
+    if(surface==='roundtable'){let nav=root.root.findByType(StudioSidebar).findByType(WorkspaceParentNav);if(!nav.props.items.length){await act(async()=>nav.props.onNewName('Owner research room'));await act(async()=>root!.root.findByType(StudioSidebar).findByType(WorkspaceParentNav).props.onCreate());nav=root.root.findByType(StudioSidebar).findByType(WorkspaceParentNav);}const room=nav.props.items[0];assert.ok(room,'owner-created research room');await act(async()=>nav.props.onSelect(room.id,room.chats[0].id));}
+    const match=(n:any)=>n.type==='textarea' && (surface==='projects'?String(n.props.placeholder??'').startsWith('Message '):String(n.props.placeholder??'').startsWith('Put a question'));
+    const field=root.root.findAll(match)[0];assert.ok(field,`existing ${surface} conversation composer`);
+    await act(async()=>field.props.onChange({target:{value:'Owner preserved workspace draft'}}));
+    let insertion:Promise<void>|undefined;await act(async()=>{insertion=panel.findAllByType('button').find(n=>n.props.className==='btn btn-primary')!.props.onClick();});await insertion;
+    assert.ok(root.root.findAll(match)[0].props.value.startsWith('Owner preserved workspace draft\n\n'));assert.ok(root.root.findAll(match)[0].props.value.includes(packet.id));
+   }
+   if(surface==='hub'){
+    const confirm=window.confirm;window.confirm=()=>true;try{await act(async()=>panel.findAllByType('button').find(n=>n.props.className==='btn btn-primary')!.props.onClick());}finally{window.confirm=confirm;}
+    const composer=root.root.findAll(n=>typeof n.type==='function'&&n.type.name==='Composer')[0];assert.equal(composer.props.seed.presetId,'model-integration');assert.ok(composer.props.seed.goal.includes(packet.id));
+   }
+   assert.equal(packetFor('anthropic','claude-haiku-5-5')!.state,'unqualified');
+  }
+  assert.equal(packets().filter(p=>p.id===packet.id).length,1);assert.equal(posts,0);
+ }finally{if(root)await close(root);globalThis.fetch=originalFetch;if(prior===null)localStorage.removeItem('grok-studio-openai-key');else localStorage.setItem('grok-studio-openai-key',prior);}
+});
+
+finishEvidenceSuite('Application root and permanent Roundtable shell composition');

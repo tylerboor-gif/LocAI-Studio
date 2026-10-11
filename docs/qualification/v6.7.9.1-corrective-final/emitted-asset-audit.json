@@ -1,0 +1,28 @@
+{
+  "checks": {
+    ".account-inset": true,
+    ".account-model-row": true,
+    ".finance-comparison": true,
+    ".spend-day-bars": true,
+    ".capability-detail-grid": true,
+    ".capability-toggle": true,
+    ".lb-table": true,
+    ".account-status-card": true,
+    "data-plan-action-row": true,
+    "data-evidence-axes": true,
+    "data-evidence-height": true,
+    "data-lb-table-size": true,
+    "data-capability-provider": true,
+    "data-capability-adapter": true,
+    "data-capability-pricing": true,
+    "data-capability-limits": true,
+    "data-owner-visual-status": true,
+    "PASS (deterministic)": true,
+    "spendSeries170px": true,
+    "ownerPending": true,
+    "themeGlass": true,
+    "currentNotes": true
+  },
+  "visualAcceptance": "PENDING",
+  "browserStarted": false
+}

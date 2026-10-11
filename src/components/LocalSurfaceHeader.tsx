@@ -1,0 +1,20 @@
+import { type ReactNode } from 'react';
+import { usePublishBanner } from './TipsSlot';
+
+/* ── v6.6.6.8 UI-01/02 — PAGE-HEADER LOCAL NAVIGATION SLOT ───────────────────
+   The page header row (StudioRail `StudioPageHeader`: `.studio-pagehead-row`)
+   owns the page title and — through the one BannerSlot — the page's local
+   navigation. v6.6.6.7 rendered this nav as a second sticky slab in the page
+   BODY under the title (the owner's red box). Squad and Global Ledger now
+   PUBLISH their nav into the header row beside the title; nothing renders in
+   the body. Publishing happens in an effect (usePublishBanner), never during
+   render, and only while the page is visible (`active`). */
+export function PageHeaderNav({ label, surface, children }: { label: string; surface: string; children: ReactNode }) {
+  return <nav className="page-header-nav" role="tablist" aria-label={label} data-page-header-nav={surface}>{children}</nav>;
+}
+
+/** Publishes the page's local nav into the canonical page-header row. Renders nothing in place. */
+export function LocalSurfaceHeader({ label, children, surface, active }: { title?: string; label: string; children: ReactNode; surface: string; active: boolean }) {
+  usePublishBanner(`local-nav:${surface}`, <PageHeaderNav label={label} surface={surface}>{children}</PageHeaderNav>, active);
+  return null;
+}

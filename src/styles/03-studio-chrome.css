@@ -1,0 +1,671 @@
+/* ════════════════════════════════════════════════════════════════════════════
+   v4.1 — STUDIO CHROME
+   Additive. Every rule here is scoped under .app-shell[data-ui="studio"], so
+   Ty Mode renders the 4.0.3 stylesheet with nothing overridden.
+
+   PERFORMANCE BUDGET, learned the hard way in mockup 3: exactly ONE
+   backdrop-filter is allowed on screen at a time, and it belongs to the
+   floating composer. Six stacked blurred layers plus an animated 140px blur
+   dropped frames on a machine that was doing nothing else. Panels here use
+   near-opaque solids instead — which is also what the 4.x brief prescribes:
+   solid underlay, glass lid.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/* ── destinations row ─────────────────────────────────────────────────────── */
+.studio-topbar { gap: 10px; }
+.studio-dests {
+  display: flex; align-items: center; gap: 2px;
+  overflow-x: auto; scrollbar-width: none; min-width: 0;
+}
+.studio-dests::-webkit-scrollbar { display: none; }
+.studio-dest {
+  display: inline-flex; align-items: center; gap: 7px;
+  padding: 6px 11px; border: 0; border-radius: var(--radius, 8px);
+  background: none; color: var(--text-dim); font-size: 12.5px; font-family: inherit;
+  white-space: nowrap; cursor: pointer;
+  transition: background .18s ease, color .18s ease;
+}
+.studio-dest:hover { color: var(--text); background: rgba(255,255,255,.05); }
+.studio-dest.active {
+  color: var(--text); background: rgba(255,255,255,.08);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.07);
+}
+.studio-dest-glyph {
+  width: 7px; height: 7px; border-radius: 2px; flex: none;
+  transition: box-shadow .25s ease;
+}
+.studio-dest.active .studio-dest-glyph { box-shadow: 0 0 9px currentColor; }
+.studio-dest.locked { color: rgba(255,255,255,.3); }
+.studio-dest.locked:hover { background: rgba(255,255,255,.03); color: rgba(255,255,255,.42); }
+.studio-dest-lock { font-size: 9px; opacity: .7; }
+.studio-topbar-right { margin-left: auto; }
+
+/* ── sidebar additions ────────────────────────────────────────────────────── */
+.nav-count {
+  margin-left: auto; font-size: 9.5px; font-family: var(--mono, monospace);
+  color: var(--text-dimmer); padding-left: 8px;
+}
+.nav-item.active .nav-count { color: var(--text-dim); }
+.nav-offline { margin-left: 6px; font-size: 9px; color: var(--text-dimmer); }
+
+/* ── settings rail ────────────────────────────────────────────────────────── */
+/* Collapsed by default and revealed on hover or keyboard focus. The reveal is
+   pure CSS: no React state changes, so nothing re-renders on mouse movement. */
+.srail-zone {
+  position: fixed; top: var(--topbar-h, 52px); right: 0; bottom: 0;
+  z-index: 60; width: var(--settings-rail-w, 272px);
+  pointer-events: none;                 /* only the edge and the panel take events */
+}
+.srail-edge {
+  position: absolute; top: 0; right: 0; bottom: 0; width: 22px;
+  display: flex; align-items: center; justify-content: center;
+  pointer-events: auto; cursor: pointer;
+}
+.srail-edge-grip {
+  width: 3px; height: 54px; border-radius: 3px; background: rgba(255,255,255,.14);
+  transition: background .22s ease, height .22s ease, box-shadow .22s ease;
+}
+.srail-zone:hover .srail-edge-grip,
+.srail-zone:focus-within .srail-edge-grip {
+  background: var(--accent); height: 84px; box-shadow: 0 0 12px var(--accent);
+}
+.srail {
+  position: absolute; top: 0; right: 0; bottom: 0; width: 100%;
+  display: flex; flex-direction: column;
+  background: rgba(9,9,12,.97);
+  border-left: 1px solid rgba(255,255,255,.12);
+  transform: translateX(100%);
+  transition: transform .26s cubic-bezier(.16,1,.3,1);
+  will-change: transform;               /* one composited layer, promoted only here */
+  contain: layout paint;                /* rail contents cannot invalidate the page */
+  pointer-events: auto;
+}
+.srail-zone:hover .srail,
+.srail-zone:focus-within .srail { transform: translateX(0); }
+.srail-scrim {
+  position: fixed; inset: var(--topbar-h, 52px) 0 0 0; z-index: -1;
+  background: rgba(0,0,0,.46);          /* deliberately NOT blurred — see header */
+  opacity: 0; visibility: hidden;
+  transition: opacity .2s ease, visibility .2s ease;
+}
+.srail-zone:hover .srail-scrim,
+.srail-zone:focus-within .srail-scrim { opacity: 1; visibility: visible; }
+
+/* Pinned: no overlay, no scrim, no transform. Occupies the grid's third column
+   exactly as the old history rail did.
+   ────────────────────────────────────────────────────────────────────────────
+   v4.3.9 — SCOPED TO data-rail="on", AND THIS IS THE WHOLE BUG.
+   Going `position: static` turns the rail into a real grid item, which only has
+   somewhere to land when the shell has reserved a third column. `data-rail` is
+   computed independently in App.tsx and is forced 'off' on every home page and
+   on the Welcome flag — but `.pinned` comes from localStorage and knows nothing
+   about that. When the two disagreed, a FOURTH child appeared in a TWO-column
+   grid: auto-placement gave the rail its own implicit row and shoved the topbar
+   into a 224px column, which is the "pinned sidebar overtakes the UI" glitch.
+   `data-rail` is now the single source of truth. Pinned without a reserved
+   column simply stays the overlay it already knows how to be — which was the
+   documented intent of the v4.3.6 onHome guard all along. */
+.app-shell[data-rail="on"] .srail-zone.pinned {
+  position: static; width: auto; pointer-events: auto;
+  /* v6.1.1 — A PINNED RAIL SCROLLS AGAIN. `.srail-body` has had
+     `flex: 1; overflow-y: auto` since v4, which needs a parent of BOUNDED
+     height. As an overlay the rail is `position: absolute` with top and bottom
+     set, so it was bounded and scrolling worked. Going `position: static` for
+     the reserved column threw that away: the panel became auto-height, grew
+     past the viewport, and `.app-shell { overflow: hidden }` clipped the
+     overflow with no scrollbar. It only became visible once the rail's content
+     outgrew the window — the preview toggle, the budget block and the Hub's
+     job settings — which is why Ty met it around the preview-pane build and
+     suspected that.
+     Fix the CONTAINER, not the child (A4): the grid row is the height, and
+     `min-height: 0` is what lets a grid item be shorter than its content. */
+  height: 100%; min-height: 0; overflow: hidden;
+}
+.app-shell[data-rail="on"] .srail-zone.pinned .srail {
+  position: static; width: 100%; transform: none; will-change: auto;
+  background: var(--bg-panel, rgba(2,2,3,.4));
+  height: 100%; min-height: 0;
+}
+/* Pinned but no column: keep the overlay behaviour, but stay open rather than
+   waiting for a hover — the pin is still a user preference. */
+.app-shell:not([data-rail="on"]) .srail-zone.pinned .srail { transform: translateX(0); }
+
+.srail-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 12px 13px 10px; border-bottom: 1px solid var(--border);
+}
+.srail-title {
+  font-family: var(--mono, monospace); font-size: 10px; letter-spacing: .14em;
+  text-transform: uppercase; color: var(--text-dimmer);
+}
+.srail-pin {
+  font-size: 11px; padding: 3px 9px; border-radius: 6px; cursor: pointer;
+  border: 1px solid var(--border); background: none; color: var(--text-dim);
+  transition: color .18s ease, border-color .18s ease;
+}
+.srail-pin:hover:not(:disabled) { color: var(--text); border-color: var(--border-strong, rgba(255,255,255,.2)); }
+.srail-pin.on { color: var(--text); border-color: var(--accent); background: var(--accent-bg); }
+.srail-pin:disabled { opacity: .45; cursor: default; }
+.srail-body { flex: 1; min-height: 0; overflow-y: auto; }
+
+/* ── welcome launcher ─────────────────────────────────────────────────────── */
+.welcome-launcher { max-width: 760px; margin: 0 auto; padding: 34px 24px 80px; }
+.wl-hero { text-align: center; }
+.wl-eyebrow {
+  font-family: var(--mono, monospace); font-size: 10.5px; letter-spacing: .18em;
+  text-transform: uppercase; color: var(--text-dimmer); margin-bottom: 12px;
+}
+.wl-title {
+  font-size: 37px; font-weight: 600; letter-spacing: -.035em; line-height: 1.06; margin: 0;
+  background: linear-gradient(180deg, #fff, rgba(255,255,255,.66));
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.wl-sub { color: var(--text-dim); margin-top: 11px; font-size: 14.5px; }
+.wl-box {
+  margin-top: 26px; padding: 16px; border-radius: 20px;
+  border: 1px solid rgba(255,255,255,.13); background: rgba(11,11,14,.95);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.05), 0 14px 50px rgba(0,0,0,.5);
+  transition: border-color .25s ease, box-shadow .25s ease;
+}
+.wl-box:focus-within {
+  border-color: var(--accent);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.07), 0 14px 50px rgba(0,0,0,.55), 0 0 32px var(--accent-bg);
+}
+.wl-input {
+  width: 100%; background: none; border: 0; resize: none; outline: none;
+  color: var(--text); font: inherit; font-size: 16px; line-height: 1.5; min-height: 52px;
+}
+.wl-input::placeholder { color: var(--text-dimmer); }
+.wl-row {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border);
+}
+.wl-row-label {
+  font-family: var(--mono, monospace); font-size: 9.5px; letter-spacing: .14em;
+  text-transform: uppercase; color: var(--text-dimmer); margin-right: 2px;
+}
+.wl-opt {
+  display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
+  padding: 6px 11px; border-radius: 999px; font-size: 12.5px; font-family: inherit;
+  color: var(--text-dim); border: 1px solid var(--border); background: rgba(255,255,255,.03);
+  transition: color .18s ease, border-color .18s ease, background .18s ease;
+}
+.wl-opt:hover { color: var(--text); border-color: rgba(255,255,255,.16); }
+.wl-opt.on { color: var(--text); border-color: var(--accent); background: var(--accent-bg); }
+.wl-opt.dim { opacity: .5; }
+.wl-opt-icon { opacity: .8; }
+.wl-swatch { width: 7px; height: 7px; border-radius: 2px; }
+.wl-none { font-size: 12.5px; color: var(--text-dimmer); }
+.wl-row-go { align-items: center; }
+.wl-where { font-size: 12px; color: var(--text-dim); flex: 1; min-width: 220px; }
+.wl-where b { color: var(--text); font-weight: 500; }
+.wl-go {
+  margin-left: auto; display: inline-flex; align-items: center; gap: 8px; cursor: pointer;
+  padding: 9px 17px; border-radius: var(--radius, 8px); border: 0;
+  background: var(--accent); color: var(--accent-contrast, #fff);
+  font-size: 13.5px; font-weight: 500; font-family: inherit;
+  box-shadow: 0 4px 14px rgba(0,0,0,.4), inset 0 1px 0 rgba(255,255,255,.2);
+  transition: filter .18s ease, transform .12s ease;
+}
+.wl-go:hover:not(:disabled) { filter: brightness(1.12); }
+.wl-go:active:not(:disabled) { transform: scale(.98); }
+.wl-go:disabled { opacity: .45; cursor: default; }
+.wl-go-key { font-size: 10.5px; opacity: .75; font-family: var(--mono, monospace); }
+.wl-warn {
+  margin-top: 14px; padding: 10px 13px; border-radius: var(--radius, 8px);
+  border: 1px solid var(--border); background: rgba(255,255,255,.04);
+  font-size: 12.5px; color: var(--text-dim);
+}
+.wl-warn b { color: var(--text); font-weight: 500; }
+.wl-recent { margin-top: 34px; }
+.wl-recent-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 11px; }
+.wl-recent-head h2 { font-size: 13px; font-weight: 500; margin: 0; }
+.wl-recent-head span { font-size: 11.5px; color: var(--text-dimmer); font-family: var(--mono, monospace); }
+.wl-recent-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 9px; }
+.wl-thumb {
+  position: relative; aspect-ratio: 1; padding: 0; cursor: pointer; overflow: hidden;
+  border-radius: 14px; border: 1px solid var(--border); background: var(--bg-elevated, #0a0a0c);
+  transition: transform .22s cubic-bezier(.16,1,.3,1), border-color .22s ease;
+}
+.wl-thumb:hover { transform: translateY(-3px); border-color: rgba(255,255,255,.18); }
+.wl-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.wl-thumb-tag {
+  position: absolute; left: 6px; bottom: 6px; font-size: 9.5px;
+  font-family: var(--mono, monospace); color: rgba(255,255,255,.88);
+  background: rgba(0,0,0,.5); padding: 2px 6px; border-radius: 5px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .srail { transition: none; }
+  .wl-thumb, .studio-dest, .wl-opt { transition: none; }
+}
+@media (max-width: 900px) {
+  .srail-zone:not(.pinned) { width: 100%; }
+  .srail { width: min(320px, 88vw); }
+  .wl-title { font-size: 28px; }
+}
+
+/* ── prompt shelf scope switcher (v4.1) ───────────────────────────────────── */
+/* The shelf used to show exactly one tab's prompts with no way to widen it.
+   Three scopes, and rows outside the current tab label where they live. */
+.prompt-scope { display: flex; gap: 2px; margin-bottom: 6px; }
+.prompt-scope button {
+  flex: 1; padding: 3px 6px; border-radius: 6px; cursor: pointer;
+  font-size: 9.5px; font-family: var(--font-sans); letter-spacing: .01em;
+  border: 1px solid transparent; background: none; color: var(--text-dimmer);
+  transition: color .16s ease, background .16s ease, border-color .16s ease;
+}
+.prompt-scope button:hover { color: var(--text-dim); background: rgba(255,255,255,.04); }
+.prompt-scope button.on {
+  color: var(--accent-text, var(--text)); border-color: var(--accent); background: var(--accent-bg);
+}
+
+/* ── v4.1 blur budget, Studio only ────────────────────────────────────────── */
+/* The app already concentrates backdrop-filter where it earns its keep: the two
+   composers. The topbar carries one too, but it sits on an opaque background —
+   it blurs nothing visible and still costs a composited snapshot every frame.
+   Dropped in Studio, left alone in Ty Mode, which is meant to be 4.0.3 exactly. */
+.app-shell[data-ui="studio"] .topbar {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  background: var(--bg);
+}
+/* One source of truth for the topbar height the floating rail measures against. */
+.app-shell { --topbar-h: 52px; }
+
+/* ════════════════════════════════════════════════════════════════════════════
+   v4.1.1 — STUDIO PAGE SURFACES
+   v4.1.0 changed the chrome and left every page looking identical, because the
+   page bodies were never touched. These rules restyle the shared surfaces that
+   all pages already use — the composer, the result panel, the tips strip — so
+   the redesign reaches the pages without editing thirty-nine components.
+   Scoped to [data-ui="studio"]: Ty Mode is unaffected.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/* ── top bar: mark + version restored ─────────────────────────────────────── */
+.studio-mark { display: flex; align-items: center; flex: none; margin-right: 4px; }
+.studio-mark .topbar-logo { font-size: 14px; }
+/* v4.9 B2 — the stamp is a button, so it needs breathing room on BOTH sides and
+   has to hold a four-part or double-digit version ("v4.10.12") without the
+   neighbouring items closing in on it. Padding + a hairline hit area, no
+   layout shift on hover. */
+.studio-version {
+  flex: none; font-size: 10px; color: var(--text-dimmer);
+  font-family: var(--font-mono); cursor: pointer;
+  margin: 0 10px; padding: 3px 9px; border-radius: 999px;
+  border: 1px solid transparent; white-space: nowrap;
+  transition: color var(--transition), border-color var(--transition), background var(--transition);
+}
+.studio-version:hover { color: var(--text-dim); border-color: var(--border); background: var(--bg3); }
+
+/* ── page header ──────────────────────────────────────────────────────────── */
+.app-shell[data-ui="studio"] .studio-pagehead {
+  padding: 26px 0 18px; max-width: 1180px; margin: 0 auto; width: 100%;
+}
+.studio-eyebrow {
+  font-family: var(--font-mono); font-size: 10px; letter-spacing: .18em;
+  text-transform: uppercase; color: var(--text-dimmer); margin-bottom: 9px;
+}
+.studio-pagetitle {
+  font-size: 30px; font-weight: 600; letter-spacing: -.032em; line-height: 1.08; margin: 0;
+  background: linear-gradient(180deg, #fff, rgba(255,255,255,.68));
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.studio-pagehint {
+  color: var(--text-dim); font-size: 13px; margin: 9px 0 0; max-width: 62ch;
+}
+
+/* ── result surface: give the empty state room and depth ──────────────────── */
+.app-shell[data-ui="studio"] .result-panel,
+.app-shell[data-ui="studio"] .result-shell {
+  border-radius: 20px;
+  border: 1px solid var(--border);
+  background: radial-gradient(ellipse at 50% 35%, rgba(255,255,255,.035), rgba(255,255,255,.008) 70%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.04), 0 14px 44px rgba(0,0,0,.42);
+}
+
+/* ── composer: the floating pill, one language on every page ──────────────── */
+.app-shell[data-ui="studio"] .floating-command-bar > * {
+  border-radius: 20px;
+  border: 1px solid rgba(255,255,255,.13);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.05), 0 12px 44px rgba(0,0,0,.5);
+  transition: border-color .22s cubic-bezier(.16,1,.3,1), box-shadow .22s cubic-bezier(.16,1,.3,1);
+}
+.app-shell[data-ui="studio"] .floating-command-bar > *:focus-within {
+  border-color: var(--accent);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.07), 0 12px 46px rgba(0,0,0,.55), 0 0 30px var(--accent-bg);
+}
+.app-shell[data-ui="studio"] .chat-composer-pill { border-radius: 20px; }
+
+/* ── settings rail contents ───────────────────────────────────────────────── */
+.srail-panel { border-bottom: 1px solid var(--border); }
+.srail-empty {
+  margin: 0; padding: 14px 13px; font-size: 12px; line-height: 1.55;
+  color: var(--text-dimmer); border-bottom: 1px solid var(--border);
+}
+.srail-group { padding: 13px; border-bottom: 1px solid var(--border); }
+.srail-group-head {
+  font-family: var(--font-mono); font-size: 10px; letter-spacing: .14em;
+  text-transform: uppercase; color: var(--text-dimmer); margin-bottom: 10px;
+}
+.srail-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.srail-chip {
+  display: inline-flex; align-items: baseline; gap: 7px;
+  padding: 5px 10px; border-radius: 999px;
+  border: 1px solid var(--border); background: rgba(255,255,255,.035);
+}
+.srail-chip.free { border-color: var(--accent); background: var(--accent-bg); }
+.srail-chip-label { font-size: 11px; color: var(--text-dim); }
+.srail-chip-value {
+  font-family: var(--font-mono); font-size: 11.5px; color: var(--text); font-weight: 500;
+}
+.srail-chip.free .srail-chip-value { color: var(--accent-text, var(--text)); }
+.srail-fine {
+  margin: 10px 0 0; font-size: 10.5px; line-height: 1.5; color: var(--text-dimmer);
+}
+
+/* Studio top bar layout: mark, destinations, version, then the existing
+   topbar-right group pushed to the far edge. The base .topbar uses
+   space-between, which would scatter four children instead of three. */
+.app-shell[data-ui="studio"] .topbar { justify-content: flex-start; gap: 0; }
+.app-shell[data-ui="studio"] .topbar-right { margin-left: auto; }
+.app-shell[data-ui="studio"] .studio-dests { min-width: 0; }
+
+/* ════════════════════════════════════════════════════════════════════════════
+   v4.1.2 — layout corrections + the mockup's visual language
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/* Welcome is full-bleed. It is a launcher, not a page inside the workspace:
+   with the sidebar and rail columns still reserved it was rendering into a
+   ~90px gutter with its headline broken across four lines. */
+/* (welcome layout moved to the end of this file — see v4.1.4) */
+
+/* Accent text is brighter than the accent itself — an eyebrow at --accent on
+   #050506 sits under 4.5:1. */
+.app-shell[data-ui="studio"] { --accent-text-bright: #9aa3e8; }
+
+/* ── page header, matching the mockup's display type ──────────────────────── */
+.app-shell[data-ui="studio"] .studio-pagehead { padding: 30px 0 20px; }
+.app-shell[data-ui="studio"] .studio-eyebrow {
+  font-family: var(--font-mono); font-size: 10px; letter-spacing: .2em;
+  text-transform: uppercase; color: var(--accent-text-bright);
+  display: flex; align-items: center; gap: 9px; margin-bottom: 14px;
+}
+.app-shell[data-ui="studio"] .studio-eyebrow::before {
+  content: ''; width: 6px; height: 6px; border-radius: 50%;
+  background: var(--accent); box-shadow: 0 0 8px var(--accent); flex: none;
+}
+.app-shell[data-ui="studio"] .studio-pagetitle {
+  font-size: clamp(26px, 3.4vw, 40px); letter-spacing: -.035em; line-height: 1.04;
+  background: linear-gradient(180deg, #fff, rgba(255,255,255,.96) 42%, rgba(255,255,255,.62));
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+
+/* ── canvas / result surfaces ─────────────────────────────────────────────── */
+.app-shell[data-ui="studio"] .result-panel,
+.app-shell[data-ui="studio"] .result-shell {
+  border-radius: 20px; border: 1px solid var(--border); background: var(--bg2, #0a0a0c);
+  box-shadow: 0 1px 2px rgba(0,0,0,.4), 0 14px 44px rgba(0,0,0,.34),
+              inset 0 1px 0 rgba(255,255,255,.04);
+}
+
+/* ── composer: accent-tinted edge, the mockup's signature ─────────────────── */
+.app-shell[data-ui="studio"] .floating-command-bar > * {
+  border-radius: 20px;
+  border: 1px solid color-mix(in srgb, var(--accent) 22%, var(--border-hi, rgba(255,255,255,.11)));
+  box-shadow: 0 1px 2px rgba(0,0,0,.4), 0 14px 44px rgba(0,0,0,.34),
+              inset 0 1px 0 rgba(255,255,255,.05);
+}
+.app-shell[data-ui="studio"] .floating-command-bar > *:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent),
+              0 14px 46px rgba(0,0,0,.4), inset 0 1px 0 rgba(255,255,255,.07);
+}
+
+/* ── welcome launcher, sized like the mockup's display column ─────────────── */
+.welcome-launcher { max-width: 780px; }
+.wl-title { font-size: clamp(30px, 4.4vw, 54px); line-height: 1.02; }
+.wl-eyebrow { color: var(--accent-text-bright); letter-spacing: .2em; }
+.wl-box { border-radius: 20px; background: var(--bg2, #0a0a0c); }
+
+/* ════════════════════════════════════════════════════════════════════════════
+   v4.1.3 — alignment, the Compare split, and the sidebar
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/* The page header was max-width:1180 + margin:auto, so it centred itself inside
+   a full-width column and floated free of the content beneath it. It shares the
+   canvas gutter now — same left edge as everything below. */
+.app-shell[data-ui="studio"] .studio-pagehead {
+  max-width: none; margin: 0; width: auto; text-align: left;
+}
+
+/* Compare answers with several models at once and its chip has to say so. A 7px
+   square cannot show a four-way split — this is a segmented bar. */
+.studio-dest-glyph.split {
+  width: 22px; height: 7px; border-radius: 3px;
+  box-shadow: inset 0 0 0 1px rgba(0,0,0,.35);
+}
+.studio-dest.active .studio-dest-glyph.split { box-shadow: 0 0 10px rgba(255,255,255,.28); }
+/* v6.1 — the Hub carries the same five tints as Compare, in reverse order. */
+.studio-dest-glyph.split.split-rev { transform: scaleX(-1); }
+
+/* ── sidebar: no dead column ──────────────────────────────────────────────── */
+/* In Studio the prompt shelf lives in the rail, so the sidebar is navigation
+   only and stops at its last item instead of stretching a divider and an empty
+   filter box down the viewport. */
+.app-shell[data-ui="studio"] .sidebar {
+  display: flex; flex-direction: column; align-content: flex-start;
+  padding-bottom: 16px; overflow-y: auto;
+}
+.app-shell[data-ui="studio"] .sidebar > .divider:last-of-type { display: none; }
+
+/* ── the shelf inside the rail ────────────────────────────────────────────── */
+.srail-prompts { padding: 12px 11px; border-bottom: 1px solid var(--border); }
+.srail-prompts .sidebar-label {
+  font-family: var(--font-mono); font-size: 10px; letter-spacing: .14em;
+  text-transform: uppercase; color: var(--text-dimmer);
+}
+.srail-prompts .prompt-scope { margin: 8px 0 8px; }
+.srail-prompts .prompt-scope button { font-size: 10px; padding: 4px 7px; }
+
+/* ════════════════════════════════════════════════════════════════════════════
+   v4.1.4 — WELCOME IS A TAKEOVER, NOT A PAGE
+   The launcher is the app's front door. Showing the workspace chrome around it
+   asks the user to read a sidebar of routes before they have decided anything,
+   which is the exact cognitive load Studio exists to remove.
+
+   These rules MUST stay last in the file. v4.1.2 put them earlier and a later
+   `[data-ui="studio"] .sidebar { display:flex }` of equal specificity beat the
+   `display:none` — so the sidebar reappeared, and because the grid had already
+   collapsed to one column it stacked ABOVE the launcher and pushed it half a
+   page down. Same specificity, later wins; order is the whole fix.
+   ══════════════════════════════════════════════════════════════════════════ */
+.app-shell[data-welcome="on"] {
+  grid-template-columns: 1fr;
+  grid-template-rows: 1fr;
+}
+.app-shell[data-welcome="on"] .topbar,
+.app-shell[data-welcome="on"] .sidebar,
+.app-shell[data-welcome="on"] .srail-zone { display: none; }
+.app-shell[data-welcome="on"] .main-content {
+  padding: 0; gap: 0; overflow-y: auto;
+  display: grid; place-items: center; min-height: 0;
+}
+.app-shell[data-welcome="on"] .welcome-launcher {
+  padding: 48px 24px; width: 100%;
+}
+
+/* A way back to the workspace without the chrome being permanently on screen. */
+.wl-exit {
+  position: fixed; top: 18px; right: 20px; z-index: 30;
+  display: inline-flex; align-items: center; gap: 7px;
+  padding: 6px 13px; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--border-hi, rgba(255,255,255,.11));
+  background: rgba(255,255,255,.04); color: var(--text-dim);
+  font-size: 12px; font-family: var(--font-sans);
+  transition: color .18s var(--ease, ease), border-color .18s var(--ease, ease);
+}
+.wl-exit:hover { color: var(--text); border-color: var(--accent); }
+
+/* ── the wordmark is the home control ─────────────────────────────────────── */
+button.studio-mark {
+  background: none; border: 0; padding: 0 4px 0 0; cursor: pointer;
+  display: flex; align-items: center; flex: none;
+}
+button.studio-mark[aria-current="page"] .logo-grok { color: var(--accent-text-bright, var(--accent)); }
+
+/* ── reactive detail: what the current selection actually opens ───────────── */
+.wl-detail {
+  margin-top: 16px; padding: 13px 15px; border-radius: 16px;
+  border: 1px solid color-mix(in srgb, var(--wl-accent, var(--accent)) 28%, var(--border));
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--wl-accent, var(--accent)) 9%, transparent),
+    rgba(255,255,255,.012));
+}
+.wl-detail-head { display: flex; align-items: center; gap: 9px; margin-bottom: 11px; }
+.wl-detail-swatch {
+  width: 8px; height: 8px; border-radius: 2px; flex: none;
+  background: var(--wl-accent, var(--accent));
+  box-shadow: 0 0 10px var(--wl-accent, var(--accent));
+}
+.wl-detail-head b { font-size: 13px; font-weight: 600; letter-spacing: -.01em; }
+.wl-detail-state {
+  margin-left: auto; font-family: var(--font-mono); font-size: 10px;
+  letter-spacing: .1em; text-transform: uppercase; color: var(--text-dimmer);
+}
+.wl-detail-routes { display: flex; flex-wrap: wrap; gap: 6px; }
+.wl-detail-route {
+  font-size: 11.5px; color: var(--text-dim); padding: 4px 9px; border-radius: 999px;
+  border: 1px solid var(--border); background: rgba(255,255,255,.03);
+}
+.wl-detail-route.on {
+  color: var(--text); border-color: var(--wl-accent, var(--accent));
+  background: color-mix(in srgb, var(--wl-accent, var(--accent)) 16%, transparent);
+}
+
+/* ════════════════════════════════════════════════════════════════════════════
+   v4.1.5 — PROMPT DRAWER ON THE COMPOSER
+   Prompts belong where you are writing one. The chip sits beside the model in
+   the composer's control row and opens UPWARD, because the composer is pinned
+   to the bottom of the canvas.
+   ══════════════════════════════════════════════════════════════════════════ */
+.promptdrawer { position: relative; display: inline-flex; }
+.promptdrawer-chip { display: inline-flex; align-items: center; gap: 6px; }
+.promptdrawer-count {
+  font-family: var(--font-mono); font-size: 10px; padding: 1px 5px; border-radius: 999px;
+  background: var(--accent-bg); color: var(--accent-text, var(--text));
+}
+.promptdrawer-chip.on {
+  color: var(--text);
+  border-color: var(--accent) !important;
+  background: var(--accent-bg) !important;
+}
+.promptdrawer-pop {
+  position: absolute; bottom: calc(100% + 10px); left: 0; z-index: 80;
+  width: min(430px, 78vw); max-height: 60vh; overflow-y: auto;
+  padding: 4px 10px 10px; border-radius: 16px;
+  background: var(--bg2, #0a0a0c);
+  border: 1px solid color-mix(in srgb, var(--accent) 26%, var(--border-hi, rgba(255,255,255,.11)));
+  box-shadow: 0 1px 2px rgba(0,0,0,.5), 0 22px 60px rgba(0,0,0,.55),
+              inset 0 1px 0 rgba(255,255,255,.05);
+  animation: pd-in 180ms cubic-bezier(.16,1,.3,1);
+}
+@keyframes pd-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .promptdrawer-pop { animation: none; } }
+
+/* The shelf keeps its own markup; only its surroundings changed. */
+.promptdrawer-pop .sidebar-label {
+  font-family: var(--font-mono); font-size: 10px; letter-spacing: .14em;
+  text-transform: uppercase; color: var(--text-dimmer); padding-top: 10px;
+}
+.promptdrawer-pop .prompt-scope { margin: 8px 0; }
+
+/* The rail keeps settings, spend and queue — prompts have moved out of it. */
+.srail-prompts { display: none; }
+
+/* Page header carries the route's hint as a subtitle, as the mockup does. */
+.app-shell[data-ui="studio"] .studio-pagehint { margin-top: 10px; font-size: 13.5px; }
+
+/* ════════════════════════════════════════════════════════════════════════════
+   v4.2 — TOP BAR RESTORED, THEME-AWARE TYPE, TIGHTER HEADER
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/* The 4.1.x bar shrank every provider to 12.5px dim grey with a 7px dot and
+   styled the locked tab at 30% white, which made its label unreadable. 4.0.3's
+   bar was better at its job: pronounced, fully labelled, provider-coloured,
+   with an obvious active state. This restores that at the new scale. */
+.studio-dest {
+  padding: 7px 14px; font-size: 13.5px; font-weight: 500;
+  color: var(--text-dim); border: 1px solid transparent; border-radius: 10px;
+  transition: color .16s ease, background .16s ease, border-color .16s ease;
+}
+.studio-dest:hover {
+  color: var(--text);
+  background: color-mix(in srgb, var(--dest-tint, var(--accent)) 12%, transparent);
+  border-color: color-mix(in srgb, var(--dest-tint, var(--accent)) 34%, transparent);
+}
+.studio-dest.active {
+  color: var(--text);
+  background: color-mix(in srgb, var(--dest-tint, var(--accent)) 18%, transparent);
+  border-color: color-mix(in srgb, var(--dest-tint, var(--accent)) 55%, transparent);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.06);
+}
+.studio-dest-glyph { width: 8px; height: 8px; }
+.studio-dest.active .studio-dest-glyph { box-shadow: 0 0 10px currentColor; }
+
+/* A locked tab must stay READABLE — it is information, not decoration. The lock
+   is carried by the padlock and a dimmed-but-legible label, not by fading the
+   text into the background. */
+.studio-dest.locked { color: var(--text-dim); opacity: .72; }
+.studio-dest.locked:hover {
+  color: var(--text); opacity: .9;
+  background: rgba(255,255,255,.05); border-color: var(--border-hi, rgba(255,255,255,.12));
+}
+.studio-dest-lock { font-size: 10px; margin-left: 2px; }
+
+/* ── theme-aware display type ─────────────────────────────────────────────── */
+/* These gradients were hardcoded white-to-transparent, so in light mode the
+   hero was white text on a white page — invisible. Derived from --text now. */
+.app-shell[data-ui="studio"] .studio-pagetitle,
+.wl-title {
+  background: linear-gradient(180deg,
+    var(--text) 0%,
+    color-mix(in srgb, var(--text) 92%, transparent) 45%,
+    color-mix(in srgb, var(--text) 62%, transparent) 100%);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+
+/* B1 — the provider header row was too tall, pushing the tips strip and the
+   canvas down the page on every generative tab. */
+.app-shell[data-ui="studio"] .studio-pagehead { padding: 14px 0 10px; }
+.app-shell[data-ui="studio"] .studio-eyebrow { margin-bottom: 6px; }
+.app-shell[data-ui="studio"] .studio-pagetitle { font-size: clamp(20px, 2.2vw, 27px); }
+.app-shell[data-ui="studio"] .studio-pagehint { margin-top: 5px; font-size: 12.5px; }
+
+/* ── v4.2: controls mirrored into the rail ────────────────────────────────── */
+/* These are the SAME components as the composer's, rendered through a portal —
+   not a synced copy. Chips are laid out in a column here because the rail is
+   288px wide and the composer's horizontal wrap would shred them. */
+.rail-controls { padding: 13px; border-bottom: 1px solid var(--border); }
+.rail-controls-head {
+  font-family: var(--font-mono); font-size: 10px; letter-spacing: .14em;
+  text-transform: uppercase; color: var(--text-dimmer); margin-bottom: 10px;
+}
+.rail-controls-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.rail-controls-chips > * { max-width: 100%; }
+.rail-controls-cost {
+  margin-top: 10px; font-family: var(--font-mono); font-size: 11px; color: var(--text-dimmer);
+}
+.srail-controls-slot:empty { display: none; }
+
+/* Welcome recents rotate; cross-fade so the swap is not a jump cut. */
+.wl-recent-grid .wl-thumb { animation: wl-fade 420ms cubic-bezier(.16,1,.3,1); }
+@keyframes wl-fade { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .wl-recent-grid .wl-thumb { animation: none; } }
+
+/* v6.1.2 — the title row shares itself with a page's own readout (BannerSlot).
+   `flex-wrap` and `min-width: 0` are the whole contract: on a narrow window the
+   banner drops to its own line at full width rather than being clipped. */
+.studio-pagehead-row { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+.studio-pagehead-row > .studio-pagetitle { flex: 0 0 auto; margin-right: 0; }
+.studio-banner { flex: 1 1 480px; min-width: 0; }

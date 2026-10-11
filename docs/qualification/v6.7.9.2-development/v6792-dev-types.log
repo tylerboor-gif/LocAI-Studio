@@ -1,0 +1,14 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm.
+
+> locai-studio@6.7.9.1 typecheck
+> tsc -b --pretty false
+
+src/components/ProjectWorkspace.tsx(47,10): error TS6133: 'getWorkLog' is declared but its value is never read.
+src/components/RoundtableWorkspace.tsx(46,39): error TS6133: 'getWorkLog' is declared but its value is never read.
+src/components/RoundtableWorkspace.tsx(719,11): error TS2322: Type 'CloudProviderId' is not assignable to type 'ProviderId | undefined'.
+  Type '"openai"' is not assignable to type 'ProviderId | undefined'.
+npm notice
+npm notice New major version of npm available! 11.9.0 -> 12.2.0
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.0
+npm notice To update run: npm install -g npm@12.2.0
+npm notice

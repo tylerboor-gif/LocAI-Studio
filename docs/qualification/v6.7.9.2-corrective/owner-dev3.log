@@ -1,0 +1,17 @@
+
+══ suite hub-execution — Hub execution / scheduler truth (1 file) ══
+
+━━ tests/hub-execution/owner-revision-reconciliation.tsx ━━
+Warning: KaTeX doesn't work in quirks mode. Make sure your website has a suitable doctype.
+file:///tmp/locai-hub-execution-tests-hub-execution-owner-revision-reconciliation-tsx-jbq7xk/owner-revision-reconciliation.mjs:95357
+    const t = window.setTimeout(() => document.getElementById("hub-plan-ready")?.scrollIntoView({ behavior: "smooth", block: "nearest" }), 60);
+                                                                                 ^
+
+TypeError: document.getElementById(...)?.scrollIntoView is not a function
+    at Timeout._onTimeout (file:///tmp/locai-hub-execution-tests-hub-execution-owner-revision-reconciliation-tsx-jbq7xk/owner-revision-reconciliation.mjs:95357:82)
+    at listOnTimeout (node:internal/timers:635:17)
+    at process.processTimers (node:internal/timers:571:7)
+
+Node.js v24.19.0
+
+Bench suites: FAILED tests/hub-execution/owner-revision-reconciliation.tsx

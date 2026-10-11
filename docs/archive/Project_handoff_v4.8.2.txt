@@ -1,0 +1,91 @@
+LocAI STUDIO — PROJECT HANDOFF — v4.8.2
+Compiled 17 Aug 2026. Ships inside LocAI-studio_v4.8.2.zip.
+
+PATCH on 4.8.1. Welcome real-Redo, Compare chat polish + tools/MCP,
+Compare generate modes on glass-pill + justified settings.
+
+Docs in docs/:
+  LocAI_MASTER_HANDOFF_v4_8.2.md · LocAI_ARCHITECTURE_v4_8.2.md
+  Project_handoff_v4.8.2.txt (this file)
+
+RUN   cd LocAI-studio_v4.8.2 && npm ci --ignore-scripts && npm run dev
+GATE  npx vite build must pass.
+
+──────────────────────────────────────────────────────────────────────
+WHAT SHIPPED
+──────────────────────────────────────────────────────────────────────
+
+1. Welcome Redo — real recipe restore
+   onOpenRecent no longer bounces to Gallery when the entry is outside the
+   in-memory history window. It loads meta:<id> from IDB, builds a
+   HistoryEntry, and calls handleRedo / handleRedoGpt — the same path Gallery
+   uses. Soft-fail if meta is missing (no Gallery navigation).
+
+2. Compare side-by-side Chat
+   - Full hero that shrinks on first ask (same contract as generate modes).
+   - Glass pill composer with provider settings justified left / center / right
+     (xAI · GPT · Gemini+Kimi). Temperature removed from the pill.
+   - Right-hand settings panel: xAI temperature, max tokens, ToolsSection per
+     provider (registry-driven), global MCP session gate, McpPanel.
+   - Helper line under the prompt: "Temperature, tools and MCP — set in the
+     settings panel →"
+   - runChat passes per-provider tools + mcpForRequest blocks into
+     sendChatMessage / geminiGenerate.
+
+3. Compare generate modes (t2i / i2i)
+   - Same glass-pill + justified settings pattern as chat.
+   - Results panes above; floating composer below with useAutoGrow.
+   - Multi-colour Generate button untouched.
+   - SourcePanel for i2i still above the results.
+   - Hero shrink-on-first-generate preserved.
+
+4. Roundtable
+   Untouched this pass (settings extraction still earmarked).
+
+5. Version
+   APP_VERSION = '4.8.2'
+
+──────────────────────────────────────────────────────────────────────
+DELIBERATE DIVERGENCE (audit note)
+──────────────────────────────────────────────────────────────────────
+Compare chat treats the in-page settings panel as the config editor and the
+pill as prompt + act. Provider Interact tabs (Chat / Code) still keep more
+controls near the composer. Intentional for 4.8.2 — do not normalise away in
+a drive-by audit.
+
+──────────────────────────────────────────────────────────────────────
+FILES TOUCHED
+──────────────────────────────────────────────────────────────────────
+src/types.ts                    APP_VERSION
+package.json                    version
+src/App.tsx                     Welcome onOpenRecent; Compare mcp props
+src/pages/Compare.tsx           chat + generate layouts; tools/MCP state
+
+──────────────────────────────────────────────────────────────────────
+SMOKE
+──────────────────────────────────────────────────────────────────────
+- Welcome recent card → correct tab + recipe restored.
+- Welcome older card (not in history) → same; no Gallery navigation.
+- Compare chat: full hero → shrinks after first ask.
+- Compare chat: settings left/center/right on pill; temp in right panel.
+- Compare chat: toggle Web on xAI; ask; tool path exercises.
+- Compare chat: MCP session gate off → no MCP on the wire.
+- Compare t2i / i2i: glass pill, justified settings, results above, multi-
+  colour button unchanged.
+- Roundtable unchanged.
+- npx vite build succeeds.
+
+──────────────────────────────────────────────────────────────────────
+EARMARKED (next passes)
+──────────────────────────────────────────────────────────────────────
+- Gallery virtualisation + open-by-id (mockups first; high caution).
+- Roundtable surgical speaker settings / tools extraction.
+- CompareVideo residual viewport math.
+- Design audit across remaining legacy surfaces.
+- Optional compact readout chips on the pill once tools are lived with.
+
+──────────────────────────────────────────────────────────────────────
+FOR THE NEXT ENGINEER
+──────────────────────────────────────────────────────────────────────
+Read this file, then the v4.8.2 amendment in LocAI_ARCHITECTURE_v4_8.2.md,
+then §2 of LocAI_MASTER_HANDOFF_v4_8.2.md. Source wins on disagreement.

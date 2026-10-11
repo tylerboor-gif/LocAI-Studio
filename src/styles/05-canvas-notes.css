@@ -1,0 +1,701 @@
+/* ════════════════════════════════════════════════════════════════════════════
+   v4.3 — NOTES
+   Paper, not chrome: a note should read as something laid ON the interface
+   rather than part of it. Warm tint, soft lift, and it never sits above the
+   composer's popovers.
+   ══════════════════════════════════════════════════════════════════════════ */
+.sticky-note {
+  position: fixed; z-index: 65;          /* above canvas, below prompt popover */
+  display: flex; flex-direction: column;
+  border-radius: 12px; overflow: hidden;
+  background: color-mix(in srgb, #f5c451 12%, var(--bg2));
+  border: 1px solid color-mix(in srgb, #f5c451 34%, var(--border));
+  box-shadow: 0 1px 2px rgba(0,0,0,.28), 0 14px 32px -14px rgba(0,0,0,.5);
+}
+.sticky-head {
+  display: flex; align-items: center; gap: 7px; padding: 7px 9px;
+  cursor: grab; touch-action: none; user-select: none;
+  background: color-mix(in srgb, #f5c451 18%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, #f5c451 22%, var(--border));
+}
+.sticky-head:active { cursor: grabbing; }
+.sticky-grip { color: var(--text-dimmer); font-size: 10px; letter-spacing: -1px; }
+.sticky-label {
+  font-size: 11px; font-weight: 600; color: var(--text);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.sticky-btn {
+  margin-left: auto; border: 0; background: none; cursor: pointer;
+  color: var(--text-dim); font-size: 15px; line-height: 1; padding: 0 4px;
+}
+.sticky-btn:hover { color: var(--text); }
+.sticky-body {
+  flex: 1; border: 0; outline: none; resize: none; padding: 10px;
+  background: transparent; color: var(--text);
+  font-family: var(--font-sans); font-size: 12.5px; line-height: 1.5;
+}
+.sticky-body::placeholder { color: var(--text-dimmer); }
+.sticky-resize {
+  position: absolute; right: 0; bottom: 0; width: 16px; height: 16px;
+  cursor: nwse-resize; touch-action: none;
+  background: linear-gradient(135deg, transparent 50%,
+    color-mix(in srgb, #f5c451 55%, var(--border)) 50%);
+}
+
+/* Collapsed, in the rail */
+.srail-note { padding: 12px 14px; border-bottom: 1px solid var(--border); }
+.sticky-widget {
+  display: flex; align-items: center; gap: 9px; width: 100%; cursor: pointer;
+  padding: 9px 11px; border-radius: 10px; text-align: left;
+  background: color-mix(in srgb, #f5c451 10%, var(--bg3));
+  border: 1px solid color-mix(in srgb, #f5c451 28%, var(--border));
+  transition: border-color .16s ease, transform .16s cubic-bezier(.16,1,.3,1);
+}
+.sticky-widget:hover {
+  border-color: color-mix(in srgb, #f5c451 55%, var(--border));
+  transform: translateY(-1px);
+}
+.sticky-widget-icon { color: #f5c451; font-size: 12px; flex: none; }
+.sticky-widget-text {
+  flex: 1; min-width: 0; font-size: 11.5px; line-height: 1.4; color: var(--text-dim);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.sticky-widget-cta { color: var(--text-dimmer); font-size: 11px; flex: none; }
+
+/* Entry note, above the send-to row */
+.entry-note { margin: 12px 0 14px; }
+.entry-note-label {
+  display: block; font-size: 10.5px; font-weight: 600; letter-spacing: .04em;
+  text-transform: uppercase; color: var(--text-dimmer); margin-bottom: 6px;
+}
+.entry-note-body {
+  width: 100%; box-sizing: border-box; min-height: 56px; resize: vertical;
+  padding: 9px 11px; border-radius: 10px; color: var(--text);
+  font-family: var(--font-sans); font-size: 12.5px; line-height: 1.5;
+  background: color-mix(in srgb, #f5c451 8%, var(--bg2));
+  border: 1px solid color-mix(in srgb, #f5c451 24%, var(--border));
+  outline: none; transition: border-color .16s ease;
+}
+.entry-note-body:focus { border-color: #f5c451; }
+
+/* Read-only summary in the Gallery's side column */
+.note-summary {
+  margin-top: 12px; padding: 12px; border-radius: 14px;
+  border: 1px solid var(--border); background: var(--bg2);
+  max-height: min(40vh, 420px); overflow-y: auto; overscroll-behavior: contain;
+}
+.note-summary-head {
+  font-size: 11px; font-weight: 600; color: var(--text-dim); margin-bottom: 9px;
+}
+/* ── v5.1.8 · CONDENSED ──────────────────────────────────────────────────────
+   Each note was a full-width stacked block — tab name on one line, text on the
+   next — so two notes filled the top of a 2,500px-wide Gallery with almost no
+   information. Notes are short by nature; the row was sized for prose it will
+   never hold.
+
+   Now a wrapping grid of compact cards: the tab and its text share one line, the
+   text truncates with an ellipsis (the full note is on `title`), and the cards
+   flow to fill whatever width there is instead of one per row. Six notes read as
+   six chips rather than six paragraphs. */
+.note-summary-list {
+  display: flex; flex-wrap: wrap; gap: 6px;
+}
+.note-summary-row {
+  display: flex; align-items: baseline; gap: 7px; min-width: 0;
+  flex: 1 1 260px; max-width: 420px;
+  text-align: left; cursor: pointer;
+  padding: 6px 10px; border-radius: 999px;
+  border: 1px solid var(--border); background: var(--bg3);
+  transition: border-color .16s ease, transform .16s cubic-bezier(.16,1,.3,1);
+}
+.note-summary-row:hover { border-color: var(--accent); transform: translateY(-1px); }
+.note-summary-tab {
+  flex: none; font-size: 10.5px; font-weight: 600;
+  color: var(--accent-text, var(--accent));
+}
+.note-summary-text {
+  flex: 1; min-width: 0; font-size: 11.5px; line-height: 1.4; color: var(--text-dim);
+  /* One line, ellipsised. The whole note is in the tooltip and one click away. */
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.note-summary-fine { margin: 4px 0 0; font-size: 10.5px; color: var(--text-dimmer); }
+
+@media (prefers-reduced-motion: reduce) {
+  .sticky-widget, .note-summary-row { transition: none; }
+}
+
+/* ════════════════════════════════════════════════════════════════════════════
+   v4.3.1 — RAIL TRIGGER GEOMETRY
+   ══════════════════════════════════════════════════════════════════════════ */
+/* The strip ends above the composer band so reaching for Generate no longer
+   crosses it. The panel itself still spans the full height. */
+.srail-edge { bottom: 190px; }
+.srail-zone { pointer-events: none; }
+.srail-edge, .srail { pointer-events: auto; }
+
+/* Hover-open is intent-gated: a delay on the way IN so a fast diagonal sweep
+   across the corner does not trigger it, and none on the way OUT so it never
+   feels sticky. Same 120ms gate as the archive cards. */
+.srail { transition: transform .26s cubic-bezier(.16,1,.3,1); transition-delay: 0s; }
+.srail-zone:hover .srail,
+.srail-zone:focus-within .srail { transition-delay: .12s; }
+.srail-zone:focus-within .srail { transition-delay: 0s; }   /* keyboard = intent */
+
+/* ════════════════════════════════════════════════════════════════════════════
+   v4.3.1 — LOCAL CANVAS AFFORDANCES
+   Both use the page accent, so Forge reads ember and unComfy royal purple with
+   no per-page rules — the accent token is already set per space.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/* Brush ring: shows the real stamp size before the first stroke. */
+.mask-brush {
+  position: absolute; z-index: 3; pointer-events: none;
+  transform: translate(-50%, -50%); border-radius: 50%;
+  border: 1.5px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  box-shadow: 0 0 0 1px rgba(0,0,0,.45), 0 0 14px color-mix(in srgb, var(--accent) 45%, transparent);
+  opacity: 0; transition: opacity .12s ease;
+}
+.mask-brush.on { opacity: 1; }
+/* Erasing is a different act and should not look like painting. */
+.mask-brush.erasing {
+  border-style: dashed;
+  background: transparent;
+  border-color: var(--text-dim);
+  box-shadow: 0 0 0 1px rgba(0,0,0,.45);
+}
+
+/* Click-to-size */
+.use-size-btn {
+  position: absolute; right: 10px; top: 10px; z-index: 4; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 5px 11px; border-radius: 999px;
+  font-family: var(--font-mono); font-size: 10.5px;
+  color: var(--text); background: color-mix(in srgb, var(--bg) 78%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
+  backdrop-filter: none;                      /* blur budget: none spent here */
+  transition: border-color .16s ease, transform .16s cubic-bezier(.16,1,.3,1);
+}
+.use-size-btn:hover { border-color: var(--accent); transform: translateY(-1px); }
+.use-size-btn.flash { border-color: var(--accent); }
+
+/* The translucent accent wash confirming the size was taken. */
+.use-size-overlay {
+  position: absolute; inset: 0; z-index: 3; pointer-events: none; border-radius: 12px;
+  background: color-mix(in srgb, var(--accent) 26%, transparent);
+  box-shadow: inset 0 0 0 2px var(--accent);
+  animation: use-size-pulse .62s cubic-bezier(.16,1,.3,1);
+}
+@keyframes use-size-pulse { from { opacity: 1; } to { opacity: 0; } }
+
+/* Rail recap */
+.rail-history-body { display: flex; flex-direction: column; gap: 8px; }
+.rail-history-empty, .rail-history-more {
+  margin: 0; font-size: 11px; color: var(--text-dimmer); line-height: 1.5;
+}
+.rail-history .history-item, .rail-history-body > div { max-width: 100%; }
+.rail-history img, .rail-history video { border-radius: 8px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .use-size-overlay { animation: none; opacity: 0; }
+  .mask-brush, .use-size-btn { transition: none; }
+}
+
+/* ════════════════════════════════════════════════════════════════════════════
+   v4.3.1 (amended) — GALLERY: TWO REAL SCROLL REGIONS
+   Bounding a child with max-height does not make it independent while its
+   PARENT still scrolls — that was the flaw in both earlier attempts, and it is
+   why the maintenance panel kept moving with the page. The fix is to stop the
+   page scrolling at all on this route, then let each region own its overflow.
+   ══════════════════════════════════════════════════════════════════════════ */
+.app-shell[data-page="gallery"] .main-content {
+  overflow: hidden;              /* the page no longer scrolls; its regions do */
+  padding-bottom: 24px;          /* no floating composer on this route */
+}
+.app-shell[data-page="gallery"] .gallery-root {
+  height: 100%; min-height: 0; align-items: stretch;
+}
+/* The left column is a flex stack: filters and the maintenance panel hold their
+   size, and the entry wall takes whatever is left. */
+.app-shell[data-page="gallery"] .gallery-col-main {
+  display: flex; flex-direction: column; min-height: 0; height: 100%;
+}
+.app-shell[data-page="gallery"] .gallery-col-main > * { flex: none; }
+.app-shell[data-page="gallery"] .gallery-scroll {
+  flex: 1 1 auto; min-height: 0; max-height: none; overflow-y: auto;
+}
+/* The maintenance panel scrolls inside itself and never pushes the wall off. */
+.app-shell[data-page="gallery"] .gallery-maintenance {
+  flex: 0 0 auto; max-height: min(42vh, 460px); overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.app-shell[data-page="gallery"] .note-summary { flex: 0 0 auto; }
+/* Any right-hand column (entry detail) gets its own scroll too. */
+.app-shell[data-page="gallery"] .gallery-root > *:not(.gallery-col-main) {
+  align-self: stretch; overflow-y: auto; min-height: 0; overscroll-behavior: contain;
+}
+
+/* ── v5.2.1 — THE PAGE MOUNT IS A LINK IN THE FLEX CHAIN ──────────────────
+   THE BUG: the Gallery stopped scrolling, and a date pick on the spine moved
+   nothing, because `.gal-wall` was never a scroller at all — its content
+   height and its box height were the same number.
+
+   Every rule above assumes `.gallery-root` is a direct flex child of
+   `.main-content`, so that `height: 100%` resolves against the bounded grid
+   row. v5.1.9 converted the Gallery to a keep-alive mount and inserted a
+   wrapper div between the two. In its default shape that wrapper is
+   `display: block` with no height, so the percentage resolved to `auto`, and
+   auto propagated all the way down: root → column → wall. Nothing was
+   bounded, so nothing scrolled — including `scrollTo()`, which is why the
+   spine looked broken too. Same failure as v4.9.1.1, one level higher up.
+
+   The mount carries `data-page-mount` and takes the growing role here, so the
+   chain holds even if the component-level `fill` prop is ever dropped. This
+   is what "the route stylesheet owns the flex chain" means: it has to own
+   every element between the grid row and the scroller, wrappers included. */
+.app-shell[data-page="gallery"] .main-content > [data-page-mount="gallery"] {
+  flex: 1 1 auto; min-height: 0; min-width: 0;
+}
+/* And the header holds its size, so the wall takes the remainder rather than
+   the two of them shrinking against each other (same rule compare-projects
+   already carries in 06-workspace.css). */
+.app-shell[data-page="gallery"] .main-content > .studio-pagehead { flex: none; }
+
+/* ════════════════════════════════════════════════════════════════════════════
+   v4.3.2 — TRANSCRIPT, PALETTE, PROPOSAL CARDS
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/* Chat and Code get the Roundtable transcript treatment: tinted, rounded
+   message blocks rather than bare text on the page. The user's turn takes the
+   space accent; the model's takes a neutral surface, so authorship is readable
+   at a glance without reading a word. */
+.chat-bubble {
+  border-radius: 14px;
+  padding: 12px 14px;
+  line-height: 1.6;
+}
+.chat-bubble.user {
+  background: color-mix(in srgb, var(--accent) 16%, var(--bg2));
+  border: 1px solid color-mix(in srgb, var(--accent) 32%, transparent);
+}
+.chat-bubble.assistant {
+  background: var(--bg2);
+  border: 1px solid var(--border);
+}
+.chat-bubble.assistant pre, .chat-bubble.user pre { border-radius: 10px; }
+
+/* ── slash palette ────────────────────────────────────────────────────────── */
+.slash-palette {
+  margin-bottom: 8px; border-radius: 14px; overflow: hidden;
+  background: var(--bg2); border: 1px solid var(--border-hi, rgba(255,255,255,.12));
+  box-shadow: 0 12px 34px -16px rgba(0,0,0,.5);
+  max-height: 260px; overflow-y: auto;
+}
+.slash-item {
+  display: flex; align-items: baseline; gap: 10px; width: 100%; cursor: pointer;
+  padding: 9px 13px; border: 0; background: none; text-align: left;
+  border-left: 2px solid transparent;
+}
+.slash-item.on {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  border-left-color: var(--accent);
+}
+.slash-cmd {
+  font-family: var(--font-mono); font-size: 11.5px; font-weight: 600;
+  color: var(--accent-text, var(--accent)); flex: none; min-width: 74px;
+}
+.slash-label { font-size: 12.5px; color: var(--text); }
+.slash-hint { margin-left: auto; font-size: 10.5px; color: var(--text-dimmer); }
+
+/* ── roundtable turns picker ──────────────────────────────────────────────── */
+.rt-rounds {
+  flex: 1; padding: 6px 0; border-radius: 8px; cursor: pointer;
+  font-size: 12px; font-family: var(--font-sans);
+  border: 1px solid var(--border); background: var(--bg3); color: var(--text-dim);
+  transition: border-color .16s ease, color .16s ease, background .16s ease;
+}
+.rt-rounds:hover { color: var(--text); border-color: var(--border-hi, rgba(255,255,255,.18)); }
+.rt-rounds.on {
+  color: var(--accent-text, var(--text)); border-color: var(--accent);
+  background: var(--accent-bg);
+}
+
+/* ── tool proposal card ───────────────────────────────────────────────────── */
+/* Reads as a document laid on the transcript — this is a decision point, and it
+   should not look like another message. */
+.toolcard {
+  margin: 6px 0 18px; border-radius: 14px; overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--accent) 38%, var(--border));
+  background: var(--bg2);
+  box-shadow: 0 10px 28px -16px rgba(0,0,0,.45);
+  max-width: 560px;
+}
+.toolcard.running { border-color: var(--accent); }
+.toolcard.done { border-color: color-mix(in srgb, var(--accent) 22%, var(--border)); opacity: .82; }
+.toolcard.failed { border-color: #e5544b; }
+.toolcard.cancelled { display: none; }
+.toolcard-head {
+  display: flex; align-items: center; gap: 9px; padding: 11px 14px;
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+.toolcard-icon { color: var(--accent-text, var(--accent)); font-size: 13px; }
+.toolcard-head b { font-size: 13px; font-weight: 600; }
+.toolcard-provider {
+  font-family: var(--font-mono); font-size: 10px; color: var(--text-dimmer);
+  padding: 2px 7px; border-radius: 999px; border: 1px solid var(--border);
+}
+.toolcard-cost {
+  margin-left: auto; font-family: var(--font-mono); font-size: 10.5px;
+  color: var(--text-dim);
+}
+.toolcard-args { padding: 12px 14px; display: flex; flex-direction: column; gap: 9px; }
+.toolcard-arg { display: flex; align-items: baseline; gap: 12px; }
+.toolcard-arg label {
+  font-family: var(--font-mono); font-size: 10.5px; color: var(--text-dimmer);
+  min-width: 78px; flex: none;
+}
+.toolcard-val { font-size: 12.5px; line-height: 1.5; color: var(--text); word-break: break-word; }
+.toolcard-val.missing { color: #e5544b; font-style: italic; }
+.toolcard-arg input, .toolcard-arg select {
+  flex: 1; min-width: 0; font-size: 12.5px; padding: 5px 8px;
+  border-radius: 8px; border: 1px solid var(--border);
+  background: var(--bg); color: var(--text);
+}
+.toolcard-note, .toolcard-error {
+  margin: 0; padding: 0 14px 12px; font-size: 11.5px; line-height: 1.5;
+  color: var(--text-dim);
+}
+.toolcard-error { color: #e5544b; }
+.toolcard-actions {
+  display: flex; align-items: center; gap: 8px;
+  padding: 11px 14px; border-top: 1px solid var(--border);
+}
+.toolcard-spacer { flex: 1; }
+.toolcard-btn {
+  padding: 6px 13px; border-radius: 8px; cursor: pointer; font-size: 12px;
+  border: 1px solid var(--border); background: var(--bg3); color: var(--text-dim);
+  transition: color .16s ease, border-color .16s ease;
+}
+.toolcard-btn:hover:not(:disabled) { color: var(--text); border-color: var(--accent); }
+.toolcard-btn.primary {
+  background: var(--accent); border-color: transparent;
+  color: var(--accent-contrast, #fff); font-weight: 500;
+}
+.toolcard-btn:disabled { opacity: .45; cursor: default; }
+
+/* The chat composer is fixed to the viewport, so its palette must float with
+   it rather than sit in the scrolling transcript. */
+.chat-slash {
+  position: fixed; left: 50%; transform: translateX(-50%);
+  bottom: 96px; z-index: 70; width: min(560px, 72vw);
+}
+
+/* v4.3.3 — the save-prompt control reads as live, and confirms the save. */
+.fcb-save {
+  background: transparent; border: 1px solid var(--border); cursor: pointer;
+  color: var(--text-dim); font-size: 12px; padding: 5px 10px;
+  flex-shrink: 0; border-radius: 8px; line-height: 1; font-family: var(--font-sans);
+  transition: color .16s ease, border-color .16s ease, background .16s ease;
+}
+.fcb-save:hover { color: var(--text); border-color: var(--accent); }
+.fcb-save.saved {
+  color: var(--accent-text, var(--accent));
+  border-color: var(--accent); background: var(--accent-bg);
+}
+
+
+/* ── v4.3.6: Welcome / home pages — pin never claims the grid ─────────────── */
+.app-shell[data-welcome="on"] {
+  --rail-w: 0px;
+}
+.app-shell[data-welcome="on"] .srail-zone.pinned {
+  position: fixed; top: var(--topbar-h, 52px); right: 0; bottom: 0;
+  width: var(--settings-rail-w, 272px); z-index: 60; pointer-events: auto;
+}
+.app-shell[data-welcome="on"] .srail-zone.pinned .srail {
+  position: absolute; top: 0; right: 0; bottom: 0; width: 100%;
+  transform: none; background: rgba(9,9,12,.97);
+}
+.app-shell[data-welcome="on"] .srail-zone.pinned .srail-scrim {
+  display: none;
+}
+.app-shell[data-welcome="on"] .main-content {
+  max-width: none;
+}
+
+
+/* ── v4.3.6: Roundtable — page does not scroll; transcript does ───────────── */
+.app-shell[data-page="compare-projects"] .main-content {
+  overflow: hidden;
+  padding-bottom: 12px;
+}
+/* legacy aliases if any route id changes */
+.app-shell[data-page="roundtable"] .main-content,
+.app-shell[data-page="compare-roundtable"] .main-content {
+  overflow: hidden;
+  padding-bottom: 12px;
+}
+
+
+/* ── v4.3.6 Welcome workspace grid + isometric recents ───────────────────── */
+.welcome-launcher {
+  max-width: 980px;
+  margin: 0 auto;
+  padding: 28px 28px 96px;
+  position: relative;
+}
+.wl-bloom {
+  position: absolute;
+  inset: -20% -10% auto -10%;
+  height: 70%;
+  background: radial-gradient(ellipse 60% 50% at 50% 0%, color-mix(in srgb, var(--wl-bloom, var(--accent)) 22%, transparent), transparent 70%);
+  pointer-events: none;
+  z-index: 0;
+  transition: background 0.55s cubic-bezier(.16,1,.3,1);
+}
+.welcome-launcher > *:not(.wl-bloom) { position: relative; z-index: 1; }
+
+.wl-workspaces {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  margin: 8px 0 28px;
+}
+.wl-tile {
+  text-align: left;
+  border: 1px solid color-mix(in srgb, var(--tile-accent, var(--accent)) 18%, var(--border));
+  background:
+    linear-gradient(145deg, color-mix(in srgb, var(--tile-accent, var(--accent)) 10%, var(--bg2)), var(--bg2));
+  border-radius: 16px;
+  padding: 18px 16px 16px;
+  cursor: pointer;
+  transition: transform .22s cubic-bezier(.16,1,.3,1), box-shadow .22s ease, border-color .22s ease;
+  display: flex; flex-direction: column; gap: 6px;
+  min-height: 112px;
+}
+.wl-tile:hover {
+  transform: translateY(-3px);
+  border-color: color-mix(in srgb, var(--tile-accent, var(--accent)) 55%, var(--border));
+  box-shadow: 0 12px 32px color-mix(in srgb, var(--tile-accent, var(--accent)) 18%, transparent);
+}
+.wl-tile-icon { font-size: 20px; line-height: 1; opacity: 0.9; }
+.wl-tile-label { font-size: 15px; font-weight: 650; letter-spacing: -0.01em; color: var(--text); }
+.wl-tile-blurb { font-size: 11.5px; color: var(--text-dimmer); line-height: 1.45; }
+
+/* Lifted recent card — isometric bracket metadata */
+.wl-thumb {
+  position: relative;
+  border-radius: 12px;
+  overflow: hidden;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  background: var(--bg3);
+  aspect-ratio: 1;
+  transition: transform .28s cubic-bezier(.16,1,.3,1), box-shadow .28s ease;
+}
+.wl-thumb.open {
+  transform: translateY(-8px) scale(1.04);
+  box-shadow: 0 18px 40px rgba(0,0,0,.18);
+  z-index: 3;
+}
+.wl-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.wl-card-meta {
+  position: absolute; inset: 0;
+  display: flex; flex-direction: column; justify-content: flex-end;
+  padding: 10px;
+  background: linear-gradient(to top, rgba(8,8,12,.92) 20%, rgba(8,8,12,.35) 55%, transparent);
+  opacity: 0;
+  transition: opacity .2s ease;
+  pointer-events: none;
+  text-align: left;
+}
+.wl-thumb.open .wl-card-meta { opacity: 1; }
+.wl-card-prompt {
+  font-size: 10.5px; color: #fff; line-height: 1.35;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  margin-bottom: 6px;
+}
+.wl-card-iso { display: flex; flex-direction: column; gap: 2px; margin-bottom: 8px; }
+.wl-iso-line {
+  display: grid; grid-template-columns: 54px 1fr; gap: 6px; align-items: baseline;
+  font-size: 9.5px; font-family: var(--font-mono, ui-monospace, monospace);
+}
+.wl-iso-line i {
+  font-style: normal; color: rgba(255,255,255,.45); text-transform: uppercase;
+  letter-spacing: 0.06em; font-size: 8.5px;
+}
+.wl-iso-line b { font-weight: 500; color: rgba(255,255,255,.92); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wl-card-cta {
+  align-self: flex-start;
+  font-size: 10.5px; font-weight: 650;
+  padding: 4px 10px; border-radius: 999px;
+  background: color-mix(in srgb, var(--wl-bloom, var(--accent)) 85%, #fff);
+  color: #0a0a0a;
+}
+
+@media (max-width: 720px) {
+  .wl-workspaces { grid-template-columns: 1fr 1fr; }
+}
+
+
+/* ── v4.3.6b Welcome exploded recents ─────────────────────────────────────── */
+.wl-card {
+  position: relative;
+  z-index: 1;
+}
+.wl-card.open {
+  z-index: 8;
+}
+.wl-card .wl-thumb {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  border: none;
+  padding: 0;
+  border-radius: 12px;
+  overflow: hidden;
+  cursor: pointer;
+  background: var(--bg3);
+  transition: transform .28s cubic-bezier(.16,1,.3,1), box-shadow .28s ease;
+}
+.wl-card.open .wl-thumb {
+  transform: translateY(-6px) scale(1.03);
+  box-shadow: 0 16px 36px rgba(0,0,0,.16);
+}
+.wl-card .wl-thumb img {
+  width: 100%; height: 100%; object-fit: cover; display: block;
+}
+.wl-explode {
+  position: absolute;
+  left: calc(100% + 6px);
+  top: 50%;
+  transform: translateY(-50%) translateX(4px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .18s ease, transform .22s cubic-bezier(.16,1,.3,1);
+  width: 200px;
+  z-index: 9;
+}
+.wl-card.open .wl-explode {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateY(-50%) translateX(0);
+}
+.wl-explode-stem {
+  position: absolute;
+  left: -14px;
+  top: 50%;
+  width: 14px;
+  height: 1px;
+  background: color-mix(in srgb, var(--wl-bloom, var(--accent)) 55%, var(--border));
+}
+.wl-explode-stem::before {
+  content: '';
+  position: absolute;
+  left: -3px; top: -3px;
+  width: 7px; height: 7px;
+  border-radius: 99px;
+  background: var(--wl-bloom, var(--accent));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--wl-bloom, var(--accent)) 25%, transparent);
+}
+.wl-explode-panel {
+  background: color-mix(in srgb, var(--bg2) 92%, #000);
+  border: 1px solid color-mix(in srgb, var(--wl-bloom, var(--accent)) 28%, var(--border));
+  border-radius: 12px;
+  padding: 10px 12px 11px;
+  box-shadow: 0 14px 40px rgba(0,0,0,.18);
+  /* v5.0 — blur removed. The Surface field now runs on the Welcome sky, so a
+     backdrop-filter here re-snapshots and re-blurs a MOVING backdrop on every
+     frame the field draws — the compounding cost the performance budget warns
+     about, newly incurred by a rule written when the sky was static. The fill
+     above is already 92% opaque, which is what was actually doing the work. */
+}
+.wl-explode-prompt {
+  margin: 0 0 8px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--text);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.wl-explode-dl {
+  margin: 0 0 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.wl-explode-dl > div {
+  display: grid;
+  grid-template-columns: 48px 1fr;
+  gap: 8px;
+  align-items: baseline;
+}
+.wl-explode-dl dt {
+  margin: 0;
+  font-size: 9px;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-dimmer);
+}
+.wl-explode-dl dd {
+  margin: 0;
+  font-size: 11px;
+  color: var(--text-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono, ui-monospace, monospace);
+}
+.wl-explode-cta {
+  width: 100%;
+  border: none;
+  cursor: pointer;
+  border-radius: 999px;
+  padding: 6px 10px;
+  font-size: 11px;
+  font-weight: 650;
+  background: var(--wl-bloom, var(--accent));
+  color: var(--accent-contrast, #fff);
+}
+.wl-explode-cta:hover { filter: brightness(1.06); }
+
+/* Last column: open explode to the left so it stays on-screen */
+.wl-recent-grid > .wl-card:nth-child(5n) .wl-explode,
+.wl-recent-grid > .wl-card:nth-child(5n-1) .wl-explode {
+  left: auto;
+  right: calc(100% + 6px);
+}
+.wl-recent-grid > .wl-card:nth-child(5n) .wl-explode-stem,
+.wl-recent-grid > .wl-card:nth-child(5n-1) .wl-explode-stem {
+  left: auto;
+  right: -14px;
+}
+.wl-recent-grid > .wl-card:nth-child(5n) .wl-explode-stem::before,
+.wl-recent-grid > .wl-card:nth-child(5n-1) .wl-explode-stem::before {
+  left: auto;
+  right: -3px;
+}
+
+/* Soften / hide the earlier cramped iso-in-thumb rules if still present */
+.wl-card-meta, .wl-card-iso, .wl-iso-line { display: none !important; }
+.wl-workspaces { display: none !important; }
+
+
+/* ── v4.3.7: restore visible accent bloom on Welcome ──────────────────────── */
+.app-shell[data-welcome="on"] .wl-bloom {
+  position: absolute !important;
+  inset: -15% -20% auto -20% !important;
+  height: 78% !important;
+  z-index: 0 !important;
+  pointer-events: none !important;
+  background:
+    radial-gradient(ellipse 55% 48% at 50% 8%, color-mix(in srgb, var(--wl-bloom, var(--accent)) 42%, transparent), transparent 72%),
+    radial-gradient(ellipse 40% 35% at 18% 30%, color-mix(in srgb, var(--wl-bloom, var(--accent)) 18%, transparent), transparent 70%),
+    radial-gradient(ellipse 40% 35% at 82% 28%, color-mix(in srgb, var(--wl-bloom, var(--accent)) 16%, transparent), transparent 70%) !important;
+  transition: background 0.55s cubic-bezier(.16,1,.3,1);
+}

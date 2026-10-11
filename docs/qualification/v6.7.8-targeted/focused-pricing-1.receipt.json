@@ -1,0 +1,19 @@
+{
+  "name": "focused-pricing-1",
+  "command": [
+    "node",
+    "scripts/run-suites.mjs",
+    "--suite",
+    "pricing",
+    "canonical-registry"
+  ],
+  "startedAt": "2026-10-05T03:19:07.186Z",
+  "finishedAt": "2026-10-05T03:19:08.172Z",
+  "exitCode": 0,
+  "log": "docs/qualification/v6.7.8-targeted/focused-pricing-1.log",
+  "evidence": "docs/qualification/v6.7.8-targeted/focused-pricing-1.assertions.jsonl",
+  "candidate": {
+    "sha256": "07637634b3da709557ad9c811da03dd3c976698bd2fa156ecc7b36dc9b94d06e",
+    "fileCount": 1232
+  }
+}

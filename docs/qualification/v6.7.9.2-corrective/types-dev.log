@@ -1,0 +1,8 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm.
+src/utils/hub.ts(3378,504): error TS18048: 'job' is possibly 'undefined'.
+src/utils/hub.ts(3478,51): error TS2345: Argument of type 'HubJob | undefined' is not assignable to parameter of type 'Pick<HubJob, "settings" | "codeJob">'.
+  Type 'undefined' is not assignable to type 'Pick<HubJob, "settings" | "codeJob">'.
+src/utils/hub.ts(3478,110): error TS2345: Argument of type 'HubJob | undefined' is not assignable to parameter of type '{ presetName?: string | undefined; benchmarkId?: string | undefined; }'.
+  Type 'undefined' is not assignable to type '{ presetName?: string | undefined; benchmarkId?: string | undefined; }'.
+src/utils/hub.ts(3528,57): error TS2345: Argument of type 'HubJob | undefined' is not assignable to parameter of type 'Pick<HubJob, "settings" | "codeJob">'.
+  Type 'undefined' is not assignable to type 'Pick<HubJob, "settings" | "codeJob">'.

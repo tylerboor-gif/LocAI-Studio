@@ -1,0 +1,17 @@
+[
+  {
+    "path": "tests/provider-wire/hub-spend-authority.tsx",
+    "exitCode": 0,
+    "durationMs": 3420
+  },
+  {
+    "path": "tests/surface-parity/control-coherence.tsx",
+    "exitCode": 0,
+    "durationMs": 393
+  },
+  {
+    "path": "tests/recovery-review/cost-aware-failover.ts",
+    "exitCode": 0,
+    "durationMs": 2759
+  }
+]

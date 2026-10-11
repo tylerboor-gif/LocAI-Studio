@@ -1,0 +1,9 @@
+  Built app shipped:      101 files (dist/)
+  Source files shipped:   1916
+  Recorded candidate SHA: ec0c0b20723dfab54fbed385e8e310bb5c815e990f12ff561711f48bca9829f9
+  Packaged candidate SHA: ec0c0b20723dfab54fbed385e8e310bb5c815e990f12ff561711f48bca9829f9
+  Recorded file count:    1281
+  Packaged file count:    1281
+  MATCH
+  20.0 MB total
+  MATCH — the shipped ZIP matches the recorded candidate tree.

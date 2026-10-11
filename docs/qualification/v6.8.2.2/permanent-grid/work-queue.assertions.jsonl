@@ -1,0 +1,11 @@
+{"claimId":"workqueue.action_bar","id":"v6666.k.one_action_bar","passed":true,"evidenceKind":"production-mount","sourceRef":"src/components/WorkQueue.tsx selection bar"}
+{"claimId":"workqueue.single_router","id":"v6666.k.inspector_no_router","passed":true,"evidenceKind":"production-mount","sourceRef":"WorkQueue.tsx ticket inspector"}
+{"claimId":"workqueue.resolve_ticket","id":"v6666.k.resolve_with_evidence","passed":true,"evidenceKind":"production-mount","sourceRef":"WorkQueue.tsx Resolve form → tickets.ownerResolveTickets"}
+{"claimId":"workqueue.bench_reconcile","id":"v6666.k.bench_reconciliation","passed":true,"evidenceKind":"production-behavior","sourceRef":"tickets.reconcileTicketsWithBench (FAIL-of-exact-id, fresh only)"}
+{"claimId":"workqueue.dev_utilities","id":"v6666.k.fixtures_off_queue","passed":true,"evidenceKind":"production-mount","sourceRef":"WorkQueue.tsx (no demo) + WorkQueueDevUtilities (Test Bench)"}
+{"claimId":"workqueue.canonical_ticket","id":"v6667.sh.edit_and_counts","passed":true,"evidenceKind":"production-behavior","sourceRef":"tickets.editTicket + ticketMatchesFilter"}
+{"claimId":"workqueue.resolved_history","id":"v6667.sh.mounted_resolved","passed":true,"evidenceKind":"production-mount","sourceRef":"WorkQueue inspector → canonical edit and resolved history"}
+{"claimId":"handoff.explicit_only","id":"v6669.e.explicit_request_matrix","passed":true,"evidenceKind":"production-behavior","sourceRef":"handoffEnvelope.isExplicitTicketRequest"}
+{"claimId":"handoff.explicit_only","id":"v6669.e.draft_with_provenance_and_review_gate","passed":true,"evidenceKind":"production-behavior","sourceRef":"workHandoff.maybeCreateDraftFromReply / requestWorkHandoff / confirmDraftTicket"}
+{"claimId":"handoff.repair_request","id":"v6669.e.structured_repair_request","passed":true,"evidenceKind":"production-behavior","sourceRef":"workHandoff.buildWorkContextPacket → handoffEnvelope.buildRepairRequest"}
+{"claimId":"handoff.repair_request","id":"v6669.e.planner_receives_envelopes","passed":true,"evidenceKind":"production-behavior","sourceRef":"hub.planJob planPrompt ← renderRepairRequest / renderRoundtableHandoff"}

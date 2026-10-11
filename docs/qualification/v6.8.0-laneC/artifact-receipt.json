@@ -1,0 +1,26 @@
+{
+  "kind": "emitted-artifact-composition",
+  "checks": {
+    "first-class-route": true,
+    "glass-workspace": true,
+    "bounded-page": true,
+    "anchored-menu-flip": true,
+    "menu-scroll": true,
+    "responsive": true,
+    "reduced-motion": true,
+    "explicit-open-control": true,
+    "held-draft-action": true,
+    "strict-local-lifecycle": true,
+    "proposal-boundary": true,
+    "production-dispatcher": true,
+    "experiment-shell": true,
+    "no-fixture-key": true
+  },
+  "cssFiles": {
+    "dist/assets/index-B0Yjnxrc.css": "a99671c61ace636886001faf1abc1ddd5296aed33c2059ced2e7ead96f934de6"
+  },
+  "testLabChunks": [
+    "dist/assets/TestLab-sHt9jqcr.js"
+  ],
+  "ownerVisualAcceptance": "PENDING"
+}

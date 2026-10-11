@@ -1,0 +1,139 @@
+LocAI STUDIO — PROJECT HANDOFF — v4.8.1
+Compiled 17 Aug 2026. Ships inside LocAI-studio_v4.8.1.zip.
+
+PATCH BRANCH on 4.8. Bug-fix + design-consistency pass.
+Docs in docs/ — core docs are APPENDED / rewritten where the volume of
+changes demands it (Ty, 17 Aug: "take the note that says don't revise
+entire documents with a grain of salt — this is a huge bugfix list").
+
+  LocAI_MASTER_HANDOFF_v4_8.1.md · LocAI_ARCHITECTURE_v4_8.1.md
+  (v4.8.1 AMENDMENT at the end) · Project_handoff_v4.8.1.txt (this file)
+
+RUN   cd LocAI-studio_v4.8.1 && npm ci --ignore-scripts && npm run dev
+GATE  vite build must pass. Filtered tsc: pre-existing noise remains
+      (App.tsx Recent type, CollectionSlot unused, etc.) — none introduced
+      by this patch. npx vite build succeeds cleanly.
+
+──────────────────────────────────────────────────────────────────────
+WHAT SHIPPED
+──────────────────────────────────────────────────────────────────────
+
+1. Welcome cards
+   - CTA label "Make it again" → "Redo" (and the strip hint "click any to redo").
+   - Click path unchanged: recent entries (inside history window) still call
+     handleRedo / handleRedoGpt; older entries still fall through to Gallery.
+   - Gallery open-by-id beyond the loaded window remains a deliberate P1 for
+     the Gallery redesign. Do not invent a second path here.
+
+2. Roundtable — Kimi web-search toggle
+   - Hard-coded tool list replaced with toolsFor(providerKey) from
+     utils/toolCapabilities.ts. Kimi now shows her Web pill.
+   - Speaker → ProviderKey map: gpt → openai (registry uses 'openai').
+   - Toggle writes the same cfg.tools shape the request path already consumes.
+   - No new network code; the v4.8 echo loop is exercised when the flag is on.
+
+3. Roundtable — bubble cutoff / Continue reserved row
+   - Permanent padding `composerH + 56` was leaving a dead band under the last
+     bubble when the Continue banner was absent.
+   - Padding is now `composerH + (floorIsYours ? 64 : 16)`. Banner stays inside
+     the scroll container so it cannot be covered. Placement was hard before;
+     this is the conservative fix.
+
+4. Roundtable — token estimate
+   - Still o200k (gpt-tokenizer). Label now reads "≈N tok/speaker" with a
+     title tooltip: "o200k approximation (gpt-tokenizer). Actual counts differ
+     by provider." Live on every keystroke / mode change.
+
+5. Nav (compare space)
+   - First group renamed Roundtable → Interact.
+   - Side-by-side Chat moved under Interact (with Roundtable).
+   - Generate modes sit in their own Generate group.
+   - Matches every other space's Interact / Generate / Archive shape.
+
+6. Compare side-by-side Chat — design consistency (scoped)
+   - Chat mode ONLY receives the modern face-lift in this patch.
+   - Results panes above; floating glass pill (chat-composer-shell +
+     chat-composer-pill + useAutoGrow) at the bottom.
+   - Multi-coloured "Ask all N" button preserved exactly (colours, order,
+     gradient construction, click handler).
+   - Model / effort / temp / max-tokens controls live inside the pill.
+   - Generate modes (t2i / i2i) keep the previous card layout so the blast
+     radius stays gated. Video modes are unchanged.
+   - Full Compare face-lift (image/video modes) remains on the backlog;
+     item 8 audit will be stronger once chat is proven.
+
+7. Tools / MCP on side-by-side chat
+   - Not wired in this patch. Chat mode composer is solid first. Tools +
+     global MCP toggle in the sidereal rail are the next increment once this
+     layout has been lived with. Registry is ready (toolCapabilities).
+
+8. Topbar version position
+   - <span className="studio-version"> moved to sit immediately after the
+     Studio mark and before the space tabs. CSS already uses flex +
+     margin-left; no layout break observed.
+
+9. Version
+   - APP_VERSION = '4.8.1' in types.ts; package.json version = 4.8.1.
+
+──────────────────────────────────────────────────────────────────────
+WHAT DID NOT CHANGE (and why)
+──────────────────────────────────────────────────────────────────────
+- Gallery virtualisation / open-by-id past the window. Deliberate P1.
+- Compare generate modes (t2i/i2i/video) chrome. Scoped to chat so we can
+  gate and verify before the larger lift.
+- MCP executor. Still earmarked; local-first tension unresolved.
+- Pre-existing filtered tsc noise (Recent type, unused vars). Out of scope.
+
+──────────────────────────────────────────────────────────────────────
+FILES TOUCHED
+──────────────────────────────────────────────────────────────────────
+src/types.ts                          APP_VERSION
+package.json                          version
+src/components/WelcomeLauncher.tsx    Redo labels
+src/nav.ts                            Interact / Generate groups
+src/components/StudioTopBar.tsx       version position
+src/components/RoundtableWorkspace.tsx Kimi tools, padding, token label
+src/pages/Compare.tsx                 chat-mode floating composer
+src/hooks/useAutoGrow.ts              (reused, not modified)
+
+──────────────────────────────────────────────────────────────────────
+SMOKE
+──────────────────────────────────────────────────────────────────────
+- Welcome card shows "Redo"; recent card restores recipe; older card still
+  navigates to Gallery.
+- Roundtable: Kimi shows Web pill; toggle persists across reload.
+- Roundtable: with all rounds exhausted, Continue banner appears and last
+  bubble is fully visible; without banner, no dead band under last bubble.
+- Roundtable token figure updates on typing and on transcript-mode change;
+  tooltip explains the approximation.
+- Compare nav: Interact contains Roundtable + Chat; Generate has the four
+  image/video modes.
+- Compare chat: glass pill grows with text, multi-colour Ask button
+  unchanged, panes above, ⌘/Ctrl+Enter sends.
+- Compare t2i/i2i: previous card layout still works (no regression).
+- Topbar: v4.8.1 sits between Studio badge and xAI tab.
+- npx vite build succeeds.
+
+──────────────────────────────────────────────────────────────────────
+NEXT (for the following build)
+──────────────────────────────────────────────────────────────────────
+P0  Live verification of the five smoke items above with real keys.
+P1  Compare generate modes (t2i/i2i + video) onto the same glass-pill
+    language once chat has been confirmed solid. Then the item-8 audit
+    across the rest of the app.
+P1  Side-by-side chat: per-provider tools + one global MCP toggle in the
+    sidereal / config area (registry already answers what each provider has).
+P1  Gallery: virtualised grid + open-by-id from Welcome / anywhere.
+P2  CompareVideo.tsx residual viewport math (still carries the old
+    calc(100vh - 52px - 56px) class of bug).
+P2  SourcePanel size flash; thumbnail sanity.
+
+──────────────────────────────────────────────────────────────────────
+FOR THE NEXT ENGINEER
+──────────────────────────────────────────────────────────────────────
+Read this file, then the v4.8.1 amendment at the end of
+LocAI_ARCHITECTURE_v4_8.1.md, then the §2 block in
+LocAI_MASTER_HANDOFF_v4_8.1.md. Source wins if anything disagrees.
+
+The Compare chat composer is the pattern to copy for the remaining
+Compare modes. Do not invent a third height formula.

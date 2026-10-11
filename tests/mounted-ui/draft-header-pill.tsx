@@ -1,0 +1,71 @@
+// v6.6.6.9 reissue (owner request) — the DRAFT stage's header pill carries the
+// whole action array (Discard draft · Save as preset · Create job →), shrinks to
+// fit, and the old bottom "Ready to create" bar is gone. Other stages unchanged.
+import '../support/setup';
+import { role } from '../support/fixtures';
+import { strict as assert } from 'node:assert';
+import { act } from 'react';
+import TestRenderer from 'react-test-renderer';
+import { HubWorkspace } from '../../src/components/HubWorkspace';
+import { BannerSlot } from '../../src/components/TipsSlot';
+import { ensureJobsLoaded, setJobs, getJobs, newJob, type HubEngineDeps } from '../../src/utils/hub';
+import { ensureProjectsLoaded, setProjects } from '../../src/utils/projectStore';
+import { provesAsync, provesStatic, finishEvidenceSuite } from '../support/evidence';
+import { readFileSync } from 'node:fs';
+
+type R = TestRenderer.ReactTestRenderer; type N = TestRenderer.ReactTestInstance;
+const textOf = (n: N | string): string => typeof n === 'string' ? n : n.children.map(textOf).join('');
+const noEngine = { onSpend: () => {}, getConnections: () => [], runTurn: async () => {} } as unknown as HubEngineDeps;
+const settle = () => act(async () => { await new Promise(res => setTimeout(res, 30)); });
+await ensureJobsLoaded(); await ensureProjectsLoaded(); setProjects([]); setJobs([]);
+async function mount(): Promise<R> { let r!: R; await act(async () => { r = TestRenderer.create(<><BannerSlot /><HubWorkspace engine={noEngine} catalogs={{} as never} connections={[]} active /></>); }); await settle(); return r; }
+const banner = (r: R) => r.root.findAll(n => n.type === 'div' && !!n.props && typeof n.props.className === 'string' && n.props.className.includes('mc-compose'))[0];
+
+await provesAsync({ claim: 'hub.draft_header_pill', id: 'reissue.p.draft_actions_in_pill', evidence: 'production-mount', sourceRef: 'HubWorkspace draft banner DraftHeaderActions ← Composer publishComposerActions' }, async () => {
+  const r = await mount();
+  const pill = banner(r);
+  assert.ok(pill && pill.props['data-draft-compose'] !== undefined, 'the draft-stage header pill');
+  const group = pill.findAll(n => n.props && n.props['data-draft-actions'] !== undefined)[0];
+  const buttons = group.findAll(n => n.type === 'button').map(textOf);
+  assert.deepEqual(buttons, ['Discard draft', 'Save as preset', 'Create job →'], 'ONE action array in the pill, in this order');
+  assert.equal(r.root.findAll(n => !!n.props && n.props['data-section'] === 'ready').length, 0, 'the bottom "Ready to create" bar is gone');
+  /* final recovery F2 — three deliberate zones, in order: identity · progress · actions. */
+  assert.deepEqual(pill.findAll(n => !!n.props && typeof n.props['data-zone'] === 'string').map(n => n.props['data-zone']), ['identity', 'progress', 'actions']);
+  assert.equal(pill.findAll(n => n.props && n.props['data-zone'] === 'actions')[0].findAll(n => n.props && n.props['data-draft-actions'] !== undefined).length, 1, 'the action cluster lives in the right zone');
+  assert.equal(r.root.findAll(n => n.type === 'button' && /Create job/.test(textOf(n))).length, 1, 'no duplicate Create button anywhere');
+  const create = () => group.findAll(n => n.type === 'button' && n.props['data-draft-action'] === 'create')[0];
+  assert.equal(create().props.disabled, true, 'not ready without a goal');
+  assert.equal(textOf(group.findAll(n => n.props && n.props['data-draft-ready'] !== undefined)[0]), 'Not ready');
+  const goal = r.root.findAll(n => n.type === 'textarea')[0];
+  await act(async () => { goal.props.onChange({ target: { value: 'Build a tiny site.' } }); }); await settle();
+  const g2 = banner(r).findAll(n => n.props && n.props['data-draft-actions'] !== undefined)[0];
+  const ready = g2.findAll(n => n.props && n.props['data-draft-ready'] !== undefined)[0];
+  assert.equal(ready.props['data-draft-ready'], 'ready', 'a goal + the default crew make the draft creatable');
+  {
+    assert.match(String(ready.props.title), /^Crew: \d+ roles · Files: \d+ · Planning projection: /, 'the summary rides as the chip tooltip (reissue relabelled "Estimated cost" → "Planning projection"; this assertion was left stale)');
+    const before = getJobs().length;
+    await act(async () => { g2.findAll(n => n.type === 'button' && n.props['data-draft-action'] === 'create')[0].props.onClick(); }); await settle();
+    assert.equal(getJobs().length, before + 1, 'Create job → in the header creates the job');
+  }
+  r.unmount();
+});
+
+await provesAsync({ claim: 'hub.draft_header_pill', id: 'reissue.p.draft_stage_only', evidence: 'production-mount', sourceRef: 'HubWorkspace banner (non-draft stages unchanged)' }, async () => {
+  const j = newJob('Planned', '', 'Do it.', { output: 'job' } as never);
+  j.roles = [role('lead', 'anthropic', 'claude-sonnet-5', { kind: 'lead', canWrite: false })];
+  j.status = 'planned'; j.tasks = [{ id: 't', title: 't', detail: 'x', roleId: 'lead', status: 'todo', dependsOn: [], createdBy: 'lead', order: 0, spendUsd: 0 }];
+  setJobs([j]);
+  const r = await mount();
+  assert.equal(r.root.findAll(n => !!n.props && n.props['data-draft-actions'] !== undefined).length, 0, 'a non-draft job has no draft action array');
+  r.unmount();
+});
+
+provesStatic({ claim: 'hub.draft_header_layout', id: 'recovery.f2.progress_centered_glass', sourceRef: 'src/styles/42-v6669.css .mc-draft-zones (final cascade)' }, () => {
+  const css = readFileSync('src/styles/42-v6669.css', 'utf8');
+  assert.match(css, /\.mc-compose\[data-draft-compose\] \.mc-draft-zones \{ display: grid; grid-template-columns: minmax\(0, 1fr\) auto minmax\(0, 1fr\);/, 'equal side tracks keep the progress track centered whatever the action width');
+  assert.match(css, /\.mc-draft-zones \.mc-zone--progress \{ justify-self: center;/);
+  assert.match(css, /\.mc-draft-zones \.mc-draft-actions \{[^}]*backdrop-filter: blur\(14px\)/, 'the action cluster sits on structural glass');
+  assert.match(css, /@media \(max-width: 1100px\) \{\s*\.mc-compose\[data-draft-compose\] \.mc-draft-zones \{ grid-template-columns: minmax\(0, 1fr\); \}/, 'narrow widths stack and stay usable');
+});
+
+finishEvidenceSuite('v6.6.6.9 reissue — draft-stage header pill (owner request)');

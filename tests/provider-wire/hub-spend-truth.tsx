@@ -1,0 +1,61 @@
+import '../support/setup';
+import {strict as assert} from 'node:assert';
+import {act} from 'react';
+import TestRenderer from 'react-test-renderer';
+import {newJob,ensureJobsLoaded,setJobs,getJobs,runJob,approvePlanRevision,emitTaskOutcome,type HubEngineDeps} from '../../src/utils/hub';
+import {role,connections} from '../support/fixtures';
+import {executionReceipt} from '../../src/utils/executionReceipt';
+import {settleGeminiTokens} from '../../src/utils/geminiSettlement';
+import {addSpendEvidence,jobSpendTruth,spendTruthLabel,unknownAuthorityLabel,executorEconomics} from '../../src/utils/hubSpendTruth';
+import {UsageReceiptView} from '../../src/components/UsageReceiptView';
+import {HubSpendStatus} from '../../src/components/HubSpendStatus';
+import {HubGlobalLedger} from '../../src/components/HubGlobalLedger';
+import {recordLedger,getLedger} from '../../src/utils/ledger';
+import {getExecutions,aggregateLessons,recordOutcome} from '../../src/utils/telemetry';
+import {loadLedger,ensureTaskLedger,acquireLease,completeLease,interruptLease,peekLedger} from '../../src/utils/buildLedger';
+import {proves,provesAsync,finishEvidenceSuite} from '../support/evidence';
+await ensureJobsLoaded();
+const unknown={confidence:'unknown' as const,billing:{knownSubtotalUsd:.88,modelUsd:.88,pricingConfidence:'unknown' as const,reconciliationStatus:'partial' as const}};
+const complete={confidence:'actual' as const,usd:.88,billing:{providerReportedUsd:.88,pricingConfidence:'actual' as const,reconciliationStatus:'provider-actual' as const}};
+const job=()=>{const j=newJob('Spend truth','','Deliver a document',{output:'job',jobCeilingUsd:10,allowUnknownSpend:true,reviewPolicy:'off',reviewGate:false,compactAtEnd:false,maxRepairs:0});j.roles=[role('gpt-owner','gpt','gpt-6-sol'),role('gem-executor','gemini','gemini-3.8-flash')];j.tasks=[{id:'work',roleId:'gpt-owner',title:'Implement a document',detail:'Deliver',status:'todo',dependsOn:[],createdBy:'you',order:0,spendUsd:0}];return j;};
+proves({claim:'corrective.01',id:'corrective.gemini.thought_billed_once',evidence:'production-behavior',sourceRef:'executionReceipt Antigravity → canonical settleGeminiTokens exact dated rates'},()=>{
+ const usage={total_input_tokens:10000,total_cached_tokens:2000,total_output_tokens:500,total_thought_tokens:80000};
+ const billed=executionReceipt('gemini','gemini-3.8-flash','gemini-antigravity',{usage});
+ const noThought=executionReceipt('gemini','gemini-3.8-flash','gemini-antigravity',{usage:{...usage,total_thought_tokens:0}});
+ const canonical=settleGeminiTokens('gemini-3.8-flash',{inputTokens:10000,cachedInputTokens:2000,billedOutputTokens:80500,thoughtTokens:80000});
+ assert.equal(billed.inputTokens,10000);assert.equal(billed.cachedInputTokens,2000);assert.equal(billed.outputTokens,500);assert.equal(billed.reasoningTokens,80000);assert.equal(billed.billedOutputTokens,80500);assert.equal(billed.billing!.modelUsd,canonical.billing!.modelUsd);assert.ok(billed.billing!.modelUsd!>noThought.billing!.modelUsd!*20);assert.equal(billed.usd,undefined,'unreported all-in exposure remains Unknown');
+ const openai=executionReceipt('openai','gpt-6-sol','openai-shell',{usage:{input_tokens:10000,output_tokens:500,output_tokens_details:{reasoning_tokens:400}}});assert.equal(openai.outputTokens,500);assert.equal(openai.billedOutputTokens,undefined,'OpenAI inclusive output must not double-count reasoning');
+});
+await provesAsync({claim:['corrective.02','corrective.03','corrective.05'],id:'corrective.spend.partial_authority_mount',evidence:['production-behavior','production-mount'],sourceRef:'Canonical spend evidence → HubSpendStatus + authority label, with partial/zero/actual receipts and durable reload'},async()=>{
+ const j=job();j.totalUsd=.88;j.tasks[0].spendUsd=.88;j.spendByRole['gem-executor']=.88;j.spendEvidence=addSpendEvidence(undefined,unknown,'gem-executor','work');j.settings.execution={environmentId:'auto',allowUnknownCost:true};
+ assert.equal(jobSpendTruth(j).unresolved,true);assert.equal(jobSpendTruth(j,{roleId:'gem-executor'}).knownUsd,.88);assert.match(spendTruthLabel(jobSpendTruth(j)),/known/);assert.doesNotMatch(spendTruthLabel(jobSpendTruth(j)),/actual/);
+ let r!:TestRenderer.ReactTestRenderer;await act(async()=>{r=TestRenderer.create(<HubSpendStatus job={JSON.parse(JSON.stringify(j))}/>);});const text=JSON.stringify(r.toJSON());assert.match(text,/total unresolved/);assert.doesNotMatch(text,/approval required|0\.88.*actual/);assert.equal(r.root.findAll(n=>n.type==='button'&&/approve/i.test(n.children.join(''))).length,0,'Spend details grants no authority');await act(async()=>r.unmount());
+ await act(async()=>{r=TestRenderer.create(<UsageReceiptView receipt={{...unknown,usd:0,billing:{pricingConfidence:'unknown',reconciliationStatus:'partial'}}}/>);});const receiptSummary=JSON.stringify(r.root.findByType('summary').children);assert.match(receiptSummary,/Unknown/);assert.doesNotMatch(receiptSummary,/\$0|actual/);await act(async()=>r.unmount());
+ assert.match(unknownAuthorityLabel(false,true,true),/approval required/);assert.match(unknownAuthorityLabel(true,true,true),/approved/);assert.match(unknownAuthorityLabel(true,false,false),/approved/);
+ j.totalUsd=0;assert.doesNotMatch(spendTruthLabel(jobSpendTruth(j)),/\$0/);j.totalUsd=.88;j.spendEvidence=addSpendEvidence(undefined,complete,'gem-executor','work');assert.equal(jobSpendTruth(j).kind,'provider-actual');assert.match(spendTruthLabel(jobSpendTruth(j)),/actual/);
+ const legacy=job();legacy.totalUsd=.88;assert.equal(jobSpendTruth(legacy).kind,'legacy');assert.doesNotMatch(spendTruthLabel(jobSpendTruth(legacy)),/actual/);
+});
+await provesAsync({claim:['corrective.02','corrective.06'],id:'corrective.spend.approved_unknown_completes',evidence:['production-callsite','production-behavior'],sourceRef:'Real Hub runJob → worker callback Unknown receipt → scheduler settles without cost-uncertainty hold'},async()=>{
+ const j=job();j.roles=[j.roles[0]];setJobs([j]);approvePlanRevision(j.id);let calls=0;
+ const deps={getConnections:()=>connections,getMcpServers:()=>[],onSpend:()=>{},runTurn:async(a:any)=>{calls++;a.onCost(.88,unknown);a.onChunk('Delivered document.');}} as HubEngineDeps;
+ await runJob(deps,j.id);const after=getJobs().find(x=>x.id===j.id)!;assert.ok(calls>=1);assert.equal(after.tasks[0].status,'done');assert.equal(jobSpendTruth(after).unresolved,true);assert.equal(after.tasks[0].blockerClass,undefined);assert.equal(after.settings.allowUnknownSpend,true);
+});
+await provesAsync({claim:['corrective.04','corrective.06'],id:'corrective.ledger.recovered_executor_economics',evidence:['production-callsite','production-behavior','production-mount'],sourceRef:'WorkerAttempt GPT owner → Gemini replacement → ledger telemetry + Global Ledger model economics and performance'},async()=>{
+ const j=job();setJobs([j]);await loadLedger(j.id);
+ ensureTaskLedger(j.id,j.tasks[0]);const first=acquireLease(j.id,'work',{roleId:'gpt-owner',provider:'gpt',model:'gpt-6-sol'} as any)!;interruptLease(j.id,'work',{reason:'provider unavailable',failureClass:'provider-unavailable'});
+ const next=acquireLease(j.id,'work',{roleId:'gem-executor',provider:'gemini',model:'gemini-3.8-flash'} as any)!;
+ recordLedger({space:'hub',jobId:j.id,taskId:'work',roleId:'gem-executor',executionRoleId:'gem-executor',logicalRoleId:'gpt-owner',attemptId:next.id,provider:'gemini',model:'gemini-3.8-flash',usd:.88,spendClassification:'unknown',billing:unknown.billing});
+ completeLease(j.id,'work','Delivered');const executions=getExecutions().filter(e=>e.jobId===j.id);assert.equal(executions[0].provider,'gemini');assert.equal(executions[0].logicalRoleId,'gpt-owner');assert.equal(executions[0].attemptId,next.id);assert.notEqual(first.id,next.id);
+ j.totalUsd=.88;j.tasks[0].spendUsd=.88;j.tasks[0].status='done';j.spendEvidence=addSpendEvidence(undefined,unknown,'gem-executor','work');setJobs([j]);emitTaskOutcome(j.id,'work','succeeded');
+ const economics=executorEconomics([j],new Map([[j.id,peekLedger(j.id)!]]),getLedger());const gem=economics.find(e=>e.model==='gemini-3.8-flash')!;assert.equal(gem.usd,.88);assert.equal(gem.logicalRoleId,'gpt-owner');assert.equal(gem.executionRoleId,'gem-executor');assert.equal(gem.unresolved,true);
+ const lessons=aggregateLessons('model',{projectId:j.projectId});assert.ok(lessons.some(x=>x.key.includes('gemini-3.8-flash')&&x.totalSpendUsd>=.88));assert.equal(lessons.find(x=>x.key.includes('gemini-3.8-flash'))!.costPerSuccessUsd,null);
+ let r!:TestRenderer.ReactTestRenderer;await act(async()=>{r=TestRenderer.create(<HubGlobalLedger/>);});assert.match(JSON.stringify(r.toJSON()),/known/);await act(async()=>r.unmount());
+ // Complete priced attempt must be assigned to Gemini's economics, never logical GPT.
+ const exactRow={...getLedger().find(e=>e.attemptId===next.id)!,spendClassification:'measured' as const,billing:complete.billing};const priced=executorEconomics([j],new Map([[j.id,peekLedger(j.id)!]]),[exactRow]);assert.equal(priced.find(e=>e.provider==='gemini')!.unresolved,false);assert.equal(priced.filter(e=>e.provider==='gpt'&&!e.unresolved).length,0);
+ const gpt=recordLedger({space:'hub',jobId:'perf-only',projectId:'perf-only',taskId:'t',roleId:'gpt-owner',executionRoleId:'gpt-owner',logicalRoleId:'gpt-owner',attemptId:'p1',provider:'gpt',model:'gpt-6-sol',usd:.1,spendClassification:'measured',billing:{pricingConfidence:'actual'}});
+ const gemini=recordLedger({space:'hub',jobId:'perf-only',projectId:'perf-only',taskId:'t',roleId:'gem-executor',executionRoleId:'gem-executor',logicalRoleId:'gpt-owner',attemptId:'p2',provider:'gemini',model:'gemini-3.8-flash',usd:.2,spendClassification:'measured',billing:{pricingConfidence:'actual'}});
+ recordOutcome({executionIds:[gpt.id,gemini.id],completionExecutionIds:[gemini.id],logicalRoleId:'gpt-owner',projectId:'perf-only',status:'succeeded',evidenceClass:'verified-v646'});
+ const totals=aggregateLessons('model',{projectId:'perf-only'});assert.equal(totals.find(x=>x.key.includes('gpt-6-sol'))!.completionRate,null);assert.equal(totals.find(x=>x.key.includes('gemini-3.8-flash'))!.completionRate,1);
+ recordOutcome({executionIds:[gpt.id,gemini.id],projectId:'perf-only',status:'succeeded',evidenceClass:'verified-v646'});const legacy=aggregateLessons('model',{projectId:'perf-only'});assert.equal(legacy.find(x=>x.key.includes('gpt-6-sol'))!.tasks,0,'ambiguous legacy recovery cannot guess a winning executor');assert.equal(legacy.find(x=>x.key.includes('gemini-3.8-flash'))!.tasks,1,'legacy outcome adds no manufactured success');
+});
+finishEvidenceSuite('Corrective Hub financial and executor truth');

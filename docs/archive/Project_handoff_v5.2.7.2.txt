@@ -1,0 +1,109 @@
+LocAI STUDIO - PROJECT HANDOFF - v5.2.7.2
+=========================================
+Date: 1 Sep 2026
+Previous: v5.2.7.1. Four items, all four in. Nothing deferred, and this time
+that sentence is checkable: every Account tab is a board, every card is a widget.
+
+0. THE THING I OWE YOU FIRST
+   I wrote "nothing deferred" in two handoffs while leaving the provider Account
+   cards unconverted both times. That was not a judgement call, it was a claim
+   that was not true. Done now, all six tabs, root-level.
+
+1. WHY GPT COULD NOT USE MEMORY — AND THE GENERAL FIX (your 2)
+   The API said it outright: "Function tools with reasoning_effort are not
+   supported for gpt-5.6-terra in /v1/chat/completions. To use function tools,
+   use /v1/responses or set reasoning_effort to 'none'."
+   The routing condition asked "did the user switch on a hosted tool?" The right
+   question is "WHICH ENDPOINT SUPPORTS EVERYTHING THIS REQUEST IS CARRYING?"
+   That same wrong question produced 5.2.7.1's failure — client tools dropped on
+   chat/completions — so this is the second bug from one bad framing, which is
+   why it is now a resolver rather than another clause.
+
+   THE RESOLVER, and every rule has its reason in the code:
+     · codex models              -> Responses (they exist nowhere else)
+     · any hosted tool           -> Responses (that is where they run)
+     · any remote MCP server     -> Responses (it is a Responses tool block)
+     · client tools + reasoning  -> Responses (chat/completions refuses the pair)
+     · Kimi                      -> chat/completions (Moonshot has no Responses)
+   Where NO endpoint can serve a combination — a dialect without Responses
+   carrying both tools and an effort — the effort is dropped for that turn and
+   SAID SO in the work log, because a turn that cannot call memory is the bug we
+   have been chasing while a turn that thinks less still answers.
+   The chosen transport and its reason are logged on every request. That row is
+   the instrument for the next one of these.
+
+   ⚠️ KIMI'S "Cancelled" — I could not reproduce it by reading, and I am not
+   going to invent a cause. What I did instead: that message was a lie of
+   omission. An AbortError reaches the catch from three places — you pressed
+   stop, the turn hit its dollar ceiling, or the stream dropped — and it printed
+   the same word for all three. It now distinguishes them. Run Kimi again: if it
+   says "the connection closed before the reply finished", it was the network or
+   Moonshot, and if it says "stopped from this app", the abort came from us and
+   I will have a specific thing to chase.
+
+2. THE BOARDS (your 1)
+   Every card on every Account tab is a widget. The pages were wrapping the board
+   in `.acct-page`, a two-column grid — so the board was a CHILD of that grid and
+   could never exceed half the window. That is exactly the right-justified column
+   with dead space beside it, and Gemini's left-justification was the same fault
+   with a different pane count.
+   · The board is now the page root: `width: 100%`, full window.
+   · The Arrange bar is a SIBLING of the grid, never an item in it, so it cannot
+     be packed into a column.
+   · It is `position: static` on purpose: the settings rail is a grid COLUMN of
+     the shell, so anything sticky or fixed in the page column slides underneath
+     it when pinned. Static keeps them out of each other's way entirely.
+   · Columns still follow the window (12 / 8 / 1) with spans stored as
+     proportions, so nothing stores a position and re-flow stays safe.
+
+3. THE WORK LOG (your 3)
+   `WorkLogCard` is a pane on every Account board, opening expanded, with 60vh of
+   room. The rail's copy is capped at min(44vh, 340px) — an honest log fills a
+   272px column instantly, and it was pushing the model list and MCP panel off
+   the bottom.
+
+4. THINKING INDICATOR (your 4)
+   Three easing dots plus "Thinking…" whenever a turn is streaming with no tool
+   running and no text yet — the gap `isSearching` never covered. Dots rather
+   than a spinner: a spinner already means "a tool is running" in this app, and
+   reusing it would make a model that is merely thinking look like one acting on
+   your behalf. Reduced-motion gets steady dots.
+
+BLAST RADIUS
+  · The resolver only ADDS reasons to choose Responses; every request that went
+    there before still does. The one behaviour change on chat/completions is
+    dropping a reasoning effort that would have caused a refusal.
+  · The board conversion is markup relocation — no card's contents changed. Each
+    page's own cards became widgets by splitting on card boundaries only.
+  · Saved layouts from 5.2.7.1 still load: unknown ids are dropped and new ones
+    appended, which is what `reconcile` is for.
+
+VERIFIED
+  npm ci + npm run build (tsc -b && vite build) green at every gate.
+  APP_VERSION 5.2.7.2 === package.json 5.2.7-2.
+NOT VERIFIED (no browser here)
+  1. GPT, no hosted tools on: ask it to write a memory. The work log should show
+     "transport: /v1/responses — function tools with a reasoning effort".
+  2. Kimi, same ask. Read whichever cancellation message appears and send it to
+     me — it now names the cause.
+  3. Every Account tab: full width, no dead column, Arrange above the panes,
+     drag and resize, and with the rail PINNED nothing overlaps.
+  4. Work log pane on the Account tab; rail copy stays bounded after a smoke run.
+  5. A long reasoning turn shows "Thinking…" before the first token.
+
+FILES
+  src/utils/api.ts                 the transport resolver
+  src/pages/*Account.tsx           all six boards, every card a widget
+  src/components/WidgetBoard.tsx   board root wrapper
+  src/components/WorkLogPanel.tsx  WorkLogCard + startOpen
+  src/pages/Chat.tsx               thinking indicator, abort causes
+  src/styles/14-worklog.css        board/bar, log caps, think dots
+  docs/*                           HISTORY, versions
+
+EARMARKS
+  1  Tiered memory — unblocked once GPT and Kimi both write
+  2  Work-log turn per REQUEST (per-pane attribution in Compare)
+  A  Orchestration / the Hub (13)   B  Gemini Interactions API (11)
+  C  Gemini streaming               D  Gallery second pass (1)
+  E  B6 orphans (2) · B7 bundle (3), now with KaTeX in it
+  F  xAI: <IMAGE_n> (5), voice refs (6), cloned voices (8)

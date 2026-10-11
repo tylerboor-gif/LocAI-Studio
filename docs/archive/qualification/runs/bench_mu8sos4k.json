@@ -1,0 +1,1196 @@
+{
+  "runId": "bench_mu8sos4k",
+  "runAddressed": true,
+  "version": "6.6.6",
+  "baseline": "02-LocAI-studio_v6.6.6.zip",
+  "candidate": ". (v6.6.6)",
+  "buildPlan": "LocAI_v6_6_6_RELEASE_INTEGRITY_UI_WIRING_TABLATURE_READINESS_BUILD_PLAN.md",
+  "generatedAt": "2026-09-19T19:43:15.044Z",
+  "profile": "full-release",
+  "qualificationLevel": "release",
+  "inputs": [
+    {
+      "role": "baseline",
+      "label": "02-LocAI-studio_v6.6.6.zip",
+      "bytes": 15782005,
+      "sha256": "26866a0fe2009a7ba988665e23a6a3bea86a4734352d496bd872703e8c22fb40",
+      "source": "../upload/02-LocAI-studio_v6.6.6.zip",
+      "present": true,
+      "identityBasis": "archive-bytes"
+    },
+    {
+      "role": "candidate",
+      "label": ". (v6.6.6)",
+      "bytes": 0,
+      "sha256": "63d62d6f32578d6fe84b1a29bdadee101163d42688bacb32e84c891d706e1d65",
+      "source": ".",
+      "present": true,
+      "isDirectory": true,
+      "declaredVersion": "6.6.6",
+      "identityBasis": "tree-fingerprint",
+      "fileCount": 820
+    },
+    {
+      "role": "build-plan",
+      "label": "LocAI_v6_6_6_RELEASE_INTEGRITY_UI_WIRING_TABLATURE_READINESS_BUILD_PLAN.md",
+      "bytes": 73550,
+      "sha256": "c82c9ea30314f84fb95161a32099608f50077dd3711c633b73f6859b8f203478",
+      "source": "docs/LocAI_v6_6_6_RELEASE_INTEGRITY_UI_WIRING_TABLATURE_READINESS_BUILD_PLAN.md",
+      "present": true,
+      "identityBasis": "archive-bytes"
+    }
+  ],
+  "planCoverage": {
+    "authority": {
+      "label": "LocAI_v6_6_6_RELEASE_INTEGRITY_UI_WIRING_TABLATURE_READINESS_BUILD_PLAN.md",
+      "sha256": "c82c9ea30314f84fb95161a32099608f50077dd3711c633b73f6859b8f203478"
+    },
+    "accounted": 21,
+    "deferred": 3,
+    "total": 24,
+    "unaccounted": [],
+    "claims": [
+      {
+        "id": "corrective.history",
+        "section": "§5.1",
+        "title": "False-positive v6.6.6 qualification is retained and superseded, not rewritten",
+        "verdict": "PROVEN",
+        "caseId": "release-authority",
+        "evidence": [
+          {
+            "kind": "command",
+            "ref": "node scripts/run-v666-corrective-tests.mjs release-authority",
+            "detail": "exit 0"
+          },
+          {
+            "kind": "assertion",
+            "ref": "production-callsite",
+            "detail": "Production requirement established by release-authority."
+          },
+          {
+            "kind": "command",
+            "ref": "release-authority",
+            "detail": "exit 0"
+          }
+        ],
+        "requiredEvidence": [
+          "production-callsite"
+        ]
+      },
+      {
+        "id": "corrective.manifest",
+        "section": "§5.2–5.4",
+        "title": "Run, input, plan coverage, qualification level, and verdict authority live in the manifest",
+        "verdict": "PROVEN",
+        "caseId": "bench-ui",
+        "evidence": [
+          {
+            "kind": "command",
+            "ref": "node scripts/run-v666-corrective-tests.mjs bench-ui",
+            "detail": "exit 0"
+          },
+          {
+            "kind": "assertion",
+            "ref": "production-mount",
+            "detail": "Production requirement established by bench-ui."
+          },
+          {
+            "kind": "assertion",
+            "ref": "production-callsite",
+            "detail": "Production requirement established by bench-ui."
+          },
+          {
+            "kind": "assertion",
+            "ref": "ui-contract",
+            "detail": "Production requirement established by bench-ui."
+          },
+          {
+            "kind": "command",
+            "ref": "bench-ui",
+            "detail": "exit 0"
+          }
+        ],
+        "requiredEvidence": [
+          "ui-contract"
+        ]
+      },
+      {
+        "id": "corrective.claim-proof",
+        "section": "§5.5–5.7",
+        "title": "Required claims demand claim-specific production evidence and fail closed",
+        "verdict": "PROVEN",
+        "caseId": "bench-ui",
+        "evidence": [
+          {
+            "kind": "command",
+            "ref": "node scripts/run-v666-corrective-tests.mjs bench-ui",
+            "detail": "exit 0"
+          },
+          {
+            "kind": "assertion",
+            "ref": "production-mount",
+            "detail": "Production requirement established by bench-ui."
+          },
+          {
+            "kind": "assertion",
+            "ref": "production-callsite",
+            "detail": "Production requirement established by bench-ui."
+          },
+          {
+            "kind": "assertion",
+            "ref": "ui-contract",
+            "detail": "Production requirement established by bench-ui."
+          },
+          {
+            "kind": "command",
+            "ref": "bench-ui",
+            "detail": "exit 0"
+          }
+        ],
+        "requiredEvidence": [
+          "ui-contract"
+        ]
+      },
+      {
+        "id": "corrective.ui-contract",
+        "section": "§6",
+        "title": "Changed UI has token, theme, wrapping, interaction, and production-mount checks",
+        "verdict": "PROVEN",
+        "caseId": "ui-contract",
+        "evidence": [
+          {
+            "kind": "command",
+            "ref": "node scripts/run-v666-corrective-tests.mjs ui-contract",
+            "detail": "exit 0"
+          },
+          {
+            "kind": "assertion",
+            "ref": "ui-contract",
+            "detail": "Production requirement established by ui-contract."
+          },
+          {
+            "kind": "command",
+            "ref": "ui-contract",
+            "detail": "exit 0"
+          }
+        ],
+        "requiredEvidence": [
+          "ui-contract"
+        ]
+      },
+      {
+        "id": "corrective.projects",
+        "section": "§7",
+        "title": "Projects ship bounded current-chat navigation with picker and existing caps",
+        "verdict": "PROVEN",
+        "caseId": "projects-production",
+        "evidence": [
+          {
+            "kind": "command",
+            "ref": "node scripts/run-v666-corrective-tests.mjs projects",
+            "detail": "exit 0"
+          },
+          {
+            "kind": "assertion",
+            "ref": "production-mount",
+            "detail": "Production requirement established by projects-production."
+          },
+          {
+            "kind": "command",
+            "ref": "projects-production",
+            "detail": "exit 0"
+          }
+        ],
+        "requiredEvidence": [
+          "production-mount"
+        ]
+      },
+      {
+        "id": "corrective.bench-ui",
+        "section": "§8.2–8.3",
+        "title": "Test Bench ships New Run, Runs, Report, profiles, lanes, and policy as first-class UI",
+        "verdict": "PROVEN",
+        "caseId": "bench-ui",
+        "evidence": [
+          {
+            "kind": "command",
+            "ref": "node scripts/run-v666-corrective-tests.mjs bench-ui",
+            "detail": "exit 0"
+          },
+          {
+            "kind": "assertion",
+            "ref": "production-mount",
+            "detail": "Production requirement established by bench-ui."
+          },
+          {
+            "kind": "assertion",
+            "ref": "production-callsite",
+            "detail": "Production requirement established by bench-ui."
+          },
+          {
+            "kind": "assertion",
+            "ref": "ui-contract",
+            "detail": "Production requirement established by bench-ui."
+          },
+          {
+            "kind": "command",
+            "ref": "bench-ui",
+            "detail": "exit 0"
+          }
+        ],
+        "requiredEvidence": [
+          "production-mount",
+          "ui-contract"
+        ]
+      },
+      {
+        "id": "corrective.bench-intake",
+        "section": "§8.3",
+        "title": "Bench baseline and plan use bounded owner-facing staged intake rather than primary path fields",
+        "verdict": "PROVEN",
+        "caseId": "bench-ui",
+        "evidence": [
+          {
+            "kind": "command",
+            "ref": "node scripts/run-v666-corrective-tests.mjs bench-ui",
+            "detail": "exit 0"
+          },
+          {
+            "kind": "assertion",
+            "ref": "production-mount",
+            "detail": "Production requirement established by bench-ui."
+          },
+          {
+            "kind": "assertion",
+            "ref": "production-callsite",
+            "detail": "Production requirement established by bench-ui."
+          },
+          {
+            "kind": "assertion",
+            "ref": "ui-contract",
+            "detail": "Production requirement established by bench-ui."
+          },
+          {
+            "kind": "command",
+            "ref": "bench-ui",
+            "detail": "exit 0"
+          }
+        ],
+        "requiredEvidence": [
+          "production-mount"
+        ]
+      },
+      {
+        "id": "corrective.bench-run",
+        "section": "§8.4",
+        "title": "New Run invokes the canonical Node runner through a sanitized launcher route",
+        "verdict": "PROVEN",
+        "caseId": "bench-ui",
+        "evidence": [
+          {
+            "kind": "command",
+            "ref": "node scripts/run-v666-corrective-tests.mjs bench-ui",
+            "detail": "exit 0"
+          },
+          {
+            "kind": "assertion",
+            "ref": "production-mount",
+            "detail": "Production requirement established by bench-ui."
+          },
+          {
+            "kind": "assertion",
+            "ref": "production-callsite",
+            "detail": "Production requirement established by bench-ui."
+          },
+          {
+            "kind": "assertion",
+            "ref": "ui-contract",
+            "detail": "Production requirement established by bench-ui."
+          },
+          {
+            "kind": "command",
+            "ref": "bench-ui",
+            "detail": "exit 0"
+          }
+        ],
+        "requiredEvidence": [
+          "production-callsite"
+        ]
+      },
+      {
+        "id": "corrective.repository",
+        "section": "§9",
+        "title": "Repository intake preserves output and activates durable contained code-job state",
+        "verdict": "PROVEN",
+        "caseId": "repo-production",
+        "evidence": [
+          {
+            "kind": "command",
+            "ref": "node scripts/run-v666-corrective-tests.mjs repository",
+            "detail": "exit 0"
+          },
+          {
+            "kind": "assertion",
+            "ref": "production-mount",
+            "detail": "Production requirement established by repo-production."
+          },
+          {
+            "kind": "command",
+            "ref": "repo-production",
+            "detail": "exit 0"
+          }
+        ],
+        "requiredEvidence": [
+          "production-mount"
+        ]
+      },
+      {
+        "id": "corrective.selfheal",
+        "section": "§9.4",
+        "title": "Deterministic self-heal fixture executes against the contained copy",
+        "verdict": "PROVEN",
+        "caseId": "self-heal-core",
+        "evidence": [
+          {
+            "kind": "command",
+            "ref": "npm run test:v6631",
+            "detail": "exit 0"
+          },
+          {
+            "kind": "command",
+            "ref": "self-heal-core",
+            "detail": "exit 0"
+          }
+        ]
+      },
+      {
+        "id": "corrective.cda",
+        "section": "§10",
+        "title": "Explicit exact npm approval reaches one bounded production acquirer and persists a receipt",
+        "verdict": "PROVEN",
+        "caseId": "cda-runtime",
+        "evidence": [
+          {
+            "kind": "command",
+            "ref": "node scripts/run-v666-corrective-tests.mjs cda-runtime",
+            "detail": "exit 0"
+          },
+          {
+            "kind": "assertion",
+            "ref": "runtime",
+            "detail": "Production requirement established by cda-runtime."
+          },
+          {
+            "kind": "command",
+            "ref": "cda-runtime",
+            "detail": "exit 0"
+          }
+        ],
+        "requiredEvidence": [
+          "runtime"
+        ]
+      },
+      {
+        "id": "corrective.audio-source",
+        "section": "§11",
+        "title": "Mission Control mounts canonical Audio Clip Source UI and ready-state truth",
+        "verdict": "PROVEN",
+        "caseId": "audio-source-production",
+        "evidence": [
+          {
+            "kind": "command",
+            "ref": "node scripts/run-v666-corrective-tests.mjs audio-source",
+            "detail": "exit 0"
+          },
+          {
+            "kind": "assertion",
+            "ref": "production-mount",
+            "detail": "Production requirement established by audio-source-production."
+          },
+          {
+            "kind": "command",
+            "ref": "audio-source-production",
+            "detail": "exit 0"
+          }
+        ],
+        "requiredEvidence": [
+          "production-mount"
+        ]
+      },
+      {
+        "id": "corrective.audio-materialize",
+        "section": "§12",
+        "title": "A selected PCM WAV range becomes derived bytes while the original stays unchanged",
+        "verdict": "PROVEN",
+        "caseId": "audio",
+        "evidence": [
+          {
+            "kind": "command",
+            "ref": "npm run test:v666",
+            "detail": "exit 0"
+          },
+          {
+            "kind": "command",
+            "ref": "audio",
+            "detail": "exit 0"
+          }
+        ]
+      },
+      {
+        "id": "corrective.audio-scope",
+        "section": "§13.3–13.5",
+        "title": "Only exact catalog workers receive audio on explicitly scoped tasks",
+        "verdict": "PROVEN",
+        "caseId": "audio-hub-wire",
+        "evidence": [
+          {
+            "kind": "command",
+            "ref": "node scripts/run-v666-corrective-tests.mjs audio-wire",
+            "detail": "exit 0"
+          },
+          {
+            "kind": "assertion",
+            "ref": "wire-payload",
+            "detail": "Production requirement established by audio-hub-wire."
+          },
+          {
+            "kind": "command",
+            "ref": "audio-hub-wire",
+            "detail": "exit 0"
+          }
+        ],
+        "requiredEvidence": [
+          "wire-payload"
+        ]
+      },
+      {
+        "id": "corrective.audio-wire",
+        "section": "§13.6",
+        "title": "The real Hub worker assembly reaches the mocked Gemini provider wire with selected bytes",
+        "verdict": "PROVEN",
+        "caseId": "audio-hub-wire",
+        "evidence": [
+          {
+            "kind": "command",
+            "ref": "node scripts/run-v666-corrective-tests.mjs audio-wire",
+            "detail": "exit 0"
+          },
+          {
+            "kind": "assertion",
+            "ref": "wire-payload",
+            "detail": "Production requirement established by audio-hub-wire."
+          },
+          {
+            "kind": "command",
+            "ref": "audio-hub-wire",
+            "detail": "exit 0"
+          }
+        ],
+        "requiredEvidence": [
+          "wire-payload"
+        ]
+      },
+      {
+        "id": "corrective.gpt-audio",
+        "section": "§13.7",
+        "title": "Exact GPT-Audio-1.5 is Hub-only and stays on Chat Completions without hosted tools",
+        "verdict": "PROVEN",
+        "caseId": "audio-hub-wire",
+        "evidence": [
+          {
+            "kind": "command",
+            "ref": "node scripts/run-v666-corrective-tests.mjs audio-wire",
+            "detail": "exit 0"
+          },
+          {
+            "kind": "assertion",
+            "ref": "wire-payload",
+            "detail": "Production requirement established by audio-hub-wire."
+          },
+          {
+            "kind": "command",
+            "ref": "audio-hub-wire",
+            "detail": "exit 0"
+          }
+        ],
+        "requiredEvidence": [
+          "wire-payload"
+        ]
+      },
+      {
+        "id": "corrective.telemetry",
+        "section": "§14",
+        "title": "Interact, Projects, and Roundtable emit one normalized outcome at real settlement points",
+        "verdict": "PROVEN",
+        "caseId": "telemetry-production",
+        "evidence": [
+          {
+            "kind": "command",
+            "ref": "node scripts/run-v666-corrective-tests.mjs telemetry",
+            "detail": "exit 0"
+          },
+          {
+            "kind": "assertion",
+            "ref": "production-callsite",
+            "detail": "Production requirement established by telemetry-production."
+          },
+          {
+            "kind": "command",
+            "ref": "telemetry-production",
+            "detail": "exit 0"
+          }
+        ],
+        "requiredEvidence": [
+          "production-callsite"
+        ]
+      },
+      {
+        "id": "corrective.release-authority",
+        "section": "§15",
+        "title": "Releases and generated qualification summary follow the current promoted run",
+        "verdict": "PROVEN",
+        "caseId": "release-authority",
+        "evidence": [
+          {
+            "kind": "command",
+            "ref": "node scripts/run-v666-corrective-tests.mjs release-authority",
+            "detail": "exit 0"
+          },
+          {
+            "kind": "assertion",
+            "ref": "production-callsite",
+            "detail": "Production requirement established by release-authority."
+          },
+          {
+            "kind": "command",
+            "ref": "release-authority",
+            "detail": "exit 0"
+          }
+        ],
+        "requiredEvidence": [
+          "production-callsite"
+        ]
+      },
+      {
+        "id": "corrective.tablature",
+        "section": "§16",
+        "title": "Audio tablature output registers as tablature.md with exact source-range lineage",
+        "verdict": "PROVEN",
+        "caseId": "tablature-artifact",
+        "evidence": [
+          {
+            "kind": "command",
+            "ref": "node scripts/run-v666-corrective-tests.mjs artifact",
+            "detail": "exit 0"
+          },
+          {
+            "kind": "command",
+            "ref": "tablature-artifact",
+            "detail": "exit 0"
+          }
+        ]
+      },
+      {
+        "id": "corrective.profiles",
+        "section": "§17–18",
+        "title": "Required qualification profiles and deterministic case matrix are executable",
+        "verdict": "PROVEN",
+        "caseId": "bench-ui",
+        "evidence": [
+          {
+            "kind": "command",
+            "ref": "node scripts/run-v666-corrective-tests.mjs bench-ui",
+            "detail": "exit 0"
+          },
+          {
+            "kind": "assertion",
+            "ref": "production-mount",
+            "detail": "Production requirement established by bench-ui."
+          },
+          {
+            "kind": "assertion",
+            "ref": "production-callsite",
+            "detail": "Production requirement established by bench-ui."
+          },
+          {
+            "kind": "assertion",
+            "ref": "ui-contract",
+            "detail": "Production requirement established by bench-ui."
+          },
+          {
+            "kind": "command",
+            "ref": "bench-ui",
+            "detail": "exit 0"
+          }
+        ],
+        "requiredEvidence": [
+          "ui-contract"
+        ]
+      },
+      {
+        "id": "corrective.version",
+        "section": "§21",
+        "title": "Corrective package remains exactly v6.6.6",
+        "verdict": "PROVEN",
+        "caseId": "version",
+        "evidence": [
+          {
+            "kind": "command",
+            "ref": "node scripts/check-version.mjs",
+            "detail": "exit 0"
+          },
+          {
+            "kind": "command",
+            "ref": "version",
+            "detail": "exit 0"
+          }
+        ]
+      },
+      {
+        "id": "corrective.folder",
+        "section": "§2.3",
+        "title": "Local folder intake",
+        "verdict": "DEFERRED",
+        "evidence": [],
+        "defermentAuthority": "Corrective plan §2.3 explicitly defers local folder intake; ZIP and prepared-repository intake remain the supported paths."
+      },
+      {
+        "id": "corrective.gemini-modernization",
+        "section": "§2.4",
+        "title": "Gemini Interactions and shared streaming modernization",
+        "verdict": "DEFERRED",
+        "evidence": [],
+        "defermentAuthority": "Corrective plan §2.4 explicitly preserves this deferment."
+      },
+      {
+        "id": "corrective.musical-accuracy",
+        "section": "§2.5",
+        "title": "Musical accuracy of generated tablature",
+        "verdict": "DEFERRED",
+        "evidence": [],
+        "defermentAuthority": "Corrective plan §2.5 states musical accuracy is not a v6.6.6 release gate; the live owner canary owns it."
+      }
+    ]
+  },
+  "claims": [
+    {
+      "id": "version",
+      "title": "package.json and APP_VERSION agree",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "node scripts/check-version.mjs",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "version",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "typecheck",
+      "title": "TypeScript typecheck passes",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm run typecheck",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "typecheck",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "build",
+      "title": "Production build succeeds",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm run build",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "build",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "intake",
+      "title": "Contained source intake, self-heal fixture, original immutable",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm run test:v666",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "intake",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "hub-durability",
+      "title": "Build Crew continuity and checkpoint durability",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm run test:v6642",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "hub-durability",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "self-heal-core",
+      "title": "Contained self-heal core (real execution)",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm run test:v6631",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "self-heal-core",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "interact-durability",
+      "title": "Sibling conversations, reload isolation, delete, mode isolation",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm run test:v665-interact",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "interact-durability",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "interact-nav",
+      "title": "Interact navigation grammar and ticket policy",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm run test:v6653",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "interact-nav",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "projects",
+      "title": "Projects share the Interact conversation grammar without a second store",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm run test:v666",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "projects",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "projects-nav",
+      "title": "Projects navigation behaves: select, create, rename, archive, delete",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm run test:v666",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "projects-nav",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "audio",
+      "title": "Audio Clip Source: range model, provenance, contained materialization",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm run test:v666",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "audio",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "audio-wire",
+      "title": "Audio clip bytes reach the real outbound Gemini worker request",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm run test:v666",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "audio-wire",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "telemetry",
+      "title": "Cross-space outcome telemetry normalized into the existing schema",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm run test:v666",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "telemetry",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "wire-truth",
+      "title": "Provider offers vs transport vs UI exposure",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm run test:v665-capabilities",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "wire-truth",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "wire-serialization",
+      "title": "Actual request serialization reaches the wire",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm run test:v665",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "wire-serialization",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "projects-production",
+      "title": "Production Projects workspace mounts bounded conversation navigation",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "node scripts/run-v666-corrective-tests.mjs projects",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "assertion",
+          "ref": "production-mount",
+          "detail": "Production requirement established by projects-production."
+        },
+        {
+          "kind": "command",
+          "ref": "projects-production",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "repo-production",
+      "title": "Repository intake activates a durable contained code job without changing output",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "node scripts/run-v666-corrective-tests.mjs repository",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "assertion",
+          "ref": "production-mount",
+          "detail": "Production requirement established by repo-production."
+        },
+        {
+          "kind": "command",
+          "ref": "repo-production",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "cda-policy",
+      "title": "Controlled Dependency Access policy refuses unsafe acquisition",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "node scripts/run-v666-corrective-tests.mjs cda-policy",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "cda-policy",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "cda-runtime",
+      "title": "Controlled Dependency Access performs only approved bounded acquisition",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "node scripts/run-v666-corrective-tests.mjs cda-runtime",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "assertion",
+          "ref": "runtime",
+          "detail": "Production requirement established by cda-runtime."
+        },
+        {
+          "kind": "command",
+          "ref": "cda-runtime",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "audio-source-production",
+      "title": "Mission Control mounts an owner-facing Audio Clip source",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "node scripts/run-v666-corrective-tests.mjs audio-source",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "assertion",
+          "ref": "production-mount",
+          "detail": "Production requirement established by audio-source-production."
+        },
+        {
+          "kind": "command",
+          "ref": "audio-source-production",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "audio-hub-wire",
+      "title": "Hub sends the scoped clip on proven Gemini and GPT Audio transports",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "node scripts/run-v666-corrective-tests.mjs audio-wire",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "assertion",
+          "ref": "wire-payload",
+          "detail": "Production requirement established by audio-hub-wire."
+        },
+        {
+          "kind": "command",
+          "ref": "audio-hub-wire",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "telemetry-production",
+      "title": "Interact, Projects, and Roundtable settlements emit normalized outcomes",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "node scripts/run-v666-corrective-tests.mjs telemetry",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "assertion",
+          "ref": "production-callsite",
+          "detail": "Production requirement established by telemetry-production."
+        },
+        {
+          "kind": "command",
+          "ref": "telemetry-production",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "bench-ui",
+      "title": "Test Bench profiles, staged intake, controller, and report use the shared authority",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "node scripts/run-v666-corrective-tests.mjs bench-ui",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "assertion",
+          "ref": "production-mount",
+          "detail": "Production requirement established by bench-ui."
+        },
+        {
+          "kind": "assertion",
+          "ref": "production-callsite",
+          "detail": "Production requirement established by bench-ui."
+        },
+        {
+          "kind": "assertion",
+          "ref": "ui-contract",
+          "detail": "Production requirement established by bench-ui."
+        },
+        {
+          "kind": "command",
+          "ref": "bench-ui",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "ui-contract",
+      "title": "Changed UI obeys token, theme, wrapping, semantics, and production-mount contracts",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "node scripts/run-v666-corrective-tests.mjs ui-contract",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "assertion",
+          "ref": "ui-contract",
+          "detail": "Production requirement established by ui-contract."
+        },
+        {
+          "kind": "command",
+          "ref": "ui-contract",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "tablature-artifact",
+      "title": "A scoped audio task registers tablature.md with source lineage",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "node scripts/run-v666-corrective-tests.mjs artifact",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "tablature-artifact",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "release-authority",
+      "title": "Releases and generated summary follow the current promoted manifest",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "node scripts/run-v666-corrective-tests.mjs release-authority",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "assertion",
+          "ref": "production-callsite",
+          "detail": "Production requirement established by release-authority."
+        },
+        {
+          "kind": "command",
+          "ref": "release-authority",
+          "detail": "exit 0"
+        }
+      ]
+    }
+  ],
+  "tests": {
+    "name": "full-release",
+    "passed": 26,
+    "failed": 0
+  },
+  "typecheck": "pass",
+  "productionBuild": "pass",
+  "deferments": [
+    "Gemini Interactions migration, shared streaming transport and provider-side storage policy (plan §1).",
+    "Folder source intake: the directory picker yields a flat file list, and packaging it client-side would duplicate archive/traversal rules that belong to scripts/heal/intake.mjs (plan §3B)."
+  ],
+  "ownerSmoke": [
+    "Smoke A — repository intake and the full live self-heal run.",
+    "Smoke B — Test Bench report legibility and Releases deep-link.",
+    "Smoke C — Projects conversation navigation.",
+    "Smoke D — Audio clip selection and source summary.",
+    "Smoke E — telemetry appears without changing ordinary behaviour."
+  ],
+  "liveCanaries": [
+    "Provider-facing behaviour: no paid call was made by the builder."
+  ],
+  "blockers": []
+}

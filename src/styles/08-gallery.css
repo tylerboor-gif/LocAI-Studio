@@ -1,0 +1,379 @@
+/* ══════════════════════════════════════════════════════════════════════════
+   v4.9 — GALLERY: the living library
+   ══════════════════════════════════════════════════════════════════════════
+   Everything animated here is transform, opacity or gradient-position, which
+   the compositor handles without touching layout or paint. No backdrop-filter
+   (that budget is spent on the two composers), and no animated blur — the
+   prototype that stuttered on real hardware was a 900x600 element under
+   blur(140px) on a loop. A drifting radial gradient reads the same and costs
+   nothing to keep moving.
+   ────────────────────────────────────────────────────────────────────────── */
+
+/* ── ambient aurora ─────────────────────────────────────────────────────── */
+/* Two counter-drifting gradient layers on co-prime durations, so the pattern
+   never visibly repeats. The page has a pulse before you touch it. */
+.gallery-root { position: relative; }
+.gal-aurora {
+  position: absolute; inset: -25% -15%; z-index: 0; pointer-events: none;
+  opacity: 1; overflow: hidden; border-radius: 24px;
+  --gal-au: .17;                       /* light theme: chromatic on white */
+}
+@media (prefers-color-scheme: dark) { .gal-aurora { --gal-au: .22; } }
+/* v4.9.2 — these were mixed from `--accent`, which is near-black in the light
+   theme: a black smudge at 50% opacity on a white page is invisible, which is
+   why none of the ambient work landed for the user. The palette is explicit and
+   chromatic now, and each theme gets its own strength. */
+.gal-aurora i {
+  position: absolute; inset: -30%; display: block;
+  background:
+    radial-gradient(40% 36% at 28% 38%, rgba(94, 106, 210, var(--gal-au, .16)), transparent 68%),
+    radial-gradient(34% 32% at 74% 58%, rgba(16, 163, 127, calc(var(--gal-au, .16) * .8)), transparent 70%),
+    radial-gradient(26% 26% at 55% 88%, rgba(255, 107, 94, calc(var(--gal-au, .16) * .62)), transparent 72%);
+  animation: galDrift 47s ease-in-out infinite alternate;
+  will-change: transform;
+}
+.gal-aurora i:nth-child(2) { animation-duration: 71s; animation-direction: alternate-reverse; opacity: .7; }
+@keyframes galDrift {
+  from { transform: translate3d(-4%, -2%, 0) scale(1); }
+  to   { transform: translate3d(5%, 3%, 0) scale(1.12); }
+}
+.gallery-col-main > * { position: relative; z-index: 1; }
+
+/* ── filter pills ───────────────────────────────────────────────────────── */
+.gal-pillbar {
+  display: flex; align-items: center; gap: 7px; flex-wrap: wrap; margin: 12px 0 6px;
+}
+.gal-pill {
+  flex: none; font-size: 11.5px; padding: 6px 13px; border-radius: 999px;
+  border: 1px solid var(--border); background: var(--bg2); color: var(--text-dim);
+  cursor: pointer; white-space: nowrap; font-family: inherit;
+  transition: color var(--transition), border-color var(--transition),
+              background var(--transition), transform var(--transition);
+}
+.gal-pill:hover { color: var(--text); border-color: var(--border-light); transform: translateY(-1px); }
+.gal-pill.on {
+  background: var(--accent); color: var(--accent-contrast);
+  border-color: var(--accent); font-weight: 600;
+}
+.gal-pill-n { font-variant-numeric: tabular-nums; opacity: .55; margin-left: 6px; font-size: 10px; }
+.gal-pillsep { width: 1px; height: 18px; background: var(--border); margin: 0 2px; flex: none; }
+.gal-search {
+  flex: 1; min-width: 170px; font-size: 11.5px; padding: 6px 13px; border-radius: 999px;
+  border: 1px solid var(--border); background: var(--bg2); color: var(--text);
+  outline: none; font-family: inherit;
+  transition: border-color var(--transition), box-shadow var(--transition);
+}
+.gal-search:focus { border-color: var(--border-light); box-shadow: 0 0 0 3px var(--accent-bg); }
+
+.gal-pillwrap { position: relative; display: inline-flex; }
+.gal-pop {
+  position: absolute; top: 34px; left: 0; z-index: 60; min-width: 210px; max-height: 300px;
+  overflow-y: auto; padding: 6px; border-radius: var(--radius-lg);
+  background: var(--bg2); border: 1px solid var(--border-light); box-shadow: var(--shadow-lg);
+  opacity: 0; transform: translateY(-6px) scale(.97); pointer-events: none;
+  transition: opacity .18s cubic-bezier(.2,.7,.3,1), transform .18s cubic-bezier(.2,.7,.3,1);
+}
+.gal-pop.open { opacity: 1; transform: none; pointer-events: auto; }
+.gal-popitem {
+  display: flex; align-items: center; gap: 8px; width: 100%; text-align: left;
+  font-size: 11.5px; padding: 6px 9px; border-radius: 6px; border: none;
+  background: transparent; color: var(--text-dim); cursor: pointer; font-family: inherit;
+  transition: background var(--transition), color var(--transition);
+}
+.gal-popitem:hover { background: var(--bg3); color: var(--text); }
+.gal-popitem-l { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gal-popitem-n { font-variant-numeric: tabular-nums; font-size: 10px; color: var(--text-dimmer); }
+
+.gal-density {
+  display: flex; align-items: center; gap: 8px; font-size: 9.5px; letter-spacing: .1em;
+  color: var(--text-dimmer); border: 1px solid var(--border); background: var(--bg2);
+  border-radius: 999px; padding: 4px 12px; flex: none;
+}
+.gal-density input { width: 92px; accent-color: var(--accent); cursor: pointer; }
+
+/* ── collection chips ───────────────────────────────────────────────────── */
+/* Always visible so they can be browsed and reordered; they GROW into drop
+   targets when entries are selected, rather than appearing out of nowhere. */
+.gal-chips { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 2px 0 10px; }
+.gal-chip {
+  display: inline-flex; align-items: center; gap: 7px; flex: none;
+  font-size: 11px; padding: 5px 11px; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--border); background: var(--bg2); color: var(--text-dim);
+  font-family: inherit; white-space: nowrap;
+  transition: transform .18s cubic-bezier(.2,.7,.3,1), padding .18s cubic-bezier(.2,.7,.3,1),
+              border-color var(--transition), background var(--transition), color var(--transition);
+}
+.gal-chip:hover { color: var(--text); border-color: var(--border-light); transform: translateY(-1px); }
+.gal-chip.on { background: var(--accent); color: var(--accent-contrast); border-color: var(--accent); font-weight: 600; }
+.gal-chip.new { border-style: dashed; }
+.gal-chip-sw { width: 11px; height: 11px; border-radius: 4px; flex: none; }
+.gal-chip-n { font-variant-numeric: tabular-nums; font-size: 9.5px; opacity: .6; }
+/* Armed: something is selected, so every chip becomes a target — and says so.
+   v4.9.1 grew them by four pixels, which is not growth anyone can see. */
+.gal-chips-cue {
+  font-size: 10px; letter-spacing: .07em; text-transform: uppercase;
+  color: var(--accent-text); font-weight: 700; margin-right: 2px;
+  animation: galCue .5s cubic-bezier(.2,.7,.3,1) backwards;
+}
+@keyframes galCue { from { opacity: 0; transform: translateX(-6px); } }
+.gal-chips.arming { padding: 7px 9px; border-radius: 14px; background: var(--accent-bg); }
+.gal-chips.arming .gal-chip:not(.new) {
+  padding: 13px 18px; font-size: 12px; border-width: 1.5px; border-style: dashed;
+  border-color: var(--accent); color: var(--text); background: var(--bg2);
+  box-shadow: 0 4px 14px rgba(0,0,0,.16);
+}
+.gal-chips.arming .gal-chip:not(.new) .gal-chip-n {
+  opacity: 1; font-weight: 700; color: var(--accent-text);
+}
+.gal-chips.arming .gal-chip-acts { display: none; }
+
+/* Chip management: revealed on hover so it never competes with the name. */
+.gal-chip-name { max-width: 190px; overflow: hidden; text-overflow: ellipsis; }
+.gal-chip-acts {
+  display: inline-flex; gap: 5px; margin-left: 1px;
+  max-width: 0; opacity: 0; overflow: hidden;
+  transition: max-width .18s ease, opacity .18s ease;
+}
+.gal-chip:hover .gal-chip-acts { max-width: 42px; opacity: .75; }
+.gal-chip-acts > span { cursor: pointer; font-size: 10px; padding: 0 1px; }
+.gal-chip-acts > span:hover { opacity: 1; }
+.gal-chip-acts > span.armed { color: var(--red); opacity: 1; font-weight: 700; }
+.gal-chip.over {
+  border-color: var(--accent) !important; border-style: solid !important;
+  background: var(--accent-bg); color: var(--text);
+  transform: translateY(-4px) scale(1.05);
+}
+
+/* ── the spine ──────────────────────────────────────────────────────────── */
+/* A ruler ON the canvas: no panel background, no border. It must not read as a
+   second nav column next to the sidebar, and it lives on the LEFT because
+   anything near the right edge fights the rail's hover-reveal. */
+/* v4.9.1.1 — THE BUG THAT ATE v4.9.1.
+   The route stylesheet says `.gallery-col-main > * { flex: none; }` and gives
+   the growing role to `.gallery-scroll`. Wrapping the wall in .gal-spinewrap
+   moved .gallery-scroll one level deeper, so the wrapper took `flex: none`,
+   sized itself to content, and the wall inside it — with max-height cancelled
+   by the more specific route rule — grew to its full 140,000px.
+   Nothing scrolled, because nothing was bounded. And because the component
+   reads its own clientHeight as the viewport, `viewH` became 140,000 too, so
+   the virtualiser dutifully rendered every one of 4,200 cards: hence the
+   third-of-a-second lag on every hover and click.
+   The wrapper is now the flex child, and the wall grows inside it. */
+.gal-spinewrap { display: flex; align-items: stretch; gap: 10px; min-height: 0; }
+.app-shell[data-page="gallery"] .gallery-col-main > .gal-spinewrap {
+  flex: 1 1 auto; min-height: 0;
+}
+.gal-spine {
+  flex: none; width: 52px; padding: 6px 0 20px; overflow: hidden;
+  max-height: 100%;
+  display: flex; flex-direction: column; align-items: stretch;
+}
+.gal-spine-mo { display: flex; flex-direction: column; }
+.gal-spine-lbl {
+  font-size: 8px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase;
+  color: var(--text-dimmer); text-align: right; padding-right: 9px; margin: 9px 0 3px;
+}
+.gal-tick {
+  position: relative; height: 16px; border: none; background: transparent; padding: 0;
+  cursor: pointer; display: flex; align-items: center;
+}
+.gal-tick-bar {
+  display: block; height: 3px; border-radius: 999px; margin-left: 8px;
+  background: var(--border-light);
+  transition: background .25s ease, height .25s ease, transform .25s ease;
+  transform-origin: left center;
+}
+.gal-tick:hover .gal-tick-bar { background: var(--accent); height: 5px; transform: scaleX(1.12); }
+.gal-tick.on .gal-tick-bar { background: var(--accent); height: 5px; animation: galBeat 2.6s ease-in-out infinite; }
+@keyframes galBeat {
+  0%, 100% { opacity: .55; transform: scaleY(1); }
+  50%      { opacity: 1;   transform: scaleY(1.6); }
+}
+
+/* ── the wall ───────────────────────────────────────────────────────────── */
+/* v4.9.1.1 — the wall's height comes from the FLEX CHAIN, not a viewport guess.
+   `calc(100vh - 300px)` was both fragile and, as it turned out, dead: the
+   route rule `.app-shell[data-page="gallery"] .gallery-scroll` is more specific
+   and set `max-height: none`. See .gal-spinewrap below for why that mattered. */
+.gal-wall {
+  flex: 1 1 auto; min-width: 0; min-height: 0;
+  overflow-y: auto; overscroll-behavior: contain; padding-right: 4px;
+}
+/* The virtualiser positions rows absolutely, so the old max-height on
+   .gallery-entries would clip the spacer. Inside .gal-wall it is a canvas. */
+.gal-wall .gallery-entries { max-height: none; overflow: visible; }
+
+/* v4.10.2 — .gal-wall-sheen removed; the app backdrop lights the whole
+   window from one fixed layer. See AppBackdrop.tsx. */
+
+.gal-dayhdr {
+  display: flex; align-items: baseline; gap: 10px;
+  padding-bottom: 6px; pointer-events: none;
+}
+.gal-dayhdr-d { font-size: 14px; font-weight: 700; letter-spacing: -.01em; color: var(--text); }
+.gal-dayhdr-c { font-size: 10px; color: var(--text-dimmer); font-variant-numeric: tabular-nums; }
+.gal-dayhdr-line { flex: 1; height: 1px; background: linear-gradient(90deg, var(--border), transparent); }
+
+/* Cards settle in rather than appearing. The virtualiser remounts rows as they
+   enter the window, so this plays exactly when a row arrives. */
+/* fill-mode is BACKWARDS, not both: `both` would leave `transform: none` applied
+   after the animation ends, and a running animation outranks the .gallery-card
+   :hover rule — the settle-in would silently kill the hover lift on every card.
+   `backwards` applies the from-state before it starts and nothing after. */
+.gal-wall .gallery-card { animation: galSettle .45s cubic-bezier(.16,.9,.3,1) backwards; }
+@keyframes galSettle {
+  from { opacity: 0; transform: translateY(14px) scale(.96); }
+  to   { opacity: 1; transform: none; }
+}
+/* Deep-link landing: a pulse that says "this one" without a modal. */
+.gallery-card.gal-flash { animation: galFlash 1.5s cubic-bezier(.2,.7,.3,1) 1; z-index: 3; }
+@keyframes galFlash {
+  0%   { box-shadow: 0 0 0 0 var(--accent); transform: scale(1); }
+  18%  { box-shadow: 0 0 0 3px var(--accent); transform: scale(1.04); }
+  100% { box-shadow: 0 0 0 0 transparent; transform: scale(1); }
+}
+
+/* ── rail panel ─────────────────────────────────────────────────────────── */
+.gal-rail { display: flex; flex-direction: column; gap: 14px; }
+.gal-rail .card { padding: 12px; }
+/* The maintenance panel used to own its own scroll well because it shared a
+   scroll context with the wall. In the rail it does not: the rail scrolls. */
+.gal-rail .gallery-maintenance { max-height: none; border: none; padding: 0; background: transparent; }
+
+/* File drop targets on any tool that accepts files. */
+.gal-drop {
+  border: 1.5px dashed var(--border-light); border-radius: var(--radius-lg);
+  padding: 16px 12px; text-align: center; font-size: 11px; color: var(--text-dimmer);
+  line-height: 1.5; cursor: pointer; background: var(--bg3);
+  transition: border-color var(--transition), background var(--transition),
+              color var(--transition), transform var(--transition);
+}
+.gal-drop:hover { border-color: var(--text-dimmer); color: var(--text-dim); }
+.gal-drop.over {
+  border-color: var(--accent); border-style: solid; background: var(--accent-bg);
+  color: var(--text); transform: scale(1.02);
+}
+.gal-drop-h { display: block; font-size: 12px; font-weight: 600; color: var(--text-dim); margin-bottom: 3px; }
+
+/* ── respect the user ───────────────────────────────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  .gal-aurora i,
+  .gal-tick.on .gal-tick-bar,
+  .gal-wall .gallery-card,
+  .gallery-card.gal-flash { animation: none !important; }
+  .gal-chip, .gal-pill, .gal-tick-bar { transition: none !important; }
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   v4.9.2 — GALLERY: the parts that make it feel alive
+   Everything below is transform, opacity or gradient position. Nothing here
+   animates a blur or adds a backdrop-filter; that budget is still spent on the
+   two composers and nowhere else.
+   ────────────────────────────────────────────────────────────────────────── */
+
+/* ── cursor-tracked sheen ───────────────────────────────────────────────── */
+/* Position comes from --px/--py, written on pointermove by a rAF-coalesced
+   handler that touches no React state. The card is LIT by the cursor, which
+   reads as far more alive than a lift on its own. */
+.gallery-card { position: relative; }
+.gal-sheen {
+  position: absolute; inset: 0; z-index: 1; pointer-events: none;
+  border-radius: inherit; opacity: 0;
+  transition: opacity .22s ease;
+  background:
+    radial-gradient(190px circle at var(--px, 50%) var(--py, 50%),
+      rgba(255,255,255,.30), transparent 60%);
+  mix-blend-mode: soft-light;
+}
+.gallery-card:hover .gal-sheen { opacity: 1; }
+@media (prefers-color-scheme: dark) {
+  .gal-sheen {
+    background: radial-gradient(190px circle at var(--px, 50%) var(--py, 50%),
+      rgba(255,255,255,.22), transparent 62%);
+    mix-blend-mode: screen;
+  }
+}
+
+/* ── click ripple ───────────────────────────────────────────────────────── */
+/* Neighbours answer a click, delayed by their real distance from it. This is
+   the single gesture that makes the wall feel like one surface rather than a
+   grid of unrelated tiles. */
+.gallery-card.gal-ripple { animation: galRipple .62s cubic-bezier(.2,.8,.3,1); }
+@keyframes galRipple {
+  0%   { transform: scale(1); }
+  36%  { transform: scale(1.055); }
+  100% { transform: scale(1); }
+}
+
+/* ── day headers ────────────────────────────────────────────────────────── */
+/* A hairline that fades out to the right, and a date that arrives a beat after
+   its row. Small, but it turns a list into chapters. */
+.gal-dayhdr { animation: galHdr .5s cubic-bezier(.2,.7,.3,1) backwards; }
+@keyframes galHdr { from { opacity: 0; transform: translateY(-6px); } }
+.gal-dayhdr-d {
+  background: linear-gradient(180deg, var(--text), color-mix(in srgb, var(--text) 72%, transparent));
+  -webkit-background-clip: text; background-clip: text;
+}
+
+/* ── spine, made visible in both themes ─────────────────────────────────── */
+/* Was tinted with --accent, i.e. near-black on a white page — technically
+   present, practically invisible. It now carries the app's indigo. */
+.gal-tick-bar { background: color-mix(in srgb, var(--text-dimmer) 60%, transparent); }
+.gal-tick:hover .gal-tick-bar,
+.gal-tick.on .gal-tick-bar { background: #5E6AD2; }
+.gal-tick.on .gal-tick-bar { box-shadow: 0 0 10px rgba(94,106,210,.55); }
+.gal-spine-lbl { transition: color .2s ease; }
+.gal-spine-mo:hover .gal-spine-lbl { color: #5E6AD2; }
+
+/* ── filter pills: a caret, and a lit state while the menu is open ──────── */
+.gal-pill-caret { font-size: 9px; opacity: .5; margin-left: 5px; display: inline-block;
+  transition: transform .18s ease; }
+.gal-pill.menu .gal-pill-caret { transform: rotate(180deg); }
+.gal-pill.menu {
+  border-color: #5E6AD2; color: var(--text);
+  box-shadow: 0 0 0 3px rgba(94,106,210,.14);
+}
+
+/* ── the popover, now portaled to <body> ────────────────────────────────── */
+/* Fixed to the viewport and anchored in JS. Inside the filter bar it was
+   subject to the wall's stacking and clipping, which is what cut long lists
+   off mid-list. */
+.gal-pop {
+  position: fixed; z-index: 400; min-width: 226px; overflow-y: auto;
+  padding: 6px; border-radius: var(--radius-lg);
+  background: var(--bg2); border: 1px solid var(--border-light);
+  box-shadow: var(--shadow-lg);
+  transform-origin: top left;
+  animation: galPop .16s cubic-bezier(.2,.7,.3,1) backwards;
+}
+@keyframes galPop { from { opacity: 0; transform: translateY(-6px) scale(.97); } }
+
+/* ── selection: the wall dims around what you have chosen ───────────────── */
+/* When a selection exists, unselected cards recede. It reads as focus rather
+   than as a checkbox list. */
+.gal-wall.has-selection .gallery-card { opacity: .55; transition: opacity .2s ease; }
+.gal-wall.has-selection .gallery-card:hover,
+.gal-wall.has-selection .gallery-card.is-selected { opacity: 1; }
+
+@media (prefers-reduced-motion: reduce) {
+  .gal-sheen, .gallery-card.gal-ripple, .gal-dayhdr, .gal-pop { animation: none !important; }
+  .gal-sheen { display: none; }
+}
+
+/* ── Spine scrolls itself (v5.3.2) ───────────────────────────────────────────
+   `.gal-spinewrap` is a flex row: the wall owns the scroll and the spine had no
+   overflow of its own, so it rendered to full natural height inside a fixed-
+   height row and was simply cut off at the fold. Every month below that point
+   was unreachable — which made the date jump useless for exactly the archives
+   long enough to need it.
+   `overscroll-behavior: contain` so reaching the end of the spine does not chain
+   into the wall and move both at once. */
+.gal-spine {
+  overflow-y: auto;
+  max-height: 100%;
+  min-height: 0;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+}
+.gal-spine::-webkit-scrollbar { width: 6px; }
+.gal-spine::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }

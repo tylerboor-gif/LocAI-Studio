@@ -1,0 +1,8 @@
+PASS v672.recovery.opt_in_remaining_reservation — production-behavior @ autoReplacement cost-aware policy uses finite reservation, never output-rate alone
+PASS v672.recovery.durable_cost_checkpoint — production-behavior @ existing Hub ledger checkpoint → autoResumeDecision capability/remaining wallet evidence
+PASS v673.recovery.execution_remaining_job_wallet — production-callsite+production-behavior @ runJob cost boundary → durable ledger → autoResumeDecision → tryAutoFailover replacement wallet
+PASS v673.recovery.near_role_boundary_owner_pause — production-behavior @ runJob conservative upcoming execution reservation protects role headroom; no unsafe replacement
+PASS recovery.approved_unknown_candidate — production-callsite+production-behavior @ autoResumeDecision → capability resolver / independent shaped reserves → durable checkpoint
+PASS reissue.functional_optional_and_contained_candidates — production-callsite+production-behavior @ eligibleReplacements → exact task requirements + hubExecutionContract; planApprovalBlockers and dispatch share offline contract
+
+Cost-aware recovery preserves the existing wallet · $0: all production assertions passed. $0 — no provider, no network.

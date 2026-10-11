@@ -1,0 +1,11 @@
+
+══ suite hub-execution — Hub execution / scheduler truth (1 file) ══
+
+━━ tests/hub-execution/output-coverage.tsx ━━
+PASS hub.output.native_admission_preserves_approved_requirement — production-callsite+production-behavior+wire-request @ approvePlanRevision freezes task envelope → runJob → real Hub request resolver rejects wallet-sized response before actual sender/fetch
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS hub.recovery.mounted_coverage_uses_dispatch_eligibility — production-callsite+production-behavior+production-mount @ RecoveryCoveragePanel → recoveryCoverageFor → evaluateHubReplacements / exact approved seats, credentials, task capabilities and canonical wallet
+
+Output admission and reachable recovery preflight: all production assertions passed. $0 — no provider, no network.
+
+Bench suites: all 1 files in 1 suites passed.

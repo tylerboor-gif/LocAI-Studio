@@ -1,0 +1,106 @@
+// v6.6.6.5 Gates C/D/E — raw discovery before curation, the new-model
+// indicator, and the portable qualification packet. $0 — fetch is mocked.
+import '../support/setup';
+import { strict as assert } from 'node:assert';
+import { act } from 'react';
+import TestRenderer from 'react-test-renderer';
+import {
+  recordRawCatalog, discoveries, pendingDiscoveries, learnAndIntegrate, routePacket, packetBrief, packetFor, __resetDiscoveriesForTests,
+} from '../../src/utils/modelDiscovery';
+import { fetchOpenAIModels } from '../../src/utils/openai';
+import { fetchClaudeCatalog } from '../../src/utils/anthropic';
+import { discoverXaiModels } from '../../src/utils/api';
+import { NewModelsIndicator } from '../../src/components/NewModelsIndicator';
+import { BUILT_IN_JOB_PRESETS } from '../../src/utils/hub';
+import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
+
+const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
+/* v6.6.6.6 Gate D — every raw id is now RECORDED; "has" means "alerts as New". */
+const has = (p: string, m: string) => pendingDiscoveries().some(d => d.provider === p && d.model === m);
+
+proves({ claim: 'models.raw_discovery', id: 'v6665.c.candidate_rules', evidence: 'production-behavior', sourceRef: 'src/utils/modelDiscovery.ts recordRawCatalog' }, () => {
+  __resetDiscoveriesForTests();
+  const fresh = recordRawCatalog('openai', ['gpt-6-sol', 'gpt-7-nova', 'text-embedding-3-large', 'gpt-6-sol-2026-09-22', 'tts-1'], { now: 1 });
+  assert.deepEqual(fresh.map(d => d.model), ['gpt-7-nova'], 'known ids, dated aliases of known ids and non-chat models are not alerts');
+  assert.equal(fresh[0].state, 'discovered');
+  assert.deepEqual(recordRawCatalog('openai', ['gpt-7-nova'], { now: 2 }), [], 'a repeat sighting is not a new alert');
+  assert.equal(discoveries().find(d => d.model === 'gpt-7-nova')!.lastSeenAt, 2);
+});
+
+await provesAsync({ claim: 'models.raw_discovery', id: 'v6665.c.before_curation', evidence: 'production-behavior', sourceRef: 'openai.ts fetchOpenAIModels / anthropic.ts fetchClaudeCatalog / api.ts discoverXaiModels' }, async () => {
+  __resetDiscoveriesForTests();
+  const orig = globalThis.fetch;
+  globalThis.fetch = (async (url: string) => {
+    if (String(url).includes('/openai/v1/models')) return json({ data: [{ id: 'gpt-6-sol' }, { id: 'gpt-7-nova' }] });
+    if (String(url).includes('/v1/models?limit')) return json({ data: [{ id: 'claude-opus-5-5' }, { id: 'claude-opus-6' }] });
+    if (String(url).endsWith('/v1/models')) return json({ data: [{ id: 'grok-4.7' }, { id: 'grok-5' }] });
+    throw new Error(`unexpected ${url}`);
+  }) as typeof fetch;
+  try {
+    const curated = await fetchOpenAIModels('sk-test');
+    assert.ok(!curated.chat.some(m => m.id === 'gpt-7-nova'), 'curation hides the unknown id from the picker…');
+    assert.ok(has('openai', 'gpt-7-nova'), '…but raw discovery recorded it first');
+    await fetchClaudeCatalog('sk-ant-test');
+    assert.ok(has('anthropic', 'claude-opus-6') && !has('anthropic', 'claude-opus-5-5'), 'Anthropic live discovery kept, known model not re-alerted');
+    const ids = await discoverXaiModels('xai-test-key');
+    assert.deepEqual(ids, ['grok-4.7', 'grok-5']);
+    assert.ok(has('xai', 'grok-5'), 'xAI now has a real discovery path');
+  } finally { globalThis.fetch = orig; }
+});
+
+proves({ claim: 'models.qualification_packet', id: 'v6665.e.packet_portable', evidence: 'production-behavior', sourceRef: 'src/utils/modelDiscovery.ts learnAndIntegrate / routePacket / packetBrief' }, () => {
+  const d = discoveries().find(x => x.model === 'gpt-7-nova')!;
+  const p = learnAndIntegrate(d);
+  assert.equal(p.state, 'unqualified');
+  assert.ok(Object.values(p.facts).every(f => f.status === 'unknown'), 'a brand-new id has only Unknowns — nothing inherited from its family');
+  assert.equal(learnAndIntegrate(d).id, p.id, 'one packet per model, reused');
+  routePacket(p.id, 'interact'); routePacket(p.id, 'roundtable');
+  const again = packetFor('openai', 'gpt-7-nova')!;
+  assert.deepEqual(again.routedTo.map(r => r.surface), ['interact', 'roundtable'], 'handoffs are recorded, state survives');
+  const brief = packetBrief(again);
+  assert.match(brief, /Previously routed to: interact → roundtable/);
+  assert.match(brief, /RESEARCH ONLY THESE UNKNOWNS/);
+  assert.match(brief, /never infer from the model family/);
+  const known = learnAndIntegrate({ provider: 'openai', model: 'gpt-6-sol', firstSeenAt: 1 });
+  assert.equal(known.facts['pricing.input'].status, 'known', 'facts LocAI already holds exactly are carried, not re-researched');
+  assert.match(packetBrief(known), /ALREADY KNOWN \(do not re-research\)/);
+  const preset = BUILT_IN_JOB_PRESETS.find(x => x.id === 'model-integration')!;
+  assert.ok(preset && /Never infer from the model family/.test(preset.goal) && /exact-contract\.json/.test(preset.goal));
+});
+
+await provesAsync({ claim: 'models.new_model_indicator', id: 'v6665.d.indicator_mount', evidence: 'production-mount', sourceRef: 'src/components/NewModelsIndicator.tsx' }, async () => {
+  const routed: Array<[string, string]> = [];
+  let r!: TestRenderer.ReactTestRenderer;
+  await act(async () => { r = TestRenderer.create(<NewModelsIndicator onRoute={(s, p) => routed.push([s, p.model])} />); });
+  const pill = r.root.findAll(n => n.type === 'button' && n.props['aria-haspopup'] === 'dialog')[0];
+  assert.match(String(pill.props.title), new RegExp(`${pendingDiscoveries().length} new model`));
+  await act(async () => { pill.props.onClick(); });
+  const key = 'xai:grok-5';
+  const item = r.root.findAll(n => n.type === 'li' && n.props['data-discovery'] === key)[0];
+  assert.ok(item, 'each discovery is listed with provider/model/time/state');
+  await act(async () => { item.findAll(n => n.type === 'button' && n.props['data-learn'] === key)[0].props.onClick(); });
+  const hub = r.root.findAll(n => n.type === 'button' && n.props['data-route'] === 'hub')[0];
+  assert.ok(hub, 'Learn & Integrate asks where qualification should run');
+  await act(async () => { hub.props.onClick(); });
+  assert.deepEqual(routed, [['hub', 'grok-5']]);
+  assert.ok(packetFor('xai', 'grok-5'), 'a packet was created for the routed model');
+  r.unmount();
+});
+
+await provesAsync({ claim: 'models.new_model_indicator', id: 'v6667.reissue.popover_actions_in_card', evidence: 'production-mount', sourceRef: 'NewModelsIndicator → nm-item / nm-actions; 40-v6666.css responsive grid' }, async () => {
+  __resetDiscoveriesForTests();
+  const model = `grok-${'extremely-long-id-'.repeat(6)}preview`;
+  recordRawCatalog('xai', [model], { now: Date.now() });
+  let r!: TestRenderer.ReactTestRenderer;
+  await act(async () => { r = TestRenderer.create(<NewModelsIndicator onRoute={() => {}} />); });
+  await act(async () => { r.root.findByProps({ 'aria-haspopup': 'dialog' }).props.onClick(); });
+  const item = r.root.findAll(n => n.type === 'li' && n.props['data-discovery'] === `xai:${model}`)[0];
+  assert.ok(item, 'long exact model id is retained and visible');
+  const actions = item.findAll(n => n.type === 'div' && n.props.className === 'nm-actions')[0];
+  assert.deepEqual(actions.findAll(n => n.type === 'button').map(n => n.children.join('')), ['Dismiss', 'Learn & Integrate']);
+  await act(async () => { item.findAll(n => n.type === 'button' && n.props['data-learn'])[0].props.onClick(); });
+  assert.ok(item.findAll(n => n.type === 'button' && n.props['data-route'] === 'interact').length, 'destination actions remain inside this card');
+  r.unmount();
+});
+
+finishEvidenceSuite('v6.6.6.5 Gates C/D/E — discovery, indicator, qualification packet');

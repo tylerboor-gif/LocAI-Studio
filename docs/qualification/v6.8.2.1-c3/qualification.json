@@ -1,0 +1,234 @@
+{
+  "version": "6.8.2.1",
+  "corrective": "c3-moonshot-standalone",
+  "disposition": "BLOCKED",
+  "liveCompatibility": "PENDING_OWNER",
+  "paidImplementationCalls": 0,
+  "baselineArchive": "LocAI-studio_v6.8.2.1-c2-final(2).zip",
+  "baselineArchiveSha256": "56b4461af84ce8c223f7d90cec29d34082cf457be10f7a019de3109a53d1ec6d",
+  "upstreamArchiveCommit": "579c6e0e974453c5166eadac2d40d4ad8cffb106",
+  "importCommit": "6110f631891f1f816aa21574b562c3927d58d75c",
+  "originalClaimCount": 34,
+  "originalPlanAndClaimProjectionUnchanged": true,
+  "permanentSuites": [
+    {
+      "suite": "hub-execution",
+      "status": "PASS-carried",
+      "upstreamCommit": "f4edbdb",
+      "file": "docs/qualification/v6.8.2.1-c2-logs/hub-execution.f4edbdb.log",
+      "sha256": "b00bf86ec3cc178219b1dd9d9d0c3a6256ec1bccfb392d10c526e1fd6256f03e",
+      "unchanged": true
+    },
+    {
+      "suite": "planner-routing",
+      "status": "PASS-carried",
+      "upstreamCommit": "f4edbdb",
+      "file": "docs/qualification/v6.8.2.1-c2-logs/planner-routing.f4edbdb.log",
+      "sha256": "c83abf224c6d5ecf954d7e8e965bbe809fe373511a730a6e8e810e3674a39122",
+      "unchanged": true
+    },
+    {
+      "suite": "provider-wire",
+      "status": "PASS-carried",
+      "upstreamCommit": "f4edbdb",
+      "file": "docs/qualification/v6.8.2.1-c2-logs/provider-wire.f4edbdb.log",
+      "sha256": "8b57af81a52d6e2ef2db2a7c8654f27ba315c720acb96ffeb88d4d21fdf91b9a",
+      "unchanged": true
+    },
+    {
+      "suite": "model-discovery",
+      "status": "PASS-carried",
+      "upstreamCommit": "f4edbdb",
+      "file": "docs/qualification/v6.8.2.1-c2-logs/model-discovery.f4edbdb.log",
+      "sha256": "8569b1c560ea8cf1a40c5f92fa58ae88521c978415633eb3bde0e5d3bb434233",
+      "unchanged": true
+    },
+    {
+      "suite": "exact-models",
+      "status": "PASS-carried",
+      "upstreamCommit": "f4edbdb",
+      "file": "docs/qualification/v6.8.2.1-c2-logs/exact-models.f4edbdb.log",
+      "sha256": "8a308ef126df3b9a9f5d091c233189d973dbe00c1e4a890156873a6bd3a52930",
+      "unchanged": true
+    },
+    {
+      "suite": "pricing",
+      "status": "PASS-carried",
+      "upstreamCommit": "f4edbdb",
+      "file": "docs/qualification/v6.8.2.1-c2-logs/pricing.f4edbdb.log",
+      "sha256": "08521dbcef61b4da4dd35f910c2b6b47c39f79ee8f4a3ed5a011307353145c14",
+      "unchanged": true
+    },
+    {
+      "suite": "ui-honesty",
+      "status": "PASS-carried",
+      "upstreamCommit": "f4edbdb",
+      "file": "docs/qualification/v6.8.2.1-c2-logs/ui-honesty.f4edbdb.log",
+      "sha256": "e5672265fd3145798aa8335368b51826e61b29261a8dc624c858422b92a2149f",
+      "unchanged": true
+    },
+    {
+      "suite": "surface-parity",
+      "status": "PASS-carried",
+      "upstreamCommit": "f4edbdb",
+      "file": "docs/qualification/v6.8.2.1-c2-logs/surface-parity.f4edbdb.log",
+      "sha256": "6d417db1bb82ae29fca5facc580e2c9e5859c0d80bcc260410f82fee086bd956",
+      "unchanged": true
+    },
+    {
+      "suite": "storage-integrity",
+      "status": "PASS-carried",
+      "upstreamCommit": "f4edbdb",
+      "file": "docs/qualification/v6.8.2.1-c2-logs/storage-integrity.f4edbdb.log",
+      "sha256": "b280e6fd4196c6c5947fe28fd3bec8e5bb07c11015bb66f9fe1b0beb1682f276",
+      "unchanged": true
+    },
+    {
+      "suite": "artifact-contracts",
+      "status": "PASS-carried",
+      "upstreamCommit": "f4edbdb",
+      "file": "docs/qualification/v6.8.2.1-c2-logs/artifact-contracts.f4edbdb.log",
+      "sha256": "715c4ef897d1c6dac506cdb5bd402e8929ef658703e92dd945449443964ff04c",
+      "unchanged": true
+    },
+    {
+      "suite": "recovery-review",
+      "status": "PASS-carried",
+      "upstreamCommit": "f4edbdb",
+      "file": "docs/qualification/v6.8.2.1-c2-logs/recovery-review.f4edbdb.log",
+      "sha256": "2f8722bc20cbc82a12730d5ce22f34af1bfcaed1e4a0ca56d878a4e1d0205914",
+      "unchanged": true
+    },
+    {
+      "suite": "artifact-runtime",
+      "status": "PASS-carried",
+      "upstreamCommit": "f4edbdb",
+      "file": "docs/qualification/v6.8.2.1-c2-logs/artifact-runtime.f4edbdb.log",
+      "sha256": "554a8e337f39a6e69b3af8976bbb991d1e2292567000ab043e32108145073ce8",
+      "unchanged": true
+    },
+    {
+      "suite": "work-queue",
+      "status": "PASS-carried",
+      "upstreamCommit": "f4edbdb",
+      "file": "docs/qualification/v6.8.2.1-c2-logs/work-queue.f4edbdb.log",
+      "sha256": "2b95821ea77dd5fa262f5418dca67dd0b4930a60d12837296caa98262b185349",
+      "unchanged": true
+    },
+    {
+      "suite": "mounted-ui",
+      "status": "PASS-carried",
+      "upstreamCommit": "f4edbdb",
+      "file": "docs/qualification/v6.8.2.1-c2-logs/mounted-ui.f4edbdb.log",
+      "sha256": "7bb4fe85f7f5abd15eebf5c660903bce9f0bee2ff4229af316b85199db7e2679",
+      "unchanged": true
+    },
+    {
+      "suite": "benchmark-canaries",
+      "status": "PASS-carried",
+      "upstreamCommit": "f4edbdb",
+      "file": "docs/qualification/v6.8.2.1-c2-logs/benchmark-canaries.f4edbdb.log",
+      "sha256": "d36815e639276e24622b06d53f365827b4984dc328d83ce9f0f1e71dafcfcc39",
+      "unchanged": true
+    },
+    {
+      "suite": "bench-integrity",
+      "status": "PASS-carried",
+      "upstreamCommit": "f4edbdb",
+      "file": "docs/qualification/v6.8.2.1-c2-logs/bench-integrity.f4edbdb.log",
+      "sha256": "312bc9f9a47b9acd6dc5f850921ebf17e5cdf8c54c16944e07af5aaf65b6139e",
+      "unchanged": true
+    }
+  ],
+  "fullGridRerun": false,
+  "delta": [
+    {
+      "file": "docs/qualification/v6.8.2.1-c3/final-provider-wire.log",
+      "status": "PASS",
+      "files": [
+        "tests/provider-wire/cache-production-paths.ts",
+        "tests/provider-wire/canonical-cost-authority.ts",
+        "tests/provider-wire/current-native-tools.ts",
+        "tests/provider-wire/kimi-native-search.ts",
+        "tests/provider-wire/moonshot-standalone-tools.ts",
+        "tests/provider-wire/v682-pricing-economics.tsx"
+      ],
+      "assertions": 27,
+      "sha256": "18ba9cd2ff433d314b6ba852c2478d7de431dacbe4942b73632ed8203380b662"
+    },
+    {
+      "file": "docs/qualification/v6.8.2.1-c3/pricing.log",
+      "status": "PASS",
+      "files": [
+        "tests/pricing/canonical-registry.ts",
+        "tests/pricing/frontier-pricing.ts",
+        "tests/pricing/service-prices.ts"
+      ],
+      "assertions": 16,
+      "sha256": "36389b63e64040da7b43ef2833bd5ae35b531cbeb5b7f1c2b4db3ce856e5820e"
+    },
+    {
+      "file": "docs/qualification/v6.8.2.1-c3/final-surfaces.log",
+      "status": "PASS",
+      "files": [
+        "tests/surface-parity/moonshot-surface-integration.tsx"
+      ],
+      "assertions": 3,
+      "sha256": "3aefb97c6ce6a5f13f201eea96f0c3e09779c2e21453e7ae0f3230df2a018acc"
+    },
+    {
+      "file": "docs/qualification/v6.8.2.1-c3/affected-parity.log",
+      "status": "PASS",
+      "files": [
+        "tests/surface-parity/control-coherence.tsx",
+        "tests/surface-parity/conversation-presentation-parity.tsx",
+        "tests/surface-parity/roundtable-stances.ts"
+      ],
+      "assertions": 19,
+      "sha256": "5e28c3d07eee058d2cd790c7b3c2fae51eb65544682e612e77644cb92eceb995"
+    },
+    {
+      "file": "docs/qualification/v6.8.2.1-c3/final-roundtable.log",
+      "status": "PASS",
+      "files": [
+        "tests/mounted-ui/v6821-roundtable-conversation.tsx",
+        "tests/mounted-ui/v6821-roundtable-kimi-web.tsx"
+      ],
+      "assertions": 6,
+      "sha256": "97649103718e43037f4442553a93d03431dbdbea690b97694896c21f76a125b2"
+    },
+    {
+      "file": "docs/qualification/v6.8.2.1-c3/affected-routing.log",
+      "status": "PASS",
+      "files": [
+        "tests/planner-routing/capability-validation.ts",
+        "tests/planner-routing/tool-recommendations.ts"
+      ],
+      "assertions": 6,
+      "sha256": "91de308f6b69edd00212eadcb7dd0558f7a4999cdc5e5a5298e118d1c87a0335"
+    },
+    {
+      "file": "docs/qualification/v6.8.2.1-c3/manifest-claims.log",
+      "status": "PASS",
+      "files": [
+        "tests/bench-integrity/permanent-suites.ts",
+        "tests/bench-integrity/v6821-claim-traceability.ts"
+      ],
+      "assertions": 6,
+      "sha256": "9778da2fd746d18d14617ca399a6c175457e66d78e3903778d3fe66515d46a17"
+    }
+  ],
+  "affectedFilesTested": 19,
+  "deltaAssertions": 83,
+  "build": {
+    "status": "PASS",
+    "file": "docs/qualification/v6.8.2.1-c3/build.log",
+    "sha256": "ced89d125db8a5263b16bc534dffb52e2cb837827831e52f0c81be5c209133b3"
+  },
+  "baselineReplay": {
+    "expected": "FAIL",
+    "failedWebAssertions": 4,
+    "file": "docs/qualification/v6.8.2.1-c3/owner-sequence.baseline.log"
+  },
+  "ownerAcceptance": "One bounded live Roundtable search, substantive Kimi answer, separate charge and eligible subsequent seats; not run"
+}

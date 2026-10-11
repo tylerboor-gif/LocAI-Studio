@@ -1,0 +1,10 @@
+
+══ suite provider-wire — Provider wire contracts (1 file) ══
+
+━━ tests/provider-wire/blind-acceptance-hub.ts ━━
+FAIL acceptance.actual_hub_passes_generic — hub.acceptance.blind_executable_checks, hub.acceptance.generic_unseen_fixture, artifact.semantic_acceptance_behavior, artifact.provider_success_does_not_imply_artifact_success: window.clearTimeout is not a function
+FAIL acceptance.actual_hub_rejects_broken — hub.acceptance.blind_executable_checks, hub.acceptance.generic_unseen_fixture, artifact.semantic_acceptance_behavior, artifact.provider_success_does_not_imply_artifact_success: window.clearTimeout is not a function
+
+Actual Hub planning + independent artifact acceptance · offline provider wire and emulated DOM: 2 production assertions failed.
+
+Bench suites: FAILED tests/provider-wire/blind-acceptance-hub.ts

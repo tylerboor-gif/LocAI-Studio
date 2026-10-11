@@ -1,0 +1,9 @@
+
+══ suite planner-routing — Planner / capability routing (1 file) ══
+
+━━ tests/planner-routing/tool-recommendations.ts ━━
+PASS hub.planner_advisory_tools — production-callsite+production-behavior @ planJob → actual plan reply validation/normalization → persisted advisory recommendations, owner authority unchanged
+
+Lead recommendations remain advice: all production assertions passed. $0 — no provider, no network.
+
+Bench suites: all 1 files in 1 suites passed.

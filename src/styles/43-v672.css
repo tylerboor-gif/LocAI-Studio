@@ -1,0 +1,32 @@
+/* v6.7.2 shared primitives: structure, then the existing studio treatment. */
+.app-shell[data-ui="studio"] .sidebar-section .nav-row {
+  display:flex; align-items:center; gap:8px; min-height:34px; min-width:0;
+  padding:8px 10px; border:1px solid transparent; border-radius:12px;
+  margin:1px 4px; font:inherit; font-size:12px; text-align:left;
+}
+.app-shell[data-ui="studio"] .sidebar-section .nav-row.active,
+.app-shell[data-ui="studio"] .sidebar-section .nav-row.is-active {
+  background:color-mix(in srgb,var(--provider-tint,var(--accent)) 16%,transparent);
+  border-color:color-mix(in srgb,var(--provider-tint,var(--accent)) 38%,transparent);
+  box-shadow:inset 3px 0 0 var(--provider-tint,var(--accent)); color:var(--text);
+}
+.nav-children { display:flex; flex-direction:column; margin-left:10px; min-width:0; }
+.conversation-nav-current { display:flex; align-items:center; min-width:0; }
+.conversation-nav-current > .nav-row { flex:1; overflow:hidden; }
+.conversation-nav-current > .nav-sibling-picker-btn { flex:none; width:24px; height:28px; }
+.conversation-page-identity { display:flex; align-items:center; flex-wrap:wrap; gap:10px; min-width:0; }
+.conversation-page-identity .studio-pagetitle { margin:0; min-width:0; overflow-wrap:anywhere; }
+.conversation-page-actions { display:flex; align-items:center; gap:3px; flex-wrap:wrap; }
+.conversation-mode-context { display:flex; flex-direction:column; gap:6px; padding:0 0 8px; }
+.turn-budget-row { display:grid; grid-template-columns:minmax(0,1fr) minmax(48px,1fr) minmax(0,1fr); align-items:center; gap:8px; margin-block:6px; }
+.turn-budget-row > span { min-width:0; overflow-wrap:anywhere; line-height:1.4; }
+.turn-budget-row > input { width:100%; min-width:0; max-width:100%; box-sizing:border-box; }
+.saved-prompt-control { margin-block:6px 12px; min-width:0; }
+.saved-prompt-control > button { width:100%; }
+.saved-prompt-save { display:flex; flex-wrap:wrap; gap:5px; }
+.saved-prompt-save > input { flex:1 1 80px; width:0; min-width:0; }
+.execution-control { position:relative; margin-block:6px; padding:7px 9px; border:1px solid var(--border); border-radius:var(--radius); background:var(--bg3); font-size:11px; min-width:0; }
+.execution-control > summary { cursor:pointer; font-weight:600; }
+.execution-control label { display:flex; align-items:center; flex-wrap:wrap; gap:6px; margin-block:7px; min-width:0; }
+.execution-control select,.execution-control input { min-width:0; max-width:100%; }
+.execution-control p { color:var(--text-dim); line-height:1.5; overflow-wrap:anywhere; }

@@ -1,0 +1,207 @@
+// ── hubCodeJob.ts (v6.6.3 §20–§33) — CONTAINED CODE JOBS IN THE HUB ─────────
+//
+//   Work Queue owns the ticket · Prepared Repository helps models navigate ·
+//   the job workspace copy is execution truth · deterministic tools decide ·
+//   V&V adds judgment · the owner decides · the original repo is never modified.
+//
+// A code job's workers get ONLY the contained workspace tools (never the live
+// `/repo/*` write path). Its designated producer carries a `code-profile`
+// check: LocAI runs the approved verification profile against the copy
+// (failing gates first, then the full required profile). The result is ONE
+// code-change record per job, reviewed through the same readiness authority
+// as interactive artifacts.
+
+import type { HubJob, HubTask, HubRole } from './hub';
+import type { ArtifactAcceptance, ArtifactCheckState } from './interactiveArtifact';
+import { healDiff, healExport, healTool, healVerify, type DiffTotals, type RunResult } from './healClient';
+
+export interface CodeJobSource { kind: 'root'; rootId: string; label?: string }
+export interface CodeJobZipSource { kind: 'zip'; name: string }
+
+export interface CodeChangeCheck { script: string; ok: boolean; exitCode: number | null; required: boolean; pass: string; ms?: number; timedOut?: boolean; blocked?: boolean; outputTail: string }
+
+/** The job's one code-change candidate (reviewed like an artifact). */
+export interface CodeChangeRecord {
+  id: string;
+  kind: 'code-change';
+  jobId: string;
+  title: string;
+  /** Lineage root (the designated producer). */
+  taskId?: string;
+  revision: number;
+  verification: ArtifactCheckState;
+  acceptance: ArtifactAcceptance;
+  files: string[];
+  totals?: DiffTotals;
+  diffHash?: string;
+  /** Bounded unified diff text for repair prompts and V&V. */
+  diffText?: string;
+  checks: CodeChangeCheck[];
+  failingScripts: string[];
+  repairs: number;
+  vv?: 'pass' | 'concerns' | 'fail';
+  vvModel?: string;
+  ticketIds: string[];
+  targetVersion?: string;
+  candidate?: { name: string; at: number; entries?: number; includesDist?: boolean };
+  model?: string;
+  acceptedAt?: number;
+  acceptedDespiteWarning?: boolean;
+  rejectedReason?: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface CodeJobState {
+  /** 'fix' = self-heal (writers edit the copy); 'audit' = read-only analysis. */
+  mode: 'fix' | 'audit';
+  source?: CodeJobSource | CodeJobZipSource;
+  staged?: { at: number; baseFingerprint: string; files: number; label?: string; packageVersion?: string };
+  staging?: { startedAt: number; error?: string };
+  profile?: { required: string[]; advisory: string[]; approvedAt: number; networkPolicy?: 'offline' };
+  dependencies?: { status: string; detail: string };
+  targetVersion?: string;
+  change?: CodeChangeRecord;
+}
+
+export const CODE_CHANGE_PREFIX = 'cc_';
+export const isCodeChangeId = (id: string) => id.startsWith(CODE_CHANGE_PREFIX);
+
+export function newCodeChangeRecord(job: HubJob, producer: HubTask, role?: HubRole): CodeChangeRecord {
+  const now = Date.now();
+  return {
+    id: `${CODE_CHANGE_PREFIX}${now.toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+    kind: 'code-change', jobId: job.id,
+    title: job.codeJob?.targetVersion ? `Candidate ${job.codeJob.targetVersion}` : `Code change · ${job.codeJob?.staged?.label ?? job.name}`,
+    taskId: producer.id, revision: 1, verification: 'pending', acceptance: 'candidate',
+    files: [], checks: [], failingScripts: [], repairs: 0,
+    ticketIds: job.ticketIds ?? [], targetVersion: job.codeJob?.targetVersion,
+    model: role?.model, createdAt: now, updatedAt: now,
+  };
+}
+
+/** Why a code job may not RUN yet (planning is allowed before staging). */
+export function codeJobRunProblems(job: HubJob): string[] {
+  const c = job.codeJob;
+  if (!c) return [];
+  const out: string[] = [];
+  if (!c.staged) out.push('Stage a fixed copy of the repository first (Code workspace panel).');
+  if (c.mode === 'fix' && !c.profile?.required.length) out.push('Approve a verification profile (the scripts that decide whether the change passes).');
+  if (c.mode === 'fix' && c.dependencies && c.dependencies.status !== 'ready' && c.dependencies.status !== 'no-package') out.push(`Dependencies are not ready offline: ${c.dependencies.detail}`);
+  return out;
+}
+
+// ── Tool schemas ────────────────────────────────────────────────────────────
+
+const obj = (props: Record<string, unknown>, required: string[]) => ({ type: 'object', properties: props, required, additionalProperties: false });
+const str = (description: string) => ({ type: 'string', description });
+
+export const WORKSPACE_READ_TOOLS = [
+  { name: 'workspace_list', description: 'List files in the contained repository copy (dependencies, VCS, build output and credential files are excluded).', parameters: obj({ dir: str('Optional folder, e.g. "src".') }, []) },
+  { name: 'workspace_search', description: 'Ranked search of the prepared index of the contained copy. Hits are NAVIGATION ONLY: read the file with workspace_read before relying on or changing it.', parameters: obj({ query: str('Symbols, words or an error message.'), limit: { type: 'number' } }, ['query']) },
+  { name: 'workspace_read', description: 'Read a text file from the contained copy (current bytes + fingerprint). Required before changing an existing file.', parameters: obj({ path: str('Repo-relative path.'), from: { type: 'number' }, to: { type: 'number' } }, ['path']) },
+  { name: 'workspace_diff', description: 'Show the current change against the frozen base snapshot (added/edited/deleted files with unified diffs).', parameters: obj({}, []) },
+];
+export const WORKSPACE_WRITE_TOOLS = [
+  { name: 'workspace_write', description: 'Write the COMPLETE contents of one text file in the contained copy. Existing files must have been read with workspace_read first and be unchanged since.', parameters: obj({ path: str('Repo-relative path.'), content: str('Full new contents.'), expect_fingerprint: str('Optional fingerprint from workspace_read.') }, ['path', 'content']) },
+  { name: 'workspace_edit', description: 'Replace an exact text span in one file of the contained copy (read it first). Prefer this to rewriting whole files.', parameters: obj({ path: str('Repo-relative path.'), old_text: str('Exact existing text.'), new_text: str('Replacement.'), replace_all: { type: 'boolean' } }, ['path', 'old_text', 'new_text']) },
+  { name: 'workspace_delete', description: 'Delete one file from the contained copy (read it first).', parameters: obj({ path: str('Repo-relative path.') }, ['path']) },
+  { name: 'workspace_move', description: 'Move/rename one file inside the contained copy (read it first).', parameters: obj({ from: str('Existing path.'), to: str('New path.') }, ['from', 'to']) },
+  { name: 'workspace_run_check', description: 'Run ONE script from the approved verification profile against the contained copy, offline. Give the script NAME only (never a shell command).', parameters: obj({ script: str('A script name from the approved profile.') }, ['script']) },
+];
+export const REPORT_TOOL = { name: 'job_report_write', description: 'Write a report file (Markdown) to this job\'s own files. Never touches the repository.', parameters: obj({ name: str('File name, e.g. HONESTY_CHECK.md'), content: str('Full contents.') }, ['name', 'content']) };
+
+export function codeJobToolsFor(job: HubJob, role: HubRole): Array<{ name: string; description: string; parameters: unknown }> {
+  if (!job.codeJob) return [];
+  const list = [...WORKSPACE_READ_TOOLS];
+  if (role.canWrite && job.codeJob.mode === 'fix') list.push(...WORKSPACE_WRITE_TOOLS);
+  if (role.canWrite) list.push(REPORT_TOOL);
+  return list;
+}
+
+/** Compact, model-readable tool output. */
+export async function runWorkspaceToolForTask(job: HubJob, role: HubRole, task: HubTask, name: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<{ text: string; ok: boolean; wrote?: string }> {
+  const mutating = /^workspace_(write|edit|delete|move|run_check)$/.test(name);
+  if (mutating && (!role.canWrite || job.codeJob?.mode !== 'fix')) return { ok: false, text: `Refused: the ${role.name} role cannot change the contained copy${job.codeJob?.mode === 'audit' ? ' (this is a read-only audit)' : ''}.` };
+  const r = await healTool(job.id, name, args, { canWrite: role.canWrite && job.codeJob?.mode === 'fix', taskId: task.id, signal });
+  if (!r.ok) return { ok: false, text: `Refused: ${String(r.error ?? r.output ?? 'the workspace tool failed')}` };
+  switch (name) {
+    case 'workspace_list': {
+      const files = (r.files as Array<{ path: string; bytes: number }>) ?? [];
+      return { ok: true, text: files.map(f => `${f.path} (${f.bytes} B)`).join('\n') || '(empty)' };
+    }
+    case 'workspace_search': {
+      const hits = (r.hits as Array<{ path: string; from: number; to: number; fingerprint: string; stale?: boolean; excerpt: string }>) ?? [];
+      return { ok: true, text: hits.length ? hits.map(h => `### ${h.path}:${h.from}-${h.to} (sha256 ${h.fingerprint.slice(0, 12)}${h.stale ? ', CHANGED since indexing' : ''}) — navigation only; workspace_read before editing\n${h.excerpt}`).join('\n\n') : 'No hits.' };
+    }
+    case 'workspace_read':
+      return { ok: true, text: `${r.path} · fingerprint ${String(r.fingerprint)} · lines ${r.from}-${r.to} of ${r.lines}\n${String(r.text ?? '')}` };
+    case 'workspace_diff': {
+      const changes = (r.changes as Array<{ path: string; kind: string; diff: string }>) ?? [];
+      return { ok: true, text: changes.length ? changes.map(c => c.diff || `${c.kind} ${c.path} (binary)`).join('\n').slice(0, 60_000) : 'No changes against the base snapshot yet.' };
+    }
+    case 'workspace_run_check':
+      return { ok: true, text: `${r.command ?? r.script}: ${r.ok ? 'PASSED' : r.timedOut ? 'TIMED OUT' : r.blocked ? 'BLOCKED' : `FAILED (exit ${String(r.exitCode)})`}\n${String(r.output ?? '').slice(-6000)}` };
+    default:
+      return { ok: true, text: `${name} applied to ${String(r.path ?? r.to ?? '')}. The index was refreshed for changed files.`, wrote: String(r.path ?? r.to ?? '') };
+  }
+}
+
+// ── Verification ────────────────────────────────────────────────────────────
+
+const tail = (s: string | undefined, n = 4000) => (s ?? '').slice(-n);
+
+/** Run the approved profile (failing gates first) and shape the evidence. */
+export async function verifyCodeChange(jobId: string, failingFirst: string[], signal?: AbortSignal): Promise<{ results: Array<{ passed: boolean; inconclusive?: boolean; target: string; detail: string }>; checks: CodeChangeCheck[]; passed: boolean; blocked: boolean; failing: string[] }> {
+  const v = await healVerify(jobId, failingFirst, signal);
+  const checks: CodeChangeCheck[] = (v.results ?? []).map((r: RunResult) => ({
+    script: r.script ?? '?', ok: !!r.ok, exitCode: r.exitCode ?? null, required: r.required !== false, pass: r.pass ?? 'full',
+    ms: r.ms, timedOut: r.timedOut, blocked: r.blocked || r.refused, outputTail: tail(r.output),
+  }));
+  const results = checks.filter(c => c.required).map(c => ({
+    passed: c.ok,
+    inconclusive: c.blocked,
+    target: c.script,
+    detail: `${c.pass === 'targeted' ? '[failing gate rerun] ' : ''}npm run ${c.script} → ${c.ok ? 'passed' : c.timedOut ? 'timed out' : c.blocked ? 'blocked' : `exit ${c.exitCode}`}${c.ok ? '' : `\n${tail(c.outputTail, 1500)}`}`,
+  }));
+  if (v.blocked && !results.some(r => r.inconclusive)) results.push({ passed: false, inconclusive: true, target: 'profile', detail: v.reason ?? 'Verification is blocked (dependencies or profile).' });
+  if (!results.length) results.push({ passed: false, inconclusive: true, target: 'profile', detail: v.reason ?? 'No required script ran.' });
+  const failing = [...new Set(checks.filter(c => c.required && !c.ok).map(c => c.script))];
+  return { results, checks, passed: !!v.passed && !!v.fullProfilePassed, blocked: !!v.blocked, failing };
+}
+
+/**
+ * v6.6.4.2 — the fingerprint of a contained workspace that differs from its
+ * staged baseline in nothing at all. `snapshotDiff` folds every change into an
+ * FNV-1a hash, so zero changes is always the offset basis. Continuity checks
+ * need to recognise "pristine" without re-reading the workspace.
+ */
+export const PRISTINE_WORKSPACE_FINGERPRINT = (0x811c9dc5 >>> 0).toString(16);
+
+export async function snapshotDiff(jobId: string): Promise<{ files: string[]; totals?: DiffTotals; diffText: string; hash: string }> {
+  const d = await healDiff(jobId);
+  const changes = d.changes ?? [];
+  const diffText = changes.map(c => c.diff || `${c.kind} ${c.path} (binary)`).join('\n');
+  let h = 0x811c9dc5;
+  for (const c of changes) { const s = `${c.path}:${c.afterHash ?? 'x'}`; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } }
+  return { files: changes.map(c => `${c.kind === 'added' ? '+' : c.kind === 'deleted' ? '−' : '~'} ${c.path}`), totals: d.totals, diffText: diffText.slice(0, 80_000), hash: h.toString(16) };
+}
+
+export async function buildCandidateZip(jobId: string, version?: string): Promise<CodeChangeRecord['candidate'] | null> {
+  const r = await healExport(jobId, version);
+  return r.ok && r.name ? { name: r.name, at: Date.now(), entries: r.entries, includesDist: r.includesDist } : null;
+}
+
+/** §28 — the repair prompt starts from evidence LocAI already has. */
+export function codeRepairEvidence(rec: CodeChangeRecord | undefined, acceptance: string[]): string {
+  if (!rec) return '';
+  const failed = rec.checks.filter(c => c.required && !c.ok);
+  return [
+    'CONTAINED CODE REPAIR. You work ONLY through workspace_* tools on the job\'s fixed copy. Read a file with workspace_read before changing it. Do not run installs or network commands.',
+    `Repairs so far: ${rec.repairs}.`,
+    failed.length ? `FAILED CHECKS:\n${failed.map(c => `- npm run ${c.script} → ${c.timedOut ? 'timed out' : c.blocked ? 'blocked' : `exit ${c.exitCode}`}\n\`\`\`\n${tail(c.outputTail, 3500)}\n\`\`\``).join('\n')}` : '',
+    rec.diffText ? `CURRENT CHANGE AGAINST THE BASE SNAPSHOT:\n\`\`\`diff\n${rec.diffText.slice(0, 20_000)}\n\`\`\`` : 'No files have changed yet.',
+    acceptance.length ? `TICKET ACCEPTANCE CRITERIA:\n${acceptance.map(a => `- ${a}`).join('\n')}` : '',
+    'Fix the cause of the failures, then run the failing script with workspace_run_check. LocAI reruns the full required profile afterwards.',
+  ].filter(Boolean).join('\n\n');
+}

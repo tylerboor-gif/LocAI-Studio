@@ -1,0 +1,49 @@
+
+══ suite provider-wire — Provider wire contracts (4 files) ══
+
+━━ tests/provider-wire/execution-delivery.ts ━━
+PASS execution.completed_import_retry_no_rerun — production-behavior+wire-request @ runProviderExecution → executeBinding final response → durable completed-output retry
+PASS execution.completed_retrieval_retry_no_rerun — production-behavior+wire-request @ provider completed result → GET-only output retrieval retry
+
+Completed execution output handoff: all production assertions passed. $0 — no provider, no network.
+
+━━ tests/provider-wire/execution-recovery.tsx ━━
+PASS execution.terminal_incomplete — production-callsite+wire-request+production-behavior @ runProviderExecution actual Gemini terminal response → checkpoint first → typed executionTerminalError
+PASS execution.terminal_max_tokens — production-callsite+wire-request+production-behavior @ runProviderExecution actual Gemini terminal response → checkpoint first → typed executionTerminalError
+PASS execution.terminal_budget — production-callsite+wire-request+production-behavior @ runProviderExecution actual Gemini terminal response → checkpoint first → typed executionTerminalError
+PASS execution.terminal_terminated — production-callsite+wire-request+production-behavior @ runProviderExecution actual Gemini terminal response → checkpoint first → typed executionTerminalError
+PASS execution.terminal_confirmation — production-callsite+wire-request+production-behavior @ runProviderExecution actual Gemini terminal response → checkpoint first → typed executionTerminalError
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS execution.http_failure_429_rate_limit — production-callsite+wire-request+production-behavior+production-mount @ actual container provisioning refusal → safe typed evidence → zero model dispatch / released hold / inspector
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS execution.http_failure_503_upstream_unavailable — production-callsite+wire-request+production-behavior+production-mount @ actual container provisioning refusal → safe typed evidence → zero model dispatch / released hold / inspector
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS execution.http_failure_401_invalid_key — production-callsite+wire-request+production-behavior+production-mount @ actual container provisioning refusal → safe typed evidence → zero model dispatch / released hold / inspector
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS execution.http_failure_400_network_policy_rejected — production-callsite+wire-request+production-behavior+production-mount @ actual container provisioning refusal → safe typed evidence → zero model dispatch / released hold / inspector
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS execution.http_failure_400_schema_error — production-callsite+wire-request+production-behavior+production-mount @ actual container provisioning refusal → safe typed evidence → zero model dispatch / released hold / inspector
+PASS execution.claude_legal_uploads_canonical_mounts — production-callsite+wire-request+production-behavior @ runProviderExecution Managed Agent upload mapping: hashed legal basenames → exact original mount paths → canonical returned paths
+PASS execution.classification_and_bounded_recovery_matrix — production-behavior @ classifyHubFailure / applyRecoveryPolicy / exact terminal classifier
+
+Typed execution recovery, safe evidence and Claude filename authority · $0: all production assertions passed. $0 — no provider, no network.
+
+━━ tests/provider-wire/v6821-authority-lifecycle.tsx ━━
+Warning: KaTeX doesn't work in quirks mode. Make sure your website has a suitable doctype.
+PASS v6821.l1.job_alert_and_role_hard_stop — production-callsite+wire-request+production-behavior @ approved uncapped Full Send → Hub scheduler → native OpenAI sender and broker role wallet → known spend alert
+PASS v6821.l1.stop_revokes_and_preserves_history — production-callsite+production-behavior @ runJob → in-flight Stop → abort and spend disarm → reopen requires fresh approval and explicit rearm
+PASS v6821.l1.scope_egress_and_write_do_not_expand — production-callsite+production-behavior @ approved Full Send → canonical execution envelope / read-only role and native tool authority
+PASS v6821.lifecycle.status_checkpoint_causal_matrix — production-callsite+production-behavior @ canonical deriveJobPhase/taskDeliveryState → durable output checkpoint → recoverableOutput input and byte checks → completed lease aging
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS v6821.lifecycle.mounted_inspector_and_recovery_truth — production-mount+production-behavior @ mounted Board → task card → upper-left named close / Escape; HubPlanActionRow produced-review summary
+
+v6.8.2.1 corrective · role authority, Stop, causal checkpoints, state and inspector · $0: all production assertions passed. $0 — no provider, no network.
+
+━━ tests/provider-wire/v6821-execution-provenance.ts ━━
+PASS v6821.execution.provider_calls_manifest_and_reload — production-callsite+wire-request+production-behavior @ runProviderExecution native response → ordered shell calls, IDs, hash manifest, durable diagnostic journal
+PASS v6821.execution.delivery_failure_checkpoint_integrity — production-callsite+wire-request+production-behavior @ completed provider output → failed import → durable checkpoint replay and hash validation
+PASS v6821.execution.provider_file_limit_is_blocked — production-callsite+wire-request+production-behavior @ real Hub scheduler → actual Hosted Shell request adapter → replayed HTTP 400 → retained provenance and blocked task
+
+v6.8.2.1 corrective · execution provenance, refusal classification, immutable delivery recovery · $0: all production assertions passed. $0 — no provider, no network.
+
+Bench suites: all 4 files in 1 suites passed.

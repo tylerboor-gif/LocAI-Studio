@@ -1,0 +1,205 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   v6.4.2 — provider accordion, shell corrections, Hub approval tray,
+   Models & Roles, Lessons Learned.
+   Appended last in the manifest, so every rule here is the final word without
+   needing !important to win.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* ── §4 · PROVIDER ACCORDION ────────────────────────────────────────────────
+   The provider row is a real control, not a caption. It replaces the plain
+   `.sidebar-label` used by non-provider groups, so it carries the plate that
+   label had plus the affordances a disclosure needs. */
+.nav-provider {
+  display: flex; align-items: center; gap: 7px; width: 100%;
+  margin: 0 0 4px; padding: 5px 9px;
+  border: 1px solid transparent; border-radius: 8px;
+  background: var(--nav-plate); color: var(--text-dim);
+  font-family: var(--font-sans); font-size: 11px; font-weight: 600;
+  letter-spacing: .04em; line-height: 1.25; text-align: left; cursor: pointer;
+  transition: color .16s ease, border-color .16s ease, background .16s ease;
+}
+.nav-provider:hover { color: var(--text); border-color: color-mix(in srgb, var(--provider-tint, var(--accent)) 55%, transparent); }
+.nav-provider:focus-visible { outline: 2px solid var(--provider-tint, var(--accent)); outline-offset: 1px; }
+.nav-provider.open {
+  color: var(--text);
+  border-color: color-mix(in srgb, var(--provider-tint, var(--accent)) 45%, transparent);
+  background: color-mix(in srgb, var(--provider-tint, var(--accent)) 12%, var(--nav-plate));
+}
+.nav-provider-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nav-caret {
+  flex-shrink: 0; width: 10px; font-size: 8px; line-height: 1;
+  color: var(--provider-tint, var(--accent)); transition: color .16s ease;
+}
+/* The lock/soon badge sits inside the button now, so the v6.4.1 float rule —
+   which assumed a block-level caption — must not apply to it. */
+.nav-provider .nav-lock {
+  float: none; flex-shrink: 0; font-size: 8.5px; font-weight: 500;
+  letter-spacing: .06em; text-transform: lowercase; color: var(--provider-tint, var(--text-dimmer));
+}
+.nav-provider .nav-soon { opacity: .8; }
+/* A locked provider row is the connection affordance, so it must not read as
+   disabled the way v6.4.1's dashed, dimmed children did. */
+.sidebar-section.provider-section.provider-locked { opacity: 1; }
+.sidebar-section.provider-section.provider-locked .nav-provider { border-style: dashed; }
+
+/* ── §7 · THE SHELL ROW IS THE TOP BAR'S REAL HEIGHT ────────────────────────
+   `grid-template-rows: 52px 1fr` was a typed guess. `--topbar-h` is measured
+   from the live `.topbar`, and v6.4.1 already sizes the pinned rail from it
+   with `calc(100vh - var(--topbar-h))`. While the GRID still used a literal
+   52px the two disagreed: whenever the bar rendered taller — a wrapped chip
+   row, a larger text scale — row 2 began above the bar's bottom edge, so the
+   rail's head slid under the chrome and its foot overshot the viewport by the
+   same amount. One variable now drives both. */
+.app-shell { grid-template-rows: var(--topbar-h, 52px) 1fr; }
+
+/* ── §8 · PROMPTS TYPOGRAPHY ────────────────────────────────────────────────
+   The chip carried `className="chip promptdrawer-chip"`, and `.chip` does not
+   exist in any stylesheet — so the button fell back to the browser's default
+   font family and size and sat beside composer chips that are 11px
+   var(--font-sans)/500. These values are copied from `Chip` in
+   components/Chip.tsx deliberately: the fix is to join the existing control
+   language, not to start a second one. */
+.promptdrawer-chip {
+  padding: 5px 12px; border: 1px solid transparent; border-radius: 999px;
+  background: var(--bg3); color: var(--text-dim);
+  font-family: var(--font-sans); font-size: 11px; font-weight: 500;
+  line-height: 1.2; letter-spacing: normal; text-transform: none;
+  white-space: nowrap; cursor: pointer; flex-shrink: 0;
+  transition: background .12s, color .12s, border-color .12s;
+}
+.promptdrawer-chip:hover { color: var(--text); }
+.promptdrawer-chip .promptdrawer-count { font-size: 10px; line-height: 1.2; }
+/* Icon/text alignment matches the Chip icon rule (12px, inline-flex). */
+.promptdrawer-chip > span:first-child:not(.promptdrawer-count) { font-size: 12px; display: inline-flex; }
+
+/* ── §10 · HUB APPROVAL TRAY ────────────────────────────────────────────────
+   Sticky inside the job workspace: under the progress header, above the board. */
+.hub-approvals {
+  position: sticky; top: 0; z-index: 30;
+  margin: 0 0 12px; padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--accent) 42%, var(--border));
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--accent) 8%, var(--bg2));
+  box-shadow: 0 10px 30px rgba(0,0,0,.35);
+}
+.hub-approvals-head {
+  display: flex; align-items: center; gap: 8px; margin-bottom: 8px;
+  font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase;
+  color: var(--accent);
+}
+.hub-approvals-count {
+  border: 1px solid var(--border); border-radius: 999px; padding: 1px 7px;
+  font-family: var(--font-mono); font-size: 10px; letter-spacing: 0; color: var(--text-dim);
+}
+.hub-approval {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px;
+  align-items: start; padding: 8px 0;
+}
+.hub-approval + .hub-approval { border-top: 1px solid var(--border); }
+.hub-approval-what { font-size: 12px; font-weight: 600; color: var(--text); }
+.hub-approval-meta { margin-top: 2px; font-size: 10.5px; line-height: 1.45; color: var(--text-dimmer); }
+.hub-approval-scope { font-family: var(--font-mono); font-size: 10px; color: var(--text-dim); overflow-wrap: anywhere; }
+.hub-approval-cost { font-family: var(--font-mono); font-size: 10.5px; color: var(--accent); }
+.hub-approval-actions { display: flex; gap: 6px; flex-shrink: 0; }
+.hub-approval-actions button {
+  border: 1px solid var(--border); background: transparent; color: var(--text-dim);
+  border-radius: 999px; padding: 3px 11px; font-size: 11px; cursor: pointer;
+  transition: color .15s ease, border-color .15s ease, background .15s ease;
+}
+.hub-approval-actions button:hover { color: var(--text); border-color: var(--accent); }
+.hub-approval-actions .approve { border-color: color-mix(in srgb, #30a46c 60%, transparent); color: #6fd39b; }
+.hub-approval-actions .approve:hover { background: color-mix(in srgb, #30a46c 16%, transparent); border-color: #30a46c; }
+.hub-approval-actions .deny:hover { background: color-mix(in srgb, #e5484d 14%, transparent); border-color: #e5484d; color: #f2787c; }
+
+/* ── §6 · PROJECTS NAVIGATION ───────────────────────────────────────────────
+   Home sits above Conversations as its peer; the conversation list is its own
+   scroller so it cannot push Answering and the rest of the rail out of view. */
+.pw-convos {
+  max-height: min(38vh, 360px);
+  overflow-y: auto; overscroll-behavior: contain;
+  margin: 0 -2px; padding: 0 2px;
+}
+.pw-convos-label { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+
+/* ── §11/§12 · connection validation + declared config fields ───────────────── */
+.connection-validation {
+  margin-top: 6px; padding: 6px 8px; border-radius: 8px;
+  border: 1px solid var(--border); font-size: 10.5px; line-height: 1.45; color: var(--text-dim);
+}
+.connection-validation.ok { border-color: color-mix(in srgb, #30a46c 55%, transparent); color: #6fd39b; }
+.connection-validation.bad { border-color: color-mix(in srgb, #e5484d 55%, transparent); color: #f2787c; }
+.connection-resolved { margin: 5px 0 0; display: grid; gap: 2px; }
+.connection-resolved > div { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 8px; }
+.connection-resolved dt { color: var(--text-dimmer); font-size: 10px; }
+.connection-resolved dd { margin: 0; font-family: var(--font-mono); font-size: 10px; color: var(--text-dim); overflow-wrap: anywhere; }
+.connection-hint { display: block; margin-top: 3px; font-size: 10px; line-height: 1.4; color: var(--text-dimmer); }
+
+/* ── §26 · shared provider account page ─────────────────────────────────────── */
+.pa-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
+.pa-notes { margin: 6px 0 0; padding-left: 16px; display: grid; gap: 3px; }
+.pa-notes li { font-size: 10.5px; line-height: 1.45; color: var(--text-dimmer); }
+
+/* ── §23 · one-shot transport note on the composer ──────────────────────────── */
+.chat-transport-note {
+  display: flex; align-items: flex-start; gap: 6px;
+  margin: 0 4px 8px; padding: 5px 9px;
+  border: 1px solid var(--border); border-radius: 9px;
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+  font-size: 10.5px; line-height: 1.45; color: var(--text-dimmer);
+}
+
+/* ── §29/§30 · ineligible selection reasons ──────────────────────────────────── */
+.hub-fine.hub-warn { color: color-mix(in srgb, #e5a84d 80%, var(--text-dim)); }
+.pw-arm.ineligible { opacity: .55; }
+.pw-arm.ineligible::after { content: '·'; margin-left: 4px; }
+
+/* ── §21/§22/§35 · Models & Roles, recommendations, Lessons Learned ──────── */
+.mr-root { min-width: 0; }
+.mr-tabs { display: flex; gap: 5px; align-items: center; margin-bottom: 12px; }
+.mr-tabs button {
+  border: 1px solid var(--border); border-radius: 999px; padding: 5px 11px;
+  background: transparent; color: var(--text-dim); font: inherit; font-size: 11px; cursor: pointer;
+}
+.mr-tabs button.on { border-color: var(--accent); color: var(--text); background: var(--accent-bg); }
+.mr-toolbar, .ll-controls { display: flex; gap: 8px; align-items: end; flex-wrap: wrap; }
+.mr-toolbar input, .mr-toolbar select { min-width: 150px; }
+.mr-toolbar input { flex: 1 1 240px; }
+.mr-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 9px; }
+.mr-card {
+  display: grid; gap: 5px; min-width: 0; padding: 11px; text-align: left;
+  border: 1px solid var(--border); border-left: 3px solid var(--model-tint);
+  border-radius: 12px; background: color-mix(in srgb, var(--bg2) 92%, transparent); color: var(--text); cursor: pointer;
+}
+.mr-card:hover, .mr-card.selected { border-color: var(--model-tint); background: color-mix(in srgb, var(--model-tint) 7%, var(--bg2)); }
+.mr-card-head { display: flex; gap: 8px; align-items: start; justify-content: space-between; }
+.mr-card-head i, .mr-state { font-size: 9.5px; font-style: normal; text-transform: uppercase; letter-spacing: .05em; }
+.mr-card-head i.ok, .mr-state.ok { color: #6fd39b; }
+.mr-card-head i.bad, .mr-state.bad { color: #f2787c; }
+.mr-card-provider, .mr-evidence { color: var(--text-dimmer); font-size: 10.5px; line-height: 1.45; }
+.mr-card-evidence, .mr-copy { color: var(--text-dim); font-size: 11.5px; line-height: 1.5; }
+.mr-sheet { display: grid; gap: 12px; min-width: 0; padding: 2px; }
+.mr-sheet h3 { margin: 0; font-size: 16px; }
+.mr-provider { color: var(--text-dim); font-size: 11px; }
+.mr-sheet section { padding-top: 10px; border-top: 1px solid var(--border); }
+.mr-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.mr-line { display: flex; justify-content: space-between; gap: 10px; padding: 4px 0; font-size: 11px; color: var(--text-dim); }
+.mr-line b { font-weight: 600; color: var(--text); text-align: right; }
+.mr-recommend { display: grid; gap: 9px; padding: 12px; border: 1px solid var(--border); border-radius: 12px; }
+.mr-ranking { display: grid; gap: 6px; }
+.mr-rank { display: grid; grid-template-columns: 26px minmax(0, 1fr) max-content max-content; gap: 8px; align-items: center; padding: 8px; border: 1px solid var(--border); border-radius: 9px; }
+.mr-rank-main { min-width: 0; }
+.mr-rank-main small { display: block; overflow-wrap: anywhere; }
+.mr-rank-score, .mr-rank-action { white-space: nowrap; }
+.mr-class-title { margin-top: 10px; }
+.mr-class-title span { margin-left: 6px; font-weight: 400; text-transform: none; letter-spacing: 0; color: var(--text-dimmer); }
+.mr-rank.excluded { opacity: .62; }
+.ll-controls .hub-field { min-width: 180px; }
+.ll-table-wrap { overflow: auto; border: 1px solid var(--border); border-radius: 12px; }
+.ll-table { min-width: 1180px; margin: 0; }
+.ll-table th { position: sticky; top: 0; background: var(--bg2); }
+@media (max-width: 760px) {
+  .mr-grid { grid-template-columns: 1fr; }
+  .mr-toolbar > * { flex: 1 1 100%; }
+  .mr-rank { grid-template-columns: 24px minmax(0, 1fr); }
+  .mr-rank-score, .mr-rank-action { grid-column: 2; justify-self: start; }
+}

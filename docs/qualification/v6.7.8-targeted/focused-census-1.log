@@ -1,0 +1,16 @@
+
+══ suite exact-models — Exact-model contracts (1 file) ══
+
+━━ tests/exact-models/model-census.ts ━━
+PASS v6664.d.every_model_resolves — production-behavior @ src/utils/hubModelContract.ts hubModelContract over hubRoster.staticHubRoster
+PASS v6664.d.fallthrough_is_unknown — production-behavior @ src/utils/modelCapabilities.ts basis → hubModelContract controls
+PASS v6664.d.representative_truth — production-behavior @ src/utils/hubModelContract.ts representative models
+PASS v6664.d.every_list_registered — source-static @ src/**/*.ts exported model lists vs hubRoster MODEL_CATALOG_SOURCES
+PASS v6664.d.full_roster — production-behavior @ src/utils/hubRoster.ts modelRoster → hubModelContract
+PASS v6664.d.live_and_planned_grow — production-behavior @ src/utils/hubRoster.ts registerLiveModels
+CENSUS 77 models (47 Hub-selectable) · kinds {"text":46,"code":1,"audio":1,"image":16,"video":13} · surfaces {"hub":47,"squad":47,"interact":46,"projects":46,"roundtable":46,"compare":57,"code":1,"generate":29} · 0 contradictions
+PASS v6664.d.census_artifact — artifact @ docs/qualification/model-census.json
+
+v6.6.6.4 Gate D — model census: all production assertions passed. $0 — no provider, no network.
+
+Bench suites: all 1 files in 1 suites passed.

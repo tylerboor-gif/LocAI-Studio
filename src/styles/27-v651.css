@@ -1,0 +1,5 @@
+/* v6.5.1 — never-run scratch controls and Mission Control result cards. */
+.hub-scratch { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.hub-scratch strong { width: 100%; }
+.hub-result-cards { display: grid; gap: 10px; margin: 0 16px 12px; }
+.hub-result-cards .artifact-card { margin: 0; }

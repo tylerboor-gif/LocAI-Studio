@@ -1,0 +1,129 @@
+/* ══════════════════════════════════════════════════════════════════════════
+   38-v6664-reissue.css — v6.6.6.4 CORRECTIVE REISSUE (owner smoke findings)
+   Same ladder as 37-v6664.css: backdrop → structural glass → interactive
+   glass → selected. Tokens only; both themes via prefers-color-scheme;
+   reduced motion keeps a STATIC strong state.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/* A dedicated planning tone. `--accent` is grayscale in this app, so every
+   v6.6.6.4 planning glow keyed to it read as faint neutral grey. */
+:root { --planning: #4f46e5; }
+@media (prefers-color-scheme: dark) { :root { --planning: #a5b4fc; } }
+
+/* ── Scoreboard: per-crew spend lanes are never squeezed ─────────────────────
+   The scoreboard is `auto 1fr`. v6.6.6.4 added an active-workers cell whose
+   label joined every live task title; the `auto` column grew until the role
+   lanes (1fr) collapsed. The label is now bounded (full text on hover) and the
+   lanes keep a floor. Aggregate metrics are unchanged. */
+.hub-score-lbl--bounded { display: block; max-width: 26ch; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mc-compose .hub-scorestrip { grid-template-columns: minmax(0, auto) minmax(260px, 1fr); }
+.mc-compose .hub-score-main { min-width: 0; }
+.mc-compose .hub-score-roles { min-width: 260px; }
+
+/* ── Header: Job title → Standalone → state, left-justified ──────────────── */
+.mc-identity { justify-content: flex-start; }
+.mc-identity .mc-where { flex: 0 1 auto; }
+
+/* ── Lead planning: impossible to miss ───────────────────────────────────── */
+.mc-state.is-planning {
+  --tone: var(--planning);
+  font-size: 12.5px; font-weight: 750; padding: 4px 12px;
+  background: color-mix(in srgb, var(--planning) 22%, color-mix(in srgb, var(--pane-base, var(--bg)) 80%, transparent));
+  border: 1.5px solid var(--planning);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--planning) 22%, transparent), 0 6px 18px color-mix(in srgb, var(--planning) 26%, transparent);
+}
+.mc-state.is-planning .mc-state-dot { width: 9px; height: 9px; }
+.hub-role.is-planning,
+.hub-lane.is-planning {
+  position: relative; z-index: 2;
+  transform: translateY(-2px);
+  border-color: var(--planning);
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--planning) 70%, transparent),
+    0 10px 30px color-mix(in srgb, var(--planning) 30%, transparent),
+    var(--pane-lift, var(--shadow));
+  animation: v6664r-planning 1.8s ease-in-out infinite;
+}
+.hub-lane.is-planning { background: color-mix(in srgb, var(--planning) 7%, transparent); border-radius: 12px; }
+.hub-lane.is-planning .hub-lane-role { color: var(--text); font-weight: 700; }
+.hub-role-planning { border-color: var(--planning); background: color-mix(in srgb, var(--planning) 18%, transparent); font-size: 11px; }
+.hub-role-planning .mc-state-dot { --tone: var(--planning); }
+@keyframes v6664r-planning {
+  50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--planning) 55%, transparent), 0 14px 38px color-mix(in srgb, var(--planning) 40%, transparent), var(--pane-lift, var(--shadow)); }
+}
+
+/* ── Live DAG tasks: genuinely larger, not a clipped transform ───────────────
+   `.hub-flow-track` scrolls horizontally, which also clips vertically, so the
+   v6.6.6.4 scale/lift was cut off. A live node now grows IN LAYOUT (width and
+   padding), lifts inside a track with room for its glow, and every parallel
+   live node gets it. Queued/blocked never match `.is-live`. */
+.hub-flow-track { padding: 12px 10px 16px; margin-left: -10px; margin-right: -10px; }
+.hub-flow-node.is-live {
+  width: 240px; padding: 12px 13px;
+  transform: translateY(-3px);
+  border-width: 1.5px;
+  box-shadow:
+    inset 4px 0 0 var(--tint, var(--accent)),
+    0 0 0 2.5px color-mix(in srgb, var(--tint, var(--accent)) 65%, transparent),
+    0 14px 30px color-mix(in srgb, var(--tint, var(--accent)) 28%, transparent),
+    var(--pane-lift, var(--shadow));
+}
+.hub-flow-node.is-live { animation: v6664r-live 2.2s ease-in-out infinite; }
+@keyframes v6664r-live {
+  50% { box-shadow:
+    inset 4px 0 0 var(--tint, var(--accent)),
+    0 0 0 4px color-mix(in srgb, var(--tint, var(--accent)) 50%, transparent),
+    0 18px 38px color-mix(in srgb, var(--tint, var(--accent)) 36%, transparent),
+    var(--pane-lift, var(--shadow)); }
+}
+.hub-flow-node.is-live .hub-flow-title { font-weight: 700; font-size: 13.5px; }
+.hub-flow-node.is-live .hub-flow-live { width: 9px; height: 9px; }
+
+@media (prefers-reduced-motion: reduce) {
+  /* Static but STRONG: no pulse, full ring and raise kept. */
+  .hub-role.is-planning, .hub-lane.is-planning { animation: none; box-shadow: 0 0 0 3px var(--planning), 0 10px 30px color-mix(in srgb, var(--planning) 32%, transparent); }
+  .hub-flow-node.is-live { animation: none; transform: translateY(-3px); }
+}
+
+/* ══ Global Ledger containment (Leaderboard + Published Pricing) ═══════════
+   Every section is a pane using the SAME recipe as the existing Ledger panes
+   (29-v662.css): bg2 at 72%, hairline border, 14px radius. Nothing prints
+   straight onto the backdrop. Cards contain their own text: no row may grow
+   wider than its card, long notes clamp to three lines with the full text
+   one click away. */
+.hub-global .ledger-panel {
+  display: grid; gap: 8px; min-width: 0; padding: 12px 14px;
+  background: color-mix(in srgb, var(--bg2) 72%, transparent);
+  border: 1px solid color-mix(in srgb, var(--border) 90%, transparent);
+  border-radius: 14px;
+  backdrop-filter: blur(8px);
+}
+.hub-global .ledger-panel.ll-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 10px 12px; }
+.hub-global .ledger-panel.ll-controls > .hub-kicker { flex: 1 1 100%; margin: 0; }
+.hub-global .ledger-intro .hub-kicker, .hub-global .ledger-panel > .hub-kicker { margin: 0; color: var(--text); font-weight: 700; }
+.hub-global .ledger-panel .ll-table-wrap { background: transparent; border: 1px solid color-mix(in srgb, var(--border) 80%, transparent); backdrop-filter: none; }
+
+/* Sources grid: cards never collide. */
+.pp-sources { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 10px; margin: 0; }
+.pp-source { overflow: hidden; align-content: start; }
+.pp-source > * { min-width: 0; }
+.pp-source, .pp-source .hub-fine { overflow-wrap: anywhere; word-break: normal; }
+.pp-source-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; min-width: 0; }
+.pp-source-head > b { min-width: 0; overflow-wrap: anywhere; line-height: 1.25; }
+.pp-source-head .pp-fresh { flex: none; }
+.pp-note { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
+.pp-note-more > summary { list-style: none; cursor: pointer; }
+.pp-note-more > summary::-webkit-details-marker { display: none; }
+.pp-note-more[open] > summary { display: none; }
+.pp-note-more > summary::after { content: ' · more'; color: var(--text); font-weight: 600; }
+.pp-verify { min-width: 0; margin-top: 2px; }
+.pp-verify input { min-width: 0; width: 100%; }
+
+/* Units: a real, contained table. */
+.pp-units-table { min-width: 720px; margin: 0; }
+.pp-units, .pp-changes { margin-top: 0; }
+.pp-units-table td, .pp-table td, .lb-table td { vertical-align: top; }
+
+/* Hierarchy + rhythm: one gap scale for the whole view. */
+.pp-root, .lb-root { gap: 12px; }
+.pp-root > .mr-tabs, .lb-root > .mr-tabs { margin-bottom: 0; }

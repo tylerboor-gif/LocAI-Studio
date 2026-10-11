@@ -1,0 +1,31 @@
+
+TARGETED tests/provider-wire/hub-spend-authority.tsx
+Warning: KaTeX doesn't work in quirks mode. Make sure your website has a suitable doctype.
+PASS hub.output.actual_scheduler_native_wire — production-callsite+production-behavior+wire-request @ runJob → Hub assembled request allowance → makeRunRoundtableSpeaker → production sender → inferenceFetch actual JSON
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS hub.spend.owner_policy_actual_run — production-mount+production-callsite+production-behavior+wire-request @ HubSpendApproval → updateJobUnknownSpend → runJob → speakerTrace/broker → onCost + task request receipt + normalized trace
+PASS hub.spend.owner_dimension_preserves_other_authority — production-callsite+production-behavior @ updateJobUnknownSpend / updateJobSpendCeiling → approval fingerprint; unrelated network/role drift remains held
+
+Hub spend authority and output allowance: all production assertions passed. $0 — no provider, no network.
+
+TARGETED tests/surface-parity/control-coherence.tsx
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS parity.gemini_thinking_and_sonnet_lowest_mounted — production-mount+production-behavior @ RoleModelControls / RoundtableRail → modelConfiguration
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS v672.controls.shared_execution_saved_prompt_budget — production-mount+production-behavior @ ExecutionControl / SavedPromptControl / TurnBudgetSection actual mounted controls
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS v673.controls.actual_producer_environment — production-mount+production-behavior @ ExecutionControl Hub boolean / actual Roundtable Producer eligibility / Projects selector
+
+Exact control coherence: all production assertions passed. $0 — no provider, no network.
+
+TARGETED tests/recovery-review/cost-aware-failover.ts
+PASS v672.recovery.opt_in_remaining_reservation — production-behavior @ autoReplacement cost-aware policy uses finite reservation, never output-rate alone
+PASS v672.recovery.durable_cost_checkpoint — production-behavior @ existing Hub ledger checkpoint → autoResumeDecision capability/remaining wallet evidence
+PASS v673.recovery.execution_remaining_job_wallet — production-callsite+production-behavior @ runJob cost boundary → durable ledger → autoResumeDecision → tryAutoFailover replacement wallet
+PASS v673.recovery.near_role_boundary_owner_pause — production-behavior @ runJob conservative upcoming execution reservation protects role headroom; no unsafe replacement
+PASS recovery.approved_unknown_candidate — production-callsite+production-behavior @ autoResumeDecision → capability resolver / independent shaped reserves → durable checkpoint
+PASS reissue.functional_optional_and_contained_candidates — production-callsite+production-behavior @ eligibleReplacements → exact task requirements + hubExecutionContract; planApprovalBlockers and dispatch share offline contract
+PASS autonomy.policy_retry_and_holdpoint — production-callsite+production-behavior @ real scheduler catch/continuation → typed provisioning failure / checkpoint / shared replacement evaluator
+
+Cost-aware recovery preserves the existing wallet · $0: all production assertions passed. $0 — no provider, no network.

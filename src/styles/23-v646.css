@@ -1,0 +1,10 @@
+/* Provider-neutral Gallery index: the left column names providers without
+   exposing any provider's creative child routes. Filtering stays in Gallery. */
+.gallery-provider-index { cursor: default; }
+.gallery-provider-index .gallery-provider-state {
+  width: 7px; height: 7px; margin-left: auto; border-radius: 50%;
+  background: var(--text-dimmer); opacity: .45;
+}
+.gallery-provider-index[data-connected="true"] .gallery-provider-state {
+  background: var(--provider-tint); opacity: .9;
+}

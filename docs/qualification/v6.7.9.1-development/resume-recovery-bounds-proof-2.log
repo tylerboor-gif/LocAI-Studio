@@ -1,0 +1,10 @@
+
+══ suite hub-execution — Hub execution / scheduler truth (1 file) ══
+
+━━ tests/hub-execution/recovery-bounds.ts ━━
+PASS resume.recovery_durable_history_and_preflight_parity — production-callsite+production-behavior @ actual recoveryCoverageFor / autoResumeDecision share durable attempt and elapsed-bound authority; fake time, no live dispatch
+PASS resume.retry_hint_bounded — production-behavior @ executionResponseError native HTTP Retry-After → shared boundedRecoveryDelay; fake header/time values, no waiting
+
+Shared durable finite recovery bounds — fake elapsed time, real storage/preflight, no network: all production assertions passed. $0 — no provider, no network.
+
+Bench suites: all 1 files in 1 suites passed.

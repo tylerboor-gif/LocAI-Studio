@@ -1,0 +1,113 @@
+LocAI STUDIO - PROJECT HANDOFF - v5.2.6.1
+=========================================
+Date: 31 Aug 2026
+Previous: v5.2.6. Two bugs from your self-test and screenshot, plus the chat
+surface carried forward to Projects, Roundtable and Compare. Nothing deferred.
+
+1. MEMORY — "edits persisted" FAILED, AND YOUR SELF-TEST FOUND IT IN ONE CLICK
+   `insert_line: 1` addresses the FIRST LINE OF THE PROVENANCE HEADER, because
+   v5.2.6 numbered the headered text. The insertion landed inside the header
+   block, and `forStorage` then stripped everything up to the closing `-->` —
+   taking the inserted text with it. The command reported success. Provenance
+   counted the write. The content was gone.
+   A model reading that numbered view would do exactly the same thing, which is
+   why this was never a Claude-specific problem: Claude's NATIVE memory tool
+   mostly CREATES whole files, and a whole-file overwrite survives the strip.
+   The others lean on `str_replace`/`insert` and hit the broken path every time.
+   THE FIX IS A DEFINITION, not a patch: the header cannot be both metadata and
+   addressable content. It is printed ABOVE the numbering, `view` numbers the
+   RAW body, and edits address the document. Line 1 is the file's line 1.
+
+2. GEMINI'S TEAL BUBBLES — MINE, FROM LAST BUILD
+   `speaker` was `apiBase === '/anthropic' ? … : apiBase === '/kimi' ? … :
+   apiBase ? 'gpt' : 'xai'` — a two-way test that was correct while there were
+   four spaces on this page. Moving Gemini onto it in 5.2.6 made `/gemini`
+   truthy, so Gemini became GPT, and everything keyed off `speaker` followed:
+   bubble tint, avatar letter, tips, slash commands, token estimate.
+   A TABLE now. And the four hand-written `speaker === 'gpt' ? 'openai' : …`
+   mappings scattered through that file — each with a different tail, each
+   assuming a different set of spaces — collapse into one `providerOf`.
+   Same fault as `onSelect` in 5.2.6: a fallback standing in for a lookup.
+
+3. THE SELF-TEST NOW PINS THE SEQUENCE THAT BROKE
+   create -> str_replace -> insert AT LINE 1, with each edit asserted
+   SEPARATELY. "One of two survived" is what actually happened, and a combined
+   assertion reports that as a flat failure with no clue which half died. Plus a
+   step asserting the header never reaches storage — if it did, it would be
+   edited, duplicated and drift.
+
+4. THE CHAT SURFACE, CARRIED FORWARD
+   ROUNDTABLE: each seat's reply now carries its own receipt — tokens, seconds,
+   money — and its own activity rows. Per SEAT, not per turn: five models take
+   turns in one transcript and a shared figure would be meaningless. Needed a
+   new `onUsage` on the speaker run contract, which the three senders already
+   had the data for.
+   PROJECTS: activity rows under assistant turns. The old raw `<details>` dump
+   STAYS — it is the only record of tool calls in transcripts saved before the
+   work log existed, and deleting it would erase the history of every project
+   chat older than this build. New turns produce rows and no dump; the two never
+   both appear for one turn.
+   COMPARE: activity rows, and Gemini priced.
+   ⚠️ COMPARE USES ONE TURN ID FOR THE ROUND, NOT ONE PER PANE, and this is a
+   deliberate limit rather than an oversight. Four providers answer
+   CONCURRENTLY there, while `setActiveTurn` is module-level state whose own
+   header says "exactly one turn streams at a time in one conversation".
+   Whichever pane stamped last would own every row, and rows would appear under
+   the wrong model — worse than not attributing them. One id per comparison is
+   honest, and the provider tag added in 5.2.6 already says which model produced
+   each row. Per-pane attribution means the log carrying a turn per REQUEST,
+   which is a change to the bus and belongs in its own build. Earmarked.
+
+5. BAD CODE FIXED WHILE IN THERE
+   · Compare reported Gemini's cost as $0. The comment justifying it was correct
+     when written — no Gemini price table existed — but the catalogue has
+     carried `inputPricePerM`/`outputPricePerM` since v5.1.7 and the Gemini tab
+     has been using them. Compare was the last surface printing $0 for a request
+     that costs money, which made one column look free beside three priced ones.
+     Now priced from the catalogue, with Flash's published rates as a LABELLED
+     fallback rather than a zero.
+   · Four duplicate speaker→provider mappings collapsed into one helper.
+
+NOT IN THIS BUILD, BY YOUR INSTRUCTION
+   Tiered memory. Correct call: it waits until every model is writing to Core,
+   and step 1 of your next self-test run is what tells us whether that is true.
+
+BLAST RADIUS
+  · Memory: `view` output and edit addressing only. Stored bytes are unchanged
+    and existing files gain nothing on disk.
+  · `speaker`: an unknown base still falls to xAI, which is both the historic
+    default and correct — xAI is the space whose pages carry no prefix.
+  · Roundtable/Projects/Compare: additive rendering plus one optional field
+    (`turnId`) on the message type. Every transcript saved earlier renders
+    exactly as before.
+
+VERIFIED
+  npm ci + npm run build (tsc -b && vite build) green at every gate.
+  APP_VERSION 5.2.6.1 === package.json 5.2.6-1.
+NOT VERIFIED (no browser here)
+  1. Account -> Memory self-test. Expect 12/12, including the two new steps.
+  2. Then the real test: ask GPT, then xAI, then Kimi, then Gemini to each add a
+     line to one memory file, and check the Account panel shows four different
+     names in the provenance. THAT is the gate for tiered memory.
+  3. Gemini chat: cobalt bubbles, ✦ avatar, Gemini tips.
+  4. Roundtable: receipt line under each seat, activity rows attributed per seat.
+  5. Compare: Gemini's footer shows a real cost.
+
+FILES
+  src/utils/memoryTool.ts          header as preamble, readBody, self-test steps
+  src/components/MemoryManager.tsx readMemoryWithProvenance
+  src/pages/Chat.tsx               SPEAKER_BY_BASE, providerOf
+  src/components/RoundtableWorkspace.tsx  per-seat receipt + activity rows
+  src/components/ProjectWorkspace.tsx     activity rows
+  src/pages/Compare.tsx            activity rows, Gemini pricing
+  src/utils/projectChat.ts         turnId on the message type
+  docs/*                           HISTORY, versions
+
+EARMARKS
+  1  TIERED MEMORY — gated on every model writing to Core
+  2  NEW — work log turn per REQUEST, for per-pane attribution in Compare
+  A  Orchestration / the Hub (13)   B  Gemini Interactions API (11)
+  C  Gemini streaming               D  Gallery second pass (1)
+  E  B6 orphans (2) incl. GeminiChatPage · B7 bundle (3)
+  F  xAI: <IMAGE_n> (5), voice refs (6), cloned voices (8)
+  G  Other Account tabs' layout pass (10)

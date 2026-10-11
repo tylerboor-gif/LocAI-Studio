@@ -1,0 +1,34 @@
+LocAI Studio v6.4.2 — build-session validation
+Date: 2026-09-12 UTC
+
+PASS  npm run test:v64
+      26/26 preserved v6.4 contracts plus 8/8 v6.4.1 touched-path contracts.
+
+PASS  npm run test:v642
+      54/54 v6.4.2 deterministic contracts, including exact new-provider
+      Roundtable/Hub dispatch and recommendation behavior.
+
+PASS  npm run test:regression
+      12/12 older offline regression groups.
+
+PASS  npm run test:v631
+      17/17 preserved v6.3.1 contracts.
+
+PASS  npm run test:imagine-wire
+      7/7 xAI Imagine request-shape fixtures.
+
+PASS  npm run test:xai-files
+      TTL order, expiry normalization, reconciliation and pagination with mocked network.
+
+PASS  npm run test:veo-wire
+      3/3 Veo request-shape fixtures.
+
+PASS  npm run typecheck
+      TypeScript project graph clean.
+
+PASS  npm run build
+      check-version 6.4.2; 300 modules transformed; production dist emitted.
+      Existing large-chunk and ineffective dynamic-import warnings only.
+
+NOT RUN
+      Paid provider calls, live browser/provider workflow smoke, broad ESLint backlog.

@@ -1,0 +1,27 @@
+{
+  "name": "bench-final",
+  "command": [
+    "node",
+    ".locai/finalize.mjs",
+    "--baseline",
+    "/workspace/LocAI-studio_v6_7_7.zip",
+    "--candidate",
+    "/workspace/LocAI-studio_v6.7.8",
+    "--plan",
+    "docs/build-contract/LocAI_v6_7_8_HUB_RELIABILITY_ALIBABA_PROVIDER_ACCOUNTS_CORRECTIVE_CLOSURE_BUILD_PLAN_2026-10-04.md",
+    "--profile",
+    "full-release",
+    "--development-audit",
+    "docs/qualification/v6.7.8-development-audit.json",
+    "--promote"
+  ],
+  "startedAt": "2026-10-05T03:31:59.575Z",
+  "finishedAt": "2026-10-05T03:32:03.418Z",
+  "exitCode": 0,
+  "log": "docs/qualification/v6.7.8-targeted/bench-final.log",
+  "evidence": "docs/qualification/v6.7.8-targeted/bench-final.assertions.jsonl",
+  "candidate": {
+    "sha256": "a76efb9ed57addeb22748b252c328742fa75e724d8a04da498fd4eed5910dd30",
+    "fileCount": 1232
+  }
+}

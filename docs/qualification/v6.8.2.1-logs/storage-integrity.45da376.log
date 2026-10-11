@@ -1,0 +1,66 @@
+
+══ suite storage-integrity — Storage / path / persistence integrity (6 files) ══
+
+━━ tests/storage-integrity/governor-evidence-integrity.tsx ━━
+PASS v681.gov.self_exclusion — production-behavior @ evidence.historicalTelemetry → materializeEvidence → projectEvidenceForCandidate
+PASS v681.gov.strict_as_of — production-behavior @ evidence.historicalTelemetry e.at < evidenceAsOf
+PASS v681.gov.downstream_outcomes — production-behavior @ evidence.historicalTelemetry outcome provenance filter
+PASS v681.gov.aggregate_bounds — production-behavior @ evidence.aggregateTelemetry / EvidenceWindow
+PASS v681.gov.projection_manifest — production-behavior @ governor/projection.projectEvidenceForCandidate
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS v681.gov.lens_parity — production-mount+production-behavior @ mounted CapabilityLens (Squad → Capabilities) vs materializeEvidence via capabilityQueriesForCase
+PASS v681.gov.min_participants — production-behavior @ evidence.eligibleDestinationsFor + materializeEvidence
+PASS v681.gov.integer_ordinals — production-behavior @ governor/luna.parseDecisions validValue
+PASS v681.gov.seed_integrity — production-behavior @ evidence.seedCases (library v2) / rubricAssessment / whatIfCase
+PASS v681.gov.no_production_authority — source-static @ import graph of src/**: governor modules ↔ production routing/execution
+PASS v681.gov.immutable_decision_provenance — production-behavior @ previewAudition → existing atomic store → actual telemetry outcome links → reload
+
+v6.8.1 Governor evidence integrity · Lanes A–F · injected telemetry, mounted Capability Lens · $0: all production assertions passed. $0 — no provider, no network.
+
+━━ tests/storage-integrity/governor-evidence.ts ━━
+PASS v680.evidence.asof_and_eligibility — production-behavior @ materializeEvidence → canonical recommendations / retained telemetry
+PASS v680.lab.immutable_reload_and_grades — production-behavior @ Lab store strict IDB / previewAudition / gradeAnswer
+PASS v680.lab.strict_storage_and_erasure — production-behavior @ strict IDB store and telemetry classification erasure
+
+v6.8.0 governor evidence / immutable local records: all production assertions passed. $0 — no provider, no network.
+
+━━ tests/storage-integrity/memory-provenance.ts ━━
+PASS v6669.d.snapshot_change_marks_stale — production-behavior @ memoryTool.runMemoryCommand → attachTurnProvenance; memoryManifest → entryFreshness (shared resolver)
+PASS v6669.d.freshness_parity_and_precedence — production-behavior @ memorySourceRefs.resolveFreshness / implementationTruth
+PASS v6669.d.compaction_lineage_and_safety — production-behavior @ memoryTool.compactRunTier (verify destination before archiving; derivedFrom)
+PASS v6669.d.delete_and_orphans — production-behavior @ memoryTool delete / deleteMemoryFile / cleanupOrphanProvenance
+PASS v6669.d.retrieval_never_writes — production-behavior @ locaiSourceContext.buildLocaiSourceContext (D5)
+PASS reissue.i.promotion_preserves_lineage — production-behavior @ memoryTool.promoteEntryManually → lineageOf (union into the Core file)
+PASS reissue.i.startup_repo_snapshot — source-static @ App.tsx startup effect → /launcher/repo/status → noteRepositorySnapshot
+PASS memory.canonical_deepseek — production-callsite+production-behavior @ canonical core family → existing runMemoryCommand write / app signature / sourced-turn origin / view / manifest
+PASS memory.canonical_glm — production-callsite+production-behavior @ canonical core family → existing runMemoryCommand write / app signature / sourced-turn origin / view / manifest
+PASS memory.canonical_qwen — production-callsite+production-behavior @ canonical core family → existing runMemoryCommand write / app signature / sourced-turn origin / view / manifest
+PASS memory.creative_families_excluded — production-behavior @ coreMemoryFamily excludes image/video/Wan, never assigns a conversational core family
+
+v6.6.6.9 WS-D — memory provenance & freshness: all production assertions passed. $0 — no provider, no network.
+
+━━ tests/storage-integrity/package-fingerprint.ts ━━
+PASS v6665.k.canonical_manifest_order — production-behavior @ scripts/heal/manifest.mjs buildManifest
+PASS v6665.k.tree_equals_zip — production-behavior @ scripts/release-package.mjs candidateIdentity vs zipCandidateIdentity
+PASS v6665.k.stable_and_sensitive — production-behavior @ scripts/release-package.mjs candidateIdentity
+PASS v6665.k.bench_agrees — production-behavior @ src/utils/bench/lanes.ts identifyInput
+
+v6.6.6.5 Gate K — package fingerprint ordering: all production assertions passed. $0 — no provider, no network.
+
+━━ tests/storage-integrity/repository-intelligence.ts ━━
+PASS v6669.b.locai_gate_matrix — production-behavior @ utils/repoIntel.locaiSourceGate
+PASS v6669.b.snapshot_identity — production-behavior @ scripts/repo-intel.buildRepoIndex
+PASS v6669.b.bounded_code_aware — production-behavior @ scripts/repo-intel.searchRepo (lexical + symbol + path + import/style edges)
+PASS v6669.b.bounded_read_only — production-behavior @ scripts/repo-intel.readRepo + REPO_INTEL_OPERATIONS
+PASS v6669.b.retrieve_for_turn_and_receipt — production-behavior @ utils/repoIntel.retrieveForTurn / sourceReceipt / formatSourceContext / sourceRefsOf
+PASS reissue.c.per_answer_receipt_wiring — source-static @ ProjectWorkspace final commitAssistant + RoundtableWorkspace seat message
+PASS v6669.b.launcher_has_no_repo_write_route — source-static @ scripts/dev-local.mjs /repo/* routes
+
+v6.6.6.9 WS-B — read-only Repository Intelligence: all production assertions passed. $0 — no provider, no network.
+
+━━ tests/storage-integrity/source-production-contract.ts ━━
+PASS source.live_index_namespace_no_edit_root — production-callsite+production-behavior+wire-request @ launcherRepoTransport → actual repoSourceRequest route → buildRepoIndex current tree
+
+Production read-only source contract: all production assertions passed. $0 — no provider, no network.
+
+Bench suites: all 6 files in 1 suites passed.

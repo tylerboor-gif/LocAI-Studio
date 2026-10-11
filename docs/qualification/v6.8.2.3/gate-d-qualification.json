@@ -1,0 +1,61 @@
+{
+  "version": "6.8.2.3",
+  "gate": "D",
+  "disposition": "CHECKPOINT",
+  "testedCommit": "4ade7b356ca75d8a9eb36b195579682110c4f4ee",
+  "inputs": [
+    {
+      "role": "candidate",
+      "sha256": "f68cb275cd986733e3ee775f15c4e47666d29159cb1723dfdbcfdb7cdff3c58c",
+      "fileCount": 1429
+    }
+  ],
+  "paidCalls": 0,
+  "checks": [
+    {
+      "name": "owner-exceptions",
+      "log": "gate-c-owner-exceptions.log",
+      "exitCode": 0
+    },
+    {
+      "name": "causal-repair",
+      "log": "gate-c-causal.log",
+      "exitCode": 0
+    },
+    {
+      "name": "repair-bookkeeping",
+      "log": "gate-c-repair-closure.log",
+      "note": "bookkeeping and owner exceptions passed; causal naming assertions corrected and re-run separately"
+    },
+    {
+      "name": "controls-and-scope",
+      "log": "gate-d-controls-scope.log",
+      "exitCode": 0
+    },
+    {
+      "name": "guided-draft",
+      "log": "gate-d-guided.log",
+      "note": "last pre-correction run retained; final passing rerun captured in final grid"
+    },
+    {
+      "name": "ui-honesty",
+      "log": "gate-d-ui.log",
+      "exitCode": 0
+    },
+    {
+      "name": "production-build",
+      "log": "gate-d-build.log",
+      "exitCode": 0
+    }
+  ],
+  "ownerPending": [
+    "browser geometry/screenshots/wheel/touch",
+    "final owner artifact acceptance"
+  ],
+  "remaining": [
+    "E",
+    "F",
+    "G",
+    "final full qualification"
+  ]
+}

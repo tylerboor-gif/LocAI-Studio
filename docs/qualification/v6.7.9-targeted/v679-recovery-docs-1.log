@@ -1,0 +1,17 @@
+
+══ suite bench-integrity — Bench integrity (2 files) ══
+
+━━ tests/bench-integrity/owner-plan-authority.ts ━━
+PASS bench.frozen_owner_requirements_not_builder_changelog — production-behavior+artifact @ parseBuildPlanClaims owner acceptance parser → independent completeness → frozen receipt hashes
+PASS bench.historical_v678_owner_checklist_complete — artifact @ Frozen v6.7.8 owner checklist → parser + independent completeness
+PASS bench.current_v679_frozen_plan_complete — artifact @ Frozen v6.7.9 bytes → canonical parser → all 29 required claims
+PASS release.master_docs_and_version_artifacts — artifact @ master project docs + package.json + APP_VERSION
+
+Frozen owner plan qualification authority: all production assertions passed. $0 — no provider, no network.
+
+━━ tests/bench-integrity/plan-intent.ts ━━
+PASS v67.closure.suite_intent_matches_the_tests — source-static @ bench/planIntent.SUITE_INTENT ↔ tests/**/claim:
+
+v6.7 closure — Test Bench claim declarations match the tests: all production assertions passed. $0 — no provider, no network.
+
+Bench suites: all 2 files in 1 suites passed.

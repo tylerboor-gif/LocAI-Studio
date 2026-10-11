@@ -1,0 +1,195 @@
+{
+  "version": "6.6.5.3",
+  "baseline": "6.6.5.2",
+  "candidate": "LocAI-studio_v6.6.5.3",
+  "buildPlan": "LocAI_v6_6_5_3_FINAL_CORRECTIVE_TEST_BENCH_SUBSTRATE_BUILD_PLAN.md",
+  "generatedAt": "2026-09-18T21:48:34Z",
+  "claims": [
+    {
+      "id": "nav-geometry",
+      "title": "Interact rail is provider / current title / + New Chat",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "assertion",
+          "ref": "tests/v6653-contracts.ts"
+        }
+      ]
+    },
+    {
+      "id": "ticket-topbar-policy",
+      "title": "Topbar Ticket route delivers diagnosis policy through deliverHandoff and the send overlay",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "assertion",
+          "ref": "tests/v6653-contracts.ts#ticket-route"
+        }
+      ]
+    },
+    {
+      "id": "diagnosis-ceiling",
+      "title": "Diagnosis spend ceiling governs the turn including continuations",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "assertion",
+          "ref": "diagnosisCeilingHit"
+        }
+      ]
+    },
+    {
+      "id": "gpt-image-wire",
+      "title": "GPT edit/mask/refs/partials on the production Responses sender",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "request",
+          "ref": "sendChatMessage mocked fetch"
+        }
+      ]
+    },
+    {
+      "id": "deepseek-search",
+      "title": "DeepSeek hosted web_search not claimed or sent",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "source",
+          "ref": "providerProfiles.ts"
+        }
+      ]
+    },
+    {
+      "id": "attachment-egress",
+      "title": "Included Ticket images are on the diagnosis request, or Local only when the model cannot take them",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "request",
+          "ref": "prepareDiagnosisInputs + sendChatMessage"
+        }
+      ]
+    },
+    {
+      "id": "image-placement",
+      "title": "Image pill is in the composer utility strip under the message row",
+      "verdict": "OWNER_SMOKE",
+      "evidence": [
+        {
+          "kind": "owner-smoke",
+          "ref": "Smoke C"
+        },
+        {
+          "kind": "source",
+          "ref": "Chat.tsx composer-utility-row"
+        }
+      ]
+    },
+    {
+      "id": "picker-legibility",
+      "title": "Conversation picker is glass and readable",
+      "verdict": "OWNER_SMOKE",
+      "evidence": [
+        {
+          "kind": "owner-smoke",
+          "ref": "Smoke B"
+        }
+      ]
+    },
+    {
+      "id": "ticket-card-legibility",
+      "title": "Ticket diagnosis card is legible",
+      "verdict": "OWNER_SMOKE",
+      "evidence": [
+        {
+          "kind": "owner-smoke",
+          "ref": "Smoke B"
+        }
+      ]
+    },
+    {
+      "id": "hub-chip-contrast",
+      "title": "Hub chips readable in both themes",
+      "verdict": "OWNER_SMOKE",
+      "evidence": [
+        {
+          "kind": "owner-smoke",
+          "ref": "Smoke B"
+        }
+      ]
+    },
+    {
+      "id": "bench-vocab",
+      "title": "Bench distinguishes PROVEN from OWNER_SMOKE",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "assertion",
+          "ref": "src/utils/bench"
+        }
+      ]
+    },
+    {
+      "id": "chip-semantics",
+      "title": "Hub chips selected vs unselected map to source IDs",
+      "verdict": "SUPPORTED",
+      "evidence": [
+        {
+          "kind": "source",
+          "ref": "HubWorkspace.tsx"
+        }
+      ]
+    },
+    {
+      "id": "origin-frozen",
+      "title": "Ticket origin captured once",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "source",
+          "ref": "TicketIntake.tsx"
+        }
+      ]
+    },
+    {
+      "id": "gemini-stream",
+      "title": "Gemini streaming modernization",
+      "verdict": "UNPROVEN",
+      "evidence": [
+        {
+          "kind": "source",
+          "ref": "deferred"
+        }
+      ]
+    }
+  ],
+  "tests": {
+    "name": "test:v6653",
+    "passed": 16,
+    "failed": 0
+  },
+  "typecheck": "pass",
+  "productionBuild": "pass",
+  "package": "current",
+  "deferments": [
+    "Gemini Interactions / shared streaming",
+    "Visible Hub Test Bench tab (v6.6.6)",
+    "Qwen File Search (no knowledge-base store)",
+    "Z.ai remote MCP (client SSE, not tools[] MCP)"
+  ],
+  "ownerSmoke": [
+    "A rail",
+    "B legibility",
+    "C image placement",
+    "D ticket preview",
+    "E qualification UI",
+    "F cheap diagnosis canary",
+    "G GPT image canary"
+  ],
+  "liveCanaries": [
+    "diagnosis spend",
+    "GPT image edit"
+  ],
+  "blockers": []
+}

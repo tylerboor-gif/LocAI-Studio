@@ -1,0 +1,26 @@
+/* v6.8.2.3: bounded Hub center. Normal center owns scrolling; expanded preview owns its iframe. */
+.app-shell[data-page="hub"] .main-content, .app-shell[data-page="hub"] [data-page-mount="hub"], .app-shell[data-page="hub"] .hub { min-height:0; min-width:0; }
+.app-shell[data-page="hub"] .hub-main { position:relative; min-height:0; min-width:0; overflow-x:hidden; overflow-y:auto; backdrop-filter:none; -webkit-backdrop-filter:none; }
+.hub-main:has(.artifact-viewer.is-expanded) { overflow:hidden; }
+.hub-main .hub-stage:has(.artifact-viewer.is-expanded) { position:absolute; inset:8px; z-index:var(--layer-workspace-header,20); margin:0; background:var(--bg2); min-height:0; overflow:hidden; }
+.hub-stage-artifact { min-width:0; min-height:0; overflow:visible; }
+.hub-stage-artifact .artifact-viewer { min-width:0; overflow:visible; }
+.hub-stage-artifact .artifact-viewer iframe { display:block; width:100%; max-width:100%; overscroll-behavior:auto; }
+.hub-stage-artifact .artifact-viewer.is-expanded iframe { overscroll-behavior:contain; }
+.nj-add-row select { width: min(100%,240px); max-width:240px; }
+.nj-run-grid { min-width:0; }
+.workspace-create { display:flex; gap:4px; min-width:0; }
+.workspace-create input { min-width:0; flex:1; }
+.workspace-create button { flex:none; min-width:32px; min-height:32px; }
+@media (pointer:coarse) { .workspace-create button { min-width:44px; min-height:44px; } }
+
+/* Test Lab rehearsal: icon-led routes (44 px). v6.8.3: the rejected rectangular slot card was removed; the third level is radial (56-v683.css). */
+.radial-stage .radial-child { width:44px; height:44px; padding:6px; border-radius:50%; }
+.radial-stage .radial-child-label { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+.radial-current-label { position:absolute; left:50%; bottom:8px; transform:translateX(-50%); max-width:80%; margin:0; text-align:center; font-size:12px; }
+.radial-current-label span { display:block; color:var(--text-dim); font-size:11px; }
+
+.qualification-draft { flex:none; padding:10px 14px; margin-bottom:8px; border:1px solid var(--border); border-radius:12px; background:var(--bg2); max-height:40vh; overflow:auto; min-width:0; }
+.qualification-draft header { display:flex; gap:8px; flex-wrap:wrap; font-size:12px; }
+.qualification-draft header span { color:var(--text-dim); }
+.qualification-draft textarea { width:100%; min-height:100px; max-height:180px; resize:vertical; box-sizing:border-box; color:var(--text); background:var(--bg3); border:1px solid var(--border); border-radius:8px; font:12px/1.5 var(--font-sans); padding:8px; }

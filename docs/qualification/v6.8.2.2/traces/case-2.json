@@ -1,0 +1,344 @@
+{
+  "summary": [
+    {
+      "speaker": "zai",
+      "status": "completed",
+      "substantive": true
+    },
+    {
+      "speaker": "kimi",
+      "status": "completed",
+      "substantive": true
+    },
+    {
+      "speaker": "anthropic",
+      "status": "completed",
+      "substantive": true
+    },
+    {
+      "speaker": "deepseek",
+      "status": "completed",
+      "substantive": true
+    },
+    {
+      "speaker": "alibaba",
+      "status": "completed",
+      "substantive": true
+    },
+    {
+      "speaker": "xai",
+      "status": "completed",
+      "substantive": true
+    },
+    {
+      "speaker": "gpt",
+      "status": "completed",
+      "substantive": true
+    },
+    {
+      "speaker": "gemini",
+      "status": "completed",
+      "substantive": true
+    }
+  ],
+  "table": [
+    {
+      "economicRequestId": "d5f3d964",
+      "actionId": "5945eb5c7b-1791569164847",
+      "provider": "zai",
+      "model": "glm-5.3-flash",
+      "stage": "initial",
+      "kind": "initial",
+      "endpoint": "/zai/api/paas/v4/chat/completions",
+      "state": "unresolved",
+      "reservedUsdAtAdmission": 0.0044968000000000004,
+      "knownUsd": 0,
+      "confidence": "unknown",
+      "unknownAuthorized": null,
+      "wireFingerprint": "sha256:ef430a672e82bb3aa649672a63f21efa42fa55f536bd07351ef72483b79da27f",
+      "exposure": {
+        "classification": "unknown",
+        "amountUsd": null,
+        "basis": "provider usage missing"
+      },
+      "usageConfidence": "unknown",
+      "usageSource": "provider usage missing",
+      "usagePricing": "unknown",
+      "sentCap": {
+        "max_tokens": 8192
+      }
+    },
+    {
+      "economicRequestId": "c1dd70c9",
+      "actionId": "5945eb5c7b-1791569164847",
+      "provider": "kimi",
+      "model": "kimi-k3",
+      "stage": "initial",
+      "kind": "initial",
+      "endpoint": "/kimi/v1/chat/completions",
+      "state": "settled",
+      "reservedUsdAtAdmission": 0.18327,
+      "knownUsd": 0.005844,
+      "confidence": "derived",
+      "unknownAuthorized": null,
+      "wireFingerprint": "sha256:9e7f8171a06d9bb74b0bfd1231ac0c06582b0e8843c416916ced0061e50c5907",
+      "providerRequestId": "kimi-req-0",
+      "exposure": null,
+      "usageConfidence": "derived",
+      "usageSource": "kimi text-token pricing snapshot; provider totals split into text/audio detail without double-counting; per-choice usage",
+      "usagePricing": "derived",
+      "sentCap": {
+        "max_completion_tokens": 8192
+      },
+      "sentTools": [
+        "moonshot_search",
+        "add_note",
+        "generate_image",
+        "memory",
+        "save_prompt"
+      ]
+    },
+    {
+      "economicRequestId": "60e88fba",
+      "actionId": "5945eb5c7b-1791569164847",
+      "provider": "kimi",
+      "model": "kimi-k3",
+      "stage": "tool-continuation",
+      "kind": "tool-continuation",
+      "endpoint": "/kimi/v1/chat/completions",
+      "state": "settled",
+      "reservedUsdAtAdmission": 0.185802,
+      "knownUsd": 0.004884,
+      "confidence": "derived",
+      "unknownAuthorized": null,
+      "wireFingerprint": "sha256:c12ad36eae94f5c3b4f36a66ff8f46b38cd9a83d51bc52c4a1a2f8c06a3485c7",
+      "providerRequestId": "kimi-req-1",
+      "exposure": null,
+      "usageConfidence": "derived",
+      "usageSource": "kimi text-token pricing snapshot; provider totals split into text/audio detail without double-counting; per-choice usage",
+      "usagePricing": "derived",
+      "sentCap": {
+        "max_completion_tokens": 8192
+      },
+      "sentTools": [
+        "moonshot_search",
+        "add_note",
+        "generate_image",
+        "memory",
+        "save_prompt"
+      ]
+    },
+    {
+      "economicRequestId": "de430822",
+      "actionId": "5945eb5c7b-1791569164847",
+      "provider": "kimi",
+      "model": "kimi-k3",
+      "stage": "kimi.search",
+      "kind": "other",
+      "endpoint": "/kimi/v1/tools/search",
+      "state": "settled",
+      "reservedUsdAtAdmission": 0.002,
+      "knownUsd": 0.002,
+      "confidence": "derived",
+      "unknownAuthorized": null,
+      "wireFingerprint": "sha256:ee0e7388ee77dbcbd6cd6ad52d6d6f1037a25779806d6fddceb9294587354bbc",
+      "exposure": null,
+      "traceNote": "kimi.search · call_search_1 · https://platform.kimi.ai/docs/pricing/websearch.md",
+      "usageConfidence": "derived",
+      "usageSource": "https://platform.kimi.ai/docs/pricing/websearch.md; HTTP 200 with data",
+      "usagePricing": "derived",
+      "sentCap": {}
+    },
+    {
+      "economicRequestId": "8a8e3ee6",
+      "actionId": "5945eb5c7b-1791569164847",
+      "provider": "kimi",
+      "model": "kimi-k3",
+      "stage": "tool-continuation",
+      "kind": "tool-continuation",
+      "endpoint": "/kimi/v1/chat/completions",
+      "state": "settled",
+      "reservedUsdAtAdmission": 0.189474,
+      "knownUsd": 0.0096,
+      "confidence": "derived",
+      "unknownAuthorized": null,
+      "wireFingerprint": "sha256:572ff38c4af6773326f3e0106866eaa107fe14e0bb8d2babebb206233a938095",
+      "providerRequestId": "kimi-req-2",
+      "exposure": null,
+      "usageConfidence": "derived",
+      "usageSource": "kimi text-token pricing snapshot; provider totals split into text/audio detail without double-counting; per-choice usage",
+      "usagePricing": "derived",
+      "sentCap": {
+        "max_completion_tokens": 8192
+      },
+      "sentTools": [
+        "moonshot_search",
+        "add_note",
+        "generate_image",
+        "memory",
+        "save_prompt"
+      ]
+    },
+    {
+      "economicRequestId": "da42b847",
+      "actionId": "5945eb5c7b-1791569164847",
+      "provider": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "stage": "initial",
+      "kind": "initial",
+      "endpoint": "/anthropic/v1/messages",
+      "state": "unresolved",
+      "reservedUsdAtAdmission": 0.120344,
+      "knownUsd": 0.0022,
+      "confidence": "unknown",
+      "unknownAuthorized": null,
+      "wireFingerprint": "sha256:9deb45ddd9ce9d9f47058e96432627072e95e7cf2805c13336e7e11397b46d2c",
+      "exposure": {
+        "classification": "bounded",
+        "amountUsd": 0.11814400000000001,
+        "basis": "Usage unreported; bounded by the admitted request (real output cap × canonical rate): ≤ $0.1181"
+      },
+      "traceNote": "Claude round 1",
+      "usageConfidence": "estimated",
+      "usageSource": "Anthropic usage × fallback/uncertain cache pricing + reported server tool use",
+      "usagePricing": "estimated",
+      "sentCap": {
+        "max_tokens": 8192
+      },
+      "sentTools": [
+        null,
+        null,
+        null,
+        null
+      ]
+    },
+    {
+      "economicRequestId": "fc16aa42",
+      "actionId": "5945eb5c7b-1791569164847",
+      "provider": "deepseek",
+      "model": "deepseek-flash",
+      "stage": "initial",
+      "kind": "initial",
+      "endpoint": "/deepseek/v1/responses",
+      "state": "settled",
+      "reservedUsdAtAdmission": 0.0108129,
+      "knownUsd": 0.00015900000000000002,
+      "confidence": "derived",
+      "unknownAuthorized": null,
+      "wireFingerprint": "sha256:59524ec55717c9120a877d776cbf1db0f82067e0a5889b628ae31f0e623f72ea",
+      "exposure": null,
+      "usageConfidence": "derived",
+      "usageSource": "DeepSeek usage × DeepSeek Models & Pricing (2026-09-12) · off-peak tier at request time (reservation used the peak-tier ",
+      "usagePricing": "derived",
+      "sentCap": {}
+    },
+    {
+      "economicRequestId": "b7efbb2a",
+      "actionId": "5945eb5c7b-1791569164847",
+      "provider": "alibaba",
+      "model": "qwen3.8-flash",
+      "stage": "initial",
+      "kind": "initial",
+      "endpoint": "/alibaba-api/ap-northeast-1/llm-fixture/compatible-mode/v1/responses",
+      "state": "settled",
+      "reservedUsdAtAdmission": 0.0042438630000000005,
+      "knownUsd": 0.00011698000000000001,
+      "confidence": "derived",
+      "unknownAuthorized": null,
+      "wireFingerprint": "sha256:f794d1b7554475951a9628a0d03d778930e56dda851ca5393419551b1f199c77",
+      "exposure": null,
+      "usageConfidence": "derived",
+      "usageSource": "provider usage × verified LocAI rate + completed hosted-tool service fees",
+      "usagePricing": "derived",
+      "sentCap": {},
+      "sentTools": [
+        "function",
+        "function",
+        "function",
+        "function"
+      ]
+    },
+    {
+      "economicRequestId": "cf9c93dc",
+      "actionId": "5945eb5c7b-1791569164847",
+      "provider": "xai",
+      "model": "grok-4.7",
+      "stage": "initial",
+      "kind": "initial",
+      "endpoint": "/v1/responses",
+      "state": "settled",
+      "reservedUsdAtAdmission": 0.069132,
+      "knownUsd": 0.00204,
+      "confidence": "derived",
+      "unknownAuthorized": null,
+      "wireFingerprint": "sha256:08736d12af5128161c147672c87630b90e3761884815f675354a8efb9006be13",
+      "exposure": null,
+      "usageConfidence": "derived",
+      "usageSource": "provider usage × verified LocAI rate + completed hosted-tool service fees",
+      "usagePricing": "derived",
+      "sentCap": {},
+      "sentTools": [
+        "function",
+        "function",
+        "function",
+        "function"
+      ]
+    },
+    {
+      "economicRequestId": "7383d41d",
+      "actionId": "5945eb5c7b-1791569164847",
+      "provider": "openai",
+      "model": "gpt-6.1-sol",
+      "stage": "initial",
+      "kind": "initial",
+      "endpoint": "/openai/v1/responses",
+      "state": "settled",
+      "reservedUsdAtAdmission": 0.107305,
+      "knownUsd": 0.0022,
+      "confidence": "derived",
+      "unknownAuthorized": null,
+      "wireFingerprint": "sha256:f44d9a265e1b96c51bc8a8ae02f448ca7fcb6342f49667bfc28fd7c023441bbd",
+      "exposure": null,
+      "usageConfidence": "derived",
+      "usageSource": "provider usage × verified LocAI rate + completed hosted-tool service fees",
+      "usagePricing": "derived",
+      "sentCap": {},
+      "sentTools": [
+        "function",
+        "function",
+        "function",
+        "function"
+      ]
+    },
+    {
+      "economicRequestId": "848e3b8a",
+      "actionId": "5945eb5c7b-1791569164847",
+      "provider": "gemini",
+      "model": "gemini-3.5-flash",
+      "stage": "initial",
+      "kind": "initial",
+      "endpoint": "/gemini/v1/interactions?alt=sse",
+      "state": "settled",
+      "reservedUsdAtAdmission": 0.088686,
+      "knownUsd": 0.00171,
+      "confidence": "derived",
+      "unknownAuthorized": null,
+      "wireFingerprint": "sha256:28cfe4a9c860196b57f81da6c2b877d62f495cad4635fa6832fcf316f595d1f3",
+      "exposure": null,
+      "traceNote": "Interactions · v1 · local state",
+      "usageConfidence": "derived",
+      "usageSource": "Usage × exact dated Gemini rate (output includes thinking tokens)",
+      "usagePricing": "derived",
+      "sentCap": {},
+      "sentTools": [
+        "function",
+        "function",
+        "function",
+        "function"
+      ]
+    }
+  ],
+  "spendLine": "Known $0.03 (reported $0.00 · derived $0.03 · prior/other $0.0022) · Reserved $0.00 · Bounded unresolved $0.12 · Unresolved: 2 requests (1 unbounded) | Known $0.03 (reported $0.00 · derived $0.03 · prior/other $0.0022) · Reserved $0.00 · Bounded unresolved $0.12 · Unresolved: 2 requests (1 unbounded)",
+  "notice": "",
+  "stop": ""
+}

@@ -1,0 +1,17 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Persistent counter fixture</title>
+<button id="counter">Loading…</button>
+<script>
+  const button = document.getElementById('counter');
+  let count = 0;
+  locaiArtifact.request('state.read').then(value => {
+    count = value?.count ?? 0;
+    button.textContent = String(count);
+  });
+  button.addEventListener('click', async () => {
+    count += 1;
+    await locaiArtifact.request('state.write', { value: { count } });
+    button.textContent = String(count);
+  });
+</script>

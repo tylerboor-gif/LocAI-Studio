@@ -1,0 +1,3 @@
+# tests/artifact-contracts/v6821-canary-closeout.ts vs corrected source (exit 0)
+PASS v6821.canary.review_settles_execution_lease — production-callsite+production-behavior @ runJob → worker delivers canary files → every-task Review → buildLedger lease; reclaimStaleLeases past LEASE_STALE_MS
+PASS v6821.canary.html_body_text_observer — production-callsite+production-behavior+artifact @ verifyArtifactAcceptance → production observer program (emulated DOM, not a real browser)

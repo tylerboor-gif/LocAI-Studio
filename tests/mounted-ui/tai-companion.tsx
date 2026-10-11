@@ -1,0 +1,372 @@
+// v6.8.1 §25 — TAI Companion: Test Lab experiment #3. Pure model, the real TaiScene (stub GL
+// renderer — jsdom has no WebGL), the real mounted TaiCompanion mode machine, the real TestLab
+// page, Test Lab-local events, containment and zero production authority. $0 — no provider, no network.
+import "../support/setup";
+import { strict as assert } from "node:assert";
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { act, StrictMode } from "react";
+import { parseHTML } from "linkedom";
+import TestRenderer from "react-test-renderer";
+import { createRoot, type Root } from "react-dom/client";
+import type * as THREE from "three";
+import { proves, provesAsync, finishEvidenceSuite } from "../support/evidence";
+import {
+  TAI_CLUSTERS, TAI_QUALITY, buildTaiGraph, clusterForDestination, energyTarget, hopDistances, FrameBudget, nextLowerQuality,
+} from "../../src/components/tai/taiModel";
+import { TaiScene } from "../../src/components/tai/taiScene";
+import { TaiCompanion, reactionForEvent, __resetTaiSessionForTests } from "../../src/components/tai/TaiCompanion";
+import { BannerSlot } from '../../src/components/TipsSlot';
+import { TestLab } from "../../src/pages/TestLab";
+import { emitTestLabEvent, subscribeTestLabEvents, recentTestLabEvents, __resetTestLabEventsForTests, type TestLabEvent } from "../../src/utils/testLab/events";
+import { promotionPlan, proposalFileName, EXPERIMENTS } from "../../src/utils/testLab/experiments";
+import { ensureProjectsLoaded, setProjects } from "../../src/utils/projectStore";
+
+// Deterministic layout box: this proves draw submissions, not GPU pixels/owner aesthetics.
+const elementProto = Object.getPrototypeOf(document.createElement('div'));
+const originalRect = elementProto.getBoundingClientRect;
+elementProto.getBoundingClientRect = () => ({left:0,top:0,right:640,bottom:400,width:640,height:400});
+/** jsdom here exposes KeyboardEvent only on window. */
+/** Events dispatched on linkedom nodes must be linkedom events. */
+const DomEvent = (parseHTML("<!doctype html><html></html>") as unknown as { Event: typeof Event }).Event;
+const domEvent = (type: string, extra: Record<string, unknown> = {}, bubbles = false) => Object.assign(new DomEvent(type, { bubbles }), extra);
+const key = (type: string, init: { key: string; bubbles?: boolean }) => domEvent(type, { key: init.key }, init.bubbles);
+/** Every mount is tracked and torn down before the next proof, even when an assertion fails. */
+const mounted: Array<{ root: Root; el: HTMLElement }> = [];
+const cleanup = async () => { for (const m of mounted.splice(0)) { try { await act(async () => m.root.unmount()); } catch { /* already unmounted */ } m.el.remove(); } };
+const settle = async (ms = 40) => { await act(async () => { await new Promise((r) => setTimeout(r, ms)); }); };
+let paid = 0;
+globalThis.fetch = async () => { paid++; throw new Error("TAI may not reach the network"); };
+
+/** A WebGLRenderer-shaped stub that records the calls the scene makes. */
+function stubRenderer() {
+  const calls = { render: 0, dispose: 0, contextLoss: 0, setSize: [] as Array<[number, number]> };
+  const make = (canvas: HTMLCanvasElement) => ({
+    domElement: canvas,
+    setClearColor() {}, setPixelRatio() {},
+    setSize(w: number, h: number) { calls.setSize.push([w, h]); },
+    render() { calls.render++; },
+    dispose() { calls.dispose++; },
+    forceContextLoss() { calls.contextLoss++; },
+  }) as unknown as THREE.WebGLRenderer;
+  return { calls, make };
+}
+
+// ── Pure model ──────────────────────────────────────────────────────────────
+proves({ claim: 'plan.35.18', id: "v681.tai.model_deterministic", evidence: "production-behavior", sourceRef: "taiModel.buildTaiGraph / hopDistances / clusterForDestination" }, () => {
+  const a = buildTaiGraph(240), b = buildTaiGraph(240);
+  assert.deepEqual(Array.from(a.pos), Array.from(b.pos), "same seed → identical network on every load");
+  assert.deepEqual(Array.from(a.edges), Array.from(b.edges));
+  assert.equal(TAI_CLUSTERS.length, 5);
+  for (let c = 0; c < 5; c++) assert.ok(a.cluster.some((x) => x === c), `cluster ${TAI_CLUSTERS[c].id} has nodes`);
+  assert.ok(a.adj.every((n) => n.length >= 3), "every node keeps at least its three nearest neighbours");
+  const d = hopDistances(a, 0);
+  assert.ok(Array.from(d).every((x) => x >= 0), "the network is connected, so ripples reach every node");
+  for (const tier of ["high", "balanced", "low"] as const) assert.equal(buildTaiGraph(TAI_QUALITY[tier].nodes).n, TAI_QUALITY[tier].nodes);
+  assert.equal(clusterForDestination("generate"), "generate");
+  assert.equal(clusterForDestination("compare"), "collaborate");
+  assert.equal(clusterForDestination("roundtable"), "collaborate");
+  assert.equal(clusterForDestination("gallery"), null, "Gallery and Accounts are not routing lobes");
+});
+
+proves({ claim: 'plan.35.18', id: "v681.tai.energy_and_budget", evidence: "production-behavior", sourceRef: "taiModel.energyTarget / FrameBudget / nextLowerQuality" }, () => {
+  const rest = energyTarget({ focused: false, deliberating: false, handoffCharge: 0, compact: false });
+  assert.ok(rest < 0.1, "at rest energy settles to a quiet drift");
+  assert.ok(energyTarget({ focused: true, deliberating: true, handoffCharge: 1, compact: false }) > 2, "real activity raises it");
+  assert.ok(energyTarget({ focused: true, deliberating: true, handoffCharge: 1, compact: true }) <= 0.5, "the docked orb is capped calmer");
+  const fb = new FrameBudget(22, 2000);
+  for (let i = 0; i < 30; i++) assert.equal(fb.sample(i % 10 === 0 ? 80 : 12), false, "isolated spikes never drop quality");
+  let dropped = false;
+  for (let i = 0; i < 80 && !dropped; i++) dropped = fb.sample(40);
+  assert.ok(dropped, "sustained slow frames step the tier down");
+  assert.equal(nextLowerQuality("high"), "balanced"); assert.equal(nextLowerQuality("balanced"), "low"); assert.equal(nextLowerQuality("low"), null);
+});
+
+proves({ claim: 'plan.35.18', id: "v681.tai.event_mapping", evidence: "production-behavior", sourceRef: "TaiCompanion.reactionForEvent ← utils/testLab/events" }, () => {
+  const all: TestLabEvent[] = [
+    { type: "composer.route-resolved", destination: "generate", label: "xai" },
+    { type: "composer.route-cleared" },
+    { type: "composer.route-opened", destination: "hub", label: "hub" },
+    { type: "experiment.changed", experimentId: "universal-composer", name: "Universal Composer" },
+    { type: "radial.provider-highlighted", provider: "xai" },
+    { type: "governor.audition-started", cases: 3 },
+    { type: "governor.audition-completed", cases: 3, ok: true },
+  ];
+  for (const e of all) { const r = reactionForEvent(e); assert.ok(r, e.type); assert.ok(r!.cause.length > 5 && r!.effect.length > 3, `${e.type} explains cause and effect`); }
+  assert.deepEqual(reactionForEvent(all[0])!.reaction, { kind: "focus", cluster: "generate" });
+  assert.deepEqual(reactionForEvent(all[2])!.reaction, { kind: "handoff", cluster: "hub" });
+  assert.equal(reactionForEvent(all[5])!.reaction.kind, "deliberate");
+  // The bus is powerless: no subscribers → no-op; a throwing subscriber cannot break an emitter.
+  __resetTestLabEventsForTests();
+  emitTestLabEvent(all[0]);
+  const off = subscribeTestLabEvents(() => { throw new Error("visual bug"); });
+  assert.doesNotThrow(() => emitTestLabEvent(all[1]));
+  off();
+  assert.equal(recentTestLabEvents().length, 2, "bounded recent history for a paused companion");
+  for (let i = 0; i < 20; i++) emitTestLabEvent(all[3]);
+  assert.ok(recentTestLabEvents().length <= 8, "history is bounded");
+});
+
+// ── The real scene, stub GL ──────────────────────────────────────────────────
+await provesAsync({ claim: ['plan.35.18','v682.tai.controls.observable'], id: "v681.tai.scene_lifecycle", evidence: "production-behavior", sourceRef: "TaiScene build / react / setQuality / reduced motion / dispose" }, async () => {
+  const host = document.createElement("div"); document.body.append(host);
+  const gl = stubRenderer();
+  const scene = new TaiScene(host, { quality: "high", reducedMotion: false, volatility: 0.6, compact: false }, gl.make);
+  const s = scene as unknown as { g: { n: number }; pulses: unknown[]; arcs: unknown[]; handoff: unknown; focus: number; composer: unknown; frame: (t: number) => void; active: boolean };
+  assert.equal(s.g.n, TAI_QUALITY.high.nodes);
+  assert.equal(s.composer, null, "bloom degrades to a plain render when post-processing cannot start");
+  assert.ok(host.querySelector("canvas.tai-canvas"), "one canvas, inside its host");
+  scene.setActive(true);
+  await settle(60);
+  assert.ok(gl.calls.render > 0, "the loop renders while active");
+  assert.equal(scene.stats().firstFrame,true);
+  const buffers=scene as unknown as {dpos:Float32Array; nodes:{c:Float32Array}; last:number; frame:(t:number)=>void};
+  scene.setVolatility(0);buffers.frame(buffers.last+40);const calmPositions=Array.from(buffers.dpos);
+  scene.setVolatility(1);buffers.frame(buffers.last+40);assert.notDeepEqual(Array.from(buffers.dpos),calmPositions,'volatility changes actual rendered positions');
+  scene.setReducedMotion(true);buffers.frame(buffers.last+40);const restColors=Array.from(buffers.nodes.c);
+  scene.react({kind:'focus',cluster:'generate'});for(let i=0;i<30;i++)buffers.frame(buffers.last+40);
+  assert.notDeepEqual(Array.from(buffers.nodes.c),restColors,'reduced motion retains destination color response');
+  assert.equal(scene.stats().focus,'generate');assert.equal(scene.stats().reducedMotion,true);
+  scene.setReducedMotion(false);
+  // Regression (found by this suite): resume gaps and stalls are not load and must never drop the tier.
+  for (let i = 0; i < 4; i++) { scene.setActive(false); await new Promise((r) => setTimeout(r, 30)); scene.setActive(true); await settle(30); }
+  assert.equal(scene.stats().quality, "high", "pausing/resuming never degrades quality");
+  scene.react({ kind: "focus", cluster: "generate" });
+  assert.equal(s.focus, TAI_CLUSTERS.findIndex((c) => c.id === "generate"));
+  scene.react({ kind: "handoff", cluster: "hub" });
+  assert.ok(s.handoff, "full-size handoff starts the charge → dive sequence");
+  scene.setActive(false);
+  const frozen = gl.calls.render; await settle(60);
+  assert.equal(gl.calls.render, frozen, "paused: no frames rendered while inactive");
+  // Compact orb: a handoff becomes a contained pulse, never a dive.
+  scene.setCompact(true); (s as { handoff: unknown }).handoff = null;
+  scene.react({ kind: "handoff", cluster: "projects" });
+  assert.equal(s.handoff, null, "the docked orb never dives");
+  // Reduced motion: no pulses, arcs or dive.
+  scene.setCompact(false); scene.setReducedMotion(true);
+  (s as { pulses: unknown[] }).pulses = []; (s as { arcs: unknown[] }).arcs = [];
+  scene.react({ kind: "handoff", cluster: "hub" });
+  scene.react({ kind: "pulse", cluster: "interact", strength: 1 });
+  assert.equal(s.handoff, null); assert.equal(s.pulses.length, 0); assert.equal(s.arcs.length, 0);
+  // Tier change rebuilds at the new size without leaking the canvas.
+  scene.setQuality("low");
+  assert.equal(s.g.n, TAI_QUALITY.low.nodes); assert.equal(host.querySelectorAll("canvas").length, 1);
+  assert.equal(scene.stats().bloom, false);
+  scene.dispose();
+  assert.equal(gl.calls.dispose, 1, "renderer disposed"); assert.equal(gl.calls.contextLoss, 1, "GL context released");
+  assert.equal(host.querySelector("canvas"), null, "canvas removed");
+  host.remove();
+});
+
+// ── The mounted mode machine ────────────────────────────────────────────────
+const mount = async (props: { active: boolean; selected: boolean }, gl = stubRenderer()) => {
+  await cleanup();
+  const el = document.createElement("div"); document.body.append(el);
+  const root = createRoot(el); mounted.push({ root, el });
+  const render = async (p: { active: boolean; selected: boolean }) => { await act(async () => root.render(<TaiCompanion {...p} webgl createRenderer={gl.make} />)); await settle(); };
+  await render(props);
+  return { el, root, gl, render };
+};
+const q = (s: string) => document.querySelector(s) as HTMLElement | null;
+const press = async (action: string) => { const b = q(`[data-tai-action="${action}"]`); assert.ok(b, `control ${action}`); await act(async () => b!.click()); await settle(); };
+
+await provesAsync({ claim: 'plan.35.18', id: "v681.tai.modes_single_canvas", evidence: ["production-mount", "production-behavior"], sourceRef: "TaiCompanion full → expanded → Escape → minimized → restore → close → wake; one host, one scene" }, async () => {
+  __resetTaiSessionForTests(); __resetTestLabEventsForTests();
+  const m = await mount({ active: true, selected: true });
+  const host = q(".tai-host")!;
+  assert.ok(host && q(".tai-slot")!.contains(host), "full: the visualization lives in the experiment panel");
+  const canvas = host.querySelector("canvas")!;
+  assert.ok(canvas);
+  await press("expand");
+  assert.ok(q(".tai-overlay-frame")!.contains(host), "expanded: the SAME host moved into the overlay");
+  assert.equal(host.querySelector("canvas"), canvas, "same canvas — no remount, no new WebGL context");
+  await act(async () => { window.dispatchEvent(Object.assign(new Event("keydown"), { key: "Escape" })); }); await settle();
+  assert.ok(q(".tai-slot")!.contains(host), "Escape returns an expanded TAI to the panel");
+  await press("minimize");
+  assert.ok(q(".tai-dock-orb")!.contains(host), "minimized: docked in the corner");
+  assert.ok(q("[data-tai-dock]"), "dock rendered");
+  await press("restore");
+  assert.ok(q(".tai-slot")!.contains(host), "restore brings it back to the panel");
+  assert.equal(host.querySelector("canvas"), canvas, "still the same canvas after the full round trip");
+  assert.equal(m.gl.calls.dispose, 0, "nothing was torn down while changing modes");
+  await press("close");
+  assert.equal(m.gl.calls.dispose, 1, "close releases the renderer");
+  assert.equal(q("[data-tai-dock]"), null); assert.equal(q(".tai-overlay"), null);
+  assert.ok(q('[data-tai-action="wake"]'), "closed: the panel offers Wake TAI");
+  await press("wake");
+  assert.ok(q(".tai-host canvas"), "wake creates a fresh scene");
+  await act(async () => m.root.unmount()); m.el.remove();
+  assert.equal(m.gl.calls.dispose, 2, "unmount disposes the woken scene too");
+});
+
+await provesAsync({ claim: 'plan.35.18', id: "v681.tai.containment_and_pause", evidence: ["production-mount", "production-behavior"], sourceRef: "TaiCompanion active/selected props; visibilitychange; leaving the experiment docks" }, async () => {
+  __resetTaiSessionForTests();
+  const m = await mount({ active: true, selected: true });
+  const host = q(".tai-host")!;
+  await m.render({ active: true, selected: false });
+  assert.ok(q(".tai-dock-orb")!.contains(host), "leaving the experiment while full docks TAI instead of dropping it");
+  assert.equal(q(".tai-panel"), null, "no panel outside its experiment");
+  await press("restore");
+  assert.ok(q(".tai-overlay-frame")!.contains(host), "restore with no panel on screen expands");
+  await act(async () => { window.dispatchEvent(Object.assign(new Event("keydown"), { key: "Escape" })); }); await settle();
+  assert.ok(q(".tai-dock-orb")!.contains(host), "Escape with no panel returns to the dock");
+  const before = m.gl.calls.render; await settle(60);
+  assert.ok(m.gl.calls.render > before, "docked orb keeps rendering while Test Lab is active");
+  // Test Lab not the active page: nothing visible anywhere, loop paused.
+  await m.render({ active: false, selected: false });
+  assert.equal(q("[data-tai-dock]"), null); assert.equal(q(".tai-overlay"), null); assert.equal(q(".tai-panel"), null);
+  const paused = m.gl.calls.render; await settle(80);
+  assert.equal(m.gl.calls.render, paused, "paused while Test Lab is not the active page");
+  await m.render({ active: true, selected: false });
+  assert.ok(q("[data-tai-dock]"), "returns docked when Test Lab is active again");
+  // Background tab.
+  Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
+  await act(async () => { document.dispatchEvent(domEvent("visibilitychange")); }); await settle();
+  const hidden = m.gl.calls.render; await settle(80);
+  assert.equal(m.gl.calls.render, hidden, "paused while the tab is hidden");
+  Object.defineProperty(document, "hidden", { configurable: true, get: () => false });
+  await act(async () => { document.dispatchEvent(domEvent("visibilitychange")); }); await settle();
+  await act(async () => m.root.unmount()); m.el.remove();
+});
+
+await provesAsync({ claim: 'plan.35.18', id: "v681.tai.reacts_to_real_events", evidence: ["production-mount", "production-behavior"], sourceRef: "subscribeTestLabEvents → TaiScene.react → reaction log; missed events summarized on return" }, async () => {
+  __resetTaiSessionForTests(); __resetTestLabEventsForTests();
+  const m = await mount({ active: true, selected: true });
+  assert.match(q(".tai-reactions")!.textContent!, /Nothing yet/);
+  await act(async () => emitTestLabEvent({ type: "composer.route-resolved", destination: "generate", label: "xai · text-to-image" })); await settle();
+  const first = q(".tai-reactions li")!;
+  assert.equal(first.dataset.reactionSource, "event");
+  assert.match(first.textContent!, /Universal Composer resolved xai · text-to-image/);
+  assert.match(first.textContent!, /Generate cluster lit/);
+  await act(async () => (Array.from(document.querySelectorAll(".tai-rehearse button")).find((b) => b.textContent === "Deliberate") as HTMLButtonElement).click()); await settle();
+  assert.equal(q(".tai-reactions li")!.dataset.reactionSource, "rehearsal", "rehearsals are labelled, never passed off as real events");
+  // Paused while away: the latest missed fact is shown once on return.
+  await m.render({ active: false, selected: true });
+  emitTestLabEvent({ type: "governor.audition-started", cases: 2 });
+  emitTestLabEvent({ type: "governor.audition-completed", cases: 2, ok: true });
+  await m.render({ active: true, selected: true });
+  const back = q(".tai-reactions li")!;
+  assert.equal(back.dataset.reactionSource, "missed");
+  assert.match(back.textContent!, /audition completed/i); assert.match(back.textContent!, /shown on return/);
+  assert.equal(paid, 0, "no network");
+  await act(async () => m.root.unmount()); m.el.remove();
+});
+
+await provesAsync({ claim: 'plan.35.18', id: "v681.tai.fallback_and_accessibility", evidence: ["production-mount", "production-behavior"], sourceRef: "TaiCompanion WebGL fallback, aria, keyboard rotate, calm motion" }, async () => {
+  __resetTaiSessionForTests();
+  await cleanup();
+  const el = document.createElement("div"); document.body.append(el); const root = createRoot(el);
+  await act(async () => root.render(<TaiCompanion active selected webgl={false} />)); await settle();
+  assert.ok(q("[data-tai-fallback]"), "no WebGL → a still network, not a blank box");
+  assert.ok(q("svg.tai-static[role=img]")?.getAttribute("aria-label")?.includes("Interact"));
+  await act(async () => root.unmount()); el.remove();
+  const gl = stubRenderer();
+  const m = await mount({ active: true, selected: true }, gl);
+  const host = q(".tai-host")!;
+  assert.equal(host.getAttribute("role"), "application"); assert.equal(host.getAttribute("tabindex"), "0");
+  assert.match(host.getAttribute("aria-label")!, /not model internals/);
+  host.dispatchEvent(key("keydown", { key: "ArrowLeft", bubbles: true }));
+  for (const a of ["expand", "minimize", "close"]) assert.ok(q(`[data-tai-action="${a}"]`)?.tagName === "BUTTON", `${a} is a real keyboard-reachable button`);
+  const calm = q(".tai-check input") as HTMLInputElement;
+  assert.ok(calm && calm.getAttribute("type") === "checkbox" && !calm.hasAttribute("disabled"), "Calm motion is an owner control (reduced-motion behaviour itself is proven in v681.tai.scene_lifecycle)");
+  assert.match(q(".tai-check")!.textContent!, /Calm motion/);
+  assert.match(q(".tai-honesty")!.textContent!, /not model internals or neural activations/);
+  assert.match(q(".tai-honesty")!.textContent!, /cannot open, send, spend or choose anything/);
+  await act(async () => m.root.unmount()); m.el.remove();
+});
+
+// ── The real Test Lab page ──────────────────────────────────────────────────
+await provesAsync({ claim: 'plan.35.18', id: "v681.tai.test_lab_integration", evidence: ["production-mount", "production-callsite"], sourceRef: "TestLab experiment selector → TaiCompanion; composer and experiment events; per-experiment proposal" }, async () => {
+  await cleanup(); __resetTaiSessionForTests(); __resetTestLabEventsForTests();
+  await ensureProjectsLoaded(); setProjects([]);
+  const seen: string[] = [];
+  const off = subscribeTestLabEvents((e) => seen.push(e.event.type));
+  const nav: unknown[] = [];
+  let r!: TestRenderer.ReactTestRenderer;
+  await act(async () => { r = TestRenderer.create(<><BannerSlot/><TestLab active onNavigate={async (p) => { nav.push(p); }} /></>); });
+  await settle(80);
+  const select = r.root.findByType(TestLab).findAll(n => typeof n.type === 'function' && n.type.name === 'TestLabShell')[0];
+  assert.deepEqual(select.props.experiments.map((e: {id:string}) => e.id), EXPERIMENTS.map(e=>e.id));
+  /* v6.8.3 (owner-approved): the Composer merged into TAI, so TAI is the default experiment and hosts the composer. */
+  assert.ok(!EXPERIMENTS.some((e) => e.id === "universal-composer"), "no duplicate Composer tab");
+  const panel = r.root.findAll((n) => n.props?.className === "tai-panel");
+  assert.equal(panel.length, 1, "TAI is the default experiment");
+  // Composer resolution is a Test Lab fact TAI can react to.
+  const ta = panel[0].find((n) => n.type === "textarea" && n.props.id === "tl-command");
+  await act(async () => ta.props.onChange({ target: { value: "/hub" } })); await settle();
+  assert.ok(seen.includes("composer.route-resolved"), "resolving a command emits a Test Lab fact");
+  await act(async () => r.root.findByProps({"data-tl-experiment":"radial-send-to"}).props.onClick()); await settle(80);
+  await act(async () => r.root.findByProps({"data-tl-experiment":"tai-companion"}).props.onClick()); await settle(80);
+  assert.ok(seen.includes("experiment.changed"));
+  panel.splice(0, panel.length, ...r.root.findAll((n) => n.props?.className === "tai-panel"));
+  assert.equal(panel.length, 1, "TAI panel renders inside Test Lab");
+  assert.ok(panel[0].findAll((n) => n.props?.className === "tl-lifecycle").length === 1, "TAI has its own owner-evaluation lifecycle");
+  assert.equal(select.props.selected, "tai-companion", "canonical header selection follows the experiment");
+  assert.equal(nav.length, 0, "TAI never navigates");
+  // Switching away keeps ONE TaiCompanion instance mounted (so its canvas can stay docked).
+  const instance = r.root.find((n) => n.type === TaiCompanion);
+  const command=r.root.find(n=>n.type==='textarea'&&n.props.id==='tl-command');
+  await act(async()=>command.props.onChange({target:{value:'/generate-xai'}}));await settle();
+  await act(async () => r.root.findByProps({"data-tl-experiment":"radial-send-to"}).props.onClick()); await settle();
+  assert.equal(r.root.find((n) => n.type === TaiCompanion), instance, "the same TaiCompanion instance survives the switch");
+  assert.equal(r.root.find((n) => n.type === TaiCompanion).props.selected, false);
+  assert.equal(r.root.findAll(n=>n.type==='textarea'&&n.props.id==='tl-command').length, 0, "the composer lives in the TAI panel only");
+  await act(async()=>r.root.findByProps({'data-tl-experiment':'tai-companion'}).props.onClick());await settle();
+  const logText=JSON.stringify(r.root.findByProps({className:'tai-reactions'}).findAll(n=>n.type==='span').map(n=>n.children.join('')));
+  assert.match(logText,/Universal Composer resolved/);assert.match(logText,/Generate cluster lit/,'actual Composer destination reaches persistent TAI across experiment changes');
+  // The TAI proposal is TAI's, not the Composer's.
+  const plan = promotionPlan({ id: "tai-companion", status: "owner-tested", note: "Smooth", updatedAt: 1 });
+  assert.match(plan, /^# TAI Companion — production implementation proposal/);
+  assert.doesNotMatch(plan, /slash/i);
+  assert.equal(proposalFileName("tai-companion"), "TAI-Companion-production-proposal.md");
+  assert.equal(proposalFileName("universal-composer"), "Universal-Composer-production-proposal.md");
+  off(); await act(async () => r.unmount());
+});
+
+// ── Containment: TAI exists only in Test Lab and holds no authority ─────────
+proves({ claim: 'plan.35.18', id: "v681.tai.contained_no_authority", evidence: "source-static", sourceRef: "src/** importers of components/tai; TAI module import surface" }, () => {
+  const files: string[] = [];
+  const walk = (d: string) => { for (const f of readdirSync(d)) { const p = join(d, f); if (statSync(p).isDirectory()) walk(p); else if (/\.(ts|tsx)$/.test(f)) files.push(p); } };
+  walk("src");
+  const importers = files.filter((f) => !f.includes("components/tai/") && /components\/tai\//.test(readFileSync(f, "utf8")));
+  assert.deepEqual(importers.map((f) => f.replace(/\\/g, "/")), ["src/pages/TestLab.tsx"], "TAI is mounted by Test Lab and nowhere else");
+  const taiSources = files.filter((f) => f.includes("components/tai/")).map((f) => readFileSync(f, "utf8")).join("\n");
+  const imports = [...taiSources.matchAll(/from\s+['"]([^'"]+)['"]/g)].map((m) => m[1]);
+  /* v6.8.3 (owner-approved layering): TAI visual components may also read the PURE session protocol and render
+     their own conversation view. Transports, navigation, brokers and spend stay outside components/tai. */
+  const allowed = /^(react|three|three\/examples\/jsm\/postprocessing\/[A-Za-z]+\.js|\.\/taiModel|\.\/taiScene|\.\/TaiConversation|\.\.\/\.\.\/utils\/testLab\/events|\.\.\/\.\.\/utils\/tai\/sessionProtocol)$/;
+  assert.deepEqual(imports.filter((i) => !allowed.test(i)), [], "no navigation, sender, broker, ledger, Hub or Governor imports");
+  assert.doesNotMatch(taiSources, /fetch\(|inferenceFetch|onNavigate|navigateLabPlan|recordLedger/, "no network, spend or navigation calls");
+});
+
+
+await provesAsync({claim:'v682.tai.first_frame_liveness',id:'v682.tai.strict_start_and_runtime_failure',evidence:['production-mount','production-behavior'],sourceRef:'StrictMode TaiCompanion → real TaiScene first frame, failing render, fallback → retry'},async()=>{
+ await cleanup();__resetTaiSessionForTests();
+ const gl=stubRenderer();let throwFrame=false;
+ const create=(canvas:HTMLCanvasElement)=>{const renderer=gl.make(canvas);const draw=renderer.render.bind(renderer);renderer.render=(...args)=>{if(throwFrame)throw new Error('fixture frame failure');draw(...args);};return renderer;};
+ const el=document.createElement('div');document.body.append(el);const root=createRoot(el);mounted.push({root,el});
+ await act(async()=>root.render(<StrictMode><TaiCompanion active selected webgl createRenderer={create}/></StrictMode>));await settle(150);
+ assert.equal(q('[data-tai-liveness]')?.getAttribute('data-tai-liveness'),'ready','effect replay must not deadlock lazy initialization');
+ assert.ok(gl.calls.render>0);throwFrame=true;await settle(80);
+ assert.match(q('[data-tai-fallback]')!.textContent!,/fixture frame failure/);assert.equal(gl.calls.dispose,1,'failed context released');
+ const count=gl.calls.render;await settle(60);assert.equal(gl.calls.render,count,'failed renderer stopped');
+ throwFrame=false;const retry=Array.from(el.querySelectorAll('button')).find(b=>b.textContent==='Retry visualization')!;await act(async()=>retry.click());await settle(120);
+ assert.equal(q('[data-tai-liveness]')?.getAttribute('data-tai-liveness'),'ready');
+ // A later context loss must be visible too, not just a constructor exception.
+ await act(async()=>q('canvas')!.dispatchEvent(domEvent('webglcontextlost')));await settle();
+ assert.match(q('[data-tai-fallback]')!.textContent!,/context lost/i);
+ await cleanup();
+});
+await provesAsync({claim:'v682.tai.first_frame_liveness',id:'v682.tai.first_frame_deadline',evidence:'production-mount',sourceRef:'TaiCompanion bounded active-visible first-frame deadline'},async()=>{
+ await cleanup();__resetTaiSessionForTests();const saved=globalThis.requestAnimationFrame;
+ globalThis.requestAnimationFrame=()=>991;
+ try{await mount({active:true,selected:true});await settle(4100);assert.equal(q('[data-tai-liveness]')?.getAttribute('data-tai-liveness'),'fallback');assert.match(q('[data-tai-fallback]')!.textContent!,/No first frame/);}finally{await cleanup();globalThis.requestAnimationFrame=saved;}
+});
+proves({claim:'v682.tai.first_frame_liveness',id:'v682.tai.resize_and_event_failure',evidence:'production-behavior',sourceRef:'TaiScene guarded resize/react'},()=>{
+ for(const kind of ['resize','event']){const host=document.createElement('div');const gl=stubRenderer();let failure='';const scene=new TaiScene(host,{quality:'low',reducedMotion:false,volatility:.5,compact:false,onFailure:m=>{failure=m;}},gl.make);
+ if(kind==='resize'){host.getBoundingClientRect=()=>{throw new Error('resize fixture');};scene.resize();}else{(scene as unknown as {spawn:()=>void}).spawn=()=>{throw new Error('reaction fixture');};scene.react({kind:'focus',cluster:'hub'});}
+ assert.match(failure,/fixture/);scene.dispose();assert.equal(gl.calls.dispose,1);}
+});
+
+elementProto.getBoundingClientRect=originalRect;
+finishEvidenceSuite("v6.8.1 TAI Companion · Test Lab experiment #3 · real scene (stub GL), mounted modes, events, containment · $0");

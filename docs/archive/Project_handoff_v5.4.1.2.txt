@@ -1,0 +1,166 @@
+LocAI STUDIO — PROJECT HANDOFF v5.4.1.2
+Built 6 Sep 2026. Base: v5.4.1.1. Plan: docs/Build_Plan_v5.4.1.2.md.
+
+═══════════════════════════════════════════════════════════════════════════════
+0. THE CLAUSE THIS BUILD ADDS — COUNT THE CALL SITES
+═══════════════════════════════════════════════════════════════════════════════
+START_HERE §0 says a change reaches every surface that offers the thing, and that
+the grid is walked. What it did not say, and now does:
+
+  BEFORE CALLING A FIX DONE, COUNT THE CALL SITES. grep FOR THE PATTERN, NOT
+  FOR THE SYMPTOM.
+
+Three of this build's five failures are the same shape:
+  · the "every call gets an output" guarantee reached `toolLoop` and Chat's batch
+    path and MISSED `makeOpenAiCompatSender` — the transport GPT and Kimi
+    Projects actually use
+  · GPT's account page was lifted out of the two-column wrapper and xAI's was not
+  · every provider was given the app memory tool except Anthropic, excluded by a
+    condition nobody re-checked once Projects existed
+
+None of these was a hard problem. Each was a second or third instance of a
+pattern that was fixed once.
+
+═══════════════════════════════════════════════════════════════════════════════
+1. NOT VERIFIED
+═══════════════════════════════════════════════════════════════════════════════
+NO LIVE PROVIDER CALL. `npx tsc -b` exit 0 after every gate, `npx vite build`
+succeeds, `check-version` passes at 5.4.1.2.
+
+Every fix below has a confirmed mechanism read out of the source. Nothing here
+was a guess — a fourth guess is what the last three builds cost.
+
+═══════════════════════════════════════════════════════════════════════════════
+2. CLAUDE HAD NO MEMORY TOOL AT ALL
+═══════════════════════════════════════════════════════════════════════════════
+Every "Claude can't" across smoke 1–6 is one line.
+
+`appTools.ts` stripped the app's `memory` tool for any Anthropic base:
+
+  const nativeMemory = !!apiBase && /anthropic/i.test(apiBase);
+
+on the assumption the transport sends Anthropic's own `memory_20250818`. It only
+did so when the caller set `opts.memory`, and the PROJECT sender never did. So
+Claude was given NEITHER. His own words: "I don't actually have that tool
+available — the only memory-adjacent tool I have is add_note." He was right, and
+was reported as ignoring instructions three separate times.
+
+WIRING THE NATIVE TOOL WOULD NOT HAVE FIXED IT. Anthropic's trained-in schema has
+six commands — view, create, str_replace, insert, delete, rename. It has no
+`manifest`, no `search`, no `digest`, no `promote`: the entire tiering surface
+v5.4.0 was built around. Claude would have failed every test again, with a
+different reason.
+
+FIXED, AND IT IS THE RIGHT DESIGN ANYWAY: the native tool is no longer sent and
+`nativeMemory` is false. Claude uses the SAME app tool as the other four, over
+the same store, with the same ten commands. There is no collision because only
+one tool named `memory` is ever in a request — the v5.2.3 note's fear was two at
+once, and the answer is to send one rather than to send the weaker one.
+No toggle was needed; a toggle between a ten-command tool and a six-command one
+would be a switch between "works" and "half works".
+
+═══════════════════════════════════════════════════════════════════════════════
+3. GPT AND KIMI ANSWERED ONE CALL AND DROPPED THE REST
+═══════════════════════════════════════════════════════════════════════════════
+`makeOpenAiCompatSender` held tool calls in a SINGLE ref and answered with a
+one-element array. A model issuing parallel calls overwrote the ref; only the
+last survived, and the provider rejected the continuation for the rest:
+"No tool output found for function call …", on a turn already billed.
+
+v5.4.1.1 fixed exactly this in `toolLoop` and in Chat's batch path and missed the
+third transport. FIXED: calls accumulate into an array, all are run, every one
+gets an output — errors included, because an error is an answer a model can act
+on and a missing one is a dead turn.
+
+═══════════════════════════════════════════════════════════════════════════════
+4. A SCOPE WRITE IS REDIRECTED, NOT REFUSED
+═══════════════════════════════════════════════════════════════════════════════
+Kimi asked to create `/memories/Digest_Research_2026-09-06.md` and was told "this
+conversation may only write inside /memories/scope/proj:c9cbd888-d864-477e-…".
+It tried once and stopped. No model can guess a UUID root, and an error it cannot
+act on ends the turn.
+
+FIXED: a create / insert / str_replace / digest aimed outside the scope keeps its
+leaf name and lands in the scope root, and the result says so. Reads are
+untouched — Core stays readable, which is what makes the cascade work.
+
+AND THE MANIFEST NOW STATES THE TWO FACTS A MODEL CANNOT GUESS: its own core file
+by name (`Core_Memories_<Name>.md`, with "append to it rather than creating a new
+one"), and where it may write. Grok and Gemini created NEW core files because
+nothing ever told them the name of theirs. That was not intended behaviour; it
+was a missing sentence.
+
+═══════════════════════════════════════════════════════════════════════════════
+5. THE xAI ACCOUNT BOARD — THE ANSWER WAS IN GPT'S OWN COMMENT
+═══════════════════════════════════════════════════════════════════════════════
+Fourth attempt, and the first with the mechanism. `GptAccount.tsx`'s header
+comment already describes it: cards inside `.acct-page`, a TWO-COLUMN grid, so
+the board was a child of that grid and could never be wider than half the page —
+"the right-justified column with dead space beside it".
+
+xAI's account page was still mounted inside that wrapper. The spans (fixed in
+v5.4.1) and the storage key (stamped in v5.4.1.1) were never the problem. The
+wrapper is now a plain full-width stack: ledger, board, console.
+
+═══════════════════════════════════════════════════════════════════════════════
+6. THE CARD, THE RAIL, THE COMPOSER
+═══════════════════════════════════════════════════════════════════════════════
+THE APPROVAL CARD WAS CLIPPED BY THE FIX THAT MADE THE PANES SCROLL. `position:
+sticky` escapes only ancestors that allow overflow, and bounding the row in
+v5.4.1.1 made the column `overflow: hidden`. It now sits in normal flow above the
+composer: nothing can clip it, and being inside the page it still cannot follow
+you to another tab the way a window-level overlay did in v5.2.
+
+THE PROJECTS RAIL EXPLAINS MEMORY and shows the work log. The project had a
+memory of its own and nothing on the surface said so — a feature nobody is told
+about is a feature nobody uses.
+
+THE COMPOSER IS A CHILD OF THE CENTRE COLUMN. It was a sibling of the three
+columns, so it spanned the whole row and read as a detached bar while the
+transcript stopped short of it. Inside the column it is the width of the
+conversation it belongs to — the shape the Roundtable already had.
+
+THE WAITING INDICATOR names the model and ends in an ellipsis rather than being a
+bare dot.
+
+DOCX: verified present in `ACCEPTED_EXTENSIONS` and handled by `extractFiles`
+since v5.4.1.1 — retest before treating it as broken. PDF was never on the list;
+it needs a real text extractor (`pdfjs-dist`) and is a separate decision.
+
+═══════════════════════════════════════════════════════════════════════════════
+7. SMOKE TESTS — SHORT, BECAUSE THESE ARE THE ONES THAT MATTER
+═══════════════════════════════════════════════════════════════════════════════
+ 1. CLAUDE, any project: "list what you have in memory." He calls `manifest`.
+    This has never once worked.
+ 2. Claude: "read this file and write a memory digest." A digest appears in the
+    Memory pane under a scope path — not the sticky note.
+ 3. GPT project, a turn that uses two tools: it completes. No "No tool output
+    found". Repeat on Kimi.
+ 4. Any model: ask it to save a note without saying where. It saves, and the
+    result says which memory it went into.
+ 5. Grok or Gemini: "add this to your core memory." It APPENDS to
+    Core_Memories_<Name>.md rather than creating a new file.
+ 6. xAI account page fills the window.
+ 7. A long-argument tool card in a project is fully visible and not clipped.
+ 8. Projects rail: a memory explainer and a work log.
+ 9. The composer is the width of the conversation; the transcript reaches it.
+10. Regression: Gemini tools in all four Gemini surfaces; one image to the
+    Gallery; a Roundtable two-seat round.
+
+═══════════════════════════════════════════════════════════════════════════════
+8. NEXT SESSION — HUB PHASE 1, WITH ONE CHANGE
+═══════════════════════════════════════════════════════════════════════════════
+docs/Hub_implementation_plan.md still holds, with one revision to make FIRST:
+
+  CHROME CHANGES PHASE 1. The File System Access API (`showDirectoryPicker`) is
+  in Chrome and Edge and not Safari. It gives real read/write to a folder the
+  user grants, with the browser's own permission prompt as the boundary — which
+  may be a smaller and safer build than the server endpoints Phase 1 assumes,
+  and removes the need for a path-traversal test on a server route. It does NOT
+  give process execution, so the local server is still required for `tsc` and the
+  linter. Re-scope Phase 1 against it before building. OPFS is worth a look for
+  the archive, later.
+
+Phase 1 otherwise unchanged, and item 1 is still THE App.tsx SEAM FIRST.
+
+Also still owed: bundle chunking past Releases, 174 lint findings, PDF support.

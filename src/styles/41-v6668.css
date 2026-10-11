@@ -1,0 +1,117 @@
+/* ══════════════════════════════════════════════════════════════════════════
+   41-v6668.css — v6.6.6.8 changed UI. Tokens only; both themes; reduced motion.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/* ── UI-03 — ONE layer authority. Relative order is the contract:
+   base < workspace header < sticky content < global topbar < topbar popovers
+   < app popovers / artifact permission prompts < modal < critical.
+   RCA: `.topbar` was a grid item with NO z-index, so it formed no stacking
+   context; its children (z-index 1) — incl. the New Models popover — competed
+   directly with workspace sticky headers (z 24) and lost. The topbar is now a
+   real layer above every workspace layer; its popover is on top within it. */
+:root {
+  --layer-base: 0;
+  --layer-workspace-header: 10;
+  --layer-sticky: 20;
+  --layer-topbar: 100;
+  --layer-topbar-popover: 110;
+  --layer-app-popover: 300;
+  --layer-modal: 1000;
+  --layer-critical: 2000;
+}
+.topbar { position: relative; z-index: var(--layer-topbar); }
+.nm-pop { z-index: var(--layer-topbar-popover); }
+.ledger-sticky-nav, .hub-job-sticky { z-index: var(--layer-sticky); }
+.hub-stage-head { z-index: var(--layer-workspace-header); }
+.mc-chip[data-popover-layer="context"] > .mc-pop { z-index: var(--layer-app-popover); }
+.connection-overlay { z-index: var(--layer-modal); }
+
+/* ── UI-01/02 — local nav in the PAGE-HEADER ROW beside the title ─────────
+   backdrop → structural glass → interactive glass → selected. Compact; no slab. */
+.studio-banner:has(> .page-header-nav) { flex: 1 1 auto; display: flex; align-items: center; min-width: 0; }
+.page-header-nav { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px; min-width: 0; padding: 3px;
+  border-radius: 999px; border: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
+  background: color-mix(in srgb, var(--bg-panel) 55%, transparent); }
+.page-header-nav button { font: inherit; font-size: 12px; font-weight: 600; line-height: 1; white-space: nowrap; cursor: pointer;
+  padding: 7px 12px; border-radius: 999px; border: 1px solid transparent; background: transparent; color: var(--text-dim);
+  transition: background .15s ease, color .15s ease, border-color .15s ease; }
+.page-header-nav button:hover { color: var(--text); background: color-mix(in srgb, var(--bg-panel) 80%, transparent); }
+.page-header-nav button:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent); outline-offset: 1px; }
+.page-header-nav button.on { color: var(--text); border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+  background: color-mix(in srgb, var(--accent) 14%, var(--bg-panel)); box-shadow: 0 1px 2px color-mix(in srgb, var(--text) 10%, transparent); }
+@media (prefers-reduced-motion: reduce) { .page-header-nav button { transition: none; } }
+
+/* ── NM-01 — New Models card: bounded regions, nothing escapes ──────────── */
+.nm-card { display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: auto; gap: 5px; min-width: 0; max-width: 100%; overflow: hidden; }
+.nm-card > * { min-width: 0; max-width: 100%; margin: 0; }
+.nm-id b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; word-break: break-word; font-size: 12.5px; }
+.nm-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nm-chips { display: flex; flex-wrap: wrap; gap: 5px; min-width: 0; }
+.nm-chips > * { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nm-facts { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.nm-card .nm-actions, .nm-card .nm-dest { position: relative; z-index: 1; min-width: 0; }
+
+/* ── LB-01 — the plot height comes from the size preference (inline), bounded, no internal scroll ── */
+.ledger-chart-svg[data-chart-size] { min-height: 0; max-height: none; overflow: visible; }
+
+/* ── TB-01..04 — Test Bench owner experience ────────────────────────────── */
+.bench-purpose { display: grid; gap: 8px; padding: 12px 14px; margin-bottom: 12px; border-radius: 14px; border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--bg-panel) 70%, transparent); }
+.bench-purpose p { margin: 0; }
+.bench-input-guide { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 8px; margin: 0; }
+.bench-input-guide dt { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--text-dim); }
+.bench-input-guide dd { margin: 2px 0 0; font-size: 12.5px; }
+.bench-inputs { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
+.bench-addenda { margin: 4px 0; padding-left: 18px; display: grid; gap: 4px; font-size: 12px; }
+.bench-addenda li span { overflow-wrap: anywhere; }
+.bench-addenda li small { margin-left: 6px; color: var(--text-dim); }
+.bench-suites > summary { position: sticky; top: 0; z-index: var(--layer-sticky); background: var(--bg-panel); padding: 4px 0; }
+.bench-suite-list[data-suites-pane] { max-height: min(55vh, 520px); overflow-y: auto; overscroll-behavior: contain; padding-right: 4px; }
+.bench-suite-list[data-suites-pane]:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 60%, transparent); outline-offset: 2px; }
+.bench-run-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 12px; }
+.bench-readiness { list-style: none; display: flex; gap: 10px; margin: 0; padding: 0; font-size: 12.5px; }
+.bench-readiness li[data-ok="no"] { color: var(--red); font-weight: 650; }
+.bench-readiness li[data-ok="yes"] { color: var(--text-dim); }
+.bench-run-blocker { flex-basis: 100%; margin: 0; font-size: 12.5px; font-weight: 600; color: var(--text); }
+
+/* ── AR2 — Runtime II permission card + session panel ───────────────────── */
+.rt-panel { display: grid; gap: 8px; margin: 10px 0; padding: 10px 12px; border-radius: 14px; border: 1px solid var(--border); background: color-mix(in srgb, var(--bg-panel) 80%, transparent); }
+.rt-panel-h { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
+.rt-perm { display: grid; gap: 8px; padding: 12px; border-radius: 14px; z-index: var(--layer-app-popover); position: relative;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border)); background: color-mix(in srgb, var(--accent) 7%, var(--bg-panel)); box-shadow: 0 6px 22px color-mix(in srgb, var(--text) 12%, transparent); }
+.rt-perm-facts { display: grid; gap: 4px; margin: 0; }
+.rt-perm-facts > div { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 8px; }
+.rt-perm-facts dt { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--text-dim); }
+.rt-perm-facts dd { margin: 0; font-size: 12.5px; overflow-wrap: anywhere; }
+.rt-manifest { font-size: 11px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.rt-perm-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+.rt-grants, .rt-receipts { margin: 0; padding-left: 18px; display: grid; gap: 3px; font-size: 12px; }
+.rt-grants li[data-state="revoked"], .rt-grants li[data-state="consumed"] { color: var(--text-dim); }
+.rt-receipts li[data-status="denied"], .rt-receipts li[data-status="failed"], .rt-receipts li[data-status="timed-out"] { color: var(--red); }
+
+/* v6.7 closure — qualification guidance must wrap at rail widths. */
+.nm-rules, .nm-rules p { min-width: 0; overflow-wrap: anywhere; }
+.nm-rules code { white-space: normal; overflow-wrap: anywhere; word-break: break-word; }
+
+/* v6.7.1: a single job action hierarchy and readable Interact children. */
+.owner-contributors { display:flex; flex-wrap:wrap; gap:8px; border:0; padding:0; font-size:11px; }
+.owner-accept-menu { display:flex; flex-wrap:wrap; gap:4px; }
+.owner-decision { position:static; }
+.artifact-viewer-head, .hub-stage-head { position:static; }
+.conv-rail { background:var(--bg); border-bottom:0; }
+.conv-active-header { display:flex; align-items:center; gap:6px; min-width:0; flex-wrap:wrap; }
+.conv-active-header strong { flex:1; min-width:80px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.nav-sibling-title { flex:1; min-width:0; }
+.nav-sibling-label { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.nav-sibling { min-height:30px; padding:4px 8px; border-radius:var(--radius-sm,6px); }
+.agentic-behavior, .hub-ctl-note { min-width:0; overflow-wrap:anywhere; }
+@media (prefers-reduced-motion: reduce) { .artifact-frame, .artifact-boot { transition:none; animation:none; } }
+
+.saved-prompt-list { margin:8px 0 14px; font-size:11px; }
+.saved-prompt-list summary { cursor:pointer; color:var(--text-dim); }
+.saved-prompt-row { display:flex; align-items:center; gap:4px; padding:6px 8px; margin-top:4px; background:var(--bg3); border:1px solid var(--border); border-radius:var(--radius); }
+.saved-prompt-row > div { min-width:0; flex:1; }
+.saved-prompt-row strong, .saved-prompt-row small { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.saved-prompt-row small { color:var(--text-dimmer); }
+
+.app-shell[data-destination="interact"] .topbar { border-bottom:0; background:var(--bg); box-shadow:none; }

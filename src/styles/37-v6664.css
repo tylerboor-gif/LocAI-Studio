@@ -1,0 +1,291 @@
+/* ══════════════════════════════════════════════════════════════════════════
+   37-v6664.css — v6.6.6.4 CHANGED UI FOR THIS RELEASE
+   Design ladder: backdrop → STRUCTURAL GLASS → interactive glass → selected.
+   Tokens only (no raw hex). Glass is the 11-glass.css recipe — translucent
+   `--pane-base` fill, inset top-edge highlight, `--pane-lift` — and NO
+   backdrop-filter (the per-frame budget is already spent; see 11-glass.css).
+   Every rule is legible in both themes because every colour is a token, and
+   every animation stops under prefers-reduced-motion.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/* ── Gate A — ACTIVE WORK IS UNMISTAKABLE ────────────────────────────────────
+   Driven ONLY by `data-task-live` / `.is-live`, which come from the runtime
+   attempt authority (useTaskLiveState). A card never decides for itself that
+   it looks busy. Three parallel requests lift three cards. */
+.hub-flow-node,
+.hub-task {
+  transition: transform 180ms ease, box-shadow 180ms ease, filter 180ms ease, border-color 180ms ease;
+}
+.hub-flow-node.is-live,
+.hub-task.is-live {
+  position: relative;
+  z-index: 3;
+  transform: translateY(-2px) scale(1.035);
+  border-color: color-mix(in srgb, var(--tint, var(--accent)) 72%, var(--border));
+  background: color-mix(in srgb, var(--tint, var(--accent)) 7%, var(--pane-base, var(--bg2)));
+  box-shadow:
+    inset 0 1px 0 var(--pane-edge, transparent),
+    0 0 0 1.5px color-mix(in srgb, var(--tint, var(--accent)) 58%, transparent),
+    0 12px 28px color-mix(in srgb, var(--tint, var(--accent)) 22%, transparent),
+    var(--pane-lift, var(--shadow));
+  animation: hub-task-live 2.2s ease-in-out infinite;
+}
+.hub-flow-node.is-live { box-shadow:
+    inset 3px 0 0 var(--tint, var(--accent)),
+    inset 0 1px 0 var(--pane-edge, transparent),
+    0 0 0 1.5px color-mix(in srgb, var(--tint, var(--accent)) 58%, transparent),
+    0 12px 28px color-mix(in srgb, var(--tint, var(--accent)) 22%, transparent),
+    var(--pane-lift, var(--shadow)); }
+@keyframes hub-task-live {
+  50% { box-shadow:
+    inset 0 1px 0 var(--pane-edge, transparent),
+    0 0 0 3px color-mix(in srgb, var(--tint, var(--accent)) 40%, transparent),
+    0 14px 34px color-mix(in srgb, var(--tint, var(--accent)) 30%, transparent),
+    var(--pane-lift, var(--shadow)); }
+}
+/* The small "live" beacon on a DAG node — a second, shape-based signal so the
+   active state never depends on colour alone. */
+.hub-flow-live {
+  position: absolute; top: 6px; right: 6px;
+  width: 7px; height: 7px; border-radius: 50%;
+  background: var(--tint, var(--accent));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--tint, var(--accent)) 24%, transparent);
+}
+/* Dispatching: selected and about to send — ringed, not lifted, not pulsing. */
+.hub-flow-node.is-dispatching,
+.hub-task.is-dispatching {
+  border-color: color-mix(in srgb, var(--tint, var(--accent)) 55%, var(--border));
+  box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--tint, var(--accent)) 30%, transparent), var(--pane-lift, var(--shadow));
+}
+/* Queued recovery: an owner choice waiting for dispatch. Dashed and amber —
+   it must never read as running. */
+.hub-flow-node.is-queued,
+.hub-task.is-queued {
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--amber) 70%, var(--border));
+}
+/* While anything is live the rest RECEDES — by saturation and lift, never by
+   opacity, so text on a resting card keeps its measured contrast. */
+.hub-flow.has-live .hub-flow-node:not(.is-live):not(.is-dispatching),
+.hub-board-body:has(.hub-task.is-live) .hub-task:not(.is-live):not(.is-dispatching) {
+  filter: saturate(0.55);
+  box-shadow: none;
+}
+.hub-score-est.is-live { color: var(--text); font-weight: 700; }
+
+@media (prefers-reduced-motion: reduce) {
+  .hub-flow-node, .hub-task { transition: none; }
+  .hub-flow-node.is-live, .hub-task.is-live { animation: none; transform: none; }
+}
+.hub-flow-track { padding-block: 6px; }
+
+/* ── Gate E — ROLE MODEL CONTROLS ─────────────────────────────────────────────
+   Sits inside a role card (structural glass). The group is one rung up —
+   interactive glass — and the selected segment is the "selected" rung: filled,
+   bordered and heavier, so selection never depends on colour or a checkmark. */
+.hub-controls {
+  display: grid; gap: 6px; padding: 8px 10px; margin-top: 2px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--pane-base, var(--bg2)) 72%, transparent);
+  border: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
+  box-shadow: inset 0 1px 0 var(--pane-edge, transparent);
+}
+.hub-controls-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.hub-controls-title { font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-dim); }
+.hub-controls-sends { font: 10.5px/1.35 var(--font-mono); color: var(--text-dim); overflow-wrap: anywhere; }
+.hub-ctl-row { display: grid; grid-template-columns: 78px 1fr; align-items: center; gap: 8px; min-width: 0; }
+.hub-ctl-label { font-size: 11px; color: var(--text-dim); }
+.hub-seg {
+  display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 2px; min-width: 0;
+  border-radius: 9px; background: color-mix(in srgb, var(--bg3) 70%, transparent);
+  border: 1px solid var(--border);
+}
+.hub-seg-opt {
+  white-space: nowrap; font: inherit; font-size: 11px; line-height: 1; padding: 5px 8px;
+  border-radius: 7px; border: 1px solid transparent; background: transparent; color: var(--text-dim); cursor: pointer;
+  transition: background var(--transition), color var(--transition), border-color var(--transition);
+}
+.hub-seg-opt:hover:not(:disabled) { color: var(--text); background: var(--accent-bg); }
+.hub-seg-opt.is-on {
+  color: var(--text); font-weight: 650;
+  background: color-mix(in srgb, var(--pane-base, var(--bg)) 96%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--accent) 14%, transparent), inset 0 1px 0 var(--pane-edge, transparent);
+}
+.hub-seg-opt:disabled { opacity: .45; cursor: not-allowed; }
+.hub-seg-opt:focus-visible, .hub-ctl-reset:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.hub-ctl-state {
+  justify-self: start; white-space: nowrap; font-size: 10.5px; padding: 3px 8px; border-radius: 999px;
+  border: 1px solid var(--border); color: var(--text-dim); background: color-mix(in srgb, var(--bg3) 60%, transparent);
+}
+.hub-ctl-state.is-unknown { border-style: dashed; border-color: color-mix(in srgb, var(--amber) 55%, var(--border)); color: var(--text); }
+.hub-ctl-state.is-fixed { color: var(--text); }
+.hub-ctl-temp { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.hub-ctl-temp input[type=range] { flex: 1 1 auto; min-width: 60px; accent-color: var(--accent); }
+.hub-ctl-num { font: 11px var(--font-mono); color: var(--text); min-width: 32px; text-align: right; }
+.hub-ctl-reset { white-space: nowrap; font: inherit; font-size: 10.5px; padding: 3px 7px; border-radius: 7px; border: 1px solid var(--border); background: transparent; color: var(--text-dim); cursor: pointer; }
+.hub-ctl-dropped { list-style: none; margin: 0; padding: 6px 8px; border-radius: 8px; font-size: 10.5px; color: var(--text);
+  background: color-mix(in srgb, var(--amber) 9%, transparent); border: 1px solid color-mix(in srgb, var(--amber) 35%, transparent); }
+.hub-ctl-note { font-size: 10.5px; }
+
+/* ── Gate F — pre-approval reassignments. Structural glass, compact, no slab. */
+.hub-normalizations {
+  display: grid; gap: 4px; padding: 8px 12px; margin: 6px 0; border-radius: 12px; font-size: 11.5px;
+  background: color-mix(in srgb, var(--pane-base, var(--bg2)) 82%, transparent);
+  border: 1px solid color-mix(in srgb, var(--amber) 30%, var(--border));
+  box-shadow: inset 0 1px 0 var(--pane-edge, transparent), var(--pane-lift, var(--shadow));
+}
+.hub-normalizations ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.hub-normalizations li { display: grid; grid-template-columns: minmax(120px, 1fr) minmax(160px, 1.4fr); gap: 2px 10px; align-items: baseline; }
+.hub-normalizations li .hub-fine { grid-column: 1 / -1; }
+.hub-norm-task { font-weight: 600; }
+.hub-norm-move em { font-style: normal; font-family: var(--font-mono); font-size: 10.5px; color: var(--text-dim); }
+
+/* ══ Gate B — MISSION CONTROL COMPOSITION ═══════════════════════════════════
+   Row beside the "Mission Control" heading: identity · state · compact stages,
+   the accepted scoreboard beneath (unchanged). Workspace actions stay fixed
+   top-right DIRECTLY ON THE BACKDROP — interactive-glass groups, no slab. */
+.mc-compose { display: grid; gap: 8px; min-width: 0; }
+.mc-identity { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; }
+.mc-job-title {
+  font: 700 17px/1.2 var(--font-sans); color: var(--text); min-width: 10ch; max-width: 46ch;
+  padding: 3px 7px; margin-left: -7px; border-radius: 8px; border: 1px solid transparent; background: transparent;
+  field-sizing: content;
+}
+.mc-job-title:hover { border-color: var(--border); }
+.mc-job-title:focus-visible { outline: none; border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); background: color-mix(in srgb, var(--pane-base, var(--bg)) 90%, transparent); }
+.mc-where { font-size: 11.5px; color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.mc-stages { margin-left: auto; min-width: 0; max-width: 100%; overflow-x: auto; }
+
+/* The one state chip. Colour is never the only signal: the label says it. */
+.mc-state {
+  display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+  font-size: 11.5px; font-weight: 650; padding: 3px 10px; border-radius: 999px; color: var(--text);
+  --tone: var(--text-dim);
+  border: 1px solid color-mix(in srgb, var(--tone) 55%, var(--border));
+  background: color-mix(in srgb, var(--tone) 10%, color-mix(in srgb, var(--pane-base, var(--bg)) 86%, transparent));
+  box-shadow: inset 0 1px 0 var(--pane-edge, transparent);
+}
+.mc-state.is-live, .mc-state.is-complete { --tone: var(--green); }
+.mc-state.is-planning, .mc-state.is-dispatching, .mc-state.is-awaiting-approval { --tone: var(--accent); }
+.mc-state.is-review-required, .mc-state.is-needs-review, .mc-state.is-queued { --tone: var(--amber); }
+.mc-state.is-blocked { --tone: var(--red); }
+.mc-state.is-queued { border-style: dashed; }
+.mc-state-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--tone); flex: none; }
+.mc-state-dot.is-pulsing { animation: mc-pulse 1.6s ease-in-out infinite; }
+@keyframes mc-pulse { 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--tone) 28%, transparent); } }
+
+/* Compact stages ride the identity row. */
+.hub-stages.is-compact { margin: 0; gap: 2px; flex-wrap: nowrap; }
+.hub-stages.is-compact li { flex: none; padding: 0; background: transparent; border: 0; }
+.hub-stages.is-compact li button {
+  display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; font: inherit; font-size: 10.5px;
+  padding: 3px 8px; border-radius: 999px; border: 1px solid transparent; background: transparent; color: var(--text-dimmer); cursor: pointer;
+}
+.hub-stages.is-compact li.past button { color: var(--text-dim); }
+.hub-stages.is-compact li.now button {
+  color: var(--text); font-weight: 650;
+  background: color-mix(in srgb, var(--accent) 12%, color-mix(in srgb, var(--pane-base, var(--bg)) 90%, transparent));
+  border-color: color-mix(in srgb, var(--accent) 50%, var(--border));
+}
+.hub-stages.is-compact li button:disabled { cursor: default; }
+.hub-stages.is-compact li:not(:last-child)::after { content: '›'; color: var(--text-dimmer); font-size: 11px; margin: 0 1px; }
+.hub-stages.is-compact .hub-stage-n { display: none; }
+
+/* The sticky row: no slab. */
+.hub-job-sticky.hub-actions-bar {
+  background: transparent; border: 0; box-shadow: none; border-radius: 0;
+  padding: 2px 0 8px; margin-bottom: 4px;
+}
+.hub-actions-bar .hub-head { border-bottom: 0; padding: 0; margin: 0; gap: 8px; align-items: flex-start; }
+.hub-actions-bar .hub-tabs,
+.hub-actions-bar .hub-head-r > .btn:not(.btn-primary):not(.btn-danger),
+.mc-approval-summary {
+  background: color-mix(in srgb, var(--pane-base, var(--bg2)) 84%, transparent);
+  border: 1px solid color-mix(in srgb, var(--border) 90%, transparent);
+  box-shadow: inset 0 1px 0 var(--pane-edge, transparent), var(--pane-lift, var(--shadow));
+}
+.hub-actions-bar .hub-head-r { gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.hub-actions-bar .hub-head-r > .btn, .hub-actions-bar .hub-tab { white-space: nowrap; }
+.hub-actions-bar .hub-head-r > .btn-primary, .hub-actions-bar .hub-head-r > .btn-danger { box-shadow: var(--pane-lift, var(--shadow)); }
+.mc-approval-summary { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; font-size: 11.5px; color: var(--text-dim); padding: 5px 10px; border-radius: 999px; }
+.mc-link { font: inherit; font-size: 11.5px; font-weight: 600; color: var(--text); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+
+/* Context chips — where the grey bands were. */
+.mc-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-width: 0; }
+.mc-chip { position: relative; }
+.mc-chip > summary {
+  list-style: none; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; cursor: pointer;
+  font-size: 11.5px; font-weight: 650; color: var(--text); padding: 5px 11px; border-radius: 999px;
+  --tone: var(--text-dim);
+  border: 1px solid color-mix(in srgb, var(--tone) 55%, var(--border));
+  background: color-mix(in srgb, var(--tone) 9%, color-mix(in srgb, var(--pane-base, var(--bg)) 86%, transparent));
+  box-shadow: inset 0 1px 0 var(--pane-edge, transparent), var(--pane-lift, var(--shadow));
+}
+.mc-chip > summary::-webkit-details-marker { display: none; }
+.mc-chip.is-warn > summary, .mc-chip.is-review > summary { --tone: var(--amber); }
+.mc-chip.is-danger > summary { --tone: var(--red); }
+.mc-chip.is-info > summary { --tone: var(--accent); }
+.mc-chip[open] > summary { background: color-mix(in srgb, var(--tone) 16%, color-mix(in srgb, var(--pane-base, var(--bg)) 94%, transparent)); border-color: var(--tone); }
+.mc-chip > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.mc-chip-mark { width: 7px; height: 7px; border-radius: 50%; background: var(--tone); }
+.mc-chip-count { font-size: 10.5px; min-width: 18px; text-align: center; padding: 0 5px; border-radius: 999px; background: color-mix(in srgb, var(--tone) 20%, transparent); }
+.mc-pop {
+  position: absolute; top: calc(100% + 6px); left: 0; z-index: 40;
+  width: min(560px, 88vw); max-height: min(62vh, 560px); overflow: auto;
+  display: grid; gap: 10px; padding: 12px 14px; border-radius: 14px; font-size: 12px; color: var(--text);
+  /* Dense text → the strong tint (legibility floor, 11-glass.css). */
+  background: color-mix(in srgb, var(--pane-base, var(--bg)) var(--pane-tint-strong, 92%), transparent);
+  border: 1px solid var(--border);
+  box-shadow: inset 0 1px 0 var(--pane-edge, transparent), var(--pane-lift, var(--shadow)), var(--shadow-lg);
+}
+.mc-pop-body, .mc-pop-section { display: grid; gap: 6px; }
+.mc-pop-section + .mc-pop-section { border-top: 1px solid var(--border); padding-top: 8px; }
+.mc-pop ul { margin: 0; padding-left: 16px; }
+.mc-pop-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.mc-field { display: grid; gap: 4px; font-size: 11.5px; color: var(--text-dim); }
+.mc-field textarea { font: inherit; font-size: 12px; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg3); color: var(--text); resize: vertical; }
+.mc-list { margin: 0; padding-left: 16px; }
+
+/* Lead card: planning is visible on the card itself, not in a slab. */
+.hub-role-planning { display: inline-flex; align-items: center; gap: 5px; font-size: 10.5px; font-weight: 650; padding: 2px 8px; border-radius: 999px; color: var(--text);
+  border: 1px solid color-mix(in srgb, var(--accent) 50%, var(--border)); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.hub-role-planning .mc-state-dot { --tone: var(--accent); }
+
+@media (prefers-reduced-motion: reduce) { .mc-state-dot.is-pulsing { animation: none; } }
+
+/* ── Gate N — Open preview row in the job's Outputs (interactive glass). */
+.hub-preview-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 8px 10px; border-radius: 12px;
+  background: color-mix(in srgb, var(--pane-base, var(--bg2)) 84%, transparent); border: 1px solid var(--border);
+  box-shadow: inset 0 1px 0 var(--pane-edge, transparent), var(--pane-lift, var(--shadow)); }
+.hub-preview-row .btn { white-space: nowrap; }
+
+/* ══ Gate M — Leaderboard + Published Pricing (Global Ledger) ══════════════ */
+.lb-strength, .lb-gate, .pp-fresh, .pp-status {
+  display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; font-size: 10.5px; font-weight: 650;
+  padding: 2px 8px; border-radius: 999px; --tone: var(--text-dim);
+  border: 1px solid color-mix(in srgb, var(--tone) 55%, var(--border));
+  background: color-mix(in srgb, var(--tone) 10%, transparent); color: var(--text);
+}
+.lb-strength.is-settled, .pp-fresh.is-fresh, .pp-status.is-exact, .lb-gate.is-yes { --tone: var(--green); }
+.lb-strength.is-moderate, .pp-status.is-derived { --tone: var(--accent); }
+.lb-strength.is-provisional, .pp-fresh.is-aging { --tone: var(--amber); }
+.lb-strength.is-none, .pp-fresh.is-unverified, .pp-status.is-unknown { border-style: dashed; }
+.pp-fresh.is-stale, .lb-gate.is-no { --tone: var(--red); }
+.lb-table tr.lb-ineligible td { filter: saturate(0.5); }
+.lb-table tr.lb-ineligible td:first-child b { text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--red) 60%, transparent); }
+.pp-sources { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; margin-bottom: 12px; }
+.pp-source {
+  display: grid; gap: 4px; padding: 10px 12px; border-radius: 12px; min-width: 0;
+  background: color-mix(in srgb, var(--pane-base, var(--bg2)) var(--pane-tint-strong, 90%), transparent);
+  border: 1px solid var(--border);
+  box-shadow: inset 0 1px 0 var(--pane-edge, transparent), var(--pane-lift, var(--shadow));
+}
+.pp-source-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.pp-source a { color: var(--text); text-underline-offset: 2px; }
+.pp-verify { display: flex; gap: 6px; align-items: center; }
+.pp-verify input { flex: 1 1 auto; min-width: 0; font: inherit; font-size: 11px; padding: 4px 7px; border-radius: 7px; border: 1px solid var(--border); background: var(--bg3); color: var(--text); }
+.pp-verify .btn { white-space: nowrap; }
+.pp-units, .pp-changes { margin-top: 12px; display: grid; gap: 6px; }
+.pp-units ul { margin: 0; padding-left: 16px; display: grid; gap: 2px; font-size: 12px; }
+.pp-table { min-width: 860px; }

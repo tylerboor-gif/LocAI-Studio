@@ -1,0 +1,168 @@
+/* ── v6.8.1 §25 — TAI Companion (Test Lab experiment #3) ───────────────────
+   The STAGE is a deep volumetric viewport in both themes: additive bloom only
+   reads on a dark field (the crossover mockup's own finding). Everything AROUND
+   the stage — controls, log, honesty note — is ordinary LocAI chrome built from
+   the shared tokens (--bg2, --border, --text, --text-dim, --accent), so it
+   follows light/dark with the rest of Test Lab. */
+
+.tai-panel { display: grid; gap: 14px; min-width: 0; }
+
+/* Stage */
+.tai-stage-frame {
+  --tai-field: radial-gradient(120% 90% at 50% 42%, #0d1630 0%, #070b18 52%, #04060c 100%);
+  position: relative;
+  height: clamp(340px, 56vh, 640px);
+  border-radius: 18px;
+  overflow: hidden;
+  background: var(--tai-field);
+  border: 1px solid color-mix(in srgb, #4a7cd8 26%, var(--border));
+  box-shadow: inset 0 0 0 1px rgba(120, 160, 255, 0.05), inset 0 -60px 120px rgba(40, 70, 160, 0.12);
+  isolation: isolate;
+}
+@media (prefers-color-scheme: light) {
+  .tai-stage-frame { box-shadow: inset 0 0 0 1px rgba(120, 160, 255, 0.06), 0 12px 40px -18px rgba(20, 30, 70, 0.45); }
+}
+.tai-slot { position: absolute; inset: 0; }
+.tai-host {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  outline: none;
+  touch-action: none;
+  cursor: grab;
+  will-change: transform;
+}
+.tai-host:focus-visible { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--accent) 70%, transparent); border-radius: inherit; }
+.tai-canvas { display: block; width: 100%; height: 100%; }
+.tai-flash { position: absolute; inset: 0; opacity: 0; pointer-events: none; mix-blend-mode: screen; }
+
+/* Readouts on the stage use the stage's own dark-glass language. */
+.tai-hud {
+  position: absolute; top: 12px; right: 12px; z-index: 2;
+  display: flex; gap: 2px; margin: 0; padding: 4px;
+  border-radius: 999px;
+  background: rgba(8, 12, 24, 0.55);
+  border: 1px solid rgba(110, 140, 220, 0.18);
+  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  font-size: 11px; color: rgba(205, 218, 255, 0.72);
+  pointer-events: none;
+}
+.tai-hud div { display: flex; gap: 5px; padding: 2px 9px; }
+.tai-hud dt { color: rgba(160, 178, 225, 0.55); }
+.tai-hud dd { margin: 0; font-variant-numeric: tabular-nums; }
+.tai-tip {
+  position: absolute; z-index: 3; pointer-events: none;
+  display: grid; gap: 2px; padding: 7px 10px;
+  border-radius: 10px;
+  background: rgba(8, 12, 24, 0.88);
+  border: 1px solid rgba(110, 140, 220, 0.3);
+  color: #e6edf9; font-size: 12px; white-space: nowrap;
+}
+.tai-tip small { color: rgba(170, 186, 228, 0.7); font-size: 11px; }
+
+.tai-asleep, .tai-away, .tai-fallback {
+  position: absolute; inset: 0;
+  display: grid; place-content: center; justify-items: center; gap: 12px;
+  padding: 24px; text-align: center;
+  color: rgba(205, 218, 255, 0.78); font-size: 13px;
+}
+.tai-asleep p, .tai-away p, .tai-fallback p { margin: 0; max-width: 46ch; }
+.tai-static { width: min(300px, 60vw); height: auto; }
+
+/* Controls: one compact row of pills, never full-width slabs. */
+.tai-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+.tai-modes, .tai-quality { display: inline-flex; gap: 4px; }
+.tai-pill, .tai-seg {
+  height: 28px; padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--bg2) 72%, transparent);
+  color: var(--text);
+  font: inherit; font-size: 12px; line-height: 1;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease;
+}
+.tai-pill:hover:not(:disabled), .tai-seg:hover { border-color: color-mix(in srgb, var(--accent) 50%, var(--border)); }
+.tai-pill:focus-visible, .tai-seg:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent); outline-offset: 2px; }
+.tai-pill:disabled { opacity: 0.45; cursor: default; }
+.tai-pill-primary { background: var(--accent); border-color: var(--accent); color: var(--accent-contrast, #fff); }
+.tai-quality { padding: 2px; border-radius: 999px; border: 1px solid var(--border); background: color-mix(in srgb, var(--bg2) 55%, transparent); }
+.tai-seg { height: 24px; border-color: transparent; background: transparent; color: var(--text-dim); }
+.tai-seg.on { background: color-mix(in srgb, var(--accent) 16%, transparent); border-color: color-mix(in srgb, var(--accent) 40%, transparent); color: var(--text); }
+.tai-range, .tai-check { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-dim); }
+.tai-range input { width: 132px; accent-color: var(--accent); }
+.tai-check input { accent-color: var(--accent); }
+
+/* Log + rehearsal */
+.tai-columns { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 14px; }
+@media (max-width: 900px) { .tai-columns { grid-template-columns: minmax(0, 1fr); } }
+.tai-reactions, .tai-rehearse {
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--bg2) 55%, transparent);
+  min-width: 0;
+}
+.tai-reactions h3, .tai-rehearse h3 { margin: 0 0 8px; font-size: 13px; font-weight: 600; color: var(--text); }
+.tai-reactions ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.tai-reactions li {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1px 12px;
+  padding: 6px 8px; border-radius: 9px;
+  background: color-mix(in srgb, var(--bg2) 60%, transparent);
+}
+.tai-reactions li[data-reaction-source="rehearsal"] { border-left: 2px solid color-mix(in srgb, var(--amber, #d4a017) 70%, transparent); }
+.tai-reactions li[data-reaction-source="missed"] { border-left: 2px solid color-mix(in srgb, var(--accent) 60%, transparent); }
+.tai-cause { font-size: 12.5px; color: var(--text); overflow-wrap: anywhere; }
+.tai-effect { grid-column: 1; font-size: 11.5px; color: var(--text-dim); }
+.tai-reactions time { grid-row: 1 / span 2; grid-column: 2; align-self: center; font-size: 11px; color: var(--text-dimmer, var(--text-dim)); font-variant-numeric: tabular-nums; }
+.tai-empty, .tai-rehearse p { margin: 0 0 10px; font-size: 12px; color: var(--text-dim); line-height: 1.45; }
+.tai-rehearse-grid { display: flex; flex-wrap: wrap; gap: 6px; }
+.tai-honesty { margin: 0; font-size: 11.5px; line-height: 1.5; color: var(--text-dim); max-width: 88ch; }
+
+/* Expanded: a full-size stage over the workspace. */
+.tai-overlay {
+  position: fixed; inset: 0; z-index: 60;
+  display: grid; padding: clamp(12px, 3vw, 32px);
+  background: rgba(4, 6, 12, 0.5);
+  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+}
+.tai-overlay-frame {
+  position: relative; min-height: 0;
+  border-radius: 22px; overflow: hidden;
+  background: radial-gradient(120% 90% at 50% 45%, #0d1630 0%, #070b18 52%, #04060c 100%);
+  border: 1px solid rgba(110, 140, 220, 0.24);
+  box-shadow: 0 30px 90px -30px rgba(0, 0, 0, 0.7);
+}
+.tai-overlay-bar {
+  position: absolute; top: 14px; left: 16px; right: 14px; z-index: 3;
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  pointer-events: none;
+}
+.tai-overlay-bar > * { pointer-events: auto; }
+.tai-overlay-bar .tai-hud { position: static; margin-left: auto; pointer-events: none; }
+.tai-overlay-title { font-size: 13px; font-weight: 600; letter-spacing: 0.02em; color: rgba(220, 230, 255, 0.85); }
+.tai-overlay .tai-pill { background: rgba(10, 15, 30, 0.7); border-color: rgba(110, 140, 220, 0.3); color: #dfe7fb; }
+
+/* Minimized: a live orb docked in the corner. */
+.tai-dock {
+  position: fixed; right: 22px; bottom: 22px; z-index: 55;
+  display: grid; justify-items: center; gap: 8px;
+}
+.tai-dock-orb {
+  width: 132px; height: 132px; border-radius: 50%; overflow: hidden;
+  background: radial-gradient(circle at 50% 45%, #0f1a38 0%, #060a16 70%);
+  border: 1px solid rgba(110, 140, 220, 0.35);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--bg2) 55%, transparent), 0 14px 40px -12px rgba(30, 60, 160, 0.6);
+}
+.tai-dock-orb .tai-hud, .tai-dock-orb .tai-tip { display: none; }
+.tai-dock-actions { display: flex; gap: 6px; opacity: 0; transform: translateY(-4px); transition: opacity 160ms ease, transform 160ms ease; }
+.tai-dock:hover .tai-dock-actions, .tai-dock:focus-within .tai-dock-actions { opacity: 1; transform: none; }
+@media (hover: none) { .tai-dock-actions { opacity: 1; transform: none; } }
+@media (max-width: 640px) {
+  .tai-dock { right: 12px; bottom: 12px; }
+  .tai-dock-orb { width: 96px; height: 96px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tai-pill, .tai-seg, .tai-dock-actions { transition: none; }
+}

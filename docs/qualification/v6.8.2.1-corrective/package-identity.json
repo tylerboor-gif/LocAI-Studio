@@ -1,0 +1,27 @@
+{
+  "schema": "locai-corrective-candidate-identity-v1",
+  "version": "6.8.2.1",
+  "disposition": "BLOCKED",
+  "promoted": false,
+  "sourceCommit": "9e71d71c871f3693eda356b883c92d59c7132a46",
+  "normalizedSource": {
+    "fileCount": 1395,
+    "sha256": "118a7f333312e538a7ab5d32759d7d70abdad2a957e21a0e7e5a9daa4866139a"
+  },
+  "archiveNormalizedSource": {
+    "fileCount": 1395,
+    "sha256": "118a7f333312e538a7ab5d32759d7d70abdad2a957e21a0e7e5a9daa4866139a"
+  },
+  "cleanRestoreNormalizedSource": {
+    "fileCount": 1395,
+    "sha256": "118a7f333312e538a7ab5d32759d7d70abdad2a957e21a0e7e5a9daa4866139a"
+  },
+  "completeSourceArchive": true,
+  "allImportedPathsPreserved": true,
+  "allArchiveEntryBytesCompared": true,
+  "cleanRestoreVerified": true,
+  "qualificationOutputsExcludedFromSourceIdentity": true,
+  "releasePackageCommandRun": false,
+  "builtAppIncluded": false,
+  "note": "Complete source deliverable per frozen plan. sourceCommit identifies the tested implementation/docs; only excluded qualification metadata follows it. Final archived entry bytes and clean-restore source identity verified before delivery. No release promotion."
+}

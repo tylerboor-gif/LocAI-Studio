@@ -1,0 +1,166 @@
+// ── hubCost.ts (v6.1) — LOGIC-ONLY ESTIMATES ─────────────────────────────────
+// Every paid control in the Hub is labelled with an estimate before it is
+// pressed, and a job carries an estimate that reacts to edits until actuals
+// replace it. This is list-price arithmetic from the pricing tables the app
+// already keeps, plus two assumptions stated here: a turn reads what it is
+// handed (system + task + dependency results + the files it is likely to
+// open, capped) and writes about 1,500 tokens. It is labelled "est." in the
+// UI everywhere it appears. It is never an agent's guess.
+
+import { priceFor, type Rate } from './pricing';
+import { exactTextPrice } from './exactPricing';
+import { MIN_EMPIRICAL_SAMPLES, type CostEstimate, type EmpiricalRange, type RateSnapshot } from './costEstimate';
+import type { Speaker } from './roundtable';
+import { estimateNormalizedUsage, requestPricingSnapshot, type NormalizedRequestUsage } from './requestUsage';
+
+export type { Rate };
+
+
+export function rateFor(provider: Speaker, model: string): { rate: Rate; assumed: boolean } {
+  /* v6.1.2 — the estimator no longer keeps its own table. It had a prefix
+     fallback the chat surfaces did not, so the Hub could estimate a model the
+     spend chip priced at zero. One resolver (utils/pricing), one answer. An
+     unpriced model carries NaN through estimate arithmetic, and `fmtUsd` renders
+     that as rate unknown — unknown must never quietly become zero. */
+  const p = priceFor(provider, model);
+  return { rate: p.rate ?? [Number.NaN, Number.NaN], assumed: p.how !== 'exact' };
+}
+
+/* v6.1.2 — REASONING TOKENS ARE OUTPUT TOKENS.
+   Every current flagship bills its thinking at the output rate, and some of
+   them cannot be told not to think (Grok 4.20, Kimi K3, Claude Fable). An
+   estimate that assumes 1,200 output tokens on a model that reasons for twenty
+   thousand is not conservative, it is wrong — which is how a $0.50 plan turn
+   was quoted at $0.008. These multipliers are rules of thumb, stated as such,
+   and they only ever make an estimate LARGER. */
+export function reasoningFactor(provider: Speaker, model: string): number {
+  if (provider === 'anthropic') return /fable|mythos/.test(model) ? 6 : 4;
+  if (provider === 'kimi') return /k3/.test(model) ? 6 : 2;
+  if (provider === 'gpt') return /gpt-6|gpt-5\.6|codex|^o\d/.test(model) ? 5 : 2;
+  if (provider === 'xai') return /4\.20|4\.6|4\.5/.test(model) ? 5 : 2;
+  return 2;   // Gemini thinks by default on 3.x and does not publish a split.
+}
+
+/** ~4 chars per token, the same rule of thumb the composer's estimate uses. */
+export const tokensOf = (chars: number) => Math.ceil(chars / 4);
+
+export function estimateTurn(provider: Speaker, model: string, inputChars: number, outputTokens = 1500): number {
+  return estimateUsageTurn(provider, model, { textInputTokens: tokensOf(inputChars), textOutputTokens: outputTokens });
+}
+
+/** One estimate path for Hub text and media tasks. API reservation consumes
+ *  the same normalized contract in requestUsage.ts. */
+/** v6.6.6.8 — price normalized usage at an EXPLICIT (already-authorized) text rate. */
+export function estimateUsageTurnAt(rate: Rate, provider: Speaker, model: string, usage: NormalizedRequestUsage): number {
+  const priced = estimateNormalizedUsage(usage, requestPricingSnapshot({ provider, model, textRate: rate }));
+  return priced.usd ?? Number.NaN;
+}
+
+export function estimateUsageTurn(provider: Speaker, model: string, usage: NormalizedRequestUsage): number {
+  const { rate } = rateFor(provider, model);
+  const priced = estimateNormalizedUsage(usage, requestPricingSnapshot({
+    provider, model, textRate: Number.isFinite(rate[0]) && Number.isFinite(rate[1]) ? rate : null,
+  }));
+  return priced.usd ?? Number.NaN;
+}
+
+export interface TaskEstimateInput {
+  provider: Speaker;
+  model: string;
+  /** System prompt + task text + dependency results, chars. */
+  promptChars: number;
+  /** Chars of project files this task is likely to read (capped by caller). */
+  fileChars: number;
+  /** Tool rounds a worker typically spends: each re-sends the prompt. */
+  rounds?: number;
+  /** v6.1.2 — multiplies the assumed output to cover reasoning tokens. */
+  thinkFactor?: number;
+  /** Semantic audio duration for this task only. Encoded bytes are irrelevant. */
+  audioInputSeconds?: number;
+}
+
+/**
+ * v6.6.6.8 EST-02 — the TYPED task estimate. Priority: exact published rate →
+ * known quantities (semantic text, files, output ceiling) → local observed cost
+ * for comparable tasks (≥ MIN_EMPIRICAL_SAMPLES) → explicit partial/unknown
+ * components. No undocumented conversion is invented (audio seconds → tokens
+ * only where the exact contract publishes one).
+ */
+export function estimateTaskTyped(t: TaskEstimateInput & { empirical?: EmpiricalRange | null }): CostEstimate {
+  /* Only an EXACT rate may back a typed estimate: the table's exact hit, or the
+     canonical registry's exact record. A prefix/family match (e.g. Kimi K2.7
+     Highspeed → K2.7 Code) is NOT this id's published rate. */
+  const { rate: tableRate, assumed } = rateFor(t.provider, t.model);
+  const reg = assumed ? exactTextPrice(t.provider === 'gpt' ? 'openai' : t.provider, t.model) : null;
+  const rate: Rate = !assumed ? tableRate : reg ? [reg.input, reg.output] : [Number.NaN, Number.NaN];
+  if (!(Number.isFinite(rate[0]) && Number.isFinite(rate[1]))) {
+    const derived = Number.isFinite(tableRate[0]) ? ` A derived (prefix/family) rate of $${tableRate[0]}/$${tableRate[1]} per MTok exists but is not this id's published rate.` : '';
+    return { kind: 'rate-unknown', reason: `No exact published rate is stored for ${t.model}.${derived}` };
+  }
+  const snap: RateSnapshot = { input: rate[0], output: rate[1], source: assumed ? `registry (${reg?.sourceTable ?? 'exact'})` : 'canonical exact rate' };
+  const rounds = Math.max(1, t.rounds ?? 2);
+  const usage = { textInputTokens: tokensOf((t.promptChars + t.fileChars) * rounds + (rounds - 1) * 2000), outputTokens: Math.round(1500 * rounds * (t.thinkFactor ?? reasoningFactor(t.provider, t.model))) };
+  const textOnly = estimateUsageTurnAt(rate, t.provider, t.model, { textInputTokens: usage.textInputTokens, textOutputTokens: usage.outputTokens });
+  const provenance = ['exact published rate', 'known request quantities (prompt, files, output ceiling)'];
+  const empirical = t.empirical && t.empirical.samples >= MIN_EMPIRICAL_SAMPLES ? t.empirical : undefined;
+  if (empirical) provenance.push(`${empirical.samples} comparable local tasks`);
+  if (t.audioInputSeconds) {
+    const full = estimateUsageTurnAt(rate, t.provider, t.model, { textInputTokens: usage.textInputTokens, textOutputTokens: usage.outputTokens, audioInputSeconds: t.audioInputSeconds });
+    if (Number.isFinite(full)) return { kind: 'exact-estimate', estimatedUsd: full, rate: snap, usage, provenance: [...provenance, 'published audio conversion'], empirical };
+    return { kind: 'partial-estimate', knownUsd: textOnly, unknownComponents: ['audio usage'], rate: snap, usage, provenance, empirical };
+  }
+  return { kind: 'exact-estimate', estimatedUsd: textOnly, rate: snap, usage, provenance, empirical };
+}
+
+export function estimateTask(t: TaskEstimateInput): number {
+  const rounds = Math.max(1, t.rounds ?? 2);
+  // Round 1 reads the prompt + files; later rounds re-send the growing context.
+  const perRound = t.promptChars + t.fileChars;
+  const input = perRound * rounds + (rounds - 1) * 2000;
+  const think = t.thinkFactor ?? reasoningFactor(t.provider, t.model);
+  return estimateUsageTurn(t.provider, t.model, {
+    textInputTokens: tokensOf(input),
+    textOutputTokens: Math.round(1500 * rounds * think),
+    audioInputSeconds: t.audioInputSeconds,
+  });
+}
+
+/* ── v6.4.7 (§13) — ADAPTIVE USD PRECISION, DOWN TO MICROCENT ────────────────
+   The Qwen Hub smoke cost about $0.001, and the low-cost provider strategy will
+   push that further. `n < 0.01 ? toFixed(3) : toFixed(2)` rounded a real charge
+   of $0.0004 to `$0.000` — a spend readout showing zero for money that was
+   actually spent, which is the one thing a ledger may never do.
+
+   ⚠️ DISPLAY ONLY. Receipt math, settlement, stored values, ceilings and
+   pricing are untouched; this decides how a number is written, never what it is.
+
+   Rules:
+     · a true zero may still read `$0.00` — zero is zero;
+     · a NONZERO value never renders as zero. Precision grows until a digit
+       survives, to six decimals;
+     · below that, `<$0.000001` rather than a false zero;
+     · trailing zeros are trimmed so `$0.0010` reads `$0.001`;
+     · a non-finite value stays `rate unknown` — absent is not free. */
+export const USD_MAX_DECIMALS = 6;
+
+export function formatUsd(n: number): string {
+  /* v6.6.6.8 EST-01 — a non-finite number is "not computable", not a verdict on the RATE. */
+  if (!Number.isFinite(n)) return 'not computable';
+  if (n === 0) return '$0.00';
+  const negative = n < 0;
+  const value = Math.abs(n);
+  if (value >= 0.01) return `${negative ? '-' : ''}$${value.toFixed(2)}`;
+  // Grow precision until the value survives rounding.
+  for (let dp = 3; dp <= USD_MAX_DECIMALS; dp += 1) {
+    const rendered = value.toFixed(dp);
+    if (Number(rendered) !== 0) {
+      const trimmed = rendered.replace(/(\.\d*?[1-9])0+$/, '$1').replace(/\.0+$/, '');
+      return `${negative ? '-' : ''}$${trimmed}`;
+    }
+  }
+  // Real, but below what six decimals can show. Say that, do not say zero.
+  return `${negative ? '-' : ''}<$0.000001`;
+}
+
+/** Retained name; every Hub/Squad/Ledger surface already calls this. */
+export const fmtUsd = (n: number) => formatUsd(n);

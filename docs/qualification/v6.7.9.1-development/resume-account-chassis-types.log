@@ -1,0 +1,6 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm.
+
+> locai-studio@6.7.9 typecheck
+> tsc -b --pretty false
+
+src/components/ProviderOperatorWidgets.tsx(12,21): error TS2724: '"../utils/modelDiscovery"' has no exported member named 'subscribeDiscovery'. Did you mean 'subscribeDiscoveries'?

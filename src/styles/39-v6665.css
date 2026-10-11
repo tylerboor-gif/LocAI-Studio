@@ -1,0 +1,53 @@
+/* ══════════════════════════════════════════════════════════════════════════
+   39-v6665.css — v6.6.6.5 changed UI. Same ladder: backdrop → structural glass
+   → interactive glass → selected. Tokens only; both themes; reduced motion.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/* ── Gate D — New Models indicator + popup ───────────────────────────────── */
+.nm-wrap { position: relative; display: inline-flex; }
+.nm-pill { gap: 6px; border-color: color-mix(in srgb, var(--planning, var(--accent)) 55%, var(--border)); }
+.nm-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--planning, var(--accent)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--planning, var(--accent)) 25%, transparent); }
+.nm-count { font-size: 10.5px; font-weight: 700; min-width: 18px; text-align: center; padding: 0 5px; border-radius: 999px; background: color-mix(in srgb, var(--planning, var(--accent)) 18%, transparent); }
+.nm-pop {
+  position: absolute; top: calc(100% + 8px); right: 0; z-index: 60; width: min(440px, 92vw); max-width: calc(100vw - 24px); max-height: min(70vh, 560px); overflow-x: hidden; overflow-y: auto;
+  display: grid; gap: 10px; padding: 12px 14px; border-radius: 14px; color: var(--text);
+  background: color-mix(in srgb, var(--pane-base, var(--bg)) var(--pane-tint-strong, 92%), transparent);
+  border: 1px solid var(--border);
+  box-shadow: inset 0 1px 0 var(--pane-edge, transparent), var(--pane-lift, var(--shadow)), var(--shadow-lg);
+}
+.nm-head { display: grid; gap: 2px; }
+.nm-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.nm-item { display: grid; gap: 6px; padding: 10px 12px; border-radius: 12px; min-width: 0; max-width: 100%;
+  background: color-mix(in srgb, var(--bg2) 72%, transparent); border: 1px solid color-mix(in srgb, var(--border) 90%, transparent); }
+.nm-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 8px; min-width: 0; }
+.nm-model { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.nm-model b { min-width: 0; overflow-wrap: anywhere; }
+.nm-state { flex: none; font-size: 10.5px; font-weight: 650; padding: 2px 8px; border-radius: 999px; border: 1px dashed color-mix(in srgb, var(--amber) 60%, var(--border)); text-transform: capitalize; }
+.nm-state.is-supported { border-style: solid; border-color: color-mix(in srgb, var(--green) 60%, var(--border)); }
+.nm-actions, .nm-dest { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
+.nm-actions .btn, .nm-dest .btn { white-space: nowrap; }
+.nm-actions .btn, .nm-dest .btn { max-width: 100%; white-space: normal; }
+@media (max-width: 520px) { .nm-row { grid-template-columns: minmax(0, 1fr); } .nm-tags { flex-wrap: wrap; } }
+.nm-secondary { color: var(--text-dim); }
+
+/* ── Gate G — Sources & Freshness: one primary action, one secondary link ── */
+.pp-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 2px; }
+.pp-actions .btn { white-space: nowrap; }
+.pp-link { font-size: 11.5px; font-weight: 600; color: var(--text); text-underline-offset: 2px; white-space: nowrap; }
+.pp-recheck { padding: 4px 10px; font-size: 11.5px; }
+.pp-confirm { display: grid; gap: 6px; margin-top: 2px; }
+.pp-confirm input { min-width: 0; width: 100%; font: inherit; font-size: 11.5px; padding: 5px 8px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg3); color: var(--text); }
+.pp-confirm .pp-actions { justify-content: flex-end; }
+
+/* ── Gate H — Lead planning glow is never clipped; drafts use the header row ── */
+.hub-lanes { padding: 8px 14px 14px; }
+.hub-roles { padding: 8px 14px 14px; }
+.hub-teams { overflow: visible; }
+.mc-job-title--static { display: inline-block; padding: 3px 0; }
+
+/* ── Gate J — waveform selection stands out; the rest recedes (visual only) ── */
+.audio-wave-bar { opacity: 0.32; }
+.audio-wave-bar.is-in { fill: var(--green); opacity: 1; }
+.audio-wave-sel { fill: var(--green); opacity: 0.12; stroke: var(--green); stroke-width: 1.5; stroke-opacity: 0.9; }
+.audio-wave-handle { fill: var(--green); opacity: 1; }
+.audio-wave-handle:hover { filter: brightness(1.15); }

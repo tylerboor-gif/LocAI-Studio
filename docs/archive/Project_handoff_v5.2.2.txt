@@ -1,0 +1,223 @@
+LocAI STUDIO - PROJECT HANDOFF - v5.2.2
+=======================================
+Date: 31 Aug 2026
+Previous: v5.2.1 (Gallery scroll). This is the cleanup build: earmarks 9, 4 and
+1, the Gallery write-visibility bug, and Claude's agentic capabilities surfaced.
+
+THE BUG THAT CAME IN MID-PLANNING
+  Ty: "nothing is writing to the gallery currently. All new generations are
+  autosaving, but I don't see their entries in the Gallery."
+
+ROOT CAUSE - A REFRESH KEY THAT HAD STOPPED MOVING
+  Every generation wrote its meta: record correctly. Nothing was ever lost, and
+  a page reload showed the whole archive. What broke was the RELOAD TRIGGER.
+
+  Gallery reloaded on:  refreshKey = archiveVersion * 100000 + history.length
+  `history` is the SESSION list. useStorage caps it at MAX_HISTORY = 50 and
+  restores it from localStorage on boot. Past your fiftieth generation ever,
+  history.length is the constant 50 - permanently. archiveVersion only moves on
+  an import. So the key had not changed in months.
+
+  It did not matter before v5.1.9, because the Gallery was a CONDITIONAL MOUNT:
+  navigating to it remounted it and it re-read the archive from scratch. The
+  keep-alive conversion removed the remount - the same conversion behind the
+  v5.2.1 scroll bug - and with it the only thing refreshing the page.
+
+  Two bugs, one conversion, found a week apart. The class: converting a page to
+  keep-alive removes an implicit refresh that nobody wrote down as a dependency.
+
+FIX - THE WRITE IS THE FACT, NOT A COUNTER DERIVED FROM IT
+  utils/idb.ts gains subscribeArchive() / notifyArchiveChanged(), fired from
+  idbPut on meta: keys and from idbDelete when any key is one. That is the
+  chokepoint every archive writer already goes through - nine call sites across
+  useStorage, stars, archiveExport, MatchThumbnail and the Gallery - so a tenth
+  cannot forget to announce itself. Coalesced at 250ms (a restore writes 4,200
+  records in a loop; nobody wants 4,200 reloads). Scoped to meta: because
+  thumbnails and full-res bytes are written constantly during a generation and
+  would otherwise reload the index mid-stream.
+  Gallery marks itself stale while hidden and reads when next visible.
+
+WHAT ELSE SHIPPED
+
+1. EARMARK 9 - THE WORK LOG (utils/workLog.ts, components/WorkLogPanel.tsx)
+   Every tool this session: asked, allowed, ran, failed, remembered, and each
+   ROUND of a chained turn. In the rail, never in message content - a
+   transcript is replayed and re-billed on every later turn, which is the same
+   reasoning that moved hosted-tool disclosure out of message text in v4.3.8.
+   Session-scoped and in memory: it is a flight recorder, not a second archive.
+   This is the surface the orchestration work will report into.
+
+2. ONE APPROVAL SURFACE (utils/toolApproval.ts)
+   Claude's client tools were gated by window.confirm carrying 400 characters
+   of raw JSON. Same standing rule, much worse surface: no editing, no cost
+   hint, no provider label, a blocking browser modal. The broker keeps the
+   promise the Anthropic round loop awaits and hands the QUESTION to the UI, so
+   Claude now raises the same ToolProposalCard GPT does. The awaiting shape was
+   always the right one - the turn is genuinely paused - only the answer was
+   wrong. cancelAllApprovals on unmount: an unresolved promise inside a round
+   loop is a hung turn, not a cancelled one.
+
+3. CLAUDE'S REASONING SURVIVES A TOOL CALL (utils/anthropic.ts)
+   A REAL BUG, not a feature. The stream loop rebuilt each round's blocks from
+   two accumulators (textAcc, toolJson) and guessed on content_block_stop which
+   to push. That shape cannot represent a thinking block at all and loses block
+   ORDER when kinds interleave - so every signed thinking block was dropped, and
+   Claude re-derived its reasoning after each tool call. You paid for the same
+   thinking twice on every tool-using turn.
+   Rewritten as ONE ORDERED CURSOR. Signatures are preserved (Anthropic verifies
+   them); an unsigned block is omitted rather than sent, because a rejected
+   request loses the whole turn.
+
+4. THE MEMORY TOOL (utils/memoryTool.ts)
+   Anthropic's {type:'memory_20250818'}, backed by IndexedDB. Six commands with
+   the documented return strings - not decorative, the model is trained against
+   those shapes. Path traversal REJECTED rather than normalised: this store
+   shares an IndexedDB with the entire archive, so a path that escapes /memories
+   does not read a file on disk, it deletes your Gallery.
+   ⚠️ POLICY CHANGE, STATED OUT LOUD. Memory auto-runs; it does not raise a
+   card. The API's own system prompt makes Claude list /memories BEFORE every
+   task, so a card per operation would put a modal in front of every single turn
+   and train you to dismiss cards unread. New standing rule 8b: auto-run is
+   permitted only for tools that cannot spend money, cannot reach the archive or
+   the network, and are fully inspectable and erasable. Memory is the first and
+   only case. Every operation is in the work log; the whole store is readable
+   and clearable from the rail.
+
+5. CAPABILITIES SURFACED (ChatConfigPanel, Claude only)
+   Switches: Memory, Parallel tool calls (on by default at the API - the switch
+   only ever sends the opt-out).
+   Explained as PASSIVE, which is the useful part: chaining (a tool result does
+   not end the reply - up to six rounds, each one visible in the work log) and
+   reasoning carried across tools. Someone hunting for a "chaining" toggle is
+   looking for something that should not exist.
+
+6. EARMARK 4 - ROUNDTABLE RAIL (components/RoundtableRail.tsx)
+   THE PANEL IS UNTOUCHED, per Ty. The rail gets per-seat temperature, max
+   tokens and effort, plus a six-item how-to panel (what a roundtable is for,
+   how the builder role turns argument into files, who should hold that seat,
+   what each provider can do alone, how to bound the spend, why a seat came back
+   empty).
+   Every control asks modelCapabilities FIRST and renders disabled-with-reason
+   where a model cannot honour it (C5.6) - a roundtable seats five providers
+   that disagree about all three parameters.
+   The hardcoded constants moved into SEAT_DEFAULTS unchanged: Grok 0.8,
+   everyone else 1, 2,048 tokens each, Kimi alone at high effort. A roundtable
+   saved before this build runs identically.
+   GEMINI'S SEAT WAS BEING SENT NEITHER a temperature nor a token limit while
+   every other seat was. It gets both now.
+   showRail now includes compare-projects. ⚠️ The 272px column is only RESERVED
+   when the rail is pinned (data-rail reads railPinned && showRail), so by
+   default the roundtable keeps every pixel it had yesterday.
+
+7. EARMARK 1 - GALLERY, THE HALF TY ASKED FOR
+   · ensureEmbeddings read the index ONE KEY AT A TIME - thousands of separate
+     IndexedDB transactions plus a JSON.parse of a 384-float array each, before
+     any search could begin. That is the "semantic search doesn't work" report:
+     it sat on "Checking index…" long enough to read as a hang, and it ran again
+     on every Enter. idbGetAll was already in utils/idb.ts; this file had never
+     used it. Same fix in embeddingStats and clearEmbeddings.
+   · TWO SEARCH BOXES, ONE OF THEM INERT. The v4.9 pill bar bound .gal-search to
+     the same `search` state with a bare onChange - no Enter handler (semantic
+     search never ran from the box people actually type in) and no reset
+     (clearing it left semanticOrder set, which REPLACES text matching, so an
+     empty box kept showing eighty cards with no way back). Both boxes now share
+     onSearchChange / onSearchKey.
+   · Thumbnail cleanup and orphan media deliberately NOT done - Ty deprioritised
+     them; his backups are redundant.
+
+8. STRUCK: earmark 7 (xAI Collections API). Decided, not deferred.
+
+THE TWO VERIFICATIONS TY ASKED FOR
+  GEMINI: generateContent is now formally LEGACY - the Interactions API went GA
+  on 22 Jun 2026 and is the documented default. Google states generateContent
+  remains fully supported and will keep receiving mainline models. LocAI is on
+  generateContent and is NOT at risk. The cost of staying is that agentic
+  features (server-side state via previous_interaction_id, typed execution
+  steps, background execution) land on Interactions only. I did not touch the
+  Gemini path mid-build; it is earmark 11.
+  xAI: server-side tools bill PER INVOCATION on top of tokens - web search and X
+  search $5/1K, code execution $5/1K, file attachments $10/1K, collections
+  search $2.50/1K. Remote MCP invocations are NOT charged (tokens only). Verified
+  against docs.x.ai, 30 Aug 2026. costs.ts counts tokens only, so an agentic run
+  under-reports. Earmark 12.
+
+BLAST RADIUS
+  · idbPut/idbDelete now notify on meta: keys. Prefix-checked, coalesced, and
+    the only subscriber today is the Gallery.
+  · The Anthropic stream loop was rewritten in the middle. It is the highest-risk
+    change in this build. Behaviour is identical for a turn with no tools and no
+    thinking; what changed is that thinking blocks are kept and block order is
+    preserved by construction rather than by luck.
+  · SEAT_DEFAULTS reproduce the old hardcoded values exactly, so an untouched
+    roundtable is bit-identical on the wire.
+  · showRail on compare-projects reserves no column unless pinned.
+  · New CSS is one appended file (14-worklog.css), every selector new; the
+    cascade above it is unchanged.
+
+LAUNCH CONTRACT (unchanged, do not steal)
+  npm run dev        = scripts/dev-local.mjs   ComfyUI :8188 then Vite :5173
+  npm run dev:sandbox= hosted preview          0.0.0.0:8080
+  IndexedDB is origin-scoped. 5173 is Ty's Gallery. C10a.5-6.
+
+HOW TO INSTALL
+  cd LocAI-studio_v5.2.2
+  npm ci --ignore-scripts
+  npm run dev
+  Open http://localhost:5173/
+
+VERIFIED
+  npm ci + npm run build (tsc -b && vite build) green at every gate.
+  APP_VERSION === package.json === 5.2.2.
+NOT VERIFIED
+  No browser here, so nothing is visually smoked. The Gallery diagnosis is
+  confirmed by reading (MAX_HISTORY = 50, history restored from localStorage,
+  refreshKey the only reload trigger) rather than by measurement.
+  Your checks, in order:
+    1. Generate anything. It appears in the Gallery without a reload.
+    2. Claude chat -> rail -> switch Memory on. Ask it to remember something,
+       start a new conversation, ask what it remembers. The file is listed in
+       the rail's Memory panel and readable there.
+    3. Ask Claude to generate an image. A CARD appears, not a browser pop-up.
+       Edit an argument, press Run.
+    4. Open the work log. The proposal, the run and any rounds are all there.
+    5. Gallery -> ✦ -> type in the FILTER BAR box -> Enter. It searches by
+       meaning, and clearing the box exits semantic mode.
+    6. Roundtable -> pin the rail. Every seated model has three controls; the
+       ones a model cannot honour are disabled with a sentence saying why.
+    7. Roundtable with the rail UNPINNED: the layout is unchanged from 5.2.1.
+
+FILES
+  NEW  src/utils/workLog.ts, toolApproval.ts, memoryTool.ts
+  NEW  src/components/WorkLogPanel.tsx, RoundtableRail.tsx
+  NEW  src/styles/14-worklog.css (+ manifest line in index.css)
+  src/utils/idb.ts                  archive bus at the write chokepoint
+  src/utils/anthropic.ts            block cursor, thinking, memory, parallel, onRound
+  src/utils/embeddings.ts           batched index scans
+  src/utils/roundtable.ts           SeatParams, SEAT_DEFAULTS, seatParamsFor
+  src/utils/projectChat.ts          persisted roundtable.params
+  src/utils/api.ts                  memory / parallelTools on ChatOptions
+  src/pages/Gallery.tsx             subscribeArchive, one search behaviour
+  src/pages/Chat.tsx                broker cards, work-log entries, flags
+  src/components/ChatConfigPanel.tsx  capability block, rail panels
+  src/components/RoundtableWorkspace.tsx  seat params, rail portal
+  src/components/CrashGuard.tsx     (unchanged this build)
+  src/App.tsx                       approval bridge, memory dispatch, seat params, showRail
+  src/types.ts, package.json        5.2.2
+  src/pages/Releases.tsx            v5.2.2 entry
+  docs/*                            ARCHITECTURE 8a/8b + the counter rule,
+                                    CONTRACTS C9.6-10 + C5.11, CODEMAP three new
+                                    symptoms, HISTORY, START_HERE earmarks
+
+EARMARKS AFTER THIS BUILD
+  1  Gallery second pass - chip overflow >15 collections, pre-v4.9 lightbox
+  2  B6 orphaned files
+  3  B7 bundle / 23MB ONNX wasm
+  5  <IMAGE_n> prompt tokens
+  6  Own-audio voice references
+  8  Cloned voices in reference_audios
+  10 Account key-paste forms
+  11 Gemini Interactions API (NEW - verified, not scheduled)
+  12 xAI tool-invocation billing in costs.ts (NEW - verified)
+  13 Orchestration mode (NEW - Ty's next major; the work log and the approval
+     broker shipped here are its reporting and consent surfaces)
+  7  STRUCK

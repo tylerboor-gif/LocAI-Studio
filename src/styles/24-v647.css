@@ -1,0 +1,91 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   v6.4.7 — one scroll owner, provider accents, Preview and Hub geometry.
+   Last in the manifest.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* ── §4.1 · PROVIDER ACCENTS FOR THE NEW INTERACT SPACES ─────────────────────
+   Mature rails read `--accent` / `--accent-bg` / `--accent-text` /
+   `--accent-contrast`. The v6.4.2 spaces set only `--space-accent`, so shared
+   rail components fell through to the root default and the new rails looked
+   unintegrated. These map the space accent onto the shared names — one
+   projection, no colour literals in rail components. */
+.app-shell[data-space="deepseek"],
+.app-shell[data-space="zai"],
+.app-shell[data-space="alibaba"] {
+  --accent: var(--space-accent);
+  --accent-bg: color-mix(in srgb, var(--space-accent) 16%, transparent);
+  --accent-text: var(--space-accent);
+  --accent-contrast: #ffffff;
+}
+
+/* ── §6.3 · PREVIEW TOOLBAR RESILIENCE ───────────────────────────────────────
+   Close moves to the left beside the title, mac-style, and the action row wraps
+   instead of letting controls slide under an adjacent rail at narrow widths. */
+.preview-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.preview-head .preview-title { order: 1; margin-right: auto; }
+.preview-head .preview-close { order: 0; }
+.preview-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
+.preview-body { overflow: auto; overscroll-behavior: contain; min-height: 0; }
+
+/* ── §6.4 · PREPARED SOURCE ROW GEOMETRY ─────────────────────────────────────
+   `profile · Deep Work · N chunks · local $0` skewed the row when it shared a
+   line with the filename and the actions. Metadata gets its own line so the
+   filename stays readable and the action column stays aligned. */
+.source-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 6px 10px; }
+.source-row-name { min-width: 0; overflow-wrap: anywhere; }
+.source-row-meta {
+  grid-column: 1 / -1;
+  display: flex; flex-wrap: wrap; gap: 4px 10px;
+  font-size: 10px; color: var(--text-dimmer); line-height: 1.5;
+}
+.source-row-actions { display: flex; align-items: center; gap: 6px; flex: none; }
+
+/* ── §9.2 · TASK INSPECTOR IS A COLUMN, NOT AN OVERLAY ───────────────────────
+   It sits to the LEFT of the persistent settings rail and negotiates width with
+   the workspace, rather than assuming one rail width with a magic offset. */
+.mission-control { display: flex; min-width: 0; min-height: 0; }
+.mission-control-main { flex: 1 1 auto; min-width: 0; min-height: 0; }
+.task-inspector-drawer {
+  flex: 0 0 clamp(300px, 28vw, 420px);
+  min-width: 0; min-height: 0;
+  overflow-y: auto; overscroll-behavior: contain;
+  border-left: 1px solid var(--border);
+}
+@media (max-width: 1180px) {
+  .task-inspector-drawer { flex-basis: clamp(260px, 38vw, 340px); }
+}
+
+/* ── §11.1 · RECOMMENDATION ENGINE ELEVATION ─────────────────────────────────
+   One rung up the existing glass ladder; the ranked rows stay lighter inside.
+   No new card language. */
+.recommendation-engine { background: var(--bg-panel-strong, var(--bg2)); box-shadow: var(--lift, 0 10px 30px rgba(0,0,0,.28)); }
+.recommendation-engine .rec-row { background: color-mix(in srgb, var(--bg2) 45%, transparent); }
+
+/* ── §11.2 · MODERN SQUAD FILTER CONTROLS ────────────────────────────────────
+   Native selects/inputs brought into the existing glass-field language.
+   Function and keyboard behaviour unchanged. */
+.squad-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.squad-filters input[type="search"],
+.squad-filters input[type="text"],
+.squad-filters select {
+  font-family: var(--font-sans); font-size: 11px; font-weight: 500; line-height: 1.2;
+  padding: 5px 12px; border-radius: 999px;
+  background: var(--bg3); color: var(--text-dim);
+  border: 1px solid var(--border); max-width: 220px; cursor: pointer;
+}
+.squad-filters input[type="search"] { cursor: text; min-width: 180px; }
+.squad-filters select:hover,
+.squad-filters input:hover { color: var(--text); }
+.squad-filters select:focus-visible,
+.squad-filters input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; color: var(--text); }
+
+/* ── §6.1 · DOCX Original host ───────────────────────────────────────────────
+   Scoped so the rendered document cannot leak styles into the app. The renderer
+   emits its own page chrome; this only bounds and centres it. */
+.docx-original-host { padding: 8px 0 24px; min-height: 0; }
+.docx-original-host .docx-wrapper { background: transparent; padding: 0; }
+.docx-original-host .docx-wrapper > section.docx {
+  margin: 0 auto 16px; box-shadow: var(--lift, 0 6px 20px rgba(0,0,0,.25));
+  background: #ffffff; color: #111111;
+}
+.docx-original-host img { max-width: 100%; height: auto; }

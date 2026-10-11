@@ -1,0 +1,9 @@
+
+══ suite hub-execution — Hub execution / scheduler truth (1 file) ══
+
+━━ tests/hub-execution/durable-ownership.ts ━━
+PASS hub.ownership.atomic_epoch_fencing — production-behavior @ production claimController lease authority → same IndexedDB atomic boundary across independent claim attempts
+
+Hub durable execution ownership: all production assertions passed. $0 — no provider, no network.
+
+Bench suites: all 1 files in 1 suites passed.

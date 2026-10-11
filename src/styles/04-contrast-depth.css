@@ -1,0 +1,369 @@
+/* ════════════════════════════════════════════════════════════════════════════
+   v4.2.1 — GLOBAL CONTRAST + LAYOUT CORRECTIONS
+   These rules stay LAST in the file. Several 4.1.x/4.2 surfaces were written
+   with hardcoded dark values, which is fine until the app is in light mode and
+   a near-black panel lands on a white page with light text on it. Everything
+   below derives from theme tokens instead, so both themes are correct by
+   construction rather than by a second set of overrides.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/* ── the rail was a dark slab in light mode ───────────────────────────────── */
+.srail { background: var(--bg2); border-left: 1px solid var(--border); }
+.app-shell[data-rail="on"] .srail-zone.pinned .srail { background: var(--bg2); }
+.wl-box { background: var(--bg2); border: 1px solid var(--border); }
+.promptdrawer-pop { background: var(--bg2); }
+.wl-thumb { background: var(--bg2); }
+.wl-thumb:hover { border-color: var(--border-hi, var(--accent)); }
+.wl-opt:hover { border-color: var(--border-hi, var(--accent)); }
+.wl-thumb-tag { color: #fff; background: rgba(0,0,0,.55); }
+
+/* ── composer: one control row ────────────────────────────────────────────── */
+.fcb-controls {
+  display: flex; align-items: flex-start; justify-content: space-between;
+  gap: 12px; padding: 6px 8px 8px;
+}
+.fcb-controls-left {
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+  flex: 1; min-width: 0;
+}
+.fcb-controls-right {
+  display: flex; flex-direction: column; align-items: flex-end; gap: 5px;
+  flex-shrink: 0;
+}
+.fcb-cost {
+  font-family: var(--font-mono); font-size: 10px; color: var(--text-dimmer);
+  white-space: nowrap; line-height: 1;
+}
+
+/* ── rail controls: one column, nothing overhanging ───────────────────────── */
+.rail-controls-chips {
+  display: flex; flex-direction: column; align-items: stretch; gap: 7px;
+}
+.rail-controls-chips > * { max-width: 100%; min-width: 0; }
+.rail-controls-chips select,
+.rail-controls-chips input[type="text"] { width: 100%; box-sizing: border-box; }
+/* Chip rows inside the mirror wrap instead of running off the 288px edge. */
+.rail-controls-chips > div { flex-wrap: wrap; }
+
+/* ── rail scrolling: the panel must never clip its own tail ───────────────── */
+.srail-body { overflow-y: auto; overscroll-behavior: contain; }
+
+/* ── gallery: two independent scroll regions ──────────────────────────────── */
+/* The entry grid and the maintenance panel shared one scroll context, so
+   reaching the backup controls meant scrolling past every generation. */
+.gallery-layout { min-height: 0; }
+.gallery-main, .gallery-entries {
+  overflow-y: auto; min-height: 0; overscroll-behavior: contain;
+}
+.gallery-side, .gallery-maintenance {
+  overflow-y: auto; min-height: 0; overscroll-behavior: contain;
+}
+
+/* Two independent scroll regions in the Gallery. Bounded rather than absolute
+   so a short archive still sizes to its content instead of leaving a tall
+   empty well. */
+.gallery-maintenance {
+  max-height: min(46vh, 520px); overflow-y: auto; overscroll-behavior: contain;
+  border: 1px solid var(--border); border-radius: 14px; padding: 4px;
+  background: var(--bg2);
+}
+.gallery-entries {
+  max-height: calc(100vh - 320px); overflow-y: auto; overscroll-behavior: contain;
+  padding-right: 4px;
+}
+
+/* ── welcome: ambient bloom, tinted by the selected provider ──────────────── */
+/* Static radial gradients. Deliberately NOT the animated 140px blur that made
+   the prototype stutter — a gradient falls off softly for free, and nothing
+   here is re-rasterised on a timer. */
+.welcome-launcher { position: relative; }
+.wl-bloom {
+  position: absolute; inset: -10% -20% auto -20%; height: 620px; z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(52% 60% at 50% 0%,
+      color-mix(in srgb, var(--wl-bloom, var(--accent)) 30%, transparent) 0%,
+      transparent 72%),
+    radial-gradient(38% 44% at 16% 26%,
+      color-mix(in srgb, var(--wl-bloom, var(--accent)) 15%, transparent) 0%,
+      transparent 70%),
+    radial-gradient(36% 40% at 86% 20%,
+      color-mix(in srgb, var(--wl-bloom, var(--accent)) 12%, transparent) 0%,
+      transparent 70%);
+  transition: background .5s cubic-bezier(.16,1,.3,1);
+}
+.welcome-launcher > *:not(.wl-bloom) { position: relative; z-index: 1; }
+
+/* ── welcome: archive strip ───────────────────────────────────────────────── */
+.wl-recent-grid { grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 10px; }
+.wl-recent-hint {
+  font-family: var(--font-mono); font-size: 10px; letter-spacing: .08em;
+  color: var(--text-dimmer); margin-left: 10px; text-transform: none; font-weight: 400;
+}
+.wl-gallery-btn {
+  display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
+  padding: 5px 12px; border-radius: 999px; font-size: 12px; font-family: var(--font-sans);
+  border: 1px solid var(--border); background: var(--bg2); color: var(--text-dim);
+  transition: color .16s ease, border-color .16s ease;
+}
+.wl-gallery-btn:hover { color: var(--text); border-color: var(--accent); }
+
+/* ════════════════════════════════════════════════════════════════════════════
+   v4.2.1 — SPACING AND OVERLAP PASS
+   Overlaps in the screenshots came from three habits: fixed elements not
+   accounting for the composer, panels without min-width:0 inside flex parents,
+   and chips sized for a 1200px bar rendered into a 288px rail.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/* The composer floats over the canvas, so the canvas must reserve room for it
+   or the last result sits underneath the bar. */
+.app-shell[data-ui="studio"] .main-content { padding-bottom: 168px; }
+.app-shell[data-welcome="on"] .main-content { padding-bottom: 0; }
+
+/* The rail sits above the composer, not behind it. */
+.srail-zone { z-index: 70; }
+.floating-command-bar { z-index: 60; }
+.promptdrawer-pop { z-index: 90; }
+
+/* Nothing inside a flex row may refuse to shrink — this is what pushes content
+   past an edge and produces the overhang. */
+.fcb-controls-left > *, .srail-body > * { min-width: 0; }
+.rail-controls select, .rail-controls button { max-width: 100%; }
+.rail-controls-chips button, .rail-controls-chips select {
+  font-size: 11.5px; white-space: normal; text-align: left; line-height: 1.35;
+}
+
+/* Long model ids and file names truncate rather than widening their container. */
+.srail-panel select, .srail-panel input { max-width: 100%; box-sizing: border-box; }
+.rail-controls-cost { white-space: normal; line-height: 1.45; }
+
+/* Consistent rhythm between rail sections — they were set in three places with
+   three different paddings. */
+.srail-group, .rail-controls, .srail-panel > * { padding-left: 13px; padding-right: 13px; }
+.srail-panel > * { box-sizing: border-box; }
+.srail-head { position: sticky; top: 0; background: var(--bg2); z-index: 2; }
+
+/* Focus is visible on every interactive surface in the new chrome. */
+.studio-dest:focus-visible, .wl-opt:focus-visible, .wl-go:focus-visible,
+.srail-pin:focus-visible, .promptdrawer-chip:focus-visible, .wl-gallery-btn:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 2px;
+}
+
+/* ── v4.2.2: composer right side ──────────────────────────────────────────── */
+/* Queue badge, cancel and submit share ONE row; only the cost estimate sits
+   beneath. As a column, starting a generation pushed the badge onto its own
+   line and grew the whole bar by a row mid-render. */
+.fcb-controls-actions { display: flex; align-items: center; gap: 8px; }
+.fcb-controls-right { align-items: flex-end; gap: 4px; }
+
+/* ── v4.2.2: gallery scroll regions ───────────────────────────────────────── */
+/* The scroll region contains the grid AND the Load more button. In 4.2.1 the
+   button sat outside the scrolled area, so it drifted off screen exactly when
+   it was needed. */
+.gallery-scroll {
+  max-height: calc(100vh - 300px); overflow-y: auto; overscroll-behavior: contain;
+  padding-right: 6px;
+}
+.gallery-entries { max-height: none; overflow: visible; }
+.gallery-loadmore {
+  display: flex; justify-content: center; padding: 18px 0 6px;
+  position: sticky; bottom: 0;
+  background: linear-gradient(to top, var(--bg) 55%, transparent);
+}
+
+/* ════════════════════════════════════════════════════════════════════════════
+   v4.2.2 — LIGHT, DEPTH AND TYPE
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/* ── bloom: was clipped by its own scroll container ───────────────────────── */
+/* The launcher scrolls, and a scrolling box cannot paint a child that reaches
+   20% past its edge — hence the hard vertical cut. The bloom is fixed to the
+   viewport now, so it has no box to escape from, and it is anchored to the top
+   where the light source actually is. */
+.wl-bloom {
+  position: fixed; inset: 0 0 auto 0; height: min(78vh, 900px);
+  width: 100%; z-index: 0; pointer-events: none;
+  background:
+    radial-gradient(46% 52% at 50% -6%,
+      color-mix(in srgb, var(--wl-bloom, var(--accent)) 34%, transparent) 0%,
+      transparent 68%),
+    radial-gradient(34% 40% at 12% 14%,
+      color-mix(in srgb, var(--wl-bloom, var(--accent)) 16%, transparent) 0%,
+      transparent 66%),
+    radial-gradient(32% 38% at 88% 10%,
+      color-mix(in srgb, var(--wl-bloom, var(--accent)) 13%, transparent) 0%,
+      transparent 66%);
+  transition: background .6s cubic-bezier(.16,1,.3,1);
+  /* Fades out downward so it ends in the page rather than at an edge. */
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 55%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 55%, transparent 100%);
+}
+
+/* ── rail: light touch, not a blackout ────────────────────────────────────── */
+/* The scrim dimmed the WHOLE interface to open a 288px panel — the heaviest
+   possible way to say "a drawer is open". The rail carries its own edge shadow
+   instead, so the page stays readable behind it. */
+.srail-scrim { display: none; }
+.srail {
+  box-shadow: -1px 0 0 var(--border), -12px 0 28px -18px rgba(0,0,0,.55);
+}
+.app-shell[data-rail="on"] .srail-zone.pinned .srail { box-shadow: -1px 0 0 var(--border); }
+
+/* ── rail typography: quieter labels, louder values ───────────────────────── */
+/* The old rail set every label in wide-tracked dimmed mono, which is the least
+   readable combination available and was applied to the MOST content. Labels
+   are now small sans in a legible weight; the mono is reserved for numbers,
+   where a fixed width actually earns something. */
+.srail-title, .srail-group-head, .rail-controls-head {
+  font-family: var(--font-sans);
+  font-size: 11px; font-weight: 600; letter-spacing: .02em;
+  text-transform: none; color: var(--text-dim);
+}
+.srail-head {
+  padding: 13px 14px; border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; gap: 8px;
+}
+.srail-title { font-size: 12.5px; color: var(--text); letter-spacing: -.01em; }
+.srail-group, .rail-controls { padding: 14px; }
+.srail-group-head, .rail-controls-head {
+  margin-bottom: 11px; display: flex; align-items: center; gap: 7px;
+}
+.srail-group-head::before, .rail-controls-head::before {
+  content: ''; width: 3px; height: 11px; border-radius: 2px;
+  background: var(--accent); opacity: .85; flex: none;
+}
+
+/* Spend chips: the number is the point, so it gets the weight. */
+.srail-chip {
+  display: inline-flex; align-items: baseline; gap: 8px;
+  padding: 7px 12px; border-radius: 10px;
+  border: 1px solid var(--border); background: var(--bg3);
+  transition: border-color .16s ease, transform .16s cubic-bezier(.16,1,.3,1);
+}
+.srail-chip:hover { border-color: var(--accent); transform: translateY(-1px); }
+.srail-chip-label { font-size: 11px; color: var(--text-dim); font-weight: 500; }
+.srail-chip-value {
+  font-family: var(--font-mono); font-size: 13px; font-weight: 600; color: var(--text);
+}
+.srail-chip.free { border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+.srail-fine, .srail-empty {
+  font-size: 11.5px; line-height: 1.55; color: var(--text-dim); opacity: .85;
+}
+
+.srail-pin {
+  font-size: 11px; font-weight: 500; padding: 4px 10px; border-radius: 8px;
+  margin-left: auto;
+}
+
+/* ── sidebar hover takes the current provider's accent ────────────────────── */
+/* A neutral grey wash on hover gave no sense of where you were. The accent is
+   already per-space, so the hover state can carry it for free. */
+.app-shell[data-ui="studio"] .nav-item {
+  border-left: 2px solid transparent; border-radius: 8px;
+  transition: background .15s ease, color .15s ease, border-color .15s ease;
+}
+.app-shell[data-ui="studio"] .nav-item:hover {
+  background: color-mix(in srgb, var(--accent) 13%, transparent);
+  border-left-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  color: var(--text);
+}
+.app-shell[data-ui="studio"] .nav-item.active {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  border-left-color: var(--accent);
+  color: var(--text);
+}
+.app-shell[data-ui="studio"] .sidebar-label {
+  font-size: 10px; font-weight: 600; letter-spacing: .06em;
+  color: var(--text-dimmer); text-transform: uppercase;
+}
+
+/* ── interaction polish: things should answer when touched ────────────────── */
+.wl-thumb {
+  transition: transform .26s cubic-bezier(.16,1,.3,1),
+              box-shadow .26s cubic-bezier(.16,1,.3,1),
+              border-color .2s ease;
+}
+.wl-thumb:hover {
+  transform: translateY(-4px) scale(1.012);
+  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+  box-shadow: 0 10px 26px -12px rgba(0,0,0,.5),
+              0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+.wl-thumb::after {
+  content: '↻ again'; position: absolute; inset: auto 0 0 0;
+  padding: 7px 9px; font-size: 10.5px; font-family: var(--font-mono);
+  color: #fff; background: linear-gradient(to top, rgba(0,0,0,.72), transparent);
+  opacity: 0; transition: opacity .2s ease; text-align: left;
+}
+.wl-thumb:hover::after { opacity: 1; }
+
+.wl-opt, .studio-dest, .promptdrawer-chip, .wl-gallery-btn, .wl-exit {
+  transition: background .16s ease, border-color .16s ease,
+              color .16s ease, transform .16s cubic-bezier(.16,1,.3,1);
+}
+.wl-opt:active, .wl-gallery-btn:active, .studio-dest:active { transform: scale(.97); }
+.wl-opt.on { box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent); }
+
+/* The launch button is the one loud thing on the page and should feel it. */
+.wl-go { transition: transform .16s cubic-bezier(.16,1,.3,1), box-shadow .2s ease, filter .16s ease; }
+.wl-go:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 22px -8px color-mix(in srgb, var(--accent) 70%, transparent),
+              inset 0 1px 0 rgba(255,255,255,.22);
+}
+
+/* The rail's grip should read as a handle, not a hairline. */
+.srail-edge-grip { width: 4px; border-radius: 4px; }
+.srail-zone:hover .srail-edge-grip, .srail-zone:focus-within .srail-edge-grip {
+  height: 96px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .wl-thumb, .wl-opt, .studio-dest, .wl-go, .srail-chip { transition: none; }
+  .wl-thumb:hover, .wl-go:hover:not(:disabled) { transform: none; }
+}
+
+/* ════════════════════════════════════════════════════════════════════════════
+   v4.3 — ARCHIVE CARDS, DESCENDERS
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/* B1: text painted through background-clip has no overflow room, so a tight
+   line-height shears the tails off g, y and p. Give the clipped box room. */
+.wl-title, .app-shell[data-ui="studio"] .studio-pagetitle, .studio-pagetitle {
+  line-height: 1.16; padding-bottom: .12em;
+}
+
+/* ── archive card ─────────────────────────────────────────────────────────── */
+.wl-thumb { position: relative; overflow: hidden; display: block; }
+.wl-thumb-empty {
+  position: absolute; inset: 0; display: grid; place-items: center;
+  color: var(--text-dimmer); font-size: 20px;
+}
+.wl-card-meta {
+  position: absolute; inset: 0; display: flex; flex-direction: column;
+  justify-content: flex-end; gap: 6px; padding: 10px;
+  text-align: left; opacity: 0; pointer-events: none;
+  background: linear-gradient(to top,
+    color-mix(in srgb, var(--bg) 94%, transparent) 0%,
+    color-mix(in srgb, var(--bg) 86%, transparent) 55%,
+    color-mix(in srgb, var(--bg) 30%, transparent) 100%);
+  transition: opacity .18s ease;
+}
+.wl-thumb.open .wl-card-meta { opacity: 1; }
+.wl-card-prompt {
+  font-size: 11.5px; line-height: 1.4; color: var(--text);
+  display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.wl-card-facts {
+  display: flex; flex-wrap: wrap; gap: 4px;
+  font-family: var(--font-mono); font-size: 9.5px; color: var(--text-dim);
+}
+.wl-card-facts span {
+  padding: 2px 6px; border-radius: 999px;
+  border: 1px solid var(--border); background: var(--bg2);
+}
+.wl-card-cta {
+  font-size: 10.5px; font-weight: 600; color: var(--accent-text, var(--accent));
+}
+/* The generic hover caption is replaced by the metadata panel. */
+.wl-thumb::after { content: none; }

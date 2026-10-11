@@ -1,0 +1,60 @@
+
+══ suite benchmark-canaries — Benchmark canaries (6 files) ══
+
+━━ tests/benchmark-canaries/behold-svg.ts ━━
+PASS v6666.c.behold_canary — production-behavior @ hub.ts planJob → benchmarkForJob producer checks → runJob verification
+PASS v6666.c.behold_canary_fails_honestly — production-behavior @ hub.ts runJob verification (countRegex 7)
+PASS v6666.c.provenance_bites — production-behavior @ tests/support/canary.ts fetch spy + assertFixtureProvenance
+PASS v6666.c.planned_not_runnable — production-behavior @ data/benchmarks.ts runnableBenchmark / launchableBenchmarks → hub.ts BUILT_IN_JOB_PRESETS
+PASS v6666.c.preset_set — production-behavior @ src/utils/hub.ts BUILT_IN_JOB_PRESETS
+
+v6.6.6.6 Gate C — Behold canary, canonical benchmark contract, preset rationalization: all production assertions passed. $0 — no provider, no network.
+
+━━ tests/benchmark-canaries/chess-owner-path.ts ━━
+PASS recovery.b.sandbox_policy — production-behavior @ interactiveArtifact.ARTIFACT_SANDBOX / CSP (viewer + hidden verifier share them)
+PASS recovery.b.mounted_e2e4_move — production-mount @ composeSrcdoc (production CSP) → real DOM submit → chess.js handler → window.locai → host bridge → stub
+
+v6.6.6.9 final recovery — Chess owner-path canary (real DOM, production sandbox policy): all production assertions passed. $0 — no provider, no network.
+
+━━ tests/benchmark-canaries/chess-vs-grok.ts ━━
+PASS v6668.chess.reference_legal_move — production-behavior @ data/chessArtifact → window.locai → host bridge → schema → utils/chessValidator (oracle)
+PASS v6668.chess.illegal_leaves_board — production-behavior @ reference artifact UX + oracle verdict
+PASS v6668.chess.oracle_not_artifact — production-behavior @ utils/chessValidator is the only oracle (addendum §7)
+PASS v6668.chess.new_revision_fresh — production-behavior @ state per revision + grants per session
+PASS v6668.chess.hub_built_through_stub_bridge — production-behavior+artifact @ benchmark preset → planJob → runJob → interactive-web + runtime-bridge verifier (real port) → finalize (runtimeRequest retained)
+PASS v6668.chess.new_revision_new_manifest — production-behavior @ closing-review repair → finalizeStandaloneInteractiveArtifact re-parses locai.runtime.json for the NEW revision
+PASS v6668.chess.invented_bridge_rejected — production-behavior @ runtimeContract.verifyRuntimeBridge
+
+v6.6.6.8 AR2-08 — Chess vs Grok (reference canary + Hub-built through the stub bridge): all production assertions passed. $0 — no provider, no network.
+
+━━ tests/benchmark-canaries/runtime-verifier-truth.tsx ━━
+Warning: KaTeX doesn't work in quirks mode. Make sure your website has a suitable doctype.
+PASS v671.runtime.used_capability_closure — production-behavior @ runtimeContract.verifyRuntimeBridge
+PASS v67.h.production_runner_success_path — production-behavior+production-callsite @ runtimeContract.verifyRuntimeBridge ← iframeRuntimeRunner (real) in an emulated browser/DOM — evidence: production runner code · emulated browser/DOM
+PASS v67.h.self_test_truth_never_collapses — production-behavior @ runtimeContract.verifyRuntimeBridge ← iframeRuntimeRunner (real) in an emulated browser/DOM
+PASS v67.h.receipt_failure_truth_and_no_secrets — production-behavior @ runtimeContract.verifyRuntimeBridge ← iframeRuntimeRunner (real) in an emulated browser/DOM
+PASS v67.h.runner_unavailable_is_an_environment_fault — production-behavior @ runtimeContract.verifyRuntimeBridge ← iframeRuntimeRunner (real) in an emulated browser/DOM
+PASS v67.h.production_claim_needs_production_runner — production-behavior @ runtimeContract.evidenceBoundaryLabel / setRuntimeSandboxRunner
+PASS v67.h.selfbuild_crew_includes_uiux — production-behavior @ hub.BUILT_IN_JOB_PRESETS selfbuild-locai
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS v67.h.owner_review_only_after_verification_and_says_why — production-mount @ components/HubWorkspace ownerReviewControlsAvailable / OwnerReviewLockedPanel
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS v67.h.worker_report_is_never_silently_truncated — production-mount @ components/HubWorkspace WorkerReportBody
+PASS v67.h.repair_brief_carries_the_specific_reason — production-behavior+production-callsite @ runtimeContract.verifyRuntimeBridge ← iframeRuntimeRunner (real) in an emulated browser/DOM → hubRepair.requestScopedRepair
+PASS v67.h.uiux_role_is_present_and_assignable — production-behavior+production-callsite @ hub.BUILT_IN_JOB_PRESETS / BUILT_IN_ROLE_PRESETS → roleFromPreset → diagnoseHubState
+PASS v67.h.denied_receipt_and_emulated_boundary_are_exported — production-behavior+artifact @ runtimeContract.runtimeEvidenceSummary (emulated real runner) → hubDiagnostics.exportHubDiagnostics
+
+v6.7 Phase H — Runtime-II verifier truth, evidence boundary, crew, owner-action truth: all production assertions passed. $0 — no provider, no network.
+
+━━ tests/benchmark-canaries/tablature.ts ━━
+PASS v6666.c.tablature_canary — production-behavior @ hub.ts planJob (obligation split) → runJob → proof-listen current file → same-file edit
+
+v6.6.6.6 Gate C — $0 Tablature Benchmark canary: all production assertions passed. $0 — no provider, no network.
+
+━━ tests/benchmark-canaries/website.tsx ━━
+PASS v6666.c.website_canary — production-behavior @ data/benchmarks.ts → hub.ts benchmarkPreset → planJob → runJob → finalizeStandaloneInteractiveArtifact
+
+v6.6.6.6 Gate C — $0 Website Benchmark canary: all production assertions passed. $0 — no provider, no network.
+
+Bench suites: all 6 files in 1 suites passed.

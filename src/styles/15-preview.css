@@ -1,0 +1,138 @@
+/* ── v5.5.1 · Preview pane ───────────────────────────────────────────────────
+   A pinned column that opens when a previewable thing is selected. It is a
+   FIXED zone rather than a grid child: `.app-shell` selects its children
+   positionally (nth-child), so a new in-flow column would shift the rail. The
+   main content reserves the space with padding while the pane is open.
+
+   Cascade with the settings rail: the pane sits at `right: var(--rail-w)`, so
+   when the rail's column is reserved (data-rail="on", pinned) both are visible
+   side by side; when the rail is an overlay it slides OVER the pane (z 60 > 55).
+   On narrow windows the pane overlays instead of pushing (no padding). */
+.app-shell { --preview-w: 600px; }
+.preview-zone {
+  /* v6.0 — sits INSIDE the rail's 22px hover strip, so the pane's own close
+     button is never under the strip (Ty: × opened the rail 80% of the time).
+     When the rail is an overlay and opens, the pane BUMPS left by the rail's
+     width in the same easing as the slide-out; both stay visible. With the rail
+     column reserved (pinned), --rail-w already clears it. */
+  position: fixed; top: var(--topbar-h, 52px); right: max(var(--rail-w, 0px), 22px); bottom: 0;
+  width: var(--preview-w); z-index: 55;
+  display: flex; flex-direction: column; min-width: 0;
+  background: var(--bg-panel);
+  border-left: 1px solid var(--border);
+  box-shadow: -18px 0 40px rgba(0,0,0,.35);
+  transform: translateX(0); transition: transform .26s cubic-bezier(.16,1,.3,1), right .26s cubic-bezier(.16,1,.3,1);
+}
+/* v6.1 — scoped to an OPEN preview. The v6.0 rule padded the page whenever the
+   overlay rail opened, preview or not (Ty: "pushes the entire UI"). The pane
+   now only translates; the page is never padded for the rail. */
+.app-shell[data-preview="on"]:not([data-rail="on"])[data-rail-open="on"] .preview-zone { transform: translateX(calc(0px - var(--settings-rail-w, 272px))); }
+.app-shell[data-preview="on"] .main-content { padding-right: calc(var(--preview-w) + 12px); }
+@media (max-width: 1180px) {
+  .app-shell[data-preview="on"] .main-content { padding-right: 0; }
+}
+.preview-grip {
+  position: absolute; left: -4px; top: 0; bottom: 0; width: 8px; cursor: col-resize;
+  z-index: 1;
+}
+.preview-grip:hover, .preview-grip.active { background: color-mix(in srgb, var(--accent, #7c86ff) 35%, transparent); }
+.preview-head {
+  display: flex; align-items: center; gap: 8px; padding: 10px 12px 9px;
+  border-bottom: 1px solid var(--border); flex: none; min-width: 0;
+}
+.preview-kicker {
+  font-family: var(--mono, monospace); font-size: 10px; letter-spacing: .14em;
+  text-transform: uppercase; color: var(--text-dimmer); flex: none;
+}
+.preview-title { font-size: 12.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; }
+.preview-meta { font-size: 10.5px; color: var(--text-dimmer); flex: none; }
+.preview-tools { display: flex; gap: 4px; flex: none; }
+.preview-tools .btn { font-size: 10.5px; padding: 2px 8px; }
+.preview-body { flex: 1; min-height: 0; overflow: auto; padding: 12px 14px 40px; }
+.preview-code {
+  margin: 0; font-family: var(--mono, monospace); font-size: 11.5px; line-height: 1.55;
+  white-space: pre; tab-size: 2; counter-reset: line;
+}
+.preview-code .ln { display: block; }
+.preview-code .ln::before {
+  counter-increment: line; content: counter(line); display: inline-block; width: 3.2em;
+  margin-right: 1em; text-align: right; color: var(--text-dimmer); user-select: none;
+}
+.preview-code .ln.add { background: color-mix(in srgb, #22c55e 14%, transparent); }
+.preview-code .ln.del { background: color-mix(in srgb, #ef4444 14%, transparent); }
+.preview-code .ln.hunk { color: var(--accent, #7c86ff); }
+.preview-img { max-width: 100%; border-radius: 10px; display: block; }
+.preview-unsupported { font-size: 12px; color: var(--text-dim); line-height: 1.5; }
+
+/* ── File card (the handback contract) ──────────────────────────────────── */
+.filecard {
+  display: inline-flex; align-items: center; gap: 9px; margin: 6px 6px 6px 0;
+  padding: 7px 11px 7px 9px; border-radius: 10px; cursor: pointer; max-width: 100%;
+  background: var(--bg3); border: 1px solid var(--border); color: var(--text);
+  text-align: left; font: inherit;
+}
+.filecard:hover { border-color: var(--accent, #7c86ff); }
+.filecard-glyph { font-size: 14px; flex: none; opacity: .85; }
+.filecard-name { font-size: 12px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.filecard-meta { font-size: 10px; color: var(--text-dimmer); }
+
+/* ── v5.5.1 · Quick Ask (topbar) ─────────────────────────────────────────── */
+.quickask { position: relative; }
+.quickask-pill {
+  display: flex; align-items: center; gap: 7px; height: 28px; padding: 0 6px 0 10px;
+  border-radius: 999px; background: var(--bg3); border: 1px solid var(--border); width: min(300px, 26vw);
+  transition: width .2s ease, border-color .2s ease;
+}
+.quickask-pill:focus-within { width: min(420px, 34vw); border-color: var(--accent); }
+.quickask-pill .quickask-input { background: transparent; border: 0; padding: 0; font-size: 12px; min-width: 0; }
+.quickask-pill .quickask-input:focus { outline: none; }
+.quickask-go { border: 0; background: transparent; color: var(--text-dimmer); cursor: pointer; font-size: 12px; padding: 0 4px; }
+.quickask-go:disabled { opacity: .4; cursor: default; }
+.quickask-pop {
+  position: absolute; top: calc(100% + 8px); right: 0; width: min(560px, 92vw); z-index: 70;
+  background: var(--bg-panel-strong); border: 1px solid var(--border); border-radius: 12px;
+  padding: 10px 12px 9px; box-shadow: 0 18px 50px rgba(0,0,0,.45);
+}
+.quickask-input {
+  flex: 1; font: inherit; font-size: 12.5px; padding: 7px 10px; border-radius: 8px;
+  background: var(--bg3); color: var(--text); border: 1px solid var(--border);
+}
+.quickask-foot { display: flex; gap: 8px; align-items: center; margin-top: 6px; font-size: 10.5px; color: var(--text-dimmer); }
+.quickask-answer { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--border); font-size: 12.5px; max-height: 50vh; overflow: auto; }
+.quickask-label { font-family: var(--mono, monospace); font-size: 10px; letter-spacing: .1em; text-transform: uppercase; margin-bottom: 6px; }
+.quickask-label.grounded { color: #3b82f6; }
+.quickask-label.model { color: #f59e0b; }
+.quickask-sources { display: flex; flex-direction: column; gap: 3px; margin-top: 8px; font-size: 11px; }
+.quickask-sources a { color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.quickask-note { margin-top: 8px; font-size: 10px; color: var(--text-dimmer); line-height: 1.45; }
+
+/* v6.1 — download beside a file card */
+.filecard-wrap { display: inline-flex; align-items: stretch; gap: 2px; }
+.filecard-dl { font: inherit; font-size: 12px; padding: 0 8px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg3); color: var(--text-dim); cursor: pointer; }
+.filecard-dl:hover { color: var(--text); }
+
+/* v6.2.1 — inspectable structured and rendered artifacts. */
+.preview-frame { width:100%; min-height:65vh; border:0; background:white; border-radius:10px; }
+.preview-format-note { font-size:11px; color:var(--text-dim); padding:8px 0 12px; }
+.preview-table-wrap { overflow:auto; max-height:70vh; }
+.preview-table-wrap table { border-collapse:collapse; width:100%; font-size:12px; }
+.preview-table-wrap th { position:sticky; top:0; background:var(--bg2); text-align:left; }
+.preview-table-wrap th,.preview-table-wrap td { padding:8px 12px; border-bottom:1px solid var(--border); max-width:320px; overflow-wrap:anywhere; }
+.preview-table-wrap tr:nth-child(even) { background:var(--bg3); }
+.preview-json { margin:6px 0 6px 12px; font-family:var(--font-mono); font-size:12px; }
+.preview-json summary { cursor:pointer; padding:5px; color:var(--accent-text); }
+.preview-json-leaf { margin:4px 0 4px 16px; overflow-wrap:anywhere; }
+
+/* v6.4.6 — shared document modes and Project source preparation. */
+.preview-mode-tabs { display:inline-flex; gap:3px; padding:2px; border:1px solid var(--border); border-radius:999px; }
+.preview-mode-tabs .btn { padding:2px 7px; }.preview-mode-tabs .btn.active { color:var(--text); background:var(--bg3); }
+.preview-structured { max-width:78ch; margin:0 auto; line-height:1.65; }.preview-structured p { white-space:pre-wrap; }
+.preview-structured section[data-page] { border-top:1px solid var(--border); padding-top:10px; margin-top:14px; }
+.preview-block-locator { font:10px var(--mono, monospace); color:var(--text-dimmer); }
+.preview-list-item { padding-left:18px; text-indent:-12px; margin:3px 0; }
+.preview-pdf { width:100%; min-height:70vh; border:0; background:var(--bg2); }
+.src-warning { color:var(--amber); font-size:10px; line-height:1.35; white-space:normal; }
+.src-deep-profile { display:inline-flex; align-items:center; gap:5px; font-size:10.5px; color:var(--text-dim); }
+.src-deep-profile select { font:inherit; background:var(--bg3); color:var(--text); border:1px solid var(--border); border-radius:7px; padding:3px 5px; }
+.src-deep-state { max-width:88px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:9.5px; color:var(--text-dimmer); }
+.preview-search { display:inline-flex; align-items:center; gap:4px; }.preview-search input { width:130px; font:11px var(--font-sans, sans-serif); padding:3px 7px; border:1px solid var(--border); border-radius:999px; background:var(--bg3); color:var(--text); }.preview-search span { font:10px var(--mono, monospace); color:var(--text-dimmer); }

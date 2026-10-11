@@ -1,0 +1,16 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm.
+
+> locai-studio@6.4.7 test:v6441
+> node scripts/run-v6441-tests.mjs
+
+PASS new-provider Generate controls use the stable composer portal, not an external publish loop
+PASS all four production routes resolve and mount their intended shared page
+PASS Generate, Interact, and Accounts keep independent topbar providers
+PASS neutral Connections navigation cannot overwrite Account provider memory
+PASS one physical rail width drives overlay, pinned rail, and reserved track
+PASS a route with no rail does not leave a pinned overlay above the center canvas
+PASS new-provider Account surfaces own the full remaining vertical area
+PASS the one sidebar marker follows row center and the shared gutter
+PASS Quick Ask is centered by the topbar with no inherited in-flow nudge
+PASS v6.4.4 provider logic and visible shell contracts remain intact
+v6.4.4.1 recovery contracts: 10/10 reported ($0).

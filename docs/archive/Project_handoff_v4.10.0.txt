@@ -1,0 +1,212 @@
+LocAI STUDIO - PROJECT HANDOFF - v4.10.0
+=========================================
+Date: 24 Aug 2026
+Previous: v4.9.2
+Theme: the Reference Builder. A named, reusable cast for Reference -> Video -
+images, roles, voices - built once, reused every time.
+
+FULL PACKAGE. npm ci --ignore-scripts && npm run build && npm run dev
+Windows: npm run dev:win  (see docs/README_WINDOWS.txt, unchanged this build)
+Gate: npm run build (tsc -b && vite build). Green as shipped.
+
+WHAT SHIPPED
+------------
+
+THE CENTRAL DECISION: a Reference IS a Collection, not a new object.
+CollectionDef (utils/collections.ts) gained an optional `reference` block.
+Chips already show references, drag-reorder already works, "rebuild an
+existing reference" is just opening the same collection in the Builder again.
+No second chip system, no second store, no ref: IDB prefix.
+
+LOCAL BY DEFAULT. Reference-to-video is a cloud call either way - the images
+reach xAI's servers regardless. The choice was never local-vs-cloud, only
+transient-vs-persistent. Default behavior is IDENTICAL to pre-v4.10: images
+downscaled to 1280px long edge, sent as base64 with EVERY generation, nothing
+persists server-side. A per-reference toggle ("Keep uploaded copies on xAI"),
+OFF by default, switches to upload-once/file_id-reuse for people who
+regenerate the same cast repeatedly. Turning it back off deletes the uploaded
+copies after one confirmation - "off" means off, not "off going forward."
+
+THE BUILDER PRODUCES BOTH a data object (what gets sent) and a visible
+artifact (a contact sheet, composited on canvas, ZERO network calls). The
+sheet auto-saves to the Gallery as a normal entry, becomes the reference's
+chip thumbnail, and gets REPLACED (not duplicated) on every rebuild. It
+renders at whatever aspect the reference actually last generated at - added a
+real aspect selector to Reference -> Video specifically to make this true,
+since the page never had one before and Ty's requirement had literally no
+code path to be satisfied without it.
+
+VOICES: fetched from GET /v1/tts/voices, never hardcoded. 28 built-in voices
+with one-line blurbs (Ty's copy), custom/cloned voices merged in if present.
+Up to 3 per reference, gated by model (1.0 supports none). Preview plays a
+tongue-twister ("Hi! I'm Orion. ... Betty bought a bit of better butter.")
+through one reused <audio> element. Also available as an OPTIONAL slot on
+Text -> Video and Image -> Video (xAI space only, 1.5 only, default NONE) -
+with reference_audios OMITTED from the request body entirely when empty,
+never sent as [], verified byte-for-byte against a mocked server, not just
+typechecked.
+
+BOTH MODELS SUPPORTED per Ty's own probe (both grok-imagine-video and
+grok-imagine-video-1.5 accept reference_images). Per-model limits corrected:
+1.5 -> 7 images/3 voices/15s/720p, 1.0 -> 3 images/0 voices/15s/720p. The
+PRIOR api.ts comment claiming "1.0 only, 3 images max" had stood unverified
+for the entire life of the feature - see LocAI_HISTORY.md's corrections
+ledger.
+
+PROMPT HELPER uses PLAIN LANGUAGE ("the subject from reference 1"), not
+<IMAGE_n> tokens. Ty proved plain language works with a real generation;
+xAI's own docs disagree with themselves on whether tokens are 0- or 1-based.
+Video generations are expensive to guess with, so the proven path was used
+and the token question is left open in the docs as a documented-but-unused
+future option.
+
+FILES TAB is now the viewer for what was CHOSEN to upload - attribution
+(which reference uses each file), a summary bar, orphan detection. It was
+confirmed (grep) that uploadFile() had exactly ONE caller anywhere in this
+app before v4.10 - meaning the page was effectively always empty for a
+typical user - so "empty and self-explaining by default" was the right
+design, not an assumption.
+
+GALLERY: a built reference's chip gets a small "diamond" badge and an "Open
+in Builder" hover action (navigates with the collection focused). A
+"References" filter shows entries used AS a reference image (not sheets -
+those get their own Mode option, since reference-sheet is a real
+GenerationMode now). Deliberately did NOT embed the contact sheet as the
+chip's own thumbnail (the swatch is 11px - a face conveys nothing at that
+size); the badge carries the signal, the sheet is one click away as a normal
+card.
+
+WALL-LEVEL CURSOR SHEEN: the same cursor-lit hover effect Gallery cards
+already had now persists across the gaps BETWEEN cards too, not just on
+hover of a card. Pure CSS/transform, no React state, no network cost.
+
+ROOT-CAUSED, NOT PATCHED: THE CHIP-ORDER BUG
+----------------------------------------------
+Reported after v4.9.2: dragging a collection chip to reorder it in the
+Gallery never reached the reference/collection drawers on generative tabs.
+
+Root cause: CollectionDef was declared INDEPENDENTLY FOUR TIMES -
+Gallery.tsx, CollectionPicker.tsx, ReferencePicker.tsx, and (found only while
+wiring the new feature, unconnected to the reported bug) a fourth copy in
+chatArchive.ts. Two of the three UI-facing copies had never learned that
+`order` existed and kept sorting by createdAt. Nothing threw. Nothing logged.
+Three call sites compiled cleanly against three slightly different beliefs
+about the same type, for an entire version.
+
+Fixed at the root: utils/collections.ts is now the ONLY declaration.
+Everything - Gallery, both pickers, chatArchive.ts, and the new Reference
+Builder - imports from there. Verified: `grep -rn "interface CollectionDef"
+src/` returns exactly one hit.
+
+BUGS FOUND AND FIXED DURING INTEGRATION (not before shipping - while wiring
+pieces together, which is exactly when this class of bug surfaces)
+--------------------------------------------------------------------
+1. referenceSpec.validateForGeneration blocked missing-entry/missing-file but
+   NOT "not-uploaded" - a reference with uploads turned on but never actually
+   Built (no file_id yet) would have passed validation with nothing to send.
+   Fixed; message points back to the Builder.
+2. contactSheet.saveSheetToArchive trusted addEntry's RETURN VALUE as the new
+   entry's id. The real App.tsx addEntryFiled returns void (HistoryEntry
+   requires the id up front, every real caller already knows it). Would have
+   silently broken "rebuild replaces the sheet" on the FIRST build, handing
+   back undefined. Fixed: returns the id it already assigned.
+3. The Gallery's deep-link focus resolver (Welcome -> open an entry) did not
+   know about the new "References" filter - a stale filter could have
+   permanently hidden a Welcome-linked entry with no recovery. Added to the
+   existing filter-clearing list.
+
+FILES CHANGED (19: 6 new, 13 modified) - verified by diff against v4.9.2
+--------------------------------------------------------------------------
+  NEW  src/utils/collections.ts       the single CollectionDef + ReferenceSpec
+       src/utils/referenceSpec.ts     limits, member status, upload lifecycle,
+                                      validateForGeneration
+       src/utils/xaiVoices.ts         roster, blurbs, preview
+       src/utils/contactSheet.ts      canvas sheet render + archive write
+       src/components/VoiceSlot.tsx   shared chip+popover voice picker
+       src/pages/ReferenceBuilder.tsx the Builder page itself
+       src/App.tsx                    routing, rail wiring, redo restoration
+       src/components/CollectionPicker.tsx   adopts the shared CollectionDef
+       src/components/ReferencePicker.tsx    adopts the shared CollectionDef
+       src/index.css                  wall-level cursor sheen
+       src/nav.ts                     Reference Builder sidebar entry
+       src/pages/Files.tsx            attribution, summary, explainer/empty
+       src/pages/Gallery.tsx          chip badge/action, References filter
+       src/pages/ImageToVideo.tsx     optional voice slot
+       src/pages/ReferenceToVideo.tsx model choice, aspect, reference picker,
+                                      redo restoration
+       src/pages/TextToVideo.tsx      optional voice slot
+       src/types.ts                   HistoryEntry.referenceCollectionId /
+                                      voiceIds (additive); reference-sheet mode
+       src/utils/api.ts               referenceToVideo v2, voice support on
+                                      t2v/i2v (trailing optional params)
+       src/utils/chatArchive.ts       adopts the shared CollectionDef (a
+                                      FOURTH independent copy, found not sought)
+
+ARCHITECTURE NOTES FOR THE NEXT SESSION
+-----------------------------------------
+* utils/collections.ts is THE type. If you ever see a second
+  `interface CollectionDef`, that is the bug from this build happening again.
+* utils/referenceSpec.ts's validateForGeneration is the ONE gate. Every
+  surface that offers Generate with a reference selected must call it and
+  show its `reason` verbatim - never re-derive the check locally.
+* reference_audios omit-when-empty (not sent as []) appears in THREE
+  functions in api.ts. This is the line most likely to get "tidied" into a
+  regression by someone who doesn't know an absent key and an empty array
+  are different to the API.
+* Found but NOT fixed (out of scope, logged as an earmark): FIVE independent
+  dataUri-to-bytes conversion implementations exist across the codebase
+  (archiveExport.ts, comfy.ts, download.ts, gemini.ts x2, and now a 6th
+  private copy in referenceSpec.ts following the same convention). Same drift
+  pattern as CollectionDef. A real consolidation, its own build.
+* Also earmarked: xAI's Collections API exists and was deliberately NOT used
+  - a server-side collection is the opposite of the local-first posture this
+  feature was built around. Revisit only if cross-machine reference sharing
+  becomes a real ask.
+* Custom (cloned) voice ids are merged into the picker (the account's
+  /v1/custom-voices endpoint works, confirmed empty, cap 30) but whether
+  reference_audios ACCEPTS a cloned voice_id is untested.
+
+SMOKE LIST (compiled and hand-verified against a mocked server for every
+request-body claim; NOT smoked in a real browser)
+--------------------------------------------------------------------------
+ 1. Build a reference from an existing collection: pick images, set roles,
+    pick a voice, preview it, Build. Contact sheet appears in the Gallery;
+    chip gets a diamond badge.
+ 2. Rebuild the same reference. Sheet count in the Gallery does NOT increase.
+ 3. Reference -> Video: select the built reference. Member chips shown with
+    ordinals; clicking one inserts plain-language phrasing into the prompt.
+ 4. Reference -> Video: switch to "Ad-hoc files" (the default). Confirm it
+    behaves exactly as it did in v4.9.2 - drop files, generate, done.
+ 5. Text -> Video, model 1.5, no voice touched: generate. Open dev tools,
+    confirm the request body has no reference_audios key at all.
+ 6. Text -> Video: pick a voice, preview it (should actually play audio),
+    generate. Switch model away from 1.5 first and confirm the voice
+    selection visibly clears.
+ 7. Files tab, fresh account or no reference ever toggled to upload: empty,
+    with the explanation, not "No files yet."
+ 8. Turn ONE reference's "Keep uploaded copies" on, Build. Files tab shows
+    exactly its images, attributed by name. Turn it back off: confirm
+    prompt, then the files disappear from the tab.
+ 9. Gallery: drag a chip to reorder. Open a generative tab's reference/
+    collection picker - order matches. Reload - still matches.
+10. Gallery: turn on the References filter pill (only visible if you have
+    at least one built reference) - shows only entries used as references.
+11. Move the cursor through the gaps between Gallery cards (not over a card)
+    - the glow should still follow, not just when hovering an actual card.
+12. Welcome -> open an old entry that happens to be hidden by an active
+    Gallery filter - lands on it correctly (this exercises the fix in bug #3
+    above).
+
+STILL OPEN
+----------
+* Chips overflow horizontally above ~15 collections (wrap today).
+* Entry lightbox is still the pre-v4.9 detail overlay.
+* B6 orphaned files still deferred (pages/Projects.tsx, RepairImage.tsx,
+  CardMarquee.tsx, ImageOptions.tsx, ModelSelector.tsx, imageCapabilities.ts).
+* B7 bundle splitting - more relevant now, the Builder lives in that chunk too.
+* Roundtable settings -> rail.
+* <IMAGE_n> prompt tokens - documented, unverified, unused. See earmark 5 in
+  LocAI_START_HERE.md if this is ever revisited.
+* Own-audio voice references - trusted-partner-only on xAI's side, not built.
+* The dataUri-to-bytes duplication (5-6 copies) and the xAI Collections API -
+  both earmarked above, neither touched this build.

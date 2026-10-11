@@ -1,0 +1,32 @@
+[
+  {
+    "path": "tests/mounted-ui/workspace-recovery.tsx",
+    "exitCode": 0,
+    "durationMs": 1817
+  },
+  {
+    "path": "tests/mounted-ui/mission-control-composition.tsx",
+    "exitCode": 0,
+    "durationMs": 1781
+  },
+  {
+    "path": "tests/recovery-review/cost-aware-failover.ts",
+    "exitCode": 0,
+    "durationMs": 2770
+  },
+  {
+    "path": "tests/bench-integrity/owner-plan-authority.ts",
+    "exitCode": 0,
+    "durationMs": 204
+  },
+  {
+    "path": "tests/bench-integrity/plan-intent.ts",
+    "exitCode": 0,
+    "durationMs": 181
+  },
+  {
+    "path": "tests/bench-integrity/reissue-flow.ts",
+    "exitCode": 0,
+    "durationMs": 830
+  }
+]

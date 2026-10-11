@@ -1,0 +1,17 @@
+
+══ suite mounted-ui — Mounted UI behavior (1 file) ══
+
+━━ tests/mounted-ui/v6821-roundtable-kimi-web.tsx ━━
+Warning: KaTeX doesn't work in quirks mode. Make sure your website has a suitable doctype.
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+FAIL v6821c2.kimi_web_withheld_cache_write_replay — v6821.roundtable.unknown_spend_separation, v6821.roundtable.multi_seat_execution_recovery, v6821.roundtable.end_to_end_bench: Kimi K3 receipt: 0
+FAIL v6821c2.refusal_classification — v6821.roundtable.unknown_spend_separation: a budget refusal is not an auth failure
++ actual - expected
+
++ 'credential-required'
+- 'cost-uncertainty'
+
+
+v6.8.2.1 corrective-2 · Kimi Web-withheld + cache-write live-failure replay · $0: 2 production assertions failed.
+
+Bench suites: FAILED tests/mounted-ui/v6821-roundtable-kimi-web.tsx

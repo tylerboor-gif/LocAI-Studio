@@ -1,0 +1,4 @@
+PASS built application: Setup journal is unreadable
+PASS built application: automatic recreation is blocked
+PASS built application: resource-attach
+PASS built application: checkpoint read failed

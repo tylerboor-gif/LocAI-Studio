@@ -1,0 +1,29 @@
+LocAI STUDIO — PROJECT HANDOFF — v4.8.3.3
+Final Compare chat/generate composer + rail polish on 4.8.3.2.
+
+COMPARE CHAT / GENERATE
+-----------------------
+1. Chip row: helper text until user touches the settings rail; then
+   justified CSS grid chips (xAI | GPT | Gemini+Kimi) replace the helper.
+   No pre-loaded chips sitting in the helper slot.
+
+2. Drawer row: PromptDrawer left; "Ask all N the same question — ⌘/Ctrl + Enter"
+   right (was wrongly showing the models/temperature helper here).
+
+3. Rail: provider cards with accent left border (xAI / GPT / Gemini / Kimi)
+   for models and for tools. ToolsSection accepts label={null} so we do not
+   stack four bare "Tools" headers. MCP stays a single session toggle.
+
+4. Generate modes: same helper→chips contract; footer helper is the prompt
+   affordance, not the model-size line.
+
+BUILD: npx vite build clean
+RUN: cd LocAI-studio_v4.8.3.3 && npm ci --ignore-scripts && npm run dev
+
+SMOKE
+-----
+- Compare chat: open page → chip row is helper only
+- Change model in rail → chips appear, three columns justified
+- Footer right text is "Ask all … question", not models/temperature
+- Rail: xAI tools / GPT tools / Gemini tools cards, not TOOLS×4
+- Generate t2i: same helper→chips behavior

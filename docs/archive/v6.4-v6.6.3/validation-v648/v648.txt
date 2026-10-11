@@ -1,0 +1,19 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm.
+
+> locai-studio@6.4.7 test:v648
+> node scripts/run-v648-tests.mjs
+
+PASS A: single Generate scroll authority and measured composer clearance
+PASS B: original PDF bytes render locally with page selection and lifecycle cleanup
+PASS C: persisted preparation validates fresh, stale and absent states
+PASS D: Interact, Roundtable and Hub model defaults resolve identically
+PASS E: lenses use profiles, eligible search and explicit Builder authority
+PASS F: candidate artifact precedes acceptance and retains durable lineage
+PASS F: verification failure refuses acceptance; rejection stays explicit
+PASS F: lifecycle, conditional blocked, persistent new draft, one ceiling authority
+PASS G: model failure is scoped to connection and old in-flight failures are ignored
+PASS G: one Kimi seed after declaration; outcome-only ranking is preserved
+PASS G: new outcomes publish immediately; abandoned is not a model failure
+PASS H: requested navigation cleanup and both version routes
+PASS precision: topbar formatter and ledger preserve zero, microspend and unknown
+v6.4.8 deterministic gates: 13 passed, 0 failed. Computed browser geometry and owner provider success are NOT proven by these tests.

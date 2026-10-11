@@ -1,0 +1,1571 @@
+{
+  "runId": "bench_mupqm9o1",
+  "runAddressed": true,
+  "version": "6.7.1",
+  "baseline": "LocAI-studio_v6_7_0.zip",
+  "candidate": "LocAI-studio_v6.7.1 (v6.7.1)",
+  "buildPlan": "V6_7_1_CHANGELOG.md",
+  "generatedAt": "2026-10-01T16:17:23.569Z",
+  "profile": "core-qualification",
+  "qualificationLevel": "checkpoint",
+  "inputs": [
+    {
+      "role": "baseline",
+      "label": "LocAI-studio_v6_7_0.zip",
+      "bytes": 16636925,
+      "sha256": "d7eb17870273d5091626e83e28e4adf01b4f07d17c7772c5af13fbed00768d50",
+      "source": "/workspace/LocAI-studio_v6_7_0.zip",
+      "present": true,
+      "identityBasis": "archive-bytes"
+    },
+    {
+      "role": "candidate",
+      "label": "LocAI-studio_v6.7.1 (v6.7.1)",
+      "bytes": 0,
+      "sha256": "ce3ee4d184a1678762ee7ebc59600592825001096d1aa8138c11db9834324a00",
+      "source": "/workspace/LocAI-studio_v6.7.1",
+      "present": true,
+      "isDirectory": true,
+      "declaredVersion": "6.7.1",
+      "identityBasis": "tree-fingerprint",
+      "fileCount": 1145
+    },
+    {
+      "role": "build-plan",
+      "label": "V6_7_1_CHANGELOG.md",
+      "bytes": 5127,
+      "sha256": "f6e939e36f8ec545a07a40761ddeb1fcb415fa17e1902278941365ca260e604a",
+      "source": "/workspace/LocAI-studio_v6.7.1/docs/V6_7_1_CHANGELOG.md",
+      "present": true,
+      "identityBasis": "archive-bytes"
+    },
+    {
+      "role": "build-plan-addendum",
+      "label": "LocAI_v6_7_1_COST_RUNTIME_INTERACT_HARDENING_BUILD_PLAN_2026-10-01.md",
+      "bytes": 67830,
+      "sha256": "7783241a396bcb466dad34650cd5b3f6725f769e0610ab6ccf7cd59aa898c721",
+      "source": "/workspace/LocAI-studio_v6.7.1/docs/build-contract/LocAI_v6_7_1_COST_RUNTIME_INTERACT_HARDENING_BUILD_PLAN_2026-10-01.md",
+      "present": true,
+      "identityBasis": "archive-bytes"
+    }
+  ],
+  "planCoverage": {
+    "authority": {
+      "label": "V6_7_1_CHANGELOG.md",
+      "sha256": "f6e939e36f8ec545a07a40761ddeb1fcb415fa17e1902278941365ca260e604a",
+      "claimManifestSha256": "76d5cc6eb126c3bf507b3a8b9e42dc4de2cafaf2ac282765c4c970adab8e817b",
+      "parserVersion": "locai-plan-claim-parser-1",
+      "release": "6.7.1"
+    },
+    "accounted": 9,
+    "deferred": 0,
+    "total": 10,
+    "unaccounted": [
+      "artifact.package (plan line 39) — the plan requires production-behavior for this claim and no passed assertion emitted it."
+    ],
+    "claims": [
+      {
+        "id": "spend.openai_settlement",
+        "planLine": 27,
+        "required": true,
+        "requiredEvidence": [
+          "production-behavior",
+          "wire-request"
+        ],
+        "emittedEvidence": [
+          "wire-request",
+          "production-behavior",
+          "production-callsite"
+        ],
+        "assertions": [
+          {
+            "id": "recovery.e1.complete_all_fields",
+            "passed": true,
+            "claimId": "spend.openai_settlement",
+            "evidenceKind": "wire-request",
+            "sourceRef": "api.sendChatViaResponses settlement (fresh + cached + output)",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "recovery.e1.interrupted_is_settled",
+            "passed": true,
+            "claimId": "spend.openai_settlement",
+            "evidenceKind": "wire-request",
+            "sourceRef": "api.sendChatViaResponses catch → settleInferenceResponse + onDone (estimated)",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "recovery.e1.interrupted_after_usage_uses_usage",
+            "passed": true,
+            "claimId": "spend.openai_settlement",
+            "evidenceKind": "wire-request",
+            "sourceRef": "api.sendChatViaResponses catch (usage already reported)",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "v671.billing.cache_write_is_separate",
+            "passed": true,
+            "claimId": "spend.openai_settlement",
+            "evidenceKind": "wire-request",
+            "sourceRef": "sendChatMessage → Responses usage → exactCostUsd / trace",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "v671.billing.cache_write_is_separate",
+            "passed": true,
+            "claimId": "spend.openai_settlement",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "sendChatMessage → Responses usage → exactCostUsd / trace",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "v671.billing.bound_before_dispatch",
+            "passed": true,
+            "claimId": "spend.openai_settlement",
+            "evidenceKind": "production-callsite",
+            "sourceRef": "billingEnvelope → inferenceFetch atomic reservation",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "v671.billing.bound_before_dispatch",
+            "passed": true,
+            "claimId": "spend.openai_settlement",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "billingEnvelope → inferenceFetch atomic reservation",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "v671.cache.stable_tools_and_identity",
+            "passed": true,
+            "claimId": "spend.openai_settlement",
+            "evidenceKind": "wire-request",
+            "sourceRef": "api → promptCache / exact model configuration",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "v671.cache.stable_tools_and_identity",
+            "passed": true,
+            "claimId": "spend.openai_settlement",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "api → promptCache / exact model configuration",
+            "caseId": "suite:provider-wire"
+          }
+        ],
+        "caseIds": [
+          "suite:provider-wire"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "models.frontier_exact",
+        "planLine": 30,
+        "required": true,
+        "requiredEvidence": [
+          "production-behavior"
+        ],
+        "emittedEvidence": [
+          "production-behavior",
+          "production-callsite"
+        ],
+        "assertions": [
+          {
+            "id": "v6665.b.roster_and_provenance",
+            "passed": true,
+            "claimId": "models.frontier_exact",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "src/utils/hubModelContract.ts ← exactModelContracts",
+            "caseId": "suite:exact-models"
+          },
+          {
+            "id": "v6665.b.opus_5_5",
+            "passed": true,
+            "claimId": "models.frontier_exact",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "src/utils/modelCapabilities.ts opus-5-5 + anthropic.ts",
+            "caseId": "suite:exact-models"
+          },
+          {
+            "id": "v6665.b.gpt6_sol_luna",
+            "passed": true,
+            "claimId": "models.frontier_exact",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "src/utils/modelCapabilities.ts gpt-6-(sol|luna) + openai.ts",
+            "caseId": "suite:exact-models"
+          },
+          {
+            "id": "v6665.b.grok_4_7",
+            "passed": true,
+            "claimId": "models.frontier_exact",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "src/utils/modelCapabilities.ts grok-4.7 + types.ts",
+            "caseId": "suite:exact-models"
+          },
+          {
+            "id": "v6665.b.change_record",
+            "passed": true,
+            "claimId": "models.frontier_exact",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "src/data/priceChangeLog.ts",
+            "caseId": "suite:exact-models"
+          },
+          {
+            "id": "v671.sol61.exact_contract_and_admission",
+            "passed": true,
+            "claimId": "models.frontier_exact",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "exactModelContracts → capabilities, pricing, discovery, Hub and default selection",
+            "caseId": "suite:exact-models"
+          },
+          {
+            "id": "v671.sol61.exact_contract_and_admission",
+            "passed": true,
+            "claimId": "models.frontier_exact",
+            "evidenceKind": "production-callsite",
+            "sourceRef": "exactModelContracts → capabilities, pricing, discovery, Hub and default selection",
+            "caseId": "suite:exact-models"
+          }
+        ],
+        "caseIds": [
+          "suite:exact-models"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "runtime.verify.selftest_truth",
+        "planLine": 33,
+        "required": true,
+        "requiredEvidence": [
+          "production-behavior"
+        ],
+        "emittedEvidence": [
+          "production-behavior"
+        ],
+        "assertions": [
+          {
+            "id": "v671.runtime.used_capability_closure",
+            "passed": true,
+            "claimId": "runtime.verify.selftest_truth",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "runtimeContract.verifyRuntimeBridge",
+            "caseId": "suite:benchmark-canaries"
+          }
+        ],
+        "caseIds": [
+          "suite:benchmark-canaries"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "hub.owner_decision",
+        "planLine": 36,
+        "required": true,
+        "requiredEvidence": [
+          "production-behavior",
+          "production-mount"
+        ],
+        "emittedEvidence": [
+          "production-behavior",
+          "production-mount"
+        ],
+        "assertions": [
+          {
+            "id": "recovery.a.waits_for_owner_standalone_state",
+            "passed": true,
+            "claimId": "hub.owner_decision",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "runJob awaitsOwnerDecision + setArtifactState (Standalone store)",
+            "caseId": "suite:recovery-review"
+          },
+          {
+            "id": "recovery.a.accept_zero_review",
+            "passed": true,
+            "claimId": "hub.owner_decision",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "hub.ownerAccept",
+            "caseId": "suite:recovery-review"
+          },
+          {
+            "id": "recovery.a.accept_with_one_review",
+            "passed": true,
+            "claimId": "hub.owner_decision",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "hub.ownerAcceptWithReview",
+            "caseId": "suite:recovery-review"
+          },
+          {
+            "id": "recovery.a.reject_attribution",
+            "passed": true,
+            "claimId": "hub.owner_decision",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "hub.ownerReject (disposition ≠ attribution; only model attribution is a competence signal)",
+            "caseId": "suite:recovery-review"
+          },
+          {
+            "id": "recovery.a.revise_neutral",
+            "passed": true,
+            "claimId": "hub.owner_decision",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "hub.ownerRevise → queueClosingReviewRepair(owner) → runJob → owner review again",
+            "caseId": "suite:recovery-review"
+          },
+          {
+            "id": "recovery.a.needs_review_actionable",
+            "passed": true,
+            "claimId": "hub.owner_decision",
+            "evidenceKind": "production-mount",
+            "sourceRef": "HubWorkspace OwnerDecisionPanel",
+            "caseId": "suite:recovery-review"
+          }
+        ],
+        "caseIds": [
+          "suite:recovery-review"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "artifact.package",
+        "planLine": 39,
+        "required": true,
+        "requiredEvidence": [
+          "production-behavior",
+          "artifact"
+        ],
+        "emittedEvidence": [
+          "artifact"
+        ],
+        "assertions": [
+          {
+            "id": "artifact.export.pinned_bytes_and_safe_metadata",
+            "passed": true,
+            "claimId": "artifact.package",
+            "evidenceKind": "artifact",
+            "sourceRef": "artifactPackage → loadArtifactSnapshot → createZip",
+            "caseId": "suite:artifact-runtime"
+          },
+          {
+            "id": "artifact.export.pinned_bytes_and_safe_metadata",
+            "passed": true,
+            "claimId": "artifact.package",
+            "evidenceKind": "artifact",
+            "sourceRef": "artifactPackage → loadArtifactSnapshot → createZip",
+            "caseId": "suite:artifact-runtime"
+          }
+        ],
+        "caseIds": [
+          "suite:artifact-runtime"
+        ],
+        "verdict": "UNPROVEN",
+        "reasons": [
+          "the plan requires production-behavior for this claim and no passed assertion emitted it."
+        ]
+      },
+      {
+        "id": "artifact.runtime_website_preview",
+        "planLine": 42,
+        "required": true,
+        "requiredEvidence": [
+          "production-mount",
+          "production-behavior"
+        ],
+        "emittedEvidence": [
+          "production-behavior",
+          "production-mount",
+          "helper-unit"
+        ],
+        "assertions": [
+          {
+            "id": "v6664.n.hub_built_revision",
+            "passed": true,
+            "claimId": "artifact.runtime_website_preview",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "src/utils/hub.ts runJob → finalizeStandaloneInteractiveArtifact → pinArtifactSnapshot",
+            "caseId": "suite:artifact-runtime"
+          },
+          {
+            "id": "v6664.n.new_revision_no_bleed",
+            "passed": true,
+            "claimId": "artifact.runtime_website_preview",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "src/utils/hub.ts finalizeStandaloneInteractiveArtifact revision rule + snapshots",
+            "caseId": "suite:artifact-runtime"
+          },
+          {
+            "id": "v6664.n.state_persist_isolate",
+            "passed": true,
+            "claimId": "artifact.runtime_website_preview",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "src/utils/artifactRuntimeState.ts handleArtifactStateRequest ← minted manifest",
+            "caseId": "suite:artifact-runtime"
+          },
+          {
+            "id": "v6664.n.viewer_sandbox_pinned",
+            "passed": true,
+            "claimId": "artifact.runtime_website_preview",
+            "evidenceKind": "production-mount",
+            "sourceRef": "src/components/ArtifactViewer.tsx job owner → pinned srcdoc + sandbox",
+            "caseId": "suite:artifact-runtime"
+          },
+          {
+            "id": "v6664.n.open_preview_mount",
+            "passed": true,
+            "claimId": "artifact.runtime_website_preview",
+            "evidenceKind": "production-mount",
+            "sourceRef": "src/components/HubWorkspace.tsx JobOutputs data-open-preview → ArtifactViewer",
+            "caseId": "suite:artifact-runtime"
+          },
+          {
+            "id": "v6664.n.project_owner",
+            "passed": true,
+            "claimId": "artifact.runtime_website_preview",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "src/utils/hub.ts finalizeTaskArtifacts (Project owner) vs Standalone owner",
+            "caseId": "suite:artifact-runtime"
+          },
+          {
+            "id": "v6664.n.owner_smoke_preset",
+            "passed": true,
+            "claimId": "artifact.runtime_website_preview",
+            "evidenceKind": "helper-unit",
+            "mechanism": "helper",
+            "sourceRef": "src/utils/hub.ts BUILT_IN_JOB_PRESETS runtime-ii-website",
+            "caseId": "suite:artifact-runtime"
+          }
+        ],
+        "caseIds": [
+          "suite:artifact-runtime"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "interact.navigation",
+        "planLine": 45,
+        "required": true,
+        "requiredEvidence": [
+          "production-mount",
+          "production-behavior"
+        ],
+        "emittedEvidence": [
+          "production-mount",
+          "production-behavior"
+        ],
+        "assertions": [
+          {
+            "id": "nav.meaningful_count_and_header_actions",
+            "passed": true,
+            "claimId": "interact.navigation",
+            "evidenceKind": "production-mount",
+            "sourceRef": "conversationStore → ConversationNavSiblings / ConversationRail",
+            "caseId": "suite:mounted-ui"
+          },
+          {
+            "id": "nav.meaningful_count_and_header_actions",
+            "passed": true,
+            "claimId": "interact.navigation",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "conversationStore → ConversationNavSiblings / ConversationRail",
+            "caseId": "suite:mounted-ui"
+          }
+        ],
+        "caseIds": [
+          "suite:mounted-ui"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "gemini.interactions.builtin_tools",
+        "planLine": 48,
+        "required": true,
+        "requiredEvidence": [
+          "wire-request"
+        ],
+        "emittedEvidence": [
+          "wire-request",
+          "production-callsite"
+        ],
+        "assertions": [
+          {
+            "id": "v67.engine.builtin_tool_shapes",
+            "passed": true,
+            "claimId": "gemini.interactions.builtin_tools",
+            "evidenceKind": "wire-request",
+            "sourceRef": "utils/geminiInteractionsEngine.runInteractions",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "v67.engine.builtin_tool_shapes",
+            "passed": true,
+            "claimId": "gemini.interactions.builtin_tools",
+            "evidenceKind": "production-callsite",
+            "sourceRef": "utils/geminiInteractionsEngine.runInteractions",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "v67.engine.stream_server_tool_google_search",
+            "passed": true,
+            "claimId": "gemini.interactions.builtin_tools",
+            "evidenceKind": "wire-request",
+            "sourceRef": "utils/geminiInteractionsEngine.runInteractions → InteractionStreamAssembler",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "v67.engine.stream_server_tool_google_search",
+            "passed": true,
+            "claimId": "gemini.interactions.builtin_tools",
+            "evidenceKind": "production-callsite",
+            "sourceRef": "utils/geminiInteractionsEngine.runInteractions → InteractionStreamAssembler",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "v67.engine.stream_server_tool_code_execution",
+            "passed": true,
+            "claimId": "gemini.interactions.builtin_tools",
+            "evidenceKind": "wire-request",
+            "sourceRef": "utils/geminiInteractionsEngine.runInteractions → InteractionStreamAssembler",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "v67.engine.stream_server_tool_code_execution",
+            "passed": true,
+            "claimId": "gemini.interactions.builtin_tools",
+            "evidenceKind": "production-callsite",
+            "sourceRef": "utils/geminiInteractionsEngine.runInteractions → InteractionStreamAssembler",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "v67.engine.stream_server_tool_url_context",
+            "passed": true,
+            "claimId": "gemini.interactions.builtin_tools",
+            "evidenceKind": "wire-request",
+            "sourceRef": "utils/geminiInteractionsEngine.runInteractions → InteractionStreamAssembler",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "v67.engine.stream_server_tool_url_context",
+            "passed": true,
+            "claimId": "gemini.interactions.builtin_tools",
+            "evidenceKind": "production-callsite",
+            "sourceRef": "utils/geminiInteractionsEngine.runInteractions → InteractionStreamAssembler",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "v67.engine.stream_server_tool_file_search",
+            "passed": true,
+            "claimId": "gemini.interactions.builtin_tools",
+            "evidenceKind": "wire-request",
+            "sourceRef": "utils/geminiInteractionsEngine.runInteractions → InteractionStreamAssembler",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "v67.engine.stream_server_tool_file_search",
+            "passed": true,
+            "claimId": "gemini.interactions.builtin_tools",
+            "evidenceKind": "production-callsite",
+            "sourceRef": "utils/geminiInteractionsEngine.runInteractions → InteractionStreamAssembler",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "v67.engine.stream_search_plus_function_mixed",
+            "passed": true,
+            "claimId": "gemini.interactions.builtin_tools",
+            "evidenceKind": "wire-request",
+            "sourceRef": "utils/geminiInteractionsEngine.runInteractions",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "v67.engine.stream_search_plus_function_mixed",
+            "passed": true,
+            "claimId": "gemini.interactions.builtin_tools",
+            "evidenceKind": "production-callsite",
+            "sourceRef": "utils/geminiInteractionsEngine.runInteractions",
+            "caseId": "suite:provider-wire"
+          }
+        ],
+        "caseIds": [
+          "suite:provider-wire"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "parity.exact_contracts",
+        "planLine": 51,
+        "required": true,
+        "requiredEvidence": [
+          "production-behavior"
+        ],
+        "emittedEvidence": [
+          "production-mount",
+          "production-behavior"
+        ],
+        "assertions": [
+          {
+            "id": "parity.gemini_thinking_and_sonnet_lowest_mounted",
+            "passed": true,
+            "claimId": "parity.exact_contracts",
+            "evidenceKind": "production-mount",
+            "sourceRef": "RoleModelControls / RoundtableRail → modelConfiguration",
+            "caseId": "suite:surface-parity"
+          },
+          {
+            "id": "parity.gemini_thinking_and_sonnet_lowest_mounted",
+            "passed": true,
+            "claimId": "parity.exact_contracts",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "RoleModelControls / RoundtableRail → modelConfiguration",
+            "caseId": "suite:surface-parity"
+          },
+          {
+            "id": "v6666.p.price_tables_agree",
+            "passed": true,
+            "claimId": "parity.exact_contracts",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "pricing.rateOrNull / openai.openaiCachedInputRate / anthropic.claudeCacheReadMultiplier / types.CHAT_MODELS vs data/exactModelContracts",
+            "caseId": "suite:surface-parity"
+          },
+          {
+            "id": "v6666.p.hub_contract_agrees",
+            "passed": true,
+            "claimId": "parity.exact_contracts",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "hubModelContract vs data/exactModelContracts",
+            "caseId": "suite:surface-parity"
+          },
+          {
+            "id": "v6666.p.roster_surfaces",
+            "passed": true,
+            "claimId": "parity.exact_contracts",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "hubRoster.modelRoster",
+            "caseId": "suite:surface-parity"
+          }
+        ],
+        "caseIds": [
+          "suite:surface-parity"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "gemini.model.thinking_level",
+        "planLine": 54,
+        "required": true,
+        "requiredEvidence": [
+          "production-mount",
+          "wire-request"
+        ],
+        "emittedEvidence": [
+          "production-behavior",
+          "wire-request",
+          "production-callsite",
+          "production-mount"
+        ],
+        "assertions": [
+          {
+            "id": "v67.authority.matrix_matches_official_table",
+            "passed": true,
+            "claimId": "gemini.model.thinking_level",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "utils/modelCapabilities.effortFor / resolveGeminiGeneration",
+            "caseId": "suite:exact-models"
+          },
+          {
+            "id": "v67.authority.levels_are_per_model_and_explicit_only",
+            "passed": true,
+            "claimId": "gemini.model.thinking_level",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "utils/modelCapabilities.effortFor / resolveGeminiGeneration",
+            "caseId": "suite:exact-models"
+          },
+          {
+            "id": "v67.authority.legacy_wire_thinking_level",
+            "passed": true,
+            "claimId": "gemini.model.thinking_level",
+            "evidenceKind": "wire-request",
+            "sourceRef": "utils/gemini.geminiGenerate → generationConfig.thinkingConfig",
+            "caseId": "suite:exact-models"
+          },
+          {
+            "id": "v67.authority.legacy_wire_thinking_level",
+            "passed": true,
+            "claimId": "gemini.model.thinking_level",
+            "evidenceKind": "production-callsite",
+            "sourceRef": "utils/gemini.geminiGenerate → generationConfig.thinkingConfig",
+            "caseId": "suite:exact-models"
+          },
+          {
+            "id": "v67.authority.same_gate_on_interactions_wire",
+            "passed": true,
+            "claimId": "gemini.model.thinking_level",
+            "evidenceKind": "wire-request",
+            "sourceRef": "utils/geminiInteractionsEngine.buildInteractionsBody → resolveGeminiGeneration",
+            "caseId": "suite:exact-models"
+          },
+          {
+            "id": "v67.authority.same_gate_on_interactions_wire",
+            "passed": true,
+            "claimId": "gemini.model.thinking_level",
+            "evidenceKind": "production-callsite",
+            "sourceRef": "utils/geminiInteractionsEngine.buildInteractionsBody → resolveGeminiGeneration",
+            "caseId": "suite:exact-models"
+          },
+          {
+            "id": "v67.authority.rail_consumes_authority",
+            "passed": true,
+            "claimId": "gemini.model.thinking_level",
+            "evidenceKind": "production-mount",
+            "sourceRef": "components/GeminiChatConfigPanel → modelCapabilities.effortFor / temperatureFor",
+            "caseId": "suite:exact-models"
+          },
+          {
+            "id": "v67.authority.rail_consumes_authority",
+            "passed": true,
+            "claimId": "gemini.model.thinking_level",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "components/GeminiChatConfigPanel → modelCapabilities.effortFor / temperatureFor",
+            "caseId": "suite:exact-models"
+          },
+          {
+            "id": "v67.imageui.thinking_control_only_where_profile_allows",
+            "passed": true,
+            "claimId": "gemini.model.thinking_level",
+            "evidenceKind": "production-mount",
+            "sourceRef": "pages/GeminiImage ← modelCapabilities.effortFor / hubRoster.modelSelectable",
+            "caseId": "suite:surface-parity"
+          },
+          {
+            "id": "v67.imageui.thinking_control_only_where_profile_allows",
+            "passed": true,
+            "claimId": "gemini.model.thinking_level",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "pages/GeminiImage ← modelCapabilities.effortFor / hubRoster.modelSelectable",
+            "caseId": "suite:surface-parity"
+          },
+          {
+            "id": "v67.imageui.thinking_control_only_where_profile_allows",
+            "passed": true,
+            "claimId": "gemini.model.thinking_level",
+            "evidenceKind": "wire-request",
+            "sourceRef": "pages/GeminiImage ← modelCapabilities.effortFor / hubRoster.modelSelectable",
+            "caseId": "suite:surface-parity"
+          }
+        ],
+        "caseIds": [
+          "suite:exact-models",
+          "suite:surface-parity"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      }
+    ],
+    "integrity": [
+      "Required claim `interact.navigation` (plan line 45) is declared by no bench case at all. Nothing in this run was capable of proving it."
+    ]
+  },
+  "claims": [
+    {
+      "id": "suite:hub-execution",
+      "title": "Hub execution / scheduler truth — Parallel attempts, live burn, handoff, scheduler honesty",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm test (scripts/run-suites.mjs --release current)",
+          "detail": "Single full command; suite hub-execution executed. Full log: /workspace/LocAI-v671-final-tests.log"
+        },
+        {
+          "kind": "command",
+          "ref": "suite:hub-execution",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "suite:planner-routing",
+      "title": "Planner / capability routing — Plan normalization, capability gates, decisioning, causal repair routing",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm test (scripts/run-suites.mjs --release current)",
+          "detail": "Single full command; suite planner-routing executed. Full log: /workspace/LocAI-v671-final-tests.log"
+        },
+        {
+          "kind": "command",
+          "ref": "suite:planner-routing",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "suite:provider-wire",
+      "title": "Provider wire contracts — Exact outbound request shapes: auth, headers, body fields, transport details",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm test (scripts/run-suites.mjs --release current)",
+          "detail": "Single full command; suite provider-wire executed. Full log: /workspace/LocAI-v671-final-tests.log"
+        },
+        {
+          "kind": "command",
+          "ref": "bash -c node scripts/run-suites.mjs --suite provider-wire gemini-estimate-budget > /workspace/LocAI-v671-correct-provider-wire.log 2>&1",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "suite:provider-wire",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "suite:model-discovery",
+      "title": "Model discovery / lifecycle — Raw catalog before curation, lifecycle registry, tombstones, New Models",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm test (scripts/run-suites.mjs --release current)",
+          "detail": "Single full command; suite model-discovery executed. Full log: /workspace/LocAI-v671-final-tests.log"
+        },
+        {
+          "kind": "command",
+          "ref": "bash -c node scripts/run-suites.mjs --suite model-discovery v67-discovery-truth > /workspace/LocAI-v671-correct-model-discovery.log 2>&1",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "suite:model-discovery",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "suite:exact-models",
+      "title": "Exact-model contracts — Per-exact-id contract authority, census, Unknown semantics",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm test (scripts/run-suites.mjs --release current)",
+          "detail": "Single full command; suite exact-models executed. Full log: /workspace/LocAI-v671-final-tests.log"
+        },
+        {
+          "kind": "command",
+          "ref": "suite:exact-models",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "suite:pricing",
+      "title": "Pricing / cost settlement — Published rates, tiers, coverage vs freshness, spend settlement",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm test (scripts/run-suites.mjs --release current)",
+          "detail": "Single full command; suite pricing executed. Full log: /workspace/LocAI-v671-final-tests.log"
+        },
+        {
+          "kind": "command",
+          "ref": "suite:pricing",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "suite:ui-honesty",
+      "title": "UI / Button Honesty — Every rendered action is consumed by a real production route",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm test (scripts/run-suites.mjs --release current)",
+          "detail": "Single full command; suite ui-honesty executed. Full log: /workspace/LocAI-v671-final-tests.log"
+        },
+        {
+          "kind": "command",
+          "ref": "suite:ui-honesty",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "suite:surface-parity",
+      "title": "Surface parity / capability matrix — Provider/surface capability claims match the exact transport",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm test (scripts/run-suites.mjs --release current)",
+          "detail": "Single full command; suite surface-parity executed. Full log: /workspace/LocAI-v671-final-tests.log"
+        },
+        {
+          "kind": "command",
+          "ref": "bash -c node scripts/run-suites.mjs --suite surface-parity gemini-creative-closure > /workspace/LocAI-v671-correct-surface-parity.log 2>&1",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "suite:surface-parity",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "suite:storage-integrity",
+      "title": "Storage / path / persistence integrity — Paths, fingerprints, persisted stores survive reload",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm test (scripts/run-suites.mjs --release current)",
+          "detail": "Single full command; suite storage-integrity executed. Full log: /workspace/LocAI-v671-final-tests.log"
+        },
+        {
+          "kind": "command",
+          "ref": "suite:storage-integrity",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "suite:artifact-contracts",
+      "title": "Artifact / file contracts — Owed files, shapes, lineage, scoped repairs, specialist acceptance",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm test (scripts/run-suites.mjs --release current)",
+          "detail": "Single full command; suite artifact-contracts executed. Full log: /workspace/LocAI-v671-final-tests.log"
+        },
+        {
+          "kind": "command",
+          "ref": "bash -c node scripts/run-suites.mjs --suite artifact-contracts causal-repair deliverables repair-bookkeeping tablature-handoff > /workspace/LocAI-v671-correct-artifact-contracts.log 2>&1",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "suite:artifact-contracts",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "suite:recovery-review",
+      "title": "Recovery / review / lifecycle semantics — Closing review, bounded repair, drafts, Mission Control lifecycle truth",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm test (scripts/run-suites.mjs --release current)",
+          "detail": "Single full command; suite recovery-review executed. Full log: /workspace/LocAI-v671-final-tests.log"
+        },
+        {
+          "kind": "command",
+          "ref": "bash -c node scripts/run-suites.mjs --suite recovery-review creative-closing-review > /workspace/LocAI-v671-correct-recovery-review.log 2>&1",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "suite:recovery-review",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "suite:artifact-runtime",
+      "title": "Artifact Runtime — Sandbox, CSP, state, revision isolation, capability manifest",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm test (scripts/run-suites.mjs --release current)",
+          "detail": "Single full command; suite artifact-runtime executed. Full log: /workspace/LocAI-v671-final-tests.log"
+        },
+        {
+          "kind": "command",
+          "ref": "bash -c node scripts/run-suites.mjs --suite artifact-runtime runtime-ii-reissue > /workspace/LocAI-v671-correct-artifact-runtime.log 2>&1",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "bash -c node scripts/run-suites.mjs --suite artifact-runtime  > /workspace/LocAI-v671-correct-final-artifact-runtime.log 2>&1",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "suite:artifact-runtime",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "suite:work-queue",
+      "title": "Work Queue lifecycle — Ticket actions, routing, resolution evidence",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm test (scripts/run-suites.mjs --release current)",
+          "detail": "Single full command; suite work-queue executed. Full log: /workspace/LocAI-v671-final-tests.log"
+        },
+        {
+          "kind": "command",
+          "ref": "suite:work-queue",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "suite:mounted-ui",
+      "title": "Mounted UI behavior — Composition invariants of mounted screens",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm test (scripts/run-suites.mjs --release current)",
+          "detail": "Single full command; suite mounted-ui executed. Full log: /workspace/LocAI-v671-final-tests.log"
+        },
+        {
+          "kind": "command",
+          "ref": "suite:mounted-ui",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "suite:benchmark-canaries",
+      "title": "Benchmark canaries — $0 fixture canaries for first-class Benchmarks (plumbing, not intelligence)",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm test (scripts/run-suites.mjs --release current)",
+          "detail": "Single full command; suite benchmark-canaries executed. Full log: /workspace/LocAI-v671-final-tests.log"
+        },
+        {
+          "kind": "command",
+          "ref": "bash -c node scripts/run-suites.mjs --suite benchmark-canaries chess-vs-grok website.tsx runtime-verifier-truth > /workspace/LocAI-v671-correct-benchmark-canaries.log 2>&1",
+          "detail": "exit 1"
+        },
+        {
+          "kind": "command",
+          "ref": "bash -c node scripts/run-suites.mjs --suite benchmark-canaries chess-vs-grok website.tsx runtime-verifier-truth > /workspace/LocAI-v671-correct-final-benchmark-canaries.log 2>&1",
+          "detail": "exit 1"
+        },
+        {
+          "kind": "command",
+          "ref": "bash -c node scripts/run-suites.mjs --suite benchmark-canaries chess-vs-grok > /workspace/LocAI-v671-chess-final.log 2>&1",
+          "detail": "exit 1"
+        },
+        {
+          "kind": "command",
+          "ref": "bash -c node scripts/run-suites.mjs --suite benchmark-canaries chess-vs-grok > /workspace/LocAI-v671-chess-final.log 2>&1",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "suite:benchmark-canaries",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "suite:bench-integrity",
+      "title": "Bench integrity — Evidence is earned by mechanism; suites are permanent, never version piles",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm test (scripts/run-suites.mjs --release current)",
+          "detail": "Single full command; suite bench-integrity executed. Full log: /workspace/LocAI-v671-final-tests.log"
+        },
+        {
+          "kind": "command",
+          "ref": "suite:bench-integrity",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "version",
+      "title": "package.json and APP_VERSION agree",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "node scripts/check-version.mjs",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "version",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "typecheck",
+      "title": "TypeScript typecheck passes",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm run typecheck",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "typecheck",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "build",
+      "title": "Production build succeeds",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm run build",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "build",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "suite:storage-integrity",
+      "title": "Storage / path / persistence integrity — Paths, fingerprints, persisted stores survive reload",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "node scripts/run-suites.mjs --suite storage-integrity",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "suite:storage-integrity",
+          "detail": "exit 0"
+        }
+      ]
+    }
+  ],
+  "tests": {
+    "name": "core-qualification",
+    "passed": 20,
+    "failed": 0
+  },
+  "typecheck": "pass",
+  "productionBuild": "pass",
+  "deferments": [],
+  "ownerSmoke": [
+    "Owner visual/live promotion pending; see V6_7_1_OWNER_SMOKE.md.",
+    "Self-Build UNEARNED/DEFERRED."
+  ],
+  "liveCanaries": [
+    "No paid provider or browser smoke performed."
+  ],
+  "blockers": [],
+  "executionStrategy": "One full npm test followed by targeted correction reruns of affected permanent fixtures, then core qualification. Original full-run failures are retained; actual latest packets replace matching assertion IDs, unaffected packets retain original evidence. No invented assertions.",
+  "originalFullRun": {
+    "exitCode": 1,
+    "log": "/workspace/LocAI-v671-final-tests.log"
+  },
+  "targetedCorrections": [
+    {
+      "caseId": "suite:provider-wire",
+      "exitCode": 0,
+      "log": "/workspace/LocAI-v671-correct-provider-wire.log",
+      "filters": [
+        "gemini-estimate-budget"
+      ],
+      "assertionIds": [
+        "v6668.gem.base64_not_text",
+        "v6668.gem.audio_request_not_blocked_by_fake_text",
+        "v6668.gem.budget_denial_no_retry",
+        "v6668.gem.network_still_retries"
+      ]
+    },
+    {
+      "caseId": "suite:model-discovery",
+      "exitCode": 0,
+      "log": "/workspace/LocAI-v671-correct-model-discovery.log",
+      "filters": [
+        "v67-discovery-truth"
+      ],
+      "assertionIds": [
+        "v67.closure.admission_is_not_listing",
+        "v67.closure.admission_is_not_listing",
+        "v67.closure.admission_is_not_listing",
+        "v67.closure.admission_is_not_listing",
+        "v67.closure.admission_is_not_listing",
+        "v67.closure.admission_is_not_listing",
+        "v67.closure.sweep_and_indicator_share_raw_truth",
+        "v67.closure.sweep_and_indicator_share_raw_truth",
+        "v67.closure.sweep_and_indicator_share_raw_truth",
+        "v67.closure.sweep_and_indicator_share_raw_truth",
+        "v67.g3.effort_lock_survives_reload",
+        "v67.g3.failed_claude_list_is_not_all_clear",
+        "v67.g3.failed_claude_list_is_not_all_clear",
+        "v67.g3.failed_claude_list_is_not_all_clear",
+        "v67.g3.failed_claude_list_is_not_all_clear",
+        "v67.g3.pricing_authority_resolved_not_merely_nonnull",
+        "v67.g3.pricing_authority_resolved_not_merely_nonnull",
+        "v67.g3.every_price_consumer_agrees",
+        "v67.g3.every_price_consumer_agrees",
+        "v67.g3.every_price_consumer_agrees",
+        "v67.g3.every_price_consumer_agrees",
+        "v67.g3.fresh_vs_backlog_from_persisted_watermark",
+        "v67.g3.fresh_vs_backlog_from_persisted_watermark",
+        "v67.g4.popover_sections_rules_and_ack",
+        "v67.g4.popover_sections_rules_and_ack",
+        "v67.g4.popover_sections_rules_and_ack",
+        "v67.g4.popover_sections_rules_and_ack",
+        "v67.g3.provider_facts_are_recorded_and_unknowns_stay_unknown",
+        "v67.g3.provider_facts_are_recorded_and_unknowns_stay_unknown",
+        "v67.g5.gemini_38_stays_prompt_fallback_until_proven"
+      ]
+    },
+    {
+      "caseId": "suite:surface-parity",
+      "exitCode": 0,
+      "log": "/workspace/LocAI-v671-correct-surface-parity.log",
+      "filters": [
+        "gemini-creative-closure"
+      ],
+      "assertionIds": [
+        "v67.files.routes_are_decided_by_one_authority",
+        "v67.files.upload_receipt_and_reuse_via_production_uploader",
+        "v67.files.upload_receipt_and_reuse_via_production_uploader",
+        "v67.files.upload_receipt_and_reuse_via_production_uploader",
+        "v67.files.upload_receipt_and_reuse_via_production_uploader",
+        "v67.files.upload_receipt_and_reuse_via_production_uploader",
+        "v67.files.upload_receipt_and_reuse_via_production_uploader",
+        "v67.omni.page_resolution_lineage_and_egress",
+        "v67.omni.page_resolution_lineage_and_egress",
+        "v67.omni.page_resolution_lineage_and_egress",
+        "v67.omni.page_resolution_lineage_and_egress",
+        "v67.omni.page_resolution_lineage_and_egress",
+        "v67.omni.page_resolution_lineage_and_egress",
+        "v67.omni.page_resolution_lineage_and_egress",
+        "v67.omni.page_resolution_lineage_and_egress",
+        "v67.omni.page_resolution_lineage_and_egress",
+        "v67.omni.page_resolution_lineage_and_egress",
+        "v67.omni.page_resolution_lineage_and_egress",
+        "v67.omni.page_resolution_lineage_and_egress",
+        "v67.omni.page_resolution_lineage_and_egress",
+        "v67.omni.page_resolution_lineage_and_egress",
+        "v67.omni.page_resolution_lineage_and_egress",
+        "v67.omni.page_resolution_lineage_and_egress",
+        "v67.omni.page_resolution_lineage_and_egress",
+        "v67.omni.page_resolution_lineage_and_egress",
+        "v67.omni.page_resolution_lineage_and_egress",
+        "v67.omni.page_resolution_lineage_and_egress",
+        "v67.omni.page_resolution_lineage_and_egress",
+        "v67.omni.page_resolution_lineage_and_egress",
+        "v67.omni.page_resolution_lineage_and_egress",
+        "v67.omni.page_resolution_lineage_and_egress",
+        "v67.omni.page_resolution_lineage_and_egress",
+        "v67.omni.request_resolution_is_validated",
+        "v67.omni.request_resolution_is_validated",
+        "v67.veo.page_offers_only_valid_durations_and_sends_the_choice",
+        "v67.veo.page_offers_only_valid_durations_and_sends_the_choice",
+        "v67.veo.page_offers_only_valid_durations_and_sends_the_choice",
+        "v67.veo.duration_constraints_are_enforced",
+        "v67.veo.duration_constraints_are_enforced",
+        "v67.image.page_search_grounding_and_video_input",
+        "v67.image.page_search_grounding_and_video_input",
+        "v67.image.page_search_grounding_and_video_input",
+        "v67.image.page_search_grounding_and_video_input",
+        "v67.image.page_search_grounding_and_video_input",
+        "v67.image.page_search_grounding_and_video_input",
+        "v67.image.page_search_grounding_and_video_input",
+        "v67.image.page_search_grounding_and_video_input",
+        "v67.image.page_search_grounding_and_video_input",
+        "v67.compare.gemini_participant_through_the_shared_resolver",
+        "v67.compare.gemini_participant_through_the_shared_resolver",
+        "v67.image.reference_budgets_differ_per_model",
+        "v67.image.reference_budgets_differ_per_model",
+        "v67.image.suggestions_read_from_every_documented_shape"
+      ]
+    },
+    {
+      "caseId": "suite:artifact-contracts",
+      "exitCode": 0,
+      "log": "/workspace/LocAI-v671-correct-artifact-contracts.log",
+      "filters": [
+        "causal-repair",
+        "deliverables",
+        "repair-bookkeeping",
+        "tablature-handoff"
+      ],
+      "assertionIds": [
+        "v6666.a.evidence_rules",
+        "v6666.a.preamble_does_not_settle",
+        "v6666.a.writer_failure_repairs_upstream",
+        "v6666.a.fresh_attempt_no_reconciliation",
+        "v6666.a.input_change_auto_invalidates",
+        "v6666.a.same_file_lineage",
+        "v6666.a.bounded_terminates",
+        "v6664.h.tablature_variants",
+        "v6664.h.shape_registry",
+        "v6664.h.prose_file_repaired",
+        "v6664.h.review_cannot_pass_unmet",
+        "v6664.h.repair_inherits_obligation",
+        "v6664.h.scope_enforced_on_write",
+        "v6664.h.wrong_authority_fails",
+        "v6664r.r.scoped_repair_starts_empty",
+        "v6664r.r.noop_repair_cannot_satisfy",
+        "v6664r.r.real_edit_satisfies",
+        "v6664r.r.noop_web_repair_no_revision",
+        "v6664.i.plan_split_any_writer",
+        "v6664.i.run_same_deliverable",
+        "v6664.i.side_file_cannot_replace",
+        "v6664.i.prose_never_artifact"
+      ]
+    },
+    {
+      "caseId": "suite:recovery-review",
+      "exitCode": 0,
+      "log": "/workspace/LocAI-v671-correct-recovery-review.log",
+      "filters": [
+        "creative-closing-review"
+      ],
+      "assertionIds": [
+        "v6666.l.evidence_packet",
+        "v6666.l.additive_not_defect",
+        "v6666.l.uninspected_existing",
+        "v6666.l.r1_repair_same_artifact_r2",
+        "v6666.l.immutable_revision_bytes",
+        "v6666.l.entry_path_identity",
+        "v6666.l.policy_never_overrides_failed_checks"
+      ]
+    },
+    {
+      "caseId": "suite:artifact-runtime",
+      "exitCode": 0,
+      "log": "/workspace/LocAI-v671-correct-artifact-runtime.log",
+      "filters": [
+        "runtime-ii-reissue"
+      ],
+      "assertionIds": [
+        "reissue.a.legacy_manifest_fails_closed",
+        "reissue.a.bridge_requires_model_invoke",
+        "reissue.a.standalone_continuity",
+        "reissue.a.hub_legacy_manifest_fails",
+        "reissue.a.durable_before_risky_and_zero_cost_recovery",
+        "reissue.a.standalone_diagnostics"
+      ]
+    },
+    {
+      "caseId": "suite:benchmark-canaries",
+      "exitCode": 1,
+      "log": "/workspace/LocAI-v671-correct-benchmark-canaries.log",
+      "filters": [
+        "chess-vs-grok",
+        "website.tsx",
+        "runtime-verifier-truth"
+      ],
+      "assertionIds": [
+        "v6668.chess.reference_legal_move",
+        "v6668.chess.illegal_leaves_board",
+        "v6668.chess.oracle_not_artifact",
+        "v6668.chess.new_revision_fresh",
+        "v6668.chess.hub_built_through_stub_bridge",
+        "v6668.chess.hub_built_through_stub_bridge",
+        "v6668.chess.hub_built_through_stub_bridge",
+        "v6668.chess.hub_built_through_stub_bridge",
+        "v6668.chess.hub_built_through_stub_bridge",
+        "v6668.chess.hub_built_through_stub_bridge",
+        "v6668.chess.new_revision_new_manifest",
+        "v6668.chess.invented_bridge_rejected",
+        "v671.runtime.used_capability_closure",
+        "v67.h.production_runner_success_path",
+        "v67.h.production_runner_success_path",
+        "v67.h.production_runner_success_path",
+        "v67.h.production_runner_success_path",
+        "v67.h.self_test_truth_never_collapses",
+        "v67.h.self_test_truth_never_collapses",
+        "v67.h.receipt_failure_truth_and_no_secrets",
+        "v67.h.receipt_failure_truth_and_no_secrets",
+        "v67.h.runner_unavailable_is_an_environment_fault",
+        "v67.h.runner_unavailable_is_an_environment_fault",
+        "v67.h.production_claim_needs_production_runner",
+        "v67.h.production_claim_needs_production_runner",
+        "v67.h.selfbuild_crew_includes_uiux",
+        "v67.h.selfbuild_crew_includes_uiux",
+        "v67.h.owner_review_only_after_verification_and_says_why",
+        "v67.h.worker_report_is_never_silently_truncated",
+        "v67.h.repair_brief_carries_the_specific_reason",
+        "v67.h.repair_brief_carries_the_specific_reason",
+        "v67.h.repair_brief_carries_the_specific_reason",
+        "v67.h.repair_brief_carries_the_specific_reason",
+        "v67.h.uiux_role_is_present_and_assignable",
+        "v67.h.uiux_role_is_present_and_assignable",
+        "v67.h.denied_receipt_and_emulated_boundary_are_exported",
+        "v67.h.denied_receipt_and_emulated_boundary_are_exported",
+        "v67.h.denied_receipt_and_emulated_boundary_are_exported",
+        "v67.h.denied_receipt_and_emulated_boundary_are_exported",
+        "v6666.c.website_canary"
+      ]
+    },
+    {
+      "caseId": "suite:artifact-runtime",
+      "exitCode": 0,
+      "log": "/workspace/LocAI-v671-correct-final-artifact-runtime.log",
+      "filters": [],
+      "assertionIds": [
+        "v6666.m.three_classes",
+        "v6666.m.structured_denials",
+        "v6666.m.envelope_and_receipts",
+        "v6666.m.benchmark_capabilities",
+        "artifact.export.pinned_bytes_and_safe_metadata",
+        "artifact.export.pinned_bytes_and_safe_metadata",
+        "v6668.ar2.model_invoke_via_host",
+        "v6668.ar2.denials_before_provider",
+        "v6668.ar2.identity_validation",
+        "v6668.ar2.spend_timeout_cancel",
+        "v6668.ar2.tool_and_file",
+        "v6668.ar2.once_consumed_even_on_failure",
+        "v6668.ar2.new_revision_no_inherit",
+        "v6668.ar2.revoke_in_flight",
+        "v6668.ar2.manifest_cannot_raise_authority",
+        "v6668.ar2.prompt_card_and_sender_parity",
+        "v6668.ar2.broker_denial_classified",
+        "v6668.ar2.tool_allowlist_not_widened",
+        "reissue.a.legacy_manifest_fails_closed",
+        "reissue.a.bridge_requires_model_invoke",
+        "reissue.a.standalone_continuity",
+        "reissue.a.hub_legacy_manifest_fails",
+        "reissue.a.durable_before_risky_and_zero_cost_recovery",
+        "reissue.a.standalone_diagnostics",
+        "recovery.c.expand_fills_workspace",
+        "recovery.c.boot_gate",
+        "recovery.c.lifecycle_receipts",
+        "recovery.c.persistent_mount_and_scroll_owner",
+        "v6664.n.hub_built_revision",
+        "v6664.n.new_revision_no_bleed",
+        "v6664.n.state_persist_isolate",
+        "v6664.n.viewer_sandbox_pinned",
+        "v6664.n.open_preview_mount",
+        "v6664.n.project_owner",
+        "v6664.n.owner_smoke_preset"
+      ]
+    },
+    {
+      "caseId": "suite:benchmark-canaries",
+      "exitCode": 1,
+      "log": "/workspace/LocAI-v671-correct-final-benchmark-canaries.log",
+      "filters": [
+        "chess-vs-grok",
+        "website.tsx",
+        "runtime-verifier-truth"
+      ],
+      "assertionIds": [
+        "v6668.chess.reference_legal_move",
+        "v6668.chess.illegal_leaves_board",
+        "v6668.chess.oracle_not_artifact",
+        "v6668.chess.new_revision_fresh",
+        "v6668.chess.hub_built_through_stub_bridge",
+        "v6668.chess.hub_built_through_stub_bridge",
+        "v6668.chess.hub_built_through_stub_bridge",
+        "v6668.chess.hub_built_through_stub_bridge",
+        "v6668.chess.hub_built_through_stub_bridge",
+        "v6668.chess.hub_built_through_stub_bridge",
+        "v6668.chess.new_revision_new_manifest",
+        "v6668.chess.invented_bridge_rejected",
+        "v671.runtime.used_capability_closure",
+        "v67.h.production_runner_success_path",
+        "v67.h.production_runner_success_path",
+        "v67.h.production_runner_success_path",
+        "v67.h.production_runner_success_path",
+        "v67.h.self_test_truth_never_collapses",
+        "v67.h.self_test_truth_never_collapses",
+        "v67.h.receipt_failure_truth_and_no_secrets",
+        "v67.h.receipt_failure_truth_and_no_secrets",
+        "v67.h.runner_unavailable_is_an_environment_fault",
+        "v67.h.runner_unavailable_is_an_environment_fault",
+        "v67.h.production_claim_needs_production_runner",
+        "v67.h.production_claim_needs_production_runner",
+        "v67.h.selfbuild_crew_includes_uiux",
+        "v67.h.selfbuild_crew_includes_uiux",
+        "v67.h.owner_review_only_after_verification_and_says_why",
+        "v67.h.worker_report_is_never_silently_truncated",
+        "v67.h.repair_brief_carries_the_specific_reason",
+        "v67.h.repair_brief_carries_the_specific_reason",
+        "v67.h.repair_brief_carries_the_specific_reason",
+        "v67.h.repair_brief_carries_the_specific_reason",
+        "v67.h.uiux_role_is_present_and_assignable",
+        "v67.h.uiux_role_is_present_and_assignable",
+        "v67.h.denied_receipt_and_emulated_boundary_are_exported",
+        "v67.h.denied_receipt_and_emulated_boundary_are_exported",
+        "v67.h.denied_receipt_and_emulated_boundary_are_exported",
+        "v67.h.denied_receipt_and_emulated_boundary_are_exported",
+        "v6666.c.website_canary"
+      ]
+    },
+    {
+      "caseId": "suite:benchmark-canaries",
+      "exitCode": 1,
+      "log": "/workspace/LocAI-v671-chess-final.log",
+      "filters": [
+        "chess-vs-grok"
+      ],
+      "assertionIds": [
+        "v6668.chess.reference_legal_move",
+        "v6668.chess.illegal_leaves_board",
+        "v6668.chess.oracle_not_artifact",
+        "v6668.chess.new_revision_fresh",
+        "v6668.chess.hub_built_through_stub_bridge",
+        "v6668.chess.hub_built_through_stub_bridge",
+        "v6668.chess.hub_built_through_stub_bridge",
+        "v6668.chess.hub_built_through_stub_bridge",
+        "v6668.chess.hub_built_through_stub_bridge",
+        "v6668.chess.hub_built_through_stub_bridge",
+        "v6668.chess.new_revision_new_manifest",
+        "v6668.chess.invented_bridge_rejected"
+      ]
+    },
+    {
+      "caseId": "suite:benchmark-canaries",
+      "exitCode": 0,
+      "log": "/workspace/LocAI-v671-chess-final.log",
+      "filters": [
+        "chess-vs-grok"
+      ],
+      "assertionIds": [
+        "v6668.chess.reference_legal_move",
+        "v6668.chess.illegal_leaves_board",
+        "v6668.chess.oracle_not_artifact",
+        "v6668.chess.new_revision_fresh",
+        "v6668.chess.hub_built_through_stub_bridge",
+        "v6668.chess.hub_built_through_stub_bridge",
+        "v6668.chess.hub_built_through_stub_bridge",
+        "v6668.chess.hub_built_through_stub_bridge",
+        "v6668.chess.hub_built_through_stub_bridge",
+        "v6668.chess.hub_built_through_stub_bridge",
+        "v6668.chess.new_revision_new_manifest",
+        "v6668.chess.invented_bridge_rejected"
+      ]
+    }
+  ],
+  "sourcePlan": {
+    "path": "/workspace/LocAI-studio_v6.7.1/docs/build-contract/LocAI_v6_7_1_COST_RUNTIME_INTERACT_HARDENING_BUILD_PLAN_2026-10-01.md",
+    "sha256": "7783241a396bcb466dad34650cd5b3f6725f769e0610ab6ccf7cd59aa898c721"
+  },
+  "baselineArchiveSha256": "d7eb17870273d5091626e83e28e4adf01b4f07d17c7772c5af13fbed00768d50"
+}

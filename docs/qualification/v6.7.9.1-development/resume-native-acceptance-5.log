@@ -1,0 +1,16 @@
+
+══ suite provider-wire — Provider wire contracts (1 file) ══
+
+━━ tests/provider-wire/blind-acceptance-hub.ts ━━
+FAIL acceptance.actual_hub_passes_generic — hub.acceptance.blind_executable_checks, hub.acceptance.generic_unseen_fixture, artifact.semantic_acceptance_behavior, artifact.provider_success_does_not_imply_artifact_success: {"log":[{"kind":"info","roleId":"lead","text":"lead (Gemini gemini-3.5-flash) is deriving the plan and success criteria. Behavioral criteria require a separate source-blind verifier turn; nothing runs until you approve.","at":1791303765900},{"kind":"error","roleId":"lead","text":"Planning failed: Source-blind verifier returned no usable bounded script JSON. Revise/retry planning; no artifact ran.. The Lead's reply is kept — open \"Plan text\" on the board to read it, or press Retry planning. That turn cost $0.0012; nothing was retried automatically.","at":1791303765926}],"hop":2}
+
+'draft' !== 'planned'
+
+FAIL acceptance.actual_hub_rejects_broken — hub.acceptance.blind_executable_checks, hub.acceptance.generic_unseen_fixture, artifact.semantic_acceptance_behavior, artifact.provider_success_does_not_imply_artifact_success: {"log":[{"kind":"info","roleId":"lead","text":"lead (Gemini gemini-3.5-flash) is deriving the plan and success criteria. Behavioral criteria require a separate source-blind verifier turn; nothing runs until you approve.","at":1791303765932},{"kind":"error","roleId":"lead","text":"Planning failed: Source-blind verifier returned no usable bounded script JSON. Revise/retry planning; no artifact ran.. The Lead's reply is kept — open \"Plan text\" on the board to read it, or press Retry planning. That turn cost $0.0012; nothing was retried automatically.","at":1791303765939}],"hop":2}
+
+'draft' !== 'planned'
+
+
+Actual Hub planning + independent artifact acceptance · offline provider wire and emulated DOM: 2 production assertions failed.
+
+Bench suites: FAILED tests/provider-wire/blind-acceptance-hub.ts

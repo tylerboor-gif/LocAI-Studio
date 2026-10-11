@@ -1,0 +1,290 @@
+/* Phase 5 experiment workspace. Existing themes and glass surfaces are the authority. */
+.app-shell[data-page="hub-test-lab"] .main-content {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  padding-bottom: 0;
+}
+.app-shell[data-page="hub-test-lab"] [data-page-mount="hub-test-lab"] {
+  min-height: 0;
+  overflow: hidden;
+}
+.test-lab {
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+  overflow: auto;
+  padding: 18px 22px 28px;
+  color: var(--text);
+}
+.test-lab * {
+  box-sizing: border-box;
+}
+.test-lab h1 {
+  font-size: 24px;
+  margin: 0;
+  font-weight: 650;
+}
+.test-lab h2 {
+  font-size: 18px;
+  margin: 0;
+}
+.test-lab h3 {
+  font-size: 14px;
+  margin: 0 0 10px;
+}
+.test-lab p {
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--text-dim);
+}
+.tl-header,
+.tl-title,
+.tl-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.tl-header {
+  margin-bottom: 18px;
+}
+.tl-header p {
+  margin-bottom: 0;
+  max-width: 650px;
+}
+.tl-status {
+  font-size: 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 5px 10px;
+  color: var(--text-dim);
+}
+.tl-layout {
+  display: grid;
+  grid-template-columns: minmax(190px, 235px) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.tl-experiments,
+.tl-workspace {
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--bg2) 40%, transparent);
+}
+.tl-workspace {
+  min-width: 0;
+}
+.test-lab label {
+  display: grid;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text-dim);
+}
+.test-lab select,
+.test-lab textarea {
+  width: 100%;
+  font: inherit;
+  color: var(--text);
+  background: color-mix(in srgb, var(--bg3) 60%, transparent);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px;
+}
+.test-lab textarea {
+  resize: vertical;
+  min-height: 90px;
+  line-height: 1.55;
+}
+.tl-composer {
+  position: relative;
+  margin: 18px 0;
+}
+.tl-menu {
+  position: absolute;
+  z-index: 30;
+  top: 100%;
+  left: 0;
+  right: 0;
+  max-height: min(320px, 40vh);
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 12px 36px #0003;
+}
+.tl-menu button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 5px;
+  text-align: left;
+  width: 100%;
+  background: transparent;
+  color: var(--text);
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  padding: 11px 14px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.tl-menu button span {
+  grid-column: 1;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+.tl-menu button small {
+  grid-column: 2;
+  grid-row: 1;
+  color: var(--text-dimmer);
+}
+.tl-menu button.on,
+.tl-menu button:hover {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.tl-preview {
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+.test-lab dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 10px 16px;
+  font-size: 13px;
+  margin: 12px 0 16px;
+}
+.test-lab dt {
+  color: var(--text-dimmer);
+}
+.test-lab dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.test-lab pre,
+.tl-draft-notice pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: 1.6;
+  max-height: 260px;
+  overflow: auto;
+  margin: 0;
+}
+.tl-choices,
+.tl-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  margin: 12px 0;
+}
+.tl-examples,
+.tl-lifecycle {
+  margin-top: 20px;
+  border-top: 1px solid var(--border);
+  padding-top: 16px;
+}
+.tl-examples summary,
+.test-lab details summary {
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--text-dim);
+  margin-bottom: 12px;
+}
+.tl-examples > div {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.tl-examples button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  white-space: normal;
+  gap: 5px;
+}
+.tl-examples button span {
+  font-size: 12px;
+  color: var(--text-dim);
+}
+.tl-error {
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.tl-draft-notice {
+  padding: 12px;
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  max-height: 200px;
+  overflow: auto;
+}
+.tl-draft-notice pre {
+  flex-basis: 100%;
+}
+.test-lab :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+@media (max-width: 900px) {
+  .tl-layout {
+    grid-template-columns: 1fr;
+  }
+  .tl-experiments {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px 18px;
+  }
+  .tl-experiments p {
+    margin: 0;
+  }
+  .tl-experiments dl {
+    grid-column: 1/-1;
+  }
+}
+@media (max-width: 600px) {
+  .test-lab {
+    padding: 14px;
+  }
+  .tl-experiments,
+  .tl-workspace {
+    padding: 14px;
+  }
+  .tl-experiments,
+  .tl-examples > div {
+    display: block;
+  }
+  .tl-examples button {
+    width: 100%;
+    margin-bottom: 8px;
+  }
+  .test-lab dl {
+    grid-template-columns: 1fr;
+    gap: 5px;
+  }
+  .test-lab dd {
+    margin-bottom: 8px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .test-lab * {
+    scroll-behavior: auto;
+    animation: none;
+    transition: none;
+  }
+}
+
+.tl-menu[data-placement="above"] {
+  top: auto;
+  bottom: 100%;
+}

@@ -1,0 +1,12 @@
+# tests/artifact-contracts/v6821-canary-closeout.ts vs baseline-v6.8.2 (exit 1)
+FAIL v6821.canary.review_settles_execution_lease — v6821.hub.lease_review_transition, v6821.hub.job_task_status_consistency: the EXECUTION lease ended when output reached Review
+FAIL v6821.canary.html_body_text_observer — v6821.hub.verifier_dom_assertions: Expected values to be strictly equal:
++ actual - expected
+
++ 'stale'
+- 'completed'
+--
+
+'FAIL' !== 'PASS'
+
+

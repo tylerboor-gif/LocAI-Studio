@@ -1,0 +1,2864 @@
+{
+  "runId": "bench_v676_reissue_mut0c5ls",
+  "runAddressed": true,
+  "version": "6.7.6",
+  "baseline": "LocAI-v676-original-release.zip",
+  "candidate": "LocAI-studio_v6.7.6 (v6.7.6)",
+  "buildPlan": "LocAI_v6_7_6_HUB_SPEND_RESILIENCE_EXECUTION_UI_ACCOUNT_BALANCE_BEHOLD_CLOSURE_BUILD_PLAN_2026-10-03.md",
+  "generatedAt": "2026-10-03T23:15:39.379Z",
+  "profile": "full-release",
+  "qualificationLevel": "release",
+  "inputs": [
+    {
+      "role": "baseline",
+      "label": "LocAI-v676-original-release.zip",
+      "bytes": 17467168,
+      "sha256": "11cdd38aa3b066044ecc12ef3803e959028d2a6fe780263466bd124812853984",
+      "source": "/workspace/LocAI-v676-original-release.zip",
+      "present": true,
+      "identityBasis": "archive-bytes"
+    },
+    {
+      "role": "candidate",
+      "label": "LocAI-studio_v6.7.6 (v6.7.6)",
+      "bytes": 0,
+      "sha256": "d6a77edf4b2ef65734a6e76484a2a26b0d4d41b0c15dffb7e47cfe438a1694b1",
+      "source": "/workspace/LocAI-studio_v6.7.6",
+      "present": true,
+      "isDirectory": true,
+      "declaredVersion": "6.7.6",
+      "identityBasis": "tree-fingerprint",
+      "fileCount": 1214
+    },
+    {
+      "role": "build-plan",
+      "label": "LocAI_v6_7_6_HUB_SPEND_RESILIENCE_EXECUTION_UI_ACCOUNT_BALANCE_BEHOLD_CLOSURE_BUILD_PLAN_2026-10-03.md",
+      "bytes": 74876,
+      "sha256": "3eada3d2a6af6a6e80d8294544028686795c44303a4a7a0828b410fd0456fda4",
+      "source": "/workspace/LocAI-studio_v6.7.6/docs/build-contract/LocAI_v6_7_6_HUB_SPEND_RESILIENCE_EXECUTION_UI_ACCOUNT_BALANCE_BEHOLD_CLOSURE_BUILD_PLAN_2026-10-03.md",
+      "present": true,
+      "identityBasis": "archive-bytes"
+    }
+  ],
+  "planCoverage": {
+    "authority": {
+      "label": "LocAI_v6_7_6_HUB_SPEND_RESILIENCE_EXECUTION_UI_ACCOUNT_BALANCE_BEHOLD_CLOSURE_BUILD_PLAN_2026-10-03.md",
+      "sha256": "3eada3d2a6af6a6e80d8294544028686795c44303a4a7a0828b410fd0456fda4",
+      "claimManifestSha256": "19d03f9addf6c5500eadeaedc38852485b7518ff489d15615df92becd924ba9c",
+      "parserVersion": "locai-plan-claim-parser-1",
+      "release": "6.7.6"
+    },
+    "accounted": 46,
+    "deferred": 0,
+    "total": 46,
+    "unaccounted": [],
+    "claims": [
+      {
+        "id": "execution.reservation.request_shaped_input",
+        "planLine": 2168,
+        "required": true,
+        "requiredEvidence": [
+          "production-callsite",
+          "production-behavior"
+        ],
+        "emittedEvidence": [
+          "production-callsite",
+          "production-behavior",
+          "wire-request"
+        ],
+        "assertions": [
+          {
+            "id": "execution.wallet_shaped_hosted_shell",
+            "passed": true,
+            "claimId": "execution.reservation.request_shaped_input",
+            "evidenceKind": "production-callsite",
+            "sourceRef": "runHubWorkerTurn → shared sender → runProviderExecution → broker/receipt",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "execution.wallet_shaped_hosted_shell",
+            "passed": true,
+            "claimId": "execution.reservation.request_shaped_input",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "runHubWorkerTurn → shared sender → runProviderExecution → broker/receipt",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "execution.wallet_shaped_hosted_shell",
+            "passed": true,
+            "claimId": "execution.reservation.request_shaped_input",
+            "evidenceKind": "wire-request",
+            "sourceRef": "runHubWorkerTurn → shared sender → runProviderExecution → broker/receipt",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "execution.large_mount_and_settled_runtime",
+            "passed": true,
+            "claimId": "execution.reservation.request_shaped_input",
+            "evidenceKind": "production-callsite",
+            "sourceRef": "runProviderExecution → 16MB mounted files vs actual Responses context → separately settled container → live wallet shaping",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "execution.large_mount_and_settled_runtime",
+            "passed": true,
+            "claimId": "execution.reservation.request_shaped_input",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "runProviderExecution → 16MB mounted files vs actual Responses context → separately settled container → live wallet shaping",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "execution.large_mount_and_settled_runtime",
+            "passed": true,
+            "claimId": "execution.reservation.request_shaped_input",
+            "evidenceKind": "wire-request",
+            "sourceRef": "runProviderExecution → 16MB mounted files vs actual Responses context → separately settled container → live wallet shaping",
+            "caseId": "suite:provider-wire"
+          }
+        ],
+        "caseIds": [
+          "suite:provider-wire"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "execution.reservation.budget_shaped_agent_tokens",
+        "planLine": 2172,
+        "required": true,
+        "requiredEvidence": [
+          "production-callsite",
+          "production-behavior",
+          "wire-request"
+        ],
+        "emittedEvidence": [
+          "production-callsite",
+          "production-behavior",
+          "wire-request"
+        ],
+        "assertions": [
+          {
+            "id": "execution.wallet_shaped_hosted_shell",
+            "passed": true,
+            "claimId": "execution.reservation.budget_shaped_agent_tokens",
+            "evidenceKind": "production-callsite",
+            "sourceRef": "runHubWorkerTurn → shared sender → runProviderExecution → broker/receipt",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "execution.wallet_shaped_hosted_shell",
+            "passed": true,
+            "claimId": "execution.reservation.budget_shaped_agent_tokens",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "runHubWorkerTurn → shared sender → runProviderExecution → broker/receipt",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "execution.wallet_shaped_hosted_shell",
+            "passed": true,
+            "claimId": "execution.reservation.budget_shaped_agent_tokens",
+            "evidenceKind": "wire-request",
+            "sourceRef": "runHubWorkerTurn → shared sender → runProviderExecution → broker/receipt",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "execution.large_mount_and_settled_runtime",
+            "passed": true,
+            "claimId": "execution.reservation.budget_shaped_agent_tokens",
+            "evidenceKind": "production-callsite",
+            "sourceRef": "runProviderExecution → 16MB mounted files vs actual Responses context → separately settled container → live wallet shaping",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "execution.large_mount_and_settled_runtime",
+            "passed": true,
+            "claimId": "execution.reservation.budget_shaped_agent_tokens",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "runProviderExecution → 16MB mounted files vs actual Responses context → separately settled container → live wallet shaping",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "execution.large_mount_and_settled_runtime",
+            "passed": true,
+            "claimId": "execution.reservation.budget_shaped_agent_tokens",
+            "evidenceKind": "wire-request",
+            "sourceRef": "runProviderExecution → 16MB mounted files vs actual Responses context → separately settled container → live wallet shaping",
+            "caseId": "suite:provider-wire"
+          }
+        ],
+        "caseIds": [
+          "suite:provider-wire"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "execution.reservation.no_full_context_preset_false_block",
+        "planLine": 2176,
+        "required": true,
+        "requiredEvidence": [
+          "production-callsite",
+          "production-behavior",
+          "wire-request"
+        ],
+        "emittedEvidence": [
+          "production-callsite",
+          "production-behavior",
+          "wire-request"
+        ],
+        "assertions": [
+          {
+            "id": "execution.wallet_shaped_hosted_shell",
+            "passed": true,
+            "claimId": "execution.reservation.no_full_context_preset_false_block",
+            "evidenceKind": "production-callsite",
+            "sourceRef": "runHubWorkerTurn → shared sender → runProviderExecution → broker/receipt",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "execution.wallet_shaped_hosted_shell",
+            "passed": true,
+            "claimId": "execution.reservation.no_full_context_preset_false_block",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "runHubWorkerTurn → shared sender → runProviderExecution → broker/receipt",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "execution.wallet_shaped_hosted_shell",
+            "passed": true,
+            "claimId": "execution.reservation.no_full_context_preset_false_block",
+            "evidenceKind": "wire-request",
+            "sourceRef": "runHubWorkerTurn → shared sender → runProviderExecution → broker/receipt",
+            "caseId": "suite:provider-wire"
+          }
+        ],
+        "caseIds": [
+          "suite:provider-wire"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "execution.reservation.known_over_budget_still_blocks",
+        "planLine": 2180,
+        "required": true,
+        "requiredEvidence": [
+          "production-behavior",
+          "wire-request"
+        ],
+        "emittedEvidence": [
+          "production-callsite",
+          "production-behavior",
+          "wire-request"
+        ],
+        "assertions": [
+          {
+            "id": "execution.wallet_shaped_hosted_shell",
+            "passed": true,
+            "claimId": "execution.reservation.known_over_budget_still_blocks",
+            "evidenceKind": "production-callsite",
+            "sourceRef": "runHubWorkerTurn → shared sender → runProviderExecution → broker/receipt",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "execution.wallet_shaped_hosted_shell",
+            "passed": true,
+            "claimId": "execution.reservation.known_over_budget_still_blocks",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "runHubWorkerTurn → shared sender → runProviderExecution → broker/receipt",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "execution.wallet_shaped_hosted_shell",
+            "passed": true,
+            "claimId": "execution.reservation.known_over_budget_still_blocks",
+            "evidenceKind": "wire-request",
+            "sourceRef": "runHubWorkerTurn → shared sender → runProviderExecution → broker/receipt",
+            "caseId": "suite:provider-wire"
+          }
+        ],
+        "caseIds": [
+          "suite:provider-wire"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "execution.reservation.unknown_dimensions_preserved",
+        "planLine": 2184,
+        "required": true,
+        "requiredEvidence": [
+          "production-behavior",
+          "wire-request"
+        ],
+        "emittedEvidence": [
+          "production-callsite",
+          "production-behavior",
+          "wire-request"
+        ],
+        "assertions": [
+          {
+            "id": "execution.wallet_shaped_hosted_shell",
+            "passed": true,
+            "claimId": "execution.reservation.unknown_dimensions_preserved",
+            "evidenceKind": "production-callsite",
+            "sourceRef": "runHubWorkerTurn → shared sender → runProviderExecution → broker/receipt",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "execution.wallet_shaped_hosted_shell",
+            "passed": true,
+            "claimId": "execution.reservation.unknown_dimensions_preserved",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "runHubWorkerTurn → shared sender → runProviderExecution → broker/receipt",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "execution.wallet_shaped_hosted_shell",
+            "passed": true,
+            "claimId": "execution.reservation.unknown_dimensions_preserved",
+            "evidenceKind": "wire-request",
+            "sourceRef": "runHubWorkerTurn → shared sender → runProviderExecution → broker/receipt",
+            "caseId": "suite:provider-wire"
+          }
+        ],
+        "caseIds": [
+          "suite:provider-wire"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "execution.reservation.dual_unknown_approval",
+        "planLine": 2188,
+        "required": true,
+        "requiredEvidence": [
+          "production-mount",
+          "production-callsite",
+          "production-behavior"
+        ],
+        "emittedEvidence": [
+          "production-callsite",
+          "production-behavior",
+          "wire-request",
+          "production-mount"
+        ],
+        "assertions": [
+          {
+            "id": "execution.wallet_shaped_hosted_shell",
+            "passed": true,
+            "claimId": "execution.reservation.dual_unknown_approval",
+            "evidenceKind": "production-callsite",
+            "sourceRef": "runHubWorkerTurn → shared sender → runProviderExecution → broker/receipt",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "execution.wallet_shaped_hosted_shell",
+            "passed": true,
+            "claimId": "execution.reservation.dual_unknown_approval",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "runHubWorkerTurn → shared sender → runProviderExecution → broker/receipt",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "execution.wallet_shaped_hosted_shell",
+            "passed": true,
+            "claimId": "execution.reservation.dual_unknown_approval",
+            "evidenceKind": "wire-request",
+            "sourceRef": "runHubWorkerTurn → shared sender → runProviderExecution → broker/receipt",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "hub.spend.owner_policy_actual_run",
+            "passed": true,
+            "claimId": "execution.reservation.dual_unknown_approval",
+            "evidenceKind": "production-mount",
+            "sourceRef": "HubSpendApproval → updateJobUnknownSpend → runJob → speakerTrace/broker → onCost + task request receipt + normalized trace",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "hub.spend.owner_policy_actual_run",
+            "passed": true,
+            "claimId": "execution.reservation.dual_unknown_approval",
+            "evidenceKind": "production-callsite",
+            "sourceRef": "HubSpendApproval → updateJobUnknownSpend → runJob → speakerTrace/broker → onCost + task request receipt + normalized trace",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "hub.spend.owner_policy_actual_run",
+            "passed": true,
+            "claimId": "execution.reservation.dual_unknown_approval",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "HubSpendApproval → updateJobUnknownSpend → runJob → speakerTrace/broker → onCost + task request receipt + normalized trace",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "hub.spend.owner_policy_actual_run",
+            "passed": true,
+            "claimId": "execution.reservation.dual_unknown_approval",
+            "evidenceKind": "wire-request",
+            "sourceRef": "HubSpendApproval → updateJobUnknownSpend → runJob → speakerTrace/broker → onCost + task request receipt + normalized trace",
+            "caseId": "suite:provider-wire"
+          }
+        ],
+        "caseIds": [
+          "suite:provider-wire"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "execution.reservation.telemetry_preserved",
+        "planLine": 2192,
+        "required": true,
+        "requiredEvidence": [
+          "production-callsite",
+          "production-behavior"
+        ],
+        "emittedEvidence": [
+          "production-callsite",
+          "production-behavior",
+          "wire-request"
+        ],
+        "assertions": [
+          {
+            "id": "execution.wallet_shaped_hosted_shell",
+            "passed": true,
+            "claimId": "execution.reservation.telemetry_preserved",
+            "evidenceKind": "production-callsite",
+            "sourceRef": "runHubWorkerTurn → shared sender → runProviderExecution → broker/receipt",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "execution.wallet_shaped_hosted_shell",
+            "passed": true,
+            "claimId": "execution.reservation.telemetry_preserved",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "runHubWorkerTurn → shared sender → runProviderExecution → broker/receipt",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "execution.wallet_shaped_hosted_shell",
+            "passed": true,
+            "claimId": "execution.reservation.telemetry_preserved",
+            "evidenceKind": "wire-request",
+            "sourceRef": "runHubWorkerTurn → shared sender → runProviderExecution → broker/receipt",
+            "caseId": "suite:provider-wire"
+          }
+        ],
+        "caseIds": [
+          "suite:provider-wire"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "execution.environment.functional_requirement_contract",
+        "planLine": 2196,
+        "required": true,
+        "requiredEvidence": [
+          "production-callsite",
+          "production-behavior"
+        ],
+        "emittedEvidence": [
+          "production-callsite",
+          "wire-request",
+          "production-behavior"
+        ],
+        "assertions": [
+          {
+            "id": "v672.execution.managed_session_delta",
+            "passed": true,
+            "claimId": "execution.environment.functional_requirement_contract",
+            "evidenceKind": "production-callsite",
+            "sourceRef": "runProviderExecution Managed Agent idle acknowledgement, cumulative billing and files",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "v672.execution.managed_session_delta",
+            "passed": true,
+            "claimId": "execution.environment.functional_requirement_contract",
+            "evidenceKind": "wire-request",
+            "sourceRef": "runProviderExecution Managed Agent idle acknowledgement, cumulative billing and files",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "v672.execution.managed_session_delta",
+            "passed": true,
+            "claimId": "execution.environment.functional_requirement_contract",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "runProviderExecution Managed Agent idle acknowledgement, cumulative billing and files",
+            "caseId": "suite:provider-wire"
+          }
+        ],
+        "caseIds": [
+          "suite:provider-wire"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "execution.environment.claude_capability_aware_resolution",
+        "planLine": 2200,
+        "required": true,
+        "requiredEvidence": [
+          "production-behavior",
+          "wire-request"
+        ],
+        "emittedEvidence": [
+          "production-callsite",
+          "wire-request",
+          "production-behavior"
+        ],
+        "assertions": [
+          {
+            "id": "v672.execution.managed_session_delta",
+            "passed": true,
+            "claimId": "execution.environment.claude_capability_aware_resolution",
+            "evidenceKind": "production-callsite",
+            "sourceRef": "runProviderExecution Managed Agent idle acknowledgement, cumulative billing and files",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "v672.execution.managed_session_delta",
+            "passed": true,
+            "claimId": "execution.environment.claude_capability_aware_resolution",
+            "evidenceKind": "wire-request",
+            "sourceRef": "runProviderExecution Managed Agent idle acknowledgement, cumulative billing and files",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "v672.execution.managed_session_delta",
+            "passed": true,
+            "claimId": "execution.environment.claude_capability_aware_resolution",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "runProviderExecution Managed Agent idle acknowledgement, cumulative billing and files",
+            "caseId": "suite:provider-wire"
+          }
+        ],
+        "caseIds": [
+          "suite:provider-wire"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "execution.environment.gemini_antigravity_preserved",
+        "planLine": 2204,
+        "required": true,
+        "requiredEvidence": [
+          "production-callsite",
+          "production-behavior",
+          "wire-request"
+        ],
+        "emittedEvidence": [
+          "production-callsite",
+          "wire-request",
+          "production-behavior"
+        ],
+        "assertions": [
+          {
+            "id": "v672.execution.antigravity_roundtrip_reuse_cancel",
+            "passed": true,
+            "claimId": "execution.environment.gemini_antigravity_preserved",
+            "evidenceKind": "production-callsite",
+            "sourceRef": "runProviderExecution agent, filesystem copy, model receipt and cancellation",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "v672.execution.antigravity_roundtrip_reuse_cancel",
+            "passed": true,
+            "claimId": "execution.environment.gemini_antigravity_preserved",
+            "evidenceKind": "wire-request",
+            "sourceRef": "runProviderExecution agent, filesystem copy, model receipt and cancellation",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "v672.execution.antigravity_roundtrip_reuse_cancel",
+            "passed": true,
+            "claimId": "execution.environment.gemini_antigravity_preserved",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "runProviderExecution agent, filesystem copy, model receipt and cancellation",
+            "caseId": "suite:provider-wire"
+          }
+        ],
+        "caseIds": [
+          "suite:provider-wire"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "execution.ui.per_worker_environment_truth",
+        "planLine": 2208,
+        "required": true,
+        "requiredEvidence": [
+          "production-mount",
+          "production-behavior"
+        ],
+        "emittedEvidence": [
+          "production-callsite",
+          "production-mount",
+          "production-behavior"
+        ],
+        "assertions": [
+          {
+            "id": "hub.worker_inspector_authority",
+            "passed": true,
+            "claimId": "execution.ui.per_worker_environment_truth",
+            "evidenceKind": "production-callsite",
+            "sourceRef": "Board worker/task clicks → WorkerInspector → updateWorkerAuthority → same persisted paid plan",
+            "caseId": "suite:mounted-ui"
+          },
+          {
+            "id": "hub.worker_inspector_authority",
+            "passed": true,
+            "claimId": "execution.ui.per_worker_environment_truth",
+            "evidenceKind": "production-mount",
+            "sourceRef": "Board worker/task clicks → WorkerInspector → updateWorkerAuthority → same persisted paid plan",
+            "caseId": "suite:mounted-ui"
+          },
+          {
+            "id": "hub.worker_inspector_authority",
+            "passed": true,
+            "claimId": "execution.ui.per_worker_environment_truth",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "Board worker/task clicks → WorkerInspector → updateWorkerAuthority → same persisted paid plan",
+            "caseId": "suite:mounted-ui"
+          }
+        ],
+        "caseIds": [
+          "suite:mounted-ui"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "recovery.cost_aware_unknown_execution_candidate",
+        "planLine": 2212,
+        "required": true,
+        "requiredEvidence": [
+          "production-callsite",
+          "production-behavior"
+        ],
+        "emittedEvidence": [
+          "production-callsite",
+          "production-behavior"
+        ],
+        "assertions": [
+          {
+            "id": "recovery.approved_unknown_candidate",
+            "passed": true,
+            "claimId": "recovery.cost_aware_unknown_execution_candidate",
+            "evidenceKind": "production-callsite",
+            "sourceRef": "autoResumeDecision → capability resolver / independent shaped reserves → durable checkpoint",
+            "caseId": "suite:recovery-review"
+          },
+          {
+            "id": "recovery.approved_unknown_candidate",
+            "passed": true,
+            "claimId": "recovery.cost_aware_unknown_execution_candidate",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "autoResumeDecision → capability resolver / independent shaped reserves → durable checkpoint",
+            "caseId": "suite:recovery-review"
+          }
+        ],
+        "caseIds": [
+          "suite:recovery-review"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "recovery.cost_aware_per_candidate_recalculation",
+        "planLine": 2216,
+        "required": true,
+        "requiredEvidence": [
+          "production-callsite",
+          "production-behavior"
+        ],
+        "emittedEvidence": [
+          "production-callsite",
+          "production-behavior"
+        ],
+        "assertions": [
+          {
+            "id": "recovery.approved_unknown_candidate",
+            "passed": true,
+            "claimId": "recovery.cost_aware_per_candidate_recalculation",
+            "evidenceKind": "production-callsite",
+            "sourceRef": "autoResumeDecision → capability resolver / independent shaped reserves → durable checkpoint",
+            "caseId": "suite:recovery-review"
+          },
+          {
+            "id": "recovery.approved_unknown_candidate",
+            "passed": true,
+            "claimId": "recovery.cost_aware_per_candidate_recalculation",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "autoResumeDecision → capability resolver / independent shaped reserves → durable checkpoint",
+            "caseId": "suite:recovery-review"
+          }
+        ],
+        "caseIds": [
+          "suite:recovery-review"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "recovery.functional_environment_equivalence",
+        "planLine": 2220,
+        "required": true,
+        "requiredEvidence": [
+          "production-callsite",
+          "production-behavior"
+        ],
+        "emittedEvidence": [
+          "production-callsite",
+          "production-behavior"
+        ],
+        "assertions": [
+          {
+            "id": "recovery.approved_unknown_candidate",
+            "passed": true,
+            "claimId": "recovery.functional_environment_equivalence",
+            "evidenceKind": "production-callsite",
+            "sourceRef": "autoResumeDecision → capability resolver / independent shaped reserves → durable checkpoint",
+            "caseId": "suite:recovery-review"
+          },
+          {
+            "id": "recovery.approved_unknown_candidate",
+            "passed": true,
+            "claimId": "recovery.functional_environment_equivalence",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "autoResumeDecision → capability resolver / independent shaped reserves → durable checkpoint",
+            "caseId": "suite:recovery-review"
+          }
+        ],
+        "caseIds": [
+          "suite:recovery-review"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "recovery.same_workspace_checkpoint_continuity",
+        "planLine": 2224,
+        "required": true,
+        "requiredEvidence": [
+          "production-behavior"
+        ],
+        "emittedEvidence": [
+          "production-callsite",
+          "production-behavior"
+        ],
+        "assertions": [
+          {
+            "id": "recovery.approved_unknown_candidate",
+            "passed": true,
+            "claimId": "recovery.same_workspace_checkpoint_continuity",
+            "evidenceKind": "production-callsite",
+            "sourceRef": "autoResumeDecision → capability resolver / independent shaped reserves → durable checkpoint",
+            "caseId": "suite:recovery-review"
+          },
+          {
+            "id": "recovery.approved_unknown_candidate",
+            "passed": true,
+            "claimId": "recovery.same_workspace_checkpoint_continuity",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "autoResumeDecision → capability resolver / independent shaped reserves → durable checkpoint",
+            "caseId": "suite:recovery-review"
+          }
+        ],
+        "caseIds": [
+          "suite:recovery-review"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "recovery.failover_evidence_known_vs_unknown",
+        "planLine": 2228,
+        "required": true,
+        "requiredEvidence": [
+          "production-behavior"
+        ],
+        "emittedEvidence": [
+          "production-callsite",
+          "production-behavior"
+        ],
+        "assertions": [
+          {
+            "id": "recovery.approved_unknown_candidate",
+            "passed": true,
+            "claimId": "recovery.failover_evidence_known_vs_unknown",
+            "evidenceKind": "production-callsite",
+            "sourceRef": "autoResumeDecision → capability resolver / independent shaped reserves → durable checkpoint",
+            "caseId": "suite:recovery-review"
+          },
+          {
+            "id": "recovery.approved_unknown_candidate",
+            "passed": true,
+            "claimId": "recovery.failover_evidence_known_vs_unknown",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "autoResumeDecision → capability resolver / independent shaped reserves → durable checkpoint",
+            "caseId": "suite:recovery-review"
+          }
+        ],
+        "caseIds": [
+          "suite:recovery-review"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "hub.plan.lead_tool_recommendations_non_authoritative",
+        "planLine": 2232,
+        "required": true,
+        "requiredEvidence": [
+          "production-callsite",
+          "production-mount",
+          "production-behavior"
+        ],
+        "emittedEvidence": [
+          "production-callsite",
+          "production-behavior",
+          "production-mount"
+        ],
+        "assertions": [
+          {
+            "id": "hub.planner_advisory_tools",
+            "passed": true,
+            "claimId": "hub.plan.lead_tool_recommendations_non_authoritative",
+            "evidenceKind": "production-callsite",
+            "sourceRef": "planJob → actual plan reply validation/normalization → persisted advisory recommendations, owner authority unchanged",
+            "caseId": "suite:planner-routing"
+          },
+          {
+            "id": "hub.planner_advisory_tools",
+            "passed": true,
+            "claimId": "hub.plan.lead_tool_recommendations_non_authoritative",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "planJob → actual plan reply validation/normalization → persisted advisory recommendations, owner authority unchanged",
+            "caseId": "suite:planner-routing"
+          },
+          {
+            "id": "hub.worker_inspector_authority",
+            "passed": true,
+            "claimId": "hub.plan.lead_tool_recommendations_non_authoritative",
+            "evidenceKind": "production-callsite",
+            "sourceRef": "Board worker/task clicks → WorkerInspector → updateWorkerAuthority → same persisted paid plan",
+            "caseId": "suite:mounted-ui"
+          },
+          {
+            "id": "hub.worker_inspector_authority",
+            "passed": true,
+            "claimId": "hub.plan.lead_tool_recommendations_non_authoritative",
+            "evidenceKind": "production-mount",
+            "sourceRef": "Board worker/task clicks → WorkerInspector → updateWorkerAuthority → same persisted paid plan",
+            "caseId": "suite:mounted-ui"
+          },
+          {
+            "id": "hub.worker_inspector_authority",
+            "passed": true,
+            "claimId": "hub.plan.lead_tool_recommendations_non_authoritative",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "Board worker/task clicks → WorkerInspector → updateWorkerAuthority → same persisted paid plan",
+            "caseId": "suite:mounted-ui"
+          }
+        ],
+        "caseIds": [
+          "suite:planner-routing",
+          "suite:mounted-ui"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "hub.plan.postplan_worker_tool_edit",
+        "planLine": 2236,
+        "required": true,
+        "requiredEvidence": [
+          "production-mount",
+          "production-behavior"
+        ],
+        "emittedEvidence": [
+          "production-callsite",
+          "production-mount",
+          "production-behavior"
+        ],
+        "assertions": [
+          {
+            "id": "hub.worker_inspector_authority",
+            "passed": true,
+            "claimId": "hub.plan.postplan_worker_tool_edit",
+            "evidenceKind": "production-callsite",
+            "sourceRef": "Board worker/task clicks → WorkerInspector → updateWorkerAuthority → same persisted paid plan",
+            "caseId": "suite:mounted-ui"
+          },
+          {
+            "id": "hub.worker_inspector_authority",
+            "passed": true,
+            "claimId": "hub.plan.postplan_worker_tool_edit",
+            "evidenceKind": "production-mount",
+            "sourceRef": "Board worker/task clicks → WorkerInspector → updateWorkerAuthority → same persisted paid plan",
+            "caseId": "suite:mounted-ui"
+          },
+          {
+            "id": "hub.worker_inspector_authority",
+            "passed": true,
+            "claimId": "hub.plan.postplan_worker_tool_edit",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "Board worker/task clicks → WorkerInspector → updateWorkerAuthority → same persisted paid plan",
+            "caseId": "suite:mounted-ui"
+          }
+        ],
+        "caseIds": [
+          "suite:mounted-ui"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "hub.plan.postplan_edit_preserves_paid_history",
+        "planLine": 2240,
+        "required": true,
+        "requiredEvidence": [
+          "production-behavior"
+        ],
+        "emittedEvidence": [
+          "production-callsite",
+          "production-mount",
+          "production-behavior"
+        ],
+        "assertions": [
+          {
+            "id": "hub.worker_inspector_authority",
+            "passed": true,
+            "claimId": "hub.plan.postplan_edit_preserves_paid_history",
+            "evidenceKind": "production-callsite",
+            "sourceRef": "Board worker/task clicks → WorkerInspector → updateWorkerAuthority → same persisted paid plan",
+            "caseId": "suite:mounted-ui"
+          },
+          {
+            "id": "hub.worker_inspector_authority",
+            "passed": true,
+            "claimId": "hub.plan.postplan_edit_preserves_paid_history",
+            "evidenceKind": "production-mount",
+            "sourceRef": "Board worker/task clicks → WorkerInspector → updateWorkerAuthority → same persisted paid plan",
+            "caseId": "suite:mounted-ui"
+          },
+          {
+            "id": "hub.worker_inspector_authority",
+            "passed": true,
+            "claimId": "hub.plan.postplan_edit_preserves_paid_history",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "Board worker/task clicks → WorkerInspector → updateWorkerAuthority → same persisted paid plan",
+            "caseId": "suite:mounted-ui"
+          }
+        ],
+        "caseIds": [
+          "suite:mounted-ui"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "hub.ui.worker_inspector_left_singleton",
+        "planLine": 2244,
+        "required": true,
+        "requiredEvidence": [
+          "production-mount",
+          "production-behavior"
+        ],
+        "emittedEvidence": [
+          "production-callsite",
+          "production-mount",
+          "production-behavior"
+        ],
+        "assertions": [
+          {
+            "id": "hub.worker_inspector_authority",
+            "passed": true,
+            "claimId": "hub.ui.worker_inspector_left_singleton",
+            "evidenceKind": "production-callsite",
+            "sourceRef": "Board worker/task clicks → WorkerInspector → updateWorkerAuthority → same persisted paid plan",
+            "caseId": "suite:mounted-ui"
+          },
+          {
+            "id": "hub.worker_inspector_authority",
+            "passed": true,
+            "claimId": "hub.ui.worker_inspector_left_singleton",
+            "evidenceKind": "production-mount",
+            "sourceRef": "Board worker/task clicks → WorkerInspector → updateWorkerAuthority → same persisted paid plan",
+            "caseId": "suite:mounted-ui"
+          },
+          {
+            "id": "hub.worker_inspector_authority",
+            "passed": true,
+            "claimId": "hub.ui.worker_inspector_left_singleton",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "Board worker/task clicks → WorkerInspector → updateWorkerAuthority → same persisted paid plan",
+            "caseId": "suite:mounted-ui"
+          }
+        ],
+        "caseIds": [
+          "suite:mounted-ui"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "hub.ui.worker_and_task_inspectors_coexist",
+        "planLine": 2248,
+        "required": true,
+        "requiredEvidence": [
+          "production-mount",
+          "production-behavior"
+        ],
+        "emittedEvidence": [
+          "production-callsite",
+          "production-mount",
+          "production-behavior"
+        ],
+        "assertions": [
+          {
+            "id": "hub.worker_inspector_authority",
+            "passed": true,
+            "claimId": "hub.ui.worker_and_task_inspectors_coexist",
+            "evidenceKind": "production-callsite",
+            "sourceRef": "Board worker/task clicks → WorkerInspector → updateWorkerAuthority → same persisted paid plan",
+            "caseId": "suite:mounted-ui"
+          },
+          {
+            "id": "hub.worker_inspector_authority",
+            "passed": true,
+            "claimId": "hub.ui.worker_and_task_inspectors_coexist",
+            "evidenceKind": "production-mount",
+            "sourceRef": "Board worker/task clicks → WorkerInspector → updateWorkerAuthority → same persisted paid plan",
+            "caseId": "suite:mounted-ui"
+          },
+          {
+            "id": "hub.worker_inspector_authority",
+            "passed": true,
+            "claimId": "hub.ui.worker_and_task_inspectors_coexist",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "Board worker/task clicks → WorkerInspector → updateWorkerAuthority → same persisted paid plan",
+            "caseId": "suite:mounted-ui"
+          }
+        ],
+        "caseIds": [
+          "suite:mounted-ui"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "hub.ui.setup_grid_2x2",
+        "planLine": 2252,
+        "required": true,
+        "requiredEvidence": [
+          "production-mount"
+        ],
+        "emittedEvidence": [
+          "production-mount",
+          "production-behavior"
+        ],
+        "assertions": [
+          {
+            "id": "hub.setup_revise_composition",
+            "passed": true,
+            "claimId": "hub.ui.setup_grid_2x2",
+            "evidenceKind": "production-mount",
+            "sourceRef": "HubWorkspace new-job setup and existing rollback lifecycle controls",
+            "caseId": "suite:mounted-ui"
+          },
+          {
+            "id": "hub.setup_revise_composition",
+            "passed": true,
+            "claimId": "hub.ui.setup_grid_2x2",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "HubWorkspace new-job setup and existing rollback lifecycle controls",
+            "caseId": "suite:mounted-ui"
+          }
+        ],
+        "caseIds": [
+          "suite:mounted-ui"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "hub.ui.revise_setup_revise_plan",
+        "planLine": 2256,
+        "required": true,
+        "requiredEvidence": [
+          "production-mount",
+          "production-behavior"
+        ],
+        "emittedEvidence": [
+          "production-mount",
+          "production-behavior"
+        ],
+        "assertions": [
+          {
+            "id": "hub.setup_revise_composition",
+            "passed": true,
+            "claimId": "hub.ui.revise_setup_revise_plan",
+            "evidenceKind": "production-mount",
+            "sourceRef": "HubWorkspace new-job setup and existing rollback lifecycle controls",
+            "caseId": "suite:mounted-ui"
+          },
+          {
+            "id": "hub.setup_revise_composition",
+            "passed": true,
+            "claimId": "hub.ui.revise_setup_revise_plan",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "HubWorkspace new-job setup and existing rollback lifecycle controls",
+            "caseId": "suite:mounted-ui"
+          }
+        ],
+        "caseIds": [
+          "suite:mounted-ui"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "hub.artifacts.single_job_package_zip",
+        "planLine": 2260,
+        "required": true,
+        "requiredEvidence": [
+          "production-mount",
+          "production-behavior",
+          "artifact"
+        ],
+        "emittedEvidence": [
+          "production-mount",
+          "production-behavior",
+          "artifact"
+        ],
+        "assertions": [
+          {
+            "id": "v6664.n.open_preview_mount",
+            "passed": true,
+            "claimId": "hub.artifacts.single_job_package_zip",
+            "evidenceKind": "production-mount",
+            "sourceRef": "src/components/HubWorkspace.tsx JobOutputs data-open-preview → ArtifactViewer",
+            "caseId": "suite:artifact-runtime"
+          },
+          {
+            "id": "v6664.n.open_preview_mount",
+            "passed": true,
+            "claimId": "hub.artifacts.single_job_package_zip",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "src/components/HubWorkspace.tsx JobOutputs data-open-preview → ArtifactViewer",
+            "caseId": "suite:artifact-runtime"
+          },
+          {
+            "id": "v6664.n.open_preview_mount",
+            "passed": true,
+            "claimId": "hub.artifacts.single_job_package_zip",
+            "evidenceKind": "artifact",
+            "sourceRef": "src/components/HubWorkspace.tsx JobOutputs data-open-preview → ArtifactViewer",
+            "caseId": "suite:artifact-runtime"
+          },
+          {
+            "id": "reissue.artifact_revision_inspector",
+            "passed": true,
+            "claimId": "hub.artifacts.single_job_package_zip",
+            "evidenceKind": "production-mount",
+            "sourceRef": "FileCard current open/download; ArtifactInspector lineage → executionArtifactPackage exact historical identity",
+            "caseId": "suite:artifact-runtime"
+          },
+          {
+            "id": "reissue.artifact_revision_inspector",
+            "passed": true,
+            "claimId": "hub.artifacts.single_job_package_zip",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "FileCard current open/download; ArtifactInspector lineage → executionArtifactPackage exact historical identity",
+            "caseId": "suite:artifact-runtime"
+          },
+          {
+            "id": "reissue.artifact_revision_inspector",
+            "passed": true,
+            "claimId": "hub.artifacts.single_job_package_zip",
+            "evidenceKind": "artifact",
+            "sourceRef": "FileCard current open/download; ArtifactInspector lineage → executionArtifactPackage exact historical identity",
+            "caseId": "suite:artifact-runtime"
+          }
+        ],
+        "caseIds": [
+          "suite:artifact-runtime"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "projects.ui.parent_action_pills",
+        "planLine": 2264,
+        "required": true,
+        "requiredEvidence": [
+          "production-mount"
+        ],
+        "emittedEvidence": [
+          "production-mount",
+          "production-behavior"
+        ],
+        "assertions": [
+          {
+            "id": "workspace.contextual_navigation_roundtrip",
+            "passed": true,
+            "claimId": "projects.ui.parent_action_pills",
+            "evidenceKind": "production-mount",
+            "sourceRef": "ProjectWorkspace / RoundtableWorkspace canonical stores → workspaceNavigation → StudioSidebar + StudioPageHeader + active child actions",
+            "caseId": "suite:mounted-ui"
+          },
+          {
+            "id": "workspace.contextual_navigation_roundtrip",
+            "passed": true,
+            "claimId": "projects.ui.parent_action_pills",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "ProjectWorkspace / RoundtableWorkspace canonical stores → workspaceNavigation → StudioSidebar + StudioPageHeader + active child actions",
+            "caseId": "suite:mounted-ui"
+          }
+        ],
+        "caseIds": [
+          "suite:mounted-ui"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "projects.ui.child_action_tooltips",
+        "planLine": 2268,
+        "required": true,
+        "requiredEvidence": [
+          "production-mount"
+        ],
+        "emittedEvidence": [
+          "production-mount",
+          "production-behavior"
+        ],
+        "assertions": [
+          {
+            "id": "workspace.contextual_navigation_roundtrip",
+            "passed": true,
+            "claimId": "projects.ui.child_action_tooltips",
+            "evidenceKind": "production-mount",
+            "sourceRef": "ProjectWorkspace / RoundtableWorkspace canonical stores → workspaceNavigation → StudioSidebar + StudioPageHeader + active child actions",
+            "caseId": "suite:mounted-ui"
+          },
+          {
+            "id": "workspace.contextual_navigation_roundtrip",
+            "passed": true,
+            "claimId": "projects.ui.child_action_tooltips",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "ProjectWorkspace / RoundtableWorkspace canonical stores → workspaceNavigation → StudioSidebar + StudioPageHeader + active child actions",
+            "caseId": "suite:mounted-ui"
+          }
+        ],
+        "caseIds": [
+          "suite:mounted-ui"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "projects.locai_source.composer_quick_mode",
+        "planLine": 2272,
+        "required": true,
+        "requiredEvidence": [
+          "production-mount",
+          "production-behavior"
+        ],
+        "emittedEvidence": [
+          "production-mount",
+          "production-behavior"
+        ],
+        "assertions": [
+          {
+            "id": "workspace.contextual_navigation_roundtrip",
+            "passed": true,
+            "claimId": "projects.locai_source.composer_quick_mode",
+            "evidenceKind": "production-mount",
+            "sourceRef": "ProjectWorkspace / RoundtableWorkspace canonical stores → workspaceNavigation → StudioSidebar + StudioPageHeader + active child actions",
+            "caseId": "suite:mounted-ui"
+          },
+          {
+            "id": "workspace.contextual_navigation_roundtrip",
+            "passed": true,
+            "claimId": "projects.locai_source.composer_quick_mode",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "ProjectWorkspace / RoundtableWorkspace canonical stores → workspaceNavigation → StudioSidebar + StudioPageHeader + active child actions",
+            "caseId": "suite:mounted-ui"
+          }
+        ],
+        "caseIds": [
+          "suite:mounted-ui"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "projects.ui.model_spend_right_align",
+        "planLine": 2276,
+        "required": true,
+        "requiredEvidence": [
+          "production-mount"
+        ],
+        "emittedEvidence": [
+          "production-mount",
+          "production-behavior"
+        ],
+        "assertions": [
+          {
+            "id": "workspace.contextual_navigation_roundtrip",
+            "passed": true,
+            "claimId": "projects.ui.model_spend_right_align",
+            "evidenceKind": "production-mount",
+            "sourceRef": "ProjectWorkspace / RoundtableWorkspace canonical stores → workspaceNavigation → StudioSidebar + StudioPageHeader + active child actions",
+            "caseId": "suite:mounted-ui"
+          },
+          {
+            "id": "workspace.contextual_navigation_roundtrip",
+            "passed": true,
+            "claimId": "projects.ui.model_spend_right_align",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "ProjectWorkspace / RoundtableWorkspace canonical stores → workspaceNavigation → StudioSidebar + StudioPageHeader + active child actions",
+            "caseId": "suite:mounted-ui"
+          }
+        ],
+        "caseIds": [
+          "suite:mounted-ui"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "roundtable.ui.parent_action_pills",
+        "planLine": 2280,
+        "required": true,
+        "requiredEvidence": [
+          "production-mount"
+        ],
+        "emittedEvidence": [
+          "production-mount",
+          "production-behavior"
+        ],
+        "assertions": [
+          {
+            "id": "workspace.contextual_navigation_roundtrip",
+            "passed": true,
+            "claimId": "roundtable.ui.parent_action_pills",
+            "evidenceKind": "production-mount",
+            "sourceRef": "ProjectWorkspace / RoundtableWorkspace canonical stores → workspaceNavigation → StudioSidebar + StudioPageHeader + active child actions",
+            "caseId": "suite:mounted-ui"
+          },
+          {
+            "id": "workspace.contextual_navigation_roundtrip",
+            "passed": true,
+            "claimId": "roundtable.ui.parent_action_pills",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "ProjectWorkspace / RoundtableWorkspace canonical stores → workspaceNavigation → StudioSidebar + StudioPageHeader + active child actions",
+            "caseId": "suite:mounted-ui"
+          }
+        ],
+        "caseIds": [
+          "suite:mounted-ui"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "roundtable.ui.session_action_tooltips",
+        "planLine": 2284,
+        "required": true,
+        "requiredEvidence": [
+          "production-mount"
+        ],
+        "emittedEvidence": [
+          "production-mount",
+          "production-behavior"
+        ],
+        "assertions": [
+          {
+            "id": "workspace.contextual_navigation_roundtrip",
+            "passed": true,
+            "claimId": "roundtable.ui.session_action_tooltips",
+            "evidenceKind": "production-mount",
+            "sourceRef": "ProjectWorkspace / RoundtableWorkspace canonical stores → workspaceNavigation → StudioSidebar + StudioPageHeader + active child actions",
+            "caseId": "suite:mounted-ui"
+          },
+          {
+            "id": "workspace.contextual_navigation_roundtrip",
+            "passed": true,
+            "claimId": "roundtable.ui.session_action_tooltips",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "ProjectWorkspace / RoundtableWorkspace canonical stores → workspaceNavigation → StudioSidebar + StudioPageHeader + active child actions",
+            "caseId": "suite:mounted-ui"
+          }
+        ],
+        "caseIds": [
+          "suite:mounted-ui"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "roundtable.locai_source.composer_quick_mode",
+        "planLine": 2288,
+        "required": true,
+        "requiredEvidence": [
+          "production-mount",
+          "production-behavior"
+        ],
+        "emittedEvidence": [
+          "production-mount",
+          "production-behavior"
+        ],
+        "assertions": [
+          {
+            "id": "workspace.contextual_navigation_roundtrip",
+            "passed": true,
+            "claimId": "roundtable.locai_source.composer_quick_mode",
+            "evidenceKind": "production-mount",
+            "sourceRef": "ProjectWorkspace / RoundtableWorkspace canonical stores → workspaceNavigation → StudioSidebar + StudioPageHeader + active child actions",
+            "caseId": "suite:mounted-ui"
+          },
+          {
+            "id": "workspace.contextual_navigation_roundtrip",
+            "passed": true,
+            "claimId": "roundtable.locai_source.composer_quick_mode",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "ProjectWorkspace / RoundtableWorkspace canonical stores → workspaceNavigation → StudioSidebar + StudioPageHeader + active child actions",
+            "caseId": "suite:mounted-ui"
+          }
+        ],
+        "caseIds": [
+          "suite:mounted-ui"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "roundtable.context.attached_files_source_separate",
+        "planLine": 2292,
+        "required": true,
+        "requiredEvidence": [
+          "production-mount",
+          "production-behavior"
+        ],
+        "emittedEvidence": [
+          "production-mount",
+          "production-behavior"
+        ],
+        "assertions": [
+          {
+            "id": "workspace.contextual_navigation_roundtrip",
+            "passed": true,
+            "claimId": "roundtable.context.attached_files_source_separate",
+            "evidenceKind": "production-mount",
+            "sourceRef": "ProjectWorkspace / RoundtableWorkspace canonical stores → workspaceNavigation → StudioSidebar + StudioPageHeader + active child actions",
+            "caseId": "suite:mounted-ui"
+          },
+          {
+            "id": "workspace.contextual_navigation_roundtrip",
+            "passed": true,
+            "claimId": "roundtable.context.attached_files_source_separate",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "ProjectWorkspace / RoundtableWorkspace canonical stores → workspaceNavigation → StudioSidebar + StudioPageHeader + active child actions",
+            "caseId": "suite:mounted-ui"
+          }
+        ],
+        "caseIds": [
+          "suite:mounted-ui"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "roundtable.ui.local_row_before_home",
+        "planLine": 2296,
+        "required": true,
+        "requiredEvidence": [
+          "production-mount",
+          "production-behavior"
+        ],
+        "emittedEvidence": [
+          "production-mount",
+          "production-behavior"
+        ],
+        "assertions": [
+          {
+            "id": "workspace.contextual_navigation_roundtrip",
+            "passed": true,
+            "claimId": "roundtable.ui.local_row_before_home",
+            "evidenceKind": "production-mount",
+            "sourceRef": "ProjectWorkspace / RoundtableWorkspace canonical stores → workspaceNavigation → StudioSidebar + StudioPageHeader + active child actions",
+            "caseId": "suite:mounted-ui"
+          },
+          {
+            "id": "workspace.contextual_navigation_roundtrip",
+            "passed": true,
+            "claimId": "roundtable.ui.local_row_before_home",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "ProjectWorkspace / RoundtableWorkspace canonical stores → workspaceNavigation → StudioSidebar + StudioPageHeader + active child actions",
+            "caseId": "suite:mounted-ui"
+          }
+        ],
+        "caseIds": [
+          "suite:mounted-ui"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "roundtable.ui.home_project_family_parity",
+        "planLine": 2300,
+        "required": true,
+        "requiredEvidence": [
+          "production-mount"
+        ],
+        "emittedEvidence": [
+          "production-mount",
+          "production-behavior"
+        ],
+        "assertions": [
+          {
+            "id": "workspace.contextual_navigation_roundtrip",
+            "passed": true,
+            "claimId": "roundtable.ui.home_project_family_parity",
+            "evidenceKind": "production-mount",
+            "sourceRef": "ProjectWorkspace / RoundtableWorkspace canonical stores → workspaceNavigation → StudioSidebar + StudioPageHeader + active child actions",
+            "caseId": "suite:mounted-ui"
+          },
+          {
+            "id": "workspace.contextual_navigation_roundtrip",
+            "passed": true,
+            "claimId": "roundtable.ui.home_project_family_parity",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "ProjectWorkspace / RoundtableWorkspace canonical stores → workspaceNavigation → StudioSidebar + StudioPageHeader + active child actions",
+            "caseId": "suite:mounted-ui"
+          }
+        ],
+        "caseIds": [
+          "suite:mounted-ui"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "accounts.balance.xai_existing_management_key",
+        "planLine": 2304,
+        "required": true,
+        "requiredEvidence": [
+          "production-callsite",
+          "production-behavior"
+        ],
+        "emittedEvidence": [
+          "production-callsite",
+          "production-behavior",
+          "wire-request"
+        ],
+        "assertions": [
+          {
+            "id": "accounts.xai_authoritative_read_only",
+            "passed": true,
+            "claimId": "accounts.balance.xai_existing_management_key",
+            "evidenceKind": "production-callsite",
+            "sourceRef": "AccountPage saved Management key/team → getCreditBalance total.val; only GET",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "accounts.xai_authoritative_read_only",
+            "passed": true,
+            "claimId": "accounts.balance.xai_existing_management_key",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "AccountPage saved Management key/team → getCreditBalance total.val; only GET",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "accounts.xai_authoritative_read_only",
+            "passed": true,
+            "claimId": "accounts.balance.xai_existing_management_key",
+            "evidenceKind": "wire-request",
+            "sourceRef": "AccountPage saved Management key/team → getCreditBalance total.val; only GET",
+            "caseId": "suite:provider-wire"
+          }
+        ],
+        "caseIds": [
+          "suite:provider-wire"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "accounts.balance.xai_authoritative_total",
+        "planLine": 2308,
+        "required": true,
+        "requiredEvidence": [
+          "production-callsite",
+          "production-behavior",
+          "wire-request"
+        ],
+        "emittedEvidence": [
+          "production-callsite",
+          "production-behavior",
+          "wire-request"
+        ],
+        "assertions": [
+          {
+            "id": "accounts.xai_authoritative_read_only",
+            "passed": true,
+            "claimId": "accounts.balance.xai_authoritative_total",
+            "evidenceKind": "production-callsite",
+            "sourceRef": "AccountPage saved Management key/team → getCreditBalance total.val; only GET",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "accounts.xai_authoritative_read_only",
+            "passed": true,
+            "claimId": "accounts.balance.xai_authoritative_total",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "AccountPage saved Management key/team → getCreditBalance total.val; only GET",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "accounts.xai_authoritative_read_only",
+            "passed": true,
+            "claimId": "accounts.balance.xai_authoritative_total",
+            "evidenceKind": "wire-request",
+            "sourceRef": "AccountPage saved Management key/team → getCreditBalance total.val; only GET",
+            "caseId": "suite:provider-wire"
+          }
+        ],
+        "caseIds": [
+          "suite:provider-wire"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "accounts.balance.xai_does_not_mutate_inference_acl",
+        "planLine": 2312,
+        "required": true,
+        "requiredEvidence": [
+          "production-callsite",
+          "production-behavior"
+        ],
+        "emittedEvidence": [
+          "production-callsite",
+          "production-behavior",
+          "wire-request"
+        ],
+        "assertions": [
+          {
+            "id": "accounts.xai_authoritative_read_only",
+            "passed": true,
+            "claimId": "accounts.balance.xai_does_not_mutate_inference_acl",
+            "evidenceKind": "production-callsite",
+            "sourceRef": "AccountPage saved Management key/team → getCreditBalance total.val; only GET",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "accounts.xai_authoritative_read_only",
+            "passed": true,
+            "claimId": "accounts.balance.xai_does_not_mutate_inference_acl",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "AccountPage saved Management key/team → getCreditBalance total.val; only GET",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "accounts.xai_authoritative_read_only",
+            "passed": true,
+            "claimId": "accounts.balance.xai_does_not_mutate_inference_acl",
+            "evidenceKind": "wire-request",
+            "sourceRef": "AccountPage saved Management key/team → getCreditBalance total.val; only GET",
+            "caseId": "suite:provider-wire"
+          }
+        ],
+        "caseIds": [
+          "suite:provider-wire"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "accounts.balance.kimi_preserved",
+        "planLine": 2316,
+        "required": true,
+        "requiredEvidence": [
+          "production-callsite",
+          "production-behavior",
+          "wire-request"
+        ],
+        "emittedEvidence": [
+          "production-callsite",
+          "production-behavior",
+          "wire-request"
+        ],
+        "assertions": [
+          {
+            "id": "accounts.kimi_balance_wire_source",
+            "passed": true,
+            "claimId": "accounts.balance.kimi_preserved",
+            "evidenceKind": "production-callsite",
+            "sourceRef": "KimiAccountPage manual refresh → existing fetchKimiBalance /v1/users/me/balance",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "accounts.kimi_balance_wire_source",
+            "passed": true,
+            "claimId": "accounts.balance.kimi_preserved",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "KimiAccountPage manual refresh → existing fetchKimiBalance /v1/users/me/balance",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "accounts.kimi_balance_wire_source",
+            "passed": true,
+            "claimId": "accounts.balance.kimi_preserved",
+            "evidenceKind": "wire-request",
+            "sourceRef": "KimiAccountPage manual refresh → existing fetchKimiBalance /v1/users/me/balance",
+            "caseId": "suite:provider-wire"
+          }
+        ],
+        "caseIds": [
+          "suite:provider-wire"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "accounts.balance.deepseek_live",
+        "planLine": 2320,
+        "required": true,
+        "requiredEvidence": [
+          "production-callsite",
+          "production-mount",
+          "production-behavior",
+          "wire-request"
+        ],
+        "emittedEvidence": [
+          "production-callsite",
+          "production-mount",
+          "production-behavior",
+          "wire-request"
+        ],
+        "assertions": [
+          {
+            "id": "accounts.deepseek_balance_wire_mount",
+            "passed": true,
+            "claimId": "accounts.balance.deepseek_live",
+            "evidenceKind": "production-callsite",
+            "sourceRef": "ProviderAccountPage → DeepSeekBalance refresh → same-origin GET /deepseek/user/balance, existing credential only",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "accounts.deepseek_balance_wire_mount",
+            "passed": true,
+            "claimId": "accounts.balance.deepseek_live",
+            "evidenceKind": "production-mount",
+            "sourceRef": "ProviderAccountPage → DeepSeekBalance refresh → same-origin GET /deepseek/user/balance, existing credential only",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "accounts.deepseek_balance_wire_mount",
+            "passed": true,
+            "claimId": "accounts.balance.deepseek_live",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "ProviderAccountPage → DeepSeekBalance refresh → same-origin GET /deepseek/user/balance, existing credential only",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "accounts.deepseek_balance_wire_mount",
+            "passed": true,
+            "claimId": "accounts.balance.deepseek_live",
+            "evidenceKind": "wire-request",
+            "sourceRef": "ProviderAccountPage → DeepSeekBalance refresh → same-origin GET /deepseek/user/balance, existing credential only",
+            "caseId": "suite:provider-wire"
+          }
+        ],
+        "caseIds": [
+          "suite:provider-wire"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "accounts.balance.unsupported_never_fake_zero",
+        "planLine": 2324,
+        "required": true,
+        "requiredEvidence": [
+          "production-mount",
+          "production-behavior"
+        ],
+        "emittedEvidence": [
+          "production-mount",
+          "production-behavior"
+        ],
+        "assertions": [
+          {
+            "id": "accounts.unsupported_console_only",
+            "passed": true,
+            "claimId": "accounts.balance.unsupported_never_fake_zero",
+            "evidenceKind": "production-mount",
+            "sourceRef": "OpenAI/Anthropic/Gemini/Z.ai actual Account mounts: unsupported balance is explicit",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "accounts.unsupported_console_only",
+            "passed": true,
+            "claimId": "accounts.balance.unsupported_never_fake_zero",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "OpenAI/Anthropic/Gemini/Z.ai actual Account mounts: unsupported balance is explicit",
+            "caseId": "suite:provider-wire"
+          }
+        ],
+        "caseIds": [
+          "suite:provider-wire"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "accounts.balance_failure_never_blocks_inference",
+        "planLine": 2328,
+        "required": true,
+        "requiredEvidence": [
+          "production-behavior"
+        ],
+        "emittedEvidence": [
+          "production-callsite",
+          "production-mount",
+          "production-behavior",
+          "wire-request"
+        ],
+        "assertions": [
+          {
+            "id": "accounts.deepseek_balance_wire_mount",
+            "passed": true,
+            "claimId": "accounts.balance_failure_never_blocks_inference",
+            "evidenceKind": "production-callsite",
+            "sourceRef": "ProviderAccountPage → DeepSeekBalance refresh → same-origin GET /deepseek/user/balance, existing credential only",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "accounts.deepseek_balance_wire_mount",
+            "passed": true,
+            "claimId": "accounts.balance_failure_never_blocks_inference",
+            "evidenceKind": "production-mount",
+            "sourceRef": "ProviderAccountPage → DeepSeekBalance refresh → same-origin GET /deepseek/user/balance, existing credential only",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "accounts.deepseek_balance_wire_mount",
+            "passed": true,
+            "claimId": "accounts.balance_failure_never_blocks_inference",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "ProviderAccountPage → DeepSeekBalance refresh → same-origin GET /deepseek/user/balance, existing credential only",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "accounts.deepseek_balance_wire_mount",
+            "passed": true,
+            "claimId": "accounts.balance_failure_never_blocks_inference",
+            "evidenceKind": "wire-request",
+            "sourceRef": "ProviderAccountPage → DeepSeekBalance refresh → same-origin GET /deepseek/user/balance, existing credential only",
+            "caseId": "suite:provider-wire"
+          }
+        ],
+        "caseIds": [
+          "suite:provider-wire"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "release.interact_prospective_new_chat_preserved",
+        "planLine": 2332,
+        "required": true,
+        "requiredEvidence": [
+          "production-mount",
+          "production-behavior"
+        ],
+        "emittedEvidence": [
+          "production-mount",
+          "production-behavior"
+        ],
+        "assertions": [
+          {
+            "id": "nav.interact.prospective_direct_create",
+            "passed": true,
+            "claimId": "release.interact_prospective_new_chat_preserved",
+            "evidenceKind": "production-mount",
+            "sourceRef": "ConversationNavSiblings mounted store subscription → fixed child creation/selection/archive",
+            "caseId": "suite:mounted-ui"
+          },
+          {
+            "id": "nav.interact.prospective_direct_create",
+            "passed": true,
+            "claimId": "release.interact_prospective_new_chat_preserved",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "ConversationNavSiblings mounted store subscription → fixed child creation/selection/archive",
+            "caseId": "suite:mounted-ui"
+          }
+        ],
+        "caseIds": [
+          "suite:mounted-ui"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "release.locai_source_regression_preserved",
+        "planLine": 2336,
+        "required": true,
+        "requiredEvidence": [
+          "production-callsite",
+          "production-behavior"
+        ],
+        "emittedEvidence": [
+          "production-mount",
+          "production-callsite",
+          "production-behavior"
+        ],
+        "assertions": [
+          {
+            "id": "v673.source.interact_gpt_anthropic_memory_independent",
+            "passed": true,
+            "claimId": "release.locai_source_regression_preserved",
+            "evidenceKind": "production-mount",
+            "sourceRef": "ChatPage real send → source appTools + onClientTool, Memory off",
+            "caseId": "suite:surface-parity"
+          },
+          {
+            "id": "v673.source.interact_gpt_anthropic_memory_independent",
+            "passed": true,
+            "claimId": "release.locai_source_regression_preserved",
+            "evidenceKind": "production-callsite",
+            "sourceRef": "ChatPage real send → source appTools + onClientTool, Memory off",
+            "caseId": "suite:surface-parity"
+          },
+          {
+            "id": "v673.source.interact_gpt_anthropic_memory_independent",
+            "passed": true,
+            "claimId": "release.locai_source_regression_preserved",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "ChatPage real send → source appTools + onClientTool, Memory off",
+            "caseId": "suite:surface-parity"
+          },
+          {
+            "id": "v673.source.projects_roundtable_gpt_anthropic",
+            "passed": true,
+            "claimId": "release.locai_source_regression_preserved",
+            "evidenceKind": "production-mount",
+            "sourceRef": "ProjectWorkspace.onSend and RoundtableWorkspace.runSpeaker actual iterative source authority",
+            "caseId": "suite:surface-parity"
+          },
+          {
+            "id": "v673.source.projects_roundtable_gpt_anthropic",
+            "passed": true,
+            "claimId": "release.locai_source_regression_preserved",
+            "evidenceKind": "production-callsite",
+            "sourceRef": "ProjectWorkspace.onSend and RoundtableWorkspace.runSpeaker actual iterative source authority",
+            "caseId": "suite:surface-parity"
+          },
+          {
+            "id": "v673.source.projects_roundtable_gpt_anthropic",
+            "passed": true,
+            "claimId": "release.locai_source_regression_preserved",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "ProjectWorkspace.onSend and RoundtableWorkspace.runSpeaker actual iterative source authority",
+            "caseId": "suite:surface-parity"
+          }
+        ],
+        "caseIds": [
+          "suite:surface-parity"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "release.cache_receipt_regression_preserved",
+        "planLine": 2340,
+        "required": true,
+        "requiredEvidence": [
+          "production-mount",
+          "production-behavior"
+        ],
+        "emittedEvidence": [
+          "production-mount",
+          "production-behavior"
+        ],
+        "assertions": [
+          {
+            "id": "workspace.receipt_execution_controls",
+            "passed": true,
+            "claimId": "release.cache_receipt_regression_preserved",
+            "evidenceKind": "production-mount",
+            "sourceRef": "executionReceipt → shared UsageReceiptView and ExecutionControl → existing CapabilitySwitch/tool authority",
+            "caseId": "suite:mounted-ui"
+          },
+          {
+            "id": "workspace.receipt_execution_controls",
+            "passed": true,
+            "claimId": "release.cache_receipt_regression_preserved",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "executionReceipt → shared UsageReceiptView and ExecutionControl → existing CapabilitySwitch/tool authority",
+            "caseId": "suite:mounted-ui"
+          }
+        ],
+        "caseIds": [
+          "suite:mounted-ui"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "release.package_hygiene",
+        "planLine": 2344,
+        "required": true,
+        "requiredEvidence": [
+          "production-behavior",
+          "artifact"
+        ],
+        "emittedEvidence": [
+          "production-behavior",
+          "artifact"
+        ],
+        "assertions": [
+          {
+            "id": "v67.closure.candidate_archive_is_hygienic_and_matches_its_fingerprint",
+            "passed": true,
+            "claimId": "release.package_hygiene",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "scripts/release-package writeCandidateArchive / candidateIdentity / zipCandidateIdentity",
+            "caseId": "suite:bench-integrity"
+          },
+          {
+            "id": "v67.closure.candidate_archive_is_hygienic_and_matches_its_fingerprint",
+            "passed": true,
+            "claimId": "release.package_hygiene",
+            "evidenceKind": "artifact",
+            "sourceRef": "scripts/release-package writeCandidateArchive / candidateIdentity / zipCandidateIdentity",
+            "caseId": "suite:bench-integrity"
+          }
+        ],
+        "caseIds": [
+          "suite:bench-integrity"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "release.shipped_fingerprint_match",
+        "planLine": 2348,
+        "required": true,
+        "requiredEvidence": [
+          "production-behavior",
+          "artifact"
+        ],
+        "emittedEvidence": [
+          "production-behavior",
+          "artifact"
+        ],
+        "assertions": [
+          {
+            "id": "v67.closure.candidate_archive_is_hygienic_and_matches_its_fingerprint",
+            "passed": true,
+            "claimId": "release.shipped_fingerprint_match",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "scripts/release-package writeCandidateArchive / candidateIdentity / zipCandidateIdentity",
+            "caseId": "suite:bench-integrity"
+          },
+          {
+            "id": "v67.closure.candidate_archive_is_hygienic_and_matches_its_fingerprint",
+            "passed": true,
+            "claimId": "release.shipped_fingerprint_match",
+            "evidenceKind": "artifact",
+            "sourceRef": "scripts/release-package writeCandidateArchive / candidateIdentity / zipCandidateIdentity",
+            "caseId": "suite:bench-integrity"
+          }
+        ],
+        "caseIds": [
+          "suite:bench-integrity"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      }
+    ],
+    "integrity": []
+  },
+  "claims": [
+    {
+      "id": "suite:hub-execution",
+      "title": "Hub execution / scheduler truth — Parallel attempts, live burn, handoff, scheduler honesty",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm test (scripts/run-suites.mjs --release current)",
+          "detail": "Single complete run, actual permanent suite packets. /workspace/LocAI-v676-reissue-final-tests.log"
+        },
+        {
+          "kind": "command",
+          "ref": "suite:hub-execution",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "suite:planner-routing",
+      "title": "Planner / capability routing — Plan normalization, capability gates, decisioning, causal repair routing",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm test (scripts/run-suites.mjs --release current)",
+          "detail": "Single complete run, actual permanent suite packets. /workspace/LocAI-v676-reissue-final-tests.log"
+        },
+        {
+          "kind": "command",
+          "ref": "suite:planner-routing",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "suite:provider-wire",
+      "title": "Provider wire contracts — Exact outbound request shapes: auth, headers, body fields, transport details",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm test (scripts/run-suites.mjs --release current)",
+          "detail": "Single complete run, actual permanent suite packets. /workspace/LocAI-v676-reissue-final-tests.log"
+        },
+        {
+          "kind": "command",
+          "ref": "suite:provider-wire",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "suite:model-discovery",
+      "title": "Model discovery / lifecycle — Raw catalog before curation, lifecycle registry, tombstones, New Models",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm test (scripts/run-suites.mjs --release current)",
+          "detail": "Single complete run, actual permanent suite packets. /workspace/LocAI-v676-reissue-final-tests.log"
+        },
+        {
+          "kind": "command",
+          "ref": "suite:model-discovery",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "suite:exact-models",
+      "title": "Exact-model contracts — Per-exact-id contract authority, census, Unknown semantics",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm test (scripts/run-suites.mjs --release current)",
+          "detail": "Single complete run, actual permanent suite packets. /workspace/LocAI-v676-reissue-final-tests.log"
+        },
+        {
+          "kind": "command",
+          "ref": "suite:exact-models",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "suite:pricing",
+      "title": "Pricing / cost settlement — Published rates, tiers, coverage vs freshness, spend settlement",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm test (scripts/run-suites.mjs --release current)",
+          "detail": "Single complete run, actual permanent suite packets. /workspace/LocAI-v676-reissue-final-tests.log"
+        },
+        {
+          "kind": "command",
+          "ref": "suite:pricing",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "suite:ui-honesty",
+      "title": "UI / Button Honesty — Every rendered action is consumed by a real production route",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm test (scripts/run-suites.mjs --release current)",
+          "detail": "Single complete run, actual permanent suite packets. /workspace/LocAI-v676-reissue-final-tests.log"
+        },
+        {
+          "kind": "command",
+          "ref": "suite:ui-honesty",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "suite:surface-parity",
+      "title": "Surface parity / capability matrix — Provider/surface capability claims match the exact transport",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm test (scripts/run-suites.mjs --release current)",
+          "detail": "Single complete run, actual permanent suite packets. /workspace/LocAI-v676-reissue-final-tests.log"
+        },
+        {
+          "kind": "command",
+          "ref": "suite:surface-parity",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "suite:storage-integrity",
+      "title": "Storage / path / persistence integrity — Paths, fingerprints, persisted stores survive reload",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm test (scripts/run-suites.mjs --release current)",
+          "detail": "Single complete run, actual permanent suite packets. /workspace/LocAI-v676-reissue-final-tests.log"
+        },
+        {
+          "kind": "command",
+          "ref": "suite:storage-integrity",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "suite:artifact-contracts",
+      "title": "Artifact / file contracts — Owed files, shapes, lineage, scoped repairs, specialist acceptance",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm test (scripts/run-suites.mjs --release current)",
+          "detail": "Single complete run, actual permanent suite packets. /workspace/LocAI-v676-reissue-final-tests.log"
+        },
+        {
+          "kind": "command",
+          "ref": "suite:artifact-contracts",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "suite:recovery-review",
+      "title": "Recovery / review / lifecycle semantics — Closing review, bounded repair, drafts, Mission Control lifecycle truth",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm test (scripts/run-suites.mjs --release current)",
+          "detail": "Single complete run, actual permanent suite packets. /workspace/LocAI-v676-reissue-final-tests.log"
+        },
+        {
+          "kind": "command",
+          "ref": "suite:recovery-review",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "suite:artifact-runtime",
+      "title": "Artifact Runtime — Sandbox, CSP, state, revision isolation, capability manifest",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm test (scripts/run-suites.mjs --release current)",
+          "detail": "Single complete run, actual permanent suite packets. /workspace/LocAI-v676-reissue-final-tests.log"
+        },
+        {
+          "kind": "command",
+          "ref": "suite:artifact-runtime",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "suite:work-queue",
+      "title": "Work Queue lifecycle — Ticket actions, routing, resolution evidence",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm test (scripts/run-suites.mjs --release current)",
+          "detail": "Single complete run, actual permanent suite packets. /workspace/LocAI-v676-reissue-final-tests.log"
+        },
+        {
+          "kind": "command",
+          "ref": "suite:work-queue",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "suite:mounted-ui",
+      "title": "Mounted UI behavior — Composition invariants of mounted screens",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm test (scripts/run-suites.mjs --release current)",
+          "detail": "Single complete run, actual permanent suite packets. /workspace/LocAI-v676-reissue-final-tests.log"
+        },
+        {
+          "kind": "command",
+          "ref": "suite:mounted-ui",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "suite:benchmark-canaries",
+      "title": "Benchmark canaries — $0 fixture canaries for first-class Benchmarks (plumbing, not intelligence)",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm test (scripts/run-suites.mjs --release current)",
+          "detail": "Single complete run, actual permanent suite packets. /workspace/LocAI-v676-reissue-final-tests.log"
+        },
+        {
+          "kind": "command",
+          "ref": "suite:benchmark-canaries",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "suite:bench-integrity",
+      "title": "Bench integrity — Evidence is earned by mechanism; suites are permanent, never version piles",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm test (scripts/run-suites.mjs --release current)",
+          "detail": "Single complete run, actual permanent suite packets. /workspace/LocAI-v676-reissue-final-tests.log"
+        },
+        {
+          "kind": "command",
+          "ref": "suite:bench-integrity",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "version",
+      "title": "package.json and APP_VERSION agree",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "bash -c npm run check:version > /workspace/LocAI-v676-reissue-final-version.log 2>&1",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "version",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "typecheck",
+      "title": "TypeScript typecheck passes",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "bash -c npm run typecheck > /workspace/LocAI-v676-reissue-final-typecheck.log 2>&1",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "typecheck",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "build",
+      "title": "Production build succeeds",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "bash -c npm run build > /workspace/LocAI-v676-reissue-final-build.log 2>&1",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "build",
+          "detail": "exit 0"
+        }
+      ]
+    }
+  ],
+  "tests": {
+    "name": "full-release",
+    "passed": 19,
+    "failed": 0
+  },
+  "typecheck": "pass",
+  "productionBuild": "pass",
+  "deferments": [],
+  "ownerSmoke": [
+    "Owner visual/live promotion pending: V6_7_6_OWNER_SMOKE.md.",
+    "Self-Build remains UNEARNED."
+  ],
+  "liveCanaries": [
+    "No paid/provider calls, browser/dev-server or visual smoke by builder."
+  ],
+  "blockers": [],
+  "correctivePlanCoverage": {
+    "authority": {
+      "label": "V6_7_6_CHANGELOG.md",
+      "sha256": "ab568399e1380039912ef4edec45f3970af5015e3c7174fcb990310572c781a4",
+      "claimManifestSha256": "b702d30e8f537ddc849383c4ba720785a6826092c2886202d407cb144890e5d6",
+      "parserVersion": "locai-plan-claim-parser-1",
+      "release": "6.7.6"
+    },
+    "accounted": 6,
+    "deferred": 0,
+    "total": 6,
+    "unaccounted": [],
+    "claims": [
+      {
+        "id": "corrective.execution.mounted_context",
+        "planLine": 34,
+        "required": true,
+        "requiredEvidence": [
+          "production-callsite",
+          "production-behavior",
+          "wire-request"
+        ],
+        "emittedEvidence": [
+          "production-callsite",
+          "production-behavior",
+          "wire-request"
+        ],
+        "assertions": [
+          {
+            "id": "execution.large_mount_and_settled_runtime",
+            "passed": true,
+            "claimId": "corrective.execution.mounted_context",
+            "evidenceKind": "production-callsite",
+            "sourceRef": "runProviderExecution → 16MB mounted files vs actual Responses context → separately settled container → live wallet shaping",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "execution.large_mount_and_settled_runtime",
+            "passed": true,
+            "claimId": "corrective.execution.mounted_context",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "runProviderExecution → 16MB mounted files vs actual Responses context → separately settled container → live wallet shaping",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "execution.large_mount_and_settled_runtime",
+            "passed": true,
+            "claimId": "corrective.execution.mounted_context",
+            "evidenceKind": "wire-request",
+            "sourceRef": "runProviderExecution → 16MB mounted files vs actual Responses context → separately settled container → live wallet shaping",
+            "caseId": "suite:provider-wire"
+          }
+        ],
+        "caseIds": [
+          "suite:provider-wire"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "corrective.failover.optional_tools",
+        "planLine": 37,
+        "required": true,
+        "requiredEvidence": [
+          "production-callsite",
+          "production-behavior"
+        ],
+        "emittedEvidence": [
+          "production-callsite",
+          "production-behavior"
+        ],
+        "assertions": [
+          {
+            "id": "reissue.functional_optional_and_contained_candidates",
+            "passed": true,
+            "claimId": "corrective.failover.optional_tools",
+            "evidenceKind": "production-callsite",
+            "sourceRef": "eligibleReplacements → exact task requirements + hubExecutionContract; planApprovalBlockers and dispatch share offline contract",
+            "caseId": "suite:recovery-review"
+          },
+          {
+            "id": "reissue.functional_optional_and_contained_candidates",
+            "passed": true,
+            "claimId": "corrective.failover.optional_tools",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "eligibleReplacements → exact task requirements + hubExecutionContract; planApprovalBlockers and dispatch share offline contract",
+            "caseId": "suite:recovery-review"
+          }
+        ],
+        "caseIds": [
+          "suite:recovery-review"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "corrective.execution.containment_contract",
+        "planLine": 40,
+        "required": true,
+        "requiredEvidence": [
+          "production-callsite",
+          "production-behavior"
+        ],
+        "emittedEvidence": [
+          "production-callsite",
+          "production-behavior"
+        ],
+        "assertions": [
+          {
+            "id": "reissue.functional_optional_and_contained_candidates",
+            "passed": true,
+            "claimId": "corrective.execution.containment_contract",
+            "evidenceKind": "production-callsite",
+            "sourceRef": "eligibleReplacements → exact task requirements + hubExecutionContract; planApprovalBlockers and dispatch share offline contract",
+            "caseId": "suite:recovery-review"
+          },
+          {
+            "id": "reissue.functional_optional_and_contained_candidates",
+            "passed": true,
+            "claimId": "corrective.execution.containment_contract",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "eligibleReplacements → exact task requirements + hubExecutionContract; planApprovalBlockers and dispatch share offline contract",
+            "caseId": "suite:recovery-review"
+          }
+        ],
+        "caseIds": [
+          "suite:recovery-review"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "corrective.execution.claude_build_environment",
+        "planLine": 43,
+        "required": true,
+        "requiredEvidence": [
+          "production-callsite",
+          "production-behavior"
+        ],
+        "emittedEvidence": [
+          "production-callsite",
+          "production-behavior"
+        ],
+        "assertions": [
+          {
+            "id": "reissue.functional_optional_and_contained_candidates",
+            "passed": true,
+            "claimId": "corrective.execution.claude_build_environment",
+            "evidenceKind": "production-callsite",
+            "sourceRef": "eligibleReplacements → exact task requirements + hubExecutionContract; planApprovalBlockers and dispatch share offline contract",
+            "caseId": "suite:recovery-review"
+          },
+          {
+            "id": "reissue.functional_optional_and_contained_candidates",
+            "passed": true,
+            "claimId": "corrective.execution.claude_build_environment",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "eligibleReplacements → exact task requirements + hubExecutionContract; planApprovalBlockers and dispatch share offline contract",
+            "caseId": "suite:recovery-review"
+          }
+        ],
+        "caseIds": [
+          "suite:recovery-review"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "corrective.artifacts.revision_lineage",
+        "planLine": 46,
+        "required": true,
+        "requiredEvidence": [
+          "production-mount",
+          "production-behavior",
+          "artifact"
+        ],
+        "emittedEvidence": [
+          "production-mount",
+          "production-behavior",
+          "artifact"
+        ],
+        "assertions": [
+          {
+            "id": "reissue.artifact_revision_inspector",
+            "passed": true,
+            "claimId": "corrective.artifacts.revision_lineage",
+            "evidenceKind": "production-mount",
+            "sourceRef": "FileCard current open/download; ArtifactInspector lineage → executionArtifactPackage exact historical identity",
+            "caseId": "suite:artifact-runtime"
+          },
+          {
+            "id": "reissue.artifact_revision_inspector",
+            "passed": true,
+            "claimId": "corrective.artifacts.revision_lineage",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "FileCard current open/download; ArtifactInspector lineage → executionArtifactPackage exact historical identity",
+            "caseId": "suite:artifact-runtime"
+          },
+          {
+            "id": "reissue.artifact_revision_inspector",
+            "passed": true,
+            "claimId": "corrective.artifacts.revision_lineage",
+            "evidenceKind": "artifact",
+            "sourceRef": "FileCard current open/download; ArtifactInspector lineage → executionArtifactPackage exact historical identity",
+            "caseId": "suite:artifact-runtime"
+          }
+        ],
+        "caseIds": [
+          "suite:artifact-runtime"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "corrective.execution.runtime_once",
+        "planLine": 49,
+        "required": true,
+        "requiredEvidence": [
+          "production-callsite",
+          "production-behavior",
+          "wire-request"
+        ],
+        "emittedEvidence": [
+          "production-callsite",
+          "production-behavior",
+          "wire-request"
+        ],
+        "assertions": [
+          {
+            "id": "execution.large_mount_and_settled_runtime",
+            "passed": true,
+            "claimId": "corrective.execution.runtime_once",
+            "evidenceKind": "production-callsite",
+            "sourceRef": "runProviderExecution → 16MB mounted files vs actual Responses context → separately settled container → live wallet shaping",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "execution.large_mount_and_settled_runtime",
+            "passed": true,
+            "claimId": "corrective.execution.runtime_once",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "runProviderExecution → 16MB mounted files vs actual Responses context → separately settled container → live wallet shaping",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "execution.large_mount_and_settled_runtime",
+            "passed": true,
+            "claimId": "corrective.execution.runtime_once",
+            "evidenceKind": "wire-request",
+            "sourceRef": "runProviderExecution → 16MB mounted files vs actual Responses context → separately settled container → live wallet shaping",
+            "caseId": "suite:provider-wire"
+          }
+        ],
+        "caseIds": [
+          "suite:provider-wire"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      }
+    ],
+    "integrity": []
+  },
+  "correctiveOwnerAuthority": {
+    "role": "build-plan",
+    "label": "V6_7_6_CHANGELOG.md",
+    "bytes": 7008,
+    "sha256": "ab568399e1380039912ef4edec45f3970af5015e3c7174fcb990310572c781a4",
+    "source": "/workspace/LocAI-studio_v6.7.6/docs/V6_7_6_CHANGELOG.md",
+    "present": true,
+    "identityBasis": "archive-bytes"
+  },
+  "reissueLineage": {
+    "priorRunId": "bench_v676_musyhykp",
+    "priorCandidateSha256": "1a9322cac4f5b8c235042caf939a315084b71e1aba11f31627e44f2eca58a516",
+    "priorFullCommand": {
+      "exitCode": 1,
+      "log": "/workspace/LocAI-v676-final-tests.log",
+      "candidateHash": "e688f4ac50e3562d0c3794b10d76f643ac50dedf08bc065c84ae7776cb17dc8d"
+    },
+    "priorCorrectiveLineage": {
+      "originalCandidateHash": "e688f4ac50e3562d0c3794b10d76f643ac50dedf08bc065c84ae7776cb17dc8d",
+      "reason": "Test-only closure: old Source-in-Files placement expectations replaced with owner-required composer placement plus preserved advanced Files controls; current mounted UI release notes asserted against v6.7.6 content rather than obsolete v6.7.5 wording. No production edits after full command.",
+      "changedFiles": [
+        "tests/surface-parity/locai-source-surfaces.tsx",
+        "tests/mounted-ui/app-root.tsx"
+      ],
+      "initialCoreResults": [
+        {
+          "caseId": "version",
+          "verdict": "PROVEN",
+          "durationMs": 250,
+          "exitCode": 0,
+          "stdout": "",
+          "stderr": "",
+          "assertions": [],
+          "evidence": [
+            {
+              "kind": "command",
+              "ref": "bash -c npm run check:version > /workspace/LocAI-v676-final-version.log 2>&1",
+              "detail": "exit 0"
+            }
+          ],
+          "startedAt": 1791066078026
+        },
+        {
+          "caseId": "typecheck",
+          "verdict": "PROVEN",
+          "durationMs": 19874,
+          "exitCode": 0,
+          "stdout": "",
+          "stderr": "",
+          "assertions": [],
+          "evidence": [
+            {
+              "kind": "command",
+              "ref": "bash -c npm run typecheck > /workspace/LocAI-v676-final-typecheck.log 2>&1",
+              "detail": "exit 0"
+            }
+          ],
+          "startedAt": 1791066078276
+        }
+      ],
+      "initialFullCommandResult": "/workspace/LocAI-v676-full-suite-result.json"
+    },
+    "priorTargetedCorrections": [
+      {
+        "caseId": "suite:surface-parity",
+        "exitCode": 0,
+        "log": "/workspace/LocAI-v676-correction-surface-parity.log",
+        "candidateHash": "1a9322cac4f5b8c235042caf939a315084b71e1aba11f31627e44f2eca58a516",
+        "assertionIds": [
+          "v6669.c.gate_pins_digest",
+          "v6669.c.roundtable_seat_reads",
+          "v6669.c.full_files_never_repo",
+          "v6669.c.no_write_surface",
+          "v6669.c.control_and_receipt",
+          "reissue.d.project_card_legible",
+          "reissue.e.handoff_carries_evidence",
+          "reissue.e.control_in_files_evidence_real"
+        ]
+      },
+      {
+        "caseId": "suite:mounted-ui",
+        "exitCode": 0,
+        "log": "/workspace/LocAI-v676-correction-mounted-ui.log",
+        "candidateHash": "1a9322cac4f5b8c235042caf939a315084b71e1aba11f31627e44f2eca58a516",
+        "assertionIds": [
+          "v6666.reissue.fresh_boot",
+          "v6666.reissue.persisted_boot",
+          "v6666.reissue.hub_ledger_squad",
+          "v673.roundtable.legacy_route_same_state",
+          "v673.roundtable.legacy_route_same_state",
+          "v673.roundtable.topbar_structure",
+          "v673.roundtable.topbar_structure",
+          "v673.roundtable.topbar_structure",
+          "v673.roundtable.topbar_structure",
+          "v673.roundtable.topbar_structure",
+          "v673.roundtable.topbar_structure",
+          "workspace.projects.parent_sidebar_live_store",
+          "workspace.projects.parent_sidebar_live_store",
+          "workspace.projects.parent_sidebar_live_store",
+          "workspace.projects.parent_sidebar_live_store",
+          "workspace.projects.parent_sidebar_live_store",
+          "workspace.projects.parent_sidebar_live_store",
+          "workspace.projects.parent_sidebar_live_store",
+          "workspace.projects.parent_sidebar_live_store",
+          "workspace.projects.parent_sidebar_live_store",
+          "workspace.projects.parent_sidebar_live_store",
+          "workspace.projects.parent_sidebar_live_store",
+          "workspace.projects.parent_sidebar_live_store",
+          "workspace.projects.parent_sidebar_live_store",
+          "workspace.projects.parent_sidebar_live_store",
+          "workspace.projects.parent_sidebar_live_store",
+          "workspace.projects.parent_sidebar_live_store",
+          "workspace.projects.parent_sidebar_live_store",
+          "workspace.projects.parent_sidebar_live_store",
+          "workspace.roundtable.parent_sidebar_home",
+          "workspace.roundtable.parent_sidebar_home",
+          "workspace.roundtable.parent_sidebar_home",
+          "workspace.roundtable.parent_sidebar_home",
+          "workspace.roundtable.parent_sidebar_home",
+          "workspace.roundtable.parent_sidebar_home",
+          "workspace.roundtable.parent_sidebar_home",
+          "workspace.roundtable.parent_sidebar_home",
+          "workspace.roundtable.parent_sidebar_home",
+          "workspace.roundtable.parent_sidebar_home",
+          "workspace.roundtable.parent_sidebar_home",
+          "workspace.roundtable.parent_sidebar_home",
+          "workspace.roundtable.parent_sidebar_home",
+          "workspace.roundtable.parent_sidebar_home",
+          "workspace.roundtable.parent_sidebar_home",
+          "workspace.roundtable.parent_sidebar_home",
+          "workspace.roundtable.parent_sidebar_home",
+          "workspace.roundtable.parent_sidebar_home",
+          "workspace.roundtable.parent_sidebar_home",
+          "workspace.roundtable.parent_sidebar_home",
+          "hub.standalone_stage_views_claim_navigation",
+          "hub.standalone_stage_views_claim_navigation",
+          "hub.standalone_stage_views_claim_navigation",
+          "hub.standalone_stage_views_claim_navigation",
+          "hub.standalone_stage_views_claim_navigation",
+          "hub.standalone_stage_views_claim_navigation",
+          "release.current_ui_notes_render",
+          "release.current_ui_notes_render",
+          "release.current_ui_notes_render"
+        ]
+      }
+    ],
+    "reason": "Owner six production corrections; fresh full deterministic qualification on corrected source, no prior check receipts reused."
+  },
+  "validationWallTimeMs": {
+    "typecheck": 19695,
+    "deterministicSuites": 132346,
+    "productionBuild": 20683,
+    "targetedCorrections": 0,
+    "benchQualification": 9
+  },
+  "executionStrategy": "Scoped development checks → final version/typecheck → complete deterministic run of all 16 permanent blocking suites → production build → existing Bench grading against 46 frozen original owner claims plus six corrective owner acceptance rows → fresh package identity.",
+  "sourcePlan": {
+    "path": "/workspace/LocAI-studio_v6.7.6/docs/build-contract/LocAI_v6_7_6_HUB_SPEND_RESILIENCE_EXECUTION_UI_ACCOUNT_BALANCE_BEHOLD_CLOSURE_BUILD_PLAN_2026-10-03.md",
+    "sha256": "3eada3d2a6af6a6e80d8294544028686795c44303a4a7a0828b410fd0456fda4"
+  },
+  "baselineArchiveSha256": "11cdd38aa3b066044ecc12ef3803e959028d2a6fe780263466bd124812853984",
+  "fullCommand": {
+    "exitCode": 0,
+    "log": "/workspace/LocAI-v676-reissue-final-tests.log",
+    "candidateHash": "d6a77edf4b2ef65734a6e76484a2a26b0d4d41b0c15dffb7e47cfe438a1694b1"
+  },
+  "targetedCorrections": []
+}

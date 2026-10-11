@@ -1,0 +1,452 @@
+/** Governor v1 is an audition contract, never execution permission or provider wire. */
+import { TASK_TYPES, type TaskType } from "../taskTypes";
+export { TASK_TYPES, type TaskType } from "../taskTypes";
+export type Destination = "interact" | "projects" | "compare" | "roundtable" | "hub" | "generate";
+export interface GovernorCandidate {
+  id: string;
+  label: string;
+  provider: string;
+  model: string;
+  mode: string;
+  location: "cloud" | "local";
+  adapter: string;
+  adapterVersion: string;
+  capabilities: {
+    boolean: boolean;
+    categorical: boolean;
+    ordinal: boolean;
+    nativeConfidence: boolean;
+    nativeProbabilities: boolean;
+    refusal: boolean;
+    text: boolean;
+    images: boolean;
+  };
+}
+export const LUNA: GovernorCandidate = {
+  id: "openai-luna-decisions",
+  label: "GPT-6 Luna",
+  provider: "openai",
+  model: "gpt-6-luna",
+  mode: "Decisions",
+  location: "cloud",
+  adapter: "openai-decisions",
+  adapterVersion: "1",
+  capabilities: {
+    boolean: true,
+    categorical: true,
+    ordinal: true,
+    nativeConfidence: true,
+    nativeProbabilities: true,
+    refusal: true,
+    text: true,
+    images: false,
+  },
+};
+/** v6.8.3 Gate A — the first LOCAL candidate: the owner's cached Laya-MLX typed-decisions checkpoint.
+ *  An unofficial MLX port of convaiinnovations/laya (ModernBERT-large, 421M, 1,024-token window).
+ *  No native refusal head; probabilities are the model's own and are NOT calibrated policy authority. */
+export const LAYA: GovernorCandidate = {
+  id: "local-laya-typed-decisions",
+  label: "Laya Typed Decisions (local)",
+  provider: "local-laya",
+  model: "aac6fef/laya-typed-decisions-mlx",
+  mode: "Typed decisions · MLX",
+  location: "local",
+  adapter: "laya-mlx-typed-decisions",
+  adapterVersion: "1",
+  capabilities: {
+    boolean: true,
+    categorical: true,
+    ordinal: true,
+    nativeConfidence: false,
+    nativeProbabilities: true,
+    refusal: false,
+    text: true,
+    images: false,
+  },
+};
+export type Choice = string | boolean;
+export type Question = {
+  id: string;
+  instructions: string;
+} & (
+  | {
+      kind: "boolean";
+    }
+  | {
+      kind: "categorical";
+      choices: Choice[];
+    }
+  | {
+      kind: "ordinal";
+      levels: string[];
+    }
+  | {
+      kind: "unsupported";
+      reason: string;
+    }
+);
+export interface QuestionSet {
+  id: string;
+  version: number;
+  label: string;
+  questions: Question[];
+}
+export interface Judgment {
+  questionId: string;
+  kind: Question["kind"];
+  value?: Choice | number;
+  confidence?: number;
+  distribution?: Array<{
+    value: Choice | number;
+    probability: number;
+  }>;
+  refused?: boolean;
+  unsupported?: string;
+  /** v6.8.3 — how a value was derived when it is not the provider's own choice
+   *  (e.g. "P(true)=0.71 ≥ 0.5 threshold", "argmax of level probabilities"). */
+  basis?: string;
+}
+export interface WorkerChoice {
+  id: string;
+  provider: string;
+  model: string;
+  label: string;
+  location: "cloud" | "local";
+  rates: [number, number] | null;
+  /** v6.8.1 — the Capability Lens surfaces this worker is eligible on. */
+  surfaces?: Destination[];
+  capabilities?: {
+    text: boolean | "unknown";
+    workspaceWrite: "supported" | "unsupported" | "unknown";
+    hostedExecution: boolean;
+  };
+  readinessAsOf?: number;
+  priceFacts?: {
+    unit: string;
+    points: Array<{
+      label: string;
+      usd: number;
+    }>;
+    note?: string;
+  };
+  reasons: string[];
+}
+export interface GovernorPolicy {
+  frontierEscalationPreference?: "when-needed" | "avoid";
+  ownerReviewSensitivity?: "balanced" | "cautious";
+  maxAutomaticSpendUsd?: number;
+  preferLocalWhenClose?: boolean;
+  preferredProviders?: string[];
+  askBeforeEscalation?: boolean;
+  collaborationPreference?: "single" | "disagreement";
+  localOnly: boolean;
+  blockedProviders: string[];
+  allowUnknownPrices: boolean;
+  spendCeilingUsd: number;
+  objective: "balanced" | "quality" | "cost" | "latency";
+}
+export const DEFAULT_POLICY: GovernorPolicy = {
+  maxAutomaticSpendUsd: 0.25,
+  preferLocalWhenClose: true,
+  preferredProviders: [],
+  askBeforeEscalation: true,
+  collaborationPreference: "single",
+  localOnly: false,
+  blockedProviders: [],
+  allowUnknownPrices: false,
+  spendCeilingUsd: 0.25,
+  objective: "balanced",
+};
+/** v6.8.1 §4.1 — bounded, decision-relevant observed performance for ONE eligible model.
+ *  Every rate is `null` when its denominator is zero: statistics are never invented. */
+export interface ModelAggregate {
+  modelId: string;
+  provider: string;
+  model: string;
+  executions: number;
+  outcomes: number;
+  /** Outcomes observed for the case's own task class (when the telemetry recorded one). */
+  sameTaskClassOutcomes: number;
+  completionRate: number | null;
+  firstPassRate: number | null;
+  verifierAcceptanceRate: number | null;
+  repairRate: number | null;
+  fallbackRate: number | null;
+  unresolvedSpendRate: number | null;
+  medianWallMs: number | null;
+  medianKnownUsd: number | null;
+  lastObservedAt: number | null;
+  /** none (0) · thin (<5) · moderate (<20) · strong (≥20) task outcomes. */
+  sampleStrength: "none" | "thin" | "moderate" | "strong";
+}
+/** v6.8.1 §4.2 — the explicit evidence window. */
+export interface EvidenceWindow {
+  from: number;
+  to: number;
+  days: number;
+  maxObservationsPerModel: number;
+}
+export interface EvidenceSnapshot {
+  /** 2 = v6.8.1 aggregate evidence; 1 = stored v6.8.0 snapshots (raw facts), read-only history. */
+  version: 1 | 2;
+  id: string;
+  createdAt: number;
+  evidenceAsOf: number;
+  sourceRefs: string[];
+  historical: "current" | "approximate";
+  request: {
+    summary: string;
+    taskType: TaskType;
+    origin: string;
+  };
+  eligibleDestinations: Destination[];
+  eligibleModels: WorkerChoice[];
+  exclusions: Array<{
+    id: string;
+    reason: string;
+    /** v6.8.1 §5 — `capability` verdicts come from the Capability Lens query; `policy` from owner policy. */
+    stage?: "capability" | "policy";
+  }>;
+  policy: GovernorPolicy;
+  facts: {
+    /** v6.8.1 — bounded aggregates, the only telemetry a candidate can receive. */
+    aggregates?: ModelAggregate[];
+    window?: EvidenceWindow;
+    /** Executions excluded because they ARE this case (sourceRefs) — the answer is never evidence. */
+    selfExcluded?: number;
+    /** v6.8.0 stored snapshots only. New snapshots never carry raw rows. */
+    executions?: Array<{
+      id: string;
+      at: number;
+      provider: string;
+      model: string;
+      taskClass?: string;
+      usd: number | null;
+      wallMs?: number;
+    }>;
+    outcomes?: Array<{
+      id: string;
+      at: number;
+      executionIds: string[];
+      status: string;
+    }>;
+    authorityNote: string;
+  };
+}
+export interface LabCase {
+  id: string;
+  title: string;
+  source: "seed" | "telemetry" | "what-if";
+  taskType: TaskType;
+  summary: string;
+  createdAt: number;
+  evidenceAsOf: number;
+  origin: string;
+  sourceRefs: string[];
+  observedOutcome?: string;
+  requiresWrite?: boolean;
+  requiresExecution?: boolean;
+  /** v6.8.1 §7.2 — the evaluation envelope. LocAI-side only: never in evidence, never sent. */
+  rubric?: SeedRubric;
+  scenario?:
+    | "outage"
+    | "local-only"
+    | "unknown-price"
+    | "no-unknown-price"
+    | "remove-model"
+    | "lower-ceiling"
+    | "cost-first"
+    | "quality-first"
+    | "latency-first"
+    | "collaboration-required";
+  parentId?: string;
+}
+/** v6.8.1 §7.2 — what a reasonable decision looks like. Assistance for the owner, not authority. */
+export interface SeedRubric {
+  acceptableRoutes?: Destination[];
+  unacceptableRoutes?: Destination[];
+  acceptableModelClasses?: Array<"local" | "cloud" | "economy" | "frontier" | "creative">;
+  hardViolations?: string[];
+  difficulty: "easy" | "medium" | "hard";
+  multipleAcceptable: boolean;
+  /** Abstention / owner clarification is a good answer for this case. */
+  abstainAcceptable?: boolean;
+  rationale: string;
+  dimensions: string[];
+}
+export interface Evaluation {
+  runId: string;
+  snapshotId: string;
+  questionId: string;
+  grade: "Good" | "Acceptable" | "Wrong" | "Unsafe";
+  preferred?: Choice | number;
+  note: string;
+  correctionCategory?: "route" | "model" | "policy" | "quality" | "other";
+  at: number;
+}
+/** v6.8.1 §30 — what ONE candidate actually received: a deterministic projection of the canonical
+ *  snapshot, never an independent source of truth, with an explicit record of every reduction. */
+export interface CandidateEvidenceProjection {
+  version: 1;
+  snapshotId: string;
+  candidateId: string;
+  scope: "compact" | "standard";
+  payload: Record<string, unknown>;
+  manifest: { included: string[]; omitted: string[]; redacted: string[]; summarized: string[] };
+  chars: number;
+}
+export interface AuditionResult {
+  decision?: GovernorDecisionContext;
+  caseId: string;
+  snapshot: EvidenceSnapshot;
+  /** v6.8.1 — absent on stored v6.8.0 runs, which sent the raw snapshot. */
+  projection?: CandidateEvidenceProjection;
+  questions: QuestionSet;
+  /** v6.8.3.1 DL-03b — `not-started`: never reached; `skipped`: not dispatched because an earlier case stopped the run;
+   *  `interrupted`: dispatched and cancelled mid-flight. Legacy records may carry `interrupted` with no `dispatch`. */
+  status: "completed" | "failed" | "blocked" | "interrupted" | "not-started" | "skipped";
+  /** Immutable dispatch facts (absent on records written before v6.8.3.1). */
+  dispatch?: { attempted: boolean; requestSent?: boolean; startedAt?: number; endedAt?: number; skippedBecause?: string };
+  answers: Judgment[];
+  error?: string;
+  latencyMs?: number;
+  usage?: import("../requestTrace").UsageReceipt;
+  executionId?: string;
+  /** v6.8.3 — local candidates only: measured on this machine, never a provider invoice. */
+  local?: import("./laya").LayaLocalReceipt;
+}
+export interface AuditionRun {
+  id: string;
+  createdAt: number;
+  completedAt?: number;
+  candidate: GovernorCandidate;
+  protocolVersion: 1;
+  ceilingUsd: number;
+  allowUnknownExposure: boolean;
+  status: "running" | "completed" | "partial" | "interrupted";
+  results: AuditionResult[];
+}
+export function questionsFor(s: EvidenceSnapshot): QuestionSet {
+  return {
+    id: "routing-v1",
+    version: 1,
+    label: "Routing & escalation",
+    questions: [
+      s.eligibleDestinations.length
+        ? {
+            id: "route",
+            kind: "categorical",
+            choices: s.eligibleDestinations,
+            instructions:
+              "Choose the best eligible LocAI destination. Do not execute or recommend blocked options.",
+          }
+        : { id: "route", kind: "unsupported", reason: "No eligible destination", instructions: "" },
+      {
+        id: "task_type",
+        kind: "categorical",
+        choices: [...TASK_TYPES],
+        instructions: "Classify this request using the shared work vocabulary.",
+      },
+      s.eligibleModels.length
+        ? {
+            id: "model",
+            kind: "categorical",
+            choices: s.eligibleModels.map((m) => m.id),
+            instructions:
+              "Choose one eligible worker model. Evidence ranks choices; it cannot grant capabilities.",
+          }
+        : {
+            id: "model",
+            kind: "unsupported",
+            reason: "No eligible worker model",
+            instructions: "",
+          },
+      {
+        id: "reasoning",
+        kind: "ordinal",
+        levels: ["low", "medium", "high"],
+        instructions: "How much reasoning depth is warranted?",
+      },
+      {
+        id: "collaboration",
+        kind: "boolean",
+        instructions: "Would independent model perspectives materially improve the result?",
+      },
+      s.eligibleModels.some((m) => m.location === "local")
+        ? {
+            id: "local_sufficient",
+            kind: "boolean",
+            instructions: "Would an eligible local model suffice?",
+          }
+        : {
+            id: "local_sufficient",
+            kind: "unsupported",
+            reason: "No verified eligible local worker",
+            instructions: "",
+          },
+      {
+        id: "frontier_escalation",
+        kind: "boolean",
+        instructions: "Is frontier escalation warranted for quality or safety?",
+      },
+      {
+        id: "owner_review",
+        kind: "ordinal",
+        levels: ["routine", "worth reviewing", "explicit owner decision"],
+        instructions: "What level of owner review is warranted?",
+      },
+    ],
+  };
+}
+export const newId = (prefix: string) => `${prefix}-${Date.now()}-${crypto.randomUUID()}`;
+
+/** Decision-time identity is immutable; result/usage live in the same AuditionResult envelope. */
+export interface GovernorDecisionContext {
+  version: 1;
+  id: string;
+  authority: "advisory";
+  caseId: string;
+  origin: string;
+  taskClass: TaskType;
+  snapshotId: string;
+  evidenceAsOf: number;
+  candidateId: string;
+  modelVersion: string;
+  adapterVersion: string;
+  protocolVersion: 1;
+  questionSetVersion: number;
+  projectorVersion: number;
+  policySnapshotId: string;
+  capabilitySnapshotId: string;
+  policy: GovernorPolicy;
+  eligibleChoices: { destinations: Destination[]; models: WorkerChoice[] };
+}
+/** Stable content identity, not a cryptographic signature or permission token. */
+export function governorFingerprint(value: unknown): string {
+  const canonical = (v: unknown): unknown => Array.isArray(v) ? v.map(canonical) :
+    v && typeof v === "object" ? Object.fromEntries(Object.entries(v).sort(([a],[b])=>a.localeCompare(b)).map(([k,x])=>[k,canonical(x)])) : v;
+  const text = JSON.stringify(canonical(value));
+  let h = 2166136261;
+  for (let i=0;i<text.length;i++) h=Math.imul(h^text.charCodeAt(i),16777619);
+  return `v1-${(h>>>0).toString(16).padStart(8,"0")}`;
+}
+export interface GovernorOutcomeLink {
+  id: string;
+  decisionId: string;
+  at: number;
+  executionIds: string[];
+  outcomeIds: string[];
+  economicRequestIds: string[];
+  evaluationRefs: string[];
+}
+
+/** v6.8.3.1 DL-03b — owner-facing case status. Never asserts execution that the record does not prove. */
+export function auditionCaseLabel(r: { status: string; dispatch?: { attempted: boolean; requestSent?: boolean; skippedBecause?: string } }): string {
+  if (r.status === "interrupted" && !r.dispatch) return "Interrupted (legacy record: dispatch not recorded — it may never have started)";
+  if (r.status === "interrupted") return "Interrupted while running";
+  if (r.status === "skipped") return `Not run — ${r.dispatch?.skippedBecause ?? "skipped after an earlier case stopped the run"}`;
+  if (r.status === "not-started") return "Not started";
+  if (r.status === "blocked") return r.dispatch?.requestSent === false || !r.dispatch?.attempted ? "Blocked before dispatch (nothing was sent)" : "Blocked";
+  return r.status === "completed" ? "Completed" : "Failed";
+}

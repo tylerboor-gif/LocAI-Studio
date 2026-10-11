@@ -1,0 +1,143 @@
+LocAI STUDIO - PROJECT HANDOFF - v5.2.6
+=======================================
+Date: 31 Aug 2026
+Previous: v5.2.5.1. Six of seven gates. The seventh is NOT done and says so.
+
+READ THIS FIRST — WHAT IS NOT IN HERE
+  Gate 7, tiered memory, is deferred. The scope machinery exists in
+  `runMemoryCommand` (root, allowCore, provenance) but Projects and the
+  Roundtable DO NOT OFFER MEMORY AT ALL yet — no tool loop reaches them. A "read
+  core memories" toggle on those tabs would therefore control nothing. Shipping
+  a switch with no feature behind it is precisely the half-measure this build
+  was asked not to contain, so it is stated here instead of buried. It is the
+  first item of the next build and it needs the tool loop first.
+
+1. WHY GEMINI KEPT GETTING SKIPPED — AND THE STRUCTURAL FIX
+   Because Gemini rendered its own page, and I defined "global" as "everything
+   ChatPage renders". Four builds of composer, work-log rows, prompt drawer,
+   turn budget and assistant text reached five spaces and stopped at the sixth,
+   every time by omission rather than decision.
+   `sendFn` is the seam that already existed for this — it is how Claude joined
+   without the page learning anything about Anthropic. Gemini now renders the
+   SAME `ChatPage`, through `useChatSession`, whose own header states the rule
+   it was violating: "new chat work should touch this hook and the ChatPage
+   mount, not scatter more useState into App."
+   WRITTEN INTO CONTRACTS AS C9.0aa: "global" means every SPACE — xAI, GPT,
+   Gemini, Kimi, Claude, Compare — verified one at a time. A space that cannot
+   take a change gets a stated reason, never silence.
+
+   ⚠️ WHAT STAYS GEMINI-SHAPED, because you were right that providers differ:
+     · Tool flags keep their own names on `GeminiChatConfig` (googleSearch,
+       codeExecution, urlContext, fileSearch) and are read from the sender's
+       closure. Flattening them into ChatConfig is how a provider's behaviour
+       gets quietly averaged.
+     · The rail stays `GeminiChatConfigPanel` — Gemini's tools are not the
+       others' tools and a shared panel would have to pretend they were.
+     · Grounding citations and code-execution results map onto `toolEvents`, so
+       they render through the same disclosure every space uses rather than a
+       second renderer only Gemini has.
+   ⚠️ ONE HONEST LOSS: `generateContent` does not stream, so a Gemini reply
+   arrives complete instead of typing itself out. That is the transport, not the
+   page; streaming is `streamGenerateContent` and its own build. Everything else
+   about the tab is now identical.
+   `GeminiChatPage` is left in the tree, DEPRECATED and unmounted, for one
+   version — so a regression in the shared path can be compared against what it
+   replaced. It goes in the B6 orphan sweep.
+
+2. MEMORY — THE ACTUAL FAULT, AND IT WAS MINE
+   v5.2.5 prepends a provenance header at READ and strips it at WRITE. So `view`
+   returned a file whose first five lines do not exist in storage, and a
+   `str_replace` quoting anything near the top could not match: "old_str did not
+   appear verbatim". `insert` was worse — line numbers counted off the headered
+   listing were applied to the raw body, landing text five lines early, SILENTLY.
+   Both now operate on the headered text and strip on the way down. Read view
+   and write view are the same view.
+   This is why nobody was writing, including Claude: Claude is the model that
+   actually uses str_replace rather than rewriting whole files.
+
+3. MEMORY SELF-TEST (every Account tab)
+   Create, view, provenance-visible, str_replace on text the view showed,
+   insert, edits-persisted, provenance-recorded, write-outside-root-refused,
+   delete, cleanup. A verdict per step. No model, no tokens, one click.
+   THE POINT: three builds argued about memory using a model's behaviour as the
+   instrument. A model is the worst instrument available — it chooses whether to
+   call the tool, paraphrases the result, and bills you per attempt.
+   If this passes and a model still cannot write, the fault is one of two other
+   things and they have their own instruments:
+     · was the tool OFFERED? -> the "Tools sent with this request" row (5.2.5.1)
+     · did the CARD appear?  -> the work log's proposal row
+   Three failures, three instruments, no guessing.
+
+4. THE USE BUTTON
+   `onSelect` was an if/else naming chat, code, gpt-chat, gpt-code, forge and
+   comfy, then `else setInjectedPrompt` — which ChatPage does not read. So Use
+   did nothing on claude-chat, claude-code, kimi-chat and gemini-chat: exactly
+   the tabs whose drawer had just been restored. Now a TABLE (`setInputFor`), so
+   a missing page is missing visibly rather than falling off a cliff.
+
+5. YOUR GEMINI KEY IS OUT OF THE URL
+   It was appended as `?key=…` "because some proxies strip custom headers" —
+   belt-and-braces from before this app had its own proxy. `x-goog-api-key` was
+   always being sent, and this app's proxy passes headers through. The query
+   parameter was never load-bearing, only leaking: a URL is logged everywhere,
+   which is how a live key ended up in your terminal screenshot.
+   Also: ONE retry on a hung socket, network-level only. An HTTP error is an
+   answer and must not be re-sent.
+
+6. WORK LOG ATTRIBUTION
+   Rows always carried `provider` and `model`; the row component never rendered
+   them. Now a tinted per-space tag, and the rail shows only the current space
+   by default with a button reporting how many rows are hidden elsewhere.
+
+7. RENDERER
+   Ordered lists (the model's own numbers are kept — writing `3.` in a continued
+   list means three), nested lists at two spaces per level, block quotes,
+   horizontal rules, and LINKS. Links shipped together with relative-MCP-link
+   hosting on purpose: linkifying alone would have turned every DeepWiki
+   citation into a live link pointing at localhost:5173.
+
+BLAST RADIUS
+  · Gemini is the large one. Its rail, its tool flags and its pricing path are
+    unchanged; what changed is which component renders the conversation.
+  · Memory: read/write parity only. Stored bytes are untouched and existing
+    files gain nothing new on disk.
+  · setInputFor returns null for unknown pages, so generative pages still reach
+    `setInjectedPrompt` exactly as before.
+  · The renderer additions are all new regexes; the existing ones are untouched
+    and ordered so `---` cannot be eaten as a bullet.
+
+VERIFIED
+  npm ci + npm run build (tsc -b && vite build) green at every gate.
+  APP_VERSION === package.json === 5.2.6.
+NOT VERIFIED (no browser here)
+  1. Account -> Memory self-test -> Run. Every step should pass. THIS IS THE
+     FIRST THING TO CHECK — it settles item 6 from your notes for free.
+  2. Gemini chat: composer, prompt drawer with edit/delete/versions/send-to,
+     work-log rows under replies, budget in the rail, Google Search citations
+     appearing as a tool-disclosure row.
+  3. Use button on a saved prompt in Claude, Kimi and Gemini chat.
+  4. A model with a numbered/nested list and a link in its reply.
+  5. Work log: provider tags, and the "show N from other spaces" toggle.
+  6. Gemini terminal log: no `?key=` in the proxied path.
+
+FILES
+  src/App.tsx                      geminiSender, useChatSession for Gemini,
+                                   ChatPage mount, setInputFor table
+  src/pages/GeminiChat.tsx         page deprecated; panel retained
+  src/utils/gemini.ts              key out of URL, one retry
+  src/utils/memoryTool.ts          view/write parity, memorySelfTest
+  src/components/DiagnosticsPanel.tsx  self-test card
+  src/pages/*Account.tsx           self-test mounted (6 files)
+  src/components/WorkLogPanel.tsx  provider tag, space filter
+  src/components/MessageContent.tsx  lists, quotes, rules, links, absolutise
+  src/styles/14-worklog.css        .wlog-who
+  docs/*                           CONTRACTS C9.0aa/0ab, HISTORY, versions
+
+EARMARKS
+  1  TIERED MEMORY (gate 7) — needs Projects/Roundtable to offer memory first
+  A  Compare: agentic section + assistant rows
+  B  Orchestration / the Hub (13)     C  Gemini Interactions API (11)
+  D  Gemini streaming (streamGenerateContent) — NEW, from this build
+  E  Gallery second pass (1)          F  B6 orphans (2) incl. GeminiChatPage
+  G  xAI: <IMAGE_n> (5), voice refs (6), cloned voices (8)
+  H  Other Account tabs' layout pass (10)

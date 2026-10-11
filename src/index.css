@@ -1,0 +1,116 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   LocAI Studio — STYLE MANIFEST (v5.0.0)
+
+   This file is nothing but an ordered list of imports, and that is the point.
+
+   ARCHITECTURE rule 9 says "CSS order is load-bearing": equal-specificity rules
+   later in the cascade win, and the welcome-takeover rules must not be
+   outranked by anything added after them. Through v4.10.3 that ordering was an
+   implicit property of a single 4,433-line file — real, load-bearing, and
+   invisible. Nobody could review it, and a rule pasted in the wrong place
+   silently changed behaviour four thousand lines away. That is exactly how the
+   v4.4 `display:none` → `display:flex` Welcome regression happened.
+
+   As a manifest the order is explicit, reviewable, and hard to break by
+   accident. Vite inlines these at build time in exactly this sequence, so the
+   cascade is identical to the file it replaced — verified byte-for-byte at the
+   time of the split, not assumed.
+
+   THE FILES ARE ERA-ORDERED, NOT TOPIC-ORDERED, and that was deliberate.
+   This stylesheet grew by accretion: v3.4 corrects v2.8, v4.2.1 corrects v4.1,
+   v4.10.3 corrects v4.10.2. Regrouping by topic would have reordered rules that
+   depend on following each other and broken the cascade in ways a typechecker
+   cannot see. Splitting on version boundaries preserves the order exactly and
+   is honest about how the file actually works.
+
+   ADDING RULES: append to the LAST file that already owns the surface, or add a
+   new numbered file at the end. Never insert a file between two existing ones
+   without reading what the later one corrects — 01-base.css sets defaults that
+   six later files deliberately override.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* ── v1 → v4.10.3, in original cascade order ─────────────────────────────── */
+@import './styles/00-tokens.css';
+@import './styles/01-base.css';
+@import './styles/02-system-v34.css';
+@import './styles/03-studio-chrome.css';
+@import './styles/04-contrast-depth.css';
+@import './styles/05-canvas-notes.css';
+@import './styles/06-workspace.css';
+@import './styles/07-welcome-comb.css';
+@import './styles/08-gallery.css';
+@import './styles/09-backdrop.css';
+
+/* ── v5.0 — the Living Surface ───────────────────────────────────────────────
+   These come last, after everything they modify. None of them sets `display`
+   on `.topbar`, `.sidebar` or `.srail-zone`, so the welcome-takeover rules in
+   03-studio-chrome.css keep their authority. */
+@import './styles/10-surface.css';
+@import './styles/11-glass.css';
+@import './styles/12-nav.css';
+@import './styles/13-welcome.css';
+
+/* ── v5.2.2 — the work log and memory viewer ─────────────────────────────────
+   Appended, not inserted. Nothing in it overrides an earlier rule (every
+   selector is new), so the cascade above is untouched. */
+@import './styles/14-worklog.css';
+@import './styles/15-preview.css';
+@import './styles/16-hub.css';
+/* v6.4 — Projects Foundation and carried v6.3.1 repairs. Last on purpose. */
+@import './styles/17-projects-foundation.css';
+@import './styles/18-v641.css';
+/* v6.4.2 — provider accordion, shell corrections, Hub approval tray. */
+@import './styles/19-v642.css';
+/* v6.4.3 — shell parity: one rail authority, provider tabs, provider backdrops. */
+@import './styles/20-v643.css';
+/* v6.4.3.2 — shell regression repairs: rail bounds, nav hierarchy, search. */
+@import './styles/21-v6432.css';
+/* v6.4.4 — provider completion shell work. */
+@import './styles/22-v644.css';
+/* v6.4.6 — Hub/document maturity and Studio scroll authority. */
+@import './styles/23-v646.css';
+/* v6.4.7 — scroll ownership, provider accents, Preview/Hub geometry. */
+@import './styles/24-v647.css';
+
+@import "./styles/25-v648.css";
+@import "./styles/26-v650.css";
+@import "./styles/27-v651.css";
+@import "./styles/28-v6511.css";
+@import "./styles/29-v662.css";
+@import "./styles/30-v6641.css";
+@import "./styles/31-v6642.css";
+@import "./styles/32-v6651.css";
+@import "./styles/33-v6652.css";
+@import "./styles/34-v6653.css";
+@import "./styles/35-v666-corrective.css";
+@import "./styles/36-v6661.css";
+@import "./styles/37-v6664.css";
+@import "./styles/38-v6664-reissue.css";
+@import "./styles/39-v6665.css";
+@import "./styles/40-v6666.css";
+@import "./styles/41-v6668.css";
+@import "./styles/42-v6669.css";
+
+@import "./styles/43-v672.css";
+
+@import "./styles/44-v673.css";
+
+@import "./styles/45-v675.css";
+
+@import "./styles/46-v676.css";
+@import "./styles/47-v680.css";
+
+@import './styles/48-v680-labs.css';
+
+@import "./styles/49-v680-test-lab.css";
+
+@import "./styles/50-v680-about.css";
+@import "./styles/51-v681-tai.css";
+
+@import "./styles/52-v681-product.css";
+@import "./styles/53-v682.css";
+
+@import './styles/54-v6822-spend-target.css';
+@import './styles/55-v6823-stabilization.css';
+@import './styles/56-v683.css';
+@import './styles/57-v6831.css';

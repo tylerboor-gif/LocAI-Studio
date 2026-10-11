@@ -1,0 +1,114 @@
+// v6.8.3 Gate B — Apple local speech path, end to end over REAL loopback HTTP to the launcher's guarded
+// /tai/speech/* routes and a real child helper process (the disclosed FIXTURE helper: same IPC, no audio).
+// $0: no provider, no network beyond 127.0.0.1. Real SpeechAnalyzer/AVSpeechSynthesizer is owner-live only.
+import '../support/setup';
+import { strict as assert } from 'node:assert';
+import { createServer } from 'node:http';
+import { provesAsync, finishEvidenceSuite } from '../support/evidence';
+import { createLocalServices } from '../../scripts/locai-local-services.mjs';
+import { TaiSessionController } from '../../src/utils/tai/sessionController';
+import { createAppleSpeechAdapter, launcherSpeechBridge } from '../../src/utils/tai/appleSpeechAdapter';
+import type { TaiAssistantTurnV1 } from '../../src/utils/tai/sessionProtocol';
+
+const realFetch = globalThis.fetch;
+let foreign = 0;
+const services = createLocalServices({ selfRoot: process.cwd(), envValue: (k: string) => ({ LOCAI_TAI_SPEECH_FIXTURE: '1' } as Record<string, string>)[k] });
+const server = createServer(async (req, res) => {
+  res.setHeader('Content-Type', 'application/json');
+  const url = new URL(req.url || '/', 'http://127.0.0.1');
+  const json = (code: number, body: unknown) => { res.statusCode = code; res.end(JSON.stringify(body)); };
+  if (!(await services.handle(url, req, json, res))) json(404, { error: 'unknown' });
+});
+await new Promise<void>((r) => server.listen(0, '127.0.0.1', () => r()));
+const port = (server.address() as { port: number }).port;
+/** The browser's same-origin /launcher proxy, made explicit: rewrite to the loopback launcher, refuse anything else. */
+const loopbackFetch = ((input: string, init?: RequestInit) => {
+  const s = String(input);
+  if (!s.startsWith('/launcher/')) { foreign++; throw new Error(`unexpected network ${s}`); }
+  return realFetch(`http://127.0.0.1:${port}${s.slice('/launcher'.length)}`, init);
+}) as typeof fetch;
+globalThis.fetch = (async () => { foreign++; throw new Error('no network'); }) as typeof fetch;
+const until = async (cond: () => boolean, what: string, ms = 4000) => { const t0 = Date.now(); while (!cond()) { if (Date.now() - t0 > ms) throw new Error(`timed out: ${what}`); await new Promise((r) => setTimeout(r, 15)); } };
+
+await provesAsync({ claim: ['v683.voice.apple_local_roundtrip', 'v683.voice.apple_natural_barge_in', 'v683.voice.same_session_redirect', 'v683.voice.heard_from_synthesizer_reported_ranges'], id: 'v683.b.apple_end_to_end', evidence: ['production-behavior', 'production-callsite'], sourceRef: 'TaiSessionController ⇄ createAppleSpeechAdapter ⇄ HTTP /tai/speech/* ⇄ fixture helper child' }, async () => {
+  const bridge = launcherSpeechBridge(loopbackFetch);
+  const controller = new TaiSessionController({ adapters: { 'apple-local': () => createAppleSpeechAdapter({ bridge }) } });
+  const voices = await createAppleSpeechAdapter({ bridge }).voices();
+  assert.ok(voices.length && voices[0].id, 'installed voices are listed from the helper');
+  await controller.start('apple-local', { voiceId: voices[0].id });
+  await until(() => controller.getSnapshot().privacy.microphone === 'granted' && controller.audio.holder('microphone')?.owner === 'apple-local', 'mic granted');
+  assert.equal(controller.getSnapshot().privacy.egress, 'none');
+  assert.equal(controller.getSnapshot().state, 'listening', 'a late permission grant never regresses a live session');
+  const simulate = (text: string) => bridge.post('/tai/speech/command', { cmd: 'simulate', text });
+  await simulate('what is running in the hub right now');
+  await until(() => controller.getSnapshot().state === 'speaking', 'TAI speaking');
+  const s1 = controller.getSnapshot();
+  assert.equal(s1.turns.filter((t) => t.role === 'user').length, 1, 'cumulative partials replaced, one user turn');
+  assert.equal((s1.turns[0] as { recognizedOn: string }).recognizedOn, 'on-device');
+  await until(() => ((controller.getSnapshot().turns[1] as TaiAssistantTurnV1).heardText.split(' ').length >= 3), 'some words heard');
+  await simulate('actually open my projects instead');                       // owner talks over TAI
+  await until(() => controller.getSnapshot().turns.filter((t) => t.role === 'assistant').length === 2, 'second reply');
+  const s2 = controller.getSnapshot();
+  const first = s2.turns[1] as TaiAssistantTurnV1, second = s2.turns[3] as TaiAssistantTurnV1;
+  assert.equal(first.delivery, 'interrupted');
+  assert.ok(first.heardText.length > 0 && first.heardText.length < first.generatedText.length, 'only words the synthesizer reported starting are recorded as heard');
+  assert.equal(first.heardBasis, 'synthesizer-reported-range', 'labelled as the synthesizer\'s report, not validated audible delivery');
+  assert.equal(typeof first.stopLatencyMs, 'number', 'detection → audible stop is measured');
+  assert.match(second.generatedText, /actually open my projects instead/, 'the new direction is answered in the same session');
+  assert.equal(s2.sessionId, s1.sessionId);
+  assert.equal(second.source, 'fixture', 'replies are disclosed fixture dialogue, not phantom intelligence');
+  await controller.stop();
+  await until(() => !services.tai?.status().owned, 'helper stopped');
+  assert.equal(controller.audio.holder('microphone'), undefined);
+  assert.equal(foreign, 0, 'no request left the machine');
+});
+
+await provesAsync({ claim: ['v683.voice.launcher_guard_tai', 'v683.voice.command_allowlist'], id: 'v683.b.tai_route_guard', evidence: ['production-behavior'], sourceRef: 'locai-tai-services guard + VERBS allowlist over HTTP' }, async () => {
+  const raw = (path: string, init: RequestInit = {}) => realFetch(`http://127.0.0.1:${port}${path}`, init);
+  assert.equal((await raw('/tai/speech/status')).status, 403, 'missing client header refused');
+  assert.equal((await raw('/tai/speech/status', { headers: { 'X-LocAI-Client': 'locai-app', Origin: 'https://evil.example' } })).status, 403, 'foreign origin refused');
+  const h = { 'X-LocAI-Client': 'locai-app', 'Content-Type': 'application/json' };
+  assert.equal((await raw('/tai/speech/launch', { method: 'POST', headers: h, body: '{}' })).status, 202);
+  assert.equal((await raw('/tai/speech/command', { method: 'POST', headers: h, body: JSON.stringify({ cmd: 'exec', text: 'rm -rf /' }) })).status, 422, 'unknown verbs are refused');
+  assert.equal((await raw('/tai/speech/command', { method: 'POST', headers: h, body: JSON.stringify({ cmd: 'speak', utteranceId: 'x', text: 'a'.repeat(4001) }) })).status, 422, 'oversized speech refused');
+  const stopped = await (await raw('/tai/speech/stop', { method: 'POST', headers: h, body: '{}' })).json();
+  assert.equal(stopped.stopped, true);
+});
+
+await provesAsync({ claim: ['v683.voice.helper_build_once_cached', 'v683.voice.no_rebuild_on_normal_launch'], id: 'v683.b.helper_build_cache', evidence: ['production-behavior'], sourceRef: 'locai-tai-services freshness() / startBuild() / launch()' }, async () => {
+  const { mkdtempSync, mkdirSync, writeFileSync, readFileSync, appendFileSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os'); const { join } = await import('node:path'); const { createHash } = await import('node:crypto'); const { EventEmitter } = await import('node:events');
+  const { createTaiServices } = await import('../../scripts/locai-tai-services.mjs');
+  const root = mkdtempSync(join(tmpdir(), 'locai-tai-')), src = join(root, 'scripts', 'tai-speech'), bin = join(root, '.locai', 'bin');
+  mkdirSync(src, { recursive: true });
+  for (const f of ['TaiSpeechHelper.swift', 'Info.plist', 'build.sh']) writeFileSync(join(src, f), readFileSync(join(process.cwd(), 'scripts', 'tai-speech', f)));
+  const hash = () => createHash('sha256').update(Buffer.concat(['TaiSpeechHelper.swift', 'Info.plist', 'build.sh'].map((f) => readFileSync(join(src, f))))).digest('hex');
+  let builds = 0;
+  /* Stands in for `bash build.sh --no-smoke`: writes the binary and its source stamp, like the real script. */
+  const spawnImpl = ((cmd: string, args: string[]) => {
+    assert.equal(cmd, 'bash'); assert.deepEqual(args.slice(1), ['--no-smoke']);
+    builds++;
+    const child = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter() });
+    setTimeout(() => { mkdirSync(bin, { recursive: true }); writeFileSync(join(bin, 'tai-speech-helper'), 'binary'); writeFileSync(join(bin, 'tai-speech-helper.source-sha256'), hash() + '\n'); child.stdout.emit('data', 'built'); child.emit('exit', 0); }, 20);
+    return child;
+  }) as never;
+  const svc = () => createTaiServices({ selfRoot: root, envValue: () => undefined, spawnImpl, platform: 'darwin' });
+  const a = svc();
+  assert.equal(a.status().freshness, 'missing');
+  assert.equal(a.launch().body.building, true, 'first owner start builds the helper');
+  assert.equal(a.launch().body.building, true, 'a second start while building does not start another build');
+  await until(() => a.status().built === true, 'build cached');
+  assert.equal(builds, 1);
+  const b = svc();                                                       // a later, ordinary LocAI launch
+  assert.equal(b.status().freshness, 'fresh'); assert.equal(builds, 1, 'no rebuild on a normal launch');
+  appendFileSync(join(src, 'TaiSpeechHelper.swift'), '\n// source change\n');
+  assert.equal(b.status().freshness, 'stale', 'a source change is detected');
+  assert.equal(b.launch().body.building, true); await until(() => b.status().built === true, 'rebuilt'); assert.equal(builds, 2, 'exactly one rebuild after a change');
+  const linux = createTaiServices({ selfRoot: mkdtempSync(join(tmpdir(), 'locai-tai-')), envValue: () => undefined, spawnImpl, platform: 'linux' });
+  assert.equal(linux.launch().code, 424, 'non-macOS never attempts a build'); assert.equal(builds, 2);
+});
+
+globalThis.fetch = realFetch;
+services.shutdown();
+server.close();
+finishEvidenceSuite('v6.8.3 Gate B — Apple local speech bridge (fixture helper; real Apple frameworks owner-live)');

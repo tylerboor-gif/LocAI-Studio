@@ -1,0 +1,1060 @@
+{
+  "runId": "bench_muykns8i",
+  "runAddressed": true,
+  "version": "6.8.0",
+  "baseline": "LocAI-studio_v6.7.9.2-corrective.zip",
+  "candidate": "LocAI-studio_v6.8.0 (v6.8.0)",
+  "buildPlan": "V6_8_0_QUALIFICATION_CLAIM_DELTA.md",
+  "generatedAt": "2026-10-07T20:40:32.178Z",
+  "profile": "full-release",
+  "qualificationLevel": "checkpoint",
+  "inputs": [
+    {
+      "role": "baseline",
+      "label": "LocAI-studio_v6.7.9.2-corrective.zip",
+      "bytes": 22357159,
+      "sha256": "8569a3665d4dd912be46b0f1ae13df8f54e3ae874ab3601022335df057517bcb",
+      "source": "/workspace/scratch/fe0b72a1ec5e/LocAI-studio_v6.7.9.2-corrective.zip",
+      "present": true,
+      "identityBasis": "archive-bytes"
+    },
+    {
+      "role": "candidate",
+      "label": "LocAI-studio_v6.8.0 (v6.8.0)",
+      "bytes": 0,
+      "sha256": "d0c566654d93c285ac18b02175eefb5fd8f00fa1e90e3ee3b3d9ecbf553f5b5d",
+      "source": "/workspace/LocAI-studio_v6.8.0",
+      "present": true,
+      "isDirectory": true,
+      "declaredVersion": "6.8.0",
+      "identityBasis": "tree-fingerprint",
+      "fileCount": 1332
+    },
+    {
+      "role": "build-plan",
+      "label": "V6_8_0_QUALIFICATION_CLAIM_DELTA.md",
+      "bytes": 2228,
+      "sha256": "a84c3ceb7177324b8dba2bf05959cb62da5aa241aae3878498d3f742770329a6",
+      "source": "docs/build-contract/V6_8_0_QUALIFICATION_CLAIM_DELTA.md",
+      "present": true,
+      "identityBasis": "archive-bytes"
+    }
+  ],
+  "planCoverage": {
+    "authority": {
+      "label": "V6_8_0_QUALIFICATION_CLAIM_DELTA.md",
+      "sha256": "a84c3ceb7177324b8dba2bf05959cb62da5aa241aae3878498d3f742770329a6",
+      "claimManifestSha256": "37ae5b0068fac5336f5ff534588c7d749edce42023f648115a2feb15ffaf4f56",
+      "parserVersion": "locai-plan-claim-parser-2",
+      "release": "6.8.0"
+    },
+    "accounted": 16,
+    "deferred": 0,
+    "total": 17,
+    "unaccounted": [
+      "hub.planning.bounded_format_repair (plan line 15) — the plan requires production-mount for this claim and no passed assertion emitted it."
+    ],
+    "claims": [
+      {
+        "id": "hub.protocol.structured_boundary",
+        "planLine": 9,
+        "required": true,
+        "requiredEvidence": [
+          "production-behavior"
+        ],
+        "emittedEvidence": [
+          "production-behavior",
+          "production-callsite",
+          "wire-request"
+        ],
+        "assertions": [
+          {
+            "id": "lanea.normalize.matrix",
+            "passed": true,
+            "claimId": "hub.protocol.structured_boundary",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "hubStructuredProtocol.normalizeStructuredJson — shared by planner, verifier, reviewer and closing review",
+            "caseId": "suite:hub-execution"
+          },
+          {
+            "id": "lanea.failure_b_fenced_verifier_reaches_approvable",
+            "passed": true,
+            "claimId": "hub.protocol.structured_boundary",
+            "evidenceKind": "production-callsite",
+            "sourceRef": "planJob → actual Gemini sender → verifier reply fenced + trailing prose → shared boundary → host binding → planned",
+            "caseId": "suite:hub-execution"
+          },
+          {
+            "id": "lanea.failure_b_fenced_verifier_reaches_approvable",
+            "passed": true,
+            "claimId": "hub.protocol.structured_boundary",
+            "evidenceKind": "wire-request",
+            "sourceRef": "planJob → actual Gemini sender → verifier reply fenced + trailing prose → shared boundary → host binding → planned",
+            "caseId": "suite:hub-execution"
+          },
+          {
+            "id": "lanea.failure_b_fenced_verifier_reaches_approvable",
+            "passed": true,
+            "claimId": "hub.protocol.structured_boundary",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "planJob → actual Gemini sender → verifier reply fenced + trailing prose → shared boundary → host binding → planned",
+            "caseId": "suite:hub-execution"
+          },
+          {
+            "id": "lanea.repair_is_its_own_canonical_spend",
+            "passed": true,
+            "claimId": "hub.protocol.structured_boundary",
+            "evidenceKind": "production-callsite",
+            "sourceRef": "planJob one bounded repair per stage → runHubWorkerTurn operation → broker EconomicRequest.stage → recordLedger operation/parentOperation",
+            "caseId": "suite:hub-execution"
+          },
+          {
+            "id": "lanea.repair_is_its_own_canonical_spend",
+            "passed": true,
+            "claimId": "hub.protocol.structured_boundary",
+            "evidenceKind": "wire-request",
+            "sourceRef": "planJob one bounded repair per stage → runHubWorkerTurn operation → broker EconomicRequest.stage → recordLedger operation/parentOperation",
+            "caseId": "suite:hub-execution"
+          },
+          {
+            "id": "lanea.repair_is_its_own_canonical_spend",
+            "passed": true,
+            "claimId": "hub.protocol.structured_boundary",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "planJob one bounded repair per stage → runHubWorkerTurn operation → broker EconomicRequest.stage → recordLedger operation/parentOperation",
+            "caseId": "suite:hub-execution"
+          }
+        ],
+        "caseIds": [
+          "suite:hub-execution"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "hub.verifier.host_owned_identity",
+        "planLine": 12,
+        "required": true,
+        "requiredEvidence": [
+          "production-behavior"
+        ],
+        "emittedEvidence": [
+          "production-behavior",
+          "production-callsite",
+          "wire-request"
+        ],
+        "assertions": [
+          {
+            "id": "lanea.binding.host_order",
+            "passed": true,
+            "claimId": "hub.verifier.host_owned_identity",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "artifactAcceptance.bindBlindScripts / hostScriptCriteria",
+            "caseId": "suite:hub-execution"
+          },
+          {
+            "id": "lanea.binding.frozen_order_contract",
+            "passed": true,
+            "claimId": "hub.verifier.host_owned_identity",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "artifactAcceptance.verifierOrderContract → bindBlindScripts(order)",
+            "caseId": "suite:hub-execution"
+          },
+          {
+            "id": "lanea.failure_b_fenced_verifier_reaches_approvable",
+            "passed": true,
+            "claimId": "hub.verifier.host_owned_identity",
+            "evidenceKind": "production-callsite",
+            "sourceRef": "planJob → actual Gemini sender → verifier reply fenced + trailing prose → shared boundary → host binding → planned",
+            "caseId": "suite:hub-execution"
+          },
+          {
+            "id": "lanea.failure_b_fenced_verifier_reaches_approvable",
+            "passed": true,
+            "claimId": "hub.verifier.host_owned_identity",
+            "evidenceKind": "wire-request",
+            "sourceRef": "planJob → actual Gemini sender → verifier reply fenced + trailing prose → shared boundary → host binding → planned",
+            "caseId": "suite:hub-execution"
+          },
+          {
+            "id": "lanea.failure_b_fenced_verifier_reaches_approvable",
+            "passed": true,
+            "claimId": "hub.verifier.host_owned_identity",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "planJob → actual Gemini sender → verifier reply fenced + trailing prose → shared boundary → host binding → planned",
+            "caseId": "suite:hub-execution"
+          },
+          {
+            "id": "lanea.failed_repair_no_partial_commit_and_diagnostics",
+            "passed": true,
+            "claimId": "hub.verifier.host_owned_identity",
+            "evidenceKind": "production-callsite",
+            "sourceRef": "planJob verifier repair rejected → failPlanning → draft with planFailure; exportHubDiagnostics planning.protocolTurns",
+            "caseId": "suite:hub-execution"
+          },
+          {
+            "id": "lanea.failed_repair_no_partial_commit_and_diagnostics",
+            "passed": true,
+            "claimId": "hub.verifier.host_owned_identity",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "planJob verifier repair rejected → failPlanning → draft with planFailure; exportHubDiagnostics planning.protocolTurns",
+            "caseId": "suite:hub-execution"
+          }
+        ],
+        "caseIds": [
+          "suite:hub-execution"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "hub.planning.bounded_format_repair",
+        "planLine": 15,
+        "required": true,
+        "requiredEvidence": [
+          "production-mount"
+        ],
+        "emittedEvidence": [
+          "production-callsite",
+          "wire-request",
+          "production-behavior"
+        ],
+        "assertions": [
+          {
+            "id": "lanea.repair_is_its_own_canonical_spend",
+            "passed": true,
+            "claimId": "hub.planning.bounded_format_repair",
+            "evidenceKind": "production-callsite",
+            "sourceRef": "planJob one bounded repair per stage → runHubWorkerTurn operation → broker EconomicRequest.stage → recordLedger operation/parentOperation",
+            "caseId": "suite:hub-execution"
+          },
+          {
+            "id": "lanea.repair_is_its_own_canonical_spend",
+            "passed": true,
+            "claimId": "hub.planning.bounded_format_repair",
+            "evidenceKind": "wire-request",
+            "sourceRef": "planJob one bounded repair per stage → runHubWorkerTurn operation → broker EconomicRequest.stage → recordLedger operation/parentOperation",
+            "caseId": "suite:hub-execution"
+          },
+          {
+            "id": "lanea.repair_is_its_own_canonical_spend",
+            "passed": true,
+            "claimId": "hub.planning.bounded_format_repair",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "planJob one bounded repair per stage → runHubWorkerTurn operation → broker EconomicRequest.stage → recordLedger operation/parentOperation",
+            "caseId": "suite:hub-execution"
+          },
+          {
+            "id": "lanea.failed_repair_no_partial_commit_and_diagnostics",
+            "passed": true,
+            "claimId": "hub.planning.bounded_format_repair",
+            "evidenceKind": "production-callsite",
+            "sourceRef": "planJob verifier repair rejected → failPlanning → draft with planFailure; exportHubDiagnostics planning.protocolTurns",
+            "caseId": "suite:hub-execution"
+          },
+          {
+            "id": "lanea.failed_repair_no_partial_commit_and_diagnostics",
+            "passed": true,
+            "claimId": "hub.planning.bounded_format_repair",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "planJob verifier repair rejected → failPlanning → draft with planFailure; exportHubDiagnostics planning.protocolTurns",
+            "caseId": "suite:hub-execution"
+          }
+        ],
+        "caseIds": [
+          "suite:hub-execution"
+        ],
+        "verdict": "UNPROVEN",
+        "reasons": [
+          "the plan requires production-mount for this claim and no passed assertion emitted it."
+        ]
+      },
+      {
+        "id": "hub.planning.retry_action_real",
+        "planLine": 18,
+        "required": true,
+        "requiredEvidence": [
+          "production-mount"
+        ],
+        "emittedEvidence": [
+          "production-mount",
+          "production-callsite",
+          "production-behavior"
+        ],
+        "assertions": [
+          {
+            "id": "lanea.mounted_retry_planning",
+            "passed": true,
+            "claimId": "hub.planning.retry_action_real",
+            "evidenceKind": "production-mount",
+            "sourceRef": "HubWorkspace → PlanFailurePanel [data-retry-planning] click → planJob on the same job",
+            "caseId": "suite:hub-execution"
+          },
+          {
+            "id": "lanea.mounted_retry_planning",
+            "passed": true,
+            "claimId": "hub.planning.retry_action_real",
+            "evidenceKind": "production-callsite",
+            "sourceRef": "HubWorkspace → PlanFailurePanel [data-retry-planning] click → planJob on the same job",
+            "caseId": "suite:hub-execution"
+          },
+          {
+            "id": "lanea.mounted_retry_planning",
+            "passed": true,
+            "claimId": "hub.planning.retry_action_real",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "HubWorkspace → PlanFailurePanel [data-retry-planning] click → planJob on the same job",
+            "caseId": "suite:hub-execution"
+          },
+          {
+            "id": "lanea.mounted_retry_revision",
+            "passed": true,
+            "claimId": "hub.planning.retry_action_real",
+            "evidenceKind": "production-mount",
+            "sourceRef": "revisePlanWithIntent failure → preserved revisionInstruction → mounted Retry revision → same revision transaction",
+            "caseId": "suite:hub-execution"
+          },
+          {
+            "id": "lanea.mounted_retry_revision",
+            "passed": true,
+            "claimId": "hub.planning.retry_action_real",
+            "evidenceKind": "production-callsite",
+            "sourceRef": "revisePlanWithIntent failure → preserved revisionInstruction → mounted Retry revision → same revision transaction",
+            "caseId": "suite:hub-execution"
+          },
+          {
+            "id": "lanea.mounted_retry_revision",
+            "passed": true,
+            "claimId": "hub.planning.retry_action_real",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "revisePlanWithIntent failure → preserved revisionInstruction → mounted Retry revision → same revision transaction",
+            "caseId": "suite:hub-execution"
+          },
+          {
+            "id": "lanea.non_retryable_is_truthful",
+            "passed": true,
+            "claimId": "hub.planning.retry_action_real",
+            "evidenceKind": "production-mount",
+            "sourceRef": "PlanFailurePanel retryable=false → no button, stated reason",
+            "caseId": "suite:hub-execution"
+          },
+          {
+            "id": "lanea.non_retryable_is_truthful",
+            "passed": true,
+            "claimId": "hub.planning.retry_action_real",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "PlanFailurePanel retryable=false → no button, stated reason",
+            "caseId": "suite:hub-execution"
+          }
+        ],
+        "caseIds": [
+          "suite:hub-execution"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "governor.protocol",
+        "planLine": 21,
+        "required": true,
+        "requiredEvidence": [
+          "production-behavior"
+        ],
+        "emittedEvidence": [
+          "production-behavior"
+        ],
+        "assertions": [
+          {
+            "id": "v680.protocol.wire",
+            "passed": true,
+            "claimId": "governor.protocol",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "governor/luna decisionsBody / parseDecisions",
+            "caseId": "suite:provider-wire"
+          },
+          {
+            "id": "v680.protocol.fail_closed",
+            "passed": true,
+            "claimId": "governor.protocol",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "governor/luna parseDecisions",
+            "caseId": "suite:provider-wire"
+          }
+        ],
+        "caseIds": [
+          "suite:provider-wire"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "governor.economics",
+        "planLine": 24,
+        "required": true,
+        "requiredEvidence": [
+          "production-behavior"
+        ],
+        "emittedEvidence": [
+          "production-behavior"
+        ],
+        "assertions": [
+          {
+            "id": "v680.usage.native",
+            "passed": true,
+            "claimId": "governor.economics",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "governor/luna decisionsUsage → frontierUsageCost",
+            "caseId": "suite:provider-wire"
+          }
+        ],
+        "caseIds": [
+          "suite:provider-wire"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "governor.evidence",
+        "planLine": 27,
+        "required": true,
+        "requiredEvidence": [
+          "production-behavior"
+        ],
+        "emittedEvidence": [
+          "production-behavior"
+        ],
+        "assertions": [
+          {
+            "id": "v680.evidence.asof_and_eligibility",
+            "passed": true,
+            "claimId": "governor.evidence",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "materializeEvidence → canonical recommendations / retained telemetry",
+            "caseId": "suite:storage-integrity"
+          }
+        ],
+        "caseIds": [
+          "suite:storage-integrity"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "governor.persistence",
+        "planLine": 30,
+        "required": true,
+        "requiredEvidence": [
+          "production-behavior"
+        ],
+        "emittedEvidence": [
+          "production-behavior"
+        ],
+        "assertions": [
+          {
+            "id": "v680.lab.immutable_reload_and_grades",
+            "passed": true,
+            "claimId": "governor.persistence",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "Lab store strict IDB / previewAudition / gradeAnswer",
+            "caseId": "suite:storage-integrity"
+          },
+          {
+            "id": "v680.lab.strict_storage_and_erasure",
+            "passed": true,
+            "claimId": "governor.persistence",
+            "evidenceKind": "production-behavior",
+            "sourceRef": "strict IDB store and telemetry classification erasure",
+            "caseId": "suite:storage-integrity"
+          }
+        ],
+        "caseIds": [
+          "suite:storage-integrity"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "decision_lab.owner_flow",
+        "planLine": 33,
+        "required": true,
+        "requiredEvidence": [
+          "production-mount"
+        ],
+        "emittedEvidence": [
+          "production-mount"
+        ],
+        "assertions": [
+          {
+            "id": "v680.lab.mounted_preview_run_grade_reload",
+            "passed": true,
+            "claimId": "decision_lab.owner_flow",
+            "evidenceKind": "production-mount",
+            "sourceRef": "DecisionLab actual case selection → preview → approve → production Luna adapter → local grade → reload",
+            "caseId": "suite:mounted-ui"
+          }
+        ],
+        "caseIds": [
+          "suite:mounted-ui"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "decision_lab.cases",
+        "planLine": 36,
+        "required": true,
+        "requiredEvidence": [
+          "production-mount"
+        ],
+        "emittedEvidence": [
+          "production-mount"
+        ],
+        "assertions": [
+          {
+            "id": "v680.lab.mounted_inspector_filters_clone",
+            "passed": true,
+            "claimId": "decision_lab.cases",
+            "evidenceKind": "production-mount",
+            "sourceRef": "DecisionLab case inspector / filters / synthetic clone",
+            "caseId": "suite:mounted-ui"
+          }
+        ],
+        "caseIds": [
+          "suite:mounted-ui"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "test_lab.owner_navigation",
+        "planLine": 39,
+        "required": true,
+        "requiredEvidence": [
+          "production-mount"
+        ],
+        "emittedEvidence": [
+          "production-mount"
+        ],
+        "assertions": [
+          {
+            "id": "v680.lab.real_destination_prefill_no_send",
+            "passed": true,
+            "claimId": "test_lab.owner_navigation",
+            "evidenceKind": "production-mount",
+            "sourceRef": "TestLab Open destination → production navigation dispatcher → mounted Generate/Project/Roundtable",
+            "caseId": "suite:mounted-ui"
+          }
+        ],
+        "caseIds": [
+          "suite:mounted-ui"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "test_lab.draft_preservation",
+        "planLine": 42,
+        "required": true,
+        "requiredEvidence": [
+          "production-mount"
+        ],
+        "emittedEvidence": [
+          "production-mount"
+        ],
+        "assertions": [
+          {
+            "id": "v680.lab.keepalive_existing_draft",
+            "passed": true,
+            "claimId": "test_lab.draft_preservation",
+            "evidenceKind": "production-mount",
+            "sourceRef": "actual Project and Roundtable navigation props preserve current unsent draft and append explicitly",
+            "caseId": "suite:mounted-ui"
+          }
+        ],
+        "caseIds": [
+          "suite:mounted-ui"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "test_lab.lifecycle",
+        "planLine": 45,
+        "required": true,
+        "requiredEvidence": [
+          "production-mount"
+        ],
+        "emittedEvidence": [
+          "production-mount"
+        ],
+        "assertions": [
+          {
+            "id": "v680.lab.owner_tested_plan_archive_reload",
+            "passed": true,
+            "claimId": "test_lab.lifecycle",
+            "evidenceKind": "production-mount",
+            "sourceRef": "actual lifecycle buttons → strict existing IDB → reload; no production promotion",
+            "caseId": "suite:mounted-ui"
+          }
+        ],
+        "caseIds": [
+          "suite:mounted-ui"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "about_locai.owner_crash_course",
+        "planLine": 48,
+        "required": true,
+        "requiredEvidence": [
+          "production-mount"
+        ],
+        "emittedEvidence": [
+          "production-mount"
+        ],
+        "assertions": [
+          {
+            "id": "v680.about.content_and_home_link",
+            "passed": true,
+            "claimId": "about_locai.owner_crash_course",
+            "evidenceKind": "production-mount",
+            "sourceRef": "actual Home About button and AboutLocai explanatory content",
+            "caseId": "suite:mounted-ui"
+          }
+        ],
+        "caseIds": [
+          "suite:mounted-ui"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "navigation.retired_forge_uncomfy",
+        "planLine": 51,
+        "required": true,
+        "requiredEvidence": [
+          "source-static"
+        ],
+        "emittedEvidence": [
+          "source-static"
+        ],
+        "assertions": [
+          {
+            "id": "v680.retirement.safe_saved_routes",
+            "passed": true,
+            "claimId": "navigation.retired_forge_uncomfy",
+            "evidenceKind": "source-static",
+            "mechanism": "static",
+            "sourceRef": "global/topbar/Home membership and preserved local adapters/data paths",
+            "caseId": "suite:mounted-ui"
+          }
+        ],
+        "caseIds": [
+          "suite:mounted-ui"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "governor.preferences",
+        "planLine": 54,
+        "required": true,
+        "requiredEvidence": [
+          "production-mount"
+        ],
+        "emittedEvidence": [
+          "production-mount"
+        ],
+        "assertions": [
+          {
+            "id": "v680.about.local_preferences_hard_enforcement",
+            "passed": true,
+            "claimId": "governor.preferences",
+            "evidenceKind": "production-mount",
+            "sourceRef": "mounted policy controls → canonical local store → eligibility projection and admission preview",
+            "caseId": "suite:mounted-ui"
+          }
+        ],
+        "caseIds": [
+          "suite:mounted-ui"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      },
+      {
+        "id": "ux.v68_light_dark_shared_primitives",
+        "planLine": 57,
+        "required": true,
+        "requiredEvidence": [
+          "source-static"
+        ],
+        "emittedEvidence": [
+          "source-static"
+        ],
+        "assertions": [
+          {
+            "id": "v680.about.shared_composition",
+            "passed": true,
+            "claimId": "ux.v68_light_dark_shared_primitives",
+            "evidenceKind": "source-static",
+            "mechanism": "static",
+            "sourceRef": "About App utility order, scope tokens and responsive stylesheet (owner aesthetics pending)",
+            "caseId": "suite:mounted-ui"
+          }
+        ],
+        "caseIds": [
+          "suite:mounted-ui"
+        ],
+        "verdict": "PROVEN",
+        "reasons": []
+      }
+    ],
+    "integrity": [
+      "suite:provider-wire: assertion `v680.decisions.production` claims unknown evidence kind `provider-shaped-fixture`.",
+      "suite:provider-wire: assertion `v680.decisions.unknown_and_failure` claims unknown evidence kind `provider-shaped-fixture`.",
+      "suite:provider-wire: assertion `v680.decisions.shared_ceiling` claims unknown evidence kind `provider-shaped-fixture`.",
+      "suite:provider-wire: assertion `v680.local.capability_readiness` claims unknown evidence kind `provider-shaped-fixture`."
+    ]
+  },
+  "claims": [
+    {
+      "id": "version",
+      "title": "package.json and APP_VERSION agree",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "node scripts/check-version.mjs",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "version",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "typecheck",
+      "title": "TypeScript typecheck passes",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm run typecheck",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "typecheck",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "build",
+      "title": "Production build succeeds",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "npm run build",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "build",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "suite:hub-execution",
+      "title": "Hub execution / scheduler truth — Parallel attempts, live burn, handoff, scheduler honesty",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "node scripts/run-suites.mjs --suite hub-execution",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "suite:hub-execution",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "suite:planner-routing",
+      "title": "Planner / capability routing — Plan normalization, capability gates, decisioning, causal repair routing",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "node scripts/run-suites.mjs --suite planner-routing",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "suite:planner-routing",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "suite:provider-wire",
+      "title": "Provider wire contracts — Exact outbound request shapes: auth, headers, body fields, transport details",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "node scripts/run-suites.mjs --suite provider-wire",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "suite:provider-wire",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "suite:model-discovery",
+      "title": "Model discovery / lifecycle — Raw catalog before curation, lifecycle registry, tombstones, New Models",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "node scripts/run-suites.mjs --suite model-discovery",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "suite:model-discovery",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "suite:exact-models",
+      "title": "Exact-model contracts — Per-exact-id contract authority, census, Unknown semantics",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "node scripts/run-suites.mjs --suite exact-models",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "suite:exact-models",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "suite:pricing",
+      "title": "Pricing / cost settlement — Published rates, tiers, coverage vs freshness, spend settlement",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "node scripts/run-suites.mjs --suite pricing",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "suite:pricing",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "suite:ui-honesty",
+      "title": "UI / Button Honesty — Every rendered action is consumed by a real production route",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "node scripts/run-suites.mjs --suite ui-honesty",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "suite:ui-honesty",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "suite:surface-parity",
+      "title": "Surface parity / capability matrix — Provider/surface capability claims match the exact transport",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "node scripts/run-suites.mjs --suite surface-parity",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "suite:surface-parity",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "suite:storage-integrity",
+      "title": "Storage / path / persistence integrity — Paths, fingerprints, persisted stores survive reload",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "node scripts/run-suites.mjs --suite storage-integrity",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "suite:storage-integrity",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "suite:artifact-contracts",
+      "title": "Artifact / file contracts — Owed files, shapes, lineage, scoped repairs, specialist acceptance",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "node scripts/run-suites.mjs --suite artifact-contracts",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "suite:artifact-contracts",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "suite:recovery-review",
+      "title": "Recovery / review / lifecycle semantics — Closing review, bounded repair, drafts, Mission Control lifecycle truth",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "node scripts/run-suites.mjs --suite recovery-review",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "suite:recovery-review",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "suite:artifact-runtime",
+      "title": "Artifact Runtime — Sandbox, CSP, state, revision isolation, capability manifest",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "node scripts/run-suites.mjs --suite artifact-runtime",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "suite:artifact-runtime",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "suite:work-queue",
+      "title": "Work Queue lifecycle — Ticket actions, routing, resolution evidence",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "node scripts/run-suites.mjs --suite work-queue",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "suite:work-queue",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "suite:mounted-ui",
+      "title": "Mounted UI behavior — Composition invariants of mounted screens",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "node scripts/run-suites.mjs --suite mounted-ui",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "suite:mounted-ui",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "suite:benchmark-canaries",
+      "title": "Benchmark canaries — $0 fixture canaries for first-class Benchmarks (plumbing, not intelligence)",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "node scripts/run-suites.mjs --suite benchmark-canaries",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "suite:benchmark-canaries",
+          "detail": "exit 0"
+        }
+      ]
+    },
+    {
+      "id": "suite:bench-integrity",
+      "title": "Bench integrity — Evidence is earned by mechanism; suites are permanent, never version piles",
+      "verdict": "PROVEN",
+      "evidence": [
+        {
+          "kind": "command",
+          "ref": "node scripts/run-suites.mjs --suite bench-integrity",
+          "detail": "exit 0"
+        },
+        {
+          "kind": "command",
+          "ref": "suite:bench-integrity",
+          "detail": "exit 0"
+        }
+      ]
+    }
+  ],
+  "tests": {
+    "name": "full-release",
+    "passed": 19,
+    "failed": 0
+  },
+  "typecheck": "pass",
+  "productionBuild": "pass",
+  "deferments": [],
+  "ownerSmoke": [
+    "Owner visual/live promotion pending; Self-Build remains UNEARNED."
+  ],
+  "liveCanaries": [
+    "Provider-facing behaviour: no paid call was made by the builder."
+  ],
+  "blockers": []
+}

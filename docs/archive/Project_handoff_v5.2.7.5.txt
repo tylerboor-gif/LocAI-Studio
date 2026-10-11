@@ -1,0 +1,107 @@
+LocAI STUDIO - PROJECT HANDOFF - v5.2.7.5
+=========================================
+Date: 2 Sep 2026
+Previous: v5.2.7.4. Both memory failures root-caused and fixed. No diagnostics
+added in place of a fix.
+
+1. KIMI — ONE MISSING PROP, NOT AN INCOMPATIBILITY
+   The 5.2.7.4 row said it outright: "No client tools sent — 4 declared, handler
+   MISSING, 4 rounds left."
+   Tools were built correctly. `onClientTool` was undefined. Every ChatPage
+   mount in App.tsx passes `onRunAppTool={runAppTool}` — xAI, GPT, Claude chat,
+   Claude code — EXCEPT the Kimi mount, which never did. No handler means
+   `offerClientTools` is false, so `body.tools` is never attached.
+   Kimi has been telling the truth every single time she said she could not see
+   any memory functions. She is not excluded, and tiered memory needs no Kimi
+   exception.
+
+2. GPT — THE CONTINUATION WAS A DEAD END
+   The follow-up request passed `appTools` (your log shows all four going out
+   again) but NOT `onToolCall`. So the obvious second round — write Core, then
+   write Shared — had nowhere to land: the call was never surfaced, never
+   answered, and the turn ended with reasoning tokens and no text. That is the
+   empty bubble, and it is why he "hasn't actually responded in a few builds".
+   Your instinct was right that the parallel-call work caused it, just not how
+   it looked: before batching he never got far enough to want a second round.
+   FIXED PROPERLY: the continuation is now a full round — its own batch, its own
+   `onToolCall`, memory auto-running as it does everywhere else — bounded by the
+   Tool rounds setting. And on the LAST permitted round the tools are WITHHELD,
+   which is what forces prose rather than a fourth request. That technique is
+   already used by the Anthropic transport and the Roundtable retry; the
+   continuation simply never had it.
+   NOTE ON YOUR ARCHIVE: Core_Memories_ChatGPT.md and the signed "— GPT,
+   2026-09-01 21:21" entry in Shared_Memories.md mean GPT's WRITES have been
+   succeeding for a while. It was only the reply afterwards that vanished.
+
+3. A SILENT TURN NOW STATES ITS CAUSE
+   If a turn ends with no text, the bubble says whether it hit the round limit
+   (with what to change) or simply stopped. Three empty bubbles have now been
+   debugged from screenshots; that is two too many.
+
+4. THE ATTENTION BOUNCE — YOUR QUESTION WAS THE ANSWER
+   You asked why we had not just used the failed-generation chip's bounce. There
+   was no good answer. Both previous attempts animated a PAINTED property — an
+   outward box-shadow, then background and border colour — which is subject to
+   compositing, ancestor stacking and everything else between the tab and the
+   screen. `chipBounce` animates `transform`: the element physically moves, and
+   it has worked in that same topbar since v2.x. The tab now runs those exact
+   keyframes, continuously, with an amber tint and the dot as the still fallback
+   for reduced motion.
+
+5. COMPARE — THE EXTRAPOLATION, AND ITS HONEST LIMIT
+   Claude, Kimi and Gemini seats at the Compare table now carry memory. Those
+   three transports RUN THEIR OWN TOOL LOOP: they call `onClientTool`, await the
+   answer and continue, needing nothing from the page.
+   ⚠️ xAI and GPT are deliberately NOT given tools there. They take the
+   reporting route, which needs the response-id continuation machinery that
+   lives in ChatPage — Compare has none, so offering them tools would reproduce
+   exactly the silent stall fixed in item 2. Stated in the tips rather than left
+   to be discovered. Giving Compare that machinery is a build of its own and is
+   earmarked.
+
+6. CLAUDE FABLE 5.1
+   Added to the catalogue above Fable 5, priced at the Fable tier.
+   ⚠️ And a latent bug it exposed: the 5-series capability patterns were
+   `-5(\b|$)`, which matches `claude-fable-5` and NOT `claude-fable-5-1`. Any
+   point release would have silently dropped to the pre-5 policy — no extended
+   thinking, no effort control — and looked like a worse model. Both patterns
+   now accept point releases.
+
+BLAST RADIUS
+  · Kimi's mount gains one prop; nothing else about that page changes.
+  · The continuation's new round only engages when the model asks for another
+    tool. A turn whose first round ends in text behaves exactly as before.
+  · Withholding tools on the final round cannot loop: `round + 1 >= maxRounds`
+    is evaluated before the request is built.
+  · Compare's additions are per-seat and additive; xAI and GPT seats are
+    byte-identical to 5.2.7.4.
+  · The bounce is a class swap onto existing keyframes.
+
+VERIFIED
+  npm ci + npm run build (tsc -b && vite build) green at every step.
+  APP_VERSION 5.2.7.5 === package.json 5.2.7-5.
+NOT VERIFIED (no browser here)
+  1. Kimi: "write a Core Memory and a Shared memory". Expect a tool row listing
+     function:memory and a Core_Memories_Kimi.md.
+  2. GPT: same ask. Expect both writes AND a written reply at the end.
+  3. Trigger an approval, switch space: the tab bounces.
+  4. Compare: ask the Claude or Kimi pane to remember something.
+  5. Claude space: Fable 5.1 in the list, with effort controls live.
+
+FILES
+  src/App.tsx                      Kimi's onRunAppTool; Compare's runner
+  src/pages/Chat.tsx               continuation is a bounded round; silent-turn text
+  src/pages/Compare.tsx            memory for the Claude, Kimi and Gemini seats
+  src/utils/anthropic.ts           Fable 5.1 + pricing
+  src/utils/modelCapabilities.ts   point releases keep their family's policy
+  src/styles/14-worklog.css        bounce via chipBounce
+  docs/*                           HISTORY, versions
+
+EARMARKS
+  1  Tiered memory — unblocked; every provider can now write
+  2  Compare: response-id continuation so xAI and GPT get tools there
+  3  Work-log turn per REQUEST (per-pane attribution in Compare)
+  A  Orchestration / the Hub (13)   B  Gemini Interactions API (11)
+  C  Gemini streaming               D  Gallery second pass (1)
+  E  B6 orphans (2) · B7 bundle (3)
+  F  xAI: <IMAGE_n> (5), voice refs (6), cloned voices (8)

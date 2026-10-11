@@ -1,0 +1,21 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm.
+
+> locai-studio@6.4.7 test:regression
+> node scripts/run-regression-v6.2.1.mjs
+
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS reload restores draft, explicit model, interrupted transcript without resending
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS recovery edits beat an asynchronous read and attachment reset persists
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS KeepAlive mounts on first visit; hidden parent changes skip renders; local work and state survive
+PASS preview scope restores only its own target and closes independently
+PASS CSV handles quoted newline/commas/escaped quotes and visible truncation
+PASS Grok unset default and exact-model controls stay distinct
+PASS all five budget/receipt/fanout integrity scenarios
+PASS projects: completions sends tools, answers parallel calls, continues once, meters both hops
+PASS projects: responses sends tools, answers parallel calls, continues once, meters both hops
+PASS roundtable: completions sends tools, answers parallel calls, continues once, meters both hops
+PASS roundtable: responses sends tools, answers parallel calls, continues once, meters both hops
+PASS offline Ollama status makes no daemon requests; bounded Scribe never falls back
+Completed 12 offline regression groups.

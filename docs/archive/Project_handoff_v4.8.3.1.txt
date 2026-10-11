@@ -1,0 +1,42 @@
+LocAI STUDIO — PROJECT HANDOFF — v4.8.3.1
+Compiled 17 Aug 2026. Package: LocAI-studio_v4.8.3.1.zip
+
+ROOT CAUSE of 4.8.3 blank Welcome exit
+-------------------------------------
+ReferenceToVideo.tsx estimateCost(..., model, ...) referenced an undeclared
+`model`. Keep-alive mounts all gen pages when Welcome unmounts → ReferenceError
+→ white screen on every exit path. Fixed in G0 before any other work.
+
+G0
+--
+ReferenceToVideo cost call uses literal 'grok-imagine-video'.
+
+CARRIED FROM 4.8.3 RECOVERY (kept)
+----------------------------------
+1. Welcome: hover grace; card → Gallery; Redo → recipe (optional onRedoRecent)
+6. Timestamps Chat + Roundtable
+P. costs.ts July 2026 pricing + callers (with G0 fix)
+L. unComfy LoRA full loader inputs + architecture error copy
+F. PromptDrawerChip on Forge + Comfy
+V. CompareVideo height 100%
+
+NEW IN 4.8.3.1
+--------------
+2. Compare chat settings → StudioRail via createPortal(settingsRailEl)
+   - showRail no longer excludes compare chat
+   - in-page 280px settings column removed
+3. Compare generate: model/aspect selects in rail; pill = readout chips + helper
+4. PromptDrawerChip on Compare chat + generate composers
+5. Compare i2i: ReferencePicker under SourcePanel
+
+SMOKE (order)
+-------------
+1. Exit Welcome (sidebar / Exit / Launch) → real page, not blank
+2. Welcome hover → Redo; card → Gallery
+3. Compare chat: open rail → models/temp/tools/MCP; pill chips only
+4. Compare t2i/i2i: rail selects; pill chips; Prompts chip; i2i From collection
+5. Forge/unComfy: Prompts chip; mismatched LoRA shows plain-language error
+
+RUN: cd LocAI-studio_v4.8.3.1 && npm ci --ignore-scripts && npm run dev
+GATE: npx vite build clean; Welcome exit is the hard gate.
+

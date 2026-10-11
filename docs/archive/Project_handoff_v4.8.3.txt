@@ -1,0 +1,49 @@
+LocAI STUDIO — PROJECT HANDOFF — v4.8.3 (recovery rebuild)
+Compiled 17 Aug 2026. Ships inside LocAI-studio_v4.8.3.zip.
+
+Built from clean v4.8.2 base after a broken intermediate package
+blanked navigation off Welcome. Aggressive Compare JSX surgery was
+NOT replayed. Cardinal rule: do not ship a package that cannot leave Welcome.
+
+WHAT SHIPPED (verified vite build)
+
+1. Welcome ArchiveCard
+   - Portal hover grace (panel mouseenter cancels close) so Redo is reachable
+   - Thumbnail click → Gallery focus (setGalleryFocusId + navigate)
+   - Redo → IDB meta load → handleRedo / handleRedoGpt
+   - onRedoRecent is optional (fallback onOpenRecent) so prop misses cannot crash
+
+2. unComfy LoRA
+   - LoraLoader (full) now gets model + clip + strength_model + strength_clip
+   - LoraLoaderModelOnly keeps model + strength_model only
+   - explainComfyError maps single_blocks / double_blocks / ERROR lora shape
+     failures to plain language: LoRA architecture must match the loaded UNET
+
+3. Local gen saved prompts
+   - PromptDrawerChip added next to Save on ForgeImage and ComfyImage
+   - Save path was already wired from App; drawer was missing from the composer
+
+4. xAI costs.ts
+   - July 2026 docs: 2.0 low/med × 1K/2K; quality 1K $0.05 / 2K $0.07;
+     standard $0.02; video 1.5 vs base per resolution; input surcharges
+   - Callers pass model / quality / input image count
+
+5. Timestamps on Chat + Roundtable responses
+
+6. CompareVideo height: flex 100% instead of calc(100vh - 52 - 56)
+
+NOT in this recovery (deferred — high risk of blank page)
+- Compare chat settings portal into StudioRail (leave 4.8.2 in-page panel)
+- Compare generate readout-only chips
+Do these as a dedicated small patch after Welcome navigation is confirmed live.
+
+RUN   cd LocAI-studio_v4.8.3 && npm ci --ignore-scripts && npm run dev
+GATE  npx vite build must pass; manually leave Welcome before anything else.
+
+SMOKE
+- Leave Welcome via Exit, nav item, or Launch — must land on a real page
+- Welcome: hover → Redo clickable; card → Gallery; Redo → recipe
+- unComfy: mismatched LoRA shows architecture message, not raw tensor dump
+- Forge/unComfy: Prompts chip visible next to Save; opens shelf
+- Cost hint on xAI T→I moves with model/quality/res
+

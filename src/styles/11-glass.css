@@ -1,0 +1,233 @@
+/* ══════════════════════════════════════════════════════════════════════════
+   v5.0 — GLASS PANES
+
+   This file is the amendment to C11a.7. That contract used to read "panes may
+   be a few percent translucent; they may not become glass", and it was right to
+   until now: `LocAI_ARCHITECTURE.md`'s pane-coverage note said crossing the line
+   needed its own build, its own mockups and explicit sign-off. This is that
+   build, and the contract is rewritten from AN OPACITY CEILING TO A LEGIBILITY
+   FLOOR — which is what it was always trying to protect. A pane may be as
+   translucent as it likes provided every piece of body text on it still clears
+   its contrast target, measured on both themes.
+
+   ── WHY THERE IS NO `backdrop-filter` HERE ────────────────────────────────
+   The performance budget is explicit that each `backdrop-filter` layer
+   snapshots and re-blurs everything behind it every frame, and that they
+   compound. The v5 source audit found ELEVEN existing sites, not the two the
+   architecture doc claimed — so the budget was already overdrawn before this
+   file existed. Making five more panes into blurred glass would have doubled it
+   again on the exact screens that matter.
+
+   It is also unnecessary. The Surface field is deliberately LOW-FREQUENCY: a
+   soft lattice and wide gradients, nothing with fine detail. Low-frequency
+   content seen through a translucent surface already reads as blurred, because
+   there is no high-frequency detail for the eye to miss. The blur would be
+   spent hiding detail that was never drawn.
+
+   ── THE RECIPE, IN FOUR PARTS ─────────────────────────────────────────────
+     1. a translucent fill, so the field shows through
+     2. a 1px inset highlight along the top edge — this is what actually sells
+        it; glass is read at its edges, not through its middle
+     3. a soft outer shadow, so the pane sits above the field rather than in it
+     4. an opaque backing wherever model output is displayed (10-surface.css)
+   Cost per frame: zero. Nothing here filters, blurs, or snapshots anything.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+.app-shell {
+  /* THE PANE BASE differs by theme, and the reason is measured rather than
+     aesthetic. In light mode the field darkens whatever is behind a pane, so
+     mixing from `--bg` (white) rather than `--bg2` recovers luminance and buys
+     SIX PERCENTAGE POINTS OF GLASS at identical text contrast — 84% against
+     90% for the same 4.5:1 on `--text-dim`. In dark mode the field brightens
+     instead, `--bg` is darker than `--bg2`, and a card that is darker than the
+     page it sits on reads as a hole rather than a pane. So: white in light,
+     bg2 in dark. Separation comes from the edge and the lift, not the fill. */
+  --pane-base: var(--bg);
+
+  /* How much pane, how much field. THE SINGLE DIAL. Raise it toward 100% and
+     the glass closes back into a solid surface; nothing else has to change.
+     These are not taste — they are the measured minimum plus a margin. See
+     the legibility floor below. */
+  --pane-tint: 86%;
+  --pane-tint-strong: 90%;   /* surfaces carrying dense body text */
+  --pane-tint-rail: 92%;     /* the rail is an overlay and holds small labels */
+
+  /* The edge. A single hairline of light along the top, and a matching
+     shadow line under the bottom, is the whole illusion. */
+  --pane-edge: rgba(255, 255, 255, 0.72);
+  --pane-edge-low: rgba(15, 15, 20, 0.05);
+  --pane-lift:
+    0 1px 2px rgba(16, 16, 26, 0.05),
+    0 6px 22px rgba(16, 16, 26, 0.07);
+}
+
+@media (prefers-color-scheme: dark) {
+  .app-shell {
+    /* Dark panes need to be LESS transparent for the same legibility: light
+       text on a translucent dark pane loses contrast faster than dark text on
+       a translucent light one, because the field brightens what is behind it
+       in both themes. */
+    --pane-base: var(--bg2);
+    --pane-tint: 88%;
+    --pane-tint-strong: 91%;
+    --pane-tint-rail: 93%;
+    --pane-edge: rgba(255, 255, 255, 0.10);
+    --pane-edge-low: rgba(0, 0, 0, 0.30);
+    --pane-lift:
+      0 1px 2px rgba(0, 0, 0, 0.30),
+      0 8px 28px rgba(0, 0, 0, 0.34);
+  }
+}
+
+/* ── The panes ─────────────────────────────────────────────────────────────
+   `.pane-glass` is the shared class. `ResultPanel` and `SourcePanel` carry it
+   explicitly because they are inline-styled and no selector in this stylesheet
+   has ever been able to reach them — which is exactly why the v4.10.2 pass had
+   to duplicate its translucency into their style objects by hand. */
+
+.card,
+.pane-glass,
+.right-panel {
+  background: color-mix(in srgb, var(--pane-base) var(--pane-tint), transparent);
+  box-shadow:
+    inset 0 1px 0 var(--pane-edge),
+    inset 0 -1px 0 var(--pane-edge-low),
+    var(--pane-lift);
+}
+
+/* Anything that holds a paragraph rather than a control gets the stronger
+   mix. The distinction is deliberate and it is the legibility floor doing its
+   job: a pane of chips can afford to be glassier than a pane of prose. */
+.right-panel,
+.chat-transcript,
+.tips-panel {
+  background: color-mix(in srgb, var(--pane-base) var(--pane-tint-strong), transparent);
+}
+
+/* The settings rail is a slide-over overlay carrying small labels and live
+   values, and it sits over whatever page is behind it rather than over the
+   field alone. It stays the most solid surface in the app. `--srail-bg` is the
+   v4.10.3 theming token; this composes with it rather than replacing it, so
+   the dark theme keeps the exact values that build was careful to preserve. */
+.srail {
+  background: color-mix(in srgb, var(--srail-bg) var(--pane-tint-rail), transparent);
+  box-shadow: inset 1px 0 0 var(--pane-edge);
+}
+
+/* ── The legibility floor (C11a.7, amended) ────────────────────────────────
+
+   MEASURED, NOT ESTIMATED. Contrast was computed for every text token against
+   the WORST CASE the field can produce — full lattice alpha, densest ink,
+   over the backdrop wash — on both themes, and the tints above are the
+   measured minimum plus a margin. The numbers, for anyone changing them:
+
+     light  text 16.5:1 · text-dim 4.62:1   (floor 4.5)
+     dark   text 14.4:1 · text-dim 4.58:1   (floor 4.5)
+
+   Lowering `--pane-tint` past ~84% (light) or ~86% (dark) puts `--text-dim`
+   under 4.5:1. Re-measure before you do; do not eyeball it, because the
+   failure is a 0.3 shortfall on small grey labels and it is invisible until
+   somebody with less than perfect vision tries to read the app.
+
+   ⚠️ PRE-EXISTING, NOT CAUSED BY GLASS: `--text-dimmer` measures 2.17:1
+   (light) and 2.47:1 (dark) against an OPAQUE v4.10.3 pane — it was already
+   below 3:1 before any of this. Glass moves it to 1.97 / 2.15. It is used for
+   10px uppercase micro-labels. Fixing it means darkening a global token used
+   across all seven spaces, which is a design decision with its own blast
+   radius and is deliberately NOT bundled into an aesthetics pass. Flagged for
+   its own build.
+
+   Two escape hatches, and both exist so the floor is never the reason a pane
+   has to stay opaque.
+
+   `.pane-solid` opts a surface out entirely — for anything that must be read
+   at length, or that sits over an unknown background.
+   `.pane-inset` is the inner opaque block: glass frame, solid content. This is
+   how a pane can be glass at its edges and still carry dense text. */
+.pane-solid {
+  background: var(--bg2);
+}
+.pane-inset {
+  background: color-mix(in srgb, var(--bg2) 97%, transparent);
+  border-radius: 12px;
+}
+
+/* ── Tier awareness ────────────────────────────────────────────────────────
+   At `calm` the field is a single static paint, so there is far less behind a
+   pane for translucency to reveal — and a user who asked for reduced motion is
+   not asking for a harder-to-read interface. Panes close up. */
+:root[data-surface="calm"] .app-shell {
+  --pane-tint: 94%;
+  --pane-tint-strong: 97%;
+  --pane-tint-rail: 98%;
+}
+
+/* Welcome is a takeover with its own sky and its own aurora well. Its surfaces
+   have never been part of the pane system and must not start now — the
+   launcher sets `isolation: isolate` and owns its own lighting. */
+.app-shell[data-welcome="on"] .card {
+  background: color-mix(in srgb, var(--bg2) 94%, transparent);
+}
+
+
+/* ══════════════════════════════════════════════════════════════════════════
+   v5.0.3 — GLASS IS AN EDGE TREATMENT, NOT A TRANSMISSION BUDGET
+
+   v5.0.2 put `.pane-glass` on Compare's four side-by-side chat panes and the
+   Roundtable transcript at 86–90% fill. Every contrast measurement passed and
+   it still made the page worse, which is the useful part: THIS WAS NOT A
+   CONTRAST FAILURE, IT WAS A HIERARCHY FAILURE.
+
+   Four large, mostly-empty rectangles in a row, all letting the lattice
+   through, stop reading as containers and start reading as wallpaper. With
+   nothing opaque left in the middle of the canvas the eye has nowhere to rest
+   and the composition collapses — the panes lost their figure/ground
+   relationship with the surface they sit on.
+
+   The rule that was already written three files up and not followed:
+   "glass is read at its edges, not through its middle." The inset highlight,
+   the lift and the tinted border are what say *glass*. The transmission adds
+   nothing on a large content pane and costs it its edges.
+
+   So: LARGE PANES THAT HOLD CONTENT KEEP THE GLASS TREATMENT AND LOSE THE
+   TRANSMISSION. Chrome and small surfaces — cards, the rail, the right panel —
+   stay as they were, because there the field showing through IS the effect and
+   they are small enough not to flatten the page.
+
+   This belongs beside the legibility floor in C11a.7, and it is a different
+   axis: legibility asks "can this be read", hierarchy asks "does the page
+   still have a foreground". A pane can pass the first and fail the second. */
+/* v5.0.5 — 97% -> 86%. 97% was set in v5.0.3 when these panes were still
+   SLOT-SHAPED: fixed-height slabs covering most of the canvas, where any
+   transmission read as wallpaper. v5.0.4 made them content-shaped, which was
+   explicitly the precondition — "then, and only then, the residual panes get
+   real transmission, because by then there is a field around them to read
+   against." This is that step. Without it, content-shaping only made the
+   opaque bars smaller.
+   The FRAME transmits; anything holding media or prose sits on an opaque inner
+   plate (`.truth-zone` / `.pane-inset`), so glass edges and true pixels are not
+   a choice between two things. */
+.app-shell {
+  --pane-tint-content: 86%;
+}
+@media (prefers-color-scheme: dark) {
+  .app-shell { --pane-tint-content: 88%; }
+}
+
+.pane-glass,
+.chat-transcript {
+  background: color-mix(in srgb, var(--pane-base) var(--pane-tint-content), transparent);
+}
+
+/* The composer must be the most solid object on the page. It is where you act,
+   it floats over everything else, and in v5.0.2 it was among the faintest
+   things on screen — a control you had to look for.
+
+   `!important` is deliberate and is the narrow case where it is correct: the
+   v3.4 rule it overrides is itself `!important`, so matched specificity alone
+   cannot win, and the alternative is editing a rule five files away that four
+   other surfaces depend on. */
+.chat-composer-pill,
+.floating-command-bar > * {
+  background: color-mix(in srgb, var(--bg2) 97%, transparent) !important;
+}

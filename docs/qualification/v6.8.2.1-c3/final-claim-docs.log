@@ -1,0 +1,9 @@
+
+══ suite bench-integrity — Bench integrity (1 file) ══
+
+━━ tests/bench-integrity/v6821-claim-traceability.ts ━━
+PASS v6821.trace.verbatim_and_honest — source-static @ docs/build-contract/LocAI_v6_8_2_1_STABILITY_HUB_ROUNDTABLE_FULL_SEND_RADIAL_BUILD_PLAN_2026-10-08.md ↔ docs/build-contract/V6_8_2_1_QUALIFICATION_CLAIM_DELTA.md ↔ tests/** claim usage ↔ BUILD_STATE.md
+
+v6.8.2.1 claim traceability and honest disposition · $0: all production assertions passed. $0 — no provider, no network.
+
+Bench suites: all 1 files in 1 suites passed.

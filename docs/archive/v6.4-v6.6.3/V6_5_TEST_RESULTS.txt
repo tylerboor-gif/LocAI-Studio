@@ -1,0 +1,9 @@
+v6.5.0 reissue validation — no owner visual/provider claims.
+
+check-version: 6.5.0 PASS
+v650: PASS 17/17 (includes production write/verify/accept/plan/repair/fingerprint)
+v648: PASS 14/14
+typecheck: PASS
+production build: PASS
+
+No paid calls. Owner smoke has not been run.

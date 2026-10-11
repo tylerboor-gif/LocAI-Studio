@@ -1,0 +1,5 @@
+.result-stage-image { max-width: 100%; max-height: min(58vh, 640px); object-fit: contain; }
+.generation-loader-float { pointer-events: none; }
+.generation-loader-card { pointer-events: auto; }
+.hub-tip-layer { position: fixed; z-index: 80; max-width: 280px; padding: 7px 9px; border-radius: 8px; background: var(--bg-panel-strong, var(--bg2)); color: var(--text); border: 1px solid var(--border); font: 11px/1.45 var(--font-sans, inherit); box-shadow: 0 8px 24px rgba(0,0,0,.18); }
+.hub-chip-off { opacity: .72; cursor: default; }

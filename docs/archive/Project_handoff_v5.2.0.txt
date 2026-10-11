@@ -1,0 +1,68 @@
+LocAI STUDIO - PROJECT HANDOFF - v5.2.0
+=======================================
+Date: 31 Aug 2026
+Previous: v5.1.9.1 (launch contract restored). This is the Welcome doors
+redesign plus Account density, on every Account tab.
+
+SKIPPED THIS PASS
+- Did not start ComfyUI here (none installed).
+- Did not smoke Gallery at 4,200 entries.
+- Interact-tab work-log earmark: still held.
+- B6 orphans, B7 splitting, Roundtable settings→rail: still held.
+- Did not unify remaining Account key-management forms (only density + spend rows).
+- Sixteen-tile archive strip not visually smoked here — this origin's IndexedDB
+  is empty (8080 ≠ 5173). Ty's 5173 archive is the real test.
+
+WHAT SHIPPED
+1. Spend chips: session row, then all-time row. SpendLedger is the class.
+   Call sites 6 of 6: xAI (App.tsx), Compare, GPT, Gemini, Kimi, Claude.
+2. Account pages fill the main column. 1100px cap removed on .acct-page.
+   Cards pair at 960px; spend / diagnostics / semantic search span.
+3. Welcome Mockup A. Banner (wordmark + version + Open workspace) separate
+   from hero. Seven doors. Composer gone. Sixteen random stills, 15s beat
+   shared with taglines, hover pauses. Exclude video, note, reference-sheet.
+   Hover tints the Welcome field (data-wl-hover); Compare gets the five-well
+   aurora. Local door = unComfy purple unless Forge holds the GPU.
+4. Welcome field amp is Welcome-only. Shader mapping of u_ambient is louder;
+   u_ambient is 0 on every working screen. Cursor lamp demoted on Welcome.
+5. PROVIDER_SPACE gained kimi/claude/forge/comfy/compare. Claude added to
+   spaceUnavailable.
+
+LAUNCH CONTRACT (unchanged, do not steal)
+  npm run dev        = scripts/dev-local.mjs   ComfyUI :8188 then Vite :5173
+  npm run dev:sandbox= hosted preview          0.0.0.0:8080
+  IndexedDB is origin-scoped. 5173 is Ty's Gallery. C10a.5–6.
+
+COUNT
+  SpendLedger call sites updated: 6 of 6
+  Account tabs sharing .acct-page: 6 of 6 (xAI, GPT, Gemini, Kimi, Claude, Compare)
+  Welcome composers removed: 1 of 1
+  Welcome still cap: 10 → 16
+  Field amp scoped to [data-welcome=on]: yes
+  npm run dev: not touched
+
+HOW TO INSTALL
+  cd LocAI-studio_v5.2.0
+  npm ci --ignore-scripts
+  npm run dev
+  Open http://localhost:5173/
+
+VERIFIED
+  npm run build (tsc -b && vite build) green.
+  Built CSS contains .wl-doors and .acct-stat-row; does not contain 1100px cap.
+  APP_VERSION === package.json 5.2.0.
+NOT VERIFIED
+  Ty's ultrawide. Live ComfyUI. Forge-holding-GPU door swap (needs a live Forge).
+  Semantic-search Test button (unchanged). Keep-alive from 5.1.9 (unchanged).
+
+FILES
+  src/components/SpendLedger.tsx, WelcomeLauncher.tsx
+  src/pages/{Gpt,Gemini,Kimi,Claude,Compare}Account.tsx, Releases.tsx
+  src/App.tsx (xAI spend + spaceUnavailable claude)
+  src/utils/promptScope.ts (PROVIDER_SPACE)
+  src/surface/{field.glsl.ts, SurfaceField.tsx}
+  src/styles/{01-base.css, 10-surface.css, 13-welcome.css} + index.css import
+  src/types.ts, package.json
+  docs: START_HERE, HISTORY, CODEMAP, CONTRACTS C1.7, this handoff.
+
+See also docs/Project_handoff_v5.1.9.1.txt for the launch-contract restore.

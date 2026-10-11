@@ -1,0 +1,22 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm.
+
+> locai-studio@6.4.7 test:v6431
+> node scripts/run-v6431-tests.mjs && node tests/v643-workspace.mjs
+
+PASS worker completion enters the declared-check production seam
+PASS verification outcomes remain event-derived and operational exits are inconclusive
+PASS Alibaba result authority is exact, HTTPS, short-lived, and one-use
+PASS Alibaba creative production pages archive canonical bytes through observed-result mediation
+PASS new-provider source wells reveal one-at-a-time to capacity
+PASS verified workspace artifacts enter the existing Project registry once
+v6.4.3.1 contracts: 6/6 reported ($0).
+PASS a workspace id is validated before a directory is made
+PASS ordinary reads and writes work inside the workspace
+PASS lexical traversal cannot leave the workspace
+PASS a SYMLINK cannot leave the workspace — realpath is the authority
+PASS workspace listing never follows or discloses symlink targets
+PASS containment reports the resolved root it enforced
+PASS only non-daemon allowlisted scripts may run
+PASS runner requires both allowlist eligibility and a declared package script
+PASS runner cancellation and timeout remain operational outcomes
+v6.4.3.1 workspace: 9/9 reported ($0).

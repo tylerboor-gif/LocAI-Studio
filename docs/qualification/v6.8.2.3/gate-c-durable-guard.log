@@ -1,0 +1,12 @@
+
+══ suite artifact-contracts — Artifact / file contracts (1 file) ══
+
+━━ tests/artifact-contracts/owner-verification-exceptions.ts ━━
+PASS v6823.native_verification_requires_no_hosted_authority — production-behavior @ normalizeTaskExecutionIntent
+PASS v6823.root_titles_ceiling_attention — production-behavior @ requestScopedRepair / artifactReviewReadiness / jobAttentionActive
+PASS v6823.qualified_owner_completion_preserves_raw_failures — production-behavior @ acceptArtifactWithExceptions → pinned native checks → job / artifact / outcome
+PASS v6823.exception_refuses_broken_active_or_authority_candidates — production-behavior @ acceptArtifactWithExceptions refusal guards
+
+Native verification, bounded self-repair and qualified owner completion: all production assertions passed. $0 — no provider, no network.
+
+Bench suites: all 1 files in 1 suites passed.

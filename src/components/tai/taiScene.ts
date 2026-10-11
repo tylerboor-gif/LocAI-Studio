@@ -1,0 +1,571 @@
+/**
+ * v6.8.1 §25 — TAI Companion WebGL scene.
+ *
+ * A production port of the owner-approved Opus v3 "volatile neural core"
+ * concept: bloom-lit Fibonacci network, counter-rotating wireframe core, HUD
+ * rings, travelling pulses, lightning arcs, ripples, shockwaves and the
+ * charge → shockwave → dive handoff. What changed for production:
+ *
+ *   · Motion is caused by REAL inputs only — owner interaction and Test Lab
+ *     events delivered through `react()`. The mockup's typing-driven fake
+ *     energy is gone (Opus's own caution: make energy mean something).
+ *   · Three quality tiers, an adaptive frame budget that steps down under
+ *     sustained load, a calmer 30 fps `compact` mode for the docked orb, and a
+ *     paused loop whenever the companion is hidden or the tab is backgrounded.
+ *   · `prefers-reduced-motion`: no wobble, arcs, shake, autorotation or dive;
+ *     focus is shown by colour alone and frames render only when something changed.
+ *   · Everything allocated here is disposed in `dispose()`.
+ *
+ * The scene draws a product visualization language. It never claims to show
+ * model internals and it never initiates an action: clicks ripple light, nothing more.
+ */
+import * as THREE from 'three';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import {
+  TAI_CLUSTERS, TAI_BASE_COLOR, TAI_QUALITY, buildTaiGraph, hopDistances, clusterIndex, energyTarget,
+  easeInOutCubic, nextLowerQuality, FrameBudget, ENERGY_MAX,
+  type TaiGraph, type TaiQuality, type TaiReaction, type TaiClusterId,
+} from './taiModel';
+
+export interface TaiHover { cluster: string; role: string; x: number; y: number }
+export interface TaiStats { frames: number; firstFrame: boolean; focus: string | null; volatility: number; reducedMotion: boolean; fps: number; quality: TaiQuality; energy: number; arcs: number; pulses: number; bloom: boolean; nodes: number }
+export interface TaiSceneOptions {
+  quality: TaiQuality;
+  reducedMotion: boolean;
+  /** 0..1 — owner-controlled intensity of wobble, arcs and shake. */
+  volatility: number;
+  compact: boolean;
+  /** Auto tier only: step down under sustained frame-budget misses. A pinned tier never changes. */
+  adaptive?: boolean;
+  onFirstFrame?: () => void;
+  onFailure?: (message: string) => void;
+  onHover?: (h: TaiHover | null) => void;
+  onQualityChange?: (q: TaiQuality, cause: 'manual'|'adaptive') => void;
+}
+
+const VS = 'attribute float aSize;attribute vec3 aColor;attribute float aAlpha;varying vec3 vC;varying float vA;uniform float uDist;uniform float uR;uniform float uPx;void main(){vec4 mv=modelViewMatrix*vec4(position,1.0);float d=max(-mv.z,20.0);float rel=clamp((d-uDist)/uR*0.5+0.5,0.0,1.0);float f=1.0-rel*0.75;vC=aColor;vA=aAlpha*f;gl_PointSize=min(aSize*uPx*(420.0/d)*(0.55+0.45*f),150.0*uPx);gl_Position=projectionMatrix*mv;}';
+const FS = 'varying vec3 vC;varying float vA;void main(){vec2 p=gl_PointCoord-0.5;float r=length(p)*2.0;if(r>1.0)discard;float g=(1.0-smoothstep(0.0,0.3,r))+(1.0-smoothstep(0.0,1.0,r))*0.3;gl_FragColor=vec4(vC,g*vA);}';
+const RADIUS = 130, RW = 143, CAM_Z = 420;
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+
+interface PointsBuf { p: Float32Array; c: Float32Array; s: Float32Array; a: Float32Array; g: THREE.BufferGeometry; m: THREE.Points }
+interface Pulse { a: number; b: number; t: number; sp: number; hops: number }
+interface Arc { a: number; b: number; t: number; life: number }
+interface Shock { m: THREE.Mesh; t: number; r0: number; r1: number; dur: number }
+
+export class TaiScene {
+  private renderer: THREE.WebGLRenderer;
+  private scene = new THREE.Scene();
+  private camera = new THREE.PerspectiveCamera(45, 1, 1, 3000);
+  private composer: EffectComposer | null = null;
+  private bloom: UnrealBloomPass | null = null;
+  private net = new THREE.Group();
+  private disposables: Array<{ dispose(): void }> = [];
+  private g!: TaiGraph;
+  private uniforms = { uDist: { value: CAM_Z }, uR: { value: RW }, uPx: { value: 1 } };
+  // Per-frame buffers
+  private dpos!: Float32Array; private hl!: Float32Array; private fl!: Float32Array;
+  private depth!: Float32Array; private sx!: Float32Array; private sy!: Float32Array;
+  private nodes!: PointsBuf; private pulse!: PointsBuf; private glow!: PointsBuf; private dust: PointsBuf | null = null;
+  private dustG = new THREE.Group(); private core = new THREE.Group();
+  private ePos!: Float32Array; private eCol!: Float32Array; private eGeo!: THREE.BufferGeometry;
+  private aPos!: Float32Array; private aCol!: Float32Array; private aGeo!: THREE.BufferGeometry;
+  private icoA!: THREE.LineSegments; private icoB!: THREE.LineSegments;
+  private rings: Array<{ m: THREE.LineSegments; spin: number }> = [];
+  private shockGeo = new THREE.RingGeometry(0.94, 1, 96);
+  private shocks: Shock[] = [];
+  private pulses: Pulse[] = []; private arcs: Arc[] = []; private ripples: Array<{ d: Int16Array; t: number }> = [];
+  // State
+  private quality: TaiQuality;
+  private cfg = TAI_QUALITY.high;
+  private width = 1; private height = 1; private drawable = false;
+  private focus = -1; private deliberate: number[] = [];
+  private energy = 0.1; private charge = 0;
+  private handoff: { t: number; dest: number; boom: boolean } | null = null;
+  private facing = 0; private faceDest = 0;
+  private scale = 1; private zoom = 0; private flash = 0;
+  private dragging = false; private moved = 0; private lx = 0; private ly = 0; private lt = 0; private vx = 0; private vy = 0;
+  private idle = 0; private mx = -999; private my = -999; private hovered = -1; private lastHover = -2;
+  private acc = 0; private arcAcc = 0; private misAcc = 0; private time = 0;
+  private frames = 0; private broken = false; private disposed = false;
+  private raf = 0; private last = 0; private active = false; private dirty = true;
+  private frameBudget = new FrameBudget();
+  private fpsFrames = 0; private fpsT = 0; private fps = 0;
+  private flashEl: HTMLDivElement;
+  private tmp = new THREE.Vector3(); private qd = new THREE.Quaternion(); private qT = new THREE.Quaternion(); private axv = new THREE.Vector3();
+  private readonly ZV = new THREE.Vector3(0, 0, 1); private readonly YV = new THREE.Vector3(0, 1, 0);
+  private opts: TaiSceneOptions;
+  private host: HTMLElement;
+  private canvas: HTMLCanvasElement;
+  private listeners: Array<[EventTarget, string, EventListener]> = [];
+
+  constructor(host: HTMLElement, opts: TaiSceneOptions, createRenderer?: (canvas: HTMLCanvasElement) => THREE.WebGLRenderer) {
+    this.host = host; this.opts = { ...opts }; this.quality = opts.quality;
+    this.canvas = document.createElement('canvas');
+    this.canvas.className = 'tai-canvas';
+    this.canvas.setAttribute('aria-hidden', 'true');
+    this.renderer = createRenderer ? createRenderer(this.canvas) : new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, alpha: false, powerPreference: 'low-power' });
+    try {
+    this.renderer.setClearColor(0x05070d, 1);
+    this.flashEl = document.createElement('div');
+    this.flashEl.className = 'tai-flash';
+    host.append(this.canvas, this.flashEl);
+    this.camera.position.z = CAM_Z;
+    this.scene.add(this.net);
+    this.net.quaternion.setFromEuler(new THREE.Euler(0.35, -0.6, 0));
+    this.build(this.quality);
+    this.bindPointer();
+    this.resize();
+    this.on(this.canvas, 'webglcontextlost', ev => { ev.preventDefault(); this.fail(new Error('Graphics context lost. Retry to restore the visualization.')); });
+    // Shader failures may be reported without throwing from render().
+    if (this.renderer.debug) this.renderer.debug.onShaderError = () => this.fail(new Error('The graphics driver could not compile the TAI shader.'));
+    } catch (error) { this.dispose(); throw error; }
+  }
+
+  // ── Construction ──────────────────────────────────────────────────────────
+  private track<T extends { dispose(): void }>(x: T): T { this.disposables.push(x); return x; }
+  private pointsBuf(n: number): PointsBuf {
+    const g = this.track(new THREE.BufferGeometry());
+    const o = { p: new Float32Array(n * 3), c: new Float32Array(n * 3), s: new Float32Array(n), a: new Float32Array(n), g } as PointsBuf;
+    g.setAttribute('position', new THREE.BufferAttribute(o.p, 3));
+    g.setAttribute('aColor', new THREE.BufferAttribute(o.c, 3));
+    g.setAttribute('aSize', new THREE.BufferAttribute(o.s, 1));
+    g.setAttribute('aAlpha', new THREE.BufferAttribute(o.a, 1));
+    const mat = this.track(new THREE.ShaderMaterial({ uniforms: this.uniforms, vertexShader: VS, fragmentShader: FS, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+    o.m = new THREE.Points(g, mat); o.m.frustumCulled = false;
+    return o;
+  }
+  private dirtyBuf(o: PointsBuf) { for (const k in o.g.attributes) (o.g.attributes[k] as THREE.BufferAttribute).needsUpdate = true; }
+  private additiveLines(): THREE.LineBasicMaterial { return this.track(new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); }
+
+  private build(quality: TaiQuality): void {
+    this.clearBuilt();
+    const cfg = this.cfg = TAI_QUALITY[quality];
+    const g = this.g = buildTaiGraph(cfg.nodes, RADIUS);
+    const N = g.n;
+    this.dpos = new Float32Array(g.pos); this.hl = new Float32Array(N); this.fl = new Float32Array(N);
+    this.depth = new Float32Array(N); this.sx = new Float32Array(N); this.sy = new Float32Array(N);
+    if (cfg.dust) {
+      const dust = this.dust = this.pointsBuf(cfg.dust);
+      for (let i = 0; i < cfg.dust; i++) {
+        const u = Math.random() * 2 - 1, t = Math.random() * 6.283, rr = 180 + Math.random() * 170, sq = Math.sqrt(1 - u * u);
+        dust.p.set([Math.cos(t) * sq * rr, u * rr * 0.8, Math.sin(t) * sq * rr], i * 3);
+        dust.c.set([TAI_BASE_COLOR[0] * 0.7, TAI_BASE_COLOR[1] * 0.7, TAI_BASE_COLOR[2] * 0.8], i * 3);
+        dust.s[i] = 1 + Math.random() * 1.8; dust.a[i] = 0.12 + Math.random() * 0.2;
+      }
+      this.dirtyBuf(dust); this.dustG.add(dust.m); this.net.add(this.dustG);
+    }
+    const E = g.edges.length / 2;
+    this.ePos = new Float32Array(E * 6); this.eCol = new Float32Array(E * 6);
+    this.eGeo = this.track(new THREE.BufferGeometry());
+    this.eGeo.setAttribute('position', new THREE.BufferAttribute(this.ePos, 3));
+    this.eGeo.setAttribute('color', new THREE.BufferAttribute(this.eCol, 3));
+    const lines = new THREE.LineSegments(this.eGeo, this.additiveLines()); lines.frustumCulled = false; this.net.add(lines);
+    this.nodes = this.pointsBuf(N); this.net.add(this.nodes.m);
+    this.pulse = this.pointsBuf(cfg.maxPulses); this.net.add(this.pulse.m);
+    const segs = cfg.maxArcs * cfg.arcSegments;
+    this.aPos = new Float32Array(segs * 6); this.aCol = new Float32Array(segs * 6);
+    this.aGeo = this.track(new THREE.BufferGeometry());
+    this.aGeo.setAttribute('position', new THREE.BufferAttribute(this.aPos, 3));
+    this.aGeo.setAttribute('color', new THREE.BufferAttribute(this.aCol, 3));
+    const arcMesh = new THREE.LineSegments(this.aGeo, this.additiveLines()); arcMesh.frustumCulled = false; this.net.add(arcMesh);
+    // Core: two counter-rotating wireframe icosahedra and a glow point.
+    const wire = (geo: THREE.BufferGeometry) => {
+      const w = this.track(new THREE.WireframeGeometry(geo)); geo.dispose();
+      return new THREE.LineSegments(w, this.track(new THREE.LineBasicMaterial({ color: 0x6aa0ff, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false })));
+    };
+    this.icoA = wire(new THREE.IcosahedronGeometry(40, 1)); this.icoB = wire(new THREE.IcosahedronGeometry(22, 0));
+    this.core.add(this.icoA, this.icoB);
+    this.glow = this.pointsBuf(1); this.core.add(this.glow.m);
+    this.net.add(this.core);
+    // HUD rings.
+    if (cfg.rings) {
+      const ringDefs = [
+        { r: 176, seg: 240, dash: null as null | [number, number], ticks: 4, tilt: [1.25, 0, 0], spin: 0.22 },
+        { r: 194, seg: 120, dash: [20, 13] as [number, number], ticks: 0, tilt: [0.55, 0.75, 0], spin: -0.38 },
+        { r: 160, seg: 180, dash: [6, 4] as [number, number], ticks: 0, tilt: [-0.85, 0.3, 0.4], spin: 0.6 },
+      ];
+      for (const d of ringDefs) {
+        const a: number[] = [];
+        for (let k = 0; k < d.seg; k++) {
+          const t0 = k / d.seg * Math.PI * 2, t1 = (k + 1) / d.seg * Math.PI * 2;
+          if (!d.dash || (k % d.dash[0]) < d.dash[1]) a.push(Math.cos(t0) * d.r, Math.sin(t0) * d.r, 0, Math.cos(t1) * d.r, Math.sin(t1) * d.r, 0);
+          if (d.ticks && k % d.ticks === 0) { const r2 = d.r + (k % (d.ticks * 4) === 0 ? 11 : 5); a.push(Math.cos(t0) * d.r, Math.sin(t0) * d.r, 0, Math.cos(t0) * r2, Math.sin(t0) * r2, 0); }
+        }
+        const geo = this.track(new THREE.BufferGeometry()); geo.setAttribute('position', new THREE.Float32BufferAttribute(a, 3));
+        const grp = new THREE.Group(); grp.rotation.set(d.tilt[0], d.tilt[1], d.tilt[2]);
+        const m = new THREE.LineSegments(geo, this.track(new THREE.LineBasicMaterial({ color: 0x4a7cd8, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false })));
+        grp.add(m); this.net.add(grp); this.rings.push({ m, spin: d.spin });
+      }
+    }
+    // Post-processing (bloom) where the tier allows it.
+    if (cfg.bloom) {
+      try {
+        this.composer = new EffectComposer(this.renderer);
+        this.composer.addPass(new RenderPass(this.scene, this.camera));
+        this.bloom = new UnrealBloomPass(new THREE.Vector2(this.width * cfg.bloomScale, this.height * cfg.bloomScale), 1.0, 0.6, 0.0);
+        this.composer.addPass(this.bloom);
+        this.composer.addPass(new OutputPass());
+      } catch { this.composer = null; this.bloom = null; }
+    }
+    this.pulses = []; this.arcs = []; this.ripples = [];
+    this.dirty = true;
+  }
+
+  private clearBuilt(): void {
+    for (const s of this.shocks) { this.scene.remove(s.m); (s.m.material as THREE.Material).dispose(); }
+    this.shocks = [];
+    this.net.clear(); this.core.clear(); this.dustG.clear(); this.rings = []; this.dust = null;
+    for (const d of this.disposables) d.dispose();
+    this.disposables = [];
+    this.composer?.dispose(); this.bloom?.dispose(); this.composer = null; this.bloom = null;
+  }
+
+  // ── Public API ────────────────────────────────────────────────────────────
+  setActive(active: boolean): void {
+    if (this.disposed || this.broken || active === this.active) return;
+    this.active = active;
+    if (active) { this.last = performance.now(); this.dirty = true; this.frameBudget = new FrameBudget(); this.raf = requestAnimationFrame(this.frame); }
+    else cancelAnimationFrame(this.raf);
+  }
+  setCompact(compact: boolean): void { this.opts.compact = compact; this.dirty = true; }
+  setVolatility(v: number): void { this.opts.volatility = Math.max(0, Math.min(1, v)); this.dirty = true; }
+  setReducedMotion(r: boolean): void { this.opts.reducedMotion = r; this.dirty = true; if (r) { this.vx = this.vy = 0; this.handoff = null; this.charge = 0; this.pulses = []; this.arcs = []; this.fl.fill(0); } }
+  setAdaptive(adaptive: boolean): void { this.opts.adaptive = adaptive; }
+  setQuality(q: TaiQuality, cause: 'manual'|'adaptive' = 'manual'): void { if (q === this.quality) return; this.quality = q; this.guard(() => { this.build(q); this.resize(); this.opts.onQualityChange?.(q,cause); }); }
+  stats(): TaiStats { return { frames: this.frames, firstFrame: this.frames > 0, focus: this.focus < 0 ? null : TAI_CLUSTERS[this.focus].id, volatility: this.opts.volatility, reducedMotion: this.opts.reducedMotion, fps: Math.round(this.fps), quality: this.quality, energy: +this.energy.toFixed(2), arcs: this.arcs.length, pulses: this.pulses.length, bloom: !!this.composer, nodes: this.g.n }; }
+
+  resize(): void { this.guard(() => this.resizeUnsafe()); }
+  private resizeUnsafe(): void {
+    const r = this.host.getBoundingClientRect();
+    this.drawable = r.width > 1 && r.height > 1;
+    const w = Math.max(1, Math.round(r.width)), h = Math.max(1, Math.round(r.height));
+    this.width = w; this.height = h;
+    const pr = Math.min(window.devicePixelRatio || 1, this.opts.compact ? 1.5 : this.cfg.maxPixelRatio);
+    this.renderer.setPixelRatio(pr);
+    this.renderer.setSize(w, h, false);
+    this.composer?.setPixelRatio(pr);
+    this.composer?.setSize(w, h);
+    this.bloom?.resolution.set(w * this.cfg.bloomScale, h * this.cfg.bloomScale);
+    this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
+    this.uniforms.uPx.value = pr;
+    this.dirty = true;
+  }
+
+  /** Rotate by a pixel delta — used by drag and by keyboard arrows. */
+  rotateBy(dx: number, dy: number): void {
+    const ang = Math.hypot(dx, dy) * 0.0065 * (this.opts.compact ? 1.4 : 1);
+    if (!ang) return;
+    this.axv.set(dy, dx, 0).normalize(); this.qd.setFromAxisAngle(this.axv, ang); this.net.quaternion.premultiply(this.qd);
+    this.idle = 0; this.dirty = true;
+  }
+
+  /** Apply one visual reaction. Reactions are presentation only. */
+  react(r: TaiReaction): void { this.guard(() => this.reactUnsafe(r)); }
+  private reactUnsafe(r: TaiReaction): void {
+    const idx = (id: TaiClusterId | null) => (id ? clusterIndex(id) : -1);
+    this.dirty = true;
+    switch (r.kind) {
+      case 'focus': this.focus = idx(r.cluster); this.deliberate = []; if (this.focus >= 0) { this.faceDest = this.focus; this.facing = 0.9; this.spawn(6, true); } break;
+      case 'deliberate': this.deliberate = r.clusters.map(c => clusterIndex(c)); this.focus = -1; this.kick(0.3); break;
+      case 'settle': {
+        this.deliberate = []; this.focus = idx(r.cluster);
+        this.kick(r.ok ? 0.45 : 0.2);
+        const src = this.randIn(this.focus); this.ripple(src);
+        this.shock(this.net.position.x, this.net.position.y, 0, RW * this.scale * 0.4, RW * this.scale * (r.ok ? 2.2 : 1.4), this.focus >= 0 ? TAI_CLUSTERS[this.focus].color : TAI_BASE_COLOR, 0.8);
+        break;
+      }
+      case 'pulse': { const c = idx(r.cluster); if (this.opts.reducedMotion) this.focus = c; this.kick(0.15 * r.strength); this.ripple(this.randIn(c)); this.spawn(Math.round(4 * r.strength), true); break; }
+      case 'handoff': {
+        const d = clusterIndex(r.cluster);
+        this.focus = d; this.deliberate = [];
+        if (this.opts.reducedMotion || this.opts.compact) {
+          // No dive: a contained pulse toward the destination instead.
+          this.faceDest = d; this.facing = this.opts.reducedMotion ? 0 : 1.1; this.kick(0.6); this.ripple(this.randIn(d)); this.spawn(10, true);
+          this.flash = this.opts.reducedMotion ? 0 : 0.6; this.flashEl.style.background = this.css(TAI_CLUSTERS[d].color, 1);
+        } else { this.handoff = { t: 0, dest: d, boom: false }; this.flashEl.style.background = this.css(TAI_CLUSTERS[d].color, 1); }
+        break;
+      }
+    }
+  }
+
+  dispose(): void {
+    if (this.disposed) return;
+    this.setActive(false); this.disposed = true; cancelAnimationFrame(this.raf);
+    for (const [t, ev, fn] of this.listeners) t.removeEventListener(ev, fn);
+    this.listeners = [];
+    this.clearBuilt();
+    this.shockGeo.dispose();
+    this.renderer.dispose();
+    this.renderer.forceContextLoss?.();
+    this.canvas.remove(); this.flashEl?.remove();
+  }
+
+  // ── Interaction ───────────────────────────────────────────────────────────
+  private on(t: EventTarget, ev: string, fn: EventListener) { t.addEventListener(ev, fn); this.listeners.push([t, ev, fn]); }
+  private bindPointer(): void {
+    const el = this.host;
+    const local = (e: PointerEvent) => { const r = el.getBoundingClientRect(); this.mx = e.clientX - r.left; this.my = e.clientY - r.top; };
+    this.on(el, 'pointerdown', (ev) => {
+      const e = ev as PointerEvent; if (this.handoff) return;
+      this.dragging = true; this.moved = 0; this.lx = e.clientX; this.ly = e.clientY; this.lt = performance.now(); this.vx = this.vy = 0; this.facing = 0;
+      try { el.setPointerCapture(e.pointerId); } catch { /* jsdom */ }
+      local(e);
+    });
+    this.on(el, 'pointermove', (ev) => {
+      const e = ev as PointerEvent; local(e); this.dirty = true;
+      if (!this.dragging) return;
+      const dx = e.clientX - this.lx, dy = e.clientY - this.ly, now = performance.now(), dt = Math.max(1, now - this.lt);
+      this.moved += Math.abs(dx) + Math.abs(dy); this.rotateBy(dx, dy);
+      this.vx = this.vx * 0.5 + (dx / dt * 1000) * 0.5; this.vy = this.vy * 0.5 + (dy / dt * 1000) * 0.5;
+      this.lx = e.clientX; this.ly = e.clientY; this.lt = now;
+      this.kick(Math.min(0.04, (Math.abs(dx) + Math.abs(dy)) * 0.002));
+    });
+    const up = (ev: Event) => {
+      const e = ev as PointerEvent; if (!this.dragging) return;
+      this.dragging = false; try { el.releasePointerCapture(e.pointerId); } catch { /* jsdom */ }
+      if (this.opts.reducedMotion) this.vx = this.vy = 0;
+      if (this.moved < 5) this.onClick();
+    };
+    this.on(el, 'pointerup', up); this.on(el, 'pointercancel', up);
+    this.on(el, 'pointerleave', () => { if (!this.dragging) { this.mx = this.my = -999; this.dirty = true; } });
+  }
+  private onClick(): void {
+    let i = this.hovered;
+    if (i < 0) {
+      let bd = 1e9;
+      for (let k = 0; k < this.g.n; k++) { if (this.depth[k] < 0.4) continue; const dx = this.sx[k] - this.mx, dy = this.sy[k] - this.my, d = dx * dx + dy * dy; if (d < bd) { bd = d; i = k; } }
+      if (i < 0) return;
+      this.ripple(i); this.spawn(4, true); this.kick(0.25); this.addArc(-1, i, 0.4); return;
+    }
+    // A click lights the net. It does not route, open, send or select anything.
+    this.ripple(i); this.spawn(8, true); this.fl[i] = 1; this.kick(0.6);
+    for (let k = 0; k < 4; k++) this.addArc(-1, this.walk(i, k), 0.35);
+    this.shock(this.net.position.x, this.net.position.y, 0, RW * this.scale * 0.3, RW * this.scale * 1.7, TAI_CLUSTERS[this.g.cluster[i]].color, 0.7);
+  }
+
+  // ── Effects ───────────────────────────────────────────────────────────────
+  private css(c: readonly number[], a: number) { return `rgba(${Math.round(Math.min(1, c[0]) * 255)},${Math.round(Math.min(1, c[1]) * 255)},${Math.round(Math.min(1, c[2]) * 255)},${a})`; }
+  private kick(n: number) { if (!this.opts.reducedMotion) this.energy = Math.min(ENERGY_MAX, this.energy + n); }
+  private randIn(c: number): number { const l: number[] = []; for (let i = 0; i < this.g.n; i++) if (c < 0 || this.g.cluster[i] === c) l.push(i); return l[Math.floor(Math.random() * l.length)] ?? 0; }
+  private walk(a: number, n: number) { for (let k = 0; k < n; k++) { const nb = this.g.adj[a]; a = nb[Math.floor(Math.random() * nb.length)]; } return a; }
+  private ripple(src: number) { this.ripples.push({ d: hopDistances(this.g, src), t: 0 }); if (this.ripples.length > 4) this.ripples.shift(); }
+  private addArc(a: number, b: number, life?: number) { if (this.opts.reducedMotion || !this.cfg.maxArcs) return; if (this.arcs.length >= this.cfg.maxArcs) this.arcs.shift(); this.arcs.push({ a, b, t: 0, life: life ?? 0.1 + Math.random() * 0.25 }); }
+  private spawn(n: number, burst: boolean) {
+    if (this.opts.reducedMotion) return;
+    const hi = this.highlight();
+    for (let q = 0; q < n && this.pulses.length < this.cfg.maxPulses; q++) {
+      const a = this.randIn(hi), nb = this.g.adj[a];
+      this.pulses.push({ a, b: nb[Math.floor(Math.random() * nb.length)], t: 0, sp: (burst ? 1.9 : 1) + Math.random() * 0.9, hops: burst ? 10 : 6 });
+    }
+  }
+  private shock(x: number, y: number, z: number, r0: number, r1: number, col: readonly number[], dur: number) {
+    if (this.opts.reducedMotion) return;
+    const m = new THREE.Mesh(this.shockGeo, new THREE.MeshBasicMaterial({ color: new THREE.Color(col[0], col[1], col[2]), transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+    m.position.set(x, y, z); this.scene.add(m); this.shocks.push({ m, t: 0, r0, r1, dur });
+  }
+  private highlight(): number { return this.handoff ? this.handoff.dest : this.focus; }
+  private faceDir(dt: number, d: number, rate: number) {
+    const c = this.g.centroid[d]; this.tmp.set(c[0], c[1], c[2]);
+    this.qT.setFromUnitVectors(this.tmp, this.ZV); this.net.quaternion.slerp(this.qT, 1 - Math.exp(-dt * rate));
+  }
+  /** Resting scale so the shell fills ~38% of the shorter side (42% when compact). */
+  private restScale(): number {
+    const k = 2 * CAM_Z * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) / this.height;
+    return (this.opts.compact ? 0.42 : 0.38) * Math.min(this.width, this.height) * k / RW;
+  }
+
+  // ── Frame ─────────────────────────────────────────────────────────────────
+  private fail(error: unknown): void {
+    if (this.broken || this.disposed) return;
+    this.broken = true; this.active = false; cancelAnimationFrame(this.raf);
+    this.opts.onFailure?.(error instanceof Error ? error.message : String(error));
+  }
+  private guard(fn: () => void): void {
+    if (this.broken || this.disposed) return;
+    try { fn(); } catch (error) { this.fail(error); }
+  }
+  private frame = (now: number): void => { this.guard(() => this.drawFrame(now)); };
+  private drawFrame(now: number): void {
+    if (!this.active) return;
+    this.raf = requestAnimationFrame(this.frame);
+    if (!this.drawable) return;
+    const elapsed = now - this.last;
+    // Compact orb: a calmer 30 fps budget.
+    if (this.opts.compact && elapsed < 32) return;
+    const dt = Math.min(0.05, elapsed / 1000); this.last = now;
+    const reduce = this.opts.reducedMotion, VOL = this.opts.volatility;
+    // Reduced motion renders only when something actually changed.
+    if (reduce && !this.dirty && !this.hl.some((v, i) => Math.abs((this.targetHl(i)) - v) > 0.01)) return;
+    this.dirty = false;
+    const t0 = performance.now();
+    this.time += dt; this.idle += dt;
+    const hi = this.highlight(), hc = hi >= 0 ? TAI_CLUSTERS[hi].color : TAI_BASE_COLOR;
+    const eT = energyTarget({ focused: hi >= 0, deliberating: this.deliberate.length > 0, handoffCharge: this.handoff ? this.charge : 0, compact: !!this.opts.compact });
+    this.energy += (eT - this.energy) * Math.min(1, dt * (this.energy > eT ? 1.1 : 3));
+    const e = reduce ? 0.1 : this.energy;
+    const rest = this.restScale();
+    let ovl = 0;
+    // Handoff: charge → double shockwave → dive → return.
+    if (this.handoff) {
+      const H = this.handoff; H.t += dt; const t = H.t;
+      this.faceDir(dt, H.dest, t < 1.7 ? 6 : 0);
+      if (t < 1.0) { this.charge = t; this.scale = rest; this.zoom = 0; ovl = this.charge * this.charge * 0.12 * Math.random(); this.spawn(3, true); if (Math.random() < dt * 28) this.addArc(-1, this.randIn(H.dest), 0.25); }
+      else if (t < 1.55) {
+        if (!H.boom) { H.boom = true; const c = TAI_CLUSTERS[H.dest].color; this.shock(0, 0, 0, RW * rest * 0.3, RW * rest * 3.4, c, 0.9); this.shock(0, 0, 0, RW * rest * 0.2, RW * rest * 2.2, [1, 1, 1], 0.6); for (let k = 0; k < 14; k++) this.addArc(-1, this.randIn(H.dest), 0.5); }
+        this.charge = 1; const k = easeInOutCubic((t - 1.0) / 0.55); this.scale = lerp(rest, rest * 3.2, k); this.zoom = lerp(0, 115, k); ovl = 0.85 * k;
+      } else if (t < 2.75) { const k = easeInOutCubic((t - 1.55) / 1.2); this.charge = 1 - k; this.scale = lerp(rest * 3.2, rest, k); this.zoom = lerp(115, 0, k); ovl = 0.85 * (1 - Math.min(1, k * 2.2)); }
+      else { this.handoff = null; this.charge = 0; this.zoom = 0; this.shock(0, 0, 0, RW * rest * 0.6, RW * rest * 2, hc, 0.7); this.kick(0.4); }
+    } else {
+      const f = 1 - Math.exp(-dt * (reduce ? 60 : 6)); this.scale += (rest - this.scale) * f; this.zoom += (0 - this.zoom) * f;
+      this.flash = Math.max(0, this.flash - dt * 2.2); ovl = this.flash * 0.22;
+      if (this.dragging) { this.vx *= Math.exp(-dt * 10); this.vy *= Math.exp(-dt * 10); }
+      else { if (!reduce && Math.abs(this.vx) + Math.abs(this.vy) > 4) this.rotateBy(this.vx * dt, this.vy * dt); this.vx *= Math.exp(-dt * 2.2); this.vy *= Math.exp(-dt * 2.2); }
+      if (!this.dragging && this.facing > 0) { this.facing -= dt; this.faceDir(dt, this.faceDest, 5); }
+      else if (!this.dragging && !reduce && this.idle > 2.5 && Math.abs(this.vx) + Math.abs(this.vy) < 8) { this.qd.setFromAxisAngle(this.YV, dt * (0.12 + e * 0.1)); this.net.quaternion.premultiply(this.qd); }
+    }
+    this.flashEl.style.opacity = ovl.toFixed(3);
+    // Camera shake only at handoff peak, never when docked or reduced.
+    const sh = reduce || this.opts.compact ? 0 : Math.min(1.6, e) * VOL * 1.6 * (this.handoff ? 1 : 0.25);
+    this.camera.position.x = (Math.random() - 0.5) * sh; this.camera.position.y = (Math.random() - 0.5) * sh; this.camera.updateMatrixWorld(true);
+    this.net.scale.setScalar(this.scale); this.net.position.set(0, 0, this.zoom); this.net.updateMatrixWorld(true);
+    this.uniforms.uDist.value = CAM_Z - this.zoom; this.uniforms.uR.value = RW * this.scale;
+    const N = this.g.n, g = this.g;
+    // Volatility: misfires and ambient arcs scale with energy and the owner's volatility setting.
+    if (!reduce) {
+      this.misAcc += dt * (0.4 + e * 9) * VOL * (this.opts.compact ? 0.3 : 1);
+      while (this.misAcc > 1) { this.misAcc -= 1; const mf = Math.floor(Math.random() * N); this.fl[mf] = Math.max(this.fl[mf], 0.6 + Math.random() * 0.4); if (Math.random() < 0.5) this.addArc(mf, this.walk(mf, 3)); }
+      this.arcAcc += dt * (0.4 + e * 7) * (0.25 + VOL) * (this.opts.compact ? 0.25 : 1);
+      while (this.arcAcc > 1) { this.arcAcc -= 1; if (hi >= 0 && Math.random() < 0.6) this.addArc(-1, this.randIn(hi)); else { const a0 = Math.floor(Math.random() * N); this.addArc(Math.random() < 0.3 ? -1 : a0, this.walk(a0, 3 + Math.floor(Math.random() * 3))); } }
+    }
+    const amp = reduce ? 0 : (1 + (2 + 14 * Math.min(1.6, e)) * VOL);
+    for (let i = 0; i < N; i++) {
+      const w = Math.sin(this.time * 2.3 + g.phase[i]) * 0.6 + Math.sin(this.time * 5.7 + g.phase[i] * 1.9) * 0.4;
+      const off = w * amp + this.fl[i] * 9 * VOL;
+      for (let a = 0; a < 3; a++) this.dpos[i * 3 + a] = g.pos[i * 3 + a] + g.dir[i * 3 + a] * off;
+      this.nodes.p.set(this.dpos.subarray(i * 3, i * 3 + 3), i * 3);
+    }
+    const hw = this.width / 2, hh = this.height / 2;
+    for (let i = 0; i < N; i++) {
+      this.tmp.set(this.dpos[i * 3], this.dpos[i * 3 + 1], this.dpos[i * 3 + 2]).applyMatrix4(this.net.matrixWorld);
+      this.depth[i] = Math.max(0, Math.min(1, 0.5 + (this.tmp.z - this.zoom) / (2 * RW * this.scale)));
+      this.tmp.project(this.camera); this.sx[i] = this.tmp.x * hw + hw; this.sy[i] = -this.tmp.y * hh + hh;
+    }
+    // Hover hit-test in screen space.
+    this.hovered = -1;
+    if (this.mx > -500 && !this.dragging && !this.handoff) {
+      let best = 1e9; const rad = this.opts.compact ? 9 : 14;
+      for (let i = 0; i < N; i++) { if (this.depth[i] < 0.4) continue; const dx = this.sx[i] - this.mx, dy = this.sy[i] - this.my, d2 = dx * dx + dy * dy; if (d2 < best && d2 < rad * rad) { best = d2; this.hovered = i; } }
+    }
+    this.host.style.cursor = this.dragging ? 'grabbing' : this.hovered >= 0 ? 'pointer' : 'grab';
+    if (this.hovered !== this.lastHover) {
+      this.lastHover = this.hovered;
+      if (this.hovered >= 0) { this.opts.onHover?.({ cluster: TAI_CLUSTERS[g.cluster[this.hovered]].label, role: g.role[this.hovered], x: this.sx[this.hovered], y: this.sy[this.hovered] }); this.spawn(3, true); this.kick(0.12); this.addArc(-1, this.hovered, 0.3); }
+      else this.opts.onHover?.(null);
+    }
+    for (let r = this.ripples.length - 1; r >= 0; r--) { this.ripples[r].t += dt; if (this.ripples[r].t > 1.8) this.ripples.splice(r, 1); }
+    // Node colour/size/alpha.
+    for (let i = 0; i < N; i++) {
+      this.hl[i] += (this.targetHl(i) - this.hl[i]) * Math.min(1, dt * 9);
+      let rf = 0;
+      for (const rp of this.ripples) { const dd = rp.d[i], front = rp.t * 11; if (dd >= 0) { const df = Math.abs(dd - front); if (df < 1.4) rf = Math.max(rf, 1 - df / 1.4); } }
+      this.fl[i] = Math.max(this.fl[i] * Math.exp(-dt * 3.2), reduce ? 0 : rf);
+      const c3 = g.cluster[i], h = this.hl[i], f2 = this.fl[i], dp = this.depth[i], cc = TAI_CLUSTERS[c3].color, boost = hi >= 0 && c3 === hi ? 1 + this.charge * 0.9 : 1;
+      const rr = TAI_BASE_COLOR[0] * (1 - h) + cc[0] * h, gg = TAI_BASE_COLOR[1] * (1 - h) + cc[1] * h, bb = TAI_BASE_COLOR[2] * (1 - h) + cc[2] * h;
+      this.nodes.c[i * 3] = rr + (1 - rr) * f2 * 0.6; this.nodes.c[i * 3 + 1] = gg + (1 - gg) * f2 * 0.6; this.nodes.c[i * 3 + 2] = bb + (1 - bb) * f2 * 0.6;
+      this.nodes.s[i] = (2 + 2.6 * dp + h * 2.4 + f2 * 6 + (i === this.hovered ? 5 : 0)) * boost * (this.opts.compact ? 0.8 : 1);
+      this.nodes.a[i] = Math.min(1, 0.3 + 0.45 * dp + h * 0.4 + f2);
+    }
+    const E = g.edges.length / 2;
+    for (let k = 0; k < E; k++) {
+      const ea = g.edges[k * 2], eb = g.edges[k * 2 + 1];
+      this.ePos.set(this.dpos.subarray(ea * 3, ea * 3 + 3), k * 6); this.ePos.set(this.dpos.subarray(eb * 3, eb * 3 + 3), k * 6 + 3);
+      const de = (this.depth[ea] + this.depth[eb]) / 2, he = (this.hl[ea] + this.hl[eb]) / 2, fe = this.fl[ea] + this.fl[eb], inten = Math.min(1.2, (0.05 + 0.15 * de) * (1 + he * 2.6 + fe * 2));
+      for (let a = 0; a < 3; a++) { this.eCol[k * 6 + a] = this.nodes.c[ea * 3 + a] * inten; this.eCol[k * 6 + 3 + a] = this.nodes.c[eb * 3 + a] * inten; }
+    }
+    // Ambient pulses (rate rises with focus/handoff), hopping along edges.
+    if (!reduce) {
+      this.acc += dt; const rate = (this.handoff ? 0.04 : hi >= 0 ? 0.08 : 0.22) * (this.opts.compact ? 2.5 : 1);
+      while (this.acc > rate) { this.acc -= rate; this.spawn(1, false); }
+    }
+    for (let p = this.pulses.length - 1; p >= 0; p--) {
+      const u = this.pulses[p]; u.t += dt * u.sp;
+      if (u.t >= 1) { u.a = u.b; const nb = g.adj[u.a]; let opts = hi >= 0 ? nb.filter(m => g.cluster[m] === hi) : nb; if (!opts.length) opts = nb; u.b = opts[Math.floor(Math.random() * opts.length)]; u.t = 0; u.hops--; }
+      if (u.hops <= 0) this.pulses.splice(p, 1);
+    }
+    const pc = [hc[0] * 0.55 + 0.45, hc[1] * 0.55 + 0.45, hc[2] * 0.55 + 0.45];
+    for (let p = 0; p < this.cfg.maxPulses; p++) {
+      if (p < this.pulses.length) { const u = this.pulses[p]; for (let a = 0; a < 3; a++) this.pulse.p[p * 3 + a] = lerp(this.dpos[u.a * 3 + a], this.dpos[u.b * 3 + a], u.t); this.pulse.c.set(pc, p * 3); this.pulse.s[p] = 5.5; this.pulse.a[p] = 1; }
+      else this.pulse.a[p] = 0;
+    }
+    // Lightning arcs: jagged, re-rolled every frame so they crackle rather than slide.
+    for (let a = this.arcs.length - 1; a >= 0; a--) { this.arcs[a].t += dt; if (this.arcs[a].t > this.arcs[a].life) this.arcs.splice(a, 1); }
+    const SEG = this.cfg.arcSegments, ac = [hc[0] * 0.5 + 0.5, hc[1] * 0.5 + 0.5, hc[2] * 0.5 + 0.5], jam = (5 + 20 * VOL) * (1 + Math.min(1, e) * 0.6);
+    for (let a = 0; a < this.cfg.maxArcs; a++) {
+      const base = a * SEG * 6;
+      if (a < this.arcs.length) {
+        const ar = this.arcs[a];
+        const S = ar.a < 0 ? [0, 0, 0] : [this.dpos[ar.a * 3], this.dpos[ar.a * 3 + 1], this.dpos[ar.a * 3 + 2]];
+        const T = [this.dpos[ar.b * 3], this.dpos[ar.b * 3 + 1], this.dpos[ar.b * 3 + 2]];
+        const inten = (1 - ar.t / ar.life) * (0.6 + 0.6 * Math.random()) * 1.4;
+        let px = S[0], py = S[1], pz = S[2];
+        for (let s = 1; s <= SEG; s++) {
+          const ft = s / SEG, env = Math.sin(Math.PI * ft);
+          const nx = lerp(S[0], T[0], ft) + (Math.random() - 0.5) * jam * env, ny = lerp(S[1], T[1], ft) + (Math.random() - 0.5) * jam * env, nz = lerp(S[2], T[2], ft) + (Math.random() - 0.5) * jam * env;
+          const o = base + (s - 1) * 6;
+          this.aPos[o] = px; this.aPos[o + 1] = py; this.aPos[o + 2] = pz; this.aPos[o + 3] = nx; this.aPos[o + 4] = ny; this.aPos[o + 5] = nz;
+          for (let k = 0; k < 2; k++) { this.aCol[o + k * 3] = ac[0] * inten; this.aCol[o + k * 3 + 1] = ac[1] * inten; this.aCol[o + k * 3 + 2] = ac[2] * inten; }
+          px = nx; py = ny; pz = nz;
+        }
+      } else this.aCol.fill(0, base, base + SEG * 6);
+    }
+    // Core, rings, dust.
+    this.core.scale.setScalar(1 + 0.06 * Math.sin(this.time * 4) * (reduce ? 0 : 1) + Math.min(1.6, e) * 0.22 + this.charge * 0.3);
+    const spin = reduce ? 0 : 1;
+    this.icoA.rotation.x += dt * (0.3 + e * 2.2) * spin; this.icoA.rotation.y += dt * (0.2 + e * 1.5) * spin;
+    this.icoB.rotation.x -= dt * (0.5 + e * 3) * spin; this.icoB.rotation.z += dt * (0.4 + e * 2) * spin;
+    (this.icoA.material as THREE.LineBasicMaterial).color.setRGB(hc[0] * 0.7, hc[1] * 0.7, hc[2] * 0.7);
+    (this.icoB.material as THREE.LineBasicMaterial).color.setRGB(hc[0], hc[1], hc[2]);
+    (this.icoA.material as THREE.LineBasicMaterial).opacity = 0.35 + Math.min(0.5, e * 0.3);
+    this.glow.c.set([hc[0] * 0.7 + 0.3, hc[1] * 0.7 + 0.3, hc[2] * 0.7 + 0.3], 0);
+    this.glow.s[0] = 40 + Math.min(1.6, e) * 45 + Math.sin(this.time * 6) * 4 * spin; this.glow.a[0] = 0.55 + Math.min(0.45, e * 0.3);
+    for (const rg of this.rings) {
+      rg.m.rotation.z += dt * rg.spin * (1 + e * 3 + this.charge * 6) * spin;
+      const br = 0.35 + Math.min(0.6, e * 0.35) + (!reduce && Math.random() < e * VOL * 0.08 ? 0.4 : 0);
+      (rg.m.material as THREE.LineBasicMaterial).color.setRGB(hc[0] * br, hc[1] * br, hc[2] * br);
+    }
+    if (this.dust) { this.dustG.rotation.y += dt * (0.02 + e * 0.05) * spin; this.dustG.rotation.x += dt * 0.008 * spin; }
+    for (let s = this.shocks.length - 1; s >= 0; s--) {
+      const sk = this.shocks[s]; sk.t += dt; const k = sk.t / sk.dur;
+      if (k >= 1) { this.scene.remove(sk.m); (sk.m.material as THREE.Material).dispose(); this.shocks.splice(s, 1); continue; }
+      sk.m.scale.setScalar(lerp(sk.r0, sk.r1, 1 - Math.pow(1 - k, 3))); (sk.m.material as THREE.MeshBasicMaterial).opacity = (1 - k) * 0.85;
+    }
+    this.dirtyBuf(this.nodes); this.dirtyBuf(this.pulse); this.dirtyBuf(this.glow);
+    for (const geo of [this.eGeo, this.aGeo]) for (const k in geo.attributes) (geo.attributes[k] as THREE.BufferAttribute).needsUpdate = true;
+    if (this.bloom) this.bloom.strength = (0.8 + Math.min(1.6, e) * 0.75 * (0.4 + VOL) + this.charge * 0.6) * (this.opts.compact ? 0.7 : 1);
+    if (this.composer) this.composer.render(); else this.renderer.render(this.scene, this.camera);
+    if (this.broken) return;
+    this.frames++; if (this.frames === 1) this.opts.onFirstFrame?.();
+    // Stats + adaptive quality.
+    this.fpsFrames++; this.fpsT += dt; if (this.fpsT >= 0.5) { this.fps = this.fpsFrames / this.fpsT; this.fpsFrames = 0; this.fpsT = 0; }
+    /* Load signal = the interval between CONSECUTIVE frames (it includes GPU time), clamped.
+       A gap longer than 250 ms is a pause, resume, tab switch or one-off stall — not load —
+       so it is never sampled; otherwise returning to TAI would permanently drop its tier. */
+    const interval = Math.max(elapsed, performance.now() - t0);
+    if (this.opts.adaptive !== false && !reduce && !this.opts.compact && interval <= 250 && this.frameBudget.sample(Math.min(interval, 100))) {
+      const lower = nextLowerQuality(this.quality); if (lower) this.setQuality(lower,'adaptive');
+    }
+  };
+
+  private targetHl(i: number): number {
+    const c3 = this.g.cluster[i], hi = this.highlight();
+    let tgt = 0;
+    if (this.deliberate.length && this.deliberate.includes(c3)) tgt = this.opts.reducedMotion ? 0.6 : Math.max(0, Math.sin(this.time * 11 + c3 * 2.1)) * 0.9;
+    else if (hi >= 0 && c3 === hi) tgt = 1;
+    if (this.hovered >= 0 && (i === this.hovered || this.g.adj[this.hovered].includes(i))) tgt = Math.max(tgt, i === this.hovered ? 1 : 0.75);
+    return tgt;
+  }
+}

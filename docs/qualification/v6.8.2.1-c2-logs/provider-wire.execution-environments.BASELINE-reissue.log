@@ -1,0 +1,20 @@
+
+══ suite provider-wire — Provider wire contracts (1 file) ══
+
+━━ tests/provider-wire/execution-environments.ts ━━
+PASS v672.execution.openai_roundtrip — wire-request+production-behavior @ providerExecution → explicit container upload / Responses / download → durable pinned snapshot
+PASS v672.execution.strict_preflight_binary_guard — production-behavior @ executionSpec + runProviderExecution before provisioning
+FAIL v672.execution.anthropic_code_reuse — execution.environment_wires: Completed action identity differs; inspect saved output instead of rerunning under the same action.
+FAIL v672.execution.antigravity_roundtrip_reuse_cancel — execution.environment_wires, execution.environment.gemini_antigravity_preserved, owner.01.04: Cannot read properties of undefined (reading 'body')
+FAIL v672.execution.managed_session_delta — execution.environment_wires, execution.environment.functional_requirement_contract, execution.environment.claude_capability_aware_resolution, owner.01.01: Expected values to be strictly equal:
+
+4 !== 5
+
+PASS v672.execution.hub_resume_document_delivery — production-callsite+artifact+production-behavior @ runHubWorkerTurn → real shared sender → explicit sandbox copies → Job Files / artifact registry / immutable package
+PASS execution.wallet_shaped_hosted_shell — production-callsite+production-behavior+wire-request @ runHubWorkerTurn → shared sender → runProviderExecution → broker/receipt
+FAIL execution.large_mount_and_settled_runtime — execution.reservation.request_shaped_input, execution.reservation.budget_shaped_agent_tokens, corrective.execution.mounted_context, corrective.execution.runtime_once: Completed action identity differs; inspect saved output instead of rerunning under the same action.
+PASS execution.provider_error_truth — production-callsite+wire-request+production-behavior @ actual container create failure → typed safe evidence / readiness
+
+v6.7.2 execution environment wires · $0: 4 production assertions failed.
+
+Bench suites: FAILED tests/provider-wire/execution-environments.ts

@@ -1,0 +1,216 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   v6.4.3 — shell parity cleanup.
+   Last in the manifest, so this is the final word without needing !important.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* ── §17 (RC12) · THE PINNED RAIL — ONE HEIGHT AUTHORITY ─────────────────────
+   The pinned rail was defined in FOUR places, each individually reasonable:
+
+     03-studio-chrome  height: 100%  + overflow: hidden
+     17-projects       grid placement, height: auto, flex column
+     18-v641           height AND max-height: calc(100vh - var(--topbar-h))
+     05-canvas-notes   position: fixed while Welcome is open
+
+   Two of those are independent viewport calculations competing with the shell
+   grid, which v6.4.2 already made the real authority by sizing row 1 from the
+   measured `--topbar-h`. When they disagreed by even a pixel the rail either
+   stopped short or overshot — and because `.srail` was painted with the
+   TRANSLUCENT `--bg-panel`, the leftover strip showed the page through it. That
+   is the "ghost field": not a stray element, a gap with a see-through panel
+   over it. Gallery makes it obvious because its content is short.
+
+   The repair is subtraction. The grid row is the height; nothing else computes
+   one. The rail is a grid child that stretches, the body scrolls, and the
+   pinned surface is opaque so any remainder reads as rail rather than as a
+   translucent hole. */
+/* v6.4.3.2 (§2.5) — SUPERSEDED. Placing the pinned zone as a sized grid child
+   made its height depend on the grid row matching the unpinned rail's fixed
+   bounds. It could not be made exact by adding more sizing. 21-v6432.css gives
+   the pinned rail the SAME `position: fixed; top; bottom` the unpinned rail
+   uses, so the bounds are identical by declaration. Left as a marker. */
+.app-shell[data-rail="on"] .srail-zone.pinned .srail {
+  position: static;
+  width: 100%;
+  transform: none;
+  will-change: auto;
+  flex: 1;
+  height: auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  /* Opaque, deliberately: the pinned rail is chrome, not an overlay. The
+     unpinned/overlay rail keeps its glass — see below. */
+  background: var(--bg-panel-strong, var(--bg2));
+}
+/* The body is the only scroller in the rail. */
+.app-shell[data-rail="on"] .srail-zone.pinned .srail-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+/* The overlay rail is still glass — translucency is correct when it floats
+   above content rather than occupying a column. */
+.app-shell:not([data-rail="on"]) .srail-zone .srail,
+.srail-zone:not(.pinned) .srail {
+  background: var(--bg-panel, rgba(2, 2, 3, .4));
+}
+
+/* ── §11 · PROVIDER ROWS READ AS TABS ────────────────────────────────────────
+   The accordion parent carries the provider's own accent and an aligned
+   selection paddle (retired in v6.6.3.1), so the active provider is legible at a glance rather than
+   inferred from which children happen to be showing. */
+.nav-provider {
+  position: relative;
+  overflow: hidden;
+}
+
+
+
+.nav-provider.is-active {
+  color: var(--text);
+  background: color-mix(in srgb, var(--provider-tint, var(--accent)) 18%, var(--nav-plate));
+  border-color: color-mix(in srgb, var(--provider-tint, var(--accent)) 60%, transparent);
+}
+.nav-provider.is-active .nav-provider-name { font-weight: 700; }
+@media (prefers-reduced-motion: reduce) {
+  
+}
+
+/* ── §16.1 · PROVIDER BACKDROPS FOR THE v6.4.2 SPACES ────────────────────────
+   These three spaces inherited the generic/xAI atmosphere, so a Qwen page felt
+   like a Grok page with different text. Tints come from PROVIDER_TINT, the same
+   registry the chips, marks and spend readouts read — not new literals. */
+.app-shell[data-space="deepseek"] { --space-accent: #4f7cff; }
+.app-shell[data-space="zai"]      { --space-accent: #7c6cff; }
+.app-shell[data-space="alibaba"]  { --space-accent: #ff6a00; }
+
+.app-shell[data-space="deepseek"] .app-backdrop-aurora i,
+.app-shell[data-space="zai"] .app-backdrop-aurora i,
+.app-shell[data-space="alibaba"] .app-backdrop-aurora i {
+  background: radial-gradient(
+    closest-side,
+    color-mix(in srgb, var(--space-accent) 34%, transparent),
+    transparent
+  );
+}
+.app-shell[data-space="deepseek"],
+.app-shell[data-space="zai"],
+.app-shell[data-space="alibaba"] { --sf-strength: .8; --sf-cell: 36px; }
+
+/* ── §16.6 · ONE LIFECYCLE NOTICE, NOT A SECOND BOXY BLOCK ───────────────────
+   The creative pages rendered a full-width notice panel in addition to the
+   shell's own notice slot, so a preview model showed the same sentence twice in
+   two different treatments. One compact status line, beside the header. */
+.cloud-lifecycle-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, #e5a84d 55%, transparent);
+  background: color-mix(in srgb, #e5a84d 12%, transparent);
+  color: #f0bf73;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: .03em;
+  white-space: nowrap;
+}
+
+/* ── §16.5 · PROGRESSIVE SOURCE WELLS ────────────────────────────────────────
+   Three empty wells rendered up front read as three required inputs. The next
+   eligible slot appears once the previous one is populated. */
+.src-progressive { display: grid; gap: 10px; }
+.src-progressive-add {
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-dimmer);
+  font-size: 11px;
+  padding: 8px 10px;
+  cursor: pointer;
+  transition: color .15s ease, border-color .15s ease;
+}
+.src-progressive-add:hover { color: var(--text); border-color: var(--accent); }
+.src-progressive-add:disabled { opacity: .5; cursor: default; }
+
+/* ── §15 · GEMINI TOPBAR SEARCH, TRULY CENTRED ───────────────────────────────
+   The search region sat in normal flow between the destination chips and the
+   right-hand status controls, so its centre moved whenever either side changed
+   width — which they do, as providers connect and attention badges appear.
+   Centring it against the BAR rather than against its neighbours makes it
+   independent of both. */
+.topbar-search-region {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2;
+  max-width: min(420px, 38vw);
+  width: 100%;
+  pointer-events: none;
+}
+.topbar-search-region > * { pointer-events: auto; }
+@media (max-width: 1100px) {
+  /* Below this the absolute centre would collide with the chips, so it returns
+     to flow rather than overlapping them. */
+  .topbar-search-region { position: static; transform: none; max-width: none; }
+}
+.src-progressive-hint {
+  font-size: 10px;
+  line-height: 1.45;
+  color: var(--text-dimmer);
+  padding: 2px 2px 0;
+}
+
+/* v6.4.3.1 — new-provider source wells reveal progressively and pack inline. */
+.provider-source-wells {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 10px;
+  align-items: start;
+}
+.provider-source-mode { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* ── §13 · SHARED FOCUS AND HOVER FOR COMPOSER CONTROLS ──────────────────────
+   The pill geometry lives in `cloudPill` (components/CloudStudio.tsx), copied
+   from `Chip` so both have one definition. Focus and hover cannot live in an
+   inline style object, so they live here — on the same selectors, so a control
+   that looks the same also behaves the same when you tab to it.
+
+   Scoped to composer surfaces: this must not restyle native selects elsewhere. */
+.floating-command-bar select,
+.floating-command-bar input[type="number"] {
+  transition: color .12s ease, border-color .12s ease, background .12s ease;
+}
+.floating-command-bar select:hover,
+.floating-command-bar input[type="number"]:hover { color: var(--text); }
+.floating-command-bar select:focus-visible,
+.floating-command-bar input[type="number"]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  color: var(--text);
+}
+/* A disabled option in a shared roster reads as unavailable, not missing. */
+.floating-command-bar select option:disabled { color: var(--text-dimmer); }
+
+/* ── §14 · GPT Image Edit source stage ───────────────────────────────────────
+   The primary source and the controls that fill it read as one unit; the
+   optional extras sit below it rather than above. Grouping only — no change to
+   GPT's workflow or limits. */
+.gpt-source-stage {
+  display: grid;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--bg2) 55%, transparent);
+}
+.gpt-source-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.gpt-source-extras { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+
+/* ── §27 · plan repair notice ────────────────────────────────────────────────
+   Sits with the other board banners; a corrected graph must be read before the
+   approval control, not discovered in the log afterwards. */
+.hub-plan-repairs ul { margin: 6px 0 4px; padding-left: 18px; display: grid; gap: 3px; }
+.hub-plan-repairs li { font-size: 11.5px; line-height: 1.45; }
+.hub-plan-repairs .hub-fine { display: block; margin-top: 2px; }

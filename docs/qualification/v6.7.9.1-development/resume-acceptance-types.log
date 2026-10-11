@@ -1,0 +1,7 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm.
+
+> locai-studio@6.7.9 typecheck
+> tsc -b --pretty false
+
+src/utils/artifactAcceptance.ts(125,133): error TS2322: Type 'RuntimeRequestManifest | {} | undefined' is not assignable to type 'RuntimeRequestManifest | undefined'.
+  Property 'version' is missing in type '{}' but required in type 'RuntimeRequestManifest'.

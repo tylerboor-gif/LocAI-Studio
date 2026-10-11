@@ -1,0 +1,54 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm.
+src/App.tsx(157,1): error TS6133: 'ApiConsole' is declared but its value is never read.
+src/App.tsx(214,50): error TS6133: 'tabNotes' is declared but its value is never read.
+src/components/DiagnosticsPanel.tsx(231,10): error TS6133: 'ImagineWireLab' is declared but its value is never read.
+src/components/ProviderOperatorWidgets.tsx(4,26): error TS2305: Module '"../utils/exactPricing"' has no exported member 'publishedCreativePrice'.
+src/components/ProviderOperatorWidgets.tsx(18,683): error TS7006: Parameter 'p' implicitly has an 'any' type.
+src/pages/Account.tsx(7,1): error TS6133: 'formatCost' is declared but its value is never read.
+src/pages/Account.tsx(185,32): error TS6133: 'openaiKey' is declared but its value is never read.
+src/pages/Account.tsx(185,43): error TS6133: 'onLogout' is declared but its value is never read.
+src/pages/Account.tsx(188,9): error TS6133: 'videoCount' is declared but its value is never read.
+src/pages/Account.tsx(189,9): error TS6133: 'imageCount' is declared but its value is never read.
+src/pages/Account.tsx(190,9): error TS6133: 'maskedKey' is declared but its value is never read.
+src/pages/Account.tsx(214,10): error TS6133: 'connStatus' is declared but its value is never read.
+src/pages/Account.tsx(215,10): error TS6133: 'connTesting' is declared but its value is never read.
+src/pages/Account.tsx(291,12): error TS6133: 'handleExport' is declared but its value is never read.
+src/pages/Account.tsx(301,12): error TS6133: 'handleImport' is declared but its value is never read.
+src/pages/Account.tsx(347,79): error TS2322: Type '{ provider: string; apiKey: string; }' is not assignable to type 'IntrinsicAttributes & { apiKey: string; proxyPrefix?: string | undefined; hostLabel?: string | undefined; }'.
+  Property 'provider' does not exist on type 'IntrinsicAttributes & { apiKey: string; proxyPrefix?: string | undefined; hostLabel?: string | undefined; }'.
+src/pages/ClaudeAccount.tsx(7,1): error TS6133: 'SpendLedger' is declared but its value is never read.
+src/pages/ClaudeAccount.tsx(25,45): error TS6133: 'onKeyChange' is declared but its value is never read.
+src/pages/ClaudeAccount.tsx(25,58): error TS6133: 'spend' is declared but its value is never read.
+src/pages/ClaudeAccount.tsx(25,65): error TS6133: 'sessionSpend' is declared but its value is never read.
+src/pages/ClaudeAccount.tsx(25,103): error TS6133: 'onResetSpend' is declared but its value is never read.
+src/pages/ClaudeAccount.tsx(25,117): error TS6133: 'onSetSpend' is declared but its value is never read.
+src/pages/ClaudeAccount.tsx(25,129): error TS6133: 'openaiKey' is declared but its value is never read.
+src/pages/ClaudeAccount.tsx(26,17): error TS6133: 'setDraft' is declared but its value is never read.
+src/pages/ClaudeAccount.tsx(27,10): error TS6133: 'revealed' is declared but its value is never read.
+src/pages/ClaudeAccount.tsx(27,20): error TS6133: 'setRevealed' is declared but its value is never read.
+src/pages/ClaudeAccount.tsx(28,9): error TS6133: 'dirty' is declared but its value is never read.
+src/pages/ClaudeAccount.tsx(93,29): error TS2322: Type '{ provider: string; apiKey: string; proxyPrefix: string; hostLabel: string; }' is not assignable to type 'IntrinsicAttributes & { apiKey: string; proxyPrefix?: string | undefined; hostLabel?: string | undefined; }'.
+  Property 'provider' does not exist on type 'IntrinsicAttributes & { apiKey: string; proxyPrefix?: string | undefined; hostLabel?: string | undefined; }'.
+src/pages/GeminiAccount.tsx(25,125): error TS6133: 'openaiKey' is declared but its value is never read.
+src/pages/GeminiAccount.tsx(27,10): error TS6133: 'status' is declared but its value is never read.
+src/pages/GeminiAccount.tsx(28,10): error TS6133: 'testing' is declared but its value is never read.
+src/pages/GeminiAccount.tsx(29,10): error TS6133: 'confirmClear' is declared but its value is never read.
+src/pages/GeminiAccount.tsx(30,10): error TS6133: 'lastCatalog' is declared but its value is never read.
+src/pages/GeminiAccount.tsx(32,12): error TS6133: 'save' is declared but its value is never read.
+src/pages/GeminiAccount.tsx(41,12): error TS6133: 'clear' is declared but its value is never read.
+src/pages/GeminiAccount.tsx(50,18): error TS6133: 'test' is declared but its value is never read.
+src/pages/GeminiAccount.tsx(74,9): error TS6133: 'masked' is declared but its value is never read.
+src/pages/GeminiAccount.tsx(96,29): error TS2322: Type '{ provider: string; apiKey: string; proxyPrefix: string; hostLabel: string; }' is not assignable to type 'IntrinsicAttributes & { apiKey: string; proxyPrefix?: string | undefined; hostLabel?: string | undefined; }'.
+  Property 'provider' does not exist on type 'IntrinsicAttributes & { apiKey: string; proxyPrefix?: string | undefined; hostLabel?: string | undefined; }'.
+src/pages/GptAccount.tsx(81,42): error TS6133: 'onChangeKey' is declared but its value is never read.
+src/pages/GptAccount.tsx(81,55): error TS6133: 'onClearKey' is declared but its value is never read.
+src/pages/GptAccount.tsx(82,10): error TS6133: 'draft' is declared but its value is never read.
+src/pages/GptAccount.tsx(82,17): error TS6133: 'setDraft' is declared but its value is never read.
+src/pages/GptAccount.tsx(83,10): error TS6133: 'confirmClear' is declared but its value is never read.
+src/pages/GptAccount.tsx(83,24): error TS6133: 'setConfirmClear' is declared but its value is never read.
+src/pages/GptAccount.tsx(121,29): error TS2322: Type '{ provider: string; apiKey: string; proxyPrefix: string; hostLabel: string; }' is not assignable to type 'IntrinsicAttributes & { apiKey: string; proxyPrefix?: string | undefined; hostLabel?: string | undefined; }'.
+  Property 'provider' does not exist on type 'IntrinsicAttributes & { apiKey: string; proxyPrefix?: string | undefined; hostLabel?: string | undefined; }'.
+src/pages/KimiAccount.tsx(17,73): error TS2322: Type '{ provider: string; apiKey: string; proxyPrefix: string; hostLabel: string; }' is not assignable to type 'IntrinsicAttributes & { apiKey: string; proxyPrefix?: string | undefined; hostLabel?: string | undefined; }'.
+  Property 'provider' does not exist on type 'IntrinsicAttributes & { apiKey: string; proxyPrefix?: string | undefined; hostLabel?: string | undefined; }'.
+src/pages/ProviderAccount.tsx(202,79): error TS2322: Type '{ provider: CloudProviderId; apiKey: string; proxyPrefix: string; hostLabel: string; }' is not assignable to type 'IntrinsicAttributes & { apiKey: string; proxyPrefix?: string | undefined; hostLabel?: string | undefined; }'.
+  Property 'provider' does not exist on type 'IntrinsicAttributes & { apiKey: string; proxyPrefix?: string | undefined; hostLabel?: string | undefined; }'.

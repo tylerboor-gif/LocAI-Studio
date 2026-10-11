@@ -1,0 +1,23 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm.
+
+> locai-studio@6.4.7 test:v631
+> node scripts/run-v631-tests.mjs
+
+PASS exact Composer prompt scope
+PASS origin history and legacy fallback
+PASS multi-Set stable distinct flatten and provenance
+PASS 7 images and 3 voices never truncate
+PASS Favorites preserves ordinary memberships
+PASS Edit Session auto-download identity dedupe
+PASS Continue derives source output contract
+PASS xAI defaults and ranges (source contracts)
+PASS Video Edit accepts local/base64 without Files (source contract)
+PASS OpenAI 2.5 serialization and model quality gates
+PASS OpenAI 2.5 token spend and Unknown preservation
+PASS Gemini model-aware image capabilities and prices
+PASS Veo resolution, extension and rates
+PASS Omni continuation shape and token rates
+PASS Video Edit includes input seconds in reservation
+PASS Reference Builder live subscription and neutral recipe (source contracts)
+PASS archive-backed Favorites reconciliation and Edit Session history
+v6.3.1 contracts: 17/17 passed ($0; source assertions labelled).

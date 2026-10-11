@@ -1,0 +1,238 @@
+{
+  "sourceIdentity": {
+    "sha256": "7e3bcbe61ab35264e62835e3eaf6d0494eaa46956904e63e748bacacc32a2c09",
+    "fileCount": 1234
+  },
+  "qualificationMechanism": "Actual final command receipts, one populated full npm test partitioned into permanent suite results. Canonical CLI/runLanes/decoder/claim grading/release gate/promotion remain authoritative; constituent processes are not repeated.",
+  "receipts": {
+    "version": {
+      "command": [
+        "node",
+        "scripts/check-version.mjs"
+      ],
+      "startedAt": "2026-10-05T14:05:28.301Z",
+      "finishedAt": "2026-10-05T14:05:28.429Z",
+      "exitCode": 0,
+      "log": "docs/qualification/v6.7.8-corrective-final/version-final.log",
+      "evidence": "docs/qualification/v6.7.8-corrective-final/version-final.assertions.jsonl"
+    },
+    "typecheck": {
+      "command": [
+        "npx",
+        "tsc",
+        "-b",
+        "--pretty",
+        "false"
+      ],
+      "startedAt": "2026-10-05T14:05:28.502Z",
+      "finishedAt": "2026-10-05T14:05:51.212Z",
+      "exitCode": 0,
+      "log": "docs/qualification/v6.7.8-corrective-final/typecheck-final.log",
+      "evidence": "docs/qualification/v6.7.8-corrective-final/typecheck-final.assertions.jsonl"
+    },
+    "build": {
+      "command": [
+        "npm",
+        "run",
+        "build"
+      ],
+      "startedAt": "2026-10-05T14:09:22.807Z",
+      "finishedAt": "2026-10-05T14:09:45.309Z",
+      "exitCode": 0,
+      "log": "docs/qualification/v6.7.8-corrective-final/build-final.log",
+      "evidence": "docs/qualification/v6.7.8-corrective-final/build-final.assertions.jsonl"
+    },
+    "suite:hub-execution": {
+      "command": [
+        "npm",
+        "test"
+      ],
+      "startedAt": "2026-10-05T14:06:16.135Z",
+      "finishedAt": "2026-10-05T14:08:51.678Z",
+      "exitCode": 0,
+      "log": "docs/qualification/v6.7.8-corrective-final/full-tests-final.log",
+      "evidence": "docs/qualification/v6.7.8-corrective-final/full-tests-final.assertions.jsonl",
+      "suite": "hub-execution"
+    },
+    "suite:planner-routing": {
+      "command": [
+        "npm",
+        "test"
+      ],
+      "startedAt": "2026-10-05T14:06:16.135Z",
+      "finishedAt": "2026-10-05T14:08:51.678Z",
+      "exitCode": 0,
+      "log": "docs/qualification/v6.7.8-corrective-final/full-tests-final.log",
+      "evidence": "docs/qualification/v6.7.8-corrective-final/full-tests-final.assertions.jsonl",
+      "suite": "planner-routing"
+    },
+    "suite:provider-wire": {
+      "command": [
+        "npm",
+        "test"
+      ],
+      "startedAt": "2026-10-05T14:06:16.135Z",
+      "finishedAt": "2026-10-05T14:08:51.678Z",
+      "exitCode": 0,
+      "log": "docs/qualification/v6.7.8-corrective-final/full-tests-final.log",
+      "evidence": "docs/qualification/v6.7.8-corrective-final/full-tests-final.assertions.jsonl",
+      "suite": "provider-wire"
+    },
+    "suite:model-discovery": {
+      "command": [
+        "npm",
+        "test"
+      ],
+      "startedAt": "2026-10-05T14:06:16.135Z",
+      "finishedAt": "2026-10-05T14:08:51.678Z",
+      "exitCode": 0,
+      "log": "docs/qualification/v6.7.8-corrective-final/full-tests-final.log",
+      "evidence": "docs/qualification/v6.7.8-corrective-final/full-tests-final.assertions.jsonl",
+      "suite": "model-discovery"
+    },
+    "suite:exact-models": {
+      "command": [
+        "npm",
+        "test"
+      ],
+      "startedAt": "2026-10-05T14:06:16.135Z",
+      "finishedAt": "2026-10-05T14:08:51.678Z",
+      "exitCode": 0,
+      "log": "docs/qualification/v6.7.8-corrective-final/full-tests-final.log",
+      "evidence": "docs/qualification/v6.7.8-corrective-final/full-tests-final.assertions.jsonl",
+      "suite": "exact-models"
+    },
+    "suite:pricing": {
+      "command": [
+        "npm",
+        "test"
+      ],
+      "startedAt": "2026-10-05T14:06:16.135Z",
+      "finishedAt": "2026-10-05T14:08:51.678Z",
+      "exitCode": 0,
+      "log": "docs/qualification/v6.7.8-corrective-final/full-tests-final.log",
+      "evidence": "docs/qualification/v6.7.8-corrective-final/full-tests-final.assertions.jsonl",
+      "suite": "pricing"
+    },
+    "suite:ui-honesty": {
+      "command": [
+        "npm",
+        "test"
+      ],
+      "startedAt": "2026-10-05T14:06:16.135Z",
+      "finishedAt": "2026-10-05T14:08:51.678Z",
+      "exitCode": 0,
+      "log": "docs/qualification/v6.7.8-corrective-final/full-tests-final.log",
+      "evidence": "docs/qualification/v6.7.8-corrective-final/full-tests-final.assertions.jsonl",
+      "suite": "ui-honesty"
+    },
+    "suite:surface-parity": {
+      "command": [
+        "npm",
+        "test"
+      ],
+      "startedAt": "2026-10-05T14:06:16.135Z",
+      "finishedAt": "2026-10-05T14:08:51.678Z",
+      "exitCode": 0,
+      "log": "docs/qualification/v6.7.8-corrective-final/full-tests-final.log",
+      "evidence": "docs/qualification/v6.7.8-corrective-final/full-tests-final.assertions.jsonl",
+      "suite": "surface-parity"
+    },
+    "suite:storage-integrity": {
+      "command": [
+        "npm",
+        "test"
+      ],
+      "startedAt": "2026-10-05T14:06:16.135Z",
+      "finishedAt": "2026-10-05T14:08:51.678Z",
+      "exitCode": 0,
+      "log": "docs/qualification/v6.7.8-corrective-final/full-tests-final.log",
+      "evidence": "docs/qualification/v6.7.8-corrective-final/full-tests-final.assertions.jsonl",
+      "suite": "storage-integrity"
+    },
+    "suite:artifact-contracts": {
+      "command": [
+        "npm",
+        "test"
+      ],
+      "startedAt": "2026-10-05T14:06:16.135Z",
+      "finishedAt": "2026-10-05T14:08:51.678Z",
+      "exitCode": 0,
+      "log": "docs/qualification/v6.7.8-corrective-final/full-tests-final.log",
+      "evidence": "docs/qualification/v6.7.8-corrective-final/full-tests-final.assertions.jsonl",
+      "suite": "artifact-contracts"
+    },
+    "suite:recovery-review": {
+      "command": [
+        "npm",
+        "test"
+      ],
+      "startedAt": "2026-10-05T14:06:16.135Z",
+      "finishedAt": "2026-10-05T14:08:51.678Z",
+      "exitCode": 0,
+      "log": "docs/qualification/v6.7.8-corrective-final/full-tests-final.log",
+      "evidence": "docs/qualification/v6.7.8-corrective-final/full-tests-final.assertions.jsonl",
+      "suite": "recovery-review"
+    },
+    "suite:artifact-runtime": {
+      "command": [
+        "npm",
+        "test"
+      ],
+      "startedAt": "2026-10-05T14:06:16.135Z",
+      "finishedAt": "2026-10-05T14:08:51.678Z",
+      "exitCode": 0,
+      "log": "docs/qualification/v6.7.8-corrective-final/full-tests-final.log",
+      "evidence": "docs/qualification/v6.7.8-corrective-final/full-tests-final.assertions.jsonl",
+      "suite": "artifact-runtime"
+    },
+    "suite:work-queue": {
+      "command": [
+        "npm",
+        "test"
+      ],
+      "startedAt": "2026-10-05T14:06:16.135Z",
+      "finishedAt": "2026-10-05T14:08:51.678Z",
+      "exitCode": 0,
+      "log": "docs/qualification/v6.7.8-corrective-final/full-tests-final.log",
+      "evidence": "docs/qualification/v6.7.8-corrective-final/full-tests-final.assertions.jsonl",
+      "suite": "work-queue"
+    },
+    "suite:mounted-ui": {
+      "command": [
+        "npm",
+        "test"
+      ],
+      "startedAt": "2026-10-05T14:06:16.135Z",
+      "finishedAt": "2026-10-05T14:08:51.678Z",
+      "exitCode": 0,
+      "log": "docs/qualification/v6.7.8-corrective-final/full-tests-final.log",
+      "evidence": "docs/qualification/v6.7.8-corrective-final/full-tests-final.assertions.jsonl",
+      "suite": "mounted-ui"
+    },
+    "suite:benchmark-canaries": {
+      "command": [
+        "npm",
+        "test"
+      ],
+      "startedAt": "2026-10-05T14:06:16.135Z",
+      "finishedAt": "2026-10-05T14:08:51.678Z",
+      "exitCode": 0,
+      "log": "docs/qualification/v6.7.8-corrective-final/full-tests-final.log",
+      "evidence": "docs/qualification/v6.7.8-corrective-final/full-tests-final.assertions.jsonl",
+      "suite": "benchmark-canaries"
+    },
+    "suite:bench-integrity": {
+      "command": [
+        "npm",
+        "test"
+      ],
+      "startedAt": "2026-10-05T14:06:16.135Z",
+      "finishedAt": "2026-10-05T14:08:51.678Z",
+      "exitCode": 0,
+      "log": "docs/qualification/v6.7.8-corrective-final/full-tests-final.log",
+      "evidence": "docs/qualification/v6.7.8-corrective-final/full-tests-final.assertions.jsonl",
+      "suite": "bench-integrity"
+    }
+  }
+}

@@ -1,0 +1,17 @@
+import type { UsageReceipt } from './requestTrace';
+import type { LedgerRow } from './ledger';
+/** One projection for all shared spend surfaces. Unknown receipts never become free rows. */
+export function billingReceiptFields(receipt?: UsageReceipt): Partial<LedgerRow> {
+  if (!receipt) return {};
+  const confidence = receipt.billing?.pricingConfidence ?? receipt.confidence;
+  return { inputTokens: receipt.inputTokens, outputTokens: receipt.outputTokens, billedOutputTokens:receipt.billedOutputTokens, cachedInputTokens: receipt.cachedInputTokens, cacheWriteTokens: receipt.cacheWriteTokens, cacheWrite1hTokens:receipt.cacheWrite1hTokens, serviceTier: receipt.serviceTier, reasoningTokens: receipt.reasoningTokens, providerUsage: receipt.serviceUnits, billing: receipt.billing, pricingBasis: confidence === 'unknown' || confidence === 'estimated' ? 'unknown' : 'tokens',
+    spendClassification: confidence === 'actual' || confidence === 'local-zero' ? 'measured' : confidence === 'derived' ? 'derived' : 'unknown' };
+}
+export function combineBillingReceipts(receipts: UsageReceipt[]): UsageReceipt | undefined {
+  if (!receipts.length) return undefined;
+  const unknown = receipts.some(r => r.usd == null || !['actual', 'derived', 'local-zero'].includes(r.billing?.pricingConfidence ?? r.confidence));
+  const sum = (key: keyof NonNullable<UsageReceipt['billing']>) => receipts.some(r => typeof r.billing?.[key] === 'number') ? receipts.reduce((n,r)=>n+(typeof r.billing?.[key] === 'number' ? r.billing[key] as number : 0),0) : undefined;
+  const tokens = (key: 'inputTokens'|'billedOutputTokens'|'outputTokens'|'cachedInputTokens'|'cacheWriteTokens'|'cacheWrite1hTokens'|'reasoningTokens') => receipts.some(r=>r[key]!=null) ? receipts.reduce((n,r)=>n+(r[key]??0),0) : undefined;
+  const serviceUnits:Record<string,number>={};for(const receipt of receipts)for(const [key,n] of Object.entries(receipt.serviceUnits??{}))serviceUnits[key]=(serviceUnits[key]??0)+n;
+  return { inputTokens:tokens('inputTokens'),outputTokens:tokens('outputTokens'),billedOutputTokens:tokens('billedOutputTokens'),cachedInputTokens:tokens('cachedInputTokens'),cacheWriteTokens:tokens('cacheWriteTokens'),cacheWrite1hTokens:tokens('cacheWrite1hTokens'),reasoningTokens:tokens('reasoningTokens'),serviceUnits, confidence: unknown ? 'unknown' : receipts.every(r => r.confidence === 'actual') ? 'actual' : 'derived', usd: unknown ? undefined : receipts.reduce((n,r)=>n+(r.usd??0),0), source: 'Aggregated provider request receipts', billing: { knownSubtotalUsd:sum('knownSubtotalUsd'),providerActualPending:receipts.some(r=>r.billing?.providerActualPending===true),aggregateBounded:receipts.every(r=>r.billing?.aggregateBounded===true),knownReserveUsd:sum('knownReserveUsd'),reconciliationStatus:unknown?'partial':receipts.every(r=>r.confidence==='actual')?'provider-actual':'derived',expectedUsd: sum('expectedUsd'), reservedUsd:receipts.some(r=>r.billing?.aggregateBounded===false)?undefined:sum('reservedUsd'), releasedReservationUsd: sum('releasedReservationUsd'), settledUsd: unknown ? undefined : sum('settledUsd'), derivedUsd:sum('derivedUsd'),providerReportedUsd:receipts.every(r=>r.billing?.providerReportedUsd!=null)?sum('providerReportedUsd'):undefined,reconciliationDeltaUsd:sum('reconciliationDeltaUsd'),pricingConfidence:unknown?'unknown':receipts.every(r=>r.confidence==='actual')?'actual':'derived', modelUsd: sum('modelUsd'), runtimeUsd: sum('runtimeUsd'), toolUsd: sum('toolUsd'), services: receipts.flatMap(r=>r.billing?.services??[]) } };
+}

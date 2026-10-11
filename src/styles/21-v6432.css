@@ -1,0 +1,138 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   v6.4.3.2 — shell regression repairs.
+   Last in the manifest. Each block REMOVES a competing authority rather than
+   adding another override.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* ── §2.5 · THE PINNED RAIL HAS THE SAME VERTICAL BOUNDS AS THE UNPINNED ONE ──
+   Three releases have tried to make a SIZED pinned rail match an UNSIZED
+   unpinned one:
+
+     03-studio-chrome  position: static + height: 100%
+     18-v641           height AND max-height: calc(100vh - var(--topbar-h))
+     20-v643           grid-row: 2 + align-self: stretch + height: auto
+
+   Every one of them recomputes a height that the unpinned rail never needed,
+   because the unpinned rail does not compute anything:
+
+     .srail-zone { position: fixed; top: var(--topbar-h); bottom: 0; }
+
+   Top edge, bottom edge, done. It has been correct the whole time. The ghost
+   field is the gap between that correct geometry and whichever calculation the
+   pinned variant was using that day.
+
+   So the pinned rail stops calculating. It keeps the SAME declaration — fixed,
+   top, bottom — and the only things that change when you pin are horizontal:
+   it stays open instead of sliding, it takes pointer events, and the shell
+   reserves a column so content is not overlapped.
+
+   `position: fixed` is what makes "same bounds" a fact rather than an
+   arithmetic coincidence. There is no height here, no calc, and no grid row to
+   disagree with. */
+.app-shell[data-rail="on"] .srail-zone.pinned {
+  position: fixed;
+  top: var(--topbar-h, 52px);
+  right: 0;
+  bottom: 0;
+  /* Explicitly NOT a sized grid child: no placement, no height, no max-height. */
+  grid-column: auto;
+  grid-row: auto;
+  align-self: auto;
+  height: auto;
+  max-height: none;
+  min-height: 0;
+  /* ⚠️ v6.4.4 — THE FIXED RAIL MUST BE EXACTLY THE RESERVED COLUMN.
+     The shell reserves `--rail-w` (272px) as a grid track, and this was a
+     literal 300px. A fixed element 28px wider than the space reserved for it
+     overhangs the page beneath — which is the content cutoff reported on the
+     new Account surfaces: they were not clipped, they were covered.
+     One variable now drives the track and the element, so they cannot disagree. */
+  width: var(--settings-rail-w, 272px);
+  pointer-events: auto;
+  overflow: hidden;
+  display: block;
+}
+.app-shell[data-rail="on"] .srail-zone.pinned .srail {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  /* Fills the zone, which is now exactly the reserved track. */
+  width: 100%;
+  height: auto;
+  min-height: 0;
+  transform: none;
+  will-change: auto;
+  display: flex;
+  flex-direction: column;
+  /* Opaque while pinned: it is chrome occupying a column, not an overlay. */
+  background: var(--bg-panel-strong, var(--bg2));
+}
+/* The body remains the only scroller. Bounded by top/bottom, as it always was. */
+.app-shell[data-rail="on"] .srail-zone.pinned .srail-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* ── §2.7 · PROVIDER PARENTS READ AS PARENTS ─────────────────────────────────
+   v6.4.3 gave the provider row a plate and a 3px paddle (both retired in v6.6.3.1), which made it *less*
+   prominent than the child tabs it contains — the children carry an accent
+   background when active, the parent carried a hairline. Hierarchy inverted.
+
+   The parent now gets the provider's own accent as a filled, weightier row; the
+   children become visibly subordinate. Nothing about the accordion mechanism
+   changes — this is appearance only. */
+.nav-provider {
+  padding: 7px 10px;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: .02em;
+  border-radius: 9px;
+  color: var(--text-dim);
+  background: color-mix(in srgb, var(--provider-tint, var(--accent)) 8%, var(--nav-plate));
+  border-color: color-mix(in srgb, var(--provider-tint, var(--accent)) 22%, transparent);
+}
+.nav-provider.open,
+.nav-provider.is-active {
+  color: var(--text);
+  background: color-mix(in srgb, var(--provider-tint, var(--accent)) 22%, var(--nav-plate));
+  border-color: color-mix(in srgb, var(--provider-tint, var(--accent)) 70%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--provider-tint, var(--accent)) 18%, transparent);
+}
+.nav-provider .nav-provider-name { letter-spacing: .01em; }
+
+/* The selection indicator tracks the PROVIDER PARENT, in the provider's colour,
+   inset so it reads as part of the row rather than a paddle stuck to the edge. */
+
+
+
+@media (prefers-reduced-motion: reduce) {  }
+
+/* Children sit under a parent, and look like it. */
+.sidebar-section.provider-section .nav-item {
+  margin-left: 10px;
+  font-size: 11px;
+  border-left: 1px solid color-mix(in srgb, var(--provider-tint, var(--accent)) 18%, transparent);
+  border-radius: 0 7px 7px 0;
+}
+.sidebar-section.provider-section .nav-item.active {
+  border-left-color: var(--provider-tint, var(--accent));
+}
+
+/* ── §2.8 · SEARCH IS CENTRED ON THE BAR, NOT BETWEEN ITS NEIGHBOURS ─────────
+   v6.4.3 centred it absolutely, which was right, but left the surrounding
+   `.topbar` without a positioning context — so `left: 50%` resolved against
+   whichever ancestor happened to be positioned. Establishing the context on the
+   bar itself is the one-line authority fix. No per-provider margins. */
+.topbar { position: relative; }
+.topbar-search-region {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 3;
+  display: flex;
+  justify-content: center;
+}

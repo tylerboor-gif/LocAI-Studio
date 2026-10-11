@@ -1,0 +1,473 @@
+/* ════════════════════════════════════════════════════════════════════════════
+   v4.4 — WELCOME: AURORA WELL + HONEYCOMB
+   ────────────────────────────────────────────────────────────────────────────
+   Supersedes the v4.3.9 launcher block below-of-record. Three defects fixed:
+
+   1. BLOOM CLIP. The gradient was a child of .welcome-launcher, and .app-shell
+      sets `overflow: hidden` — a 90px-blurred pseudo-element was scissored to
+      a rectangle. The hard grey box was the clip, not the gradient. The whole
+      atmosphere is now portalled to document.body.
+   2. DESCENDER CLIP. `-webkit-background-clip: text` clips to the ELEMENT BOX,
+      and `line-height: .92` puts g/y tails outside it. Padded and pulled back.
+   3. LATTICE DROPOUT. A 1px hairline in a 30deg repeating-linear-gradient
+      lands on fractional pixels and whole repeats round away. It is an SVG
+      <pattern> now — integer tile bounds, crisp at any zoom.
+
+   Only transform, opacity and mask-position animate. No blur() or box-shadow
+   keyframes: that is what made the old bloom stutter.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+@property --wl-tint { syntax: '<color>'; inherits: true; initial-value: #6d28d9; }
+
+/* The shell must not paint over the sky while the launcher is up.
+   Keyed on `body.locai-welcome`, which WelcomeLauncher adds on mount and
+   removes on unmount — so it cannot disagree with whether the launcher is
+   actually on screen. `data-welcome` is a separate flag set from separate
+   state, and v4.3.9 was spent removing exactly that class of split. If the
+   launcher is not mounted, this rule is not live, full stop. */
+body.locai-welcome .app-shell,
+body.locai-welcome .app-shell .main-content { background: transparent; }
+
+/* Retire the v4.3.9 in-flow aurora — superseded by .wl-sky, and leaving both
+   would double the light and reinstate the clip. */
+.welcome-launcher::before,
+.welcome-launcher::after { content: none; }
+
+/* ── Fixed atmosphere ─────────────────────────────────────────────────────── */
+.wl-sky {
+  position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden;
+  background: var(--bg);
+  /* NOTE: no --wl-mx/--wl-my defaults declared here. A local declaration beats
+     an inherited one, so defining them on this element would permanently
+     shadow the values the pointer handler writes to :root. Defaults live in
+     the var() fallbacks below instead. */
+}
+.wl-blob {
+  position: absolute; border-radius: 50%; filter: blur(105px);
+  will-change: transform; display: block;
+}
+.wl-b1 {
+  width: 124vw; height: 82vw; left: -12vw; top: -48vw; opacity: .44;
+  background: radial-gradient(circle at 50% 50%, var(--wl-bloom, var(--accent)) 0%, transparent 62%);
+  animation: wl-dA 28s ease-in-out infinite;
+}
+.wl-b2 {
+  width: 72vw; height: 72vw; left: 46vw; top: -16vw; opacity: .28;
+  background: radial-gradient(circle at 50% 50%,
+    color-mix(in srgb, var(--wl-bloom, var(--accent)) 55%, #2a7fff) 0%, transparent 60%);
+  animation: wl-dB 36s ease-in-out infinite;
+}
+.wl-b3 {
+  width: 58vw; height: 58vw; left: -18vw; top: 36vh; opacity: .20;
+  background: radial-gradient(circle at 50% 50%, var(--wl-bloom, var(--accent)) 0%, transparent 64%);
+  animation: wl-dB 46s ease-in-out infinite reverse;
+}
+@keyframes wl-dA {
+  0%,100% { transform: translate3d(0,0,0) scale(1); }
+  50%     { transform: translate3d(5vw,3vw,0) scale(1.14); }
+}
+@keyframes wl-dB {
+  0%,100% { transform: translate3d(0,0,0) scale(1.05); }
+  50%     { transform: translate3d(-7vw,4vw,0) scale(.9); }
+}
+
+/* Honeycomb. Two masks composited: a page vignette so it never reaches the
+   edges, plus a pool of light that follows the cursor so the lattice reveals
+   itself rather than sitting there as wallpaper. */
+.wl-comb {
+  position: absolute; inset: -2px; width: calc(100% + 4px); height: calc(100% + 4px);
+  color: var(--wl-bloom, var(--accent)); opacity: .5;
+  -webkit-mask:
+    radial-gradient(230px 230px at var(--wl-mx, 50%) var(--wl-my, 38%), #000 0%, transparent 72%),
+    radial-gradient(86% 70% at 50% 34%, #000 4%, transparent 76%);
+  mask:
+    radial-gradient(230px 230px at var(--wl-mx, 50%) var(--wl-my, 38%), #000 0%, transparent 72%),
+    radial-gradient(86% 70% at 50% 34%, #000 4%, transparent 76%);
+  -webkit-mask-composite: source-over; mask-composite: add;
+}
+.wl-grain {
+  position: absolute; inset: 0; opacity: .40; mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='140' height='140'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3'/></filter><rect width='140' height='140' filter='url(%23n)' opacity='.34'/></svg>");
+}
+
+/* ── Hero ─────────────────────────────────────────────────────────────────── */
+.welcome-launcher { position: relative; z-index: 1; max-width: 1000px; }
+
+.wl-eyebrow {
+  display: inline-flex; align-items: center; gap: 9px; min-height: 15px;
+}
+/* The pip is a real element now (the rotating line needs its own node), so the
+   v4.3.9 pseudo-element pip has to go or there would be two. */
+.wl-eyebrow::before { content: none; }
+.wl-eyebrow > i {
+  width: 5px; height: 5px; border-radius: 50%; flex: none;
+  background: var(--wl-bloom, var(--accent));
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--wl-bloom, var(--accent)) 20%, transparent);
+  animation: wl-pip 2.6s ease-in-out infinite;
+}
+@keyframes wl-pip { 0%,100% { opacity: 1; } 50% { opacity: .3; } }
+.wl-eyebrow > span { animation: wl-line-in .5s cubic-bezier(.16,1,.3,1); }
+@keyframes wl-line-in { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
+
+.wl-title {
+  font-size: clamp(40px, 6.6vw, 88px); line-height: .94; letter-spacing: -.045em;
+  background: linear-gradient(172deg, var(--text) 8%,
+    color-mix(in srgb, var(--text) 40%, var(--wl-bloom, var(--accent))) 92%);
+  -webkit-background-clip: text; background-clip: text;
+  -webkit-text-fill-color: transparent; color: transparent;
+  /* Descenders live outside a sub-1 line-height box and the clip follows the
+     box, not the glyphs. Pad it out, pull the layout back. */
+  padding-block-end: .14em; margin-block-end: -.14em;
+}
+
+/* ── Composer ─────────────────────────────────────────────────────────────── */
+.wl-box {
+  background: linear-gradient(170deg, rgba(23,23,31,.84), rgba(11,11,16,.92));
+  backdrop-filter: blur(26px) saturate(150%);
+  border: none;
+  box-shadow: 0 40px 90px -30px rgba(0,0,0,.8),
+              0 0 90px -42px var(--wl-bloom, var(--accent));
+}
+.wl-box::before {
+  background: linear-gradient(140deg, var(--wl-bloom, var(--accent)), transparent 38%,
+    transparent 62%, color-mix(in srgb, var(--wl-bloom, var(--accent)) 55%, #2a7fff));
+}
+
+/* ── Archive strip ────────────────────────────────────────────────────────── */
+.wl-recent-grid .wl-card { animation: wl-card-in .45s cubic-bezier(.16,1,.3,1) both; }
+@keyframes wl-card-in {
+  from { opacity: 0; transform: translateY(9px) scale(.97); }
+  to   { opacity: 1; transform: none; }
+}
+.wl-recent-grid .wl-card:nth-child(1)  { animation-delay: 0ms; }
+.wl-recent-grid .wl-card:nth-child(2)  { animation-delay: 35ms; }
+.wl-recent-grid .wl-card:nth-child(3)  { animation-delay: 70ms; }
+.wl-recent-grid .wl-card:nth-child(4)  { animation-delay: 105ms; }
+.wl-recent-grid .wl-card:nth-child(5)  { animation-delay: 140ms; }
+.wl-recent-grid .wl-card:nth-child(6)  { animation-delay: 175ms; }
+.wl-recent-grid .wl-card:nth-child(7)  { animation-delay: 210ms; }
+.wl-recent-grid .wl-card:nth-child(8)  { animation-delay: 245ms; }
+.wl-recent-grid .wl-card:nth-child(9)  { animation-delay: 280ms; }
+.wl-recent-grid .wl-card:nth-child(10) { animation-delay: 315ms; }
+
+.wl-exit:hover {
+  border-color: color-mix(in srgb, var(--wl-bloom, var(--accent)) 60%, transparent);
+  box-shadow: 0 0 26px -8px var(--wl-bloom, var(--accent));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wl-blob, .wl-eyebrow > i, .wl-eyebrow > span,
+  .wl-recent-grid .wl-card { animation: none !important; }
+  .wl-comb {
+    -webkit-mask: radial-gradient(86% 70% at 50% 34%, #000 4%, transparent 76%);
+    mask: radial-gradient(86% 70% at 50% 34%, #000 4%, transparent 76%);
+  }
+}
+
+/* ════════════════════════════════════════════════════════════════════════════
+   v4.5 — LEGIBILITY FIX + TOPBAR HONEYCOMB
+   ────────────────────────────────────────────────────────────────────────────
+   THE v4.4 BUG, NAMED. `.wl-comb`'s vignette mask was
+
+       radial-gradient(86% 70% at 50% 34%, #000 4%, transparent 76%)
+
+   which CONCENTRATES the lattice at 50%/34% — precisely where the headline
+   sits. That is inverted from the intent: the comb should thin out behind the
+   hero and live toward the edges. The cursor pool then ADDED comb wherever the
+   mouse was, which is usually the middle. Result: the busiest texture on the
+   page sat directly behind the largest text.
+
+   Compounding it, the whole v4.4 pass was tuned against the dark theme. Blob
+   opacity .44 and a title gradient running to color-mix(--text 40%, --tint)
+   read as a glow on near-black and as mid-grey type on white.
+
+   Fixed three ways: the vignette is inverted, a hero keep-out is punched
+   through both the comb and the cursor pool, and every strength value is now
+   theme-aware.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/* Theme-aware strengths. Light mode needs a much quieter background or the
+   text loses; dark mode can carry the full effect.
+   NOTE: this app selects its theme with `prefers-color-scheme`, NOT a
+   data-theme attribute or a .dark class — see line 35. A [data-theme] selector
+   here would never match and light mode would silently keep the dark values,
+   which is the bug this whole section exists to fix. */
+:root {
+  --comb-strength: .30;
+  --blob-strength: .26;
+  --comb-topbar: .26;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --comb-strength: .5;
+    --blob-strength: .44;
+    --comb-topbar: .42;
+  }
+}
+
+/* Inverted vignette + hero keep-out.
+   Mask layer 1 — the page vignette, now `transparent` in the MIDDLE and opaque
+                  toward the edges, which is what was meant all along.
+   Mask layer 2 — an explicit hole behind the hero block, so no amount of
+                  cursor light can put lattice under the headline.
+   Composited with `intersect`: a pixel needs BOTH to show. */
+.wl-comb {
+  opacity: var(--comb-strength);
+  -webkit-mask:
+    radial-gradient(120% 96% at 50% 30%, transparent 0%, #000 62%, #000 100%),
+    radial-gradient(560px 300px at 50% 26%, transparent 0%, transparent 46%, #000 92%);
+  mask:
+    radial-gradient(120% 96% at 50% 30%, transparent 0%, #000 62%, #000 100%),
+    radial-gradient(560px 300px at 50% 26%, transparent 0%, transparent 46%, #000 92%);
+  -webkit-mask-composite: source-in;
+  mask-composite: intersect;
+}
+.wl-blob { opacity: var(--blob-strength) !important; }
+
+/* A legibility plate behind the hero. Very soft, page-coloured, sized to the
+   text — cheaper and far more reliable than trying to tune a gradient until
+   the type happens to survive it. */
+.wl-hero { position: relative; }
+.wl-hero::before {
+  content: ''; position: absolute; z-index: -1;
+  left: 50%; top: 50%; transform: translate(-50%, -50%);
+  width: min(1100px, 116%); height: 190%;
+  background: radial-gradient(60% 56% at 50% 46%,
+    color-mix(in srgb, var(--bg) 88%, transparent) 0%,
+    color-mix(in srgb, var(--bg) 62%, transparent) 46%,
+    transparent 76%);
+  pointer-events: none;
+}
+
+/* The headline reads as TEXT first and as an effect second. The gradient now
+   runs between two values that are both legible on their own background,
+   rather than fading into the tint. */
+.wl-title {
+  background: linear-gradient(168deg,
+    var(--text) 0%,
+    color-mix(in srgb, var(--text) 82%, var(--wl-bloom, var(--accent))) 100%);
+  -webkit-background-clip: text; background-clip: text;
+  -webkit-text-fill-color: transparent; color: transparent;
+  padding-block-end: .14em; margin-block-end: -.14em;
+}
+.wl-sub { color: var(--text-dim); }
+.wl-eyebrow { color: var(--text-dim); }
+
+/* ── Topbar honeycomb ──────────────────────────────────────────────────────
+   The same lattice, tinted per space, revealed by the same cursor pool.
+   The topbar's box starts at viewport (0,0), so --wl-mx/--wl-my — which are
+   client coordinates — map straight onto it with no offset maths.
+
+   Drawn as a MASK over a flat tinted fill rather than as a coloured background
+   image, because a data-URI SVG cannot read a CSS variable: baking the colour
+   in would mean seven encoded copies of the same tile. */
+.topbar::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: var(--space-tint, var(--accent));
+  opacity: var(--comb-topbar);
+  -webkit-mask-image:
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='56' height='97'><path d='M28 0 L56 16 L56 48 L28 64 L0 48 L0 16 Z M28 64 L56 80 M28 64 L0 80' fill='none' stroke='black' stroke-width='1'/></svg>"),
+    radial-gradient(210px 150px at var(--wl-mx, 50%) var(--wl-my, 0px),
+      #000 0%, rgba(0,0,0,.30) 78%, rgba(0,0,0,.18) 100%),
+    linear-gradient(90deg, transparent 0%, #000 12%, #000 88%, transparent 100%);
+  mask-image:
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='56' height='97'><path d='M28 0 L56 16 L56 48 L28 64 L0 48 L0 16 Z M28 64 L56 80 M28 64 L0 80' fill='none' stroke='black' stroke-width='1'/></svg>"),
+    radial-gradient(210px 150px at var(--wl-mx, 50%) var(--wl-my, 0px),
+      #000 0%, rgba(0,0,0,.30) 78%, rgba(0,0,0,.18) 100%),
+    linear-gradient(90deg, transparent 0%, #000 12%, #000 88%, transparent 100%);
+  -webkit-mask-repeat: repeat, no-repeat, no-repeat;
+  mask-repeat: repeat, no-repeat, no-repeat;
+  -webkit-mask-size: 56px 97px, 100% 100%, 100% 100%;
+  mask-size: 56px 97px, 100% 100%, 100% 100%;
+  -webkit-mask-composite: source-in, source-in;
+  mask-composite: intersect, intersect;
+}
+/* The topbar's own children must sit above the texture. */
+/* v4.7 — RETIRED. This is why the topbar layout broke.
+   `.topbar > *` scores (0,1,1); `.comb` scores (0,1,0). The broad rule OUTRANKED
+   the component's own `position: absolute`, forcing the honeycomb into
+   `position: relative` — i.e. into the flex flow. A `width: 100%` flex item
+   under `justify-content: space-between` then claimed the left half of the bar
+   and pushed the wordmark and tabs to the right edge. The v4.6.1 replacement
+   (`:not(.comb)`, line ~3757) never had a chance: it does not override a rule
+   that still matches. Superseding a selector means REMOVING it, not writing a
+   narrower one beside it. */
+
+@media (prefers-reduced-motion: reduce) {
+  /* Cursor light off; the ambient lattice stays so the chrome still reads the
+     same, it simply stops following the mouse. */
+  .topbar::after {
+    -webkit-mask-image:
+      url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='56' height='97'><path d='M28 0 L56 16 L56 48 L28 64 L0 48 L0 16 Z M28 64 L56 80 M28 64 L0 80' fill='none' stroke='black' stroke-width='1'/></svg>"),
+      linear-gradient(90deg, transparent 0%, #000 12%, #000 88%, transparent 100%);
+    mask-image:
+      url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='56' height='97'><path d='M28 0 L56 16 L56 48 L28 64 L0 48 L0 16 Z M28 64 L56 80 M28 64 L0 80' fill='none' stroke='black' stroke-width='1'/></svg>"),
+      linear-gradient(90deg, transparent 0%, #000 12%, #000 88%, transparent 100%);
+    -webkit-mask-composite: source-in;
+    mask-composite: intersect;
+    opacity: calc(var(--comb-topbar) * .7);
+  }
+}
+
+/* ════════════════════════════════════════════════════════════════════════════
+   v4.6 — TWO v4.5 REGRESSIONS, AND WHY EACH HAPPENED
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/* B4 — THE CURSOR POOL CAME BACK.
+   v4.5 fixed the legibility bug by REPLACING .wl-comb's `mask` shorthand with
+   an inverted vignette plus a hero keep-out. Replacing a shorthand discards
+   every layer it previously held — including the cursor pool, the one thing Ty
+   had explicitly said he loved. The keep-out should have been ADDED as a layer,
+   not swapped in for the lot.
+
+   Three layers, composited deliberately:
+     1. ambient   — lattice toward the edges, absent from the middle
+     2. pool      — a circle of light following the cursor
+     3. keep-out  — a hole behind the hero, punched through BOTH of the above
+   Composite chain reads (ambient ADD pool) INTERSECT keep-out, so the cursor
+   can light up the comb anywhere except under the headline. */
+.wl-comb {
+  -webkit-mask:
+    radial-gradient(120% 96% at 50% 30%, transparent 0%, #000 62%, #000 100%),
+    radial-gradient(230px 230px at var(--wl-mx, 50%) var(--wl-my, 38%), #000 0%, transparent 72%),
+    radial-gradient(560px 300px at 50% 26%, transparent 0%, transparent 46%, #000 92%);
+  mask:
+    radial-gradient(120% 96% at 50% 30%, transparent 0%, #000 62%, #000 100%),
+    radial-gradient(230px 230px at var(--wl-mx, 50%) var(--wl-my, 38%), #000 0%, transparent 72%),
+    radial-gradient(560px 300px at 50% 26%, transparent 0%, transparent 46%, #000 92%);
+  -webkit-mask-composite: source-over, source-in;
+  mask-composite: add, intersect;
+}
+
+/* B5 — THE TOPBAR COMB IS A REAL ELEMENT NOW.
+   v4.5 attached it to `.topbar::after` as a three-layer CSS mask over a flat
+   fill. The selector was right — <header className="topbar"> does render — but
+   the mask chain did not paint. Rather than debug a fragile compositing chain,
+   this reuses the SVG <pattern> approach that is already proven on the Welcome
+   screen. The topbar box starts at viewport (0,0), so --wl-mx/--wl-my map onto
+   it with no offset maths. */
+.topbar::after { content: none; }   /* retire the v4.5 attempt */
+
+.topbar-comb {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  pointer-events: none; z-index: 0;
+  color: var(--space-tint, var(--accent));
+  opacity: var(--comb-topbar);
+  -webkit-mask:
+    radial-gradient(240px 190px at var(--wl-mx, 50%) var(--wl-my, 0px),
+      #000 0%, rgba(0,0,0,.34) 74%, rgba(0,0,0,.20) 100%),
+    linear-gradient(90deg, transparent 0%, #000 10%, #000 90%, transparent 100%);
+  mask:
+    radial-gradient(240px 190px at var(--wl-mx, 50%) var(--wl-my, 0px),
+      #000 0%, rgba(0,0,0,.34) 74%, rgba(0,0,0,.20) 100%),
+    linear-gradient(90deg, transparent 0%, #000 10%, #000 90%, transparent 100%);
+  -webkit-mask-composite: source-in;
+  mask-composite: intersect;
+  transition: color .5s ease;
+}
+/* Chrome above the texture. */
+/* v4.7 — retired with the .topbar-comb experiment it was written for. */
+
+@media (prefers-reduced-motion: reduce) {
+  .topbar-comb {
+    -webkit-mask: linear-gradient(90deg, transparent 0%, #000 10%, #000 90%, transparent 100%);
+    mask: linear-gradient(90deg, transparent 0%, #000 10%, #000 90%, transparent 100%);
+    opacity: calc(var(--comb-topbar) * .7);
+  }
+}
+
+/* ════════════════════════════════════════════════════════════════════════════
+   v4.6.1 — THE HONEYCOMB, FOURTH ATTEMPT, WITH THE ACTUAL ROOT CAUSE
+   ────────────────────────────────────────────────────────────────────────────
+   It was never a wiring bug. The CSS shipped and the pointer listener ran.
+
+   The arithmetic: xAI's tint is #9ca3af and Compare's is #8b8f98 — both grey —
+   and light mode's --bg is #ffffff. At --comb-strength .26, masked to ~34%
+   ambient alpha, the stroke resolved to roughly #f0f1f2 on white. Rendered
+   perfectly. Invisible.
+
+   I reached for opacity to fix the "headline is illegible" report, when the
+   keep-out mask already solved that. Fading the whole texture was the wrong
+   lever and it went to zero.
+
+   FIX: --comb-ink is a colour with real contrast on the current background —
+   the space tint DARKENED against the page in light mode, lightened in dark —
+   and the strengths go back up. Legibility behind text is the keep-out mask's
+   job alone. Guarded by the `decor-visibility` diagnostic, which reports the
+   COMPUTED colour and opacity, so "invisible" can never again read as
+   "absent".
+   ══════════════════════════════════════════════════════════════════════════ */
+
+:root {
+  /* Light: mix the tint toward ink so a pale accent still reads on white. */
+  --comb-ink: color-mix(in srgb, var(--space-tint, var(--accent)) 62%, #0b0b12);
+  --comb-strength: .30;
+  --comb-topbar: .34;
+  --comb-sidebar: .26;
+  --blob-strength: .26;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    /* Dark: lift it away from the background instead. */
+    --comb-ink: color-mix(in srgb, var(--space-tint, var(--accent)) 78%, #ffffff);
+    --comb-strength: .46;
+    --comb-topbar: .40;
+    --comb-sidebar: .30;
+    --blob-strength: .44;
+  }
+}
+
+/* The v4.6 rule targeted .wl-comb, which no longer exists. Retired explicitly
+   rather than left to rot — dead CSS is how a selector bug hides. */
+.wl-comb { display: none; }
+
+/* Chrome above the texture, on every host. */
+.topbar { position: relative; }
+.sidebar { position: relative; }
+.topbar > *:not(.comb):not(.topbar-search-region) { z-index: 1; }
+.sidebar > *:not(.comb) { position: relative; z-index: 1; }
+.topbar::after { content: none; }
+.topbar-comb { display: none; }
+
+/* ── v5.0 · THE HONEYCOMB IS NOW THE SURFACE FIELD ────────────────────────
+   `.comb`, `.comb-sky`, `.comb-topbar` and `.comb-sidebar` lived here, along
+   with `components/HoneycombLayer.tsx`. All are gone.
+
+   That component was one `<path>` inside one `<pattern>` painted onto one
+   `<rect>` — a texture with no per-tile identity, so there was never anything
+   to swirl, subdivide or ripple, and it existed on exactly three mounts (the
+   Welcome sky, the topbar, the sidebar) which is why it read as fringes and
+   never appeared on a provider pane. `surface/` replaces it with a hex
+   distance field that covers the whole application, reacts to the pointer,
+   and answers a click.
+
+   WHAT DELIBERATELY SURVIVES, and why:
+
+   · `--comb-ink` and its dark-theme variant. `surface/palette.ts` reads this
+     as the field's line colour. It carries the v4.6.1 legibility correction —
+     darkening in light mode rather than fading — which was four attempts in
+     the making, and re-deriving it under a new name would have thrown that
+     away for a rename. `--comb-strength` / `--comb-topbar` / `--comb-sidebar`
+     are kept beside it because `utils/smokeTest.ts`'s `decor-visibility` check
+     reads them, and a check that cannot find its own token reports a fault in
+     the feature (HISTORY §2 has two of those already).
+   · `.topbar { position: relative }` and `.sidebar { position: relative }`.
+     Written for the comb, load-bearing for something else now: the sidebar's
+     travelling nav marker is absolutely positioned against it, and
+     `offsetTop` resolves through it. Removing these would silently park the
+     marker at the top of the viewport.
+   · `.topbar > *:not(.comb)` — the `:not()` now matches everything, which is
+     harmless, and the `z-index: 1` it applies is still what keeps the topbar's
+     own controls above their background.
+
+   TO REVERT: `--sf-strength: 0` in 10-surface.css turns the field off without
+   removing anything. The v4.10.3 package still contains `HoneycombLayer.tsx`
+   if the SVG texture is ever wanted back. */
+
+/* v4.8 — roundtable list rows: controls appear on hover or keyboard focus.
+   Focus-within matters as much as hover here — a control that only exists on
+   mouseover is a control a keyboard user cannot reach. */
+.rt-project-row .rt-row-action { opacity: 0; transition: opacity .12s ease; }
+.rt-project-row:hover .rt-row-action,
+.rt-project-row:focus-within .rt-row-action { opacity: 1; }
+.rt-project-row .rt-row-action:hover { color: var(--text) !important; }

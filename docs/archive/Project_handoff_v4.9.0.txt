@@ -1,0 +1,155 @@
+LocAI STUDIO - PROJECT HANDOFF - v4.9.0
+=======================================
+Date: 17 Aug 2026
+Previous: v4.8.4
+Theme: the Gallery overhaul - the archive becomes a library you navigate.
+
+THIS IS A FULL PACKAGE. Unzip, npm ci --ignore-scripts, npm run build, npm run dev.
+Gate: npm run build (tsc -b && vite build). It is green as shipped.
+
+WHAT SHIPPED
+------------
+GALLERY (the milestone)
+
+  Virtualised wall. PAGE_SIZE, `shown` and Load more are GONE and must not come
+  back. Only rows near the viewport exist in the DOM, against a spacer of the
+  full computed height. Every offset comes from the new pure module
+  src/utils/galleryIndex.ts - no React, no IndexedDB, no DOM in it, because a
+  virtualised list that is subtly wrong shows blank space and is miserable to
+  debug.
+
+  Spine. A ruler down the LEFT of the wall: one bar per day sized by that day's
+  volume, grouped by month, click any day to travel there. No panel background
+  and no border, so it does not read as a second sidebar next to the nav. Left
+  and not right on purpose - anything within reach of the right edge fights the
+  settings rail's hover-reveal (that is what killed the same idea in mockup A).
+
+  Date is NAVIGATION, not a filter. Picking a month scrolls you to it and leaves
+  mode / provider / collection exactly as they were. You remember what you made,
+  not when you made it.
+
+  Filter pills with live counts - mode, provider (all six incl. Forge and
+  unComfy), collection, date, starred, sort. Each facet is counted with its OWN
+  filter lifted, so "Kimi 12" means twelve if you switched to Kimi. Counted the
+  other way it would read zero for every option you had not picked, which is
+  worse than no count.
+
+  Collection chips, pinned under the filter bar. Click filters, drag reorders
+  (reusing the CollectionDef.order field that already persisted), and when
+  entries are selected the chips GROW into drop targets. One control that
+  browses, receives and rearranges. This is Ty's design and it is better than
+  the drag-summoned shelf from mockup B, which could receive but never be
+  managed.
+
+  Density slider, 96-300px, persisted in localStorage under locai-gallery-cell.
+  Feeds the row model directly, so changing it re-measures rather than re-fetches.
+
+  Maintenance moved into the Studio rail by portal. The Gallery has a rail for
+  the first time, pinned to the PAGE not the space (showRail includes
+  page === 'gallery') because the Gallery appears in every space's nav and must
+  not lose its rail depending on which door you came through. EVERY TOOL CAME
+  WITH IT: Add entry (with its optional prompt field, unchanged), Add
+  pre-populated entry, thumbnail match/rebuild, video maintenance, backup,
+  restore, collections management. Every file tool keeps its drop rectangle;
+  they now use the shared .gal-drop class so they size to the 272px rail instead
+  of the old 392px column.
+
+  Deep links resolve by POSITION. Welcome -> open an entry no longer needs the
+  card to be in the DOM; offsetForId() turns an id into a scroll offset, so it
+  works ten thousand rows down. If an active filter is hiding the entry, the
+  filters clear rather than scrolling you to nothing. It lands with a pulse.
+
+  The life layer. Two counter-drifting gradient layers on co-prime durations
+  (47s / 71s) so the ambient light never visibly repeats; the day bar you are on
+  beats; cards settle in rather than appear; the deep-link target pulses. All
+  transform / opacity / gradient-position - no animated blur, no new
+  backdrop-filter. prefers-reduced-motion turns all of it off.
+
+BUGS FROM SMOKE
+
+  B1  xAI pricing. VERDICT: THE PRICES WERE CORRECT. Imagine 2.0 at 1K/low
+      really is $0.04 against the quality tier's flat $0.05, because 2.0 is
+      tiered (low/medium x 1K/2K) where the quality model is flat per
+      resolution - the two curves legitimately cross. Re-verified against
+      docs.x.ai (grok-imagine-image, grok-imagine-image-pro) and the OpenRouter
+      listing for 2.0; the table is in docs/LocAI_HISTORY.md section 4.
+      The REAL defect was that the estimate never said which tier it had priced,
+      so correct arithmetic looked like an error. The label now names it.
+      Also closed a latent hole: any unknown model id used to inherit the
+      quality price silently. The alias set is explicit now and anything outside
+      it is labelled "(assumed price)".
+
+      On Ty's question about cheapest verification: WEB SEARCH, clearly. Two
+      calls, ~90 seconds, no transcription step to get wrong. Save screenshots
+      for what only your screen knows - local backend state, a render bug, a
+      console trace. Anything a vendor publishes should be fetched.
+
+  B2  Version stamp in the top bar has padding on both sides and a hover pill,
+      sized to hold "v4.10.12" without the neighbours closing in.
+
+  B3  The rail's recent-generation cards gained Edit, routing to the image-edit
+      page of the space you are standing in. Destination comes from a new
+      `editPage` field in src/spaces.ts (C10: registry, not a switch). Kimi is
+      null - it has no image surface. Compare is null - its rail carries
+      settings, not recent cards, and routing there would need a compareMode
+      too.
+
+FILES CHANGED
+-------------
+  NEW  src/utils/galleryIndex.ts     row model, facet counts, scroll offsets
+       src/pages/Gallery.tsx         virtualiser, spine, pills, chips, rail portal
+       src/pages/MatchThumbnail.tsx  DropZone restyled for the rail
+       src/pages/Releases.tsx        v4.9 entry
+       src/utils/costs.ts            explicit price map + tier in the label
+       src/spaces.ts                 editPage
+       src/App.tsx                   gallery rail host + showRail + B3 wiring
+       src/index.css                 the whole v4.9 gallery block at the tail
+       src/types.ts, package.json    4.9.0
+
+ARCHITECTURE NOTES FOR THE NEXT SESSION
+---------------------------------------
+  * utils/galleryIndex.ts is PURE on purpose. Keep it that way. If you need
+    something measured, derive it there and pass the measurement in.
+  * Anything keyed to "what is on screen" must follow the visible window, not a
+    count. Tied to a count, everything past the first rows is a grey placeholder
+    forever - that is exactly what happened to thumbnail hydration mid-build and
+    it was caught before shipping.
+  * CSS trap worth remembering: `animation: ... both` on a card entry animation
+    leaves the final keyframe applied forever, and a running animation outranks
+    a plain :hover rule - it silently kills the hover lift. Use `backwards`.
+  * The rail host is a singleton and pages are keep-alive. Gallery portals into
+    the same node Compare and Projects use, so it is gated on `active` (C3).
+
+SMOKE LIST (this build is compiled, NOT smoked)
+-----------------------------------------------
+  1. Exit Welcome by all three routes -> a real page, never blank.
+  2. Gallery: scroll deep. Cards keep loading, no Load more, scroll bar length
+     stays stable. Nothing stays grey.
+  3. Gallery: drag the density slider end to end. Layout re-flows, no gaps.
+  4. Gallery: click a day on the spine. It travels; the bar for that day beats.
+  5. Gallery: pick a month from the Date pill while a mode filter is on. It
+     should SCROLL and keep your mode filter.
+  6. Gallery: check the pill counts against reality on one provider.
+  7. Gallery: select a few entries -> chips grow. Drop onto one; count updates.
+     Then drag one chip onto another to reorder.
+  8. Gallery rail: every maintenance tool present. Add entry still has its
+     prompt field. Drop a file on Add pre-populated entry.
+  9. Welcome -> click a recent card -> lands on that entry in the Gallery and
+     pulses. Try one that is old enough to be deep in the archive.
+ 10. xAI Text -> Image: switch model/quality and watch the estimate name its
+     tier.
+ 11. Any provider page: rail recent card -> Edit -> lands in THAT space's i2i.
+ 12. Top bar: version stamp has room and highlights on hover.
+
+KNOWN GAPS / NEXT
+-----------------
+  * Collection chips will overflow horizontally somewhere above ~15
+    collections. Needs a scroll or an overflow popover.
+  * The entry lightbox is still the pre-v4.9 detail overlay. It works and has
+    the full send-to array, but it did not get the redesign the wall did.
+  * B6 orphaned files still deferred: pages/Projects.tsx, pages/RepairImage.tsx,
+    components/CardMarquee.tsx, components/ImageOptions.tsx,
+    components/ModelSelector.tsx, utils/imageCapabilities.ts
+  * B7 bundle: one 3.4 MB JS chunk plus a 23.5 MB ONNX wasm asset, no code
+    splitting. Now more relevant, since the Gallery lives inside that chunk.
+  * Roundtable settings -> rail, same portal + active pattern as Compare.

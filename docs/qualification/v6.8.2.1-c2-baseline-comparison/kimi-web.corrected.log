@@ -1,0 +1,14 @@
+
+══ suite mounted-ui — Mounted UI behavior (1 file) ══
+
+━━ tests/mounted-ui/v6821-roundtable-kimi-web.tsx ━━
+Warning: KaTeX doesn't work in quirks mode. Make sure your website has a suitable doctype.
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS v6821c2.kimi_web_withheld_cache_write_replay — production-mount+production-callsite+wire-request+production-behavior @ RoundtableWorkspace → makeRunRoundtableSpeaker → inferenceFetch (tool withholding + bounded classification) → Kimi K3 receipt with cache writes → later seats
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS v6821c2.kimi_web_withheld_unreported_usage_bounded — production-mount+production-callsite+wire-request+production-behavior @ RoundtableWorkspace → makeRunRoundtableSpeaker → inferenceFetch (tool withholding + bounded classification) → Kimi K3 receipt with cache writes → later seats
+PASS v6821c2.refusal_classification — production-behavior @ hubFailure.classifyHubFailure → ConversationFailure
+
+v6.8.2.1 corrective-2 · Kimi Web-withheld + cache-write live-failure replay · $0: all production assertions passed. $0 — no provider, no network.
+
+Bench suites: all 1 files in 1 suites passed.

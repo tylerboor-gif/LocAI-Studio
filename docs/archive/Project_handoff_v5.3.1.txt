@@ -1,0 +1,341 @@
+LocAI STUDIO — PROJECT HANDOFF v5.3.1
+Built 3 Sep 2026. Base: v5.3.0. Plan: docs/Build_Plan_v5.3.1.md.
+
+═══════════════════════════════════════════════════════════════════════════════
+0. WHAT WAS NOT VERIFIED — FIRST, NOT A FOOTNOTE
+═══════════════════════════════════════════════════════════════════════════════
+NO LIVE PROVIDER CALL WAS MADE. No API keys in the build environment. Every
+behavioural claim below is from reading code and from the type checker.
+
+VERIFIED MECHANICALLY: `npx tsc -b` exit 0 after every gate, under strict +
+noUnusedLocals + noUnusedParameters. `npx vite build` succeeds. `npm run lint`
+now runs (see §4). Every anchor edited was read first.
+
+ONE CLAIM IS AN INFERENCE AND IS FLAGGED AS ONE: that `claude-opus-4-8` takes
+ADAPTIVE thinking rather than a budget. Research.md does not say so in as many
+words. It is inferred from the company 4.8 keeps — the same $5/$25 tier as
+4.5–4.7, grouped with fable-5/opus-5 in toolCapabilities.ts, and named alongside
+Opus 5 in Anthropic's fast-mode note. Smoke test 12 checks it.
+
+═══════════════════════════════════════════════════════════════════════════════
+1. THE COMPARE CRASH — ONE PROP DOING TWO JOBS
+═══════════════════════════════════════════════════════════════════════════════
+Smoke items 10–13 did not fail four times. They failed once: the page crashed.
+
+`ChatPane` took `side: string`, and every call site passed a DISPLAY GLYPH —
+"𝕏", "G", "✦", "C", "K". Two features then used that glyph as an identity:
+
+  · v5.2.8.2 gave it to TurnPulse as a `Speaker`. TurnPulse reads
+    `SPEAKER_META[speaker].tint` unguarded. `SPEAKER_META["✦"]` is undefined.
+    `as Speaker` is what let it compile, and `if (!live) return null` is why it
+    stayed hidden until a pane went busy.
+  · v5.3.0 (mine) gave it to ApprovalHost as an approval scope. `runClientTool`
+    stamps 'anthropic'. "C" !== "anthropic". Even without the crash, NO Compare
+    approval card could ever have appeared. I read the component's props line
+    and not its call sites.
+
+FIXED: `ChatPane` now takes a separate `who: Speaker`, passed explicitly at all
+five call sites. TurnPulse returns null on an unknown speaker — the roundtable
+transcript has carried that exact guard since v4.10.1 and this call site never
+got it. Approval scope routes through the new `approvalScopeFor()` in
+providerNames.ts, which is the one place that knows both vocabularies (the
+roundtable says `gpt`, the wire says `openai`).
+
+ALSO FOUND WHILE THERE: only the xAI pane passed `turn={compareTurn}`. All five
+do now, so every pane's tool rows are attributed to the round they happened in.
+
+SWEPT: `grep -rn "as Speaker"` — the remaining casts are all persisted project
+data and all guarded. A cast to `Speaker` from a `string` is this bug's
+signature; check call sites before adding another.
+
+═══════════════════════════════════════════════════════════════════════════════
+2. FOUR / FIVE
+═══════════════════════════════════════════════════════════════════════════════
+Compare chat has FIVE panes. It was called four in the nav hint you photographed,
+in the Roundtable preset blurbs, and in several comments including my own.
+
+WHERE IT COUNTS, IT NO LONGER COUNTS. Compare shows three to five panes depending
+on which keys are present, so a fixed number is wrong in both directions. The nav
+hint now reads "One prompt, every model answers independently". The Roundtable
+preset blurbs ("Four disciplines…", "Four specialists…") no longer count seats —
+the PROMPT BODIES stopped counting in v5.1.3 and the blurbs beside them never
+did, which is why the panel still said four while five sat at the table.
+
+COMPARE'S 2i AND 2v TABS ARE UNTOUCHED. Those really do have three panes.
+
+Comments that describe the architecture say five, because there they are a fact
+about the design and not a claim about your key list. "Five streams would race"
+is the sentence that justifies the per-stream cursors, and a wrong number there
+teaches the next reader to distrust the reasoning attached to it.
+
+═══════════════════════════════════════════════════════════════════════════════
+3. THE REST OF THE FIXES
+═══════════════════════════════════════════════════════════════════════════════
+KIMI CAN FINISH A TOOL TURN. Your error was exact: "previous_response_id is not
+supported: responses are stateless (store=false) and cannot be chained".
+v5.2.8.2 moved Kimi onto the Responses dialect for a good reason — it is the only
+way function tools and reasoning_effort coexist in one request — and the
+continuation shape came along with the dialect. Nothing re-checked the assumption
+underneath. api.ts already SAID so, in the comment above the transport: "xAI and
+OpenAI do; Kimi and Gemini do not."
+New `responsesAreStateful(apiBase)`. Stateful providers chain by id as before.
+Stateless ones replay the transcript with the tool outputs appended and omit
+previous_response_id entirely. Both continuation callers (Chat's runProposal and
+the shared toolLoop) now always hand over the transcript and let the TRANSPORT
+pick the shape — a stateful provider ignores it, so nothing is billed twice.
+
+STOP. Two changes, because there were two problems.
+  · Stop is now authoritative over the TURN, immediately. It aborts, then stands
+    the page down itself rather than waiting for the network to agree. A
+    `stoppedRef` gate means no further hop starts even if one was already
+    scheduled. That is the property you pressed the button for.
+  · DIAGNOSTICS, since you asked for them instead of a report-back.
+    `utils/stopDiagnostics.ts` records, at the instant of the press: whether
+    there was a controller, whether `signal.aborted` flipped, whether the page
+    had passed a signal to that send, which hop was in flight, then every chunk
+    and tool call that arrives AFTERWARDS and how the request finally settled.
+    Two seconds later it writes a work-log row — but ONLY if the press did not
+    fully take. The row carries a verdict naming which of three failure modes it
+    is (no live controller / signal never reached the fetch / AbortError
+    swallowed by the read loop), because those need three different fixes and
+    guessing between them is how the Ref→Video bug took six attempts.
+    Expand the row, copy it, paste it into the build notes.
+
+EVERY PROVIDER SHOWS ITS ROUNDS. "Round 1 — memory" was written only by the
+Anthropic transport, whose awaiting loop knows which round it is on. The
+reporting paths know too — `round` is a parameter — and simply never logged it.
+Same kind, same wording, both paths, plus the shared toolLoop for Compare.
+NOTE, because half of item 5 was not a bug: Claude also showed "Listed
+/memories" and two reads because Claude CHOSE to take more steps. No UI makes
+another model do that. Presenting a model's judgement as a parity gap would be
+dishonest, so it is not fixed and not pretended away.
+
+ONE STATUS LINE, NOT TWO — and the third renderer, found. `Chat.tsx` printed the
+rotating word with three dots at one place and TurnPulse printed the SAME
+rotating word with the speaker's mark fifty lines later. Both live in the same
+instant: that is your Gemini capture saying "Working it through…" twice. The
+dots block was correct when written — nothing else covered "streaming, no tool,
+no text yet" — and v5.2.8.2 widened TurnPulse to cover the whole turn, at which
+point the case was covered twice. The pulse wins; it carries the speaker's
+identity and colour. The upper line now renders ONLY when a tool is actually
+named ("Searching the web…", "Generating an image…") and the
+`${model} is thinking…` fallback is gone, which is what made GPT announce itself
+twice in a different way.
+
+OPUS 4.8 TAKES ADAPTIVE THINKING. The pattern read `opus-4-[67]`, so 4.8 fell
+through and was reported as taking a fixed 1024-token budget: the rail offered
+"On / Off" instead of "Adaptive". Now `opus-4-[678]`.
+YOUR OTHER SUSPICION WAS ALREADY HANDLED, and I checked rather than assumed:
+Fable 5.1 correctly offers NO toggle (both enabled and disabled 400), and the
+Opus 5 effort rule — xhigh/max cannot disable thinking — is enforced in BOTH
+directions already, by `effortAllowedWithoutThinking` and two snaps in
+ChatConfigPanel.
+
+THE OPUS PRICING WAS ALREADY CORRECT. Research.md §356 warns that LocAI prices
+several 4.x Opus rows at $15/$75. It does not, any more: anthropic.ts prices
+4.5–4.8 at $5/$25 and keeps $15/$75 only on the retired 4.0/4.1 tier. One table,
+one fallback, and every consumer reads it — the chat and code mounts, the
+estimator, the Claude account ledger. NOTHING WAS CHANGED. Recorded here so the
+warning is not re-audited a third time.
+One thing to know: an UNKNOWN Claude model falls back to Sonnet 5's $2/$10. That
+under-prices an unknown Opus. Left alone deliberately — silently changing a
+fallback is how an estimate becomes wrong in a new direction.
+
+KIMI IS PINK. `#ff6f61` was written by hand in SIXTEEN places, so the colour
+change had to be a centralisation first. New `src/providerTints.ts` is the
+registry; the stylesheet mirrors it in `--tint-*` custom properties and those two
+files are now the only places a provider hex may appear. Kimi is `#ff1f6b` — hot,
+pushed toward red, unmistakable against Claude's clay at chip size.
+The reasoning matters for next time: Claude's `#a8482a` is Anthropic's own
+colour. v5.1.1 tried to fix the clash by DARKENING CLAUDE, which is the wrong end
+of the problem. The arbitrary one moves; the true one stays.
+
+TIPS COME BACK. They were never dismissed — they live inside each page's EMPTY
+state, so the first message pushed them out of existence. Worst possible lifetime
+for the reader they were written for: available only before you know what to ask.
+New `components/TipsSlot.tsx` publishes a page's tips to the header, where a pill
+beside the title reopens them for as long as the page exists. Built as a slot
+because `StudioPageHeader` is rendered ONCE in App's <main>, deliberately, so no
+page can lack a heading — the same shape `ControlsSlotProvider` uses, and it
+inherits the same rule: a keep-alive page hidden with display:none must not
+publish. That was the v4.2.0 controls-slot fault and it is not repeated.
+
+ROUNDTABLE SENDS ON ENTER. Shift+Enter newlines; Cmd/Ctrl+Enter still works.
+
+VERSION DRIFT CANNOT HAPPEN AGAIN. package.json and src/types.ts both state the
+version and in v5.3.0 they disagreed for a whole release, which is why the UI
+said 5.2.8.2 in every screenshot you sent. `scripts/check-version.mjs` runs
+before every build and refuses. Release notes added for 5.3.0 and 5.3.1.
+
+═══════════════════════════════════════════════════════════════════════════════
+4. ROUNDTABLE AND PROJECTS CAN USE THIS APP'S TOOLS
+═══════════════════════════════════════════════════════════════════════════════
+The item owed since v5.3.0, and the last Hub blocker.
+
+Neither surface's problem was ever the transport. Both already carry custom
+functions on every provider — that is how `read_file` works. What was missing was
+somewhere to ANSWER an approval, which `ApprovalHost` now provides.
+
+ROUNDTABLE: `seatToolsFor` merges the project's file tools with this app's tools
+onto the one custom-function channel the wire offers, and `runSeatTool` routes by
+name — file names to the project handler, everything else through
+`runClientTool`, so the memory sandbox, the approval card, the work-log row and
+the provenance stamp all apply without RoundtableWorkspace knowing about any of
+them. One `ApprovalHost` per seat, so the card names who asked.
+PROJECTS: the same shape in ProjectWorkspace, with one host at the foot of the
+LAST turn — mounting one per message would show the same question once per
+assistant turn in the chat.
+
+PROVIDER HONESTY, DELIBERATELY INHERITED RATHER THAN INVENTED: `toolsForRequest`
+asks `providerSupportsTools(apiBase)` before offering anything. A seat on a
+provider that cannot take custom functions is handed an empty list and behaves
+exactly as it did before this build. That is the existing failure mode, not a new
+one, which is the point — this is precisely the place a capability crosses five
+providers unevenly, and reusing the gate that already works beats writing a
+sixth.
+
+═══════════════════════════════════════════════════════════════════════════════
+5. WHAT DID NOT LAND — SAID LOUDLY, WITH THE REASON
+═══════════════════════════════════════════════════════════════════════════════
+THE App.tsx SEAM (utils/senders.ts, utils/runAppTool.ts). Assessed and
+deliberately not attempted. This is a statement, not an omission.
+
+  The senders are `useCallback`s that CLOSE OVER React state, and those closures
+  are load-bearing in a way this project has already been bitten by: `geminiSender`
+  is safe only because it reads `geminiChatConfig` directly with that value in its
+  dependency array, and `config={geminiChatConfig as never}` reaches ChatPage with
+  differently-named fields that would otherwise be inert. Moving those functions
+  changes closure semantics — the single highest-risk edit available in this file
+  — and it is unverifiable without a browser and live keys, neither of which this
+  build had.
+  It also has to come AFTER the Roundtable/Projects wiring, which landed in this
+  build and touches App.tsx mounts. It is now unblocked and should be its own
+  session, with a browser open.
+
+BUNDLE CHUNKING is partial. Releases is lazy-loaded inside its KeepAlive and the
+main chunk dropped 3,965 → 3,639 kB raw (1,618 → 1,505 gzip). Gallery, Forge and
+Comfy are the next candidates, same pattern. THE RULE, because it is easy to get
+wrong: the Suspense boundary goes INSIDE the KeepAlive, never around it — the app
+shell selects its layers positionally (`.app-shell > *:nth-child(2)` and
+`:nth-child(4)`), so a wrapper added as a shell child silently shifts the layout.
+
+LINT FINDINGS ARE COUNTED, NOT FIXED. `eslint` and its plugins are installed and
+`npm run lint` works. 174 problems — 128 errors, 46 warnings. By rule: 55
+react-hooks/set-state-in-effect, 26 react-hooks/purity, 21 exhaustive-deps, 21
+react-refresh/only-export-components, 15 no-empty, 13 react-hooks/refs, 6
+rules-of-hooks, plus a tail. The six rules-of-hooks reports are all in App.tsx and
+all read as false positives on hooks that are at the top level of the component;
+I did not restructure a 4,600-line working file on the strength of them in the
+last hour of a build. Turning on a linter and silently rewriting two hundred call
+sites is the unrequested rework you have corrected me for before.
+
+TIERED MEMORY and THE HUB — excluded by agreement.
+
+═══════════════════════════════════════════════════════════════════════════════
+6. FILES TOUCHED
+═══════════════════════════════════════════════════════════════════════════════
+NEW  src/providerTints.ts               the five provider tints, once
+NEW  src/components/TipsSlot.tsx        tips pill + slot provider
+NEW  src/utils/stopDiagnostics.ts       what happened after you pressed Stop
+NEW  scripts/check-version.mjs          refuses a build on version drift
+EDIT src/pages/Compare.tsx              who:Speaker, per-pane turn, round rows
+EDIT src/components/TurnBody.tsx        guarded speaker lookup
+EDIT src/utils/providerNames.ts         approvalScopeFor
+EDIT src/utils/api.ts                   responsesAreStateful + replay shape
+EDIT src/utils/toolLoop.ts              onRound; always sends the transcript
+EDIT src/pages/Chat.tsx                 stop stand-down + diagnostics, replay
+                                        transcript, round rows, status unified,
+                                        tips published
+EDIT src/utils/modelCapabilities.ts     opus-4-8 adaptive
+EDIT src/components/RoundtableWorkspace.tsx  seat tools, hosts, Enter-to-send
+EDIT src/components/ProjectWorkspace.tsx     app tools, host
+EDIT src/components/StudioRail.tsx      tips pill in the heading
+EDIT src/components/ApprovalHost.tsx    imageRunHint cost, five not four
+EDIT src/components/WorkLogPanel.tsx    'diagnostic' kind
+EDIT src/utils/workLog.ts               'diagnostic' kind, five not four
+EDIT src/utils/roundtable.ts            FILE_TOOL_NAMES, blurbs stop counting
+EDIT src/nav.ts                         Compare chat hint stops counting
+EDIT src/types.ts                       APP_VERSION 5.3.1
+EDIT src/App.tsx                        tips provider, lazy Releases, tool
+                                        runners into Roundtable and Projects
+EDIT src/styles/01-base.css             Kimi hot pink, tint variables
+EDIT src/styles/14-worklog.css          tips pill styles
+EDIT src/pages/Releases.tsx             5.3.0 and 5.3.1 entries
+EDIT package.json                       5.3.1, lint + check:version scripts
+
+NUMBERS (measured): 193 source files · 6,341 CSS lines · 149 `as never` casts ·
+main chunk 3,639 kB raw / 1,505 kB gzip.
+
+═══════════════════════════════════════════════════════════════════════════════
+7. SMOKE TESTS — 1, 5 AND 9 FIRST
+═══════════════════════════════════════════════════════════════════════════════
+ 1. Compare, side by side: send one prompt. Expect all panes to answer and the
+    page NOT to crash. (This is the whole of 10–13 from last time.)
+ 2. Compare: ask for an image. Expect a card UNDER the pane that asked, runnable
+    without leaving Compare. Several panes may each ask — that is correct, and
+    each card belongs to its own column.
+ 3. Compare: open the work log after a round. Every pane's rows carry that
+    round's turn, and at_len is non-zero.
+ 4. Compare heading: the hint no longer counts panes.
+ 5. Kimi chat: "Read your core memory file, then say 'test received'." Expect it
+    to COMPLETE. (Last build: previous_response_id 400.)
+ 6. Kimi: confirm the tab, chips and accents are hot pink, and clearly distinct
+    from Claude's clay in Compare and Roundtable side by side.
+ 7. Any provider: send a turn, watch the bubble. ONE status line above the body,
+    the pulsing mark below. No word printed twice.
+ 8. Any provider: a turn that uses a hosted tool. The upper line names the tool.
+ 9. Ceiling $0.05, tool rounds 8, a chaining prompt. Press STOP during hop 2.
+    Expect the turn to end AT ONCE and the composer to return to Send. If a
+    reply keeps arriving, open the work log — there will be a ⚑ Diagnostic row.
+    Expand it, copy it, send it to me.
+10. Roundtable: two seats, ask one to write a line to its core memory. Expect a
+    card on that seat and a work-log row. Then ask for an image.
+11. Projects: same, on any provider. Card at the foot of the last turn.
+12. Claude rail on Opus 4.8: Extended thinking reads "Adaptive", not "On/Off".
+    On Fable 5.1 there is no toggle at all. On Opus 5 at xhigh, Off is refused.
+13. Any chat: send a message, then press the 💡 Tips pill beside the page title.
+    The panel opens; press again and it closes; navigate away and back and it is
+    closed but still reachable.
+14. Roundtable composer: Enter sends, Shift+Enter newlines.
+15. Every provider: "Read your core memory file, then say test received." Each
+    should show a "Round 1 — memory" row.
+16. Releases page: opens (it loads lazily now — a brief "Loading release notes…"
+    is expected on first open only).
+17. Top bar reads v5.3.1.
+18. Regression: one image generation filed to the Gallery; a Projects message
+    with a file attached; a Gemini grounded reply.
+
+═══════════════════════════════════════════════════════════════════════════════
+8. PROVIDER × CAPABILITY GRID
+═══════════════════════════════════════════════════════════════════════════════
+                                    xAI GPT Gem Kimi Cld | Cmp Round Proj
+Turn ends cleanly                    Y   Y   Y   Y   Y  |  Y    Y     Y
+Dollar ceiling on every hop          Y   Y   Y   Y   Y  |  n/a  own   n/a
+Stop aborts / stands the turn down   Y   Y   Y   Y   Y  |  Y    Y     Y
+Only offered approvable tools        Y   Y   Y   Y   Y  |  Y    Y     Y
+Approval reachable in place          Y   Y   Y   Y   Y  |  Y    Y     Y
+Approvals cancelled at right scope   Y   Y   Y   Y   Y  |  Y    Y     Y
+Memory works                         Y   Y   Y   Y   Y  |  Y    Y     Y
+Illegal model/setting pairs snap     Y   Y   Y   Y   Y  |  Y    Y     Y
+Work-log rows record real at_len     Y   Y   Y   Y   Y  |  Y    Y     Y
+Round rows written                   Y   Y   Y   Y   Y  |  Y    Y     Y
+Attention raised when blocked        Y   Y   Y   Y   Y  |  Y    Y     Y
+
+Every cell that was NO or — in the v5.3.0 grid is now Y. The one qualification,
+stated rather than hidden: a Roundtable seat or Project on a provider that does
+not accept custom functions is offered no app tools, by the same gate that has
+always governed file tools. That is inherited honesty, not a new asymmetry.
+
+═══════════════════════════════════════════════════════════════════════════════
+9. RULED OUT — DO NOT RE-INVESTIGATE
+═══════════════════════════════════════════════════════════════════════════════
+1. Claude Opus 4.x pricing. Already correct. See §3.
+2. `geminiChatConfig as never` into ChatPage. Looks exactly like the v4.8.4
+   inert-toggle bug. It is not — `geminiSender` reads the real config object with
+   the right dependency array. It is safe by accident of the custom sender, not
+   by type, and the NEXT space that mounts ChatPage with the shared sender and a
+   differently-shaped config will hit the real version. In CONTRACTS.
+3. The 23.5 MB ONNX WASM asset. Lazy, local-first, one import site. Keep it.
+   `grep -rn "@huggingface/transformers" src/` must stay at one hit.
+4. Kimi web search stays hidden. Research.md §315 — being updated by Moonshot,
+   not recommended for production.

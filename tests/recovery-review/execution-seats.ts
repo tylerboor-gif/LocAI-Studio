@@ -1,0 +1,24 @@
+import '../support/setup';
+import { strict as assert } from 'node:assert';
+import { newJob, resolveExecutionSeat, executionRoleForTask } from '../../src/utils/hub';
+import { acquireLease, ensureTaskLedger, peekLedger, checkpointTask, interruptLease, recordToolAction, latestAttempt } from '../../src/utils/buildLedger';
+import { eligibleReplacements } from '../../src/utils/buildCrew';
+import { connections, role } from '../support/fixtures';
+import { provesAsync, finishEvidenceSuite } from '../support/evidence';
+await provesAsync({claim:['owner.24.01','owner.24.02','owner.24.03','owner.24.07','owner.24.08'],id:'recovery.real_execution_seat_and_logical_owner',evidence:'production-behavior',sourceRef:'eligibleReplacements → resolveExecutionSeat → acquireLease → attributed durable receipt'},async()=>{
+ const job=newJob('Seat fixture','','Return artifact',{output:'job',jobCeilingUsd:100,allowUnknownSpend:true} as never);
+ const original=role('logical','gpt','gpt-6.1-sol',{canWrite:true,tools:{skills:true} as never});
+ const replacement=role('actual','anthropic','claude-sonnet-5-5',{canWrite:true,tools:{},ceilingUsd:2,brief:'A distinct approved brief',executionEnvironmentId:'anthropic-managed',requestedModelConfig:{maxTokens:1200} as never});
+ job.roles=[original,replacement];
+ const task={id:'seat-task',roleId:original.id,title:'Artifact',detail:'Return output',status:'todo' as const,dependsOn:[],createdBy:'you' as const,order:0,spendUsd:0};job.tasks=[task];
+ const catalogs={gpt:Array.from({length:50},(_,i)=>({id:i?'catalog-only-'+i:original.model})),anthropic:[{id:replacement.model}]};
+ const candidates=eligibleReplacements({job,role:original,task,connections,catalogs,remainingUsd:100,includeCurrent:true});assert.equal(candidates.length,2);assert.equal(candidates[1].seat?.id,replacement.id);
+ const selected={...task,workerOverride:{executionRoleId:replacement.id,provider:replacement.provider,model:replacement.model,at:1}};
+ assert.equal(resolveExecutionSeat(job,selected),replacement);assert.equal(resolveExecutionSeat(job,{...task,workerOverride:{provider:'gemini',model:'catalog-only',at:1}}),undefined);
+ const ledger=ensureTaskLedger(job.id,task);const a=acquireLease(job.id,task.id,{roleId:replacement.id,provider:replacement.provider,model:replacement.model})!;
+ assert.equal(ledger.roleId,original.id);assert.equal(latestAttempt(ledger)!.roleId,replacement.id);assert.equal(executionRoleForTask(job,selected),replacement.id);
+ recordToolAction(job.id,task.id,{at:1,kind:'tool',name:'write_file',ok:true},{changed:['index.html']});checkpointTask(job.id,task.id,{spendDelta:.01});interruptLease(job.id,task.id,{reason:'Fixture interruption',failureClass:'transport'});
+ assert.equal(ledger.receipts[0].logicalRoleId,original.id);assert.equal(ledger.receipts[0].executionRoleId,replacement.id);assert.equal(ledger.receipts[0].attemptId,a.id);assert.equal(ledger.spendUsd,.01);
+ ledger.roleId=replacement.id;ensureTaskLedger(job.id,task);assert.equal(ledger.roleId,original.id,'legacy overwritten owner repaired from canonical task');assert.equal(peekLedger(job.id)!.tasks[task.id].attempts[0].roleId,replacement.id,'migration preserves historical executor');
+});
+finishEvidenceSuite('Approved execution seats preserve logical task ownership · $0');

@@ -1,0 +1,379 @@
+/* ── 36-v6661.css (v6.6.6.1 §5.4/§23) — CHANGED UI FOR THIS RELEASE ────────
+   Defined semantic tokens only (§23.6). No raw hex, no --surface-N. The
+   structural-glass rung of the design ladder, which is where a panel that sits
+   over the hex backdrop and must stay legible in both themes belongs. */
+
+.hub-plan-failure {
+  display: grid;
+  gap: 8px;
+  border-left: 3px solid var(--danger, var(--text-warn));
+}
+.hub-plan-failure-problems {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 2px;
+}
+.hub-plan-failure-raw > summary {
+  cursor: pointer;
+  color: var(--text-dim);
+  font-size: 12px;
+  padding: 2px 0;
+}
+.hub-plan-failure-raw > summary:focus-visible {
+  outline: 2px solid var(--focus, var(--accent));
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.hub-plan-failure-raw pre {
+  margin: 6px 0 0;
+  padding: 10px 12px;
+  max-height: 320px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text);
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+/* §23.8 — compact controls sit on one row and do not wrap tall. */
+.hub-plan-failure-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.hub-plan-warnings ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 2px;
+}
+
+/* ── §6.4 / §7 — Build From Plan and claim coverage ───────────────────────── */
+.bfp-drop {
+  display: grid;
+  gap: 4px;
+  padding: 14px 16px;
+  cursor: pointer;
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+  background: var(--bg-panel);
+}
+.bfp-drop:focus-within {
+  outline: 2px solid var(--focus, var(--accent));
+  outline-offset: 2px;
+}
+.bfp-drop span { color: var(--text-dim); font-size: 12px; }
+.bfp-drop input[type="file"] { margin-top: 6px; color: var(--text-dim); font-size: 12px; }
+.bfp-summary { display: grid; gap: 4px; }
+.bfp-summary code { font-size: 11px; }
+
+.claim-coverage { display: grid; gap: 10px; }
+.claim-coverage.blocked { border-left: 3px solid var(--danger, var(--text-warn)); }
+.claim-coverage.ok { border-left: 3px solid var(--ok, var(--accent)); }
+.claim-coverage-unmapped ul,
+.claim-coverage-list { margin: 4px 0 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+.claim-coverage-unmapped ul { padding-left: 18px; list-style: disc; }
+.claim-coverage-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 14px;
+}
+/* §23.7 — a selected chip is not a checkmark: it carries tone and a border. */
+.claim-chip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 5px 9px;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+  color: var(--text);
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+}
+.claim-chip:hover { border-color: var(--accent); }
+.claim-chip:focus-visible { outline: 2px solid var(--focus, var(--accent)); outline-offset: 2px; }
+.claim-chip[aria-expanded="true"] { border-color: var(--accent); background: var(--bg-raised, var(--bg-panel)); }
+.claim-chip.unmapped { border-color: var(--danger, var(--text-warn)); }
+.claim-chip-state { color: var(--text-dim); font-size: 11px; white-space: nowrap; }
+.claim-chip-detail { padding: 6px 10px 2px 12px; }
+.claim-chip-detail ul { margin: 0; padding-left: 16px; display: grid; gap: 2px; }
+
+/* ── §10.5/§10.6 — candidate intake and run lifecycle ─────────────────────── */
+.bench-candidate-pick { display: grid; gap: 3px; margin-top: 6px; }
+.bench-candidate-pick > span { color: var(--text-dim); font-size: 11px; }
+.bench-candidate-pick input[type="file"] { font-size: 11px; color: var(--text-dim); }
+/* §23.7 — the selected state carries tone and border, never a checkmark alone. */
+.bench-candidate-current {
+  margin-top: 6px;
+  padding: 4px 9px;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  color: var(--text-dim);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+}
+.bench-candidate-current:hover { border-color: var(--accent); color: var(--text); }
+.bench-candidate-current:focus-visible { outline: 2px solid var(--focus, var(--accent)); outline-offset: 2px; }
+.bench-candidate-current.on { color: var(--text); border-color: var(--accent); background: var(--bg-raised, var(--bg-panel)); }
+
+.bench-live {
+  display: grid;
+  gap: 6px;
+  margin-top: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-panel);
+}
+.bench-live.running { border-left: 3px solid var(--accent); }
+.bench-live.done { border-left: 3px solid var(--ok, var(--accent)); }
+.bench-live.failed { border-left: 3px solid var(--danger, var(--text-warn)); }
+.bench-live-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.bench-live-output > summary { cursor: pointer; color: var(--text-dim); font-size: 12px; }
+.bench-live-output > summary:focus-visible { outline: 2px solid var(--focus, var(--accent)); outline-offset: 2px; border-radius: 4px; }
+.bench-live-output pre {
+  margin: 6px 0 0;
+  padding: 10px 12px;
+  max-height: 260px;
+  overflow: auto;
+  white-space: pre-wrap;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--text);
+  background: var(--bg-base, var(--bg-panel));
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+/* ── §8.1/§9.1 — what a finished run lets you do next ─────────────────────── */
+.bench-actions {
+  display: grid;
+  gap: 10px;
+  margin: 12px 0;
+}
+.bench-action {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.bench-action > .hub-fine { flex: 1 1 320px; min-width: 240px; }
+
+/* ── §13 — Build Crew: the master dims the children, it never edits them ──── */
+.nj-res-rows.crew-inactive { opacity: 0.55; }
+/* Visually inactive, still readable and still reachable: the configuration is
+   intact and the owner must be able to see and change it while it is off. */
+.nj-res-rows.crew-inactive .nj-res-row { color: var(--text-dim); }
+.nj-pill.held {
+  color: var(--text-dim);
+  border: 1px dashed var(--border);
+  background: transparent;
+}
+
+/* ── §11/§12 — the product boundary ──────────────────────────────────────── */
+.bfp-boundary { display: grid; gap: 6px; }
+.bfp-boundary.stage-implemented,
+.bfp-boundary.stage-qualifying { border-left: 3px solid var(--accent); }
+.bfp-boundary.stage-qualified-red { border-left: 3px solid var(--danger, var(--text-warn)); }
+.bfp-boundary.stage-qualified-green,
+.bfp-boundary.stage-packaged { border-left: 3px solid var(--ok, var(--accent)); }
+
+/* ── §14 — Audio Clip Source ──────────────────────────────────────────────── */
+.audio-wave { display: block; width: 100%; height: 96px; border-radius: 8px; border: 1px solid var(--border); touch-action: none; cursor: crosshair; }
+.audio-wave-bg { fill: var(--bg-panel); }
+.audio-wave-bar { fill: var(--text-dim); opacity: 0.7; }
+.audio-wave-sel { fill: var(--accent); opacity: 0.18; pointer-events: none; }
+.audio-wave-cursor { stroke: var(--text); stroke-width: 1.5; pointer-events: none; }
+.audio-wave-handle { fill: var(--accent); opacity: 0.85; cursor: ew-resize; }
+.audio-wave-handle:hover { opacity: 1; }
+.audio-wave-empty { fill: var(--text-dim); font-size: 12px; }
+.audio-transport { margin: 8px 0 4px; }
+.audio-source-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 8px; }
+.audio-source-summary code { font-size: 12px; }
+
+/* ── §10.2/§10.3/§23 — Test Bench report: structural glass, wide, full height ──
+   Design ladder: backdrop → STRUCTURAL GLASS → interactive glass → selected.
+   The report is the structural rung: translucent over the hex backdrop so the
+   backdrop reads through without fighting the content, clearly separated by
+   border and shadow, legible in both themes because every colour is a token. */
+.bench { display: flex; flex-direction: column; gap: 14px; }
+.bench-card {
+  max-width: 1480px;
+  width: 100%;
+  background: color-mix(in srgb, var(--glass, var(--bg-panel)) 82%, transparent);
+  -webkit-backdrop-filter: blur(14px) saturate(1.15);
+  backdrop-filter: blur(14px) saturate(1.15);
+  border: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+}
+/* The report takes the remaining centre height and scrolls INSIDE itself, so
+   the shell keeps its spacing and nothing clips at the bottom. */
+.bench-card--report {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-bottom: 24px;
+}
+@media (prefers-reduced-transparency: reduce) {
+  .bench-card { background: var(--bg-panel); backdrop-filter: none; -webkit-backdrop-filter: none; }
+}
+
+/* ── audit §6 — compact Start/Stop, no full-width sliders ─────────────────── */
+.audio-range-grid {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  margin-top: 10px;
+}
+.audio-range-grid .hub-field { flex: 0 0 auto; min-width: 128px; }
+.audio-range-grid input[type="number"] { width: 110px; }
+
+/* ── audit §5 — Build Crew rows on one grid ───────────────────────────────── */
+.nj-res-rows {
+  display: grid;
+  gap: 2px;
+}
+.nj-res-row {
+  display: grid;
+  grid-template-columns: 1fr auto 104px;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 2px;
+}
+.nj-res-row > span:first-child { min-width: 0; }
+.nj-res-row .nj-pill {
+  justify-self: end;
+  text-align: center;
+  min-width: 100px;
+  white-space: nowrap;
+}
+
+/* ── audit §7 — TEST BENCH REPORT SURFACE, FINISHED ────────────────────────
+   ⚠️ The v6.6.6 rules `.bench { background: var(--bg) }` and
+   `.bench-head, .bench-summary, .bench-gate, .bench-card { background:
+   var(--bg-panel) }` painted a page-sized opaque slab over the hex backdrop —
+   a white wall of copy in light mode. The structural-glass treatment below is
+   the intended one: legible in both themes because every colour is a token,
+   translucent enough that the backdrop still reads, and bounded so the report
+   scrolls inside itself instead of stretching the shell. */
+.bench {
+  background: transparent;
+  padding: 14px 18px 18px;
+  overflow: hidden;            /* the report owns the scroll, not the page */
+}
+.bench-head,
+.bench-summary,
+.bench-gate,
+.bench-card {
+  background: color-mix(in srgb, var(--glass, var(--bg-panel)) 74%, transparent);
+  -webkit-backdrop-filter: blur(16px) saturate(1.2);
+  backdrop-filter: blur(16px) saturate(1.2);
+  border: 1px solid color-mix(in srgb, var(--border) 65%, transparent);
+  box-shadow: var(--shadow);
+  color: var(--text);
+}
+.bench-head { padding: 10px 16px; }
+/* Use the page. The report is the tallest thing here and scrolls internally. */
+.bench-card { max-width: none; margin-inline: 0; }
+.bench-card--report { max-height: none; }
+@media (min-width: 1280px) { .bench-card { max-width: 1600px; margin-inline: auto; } }
+@media (prefers-reduced-transparency: reduce) {
+  .bench-head, .bench-summary, .bench-gate, .bench-card {
+    background: var(--bg-panel);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+/* §7 — concise affordances for the words that carry the verdict. */
+.bench-verdict, .bench-metric, .bench-gate strong { cursor: help; }
+
+
+/* ── audit §2 — TEST BENCH HEIGHT CHAIN ────────────────────────────────────
+   ⚠️ The glass landed but the geometry did not: `hub-bench` still used the
+   default SCROLLING `.main-content`, and `.bench` never flex-filled its
+   KeepAlive mount. So the report terminated partway down the viewport and the
+   outer page scrolled instead. This is the same bounded-page principle Hub
+   already uses (29-v662.css): the page owns its scroll panes, main-content
+   does not scroll, the mount has min-height 0, and the report is the one
+   element with overflow. */
+.app-shell[data-ui="studio"][data-page="hub-bench"] .main-content {
+  overflow: hidden;
+  padding-bottom: 12px;
+  min-height: 0;
+}
+.app-shell[data-page="hub-bench"] .main-content > .studio-pagehead { flex: none; }
+.app-shell[data-page="hub-bench"] [data-page-mount="hub-bench"] {
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.app-shell[data-page="hub-bench"] [data-page-mount="hub-bench"] > .bench {
+  flex: 1 1 0;
+  height: auto;
+  min-height: 0;
+  overflow: hidden;            /* the report owns the scroll */
+}
+/* The report is the only scrolling surface, and it takes the rest of the page. */
+.bench-card--report { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+
+/* ── audit §2 — FLOATING GLASS ACTION CLUSTER ──────────────────────────────
+   The New run / Runs / Report controls lived in a page-width opaque strip.
+   They are now a compact sticky cluster in the upper right of the Test Bench
+   content frame: same structural-glass language as the report, legible over
+   the backdrop in both themes, and reachable while the report scrolls beneath
+   it. `.bench-head` keeps zero height so nothing reserves a band. */
+.bench-head {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  justify-content: flex-end;
+  align-items: flex-start;
+  flex: none;
+  height: 0;                   /* reserves no band; the cluster floats in it */
+  overflow: visible;
+  padding: 0;
+  margin: 0;
+  background: none;
+  border: none;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  pointer-events: none;        /* only the cluster is interactive */
+}
+.bench-head > div:first-child { display: none; }
+.bench-views {
+  pointer-events: auto;
+  margin-left: auto;
+  display: inline-flex;
+  gap: 3px;
+  padding: 4px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--glass, var(--bg-panel)) 78%, transparent);
+  -webkit-backdrop-filter: blur(16px) saturate(1.2);
+  backdrop-filter: blur(16px) saturate(1.2);
+  border: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+  box-shadow: var(--shadow);
+}
+.bench-view-btn { padding: 5px 13px; font-size: 12.5px; }
+.bench-view-btn:focus-visible { outline: 2px solid var(--focus, var(--accent)); outline-offset: 2px; }
+/* The cluster floats above the first panel, so that panel keeps clear of it. */
+.bench > *:not(.bench-head):first-of-type { margin-top: 0; }
+.bench-card, .bench-summary, .bench-gate { scroll-margin-top: 52px; }
+.bench-card:first-of-type { padding-top: 52px; }
+@media (prefers-reduced-transparency: reduce) {
+  .bench-views { background: var(--bg-panel); backdrop-filter: none; -webkit-backdrop-filter: none; }
+}

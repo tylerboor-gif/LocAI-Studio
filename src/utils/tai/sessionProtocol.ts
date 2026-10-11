@@ -1,0 +1,347 @@
+/**
+ * v6.8.3 P0 — TAI CONVERSATIONAL SESSION CONTRACT (version 1).
+ *
+ * Layering (owner-approved 2026-10-10):
+ *   TAI Companion        visual presence, conversation UI, reactions   (components/tai — reads THIS module only)
+ *   TAI Session Controller  conversation state, audio coordination,
+ *                        interruptions, adapter switching             (utils/tai/sessionController.ts)
+ *   TAI Adapters         Apple speech, Grok Realtime, fixture, future  (utils/tai/*Adapter.ts)
+ *   LocAI Authority      permissions, navigation, provider access, spend, execution
+ *   Test Lab             hosts and exercises the system in v6.8.3
+ *
+ * This module is PURE: types, constants and a deterministic reducer. No IO, no timers,
+ * no network, no audio. It is the single shared history of a TAI conversation — typed
+ * text, Apple transcripts and Grok transcripts all land in the same `turns` list — so no
+ * workstream can invent its own incompatible "session".
+ *
+ * Truth rules encoded here:
+ *   · intent is not receipt: a generated reply is not "heard" until playback reports it;
+ *   · cumulative partial transcripts REPLACE the prior partial, never append;
+ *   · events from a superseded epoch (old adapter, old connection) are discarded;
+ *   · interruption is idempotent; cancelling twice changes nothing the second time;
+ *   · speech never carries authority: there is no event here that navigates, sends,
+ *     spends or enables a tool.
+ */
+
+export const TAI_SESSION_VERSION = 1 as const;
+
+/** v6.8.3.1 (A-03/G-04) — transport readiness, checked against the real launcher/helper, never inferred from a mode. */
+export type TaiReadiness = 'checking' | 'ready' | 'build-required' | 'building' | 'launcher-offline' | 'helper-unavailable' | 'credential-missing' | 'unavailable';
+export const READINESS_COPY: Record<TaiReadiness, string> = {
+  checking: 'Checking', ready: 'Ready', 'build-required': 'Builds once on start', building: 'Helper building',
+  'launcher-offline': 'Launcher offline', 'helper-unavailable': 'Helper unavailable', 'credential-missing': 'Needs xAI key', unavailable: 'Unavailable',
+};
+
+export type TaiSessionMode = 'text' | 'apple-local' | 'xai-realtime' | 'fixture';
+
+export type TaiSessionState =
+  | 'idle' | 'requesting-permission' | 'connecting' | 'listening' | 'transcribing'
+  | 'deciding' | 'responding' | 'speaking' | 'interrupted' | 'recovering' | 'stopped' | 'error';
+
+/** Where a user turn's text came from. Provenance is never inferred after the fact. */
+export type TaiUtteranceSource = 'typed' | 'apple-transcribed' | 'xai-transcribed' | 'fixture-transcribed';
+/** Where an assistant turn came from. `fixture` is disclosed deterministic dialogue, never intelligence. */
+export type TaiResponderSource = 'xai-realtime' | 'fixture' | 'local-echo';
+
+/** Audible delivery of an assistant turn. `heard` is only ever set from a playback receipt. */
+export type TaiDelivery = 'generated' | 'queued' | 'playing' | 'heard' | 'interrupted' | 'cancelled' | 'text-only';
+
+export interface TaiAudioFormat { channels: 1 | 2; sampleRateHz: number; encoding: 'pcm16' | 'float32' | 'opus' | 'system'; }
+
+export interface TaiUserTurnV1 {
+  id: string;
+  role: 'user';
+  source: TaiUtteranceSource;
+  /** Where speech was recognized. `typed` turns are `none`. */
+  recognizedOn: 'none' | 'on-device' | 'remote-provider';
+  text: string;
+  status: 'partial' | 'final';
+  startedAt: number;
+  updatedAt: number;
+  /** Number of partial revisions received; a cumulative replace increments this. */
+  revisions: number;
+}
+
+export interface TaiAssistantTurnV1 {
+  id: string;
+  role: 'assistant';
+  responseId: string;
+  source: TaiResponderSource;
+  /** Everything the responder produced, whether or not it was played. */
+  generatedText: string;
+  /** Only what a playback receipt says was audibly delivered (or shown, for text-only). */
+  heardText: string;
+  heardMs: number;
+  delivery: TaiDelivery;
+  startedAt: number;
+  updatedAt: number;
+  cancelledRemotely?: boolean;
+  heardBasis?: TaiHeardBasis;
+  /** Interruption request → audible stop, as measured by the playing adapter. */
+  stopLatencyMs?: number;
+}
+
+export type TaiTurnV1 = TaiUserTurnV1 | TaiAssistantTurnV1;
+/**
+ * How the heard boundary was established. None of these is acoustic proof of what reached the owner's ears:
+ *  · synthesizer-reported-range — AVSpeechSynthesizer reported starting each word (Apple); exact to the
+ *    synthesizer's report, NOT a validated audible-delivery guarantee;
+ *  · played-to-completion — the playback scheduler reported every queued sample played (Grok, uninterrupted);
+ *  · proportional-estimate — transcript prefix proportional to audio played, cut to a word (Grok, interrupted);
+ *  · text-shown — text-only delivery; what was displayed.
+ */
+export type TaiHeardBasis = 'synthesizer-reported-range' | 'played-to-completion' | 'proportional-estimate' | 'text-shown';
+
+/** Live spend basis. Local media is `local-zero`; Grok is a DERIVED elapsed-time estimate, never a settled invoice. */
+export interface TaiSpendBasisV1 {
+  kind: 'none' | 'local-zero' | 'xai-realtime-minute';
+  /** Published base rate (USD / minute) when metered; null when not metered or unknown. */
+  ratePerMinuteUsd: number | null;
+  elapsedMs: number;
+  estimateUsd: number | null;
+  confidence: 'local-zero' | 'derived' | 'unknown';
+  /** Tools enabled for this session. v6.8.3 default is an empty list. */
+  toolsEnabled: string[];
+  /** Separately billed tool charges are Unknown unless a canonical price authority supplies them. */
+  toolChargesUsd: number | null;
+  source: string;
+  asOf: string | null;
+  /** Owner duration cap; a UI cap is not a vendor-side billing ceiling. */
+  capMs: number | null;
+}
+
+export interface TaiPrivacyV1 {
+  microphone: 'not-requested' | 'requested' | 'granted' | 'denied' | 'revoked' | 'unavailable';
+  /** Whether audio leaves this machine, and to whom. Visible before connect. */
+  egress: 'none' | 'xai-realtime';
+  rawAudioPersisted: false;
+}
+
+export interface TaiSessionErrorV1 { reason: string; retryable: boolean; at: number; hint?: string }
+
+export interface TaiSessionV1 {
+  version: typeof TAI_SESSION_VERSION;
+  sessionId: string;
+  mode: TaiSessionMode;
+  /** Adapter-scoped voice choice; Apple and xAI voices are separate namespaces. */
+  voice: { adapter: TaiSessionMode; id: string | null; label: string | null };
+  state: TaiSessionState;
+  /** Monotonic connection epoch. Events carrying an older epoch are stale and discarded. */
+  epoch: number;
+  inputFormat: TaiAudioFormat | null;
+  outputFormat: TaiAudioFormat | null;
+  startedAt: number;
+  endedAt?: number;
+  turns: TaiTurnV1[];
+  /** The response currently allowed to produce audio; anything else is stale. */
+  activeResponseId: string | null;
+  spend: TaiSpendBasisV1;
+  privacy: TaiPrivacyV1;
+  error?: TaiSessionErrorV1;
+  /** Requested vs resolved provider model (Grok); null for local. */
+  model?: { requested: string; resolved: string | null };
+}
+
+/* ── Events: facts reported by adapters/controller. Every event carries the epoch it belongs to. ── */
+export type TaiSessionEvent =
+  | { type: 'session.requested'; epoch: number; mode: TaiSessionMode; at: number; egress: TaiPrivacyV1['egress'] }
+  | { type: 'permission.result'; epoch: number; microphone: TaiPrivacyV1['microphone']; at: number }
+  | { type: 'session.connected'; epoch: number; at: number; inputFormat?: TaiAudioFormat; outputFormat?: TaiAudioFormat; model?: { requested: string; resolved: string | null } }
+  | { type: 'mic.started'; epoch: number; at: number }
+  | { type: 'mic.stopped'; epoch: number; at: number; reason: 'stop' | 'timeout' | 'device-lost' | 'permission-revoked' | 'switch' | 'error' }
+  | { type: 'user.speech-started'; epoch: number; at: number }
+  | { type: 'user.partial'; epoch: number; at: number; turnId: string; text: string; source: TaiUtteranceSource; cumulative: true }
+  | { type: 'user.final'; epoch: number; at: number; turnId: string; text: string; source: TaiUtteranceSource }
+  | { type: 'user.typed'; epoch: number; at: number; turnId: string; text: string }
+  | { type: 'response.started'; epoch: number; at: number; responseId: string; source: TaiResponderSource }
+  | { type: 'response.generated'; epoch: number; at: number; responseId: string; text: string; cumulative: boolean }
+  | { type: 'response.completed'; epoch: number; at: number; responseId: string; audible: boolean }
+  | { type: 'playback.started'; epoch: number; at: number; responseId: string }
+  | { type: 'playback.progress'; epoch: number; at: number; responseId: string; heardText: string; heardMs: number; basis?: TaiHeardBasis }
+  | { type: 'playback.ended'; epoch: number; at: number; responseId: string; heardText: string; heardMs: number; completed: boolean; basis?: TaiHeardBasis; stopLatencyMs?: number }
+  | { type: 'interruption.detected'; epoch: number; at: number; cause: 'user-speech' | 'stop-control' | 'keyword' }
+  | { type: 'response.cancelled'; epoch: number; at: number; responseId: string; remote: boolean }
+  | { type: 'spend.updated'; epoch: number; at: number; spend: TaiSpendBasisV1 }
+  | { type: 'error'; epoch: number; at: number; reason: string; retryable: boolean; hint?: string }
+  | { type: 'recovering'; epoch: number; at: number; attempt: number }
+  | { type: 'session.stopped'; epoch: number; at: number; reason: string };
+
+export const NO_SPEND: TaiSpendBasisV1 = {
+  kind: 'none', ratePerMinuteUsd: null, elapsedMs: 0, estimateUsd: null, confidence: 'local-zero',
+  toolsEnabled: [], toolChargesUsd: null, source: 'No metered provider session', asOf: null, capMs: null,
+};
+
+export function newTaiSession(opts: { sessionId: string; mode: TaiSessionMode; at: number; epoch?: number; voice?: TaiSessionV1['voice'] }): TaiSessionV1 {
+  return {
+    version: TAI_SESSION_VERSION,
+    sessionId: opts.sessionId,
+    mode: opts.mode,
+    voice: opts.voice ?? { adapter: opts.mode, id: null, label: null },
+    state: 'idle',
+    epoch: opts.epoch ?? 0,
+    inputFormat: null,
+    outputFormat: null,
+    startedAt: opts.at,
+    turns: [],
+    activeResponseId: null,
+    spend: { ...NO_SPEND, kind: opts.mode === 'xai-realtime' ? 'xai-realtime-minute' : opts.mode === 'text' ? 'none' : 'local-zero' },
+    privacy: { microphone: 'not-requested', egress: opts.mode === 'xai-realtime' ? 'xai-realtime' : 'none', rawAudioPersisted: false },
+  };
+}
+
+const TERMINAL: TaiSessionState[] = ['stopped'];
+/** Bound on retained turns; the oldest are dropped first. Raw audio is never retained. */
+export const MAX_TURNS = 200;
+
+function upsertAssistant(s: TaiSessionV1, responseId: string, change: (t: TaiAssistantTurnV1) => TaiAssistantTurnV1): TaiTurnV1[] {
+  return s.turns.map(t => (t.role === 'assistant' && t.responseId === responseId ? change(t) : t));
+}
+function assistant(s: TaiSessionV1, responseId: string): TaiAssistantTurnV1 | undefined {
+  return s.turns.find((t): t is TaiAssistantTurnV1 => t.role === 'assistant' && t.responseId === responseId);
+}
+const bounded = (turns: TaiTurnV1[]) => (turns.length > MAX_TURNS ? turns.slice(-MAX_TURNS) : turns);
+
+/** Is this event from the current connection? Stale epochs never mutate a session. */
+export const isCurrentEpoch = (s: TaiSessionV1, e: TaiSessionEvent) => e.epoch === s.epoch;
+
+/**
+ * Pure reducer. Returns the SAME object when an event is ignored (stale, terminal, duplicate),
+ * so callers can detect no-ops by identity.
+ */
+export function reduceTaiSession(s: TaiSessionV1, e: TaiSessionEvent): TaiSessionV1 {
+  if (!isCurrentEpoch(s, e)) return s;
+  if (TERMINAL.includes(s.state)) return s;
+  switch (e.type) {
+    case 'session.requested':
+      return { ...s, mode: e.mode, state: e.mode === 'text' ? 'idle' : 'requesting-permission', privacy: { ...s.privacy, egress: e.egress }, error: undefined };
+    case 'permission.result':
+      return {
+        ...s,
+        privacy: { ...s.privacy, microphone: e.microphone },
+        state: e.microphone === 'granted' ? (s.state === 'requesting-permission' ? 'connecting' : s.state) : e.microphone === 'denied' || e.microphone === 'unavailable' || e.microphone === 'revoked' ? 'error' : s.state,
+        ...(e.microphone === 'granted' ? {} : e.microphone === 'requested' ? {} : { error: { reason: `Microphone ${e.microphone}`, retryable: e.microphone !== 'unavailable', at: e.at, hint: 'Typed conversation still works without a microphone.' } }),
+      };
+    case 'session.connected':
+      return { ...s, state: 'listening', inputFormat: e.inputFormat ?? s.inputFormat, outputFormat: e.outputFormat ?? s.outputFormat, model: e.model ?? s.model, error: undefined };
+    case 'mic.started':
+      return { ...s, state: s.state === 'speaking' || s.state === 'responding' ? s.state : 'listening' };
+    case 'mic.stopped':
+      return { ...s, state: e.reason === 'device-lost' || e.reason === 'permission-revoked' || e.reason === 'error' ? 'error' : s.state === 'listening' || s.state === 'transcribing' ? 'idle' : s.state,
+        ...(e.reason === 'permission-revoked' ? { privacy: { ...s.privacy, microphone: 'revoked' } } : {}),
+        ...(e.reason === 'device-lost' ? { error: { reason: 'Microphone disconnected', retryable: true, at: e.at } } : {}) };
+    case 'user.speech-started':
+      return { ...s, state: s.state === 'speaking' || s.state === 'responding' ? s.state : 'transcribing' };
+    case 'user.partial': {
+      const existing = s.turns.find(t => t.role === 'user' && t.id === e.turnId) as TaiUserTurnV1 | undefined;
+      if (existing?.status === 'final') return s; // a late partial can never reopen a final transcript
+      const turn: TaiUserTurnV1 = existing
+        ? { ...existing, text: e.text, updatedAt: e.at, revisions: existing.revisions + 1 } // cumulative REPLACE
+        : { id: e.turnId, role: 'user', source: e.source, recognizedOn: recognizedOn(e.source), text: e.text, status: 'partial', startedAt: e.at, updatedAt: e.at, revisions: 1 };
+      return { ...s, state: s.state === 'speaking' || s.state === 'responding' ? s.state : 'transcribing', turns: bounded(existing ? s.turns.map(t => (t.id === e.turnId ? turn : t)) : [...s.turns, turn]) };
+    }
+    case 'user.final': {
+      const existing = s.turns.find(t => t.role === 'user' && t.id === e.turnId) as TaiUserTurnV1 | undefined;
+      if (existing?.status === 'final') return s;
+      const turn: TaiUserTurnV1 = { ...(existing ?? { id: e.turnId, role: 'user', source: e.source, recognizedOn: recognizedOn(e.source), startedAt: e.at, revisions: 0 }), text: e.text, status: 'final', updatedAt: e.at } as TaiUserTurnV1;
+      return { ...s, state: 'deciding', turns: bounded(existing ? s.turns.map(t => (t.id === e.turnId ? turn : t)) : [...s.turns, turn]) };
+    }
+    case 'user.typed': {
+      if (s.turns.some(t => t.id === e.turnId)) return s;
+      const text = e.text.trim();
+      if (!text) return s;
+      const turn: TaiUserTurnV1 = { id: e.turnId, role: 'user', source: 'typed', recognizedOn: 'none', text, status: 'final', startedAt: e.at, updatedAt: e.at, revisions: 0 };
+      /* Text mode has no responder by construction: never show TAI "thinking" about a reply that cannot come. */
+      return { ...s, state: s.mode === 'text' ? 'idle' : 'deciding', turns: bounded([...s.turns, turn]) };
+    }
+    case 'response.started': {
+      if (assistant(s, e.responseId)) return s;
+      const turn: TaiAssistantTurnV1 = { id: `a-${e.responseId}`, role: 'assistant', responseId: e.responseId, source: e.source, generatedText: '', heardText: '', heardMs: 0, delivery: 'generated', startedAt: e.at, updatedAt: e.at };
+      return { ...s, state: 'responding', activeResponseId: e.responseId, turns: bounded([...s.turns, turn]) };
+    }
+    case 'response.generated': {
+      const a = assistant(s, e.responseId);
+      if (!a || e.responseId !== s.activeResponseId || a.delivery === 'cancelled' || a.delivery === 'interrupted') return s;
+      return { ...s, turns: upsertAssistant(s, e.responseId, t => ({ ...t, generatedText: e.cumulative ? e.text : t.generatedText + e.text, updatedAt: e.at })) };
+    }
+    case 'response.completed': {
+      const a = assistant(s, e.responseId);
+      if (!a || a.delivery === 'cancelled' || a.delivery === 'interrupted') return s;
+      if (e.audible) return { ...s, turns: upsertAssistant(s, e.responseId, t => ({ ...t, delivery: t.delivery === 'generated' ? 'queued' : t.delivery, updatedAt: e.at })) };
+      /* Text-only delivery: what was shown is what was "heard". */
+      return { ...s, state: 'listening', activeResponseId: s.activeResponseId === e.responseId ? null : s.activeResponseId,
+        turns: upsertAssistant(s, e.responseId, t => ({ ...t, delivery: 'text-only', heardText: t.generatedText, heardBasis: 'text-shown', updatedAt: e.at })) };
+    }
+    case 'playback.started': {
+      const a = assistant(s, e.responseId);
+      if (!a || e.responseId !== s.activeResponseId || a.delivery === 'cancelled' || a.delivery === 'interrupted') return s;
+      return { ...s, state: 'speaking', turns: upsertAssistant(s, e.responseId, t => ({ ...t, delivery: 'playing', updatedAt: e.at })) };
+    }
+    case 'playback.progress': {
+      const a = assistant(s, e.responseId);
+      if (!a || a.delivery !== 'playing') return s;
+      return { ...s, turns: upsertAssistant(s, e.responseId, t => ({ ...t, heardText: e.heardText, heardMs: Math.max(t.heardMs, e.heardMs), heardBasis: e.basis ?? t.heardBasis, updatedAt: e.at })) };
+    }
+    case 'playback.ended': {
+      const a = assistant(s, e.responseId);
+      if (!a || a.delivery === 'heard' || a.delivery === 'cancelled') return s;
+      const interrupted = a.delivery === 'interrupted' || !e.completed;
+      return { ...s,
+        state: s.activeResponseId === e.responseId || s.activeResponseId === null ? 'listening' : s.state,
+        activeResponseId: s.activeResponseId === e.responseId ? null : s.activeResponseId,
+        turns: upsertAssistant(s, e.responseId, t => ({ ...t, delivery: interrupted ? 'interrupted' : 'heard', heardText: e.heardText, heardMs: Math.max(t.heardMs, e.heardMs), heardBasis: e.basis ?? t.heardBasis, ...(e.stopLatencyMs != null ? { stopLatencyMs: e.stopLatencyMs } : {}), updatedAt: e.at })) };
+    }
+    case 'interruption.detected': {
+      const id = s.activeResponseId;
+      if (!id) return s; // nothing playing: idempotent no-op
+      return { ...s, state: 'interrupted', activeResponseId: null,
+        turns: upsertAssistant(s, id, t => (t.delivery === 'heard' || t.delivery === 'text-only' ? t : { ...t, delivery: 'interrupted', updatedAt: e.at })) };
+    }
+    case 'response.cancelled': {
+      const a = assistant(s, e.responseId);
+      if (!a || a.cancelledRemotely === true || (!e.remote && (a.delivery === 'interrupted' || a.delivery === 'cancelled'))) return s;
+      return { ...s, activeResponseId: s.activeResponseId === e.responseId ? null : s.activeResponseId,
+        state: s.state === 'responding' || s.state === 'speaking' ? 'listening' : s.state,
+        turns: upsertAssistant(s, e.responseId, t => ({ ...t, delivery: t.delivery === 'interrupted' ? 'interrupted' : t.delivery === 'heard' ? 'heard' : 'cancelled', cancelledRemotely: e.remote || t.cancelledRemotely, updatedAt: e.at })) };
+    }
+    case 'spend.updated':
+      return { ...s, spend: { ...e.spend } };
+    case 'error':
+      return { ...s, state: 'error', error: { reason: e.reason, retryable: e.retryable, at: e.at, hint: e.hint } };
+    case 'recovering':
+      return { ...s, state: 'recovering' };
+    case 'session.stopped':
+      return { ...s, state: 'stopped', endedAt: e.at, activeResponseId: null,
+        turns: s.turns.map(t => (t.role === 'assistant' && (t.delivery === 'playing' || t.delivery === 'queued' || t.delivery === 'generated') ? { ...t, delivery: t.delivery === 'playing' ? 'interrupted' : 'cancelled', updatedAt: e.at } : t.role === 'user' && t.status === 'partial' ? { ...t, status: 'final' as const, updatedAt: e.at } : t)) };
+  }
+}
+
+function recognizedOn(source: TaiUtteranceSource): TaiUserTurnV1['recognizedOn'] {
+  return source === 'apple-transcribed' || source === 'fixture-transcribed' ? 'on-device' : source === 'xai-transcribed' ? 'remote-provider' : 'none';
+}
+
+/** Presentation bridge: map a conversational state to the TAI orb's posture. Pure; no authority. */
+export type TaiPosture = 'rest' | 'listening' | 'thinking' | 'speaking' | 'interrupted' | 'error';
+export function postureFor(state: TaiSessionState): TaiPosture {
+  switch (state) {
+    case 'listening': case 'transcribing': case 'requesting-permission': case 'connecting': return 'listening';
+    case 'deciding': case 'responding': case 'recovering': return 'thinking';
+    case 'speaking': return 'speaking';
+    case 'interrupted': return 'interrupted';
+    case 'error': return 'error';
+    default: return 'rest';
+  }
+}
+
+export const HEARD_BASIS_LABEL: Record<TaiHeardBasis, string> = {
+  'synthesizer-reported-range': 'synthesizer-reported range',
+  'played-to-completion': 'scheduler reported played to completion',
+  'proportional-estimate': 'heard portion estimated',
+  'text-shown': 'text shown',
+};
+/** Human-readable conversation transcript; heard vs generated stays distinct. */
+export function transcriptLines(s: TaiSessionV1): Array<{ id: string; who: 'You' | 'TAI'; text: string; note: string }> {
+  return s.turns.map(t => t.role === 'user'
+    ? { id: t.id, who: 'You' as const, text: t.text, note: `${t.source === 'typed' ? 'typed' : t.recognizedOn === 'on-device' ? 'heard on this Mac' : 'transcribed by xAI'}${t.status === 'partial' ? ' · listening…' : ''}` }
+    : { id: t.id, who: 'TAI' as const, text: t.delivery === 'interrupted' || t.delivery === 'cancelled' ? t.heardText : t.heardText || t.generatedText,
+        note: `${t.delivery === 'interrupted' ? `interrupted · ${t.heardText ? 'only the reported-heard part is shown' : 'nothing reported heard'}` : t.delivery === 'cancelled' ? 'cancelled before playback' : t.delivery === 'playing' ? 'speaking…' : t.delivery === 'heard' ? 'spoken' : t.delivery === 'text-only' ? 'shown' : 'generated, not yet played'}${t.source === 'fixture' ? ' · fixture dialogue' : ''}${t.heardBasis && t.heardBasis !== 'text-shown' ? ` · ${HEARD_BASIS_LABEL[t.heardBasis]}` : ''}` });
+}

@@ -1,0 +1,81 @@
+
+══ suite hub-execution — Hub execution / scheduler truth (2 files) ══
+
+━━ tests/hub-execution/composed-recovery.tsx ━━
+Warning: KaTeX doesn't work in quirks mode. Make sure your website has a suitable doctype.
+FAIL hub.composed_stale-runtime — owner.24.01, owner.24.02, owner.24.03, owner.24.04, owner.24.05, owner.24.06, owner.24.07, owner.24.08, owner.24.12, owner.24.55: {"phase":"review-required","status":"stopped","closingReview":{"outcome":"blocked","summary":"No response was returned.","defects":["Closing review was not valid structured JSON."],"checks":[],"at":1791170327338,"reviewedArtifacts":[{"id":"art_muuokdjv_5b66i","revision":1}]},"log":[{"kind":"info","roleId":"implementer","taskId":"build-stale-runtime","text":"implementer: Hosted Shell: deliverables saved to LocAI","at":1791170326931},{"kind":"info","taskId":"build-stale-runtime","text":"Verification passed: entry index.html exists; manifest file index.html exists; manifest file checkpoint.txt exists; manifest file app.js exists; manifest file locai.runtime.json exists; HTML contains markup; local asset app.js exists; app.js parses as JavaScript; Runtime II bridge: state.read, state.write exercised through the real host bridge on the deterministic stub (2 receipts, $0).; index.html exists in job workspace","at":1791170326954},{"kind":"info","roleId":"implementer","taskId":"build-stale-runtime","text":"implementer finished \"Build dependency artifact\".","at":1791170326955},{"kind":"error","text":"Closing review did not authorize completion (blocked). Review required: repair, return to plan, or accept with a recorded reason. All work is preserved.","at":1791170327338}],"runtime":{"runner":"injected-substitute","boundary":"adjacent deterministic substitute (Node vm sandbox) — not production hidden-browser verification","selfTest":"ran","deterministicStub":true,"providerCalls":0,"passed":true,"verifiedAt":1791170326953,"capabilities":[{"capability":"state.read","outcome":"completed","receiptState":"completed","dispatched":false},{"capability":"state.write","outcome":"completed","receiptState":"completed","dispatched":false}]},"verification":"passed"}
+FAIL hub.composed_account-failover — owner.24.01, owner.24.02, owner.24.03, owner.24.04, owner.24.05, owner.24.06, owner.24.07, owner.24.08, owner.24.12, owner.24.55: {"phase":"review-required","status":"stopped","closingReview":{"outcome":"blocked","summary":"No response was returned.","defects":["Closing review was not valid structured JSON."],"checks":[],"at":1791170328955,"reviewedArtifacts":[{"id":"art_muuokeyi_211ax","revision":1}]},"log":[{"kind":"info","roleId":"designer","taskId":"build-account-failover","text":"designer: Managed Agent: deliverables saved to LocAI","at":1791170328761},{"kind":"info","taskId":"build-account-failover","text":"Verification passed: entry index.html exists; manifest file index.html exists; manifest file app.js exists; manifest file locai.runtime.json exists; HTML contains markup; local asset app.js exists; app.js parses as JavaScript; Runtime II bridge: state.read, state.write exercised through the real host bridge on the deterministic stub (2 receipts, $0).; index.html exists in job workspace","at":1791170328766},{"kind":"info","roleId":"designer","taskId":"build-account-failover","text":"designer finished \"Build dependency artifact\".","at":1791170328766},{"kind":"error","text":"Closing review did not authorize completion (blocked). Review required: repair, return to plan, or accept with a recorded reason. All work is preserved.","at":1791170328956}],"runtime":{"runner":"injected-substitute","boundary":"adjacent deterministic substitute (Node vm sandbox) — not production hidden-browser verification","selfTest":"ran","deterministicStub":true,"providerCalls":0,"passed":true,"verifiedAt":1791170328766,"capabilities":[{"capability":"state.read","outcome":"completed","receiptState":"completed","dispatched":false},{"capability":"state.write","outcome":"completed","receiptState":"completed","dispatched":false}]},"verification":"passed"}
+PASS hub.extra_fallback_requires_full_owner_approval — production-callsite+production-behavior @ addApprovedFallbackWorker appends one approved complete seat without rewriting task/history/spend
+PASS hub.genuine_hold_waiting-authority — production-callsite+production-behavior @ real approved runJob catch → bounded per-seat recovery → stable honest hold / typed ledger evidence, no broadening authority
+PASS hub.genuine_hold_credential-required — production-callsite+production-behavior @ real approved runJob catch → bounded per-seat recovery → stable honest hold / typed ledger evidence, no broadening authority
+PASS hub.genuine_hold_provider-account-config — production-callsite+production-behavior @ real approved runJob catch → bounded per-seat recovery → stable honest hold / typed ledger evidence, no broadening authority
+PASS hub.genuine_hold_invalid-config — production-callsite+production-behavior @ real approved runJob catch → bounded per-seat recovery → stable honest hold / typed ledger evidence, no broadening authority
+PASS hub.genuine_hold_unknown — production-callsite+production-behavior @ real approved runJob catch → bounded per-seat recovery → stable honest hold / typed ledger evidence, no broadening authority
+PASS hub.genuine_hold_transport — production-callsite+production-behavior @ real approved runJob catch → bounded per-seat recovery → stable honest hold / typed ledger evidence, no broadening authority
+PASS hub.genuine_hold_execution-budget — production-callsite+production-behavior @ real approved runJob catch → bounded per-seat recovery → stable honest hold / typed ledger evidence, no broadening authority
+PASS hub.owner_stop_never_resumes — production-callsite+production-behavior @ runJob active attempt → stopJobByOwner abort → preserved checkpoint + no automatic dispatch after stop
+
+Composed Hub recovery · actual sender, mocked transport, deterministic Runtime II VM · $0: 2 production assertions failed.
+
+━━ tests/hub-execution/parallel-attempts.tsx ━━
+Warning: KaTeX doesn't work in quirks mode. Make sure your website has a suitable doctype.
+PASS v6664.a.parallel_live — production-behavior @ src/utils/hub.ts runJob → publishActiveAttempt / jobActivity
+PASS v6664.a.stop_clears_all — production-behavior @ src/utils/hub.ts stopJobByOwner → stopJob → clearActiveAttempt
+PASS v6664.a.queued_not_running — production-behavior @ src/utils/hub.ts resumeTaskWith + taskLiveState
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+An update to PlanFlow inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to PlanFlow inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to PlanFlow inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to PlanFlow inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to Root inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+PASS v6664.a.dag_mount — production-mount @ src/components/HubMissionControlUI.tsx PlanFlow → FlowNode useTaskLiveState
+PASS v6664.a.snapshot_stable — production-behavior @ src/utils/hub.ts jobActivity memo
+
+v6.6.6.4 Gate A — parallel execution truth: all production assertions passed. $0 — no provider, no network.
+
+Bench suites: FAILED tests/hub-execution/composed-recovery.tsx

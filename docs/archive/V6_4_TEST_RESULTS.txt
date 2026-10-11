@@ -1,0 +1,86 @@
+LocAI Studio v6.4.0 — deterministic gate results ($0, no network, no browser)
+Generated 2026-09-11T00:27Z · Node v22.22.2
+
+## npm run typecheck (exit 0)
+(no diagnostics)
+
+## npm run build (exit 0)
+> node scripts/check-version.mjs && tsc -b && node scripts/with-app-env.mjs vite build
+check-version: 6.4.0 ✓
+✓ built in 2.79s
+
+## npm run test:v64
+PASS [render] A1 ResultStage auto-downloads one generated asset once across rerender and remount
+PASS [production+source] A1 Edit Session and Result Stage share one global claim; every ResultStage call site passes an immutable id
+PASS [render+source] A2 generation loader animates in the provider accent and invents no progress
+PASS [source] A3 v6.3.1 browser-default controls restyled (3 of 3 surfaces)
+PASS [render+source] A4 one xAI duration control: provider range, ticks, numeric change, 6s default on 4 surfaces
+PASS [render] A5 Reference Builder: Upload is a real mode; the drop tray exists only there
+PASS [source] A5 Reference Builder workspace is height-bounded with independent scroll regions
+PASS [render] B/I Projects mount on Project Home; a legacy chat opens in the model-neutral workspace
+PASS [render] B1/B2/D Grok continues a GPT-started conversation; provenance and multi-hop spend are durable
+PASS [render] E1/E2 migrated ticked sources are indexed and readable on demand, not injected
+PASS [render] F1/F2 cross-chat ON: index in context, read_project_chat offered, middle turn retrievable with provenance
+PASS [render] B2/C/D switching the responder recolors nothing historical and does not reset Project spend
+PASS [render] B1/D any provider continues the same conversation; provider buckets sum to the Project total
+PASS [render] F1 cross-chat OFF isolates: no index, no read_project_chat
+PASS [production] E1 Available vs Pinned vs Excluded; new sources default Available; new chat causes no reinjection
+PASS [production] E4 read_file pages at the real 60,000-character cap with an exact continuation and no line limit
+PASS [production] F2 conversation index and read_project_chat keep provenance; this conversation is not re-read
+PASS [production] G memory is Project-scoped by default; Project A cannot read Project B; Core stays readable
+PASS [production] G2 a model cannot self-promote authority; user acceptance changes authority; a model edit demotes it
+PASS [production] G4 conflicting observations coexist rather than overwrite
+PASS [production] G5 (Project chats only) Core writes, deletes and promotion need the user; Chat/Hub/Roundtable scopes unchanged
+PASS [production] H a digest goes STALE when its source hash changes while unrelated digests stay fresh
+PASS [production] Hub hierarchy: a run reads its own tier + parent Project + Core, and nothing else
+PASS [production] D/#4 ledger rows take projectId + model additively; rows without them still record
+PASS [store+idb] I/J Project Home metadata and artifact references survive reload; legacy chat provider migrates
+PASS [production] J artifacts are references, not payloads; removing one leaves the asset
+v6.4 contracts: 26/26 passed ($0; evidence class labelled per test).
+
+## npm run test:v631
+PASS exact Composer prompt scope
+PASS origin history and legacy fallback
+PASS multi-Set stable distinct flatten and provenance
+PASS 7 images and 3 voices never truncate
+PASS Favorites preserves ordinary memberships
+PASS Edit Session auto-download identity dedupe
+PASS Continue derives source output contract
+PASS xAI defaults and ranges (source contracts)
+PASS Video Edit accepts local/base64 without Files (source contract)
+PASS OpenAI 2.5 serialization and model quality gates
+PASS OpenAI 2.5 token spend and Unknown preservation
+PASS Gemini model-aware image capabilities and prices
+PASS Veo resolution, extension and rates
+PASS Omni continuation shape and token rates
+PASS Video Edit includes input seconds in reservation
+PASS Reference Builder live subscription and neutral recipe (source contracts)
+PASS archive-backed Favorites reconciliation and Edit Session history
+v6.3.1 contracts: 17/17 passed ($0; source assertions labelled).
+
+## npm run test:imagine-wire
+Imagine Wire Lab: 7/7 passed ($0, no network).
+
+## npm run test:xai-files
+xAI Files cache: TTL order, expiry normalization, reconciliation, and pagination passed ($0, mocked network).
+
+## npm run test:veo-wire
+Veo Wire: 3/3 passed ($0, no network).
+
+## node scripts/run-regression-v6.2.1.mjs /tmp/locai-qa
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS reload restores draft, explicit model, interrupted transcript without resending
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS recovery edits beat an asynchronous read and attachment reset persists
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS KeepAlive mounts on first visit; hidden parent changes skip renders; local work and state survive
+PASS preview scope restores only its own target and closes independently
+PASS CSV handles quoted newline/commas/escaped quotes and visible truncation
+PASS Grok unset default and exact-model controls stay distinct
+PASS all five budget/receipt/fanout integrity scenarios
+PASS projects: completions sends tools, answers parallel calls, continues once, meters both hops
+PASS projects: responses sends tools, answers parallel calls, continues once, meters both hops
+PASS roundtable: completions sends tools, answers parallel calls, continues once, meters both hops
+PASS roundtable: responses sends tools, answers parallel calls, continues once, meters both hops
+PASS offline Ollama status makes no daemon requests; bounded Scribe never falls back
+Completed 12 offline regression groups.

@@ -1,0 +1,38 @@
+{
+  "baselineCommit": "c99cc21b110701b8a4d386b467aafad821f98ca2",
+  "baselineZipSha256": "b23d87cd3b7c3b7cabe099b4293f4b691d636675e4440cfd2ace31dcd8a5691f",
+  "tesseractZipSha256": "f7e848434c6c176b9467ce91e0fb2d64ad7acb709d823c2b660964162e521227",
+  "baselineFailures": 6,
+  "productionHelperFailures": [
+    "VV-T1",
+    "VV-T2",
+    "HU-T4",
+    "HU-T2"
+  ],
+  "sourceStaticFailures": [
+    "RT-T1",
+    "NM-T1"
+  ],
+  "ownerAccepted": [
+    "Roundtable Advisory crossing with Kimi Basic + Claude + GLM",
+    "Hard Stop isolates GLM while Kimi and Claude complete",
+    "Native Execution OFF artifact authoring, preview and autonomous repair initiation"
+  ],
+  "ownerPending": [
+    "Tesseract successful final acceptance",
+    "Viewport and wheel/trackpad feel",
+    "Radial touch/visual smoke",
+    "Haiku guided Hub qualification",
+    "Real hosted-shell 7527-file compatibility"
+  ],
+  "hypotheses": [
+    "HU-04 reopened legacy draft, test fresh/new explicitly",
+    "HU-07 intermittent scroll ownership, measure before attributing",
+    "Original Session 3 Kimi unbounded request not identified"
+  ],
+  "deferred": [
+    "Kimi simulated speaker labels",
+    "Three-way Full Send selector",
+    "v6.8.3 voice/local Governor work"
+  ]
+}

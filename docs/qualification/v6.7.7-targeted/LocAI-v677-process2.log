@@ -1,0 +1,14 @@
+PASS reissue.l.same_version_corrective_flow — artifact @ scripts/bench-run.mjs (+ --addendum) → docs/qualification/runs → scripts/release-package.mjs packageRelease
+FAIL release.process_artifacts_do_not_substitute_for_commands — : The input did not match the regular expression /Refusing to promote/. Input:
+
+'file:///workspace/LocAI-studio_v6.7.7/scripts/bench-run.mjs:146\n' +
+  '  const blocking=bench.releaseManifest(version)?.releaseBlocking??[];\n' +
+  '                       ^\n' +
+  '\n' +
+  'TypeError: bench.releaseManifest is not a function\n' +
+  '    at file:///workspace/LocAI-studio_v6.7.7/scripts/bench-run.mjs:146:24\n' +
+  '\n' +
+  'Node.js v24.19.0\n'
+
+
+v6.6.6.9 reissue — same-version corrective qualification flow: 1 production assertion failed.

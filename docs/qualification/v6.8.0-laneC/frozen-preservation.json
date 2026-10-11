@@ -1,0 +1,30 @@
+{
+  "base": "ea4576839176c018829e978adf48b580d212f60b",
+  "unchanged": true,
+  "fileCount": 23,
+  "files": {
+    "src/utils/hubStructuredProtocol.ts": "219ee484ecef675b44ff85e090b49d65e65d58a9068c90206c0277d0d15c2abb",
+    "src/utils/hub.ts": "4a373bd1bc0d6f64c810b248c216581419d3965cc1319672b1a89a24ed5f9d7b",
+    "src/utils/artifactAcceptance.ts": "90161a820f9ed6fd49458e84a8f03955b7621c5254ab414623034ab6de6c367f",
+    "src/components/HubWorkspace.tsx": "668828d286e3984804b437f43d99a889356941e47304e0912e30360b76356390",
+    "src/styles/47-v680.css": "fb223e571a1311b18f6dc5ddb73bcc2dbed8844d389846d710399c49a3f8ec35",
+    "tests/hub-execution/structured-protocol-boundary.tsx": "176ea2edbb61d54a3d90151a282645ecff9eb17a1160d94fa76b5c5d87aa574e",
+    "src/utils/governor/evidence.ts": "98df153438918900059968f025113092b82f9758a2f9eae48b53e727c8a43d3e",
+    "src/utils/governor/store.ts": "167261a35d2cbade0215e50b3eefd0a584f500de43ef5e1ef0d0163d08e291b9",
+    "src/utils/governor/protocol.ts": "7dae0dd29b6d4c274635930edfda612a266a63275eb18f86289db47a7d3b79df",
+    "src/utils/governor/luna.ts": "cb123027ed30f679096790c1ed54b2da5480ca967a499f5286432f014129fa79",
+    "src/utils/governor/audition.ts": "9d8f82a32b102ef900c7cd9ee5456d4c6a4cd309f648f23faa08afa8854ce01c",
+    "src/utils/governor/adapter.ts": "d720a57ad088ea67d352eb93b2a4301970897347302361d025306d2f541b627f",
+    "src/pages/DecisionLab.tsx": "676cd93c7f0c13bf1087c9ca8b1d49a872683e2cb1009f360b99ddb8d8523ee5",
+    "src/styles/48-v680-labs.css": "9cfc1c3a3640c9a85d15008b17a829a7d85ebe8f5e6806f79cf9c88c4105b22c",
+    "src/utils/taskTypes.ts": "ac0bddbeb02606452dec7067176518d91c215f99d3ec9eab0721f850059f7f31",
+    "src/utils/ledger.ts": "9c29e1099a9dca8ee05a8d7f9f1ab0dcc62c7bbbffab548556ac1eeb419f2dc1",
+    "src/utils/telemetry.ts": "84498bc07773b7b95b10e62aaa8f13f25e232908e591a62ab57a0b667bc17c25",
+    "src/utils/recommendations.ts": "cfaf70d2d991dae1027acb8828d8fcc73a1794b1ef0e3d8708a89ca8dd803719",
+    "src/utils/ollama.ts": "1c35cf086908b4652807d6b08984ffb99eba122283527e884de23a7374e2e240",
+    "package.json": "7e623290b837ef861dbe2a34e3155c7a674ff25ef60dff3245792d38e361ddcc",
+    "package-lock.json": "d601a891f9e7deeaceffd05dee0d368aea865460c7754df074306a3c7a16a74e",
+    "docs/build-contract/LocAI_v6_8_DECISION_LAB_VISUAL_REFERENCE.png": "8bfaae6c2873b606e12141e874fe514ee94f21546f14cded855b4cf47d967f18",
+    "docs/build-contract/LocAI_v6_8_0_INTELLIGENCE_GOVERNOR_DECISION_LAB_TEST_LAB_BUILD_PLAN_2026-10-07.md": "2b96be840d2e637cc1ae4c184a76eddd51804f0282b7a6c9f829cfd7a542b2a8"
+  }
+}

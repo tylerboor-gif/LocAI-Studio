@@ -1,0 +1,373 @@
+
+══ suite hub-execution — Hub execution / scheduler truth (14 files) ══
+
+━━ tests/hub-execution/502-complete-job.tsx ━━
+Warning: KaTeX doesn't work in quirks mode. Make sure your website has a suitable doctype.
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS hub.complete_502-same — production-callsite+wire-request+production-behavior+production-mount+artifact @ approved runJob → real shared sender → providerExecution fixture transport → checkpoint / automatic recovery → independent production observer with emulated DOM + Runtime II bridge → mounted attempt timeline
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS hub.complete_502-replacement — production-callsite+wire-request+production-behavior+production-mount+artifact @ approved runJob → real shared sender → providerExecution fixture transport → checkpoint / automatic recovery → independent production observer with emulated DOM + Runtime II bridge → mounted attempt timeline
+PASS hub.complete_502-stop-backoff — production-callsite+wire-request+production-behavior+production-mount @ approved runJob → real shared sender → providerExecution fixture transport → checkpoint / automatic recovery → independent production observer with emulated DOM + Runtime II bridge → mounted attempt timeline
+
+Complete-job 502 same-seat and approved replacement · actual sender/hosted adapters, offline wire, production observer with emulated DOM: all production assertions passed. $0 — no provider, no network.
+
+━━ tests/hub-execution/composed-recovery.tsx ━━
+Warning: KaTeX doesn't work in quirks mode. Make sure your website has a suitable doctype.
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS hub.composed_stale-runtime — production-callsite+wire-request+production-behavior+production-mount+artifact @ approved runJob → real shared sender → providerExecution fixture transport → checkpoint / automatic recovery → Runtime II VM bridge → mounted attempt timeline
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS hub.composed_account-failover — production-callsite+wire-request+production-behavior+production-mount @ approved runJob → real shared sender → providerExecution fixture transport → checkpoint / automatic recovery → Runtime II VM bridge → mounted attempt timeline
+PASS hub.no_post_approval_crew_expansion — production-callsite+production-behavior+production-mount @ interrupted approved runJob → mounted BuildCrewPanel → ResumeSheet (approved candidates + Revise crew) → returnJobToPlan → owner plan edit → approvePlanRevision
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS hub.genuine_hold_waiting-authority — production-callsite+production-behavior+production-mount @ real approved runJob catch → bounded per-seat recovery → stable honest hold / typed ledger evidence, no broadening authority
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS hub.genuine_hold_credential-required — production-callsite+production-behavior+production-mount @ real approved runJob catch → bounded per-seat recovery → stable honest hold / typed ledger evidence, no broadening authority
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS hub.genuine_hold_provider-account-config — production-callsite+production-behavior+production-mount @ real approved runJob catch → bounded per-seat recovery → stable honest hold / typed ledger evidence, no broadening authority
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS hub.genuine_hold_invalid-config — production-callsite+production-behavior+production-mount @ real approved runJob catch → bounded per-seat recovery → stable honest hold / typed ledger evidence, no broadening authority
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS hub.genuine_hold_unknown — production-callsite+production-behavior+production-mount @ real approved runJob catch → bounded per-seat recovery → stable honest hold / typed ledger evidence, no broadening authority
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS hub.genuine_hold_transport — production-callsite+production-behavior+production-mount @ real approved runJob catch → bounded per-seat recovery → stable honest hold / typed ledger evidence, no broadening authority
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS hub.genuine_hold_execution-budget — production-callsite+production-behavior+production-mount @ real approved runJob catch → bounded per-seat recovery → stable honest hold / typed ledger evidence, no broadening authority
+PASS hub.owner_stop_never_resumes — production-callsite+production-behavior @ runJob active attempt → stopJobByOwner abort → preserved checkpoint + no automatic dispatch after stop
+PASS hub.execution_mismatch_typed_not_transport — production-callsite+production-behavior @ planApprovalBlockers → hubExecutionContract → resolveExecutionEnvironment miss → typed execution blocker; approved runJob → authority-change guard; no dispatch, no transport classification
+
+Composed Hub recovery · actual sender, mocked transport, deterministic Runtime II VM · $0: all production assertions passed. $0 — no provider, no network.
+
+━━ tests/hub-execution/durable-ownership.ts ━━
+PASS hub.ownership.atomic_epoch_fencing — production-behavior @ production claimController lease authority → same IndexedDB atomic boundary across independent claim attempts
+
+Hub durable execution ownership: all production assertions passed. $0 — no provider, no network.
+
+━━ tests/hub-execution/hosted-shell-export.tsx ━━
+PASS v681c.hub.interactive_web_contract — production-behavior @ executionExport.hubExecutionOutputs
+PASS v681c.hub.scratch_vs_export — wire-request+production-behavior @ runProviderExecution openai-shell → dispatch instructions → paginated scoped retrieval → importFiles
+PASS v681c.hub.exact_outputs_stop_early — wire-request+production-behavior @ walkProviderFilePages early stop for exact-path contracts; undeclared export files ignored
+PASS v681c.hub.no_dirty_runtime_reuse — wire-request+production-behavior @ providerExecution dispatchInFlight → retire → fresh runtime
+PASS v681c.hub.clean_reuse_and_expired_probe — wire-request+production-behavior @ providerExecution runtime-validate GET for clean runtimes
+
+v6.8.1 corrective · Hosted Shell scratch/export boundary, scoped paginated retrieval, no dirty-runtime reuse · fixture transport, $0: all production assertions passed. $0 — no provider, no network.
+
+━━ tests/hub-execution/job-level-live.tsx ━━
+Warning: KaTeX doesn't work in quirks mode. Make sure your website has a suitable doctype.
+PASS recovery.d.closing_review_live_and_stop — production-behavior @ hub beginJobCall/endJobCall → jobActivity → activitySummary + jobActions.stop
+
+v6.6.6.9 final recovery — job-level live activity + Stop truth: all production assertions passed. $0 — no provider, no network.
+
+━━ tests/hub-execution/output-coverage.tsx ━━
+PASS hub.output.native_admission_preserves_approved_requirement — production-callsite+production-behavior+wire-request @ approvePlanRevision freezes task envelope → runJob → real Hub request resolver rejects wallet-sized response before actual sender/fetch
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS hub.recovery.mounted_coverage_uses_dispatch_eligibility — production-callsite+production-behavior+production-mount @ RecoveryCoveragePanel → recoveryCoverageFor → evaluateHubReplacements / exact approved seats, credentials, task capabilities and canonical wallet
+PASS hub.output.truncated_never_complete — production-callsite+production-behavior+artifact+wire-request @ approved runJob → runHubWorkerTurn → actual Kimi Responses adapter (fetch replay, status incomplete / max_output_tokens) → truncated failure class → bounded recovery → no completed artifact/result
+
+Output admission and reachable recovery preflight: all production assertions passed. $0 — no provider, no network.
+
+━━ tests/hub-execution/owner-revision-reconciliation.tsx ━━
+Warning: KaTeX doesn't work in quirks mode. Make sure your website has a suitable doctype.
+PASS hub.owner_revision_reconciliation — production-callsite+production-behavior+production-mount @ planJob → validateHubPlan semantic normalization → planApprovalBlockers → returnJobToPlan → revisePlanWithIntent → planJob single bundle commit → savePlanEdits gate → mounted HubPlanActionRow → approvePlanRevision → runJob dispatch
+PASS hub.owner_fix_plan_reconciliation — production-mount+production-callsite+production-behavior @ actual ApprovalResolverSheet Fix plan click → savePlanEdits canonical local correction → current basis/revision/recovery/approval
+
+v6.7.9.2 owner revision reconciliation gate · planner normalization → atomic revision → approval → dispatch · scripted model replies, $0: all production assertions passed. $0 — no provider, no network.
+
+━━ tests/hub-execution/parallel-attempts.tsx ━━
+Warning: KaTeX doesn't work in quirks mode. Make sure your website has a suitable doctype.
+PASS v6664.a.parallel_live — production-behavior @ src/utils/hub.ts runJob → publishActiveAttempt / jobActivity
+PASS v6664.a.stop_clears_all — production-behavior @ src/utils/hub.ts stopJobByOwner → stopJob → clearActiveAttempt
+PASS v6664.a.queued_not_running — production-behavior @ src/utils/hub.ts resumeTaskWith + taskLiveState
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+An update to PlanFlow inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to PlanFlow inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to PlanFlow inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to PlanFlow inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to Root inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+PASS v6664.a.dag_mount — production-mount @ src/components/HubMissionControlUI.tsx PlanFlow → FlowNode useTaskLiveState
+PASS v6664.a.snapshot_stable — production-behavior @ src/utils/hub.ts jobActivity memo
+
+v6.6.6.4 Gate A — parallel execution truth: all production assertions passed. $0 — no provider, no network.
+
+━━ tests/hub-execution/recovery-bounds.ts ━━
+PASS resume.recovery_durable_history_and_preflight_parity — production-callsite+production-behavior @ actual recoveryCoverageFor / autoResumeDecision share durable attempt and elapsed-bound authority; fake time, no live dispatch
+PASS resume.retry_hint_bounded — production-behavior @ executionResponseError native HTTP Retry-After → shared boundedRecoveryDelay; fake header/time values, no waiting
+
+Shared durable finite recovery bounds — fake elapsed time, real storage/preflight, no network: all production assertions passed. $0 — no provider, no network.
+
+━━ tests/hub-execution/retained-handoff.tsx ━━
+Warning: KaTeX doesn't work in quirks mode. Make sure your website has a suitable doctype.
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+An update to Root inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+PASS v6664.j.cold_mount_populated — production-mount @ src/components/HubWorkspace.tsx seed → composer (cold mount)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+An update to Root inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+PASS v6664.j.keepalive_populated — production-mount @ src/components/HubWorkspace.tsx seed prop change (already mounted)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+An update to Root inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+PASS v6664.k.no_leak_into_next_job — production-mount @ src/components/HubWorkspace.tsx ＋ New job after a seeded draft
+An update to HubWorkspace inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+An update to Root inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+An update to Root inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+PASS v6664.o.standalone_survives_remount — production-mount @ src/utils/hub.ts isStandaloneJob / outputAuthorityFor across remount
+
+v6.6.6.4 Gates J/K/O — retained contracts: all production assertions passed. $0 — no provider, no network.
+
+━━ tests/hub-execution/structured-protocol-boundary.tsx ━━
+Warning: KaTeX doesn't work in quirks mode. Make sure your website has a suitable doctype.
+PASS lanea.normalize.matrix — production-behavior @ hubStructuredProtocol.normalizeStructuredJson — shared by planner, verifier, reviewer and closing review
+PASS lanea.binding.host_order — production-behavior @ artifactAcceptance.bindBlindScripts / hostScriptCriteria
+PASS lanea.binding.frozen_order_contract — production-behavior @ artifactAcceptance.verifierOrderContract → bindBlindScripts(order)
+PASS lanea.failure_b_fenced_verifier_reaches_approvable — production-callsite+wire-request+production-behavior @ planJob → actual Gemini sender → verifier reply fenced + trailing prose → shared boundary → host binding → planned
+PASS lanea.repair_is_its_own_canonical_spend — production-callsite+wire-request+production-behavior @ planJob one bounded repair per stage → runHubWorkerTurn operation → broker EconomicRequest.stage → recordLedger operation/parentOperation
+PASS lanea.failed_repair_no_partial_commit_and_diagnostics — production-callsite+production-behavior @ planJob verifier repair rejected → failPlanning → draft with planFailure; exportHubDiagnostics planning.protocolTurns
+PASS lanea.mounted_retry_planning — production-mount+production-callsite+production-behavior @ HubWorkspace → PlanFailurePanel [data-retry-planning] click → planJob on the same job
+PASS lanea.mounted_retry_revision — production-mount+production-callsite+production-behavior @ revisePlanWithIntent failure → preserved revisionInstruction → mounted Retry revision → same revision transaction
+PASS lanea.non_retryable_is_truthful — production-mount+production-behavior @ PlanFailurePanel retryable=false → no button, stated reason
+
+v6.8 Lane A · Hub structured-protocol boundary, host-owned verifier identity, bounded repair, mounted Retry · provider-shaped transport, $0: all production assertions passed. $0 — no provider, no network.
+
+━━ tests/hub-execution/typed-estimates.tsx ━━
+Warning: KaTeX doesn't work in quirks mode. Make sure your website has a suitable doctype.
+PASS v6668.est.audio_partial_not_rate_unknown — production-behavior @ hub.refreshEstimate → jobEstimateDetail → hubCost.estimateTaskTyped
+PASS v6668.est.exact_and_unknown_rate — production-behavior @ hub.jobEstimateDetail / jobEstimateLabel
+PASS v6668.est.empirical_range — production-behavior @ hub.observedTaskCostRange (≥5 comparable local tasks) → estimateLabel
+
+v6.6.6.8 EST-01/02 — typed, evidence-backed Hub estimates: all production assertions passed. $0 — no provider, no network.
+
+━━ tests/hub-execution/v6821-contained-large-build.ts ━━
+Actual locally resolved dependency tree: 14691 files. This proves local build access only, never Hosted Shell quota exemption.
+PASS v6821.large_build.permissioned_contained_vite_alternative — production-callsite+wire-request+production-behavior+artifact @ Hub scheduler → staged contained source → approved offline profile → REAL Vite/Three build using installed npm dependencies → candidate ZIP; provider responses replayed
+integration: 10/10 completed with fresh workspaces. Regression robustness only; no real-world probability estimate.
+PASS v6821.integration.ten_diversified_fresh_workspaces — production-callsite+wire-request+production-behavior+artifact @ 10 diversified contained production Hub runs per workflow; native provider edges replayed; real required profile, immutable source, packaging, reload and owner acceptance
+self-build: 10/10 completed with fresh workspaces. Regression robustness only; no real-world probability estimate.
+PASS v6821.self-build.ten_diversified_fresh_workspaces — production-callsite+wire-request+production-behavior+artifact @ 10 diversified contained production Hub runs per workflow; native provider edges replayed; real required profile, immutable source, packaging, reload and owner acceptance
+
+v6.8.2.1 corrective · real contained npm build and 20 diversified Hub workflow rehearsals · $0: all production assertions passed. $0 — no provider, no network.
+
+━━ tests/hub-execution/v6821-contained-profile.ts ━━
+check-version: 6.8.2.2 ✓
+vite v8.2.2 building client environment for production...
+transforming...
+✓ 619 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                                                 2.50 kB │ gzip:     0.86 kB
+dist/assets/KaTeX_Size3-Regular-CTq5MqoE.woff                   4.42 kB
+dist/assets/KaTeX_Size4-Regular-Dl5lxZxV.woff2                  4.92 kB
+dist/assets/KaTeX_Size2-Regular-Dy4dx90m.woff2                  5.20 kB
+dist/assets/KaTeX_Size1-Regular-mCD8mA8B.woff2                  5.46 kB
+dist/assets/KaTeX_Size4-Regular-BF-4gkZK.woff                   5.98 kB
+dist/assets/KaTeX_Size2-Regular-oD1tc_U0.woff                   6.18 kB
+dist/assets/KaTeX_Size1-Regular-C195tn64.woff                   6.49 kB
+dist/assets/KaTeX_Caligraphic-Regular-Di6jR-x-.woff2            6.90 kB
+dist/assets/KaTeX_Caligraphic-Bold-Dq_IR9rO.woff2               6.91 kB
+dist/assets/KaTeX_Size3-Regular-DgpXs0kz.ttf                    7.58 kB
+dist/assets/KaTeX_Caligraphic-Regular-CTRA-rTL.woff             7.65 kB
+dist/assets/KaTeX_Caligraphic-Bold-BEiXGLvX.woff                7.71 kB
+dist/assets/KaTeX_Script-Regular-D3wIWfF6.woff2                 9.64 kB
+dist/assets/KaTeX_SansSerif-Regular-DDBCnlJ7.woff2             10.34 kB
+dist/assets/KaTeX_Size4-Regular-DWFBv043.ttf                   10.36 kB
+dist/assets/KaTeX_Script-Regular-D5yQViql.woff                 10.58 kB
+dist/assets/KaTeX_Fraktur-Regular-CTYiF6lA.woff2               11.31 kB
+dist/assets/KaTeX_Fraktur-Bold-CL6g_b3V.woff2                  11.34 kB
+dist/assets/KaTeX_Size2-Regular-B7gKUWhC.ttf                   11.50 kB
+dist/assets/KaTeX_SansSerif-Italic-C3H0VqGB.woff2              12.02 kB
+dist/assets/KaTeX_SansSerif-Bold-D1sUS0GD.woff2                12.21 kB
+dist/assets/KaTeX_Size1-Regular-Dbsnue_I.ttf                   12.22 kB
+dist/assets/KaTeX_SansSerif-Regular-CS6fqUqJ.woff              12.31 kB
+dist/assets/KaTeX_Caligraphic-Regular-wX97UBjC.ttf             12.34 kB
+dist/assets/KaTeX_Caligraphic-Bold-ATXxdsX0.ttf                12.36 kB
+dist/assets/KaTeX_Fraktur-Regular-Dxdc4cR9.woff                13.20 kB
+dist/assets/KaTeX_Fraktur-Bold-BsDP51OF.woff                   13.29 kB
+dist/assets/KaTeX_Typewriter-Regular-CO6r4hn1.woff2            13.56 kB
+dist/assets/KaTeX_SansSerif-Italic-DN2j7dab.woff               14.11 kB
+dist/assets/KaTeX_SansSerif-Bold-DbIhKOiC.woff                 14.40 kB
+dist/assets/KaTeX_Typewriter-Regular-C0xS9mPB.woff             16.02 kB
+dist/assets/KaTeX_Math-BoldItalic-CZnvNsCZ.woff2               16.40 kB
+dist/assets/KaTeX_Math-Italic-t53AETM-.woff2                   16.44 kB
+dist/assets/KaTeX_Script-Regular-C5JkGWo-.ttf                  16.64 kB
+dist/assets/KaTeX_Main-BoldItalic-DxDJ3AOS.woff2               16.78 kB
+dist/assets/KaTeX_Main-Italic-NWA7e6Wa.woff2                   16.98 kB
+dist/assets/KaTeX_Math-BoldItalic-iY-2wyZ7.woff                18.66 kB
+dist/assets/KaTeX_Math-Italic-DA0__PXp.woff                    18.74 kB
+dist/assets/KaTeX_Main-BoldItalic-SpSLRI95.woff                19.41 kB
+dist/assets/KaTeX_SansSerif-Regular-BNo7hRIc.ttf               19.43 kB
+dist/assets/KaTeX_Fraktur-Regular-CB_wures.ttf                 19.57 kB
+dist/assets/KaTeX_Fraktur-Bold-BdnERNNW.ttf                    19.58 kB
+dist/assets/KaTeX_Main-Italic-BMLOBm91.woff                    19.67 kB
+dist/assets/KaTeX_SansSerif-Italic-YYjJ1zSn.ttf                22.36 kB
+dist/assets/KaTeX_SansSerif-Bold-CFMepnvq.ttf                  24.50 kB
+dist/assets/KaTeX_Main-Bold-Cx986IdX.woff2                     25.32 kB
+dist/assets/KaTeX_Main-Regular-B22Nviop.woff2                  26.27 kB
+dist/assets/KaTeX_Typewriter-Regular-D3Ib7_Hf.ttf              27.55 kB
+dist/assets/KaTeX_AMS-Regular-BQhdFMY1.woff2                   28.07 kB
+dist/assets/KaTeX_Main-Bold-Jm3AIy58.woff                      29.91 kB
+dist/assets/KaTeX_Main-Regular-Dr94JaBh.woff                   30.77 kB
+dist/assets/KaTeX_Math-BoldItalic-B3XSjfu4.ttf                 31.19 kB
+dist/assets/KaTeX_Math-Italic-flOr_0UB.ttf                     31.30 kB
+dist/assets/KaTeX_Main-BoldItalic-DzxPMmG6.ttf                 32.96 kB
+dist/assets/KaTeX_AMS-Regular-DMm9YOAa.woff                    33.51 kB
+dist/assets/KaTeX_Main-Italic-3WenGoN9.ttf                     33.58 kB
+dist/assets/KaTeX_Main-Bold-waoOVXN0.ttf                       51.33 kB
+dist/assets/KaTeX_Main-Regular-ypZvNtVU.ttf                    53.58 kB
+dist/assets/KaTeX_AMS-Regular-DRggAlZN.ttf                     63.63 kB
+dist/assets/pdf.worker-9aISQa3R.mjs                         1,906.30 kB
+dist/assets/ort-wasm-simd-threaded.asyncify-CxOG5pUO.wasm  26,861.77 kB │ gzip: 6,762.79 kB
+dist/assets/index-Duy1JEQQ.css                                425.87 kB │ gzip:    77.25 kB
+dist/assets/jsx-runtime-DREnUpxT.js                             0.43 kB │ gzip:     0.30 kB
+dist/assets/sourceCapture-TrAlaHst.js                           0.66 kB │ gzip:     0.44 kB
+dist/assets/jobFiles-DtBCxdMF.js                                1.05 kB │ gzip:     0.60 kB
+dist/assets/rolldown-runtime-Dd_uD5pT.js                        1.10 kB │ gzip:     0.62 kB
+dist/assets/preload-helper-Czpn1I53.js                          1.19 kB │ gzip:     0.67 kB
+dist/assets/hubReconcile-DTOgJTAE.js                            1.81 kB │ gzip:     0.87 kB
+dist/assets/executionFiles-BWw0sUUy.js                          2.54 kB │ gzip:     1.24 kB
+dist/assets/hubPreflight-DXk0g-PA.js                            3.60 kB │ gzip:     1.63 kB
+dist/assets/idb-BWQXvz1-.js                                     4.45 kB │ gzip:     1.68 kB
+dist/assets/types-CnvL1vV6.js                                   4.73 kB │ gzip:     1.97 kB
+dist/assets/telemetry-Az6osDV1.js                               4.96 kB │ gzip:     1.97 kB
+dist/assets/TipsSlot-D1RHirQZ.js                                5.68 kB │ gzip:     2.17 kB
+dist/assets/ollama-EY3FtmS7.js                                  7.11 kB │ gzip:     2.96 kB
+dist/assets/react-BatatxyT.js                                   7.53 kB │ gzip:     2.88 kB
+dist/assets/AboutLocai-Dfc_D__L.js                              9.19 kB │ gzip:     3.37 kB
+dist/assets/planClaims-C2p3Gh7t.js                             11.97 kB │ gzip:     4.45 kB
+dist/assets/buildCrew-Bf_ieprI.js                              20.80 kB │ gzip:     7.28 kB
+dist/assets/GovernorPreferences-DyocLyCP.js                    32.22 kB │ gzip:    11.01 kB
+dist/assets/TestBench-CCQ5K_jP.js                              33.76 kB │ gzip:    10.29 kB
+dist/assets/TestLab-CaZqTBRS.js                                40.01 kB │ gzip:    13.26 kB
+dist/assets/taiScene-Cy3G-942.js                               41.28 kB │ gzip:    12.37 kB
+dist/assets/report-BNSfNC1z.js                                 42.78 kB │ gzip:    11.92 kB
+dist/assets/projectStore-CeWLlmnK.js                           48.49 kB │ gzip:    17.70 kB
+dist/assets/DecisionLab-tMENi8Kn.js                            50.74 kB │ gzip:    15.02 kB
+dist/assets/docx-preview-CALcaSxl.js                          171.14 kB │ gzip:    48.99 kB
+dist/assets/pdf-pMt8Yr-h.js                                   449.41 kB │ gzip:   133.86 kB
+dist/assets/Releases-CQHwGVDA.js                              529.24 kB │ gzip:   176.07 kB
+dist/assets/roundtable-BEDacfZl.js                            560.42 kB │ gzip:   178.89 kB
+dist/assets/transformers.web-m5AyD9Yt.js                      578.13 kB │ gzip:   165.00 kB
+dist/assets/index-7DELVxa8.js                               9,534.46 kB │ gzip: 2,433.64 kB
+
+[33m[INEFFECTIVE_DYNAMIC_IMPORT] [0msrc/utils/hubSeed.ts is dynamically imported by src/utils/hub.ts but also statically imported by src/App.tsx, src/components/HubWorkspace.tsx, src/components/MemoryManager.tsx, dynamic import will not move module into another chunk.
+
+[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+[33m[INEFFECTIVE_DYNAMIC_IMPORT] [0msrc/utils/bench/receipts.ts is dynamically imported by src/App.tsx but also statically imported by src/components/HubWorkspace.tsx, src/utils/bench/index.ts, src/utils/hub.ts, dynamic import will not move module into another chunk.
+
+[33m[INEFFECTIVE_DYNAMIC_IMPORT] [0msrc/utils/hubDiagnostics.ts is dynamically imported by src/utils/hub.ts but also statically imported by src/components/HubWorkspace.tsx, src/utils/hubUiHelpers.ts, dynamic import will not move module into another chunk.
+
+[33m[INEFFECTIVE_DYNAMIC_IMPORT] [0msrc/utils/hubRepair.ts is dynamically imported by src/utils/hub.ts but also statically imported by src/components/HubWorkspace.tsx, dynamic import will not move module into another chunk.
+
+[33m[INEFFECTIVE_DYNAMIC_IMPORT] [0msrc/utils/hubRecovery.ts is dynamically imported by src/utils/hub.ts but also statically imported by src/components/RoundtableWorkspace.tsx, src/utils/hubReconcile.ts, dynamic import will not move module into another chunk.
+
+✓ built in 2.93s
+
+{"sourceFingerprint":"b3dea22b44ff4ceb920999b6083258d855d71daf8132f3f5266616ca8657a272","stagedFiles":2523,"profile":"build","passed":true,"originalSourceUnchanged":true,"networkPolicy":"offline","providerCompatibility":"UNKNOWN","version":"6.8.2.2"}
+PASS v6821.large_build.full_locai_offline_contained_profile — production-callsite+production-behavior+artifact (downgraded: static check) @ exact corrected LocAI source → production immutable staging → approved required build → real tsc/Vite/app-env wrapper with installed ancestor npm tree; original identity preserved
+
+v6.8.2.1 corrective · full LocAI contained source build, literal wrapper authority and immutable original · $0: all production assertions passed (1 behavioural label downgraded to static/helper evidence). $0 — no provider, no network.
+
+Bench suites: all 14 files in 1 suites passed.

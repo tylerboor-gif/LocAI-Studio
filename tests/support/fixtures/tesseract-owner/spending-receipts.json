@@ -1,0 +1,15 @@
+{
+  "receiptSource": "LocAI host ledger (not accessible through exposed tools)",
+  "receipts": [],
+  "receiptStatus": "unavailable; no receipts retrieved",
+  "implementationSpendUsd": null,
+  "applicationRuntimeCapabilityCalls": [],
+  "repairEvidence": {
+    "artifactRevision": "art_mv1fxkjk_onlv5",
+    "scope": "manual review of six authorized files and targeted evidence patches only",
+    "nativeCheckReceipts": [],
+    "nativeRecheckStatus": "not run; checker and parser tools unavailable",
+    "spendingReceiptStatus": "host-issued implementation and repair receipts unavailable; append from host ledger when accessible"
+  },
+  "note": "The application requests no model, search, file or state capabilities and contains no network calls. Empty receipts do not assert zero implementation cost. Preserve host-issued spending receipts alongside this evidence when available."
+}

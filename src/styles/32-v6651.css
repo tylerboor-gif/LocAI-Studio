@@ -1,0 +1,135 @@
+/* ── v6.6.5.1 §2 — RESTORE THE DESIGN LADDER ────────────────────────────────
+   backdrop → structural glass → interactive glass → selected/active.
+
+   The v6.6.5 Interact controls sat at one level of transparency against a
+   patterned backdrop, so an enabled control could read as disabled. Everything
+   here raises FOREGROUND contrast and gives selection a real fill, border and
+   shadow, using existing theme tokens rather than new opaque components. No
+   blend modes over content; no change to the global backdrop. */
+
+/* ── §3 — sibling conversations in the rail ─────────────────────────────── */
+.nav-siblings {
+  display: flex; flex-direction: column; gap: 1px;
+  margin: 1px 0 6px 14px; padding-left: 8px;
+  border-left: 1px solid var(--border, #2a2e37);
+  min-width: 0;
+}
+.nav-sibling {
+  display: flex; align-items: center; gap: 2px;
+  border-radius: 7px; padding: 1px 4px 1px 2px; min-width: 0;
+  background: transparent; border: 1px solid transparent;
+}
+.nav-sibling-title {
+  display: flex; align-items: center; gap: 6px; flex: 1 1 auto; min-width: 0;
+  background: none; border: none; cursor: pointer; text-align: left;
+  /* Interactive text sits at full body contrast, never the dim token: a
+     conversation you can click must not look like a disabled label. */
+  color: var(--text); font-size: 12.5px; padding: 4px 2px;
+}
+.nav-sibling-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.nav-sibling-dot { opacity: .75; flex-shrink: 0; font-size: 11px; }
+.nav-sibling:hover { background: var(--bg2); }
+/* Selected state is obvious through fill + border + weight together, not by
+   opacity alone — one signal is what made the old pills ambiguous. */
+.nav-sibling.active {
+  background: var(--accent-bg, rgba(109, 40, 217, .16));
+  border-color: var(--accent, #6d28d9);
+  box-shadow: inset 2px 0 0 var(--accent, #6d28d9);
+}
+.nav-sibling.active .nav-sibling-title { color: var(--accent-text, var(--text)); font-weight: 600; }
+.nav-sibling input {
+  flex: 1 1 auto; min-width: 0; width: 100%;
+  background: var(--bg2); color: var(--text);
+  border: 1px solid var(--accent, #6d28d9); border-radius: 5px;
+  font-size: 12.5px; padding: 3px 5px;
+}
+.nav-sibling-actions { display: inline-flex; gap: 0; opacity: 0; transition: opacity .12s ease; }
+.nav-sibling-actions button {
+  background: none; border: none; cursor: pointer; padding: 2px 3px;
+  color: var(--text-dimmer); font-size: 11px; border-radius: 4px;
+}
+.nav-sibling-actions button:hover { color: var(--text); background: var(--bg3); }
+.nav-sibling:hover .nav-sibling-actions,
+.nav-sibling:focus-within .nav-sibling-actions { opacity: 1; }
+
+/* ── §5 — `+ New Chat` as a PROSPECTIVE sibling ─────────────────────────── */
+.nav-sibling-new {
+  border: 1px dashed var(--border, #3a3f4a);
+  color: var(--text-dimmer);
+  cursor: pointer; text-align: left;
+  /* Present but retracted at rest. It is never display:none, so it stays in
+     the tab order for keyboard users who cannot hover. */
+  max-height: 0; opacity: 0; padding-top: 0; padding-bottom: 0;
+  overflow: hidden; transition: max-height .14s ease, opacity .14s ease, padding .14s ease;
+}
+.nav-siblings:hover .nav-sibling-new,
+.nav-siblings:focus-within .nav-sibling-new,
+.nav-sibling-new:focus-visible {
+  max-height: 34px; opacity: 1; padding-top: 3px; padding-bottom: 3px;
+}
+.nav-sibling-new:hover { color: var(--text); border-color: var(--accent, #6d28d9); }
+
+/* Touch and non-hover environments have no reveal to trigger, so it stays out.
+   Same for reduced motion, which gets the affordance without the animation. */
+@media (hover: none), (pointer: coarse) {
+  .nav-sibling-new { max-height: 34px; opacity: 1; padding-top: 3px; padding-bottom: 3px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nav-sibling-new { transition: none; max-height: 34px; opacity: .85; padding-top: 3px; padding-bottom: 3px; }
+}
+
+/* ── §6 — the Chat/Coding control is a real segmented control ───────────── */
+.conv-mode-row {
+  background: var(--bg2);
+  border-color: var(--border, #3a3f4a);
+  padding: 3px;
+}
+.conv-mode-btn {
+  /* Inactive must stay READABLE and obviously clickable. The previous
+     `--text-dimmer` on glass was the control that looked disabled. */
+  color: var(--text);
+  opacity: .72;
+  font-weight: 500;
+  transition: background .12s ease, color .12s ease, opacity .12s ease;
+}
+.conv-mode-btn:hover { opacity: 1; background: var(--bg3); }
+.conv-mode-btn.on {
+  opacity: 1;
+  background: var(--accent-bg, rgba(109, 40, 217, .18));
+  color: var(--accent-text, var(--text));
+  font-weight: 650;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .28), inset 0 0 0 1px var(--accent, #6d28d9);
+}
+.conv-mode-btn:focus-visible { outline: 2px solid var(--accent, #6d28d9); outline-offset: 1px; }
+
+/* ── §8/§9 — selectable source chips ────────────────────────────────────── */
+.src-chips { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
+.src-chip {
+  display: inline-flex; align-items: center; gap: 5px; min-width: 0; max-width: 100%;
+  border: 1px solid var(--border, #3a3f4a); border-radius: 999px;
+  background: var(--bg2);
+  color: var(--text); font-size: 11.5px; padding: 3px 9px; cursor: pointer;
+  transition: background .12s ease, border-color .12s ease;
+}
+.src-chip:hover { border-color: var(--accent, #6d28d9); }
+.src-chip .src-chip-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.src-chip .src-chip-mark { opacity: .55; font-size: 10px; }
+.src-chip.on {
+  background: var(--accent-bg, rgba(109, 40, 217, .18));
+  border-color: var(--accent, #6d28d9);
+  font-weight: 600;
+}
+.src-chip.on .src-chip-mark { opacity: 1; }
+.src-chip:focus-visible { outline: 2px solid var(--accent, #6d28d9); outline-offset: 1px; }
+.src-chip-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+/* ── §12 — ticket cost / evidence preview ───────────────────────────────── */
+.ticket-estimate {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+  border: 1px solid var(--border, #3a3f4a); border-radius: 8px;
+  background: var(--bg2);
+  padding: 6px 9px; font-size: 11.5px; color: var(--text);
+}
+.ticket-estimate strong { font-weight: 650; }
+.ticket-estimate .est-sep { opacity: .45; }
+.ticket-estimate .est-warn { color: var(--warn, #d98634); }

@@ -1,0 +1,38 @@
+
+══ suite mounted-ui — Mounted UI behavior (2 files) ══
+
+━━ tests/mounted-ui/decision-lab.tsx ━━
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS v680.lab.mounted_preview_run_grade_reload — production-mount @ DecisionLab actual case selection → preview → approve → production Luna adapter → local grade → reload
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS v680.lab.mounted_inspector_filters_clone — production-mount @ DecisionLab case inspector / filters / synthetic clone
+PASS v680.lab.route_style_contract — source-static @ nav / App / CSS source composition (not owner visual acceptance)
+
+v6.8.0 Decision Lab mounted owner flow / composition: all production assertions passed. $0 — no provider, no network.
+
+━━ tests/mounted-ui/test-lab.tsx ━━
+Warning: KaTeX doesn't work in quirks mode. Make sure your website has a suitable doctype.
+PASS v680.lab.slash_registry — production-behavior @ shared command parser and real nav-derived provider destinations
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS v680.lab.real_destination_prefill_no_send — production-mount @ TestLab Open destination → production navigation dispatcher → mounted Generate/Project/Roundtable
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS v680.lab.keepalive_existing_draft — production-mount @ actual Project and Roundtable navigation props preserve current unsent draft and append explicitly
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS v680.lab.owner_tested_plan_archive_reload — production-mount @ actual lifecycle buttons → strict existing IDB → reload; no production promotion
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS v680.lab.keyboard_menu_flip — production-mount @ actual slash menu keyboard escape/tab and measured viewport placement
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS v680.lab.corrupt_record_preserved_retry — production-mount @ strict experiment storage failure does not publish lifecycle/navigation or overwrite corrupt data
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS v681.lab.test_plans — production-mount @ mounted New/Save Test Plan controls → canonical local storage → remount, experiment lifecycle untouched
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS v681.lab.radial_destinations — production-behavior @ real Generate route/roster capability projection + mounted two-layer source prefill controls (no send)
+
+mounted-ui: all production assertions passed. $0 — no provider, no network.
+
+Bench suites: all 2 files in 1 suites passed.

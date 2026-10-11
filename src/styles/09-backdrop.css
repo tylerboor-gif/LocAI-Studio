@@ -1,0 +1,270 @@
+/* ══════════════════════════════════════════════════════════════════════════
+   v4.10.2 — THE APP BACKDROP
+   One fixed layer behind everything, carrying the app's background colour, a
+   drifting aurora, and a cursor light that is continuous across the topbar,
+   the sidebar, the rail and the canvas.
+
+   Why it had to become the background rather than sit behind it: `.sidebar`
+   and `.main-content` both painted opaque `var(--bg)` across the entire
+   shell, so a layer placed underneath them was invisible by construction.
+   Those two now inherit from here instead.
+
+   Everything animated is transform or gradient position. No blur is animated
+   and no `backdrop-filter` is introduced — that budget stays spent on the two
+   composers, per the performance rules in LocAI_ARCHITECTURE.md.
+   ────────────────────────────────────────────────────────────────────────── */
+
+.app-backdrop {
+  position: fixed;
+  inset: 0;
+  /* z-index: -1, NOT 0 with the children lifted to 1.
+     Lifting `.app-shell > *` to z-index:1 would give the topbar, sidebar,
+     main-content and rail each a NEW STACKING CONTEXT, which quietly re-homes
+     every `position: fixed` overlay inside them — the settings rail
+     (.srail-zone, z-index 60), the floating command bar, popovers. They would
+     still position against the viewport but could no longer stack against
+     anything outside their new parent context. A negative z-index instead
+     paints below all in-flow content and above `.app-shell`'s own background
+     (it has none), so NOTHING else in the app needs to change and no existing
+     overlay ordering is touched. */
+  z-index: -1;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+/* The two surfaces that used to paint over everything. They keep their
+   borders and layout; only the fill moves to the backdrop. */
+.sidebar { background: transparent; }
+.main-content { background: transparent; }
+
+/* ── base ─────────────────────────────────────────────────────────────────
+   The app background colour plus a per-space wash. --bd-tint is chromatic and
+   deliberately NOT --space-tint: xAI's and Compare's space tints are grey
+   (#9ca3af, #8b8f98) because the honeycomb wants them neutral, and a grey
+   wash is exactly the invisible result this build exists to fix. */
+.app-backdrop-base {
+  position: absolute; inset: 0;
+  background:
+    radial-gradient(120% 90% at 12% 0%,
+      color-mix(in srgb, var(--bd-tint) calc(var(--bd-strength) * 0.85), transparent),
+      transparent 62%),
+    radial-gradient(110% 85% at 100% 100%,
+      color-mix(in srgb, var(--bd-tint) calc(var(--bd-strength) * 0.55), transparent),
+      transparent 60%),
+    var(--bg);
+}
+
+/* ── aurora ───────────────────────────────────────────────────────────────
+   Two counter-drifting layers on co-prime durations (43s / 67s) so the
+   pattern never lines up with itself. */
+.app-backdrop-aurora { position: absolute; inset: 0; }
+.app-backdrop-aurora i {
+  position: absolute; inset: -35%;
+  display: block;
+  background:
+    radial-gradient(38% 34% at 28% 32%,
+      color-mix(in srgb, var(--bd-a1) var(--bd-strength), transparent), transparent 70%),
+    radial-gradient(34% 30% at 74% 62%,
+      color-mix(in srgb, var(--bd-a2) calc(var(--bd-strength) * 0.85), transparent), transparent 70%),
+    radial-gradient(30% 28% at 52% 90%,
+      color-mix(in srgb, var(--bd-a3) calc(var(--bd-strength) * 0.7), transparent), transparent 72%);
+  animation: bdDrift 43s ease-in-out infinite alternate;
+  will-change: transform;
+}
+.app-backdrop-aurora i:nth-child(2) {
+  animation-duration: 67s;
+  animation-direction: alternate-reverse;
+  opacity: 0.8;
+}
+@keyframes bdDrift {
+  from { transform: translate3d(-5%, -3%, 0) scale(1); }
+  to   { transform: translate3d(6%, 4%, 0) scale(1.14); }
+}
+
+/* ── cursor ───────────────────────────────────────────────────────────────
+   Fixed, so --wl-mx/--wl-my (viewport coordinates, written once on :root by
+   App.tsx for the honeycomb) can be used directly. No scroll maths, no
+   container to clip against, and one pointer listener in the whole app.
+
+   The fallback position is off-screen: until the pointer has moved the light
+   should not exist, and App.tsx deliberately does not write these under
+   reduced motion. */
+.app-backdrop-cursor {
+  position: absolute; inset: 0;
+  background: radial-gradient(760px circle at var(--wl-mx, -9999px) var(--wl-my, -9999px),
+    color-mix(in srgb, var(--bd-cursor) var(--bd-cursor-strength), transparent),
+    transparent 66%);
+}
+
+/* ── strength, per theme ──────────────────────────────────────────────────
+   Light mode needs MORE colour, not less: a tint at 12% over near-white is
+   invisible, which is what went wrong with the Gallery sheen. These are
+   deliberately strong — Ty asked for it to be obvious first and dialled back
+   after, rather than another round of "technically present, cannot see it". */
+.app-shell {
+  --bd-tint: #5E6AD2;
+  --bd-a1: #5E6AD2;
+  --bd-a2: #10a37f;
+  --bd-a3: #ff6b5e;
+  --bd-cursor: #5E6AD2;
+  --bd-strength: 26%;
+  --bd-cursor-strength: 20%;
+}
+@media (prefers-color-scheme: dark) {
+  .app-shell {
+    --bd-strength: 30%;
+    --bd-cursor-strength: 24%;
+  }
+}
+
+/* ── per-space palettes ───────────────────────────────────────────────────
+   Chromatic, and matched to each provider's own accent so switching spaces is
+   felt rather than announced. */
+.app-shell[data-space="xai"]    { --bd-tint: #5E6AD2; --bd-cursor: #5E6AD2; --bd-a1: #5E6AD2; --bd-a2: #6366f1; --bd-a3: #8b5cf6; }
+.app-shell[data-space="gpt"]    { --bd-tint: #10a37f; --bd-cursor: #10a37f; --bd-a1: #10a37f; --bd-a2: #0891b2; --bd-a3: #14b8a6; }
+.app-shell[data-space="gemini"] { --bd-tint: #4285f4; --bd-cursor: #4285f4; --bd-a1: #4285f4; --bd-a2: #6366f1; --bd-a3: #22d3ee; }
+.app-shell[data-space="kimi"]   { --bd-tint: #ff6b5e; --bd-cursor: #ff6b5e; --bd-a1: #ff6b5e; --bd-a2: #f59e0b; --bd-a3: #ef4444; }
+/* v5.1.1 — Claude had NO row here, so the space fell through to the default
+   palette and wore another space's colour. A deeper, warmer clay than the tab
+   tint (#d97757): atmosphere should support the chip, not repeat it, and the
+   ramp runs clay -> amber -> rose so it separates from Kimi's coral-to-red at
+   a glance. */
+.app-shell[data-space="claude"] { --bd-tint: #c2603a; --bd-cursor: #c2603a; --bd-a1: #c2603a; --bd-a2: #e0894f; --bd-a3: #a34a5e; }
+.app-shell[data-space="forge"]  { --bd-tint: #f59e0b; --bd-cursor: #f59e0b; --bd-a1: #f59e0b; --bd-a2: #f97316; --bd-a3: #ef4444; }
+.app-shell[data-space="comfy"]  { --bd-tint: #a855f7; --bd-cursor: #a855f7; --bd-a1: #a855f7; --bd-a2: #8b5cf6; --bd-a3: #d946ef; }
+
+/* Compare is multi-provider by definition, so it gets every provider's colour
+   at once rather than one of them: xAI indigo, GPT teal, Gemini blue and Kimi
+   coral, drifting past each other. The base wash stays neutral-cool so the
+   four aurora colours read as themselves instead of tinting one way. */
+.app-shell[data-space="compare"],
+.app-shell[data-space="hub"],
+.app-shell[data-space="projects"] {
+  --bd-tint: #6366f1;
+  --bd-cursor: #8b5cf6;
+  --bd-strength: 28%;
+}
+@media (prefers-color-scheme: dark) {
+  .app-shell[data-space="compare"], .app-shell[data-space="hub"], .app-shell[data-space="projects"] { --bd-strength: 32%; }
+}
+.app-shell[data-space="compare"] .app-backdrop-aurora i,
+.app-shell[data-space="hub"] .app-backdrop-aurora i,
+.app-shell[data-space="projects"] .app-backdrop-aurora i {
+  background:
+    radial-gradient(32% 30% at 22% 28%,
+      color-mix(in srgb, #5E6AD2 var(--bd-strength), transparent), transparent 68%),
+    radial-gradient(30% 28% at 72% 26%,
+      color-mix(in srgb, #10a37f var(--bd-strength), transparent), transparent 68%),
+    radial-gradient(30% 30% at 30% 78%,
+      color-mix(in srgb, #4285f4 var(--bd-strength), transparent), transparent 68%),
+    radial-gradient(28% 26% at 80% 76%,
+      color-mix(in srgb, #ff6b5e calc(var(--bd-strength) * 0.9), transparent), transparent 70%),
+    /* v5.1.3 — Claude's clay, the fifth provider in a space whose whole point is
+       carrying every provider's colour at once. Placed centre-low, between
+       Gemini's blue and Kimi's coral, and held slightly back so five wells read
+       as depth rather than as a fruit salad. */
+    /* v5.1.4 — was at 54% 88%, i.e. centre-BOTTOM, which is exactly where the
+       floating composer sits. The well rendered correctly and was covered by a
+       pane every time. Moved to centre, in the gap between the four corner
+       wells, where there is nothing on top of it. */
+    radial-gradient(28% 26% at 50% 52%,
+      color-mix(in srgb, #a8482a var(--bd-strength), transparent), transparent 68%);
+}
+
+/* ── motion ──────────────────────────────────────────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  .app-backdrop-aurora i { animation: none; }
+  /* App.tsx does not write --wl-mx/--wl-my under reduced motion, so the
+     fallback already parks this off-screen; hidden explicitly so a stale
+     value from before the preference changed cannot linger. */
+  .app-backdrop-cursor { display: none; }
+}
+
+/* ── letting the backdrop through ─────────────────────────────────────────
+   v4.10.2. Ty's note: an older build had "a tinted bloom that spilled over the
+   panes", lost when the honeycomb arrived. Panes were fully opaque, so the
+   backdrop could only ever show in the gaps between them — and on a generate
+   tab there is very little gap.
+
+   The compromise is deliberate and small: surfaces that HOLD TEXT stay
+   essentially opaque (a 6–8% wash under body copy is imperceptible for
+   contrast but plenty for the bloom to register), and nothing gains a
+   `backdrop-filter`. This is "let the light land on the panes", not
+   "make everything glass" — see the coverage note in LocAI_ARCHITECTURE.md
+   for where a real glass redesign would have to start. */
+.card {
+  background: color-mix(in srgb, var(--bg2) 92%, transparent);
+}
+.right-panel {
+  background: color-mix(in srgb, var(--bg) 86%, transparent);
+}
+/* The rail is an overlay that slides over content, so it stays denser than the
+   panes — but no longer fully sealed. */
+.srail {
+  background: color-mix(in srgb, rgba(9,9,12,.97) 94%, transparent);
+}
+
+/* ── v5.0 · THE LIGHT LAYER IS GONE, AND THAT IS THE FIX ──────────────────
+
+   `.app-backdrop-light` lived here: a full-viewport `mix-blend-mode:
+   soft-light` layer added in v4.10.3 so ambient colour could reach opaque
+   panes, which a `z-index: -1` backdrop structurally cannot do. It solved that
+   problem. It also blended over EVERY GENERATED IMAGE IN THE APP — the
+   ResultPanel, every Gallery thumbnail, the lightbox, the contact sheet — in
+   the active space's tint, following the cursor. The same output read bluer in
+   xAI than in GPT. In an application whose entire purpose is judging model
+   output, the chrome was editing the evidence.
+
+   There is no partial fix for this and it is worth being precise about why,
+   because the obvious remedy does not work: `isolation: isolate` on a media
+   container does NOT protect it. Isolation stops a DESCENDANT from blending
+   outside its own subtree; it cannot stop a layer painted later and higher up
+   from blending over the finished result. A blend layer over content either
+   exists or it does not.
+
+   So v5 does not have one. Ambient colour reaches a pane by being VISIBLE
+   THROUGH IT — the pane is translucent and the Surface field is behind it —
+   rather than by being painted ON it. A pane's children composite on top of
+   its background and are never touched. That is why the glass work in
+   11-glass.css is a correctness fix and not only a look, and it is what made
+   removing this layer possible rather than merely desirable.
+
+   The base wash returns to carrying the ambience alone, at close to its
+   v4.10.2 strength, now with the lattice drawn over it. */
+.app-shell {
+  --bd-strength: 24%;
+  --bd-cursor-strength: 18%;
+}
+@media (prefers-color-scheme: dark) {
+  .app-shell {
+    --bd-strength: 22%;
+    --bd-cursor-strength: 15%;
+  }
+}
+.app-shell[data-space="compare"] { --bd-strength: 26%; }
+
+/* ── v4.10.3 · the settings rail follows the theme ────────────────────────
+   `.srail` was hardcoded `rgba(9,9,12,.97)` — a near-black panel regardless of
+   theme. That survived unnoticed because the rail is normally a transient
+   hover overlay: a dark sheet sliding over the page for a moment reads as
+   deliberate. PINNED, it is permanent layout, and on the light theme it put a
+   black column against a white page with a hard seam down its left edge — so
+   pinning appeared to change the backdrop itself.
+
+   `--srail-bg` is now a token. Dark theme keeps exactly the old value, so
+   nothing changes there; light theme gets a surface that belongs to the page.
+   Declared after the originals and matching their specificity, so the later
+   rule wins — CSS order is load-bearing here, as everywhere in this file. */
+.app-shell {
+  --srail-bg: color-mix(in srgb, var(--bg2) 96%, transparent);
+  --srail-grip: rgba(0,0,0,.18);
+}
+@media (prefers-color-scheme: dark) {
+  .app-shell {
+    --srail-bg: rgba(9,9,12,.97);
+    --srail-grip: rgba(255,255,255,.14);
+  }
+}
+.srail { background: var(--srail-bg); border-left: 1px solid var(--border); }
+.app-shell[data-welcome="on"] .srail-zone.pinned .srail { background: var(--srail-bg); }
+.srail-edge-grip { background: var(--srail-grip); }

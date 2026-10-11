@@ -1,0 +1,13 @@
+{
+  "version": "6.8.2.3",
+  "disposition": "CANDIDATE_BLOCKED",
+  "sourceCommit": "824a717c534a4aa371fb0d1b828a50ae9f8e53bd",
+  "inputs": [
+    {
+      "role": "candidate",
+      "sha256": "9c4c80c53aad040a47c0f572603da95c7d2710fde534288de651a709a127d0ea",
+      "fileCount": 1436
+    }
+  ],
+  "paidCalls": 0
+}

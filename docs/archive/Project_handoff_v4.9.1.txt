@@ -1,0 +1,107 @@
+LocAI STUDIO - PROJECT HANDOFF - v4.9.1
+=======================================
+Date: 17 Aug 2026
+Previous: v4.9.0
+Theme: fix the Gallery v4.9 shipped broken. One null reference, four symptoms.
+
+FULL PACKAGE. npm ci --ignore-scripts && npm run build && npm run dev.
+Gate: npm run build (tsc -b && vite build). Green as shipped.
+
+WHAT WENT WRONG IN v4.9
+-----------------------
+Reported: the Gallery was four entire-width entry cards each showing a
+horizontal sliver of the image, with nothing to scroll and multi-select
+unverifiable. Collections chips wrapped fine; every bug fix landed; entries
+opened. So the failure was isolated to the wall's geometry.
+
+Root cause, single point:
+
+  React.useEffect(() => {
+    const el = wallRef.current;
+    if (!el || ...) return;      // <- el was null here
+    ...
+  }, []);                        // <- and it never ran again
+
+The wall renders only inside the `filtered.length > 0` branch. At first paint
+the archive is still loading from IndexedDB, so the node did not exist. The
+effect bailed, and with an empty dependency array it never re-ran. `wallW`
+stayed 0 for the life of the page and the ResizeObserver was never attached.
+
+Every symptom follows from that one 0:
+
+  width 0 -> Math.max(240, 0) = 240px
+  240px   -> columnsFor() = 1 column          -> full-width cards
+  row height still derived from the fake 240  -> ~1000x251 letterbox = the sliver
+  a few 251px rows < viewport height          -> nothing to scroll
+  selection checkbox inside a 1000x251 card   -> present, but nowhere you'd look
+
+Verified numerically after the fix:
+  buildRowModel(4200 recs, width 1180, cell 168) -> 6 columns, 731 rows,
+    140,074px height, 31 day sections, 10 rows visible at 760px viewport
+  buildRowModel(same, width 240)                 -> 1 column   <- the bug
+
+THE FIX
+-------
+1. Measurement is a CALLBACK REF, not a mount effect. A callback ref fires when
+   the node mounts and again on every remount - the lifecycle a conditionally
+   rendered node actually has. The observer is attached there and disconnected
+   on unmount.
+
+2. NO INVENTED WIDTH. `measured = wallW >= 200`. Below that the wall renders no
+   rows, holds height 0, and shows "Measuring the wall…" for the one frame it
+   takes. The old Math.max fallback is what made this ship: it turned "not
+   measured yet" into a complete, plausible, WRONG layout that threw nothing and
+   logged nothing.
+
+3. Width excludes padding. clientWidth counts the scrollbar gutter; feeding the
+   padded figure to the row model overstated usable width enough to overflow the
+   last column at some densities. Real padding is read from computed style
+   rather than hardcoded.
+
+FILES CHANGED (5)
+-----------------
+  src/pages/Gallery.tsx    callback ref, measured guard, padding-aware width
+  src/pages/Releases.tsx   v4.9.1 entry
+  src/types.ts             APP_VERSION 4.9.1
+  package.json             4.9.1
+  docs/*                   all five living docs updated; lesson in HISTORY s5
+
+LESSON LEARNED (also in docs/LocAI_HISTORY.md section 5)
+--------------------------------------------------------
+The useEffect mistake was ordinary. The fallback was the real fault, and it is a
+mistake this project has now seen in three costumes: an unknown model priced at
+the quality tier, a registry miss falling through to the last branch, and a
+missing measurement rendering as 240px.
+
+  A default that cannot be distinguished from a real value converts an error
+  into a lie.
+
+If a fallback would be indistinguishable from success, do not write one. Render
+the absence. Absence is debuggable; a plausible wrong answer is not.
+
+And structurally: a build that has never been RUN has not been tested. The
+typechecker was green and the bundle built, because neither instrument can see a
+value that is present and wrong. Where a browser is not available, a sanity
+check on the pure module is cheap - one node call against buildRowModel would
+have printed "1 column" and told the whole story before shipping.
+
+SMOKE LIST (short - this is a targeted fix)
+--------------------------------------------
+  1. Gallery on first load: MULTIPLE columns, SQUARE cards, long scroll bar.
+  2. Scroll deep. Cards keep loading; nothing stays grey.
+  3. Drag the density slider end to end; column count changes, no overflow past
+     the right edge, no gap at the last column.
+  4. Resize the window. Columns re-flow (this is the ResizeObserver that never
+     attached before).
+  5. Select several entries -> chips grow -> drop onto one; count updates.
+  6. Pick a month on the Date pill with a mode filter on: scrolls, filter kept.
+  7. Welcome -> open an old entry -> lands on it and pulses.
+
+STILL OPEN (unchanged from v4.9)
+--------------------------------
+  * Collection chips overflow horizontally somewhere above ~15 collections
+    (they wrap gracefully today; a scroll or popover is the eventual answer).
+  * The entry lightbox is still the pre-v4.9 detail overlay.
+  * B6 orphaned files still deferred.
+  * B7 bundle: one 3.4 MB JS chunk + 23.5 MB ONNX wasm, no code splitting.
+  * Roundtable settings -> rail.

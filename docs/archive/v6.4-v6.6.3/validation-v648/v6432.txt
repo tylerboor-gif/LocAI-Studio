@@ -1,0 +1,22 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm.
+
+> locai-studio@6.4.7 test:v6432
+> node scripts/run-v6432-tests.mjs
+
+PASS the Qwen Image body and endpoint are the same protocol
+PASS the extractor reads the shape our request actually produces
+PASS a successful generation is never reported as a transport failure
+PASS generated assets are authorized by provenance, not hostname
+PASS the grant is for one exact URL, once
+PASS nothing a browser or user can supply seeds the authority
+PASS grants expire
+PASS the server authority is provider-neutral and reads documented shapes
+PASS the server authority is exact-URL, one-use and TTL-bound
+PASS there is one asset architecture, not two
+PASS the pinned rail is declared with the unpinned rail geometry, not a computed height
+PASS topbar identity derives from the active destination, not a global provider
+PASS the provider parent is visually dominant and the paddle tracks it
+PASS search is centred against the bar itself
+PASS artifact existence is a metadata check, not a file read
+PASS new-provider Tips contain no incumbent-provider content
+v6.4.3.2 contracts: 16/16 reported ($0).

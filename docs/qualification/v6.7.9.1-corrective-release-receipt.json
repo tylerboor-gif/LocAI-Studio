@@ -1,0 +1,62 @@
+{
+  "release": "6.7.9.1",
+  "correctiveReissue": true,
+  "checkpointRef": "refs/tags/v6.7.9.1-corrective-final",
+  "qualifiedSourceCheckpoint": "93ea73f065deb1025b8b4d2b0d1f59f82814a796",
+  "suppliedCheckpoint": "9ba6ebe31083b4cab47fc090cd80d2e4794fba46",
+  "startingArchiveSha256FromPlan": "7cb14f12c03a1f2934f9d37db4ab7b45593ec7f984188b8585f89203dc07da1a",
+  "startingArchiveShaIndependentlyVerified": false,
+  "startingArchiveVerificationReason": "Original ZIP bytes were not supplied or present in Library. Complete original release source restored from Git ae943c6; normalized source independently MATCH 1278 files / 5057beb823c577406ec4514047a18a38ea8cdbe54307cc2194cc12f18c82a279.",
+  "runId": "bench_muxc95tg",
+  "qualificationLevel": "release",
+  "requiredClaims": 60,
+  "accountedClaims": 60,
+  "typecheck": "PASS",
+  "fullTests": {
+    "status": "PASS",
+    "files": 146,
+    "suites": 16
+  },
+  "productionBuild": "PASS",
+  "promotedSource": {
+    "fileCount": 1281,
+    "sha256": "ec0c0b20723dfab54fbed385e8e310bb5c815e990f12ff561711f48bca9829f9"
+  },
+  "packageNormalizedIdentity": {
+    "candidateSha256": "ec0c0b20723dfab54fbed385e8e310bb5c815e990f12ff561711f48bca9829f9",
+    "fileCount": 1281,
+    "manifestRunId": "bench_muxc95tg",
+    "qualificationLevel": "release"
+  },
+  "normalizedFingerprintMatch": true,
+  "builderPaidProviderCalls": 0,
+  "browserOrDevServerStarted": false,
+  "ownerVisualAcceptance": "PENDING",
+  "ownerLiveAcceptance": "PENDING",
+  "selfBuild": "UNEARNED",
+  "outOfScope": "v6.7.9.2 conversational presentation / receipt parity",
+  "builtAssetAudit": "v6.7.9.1-corrective-final/emitted-asset-audit.json",
+  "orderedContract": [
+    {
+      "role": "primary",
+      "order": 0,
+      "name": "LocAI_v6_7_9_1_HUB_ECONOMIC_RECOVERY_PRODUCT_POLISH_CORRECTIVE_BUILD_PLAN_AMENDED_2026-10-06.md",
+      "sha256": "e97bfb6555db92290e9cc4f2d277d1ba99ed47cf578b75d0afbaea0bb3ac07e8",
+      "path": "docs/build-contract/LocAI_v6_7_9_1_HUB_ECONOMIC_RECOVERY_PRODUCT_POLISH_CORRECTIVE_BUILD_PLAN_AMENDED_2026-10-06.md"
+    },
+    {
+      "role": "addendum",
+      "order": 1,
+      "name": "LocAI_v6_7_9_1_OWNER_VERIFICATION_SUPPLEMENT_2026-10-06.md",
+      "sha256": "f517ac03aab50ecc94cca450b0df00d17433670fc305e4f58b72799fa88e5044",
+      "path": "docs/build-contract/LocAI_v6_7_9_1_OWNER_VERIFICATION_SUPPLEMENT_2026-10-06.md"
+    },
+    {
+      "role": "addendum",
+      "order": 2,
+      "name": "LocAI_v6_7_9_1_CORRECTIVE_REISSUE_ADDENDUM_2026-10-06.md",
+      "sha256": "4b93eb1625f38f1de2e756adf1c7e224353e823c99b7fda10b11ab2f12ec0dec",
+      "path": "docs/build-contract/LocAI_v6_7_9_1_CORRECTIVE_REISSUE_ADDENDUM_2026-10-06.md"
+    }
+  ]
+}

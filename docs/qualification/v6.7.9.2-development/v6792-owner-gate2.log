@@ -1,0 +1,18 @@
+
+══ suite hub-execution — Hub execution / scheduler truth (1 file) ══
+
+━━ tests/hub-execution/owner-revision-reconciliation.tsx ━━
+Warning: KaTeX doesn't work in quirks mode. Make sure your website has a suitable doctype.
+FAIL hub.owner_revision_reconciliation — hub.plan.execution_intent_semantic, hub.plan.revision_bundle_atomic, hub.plan.derived_state_current, hub.diagnostics.blocker_not_invariant, hub.recovery.owner_summary_truth, hub.ui.prerun_progressive_disclosure, hub.approval.owner_level_resolution, hub.owner_flow.revision_to_approval: Expected values to be strictly equal:
++ actual - expected
+
++ {
++   at: 1791377018310,
++   instruction: 'The UI design task is authoring-only; keep offline isolation on final verification. Add keyboard speed controls.'
++ }
+- undefined
+
+
+v6.7.9.2 owner revision reconciliation gate · planner normalization → atomic revision → approval → dispatch · scripted model replies, $0: 1 production assertion failed.
+
+Bench suites: FAILED tests/hub-execution/owner-revision-reconciliation.tsx

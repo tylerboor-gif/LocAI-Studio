@@ -1,0 +1,10 @@
+# v6.7.9.2 — owner smoke (PENDING)
+
+1. Hub Smoke A: fresh Standalone offline-capable artifact with design, package build and offline verification. Goal → Plan → plain-English Revise plan → current success criteria → Approve → Run. No shell/Node/network checkbox repair, no goal drift, no routine State Check contradiction. Confirm previous spend survives revision and failed revision leaves prior plan intact. Acceptance, Recovery and Spend should be compact and readable.
+2. Interact / Projects / Roundtable: Markdown headings/lists/tables/code stay correct around activity; compact shared tool/source/usage/failure grammar; Unknown stays Unknown; expand long tool output and download full retained evidence. Confirm supported provider tool events appear, reload preserves per-turn association, JSON preserves promised evidence. Legacy Project details appear only on legacy turns.
+3. Roundtable: failed HTTP calls remain distinct from unsent skips; configured seat totals reconcile across rounds. Delivery appears only for this run's successful writes/imported outputs, never old files or refusals. Validate Producer write authority.
+4. Roundtable Home: table title and brief, sessions, shared sources, participants/Producer, spend and recent actions belong to Projects' visual family. Inspect long names, empty content and narrow layouts.
+5. Validate changed surfaces in both light and dark. Only owner browser inspection accepts typography, density, spacing and visual parity.
+6. After A0, proceed through A1 artifact / Runtime II and final-boss Self-Build; those owner gates remain unearned until exercised.
+
+Corrective reissue owner checks (still PENDING): change the actual goal through Revise Plan, use normal Fix plan without Advanced, open Acceptance/Recovery/Spend sequentially at narrow viewport edges, check transparent THIS SESSION labels and xAI balance wrapping in light/dark, exercise Claude Project hosted/client tools through reload/export, and inspect Qwen currency, punctuation, code and algebra in a live streamed response. Native ONNX inference is separately unverified. No builder paid/live/browser visual smoke is claimed.

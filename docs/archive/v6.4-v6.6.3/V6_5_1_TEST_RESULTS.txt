@@ -1,0 +1,11 @@
+v6.5.1 deterministic results (no paid calls, no browser smoke)
+
+typecheck: pass
+check-version: 6.5.1
+production build: pass
+v651: 20/20
+v650: 17/17
+v648: 14/14 (Hub default callsite superseded to resolveProductionRequest)
+v642: 54/54 (filename slug and universal 2048 seat default superseded)
+
+Bundle verified: Return to Draft, Open artifact, unsupported remote dependency, empty completion, hub-scratch CSS.

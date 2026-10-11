@@ -1,0 +1,39 @@
+# LocAI code map — v6.8.3
+
+v6.8.3 seams: utils/tai/sessionProtocol.ts, sessionController.ts, audioCoordinator.ts and voiceAdapter.ts (reusable state/audio); host.ts and voiceReceipt.ts (adapter hosting/canonical receipt); appleSpeechAdapter.ts, xaiRealtimeAdapter.ts/protocol, browserAudio.ts; scripts/tai-speech and locai-tai-services.mjs (native speech/loopback broker); utils/governor/laya.ts and scripts/locai-governor-worker.py (local typed audition); components/LabComposer.tsx and tai/TaiConversation.tsx, utils/testLab/useLabComposer.ts; components/RadialSendTo.tsx and styles/56-v683.css. Permanent live-session and mounted-ui tests provide deterministic evidence; owner-smoke and issue docs track real acceptance.
+
+## Historical context (prior release statements)
+
+# LocAI code map — v6.8.2.2
+
+v6.8.2.2 amendment: `spendPosture.ts` owns explicit Advisory/Hard intent; `inferenceBroker.ts` and `durableBudget.ts` own request admission and immutable accounting. `SpendTargetControl`/`roundtableSpend` display ledger projections and scoped refusals; no independent dollar-counter veto. Hub Draft targets are Advisory; legacy approved authority is retained. Explicit Hard Stop cannot be overridden by Full Send and is approval-fingerprinted. `modelContract.ts` scopes the new Gemini Interactions/DeepSeek Responses documented caps. Kimi uses max_completion_tokens/per-choice usage and shared chronological evidence. See V6_8_2_2_CHANGELOG.md and qualification/v6.8.2.2/AUDIT.md. Historical paragraphs below describe their release, not current acceptance.
+
+
+Kimi c3 owning seams: `toolCapabilities.ts` (canonical capabilities/schemas/permissions/limits), `servicePricing.ts` (canonical prices and billing conditions), `serviceToolExecution.ts` → `inferenceBroker.ts`/`durableBudget.ts` (dispatch/holds/settlement/receipts), `api.ts` (complete streamed function continuation), shared rails/senders and Compare. Permanent additions: `provider-wire/moonshot-standalone-tools.ts`, `surface-parity/moonshot-surface-integration.tsx`; affected mounted Roundtable replay retained.
+
+Corrective owning seams: `HubWorkspace.tsx` (guided Draft, actual Connections binding, recovery presentation); `hub.ts` / `hubJobActions.ts` (Stop/disarm and truthful blocker state); `providerExecution.ts` / `executionProvenance.ts` / `providerExecutionError.ts` (native boundaries, delivery identity, hash validation, file-limit refusal); `executionReadiness.ts`, `hubDiagnostics.ts`; `ArtifactViewer.tsx`; TAI scene/companion typed quality causes. New permanent tests: `v6821-guided-draft`, `v6821-preview-quality`, `v6821-execution-provenance`, `v6821-authority-lifecycle`, `v6821-contained-large-build`, `v6821-contained-profile`. The existing `scripts/heal/profile.mjs` now derives the literal tool in an approved app-env wrapper. Current 34-ID projection: `build-contract/V6_8_2_1_QUALIFICATION_CLAIM_DELTA.md`; incremental receipt: `qualification/v6.8.2.1-corrective/`. Historical v6.8.2 summaries are not current release promotion.
+
+v6.8.2 owning seams: `src/components/tai/{TaiCompanion,taiScene}.tsx/ts`; `src/utils/popoverPlacement.ts`; `src/components/{MissionHeader,RoundtableEconomicsPills,LocalSurfaceHeader,TestLabShell}.tsx`; `src/styles/53-v682.css`. Verbatim qualification projection: `docs/build-contract/V6_8_2_QUALIFICATION_CLAIM_DELTA.md`.
+
+| Surface/authority | Current files |
+|---|---|
+| Decision Lab | `src/pages/DecisionLab.tsx`; `src/components/GovernorPreferences.tsx` |
+| Governor evidence/projection/protocol | `src/utils/governor/{evidence,projection,protocol}.ts` |
+| Audition & durable local records | `src/utils/governor/{audition,store,adapter,luna}.ts` |
+| Test Lab / shell | `src/pages/TestLab.tsx`; `src/components/TestLabShell.tsx` |
+| Test Plans & lifecycle | `src/components/TestPlans.tsx`; `src/utils/testLab/experiments.ts` |
+| Radial Send To | `src/components/RadialSendTo.tsx`; source-prefill routing in `src/App.tsx` |
+| TAI Companion | `src/components/tai/{TaiCompanion,taiScene,taiModel}`; `src/utils/testLab/events.ts` |
+| About / scoped shell styling | `src/pages/AboutLocai.tsx`; `src/styles/52-v681-product.css` |
+| Permanent release qualification | `src/utils/bench/{suites,planIntent}.ts`; `scripts/bench-run.mjs` |
+| Exact package identity | `scripts/release-package.mjs` |
+
+Nearest mounted tests live in `tests/mounted-ui/{decision-lab,test-lab,about-locai,tai-companion}.tsx`. Evidence integrity/provenance is in `tests/storage-integrity/governor-evidence-integrity.tsx`. Verbatim claim traceability is in `tests/bench-integrity/v681-claim-traceability.ts`. No version-specific test framework was added.
+
+
+## v6.8.2.3 stabilization addendum (2026-10-09)
+
+Canonical qualification packets now store editable per-surface drafts and history in modelDiscovery; QualificationDraftPanel exposes explicit use without auto-send or target promotion. RadialSendTo remains Test Lab rehearsal-only. Native verification distinguishes typed contracts, file presence, assembled DOM and unverified visual behavior; the pure parser executes no artifact code. Owner completion is stopped-only with immutable byte/native safety and durable lease guards; automated failures and failed model outcomes remain unchanged. Hub empirical estimates consume unrounded stage-matched canonical receipts from independent jobs. Financial authority is unchanged; Full Send audit/choice matrix is in V6_8_2_3_FINANCIAL_AUDIT.md. Issue status and owner acceptance limits are in V6_8_2_3_ISSUE_STATUS.md and V6_8_2_3_OWNER_SMOKE.md. Final disposition is candidate/BLOCKED, not RELEASE.
+
+## v6.8.3.1 additions
+`src/utils/verificationEvidence.ts` (evidence categories) · `src/components/tai/TaiConversation.tsx` (`useTaiConversationParts`) · `TaiStage` in `src/components/tai/TaiCompanion.tsx` · `scripts/locai-tai-services.mjs` (stream lifecycle, broker classes, broker-status) · `src/utils/governor/laya.ts` (`layaReadiness`) · tests: `tests/live-session/{launcher-resilience,grok-broker-taxonomy,laya-result-truth}`, `tests/mounted-ui/{taui-stage,v6831-controls}`, `tests/hub-execution/gate-b-lifecycle`, `tests/surface-parity/gemini-evidence-in-turn`, `tests/artifact-contracts/verification-evidence-compat`.

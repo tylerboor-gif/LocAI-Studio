@@ -1,0 +1,68 @@
+{
+  "runId": "builder_det_reissue_mue2lzsp",
+  "version": "6.6.6.4",
+  "qualificationLevel": "builder-deterministic",
+  "note": "Builder deterministic qualification ($0, no browser, no provider). This is NOT a Test Bench Full Release promotion; run the Full Release Bench in the app to promote. The candidate identity below was computed by scripts/release-package.mjs candidateIdentity() on the exact tree that passed.",
+  "generatedAt": "2026-09-23T12:19:52.057Z",
+  "inputs": [
+    {
+      "role": "baseline",
+      "label": "LocAI-studio_v6.6.6.3.zip",
+      "sha256": "3dae8824dae0638570227b2a052722e14d61683d94cc7858cd88dd6efda4b95c"
+    },
+    {
+      "role": "build-plan",
+      "label": "LocAI_v6_6_6_4_HUB_RECOVERY_DECISIONING_ARTIFACT_RUNTIME_II_BUILD_PLAN.md",
+      "sha256": "734a194fd791f469f9e810bc778f7106f9a0c866433bd8bf035be162730a823b"
+    },
+    {
+      "role": "candidate",
+      "label": "LocAI-studio_v6.6.6.4 tree (corrective reissue)",
+      "sha256": "fe469cad984e39d678a8e55225a453ae8e02ae3ce8c1574a87382323c6727d15",
+      "fileCount": 921
+    }
+  ],
+  "typecheck": "pass",
+  "productionBuild": "pass",
+  "tests": {
+    "suites": [
+      "test:v6664 (14 gate suites)",
+      "test:v6664-reissue (3 corrective suites)",
+      "test:v6663-closure",
+      "test:v6662"
+    ],
+    "assertions": 78,
+    "passed": 78,
+    "downgraded": 0,
+    "evidenceKinds": {
+      "production-behavior": 51,
+      "production-mount": 20,
+      "source-static": 2,
+      "artifact": 1,
+      "wire-request": 1,
+      "helper-unit": 3
+    }
+  },
+  "ownerSmoke": [
+    "visual Mission Control light/dark",
+    "Tablature (musical accuracy)",
+    "Self-Heal live",
+    "Artifact Runtime II website preview",
+    "Model controls on live providers",
+    "Global Ledger reading"
+  ],
+  "liveCanaries": [
+    "Self-Build canary / Gemini modernization wager"
+  ],
+  "deferments": [
+    "website deployment",
+    "chess against Grok",
+    "Gemini provider modernization",
+    "paid provider testing by builder"
+  ],
+  "priceChanges": "src/data/priceChangeLog.ts (gpt-5.3-codex Unknown → $1.75/$14/$0.175, 2026-09-22)",
+  "reissue": {
+    "reason": "Owner smoke findings: repair artifact bookkeeping defect; Global Ledger visual containment; Mission Control polish; live DAG emphasis. Same version; no new features.",
+    "previousCandidateSha256": "ae2982e6b3fee016a6dca5dc7faf356244593e8e8ef9495a37c8921701906cd9"
+  }
+}

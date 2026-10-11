@@ -1,0 +1,15 @@
+node:internal/fs/promises:1254
+  return await PromisePrototypeThen(
+         ^
+
+Error: ENOENT: no such file or directory, mkdtemp '/tmp/locai-tests/bench-integrity/owner-plan-authority.ts-TFMEI4'
+    at async mkdtemp (node:internal/fs/promises:1254:10)
+    at async runBundledTest (file:///workspace/LocAI-studio_v6.7.7/scripts/run-bundled-test.mjs:11:16)
+    at async file:///workspace/LocAI-studio_v6.7.7/[eval1]:1:183 {
+  errno: -2,
+  code: 'ENOENT',
+  syscall: 'mkdtemp',
+  path: '/tmp/locai-tests/bench-integrity/owner-plan-authority.ts-TFMEI4'
+}
+
+Node.js v24.19.0

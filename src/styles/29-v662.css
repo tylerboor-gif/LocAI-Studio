@@ -1,0 +1,471 @@
+/* ── v6.6.2 — Mission Control refinement ──────────────────────────────────────
+   One layer, last in the cascade. Generate scrolling (25-v648) is not touched:
+   every shell rule below is scoped to a named workspace/account page. */
+
+/* §10 — ONE height authority for workspace and account pages.
+   The studio shell reserves 168px under .main-content for the floating
+   composer (04-contrast-depth). Workspace pages have no floating composer, so
+   that reserve became the dead cutoff band under Hub, Accounts and Projects.
+   Fill pages: the page owns its scroll panes. Scroll pages: main-content
+   scrolls once, with a small tail. */
+.app-shell[data-ui="studio"][data-page="hub"] .main-content,
+.app-shell[data-ui="studio"][data-page="hub-queue"] .main-content,
+.app-shell[data-ui="studio"][data-page="compare-projects"] .main-content {
+  overflow: hidden;
+  padding-bottom: 12px;
+  min-height: 0;
+}
+.app-shell[data-page="hub"] .main-content > .studio-pagehead,
+.app-shell[data-page="hub-queue"] .main-content > .studio-pagehead { flex: none; }
+/* v6.6.3 §2.4 — KeepAlive renders div[data-page-mount] (there is no
+   .keepalive-fill class; the earlier selectors never matched). The Hub fills
+   its mount by flex, not by a percentage height that may not resolve, so the
+   centre column is always bounded and therefore always scrollable. */
+.app-shell[data-page="hub"] [data-page-mount="hub"],
+.app-shell[data-page="hub-queue"] [data-page-mount="hub-queue"] { min-height: 0; overflow: hidden; }
+.app-shell[data-page="hub"] [data-page-mount="hub"] > .hub { flex: 1 1 0; height: auto; min-height: 0; }
+.app-shell[data-page="hub-queue"] [data-page-mount="hub-queue"] > * { flex: 1 1 0; min-height: 0; }
+.app-shell[data-ui="studio"][data-page="hub-account"] .main-content,
+.app-shell[data-ui="studio"][data-page="projects-account"] .main-content,
+.app-shell[data-ui="studio"][data-page="hub-ledger"] .main-content {
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding-bottom: 24px;
+  min-height: 0;
+}
+/* Projects columns: same tail as the other workspaces (the left column was
+   losing its last rows to the reserve). */
+.app-shell[data-ui="studio"][data-page="projects"] .main-content { padding-bottom: 12px; }
+
+/* v6.6.3.1 Gate D — ONE vertical authority, by subtraction.
+   Studio shell (100vh grid) → .main-content (bounded) → [data-page-mount="hub"]
+   (flex column, bounded) → .hub (flex item, bounded) → .hub-main.
+   .hub-main is the ONLY vertical scroller of the centre. Everything inside it
+   takes its content height (no viewport-derived minimums, no flex-basis 0
+   children that collapse the board and create a nested scroller). Lanes keep
+   horizontal overflow; the side panels keep a local scroll for long logs. */
+.hub-main { min-height: 0; overflow-x: hidden; overflow-y: auto; padding-bottom: 16px; scrollbar-gutter: auto; }
+.hub-main > * { flex-shrink: 0; }
+.hub-main > .hub-teams, .hub-main > .hub-crew, .hub-main > .hub-ledger { overflow: visible; min-height: auto; }
+.hub-board { flex: 0 0 auto; min-height: 0; }
+.hub-board-body { flex: 0 0 auto; min-height: 0; align-items: flex-start; }
+.hub-lanes { overflow-x: auto; overflow-y: visible; }
+.hub-side { overflow: visible; min-height: 0; }
+.hub-side .hub-wbs, .hub-side .hub-log, .hub-side .hub-timeline { max-height: 60vh; overflow-y: auto; }
+
+/* §9 — cockpit surfaces: restrained glass, clearer hierarchy. */
+.hub-jobs {
+  background: color-mix(in srgb, var(--bg2) 55%, transparent);
+  backdrop-filter: blur(10px);
+}
+.hub-job {
+  border-radius: 12px;
+  border: 1px solid transparent;
+  transition: background .15s ease, border-color .15s ease;
+}
+.hub-job:hover { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.hub-job.active {
+  background: color-mix(in srgb, var(--accent) 16%, var(--bg2));
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.hub-job.archived { opacity: .78; }
+.hub-rail-group { margin-top: 10px; justify-content: space-between; }
+.hub-rail-toggle { background: none; border: 0; padding: 0; cursor: pointer; width: 100%; text-align: left; }
+.hub-rail-toggle:hover { color: var(--text-dim); }
+.hub-head, .hub-attention, .hub-recovery, .hub-preflight {
+  border-radius: 14px;
+}
+.hub-attention {
+  background: color-mix(in srgb, var(--accent) 10%, color-mix(in srgb, var(--bg2) 80%, transparent));
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  backdrop-filter: blur(8px);
+}
+.hub-tabs .hub-tab { border-radius: 10px; }
+.hub-tab.active {
+  background: color-mix(in srgb, var(--accent) 20%, var(--bg2));
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+.hub-task { border-radius: 10px; }
+.hub-lane { border-radius: 12px; }
+.hub-col-head { font-weight: 600; color: var(--text-dim); }
+.hub-link { padding: 0 4px; min-height: 0; text-decoration: underline; text-underline-offset: 2px; }
+
+/* §8 — plan flow (DAG). */
+.hub-flow {
+  margin: 0 0 10px; padding: 10px 12px 12px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--bg2) 70%, transparent);
+  border: 1px solid color-mix(in srgb, var(--border) 85%, transparent);
+  backdrop-filter: blur(8px);
+  outline: none;
+}
+.hub-flow:focus-visible { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 60%, transparent); }
+.hub-flow-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.hub-flow-head .hub-kicker { margin: 0; }
+.hub-flow-head .hub-fine { margin: 0; }
+.hub-flow-problems {
+  margin: 8px 0 0; padding: 8px 10px; border-radius: 10px; font-size: 12px;
+  background: color-mix(in srgb, var(--danger, #e5484d) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--danger, #e5484d) 45%, transparent);
+}
+.hub-flow-track {
+  list-style: none; margin: 10px 0 0; padding: 0 0 4px;
+  display: flex; align-items: stretch; gap: 28px; overflow-x: auto;
+}
+.hub-flow-level { display: flex; flex-direction: column; justify-content: center; gap: 8px; position: relative; flex: none; }
+.hub-flow-level + .hub-flow-level::before {
+  content: '→'; position: absolute; left: -21px; top: 50%; transform: translateY(-50%);
+  color: var(--text-dimmer); font-size: 15px;
+}
+.hub-flow-level.fork { padding-left: 8px; border-left: 2px dashed color-mix(in srgb, var(--accent) 35%, transparent); }
+.hub-flow-node {
+  display: grid; grid-template-columns: auto 1fr; column-gap: 6px; row-gap: 2px; text-align: left;
+  width: 210px; padding: 8px 10px; border-radius: 12px; cursor: pointer;
+  background: color-mix(in srgb, var(--bg3) 70%, transparent);
+  border: 1px solid color-mix(in srgb, var(--tint, var(--border)) 40%, var(--border));
+  box-shadow: inset 3px 0 0 var(--tint, var(--border));
+  color: var(--text);
+}
+.hub-flow-node:hover { border-color: var(--tint, var(--accent)); }
+.hub-flow-node.s-doing { box-shadow: inset 3px 0 0 var(--tint), 0 0 0 2px color-mix(in srgb, var(--tint) 40%, transparent); }
+.hub-flow-node.s-done { opacity: .85; }
+.hub-flow-node.s-blocked, .hub-flow-node.bad { border-color: var(--danger, #e5484d); }
+.hub-flow-node.r-producer { background: color-mix(in srgb, var(--accent) 12%, var(--bg3)); }
+.hub-flow-node.r-repair { width: 180px; border-style: dashed; }
+.hub-flow-idx { grid-row: span 2; font-family: var(--mono, monospace); color: var(--text-dimmer); font-size: 11px; padding-top: 1px; }
+.hub-flow-title { font-size: 12.5px; font-weight: 600; line-height: 1.25; }
+.hub-flow-meta { font-size: 10.5px; color: var(--text-dim); }
+.hub-flow-mark {
+  grid-column: 1 / -1; justify-self: start; margin-top: 4px;
+  font-size: 10px; padding: 1px 7px; border-radius: 999px;
+  background: color-mix(in srgb, var(--bg2) 80%, transparent); color: var(--text-dim);
+  border: 1px solid var(--border);
+}
+.hub-flow-mark.m-producer { color: var(--text); border-color: color-mix(in srgb, var(--accent) 60%, transparent); background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.hub-flow-mark.m-verifier { border-color: color-mix(in srgb, #3fb68b 55%, transparent); }
+.hub-flow-mark.m-repair { border-style: dashed; }
+.hub-wbs li .hub-flow-mark { display: inline-block; margin: 0 0 0 6px; }
+.hub-wbs-state { color: var(--text-dimmer); font-size: 10.5px; }
+
+/* §11-13 — result stage with peer tabs. */
+.hub-stage { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.hub-stage-tabs { display: flex; align-items: center; gap: 4px; }
+.hub-stage-spacer { flex: 1; }
+.hub-stage .hub-wbs, .hub-stage .hub-log, .hub-stage .hub-timeline {
+  padding: 12px; border-radius: 14px; background: color-mix(in srgb, var(--bg2) 78%, transparent);
+  border: 1px solid var(--border); max-height: 60vh; overflow-y: auto;
+}
+.artifact-frame { min-height: 0; transition: height .15s ease; }
+.hub-tl-events { list-style: none; margin: 12px 0 0; padding: 8px 0 0; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 3px; font-size: 11.5px; }
+.hub-tl-events li { display: flex; gap: 8px; }
+.hub-tl-events li.ev-artifact { color: var(--text); }
+.hub-tl-events li.ev-diagnostic { color: var(--danger, #e5484d); }
+
+/* §26 — result card hierarchy. */
+.artifact-card-actions { flex-direction: column; align-items: flex-end; gap: 6px; }
+.artifact-card-primary, .artifact-card-secondary { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.artifact-card-secondary .btn { font-size: 11.5px; padding: 3px 9px; }
+
+/* §14/15 — one sheet system, one drawer. Bounded, internally scrolled. */
+.hub-sheet-backdrop {
+  /* Rendered in #locai-overlay-root (portal): covers the whole viewport; the
+     sheet keeps clear of the 52px topbar. */
+  position: fixed; inset: 0; z-index: 1200;
+  display: grid; place-items: center; padding: 64px 24px 24px;
+  background: color-mix(in srgb, #000 42%, transparent);
+  backdrop-filter: blur(3px);
+}
+.hub-sheet, .hub-drawer {
+  display: flex; flex-direction: column; min-height: 0;
+  background: color-mix(in srgb, var(--bg2) 94%, transparent);
+  border: 1px solid var(--border); border-radius: 16px;
+  box-shadow: 0 24px 60px rgba(0,0,0,.35);
+  backdrop-filter: blur(16px);
+  color: var(--text);
+  outline: none;
+}
+.hub-sheet { width: min(560px, 100%); max-height: min(720px, calc(100vh - 88px)); }
+.hub-sheet.wide { width: min(860px, 100%); }
+.hub-drawer {
+  position: fixed; z-index: 1100; right: 16px; top: 72px; bottom: 16px;
+  width: min(520px, calc(100vw - 32px));
+}
+.hub-sheet-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 14px 16px 8px; }
+.hub-sheet-x { flex: none; }
+.hub-drawer > .hub-tabs { padding: 0 16px; }
+.hub-sheet-body { padding: 8px 16px 16px; overflow-y: auto; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+.hub-sheet-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 10px 16px 14px; border-top: 1px solid var(--border); }
+.hub-sheet-error { color: var(--danger, #e5484d); font-size: 12px; }
+.hub-choice {
+  display: flex; flex-direction: column; gap: 4px; text-align: left; cursor: pointer;
+  padding: 12px 14px; border-radius: 12px; color: var(--text);
+  background: color-mix(in srgb, var(--bg3) 70%, transparent); border: 1px solid var(--border);
+}
+.hub-choice span { font-size: 12px; color: var(--text-dim); line-height: 1.45; }
+.hub-choice:hover, .hub-choice:focus-visible { border-color: var(--accent); }
+.hub-choice.primary { border-color: color-mix(in srgb, var(--accent) 55%, transparent); background: color-mix(in srgb, var(--accent) 12%, var(--bg3)); }
+.hub-inspect { display: flex; flex-direction: column; gap: 8px; font-size: 12.5px; }
+.hub-inspect .hub-kicker { margin-top: 8px; }
+.hub-kv { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 0; }
+.hub-kv dt { color: var(--text-dim); }
+.hub-kv dd { margin: 0; overflow-wrap: anywhere; }
+.hub-pre { white-space: pre-wrap; max-height: 220px; overflow: auto; font-size: 11.5px; padding: 8px; border-radius: 8px; background: var(--bg3); margin: 6px 0 0; }
+.hub-vv { padding: 8px 10px; border-radius: 10px; background: color-mix(in srgb, var(--bg3) 60%, transparent); }
+.hub-lineage { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 3px; }
+.hub-lineage li.now { font-weight: 600; }
+.hub-lineage li.next { color: var(--text-dim); }
+
+/* §19 — compact capability chips (Interact shorthand). */
+.hub-caps { display: flex; flex-wrap: wrap; gap: 4px; }
+.hub-cap {
+  font-size: 11px; line-height: 1; padding: 4px 8px; border-radius: 999px; cursor: pointer;
+  background: transparent; color: var(--text-dim);
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
+}
+.hub-cap.on { background: color-mix(in srgb, var(--accent) 80%, var(--bg2)); color: #fff; border-color: transparent; }
+.hub-cap.locked { cursor: help; opacity: .55; border-style: dashed; border-color: var(--border); }
+.hub-cap:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* §20 — rounded sidebar navigation, modernized (one treatment, all spaces). */
+.app-shell[data-ui="studio"] .nav-item {
+  border-radius: 12px;
+  border: 1px solid transparent;
+  border-left-width: 1px;
+  margin: 1px 4px;
+  backdrop-filter: blur(6px);
+}
+.app-shell[data-ui="studio"] .nav-item:hover {
+  border-color: color-mix(in srgb, var(--accent) 22%, transparent);
+}
+.app-shell[data-ui="studio"] .nav-item.active {
+  border-color: color-mix(in srgb, var(--accent) 38%, transparent);
+  box-shadow: inset 3px 0 0 var(--accent);
+  color: var(--text);
+}
+.app-shell[data-ui="studio"] .nav-item:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent);
+  outline-offset: 1px;
+}
+.sidebar-section.provider-locked .nav-item { border-style: solid; }
+
+/* §21/22 — Global Ledger, Lessons Learned and spend panes: one rung clearer. */
+.hub-global .hub-cards > *, .hub-global .hub-cardstat, .hub-global .hub-spark,
+.hub-global .ll-table-wrap, .hub-global .hub-ledger-cols > *,
+.acct-stat, .mr-evidence {
+  background: color-mix(in srgb, var(--bg2) 72%, transparent);
+  border: 1px solid color-mix(in srgb, var(--border) 90%, transparent);
+  border-radius: 14px;
+  backdrop-filter: blur(8px);
+}
+.hub-global .hub-cardstat, .acct-stat { padding: 10px 12px; }
+.hub-global .hub-spark { padding: 8px; }
+.hub-global .hub-kicker, .acct-ledger-kicker { color: var(--text-dim); }
+.hub-global .hub-fine, .acct-stat-hint, .acct-ledger-foot, .ll-controls .hub-fine { color: var(--text-dim); font-size: 11px; }
+.hub-table th {
+  color: var(--text); font-weight: 600; text-align: left;
+  border-bottom: 1px solid color-mix(in srgb, var(--text) 18%, transparent);
+  padding: 6px 8px;
+}
+.hub-table td { padding: 5px 8px; border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, transparent); }
+.hub-table tbody tr:hover td { background: color-mix(in srgb, var(--accent) 6%, transparent); }
+.hub-cardstat .l { color: var(--text-dim); }
+.hub-cardstat .v { color: var(--text); font-weight: 600; }
+
+/* ── v6.6.3 — topbar Ticket pill (§3.1) + intake sheet (§3.2) ───────────────
+   The anchor shrink-wraps Quick Ask; the trigger is absolutely positioned off
+   its left edge, so it never takes layout space and never moves Quick Ask. */
+.topbar-quick-anchor { position: relative; display: flex; align-items: center; }
+.topbar-ticket-anchor { position: absolute; right: calc(100% + 10px); top: 50%; transform: translateY(-50%); white-space: nowrap; }
+.topbar-ticket-fallback { display: flex; align-items: center; margin-left: 8px; }
+.ticket-pill {
+  display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px;
+  border-radius: 999px; font-size: 11.5px; cursor: pointer; color: var(--text-dim);
+  background: color-mix(in srgb, var(--bg2) 70%, transparent);
+  border: 1px solid color-mix(in srgb, var(--border) 90%, transparent);
+  backdrop-filter: blur(8px);
+}
+.ticket-pill:hover, .ticket-pill:focus-visible { color: var(--text); border-color: color-mix(in srgb, var(--accent) 55%, transparent); outline: none; }
+@media (max-width: 1280px) { .ticket-pill-label { display: none; } .ticket-pill { padding: 0 8px; } }
+/* Below 1100px Quick Ask returns to flow (20-v643); nothing is centred to
+   protect, so the trigger joins the flow instead of overlapping the chips. */
+@media (max-width: 1100px) { .topbar-ticket-anchor { position: static; transform: none; margin-right: 6px; } }
+.ticket-toast {
+  position: fixed; right: 18px; bottom: 18px; z-index: 1300; max-width: 380px;
+  padding: 10px 14px; border-radius: 12px; font-size: 12.5px; color: var(--text);
+  background: color-mix(in srgb, var(--bg2) 94%, transparent); border: 1px solid var(--border);
+  box-shadow: 0 14px 40px rgba(0,0,0,.3); backdrop-filter: blur(12px);
+}
+.ticket-intake { display: flex; flex-direction: column; gap: 10px; }
+.ticket-intake-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.ticket-crumb { font-size: 12px; color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ticket-title { font-size: 18px; font-weight: 600; background: transparent; border: 0; padding: 4px 0; color: var(--text); width: 100%; }
+.ticket-title:focus { outline: none; }
+.ticket-desc { background: transparent; border: 0; resize: vertical; min-height: 84px; color: var(--text); font-size: 13px; padding: 0; width: 100%; }
+.ticket-desc:focus { outline: none; }
+.ticket-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.ticket-chip {
+  display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 10px; border-radius: 10px;
+  border: 1px solid var(--border); background: color-mix(in srgb, var(--bg3) 60%, transparent);
+  font-size: 12px; color: var(--text); cursor: pointer;
+}
+.ticket-chip select { background: transparent; border: 0; color: inherit; font: inherit; padding: 0; max-width: 220px; cursor: pointer; }
+.ticket-chip select:focus { outline: none; }
+.ticket-chip:focus-within { border-color: var(--accent); }
+.ticket-chip.prio-p0 { color: #e5484d; border-color: color-mix(in srgb, #e5484d 45%, transparent); background: color-mix(in srgb, #e5484d 10%, transparent); }
+.ticket-chip.prio-p1 { color: #d9822b; border-color: color-mix(in srgb, #d9822b 45%, transparent); background: color-mix(in srgb, #d9822b 10%, transparent); }
+.ticket-route select { max-width: 260px; }
+.ticket-integration { display: flex; gap: 6px; }
+.ticket-integration input { flex: 1; }
+.ticket-files { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; font-size: 12px; }
+.ticket-foot-note { margin-right: auto; align-self: center; }
+.handoff-banner {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 8px; padding: 8px 12px;
+  border-radius: 12px; font-size: 12.5px;
+  background: color-mix(in srgb, var(--accent) 9%, color-mix(in srgb, var(--bg2) 85%, transparent));
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+  backdrop-filter: blur(8px);
+}
+.handoff-title { font-weight: 600; max-width: 40ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.handoff-actions { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+
+/* ── v6.6.3 — contained code job surfaces ─────────────────────────────────── */
+.hub-code-panel {
+  display: flex; flex-direction: column; gap: 8px; margin: 0 0 12px; padding: 12px 14px; border-radius: 14px;
+  background: color-mix(in srgb, var(--bg2) 72%, transparent); border: 1px solid var(--border); backdrop-filter: blur(8px);
+}
+.hub-code-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.hub-code-row .hub-field { min-width: 220px; }
+.hub-dep { font-size: 11.5px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); }
+.hub-dep.s-ready, .hub-dep.s-no-package { border-color: color-mix(in srgb, #3fb68b 60%, transparent); }
+.hub-dep.s-blocked { border-color: var(--danger, #e5484d); color: var(--danger, #e5484d); }
+.hub-profile tr.unavailable td { color: var(--text-dimmer); }
+.hub-profile code { font-size: 11px; }
+.hub-readonly-scope { border: 0; margin: 0; padding: 0; min-width: 0; }
+.code-change-card { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; margin: 0 0 10px; padding: 12px 14px; border-radius: 14px; background: color-mix(in srgb, var(--bg2) 78%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border)); }
+.code-change-card .artifact-card-main { display: flex; flex-direction: column; gap: 3px; min-width: 260px; flex: 1; }
+.hub-diff { font-family: var(--mono, monospace); max-height: 60vh; }
+
+/* ── v6.6.3 — Work Queue (§40) ───────────────────────────────────────────── */
+.wq { display: flex; flex-direction: column; gap: 10px; height: 100%; min-height: 0; padding: 4px 2px 12px; overflow: hidden; }
+.wq-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.wq-filters { display: flex; flex-wrap: wrap; gap: 5px; }
+.wq-bulk {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 12px;
+  background: color-mix(in srgb, var(--accent) 10%, color-mix(in srgb, var(--bg2) 85%, transparent));
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); backdrop-filter: blur(8px);
+}
+.wq-body { display: flex; gap: 12px; flex: 1; min-height: 0; }
+.wq-list {
+  list-style: none; margin: 0; padding: 6px; flex: 1; min-width: 0; overflow-y: auto; border-radius: 14px;
+  background: color-mix(in srgb, var(--bg2) 70%, transparent); border: 1px solid var(--border); backdrop-filter: blur(10px);
+}
+.wq-row { display: flex; align-items: center; gap: 8px; padding: 2px 6px; border-radius: 10px; border-left: 3px solid transparent; }
+.wq-row:hover, .wq-row.open { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.wq-row.prio-p0 { border-left-color: #e5484d; }
+.wq-row.prio-p1 { border-left-color: #d9822b; }
+.wq-main { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; padding: 7px 4px; background: none; border: 0; color: var(--text); text-align: left; cursor: pointer; }
+.wq-icon { width: 20px; text-align: center; flex: none; }
+.wq-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.wq-meta { display: inline-flex; align-items: center; gap: 5px; flex-wrap: wrap; justify-content: flex-end; flex: none; max-width: 55%; }
+.wq-prio, .wq-status, .wq-tag { font-size: 10.5px; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--border); color: var(--text-dim); white-space: nowrap; }
+.wq-prio.prio-p0 { color: #e5484d; border-color: color-mix(in srgb, #e5484d 50%, transparent); }
+.wq-prio.prio-p1 { color: #d9822b; border-color: color-mix(in srgb, #d9822b 50%, transparent); }
+.wq-status.s-review { color: var(--text); border-color: var(--accent); }
+.wq-status.s-resolved, .wq-status.s-closed { color: #3fb68b; border-color: color-mix(in srgb, #3fb68b 50%, transparent); }
+.wq-detail {
+  width: min(460px, 45%); flex: none; overflow-y: auto; padding: 12px 14px; border-radius: 14px; display: flex; flex-direction: column; gap: 6px;
+  background: color-mix(in srgb, var(--bg2) 85%, transparent); border: 1px solid var(--border); backdrop-filter: blur(10px); font-size: 12.5px;
+}
+.wq-desc { white-space: pre-wrap; margin: 0; }
+.wq-actions { display: flex; flex-wrap: wrap; gap: 5px; }
+.wq-diagnoses { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 6px; }
+.wq-diagnosis { padding: 8px; border-radius: 10px; background: color-mix(in srgb, var(--bg3) 60%, transparent); border: 1px solid var(--border); }
+.wq-diagnosis p { margin: 4px 0; }
+.wq-demo summary { cursor: pointer; font-size: 11.5px; color: var(--text-dim); }
+
+/* ── v6.6.3.1 Gate J — one static selection treatment ─────────────────────
+   A collapsed provider parent whose hidden child is active looks active in
+   exactly the same way an active row does. No moving geometry. */
+.app-shell[data-ui="studio"] .nav-provider.is-collapsed-active {
+  border: 1px solid color-mix(in srgb, var(--accent) 38%, transparent);
+  box-shadow: inset 3px 0 0 var(--accent);
+  color: var(--text);
+  border-radius: 12px;
+}
+.rt-hub-send { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+.wq-unsaved { color: var(--danger, #e5484d); border-color: color-mix(in srgb, var(--danger, #e5484d) 50%, transparent); }
+
+/* ── v6.6.4 — Build Crew (small, inside existing Hub chrome) ─────────────── */
+.crew-panel { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; margin-bottom: 10px; border-radius: 12px;
+  background: color-mix(in srgb, var(--bg2) 72%, transparent); border: 1px solid var(--border); }
+.crew-waiting { display: flex; flex-direction: column; gap: 4px; padding: 8px; border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 8%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); }
+.crew-badge { font-size: 10px; padding: 1px 6px; border-radius: 999px; border: 1px solid var(--border); color: var(--text-dim); margin-left: 6px; }
+.crew-badge.s-leased { border-color: color-mix(in srgb, var(--accent) 55%, transparent); color: var(--text); }
+.crew-badge.s-paused, .crew-badge.s-stale { border-color: color-mix(in srgb, #d9822b 55%, transparent); color: #d9822b; }
+.crew-badge.s-blocked { border-color: var(--danger, #e5484d); color: var(--danger, #e5484d); }
+.crew-candidates { display: flex; flex-direction: column; gap: 3px; max-height: 40vh; overflow-y: auto; }
+.crew-candidate { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 8px; border: 1px solid transparent; cursor: pointer; }
+.crew-candidate:hover, .crew-candidate.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.crew-candidate.blocked { opacity: .5; cursor: not-allowed; }
+.crew-model { font-weight: 600; font-size: 12.5px; }
+
+/* ── v6.6.4 §23 — Ticket is a compact topbar drawer, not a viewport modal.
+   Quick Ask geometry is untouched: the drawer is portalled to the overlay root
+   and positioned against the viewport, so nothing in the topbar moves. */
+.hub-sheet-backdrop.anchored { display: block; background: transparent; backdrop-filter: none; padding: 0; }
+.hub-sheet.drawer {
+  position: fixed; top: 58px; left: 50%; transform: translateX(-78%);
+  width: min(420px, calc(100vw - 24px)); max-height: min(70vh, calc(100vh - 96px));
+  box-shadow: 0 18px 48px rgba(0,0,0,.34);
+}
+@media (max-width: 900px) {
+  .hub-sheet.drawer { left: 50%; right: auto; transform: translateX(-50%); width: min(460px, calc(100vw - 20px)); }
+}
+
+/* ── v6.6.4 §24 — New Job hierarchy: identity → crew/sources → run setup ──── */
+.hub-composer-identity { align-items: end; }
+.hub-composer-main { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 12px; align-items: start; }
+.hub-composer-col { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.hub-composer-col > .hub-kicker { margin: 2px 0 0; }
+.hub-composer-sources { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; align-items: start; }
+.hub-sources-card > summary { cursor: pointer; display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
+.hub-sources-card > summary strong { font-weight: 600; }
+.hub-sources-card:not([open]) .hub-chips { display: none; }
+@media (max-width: 1100px) { .hub-composer-main { grid-template-columns: minmax(0, 1fr); } }
+
+/* ── v6.6.4 §26/§27 — role preset editing happens IN the grid ─────────────── */
+.hub-preset-card.editing { border-color: var(--accent); grid-column: span 2; }
+@media (max-width: 900px) { .hub-preset-card.editing { grid-column: span 1; } }
+.role-icon-picker { display: flex; flex-direction: column; gap: 6px; }
+.role-icon-grid { display: flex; flex-wrap: wrap; gap: 4px; }
+.role-icon {
+  width: 30px; height: 30px; border-radius: 9px; font-size: 15px; line-height: 1; cursor: pointer;
+  background: color-mix(in srgb, var(--bg3) 60%, transparent); border: 1px solid var(--border); color: var(--text);
+}
+.role-icon.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.role-icon-custom { display: flex; gap: 6px; }
+.role-icon-custom input { width: 150px; }
+/* §25 — completed-job outcome card + review drawer */
+.outcome-card { display: flex; flex-direction: column; gap: 5px; padding: 10px 12px; margin-bottom: 10px; border-radius: 12px;
+  background: color-mix(in srgb, var(--accent) 8%, color-mix(in srgb, var(--bg2) 80%, transparent));
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent); }
+.outcome-excerpt { font-size: 11.5px; color: var(--text-dim); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.hub-sheet.review-drawer { width: min(500px, calc(100vw - 32px)); }
+.hub-review-body { white-space: pre-wrap; font-size: 12.5px; line-height: 1.5; }
+
+/* v6.7.4: shared parent navigation and normalized receipt dimensions. */
+.workspace-parent-nav { min-height:0; max-height:65vh; overflow:auto; overscroll-behavior:contain; }
+.workspace-create,.workspace-nav-line {display:flex;align-items:center;gap:2px;min-width:0;}
+.workspace-create input {min-width:0;flex:1;width:100%;font-size:11px;}
+.workspace-nav-line .nav-row {flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.workspace-nav-line .btn-icon {padding:2px 3px;font-size:10px;flex-shrink:0;}
+.workspace-nav-children {margin-left:12px;border-left:1px solid var(--border);padding-left:4px;}
+.workspace-overview {min-height:0;overflow:auto;flex:1;padding:14px;border-radius:14px;}
+.usage-receipt {font-size:10px;color:var(--text-dimmer);margin-top:5px;max-width:100%;overflow-wrap:anywhere;}
+.usage-receipt summary {cursor:pointer;}
+.usage-receipt dl {display:grid;grid-template-columns:minmax(100px,1fr) minmax(100px,2fr);gap:3px 10px;margin:6px 0;}
+.usage-receipt dl>div {display:contents;}
+.usage-receipt dd {margin:0;color:var(--text-dim);}

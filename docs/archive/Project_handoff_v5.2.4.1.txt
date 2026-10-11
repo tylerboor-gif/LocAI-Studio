@@ -1,0 +1,152 @@
+LocAI STUDIO - PROJECT HANDOFF - v5.2.4.1
+=========================================
+Date: 31 Aug 2026
+Previous: v5.2.4. Corrections build. Includes the two gates I cut from 5.2.4
+without asking — memory manager and memory tiers — which was not mine to cut.
+
+1. RAIL PIN, xAI ONLY (and my 5.2.4 "fix" was inert)
+   `onHome` tested `showWelcome && activeSpace === 'xai'`. showWelcome is a FLAG,
+   not a fact about the screen: switchSpace sets it true for any entry into xAI
+   without an explicit landing page (App.tsx ~1544), and only three routes clear
+   it. Arrive any other way — the space chip, a return from another provider —
+   and the flag stays true while the overlay is nowhere in sight. data-rail was
+   then forced 'off' permanently, in that space only, after visiting another
+   space first. Exactly your repro.
+   Now reads `xaiWelcomeVisible`, the same value that decides whether the
+   overlay actually renders. The v4.3.6 intent is unchanged: a REAL welcome page
+   still refuses to reserve the column.
+   ⚠️ My 5.2.4 fix keyed on prefers-reduced-motion and did nothing, because you
+   do not have it on. I fixed a cause I had invented and shipped it as solved.
+
+2. ONE AGENTIC SECTION, EVERY SPACE
+   The block was inline in ChatConfigPanel, which is every rail EXCEPT Gemini's.
+   Gemini has its own panel component, so it missed 5.2.2, 5.2.3 and 5.2.4
+   wholesale: no switches, no budget, no work log, no memory. Extracted to
+   `AgenticSection` and used by both. There is now one place to add a capability
+   and no way for a space to quietly miss one.
+   CORRECTION TO WHAT I TOLD YOU LAST TURN: I said GPT and Kimi were inheriting
+   xAI's notes because their mounts omitted `provider`. Wrong — both already
+   passed it. Only the xAI mounts relied on the default, which happened to be
+   correct. Checking beat asserting; the claim was mine and it was bad.
+
+3. BUDGET PROMOTED
+   Rounds and dollar ceiling now sit at the TOP of the agentic section, in every
+   space including Claude. They shipped in 5.2.4 buried under three paragraphs
+   of passive notes, which is where a control goes to be undiscoverable.
+
+4. GEMINI MCP: PANEL BACK, AND ACTUALLY WIRED
+   You were right and my 5.2.4 call was wrong. Setting MCP_SUPPORT.gemini=false
+   on reasoning alone removed the INSTRUMENT along with the feature — there was
+   then no way to find out whether Google had shipped it.
+   The panel is back, the servers are attached to the request as `{mcp: ...}` in
+   Gemini's single-key tool array, and the outcome is logged. If generateContent
+   rejects it, that is a named 400 you can read. That is a result; silence was
+   not.
+
+5. MCP OBSERVABILITY (the real fix for "no MCP tools this session")
+   Two builds were spent guessing, and guessing was possible because an
+   unrecognised tool block is IGNORED rather than refused — nothing appears
+   anywhere. Now instrumented:
+     · every MCP block attached to a request is logged, verbatim
+     · `mcp_list_tools` from the provider is logged — this is the provider's own
+       statement of what the server offered
+     · `mcp_call` errors are logged
+   All three land in the work log. Next time, read it: if "sent" appears and
+   "listed" does not, the provider ignored our block; if neither appears, the
+   request never carried one; if both appear and the model still says it has no
+   tools, the model is wrong and we can say so with evidence.
+
+6. CLAUDE SAVE PROMPT / DRAWER — VERIFIED PRESENT, NEEDS YOUR RECHECK
+   Both mounts pass `savedPrompts` and `onSavePrompt` with valid scope keys
+   ('claude-chat', 'claude-code'), and your 5.2.4 screenshot shows the
+   "Prompts 5" drawer chip in that space. The SAVE button is conditional on
+   there being text in the composer (`onSavePrompt && input.trim() &&
+   !isStreaming`) — same rule in every space. I could not find a difference.
+   Type something into the Claude composer and tell me if the save control
+   appears; if it does not, I need a screenshot with text in the box and I will
+   take it apart properly rather than guess a third time.
+
+7. THE DIAGNOSTICS PANEL STOPS CHARGING YOU
+   The Imagine 2.0 probe ran a REAL billed generation on every smoke, to re-prove
+   a proxy behaviour settled in v4.3.3.5. Removed entirely: card, runner, state
+   and the ProbeRow component.
+   NEW STANDING RULE: a diagnostic may not spend money. Anything that must call
+   a billed endpoint belongs behind a button pressed knowingly, not inside a
+   panel whose promise is "tell me if things are working".
+   (While cutting it I nearly deleted the semantic-search status state, which is
+   also called `probe`, in the same file. Caught by the typechecker; noted here
+   because "same name, different owner" is how a cleanup takes a hostage.)
+
+8. MEMORY PROVENANCE — unified Core, per your call
+   Every write records who wrote it, when, who started the file, and how many
+   times it has been written, in a sidecar rather than inside the file: the
+   contents belong to the model, the record of who touched it belongs to you.
+   One Core store read by five models is the right design — a fact learned once
+   should not be rediscovered on another bill — but it is also an experiment in
+   personality drift, and attribution is what stops one model's hallucination
+   becoming four models' shared premise.
+   CONFIRMED, since you asked: Claude's native memory tool (memory_20250818)
+   dispatches through the same `runMemoryCommand` as every other provider's
+   declared function. It writes to Core. There is exactly one store.
+
+9. MEMORY SCOPE — projects and roundtables start scope-only
+   `runMemoryCommand` takes a scope: writes are refused outside the caller's
+   root, and Core is unreadable from a scoped surface until Core awareness is
+   switched on. Default off, per your call, and the roundtable tips panel now
+   carries the line: "Access to core memories is off by default", with the
+   reason (those notes are read as input tokens on every turn that opens them).
+
+10. MEMORY MANAGER IN ACCOUNT (all six tabs)
+    Read any file, edit it with the same size ceiling the tool has, delete one,
+    or clear the store. Every row shows its provenance. The rail keeps its
+    indicator — you still need to see at a glance whether memory is on while you
+    work.
+
+BLAST RADIUS
+  · The rail fix narrows when data-rail is forced off; every other space
+    computed the same value before and after.
+  · AgenticSection is a move, not a rewrite — same markup, one new call site.
+  · Gemini MCP only attaches blocks when a server is enabled; with none enabled
+    the request is byte-identical to 5.2.4.
+  · Memory scope defaults to Core with allowCore, so existing callers behave
+    exactly as before.
+  · The diagnostics cut removed only probe code; the smoke test itself is
+    untouched.
+
+VERIFIED
+  npm ci + npm run build (tsc -b && vite build) green at every gate.
+  APP_VERSION 5.2.4.1 === package.json 5.2.4-1 (C11 normalises the suffix).
+NOT VERIFIED (no browser here)
+  1. xAI space: visit GPT, come back, pin. The page shifts.
+  2. Gemini rail: agentic section, budget, work log, memory, MCP panel present.
+  3. GPT or xAI with DeepWiki on: send anything, open the work log. You should
+     see "MCP servers attached" and, if the provider connected, its tool list.
+     Send me that row either way — it settles this in one turn.
+  4. Account (any space): Memory card lists files with who wrote them; edit and
+     save one; the rail reflects it.
+  5. Smoke the diagnostics panel: no image is generated, no charge.
+  6. Claude composer with text in it: does the save-prompt control appear? (6)
+
+FILES
+  src/App.tsx                      onHome uses xaiWelcomeVisible; provider stated;
+                                   Gemini mount gets mcpServers + panel props
+  src/components/ChatConfigPanel.tsx   AgenticSection extracted, budget first
+  src/pages/GeminiChat.tsx         AgenticSection + McpPanel + mcpServers
+  src/utils/gemini.ts              attaches MCP blocks
+  src/utils/mcp.ts                 gemini support restored with reasoning
+  src/utils/api.ts                 onMcpDebug: sent / listed / failed
+  src/pages/Chat.tsx               MCP debug -> work log
+  src/utils/memoryTool.ts          provenance sidecar, scopes, manual write/delete
+  src/utils/toolBridge.ts          attributes writes to the provider
+  src/components/MemoryManager.tsx NEW
+  src/pages/*Account.tsx           manager mounted (6 files)
+  src/components/DiagnosticsPanel.tsx  billed probe removed
+  src/components/RoundtableRail.tsx    core-memory tip
+  src/styles/14-worklog.css        manager styles
+  docs/*                           HISTORY, versions
+
+EARMARKS
+  Compare gets the agentic section + assistant rows (your call, next pass)
+  Orchestration / the hub (13) · Gemini Interactions (11) · Gallery pass (1)
+  B6 orphans (2) · B7 bundle (3) · Gemini built-ins+functions (14)
+  xAI: <IMAGE_n> (5), voice refs (6), cloned voices (8) · key-paste forms (10)

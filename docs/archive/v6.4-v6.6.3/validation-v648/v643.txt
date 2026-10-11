@@ -1,0 +1,64 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm.
+
+> locai-studio@6.4.7 test:v643
+> node scripts/run-v643-tests.mjs && node tests/v643-workspace.mjs
+
+PASS every approved region resolves to its exact constructed host
+PASS the mediator refuses everything it was not given permission to reach
+PASS the browser no longer dials the workspace host directly
+PASS a function_call round is recognised and answered in the provider shape
+PASS continuation re-sends history because the API is stateless
+PASS an incomplete response is not mistaken for a tool round
+PASS tool serialization discipline survives the loop
+PASS DeepSeek pricing is exact per model, and unknown ids are Unknown
+PASS the provider-confirmed catalogs are exposed
+PASS no Chat mount can fall through to xAI
+PASS transient classes retry once; answers do not
+PASS a failed provider call names provider, family, status, id and retry state
+PASS the new transports use the shared policy, not private fetches
+PASS two sequential tool calls complete and the answer is the final text
+PASS a throwing tool becomes a result the model can recover from
+PASS the tool-round ceiling stops a looping model and asks it to answer
+PASS a tool request with no tool runner is reported, not emitted as an answer
+PASS a key/permission refusal is never reported as model unavailability
+PASS a malformed Alibaba workspace leaves the provider not ready, gating intact
+PASS Generate and Interact never move each other
+PASS one click selects a provider and restores its remembered child
+PASS destination memory ignores destinations with no provider strip
+PASS the pinned rail has exactly one height authority
+PASS new Account pages route to the one credential store and diagnose locally
+PASS 401 and 403 are different problems with different fixes
+PASS the terminal request is a real call: counted, priced and traced
+PASS thinking mode is never serialized on a non-streaming transport
+PASS tool_choice is constrained and the reserved name is refused
+PASS multimodal content only reaches models whose profile supports it
+PASS tool continuation preserves tool_calls and one response per id, in order
+PASS temporary provider URLs carry the OSS resolve header only when used
+PASS Tokyo pricing is the provider-console-confirmed standard tier
+PASS the landing offers the current destinations, not one door per provider
+PASS creative pages take their models from the registry, not hard-coded ids
+PASS Wan uses the shared duration control over its own range, not xAI rules
+PASS source wells are progressive and the duplicate notice is gone
+PASS equivalent composer controls share one geometry definition
+PASS GPT Image Edit sources are grouped around the source stage
+PASS outcomes are emitted at task boundaries only, never for a chat turn
+PASS call volume is confidence, never a quality bonus
+PASS incumbent profiles are composed from existing registries, not retyped
+PASS creative services are not offered as crew roles
+PASS a settled task records completion, never a quality signal it did not earn
+PASS malformed plans fail explicitly instead of becoming permanently blocked
+PASS verification verdicts come from deterministic checks, not model claims
+PASS only checks the runner can actually execute become verification
+PASS a task with no declared verification makes no verification claim
+PASS an automatically repaired plan is persisted and shown before approval
+v6.4.3 contracts: 48/48 reported ($0).
+PASS a workspace id is validated before a directory is made
+PASS ordinary reads and writes work inside the workspace
+PASS lexical traversal cannot leave the workspace
+PASS a SYMLINK cannot leave the workspace — realpath is the authority
+PASS workspace listing never follows or discloses symlink targets
+PASS containment reports the resolved root it enforced
+PASS only non-daemon allowlisted scripts may run
+PASS runner requires both allowlist eligibility and a declared package script
+PASS runner cancellation and timeout remain operational outcomes
+v6.4.3.1 workspace: 9/9 reported ($0).

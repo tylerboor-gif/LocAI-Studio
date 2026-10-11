@@ -1,0 +1,25 @@
+
+══ suite provider-wire — Provider wire contracts (1 file) ══
+
+━━ tests/provider-wire/execution-recovery.tsx ━━
+PASS execution.terminal_incomplete — production-callsite+wire-request+production-behavior @ runProviderExecution actual Gemini terminal response → checkpoint first → typed executionTerminalError
+PASS execution.terminal_max_tokens — production-callsite+wire-request+production-behavior @ runProviderExecution actual Gemini terminal response → checkpoint first → typed executionTerminalError
+PASS execution.terminal_budget — production-callsite+wire-request+production-behavior @ runProviderExecution actual Gemini terminal response → checkpoint first → typed executionTerminalError
+PASS execution.terminal_terminated — production-callsite+wire-request+production-behavior @ runProviderExecution actual Gemini terminal response → checkpoint first → typed executionTerminalError
+PASS execution.terminal_confirmation — production-callsite+wire-request+production-behavior @ runProviderExecution actual Gemini terminal response → checkpoint first → typed executionTerminalError
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS execution.http_failure_429_rate_limit — production-callsite+wire-request+production-behavior+production-mount @ actual container provisioning refusal → safe typed evidence → zero model dispatch / released hold / inspector
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS execution.http_failure_503_upstream_unavailable — production-callsite+wire-request+production-behavior+production-mount @ actual container provisioning refusal → safe typed evidence → zero model dispatch / released hold / inspector
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS execution.http_failure_401_invalid_key — production-callsite+wire-request+production-behavior+production-mount @ actual container provisioning refusal → safe typed evidence → zero model dispatch / released hold / inspector
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS execution.http_failure_400_network_policy_rejected — production-callsite+wire-request+production-behavior+production-mount @ actual container provisioning refusal → safe typed evidence → zero model dispatch / released hold / inspector
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS execution.http_failure_400_schema_error — production-callsite+wire-request+production-behavior+production-mount @ actual container provisioning refusal → safe typed evidence → zero model dispatch / released hold / inspector
+PASS execution.claude_legal_uploads_canonical_mounts — production-callsite+wire-request+production-behavior @ runProviderExecution Managed Agent upload mapping: hashed legal basenames → exact original mount paths → canonical returned paths
+PASS execution.classification_and_bounded_recovery_matrix — production-behavior @ classifyHubFailure / applyRecoveryPolicy / exact terminal classifier
+
+Typed execution recovery, safe evidence and Claude filename authority · $0: all production assertions passed. $0 — no provider, no network.
+
+Bench suites: all 1 files in 1 suites passed.

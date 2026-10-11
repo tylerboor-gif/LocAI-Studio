@@ -1,0 +1,28 @@
+
+══ suite mounted-ui — Mounted UI behavior (1 file) ══
+
+━━ tests/mounted-ui/workspace-recovery.tsx ━━
+Warning: KaTeX doesn't work in quirks mode. Make sure your website has a suitable doctype.
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS workspace.receipt_execution_controls — production-mount+production-behavior @ executionReceipt → shared UsageReceiptView and ExecutionControl → existing CapabilitySwitch/tool authority
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS workspace.async_error_scope — production-mount+production-behavior @ useScopedError used by ProjectWorkspace / RoundtableWorkspace async run setters
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS workspace.project_completion_warning_not_thinking — production-mount+production-behavior @ ProjectWorkspace actual send → executeBinding completed warning → final assistant transcript
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+FAIL workspace.roundtable_partial_producer_receipts — owner.09.01, owner.09.02, owner.09.03, owner.09.04, owner.09.05, owner.09.06: The expression evaluated to a falsy value:
+
+  assert4.ok(!projection.seats.zai)
+
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS workspace.contextual_navigation_roundtrip — production-mount+production-behavior @ ProjectWorkspace / RoundtableWorkspace canonical stores → workspaceNavigation → StudioSidebar + StudioPageHeader + active child actions
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS autonomy.roundtable_composer_clearance — production-mount+production-behavior @ RoundtableWorkspace actual ResizeObserver → measured transcript margin on growth/shrink and Home/session return
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS autonomy.resource_network_independent — production-mount+production-behavior @ Shared ExecutionControl preset/network/package destination controls → persisted config/readiness
+
+Workspace execution and partial receipt recovery: 1 production assertion failed.
+
+Bench suites: FAILED tests/mounted-ui/workspace-recovery.tsx

@@ -1,0 +1,15 @@
+{
+  "checks": {
+    "transparent-session-css": true,
+    "shared-balance-metadata": true,
+    "shared-balance-value": true,
+    "owner-fix-button": true,
+    "goal-revision-contract": true,
+    "claude-structured-event": true,
+    "disclosure-coordinate-constraint": true
+  },
+  "cssFiles": 1,
+  "jsFiles": 20,
+  "subjectiveVisualAcceptance": "PENDING",
+  "sessionRule": "box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;background:0 0;border:0"
+}

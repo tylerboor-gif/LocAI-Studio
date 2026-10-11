@@ -1,0 +1,48 @@
+
+══ suite surface-parity — Surface parity / capability matrix (1 file) ══
+
+━━ tests/surface-parity/conversation-workspace-lifecycle.tsx ━━
+Warning: KaTeX doesn't work in quirks mode. Make sure your website has a suitable doctype.
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS parity.actual_workspace_matrix — production-mount+production-behavior+production-callsite @ 24 actual ChatPage / ProjectWorkspace / RoundtableWorkspace mounts → shared evidence shell, after durable store reload for workspace surfaces
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS parity.projects_send_persist_reload — production-mount+production-behavior+production-callsite @ actual ProjectWorkspace Send callback → persisted canonical project message → remount
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS parity.anthropic_projects_production_events — production-mount+production-callsite+production-behavior+wire-request @ actual Claude ProjectWorkspace Send → makeClaudeProjectSender → sendClaudeMessage hosted/client SSE outcomes → ProjectMessage → save/load → ToolDisclosure → export
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+FAIL parity.qwen_stream_text_boundaries — conversation.markdown.single_semantic_document: Cannot read properties of undefined (reading 'length')
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS parity.roundtable_actual_outcomes_reload — production-mount+production-behavior @ actual RoundtableWorkspace Ask the room → two completions, three preflight skips, two sent HTTP failures without usage; native write authority; durable compare store reload
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS parity.roundtable_home_composition_actions — production-mount+production-behavior @ RoundtableWorkspace Home/Overview → shared ph brief/grid/card/row grammar as mounted ProjectHome; actual Objective/save and Recent/session navigation
+
+Conversation workspace lifecycle · 24 actual provider/surface mounts + real send/reload/outcomes + Overview actions · $0: 1 production assertion failed.
+
+Bench suites: FAILED tests/surface-parity/conversation-workspace-lifecycle.tsx

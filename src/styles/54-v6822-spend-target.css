@@ -1,0 +1,10 @@
+/* v6.8.2.2 Lane B — Spend Target control (one target + one explicit mode; shared tokens only).
+   v6.8.3 §7 — moved verbatim out of src/index.css so every @import precedes every rule
+   (fixes the Vite/PostCSS "@import must precede" warning). Imported between 53 and 55,
+   exactly its original cascade position. */
+.spend-target { display: grid; gap: 4px; font-size: 12px; }
+.spend-target-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.spend-target-label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-dimmer); }
+.spend-target-amount input { width: 72px; font-size: 12px; padding: 4px 6px; margin-left: 2px; }
+.spend-target-live { font-size: 11px; color: var(--text-dim, var(--text-dimmer)); font-variant-numeric: tabular-nums; }
+.spend-target-copy { font-size: 10.5px; color: var(--text-dimmer); margin: 0; line-height: 1.45; }

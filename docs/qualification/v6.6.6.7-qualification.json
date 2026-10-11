@@ -1,0 +1,23 @@
+{
+  "runId": "v6667-corrective-reissue-20260924",
+  "version": "6.6.6.7",
+  "qualificationLevel": "checkpoint",
+  "note": "Corrective reissue. All 53 files in the current 16 release-blocking permanent Bench suites passed, followed by typecheck and production build. The supplied build plan has no machine-readable claim appendix; formal plan-claim Full Release promotion is unavailable. Owner visual/live promotion remains pending; no paid smoke was run.",
+  "generatedAt": "2026-09-24T20:30:42.575Z",
+  "inputs": [
+    {
+      "role": "candidate",
+      "label": "v6.6.6.7 corrective reissue final source",
+      "sha256": "347a983834de85d077864a3d5b7570d01641f22b958c53ccc855de677997aca7",
+      "fileCount": 1028
+    }
+  ],
+  "tests": {
+    "releaseManifest": "6.6.6.7",
+    "suites": 16,
+    "files": 53,
+    "status": "pass"
+  },
+  "typecheck": "pass",
+  "productionBuild": "pass"
+}

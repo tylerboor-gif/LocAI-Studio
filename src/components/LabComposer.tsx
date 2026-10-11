@@ -1,0 +1,97 @@
+/**
+ * v6.8.3 Gate C — the Composer's view, rendered inside the TAI Companion through a slot. Lives in the Test Lab
+ * layer (not components/tai) because it carries navigation authority via useLabComposer → onNavigate.
+ * Ids, labels and ARIA wiring are unchanged from the v6.8.x Composer.
+ */
+import { COMMANDS } from "../utils/testLab/commands";
+import type { LabComposerModel } from "../utils/testLab/useLabComposer";
+
+/** Home-screen quick destinations, derived from the production destination registry (never a hand-kept list).
+ *  They only FILL the composer with a real command; Enter or the button acts. */
+const QUICK = COMMANDS.filter((c) => c.resolver === "destination").slice(0, 6);
+
+export function LabComposer({ m, conversationHint, quick = false }: { m: LabComposerModel; conversationHint: string; quick?: boolean }) {
+  const quickCommands = quick ? QUICK : [];
+  const { plan, parsed, suggestions, menu, index } = m;
+  return (
+    <div className="tai-composer" data-tai-composer>
+      <div className="tl-composer">
+        <label htmlFor="tl-command" className="tai-composer-label">Talk to TAI, or type / for a destination</label>
+        <textarea
+          id="tl-command"
+          ref={m.input}
+          value={m.command}
+          rows={2}
+          placeholder="Ask TAI something · or /generate-xAI a quiet forest"
+          role="combobox"
+          aria-controls="tl-commands"
+          aria-expanded={menu && suggestions.length > 0}
+          aria-autocomplete="list"
+          aria-activedescendant={menu && suggestions.length ? `tl-option-${Math.min(index, suggestions.length - 1)}` : undefined}
+          onChange={(e) => m.update(e.target.value)}
+          onFocus={() => { if (m.command.startsWith("/")) m.setMenu(true); }}
+          onKeyDown={m.onKeyDown}
+        />
+        {menu && suggestions.length > 0 && (
+          <div id="tl-commands" className="tl-menu" data-placement={m.placement} role="listbox" aria-label="Slash commands">
+            {suggestions.map((s, i) => (
+              <button key={`${s.text}-${i}`} id={`tl-option-${i}`} role="option" aria-selected={i === index} className={i === index ? "on" : ""}
+                onMouseDown={(e) => e.preventDefault()} onClick={() => m.select(s.text)}>
+                <code>{s.text}</code><span>{s.description}</span><small>{s.destination}</small>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+      <div className="tl-preview tai-composer-preview" aria-live="polite">
+        {m.conversational ? (
+          <p className="tai-composer-mode" data-composer-mode="conversation">{conversationHint}</p>
+        ) : plan ? (
+          <dl data-composer-mode="destination">
+            <dt>Destination</dt><dd>{plan.entityName ?? plan.provider ?? plan.destination}{plan.page ? ` · ${plan.page}` : ""}</dd>
+            <dt>Draft</dt><dd>{plan.prompt ? <pre>{plan.prompt}</pre> : "None — destination home"}</dd>
+            <dt>Provider request</dt><dd>None. Use Send/Generate explicitly after arrival.</dd>
+          </dl>
+        ) : (
+          m.command.trim() ? <p>{parsed.status === "ready" ? "Ready" : parsed.message}</p> : null
+        )}
+        {!m.chosen && "choices" in parsed && parsed.choices && (
+          <div className="tl-choices" aria-label="Destination chooser">
+            {parsed.choices.map((e) => <button className="btn btn-ghost" key={e.id} onClick={() => m.choose(e)}>{e.name}<small> · {e.id}</small></button>)}
+          </div>
+        )}
+        <div className="tai-composer-actions">
+          {m.conversational && m.canSay
+            ? <button className="btn btn-primary" disabled={m.busy} data-composer-send onClick={() => void m.say()}>Send to TAI</button>
+            : <button className="btn btn-primary" disabled={!plan || m.busy || !m.ready || !m.namesReady} onClick={() => void m.navigate()}>Open destination{plan?.prompt ? " with draft" : ""}</button>}
+          <button className="btn btn-ghost" disabled={m.busy} onClick={() => void m.refresh()}>Refresh names</button>
+        </div>
+        {quickCommands.length > 0 && !m.command && (
+          <div className="taui-quick" role="group" aria-label="Quick destinations (fills the composer; nothing opens until you act)">
+            {quickCommands.map((c) => <button key={c.command} type="button" className="tai-pill" data-taui-quick={c.command} title={c.description} onClick={() => m.select(c.command)}>{c.description}</button>)}
+          </div>
+        )}
+        {m.error && <p role="alert" className="tl-error">{m.error}</p>}
+        {m.notice && <p role="status">{m.notice}</p>}
+      </div>
+    </div>
+  );
+}
+
+/** Command reference for the Tools pill. Clicking a command fills the composer; nothing navigates. */
+export function LabComposerHelp({ m }: { m: LabComposerModel }) {
+  return (
+    <section className="tl-command-help" aria-label="Composer commands">
+      <h3>Commands &amp; examples</h3>
+      <p>Plain text talks to TAI. “/” opens a destination and prefills an unsent draft — it never sends. Enter acts, Shift+Enter adds a line, arrows choose, Tab completes.</p>
+      <p>Provider aliases: GPT → OpenAI; Qwen → Alibaba. Provider Generate commands appear only for real creative destinations. Names use brackets; missing or duplicate matches require your choice.</p>
+      <div>
+        {COMMANDS.map((c) => (
+          <button className="btn btn-ghost" key={c.command} onClick={() => m.select(c.command)}>
+            <code>{c.command}</code><span>{c.description}{c.aliases.length ? ` · Alias: ${c.aliases.join(", ")}` : ""}</span>
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}

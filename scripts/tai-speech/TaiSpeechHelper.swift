@@ -1,0 +1,330 @@
+// LocAI v6.8.3 Gate B — TAI local speech helper (macOS 26+, Apple Silicon).
+//
+// One supervised child of the LocAI launcher. Newline-delimited JSON on stdin (commands) and stdout
+// (events); diagnostics on stderr. It hears and speaks on THIS Mac only: SpeechAnalyzer/SpeechTranscriber
+// for recognition, AVSpeechSynthesizer for speech. No network, no files written, no shell, no arbitrary text
+// becomes a command — every command is one of a fixed set of verbs with validated fields.
+//
+// Ported from the owner's 2026-10-10 preflight (live STT 44.1 kHz → analyzer format, AVSpeechSynthesizer,
+// stopSpeaking(at: .immediate)) and extended with the v6.8.3 deliverables that preflight did not prove:
+// barge-in by sustained voice energy + a non-echo transcript (not only the word "stop"), echo rejection,
+// cumulative turns, heard-text from spoken character ranges, bounded capture time and device-change handling.
+//
+// Build: scripts/tai-speech/build.sh (swiftc, Swift 5 language mode, embedded Info.plist, ad-hoc signature).
+
+import AVFoundation
+import Foundation
+import Speech
+
+let PROTOCOL = "locai-tai-speech/1"
+
+// ── output ────────────────────────────────────────────────────────────────────────────────────────
+let outQueue = DispatchQueue(label: "locai.tai.out")
+func emit(_ type: String, _ fields: [String: Any] = [:]) {
+    var body = fields
+    body["type"] = type
+    body["at"] = Int(Date().timeIntervalSince1970 * 1000)
+    outQueue.async {
+        guard let data = try? JSONSerialization.data(withJSONObject: body, options: [.sortedKeys]),
+              let line = String(data: data, encoding: .utf8) else { return }
+        FileHandle.standardOutput.write((line + "\n").data(using: .utf8)!)
+    }
+}
+func log(_ s: String) { FileHandle.standardError.write("[tai-speech] \(s)\n".data(using: .utf8)!) }
+func nowMs() -> Double { Date().timeIntervalSince1970 * 1000 }
+
+// ── text helpers (echo rejection) ─────────────────────────────────────────────────────────────────
+func words(_ s: String) -> [String] {
+    s.lowercased().components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty }
+}
+/// A transcript is treated as TAI's own voice when most of its words occur in what TAI is saying.
+func looksLikeEcho(_ heard: String, spoken: String) -> Bool {
+    let h = words(heard), s = Set(words(spoken))
+    guard !h.isEmpty, !s.isEmpty else { return false }
+    let overlap = Double(h.filter { s.contains($0) }.count) / Double(h.count)
+    return overlap >= 0.6
+}
+
+// ── speech synthesis ──────────────────────────────────────────────────────────────────────────────
+/// v6.8.3.1 A-04 (SW-01) — ownership: every mutable property is touched only on the MAIN queue (commands are
+/// dispatched to main by the stdin thread; AVSpeechSynthesizer delivers delegate callbacks on main). That invariant
+/// is what makes the unchecked conformance sound; it replaces implicit cross-thread capture the compiler warned about.
+final class Speaker: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable {
+    let synth = AVSpeechSynthesizer()
+    var utteranceId: String?
+    var text = ""
+    var heardUpTo = 0          // character offset fully spoken so far
+    var startedAt: Double = 0
+    var stopRequestedAt: Double?
+    var stopCause: String?
+    var speaking: Bool { utteranceId != nil }
+
+    override init() { super.init(); synth.delegate = self }
+
+    func voices() -> [[String: Any]] {
+        AVSpeechSynthesisVoice.speechVoices().map {
+            ["id": $0.identifier, "label": $0.name, "locale": $0.language,
+             "quality": $0.quality == .premium ? "premium" : $0.quality == .enhanced ? "enhanced" : "default"]
+        }
+    }
+
+    func speak(id: String, text: String, voiceId: String?, rate: Float?) {
+        if speaking { stop(cause: "superseded") }
+        let u = AVSpeechUtterance(string: text)
+        if let v = voiceId, let voice = AVSpeechSynthesisVoice(identifier: v) { u.voice = voice }
+        if let r = rate { u.rate = max(AVSpeechUtteranceMinimumSpeechRate, min(AVSpeechUtteranceMaximumSpeechRate, r)) }
+        utteranceId = id; self.text = text; heardUpTo = 0; startedAt = nowMs(); stopRequestedAt = nil; stopCause = nil
+        synth.speak(u)
+    }
+
+    /// Idempotent immediate stop. Returns whether anything was audible.
+    @discardableResult
+    func stop(cause: String) -> Bool {
+        guard speaking else { return false }
+        stopRequestedAt = nowMs(); stopCause = cause
+        return synth.stopSpeaking(at: .immediate)
+    }
+
+    func heardText() -> String { String(text.prefix(heardUpTo)) }
+
+    func speechSynthesizer(_ s: AVSpeechSynthesizer, didStart u: AVSpeechUtterance) {
+        guard let id = utteranceId else { return }
+        emit("ttsStarted", ["utteranceId": id])
+    }
+    func speechSynthesizer(_ s: AVSpeechSynthesizer, willSpeakRangeOfSpeechString r: NSRange, utterance u: AVSpeechUtterance) {
+        guard let id = utteranceId else { return }
+        heardUpTo = max(heardUpTo, r.location)   // words before the one now starting are fully heard
+        emit("ttsProgress", ["utteranceId": id, "heardText": heardText(), "heardMs": Int(nowMs() - startedAt), "basis": "synthesizer-range"])
+    }
+    func speechSynthesizer(_ s: AVSpeechSynthesizer, didFinish u: AVSpeechUtterance) { finish(completed: true) }
+    func speechSynthesizer(_ s: AVSpeechSynthesizer, didCancel u: AVSpeechUtterance) { finish(completed: false) }
+
+    private func finish(completed: Bool) {
+        guard let id = utteranceId else { return }
+        if completed { heardUpTo = text.count }
+        var fields: [String: Any] = ["utteranceId": id, "completed": completed, "heardText": heardText(),
+                                     "heardMs": Int(nowMs() - startedAt), "basis": "synthesizer-range"]
+        if let asked = stopRequestedAt { fields["stopLatencyMs"] = Int(nowMs() - asked); fields["cause"] = stopCause ?? "stop" }
+        utteranceId = nil
+        emit("ttsEnded", fields)
+    }
+}
+
+// ── recognition + capture ─────────────────────────────────────────────────────────────────────────
+/// v6.8.3.1 A-04 (SW-01) — ownership: mutable state is MAIN-queue confined. The audio tap runs on a real-time thread
+/// and only reads its own buffer, then hops to main through a weak capture; the results task hops to main likewise.
+final class Listener: @unchecked Sendable {
+    let engine = AVAudioEngine()
+    var analyzer: SpeechAnalyzer?
+    var transcriber: SpeechTranscriber?
+    var input: AsyncStream<AnalyzerInput>.Continuation?
+    var resultsTask: Task<Void, Never>?
+    var converter: AVAudioConverter?
+    var running = false
+    var captureDeadline: DispatchWorkItem?
+    // turn assembly
+    var turnSeq = 0
+    var turnId = ""
+    var finalized = ""
+    var volatile = ""
+    var lastResultAt: Double = 0
+    var turnTimer: DispatchWorkItem?
+    var turnHeard = false
+    // barge-in
+    var noiseFloor: Float = 0.005
+    var loudSince: Double?
+    var bargeEnabled = true
+    weak var speaker: Speaker?
+
+    func newTurn() { turnSeq += 1; turnId = "apple-u\(turnSeq)"; finalized = ""; volatile = ""; turnHeard = false }
+
+    func start(localeId: String, maxSeconds: Int) async {
+        guard !running else { emit("error", ["code": "already-capturing", "message": "Microphone already captured by this helper"]); return }
+        guard SpeechTranscriber.isAvailable else { emit("error", ["code": "transcriber-unavailable", "message": "SpeechTranscriber is not available on this Mac"]); return }
+        switch AVCaptureDevice.authorizationStatus(for: .audio) {
+        case .authorized: emit("permission", ["microphone": "granted"])
+        case .notDetermined:
+            emit("permission", ["microphone": "requested"])
+            let ok = await AVCaptureDevice.requestAccess(for: .audio)
+            emit("permission", ["microphone": ok ? "granted" : "denied"])
+            if !ok { return }
+        default: emit("permission", ["microphone": "denied"]); return
+        }
+        guard let locale = await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: localeId)) else {
+            emit("error", ["code": "locale-unsupported", "message": "\(localeId) is not supported by SpeechTranscriber"]); return
+        }
+        let installed = await SpeechTranscriber.installedLocales
+        guard installed.contains(where: { $0.identifier(.bcp47) == locale.identifier(.bcp47) }) else {
+            emit("error", ["code": "locale-not-installed", "message": "\(locale.identifier) speech assets are not installed; LocAI does not download them"]); return
+        }
+        let t = SpeechTranscriber(locale: locale, transcriptionOptions: [], reportingOptions: [.volatileResults], attributeOptions: [])
+        let a = SpeechAnalyzer(modules: [t])
+        guard let target = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [t]) else {
+            emit("error", ["code": "no-format", "message": "No analyzer audio format"]); return
+        }
+        let (stream, cont) = AsyncStream.makeStream(of: AnalyzerInput.self)
+        do { try await a.start(inputSequence: stream) } catch {
+            emit("error", ["code": "analyzer-start", "message": "\(error)"]); return
+        }
+        transcriber = t; analyzer = a; input = cont
+        resultsTask = Task { [weak self] in
+            do {
+                for try await r in t.results {
+                    let text = String(r.text.characters)
+                    DispatchQueue.main.async { self?.onResult(text: text, isFinal: r.isFinal) }
+                }
+            } catch { emit("error", ["code": "results", "message": "\(error)"]) }
+        }
+        let node = engine.inputNode
+        let inFormat = node.outputFormat(forBus: 0)
+        converter = AVAudioConverter(from: inFormat, to: target)
+        newTurn()
+        node.installTap(onBus: 0, bufferSize: 4096, format: inFormat) { [weak self] buffer, _ in self?.onBuffer(buffer, target: target) }
+        NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
+            emit("deviceChanged", [:])
+            Task { await self?.stop(reason: "device-lost") }
+        }
+        do { try engine.start() } catch {
+            emit("error", ["code": "engine-start", "message": "\(error)"]); await stop(reason: "error"); return
+        }
+        running = true
+        emit("micStarted", ["sampleRate": inFormat.sampleRate, "channels": Int(inFormat.channelCount),
+                            "analyzerSampleRate": target.sampleRate, "locale": locale.identifier(.bcp47)])
+        let deadline = DispatchWorkItem { [weak self] in Task { await self?.stop(reason: "timeout") } }
+        captureDeadline = deadline
+        DispatchQueue.main.asyncAfter(deadline: .now() + .seconds(max(10, min(maxSeconds, 1800))), execute: deadline)
+    }
+
+    func onBuffer(_ buffer: AVAudioPCMBuffer, target: AVAudioFormat) {
+        // energy gate for barge-in (computed on the device buffer before conversion)
+        if let ch = buffer.floatChannelData?[0] {
+            var sum: Float = 0
+            for i in 0..<Int(buffer.frameLength) { sum += ch[i] * ch[i] }
+            let rms = (sum / Float(max(1, buffer.frameLength))).squareRoot()
+            DispatchQueue.main.async { [weak self] in self?.onEnergy(rms) }
+        }
+        guard let converter else { return }
+        let ratio = target.sampleRate / buffer.format.sampleRate
+        guard let out = AVAudioPCMBuffer(pcmFormat: target, frameCapacity: AVAudioFrameCount(Double(buffer.frameLength) * ratio) + 32) else { return }
+        var supplied = false, err: NSError?
+        converter.convert(to: out, error: &err) { _, status in
+            if supplied { status.pointee = .noDataNow; return nil }
+            supplied = true; status.pointee = .haveData; return buffer
+        }
+        if err == nil, out.frameLength > 0 { input?.yield(AnalyzerInput(buffer: out)) }
+    }
+
+    func onEnergy(_ rms: Float) {
+        let speaking = speaker?.speaking ?? false
+        if !speaking { noiseFloor = noiseFloor * 0.95 + rms * 0.05; loudSince = nil; return }
+        let threshold = max(noiseFloor * 3, 0.02)
+        if rms > threshold { if loudSince == nil { loudSince = nowMs() } } else { loudSince = nil }
+    }
+
+    /// Owner voice while TAI speaks: ≥ 200 ms sustained energy AND a transcript that is not TAI's own words.
+    func maybeBargeIn(text: String) {
+        guard bargeEnabled, let sp = speaker, sp.speaking, let since = loudSince, nowMs() - since >= 200 else { return }
+        let keyword = words(text).contains("stop")
+        if !keyword && (words(text).count < 2 || looksLikeEcho(text, spoken: sp.text)) { return }
+        let detectedAt = nowMs()
+        sp.stop(cause: keyword ? "keyword" : "speech")
+        emit("bargeIn", ["cause": keyword ? "keyword" : "speech", "detectedAt": Int(detectedAt), "utteranceId": sp.utteranceId ?? ""])
+    }
+
+    func onResult(text: String, isFinal: Bool) {
+        lastResultAt = nowMs()
+        if isFinal { finalized = [finalized, text].filter { !$0.isEmpty }.joined(separator: " "); volatile = "" } else { volatile = text }
+        let cumulative = [finalized, volatile].filter { !$0.isEmpty }.joined(separator: " ")
+        guard !cumulative.isEmpty else { return }
+        if let sp = speaker, sp.speaking, looksLikeEcho(cumulative, spoken: sp.text) {
+            emit("echoSuppressed", ["turnId": turnId, "chars": cumulative.count]); return
+        }
+        if !turnHeard { turnHeard = true; emit("speechStarted", ["turnId": turnId]) }
+        emit("partial", ["turnId": turnId, "text": cumulative, "cumulative": true])
+        maybeBargeIn(text: cumulative)
+        turnTimer?.cancel()
+        let t = DispatchWorkItem { [weak self] in self?.closeTurn() }
+        turnTimer = t
+        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(isFinal ? 900 : 1600), execute: t)
+    }
+
+    func closeTurn() {
+        let text = [finalized, volatile].filter { !$0.isEmpty }.joined(separator: " ").trimmingCharacters(in: .whitespaces)
+        guard !text.isEmpty else { return }
+        if let sp = speaker, sp.speaking, looksLikeEcho(text, spoken: sp.text) { emit("echoSuppressed", ["turnId": turnId, "chars": text.count]); newTurn(); return }
+        emit("final", ["turnId": turnId, "text": text])
+        newTurn()
+    }
+
+    func stop(reason: String) async {
+        guard running || analyzer != nil else { return }
+        running = false
+        captureDeadline?.cancel(); turnTimer?.cancel()
+        engine.inputNode.removeTap(onBus: 0)
+        engine.stop()
+        NotificationCenter.default.removeObserver(self)
+        input?.finish(); input = nil
+        if let a = analyzer { try? await a.finalizeAndFinishThroughEndOfInput() }
+        resultsTask?.cancel(); resultsTask = nil
+        analyzer = nil; transcriber = nil; converter = nil
+        DispatchQueue.main.async { [weak self] in self?.closeTurn() }
+        emit("micStopped", ["reason": reason])
+    }
+}
+
+// ── command loop ──────────────────────────────────────────────────────────────────────────────────
+let speaker = Speaker()
+let listener = Listener()
+listener.speaker = speaker
+
+func handle(_ cmd: [String: Any]) {
+    let verb = cmd["cmd"] as? String ?? ""
+    switch verb {
+    case "hello":
+        Task {
+            let installed = await SpeechTranscriber.installedLocales.map { $0.identifier(.bcp47) }
+            emit("ready", ["protocol": PROTOCOL, "transcriberAvailable": SpeechTranscriber.isAvailable,
+                           "installedLocales": installed, "os": ProcessInfo.processInfo.operatingSystemVersionString,
+                           "microphone": { switch AVCaptureDevice.authorizationStatus(for: .audio) {
+                               case .authorized: return "granted"; case .notDetermined: return "not-requested"; default: return "denied" } }()])
+        }
+    case "voices": emit("voices", ["voices": speaker.voices()])
+    case "start":
+        let locale = (cmd["locale"] as? String).flatMap { $0.count <= 20 ? $0 : nil } ?? "en-US"
+        let maxSeconds = cmd["maxSeconds"] as? Int ?? 300
+        Task { @MainActor in await listener.start(localeId: locale, maxSeconds: maxSeconds) }
+    case "stop": Task { @MainActor in await listener.stop(reason: "stop") }
+    case "speak":
+        guard let id = cmd["utteranceId"] as? String, id.count <= 80, let text = cmd["text"] as? String, !text.isEmpty, text.count <= 4000 else {
+            emit("error", ["code": "bad-speak", "message": "speak needs utteranceId and 1–4000 characters"]); return
+        }
+        speaker.speak(id: id, text: text, voiceId: cmd["voiceId"] as? String, rate: (cmd["rate"] as? Double).map { Float($0) })
+    case "interrupt":
+        let had = speaker.stop(cause: (cmd["cause"] as? String) == "stop-control" ? "stop-control" : "interrupt")
+        emit("interruptAck", ["wasSpeaking": had])
+    case "bargeIn": listener.bargeEnabled = (cmd["enabled"] as? Bool) ?? true
+    case "shutdown":
+        speaker.stop(cause: "shutdown")
+        Task { @MainActor in await listener.stop(reason: "shutdown"); outQueue.sync {}; exit(0) }
+    default:
+        emit("error", ["code": "unknown-command", "message": "Unsupported verb"])
+    }
+}
+
+Thread {
+    while let line = readLine(strippingNewline: true) {
+        guard line.utf8.count <= 16_384, let data = line.data(using: .utf8),
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            emit("error", ["code": "bad-json", "message": "Commands are one JSON object per line"]); continue
+        }
+        DispatchQueue.main.async { handle(obj) }
+    }
+    // stdin closed: the launcher went away. Release the microphone and exit; never keep listening orphaned.
+    DispatchQueue.main.async {
+        speaker.stop(cause: "parent-exit")
+        Task { @MainActor in await listener.stop(reason: "parent-exit"); outQueue.sync {}; exit(0) }
+    }
+}.start()
+
+log("ready for commands (\(PROTOCOL))")
+dispatchMain()

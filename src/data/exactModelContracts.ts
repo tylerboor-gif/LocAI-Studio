@@ -1,0 +1,224 @@
+// ── exactModelContracts.ts (v6.6.6.5 Gate B) — FIRST-CLASS EXACT CONTRACTS ───
+//
+// Facts for specific model IDs, each verified against the provider's own
+// documentation on the date shown, with the source recorded. This is what
+// separates "appears in a picker" from "integrated": a model listed here has
+// an exact contract; anything not stated here stays Unknown (never inherited
+// from its family).
+
+export type ExactModality = 'text' | 'image' | 'audio' | 'video' | 'file';
+
+/** v6.6.6.6 Gate E4 — "no text output limit" is a FACT, distinct from Unknown and from any number. */
+export type OutputLimit =
+  | { kind: 'tokens'; value: number }
+  | { kind: 'unlimited'; statement: string }
+  | { kind: 'unknown'; reason: string };
+
+/** A tri-state capability fact with provenance. Unknown is first-class. */
+export type ExactFact = 'supported' | 'unsupported' | 'unknown';
+
+/**
+ * v6.6.6.6 Gate E — how pricing MODES combine. Each combination is stated by
+ * the provider or it is `not-documented`; LocAI never infers one (e.g. it does
+ * not assume Fast Mode can be batched at 50%, or batch discounts fast rates).
+ */
+export type ComboStatus = 'supported' | 'unsupported' | 'not-documented';
+
+export interface ExactModelContract {
+  provider: 'anthropic' | 'openai' | 'xai';
+  model: string;
+  label: string;
+  released: string;
+  retirement?: string;
+  /** Lifecycle / alias state (E5). */
+  lifecycle: 'active' | 'deprecated' | 'retired';
+  aliases?: string[];
+  contextWindow: number;
+  /** Max output tokens as a number, when (and only when) `outputLimit` is a token cap. */
+  maxOutput?: number;
+  outputLimit: OutputLimit;
+  input: ExactModality[];
+  output: ExactModality[];
+  /** 'adaptive-default-between-tools': adaptive is on by default, `disabled` is a 400, and the lowest setting is `between_tools`. */
+  thinking: 'adaptive-always-on' | 'adaptive-default-between-tools' | 'reasoning-effort';
+  /** 'auto-only': a forced `tool_choice` (`any` or a named `tool`) is rejected — LocAI sends `auto` (or nothing) and never forces a tool. */
+  toolChoice?: 'auto-only';
+  efforts: string[];
+  defaultEffort: string;
+  /** Caller parameters (E5). */
+  params: { temperature: ExactFact };
+  reasoningModes?: string[];
+  knowledgeCutoff?: string;
+  functionCalling: ExactFact;
+  structuredOutput: ExactFact;
+  /** Provider-hosted tools documented for this id; 'unknown' when not documented. */
+  hostedTools: string[] | 'unknown';
+  /** Per 1M tokens, standard tier, short context. */
+  pricing: {
+    input: number; output: number; cachedInput?: number; cacheWrite?: number; cacheWrite1h?: number;
+    /** Above `aboveInputTokens` input tokens the WHOLE request is billed at these rates (boundary is inclusive-below: ≤ threshold is standard). */
+    longContext?: { aboveInputTokens: number; input: number; output: number; cachedInput?: number; cacheWrite?: number };
+    /** Batch (and Flex, where stated) as a multiplier on the applicable standard rates; `unknown` = not published. */
+    batch: { status: 'priced'; multiplier: number; appliesTo: Array<'input' | 'output' | 'cachedInput' | 'cacheWrite'>; flex?: boolean } | { status: 'unknown'; reason: string };
+    fastMode:
+      | { status: 'priced'; multiplier: number; access: 'general' | 'research-preview'; request?: FastModeRequest }
+      | { status: 'priced'; input: number; output: number; access: 'general' | 'research-preview'; request?: FastModeRequest; stacksWith: string[] }
+      | { status: 'unsupported'; reason: string }
+      | { status: 'unknown'; reason: string };
+    combinations: { fastBatch: ComboStatus; fastLongContext: ComboStatus };
+  };
+  /** Request restrictions that change what LocAI may send (transport restrictions, E5). */
+  restrictions: string[];
+  sources: string[];
+  verifiedOn: string;
+  /** Facts that could not be confirmed first-party. */
+  unknowns: string[];
+  /** v6.8.2 Lane E — prices that apply ONLY on a named service/endpoint for this model.
+   *  They never replace `pricing` (the model's normal Responses/Chat rate); a caller
+   *  must ask for the service explicitly (`canonicalEndpointRates`). */
+  endpointPricing?: Partial<Record<EndpointServiceId, EndpointPricing>>;
+}
+
+/** v6.8.2 — services whose billing differs from the model's normal text pricing. */
+export type EndpointServiceId = 'decisions';
+export interface EndpointPricing {
+  /** The exact wire endpoint this price is valid for. */
+  endpoint: string;
+  label: string;
+  /** Per 1M tokens. A dimension priced 0 is a documented no-charge, not an Unknown. */
+  input: number; cachedInput: number; cacheWrite: number; output: number;
+  /** Dimensions the service bills at all. Forecasts and settlement use exactly these. */
+  billable: ReadonlyArray<'input' | 'cachedInput' | 'cacheWrite' | 'output'>;
+  /** The contract's documented long-context INPUT multiplier still applies on this service. */
+  longContextInputApplies: boolean;
+  /** Documented regional-processing premiums may apply; LocAI applies none it cannot observe. */
+  regionalAdjustmentsMayApply: boolean;
+  effectiveDate: string;
+  source: string;
+  note: string;
+}
+
+/** The wire shape a priced Fast Mode requires. */
+export interface FastModeRequest { body: Record<string, unknown>; betaHeader?: string }
+
+/* Owner-frozen build inputs (v6.6.6.6 plan §E), prices verified 2026-09-23. */
+export const EXACT_MODEL_CONTRACTS: readonly ExactModelContract[] = [
+  {
+    provider: 'anthropic', model: 'claude-opus-5-5', label: 'Claude Opus 5.5', released: '2026-09-22', retirement: 'not before 2027-09-22', lifecycle: 'active',
+    contextWindow: 1_000_000, maxOutput: 128_000, outputLimit: { kind: 'tokens', value: 128_000 }, input: ['text', 'image'], output: ['text'],
+    thinking: 'adaptive-always-on', efforts: ['low', 'medium', 'high', 'xhigh', 'max'], defaultEffort: 'medium',
+    params: { temperature: 'unsupported' }, functionCalling: 'supported', structuredOutput: 'unknown', hostedTools: ['webSearch', 'urlContext', 'codeInterpreter', 'toolSearch', 'computerUse', 'mcp'],
+    pricing: { input: 4, output: 20, cachedInput: 0.20, cacheWrite: 5, cacheWrite1h: 8,
+      batch: { status: 'priced', multiplier: 0.5, appliesTo: ['input', 'output'] },
+      fastMode: { status: 'priced', input: 8, output: 40, access: 'research-preview',
+        request: { body: { speed: 'fast' }, betaHeader: 'fast-mode-2026-02-01' },
+        stacksWith: ['prompt-cache', 'data-residency'] },
+      combinations: { fastBatch: 'not-documented', fastLongContext: 'not-documented' } },
+    restrictions: [
+      'Adaptive thinking is always on; thinking cannot be disabled.',
+      'Forced tool use (tool_choice any/tool) returns an error.',
+      'The computer_20251124 computer-use tool is not accepted on the Claude API.',
+      'Thinking blocks are tied to the model and the conversation.',
+      'Batch API max output 300K only with the output-300k-2026-03-24 beta header.',
+      'Fast Mode is a Claude API research preview: requires speed:"fast" and the fast-mode-2026-02-01 beta header; account access is not guaranteed.',
+    ],
+    sources: ['https://platform.claude.com/docs/en/models/opus-5-5/overview', 'https://platform.claude.com/docs/en/build-with-claude/fast-mode', 'https://platform.claude.com/docs/en/agents-and-tools/tool-use/overview'],
+    verifiedOn: '2026-09-23', unknowns: ['Whether this account has Fast Mode research-preview access (owner canary)', 'Fast Mode combined with Batch (not documented)'],
+  },
+  {
+    provider: 'anthropic', model: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5', released: '2026-09-28', retirement: 'not before 2027-09-28', lifecycle: 'active',
+    contextWindow: 1_000_000, maxOutput: 128_000, outputLimit: { kind: 'tokens', value: 128_000 }, input: ['text', 'image'], output: ['text'],
+    thinking: 'adaptive-default-between-tools', efforts: ['low', 'medium', 'high', 'xhigh', 'max'], defaultEffort: 'high', toolChoice: 'auto-only',
+    // Whether Sonnet 5.5 still takes `temperature` was not confirmed first-party: it stays UNKNOWN and none is sent (never inherited from Sonnet 5 / Opus 5.5).
+    params: { temperature: 'unknown' }, functionCalling: 'supported', structuredOutput: 'unknown', hostedTools: ['webSearch', 'urlContext', 'codeInterpreter', 'toolSearch', 'computerUse', 'mcp'],
+    pricing: { input: 2, output: 10, cachedInput: 0.20, cacheWrite: 2.50, cacheWrite1h: 4,
+      batch: { status: 'priced', multiplier: 0.5, appliesTo: ['input', 'output'] },
+      fastMode: { status: 'unknown', reason: 'Fast Mode is not documented for Sonnet 5.5 in the sources reviewed.' },
+      combinations: { fastBatch: 'not-documented', fastLongContext: 'not-documented' } },
+    restrictions: [
+      'thinking:{type:"disabled"} returns a 400; the lowest setting is thinking:{type:"between_tools"}.',
+      'between_tools is valid only at effort low, medium or high (xhigh/max use adaptive) and accepts no display, budget_tokens or block_binding.',
+      'With between_tools, effort is locked for the conversation: a differing per-message effort is a 400 and changing top-level effort invalidates the prompt cache.',
+      'Adaptive thinking is on by default; thinking blocks arrive with display "omitted" (empty text + signature) and must be passed back unchanged.',
+      'A forced tool_choice (any / a named tool) must not be sent — use auto; thinking blocks are replayed unchanged in tool loops, including empty display text plus signature.',
+      'New stop reasons: refusal and model_context_window_exceeded.',
+      'Batch API max output 300K only with the output-300k-2026-03-24 beta header.',
+    ],
+    sources: ['https://platform.claude.com/docs/en/models/sonnet-5-5/overview', 'https://platform.claude.com/docs/en/models/sonnet-5-5/migration-guide', 'https://platform.claude.com/docs/en/agents-and-tools/tool-use/overview'],
+    verifiedOn: '2026-09-29', unknowns: ['Whether temperature is still accepted (not confirmed first-party)', 'Fast Mode availability', 'Structured-output support'],
+  },
+  {
+    provider: 'openai', model: 'gpt-6.1-sol', label: 'GPT-6.1 Sol', released: 'unknown', lifecycle: 'active', knowledgeCutoff: '2026-04-30',
+    contextWindow: 1_050_000, maxOutput: 128_000, outputLimit: { kind: 'tokens', value: 128_000 }, input: ['text', 'image'], output: ['text'],
+    thinking: 'reasoning-effort', efforts: ['low', 'medium', 'high', 'xhigh', 'max'], defaultEffort: 'medium', reasoningModes: ['standard', 'pro'],
+    params: { temperature: 'unsupported' }, functionCalling: 'supported', structuredOutput: 'supported',
+    hostedTools: ['webSearch', 'fileSearch', 'imageGeneration', 'codeInterpreter', 'hostedShell', 'applyPatch', 'skills', 'computerUse', 'mcp', 'toolSearch'],
+    pricing: { input: 2, output: 10, cachedInput: .10, cacheWrite: 2.50,
+      longContext: { aboveInputTokens: 272_000, input: 4, output: 15, cachedInput: .20, cacheWrite: 5 },
+      batch: { status: 'priced', multiplier: .5, appliesTo: ['input', 'output', 'cachedInput', 'cacheWrite'], flex: true },
+      fastMode: { status: 'priced', multiplier: 2, access: 'general' },
+      combinations: { fastBatch: 'not-documented', fastLongContext: 'supported' } },
+    restrictions: ['Responses API required for tool calling.', 'No none/minimal effort; no temperature, top_p, top_logprobs or logprobs.', 'Long-context rates apply to the entire request above 272,000 input tokens.', 'Regional processing adds 10% only when the deployment authoritatively requires it.', 'Prompt caching: 1,024-token reusable prefix; modern TTL 30m. Fast/Flex/Batch recorded, not exposed as LocAI controls.'],
+    sources: ['https://developers.openai.com/api/docs/models/gpt-6.1-sol', 'https://developers.openai.com/api/docs/pricing', 'https://developers.openai.com/api/docs/guides/prompt-caching'],
+    verifiedOn: '2026-10-01', unknowns: ['Release date was not specified in the frozen owner contract.'],
+  },
+  {
+    provider: 'openai', model: 'gpt-6-sol', label: 'GPT-6 Sol', released: '2026-09-22', lifecycle: 'active',
+    contextWindow: 1_050_000, maxOutput: 128_000, outputLimit: { kind: 'tokens', value: 128_000 }, input: ['text', 'image', 'file'], output: ['text'],
+    thinking: 'reasoning-effort', efforts: ['none', 'low', 'medium', 'high', 'xhigh', 'max'], defaultEffort: 'medium',
+    params: { temperature: 'unknown' }, functionCalling: 'supported', structuredOutput: 'supported', hostedTools: 'unknown',
+    pricing: { input: 2, output: 10, cachedInput: 0.20, cacheWrite: 2.50,
+      longContext: { aboveInputTokens: 272_000, input: 4, output: 15, cachedInput: 0.40, cacheWrite: 5 },
+      batch: { status: 'priced', multiplier: 0.5, appliesTo: ['input', 'output', 'cachedInput', 'cacheWrite'], flex: true },
+      fastMode: { status: 'priced', multiplier: 2, access: 'general' },
+      combinations: { fastBatch: 'not-documented', fastLongContext: 'supported' } },
+    restrictions: ['Long-context rate applies to the whole request above 272K input tokens.', 'Fast = 2× the applicable (standard or long-context) rate.'],
+    sources: ['https://developers.openai.com/api/docs/models/gpt-6-sol', 'https://developers.openai.com/api/docs/pricing'],
+    verifiedOn: '2026-09-23', unknowns: ['Fast Mode combined with Batch/Flex (not documented)'],
+  },
+  {
+    provider: 'openai', model: 'gpt-6-luna', label: 'GPT-6 Luna', released: '2026-09-22', lifecycle: 'active',
+    contextWindow: 1_050_000, maxOutput: 128_000, outputLimit: { kind: 'tokens', value: 128_000 }, input: ['text', 'image', 'file'], output: ['text'],
+    thinking: 'reasoning-effort', efforts: ['none', 'low', 'medium', 'high', 'xhigh', 'max'], defaultEffort: 'medium',
+    params: { temperature: 'unknown' }, functionCalling: 'supported', structuredOutput: 'supported', hostedTools: 'unknown',
+    pricing: { input: 0.10, output: 0.50, cachedInput: 0.01, cacheWrite: 0.125,
+      longContext: { aboveInputTokens: 272_000, input: 0.20, output: 0.75, cachedInput: 0.02, cacheWrite: 0.25 },
+      batch: { status: 'priced', multiplier: 0.5, appliesTo: ['input', 'output', 'cachedInput', 'cacheWrite'], flex: true },
+      fastMode: { status: 'priced', multiplier: 2, access: 'general' },
+      combinations: { fastBatch: 'not-documented', fastLongContext: 'supported' } },
+    restrictions: ['Long-context rate applies to the whole request above 272K input tokens.', 'Fast = 2× the applicable (standard or long-context) rate.'],
+    sources: ['https://developers.openai.com/api/docs/models/gpt-6-luna', 'https://developers.openai.com/api/docs/pricing'],
+    verifiedOn: '2026-09-23', unknowns: ['Fast Mode combined with Batch/Flex (not documented)'],
+    /* v6.8.2 Lane E — owner-verified against OpenAI's first-party Decisions guide on 2026-10-08.
+       Applies to POST /v1/decisions ONLY. Every other GPT-6 Luna request keeps `pricing` above. */
+    endpointPricing: {
+      decisions: {
+        endpoint: '/v1/decisions', label: 'OpenAI Decisions · GPT-6 Luna',
+        input: 0.10, cachedInput: 0, cacheWrite: 0, output: 0, billable: ['input'],
+        longContextInputApplies: true, regionalAdjustmentsMayApply: true, effectiveDate: '2026-10-08',
+        source: 'OpenAI first-party Decisions guide (developers.openai.com API docs) · owner-verified 2026-10-08',
+        note: 'Input tokens only. No cache-read, cache-write or output-token charge on /v1/decisions. Regional-processing premiums and long-context input multipliers may apply where documented.',
+      },
+    },
+  },
+  {
+    provider: 'xai', model: 'grok-4.7', label: 'Grok 4.7', released: '2026-09-21', lifecycle: 'active',
+    contextWindow: 500_000, outputLimit: { kind: 'unlimited', statement: 'xAI documents no text output limit for Grok 4.7.' },
+    input: ['text', 'image'], output: ['text'],
+    thinking: 'reasoning-effort', efforts: ['low', 'medium', 'high', 'xhigh'], defaultEffort: 'high',
+    params: { temperature: 'unknown' }, functionCalling: 'supported', structuredOutput: 'supported', hostedTools: ['webSearch', 'xSearch', 'imageGeneration', 'codeInterpreter', 'attachmentSearch', 'fileSearch', 'mcp'],
+    pricing: { input: 2, output: 6, cachedInput: 0.50, longContext: { aboveInputTokens: 200_000, input: 4, output: 12, cachedInput: 1.00 },
+      batch: { status: 'unknown', reason: 'xAI publishes no batch rate for Grok 4.7.' },
+      fastMode: { status: 'unsupported', reason: 'Grok 4.7 Fast is documented for Cursor and Grok Build only, not as a public API model.' },
+      combinations: { fastBatch: 'unsupported', fastLongContext: 'unsupported' } },
+    restrictions: ['US regional endpoint is priced at a 10% premium.', 'Long-context rate applies to the whole request above 200K input tokens.'],
+    sources: ['https://docs.x.ai/developers/grok-4-7', 'https://docs.x.ai/developers/models/grok-4.7'],
+    verifiedOn: '2026-09-23',
+    unknowns: ['Whether a caller temperature is accepted', 'Batch rate (not published)'],
+  },
+];
+
+export function exactContractFor(provider: string, model: string): ExactModelContract | undefined {
+  const p = provider === 'gpt' ? 'openai' : provider === 'claude' ? 'anthropic' : provider;
+  return EXACT_MODEL_CONTRACTS.find(c => c.provider === p && c.model === model);
+}

@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Tesseract Instrument Mini</title>
+</head>
+<body>
+  <link rel="stylesheet" href="style.css">
+  <main class="instrument">
+    <header>
+      <p class="eyebrow">DIMENSIONAL STUDIES / 01</p>
+      <h1>Tesseract <span>Instrument Mini</span></h1>
+      <p class="description">A four-dimensional cube, unfolded through perspective.</p>
+    </header>
+    <section class="viewport" aria-label="Tesseract visualization">
+      <canvas id="tesseract" width="600" height="600" role="img" aria-label="Rotating projection of a four-dimensional hypercube with 16 vertices and 32 edges">Your browser needs Canvas2D to display this visualization.</canvas>
+      <div class="canvas-caption" aria-hidden="true"><span>4D → 3D → 2D</span><span>XW / YZ / ZW</span></div>
+    </section>
+    <footer>
+      <div class="controls" aria-label="Animation controls">
+        <button id="playPause" type="button" aria-label="Pause animation">Pause</button>
+        <button id="reset" type="button">Reset</button>
+      </div>
+      <p id="counts">Vertices: 16, Edges: 32</p>
+    </footer>
+    <p class="hint">Reset returns to the initial orientation without changing playback.</p>
+    <p id="status" role="status"></p>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>

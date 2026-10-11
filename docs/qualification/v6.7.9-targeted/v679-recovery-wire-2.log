@@ -1,0 +1,9 @@
+
+══ suite provider-wire — Provider wire contracts (1 file) ══
+
+━━ tests/provider-wire/task-scoped-execution.tsx ━━
+PASS hub679.scheduler_task_contract_on_wire — production-callsite+production-behavior+wire-request @ Actual runJob → runHubWorkerTurn → shared sender → executeBinding → Managed Agent environment/session wire (Node fetch fixture)
+
+Hub real task-scoped execution wire: all production assertions passed. $0 — no provider, no network.
+
+Bench suites: all 1 files in 1 suites passed.

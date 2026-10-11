@@ -1,0 +1,42 @@
+/* v6.6.6 corrective UI: bounded Projects navigation, audio intake, Test Bench. */
+.project-conversation-picker { position: relative; margin: 6px 0; max-width: none; }
+.project-conversation-tools { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
+.project-conversation-tools .nav-sibling-plus { display: inline-flex; flex: 1; justify-content: center; min-height: 30px; }
+.nav-provider-count { flex: 0 0 auto; padding: 3px 7px; border: 1px solid var(--border); border-radius: 999px; background: var(--bg3); color: var(--text-dim); font-size: 10px; }
+
+.audio-source-card { display: grid; gap: 10px; }
+.audio-source-drop { display: grid; gap: 4px; padding: 18px; border: 1px dashed var(--border-light); border-radius: 12px; background: var(--bg2); cursor: pointer; }
+.audio-source-drop input { margin-top: 6px; }
+.audio-source-summary { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; color: var(--text); }
+.audio-range-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.audio-range { width: 100%; accent-color: var(--accent); }
+.audio-source-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.bench { height: 100%; min-height: 0; overflow: auto; color: var(--text); padding: 18px; background: var(--bg); }
+.bench-head, .bench-summary, .bench-gate, .bench-card { background: var(--bg-panel); color: var(--text); border-color: var(--border); }
+.bench-card { max-width: 1120px; margin-inline: auto; box-shadow: var(--shadow); }
+.bench-profile { max-width: 360px; margin-bottom: 10px; }
+.bench-lane-desc { display: block; color: var(--text-dim); font-size: 10px; font-weight: 400; text-align: left; }
+.bench-inputs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.bench-input-card { display: grid; align-content: start; gap: 7px; min-height: 132px; padding: 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--bg2); color: var(--text); }
+.bench-input-card > span, .bench-input-card > small { color: var(--text-dim); overflow-wrap: anywhere; }
+.bench-input-card input[type="file"] { width: 100%; margin-top: auto; color: var(--text-dim); font-size: 11px; }
+.bench-stage-error { color: var(--red); margin: 8px 0; }
+.bench-pipeline { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 14px 0; }
+.bench-pipeline-step { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; align-items: center; padding: 10px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg2); }
+.bench-pipeline-step b { grid-row: 1 / 3; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--accent-bg); color: var(--text); }
+.bench-pipeline-step small { color: var(--text-dim); }
+.bench-metrics, .bench-delta { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 12px 0; }
+.bench-metrics > div, .bench-delta > div { display: grid; gap: 3px; padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg2); }
+.bench-metrics strong, .bench-delta strong { font-size: 22px; color: var(--text); }
+.bench-metrics span, .bench-delta span { color: var(--text-dim); font-size: 11px; }
+.bench-coverage { display: grid; gap: 8px; padding: 12px; margin: 12px 0; border: 1px solid var(--border); border-radius: 12px; background: var(--bg2); }
+.bench-coverage > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; }
+.bench-coverage span { color: var(--text-dim); }
+.bench-coverage progress { width: 100%; accent-color: var(--accent); }
+.bench-claims { display: none; }
+.bench-claim-list { display: grid; gap: 8px; }
+.bench-claim-card { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(180px, .45fr); gap: 12px; align-items: start; padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg2); }
+.bench-claim-btn { color: var(--text); text-align: left; }
+.bench-evidence { margin-top: 8px; color: var(--text-dim); }
+@media (max-width: 760px) { .bench-inputs, .bench-pipeline { grid-template-columns: 1fr; } .bench-metrics, .bench-delta { grid-template-columns: repeat(2, minmax(0, 1fr)); } .bench-claim-card { grid-template-columns: 1fr auto; } .bench-claim-card > .hub-fine { grid-column: 1 / -1; } .audio-range-grid { grid-template-columns: 1fr; } }

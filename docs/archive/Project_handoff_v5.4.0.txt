@@ -1,0 +1,232 @@
+LocAI STUDIO — PROJECT HANDOFF v5.4.0
+Built 4 Sep 2026. Base: v5.3.2.2. Plan: docs/Plan_v5.4.0.md.
+
+═══════════════════════════════════════════════════════════════════════════════
+0. THE STANDING RULE — READ THIS BEFORE TOUCHING ANYTHING
+═══════════════════════════════════════════════════════════════════════════════
+ANY CHANGE TO HOW A MODEL BEHAVES — its settings, its tools, its calls, its
+rails, its prompts — IS APPLIED TO EVERY SURFACE WHERE THAT MODEL IS OFFERED, IN
+THE SAME BUILD. Chat, Code, Projects, Compare, Roundtable, and the Hub when it
+exists. The change is not finished when the reported symptom stops. It is
+finished when the surface x provider grid has been walked and written down as
+"N of N".
+
+A capability that reaches one surface and not its siblings is the single most
+expensive class of bug in this project's history. It has cost, at minimum:
+  · v5.3.1  Gemini tools reached Compare and the Roundtable without the schema
+            adapter that makes them legal
+  · v5.3.2  the Claude and Gemini PROJECT senders silently dropped the tools the
+            workspace handed them
+  · v5.3.2.1 one provider-key cast produced four separate bug reports
+  · every rail audit done against a screenshot instead of a matrix
+
+The same rule one level down: A DIALECT ADAPTER, A SHARED RAIL SECTION OR A
+PROVIDER MAPPING LIVES IN ONE PLACE. Four inline provider maps in one file is
+what produced four separate bug reports.
+
+Mirrored in LocAI_START_HERE.md §0. If the two ever disagree, START_HERE wins.
+
+═══════════════════════════════════════════════════════════════════════════════
+1. NOT VERIFIED
+═══════════════════════════════════════════════════════════════════════════════
+NO LIVE PROVIDER CALL. `npx tsc -b` exit 0 after every gate, `npx vite build`
+succeeds, `check-version` passes at 5.4.0.
+
+TIERED MEMORY HAS NOT BEEN EXERCISED BY A MODEL. The store, the resolver, the
+manifest and the four new commands are built and typed; what has not happened is
+a model actually writing a digest and reading it back next turn. §7 tests 1-4 are
+that, and they are the ones that matter.
+
+═══════════════════════════════════════════════════════════════════════════════
+2. TIERED MEMORY — WHAT IT IS
+═══════════════════════════════════════════════════════════════════════════════
+Three tiers. The PATH carries the tier, so nothing had to be migrated:
+
+  core   /memories/...                 what is true across every conversation
+  scope  /memories/scope/<id>/...      one project, or one roundtable session
+  run    /memories/run/<id>/...        one run's scratch (for the Hub)
+
+READS CASCADE OUTWARD, WRITES LAND INWARD. A model inside a project sees its
+project's notes first and Core second — the narrower tier wins on a conflict,
+because specific context should beat general. A write goes to the narrowest tier
+the caller has, which stops a project's working notes becoming permanent facts
+about the user by accident.
+
+CORE WRITES STILL NEED NO PERMISSION, deliberately, as Ty asked. Memory is
+sandboxed under rule 8b — no spend, no archive, no network, fully visible and
+erasable — and that is what earns it a card-free path. The audit is the control:
+provenance now records the tier and, on a promotion, where the entry came from.
+
+ONE FUNCTION RESOLVES ALL OF IT. `resolveScope(surface, by)` turns "I am in
+project X" into a read order and one write target. Every surface asks it; none
+builds a path. A Hub sub-agent will pass `{ kind: 'run' }` to the same call,
+which is how the Hub inherits tiering without a second implementation.
+
+WHAT DID NOT NEED BUILDING: the scoped-root plumbing already existed —
+`MemoryScope` has carried `root` and `allowCore` since an earlier build. This
+release gave it a resolver, a manifest and the commands to use it.
+
+═══════════════════════════════════════════════════════════════════════════════
+3. THE SPEND DESIGN — THE HALF THAT MATTERS
+═══════════════════════════════════════════════════════════════════════════════
+THE MODEL LEADS WITH AN INDEX, NOT THE CONTENTS.
+
+`memory manifest` returns one line per entry: name, tier, size, who wrote it,
+when, and THE WRITER'S OWN ONE-LINE SUMMARY. Forty entries costs a few hundred
+tokens. Reading the store to find one fact costs thousands. The tool's
+description now tells the model to start there, then `view` only what it needs or
+`search` for a phrase — so this is model-driven and adds NO fixed per-turn cost.
+
+SUMMARIES ARE WRITTEN BY THE WRITER, NEVER GENERATED. Asking a model to describe
+memory would be an extra paid call every time memory changed, and the model doing
+the writing already knows what it wrote.
+
+FILE DIGESTS ARE THE ECONOMIC CASE. After reading a long file a model writes a
+`digest` — what the file contains, where the important parts are — with a HASH of
+the source. When that file changes the manifest marks the digest STALE, so the
+model re-reads the one file that moved rather than all twelve. A project with 359
+KB of documents stops costing a full re-read every time context is rebuilt.
+
+`search` exists so that finding a fact does not require reading the entries that
+do not contain it.
+
+STILL TO DO, and named so it is not lost: a per-turn memory read budget in the
+rail beside the dollar ceiling, and `compact` for merging an accreted scope. The
+manifest makes both cheap to add; neither is needed to prove the idea works.
+
+═══════════════════════════════════════════════════════════════════════════════
+4. WHERE IT LANDED
+═══════════════════════════════════════════════════════════════════════════════
+PROJECTS, ALL FIVE PROVIDERS AT ONCE. `ProjectWorkspace` is one component, so the
+proof of concept reaches every space in one edit — which is the point of the
+standing rule in §0. Each project's scope is keyed on its project id.
+
+THE ROUNDTABLE, keyed on the SESSION, so a new session starts clean. Every seat
+shares one tier and can read the others' notes — that is what makes a table
+cumulative rather than five parallel monologues — and the manifest names the
+writer on every line so whose note it is never needs looking up.
+
+COMPARE GETS NO SCOPE MEMORY, per Ty. Compare exists to show five models
+answering the same prompt with the same context; per-pane memory would quietly
+break the comparison. Core only, exactly as before.
+
+TY'S THREE DECISIONS, all applied:
+  · scope memory survives deleting a project — orphaned and still visible
+  · Compare: no scope memory
+  · roundtable manifest carries the writer's name per line
+
+═══════════════════════════════════════════════════════════════════════════════
+5. THE CORRECTION GATE
+═══════════════════════════════════════════════════════════════════════════════
+COMPARE SHOWS EACH QUESTION ONCE. v5.3.2 gave each pane its own stack with the
+question repeated as a label inside every column, so three rounds printed the
+same prompt fifteen times. A comparison is a table whose rows are questions and
+whose columns are models; it renders that way now, with older rounds folding to
+the question alone.
+
+I GUESSED WRONG TWICE ABOUT THE WORK LOG, AND SAY SO IN THE CODE. v5.3.2.1 padded
+`.wlog-full` and I reported this build that the class was never emitted — it IS
+emitted, on the account card, so that half had applied and the account page was
+fine. What Ty reported was the RAIL, which the same build left "deliberately
+dense". Dense turned out to mean unreadable at 272px. Padding is on every row
+now; `.wlog-full` keeps only the taller scroll box.
+
+PROJECT CHATS SCROLL. The transcript had `flex: 1; overflowY: auto` and its parent
+column had no `minHeight: 0`. A flex child defaults to `min-height: auto` and
+refuses to shrink below its content, so the column grew past the viewport and the
+transcript never got a height to scroll inside. One property. The same nesting
+existed in Compare's panes and is fixed there too.
+
+THE API CONSOLE IS ON EVERY ACCOUNT PAGE. Misread on my side last build: Ty meant
+the existing `ApiConsole`, not the catalog readout I invented. That readout is
+deleted — it rendered unwrapped and looked broken on all five pages.
+
+THE COMPOSER PILL IS ALL CLICKABLE. Only the textarea took the click, so roughly
+two thirds of the pill did nothing. Fixed in all four composers.
+
+CLEAR ENTRIES, next to Delete, on every memory file. Clear empties the entries and
+keeps the file and its history; Delete removes both. Clearing goes through the
+normal write path so provenance records who emptied it — a memory that can be
+blanked without a trace is worse than one that cannot be blanked at all.
+
+═══════════════════════════════════════════════════════════════════════════════
+6. FILES TOUCHED
+═══════════════════════════════════════════════════════════════════════════════
+DELETED  src/components/CatalogReadoutCard.tsx   replaced by ApiConsole
+DELETED  src/utils/providerCatalog.ts            with it
+EDIT memoryTool.ts        tiers, resolveScope, tierOf, manifest, search, digest,
+                          promote, setEntryMeta, summary/sourceHash/tier on
+                          provenance
+EDIT toolBridge.ts        carries a MemorySurface; resolves the scope per call
+EDIT appTools.ts          memory description leads with the manifest
+EDIT ProjectWorkspace.tsx project-scoped memory; minHeight:0; composer click
+EDIT RoundtableWorkspace  session-scoped memory; composer click
+EDIT Compare.tsx          PastRounds; minHeight:0 on the panes
+EDIT MemoryManager.tsx    Clear entries; grouped by tier
+EDIT WorkLogPanel.tsx     comment corrected
+EDIT Chat.tsx, FloatingCommandBar.tsx   composer click target
+EDIT Gpt/Gemini/Kimi/ClaudeAccount.tsx  ApiConsole
+EDIT 14-worklog.css       row padding everywhere; composer cursor
+EDIT Releases/types/package.json  5.4.0
+
+KNOWN DEAD, not removed this build: `catalogReadout` / `knownOpenAiIds` /
+`CatalogReadout` in openai.ts now have no readers. The greying logic beside them
+is live. Remove them next time that file is open — flagged rather than done,
+because a storage migration is not the build to do incidental deletions in.
+
+═══════════════════════════════════════════════════════════════════════════════
+7. SMOKE TESTS — 1 THROUGH 4 ARE THE BUILD
+═══════════════════════════════════════════════════════════════════════════════
+ 1. Any project: "check your memory, then write down what you learned about this
+    project." Expect a manifest read first, then a write. Open Account -> Memory:
+    the entry is under a scope path, not Core.
+ 2. Same project, new chat: "what do you already know about this project?" It
+    should answer from the manifest without re-reading the files.
+ 3. Attach a document. Ask it to read the file and write a digest. Then ask a
+    question about the file in a NEW chat — it should use the digest. Change the
+    file, ask again — the manifest marks it stale and it re-reads THAT file.
+ 4. Roundtable, two seats: seat one writes a note, seat two reads it and says who
+    wrote it. Start a new session — the note is not there.
+ 5. Ask a model to promote a project note to Core. Memory pane shows it in Core
+    with "promoted from" in its history.
+ 6. Compare: ask two questions. The first folds to one row; click to reopen.
+ 7. Any project: a long conversation scrolls inside the pane.
+ 8. Roundtable rail: work log rows are readable.
+ 9. Click the padding of any composer — the cursor lands in the field.
+10. Memory pane: Clear entries on a file, confirm, and the file is empty with its
+    history intact.
+11. Every account page: API Console, and it answers /v1/models.
+12. Regression: a Gemini tool turn in all four Gemini surfaces; one image to the
+    Gallery; a Claude project turn that chains tools.
+
+═══════════════════════════════════════════════════════════════════════════════
+8. NEXT — v5.5.0, THE READ-ONLY REPO
+═══════════════════════════════════════════════════════════════════════════════
+Deliberately NOT in this build: repo access and file write-back are a different
+risk class and should not arrive with a storage change.
+
+  1. REPO READ. `server/` gains three endpoints and the tool layer gets
+     repo_list / repo_search / repo_read. SEARCH BEFORE READ, always — a repo is
+     larger than any context, so `repo_search` returns file+line+match and
+     `repo_read` takes a LINE RANGE. The digest mechanism from §3 applies
+     directly: a model that has read api.ts writes a digest and does not read it
+     again until the hash changes.
+     AN ALLOWLIST, NOT A DENYLIST: src/, server/, docs/, scripts/ and the root
+     configs. Everything else is invisible rather than refused, so there is
+     nothing to probe. Path resolution is verified at the SERVER — this is the
+     one place in this app where a path bug is a file-disclosure bug, so it gets
+     a test.
+     Off by default, per space, with a visible indicator.
+  2. THE EXCLUSION LIST STARTS NOW: server/ config and toolApproval.ts are
+     readable and NEVER writable. A model that can edit its own supervision is a
+     different product.
+  3. PROJECTS GAINS A BUILDER, matching the Roundtable's — a per-project switch,
+     off by default, writes through the approval card showing a diff. This is the
+     proof of concept Ty named as missing.
+  4. THEN apply_patch IS SWITCHED ON. It has been registered, gated and wired on
+     the request side since v5.3.2 and deliberately not offered, because nothing
+     could answer an apply_patch_call. The project file store is its working
+     directory.
+
+Also still owed: the App.tsx seam, bundle chunking past Releases, 174 lint
+findings, and the memory read budget + compact from §3.

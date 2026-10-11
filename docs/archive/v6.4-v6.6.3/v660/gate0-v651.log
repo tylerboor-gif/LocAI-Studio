@@ -1,0 +1,26 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm.
+
+> locai-studio@6.5.1.1 test:v651
+> node scripts/run-v651-tests.mjs
+
+PASS never-run draft can return to Team/Plan, edit, reapprove, and delete
+PASS executed job is not treated as scratch
+PASS Mission Control uses reversible stage strip and safe draft save
+PASS repair is revision N+1 of the same artifact lineage and settles the root
+PASS repair-of-repair cannot bypass the lineage ceiling
+PASS rejection updates the artifact, not only the task
+PASS result card Open is only for runnable interactive-web artifacts
+PASS LocAI CSP is always imposed and remote deps fail verification
+PASS wrong artifact id does not fall back to the first artifact
+PASS cross-surface resolved contracts share thinking/output/temperature policy
+PASS production senders consume resolveProductionRequest instead of hidden 2048 caps
+PASS Qwen length finish is truncated with one bounded continuation
+PASS Kimi tool narration without a settled answer recovers once
+PASS a generic 400 does not globally disable Grok
+PASS execution preflight blocks missing tools and reports ready plans
+PASS fault fixtures map onto explicit recovery policies
+PASS unambiguous fingerprint drift is marked stale and recorded
+PASS generation filenames are opaque provider-mode-date-id
+PASS empty Hub completions throw a classified empty-completion
+PASS Launch Coach search warning is wired to the live tool payload
+v6.5.1 deterministic gates: 20 passed, 0 failed. Owner visual/provider success is NOT proven.

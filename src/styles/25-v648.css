@@ -1,0 +1,49 @@
+/* Generate: main-content owns VERTICAL scrolling. Horizontal stay hidden —
+   the studio shell already chose that, and `overflow: auto` would reopen an
+   x-axis scroller the rest of the app spent years closing. Composer clearance
+   is owned by GenerationShell's measured --composer-clearance; the global
+   studio 168px padding would stack on top of it and leave a dead tail. */
+.app-shell[data-ui="studio"] .main-content:has([data-page-mount]:not([aria-hidden="true"]) .generation-shell) {
+  overflow-x: hidden;
+  overflow-y: auto;
+  min-height: 0;
+  padding-bottom: 0;
+}
+.main-content:has([data-page-mount]:not([aria-hidden="true"]) .generation-shell) {
+  overflow-x: hidden;
+  overflow-y: auto;
+  min-height: 0;
+}
+.main-content > [data-page-mount]:has(.generation-shell) {
+  flex: 0 0 auto !important; height: auto; min-height: 0;
+}
+.generation-shell { height: auto; min-height: 0; flex: 0 0 auto; overflow: visible; }
+.generation-shell > .gen-sources { flex: none; }
+.generation-result-slot { flex: none; min-height: 0; display: block; }
+.generation-result-slot > .result-panel { width: 100%; }
+.generation-shell .result-panel,
+.generation-shell .result-panel-body,
+.generation-shell .result-stage-main { height: auto; max-height: none; overflow: visible; }
+.pdf-original { padding: 12px; }
+.pdf-original-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+.preview-head > .preview-close { order: -1; flex: none; }
+.preview-tools { min-width: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.preview-title { min-width: 0; overflow-wrap: anywhere; }
+.rtr-row { min-width: 0; }
+.rtr-rungs { flex-wrap: wrap; min-width: 0; }
+.rtr-row .rtr-fixed { margin-left: auto; }
+.rtr-seat-model { min-width: 0; overflow-wrap: anywhere; }
+.editorial-assignments { padding: 10px; margin: 8px 0; border-radius: 12px; background: var(--bg3); font-size: 11px; }
+.editorial-assignments p { color: var(--text-dim); line-height: 1.5; }
+.editorial-assignments label { display: grid; gap: 5px; margin: 9px 0; }
+.editorial-assignments select { width: 100%; min-width: 0; }
+.hub-attention { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px; border-radius: 12px; background: var(--accent-bg); }
+.recommendation-engine { border: 1px solid color-mix(in srgb, var(--border) 75%, transparent); border-radius: 16px; padding: 16px; background: color-mix(in srgb, var(--bg2) 78%, transparent); box-shadow: 0 8px 24px #0002; }
+.mr-ranking { display: grid; gap: 8px; }
+.mr-rank { display: grid; grid-template-columns: 24px minmax(0, 1fr) minmax(70px, auto) auto; align-items: start; gap: 8px 12px; padding: 10px; border-radius: 10px; background: color-mix(in srgb, var(--bg3) 55%, transparent); }
+.mr-rank-main { min-width: 0; }
+.mr-rank-main small { display: block; overflow-wrap: anywhere; line-height: 1.5; color: var(--text-dim); margin-top: 4px; }
+.mr-rank-score { font-size: 10px; color: var(--text-dimmer); }
+.mr-rank-action { align-self: center; }
+@media (max-width: 900px) { .mr-rank { grid-template-columns: 24px minmax(0, 1fr) auto; } .mr-rank-action { grid-column: 2 / -1; } }
+.squad-filters input, .squad-filters select { min-width: 0; max-width: 220px; border-radius: 999px; padding: 6px 12px; background: var(--bg3); border: 1px solid var(--border); color: var(--text); font-size: 11px; }

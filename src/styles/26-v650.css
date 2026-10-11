@@ -1,0 +1,29 @@
+/* v6.5 — Mission Control artifact runtime and worker lanes. */
+.artifact-viewer {
+  display: flex; flex-direction: column; gap: 10px;
+  min-height: 0; flex: 1 1 auto;
+  background: color-mix(in srgb, var(--bg2) 82%, transparent);
+  border: 1px solid var(--border); border-radius: 16px; padding: 12px;
+}
+.artifact-viewer-head, .artifact-card, .artifact-viewer-actions, .artifact-card-actions {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
+}
+.artifact-frame {
+  width: 100%; min-height: 420px; border: 0; border-radius: 12px; background: #0b0b0e;
+}
+.artifact-viewer-files { display: flex; flex-wrap: wrap; gap: 8px; font-size: 11px; color: var(--text-dim); }
+.artifact-viewer-files span { padding: 3px 8px; border-radius: 999px; background: var(--bg3); }
+.artifact-card {
+  padding: 12px; border-radius: 14px;
+  background: color-mix(in srgb, var(--bg2) 78%, transparent);
+  border: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
+}
+.hub-lanes { display: grid; gap: 10px; margin-bottom: 14px; }
+.hub-lane {
+  display: grid; gap: 8px; padding: 10px; border-radius: 14px;
+  background: color-mix(in srgb, var(--bg3) 50%, transparent);
+}
+.hub-lane-h { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+.hub-lane-tasks { display: flex; flex-wrap: wrap; gap: 6px; }
+.hub-lane-task { font-size: 11px; padding: 4px 8px; border-radius: 999px; background: var(--bg2); }
+.hub-plan-rev { font-size: 11px; color: var(--text-dim); }

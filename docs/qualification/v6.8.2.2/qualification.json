@@ -1,0 +1,227 @@
+{
+  "schema": 1,
+  "runId": "v6.8.2.2-final-deterministic-2026-10-09",
+  "version": "6.8.2.2",
+  "disposition": "BLOCKED",
+  "qualificationLevel": "deterministic-production-path",
+  "testedCommit": "12fe9af8ba482fc9ef1225cbd588bd9e37f1acae",
+  "inputs": [
+    {
+      "role": "candidate",
+      "sha256": "b3dea22b44ff4ceb920999b6083258d855d71daf8132f3f5266616ca8657a272",
+      "fileCount": 1414
+    },
+    {
+      "role": "checkpoint",
+      "commit": "5f02a4aaccf065d08157967d3da662c498e4c36d"
+    },
+    {
+      "role": "baseline",
+      "commit": "3c2a7242e35963e773133b5e07ba635ffc225c84"
+    }
+  ],
+  "suites": [
+    {
+      "suite": "artifact-contracts",
+      "command": "node scripts/run-suites.mjs --suite artifact-contracts",
+      "exitCode": 0,
+      "files": 7,
+      "proofsPassed": 28,
+      "log": "permanent-grid/artifact-contracts.log",
+      "assertionPackets": 33,
+      "environment": ""
+    },
+    {
+      "suite": "artifact-runtime",
+      "command": "node scripts/run-suites.mjs --suite artifact-runtime",
+      "exitCode": 0,
+      "files": 8,
+      "proofsPassed": 38,
+      "log": "permanent-grid/artifact-runtime.log",
+      "assertionPackets": 55,
+      "environment": ""
+    },
+    {
+      "suite": "bench-integrity",
+      "command": "node scripts/run-suites.mjs --suite bench-integrity",
+      "exitCode": 0,
+      "files": 13,
+      "proofsPassed": 38,
+      "log": "permanent-grid/bench-integrity.log",
+      "assertionPackets": 54,
+      "environment": ""
+    },
+    {
+      "suite": "benchmark-canaries",
+      "command": "node scripts/run-suites.mjs --suite benchmark-canaries",
+      "exitCode": 0,
+      "files": 6,
+      "proofsPassed": 28,
+      "log": "permanent-grid/benchmark-canaries.log",
+      "assertionPackets": 48,
+      "environment": ""
+    },
+    {
+      "suite": "exact-models",
+      "command": "node scripts/run-suites.mjs --suite exact-models",
+      "exitCode": 0,
+      "files": 5,
+      "proofsPassed": 40,
+      "log": "permanent-grid/exact-models.log",
+      "assertionPackets": 100,
+      "environment": ""
+    },
+    {
+      "suite": "hub-execution",
+      "command": "node scripts/run-suites.mjs --suite hub-execution",
+      "exitCode": 0,
+      "files": 14,
+      "proofsPassed": 54,
+      "log": "permanent-grid/hub-execution.log",
+      "assertionPackets": 0,
+      "environment": "NODE_OPTIONS=--max-old-space-size=6144"
+    },
+    {
+      "suite": "model-discovery",
+      "command": "node scripts/run-suites.mjs --suite model-discovery",
+      "exitCode": 0,
+      "files": 4,
+      "proofsPassed": 29,
+      "log": "permanent-grid/model-discovery.log",
+      "assertionPackets": 54,
+      "environment": ""
+    },
+    {
+      "suite": "mounted-ui",
+      "command": "node scripts/run-suites.mjs --suite mounted-ui",
+      "exitCode": 0,
+      "files": 28,
+      "proofsPassed": 136,
+      "log": "permanent-grid/mounted-ui.log",
+      "assertionPackets": 1318,
+      "environment": ""
+    },
+    {
+      "suite": "planner-routing",
+      "command": "node scripts/run-suites.mjs --suite planner-routing",
+      "exitCode": 0,
+      "files": 7,
+      "proofsPassed": 30,
+      "log": "permanent-grid/planner-routing.log",
+      "assertionPackets": 36,
+      "environment": ""
+    },
+    {
+      "suite": "pricing",
+      "command": "node scripts/run-suites.mjs --suite pricing",
+      "exitCode": 0,
+      "files": 6,
+      "proofsPassed": 34,
+      "log": "permanent-grid/pricing.log",
+      "assertionPackets": 42,
+      "environment": ""
+    },
+    {
+      "suite": "provider-wire",
+      "command": "node scripts/run-suites.mjs --suite provider-wire",
+      "exitCode": 0,
+      "files": 41,
+      "proofsPassed": 232,
+      "log": "permanent-grid/provider-wire.log",
+      "assertionPackets": 941,
+      "environment": ""
+    },
+    {
+      "suite": "recovery-review",
+      "command": "node scripts/run-suites.mjs --suite recovery-review",
+      "exitCode": 0,
+      "files": 8,
+      "proofsPassed": 37,
+      "log": "permanent-grid/recovery-review.log",
+      "assertionPackets": 77,
+      "environment": ""
+    },
+    {
+      "suite": "storage-integrity",
+      "command": "node scripts/run-suites.mjs --suite storage-integrity",
+      "exitCode": 0,
+      "files": 6,
+      "proofsPassed": 37,
+      "log": "permanent-grid/storage-integrity.log",
+      "assertionPackets": 71,
+      "environment": ""
+    },
+    {
+      "suite": "surface-parity",
+      "command": "node scripts/run-suites.mjs --suite surface-parity",
+      "exitCode": 0,
+      "files": 18,
+      "proofsPassed": 99,
+      "log": "permanent-grid/surface-parity.log",
+      "assertionPackets": 341,
+      "environment": ""
+    },
+    {
+      "suite": "ui-honesty",
+      "command": "node scripts/run-suites.mjs --suite ui-honesty",
+      "exitCode": 0,
+      "files": 7,
+      "proofsPassed": 21,
+      "log": "permanent-grid/ui-honesty.log",
+      "assertionPackets": 37,
+      "environment": ""
+    },
+    {
+      "suite": "work-queue",
+      "command": "node scripts/run-suites.mjs --suite work-queue",
+      "exitCode": 0,
+      "files": 3,
+      "proofsPassed": 11,
+      "log": "permanent-grid/work-queue.log",
+      "assertionPackets": 11,
+      "environment": ""
+    }
+  ],
+  "totalTestFiles": 181,
+  "totalPassingProofs": 892,
+  "checks": [
+    {
+      "command": "npm run typecheck",
+      "exitCode": 0,
+      "log": "permanent-typecheck.log"
+    },
+    {
+      "command": "npm run build",
+      "exitCode": 0,
+      "log": "permanent-build.log"
+    }
+  ],
+  "paidProviderCalls": 0,
+  "providerTransports": "simulated at network edges; real production adapters, shared broker, ledger and mounted surfaces",
+  "limitations": [
+    "Owner live acceptance pending; no RELEASE promotion.",
+    "Original live Kimi blocking request remains unidentified.",
+    "Initial contention failures retained separately; Hub/mounted/pricing/surface reruns serial.",
+    "Hub final structured assertion packets unavailable; complete canonical runner log supplies proof.",
+    "Contained full-source assertion label downgraded to static/helper; real build output retained."
+  ],
+  "claimStatuses": {
+    "original34": {
+      "implemented": 31,
+      "partial": 1,
+      "pending-owner": 2
+    },
+    "new20": {
+      "implemented": 17,
+      "partial": 2,
+      "pending-owner": 1
+    }
+  },
+  "reproduce": [
+    "npm ci",
+    "npm run typecheck",
+    "NODE_OPTIONS=--max-old-space-size=6144 node scripts/run-suites.mjs --release current",
+    "npm run build"
+  ],
+  "deliveryEvidenceCommit": "Final commit adds qualification files only; candidate source fingerprint unchanged."
+}

@@ -1,0 +1,35 @@
+# LocAI architecture — v6.8.3
+
+TAI visual components consume the pure sessionProtocol. Reusable sessionController owns epoch/state/audio/interruption and emits final connection facts through an injected onClosed callback. host.ts binds Apple/Grok/fixture and voiceReceipt.ts persists the canonical Global Ledger row. No ledger, network, navigation or Test Lab import enters the controller layer. Laya uses the supervised local worker and existing audition adapter. Radial remains a rehearsal with real source-prefill handlers, not Generate authority.
+
+## Historical context (prior release statements)
+
+# LocAI architecture — v6.8.2.2
+
+v6.8.2.2 amendment: `spendPosture.ts` owns explicit Advisory/Hard intent; `inferenceBroker.ts` and `durableBudget.ts` own request admission and immutable accounting. `SpendTargetControl`/`roundtableSpend` display ledger projections and scoped refusals; no independent dollar-counter veto. Hub Draft targets are Advisory; legacy approved authority is retained. Explicit Hard Stop cannot be overridden by Full Send and is approval-fingerprinted. `modelContract.ts` scopes the new Gemini Interactions/DeepSeek Responses documented caps. Kimi uses max_completion_tokens/per-choice usage and shared chronological evidence. See V6_8_2_2_CHANGELOG.md and qualification/v6.8.2.2/AUDIT.md. Historical paragraphs below describe their release, not current acceptance.
+
+
+Moonshot standalone services are canonical registry entries projected into existing surfaces. The shared `serviceToolExecution.ts` adapter uses `inferenceFetch`, durable budgets and existing receipt projections; it adds an atomic invocation journal rather than a provider-specific spend ledger. `api.ts` owns the full function-calling transcript and mixed application/service continuation. See `V6_8_2_1_KIMI_CORRECTIVE.md`.
+
+The v6.8.2.1 surgical reissue adds guided recommendations to the existing Draft using connected presets/catalog/shared fitness; safe defaults apply only to new Hub drafts. `executionProvenance.ts` persists sanitized provider boundaries and output hashes through the native adapter; canonical broker/role wallet authority remains separate. Same completed execution action reuses its immutable delivery binding. File-limit refusal stops with retained evidence; an explicitly staged/profile-approved offline contained runner is the qualified local alternative. Stop disarms plan-bound Full Send; role ceilings remain hard. TAI manual/adaptive cause is typed. Mandatory owner/browser evidence remains BLOCKED; see `V6_8_2_1_CORRECTIVE_REISSUE.md`.
+
+Canonical LocalSurfaceHeader/PageHeaderNav owns Lab/About navigation. The App workspace-fill contract owns flex/min-height/scroll boundaries. TAI stays isolated; its existing scene has first-frame and runtime-failure reporting with retry. ContextChip and Roundtable share bounded popover placement. Decisions endpoint pricing is canonical and distinct from ordinary Luna pricing.
+
+The completed v6.8.0 Hub protocol/acceptance/economics/Runtime II work is preserved. This release finishes the supplied advisory Governor and Test Lab work without introducing a production routing authority.
+
+Decision Lab calls the existing provider-neutral Governor adapter through the canonical request broker/ledger. `governor/evidence.ts` materializes bounded facts with strict historical as-of and case/downstream self-exclusion. Capability Lens and Governor consume the existing capability query. `projection.ts` records the exact bounded candidate payload and manifest; local rubrics and raw debug telemetry are never egress.
+
+`audition.ts` freezes policy, eligible capability choices, version identities and question/projection records before approval. `store.ts` uses the existing atomic local Decision Lab store; retained decisions cannot be rewritten. Outcome links append references to actual canonical executions/outcomes/economic receipts and local grades separately. They never become historical decision inputs. Missing usage/prices remain Unknown.
+
+`GovernorPreferences` is shared presentation over the existing local policy store. Numeric drafts commit on blur/Enter. Test Plans are local experiment metadata; each experiment retains independent notes/lifecycle/proposal. Radial routes are a read-time projection of actual Generate/source-prefill consumers plus existing capability/roster/pricing authorities. App revalidates before navigation. No automatic generation.
+
+One persistent TAI Companion scene stays in Test Lab, reacts only to actual powerless local events, and retains its existing quality/lifecycle/fallback controls. About, Decision Lab, Test Lab and Hub use bounded viewport/flex chains with scoped shared surface tokens. Owner visual acceptance is pending.
+
+
+## v6.8.2.3 stabilization addendum (2026-10-09)
+
+Canonical qualification packets now store editable per-surface drafts and history in modelDiscovery; QualificationDraftPanel exposes explicit use without auto-send or target promotion. RadialSendTo remains Test Lab rehearsal-only. Native verification distinguishes typed contracts, file presence, assembled DOM and unverified visual behavior; the pure parser executes no artifact code. Owner completion is stopped-only with immutable byte/native safety and durable lease guards; automated failures and failed model outcomes remain unchanged. Hub empirical estimates consume unrounded stage-matched canonical receipts from independent jobs. Financial authority is unchanged; Full Send audit/choice matrix is in V6_8_2_3_FINANCIAL_AUDIT.md. Issue status and owner acceptance limits are in V6_8_2_3_ISSUE_STATUS.md and V6_8_2_3_OWNER_SMOKE.md. Final disposition is candidate/BLOCKED, not RELEASE.
+
+## v6.8.3.1 notes
+- Local services: each speech-helper process, pipe and event subscriber has one lifecycle owner; a closed peer is a recorded fault, never a launcher crash. A read-only `/tai/xai/broker-status` preflight reports launcher/credential readiness without contacting xAI.
+- TAI stage: Test Lab gives the TAI experiment the whole canvas through one stable shell tree (no remount of the single TAI canvas).

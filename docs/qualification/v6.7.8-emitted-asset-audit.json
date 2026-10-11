@@ -1,0 +1,103 @@
+{
+  "mechanism": "Read all emitted local production JS chunks and referenced CSS; no remote assets fetched, no browser/devserver",
+  "earlierInspectionCorrection": "Entry JS alone excludes lazy provider chunks; inventory widened to actual emitted production chunks. No source/build changes or repeat qualification.",
+  "checks": {
+    "version-6.7.8": true,
+    "shared-glass-pane": true,
+    "status-spend-cluster": true,
+    "responsive-draft-grid": true,
+    "below-input-centered-options": true,
+    "native-controls-shared-geometry": true,
+    "active-regional-profiles": true,
+    "qwen-image-exact-compatible-path": true,
+    "wan-exact-async-profile-route": true,
+    "modern-qwen-responses": true,
+    "public-postbuild-qualification-route": true
+  },
+  "assets": [
+    {
+      "path": "dist/assets/index-B1xVx2z7.css",
+      "sha256": "e2d14d65cb85f50f34f3c5191be13930e9780f3cd8aa9247bac61a3e612eab9e"
+    },
+    {
+      "path": "dist/assets/Releases-D6Qbo5Cs.js",
+      "sha256": "6369e041bb01fd94653f0fadd35af4a0c4385131b88be199a52c4ffd57f612c6"
+    },
+    {
+      "path": "dist/assets/TestBench-BTmXdRFy.js",
+      "sha256": "e02e358a08b00eed7fa15d2232e32e4d10a6bec24c5f5a08db720701df3ca229"
+    },
+    {
+      "path": "dist/assets/buildCrew-CEo3PWZ-.js",
+      "sha256": "f51e6d150dee5a16cd2b60eeb50350f554c91620e3328d14e614dc6d69644ebc"
+    },
+    {
+      "path": "dist/assets/docx-preview-CALcaSxl.js",
+      "sha256": "cced1a29bf0110962cc4c6e69e1b35f890be5435f2ab6496e0c4c4a4b4316d57"
+    },
+    {
+      "path": "dist/assets/executionFiles-BWw0sUUy.js",
+      "sha256": "90668d7c72f48681749fd8820a587c4b866c88753becae8c4cfde36b6e711f1d"
+    },
+    {
+      "path": "dist/assets/hubPreflight-B663WTyF.js",
+      "sha256": "c3763c3e360a6383fefc24fdf55400ad6bf47ff35159a863bb7381f6cf352a98"
+    },
+    {
+      "path": "dist/assets/hubReconcile-DVR6_UN9.js",
+      "sha256": "56cdc6311541d161f874c908c2174039d7b4dd55869a2d333988695f8f63a438"
+    },
+    {
+      "path": "dist/assets/idb-B6LxbSno.js",
+      "sha256": "00fe6e9d6ccbb1411650536bbe6914850147dd52294c6d23a0d78b62c647b1b9"
+    },
+    {
+      "path": "dist/assets/index-Bnv5ulsE.js",
+      "sha256": "ba5aee82dcdff09055e95d0087159ca5482fdc629b9c07fd8ac446413410ca5f"
+    },
+    {
+      "path": "dist/assets/jobFiles-hEYP0cUE.js",
+      "sha256": "15f8034e260a37dfc4022d9380484cd3108c7920e6ac8360e5aceb8a2dad5d6e"
+    },
+    {
+      "path": "dist/assets/modelContract-DGJ61v1T.js",
+      "sha256": "af1d9c1558ae17b683907521869d403738e93900c6ccd06c50d4b68ee85bb496"
+    },
+    {
+      "path": "dist/assets/pdf-pMt8Yr-h.js",
+      "sha256": "212ee820f187011325e6f23632a7f2364b12491556aa9e0227120ff966647631"
+    },
+    {
+      "path": "dist/assets/planClaims-9QyCH_sI.js",
+      "sha256": "7a117a5eb828823eb76d661f590ee5a5b7869f0dee5e408e35208457ab91e292"
+    },
+    {
+      "path": "dist/assets/preload-helper-Czpn1I53.js",
+      "sha256": "aba87f2a53e45ecdc9113fc30387d16e449d1676428cf5f82dd624c1df97d152"
+    },
+    {
+      "path": "dist/assets/react-BatatxyT.js",
+      "sha256": "bebcf8e0fc701f67b219b705b8c559d7e7791f366bcd65315c6bbc0b589ae99d"
+    },
+    {
+      "path": "dist/assets/report-DDzxxHzn.js",
+      "sha256": "81b39ff2d0cce6f99f2e35f606a3ca6a2e1b7d158ee0068184ebd996284edce9"
+    },
+    {
+      "path": "dist/assets/rolldown-runtime-Dd_uD5pT.js",
+      "sha256": "c5f0356f5d0918a3137e4e811fd18950efe8ac8f6bf84d1d4da7811c477a24d8"
+    },
+    {
+      "path": "dist/assets/sourceCapture-TrAlaHst.js",
+      "sha256": "255bc2e573a6d500fe69e470be8c39850014eb32cf4495ae5ea8d13bab0b4648"
+    },
+    {
+      "path": "dist/assets/transformers.web-B0gi9Hor.js",
+      "sha256": "0344d2e6c059927c0048eb56b2c256d1194ed94b73c231428f83a85ce3e83a9b"
+    },
+    {
+      "path": "dist/assets/types-uHwyANjF.js",
+      "sha256": "16c0f015affd0ea67d83acdd9685cb085fa16a2e53d24b88841cd113a63880a0"
+    }
+  ]
+}

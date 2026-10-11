@@ -1,0 +1,9 @@
+
+══ suite bench-integrity — Bench integrity (1 file) ══
+
+━━ tests/bench-integrity/plan-intent.ts ━━
+PASS v67.closure.suite_intent_matches_the_tests — source-static @ bench/planIntent.SUITE_INTENT ↔ tests/**/claim:
+
+v6.7 closure — Test Bench claim declarations match the tests: all production assertions passed. $0 — no provider, no network.
+
+Bench suites: all 1 files in 1 suites passed.

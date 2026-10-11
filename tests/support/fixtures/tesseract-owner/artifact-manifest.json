@@ -1,0 +1,30 @@
+{
+  "name": "Tesseract Instrument Mini",
+  "type": "interactive-web",
+  "entry": "index.html",
+  "files": ["index.html", "style.css", "app.js"],
+  "reviewEvidence": ["verification-report.md", "spending-receipts.json"],
+  "runtimeManifest": null,
+  "capabilities": [],
+  "verification": {
+    "requiredFiles": "all six authorized workspace files read in repair job; native file check unverified",
+    "localReferencesAndIds": "all local references and five JS lookup IDs inspected; single stylesheet link moved from head to body as an ac1 assembly mitigation; patch acknowledged, native recheck pending",
+    "javascriptSyntax": "unverified; native parser not exposed",
+    "vertexAndEdgeCounts": "unverified by native checker; mathematical review yields 16 and 32",
+    "artifactManifest": "unverified; native manifest checker not exposed",
+    "animationAndControls": "unverified; browser execution not available",
+    "repairAndRecheck": "revision-2 failures recorded; targeted index.html patch moves the existing stylesheet link into body; app.js and style.css unchanged; native syntax and artifact recheck blocked by unavailable tools"
+  },
+  "priorVerification": {
+    "artifactRevision": "art_mv1fxkjk_onlv5",
+    "revision": 2,
+    "artifactFingerprint": "1d48ea3acc72f2cd4bd3abb5ad97f150d082cb8023fc573fc5659d09b7292920",
+    "source": "user-supplied production isolated iframe observer results; not executed by this repair job",
+    "ac1": "FAIL at step 0: stylesheet link reported missing despite link in workspace head; moved existing link into body as an unverified assembly mitigation",
+    "ac2": "FAIL at step 2: observed numeric 1 for #counts count; approved expectation is string 1; step 1 text matched",
+    "ac3": "FAIL at step 0: observed numeric 1 for canvas count; approved expectation is string 1; later steps not reached",
+    "ac4": "FAIL at step 8: observed numeric 1 for #reset count; approved expectation is string 1; Pause/Play/Pause observations matched",
+    "ac5": "FAIL: no native JavaScript syntax check was run; still unresolved without an exposed native parser"
+  },
+  "manifestNote": "Review metadata only; LocAI artifact assembly and validation remain host-side. No self-asserted pass flags."
+}

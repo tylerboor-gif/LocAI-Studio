@@ -1,0 +1,178 @@
+LocAI STUDIO — PROJECT HANDOFF v5.5.0
+Built 6 Sep 2026. Base: v5.4.1.2 (8 of 10 smoke). Plan: docs/Plan_v5.5.0.md.
+
+═══════════════════════════════════════════════════════════════════════════════
+0. WHY THIS IS A MINOR VERSION AND NOT A PATCH
+═══════════════════════════════════════════════════════════════════════════════
+A MODEL CAN EDIT YOUR PROJECT FILES NOW. `apply_patch` has been registered,
+gated and wired on the request side since v5.3.2 and deliberately switched OFF,
+because nothing in this app could answer an `apply_patch_call` and offering a
+tool whose calls die silently is the stall we spent three builds removing.
+
+Both halves exist as of this build, and GPT-6 Astra reaching Ty's key is what
+made it testable rather than theoretical. That is the first step of Hub Phase 1
+delivered, on a surface that already exists.
+
+═══════════════════════════════════════════════════════════════════════════════
+1. NOT VERIFIED
+═══════════════════════════════════════════════════════════════════════════════
+NO LIVE PROVIDER CALL. `tsc -b` exit 0 after every gate, `vite build` succeeds,
+`check-version` passes at 5.5.0.
+
+APPLY_PATCH HAS NEVER RUN AGAINST A REAL MODEL. The stream parser reads the item
+shape from OpenAI's documented fields (`operation`, `path`, `diff`/`patch`) and
+reads it STRUCTURALLY rather than widening our response type, so an unexpected
+field name degrades to an empty string rather than a crash. If the first real
+call comes back with an empty diff, that is where to look. §6 test 1.
+
+═══════════════════════════════════════════════════════════════════════════════
+2. PROMOTE ADDS TO YOUR FILE — IT USED TO MAKE A NEW ONE
+═══════════════════════════════════════════════════════════════════════════════
+`case 'promote'` did `to = /memories/<leaf>` — it copied the entry to the ROOT
+of memory under its own name. Ty's Memory pane showed the result exactly:
+`Research_md_digest.md`, `Research_Digest.md` and `LocAI_Project_Findings.md`
+sitting beside the five core files.
+
+So Grok DID write; the pane proved it. Just not where he was asked. "Promote to
+your core memory file" means append to `Core_Memories_Grok.md`, and promote had
+never done that. GPT and Claude "starting another core file" was the same
+behaviour from the other side — three models doing precisely what the command
+implemented.
+
+FIXED: promote appends into the writer's own core file under a header naming the
+source and the date. A standalone core entry is still available by passing a name
+in `summary`, but it is no longer the default.
+
+AND TY'S DIAGNOSIS WAS RIGHT ABOUT FRAMING. Every model arrives with its own idea
+of what "memory" means — a hosted store, a context window, a summary it writes to
+itself — and a description that only lists commands lets that prior win. The tool
+now states the SHAPE before the commands: one store, one file per model, yours is
+named in the manifest, and adding to core means appending to yours rather than
+creating a new file at the top level.
+
+CLEANUP: the stray root files are real writes, not artefacts. Clear them before
+retesting or the manifest stays noisy.
+
+═══════════════════════════════════════════════════════════════════════════════
+3. THE COMPOSER WAS PINNED TO THE WINDOW
+═══════════════════════════════════════════════════════════════════════════════
+`.chat-composer-shell` is `position: fixed`, left and right pinned to the sidebar
+and rail widths. So moving it inside the centre column in v5.4.1.2 changed
+nothing about its width — and because it was out of flow entirely, the transcript
+had nothing to end against. That is the dark gap in Ty's screenshot: the column
+stopped where its content stopped and the composer floated below it.
+
+FIXED: a `--inline` variant — static, full width of its parent — used by Projects.
+Chat and the generative pages keep the floating one, which is correct there
+because they have no side panes to be narrower than. The transcript gained
+`minHeight: 0` so it can claim the leftover height, and lost the 120px bottom pad
+and 300px floor that only existed to clear a composer that no longer floats over
+it.
+
+═══════════════════════════════════════════════════════════════════════════════
+4. `liveTurn` WAS DECLARED AND NEVER SET
+═══════════════════════════════════════════════════════════════════════════════
+`InterleavedTurn turn={liveTurn}` places work-log rows — tool calls, round
+markers, line breaks — inside streaming text by matching the turn they were
+logged against. `liveTurn` was `useState('')` with no setter call anywhere, so
+nothing ever matched and a live reply rendered as one undifferentiated block.
+
+It was reported as "Claude dumps his answer all at once", and Claude is simply
+where it showed worst: he does his tool work first and writes once at the end, so
+he had the least text to hide the missing structure behind. EVERY provider in
+Projects was affected. Set at turn start, cleared when the turn commits.
+
+A variable declared and never written is the cheapest possible bug to find and
+this one survived four builds. Worth a lint pass on `useState` setters that are
+never called — see §7.
+
+═══════════════════════════════════════════════════════════════════════════════
+5. apply_patch, END TO END
+═══════════════════════════════════════════════════════════════════════════════
+THE PARSER. `api.ts` recognises `apply_patch_call` in the Responses output stream
+and surfaces it through the SAME proposal path as a function call, so it inherits
+the approval card, the work log, the spend ceiling and Stop with no new plumbing.
+The item's fields are read structurally rather than by widening our response type
+for one shape we do not control.
+
+THE EXECUTOR. `ProjectWorkspace` applies it to project files. Three properties it
+inherits and one it adds:
+  · it arrived through `runClientTool`, so a card appeared and NOTHING ran until
+    Ty pressed Run
+  · the previous contents go onto the file's revision history through
+    `applyFileWrite` — the same path an uploaded file's edit takes, so there is
+    one save path rather than two
+  · a failure is REPORTED, not thrown, because OpenAI's design expects the model
+    to read the reason and correct its next diff
+  · `delete` is refused outright. A patch that removes a file is not something to
+    accept from a model in the same build that first accepts a patch at all.
+
+THE APPLIER. `applyV4A` is deliberately STRICT. The format is context-anchored
+rather than line-numbered, so a hunk that does not match REFUSES rather than
+landing in the wrong place — which is the failure mode that makes automated edits
+frightening. Being lenient here would break the model's own recovery loop.
+
+SCOPE: project files only. There is no repo access in this build; a patch aimed
+at a path this project does not hold is refused by name.
+
+═══════════════════════════════════════════════════════════════════════════════
+6. SMOKE TESTS
+═══════════════════════════════════════════════════════════════════════════════
+ 1. GPT-6 Astra in a project with a text file attached: "fix the typo on line 3."
+    A card appears showing the diff. Press Run — the file changes, and the old
+    version is in its history. Press Skip on a second one — nothing changes.
+ 2. Ask it to patch a file the project does not have: refused by name, and the
+    turn continues rather than dying.
+ 3. Ask it to delete a file with a patch: refused, with the Files pane named.
+ 4. Any model: "promote your project digest to your core memory." It APPENDS to
+    Core_Memories_<Name>.md under a dated header. No new root file. Repeat on
+    Grok, GPT and Claude — all three failed this the same way last time.
+ 5. Clear the stray root files first, or the manifest stays noisy.
+ 6. Any project: the composer sits at the bottom of the conversation, is the
+    width of the conversation, and the transcript reaches it. No gap.
+ 7. A project turn that uses two tools: the tool rows appear INSIDE the reply as
+    it streams, not after it finishes. Claude especially.
+ 8. Regression: memory manifest on all five; a Gemini tool turn; one image to the
+    Gallery; a Roundtable two-seat round.
+
+═══════════════════════════════════════════════════════════════════════════════
+7. NEXT — THE REST OF HUB PHASE 1
+═══════════════════════════════════════════════════════════════════════════════
+docs/Plan_v5.5.0.md Part Two has the full order. What remains:
+
+  1. THE App.tsx SEAM. `utils/senders.ts`, `utils/runAppTool.ts`. Now 4,750+
+     lines; three builds running have added to it. FIRST, not alongside — the
+     orchestrator cannot live there and every build that touches it before the
+     split makes the split harder.
+  2. THE PROJECTS BUILDER — a per-project "this chat may write to project files"
+     switch, off by default. apply_patch works today without it; the switch is
+     what makes it a deliberate choice rather than a capability that appeared.
+  3. DIRECTORY ACCESS via `showDirectoryPicker()` — Chrome and Edge. This
+     replaces most of the server work Phase 1 assumed: no endpoints, no
+     allowlist, no path-traversal test, because the user picked the folder and
+     the browser enforces it. It does NOT give process execution, so `tsc` and
+     the linter still need the local server, and those belong to Phase 4.
+     Persist the handle in IndexedDB; Safari degrades to project files with the
+     rail saying so.
+  4. THE VERIFY GATE AND THE EXCLUSION LIST, both from the first line: no patch
+     applies until `tsc -b` passes, and `toolApproval.ts` plus server config are
+     readable and never writable.
+  5. Memory read budget and `compact`.
+
+RECORDED FOR LATER, from Ty:
+  · A FREE-TIER quick-ask — and the distinction from "cheap" is the point. A
+    Gemini free-tier lookup in place of a web search, with no key logging or
+    cookies, optionally rendered as a plain 2018-style results list with an AI
+    summary toggle. That is a different product from a cheap model seat and
+    should not be collapsed into one.
+  · OLLAMA as a space that only appears when localhost answers, the same posture
+    Forge and unComfy already use. Best value is the cheap seat — handoffs,
+    changelogs, digests — not a flagship role. It would be the THIRD
+    machine-dependent space, so the probe-appear-explain pattern deserves one
+    shared treatment before a fourth.
+  · OPFS for the archive: faster and less eviction-prone than IndexedDB, but a
+    migration rather than a feature, and not in the same build as repo access.
+
+ALSO OWED: bundle chunking past Releases · 174 lint findings, and add a rule for
+`useState` setters that are never called (§4) · PDF support · the Roundtable half
+of smoke 10.

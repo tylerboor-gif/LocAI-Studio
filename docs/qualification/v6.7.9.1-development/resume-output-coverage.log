@@ -1,0 +1,14 @@
+
+══ suite hub-execution — Hub execution / scheduler truth (1 file) ══
+
+━━ tests/hub-execution/output-coverage.tsx ━━
+FAIL hub.output.native_admission_preserves_approved_requirement — hub.output.minimum_allowance_not_silently_shrunk: The input did not match the regular expression /Output allowance blocked.*requires 10000/. Input:
+
+'Spend policy blocked this task before the provider request was sent. Estimated $0.0512; $0.0400 remains under hub:job_muwwizry_g504:job.'
+
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS hub.recovery.mounted_coverage_uses_dispatch_eligibility — production-callsite+production-behavior+production-mount @ RecoveryCoveragePanel → recoveryCoverageFor → evaluateHubReplacements / exact approved seats, credentials, task capabilities and canonical wallet
+
+Output admission and reachable recovery preflight: 1 production assertion failed.
+
+Bench suites: FAILED tests/hub-execution/output-coverage.tsx

@@ -1,0 +1,52 @@
+{
+  "runId": "rca_reissue_20260924",
+  "version": "6.6.6.6",
+  "qualificationLevel": "unqualified",
+  "note": "Second v6.6.6.6 corrective reissue for modelDiscovery convergence. Five regressions were added but not executed; no release Bench rerun or new qualification. Production build including TypeScript compilation passed. Earlier Bench results apply only to previousCandidate.",
+  "generatedAt": "2026-09-24T14:50:25.290666Z",
+  "inputs": [
+    {
+      "role": "baseline",
+      "label": "previous v6.6.6.6 corrective candidate",
+      "sha256": "f2774773c045ecda115d8cf2a5b105b3a610c5ca0387fee36e1ab4734aa14f70"
+    },
+    {
+      "role": "build-plan",
+      "label": "LocAI_v6_6_6_6_HUB_CLOSURE_DURABLE_BENCH_PRICING_TRUTH_BUILD_PLAN_REVISED.md",
+      "sha256": "2bbce75139ac5218d4291ff7e9990052a95b227b284c7c38ccae4ef609f54a72"
+    },
+    {
+      "role": "candidate",
+      "label": "LocAI-studio_v6.6.6.6 tree",
+      "sha256": "0afa8c9f5512340c119660ff5d2e94bd6dc5fd469e76a5f083f25a239583d748",
+      "fileCount": 1015
+    }
+  ],
+  "typecheck": "pass",
+  "productionBuild": "pass",
+  "previousCandidate": {
+    "sha256": "f2774773c045ecda115d8cf2a5b105b3a610c5ca0387fee36e1ab4734aa14f70",
+    "runId": "builder_det_reissue_20260924",
+    "tests": {
+      "releaseManifest": "6.6.6.6",
+      "suites": 16,
+      "files": 44,
+      "assertions": 195,
+      "passed": 195,
+      "downgraded": 0,
+      "evidenceKinds": {
+        "production-behavior": 130,
+        "production-mount": 49,
+        "wire-request": 5,
+        "source-static": 5,
+        "artifact": 1,
+        "helper-unit": 5
+      }
+    }
+  },
+  "tests": {
+    "releaseManifest": "6.6.6.6",
+    "status": "not-run-for-this-rca-reissue",
+    "regressionsAdded": 5
+  }
+}

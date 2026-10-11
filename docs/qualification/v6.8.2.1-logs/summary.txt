@@ -1,0 +1,55 @@
+mounted-ui @5b01ca5 exit 1 · 
+# NOTE: mounted-ui.5b01ca5.log is an ENVIRONMENT failure (node_modules symlink accidentally committed by the Full Send worktree merge; esbuild not resolvable). Fixed at the next commit; not a test result.
+mounted-ui @5794eb5 exit 1 · Bench suites: FAILED tests/mounted-ui/mission-control-composition.tsx
+mounted-ui @44dbbc6 exit 0 · Bench suites: all 22 files in 1 suites passed.
+provider-wire @44dbbc6 exit 0 · Bench suites: all 35 files in 1 suites passed.
+surface-parity @44dbbc6 exit 0 · Bench suites: all 17 files in 1 suites passed.
+hub-execution @44dbbc6 exit 1 · Bench suites: FAILED tests/hub-execution/502-complete-job.tsx, tests/hub-execution/owner-revision-reconciliation.tsx
+hub-execution @2a13e08 exit 0 · Bench suites: all 12 files in 1 suites passed.
+# ===== Qualification grid at 54d50a1 (final source for this turn) =====
+mounted-ui @54d50a1 exit 0 · Bench suites: all 22 files in 1 suites passed.
+provider-wire @54d50a1 exit 0 · Bench suites: all 36 files in 1 suites passed.
+surface-parity @54d50a1 exit 0 · Bench suites: all 17 files in 1 suites passed.
+hub-execution @54d50a1 exit 0 · Bench suites: all 12 files in 1 suites passed.
+artifact-contracts @54d50a1 exit 0 · Bench suites: all 7 files in 1 suites passed.
+artifact-runtime @54d50a1 exit 0 · Bench suites: all 8 files in 1 suites passed.
+recovery-review @54d50a1 exit 0 · Bench suites: all 8 files in 1 suites passed.
+work-queue @54d50a1 exit 0 · Bench suites: all 3 files in 1 suites passed.
+ui-honesty @54d50a1 exit 0 · Bench suites: all 7 files in 1 suites passed.
+bench-integrity @54d50a1 exit 1 · Bench suites: FAILED tests/bench-integrity/plan-intent.ts
+benchmark-canaries @54d50a1 exit 0 · Bench suites: all 6 files in 1 suites passed.
+exact-models @54d50a1 exit 0 · Bench suites: all 5 files in 1 suites passed.
+bench-integrity @45da376 exit 0 · Bench suites: all 12 files in 1 suites passed.
+mounted-ui @45da376 exit 0 · Bench suites: all 22 files in 1 suites passed.
+model-discovery @45da376 exit 0 · Bench suites: all 4 files in 1 suites passed.
+pricing @45da376 exit 0 · Bench suites: all 6 files in 1 suites passed.
+planner-routing @45da376 exit 0 · Bench suites: all 7 files in 1 suites passed.
+storage-integrity @45da376 exit 0 · Bench suites: all 6 files in 1 suites passed.
+src/ identical between 54d50a1 and 45da376 (only tests/mounted-ui/test-lab.tsx claim tag changed); suites run at 54d50a1 therefore ran the same source.
+mounted-ui @45da376 exit 0 · Bench suites: all 23 files in 1 suites passed.
+# ===== Final-source grid (version 6.8.2.1) =====
+bench-integrity @94258fe exit 1 · Bench suites: FAILED tests/bench-integrity/owner-plan-authority.ts
+bench-integrity @a3de569 exit 1 · Bench suites: FAILED tests/bench-integrity/owner-plan-authority.ts
+bench-integrity @c1160ff exit 0 · Bench suites: all 13 files in 1 suites passed.
+build @c1160ff exit 0
+mounted-ui @c1160ff exit 1 · Bench suites: FAILED tests/mounted-ui/app-root.tsx
+mounted-ui @02114d7 exit 0 · Bench suites: all 23 files in 1 suites passed.
+provider-wire @02114d7 exit 0 · Bench suites: all 36 files in 1 suites passed.
+surface-parity @02114d7 exit 0 · Bench suites: all 17 files in 1 suites passed.
+hub-execution @02114d7 exit 0 · Bench suites: all 12 files in 1 suites passed.
+artifact-contracts @02114d7 exit 0 · Bench suites: all 7 files in 1 suites passed.
+artifact-runtime @02114d7 exit 0 · Bench suites: all 8 files in 1 suites passed.
+recovery-review @02114d7 exit 0 · Bench suites: all 8 files in 1 suites passed.
+work-queue @02114d7 exit 0 · Bench suites: all 3 files in 1 suites passed.
+ui-honesty @02114d7 exit 0 · Bench suites: all 7 files in 1 suites passed.
+bench-integrity @02114d7 exit 0 · Bench suites: all 13 files in 1 suites passed.
+benchmark-canaries @02114d7 exit 0 · Bench suites: all 6 files in 1 suites passed.
+exact-models @02114d7 exit 0 · Bench suites: all 5 files in 1 suites passed.
+model-discovery @02114d7 exit 0 · Bench suites: all 4 files in 1 suites passed.
+pricing @02114d7 exit 0 · Bench suites: all 6 files in 1 suites passed.
+planner-routing @02114d7 exit 0 · Bench suites: all 7 files in 1 suites passed.
+storage-integrity @02114d7 exit 0 · Bench suites: all 6 files in 1 suites passed.
+build @02114d7 exit 0
+# FINAL: all 16 permanent suites + production build PASS at 02114d7 (logs above, one file per suite).
+# scripts/release-package.mjs NOT run: it requires a promoted qualified manifest; disposition is BLOCKED (claims incomplete),
+# so no promotion exists by design. The delivered ZIP is a git-archive source package of the same commit, fingerprinted below.

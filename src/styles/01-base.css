@@ -1,0 +1,1172 @@
+/* ── Layout ────────────────────────────────────────────────────────────────── */
+
+.app-shell {
+  display: grid;
+  grid-template-columns: var(--sidebar-w) minmax(0, 1fr) var(--rail-w);
+  /* v3.9.2 — the floating command bar is position:fixed and has to know how wide
+     the sidebar and rail are. These were hardcoded as 224/272 inside
+     GenerationShell, which was already wrong in any space with the rail
+     collapsed. Now one source of truth that both the grid and the bar read. */
+  --sidebar-w: 224px;
+  /* The physical rail has one width. `--rail-w` is only the amount currently
+     reserved by the grid/composer: the same width while pinned, zero while the
+     rail is an overlay. */
+  --settings-rail-w: 272px;
+  --rail-w: var(--settings-rail-w);
+}
+/* v3.8.1 — spaces that generate nothing collapse the third column entirely
+   rather than reserving 272px for an empty rail. Kimi is the first. */
+.app-shell[data-rail="off"] {
+  grid-template-columns: var(--sidebar-w) 1fr;
+  --rail-w: 0px;
+}
+.app-shell {
+  grid-template-rows: 52px 1fr;
+  height: 100vh;
+  overflow: hidden;
+}
+
+/* v3.2.9 — THE ACTUAL SETTINGS-RAIL SCROLL FIX.
+   The settings rail (ComfySettings / ForgeSettings / the GPT config panels) is
+   rendered as the THIRD grid child with no wrapper — its own root div IS the
+   grid cell. That div had no height bound and no overflow, so it grew to its
+   content height, ran past the 100vh grid row, and .app-shell's overflow:hidden
+   simply clipped the tail. There was no scroll container on the column at all,
+   which is why every previous attempt (aimed at .right-panel / .panel-body,
+   classes this column never had) changed nothing.
+   Every non-chat rail sits in row 2, column 3. Bound it to the row height and
+   let it scroll. */
+.app-shell > *:nth-child(4) {
+  grid-row: 2;
+  grid-column: 3;
+  min-height: 0;
+  max-height: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-bottom: 72px;
+}
+
+/* ── Top bar ───────────────────────────────────────────────────────────────── */
+
+.topbar {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 20px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+  /* v5.0 — `backdrop-filter: blur(12px)` removed. This rule also sets an
+     OPAQUE background, so the blur was snapshotting and re-blurring the region
+     behind a surface nothing could see through: pure cost, zero pixels. Studio
+     already forced it off in 03-studio-chrome.css ("the blur budget belongs to
+     the two composers"), so this only ever ran in the retired chrome. */
+  position: relative;
+  z-index: 10;
+}
+
+.topbar-logo {
+  font-family: var(--font-sans);
+  font-weight: 700;
+  font-size: 17px;
+  letter-spacing: -0.02em;
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  user-select: none;
+}
+
+.topbar-logo .logo-grok { color: var(--text); }
+.topbar-logo .logo-studio { color: var(--accent); }
+.topbar-logo .logo-slash {
+  color: var(--text-dimmer);
+  font-weight: 300;
+  margin: 0 6px;
+  font-size: 18px;
+}
+.topbar-logo .logo-aurora {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-dimmer);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.total-spend {
+  font-size: 12px;
+  color: var(--text-dim);
+  padding: 4px 10px;
+  border-radius: 20px;
+  background: var(--bg2);
+  border: 1px solid var(--border);
+}
+.total-spend strong { color: var(--accent-text); font-weight: 600; }
+
+/* ── Sidebar ───────────────────────────────────────────────────────────────── */
+
+.sidebar {
+  border-right: 1px solid var(--border);
+  background: var(--bg);
+  overflow-y: auto;
+  padding: 12px 8px;
+  min-height: 0;
+}
+
+.sidebar-section { margin-bottom: 24px; }
+
+.sidebar-label {
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-dimmer);
+  padding: 0 12px;
+  margin-bottom: 6px;
+  opacity: 0.7;
+}
+
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  cursor: pointer;
+  color: var(--text-dim);
+  font-size: 12.5px;
+  font-weight: 500;
+  transition: background 0.12s, color 0.12s;
+  border: none;
+  background: none;
+  width: 100%;
+  text-align: left;
+  font-family: var(--font-sans);
+}
+
+.nav-item:hover { color: var(--text); background: var(--bg3); }
+
+.nav-item.active {
+  color: var(--accent-text);
+  background: var(--accent-bg);
+  font-weight: 600;
+}
+
+.nav-item .icon { font-size: 15px; width: 18px; text-align: center; flex-shrink: 0; }
+
+/* ── Main content ──────────────────────────────────────────────────────────── */
+
+.main-content {
+  position: relative;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 28px 32px;
+  padding-bottom: 48px;
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-height: 0;
+  /* Critical: without min-width:0 the 1fr grid column refuses to shrink below its
+     content's min-content size, so a wide horizontal card row blows the whole column
+     out past the viewport — which is why the welcome gallery never scrolled (the row
+     was as wide as its content) and horizontal swipes fell through to browser back/
+     forward navigation. min-width:0 keeps the column at its 1fr share. */
+  min-width: 0;
+}
+
+/* ── Right panel ───────────────────────────────────────────────────────────── */
+
+.right-panel {
+  border-left: 1px solid var(--border);
+  background: var(--bg);
+  /* v3.2.9: THE ONLY scroll container in this column. Previously both this and
+     .panel-body had overflow-y:auto — two nested scrollers. This one is bounded
+     by the 1fr grid row, but the inner one sized itself to its content via
+     flex:1, so it grew past the viewport and its overflow had no bounded parent
+     to scroll. The tail fell off the bottom with nothing able to reach it. Now
+     the panel scrolls and the body just flows inside it. */
+  overflow-y: auto;
+  min-height: 0;
+  height: 100%;
+}
+
+.panel-header {
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--border);
+  font-weight: 600;
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: sticky;
+  top: 0;
+  background: var(--bg);
+  z-index: 1;
+}
+
+/* Not a scroll container — .right-panel does the scrolling. Just flows, with
+   enough bottom padding that the last control clears the window edge. */
+.panel-body { padding: 10px; padding-bottom: 64px; }
+
+/* ── Cards ─────────────────────────────────────────────────────────────────── */
+
+.card {
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 22px 24px;
+  box-shadow: var(--shadow);
+}
+
+.card-title {
+  font-weight: 700;
+  font-size: 18px;
+  letter-spacing: -0.02em;
+  margin-bottom: 3px;
+}
+
+.card-subtitle {
+  color: var(--text-dim);
+  font-size: 12.5px;
+  margin-bottom: 20px;
+}
+
+/* ── Form elements ─────────────────────────────────────────────────────────── */
+
+.field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
+
+.field-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+
+textarea, input[type="text"], input[type="password"] {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 13.5px;
+  padding: 10px 13px;
+  width: 100%;
+  resize: vertical;
+  transition: border-color var(--transition), box-shadow var(--transition);
+  outline: none;
+  box-shadow: var(--shadow);
+}
+
+textarea:focus, input[type="text"]:focus, input[type="password"]:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-bg);
+}
+
+textarea { min-height: 88px; line-height: 1.5; border-radius: var(--radius-lg) !important; }
+
+/* ── Drop zone ─────────────────────────────────────────────────────────────── */
+
+.drop-zone {
+  border: 1.5px dashed var(--border);
+  border-radius: 18px;
+  padding: 32px 24px;
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+  color: var(--text-dim);
+  font-size: 13px;
+  position: relative;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+.drop-zone:hover, .drop-zone.drag-over {
+  border-color: var(--accent);
+  background: var(--accent-bg);
+  color: var(--text);
+}
+
+.drop-zone input[type="file"] {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+  width: 100%;
+  height: 100%;
+}
+
+.drop-zone-icon { font-size: 28px; margin-bottom: 6px; opacity: 0.7; }
+
+.drop-zone-preview {
+  width: 100%;
+  border-radius: var(--radius-lg);
+  max-height: 320px;
+  object-fit: contain;
+  margin-bottom: 8px;
+}
+
+/* ── Slider ────────────────────────────────────────────────────────────────── */
+
+.slider-row { display: flex; align-items: center; gap: 12px; }
+
+input[type="range"] {
+  flex: 1;
+  accent-color: var(--accent);
+  height: 4px;
+  cursor: pointer;
+}
+
+.slider-value {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent-text);
+  min-width: 36px;
+  text-align: right;
+}
+
+/* ── Cost row ──────────────────────────────────────────────────────────────── */
+
+.cost-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: var(--accent-bg);
+  border: none;
+  border-radius: 999px;
+  padding: 4px 12px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--accent-text);
+}
+
+.cost-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+
+.wait-time { font-size: 11px; color: var(--text-dimmer); }
+
+/* ── Buttons ───────────────────────────────────────────────────────────────── */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 9px 18px;
+  border-radius: var(--radius);
+  font-family: var(--font-sans);
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  border: none;
+  transition: all var(--transition);
+  text-decoration: none;
+  letter-spacing: -0.01em;
+}
+
+.btn:disabled { opacity: 0.38; cursor: not-allowed; }
+
+.btn-primary {
+  background: var(--accent);
+  color: var(--accent-contrast);
+  box-shadow: var(--shadow);
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: var(--accent-dim);
+  box-shadow: var(--shadow-lg);
+  transform: translateY(-1px);
+}
+
+.btn-primary:active:not(:disabled) { transform: translateY(0); }
+
+.btn-ghost {
+  background: transparent;
+  color: var(--text-dim);
+  border: 1px solid var(--border);
+}
+
+.btn-ghost:hover:not(:disabled) {
+  color: var(--text);
+  border-color: var(--border-light);
+  background: var(--bg3);
+}
+
+.btn-danger {
+  background: transparent;
+  color: var(--red, rgb(220, 38, 38));
+  border: 1px solid rgba(220, 38, 38, 0.3);
+  font-size: 11px;
+  padding: 6px 14px;
+}
+
+.btn-danger:hover:not(:disabled) {
+  background: rgba(220, 38, 38, 0.08);
+  border-color: rgba(220, 38, 38, 0.5);
+}
+
+.btn-danger.btn-full {
+  width: auto;
+  padding: 6px 20px;
+  margin: 0 auto;
+  display: block;
+}
+
+.btn-icon { padding: 5px 9px; font-size: 12px; }
+.btn-full { width: 100%; }
+
+/* ── Loading overlay ───────────────────────────────────────────────────────── */
+
+.loading-overlay {
+  /* Inline progress widget — input card above stays accessible */
+  border: none;
+  border-radius: var(--radius-xl);
+  background: var(--bg2);
+  box-shadow: 0 2px 12px rgba(0,0,0,0.1);
+  padding: 36px 44px;
+  text-align: center;
+}
+
+.loading-card {
+  /* Flat within the overlay — no extra card nesting */
+}
+
+/* Bar wave animation */
+@keyframes bar-wave {
+  0%, 60%, 100% { transform: scaleY(0.35); }
+  30% { transform: scaleY(1); }
+}
+
+.loading-bars {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  justify-content: center;
+  height: 36px;
+  margin: 0 auto 18px;
+}
+
+.loading-bar {
+  width: 5px;
+  height: 28px;
+  border-radius: 3px;
+  background: var(--accent);
+  transform-origin: center;
+  animation: bar-wave 1s ease-in-out infinite;
+}
+.loading-bar:nth-child(1) { animation-delay: 0s; }
+.loading-bar:nth-child(2) { animation-delay: 0.12s; }
+.loading-bar:nth-child(3) { animation-delay: 0.24s; }
+.loading-bar:nth-child(4) { animation-delay: 0.36s; }
+.loading-bar:nth-child(5) { animation-delay: 0.48s; }
+
+.loading-spinner { display: none; } /* Keep class for compat, replaced by bars */
+
+/* v6.4 (A2) — the generation loader's equaliser. Accent comes from the card's
+   --gen-accent (provider accent, falling back to the space accent). */
+.gen-wave { display: flex; align-items: center; justify-content: center; gap: 5px; height: 38px; margin: 0 auto 18px; }
+.gen-wave span {
+  width: 5px; height: 100%; border-radius: 999px; transform-origin: center; transform: scaleY(.3);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--gen-accent, var(--accent)) 90%, #fff), color-mix(in srgb, var(--gen-accent, var(--accent)) 55%, transparent));
+  box-shadow: 0 0 10px color-mix(in srgb, var(--gen-accent, var(--accent)) 35%, transparent);
+  animation: gen-wave 1.15s cubic-bezier(.45,.05,.55,.95) infinite;
+  animation-delay: calc(var(--i, 0) * -0.14s);
+}
+@keyframes gen-wave { 0%, 100% { transform: scaleY(.28); opacity: .7; } 50% { transform: scaleY(1); opacity: 1; } }
+@keyframes gen-wave-calm { 0%, 100% { opacity: .5; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .gen-wave span { transform: scaleY(.55); animation: gen-wave-calm 2.4s ease-in-out infinite; animation-delay: calc(var(--i, 0) * .12s); } }
+:root[data-surface="calm"] .gen-wave span { transform: scaleY(.55); animation: gen-wave-calm 2.4s ease-in-out infinite; animation-delay: calc(var(--i, 0) * .12s); }
+
+.loading-title {
+  font-weight: 700;
+  font-size: 16px;
+  letter-spacing: -0.02em;
+  margin-bottom: 6px;
+}
+
+.loading-status {
+  font-size: 12.5px;
+  color: var(--text-dim);
+  margin-bottom: 16px;
+  min-height: 18px;
+  word-break: break-word;
+  font-family: var(--font-mono);
+}
+
+/* Progress bar */
+.progress-track {
+  background: var(--bg3);
+  border-radius: 99px;
+  height: 6px;
+  overflow: hidden;
+  margin-bottom: 6px;
+}
+
+.progress-fill {
+  height: 100%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, var(--accent), var(--accent-dim));
+  transition: width 0.6s ease;
+}
+
+.progress-label {
+  font-size: 11px;
+  color: var(--text-dimmer);
+  font-family: var(--font-mono);
+  margin-bottom: 18px;
+}
+
+/* ── Result display ────────────────────────────────────────────────────────── */
+
+.result-container {
+  border: none;
+  border-radius: 20px;
+  overflow: hidden;
+  background: var(--bg2);
+  box-shadow: 0 1px 3px rgba(0,0,0,0.04), 0 4px 20px rgba(0,0,0,0.06);
+}
+
+.result-header {
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: transparent;
+  font-size: 12px;
+  color: var(--text-dim);
+  font-weight: 500;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.result-media {
+  width: 100%;
+  display: block;
+  max-height: 72vh;
+  object-fit: contain;
+  background: #000;
+}
+
+/* ── History panel ─────────────────────────────────────────────────────────── */
+
+.history-item {
+  display: flex;
+  gap: 9px;
+  padding: 9px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  margin-bottom: 7px;
+  background: var(--bg2);
+  transition: border-color var(--transition), box-shadow var(--transition);
+  /* Skip layout/paint for off-screen history rows. With long histories this
+     sharply cuts rendering memory and paint cost. contain-intrinsic-size keeps
+     the scrollbar accurate for un-rendered rows (~68px per item). */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 68px;
+}
+
+.history-item:hover {
+  border-color: var(--border-light);
+  box-shadow: var(--shadow);
+}
+
+.history-thumb {
+  width: 50px;
+  height: 50px;
+  object-fit: cover;
+  border-radius: 6px;
+  flex-shrink: 0;
+  background: var(--bg3);
+}
+
+.history-info { flex: 1; min-width: 0; }
+
+.history-prompt {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-bottom: 3px;
+}
+
+.history-meta {
+  font-size: 10px;
+  color: var(--text-dimmer);
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.history-actions { display: flex; flex-direction: column; gap: 3px; flex-shrink: 0; }
+
+.history-badge {
+  display: inline-block;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.history-badge.img { background: rgba(59,130,246,0.12); color: #3b82f6; }
+.history-badge.vid { background: rgba(168,85,247,0.12); color: #a855f7; }
+
+.empty-state {
+  text-align: center;
+  padding: 40px 20px;
+  color: var(--text-dimmer);
+  font-size: 12px;
+}
+
+.empty-state .empty-icon { font-size: 26px; margin-bottom: 8px; opacity: 0.5; }
+
+/* ── Prompt library ────────────────────────────────────────────────────────── */
+
+.prompt-chip {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  padding: 7px 9px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  margin-bottom: 5px;
+  background: var(--bg2);
+  cursor: pointer;
+  transition: all var(--transition);
+  text-align: left;
+  width: 100%;
+  font-family: var(--font-sans);
+}
+
+.prompt-chip:hover { border-color: var(--accent); background: var(--accent-bg); }
+
+.prompt-chip-text {
+  flex: 1;
+  font-size: 11.5px;
+  color: var(--text-dim);
+  line-height: 1.4;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.prompt-chip:hover .prompt-chip-text { color: var(--text); }
+
+/* ── Login page ────────────────────────────────────────────────────────────── */
+
+.login-page {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg);
+  position: relative;
+  overflow: hidden;
+}
+
+.login-page::before {
+  content: '';
+  position: absolute;
+  width: 500px;
+  height: 500px;
+  background: radial-gradient(circle, rgba(128,128,128,0.07) 0%, transparent 70%);
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.login-card {
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  padding: 44px;
+  width: 400px;
+  position: relative;
+  z-index: 1;
+  box-shadow: var(--shadow-lg);
+}
+
+.login-logo {
+  font-weight: 800;
+  font-size: 26px;
+  letter-spacing: -0.03em;
+  margin-bottom: 6px;
+}
+
+.login-logo .logo-studio { color: var(--accent); }
+
+.login-tagline { color: var(--text-dim); font-size: 13px; margin-bottom: 28px; }
+
+.login-hint { font-size: 11px; color: var(--text-dimmer); margin-top: 12px; }
+.login-hint a { color: var(--accent); text-decoration: none; }
+
+/* ── Misc ──────────────────────────────────────────────────────────────────── */
+
+.divider { height: 1px; background: var(--border); margin: 16px 0; opacity: 0.6; }
+
+.error-banner {
+  background: var(--red-bg);
+  border: 1px solid rgba(220, 38, 38, 0.2);
+  border-radius: var(--radius);
+  padding: 9px 13px;
+  color: var(--red);
+  font-size: 13px;
+  margin-bottom: 14px;
+  font-weight: 500;
+}
+
+.scrollbar-thin::-webkit-scrollbar { width: 4px; }
+.scrollbar-thin::-webkit-scrollbar-track { background: transparent; }
+.scrollbar-thin::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+/* Chat cursor blink */
+@keyframes blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0; }
+}
+
+/* Chat main area — remove default main-content padding for chat tab */
+.chat-main {
+  padding: 0;
+}
+
+/* ── Home welcome overlay ───────────────────────────────────────────────────── */
+.home-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  background: var(--bg);
+  opacity: 1;
+  transition: opacity 0.35s ease;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+.home-overlay.fading {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* While the welcome overlay is up, hide the always-mounted generation pages'
+   floating command bars. They're position:fixed (z-index 50), so without this
+   they punch through the overlay — showing a second prompt field and a strip of
+   the last result pane at the bottom of the welcome screen. */
+.main-content.welcome-active .floating-command-bar {
+  display: none;
+}
+
+
+/* ── v2.0 welcome hero ─────────────────────────────────────────────────────── */
+.hero-orb {
+  position: absolute;
+  left: 50%; top: 50%;
+  width: 340px; height: 340px;
+  transform: translate(-50%, -55%);
+  background: radial-gradient(circle,
+    color-mix(in srgb, var(--accent) 22%, transparent) 0%,
+    color-mix(in srgb, var(--accent) 8%, transparent) 45%,
+    transparent 70%);
+  filter: blur(2px);
+  pointer-events: none;
+  animation: orbBreathe 7s ease-in-out infinite;
+  z-index: 0;
+}
+@keyframes orbBreathe {
+  0%, 100% { opacity: 0.75; transform: translate(-50%, -55%) scale(1); }
+  50%      { opacity: 1;    transform: translate(-50%, -55%) scale(1.08); }
+}
+.hero-wordmark {
+  position: relative; z-index: 1;
+  font-size: 34px; font-weight: 800; letter-spacing: -0.035em;
+  background: linear-gradient(100deg, var(--text) 20%, var(--accent) 55%, var(--text) 85%);
+  background-size: 220% 100%;
+  -webkit-background-clip: text; background-clip: text;
+  -webkit-text-fill-color: transparent; color: transparent;
+  animation: wordmarkSheen 9s ease-in-out infinite;
+}
+@keyframes wordmarkSheen {
+  0%, 100% { background-position: 0% 0; }
+  50%      { background-position: 100% 0; }
+}
+.hero-greeting {
+  position: relative; z-index: 1;
+  margin-top: 12px;
+  font-size: 14px; color: var(--text-dim);
+  animation: greetIn 0.6s ease both;
+  min-height: 20px;
+}
+@keyframes greetIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.welcome-card {
+  transition: transform 0.22s ease, box-shadow 0.22s ease;
+}
+.welcome-card:hover {
+  transform: translateY(-4px) scale(1.03);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.18);
+}
+
+/* Queue chip failure flash */
+.queue-chip-fail {
+  animation: chipBounce 0.55s ease 2;
+}
+@keyframes chipBounce {
+  0%, 100% { transform: translateY(0); }
+  35%      { transform: translateY(-5px); }
+  65%      { transform: translateY(2px); }
+}
+
+/* v2.7 — Gallery card hover lift */
+.gallery-card {
+  transition: transform 0.18s cubic-bezier(0.34, 1.4, 0.64, 1), box-shadow 0.18s ease, border-color 0.18s ease;
+}
+.gallery-card:hover {
+  /* v3.3 E4: a more pronounced lift — the gallery is the heart of the app. */
+  transform: translateY(-8px) scale(1.035);
+  box-shadow: 0 16px 44px rgba(0, 0, 0, 0.28);
+  position: relative;
+  z-index: 3;
+}
+/* Page-accented ring on hover, echoing the collection-pane accent per space. */
+/* v3.3.1 B5: the gallery inherits each space's --accent (teal on GPT, ember on
+   Forge, purple on UnComfy, near-black on xAI), so its chrome echoes the page
+   the way the collection picker already does — via the section accent bar and
+   an accent-tinted card-hover shadow per space. */
+.gallery-section-accent { border-left: 2px solid var(--accent); padding-left: 8px; }
+[data-space="gpt"] .gallery-card:hover { box-shadow: 0 16px 44px rgba(14, 147, 132, 0.28); }
+[data-space="forge"] .gallery-card:hover { box-shadow: 0 16px 44px rgba(194, 65, 12, 0.28); }
+[data-space="comfy"] .gallery-card:hover { box-shadow: 0 16px 44px rgba(109, 40, 217, 0.28); }
+[data-space="gemini"] .gallery-card:hover { box-shadow: 0 16px 44px rgba(59, 130, 246, 0.28); }
+[data-space="kimi"] .gallery-card:hover { box-shadow: 0 16px 44px rgba(255, 111, 97, 0.28); }
+
+/* v2.7 — welcome collage tile ripple */
+@keyframes tileIn {
+  from { opacity: 0; transform: scale(0.9); }
+  to   { opacity: 1; transform: scale(1); }
+}
+.collage-tile { animation: tileIn 0.9s ease; }
+
+/* ── v2.8: provider spaces ─────────────────────────────────────────────── */
+/* Folder tabs in the topbar */
+.space-tabs {
+  display: flex;
+  gap: 3px;
+  margin-right: 18px;
+}
+.space-tab {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  padding: 7px 22px 8px;
+  min-width: 74px;
+  border: 1px solid var(--border);
+  border-bottom: none;
+  border-radius: 9px 9px 0 0;
+  background: var(--bg);
+  color: var(--text-dimmer);
+  cursor: pointer;
+  transform: translateY(4px);
+  transition: background 0.15s, color 0.15s;
+  font-family: var(--font-sans);
+}
+.space-tab.active {
+  background: var(--bg2);
+  color: var(--accent-text, var(--text));
+  border-color: var(--accent);
+}
+.space-tab:hover:not(.active) { color: var(--text-dim); }
+
+/* v3.3.2 B3: each space tab wears a subtle shade of its own accent when
+   INACTIVE, so the row reads as five distinct spaces at a glance and the active
+   tab's full accent stands out against them. GPT teal, Forge ember, UnComfy
+   purple, xAI/Compare neutral. */
+.space-tab[data-tab="gpt"]:not(.active) { color: #4a9d94; }
+.space-tab[data-tab="forge"]:not(.active) { color: #c2743c; }
+.space-tab[data-tab="comfy"]:not(.active) { color: #8b6fc9; }
+.space-tab[data-tab="gemini"]:not(.active) { color: #6b9ef5; }
+.space-tab[data-tab="kimi"]:not(.active) { color: #f08b80; }
+.space-tab[data-tab="gpt"]:hover:not(.active) { color: #0e9384; background: rgba(14,147,132,0.06); }
+.space-tab[data-tab="forge"]:hover:not(.active) { color: #c2410c; background: rgba(194,65,12,0.06); }
+.space-tab[data-tab="comfy"]:hover:not(.active) { color: #6d28d9; background: rgba(76,29,149,0.06); }
+.space-tab[data-tab="gemini"]:hover:not(.active) { color: #3b82f6; background: rgba(59,130,246,0.06); }
+.space-tab[data-tab="kimi"]:hover:not(.active) { color: #ff1f6b; background: rgba(255, 31, 107, 0.06); }
+
+/* The GPT space wears its own accent — the whole UI re-tints on crossing over */
+[data-space="gpt"] {
+  --accent: #0e9384;
+  --accent-bg: rgba(14, 147, 132, 0.12);
+  --accent-text: #0b7569;
+  --accent-contrast: #ffffff;
+}
+[data-space="gpt"] .topbar { border-bottom: 1px solid rgba(14, 147, 132, 0.35); }
+/* logo text itself swaps to GPT in the topbar — no dimming needed */
+
+[data-space="gemini"] {
+  --accent: #3b82f6;
+  --accent-bg: rgba(59, 130, 246, 0.12);
+  --accent-text: #2563eb;
+  --accent-contrast: #ffffff;
+}
+[data-space="gemini"] .topbar { border-bottom: 1px solid rgba(59, 130, 246, 0.35); }
+
+/* ⚠️ Kimi — HOT PINK (v5.3.1, was coral #ff6f61 from v3.8.1).
+   The coral was assigned arbitrarily. Claude's clay is not — it is Anthropic's
+   own colour — and at chip size the two were hard to tell apart. v5.1.1 tried
+   to fix that by darkening CLAUDE, which is the wrong end of the problem: the
+   arbitrary one should move, not the true one.
+   Still clear of Forge's ember (#c2410c) — Forge is orange-brown, this is
+   pink-red — and now clear of clay as well. Mirrored in src/providerTints.ts;
+   those two files are the only places these values may be written. */
+[data-space="kimi"] {
+  --accent: #ff1f6b;
+  --accent-bg: rgba(255, 31, 107, 0.12);
+  --accent-text: #e0135c;
+  --accent-contrast: #ffffff;
+}
+[data-space="kimi"] .topbar { border-bottom: 1px solid rgba(255, 111, 97, 0.35); }
+
+/* v5.2.8.2 — Claude was the only cloud space without a --accent block, so
+   every switch, primary button and slider on its rail wore the root near-black
+   instead of the clay the top bar already uses (SPACE_TINT.claude). GPT / Gemini
+   / Kimi have had this since their spaces landed. */
+[data-space="claude"] {
+  --accent: #d97757;
+  --accent-dim: #b45c3f;
+  --accent-bg: rgba(217, 119, 87, 0.14);
+  --accent-text: #c2603a;
+  --accent-contrast: #ffffff;
+}
+[data-space="claude"] .topbar { border-bottom: 1px solid rgba(217, 119, 87, 0.38); }
+
+/* Transition veil: a quick fade through the page background masks the retheme,
+   so the switch reads as "traveling", not "flickering". */
+.space-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 400;
+  background: var(--bg);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.18s ease;
+}
+.space-veil.on {
+  opacity: 1;
+  pointer-events: auto;
+}
+@media (prefers-reduced-motion: reduce) {
+  .space-veil { transition: none; }
+  .space-tab { transition: none; }
+}
+
+/* ── v3.0: the Forge space wears ember ────────────────────────────────────── */
+/* Local generation gets heat: your own silicon doing the work. */
+[data-space="forge"] {
+  --accent: #c2410c;
+  --accent-bg: rgba(194, 65, 12, 0.11);
+  --accent-text: #9a3412;
+  --accent-contrast: #ffffff;
+}
+[data-space="forge"] .topbar { border-bottom: 1px solid rgba(194, 65, 12, 0.35); }
+
+/* Mask painting shouldn't scroll the page mid-stroke */
+[data-space="forge"] canvas { touch-action: none; }
+
+/* ── v3.2: the UnComfy space wears dark emerald ───────────────────────────── */
+/* The fifth space. Forge kept ember for local silicon; this one is also local
+   but a different engine, so it needs its own identity rather than sharing.
+   Emerald reads as "running, healthy, free" next to Forge's heat.
+   Unlike the gpt and forge blocks this also sets --accent-dim, because
+   .btn-primary:hover falls back to it and the root value is near-black — which
+   makes a coloured primary button flash dark on hover. Scoped here so the
+   other four spaces are untouched. */
+/* v3.2.1: the first pass sat at hue ~168, which is four degrees off GPT's teal
+   and read as the same colour. Moved to hue ~146 — green-dominant, not
+   blue-leaning — and the accent/text relationship is INVERTED relative to GPT:
+   GPT pairs a lighter button with darker text, this pairs a deep button with
+   lighter text. Two different axes of difference so they cannot be confused. */
+/* v3.2.6: green was still reading as GPT's teal at a glance — both sit in the
+   blue-green half of the wheel, and two neighbouring hues cannot carry a space
+   identity between them. Royal purple is 130-odd degrees away from teal and on
+   the opposite side of the wheel from Forge's ember, so all four accents are now
+   distinguishable from each other rather than just from their neighbour. */
+[data-space="comfy"] {
+  --accent: #4c1d95;
+  --accent-dim: #3b1478;
+  --accent-bg: rgba(109, 40, 217, 0.13);
+  --accent-text: #6d28d9;
+  --accent-contrast: #ffffff;
+}
+[data-space="comfy"] .topbar { border-bottom: 1px solid rgba(76, 29, 149, 0.38); }
+
+/* v3.2.5: UnComfy has roughly twice the controls of any other space — model,
+   encoder, encoder family, VAE, sampling, size, seed, LoRAs, ControlNet and a
+   workflow box — and at 272px the labels were wrapping into each other. The
+   rail widens and the history sidebar narrows slightly, taking the space from
+   the generously-sized result pane rather than from the controls. Scoped to
+   this space so the other four keep their proportions exactly. */
+.app-shell[data-space="comfy"] { --sidebar-w: 208px; --settings-rail-w: 340px; }
+/* The Sandbox is the tallest page in the app; give the column room to end. */
+.app-shell[data-space="comfy"] .main-content { padding-bottom: 96px; }
+
+@media (max-width: 1500px) {
+  .app-shell[data-space="comfy"] { --sidebar-w: 192px; --settings-rail-w: 320px; }
+}
+/* Below this the three-column layout stops being honest; give the rail priority
+   since it is where the work happens on this page. */
+@media (max-width: 1280px) {
+  .app-shell[data-space="comfy"] { --sidebar-w: 176px; --settings-rail-w: 300px; }
+}
+
+/* Inpaint masking lives here too */
+[data-space="comfy"] canvas { touch-action: none; }
+
+/* In dark mode the light-mode --accent-text is too deep to read against the
+   tinted chip background, so lift it. The other spaces skip this; emerald sits
+   lower in luminance than teal or ember and genuinely needs it. */
+@media (prefers-color-scheme: dark) {
+  [data-space="comfy"] {
+    --accent: #7c3aed;
+    --accent-dim: #5b21b6;
+    --accent-bg: rgba(124, 58, 237, 0.20);
+    --accent-text: #c4b5fd;
+  }
+}
+
+/* ── Account tabs (v5.2.0) ───────────────────────────────────────────────────
+   v5.1.9 raised a 720px column to 1100px. On an ultrawide that is the same
+   bug at a larger number: a left-aligned block in a sea of honeycomb. Account
+   pages now fill the main column. Cards pair at 960px. Spend, diagnostics and
+   anything marked .acct-span take the full width. Session and all-time chips
+   are separate rows so they cannot wrap into each other. */
+
+.acct-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  width: 100%;
+  max-width: none;
+  padding: 4px 0 48px;
+  align-items: start;
+}
+@media (min-width: 960px) {
+  .acct-page { grid-template-columns: 1fr 1fr; }
+  .acct-page > .acct-span { grid-column: 1 / -1; }
+}
+@media (min-width: 1480px) {
+  .acct-page { gap: 20px; }
+}
+.acct-page > .card,
+.acct-page > .acct-card { max-width: none; margin: 0; }
+
+/* Tokenizer / extras still use a wrapping grid. Spend does not. */
+.acct-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 10px;
+}
+.acct-ledger-block + .acct-ledger-block { margin-top: 14px; }
+.acct-ledger-kicker {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-dimmer);
+  margin-bottom: 7px;
+}
+.acct-stat-row {
+  display: grid;
+  grid-template-columns: repeat(var(--acct-n, 5), minmax(0, 1fr));
+  gap: 10px;
+}
+.acct-stat-row[data-n="1"] { max-width: 240px; }
+.acct-stat-row[data-n="2"] { max-width: 480px; }
+@media (max-width: 720px) {
+  .acct-stat-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    max-width: none;
+  }
+}
+@media (max-width: 420px) {
+  .acct-stat-row { grid-template-columns: minmax(0, 1fr); }
+}
+.acct-stat {
+  background: var(--bg3);
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+.acct-stat-label {
+  font-size: 10px;
+  color: var(--text-dimmer);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin-bottom: 3px;
+  font-weight: 700;
+}
+.acct-stat-value {
+  font-size: 16px;
+  font-weight: 650;
+  font-family: var(--font-mono);
+}
+.acct-stat-hint {
+  font-size: 10px;
+  color: var(--text-dimmer);
+  margin-top: 3px;
+  line-height: 1.4;
+}
+.acct-ledger-foot {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  font-size: 10.5px;
+  color: var(--text-dimmer);
+  margin-top: 10px;
+  line-height: 1.6;
+}
+.acct-choice-row {
+  display: flex;
+  gap: 8px;
+  margin-top: 14px;
+  flex-wrap: wrap;
+}
+.acct-choice {
+  flex: 1 1 200px;
+  text-align: left;
+  cursor: pointer;
+  border-radius: 11px;
+  padding: 10px 12px;
+  border: none;
+  background: var(--bg3);
+  color: var(--text-dim);
+}
+.acct-choice.on {
+  background: var(--accent-bg);
+  color: var(--accent-text);
+}
+.acct-choice-title { font-size: 12px; font-weight: 650; }
+.acct-choice-body { font-size: 10.5px; line-height: 1.5; margin-top: 3px; }
+.acct-key-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.acct-key-row input { flex: 1; min-width: 220px; font-size: 12px; padding: 7px 12px; }

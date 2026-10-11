@@ -1,0 +1,115 @@
+/**
+ * v6.8.3 Gate C — the Universal Composer's behavior, extracted VERBATIM in semantics from TestLab.tsx so it can
+ * live inside the TAI Companion surface. LocAI authority stays here (Test Lab layer), never in components/tai:
+ *
+ *   · "/…" text resolves through the deterministic command registry; Enter / "Open destination" navigates and
+ *     PREFILLS an unsent draft through the existing onNavigate contract — it never sends or generates;
+ *   · duplicate / missing names require the owner's choice; malformed commands explain themselves;
+ *   · plain text (no leading "/") is a typed conversation turn handed to the host's onSay — the TAI Session
+ *     Controller records it; it is never interpreted as a command and never executes anything;
+ *   · keyboard: ↑/↓ choose, Tab completes, Enter acts, Shift+Enter adds a line, Escape closes, IME composition ignored.
+ */
+import { useEffect, useRef, useState } from "react";
+import { useSharedProjects } from "../projectStore";
+import { loadProjects } from "../projectChat";
+import { commandSuggestions, parseCommand, chooseEntity, type NamedEntity, type NavigationPlan } from "./commands";
+import { emitTestLabEvent } from "./events";
+
+export interface LabComposerOptions {
+  active: boolean;
+  onNavigate: (plan: NavigationPlan) => Promise<void>;
+  /** Plain text for TAI's conversation. Absent → plain text is inert (the original Composer behavior). */
+  onSay?: (text: string) => Promise<void> | void;
+}
+
+export function useLabComposer({ active, onNavigate, onSay }: LabComposerOptions) {
+  const [projects, , ready] = useSharedProjects();
+  const [roundtables, setRoundtables] = useState<NamedEntity[]>([]),
+    [namesReady, setNamesReady] = useState(false);
+  const [command, setCommand] = useState(""),
+    [menu, setMenu] = useState(false),
+    [index, setIndex] = useState(0),
+    [placement, setPlacement] = useState<"above" | "below">("below"),
+    [chosen, setChosen] = useState<NavigationPlan | null>(null),
+    [notice, setNotice] = useState(""),
+    [error, setError] = useState(""),
+    [busy, setBusy] = useState(false);
+  const input = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    if (!active) return;
+    let cancelled = false;
+    void loadProjects("compare").then((t) => { if (!cancelled) { setRoundtables(t); setNamesReady(true); } }).catch((e) => { if (!cancelled) setError(String(e)); });
+    return () => { cancelled = true; };
+  }, [active]);
+
+  useEffect(() => {
+    if (!active || !menu) return;
+    const position = () => {
+      const rect = input.current?.getBoundingClientRect();
+      if (rect) setPlacement(window.innerHeight - rect.bottom < 260 && rect.top > window.innerHeight - rect.bottom ? "above" : "below");
+    };
+    position();
+    window.addEventListener("resize", position);
+    window.addEventListener("scroll", position, true);
+    return () => { window.removeEventListener("resize", position); window.removeEventListener("scroll", position, true); };
+  }, [active, menu, command]);
+
+  const context = { projects, roundtables },
+    parsed = parseCommand(command, context),
+    suggestions = commandSuggestions(command, context);
+  const plan = chosen ?? (parsed.status === "ready" ? parsed.plan : null);
+  const planLabel = plan ? `${plan.entityName ?? plan.provider ?? plan.destination}${plan.page ? ` · ${plan.page}` : ""}` : "";
+  const conversational = !!command.trim() && !command.trimStart().startsWith("/");
+
+  /* Composer resolution is a Test Lab FACT that TAI may visualize. */
+  const lastResolved = useRef("");
+  useEffect(() => {
+    const key = plan ? `${plan.destination}|${planLabel}` : "";
+    if (key === lastResolved.current) return;
+    const hadPlan = !!lastResolved.current;
+    lastResolved.current = key;
+    if (plan) emitTestLabEvent({ type: "composer.route-resolved", destination: plan.destination, label: planLabel });
+    else if (hadPlan) emitTestLabEvent({ type: "composer.route-cleared" });
+  }, [plan, planLabel]);
+
+  const update = (text: string) => {
+    setCommand(text); setChosen(null); setIndex(0); setNotice("");
+    setMenu(text.trimStart().startsWith("/"));
+  };
+  const select = (text: string) => { update(text); setMenu(false); input.current?.focus(); };
+  const refresh = async () => { setNamesReady(false); setRoundtables(await loadProjects("compare")); setNamesReady(true); };
+  const navigate = async () => {
+    if (!plan) return;
+    setBusy(true); setError("");
+    try {
+      emitTestLabEvent({ type: "composer.route-opened", destination: plan.destination, label: planLabel });
+      await onNavigate(plan);
+      setNotice("Destination opened. Draft remains unsent.");
+      setMenu(false);
+    } catch (e) { setError(String(e)); } finally { setBusy(false); }
+  };
+  const say = async () => {
+    if (!conversational || !onSay || busy) return;
+    const text = command.trim();
+    setBusy(true); setError("");
+    try { await onSay(text); update(""); } catch (e) { setError(String(e)); } finally { setBusy(false); }
+  };
+  const onKeyDown = (e: { key: string; shiftKey?: boolean; nativeEvent?: { isComposing?: boolean }; preventDefault(): void }) => {
+    if (e.nativeEvent?.isComposing) return;
+    if (e.key === "Escape") { e.preventDefault(); setMenu(false); return; }
+    if (menu && suggestions.length && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+      e.preventDefault();
+      setIndex((i) => (i + (e.key === "ArrowDown" ? 1 : -1) + suggestions.length) % suggestions.length);
+      return;
+    }
+    if (e.key === "Enter" && e.shiftKey) return;
+    if (e.key === "Enter" && plan && ready && namesReady && !busy) { e.preventDefault(); void navigate(); return; }
+    if (menu && suggestions.length && (e.key === "Enter" || e.key === "Tab")) { e.preventDefault(); select(suggestions[Math.min(index, suggestions.length - 1)].text); return; }
+    if (e.key === "Enter" && conversational && onSay) { e.preventDefault(); void say(); }
+  };
+  const choose = (entity: NamedEntity) => { if ("choices" in parsed) { setChosen(chooseEntity(parsed, entity)); setMenu(false); } };
+
+  return { input, command, menu, setMenu, index, placement, suggestions, parsed, plan, planLabel, chosen, conversational, ready, namesReady, busy, notice, error, update, select, refresh, navigate, say, onKeyDown, choose, canSay: !!onSay };
+}
+export type LabComposerModel = ReturnType<typeof useLabComposer>;

@@ -1,0 +1,41 @@
+
+══ suite surface-parity — Surface parity / capability matrix (3 files) ══
+
+━━ tests/surface-parity/control-coherence.tsx ━━
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS parity.gemini_thinking_and_sonnet_lowest_mounted — production-mount+production-behavior @ RoleModelControls / RoundtableRail → modelConfiguration
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS v672.controls.shared_execution_saved_prompt_budget — production-mount+production-behavior @ ExecutionControl / SavedPromptControl / TurnBudgetSection actual mounted controls
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS v673.controls.actual_producer_environment — production-mount+production-behavior @ ExecutionControl Hub boolean / actual Roundtable Producer eligibility / Projects selector
+
+Exact control coherence: all production assertions passed. $0 — no provider, no network.
+
+━━ tests/surface-parity/conversation-presentation-parity.tsx ━━
+Warning: KaTeX doesn't work in quirks mode. Make sure your website has a suitable doctype.
+PASS parity.markdown_integrity — production-mount+production-behavior @ InterleavedTurn (shared by Interact/Projects/Roundtable) → MessageContent; activity offsets injected inside every Markdown construct, per provider
+PASS parity.tool_receipts — production-mount+production-behavior+production-callsite @ ToolDisclosure (shared) per provider; surfaces compose ToolDisclosure / UsageReceiptView / SourceReceiptChip; no Roundtable raw <pre> renderer
+Encountered two children with the same key, `c1`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version.
+PASS parity.projects_tool_events — production-callsite+production-behavior+production-mount @ Project send contract onToolEvent → makeDeepSeekProjectSender → DeepSeek sender/broker → [fetch replay] → normalized ChatToolEvent → ToolDisclosure
+PASS parity.roundtable_reload — production-behavior @ Roundtable message persists its turn-filtered safe work-log rows; reload renders InterleavedTurn activity from the durable message
+PASS parity.failure_participation_delivery — production-mount+production-behavior @ ConversationFailureView / ConversationFailureList / roundtableParticipation shared by Interact, Projects, Roundtable
+PASS parity.legacy_containment — production-behavior @ conversationExport.isLegacyToolTranscript used by ProjectWorkspace
+PASS parity.export_roundtrip — production-behavior+artifact @ exportMessageFrom (Projects + Roundtable callers) → renderExport json → re-parse
+PASS parity.surface_composition_wiring — source-static @ Interact/Projects/Roundtable sources
+
+v6.7.9.2 Conversation Presentation Parity · provider × surface matrix · Markdown, tools, failure, reload, export · $0: all production assertions passed. $0 — no provider, no network.
+
+━━ tests/surface-parity/roundtable-stances.ts ━━
+PASS reissue.f.cleanup_and_default — production-behavior @ utils/roundtable STANCE_PRESETS / DEFAULT_STANCE_ID / resolveStanceId
+PASS reissue.f.verdict_policies — production-behavior @ roundtable.verdictInstruction / verdictTurnContext / readStanceVerdict
+PASS reissue.f.requirements_enforced — production-behavior @ roundtable.stanceRequirements (+ RoundtableWorkspace run gate)
+PASS reissue.g.producer_bounded — production-behavior @ roundtable.systemFor (Producer authority)
+PASS reissue.f.chair_deterministic_dissent_retained — production-behavior @ roundtable.verdictChair / roomVerdict
+PASS reissue.g.producer_capability_gated — production-behavior @ roundtable.producerEligibility (+ Make producer button, run gate)
+PASS reissue.f.persisted_state_migrates — production-behavior @ roundtable.normalizeRoundtableState ← projectModel.normalizeProject (load path)
+PASS recovery.g1.producer_wording_everywhere — production-behavior @ roundtable BUILDER_TOOLS + STANCE_PRESETS prompts
+
+v6.6.6.9 reissue — Roundtable stances + Producer: all production assertions passed. $0 — no provider, no network.
+
+Bench suites: all 3 files in 1 suites passed.

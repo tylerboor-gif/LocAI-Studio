@@ -1,0 +1,15 @@
+
+══ suite artifact-contracts — Artifact / file contracts (1 file) ══
+
+━━ tests/artifact-contracts/causal-repair.ts ━━
+PASS v6666.a.evidence_rules — helper-unit @ src/utils/specialistEvidence.ts audioSpecialistEvidence
+PASS v6666.a.preamble_does_not_settle — production-behavior @ hubLifecycle.effectiveChecks specialist-evidence → hub.runTaskChecks → hubRepair.requestScopedRepair (audio)
+PASS v6666.a.writer_failure_repairs_upstream — production-behavior @ hub.runJob → hubRepair.requestCausalRepair → specialistEvidence.causalUpstreamFor
+PASS v6666.a.fresh_attempt_no_reconciliation — production-behavior @ hub.invalidateDependents → buildLedger.invalidateTaskCheckpoint → runTask preflight (resumeContinuityReason passes)
+PASS v6666.a.input_change_auto_invalidates — production-behavior @ hub.runTask preflight dependencyInputFingerprint ≠ ledger.inputFingerprint → invalidateTaskCheckpoint
+PASS v6666.a.same_file_lineage — production-behavior @ hub.ts write_file lineage across the invalidated rerun
+PASS v6666.a.bounded_terminates — production-behavior @ hubRepair.requestScopedRepair ceiling → requestCausalRepair blocked
+
+v6.6.6.6 Gate A — Tablature causal repair + specialist acceptance: all production assertions passed. $0 — no provider, no network.
+
+Bench suites: all 1 files in 1 suites passed.

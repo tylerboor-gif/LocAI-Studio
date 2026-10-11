@@ -1,0 +1,124 @@
+/* ── v6.8.3.1 G-01..G-04 — TAI stage: Test Lab prototype of the future home screen ─────────────────────────────
+   TAI is unboxed at the centre: the dark volumetric field (bloom needs it) dissolves into the page through an
+   elliptical mask — no border, no rectangle. Context (left) and voice/session (right) rails sit where a home
+   screen would place them; each owns its own scroll. One composer floats under the orb. Shared tokens only. */
+.tl-immersive { display: block; }
+.tl-immersive .tl-stage-host { padding: 0; background: transparent; border: 0; box-shadow: none; min-width: 0; }
+
+.tai-panel[data-taui] {
+  display: grid; gap: 20px; align-items: start;
+  grid-template-columns: minmax(220px, 280px) minmax(0, 1fr) minmax(260px, 330px);
+  padding: 8px 4px 24px;
+}
+.taui-rail {
+  position: sticky; top: 12px; display: grid; gap: 12px; align-content: start;
+  max-height: calc(100vh - 150px); overflow-y: auto; overscroll-behavior: contain;
+  padding: 14px; border-radius: 16px; border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--bg2) 58%, transparent);
+  font-size: 12.5px; line-height: 1.45;
+}
+.taui-rail-title { margin: 0; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--text-dim); }
+.taui-eyebrow { margin: 0; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--text-dim); }
+.taui-title { margin: 2px 0 6px; font-size: 18px; }
+.taui-context p { margin: 0 0 8px; }
+.taui-facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 10px; margin: 0; }
+.taui-facts dt { color: var(--text-dim); }
+.taui-facts dd { margin: 0; }
+.tai-panel[data-taui] .tai-honesty { margin: 0; font-size: 11.5px; color: var(--text-dim); }
+.taui-fold > summary { cursor: pointer; font-weight: 600; font-size: 12px; padding: 4px 0; }
+.taui-fold h3 { display: none; }
+.taui-fold .tai-rehearse-grid { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* Centre: greeting, live status, the unboxed stage, transcript, floating composer. */
+.taui-center { display: flex; flex-direction: column; align-items: center; gap: 10px; min-width: 0; }
+.taui-greeting { display: grid; justify-items: center; gap: 2px; text-align: center; }
+.taui-hello { margin: 0; font-size: clamp(22px, 2.3vw, 32px); font-weight: 600; letter-spacing: -.01em; }
+.taui-date { margin: 0 0 6px; font-size: 13px; color: var(--text-dim); }
+.taui-greeting .tai-conv-head { justify-content: center; }
+.taui-greeting .tai-live { margin-right: 0; }
+.taui-stage { width: 100%; }
+.tai-panel[data-taui] .tai-stage-frame {
+  height: clamp(380px, 58vh, 720px); border: 0; border-radius: 0; box-shadow: none;
+  -webkit-mask-image: radial-gradient(ellipse 50% 50% at 50% 50%, #000 58%, transparent 100%);
+          mask-image: radial-gradient(ellipse 50% 50% at 50% 50%, #000 58%, transparent 100%);
+}
+.tai-panel[data-taui] .tai-hud { top: auto; right: auto; left: 50%; bottom: 14%; transform: translateX(-50%); }
+.tai-panel[data-taui] .tai-liveness { margin: -4px 0 0; text-align: center; font-size: 11px; color: var(--text-dim); }
+.taui-conversation { width: min(760px, 100%); display: grid; gap: 10px; }
+.taui-conversation .tai-transcript { max-height: 200px; padding: 0 6px; }
+.taui-composer {
+  position: sticky; bottom: 12px; z-index: 4; padding: 10px 12px; border-radius: 18px;
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--border));
+  background: color-mix(in srgb, var(--bg2) 94%, transparent);
+  box-shadow: 0 12px 34px -18px rgba(10, 20, 50, .55);
+}
+.taui-quick { display: flex; flex-wrap: wrap; gap: 6px; }
+.taui-quick .tai-pill { height: 30px; }
+
+/* Right rail: session, readiness, explicit paid consent, compact voice pills. */
+.taui-session { display: grid; gap: 10px; }
+.taui-session .tai-transport { border-radius: 14px; width: auto; }
+.taui-session .tai-seg small { color: var(--text-dim); }
+.taui-readiness[data-readiness="launcher-offline"], .taui-readiness[data-readiness="helper-unavailable"] { color: var(--amber, var(--text)); }
+.taui-caps { display: flex; gap: 4px; }
+.taui-caps .tai-seg { height: 30px; border: 1px solid var(--border); }
+.taui-consent-row {
+  display: grid; grid-template-columns: 22px 1fr; gap: 10px; align-items: start; cursor: pointer;
+  padding: 10px 12px; border-radius: 12px; font-size: 12.5px; line-height: 1.4;
+  border: 1.5px solid color-mix(in srgb, var(--amber, var(--accent)) 60%, var(--border));
+  background: color-mix(in srgb, var(--amber, var(--accent)) 7%, transparent);
+}
+.taui-consent-row input { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.taui-consent-row.on { background: color-mix(in srgb, var(--accent) 12%, transparent); border-color: var(--accent); }
+.taui-consent-row:focus-within { outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent); outline-offset: 2px; }
+.taui-start-why { margin: 0; }
+.taui-voices { display: grid; gap: 8px; }
+.taui-voice { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.taui-voice-label { color: var(--text-dim); }
+.taui-voice-pill { max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.taui-voice-list {
+  position: absolute; right: 0; top: calc(100% + 4px); z-index: 30; display: grid; gap: 2px; min-width: 220px; max-height: 260px; overflow-y: auto;
+  padding: 6px; border-radius: 12px; border: 1px solid var(--border); background: var(--bg, var(--bg2)); box-shadow: 0 14px 30px -14px rgba(0,0,0,.45);
+}
+.taui-voice-list button { text-align: left; padding: 6px 8px; border-radius: 8px; border: 0; background: transparent; color: var(--text); font-size: 12px; cursor: pointer; }
+.taui-voice-list button[aria-selected="true"], .taui-voice-list button:hover, .taui-voice-list button:focus-visible { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.taui-readout .tai-controls { display: grid; gap: 10px; }
+
+@media (max-width: 1180px) {
+  .tai-panel[data-taui] { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .taui-center { grid-column: 1 / -1; grid-row: 1; }
+  .taui-rail { position: static; max-height: none; }
+}
+@media (max-width: 760px) {
+  .tai-panel[data-taui] { grid-template-columns: minmax(0, 1fr); }
+  .taui-rail-session { grid-row: 2; }
+  .tai-panel[data-taui] .tai-stage-frame { height: clamp(300px, 46vh, 460px); }
+  .taui-consent-row input { width: 24px; height: 24px; }
+}
+
+/* ── v6.8.3.1 HU-16 — Task Inspector: viewport-contained drawer, visible wherever the task sits on the board.
+   (16-hub anchored it to the board's bottom, so a task near the top opened an inspector off-screen.) The narrow
+   worker-inspector rule in 46-v676 still applies because the drawer stays in the same tree position. */
+.hub-task-inspector[data-task-inspector-placement="viewport"] {
+  position: fixed; top: 72px; right: 16px; bottom: 16px; left: auto;
+  width: min(600px, calc(100vw - 32px)); max-height: none; overflow-y: auto; overscroll-behavior: contain;
+  box-shadow: 0 18px 48px -18px rgba(0, 0, 0, .55); outline: none;
+}
+.hub-task-inspector[data-task-inspector-placement="viewport"]:focus-visible { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 70%, transparent), 0 18px 48px -18px rgba(0,0,0,.55); }
+@media (max-width: 640px) { .hub-task-inspector[data-task-inspector-placement="viewport"] { top: 56px; right: 8px; bottom: 8px; width: calc(100vw - 16px); } }
+
+/* v6.8.3.1 C-02 — verification evidence categories (text first; colour is secondary). */
+.hub-evidence-badge { display: inline-block; min-width: 76px; margin-right: 6px; padding: 1px 6px; border-radius: 6px; font: 600 10px/1.6 var(--mono, monospace); letter-spacing: .04em; text-align: center; border: 1px solid var(--border); }
+[data-check-evidence="PASS"] .hub-evidence-badge { border-color: color-mix(in srgb, var(--green, #16a34a) 55%, var(--border)); }
+[data-check-evidence="FAIL"] .hub-evidence-badge, [data-check-evidence="INVALID"] .hub-evidence-badge { border-color: color-mix(in srgb, var(--red, #dc2626) 55%, var(--border)); }
+[data-check-evidence="UNVERIFIED"] .hub-evidence-badge, [data-check-evidence="NOT RUN"] .hub-evidence-badge { border-style: dashed; color: var(--text-dim); }
+
+/* ── v6.8.3.1 E-01 — Roundtable/Projects name editor: the ✓ / × controls were full-size buttons wrapped onto their own
+   row (45-v675 flex-wrap + width:100% input). One row, compact icon controls; touch keeps 44 px targets. */
+.workspace-create { flex-wrap: nowrap; align-items: center; gap: 4px; }
+.workspace-create input { flex: 1 1 auto; width: auto; min-width: 0; }
+.workspace-create .btn { flex: none; width: 28px; height: 28px; min-width: 28px; min-height: 28px; padding: 0; display: inline-grid; place-items: center; font-size: 14px; line-height: 1; }
+@media (pointer: coarse) { .workspace-create .btn { width: 44px; height: 44px; min-width: 44px; min-height: 44px; } }
+
+/* v6.8.3.1 D-03 — contextual artifact actions read as secondary. */
+.artifact-card-contextual { display: inline-flex; flex-wrap: wrap; gap: 6px; }

@@ -1,0 +1,15 @@
+
+══ suite surface-parity — Surface parity / capability matrix (1 file) ══
+
+━━ tests/surface-parity/gemini-evidence-in-turn.tsx ━━
+Warning: KaTeX doesn't work in quirks mode. Make sure your website has a suitable doctype.
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+FAIL v6831.c.gem_interact — v6831.gem01.interact_in_turn, v6831.gem01.live_stream_in_turn, v6831.gem01.consecutive_turns: Interact: evidence is not inside any assistant bubble (orphaned sibling)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS v6831.c.gem_projects — production-mount @ ProjectWorkspace persisted chat → bubble → ConversationEvidence
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+FAIL v6831.c.gem_roundtable — v6831.gem01.roundtable_in_turn, v6831.gem01.no_cross_seat_attribution, v6831.gem01.persisted_replay: Roundtable: evidence is not inside any assistant bubble (orphaned sibling)
+
+v6.8.3.1 Gate C — GEM-01 Gemini evidence inside its turn (Compare deferred: GEM-01c; owner visual O-05 pending): 2 production assertions failed.
+
+Bench suites: FAILED tests/surface-parity/gemini-evidence-in-turn.tsx

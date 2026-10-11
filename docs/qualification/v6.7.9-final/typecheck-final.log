@@ -1,0 +1,7 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm.
+
+> locai-studio@6.7.9 typecheck
+> tsc -b --pretty false
+
+src/components/HubWorkerInspector.tsx(42,156): error TS2322: Type 'PlanApprovalBlocker' is not assignable to type 'ReactNode'.
+src/components/HubWorkspace.tsx(1259,33): error TS2304: Cannot find name 'HubTask'.

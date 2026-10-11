@@ -1,0 +1,20 @@
+{
+  "name": "focused-mission-ui-2",
+  "command": [
+    "node",
+    "scripts/run-suites.mjs",
+    "--suite",
+    "mounted-ui",
+    "ledger-visuals",
+    "mission-control-composition"
+  ],
+  "startedAt": "2026-10-05T03:21:21.517Z",
+  "finishedAt": "2026-10-05T03:21:25.733Z",
+  "exitCode": 0,
+  "log": "docs/qualification/v6.7.8-targeted/focused-mission-ui-2.log",
+  "evidence": "docs/qualification/v6.7.8-targeted/focused-mission-ui-2.assertions.jsonl",
+  "candidate": {
+    "sha256": "b1fab3b4bbf4fc1ca73348b44c520dd476809e3bdf645f8421c6c8c4e2b70d6c",
+    "fileCount": 1232
+  }
+}

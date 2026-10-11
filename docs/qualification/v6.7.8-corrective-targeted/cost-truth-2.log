@@ -1,0 +1,61 @@
+
+══ suite provider-wire — Provider wire contracts (2 files) ══
+
+━━ tests/provider-wire/account-balances.tsx ━━
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS accounts.xai_authoritative_read_only — production-callsite+production-behavior+wire-request @ AccountPage saved Management key/team → getCreditBalance total.val; only GET
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS accounts.deepseek_balance_wire_mount — production-callsite+production-mount+production-behavior+wire-request @ ProviderAccountPage → DeepSeekBalance refresh → same-origin GET /deepseek/user/balance, existing credential only
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS accounts.kimi_balance_wire_source — production-callsite+production-behavior+wire-request @ KimiAccountPage manual refresh → existing fetchKimiBalance /v1/users/me/balance
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS accounts.unsupported_console_only — production-mount+production-behavior @ OpenAI/Anthropic/Gemini/Z.ai actual Account mounts: unsupported balance is explicit
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS accounts.operator_boards_console_and_freshness — production-mount+production-behavior+wire-request @ Actual provider boards → provider-aware ApiConsole safe GET → canonical pricing refresh → mounted PublishedPricing subscription
+PASS accounts.alibaba_catalog_mediation_read_only — production-callsite+production-behavior+wire-request @ consoleRequest exact preset → real alibabaMediationMiddleware + resolveAlibabaUpstream, mocked HTTPS request and raw response stream
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS accounts.compact_honest_balance_states — production-mount+production-behavior @ Shared BalancePresentation actual known/zero/unknown/stale/missing states; source/freshness and compact value geometry
+PASS corrective.xai.signed_prepaid_not_spend — production-callsite+production-behavior+wire-request @ First-party billing PURCHASE fixture negative cents → getCreditBalance signed prepaid conversion, no-store, malformed/absent rejected
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS corrective.openai.management_semantics — production-mount+production-behavior @ GptAccount actual connection readiness: internal Manage connection and external credential-free OpenAI console
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS corrective.accounts.shared_glass_shell_preserves_widgets — production-mount+production-behavior @ All eight actual Account pages share WidgetBoard account-pane, without opaque inline paints, retaining IDs and persisted arrangement
+
+Read-only provider balance authority: all production assertions passed. $0 — no provider, no network.
+
+━━ tests/provider-wire/hub-spend-truth.tsx ━━
+Warning: KaTeX doesn't work in quirks mode. Make sure your website has a suitable doctype.
+PASS corrective.gemini.thought_billed_once — production-behavior @ executionReceipt Antigravity → canonical settleGeminiTokens exact dated rates
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS corrective.spend.partial_authority_mount — production-behavior+production-mount @ Canonical spend evidence → HubSpendStatus + authority label, with partial/zero/actual receipts and durable reload
+FAIL corrective.spend.approved_unknown_completes — corrective.02, corrective.06: Expected values to be strictly equal:
+
+'todo' !== 'done'
+
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS corrective.ledger.recovered_executor_economics — production-callsite+production-behavior+production-mount @ WorkerAttempt GPT owner → Gemini replacement → ledger telemetry + Global Ledger model economics and performance
+
+Corrective Hub financial and executor truth: 1 production assertion failed.
+
+Bench suites: FAILED tests/provider-wire/hub-spend-truth.tsx

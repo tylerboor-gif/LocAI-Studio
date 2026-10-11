@@ -1,0 +1,62 @@
+{
+  "name": "locai-studio",
+  "private": true,
+  "version": "6.8.3.1",
+  "type": "module",
+  "overrides": {
+    "nf3": "0.3.17"
+  },
+  "scripts": {
+    "dev": "node scripts/dev-local.mjs",
+    "dev:ui": "vite",
+    "dev:local": "node scripts/dev-local.mjs",
+    "dev:win": "node scripts/dev-local-win.mjs",
+    "dev:sandbox": "node scripts/with-app-env.mjs vite --host 0.0.0.0 --port 8080 --strictPort",
+    "check:version": "node scripts/check-version.mjs",
+    "lint": "eslint src",
+    "build": "node scripts/check-version.mjs && tsc -b && node scripts/with-app-env.mjs vite build",
+    "preview": "node scripts/with-app-env.mjs vite preview",
+    "preview:restart": "node scripts/preview.mjs restart",
+    "preview:stop": "node scripts/preview.mjs stop",
+    "typecheck": "tsc -b --pretty false",
+    "release:package": "node scripts/release-package.mjs",
+    "bench": "node scripts/bench-run.mjs",
+    "tai:speech:build": "bash scripts/tai-speech/build.sh",
+    "tai:speech:swift6-check": "bash scripts/tai-speech/build.sh --swift6-check",
+    "test": "node scripts/run-suites.mjs --release current",
+    "test:suite": "node scripts/run-suites.mjs --suite",
+    "test:all": "node scripts/run-suites.mjs"
+  },
+  "dependencies": {
+    "@huggingface/transformers": "^4.2.0",
+    "adm-zip": "^0.5.18",
+    "docx-preview": "0.4.0",
+    "gpt-tokenizer": "^3.4.0",
+    "katex": "^0.16.11",
+    "pdfjs-dist": "^5.4.296",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "three": "^0.186.1",
+    "acorn": "8.18.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/katex": "^0.16.8",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@types/three": "^0.186.0",
+    "@vitejs/plugin-react": "^5.2.0",
+    "esbuild": "^0.28.2",
+    "eslint": "^10.9.1",
+    "eslint-config-prettier": "^10.1.8",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "eslint-plugin-react-refresh": "^0.5.6",
+    "fake-indexeddb": "^6.2.5",
+    "globals": "^17.12.0",
+    "linkedom": "^0.18.13",
+    "react-test-renderer": "^19.2.0",
+    "typescript": "^5.8.3",
+    "typescript-eslint": "^8.69.0",
+    "vite": "^8.2.0"
+  }
+}

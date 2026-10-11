@@ -1,0 +1,272 @@
+LocAI STUDIO — PROJECT HANDOFF v5.3.2
+Built 3 Sep 2026. Base: v5.3.1. Plan: docs/Build_Plan_v5.3.2.md.
+
+═══════════════════════════════════════════════════════════════════════════════
+0. NOT VERIFIED — FIRST, NOT A FOOTNOTE
+═══════════════════════════════════════════════════════════════════════════════
+NO LIVE PROVIDER CALL. No keys in the build environment. `npx tsc -b` exit 0 after
+every gate; `npx vite build` succeeds; `node scripts/check-version.mjs` passes.
+
+TWO THINGS ARE READ-FROM-CODE, NOT WATCHED:
+  · The export already captures Roundtables (§4, item 8). Confirm by unzipping an
+    export and looking for `chatproj:compare`.
+  · Astra's tool ids are taken from Ty's console screenshots. `tool_search`,
+    `shell` and `skills` wire names are inferred from the pattern of the existing
+    OpenAI tools; if one 400s, that is the field to check first.
+
+═══════════════════════════════════════════════════════════════════════════════
+1. THE LESSON THIS BUILD WAS ABOUT
+═══════════════════════════════════════════════════════════════════════════════
+Ty, verbatim: "changing a provider model's behavior/settings/calls needs to be
+applied on every interact tab in the UI where that model is offered."
+
+Applied as a method rather than a note, it found a bug I had not been told about.
+Fixing Claude Projects meant checking the Anthropic project sender; checking it
+the same way turned up `geminiProjectSender` with the IDENTICAL omission, so
+Gemini projects had never been able to read their own files either. One reported
+symptom, two fixes, because the check was done by surface × provider instead of
+by symptom.
+
+═══════════════════════════════════════════════════════════════════════════════
+2. THE TRANSPORT BUNDLE
+═══════════════════════════════════════════════════════════════════════════════
+KIMI — "tool_call_id is not found" (my regression, v5.3.1).
+v5.3.1 taught the transport that Moonshot's Responses are stateless and must be
+replayed. It replayed the transcript plus the tool OUTPUTS — and no
+`function_call` items, because the stateful path never needed them: the provider
+was holding its own copy of the turn. A `function_call_output` whose `call_id`
+appears nowhere in the input is rejected outright. I ported the answers and left
+behind the questions that justify them.
+FIXED: a replay emits the call and its answer as a pair. `toolResults` gained
+`argsJson`, filled at both continuation call sites by re-serialising the parsed
+arguments — an empty `{}` would work for a zero-arg tool and quietly lie to the
+model about every other one.
+
+GEMINI — built-ins plus functions now need an opt-in.
+`Please enable tool_config.include_server_side_tool_invocations to use Built-in
+tools with Function calling.` v5.2.5 established that a 3-series model may take
+both in one request. Still true; the API has since added a flag and refuses
+without it. So a Gemini turn with memory on AND Google Search on has been failing
+since that flag appeared.
+FIXED: sent only when both kinds are actually present, and MERGED into any
+existing `tool_config` rather than assigned — `function_calling_config` lives on
+the same object and whichever was written second would have erased the other.
+
+CLAUDE AND GEMINI PROJECTS — no tools, no file reading.
+v5.3.1 gave `ProjectWorkspace` the app tools and passed `onRunAppTool` to all five
+mounts. Necessary, not sufficient: the tools leave the workspace on
+`fileTools`/`onFileTool`, and `claudeProjectSender` read NEITHER. Nor did
+`geminiProjectSender`. Both transports already had the capability —
+`sendClaudeMessage` has run an awaiting client-tool loop since v5.2.2 and
+`generateContent` has taken function declarations since v5.2.3. These were
+callers nobody had wired.
+
+═══════════════════════════════════════════════════════════════════════════════
+3. THE WORK-LOG BUNDLE — ONE WRONG ASSUMPTION, TWO SYMPTOMS
+═══════════════════════════════════════════════════════════════════════════════
+`WorkLogCard`/`WorkLogPanel` took `provider?: string`, written when only chat
+pages had a log and one page really was one provider.
+
+Compare is FIVE and stamps each row with the pane that produced it, so
+`CompareAccount`'s `provider="xai"` — copied from the xAI account page —
+filtered four fifths of that page's own activity out and reported "Nothing yet"
+on a full log. And Compare's rail had no panel at all, because the panel lives in
+`ChatConfigPanel` and Compare builds its own rail.
+
+FIXED: both take a `WorkLogScope` — a string still means what it always did, an
+array means a space with several providers. Compare's account page and rail take
+all five, and the Roundtable rail got one too while the code was open: it has the
+identical shape and nobody had asked only because nobody had looked.
+
+Rail row overflow (Ty's overlapping capture) — the round and diagnostic rows added
+in 5.3.0/5.3.1 carry the longest detail text in the app and the rail is ~272px.
+Long unbroken strings pushed past the panel instead of wrapping. Wrapping and a
+scroll cap added for the rail layout only; the account page was always fine
+because it is wide.
+
+═══════════════════════════════════════════════════════════════════════════════
+4. THE EIGHT REQUESTS
+═══════════════════════════════════════════════════════════════════════════════
+1. GPT-6 ASTRA. Model, catalog entry, curated order, effort rungs, price.
+   $10/$50 per 1M, 1,050,000 context, 128K output, Apr 30 2026 cutoff.
+   ⚠️ THE SURCHARGE MATTERS MORE THAN THE PRICE: over 272K input tokens the WHOLE
+   request bills at 2× input and 1.5× output. On a 1M window that is ordinary. It
+   is applied inside `estimateOpenAiCost`, the one function every OpenAI cost
+   readout goes through — the receipt, the spend chip, the ledger and the per-turn
+   dollar ceiling. Without it the ceiling would have stopped turns late.
+   Effort is five rungs (low/medium/high/xhigh/max, no `none`); LocAI spells xhigh
+   `extra`, the same mapping the 5.6 family already uses.
+   Astra also gets computer use, which the previous gate restricted to 5.6.
+
+2. TOOL ROUNDS DEFAULT 10. There were two defaults: the rail showed
+   `anthropic ? 6 : 4` and the continuation independently used `4`, so an
+   Anthropic turn displayed six and stopped at four. `DEFAULT_TOOL_ROUNDS` in
+   toolCapabilities.ts, used by both. Ten because the app is moving toward agentic
+   work and the DOLLAR ceiling — enforced on every hop since 5.3.0 — is the real
+   bound on a runaway. Round count is a coarse backstop.
+
+3. COMPARE ENTER-TO-SEND. Chat composer only. The GENERATIVE composer keeps
+   ⌘/Ctrl+Enter deliberately: image and video prompts are long and paragraph
+   shaped, and Enter-to-send there would cost people half-written prompts.
+
+4. COMPARE KEEPS ITS HISTORY. Each pane held one string and a new question
+   overwrote it, so a five-way comparison was one-shot. Finished rounds are
+   snapshotted into a per-pane stack before the next round clears the live reply —
+   additive, so the streaming path is untouched. Each entry is labelled with the
+   question it answered.
+   TWO DECISIONS I MADE RATHER THAN ASK, both flagged in the plan: "Save to
+   Gallery" still saves the CURRENT answer, not the thread; and history lives in
+   Compare's own state. Say the word and either becomes different.
+
+5. GALLERY SPINE SCROLLS. `.gal-spinewrap` is a flex row; the wall owned the
+   scroll and the spine had none, so it rendered full height inside a fixed-height
+   row and was cut off at the fold — every month below unreachable, which made the
+   date jump useless for exactly the archives long enough to need it. It also now
+   FOLLOWS the active day, because a reachable ruler that does not track the wall
+   is worse than a cut-off one.
+
+6. GALLERY THUMBNAILS. Two faults compounding, and the diagnosis was exact.
+   `upgradedRef` was never re-armed, and the wall is WINDOWED — React recycles a
+   card for a different record, the new one inherited `true`, and the observer
+   refused to load it. Meanwhile the reset effect keyed on `rec.thumb`, empty for
+   most records because the image lives in IndexedDB, so it cleared the healed
+   src. Add one generation → every card gets a new record → images wiped, healing
+   blocked → blank until a scroll big enough to genuinely remount them.
+   FIXED by keying the reset on `rec.id` and re-arming the guard with it.
+
+7. IMAGE-EDIT ESTIMATORS. `estimateCost` has taken `inputImages` as its EIGHTH
+   argument since image editing was added. `MultiImageEdit` and `ImageToImage`
+   passed seven and stopped, so adding a source photo changed the request and not
+   the number beside the button — they were quoting a text-to-image run. NOT a
+   stale memo: both compute on every render, which is exactly why changing the
+   MODEL did move the figure and adding a picture did not.
+
+8. EXPORT CAPTURES PROJECTS AND ROUNDTABLES — AND ALREADY DID.
+   Reading the code rather than assuming: `RoundtableWorkspace` uses the same
+   store as Projects with `PROVIDER = 'compare'`, so a roundtable — seats, per-seat
+   parameters, sessions and transcripts — persists at `chatproj:compare` and is
+   swept up by the same loop as `chatproj:xai`. NOTHING WAS CHANGED except a
+   comment saying so at the gather, because "the export misses roundtables" is a
+   reasonable belief from the outside and the next person should find the answer
+   next to the code. CONFIRM AT RUNTIME: unzip an export, look for
+   `chatproj:compare` in part 1's chat-projects file.
+
+═══════════════════════════════════════════════════════════════════════════════
+5. THE SMOKE-TEST ITEMS
+═══════════════════════════════════════════════════════════════════════════════
+TEST 1/2 — "Grok does not prompt before generating." WORKING AS INTENDED, and now
+said out loud. In the xAI space image generation is a HOSTED tool: it runs on
+xAI's servers inside the same request, so the app executes nothing and there is
+nothing to approve. GPT asked because in that space the job went through this
+app's `generate_image`, which spends your money.
+⚠️ TY WAS RIGHT TO PUSH ON THIS: GPT ALSO HAS a hosted image tool (`image_generation`,
+"Uses GPT Image"), so the split is not xAI-versus-everyone. Which one answers
+depends on which toggle is on in that space. The hosted entries' `detail` text now
+says where they run.
+
+"Three providers failed to show the image inline." `runClientTool` has taken an
+`onImage` sink since v5.1.8 and Compare and Roundtable passed none — so the
+picture went to the Gallery and the pane only said it had made one. Sinks added:
+Compare renders per-pane images, Roundtable renders them under the seat's turn.
+
+"Is there a JSON/Rust renderer to see what Gemini sent?" NOT NEEDED, and the
+reason is the fix. Compare's Gemini pane called `geminiGenerate` with no
+`onFunctionCall`, so `gemini.ts` set `useFunctions = false`, never sent the
+declarations, and the model printed the call it WOULD have made as fenced JSON.
+The tool was never offered. Wired now; there is nothing left to inspect.
+
+TEST 3 — Compare work log. See §3.
+TEST 5 — Kimi. See §2.
+TEST 8 — Gemini errored. See §2.
+TEST 9 — Stop worked, row uncertain. The row is written only when the press did
+NOT fully take, which is correct but silent. Left as is this build; if you stop a
+turn and see no ⚑ row, the press was clean.
+TEST 11 — Claude Projects. See §2.
+TEST 13 — Tips truncated and inside the pane. It rendered inside
+`.studio-pagehead`, a fixed-height header, so it was clipped after a few lines and
+pushed the page down when it opened. Now a popover: floats over the page, scrolls
+itself, closes on scrim click or Escape.
+
+═══════════════════════════════════════════════════════════════════════════════
+6. apply_patch — WHAT IT IS, AND WHY IT IS OFF
+═══════════════════════════════════════════════════════════════════════════════
+Grounded in OpenAI's tool guide, not memory. Responses-API only. You enable it
+with `tools=[{"type":"apply_patch"}]`. The model returns `apply_patch_call`
+objects, each ONE file operation — create, update or delete — as a V4A diff. Your
+application runs a patch harness, applies it, and answers with
+`apply_patch_call_output` carrying the `call_id`, a status and a message. A
+failure with a clear message lets the model correct its next diff.
+THE MODEL NEVER APPLIES ANYTHING. It proposes; the app decides.
+
+IT IS REGISTERED, GATED TO gpt-6, WIRED ON THE REQUEST SIDE — AND `toolAllowedOnModel`
+RETURNS FALSE FOR IT, SO THE RAIL DOES NOT OFFER IT.
+The missing half is the one that makes it honest: the stream parser does not yet
+recognise `apply_patch_call`, and nothing routes the diff to the approval card.
+Switching it on now would offer a tool whose calls nothing can answer — the exact
+stall we spent three builds removing.
+
+THE DESIGN, so the next build is short: the Project file store is the working
+directory. `apply_patch_call` → parse the V4A diff → raise it through
+`runClientTool` so it gets a card showing the diff → on approval write through
+`write_file` → answer `apply_patch_call_output` with `completed`, or `failed` plus
+the reason when there is no project open. That last case is not a fallback, it is
+the documented recovery path, and the model adjusts.
+
+═══════════════════════════════════════════════════════════════════════════════
+7. FILES TOUCHED
+═══════════════════════════════════════════════════════════════════════════════
+api.ts (replay pairs, Astra tools on the wire) · gemini.ts (tool_config) ·
+openai.ts (Astra model, pricing, 272K surcharge) · modelCapabilities.ts (Astra
+effort) · toolCapabilities.ts (four new tools, per-model gating,
+DEFAULT_TOOL_ROUNDS) · railFor.ts + types.ts + ChatConfigPanel + projectChat
+(new flags) · App.tsx (Claude + Gemini project senders) · Chat.tsx (argsJson,
+one default) · toolLoop.ts (argsJson) · Compare.tsx (Gemini tools, pane images,
+pane history, Enter, rail work log) · RoundtableWorkspace (seat images, rail work
+log) · WorkLogPanel (scope set) · CompareAccount (COMPARE_PROVIDERS) ·
+Gallery.tsx (thumb heal, spine follow) · GeminiChatConfigPanel (File Search
+store input) · TipsSlot (popover) · MultiImageEdit + ImageToImage (estimators) ·
+archiveExport (comment) · 08-gallery.css, 14-worklog.css · Releases, types,
+package.json (5.3.2)
+
+═══════════════════════════════════════════════════════════════════════════════
+8. SMOKE TESTS — 1, 2 AND 3 FIRST
+═══════════════════════════════════════════════════════════════════════════════
+ 1. Kimi chat: "Read your core memory file, then say 'test received'." COMPLETES.
+ 2. Gemini chat with Memory AND Google Search on: a turn that uses both. No
+    `include_server_side_tool_invocations` error.
+ 3. Claude Projects with a file attached: ask it to read the file, then to
+    generate an image. Both work, card at the foot of the last turn. Repeat in
+    GEMINI Projects — that one was never reported and was equally broken.
+ 4. Compare: one prompt. Gemini's pane CALLS the tool rather than printing JSON.
+    Pictures appear in the pane that made them, on every provider that made one.
+ 5. Compare: ask a second question. The first round is still there, above it,
+    under the question it answered. Enter sends; Shift+Enter newlines.
+ 6. Compare rail and Compare Account: the work log shows rows from every pane.
+ 7. Roundtable rail: same. Seat images render under the seat's turn.
+ 8. Gallery: generate an image with the Gallery open — no card blanks. The spine
+    scrolls, and follows as you move through the archive.
+ 9. Multi-image edit: add a second and third source. The estimate MOVES.
+10. GPT space: select GPT-6 Astra. Five effort rungs. Tool search / hosted shell /
+    skills appear; File editing does NOT (see §6). Switch back to 5.6 — the three
+    disappear.
+11. Astra with a very long prompt (>272K tokens): the receipt should be about
+    double what the old rate implies. Hard to reach by hand; a large project chat
+    is the realistic route.
+12. Gemini rail: a File Search store box. Paste a name, the toggle unblocks.
+13. Any chat: Tips pill opens OVER the page, scrolls, closes on Escape or a click
+    outside. Not clipped.
+14. Any rail: tool rounds reads 10.
+15. Export: unzip and confirm `chatproj:compare` is present (§4 item 8).
+16. Regression: xAI chat tool turn; a Roundtable two-seat round; one image filed
+    to the Gallery.
+
+═══════════════════════════════════════════════════════════════════════════════
+9. STILL OWED
+═══════════════════════════════════════════════════════════════════════════════
+1. apply_patch execution — §6. First task of the next build; the design is written.
+2. `App.tsx` seam (utils/senders.ts, utils/runAppTool.ts). This build touched two
+   project senders, so it is due.
+3. Bundle chunking beyond Releases — Gallery, Forge, Comfy. Suspense INSIDE the
+   KeepAlive; the shell selects layers positionally.
+4. Lint: 174 findings counted, unfixed.
+5. Tiered memory, then the Hub.

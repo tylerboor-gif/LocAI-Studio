@@ -1,0 +1,51 @@
+// ── data/geminiProfiles.ts (v6.7) — CURATED GEMINI FACTS, THROUGH THE PROFILE AUTHORITY ──
+//
+// Only what has been VERIFIED is stated; everything else stays 'unknown' (never a confident `false`). This is DATA
+// with no dependency on the pricing chain (that chain reaches `audioWorker`, which reads THIS list — a cycle if this
+// file imported it). So a profile's price is not typed or imported here: `pricing` is read through a resolver that
+// `utils/exactPricing` binds at load. The profile can therefore never disagree with what settlement charges.
+
+import { registerProfile, type ModelProfile, type PricingTier } from '../utils/modelProfile';
+
+type PriceReader = (id: string) => PricingTier | undefined;
+let readPrice: PriceReader = () => undefined;
+/** Called once by utils/exactPricing. */
+export function bindGeminiProfilePricing(fn: PriceReader): void { readPrice = fn; }
+const priceOf = (id: string): PricingTier => readPrice(id) ?? { basis: 'unknown', note: 'No exact published rate is stored for this exact model.' };
+
+const textOnlyOutput = { text: true as const, image: false as const, video: false as const, audio: false as const, file: false as const };
+const tools = (over: Partial<ModelProfile['tools']> = {}): ModelProfile['tools'] =>
+  ({ functionCalling: true, structuredOutput: true, streaming: true, contextCache: true, hostedWebSearch: true, ...over });
+const unknownMedia = { text: true as const, image: 'unknown' as const, video: 'unknown' as const, audio: 'unknown' as const, file: 'unknown' as const };
+
+export const GEMINI_CURATED_PROFILES: ModelProfile[] = [
+  {
+    id: 'gemini-3.8-flash', provider: 'gemini', label: 'Gemini 3.8 Flash', lifecycle: 'ga', curated: true,
+    // Google's model page: input Text, Image, Video, Audio and PDF; output text (owner-verified 2026-09-29).
+    modalities: { text: true, image: true, video: true, audio: true, file: true },
+    output: textOnlyOutput, tools: tools(),
+    limits: { contextWindow: 1_048_576, maxOutput: 65_536 },
+    get pricing() { return priceOf('gemini-3.8-flash'); },
+    providerPositioning: 'Google positions Gemini 3.8 Flash for long-horizon software engineering, autonomous agents and enterprise workflows.',
+    notes: ['Thinking levels low, medium, high (default medium) — modelCapabilities.GEMINI_THINKING_MATRIX.', 'Temperature, top_p and top_k were removed for this model.'],
+  },
+  // Audio input on these four is owner-PROVEN on the Hub worker path (v6.6.6); their other modalities are not recorded here.
+  ...(['gemini-3.7-flash', 'gemini-3.6-flash', 'gemini-3.5-flash', 'gemini-3.1-pro-preview'] as const).map((id): ModelProfile => ({
+    id, provider: 'gemini', label: id.replace('gemini-', 'Gemini ').replace(/-flash/, ' Flash').replace(/-pro-preview/, ' Pro (preview)'),
+    lifecycle: id.endsWith('preview') ? 'preview' : 'ga', curated: true,
+    modalities: { ...unknownMedia, audio: true }, output: textOnlyOutput, tools: tools({ structuredOutput: 'unknown', contextCache: 'unknown' }), limits: {},
+    get pricing() { return priceOf(id); },
+    notes: ['Audio input proven on the Hub worker path (owner smoke, v6.6.6). Other modalities and limits are not recorded.'],
+  })),
+  ...(['gemini-3.1-flash-lite', 'gemini-3.5-flash-lite'] as const).map((id): ModelProfile => ({
+    id, provider: 'gemini', label: id, lifecycle: 'ga', curated: true,
+    modalities: unknownMedia, output: textOnlyOutput, tools: tools(), limits: {}, get pricing() { return priceOf(id); },
+  })),
+  ...(['gemini-3.1-flash-lite-image', 'gemini-3.1-flash-image', 'gemini-3-pro-image', 'gemini-omni-1.1-flash',
+    'veo-3.1-generate-preview', 'veo-3.1-fast-generate-preview', 'veo-3.1-lite-generate-preview'] as const).map((id): ModelProfile => ({
+    id, provider: 'gemini', label: id, lifecycle: id.startsWith('veo-') ? 'preview' : 'ga', curated: true,
+    modalities: unknownMedia, output: { ...textOnlyOutput, image: id.includes('-image'), video: id.startsWith('veo-') || id.includes('omni') },
+    tools: tools({ functionCalling: false, streaming: false }), limits: {}, get pricing() { return priceOf(id); },
+  })),
+];
+for (const p of GEMINI_CURATED_PROFILES) registerProfile(p);   // at module load: importing the list registers it

@@ -1,0 +1,540 @@
+/**
+ * v6.8.1 §25 — TEST LAB EXPERIMENT #3: TAI COMPANION.
+ *
+ * One persistent canvas host, three places to live:
+ *   full       → inside the experiment panel (the default experiment view)
+ *   expanded   → a full-size overlay over the Test Lab workspace
+ *   minimized  → a floating orb docked in the corner, still live
+ *   closed     → renderer disposed; the panel offers "Wake TAI"
+ *
+ * The host element is created once and MOVED between those containers (a FLIP
+ * transition animates the move), so rotation, energy and quality carry over and
+ * WebGL is never re-initialised between modes — the Opus "single canvas, layout
+ * states" principle.
+ *
+ * Containment (§25): this component is mounted only by Test Lab. It renders
+ * nothing — no orb, no overlay — while Test Lab is not the active page, and its
+ * loop is paused. It subscribes to Test Lab-local events and can only change its
+ * own presentation; it has no navigation, send, spend or selection authority.
+ */
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import type * as THREE from 'three';
+import { subscribeTestLabEvents, recentTestLabEvents, type StampedTestLabEvent, type TestLabEvent } from '../../utils/testLab/events';
+import { TAI_CLUSTERS, buildTaiGraph, clusterForDestination, type TaiQuality, type TaiReaction } from './taiModel';
+import type { TaiScene, TaiStats, TaiHover } from './taiScene';
+import { useTaiConversationParts, type TaiConversationProps } from './TaiConversation';
+
+export type TaiMode = 'full' | 'expanded' | 'minimized' | 'closed';
+export type TaiQualityChoice = 'auto' | TaiQuality;
+
+/** Session-scoped presentation memory so leaving and re-entering Test Lab keeps the owner's mode. */
+const session: { mode: TaiMode; quality: TaiQualityChoice; volatility: number; calm: boolean } = { mode: 'full', quality: 'auto', volatility: 0.55, calm: false };
+/** Tests only. */
+export function __resetTaiSessionForTests(): void { Object.assign(session, { mode: 'full', quality: 'auto', volatility: 0.55, calm: false }); }
+
+interface ReactionLogEntry { id: number; at: number; cause: string; effect: string; source: 'event' | 'rehearsal' | 'missed' }
+
+/** Map one Test Lab fact to one visual reaction, with a human-readable cause. */
+export function reactionForEvent(e: TestLabEvent): { reaction: TaiReaction; cause: string; effect: string } | null {
+  switch (e.type) {
+    case 'composer.route-resolved': {
+      const c = clusterForDestination(e.destination);
+      return { reaction: { kind: 'focus', cluster: c }, cause: `Universal Composer resolved ${e.label}`, effect: c ? `${TAI_CLUSTERS.find(x => x.id === c)!.label} cluster lit` : 'No routing cluster; net returned to rest' };
+    }
+    case 'composer.route-cleared': return { reaction: { kind: 'focus', cluster: null }, cause: 'Universal Composer cleared', effect: 'Net returned to rest' };
+    case 'composer.route-opened': {
+      const c = clusterForDestination(e.destination);
+      return c ? { reaction: { kind: 'handoff', cluster: c }, cause: `Universal Composer opened ${e.label}`, effect: 'Handoff toward the destination' } : { reaction: { kind: 'pulse', cluster: null, strength: 1 }, cause: `Universal Composer opened ${e.label}`, effect: 'Pulse' };
+    }
+    case 'experiment.changed': return { reaction: { kind: 'pulse', cluster: null, strength: 0.6 }, cause: `Experiment changed to ${e.name}`, effect: 'Brief pulse' };
+    case 'radial.provider-highlighted': return { reaction: { kind: 'pulse', cluster: 'generate', strength: 0.8 }, cause: `Radial Send To highlighted ${e.provider}`, effect: 'Generate cluster pulse' };
+    case 'radial.source-selected': return { reaction: { kind: 'pulse', cluster: 'generate', strength: 0.5 }, cause: `Radial rehearsal: source image selected (${e.origin === 'gallery' ? 'Gallery copy' : 'local file'})`, effect: 'Generate cluster brightened' };
+    case 'radial.route-considered': return { reaction: { kind: 'focus', cluster: 'generate' }, cause: `Radial rehearsal: considering ${e.route} (${e.provider})${e.available ? '' : ' — unavailable'}`, effect: 'Generate cluster in focus' };
+    case 'radial.slot-chosen': return { reaction: { kind: 'pulse', cluster: 'generate', strength: 0.6 }, cause: `Radial rehearsal: placement ${e.slot} chosen for ${e.route}`, effect: 'Brief pulse' };
+    case 'radial.selection-blocked': return { reaction: { kind: 'settle', cluster: null, ok: false }, cause: `Radial rehearsal: ${e.route} blocked — ${e.reason}`, effect: 'Net settled (blocked)' };
+    case 'radial.simulated-transfer': return { reaction: { kind: 'pulse', cluster: 'generate', strength: 1 }, cause: `Radial rehearsal: simulated transfer to ${e.route}${e.slot ? ` · ${e.slot}` : ''} (nothing sent)`, effect: 'Handoff pulse (rehearsal)' };
+    case 'radial.cleared': return { reaction: { kind: 'focus', cluster: null }, cause: 'Radial rehearsal cleared', effect: 'Net returned to rest' };
+    case 'radial.error': return { reaction: { kind: 'settle', cluster: null, ok: false }, cause: `Radial rehearsal error: ${e.reason}`, effect: 'Net settled (error)' };
+    case 'governor.audition-started': return { reaction: { kind: 'deliberate', clusters: TAI_CLUSTERS.map(c => c.id) }, cause: `Decision Lab audition started (${e.cases} case${e.cases === 1 ? '' : 's'})`, effect: 'Clusters flicker while the audition runs' };
+    case 'governor.audition-completed': return { reaction: { kind: 'settle', cluster: null, ok: e.ok }, cause: `Decision Lab audition ${e.ok ? 'completed' : 'ended with an error'}`, effect: e.ok ? 'Settling shockwave' : 'Muted settle' };
+    /* v6.8.3 — Live Session facts. Fixture facts are labelled rehearsal; per-word partials and spend
+       ticks change state elsewhere but are not logged as reactions (they would drown the log). */
+    case 'voice.session-state': {
+      const who = `${voiceLabel(e)} session`;
+      if (e.state === 'listening') return { reaction: { kind: 'pulse', cluster: 'interact', strength: 0.4 }, cause: `${who}: listening`, effect: 'Interact cluster attentive' };
+      if (e.state === 'deciding' || e.state === 'responding' || e.state === 'recovering') return { reaction: { kind: 'deliberate', clusters: ['interact'] }, cause: `${who}: ${e.state}`, effect: 'Interact cluster deliberating' };
+      if (e.state === 'speaking') return { reaction: { kind: 'focus', cluster: 'interact' }, cause: `${who}: speaking`, effect: 'Interact cluster lit while TAI speaks' };
+      if (e.state === 'error') return { reaction: { kind: 'settle', cluster: null, ok: false }, cause: `${who}: error`, effect: 'Muted settle' };
+      if (e.state === 'stopped' || e.state === 'idle') return { reaction: { kind: 'focus', cluster: null }, cause: `${who}: ${e.state}`, effect: 'Net returned to rest' };
+      return null;
+    }
+    case 'voice.mic-started': return { reaction: { kind: 'pulse', cluster: 'interact', strength: 0.5 }, cause: `${voiceLabel(e)}: microphone on`, effect: 'Brief pulse' };
+    case 'voice.mic-stopped': return { reaction: { kind: 'focus', cluster: null }, cause: `${voiceLabel(e)}: microphone off (${e.reason})`, effect: 'Net returned to rest' };
+    case 'voice.partial': return null;
+    case 'voice.final': return { reaction: { kind: 'focus', cluster: 'interact' }, cause: `${voiceLabel(e)}: ${e.recognizedOn === 'none' ? 'typed' : e.recognizedOn === 'on-device' ? 'heard on this Mac' : 'transcribed by xAI'} “${e.text}”`, effect: 'Interact cluster in focus' };
+    case 'voice.playback-started': return { reaction: { kind: 'pulse', cluster: 'interact', strength: 0.9 }, cause: `${voiceLabel(e)}: TAI started speaking`, effect: 'Speaking pulse' };
+    case 'voice.playback-stopped': return { reaction: { kind: 'settle', cluster: 'interact', ok: true }, cause: `${voiceLabel(e)}: speech ${e.completed ? 'finished' : 'stopped early'}`, effect: 'Settle' };
+    case 'voice.interruption-detected': return { reaction: { kind: 'settle', cluster: null, ok: true }, cause: `${voiceLabel(e)}: interrupted (${e.cause})`, effect: 'Speech stopped' };
+    case 'voice.response-cancelled': return { reaction: { kind: 'focus', cluster: null }, cause: `${voiceLabel(e)}: reply cancelled ${e.remote ? 'at the provider' : 'locally'}`, effect: 'Net returned to rest' };
+    case 'voice.session-error': return { reaction: { kind: 'settle', cluster: null, ok: false }, cause: `${voiceLabel(e)}: ${e.reason}`, effect: 'Muted settle' };
+    case 'voice.spend-updated': return null;
+  }
+}
+
+function voiceLabel(e: { via: string; rehearsal: boolean }): string {
+  const name = e.via === 'apple-local' ? 'Local Apple voice' : e.via === 'xai-realtime' ? 'Grok voice' : e.via === 'fixture' ? 'Fixture' : 'Typed';
+  return e.rehearsal ? `Rehearsal (${name.toLowerCase()})` : name;
+}
+
+function usePrefersReducedMotion(): boolean {
+  const query = typeof window !== 'undefined' ? window.matchMedia?.('(prefers-reduced-motion: reduce)') : undefined;
+  const [reduced, setReduced] = useState(!!query?.matches);
+  useEffect(() => {
+    if (!query) return;
+    const on = () => setReduced(query.matches);
+    query.addEventListener?.('change', on);
+    return () => query.removeEventListener?.('change', on);
+  }, [query]);
+  return reduced;
+}
+
+function webglAvailable(): boolean {
+  if (typeof window === 'undefined' || typeof WebGLRenderingContext === 'undefined') return false;
+  try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch { return false; }
+}
+
+function autoQuality(): TaiQuality {
+  const cores = typeof navigator !== 'undefined' ? navigator.hardwareConcurrency ?? 4 : 4;
+  return cores >= 8 ? 'high' : 'balanced';
+}
+
+/** Static, deterministic rendering of the same network — the no-WebGL fallback. */
+function StaticNet({ size = 260 }: { size?: number }) {
+  const shape = useMemo(() => {
+    const g = buildTaiGraph(130);
+    const rx = 0.35, ry = -0.6, cx = Math.cos(rx), sxr = Math.sin(rx), cy = Math.cos(ry), syr = Math.sin(ry);
+    const pts: Array<{ x: number; y: number; z: number; c: number }> = [];
+    for (let i = 0; i < g.n; i++) {
+      const x = g.pos[i * 3], y = g.pos[i * 3 + 1], z = g.pos[i * 3 + 2];
+      const x1 = x * cy + z * syr, z1 = -x * syr + z * cy, y1 = y * cx - z1 * sxr, z2 = y * sxr + z1 * cx;
+      pts.push({ x: x1, y: y1, z: z2, c: g.cluster[i] });
+    }
+    return { g, pts };
+  }, []);
+  const s = size / 320, o = size / 2;
+  const col = (c: readonly number[], a: number) => `rgba(${Math.round(c[0] * 255)},${Math.round(c[1] * 255)},${Math.round(c[2] * 255)},${a})`;
+  return (
+    <svg className="tai-static" viewBox={`0 0 ${size} ${size}`} role="img" aria-label="Static TAI network: five coloured clusters for Interact, Generate, Projects, Compare & Roundtable, and Hub">
+      {Array.from({ length: shape.g.edges.length / 2 }, (_, k) => {
+        const a = shape.pts[shape.g.edges[k * 2]], b = shape.pts[shape.g.edges[k * 2 + 1]];
+        return <line key={k} x1={o + a.x * s} y1={o - a.y * s} x2={o + b.x * s} y2={o - b.y * s} stroke={col(TAI_CLUSTERS[a.c].color, 0.12 + 0.18 * ((a.z + 140) / 280))} strokeWidth={0.7} />;
+      })}
+      {shape.pts.map((p, i) => <circle key={i} cx={o + p.x * s} cy={o - p.y * s} r={1.2 + 1.6 * ((p.z + 140) / 280)} fill={col(TAI_CLUSTERS[p.c].color, 0.35 + 0.55 * ((p.z + 140) / 280))} />)}
+    </svg>
+  );
+}
+
+export interface TaiCompanionProps {
+  /** Test Lab is the active page. When false the companion renders nothing and its loop is paused. */
+  active: boolean;
+  /** The TAI experiment is the selected Test Lab experiment (its panel is on screen). */
+  selected: boolean;
+  /** Test seam: inject a renderer (jsdom has no WebGL). */
+  createRenderer?: (canvas: HTMLCanvasElement) => THREE.WebGLRenderer;
+  /** Test seam: force the WebGL capability answer. */
+  webgl?: boolean;
+  /** Lifecycle/notes UI supplied by Test Lab, rendered at the end of the panel. */
+  lifecycle?: ReactNode;
+  /** v6.8.3 — the conversation surface (session state + host callbacks). Absent → visualization-only companion. */
+  conversation?: TaiConversationProps;
+  /** v6.8.3.1 — experiment context for the left rail of the stage layout (title, status, authority). */
+  context?: ReactNode;
+}
+
+export function TaiCompanion({ active, selected, createRenderer, webgl, lifecycle, conversation, context }: TaiCompanionProps) {
+  const prefersReduced = usePrefersReducedMotion();
+  const [mode, setModeState] = useState<TaiMode>(session.mode);
+  const [quality, setQualityState] = useState<TaiQualityChoice>(session.quality);
+  const [volatility, setVolatilityState] = useState(session.volatility);
+  const [calm, setCalmState] = useState(session.calm);
+  const [stats, setStats] = useState<TaiStats | null>(null);
+  const [hover, setHover] = useState<TaiHover | null>(null);
+  const [log, setLog] = useState<ReactionLogEntry[]>([]);
+  const [failed, setFailed] = useState<string | null>(null);
+  const reduced = prefersReduced || calm;
+  const canWebgl = useMemo(() => webgl ?? webglAvailable(), [webgl]);
+  const [host] = useState(() => { const d = document.createElement('div'); d.className = 'tai-host'; d.setAttribute('tabindex', '0'); d.setAttribute('role', 'application'); return d; });
+  const sceneRef = useRef<TaiScene | null>(null);
+  const [firstFrame, setFirstFrame] = useState(false);
+  const [retry, setRetry] = useState(0);
+  const slotRef = useRef<HTMLDivElement | null>(null);
+  const overlayRef = useRef<HTMLDivElement | null>(null);
+  const dockRef = useRef<HTMLDivElement | null>(null);
+  const lastSeen = useRef(0);
+  const prevRect = useRef<DOMRect | null>(null);
+  const [pageVisible, setPageVisible] = useState(() => typeof document === 'undefined' || !document.hidden);
+
+  const setMode = useCallback((m: TaiMode) => { prevRect.current = host.isConnected ? host.getBoundingClientRect() : null; session.mode = m; setModeState(m); }, [host]);
+  /* v6.8.2.1 §tai.quality_log_copy — a manual change is logged as manual; only adaptive step-downs are "slow frames". */
+  const setQuality = (q: TaiQualityChoice) => { session.quality = q; setQualityState(q); appendLog({ at: Date.now(), cause: 'Quality set manually', effect: `Quality ${q === 'auto' ? 'returned to Auto' : `set to ${q}`}`, source: 'event' }); };
+  const setVolatility = (v: number) => { session.volatility = v; setVolatilityState(v); };
+  const setCalm = (c: boolean) => { session.calm = c; setCalmState(c); };
+
+  // v6.8.3 — closing TAI ends any live conversation: a closed companion never keeps a microphone or a paid session.
+  const liveSession = !!conversation && conversation.session.mode !== 'text' && !['idle', 'stopped', 'error'].includes(conversation.session.state);
+  const stopSession = conversation?.onStop;
+  useEffect(() => { if (mode === 'closed' && liveSession) stopSession?.(); }, [mode, liveSession, stopSession]);
+
+  // Leaving the experiment while it is full-size docks the companion rather than dropping it.
+  useEffect(() => { if (!selected && mode === 'full') setMode('minimized'); }, [selected, mode, setMode]);
+
+  // Background throttling: pause when the tab is hidden.
+  useEffect(() => {
+    const on = () => setPageVisible(!document.hidden);
+    document.addEventListener('visibilitychange', on);
+    return () => document.removeEventListener('visibilitychange', on);
+  }, []);
+
+  host.setAttribute('aria-label', 'TAI visualization. Drag or use arrow keys to rotate. A product visualization, not model internals.');
+
+  const appendLog = useCallback((entry: Omit<ReactionLogEntry, 'id'>) => {
+    setLog(l => [{ ...entry, id: Date.now() + Math.random() }, ...l].slice(0, 6));
+  }, []);
+
+  // Lazily create the scene the first time it is needed; dispose on close/unmount.
+  const wantScene = mode !== 'closed' && canWebgl && !failed;
+  useEffect(() => {
+    if (!wantScene || sceneRef.current) return;
+    setFirstFrame(false);
+    let cancelled = false;
+    void import('./taiScene').then(({ TaiScene }) => {
+      if (cancelled) return;
+      try {
+        sceneRef.current = new TaiScene(host, {
+          quality: session.quality === 'auto' ? autoQuality() : session.quality,
+          adaptive: session.quality === 'auto',
+          reducedMotion: reduced, volatility: session.volatility, compact: session.mode === 'minimized',
+          onHover: setHover,
+          onFirstFrame: () => { if (!cancelled) setFirstFrame(true); },
+          onFailure: message => { if (!cancelled) setFailed(message); },
+          onQualityChange: (q,cause) => { if (cause !== 'adaptive') return; appendLog({ at: Date.now(), cause: 'Sustained slow frames (adaptive)', effect: `Quality stepped down to ${q}`, source: 'event' }); },
+        }, createRenderer);
+        setStats(sceneRef.current.stats());
+      } catch (e) {
+        setFailed(e instanceof Error ? e.message : String(e));
+      }
+    }).catch(e => { if (!cancelled) setFailed(String(e)); });
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wantScene, retry]);
+  useEffect(() => () => { sceneRef.current?.dispose(); sceneRef.current = null; }, []);
+  useEffect(() => { if (mode === 'closed') { sceneRef.current?.dispose(); sceneRef.current = null; setStats(null); } }, [mode]);
+
+  // Failure ends the loop and releases the context, including failures after initialization.
+  useEffect(() => { if (failed) { sceneRef.current?.dispose(); sceneRef.current = null; setStats(null); } }, [failed]);
+  // Deadline counts visible active time only; hidden tabs are deliberately paused.
+  useEffect(() => {
+    if (!active || !pageVisible || !wantScene || firstFrame) return;
+    const timer = window.setTimeout(() => setFailed('No first frame within 4 seconds. Retry the renderer or use the still network.'), 4000);
+    return () => window.clearTimeout(timer);
+  }, [active, pageVisible, wantScene, firstFrame, retry]);
+  const retryRenderer = () => { sceneRef.current?.dispose(); sceneRef.current = null; setFailed(null); setStats(null); setFirstFrame(false); setRetry(n => n + 1); };
+
+  // Move the single host into the container for the current mode, with a FLIP transition.
+  useLayoutEffect(() => {
+    // Refs are attached by commit time, so the target container is resolved here, not during render.
+    const container = mode === 'full' ? slotRef.current : mode === 'expanded' ? overlayRef.current : mode === 'minimized' ? dockRef.current : null;
+    if (!container || !active) return;
+    const first = prevRect.current;
+    if (host.parentElement !== container) container.prepend(host);
+    prevRect.current = null;
+    sceneRef.current?.setCompact(mode === 'minimized');
+    sceneRef.current?.resize();
+    const last = host.getBoundingClientRect();
+    if (first && last.width && last.height && first.width && !reduced && typeof host.animate === 'function') {
+      const dx = first.left - last.left, dy = first.top - last.top, sx = first.width / last.width, sy = first.height / last.height;
+      host.animate([
+        { transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`, transformOrigin: 'top left', opacity: 0.85 },
+        { transform: 'none', transformOrigin: 'top left', opacity: 1 },
+      ], { duration: 560, easing: 'cubic-bezier(.2,.8,.2,1)' });
+    }
+  });
+
+  // Keep the canvas sized to its container.
+  useEffect(() => {
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => sceneRef.current?.resize());
+    ro.observe(host);
+    return () => ro.disconnect();
+  }, [host]);
+
+  // Loop runs only when Test Lab is active, the tab is visible and TAI is open.
+  const running = active && pageVisible && mode !== 'closed';
+  useEffect(() => { sceneRef.current?.setActive(running); }, [running, stats]);
+  useEffect(() => { sceneRef.current?.setReducedMotion(reduced); }, [reduced]);
+  useEffect(() => { sceneRef.current?.setVolatility(volatility); }, [volatility]);
+  useEffect(() => {
+    const s = sceneRef.current; if (!s) return;
+    s.setAdaptive(quality === 'auto');
+    s.setQuality(quality === 'auto' ? autoQuality() : quality);
+  }, [quality]);
+
+  // Live HUD readout while visible.
+  useEffect(() => {
+    if (!running || mode === 'minimized') return;
+    const id = window.setInterval(() => { if (sceneRef.current) setStats(sceneRef.current.stats()); }, 500);
+    return () => window.clearInterval(id);
+  }, [running, mode]);
+
+  // React to Test Lab events. While paused, missed events are summarized once on return.
+  useEffect(() => {
+    if (!active) return;
+    const missed = recentTestLabEvents(lastSeen.current);
+    if (missed.length && lastSeen.current) {
+      const latest = missed[missed.length - 1];
+      const r = reactionForEvent(latest.event);
+      if (r) { sceneRef.current?.react(r.reaction); appendLog({ at: latest.at, cause: r.cause, effect: `${r.effect} (shown on return)`, source: 'missed' }); }
+    }
+    if (missed.length) lastSeen.current = missed[missed.length - 1].id;
+    return subscribeTestLabEvents((e: StampedTestLabEvent) => {
+      lastSeen.current = e.id;
+      const r = reactionForEvent(e.event);
+      if (!r) return;
+      sceneRef.current?.react(r.reaction);
+      appendLog({ at: e.at, cause: r.cause, effect: r.effect, source: 'event' });
+    });
+  }, [active, appendLog]);
+
+  // Escape: expanded → back to the panel (or the dock when the panel is not on screen).
+  useEffect(() => {
+    if (!active || mode !== 'expanded') return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); setMode(selected ? 'full' : 'minimized'); } };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [active, mode, selected, setMode]);
+
+  // Arrow keys rotate when the visualization has focus.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const m = ({ ArrowLeft: [-16, 0], ArrowRight: [16, 0], ArrowUp: [0, -16], ArrowDown: [0, 16] } as Record<string, [number, number]>)[e.key];
+      if (m) { e.preventDefault(); sceneRef.current?.rotateBy(m[0], m[1]); }
+    };
+    host.addEventListener('keydown', onKey);
+    return () => host.removeEventListener('keydown', onKey);
+  }, [host]);
+
+  const rehearse = (label: string, reaction: TaiReaction) => {
+    sceneRef.current?.react(reaction);
+    appendLog({ at: Date.now(), cause: `Rehearsal: ${label}`, effect: 'Owner-triggered preview of a reaction', source: 'rehearsal' });
+  };
+  const restore = () => setMode(selected ? 'full' : 'expanded');
+  const fallback = !canWebgl || failed;
+
+  if (!active) return null;
+
+  const modeButtons = (where: 'panel' | 'overlay') => (
+    <div className="tai-modes" role="group" aria-label="TAI view">
+      {where === 'panel'
+        ? <button type="button" className="tai-pill" data-tai-action="expand" onClick={() => setMode('expanded')} disabled={mode === 'closed'}>Expand</button>
+        : <button type="button" className="tai-pill" data-tai-action="collapse" onClick={() => setMode(selected ? 'full' : 'minimized')}>Collapse</button>}
+      <button type="button" className="tai-pill" data-tai-action="minimize" onClick={() => setMode('minimized')} disabled={mode === 'closed'}>Minimize</button>
+      <button type="button" className="tai-pill" data-tai-action="close" onClick={() => setMode('closed')} disabled={mode === 'closed'}>Close</button>
+    </div>
+  );
+
+  const hud = stats && (
+    <dl className="tai-hud" aria-label="Renderer readout">
+      <div><dt>Quality</dt><dd>{stats.quality}{quality === 'auto' ? ' · auto' : ''}</dd></div>
+      <div><dt>Frame rate</dt><dd>{stats.fps || '—'} fps</dd></div>
+      <div><dt>Energy</dt><dd>{stats.energy.toFixed(2)}</dd></div>
+      <div><dt>Focus</dt><dd>{stats.focus ?? 'Rest'}</dd></div>
+      <div><dt>Bloom</dt><dd>{stats.bloom ? 'on' : 'off'}</dd></div>
+    </dl>
+  );
+
+  const tooltip = hover && (
+    <div className="tai-tip" style={{ left: hover.x + 14, top: hover.y + 14 }} role="status">
+      <strong>{hover.cluster}</strong> · {hover.role}
+      <small>Visual grouping, not a model activation</small>
+    </div>
+  );
+
+  const controlsNode = (
+          <div className="tai-controls">
+              {modeButtons('panel')}
+              <div className="tai-quality" role="radiogroup" aria-label="Render quality">
+                {(['auto', 'high', 'balanced', 'low'] as const).map(q => (
+                  <button key={q} type="button" role="radio" aria-checked={quality === q} className={`tai-seg${quality === q ? ' on' : ''}`} onClick={() => setQuality(q)}>{q === 'auto' ? 'Auto' : q[0].toUpperCase() + q.slice(1)}</button>
+                ))}
+              </div>
+              <label className="tai-range">
+                <span>Volatility</span>
+                <input type="range" min={0} max={100} step={1} value={Math.round(volatility * 100)} onChange={e => setVolatility(Number(e.target.value) / 100)} aria-valuetext={`${Math.round(volatility * 100)} percent`} />
+              </label>
+              <label className="tai-check">
+                <input type="checkbox" checked={calm || prefersReduced} disabled={prefersReduced} onChange={e => setCalm(e.target.checked)} />
+                <span>{prefersReduced ? 'Calm motion (system setting)' : 'Calm motion'}</span>
+              </label>
+            </div>
+  );
+  const reactionsNode = (
+              <div className="tai-reactions" aria-live="polite">
+                <h3>What TAI reacted to</h3>
+                {log.length === 0
+                  ? <p className="tai-empty">Nothing yet. Type a / command or talk to TAI — it reacts only to real events.</p>
+                  : <ol>{log.map(r => (
+                    <li key={r.id} data-reaction-source={r.source}>
+                      <span className="tai-cause">{r.cause}</span>
+                      <span className="tai-effect">{r.effect}</span>
+                      <time dateTime={new Date(r.at).toISOString()}>{new Date(r.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' })}</time>
+                    </li>
+                  ))}</ol>}
+              </div>
+  );
+  const rehearseNode = (
+              <div className="tai-rehearse">
+                <h3>Rehearse a reaction</h3>
+                <p>Preview how TAI responds without a real event. Rehearsals are labelled in the log.</p>
+                <div className="tai-rehearse-grid">
+                  <button type="button" className="tai-pill" onClick={() => rehearse('route to Generate', { kind: 'focus', cluster: 'generate' })}>Route → Generate</button>
+                  <button type="button" className="tai-pill" onClick={() => rehearse('handoff to Hub', { kind: 'handoff', cluster: 'hub' })}>Handoff → Hub</button>
+                  <button type="button" className="tai-pill" onClick={() => rehearse('audition deliberating', { kind: 'deliberate', clusters: ['interact', 'projects', 'collaborate'] })}>Deliberate</button>
+                  <button type="button" className="tai-pill" onClick={() => rehearse('audition settled', { kind: 'settle', cluster: 'interact', ok: true })}>Settle</button>
+                  <button type="button" className="tai-pill" onClick={() => rehearse('provider highlighted', { kind: 'pulse', cluster: 'generate', strength: 1 })}>Provider highlight</button>
+                  <button type="button" className="tai-pill" onClick={() => rehearse('return to rest', { kind: 'focus', cluster: null })}>Rest</button>
+                </div>
+              </div>
+  );
+  const renderer = <>{controlsNode}<div className="tai-columns">{reactionsNode}{rehearseNode}</div></>;
+
+  const stageFrame = (
+    <>
+          <div className="tai-stage-frame">
+            {mode === 'closed' ? (
+              <div className="tai-asleep">
+                <p>TAI is closed. Its renderer is released and nothing is running.</p>
+                <button type="button" className="tai-pill tai-pill-primary" data-tai-action="wake" onClick={() => setMode('full')}>Wake TAI</button>
+              </div>
+            ) : fallback ? (
+              <div className="tai-fallback" data-tai-fallback>
+                <StaticNet />
+                <p>{failed ? `The 3D visualization stopped (${failed}).` : 'This browser has no WebGL, so TAI is shown as a still network.'} Reactions are still recorded below.</p>
+                {failed && <button className="locai-pill" onClick={retryRenderer}>Retry visualization</button>}
+              </div>
+            ) : mode === 'full' ? (
+              <div className="tai-slot" ref={slotRef}>{tooltip}</div>
+            ) : (
+              <div className="tai-away">
+                <p>{mode === 'expanded' ? 'TAI is expanded over the workspace.' : 'TAI is docked in the corner and still live.'}</p>
+                <button type="button" className="tai-pill" data-tai-action="restore" onClick={() => setMode('full')}>Bring TAI back here</button>
+              </div>
+            )}
+            {mode === 'full' && !fallback && hud}
+          </div>
+          <p className="tai-liveness" role="status" data-tai-liveness={fallback ? 'fallback' : firstFrame ? 'ready' : mode === 'closed' ? 'closed' : 'starting'}>
+            {fallback ? 'Still network · 3D unavailable' : mode === 'closed' ? 'Renderer closed' : firstFrame ? 'First frame rendered · local visualization' : 'Starting visualization…'}
+          </p>
+    </>
+  );
+  const honesty = (
+          <p className="tai-honesty">
+            A product visualization language for TAI. Nodes, clusters and pulses are not model internals or neural activations;
+            clusters stand for LocAI destinations and motion follows real Test Lab events and your own interaction.
+            TAI cannot open, send, spend or choose anything. The composer is LocAI's: it opens and prefills only when you act, and voice never acts.
+          </p>
+  );
+
+  return (
+    <>
+      {selected && conversation && (
+        <TaiStage conversation={conversation} mode={mode} stageFrame={stageFrame} controls={controlsNode} reactions={reactionsNode} rehearse={rehearseNode}
+          honesty={honesty} lifecycle={lifecycle} context={context} />
+      )}
+      {selected && !conversation && (
+        <section className="tai-panel" aria-label="TAI Companion experiment" data-tai-mode={mode}>
+          {stageFrame}
+          {renderer}
+          {honesty}
+          {lifecycle}
+        </section>
+      )}
+
+      {mode === 'expanded' && (
+        <div className="tai-overlay" role="dialog" aria-modal="false" aria-label="TAI expanded">
+          <div className="tai-overlay-frame" ref={overlayRef}>
+            {fallback && <div className="tai-fallback" role="status"><StaticNet /><p>3D unavailable. {failed ?? 'WebGL is not supported.'}</p>{failed && <button className="locai-pill" onClick={retryRenderer}>Retry visualization</button>}</div>}
+            {tooltip}
+            <div className="tai-overlay-bar">
+              <span className="tai-overlay-title">TAI</span>
+              {hud}
+              {modeButtons('overlay')}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {mode === 'minimized' && (
+        <div className="tai-dock" aria-label="TAI docked" data-tai-dock>
+          <div className="tai-dock-orb" ref={dockRef}>{fallback && <StaticNet size={132} />}</div>
+          {fallback && <span className="tai-dock-status" role="status">Still network · 3D unavailable</span>}
+          {conversation && !['idle', 'stopped', 'error'].includes(conversation.session.state) && conversation.session.mode !== 'text' && (
+            <span className="tai-dock-live" role="status" data-tai-dock-live>
+              {conversation.session.privacy.microphone === 'granted' ? `● Mic on${conversation.session.privacy.egress === 'none' ? '' : ' · xAI'}` : 'Session live'}
+              <button type="button" className="tai-pill" onClick={conversation.onStop} aria-label="Stop TAI session">Stop</button>
+            </span>
+          )}
+          <div className="tai-dock-actions">
+            <button type="button" className="tai-pill" data-tai-action="restore" onClick={restore} aria-label={selected ? 'Restore TAI to the experiment panel' : 'Expand TAI'}>Restore</button>
+            <button type="button" className="tai-pill" data-tai-action="close" onClick={() => setMode('closed')} aria-label="Close TAI">Close</button>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+/* ── v6.8.3.1 G-01 — TAI STAGE: the Test Lab prototype of LocAI's future home screen ─────────────────────────────
+   TAI is the unboxed centre. Around it, panes sit where a home screen would put them: what this experiment is
+   (left), how TAI listens and speaks (right), and one floating composer under the orb. Presentation only: the
+   session, composer and lifecycle are all owned by the host and arrive as nodes and callbacks. */
+function greetingFor(d: Date): string {
+  const h = d.getHours();
+  return h < 5 ? 'Good night' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
+}
+function TaiStage({ conversation, mode, stageFrame, controls, reactions, rehearse, honesty, lifecycle, context }: {
+  conversation: TaiConversationProps; mode: string; stageFrame: ReactNode; controls: ReactNode; reactions: ReactNode; rehearse: ReactNode;
+  honesty: ReactNode; lifecycle?: ReactNode; context?: ReactNode;
+}) {
+  const parts = useTaiConversationParts(conversation);
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => { const t = window.setInterval(() => setNow(new Date()), 60_000); return () => window.clearInterval(t); }, []);
+  return (
+    <section className="tai-panel" aria-label="TAI Companion experiment" data-tai-mode={mode} data-taui data-taui-live={parts.live ? 'live' : 'idle'}>
+      <aside className="taui-rail taui-rail-context" aria-label="About this experiment">
+        {context}
+        {honesty}
+        <details className="taui-fold" open><summary>What TAI reacted to</summary>{reactions}</details>
+        <details className="taui-fold"><summary>Rehearse a reaction</summary>{rehearse}</details>
+        {lifecycle}
+      </aside>
+      <div className="taui-center">
+        <header className="taui-greeting">
+          <p className="taui-hello">{greetingFor(now)}</p>
+          <p className="taui-date"><time dateTime={now.toISOString().slice(0, 10)}>{now.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</time></p>
+          {parts.status}
+        </header>
+        <div className="taui-stage">{stageFrame}</div>
+        <div className="taui-conversation" aria-label="TAI conversation">
+          {parts.transcript}
+          <div className="taui-composer">{conversation.composer}</div>
+        </div>
+      </div>
+      <aside className="taui-rail taui-rail-session" aria-label="Voice and session">
+        <h3 className="taui-rail-title">Voice &amp; session</h3>
+        {parts.sessionPanel}
+        {parts.tools()}
+        <details className="taui-fold taui-readout" data-taui-readout><summary>Visualization</summary>{controls}</details>
+      </aside>
+    </section>
+  );
+}

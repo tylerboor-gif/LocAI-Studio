@@ -1,0 +1,11 @@
+{"claimId":"decisioning.provenance","id":"v6666.j.bases_stamped","passed":true,"evidenceKind":"production-behavior","sourceRef":"hub.roleFromPreset + roleProvenance.recommendationBasis/roleSelectionBasis"}
+{"claimId":"decisioning.provenance","id":"v6666.j.legacy_origin_unknown","passed":true,"evidenceKind":"production-behavior","sourceRef":"roleProvenance.roleSelectionBasis (no stored reason → legacy-unknown)"}
+{"claimId":"decisioning.substitution_is_task_level","id":"v6666.j.task_level_substitution","passed":true,"evidenceKind":"production-mount","sourceRef":"hub.planJob → planNormalizations (requested → substitute → reason) → HubWorkspace Plan corrections; role cards unchanged"}
+{"claimId":"decisioning.benchmark_crew","id":"v6666.j.benchmark_crew_selection","passed":true,"evidenceKind":"production-behavior","sourceRef":"data/benchmarks.ts crewSelection → presets"}
+{"claimId":"decisioning.provenance","id":"v6666.j.mounted_team","passed":true,"evidenceKind":"production-mount","sourceRef":"HubWorkspace Team role card data-role-basis + owner edit stamps owner-selection"}
+{"claimId":"decisioning.evidence_weighted","id":"v6664.m.scoped_aggregation","passed":true,"evidenceKind":"production-behavior","sourceRef":"src/utils/telemetry.ts aggregateLessons({ taskClass })"}
+{"claimId":"decisioning.evidence_weighted","id":"v6664.m.leaderboard_discipline","passed":true,"evidenceKind":"production-behavior","sourceRef":"src/utils/recommendations.ts leaderboardRows + sortLeaderboard"}
+{"claimId":"decisioning.capability_hard_gate","id":"v6664.m.hard_gate","passed":true,"evidenceKind":"production-behavior","sourceRef":"src/utils/recommendations.ts recommendModels ← hubModelContract"}
+{"claimId":"decisioning.evidence_weighted","id":"v6664.m.task_class_first","passed":true,"evidenceKind":"production-behavior","sourceRef":"src/utils/recommendations.ts scoped evidence"}
+{"claimId":"pricing.provenance_freshness","id":"v6664.m.price_provenance","passed":true,"evidenceKind":"production-behavior","sourceRef":"src/utils/pricingProvenance.ts PRICE_SOURCES + freshnessOf + publishedTextPrices"}
+{"claimId":"pricing.provenance_freshness","id":"v6664.m.change_record","passed":true,"evidenceKind":"production-behavior","sourceRef":"src/data/priceChangeLog.ts PRICE_CHANGES + rateAsOf"}

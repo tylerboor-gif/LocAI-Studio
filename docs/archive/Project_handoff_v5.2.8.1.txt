@@ -1,0 +1,168 @@
+LocAI STUDIO - PROJECT HANDOFF - v5.2.8.1
+=========================================
+Date: 3 Sep 2026
+Base: v5.2.8 + Research.md (2–3 Sep 2026) + Build_Plan_v5.2.8.1
+Two mid-build crashes left plumbing (retry helper, InterleavedTurn file,
+prices) without wiring it into the UI. This resume finished the class fixes.
+
+SKIPPED / NOT VERIFIED (top, not a footnote)
+  Live 502s cannot be forced here. Anthropic console vs chip not compared live.
+  Moonshot /v1/responses against Ty's key not called — first live turn is the
+  authority; completions remains the fallback.
+  Computer/browser HITL card is wired; no live GPT computer_call / Claude
+  toolset was exercised.
+  Image routing in runAppTool still uses activeSpace (earmark; same class as
+  the memory stamp that this build closed).
+  Compare does not call setActiveLen (four concurrent streams would race the
+  module-level cursor). InterleavedTurn still renders tools-then-text.
+
+FOLLOW-UP (same version, 3 Sep later): GPT-5.6 Sol 400
+  "Unsupported parameter: 'reasoning_effort'. …moved to 'reasoning.effort'."
+  Cause: sendChatViaResponses wrote the Chat Completions field name. Memory
+  (on by default) + Medium effort routes GPT onto Responses even with hosted
+  tools off, so every default GPT turn 400'd. Fixed 1 of 1 Responses write
+  sites (`body.reasoning = { effort }`). Completions still uses the flat
+  name (correct). xAI Responses shares the function; same shape per xAI docs.
+  Not live-verified against OpenAI after the patch.
+
+0. THE 502s
+   Not a timeout you can raise. Vite already waits 600s. A socket hang-up dies
+   immediately and the proxy reports 502. Gemini already retried once.
+   Shared helper: utils/retryGateway.ts.
+   Wired: sendChatViaResponses, sendChatMessage (completions), sendClaudeMessage.
+   Copy: "The local dev proxy could not reach {who} (502)…" — never "rejected"
+   for a 502. A 400 still shows the vendor message and does not retry.
+   Proxy itself is unchanged (5.2.8 rollback stands).
+
+1. IDENTITY (B4 / B8 / G1)
+   isGpt used as identity: 0 (comments + historical Releases copy only).
+   ChatPage mounts with providerLabel: Kimi, GPT, GPT, Gemini, Claude, Claude,
+   Grok, Grok — 8 of 8. Footer is `{model} · {providerName(speaker)} can make
+   mistakes`.
+   xAI no longer passes "xAI".
+
+2. GPT MEMORY IS REAL (B3 / G2)
+   Reporting route (xAI + GPT) now runs memory through toolBridge, same as
+   Claude/Kimi/Gemini. Work log gets Read/Edited/{path}.
+   runAppTool 4th arg is `by`. Chat.tsx runProposal passes WRITER_NAME[speaker].
+   spaceWriter(activeSpace) in the memory case: 0 sites.
+   Empty-reply placeholder is not committed until the turn is finished.
+   Do NOT migrate historical Grok lines out of Core_Memories_GPT.md.
+
+3. INTERLEAVE (B2 / G3)
+   InterleavedTurn in TurnBody.tsx. Call sites:
+     Chat.tsx (Chat + Code + Gemini chat as ChatPage)
+     ProjectWorkspace.tsx (+ setActiveLen on stream)
+     RoundtableWorkspace.tsx (+ setActiveLen on stream)
+     Compare.tsx (shared renderer; no setActiveLen — see skipped)
+   Save to Gallery moved below the interleaved body.
+   Hosted debug rows ("Tools sent with this request") filtered out of the
+   bubble by WorkLogPanel.isBubbleActivity.
+
+4. SPEND (B5 / B6 / B7 / G5)
+   CLAUDE_PRICING: Opus 4.5–4.8 $5/$25; Fable cache-hit 0.025×; chip says
+   est. when cache fields were absent (chip was HIGHER than console because
+   cached input was billed as fresh).
+   grok-4.6 $2/$6 in calculateChatCost. Missing usage → "usage not returned".
+   OPENAI Sol $4/$20 (promo), Terra $2/$12, Luna $0.20/$1.20.
+   FALLBACK_CLAUDE_CHAT Fable context 1M.
+
+5. KIMI RESPONSES (F1 / G6)
+   Resolver: tools + effort → try /kimi/v1/responses. Session flag
+   kimiResponsesLive. 404/400 naming the endpoint → completions for the rest
+   of the session. Web search still completions (echo dialect, not production).
+   Siderail: capabilityNotes.ts "Responses API (new)" + "How to invoke tools".
+   Smoke test tool-routing-gate updated.
+
+6. COMPUTER / BROWSER (in-scope this turn)
+   Registry: toolCapabilities.ts OpenAI computer, Anthropic computer_toolset
+   and browser_toolset. Wired on the request. HITL card: attach screenshot or
+   skip. LocAI does not drive the desktop. Not in APP_TOOLS (never offered as
+   a function tool). Text editor still unwired.
+
+7. BLAST RADIUS (G7)
+   Imagine / Forge / unComfy / Gallery / archive spine / vite proxy untouched
+   except identity labels and price tables.
+   Chat.tsx was restored from the v5.2.8 zip after a destructive overwrite
+   mid-resume, then re-patched. tsc -b and vite build green after that restore.
+
+8. GREP REPORT (G8)
+   isGpt as identity          found 0 (3 comment/history)  changed n/a
+   providerLabel ChatPage     found 8 mounts               Kimi+Grok were the misses
+   spaceWriter(activeSpace)   found 0                      1 of 1 memory site
+   InterleavedTurn            found 4 surfaces             Chat/Projects/RT/Compare
+   fetchWithGatewayRetry      found 3 transports           Responses, completions, Claude
+   "rejected the Responses"   remains for non-502 only
+
+GATES
+  G1 identity     PASS (code). Live glance still Ty's.
+  G2 GPT memory   PASS (path). Live "write core + shared" still Ty's.
+  G3 interleave   PASS (renderer class). Pixel check still Ty's.
+  G4 502 copy     PASS (code). Forced 502 not reproduced here.
+  G5 spend        PASS (tables + labels). Console vs chip still Ty's screenshot.
+  G6 Kimi Rsp     PASS (resolver + fallback). First live call is authority.
+  G7 blast        PASS.
+  G8 grep         PASS (counts above).
+
+SMOKE (Ty, in this order — also in Build_Plan_v5.2.8.1 §7)
+  1 Cold start, Account → Test every key.
+  2 Identity glance, all five chat footers.
+  3 "pong" tools off, all five.
+  4 Memory on, hosted off: "Write one line to your core memory and one line
+    to shared memory, then stop." Work-log paths, not just prose. Account
+    last-by matches the tab. Shared gains that writer's signature.
+  5 GPT specifically: no glued empty-reply placeholder. Core_Memories_GPT.md
+    last-by GPT.
+  6 Claude Fable 5.1: chip vs console. Expect est. or cache-aware, not a
+    confident overcharge.
+  7 Grok 4.6: not $0.00 if usage arrived.
+  8 Kimi effort High + memory: work log must not say effort was dropped if
+    Responses took the request.
+  9 Projects + Roundtable, one short tool turn.
+  10 One xAI t2i regression.
+
+5.1.8 → 5.2.8, condensed (the living history is LocAI_HISTORY.md)
+  5.1.8  archive provenance / E1–E2 image filing
+  5.1.9  keep-alive, crash guard, rail
+  5.2.0  Welcome doors, Account fill, SpendLedger
+  5.2.1–5.2.4  work log, memory tool, approval broker, spend session vs lifetime
+  5.2.5–5.2.7  per-provider memory files, GPT Responses resolver, Kimi tools,
+               one bubble, Fable 5.1
+  5.2.8  required onRunAppTool, providerNames registry, proxy rollback,
+         Compare memory for xAI/GPT
+
+EARMARKS
+  Image generate_image routing still keys off activeSpace (keep-alive class).
+  Compare per-pane setActiveLen (needs a turn-per-request on the work-log bus).
+  OpenAI origin/Referer strip — only if GPT 502s alone after this retry.
+  Proxy keep-alive revisit — only with a healthy-network repro.
+  Anthropic text-editor toolset.
+  Veo in the Gemini space, Maps grounding, Deep Research.
+  xAI collections / attachment search, Voice API space.
+  Composer estimator for Anthropic/Moonshot tokenizers.
+  Do not merge historical Grok lines out of Core_Memories_GPT.md.
+
+FILES (this zip)
+  src/utils/retryGateway.ts          NEW
+  src/components/TurnBody.tsx        NEW
+  src/pages/Chat.tsx                 identity, memory via toolBridge, interleave,
+                                     empty-reply gate, usage chip, HITL results
+  src/App.tsx                        Kimi+Grok labels, runAppTool by, computer HITL,
+                                     claudeSender computer/browser
+  src/utils/api.ts                   retry, Kimi Responses, usage missing, computer_call
+  src/utils/anthropic.ts             retry, cache cost, computer/browser toolsets
+  src/utils/openai.ts                Sol/Terra/Luna prices
+  src/utils/toolBridge.ts            by on run()
+  src/utils/appTools.ts              isHitlComputer (NOT offered as a function tool)
+  src/utils/toolCapabilities.ts      computer/browser registry; Research.md pointer
+  src/utils/capabilityNotes.ts       Kimi Responses siderail; Claude computer notes
+  src/components/ToolProposalCard.tsx screenshot attach for HITL
+  src/components/{Project,Roundtable}Workspace.tsx  InterleavedTurn + setActiveLen
+  src/pages/Compare.tsx              InterleavedTurn
+  src/pages/Releases.tsx             5.2.8.1
+  docs/*                             START_HERE, HISTORY, CODEMAP, this handoff
+  artifacts/Research.md              A1–A7, A9, A13, A15 noted as addressed
+
+VERSION
+  APP_VERSION === package.json === 5.2.8.1
+  tsc -b green. vite build green.

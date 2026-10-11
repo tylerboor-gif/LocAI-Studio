@@ -1,0 +1,31 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm.
+
+> locai-studio@6.4.7 test:v644
+> node scripts/run-v644-tests.mjs
+
+PASS Qwen Image sends no async header — the exact thing the owner 403 rejected
+PASS the production Qwen path is synchronous end to end — no poller
+PASS each transport has exactly one parser; drift fails instead of being masked
+PASS multi-output is preserved, and never silently truncated
+PASS new creative pages write canonical outputUrl with no unsafe cast
+PASS the canonical contract is what a Gallery consumer reads
+PASS the provider accent reaches the loading overlay
+PASS async progress is truthful — lifecycle and elapsed, never an invented percentage
+PASS the shared result pane remains bounded-capable while v6.4.6 gives scroll to the shell
+PASS a long provider error becomes a summary plus disclosure, losing nothing
+PASS same-provider navigation does not run a space transition
+PASS Accounts has its own provider identity, and Projects stays out of the map
+PASS the result-asset trust boundary still holds
+PASS the sync transport serializes its owner-verified 1–6 output contract
+PASS the parser stays tolerant of more than one returned image
+PASS the UI exposes the owner-verified 1–6 output contract
+PASS all four new Generate routes use the shared result pane and controls portal
+PASS archive records carry no dollar figure while the rate is unknown
+PASS Wan modes mirror the documented exclusion rather than the adapter types
+PASS validateWanMedia stays the source of truth for legal combinations
+PASS Wan exposes the remaining verified parameters
+PASS CogVideoX modes are discoverable and its quality rule is enforced
+PASS the selection marker is centred on the row it marks, at any row height
+PASS the pinned rail occupies exactly the column reserved for it
+PASS new-provider Account pages are bounded and scroll their own content
+v6.4.4 contracts: 25/25 reported ($0).

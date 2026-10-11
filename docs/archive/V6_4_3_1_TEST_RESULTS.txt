@@ -1,0 +1,31 @@
+LocAI Studio v6.4.3.1 — deterministic gate results
+Generated 2026-09-13 UTC
+
+All checks were $0. No paid provider calls, network smoke, or autonomous browser smoke were run.
+
+PASS  npm run check:version       6.4.3.1
+PASS  npm run typecheck           exit 0, no diagnostics
+PASS  npm run build               exit 0, Vite 304 modules transformed
+PASS  npm run test:v6431          6/6 corrective contracts + 9/9 workspace contracts
+PASS  npm run test:v643           48/48 contracts + 9/9 workspace contracts
+PASS  npm run test:v642           54/54
+PASS  npm run test:v64            26/26 v6.4 + 8/8 v6.4.1
+PASS  npm run test:v631           17/17
+PASS  npm run test:regression     12/12 offline groups
+PASS  npm run test:imagine-wire   7/7
+PASS  npm run test:xai-files      TTL/order/expiry/reconciliation/pagination
+PASS  npm run test:veo-wire       3/3
+
+Non-failing diagnostics retained:
+- npm printed its existing unknown http-proxy environment warning.
+- React test renderer/act and KaTeX quirks warnings appeared in the preserved v6.4 suite.
+- Vite reported the existing mixed static/dynamic idb import and large chunk advisories.
+
+Not run by design:
+- ESLint backlog (not a release gate)
+- paid/live provider calls
+- browser/UI smoke
+
+Relevant class search:
+- Hub job workspace recursive listing: one production walker, fixed to lstat/skip symlinks.
+- Older human-approved /repo walker: one separate stat-based walker, unchanged and documented.

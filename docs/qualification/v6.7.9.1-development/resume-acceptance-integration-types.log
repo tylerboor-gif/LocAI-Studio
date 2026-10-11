@@ -1,0 +1,22 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm.
+
+> locai-studio@6.7.9 typecheck
+> tsc -b --pretty false
+
+src/components/HubWorkspace.tsx(2683,807): error TS2339: Property 'path' does not exist on type '{ kind: "acceptance"; } | { kind: "artifact"; path: string; contains?: string | undefined; regex?: string | undefined; notRegex?: string | undefined; countRegex?: string | undefined; count?: number | undefined; } | { ...; }'.
+  Property 'path' does not exist on type '{ kind: "acceptance"; }'.
+src/components/HubWorkspace.tsx(2683,816): error TS2339: Property 'contains' does not exist on type '{ kind: "acceptance"; } | { kind: "artifact"; path: string; contains?: string | undefined; regex?: string | undefined; notRegex?: string | undefined; countRegex?: string | undefined; count?: number | undefined; } | { ...; }'.
+  Property 'contains' does not exist on type '{ kind: "acceptance"; }'.
+src/components/HubWorkspace.tsx(2683,871): error TS2339: Property 'contains' does not exist on type '{ kind: "acceptance"; } | { kind: "artifact"; path: string; contains?: string | undefined; regex?: string | undefined; notRegex?: string | undefined; countRegex?: string | undefined; count?: number | undefined; } | { ...; }'.
+  Property 'contains' does not exist on type '{ kind: "acceptance"; }'.
+src/utils/artifactAcceptance.ts(125,133): error TS2322: Type 'RuntimeRequestManifest | {} | undefined' is not assignable to type 'RuntimeRequestManifest | undefined'.
+  Property 'version' is missing in type '{}' but required in type 'RuntimeRequestManifest'.
+src/utils/hub.ts(51,26): error TS6133: 'idbPutStrict' is declared but its value is never read.
+src/utils/hub.ts(4503,28): error TS2339: Property 'path' does not exist on type '{ kind: "acceptance"; } | { kind: "project-file"; path: string; contains?: string | undefined; regex?: string | undefined; notRegex?: string | undefined; countRegex?: string | undefined; count?: number | undefined; }'.
+  Property 'path' does not exist on type '{ kind: "acceptance"; }'.
+src/utils/hub.ts(4503,37): error TS2339: Property 'contains' does not exist on type '{ kind: "acceptance"; } | { kind: "project-file"; path: string; contains?: string | undefined; regex?: string | undefined; notRegex?: string | undefined; countRegex?: string | undefined; count?: number | undefined; }'.
+  Property 'contains' does not exist on type '{ kind: "acceptance"; }'.
+src/utils/hub.ts(4503,92): error TS2339: Property 'contains' does not exist on type '{ kind: "acceptance"; } | { kind: "project-file"; path: string; contains?: string | undefined; regex?: string | undefined; notRegex?: string | undefined; countRegex?: string | undefined; count?: number | undefined; }'.
+  Property 'contains' does not exist on type '{ kind: "acceptance"; }'.
+src/utils/hub.ts(5096,167): error TS2304: Cannot find name 'safeDiagnostic'.
+src/utils/hub.ts(5097,57): error TS2304: Cannot find name 'safeDiagnostic'.

@@ -1,0 +1,32 @@
+[
+  {
+    "path": "tests/bench-integrity/owner-plan-authority.ts",
+    "exitCode": 0,
+    "durationMs": 376
+  },
+  {
+    "path": "tests/bench-integrity/plan-intent.ts",
+    "exitCode": 0,
+    "durationMs": 278
+  },
+  {
+    "path": "tests/provider-wire/execution-environments.ts",
+    "exitCode": 0,
+    "durationMs": 3830
+  },
+  {
+    "path": "tests/recovery-review/cost-aware-failover.ts",
+    "exitCode": 0,
+    "durationMs": 2919
+  },
+  {
+    "path": "tests/mounted-ui/workspace-recovery.tsx",
+    "exitCode": 0,
+    "durationMs": 1943
+  },
+  {
+    "path": "tests/mounted-ui/app-root.tsx",
+    "exitCode": 1,
+    "durationMs": 1304
+  }
+]

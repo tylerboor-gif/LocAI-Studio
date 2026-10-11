@@ -1,0 +1,329 @@
+import { TestLabShell } from "../components/TestLabShell";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import type { NavigationPlan } from "../utils/testLab/commands";
+import {
+  EXPERIMENTS,
+  LEGACY_EXPERIMENTS,
+  legacyComposerRecord,
+  loadExperiments,
+  saveExperiment,
+  proposalFileName,
+  type ExperimentRecord,
+  type ExperimentStatus,
+} from "../utils/testLab/experiments";
+import { emitTestLabEvent } from "../utils/testLab/events";
+import { useLabComposer } from "../utils/testLab/useLabComposer";
+import { LabComposer, LabComposerHelp } from "../components/LabComposer";
+import { TestPlans } from "../components/TestPlans";
+import { RadialSendTo, type RadialContext } from "../components/RadialSendTo";
+import type { CloudProviderId } from "../globalNavigation";
+import { TaiCompanion } from "../components/tai/TaiCompanion";
+import type { TaiTransportOption } from "../components/tai/TaiConversation";
+import { createTaiController, TRANSPORT_ORDER, TRANSPORT_LABEL } from "../utils/tai/host";
+import { testLabObserver } from "../utils/tai/testLabBridge";
+import { loadVoicePrefs, saveVoicePrefs, type VoicePrefs } from "../utils/tai/voicePrefs";
+import type { TaiReadiness, TaiSessionMode } from "../utils/tai/sessionProtocol";
+
+/**
+ * Test Lab hosts TAI; it is not TAI's brain. This page owns LocAI authority for the experiment — navigation via
+ * the Composer, starting/stopping the TAI Live Session, lifecycle records — and hands TAI only state + callbacks.
+ */
+export function TestLab({
+  active = true,
+  onNavigate, radialContext, xaiApiKey,
+}: {
+  active?: boolean;
+  radialContext?: RadialContext;
+  onRadialNavigate?: (provider: CloudProviderId, page: string, image: string) => Promise<void>;
+  loadGalleryImage?: (id:string)=>Promise<string>;
+  onNavigate: (plan: NavigationPlan) => Promise<void>;
+  /** Used only for the loopback xAI client-secret request when the launcher has no server-side key. */
+  xaiApiKey?: string;
+}) {
+  const [records, setRecords] = useState<ExperimentRecord[] | null>(null),
+    [selected, setSelected] = useState<string>(EXPERIMENTS[0].id),
+    [error, setError] = useState(""),
+    [busy, setBusy] = useState(false),
+    [planSheet, setPlanSheet] = useState(false),
+    [planCount, setPlanCount] = useState<number | null>(null),
+    [notice, setNotice] = useState("");
+  /* ── TAI Live Session: one reusable controller per Test Lab mount ── */
+  const [xaiApiKeyRef] = useState(() => ({ key: undefined as string | undefined }));
+  const [controller] = useState(() => createTaiController({ observe: testLabObserver(), getXaiApiKey: () => xaiApiKeyRef.key }));
+  xaiApiKeyRef.key = xaiApiKey || undefined;
+  const session = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
+  const [transportState, setTransportState] = useState<Partial<Record<TaiSessionMode, { available: boolean | null; reason?: string; readiness?: TaiReadiness }>>>({});
+  const [voices, setVoices] = useState<Partial<Record<TaiSessionMode, Array<{ id: string; label: string; locale?: string }>>>>({});
+  const [voiceIds, setVoiceIds] = useState<VoicePrefs>(() => loadVoicePrefs());
+  const [sessionBusy, setSessionBusy] = useState(false);
+  const composer = useLabComposer({ active, onNavigate, onSay: async (text) => { await controller.say(text); } });
+
+  useEffect(() => {
+    if (!active) return;
+    let cancelled = false;
+    void loadExperiments()
+      .then((records) => { if (!cancelled) setRecords(records); })
+      .catch((e) => { if (!cancelled) setError(String(e)); });
+    return () => { cancelled = true; };
+  }, [active]);
+  const record = records?.find((r) => r.id === selected) ?? null;
+  const taiRecord = records?.find((r) => r.id === "tai-companion") ?? null;
+  const taiMounted = !!taiRecord && taiRecord.status !== "archived";
+  const experiment = EXPERIMENTS.find((e) => e.id === selected) ?? EXPERIMENTS[0];
+  const setRecord = (next: ExperimentRecord) =>
+    setRecords((list) => (list ?? []).map((r) => (r.id === next.id ? next : r)));
+
+  /* No idle background listening: leaving Test Lab, archiving TAI or unmounting ends any live session. */
+  useEffect(() => { if (!active || !taiMounted) void controller.stop(!active ? "Test Lab closed" : "TAI unavailable"); }, [active, taiMounted, controller]);
+  useEffect(() => () => { void controller.stop("Test Lab unmounted"); }, [controller]);
+
+  /* Readiness is probed only when the owner picks a transport — nothing touches the network on render, and a probe
+     never opens a paid connection or a microphone. */
+  /* v6.8.3.1 A-03 — every probe shows "checking" first and is epoch-guarded: a slow earlier answer can never
+     overwrite a later one, and readiness is forgotten when Test Lab is left (it is re-checked on return). */
+  const [probeSeq] = useState(() => ({ n: 0, latest: {} as Partial<Record<TaiSessionMode, number>> }));
+  const probe = useCallback(async (mode: TaiSessionMode) => {
+    if (mode === "text" || mode === "fixture") return;
+    const seq = ++probeSeq.n; probeSeq.latest[mode] = seq;
+    setTransportState((x) => ({ ...x, [mode]: { available: null, readiness: "checking" } }));
+    const a = controller.adapterFor(mode);
+    let result: { available: boolean | null; reason?: string; readiness?: TaiReadiness };
+    try { const r = a ? await a.availability() : { available: false, reason: "Not installed", state: "unavailable" as const }; result = { available: r.available, reason: r.reason, readiness: r.state ?? (r.available ? "ready" : "unavailable") }; }
+    catch (e) { result = { available: false, reason: String(e instanceof Error ? e.message : e), readiness: "launcher-offline" }; }
+    finally { a?.dispose(); }
+    if (probeSeq.latest[mode] !== seq) return;               // superseded by a newer check
+    setTransportState((x) => ({ ...x, [mode]: result }));
+  }, [controller, probeSeq]);
+  useEffect(() => { if (!active) { probeSeq.latest = {}; setTransportState({}); } }, [active, probeSeq]);
+
+  const transports = useMemo<TaiTransportOption[]>(() => TRANSPORT_ORDER.map((mode) => {
+    const a = mode === "text" ? null : controller.adapterFor(mode);
+    const d = a?.disclosure;
+    a?.dispose();
+    return {
+      mode, label: TRANSPORT_LABEL[mode], available: transportState[mode]?.available ?? (mode === "text" || mode === "fixture" ? true : null), reason: transportState[mode]?.reason,
+      readiness: mode === "text" || mode === "fixture" ? "ready" : transportState[mode]?.readiness,
+      egress: d?.egress ?? "none", billing: d?.billing ?? "Nothing is sent anywhere.", privacy: d?.privacy ?? "Typed text stays in this session.",
+      ratePerMinuteUsd: d?.ratePerMinuteUsd ?? null, rateSource: d?.rateSource ?? null, rateAsOf: d?.rateAsOf ?? null,
+      bargeIn: a?.capabilities.bargeIn ?? "stop-control-only",
+    };
+  }), [controller, transportState]);
+
+  const startSession = async (mode: TaiSessionMode, consent?: { acknowledgedRatePerMinuteUsd: number; capMs: number; tools: string[] }) => {
+    setSessionBusy(true); setError("");
+    try { await controller.start(mode, { voiceId: voiceIds[mode] ?? null, consent }); }
+    catch (e) { setError(String(e instanceof Error ? e.message : e)); }
+    finally { setSessionBusy(false); }
+  };
+  const loadVoices = (mode: TaiSessionMode) => {
+    if (voices[mode]) return;
+    const a = controller.adapterFor(mode);
+    if (!a) return;
+    void a.voices().then((v) => setVoices((x) => ({ ...x, [mode]: v }))).catch(() => setVoices((x) => ({ ...x, [mode]: [] }))).finally(() => { if (mode !== "apple-local") a.dispose(); });
+  };
+  const chooseVoice = (mode: TaiSessionMode, id: string) => { const next = { ...voiceIds, [mode]: id || undefined }; setVoiceIds(next); saveVoicePrefs(next); };
+
+  const lifecycle = async (status: ExperimentStatus) => {
+    if (!record) return;
+    setBusy(true);
+    setError("");
+    try {
+      setRecord(await saveExperiment(record, status));
+      setNotice(
+        status === "promotion-plan"
+          ? "Production proposal saved locally. No production behavior changed."
+          : `Experiment status saved: ${status}.`,
+      );
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const legacy = legacyComposerRecord(records);
+  /* v6.8.3.1 G-01 — the TAI experiment owns the canvas as a prototype of the future home screen. */
+  const stageMode = selected === "tai-companion" && taiMounted && !!record && record.status !== "archived";
+  const lifecycleBlock = record && (
+          <div className="tl-lifecycle">
+            <h3>Owner evaluation</h3>
+            <label>
+              Notes
+              <textarea
+                aria-label="Owner evaluation notes"
+                value={record.note}
+                onChange={(e) => setRecord({ ...record, note: e.target.value })}
+                placeholder="What worked? What should change before production?"
+              />
+            </label>
+            <div className="tl-actions">
+              <button
+                className="btn btn-ghost"
+                disabled={busy}
+                onClick={() => void lifecycle(record.status)}
+              >
+                Save notes
+              </button>
+              <button
+                className="btn btn-ghost"
+                disabled={busy}
+                onClick={() => void lifecycle("owner-tested")}
+              >
+                Mark owner-tested
+              </button>
+              <button
+                className="btn btn-ghost"
+                disabled={busy || record.status === "experiment"}
+                title={
+                  record.status === "experiment"
+                    ? "Record owner testing before proposing promotion"
+                    : "Create a proposal; does not install production behavior"
+                }
+                onClick={() => void lifecycle("promotion-plan")}
+              >
+                Promote — create plan
+              </button>
+              <button
+                className="btn btn-ghost"
+                data-bundle-experiments
+                aria-expanded={planSheet}
+                title="Group several Test Lab experiments into a local owner-evaluation plan. Does not promote or install anything."
+                onClick={() => setPlanSheet(true)}
+              >
+                Bundle experiments{planCount ? ` · ${planCount}` : ""}
+              </button>
+              <button
+                className="btn btn-ghost"
+                disabled={busy}
+                onClick={() => void lifecycle("archived")}
+              >
+                Archive
+              </button>
+            </div>
+            <p className="hub-fine">
+              <strong>Promote</strong> proposes a later production build of this experiment.{" "}
+              <strong>Bundle</strong> groups experiments into a local test plan — nothing is promoted.
+            </p>
+            {record.plan && (
+              <details>
+                <summary>Production proposal</summary>
+                <pre>{record.plan}</pre>
+                <button
+                  className="btn btn-ghost"
+                  onClick={() => {
+                    const url = URL.createObjectURL(
+                      new Blob([record.plan!], { type: "text/markdown" }),
+                    );
+                    const a = document.createElement("a");
+                    a.href = url;
+                    a.download = proposalFileName(record.id);
+                    a.click();
+                    setTimeout(() => URL.revokeObjectURL(url), 1000);
+                  }}
+                >
+                  Download proposal
+                </button>
+              </details>
+            )}
+          </div>
+  );
+  const legacyPanel = selected === "tai-companion" && legacy && (
+    <details className="tl-legacy" data-legacy-composer>
+      <summary>Universal Composer evaluation (retired {LEGACY_EXPERIMENTS[0].retiredIn}, merged into TAI) · read-only</summary>
+      <dl><dt>Status</dt><dd>{legacy.status}</dd><dt>Owner notes</dt><dd>{legacy.note || "None recorded"}</dd>{legacy.updatedAt ? <><dt>Last saved</dt><dd>{new Date(legacy.updatedAt).toLocaleString()}</dd></> : null}</dl>
+      {legacy.plan && <><pre>{legacy.plan}</pre><button className="btn btn-ghost" onClick={() => { const url = URL.createObjectURL(new Blob([legacy.plan!], { type: "text/markdown" })); const a = document.createElement("a"); a.href = url; a.download = proposalFileName(legacy.id); a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); }}>Download Composer proposal</button></>}
+      <p className="hub-fine">Kept exactly as saved. TAI's own proposal is separate and never borrows this one.</p>
+    </details>
+  );
+  return (
+    <TestLabShell
+      active={active}
+      experiments={EXPERIMENTS}
+      selected={selected}
+      status={record?.status ?? "Loading…"}
+      immersive={stageMode}
+      onSelect={(id) => {
+        if (id === selected) return;
+        setSelected(id);
+        setNotice("");
+        const next = EXPERIMENTS.find((e) => e.id === id);
+        if (next) emitTestLabEvent({ type: "experiment.changed", experimentId: next.id, name: next.name });
+      }}
+    >
+      <TestPlans open={planSheet} onClose={() => setPlanSheet(false)} currentExperimentId={selected} onCount={setPlanCount} />
+      {!stageMode && <><div className="tl-title">
+        <h2>{experiment.name}</h2>
+        <span className="tl-status">Prototype</span>
+      </div>
+      <p>
+        {selected === "tai-companion"
+          ? "Type or speak to TAI. “/” opens a destination with an unsent draft; plain text and voice talk to TAI. Nothing sends, spends or acts on its own."
+          : "Pick an image, then a provider, then a Generate destination. Nothing is sent."}
+      </p></>}
+      {error && (
+        <div role="alert" className="tl-error">
+          {error}
+        </div>
+      )}
+      {!record ? (
+        <div>
+          <p role="status">Experiment controls unavailable until local storage loads.</p>
+          {error && (
+            <button
+              className="btn btn-ghost"
+              onClick={() => {
+                setError("");
+                void loadExperiments()
+                  .then(async (records) => {
+                    await composer.refresh();
+                    setRecords(records);
+                  })
+                  .catch((e) => setError(String(e)));
+              }}
+            >
+              Retry local storage
+            </button>
+          )}
+        </div>
+      ) : record.status === "archived" ? (
+        <div>
+          <p>This experiment is archived. Its notes and proposal are kept.</p>
+          <button
+            className="btn btn-ghost"
+            disabled={busy}
+            onClick={() => void lifecycle(record.priorStatus ?? "experiment")}
+          >
+            Restore experiment
+          </button>
+        </div>
+      ) : null}
+      {selected === "radial-send-to" && record && record.status!=="archived" && <><RadialSendTo context={radialContext}/>{lifecycleBlock}</>}
+      {/* One TaiCompanion instance at one stable tree position, mounted for as long as Test Lab is, so its single
+          canvas survives experiment switches and can live docked. It now hosts the conversation surface. */}
+      {taiMounted && (
+        <TaiCompanion
+          active={active}
+          selected={selected === "tai-companion"}
+          lifecycle={selected === "tai-companion" ? <>{lifecycleBlock}{legacyPanel}</> : undefined}
+          context={stageMode ? (
+            <div className="taui-context" data-taui-context>
+              <p className="taui-eyebrow">Test Lab · home-screen prototype</p>
+              <h2 className="taui-title">{experiment.name}</h2>
+              <p>Type or speak to TAI. “/” opens a destination with an unsent draft; plain text and voice talk to TAI. Nothing sends, spends or acts on its own.</p>
+              <dl className="taui-facts"><dt>Lifecycle</dt><dd>{record?.status ?? "Loading…"}</dd><dt>Production authority</dt><dd>None · experiment only</dd></dl>
+            </div>
+          ) : undefined}
+          conversation={{
+            session, transports, voices, voiceIds, busy: sessionBusy,
+            onVoice: chooseVoice, onLoadVoices: loadVoices, onProbe: (mode) => void probe(mode),
+            onStart: (mode, consent) => void startSession(mode, consent),
+            onStop: () => void controller.stop("stopped by owner"),
+            onInterrupt: () => void controller.interrupt("stop-control"),
+            composer: <LabComposer m={composer} quick conversationHint={session.mode === "text" ? "Enter records this for TAI. Typing only has no responder; start Rehearsal, Local Apple or Grok voice for replies." : "Enter sends this to TAI in the current session."} />,
+            tools: <LabComposerHelp m={composer} />,
+          }}
+        />
+      )}
+      {notice && <p role="status">{notice}</p>}
+    </TestLabShell>
+  );
+}

@@ -1,0 +1,18 @@
+
+══ suite provider-wire — Provider wire contracts (1 file) ══
+
+━━ tests/provider-wire/hub-spend-truth.tsx ━━
+Warning: KaTeX doesn't work in quirks mode. Make sure your website has a suitable doctype.
+PASS corrective.gemini.thought_billed_once — production-behavior @ executionReceipt Antigravity → canonical settleGeminiTokens exact dated rates
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS corrective.spend.partial_authority_mount — production-behavior+production-mount @ Canonical spend evidence → HubSpendStatus + authority label, with partial/zero/actual receipts and durable reload
+PASS corrective.spend.approved_unknown_completes — production-callsite+production-behavior @ Real Hub runJob → worker callback Unknown receipt → scheduler settles without cost-uncertainty hold
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+FAIL corrective.ledger.recovered_executor_economics — corrective.04, corrective.06: Expected values to be strictly equal:
+
+1 !== null
+
+
+Corrective Hub financial and executor truth: 1 production assertion failed.
+
+Bench suites: FAILED tests/provider-wire/hub-spend-truth.tsx

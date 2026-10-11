@@ -1,0 +1,257 @@
+import {ALIBABA_TEXT_CONTRACTS,ALIBABA_EVIDENCE_DATE} from '../data/alibabaContracts';
+// ── pricingRegistry.ts (v6.6.6.8 PP-01/02/03) — EVERY EXACT RATE LOCAI KNOWS ──
+//
+// Owner rule: no empty pricing anywhere when LocAI already knows the provider
+// price. Before this build exact rates lived in specialized tables (OpenAI
+// audio + image token rates, xAI Imagine image/video, Qwen per-region tables…)
+// that Published Pricing never consulted, so it said Unknown for prices LocAI
+// was already charging against.
+//
+//   provider source tables (DATA, unchanged location)
+//          ↓
+//   exact price REGISTRY (this module — the one normalization layer)
+//          ↓
+//   exactPricing resolver → Published Pricing · Hub · Roundtable · Generate · Squad
+//
+// Records keep NATIVE billing units (text tokens, audio tokens, image tokens,
+// per image by size/quality, per second by resolution). Nothing here is
+// inferred by prefix or family: a record exists only when a source table holds
+// an entry for that EXACT id. Frozen source rows are memoized; provider API refreshes enter this same registry with explicit provenance.
+
+import { EXACT_MODEL_CONTRACTS } from '../data/exactModelContracts';
+import { GEMINI_TEXT_PRICING, GEMINI_IMAGE_PRICING, GEMINI_OMNI_PRICING, VEO_31_PRICING, VEO_MODEL_TIER } from '../data/geminiPricing';
+import { OPENAI_CHAT_PRICING, OPENAI_CACHED_INPUT_PRICING, OPENAI_AUDIO_PRICING, OPENAI_IMAGE_TOKEN_RATES, OPENAI_RETIRED_CODEX_PRICING } from './openai';
+import { CLAUDE_PRICING, claudeCacheReadMultiplier } from './anthropic';
+import { KIMI_PRICING, KIMI_CACHED_INPUT_PRICING, KIMI_CACHE_WRITE_PRICING, KIMI_CACHE_WRITE_SOURCE } from './kimi';
+import { XAI_IMAGINE_PRICING, XAI_IMAGINE_QUALITY_ALIASES } from './costs';
+import { ALIBABA_TOKYO_MEDIA_PRICING } from './alibaba';
+import { KIMI_HIGHSPEED_PRICING } from './kimi';
+import { CHAT_MODELS } from '../types';
+import { ZAI_MEDIA_PRICING, ZAI_TEXT_PRICING } from './zai';
+
+export type BillingUnit = 'text-tokens' | 'audio-tokens' | 'image-tokens' | 'video-tokens' | 'per-image' | 'per-second' | 'per-video';
+export type PriceModality = 'text' | 'audio' | 'image' | 'video';
+
+export interface ExactPriceRecord {
+  provider: string;
+  model: string;
+  modality: PriceModality;
+  unit: BillingUnit;
+  /** USD per 1M tokens (text / audio / image-token units). */
+  input?: number;
+  output?: number;
+  cachedInput?: number;
+  cacheWrite?: number;
+  /** v6.8.2.1 — 1-hour-TTL cache write where a provider prices it separately (Kimi K3). */
+  cacheWrite1h?: number;
+  /** Image-token models: separate text-in / image-in / image-out rates per 1M tokens. */
+  imageTokens?: { textIn: number; imageIn: number; imageOut: number };
+  /** Per-image or per-second prices by size / quality / resolution. */
+  points?: Array<{ label: string; usd: number }>;
+  /** Named rate tiers (context length, region). The headline input/output is the FIRST tier. */
+  tiers?: Array<{ label: string; input: number; output: number; cachedInput?: number }>;
+  note?: string;
+  /** v6.6.6.9 reissue K — lifecycle + region provenance. */
+  status?: 'active' | 'retired';
+  retiredAt?: string;
+  region?: string;
+  checkedAt?: string;
+  authority?: 'provider API' | 'provider docs';
+  sourceEndpoint?: string;
+  fetchedAt?: string;
+  effectiveFrom?: string;
+  effectiveUntil?: string;
+  priceKind?: 'exact' | 'promotional' | 'regional' | 'tiered';
+  accountScope?: string;
+  /** Wan 3.0: billed duration = input video + generated output video. */
+  inputImageCharge?:'separate'|'output-only';
+  durationBasis?: 'input+output';
+  /** Where the number lives in LocAI source. */
+  sourceTable: string;
+}
+
+const P = (provider: string, model: string, modality: PriceModality, unit: BillingUnit, rest: Omit<ExactPriceRecord, 'provider' | 'model' | 'modality' | 'unit'>): ExactPriceRecord =>
+  ({ provider, model, modality, unit, ...rest });
+
+let memo: ExactPriceRecord[] | null = null;
+
+/** Every exact record, built once from the source tables. First writer for an id wins (contracts first). */
+export function exactPriceRecords(): ExactPriceRecord[] {
+  if (memo) return mergeApiRecords(memo);
+  const out: ExactPriceRecord[] = [];
+  const seen = new Set<string>();
+  const add = (r: ExactPriceRecord) => { const k = `${r.provider}:${r.model}:${r.unit}`; if (!seen.has(k)) { seen.add(k); out.push(r); } };
+
+  for (const c of EXACT_MODEL_CONTRACTS) add(P(c.provider, c.model, 'text', 'text-tokens', {
+    input: c.pricing.input, output: c.pricing.output, cachedInput: c.pricing.cachedInput, cacheWrite: c.pricing.cacheWrite,
+    tiers: c.pricing.longContext ? [{ label: 'standard', input: c.pricing.input, output: c.pricing.output, cachedInput: c.pricing.cachedInput }, { label: `>${c.pricing.longContext.aboveInputTokens / 1000}K input`, input: c.pricing.longContext.input, output: c.pricing.longContext.output, cachedInput: c.pricing.longContext.cachedInput }] : undefined,
+    sourceTable: 'data/exactModelContracts.ts',
+  }));
+  for (const g of GEMINI_TEXT_PRICING) {
+    const r = g.periods[0].rates;
+    add(P('gemini', g.model, 'text', 'text-tokens', { input: r.input, output: r.output, cachedInput: r.cache,
+      tiers: g.periods.map(p => ({ label: p.until ? `through ${p.until}` : p.from ? `from ${p.from}` : 'standard', input: p.rates.input, output: p.rates.output, cachedInput: p.rates.cache })),
+      note: r.audioInput !== undefined && r.audioInput !== r.input ? `Audio input $${r.audioInput}/MTok.` : undefined, sourceTable: 'data/geminiPricing.ts' }));
+  }
+  for (const img of GEMINI_IMAGE_PRICING) add(P('gemini', img.model, 'image', 'per-image', { points: Object.entries(img.standard.perImage).map(([label, usd]) => ({ label, usd })), sourceTable: 'data/geminiPricing.ts', note: img.lifecycle === 'deprecated' ? `deprecated — shuts ${img.sunsetAt}` : undefined }));
+  for (const o of GEMINI_OMNI_PRICING) add(P('gemini', o.model, 'video', 'video-tokens', { input: o.inputPerM, output: o.videoOutputPerM, sourceTable: 'data/geminiPricing.ts', note: `Video output $${o.videoOutputPerM}/MTok (${o.videoTokensPerSecond720p} tokens per second of 720p ≈ $${(o.videoTokensPerSecond720p * o.videoOutputPerM / 1e6).toFixed(4)}/s); text output $${o.textOutputPerM}/MTok. No official conversion for other resolutions — settled from returned usage tokens.${o.lifecycle === 'shutdown' ? ` Shut down ${o.sunsetAt}.` : ''}` }));
+  for (const [model, tier] of Object.entries(VEO_MODEL_TIER)) add(P('gemini', model, 'video', 'per-second', { points: Object.entries(VEO_31_PRICING[tier]).map(([label, usd]) => ({ label, usd })), sourceTable: 'data/geminiPricing.ts' }));
+
+  for (const [model, [input, output]] of Object.entries(OPENAI_CHAT_PRICING)) add(P('openai', model, 'text', 'text-tokens', { input, output, cachedInput: OPENAI_CACHED_INPUT_PRICING[model], sourceTable: 'utils/openai.ts OPENAI_CHAT_PRICING' }));
+  for (const [model, [input, output]] of Object.entries(OPENAI_AUDIO_PRICING)) add(P('openai', model, 'audio', 'audio-tokens', { input, output, sourceTable: 'utils/openai.ts OPENAI_AUDIO_PRICING' }));
+  for (const [model, r] of Object.entries(OPENAI_IMAGE_TOKEN_RATES)) add(P('openai', model, 'image', 'image-tokens', { imageTokens: { ...r }, input: r.textIn, output: r.imageOut, sourceTable: 'utils/openai.ts OPENAI_IMAGE_TOKEN_RATES' }));
+
+  for (const [model, [input, output]] of Object.entries(CLAUDE_PRICING)) add(P('anthropic', model, 'text', 'text-tokens', { input, output, cachedInput: Math.round(input * claudeCacheReadMultiplier(model) * 1e6) / 1e6, sourceTable: 'utils/anthropic.ts CLAUDE_PRICING' }));
+  /* v6.6.6.9 reissue K2 — Kimi Highspeed (official CNY row verified; USD owner-supplied). */
+  add(P('kimi', KIMI_HIGHSPEED_PRICING.model, 'text', 'text-tokens', { input: KIMI_HIGHSPEED_PRICING.input, output: KIMI_HIGHSPEED_PRICING.output, cachedInput: KIMI_HIGHSPEED_PRICING.cachedInput, checkedAt: KIMI_HIGHSPEED_PRICING.officialRow.checkedAt, note: KIMI_HIGHSPEED_PRICING.usdBasis, sourceTable: `utils/kimi.ts KIMI_HIGHSPEED_PRICING (${KIMI_HIGHSPEED_PRICING.officialRow.source})` }));
+  for (const [model, [input, output]] of Object.entries(KIMI_PRICING)) add(P('kimi', model, 'text', 'text-tokens', { input, output, cachedInput: KIMI_CACHED_INPUT_PRICING[model], ...(KIMI_CACHE_WRITE_PRICING[model] ? { cacheWrite: KIMI_CACHE_WRITE_PRICING[model].ttl5m, cacheWrite1h: KIMI_CACHE_WRITE_PRICING[model].ttl1h, note: `cache write 5min/1h ${KIMI_CACHE_WRITE_SOURCE.source} · checked ${KIMI_CACHE_WRITE_SOURCE.checkedAt}` } : {}), sourceTable: 'utils/kimi.ts KIMI_PRICING' }));
+  for (const m of CHAT_MODELS as ReadonlyArray<{ id: string; inputPricePerM?: number; outputPricePerM?: number; cachedInputPricePerM?: number }>) {
+    if (m.inputPricePerM != null && m.outputPricePerM != null) add(P('xai', m.id, 'text', 'text-tokens', { input: m.inputPricePerM, output: m.outputPricePerM, cachedInput: m.cachedInputPricePerM, sourceTable: 'types.ts CHAT_MODELS' }));
+  }
+
+  const I = XAI_IMAGINE_PRICING;
+  add(P('xai', 'grok-imagine-image-2.0', 'image', 'per-image', { points: [
+    { label: '1K low', usd: I.image20['1k'].low }, { label: '1K medium', usd: I.image20['1k'].medium },
+    { label: '2K low', usd: I.image20['2k'].low }, { label: '2K medium', usd: I.image20['2k'].medium },
+  ], note: `input image $${I.inputImage.quality20} each; auto serves low for text-to-image, medium for edits`, sourceTable: 'utils/costs.ts XAI_IMAGINE_PRICING' }));
+  add(P('xai', 'grok-imagine-image', 'image', 'per-image', { points: [{ label: 'standard', usd: I.imageStandard }], note: `input image $${I.inputImage.standard} each`, sourceTable: 'utils/costs.ts XAI_IMAGINE_PRICING' }));
+  add(P('xai', 'grok-imagine-image-quality', 'image', 'per-image', { points: [{ label: '1K', usd: I.imageQuality['1k'] }, { label: '2K', usd: I.imageQuality['2k'] }], note: `input image $${I.inputImage.quality20} each`, sourceTable: 'utils/costs.ts XAI_IMAGINE_PRICING' }));
+  add(P('xai', 'grok-imagine-video-1.5', 'video', 'per-second', { points: Object.entries(I.video15).map(([label, usd]) => ({ label, usd })), sourceTable: 'utils/costs.ts XAI_IMAGINE_PRICING' }));
+  add(P('xai', 'grok-imagine-video', 'video', 'per-second', { points: Object.entries(I.videoBase).map(([label, usd]) => ({ label, usd })), sourceTable: 'utils/costs.ts XAI_IMAGINE_PRICING' }));
+
+  /* v6.6.6.9 WS-I — officially verified Z.ai media prices (per image / per video). */
+  for (const [model, r] of Object.entries(ZAI_TEXT_PRICING.text)) add(P('zai', model, 'text', 'text-tokens', { input: r.input, output: r.output, cachedInput: r.cachedInput, checkedAt: ZAI_TEXT_PRICING.checkedAt, note: `official · checked ${ZAI_TEXT_PRICING.checkedAt}`, sourceTable: `utils/zai.ts ZAI_TEXT_PRICING (${ZAI_TEXT_PRICING.source})` }));
+  for (const [model, usd] of Object.entries(ZAI_MEDIA_PRICING.images)) add(P('zai', model, 'image', 'per-image', { points: [{ label: 'any', usd }], note: `official · checked ${ZAI_MEDIA_PRICING.checkedAt}`, sourceTable: `utils/zai.ts ZAI_MEDIA_PRICING (${ZAI_MEDIA_PRICING.source})` }));
+  for (const [model, usd] of Object.entries(ZAI_MEDIA_PRICING.videos)) add(P('zai', model, 'video', 'per-video', { points: [{ label: 'per video', usd }], note: `official · checked ${ZAI_MEDIA_PRICING.checkedAt}`, sourceTable: `utils/zai.ts ZAI_MEDIA_PRICING (${ZAI_MEDIA_PRICING.source})` }));
+  /* v6.6.6.9 reissue K1 — Alibaba Tokyo media (separate input/output image charges; Wan input+output duration). */
+  const T = ALIBABA_TOKYO_MEDIA_PRICING;
+  for (const [model, r] of Object.entries(T.images)) add(P('alibaba', model, 'image', 'per-image', { points: [...Object.entries(r.input).map(([k, usd]) => ({ label: `input ${k}`, usd })), ...Object.entries(r.output).map(([k, usd]) => ({ label: `output ${k}`, usd }))], region: T.region, inputImageCharge:Object.keys(r.input).length?'separate':'output-only', checkedAt: model==='qwen-image-2.1-pro'?ALIBABA_EVIDENCE_DATE:model==='wan2.7-image'?'2026-10-05':T.checkedAt, note: `${T.region} · ${Object.keys(r.input).length?'input (reference/edit) and output images billed separately':'published output image charge; no separate input fee inferred'} · checked ${model==='qwen-image-2.1-pro'?ALIBABA_EVIDENCE_DATE:model==='wan2.7-image'?'2026-10-05':T.checkedAt}`, sourceTable: model==='wan2.7-image'?'https://www.alibabacloud.com/help/en/model-studio/wan2-7-image · Tokyo · verified 2026-10-05':`utils/alibaba.ts ALIBABA_TOKYO_MEDIA_PRICING (${T.source})` }));
+  for (const [model, r] of Object.entries(T.videos)) add(P('alibaba', model, 'video', 'per-second', { points: Object.entries(r).map(([label, usd]) => ({ label, usd })), region: T.region, checkedAt: model === 'wan2.7-i2v' ? ALIBABA_EVIDENCE_DATE : model.startsWith('wan2.7-')?'2026-10-05':T.checkedAt, durationBasis: model.startsWith('wan2.7-')?undefined:'input+output', note: `${T.region} · ${model.startsWith('wan2.7-') ? 'successfully generated total output duration' : 'input video + generated output duration'} · checked ${model === 'wan2.7-i2v' ? ALIBABA_EVIDENCE_DATE : model.startsWith('wan2.7-')?'2026-10-05':T.checkedAt}`, sourceTable: ['wan2.7-t2v','wan2.7-r2v','wan2.7-videoedit'].includes(model)?`https://www.alibabacloud.com/help/en/model-studio/${model.replace('wan2.7-','wan2-7-')} · Tokyo · verified 2026-10-05`:`utils/alibaba.ts ALIBABA_TOKYO_MEDIA_PRICING (${T.source})` }));
+  /* v6.6.6.9 reissue K3 — HISTORICAL (retired) Codex prices: available to Ledger/history, never active. */
+  for (const [model, r] of Object.entries(OPENAI_RETIRED_CODEX_PRICING)) add(P('openai', model, 'text', 'text-tokens', { input: r.input, output: r.output, cachedInput: r.cachedInput, status: 'retired', retiredAt: r.retiredAt, note: `retired ${r.retiredAt} — historical price`, sourceTable: 'utils/openai.ts OPENAI_RETIRED_CODEX_PRICING' }));
+  for(const [model,c] of Object.entries(ALIBABA_TEXT_CONTRACTS))add(P('alibaba',model,'text','text-tokens',{input:c.input,output:c.output,region:'ap-northeast-1',checkedAt:ALIBABA_EVIDENCE_DATE,effectiveFrom:ALIBABA_EVIDENCE_DATE,authority:'provider docs',sourceTable:'data/alibabaContracts.ts · owner-frozen Tokyo provider console',note:`Tokyo · exact ${model} · verified ${ALIBABA_EVIDENCE_DATE}`}));
+  memo = out;
+  return mergeApiRecords(out);
+}
+
+const norm = (p: string) => (p === 'gpt' ? 'openai' : p);
+
+/* ── v6.6.6.8 — ALIAS PRICING IS A DELIBERATE DECISION ────────────────────────
+   Two kinds of alias, decided from what the provider guarantees:
+     fixed    the provider documents the alias as the SAME model and price
+              (xAI returns aliases on the model object via GET /v1/models) →
+              "Alias of X · uses canonical model pricing", priced from X;
+     rolling  the provider repoints it to whatever model is current (Google's
+              `*-latest`) → no single pricing contract → Unknown BY DESIGN,
+              which is not a missing-price gap. */
+export interface PricingAlias { provider: string; alias: string; target?: string; basis: 'fixed' | 'rolling'; source: string }
+export const PRICING_ALIASES: readonly PricingAlias[] = [
+  ...XAI_IMAGINE_QUALITY_ALIASES.map(alias => ({ provider: 'xai', alias, target: 'grok-imagine-image-quality', basis: 'fixed' as const, source: 'xAI GET /v1/models aliases (utils/costs.ts XAI_IMAGINE_QUALITY_ALIASES)' })),
+];
+export function pricingAlias(provider: string, model: string): PricingAlias | undefined {
+  const p = norm(provider);
+  const explicit = PRICING_ALIASES.find(a => a.provider === p && a.alias === model);
+  if (explicit) return explicit;
+  if (/-latest$/.test(model)) return { provider: p, alias: model, basis: 'rolling', source: p === 'gemini' ? 'Google routes *-latest to whichever model is currently serving' : 'rolling *-latest alias convention' };
+  return undefined;
+}
+export function exactPriceRecord(provider: string, model: string, unit?: BillingUnit, date=new Date().toISOString().slice(0,10)): ExactPriceRecord | undefined {
+  const available=mergeApiRecords(memo??(exactPriceRecords(),memo!),date);
+  return available.find(r => r.provider === norm(provider) && r.model === model && !r.accountScope && (r.authority !== 'provider API' || (!r.region&&r.priceKind!=='tiered')) && (!unit || r.unit === unit));
+}
+
+const API_PRICE_KEY='locai:pricing:provider-api:v1';
+const priceListeners=new Set<()=>void>();let apiPriceVersion=0;
+export const subscribePrices=(listener:()=>void)=>{priceListeners.add(listener);return()=>{priceListeners.delete(listener);};};
+export const getPriceVersion=()=>apiPriceVersion;
+const validNumber=(v:unknown):number|undefined=>{if(typeof v!=='number'&&typeof v!=='string')return undefined;if(typeof v==='string'&&!v.trim())return undefined;const n=Number(v);return Number.isFinite(n)&&n>=0?n:undefined;};
+const isoDate=(v:unknown)=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v))?v:undefined;
+function apiRecords():ExactPriceRecord[] {
+  try {const rows:unknown=JSON.parse(localStorage.getItem(API_PRICE_KEY)??'[]');return Array.isArray(rows)?rows.filter((r):r is ExactPriceRecord=>!!r&&typeof r==='object'&&PROVIDER_PRICING_ADAPTERS.some(a=>a.provider===r.provider&&a.endpoint===r.sourceEndpoint)&&r.authority==='provider API'&&r.unit==='text-tokens'&&typeof r.model==='string'&&typeof r.input==='number'&&validNumber(r.input)!==undefined&&typeof r.output==='number'&&validNumber(r.output)!==undefined&&typeof r.fetchedAt==='string'&&Number.isFinite(Date.parse(r.fetchedAt))):[];}catch{return [];}
+}
+/** Scoped records remain visible as evidence; they cannot replace global rates. */
+function mergeApiRecords(frozen:ExactPriceRecord[],date=new Date().toISOString().slice(0,10)):ExactPriceRecord[] {
+  const applicable=apiRecords().filter(r=>r.fetchedAt!.slice(0,10)<=date).filter(r=>!r.effectiveFrom||r.effectiveFrom<=date).filter(r=>!r.effectiveUntil||r.effectiveUntil>=date);
+  const scopedKey=(r:ExactPriceRecord)=>`${r.provider}:${r.model}:${r.unit}:${r.region??''}:${r.accountScope??''}`;
+  const seen=new Set<string>();const latest=applicable.filter(r=>{const key=scopedKey(r);if(seen.has(key))return false;seen.add(key);return true;});
+  const shared=latest.filter(r=>!r.region&&!r.accountScope&&r.priceKind!=='tiered');
+  const identity=(r:ExactPriceRecord)=>`${r.provider}:${r.model}:${r.unit}`;
+  return [...shared,...frozen.filter(r=>!shared.some(a=>identity(a)===identity(r))),...latest.filter(r=>r.region||r.accountScope||r.priceKind==='tiered')];
+}
+export function providerApiPrice(provider:string,model:string,date=new Date().toISOString().slice(0,10)):ExactPriceRecord|undefined {
+  return apiRecords().find(r=>r.provider===norm(provider)&&r.model===model&&!r.region&&!r.accountScope&&r.priceKind!=='tiered'&&(!r.effectiveFrom||r.effectiveFrom<=date)&&(!r.effectiveUntil||r.effectiveUntil>=date)&&r.fetchedAt!.slice(0,10)<=date);
+}
+/** The supported xAI language-model endpoint publishes USD ticks per token.
+ * 1 USD = 1e10 ticks (the existing xAI billing contract); ×1e6 tokens / 1e10.
+ * A catalog-only /models response or another provider is never a pricing source. */
+function decodeXaiTextPricing(payload:unknown,now:number):ExactPriceRecord[] {
+  const provider='xai',endpoint='/v1/language-models';
+  if(!payload||typeof payload!=='object')return [];
+  const body=payload as Record<string,unknown>;const raw=body.models??body.data;
+  if(!Array.isArray(raw))return [];
+  const records:ExactPriceRecord[]=[];
+  for(const item of raw) {
+    if(!item||typeof item!=='object')continue;const m=item as Record<string,unknown>;
+    const input=validNumber(m.prompt_text_token_price),output=validNumber(m.completion_text_token_price),cached=validNumber(m.cached_prompt_text_token_price);
+    if(typeof m.id!=='string'||!m.id.trim()||m.id.length>200||input===undefined||output===undefined)continue;
+    const region=typeof m.region==='string'?m.region.slice(0,100):undefined,accountScope=typeof m.account_scope==='string'?m.account_scope.slice(0,100):undefined;
+    const priceKind=m.price_tiers?'tiered':region?'regional':m.promotional===true?'promotional':'exact';
+    records.push(P(provider,m.id,'text','text-tokens',{input:input/10000,output:output/10000,cachedInput:cached===undefined?undefined:cached/10000,authority:'provider API',sourceEndpoint:endpoint,sourceTable:'provider API → pricingRegistry.ts → exactPricing.ts',fetchedAt:new Date(now).toISOString(),checkedAt:new Date(now).toISOString().slice(0,10),effectiveFrom:isoDate(m.effective_from),effectiveUntil:isoDate(m.effective_until),priceKind,region,accountScope,note:`${priceKind} · USD per 1M text tokens · provider API ${endpoint}${region?` · region ${region}`:''}${accountScope?' · account scoped':''}`}));
+  }
+  return records;
+}
+export interface ProviderPricingAdapter {provider:string;endpoint:string;decode:(payload:unknown,now:number)=>ExactPriceRecord[]}
+/** Only proven price endpoints are registered. Raw model lists are never prices. */
+export const PROVIDER_PRICING_ADAPTERS:readonly ProviderPricingAdapter[]=[{provider:'xai',endpoint:'/v1/language-models',decode:decodeXaiTextPricing}];
+export function ingestProviderApiPricing(provider:string,endpoint:string,payload:unknown,now=Date.now()):number {
+  const adapter=PROVIDER_PRICING_ADAPTERS.find(a=>a.provider===provider&&a.endpoint===endpoint);
+  if(!adapter)return 0;const records=adapter.decode(payload,now);
+  if(!records.length)return 0;
+  const key=(r:ExactPriceRecord)=>`${r.provider}:${r.model}:${r.unit}:${r.region??''}:${r.accountScope??''}:${r.fetchedAt}`;
+  const next=[...records,...apiRecords().filter(r=>!records.some(n=>key(n)===key(r)))].slice(0,1000),serialized=JSON.stringify(next);
+  try{if(localStorage.getItem(API_PRICE_KEY)===serialized)return records.length;localStorage.setItem(API_PRICE_KEY,serialized);}catch{return 0;}
+  apiPriceVersion++;priceListeners.forEach(fn=>fn());return records.length;
+}
+
+export interface MissingPrice { provider: string; model: string; modality: string; unit: string; reason: string; /** A rolling alias is Unknown BY DESIGN, not a data gap. */ category: 'missing' | 'rolling-alias-by-design' }
+/**
+ * PP-03 — the deterministic missing-price report. For each exact model LocAI
+ * offers, report why no exact rate resolves. Never fabricates a rate.
+ */
+export function missingPriceReport(models: Array<{ provider: string; model: string; kinds: string[] }>, resolves: (provider: string, model: string, kind: string) => boolean): MissingPrice[] {
+  const out: MissingPrice[] = [];
+  for (const m of models) {
+    const kind = m.kinds.find(k => k === 'image' || k === 'video') ?? (m.kinds.includes('audio') && !m.kinds.some(k => k === 'text' || k === 'code') ? 'audio' : 'text');
+    if (resolves(m.provider, m.model, kind)) continue;
+    const alias = pricingAlias(m.provider, m.model)?.basis === 'rolling';
+    out.push({
+      provider: norm(m.provider), model: m.model, modality: kind,
+      category: alias ? 'rolling-alias-by-design' : 'missing',
+      unit: kind === 'video' ? 'per-second' : kind === 'image' ? 'per-image / image tokens' : kind === 'audio' ? 'audio tokens' : 'text tokens',
+      reason: alias ? 'Rolling alias: the provider repoints it to whichever model is current, so it has no single pricing contract. Unknown by design.' : RESEARCHED[`${norm(m.provider)}:${m.model}`] ?? 'No exact published rate for this id is stored in LocAI source; owner can supply the official console/source.',
+    });
+  }
+  return out.sort((a, b) => `${a.provider}:${a.model}`.localeCompare(`${b.provider}:${b.model}`));
+}
+
+/* v6.6.6.9 WS-I — what build-time research against OFFICIAL sources found for
+   each remaining gap (aggregator listings are never accepted as authority). */
+const RESEARCHED: Record<string, string> = {
+};
+
+/* ── v6.6.6.9 reissue K1 — media cost estimators over the registry (no false zero) ── */
+/** Qwen Image: input (reference/edit) images + output images, each at its size tier. */
+export function estimateImageCost(provider: string, model: string, a: { size: string; inputImages: number; outputImages: number }): number | null {
+  const r = exactPriceRecord(provider, model, 'per-image'); if (!r?.points) return null;
+  const pt = (label: string) => r.points!.find(p => p.label === label)?.usd;
+  const inp = a.inputImages && r.inputImageCharge!=='output-only' ? pt(`input ${a.size}`) : 0, out = a.outputImages ? pt(`output ${a.size}`) : 0;
+  if (inp === undefined || out === undefined) return null;
+  return (inp ?? 0) * a.inputImages + (out ?? 0) * a.outputImages;
+}
+/** Wan 3.0: (input video seconds + generated output seconds) × per-second rate at the resolution. */
+export function estimateVideoCost(provider: string, model: string, a: { resolution: string; inputSeconds: number; outputSeconds: number }): number | null {
+  const r = exactPriceRecord(provider, model, 'per-second'); const rate = r?.points?.find(p => p.label === a.resolution)?.usd;
+  if (rate === undefined) return null;
+  const seconds = (r!.durationBasis === 'input+output' ? a.inputSeconds : 0) + a.outputSeconds;
+  return rate * seconds;
+}

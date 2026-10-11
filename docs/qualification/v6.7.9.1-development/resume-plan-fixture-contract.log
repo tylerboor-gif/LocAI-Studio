@@ -1,0 +1,98 @@
+
+══ suite planner-routing — Planner / capability routing (7 files) ══
+
+━━ tests/planner-routing/benchmark-isolation.ts ━━
+PASS v6669.a.chess_never_gets_odd_meter — production-behavior @ planJob → parsePlanChecks (strip + correction) → effectiveChecks (Task Inspector)
+PASS v6669.a.chess_never_gets_tablature — production-behavior @ planJob adapter gate (tablature split/obligation) + effectiveChecks specialist-evidence gate
+PASS v6669.a.adapters_authoritative — production-behavior @ active benchmark adapters (odd-meter producer checks, tablature obligation + evidence)
+PASS v6669.a.generic_gets_generic_only — production-behavior @ isOddMeterJob / activeBenchmarkId host-owned; effectiveChecks
+PASS v6669.a.runtime_refuses_mismatch — production-behavior @ runTaskChecks interactive-web: benchmark validator only for the ACTIVE benchmark
+PASS v6669.a.planner_prompt_generic — production-behavior @ hub.planJob planner prompt as sent
+PASS reissue.b.adapters_registered — production-behavior @ benchmarkAdapters registry ← ./benchmarkAdapters/*
+PASS reissue.b.generic_hub_names_no_benchmark — source-static @ src/utils/{hub,hubLifecycle,specialistEvidence,hubRepair}.ts
+
+v6.6.6.9 WS-A — benchmark isolation matrix: all production assertions passed. $0 — no provider, no network.
+
+━━ tests/planner-routing/capability-validation.ts ━━
+PASS v6664.f.text_off_audio_worker — production-behavior @ src/utils/hub.ts planJob → routeTasksForTurnPayload → workerFitness
+PASS v6664.f.no_eligible_blocks — production-behavior @ src/utils/hub.ts planApprovalBlockers → assignmentCapabilityProblems
+PASS v6664.f.tools_and_structured — production-behavior @ src/utils/hub.ts workerFitness tools + structured output
+PASS v6664.f.unproven_prefers_proven — production-behavior @ src/utils/hub.ts routeTasksForTurnPayload unproven → proven
+PASS v6664.f.param_notes — production-behavior @ src/utils/hub.ts assignmentCapabilityNotes → resolveHubRequest
+
+v6.6.6.4 Gate F — planner capability validation: all production assertions passed. $0 — no provider, no network.
+
+━━ tests/planner-routing/corrective-lifecycle.ts ━━
+PASS hub.proportional_plan_real_rollback — production-behavior+production-callsite @ planJob proportional Lead prompt → actual Draft/Plan mutation retaining spend and archived plan
+
+Hub corrective lifecycle and proportional planning: all production assertions passed. $0 — no provider, no network.
+
+━━ tests/planner-routing/decisioning-provenance.tsx ━━
+Warning: KaTeX doesn't work in quirks mode. Make sure your website has a suitable doctype.
+PASS v6666.j.bases_stamped — production-behavior @ hub.roleFromPreset + roleProvenance.recommendationBasis/roleSelectionBasis
+PASS v6666.j.legacy_origin_unknown — production-behavior @ roleProvenance.roleSelectionBasis (no stored reason → legacy-unknown)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+An update to Root inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+PASS v6666.j.task_level_substitution — production-mount @ hub.planJob → planNormalizations (requested → substitute → reason) → HubWorkspace Plan corrections; role cards unchanged
+PASS v6666.j.benchmark_crew_selection — production-behavior @ data/benchmarks.ts crewSelection → presets
+An update to HubWorkspace inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+An update to Root inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+PASS v6666.j.mounted_team — production-mount @ HubWorkspace Team role card data-role-basis + owner edit stamps owner-selection
+
+v6.6.6.6 Gate J — Decisioning provenance: all production assertions passed. $0 — no provider, no network.
+
+━━ tests/planner-routing/decisioning.ts ━━
+PASS v6664.m.scoped_aggregation — production-behavior @ src/utils/telemetry.ts aggregateLessons({ taskClass })
+PASS v6664.m.leaderboard_discipline — production-behavior @ src/utils/recommendations.ts leaderboardRows + sortLeaderboard
+PASS v6664.m.hard_gate — production-behavior @ src/utils/recommendations.ts recommendModels ← hubModelContract
+PASS v6664.m.task_class_first — production-behavior @ src/utils/recommendations.ts scoped evidence
+PASS v6664.m.price_provenance — production-behavior @ src/utils/pricingProvenance.ts PRICE_SOURCES + freshnessOf + publishedTextPrices
+PASS v6664.m.change_record — production-behavior @ src/data/priceChangeLog.ts PRICE_CHANGES + rateAsOf
+
+v6.6.6.4 Gate M — decisioning, leaderboard, pricing provenance: all production assertions passed. $0 — no provider, no network.
+
+━━ tests/planner-routing/native-json-and-recovery.ts ━━
+PASS v6667.plan.native_gate — production-behavior @ hubPlanContract.planStructuredOutputFor → runHubWorkerTurn → senders.makeRunRoundtableSpeaker
+PASS v6667.plan.near_json — production-behavior @ hubPlanContract.recoverPlanJson used by hub.planJob
+PASS v6667.decisioning.catalog_order — production-behavior @ modelDefaults.defaultTextModel
+PASS v6667.decisioning.frontier_price — production-behavior @ recommendations.recommendModels → pricing.priceFor published prior
+
+v6.6.6.7 planning and crew defaults: all production assertions passed. $0 — no provider, no network.
+
+━━ tests/planner-routing/tool-recommendations.ts ━━
+FAIL hub.planner_advisory_tools — hub.plan.lead_tool_recommendations_non_authoritative: Expected values to be strictly equal:
+
+'draft' !== 'planned'
+
+
+Lead recommendations remain advice: 1 production assertion failed.
+
+Bench suites: FAILED tests/planner-routing/tool-recommendations.ts

@@ -1,0 +1,46 @@
+import '../support/setup';
+import { strict as assert } from 'node:assert';
+import { act } from 'react';
+import TestRenderer from 'react-test-renderer';
+import { ExecutionControl } from '../../src/components/ExecutionControl';
+import { SavedPromptControl } from '../../src/components/SavedPromptControl';
+import { TurnBudgetSection } from '../../src/components/TurnBudgetSection';
+import { RoundtableRail } from '../../src/components/RoundtableRail';
+import { RoleModelControls } from '../../src/components/HubRoleControls';
+import { seatParamsFor, type RoundtableConfig } from '../../src/utils/roundtable';
+import { modelConfiguration } from '../../src/utils/modelCapabilities';
+import { role } from '../support/fixtures';
+import { provesAsync, finishEvidenceSuite } from '../support/evidence';
+const text=(n:unknown):string=> typeof n==='string'? n:Array.isArray(n)?n.map(text).join(''):n&&typeof n==='object'?text((n as {children?:unknown}).children):'';
+await provesAsync({ claim: 'parity.exact_contracts', id:'parity.gemini_thinking_and_sonnet_lowest_mounted', evidence:['production-mount','production-behavior'], sourceRef:'RoleModelControls / RoundtableRail → modelConfiguration' },async()=>{
+ let hub!:TestRenderer.ReactTestRenderer;let rail!:TestRenderer.ReactTestRenderer;
+ let cfg:RoundtableConfig={participants:['gemini','anthropic'],models:{gemini:'gemini-3.8-flash',anthropic:'claude-sonnet-5-5'},systemPrompt:'',spendCeiling:0,params:{anthropic:{effort:'extra'}}};
+ await act(async()=>{hub=TestRenderer.create(<RoleModelControls jobId="j" role={role('g','gemini','gemini-3.8-flash')}/>);rail=TestRenderer.create(<RoundtableRail cfg={cfg} models={{}} onChange={n=>{cfg=n;}}/>);});
+ const think=hub.root.findByProps({'aria-label':'Thinking level'});assert.deepEqual(think.findAllByType('button').map(b=>text(b.children)),['Low','Medium','High']);
+ const lowest=rail.root.findAll(n=>n.type==='button'&&text(n.children)==='Between tools')[0];assert.ok(lowest);await act(async()=>lowest.props.onClick());
+ assert.equal(cfg.params?.anthropic?.thinkingMode,'off');assert.equal(cfg.params?.anthropic?.effort,'high');
+ const seat=seatParamsFor(cfg,'anthropic');const wire=modelConfiguration('anthropic','claude-sonnet-5-5',seat);assert.equal(wire.thinkingMode,'off');
+ await act(async()=>{hub.unmount();rail.unmount();});
+});
+await provesAsync({claim:'parity.exact_contracts',id:'v672.controls.shared_execution_saved_prompt_budget',evidence:['production-mount','production-behavior'],sourceRef:'ExecutionControl / SavedPromptControl / TurnBudgetSection actual mounted controls'},async()=>{
+ let renderer!:TestRenderer.ReactTestRenderer;let config:any={environmentId:'openai-shell'};let loaded='',saved='';
+ await act(async()=>{renderer=TestRenderer.create(<><ExecutionControl value={config} provider="openai" model="gpt-6-sol" surface="projects" onChange={v=>config=v}/><SavedPromptControl content="Scoped instructions" prompts={[{id:'p',name:'Saved',content:'Saved instructions'}]} onSave={(_name,content)=>saved=content} onLoad={content=>loaded=content}/><TurnBudgetSection defaultRounds={6} onChange={()=>{}}/></>);});
+ assert.equal(renderer.root.findAllByProps({className:'execution-control'}).length,1);assert.match(text(renderer.toJSON()),/Expected total: Unknown/);assert.match(text(renderer.toJSON()),/Worst-case reserve: Unknown — owner approval required/);
+ assert.equal(renderer.root.findAllByProps({className:'turn-budget-row'}).length,3);assert.ok(renderer.root.findAllByProps({className:'turn-budget-row'}).every(r=>r.props.style?.whiteSpace!== 'nowrap'));
+ await act(async()=>renderer.root.findByProps({'aria-label':'Load Saved'}).props.onClick());assert.equal(loaded,'Saved instructions');
+ const saveButton=renderer.root.findAll(n=>n.type==='button'&&text(n.children)==='Save system prompt')[0];await act(async()=>saveButton.props.onClick());await act(async()=>renderer.root.findAll(n=>n.type==='button'&&text(n.children)==='Save')[0].props.onClick());assert.equal(saved,'Scoped instructions');
+ const approve=renderer.root.findAll(n=>n.type==='button'&&n.props.role==='switch'&&String(n.props['aria-label']).startsWith('Approve execution with unknown total cost'))[0];assert.equal(approve.props['aria-checked'],false);await act(async()=>approve.props.onClick());assert.equal(config.allowUnknownCost,true);
+ await act(async()=>renderer.unmount());
+});
+await provesAsync({claim:'ui.corrective_controls',id:'v673.controls.actual_producer_environment',evidence:['production-mount','production-behavior'],sourceRef:'ExecutionControl Hub boolean / actual Roundtable Producer eligibility / Projects selector'},async()=>{
+ let root!:TestRenderer.ReactTestRenderer;let cfg:any={environmentId:'auto'};
+ const render=(provider:any,model:string,surface:any)=> <ExecutionControl value={cfg} provider={provider} model={model} surface={surface} onChange={v=>cfg=v}/>;
+ await act(async()=>{root=TestRenderer.create(render('openai','gpt-6-sol','roundtable'));});
+ assert.equal(root.root.findAllByType('select').length,2,'one environment: independent allowance and network selectors');assert.match(text(root.toJSON()),/Hosted Shell/);assert.match(text(root.toJSON()),/Unknown — owner approval required/);
+ await act(async()=>root.update(render('anthropic','claude-sonnet-5-5','roundtable')));assert.equal(root.root.findAllByType('select').length,3,'multiple environments retain environment, allowance and network selectors');
+ cfg={environmentId:'openai-shell'};await act(async()=>root.update(render('xai','grok-4.7','roundtable')));assert.equal(cfg.environmentId,'auto','invalid Producer selection canonicalizes');
+ await act(async()=>root.update(render('xai','grok-4.7','roundtable')));assert.match(text(root.toJSON()),/per bounded request/);assert.equal(root.root.findAllByType('select').length,2);
+ await act(async()=>root.update(render('openai','gpt-6-sol','hub')));assert.equal(root.root.findAllByType('select').length,2,'Hub has allowance/network authority, no environment dropdown');
+ await act(async()=>root.update(render('openai','gpt-6-sol','projects')));assert.equal(root.root.findAllByType('select').length,3,'Projects retains exact environment plus allowance/network selectors');await act(async()=>root.unmount());
+});
+finishEvidenceSuite('Exact control coherence');

@@ -1,0 +1,6 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm.
+
+> locai-studio@6.4.7 test:xai-files
+> node scripts/run-xai-files-tests.mjs
+
+xAI Files cache: TTL order, expiry normalization, reconciliation, and pagination passed ($0, mocked network).

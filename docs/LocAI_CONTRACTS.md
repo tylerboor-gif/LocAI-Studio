@@ -1,0 +1,36 @@
+# LocAI contracts — v6.8.3
+
+Current disposition is CANDIDATE / BLOCKED — OWNER PENDING. The supplied Gate D audit and committed TAI session contract define this continuation; the longer Oct 10 master plan was unavailable. All 17 permanent suites are exercised; failed attempts stay raw and corrected metadata tests are rerun separately. Native/live/visual acceptance is separate. Voice receipts are derived-unsettled base estimates keyed by session identity, not invoices; no audio/transcripts/keys are retained. xAI uses the existing browser credential or launcher environment key and ephemeral socket token. The built candidate ZIP is independently fingerprinted; no release promotion is claimed.
+
+## Historical context (prior release statements)
+
+# LocAI contracts — v6.8.2.2
+
+v6.8.2.2 amendment: `spendPosture.ts` owns explicit Advisory/Hard intent; `inferenceBroker.ts` and `durableBudget.ts` own request admission and immutable accounting. `SpendTargetControl`/`roundtableSpend` display ledger projections and scoped refusals; no independent dollar-counter veto. Hub Draft targets are Advisory; legacy approved authority is retained. Explicit Hard Stop cannot be overridden by Full Send and is approval-fingerprinted. `modelContract.ts` scopes the new Gemini Interactions/DeepSeek Responses documented caps. Kimi uses max_completion_tokens/per-choice usage and shared chronological evidence. See V6_8_2_2_CHANGELOG.md and qualification/v6.8.2.2/AUDIT.md. Historical paragraphs below describe their release, not current acceptance.
+
+
+Moonshot c3: advertise only authorized executable standalone services, keep reasoning/full assistant continuation and matching call IDs, execute mixed batches through one shared broker, reserve canonical per-call fees across all wallets, retain bounded unknown outcomes, and never paid-retry an interrupted invocation. Basic/Pro/Fetch are first-class canonical capabilities and prices; Pro/Fetch require separate authorization. Model token/cache charges stay separate. No legacy `$web_search` echo or implicit Unknown-spend escalation. Owner live qualification remains pending.
+
+v6.8.2: a renderer constructor is not first-frame proof. Visible active startup has a deadline; runtime errors stop drawing and surface fallback. TAI local event reactions grant no authority. Owner popovers use content-size variants and viewport clamping. Hosted Shell mock pagination/retrieval is not proof of provider runtime file-count acceptance.
+
+Preserved: one durable broker/ledger, canonical capability and execution authorities, atomic Hub semantic plan/acceptance reconciliation, source-blind verification, recovery and file contract identities. Model judgment never grants tools, writes, privacy exceptions or spend authority.
+
+Governor: inputs are frozen before dispatch; strict `at < evidenceAsOf`; case executions and downstream outcomes excluded; per-model aggregate bounds explicit; native categorical/boolean/ordinal judgments remain typed and ordinals integer. Compare/Roundtable require independent eligible participants. Unsupported/refused/abstained answers remain first-class and are not silently Good.
+
+Provenance: each retained decision carries advisory authority, case/task/origin, canonical snapshot, candidate/model/adapter/protocol/question/projector versions, full policy snapshot and identity, capability choice snapshot and identity, answer/native distribution, usage/cost confidence and latency. Content fingerprints identify snapshots; they are not cryptographic security tokens. Actual later outcome references live separately and cannot modify decision evidence.
+
+Evaluation: case “Looks good” grades only ungraded supported completed answers. Existing owner exceptions remain untouched; optional corrections/preferred answers/notes stay local. Evaluations is an aggregate owner dashboard distinct from compact Results; no training or calibrated tournament is claimed.
+
+Test Lab: Enter opens a resolved route, Shift+Enter keeps newlines, Tab completes. Commands and image routing navigate/prefill, never send. A Test Plan cannot change experiment status. Owner-tested is an owner note; Promote only creates a later implementation proposal. TAI has no production selection/navigation/spend authority.
+
+Release: all permanent suites and the 23 verbatim plan claim identities remain blocking. Package identity is recomputed from emitted ZIP entries against the promoted candidate. The frozen plan requests a clean source-only ZIP; dependencies, dist, caches, runtime data and transient logs are excluded. Built output is separately verified during qualification. Owner visual/live/native and Self-Build remain pending.
+
+
+## v6.8.2.3 stabilization addendum (2026-10-09)
+
+Canonical qualification packets now store editable per-surface drafts and history in modelDiscovery; QualificationDraftPanel exposes explicit use without auto-send or target promotion. RadialSendTo remains Test Lab rehearsal-only. Native verification distinguishes typed contracts, file presence, assembled DOM and unverified visual behavior; the pure parser executes no artifact code. Owner completion is stopped-only with immutable byte/native safety and durable lease guards; automated failures and failed model outcomes remain unchanged. Hub empirical estimates consume unrounded stage-matched canonical receipts from independent jobs. Financial authority is unchanged; Full Send audit/choice matrix is in V6_8_2_3_FINANCIAL_AUDIT.md. Issue status and owner acceptance limits are in V6_8_2_3_ISSUE_STATUS.md and V6_8_2_3_OWNER_SMOKE.md. Final disposition is candidate/BLOCKED, not RELEASE.
+
+## v6.8.3.1 contracts
+- Verification evidence: PASS · FAIL · UNVERIFIED · INVALID · NOT RUN, derived from stored records without mutation; task completion is never evidence of a pass (`src/utils/verificationEvidence.ts`).
+- Grok credential failures carry a class: launcher · broker · transport · upstream · malformed (`TaiBrokerError`). A classless proxy error is the launcher, never xAI.
+- Audition cases record dispatch facts; not-run cases are `skipped`/`not-started`, never `interrupted`.

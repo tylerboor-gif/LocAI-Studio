@@ -1,0 +1,16 @@
+
+══ suite hub-execution — Hub execution / scheduler truth (1 file) ══
+
+━━ tests/hub-execution/502-complete-job.tsx ━━
+Warning: KaTeX doesn't work in quirks mode. Make sure your website has a suitable doctype.
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS hub.complete_502-same — production-callsite+wire-request+production-behavior+production-mount+artifact @ approved runJob → real shared sender → providerExecution fixture transport → checkpoint / automatic recovery → independent production observer with emulated DOM + Runtime II bridge → mounted attempt timeline
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+PASS hub.complete_502-replacement — production-callsite+wire-request+production-behavior+production-mount+artifact @ approved runJob → real shared sender → providerExecution fixture transport → checkpoint / automatic recovery → independent production observer with emulated DOM + Runtime II bridge → mounted attempt timeline
+PASS hub.complete_502-stop-backoff — production-callsite+wire-request+production-behavior+production-mount @ approved runJob → real shared sender → providerExecution fixture transport → checkpoint / automatic recovery → independent production observer with emulated DOM + Runtime II bridge → mounted attempt timeline
+
+Complete-job 502 same-seat and approved replacement · actual sender/hosted adapters, offline wire, production observer with emulated DOM: all production assertions passed. $0 — no provider, no network.
+
+Bench suites: all 1 files in 1 suites passed.

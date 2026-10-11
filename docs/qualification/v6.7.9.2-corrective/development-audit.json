@@ -1,0 +1,87 @@
+{
+  "targetedChecks": [
+    {
+      "log": "docs/qualification/v6.7.9.2-corrective/owner-final.log",
+      "exitCode": 0
+    },
+    {
+      "log": "docs/qualification/v6.7.9.2-corrective/conversation-dev4.log",
+      "exitCode": 0
+    },
+    {
+      "log": "docs/qualification/v6.7.9.2-corrective/accounts-dev.log",
+      "exitCode": 0
+    },
+    {
+      "log": "docs/qualification/v6.7.9.2-corrective/spend-group-final2.log",
+      "exitCode": 0
+    },
+    {
+      "log": "docs/qualification/v6.7.9.2-corrective/balance-regression.log",
+      "exitCode": 0
+    },
+    {
+      "log": "docs/qualification/v6.7.9.2-corrective/release-notes-regression.log",
+      "exitCode": 0
+    }
+  ],
+  "developmentLogs": [
+    "docs/qualification/v6.7.9.2-corrective/build.log",
+    "docs/qualification/v6.7.9.2-corrective/conversation-dev3.log",
+    "docs/qualification/v6.7.9.2-corrective/full-tests.log",
+    "docs/qualification/v6.7.9.2-corrective/types-dev2.log",
+    "docs/qualification/v6.7.9.2-corrective/owner-dev5.log",
+    "docs/qualification/v6.7.9.2-corrective/typecheck-final.log",
+    "docs/qualification/v6.7.9.2-corrective/typecheck.log",
+    "docs/qualification/v6.7.9.2-corrective/types-dev.log",
+    "docs/qualification/v6.7.9.2-corrective/spend-group-final.log",
+    "docs/qualification/v6.7.9.2-corrective/conversation-dev2.log",
+    "docs/qualification/v6.7.9.2-corrective/full-tests-final.log",
+    "docs/qualification/v6.7.9.2-corrective/owner-dev3.log",
+    "docs/qualification/v6.7.9.2-corrective/build-final.log",
+    "docs/qualification/v6.7.9.2-corrective/owner-dev.log",
+    "docs/qualification/v6.7.9.2-corrective/spend-group-regression.log",
+    "docs/qualification/v6.7.9.2-corrective/owner-dev2.log",
+    "docs/qualification/v6.7.9.2-corrective/conversation-dev.log",
+    "docs/qualification/v6.7.9.2-corrective/owner-dev4.log",
+    "docs/qualification/v6.7.9.2-corrective/qwen-baseline-diagnosis.log"
+  ],
+  "builderPaidProviderCalls": 0,
+  "browserOrDevServerStarted": false,
+  "ownerVisualLive": "PENDING",
+  "initialFullRegression": {
+    "log": "docs/qualification/v6.7.9.2-corrective/full-tests.log",
+    "exitCode": 1,
+    "failures": [
+      "Old same-row Spend coexistence assertion superseded by current mutual-exclusion request",
+      "Old balance inline typography assertion superseded by shared Account CSS",
+      "Old current-release label assertion superseded by corrective reissue label"
+    ],
+    "resolution": "Strengthened nearest existing assertions; focused regressions pass. Full suite rerun and one exact-tree Full Release Bench required."
+  },
+  "focusedRecoveryTimingFailure": {
+    "log": "docs/qualification/v6.7.9.2-corrective/spend-group-final.log",
+    "resolution": "15-second replacement completion timeout during concurrent standalone suite execution; unchanged recovery code passed subsequent focused run. Retained as development evidence."
+  },
+  "dependencyCleanup": {
+    "initial": "npm audit fix; no --force; native installer network timeout",
+    "completed": "npm audit fix --ignore-scripts; no --force; unchanged dependency ranges",
+    "productionAudit": {
+      "info": 0,
+      "low": 1,
+      "moderate": 0,
+      "high": 1,
+      "critical": 0,
+      "total": 2
+    },
+    "fullAudit": {
+      "info": 0,
+      "low": 1,
+      "moderate": 0,
+      "high": 1,
+      "critical": 0,
+      "total": 2
+    },
+    "nativeOnnxInference": "NOT EXERCISED"
+  }
+}

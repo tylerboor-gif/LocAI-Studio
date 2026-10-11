@@ -1,0 +1,200 @@
+/* v6.6.5.3 visual contract — use REAL theme tokens, not phantom --surface-2.
+   --surface-1/2/3 are not defined. Fallback #22262e on a light page is why
+   chips, the ticket slab, the picker and Image: Auto rendered as black bars
+   with black text. */
+
+.nav-conv-picker,
+.conv-image-drawer,
+.ticket-estimate,
+.src-chip,
+.conv-image-summary,
+.conv-mode-row {
+  background: var(--bg-panel) !important;
+  color: var(--text) !important;
+  border-color: var(--border) !important;
+}
+
+.nav-conv-picker {
+  margin: 2px 8px 6px;
+  padding: 4px;
+  border-radius: 10px;
+  border: 1px solid var(--border) !important;
+  background: var(--bg-panel-strong) !important;
+  color: var(--text) !important;
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  min-width: 188px;
+  max-width: 260px;
+  max-height: 240px;
+  overflow: auto;
+}
+
+.nav-conv-pick {
+  color: var(--text) !important;
+  background: transparent !important;
+}
+.nav-conv-pick:hover {
+  background: var(--bg2) !important;
+}
+.nav-conv-pick.current {
+  background: var(--accent-bg) !important;
+  color: var(--accent-text) !important;
+  border-color: var(--accent) !important;
+  font-weight: 650;
+}
+
+.ticket-estimate,
+.ticket-estimate.card-glass {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  background: var(--bg2) !important;
+  color: var(--text) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: 10px;
+  padding: 8px 10px;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.ticket-estimate .est-kicker {
+  font-size: 10.5px;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+.ticket-estimate .est-line {
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ticket-estimate .est-warn { color: var(--amber); }
+.ticket-estimate .est-controls {
+  display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+  color: var(--text);
+}
+.ticket-estimate input[type="number"],
+.ticket-estimate input[type="checkbox"] {
+  accent-color: var(--accent);
+}
+.ticket-estimate input[type="number"] {
+  width: 4.4em;
+  background: var(--bg) !important;
+  color: var(--text) !important;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 2px 4px;
+}
+
+.src-chip {
+  background: var(--bg2) !important;
+  color: var(--text) !important;
+  border: 1px solid var(--border) !important;
+}
+.src-chip .src-chip-name { color: var(--text) !important; }
+.src-chip:hover:not(.on) {
+  background: var(--bg3) !important;
+}
+.src-chip.on {
+  background: var(--accent-bg) !important;
+  color: var(--accent-text) !important;
+  border-color: var(--accent) !important;
+}
+.src-chip.on .src-chip-mark { display: inline; color: var(--accent-text); }
+
+.conv-mode-row {
+  background: var(--bg2) !important;
+  border: 1px solid var(--border) !important;
+}
+.conv-mode-btn {
+  color: var(--text) !important;
+  background: transparent !important;
+  opacity: 1 !important;
+  white-space: nowrap;
+}
+.conv-mode-btn:hover {
+  background: var(--bg3) !important;
+}
+.conv-mode-btn.on {
+  background: var(--accent) !important;
+  color: var(--accent-contrast) !important;
+  font-weight: 650;
+}
+
+.nav-sibling,
+.nav-sibling-title,
+.nav-sibling-new,
+.nav-sibling-label,
+.nav-provider-count {
+  color: var(--text) !important;
+}
+.nav-sibling:hover,
+.nav-sibling-actions button:hover,
+.nav-sibling-picker-btn:hover,
+.nav-sibling-plus:hover {
+  background: var(--bg3) !important;
+}
+.nav-sibling.active {
+  background: var(--accent-bg) !important;
+  border-color: var(--accent) !important;
+  color: var(--accent-text) !important;
+}
+.nav-sibling-new {
+  background: var(--bg2) !important;
+  color: var(--text) !important;
+  border-color: var(--border) !important;
+}
+.nav-sibling input {
+  background: var(--bg) !important;
+  color: var(--text) !important;
+}
+.nav-provider-count {
+  background: var(--bg3) !important;
+  border-color: var(--border) !important;
+}
+
+.ticket-estimate .est-line {
+  color: var(--text);
+  white-space: normal;
+  overflow: visible;
+  text-overflow: unset;
+  line-height: 1.35;
+}
+.ticket-estimate .est-warn {
+  color: var(--amber);
+  white-space: normal;
+}
+
+.composer-utility-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  text-align: center;
+}
+.composer-utility {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+}
+.conv-image-summary {
+  background: transparent !important;
+  color: var(--text-dim) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 11px;
+  max-width: 240px;
+}
+.conv-image-summary:hover {
+  color: var(--text) !important;
+  border-color: var(--accent) !important;
+}
+.conv-image-drawer {
+  background: var(--bg-panel-strong) !important;
+  color: var(--text) !important;
+  border: 1px solid var(--border) !important;
+  box-shadow: var(--shadow-lg);
+}

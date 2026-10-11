@@ -1,0 +1,12 @@
+{
+  "checkpoint": "7f0fcc1",
+  "files": {
+    "src/utils/hubStructuredProtocol.ts": "219ee484ecef675b44ff85e090b49d65e65d58a9068c90206c0277d0d15c2abb",
+    "src/utils/hub.ts": "4a373bd1bc0d6f64c810b248c216581419d3965cc1319672b1a89a24ed5f9d7b",
+    "src/utils/artifactAcceptance.ts": "90161a820f9ed6fd49458e84a8f03955b7621c5254ab414623034ab6de6c367f",
+    "src/components/HubWorkspace.tsx": "668828d286e3984804b437f43d99a889356941e47304e0912e30360b76356390",
+    "src/styles/47-v680.css": "fb223e571a1311b18f6dc5ddb73bcc2dbed8844d389846d710399c49a3f8ec35",
+    "tests/hub-execution/structured-protocol-boundary.tsx": "176ea2edbb61d54a3d90151a282645ecff9eb17a1160d94fa76b5c5d87aa574e"
+  },
+  "unchanged": true
+}

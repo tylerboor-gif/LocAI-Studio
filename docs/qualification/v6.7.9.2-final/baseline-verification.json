@@ -1,0 +1,9 @@
+{
+  "archive": "/workspace/scratch/fe0b72a1ec5e/LocAI-studio_v6.7.9.1-corrective.zip",
+  "archiveSha256": "645e0062c56ccf0a2cd19e9d6b33a4129a4488418739a7ad82b7749d82699d99",
+  "normalized": {
+    "fileCount": 1281,
+    "sha256": "ec0c0b20723dfab54fbed385e8e310bb5c815e990f12ff561711f48bca9829f9"
+  },
+  "checkpoint": "155808745728a1b8b51274543a824f98e77aed1a"
+}

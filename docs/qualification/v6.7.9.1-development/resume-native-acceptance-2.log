@@ -1,0 +1,16 @@
+
+══ suite provider-wire — Provider wire contracts (1 file) ══
+
+━━ tests/provider-wire/blind-acceptance-hub.ts ━━
+FAIL acceptance.actual_hub_passes_generic — hub.acceptance.blind_executable_checks, hub.acceptance.generic_unseen_fixture, artifact.semantic_acceptance_behavior, artifact.provider_success_does_not_imply_artifact_success: {"at":1791303724062,"rawResponse":"","rawChars":0,"usd":0,"provider":"gemini","model":"gemini-3.5-flash","roleId":"lead","strategy":"native-schema","retryEstimate":{"low":0.022275,"high":0.085614},"stage":"no-json","problems":["The Lead returned an empty reply."]}
+
+'draft' !== 'planned'
+
+FAIL acceptance.actual_hub_rejects_broken — hub.acceptance.blind_executable_checks, hub.acceptance.generic_unseen_fixture, artifact.semantic_acceptance_behavior, artifact.provider_success_does_not_imply_artifact_success: {"at":1791303724074,"rawResponse":"","rawChars":0,"usd":0,"provider":"gemini","model":"gemini-3.5-flash","roleId":"lead","strategy":"native-schema","retryEstimate":{"low":0.022275,"high":0.085614},"stage":"no-json","problems":["The Lead returned an empty reply."]}
+
+'draft' !== 'planned'
+
+
+Actual Hub planning + independent artifact acceptance · offline provider wire and emulated DOM: 2 production assertions failed.
+
+Bench suites: FAILED tests/provider-wire/blind-acceptance-hub.ts

@@ -1,0 +1,204 @@
+/* ── Canvas2D field renderer (v5.0) ───────────────────────────────────────────
+ *
+ * Tiers B (Lit) and C (Calm). The same visual language, coarser: a real hex
+ * lattice and a cursor pool, but no domain warp — no swirl, no subdivision, no
+ * ripple. Those are per-pixel operations and a 2D context cannot do them
+ * without touching every pixel in JavaScript.
+ *
+ * WHAT MAKES THIS CHEAP. The lattice is stroked ONCE into an offscreen canvas
+ * and reused as a `createPattern` fill. Per frame the work is a `fillRect` of
+ * that pattern plus one radial gradient — two composited operations regardless
+ * of how many hexagons are on screen. The naive version strokes ~1,100 paths
+ * every frame, costs 3–6ms on an M-series Mac and considerably more on anything
+ * older, which is precisely the machine this tier exists to serve.
+ *
+ * TIER C DRAWS ONCE AND STOPS. Under `prefers-reduced-motion` there is no
+ * cursor pool and no redraw at all: the lattice is painted a single time and
+ * left alone. Not a slower animation — no animation. A reduced-motion setting
+ * is a request to stop moving, not to move gently.
+ */
+
+import { pointer } from './pointerBus';
+import { createProbe, readPalette, mixPalette, type FieldPalette, type RGB } from './palette';
+import { type FieldRenderer, normaliseSpeed } from './renderer';
+
+const SQRT3 = 1.7320508075688772;
+
+const css = (c: RGB, a: number) =>
+  `rgba(${Math.round(c[0] * 255)},${Math.round(c[1] * 255)},${Math.round(c[2] * 255)},${a})`;
+
+/**
+ * Stroke one tileable block of hexagons.
+ *
+ * A pointy-top hex lattice tiles on a rectangle of `w = √3·r` by `h = 3·r`,
+ * holding two offset rows. Getting these two numbers even slightly wrong
+ * produces a pattern with a visible seam every tile — the kind of artefact that
+ * looks like a rendering bug rather than a design, so the arithmetic is spelled
+ * out rather than tuned by eye.
+ */
+function buildTile(r: number, dpr: number, ink: RGB, alpha: number): HTMLCanvasElement {
+  const w = SQRT3 * r;
+  const h = 3 * r;
+  const tile = document.createElement('canvas');
+  tile.width = Math.max(1, Math.round(w * dpr));
+  tile.height = Math.max(1, Math.round(h * dpr));
+  const g = tile.getContext('2d');
+  if (!g) return tile;
+
+  g.scale(dpr, dpr);
+  g.strokeStyle = css(ink, alpha);
+  g.lineWidth = 1.1;
+  g.lineJoin = 'round';
+
+  const hex = (cx: number, cy: number) => {
+    g.beginPath();
+    for (let i = 0; i < 6; i++) {
+      // Pointy-top: first vertex straight up, then every 60°.
+      const a = (Math.PI / 180) * (60 * i - 90);
+      const x = cx + r * Math.cos(a);
+      const y = cy + r * Math.sin(a);
+      i === 0 ? g.moveTo(x, y) : g.lineTo(x, y);
+    }
+    g.closePath();
+    g.stroke();
+  };
+
+  // Nine centres: the two in-tile rows plus their wrap-around neighbours, so
+  // strokes that cross the tile edge appear on both sides and the seam closes.
+  for (const [cx, cy] of [
+    [w / 2, r], [w / 2, r + h], [w / 2, r - h],
+    [0, 2.5 * r], [w, 2.5 * r],
+    [0, 2.5 * r - h], [w, 2.5 * r - h],
+    [0, 2.5 * r + h], [w, 2.5 * r + h],
+  ]) hex(cx, cy);
+
+  return tile;
+}
+
+export function createCanvasRenderer(
+  canvas: HTMLCanvasElement,
+  shell: HTMLElement,
+  opts: { animated: boolean },
+): FieldRenderer | null {
+  const ctx = canvas.getContext('2d', { alpha: true });
+  if (!ctx) return null;
+
+  const probe = createProbe(shell);
+  let palette: FieldPalette = readPalette(shell, probe);
+
+  let cssW = 0, cssH = 0, dpr = 1;
+  let pattern: CanvasPattern | null = null;
+  let destroyed = false;
+  let paintedOnce = false;
+  /** v5.2.7 — the stepped palette fade's timer. Cleared on destroy so a fade in
+   *  flight cannot paint into a torn-down canvas. */
+  let fadeTimer = 0;
+  let lastX = -1, lastY = -1;
+
+  function rebuildPattern() {
+    // The shader's `u_cell` is the lattice spacing; a hexagon's circumradius is
+    // that over √3. Deriving it keeps the two renderers visually identical
+    // rather than approximately similar.
+    const r = palette.cell / SQRT3;
+    const tile = buildTile(r, dpr, palette.ink, Math.min(1, palette.strength * 0.85));
+    pattern = ctx!.createPattern(tile, 'repeat');
+    // The tile is drawn at device resolution, so the pattern must be scaled
+    // back down or the lattice renders at 1/dpr of its intended size.
+    pattern?.setTransform?.(new DOMMatrix([1 / dpr, 0, 0, 1 / dpr, 0, 0]));
+  }
+
+  return {
+    resize(w, h, d) {
+      cssW = w; cssH = h; dpr = d;
+      const bw = Math.max(1, Math.round(w * d));
+      const bh = Math.max(1, Math.round(h * d));
+      if (canvas.width !== bw || canvas.height !== bh) {
+        canvas.width = bw;
+        canvas.height = bh;
+      }
+      ctx.setTransform(d, 0, 0, d, 0, 0);
+      rebuildPattern();
+      paintedOnce = false;
+    },
+
+    /* v5.2.7 — the 2D fallback fades in STEPS, not per frame.
+       Its palette change rebuilds a canvas pattern, which is far too expensive
+       to do sixty times a second — the reason this renderer exists at all is
+       that the machine could not afford the WebGL one. Six steps over the same
+       420ms reads as a fade rather than a blink while costing six pattern
+       rebuilds instead of twenty-five. */
+    repalette() {
+      const from = palette;
+      const to = readPalette(shell, probe);
+      if (fadeTimer) { window.clearInterval(fadeTimer); fadeTimer = 0; }
+      let step = 0;
+      const STEPS = 6;
+      fadeTimer = window.setInterval(() => {
+        step += 1;
+        const t = step / STEPS;
+        palette = mixPalette(from, to, 0.5 - Math.cos(Math.PI * t) / 2);
+        rebuildPattern();
+        paintedOnce = false;
+        if (step >= STEPS) {
+          window.clearInterval(fadeTimer);
+          fadeTimer = 0;
+          palette = to;
+          rebuildPattern();
+          paintedOnce = false;
+        }
+      }, 420 / STEPS);
+    },
+
+    frame(_now) {
+      if (destroyed || !pattern) return 0;
+
+      const active = opts.animated && pointer.inside && !pointer.reduced;
+
+      // Calm: one paint, ever. Lit: repaint only when the pointer has actually
+      // moved a pixel, so a still cursor costs nothing here either.
+      if (paintedOnce && !active) return 0;
+      if (paintedOnce && active && pointer.x === lastX && pointer.y === lastY) return 0;
+
+      const t0 = performance.now();
+      ctx.clearRect(0, 0, cssW, cssH);
+
+      ctx.globalAlpha = 0.34 * palette.strength;
+      ctx.fillStyle = pattern;
+      ctx.fillRect(0, 0, cssW, cssH);
+      ctx.globalAlpha = 1;
+
+      if (active) {
+        const radius = 240 + normaliseSpeed(pointer.speed) * 230;
+        const grad = ctx.createRadialGradient(
+          pointer.x, pointer.y, 0,
+          pointer.x, pointer.y, radius,
+        );
+        grad.addColorStop(0, css(palette.t1, 0.30 * palette.strength));
+        grad.addColorStop(0.55, css(palette.t2, 0.12 * palette.strength));
+        grad.addColorStop(1, css(palette.t2, 0));
+
+        // Clip the pool to the lattice so the light lands ON the hexagons
+        // rather than as a soft blob over them — 'source-in' against the
+        // pattern already drawn is what keeps the two tiers looking related.
+        ctx.globalCompositeOperation = 'source-atop';
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, cssW, cssH);
+        ctx.globalCompositeOperation = 'source-over';
+
+        lastX = pointer.x; lastY = pointer.y;
+      }
+
+      paintedOnce = true;
+      return performance.now() - t0;
+    },
+
+    destroy() {
+      if (destroyed) return;
+      destroyed = true;
+      // A fade in flight would otherwise keep painting into a torn-down canvas.
+      if (fadeTimer) { window.clearInterval(fadeTimer); fadeTimer = 0; }
+      probe.remove();
+      pattern = null;
+    },
+  };
+}

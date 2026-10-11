@@ -1,0 +1,191 @@
+/**
+ * TAI's conversation surface (presentation only), v6.8.3.1.
+ *
+ * `useTaiConversationParts` yields independently placeable parts so the TAI stage can arrange them like the
+ * future home screen: a live STATUS line above the orb, the TRANSCRIPT under it, and the SESSION panel
+ * (transport, readiness, paid consent, voice) in the side rail. `TaiConversation` composes them stacked, as
+ * before. Every consequential act is a host callback; nothing here navigates, sends, spends or opens a microphone.
+ */
+import { useId, useState, type ReactNode } from 'react';
+import { postureFor, transcriptLines, READINESS_COPY, type TaiReadiness, type TaiSessionMode, type TaiSessionV1 } from '../../utils/tai/sessionProtocol';
+
+export interface TaiTransportOption {
+  mode: TaiSessionMode;
+  label: string;
+  available: boolean | null;
+  reason?: string;
+  /** v6.8.3.1 — checked readiness of the real launcher/helper (absent = not checked yet). */
+  readiness?: TaiReadiness;
+  egress: 'none' | 'xai-realtime';
+  billing: string;
+  privacy: string;
+  ratePerMinuteUsd: number | null;
+  rateSource: string | null;
+  rateAsOf: string | null;
+  bargeIn: 'natural' | 'keyword' | 'stop-control-only';
+}
+export interface TaiPaidConsentInput { acknowledgedRatePerMinuteUsd: number; capMs: number; tools: string[] }
+export interface TaiConversationProps {
+  session: TaiSessionV1;
+  transports: TaiTransportOption[];
+  voices: Partial<Record<TaiSessionMode, Array<{ id: string; label: string; locale?: string; quality?: string }>>>;
+  voiceIds: Partial<Record<TaiSessionMode, string>>;
+  onVoice: (mode: TaiSessionMode, id: string) => void;
+  onLoadVoices: (mode: TaiSessionMode) => void;
+  /** Owner picked a transport: the host may check readiness (never opens a microphone or a paid connection). */
+  onProbe?: (mode: TaiSessionMode) => void;
+  onStart: (mode: TaiSessionMode, consent?: TaiPaidConsentInput) => void;
+  onStop: () => void;
+  onInterrupt: () => void;
+  busy?: boolean;
+  composer: ReactNode;
+  tools?: ReactNode;
+}
+
+const POSTURE_COPY = { rest: 'Resting', listening: 'Listening', thinking: 'Thinking', speaking: 'Speaking', interrupted: 'Interrupted', error: 'Needs attention' } as const;
+const CAPS = [1, 2, 5] as const;
+const fmtUsd = (n: number | null | undefined) => (n == null ? 'Unknown' : `$${n.toFixed(n > 0 && n < 0.01 ? 4 : 2)}`);
+const fmtClock = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.floor((ms % 60000) / 1000)).padStart(2, '0')}`;
+const isLive = (s: TaiSessionV1) => !['idle', 'stopped', 'error'].includes(s.state) && s.mode !== 'text';
+
+/** Compact voice chooser: a pill that opens a short list; a single reported voice is stated, not offered as a menu. */
+function VoicePill({ label, mode, value, voices, onOpen, onPick }: { label: string; mode: TaiSessionMode; value?: string; voices?: Array<{ id: string; label: string; locale?: string; quality?: string }>; onOpen: () => void; onPick: (id: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const listId = useId();
+  const fallback = mode === 'apple-local' ? 'System default' : 'Eve (default)';
+  const current = voices?.find((v) => v.id === value)?.label ?? fallback;
+  return (
+    <div className="taui-voice" data-taui-voice={mode}>
+      <span className="taui-voice-label">{label}</span>
+      <button type="button" className="tai-pill taui-voice-pill" aria-haspopup="listbox" aria-expanded={open} aria-controls={listId} aria-label={`${label} voice: ${current}`}
+        onClick={() => { if (!open) onOpen(); setOpen(!open); }}>{current} ▾</button>
+      {open && (
+        <div id={listId} role="listbox" aria-label={`${label} voices`} className="taui-voice-list" onKeyDown={(e) => { if (e.key === 'Escape') setOpen(false); }}>
+          <button type="button" role="option" aria-selected={!value} onClick={() => { onPick(''); setOpen(false); }}>{fallback}</button>
+          {voices === undefined
+            ? <p className="tai-fine" role="status">Asking the {mode === 'apple-local' ? 'Mac' : 'provider list'} for voices…</p>
+            : voices.length === 0
+              ? <p className="tai-fine">{mode === 'apple-local' ? 'This Mac reported no other installed voices. Add voices in System Settings › Accessibility › Spoken Content.' : 'No other voices listed.'}</p>
+              : voices.map((v) => <button key={v.id} type="button" role="option" aria-selected={v.id === value} onClick={() => { onPick(v.id); setOpen(false); }}>{v.label}{v.locale ? ` · ${v.locale}` : ''}{v.quality && v.quality !== 'default' ? ` · ${v.quality}` : ''}</button>)}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function useTaiConversationParts(p: TaiConversationProps) {
+  const s = p.session;
+  const live = isLive(s);
+  const [picked, setPicked] = useState<TaiSessionMode>(live ? s.mode : 'text');
+  const [capMin, setCapMin] = useState<(typeof CAPS)[number]>(2);
+  const [approved, setApproved] = useState(false);
+  const consentHelp = useId();
+  const transport = p.transports.find((t) => t.mode === picked);
+  const paid = transport?.egress === 'xai-realtime' || (transport?.ratePerMinuteUsd ?? 0) > 0;
+  const posture = postureFor(s.state);
+  const micOn = live && s.privacy.microphone === 'granted';
+  const speaking = s.state === 'speaking' || !!s.activeResponseId;
+  const capMs = capMin * 60_000;
+  const ready = !!transport && transport.available === true;
+  const canStart = ready && !p.busy && (!paid || (approved && transport!.ratePerMinuteUsd != null));
+  const startBlocker = !transport ? '' : transport.readiness === 'checking' ? 'Checking readiness…' : transport.available !== true ? (transport.reason ?? 'Unavailable') : paid && !approved ? 'Tick the approval above to enable Start.' : p.busy ? 'Working…' : '';
+  const start = () => {
+    if (!transport) return;
+    p.onStart(picked, paid ? { acknowledgedRatePerMinuteUsd: transport.ratePerMinuteUsd!, capMs, tools: [] } : undefined);
+    setApproved(false);
+  };
+  const statusWord = live ? POSTURE_COPY[posture] : transport && transport.mode !== 'text' && transport.readiness && transport.readiness !== 'ready' ? READINESS_COPY[transport.readiness] : POSTURE_COPY[posture];
+
+  const status = (
+    <div className="tai-conv-head" data-tai-posture={posture} data-tai-session-state={s.state} data-tai-readiness={transport?.readiness ?? 'unchecked'}>
+      <span className="tai-posture" role="status" data-posture={posture}>{statusWord}</span>
+      <span className={`tai-live${micOn ? ' on' : ''}`} data-tai-mic={micOn ? 'on' : 'off'}>
+        {micOn ? `● Microphone on · ${s.privacy.egress === 'none' ? 'audio stays on this Mac' : 'audio is sent to xAI'}` : live ? 'Connected · microphone off' : s.mode === 'text' ? 'Typing only' : 'No live session'}
+      </span>
+      {live && <button type="button" className="tai-pill tai-pill-danger" data-tai-session="stop" onClick={p.onStop}>Stop session</button>}
+      {speaking && <button type="button" className="tai-pill" data-tai-session="interrupt" onClick={p.onInterrupt}>Stop speaking</button>}
+    </div>
+  );
+
+  const sessionPanel = (
+    <div className="taui-session" data-taui-session>
+      {!live && (
+        <div className="tai-transport" role="radiogroup" aria-label="How TAI listens and speaks">
+          {p.transports.map((t) => (
+            <button key={t.mode} type="button" role="radio" aria-checked={picked === t.mode} className={`tai-seg${picked === t.mode ? ' on' : ''}`} data-tai-transport={t.mode}
+              data-tai-readiness={t.readiness ?? 'unchecked'} title={t.available === false ? t.reason : t.privacy} onClick={() => { setPicked(t.mode); setApproved(false); p.onProbe?.(t.mode); }}>
+              {t.label}{t.readiness && t.readiness !== 'ready' && t.mode !== 'text' && t.mode !== 'fixture' ? <small> · {READINESS_COPY[t.readiness]}</small> : null}
+            </button>
+          ))}
+        </div>
+      )}
+      {!live && transport && transport.mode !== 'text' && (
+        <div className={`tai-disclosure${paid ? ' paid' : ''}`} data-tai-disclosure={transport.mode}>
+          <p><strong>{paid ? 'Paid session.' : 'No cost.'}</strong> {transport.billing}</p>
+          <p className="tai-fine">{transport.privacy}{transport.bargeIn === 'natural' ? ' You can talk over TAI to interrupt; Stop always works.' : ' Use Stop to interrupt.'}</p>
+          {transport.readiness && transport.readiness !== 'ready' && <p role="status" className="tai-fine taui-readiness" data-readiness={transport.readiness}>{READINESS_COPY[transport.readiness]}{transport.reason ? ` — ${transport.reason}` : ''}</p>}
+          {paid && (
+            <fieldset className="tai-consent" aria-label="Paid session consent">
+              <div className="taui-caps" role="radiogroup" aria-label="Session limit">
+                {CAPS.map((c) => <button key={c} type="button" role="radio" aria-checked={capMin === c} className={`tai-seg${capMin === c ? ' on' : ''}`} data-tai-cap={c} onClick={() => { setCapMin(c); setApproved(false); }}>{c} min</button>)}
+              </div>
+              <label className={`taui-consent-row${approved ? ' on' : ''}`}>
+                <input type="checkbox" checked={approved} onChange={(e) => setApproved(e.target.checked)} data-tai-consent aria-describedby={consentHelp} />
+                <span>Approve one Grok voice session · up to {capMin} min · {fmtUsd(transport.ratePerMinuteUsd)}/min · about {fmtUsd(transport.ratePerMinuteUsd == null ? null : transport.ratePerMinuteUsd * capMin)} base · tools off</span>
+              </label>
+              <p id={consentHelp} className="tai-fine">Changing the limit clears approval. LocAI stops the session at the limit; xAI's invoice is not capped by LocAI. Rate source: {transport.rateSource ?? 'Unknown'}{transport.rateAsOf ? ` · as of ${transport.rateAsOf}` : ''}.</p>
+            </fieldset>
+          )}
+          <button type="button" className="tai-pill tai-pill-primary" data-tai-session="start" disabled={!canStart} aria-describedby={startBlocker ? `${consentHelp}-why` : undefined} onClick={start}>
+            {paid ? 'Start paid session' : 'Start session'}
+          </button>
+          {startBlocker && <p id={`${consentHelp}-why`} className="tai-fine taui-start-why" data-tai-start-why>{startBlocker}</p>}
+        </div>
+      )}
+      {live && s.spend.kind === 'xai-realtime-minute' && (
+        <p className="tai-spend" data-tai-spend role="status">
+          {fmtClock(s.spend.elapsedMs)}{s.spend.capMs ? ` of ${fmtClock(s.spend.capMs)}` : ''} · about {fmtUsd(s.spend.estimateUsd)} base (derived from elapsed time, not an invoice) · tools {s.spend.toolsEnabled.length ? s.spend.toolsEnabled.join(', ') : 'off'}
+        </p>
+      )}
+      {s.error && <p role="alert" className="tai-error">{s.error.reason}{s.error.hint ? ` — ${s.error.hint}` : ''}</p>}
+      <div className="taui-voices">
+        {p.transports.filter((t) => t.mode === 'apple-local' || t.mode === 'xai-realtime').map((t) => (
+          <VoicePill key={t.mode} label={t.mode === 'apple-local' ? 'Local Apple voice' : 'Grok voice'} mode={t.mode} value={p.voiceIds[t.mode]} voices={p.voices[t.mode]}
+            onOpen={() => p.onLoadVoices(t.mode)} onPick={(id) => p.onVoice(t.mode, id)} />
+        ))}
+      </div>
+    </div>
+  );
+
+  const lines = transcriptLines(s).slice(-12);
+  const transcript = (
+    <ol className="tai-transcript" aria-live="polite" aria-label="Conversation transcript">
+      {lines.length === 0
+        ? <li className="tai-empty">Type below or start a voice session. Plain text talks to TAI; “/” opens a destination.</li>
+        : lines.map((l) => <li key={l.id} data-who={l.who}><strong>{l.who}</strong> <span>{l.text || '…'}</span> <small>{l.note}</small></li>)}
+    </ol>
+  );
+
+  const tools = (extra?: ReactNode) => (
+    <details className="tai-tools" data-tai-tools>
+      <summary>Tools</summary>
+      <div className="tai-tools-body">{p.tools}{extra}</div>
+    </details>
+  );
+
+  return { status, sessionPanel, transcript, tools, live, posture };
+}
+
+/** Stacked composition (used when TAI is not hosted on its stage layout). */
+export function TaiConversation(p: TaiConversationProps) {
+  const parts = useTaiConversationParts(p);
+  return (
+    <section className="tai-conversation" aria-label="TAI conversation">
+      {parts.status}
+      {parts.sessionPanel}
+      {parts.transcript}
+      {p.composer}
+      {parts.tools()}
+    </section>
+  );
+}

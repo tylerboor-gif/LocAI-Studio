@@ -1,0 +1,11 @@
+
+══ suite storage-integrity — Storage / path / persistence integrity (1 file) ══
+
+━━ tests/storage-integrity/governor-evidence.ts ━━
+PASS v680.evidence.asof_and_eligibility — production-behavior @ materializeEvidence → canonical recommendations / retained telemetry
+PASS v680.lab.immutable_reload_and_grades — production-behavior @ Lab store strict IDB / previewAudition / gradeAnswer
+PASS v680.lab.strict_storage_and_erasure — production-behavior @ strict IDB store and telemetry classification erasure
+
+v6.8.0 governor evidence / immutable local records: all production assertions passed. $0 — no provider, no network.
+
+Bench suites: all 1 files in 1 suites passed.

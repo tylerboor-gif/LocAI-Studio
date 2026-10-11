@@ -1,0 +1,24 @@
+PASS Gate D: Behold — ingredient task mints nothing; producer mints r1 with lineage; V&V runs before owner review
+PASS Gate E: every-task — intermediate review creates no artifact; accept resumes the plan
+PASS Gate F: acceptTask never synthesizes verification or artifact acceptance
+PASS Gate G: failed DOM contract auto-repairs into r2 of the same artifact, then V&V, then owner review
+PASS Gate G: repair ceiling cannot reset and stops the job blocked
+PASS Gate H/L: planning phase; review-policy migration keeps fingerprints stable
+PASS Gate M: review off completes verified but not owner-accepted
+PASS Gate J/N: generic job — declared object-form verify designates the producer; manifest excludes unrelated files
+PASS Gate I: readiness matrix — Accept is legal in exactly one state
+PASS Gate K: diagnoseHubState detects contradictions and mutates nothing
+PASS runtime: deferred scripts run after the DOM; DOM id and module checks
+v6.6.1 hub state-machine gates: 11 passed, 0 failed. $0 — no provider or network call. Owner visual acceptance is NOT proven.
+PASS B: deleting the active draft enters a clean New Job state; no historical auto-select; replacement gets a new id
+PASS C: Save Plan keeps edits exactly, makes no provider call, invalidates approval, changes the fingerprint
+PASS D: only Regenerate with Lead replaces the plan
+PASS E: a dependency cycle cannot be saved and is explained
+PASS F: every-task — accepting the final worker settles the job without a second Run
+PASS G: V&V without a verdict is "complete · inconclusive", never pending or PASS
+PASS H: artifact inspector panels render files, verification, lineage and a Close control
+PASS I: diagnostics — dismiss exports nothing; safe excludes content; full includes it; secrets never
+PASS J: archive moves an executed job out of the active rail and changes nothing it recorded
+PASS K: Create revision / Chain job make new linked jobs; the accepted history is untouched; revision produces r2
+PASS L: Squad evidence — calls are not quality; first-pass vs repaired stays distinguishable
+v6.6.2 mission control gates: 11 passed, 0 failed. $0 — no provider or network call. Owner visual smokes are NOT proven.

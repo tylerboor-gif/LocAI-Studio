@@ -1,0 +1,62 @@
+Test Bench · profile full-release · lanes core, hub, interact, wire, plan, ui, artifact
+  baseline    LocAI-studio_v6_7_8.zip · 18364468 B · febe92fab731
+  candidate   LocAI-studio_v6.7.8 (v6.7.8) · 0 B · 7e3bcbe61ab3
+  build-plan  LocAI_v6_7_8_HUB_RELIABILITY_ALIBABA_PROVIDER_ACCOUNTS_CORRECTIVE_CLOSURE_BUILD_PLAN_2026-10-04.md · 78954 B · b19eef0d0db4
+  build-plan-addendum V6_7_8_CHANGELOG.md · 10239 B · fd50e4dffe84
+  $0 deterministic · network off · live canary disarmed · AI review off
+
+  build plan  6.7.8 · 58 claims · plan SHA b19eef0d0db4 · claim manifest 3161fb496456
+              58 required · 0 plan-authorized deferments
+
+  contract    primary + 1 addendum · 0 override(s) · 69 effective claims
+
+  [1/19] version …   [2/19] typecheck …   [3/19] build …   [4/19] suite:hub-execution …   [5/19] suite:planner-routing …   [6/19] suite:provider-wire …   [7/19] suite:model-discovery …   [8/19] suite:exact-models …   [9/19] suite:pricing …   [10/19] suite:ui-honesty …   [11/19] suite:surface-parity …   [12/19] suite:storage-integrity …   [13/19] suite:artifact-contracts …   [14/19] suite:recovery-review …   [15/19] suite:artifact-runtime …   [16/19] suite:work-queue …   [17/19] suite:mounted-ui …   [18/19] suite:benchmark-canaries …   [19/19] suite:bench-integrity … 
+  version: PROVEN (exit 0)
+
+  typecheck: PROVEN (exit 0)
+
+  build: PROVEN (exit 0)
+
+  suite:hub-execution: PROVEN (exit 0)
+
+  suite:planner-routing: PROVEN (exit 0)
+
+  suite:provider-wire: PROVEN (exit 0)
+
+  suite:model-discovery: PROVEN (exit 0)
+
+  suite:exact-models: PROVEN (exit 0)
+
+  suite:pricing: PROVEN (exit 0)
+
+  suite:ui-honesty: PROVEN (exit 0)
+
+  suite:surface-parity: PROVEN (exit 0)
+
+  suite:storage-integrity: PROVEN (exit 0)
+
+  suite:artifact-contracts: PROVEN (exit 0)
+
+  suite:recovery-review: PROVEN (exit 0)
+
+  suite:artifact-runtime: PROVEN (exit 0)
+
+  suite:work-queue: PROVEN (exit 0)
+
+  suite:mounted-ui: PROVEN (exit 0)
+
+  suite:benchmark-canaries: PROVEN (exit 0)
+
+  suite:bench-integrity: PROVEN (exit 0)
+
+  19 Proven · 0 Contradicted · 1 Owner Smoke · 1 Live Canary
+  +19 newly proven · 0 regressions
+  Plan coverage: 69/69 accounted · 0 permitted deferments · 0 unaccounted
+  Qualification level: RELEASE
+  Release gate: PASS
+
+  wrote docs/qualification/runs/bench_muvbu0yg.json
+  wrote docs/qualification/runs/bench_muvbu0yg.md
+  promoted → docs/qualification/v6.7.8-qualification.json
+  promoted → docs/qualification/v6.7.8-qualification.md
+  promoted → src/data/qualificationSummary.ts

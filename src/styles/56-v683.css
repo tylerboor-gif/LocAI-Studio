@@ -1,0 +1,82 @@
+/* v6.8.3 Gate C — TAI conversation surface. Shared tokens only (light/dark follow the theme), 44px minimum
+   targets for safety controls, no new colors. Secondary controls live behind the Tools disclosure. */
+.tai-conversation { display: grid; gap: 10px; margin-top: 12px; padding: 12px; border: 1px solid var(--border); border-radius: 14px; background: color-mix(in srgb, var(--bg2) 60%, transparent); }
+.tai-conv-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.tai-posture { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--border); color: var(--text-dim); }
+.tai-posture[data-posture="listening"], .tai-posture[data-posture="speaking"] { color: var(--text); border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.tai-posture[data-posture="thinking"] { color: var(--text); border-style: dashed; }
+.tai-posture[data-posture="error"] { color: var(--amber, var(--text)); border-color: color-mix(in srgb, var(--amber, var(--accent)) 60%, var(--border)); }
+.tai-live { font-size: 12px; color: var(--text-dim); margin-right: auto; }
+.tai-live.on { color: var(--text); font-weight: 600; }
+.tai-conv-head .tai-pill { min-height: 32px; }
+.tai-pill-danger { border-color: color-mix(in srgb, var(--amber, var(--accent)) 60%, var(--border)); }
+.tai-transport { display: flex; flex-wrap: wrap; gap: 4px; padding: 2px; border-radius: 999px; border: 1px solid var(--border); width: fit-content; max-width: 100%; }
+.tai-transport .tai-seg { height: 30px; }
+.tai-disclosure { display: grid; gap: 6px; font-size: 12.5px; line-height: 1.45; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--border); }
+.tai-disclosure.paid { border-color: color-mix(in srgb, var(--amber, var(--accent)) 55%, var(--border)); }
+.tai-disclosure p { margin: 0; }
+.tai-fine { font-size: 11.5px; color: var(--text-dim); }
+.tai-consent { display: grid; gap: 6px; border: 0; padding: 0; margin: 0; }
+.tai-consent select { margin-left: 6px; }
+.tai-disclosure .tai-pill-primary { justify-self: start; min-height: 36px; }
+.tai-spend { margin: 0; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--text); }
+.tai-error { margin: 0; font-size: 12.5px; color: var(--amber, var(--text)); }
+.tai-transcript { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-height: 260px; overflow-y: auto; }
+.tai-transcript li { font-size: 13px; line-height: 1.45; }
+.tai-transcript li[data-who="TAI"] strong { color: color-mix(in srgb, var(--accent) 80%, var(--text)); }
+.tai-transcript small { display: block; font-size: 11px; color: var(--text-dimmer, var(--text-dim)); }
+.tai-composer { display: grid; gap: 8px; }
+.tai-composer-label { font-size: 12px; color: var(--text-dim); }
+.tai-composer textarea { width: 100%; min-height: 44px; resize: vertical; }
+.tai-composer-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.tai-composer-mode { margin: 0; font-size: 12px; color: var(--text-dim); }
+.tai-tools { border-top: 1px solid var(--border); padding-top: 8px; }
+.tai-tools > summary { cursor: pointer; width: fit-content; font-size: 12px; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--border); color: var(--text-dim); list-style: none; }
+.tai-tools > summary::-webkit-details-marker { display: none; }
+.tai-tools[open] > summary { color: var(--text); border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
+.tai-tools-body { display: grid; gap: 12px; margin-top: 10px; }
+.tai-voice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12px; }
+.tai-dock-live { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: var(--text); }
+.tl-legacy { margin-top: 10px; font-size: 12.5px; }
+.tl-legacy pre { white-space: pre-wrap; max-height: 200px; overflow: auto; }
+@media (max-width: 640px) {
+  .tai-transport { border-radius: 14px; }
+  .tai-conv-head { align-items: stretch; }
+  .tai-conv-head .tai-pill, .tai-disclosure .tai-pill-primary { min-height: 44px; }
+}
+
+/* ── v6.8.3 Gate D — Radial Send To wheel (Test Lab only). One radius per semantic level: provider donut,
+   one glyph route ring (paginated by capacity), source-slot sectors outside it. Provider colour is the canonical
+   provider accent (--provider-accent). Every target ≥ 44 px; labels appear on hover/focus and in the status line. */
+.radial-wheel { position: relative; width: 100%; overflow: hidden; display: block; }
+.radial-rings { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.radial-ring-sector, .radial-slot-sector { pointer-events: auto; cursor: pointer; stroke: var(--bg, transparent); stroke-width: 1.5;
+  fill: color-mix(in srgb, var(--provider-accent, var(--accent)) 16%, var(--bg2, transparent)); transition: fill .18s ease, opacity .18s ease; }
+.radial-ring-sector:hover, .radial-slot-sector:hover { fill: color-mix(in srgb, var(--provider-accent, var(--accent)) 34%, var(--bg2, transparent)); }
+.radial-ring-sector.on, .radial-slot-sector.on { fill: color-mix(in srgb, var(--provider-accent, var(--accent)) 72%, var(--bg2, transparent)); }
+.radial-ring-sector.dim { opacity: .38; }
+.radial-ring-sector.is-unavailable { fill: color-mix(in srgb, var(--text-dim) 10%, transparent); stroke-dasharray: 4 3; stroke: var(--border); }
+.radial-route-band { pointer-events: none; fill: color-mix(in srgb, var(--provider-accent, var(--accent)) 7%, transparent); stroke: color-mix(in srgb, var(--provider-accent, var(--accent)) 30%, transparent); }
+.radial-wheel .radial-anchor { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
+.radial-wheel :is(.radial-provider, .radial-child, .radial-slot, .radial-pager, .radial-route-anchor) {
+  position: absolute; left: 50%; top: 50%; transform: translate(calc(-50% + var(--rx, 0px)), calc(-50% + var(--ry, 0px))); z-index: 3; }
+.radial-wheel .radial-provider { min-width: 44px; min-height: 44px; padding: 0 6px; border: 0; background: transparent; box-shadow: none;
+  font-size: 11.5px; font-weight: 600; letter-spacing: .02em; color: var(--text); }
+.radial-wheel .radial-provider.on { color: var(--accent-contrast, #fff); }
+.radial-wheel .radial-provider.dim { opacity: .45; }
+.radial-wheel :is(.radial-child, .radial-slot, .radial-pager, .radial-route-anchor) { width: 44px; height: 44px; padding: 0; border-radius: 50%; display: grid; place-items: center;
+  border: 1.5px solid color-mix(in srgb, var(--provider-accent, var(--accent)) 45%, var(--border)); background: var(--bg2, var(--bg)); color: var(--text); font-size: 16px; line-height: 1; }
+.radial-wheel :is(.radial-child, .radial-slot):is(:hover, :focus-visible, .on) { border-color: var(--provider-accent, var(--accent)); box-shadow: 0 0 14px color-mix(in srgb, var(--provider-accent, var(--accent)) 45%, transparent); }
+.radial-wheel .radial-slot { font-weight: 700; font-size: 15px; }
+.radial-wheel .radial-route-anchor { opacity: .9; box-shadow: 0 0 0 3px color-mix(in srgb, var(--provider-accent, var(--accent)) 30%, transparent); }
+.radial-wheel .radial-pager { font-size: 20px; color: var(--text-dim); }
+.radial-wheel .radial-pager:disabled { opacity: .35; }
+.radial-wheel :is(.radial-child, .radial-slot) .radial-child-label { position: absolute; width: auto; height: auto; margin: 0; overflow: visible; clip-path: none;
+  left: 50%; top: calc(100% + 6px); transform: translateX(-50%); padding: 3px 8px; border-radius: 8px; border: 1px solid var(--border);
+  background: var(--bg, var(--bg2)); color: var(--text); font-size: 11px; font-weight: 500; white-space: nowrap; opacity: 0; pointer-events: none; z-index: 20; transition: opacity .12s ease; }
+.radial-wheel :is(.radial-child, .radial-slot):is(:hover, :focus-visible) .radial-child-label { opacity: 1; }
+.radial-wheel .radial-page { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); font-size: 11px; color: var(--text-dim); }
+.radial-wheel .radial-back { left: 12px; top: 12px; bottom: auto; transform: none; }
+.radial-wheel :is(.radial-provider, .radial-child, .radial-slot, .radial-pager):focus-visible { outline: 2px solid color-mix(in srgb, var(--provider-accent, var(--accent)) 75%, transparent); outline-offset: 3px; }
+.radial-send-to[data-reduced-motion] .radial-wheel *, .radial-send-to[data-reduced-motion] .radial-rings * { transition: none !important; animation: none !important; }
+@media (prefers-reduced-motion: reduce) { .radial-wheel *, .radial-rings * { transition: none !important; animation: none !important; } }

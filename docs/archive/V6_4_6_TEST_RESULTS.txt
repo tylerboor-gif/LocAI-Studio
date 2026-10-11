@@ -1,0 +1,42 @@
+LocAI v6.4.6 build-session validation
+Date: 2026-09-14
+
+PASS  npm run check:version — package/app 6.4.6
+PASS  npm run typecheck
+PASS  npm run build — 310 modules transformed; bundled local PDF worker and dist emitted
+PASS  npm run test:v646 — 16/16 focused v6.4.6 contracts
+PASS  npm run test:v645 — 9/9 preserved v6.4.5 contracts
+PASS  npm run test:v6441 — 10/10
+PASS  npm run test:v644 — 25/25
+PASS  npm run test:v6432 — 16/16
+PASS  npm run test:v6431 — 6/6 plus workspace 9/9
+PASS  npm run test:v643 — 48/48 plus workspace 9/9
+PASS  npm run test:v642 — 54/54
+PASS  npm run test:v64 — v6.4 26/26 plus v6.4.1 8/8
+PASS  npm run test:regression — 12 offline regression groups
+PASS  npm run test:imagine-wire — 7/7
+PASS  npm run test:xai-files — TTL/reconciliation/pagination mocked suite
+PASS  npm run test:veo-wire — 3/3
+
+Built-artifact inspection:
+- v6.4.6 Release Notes strings are present in dist/assets/Releases-*.js.
+- document-source/Deep Work/Hub/Gallery production markers are present in dist/assets/index-*.js.
+- final compiled CSS contains the v6.4.6 central-scroll and Gallery-provider-index selectors.
+
+Regression amendments:
+- v6.4.1's broad Hub-attention-clear assertion was replaced by the v6.4.6 semantic-attention contract.
+- v6.4.2 Qwen tests now assert the owner-proven synchronous 1–6 output request and refuse, rather than truncate, excess references.
+- v6.4.3.1 asserts the provider-neutral same-origin asset route and both workspace/Project verified artifact classes.
+- v6.4.4/v6.4.5 scroll assertions now follow the v6.4.6 central-canvas authority.
+
+Expected warnings only:
+- React test renderer deprecation / existing act() notices in the preserved v6.4 render suite.
+- Vite ineffective dynamic-import and large-chunk advisories.
+- npm http-proxy configuration deprecation notice from the environment.
+
+NOT RUN:
+- paid provider calls;
+- autonomous browser/live API smoke;
+- owner lowercase behold benchmark.
+
+Reason: the frozen plan assigns browser/provider acceptance to the owner.

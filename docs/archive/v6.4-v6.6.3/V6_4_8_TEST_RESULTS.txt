@@ -1,0 +1,11 @@
+v6.4.8 packaged validation — no runtime/provider acceptance claims.
+
+check-version: 6.4.8 PASS
+v648: PASS 14/14
+v647: PASS 19/19
+typecheck: PASS
+production build: PASS (normal Vite chunk-size warnings)
+
+A–H: deterministic checks pass, including Compare/Roundtable ledger chips and Generate overflow-y/x plus single composer-clearance authority.
+Visual and computed layout remain unverified.
+No paid provider calls. Owner smoke has not been run.
