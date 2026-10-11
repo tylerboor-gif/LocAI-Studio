@@ -1,0 +1,105 @@
+/* ── v6.8.3.2 corrective reissue — TAI stage presentation (owner visual review 2026-10-11) ──────────────────────
+   Presentation only. Ids, ARIA, draft/navigation/submission authority and the single-canvas lifecycle are unchanged.
+   1 composer: one floating surface in the shared composer language, centred under the visualization.
+   2 left rail: wide enough for real words; long copy and owner evaluation are disclosures.
+   3 visualization: transparent canvas + soft field that fades to nothing inside the stage — no frame, ring or oval.
+   4 HUD: content-sized readout in the stage's upper right; reflows into its own row when the column is narrow. */
+
+/* ── grid: rails sized for words, not slivers ── */
+@media (min-width: 1181px) and (min-height: 640px) {
+  .tai-panel[data-taui] { grid-template-columns: minmax(248px, 288px) minmax(0, 1fr) minmax(248px, 288px); }
+}
+.tai-panel[data-taui] .taui-rail { overflow-wrap: break-word; word-break: normal; hyphens: manual; min-width: 0; }
+.tai-panel[data-taui] .taui-rail p { font-size: 12.5px; line-height: 1.5; }
+.taui-context .taui-title { margin: 2px 0 6px; }
+.taui-context .taui-eyebrow { letter-spacing: .08em; text-transform: uppercase; font-size: 10.5px; color: var(--text-dim); margin: 0; }
+.taui-context .taui-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 12px; margin: 8px 0 0; font-size: 12px; }
+.taui-context .taui-facts dt { color: var(--text-dim); white-space: nowrap; }
+.taui-context .taui-facts dd { margin: 0; min-width: 0; }
+.tai-panel[data-taui] .taui-rail .tl-command-help button { display: grid; justify-items: start; gap: 1px; text-align: left; white-space: normal; }
+.tai-panel[data-taui] .taui-rail code { white-space: nowrap; overflow-wrap: normal; }
+.taui-about .tai-honesty { margin: 6px 0 2px; font-size: 12px; color: var(--text-dim); }
+.taui-owner-eval .tl-lifecycle { margin-top: 6px; padding: 0; border: 0; background: none; }
+.taui-owner-eval .tl-lifecycle > h3 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.taui-owner-eval .tl-lifecycle textarea { width: 100%; min-height: 64px; }
+.taui-owner-eval .tl-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.taui-owner-eval .tl-actions .btn { padding: 4px 10px; font-size: 12px; border-radius: 999px; }
+
+/* ── centre column: explicit rows so the HUD can join or leave the flow ── */
+.tai-panel[data-taui] .taui-center { position: relative; container: taui-center / inline-size; grid-template-rows: auto auto minmax(0, 1fr) auto; }
+.taui-center > .taui-greeting { grid-row: 1; }
+.taui-center > .taui-hud-slot { grid-row: 2; justify-self: center; max-width: 100%; z-index: 5; }
+.taui-center > .taui-stage { grid-row: 3; }
+.taui-center > .taui-conversation { grid-row: 4; }
+
+/* ── 4 · HUD: shared chrome tokens, sized by content, every metric legible ── */
+.tai-panel[data-taui] .taui-hud-slot .tai-hud {
+  position: static; transform: none; inset: auto; max-width: 100%;
+  display: flex; flex-wrap: wrap; justify-content: center; gap: 2px; margin: 0; padding: 5px 6px;
+  border-radius: 14px; background: color-mix(in srgb, var(--bg2) 84%, transparent);
+  border: 0.5px solid color-mix(in srgb, var(--border) 75%, var(--accent) 12%);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, .10); color: var(--text); font-size: 12px; pointer-events: none;
+}
+.tai-panel[data-taui] .taui-hud-slot .tai-hud div { display: grid; gap: 0; padding: 2px 7px; min-width: 0; }
+.tai-panel[data-taui] .taui-hud-slot .tai-hud dt { font-size: 10px; letter-spacing: .04em; text-transform: uppercase; color: var(--text-dim); }
+.tai-panel[data-taui] .taui-hud-slot .tai-hud dd { max-width: none; overflow: visible; text-overflow: clip; white-space: nowrap; font-variant-numeric: tabular-nums; }
+@container taui-center (min-width: 900px) {
+  /* grid-row reset: an absolutely positioned grid item that keeps a row uses that row as its containing block. */
+  .taui-center > .taui-hud-slot { position: absolute; grid-row: auto; top: 0; right: 0; justify-self: auto; max-width: calc(50% - 100px); }
+  .taui-center > .taui-hud-slot .tai-hud { justify-content: flex-end; }
+}
+
+/* ── 3 · unbounded visualization ──
+   The renderer keeps its own dark, bloom-lit field (TAI's identity). What made it an enclosure was the mask: a full-frame
+   ELLIPSE (opaque to 58 %, so its outline traced the frame's aspect) plus frame chrome. A closest-side CIRCLE with a solid
+   core and a long, gradual fade to full transparency leaves organic falloff and no ring, oval or edge. */
+.tai-panel[data-taui] .tai-stage-frame {
+  border: 0; border-radius: 0; box-shadow: none; background: transparent;
+  -webkit-mask-image: radial-gradient(circle closest-side at 50% 50%, #000 0%, #000 34%, rgba(0,0,0,.82) 48%, rgba(0,0,0,.52) 63%, rgba(0,0,0,.24) 78%, rgba(0,0,0,.07) 91%, transparent 100%);
+          mask-image: radial-gradient(circle closest-side at 50% 50%, #000 0%, #000 34%, rgba(0,0,0,.82) 48%, rgba(0,0,0,.52) 63%, rgba(0,0,0,.24) 78%, rgba(0,0,0,.07) 91%, transparent 100%);
+}
+
+/* ── 1 · universal composer: centred under the visualization, shared composer language ── */
+.tai-panel[data-taui] .taui-conversation { justify-self: center; width: min(720px, calc(100% - 24px)); max-height: none; overflow: visible; margin-top: -22px; position: relative; z-index: 6; }
+.tai-panel[data-taui] .taui-composer {
+  position: relative; bottom: auto; padding: 10px 12px 8px; border-radius: 20px;
+  background: color-mix(in srgb, var(--bg2) 92%, transparent);
+  backdrop-filter: blur(16px) saturate(1.25); -webkit-backdrop-filter: blur(16px) saturate(1.25);
+  border: 0.5px solid color-mix(in srgb, var(--border) 70%, var(--accent) 15%);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, .18), 0 2px 8px rgba(0, 0, 0, .08);
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+.tai-panel[data-taui] .taui-composer:focus-within { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); box-shadow: 0 12px 40px rgba(0, 0, 0, .22), 0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent); }
+.taui-universal { display: grid; gap: 4px; }
+.taui-universal .tl-composer { position: relative; }
+.taui-universal .tl-composer textarea {
+  display: block; width: 100%; border: 0; background: transparent; box-shadow: none; outline: none; resize: none;
+  font: inherit; font-size: 15px; line-height: 1.45; color: var(--text); padding: 6px 4px 4px;
+  min-height: 30px; max-height: 26vh; field-sizing: content;
+}
+.taui-universal .tl-composer textarea::placeholder { color: var(--text-dim); }
+.taui-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.taui-universal .tai-composer-preview { font-size: 12px; color: var(--text-dim); max-height: 16vh; overflow: auto; padding: 0 4px; }
+.taui-universal .tai-composer-preview:empty { display: none; }
+.taui-universal .tai-composer-preview p { margin: 2px 0; }
+.taui-universal .tai-composer-preview dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 2px 10px; margin: 2px 0; }
+.taui-universal .tai-composer-preview dd { margin: 0; }
+.taui-universal .tai-composer-preview pre { margin: 0; white-space: pre-wrap; font: inherit; }
+.taui-composer-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding-top: 7px; border-top: 0.5px solid color-mix(in srgb, var(--border) 60%, transparent); }
+.taui-bar-spacer { flex: 1 1 auto; }
+.taui-composer-bar .btn, .test-lab .taui-composer-bar .taui-destinations {
+  min-height: 30px; padding: 4px 14px; border-radius: 999px; font-size: 12.5px; line-height: 1.2; width: auto; max-width: 100%;
+}
+.test-lab .taui-composer-bar .taui-destinations { background: color-mix(in srgb, var(--accent) 8%, var(--bg2)); border: 0.5px solid color-mix(in srgb, var(--accent) 30%, var(--border)); color: var(--text); cursor: pointer; }
+.taui-composer-bar .btn-ghost { background: transparent; }
+.taui-universal .tl-menu { bottom: calc(100% + 8px); top: auto; }
+
+/* ── narrower desktops: rails keep words whole; stage keeps containment ── */
+@media (min-width: 1181px) and (max-width: 1360px) {
+  .tai-panel[data-taui] { grid-template-columns: minmax(232px, 252px) minmax(0, 1fr) minmax(232px, 252px); gap: 10px; }
+}
+@media (prefers-reduced-motion: reduce) { .tai-panel[data-taui] .taui-composer { transition: none; } }
+/* Destinations: a compact pill (the menu lists registry destinations; the pill itself stays small). */
+.test-lab .taui-composer-bar .taui-destinations { appearance: none; -webkit-appearance: none; width: 11.5em; padding-right: 26px;
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position: calc(100% - 15px) 55%, calc(100% - 10px) 55%; background-size: 5px 5px; background-repeat: no-repeat; text-overflow: ellipsis; }

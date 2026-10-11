@@ -13,67 +13,90 @@ const QUICK = COMMANDS.filter((c) => c.resolver === "destination");
 export function LabComposer({ m, conversationHint, quick = false }: { m: LabComposerModel; conversationHint: string; quick?: boolean }) {
   const quickCommands = quick ? QUICK : [];
   const { plan, parsed, suggestions, menu, index } = m;
+  /* Shared pieces: identical ids, labels, ARIA and authority in both layouts. */
+  const input = (
+    <div className="tl-composer">
+      <label htmlFor="tl-command" className={quick ? "tai-composer-label taui-sr-only" : "tai-composer-label"}>Talk to TAI, or type / for a destination</label>
+      <textarea
+        id="tl-command"
+        ref={m.input}
+        value={m.command}
+        rows={quick ? 1 : 2}
+        placeholder="Ask TAI something · or /generate-xAI a quiet forest"
+        role="combobox"
+        aria-controls="tl-commands"
+        aria-expanded={menu && suggestions.length > 0}
+        aria-autocomplete="list"
+        aria-activedescendant={menu && suggestions.length ? `tl-option-${Math.min(index, suggestions.length - 1)}` : undefined}
+        onChange={(e) => m.update(e.target.value)}
+        onFocus={() => { if (m.command.startsWith("/")) m.setMenu(true); }}
+        onKeyDown={m.onKeyDown}
+      />
+      {menu && suggestions.length > 0 && (
+        <div id="tl-commands" className="tl-menu" data-placement={m.placement} role="listbox" aria-label="Slash commands">
+          {suggestions.map((s, i) => (
+            <button key={`${s.text}-${i}`} id={`tl-option-${i}`} role="option" aria-selected={i === index} className={i === index ? "on" : ""}
+              onMouseDown={(e) => e.preventDefault()} onClick={() => m.select(s.text)}>
+              <code>{s.text}</code><span>{s.description}</span><small>{s.destination}</small>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+  const status = m.conversational ? (
+    <p className="tai-composer-mode" data-composer-mode="conversation">{conversationHint}</p>
+  ) : plan ? (
+    <dl data-composer-mode="destination">
+      <dt>Destination</dt><dd>{plan.entityName ?? plan.provider ?? plan.destination}{plan.page ? ` · ${plan.page}` : ""}</dd>
+      <dt>Draft</dt><dd>{plan.prompt ? <pre>{plan.prompt}</pre> : "None — destination home"}</dd>
+      <dt>Provider request</dt><dd>None. Use Send/Generate explicitly after arrival.</dd>
+    </dl>
+  ) : (
+    m.command.trim() ? <p>{parsed.status === "ready" ? "Ready" : parsed.message}</p> : null
+  );
+  const choices = !m.chosen && "choices" in parsed && parsed.choices && (
+    <div className="tl-choices" aria-label="Destination chooser">
+      {parsed.choices.map((e) => <button className="btn btn-ghost" key={e.id} onClick={() => m.choose(e)}>{e.name}<small> · {e.id}</small></button>)}
+    </div>
+  );
+  const primary = m.conversational && m.canSay
+    ? <button className="btn btn-primary" disabled={m.busy} data-composer-send onClick={() => void m.say()}>Send to TAI</button>
+    : <button className="btn btn-primary" disabled={!plan || m.busy || !m.ready || !m.namesReady} onClick={() => void m.navigate()}>Open destination{plan?.prompt ? " with draft" : ""}</button>;
+  const refresh = <button className="btn btn-ghost" disabled={m.busy} onClick={() => void m.refresh()}>Refresh names</button>;
+  const destinations = quickCommands.length > 0 && !m.command && (
+    <select className="tai-pill taui-destinations" aria-label="Destinations (fills composer)" data-taui-destinations value="" disabled={m.busy || !m.namesReady} onChange={e => { if (e.target.value) m.select(e.target.value); }}>
+      <option value="">Destinations</option>
+      {quickCommands.map(c => <option key={c.command} value={c.command}>{c.description}</option>)}
+    </select>
+  );
+  const messages = <>{m.error && <p role="alert" className="tl-error">{m.error}</p>}{m.notice && <p role="status">{m.notice}</p>}</>;
+
+  if (quick) {
+    /* v6.8.3.2 reissue — TAI's universal composer: one floating surface in the shared composer language. The input
+       leads; a single row of compact pills carries destination choice, name refresh and the one primary action. */
+    return (
+      <div className="tai-composer taui-universal" data-tai-composer data-composer-layout="universal">
+        {input}
+        <div className="tl-preview tai-composer-preview" aria-live="polite">{status}{choices}{messages}</div>
+        <div className="tai-composer-actions taui-composer-bar">
+          {destinations}
+          <span className="taui-bar-spacer" />
+          {refresh}
+          {primary}
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="tai-composer" data-tai-composer>
-      <div className="tl-composer">
-        <label htmlFor="tl-command" className="tai-composer-label">Talk to TAI, or type / for a destination</label>
-        <textarea
-          id="tl-command"
-          ref={m.input}
-          value={m.command}
-          rows={2}
-          placeholder="Ask TAI something · or /generate-xAI a quiet forest"
-          role="combobox"
-          aria-controls="tl-commands"
-          aria-expanded={menu && suggestions.length > 0}
-          aria-autocomplete="list"
-          aria-activedescendant={menu && suggestions.length ? `tl-option-${Math.min(index, suggestions.length - 1)}` : undefined}
-          onChange={(e) => m.update(e.target.value)}
-          onFocus={() => { if (m.command.startsWith("/")) m.setMenu(true); }}
-          onKeyDown={m.onKeyDown}
-        />
-        {menu && suggestions.length > 0 && (
-          <div id="tl-commands" className="tl-menu" data-placement={m.placement} role="listbox" aria-label="Slash commands">
-            {suggestions.map((s, i) => (
-              <button key={`${s.text}-${i}`} id={`tl-option-${i}`} role="option" aria-selected={i === index} className={i === index ? "on" : ""}
-                onMouseDown={(e) => e.preventDefault()} onClick={() => m.select(s.text)}>
-                <code>{s.text}</code><span>{s.description}</span><small>{s.destination}</small>
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
+      {input}
       <div className="tl-preview tai-composer-preview" aria-live="polite">
-        {m.conversational ? (
-          <p className="tai-composer-mode" data-composer-mode="conversation">{conversationHint}</p>
-        ) : plan ? (
-          <dl data-composer-mode="destination">
-            <dt>Destination</dt><dd>{plan.entityName ?? plan.provider ?? plan.destination}{plan.page ? ` · ${plan.page}` : ""}</dd>
-            <dt>Draft</dt><dd>{plan.prompt ? <pre>{plan.prompt}</pre> : "None — destination home"}</dd>
-            <dt>Provider request</dt><dd>None. Use Send/Generate explicitly after arrival.</dd>
-          </dl>
-        ) : (
-          m.command.trim() ? <p>{parsed.status === "ready" ? "Ready" : parsed.message}</p> : null
-        )}
-        {!m.chosen && "choices" in parsed && parsed.choices && (
-          <div className="tl-choices" aria-label="Destination chooser">
-            {parsed.choices.map((e) => <button className="btn btn-ghost" key={e.id} onClick={() => m.choose(e)}>{e.name}<small> · {e.id}</small></button>)}
-          </div>
-        )}
-        <div className="tai-composer-actions">
-          {m.conversational && m.canSay
-            ? <button className="btn btn-primary" disabled={m.busy} data-composer-send onClick={() => void m.say()}>Send to TAI</button>
-            : <button className="btn btn-primary" disabled={!plan || m.busy || !m.ready || !m.namesReady} onClick={() => void m.navigate()}>Open destination{plan?.prompt ? " with draft" : ""}</button>}
-          <button className="btn btn-ghost" disabled={m.busy} onClick={() => void m.refresh()}>Refresh names</button>
-        </div>
-        {quickCommands.length > 0 && !m.command && (
-          <select className="tai-pill taui-destinations" aria-label="Destinations (fills composer)" data-taui-destinations value="" disabled={m.busy || !m.namesReady} onChange={e => { if (e.target.value) m.select(e.target.value); }}>
-            <option value="">Destinations ▾</option>
-            {quickCommands.map(c => <option key={c.command} value={c.command}>{c.description}</option>)}
-          </select>
-        )}
-        {m.error && <p role="alert" className="tl-error">{m.error}</p>}
-        {m.notice && <p role="status">{m.notice}</p>}
+        {status}
+        {choices}
+        <div className="tai-composer-actions">{primary}{refresh}</div>
+        {destinations}
+        {messages}
       </div>
     </div>
   );

@@ -308,7 +308,7 @@ export function TestLab({
             <div className="taui-context" data-taui-context>
               <p className="taui-eyebrow">Test Lab · home-screen prototype</p>
               <h2 className="taui-title">{experiment.name}</h2>
-              <p>Type or speak to TAI. “/” opens a destination with an unsent draft; plain text and voice talk to TAI. Nothing sends, spends or acts on its own.</p>
+              <p>Talk or type to TAI; “/” prepares a destination draft. Nothing sends, spends or acts on its own.</p>
               <dl className="taui-facts"><dt>Lifecycle</dt><dd>{record?.status ?? "Loading…"}</dd><dt>Production authority</dt><dd>None · experiment only</dd></dl>
             </div>
           ) : undefined}

@@ -518,18 +518,21 @@ function TaiStage({ conversation, mode, stageFrame, liveness, controls, reaction
         {context}
         {liveness}
         {parts.tools()}
-        {honesty}
+        {/* v6.8.3.2 reissue — long copy and owner evaluation are disclosures, not permanent rail height. */}
+        <details className="taui-fold taui-about" data-taui-about><summary>About this visualization</summary>{honesty}</details>
         <details className="taui-fold" open><summary>What TAI reacted to</summary>{reactions}</details>
         <details className="taui-fold"><summary>Rehearse a reaction</summary>{rehearse}</details>
-        {lifecycle}
+        {lifecycle && <details className="taui-fold taui-owner-eval" data-owner-eval><summary>Owner evaluation</summary>{lifecycle}</details>}
       </aside>
       <div className="taui-center">
+        {/* v6.8.3.2 reissue — the renderer readout sits in the stage's upper right, sized by its content. */}
+        {hud && <div className="taui-hud-slot" data-taui-hud>{hud}</div>}
         <header className="taui-greeting">
           <p className="taui-hello">{greetingFor(now)}</p>
           <p className="taui-date"><time dateTime={now.toISOString().slice(0, 10)}>{now.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</time></p>
           {parts.status}
         </header>
-        <div className="taui-stage">{stageFrame}{hud}{parts.streamer}</div>
+        <div className="taui-stage">{stageFrame}{parts.streamer}</div>
         <div className="taui-conversation" aria-label="TAI conversation">
           <div className="taui-composer">{conversation.composer}</div>
         </div>
