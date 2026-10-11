@@ -1,0 +1,33 @@
+
+── stderr ──
+node:internal/child_process:1160
+    result.error = new ErrnoException(result.error, 'spawnSync ' + options.file);
+                   ^
+
+<ref *1> Error: spawnSync /opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node EPERM
+    at Object.spawnSync (node:internal/child_process:1160:20)
+    at spawnSync (node:child_process:928:24)
+    at execFileSync (node:child_process:971:15)
+    at file:///tmp/locai-storage-integrity-tests-storage-integrity-source-production-contract-ts-UP3jg7/source-production-contract.mjs:16491:29
+    at ModuleJob.run (node:internal/modules/esm/module_job:439:25)
+    at async node:internal/modules/esm/loader:643:26
+    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:101:5) {
+  errno: -1,
+  code: 'EPERM',
+  syscall: 'spawnSync /opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node',
+  path: '/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node',
+  spawnargs: [
+    '--input-type=module',
+    '-e',
+    "import {buildRepoIndex} from './scripts/repo-intel.mjs';const i=buildRepoIndex(process.cwd());console.log(JSON.stringify({...i,files:[...i.files],importedBy:[...i.importedBy]}));"
+  ],
+  error: [Circular *1],
+  status: 0,
+  signal: null,
+  output: [ null, '', '' ],
+  pid: 2065,
+  stdout: '',
+  stderr: ''
+}
+
+Node.js v24.19.0

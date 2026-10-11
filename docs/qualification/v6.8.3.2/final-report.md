@@ -1,6 +1,6 @@
 # LocAI v6.8.3.2 — Gate E qualification checkpoint
 
-**Disposition: CANDIDATE / BLOCKED. Gate E is incomplete. This is not RELEASE.** The initial Gate E stop (GATEE-01) was resolved as an outdated test locator, without changing production readiness or financial admission semantics. The single full-grid attempt on the corrected candidate encountered Node.js heap exhaustion in a contained-profile test and was stopped for review. No retry was made.
+**Disposition: CANDIDATE / BLOCKED. Gate E is incomplete. This is not RELEASE.** GATEE-01 was resolved as an outdated test locator, and GATEE-02 was investigated with a bounded test-only heap setting. The single full-grid run on the resulting frozen candidate stopped at two unexpected nested-process failures in storage-integrity. No retry was made.
 
 ## Frozen candidate and run identity
 
@@ -88,6 +88,22 @@ The one corrected-candidate grid was run with `node scripts/run-suites.mjs --rel
 
 `tests/hub-execution/v6821-contained-profile.ts` ran 82.7 seconds, then its Node child terminated with `SIGABRT`. The runner captured a V8 fatal error: “Ineffective mark-compacts near heap limit Allocation failed - JavaScript heap out of memory”, at about 2,027 MB heap usage. No assertion was reported. This is recorded as UNKNOWN, not PASS. At stop, 48 tests had executed: 47 PASS, 0 FAIL, 1 UNKNOWN. The run was manually interrupted (exit 130); remaining release suites were not executed and the test was not retried.
 
-`gate-e-stop/attempt-2/summary.json`, `timing.json`, `results.ndjson`, and logs preserve the candidate identity, OOM excerpt, completed results and incomplete status (`complete: false`). The prior attempt-1 evidence remains unchanged at 178 PASS / 1 FAIL. Browser geometry, provider-live compatibility, paid discount qualification and owner acceptance remain PENDING. No provider or paid call was made; no RELEASE claim is made.
+`gate-e-stop/attempt-2/summary.json`, `timing.json`, `results.ndjson`, and logs preserve the original candidate identity, OOM excerpt, completed results and incomplete status (`complete: false`). The prior attempt-1 evidence remains unchanged at 178 PASS / 1 FAIL. Browser geometry, provider-live compatibility, paid discount qualification and owner acceptance remain PENDING. No provider or paid call was made; no RELEASE claim is made.
 
-Process note: during investigation, `node scripts/run-suites.mjs --help` was mistakenly issued even though this runner does not implement a help flag and therefore enters its default selection. That invocation had no report directory and is excluded from all qualification claims. The sole frozen-candidate grid is the interrupted attempt-2 recorded above.
+Process note: during investigation, `node scripts/run-suites.mjs --help` was mistakenly issued even though this runner does not implement a help flag and therefore enters its default selection. That invocation had no report directory and is excluded from all qualification claims. The frozen-candidate grids are separately recorded in attempt-2 and attempt-3.
+
+## GATEE-02 memory investigation
+
+The default runtime had no `NODE_OPTIONS`; Node v24.19.0 reported a V8 heap limit of 2,348,810,240 bytes (2,240 MiB). The original SIGABRT excerpt showed old-space exhaustion around 2,027 MiB. The sandbox cgroup limit was 8,589,934,592 bytes (8 GiB); at inspection it used 3.67 GB, with 9.50 GB available host memory. `memory.events` showed no `max`, `oom`, or `oom_kill` events. This was a V8 per-process heap ceiling, not the cgroup reaching its host limit.
+
+The same unchanged contained-profile test had already passed in attempt-1 at 49.6 seconds and 408,452 KiB RSS. It then passed isolated with the default heap (56.9 seconds, 404,128 KiB RSS), passed isolated with `--max-old-space-size=3072` (52.6 seconds, 404,128 KiB RSS), and passed through the new test-specific runner setting (54.4 seconds, 404,020 KiB RSS). No assertion or compatibility requirement was weakened. One intermediate 3 GiB diagnostic was anomalous: it exited 1 after 229.6 seconds at 3,726,832 KiB RSS without capturing assertion output; subsequent default and bounded runs passed. Raw diagnostic receipts are preserved in `gate-e-stop/memory-diagnostics/`.
+
+The minimal runner correction applies `--max-old-space-size=3072` only to `tests/hub-execution/v6821-contained-profile.ts`, includes the setting in that test's execution fingerprint, and records `heapLimitMb` in results. The 3 GiB ceiling is below the 8 GiB cgroup limit and actual successful runs remained below 0.5 GiB RSS. Production behavior and other tests' heap settings are unchanged.
+
+## Corrected-candidate qualification stop — GATEE-03
+
+Candidate `8e3942d35f7d4ea6878759dd9bb9cf2d2bd985d4` (`v6.8.3.2-gateE-candidate3`) was clean and frozen before the one complete-grid attempt. Command: `node scripts/run-suites.mjs --release current --full --no-cache --report --report-dir /tmp/v6832-final-grid-candidate3`; runner `tqe-1`; start `2026-10-11T19:30:52.143Z`; tree hash `24516ba62e9f4ccd4a0b2260c0c4449da6477792d54029a5652b41ed3c0c5dfe`.
+
+The contained-profile test passed under its 3 GiB per-test setting. At 121 files executed, 119 passed and two failed. `tests/storage-integrity/repository-intelligence.ts` received empty stdout from its nested `repo-intel` Node process and failed JSON parsing (`Unexpected end of JSON input`). `tests/storage-integrity/source-production-contract.ts` received `EPERM` from `spawnSync` when attempting to launch Node. Both tests passed in attempt-1. The run was stopped (exit 130); later tests are unqualified. These failures are preserved in `gate-e-stop/attempt-3/` and require review. No full-grid retry was made.
+
+Gate E remains BLOCKED pending review of GATEE-03. Do not promote or claim RELEASE. Owner-live, browser geometry, provider-live and paid-discount qualification remain pending.
