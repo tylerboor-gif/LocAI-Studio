@@ -163,7 +163,7 @@ for (const s of suites) {
     if (status === 'PASS') counts.PASSED++; else counts[status]++;
     Object.assign(row, {
       status, exitCode: r.exitCode, signal: r.signal, timedOut: r.timedOut, compileMs: r.compileMs, runMs: r.runMs, totalMs: r.totalMs,
-      compileCache: r.compileCache, scope: r.analysis?.scope, inputs: r.analysis?.inputs.length, userCpuMs: r.rusage?.userCpuMs ?? null,
+      compileCache: r.compileCache, heapLimitMb: r.heapLimitMb, scope: r.analysis?.scope, inputs: r.analysis?.inputs.length, userCpuMs: r.rusage?.userCpuMs ?? null,
       systemCpuMs: r.rusage?.systemCpuMs ?? null, maxRssKb: r.rusage?.maxRssKb ?? null, knownNondeterministic: knownFlaky.includes(f) || undefined,
     });
     if (reportDir) {

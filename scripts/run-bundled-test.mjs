@@ -17,6 +17,13 @@ import { analyzeMetafile, cacheRoot, compileKey, environmentKey } from './test-i
 /* The measurement hook lives next to this module; absent (e.g. a bundled copy), tests simply run unmeasured. */
 const RUSAGE_HOOK = (() => { try { const p = fileURLToPath(new URL('./test-rusage-hook.mjs', import.meta.url)); return existsSync(p) ? p : null; } catch { return null; } })();
 const EXTERNAL_ML = ['app-root.tsx', 'source-iterative-authority.tsx', 'workspace-recovery.tsx', 'account-balances.tsx'];
+/* The full contained-profile fixture stages and builds the complete 6.8.3.2
+   source tree. One qualification run hit Node's default ~2 GiB old-space
+   ceiling despite an 8 GiB cgroup and a later isolated pass below 0.5 GiB RSS.
+   Give only this resource-heavy integration fixture bounded extra headroom;
+   the 3 GiB cap remains below the container limit and does not affect prod. */
+const TEST_HEAP_LIMIT_MB = new Map([['tests/hub-execution/v6821-contained-profile.ts', 3072]]);
+const runtimeHeapLimitMb = entry => TEST_HEAP_LIMIT_MB.get(String(entry).replace(/\\/g, '/')) ?? null;
 
 function buildOptions(entry, output) {
   return {
@@ -44,7 +51,7 @@ function buildOptions(entry, output) {
   };
 }
 /** Everything about the compile that is not an input file. */
-export const optionsKeyFor = (entry) => `v1|ext=${EXTERNAL_ML.includes(basename(entry)) ? 'ml' : '-'}|approot=${basename(entry) === 'app-root.tsx'}`;
+export const optionsKeyFor = (entry) => `v1|ext=${EXTERNAL_ML.includes(basename(entry)) ? 'ml' : '-'}|approot=${basename(entry) === 'app-root.tsx'}|heap=${runtimeHeapLimitMb(entry) ?? 'default'}`;
 
 /**
  * Detailed run. Options: `{ compileCache, previous, timeoutMs, capture }`.
@@ -59,7 +66,8 @@ export async function runBundledTestDetailed(entry, label, args = [], opts = {})
   const output = join(work, `${basename(entry).replace(/\.[^.]+$/, '')}.mjs`);
   const env = environmentKey(process.env, esbuildVersion);
   const optionsKey = optionsKeyFor(entry);
-  const result = { entry, compileMs: 0, runMs: 0, totalMs: 0, compileCache: 'off', exitCode: null, signal: null, timedOut: false, analysis: null, compile: null, rusage: null, stdout: '', stderr: '', buildError: null };
+  const heapLimitMb = runtimeHeapLimitMb(entry);
+  const result = { entry, heapLimitMb, compileMs: 0, runMs: 0, totalMs: 0, compileCache: 'off', exitCode: null, signal: null, timedOut: false, analysis: null, compile: null, rusage: null, stdout: '', stderr: '', buildError: null };
   try {
     let built = false;
     if (opts.compileCache && opts.previous?.inputs?.length) {
@@ -93,7 +101,7 @@ export async function runBundledTestDetailed(entry, label, args = [], opts = {})
     if (opts.analyzeOnly) { result.totalMs = Date.now() - t0; return result; }
     const rusageFile = join(work, 'rusage.json');
     const r0 = Date.now();
-    const run = spawnSync(process.execPath, [...(RUSAGE_HOOK ? ['--import', RUSAGE_HOOK] : []), output, ...args], {
+    const run = spawnSync(process.execPath, [...(heapLimitMb ? [`--max-old-space-size=${heapLimitMb}`] : []), ...(RUSAGE_HOOK ? ['--import', RUSAGE_HOOK] : []), output, ...args], {
       cwd: resolve('.'), stdio: opts.capture ? 'pipe' : 'inherit', encoding: 'utf8', maxBuffer: 256 * 1024 * 1024,
       env: { ...process.env, NO_COLOR: '1', LOCAI_TEST_RUSAGE_FILE: rusageFile },
       ...(opts.timeoutMs ? { timeout: opts.timeoutMs, killSignal: 'SIGKILL' } : {}),
