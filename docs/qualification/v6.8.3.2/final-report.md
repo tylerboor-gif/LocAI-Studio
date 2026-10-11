@@ -1,6 +1,6 @@
 # LocAI v6.8.3.2 — Gate E qualification checkpoint
 
-**Disposition: CANDIDATE / BLOCKED. Gate E is incomplete. This is not RELEASE.** The single full-grid attempt was stopped at the first unexpected substantive regression, as the frozen plan requires. No retry was made.
+**Disposition: CANDIDATE / BLOCKED. Gate E is incomplete. This is not RELEASE.** The initial Gate E stop (GATEE-01) was resolved as an outdated test locator, without changing production readiness or financial admission semantics. The single full-grid attempt on the corrected candidate encountered Node.js heap exhaustion in a contained-profile test and was stopped for review. No retry was made.
 
 ## Frozen candidate and run identity
 
@@ -74,4 +74,18 @@ Browser geometry, provider-live compatibility, paid cache/Batch calls and owner 
 
 ## Evidence files
 
-`gate-e-stop/attempt-1/summary.json`, `timing.json`, `results.ndjson` and `logs/` preserve all attempted per-test records and the failure. Since execution stopped by instruction, this is a failure checkpoint rather than a completed 17-suite qualification report. The final deliverable remains CANDIDATE / BLOCKED until GATEE-01 is reviewed and the owner authorizes continuation.
+`gate-e-stop/attempt-1/summary.json`, `timing.json`, `results.ndjson` and `logs/` preserve all attempted per-test records and the original failure. GATEE-01 is resolved below as an outdated locator. Gate E remains BLOCKED pending review of GATEE-02 and authorization for further qualification.
+
+## Gate E continuation — corrected candidate and stop
+
+The failed mounted test selected `r.root.findAll(n => n.type === 'textarea')[0]` as the Hub goal. Gate C mounted `HubBatchWork` before the composer, and its first textarea is “Independent requests”. The test typed there, leaving Goal blank, so the existing readiness formula correctly stayed `blocked`. Gate D and the corrected candidate have identical production readiness and financial logic; the v6.8.3.1 baseline predates the extra Batch textarea. The test now targets the Goal textarea using its existing placeholder.
+
+Correction commit: `b591797ff083f2a2a4e0f61484533ce88de91c9e` (`v6.8.3.2-gateE-candidate2`). Targeted checks passed before freezing: draft-header-pill 1/1, mounted Batch UI 2/2, provider-wire Batch lifecycle 1/1. No production code changed.
+
+The one corrected-candidate grid was run with `node scripts/run-suites.mjs --release current --full --no-cache --report --report-dir /tmp/v6832-final-grid-candidate2` against a clean tree. Candidate fingerprint: `5f6c746d5d4d86c14668e6bfac0f0c74ae423e57f66af02d6d17d48d8d2fde86`; runner `tqe-1`, Node v24.19.0, Linux x64, esbuild 0.28.2; started `2026-10-11T19:07:58.305Z`.
+
+### Stop condition: GATEE-02
+
+`tests/hub-execution/v6821-contained-profile.ts` ran 82.7 seconds, then its Node child terminated with `SIGABRT`. The runner captured a V8 fatal error: “Ineffective mark-compacts near heap limit Allocation failed - JavaScript heap out of memory”, at about 2,027 MB heap usage. No assertion was reported. This is recorded as UNKNOWN, not PASS. At stop, 48 tests had executed: 47 PASS, 0 FAIL, 1 UNKNOWN. The run was manually interrupted (exit 130); remaining release suites were not executed and the test was not retried.
+
+`gate-e-stop/attempt-2/summary.json`, `timing.json`, `results.ndjson`, and logs preserve the candidate identity, OOM excerpt, completed results and incomplete status (`complete: false`). The prior attempt-1 evidence remains unchanged at 178 PASS / 1 FAIL. Browser geometry, provider-live compatibility, paid discount qualification and owner acceptance remain PENDING. No provider or paid call was made; no RELEASE claim is made.
