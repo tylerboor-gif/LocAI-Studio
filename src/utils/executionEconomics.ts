@@ -109,13 +109,13 @@ export const ECONOMIC_LANES: EconomicLane[] = [
     strategies: { batch: S('NOT_APPLICABLE', 'Live speech-to-speech is billed per minute and is never queued.', 'https://docs.x.ai/developers/models/speech-to-speech') } },
   { id: 'xai.speech', provider: 'xai', apiFamily: 'STT/TTS', endpoint: /\/(tts|stt|audio|voices)/, modality: 'audio', interactive: false, surfaces: ['TAI voices', 'audio tools'],
     strategies: { batch: S('UNVERIFIED', 'REST file STT has a lower per-hour tariff than streaming; TTS "batch output" is the same price. No LocAI file-STT lane.', 'https://docs.x.ai/developers/models/speech-to-text') } },
+  { id: 'alibaba.wan', provider: 'alibaba', apiFamily: 'Wan image/video', endpoint: /wan|video-synthesis|image-synthesis/i, modality: 'video', interactive: true, surfaces: ['Generate', 'Gallery'],
+    strategies: { batch: S('UNSUPPORTED', 'Wan video generation models document Batch and context caching unsupported.', 'https://help.aliyun.com/zh/model-studio/wan3-0-video'), 'explicit-cache': S('UNSUPPORTED', 'Documented unsupported for Wan video.') } },
   { id: 'alibaba.text', provider: 'alibaba', apiFamily: 'Model Studio (OpenAI-compatible)', endpoint: /dashscope|compatible-mode|\/alibaba\//, modality: 'text', interactive: true, surfaces: TEXT_SURFACES,
     strategies: {
       'explicit-cache': S('UNVERIFIED', 'Context cache is model- and region-specific; account/region scope not verified for LocAI ids.', 'https://help.aliyun.com/en/model-studio/model-pricing'),
       batch: S('UNVERIFIED', '50% Batch for named text/multimodal/OCR/embedding models; Batch EXCLUDES context cache and free quota (no stacking).', 'https://help.aliyun.com/en/model-studio/batch-inference'),
     } },
-  { id: 'alibaba.wan', provider: 'alibaba', apiFamily: 'Wan image/video', endpoint: /wan|video-synthesis|image-synthesis/i, modality: 'video', interactive: true, surfaces: ['Generate', 'Gallery'],
-    strategies: { batch: S('UNSUPPORTED', 'Wan video generation models document Batch and context caching unsupported.', 'https://help.aliyun.com/zh/model-studio/wan3-0-video'), 'explicit-cache': S('UNSUPPORTED', 'Documented unsupported for Wan video.') } },
   { id: 'deepseek.chat', provider: 'deepseek', apiFamily: 'Chat/Responses', endpoint: /deepseek|\/(responses|chat\/completions)/, modality: 'text', interactive: true, surfaces: TEXT_SURFACES,
     strategies: {
       'implicit-cache': S('SUPPORTED', 'Automatic disk prefix cache; prompt_cache_hit/miss tokens parsed into settlement.', 'https://api-docs.deepseek.com/guides/kv_cache/'),
@@ -142,6 +142,7 @@ export const ECONOMIC_LANES: EconomicLane[] = [
     strategies: { batch: S('NOT_APPLICABLE', 'Per-call service fees; cache/Batch discounts never apply to tool fees.') } },
 ];
 
+/* Row order matters within a provider: the first endpoint match wins, so specific media rows precede broad text rows. */
 /** The explicit "we don't know this lane" row: a determination, never a silent gap. Standard path unchanged. */
 export const UNMAPPED_LANE: EconomicLane = { id: 'unmapped', provider: '*', apiFamily: 'unknown', endpoint: /$^/, modality: 'text', interactive: true, surfaces: [], strategies: {}, note: 'No economic lane row matches this dispatch. Standard execution is unaffected; no optimization is claimed.' };
 

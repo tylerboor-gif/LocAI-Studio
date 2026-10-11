@@ -1,4 +1,5 @@
 import { GovernorPreferences, PolicySpendInput, PolicySwitch } from "../components/GovernorPreferences";
+import { BatchOffer } from "../components/BatchOffer";
 import React, { useEffect, useState, useSyncExternalStore, useRef } from "react";
 import { LocalSurfaceHeader } from "../components/LocalSurfaceHeader";
 import {
@@ -676,6 +677,13 @@ export function DecisionLab({
                   >
                     Approve evidence and run
                   </button>
+                  {/* v6.8.3.2 Gate C — the shared Batch offer (not a Decision Lab subsystem): it determines eligibility for
+                      this candidate's exact endpoint from the one lane matrix and never replaces the standard Run. */}
+                  {preview.candidate.location === "cloud" && (
+                    <BatchOffer surface="decision-lab" provider={preview.candidate.provider} model={preview.candidate.model}
+                      endpoint={preview.candidate.adapter === "openai-decisions" ? "/v1/decisions" : "/v1/responses"}
+                      children={[]} interactive={false} deps={apiKey ? { apiKey } : undefined} />
+                  )}
                   {adapterFor(preview.candidate).requiresApiKey && !apiKey && <p>Connect OpenAI in its Account page before running.</p>}
                   {preview.results.some(
                     (r) =>

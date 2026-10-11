@@ -1,4 +1,5 @@
 import {UsageReceiptView} from './UsageReceiptView';
+import { ProviderBatchesPanel } from './BatchOffer';
 import { TraceEconomics } from './EconomicsReadouts';
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -137,6 +138,7 @@ export function RequestTracePanel() {
   return (
     <div className="card acct-card" style={{ marginTop: 16 }}>
       <div className="card-title">Request trace</div>
+      <ProviderBatchesPanel />
       <div className="card-subtitle">
         One click can become several model requests. This shows every instrumented request, why it existed,
         what context categories reached it, and whether its cost is actual, derived, estimated, or unknown.

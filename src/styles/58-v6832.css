@@ -16,3 +16,7 @@
 .eco-mode.is-rate_only, .eco-mode.is-unverified { opacity: .8; border-style: dashed; }
 .eco-mode.is-unsupported, .eco-mode.is-not_applicable { opacity: .55; }
 .eco-legend { flex-basis: 100%; margin-top: 2px; }
+.batch-offer { display: grid; gap: 6px; margin-top: 8px; }
+.batch-offer-row { display: grid; gap: 6px; padding: 8px; border: 1px dashed var(--border, rgba(127,127,127,.3)); border-radius: 8px; }
+.batch-consent { display: flex; gap: 6px; align-items: flex-start; font-size: 12px; }
+.batch-panel table { max-width: 100%; }
