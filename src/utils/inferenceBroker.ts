@@ -96,6 +96,8 @@ export interface InferenceRequestMeta {
   /** v6.8.3.2 — processing mode the sender actually put on the wire (default standard). Accounting metadata only:
    *  it never changes admission, reservation or the standard bound. */
   processingMode?: string;
+  /** v6.8.3.2 — the sender's explicit-cache decision for this wire (accounting/readout only). */
+  cacheDecision?: string;
 }
 
 
@@ -358,7 +360,7 @@ export function settleInferenceResponse(res: Response | undefined, usage: UsageR
   Object.assign(usage, { ...usage, billing: { ...usage.billing, expectedUsd: usage.billing?.expectedUsd ?? hit.meta.expectedUsd, reservedUsd:hit.meta.estimatedCostUsd==null?undefined:reservedUsd, aggregateBounded:hit.meta.estimatedCostUsd!=null, knownReserveUsd:hit.meta.knownReserveUsd, releasedReservationUsd: settled == null ? Math.max(0,reservedUsd-(partialExecutionCharge(hit.meta,usage)??0)) : Math.max(0,reservedUsd-settled), settledUsd: settled, providerReportedUsd: usage.billing?.providerReportedUsd ?? (usage.confidence === 'actual' ? usage.usd : undefined), derivedUsd: usage.billing?.derivedUsd ?? (usage.confidence === 'derived' ? usage.usd : undefined), pricingConfidence: usage.confidence }, ...cacheUsageDetails(hit.meta.provider, extra.model ?? hit.meta.model, usage) });
   /* v6.8.3.2 Gate B — derived savings waterfall, computed AFTER the reservation/settlement facts above and never fed back
      into them. Fails open: an economics error leaves the receipt exactly as the standard path produced it. */
-  try { usage.economics = settlementEconomics(hit.meta.provider, extra.model ?? hit.meta.model, usage, { endpoint: hit.meta.endpoint, requestedMode: hit.meta.processingMode }); } catch { /* accounting diagnostics only */ }
+  try { usage.economics = settlementEconomics(hit.meta.provider, extra.model ?? hit.meta.model, usage, { endpoint: hit.meta.endpoint, requestedMode: hit.meta.processingMode, cacheDecision: hit.meta.cacheDecision }); } catch { /* accounting diagnostics only */ }
   reconcile(hit.meta, hit.reservations, usage);
   finishRequestTrace(hit.id, extra.status ?? 'ok', usage, { ...(extra.note ? { note: extra.note } : {}), ...(extra.model ? { model: extra.model } : {}), ...(extra.requestedModel ? { requestedModel: extra.requestedModel } : {}) });
   // Retain WeakMap identity for duplicate or late provider usage. Receipt

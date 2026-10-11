@@ -1,4 +1,6 @@
 import type { ChatToolEvent } from '../types';
+import { planAnthropicCache } from './cacheWire';
+import { getEconomicsOptimization } from './executionEconomics';
 import { serviceCost } from './servicePricing';
 import type { UsageReceipt } from './requestTrace';
 import { combineBillingReceipts } from './billingReceipt';
@@ -781,11 +783,16 @@ export async function sendClaudeMessage(
 
     if (betas.length) headers['anthropic-beta'] = betas.join(',');
 
+    /* v6.8.3.2 Gate C1 — explicit prompt cache, ONLY under optimizer "apply" and only when the exact model's published
+       read/write rates pay back for the reuse this round can honestly expect (tool loop / continuing conversation).
+       Off/advisory/any doubt → the identical body. Admission already bounds input at the cache-write rate. */
+    const cachePlan = planAnthropicCache({ model: opts.model, body, mode: getEconomicsOptimization(), expectedReuses: round > 0 || roundTools.length > 0 || convo.length >= 3 ? 1 : 0, fast: opts.speed === 'fast' });
+    const wireBody = cachePlan.body;
     let attempt = 0;
     const endpoint = `${ANTHROPIC_API_BASE}/v1/messages`;
     const rate = rateOrNull('anthropic', opts.model);
     const textEstimate = estimateTextRequestUsd({
-      inputChars: JSON.stringify(body).length, maxOutputTokens: opts.maxTokens, rate,
+      inputChars: JSON.stringify(wireBody).length, maxOutputTokens: opts.maxTokens, rate,
     });
     // Anthropic web search is billed in addition to tokens. max_uses gives us a
     // real upper bound, so include it in hard-ceiling reservations rather than
@@ -805,8 +812,9 @@ export async function sendClaudeMessage(
             systemPrompt: system, messages: convo as Array<{ role?: string; content?: unknown }>,
             tools: roundTools, mcpServers: opts.mcpServers, extra: opts.trace?.contextExtra,
           }),
-          note: `Claude transport round ${round + 1}/${maxRounds}`,
-        }, endpoint, { method: 'POST', headers, body: JSON.stringify(body), signal });
+          note: `Claude transport round ${round + 1}/${maxRounds}${cachePlan.apply ? ` · ${cachePlan.reason}` : ''}`,
+          ...(cachePlan.apply ? { processingMode: 'standard · explicit-cache 5m', cacheDecision: cachePlan.reason } : {}),
+        }, endpoint, { method: 'POST', headers, body: JSON.stringify(wireBody), signal });
       },
       {
         signal,

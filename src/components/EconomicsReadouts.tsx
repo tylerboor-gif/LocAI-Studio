@@ -114,6 +114,7 @@ export function TraceEconomics({ e }: { e: ReceiptEconomics }) {
       <strong>Economics</strong> · {e.lane} · requested {e.processingModeRequested} · confirmed {e.processingModeConfirmed}
       {parts.length ? ` · ${parts.join(' ')}` : ''} · <span title="derived = canonical rate × reported usage; provider-confirmed only when the provider reports it">{e.savingsConfidence}</span>
       {' · '}<span data-trace-confirmed>provider-confirmed discount: {e.providerConfirmedDiscountUsd == null ? 'none reported' : fmtUsd(e.providerConfirmedDiscountUsd)}</span>
+      {e.cacheDecision ? <div className="hub-fine" data-trace-cache-decision>Cache: {e.cacheDecision}</div> : null}
       {e.unknownCostDimensions.length ? <div className="hub-fine">Unknown: {e.unknownCostDimensions.join('; ')}</div> : null}
     </div>
   );

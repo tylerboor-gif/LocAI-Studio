@@ -78,7 +78,7 @@ export const ECONOMIC_LANES: EconomicLane[] = [
     strategies: { batch: S('UNVERIFIED', 'Endpoint-specific pricing (input only); no Batch contract for this service.') } },
   { id: 'anthropic.messages', provider: 'anthropic', apiFamily: 'Messages', endpoint: /\/messages(\b|$|\?)/, modality: 'text', interactive: true, surfaces: TEXT_SURFACES,
     strategies: {
-      'explicit-cache': S('RATE_ONLY', 'Cache read/write (5m/1h) rates are on the exact contracts; the canonical sender does not emit cache_control yet.', 'https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-use-with-prompt-caching'),
+      'explicit-cache': S('IMPLEMENTED_DETERMINISTIC', 'Optimizer "apply" only: the canonical sender marks the system prefix (+ newest message) with 5-minute cache_control when the exact model\'s published write/read rates pay back for an expected reuse (src/utils/cacheWire.ts). Request shape tested offline; provider-live cache hits are OWNER-LIVE-PENDING. Off/advisory: wire unchanged.', 'https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-use-with-prompt-caching'),
       batch: S('RATE_ONLY', 'Message Batches 50% is on the exact contracts; no LocAI Message Batch lane yet.', 'https://platform.claude.com/docs/en/build-with-claude/batch-processing'),
       flex: S('UNSUPPORTED', 'No Anthropic Flex tier.', 'https://platform.claude.com/docs/en/about-claude/pricing'),
     } },
@@ -260,6 +260,8 @@ export interface ReceiptEconomics {
   /** From the provider's reported service tier; 'not reported' when absent. */
   processingModeConfirmed: string;
   cacheStrategy: 'none-observed' | 'provider-reported';
+  /** The sender's explicit-cache decision for this wire, when one was made (e.g. Anthropic cache_control). */
+  cacheDecision?: string;
   /** Same model, same usage, standard mode, no cache. */
   standardComparableUsd?: number;
   /** Confirmed mode, no cache − standard comparable. Negative = cheaper. */
@@ -294,11 +296,12 @@ function confirmedMode(tier?: string): { label: string; mode: PricingMode | null
  * `unknown` record on any failure). Tool fees, runtime and native media units
  * stay in the existing billing breakdown — they are listed, never discounted.
  */
-export function settlementEconomics(provider: string, model: string, u: UsageReceipt, opts: { endpoint?: string; requestedMode?: string; mode?: EconomicsOptimizationMode } = {}): ReceiptEconomics {
+export function settlementEconomics(provider: string, model: string, u: UsageReceipt, opts: { endpoint?: string; requestedMode?: string; mode?: EconomicsOptimizationMode; cacheDecision?: string } = {}): ReceiptEconomics {
   const p = canonicalProvider(provider);
   const lane = laneFor(p, opts.endpoint);
   const out: ReceiptEconomics = { lane: lane.id, optimizerMode: opts.mode ?? getEconomicsOptimization(), processingModeRequested: opts.requestedMode ?? 'standard', processingModeConfirmed: confirmedMode(u.serviceTier).label,
-    cacheStrategy: (u.cachedInputTokens ?? 0) + (u.cacheWriteTokens ?? 0) + (u.cacheWrite1hTokens ?? 0) > 0 ? 'provider-reported' : 'none-observed', savingsConfidence: 'unknown', unknownCostDimensions: [] };
+    cacheStrategy: (u.cachedInputTokens ?? 0) + (u.cacheWriteTokens ?? 0) + (u.cacheWrite1hTokens ?? 0) > 0 ? 'provider-reported' : 'none-observed', savingsConfidence: 'unknown', unknownCostDimensions: [],
+    ...(opts.cacheDecision ? { cacheDecision: opts.cacheDecision } : {}) };
   try {
     if (economicsFaults.settlementThrows) throw new Error('fault-injected settlement failure');
     const input = u.inputTokens, output = u.outputTokens ?? u.billedOutputTokens;
