@@ -1,5 +1,11 @@
 # LocAI architecture — v6.8.3
 
+## v6.8.3.2 candidate
+
+The shared BatchOffer and batchLifecycle support explicit independent Hub work for eligible models. Authorization and admission continue through existing financial authorities; the standard Hub path and scheduler are unchanged and there is no automatic batching. Deterministic coverage is not provider-live proof. Full qualification and open owner gates are recorded in `qualification/v6.8.3.2/final-report.md` and `V6_8_3_2_ISSUE_STATUS.md`.
+
+## Historical context (prior release statements)
+
 TAI visual components consume the pure sessionProtocol. Reusable sessionController owns epoch/state/audio/interruption and emits final connection facts through an injected onClosed callback. host.ts binds Apple/Grok/fixture and voiceReceipt.ts persists the canonical Global Ledger row. No ledger, network, navigation or Test Lab import enters the controller layer. Laya uses the supervised local worker and existing audition adapter. Radial remains a rehearsal with real source-prefill handlers, not Generate authority.
 
 ## Historical context (prior release statements)

@@ -1,5 +1,11 @@
 # LocAI contracts — v6.8.3
 
+## v6.8.3.2 candidate
+
+Explicit independent Hub Batch work reuses `BatchOffer`, `batchLifecycle`, and existing broker/admission/settlement authority. Eligibility and authorization precede submission; result reconciliation and Ledger visibility are deterministically covered for fixtures. Provider account eligibility, discounts and live savings remain unverified. Ordinary Hub execution is unchanged; no automatic batching. Disposition and full-grid results are in `BUILD_STATE.md` and `qualification/v6.8.3.2/final-report.md`.
+
+## Historical context (prior release statements)
+
 Current disposition is CANDIDATE / BLOCKED — OWNER PENDING. The supplied Gate D audit and committed TAI session contract define this continuation; the longer Oct 10 master plan was unavailable. All 17 permanent suites are exercised; failed attempts stay raw and corrected metadata tests are rerun separately. Native/live/visual acceptance is separate. Voice receipts are derived-unsettled base estimates keyed by session identity, not invoices; no audio/transcripts/keys are retained. xAI uses the existing browser credential or launcher environment key and ephemeral socket token. The built candidate ZIP is independently fingerprinted; no release promotion is claimed.
 
 ## Historical context (prior release statements)

@@ -25,7 +25,12 @@ interface Release {
 }
 
 const RELEASES: Release[] = [
-  {version:'v6.8.3.1',date:'Oct 11, 2026',label:'Current · Stabilization, lifecycle closure & UI debt (CANDIDATE · OWNER-LIVE PENDING)',changes:[
+  {version:'v6.8.3.2',date:'Oct 11, 2026',label:'Current · Efficiency, economics, evidence & TAI (CANDIDATE · BLOCKED)',changes:[
+    {type:'✨',text:'Adds explicit optimization and provider eligibility evidence, shared asynchronous Batch lifecycle and independent Hub Batch work for eligible models, with authorization, standard financial admission, result reconciliation and Ledger settlement covered deterministically.'},
+    {type:'🐛',text:'Carries the evidence-parity and Test Lab TAI stage continuation. Existing Hub/Roundtable execution remains standard unless the owner explicitly chooses eligible independent Batch work; no automatic batching or paid provider calls were used for qualification.'},
+    {type:'⚠️',text:'Full deterministic qualification is recorded in the packaged report. Browser geometry, provider-live checks, owner visual acceptance, inherited open issues and live paid Batch/cache behavior remain pending. Laya is NOT qualified; Gemini Search in Compare (deferred) is GEM-01c, deferred by owner decision. CANDIDATE, not RELEASE.'},
+  ]},
+  {version:'v6.8.3.1',date:'Oct 11, 2026',label:'Previous · Stabilization, lifecycle closure & UI debt (CANDIDATE · OWNER-LIVE PENDING)',changes:[
     {type:'✨',text:'TAI takes the Test Lab stage as a prototype of the future home screen: unboxed orb, greeting, live status, one floating composer, and side rails for the experiment and for voice and session. Readiness is truthful (Checking, Ready, Helper building, Launcher offline, Needs xAI key) and paid Grok consent is an explicit approval row.'},
     {type:'🐛',text:'A broken speech-helper pipe or closed event stream no longer kills the local launcher. Grok credential failures name their class (launcher, broker, transport, upstream, malformed); a launcher outage is never reported as an xAI failure.'},
     {type:'🐛',text:'Decision Lab statistics belong to the selected candidate; cases that never ran are Not run, not interrupted; Laya explains when a case cannot fit its window. Laya is NOT qualified: no Laya decision-quality result exists.'},

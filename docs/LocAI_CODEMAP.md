@@ -1,5 +1,11 @@
 # LocAI code map — v6.8.3
 
+## v6.8.3.2 qualification seams
+
+Economics and explicit Batch coverage use `src/utils/executionEconomics.ts`, provider adapters, `src/utils/batchLifecycle.ts`, `BatchOffer` and the existing Hub broker/settlement/Ledger. Permanent regressions are grouped in `tests/provider-wire/`, `tests/mounted-ui/` and `tests/surface-parity/`. Release qualification is governed by `src/utils/bench/suites.ts`; exact Gate E results are retained under `docs/qualification/v6.8.3.2/`.
+
+## Historical context (prior release statements)
+
 v6.8.3 seams: utils/tai/sessionProtocol.ts, sessionController.ts, audioCoordinator.ts and voiceAdapter.ts (reusable state/audio); host.ts and voiceReceipt.ts (adapter hosting/canonical receipt); appleSpeechAdapter.ts, xaiRealtimeAdapter.ts/protocol, browserAudio.ts; scripts/tai-speech and locai-tai-services.mjs (native speech/loopback broker); utils/governor/laya.ts and scripts/locai-governor-worker.py (local typed audition); components/LabComposer.tsx and tai/TaiConversation.tsx, utils/testLab/useLabComposer.ts; components/RadialSendTo.tsx and styles/56-v683.css. Permanent live-session and mounted-ui tests provide deterministic evidence; owner-smoke and issue docs track real acceptance.
 
 ## Historical context (prior release statements)

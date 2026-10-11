@@ -1,5 +1,11 @@
 # LocAI history — v6.8.3
 
+## v6.8.3.2 — efficiency, economics, evidence and TAI (2026-10-11, candidate)
+
+Continued from Gate D commit `0899aec`. Gate E records one full 17-suite qualification run against the frozen candidate; exact results are in `qualification/v6.8.3.2/final-report.md`. Explicit independent Hub Batch work uses the shared lifecycle and standard financial authority; ordinary Hub execution remains unchanged and no automatic batching or paid provider call was used. Provider-live, browser geometry and owner acceptance remain pending. Disposition: CANDIDATE / BLOCKED.
+
+## Historical context (prior release statements)
+
 Continued Gate D 5d2093c preserving baseline 58dcdd4. Completed the published Laya 0.3.0 question/output contract corrections, durable derived voice base receipts and accurate credential documentation. TAI session/controller/adapters, Composer consolidation and responsive Radial remain Test Lab only. Version metadata is 6.8.3; raw failed and passing attempts and inherited limitations are retained.
 
 ## Historical context (prior release statements)
