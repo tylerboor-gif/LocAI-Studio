@@ -7,6 +7,7 @@ import { connectionGeneration, observeModelAvailability, observeModelSuccess } f
 import { boundedExecutionWire } from './executionReservation';
 import { knownTextRequestUsd, textAdmissionEnvelope, withoutUnboundedHostedTools } from './billingEnvelope';
 import { cacheUsageDetails } from './frontierBilling';
+import { settlementEconomics } from './executionEconomics';
 // ── inferenceBroker.ts (v6.2) — ONE GATE FOR BILLABLE REQUESTS ──────────────
 // This is intentionally small. Provider adapters keep their native schemas;
 // the broker owns the invariants that must not drift by surface: request trace,
@@ -92,6 +93,9 @@ export interface InferenceRequestMeta {
   transport?: import('./geminiTransport').GeminiTransportReceipt;
   /** v6.7 — the model the caller asked for, when `model` is an overload fallback for it. */
   requestedModel?: string;
+  /** v6.8.3.2 — processing mode the sender actually put on the wire (default standard). Accounting metadata only:
+   *  it never changes admission, reservation or the standard bound. */
+  processingMode?: string;
 }
 
 
@@ -352,6 +356,9 @@ export function settleInferenceResponse(res: Response | undefined, usage: UsageR
   const reservedUsd = Math.max(0, ...hit.reservations.values());
   const settled = usage.confidence === 'actual' || usage.confidence === 'derived' || usage.confidence === 'local-zero' ? usage.usd : undefined;
   Object.assign(usage, { ...usage, billing: { ...usage.billing, expectedUsd: usage.billing?.expectedUsd ?? hit.meta.expectedUsd, reservedUsd:hit.meta.estimatedCostUsd==null?undefined:reservedUsd, aggregateBounded:hit.meta.estimatedCostUsd!=null, knownReserveUsd:hit.meta.knownReserveUsd, releasedReservationUsd: settled == null ? Math.max(0,reservedUsd-(partialExecutionCharge(hit.meta,usage)??0)) : Math.max(0,reservedUsd-settled), settledUsd: settled, providerReportedUsd: usage.billing?.providerReportedUsd ?? (usage.confidence === 'actual' ? usage.usd : undefined), derivedUsd: usage.billing?.derivedUsd ?? (usage.confidence === 'derived' ? usage.usd : undefined), pricingConfidence: usage.confidence }, ...cacheUsageDetails(hit.meta.provider, extra.model ?? hit.meta.model, usage) });
+  /* v6.8.3.2 Gate B — derived savings waterfall, computed AFTER the reservation/settlement facts above and never fed back
+     into them. Fails open: an economics error leaves the receipt exactly as the standard path produced it. */
+  try { usage.economics = settlementEconomics(hit.meta.provider, extra.model ?? hit.meta.model, usage, { endpoint: hit.meta.endpoint, requestedMode: hit.meta.processingMode }); } catch { /* accounting diagnostics only */ }
   reconcile(hit.meta, hit.reservations, usage);
   finishRequestTrace(hit.id, extra.status ?? 'ok', usage, { ...(extra.note ? { note: extra.note } : {}), ...(extra.model ? { model: extra.model } : {}), ...(extra.requestedModel ? { requestedModel: extra.requestedModel } : {}) });
   // Retain WeakMap identity for duplicate or late provider usage. Receipt

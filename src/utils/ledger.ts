@@ -60,7 +60,12 @@ export interface LedgerRow {
   cacheWriteTokens?: number;
   cacheWrite1hTokens?: number;
   serviceTier?: string;
+  /** Derived comparable cache savings (may be negative). Absent on historical rows = unknown, never $0. */
   cacheSavedUsd?: number;
+  /** v6.8.3.2 — observed cached ÷ observed input for this row's request(s); absent = not reported. */
+  cacheHitPercent?: number;
+  /** v6.8.3.2 — the same receipt economics as the trace (one economic identity). */
+  economics?: import('./executionEconomics').ReceiptEconomics;
   reasoningTokens?: number;
   images?: number;
   videoSeconds?: number;
@@ -160,6 +165,8 @@ export function recordLedger(row: Omit<LedgerRow, 'id' | 'at'> & { at?: number }
       cacheWrite1hTokens:row.cacheWrite1hTokens,
       serviceTier: row.serviceTier,
       cacheSavedUsd: row.cacheSavedUsd,
+      cacheHitPercent: row.cacheHitPercent,
+      economics: row.economics,
       reasoningTokens: row.reasoningTokens,
       images: row.images,
       videoSeconds: row.videoSeconds,

@@ -35,8 +35,11 @@ export interface UsageReceipt {
   freshInputTokens?: number;
   serviceTier?: string;
   cacheHitPercent?: number;
-  /** Can be negative when a cache write costs more than fresh input. */
+  /** Can be negative when a cache write costs more than fresh input. Derived comparable savings, never provider-confirmed. */
   cacheSavedUsd?: number;
+  /** v6.8.3.2 Gate B — derived economics waterfall (mode / cache read / cache write premium) for THIS request.
+   *  Additive: historical receipts without it stay unknown; nothing is backfilled. */
+  economics?: import('./executionEconomics').ReceiptEconomics;
   /** Billed output may include thoughts; outputTokens remains the raw provider dimension. */
   billedOutputTokens?: number;
   outputTokens?: number;

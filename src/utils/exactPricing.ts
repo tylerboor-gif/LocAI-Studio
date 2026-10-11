@@ -90,7 +90,11 @@ export function exactRates(provider: string, model: string, inputTokens: number,
     if (b.status !== 'priced') return { ok: false, contract: c, reason: `Batch is unknown for ${c.label}: ${b.reason}` };
     const col = <K extends keyof ResolvedRates>(k: K & ('input' | 'output' | 'cachedInput' | 'cacheWrite')) =>
       b.appliesTo.includes(k) && r[k] !== undefined ? (r[k] as number) * b.multiplier : undefined;
-    r = { input: col('input')!, output: col('output')!, cachedInput: col('cachedInput'), cacheWrite: col('cacheWrite'), tier, mode: 'batch' };
+    /* v6.8.3.2 Gate B — a priced Batch row that does not cover BOTH input and output is malformed for a quote:
+       return an explicit reason instead of letting a non-null assertion turn into NaN. */
+    const bi = col('input'), bo = col('output');
+    if (bi === undefined || bo === undefined || !Number.isFinite(b.multiplier)) return { ok: false, contract: c, reason: `Batch pricing for ${c.label} does not cover input and output; LocAI does not infer a rate.` };
+    r = { input: bi, output: bo, cachedInput: col('cachedInput'), cacheWrite: col('cacheWrite'), tier, mode: 'batch' };
   }
   return { ok: true, rates: r, contract: c };
 }

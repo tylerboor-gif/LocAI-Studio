@@ -65,6 +65,9 @@ export interface ExecutionUsage {
   cacheWrite1hTokens?: number;
   serviceTier?: string;
   cacheSavedUsd?: number;
+  /** v6.8.3.2 — additive; see executionEconomics.ReceiptEconomics. */
+  cacheHitPercent?: number;
+  economics?: import('./executionEconomics').ReceiptEconomics;
   reasoningTokens?: number;
   /** Creative metering, where the charge is not per token. */
   images?: number;

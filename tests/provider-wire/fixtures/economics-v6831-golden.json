@@ -1,0 +1,2624 @@
+{
+ "admission": [
+  {
+   "envelope": {
+    "baseUsd": 0.01847,
+    "kind": "bounded",
+    "potentialHostedTools": []
+   },
+   "known": 0.018525,
+   "m": "gpt-6-sol",
+   "p": "openai",
+   "tools": []
+  },
+  {
+   "envelope": {
+    "baseUsd": 6.00939,
+    "kind": "bounded",
+    "potentialHostedTools": []
+   },
+   "known": 6.0095,
+   "m": "gpt-6.1-sol",
+   "p": "openai",
+   "tools": []
+  },
+  {
+   "envelope": {
+    "baseUsd": 0.02236,
+    "kind": "bounded",
+    "potentialHostedTools": []
+   },
+   "known": 0.022536,
+   "m": "claude-opus-5-5",
+   "p": "anthropic",
+   "tools": []
+  },
+  {
+   "envelope": {
+    "baseUsd": 0.003816,
+    "kind": "bounded",
+    "potentialHostedTools": [
+     "web_search"
+    ]
+   },
+   "known": 0.003818,
+   "m": "grok-4.7",
+   "p": "xai",
+   "tools": [
+    "web_search"
+   ]
+  },
+  {
+   "envelope": {
+    "baseUsd": 0.005916,
+    "kind": "bounded",
+    "potentialHostedTools": []
+   },
+   "known": 0.006048,
+   "m": "kimi-k3",
+   "p": "kimi",
+   "tools": []
+  },
+  {
+   "envelope": {
+    "baseUsd": 0.00010115,
+    "kind": "bounded",
+    "potentialHostedTools": []
+   },
+   "known": 0.00010445,
+   "m": "glm-5.3-flash",
+   "p": "zai",
+   "tools": []
+  },
+  {
+   "envelope": {
+    "kind": "unknown-base",
+    "reasons": [
+     "model input/output rate unknown"
+    ]
+   },
+   "m": "deepseek-v4",
+   "p": "deepseek",
+   "tools": []
+  },
+  {
+   "envelope": {
+    "baseUsd": 0.002313,
+    "kind": "bounded",
+    "potentialHostedTools": []
+   },
+   "known": 0.002346,
+   "m": "gemini-3.5-flash",
+   "p": "gemini",
+   "tools": []
+  }
+ ],
+ "advisory-unknown-base-authorized": {
+  "log": [
+   {
+    "dispatched": 1,
+    "ledger": {
+     "billing": {
+      "aggregateBounded": true,
+      "knownReserveUsd": 0.00017915,
+      "pricingConfidence": "unknown",
+      "releasedReservationUsd": 0.00017915,
+      "reservedUsd": 0.00017915
+     },
+     "pricingBasis": "unknown",
+     "spendClassification": "unknown"
+    },
+    "receipt": {
+     "billing": {
+      "aggregateBounded": true,
+      "knownReserveUsd": 0.00017915,
+      "pricingConfidence": "unknown",
+      "releasedReservationUsd": 0.00017915,
+      "reservedUsd": 0.00017915
+     },
+     "confidence": "unknown",
+     "economicRequestId": "ID0",
+     "freshInputTokens": 0,
+     "provenance": {
+      "actionId": "golden:advisory-unknown-base-authorized",
+      "createdAt": "T",
+      "id": "ID0",
+      "knownUsd": 0,
+      "model": "glm-5.3-flash",
+      "provider": "zai",
+      "reservedUsd": 0.00017915,
+      "stage": "initial",
+      "state": "reserved",
+      "updatedAt": "T",
+      "wireFingerprint": "sha256:e631c9518cb5af783bbe1120bc54d3c795239d6090894d0bb46fd22b990f85f9"
+     },
+     "source": "usage absent"
+    },
+    "step": 0,
+    "wire": [
+     {
+      "max_tokens": 256,
+      "messages": [
+       {
+        "content": "y",
+        "role": "user"
+       }
+      ],
+      "model": "glm-5.3-flash"
+     }
+    ]
+   }
+  ],
+  "snapshot": {
+   "activeReservationUsd": 0,
+   "blockingUnresolvedCount": 1,
+   "boundedExposureUsd": 0,
+   "ceilingMode": "known-usd",
+   "remainingUsd": 1,
+   "requests": [
+    {
+     "confidence": "unknown",
+     "exposure": {
+      "amountUsd": null,
+      "basis": "usage absent",
+      "classification": "unknown",
+      "components": [
+       "provider usage"
+      ]
+     },
+     "knownUsd": 0,
+     "model": "glm-5.3-flash",
+     "provider": "zai",
+     "receiptSource": "usage absent",
+     "reservedUsd": 0,
+     "stage": "initial",
+     "state": "unresolved",
+     "usage": {
+      "billing": {
+       "aggregateBounded": true,
+       "knownReserveUsd": 0.00017915,
+       "pricingConfidence": "unknown",
+       "releasedReservationUsd": 0.00017915,
+       "reservedUsd": 0.00017915
+      },
+      "confidence": "unknown",
+      "economicRequestId": "ID0",
+      "freshInputTokens": 0,
+      "provenance": {},
+      "source": "usage absent"
+     }
+    }
+   ],
+   "settledKnownUsd": 0,
+   "unresolvedCount": 1,
+   "unresolvedEstimatedUsd": 0,
+   "unresolvedExposureUsd": null
+  },
+  "traces": [
+   {
+    "attempt": 1,
+    "budgetCeilingUsd": 1,
+    "budgets": [
+     {
+      "ceilingUsd": 1,
+      "id": "golden-unknown-ok",
+      "reservedUsd": 0.00017915
+     }
+    ],
+    "economicRequestId": "ID0",
+    "endpoint": "/zai/v1/chat/completions",
+    "kind": "initial",
+    "model": "glm-5.3-flash",
+    "note": "Owner approved Unknown spend; known ceilings apply",
+    "provider": "zai",
+    "reservedUsd": 0.00017915,
+    "status": "ok",
+    "surface": "battery",
+    "usage": {
+     "billing": {
+      "aggregateBounded": true,
+      "knownReserveUsd": 0.00017915,
+      "pricingConfidence": "unknown",
+      "releasedReservationUsd": 0.00017915,
+      "reservedUsd": 0.00017915
+     },
+     "confidence": "unknown",
+     "economicRequestId": "ID0",
+     "freshInputTokens": 0,
+     "provenance": {
+      "actionId": "golden:advisory-unknown-base-authorized",
+      "createdAt": "T",
+      "id": "ID0",
+      "knownUsd": 0,
+      "model": "glm-5.3-flash",
+      "provider": "zai",
+      "reservedUsd": 0.00017915,
+      "stage": "initial",
+      "state": "reserved",
+      "updatedAt": "T",
+      "wireFingerprint": "sha256:e631c9518cb5af783bbe1120bc54d3c795239d6090894d0bb46fd22b990f85f9"
+     },
+     "source": "usage absent"
+    }
+   }
+  ]
+ },
+ "anthropic-cache-write-premium": {
+  "log": [
+   {
+    "dispatched": 1,
+    "ledger": {
+     "billing": {
+      "aggregateBounded": true,
+      "derivedUsd": 0.008,
+      "knownReserveUsd": 0.011276,
+      "pricingConfidence": "derived",
+      "releasedReservationUsd": 0.003276,
+      "reservedUsd": 0.011276,
+      "settledUsd": 0.008
+     },
+     "cacheWriteTokens": 2500,
+     "inputTokens": 3000,
+     "outputTokens": 200,
+     "pricingBasis": "tokens",
+     "spendClassification": "derived"
+    },
+    "receipt": {
+     "billing": {
+      "aggregateBounded": true,
+      "derivedUsd": 0.008,
+      "knownReserveUsd": 0.011276,
+      "pricingConfidence": "derived",
+      "releasedReservationUsd": 0.003276,
+      "reservedUsd": 0.011276,
+      "settledUsd": 0.008
+     },
+     "cacheWriteTokens": 2500,
+     "confidence": "derived",
+     "economicRequestId": "ID1",
+     "freshInputTokens": 500,
+     "inputTokens": 3000,
+     "outputTokens": 200,
+     "provenance": {
+      "actionId": "golden:anthropic-cache-write-premium",
+      "createdAt": "T",
+      "id": "ID1",
+      "knownUsd": 0,
+      "model": "claude-sonnet-5-5",
+      "provider": "anthropic",
+      "reservedUsd": 0.011276,
+      "stage": "initial",
+      "state": "reserved",
+      "updatedAt": "T",
+      "wireFingerprint": "sha256:891affe93ff87aa37207737d5435c8591be2f0d0ecdc610f167491d144834708"
+     },
+     "source": "fixture",
+     "usd": 0.008
+    },
+    "step": 0,
+    "wire": [
+     {
+      "max_tokens": 512,
+      "messages": [
+       {
+        "content": "first turn writes cache",
+        "role": "user"
+       }
+      ],
+      "model": "claude-sonnet-5-5",
+      "system": "You are a careful assistant. You are a careful assistant. You are a careful assistant. You are a careful assistant. You are a careful assistant. You are a careful assistant. You are a careful assistant. You are a careful assistant. You are a careful assistant. You are a careful assistant. You are a careful assistant. You are a careful assistant. You are a careful assistant. You are a careful assistant. You are a careful assistant. You are a careful assistant. You are a careful assistant. You are a careful assistant. You are a careful assistant. You are a careful assistant. You are a careful assistant. You are a careful assistant. You are a careful assistant. You are a careful assistant. You are a careful assistant. You are a careful assistant. You are a careful assistant. You are a careful assistant. You are a careful assistant. You are a careful assistant. You are a careful assistant. You are a careful assistant. You are a careful assistant. You are a careful assistant. You are a careful assistant. You are a careful assistant. You are a careful assistant. You are a careful assistant. You are a careful assistant. You are a careful assistant. "
+     }
+    ]
+   },
+   {
+    "dispatched": 1,
+    "ledger": {
+     "billing": {
+      "aggregateBounded": true,
+      "derivedUsd": 0.0035,
+      "knownReserveUsd": 0.011276,
+      "pricingConfidence": "derived",
+      "releasedReservationUsd": 0.007776,
+      "reservedUsd": 0.011276,
+      "settledUsd": 0.0035
+     },
+     "cachedInputTokens": 2500,
+     "inputTokens": 3000,
+     "outputTokens": 200,
+     "pricingBasis": "tokens",
+     "spendClassification": "derived"
+    },
+    "receipt": {
+     "billing": {
+      "aggregateBounded": true,
+      "derivedUsd": 0.0035,
+      "knownReserveUsd": 0.011276,
+      "pricingConfidence": "derived",
+      "releasedReservationUsd": 0.007776,
+      "reservedUsd": 0.011276,
+      "settledUsd": 0.0035
+     },
+     "cachedInputTokens": 2500,
+     "confidence": "derived",
+     "economicRequestId": "ID2",
+     "freshInputTokens": 500,
+     "inputTokens": 3000,
+     "outputTokens": 200,
+     "provenance": {
+      "actionId": "golden:anthropic-cache-write-premium",
+      "createdAt": "T",
+      "id": "ID2",
+      "knownUsd": 0,
+      "model": "claude-sonnet-5-5",
+      "provider": "anthropic",
+      "reservedUsd": 0.011276,
+      "stage": "initial",
+      "state": "reserved",
+      "updatedAt": "T",
+      "wireFingerprint": "sha256:a770714f4790e7b9e55cac4af7a6bbe54b71dc5da42791e2bed5280a25e3d74c"
+     },
+     "source": "fixture",
+     "usd": 0.0035
+    },
+    "step": 1,
+    "wire": [
+     {
+      "max_tokens": 512,
+      "messages": [
+       {
+        "content": "second turn reads cache",
+        "role": "user"
+       }
+      ],
+      "model": "claude-sonnet-5-5",
+      "system": "You are a careful assistant. You are a careful assistant. You are a careful assistant. You are a careful assistant. You are a careful assistant. You are a careful assistant. You are a careful assistant. You are a careful assistant. You are a careful assistant. You are a careful assistant. You are a careful assistant. You are a careful assistant. You are a careful assistant. You are a careful assistant. You are a careful assistant. You are a careful assistant. You are a careful assistant. You are a careful assistant. You are a careful assistant. You are a careful assistant. You are a careful assistant. You are a careful assistant. You are a careful assistant. You are a careful assistant. You are a careful assistant. You are a careful assistant. You are a careful assistant. You are a careful assistant. You are a careful assistant. You are a careful assistant. You are a careful assistant. You are a careful assistant. You are a careful assistant. You are a careful assistant. You are a careful assistant. You are a careful assistant. You are a careful assistant. You are a careful assistant. You are a careful assistant. You are a careful assistant. "
+     }
+    ]
+   }
+  ],
+  "snapshot": {
+   "activeReservationUsd": 0,
+   "blockingUnresolvedCount": 0,
+   "boundedExposureUsd": 0,
+   "ceilingMode": "known-usd",
+   "remainingUsd": 2.9885,
+   "requests": [
+    {
+     "confidence": "derived",
+     "knownUsd": 0.008,
+     "model": "claude-sonnet-5-5",
+     "provider": "anthropic",
+     "receiptSource": "fixture",
+     "reservedUsd": 0,
+     "stage": "initial",
+     "state": "settled",
+     "usage": {
+      "billing": {
+       "aggregateBounded": true,
+       "derivedUsd": 0.008,
+       "knownReserveUsd": 0.011276,
+       "pricingConfidence": "derived",
+       "releasedReservationUsd": 0.003276,
+       "reservedUsd": 0.011276,
+       "settledUsd": 0.008
+      },
+      "cacheWriteTokens": 2500,
+      "confidence": "derived",
+      "economicRequestId": "ID1",
+      "freshInputTokens": 500,
+      "inputTokens": 3000,
+      "outputTokens": 200,
+      "provenance": {},
+      "source": "fixture",
+      "usd": 0.008
+     }
+    },
+    {
+     "confidence": "derived",
+     "knownUsd": 0.0035,
+     "model": "claude-sonnet-5-5",
+     "provider": "anthropic",
+     "receiptSource": "fixture",
+     "reservedUsd": 0,
+     "stage": "initial",
+     "state": "settled",
+     "usage": {
+      "billing": {
+       "aggregateBounded": true,
+       "derivedUsd": 0.0035,
+       "knownReserveUsd": 0.011276,
+       "pricingConfidence": "derived",
+       "releasedReservationUsd": 0.007776,
+       "reservedUsd": 0.011276,
+       "settledUsd": 0.0035
+      },
+      "cachedInputTokens": 2500,
+      "confidence": "derived",
+      "economicRequestId": "ID2",
+      "freshInputTokens": 500,
+      "inputTokens": 3000,
+      "outputTokens": 200,
+      "provenance": {},
+      "source": "fixture",
+      "usd": 0.0035
+     }
+    }
+   ],
+   "settledKnownUsd": 0.0115,
+   "unresolvedCount": 0,
+   "unresolvedEstimatedUsd": 0,
+   "unresolvedExposureUsd": 0
+  },
+  "traces": [
+   {
+    "attempt": 1,
+    "budgetCeilingUsd": 3,
+    "budgets": [
+     {
+      "ceilingUsd": 3,
+      "id": "hub:golden-claude",
+      "reservedUsd": 0.011276
+     }
+    ],
+    "economicRequestId": "ID1",
+    "endpoint": "/anthropic/v1/messages",
+    "kind": "initial",
+    "model": "claude-sonnet-5-5",
+    "provider": "anthropic",
+    "reservedUsd": 0.011276,
+    "status": "ok",
+    "surface": "battery",
+    "usage": {
+     "billing": {
+      "aggregateBounded": true,
+      "derivedUsd": 0.008,
+      "knownReserveUsd": 0.011276,
+      "pricingConfidence": "derived",
+      "releasedReservationUsd": 0.003276,
+      "reservedUsd": 0.011276,
+      "settledUsd": 0.008
+     },
+     "cacheWriteTokens": 2500,
+     "confidence": "derived",
+     "economicRequestId": "ID1",
+     "freshInputTokens": 500,
+     "inputTokens": 3000,
+     "outputTokens": 200,
+     "provenance": {
+      "actionId": "golden:anthropic-cache-write-premium",
+      "createdAt": "T",
+      "id": "ID1",
+      "knownUsd": 0,
+      "model": "claude-sonnet-5-5",
+      "provider": "anthropic",
+      "reservedUsd": 0.011276,
+      "stage": "initial",
+      "state": "reserved",
+      "updatedAt": "T",
+      "wireFingerprint": "sha256:891affe93ff87aa37207737d5435c8591be2f0d0ecdc610f167491d144834708"
+     },
+     "source": "fixture",
+     "usd": 0.008
+    }
+   },
+   {
+    "attempt": 2,
+    "budgetCeilingUsd": 3,
+    "budgets": [
+     {
+      "ceilingUsd": 3,
+      "id": "hub:golden-claude",
+      "reservedUsd": 0.011276
+     }
+    ],
+    "economicRequestId": "ID2",
+    "endpoint": "/anthropic/v1/messages",
+    "kind": "initial",
+    "model": "claude-sonnet-5-5",
+    "provider": "anthropic",
+    "reservedUsd": 0.011276,
+    "status": "ok",
+    "surface": "battery",
+    "usage": {
+     "billing": {
+      "aggregateBounded": true,
+      "derivedUsd": 0.0035,
+      "knownReserveUsd": 0.011276,
+      "pricingConfidence": "derived",
+      "releasedReservationUsd": 0.007776,
+      "reservedUsd": 0.011276,
+      "settledUsd": 0.0035
+     },
+     "cachedInputTokens": 2500,
+     "confidence": "derived",
+     "economicRequestId": "ID2",
+     "freshInputTokens": 500,
+     "inputTokens": 3000,
+     "outputTokens": 200,
+     "provenance": {
+      "actionId": "golden:anthropic-cache-write-premium",
+      "createdAt": "T",
+      "id": "ID2",
+      "knownUsd": 0,
+      "model": "claude-sonnet-5-5",
+      "provider": "anthropic",
+      "reservedUsd": 0.011276,
+      "stage": "initial",
+      "state": "reserved",
+      "updatedAt": "T",
+      "wireFingerprint": "sha256:a770714f4790e7b9e55cac4af7a6bbe54b71dc5da42791e2bed5280a25e3d74c"
+     },
+     "source": "fixture",
+     "usd": 0.0035
+    }
+   }
+  ]
+ },
+ "canonical": [
+  {
+   "batch": null,
+   "m": "gemini-3.5-flash",
+   "p": "gemini",
+   "r": {
+    "audioInput": 1.5,
+    "cachedInput": 0.15,
+    "input": 1.5,
+    "mode": "standard",
+    "output": 9,
+    "source": "gemini-table",
+    "tier": "standard"
+   }
+  },
+  {
+   "batch": null,
+   "m": "kimi-k3",
+   "p": "kimi",
+   "r": {
+    "cacheWrite": 3,
+    "cacheWrite1h": 6,
+    "cachedInput": 0.3,
+    "input": 3,
+    "mode": "standard",
+    "note": "cache write 5min/1h https://platform.kimi.ai/docs/pricing (Model Inference Pricing Explanation · K3 Series) · checked 2026-10-08",
+    "output": 15,
+    "source": "registry",
+    "sourceTable": "utils/kimi.ts KIMI_PRICING",
+    "tier": "standard"
+   }
+  },
+  {
+   "batch": null,
+   "m": "deepseek-v4",
+   "p": "deepseek",
+   "r": null
+  },
+  {
+   "batch": null,
+   "m": "glm-5.3-flash",
+   "p": "zai",
+   "r": {
+    "cachedInput": 0.03,
+    "input": 0.15,
+    "mode": "standard",
+    "note": "official · checked 2026-09-12",
+    "output": 0.5,
+    "source": "registry",
+    "sourceTable": "utils/zai.ts ZAI_TEXT_PRICING (Z.ai API console pricing (first-party) · owner-verified 2026-09-12; launch promo $0.075/$0.25 expired 2026-09-09)",
+    "tier": "standard"
+   }
+  },
+  {
+   "batch": null,
+   "m": "qwen3.7-max",
+   "p": "alibaba",
+   "r": null
+  },
+  {
+   "batch": {
+    "cacheWrite": 0.0625,
+    "cachedInput": 0.005,
+    "input": 0.05,
+    "mode": "batch",
+    "output": 0.25,
+    "tier": "standard"
+   },
+   "m": "gpt-6-luna",
+   "p": "openai",
+   "r": {
+    "cacheWrite": 0.125,
+    "cachedInput": 0.01,
+    "input": 0.1,
+    "mode": "standard",
+    "output": 0.5,
+    "tier": "standard"
+   }
+  }
+ ],
+ "combine": [
+  {
+   "billing": {
+    "aggregateBounded": false,
+    "derivedUsd": 0.002,
+    "modelUsd": 0.002,
+    "pricingConfidence": "derived",
+    "providerActualPending": false,
+    "reconciliationStatus": "derived",
+    "services": [],
+    "toolUsd": 0.0002
+   },
+   "cachedInputTokens": 600,
+   "confidence": "derived",
+   "inputTokens": 1500,
+   "outputTokens": 150,
+   "serviceUnits": {},
+   "source": "Aggregated provider request receipts",
+   "usd": 0.003
+  },
+  {
+   "billing": {
+    "aggregateBounded": false,
+    "derivedUsd": 0.002,
+    "modelUsd": 0.002,
+    "pricingConfidence": "unknown",
+    "providerActualPending": false,
+    "reconciliationStatus": "partial",
+    "services": [],
+    "toolUsd": 0.0002
+   },
+   "cachedInputTokens": 600,
+   "confidence": "unknown",
+   "inputTokens": 1700,
+   "outputTokens": 150,
+   "serviceUnits": {},
+   "source": "Aggregated provider request receipts"
+  },
+  null
+ ],
+ "continuation-retained": {
+  "log": [
+   {
+    "dispatched": 1,
+    "ledger": {
+     "billing": {
+      "aggregateBounded": true,
+      "derivedUsd": 0.009,
+      "knownReserveUsd": 0.0173675,
+      "pricingConfidence": "derived",
+      "releasedReservationUsd": 0.0083675,
+      "reservedUsd": 0.0173675,
+      "settledUsd": 0.009
+     },
+     "inputTokens": 4100,
+     "outputTokens": 120,
+     "pricingBasis": "tokens",
+     "spendClassification": "derived"
+    },
+    "receipt": {
+     "billing": {
+      "aggregateBounded": true,
+      "derivedUsd": 0.009,
+      "knownReserveUsd": 0.0173675,
+      "pricingConfidence": "derived",
+      "releasedReservationUsd": 0.0083675,
+      "reservedUsd": 0.0173675,
+      "settledUsd": 0.009
+     },
+     "confidence": "derived",
+     "economicRequestId": "ID3",
+     "freshInputTokens": 4100,
+     "inputTokens": 4100,
+     "outputTokens": 120,
+     "provenance": {
+      "actionId": "golden:continuation-retained",
+      "createdAt": "T",
+      "id": "ID3",
+      "knownUsd": 0,
+      "model": "gpt-6-sol",
+      "provider": "openai",
+      "reservedUsd": 0.0173675,
+      "stage": "tool-continuation",
+      "state": "reserved",
+      "updatedAt": "T",
+      "wireFingerprint": "sha256:dfcbdf85a55e0f794433bfb80d95f92fe886824d89ab8cde15a6b7dbcbc05f48"
+     },
+     "source": "fixture",
+     "usd": 0.009
+    },
+    "step": 0,
+    "wire": [
+     {
+      "input": [
+       {
+        "content": "tool result follow-up",
+        "role": "user"
+       }
+      ],
+      "max_output_tokens": 512,
+      "model": "gpt-6-sol",
+      "previous_response_id": "resp_battery"
+     }
+    ]
+   }
+  ],
+  "snapshot": {
+   "activeReservationUsd": 0,
+   "blockingUnresolvedCount": 0,
+   "boundedExposureUsd": 0,
+   "ceilingMode": "known-usd",
+   "remainingUsd": 2.991,
+   "requests": [
+    {
+     "confidence": "derived",
+     "knownUsd": 0.009,
+     "model": "gpt-6-sol",
+     "provider": "openai",
+     "receiptSource": "fixture",
+     "reservedUsd": 0,
+     "stage": "tool-continuation",
+     "state": "settled",
+     "usage": {
+      "billing": {
+       "aggregateBounded": true,
+       "derivedUsd": 0.009,
+       "knownReserveUsd": 0.0173675,
+       "pricingConfidence": "derived",
+       "releasedReservationUsd": 0.0083675,
+       "reservedUsd": 0.0173675,
+       "settledUsd": 0.009
+      },
+      "confidence": "derived",
+      "economicRequestId": "ID3",
+      "freshInputTokens": 4100,
+      "inputTokens": 4100,
+      "outputTokens": 120,
+      "provenance": {},
+      "source": "fixture",
+      "usd": 0.009
+     }
+    }
+   ],
+   "settledKnownUsd": 0.009,
+   "unresolvedCount": 0,
+   "unresolvedEstimatedUsd": 0,
+   "unresolvedExposureUsd": 0
+  },
+  "traces": [
+   {
+    "attempt": 1,
+    "budgetCeilingUsd": 3,
+    "budgets": [
+     {
+      "ceilingUsd": 3,
+      "id": "hub:golden-cont",
+      "reservedUsd": 0.0173675
+     }
+    ],
+    "economicRequestId": "ID3",
+    "endpoint": "/openai/v1/responses",
+    "kind": "tool-continuation",
+    "model": "gpt-6-sol",
+    "provider": "openai",
+    "reservedUsd": 0.0173675,
+    "status": "ok",
+    "surface": "battery",
+    "usage": {
+     "billing": {
+      "aggregateBounded": true,
+      "derivedUsd": 0.009,
+      "knownReserveUsd": 0.0173675,
+      "pricingConfidence": "derived",
+      "releasedReservationUsd": 0.0083675,
+      "reservedUsd": 0.0173675,
+      "settledUsd": 0.009
+     },
+     "confidence": "derived",
+     "economicRequestId": "ID3",
+     "freshInputTokens": 4100,
+     "inputTokens": 4100,
+     "outputTokens": 120,
+     "provenance": {
+      "actionId": "golden:continuation-retained",
+      "createdAt": "T",
+      "id": "ID3",
+      "knownUsd": 0,
+      "model": "gpt-6-sol",
+      "provider": "openai",
+      "reservedUsd": 0.0173675,
+      "stage": "tool-continuation",
+      "state": "reserved",
+      "updatedAt": "T",
+      "wireFingerprint": "sha256:dfcbdf85a55e0f794433bfb80d95f92fe886824d89ab8cde15a6b7dbcbc05f48"
+     },
+     "source": "fixture",
+     "usd": 0.009
+    }
+   }
+  ]
+ },
+ "estimateText": [
+  0.012,
+  null,
+  0.52
+ ],
+ "executionWire": [
+  {
+   "knownReserveUsd": 0,
+   "reservedUsd": null,
+   "unknown": [
+    "No enforceable all-in execution envelope on this wire"
+   ]
+  }
+ ],
+ "frontier": [
+  0.00925,
+  null,
+  0.0053,
+  null,
+  {
+   "freshInputTokens": 500
+  },
+  {
+   "freshInputTokens": 2000
+  }
+ ],
+ "hosted-tools-permitted": {
+  "log": [
+   {
+    "dispatched": 1,
+    "ledger": {
+     "billing": {
+      "aggregateBounded": false,
+      "derivedUsd": 0.0005,
+      "knownReserveUsd": 0.003882,
+      "pricingConfidence": "derived",
+      "releasedReservationUsd": 0.003382,
+      "settledUsd": 0.0005
+     },
+     "inputTokens": 100,
+     "outputTokens": 50,
+     "pricingBasis": "tokens",
+     "spendClassification": "derived"
+    },
+    "receipt": {
+     "billing": {
+      "aggregateBounded": false,
+      "derivedUsd": 0.0005,
+      "knownReserveUsd": 0.003882,
+      "pricingConfidence": "derived",
+      "releasedReservationUsd": 0.003382,
+      "settledUsd": 0.0005
+     },
+     "confidence": "derived",
+     "economicRequestId": "ID4",
+     "freshInputTokens": 100,
+     "inputTokens": 100,
+     "outputTokens": 50,
+     "provenance": {
+      "actionId": "golden:hosted-tools-permitted",
+      "createdAt": "T",
+      "id": "ID4",
+      "knownUsd": 0,
+      "model": "grok-4.7",
+      "provider": "xai",
+      "reservedUsd": 0.003882,
+      "stage": "initial",
+      "state": "reserved",
+      "unknownAuthorized": true,
+      "updatedAt": "T",
+      "wireFingerprint": "sha256:5f4e71dd5cdd916a1fc798c5c4f382a967cc68a67f81eb23e2b87e6123aab362"
+     },
+     "source": "fixture",
+     "usd": 0.0005
+    },
+    "step": 0,
+    "wire": [
+     {
+      "input": [
+       {
+        "content": "search the web",
+        "role": "user"
+       }
+      ],
+      "max_output_tokens": 512,
+      "model": "grok-4.7",
+      "tools": [
+       {
+        "type": "web_search"
+       },
+       {
+        "type": "x_search"
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "snapshot": {
+   "activeReservationUsd": 0,
+   "blockingUnresolvedCount": 0,
+   "boundedExposureUsd": 0,
+   "ceilingMode": "known-usd",
+   "remainingUsd": 1.9995,
+   "requests": [
+    {
+     "confidence": "derived",
+     "knownUsd": 0.0005,
+     "model": "grok-4.7",
+     "provider": "xai",
+     "receiptSource": "fixture",
+     "reservedUsd": 0,
+     "stage": "initial",
+     "state": "settled",
+     "unknownAuthorized": true,
+     "usage": {
+      "billing": {
+       "aggregateBounded": false,
+       "derivedUsd": 0.0005,
+       "knownReserveUsd": 0.003882,
+       "pricingConfidence": "derived",
+       "releasedReservationUsd": 0.003382,
+       "settledUsd": 0.0005
+      },
+      "confidence": "derived",
+      "economicRequestId": "ID4",
+      "freshInputTokens": 100,
+      "inputTokens": 100,
+      "outputTokens": 50,
+      "provenance": {},
+      "source": "fixture",
+      "usd": 0.0005
+     }
+    }
+   ],
+   "settledKnownUsd": 0.0005,
+   "unresolvedCount": 0,
+   "unresolvedEstimatedUsd": 0,
+   "unresolvedExposureUsd": 0
+  },
+  "traces": [
+   {
+    "attempt": 1,
+    "budgetCeilingUsd": 2,
+    "budgets": [
+     {
+      "ceilingUsd": 2,
+      "id": "golden-tools-ok",
+      "reservedUsd": 0.003882
+     }
+    ],
+    "economicRequestId": "ID4",
+    "endpoint": "/xai/v1/responses",
+    "kind": "initial",
+    "model": "grok-4.7",
+    "note": "hosted tool web_search: potential exposure, unresolved only if invoked; hosted tool x_search: potential exposure, unresolved only if invoked",
+    "provider": "xai",
+    "reservedUsd": 0.003882,
+    "status": "ok",
+    "surface": "battery",
+    "usage": {
+     "billing": {
+      "aggregateBounded": false,
+      "derivedUsd": 0.0005,
+      "knownReserveUsd": 0.003882,
+      "pricingConfidence": "derived",
+      "releasedReservationUsd": 0.003382,
+      "settledUsd": 0.0005
+     },
+     "confidence": "derived",
+     "economicRequestId": "ID4",
+     "freshInputTokens": 100,
+     "inputTokens": 100,
+     "outputTokens": 50,
+     "provenance": {
+      "actionId": "golden:hosted-tools-permitted",
+      "createdAt": "T",
+      "id": "ID4",
+      "knownUsd": 0,
+      "model": "grok-4.7",
+      "provider": "xai",
+      "reservedUsd": 0.003882,
+      "stage": "initial",
+      "state": "reserved",
+      "unknownAuthorized": true,
+      "updatedAt": "T",
+      "wireFingerprint": "sha256:5f4e71dd5cdd916a1fc798c5c4f382a967cc68a67f81eb23e2b87e6123aab362"
+     },
+     "source": "fixture",
+     "usd": 0.0005
+    }
+   }
+  ]
+ },
+ "hosted-tools-strict": {
+  "log": [
+   {
+    "dispatched": 1,
+    "ledger": {
+     "billing": {
+      "aggregateBounded": true,
+      "derivedUsd": 0.0005,
+      "knownReserveUsd": 0.003882,
+      "pricingConfidence": "derived",
+      "releasedReservationUsd": 0.003382,
+      "reservedUsd": 0.003882,
+      "settledUsd": 0.0005
+     },
+     "inputTokens": 100,
+     "outputTokens": 50,
+     "pricingBasis": "tokens",
+     "spendClassification": "derived"
+    },
+    "receipt": {
+     "billing": {
+      "aggregateBounded": true,
+      "derivedUsd": 0.0005,
+      "knownReserveUsd": 0.003882,
+      "pricingConfidence": "derived",
+      "releasedReservationUsd": 0.003382,
+      "reservedUsd": 0.003882,
+      "settledUsd": 0.0005
+     },
+     "confidence": "derived",
+     "economicRequestId": "ID5",
+     "freshInputTokens": 100,
+     "inputTokens": 100,
+     "outputTokens": 50,
+     "provenance": {
+      "actionId": "golden:hosted-tools-strict",
+      "createdAt": "T",
+      "id": "ID5",
+      "knownUsd": 0,
+      "model": "grok-4.7",
+      "provider": "xai",
+      "reservedUsd": 0.003882,
+      "stage": "initial",
+      "state": "reserved",
+      "updatedAt": "T",
+      "wireFingerprint": "sha256:6db33c5b91f103229bc636ec9a9ba115fa4ecd168288e4ccca0a4c60a34bc2c8"
+     },
+     "source": "fixture",
+     "usd": 0.0005
+    },
+    "step": 0,
+    "wire": [
+     {
+      "input": [
+       {
+        "content": "search the web",
+        "role": "user"
+       }
+      ],
+      "max_output_tokens": 512,
+      "model": "grok-4.7"
+     }
+    ],
+    "withheld": [
+     "web_search",
+     "x_search"
+    ]
+   }
+  ],
+  "snapshot": {
+   "activeReservationUsd": 0,
+   "blockingUnresolvedCount": 0,
+   "boundedExposureUsd": 0,
+   "ceilingMode": "known-usd",
+   "remainingUsd": 1.9995,
+   "requests": [
+    {
+     "confidence": "derived",
+     "knownUsd": 0.0005,
+     "model": "grok-4.7",
+     "provider": "xai",
+     "receiptSource": "fixture",
+     "reservedUsd": 0,
+     "stage": "initial",
+     "state": "settled",
+     "usage": {
+      "billing": {
+       "aggregateBounded": true,
+       "derivedUsd": 0.0005,
+       "knownReserveUsd": 0.003882,
+       "pricingConfidence": "derived",
+       "releasedReservationUsd": 0.003382,
+       "reservedUsd": 0.003882,
+       "settledUsd": 0.0005
+      },
+      "confidence": "derived",
+      "economicRequestId": "ID5",
+      "freshInputTokens": 100,
+      "inputTokens": 100,
+      "outputTokens": 50,
+      "provenance": {},
+      "source": "fixture",
+      "usd": 0.0005
+     }
+    }
+   ],
+   "settledKnownUsd": 0.0005,
+   "unresolvedCount": 0,
+   "unresolvedEstimatedUsd": 0,
+   "unresolvedExposureUsd": 0
+  },
+  "traces": [
+   {
+    "attempt": 1,
+    "budgetCeilingUsd": 2,
+    "budgets": [
+     {
+      "ceilingUsd": 2,
+      "id": "golden-tools",
+      "reservedUsd": 0.003882
+     }
+    ],
+    "economicRequestId": "ID5",
+    "endpoint": "/xai/v1/responses",
+    "kind": "initial",
+    "model": "grok-4.7",
+    "note": "hosted tools withheld this turn (Unknown tool price under a strict ceiling): web_search, x_search",
+    "provider": "xai",
+    "reservedUsd": 0.003882,
+    "status": "ok",
+    "surface": "battery",
+    "usage": {
+     "billing": {
+      "aggregateBounded": true,
+      "derivedUsd": 0.0005,
+      "knownReserveUsd": 0.003882,
+      "pricingConfidence": "derived",
+      "releasedReservationUsd": 0.003382,
+      "reservedUsd": 0.003882,
+      "settledUsd": 0.0005
+     },
+     "confidence": "derived",
+     "economicRequestId": "ID5",
+     "freshInputTokens": 100,
+     "inputTokens": 100,
+     "outputTokens": 50,
+     "provenance": {
+      "actionId": "golden:hosted-tools-strict",
+      "createdAt": "T",
+      "id": "ID5",
+      "knownUsd": 0,
+      "model": "grok-4.7",
+      "provider": "xai",
+      "reservedUsd": 0.003882,
+      "stage": "initial",
+      "state": "reserved",
+      "updatedAt": "T",
+      "wireFingerprint": "sha256:6db33c5b91f103229bc636ec9a9ba115fa4ecd168288e4ccca0a4c60a34bc2c8"
+     },
+     "source": "fixture",
+     "usd": 0.0005
+    }
+   }
+  ]
+ },
+ "http-500-unresolved": {
+  "log": [
+   {
+    "dispatched": 1,
+    "step": 0,
+    "wire": [
+     {
+      "input": [
+       {
+        "content": "server error",
+        "role": "user"
+       }
+      ],
+      "max_output_tokens": 512,
+      "model": "gpt-6-luna"
+     }
+    ]
+   }
+  ],
+  "snapshot": {
+   "activeReservationUsd": 0,
+   "blockingUnresolvedCount": 0,
+   "boundedExposureUsd": 0.000300125,
+   "ceilingMode": "known-usd",
+   "remainingUsd": 2.999699875,
+   "requests": [
+    {
+     "confidence": "unknown",
+     "exposure": {
+      "amountUsd": 0.000300125,
+      "basis": "Usage unreported; bounded by the admitted request (real output cap × canonical rate): ≤ $0.0003",
+      "classification": "bounded",
+      "components": [
+       "provider usage"
+      ]
+     },
+     "knownUsd": 0,
+     "model": "gpt-6-luna",
+     "provider": "openai",
+     "receiptSource": "HTTP 500; billing outcome unknown — unresolved exposure retained; active reservation released",
+     "reservedUsd": 0,
+     "stage": "initial",
+     "state": "unresolved",
+     "usage": {
+      "confidence": "unknown",
+      "estimatedUsd": 0.000300125,
+      "provenance": {},
+      "source": "HTTP 500; billing outcome unknown — unresolved exposure retained; active reservation released"
+     }
+    }
+   ],
+   "settledKnownUsd": 0,
+   "unresolvedCount": 1,
+   "unresolvedEstimatedUsd": 0.000300125,
+   "unresolvedExposureUsd": 0.000300125
+  },
+  "traces": [
+   {
+    "attempt": 1,
+    "budgetCeilingUsd": 3,
+    "budgets": [
+     {
+      "ceilingUsd": 3,
+      "id": "golden-h500",
+      "reservedUsd": 0.000300125
+     }
+    ],
+    "economicRequestId": "ID6",
+    "endpoint": "/openai/v1/responses",
+    "error": "HTTP 500",
+    "kind": "initial",
+    "model": "gpt-6-luna",
+    "provider": "openai",
+    "reservedUsd": 0.000300125,
+    "status": "failed",
+    "surface": "battery",
+    "usage": {
+     "confidence": "unknown",
+     "source": "HTTP 500; billing outcome not proven"
+    }
+   }
+  ]
+ },
+ "hub-hard-known-cached": {
+  "log": [
+   {
+    "dispatched": 1,
+    "ledger": {
+     "billing": {
+      "aggregateBounded": true,
+      "derivedUsd": 0.0055,
+      "knownReserveUsd": 0.0060025,
+      "pricingConfidence": "derived",
+      "releasedReservationUsd": 0.0005025,
+      "reservedUsd": 0.0060025,
+      "settledUsd": 0.0055
+     },
+     "cachedInputTokens": 1200,
+     "inputTokens": 2000,
+     "outputTokens": 300,
+     "pricingBasis": "tokens",
+     "serviceTier": "default",
+     "spendClassification": "derived"
+    },
+    "receipt": {
+     "billing": {
+      "aggregateBounded": true,
+      "derivedUsd": 0.0055,
+      "knownReserveUsd": 0.0060025,
+      "pricingConfidence": "derived",
+      "releasedReservationUsd": 0.0005025,
+      "reservedUsd": 0.0060025,
+      "settledUsd": 0.0055
+     },
+     "cachedInputTokens": 1200,
+     "confidence": "derived",
+     "economicRequestId": "ID7",
+     "freshInputTokens": 800,
+     "inputTokens": 2000,
+     "outputTokens": 300,
+     "provenance": {
+      "actionId": "golden:hub-hard-known-cached",
+      "createdAt": "T",
+      "id": "ID7",
+      "knownUsd": 0,
+      "model": "gpt-6-sol",
+      "provider": "openai",
+      "reservedUsd": 0.0060025,
+      "stage": "planning",
+      "state": "reserved",
+      "updatedAt": "T",
+      "wireFingerprint": "sha256:6decb50756da6d8b87372a4baed46c194576661401828ad252712bc23e4ef234"
+     },
+     "serviceTier": "default",
+     "source": "fixture usage × canonical rate",
+     "usd": 0.0055
+    },
+    "step": 0,
+    "wire": [
+     {
+      "input": [
+       {
+        "content": "plan the work",
+        "role": "user"
+       }
+      ],
+      "max_output_tokens": 512,
+      "model": "gpt-6-sol"
+     }
+    ]
+   },
+   {
+    "dispatched": 0,
+    "error": {
+     "message": "LocAI cannot guarantee the $5.00 ceiling because retained provider context unbounded or unavailable. Request not sent. Allow Unknown Price Seats for this table, or pick a seat model with a known price.",
+     "name": "UnknownPricingBudgetError",
+     "refusalScope": "request"
+    },
+    "step": 1
+   }
+  ],
+  "snapshot": {
+   "activeReservationUsd": 0,
+   "blockingUnresolvedCount": 0,
+   "boundedExposureUsd": 0,
+   "ceilingMode": "known-usd",
+   "remainingUsd": 4.9945,
+   "requests": [
+    {
+     "confidence": "derived",
+     "knownUsd": 0.0055,
+     "model": "gpt-6-sol",
+     "provider": "openai",
+     "receiptSource": "fixture usage × canonical rate",
+     "reservedUsd": 0,
+     "stage": "planning",
+     "state": "settled",
+     "usage": {
+      "billing": {
+       "aggregateBounded": true,
+       "derivedUsd": 0.0055,
+       "knownReserveUsd": 0.0060025,
+       "pricingConfidence": "derived",
+       "releasedReservationUsd": 0.0005025,
+       "reservedUsd": 0.0060025,
+       "settledUsd": 0.0055
+      },
+      "cachedInputTokens": 1200,
+      "confidence": "derived",
+      "economicRequestId": "ID7",
+      "freshInputTokens": 800,
+      "inputTokens": 2000,
+      "outputTokens": 300,
+      "provenance": {},
+      "serviceTier": "default",
+      "source": "fixture usage × canonical rate",
+      "usd": 0.0055
+     }
+    }
+   ],
+   "settledKnownUsd": 0.0055,
+   "unresolvedCount": 0,
+   "unresolvedEstimatedUsd": 0,
+   "unresolvedExposureUsd": 0
+  },
+  "traces": [
+   {
+    "attempt": 1,
+    "budgetCeilingUsd": 5,
+    "budgets": [
+     {
+      "ceilingUsd": 5,
+      "id": "hub:golden-job",
+      "reservedUsd": 0.0060025
+     }
+    ],
+    "economicRequestId": "ID7",
+    "endpoint": "/openai/v1/responses",
+    "kind": "planning",
+    "model": "gpt-6-sol",
+    "provider": "openai",
+    "reservedUsd": 0.0060025,
+    "status": "ok",
+    "surface": "battery",
+    "usage": {
+     "billing": {
+      "aggregateBounded": true,
+      "derivedUsd": 0.0055,
+      "knownReserveUsd": 0.0060025,
+      "pricingConfidence": "derived",
+      "releasedReservationUsd": 0.0005025,
+      "reservedUsd": 0.0060025,
+      "settledUsd": 0.0055
+     },
+     "cachedInputTokens": 1200,
+     "confidence": "derived",
+     "economicRequestId": "ID7",
+     "freshInputTokens": 800,
+     "inputTokens": 2000,
+     "outputTokens": 300,
+     "provenance": {
+      "actionId": "golden:hub-hard-known-cached",
+      "createdAt": "T",
+      "id": "ID7",
+      "knownUsd": 0,
+      "model": "gpt-6-sol",
+      "provider": "openai",
+      "reservedUsd": 0.0060025,
+      "stage": "planning",
+      "state": "reserved",
+      "updatedAt": "T",
+      "wireFingerprint": "sha256:6decb50756da6d8b87372a4baed46c194576661401828ad252712bc23e4ef234"
+     },
+     "serviceTier": "default",
+     "source": "fixture usage × canonical rate",
+     "usd": 0.0055
+    }
+   }
+  ]
+ },
+ "hub-near-cap-refused": {
+  "log": [
+   {
+    "dispatched": 0,
+    "error": {
+     "message": "This request is estimated at $0.0060, but only $0.0000 remains under the $0.00 turn ceiling.",
+     "name": "BudgetExceededError",
+     "refusalScope": "operation"
+    },
+    "step": 0
+   }
+  ],
+  "snapshot": {
+   "activeReservationUsd": 0,
+   "blockingUnresolvedCount": 0,
+   "boundedExposureUsd": 0,
+   "ceilingMode": "known-usd",
+   "remainingUsd": 0.00001,
+   "requests": [],
+   "settledKnownUsd": 0,
+   "unresolvedCount": 0,
+   "unresolvedEstimatedUsd": 0,
+   "unresolvedExposureUsd": 0
+  },
+  "traces": []
+ },
+ "hubTasks": [
+  {
+   "m": "gpt-6-sol",
+   "p": "gpt",
+   "turn": 0.019,
+   "typed": {
+    "estimatedUsd": 0.266,
+    "kind": "exact-estimate",
+    "provenance": [
+     "exact published rate",
+     "known request quantities (prompt, files, output ceiling)"
+    ],
+    "rate": {
+     "input": 2,
+     "output": 10,
+     "source": "canonical exact rate"
+    },
+    "usage": {
+     "outputTokens": 22500,
+     "textInputTokens": 20500
+    }
+   }
+  },
+  {
+   "m": "claude-sonnet-5-5",
+   "p": "anthropic",
+   "turn": 0.019,
+   "typed": {
+    "estimatedUsd": 0.221,
+    "kind": "exact-estimate",
+    "provenance": [
+     "exact published rate",
+     "known request quantities (prompt, files, output ceiling)"
+    ],
+    "rate": {
+     "input": 2,
+     "output": 10,
+     "source": "canonical exact rate"
+    },
+    "usage": {
+     "outputTokens": 18000,
+     "textInputTokens": 20500
+    }
+   }
+  },
+  {
+   "m": "kimi-k3",
+   "p": "kimi",
+   "turn": 0.0285,
+   "typed": {
+    "estimatedUsd": 0.4665,
+    "kind": "exact-estimate",
+    "provenance": [
+     "exact published rate",
+     "known request quantities (prompt, files, output ceiling)"
+    ],
+    "rate": {
+     "input": 3,
+     "output": 15,
+     "source": "canonical exact rate"
+    },
+    "usage": {
+     "outputTokens": 27000,
+     "textInputTokens": 20500
+    }
+   }
+  },
+  {
+   "m": "glm-5.3-flash",
+   "p": "zai",
+   "turn": 0.00105,
+   "typed": {
+    "estimatedUsd": 0.007575,
+    "kind": "exact-estimate",
+    "provenance": [
+     "exact published rate",
+     "known request quantities (prompt, files, output ceiling)"
+    ],
+    "rate": {
+     "input": 0.15,
+     "output": 0.5,
+     "source": "canonical exact rate"
+    },
+    "usage": {
+     "outputTokens": 9000,
+     "textInputTokens": 20500
+    }
+   }
+  },
+  {
+   "m": "gemini-3.5-flash",
+   "p": "gemini",
+   "turn": 0.0165,
+   "typed": {
+    "estimatedUsd": 0.11175,
+    "kind": "exact-estimate",
+    "provenance": [
+     "exact published rate",
+     "known request quantities (prompt, files, output ceiling)"
+    ],
+    "rate": {
+     "input": 1.5,
+     "output": 9,
+     "source": "canonical exact rate"
+    },
+    "usage": {
+     "outputTokens": 9000,
+     "textInputTokens": 20500
+    }
+   }
+  }
+ ],
+ "ledgerProjection": [
+  {
+   "billing": {
+    "derivedUsd": 0.002,
+    "modelUsd": 0.002,
+    "pricingConfidence": "derived"
+   },
+   "cachedInputTokens": 600,
+   "inputTokens": 1000,
+   "outputTokens": 100,
+   "pricingBasis": "tokens",
+   "spendClassification": "derived"
+  },
+  {
+   "billing": {
+    "pricingConfidence": "actual",
+    "providerReportedUsd": 0.001,
+    "toolUsd": 0.0002
+   },
+   "inputTokens": 500,
+   "outputTokens": 50,
+   "pricingBasis": "tokens",
+   "spendClassification": "measured"
+  },
+  {
+   "billing": {
+    "pricingConfidence": "unknown"
+   },
+   "inputTokens": 200,
+   "pricingBasis": "unknown",
+   "spendClassification": "unknown"
+  }
+ ],
+ "network-lost-no-resend": {
+  "log": [
+   {
+    "dispatched": 1,
+    "error": {
+     "message": "fixture network lost",
+     "name": "TypeError"
+    },
+    "step": 0
+   },
+   {
+    "dispatched": 0,
+    "error": {
+     "message": "LocAI cannot guarantee the $3.00 ceiling because an earlier request to this same model has unreported billing. Request not sent. LocAI does not silently re-send after an ambiguous provider response. Other seats are unaffected; start a new explicit turn.",
+     "name": "UnknownPricingBudgetError",
+     "refusalScope": "request"
+    },
+    "step": 1
+   }
+  ],
+  "snapshot": {
+   "activeReservationUsd": 0,
+   "blockingUnresolvedCount": 0,
+   "boundedExposureUsd": 0.000299125,
+   "ceilingMode": "known-usd",
+   "remainingUsd": 2.999700875,
+   "requests": [
+    {
+     "confidence": "unknown",
+     "exposure": {
+      "amountUsd": 0.000299125,
+      "basis": "Usage unreported; bounded by the admitted request (real output cap × canonical rate): ≤ $0.0003",
+      "classification": "bounded",
+      "components": [
+       "provider usage"
+      ]
+     },
+     "knownUsd": 0,
+     "model": "gpt-6-luna",
+     "provider": "openai",
+     "receiptSource": "network outcome unknown — unresolved exposure retained; active reservation released",
+     "reservedUsd": 0,
+     "stage": "initial",
+     "state": "unresolved",
+     "usage": {
+      "confidence": "unknown",
+      "estimatedUsd": 0.000299125,
+      "provenance": {},
+      "source": "network outcome unknown — unresolved exposure retained; active reservation released"
+     }
+    }
+   ],
+   "settledKnownUsd": 0,
+   "unresolvedCount": 1,
+   "unresolvedEstimatedUsd": 0.000299125,
+   "unresolvedExposureUsd": 0.000299125
+  },
+  "traces": [
+   {
+    "attempt": 1,
+    "budgetCeilingUsd": 3,
+    "budgets": [
+     {
+      "ceilingUsd": 3,
+      "id": "hub:golden-net",
+      "reservedUsd": 0.000299125
+     }
+    ],
+    "economicRequestId": "ID8",
+    "endpoint": "/openai/v1/responses",
+    "error": "fixture network lost",
+    "kind": "initial",
+    "model": "gpt-6-luna",
+    "provider": "openai",
+    "reservedUsd": 0.000299125,
+    "status": "unknown",
+    "surface": "battery",
+    "usage": {
+     "confidence": "unknown",
+     "source": "network outcome unknown"
+    }
+   }
+  ]
+ },
+ "rates": [
+  {
+   "m": "claude-opus-5-5",
+   "mode": {},
+   "r": {
+    "ok": true,
+    "rates": {
+     "cacheWrite": 5,
+     "cacheWrite1h": 8,
+     "cachedInput": 0.2,
+     "input": 4,
+     "mode": "standard",
+     "output": 20,
+     "tier": "standard"
+    }
+   }
+  },
+  {
+   "m": "claude-opus-5-5",
+   "mode": {
+    "batch": true
+   },
+   "r": {
+    "ok": true,
+    "rates": {
+     "input": 2,
+     "mode": "batch",
+     "output": 10,
+     "tier": "standard"
+    }
+   }
+  },
+  {
+   "m": "claude-opus-5-5",
+   "mode": {
+    "flex": true
+   },
+   "r": {
+    "ok": false,
+    "reason": "Flex or its requested combination is not documented for Claude Opus 5.5."
+   }
+  },
+  {
+   "m": "claude-opus-5-5",
+   "mode": {
+    "fast": true
+   },
+   "r": {
+    "ok": true,
+    "rates": {
+     "cacheWrite": 10,
+     "cacheWrite1h": 16,
+     "cachedInput": 0.4,
+     "input": 8,
+     "mode": "fast",
+     "output": 40,
+     "tier": "standard"
+    }
+   }
+  },
+  {
+   "m": "claude-opus-5-5",
+   "mode": {
+    "batch": true,
+    "fast": true
+   },
+   "r": {
+    "ok": false,
+    "reason": "Fast Mode + Batch is not documented for Claude Opus 5.5; LocAI does not infer a rate."
+   }
+  },
+  {
+   "m": "claude-sonnet-5-5",
+   "mode": {},
+   "r": {
+    "ok": true,
+    "rates": {
+     "cacheWrite": 2.5,
+     "cacheWrite1h": 4,
+     "cachedInput": 0.2,
+     "input": 2,
+     "mode": "standard",
+     "output": 10,
+     "tier": "standard"
+    }
+   }
+  },
+  {
+   "m": "claude-sonnet-5-5",
+   "mode": {
+    "batch": true
+   },
+   "r": {
+    "ok": true,
+    "rates": {
+     "input": 1,
+     "mode": "batch",
+     "output": 5,
+     "tier": "standard"
+    }
+   }
+  },
+  {
+   "m": "claude-sonnet-5-5",
+   "mode": {
+    "flex": true
+   },
+   "r": {
+    "ok": false,
+    "reason": "Flex or its requested combination is not documented for Claude Sonnet 5.5."
+   }
+  },
+  {
+   "m": "claude-sonnet-5-5",
+   "mode": {
+    "fast": true
+   },
+   "r": {
+    "ok": false,
+    "reason": "Fast Mode is unknown for Claude Sonnet 5.5: Fast Mode is not documented for Sonnet 5.5 in the sources reviewed."
+   }
+  },
+  {
+   "m": "claude-sonnet-5-5",
+   "mode": {
+    "batch": true,
+    "fast": true
+   },
+   "r": {
+    "ok": false,
+    "reason": "Fast Mode + Batch is not documented for Claude Sonnet 5.5; LocAI does not infer a rate."
+   }
+  },
+  {
+   "m": "gpt-6.1-sol",
+   "mode": {},
+   "r": {
+    "ok": true,
+    "rates": {
+     "cacheWrite": 2.5,
+     "cachedInput": 0.1,
+     "input": 2,
+     "mode": "standard",
+     "output": 10,
+     "tier": "standard"
+    }
+   }
+  },
+  {
+   "m": "gpt-6.1-sol",
+   "mode": {
+    "batch": true
+   },
+   "r": {
+    "ok": true,
+    "rates": {
+     "cacheWrite": 1.25,
+     "cachedInput": 0.05,
+     "input": 1,
+     "mode": "batch",
+     "output": 5,
+     "tier": "standard"
+    }
+   }
+  },
+  {
+   "m": "gpt-6.1-sol",
+   "mode": {
+    "flex": true
+   },
+   "r": {
+    "ok": true,
+    "rates": {
+     "cacheWrite": 1.25,
+     "cachedInput": 0.05,
+     "input": 1,
+     "mode": "flex",
+     "output": 5,
+     "tier": "standard"
+    }
+   }
+  },
+  {
+   "m": "gpt-6.1-sol",
+   "mode": {
+    "fast": true
+   },
+   "r": {
+    "ok": true,
+    "rates": {
+     "cacheWrite": 5,
+     "cachedInput": 0.2,
+     "input": 4,
+     "mode": "fast",
+     "output": 20,
+     "tier": "standard"
+    }
+   }
+  },
+  {
+   "m": "gpt-6.1-sol",
+   "mode": {
+    "batch": true,
+    "fast": true
+   },
+   "r": {
+    "ok": false,
+    "reason": "Fast Mode + Batch is not documented for GPT-6.1 Sol; LocAI does not infer a rate."
+   }
+  },
+  {
+   "m": "gpt-6-sol",
+   "mode": {},
+   "r": {
+    "ok": true,
+    "rates": {
+     "cacheWrite": 2.5,
+     "cachedInput": 0.2,
+     "input": 2,
+     "mode": "standard",
+     "output": 10,
+     "tier": "standard"
+    }
+   }
+  },
+  {
+   "m": "gpt-6-sol",
+   "mode": {
+    "batch": true
+   },
+   "r": {
+    "ok": true,
+    "rates": {
+     "cacheWrite": 1.25,
+     "cachedInput": 0.1,
+     "input": 1,
+     "mode": "batch",
+     "output": 5,
+     "tier": "standard"
+    }
+   }
+  },
+  {
+   "m": "gpt-6-sol",
+   "mode": {
+    "flex": true
+   },
+   "r": {
+    "ok": true,
+    "rates": {
+     "cacheWrite": 1.25,
+     "cachedInput": 0.1,
+     "input": 1,
+     "mode": "flex",
+     "output": 5,
+     "tier": "standard"
+    }
+   }
+  },
+  {
+   "m": "gpt-6-sol",
+   "mode": {
+    "fast": true
+   },
+   "r": {
+    "ok": true,
+    "rates": {
+     "cacheWrite": 5,
+     "cachedInput": 0.4,
+     "input": 4,
+     "mode": "fast",
+     "output": 20,
+     "tier": "standard"
+    }
+   }
+  },
+  {
+   "m": "gpt-6-sol",
+   "mode": {
+    "batch": true,
+    "fast": true
+   },
+   "r": {
+    "ok": false,
+    "reason": "Fast Mode + Batch is not documented for GPT-6 Sol; LocAI does not infer a rate."
+   }
+  },
+  {
+   "m": "gpt-6-luna",
+   "mode": {},
+   "r": {
+    "ok": true,
+    "rates": {
+     "cacheWrite": 0.125,
+     "cachedInput": 0.01,
+     "input": 0.1,
+     "mode": "standard",
+     "output": 0.5,
+     "tier": "standard"
+    }
+   }
+  },
+  {
+   "m": "gpt-6-luna",
+   "mode": {
+    "batch": true
+   },
+   "r": {
+    "ok": true,
+    "rates": {
+     "cacheWrite": 0.0625,
+     "cachedInput": 0.005,
+     "input": 0.05,
+     "mode": "batch",
+     "output": 0.25,
+     "tier": "standard"
+    }
+   }
+  },
+  {
+   "m": "gpt-6-luna",
+   "mode": {
+    "flex": true
+   },
+   "r": {
+    "ok": true,
+    "rates": {
+     "cacheWrite": 0.0625,
+     "cachedInput": 0.005,
+     "input": 0.05,
+     "mode": "flex",
+     "output": 0.25,
+     "tier": "standard"
+    }
+   }
+  },
+  {
+   "m": "gpt-6-luna",
+   "mode": {
+    "fast": true
+   },
+   "r": {
+    "ok": true,
+    "rates": {
+     "cacheWrite": 0.25,
+     "cachedInput": 0.02,
+     "input": 0.2,
+     "mode": "fast",
+     "output": 1,
+     "tier": "standard"
+    }
+   }
+  },
+  {
+   "m": "gpt-6-luna",
+   "mode": {
+    "batch": true,
+    "fast": true
+   },
+   "r": {
+    "ok": false,
+    "reason": "Fast Mode + Batch is not documented for GPT-6 Luna; LocAI does not infer a rate."
+   }
+  },
+  {
+   "m": "grok-4.7",
+   "mode": {},
+   "r": {
+    "ok": true,
+    "rates": {
+     "cachedInput": 0.5,
+     "input": 2,
+     "mode": "standard",
+     "output": 6,
+     "tier": "standard"
+    }
+   }
+  },
+  {
+   "m": "grok-4.7",
+   "mode": {
+    "batch": true
+   },
+   "r": {
+    "ok": false,
+    "reason": "Batch is unknown for Grok 4.7: xAI publishes no batch rate for Grok 4.7."
+   }
+  },
+  {
+   "m": "grok-4.7",
+   "mode": {
+    "flex": true
+   },
+   "r": {
+    "ok": false,
+    "reason": "Flex or its requested combination is not documented for Grok 4.7."
+   }
+  },
+  {
+   "m": "grok-4.7",
+   "mode": {
+    "fast": true
+   },
+   "r": {
+    "ok": false,
+    "reason": "Fast Mode is unsupported for Grok 4.7: Grok 4.7 Fast is documented for Cursor and Grok Build only, not as a public API model."
+   }
+  },
+  {
+   "m": "grok-4.7",
+   "mode": {
+    "batch": true,
+    "fast": true
+   },
+   "r": {
+    "ok": false,
+    "reason": "Fast Mode + Batch is unsupported for Grok 4.7; LocAI does not infer a rate."
+   }
+  }
+ ],
+ "roundtable": {
+  "basis": "likely ≈ text characters ÷ 4; hard bound = UTF-8 bytes of the whole serialized request (all messages, system, tool/function schemas; ≤ 1 token per byte) + overhead",
+  "hostedToolSeats": 0,
+  "knownSeats": 4,
+  "knownUsd": 0.05139355,
+  "likelyUsd": 0.0415051,
+  "seats": [
+   {
+    "hostedTools": [],
+    "knownUsd": 0.016194,
+    "likelyUsd": 0.013428,
+    "model": "gpt-6-sol",
+    "price": "known",
+    "pricedServiceTools": [],
+    "speaker": "gpt"
+   },
+   {
+    "hostedTools": [],
+    "knownUsd": 0.016194,
+    "likelyUsd": 0.013428,
+    "model": "claude-sonnet-5-5",
+    "price": "known",
+    "pricedServiceTools": [],
+    "speaker": "anthropic"
+   },
+   {
+    "hostedTools": [],
+    "knownUsd": 0.018291,
+    "likelyUsd": 0.014142,
+    "model": "kimi-k3",
+    "price": "known",
+    "pricedServiceTools": [],
+    "speaker": "kimi"
+   },
+   {
+    "hostedTools": [],
+    "knownUsd": 0.00071455,
+    "likelyUsd": 0.0005071,
+    "model": "glm-5.3-flash",
+    "price": "known",
+    "pricedServiceTools": [],
+    "speaker": "zai"
+   }
+  ],
+  "unknownSeats": []
+ },
+ "roundtable-advisory-crossed": {
+  "log": [
+   {
+    "dispatched": 1,
+    "ledger": {
+     "billing": {
+      "aggregateBounded": true,
+      "knownReserveUsd": 0.005958,
+      "pricingConfidence": "actual",
+      "providerReportedUsd": 0.01,
+      "releasedReservationUsd": 0,
+      "reservedUsd": 0.005958,
+      "settledUsd": 0.01
+     },
+     "pricingBasis": "tokens",
+     "spendClassification": "measured"
+    },
+    "receipt": {
+     "billing": {
+      "aggregateBounded": true,
+      "knownReserveUsd": 0.005958,
+      "pricingConfidence": "actual",
+      "providerReportedUsd": 0.01,
+      "releasedReservationUsd": 0,
+      "reservedUsd": 0.005958,
+      "settledUsd": 0.01
+     },
+     "confidence": "actual",
+     "economicRequestId": "ID9",
+     "freshInputTokens": 0,
+     "provenance": {
+      "actionId": "golden:roundtable-advisory-crossed",
+      "createdAt": "T",
+      "id": "ID9",
+      "knownUsd": 0,
+      "model": "kimi-k3",
+      "provider": "kimi",
+      "reservedUsd": 0.005958,
+      "stage": "initial",
+      "state": "reserved",
+      "updatedAt": "T",
+      "wireFingerprint": "sha256:276ae011185baca397f89f8783765bda6652223b1ba006145aabc61a1b207dd5"
+     },
+     "source": "provider",
+     "usd": 0.01
+    },
+    "step": 0,
+    "wire": [
+     {
+      "max_completion_tokens": 256,
+      "messages": [
+       {
+        "content": "seat one",
+        "role": "user"
+       }
+      ],
+      "model": "kimi-k3"
+     }
+    ]
+   },
+   {
+    "dispatched": 1,
+    "ledger": {
+     "billing": {
+      "aggregateBounded": true,
+      "knownReserveUsd": 0.00606,
+      "pricingConfidence": "actual",
+      "providerReportedUsd": 0.01,
+      "releasedReservationUsd": 0,
+      "reservedUsd": 0.00606,
+      "settledUsd": 0.01
+     },
+     "pricingBasis": "tokens",
+     "spendClassification": "measured"
+    },
+    "receipt": {
+     "billing": {
+      "aggregateBounded": true,
+      "knownReserveUsd": 0.00606,
+      "pricingConfidence": "actual",
+      "providerReportedUsd": 0.01,
+      "releasedReservationUsd": 0,
+      "reservedUsd": 0.00606,
+      "settledUsd": 0.01
+     },
+     "confidence": "actual",
+     "economicRequestId": "ID10",
+     "freshInputTokens": 0,
+     "provenance": {
+      "actionId": "golden:roundtable-advisory-crossed",
+      "createdAt": "T",
+      "id": "ID10",
+      "knownUsd": 0,
+      "model": "kimi-k3",
+      "provider": "kimi",
+      "reservedUsd": 0.00606,
+      "stage": "initial",
+      "state": "reserved",
+      "updatedAt": "T",
+      "wireFingerprint": "sha256:84e3c20666c8496b6a8d5433d58d8cc536af0f74c3c6649d1b65a56e352910e0"
+     },
+     "source": "provider",
+     "usd": 0.01
+    },
+    "step": 1,
+    "wire": [
+     {
+      "max_completion_tokens": 256,
+      "messages": [
+       {
+        "content": "seat one again, different",
+        "role": "user"
+       }
+      ],
+      "model": "kimi-k3"
+     }
+    ]
+   }
+  ],
+  "snapshot": {
+   "activeReservationUsd": 0,
+   "blockingUnresolvedCount": 0,
+   "boundedExposureUsd": 0,
+   "ceilingMode": "known-usd",
+   "remainingUsd": 0,
+   "requests": [
+    {
+     "confidence": "actual",
+     "knownUsd": 0.01,
+     "model": "kimi-k3",
+     "provider": "kimi",
+     "receiptSource": "provider",
+     "reservedUsd": 0,
+     "stage": "initial",
+     "state": "settled",
+     "usage": {
+      "billing": {
+       "aggregateBounded": true,
+       "knownReserveUsd": 0.005958,
+       "pricingConfidence": "actual",
+       "providerReportedUsd": 0.01,
+       "releasedReservationUsd": 0,
+       "reservedUsd": 0.005958,
+       "settledUsd": 0.01
+      },
+      "confidence": "actual",
+      "economicRequestId": "ID9",
+      "freshInputTokens": 0,
+      "provenance": {},
+      "source": "provider",
+      "usd": 0.01
+     }
+    },
+    {
+     "confidence": "actual",
+     "knownUsd": 0.01,
+     "model": "kimi-k3",
+     "provider": "kimi",
+     "receiptSource": "provider",
+     "reservedUsd": 0,
+     "stage": "initial",
+     "state": "settled",
+     "usage": {
+      "billing": {
+       "aggregateBounded": true,
+       "knownReserveUsd": 0.00606,
+       "pricingConfidence": "actual",
+       "providerReportedUsd": 0.01,
+       "releasedReservationUsd": 0,
+       "reservedUsd": 0.00606,
+       "settledUsd": 0.01
+      },
+      "confidence": "actual",
+      "economicRequestId": "ID10",
+      "freshInputTokens": 0,
+      "provenance": {},
+      "source": "provider",
+      "usd": 0.01
+     }
+    }
+   ],
+   "settledKnownUsd": 0.02,
+   "unresolvedCount": 0,
+   "unresolvedEstimatedUsd": 0,
+   "unresolvedExposureUsd": 0
+  },
+  "traces": [
+   {
+    "attempt": 1,
+    "budgetCeilingUsd": 0.000001,
+    "budgets": [
+     {
+      "ceilingUsd": 0.000001,
+      "id": "golden-rt-adv",
+      "reservedUsd": 0.005958
+     }
+    ],
+    "economicRequestId": "ID9",
+    "endpoint": "/kimi/v1/chat/completions",
+    "kind": "initial",
+    "model": "kimi-k3",
+    "provider": "kimi",
+    "reservedUsd": 0.005958,
+    "status": "ok",
+    "surface": "roundtable",
+    "usage": {
+     "billing": {
+      "aggregateBounded": true,
+      "knownReserveUsd": 0.005958,
+      "pricingConfidence": "actual",
+      "providerReportedUsd": 0.01,
+      "releasedReservationUsd": 0,
+      "reservedUsd": 0.005958,
+      "settledUsd": 0.01
+     },
+     "confidence": "actual",
+     "economicRequestId": "ID9",
+     "freshInputTokens": 0,
+     "provenance": {
+      "actionId": "golden:roundtable-advisory-crossed",
+      "createdAt": "T",
+      "id": "ID9",
+      "knownUsd": 0,
+      "model": "kimi-k3",
+      "provider": "kimi",
+      "reservedUsd": 0.005958,
+      "stage": "initial",
+      "state": "reserved",
+      "updatedAt": "T",
+      "wireFingerprint": "sha256:276ae011185baca397f89f8783765bda6652223b1ba006145aabc61a1b207dd5"
+     },
+     "source": "provider",
+     "usd": 0.01
+    }
+   },
+   {
+    "attempt": 2,
+    "budgetCeilingUsd": 0.000001,
+    "budgets": [
+     {
+      "ceilingUsd": 0.000001,
+      "id": "golden-rt-adv",
+      "reservedUsd": 0.00606
+     }
+    ],
+    "economicRequestId": "ID10",
+    "endpoint": "/kimi/v1/chat/completions",
+    "kind": "initial",
+    "model": "kimi-k3",
+    "provider": "kimi",
+    "reservedUsd": 0.00606,
+    "status": "ok",
+    "surface": "roundtable",
+    "usage": {
+     "billing": {
+      "aggregateBounded": true,
+      "knownReserveUsd": 0.00606,
+      "pricingConfidence": "actual",
+      "providerReportedUsd": 0.01,
+      "releasedReservationUsd": 0,
+      "reservedUsd": 0.00606,
+      "settledUsd": 0.01
+     },
+     "confidence": "actual",
+     "economicRequestId": "ID10",
+     "freshInputTokens": 0,
+     "provenance": {
+      "actionId": "golden:roundtable-advisory-crossed",
+      "createdAt": "T",
+      "id": "ID10",
+      "knownUsd": 0,
+      "model": "kimi-k3",
+      "provider": "kimi",
+      "reservedUsd": 0.00606,
+      "stage": "initial",
+      "state": "reserved",
+      "updatedAt": "T",
+      "wireFingerprint": "sha256:84e3c20666c8496b6a8d5433d58d8cc536af0f74c3c6649d1b65a56e352910e0"
+     },
+     "source": "provider",
+     "usd": 0.01
+    }
+   }
+  ]
+ },
+ "roundtable-hard-unknown-seat": {
+  "log": [
+   {
+    "dispatched": 0,
+    "error": {
+     "message": "LocAI cannot guarantee the $1.00 ceiling because zai does not document a finite maximum for this wire, including reasoning and any hosted services. Request not sent. Hard Stop only sends requests it can bound. Switch this operation to Advisory to include it, or choose a model whose cap is documented.",
+     "name": "UnknownPricingBudgetError",
+     "refusalScope": "request"
+    },
+    "step": 0
+   },
+   {
+    "dispatched": 1,
+    "ledger": {
+     "billing": {
+      "aggregateBounded": true,
+      "knownReserveUsd": 0.00603,
+      "pricingConfidence": "actual",
+      "providerReportedUsd": 0.002,
+      "releasedReservationUsd": 0.00403,
+      "reservedUsd": 0.00603,
+      "settledUsd": 0.002
+     },
+     "pricingBasis": "tokens",
+     "spendClassification": "measured"
+    },
+    "receipt": {
+     "billing": {
+      "aggregateBounded": true,
+      "knownReserveUsd": 0.00603,
+      "pricingConfidence": "actual",
+      "providerReportedUsd": 0.002,
+      "releasedReservationUsd": 0.00403,
+      "reservedUsd": 0.00603,
+      "settledUsd": 0.002
+     },
+     "confidence": "actual",
+     "economicRequestId": "ID11",
+     "freshInputTokens": 0,
+     "provenance": {
+      "actionId": "golden:roundtable-hard-unknown-seat:kimi",
+      "createdAt": "T",
+      "id": "ID11",
+      "knownUsd": 0,
+      "model": "kimi-k3",
+      "provider": "kimi",
+      "reservedUsd": 0.00603,
+      "stage": "initial",
+      "state": "reserved",
+      "updatedAt": "T",
+      "wireFingerprint": "sha256:59357ef49ed6eb616b13cf91b7196cebf0af7e7d89626ee31789aad8ecf5ad5d"
+     },
+     "source": "provider",
+     "usd": 0.002
+    },
+    "step": 1,
+    "wire": [
+     {
+      "max_completion_tokens": 256,
+      "messages": [
+       {
+        "content": "other seat continues",
+        "role": "user"
+       }
+      ],
+      "model": "kimi-k3"
+     }
+    ]
+   }
+  ],
+  "snapshot": {
+   "activeReservationUsd": 0,
+   "blockingUnresolvedCount": 0,
+   "boundedExposureUsd": 0,
+   "ceilingMode": "known-usd",
+   "remainingUsd": 0.998,
+   "requests": [
+    {
+     "confidence": "actual",
+     "knownUsd": 0.002,
+     "model": "kimi-k3",
+     "provider": "kimi",
+     "receiptSource": "provider",
+     "reservedUsd": 0,
+     "stage": "initial",
+     "state": "settled",
+     "usage": {
+      "billing": {
+       "aggregateBounded": true,
+       "knownReserveUsd": 0.00603,
+       "pricingConfidence": "actual",
+       "providerReportedUsd": 0.002,
+       "releasedReservationUsd": 0.00403,
+       "reservedUsd": 0.00603,
+       "settledUsd": 0.002
+      },
+      "confidence": "actual",
+      "economicRequestId": "ID11",
+      "freshInputTokens": 0,
+      "provenance": {},
+      "source": "provider",
+      "usd": 0.002
+     }
+    }
+   ],
+   "settledKnownUsd": 0.002,
+   "unresolvedCount": 0,
+   "unresolvedEstimatedUsd": 0,
+   "unresolvedExposureUsd": 0
+  },
+  "traces": [
+   {
+    "attempt": 2,
+    "budgetCeilingUsd": 1,
+    "budgets": [
+     {
+      "ceilingUsd": 1,
+      "id": "golden-rt-hard",
+      "reservedUsd": 0.00603
+     }
+    ],
+    "economicRequestId": "ID11",
+    "endpoint": "/kimi/v1/chat/completions",
+    "kind": "initial",
+    "model": "kimi-k3",
+    "provider": "kimi",
+    "reservedUsd": 0.00603,
+    "status": "ok",
+    "surface": "roundtable",
+    "usage": {
+     "billing": {
+      "aggregateBounded": true,
+      "knownReserveUsd": 0.00603,
+      "pricingConfidence": "actual",
+      "providerReportedUsd": 0.002,
+      "releasedReservationUsd": 0.00403,
+      "reservedUsd": 0.00603,
+      "settledUsd": 0.002
+     },
+     "confidence": "actual",
+     "economicRequestId": "ID11",
+     "freshInputTokens": 0,
+     "provenance": {
+      "actionId": "golden:roundtable-hard-unknown-seat:kimi",
+      "createdAt": "T",
+      "id": "ID11",
+      "knownUsd": 0,
+      "model": "kimi-k3",
+      "provider": "kimi",
+      "reservedUsd": 0.00603,
+      "stage": "initial",
+      "state": "reserved",
+      "updatedAt": "T",
+      "wireFingerprint": "sha256:59357ef49ed6eb616b13cf91b7196cebf0af7e7d89626ee31789aad8ecf5ad5d"
+     },
+     "source": "provider",
+     "usd": 0.002
+    }
+   }
+  ]
+ }
+}
