@@ -3,8 +3,8 @@
 // endpoint and the children it would send. Eligibility, authorization, admission and settlement all live in
 // `batchLifecycle` (one subsystem); this component only renders the determination and collects explicit consent.
 // It never runs anything by itself and never replaces the surface's standard Run action.
-import { useEffect, useState } from 'react';
-import { batchEligibility, cancelBatch, createBatch, listBatches, reconcileAckUnknown, refreshBatch, type BatchAuthorization, type BatchLineage, type BatchProvider, type BatchRecord, type BatchDeps } from '../utils/batchLifecycle';
+import { useEffect, useRef, useState } from 'react';
+import { subscribeBatches, recoverBatchesAfterReload, batchEligibility, cancelBatch, createBatch, listBatches, reconcileAckUnknown, refreshBatch, type BatchAuthorization, type BatchLineage, type BatchProvider, type BatchRecord, type BatchDeps } from '../utils/batchLifecycle';
 import { laneFor, strategyFor } from '../utils/executionEconomics';
 import { exactRates, canonicalTextRates } from '../utils/exactPricing';
 import { fmtUsd } from '../utils/hubCost';
@@ -21,6 +21,10 @@ export interface BatchOfferProps {
 }
 
 export function BatchOffer(p: BatchOfferProps) {
+  const submitting = useRef(false);
+  const [error, setError] = useState('');
+  const identity = JSON.stringify([p.provider, p.model, p.endpoint, p.children, p.interactive, p.toolDependent, p.deps?.budget, p.deps?.apiKey]);
+  const [authorizedIdentity, setAuthorizedIdentity] = useState('');
   const [consent, setConsent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<BatchRecord | null>(null);
@@ -40,20 +44,22 @@ export function BatchOffer(p: BatchOfferProps) {
       {e?.eligible && (
         <div className="batch-offer-row">
           <span data-batch-quote>Later via provider Batch: ~{ratio != null ? `${Math.round(ratio * 100)}%` : '?'} of standard token rates (derived from the published rate; delivery up to 24 h). Budget reserves the full standard bound{e.standardBoundUsd != null ? ` (${fmtUsd(e.standardBoundUsd)})` : ''}.</span>
-          <label className="batch-consent"><input type="checkbox" checked={consent} onChange={ev => setConsent(ev.target.checked)} data-batch-consent />
+          <label className="batch-consent"><input type="checkbox" checked={consent && authorizedIdentity === identity} onChange={ev => (setConsent(ev.target.checked), setAuthorizedIdentity(identity))} data-batch-consent />
             I authorize this one batch: up to 24 h delivery, these {p.children.length} request(s) sent to {p.provider}, and no automatic standard re-send if the provider's answer is ambiguous.</label>
-          <button type="button" className="btn btn-ghost btn-sm" data-batch-submit disabled={!eligible || !consent || busy}
+          <button type="button" className="btn btn-ghost btn-sm" data-batch-submit disabled={!eligible || !consent || authorizedIdentity !== identity || busy || !!result}
             onClick={async () => {
-              setBusy(true);
+              if (submitting.current || result || !eligible || !consent || authorizedIdentity !== identity) return;
+              submitting.current = true; setBusy(true); setError('');
               try {
                 const authorization: BatchAuthorization = { ownerAuthorizedAt: Date.now(), deliveryWindow: '24h', egress: `${p.children.length} request(s) to ${p.provider} (${p.model})`, fallback: 'none-after-submission' };
-                const r = await createBatch({ provider: p.provider as BatchProvider, model: p.model, endpoint: p.endpoint as BatchRecord['endpoint'], surface: p.surface, authorization, children: p.children, interactive: p.interactive }, { apiKey: p.deps!.apiKey, budget: p.deps!.budget });
+                const r = await createBatch({ provider: p.provider as BatchProvider, model: p.model, endpoint: p.endpoint as BatchRecord['endpoint'], surface: p.surface, authorization, children: p.children, interactive: p.interactive, toolDependent: p.toolDependent }, { apiKey: p.deps!.apiKey, budget: p.deps!.budget });
                 setResult(r); p.onSubmitted?.(r);
-              } finally { setBusy(false); }
+              } catch (e) { setError(String((e as Error).message ?? e)); } finally { submitting.current = false; setBusy(false); }
             }}>Queue as provider Batch</button>
           {!p.deps?.apiKey && <span className="hub-fine">Connect {p.provider} to queue.</span>}
         </div>
       )}
+      {error && <p role="alert">{error}</p>}
       {result && <div className="hub-fine" data-batch-result={result.state}>Batch {result.id}: {result.state}{result.events.at(-1) ? ` — ${result.events.at(-1)!.note}` : ''}</div>}
     </div>
   );
@@ -63,24 +69,26 @@ export function BatchOffer(p: BatchOfferProps) {
 export function ProviderBatchesPanel({ apiKeys }: { apiKeys?: Partial<Record<BatchProvider, string>> }) {
   const [rows, setRows] = useState<BatchRecord[]>([]);
   const reload = () => { void listBatches().then(setRows).catch(() => setRows([])); };
-  useEffect(reload, []);
+  useEffect(() => { void recoverBatchesAfterReload().then(reload); return subscribeBatches(reload); }, []);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
   if (!rows.length) return null;
-  const act = async (fn: () => Promise<unknown>) => { await fn(); reload(); };
+  const act = async (fn: () => Promise<unknown>) => { if (busy) return; setBusy(true); setError(''); try { await fn(); reload(); } catch (e) { setError(String((e as Error).message ?? e)); } finally { setBusy(false); } };
   return (
     <section className="ledger-panel batch-panel" data-provider-batches aria-label="Provider batches">
-      <div className="hub-kicker">Provider batches</div>
+      <div className="hub-kicker">Provider batches</div>{error && <p role="alert">{error}</p>}
       <table className="hub-table"><thead><tr><th>batch</th><th>surface</th><th>model</th><th>state</th><th>children</th><th>settled</th><th /></tr></thead>
         <tbody>{rows.map(r => {
           const key = apiKeys?.[r.provider] ?? '';
           return <tr key={r.id} data-batch-row={r.id} data-batch-state={r.state}>
             <td className="hub-ell" title={r.providerBatchId ?? 'no provider id'}>{r.id}</td><td>{r.surface}</td><td>{r.provider} {r.model}</td>
             <td title={r.events.at(-1)?.note}>{r.state}{r.ownerAction ? ' · action needed' : ''}</td>
-            <td>{r.children.filter(c => c.state === 'succeeded').length}/{r.children.length}</td>
+            <td>{r.children.filter(c => c.state === 'succeeded').length}/{r.children.length}<details><summary>Results</summary>{r.children.map(c => <div key={c.customId} data-batch-child={c.customId}><strong>{c.lineage.actionId} · {c.state}</strong>{c.outputText && <pre style={{whiteSpace:'pre-wrap',maxHeight:320,overflow:'auto'}}>{c.outputText}</pre>}{c.error && <p>{c.error}</p>}</div>)}</details></td>
             <td>{r.settlement ? `${fmtUsd(r.settlement.knownUsd)} ${r.settlement.confidence === 'derived' ? 'derived' : 'known · partly unknown'}` : '—'}</td>
             <td>
-              {['accepted', 'running', 'cancelling'].includes(r.state) && key && <button type="button" className="hub-linkbtn" onClick={() => act(() => refreshBatch(r.id, { apiKey: key }))}>Refresh</button>}
-              {['accepted', 'running'].includes(r.state) && key && <button type="button" className="hub-linkbtn" onClick={() => act(() => cancelBatch(r.id, { apiKey: key }))}>Cancel</button>}
-              {r.state === 'ack-unknown' && key && <button type="button" className="hub-linkbtn" onClick={() => act(() => reconcileAckUnknown(r.id, { apiKey: key }))}>Reconcile</button>}
+              {['accepted', 'running', 'cancelling'].includes(r.state) && key && <button type="button" className="hub-linkbtn" disabled={busy} onClick={() => act(() => refreshBatch(r.id, { apiKey: key }))}>Refresh</button>}
+              {['accepted', 'running'].includes(r.state) && key && <button type="button" className="hub-linkbtn" disabled={busy} onClick={() => act(() => cancelBatch(r.id, { apiKey: key }))}>Cancel</button>}
+              {r.state === 'ack-unknown' && key && <button type="button" className="hub-linkbtn" disabled={busy} onClick={() => act(() => reconcileAckUnknown(r.id, { apiKey: key }))}>Reconcile</button>}
             </td>
           </tr>;
         })}</tbody></table>

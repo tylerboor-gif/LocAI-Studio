@@ -43,6 +43,7 @@ export interface BatchLineage { actionId: string; parentId?: string; jobId?: str
 export interface BatchChild {
   customId: string; lineage: BatchLineage; body: Record<string, unknown>;
   standardBoundUsd: number | null;
+  outputText?: string;
   state: BatchChildState; usage?: UsageReceipt; error?: string; settledAt?: number;
 }
 export interface BatchRecord {
@@ -63,7 +64,9 @@ type BatchBudget = BudgetRef | BudgetRef[];
 
 const KEY = (id: string) => `batch:${id}`;
 const nowOf = (d?: BatchDeps) => (d?.now ?? Date.now)();
-async function save(r: BatchRecord, d?: BatchDeps): Promise<BatchRecord> { r.updatedAt = nowOf(d); await idbPut(KEY(r.id), JSON.stringify(r)); return r; }
+const listeners = new Set<() => void>();
+export function subscribeBatches(fn: () => void) { listeners.add(fn); return () => { listeners.delete(fn); }; }
+async function save(r: BatchRecord, d?: BatchDeps): Promise<BatchRecord> { r.updatedAt = nowOf(d); await idbPut(KEY(r.id), JSON.stringify(r)); listeners.forEach(fn => fn()); return r; }
 export async function loadBatch(id: string): Promise<BatchRecord | null> { const v = await idbGet(KEY(id)); return typeof v === 'string' && v ? JSON.parse(v) as BatchRecord : null; }
 export async function listBatches(): Promise<BatchRecord[]> { const keys = await idbKeys('batch:'); const out: BatchRecord[] = []; for (const k of keys) { const v = await idbGet(k); if (typeof v === 'string' && v) out.push(JSON.parse(v)); } return out.sort((a, b) => a.createdAt - b.createdAt); }
 const event = (r: BatchRecord, state: BatchState, note: string, d?: BatchDeps) => { r.state = state; r.events.push({ at: nowOf(d), state, note }); };
@@ -78,6 +81,8 @@ export function batchEligibility(input: { provider: BatchProvider; model: string
   const bounds = input.children.map(c => { const a = textAdmissionEnvelope(input.provider, input.model, c.body); return a.kind === 'unknown-base' ? null : a.potentialHostedTools.length ? null : a.baseUsd; });
   const standardBoundUsd = bounds.some(b => b == null) ? null : bounds.reduce((n, b) => n! + b!, 0)!;
   const base = { laneStatus: s.status, standardBoundUsd };
+  if ((input.provider === 'anthropic') !== (input.endpoint === '/v1/messages')) return { ...base, eligible: false, reason: 'Provider and endpoint do not match.' };
+  if (input.children.some(c => c.body.stream === true)) return { ...base, eligible: false, reason: 'Streaming requests cannot be batched.' };
   if (input.interactive) return { ...base, eligible: false, reason: 'Interactive work is never queued to Batch.' };
   if (input.toolDependent) return { ...base, eligible: false, reason: 'Tool-dependent continuations need their results now; Batch cannot run them honestly.' };
   if (!input.children.length) return { ...base, eligible: false, reason: 'No requests.' };
@@ -92,10 +97,10 @@ export function batchEligibility(input: { provider: BatchProvider; model: string
 const openaiHeaders = (key: string, json = true): Record<string, string> => ({ ...(json ? { 'Content-Type': 'application/json' } : {}), Authorization: `Bearer ${key}` });
 const anthropicHeaders = (key: string): Record<string, string> => ({ 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': ANTHROPIC_VERSION });
 
-export async function createBatch(input: { provider: BatchProvider; model: string; endpoint: BatchRecord['endpoint']; surface: string; authorization: BatchAuthorization; children: Array<{ lineage: BatchLineage; body: Record<string, unknown> }>; interactive?: boolean }, deps: BatchDeps): Promise<BatchRecord> {
+export async function createBatch(input: { provider: BatchProvider; model: string; endpoint: BatchRecord['endpoint']; surface: string; authorization: BatchAuthorization; children: Array<{ lineage: BatchLineage; body: Record<string, unknown> }>; interactive?: boolean; toolDependent?: boolean }, deps: BatchDeps): Promise<BatchRecord> {
   const at = nowOf(deps);
   const elig = batchEligibility({ ...input, interactive: !!input.interactive });
-  if (!input.authorization?.ownerAuthorizedAt) throw new Error('A provider Batch needs an explicit owner authorization (delivery window, provider, egress).');
+  if (!input.authorization?.ownerAuthorizedAt || input.authorization.deliveryWindow !== '24h' || input.authorization.fallback !== 'none-after-submission' || !input.authorization.egress.trim()) throw new Error('A provider Batch needs an explicit owner authorization (delivery window, provider, egress).');
   const children: BatchChild[] = [];
   const seen = new Set<string>();
   for (const c of input.children) {
@@ -217,7 +222,8 @@ export async function refreshBatch(id: string, deps: BatchDeps): Promise<BatchRe
     if (!OPENAI_ENDED.has(j.status)) { if (r.state !== 'cancelling') event(r, j.status === 'cancelling' ? 'cancelling' : 'running', `Provider status ${j.status}.`, deps); return save(r, deps); }
     for (const fid of [r.outputFileId, r.errorFileId]) if (fid) {
       const f = await fetch(`/openai/v1/files/${fid}/content`, { headers: openaiHeaders(deps.apiKey) });
-      if (f.ok) ingestOpenAI(r, await f.text(), deps);
+      if (!f.ok) { r.events.push({ at: nowOf(deps), state: r.state, note: `Results HTTP ${f.status}; refresh to retry collection.` }); return save(r, deps); }
+      ingestOpenAI(r, await f.text(), deps);
     }
     markUnreturned(r, j.status === 'expired' ? 'expired' : j.status === 'cancelled' ? 'cancelled' : 'missing', deps);
     event(r, 'ended', `Provider status ${j.status}; results collected.`, deps);
@@ -227,7 +233,7 @@ export async function refreshBatch(id: string, deps: BatchDeps): Promise<BatchRe
     const j = await res.json() as { processing_status: string; results_url?: string | null; request_counts?: Record<string, number> };
     r.providerStatus = j.processing_status; r.counts = j.request_counts; r.resultsUrl = j.results_url ?? r.resultsUrl;
     if (j.processing_status !== 'ended') { if (r.state !== 'cancelling') event(r, j.processing_status === 'canceling' ? 'cancelling' : 'running', `Provider status ${j.processing_status}.`, deps); return save(r, deps); }
-    if (r.resultsUrl) { const f = await fetch(`${ANTHROPIC_API_BASE}${new URL(r.resultsUrl, 'https://api.anthropic.com').pathname}`, { headers: anthropicHeaders(deps.apiKey) }); if (f.ok) ingestAnthropic(r, await f.text(), deps); }
+    if (r.resultsUrl) { const f = await fetch(`${ANTHROPIC_API_BASE}${new URL(r.resultsUrl, 'https://api.anthropic.com').pathname}`, { headers: anthropicHeaders(deps.apiKey) }); if (!f.ok) { r.events.push({ at: nowOf(deps), state: r.state, note: `Results HTTP ${f.status}; refresh to retry collection.` }); return save(r, deps); } ingestAnthropic(r, await f.text(), deps); }
     markUnreturned(r, 'missing', deps);
     event(r, 'ended', 'Provider status ended; results collected.', deps);
   }
@@ -245,7 +251,7 @@ export async function cancelBatch(id: string, deps: BatchDeps): Promise<BatchRec
   return save(r, deps);
 }
 
-type OpenAILine = { custom_id?: string; response?: { status_code?: number; body?: { usage?: Record<string, unknown>; service_tier?: string } } | null; error?: { message?: string; code?: string } | null };
+type OpenAILine = { custom_id?: string; response?: { status_code?: number; body?: { output_text?: string; output?: Array<{ content?: Array<{ type?: string; text?: string }> }>; choices?: Array<{ message?: { content?: string } }>; usage?: Record<string, unknown>; service_tier?: string } } | null; error?: { message?: string; code?: string } | null };
 function ingestOpenAI(r: BatchRecord, text: string, d?: BatchDeps) {
   for (const line of text.split('\n')) {
     if (!line.trim()) continue;
@@ -255,11 +261,12 @@ function ingestOpenAI(r: BatchRecord, text: string, d?: BatchDeps) {
     const u = o.response?.body?.usage as { input_tokens?: number; output_tokens?: number; prompt_tokens?: number; completion_tokens?: number; input_tokens_details?: { cached_tokens?: number }; prompt_tokens_details?: { cached_tokens?: number } } | undefined;
     const ok = !o.error && (o.response?.status_code ?? 0) >= 200 && (o.response?.status_code ?? 0) < 300;
     c.state = ok ? 'succeeded' : 'errored'; c.settledAt = nowOf(d);
+    if (ok) { const b = o.response?.body; c.outputText = b?.output_text ?? b?.output?.flatMap(x => x.content ?? []).filter(x => x.type === 'output_text').map(x => x.text ?? '').join('\n') ?? b?.choices?.map(x => x.message?.content ?? '').join('\n') ?? ''; }
     if (!ok) c.error = o.error?.message ?? `HTTP ${o.response?.status_code}`;
     if (u) c.usage = { inputTokens: u.input_tokens ?? u.prompt_tokens, outputTokens: u.output_tokens ?? u.completion_tokens, cachedInputTokens: u.input_tokens_details?.cached_tokens ?? u.prompt_tokens_details?.cached_tokens ?? 0, serviceTier: 'batch', confidence: 'derived' };
   }
 }
-type AnthropicLine = { custom_id?: string; result?: { type?: string; message?: { usage?: { input_tokens?: number; output_tokens?: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number } }; error?: { message?: string } } };
+type AnthropicLine = { custom_id?: string; result?: { type?: string; message?: { content?: Array<{ type?: string; text?: string }>; usage?: { input_tokens?: number; output_tokens?: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number } }; error?: { message?: string } } };
 function ingestAnthropic(r: BatchRecord, text: string, d?: BatchDeps) {
   for (const line of text.split('\n')) {
     if (!line.trim()) continue;
@@ -269,6 +276,7 @@ function ingestAnthropic(r: BatchRecord, text: string, d?: BatchDeps) {
     const t = o.result?.type;
     c.state = t === 'succeeded' ? 'succeeded' : t === 'canceled' ? 'cancelled' : t === 'expired' ? 'expired' : 'errored'; c.settledAt = nowOf(d);
     if (t !== 'succeeded') c.error = o.result?.error?.message ?? t;
+    if (t === 'succeeded') c.outputText = (o.result?.message?.content ?? []).filter(x => x.type === 'text').map(x => x.text ?? '').join('\n');
     const u = o.result?.message?.usage;
     /* Anthropic input_tokens excludes cache reads/writes; LocAI's input dimension includes them (same as the live sender). */
     if (u) c.usage = { inputTokens: (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0), outputTokens: u.output_tokens, cachedInputTokens: u.cache_read_input_tokens ?? 0, cacheWriteTokens: u.cache_creation_input_tokens ?? 0, serviceTier: 'batch', confidence: 'derived' };

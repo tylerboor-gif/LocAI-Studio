@@ -35,6 +35,7 @@ const sol = EXACT_MODEL_CONTRACTS.find(c => c.model === 'gpt-6-sol')!.pricing;
 
 proves({ claim: ['BATCH-LIFECYCLE', 'eco.eligibility_truth'], id: 'v6832.c2.eligibility_three_states', evidence: 'production-behavior', sourceRef: 'batchLifecycle.batchEligibility ← lane row + exact Batch rate' }, () => {
   assert.equal(batchEligibility({ provider: 'openai', model: 'gpt-6-sol', endpoint: '/v1/responses', children: kids(2), interactive: true }).eligible, false, 'interactive never queued');
+  assert.equal(batchEligibility({provider:'anthropic',model:'claude-sonnet-5-5',endpoint:'/v1/messages',children:[{body:{stream:true}}],interactive:false}).eligible,false,'streaming input is refused rather than silently changed');
   assert.equal(batchEligibility({ provider: 'openai', model: 'gpt-6-sol', endpoint: '/v1/responses', children: kids(2), interactive: false, toolDependent: true }).eligible, false);
   const noRate = batchEligibility({ provider: 'openai', model: 'gpt-5.4-mini', endpoint: '/v1/responses', children: [{ body: { ...resp('x'), model: 'gpt-5.4-mini' } }], interactive: false });
   assert.equal(noRate.eligible, false, 'documented endpoint but no exact Batch rate for this model → not offered'); assert.match(noRate.reason, /No exact Batch rate|not/);
@@ -118,7 +119,7 @@ routes = [
   [/^POST \/anthropic\/v1\/messages\/batches$/, () => json({ id: 'msgbatch_B', type: 'message_batch', processing_status: 'in_progress', request_counts: { processing: 2 } })],
   [/^POST \/anthropic\/v1\/messages\/batches\/msgbatch_B\/cancel$/, () => json({ id: 'msgbatch_B', processing_status: 'canceling' })],
 ];
-const cl = (q: string) => ({ model: 'claude-sonnet-5-5', max_tokens: 300, messages: [{ role: 'user', content: q }], stream: true });
+const cl = (q: string) => ({ model: 'claude-sonnet-5-5', max_tokens: 300, messages: [{ role: 'user', content: q }] });
 const B = await createBatch({ provider: 'anthropic', model: 'claude-sonnet-5-5', endpoint: '/v1/messages', surface: 'hub', authorization: auth, children: [{ lineage: { actionId: 'r1', jobId: 'jb' }, body: cl('one') }, { lineage: { actionId: 'r2', jobId: 'jb' }, body: cl('two') }] }, { apiKey: 'fixture', budget: { id: 'hub:anth-batch:job', ceilingUsd: 1 } });
 const cancelling = await cancelBatch(B.id, { apiKey: 'fixture' });
 const [b0, b1] = B.children.map(c => c.customId);

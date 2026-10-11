@@ -1,3 +1,4 @@
+import { HubBatchWork } from './HubBatchWork';
 import { newDefaultPosture, DEFAULT_HUB_TARGET_USD } from '../utils/spendPosture';
 import { workerFitness } from '../utils/hub';
 import {capabilityState} from '../utils/modelProfile';
@@ -671,6 +672,7 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
       </aside>
 
       <section className="hub-main" data-workspace-scroll>
+        <HubBatchWork models={[...(catalogs.gpt ?? []).map(m => ({...m,provider: 'openai' as const})), ...(catalogs.anthropic ?? []).map(m => ({...m,provider: 'anthropic' as const}))]} />
         {/* v6.6.6.5 Gate H — the legacy full-width draft strip is gone; drafts use the compact header-row lifecycle (banner). */}
         {(composing || noJobs || !job) ? (
           <Composer key={`${draftId ?? `seed:${seed?.name ?? "new"}`}:${composerNonce}`} projects={projects} presets={presets.jobs} rolePresets={presets.roles} catalogs={catalogs} connections={connections} jobs={jobs} seed={seed ?? null}
