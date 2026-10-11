@@ -1,0 +1,11 @@
+PASS v672.execution.openai_roundtrip — wire-request+production-behavior @ providerExecution → explicit container upload / Responses / download → durable pinned snapshot
+PASS v672.execution.strict_preflight_binary_guard — production-behavior @ executionSpec + runProviderExecution before provisioning
+PASS v672.execution.anthropic_code_reuse — wire-request+production-behavior @ runProviderExecution current Claude tool + pause_turn + files
+PASS v672.execution.antigravity_roundtrip_reuse_cancel — production-callsite+wire-request+production-behavior @ runProviderExecution agent, filesystem copy, model receipt and cancellation
+PASS v672.execution.managed_session_delta — production-callsite+wire-request+production-behavior @ runProviderExecution Managed Agent idle acknowledgement, cumulative billing and files
+PASS v672.execution.hub_resume_document_delivery — production-callsite+artifact+production-behavior @ runHubWorkerTurn → real shared sender → explicit sandbox copies → Job Files / artifact registry / immutable package
+PASS execution.wallet_shaped_hosted_shell — production-callsite+production-behavior+wire-request @ runHubWorkerTurn → shared sender → runProviderExecution → broker/receipt
+PASS execution.large_mount_and_settled_runtime — production-callsite+production-behavior+wire-request @ runProviderExecution → 16MB mounted files vs actual Responses context → separately settled container → live wallet shaping
+PASS execution.provider_error_truth — production-callsite+wire-request+production-behavior @ actual container create failure → typed safe evidence / readiness
+
+v6.7.2 execution environment wires · $0: all production assertions passed. $0 — no provider, no network.

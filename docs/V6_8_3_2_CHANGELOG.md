@@ -30,3 +30,7 @@ Owner visual review rejected several presentations; functionality and financial 
 - **GATEE-03** — `repository-intelligence` and `source-production-contract` both pass in this environment (Node v22.22.2); both spawn `process.execPath`, which the previous environment's Node (`/opt/codex/runtimes/…`) was denied (EPERM / empty stdout). Environmental explanation **strongly supported, not universally proven**; original failure evidence preserved under `docs/qualification/v6.8.3.2/gate-e-stop/`.
 - **`.gitignore`** — security hardening for a future private repository (no remote touched): narrow credential/venv/model-weight/cache/machine/temp exclusions; every prior exclusion preserved; 0 tracked files affected. See `docs/qualification/v6.8.3.2/reissue/GITIGNORE_AUDIT.md`.
 - **Visual evidence** — real Chromium screenshots (TAI 1920×1080 and 1440×900 with real WebGL frames; Mission Control pinned / unpinned / revealed) in `docs/qualification/v6.8.3.2/reissue/visual/`.
+
+
+### Reissue qualification
+The frozen reissue candidate `32785570` passed the single complete release grid: 211/211, 17 suites, no failures, no stop, no reuse. HX-502 closed. Disposition: CANDIDATE / BLOCKED with deterministic qualification complete; owner acceptance, provider-live savings and paid checks pending — not a production RELEASE. Receipts: `docs/qualification/v6.8.3.2/reissue/final-grid/`.

@@ -1,0 +1,10 @@
+PASS v6831.dl.choice_counts — production-behavior @ laya.layaPlan option bounds (1/2/20/21/22/39)
+PASS v6831.dl.over_window — production-behavior @ laya.layaReadiness + sendLaya + adapter.answerable
+PASS v6831.dl.worker_schema — production-behavior @ locai-governor-worker.py validate (fixture runtime) via createGovernorService
+PASS v6831.dl.dispatch_status — production-behavior @ audition.runAudition dispatch facts + auditionCaseLabel
+PASS v6831.dl.attribution_mounted — production-mount @ DecisionLab Overview latest (selected candidate) vs latestOverall
+
+v6.8.3.1 Gate A — Laya result truth (O-03 owner-live decision pending): all production assertions passed. $0 — no provider, no network.
+
+── stderr ──
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer

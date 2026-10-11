@@ -40,3 +40,6 @@ Canonical qualification packets now store editable per-surface drafts and histor
 - Verification evidence: PASS · FAIL · UNVERIFIED · INVALID · NOT RUN, derived from stored records without mutation; task completion is never evidence of a pass (`src/utils/verificationEvidence.ts`).
 - Grok credential failures carry a class: launcher · broker · transport · upstream · malformed (`TaiBrokerError`). A classless proxy error is the launcher, never xAI.
 - Audition cases record dispatch facts; not-run cases are `skipped`/`not-started`, never `interrupted`.
+
+
+**v6.8.3.2 reissue contracts:** the qualification grid never stops for an isolated FAIL/UNKNOWN; it stops only for evidence-integrity or environment-stability reasons and records every unexecuted file as NOT RUN. Batch remains one shared subsystem; its Mission Control entry is a settings-rail section; reservations stay at standard bounds.

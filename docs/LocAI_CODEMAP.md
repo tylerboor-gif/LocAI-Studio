@@ -43,3 +43,6 @@ Canonical qualification packets now store editable per-surface drafts and histor
 
 ## v6.8.3.1 additions
 `src/utils/verificationEvidence.ts` (evidence categories) · `src/components/tai/TaiConversation.tsx` (`useTaiConversationParts`) · `TaiStage` in `src/components/tai/TaiCompanion.tsx` · `scripts/locai-tai-services.mjs` (stream lifecycle, broker classes, broker-status) · `src/utils/governor/laya.ts` (`layaReadiness`) · tests: `tests/live-session/{launcher-resilience,grok-broker-taxonomy,laya-result-truth}`, `tests/mounted-ui/{taui-stage,v6831-controls}`, `tests/hub-execution/gate-b-lifecycle`, `tests/surface-parity/gemini-evidence-in-turn`, `tests/artifact-contracts/verification-evidence-compat`.
+
+
+**v6.8.3.2 reissue map:** `src/styles/59-v6832-reissue.css` (TAI stage + rail Batch styles), `src/components/LabComposer.tsx` (universal composer layout), `src/components/tai/TaiCompanion.tsx` (HUD slot, disclosures), `src/components/HubBatchWork.tsx` + `BatchOffer.tsx` (rail section, compact status), `src/components/HubWorkspace.tsx` (single settings-rail portal), `scripts/run-suites.mjs` (failure classes, preflight, safety stop, NOT RUN), `.gitignore`.

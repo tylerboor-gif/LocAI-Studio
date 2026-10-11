@@ -42,3 +42,4 @@ TAI became the Test Lab stage (prototype of the future home screen); the launche
 
 ### v6.8.3.2 — corrective reissue (same version)
 Presentation corrections from owner visual review (TAI composer/left panel/visualization boundary/HUD; Mission Control Batch moved into the settings rail), full-grid runner that records every independent result, `.gitignore` hardening. Financial authority unchanged. Details: `docs/V6_8_3_2_CHANGELOG.md` (reissue section).
+Reissue qualification: frozen candidate `32785570`, full grid 211/211; CANDIDATE / BLOCKED with deterministic qualification complete, pending owner acceptance and provider-live checks.

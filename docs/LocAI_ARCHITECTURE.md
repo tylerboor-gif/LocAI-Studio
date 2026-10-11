@@ -39,3 +39,6 @@ Canonical qualification packets now store editable per-surface drafts and histor
 ## v6.8.3.1 notes
 - Local services: each speech-helper process, pipe and event subscriber has one lifecycle owner; a closed peer is a recorded fault, never a launcher crash. A read-only `/tai/xai/broker-status` preflight reports launcher/credential readiness without contacting xAI.
 - TAI stage: Test Lab gives the TAI experiment the whole canvas through one stable shell tree (no remount of the single TAI canvas).
+
+
+**v6.8.3.2 reissue:** presentation-only changes (TAI stage, Mission Control Batch moved into the settings rail portal) plus the qualification runner's full-grid classification and safety stop (`scripts/run-suites.mjs`). No change to financial authority, broker, receipts or Ledger.

@@ -1,0 +1,9 @@
+PASS v6666.l.evidence_packet — production-behavior @ hub.closingReviewInputs → closingReviewPolicy.closingReviewEvidence → runJob closing review prompt
+PASS v6666.l.additive_not_defect — production-behavior @ runJob closing review → applyClosingReviewPolicy
+PASS v6666.l.uninspected_existing — production-behavior @ applyClosingReviewPolicy uninspected-existing
+PASS v6666.l.r1_repair_same_artifact_r2 — production-behavior @ queueClosingReviewRepair repairsArtifactId → finalizeStandaloneInteractiveArtifact lineage → artifactSnapshots
+PASS v6666.l.immutable_revision_bytes — production-behavior @ hub.closingReviewInputs ← loadArtifactSnapshot (never the live workspace)
+PASS v6666.l.entry_path_identity — production-behavior @ hub.normalizeEntryPath (fallback identity is the normalized PATH, not the basename)
+PASS v6666.l.policy_never_overrides_failed_checks — production-behavior @ closingReviewPolicy.applyClosingReviewPolicy
+
+v6.6.6.6 Gate L — creative closing-review policy: all production assertions passed. $0 — no provider, no network.

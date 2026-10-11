@@ -1,6 +1,8 @@
 # v6.8.3.2 Gate E issue register
 
-**Release state: CANDIDATE / BLOCKED. This build is not RELEASE-qualified.**
+**Release state (reissue, 2026-10-11): CANDIDATE / BLOCKED — deterministic full grid 211/211 on `32785570` (qualification complete); owner acceptance, provider-live and paid checks PENDING. Not a production RELEASE.**
+
+_Earlier state (Gate E, preserved): CANDIDATE / BLOCKED._
 
 | ID | Status | Finding / evidence | Required disposition |
 |---|---|---|---|
@@ -12,3 +14,16 @@
 | OWNER / LIVE | PENDING | Browser geometry, owner acceptance, provider-live checks, and paid-discount qualification were not performed. | Remain pending until actually verified and separately authorized where paid calls are involved. |
 
 No provider calls, paid calls, production financial admission changes, or readiness semantic changes occurred during the final stabilization check.
+
+
+## Reissue updates (2026-10-11) — rows above are preserved as history
+| ID | Status | Evidence |
+|---|---|---|
+| HX-502 | **CLOSED** | Root cause: fixed 50 ms sleep raced a delayed successful reply (`gate-c/hx502/report.md`); bounded condition wait; PASS in the frozen reissue grid (`reissue/final-grid/`). Historical failures preserved. |
+| GATEE-03a | **PASS in reissue environment** — environmental explanation strongly supported, not universally proven | `repository-intelligence.ts` PASS in `reissue/final-grid/`; prior EPERM/empty-stdout evidence preserved |
+| GATEE-03b | **PASS in reissue environment** — same explanation, same caveat | `source-production-contract.ts` PASS in `reissue/final-grid/` |
+| QUAL-E | **RESOLVED** | One complete qualification run: 211/211, no stop, no reuse (`reissue/final-grid/summary.json`) |
+| RUNNER-STOP | **RESOLVED** | Runner records every independent result; narrow safety stop with NOT RUN; covered by bench-integrity |
+| REISSUE-VIS-1..5 (TAI composer, left panel, boundary, HUD; Mission Control Batch) | **Corrected — owner acceptance PENDING** | `reissue/visual/` real Chromium screenshots |
+| GITIGNORE | **Hardened** (no tracked file affected, no history rewrite, no remote) | `reissue/GITIGNORE_AUDIT.md` |
+| OWNER / LIVE | **PENDING** | Unchanged: browser acceptance, provider-live savings, paid checks need the owner |

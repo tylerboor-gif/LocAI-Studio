@@ -1,6 +1,8 @@
 # LocAI v6.8.3.2 — final candidate
 
-Disposition: CANDIDATE / BLOCKED — OWNER, BROWSER-GEOMETRY AND PROVIDER-LIVE CHECKS PENDING. This is not RELEASE.
+Disposition: CANDIDATE / BLOCKED — deterministic release qualification COMPLETE (same-version reissue: full grid 211/211 on graded commit `32785570`); owner smokes pending (owner browser acceptance, provider-live savings, outstanding owner checks). This is not a production RELEASE.
+
+_Gate E history (incomplete grids, GATEE-01…03) is preserved in `docs/qualification/v6.8.3.2/`._
 
 Frozen authority: `docs/build-contract/LocAI_v6_8_3_2_SOURCE_ANNOTATED_EFFICIENCY_ECONOMICS_EVIDENCE_AND_TAI_STAGE_BUILD_PLAN_2026-10-11.md` (sha256 `9a56c3f443212dbdc8b95eaf51d5db4f8d0c5c0a857da958009691e703a844ae`), supplied builder handoff and resume ledger. Gate D checkpoint: `0899aec64591043bfaeef94c3a935c253fda8b10` (`gate-d-dev`). Final graded candidate and exact full-grid commit are recorded in `docs/qualification/v6.8.3.2/final-report.md`.
 
@@ -13,3 +15,5 @@ Owner smokes remain pending. `docs/V6_8_3_2_OWNER_SMOKE.md` covers TAI geometry,
 
 ## Corrective reissue (same version 6.8.3.2, 2026-10-11)
 Owner visual review → presentation corrections (TAI composer, left panel, visualization boundary, HUD; Mission Control Batch in the settings rail), full-grid qualification runner, `.gitignore` hardening. Financial authority, provider adapters, pricing, receipts, Ledger and Governor evidence unchanged. Disposition is set by the reissue full-grid result recorded in `docs/qualification/v6.8.3.2/final-report.md` (section "Reissue qualification"); owner visual acceptance, browser geometry on owner hardware, provider-live and paid checks remain PENDING.
+
+Reissue qualification: graded commit `32785570642b7d849a33624bd1a7336f20584afe`, 211/211 PASS, receipts `docs/qualification/v6.8.3.2/reissue/final-grid/`. HX-502 closed. Commits after the graded one are documentation only.

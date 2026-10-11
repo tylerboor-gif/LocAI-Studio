@@ -1,0 +1,9 @@
+PASS v67.defaults.roster_default_is_pinned_38 — production-behavior @ utils/gemini.FALLBACK_CHAT + utils/modelDefaults.defaultTextModel
+PASS v67.defaults.quickask_never_prefers_alias — production-behavior @ components/QuickAsk.quickAskModels
+PASS v67.defaults.sender_default_model_is_pinned — production-behavior @ senders.makeRunRoundtableSpeaker → geminiGenerate
+PASS v67.defaults.no_page_local_alias_default — source-static @ src/**/* literal scan
+
+v6.7 Phase D — pinned Gemini defaults: all production assertions passed. $0 — no provider, no network.
+
+── stderr ──
+Warning: KaTeX doesn't work in quirks mode. Make sure your website has a suitable doctype.

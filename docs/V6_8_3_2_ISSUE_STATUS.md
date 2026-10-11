@@ -33,3 +33,6 @@ The v6.8.3.1 register, including inherited v6.8.3 and v6.8.2.3 IDs and evidence,
 | GATEE-03a/b | Pass in this environment; environmental explanation (nested Node launch denied in the prior environment) strongly supported, not universally proven; prior failure evidence preserved |
 | HX-502 | Root cause fixed earlier (bounded condition wait); confirmed or not by the reissue full grid — see final report |
 | Runner stop behaviour | Corrected: full independent results, narrow safety stop, NOT RUN recorded |
+
+
+**Grid update:** frozen-candidate grid 211/211 (`32785570`). HX-502 CLOSED (PASS in that grid; history preserved). GATEE-03a/b PASS (environmental explanation strongly supported, not universally proven). Owner/live items PENDING.
