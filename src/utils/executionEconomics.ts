@@ -65,7 +65,7 @@ export const ECONOMIC_LANES: EconomicLane[] = [
     strategies: {
       'implicit-cache': S('SUPPORTED', 'Provider-automatic prompt caching; LocAI sends the tested stable-prefix key on eligible paths and records only provider-reported cached tokens.', 'https://developers.openai.com/api/docs/guides/prompt-caching'),
       'explicit-cache': S('UNVERIFIED', 'Explicit breakpoints are model-generation specific (GPT-5.6+ per docs); not mapped to LocAI exact ids yet — no field is sent.', 'https://developers.openai.com/api/docs/guides/prompt-caching'),
-      batch: S('RATE_ONLY', 'Exact contracts publish Batch rates for GPT-6 Sol/Luna/6.1 Sol; no LocAI Batch submission lane in this lane — standard dispatch only.', 'https://developers.openai.com/api/docs/guides/batch'),
+      batch: S('IMPLEMENTED_DETERMINISTIC', 'Documented: Batch covers /v1/responses and /v1/chat/completions; exact contracts publish Batch rates for GPT-6 Sol/Luna/6.1 Sol. Offline-tested: LocAI lifecycle (src/utils/batchLifecycle.ts) uploads JSONL, submits through the broker on the children\'s STANDARD bounds, polls, collects, settles once per child. Provider-live: OWNER-LIVE-PENDING. Never offered for interactive or tool-dependent work; requires explicit owner authorization per batch.', 'https://developers.openai.com/api/docs/guides/batch'),
       flex: S('RATE_ONLY', 'Flex rate recorded on exact contracts; LocAI never sends service_tier=flex from this lane.', 'https://developers.openai.com/api/docs/guides/flex-processing'),
     } },
   { id: 'openai.embeddings', provider: 'openai', apiFamily: 'Embeddings', endpoint: /\/embeddings(\b|$)/, modality: 'embedding', interactive: false, surfaces: ['Semantic Search (background)'],
@@ -79,7 +79,7 @@ export const ECONOMIC_LANES: EconomicLane[] = [
   { id: 'anthropic.messages', provider: 'anthropic', apiFamily: 'Messages', endpoint: /\/messages(\b|$|\?)/, modality: 'text', interactive: true, surfaces: TEXT_SURFACES,
     strategies: {
       'explicit-cache': S('IMPLEMENTED_DETERMINISTIC', 'Optimizer "apply" only: the canonical sender marks the system prefix (+ newest message) with 5-minute cache_control when the exact model\'s published write/read rates pay back for an expected reuse (src/utils/cacheWire.ts). Request shape tested offline; provider-live cache hits are OWNER-LIVE-PENDING. Off/advisory: wire unchanged.', 'https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-use-with-prompt-caching'),
-      batch: S('RATE_ONLY', 'Message Batches 50% is on the exact contracts; no LocAI Message Batch lane yet.', 'https://platform.claude.com/docs/en/build-with-claude/batch-processing'),
+      batch: S('IMPLEMENTED_DETERMINISTIC', 'Documented: Message Batches at 50% (exact contracts). Offline-tested: LocAI lifecycle submits through the broker on STANDARD bounds, polls, collects JSONL results by custom_id, settles once per child; canceled/expired/errored children without usage stay unknown. Provider-live: OWNER-LIVE-PENDING. Explicit owner authorization per batch; never interactive.', 'https://platform.claude.com/docs/en/build-with-claude/batch-processing'),
       flex: S('UNSUPPORTED', 'No Anthropic Flex tier.', 'https://platform.claude.com/docs/en/about-claude/pricing'),
     } },
   { id: 'gemini.interactions', provider: 'gemini', apiFamily: 'Interactions', endpoint: /interactions/, modality: 'text', interactive: true, surfaces: TEXT_SURFACES,

@@ -98,6 +98,11 @@ export interface InferenceRequestMeta {
   processingMode?: string;
   /** v6.8.3.2 — the sender's explicit-cache decision for this wire (accounting/readout only). */
   cacheDecision?: string;
+  /** v6.8.3.2 Gate C2 — this request SUBMITS a provider Batch. The body is a batch envelope, not one text wire, so the
+   *  text admission envelope is not applied; admission uses the caller's aggregate of the children's STANDARD hard
+   *  bounds (`estimatedCostUsd`, never discounted). `unbounded` = some child has no finite bound (existing Unknown
+   *  policy then applies exactly as for any unbounded request). */
+  batchSubmission?: { children: number; unbounded: boolean };
 }
 
 
@@ -210,7 +215,12 @@ export async function inferenceFetch(meta: InferenceRequestMeta, input: RequestI
   if (meta.provider === 'openai' && (/sora/i.test(meta.model ?? '') || (/\/videos/.test(meta.endpoint ?? '') && init?.method === 'POST')) && Date.now() >= Date.parse('2026-09-24T00:00:00Z')) throw new Error('Sora creation is retired (24 September 2026). Historical Gallery videos remain available.');
   await hydrateBudgets(budgetRefs(meta.budget));
   const availabilityGeneration = connectionGeneration(meta.provider);
-  if ((meta.executionAllowance || budgetRefs(meta.budget).length > 0)
+  if (meta.batchSubmission && budgetRefs(meta.budget).length > 0) {
+    /* v6.8.3.2 Gate C2 — aggregate STANDARD bound of the children (no Batch discount in admission). */
+    const b = meta.batchSubmission.unbounded || meta.estimatedCostUsd == null || !Number.isFinite(meta.estimatedCostUsd) ? null : meta.estimatedCostUsd;
+    meta = { ...meta, knownReserveUsd: meta.knownReserveUsd ?? b ?? undefined, expectedUsd: meta.expectedUsd ?? b ?? undefined, estimatedCostUsd: b,
+      ...(b == null ? { unresolvedDimensions: ['a batch child has no finite standard bound'] } : { wireBounded: true, wireBoundUsd: b }) };
+  } else if ((meta.executionAllowance || budgetRefs(meta.budget).length > 0)
     && /responses|chat\/completions|\/messages|interactions|generateContent/i.test(meta.endpoint ?? String(input))) {
     let bound: number | null = null;
     let knownReserve=meta.knownReserveUsd;
@@ -335,6 +345,36 @@ export async function inferenceFetch(meta: InferenceRequestMeta, input: RequestI
     }, { error: e instanceof Error ? e.message : String(e) });
     throw e;
   }
+}
+
+/** v6.8.3.2 Gate C2 — a serializable identity for a dispatched request whose settlement may happen after a reload
+ *  (provider Batch). Persist it immediately after dispatch; settle later with `settleDetachedRequest`. */
+export interface DetachedRequestHandle {
+  traceId: string; economicRequestId: string; provider: string; model: string; endpoint?: string; stage?: string; kind?: RequestKind;
+  refs: DurableBudgetRef[]; reservedUsd: number; wireBounded?: boolean; wireBoundUsd?: number; unresolvedDimensions?: string[];
+  expectedUsd?: number; knownReserveUsd?: number; aggregateBounded: boolean; processingMode?: string;
+}
+export function detachInferenceResponse(res: Response): DetachedRequestHandle | null {
+  const hit = responseTrace.get(res);
+  if (!hit) return null;
+  return { traceId: hit.id, economicRequestId: hit.reservations.admission.request.id, provider: hit.meta.provider, model: hit.meta.model, endpoint: hit.meta.endpoint, stage: hit.meta.stage, kind: hit.meta.kind,
+    refs: hit.reservations.admission.refs.map(r => ({ ...r })), reservedUsd: Math.max(0, ...hit.reservations.values()), wireBounded: hit.meta.wireBounded, wireBoundUsd: hit.meta.wireBoundUsd,
+    unresolvedDimensions: hit.meta.unresolvedDimensions, expectedUsd: hit.meta.expectedUsd, knownReserveUsd: hit.meta.knownReserveUsd, aggregateBounded: hit.meta.estimatedCostUsd != null, processingMode: hit.meta.processingMode };
+}
+/**
+ * Settle a detached request through the SAME reconcile path as `settleInferenceResponse` (durable budget, exposure
+ * rules, trace). Idempotent by economic identity: the durable store ignores a lower-confidence repeat.
+ */
+export function settleDetachedRequest(h: DetachedRequestHandle, usage: UsageReceipt, extra: { status?: 'ok' | 'failed' | 'aborted' | 'unknown'; note?: string } = {}): void {
+  const admission = { request: { id: h.economicRequestId } as import('./durableBudget').EconomicRequest, refs: h.refs };
+  const reservations = Object.assign(new Map(h.refs.map(r => [r.id, h.reservedUsd] as const)), { admission }) as Reservations;
+  const meta = { actionId: '', surface: '', provider: h.provider, model: h.model, endpoint: h.endpoint, stage: h.stage, kind: h.kind, wireBounded: h.wireBounded, wireBoundUsd: h.wireBoundUsd, unresolvedDimensions: h.unresolvedDimensions, expectedUsd: h.expectedUsd, knownReserveUsd: h.knownReserveUsd, estimatedCostUsd: h.aggregateBounded ? h.reservedUsd : null, processingMode: h.processingMode } as InferenceRequestMeta;
+  usage.economicRequestId = h.economicRequestId;
+  const settled = usage.confidence === 'actual' || usage.confidence === 'derived' || usage.confidence === 'local-zero' ? usage.usd : undefined;
+  usage.billing = { ...usage.billing, expectedUsd: usage.billing?.expectedUsd ?? h.expectedUsd, reservedUsd: h.aggregateBounded ? h.reservedUsd : undefined, aggregateBounded: h.aggregateBounded, knownReserveUsd: h.knownReserveUsd,
+    releasedReservationUsd: settled == null ? undefined : Math.max(0, h.reservedUsd - settled), settledUsd: settled, derivedUsd: usage.billing?.derivedUsd ?? (usage.confidence === 'derived' ? usage.usd : undefined), pricingConfidence: usage.confidence };
+  reconcile(meta, reservations, usage);
+  finishRequestTrace(h.traceId, extra.status ?? 'ok', usage, extra.note ? { note: extra.note } : {});
 }
 
 export async function annotateInferenceResponse(res:Response,patch:Pick<import('./durableBudget').EconomicRequest,'providerRequestId'|'runtimeId'|'environmentId'>):Promise<void>{

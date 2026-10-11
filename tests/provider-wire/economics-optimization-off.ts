@@ -113,7 +113,11 @@ proves({ claim: ['eco.eligibility_truth', 'PRICE-TRUTH'], id: 'v6832.b.eligibili
   economicsFaults.quoteThrows = false;
   const a = quoteExecution({ provider: 'openai', model: 'gpt-6-sol', endpoint: '/openai/v1/responses', inputTokens: 10_000, outputTokens: 1000 }, 'advisory');
   const batch = a.alternatives.find(x => x.strategy === 'batch')!;
-  assert.equal(batch.status, 'RATE_ONLY'); assert.equal(batch.dispatchable, false, 'a rate row is not a dispatch lane'); assert.ok(batch.usd! < a.standardUsd!);
+  assert.equal(batch.status, 'IMPLEMENTED_DETERMINISTIC', 'offline-tested lifecycle, provider-live pending'); assert.equal(batch.dispatchable, false, 'interactive/urgent work is never queued to Batch'); assert.ok(batch.usd! < a.standardUsd!);
+  assert.equal(a.alternatives.find(x => x.strategy === 'flex')!.status, 'RATE_ONLY', 'Flex: a rate row is not a dispatch lane');
+  assert.equal(a.alternatives.find(x => x.strategy === 'flex')!.dispatchable, false);
+  const later = quoteExecution({ provider: 'openai', model: 'gpt-6-sol', endpoint: '/openai/v1/responses', inputTokens: 10_000, outputTokens: 1000, deadline: '24h' }, 'advisory');
+  assert.equal(later.alternatives.find(x => x.strategy === 'batch')!.dispatchable, true, 'with an owner 24h delivery window the implemented lane is offered (still needs explicit authorization)');
   assert.equal(quoteExecution({ provider: 'zai', model: 'glm-unpublished-x', inputTokens: 100, outputTokens: 10 }).standardUsd, null, 'unknown base stays unknown (existing policy), never $0');
   assert.ok(quoteExecution({ provider: 'zai', model: 'glm-5.3-flash', inputTokens: 100, outputTokens: 10 }).standardUsd! > 0, 'a known price stays known even where Hard Stop cannot bound the reply');
   assert.equal(strategyFor(laneFor('xai', '/xai/v1/responses'), 'batch', 'grok-4.7').status, 'UNSUPPORTED', 'exact-model negative beats a lane-wide claim');

@@ -92,7 +92,7 @@ proves({ claim: ['CACHE-WIRE', 'LEDGER-PARITY', 'eco.hub_operates_regardless'], 
   assert.ok(Math.abs(r1.usage!.economics!.cacheReadDeltaUsd! - 1700 * (c.cachedInput! - c.input) / 1e6) < 1e-12, 'read delta at contract rates');
   void offTraces;
   assert.equal(strategyFor(laneFor('anthropic', '/anthropic/v1/messages'), 'explicit-cache').status, 'IMPLEMENTED_DETERMINISTIC');
-  assert.equal(strategyFor(laneFor('anthropic', '/anthropic/v1/messages'), 'batch').status, 'RATE_ONLY', 'cache work does not promote Batch');
+  assert.notEqual(strategyFor(laneFor('anthropic', '/anthropic/v1/messages'), 'batch').status, 'OBSERVED_PROVIDER_LIVE', 'no lane is provider-live without an owner-authorized live run');
 });
 await provesAsync({ claim: ['CACHE-WIRE', 'eco.hub_operates_regardless', 'PRICE-TRUTH'], id: 'v6832.c1.hard_stop_reserves_no_discount', evidence: ['production-behavior', 'wire-request'], sourceRef: 'inferenceFetch textAdmissionEnvelope on the TRANSMITTED (cache-marked) body; durable reservation' }, async () => {
   const reserved = async (mode: 'off' | 'apply', tag: string) => {
