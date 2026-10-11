@@ -36,7 +36,10 @@ await provesAsync({ claim: 'hub.draft_header_pill', id: 'reissue.p.draft_actions
   const create = () => group.findAll(n => n.type === 'button' && n.props['data-draft-action'] === 'create')[0];
   assert.equal(create().props.disabled, true, 'not ready without a goal');
   assert.equal(textOf(group.findAll(n => n.props && n.props['data-draft-ready'] !== undefined)[0]), 'Not ready');
-  const goal = r.root.findAll(n => n.type === 'textarea')[0];
+  // Gate C mounts HubBatchWork before the composer, so the first textarea is
+  // Independent requests. Target the actual Goal field explicitly.
+  const goal = r.root.findAll(n => n.type === 'textarea' && n.props.placeholder === 'What done looks like. Name files if you know them.')[0];
+  assert.ok(goal, 'the composer Goal textarea is mounted');
   await act(async () => { goal.props.onChange({ target: { value: 'Build a tiny site.' } }); }); await settle();
   const g2 = banner(r).findAll(n => n.props && n.props['data-draft-actions'] !== undefined)[0];
   const ready = g2.findAll(n => n.props && n.props['data-draft-ready'] !== undefined)[0];
