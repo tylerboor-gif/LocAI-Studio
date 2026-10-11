@@ -102,7 +102,7 @@ export const VERSION_PILE_DIR = /^v\d/;
  * keeps it a real, executed, possibly-failing case — never an auto-green.
  */
 export const KNOWN_NONDETERMINISTIC: { file: string; issue: string }[] = [
-  { file: 'tests/hub-execution/502-complete-job.tsx', issue: 'HX-502 — Hub complete-job timing (task may end blocked); OPEN' },
+  { file: 'tests/hub-execution/502-complete-job.tsx', issue: 'HX-502 — root cause found 2026-10-11 (fixed 50 ms sleep raced a delayed successful model reply); replaced by a bounded condition wait. OPEN until the final full grid confirms; never reused until then.' },
 ];
 
 /** `run-suites.mjs` exit code when every selected suite passed except empty ones. */

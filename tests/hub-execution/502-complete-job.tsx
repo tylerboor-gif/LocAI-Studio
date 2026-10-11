@@ -26,7 +26,12 @@ const files=[{name:'index.html',text:'<!doctype html><html><head><title>Persiste
 // Fixed host script is fixture input. Native planning/source-blind generation
 // itself is proven separately in provider-wire/blind-acceptance-hub.ts.
 const by={provider:'fixture',model:'fixed-test-input',at:1,artifactSeen:false as const};
-const contract:AcceptanceContract=bindBlindScripts({schema:1,goal:'Build a Node artifact using an approved package destination',generatedBy:by,criteria:[{id:'AC-counter',statement:'Increment persists after reopening and Ask displays the actual model reply.',evidenceKind:'runtime',verification:'Click Increment, reopen, then Ask and inspect the model result.',required:true,mechanism:'host-script'}]},{scripts:[{criterionId:'AC-counter',steps:[{op:'wait',ms:20},{op:'click',selector:'#increment'},{op:'wait',ms:20},{op:'assert',selector:'#count',property:'text',expected:'1'},{op:'reload'},{op:'wait',ms:20},{op:'assert',selector:'#count',property:'text',expected:'1'},{op:'click',selector:'#ask'},{op:'wait',ms:50},{op:'assert',selector:'#answer',property:'text',expected:'Ready.'}]}]},by);
+const contract:AcceptanceContract=bindBlindScripts({schema:1,goal:'Build a Node artifact using an approved package destination',generatedBy:by,criteria:[{id:'AC-counter',statement:'Increment persists after reopening and Ask displays the actual model reply.',evidenceKind:'runtime',verification:'Click Increment, reopen, then Ask and inspect the model result.',required:true,mechanism:'host-script'}]},{scripts:[{criterionId:'AC-counter',steps:[{op:'wait',ms:20},{op:'click',selector:'#increment'},{op:'wait',ms:20},{op:'assert',selector:'#count',property:'text',expected:'1'},{op:'reload'},{op:'wait',ms:20},{op:'assert',selector:'#count',property:'text',expected:'1'},{op:'click',selector:'#ask'},{op:'assert',selector:'#answer',property:'text',expected:'Ready.',withinMs:1500}]}]},by);
+/* v6.8.3.2 (HX-502, owner-approved bounded investigation 2026-10-11): the Ask assertion used a FIXED 50 ms sleep before
+   reading #answer. Instrumented runs showed every failure observed "Waiting" (never an error code), exactly one provider
+   call, and 3/3 passes once the reply was given the driver's own 1500 ms bound — a delayed SUCCESSFUL host-mediated model
+   round trip racing a fixed sleep, not missing or failed recovery. The sleep is replaced by a bounded condition wait on the
+   SAME assertion: #answer must still equal the actual model reply "Ready.", within 1500 ms, or the criterion FAILS. */
 const J=(id:string)=>getJobs().find(j=>j.id===id)!;
 await ensureJobsLoaded();await ensureProjectsLoaded();setProjects([]);setJobs([]);
 // Per-mode claims are literal arrays so bench intent derivation reads them. The completing modes

@@ -10,7 +10,10 @@ export type AcceptanceStatus='PASS'|'FAIL'|'BLOCKED'|'NOT EXERCISED'|'INVALID'|'
 export type AcceptanceStep =
  | {op:'click';selector:string}
  | {op:'type';selector:string;value:string}
- | {op:'assert';selector:string;property:'text'|'value'|'count'|'checked'|'attribute';expected:string|number|boolean;attribute?:string}
+ | {op:'assert';selector:string;property:'text'|'value'|'count'|'checked'|'attribute';expected:string|number|boolean;attribute?:string;
+   /** v6.8.3.2 — bounded condition wait: re-observe until the expectation holds or `withinMs` elapses (≤ 1500, counted in
+    *  the script's wait budget). Replaces fixed sleeps that race asynchronous host work; a mismatch still FAILS. */
+   withinMs?:number}
  | {op:'wait';ms:number}
  | {op:'reload'};
 export interface AcceptanceCriterion {
@@ -64,6 +67,7 @@ export function validateAcceptanceScript(raw:unknown,id:string):AcceptanceStep[]
   if(v.op==='wait'){if(typeof v.ms!=='number'||!Number.isFinite(v.ms)||v.ms<0||v.ms>1500)throw new Error(`${id}: wait exceeds its bound.`);wait+=v.ms;}
   if(v.op==='assert'){
    assertions++;
+   if(v.withinMs!==undefined){if(typeof v.withinMs!=='number'||!Number.isFinite(v.withinMs)||v.withinMs<0||v.withinMs>1500)throw new Error(`${id}: assertion wait exceeds its bound.`);wait+=v.withinMs;}
    if(!['text','value','count','checked','attribute'].includes(String(v.property))||String(v.expected).length>4000)throw new Error(`${id}: invalid observable assertion.`);
    if(v.property==='count'&&(typeof v.expected!=='number'||!Number.isSafeInteger(v.expected)||v.expected<0))throw new Error(`${id}: count expects a finite nonnegative integer, never a quoted string.`);
    if(v.property==='checked'&&typeof v.expected!=='boolean')throw new Error(`${id}: checked expects a boolean.`);
@@ -172,8 +176,9 @@ function observerProgram(steps:AcceptanceStep[],start:number,token:string):strin
  if(!el&&!(s.op==='assert'&&s.property==='count'&&s.expected===0))throw new Error('step '+i+': expected element '+s.selector+' is missing');
  if(s.op==='click'){el.click();await new Promise(r=>setTimeout(r,0));}
  if(s.op==='type'){el.value=s.value;const E=document.defaultView.Event;el.dispatchEvent(new E('input',{bubbles:true}));el.dispatchEvent(new E('change',{bubbles:true}));await new Promise(r=>setTimeout(r,0));}
- if(s.op==='assert'){let observed=s.property==='count'?nodes.length:s.property==='text'?visibleText(el):s.property==='attribute'?el.getAttribute(s.attribute):s.property==='checked'?!!el.checked:el.value;
- observations.push({step:i,observed});if(observed!==(s.property==='text'&&typeof s.expected==='string'?norm(s.expected):s.expected)){send({status:'FAIL',detail:'step '+i+': observed state differs from approved expectation',observations});return;}}
+ if(s.op==='assert'){const want=(s.property==='text'&&typeof s.expected==='string'?norm(s.expected):s.expected);const look=()=>{const ns=document.querySelectorAll(s.selector),e=ns[0];return s.property==='count'?ns.length:!e?undefined:s.property==='text'?visibleText(e):s.property==='attribute'?e.getAttribute(s.attribute):s.property==='checked'?!!e.checked:e.value;};
+ let observed=look();const until=Date.now()+(typeof s.withinMs==='number'?s.withinMs:0);while(observed!==want&&Date.now()<until){await new Promise(r=>setTimeout(r,10));observed=look();}
+ observations.push({step:i,observed});if(observed!==want){send({status:'FAIL',detail:'step '+i+': observed state differs from approved expectation',observations});return;}}
  }send({status:'PASS',detail:'Independent host driver observed every approved assertion',observations});}
  catch(e){send({status:'FAIL',detail:String(e&&e.message||e),observations});}
  });});})();</script>`;
