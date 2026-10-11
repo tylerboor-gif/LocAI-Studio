@@ -18,6 +18,8 @@
 
 The source and docs-only candidate commit were clean and frozen before this run. No provider was called. No browser geometry or owner acceptance was performed.
 
+The stable delivery checkpoint is tagged `v6.8.3.2-gateE-stopped`; it adds the stopped-run evidence and truthful docs only. No production source was changed after the graded commit.
+
 ## Observed results before stop
 
 179 files executed: **178 PASS, 1 FAIL, 0 UNKNOWN**, with no reuse or skipped files among those executed. The runner was stopped during `mounted-ui`, immediately after the failure. The three later manifest suites (`benchmark-canaries`, `live-session`, `bench-integrity`) were not reached. Five remaining `mounted-ui` files were also not reached. These are omissions due to the stop, not passes.

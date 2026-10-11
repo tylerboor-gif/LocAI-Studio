@@ -1,36 +1,28 @@
-# LocAI v6.8.3.2 — Gate D DEV checkpoint
+# LocAI v6.8.3.2 — Gate E stopped checkpoint
 
-**CANDIDATE / BLOCKED. No paid calls. Browser geometry / owner visual review, provider-live checks and Gate E qualification remain pending.**
+**CANDIDATE / BLOCKED — Gate E incomplete. Do not claim RELEASE.** This checkpoint is stopped for owner review after one unexpected failure in the single full-grid attempt. Do not rerun the full grid until the owner reviews GATEE-01 and directs next steps. No provider calls were made.
 
-Restore the full-history bundle with:
+## Restore
+
+The self-contained bundle includes the full repository history. Restore the stopped checkpoint with:
 
 ```sh
-git clone -b v6.8.3.2 LocAI-v6.8.3.2-gateD-DEV.bundle LocAI
+git clone LocAI-studio_v6.8.3.2-final.bundle LocAI
 cd LocAI
+git checkout v6.8.3.2-gateE-stopped
 npm ci --no-audit --no-fund --ignore-scripts
 ```
 
-Checkpoint ref: `gate-d-dev`. Baseline `c99de3e`; supplied Gate C `474df17`; useful Hub Batch correction `696bdd2`. Full exact commit, bundle and source-ZIP SHA-256 are in the accompanying checksum manifest. The external delivered RESUME includes the resolved checkpoint commit.
+Restore ref: `v6.8.3.2-gateE-stopped`. Frozen code candidate graded by the partial run: `d9c3d771aba1a5339dbdd75c206571bb15806260`. The checkpoint adds only the report, captured run evidence and release-state docs; no source-code change was made after the graded commit.
 
-Authority: the frozen 2026-10-11 source-annotated v6.8.3.2 plan (SHA-256 `9a56c3f443212dbdc8b95eaf51d5db4f8d0c5c0a857da958009691e703a844ae`), supplied handoff/resume, and owner correction: provide a useful eligible Batch path, complete D, then stop. No paid provider calls without owner approval. Stable tree, no source overlays.
+## Failure requiring review
 
-Gate C is corrected: Hub has explicit independent Batch work for eligible catalog models, standard-bound broker admission, durable generated outputs and Ledger settlement. The existing scheduler remains standard. `HubBatchWork` is actually mounted by HubWorkspace; deterministic fixtures exercise the complete OpenAI path and shared Anthropic lifecycle.
+The run executed 179 test files before stopping: 178 PASS and one FAIL. `tests/mounted-ui/draft-header-pill.tsx` expected a Hub draft with a goal and default crew to be ready but observed `blocked`. Root cause is not established. The summary, per-file timings, results stream and all completed per-test logs are retained in `docs/qualification/v6.8.3.2/gate-e-stop/attempt-1/`; the report is `docs/qualification/v6.8.3.2/final-report.md`. The runner summary is deliberately `complete: false`. No retry occurred.
 
-Gate D changes and evidence: `docs/qualification/v6.8.3.2/gate-d/report.md`, `targeted-results.json`, raw runner summaries/logs, source fingerprints and build evidence. 37 targeted files / 169 assertion packets pass. This is development evidence, not the full release grid. `npm run build` passes; app version remains 6.8.3.1 intentionally (Gate E owns the bump). No Compare-specific changes or claims.
+The manifest contains 17 blocking suites; three were not reached (`benchmark-canaries`, `live-session`, `bench-integrity`), and five remaining mounted-ui tests were not reached. Inherited HX-502 remains OPEN because the complete grid did not finish. `BUILD_STATE.md` and `V6_8_3_2_ISSUE_STATUS.md` preserve the blocked state.
 
-First follow-up: complete actual-browser geometry at 1366×768, 1440×900, 1680×900, 1920×1080, wide/narrow/large text; current environment had no browser and download failed. Owner screenshot acceptance remains separate. Retain the open issue table in the Gate D report. Preserve documented/offline-tested/provider-live distinctions and unknown costs; no universal savings claims.
+## Work and gates retained
 
-Only after owner instruction: Gate E document archive/master-doc updates and pin checks, version bump, single frozen-commit full grid, HX-502 confirmation and final package. Do not launch Gate E or any paid menu merely by restoring.
+The baseline, Gates A–D, Gate C Batch correction, Gate D targeted evidence and frozen plan are preserved. The candidate version is 6.8.3.2. Pre-freeze checks passed: version consistency, typecheck, production build, Bench integrity 14/14 and updated Releases app-root 1/1. The one full-grid attempt contains PASS evidence for the Batch lifecycle, Batch offer and mounted Hub Batch work deterministic tests; this does not prove provider-live eligibility, paid operation or savings.
 
-Targeted reruns, only when affected:
-
-```sh
-node scripts/run-suites.mjs --suite mounted-ui hub-batch-work batch-offer tai-companion tai-composer taui-stage test-lab radial-wheel radial-slot-closure --compile-cache --report --timeout 45
-node scripts/run-suites.mjs --suite surface-parity provider-evidence-v6832 gemini-evidence-in-turn gemini-search-widget conversation-workspace-lifecycle conversation-presentation-parity --compile-cache --report --timeout 45
-node scripts/run-suites.mjs --suite provider-wire batch-lifecycle economics-optimization-off anthropic-cache-wire openai-settlement current-native-tools moonshot-standalone-tools deepseek-control-normalization --compile-cache --report --timeout 45
-node scripts/run-suites.mjs --suite live-session session-contract xai-realtime apple-bridge --compile-cache --report --timeout 45
-node scripts/run-suites.mjs --suite bench-integrity --compile-cache --report --timeout 45
-npm run build
-```
-
-Verified: deterministic production paths and mounted hosts, existing financial authority, stable canvas/session behavior, production compile and built CSS, clean committed tree and restorable full-history bundle. Not verified: paid service execution/invoices, browser pixel geometry, owner visual judgment, Gate E release qualification. Stop and await instruction.
+Browser geometry, owner acceptance, provider-live checks, paid cache/Batch checks, GEM-01c, and inherited owner issues remain pending. No in-app Release Bench promotion was performed. Consult `docs/V6_8_3_2_OWNER_SMOKE.md` for owner procedures and `docs/V6_8_3_2_ISSUE_STATUS.md` for current issue state.
