@@ -5,16 +5,36 @@
 //   node scripts/run-suites.mjs --suite pricing    one suite
 //   node scripts/run-suites.mjs --suite pricing gemini   files in that suite matching "gemini"
 //
+// v6.8.3.2 Gate A (TQE) — developer-gate affordances. Without these flags the
+// runner behaves exactly as before: every selected file is compiled and executed.
+//
+//   --impacted                 run only files a change could affect (vs --changed-since, default HEAD);
+//                              the rest are SKIPPED (not claimed), never counted as passed
+//   --changed-since <ref>      implies --impacted against <ref>
+//   --reuse-passes             reuse a previously OBSERVED PASS whose fingerprint (transitive inputs,
+//                              environment, runner, lockfile, whole tree for fs/process tests) is identical
+//   --compile-cache            reuse compiled bundles with identical input fingerprints (still executes)
+//   --report [--report-dir D]  per-file logs + timing.json/summary.json (default .locai/test-reports/<stamp>)
+//   --timeout <sec>            per-file hard timeout (SIGKILL; reported as UNKNOWN, never as a verdict)
+//   --analyze                  build the dependency index only (compile, do not execute, claim nothing)
+//   --no-cache                 read and write no cache at all
+//   --full                     ignore --impacted/--reuse-passes (explicit full execution)
+//
 // Suites and release manifests are data in src/utils/bench/suites.ts, the same
 // module the Test Bench UI reads. This file only lists folders and runs files.
-import { readdirSync, readFileSync, existsSync, statSync } from 'node:fs';
-import { runBundledTest } from './run-bundled-test.mjs';
+import { readdirSync, readFileSync, existsSync, statSync, mkdirSync, writeFileSync, appendFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { runBundledTest, runBundledTestDetailed, optionsKeyFor } from './run-bundled-test.mjs';
+import { RUNNER_VERSION, changedFiles, environmentKey, loadIndex, passFingerprint, recordExecution, reuseDecision, saveIndex, selectImpacted, treeHash } from './test-impact.mjs';
 
 const argv = process.argv.slice(2);
+const VALUE_FLAGS = new Set(['release', 'suite', 'changed-since', 'report-dir', 'timeout']);
 const flag = (n) => { const i = argv.indexOf(`--${n}`); return i === -1 ? undefined : argv[i + 1]; };
-const positional = argv.filter((a, i) => !a.startsWith('--') && !(i > 0 && argv[i - 1].startsWith('--')));
+const has = (n) => argv.includes(`--${n}`);
+const positional = argv.filter((a, i) => !a.startsWith('--') && !(i > 0 && argv[i - 1].startsWith('--') && VALUE_FLAGS.has(argv[i - 1].slice(2))));
 
-const { PERMANENT_SUITES, releaseManifest, releaseManifestProblems, isExecutableTestPath, UNQUALIFIED_EXIT } = await loadSuites();
+const { PERMANENT_SUITES, releaseManifest, releaseManifestProblems, isExecutableTestPath, UNQUALIFIED_EXIT, KNOWN_NONDETERMINISTIC = [] } = await loadSuites();
 
 export function suiteFiles(dir) {
   const root = `tests/${dir}`;
@@ -39,26 +59,147 @@ const only = flag('suite');
 if (only) suites = suites.filter(s => s.id === only);
 if (!suites.length) { console.error('No suites selected.'); process.exit(2); }
 
-const failed = [];
+const full = has('full');
+const noCache = has('no-cache');
+const since = flag('changed-since');
+const impacted = !full && (has('impacted') || since !== undefined);
+const reusePasses = !full && !noCache && has('reuse-passes');
+const compileCache = !noCache && (has('compile-cache') || reusePasses || impacted);
+const analyzeOnly = has('analyze');
+const report = has('report') || flag('report-dir') !== undefined;
+const timeoutMs = flag('timeout') ? Number(flag('timeout')) * 1000 : 0;
+const knownFlaky = KNOWN_NONDETERMINISTIC.map(k => k.file);
+const enhanced = impacted || reusePasses || compileCache || analyzeOnly || report || timeoutMs > 0;
+
+/* Legacy path: byte-for-byte the v6.8.3.1 behavior when no Gate A flag is given. */
+if (!enhanced) {
+  const failed = [];
+  const unqualified = [];
+  let ran = 0;
+  for (const s of suites) {
+    const files = suiteFiles(s.dir).filter(f => !positional.length || positional.some(p => f.includes(p)));
+    console.log(`\n══ suite ${s.id} — ${s.label} (${files.length} file${files.length === 1 ? '' : 's'}) ══`);
+    if (!files.length && !positional.length) { console.error(`  UNQUALIFIED: suite ${s.id} is empty — it cannot pass until populated`); unqualified.push(s.id); continue; }
+    for (const f of files) {
+      console.log(`\n━━ ${f} ━━`);
+      ran++;
+      let code = 1;
+      try { code = await runBundledTest(f, `${s.id}-${f.replace(/\W+/g, '-')}`); }
+      catch (e) { console.error(`  could not build ${f}: ${e?.message ?? e}`); }
+      if (code !== 0) failed.push(f);
+    }
+  }
+  if (failed.length) console.log(`\nBench suites: FAILED ${failed.join(', ')}`);
+  if (unqualified.length) console.log(`\nBench suites: UNQUALIFIED (empty) ${unqualified.join(', ')}`);
+  if (!failed.length && !unqualified.length) console.log(`\nBench suites: all ${ran} files in ${suites.length} suites passed.`);
+  process.exit(failed.length ? 1 : unqualified.length ? UNQUALIFIED_EXIT : 0);
+}
+
+// ── Gate A enhanced path ─────────────────────────────────────────────────────
+const { version: esbuildVersion } = await import('esbuild');
+const env = environmentKey(process.env, esbuildVersion);
+const index = noCache ? { version: RUNNER_VERSION, tests: {} } : loadIndex();
+if (index.version !== RUNNER_VERSION) { index.version = RUNNER_VERSION; index.tests = {}; }
+const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+const reportDir = report ? (flag('report-dir') ?? join('.locai', 'test-reports', stamp)) : null;
+if (reportDir) mkdirSync(join(reportDir, 'logs'), { recursive: true });
+const gitOut = (a) => { const r = spawnSync('git', a, { encoding: 'utf8' }); return r.status === 0 ? r.stdout.trim() : null; };
+const changed = impacted ? changedFiles('.', since ?? 'HEAD') : null;
+const meta = {
+  runner: RUNNER_VERSION, startedAt: new Date().toISOString(), commit: gitOut(['rev-parse', 'HEAD']), dirty: (gitOut(['status', '--porcelain']) ?? '') !== '',
+  treeHash: treeHash('.'), env, argv, mode: { impacted, since: since ?? (impacted ? 'HEAD' : null), reusePasses, compileCache, analyzeOnly, noCache, timeoutMs },
+  changed: impacted ? changed : undefined, knownNondeterministic: KNOWN_NONDETERMINISTIC,
+};
+const rows = [];
+const counts = { EXECUTED: 0, PASSED: 0, REUSED: 0, SKIPPED: 0, FAILED: 0, UNKNOWN: 0, ANALYZED: 0 };
 const unqualified = [];
-let ran = 0;
+const writeReceipt = (done) => {
+  if (!reportDir) return;
+  const summary = { ...meta, finishedAt: done ? new Date().toISOString() : null, complete: done, counts, unqualified, totals: totals() };
+  writeFileSync(join(reportDir, 'summary.json'), JSON.stringify(summary, null, 1));
+  writeFileSync(join(reportDir, 'timing.json'), JSON.stringify(rows, null, 1));
+  if (done) writeFileSync(join(reportDir, 'done.json'), JSON.stringify({ exit: exitCode(), counts }, null, 1));
+};
+const totals = () => rows.reduce((t, r) => ({ compileMs: t.compileMs + (r.compileMs ?? 0), runMs: t.runMs + (r.runMs ?? 0), totalMs: t.totalMs + (r.totalMs ?? 0) }), { compileMs: 0, runMs: 0, totalMs: 0 });
+const exitCode = () => (counts.FAILED || counts.UNKNOWN) ? 1 : unqualified.length ? UNQUALIFIED_EXIT : 0;
+const wall0 = Date.now();
+
+if (impacted) {
+  console.log(changed === null
+    ? `Impact: ref ${since ?? 'HEAD'} not resolvable — every selected file runs (no narrowing on unknown).`
+    : `Impact vs ${since ?? 'HEAD'}: ${changed.length} changed path(s)${changed.length ? ` — ${changed.slice(0, 8).join(', ')}${changed.length > 8 ? ' …' : ''}` : ''}`);
+}
+
 for (const s of suites) {
   const files = suiteFiles(s.dir).filter(f => !positional.length || positional.some(p => f.includes(p)));
   console.log(`\n══ suite ${s.id} — ${s.label} (${files.length} file${files.length === 1 ? '' : 's'}) ══`);
   if (!files.length && !positional.length) { console.error(`  UNQUALIFIED: suite ${s.id} is empty — it cannot pass until populated`); unqualified.push(s.id); continue; }
+  const selection = impacted ? selectImpacted({ files, changed, index }) : null;
   for (const f of files) {
-    console.log(`\n━━ ${f} ━━`);
-    ran++;
-    let code = 1;
-    try { code = await runBundledTest(f, `${s.id}-${f.replace(/\W+/g, '-')}`); }
-    catch (e) { console.error(`  could not build ${f}: ${e?.message ?? e}`); }
-    if (code !== 0) failed.push(f);
+    const row = { suite: s.id, file: f, kind: f.endsWith('.tsx') ? 'mounted/tsx' : 'node/ts' };
+    if (selection && !selection.has(f)) {
+      Object.assign(row, { status: 'SKIPPED', reason: 'no changed path reaches this file (not claimed)' });
+      counts.SKIPPED++; rows.push(row); console.log(`  SKIPPED  ${f} — not impacted (not claimed)`); continue;
+    }
+    if (selection) row.impactReason = selection.get(f);
+    if (reusePasses && !analyzeOnly) {
+      const d = reuseDecision(index, f, { env, cwd: '.', knownNondeterministic: knownFlaky, optionsKey: optionsKeyFor(f) });
+      if (d.reuse) {
+        Object.assign(row, { status: 'REUSED', reason: d.reason, fingerprint: d.fingerprint });
+        counts.REUSED++; rows.push(row); console.log(`  REUSED   ${f} — ${d.reason}`); writeReceipt(false); continue;
+      }
+      row.reuseRejected = d.reason;
+    }
+    if (analyzeOnly) {
+      const r = await runBundledTestDetailed(f, `${s.id}-${f.replace(/\W+/g, '-')}`, [], { compileCache, previous: index.tests[f], analyzeOnly: true });
+      if (r.analysis && !noCache) { const rec = index.tests[f] ?? {}; Object.assign(rec, { inputs: r.analysis.inputs, scope: r.analysis.scope, scopeReasons: r.analysis.scopeReasons, literalTokens: r.analysis.literalTokens, declaredDeps: r.analysis.declaredDeps ?? [], repoWalk: r.analysis.repoWalk, compile: r.compile }); index.tests[f] = rec; }
+      Object.assign(row, { status: r.analysis ? 'ANALYZED' : 'UNKNOWN', scope: r.analysis?.scope, inputs: r.analysis?.inputs.length, compileMs: r.compileMs, reason: r.buildError ?? 'dependency graph recorded; not executed, not claimed', dependencies: r.analysis ? { inputs: r.analysis.inputs, scope: r.analysis.scope, scopeReasons: r.analysis.scopeReasons, literalTokens: r.analysis.literalTokens, declaredDeps: r.analysis.declaredDeps ?? [], repoWalk: r.analysis.repoWalk } : undefined });
+      r.analysis ? counts.ANALYZED++ : counts.UNKNOWN++; rows.push(row); console.log(`  ${row.status} ${f} — scope ${row.scope ?? '?'} · ${row.inputs ?? 0} inputs`); continue;
+    }
+    console.log(`\n━━ ${f} ━━${row.impactReason ? `  (impacted: ${row.impactReason})` : ''}`);
+    counts.EXECUTED++;
+    const r = await runBundledTestDetailed(f, `${s.id}-${f.replace(/\W+/g, '-')}`, [], { compileCache, previous: index.tests[f], timeoutMs, capture: !!reportDir });
+    const status = r.buildError ? 'FAILED' : r.exitCode === 0 ? 'PASS' : (r.signal || r.timedOut) ? 'UNKNOWN' : 'FAILED';
+    if (status === 'PASS') counts.PASSED++; else counts[status]++;
+    Object.assign(row, {
+      status, exitCode: r.exitCode, signal: r.signal, timedOut: r.timedOut, compileMs: r.compileMs, runMs: r.runMs, totalMs: r.totalMs,
+      compileCache: r.compileCache, scope: r.analysis?.scope, inputs: r.analysis?.inputs.length, userCpuMs: r.rusage?.userCpuMs ?? null,
+      systemCpuMs: r.rusage?.systemCpuMs ?? null, maxRssKb: r.rusage?.maxRssKb ?? null, knownNondeterministic: knownFlaky.includes(f) || undefined,
+    });
+    if (reportDir) {
+      const log = join(reportDir, 'logs', `${f.replace(/\W+/g, '-')}.log`);
+      writeFileSync(log, `${r.stdout}${r.stderr ? `\n── stderr ──\n${r.stderr}` : ''}${r.buildError ? `\n── build error ──\n${r.buildError}` : ''}`);
+      row.log = log;
+      if (status !== 'PASS') row.failureExcerpt = `${r.buildError ?? ''}${r.stderr}${r.stdout}`.split('\n').filter(l => /fail|error|assert|signal|✗|×/i.test(l)).slice(0, 12).join('\n').slice(0, 2000);
+      console.log(`  ${status.padEnd(7)} ${f} · compile ${r.compileMs} ms${r.compileCache === 'hit' ? ' (cached)' : ''} · run ${r.runMs} ms${r.signal ? ` · signal ${r.signal}` : ''}${r.timedOut ? ' · TIMEOUT' : ''}`);
+    } else if (r.buildError) console.error(`  could not build ${f}: ${r.buildError}`);
+    if (!noCache) {
+      const fingerprint = r.analysis && r.compile ? passFingerprint({ compile: r.compile, scope: r.analysis.scope, env, declaredDeps: r.analysis.declaredDeps ?? [], cwd: '.' }) : null;
+      recordExecution(index, f, { analysis: r.analysis, compile: r.compile, fingerprint, outcome: { status, exitCode: r.exitCode, signal: r.signal, timedOut: r.timedOut, runMs: r.runMs }, knownNondeterministic: knownFlaky });
+      saveIndex(index);
+    }
+    rows.push(row);
+    if (reportDir) appendFileSync(join(reportDir, 'results.ndjson'), `${JSON.stringify(row)}\n`);
+    writeReceipt(false);
   }
 }
-if (failed.length) console.log(`\nBench suites: FAILED ${failed.join(', ')}`);
+if (!noCache) saveIndex(index);
+meta.wallMs = Date.now() - wall0;
+writeReceipt(true);
+
+const failedFiles = rows.filter(r => r.status === 'FAILED').map(r => r.file);
+const unknownFiles = rows.filter(r => r.status === 'UNKNOWN').map(r => r.file);
+console.log(`\nEXECUTED ${counts.EXECUTED} (PASS ${counts.PASSED}) · REUSED ${counts.REUSED} · SKIPPED (not claimed) ${counts.SKIPPED} · FAILED ${counts.FAILED} · UNKNOWN ${counts.UNKNOWN}${analyzeOnly ? ` · ANALYZED ${counts.ANALYZED} (not executed, not claimed)` : ''} · wall ${Math.round(meta.wallMs / 1000)} s`);
+if (failedFiles.length) console.log(`\nBench suites: FAILED ${failedFiles.join(', ')}`);
+if (unknownFiles.length) console.log(`\nBench suites: UNKNOWN (signal/timeout, no verdict) ${unknownFiles.join(', ')}`);
 if (unqualified.length) console.log(`\nBench suites: UNQUALIFIED (empty) ${unqualified.join(', ')}`);
-if (!failed.length && !unqualified.length) console.log(`\nBench suites: all ${ran} files in ${suites.length} suites passed.`);
-process.exit(failed.length ? 1 : unqualified.length ? UNQUALIFIED_EXIT : 0);
+if (!failedFiles.length && !unknownFiles.length && !unqualified.length && !analyzeOnly) {
+  console.log(counts.REUSED || counts.SKIPPED
+    ? `\nBench suites: ${counts.PASSED} executed passed · ${counts.REUSED} reused (fingerprint-identical prior PASS) · ${counts.SKIPPED} skipped (not claimed). This is a development gate, not a full qualification.`
+    : `\nBench suites: all ${counts.EXECUTED} files in ${suites.length} suites passed.`);
+}
+if (reportDir) console.log(`Report: ${reportDir}/summary.json`);
+process.exit(analyzeOnly ? (counts.UNKNOWN ? 1 : 0) : exitCode());
 
 async function loadSuites() {
   const esbuild = await import('esbuild');

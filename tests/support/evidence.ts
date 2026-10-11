@@ -14,6 +14,7 @@
 // When `LOCAI_EVIDENCE_FILE` is unset the emitter is inert and the suite behaves
 // exactly as before, so every existing runner still works unchanged.
 
+// @locai-test-deps none — only appends evidence records to LOCAI_EVIDENCE_FILE and instruments readFileSync; reads no repository file itself (v6.8.3.2 impact analysis).
 import { appendFileSync } from 'node:fs';
 import { createRequire, syncBuiltinESMExports } from 'node:module';
 import { resolve as resolvePath, sep } from 'node:path';

@@ -95,6 +95,16 @@ export function suiteForTestPath(path: string): PermanentSuite | undefined {
 /** Version-named folders are the thing this architecture exists to stop. */
 export const VERSION_PILE_DIR = /^v\d/;
 
+/**
+ * v6.8.3.2 Gate A — files whose PASS is not reproducible on an unchanged tree.
+ * The runner always executes them and never reuses a pass (`--reuse-passes`).
+ * HX-502 is the inherited open flake (documented since v6.8.3); listing it here
+ * keeps it a real, executed, possibly-failing case — never an auto-green.
+ */
+export const KNOWN_NONDETERMINISTIC: { file: string; issue: string }[] = [
+  { file: 'tests/hub-execution/502-complete-job.tsx', issue: 'HX-502 — Hub complete-job timing (task may end blocked); OPEN' },
+];
+
 /** `run-suites.mjs` exit code when every selected suite passed except empty ones. */
 export const UNQUALIFIED_EXIT = 3;
 /** Verdict text for a permanent suite with no executable files. Never PROVEN. */
