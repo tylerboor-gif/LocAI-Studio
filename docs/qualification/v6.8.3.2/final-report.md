@@ -107,3 +107,18 @@ Candidate `8e3942d35f7d4ea6878759dd9bb9cf2d2bd985d4` (`v6.8.3.2-gateE-candidate3
 The contained-profile test passed under its 3 GiB per-test setting. At 121 files executed, 119 passed and two failed. `tests/storage-integrity/repository-intelligence.ts` received empty stdout from its nested `repo-intel` Node process and failed JSON parsing (`Unexpected end of JSON input`). `tests/storage-integrity/source-production-contract.ts` received `EPERM` from `spawnSync` when attempting to launch Node. Both tests passed in attempt-1. The run was stopped (exit 130); later tests are unqualified. These failures are preserved in `gate-e-stop/attempt-3/` and require review. No full-grid retry was made.
 
 Gate E remains BLOCKED pending review of GATEE-03. Do not promote or claim RELEASE. Owner-live, browser geometry, provider-live and paid-discount qualification remain pending.
+
+## Final bounded isolation checks
+
+Per the final stabilization instruction, each of the two failing files was run once in isolation after the stopped full-grid attempt. No full grid was restarted. Both isolated runs reproduced the subprocess failure:
+
+| Test | Result | Child-process evidence |
+|---|---|---|
+| `tests/storage-integrity/repository-intelligence.ts` | FAIL, exit 1; runner child duration 1,045 ms | The test's nested `repo-intel` process yielded empty stdout; the test then failed at `JSON.parse` with `Unexpected end of JSON input`. The test's own stderr contains the stack and Node v24.19.0. |
+| `tests/storage-integrity/source-production-contract.ts` | FAIL, exit 1; runner child duration 783 ms | Nested `spawnSync`/`execFileSync` of `/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node` failed with `EPERM`; the error reported child status `0`, empty stdout/stderr, and pid `44`. |
+
+Both were run with `node scripts/run-suites.mjs --suite storage-integrity <test-name> --timeout 60 --no-cache --report --report-dir <isolated-dir>`. Runner configuration was Node v24.19.0, Linux x64, esbuild 0.28.2, `tqe-1`; `timeoutMs: 60000`, no cache, no impacted selection, child output captured to logs. The runner launches each bundled test with `process.execPath`, optional per-test `--max-old-space-size`, optional `--import` rusage hook, the bundle path, cwd at repository root, piped stdio, UTF-8, and 256 MiB max buffer; test child environment inherits the parent plus `NO_COLOR=1` and `LOCAI_TEST_RUSAGE_FILE`. The nested tests also attempt to launch the same `process.execPath` using synchronous child-process APIs. The environment-level cause of the empty output / `EPERM` has not been established. No production code or financial authority was changed.
+
+Receipts and exact stderr are in `gate-e-stop/isolated-storage-checks/`. The final candidate is **CANDIDATE / BLOCKED**. The three prior qualification attempts remain preserved; none is a complete qualification pass. A complete qualification run in a stable environment is required after these two subprocess failures are resolved. The remaining manifest suites, browser geometry, provider-live compatibility, paid-discount qualification, and owner acceptance remain unqualified or pending. No provider or paid call was made; no RELEASE claim is made.
+
+During this stabilization turn an unsupported `--help` invocation was also issued against the runner; because the runner has no help handler, it began the default selection and was interrupted. It was not a qualification attempt, has no retained report, and is excluded from all result claims. The two bounded isolated invocations above are the only qualification evidence from this turn.

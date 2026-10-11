@@ -1,0 +1,23 @@
+[
+ {
+  "suite": "storage-integrity",
+  "file": "tests/storage-integrity/source-production-contract.ts",
+  "kind": "node/ts",
+  "status": "FAILED",
+  "exitCode": 1,
+  "signal": null,
+  "timedOut": false,
+  "compileMs": 60,
+  "runMs": 783,
+  "totalMs": 844,
+  "compileCache": "off",
+  "heapLimitMb": null,
+  "scope": "tree",
+  "inputs": 15,
+  "userCpuMs": 60,
+  "systemCpuMs": 8,
+  "maxRssKb": 43456,
+  "log": "/tmp/v6832-isolated-source-production-contract/logs/tests-storage-integrity-source-production-contract-ts.log",
+  "failureExcerpt": "    result.error = new ErrnoException(result.error, 'spawnSync ' + options.file);\n<ref *1> Error: spawnSync /opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node EPERM\n  error: [Circular *1],\n  signal: null,"
+ }
+]

@@ -1,0 +1,23 @@
+[
+ {
+  "suite": "storage-integrity",
+  "file": "tests/storage-integrity/repository-intelligence.ts",
+  "kind": "node/ts",
+  "status": "FAILED",
+  "exitCode": 1,
+  "signal": null,
+  "timedOut": false,
+  "compileMs": 63,
+  "runMs": 1045,
+  "totalMs": 1109,
+  "compileCache": "off",
+  "heapLimitMb": null,
+  "scope": "tree",
+  "inputs": 12,
+  "userCpuMs": 24,
+  "systemCpuMs": 31,
+  "maxRssKb": 38240,
+  "log": "/tmp/v6832-isolated-repository-intelligence/logs/tests-storage-integrity-repository-intelligence-ts.log",
+  "failureExcerpt": "SyntaxError: Unexpected end of JSON input"
+ }
+]
