@@ -1,4 +1,5 @@
 import {UsageReceiptView} from './UsageReceiptView';
+import { TraceEconomics } from './EconomicsReadouts';
 import { useEffect, useMemo, useState } from 'react';
 import {
   clearRequestTrace, ensureRequestTraceLoaded, getRequestTrace, subscribeRequestTrace,
@@ -68,7 +69,8 @@ function TraceRequest({ row }: { row: RequestTraceRow }) {
         {row.requestedTranscriptMode && <div><strong>Transcript</strong> · requested {row.requestedTranscriptMode}{row.finalMessageCount != null ? ` · final ${row.finalMessageCount} messages` : ''}</div>}
         {row.usage && (
           <><div><strong>Usage</strong> · {row.usage.inputTokens ?? '—'} in · {row.usage.freshInputTokens ?? '—'} fresh · {row.usage.cachedInputTokens ?? 0} cache read · {row.usage.cacheWriteTokens ?? 0} cache write · {row.usage.outputTokens ?? '—'} out{row.usage.reasoningTokens ? ` · ${row.usage.reasoningTokens} reasoning` : ''}{row.usage.serviceTier ? ` · ${row.usage.serviceTier}` : ''}</div>
-          {row.usage.cacheHitPercent != null && <div>Cache hit {row.usage.cacheHitPercent.toFixed(1)}%{row.usage.cacheSavedUsd != null ? ` · derived savings ${money(row.usage.cacheSavedUsd)}` : ''}</div>}</>
+          {row.usage.cacheHitPercent != null && <div>Cache hit {row.usage.cacheHitPercent.toFixed(1)}%{row.usage.cacheSavedUsd != null ? ` · derived savings ${money(row.usage.cacheSavedUsd)}` : ''}</div>}
+          {row.usage.economics && <TraceEconomics e={row.usage.economics} />}</>
         )}
         {row.usage?.billing && <div><strong>Spend</strong> · expected {row.usage.billing.expectedUsd == null ? 'Unknown' : money(row.usage.billing.expectedUsd)} · reserved {row.usage.billing.reservedUsd==null?'Unknown':money(row.usage.billing.reservedUsd)} · settled {row.usage.billing.settledUsd == null ? 'Unknown' : money(row.usage.billing.settledUsd)}{row.usage.billing.runtimeUsd != null && ` · runtime ${money(row.usage.billing.runtimeUsd)}`}{row.usage.billing.toolUsd != null && ` · tools ${money(row.usage.billing.toolUsd)}`}</div>}
         {row.usage?.billing && <UsageReceiptView receipt={row.usage}/>}

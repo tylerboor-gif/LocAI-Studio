@@ -25,7 +25,8 @@ export const RUNNER_VERSION = 'tqe-1';
 /** Changes here can alter every test's runtime or the runner itself → select every file. */
 export const BROAD_TRIGGERS = [
   /^scripts\/run-suites\.mjs$/, /^scripts\/run-bundled-test\.mjs$/, /^scripts\/test-impact\.mjs$/, /^scripts\/test-rusage-hook\.mjs$/,
-  /^package\.json$/, /^package-lock\.json$/, /^tests\/support\//, /^src\/utils\/bench\/suites\.ts$/,
+  /* Global bootstrap/harness only; other tests/support files are bundle inputs and follow the dependency graph. */
+  /^package\.json$/, /^package-lock\.json$/, /^tests\/support\/(setup|evidence)\.ts$/, /^tests\/support\/fixtures\//, /^src\/utils\/bench\/suites\.ts$/,
   /^tsconfig[^/]*\.json$/, /^vite\.config\.ts$/, /^node-shims\.d\.ts$/,
 ];
 

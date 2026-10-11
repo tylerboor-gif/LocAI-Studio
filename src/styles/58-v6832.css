@@ -1,0 +1,18 @@
+/* v6.8.3.2 Gate B4 — compact economics readouts inside existing ledger surfaces. */
+.eco-strip > summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; cursor: pointer; list-style: none; }
+.eco-strip > summary::-webkit-details-marker { display: none; }
+.eco-strip > summary::after { content: '▸'; margin-left: auto; opacity: .55; transition: transform .15s ease; }
+.eco-strip[open] > summary::after { transform: rotate(90deg); }
+.eco-strip .eco-unknown { color: var(--text-muted, #6b7280); font-style: italic; }
+.eco-body { display: grid; gap: 10px; margin-top: 10px; }
+.eco-waterfall { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 0; }
+.eco-waterfall > div { padding: 6px 8px; border-radius: 8px; background: var(--surface-2, rgba(127,127,127,.06)); }
+.eco-waterfall dt { font-size: 11px; opacity: .7; }
+.eco-waterfall dd { margin: 2px 0 0; font-variant-numeric: tabular-nums; }
+.eco-models { max-width: 100%; }
+.eco-modes { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.eco-mode { font-size: 11px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border, rgba(127,127,127,.25)); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.eco-mode.is-supported, .eco-mode.is-observed_provider_live, .eco-mode.is-implemented_deterministic { border-color: var(--accent, #2563eb); }
+.eco-mode.is-rate_only, .eco-mode.is-unverified { opacity: .8; border-style: dashed; }
+.eco-mode.is-unsupported, .eco-mode.is-not_applicable { opacity: .55; }
+.eco-legend { flex-basis: 100%; margin-top: 2px; }

@@ -1,4 +1,5 @@
 import {LeaderboardEvidenceConstellation} from './LeaderboardEvidenceConstellation';
+import { ModeEligibilityLabels } from './EconomicsReadouts';
 import { subscribePrices, getPriceVersion } from '../utils/pricingRegistry';
 import { SERVICE_PRICES } from '../utils/servicePricing';
 import { seedFor } from '../data/modelLifecycleRegistry';
@@ -259,6 +260,7 @@ export function PublishedPricingView({ onView, now = Date.now() }: { onView: (v:
         {pickedPrice === `${r.provider}:${r.model}` && <tr className="pp-expanded" data-price-detail={pickedPrice}><td colSpan={8}>
           <strong>{r.model}</strong> · {r.provider} · {r.status} {r.match !== 'none' ? `(${r.match} match)` : ''}
           <div className="hub-fine">Input {money(r.inputPerM)} · cached input {money(r.cachedInputPerM)} · output {money(r.outputPerM)} per million tokens. {r.note}</div>
+          <ModeEligibilityLabels provider={r.provider} model={r.model} />
           <div className="hub-fine">{r.source.label} · {r.source.asOfBasis==='provider-api'?`provider API ${r.source.sourceEndpoint} · fetched ${r.source.fetchedAt}`:`checked ${r.source.asOf ?? 'Unknown'}`} · {r.freshness}. <a href={r.source.sourceUrl} target="_blank" rel="noreferrer noopener">Official source ↗</a></div>
         </td></tr>}</Fragment>
       ))}</tbody>

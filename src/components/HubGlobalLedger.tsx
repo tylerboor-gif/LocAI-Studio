@@ -13,6 +13,7 @@ import { subscribeLedger, getLedger, ensureLedgerLoaded, type LedgerRow } from '
 import { fmtUsd } from '../utils/hubCost';
 import { Tip } from './HubWorkspace';
 import { providerName } from '../utils/providerNames';
+import { SavingsStrip } from './EconomicsReadouts';
 import { LedgerTabs, LedgerHeaderNav, LeaderboardView, PublishedPricingView, type LedgerView } from './HubLedgerEvidence';
 import { aggregateLessons, ensureTelemetryLoaded, getTelemetrySnapshot, subscribeTelemetry, type LessonDimension } from '../utils/telemetry';
 
@@ -101,6 +102,7 @@ export function HubGlobalLedger({ active = true }: { active?: boolean } = {}) {
       </div>
 
       <LedgerReconciliation/>
+      <SavingsStrip rows={ledger}/>
       <div>
         <div className="hub-kicker">Spend by day, last 30 <Tip text="Bars are all spaces; the darker part is crews." /></div>
         <div className="ledger-panel spend-day-series" role="figure" aria-label="Recorded spend by day: all spaces and crews"><div className="hub-spark spend-day-bars" aria-label="Daily recorded spend">

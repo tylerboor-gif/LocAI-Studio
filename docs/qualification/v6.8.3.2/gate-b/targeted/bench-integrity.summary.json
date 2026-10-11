@@ -1,0 +1,66 @@
+{
+ "runner": "tqe-1",
+ "startedAt": "2026-10-11T16:21:56.253Z",
+ "commit": "ae3c44dec3f158f0f8684206974239ed12b5b222",
+ "dirty": true,
+ "treeHash": "29f2d46daee15b61f5f35408c43a0b55d5cc759eba1deb1f1a5ad38494c5bf55",
+ "env": {
+  "node": "v22.22.2",
+  "platform": "linux",
+  "arch": "x64",
+  "esbuild": "0.28.2",
+  "runner": "tqe-1",
+  "vars": []
+ },
+ "argv": [
+  "--suite",
+  "bench-integrity",
+  "amended-authoring-claims.ts",
+  "build-contract.ts",
+  "full-release-execution.ts",
+  "permanent-suites.ts",
+  "plan-intent.ts",
+  "qualification-efficiency.ts",
+  "reissue-flow.ts",
+  "v681-claim-traceability.ts",
+  "v6821-claim-traceability.ts",
+  "--compile-cache",
+  "--timeout",
+  "270",
+  "--report-dir",
+  "<local-report>/b4r-bench-integrity"
+ ],
+ "mode": {
+  "impacted": false,
+  "since": null,
+  "reusePasses": false,
+  "compileCache": true,
+  "analyzeOnly": false,
+  "noCache": false,
+  "timeoutMs": 270000
+ },
+ "knownNondeterministic": [
+  {
+   "file": "tests/hub-execution/502-complete-job.tsx",
+   "issue": "HX-502 — Hub complete-job timing (task may end blocked); OPEN"
+  }
+ ],
+ "wallMs": 9790,
+ "finishedAt": "2026-10-11T16:22:06.219Z",
+ "complete": true,
+ "counts": {
+  "EXECUTED": 9,
+  "PASSED": 9,
+  "REUSED": 0,
+  "SKIPPED": 0,
+  "FAILED": 0,
+  "UNKNOWN": 0,
+  "ANALYZED": 0
+ },
+ "unqualified": [],
+ "totals": {
+  "compileMs": 1519,
+  "runMs": 8141,
+  "totalMs": 9667
+ }
+}
