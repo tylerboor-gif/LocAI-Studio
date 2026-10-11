@@ -14,6 +14,6 @@
 
 ## Qualification state
 
-- The frozen 17-suite release manifest was run once on the recorded candidate commit. Exact counts, failures, timing and environment are in `docs/qualification/v6.8.3.2/final-report.md`.
+- The frozen 17-suite release manifest was started once on the recorded candidate commit, then stopped after an unexpected Hub draft assertion failure. This is an incomplete qualification attempt, not a completed grid. Counts, exact commit, timings, environment and raw logs are in `docs/qualification/v6.8.3.2/final-report.md`.
 - **CANDIDATE / BLOCKED.** Browser geometry, owner visual acceptance, provider-live checks, paid cache/Batch checks and inherited open items remain pending. This is not a RELEASE claim.
 - The superseded v6.8.3.1 release sheets are retained under `docs/archive/v6.8.3.1/`.

@@ -1,0 +1,10 @@
+PASS hub.output.actual_scheduler_native_wire — production-callsite+production-behavior+wire-request @ runJob → Hub assembled request allowance → makeRunRoundtableSpeaker → production sender → inferenceFetch actual JSON
+PASS hub.spend.owner_policy_actual_run — production-mount+production-callsite+production-behavior+wire-request @ HubSpendApproval → updateJobUnknownSpend → runJob → speakerTrace/broker → onCost + task request receipt + normalized trace
+PASS hub.spend.owner_dimension_preserves_other_authority — production-callsite+production-behavior @ updateJobUnknownSpend / updateJobSpendCeiling → approval fingerprint; unrelated network/role drift remains held
+PASS hub.deepseek.canonical_economic_authority — production-callsite+wire-request+production-behavior @ runJob → runHubWorkerTurn → shared speaker → makeDeepSeekSender → inferenceFetch (durable admission/reservation/dispatch) → [DeepSeek fetch replay] → settleInferenceResponse → durable ledger; direct sender tool-ceiling terminal request
+
+Hub spend authority and output allowance: all production assertions passed. $0 — no provider, no network.
+
+── stderr ──
+Warning: KaTeX doesn't work in quirks mode. Make sure your website has a suitable doctype.
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer

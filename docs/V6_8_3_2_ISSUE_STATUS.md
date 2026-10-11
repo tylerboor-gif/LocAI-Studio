@@ -6,6 +6,7 @@ Disposition: **CANDIDATE / BLOCKED — not RELEASE.** Deterministic results are 
 
 | ID | Area | State | Evidence / remaining limit |
 |---|---|---|---|
+| GATEE-01 | Full-grid Hub draft header pill | OPEN — unexpected failure; review required | One full-grid occurrence: `tests/mounted-ui/draft-header-pill.tsx` expected `ready` for a goal plus default crew and observed `blocked`. Root cause is not established. Evidence is retained under `qualification/v6.8.3.2/gate-e-stop/attempt-1/`; the grid was stopped and not retried. |
 | E-OPT | Optimization and standard-path parity | See qualification report | Standard execution and existing financial authority must remain usable with optimization off, unsupported or unknown. No automatic optimization authority. |
 | E-CACHE | Provider prompt caching | Documented/fixture coverage only; provider-live pending | Provider-specific wire behavior is not live account evidence; rates and actual savings are not established. |
 | E-BATCH | Explicit independent Hub Batch | Deterministic eligible OpenAI/Anthropic path covered; provider-live pending | No paid request was sent. Actual provider account eligibility, asynchronous completion timing and discount are unverified. |
