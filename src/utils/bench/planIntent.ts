@@ -320,6 +320,7 @@ export const SUITE_INTENT: Readonly<Record<string, readonly string[]>> = {
     "hub.acceptance.uncheckable_owner_authority"
   ],
   "surface-parity": [
+    "tools.current_native_wires",
     "tools.kimi_native_search",
     "conversation.markdown.single_semantic_document",
     "conversation.presentation.shared_turn_contract",

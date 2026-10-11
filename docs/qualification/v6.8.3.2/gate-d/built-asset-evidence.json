@@ -1,0 +1,140 @@
+{
+  "checks": {
+    ".tai-streamer": true,
+    ".taui-destinations": true,
+    ".taui-stage>.tai-hud": true,
+    "minmax(0,1fr)": true,
+    "prefers-reduced-motion:reduce": true,
+    "Independent Batch work": true,
+    "Destinations (fills composer)": true,
+    "Conversation history": true,
+    "Search executed \u00b7 no citations returned": true
+  },
+  "geometry": "NOT MEASURED",
+  "assets": [
+    {
+      "path": "dist/assets/index-DSkJbU8p.css",
+      "sha256": "ff37495c3d1e2455bd863b54f8668725bfe8e5fad0c0b728f81958ed9b476946"
+    },
+    {
+      "path": "dist/assets/transformers.web-m5AyD9Yt.js",
+      "sha256": "ee9fd047fb1474116eb0fb91855eff782547c09af9c953af5ac6b08b3378d242"
+    },
+    {
+      "path": "dist/assets/hubPreflight-5lrcO6u5.js",
+      "sha256": "3636ad8c3c8d6410676fa0bd04de588fcd7e80df0f11b9b39ca12fb340f0490a"
+    },
+    {
+      "path": "dist/assets/TestLab-B3iWrGYG.js",
+      "sha256": "125c19573de7ffdaa3629567800f7a8dde0af4843864f30ce227d0ba50563be3"
+    },
+    {
+      "path": "dist/assets/planClaims-C2p3Gh7t.js",
+      "sha256": "380c313278eff3d1fde7e7ba5a32d76504626d2da45e4d1276ec0a7cb4f46a1f"
+    },
+    {
+      "path": "dist/assets/preload-helper-Czpn1I53.js",
+      "sha256": "aba87f2a53e45ecdc9113fc30387d16e449d1676428cf5f82dd624c1df97d152"
+    },
+    {
+      "path": "dist/assets/sourceCapture-TrAlaHst.js",
+      "sha256": "255bc2e573a6d500fe69e470be8c39850014eb32cf4495ae5ea8d13bab0b4648"
+    },
+    {
+      "path": "dist/assets/hubReconcile-DhHJHQ7l.js",
+      "sha256": "ee908bd6c7978e078b6b16bdee00081ba05cdb99088bac0860a0d5935fbf3477"
+    },
+    {
+      "path": "dist/assets/report-CfvqEY95.js",
+      "sha256": "ba52114bec29a7f68f2956929ae2e42ea1c6b79c6f92b813ccd8feebbc151277"
+    },
+    {
+      "path": "dist/assets/buildCrew-CbVZuJBF.js",
+      "sha256": "5dcced06ebf60d775a71dc6874f2a275a4968aec32b13aac9bbf5232db1311a4"
+    },
+    {
+      "path": "dist/assets/TipsSlot-D1RHirQZ.js",
+      "sha256": "b37384463668e5d7529067dcbc891fe31911d96d39833c96956aae0e97b28021"
+    },
+    {
+      "path": "dist/assets/GovernorPreferences-ZT6eJeit.js",
+      "sha256": "e6fb6463ffe9325c1304fa9ee7c9ccc94b1913b03a28fc577060c0d9c003806f"
+    },
+    {
+      "path": "dist/assets/executionFiles-BWw0sUUy.js",
+      "sha256": "90668d7c72f48681749fd8820a587c4b866c88753becae8c4cfde36b6e711f1d"
+    },
+    {
+      "path": "dist/assets/modelDiscovery-W08xS6lv.js",
+      "sha256": "4005b9d36e6727cf1e9b5de6bee7126cf0ec192047df7f82dc8f2c85f6d6da17"
+    },
+    {
+      "path": "dist/assets/jsx-runtime-DREnUpxT.js",
+      "sha256": "6bf5fc5976a047d946f41fe6938e6994d56b43d786a37bf74c429562bc2ffe34"
+    },
+    {
+      "path": "dist/assets/Releases-6GokDqVk.js",
+      "sha256": "d32b8840f6c93a0946eee7450bb8d6f2aba9ba2f69bbafc24f0055f6a99b7176"
+    },
+    {
+      "path": "dist/assets/TestBench-D1lbxCT7.js",
+      "sha256": "cc0beed8e83184108168bde466b20f801c767577eec700a7b32d5278abc9164a"
+    },
+    {
+      "path": "dist/assets/taiScene-i7MJG86Y.js",
+      "sha256": "e71c0b6a14ad37f710d3ff77b4ef4753c003f8d9cf4f8f4f7f276d814b73e3bc"
+    },
+    {
+      "path": "dist/assets/docx-preview-CALcaSxl.js",
+      "sha256": "cced1a29bf0110962cc4c6e69e1b35f890be5435f2ab6496e0c4c4a4b4316d57"
+    },
+    {
+      "path": "dist/assets/ledger-vOqYDNtS.js",
+      "sha256": "3469005acf564f8fe77849cd1f256532e39dcdff76b774e068d3f56eb1ac0988"
+    },
+    {
+      "path": "dist/assets/jobFiles-DtBCxdMF.js",
+      "sha256": "7f94df70e52a9876b77c625c3f0adf83c9b653d64946caaf34619d96b0baa388"
+    },
+    {
+      "path": "dist/assets/idb-BWQXvz1-.js",
+      "sha256": "f23861b05a92594bd0b8fe34658f033cf72a4973f4daf9f42a110e4dec470894"
+    },
+    {
+      "path": "dist/assets/AboutLocai-C14mt6LH.js",
+      "sha256": "913138ff3a7461acf031e2e5ab75c14b4ff6b926c4160683455d0712619a5fb6"
+    },
+    {
+      "path": "dist/assets/types-CTWmTJo6.js",
+      "sha256": "25990a54742fde25f04d76a7c93164aefe9d957006f7754f60d0075c2ac54fd0"
+    },
+    {
+      "path": "dist/assets/index-z2xzLExf.js",
+      "sha256": "48c204e3b8d6a92aeeb2b66a58ac74db3d88690b162f36150d2bead1e3ce48c1"
+    },
+    {
+      "path": "dist/assets/telemetry-Az6osDV1.js",
+      "sha256": "b22484f6cb7d4f2a6a77ce3489938836eba04e18e5f0d9cbac40b5ad74e6bf23"
+    },
+    {
+      "path": "dist/assets/pdf-pMt8Yr-h.js",
+      "sha256": "212ee820f187011325e6f23632a7f2364b12491556aa9e0227120ff966647631"
+    },
+    {
+      "path": "dist/assets/rolldown-runtime-Dd_uD5pT.js",
+      "sha256": "c5f0356f5d0918a3137e4e811fd18950efe8ac8f6bf84d1d4da7811c477a24d8"
+    },
+    {
+      "path": "dist/assets/projectStore-8SeAH1C5.js",
+      "sha256": "1595f83c9ec026bcf6d78751e3339806fc16c6dd4065888aff66eaa5be259d30"
+    },
+    {
+      "path": "dist/assets/DecisionLab-BH4omHDP.js",
+      "sha256": "b3692b98468c7aa607c476d35e3cd43e28ba5ca9c38dfce314be9fa5f7646024"
+    },
+    {
+      "path": "dist/assets/react-BatatxyT.js",
+      "sha256": "bebcf8e0fc701f67b219b705b8c559d7e7791f366bcd65315c6bbc0b589ae99d"
+    }
+  ]
+}

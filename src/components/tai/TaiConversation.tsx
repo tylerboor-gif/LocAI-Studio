@@ -6,7 +6,7 @@
  * (transport, readiness, paid consent, voice) in the side rail. `TaiConversation` composes them stacked, as
  * before. Every consequential act is a host callback; nothing here navigates, sends, spends or opens a microphone.
  */
-import { useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import { postureFor, transcriptLines, READINESS_COPY, type TaiReadiness, type TaiSessionMode, type TaiSessionV1 } from '../../utils/tai/sessionProtocol';
 
 export interface TaiTransportOption {
@@ -82,6 +82,7 @@ export function useTaiConversationParts(p: TaiConversationProps) {
   const consentHelp = useId();
   const transport = p.transports.find((t) => t.mode === picked);
   const paid = transport?.egress === 'xai-realtime' || (transport?.ratePerMinuteUsd ?? 0) > 0;
+  useEffect(() => { setApproved(false); }, [transport?.ratePerMinuteUsd, transport?.rateAsOf, transport?.egress, transport?.available]);
   const posture = postureFor(s.state);
   const micOn = live && s.privacy.microphone === 'granted';
   const speaking = s.state === 'speaking' || !!s.activeResponseId;
@@ -90,7 +91,7 @@ export function useTaiConversationParts(p: TaiConversationProps) {
   const canStart = ready && !p.busy && (!paid || (approved && transport!.ratePerMinuteUsd != null));
   const startBlocker = !transport ? '' : transport.readiness === 'checking' ? 'Checking readiness…' : transport.available !== true ? (transport.reason ?? 'Unavailable') : paid && !approved ? 'Tick the approval above to enable Start.' : p.busy ? 'Working…' : '';
   const start = () => {
-    if (!transport) return;
+    if (!transport || !canStart) return;
     p.onStart(picked, paid ? { acknowledgedRatePerMinuteUsd: transport.ratePerMinuteUsd!, capMs, tools: [] } : undefined);
     setApproved(false);
   };
@@ -157,7 +158,8 @@ export function useTaiConversationParts(p: TaiConversationProps) {
     </div>
   );
 
-  const lines = transcriptLines(s).slice(-12);
+  const lines = transcriptLines(s);
+  const streamer = <ol className="tai-streamer" aria-hidden="true" data-tai-streamer>{lines.slice(-8).map(l => <li key={l.id} data-who={l.who}><strong>{l.who}</strong> <span>{l.text || '…'}</span> <small>{l.note}</small></li>)}</ol>;
   const transcript = (
     <ol className="tai-transcript" aria-live="polite" aria-label="Conversation transcript">
       {lines.length === 0
@@ -173,7 +175,7 @@ export function useTaiConversationParts(p: TaiConversationProps) {
     </details>
   );
 
-  return { status, sessionPanel, transcript, tools, live, posture };
+  return { status, sessionPanel, transcript, streamer, tools, live, posture };
 }
 
 /** Stacked composition (used when TAI is not hosted on its stage layout). */

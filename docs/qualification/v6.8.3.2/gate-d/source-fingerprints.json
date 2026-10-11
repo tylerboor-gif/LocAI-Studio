@@ -1,0 +1,23 @@
+{
+  "src/components/BatchOffer.tsx": "84c5a8a6f0d72ea5732ca06595bb17725b19390213be1bbdaa17be0c81ecaf56",
+  "src/components/HubBatchWork.tsx": "a225314d745ed056ac29c03959d0000d3a47d05dd8682d72270ec916fbc270e0",
+  "src/components/HubWorkspace.tsx": "79dd53d3fd0ba7d554fa41203e79085d99914dd780422e6a353bef6301a53685",
+  "src/components/LabComposer.tsx": "97f3404efb6d458a2976c66c2ef2b2f39eb1b03dc6d52a2e5e831e0afa4e4711",
+  "src/components/ToolDisclosure.tsx": "0ac7eff1d6015f63cdfa8904fe08cd61aca4f991d3d55967501f2b1f24eed59b",
+  "src/components/tai/TaiCompanion.tsx": "6d3a611bdf0c18bc019624d388aa48673e5a4da861a5a171e9f95d64de85210e",
+  "src/components/tai/TaiConversation.tsx": "cdac7f9cfe011efc1acdd6bae02cbe77a6321332e32c85c87544e28476cd5c18",
+  "src/styles/58-v6832.css": "716db22c57834eccc7c538611031137805d442c799de4316ecbbb495487d850d",
+  "src/types.ts": "b81eb8b319a6344b2a61d8d180ff6f421fc617bcf2ca2b670d34ea9066b4dfe3",
+  "src/utils/anthropic.ts": "066c308d9e4d7fde13f3c7df401f3a36db4ef2987e6d316bc99572306e3366ca",
+  "src/utils/api.ts": "523886a6525665402def736b06eda26a49f2d3703587053b5a8512d81519b047",
+  "src/utils/batchLifecycle.ts": "a9b434a9d4acbaaa418dd04c2d1030d0693189f548df0473f8900503f7cba8ba",
+  "src/utils/bench/planIntent.ts": "2ea7bac075b1a60a614eb38686b16a6f481420eb4ff2591bb4b0ab1f3583b5ca",
+  "src/utils/compatHostedSearch.ts": "d1a763a5be4af23d2b59fc37a324441b8bbbb1286e8625d48ebce2c19faf12e1",
+  "src/utils/hostedToolEvidence.ts": "b59bf6a35708dc56fddd00f629a475fbdc0c970cd78e48db5e86acd868ca6861",
+  "src/utils/senders.ts": "7f2e57c32a452b1c879fed69520baaabd1a65e84fcde255f7b248a1b8c490ca7",
+  "tests/mounted-ui/hub-batch-work.tsx": "8e06329ad728060adf256c0dc035c17b0e894f4e0bdc9e9748e9b368fb4c408f",
+  "tests/mounted-ui/taui-stage.tsx": "acaac709324344e1db0a0bde82040e3a6c756694b53e8d6b2bbb12312c9481c6",
+  "tests/provider-wire/batch-lifecycle.ts": "029c2b4ce7270de9f48d5feefdf9ae3da8f601ff45c5e36b3f5736e438114dc5",
+  "tests/surface-parity/gemini-search-widget.tsx": "d4f15994b280068d040271cdda99963ce903da8ef801287e4220839bb810912f",
+  "tests/surface-parity/provider-evidence-v6832.tsx": "9861abb2d8c45ec952d15ced74d5ae73d620b71ae98a46bbc6294925edefbe89"
+}

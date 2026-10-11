@@ -516,7 +516,7 @@ export interface ToolSpec {
 
 export interface ChatToolEvent {
   id: string;
-  tool: 'web_search' | 'x_search' | 'code_interpreter' | 'image_generation' | 'function_call';
+  tool: 'file_search' | 'web_search' | 'x_search' | 'code_interpreter' | 'image_generation' | 'function_call';
   /** Only a provider/host execution event may set this; narration cannot. */
   status?: 'executed' | 'failed' | 'unavailable';
   /** One line shown while collapsed. */

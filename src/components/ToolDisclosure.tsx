@@ -12,6 +12,7 @@ import type { ChatToolEvent } from '../types';
 // onto the wire, so the richer UI is strictly cheaper than the dump it replaces.
 
 const TOOL_META: Record<ChatToolEvent['tool'], { glyph: string; label: string }> = {
+  file_search:      { glyph: '▤', label: 'File search' },
   web_search:       { glyph: '🌐', label: 'Web search' },
   x_search:         { glyph: '𝕏',  label: 'X search' },
   code_interpreter: { glyph: '</>', label: 'Code interpreter' },

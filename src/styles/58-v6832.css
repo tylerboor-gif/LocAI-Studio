@@ -20,3 +20,38 @@
 .batch-offer-row { display: grid; gap: 6px; padding: 8px; border: 1px dashed var(--border, rgba(127,127,127,.3)); border-radius: 8px; }
 .batch-consent { display: flex; gap: 6px; align-items: flex-start; font-size: 12px; }
 .batch-panel table { max-width: 100%; }
+
+/* Gate D: the shell grants available height; the stage consumes the remainder. */
+@media (min-width: 1181px) and (min-height: 640px) {
+ .test-lab:has(.tl-immersive) {display:flex;flex-direction:column;overflow:hidden;padding:8px 16px 12px;min-height:0}
+ .test-lab .tl-layout.tl-immersive {flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);align-items:stretch}
+ .tl-stage-host {min-height:0;overflow:hidden}
+ .tai-panel[data-taui] {height:100%;min-height:0;grid-template-columns:minmax(180px,230px) minmax(0,1fr) minmax(220px,280px);grid-template-rows:minmax(0,1fr);align-items:stretch;padding:0;gap:14px}
+ .tai-panel[data-taui] .taui-rail {position:static;min-height:0;max-height:none;overflow:auto;align-content:start}
+ .taui-center {display:grid;min-height:0;grid-template-rows:auto minmax(0,1fr) auto;gap:4px;align-items:stretch}
+ .taui-stage {min-height:0;display:grid;grid-template-rows:minmax(0,1fr) auto}
+ .tai-panel[data-taui] .tai-stage-frame {height:100%;min-height:0}
+ .taui-conversation {min-height:0;max-height:45vh;overflow:auto}
+}
+.taui-stage {position:relative}
+.tai-panel[data-taui] .taui-stage > .tai-hud {position:absolute;top:8px;right:8px;bottom:auto;left:auto;transform:none;max-width:180px;pointer-events:none}
+.tai-panel[data-taui] .tai-hud dd {max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tai-streamer {position:absolute;left:12px;bottom:32px;width:min(70%,560px);height:clamp(120px,22vh,220px);max-height:55%;margin:0;padding:24px 8px 0;display:flex;flex-direction:column;justify-content:flex-end;list-style:none;overflow:hidden;pointer-events:none;mask-image:linear-gradient(transparent,#000 24%);font-size:13px;text-shadow:0 1px 5px var(--bg)}
+.tai-streamer li {flex:none;max-height:6em;overflow:hidden;line-height:1.45;margin-top:6px;overflow-wrap:anywhere}
+.tai-streamer small {color:var(--text-dim)}
+.taui-composer {position:relative;bottom:auto;box-shadow:0 10px 36px #0004;border-color:color-mix(in srgb,var(--accent) 35%,var(--border))}
+.taui-composer:focus-within {box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 65%,transparent),0 12px 40px #0005}
+.test-lab .taui-destinations {width:auto;max-width:100%;border-radius:999px;padding:5px 12px}
+.taui-greeting p {margin:2px 0}
+.taui-composer .tai-composer-preview {max-height:18vh;overflow:auto}
+.hub-batch-work {padding:12px;border:1px solid var(--border);border-radius:12px;margin-bottom:12px}
+.hub-batch-work fieldset {display:grid;gap:10px;border:0;min-width:0}
+.hub-batch-work textarea {width:100%}
+.batch-panel {overflow:auto}
+@media (max-width:1180px), (max-height:639px) {
+ .test-lab:has(.tl-immersive) {overflow:auto}
+ .tai-panel[data-taui] {height:auto}
+ .taui-center {min-height:0}
+ .taui-composer .tai-composer-preview {max-height:none}
+}
+@media (prefers-reduced-motion:reduce) {.tai-streamer,.taui-composer {transition:none;animation:none}}

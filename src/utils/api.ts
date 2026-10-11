@@ -1,3 +1,4 @@
+import { hostedToolEvidence } from './hostedToolEvidence';
 import { logWork, summarise, trimResult } from './workLog';
 import { authorizedServiceTools, serviceToolDefinition, executeServiceTool } from './serviceToolExecution';
 import { toolsFor } from './toolCapabilities';
@@ -24,7 +25,7 @@ import { frontierUsageCost, cacheUsageDetails } from './frontierBilling';
  *  GET  /v1/videos/{request_id}        - poll any video job
  */
 
-import { applyCompatHostedSearch } from './compatHostedSearch';
+import { applyCompatHostedSearch, compatSearchEvidence } from './compatHostedSearch';
 import { exactRates, exactCostUsd } from './exactPricing';
 import { limitsFor, DEFAULT_R2V_MODEL } from './referenceSpec';
 import { readWithWatchdog } from './streamWatchdog';
@@ -1112,6 +1113,8 @@ export interface ChatOptions {
   webSearch: boolean;
   webSearchPro?: boolean;
   serviceToolCalls?: number;
+  /** Request-local notice identities, carried through tool continuations; never on the wire. */
+  serviceNotices?: Set<string>;
   clientToolCalls?: number;
   reasoningEffort?: import('./modelCapabilities').Effort;
   /** v6.7 — local identity of THIS conversation and turn, for transports that keep provider continuation state
@@ -1689,6 +1692,7 @@ async function sendChatViaResponses(
   // receipt can distinguish model usage from provider-side service usage. xAI
   // supersedes this math with usage.cost_in_usd_ticks, which already includes
   // its server-tool charges.
+  const hostedEvidence = hostedToolEvidence(`hosted-${crypto.randomUUID()}`);
   let webSearchCalls = 0;
   let fileSearchCalls = 0;
   let codeInterpreterCalls = 0;
@@ -1712,7 +1716,7 @@ async function sendChatViaResponses(
   };
 
   const citations: string[] = [];
-  let usedXSearch = false;
+
   let usage: {
     input_tokens?: number; output_tokens?: number;
     input_tokens_details?: { cached_tokens?: number; cache_write_tokens?: number };
@@ -1791,7 +1795,7 @@ async function sendChatViaResponses(
               break;
             case 'response.output_text.annotation.added':
               if (ev.annotation?.type === 'url_citation' && ev.annotation.url && !citations.includes(ev.annotation.url)) {
-                citations.push(ev.annotation.url);
+                citations.push(ev.annotation.url); hostedEvidence.citation(ev.annotation.url);
               }
               break;
             case 'response.web_search_call.in_progress':
@@ -1800,7 +1804,6 @@ async function sendChatViaResponses(
               break;
             case 'response.x_search_call.in_progress':
             case 'response.x_search_call.searching':
-              usedXSearch = true;
               onSearching(true, 'x_search');
               break;
             case 'response.code_interpreter_call.in_progress':
@@ -1850,9 +1853,10 @@ async function sendChatViaResponses(
                  against what the provider actually reported instead of taken at
                  the model's word — a model saying it has no tools is a claim,
                  not a diagnosis. */
-              if (item?.type === 'web_search_call') webSearchCalls += 1;
-              if (item?.type === 'file_search_call') fileSearchCalls += 1;
-              if (item?.type === 'code_interpreter_call') codeInterpreterCalls += 1;
+              if (item) hostedEvidence.add(item);
+              webSearchCalls = hostedEvidence.counts.web_search_call ?? 0;
+              fileSearchCalls = hostedEvidence.counts.file_search_call ?? 0;
+              codeInterpreterCalls = hostedEvidence.counts.code_interpreter_call ?? 0;
               if (item?.type === 'shell_call') hostedShellCalls += 1;
               if (item?.type === 'image_generation_call') imageGenerationCalls += 1;
               if (item?.type === 'mcp_list_tools') {
@@ -1946,24 +1950,7 @@ async function sendChatViaResponses(
               // rendered as a bare dump with no framing AND was replayed as
               // input tokens on every later turn of the conversation. It is now
               // handed up as structured data and never touches `content`.
-              if (item?.type === 'code_interpreter_call') {
-                const logs = (item.outputs ?? [])
-                  .map(o => o.logs || o.content || '')
-                  .filter(Boolean)
-                  .join('\n');
-                const code = item.code?.trim();
-                if (code || logs) {
-                  onSearching(false);
-                  opts.onToolEvent?.({
-                    id: `ci-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-                    tool: 'code_interpreter',
-                    title: 'Ran code',
-                    code: code || undefined,
-                    language: 'python',
-                    output: logs || undefined,
-                  });
-                }
-              }
+
               break;
             }
             case 'response.created':
@@ -1981,6 +1968,7 @@ async function sendChatViaResponses(
               // captured from ANY event that carries it — see above the switch.
               if (ev.response?.usage) { usage = { ...usage, ...ev.response.usage }; sawUsage = true; }
               for (const item of ev.response?.output ?? []) {
+                hostedEvidence.add(item);
                 if (item?.type === 'image_generation_call' && item.result) emitImage(item.result);
               }
               if (ev.type === 'response.incomplete') {
@@ -2011,16 +1999,22 @@ async function sendChatViaResponses(
     const cacheWriteTokens = usage.cache_write_tokens ?? usage.input_tokens_details?.cache_write_tokens ?? 0;
     const frontier = frontierUsageCost(provider, opts.model, { inputTokens: inTok, outputTokens: outTok, cachedInputTokens, cacheWriteTokens, serviceTier: usage.service_tier });
     const usd = frontier !== undefined ? frontier : rate ? (inTok / 1e6) * rate[0] + (outTok / 1e6) * rate[1] : null;
-    settleInferenceResponse(res, {
+    const interruptedReceipt: UsageReceipt = {
       inputTokens: inTok, outputTokens: outTok, cachedInputTokens, cacheWriteTokens, serviceTier: usage.service_tier,
       ...(usd != null ? { estimatedUsd: usd } : {}),
-      confidence: sawUsage ? 'derived' as const : 'unknown' as const,
+      confidence: sawUsage && !Object.keys(hostedEvidence.counts).length ? 'derived' as const : 'unknown' as const,
+      serviceUnits: { ...hostedEvidence.counts },
       source: sawUsage ? 'request interrupted after provider usage was reported' : 'request interrupted before provider usage arrived — estimated from request size + streamed output',
       pricingAsOf: '2026-09-08',
-    });
-    onDone({ inputTokens: inTok, outputTokens: outTok, cost: usd ?? 0, missing: !sawUsage, estimated: true } as Parameters<typeof onDone>[0]);
+    };
+    settleInferenceResponse(res, interruptedReceipt);
+    onDone({ inputTokens: inTok, outputTokens: outTok, cost: usd ?? 0, missing: !sawUsage, estimated: true, receipt: interruptedReceipt } as Parameters<typeof onDone>[0]);
     throw err;
   } finally {
+    hostedEvidence.finish(usage as Record<string,unknown>, opts.onToolEvent);
+    webSearchCalls = hostedEvidence.counts.web_search_call ?? 0;
+    fileSearchCalls = hostedEvidence.counts.file_search_call ?? 0;
+    codeInterpreterCalls = hostedEvidence.counts.code_interpreter_call ?? 0;
     reader.releaseLock();
     onSearching(false);
   }
@@ -2060,14 +2054,7 @@ async function sendChatViaResponses(
   // v4.3.8: sources are a tool artefact, not prose. Appending them to the text
   // meant every later turn re-sent the whole list. Same treatment as the code
   // interpreter — structured, display-only.
-  if (citations.length > 0) {
-    opts.onToolEvent?.({
-      id: `src-${Date.now()}`,
-      tool: usedXSearch ? 'x_search' : 'web_search',
-      title: `${citations.length} source${citations.length === 1 ? '' : 's'}`,
-      links: citations,
-    });
-  }
+
 
   const inputTokens = usage.input_tokens ?? 0;
   const outputTokens = usage.output_tokens ?? 0;
@@ -2314,10 +2301,13 @@ export async function sendChatMessage(
   const serviceLimit = isKimiBase ? Math.max(0,...toolsFor('kimi',opts.model).map(t=>t.constraints?.maxCalls??0)) : 0;
   const serviceTools = isKimiBase && roundsLeft>0 && (opts.serviceToolCalls??0)<serviceLimit ? await authorizedServiceTools('kimi',opts.model,enabledServices,serviceMeta) : [];
   const withheldServices = isKimiBase ? toolsFor('kimi',opts.model).filter(t=>enabledServices[t.id as keyof typeof enabledServices] && !serviceTools.includes(t)) : [];
-  for(const t of withheldServices) opts.onToolEvent?.({id:`withheld:${t.canonicalId}`,tool:'web_search',status:'unavailable',title:`Web withheld: ${t.label} unavailable under this turn's permissions, limits or remaining budget. No call executed.`});
+  const serviceNotices = opts.serviceNotices ?? new Set<string>();
+  opts = { ...opts, serviceNotices };
+  const serviceNotice = (event: import('../types').ChatToolEvent) => { if (!serviceNotices.has(event.id)) { serviceNotices.add(event.id); opts.onToolEvent?.(event); } };
+  for(const t of withheldServices) serviceNotice({id:`withheld:${t.canonicalId}`,tool:'web_search',status:'unavailable',title:`Web withheld: ${t.label} unavailable under this turn's permissions, limits or remaining budget. No call executed.`});
   if(isKimiBase && !serviceTools.length && !withheldServices.length) {
     const userText=String(opts.newUserText??[...messages].reverse().find(m=>m.role==='user')?.content??'');
-    if(/\b(search|browse|look up|fetch|web|online)\b|https?:\/\//i.test(userText))opts.onToolEvent?.({id:'web-unauthorized',tool:'web_search',status:'unavailable',title:'Web available but not authorized · no search or fetch executed.'});
+    if(/\b(search|browse|look up|fetch|web|online)\b|https?:\/\//i.test(userText))serviceNotice({id:'web-unauthorized',tool:'web_search',status:'unavailable',title:'Web available but not authorized · no search or fetch executed.'});
   }
   if(isKimiBase && !serviceTools.length && !withheldServices.length) (body.messages as unknown[]).push({role:'system',content:'Web capabilities may be available but none are authorized for this request. No Web search or fetch has occurred. If asked to browse, explain that Web permission must be enabled. Never imply that you searched.'});
   if(withheldServices.length) (body.messages as unknown[]).push({role:'system',content:`Web withheld for this request: ${withheldServices.map(t=>t.label).join(', ')}. No such search/fetch has occurred. Explain this limitation truthfully; do not imply that Web was used.`});
@@ -2521,6 +2511,8 @@ export async function sendChatMessage(
      violation, and is raised as a typed provider-response failure below. */
   let sseFrames = 0, malformedFrames = 0, choiceFrames = 0, excessiveToolCalls = false;
   let choiceLevelUsage = false;
+  const nativeEvidenceSeen = new Set<string>();
+  const nativeEvidenceId = `native-search-${crypto.randomUUID()}`;
   try {
     while (true) {
       const { done, value } = await readWithWatchdog(reader);   // v6.1.1 — a silent stream closes the turn instead of hanging it
@@ -2538,6 +2530,8 @@ export async function sendChatMessage(
         sseFrames++;
         let frame: unknown;
         try { frame = JSON.parse(data); } catch { malformedFrames++; continue; }
+        const nativeEvidence = compatSearchEvidence(compatProvider(opts.apiBase), frame, `${nativeEvidenceId}:${nativeEvidenceSeen.size}`);
+        if (nativeEvidence) { const signature = JSON.stringify([nativeEvidence.title,nativeEvidence.links]); if (!nativeEvidenceSeen.has(signature)) { nativeEvidenceSeen.add(signature); opts.onToolEvent?.(nativeEvidence); } }
         if (Array.isArray((frame as { choices?: unknown })?.choices) && (frame as { choices: unknown[] }).choices.length) choiceFrames++;
 
         try {
@@ -2703,7 +2697,7 @@ export async function sendChatMessage(
 };
   if(provider==='kimi')receipt.billing={...receipt.billing,modelUsd:modelDerived??undefined,toolUsd:0};
   if(opts.executionAllowance && provider==='xai') {const dimensions=executionReceipt(provider,opts.model,'xai-code',{usage:finalUsage??{}});receipt.billing={...dimensions.billing,...receipt.billing,modelUsd:dimensions.billing?.modelUsd,runtimeUsd:0,services:dimensions.billing?.services};}
-  const unreportedHostedSearch = (provider === 'zai' && !!opts.webSearch) || (provider === 'alibaba' && body.enable_search === true);
+  const unreportedHostedSearch = (provider === 'zai' && !!opts.webSearch) || (provider === 'alibaba' && (body.enable_search === true || nativeEvidenceSeen.size > 0));
   if (opts.unknownServiceFee || unreportedHostedSearch) {receipt.usd=undefined;receipt.confidence='unknown';receipt.source=`${provider} native search fee/usage unresolved for this wire; model cost is partial`;receipt.billing={...receipt.billing,modelUsd:modelDerived??undefined,toolUsd:undefined,pricingConfidence:'unknown'};}
   settleInferenceResponse(res, receipt);
   onDone({ inputTokens, outputTokens, cost, missing: !!opts.unknownServiceFee || unreportedHostedSearch || missing || (actualUsd == null && derivedUsd == null), estimated: missing , receipt, intermediate:kimiCalls.length>0});

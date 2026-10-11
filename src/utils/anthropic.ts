@@ -632,6 +632,7 @@ export async function sendClaudeMessage(
     let roundCacheCreation = 0;
     let roundSawCacheFields = false;
     let roundWebSearchRequests = 0;
+    let observedSearchResult = false;
 
     const body: Record<string, unknown> = {
       model: opts.model,
@@ -965,10 +966,11 @@ export async function sendClaudeMessage(
             if (block?.type === 'server_tool_use' && block.id) hostedTools.set(block.id, block.name ?? 'Hosted tool');
             if (block?.type?.endsWith('_tool_result')) {
               const toolName = hostedTools.get(block.tool_use_id ?? '') ?? block.type.replace(/_tool_result$/, '');
+              if (toolName === 'web_search') observedSearchResult = true;
               const output = typeof block.content === 'string' ? block.content : JSON.stringify(block.content ?? block);
               const links = [...output.matchAll(/https?:\/\/[^\s"<>]+/g)].map(m => m[0]);
               const failed = !!block.is_error || /"type":"[^" ]*error"/.test(output);
-              opts.onToolEvent?.({id:block.tool_use_id ?? `anthropic-${round}-${blocks.length}`,tool:/web_search|web_fetch/.test(toolName)?'web_search':/code|bash/.test(toolName)?'code_interpreter':'function_call',title:toolName,status:failed?'failed':'executed',output,...(links.length?{links:[...new Set(links)]}:{})});
+              opts.onToolEvent?.({id:block.tool_use_id ?? `anthropic-${round}-${blocks.length}`,tool:/web_search|web_fetch/.test(toolName)?'web_search':/code|bash/.test(toolName)?'code_interpreter':'function_call',title:!failed && toolName==='web_search' && !links.length?'Search executed · no citations returned':toolName,status:failed?'failed':'executed',output,...(links.length?{links:[...new Set(links)]}:{})});
             }
             if (evt.content_block?.type === 'server_tool_use') {
               searching = true;
@@ -1043,6 +1045,7 @@ export async function sendClaudeMessage(
     else if (stopReason === 'model_context_window_exceeded') onChunk('\n\n_[This conversation no longer fits the model’s context window (stop reason: model_context_window_exceeded). Start a new chat or trim the history.]_');
     const roundCost = claudeCost(opts.model, roundInputTokens, roundOutput, roundSawCacheFields
       ? { cacheRead: roundCacheRead, cacheCreation: roundCacheCreation, speed: opts.speed } : { speed: opts.speed });
+    if (roundWebSearchRequests > 0 && !observedSearchResult) opts.onToolEvent?.({id:`anthropic-search-${crypto.randomUUID()}`,tool:'web_search',status:'executed',title:'Search executed · no citations returned'});
     webSearchRequests += roundWebSearchRequests;
     const webSearchUsd = serviceCost('anthropic.web_search', roundWebSearchRequests)!; // $10 / 1,000 successful searches
     const roundUsd = roundCost.cost + webSearchUsd;

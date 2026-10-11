@@ -2,6 +2,8 @@ import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { act } from 'react';
 import TestRenderer from 'react-test-renderer';
+import { HubWorkspace } from '../../src/components/HubWorkspace';
+import { BannerSlot } from '../../src/components/TipsSlot';
 import { HubBatchWork } from '../../src/components/HubBatchWork';
 import { listBatches, loadBatch, refreshBatch } from '../../src/utils/batchLifecycle';
 import { getLedger, ensureLedgerLoaded } from '../../src/utils/ledger';
@@ -49,6 +51,13 @@ await provesAsync({claim:['BATCH-LIFECYCLE','eco.shared_batch'],id:'v6832.c.hub_
  await act(async()=>{await new Promise(resolve=>setTimeout(resolve,30));});
  assert.ok(JSON.stringify(r.toJSON()).includes('Useful answer for'),'reload exposes persisted output');
  assert.equal(calls.filter(x=>x==='/openai/v1/batches').length,1);
+ await act(async()=>r.unmount());
+});
+await provesAsync({claim:'eco.shared_batch',id:'v6832.c.hub_host_mount',evidence:'production-mount',sourceRef:'HubWorkspace mounts independent Batch work without invoking the scheduler'},async()=>{
+ let r!:TestRenderer.ReactTestRenderer;const before=calls.length;let ran=0;
+ await act(async()=>{r=TestRenderer.create(<><BannerSlot/><HubWorkspace engine={{getConnections:()=>[],onSpend:()=>{},runTurn:async()=>{ran++;}}} catalogs={{gpt:[{id:'gpt-6-sol',label:'Sol'}]} as never} connections={[]}/></>);});
+ await act(async()=>{await new Promise(resolve=>setTimeout(resolve,30));});
+ assert.equal(r.root.findAllByType(HubBatchWork).length,1);assert.ok(r.root.findByProps({'aria-label':'Batch model'}).findAllByType('option').some(o=>o.props.value==='openai:gpt-6-sol'));assert.equal(ran,0);assert.equal(calls.length,before);
  await act(async()=>r.unmount());
 });
 finishEvidenceSuite('Gate C useful Hub Batch path · deterministic · $0');

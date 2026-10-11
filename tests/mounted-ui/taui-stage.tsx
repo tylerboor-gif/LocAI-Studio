@@ -43,13 +43,17 @@ await provesAsync({ claim: ["v6831.taui.unboxed_stage", "v6831.taui.home_prototy
   const session = panel.find((n) => n.props?.["aria-label"] === "Voice and session");
   assert.ok(session.find((n) => n.props?.["aria-label"] === "How TAI listens and speaks"), "transport choice lives in the session rail");
   // Quick destinations come from the real registry and only fill the composer.
-  const chips = all("data-taui-quick");
-  assert.ok(chips.length >= 3 && chips.every((c) => COMMANDS.some((k) => k.command === c.props["data-taui-quick"])));
-  const chosen = chips[0].props["data-taui-quick"] as string;
-  await act(async () => chips[0].props.onClick()); await settle(10);
+  const dropdown = one("data-taui-destinations");
+  const options = dropdown.findAllByType('option').filter(o => o.props.value);
+  assert.deepEqual(options.map(o => o.props.value), COMMANDS.filter(c => c.resolver === 'destination').map(c => c.command));
+  const chosen = options[0].props.value;
+  await act(async () => dropdown.props.onChange({target:{value:chosen}})); await settle(10);
   assert.equal(r.root.find((n) => n.props?.id === "tl-command").props.value, chosen);
-  assert.equal(all("data-taui-quick").length, 0, "chips step aside once the composer has text");
-  assert.equal(nav.length, 0, "a chip never navigates by itself");
+  assert.equal(nav.length, 0, "a destination choice only fills the composer");
+  assert.equal(ctx.findAll(n => n.props['data-tai-tools'] !== undefined && typeof n.type === 'string').length,1);
+  assert.equal(session.findAll(n => n.props['data-tai-tools'] !== undefined && typeof n.type === 'string').length,0);
+  assert.equal(one('data-tai-streamer').props['aria-hidden'],'true');
+  assert.ok(session.findByProps({'aria-label':'Conversation transcript'}),'accessible history retained');
   // Switching experiments restores the boxed layout and keeps one TAI instance (stable tree).
   await act(async () => r.root.findByProps({ "data-tl-experiment": "radial-send-to" }).props.onClick()); await settle(40);
   assert.equal(all("data-tl-immersive").length, 0);

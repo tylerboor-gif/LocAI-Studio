@@ -8,7 +8,7 @@ import type { LabComposerModel } from "../utils/testLab/useLabComposer";
 
 /** Home-screen quick destinations, derived from the production destination registry (never a hand-kept list).
  *  They only FILL the composer with a real command; Enter or the button acts. */
-const QUICK = COMMANDS.filter((c) => c.resolver === "destination").slice(0, 6);
+const QUICK = COMMANDS.filter((c) => c.resolver === "destination");
 
 export function LabComposer({ m, conversationHint, quick = false }: { m: LabComposerModel; conversationHint: string; quick?: boolean }) {
   const quickCommands = quick ? QUICK : [];
@@ -67,9 +67,10 @@ export function LabComposer({ m, conversationHint, quick = false }: { m: LabComp
           <button className="btn btn-ghost" disabled={m.busy} onClick={() => void m.refresh()}>Refresh names</button>
         </div>
         {quickCommands.length > 0 && !m.command && (
-          <div className="taui-quick" role="group" aria-label="Quick destinations (fills the composer; nothing opens until you act)">
-            {quickCommands.map((c) => <button key={c.command} type="button" className="tai-pill" data-taui-quick={c.command} title={c.description} onClick={() => m.select(c.command)}>{c.description}</button>)}
-          </div>
+          <select className="tai-pill taui-destinations" aria-label="Destinations (fills composer)" data-taui-destinations value="" disabled={m.busy || !m.namesReady} onChange={e => { if (e.target.value) m.select(e.target.value); }}>
+            <option value="">Destinations ▾</option>
+            {quickCommands.map(c => <option key={c.command} value={c.command}>{c.description}</option>)}
+          </select>
         )}
         {m.error && <p role="alert" className="tl-error">{m.error}</p>}
         {m.notice && <p role="status">{m.notice}</p>}

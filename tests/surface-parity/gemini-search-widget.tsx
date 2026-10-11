@@ -141,7 +141,7 @@ await provesAsync({ claim: 'search.widget.regression', id: 'v67.search.streamed_
       () => {}, () => {}, () => {}, new AbortController().signal as never);
     const ev = events.find(e => e.tool === 'web_search');
     assert.ok(ev, 'a search that RAN is still shown');
-    assert.match(ev.title, /2 queries ran; sources not returned/, 'and says plainly that no citations came back');
+    assert.match(ev.title, /Search executed · no citations returned/, 'and says plainly that no citations came back');
     assert.deepEqual(ev.suggestionsHtml, [WIDGET], 'the provider-required suggestions still display');
   } finally { s.restore(); }
 });

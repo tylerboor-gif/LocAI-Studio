@@ -172,7 +172,7 @@ export function makeGeminiSender(deps: GeminiSenderDeps): typeof sendChatMessage
         // annotations did not arrive), say so plainly — never make a grounded answer look like it skipped the web.
         title: grounding?.length
           ? `Google Search — ${grounding.length} source${grounding.length === 1 ? '' : 's'}`
-          : `Google Search — ${usage?.googleSearchQueries ?? 0} quer${usage?.googleSearchQueries === 1 ? 'y' : 'ies'} ran; sources not returned`,
+          : 'Search executed · no citations returned',
         links: (grounding ?? []).map(g => g.uri).filter(Boolean) as string[],
         ...(searchSuggestions?.length ? { suggestionsHtml: searchSuggestions } : {}),
       });
@@ -642,7 +642,7 @@ async (a: SpeakerRunArgs) => {
       trace: speakerTrace(a),
     });
     finish(finishReason);
-    if (grounding?.length) a.onToolEvent?.({ id: `gemini-web-${Date.now()}`, tool: 'web_search', title: `Google Search executed · ${grounding.length} sources`, links: grounding.map(g => g.uri).filter(Boolean) as string[], ...(searchSuggestions?.length ? { suggestionsHtml: searchSuggestions } : {}) });
+    if (grounding?.length || usage?.googleSearchQueries) a.onToolEvent?.({ id: `gemini-web-${crypto.randomUUID()}`, tool: 'web_search', title: grounding?.length ? `Google Search executed · ${grounding.length} sources` : 'Search executed · no citations returned', links: (grounding ?? []).map(g => g.uri).filter(Boolean) as string[], ...(searchSuggestions?.length ? { suggestionsHtml: searchSuggestions } : {}) });
     for (const [i, event] of (codeExecution ?? []).entries()) a.onToolEvent?.({ id: `gemini-code-${Date.now()}-${i}`, tool: 'code_interpreter', title: 'Code executed by provider', code: event.code, output: event.result });
     if (!streamed) a.onChunk(text);
     if (usage) {
@@ -969,7 +969,7 @@ async (a: SendArgs) => {
     trace: projectTrace(a),
   });
   /* v6.7.9.2 §10 (CP-04) — the same normalized grounding / code-execution events the Roundtable speaker emits. */
-  if (grounding?.length) a.onToolEvent?.({ id: `gemini-web-${Date.now()}`, tool: 'web_search', title: `Google Search executed · ${grounding.length} sources`, links: grounding.map(g => g.uri).filter(Boolean) as string[] });
+  if (grounding?.length || usage?.googleSearchQueries) a.onToolEvent?.({ id: `gemini-web-${crypto.randomUUID()}`, tool: 'web_search', title: grounding?.length ? `Google Search executed · ${grounding.length} sources` : 'Search executed · no citations returned', links: (grounding ?? []).map(g => g.uri).filter(Boolean) as string[] });
   for (const [i, event] of (codeExecution ?? []).entries()) a.onToolEvent?.({ id: `gemini-code-${Date.now()}-${i}`, tool: 'code_interpreter', title: 'Code executed by provider', code: event.code, output: event.result });
   if (!streamed) a.onChunk(text);
   if (usage) {

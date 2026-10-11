@@ -347,7 +347,7 @@ export function TaiCompanion({ active, selected, createRenderer, webgl, lifecycl
       <div><dt>Quality</dt><dd>{stats.quality}{quality === 'auto' ? ' · auto' : ''}</dd></div>
       <div><dt>Frame rate</dt><dd>{stats.fps || '—'} fps</dd></div>
       <div><dt>Energy</dt><dd>{stats.energy.toFixed(2)}</dd></div>
-      <div><dt>Focus</dt><dd>{stats.focus ?? 'Rest'}</dd></div>
+      <div><dt>Focus</dt><dd title={stats.focus ?? 'Rest'}>{stats.focus ?? 'Rest'}</dd></div>
       <div><dt>Bloom</dt><dd>{stats.bloom ? 'on' : 'off'}</dd></div>
     </dl>
   );
@@ -407,6 +407,11 @@ export function TaiCompanion({ active, selected, createRenderer, webgl, lifecycl
   );
   const renderer = <>{controlsNode}<div className="tai-columns">{reactionsNode}{rehearseNode}</div></>;
 
+  const liveness = (
+          <p className="tai-liveness" role="status" data-tai-liveness={fallback ? 'fallback' : firstFrame ? 'ready' : mode === 'closed' ? 'closed' : 'starting'}>
+            {fallback ? 'Still network · 3D unavailable' : mode === 'closed' ? 'Renderer closed' : firstFrame ? 'First frame rendered · local visualization' : 'Starting visualization…'}
+          </p>
+  );
   const stageFrame = (
     <>
           <div className="tai-stage-frame">
@@ -429,11 +434,9 @@ export function TaiCompanion({ active, selected, createRenderer, webgl, lifecycl
                 <button type="button" className="tai-pill" data-tai-action="restore" onClick={() => setMode('full')}>Bring TAI back here</button>
               </div>
             )}
-            {mode === 'full' && !fallback && hud}
+
           </div>
-          <p className="tai-liveness" role="status" data-tai-liveness={fallback ? 'fallback' : firstFrame ? 'ready' : mode === 'closed' ? 'closed' : 'starting'}>
-            {fallback ? 'Still network · 3D unavailable' : mode === 'closed' ? 'Renderer closed' : firstFrame ? 'First frame rendered · local visualization' : 'Starting visualization…'}
-          </p>
+
     </>
   );
   const honesty = (
@@ -447,12 +450,13 @@ export function TaiCompanion({ active, selected, createRenderer, webgl, lifecycl
   return (
     <>
       {selected && conversation && (
-        <TaiStage conversation={conversation} mode={mode} stageFrame={stageFrame} controls={controlsNode} reactions={reactionsNode} rehearse={rehearseNode}
-          honesty={honesty} lifecycle={lifecycle} context={context} />
+        <TaiStage conversation={conversation} mode={mode} stageFrame={stageFrame} liveness={liveness} controls={controlsNode} reactions={reactionsNode} rehearse={rehearseNode}
+          hud={mode === 'full' && !fallback ? hud : null} honesty={honesty} lifecycle={lifecycle} context={context} />
       )}
       {selected && !conversation && (
         <section className="tai-panel" aria-label="TAI Companion experiment" data-tai-mode={mode}>
           {stageFrame}
+          {liveness}
           {renderer}
           {honesty}
           {lifecycle}
@@ -501,9 +505,9 @@ function greetingFor(d: Date): string {
   const h = d.getHours();
   return h < 5 ? 'Good night' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
 }
-function TaiStage({ conversation, mode, stageFrame, controls, reactions, rehearse, honesty, lifecycle, context }: {
-  conversation: TaiConversationProps; mode: string; stageFrame: ReactNode; controls: ReactNode; reactions: ReactNode; rehearse: ReactNode;
-  honesty: ReactNode; lifecycle?: ReactNode; context?: ReactNode;
+function TaiStage({ conversation, mode, stageFrame, liveness, controls, reactions, rehearse, hud, honesty, lifecycle, context }: {
+  conversation: TaiConversationProps; mode: string; stageFrame: ReactNode; liveness: ReactNode; controls: ReactNode; reactions: ReactNode; rehearse: ReactNode;
+  hud?: ReactNode; honesty: ReactNode; lifecycle?: ReactNode; context?: ReactNode;
 }) {
   const parts = useTaiConversationParts(conversation);
   const [now, setNow] = useState(() => new Date());
@@ -512,6 +516,8 @@ function TaiStage({ conversation, mode, stageFrame, controls, reactions, rehears
     <section className="tai-panel" aria-label="TAI Companion experiment" data-tai-mode={mode} data-taui data-taui-live={parts.live ? 'live' : 'idle'}>
       <aside className="taui-rail taui-rail-context" aria-label="About this experiment">
         {context}
+        {liveness}
+        {parts.tools()}
         {honesty}
         <details className="taui-fold" open><summary>What TAI reacted to</summary>{reactions}</details>
         <details className="taui-fold"><summary>Rehearse a reaction</summary>{rehearse}</details>
@@ -523,16 +529,15 @@ function TaiStage({ conversation, mode, stageFrame, controls, reactions, rehears
           <p className="taui-date"><time dateTime={now.toISOString().slice(0, 10)}>{now.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</time></p>
           {parts.status}
         </header>
-        <div className="taui-stage">{stageFrame}</div>
+        <div className="taui-stage">{stageFrame}{hud}{parts.streamer}</div>
         <div className="taui-conversation" aria-label="TAI conversation">
-          {parts.transcript}
           <div className="taui-composer">{conversation.composer}</div>
         </div>
       </div>
       <aside className="taui-rail taui-rail-session" aria-label="Voice and session">
         <h3 className="taui-rail-title">Voice &amp; session</h3>
         {parts.sessionPanel}
-        {parts.tools()}
+        <details className="taui-fold"><summary>Conversation history</summary>{parts.transcript}</details>
         <details className="taui-fold taui-readout" data-taui-readout><summary>Visualization</summary>{controls}</details>
       </aside>
     </section>

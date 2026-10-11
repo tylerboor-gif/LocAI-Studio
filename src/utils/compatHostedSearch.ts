@@ -36,3 +36,13 @@ export function applyCompatHostedSearch(
   }
   return body;
 }
+
+/** Only observed provider metadata creates an execution event; enabling a tool does not. */
+export function compatSearchEvidence(provider: string, frame: unknown, id: string): import('../types').ChatToolEvent | null {
+ if(provider !== 'zai' && provider !== 'alibaba')return null;
+ const f=frame as {web_search?:Array<{link?:string;url?:string}>;search_info?:{search_results?:Array<{url?:string}>};output?:{search_info?:{search_results?:Array<{url?:string}>}}};
+ const rows=provider==='zai'?f.web_search:(f.search_info ?? f.output?.search_info)?.search_results;
+ if(!Array.isArray(rows))return null;
+ const links=rows.map(x=>'link' in x?x.link ?? x.url:x.url).filter((x):x is string=>typeof x==='string' && /^https?:\/\//.test(x));
+ return {id,tool:'web_search',status:'executed',title:links.length?`Search executed · ${links.length} sources`:'Search executed · no citations returned',...(links.length?{links:[...new Set(links)]}:{})};
+}
