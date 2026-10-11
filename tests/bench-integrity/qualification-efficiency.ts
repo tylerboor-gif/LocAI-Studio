@@ -26,7 +26,7 @@ w('.gitignore', 'node_modules\n.locai/\n');
 w('package.json', JSON.stringify({ name: 'tqe', version: '0.0.0', type: 'module' }));
 w('package-lock.json', '{"lockfileVersion":3}');
 w('src/utils/bench/suites.ts', `
-export const PERMANENT_SUITES = [{ id: 'x', label: 'X', dir: 'x' }, { id: 'y', label: 'Y', dir: 'y' }];
+export const PERMANENT_SUITES = [{ id: 'x', label: 'X', dir: 'x' }, { id: 'y', label: 'Y', dir: 'y' }, { id: 'z', label: 'Z', dir: 'z' }, { id: 'w', label: 'W', dir: 'w' }];
 export const KNOWN_NONDETERMINISTIC = [{ file: 'tests/x/flaky.ts', issue: 'scratch flake' }];
 export const UNQUALIFIED_EXIT = 3;
 export const isExecutableTestPath = (p: string) => /^tests\\/[^/]+\\/[^/]+\\.tsx?$/.test(p) && !p.startsWith('tests/support/');
@@ -45,6 +45,10 @@ w('tests/x/fail.ts', "console.error('assertion failed: scratch');\nprocess.exit(
 w('tests/x/crash.ts', "console.log('about to die');\nprocess.kill(process.pid, 'SIGKILL');\n");
 w('tests/x/flaky.ts', "console.log('flaky passed this time');\n");
 w('tests/y/hang.ts', "setInterval(() => {}, 1000);\n");
+w('tests/z/a-eperm.ts', "console.error('Error: spawnSync /opt/runtime/node EPERM'); process.exit(1);\n");
+w('tests/z/b-after.ts', "console.log('still runs after an isolated failure');\n");
+for (const n of ['a', 'b', 'c']) w(`tests/w/${n}-crash.ts`, "process.kill(process.pid, 'SIGKILL');\n");
+w('tests/w/d-later.ts', "console.log('never reached');\n");
 sh('git', ['init', '-q']); sh('git', ['add', '-A']);
 sh('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'scratch']);
 
@@ -135,6 +139,25 @@ proves({ claim: 'tqe.integrity', id: 'v6832.a.timeout_is_unknown', evidence: 'pr
   assert.equal(hang.by('y/hang.ts')?.timedOut, true);
   assert.equal(index().tests['tests/y/hang.ts'].lastPass, undefined);
   assert.equal(hang.code, 1);
+});
+
+const zrun = run(['--suite', 'z', '--full', '--no-cache']);
+proves({ claim: 'tqe.integrity', id: 'v6832r.runner_continues_and_classifies', evidence: 'production-behavior', sourceRef: 'scripts/run-suites.mjs classifyFailure + environmentProbe' }, () => {
+  assert.equal(zrun.by('z/a-eperm.ts')?.status, 'FAILED', 'a launch denial stays a FAIL, never a pass');
+  assert.equal((zrun.by('z/a-eperm.ts') as { failureClass?: string })?.failureClass, 'process-launch-denied');
+  assert.equal((zrun.by('z/a-eperm.ts') as { environmentSuspect?: boolean })?.environmentSuspect, true);
+  assert.equal(zrun.by('z/b-after.ts')?.status, 'PASS', 'an isolated failure does not stop the independent grid');
+  assert.equal(zrun.summary.environment.nestedNode, 'ok', 'preflight records nested Node launch capability');
+  assert.equal(zrun.summary.stopReason, null);
+});
+const wrun = run(['--suite', 'w', '--full', '--no-cache']);
+proves({ claim: 'tqe.integrity', id: 'v6832r.safety_stop_records_not_run', evidence: 'production-behavior', sourceRef: 'scripts/run-suites.mjs safetyStop (consecutive signal kills)' }, () => {
+  for (const n of ['a', 'b', 'c']) assert.equal(wrun.by(`w/${n}-crash.ts`)?.status, 'UNKNOWN');
+  assert.equal(wrun.by('w/d-later.ts')?.status, 'NOT_RUN', 'after an environment-instability stop the rest is NOT RUN, never a pass');
+  assert.match(String(wrun.by('w/d-later.ts')?.reason), /3 consecutive test processes were killed by signals/);
+  assert.match(wrun.summary.stopReason, /environment unstable/);
+  assert.equal(wrun.summary.counts.NOT_RUN, 1); assert.equal(wrun.code, 1);
+  assert.match(wrun.out, /STOPPED EARLY/);
 });
 
 const legacy = sh(process.execPath, ['scripts/run-suites.mjs', '--suite', 'x', 'pass']);

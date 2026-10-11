@@ -66,14 +66,37 @@ export function BatchOffer(p: BatchOfferProps) {
 }
 
 /** Shared status for every provider batch, whichever surface created it. */
-export function ProviderBatchesPanel({ apiKeys }: { apiKeys?: Partial<Record<BatchProvider, string>> }) {
+/** `compact` (rail): newest few rows as a list, each with state, charges and actions; full table lives in Request Trace. */
+export function ProviderBatchesPanel({ apiKeys, compact = false, surface }: { apiKeys?: Partial<Record<BatchProvider, string>>; compact?: boolean; surface?: string }) {
   const [rows, setRows] = useState<BatchRecord[]>([]);
-  const reload = () => { void listBatches().then(setRows).catch(() => setRows([])); };
+  const reload = () => { void listBatches().then(r => setRows(surface ? r.filter(x => x.surface === surface) : r)).catch(() => setRows([])); };
   useEffect(() => { void recoverBatchesAfterReload().then(reload); return subscribeBatches(reload); }, []);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   if (!rows.length) return null;
   const act = async (fn: () => Promise<unknown>) => { if (busy) return; setBusy(true); setError(''); try { await fn(); reload(); } catch (e) { setError(String((e as Error).message ?? e)); } finally { setBusy(false); } };
+  if (compact) {
+    /* v6.8.3.2 reissue — rail view: newest four, state + actual/derived/unknown charge + the same actions. */
+    const charge = (r: BatchRecord) => r.settlement ? `${fmtUsd(r.settlement.knownUsd)} ${r.settlement.confidence === 'derived' ? 'derived' : 'known · partly unknown'}` : r.state === 'failed-before-submit' ? 'not sent · $0' : 'charge pending';
+    return (
+      <ul className="hub-batch-list" data-provider-batches aria-label="Batch status">
+        {error && <li role="alert">{error}</li>}
+        {rows.slice(-4).reverse().map(r => { const key = apiKeys?.[r.provider] ?? ''; return (
+          <li key={r.id} data-batch-row={r.id} data-batch-state={r.state} title={r.events.at(-1)?.note}>
+            <span className="hub-ell">{r.model} · {r.children.filter(c => c.state === 'succeeded').length}/{r.children.length} done</span>
+            <strong>{r.state}{r.ownerAction ? ' · action needed' : ''}</strong>
+            <small data-batch-charge>{charge(r)}</small>
+            {r.children.some(c => c.outputText || c.error) && <details className="hub-batch-results"><summary>Results</summary>{r.children.map(c => <div key={c.customId} data-batch-child={c.customId}><strong>{c.lineage.actionId} · {c.state}</strong>{c.outputText && <pre>{c.outputText}</pre>}{c.error && <p>{c.error}</p>}</div>)}</details>}
+            <span>
+              {['accepted', 'running', 'cancelling'].includes(r.state) && key && <button type="button" className="hub-linkbtn" disabled={busy} onClick={() => act(() => refreshBatch(r.id, { apiKey: key }))}>Refresh</button>}
+              {['accepted', 'running'].includes(r.state) && key && <button type="button" className="hub-linkbtn" disabled={busy} onClick={() => act(() => cancelBatch(r.id, { apiKey: key }))}>Cancel</button>}
+              {r.state === 'ack-unknown' && key && <button type="button" className="hub-linkbtn" disabled={busy} onClick={() => act(() => reconcileAckUnknown(r.id, { apiKey: key }))}>Reconcile</button>}
+            </span>
+          </li>); })}
+        <li className="hub-fine">Charges: derived from provider-reported usage × published Batch rates — not provider-confirmed discounts. Per-request results: Request Trace.</li>
+      </ul>
+    );
+  }
   return (
     <section className="ledger-panel batch-panel" data-provider-batches aria-label="Provider batches">
       <div className="hub-kicker">Provider batches</div>{error && <p role="alert">{error}</p>}

@@ -25,6 +25,8 @@
 import { readdirSync, readFileSync, existsSync, statSync, mkdirSync, writeFileSync, appendFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { statfsSync } from 'node:fs';
+import { freemem } from 'node:os';
 import { runBundledTest, runBundledTestDetailed, optionsKeyFor } from './run-bundled-test.mjs';
 import { RUNNER_VERSION, changedFiles, environmentKey, loadIndex, passFingerprint, recordExecution, reuseDecision, saveIndex, selectImpacted, treeHash } from './test-impact.mjs';
 
@@ -111,17 +113,50 @@ const meta = {
   changed: impacted ? changed : undefined, knownNondeterministic: KNOWN_NONDETERMINISTIC,
 };
 const rows = [];
-const counts = { EXECUTED: 0, PASSED: 0, REUSED: 0, SKIPPED: 0, FAILED: 0, UNKNOWN: 0, ANALYZED: 0 };
+const counts = { EXECUTED: 0, PASSED: 0, REUSED: 0, SKIPPED: 0, FAILED: 0, UNKNOWN: 0, NOT_RUN: 0, ANALYZED: 0 };
+/* v6.8.3.2 reissue — the grid collects every independent result. An isolated FAIL/UNKNOWN never stops it. The run stops
+   early ONLY when continuing would compromise evidence integrity or environment stability (see safetyStop); every file
+   not executed after such a stop is recorded NOT RUN with the reason — never a pass, never silently omitted. */
+let stopReason = null;
+let consecutiveSignals = 0;
+const SIGNAL_STOP_AFTER = 3;
+function classifyFailure(r, status) {
+  if (status === 'PASS') return undefined;
+  const text = `${r.buildError ?? ''}\n${r.stderr ?? ''}\n${r.stdout ?? ''}`;
+  if (r.buildError) return 'build-failed';
+  if (r.timedOut) return 'timeout';
+  if (/heap out of memory|Ineffective mark-compacts|Allocation failed/i.test(text)) return 'heap-exhausted';
+  if (/\b(EPERM|EACCES)\b/.test(text) && /spawn|execFile|child_process|spawnSync/i.test(text)) return 'process-launch-denied';
+  if (/repo-intel failed|Unexpected end of JSON input/.test(text) && preflight.nestedNode !== 'ok') return 'process-launch-denied';
+  if (r.signal) return `signal:${r.signal}`;
+  return 'assertion';
+}
+const ENV_CLASSES = new Set(['process-launch-denied', 'heap-exhausted', 'timeout']);
+function environmentProbe() {
+  const probe = { at: new Date().toISOString(), node: process.version, execPath: process.execPath };
+  const n = spawnSync(process.execPath, ['-e', 'process.stdout.write("ok")'], { encoding: 'utf8', timeout: 15000 });
+  probe.nestedNode = n.error ? `denied: ${n.error.code ?? n.error.message}` : n.stdout === 'ok' ? 'ok' : `unexpected: status ${n.status} stdout ${JSON.stringify(n.stdout).slice(0, 40)}`;
+  try { const st = statfsSync('.'); probe.freeDiskMb = Math.round(st.bavail * st.bsize / 1048576); } catch { probe.freeDiskMb = null; }
+  probe.freeMemMb = Math.round(freemem() / 1048576);
+  return probe;
+}
+const preflight = environmentProbe();
+function safetyStop(where) {
+  if (reportDir) { try { appendFileSync(join(reportDir, '.write-probe'), '.'); } catch (e) { return `evidence directory not writable (${e.code ?? e.message}) ${where}`; } }
+  if (consecutiveSignals >= SIGNAL_STOP_AFTER) return `${consecutiveSignals} consecutive test processes were killed by signals — environment unstable ${where}`;
+  try { const st = statfsSync('.'); if (st.bavail * st.bsize < 200 * 1048576) return `free disk below 200 MB ${where}`; } catch { /* unknown is not a stop reason */ }
+  return null;
+}
 const unqualified = [];
 const writeReceipt = (done) => {
   if (!reportDir) return;
-  const summary = { ...meta, finishedAt: done ? new Date().toISOString() : null, complete: done, counts, unqualified, totals: totals() };
+  const summary = { ...meta, finishedAt: done ? new Date().toISOString() : null, complete: done, counts, unqualified, totals: totals(), environment: preflight, stopReason, failureClasses: rows.filter(x => x.failureClass).reduce((m, x) => ({ ...m, [x.failureClass]: (m[x.failureClass] ?? 0) + 1 }), {}) };
   writeFileSync(join(reportDir, 'summary.json'), JSON.stringify(summary, null, 1));
   writeFileSync(join(reportDir, 'timing.json'), JSON.stringify(rows, null, 1));
   if (done) writeFileSync(join(reportDir, 'done.json'), JSON.stringify({ exit: exitCode(), counts }, null, 1));
 };
 const totals = () => rows.reduce((t, r) => ({ compileMs: t.compileMs + (r.compileMs ?? 0), runMs: t.runMs + (r.runMs ?? 0), totalMs: t.totalMs + (r.totalMs ?? 0) }), { compileMs: 0, runMs: 0, totalMs: 0 });
-const exitCode = () => (counts.FAILED || counts.UNKNOWN) ? 1 : unqualified.length ? UNQUALIFIED_EXIT : 0;
+const exitCode = () => (counts.FAILED || counts.UNKNOWN || counts.NOT_RUN) ? 1 : unqualified.length ? UNQUALIFIED_EXIT : 0;
 const wall0 = Date.now();
 
 if (impacted) {
@@ -137,6 +172,10 @@ for (const s of suites) {
   const selection = impacted ? selectImpacted({ files, changed, index }) : null;
   for (const f of files) {
     const row = { suite: s.id, file: f, kind: f.endsWith('.tsx') ? 'mounted/tsx' : 'node/ts' };
+    if (stopReason) {
+      Object.assign(row, { status: 'NOT_RUN', reason: `not executed: run stopped early — ${stopReason}` });
+      counts.NOT_RUN++; rows.push(row); if (reportDir) appendFileSync(join(reportDir, 'results.ndjson'), `${JSON.stringify(row)}\n`); continue;
+    }
     if (selection && !selection.has(f)) {
       Object.assign(row, { status: 'SKIPPED', reason: 'no changed path reaches this file (not claimed)' });
       counts.SKIPPED++; rows.push(row); console.log(`  SKIPPED  ${f} — not impacted (not claimed)`); continue;
@@ -161,10 +200,13 @@ for (const s of suites) {
     const r = await runBundledTestDetailed(f, `${s.id}-${f.replace(/\W+/g, '-')}`, [], { compileCache, previous: index.tests[f], timeoutMs, capture: !!reportDir });
     const status = r.buildError ? 'FAILED' : r.exitCode === 0 ? 'PASS' : (r.signal || r.timedOut) ? 'UNKNOWN' : 'FAILED';
     if (status === 'PASS') counts.PASSED++; else counts[status]++;
+    consecutiveSignals = r.signal ? consecutiveSignals + 1 : 0;
+    const failureClass = classifyFailure(r, status);
     Object.assign(row, {
       status, exitCode: r.exitCode, signal: r.signal, timedOut: r.timedOut, compileMs: r.compileMs, runMs: r.runMs, totalMs: r.totalMs,
       compileCache: r.compileCache, heapLimitMb: r.heapLimitMb, scope: r.analysis?.scope, inputs: r.analysis?.inputs.length, userCpuMs: r.rusage?.userCpuMs ?? null,
       systemCpuMs: r.rusage?.systemCpuMs ?? null, maxRssKb: r.rusage?.maxRssKb ?? null, knownNondeterministic: knownFlaky.includes(f) || undefined,
+      failureClass, environmentSuspect: failureClass ? ENV_CLASSES.has(failureClass) || undefined : undefined,
     });
     if (reportDir) {
       const log = join(reportDir, 'logs', `${f.replace(/\W+/g, '-')}.log`);
@@ -181,6 +223,8 @@ for (const s of suites) {
     rows.push(row);
     if (reportDir) appendFileSync(join(reportDir, 'results.ndjson'), `${JSON.stringify(row)}\n`);
     writeReceipt(false);
+    const stop = safetyStop(`after ${f}`);
+    if (stop) { stopReason = stop; console.error(`\n  SAFETY STOP: ${stop}. Remaining files are recorded NOT RUN.`); }
   }
 }
 if (!noCache) saveIndex(index);
@@ -188,12 +232,16 @@ meta.wallMs = Date.now() - wall0;
 writeReceipt(true);
 
 const failedFiles = rows.filter(r => r.status === 'FAILED').map(r => r.file);
+const notRunFiles = rows.filter(r => r.status === 'NOT_RUN').map(r => r.file);
+console.log(`\nEnvironment: nested Node ${preflight.nestedNode} · free disk ${preflight.freeDiskMb ?? '?'} MB · free memory ${preflight.freeMemMb} MB`);
+for (const x of rows.filter(x => x.environmentSuspect)) console.log(`  environment-suspect ${x.status} ${x.file} · ${x.failureClass}`);
+if (stopReason) console.log(`\nBench suites: STOPPED EARLY — ${stopReason}. NOT RUN ${notRunFiles.length}: ${notRunFiles.slice(0, 20).join(', ')}${notRunFiles.length > 20 ? ' …' : ''}`);
 const unknownFiles = rows.filter(r => r.status === 'UNKNOWN').map(r => r.file);
-console.log(`\nEXECUTED ${counts.EXECUTED} (PASS ${counts.PASSED}) · REUSED ${counts.REUSED} · SKIPPED (not claimed) ${counts.SKIPPED} · FAILED ${counts.FAILED} · UNKNOWN ${counts.UNKNOWN}${analyzeOnly ? ` · ANALYZED ${counts.ANALYZED} (not executed, not claimed)` : ''} · wall ${Math.round(meta.wallMs / 1000)} s`);
+console.log(`\nEXECUTED ${counts.EXECUTED} (PASS ${counts.PASSED}) · REUSED ${counts.REUSED} · SKIPPED (not claimed) ${counts.SKIPPED} · FAILED ${counts.FAILED} · UNKNOWN ${counts.UNKNOWN} · NOT RUN ${counts.NOT_RUN}${analyzeOnly ? ` · ANALYZED ${counts.ANALYZED} (not executed, not claimed)` : ''} · wall ${Math.round(meta.wallMs / 1000)} s`);
 if (failedFiles.length) console.log(`\nBench suites: FAILED ${failedFiles.join(', ')}`);
 if (unknownFiles.length) console.log(`\nBench suites: UNKNOWN (signal/timeout, no verdict) ${unknownFiles.join(', ')}`);
 if (unqualified.length) console.log(`\nBench suites: UNQUALIFIED (empty) ${unqualified.join(', ')}`);
-if (!failedFiles.length && !unknownFiles.length && !unqualified.length && !analyzeOnly) {
+if (!failedFiles.length && !unknownFiles.length && !notRunFiles.length && !unqualified.length && !analyzeOnly) {
   console.log(counts.REUSED || counts.SKIPPED
     ? `\nBench suites: ${counts.PASSED} executed passed · ${counts.REUSED} reused (fingerprint-identical prior PASS) · ${counts.SKIPPED} skipped (not claimed). This is a development gate, not a full qualification.`
     : `\nBench suites: all ${counts.EXECUTED} files in ${suites.length} suites passed.`);

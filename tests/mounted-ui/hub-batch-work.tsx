@@ -2,6 +2,7 @@ import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { act } from 'react';
 import TestRenderer from 'react-test-renderer';
+import { createRoot } from 'react-dom/client';
 import { HubWorkspace } from '../../src/components/HubWorkspace';
 import { BannerSlot } from '../../src/components/TipsSlot';
 import { HubBatchWork } from '../../src/components/HubBatchWork';
@@ -53,11 +54,21 @@ await provesAsync({claim:['BATCH-LIFECYCLE','eco.shared_batch'],id:'v6832.c.hub_
  assert.equal(calls.filter(x=>x==='/openai/v1/batches').length,1);
  await act(async()=>r.unmount());
 });
-await provesAsync({claim:'eco.shared_batch',id:'v6832.c.hub_host_mount',evidence:'production-mount',sourceRef:'HubWorkspace mounts independent Batch work without invoking the scheduler'},async()=>{
- let r!:TestRenderer.ReactTestRenderer;const before=calls.length;let ran=0;
- await act(async()=>{r=TestRenderer.create(<><BannerSlot/><HubWorkspace engine={{getConnections:()=>[],onSpend:()=>{},runTurn:async()=>{ran++;}}} catalogs={{gpt:[{id:'gpt-6-sol',label:'Sol'}]} as never} connections={[]}/></>);});
+await provesAsync({claim:'eco.shared_batch',id:'v6832.c.hub_host_mount',evidence:'production-mount',sourceRef:'HubWorkspace portals independent Batch work into the existing settings rail without invoking the scheduler (v6.8.3.2 reissue)'},async()=>{
+ /* v6.8.3.2 reissue — owner direction: Batch entry lives in the Mission Control settings rail, not the main workspace.
+    Rendered with react-dom into a real rail element, exactly as App passes settingsRailEl. */
+ const before=calls.length;let ran=0;
+ const host=document.createElement('div'),rail=document.createElement('aside');document.body.append(host,rail);
+ const root=createRoot(host);
+ await act(async()=>{root.render(<><BannerSlot/><HubWorkspace engine={{getConnections:()=>[],onSpend:()=>{},runTurn:async()=>{ran++;}}} catalogs={{gpt:[{id:'gpt-6-sol',label:'Sol'}]} as never} connections={[]} settingsRailEl={rail}/></>);});
  await act(async()=>{await new Promise(resolve=>setTimeout(resolve,30));});
- assert.equal(r.root.findAllByType(HubBatchWork).length,1);assert.ok(r.root.findByProps({'aria-label':'Batch model'}).findAllByType('option').some(o=>o.props.value==='openai:gpt-6-sol'));assert.equal(ran,0);assert.equal(calls.length,before);
- await act(async()=>r.unmount());
+ const section=rail.querySelector('[data-hub-batch-work]');
+ assert.ok(section,'the Batch section is in the settings rail');
+ assert.equal(host.querySelectorAll('[data-hub-batch-work]').length,0,'no large inline Batch form in the main workspace');
+ assert.equal(section!.tagName,'DETAILS'); assert.equal(section!.hasAttribute('open'),false,'collapsed by default (progressive disclosure)');
+ assert.ok([...rail.querySelectorAll('select[aria-label="Batch model"] option')].some(o=>(o as HTMLOptionElement).value==='openai:gpt-6-sol'));
+ assert.match(rail.querySelector('[data-hub-batch-glance]')!.textContent!,/eligible model|in progress|settled/);
+ assert.equal(ran,0);assert.equal(calls.length,before);
+ await act(async()=>root.unmount());host.remove();rail.remove();
 });
 finishEvidenceSuite('Gate C useful Hub Batch path · deterministic · $0');

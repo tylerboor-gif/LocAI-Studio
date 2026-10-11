@@ -672,7 +672,6 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
       </aside>
 
       <section className="hub-main" data-workspace-scroll>
-        <HubBatchWork models={[...(catalogs.gpt ?? []).map(m => ({...m,provider: 'openai' as const})), ...(catalogs.anthropic ?? []).map(m => ({...m,provider: 'anthropic' as const}))]} />
         {/* v6.6.6.5 Gate H — the legacy full-width draft strip is gone; drafts use the compact header-row lifecycle (banner). */}
         {(composing || noJobs || !job) ? (
           <Composer key={`${draftId ?? `seed:${seed?.name ?? "new"}`}:${composerNonce}`} projects={projects} presets={presets.jobs} rolePresets={presets.roles} catalogs={catalogs} connections={connections} jobs={jobs} seed={seed ?? null}
@@ -1249,10 +1248,15 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
             )}
             {view === 'crew' && <CrewRoom job={job} />}
             {view === 'ledger' && <Ledger job={job} ledger={ledger} />}
-            {settingsRailEl && active && createPortal(<RailPanel job={job} project={project} allProjects={projects} engine={engine} catalogs={catalogs} connections={connections} />, settingsRailEl)}
           </>
         )}
       </section>
+      {/* v6.8.3.2 reissue — ONE portal into the existing settings rail, in a fixed order: the selected job's settings
+          (unchanged), then the compact Independent Batch work section (collapsed by default, present in every state). */}
+      {settingsRailEl && active && createPortal(<>
+        {!(composing || noJobs || !job) && <RailPanel job={job} project={project} allProjects={projects} engine={engine} catalogs={catalogs} connections={connections} />}
+        <HubBatchWork models={[...(catalogs.gpt ?? []).map(m => ({...m,provider: 'openai' as const})), ...(catalogs.anthropic ?? []).map(m => ({...m,provider: 'anthropic' as const}))]} />
+      </>, settingsRailEl)}
     </div>
   );
 }
