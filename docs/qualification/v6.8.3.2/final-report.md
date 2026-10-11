@@ -1,6 +1,6 @@
 # LocAI v6.8.3.2 — Gate E qualification checkpoint
 
-**Disposition: CANDIDATE / BLOCKED. Gate E is incomplete. This is not RELEASE.** GATEE-01 was resolved as an outdated test locator, and GATEE-02 was investigated with a bounded test-only heap setting. The single full-grid run on the resulting frozen candidate stopped at two unexpected nested-process failures in storage-integrity. No retry was made.
+**Disposition: CANDIDATE / BLOCKED. Gate E is incomplete. This is not RELEASE.** GATEE-01 was resolved as an outdated test locator, and GATEE-02 was investigated with a bounded test-only heap setting. The final-candidate full-grid run stopped at two unexpected nested-process failures in storage-integrity. No retry was made.
 
 ## Frozen candidate and run identity
 
