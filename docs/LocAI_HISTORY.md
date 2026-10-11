@@ -38,3 +38,7 @@ Canonical qualification packets now store editable per-surface drafts and histor
 
 ## v6.8.3.1 — stabilization, lifecycle closure & UI debt (2026-10-11, candidate)
 TAI became the Test Lab stage (prototype of the future home screen); the launcher survives broken speech pipes; Grok credential failures are classified; Laya audition reporting became truthful (Laya not qualified); Hub inspector/attention/naming corrections; Gemini evidence inside its own turn (Compare deferred); verification evidence categories. Open: C-01, C-06, C-07, D-01, GEM-01c and owner-live checks.
+
+
+### v6.8.3.2 — corrective reissue (same version)
+Presentation corrections from owner visual review (TAI composer/left panel/visualization boundary/HUD; Mission Control Batch moved into the settings rail), full-grid runner that records every independent result, `.gitignore` hardening. Financial authority unchanged. Details: `docs/V6_8_3_2_CHANGELOG.md` (reissue section).

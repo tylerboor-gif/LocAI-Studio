@@ -13,3 +13,6 @@ Start with BUILD_STATE.md, V6_8_3_CHANGELOG.md, V6_8_3_ISSUE_STATUS.md and V6_8_
 # LocAI v6.8.2.3
 
 Start with ../BUILD_STATE.md, V6_8_2_3_CHANGELOG.md and V6_8_2_3_ISSUE_STATUS.md. The frozen contract and exact final qualification are retained under build-contract and qualification/v6.8.2.3. B and D checkpoints are historical; this final candidate preserves the v6.8.2.2 baseline and all existing claims/receipts. Owner gates in V6_8_2_3_OWNER_SMOKE.md remain required; this is not RELEASE.
+
+
+**v6.8.3.2 corrective reissue:** see `docs/V6_8_3_2_CHANGELOG.md` → “v6.8.3.2 corrective reissue”, the reissue qualification in `docs/qualification/v6.8.3.2/final-report.md`, and visual evidence in `docs/qualification/v6.8.3.2/reissue/visual/`.

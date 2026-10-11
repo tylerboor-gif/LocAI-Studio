@@ -12,3 +12,11 @@ Owner observations are separate from deterministic fixtures. Record PASS / FAIL 
 | VOICE | Apple session/stop/restart, voice selection and Swift warning check on the owner Mac; real small Laya decision; long Hub board scroll measurements. Follow inherited v6.8.3.1 sheet. | Owner Mac logs and window measurements. | Free · PENDING |
 
 The paid checks above are procedures only. They were not executed in this build. No approval is implied by their presence here.
+
+
+## Reissue visual checks (owner, real hardware — PENDING)
+1. Test Lab → TAI Companion at your normal desktop size: no oval/ring around TAI; the neural network keeps its glow and fades into the page.
+2. The composer sits centred directly under TAI, not against the left panel; Destinations is a compact pill; Send/Open is the one primary pill.
+3. Left panel: no words broken across lines; Owner evaluation opens/closes; Tools still lists commands.
+4. HUD shows quality, frame rate, energy, focus and bloom in full, beside Voice & Session (or in its own row on a narrower window); nothing overlaps.
+5. Mission Control: settings rail pinned → “Independent Batch work” is one collapsed row; open it — native rail controls, eligibility, the delivery tradeoff and authorization; unpinned → it never covers the DAG until you reveal the rail.
