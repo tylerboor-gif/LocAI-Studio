@@ -1,4 +1,4 @@
-import React,{useEffect,useRef,useState,type CSSProperties} from 'react';
+import React,{useCallback,useEffect,useRef,useState,type CSSProperties} from 'react';
 import {providerSurfacesFor} from '../utils/providerSurfaces';
 import {IMAGE_PROVIDERS} from '../utils/imageCapabilities';
 import {VIDEO_MODELS} from '../types';
@@ -13,6 +13,7 @@ import {emitTestLabEvent} from '../utils/testLab/events';
 import {xaiImageMaxSources} from '../utils/imageCapabilities';
 import {idbGet} from '../utils/idb';
 import {navFor} from '../nav';
+import {resolveInteractCapabilities} from '../utils/interactCapabilities';
 import {validateVeo} from '../utils/generativeCapabilities';
 export interface RadialContext {catalogs:Partial<Record<CloudProviderId,Array<{id:string;label?:string}>>>;connections:ProviderConnection[]}
 /** Only existing App source-prefill consumers. Membership/labels come from Generate;
@@ -47,7 +48,7 @@ export function destinationHandler(page: string, slot?: string): string {
     case 'reference-to-video': return `onSendToR2V(image${s ? `, ${s}` : ''})`;
     case 'video-composer': return `onSendToVideoComposer(image, '${s ?? 'start'}')`;
     case 'gemini-video': return `onSendToVeo(image, '${s ?? 'first'}')`;
-    default: return 'injectedImageUri (single source, no position)';
+    default: return /^chat:/.test(page) ? `onAttachToChat(image, '${CHAT_ATTACH[page.slice(5)] ?? '?'}')` : 'injectedImageUri (single source, no position)';
   }
 }
 /** Route glyphs: one consistent symbol per task kind; the nav icon wins when the registry defines one. */
@@ -63,7 +64,7 @@ export function routeGlyph(page: string, navIcon?: string): string {
   if (/image/.test(page)) return '◐';
   return page.slice(0, 1).toUpperCase();
 }
-export interface RadialDestination { page: string; label: string; icon: string; /** usable now */ eligible: boolean; state: 'available' | 'unavailable' | 'retired'; prefill: boolean; slots: SourceSlot[]; reason: string }
+export interface RadialDestination { page: string; label: string; icon: string; /** usable now */ eligible: boolean; state: 'available' | 'unavailable' | 'retired'; prefill: boolean; slots: SourceSlot[]; reason: string; /** v6.8.3.3 — exact models that make the route eligible (chat: vision-input models). */ models?: string[] }
 export interface RadialProvider { id: CloudProviderId; name: string; accent: string; items: RadialDestination[]; available: boolean }
 const RETIRED: Record<string, { at: string; label: string }> = { 'gpt-video': { at: '2026-09-24', label: 'Sora 2 retired 24 September 2026' } };
 /** v6.8.2.1 §full_generate_inventory — EVERY registered cloud Generate route of every provider (canonical nav registry),
@@ -98,6 +99,27 @@ export function radialDestinations(context: RadialContext, now = Date.now()): Ra
     });
     return { id: p.id, name: p.name, accent: p.accent, items, available: items.some(i => i.eligible) };
   });
+}
+
+/* ── v6.8.3.3 #19 PREVIEW — Interact vision chat as a ROUTE inside an existing provider sector ────────────────────────
+   Source of the handler: Gallery's existing `onAttachToChat(uri, 'xai'|'gpt'|'gemini'|'kimi')` (App attachToChat). Source of
+   the capability: Interact's one capability truth — `resolveInteractCapabilities(provider, model).inputImage.uiExposes`
+   (the transport must actually send images for that exact model) — over the provider's ELIGIBLE Interact roster.
+   No new sector, no invented model or route: a provider without the handler shows the route as unsupported. */
+export const CHAT_ATTACH: Partial<Record<CloudProviderId | string, 'xai' | 'gpt' | 'gemini' | 'kimi'>> = { xai: 'xai', openai: 'gpt', gemini: 'gemini', kimi: 'kimi' };
+export function visionChatRoute(provider: { id: CloudProviderId; name: string }, context: RadialContext): RadialDestination {
+  const base = { page: `chat:${provider.id}`, label: 'Chat · image input', icon: '💬', slots: [] as SourceSlot[], prefill: false };
+  if (!CHAT_ATTACH[provider.id]) return { ...base, eligible: false, state: 'unavailable', reason: `No Gallery → ${provider.name} Chat handler exists in LocAI; shown as unsupported, not implied.` };
+  const roster = resolveRoster(provider.id, context.catalogs[provider.id] ?? [], context.connections.find(c => c.id === provider.id), { surface: 'interact' });
+  const eligible = roster.filter(m => m.eligible);
+  if (!eligible.length) return { ...base, eligible: false, state: 'unavailable', reason: roster.map(m => m.detail).filter(Boolean)[0] ?? `${provider.name} is not connected, or has no eligible Interact model.` };
+  const vision = eligible.filter(m => resolveInteractCapabilities(provider.id, m.id).inputImage.uiExposes).map(m => m.id);
+  if (!vision.length) return { ...base, eligible: false, state: 'unavailable', reason: `No eligible ${provider.name} Interact model accepts image input in LocAI's transport.` };
+  return { ...base, eligible: true, state: 'available', prefill: true, models: vision, reason: `Attaches the image to ${provider.name} Chat as a draft; you send explicitly. Image-input models here: ${vision.join(', ')}.` };
+}
+/** Generate routes plus, per EXISTING sector, one Interact vision-chat route. Used by the Gallery entry preview only. */
+export function radialDestinationsWithVisionChat(context: RadialContext, now = Date.now()): RadialProvider[] {
+  return radialDestinations(context, now).map(p => { const chat = visionChatRoute(p, context); const items = [...p.items, chat]; return { ...p, items, available: items.some(i => i.eligible) }; });
 }
 
 /* ── ONE NESTED RADIAL STATE MACHINE: providers → destinations → (source slot) ── */
@@ -168,19 +190,23 @@ export function radialLayout(o: { width: number; height: number; providers: numb
 }
 const posVars = (p: RadialPoint) => ({ '--rx': `${p.x.toFixed(1)}px`, '--ry': `${p.y.toFixed(1)}px` });
 
-export interface RehearsalReceipt { provider: string; route: string; routeLabel: string; source: { name: string; origin: 'local-file' | 'gallery'; galleryId?: string; bytes: number; type: string }; slot?: string; slotId?: string; handler: string; prefill: boolean; reason: string; at: number }
+export interface RehearsalReceipt { models?: string[]; provider: string; route: string; routeLabel: string; source: { name: string; origin: 'local-file' | 'gallery'; galleryId?: string; bytes: number; type: string }; slot?: string; slotId?: string; handler: string; prefill: boolean; reason: string; at: number }
 type Source = { uri: string; name: string; origin: 'local-file' | 'gallery'; galleryId?: string; bytes: number; type: string };
 
 /* v6.8.2.1 §gallery_rehearsal_source — a TEMPORARY Gallery-style card in Test Lab. Nothing is written to the real Gallery or
    Collections, nothing navigates to live Generate, nothing is sent: the outcome is a rehearsal receipt + truthful TAI events. */
-export function RadialSendTo({ context = { catalogs: {}, connections: [] }, now }: { context?: RadialContext; now?: number }) {
-  const [source, setSource] = useState<Source | null>(null), [error, setError] = useState(''), [drag, setDrag] = useState(false), [busy, setBusy] = useState(false);
+export type RadialSource = Source;
+/** v6.8.3.3 #19 — optional host integration for the Gallery entry PREVIEW: a bound read-only source, the host's own card
+ *  (which renders the single Send To control), a destination builder and the boundary line. Defaults = Test Lab rehearsal. */
+export interface RadialHost { source: Source; card: (a: { open: boolean; toggle: () => void; triggerRef: (el: HTMLButtonElement | null) => void }) => React.ReactNode; boundary: string }
+export function RadialSendTo({ context = { catalogs: {}, connections: [] }, now, destinations = radialDestinations, host }: { context?: RadialContext; now?: number; destinations?: (context: RadialContext, now?: number) => RadialProvider[]; host?: RadialHost }) {
+  const [source, setSource] = useState<Source | null>(host?.source ?? null), [error, setError] = useState(''), [drag, setDrag] = useState(false), [busy, setBusy] = useState(false);
   const [layout, setLayout] = useState<'auto' | 'list' | 'radial'>('auto'), [reduced, setReduced] = useState(false), [menuOpen, setMenuOpen] = useState(false);
   /* Measured on the section root so the decision radial ↔ list never depends on the list's own size. */
   const [stageWidth, setStageWidth] = useState(720), rootRef = useRef<HTMLElement>(null);
   const [gallery, setGallery] = useState<Array<{ id: string; prompt: string; collections: string[]; thumb: string; broken?: boolean }> | null>(null), [collections, setCollections] = useState<CollectionDef[]>([]), [collection, setCollection] = useState(''), [galleryState, setGalleryState] = useState<'idle' | 'loading' | 'ready'>('idle');
   const [receipt, setReceipt] = useState<RehearsalReceipt | null>(null);
-  const providers = radialDestinations(context, now);
+  const providers = destinations(context, now);
   const [state, setState] = useState<RadialState>({ level: 'providers', active: -1 });
   const sizes = { providers: providers.length, children: (i: number) => providers[i]?.items.length ?? 0, slots: (i: number, j: number) => providers[i]?.items[j]?.slots.length ?? 0 };
   const stateRef = useRef(state); stateRef.current = state;
@@ -189,8 +215,11 @@ export function RadialSendTo({ context = { catalogs: {}, connections: [] }, now 
     if (next.level === 'destinations' && (s.level !== 'destinations' || s.child !== next.child)) { const d = providers[next.active]?.items[next.child]; if (d) emitTestLabEvent({ type: 'radial.route-considered', provider: providers[next.active].id, route: d.page, available: d.eligible }); }
     stateRef.current=next; setState(next); };
   const reopen=useRef<HTMLButtonElement>(null);
+  const setReopen=useCallback((el:HTMLButtonElement|null)=>{reopen.current=el;},[]);
   const stage = useRef<HTMLDivElement>(null), hoverTimer = useRef<number | null>(null), leaveTimer = useRef<number | null>(null);
   useEffect(()=>{if(menuOpen)stage.current?.focus({preventScroll:true});else if(source)reopen.current?.focus({preventScroll:true});},[menuOpen]);
+  /* v6.8.3.3 #19 — in a host card (Gallery entry preview) the dial opens below the card; bring it into view once. */
+  useEffect(()=>{if(menuOpen&&host)stage.current?.scrollIntoView?.({block:'nearest',behavior:'smooth'});},[menuOpen,host]);
   useEffect(()=>()=>{if(hoverTimer.current)window.clearTimeout(hoverTimer.current);if(leaveTimer.current)window.clearTimeout(leaveTimer.current);},[]);
   useEffect(() => { const media = window.matchMedia?.('(prefers-reduced-motion: reduce)'); if (!media) return; const change = () => setReduced(media.matches); change(); media.addEventListener?.('change', change); return () => media.removeEventListener?.('change', change); }, []);
   useEffect(() => { const node = rootRef.current; if (!node || typeof ResizeObserver === 'undefined') return; const o = new ResizeObserver(e => { const w = e[0]?.contentRect.width; if (w > 0) setStageWidth(w); }); o.observe(node); return () => o.disconnect(); }, []);
@@ -208,7 +237,7 @@ export function RadialSendTo({ context = { catalogs: {}, connections: [] }, now 
     if (!d.eligible) { setError(`${p.name} · ${d.label}: ${d.reason}`); emitTestLabEvent({ type: 'radial.selection-blocked', provider: p.id, route: d.page, reason: d.reason }); return; }
     if (d.slots.length && !slot) { dispatch({ type: 'slots', child: ci }); return; }
     if (slot) emitTestLabEvent({ type: 'radial.slot-chosen', route: d.page, slot: slot.id });
-    const r: RehearsalReceipt = { provider: p.name, route: d.page, routeLabel: d.label, source: { name: source.name, origin: source.origin, galleryId: source.galleryId, bytes: source.bytes, type: source.type }, slot: slot?.label, slotId: slot?.id, handler: destinationHandler(d.page, slot?.id), prefill: d.prefill, reason: d.reason, at: Date.now() };
+    const r: RehearsalReceipt = { provider: p.name, route: d.page, routeLabel: d.label, source: { name: source.name, origin: source.origin, galleryId: source.galleryId, bytes: source.bytes, type: source.type }, slot: slot?.label, slotId: slot?.id, handler: destinationHandler(d.page, slot?.id), prefill: d.prefill, reason: d.reason, models: d.models, at: Date.now() };
     setReceipt(r); setError(''); emitTestLabEvent({ type: 'radial.simulated-transfer', provider: p.id, route: d.page, slot: slot?.id, prefill: d.prefill }); };
   const onKey = (e: React.KeyboardEvent) => { const k = e.key;
     if (k === 'Escape' || k === 'Backspace') { e.preventDefault(); if (state.level === 'providers' && state.active < 0) setMenuOpen(false); dispatch({ type: 'back' }); return; }
@@ -246,9 +275,9 @@ export function RadialSendTo({ context = { catalogs: {}, connections: [] }, now 
   return (
     <section ref={rootRef} className="radial-send-to" aria-label="Radial Send To" data-layout={useList ? 'list' : 'radial'} data-drag-active={drag || undefined} data-reduced-motion={reduced || undefined}
       onDragEnter={e => { e.preventDefault(); setDrag(true); }} onDragOver={e => { e.preventDefault(); setDrag(true); }} onDragLeave={e => { if (e.currentTarget === e.target) setDrag(false); }} onDrop={e => { e.preventDefault(); setDrag(false); file(e.dataTransfer.files[0]); }}>
-      <p className="radial-boundary">Rehearsal only — nothing is written to your Gallery, nothing opens Generate, nothing is sent.</p>
+      <p className="radial-boundary">{host?.boundary ?? 'Rehearsal only — nothing is written to your Gallery, nothing opens Generate, nothing is sent.'}</p>
       {error && <p role="alert" className="radial-error">{error}</p>}
-      {!source ? (
+      {host && source ? <host.card open={menuOpen} toggle={() => { setMenuOpen(o => !o); setReceipt(null); setState({ level: 'providers', active: -1 }); }} triggerRef={setReopen} /> : !source ? (
         <div className="radial-dropzone" data-radial-dropzone>
           <strong>{drag ? 'Drop the image to rehearse with it' : 'Drop an image anywhere here'}</strong>
           <span className="hub-fine">PNG, JPEG, WebP or GIF · stays on this device</span>
@@ -333,7 +362,7 @@ export function RadialSendTo({ context = { catalogs: {}, connections: [] }, now 
         <section className="radial-receipt" role="status" aria-label="Rehearsal receipt" data-rehearsal-receipt>
           <strong>Rehearsal receipt · nothing sent</strong>
           <dl><dt>Provider</dt><dd>{receipt.provider}</dd><dt>Route</dt><dd>{receipt.routeLabel} ({receipt.route})</dd><dt>Source</dt><dd>{receipt.source.name} · {receipt.source.origin}{receipt.source.galleryId ? ` ${receipt.source.galleryId}` : ''}</dd>
-            {receipt.slot && <><dt>Placement</dt><dd>{receipt.slot}</dd></>}<dt>Real handler</dt><dd><code>{receipt.handler}</code></dd><dt>Prefill</dt><dd>{receipt.prefill ? 'Possible' : 'Not possible'} — {receipt.reason}</dd></dl>
+            {receipt.slot && <><dt>Placement</dt><dd>{receipt.slot}</dd></>}<dt>Destination surface</dt><dd>{/^chat:/.test(receipt.route) ? 'Interact chat · image input (draft only)' : 'Generate'}</dd>{receipt.models?.length ? <><dt>Eligible models</dt><dd>{receipt.models.join(', ')}</dd></> : null}<dt>Real handler</dt><dd><code>{receipt.handler}</code></dd><dt>Prefill</dt><dd>{receipt.prefill ? 'Possible' : 'Not possible'} — {receipt.reason}</dd><dt>Egress · charge</dt><dd data-receipt-egress>None · $0 — nothing was sent, uploaded, generated or written</dd></dl>
         </section>
       )}
     </section>
