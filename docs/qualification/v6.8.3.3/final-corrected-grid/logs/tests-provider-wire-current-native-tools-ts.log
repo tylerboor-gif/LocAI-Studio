@@ -1,0 +1,6 @@
+PASS v672.tools.xai_file_wires_and_actual_money — wire-request+production-behavior @ sendChatMessage → Responses input_file vs Collections; provider total wins and native units reach Ledger
+PASS v672.tools.claude_current_search_fetch_discovery — wire-request @ sendClaudeMessage current native tools, MCP toolset and deferred client schema
+PASS v672.tools.gemini_maps_computer_exact_wire — wire-request @ runInteractions exact tool gate → v1beta Maps/Computer native wire
+PASS v672.tools.no_family_permission — production-behavior @ toolAllowedOnModel exact additions
+
+Current native tool wires and money dimensions · $0: all production assertions passed. $0 — no provider, no network.

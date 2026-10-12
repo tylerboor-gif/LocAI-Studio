@@ -1,0 +1,14 @@
+PASS v683.c.one_surface — production-mount+production-behavior @ TestLab → useLabComposer/LabComposer slot → TaiCompanion → TaiConversation
+PASS v683.c.rehearsal_session — production-mount+production-behavior @ TaiConversation transport → TestLab startSession → TaiSessionController(fixture) → testLabObserver
+PASS v683.c.grok_consent — production-mount+production-behavior @ TaiConversation paid disclosure ← xAI adapter disclosure ← canonical service price
+PASS v683.c.legacy_composer — production-mount+production-behavior @ experiments decode (visible + legacy) → TAI lifecycle read-only panel → saveExperiment
+PASS v683.c.leave_stops — production-mount+production-behavior @ TestLab active=false effect → controller.stop
+
+v6.8.3 Gate C — Composer inside TAI (mounted; owner visual acceptance pending): all production assertions passed. $0 — no provider, no network.
+
+── stderr ──
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer

@@ -1,0 +1,9 @@
+PASS v6668.chess.reference_legal_move — production-behavior @ data/chessArtifact → window.locai → host bridge → schema → utils/chessValidator (oracle)
+PASS v6668.chess.illegal_leaves_board — production-behavior @ reference artifact UX + oracle verdict
+PASS v6668.chess.oracle_not_artifact — production-behavior @ utils/chessValidator is the only oracle (addendum §7)
+PASS v6668.chess.new_revision_fresh — production-behavior @ state per revision + grants per session
+PASS v6668.chess.hub_built_through_stub_bridge — production-behavior+artifact @ benchmark preset → planJob → runJob → interactive-web + runtime-bridge verifier (real port) → finalize (runtimeRequest retained)
+PASS v6668.chess.new_revision_new_manifest — production-behavior @ closing-review repair → finalizeStandaloneInteractiveArtifact re-parses locai.runtime.json for the NEW revision
+PASS v6668.chess.invented_bridge_rejected — production-behavior @ runtimeContract.verifyRuntimeBridge
+
+v6.6.6.8 AR2-08 — Chess vs Grok (reference canary + Hub-built through the stub bridge): all production assertions passed. $0 — no provider, no network.

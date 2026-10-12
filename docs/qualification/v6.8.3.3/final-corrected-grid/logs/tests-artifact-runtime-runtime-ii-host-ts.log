@@ -1,0 +1,11 @@
+PASS v6668.ar2.model_invoke_via_host — production-behavior @ artifactRuntimeHost.handleRuntimeMessage ← guest shim window.locai (MessagePort)
+PASS v6668.ar2.denials_before_provider — production-behavior @ artifactRuntimeHost structured denials
+PASS v6668.ar2.identity_validation — production-behavior @ handleRuntimeMessage session/nonce/artifact/revision/request-id/size
+PASS v6668.ar2.spend_timeout_cancel — production-behavior @ handleRuntimeMessage spend policy / timeout / cancel
+PASS v6668.ar2.tool_and_file — production-behavior @ handleRuntimeMessage tool.invoke (web.search only, receipt required) / file.read (bounded, path-safe)
+PASS v6668.ar2.once_consumed_even_on_failure — production-behavior @ OwnerGrant.consumedAt at authorization
+PASS v6668.ar2.new_revision_no_inherit — production-behavior @ grants scoped to artifact + revision + session; state per revision
+PASS v6668.ar2.revoke_in_flight — production-behavior @ revokeRuntimeGrant → receipt.revokedDuringFlight; later calls denied
+PASS v6668.ar2.manifest_cannot_raise_authority — production-behavior @ runtimeAuthority.effectiveAuthority (request ∩ host ∩ owner)
+
+v6.6.6.8 AR2 — Runtime II host bridge + permission regressions: all production assertions passed. $0 — no provider, no network.

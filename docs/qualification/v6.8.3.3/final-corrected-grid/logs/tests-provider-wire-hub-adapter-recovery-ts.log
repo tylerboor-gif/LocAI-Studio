@@ -1,0 +1,3 @@
+PASS resume.interactions_hub_no_hidden_retries — production-callsite+wire-request+production-behavior @ runInteractions actual native Hub transport → one raw 503; adapter retry/fallback cannot multiply scheduler allowance
+
+Hub adapter retry ownership — raw fixture HTTP, no network: all production assertions passed. $0 — no provider, no network.

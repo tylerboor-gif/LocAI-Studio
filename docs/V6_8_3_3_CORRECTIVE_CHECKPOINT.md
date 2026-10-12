@@ -49,3 +49,11 @@ Stop at this committed checkpoint. Final complete qualification awaits owner ins
 The committed `40d23a2` plan records the owner's successful retained Tesseract acceptance and Global Ledger reporting. Its lifecycle, persistent records and original settlement are unchanged in this reissue; earlier owner-live pending notes above describe the earlier checkpoint.
 
 `fix/v6.8.3.3-final-visual-reissue` addresses only #36 mini neural glow/transparency/scale and #19 authentic Gallery preview hierarchy. Both are **OWNER VISUAL PENDING**. Four directly relevant files passed execution, typecheck passed, and browser comparisons/interaction checks are recorded in [the final visual report](qualification/v6.8.3.3/final-visual/README.md). Original receipts remain unchanged. No new viewport investigation or final grid. Version remains 6.8.3.3 CANDIDATE / BLOCKED; stop for owner visual acceptance.
+
+## Owner acceptance and final qualification closeout — 2026-10-12
+
+The owner subsequently accepted v6.8.3.3, including #19 and #36 with future-work notes. The owner-acceptance status above reflects the earlier checkpoint and is superseded. #2 Tesseract acceptance and Global Ledger reporting remain accepted with the original verification exceptions and approximately `$0.31` settlement.
+
+One final corrected-source grid was attempted on `b480ec1c96a3ef895edaaf75c203a42dde0bde08`. It completed 216 tests: 212 passed and 4 failed; no tests were reused, skipped, unknown or not run. `check:version`, typecheck and build passed. The runner recorded a dirty worktree due to an untracked start-time file inside the report directory. Full details and exact per-test receipts are in [the qualification manifest](qualification/v6.8.3.3/final-corrected-grid/qualification-manifest.md). This attempt does not qualify the source. No retry was made.
+
+Integration was not attempted. PR #42, #40 and #34 remain in their existing stack; `v6.8.3.2` remains the baseline. The unresolved Hub viewport and inspector follow-up, Gallery production-promotion follow-up, mini TAI visual research, and other open issue work remain open. Candidate disposition: **OWNER ACCEPTED / CANDIDATE / BLOCKED — NOT RELEASED**.

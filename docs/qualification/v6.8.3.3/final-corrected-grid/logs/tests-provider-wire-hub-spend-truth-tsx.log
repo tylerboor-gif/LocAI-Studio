@@ -1,0 +1,12 @@
+PASS corrective.gemini.thought_billed_once — production-behavior @ executionReceipt Antigravity → canonical settleGeminiTokens exact dated rates
+PASS corrective.spend.partial_authority_mount — production-behavior+production-mount @ Canonical spend evidence → HubSpendStatus + authority label, with partial/zero/actual receipts and durable reload
+PASS corrective.spend.approved_unknown_completes — production-callsite+production-behavior @ Real Hub runJob → worker callback Unknown receipt → scheduler settles without cost-uncertainty hold
+PASS corrective.ledger.recovered_executor_economics — production-callsite+production-behavior+production-mount @ WorkerAttempt GPT owner → Gemini replacement → ledger telemetry + Global Ledger model economics and performance
+
+Corrective Hub financial and executor truth: all production assertions passed. $0 — no provider, no network.
+
+── stderr ──
+Warning: KaTeX doesn't work in quirks mode. Make sure your website has a suitable doctype.
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer

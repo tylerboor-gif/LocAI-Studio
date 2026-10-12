@@ -1,12 +1,12 @@
 # LocAI v6.8.3.3 — issue status
 
-Disposition: **CANDIDATE / BLOCKED — not RELEASE.** Statuses use the contract vocabulary: CLOSED WITH PROOF / FIXED—OWNER VISUAL PENDING / OPEN—OWNER-LIVE REQUIRED / REPRO NOT ESTABLISHED / DEFERRED. GitHub issues in `tylerboor-gif/LocAI-Studio` are **not** closed by this build; the owner closes them after acceptance.
+Disposition: **OWNER ACCEPTED · CANDIDATE / BLOCKED — not RELEASE.** The owner accepted v6.8.3.3, including the final mini TAI and Gallery Test Lab Radial preview with future-work notes. The one final corrected-source grid executed 216 files: 212 passed and 4 failed, so the candidate is not qualified or integrated. Full evidence is in `docs/qualification/v6.8.3.3/final-corrected-grid/`. GitHub issues are not closed by this build.
 
 | Issue | Title | Status | Evidence |
 |---|---|---|---|
-| #2 C-01 | Tesseract governed recovery and owner acceptance | **OWNER-TESTED DELIVERY — issue closure remains owner-only** | Owner reports Complete with verification exceptions and Global Ledger reporting, per committed plan `40d23a2`; preserved without changes or re-testing in the final visual reissue. |
-| #3 D-01 | Mission Control full height | **FIXED — OWNER VISUAL PENDING** | Page head 147→97 / 240→132 px measured. `gate-b/` |
-| #4 | Pinned rail collisions | **FIXED — OWNER VISUAL PENDING** | Inspector 256 px overlap → 0; popovers rail-aware. `gate-c/` |
+| #2 C-01 | Tesseract governed recovery and owner acceptance | **OWNER ACCEPTED WITH VERIFICATION EXCEPTIONS** | Owner-accepted delivery and Global Ledger outcome preserved; original verifier exceptions and approximately `$0.31` settlement remain recorded. No re-test or issue closure performed. |
+| #3 D-01 | Mission Control full height | **OPEN — OWNER VIEWPORT FOLLOW-UP** | Existing measured page-head evidence remains in `gate-b/`; owner reports this viewport issue unresolved. No new viewport investigation was performed in final reissue or qualification closeout. |
+| #4 | Pinned rail collisions | **OPEN — OWNER INSPECTOR FOLLOW-UP** | Existing `gate-c/` evidence is preserved; owner reports inspector issue unresolved. No redesign or issue closure performed. |
 | #5 | One compact toolbar | **FIXED — OWNER VISUAL PENDING** | One 37 px row at 1920. `gate-c/` |
 | #6 | Giant banners / redundant status | **FIXED — OWNER VISUAL PENDING** | 3 pills → 1; goal/reasons disclosures. `gate-c/` |
 | #7 | Artifact action hierarchy | **FIXED — OWNER VISUAL PENDING** (verified, no change needed) | Browser shows the requested hierarchy. `gate-c/` |
@@ -15,15 +15,15 @@ Disposition: **CANDIDATE / BLOCKED — not RELEASE.** Statuses use the contract 
 | #25 | Decision Lab caret | **REPRO NOT ESTABLISHED** | Seed cases render consistently; the owner's case is not in this environment. `gate-d/` |
 | #24 | Roundtable density / stale chip | **REPRO NOT ESTABLISHED** | No owner data/screenshot here; no finance change. `gate-d/` |
 | #14 | Retire Laya and Llama | **FIXED — OWNER removal disposition pending** | Retired from active use; history intact; generic seams kept; removal guide not executed. `gate-e/` |
-| #19 | Gallery radial + vision chat | **REVISED PREVIEW — OWNER VISUAL PENDING** | Authentic artwork → metadata/settings/note → neutral-hub radial → footer. Same-image unsent drafts and responsive browser evidence in `final-visual/`; production Gallery unchanged. |
-| #36 | Mini TAI neural identity without bezel | **CORRECTED — OWNER VISUAL PENDING** | Existing bloom restored with transparent mini compositing, no disk/border/shadow, improved scale/margins; light/dark comparisons, animation and restore/reduced-motion checks in `final-visual/`. |
+| #19 | Gallery radial + vision chat | **OWNER ACCEPTED — PREVIEW ONLY** | Owner accepted the Test Lab preview with future production-promotion follow-up. Artwork-first card, neutral-hub radial and same-image unsent drafts are documented in `final-visual/`; production Gallery unchanged. |
+| #36 | Mini TAI neural identity without bezel | **OWNER ACCEPTED — FUTURE VISUAL RESEARCH** | Owner accepted the transparent luminous mini with future visual research noted. Browser comparisons, animation and restore/reduced-motion checks remain in `final-visual/`. |
 | #33, #30, #31, #18, #15, #16, #23, #11, #12, #13, #8, #9, #22, #27 | Out of scope | **DEFERRED** | Per contract §6. |
 
 Inherited items (C-06 estimate calibration, C-07 Hosted Shell, LY-02, GEM-01c, O-01..O-09) keep their states from `docs/V6_8_3_2_ISSUE_STATUS.md` and `docs/archive/v6.8.3.1/V6_8_3_1_ISSUE_STATUS.md`.
 
-Full-grid result for the frozen candidate: `docs/qualification/v6.8.3.3/final-report.md`.
+Historical full-grid result for the earlier frozen candidate: `docs/qualification/v6.8.3.3/final-report.md` (216/216 on `23d2d4c` only). The single corrected-source attempt on `b480ec1` failed four assertions; see `docs/qualification/v6.8.3.3/final-corrected-grid/qualification-manifest.md`. The runner marked the worktree dirty due to an untracked report start-time file. No source/test fix or repeat grid was attempted.
 
 
-Corrective implementation checkpoint (same version, owner acceptance pending): [V6_8_3_3_CORRECTIVE_CHECKPOINT.md](V6_8_3_3_CORRECTIVE_CHECKPOINT.md). Original frozen-candidate evidence above is preserved; corrected-tree final qualification is not yet authorized.
+Corrective implementation checkpoint (same version): [V6_8_3_3_CORRECTIVE_CHECKPOINT.md](V6_8_3_3_CORRECTIVE_CHECKPOINT.md). Original frozen-candidate evidence above is preserved; owner acceptance is recorded, while corrected-source qualification and integration remain blocked.
 
-Final bounded reissue: [visual report and owner smoke](qualification/v6.8.3.3/final-visual/README.md). Four targeted files executed and passed; no full qualification or issue closure.
+Final bounded reissue: [visual report and owner smoke](qualification/v6.8.3.3/final-visual/README.md). Four targeted files passed and owner accepted #19/#36. No issue closure. The later full-grid attempt failed as documented above.
