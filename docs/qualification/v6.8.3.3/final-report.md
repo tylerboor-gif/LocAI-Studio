@@ -22,3 +22,7 @@ The count is 216 rather than 211 because of the five new v6.8.3.3 regressions. H
 - Product files changed versus the baseline: 31 under `src/` + `scripts/` (see the PR diff). No broker, pricing, ledger, budget, receipt, Batch or cache file changed. `RoundtableEconomicsPills.tsx` changed only its popover viewport (rail-aware placement).
 - No paid provider call. No command on the owner's Mac. Gallery production is unchanged. No TAI image drop (#33).
 - Issue dispositions: `docs/V6_8_3_3_ISSUE_STATUS.md`. Per-gate evidence: `gate-a/` … `gate-f/`.
+
+## Side effect noted (not committed)
+
+`tests/exact-models/model-census.ts` regenerates the tracked artifact `docs/qualification/model-census.json` from the existing pricing registry. In this run two rows changed price: `deepseek-v4-pro` 0.15/0.6 → 0.3/1.2 and `glm-5.3-flash` 0.66/1.98 → 1.32/3.96 per M tok. No pricing source changed in this build, so this is the registry's date-effective schedule on 2026-10-12, not a v6.8.3.3 change. The file was restored to its committed content; the owner can decide separately whether to refresh it.
