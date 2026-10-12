@@ -319,6 +319,10 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
   const stage = (neverRun && preRunStage) ? preRunStage : stageForPhase(phase);
   const noJobs = jobsReady && jobs.length === 0;
   const blockedTasks = job?.tasks.filter(t => t.status === 'blocked') ?? [];
+  /* v6.8.3.3 #6 — status pills derive from ONE place so a fact is shown once (presentation only; semantics unchanged). */
+  const showBlockedChip = !running && blockedTasks.length > 0;
+  const reviewLocked = !!job && phase === 'blocked' && !ownerReviewControlsAvailable(phase) && job.tasks.some(t => t.status === 'blocked' && (t.checkResults ?? []).some(r => !r.passed));
+  const attentionTasks = (job?.tasks ?? []).filter(t => (t.status === 'review' || (t.status === 'blocked' && !showBlockedChip) || (t.pendingWrites ?? []).some(w => w.status === 'pending') || (t.pendingMemory ?? []).some(m => m.status === 'pending')));
   const applySelection = (next: MissionControlSelection) => {
     setActiveId(next.activeId); setDraftId(next.draftId); setComposing(next.composing); setNewJobMode(next.newJobMode);
     setPreRunStage(next.preRunStage as Stage | null); setRequestedTaskId(next.requestedTaskId); setOpenArtifactId(next.openArtifactId);
@@ -846,7 +850,8 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
                       );
                     })()}
               </div>
-            </header>
+              {/* v6.8.3.3 #5 — ONE toolbar row: navigation · context pills · commands. The pills sit between the tabs and
+                  the commands (flex order puts commands last) and the row wraps gracefully when narrow. */}
               <div className="hub-head-l mc-chips" data-context-chips>
                 {/* v6.6.6.9 final recovery A3 — "Needs review" is ACTIONABLE: the owner decides before any Lead review. */}
                 {phase === 'needs-review' && job.finalReview && (
@@ -854,8 +859,10 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
                     <OwnerDecisionPanel job={job} engine={engine} artifactOpen={!!openArtifactId} onOpenArtifact={id => setOpenArtifactId(id)} />
                   </ContextChip>
                 )}
-                {phase === 'blocked' && !ownerReviewControlsAvailable(phase) && job.tasks.some(t => t.status === 'blocked' && (t.checkResults ?? []).some(r => !r.passed)) && (
-                  <ContextChip id="review-locked" tone="review" label="Owner review locked until verification passes" defaultOpen>
+                {/* v6.8.3.3 #6 — the locked-review explanation lives in the Blocked pill (same panel, same facts) instead of a
+                    second, default-open pill over the result card. It keeps its own pill only when Blocked is not shown. */}
+                {reviewLocked && !showBlockedChip && (
+                  <ContextChip id="review-locked" tone="review" label="Owner review locked until verification passes">
                     <OwnerReviewLockedPanel job={job} />
                   </ContextChip>
                 )}
@@ -894,8 +901,9 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
                     </div>
                   </ContextChip>}/>
                 )}
-                {!running && blockedTasks.length > 0 && (
-                  <ContextChip id="blocked" tone="danger" label={`${blockedTasks.length} blocked`}>
+                {showBlockedChip && (
+                  <ContextChip id="blocked" tone="danger" label={`${blockedTasks.length} blocked${reviewLocked ? ' · review locked' : ''}`}>
+                  {reviewLocked && <OwnerReviewLockedPanel job={job} />}
                   {(() => {
               /* ── §2.5/§4.6 — ACTIONS BY BLOCKER CLASS ────────────────────
                  The old control reset EVERY blocked task to `todo` and ran
@@ -1039,16 +1047,18 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
             })()}
                   </ContextChip>
                 )}
-                {jobAttentionActive(job) && job.tasks.some(t => t.status === 'review' || t.status === 'blocked' || (t.pendingWrites ?? []).some(w => w.status === 'pending') || (t.pendingMemory ?? []).some(m => m.status === 'pending')) && (
-                  <ContextChip id="attention" tone="warn" label="Needs your attention">
-            {jobAttentionActive(job) && job.tasks.some(t => t.status === 'review' || t.status === 'blocked' || (t.pendingWrites ?? []).some(w => w.status === 'pending') || (t.pendingMemory ?? []).some(m => m.status === 'pending')) && <div className="mc-pop-body hub-attention-list" role="status">
+                {/* v6.8.3.3 #6 — one representation per fact: blocked tasks are already the Blocked pill's content, so this pill
+                    lists only what Blocked does not (results ready for review, pending write/memory approvals). */}
+                {jobAttentionActive(job) && attentionTasks.length > 0 && (
+                  <ContextChip id="attention" tone="warn" label="Needs your attention" count={attentionTasks.length > 1 ? attentionTasks.length : undefined}>
+            {<div className="mc-pop-body hub-attention-list" role="status">
               <strong>Needs your attention</strong>
-              {job.tasks.filter(t => t.status === 'review' || t.status === 'blocked' || (t.pendingWrites ?? []).some(w => w.status === 'pending') || (t.pendingMemory ?? []).some(m => m.status === 'pending')).map(t => <span key={t.id} style={{ display: 'inline-flex', gap: 4 }}><button className="btn btn-ghost" onClick={() => { setView('board'); setRequestedTaskId(t.id); }}>{job.roles.find(r => r.id === t.roleId)?.name ?? 'Worker'}: {t.title} · {t.verification === 'failed' ? 'verification failed' : t.verification === 'skipped' ? 'verification inconclusive' : t.status === 'review' ? 'result ready' : t.status === 'blocked' ? 'blocked' : 'approval decision'}</button>{t.status === 'review' && t.verification !== 'failed' && t.verification !== 'skipped' && <button className="btn btn-primary" onClick={() => acceptAndContinue(engine, job.id, t.id)}>Accept &amp; continue</button>}</span>)}
+              {attentionTasks.map(t => <span key={t.id} style={{ display: 'inline-flex', gap: 4 }}><button className="btn btn-ghost" onClick={() => { setView('board'); setRequestedTaskId(t.id); }}>{job.roles.find(r => r.id === t.roleId)?.name ?? 'Worker'}: {t.title} · {t.verification === 'failed' ? 'verification failed' : t.verification === 'skipped' ? 'verification inconclusive' : t.status === 'review' ? 'result ready' : t.status === 'blocked' ? 'blocked' : 'approval decision'}</button>{t.status === 'review' && t.verification !== 'failed' && t.verification !== 'skipped' && <button className="btn btn-primary" onClick={() => acceptAndContinue(engine, job.id, t.id)}>Accept &amp; continue</button>}</span>)}
             </div>}
                   </ContextChip>
                 )}
               </div>
-
+            </header>
             </div>
             {/* v6.4.2 (§10) — THE APPROVAL TRAY. Sticky, inside the job
                 workspace, beneath the header and above whichever view is open,
@@ -1175,7 +1185,9 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
                         />
                         {r.acceptance !== 'accepted' && readiness.reasons.length > 0 && (
                           <div className="hub-fine" role="status" style={{ margin: '2px 0 6px 4px' }}>
-                            {readiness.reasons.join(' ')}
+                            {/* v6.8.3.3 #6 — the first reason stays visible; the rest are one click away (every reason kept). */}
+                            {readiness.reasons[0]}
+                            {readiness.reasons.length > 1 && <details className="hub-reasons-more" data-readiness-more><summary>{readiness.reasons.length - 1} more reason{readiness.reasons.length === 2 ? '' : 's'}</summary>{readiness.reasons.slice(1).join(' ')}</details>}
                             {readiness.canAcceptWithExceptions && settledRun && <button className="btn btn-ghost" onClick={()=>setSheet({kind:"verification-exceptions",artifactId:r.id})}>Accept with verification exceptions</button>}
                             {!readiness.canAcceptWithExceptions && settledRun && job.status === 'stopped' && <ExceptionEligibilityWhy job={job} artifact={r} />}
                             {readiness.canAcceptDespiteWarning && settledRun && (
@@ -2665,10 +2677,19 @@ export function Board({ job, engine, project, running, requestedTaskId, onTaskOp
 
   return (
     <div className={`hub-board ${openWorker?'has-worker-inspector':''}`} onKeyDown={e=>{if(e.key==='Escape')setOpenWorker(null);}}>
+      {/* v6.8.3.3 #6 — once work has executed, the goal is context, not a full-width slab: one summary line, and the
+          SAME editable field one click away. Before execution it stays open, because planning reads it. */}
+      {jobHasExecuted(job) ? (
+        <details className="hub-goal is-compact" data-goal-compact>
+          <summary><span className="hub-kicker">Goal</span> <span className="hub-goal-line">{job.goal.trim() || 'No goal text'}</span></summary>
+          <textarea value={job.goal} rows={3} aria-label="Goal" onChange={e => { editJob(job.id, j => ({ goal: e.target.value, ...staleAfterEdit(j) })); refreshEstimate(job.id); }} disabled={running || isHistoricalJob(job)} />
+        </details>
+      ) : (
       <div className="hub-goal">
         <div className="hub-kicker">Goal <Tip text="What the Lead plans from. Edit before Plan; after approval, changing it does not re-plan." /></div>
         <textarea value={job.goal} rows={2} onChange={e => { editJob(job.id, j => ({ goal: e.target.value, ...staleAfterEdit(j) })); refreshEstimate(job.id); }} disabled={running || isHistoricalJob(job)} />
       </div>
+      )}
       {pendingRepo.length > 0 && (
         <div className="hub-pending">
           <div className="hub-kicker">Repository writes waiting for you <Tip text="A role proposed a change to the live source. Nothing touches disk until you press Apply; then the launcher backs the file up, writes, and runs tsc -b — and if that fails it puts the file back exactly as it was and hands the error to the crew. Read the diff first. Writes inside this app's own source will hot-reload the app; writes to any other root will not." /></div>

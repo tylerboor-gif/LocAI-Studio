@@ -1,4 +1,4 @@
-import { placeOwnerPopover, type PopoverSize } from '../utils/popoverPlacement';
+import { placeOwnerPopover, workspaceViewport, type PopoverSize } from '../utils/popoverPlacement';
 // ── MissionHeader.tsx (v6.6.6.4 Gate B) — ONE COMPOSITION, NO SLABS ──────────
 //
 // The owner's clarified composition:
@@ -144,7 +144,7 @@ export function ContextChip({ id, tone, label, count, children, defaultOpen, ind
     if (!open) return;
     const place=()=>{
       const t=trigger.current?.getBoundingClientRect(),p=panel.current?.getBoundingClientRect();if(!t||!p)return;
-      const next=placeOwnerPopover(t,panel.current?.scrollHeight||p.height,{width:document.documentElement.clientWidth||window.innerWidth,height:window.innerHeight},size);
+      const next=placeOwnerPopover(t,panel.current?.scrollHeight||p.height,workspaceViewport(trigger.current),size);
       /* An ancestor with transform / filter / backdrop-filter / perspective / contain becomes the containing block of a
          position:fixed descendant (Mission Control's glass panes use backdrop-filter). placeOwnerPopover returns VIEWPORT
          coordinates, so subtract that block's viewport origin; otherwise the popover is offset by the pane's position. */

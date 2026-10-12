@@ -6,7 +6,9 @@ import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { act } from 'react';
 import TestRenderer from 'react-test-renderer';
-import { newJob, setJobs, ensureJobsLoaded, jobArtifactRecords, type HubJob } from '../../src/utils/hub';
+import { newJob, setJobs, getJobs, ensureJobsLoaded, jobArtifactRecords, type HubJob } from '../../src/utils/hub';
+import { requestScopedRepair } from '../../src/utils/hubRepair';
+import { classifyBlocker } from '../../src/utils/hubJobActions';
 import { artifactReviewReadiness, exceptionEligibilityDiagnostic } from '../../src/utils/hubLifecycle';
 import { acceptanceApprovalProblems, validateAcceptanceScript } from '../../src/utils/artifactAcceptance';
 import { checkInteractiveWeb } from '../../src/utils/artifactChecks';
@@ -124,5 +126,20 @@ await provesAsync({ claim: 'artifact.expectation_contract', id: 'v6833.c01.why_d
   const ok = synthetic(); let r2!: TestRenderer.ReactTestRenderer;
   await act(async () => { r2 = TestRenderer.create(<ExceptionEligibilityWhy job={ok} artifact={rec(ok)} />); });
   assert.equal(r2.toJSON(), null, 'eligible jobs show the existing action instead');
+});
+proves({ claim: 'artifact.expectation_contract', id: 'v6833.c01.repair_ceiling_is_verification_blocker', evidence: 'production-behavior', sourceRef: 'hubRepair.requestScopedRepair ceiling → task.blockerClass → hubJobActions.classifyBlocker' }, () => {
+  // Real ceiling path: a failed task whose lineage already used both repairs.
+  const j = reconstruction(); j.tasks[2] = { ...j.tasks[2], status: 'review', failureClass: undefined, note: undefined } as never; setJobs([j]);
+  assert.equal(requestScopedRepair(j.id, j.tasks[2].id), null, 'ceiling reached: no third repair');
+  const halted = getJobs()[0].tasks[2];
+  assert.equal(halted.status, 'blocked'); assert.match(halted.note ?? '', /Repair ceiling reached/);
+  const b = classifyBlocker(halted, getJobs()[0]);
+  assert.equal(b.blockerClass, 'verification', 'a repair ceiling is a verification halt, not a spend ceiling');
+  assert.equal(b.resolution, 'repair'); assert.equal(b.retryable, false);
+  // Records saved by v6.8.3.2 (no persisted class) classify the same way from their failure class.
+  const legacy = { ...halted, blockerClass: undefined };
+  assert.equal(classifyBlocker(legacy, getJobs()[0]).blockerClass, 'verification');
+  // Real spend halts are untouched.
+  assert.equal(classifyBlocker({ ...legacy, failureClass: 'role-budget', note: 'Role ceiling reached' }, getJobs()[0]).blockerClass, 'spend-policy');
 });
 finishEvidenceSuite('C-01 named owner-exception guards, read-only diagnostic, exported revision-3 reconstruction · zero paid calls');

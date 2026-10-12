@@ -1,4 +1,4 @@
-import { placeOwnerPopover } from '../utils/popoverPlacement';
+import { placeOwnerPopover, workspaceViewport } from '../utils/popoverPlacement';
 import { useId, useState, useRef, useLayoutEffect } from 'react';
 import type { RoundtableEconomics } from '../utils/roundtableAdmission';
 
@@ -19,7 +19,7 @@ export function RoundtableEconomicsPills({ econ, ceilingUsd, allowUnknown, allow
   const [placement,setPlacement]=useState<React.CSSProperties>({});
   useLayoutEffect(()=>{
     if(!open)return;
-    const place=()=>{const trigger=root.current?.querySelector(open==='estimate'?'[data-roundtable-estimate]':'[data-allow-unknown-seats]');const panel=root.current?.querySelector('.locai-popover:not([hidden])');if(!trigger||!panel)return;setPlacement({...placeOwnerPopover(trigger.getBoundingClientRect(),panel.scrollHeight||panel.getBoundingClientRect().height,{width:window.innerWidth,height:window.innerHeight},'standard'),position:'fixed',bottom:'auto'});};
+    const place=()=>{const trigger=root.current?.querySelector(open==='estimate'?'[data-roundtable-estimate]':'[data-allow-unknown-seats]');const panel=root.current?.querySelector('.locai-popover:not([hidden])');if(!trigger||!panel)return;setPlacement({...placeOwnerPopover(trigger.getBoundingClientRect(),panel.scrollHeight||panel.getBoundingClientRect().height,workspaceViewport(root.current),'standard'),position:'fixed',bottom:'auto'});};
     const outside=(e:Event)=>{if(!root.current?.contains(e.target as Node))setOpen(null);};
     place();window.addEventListener('resize',place);window.addEventListener('scroll',place,true);document.addEventListener('pointerdown',outside);
     return()=>{window.removeEventListener('resize',place);window.removeEventListener('scroll',place,true);document.removeEventListener('pointerdown',outside);};
