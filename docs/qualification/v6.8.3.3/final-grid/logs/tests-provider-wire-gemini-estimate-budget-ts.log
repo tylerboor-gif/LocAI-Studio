@@ -1,0 +1,7 @@
+PASS v6668.gem.base64_not_text — production-behavior @ gemini.geminiRequestEstimate ← requestUsage.semanticTextCharacters (inlineData excluded)
+PASS v6668.gem.audio_request_not_blocked_by_fake_text — wire-request @ geminiGenerate reservation → inferenceFetch budget
+PASS v6668.gem.budget_denial_no_retry — wire-request @ geminiGenerate attempt/send isPreDispatchDenial → rethrow
+PASS v6668.gem.network_still_retries — wire-request @ geminiGenerate bounded network retry
+PASS resume.gemini_hub_no_hidden_retries — production-callsite+wire-request+production-behavior @ actual geminiGenerate Hub trace → exactly one native fetch per scheduler attempt; normal Compare retry remains
+
+v6.6.6.8 GEM-01/02 — Gemini semantic estimate + spend-policy propagation: all production assertions passed. $0 — no provider, no network.

@@ -1,0 +1,53 @@
+PASS accounts.xai_authoritative_read_only — production-callsite+production-behavior+wire-request @ AccountPage saved Management key/team → getCreditBalance total.val; only GET
+PASS accounts.deepseek_balance_wire_mount — production-callsite+production-mount+production-behavior+wire-request @ ProviderAccountPage → DeepSeekBalance refresh → same-origin GET /deepseek/user/balance, existing credential only
+PASS accounts.kimi_balance_wire_source — production-callsite+production-behavior+wire-request @ KimiAccountPage manual refresh → existing fetchKimiBalance /v1/users/me/balance
+PASS accounts.unsupported_console_only — production-mount+production-behavior @ OpenAI/Anthropic/Gemini/Z.ai actual Account mounts: unsupported balance is explicit
+PASS accounts.operator_boards_console_and_freshness — production-mount+production-behavior+wire-request @ Actual provider boards → provider-aware ApiConsole safe GET → canonical pricing refresh → mounted PublishedPricing subscription
+PASS accounts.alibaba_catalog_mediation_read_only — production-callsite+production-behavior+wire-request @ consoleRequest exact preset → real alibabaMediationMiddleware + resolveAlibabaUpstream, mocked HTTPS request and raw response stream
+PASS accounts.compact_honest_balance_states — production-mount+production-behavior @ Shared BalancePresentation actual known/zero/unknown/stale/missing states; source/freshness and compact value geometry
+PASS corrective.xai.signed_prepaid_not_spend — production-callsite+production-behavior+wire-request @ First-party billing PURCHASE fixture negative cents → getCreditBalance signed prepaid conversion, no-store, malformed/absent rejected
+PASS corrective.xai.refresh_invalidates_stale_balance — production-mount+production-behavior+wire-request @ Actual AccountPage refresh clears balance and upstream credit cache before request; failed refresh cannot reuse old dollar value
+PASS corrective.openai.management_semantics — production-mount+production-behavior @ GptAccount actual connection readiness: internal Manage connection and external credential-free OpenAI console
+PASS corrective.accounts.shared_glass_shell_preserves_widgets — production-mount+production-behavior @ All eight actual Account pages share WidgetBoard account-pane, without opaque inline paints, retaining IDs and persisted arrangement
+
+Read-only provider balance authority: all production assertions passed. $0 — no provider, no network.
+
+── stderr ──
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer

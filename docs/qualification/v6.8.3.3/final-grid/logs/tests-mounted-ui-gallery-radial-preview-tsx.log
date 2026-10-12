@@ -1,0 +1,8 @@
+PASS v6833.f.vision_chat_routes — production-behavior @ RadialSendTo.visionChatRoute ← resolveRoster(interact) × resolveInteractCapabilities.inputImage + Gallery onAttachToChat
+PASS v6833.f.preview_mounted — production-mount+production-behavior @ GalleryRadialPreview → RadialSendTo(host) → receipt
+PASS v6833.f.production_gallery_untouched — source-static @ src/pages/Gallery.tsx
+
+v6.8.3.3 Gate F — Gallery entry radial preview (not promoted) · $0: all production assertions passed. $0 — no provider, no network.
+
+── stderr ──
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer

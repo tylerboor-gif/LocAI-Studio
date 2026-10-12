@@ -1,0 +1,12 @@
+PASS v6831.b.standalone_inspector — production-mount+production-behavior @ HubWorkspace inspector mount (no project) → ArtifactInspector → JobArtifactFilesPanel → readJobOutputFile
+PASS v6831.b.source_contracts — source-static @ HubWorkspace.tsx + 57-v6831.css
+PASS v6831.b.neutral_titles — production-behavior @ hubPlanContract.neutralVerificationTitle via validateHubPlan
+PASS v6831.b.attention — production-behavior @ hubRepair.attentionIfHalted ← jobAttentionActive
+PASS v6831.b.research_receipt — production-mount @ QualificationDraftPanel inserted → receipt; not inserted → full editor
+
+v6.8.3.1 Gate B — Hub lifecycle & research handoff (O-04/O-06/O-07 owner checks pending): all production assertions passed. $0 — no provider, no network.
+
+── stderr ──
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer

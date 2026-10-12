@@ -1,0 +1,4 @@
+PASS v672.pricing.runtime_services — production-behavior @ servicePricing frozen list authority
+PASS v672.pricing.x_item_dimensions — production-behavior @ xaiToolUsage native usage dimensions, no X per-call fee
+
+v6.7.2 shared service pricing: all production assertions passed. $0 — no provider, no network.

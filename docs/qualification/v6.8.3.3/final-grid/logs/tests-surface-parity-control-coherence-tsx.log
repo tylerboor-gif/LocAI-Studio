@@ -1,0 +1,11 @@
+PASS parity.gemini_thinking_and_sonnet_lowest_mounted — production-mount+production-behavior @ RoleModelControls / RoundtableRail → modelConfiguration
+PASS v672.controls.shared_execution_saved_prompt_budget — production-mount+production-behavior @ ExecutionControl / SavedPromptControl / TurnBudgetSection actual mounted controls
+PASS v673.controls.actual_producer_environment — production-mount+production-behavior @ ExecutionControl Hub boolean / actual Roundtable Producer eligibility / Projects selector
+
+Exact control coherence: all production assertions passed. $0 — no provider, no network.
+
+── stderr ──
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
