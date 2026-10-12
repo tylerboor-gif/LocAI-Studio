@@ -2,6 +2,8 @@
 
 Disposition: **OWNER ACCEPTED · CANDIDATE / BLOCKED — not RELEASE.** The owner accepted v6.8.3.3, including the final mini TAI and Gallery Test Lab Radial preview with future-work notes. The one final corrected-source grid executed 216 files: 212 passed and 4 failed, so the candidate is not qualified or integrated. Full evidence is in `docs/qualification/v6.8.3.3/final-corrected-grid/`. GitHub issues are not closed by this build.
 
+Follow-up branch `fix/v6.8.3.3-final-qualification-corrections` corrects those four assertions. All four affected files pass targeted execution, and version/type/build checks pass. The full grid has not been repeated; these results do not qualify or integrate the candidate. See `docs/qualification/v6.8.3.3/final-qualification-corrections/README.md`.
+
 | Issue | Title | Status | Evidence |
 |---|---|---|---|
 | #2 C-01 | Tesseract governed recovery and owner acceptance | **OWNER ACCEPTED WITH VERIFICATION EXCEPTIONS** | Owner-accepted delivery and Global Ledger outcome preserved; original verifier exceptions and approximately `$0.31` settlement remain recorded. No re-test or issue closure performed. |

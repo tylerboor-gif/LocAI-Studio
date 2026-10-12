@@ -57,3 +57,7 @@ The owner subsequently accepted v6.8.3.3, including #19 and #36 with future-work
 One final corrected-source grid was attempted on `b480ec1c96a3ef895edaaf75c203a42dde0bde08`. It completed 216 tests: 212 passed and 4 failed; no tests were reused, skipped, unknown or not run. `check:version`, typecheck and build passed. The runner recorded a dirty worktree due to an untracked start-time file inside the report directory. Full details and exact per-test receipts are in [the qualification manifest](qualification/v6.8.3.3/final-corrected-grid/qualification-manifest.md). This attempt does not qualify the source. No retry was made.
 
 Integration was not attempted. PR #42, #40 and #34 remain in their existing stack; `v6.8.3.2` remains the baseline. The unresolved Hub viewport and inspector follow-up, Gallery production-promotion follow-up, mini TAI visual research, and other open issue work remain open. Candidate disposition: **OWNER ACCEPTED / CANDIDATE / BLOCKED — NOT RELEASED**.
+
+## Targeted final-qualification corrections
+
+Branch `fix/v6.8.3.3-final-qualification-corrections` corrects only the four reported assertions and adds external-output setup guidance for a future clean-tree full run. All four affected files pass uncached targeted execution; `check:version`, typecheck and build pass. Root causes, exact modifications, and receipts are in [the targeted corrective checkpoint](qualification/v6.8.3.3/final-qualification-corrections/README.md). No full grid, merge, tag, or RELEASE designation was performed.
