@@ -333,3 +333,9 @@
 .hub-tips-h { font-weight: 700; margin-bottom: 4px; }
 .hub-tips p { margin: 0 0 6px; }
 .hub-tips ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 3px; }
+
+/* v6.8.3.3 #2 C-01 — read-only owner-exception guard diagnostic (compact disclosure under the result card). */
+.hub-exception-why { margin: 6px 0 2px; font-size: 11.5px; color: var(--text-dim); }
+.hub-exception-why > summary { cursor: pointer; color: var(--text); }
+.hub-exception-why ul { margin: 4px 0; padding-left: 18px; display: grid; gap: 2px; }
+.hub-exception-why code { font-size: 10.5px; color: var(--text-dimmer); }

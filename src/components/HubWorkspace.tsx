@@ -72,7 +72,9 @@ import { projectInteractiveArtifacts, isInteractiveRef } from '../utils/interact
 import {
   REVIEW_POLICY_LABEL, REVIEW_POLICY_HINT, reviewPolicyOf, withReviewPolicy, artifactReviewReadiness,
   artifactStageLabel, taskOutcomeLabel, effectiveChecks, explicitReviewPolicy, isCodeChangeProducer, jobProducedFileNames, type ReviewPolicy,
+  exceptionEligibilityDiagnostic,
 } from '../utils/hubLifecycle';
+import { acceptanceApprovalProblems } from '../utils/artifactAcceptance';
 import { diagnoseHubState } from '../utils/hubDiagnostics';
 import { normalizeTaskExecutionIntent } from '../utils/executionEnvironment';
 import {
@@ -1175,6 +1177,7 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
                           <div className="hub-fine" role="status" style={{ margin: '2px 0 6px 4px' }}>
                             {readiness.reasons.join(' ')}
                             {readiness.canAcceptWithExceptions && settledRun && <button className="btn btn-ghost" onClick={()=>setSheet({kind:"verification-exceptions",artifactId:r.id})}>Accept with verification exceptions</button>}
+                            {!readiness.canAcceptWithExceptions && settledRun && job.status === 'stopped' && <ExceptionEligibilityWhy job={job} artifact={r} />}
                             {readiness.canAcceptDespiteWarning && settledRun && (
                               <button className="btn btn-ghost" style={{ marginLeft: 8 }} onClick={() => {
                                 if (window.confirm(`Accept ${r.title} despite: ${readiness.reasons.join(' ')}\n\nThe warning stays on the record.`)) acceptArtifact(job.id, r.id, { despiteWarning: true });
@@ -1270,6 +1273,29 @@ export function ApprovalBlockerList({blockers,onResolve}:{blockers:PlanApprovalB
 
 /** v6.7.9.2 §3.6 — Revise with intent (default) / Save & reconcile. One plain-English request → one
  *  coherent revised bundle, or the previous plan unchanged. Manual editing stays available. */
+/**
+ * v6.8.3.3 #2 C-01 — READ-ONLY: which named guard keeps the owner verification-exception offer closed for this exact
+ * revision. It never relaxes a guard and offers no new action; recorded FAIL/UNVERIFIED results are shown unchanged.
+ */
+export function ExceptionEligibilityWhy({ job, artifact }: { job: HubJob; artifact: Parameters<typeof exceptionEligibilityDiagnostic>[1] }) {
+  const d = exceptionEligibilityDiagnostic(job, artifact, { running: false });
+  if (!d || d.eligible || !d.failing.length) return null;
+  /* Approved scripts that today's validation would refuse (quoted counts, inlined-asset tags) are a HOST contract
+     defect recorded under older validation. Shown for context only; the stored results stay exactly as recorded. */
+  const contract = job.acceptanceContract ? acceptanceApprovalProblems(job.acceptanceContract).filter(p => /count expects|inlined in the assembled preview/.test(p)) : [];
+  return (
+    <details className="hub-exception-why" data-exception-eligibility={d.failing.map(t => t.id).join(' ')}>
+      <summary>Why there is no owner-exception path · {d.failing.length} guard{d.failing.length === 1 ? '' : 's'}</summary>
+      <ul>{d.failing.map(t => <li key={t.id} data-exception-term={t.id}><code>{t.id}</code> {t.label}</li>)}</ul>
+      {contract.length > 0 && <>
+        <p className="hub-fine">Approved scripts that current validation would refuse. This is a host contract issue, not an artifact verdict; the recorded results are unchanged:</p>
+        <ul>{contract.map(p => <li key={p}>{p}</li>)}</ul>
+      </>}
+      <p className="hub-fine">Read-only. Nothing here changes the job, the evidence or the guards.</p>
+    </details>
+  );
+}
+
 export function OwnerExceptionSheet({job,artifactId,onClose}:{job:HubJob;artifactId:string;onClose:()=>void}) {
   const r=jobArtifactRecords(job).find(r=>r.id===artifactId);
   const [behaviors,setBehaviors]=useState(''),[rationale,setRationale]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');
