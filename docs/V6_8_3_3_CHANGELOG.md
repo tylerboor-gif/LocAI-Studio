@@ -24,3 +24,10 @@ New regressions: `owner-exception-eligibility`, `hub-toolbar-consolidation`, `ta
 
 
 Corrective implementation checkpoint (same version, owner acceptance pending): [V6_8_3_3_CORRECTIVE_CHECKPOINT.md](V6_8_3_3_CORRECTIVE_CHECKPOINT.md). Original frozen-candidate evidence above is preserved; corrected-tree final qualification is not yet authorized.
+
+
+## Final bounded visual reissue — owner review pending
+
+Same **6.8.3.3**, parent `40d23a2`, isolated `fix/v6.8.3.3-final-visual-reissue`. Mini TAI regains existing bloom/core depth with light-derived transparent compositing, no enclosing bezel, and improved mini size/margins; full-size rendering remains on its original output path. Gallery preview restores the actual image-first hierarchy, canonical settings/note, neutral radial hub and footer utility/management mock controls. Source identity, accents, exact-model draft eligibility and shared radial behavior are retained. Production Gallery, Tesseract acceptance, Ledger, finance and persistence are unchanged.
+
+Four directly relevant test files passed execution; typecheck and source-qualified Chromium visual/interaction checks passed. Mini light/dark comparison, animation, restore/reduced-motion evidence and realistic responsive Gallery captures: [final visual report](qualification/v6.8.3.3/final-visual/README.md). No full qualification; previous 216/216 receipts are historical evidence only. **#19/#36 OWNER VISUAL PENDING; CANDIDATE / BLOCKED.**

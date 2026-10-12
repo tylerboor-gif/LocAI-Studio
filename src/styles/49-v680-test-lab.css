@@ -309,11 +309,16 @@
 .grp-notes summary { cursor: pointer; }
 
 /* Bound entry preview: the accepted radial stays inside the card around its own image. */
-.gallery-radial-preview .radial-send-to { width: min(720px, 100%); }
+.gallery-radial-preview .radial-send-to { width: min(560px, 100%); }
 .gallery-radial-preview .grp-entry { width: 100%; }
-.gallery-radial-preview .grp-image { display: none; }
-.gallery-radial-preview [data-layout="list"] .grp-image { display: block; }
+.gallery-radial-preview .grp-image { display: block; }
 .gallery-radial-preview .grp-inline-radial { min-width: 0; }
 .gallery-radial-preview .radial-wheel .radial-provider, .gallery-radial-preview .radial-list .radial-provider { color: var(--provider-accent); border-color: var(--provider-accent); }
 .gallery-radial-preview .radial-provider.is-unavailable { opacity: 1; }
 .gallery-radial-preview .radial-ring-sector.is-unavailable { fill: color-mix(in srgb, var(--provider-accent) 24%, var(--bg2)); stroke: var(--provider-accent); }
+
+.grp-routing-glyph { font-size: 30px; color: var(--text-dim); }
+.grp-detail { font-size: 11px; color: var(--text-dim); }
+.grp-detail p, .grp-detail pre { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.grp-detail pre { max-height: 96px; overflow-y: auto; padding: 8px 10px; border-radius: 8px; background: var(--bg3); font: 10.5px/1.5 var(--font-mono); }
+.grp-entry-note textarea { width: 100%; box-sizing: border-box; }

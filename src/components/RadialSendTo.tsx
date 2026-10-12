@@ -206,7 +206,7 @@ type Source = { uri: string; name: string; origin: 'local-file' | 'gallery'; gal
 export type RadialSource = Source;
 /** v6.8.3.3 #19 — optional host integration for the Gallery entry PREVIEW: a bound read-only source, the host's own card
  *  (which renders the single Send To control), a destination builder and the boundary line. Defaults = Test Lab rehearsal. */
-export interface RadialHost { source: Source; card: (a: { open: boolean; toggle: () => void; triggerRef: (el: HTMLButtonElement | null) => void; children: React.ReactNode }) => React.ReactNode; boundary: string }
+export interface RadialHost { center?: React.ReactNode; source: Source; card: (a: { open: boolean; toggle: () => void; triggerRef: (el: HTMLButtonElement | null) => void; children: React.ReactNode }) => React.ReactNode; boundary: string }
 export function RadialSendTo({ context = { catalogs: {}, connections: [] }, now, destinations = radialDestinations, host }: { context?: RadialContext; now?: number; destinations?: (context: RadialContext, now?: number) => RadialProvider[]; host?: RadialHost }) {
   const [source, setSource] = useState<Source | null>(host?.source ?? null), [error, setError] = useState(''), [drag, setDrag] = useState(false), [busy, setBusy] = useState(false);
   const [layout, setLayout] = useState<'auto' | 'list' | 'radial'>('auto'), [reduced, setReduced] = useState(false), [menuOpen, setMenuOpen] = useState(!!host);
@@ -229,7 +229,7 @@ export function RadialSendTo({ context = { catalogs: {}, connections: [] }, now,
   /* The bound Gallery card keeps its radial inline; no detached-launch scroll. */
   useEffect(()=>()=>{if(hoverTimer.current)window.clearTimeout(hoverTimer.current);if(leaveTimer.current)window.clearTimeout(leaveTimer.current);},[]);
   useEffect(() => { const media = window.matchMedia?.('(prefers-reduced-motion: reduce)'); if (!media) return; const change = () => setReduced(media.matches); change(); media.addEventListener?.('change', change); return () => media.removeEventListener?.('change', change); }, []);
-  useEffect(() => { const node = rootRef.current; if (!node || typeof ResizeObserver === 'undefined') return; const o = new ResizeObserver(e => { const w = e[0]?.contentRect.width; if (w > 0) setStageWidth(w); }); o.observe(node); return () => o.disconnect(); }, []);
+  useEffect(() => { const root = rootRef.current; const node = host ? root?.querySelector('[data-radial-host-stage]') ?? root : root; if (!node || typeof ResizeObserver === 'undefined') return; const o = new ResizeObserver(e => { const w = e[0]?.contentRect.width; if (w > 0) setStageWidth(w); }); o.observe(node); return () => o.disconnect(); }, []);
   useEffect(() => { const sel = state.level === 'slots' ? `[data-radial-slot="${state.slot}"]` : state.level === 'destinations' ? `[data-radial-child="${state.child}"]` : state.active >= 0 ? `[data-radial-provider="${state.active}"]` : null; if (sel) stage.current?.querySelector<HTMLButtonElement>(sel)?.focus({ preventScroll: true }); }, [state]);
   const take = (s: Source) => { setSource(s); setMenuOpen(true); setError(''); setReceipt(null); setState({ level: 'providers', active: -1 }); emitTestLabEvent({ type: 'radial.source-selected', origin: s.origin }); };
   const file = (f?: File) => { if (host || !f) return; if (!/^image\/(png|jpeg|webp|gif)$/.test(f.type)) { setError(`“${f.name}” is ${f.type || 'not an image'}. Drop a PNG, JPEG, WebP or GIF.`); emitTestLabEvent({ type: 'radial.error', reason: 'unsupported file type' }); return; } if (f.size > 32 * 1024 * 1024) { setError(`“${f.name}” is larger than 32 MB.`); emitTestLabEvent({ type: 'radial.error', reason: 'file too large' }); return; }
@@ -261,7 +261,7 @@ export function RadialSendTo({ context = { catalogs: {}, connections: [] }, now,
   const keepFan = () => { if (leaveTimer.current) window.clearTimeout(leaveTimer.current); };
   const leaveFan = () => { leaveTimer.current = window.setTimeout(() => setState(s => s.level === 'destinations' ? { level: 'providers', active: s.active } : s), 420); };
   const active = state.active >= 0 ? providers[state.active] : undefined;
-  const stageHeight = Math.min(640, Math.max(420, (typeof window !== 'undefined' && window.innerHeight ? window.innerHeight : 860) * 0.7));
+  const stageHeight = host ? Math.min(560, Math.max(420, stageWidth)) : Math.min(640, Math.max(420, (typeof window !== 'undefined' && window.innerHeight ? window.innerHeight : 860) * 0.7));
   const geo = radialLayout({ width: stageWidth, height: stageHeight, providers: providers.length, active: Math.max(0, state.active), routes: active?.items.length ?? 0 });
   /* Responsive: the radial wheel is used only when every level fits with 44 px targets; otherwise the equivalent list. */
   const useList = layout === 'list' || !geo.fits || (layout === 'auto' && reduced);
@@ -303,7 +303,7 @@ export function RadialSendTo({ context = { catalogs: {}, connections: [] }, now,
                 d={sectorPath(geo.slotAngle(k, d.slots.length, around) - geo.slotStep / 2 + 1, geo.slotAngle(k, d.slots.length, around) + geo.slotStep / 2 - 1, geo.slotBand.inner, geo.slotBand.outer)}
                 onClick={() => choose(state.active, state.child, sl)} />); })()}
           </svg>
-          <div className="radial-anchor" style={{ width: geo.anchor * 2, height: geo.anchor * 2 } as CSSProperties}><img src={source.uri} alt="" /></div>
+          <div className="radial-anchor" style={{ width: geo.anchor * 2, height: geo.anchor * 2 } as CSSProperties}>{host?.center ?? <img src={source.uri} alt="" />}</div>
           {providers.map((p, i) => { const on = state.active === i; return <button key={p.id} type="button" role="menuitem" aria-haspopup="menu" aria-expanded={state.level !== 'providers' && on} data-radial-provider={i}
             className={`radial-provider${on ? ' on' : ''}${state.level !== 'providers' && !on ? ' dim' : ''}${p.available ? '' : ' is-unavailable'}`} style={{ ...posVars(geo.providerPoint(i)), '--provider-accent': p.accent } as CSSProperties}
             aria-label={`${p.name}${p.available ? '' : ' — unavailable'}`}

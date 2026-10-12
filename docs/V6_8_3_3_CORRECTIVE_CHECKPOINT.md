@@ -42,3 +42,10 @@ Chromium fixture browser checks: Hub 1440×900 pinned and 1920×1080 unpinned; G
 6. Minimize/restore TAI: no enclosing bezel, same flowing network and continuing state; full-size appearance and readable popovers preserved. Report owner approval or requested adjustment.
 
 Stop at this committed checkpoint. Final complete qualification awaits owner instructions.
+
+
+## Latest owner update and final bounded visual reissue
+
+The committed `40d23a2` plan records the owner's successful retained Tesseract acceptance and Global Ledger reporting. Its lifecycle, persistent records and original settlement are unchanged in this reissue; earlier owner-live pending notes above describe the earlier checkpoint.
+
+`fix/v6.8.3.3-final-visual-reissue` addresses only #36 mini neural glow/transparency/scale and #19 authentic Gallery preview hierarchy. Both are **OWNER VISUAL PENDING**. Four directly relevant files passed execution, typecheck passed, and browser comparisons/interaction checks are recorded in [the final visual report](qualification/v6.8.3.3/final-visual/README.md). Original receipts remain unchanged. No new viewport investigation or final grid. Version remains 6.8.3.3 CANDIDATE / BLOCKED; stop for owner visual acceptance.
