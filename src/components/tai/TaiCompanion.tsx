@@ -158,7 +158,7 @@ export function TaiCompanion({ active, selected, createRenderer, webgl, lifecycl
   const [volatility, setVolatilityState] = useState(session.volatility);
   const [calm, setCalmState] = useState(session.calm);
   const [stats, setStats] = useState<TaiStats | null>(null);
-  const [hover, setHover] = useState<TaiHover | null>(null);
+  const [hover, setHover] = useState<(TaiHover & { boxW?: number; boxH?: number }) | null>(null);
   const [log, setLog] = useState<ReactionLogEntry[]>([]);
   const [failed, setFailed] = useState<string | null>(null);
   const reduced = prefersReduced || calm;
@@ -214,7 +214,7 @@ export function TaiCompanion({ active, selected, createRenderer, webgl, lifecycl
           quality: session.quality === 'auto' ? autoQuality() : session.quality,
           adaptive: session.quality === 'auto',
           reducedMotion: reduced, volatility: session.volatility, compact: session.mode === 'minimized',
-          onHover: setHover,
+          onHover: h => setHover(h && { ...h, boxW: host.clientWidth, boxH: host.clientHeight }),
           onFirstFrame: () => { if (!cancelled) setFirstFrame(true); },
           onFailure: message => { if (!cancelled) setFailed(message); },
           onQualityChange: (q,cause) => { if (cause !== 'adaptive') return; appendLog({ at: Date.now(), cause: 'Sustained slow frames (adaptive)', effect: `Quality stepped down to ${q}`, source: 'event' }); },
@@ -352,8 +352,14 @@ export function TaiCompanion({ active, selected, createRenderer, webgl, lifecycl
     </dl>
   );
 
+  /* v6.8.3.3 #32 — the card opens toward the inside of the stage, so a node near the right or bottom edge does not
+     push it past the frame's clip. The host's size is captured with the hover event (see onHover); only the offset
+     direction flips, never the scene's coordinates. */
+  const flipX = !!hover?.boxW && hover.x > hover.boxW * 0.62;
+  const flipY = !!hover?.boxH && hover.y > hover.boxH * 0.72;
   const tooltip = hover && (
-    <div className="tai-tip" style={{ left: hover.x + 14, top: hover.y + 14 }} role="status">
+    <div className="tai-tip" data-tai-tip-flip={`${flipX ? 'x' : ''}${flipY ? 'y' : ''}` || undefined}
+      style={{ left: hover.x + (flipX ? -14 : 14), top: hover.y + (flipY ? -14 : 14), transform: flipX || flipY ? `translate(${flipX ? '-100%' : '0'}, ${flipY ? '-100%' : '0'})` : undefined }} role="status">
       <strong>{hover.cluster}</strong> · {hover.role}
       <small>Visual grouping, not a model activation</small>
     </div>

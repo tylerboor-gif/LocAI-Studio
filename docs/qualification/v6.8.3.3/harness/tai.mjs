@@ -22,7 +22,7 @@ if (action === 'hover') {
     if (await pg.$('.tai-tip')) { found = { x: Math.round(x), y: Math.round(y), rf, a }; break outer; }
   }
   out.hover = found;
-  out.tip = await pg.evaluate(() => { const t = document.querySelector('.tai-tip'); if (!t) return null; const r = t.getBoundingClientRect(); const masked = []; for (let e = t; e; e = e.parentElement) { const cs = getComputedStyle(e); const m = cs.maskImage || cs.webkitMaskImage; if (m && m !== 'none') masked.push(e.className); } return { text: t.innerText, rect: [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)], maskedAncestors: masked }; });
+  out.tip = await pg.evaluate(() => { const t = document.querySelector('.tai-tip'); if (!t) return null; const r = t.getBoundingClientRect(); const masked = []; for (let e = t; e; e = e.parentElement) { const cs = getComputedStyle(e); const m = cs.maskImage || cs.webkitMaskImage; if (m && m !== 'none') masked.push(e.className); } const f = document.querySelector('.tai-stage-frame').getBoundingClientRect(); return { inFrame: r.left >= f.left && r.right <= f.right && r.top >= f.top && r.bottom <= f.bottom, flip: t.getAttribute('data-tai-tip-flip'), text: t.innerText, rect: [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)], maskedAncestors: masked }; });
 }
 if (action === 'grok') {
   await pg.click('.taui-rail-session >> text=Grok voice · paid'); await pg.waitForTimeout(800);

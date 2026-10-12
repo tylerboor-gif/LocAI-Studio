@@ -134,7 +134,9 @@ export function useTaiConversationParts(p: TaiConversationProps) {
                 <input type="checkbox" checked={approved} onChange={(e) => setApproved(e.target.checked)} data-tai-consent aria-describedby={consentHelp} />
                 <span>Approve one Grok voice session · up to {capMin} min · {fmtUsd(transport.ratePerMinuteUsd)}/min · about {fmtUsd(transport.ratePerMinuteUsd == null ? null : transport.ratePerMinuteUsd * capMin)} base · tools off</span>
               </label>
-              <p id={consentHelp} className="tai-fine">Changing the limit clears approval. LocAI stops the session at the limit; xAI's invoice is not capped by LocAI. Rate source: {transport.rateSource ?? 'Unknown'}{transport.rateAsOf ? ` · as of ${transport.rateAsOf}` : ''}.</p>
+              <p id={consentHelp} className="tai-fine">Changing the limit clears approval. LocAI stops the session at the limit; xAI's invoice is not capped by LocAI.</p>
+              {/* v6.8.3.3 #29 — the long citation is a disclosure in the narrow rail; the rate itself stays in the consent row. */}
+              <details className="taui-rate-source" data-tai-rate-source><summary>Rate source{transport.rateAsOf ? ` · as of ${transport.rateAsOf}` : ''}</summary><p className="tai-fine">{transport.rateSource ?? 'Unknown'}{transport.rateAsOf ? ` · as of ${transport.rateAsOf}` : ''}.</p></details>
             </fieldset>
           )}
           <button type="button" className="tai-pill tai-pill-primary" data-tai-session="start" disabled={!canStart} aria-describedby={startBlocker ? `${consentHelp}-why` : undefined} onClick={start}>
