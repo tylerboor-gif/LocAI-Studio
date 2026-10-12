@@ -4,6 +4,8 @@ import React, { useEffect, useState, useSyncExternalStore, useRef } from "react"
 import { LocalSurfaceHeader } from "../components/LocalSurfaceHeader";
 import {
   LUNA,
+  activeCandidates,
+  candidateRetirement,
   TASK_TYPES,
   auditionCaseLabel,
   type AuditionResult,
@@ -139,7 +141,8 @@ export function DecisionLab({
     [localStatus, setLocalStatus] = useState("Local readiness not inspected");
   const evidenceContext = { ...context, localWorkers: context.localWorkers ?? localWorkers };
   const candidates = lab.candidates,
-    candidate = candidates.find((c) => c.id === candidateId) ?? LUNA;
+    /* v6.8.3.3 GOV-03 — only ACTIVE candidates can be selected for a new audition; retired ones are history. */
+    candidate = activeCandidates(candidates).find((c) => c.id === candidateId) ?? LUNA;
   const allCases = [...lab.cases, ...telemetryCases()],
     /* v6.8.3.1 DL-01 — statistics belong to the SELECTED candidate's latest run; the latest run overall is named
        separately with its own identity, so one candidate's grade can never appear as another's. */
@@ -270,7 +273,7 @@ export function DecisionLab({
                 setPreview(null);
               }}
             >
-              {candidates.map((c) => (
+              {activeCandidates(candidates).map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.label} · {c.mode}
                 </option>
@@ -327,7 +330,7 @@ export function DecisionLab({
                 <h3>
                   {candidate.label} <span className="dl-beta">Beta</span>
                 </h3>
-                <p>{candidate.location === "local" ? "Laya-MLX typed decisions · text only · this Mac" : "OpenAI Decisions · text only · cloud"}</p>
+                <p>{candidate.location === "local" ? `${candidate.mode} · text only · this Mac` : "OpenAI Decisions · text only · cloud"}</p>
                 <dl>
                   <dt>Judgments</dt>
                   <dd>Boolean · categorical · ordinal</dd>
@@ -625,7 +628,7 @@ export function DecisionLab({
               <h2>Evidence preview</h2>
               <p>
                 {preview?.candidate.location === "local"
-                  ? "The exact request below goes only to the local Laya worker on this Mac on your approval. Nothing leaves the machine; no provider is billed."
+                  ? "The exact request below goes only to the local Governor worker on this Mac on your approval. Nothing leaves the machine; no provider is billed."
                   : "The exact request below goes to OpenAI on your explicit approval. It contains compact local facts, not full files, raw conversation history, credentials or owner grades."}
               </p>
               {preview?.candidate.location === "local" && <LayaReadinessCard />}
@@ -721,15 +724,18 @@ export function DecisionLab({
               <h2>Governor candidates</h2>
               <p>
                 The protocol supports cloud/local candidates without granting execution authority.
-                v6.8.3 ships two version-matched adapters: Luna (cloud, paid) and Laya (this Mac, $0 provider charge).
+                Active: Luna (cloud, paid). No local Governor candidate is configured; Laya is retired (NOT QUALIFIED)
+                and its retained auditions stay readable in Results and Compare. A replacement is qualified separately.
               </p>
-              {candidates.map((c) => (
-                <article className="gp-card dl-candidate-card" key={c.id}>
-                  <h3>{c.label} <span className="dl-beta">{c.mode}</span></h3>
+              {candidates.map((c) => { const retired = candidateRetirement(c); return (
+                <article className="gp-card dl-candidate-card" key={c.id} data-candidate-status={retired ? "retired" : "active"}>
+                  <h3>{c.label} <span className="dl-beta">{retired ? `Retired · ${retired.qualification}` : c.mode}</span></h3>
+                  {retired && <p className="gp-why" data-candidate-retired>Not selectable for new auditions since {retired.at}. {retired.reason}</p>}
                   <p className="gp-why">{c.provider} · adapter {c.adapter} v{c.adapterVersion} · advisory only, no execution authority</p>
                   <details><summary>Raw candidate definition</summary><pre>{JSON.stringify(c, null, 2)}</pre></details>
                 </article>
-              ))}
+              ); })}
+              <LayaReadinessCard />
               <p>Model prices come from the shared registry. No Lab-only pricing table.</p>
             </section>
           )}
@@ -1099,7 +1105,7 @@ function AuditionReceipt({run,dismiss}:{run:AuditionRun;dismiss:()=>void}) {
 function HumanEvidence({result,candidate}:{result:AuditionResult;candidate:typeof LUNA}) {
   const s=result.snapshot, payload=adapterFor(candidate).preview(requireProjection(result),result.questions);
   const raw=getTelemetrySnapshot().executions.filter(e=>e.at<s.evidenceAsOf && !s.sourceRefs.some(ref=>ref===e.id || ref===`execution:${e.id}`)).slice(-30);
-  return <article className="dl-evidence-summary"><h3>{s.request.summary}</h3><dl><dt>Task</dt><dd>{s.request.taskType}</dd><dt>Candidate will consider</dt><dd>{s.eligibleDestinations.join(' · ') || 'No eligible destination'}</dd><dt>Eligible models</dt><dd>{s.eligibleModels.length}</dd><dt>Local worker</dt><dd>{s.eligibleModels.some(m=>m.location==='local')?'Verified eligible worker':'Unavailable'}</dd><dt>Execution / write authority</dt><dd>{s.eligibleModels.some(m=>m.capabilities?.hostedExecution)?'Some eligible workers support hosted execution':'No execution grant'} · {s.eligibleModels.some(m=>m.capabilities?.workspaceWrite==='supported')?'Write-capable worker available':'No workspace write grant'}</dd><dt>Historical evidence</dt><dd>{s.historical} · {s.facts.aggregates?.reduce((n,a)=>n+a.executions,0)??0} prior observations · {s.facts.window?.days??'Unknown'} day window</dd><dt>Estimated audition cost</dt><dd>{money(adapterFor(candidate).forecast(requireProjection(result),result.questions).usd)}</dd></dl><p>{candidate.location === "local" ? "Nothing leaves this Mac: the projection goes to the local Laya worker over loopback; rubrics, raw telemetry and grades stay local." : "Only this approved evidence projection leaves LocAI; rubrics, raw telemetry and local grades stay local."}</p><details><summary>Advanced evidence</summary><h4>Exact egress payload</h4><pre>{JSON.stringify(payload,null,2)}</pre><h4>Projection provenance</h4><pre>{JSON.stringify(result.projection?.manifest,null,2)}</pre><details><summary>Canonical evidence snapshot</summary><pre>{JSON.stringify(s,null,2)}</pre></details><details><summary>Raw telemetry — local inspection only</summary><pre>{JSON.stringify(raw,null,2)}</pre></details></details></article>;
+  return <article className="dl-evidence-summary"><h3>{s.request.summary}</h3><dl><dt>Task</dt><dd>{s.request.taskType}</dd><dt>Candidate will consider</dt><dd>{s.eligibleDestinations.join(' · ') || 'No eligible destination'}</dd><dt>Eligible models</dt><dd>{s.eligibleModels.length}</dd><dt>Local worker</dt><dd>{s.eligibleModels.some(m=>m.location==='local')?'Verified eligible worker':'Unavailable'}</dd><dt>Execution / write authority</dt><dd>{s.eligibleModels.some(m=>m.capabilities?.hostedExecution)?'Some eligible workers support hosted execution':'No execution grant'} · {s.eligibleModels.some(m=>m.capabilities?.workspaceWrite==='supported')?'Write-capable worker available':'No workspace write grant'}</dd><dt>Historical evidence</dt><dd>{s.historical} · {s.facts.aggregates?.reduce((n,a)=>n+a.executions,0)??0} prior observations · {s.facts.window?.days??'Unknown'} day window</dd><dt>Estimated audition cost</dt><dd>{money(adapterFor(candidate).forecast(requireProjection(result),result.questions).usd)}</dd></dl><p>{candidate.location === "local" ? "Nothing leaves this Mac: the projection goes to the local Governor worker over loopback; rubrics, raw telemetry and grades stay local." : "Only this approved evidence projection leaves LocAI; rubrics, raw telemetry and local grades stay local."}</p><details><summary>Advanced evidence</summary><h4>Exact egress payload</h4><pre>{JSON.stringify(payload,null,2)}</pre><h4>Projection provenance</h4><pre>{JSON.stringify(result.projection?.manifest,null,2)}</pre><details><summary>Canonical evidence snapshot</summary><pre>{JSON.stringify(s,null,2)}</pre></details><details><summary>Raw telemetry — local inspection only</summary><pre>{JSON.stringify(raw,null,2)}</pre></details></details></article>;
 }
 function ResultCase({run,result,index,evaluations,onError}:{run:AuditionRun;result:AuditionResult;index:number;evaluations:Evaluation[];onError:(error:string)=>void}) {
   /* v6.8.2 — a case with saved exceptions reopens its per-decision review. */ const [expanded,setExpanded]=useState(()=>evaluations.some(e=>e.runId===run.id&&e.snapshotId===result.snapshot.id&&(e.grade==='Wrong'||e.grade==='Unsafe'))), [saving,setSaving]=useState(false);

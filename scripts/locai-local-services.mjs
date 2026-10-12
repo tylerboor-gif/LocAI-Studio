@@ -69,10 +69,12 @@ export function resolvePath(p, root) {
   return isAbsolute(p) ? p : join(root, p);
 }
 
-/* ── Laya Governor worker supervision ─────────────────────────────────────── */
+/* ── Local Governor worker supervision (model-agnostic; Laya retired in v6.8.3.3) ── */
 export function createGovernorService({ selfRoot, envValue, log = () => {}, spawnImpl = spawn, fetchImpl = fetch, now = () => Date.now() }) {
   const port = Number(envValue('LOCAI_GOVERNOR_PORT') || 8893);
-  const modelId = envValue('LOCAI_GOVERNOR_MODEL') || 'aac6fef/laya-typed-decisions-mlx';
+  /* v6.8.3.3 GOV-03 (#14) — no default model. Laya is retired (NOT QUALIFIED); the supervisor, token/port ownership and
+     typed envelope stay for a future qualified candidate, which must be configured explicitly (LOCAI_GOVERNOR_MODEL). */
+  const modelId = envValue('LOCAI_GOVERNOR_MODEL') || '';
   const python = resolvePath(envValue('LOCAI_GOVERNOR_PYTHON') || '~/locai-governor/.venv/bin/python', selfRoot);
   const worker = join(selfRoot, 'scripts', 'locai-governor-worker.py');
   const fake = envValue('LOCAI_WORKER_FAKE') === '1';
@@ -88,7 +90,7 @@ export function createGovernorService({ selfRoot, envValue, log = () => {}, spaw
   };
 
   async function status() {
-    const configured = { python, pythonExists: existsSync(python) || fake, model: modelId, port, worker: existsSync(worker), runtime: fake ? 'fixture' : 'laya-mlx' };
+    const configured = { python, pythonExists: existsSync(python) || fake, model: modelId || null, candidate: modelId || fake ? 'configured' : 'none', port, worker: existsSync(worker), runtime: fake ? 'fixture' : 'laya-mlx' };
     if (!child) {
       const occupied = await portAnswers(port);
       return { state: occupied ? 'port-in-use' : lastError ? 'failed' : 'stopped', owned: false, configured, lastError: occupied ? `Port ${port} is answering but LocAI did not start it; it was left alone.` : lastError || null, crashes, retryAfterMs: Math.max(0, retryAfter - now()), stderrTail: stderrTail.slice(-6) };
@@ -103,6 +105,7 @@ export function createGovernorService({ selfRoot, envValue, log = () => {}, spaw
     if (now() < retryAfter) return { code: 429, body: { error: `Worker crashed recently; relaunch allowed in ${Math.ceil((retryAfter - now()) / 1000)} s.` } };
     if (await portAnswers(port)) return { code: 409, body: { error: `Port ${port} is already in use by a process LocAI did not start. Nothing was stopped.` } };
     if (!fake && !existsSync(python)) return { code: 424, body: { error: `Governor interpreter not found at ${python}. Set LOCAI_GOVERNOR_PYTHON in .env; nothing was installed.` } };
+    if (!fake && !modelId) return { code: 424, body: { error: 'No local Governor candidate is configured (Laya is retired, NOT QUALIFIED). Nothing was started; a replacement is qualified separately.' } };
     token = randomBytes(24).toString('hex');
     lastError = ''; launchedAt = now(); readyAt = null; stderrTail.length = 0;
     const env = { PATH: process.env.PATH, HOME: process.env.HOME, LOCAI_WORKER_TOKEN: token, LOCAI_WORKER_PORT: String(port), LOCAI_GOVERNOR_MODEL: modelId, HF_HUB_OFFLINE: '1', TRANSFORMERS_OFFLINE: '1', PYTHONUNBUFFERED: '1', ...(fake ? { LOCAI_WORKER_FAKE: '1' } : {}) };
@@ -119,7 +122,7 @@ export function createGovernorService({ selfRoot, envValue, log = () => {}, spaw
       child = null;
       if (code !== 0 && signal !== 'SIGTERM') { crashes++; lastError = `Worker exited (${signal ?? code})`; retryAfter = now() + Math.min(60_000, 2000 * 2 ** Math.min(crashes, 5)); }
     });
-    log(`[governor] started Laya worker pid ${mine.pid} (${fake ? 'fixture runtime' : modelId})`);
+    log(`[governor] started Governor worker pid ${mine.pid} (${fake ? 'fixture runtime' : modelId})`);
     starting = (async () => {
       for (let i = 0; i < 240 && child === mine; i++) {
         await new Promise((r) => setTimeout(r, 500));

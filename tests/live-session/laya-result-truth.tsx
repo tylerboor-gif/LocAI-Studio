@@ -5,7 +5,7 @@ import { strict as assert } from 'node:assert';
 import React, { act } from 'react';
 import TestRenderer from 'react-test-renderer';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
-import { governorContext } from '../support/governorFixtures';
+import { governorContext, decisionFixture } from '../support/governorFixtures';
 import { materializeEvidence, seedCases } from '../../src/utils/governor/evidence';
 import { projectEvidenceForCandidate } from '../../src/utils/governor/projection';
 import { LAYA, LUNA, questionsFor, auditionCaseLabel, type QuestionSet, type AuditionRun } from '../../src/utils/governor/protocol';
@@ -62,27 +62,33 @@ await provesAsync({ claim: 'v6831.laya.worker_rejects_invalid_schema', id: 'v683
   } finally { await svc.stop(); svc.shutdown(); }
 });
 
-await provesAsync({ claim: ['v6831.laya.not_attempted_is_not_interrupted', 'v6831.laya.dispatch_facts', 'v6831.laya.mid_flight_abort', 'v6831.laya.legacy_uncertainty'], id: 'v6831.dl.dispatch_status', evidence: 'production-behavior', sourceRef: 'audition.runAudition dispatch facts + auditionCaseLabel' }, async () => {
+/* v6.8.3.3 GOV-03 — Laya is retired and can no longer be dispatched (refused before any request; see laya-governor.ts
+   v6833.a.retired_candidate_and_history). The dispatch facts below are runAudition's OWN, adapter-independent semantics, so
+   they are now exercised through the active candidate (Luna) with a stubbed decisions endpoint: still $0, no network. */
+await provesAsync({ claim: ['v6831.laya.not_attempted_is_not_interrupted', 'v6831.laya.dispatch_facts', 'v6831.laya.mid_flight_abort', 'v6831.laya.legacy_uncertainty'], id: 'v6831.dl.dispatch_status', evidence: 'production-behavior', sourceRef: 'audition.runAudition dispatch facts (active candidate) + auditionCaseLabel' }, async () => {
   resetLabProjectionForTests(); await loadLab(true);
+  await updateLab((s) => { s.preferences.allowUnknownExposure = true; s.preferences.policy = { ...s.preferences.policy, localOnly: false }; });
   const cases = seedCases().slice(0, 3);
-  const stub = (handler: (body: { questions: Array<{ name: string; kind: string; options: string[] }> }) => Response | Promise<Response>) => { globalThis.fetch = (async (u: string, init: RequestInit) => { if (String(u) === '/launcher/governor/decide') return handler(JSON.parse(String(init.body))); foreign++; throw new Error(`unexpected ${u}`); }) as typeof fetch; };
-  // Case 1 fails at the worker; cases 2–3 never run.
-  stub(() => new Response(JSON.stringify({ error: 'worker not ready' }), { status: 503 }));
-  const failed = await runAudition(previewAudition(cases, governorContext, LAYA.id), {});
-  assert.deepEqual(failed.results.map((r) => r.status), ['failed', 'skipped', 'skipped']);
-  assert.equal(failed.results[0].dispatch?.attempted, true); assert.equal(failed.results[0].dispatch?.requestSent, true);
-  assert.equal(failed.results[1].dispatch?.attempted, false); assert.match(failed.results[1].dispatch!.skippedBecause!, /was failed; later cases are not dispatched automatically/);
+  const stub = (handler: (body: unknown) => Response | Promise<Response>) => { globalThis.fetch = (async (u: string, init: RequestInit) => { if (String(u) === '/openai/v1/decisions') return handler(JSON.parse(String(init.body))); foreign++; throw new Error(`unexpected ${u}`); }) as typeof fetch; };
+  const key = { apiKey: 'fixture-only' };
+  // Case 1 fails at the provider boundary; cases 2–3 never run.
+  stub(() => new Response(JSON.stringify({ error: { message: 'unavailable' } }), { status: 503 }));
+  const failed = await runAudition(previewAudition(cases, governorContext, LUNA.id), key);
+  assert.equal(failed.results[0].dispatch?.attempted, true); assert.notEqual(failed.results[0].status, 'completed');
+  assert.deepEqual(failed.results.slice(1).map((r) => r.status), ['skipped', 'skipped']);
+  assert.equal(failed.results[1].dispatch?.attempted, false); assert.match(failed.results[1].dispatch!.skippedBecause!, /later cases are not dispatched automatically/);
   assert.match(auditionCaseLabel(failed.results[2]), /^Not run — /); assert.equal(failed.status, 'partial');
   // Owner cancels while case 1 is in flight.
   const ctl = new AbortController();
   stub(() => { ctl.abort(); throw new DOMException('aborted', 'AbortError'); });
-  const aborted = await runAudition(previewAudition(cases, governorContext, LAYA.id), { signal: ctl.signal });
+  const aborted = await runAudition(previewAudition(cases, governorContext, LUNA.id), { ...key, signal: ctl.signal });
   assert.deepEqual(aborted.results.map((r) => r.status), ['interrupted', 'skipped', 'skipped']);
   assert.equal(aborted.results[0].dispatch?.attempted, true); assert.match(aborted.results[1].dispatch!.skippedBecause!, /owner cancelled/); assert.equal(aborted.status, 'interrupted');
   assert.equal(auditionCaseLabel(aborted.results[0]), 'Interrupted while running');
   // A real completed run has no skipped or interrupted cases.
-  stub((b) => new Response(JSON.stringify(reply(b)), { status: 200 }));
-  const done = await runAudition(previewAudition(cases.slice(0, 1), governorContext, LAYA.id), {});
+  const one = previewAudition(cases.slice(0, 1), governorContext, LUNA.id);
+  stub(() => new Response(JSON.stringify(decisionFixture(one.results[0].questions)), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+  const done = await runAudition(one, key);
   assert.ok(done.results.every((r) => r.status === 'completed' || r.status === 'blocked'), JSON.stringify(done.results.map((r) => [r.status, r.error])));
   // Legacy records keep their raw status but never claim execution.
   assert.match(auditionCaseLabel({ status: 'interrupted' }), /legacy record: dispatch not recorded/);
@@ -96,9 +102,10 @@ await provesAsync({ claim: ['v6831.dl.candidate_attribution', 'v6831.dl.no_borro
   const lunaRun: AuditionRun = { ...luna, id: 'run-luna-0001', status: 'completed', completedAt: Date.now(), results: luna.results.map((r) => ({ ...r, status: 'completed' as const, answers: r.questions.questions.filter((q) => q.kind !== 'unsupported').map((q) => ({ questionId: q.id, kind: q.kind, value: q.kind === 'boolean' ? true : q.kind === 'ordinal' ? 0 : (q as { choices: string[] }).choices?.[0] })) as never })) };
   await saveRun(lunaRun, true);
   await updateLab((s) => { for (const r of lunaRun.results) for (const a of r.answers) s.evaluations.push({ runId: lunaRun.id, snapshotId: r.snapshot.id, questionId: a.questionId, grade: 'Good', note: '', at: Date.now() }); });
-  const laya = previewAudition([seedCases()[0]], governorContext, LAYA.id) as unknown as AuditionRun;
+  /* v6.8.3.3 — a RETAINED Laya run (Laya is retired; it can no longer be previewed). Same shape as v6.8.3.1 stored it. */
+  const laya = { ...previewAudition([seedCases()[0]], governorContext, LUNA.id), candidate: structuredClone(LAYA) } as unknown as AuditionRun;
   await saveRun({ ...laya, id: 'run-laya-0002', status: 'partial', completedAt: Date.now(), results: laya.results.map((r) => ({ ...r, status: 'blocked' as const, answers: [], dispatch: { attempted: true, requestSent: false } })) }, true);
-  /* Selecting Laya mounts its readiness card, which asks the LOCAL launcher (loopback) for worker status — allowed; anything else counts. */
+  /* The local worker card (Candidates tab) asks the LOCAL launcher (loopback) for worker status — allowed; anything else counts. */
   let loopback = 0;
   globalThis.fetch = (async (u: string) => { if (String(u).startsWith('/launcher/')) { loopback++; return new Response(JSON.stringify({ state: 'stopped', owned: false }), { status: 200 }); } foreign++; throw new Error(`unexpected ${u}`); }) as typeof fetch;
   let r!: TestRenderer.ReactTestRenderer;
@@ -108,15 +115,16 @@ await provesAsync({ claim: ['v6831.dl.candidate_attribution', 'v6831.dl.no_borro
   const latestCard = () => txt(r.root.find((n) => typeof n.props?.className === 'string' && n.props.className.includes('dl-latest')));
   const pick = async (id: string) => { await act(async () => r.root.findByProps({ 'aria-label': 'Candidate' }).props.onChange({ target: { value: id } })); await settle(); };
   assert.match(latestCard(), /Latest audition · .*Luna|Latest audition · /); assert.match(latestCard(), /100%/, 'Luna shows its own grade');
+  /* v6.8.3.3 — the retired candidate is not offered for selection; picking its id falls back to the active candidate. */
+  const options = r.root.findByProps({ 'aria-label': 'Candidate' }).findAllByType('option').map((o) => o.props.value);
+  assert.deepEqual(options, [LUNA.id], 'Laya (retired) is not selectable');
   await pick(LAYA.id);
-  assert.match(latestCard(), new RegExp(`Latest audition · ${LAYA.label.replace(/[()]/g, '.')}`));
-  assert.doesNotMatch(latestCard(), /100%/, "Luna's grade is never shown as Laya's");
-  assert.match(latestCard(), /0\/1 cases completed · 1 blocked/);
+  assert.doesNotMatch(latestCard(), new RegExp(`Latest audition · ${LAYA.label.replace(/[()]/g, '.')}`), 'a retired candidate cannot be selected');
   await pick(LUNA.id);
   assert.match(latestCard(), /100%/); assert.match(latestCard(), /Most recent run overall was .*Laya/, 'the other candidate is named, not merged');
   await act(async () => r.unmount());
   assert.equal(foreign, 0, 'no provider or remote request');
-  assert.ok(loopback >= 1, 'only the local worker status was asked');
+  assert.equal(loopback, 0, 'Overview on the active cloud candidate does not poll the retired local worker');
 });
 
 finishEvidenceSuite('v6.8.3.1 Gate A — Laya result truth (O-03 owner-live decision pending)');

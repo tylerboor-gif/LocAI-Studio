@@ -1,7 +1,6 @@
 import { idbGetStrict, idbAtomicUpdate } from "../idb";
 import {
   LUNA,
-  LAYA,
   DEFAULT_POLICY,
   type GovernorCandidate,
   type GovernorPolicy,
@@ -35,7 +34,8 @@ export interface LabState {
 const KEY = "governor:lab:v1";
 const initial = (): LabState => ({
   version: 1,
-  candidates: [structuredClone(LUNA), structuredClone(LAYA)],
+  /* v6.8.3.3 GOV-03 — a new lab offers only active candidates; Laya is retired (protocol RETIRED_CANDIDATES). */
+  candidates: [structuredClone(LUNA)],
   cases: seedCases(),
   runs: [],
   evaluations: [],
@@ -73,9 +73,9 @@ function decode(raw: unknown): LabState {
       [l.executionIds,l.outcomeIds,l.economicRequestIds,l.evaluationRefs].some(a=>!Array.isArray(a)||a.some(v=>typeof v!=='string')))))
   )
     throw new Error("Unsupported Decision Lab checkpoint; records were not replaced");
-  /* v6.8.3 — additive, read-time candidate migration: an older lab gains the local Laya candidate.
-     Existing candidates, runs, grades and links are untouched; nothing is rewritten until the next save. */
-  if (!value.candidates.some((c: GovernorCandidate) => c.id === LAYA.id)) value.candidates = [...value.candidates, structuredClone(LAYA)];
+  /* v6.8.3.3 GOV-03 — the v6.8.3 read-time migration that ADDED Laya to every decoded lab is removed: it would
+     resurrect a retired candidate. A lab that already stores Laya keeps that record byte-for-byte (history: runs,
+     grades and links reference it); retirement is derived (protocol.candidateRetirement), never written here. */
   return value;
 }
 function publish(next: LabState) {

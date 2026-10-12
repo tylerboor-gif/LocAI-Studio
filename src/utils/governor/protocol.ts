@@ -65,6 +65,22 @@ export const LAYA: GovernorCandidate = {
     images: false,
   },
 };
+/** v6.8.3.3 GOV-03 (#14) — RETIRED candidates are a DERIVED registry, never a rewrite of stored records.
+ *  A retired candidate keeps its identity (`LAYA` above), its runs, grades, outcome links and evidence; it is only
+ *  excluded from new auditions. Laya was never qualified for this workload: a 1,024-token window and 2–20 option
+ *  limits left most governor questions unsupported, so no numeric grade exists and none is invented. */
+export interface CandidateRetirement { status: "retired"; qualification: "NOT QUALIFIED"; at: string; reason: string }
+export const RETIRED_CANDIDATES: Readonly<Record<string, CandidateRetirement>> = {
+  [LAYA.id]: { status: "retired", qualification: "NOT QUALIFIED", at: "2026-10-12", reason: "Retired by the owner (GOV-03). Its 1,024-token window and 2–20 option limits left most governor questions unsupported; historical auditions stay readable. A replacement local candidate is qualified separately (#15)." },
+};
+/** Retirement follows the candidate's IDENTITY (id) and its ADAPTER IDENTITY (adapter + model): a copy of a retired
+ *  candidate under another id resolves to the same adapter and is retired too. */
+const RETIRED_ADAPTERS: ReadonlyArray<{ adapter: string; model: string; id: string }> = [{ adapter: LAYA.adapter, model: LAYA.model, id: LAYA.id }];
+export function candidateRetirement(c: Pick<GovernorCandidate, "id"> & Partial<Pick<GovernorCandidate, "adapter" | "model">>): CandidateRetirement | undefined {
+  return RETIRED_CANDIDATES[c.id] ?? RETIRED_CANDIDATES[RETIRED_ADAPTERS.find((r) => r.adapter === c.adapter && r.model === c.model)?.id ?? ""];
+}
+/** Candidates a NEW audition may use. Retired candidates remain visible as history only. */
+export function activeCandidates<T extends Pick<GovernorCandidate, "id"> & Partial<Pick<GovernorCandidate, "adapter" | "model">>>(candidates: readonly T[]): T[] { return candidates.filter((c) => !candidateRetirement(c)); }
 export type Choice = string | boolean;
 export type Question = {
   id: string;

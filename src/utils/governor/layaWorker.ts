@@ -3,7 +3,7 @@
  * (status / start / stop). It cannot decide: decisions go through the versioned adapter
  * (governor/adapter → governor/laya) from Decision Lab alone.
  */
-export interface GovernorWorkerStatus { state: "stopped" | "starting" | "ready" | "missing" | "failed" | "port-in-use"; owned: boolean; pid?: number; coldStartMs?: number | null; lastError?: string | null; configured?: { python: string; pythonExists: boolean; model: string; port: number; runtime: string }; health?: Record<string, unknown> | null; retryAfterMs?: number; stderrTail?: string[] }
+export interface GovernorWorkerStatus { state: "stopped" | "starting" | "ready" | "missing" | "failed" | "port-in-use"; owned: boolean; pid?: number; coldStartMs?: number | null; lastError?: string | null; configured?: { python: string; pythonExists: boolean; model: string | null; candidate?: "configured" | "none"; port: number; runtime: string }; health?: Record<string, unknown> | null; retryAfterMs?: number; stderrTail?: string[] }
 const launcher = (path: string, init: RequestInit = {}) => fetch(`/launcher${path}`, { ...init, headers: { "X-LocAI-Client": "locai-app", ...(init.body ? { "Content-Type": "application/json" } : {}), ...(init.headers ?? {}) } });
 export async function governorWorkerStatus(): Promise<GovernorWorkerStatus | { state: "launcher-offline"; error: string }> {
   try { const r = await launcher("/governor/status"); if (!r.ok) return { state: "launcher-offline", error: `Launcher HTTP ${r.status}` }; return await r.json(); }

@@ -1,4 +1,4 @@
-import { LUNA, LAYA, type GovernorCandidate, type EvidenceSnapshot, type QuestionSet, type CandidateEvidenceProjection } from "./protocol";
+import { LUNA, LAYA, candidateRetirement, type GovernorCandidate, type EvidenceSnapshot, type QuestionSet, type CandidateEvidenceProjection } from "./protocol";
 import { decisionsBody, auditionForecast, sendLuna } from "./luna";
 import { layaPreview, layaForecast, layaReadiness, sendLaya, type LayaLocalReceipt } from "./laya";
 import type { BudgetRef } from "../inferenceBroker";
@@ -51,8 +51,10 @@ export function adapterFor(candidate: GovernorCandidate): GovernorAdapter {
     candidate.provider === LAYA.provider &&
     candidate.location === "local"
   )
-    /* The cloud key is deliberately NOT forwarded: a local candidate never receives provider credentials. */
-    return { preview: layaPreview, forecast: layaForecast, decide: ({ apiKey: _unused, budget: _b, onSpend: _s, ...o }) => sendLaya(o), requiresApiKey: false,
+    /* The cloud key is deliberately NOT forwarded: a local candidate never receives provider credentials.
+       v6.8.3.3 GOV-03 — Laya is RETIRED: preview/forecast/answerable stay for read-only historical views; a NEW
+       decision is refused before any loopback request. The worker supervisor stays for a future qualified adapter. */
+    return { preview: layaPreview, forecast: layaForecast, decide: ({ apiKey: _unused, budget: _b, onSpend: _s, ...o }) => candidateRetirement(candidate) ? Promise.reject(new Error(`${candidate.label} is retired (NOT QUALIFIED); historical auditions remain readable, new decisions are not sent.`)) : sendLaya(o), requiresApiKey: false,
       answerable: (e, set) => { const r = layaReadiness(e, set); return { answerable: r.answerable, unsupported: r.unsupported, note: r.note }; } };
   throw new Error("This candidate has no installed, version-matched governor adapter");
 }

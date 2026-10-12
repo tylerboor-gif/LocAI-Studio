@@ -18,7 +18,7 @@ import { setPreviewScope } from '../utils/preview';
 import { buildSelfBuildManifest } from '../utils/bench/buildManifest';
 import { roleSelectionBasis } from '../utils/roleProvenance';
 import { clearPendingHubSeed } from '../utils/hubSeed';
-import { ollamaStatus, ensureOllamaRunning, type OllamaModel } from '../utils/ollama';
+import { ensureOllamaRunning, ollamaTextReadiness, type OllamaModel } from '../utils/ollama';
 import { defaultTextModel } from '../utils/modelDefaults';
 /* ── HubWorkspace (v6.1) — Hub Rev. 2 ────────────────────────────────────────
    The loop is visible: Start → Team → Plan → Approve → Run → Review, as a stage
@@ -2378,10 +2378,13 @@ function Team({ job, catalogs, presets, connections, focusRole }: { job: HubJob;
   const [localBusy, setLocalBusy] = useState(false);
   const discover = async () => {
     setLocalBusy(true); setLocalStatus('Checking local models…');
-    try { const s = await ensureOllamaRunning(); setLocalModels(s.models); setLocalStatus(s.online ? `${s.models.length} installed models · $0 API` : s.error || 'Unavailable'); }
+    /* v6.8.3.3 GOV-03 (#14) — only models whose metadata declares text completion are offered as a Local Scribe. With
+       none, the local worker is plainly UNAVAILABLE: Hub never substitutes a paid worker or another kind of model. */
+    try { const s = await ensureOllamaRunning(); const t = s.online ? await ollamaTextReadiness() : null; const text = t?.verifiedTextModels ?? []; setLocalModels(text);
+      setLocalStatus(!s.online ? (s.error || 'Unavailable') : text.length ? `${text.length} text model${text.length === 1 ? '' : 's'} of ${s.models.length} installed · $0 API` : `Local worker unavailable — no installed text model (${s.models.length} installed, none declare text completion). No paid worker is substituted.`); }
     finally { setLocalBusy(false); }
   };
-  useEffect(() => { void ollamaStatus().then(s => setLocalModels(s.models)); }, []);
+  useEffect(() => { void ollamaTextReadiness().then(s => setLocalModels(s.verifiedTextModels)); }, []);
   const [drag, setDrag] = useState<string | null>(null);
   const patchRole = (id: string, patch: Partial<HubRole>) => { editJob(job.id, j => ({ roles: j.roles.map(r => r.id === id ? { ...r, ...patch } : r), ...staleAfterEdit(j) })); refreshEstimate(job.id); };
   const reorder = (from: string, to: string) => editJob(job.id, j => {
@@ -2490,7 +2493,7 @@ function Team({ job, catalogs, presets, connections, focusRole }: { job: HubJob;
         <div className="hub-role hub-role-add">
           <button className="btn btn-ghost" disabled={localBusy} onClick={() => void discover()}>↻ Discover / start Ollama</button>
           <div className="hub-fine">{localStatus}</div>
-          <button className="btn btn-ghost" onClick={() => {
+          <button className="btn btn-ghost" data-add-local-scribe disabled={!localModels.length} title={localModels.length ? 'Add a $0 local drafting seat on an installed text model.' : 'Local worker unavailable: discover an installed text model first. No paid worker is substituted.'} onClick={() => {
             editJob(job.id, j => ({ roles: [...j.roles, { id: crypto.randomUUID(), name: 'Local Scribe', icon: '✎', kind: 'worker', provider: 'xai', resource: 'ollama', model: localModels[0]?.name || '', ceilingUsd: 0, canWrite: false, tools: {}, brief: 'Summarize the supplied work into a concise, factual draft. Highlight decisions and open questions.' }], ...staleAfterEdit(j) })); refreshEstimate(job.id);
           }}>＋ Local Scribe · $0 API</button>
           <div className="hub-kicker">Add a role <Tip text="From your role presets. Edit or add presets on the Squad tab." /></div>

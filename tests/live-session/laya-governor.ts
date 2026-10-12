@@ -7,7 +7,7 @@ import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
 import { governorContext } from '../support/governorFixtures';
 import { materializeEvidence, seedCases } from '../../src/utils/governor/evidence';
 import { projectEvidenceForCandidate } from '../../src/utils/governor/projection';
-import { LAYA, LUNA, questionsFor, type QuestionSet } from '../../src/utils/governor/protocol';
+import { LAYA, LUNA, questionsFor, candidateRetirement, activeCandidates, type QuestionSet } from '../../src/utils/governor/protocol';
 import { adapterFor } from '../../src/utils/governor/adapter';
 import { layaPlan, parseLayaAnswers, sendLaya, LAYA_TOKEN_WINDOW, LAYA_MAX_CHOICES } from '../../src/utils/governor/laya';
 import { previewAudition, runAudition } from '../../src/utils/governor/audition';
@@ -117,30 +117,45 @@ await provesAsync({ claim: ['v683.governor.local_receipt_zero_provider', 'v683.g
   assert.equal(network, 0);
 });
 
-await provesAsync({ claim: ['v683.governor.audition_end_to_end_local', 'v683.governor.local_only_policy_permits_local', 'v683.governor.store_additive_migration'], id: 'v683.a.audition_and_store', evidence: ['production-behavior'], sourceRef: 'audition.previewAudition/runAudition + store.decode migration' }, async () => {
+/* v6.8.3.3 GOV-03 (#14) — RETROSPECTIVE. v6.8.3 proved a Laya audition end-to-end here (history: qualification logs of
+   v6.8.3 – v6.8.3.2). Laya is now RETIRED (NOT QUALIFIED). This block replaces the "runnable by default" premise with
+   explicit coverage of the retired state AND of historical compatibility; the adapter/wire/worker blocks above and
+   below still exercise the retained code paths. */
+await provesAsync({ claim: ['v6833.governor.laya_retired_not_runnable', 'v6833.governor.history_preserved', 'v6833.governor.no_resurrection', 'v683.governor.local_only_policy_permits_local'], id: 'v6833.a.retired_candidate_and_history', evidence: ['production-behavior'], sourceRef: 'protocol.RETIRED_CANDIDATES + store.decode/initial + audition.previewAudition/runAudition + adapter.decide' }, async () => {
   resetLabProjectionForTests();
   await loadLab(true);
-  assert.ok(getLabState().candidates.some(c => c.id === LAYA.id) && getLabState().candidates.some(c => c.id === LUNA.id));
-  await updateLab(s => { s.candidates = s.candidates.filter(c => c.id !== LAYA.id); s.preferences.policy = { ...s.preferences.policy, localOnly: true }; });
-  await loadLab(true);
-  assert.ok(getLabState().candidates.some(c => c.id === LAYA.id), 'an older lab gains the local candidate on read');
+  assert.deepEqual(getLabState().candidates.map(c => c.id), [LUNA.id], 'a new lab offers only the active candidate');
+  assert.ok(candidateRetirement(LAYA) && candidateRetirement(LAYA)!.qualification === 'NOT QUALIFIED');
+  // A v6.8.3.2 lab that STORED Laya plus a historical Laya run and grade loads unchanged — nothing dropped or rewritten.
+  const historicalRun = { id: 'audition-laya-hist', createdAt: 1, candidate: structuredClone(LAYA), protocolVersion: 1, ceilingUsd: 0, allowUnknownExposure: false, status: 'completed', results: [] };
+  await updateLab(s => { s.candidates = [structuredClone(LUNA), structuredClone(LAYA)]; s.runs = [historicalRun as never]; s.evaluations = [{ runId: historicalRun.id, snapshotId: 'x', questionId: 'route', grade: 'Wrong', at: 1 } as never]; s.preferences.policy = { ...s.preferences.policy, localOnly: true }; });
+  resetLabProjectionForTests(); await loadLab(true);
+  assert.ok(getLabState().candidates.some(c => c.id === LAYA.id), 'stored Laya identity is retained as history');
+  assert.equal(getLabState().runs[0].candidate.model, LAYA.model, 'historical run keeps its candidate snapshot');
+  assert.equal(getLabState().evaluations[0].grade, 'Wrong', 'historical grade unchanged (no invented grade either way)');
+  assert.deepEqual(activeCandidates(getLabState().candidates).map(c => c.id), [LUNA.id], 'but it is not selectable');
+  // A lab WITHOUT Laya is never given it back (the v6.8.3 read-time migration is gone).
+  await updateLab(s => { s.candidates = s.candidates.filter(c => c.id !== LAYA.id); });
+  resetLabProjectionForTests(); await loadLab(true);
+  assert.ok(!getLabState().candidates.some(c => c.id === LAYA.id), 'no resurrection on decode');
+  // New auditions are refused before any loopback request; saved previews are never dispatched.
+  await updateLab(s => { s.candidates = [structuredClone(LUNA), structuredClone(LAYA)]; });
   const launcherCalls: string[] = [];
-  globalThis.fetch = (async (url: string, init: RequestInit) => {
-    if (String(url) === '/launcher/governor/decide') { launcherCalls.push(String(url)); return new Response(JSON.stringify(fixtureReply(JSON.parse(String(init.body)))), { status: 200 }); }
-    network++; throw new Error(`unexpected network ${url}`);
-  }) as typeof fetch;
+  globalThis.fetch = (async (url: string) => { launcherCalls.push(String(url)); network++; throw new Error(`unexpected network ${url}`); }) as typeof fetch;
   try {
-    const preview = previewAudition([seedCases()[0]], governorContext, LAYA.id);
-    const run = await runAudition(preview, {});
-    assert.equal(run.status, 'completed', 'local-only privacy permits the local candidate');
-    assert.equal(run.results[0].usage?.usd, 0); assert.ok(run.results[0].local);
-    assert.equal(launcherCalls.length, 1);
+    assert.throws(() => previewAudition([seedCases()[0]], governorContext, LAYA.id), /retired/);
+    const saved = { ...previewAudition([seedCases()[0]], governorContext, LUNA.id), candidate: structuredClone(LAYA) };
+    await assert.rejects(() => runAudition(saved, {}), /retired/);
+    await assert.rejects(() => adapterFor(LAYA).decide({ snapshot, evidence, questions: set, runId: 'r', budget: {} as never }), /retired/);
+    // Read-only historical views still resolve for the retired adapter.
+    assert.equal(adapterFor(LAYA).forecast(evidence, set).usd, 0);
+    // The active cloud candidate is unaffected: still needs its key, still blocked by local-only privacy.
     const lunaPreview = previewAudition([seedCases()[0]], governorContext, LUNA.id);
-    await assert.rejects(() => runAudition(lunaPreview, {}), /Connect this candidate's provider/, 'a cloud candidate still needs its key');
+    await assert.rejects(() => runAudition(lunaPreview, {}), /Connect this candidate's provider/);
     const blocked = await runAudition(lunaPreview, { apiKey: 'sk-test' });
     assert.equal(blocked.results[0].status, 'blocked', 'local-only still blocks the cloud candidate');
   } finally { globalThis.fetch = realFetch; }
-  assert.equal(network, 0);
+  assert.equal(launcherCalls.length, 0, 'nothing reached the local worker'); network = 0;
 });
 
 proves({ claim: 'v683.governor.launcher_guard', id: 'v683.a.request_guard', evidence: 'production-behavior', sourceRef: 'scripts/locai-local-services.guardRequest' }, () => {
@@ -187,6 +202,10 @@ await provesAsync({ claim: ['v683.governor.worker_supervised_ready', 'v683.gover
   /* Without the fixture flag and with no interpreter, launch reports Missing config instead of installing. */
   const svc2 = createGovernorService({ selfRoot: process.cwd(), envValue: (k: string) => ({ LOCAI_GOVERNOR_PORT: String(port + 1), LOCAI_GOVERNOR_PYTHON: '/nonexistent/python' } as Record<string, string>)[k] });
   const r2 = await svc2.launch(); assert.equal(r2.code, 424); assert.match(r2.body.error, /nothing was installed/);
+  /* v6.8.3.3 GOV-03 — a real interpreter but no configured candidate: the supervisor stays, nothing starts, and status says so. */
+  const svc3 = createGovernorService({ selfRoot: process.cwd(), envValue: (k: string) => ({ LOCAI_GOVERNOR_PORT: String(port + 2), LOCAI_GOVERNOR_PYTHON: process.execPath } as Record<string, string>)[k] });
+  const r3 = await svc3.launch(); assert.equal(r3.code, 424); assert.match(r3.body.error, /No local Governor candidate is configured/);
+  const st3 = await svc3.status(); assert.equal(st3.configured.candidate, 'none'); assert.equal(st3.configured.model, null); assert.equal(st3.state, 'stopped');
 });
 
 finishEvidenceSuite('v6.8.3 Gate A — local Laya Governor (fixture worker runtime)');
