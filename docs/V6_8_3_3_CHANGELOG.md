@@ -21,3 +21,6 @@ Development candidate under the frozen v6.8.3.3 build contract. Delivered as one
 
 ## Qualification
 New regressions: `owner-exception-eligibility`, `hub-toolbar-consolidation`, `tai-rail-legibility`, `local-model-retirement`, `gallery-radial-preview`. Two Laya tests were moved to the retired premise with explicit history coverage. Full-grid result: `docs/qualification/v6.8.3.3/final-report.md`.
+
+
+Corrective implementation checkpoint (same version, owner acceptance pending): [V6_8_3_3_CORRECTIVE_CHECKPOINT.md](V6_8_3_3_CORRECTIVE_CHECKPOINT.md). Original frozen-candidate evidence above is preserved; corrected-tree final qualification is not yet authorized.

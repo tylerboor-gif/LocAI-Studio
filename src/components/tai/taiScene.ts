@@ -107,9 +107,9 @@ export class TaiScene {
     this.canvas = document.createElement('canvas');
     this.canvas.className = 'tai-canvas';
     this.canvas.setAttribute('aria-hidden', 'true');
-    this.renderer = createRenderer ? createRenderer(this.canvas) : new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, alpha: false, powerPreference: 'low-power' });
+    this.renderer = createRenderer ? createRenderer(this.canvas) : new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, alpha: true, powerPreference: 'low-power' });
     try {
-    this.renderer.setClearColor(0x05070d, 1);
+    this.renderer.setClearColor(0x05070d, this.opts.compact ? 0 : 1);
     this.flashEl = document.createElement('div');
     this.flashEl.className = 'tai-flash';
     host.append(this.canvas, this.flashEl);
@@ -231,12 +231,12 @@ export class TaiScene {
     if (active) { this.last = performance.now(); this.dirty = true; this.frameBudget = new FrameBudget(); this.raf = requestAnimationFrame(this.frame); }
     else cancelAnimationFrame(this.raf);
   }
-  setCompact(compact: boolean): void { this.opts.compact = compact; this.dirty = true; }
+  setCompact(compact: boolean): void { this.opts.compact = compact; this.renderer.setClearColor(0x05070d, compact ? 0 : 1); this.dirty = true; }
   setVolatility(v: number): void { this.opts.volatility = Math.max(0, Math.min(1, v)); this.dirty = true; }
   setReducedMotion(r: boolean): void { this.opts.reducedMotion = r; this.dirty = true; if (r) { this.vx = this.vy = 0; this.handoff = null; this.charge = 0; this.pulses = []; this.arcs = []; this.fl.fill(0); } }
   setAdaptive(adaptive: boolean): void { this.opts.adaptive = adaptive; }
   setQuality(q: TaiQuality, cause: 'manual'|'adaptive' = 'manual'): void { if (q === this.quality) return; this.quality = q; this.guard(() => { this.build(q); this.resize(); this.opts.onQualityChange?.(q,cause); }); }
-  stats(): TaiStats { return { frames: this.frames, firstFrame: this.frames > 0, focus: this.focus < 0 ? null : TAI_CLUSTERS[this.focus].id, volatility: this.opts.volatility, reducedMotion: this.opts.reducedMotion, fps: Math.round(this.fps), quality: this.quality, energy: +this.energy.toFixed(2), arcs: this.arcs.length, pulses: this.pulses.length, bloom: !!this.composer, nodes: this.g.n }; }
+  stats(): TaiStats { return { frames: this.frames, firstFrame: this.frames > 0, focus: this.focus < 0 ? null : TAI_CLUSTERS[this.focus].id, volatility: this.opts.volatility, reducedMotion: this.opts.reducedMotion, fps: Math.round(this.fps), quality: this.quality, energy: +this.energy.toFixed(2), arcs: this.arcs.length, pulses: this.pulses.length, bloom: !!this.composer && !this.opts.compact, nodes: this.g.n }; }
 
   resize(): void { this.guard(() => this.resizeUnsafe()); }
   private resizeUnsafe(): void {
@@ -546,7 +546,7 @@ export class TaiScene {
     this.dirtyBuf(this.nodes); this.dirtyBuf(this.pulse); this.dirtyBuf(this.glow);
     for (const geo of [this.eGeo, this.aGeo]) for (const k in geo.attributes) (geo.attributes[k] as THREE.BufferAttribute).needsUpdate = true;
     if (this.bloom) this.bloom.strength = (0.8 + Math.min(1.6, e) * 0.75 * (0.4 + VOL) + this.charge * 0.6) * (this.opts.compact ? 0.7 : 1);
-    if (this.composer) this.composer.render(); else this.renderer.render(this.scene, this.camera);
+    if (this.composer && !this.opts.compact) this.composer.render(); else this.renderer.render(this.scene, this.camera);
     if (this.broken) return;
     this.frames++; if (this.frames === 1) this.opts.onFirstFrame?.();
     // Stats + adaptive quality.

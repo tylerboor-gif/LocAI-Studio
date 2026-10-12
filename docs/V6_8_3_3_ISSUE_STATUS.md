@@ -21,3 +21,6 @@ Disposition: **CANDIDATE / BLOCKED — not RELEASE.** Statuses use the contract 
 Inherited items (C-06 estimate calibration, C-07 Hosted Shell, LY-02, GEM-01c, O-01..O-09) keep their states from `docs/V6_8_3_2_ISSUE_STATUS.md` and `docs/archive/v6.8.3.1/V6_8_3_1_ISSUE_STATUS.md`.
 
 Full-grid result for the frozen candidate: `docs/qualification/v6.8.3.3/final-report.md`.
+
+
+Corrective implementation checkpoint (same version, owner acceptance pending): [V6_8_3_3_CORRECTIVE_CHECKPOINT.md](V6_8_3_3_CORRECTIVE_CHECKPOINT.md). Original frozen-candidate evidence above is preserved; corrected-tree final qualification is not yet authorized.

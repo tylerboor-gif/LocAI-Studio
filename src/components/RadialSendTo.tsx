@@ -105,7 +105,7 @@ export function radialDestinations(context: RadialContext, now = Date.now()): Ra
    Source of the handler: Gallery's existing `onAttachToChat(uri, 'xai'|'gpt'|'gemini'|'kimi')` (App attachToChat). Source of
    the capability: Interact's one capability truth — `resolveInteractCapabilities(provider, model).inputImage.uiExposes`
    (the transport must actually send images for that exact model) — over the provider's ELIGIBLE Interact roster.
-   No new sector, no invented model or route: a provider without the handler shows the route as unsupported. */
+   Only registered providers and existing handlers: a provider without an attachment consumer stays unsupported. */
 export const CHAT_ATTACH: Partial<Record<CloudProviderId | string, 'xai' | 'gpt' | 'gemini' | 'kimi'>> = { xai: 'xai', openai: 'gpt', gemini: 'gemini', kimi: 'kimi' };
 export function visionChatRoute(provider: { id: CloudProviderId; name: string }, context: RadialContext): RadialDestination {
   const base = { page: `chat:${provider.id}`, label: 'Chat · image input', icon: '💬', slots: [] as SourceSlot[], prefill: false };
@@ -117,9 +117,17 @@ export function visionChatRoute(provider: { id: CloudProviderId; name: string },
   if (!vision.length) return { ...base, eligible: false, state: 'unavailable', reason: `No eligible ${provider.name} Interact model accepts image input in LocAI's transport.` };
   return { ...base, eligible: true, state: 'available', prefill: true, models: vision, reason: `Attaches the image to ${provider.name} Chat as a draft; you send explicitly. Image-input models here: ${vision.join(', ')}.` };
 }
-/** Generate routes plus, per EXISTING sector, one Interact vision-chat route. Used by the Gallery entry preview only. */
+/** Existing Generate inventory plus registered, capability-checked Gallery vision-chat routes. Preview only. */
 export function radialDestinationsWithVisionChat(context: RadialContext, now = Date.now()): RadialProvider[] {
-  return radialDestinations(context, now).map(p => { const chat = visionChatRoute(p, context); const items = [...p.items, chat]; return { ...p, items, available: items.some(i => i.eligible) }; });
+  const providers = radialDestinations(context, now).map(p => { const chat = visionChatRoute(p, context); const items = [...p.items, chat]; return { ...p, items, available: items.some(i => i.eligible) }; });
+  // Kimi already has a Gallery attachment handler and Interact vision models, but no Generate sector.
+  // Include an existing registry provider only when its real image-chat route is eligible.
+  for (const p of providerSurfacesFor('interact', {})) {
+    if (providers.some(existing=>existing.id===p.id) || !CHAT_ATTACH[p.id]) continue;
+    const chat=visionChatRoute(p,context);
+    if (chat.eligible) providers.push({id:p.id,name:p.name,accent:p.accent,items:[chat],available:true});
+  }
+  return providers;
 }
 
 /* ── ONE NESTED RADIAL STATE MACHINE: providers → destinations → (source slot) ── */
@@ -190,7 +198,7 @@ export function radialLayout(o: { width: number; height: number; providers: numb
 }
 const posVars = (p: RadialPoint) => ({ '--rx': `${p.x.toFixed(1)}px`, '--ry': `${p.y.toFixed(1)}px` });
 
-export interface RehearsalReceipt { models?: string[]; provider: string; route: string; routeLabel: string; source: { name: string; origin: 'local-file' | 'gallery'; galleryId?: string; bytes: number; type: string }; slot?: string; slotId?: string; handler: string; prefill: boolean; reason: string; at: number }
+export interface RehearsalReceipt { attachmentDraft?: {uri:string;model:string}; models?: string[]; provider: string; route: string; routeLabel: string; source: { name: string; origin: 'local-file' | 'gallery'; galleryId?: string; bytes: number; type: string }; slot?: string; slotId?: string; handler: string; prefill: boolean; reason: string; at: number }
 type Source = { uri: string; name: string; origin: 'local-file' | 'gallery'; galleryId?: string; bytes: number; type: string };
 
 /* v6.8.2.1 §gallery_rehearsal_source — a TEMPORARY Gallery-style card in Test Lab. Nothing is written to the real Gallery or
@@ -198,10 +206,10 @@ type Source = { uri: string; name: string; origin: 'local-file' | 'gallery'; gal
 export type RadialSource = Source;
 /** v6.8.3.3 #19 — optional host integration for the Gallery entry PREVIEW: a bound read-only source, the host's own card
  *  (which renders the single Send To control), a destination builder and the boundary line. Defaults = Test Lab rehearsal. */
-export interface RadialHost { source: Source; card: (a: { open: boolean; toggle: () => void; triggerRef: (el: HTMLButtonElement | null) => void }) => React.ReactNode; boundary: string }
+export interface RadialHost { source: Source; card: (a: { open: boolean; toggle: () => void; triggerRef: (el: HTMLButtonElement | null) => void; children: React.ReactNode }) => React.ReactNode; boundary: string }
 export function RadialSendTo({ context = { catalogs: {}, connections: [] }, now, destinations = radialDestinations, host }: { context?: RadialContext; now?: number; destinations?: (context: RadialContext, now?: number) => RadialProvider[]; host?: RadialHost }) {
   const [source, setSource] = useState<Source | null>(host?.source ?? null), [error, setError] = useState(''), [drag, setDrag] = useState(false), [busy, setBusy] = useState(false);
-  const [layout, setLayout] = useState<'auto' | 'list' | 'radial'>('auto'), [reduced, setReduced] = useState(false), [menuOpen, setMenuOpen] = useState(false);
+  const [layout, setLayout] = useState<'auto' | 'list' | 'radial'>('auto'), [reduced, setReduced] = useState(false), [menuOpen, setMenuOpen] = useState(!!host);
   /* Measured on the section root so the decision radial ↔ list never depends on the list's own size. */
   const [stageWidth, setStageWidth] = useState(720), rootRef = useRef<HTMLElement>(null);
   const [gallery, setGallery] = useState<Array<{ id: string; prompt: string; collections: string[]; thumb: string; broken?: boolean }> | null>(null), [collections, setCollections] = useState<CollectionDef[]>([]), [collection, setCollection] = useState(''), [galleryState, setGalleryState] = useState<'idle' | 'loading' | 'ready'>('idle');
@@ -218,14 +226,13 @@ export function RadialSendTo({ context = { catalogs: {}, connections: [] }, now,
   const setReopen=useCallback((el:HTMLButtonElement|null)=>{reopen.current=el;},[]);
   const stage = useRef<HTMLDivElement>(null), hoverTimer = useRef<number | null>(null), leaveTimer = useRef<number | null>(null);
   useEffect(()=>{if(menuOpen)stage.current?.focus({preventScroll:true});else if(source)reopen.current?.focus({preventScroll:true});},[menuOpen]);
-  /* v6.8.3.3 #19 — in a host card (Gallery entry preview) the dial opens below the card; bring it into view once. */
-  useEffect(()=>{if(menuOpen&&host)stage.current?.scrollIntoView?.({block:'nearest',behavior:'smooth'});},[menuOpen,host]);
+  /* The bound Gallery card keeps its radial inline; no detached-launch scroll. */
   useEffect(()=>()=>{if(hoverTimer.current)window.clearTimeout(hoverTimer.current);if(leaveTimer.current)window.clearTimeout(leaveTimer.current);},[]);
   useEffect(() => { const media = window.matchMedia?.('(prefers-reduced-motion: reduce)'); if (!media) return; const change = () => setReduced(media.matches); change(); media.addEventListener?.('change', change); return () => media.removeEventListener?.('change', change); }, []);
   useEffect(() => { const node = rootRef.current; if (!node || typeof ResizeObserver === 'undefined') return; const o = new ResizeObserver(e => { const w = e[0]?.contentRect.width; if (w > 0) setStageWidth(w); }); o.observe(node); return () => o.disconnect(); }, []);
   useEffect(() => { const sel = state.level === 'slots' ? `[data-radial-slot="${state.slot}"]` : state.level === 'destinations' ? `[data-radial-child="${state.child}"]` : state.active >= 0 ? `[data-radial-provider="${state.active}"]` : null; if (sel) stage.current?.querySelector<HTMLButtonElement>(sel)?.focus({ preventScroll: true }); }, [state]);
   const take = (s: Source) => { setSource(s); setMenuOpen(true); setError(''); setReceipt(null); setState({ level: 'providers', active: -1 }); emitTestLabEvent({ type: 'radial.source-selected', origin: s.origin }); };
-  const file = (f?: File) => { if (!f) return; if (!/^image\/(png|jpeg|webp|gif)$/.test(f.type)) { setError(`“${f.name}” is ${f.type || 'not an image'}. Drop a PNG, JPEG, WebP or GIF.`); emitTestLabEvent({ type: 'radial.error', reason: 'unsupported file type' }); return; } if (f.size > 32 * 1024 * 1024) { setError(`“${f.name}” is larger than 32 MB.`); emitTestLabEvent({ type: 'radial.error', reason: 'file too large' }); return; }
+  const file = (f?: File) => { if (host || !f) return; if (!/^image\/(png|jpeg|webp|gif)$/.test(f.type)) { setError(`“${f.name}” is ${f.type || 'not an image'}. Drop a PNG, JPEG, WebP or GIF.`); emitTestLabEvent({ type: 'radial.error', reason: 'unsupported file type' }); return; } if (f.size > 32 * 1024 * 1024) { setError(`“${f.name}” is larger than 32 MB.`); emitTestLabEvent({ type: 'radial.error', reason: 'file too large' }); return; }
     const r = new FileReader(); r.onload = () => take({ uri: String(r.result), name: f.name, origin: 'local-file', bytes: f.size, type: f.type }); r.onerror = () => setError('The image could not be read.'); r.readAsDataURL(f); };
   /* §gallery_thumbnail_picker — the canonical Gallery index (meta:*), image entries only, with real thumbnails (thumb:/prev:). Read-only. */
   const browse = async () => { setError(''); setGalleryState('loading'); try { const [rows, defs] = await Promise.all([idbGetAll('meta:'), loadCollections()]);
@@ -237,10 +244,10 @@ export function RadialSendTo({ context = { catalogs: {}, connections: [] }, now,
     if (!d.eligible) { setError(`${p.name} · ${d.label}: ${d.reason}`); emitTestLabEvent({ type: 'radial.selection-blocked', provider: p.id, route: d.page, reason: d.reason }); return; }
     if (d.slots.length && !slot) { dispatch({ type: 'slots', child: ci }); return; }
     if (slot) emitTestLabEvent({ type: 'radial.slot-chosen', route: d.page, slot: slot.id });
-    const r: RehearsalReceipt = { provider: p.name, route: d.page, routeLabel: d.label, source: { name: source.name, origin: source.origin, galleryId: source.galleryId, bytes: source.bytes, type: source.type }, slot: slot?.label, slotId: slot?.id, handler: destinationHandler(d.page, slot?.id), prefill: d.prefill, reason: d.reason, models: d.models, at: Date.now() };
+    const r: RehearsalReceipt = { provider: p.name, route: d.page, routeLabel: d.label, source: { name: source.name, origin: source.origin, galleryId: source.galleryId, bytes: source.bytes, type: source.type }, slot: slot?.label, slotId: slot?.id, handler: destinationHandler(d.page, slot?.id), prefill: d.prefill, reason: d.reason, models: d.models, attachmentDraft: /^chat:/.test(d.page) && d.models?.length ? {uri:source.uri,model:d.models[0]} : undefined, at: Date.now() };
     setReceipt(r); setError(''); emitTestLabEvent({ type: 'radial.simulated-transfer', provider: p.id, route: d.page, slot: slot?.id, prefill: d.prefill }); };
   const onKey = (e: React.KeyboardEvent) => { const k = e.key;
-    if (k === 'Escape' || k === 'Backspace') { e.preventDefault(); if (state.level === 'providers' && state.active < 0) setMenuOpen(false); dispatch({ type: 'back' }); return; }
+    if (k === 'Escape' || k === 'Backspace') { e.preventDefault(); if (state.level === 'providers' && state.active < 0 && !host) setMenuOpen(false); dispatch({ type: 'back' }); return; }
     if (['ArrowRight', 'ArrowDown'].includes(k)) { e.preventDefault(); dispatch({ type: 'next' }); return; }
     if (['ArrowLeft', 'ArrowUp'].includes(k)) { e.preventDefault(); dispatch({ type: 'prev' }); return; }
     if (k === 'Enter' || k === ' ') { e.preventDefault();
@@ -272,42 +279,7 @@ export function RadialSendTo({ context = { catalogs: {}, connections: [] }, now,
   const slotButtons = (d: RadialDestination) => <div className="radial-slots" role="menu" aria-label={`${d.label} source placement`}>{d.slots.map((sl, k) =>
     <button key={sl.id} type="button" role="menuitem" data-slot-id={sl.id} aria-label={sl.label} className={`locai-pill${state.level === 'slots' && state.slot === k ? ' on' : ''}`} data-radial-slot={k} onFocus={() => dispatch({ type: 'slot', slot: k })} onClick={() => { if ('child' in state) choose(state.active, state.child, sl); }}>{sl.label}</button>)}
     <button type="button" className="locai-pill" onClick={() => dispatch({ type: 'back' })}>Back</button></div>;
-  return (
-    <section ref={rootRef} className="radial-send-to" aria-label="Radial Send To" data-layout={useList ? 'list' : 'radial'} data-drag-active={drag || undefined} data-reduced-motion={reduced || undefined}
-      onDragEnter={e => { e.preventDefault(); setDrag(true); }} onDragOver={e => { e.preventDefault(); setDrag(true); }} onDragLeave={e => { if (e.currentTarget === e.target) setDrag(false); }} onDrop={e => { e.preventDefault(); setDrag(false); file(e.dataTransfer.files[0]); }}>
-      <p className="radial-boundary">{host?.boundary ?? 'Rehearsal only — nothing is written to your Gallery, nothing opens Generate, nothing is sent.'}</p>
-      {error && <p role="alert" className="radial-error">{error}</p>}
-      {host && source ? <host.card open={menuOpen} toggle={() => { setMenuOpen(o => !o); setReceipt(null); setState({ level: 'providers', active: -1 }); }} triggerRef={setReopen} /> : !source ? (
-        <div className="radial-dropzone" data-radial-dropzone>
-          <strong>{drag ? 'Drop the image to rehearse with it' : 'Drop an image anywhere here'}</strong>
-          <span className="hub-fine">PNG, JPEG, WebP or GIF · stays on this device</span>
-          <div className="locai-pill-group">
-            <label className="locai-pill">Choose image<input className="gp-hidden-input" aria-label="Radial source image" type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={e => file(e.target.files?.[0])} /></label>
-            <button type="button" className="locai-pill" onClick={() => void browse()}>Gallery / Collections</button>
-          </div>
-        </div>
-      ) : (
-        <article className="radial-gallery-card" data-rehearsal-card>
-          <img src={source.uri} alt={source.name} />
-          <div className="radial-card-meta"><strong>{source.name}</strong><span className="hub-fine">{source.origin === 'gallery' ? `Gallery item ${source.galleryId} (read-only copy)` : 'Local file'} · {source.type} · {(source.bytes / 1024).toFixed(0)} KB</span>
-            <div className="locai-pill-group radial-card-actions">
-              <button type="button" className={`locai-pill${menuOpen ? ' on' : ''}`} ref={reopen} data-radial-send-to aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => { setMenuOpen(o => !o); setState({ level: 'providers', active: -1 }); }}>➚ Send To…</button>
-              <button type="button" className={`locai-pill${useList ? ' on' : ''}`} aria-pressed={layout === 'list'} aria-label="Use linear destination list" onClick={() => setLayout(l => (l === 'list' ? 'radial' : 'list'))}>{useList ? 'List view ✓' : 'List view'}</button>
-              <button type="button" className="locai-pill" onClick={() => { setSource(null); setReceipt(null); setMenuOpen(false); emitTestLabEvent({ type: 'radial.cleared' }); }}>Clear / replace</button>
-            </div>
-          </div>
-        </article>
-      )}
-      {gallery && (
-        <section className="radial-gallery" aria-label="Choose a Gallery image (read-only)">
-          <label>Collection<select aria-label="Radial collection" value={collection} onChange={e => setCollection(e.target.value)}><option value="">All Gallery images</option>{collections.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
-          {galleryState === 'loading' ? <p role="status">Loading Gallery…</p> : gallery.filter(x => !collection || x.collections.includes(collection)).length === 0 ? <p>No images{collection ? ' in this collection' : ' in your Gallery yet'}.</p> :
-            <div className="radial-thumbs">{gallery.filter(x => !collection || x.collections.includes(collection)).map(x =>
-              <button key={x.id} type="button" className="radial-thumb" data-gallery-thumb={x.id} disabled={busy || x.broken} title={x.broken ? 'Thumbnail missing' : x.prompt} onClick={() => void pickGallery(x)}>
-                {x.thumb ? <img src={x.thumb} alt={x.prompt.slice(0, 60)} /> : <span>Missing</span>}</button>)}</div>}
-          <button type="button" className="locai-pill" onClick={() => setGallery(null)}>Close</button>
-        </section>
-      )}
+  const interaction = <>
       {source && menuOpen && (useList ? (
         <div className="radial-list" ref={stage} tabIndex={0} role="menu" aria-label="Send to" onKeyDown={onKey}>
           {providers.map((p, i) => <div key={p.id} className={`radial-list-provider${state.active === i ? ' on' : ''}`} style={{ '--provider-accent': p.accent } as CSSProperties}>
@@ -361,10 +333,49 @@ export function RadialSendTo({ context = { catalogs: {}, connections: [] }, now,
       {receipt && (
         <section className="radial-receipt" role="status" aria-label="Rehearsal receipt" data-rehearsal-receipt>
           <strong>Rehearsal receipt · nothing sent</strong>
+          {receipt.attachmentDraft && <figure data-attachment-draft><img src={receipt.attachmentDraft.uri} alt={receipt.source.name} style={{maxWidth:120,maxHeight:100}}/><figcaption>Image attachment draft · not saved or sent</figcaption><label>Image-capable model<select value={receipt.attachmentDraft.model} onChange={e=>{if(receipt.models?.includes(e.target.value))setReceipt({...receipt,attachmentDraft:{...receipt.attachmentDraft!,model:e.target.value}});}}>{receipt.models?.map(m=><option key={m}>{m}</option>)}</select></label></figure>}
           <dl><dt>Provider</dt><dd>{receipt.provider}</dd><dt>Route</dt><dd>{receipt.routeLabel} ({receipt.route})</dd><dt>Source</dt><dd>{receipt.source.name} · {receipt.source.origin}{receipt.source.galleryId ? ` ${receipt.source.galleryId}` : ''}</dd>
             {receipt.slot && <><dt>Placement</dt><dd>{receipt.slot}</dd></>}<dt>Destination surface</dt><dd>{/^chat:/.test(receipt.route) ? 'Interact chat · image input (draft only)' : 'Generate'}</dd>{receipt.models?.length ? <><dt>Eligible models</dt><dd>{receipt.models.join(', ')}</dd></> : null}<dt>Real handler</dt><dd><code>{receipt.handler}</code></dd><dt>Prefill</dt><dd>{receipt.prefill ? 'Possible' : 'Not possible'} — {receipt.reason}</dd><dt>Egress · charge</dt><dd data-receipt-egress>None · $0 — nothing was sent, uploaded, generated or written</dd></dl>
         </section>
       )}
+  </>;
+  return (
+    <section ref={rootRef} className="radial-send-to" aria-label="Radial Send To" data-layout={useList ? 'list' : 'radial'} data-drag-active={drag || undefined} data-reduced-motion={reduced || undefined}
+      onDragEnter={e => { e.preventDefault(); setDrag(true); }} onDragOver={e => { e.preventDefault(); setDrag(true); }} onDragLeave={e => { if (e.currentTarget === e.target) setDrag(false); }} onDrop={e => { e.preventDefault(); setDrag(false); file(e.dataTransfer.files[0]); }}>
+      <p className="radial-boundary">{host?.boundary ?? 'Rehearsal only — nothing is written to your Gallery, nothing opens Generate, nothing is sent.'}</p>
+      {error && <p role="alert" className="radial-error">{error}</p>}
+      {host && source ? <host.card open={menuOpen} toggle={() => { setMenuOpen(o => !o); setReceipt(null); setState({ level: 'providers', active: -1 }); }} triggerRef={setReopen}>{interaction}</host.card> : !source ? (
+        <div className="radial-dropzone" data-radial-dropzone>
+          <strong>{drag ? 'Drop the image to rehearse with it' : 'Drop an image anywhere here'}</strong>
+          <span className="hub-fine">PNG, JPEG, WebP or GIF · stays on this device</span>
+          <div className="locai-pill-group">
+            <label className="locai-pill">Choose image<input className="gp-hidden-input" aria-label="Radial source image" type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={e => file(e.target.files?.[0])} /></label>
+            <button type="button" className="locai-pill" onClick={() => void browse()}>Gallery / Collections</button>
+          </div>
+        </div>
+      ) : (
+        <article className="radial-gallery-card" data-rehearsal-card>
+          <img src={source.uri} alt={source.name} />
+          <div className="radial-card-meta"><strong>{source.name}</strong><span className="hub-fine">{source.origin === 'gallery' ? `Gallery item ${source.galleryId} (read-only copy)` : 'Local file'} · {source.type} · {(source.bytes / 1024).toFixed(0)} KB</span>
+            <div className="locai-pill-group radial-card-actions">
+              <button type="button" className={`locai-pill${menuOpen ? ' on' : ''}`} ref={reopen} data-radial-send-to aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => { setMenuOpen(o => !o); setState({ level: 'providers', active: -1 }); }}>➚ Send To…</button>
+              <button type="button" className={`locai-pill${useList ? ' on' : ''}`} aria-pressed={layout === 'list'} aria-label="Use linear destination list" onClick={() => setLayout(l => (l === 'list' ? 'radial' : 'list'))}>{useList ? 'List view ✓' : 'List view'}</button>
+              <button type="button" className="locai-pill" onClick={() => { setSource(null); setReceipt(null); setMenuOpen(false); emitTestLabEvent({ type: 'radial.cleared' }); }}>Clear / replace</button>
+            </div>
+          </div>
+        </article>
+      )}
+      {gallery && (
+        <section className="radial-gallery" aria-label="Choose a Gallery image (read-only)">
+          <label>Collection<select aria-label="Radial collection" value={collection} onChange={e => setCollection(e.target.value)}><option value="">All Gallery images</option>{collections.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+          {galleryState === 'loading' ? <p role="status">Loading Gallery…</p> : gallery.filter(x => !collection || x.collections.includes(collection)).length === 0 ? <p>No images{collection ? ' in this collection' : ' in your Gallery yet'}.</p> :
+            <div className="radial-thumbs">{gallery.filter(x => !collection || x.collections.includes(collection)).map(x =>
+              <button key={x.id} type="button" className="radial-thumb" data-gallery-thumb={x.id} disabled={busy || x.broken} title={x.broken ? 'Thumbnail missing' : x.prompt} onClick={() => void pickGallery(x)}>
+                {x.thumb ? <img src={x.thumb} alt={x.prompt.slice(0, 60)} /> : <span>Missing</span>}</button>)}</div>}
+          <button type="button" className="locai-pill" onClick={() => setGallery(null)}>Close</button>
+        </section>
+      )}
+      {!host && interaction}
     </section>
   );
 }

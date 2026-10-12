@@ -307,3 +307,13 @@
 .grp-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .grp-notes { font-size: 12px; color: var(--text-dim); max-width: 760px; }
 .grp-notes summary { cursor: pointer; }
+
+/* Bound entry preview: the accepted radial stays inside the card around its own image. */
+.gallery-radial-preview .radial-send-to { width: min(720px, 100%); }
+.gallery-radial-preview .grp-entry { width: 100%; }
+.gallery-radial-preview .grp-image { display: none; }
+.gallery-radial-preview [data-layout="list"] .grp-image { display: block; }
+.gallery-radial-preview .grp-inline-radial { min-width: 0; }
+.gallery-radial-preview .radial-wheel .radial-provider, .gallery-radial-preview .radial-list .radial-provider { color: var(--provider-accent); border-color: var(--provider-accent); }
+.gallery-radial-preview .radial-provider.is-unavailable { opacity: 1; }
+.gallery-radial-preview .radial-ring-sector.is-unavailable { fill: color-mix(in srgb, var(--provider-accent) 24%, var(--bg2)); stroke: var(--provider-accent); }

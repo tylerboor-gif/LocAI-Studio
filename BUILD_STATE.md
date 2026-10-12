@@ -14,3 +14,6 @@ Gates (each checkpoint is a commit on the builder branch; evidence in `docs/qual
 - G — version 6.8.3.3, one full grid on the frozen candidate, issue dispositions; results in `docs/qualification/v6.8.3.3/final-report.md`.
 
 No paid provider call, no owner-Mac command, no Gallery production change, no TAI image drop (#33). Financial authority, receipts, Ledger, Batch/cache and Governor scoring are unchanged.
+
+
+Corrective implementation checkpoint (same version, owner acceptance pending): [docs/V6_8_3_3_CORRECTIVE_CHECKPOINT.md](docs/V6_8_3_3_CORRECTIVE_CHECKPOINT.md). Original frozen-candidate evidence above is preserved; corrected-tree final qualification is not yet authorized.

@@ -72,7 +72,7 @@ import { projectInteractiveArtifacts, isInteractiveRef } from '../utils/interact
 import {
   REVIEW_POLICY_LABEL, REVIEW_POLICY_HINT, reviewPolicyOf, withReviewPolicy, artifactReviewReadiness,
   artifactStageLabel, taskOutcomeLabel, effectiveChecks, explicitReviewPolicy, isCodeChangeProducer, jobProducedFileNames, type ReviewPolicy,
-  exceptionEligibilityDiagnostic,
+  exceptionEligibilityDiagnostic, ownerExceptionFinalization,
 } from '../utils/hubLifecycle';
 import { acceptanceApprovalProblems } from '../utils/artifactAcceptance';
 import { diagnoseHubState } from '../utils/hubDiagnostics';
@@ -695,11 +695,11 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
               </div>
             )}
             {preflightHubJob(job, project).length > 0 && (
-              <div className="hub-preflight" role="status">
-                <strong>Local preflight</strong>
+              <details className="hub-preflight is-disclosure">
+                <summary>Local preflight · {preflightHubJob(job, project).length} requirement{preflightHubJob(job, project).length===1?'':'s'} · provider calls blocked</summary>
                 {preflightHubJob(job, project).map(issue => <span key={issue.code}>{issue.message}</span>)}
                 <small>No provider call will run until these are resolved.</small>
-              </div>
+              </details>
             )}
             <div className="hub-job-sticky hub-actions-bar" data-job-sticky-header>
             <header className="hub-head" data-job-actions>
@@ -1163,17 +1163,19 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
                           builder={r.model}
                           verifier={detChecks ? `${detChecks}${vvLine}` : vvLine ? vvLine.slice(3) : undefined}
                           spend={spendLine(job, owner?.id) ?? artifactLineageSpend(job, owner?.id)}
-                          state={r.acceptance === 'accepted' ? `Accepted${r.acceptedDespiteWarning ? ' despite warnings' : ''}` : artifactStageLabel(readiness, policy)}
+                          state={r.acceptance === 'accepted' && job.ownerVerificationExceptions?.some(e=>e.artifactId===r.id&&e.revision===r.revision) ? 'Owner accepted · verification exceptions' : r.acceptance === 'accepted' ? `Accepted${r.acceptedDespiteWarning ? ' despite warnings' : ''}` : artifactStageLabel(readiness, policy)}
                           runnable
                           onOpen={() => openStage(r.id)}
                           onInspect={() => setInspector({ artifactId: r.id, tab: 'files' })}
                           onVerify={() => setInspector({ artifactId: r.id, tab: 'verification' })}
                           onLineage={() => setInspector({ artifactId: r.id, tab: 'lineage' })}
                           onAccept={!accepted && readiness.ready && settledRun ? () => { acceptArtifact(job.id, r.id); } : undefined}
-                          extra={(accepted || isHistoricalJob(job)) && settledRun ? <>
+                          extra={settledRun ? <>
+                            {!accepted && (readiness.canAcceptWithExceptions || ownerExceptionFinalization(job,r).eligible) && <button className="btn btn-ghost" onClick={()=>setSheet({kind:"verification-exceptions",artifactId:r.id})}>Accept with verification exceptions</button>}
+                            {(accepted || isHistoricalJob(job)) && <>
                             <button className="btn btn-ghost" onClick={() => setSheet({ kind: 'follow-up', mode: 'revision', artifactId: r.id })} title={`New linked job that produces r${r.revision + 1}. r${r.revision} stays accepted.`}>Create revision</button>
                             <button className="btn btn-ghost" onClick={() => setSheet({ kind: 'follow-up', mode: 'chain' })} title="New job that continues from this one.">Chain a job</button>
-                          </> : undefined}
+                          </>}</> : undefined}
                           onRevise={canRevise && !accepted && !isHistoricalJob(job) ? () => {
                             const vv = readiness.verifiers.filter(v => v.modelVerdict && v.modelVerdict !== 'pass').map(v => `V&V (${v.title}) said:\n${(v.result ?? '').slice(-1500)}`).join('\n\n');
                             const failed = (owner?.checkResults ?? []).filter(c => !c.passed).map(c => `- ${c.detail}`).join('\n');
@@ -1188,8 +1190,7 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
                             {/* v6.8.3.3 #6 — the first reason stays visible; the rest are one click away (every reason kept). */}
                             {readiness.reasons[0]}
                             {readiness.reasons.length > 1 && <details className="hub-reasons-more" data-readiness-more><summary>{readiness.reasons.length - 1} more reason{readiness.reasons.length === 2 ? '' : 's'}</summary>{readiness.reasons.slice(1).join(' ')}</details>}
-                            {readiness.canAcceptWithExceptions && settledRun && <button className="btn btn-ghost" onClick={()=>setSheet({kind:"verification-exceptions",artifactId:r.id})}>Accept with verification exceptions</button>}
-                            {!readiness.canAcceptWithExceptions && settledRun && job.status === 'stopped' && <ExceptionEligibilityWhy job={job} artifact={r} />}
+                            {!readiness.canAcceptWithExceptions && !ownerExceptionFinalization(job,r).eligible && settledRun && <ExceptionEligibilityWhy job={job} artifact={r} />}
                             {readiness.canAcceptDespiteWarning && settledRun && (
                               <button className="btn btn-ghost" style={{ marginLeft: 8 }} onClick={() => {
                                 if (window.confirm(`Accept ${r.title} despite: ${readiness.reasons.join(' ')}\n\nThe warning stays on the record.`)) acceptArtifact(job.id, r.id, { despiteWarning: true });
@@ -1310,16 +1311,19 @@ export function ExceptionEligibilityWhy({ job, artifact }: { job: HubJob; artifa
 
 export function OwnerExceptionSheet({job,artifactId,onClose}:{job:HubJob;artifactId:string;onClose:()=>void}) {
   const r=jobArtifactRecords(job).find(r=>r.id===artifactId);
+  const finalization = r ? ownerExceptionFinalization(job,r) : {tasks:[]};
+  const [finalize,setFinalize]=useState(false);
   const [behaviors,setBehaviors]=useState(''),[rationale,setRationale]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');
   return <HubSheet title="Accept with verification exceptions" subtitle="Qualified owner acceptance; automated evidence stays unchanged." onClose={()=>{if(!busy)onClose();}}>
     <div className="mc-pop-body" data-owner-exception-review>
       <p>{r?.title} · r{r?.revision} · hash <code>{r?.contentHash}</code></p>
       <ul>{job.acceptanceContract?.criteria.filter(c=>c.required).map(c=>{const e=[...(job.acceptanceEvidence??[])].reverse().find(e=>e.criterionId===c.id&&e.artifactRevisions?.some(a=>a.id===artifactId&&a.revision===r?.revision&&a.contentHash===r?.contentHash));return <li key={c.id}>{c.id}: {e?.status??'NOT EXERCISED'} — {c.statement}<p className="hub-fine">{e?.detail}</p></li>;})}</ul>
+      {finalization.tasks.length > 0 && <label className="hub-field"><input type="checkbox" checked={finalize} disabled={busy} onChange={e=>setFinalize(e.target.checked)}/> Conclude idle repair and verification work made unnecessary by my acceptance<ul>{finalization.tasks.map(t=><li key={t.id}>{t.title} · {t.status} (recorded evidence preserved; not a verifier PASS)</li>)}</ul></label>}
       <label className="hub-field">Behaviors you manually checked<textarea value={behaviors} disabled={busy} onChange={e=>setBehaviors(e.target.value)} placeholder="Describe what you actually observed in this revision."/></label>
       <label className="hub-field">Rationale (optional)<textarea value={rationale} disabled={busy} onChange={e=>setRationale(e.target.value)}/></label>
       <p className="hub-fine">Missing files, invalid JavaScript, runtime authority and required code checks cannot be waived. No model call or repair is authorized by this action.</p>
       {error&&<p role="alert">{error}</p>}
-      <button className="btn btn-ghost" disabled={busy} onClick={onClose}>Cancel</button><button className="btn btn-primary" disabled={busy||!behaviors.trim()} onClick={async()=>{setBusy(true);try{const a=await acceptArtifactWithExceptions(job.id,artifactId,behaviors,rationale);if(a.ok)onClose();else setError(a.reasons.join(' '));}catch(e){setError(String(e));}finally{setBusy(false);}}}>{busy?'Checking pinned revision…':'Accept with verification exceptions'}</button>
+      <button className="btn btn-ghost" disabled={busy} onClick={onClose}>Cancel</button><button className="btn btn-primary" disabled={busy||!behaviors.trim()||(finalization.tasks.length>0&&!finalize)} onClick={async()=>{setBusy(true);try{const a=await acceptArtifactWithExceptions(job.id,artifactId,behaviors,rationale,finalize);if(a.ok)onClose();else setError(a.reasons.join(' '));}catch(e){setError(String(e));}finally{setBusy(false);}}}>{busy?'Checking pinned revision…':'Accept with verification exceptions'}</button>
     </div>
   </HubSheet>;
 }

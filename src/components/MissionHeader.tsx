@@ -1,4 +1,4 @@
-import { placeOwnerPopover, workspaceViewport, type PopoverSize } from '../utils/popoverPlacement';
+import { placeOwnerPopover, workspaceViewport, observeWorkspaceLayout, type PopoverSize } from '../utils/popoverPlacement';
 // ── MissionHeader.tsx (v6.6.6.4 Gate B) — ONE COMPOSITION, NO SLABS ──────────
 //
 // The owner's clarified composition:
@@ -139,7 +139,7 @@ export function ContextChip({ id, tone, label, count, children, defaultOpen, ind
     return () => { defaultClaims.delete(id); if (openChip === id) openContextChip(null); };
   }, [id, tone, defaultOpen, independent]);
   const open = current === id;
-  const close = () => { if (group) group.setId(null); else if (independent) setOwnOpen(false); else openContextChip(null); };
+  const close = () => { if (group) group.setId(null); else if (independent) setOwnOpen(false); else openContextChip(null); trigger.current?.querySelector<HTMLElement>('summary')?.focus({preventScroll:true}); };
   useLayoutEffect(()=>{
     if (!open) return;
     const place=()=>{
@@ -154,10 +154,11 @@ export function ContextChip({ id, tone, label, count, children, defaultOpen, ind
     };
     const dismiss=(e:Event)=>{const n=e.target as Node;if(!trigger.current?.contains(n)&&!panel.current?.contains(n))close();};
     const escape=(e:KeyboardEvent)=>{if(e.key==='Escape'){close();trigger.current?.querySelector('summary')?.focus();}};
+    const stopLayout = observeWorkspaceLayout(trigger.current, place);
     place();window.addEventListener('resize',place);window.addEventListener('scroll',place,true);
     document.addEventListener('pointerdown',dismiss);document.addEventListener('keydown',escape);
     const observer=typeof ResizeObserver==='undefined'?null:new ResizeObserver(place);if(panel.current)observer?.observe(panel.current);
-    return()=>{observer?.disconnect();window.removeEventListener('resize',place);window.removeEventListener('scroll',place,true);document.removeEventListener('pointerdown',dismiss);document.removeEventListener('keydown',escape);};
+    return()=>{stopLayout();observer?.disconnect();window.removeEventListener('resize',place);window.removeEventListener('scroll',place,true);document.removeEventListener('pointerdown',dismiss);document.removeEventListener('keydown',escape);};
   },[open,size]);
 
   return (
@@ -169,7 +170,7 @@ export function ContextChip({ id, tone, label, count, children, defaultOpen, ind
       </summary>
       {/* v6.8.2.1 §context_popover_geometry — see fixedContainingBlockOffset: coordinates are corrected for the glass
           ancestor that captures position:fixed, so the panel lands at its trigger, not mid-board. */}
-      <div className="mc-pop" ref={panel} style={placement} data-popover-size={size} data-popover-owner={id} role="dialog" aria-label={label}>{children}</div>
+      <div className="mc-pop" ref={panel} style={placement} data-popover-size={size} data-popover-owner={id} role="dialog" aria-label={label}><button type="button" className="hub-inspector-close" aria-label={`Close ${label}`} onClick={close}>✕</button>{children}</div>
     </details>
   );
 }

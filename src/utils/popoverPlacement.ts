@@ -23,3 +23,15 @@ export function workspaceViewport(from: Element | null | undefined): { width: nu
   const reserved = shell ? parseFloat(getComputedStyle(shell).getPropertyValue('--rail-w')) : 0;
   return { width: Math.max(0, width - (Number.isFinite(reserved) ? reserved : 0)), height };
 }
+
+/** Layout changes can reserve rail space without resizing the browser window. */
+export function observeWorkspaceLayout(from: Element | null, place: () => void): () => void {
+  const shell = from?.closest('.app-shell') ?? document.querySelector('.app-shell');
+  const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(place);
+  const workspace = shell?.querySelector('.main-content');
+  if (workspace) observer?.observe(workspace);
+  if (from) observer?.observe(from);
+  const mutation = typeof MutationObserver === 'undefined' ? null : new MutationObserver(place);
+  if (shell) mutation?.observe(shell, { attributes: true, attributeFilter: ['data-rail', 'style', 'class'] });
+  return () => { observer?.disconnect(); mutation?.disconnect(); };
+}
