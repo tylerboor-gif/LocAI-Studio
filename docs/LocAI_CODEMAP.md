@@ -1,5 +1,9 @@
 # LocAI code map — v6.8.3
 
+## v6.8.3.3 map
+
+Hub: `src/utils/hubLifecycle.ts` (`exceptionEligibilityTerms`, `exceptionEligibilityDiagnostic`), `src/components/HubWorkspace.tsx` (`ExceptionEligibilityWhy`, toolbar/pill consolidation, goal disclosure), `src/utils/hubRepair.ts` + `hubJobActions.ts` (ceiling classification), `src/utils/popoverPlacement.ts` (`workspaceViewport`), `src/styles/29-v662.css` · `46-v676.css` · `57-v6831.css` · `16-hub.css`. TAI: `src/components/tai/TaiConversation.tsx`, `TaiCompanion.tsx`, `src/styles/59-v6832-reissue.css`. Governor: `src/utils/governor/{protocol,store,adapter,audition}.ts`, `src/components/GovernorLocalPanel.tsx`, `src/pages/DecisionLab.tsx`, `scripts/locai-local-services.mjs`, `scripts/locai-governor-worker.py`, `src/utils/ollama.ts`. Radial preview: `src/components/GalleryRadialPreview.tsx`, `RadialSendTo.tsx`, `src/pages/TestLab.tsx`. New tests: listed in the 6.8.3.3 release manifest (`src/utils/bench/suites.ts`).
+
 ## v6.8.3.2 qualification seams
 
 Economics and explicit Batch coverage use `src/utils/executionEconomics.ts`, provider adapters, `src/utils/batchLifecycle.ts`, `BatchOffer` and the existing Hub broker/settlement/Ledger. Permanent regressions are grouped in `tests/provider-wire/`, `tests/mounted-ui/` and `tests/surface-parity/`. Release qualification is governed by `src/utils/bench/suites.ts`; exact Gate E results are retained under `docs/qualification/v6.8.3.2/`.

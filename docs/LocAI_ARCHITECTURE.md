@@ -1,5 +1,9 @@
 # LocAI architecture — v6.8.3
 
+## v6.8.3.3 candidate
+
+Layout: the Hub height authority (`29-v662.css`) also bounds the Hub page head; the shell's `--rail-w` is the one reservation every workspace overlay reads (`57-v6831.css` inspector, `popoverPlacement.workspaceViewport`). Governor: retirement is a derived registry (`protocol.RETIRED_CANDIDATES`, keyed by id and adapter identity), never a rewrite of stored lab records; the supervised local worker is model-agnostic with no default. Radial: `RadialSendTo` gains a host seam (bound source, host card, destination builder) so the Gallery entry preview composes the same engine.
+
 ## v6.8.3.2 candidate
 
 The shared BatchOffer and batchLifecycle support explicit independent Hub work for eligible models. Authorization and admission continue through existing financial authorities; the standard Hub path and scheduler are unchanged and there is no automatic batching. Deterministic coverage is not provider-live proof. Full qualification and open owner gates are recorded in `qualification/v6.8.3.2/final-report.md` and `V6_8_3_2_ISSUE_STATUS.md`.
