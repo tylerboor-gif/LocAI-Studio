@@ -28,6 +28,14 @@ This document **is** the product/architecture decision register and standing fut
 
 **Status words (never collapse them):** DECIDED (owner directive); OWNER-OBSERVED / OWNER ACCEPTED; SOURCE-VERIFIED; BUILDER-REPORTED / CANDIDATE; DESIGN-EXPLORATION; FUTURE / REQUIRES AUTHORIZATION; UNKNOWN / NOT RUN / PROVIDER-LIVE PENDING; RELEASE only after applicable gates. Newer decisions supersede older planning statements; old receipts stay intact.
 
+## 0.5 Owner clarification — no dogmatic build contracts (2026-10-13)
+
+**Owner preference / standing working agreement:** Requirements and written build plans communicate **intent, acceptance outcomes, and current evidence**, not a closed universe of implementation choices. Avoid treating every word such as “must,” “always,” or “never” as a self-executing technical design. Models, provider APIs, UI interaction patterns and project needs evolve. Where the owner's desired outcome can be met better by a different, evidence-supported approach, **the planner or builder should surface the reason, tradeoff, proposed adaptation, and actual proof to the owner**, rather than blindly complying with outdated wording or silently deviating. This includes correcting mistaken owner technical assumptions after independent RCA. Incomplete historical documentation may be amended or superseded *openly*.
+
+**Distinguish flexible product/engineering decisions from real enforcement:** Specific owner consent, privacy/egress, actual permission and authorization checks, financial Hard Stops and model/provider constraints, immutable historical records and truthful qualification **remain binding until deliberately changed through the applicable authority**. “Flexible” does not license an agent to spend automatically, bypass a guard, reclassify untested work as passed, or erase evidence. Where those boundaries genuinely conflict with an objective, pause the affected action and request the smallest useful decision—don't halt unrelated safe investigation or manufacturing of an alternative proof.
+
+**For builders:** state the outcome, constraints and acceptance evidence first; document reasonable options. Prefer targeted tests and measured tradeoffs. If a literal build-plan step becomes technically counterproductive, explain and propose a specific replacement. Amend this single decision register and the existing issue with the **approved** exception. Avoid spawning a new plan/handoff file or another version just to reconcile prose.
+
 ## 1. Short operational checkpoint — 2026-10-13 (dated, not perpetual)
 
 The following is a **snapshot**, not guaranteed live state. Verify GitHub branch SHAs and actual Mac version before planning implementation.
