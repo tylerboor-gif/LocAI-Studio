@@ -632,8 +632,8 @@ export async function sendClaudeMessage(
    * construction.
    *
    * BOUNDED BY CONSTRUCTION. `maxToolRounds` caps the round trips; on the final
-   * round the tools are withheld, which forces prose rather than another
-   * request — the same technique that fixed the Roundtable's silent speaker.
+   * round incumbent models withhold client tools to encourage prose. Haiku
+   * keeps the signed tool prefix and instead refuses further local execution.
    * The conversation array grows locally and is never written back to the
    * caller's state, so an aborted turn leaves nothing behind.
    */
@@ -668,12 +668,14 @@ export async function sendClaudeMessage(
     };
     if (system) body.system = system;
 
-    /* Client tools are offered on every round EXCEPT the last, where withholding
-       them is what makes the model answer instead of asking again. Anthropic
+    /* Incumbent client tools are withheld on the last round to encourage prose;
+       Haiku preserves definitions and enforces the execution cap locally. Anthropic
        spells the schema `input_schema`; the rest of this app uses OpenAI's
        `parameters`, so the conversion happens here rather than at each caller. */
     const roundTools = [...tools];
-    if (opts.clientTools?.length && !lastRound) {
+    // Haiku binds replayed thinking to the preceding tools. Keep that prefix
+    // immutable even on the capped round; its local execution guard is below.
+    if (opts.clientTools?.length && (!lastRound || verifiedAdaptiveDefault)) {
       for (const t of opts.clientTools) {
         roundTools.push({ name: t.name, description: t.description, input_schema: t.parameters, ...(opts.toolSearch ? {defer_loading:true} : {}) });
       }
@@ -1118,6 +1120,16 @@ export async function sendClaudeMessage(
 
     const requests = blocks.filter(b => b.type === 'tool_use');
     if (stopReason !== 'tool_use' || !requests.length || !opts.onClientTool) break;
+    if (verifiedAdaptiveDefault && lastRound) {
+      // This round used to withhold definitions to coerce prose. Definitions
+      // must stay unchanged for signed replay, but the same execution ceiling
+      // still applies: do not execute or dispatch another continuation.
+      const notice = 'Tool-round limit reached. No further client tools were executed.';
+      for (const r of requests) opts.onToolEvent?.({ id: String(r.id), tool: 'function_call', title: String(r.name), status: 'failed', output: notice });
+      onChunk(`\n\n${notice}`);
+      sawText = true;
+      break;
+    }
     /* The work log's only hook into the transport. Reporting the round — its
        number and the tools it asked for — is what makes CHAINING visible as
        something the model did rather than as latency. Never the transcript:

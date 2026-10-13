@@ -7,11 +7,12 @@ import {readFileSync} from 'node:fs';
 import {act} from 'react';
 import {createRoot} from 'react-dom/client';
 import {InterleavedTurn} from '../../src/components/TurnBody';
+import {ConversationEvidence} from '../../src/components/ConversationEvidence';
 import {MessageContent} from '../../src/components/MessageContent';
 import {ToolDisclosure,TOOL_PREVIEW_CHARS} from '../../src/components/ToolDisclosure';
 import {ConversationFailureView,ConversationFailureList,structuredConversationFailure,roundtableParticipation} from '../../src/components/ConversationFailure';
 import {exportMessageFrom,renderExport,EVIDENCE_FIELDS,isLegacyToolTranscript} from '../../src/utils/conversationExport';
-import {makeDeepSeekProjectSender,makeDeepSeekSender} from '../../src/utils/senders';
+import {makeDeepSeekProjectSender,makeDeepSeekSender,makeClaudeProjectSender} from '../../src/utils/senders';
 import type {ChatToolEvent} from '../../src/types';
 import type {WorkLogEntry} from '../../src/utils/workLog';
 import {provesAsync,finishEvidenceSuite} from '../support/evidence';
@@ -50,6 +51,32 @@ await provesAsync({claim:['projects.tool_events.production_plumbed'],id:'parity.
   try{await makeDeepSeekProjectSender('fixture',makeDeepSeekSender())({model:'deepseek-flash',system:'s',messages:[{role:'user',content:'look'}],onChunk:()=>{},signal:new AbortController().signal,fileTools:[{name:'lookup',description:'Lookup',parameters:{type:'object',properties:{}}}] as never,onFileTool:async()=>'tool result'.repeat(1000),toolRounds:2,onToolEvent:e=>events.push(e)} as never);}finally{globalThis.fetch=old;}
   assert.ok(events.length>=1,'provider-native tool event reached the Project send contract');assert.ok(events.some(e=>(e.output?.length??0)>TOOL_PREVIEW_CHARS),'adapter preserves canonical output beyond the transcript preview bound');
   const v=await render(<ToolDisclosure events={events}/>);assert.ok(v.host.querySelector('.tool-disclosure-stack button'));await v.close();
+});
+
+await provesAsync({claim:'projects.tool_events.production_plumbed',id:'parity.haiku_project_sender_shared_bubble',evidence:['production-callsite','wire-request','production-mount'],sourceRef:'makeClaudeProjectSender → real Haiku transport → Project send contract evidence → shared turn/evidence primitives (workspace layout not mounted)'},async()=>{
+ const original=globalThis.fetch;let calls=0;let initialTools:unknown;const events:ChatToolEvent[]=[];let content='';let local=0;
+ globalThis.fetch=async(_u,init)=>{
+  const b=JSON.parse(String(init?.body));assert.equal(b.model,'claude-haiku-5-5');const n=calls++;if(!n)initialTools=b.tools;
+  const blocks:any[]=n?[{type:'text',text:'Project fixture answer.'}]:[
+   {type:'thinking',thinking:'private',signature:'project-signature'},
+   {type:'server_tool_use',id:'project-search',name:'web_search',input:{query:'fixture'}},
+   {type:'web_search_tool_result',tool_use_id:'project-search',content:[{type:'web_search_result',url:'https://example.com/project',title:'Project fixture',encrypted_content:'fixture'}]},
+   {type:'tool_use',id:'project-read',name:'read_file',input:{path:'fixture.md'}},
+  ];
+  if(n){assert.deepEqual(b.tools,initialTools,'capped project continuation retains immutable definitions');assert.ok(b.tools.some((t:any)=>t.name==='read_file'));assert.ok(b.messages.at(-2).content.some((x:any)=>x.signature==='project-signature'));}
+  const stream=[{type:'message_start',message:{usage:{input_tokens:20,cache_read_input_tokens:0,cache_creation_input_tokens:0,server_tool_use:{web_search_requests:n?0:1}}}},
+   ...blocks.flatMap((x,i)=>x.type==='text'?[{type:'content_block_start',index:i,content_block:{type:'text',text:''}},{type:'content_block_delta',index:i,delta:{type:'text_delta',text:x.text}},{type:'content_block_stop',index:i}]:x.type==='thinking'?[{type:'content_block_start',index:i,content_block:{type:'thinking'}},{type:'content_block_delta',index:i,delta:{type:'thinking_delta',thinking:x.thinking}},{type:'content_block_delta',index:i,delta:{type:'signature_delta',signature:x.signature}},{type:'content_block_stop',index:i}]:[{type:'content_block_start',index:i,content_block:x},{type:'content_block_stop',index:i}]),
+   {type:'message_delta',delta:{stop_reason:n?'end_turn':'tool_use'},usage:{output_tokens:3}},{type:'message_stop'}];
+  return new Response(stream.map(e=>`data: ${JSON.stringify(e)}\n\n`).join(''),{headers:{'content-type':'text/event-stream'}});
+ };
+ try{
+  await makeClaudeProjectSender({claudeKey:'fixture',mcpServers:[]})({model:'claude-haiku-5-5',system:'Fixture project',messages:[{role:'user',content:'Read fixture'}],maxTokens:1000,reasoningEffort:'medium',webSearch:true,toolRounds:2,fileTools:[{name:'read_file',description:'Read approved fixture',parameters:{type:'object',properties:{}}}],onFileTool:async()=>{local++;return 'Project local file result';},onToolEvent:e=>events.push(e),onChunk:t=>content+=t,signal:new AbortController().signal} as never);
+  assert.equal(calls,2);assert.equal(local,1);assert.deepEqual(events.map(e=>[e.id,e.status]),[['project-search','executed'],['project-read','executed']]);
+  const v=await render(<div className="chat-bubble assistant"><InterleavedTurn turn="project-haiku" content={content}/><ConversationEvidence message={{toolEvents:events}}/></div>);
+  try{assert.match(v.host.textContent!,/Project fixture answer|web_search|read_file/);const toggles=v.host.querySelectorAll<HTMLButtonElement>('.tool-disclosure-head');assert.equal(toggles.length,2);
+   for(const toggle of toggles){await act(async()=>toggle.click());assert.equal(toggle.getAttribute('aria-expanded'),'true');}assert.match(v.host.textContent!,/Status · executed/);assert.match(v.host.textContent!,/Project local file result/);
+  }finally{await v.close();}
+ }finally{globalThis.fetch=original;}
 });
 
 await provesAsync({claim:['roundtable.activity.reload_parity'],id:'parity.roundtable_reload',evidence:['production-behavior'],sourceRef:'Roundtable message persists its turn-filtered safe work-log rows; reload renders InterleavedTurn activity from the durable message'},async()=>{

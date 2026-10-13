@@ -64,6 +64,47 @@ try{
   for(const block of hostedBlocks)assert.deepEqual(continuation.find((b:any)=>b.type===block.type),block,'server tool replay unchanged');
   hostedBlocks=[];usage={input_tokens:100000,cache_read_input_tokens:0,cache_creation_input_tokens:0};
  });
+ await provesAsync({claim:'v6834.a.haiku_wire',id:'v6834.corrective.capped_signed_prefix_and_execution_bound',evidence:['wire-request','production-callsite'],sourceRef:'sendClaudeMessage final round → immutable tool prefix / local execution limit'},async()=>{
+  const savedFetch=globalThis.fetch;
+  try {
+   for(const maxToolRounds of [1,2,3]) for(const toolSearch of [false,true]) {
+    const calls:any[]=[];const events:any[]=[];let executed=0;let text='';let done:any;
+    globalThis.fetch=(async(_url,init)=>{
+     const body=JSON.parse(String(init?.body));const n=calls.length;calls.push(body);
+     if(n){
+      assert.deepEqual(body.system,calls[0].system,'signed system prefix stays unchanged');
+      assert.deepEqual(body.tools,calls[0].tools,'all tool definitions/cache markers retained on capped round');
+      assert.deepEqual(body.messages.slice(0,calls[n-1].messages.length),calls[n-1].messages,'conversation is append-only');
+      const prior=body.messages.at(-2).content;
+      assert.ok(prior.some((b:any)=>b.type==='thinking'&&b.signature===`signed-${n-1}`),'signed thinking preserved');
+      assert.ok(prior.some((b:any)=>b.type==='tool_use'),'prior tool call preserved');
+      assert.equal(body.messages.at(-1).content[0].type,'tool_result');
+     }
+     const stream=[{type:'message_start',message:{usage:{input_tokens:20,cache_read_input_tokens:0,cache_creation_input_tokens:0}}},
+      {type:'content_block_start',index:0,content_block:{type:'thinking'}},
+      {type:'content_block_delta',index:0,delta:{type:'thinking_delta',thinking:'private'}},
+      {type:'content_block_delta',index:0,delta:{type:'signature_delta',signature:`signed-${n}`}},
+      {type:'content_block_stop',index:0},
+      {type:'content_block_start',index:1,content_block:{type:'tool_use',id:`cap-${n}`,name:'fixture_read'}},
+      {type:'content_block_delta',index:1,delta:{type:'input_json_delta',partial_json:'{}'}},
+      {type:'content_block_stop',index:1},
+      {type:'message_delta',delta:{stop_reason:'tool_use'},usage:{output_tokens:3}},{type:'message_stop'}];
+     return new Response(stream.map(e=>`data: ${JSON.stringify(e)}\n\n`).join(''),{headers:{'content-type':'text/event-stream'}});
+    }) as typeof fetch;
+    await sendClaudeMessage('fixture',messages,{...opts,maxToolRounds,toolSearch,clientTools:[{name:'fixture_read',description:'Approved fixture read',parameters:{type:'object',properties:{}}}],onClientTool:async()=>{executed++;return 'approved result';},onToolEvent:e=>events.push(e)},d=>text+=d,()=>{},r=>done=r);
+    assert.equal(calls.length,maxToolRounds,'no follow-up provider request beyond cap');
+    assert.equal(executed,maxToolRounds-1,'original last-round client execution ceiling retained');
+    assert.ok(calls.every(b=>b.tools.some((t:any)=>t.name==='fixture_read')));
+    assert.deepEqual(events.map(e=>e.status),[...Array(maxToolRounds-1).fill('executed'),'failed']);
+    assert.match(events.at(-1).output,/No further client tools were executed/);
+    assert.match(text,/Tool-round limit reached/);assert.doesNotMatch(text,/No answer came back|budget on thinking/);
+    assert.equal(done.inputTokens,20*maxToolRounds,'all billed rounds accounted, including refusal');
+    assert.equal(done.outputTokens,3*maxToolRounds);
+    assert.equal(done.receipt.confidence,'derived');
+    assert.ok(Math.abs(done.receipt.usd-(20*.1+3*.5)*maxToolRounds/1e6)<1e-12);
+   }
+  } finally {globalThis.fetch=savedFetch;}
+ });
  await provesAsync({claim:['v6834.a.haiku_receipt','LEDGER-PARITY'],id:'v6834.a.cached_threshold_and_unknown_usage_settle_truthfully',evidence:['wire-request','production-callsite'],sourceRef:'production SSE usage → settled request trace / immutable receipt'},async()=>{
   usage={input_tokens:10001,cache_read_input_tokens:60000,cache_creation_input_tokens:30000,cache_creation:{ephemeral_5m_input_tokens:20000,ephemeral_1h_input_tokens:10000}};
   const high=await run();assert.equal(high.receipt.inputTokens,100001);assert.equal(high.receipt.cacheWriteTokens,20000);assert.equal(high.receipt.cacheWrite1hTokens,10000);

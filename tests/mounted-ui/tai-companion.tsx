@@ -291,7 +291,9 @@ await provesAsync({ claim: 'plan.35.18', id: "v681.tai.test_lab_integration", ev
   const off = subscribeTestLabEvents((e) => seen.push(e.event.type));
   const nav: unknown[] = [];
   let r!: TestRenderer.ReactTestRenderer;
-  await act(async () => { r = TestRenderer.create(<><BannerSlot/><TestLab active onNavigate={async (p) => { nav.push(p); }} /></>); });
+  let active = true;
+  const page = () => <><BannerSlot/><TestLab active={active} onNavigate={async (p) => { nav.push(p); }} /></>;
+  await act(async () => { r = TestRenderer.create(page()); });
   await settle(80);
   const select = r.root.findByType(TestLab).findAll(n => typeof n.type === 'function' && n.type.name === 'TestLabShell')[0];
   assert.deepEqual(select.props.experiments.map((e: {id:string}) => e.id), EXPERIMENTS.map(e=>e.id));
@@ -303,25 +305,28 @@ await provesAsync({ claim: 'plan.35.18', id: "v681.tai.test_lab_integration", ev
   const ta = panel[0].find((n) => n.type === "textarea" && n.props.id === "tl-command");
   await act(async () => ta.props.onChange({ target: { value: "/hub" } })); await settle();
   assert.ok(seen.includes("composer.route-resolved"), "resolving a command emits a Test Lab fact");
-  await act(async () => r.root.findByProps({"data-tl-experiment":"radial-send-to"}).props.onClick()); await settle(80);
-  await act(async () => r.root.findByProps({"data-tl-experiment":"tai-companion"}).props.onClick()); await settle(80);
-  assert.ok(seen.includes("experiment.changed"));
+  assert.equal(r.root.findAllByProps({"data-tl-experiment":"radial-send-to"}).length, 0, "retired radial is not navigation");
+  active = false; await act(async () => r.update(page())); await settle(80);
+  assert.equal(r.root.findAllByProps({className:"tai-panel"}).length, 0, "leaving pauses and hides the panel");
+  active = true; await act(async () => r.update(page())); await settle(80);
   panel.splice(0, panel.length, ...r.root.findAll((n) => n.props?.className === "tai-panel"));
   assert.equal(panel.length, 1, "TAI panel renders inside Test Lab");
   assert.ok(panel[0].findAll((n) => n.props?.className === "tl-lifecycle").length === 1, "TAI has its own owner-evaluation lifecycle");
   assert.equal(select.props.selected, "tai-companion", "canonical header selection follows the experiment");
   assert.equal(nav.length, 0, "TAI never navigates");
-  // Switching away keeps ONE TaiCompanion instance mounted (so its canvas can stay docked).
+  // Leaving and returning keeps ONE TaiCompanion instance mounted and pauses its scene.
   const instance = r.root.find((n) => n.type === TaiCompanion);
   const command=r.root.find(n=>n.type==='textarea'&&n.props.id==='tl-command');
   await act(async()=>command.props.onChange({target:{value:'/generate-xai'}}));await settle();
-  await act(async () => r.root.findByProps({"data-tl-experiment":"radial-send-to"}).props.onClick()); await settle();
-  assert.equal(r.root.find((n) => n.type === TaiCompanion), instance, "the same TaiCompanion instance survives the switch");
-  assert.equal(r.root.find((n) => n.type === TaiCompanion).props.selected, false);
+  active = false; await act(async () => r.update(page())); await settle();
+  assert.equal(r.root.find((n) => n.type === TaiCompanion), instance, "the same TaiCompanion instance survives leaving");
+  assert.equal(r.root.find((n) => n.type === TaiCompanion).props.active, false);
   assert.equal(r.root.findAll(n=>n.type==='textarea'&&n.props.id==='tl-command').length, 0, "the composer lives in the TAI panel only");
-  await act(async()=>r.root.findByProps({'data-tl-experiment':'tai-companion'}).props.onClick());await settle();
+  active = true; await act(async () => r.update(page())); await settle();
+  assert.equal(r.root.find((n) => n.type === TaiCompanion), instance);
+  assert.equal(r.root.findAll(n=>n.type==='textarea'&&n.props.id==='tl-command').length, 1);
   const logText=JSON.stringify(r.root.findByProps({className:'tai-reactions'}).findAll(n=>n.type==='span').map(n=>n.children.join('')));
-  assert.match(logText,/Universal Composer resolved/);assert.match(logText,/Generate cluster lit/,'actual Composer destination reaches persistent TAI across experiment changes');
+  assert.match(logText,/Universal Composer resolved/);assert.match(logText,/Generate cluster lit/,'actual Composer destination reaches persistent TAI across leave/return');
   // The TAI proposal is TAI's, not the Composer's.
   const plan = promotionPlan({ id: "tai-companion", status: "owner-tested", note: "Smooth", updatedAt: 1 });
   assert.match(plan, /^# TAI Companion — production implementation proposal/);
