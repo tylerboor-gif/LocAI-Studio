@@ -1,3 +1,7 @@
+# Gate D checkpoint
+
+Source `258ee401d093417c928389679710f225bc629b80`: four clean targeted files/build pass, reproduced overlapping inspectors then fixed exclusive parent state and focus handoff. Browser before/after and pinned/unpinned/narrow checks preserved. Continue Gate E source/version/docs freeze then one complete uncached v6.8.3.4 grid, external reports only. Full-grid failure must STOP, no retry or fix.
+
 # Gate C recovered checkpoint
 
 Continue from `6e175e57835ea3922d46901c49d1452674f8396b` on the existing feature branch. Gate C three clean targeted files and build pass, real Gallery browser evidence preserved. Do not restart or rerun prior gates/full v6.8.3.3 qualification. Gate D remains, then Gate E freeze/one full v6.8.3.4 grid.
