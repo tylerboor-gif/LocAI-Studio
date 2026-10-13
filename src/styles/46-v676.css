@@ -162,7 +162,11 @@
 .hub-actions-bar .hub-head { display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap; }
 .hub-actions-bar .hub-tabs { margin:0;flex:0 0 auto; }
 .hub-actions-bar .hub-head-r { margin-left:auto;justify-content:flex-end; }
-.hub-actions-bar .mc-chips { margin-top:8px; }
+/* v6.8.3.3 #5 — ONE toolbar row: tabs · context pills · commands. The pills are inside the header between the two;
+   `order` keeps commands last, so the row reads left→right and wraps (pills first, then commands) when narrow. */
+.hub-actions-bar .hub-head > .mc-chips { order:1; margin:0; flex:1 1 auto; min-width:0; }
+.hub-actions-bar .hub-head > .hub-head-r { order:2; }
+.hub-actions-bar .hub-head > .mc-chips:empty { display:none; }
 .account-pane > :is(input,select,textarea,label) { margin:16px;max-width:calc(100% - 32px); }
 @media(max-width:640px) { .hub-actions-bar .hub-head-r { width:100%; } }
 

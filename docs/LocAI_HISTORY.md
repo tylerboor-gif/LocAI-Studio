@@ -1,5 +1,9 @@
 # LocAI history — v6.8.3
 
+## v6.8.3.3 — debt closure, local model retirement & radial preview (2026-10-12, candidate)
+
+First GitHub-native build: branch + pull request into `v6.8.3.2`, gates A–G as commits. The Hub regains height lost to its page head and gets one toolbar row with one status pill per fact. The pinned rail no longer covers the inspector or popovers. Owner-exception guards are named and diagnosable read-only. TAI Grok terms fit the rail and the bloom no longer fades chrome. Laya and Llama are retired from active use with history intact. A Gallery entry radial preview exists in Test Lab, not promoted. See `V6_8_3_3_CHANGELOG.md`.
+
 ## v6.8.3.2 — efficiency, economics, evidence and TAI (2026-10-11, candidate)
 
 Continued from Gate D commit `0899aec`. Gate E records one full 17-suite qualification run against the frozen candidate; exact results are in `qualification/v6.8.3.2/final-report.md`. Explicit independent Hub Batch work uses the shared lifecycle and standard financial authority; ordinary Hub execution remains unchanged and no automatic batching or paid provider call was used. Provider-live, browser geometry and owner acceptance remain pending. Disposition: CANDIDATE / BLOCKED.

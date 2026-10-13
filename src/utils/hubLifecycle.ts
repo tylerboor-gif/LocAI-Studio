@@ -338,22 +338,82 @@ export function artifactReviewReadiness(job: HubJob, artifact: ArtifactView, opt
   if (producer && isCodeChangeProducer(job, producer) && v !== 'pass') warningOnly = false;
   if (!ready && !reasons.length) { stage = 'checking'; reasons.push('Deterministic verification has not passed.'); warningOnly = false; }
   // This eligibility is only an offer. The write path rechecks pinned bytes and native safety.
+  const terms = exceptionEligibilityTerms(job, artifact, producer, helpers, opts);
+  return { ...base, ready, stage: ready ? 'ready' : stage, reasons, canAcceptDespiteWarning: !ready && warningOnly && reasons.length > 0, canAcceptWithExceptions: !ready && terms.every(t => t.ok) };
+}
+
+/** Explicit owner finalization may retire only idle repairs and downstream verification.
+ * Unrelated work, active execution and privileged approvals remain hard blockers. */
+export function ownerExceptionFinalization(job: HubJob, artifact: ArtifactView, running = false) {
+  const producer = job.tasks.find(t => t.id === artifact.taskId)
+    ?? job.tasks.find(t => t.producedArtifactIds?.includes(artifact.id) && !isRepairHelper(t));
+  if (!producer || artifact.acceptance === 'accepted') return { eligible: false, tasks: [] as HubTask[] };
+  const helpers = repairHelpersOf(job, producer.id);
+  const tasks = job.tasks.filter(t => t.status !== 'done' && t.id !== producer.id &&
+    (helpers.includes(t) || (isVerifierTask(job, t) && /v\s*&\s*v|\bqa\b|verif|valid|review|test|quality/i.test(`${t.title} ${job.roles.find(r=>r.id===t.roleId)?.name??''}`) && ancestorIds(job, t.id).includes(producer.id))) &&
+    t.status !== 'doing' && !t.holdpoint && (helpers.includes(t) || (!t.producedArtifactIds?.length && !t.producedFiles?.length)) && (!t.failureClass || t.failureClass === 'verification') &&
+    !(t.checks ?? []).some(c => c.kind === 'script') &&
+    (t.checkResults ?? []).every(c => c.passed || (c.kind === 'acceptance' && !UNSAFE_EXCEPTION.test(c.detail))));
+  const retired = new Set(tasks.map(t => t.id));
+  const projected = { ...job, tasks: job.tasks.map(t => retired.has(t.id) ? { ...t, status: 'done' as const } : t) };
+  const root = projected.tasks.find(t => t.id === producer.id)!;
+  const terms = exceptionEligibilityTerms(projected, artifact, root, repairHelpersOf(projected, root.id), { running });
+  const pending = job.tasks.some(t => t.pendingWrites?.some(w => w.status === 'pending') || t.pendingMemory?.some(m => m.status === 'pending'));
+  return { eligible: !pending && terms.every(t => t.ok), tasks };
+}
+
+/** v6.8.3.3 #2 C-01 — one named guard of the owner verification-exception offer. */
+export interface ExceptionEligibilityTerm { id: string; ok: boolean; label: string }
+const UNSAFE_EXCEPTION = /security|authority|containment|credential|permission|egress|sandbox/i;
+
+/**
+ * v6.8.3.3 #2 C-01 — the owner-exception guards, each NAMED, in one place. artifactReviewReadiness() offers the
+ * exception path only when every term holds, exactly as the former single `safeHalt && hasRevisionEvidence`
+ * conjunction did. Naming the terms lets a read-only diagnostic say WHICH guard keeps a retained job locked.
+ * Nothing here relaxes a guard or mutates anything.
+ */
+function exceptionEligibilityTerms(job: HubJob, artifact: ArtifactView, producer: HubTask, helpers: HubTask[], opts: { running?: boolean }): ExceptionEligibilityTerm[] {
+  const v = artifact.verification;
   const lineage = new Set([producer.id, ...helpers.map(h => h.id)]);
-  const safeHalt = !job.archivedAt && job.status === 'stopped' && !opts.running && !liveHelper && !job.codeJob
-    && !job.settings.containedSource && !job.tasks.some(t => t.status === 'doing')
-    && !job.tasks.some(t => !lineage.has(t.id) && t.status !== 'done')
-    && [...helpers, producer].every(t => t.status === 'done' || t.status === 'review' || (t.status === 'blocked' && t.failureClass === 'verification'))
-    && [...helpers, producer].every(t => !t.failureClass || t.failureClass === 'verification')
-    && producer.artifactExpectation === 'interactive-web' && !!artifact.contentHash && !!artifact.revision
-    && (v === 'fail' || v === 'inconclusive' || v === 'blocked')
-    && !!producer.checkResults?.length && producer.checkResults.every(c => c.passed || (c.kind === 'acceptance' && !/security|authority|containment|credential|permission|egress|sandbox/i.test(c.detail)))
-    && !job.tasks.some(t => (t.checks ?? []).some(c => c.kind === 'script'));
-  const hasRevisionEvidence = !job.acceptanceContract || job.acceptanceContract.criteria.filter(c => c.required).every(c => {
+  const liveHelper = helpers.find(h => h.status === 'todo' || h.status === 'doing');
+  const chain = [...helpers, producer];
+  const unsettled = job.tasks.filter(t => !lineage.has(t.id) && t.status !== 'done');
+  const unsafeChecks = (producer.checkResults ?? []).filter(c => !(c.passed || (c.kind === 'acceptance' && !UNSAFE_EXCEPTION.test(c.detail))));
+  const evidenceGaps = !job.acceptanceContract ? [] : job.acceptanceContract.criteria.filter(c => c.required).filter(c => {
     const r = [...(job.acceptanceEvidence ?? [])].reverse().find(r => r.criterionId === c.id && r.artifactRevisions?.some(a => a.id === artifact.id && a.revision === artifact.revision && a.contentHash === artifact.contentHash));
-    return !!r && (r.status === 'PASS' || ['FAIL', 'INVALID', 'UNVERIFIED', 'INCONCLUSIVE'].includes(r.status))
-      && !/security|authority|containment|credential|permission|egress|sandbox/i.test(c.statement + ' ' + c.verification);
+    return !(!!r && (r.status === 'PASS' || ['FAIL', 'INVALID', 'UNVERIFIED', 'INCONCLUSIVE'].includes(r.status))
+      && !UNSAFE_EXCEPTION.test(c.statement + ' ' + c.verification));
   });
-  return { ...base, ready, stage: ready ? 'ready' : stage, reasons, canAcceptDespiteWarning: !ready && warningOnly && reasons.length > 0, canAcceptWithExceptions: !ready && safeHalt && hasRevisionEvidence };
+  return [
+    { id: 'no-pending-approvals', ok: !job.tasks.some(t => t.pendingWrites?.some(w=>w.status==='pending') || t.pendingMemory?.some(m=>m.status==='pending')), label: 'No privileged write or memory approval is pending' },
+    { id: 'not-archived', ok: !job.archivedAt, label: 'Job is not archived' },
+    { id: 'job-stopped', ok: job.status === 'stopped', label: `Job is stopped (now: ${job.status})` },
+    { id: 'not-running', ok: !opts.running, label: 'No scheduler turn is in flight' },
+    { id: 'no-live-repair', ok: !liveHelper, label: liveHelper ? `No repair is queued or running (${liveHelper.title} is ${liveHelper.status})` : 'No repair is queued or running' },
+    { id: 'not-code-job', ok: !job.codeJob, label: 'Not a contained code-change job' },
+    { id: 'no-contained-source', ok: !job.settings.containedSource, label: 'No contained repository source' },
+    { id: 'no-task-doing', ok: !job.tasks.some(t => t.status === 'doing'), label: 'No task is marked doing' },
+    { id: 'other-work-settled', ok: !unsettled.length, label: unsettled.length ? `All work outside this artifact's lineage is done (open: ${unsettled.map(t => `${t.title} · ${t.status}`).join('; ')})` : "All work outside this artifact's lineage is done" },
+    { id: 'lineage-halted', ok: chain.every(t => t.status === 'done' || t.status === 'review' || (t.status === 'blocked' && t.failureClass === 'verification')), label: `Producer and repairs are done, in review, or blocked by verification (${chain.map(t => `${t.title} · ${t.status}${t.failureClass ? `/${t.failureClass}` : ''}`).join('; ')})` },
+    { id: 'verification-only-failures', ok: chain.every(t => !t.failureClass || t.failureClass === 'verification'), label: 'Every failure in the lineage is a verification failure' },
+    { id: 'interactive-web-producer', ok: producer.artifactExpectation === 'interactive-web', label: `Producer is a designated interactive-web artifact producer (now: ${producer.artifactExpectation ?? 'none'})` },
+    { id: 'pinned-revision', ok: !!artifact.contentHash && !!artifact.revision, label: 'Artifact revision and content hash are pinned' },
+    { id: 'verification-not-passing', ok: v === 'fail' || v === 'inconclusive' || v === 'blocked', label: `Recorded verification is fail, inconclusive or blocked (now: ${v})` },
+    { id: 'native-checks-clean', ok: !!producer.checkResults?.length && !unsafeChecks.length, label: !producer.checkResults?.length ? 'Producer has recorded check results (none recorded)' : unsafeChecks.length ? `Only success-criteria checks failed, none touching security or authority (other: ${unsafeChecks.map(c => `${c.kind}${c.target ? ` ${c.target}` : ''}`).join(', ')})` : 'Only success-criteria checks failed, none touching security or authority' },
+    { id: 'no-script-checks', ok: !job.tasks.some(t => (t.checks ?? []).some(c => c.kind === 'script')), label: 'No task declares a workspace script check' },
+    { id: 'revision-evidence', ok: !evidenceGaps.length, label: evidenceGaps.length ? `Every required criterion has evidence for this exact revision (missing or unsafe: ${evidenceGaps.map(c => c.id).join(', ')})` : 'Every required criterion has evidence for this exact revision' },
+  ];
+}
+
+/**
+ * v6.8.3.3 #2 C-01 — READ-ONLY owner diagnostic: which named guard keeps the verification-exception offer closed.
+ * Never mutates, never relaxes a guard, never reports a fixture as the owner's record. `null` when it does not apply.
+ */
+export function exceptionEligibilityDiagnostic(job: HubJob, artifact: ArtifactView, opts: { running?: boolean } = {}): { eligible: boolean; terms: ExceptionEligibilityTerm[]; failing: ExceptionEligibilityTerm[] } | null {
+  const r = artifactReviewReadiness(job, artifact, opts);
+  if (!r.producer || r.ready || r.stage === 'accepted' || artifact.acceptance === 'accepted') return null;
+  const terms = exceptionEligibilityTerms(job, artifact, r.producer, repairHelpersOf(job, r.producer.id), opts);
+  return { eligible: !!r.canAcceptWithExceptions, terms, failing: terms.filter(t => !t.ok) };
 }
 
 export function artifactStageLabel(r: ArtifactReadiness, policy: ReviewPolicy): string {

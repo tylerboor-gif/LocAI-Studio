@@ -1,0 +1,7 @@
+PASS hub.owner_revision_reconciliation — production-callsite+production-behavior+production-mount @ planJob → validateHubPlan semantic normalization → planApprovalBlockers → returnJobToPlan → revisePlanWithIntent → planJob single bundle commit → savePlanEdits gate → mounted HubPlanActionRow → approvePlanRevision → runJob dispatch
+PASS hub.owner_fix_plan_reconciliation — production-mount+production-callsite+production-behavior @ actual ApprovalResolverSheet Fix plan click → savePlanEdits canonical local correction → current basis/revision/recovery/approval
+
+v6.7.9.2 owner revision reconciliation gate · planner normalization → atomic revision → approval → dispatch · scripted model replies, $0: all production assertions passed. $0 — no provider, no network.
+
+── stderr ──
+Warning: KaTeX doesn't work in quirks mode. Make sure your website has a suitable doctype.

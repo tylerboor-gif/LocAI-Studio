@@ -58,7 +58,9 @@ export function classifyBlocker(task: HubTask, job: HubJob): BlockerInfo {
   /* A class persisted at the production boundary is authoritative — it was
      recorded by the code that knew what happened, not inferred from text. */
   const known: BlockerClass | undefined = persisted && persisted !== 'unknown' ? persisted : undefined;
-  const cls: BlockerClass = known ?? inferBlockerClass(reason, job);
+  /* v6.8.3.3 #2 — records saved before the repair ceiling persisted its class still carry failureClass
+     'verification' (spend halts use spend/role-budget classes), which outranks text inference. */
+  const cls: BlockerClass = known ?? (task.failureClass === 'verification' ? 'verification' : inferBlockerClass(reason, job));
 
   switch (cls) {
     case 'provider-file-limit':
@@ -182,7 +184,7 @@ export function jobActions(job: HubJob | null, runtime: { running?: boolean; pla
   const busy = !!runtime.running || !!runtime.planning || job.status === 'running' || job.status === 'planning';
   const blockers = jobBlockers(job);
   const runnable = runnableTasks(job);
-  const ownerStopped = !!job.ownerStoppedAt;
+  const ownerStopped = !!job.ownerStoppedAt && job.status !== 'done';
   const schedulerPaused = job.status === 'stopped' && !ownerStopped;
   const hasPlan = job.tasks.length > 0;
 

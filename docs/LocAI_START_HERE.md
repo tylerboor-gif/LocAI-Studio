@@ -1,3 +1,9 @@
+# LocAI v6.8.3.3 — current candidate
+
+Start with `../BUILD_STATE.md`, `V6_8_3_3_CHANGELOG.md`, `V6_8_3_3_ISSUE_STATUS.md` and `V6_8_3_3_OWNER_SMOKE.md`. Gate evidence is in `qualification/v6.8.3.3/` (gate-a … gate-f, harness, final-report). Delivery is GitHub-native: one pull request from the builder branch into `v6.8.3.2`; no merge, no release. Disposition is CANDIDATE / BLOCKED; owner visual, owner-live (retained Tesseract) and Gallery radial acceptance remain pending. No paid provider call was made.
+
+## Historical context (prior release statements)
+
 # LocAI v6.8.3.2 — current candidate
 
 Start with `../BUILD_STATE.md`, `V6_8_3_2_CHANGELOG.md`, `V6_8_3_2_ISSUE_STATUS.md` and `V6_8_3_2_OWNER_SMOKE.md`. Gate E's one full-grid result and final package identity are recorded in `qualification/v6.8.3.2/final-report.md`. Disposition is CANDIDATE / BLOCKED; owner, browser geometry and provider-live checks remain pending. No paid provider call was made.

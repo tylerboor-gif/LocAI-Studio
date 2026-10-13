@@ -1,0 +1,5 @@
+PASS contained.acceptance.native_hub_reads_actual_source — production-callsite+wire-request+production-behavior+artifact @ planJob → real Gemini sender (HTTP edge substituted) → native workspace_read/edit → real contained Node session/profile → runTaskChecks bounded source/diff reviewer; tiny fixture, no live Self-Build
+PASS contained.acceptance.native_hub_rejects_broken — production-callsite+wire-request+production-behavior+artifact @ planJob → real Gemini sender (HTTP edge substituted) → native workspace_read/edit → real contained Node session/profile → runTaskChecks bounded source/diff reviewer; tiny fixture, no live Self-Build
+PASS contained.acceptance.native_hub_discloses_unexercisable_before_approval — production-callsite+wire-request+production-behavior+artifact @ planJob → real Gemini sender (HTTP edge substituted) → native workspace_read/edit → real contained Node session/profile → runTaskChecks bounded source/diff reviewer; tiny fixture, no live Self-Build
+
+Contained source acceptance · real tiny fixed-copy tools/profile, native sender HTTP fixture; no live Self-Build: all production assertions passed. $0 — no provider, no network.

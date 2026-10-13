@@ -1,0 +1,51 @@
+PASS v6665.c.candidate_rules — production-behavior @ src/utils/modelDiscovery.ts recordRawCatalog
+PASS v6665.c.before_curation — production-behavior @ openai.ts fetchOpenAIModels / anthropic.ts fetchClaudeCatalog / api.ts discoverXaiModels
+PASS v6665.e.packet_portable — production-behavior @ src/utils/modelDiscovery.ts learnAndIntegrate / routePacket / packetBrief
+PASS v6665.d.indicator_mount — production-mount @ src/components/NewModelsIndicator.tsx
+PASS v6667.reissue.popover_actions_in_card — production-mount @ NewModelsIndicator → nm-item / nm-actions; 40-v6666.css responsive grid
+
+v6.6.6.5 Gates C/D/E — discovery, indicator, qualification packet: all production assertions passed. $0 — no provider, no network.
+
+── stderr ──
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+An update to Root inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to NewModelsIndicator inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to NewModelsIndicator inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+An update to Root inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act

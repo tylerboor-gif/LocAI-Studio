@@ -1,0 +1,4 @@
+PASS v6821.l1.full_send_vs_standard — production-callsite+wire-request+production-behavior @ armFullSend → approvePlanRevision binding → runJob → shared speaker → inferenceFetch durable admission → Z.ai wire
+PASS v6821.l1.uncapped_is_advisory_only_when_confirmed — production-behavior @ fullSendAuthority.spendingAuthority → hub jobCeilingHit / budget refs
+
+v6.8.2.1 · L1 Full Send vs Standard · $0: all production assertions passed. $0 — no provider, no network.

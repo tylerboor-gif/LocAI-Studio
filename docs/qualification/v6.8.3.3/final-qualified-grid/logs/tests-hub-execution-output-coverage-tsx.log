@@ -1,0 +1,8 @@
+PASS hub.output.native_admission_preserves_approved_requirement — production-callsite+production-behavior+wire-request @ approvePlanRevision freezes task envelope → runJob → real Hub request resolver rejects wallet-sized response before actual sender/fetch
+PASS hub.recovery.mounted_coverage_uses_dispatch_eligibility — production-callsite+production-behavior+production-mount @ RecoveryCoveragePanel → recoveryCoverageFor → evaluateHubReplacements / exact approved seats, credentials, task capabilities and canonical wallet
+PASS hub.output.truncated_never_complete — production-callsite+production-behavior+artifact+wire-request @ approved runJob → runHubWorkerTurn → actual Kimi Responses adapter (fetch replay, status incomplete / max_output_tokens) → truncated failure class → bounded recovery → no completed artifact/result
+
+Output admission and reachable recovery preflight: all production assertions passed. $0 — no provider, no network.
+
+── stderr ──
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer

@@ -100,8 +100,10 @@
    (16-hub anchored it to the board's bottom, so a task near the top opened an inspector off-screen.) The narrow
    worker-inspector rule in 46-v676 still applies because the drawer stays in the same tree position. */
 .hub-task-inspector[data-task-inspector-placement="viewport"] {
-  position: fixed; top: 72px; right: 16px; bottom: 16px; left: auto;
-  width: min(600px, calc(100vw - 32px)); max-height: none; overflow-y: auto; overscroll-behavior: contain;
+  position: fixed; top: 72px; right: calc(var(--rail-w, 0px) + 16px); bottom: 16px; left: auto;
+  /* v6.8.3.3 #4 — `--rail-w` is the shell's one reservation authority (272px pinned, 0 when the rail is an overlay);
+     a pinned rail covered 256px of this drawer at 1440×900. The drawer now ends at the workspace's right edge. */
+  width: min(600px, calc(100vw - var(--rail-w, 0px) - var(--sidebar-w, 0px) - 32px)); max-height: none; overflow-y: auto; overscroll-behavior: contain;
   box-shadow: 0 18px 48px -18px rgba(0, 0, 0, .55); outline: none;
 }
 .hub-task-inspector[data-task-inspector-placement="viewport"]:focus-visible { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 70%, transparent), 0 18px 48px -18px rgba(0,0,0,.55); }

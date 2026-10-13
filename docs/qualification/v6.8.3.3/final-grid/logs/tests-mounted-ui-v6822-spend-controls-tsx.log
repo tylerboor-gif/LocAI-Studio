@@ -1,0 +1,8 @@
+PASS v6822.ui.posture_explicit_selection — production-mount+production-behavior @ SpendTargetControl mounted → selectedPosture persistence
+PASS v6822.ui.hub_fullsend_hard_truth — production-mount+production-behavior @ SpendingPosture: selected Hard Stop stays visible under Full Send
+
+v6.8.2.2 owner spending controls · $0: all production assertions passed. $0 — no provider, no network.
+
+── stderr ──
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer

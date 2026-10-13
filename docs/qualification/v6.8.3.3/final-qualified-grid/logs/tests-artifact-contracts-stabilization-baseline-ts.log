@@ -1,0 +1,7 @@
+PASS VV-T1 production validation
+PASS VV-T2 production approval / assembled contract
+PASS HU-T4 production artifact readiness
+PASS HU-T2 production active-attention predicate
+PASS RT-T1 source-confirmed presentation lifecycle; mounted proof at Gate D
+PASS NM-T1 source-confirmed handoff; mounted proof at Gate F
+{"baselineExpectedFailures":6,"observedFailures":0,"boundaries":"four production helper seams + two explicitly source-static seams; no browser/live claims","paidCalls":0}

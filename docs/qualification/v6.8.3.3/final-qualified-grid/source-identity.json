@@ -1,0 +1,8 @@
+{
+  "qualifiedCommit": "94815e9994ea1eb04b2b29730e02a56bacd049e9",
+  "qualifiedGitTree": "effb21526019c0fb2c0835c65e1abe309d805016",
+  "runnerTreeHash": "c72ebf28ca11abd88b128243db48b0248aeda6e55e97f5a38e745a8187b8ac36",
+  "equivalenceScope": "All tracked files except docs/**, BUILD_STATE.md and RESUME.md; includes application, tests, configuration, scripts, dependencies and lockfile. Git modes and blob identities are included.",
+  "scopedGitEntriesSha256": "809309e041dab03457318738ee15dc6e589f90b8cbc61bbe1f43594661b49d04",
+  "scopedTrackedFileCount": 959
+}

@@ -1,0 +1,9 @@
+PASS v6664.h.tablature_variants — helper-unit @ src/utils/artifactShapes.ts tablatureShape
+PASS v6664.h.shape_registry — helper-unit @ src/utils/artifactShapes.ts ARTIFACT_SHAPES
+PASS v6664.h.prose_file_repaired — production-behavior @ src/utils/hub.ts verify → artifactStatus → requestScopedRepair → unsatisfiedArtifactExpectations
+PASS v6664.h.review_cannot_pass_unmet — production-behavior @ src/utils/hub.ts runJob closing review ← unsatisfiedArtifactExpectations
+PASS v6664.h.repair_inherits_obligation — production-behavior @ src/utils/hubRepair.ts requestScopedRepair → expectedArtifact + writeScope
+PASS v6664.h.scope_enforced_on_write — production-behavior @ src/utils/hub.ts fileToolFor write_file → writeScopeRefusal
+PASS v6664.h.wrong_authority_fails — production-behavior @ src/utils/hub.ts verify → owed authority
+
+v6.6.6.4 Gate H — generalized artifact expectation: all production assertions passed. $0 — no provider, no network.

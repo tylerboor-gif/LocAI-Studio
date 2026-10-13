@@ -3,6 +3,7 @@ import {
   governorFingerprint,
   newId,
   LUNA,
+  candidateRetirement,
   questionsFor,
   type LabCase,
   type AuditionRun,
@@ -27,6 +28,8 @@ export function previewAudition(
     prefs = state.preferences;
   const candidate = state.candidates.find((c) => c.id === candidateId);
   if (!candidate) throw new Error("Candidate configuration is missing");
+  /* v6.8.3.3 GOV-03 — a retired candidate is history only; it is never previewed for a new audition. */
+  if (candidateRetirement(candidate)) throw new Error(`${candidate.label} is retired (${candidateRetirement(candidate)!.qualification}); choose an active candidate.`);
   adapterFor(candidate);
   const runId = newId("audition");
   return JSON.parse(
@@ -88,6 +91,8 @@ export async function runAudition(
   const run = structuredClone(preview),
     prefs = getLabState().preferences,
     adapter = adapterFor(run.candidate);
+  /* v6.8.3.3 GOV-03 — a saved preview of a now-retired candidate is never dispatched. */
+  if (candidateRetirement(run.candidate)) throw new Error(`${run.candidate.label} is retired; this preview cannot run. Historical runs remain readable.`);
   if (!run.results.length) throw new Error("Select at least one case");
   if (adapter.requiresApiKey && !opts.apiKey?.trim()) throw new Error("Connect this candidate's provider before running an audition");
   const forecast = run.results.reduce(

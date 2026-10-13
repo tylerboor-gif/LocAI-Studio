@@ -40,10 +40,10 @@ globalThis.fetch = async () => { paid++; throw new Error("TAI may not reach the 
 
 /** A WebGLRenderer-shaped stub that records the calls the scene makes. */
 function stubRenderer() {
-  const calls = { render: 0, dispose: 0, contextLoss: 0, setSize: [] as Array<[number, number]> };
+  const calls = { clearAlpha: 1, render: 0, dispose: 0, contextLoss: 0, setSize: [] as Array<[number, number]> };
   const make = (canvas: HTMLCanvasElement) => ({
     domElement: canvas,
-    setClearColor() {}, setPixelRatio() {},
+    setClearColor(_color:unknown,alpha=1) {calls.clearAlpha=alpha;}, setPixelRatio() {},
     setSize(w: number, h: number) { calls.setSize.push([w, h]); },
     render() { calls.render++; },
     dispose() { calls.dispose++; },
@@ -139,11 +139,19 @@ await provesAsync({ claim: ['plan.35.18','v682.tai.controls.observable'], id: "v
   const frozen = gl.calls.render; await settle(60);
   assert.equal(gl.calls.render, frozen, "paused: no frames rendered while inactive");
   // Compact orb: a handoff becomes a contained pulse, never a dive.
-  scene.setCompact(true); (s as { handoff: unknown }).handoff = null;
+  scene.setCompact(true); assert.equal(gl.calls.clearAlpha,0,'mini background is transparent'); (s as { handoff: unknown }).handoff = null;
   scene.react({ kind: "handoff", cluster: "projects" });
   assert.equal(s.handoff, null, "the docked orb never dives");
+  // The regression bypassed the existing composer in compact mode, stripping the luminous core.
+  let compactBloomFrames=0;
+  const pipeline=scene as unknown as {composer:{render:()=>void;dispose:()=>void}|null};
+  pipeline.composer={render:()=>{compactBloomFrames++;},dispose:()=>{}};
+  scene.setActive(true); await settle(80); scene.setActive(false);
+  assert.ok(compactBloomFrames>0,'compact mode executes the same available bloom composer');
+  assert.equal(scene.stats().bloom,true);
+  pipeline.composer=null;
   // Reduced motion: no pulses, arcs or dive.
-  scene.setCompact(false); scene.setReducedMotion(true);
+  scene.setCompact(false); assert.equal(gl.calls.clearAlpha,1,'full-size field remains opaque'); scene.setReducedMotion(true);
   (s as { pulses: unknown[] }).pulses = []; (s as { arcs: unknown[] }).arcs = [];
   scene.react({ kind: "handoff", cluster: "hub" });
   scene.react({ kind: "pulse", cluster: "interact", strength: 1 });

@@ -1,0 +1,5 @@
+PASS hub.economics.atomic_owner_fenced_dispatch — wire-request+production-behavior @ inferenceFetch → atomic lease+admission+dispatch transaction
+PASS hub.economics.interrupted_holds_preserve_runtime — helper-unit @ strict abandoned-epoch recovery primitives; scheduler integration still needs complete-job fixture
+PASS hub.economics.migration_and_receipt_projection — production-behavior @ broker durable hydration → real wire → settlement → native ledger and telemetry projection
+
+Interrupted Hub economic authority: all production assertions passed. $0 — no provider, no network.

@@ -1,0 +1,14 @@
+PASS v6833.c01.named_guards_equal_offer — production-behavior @ artifactReviewReadiness → exceptionEligibilityTerms (single conjunction)
+PASS v6833.c01.diagnostic_read_only — production-behavior @ exceptionEligibilityDiagnostic never mutates
+PASS v6833.c01.reconstruction_terms — production-behavior @ exported revision-3 contract/evidence/bytes → exceptionEligibilityTerms
+PASS v6833.c01.contract_defect_disclosed_not_rewritten — production-behavior @ acceptanceApprovalProblems on the exported approved contract
+PASS v6833.c01.why_disclosure_mount — production-mount @ HubWorkspace ExceptionEligibilityWhy
+PASS v6833.c01.repair_ceiling_is_verification_blocker — production-behavior @ hubRepair.requestScopedRepair ceiling → task.blockerClass → hubJobActions.classifyBlocker
+PASS v6833.corrective_exported_tesseract_with_idle_verifier — production-behavior @ exported revision-3 evidence and bytes + explicitly reconstructed pending V&V → owner finalization
+
+C-01 named owner-exception guards, read-only diagnostic, exported revision-3 reconstruction · zero paid calls: all production assertions passed. $0 — no provider, no network.
+
+── stderr ──
+Warning: KaTeX doesn't work in quirks mode. Make sure your website has a suitable doctype.
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer

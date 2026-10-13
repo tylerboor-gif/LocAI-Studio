@@ -18,7 +18,7 @@ import { setPreviewScope } from '../utils/preview';
 import { buildSelfBuildManifest } from '../utils/bench/buildManifest';
 import { roleSelectionBasis } from '../utils/roleProvenance';
 import { clearPendingHubSeed } from '../utils/hubSeed';
-import { ollamaStatus, ensureOllamaRunning, type OllamaModel } from '../utils/ollama';
+import { ensureOllamaRunning, ollamaTextReadiness, type OllamaModel } from '../utils/ollama';
 import { defaultTextModel } from '../utils/modelDefaults';
 /* ── HubWorkspace (v6.1) — Hub Rev. 2 ────────────────────────────────────────
    The loop is visible: Start → Team → Plan → Approve → Run → Review, as a stage
@@ -72,7 +72,9 @@ import { projectInteractiveArtifacts, isInteractiveRef } from '../utils/interact
 import {
   REVIEW_POLICY_LABEL, REVIEW_POLICY_HINT, reviewPolicyOf, withReviewPolicy, artifactReviewReadiness,
   artifactStageLabel, taskOutcomeLabel, effectiveChecks, explicitReviewPolicy, isCodeChangeProducer, jobProducedFileNames, type ReviewPolicy,
+  exceptionEligibilityDiagnostic, ownerExceptionFinalization,
 } from '../utils/hubLifecycle';
+import { acceptanceApprovalProblems } from '../utils/artifactAcceptance';
 import { diagnoseHubState } from '../utils/hubDiagnostics';
 import { normalizeTaskExecutionIntent } from '../utils/executionEnvironment';
 import {
@@ -317,6 +319,10 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
   const stage = (neverRun && preRunStage) ? preRunStage : stageForPhase(phase);
   const noJobs = jobsReady && jobs.length === 0;
   const blockedTasks = job?.tasks.filter(t => t.status === 'blocked') ?? [];
+  /* v6.8.3.3 #6 — status pills derive from ONE place so a fact is shown once (presentation only; semantics unchanged). */
+  const showBlockedChip = !running && blockedTasks.length > 0;
+  const reviewLocked = !!job && phase === 'blocked' && !ownerReviewControlsAvailable(phase) && job.tasks.some(t => t.status === 'blocked' && (t.checkResults ?? []).some(r => !r.passed));
+  const attentionTasks = (job?.tasks ?? []).filter(t => (t.status === 'review' || (t.status === 'blocked' && !showBlockedChip) || (t.pendingWrites ?? []).some(w => w.status === 'pending') || (t.pendingMemory ?? []).some(m => m.status === 'pending')));
   const applySelection = (next: MissionControlSelection) => {
     setActiveId(next.activeId); setDraftId(next.draftId); setComposing(next.composing); setNewJobMode(next.newJobMode);
     setPreRunStage(next.preRunStage as Stage | null); setRequestedTaskId(next.requestedTaskId); setOpenArtifactId(next.openArtifactId);
@@ -689,11 +695,11 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
               </div>
             )}
             {preflightHubJob(job, project).length > 0 && (
-              <div className="hub-preflight" role="status">
-                <strong>Local preflight</strong>
+              <details className="hub-preflight is-disclosure">
+                <summary>Local preflight · {preflightHubJob(job, project).length} requirement{preflightHubJob(job, project).length===1?'':'s'} · provider calls blocked</summary>
                 {preflightHubJob(job, project).map(issue => <span key={issue.code}>{issue.message}</span>)}
                 <small>No provider call will run until these are resolved.</small>
-              </div>
+              </details>
             )}
             <div className="hub-job-sticky hub-actions-bar" data-job-sticky-header>
             <header className="hub-head" data-job-actions>
@@ -844,7 +850,8 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
                       );
                     })()}
               </div>
-            </header>
+              {/* v6.8.3.3 #5 — ONE toolbar row: navigation · context pills · commands. The pills sit between the tabs and
+                  the commands (flex order puts commands last) and the row wraps gracefully when narrow. */}
               <div className="hub-head-l mc-chips" data-context-chips>
                 {/* v6.6.6.9 final recovery A3 — "Needs review" is ACTIONABLE: the owner decides before any Lead review. */}
                 {phase === 'needs-review' && job.finalReview && (
@@ -852,8 +859,10 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
                     <OwnerDecisionPanel job={job} engine={engine} artifactOpen={!!openArtifactId} onOpenArtifact={id => setOpenArtifactId(id)} />
                   </ContextChip>
                 )}
-                {phase === 'blocked' && !ownerReviewControlsAvailable(phase) && job.tasks.some(t => t.status === 'blocked' && (t.checkResults ?? []).some(r => !r.passed)) && (
-                  <ContextChip id="review-locked" tone="review" label="Owner review locked until verification passes" defaultOpen>
+                {/* v6.8.3.3 #6 — the locked-review explanation lives in the Blocked pill (same panel, same facts) instead of a
+                    second, default-open pill over the result card. It keeps its own pill only when Blocked is not shown. */}
+                {reviewLocked && !showBlockedChip && (
+                  <ContextChip id="review-locked" tone="review" label="Owner review locked until verification passes">
                     <OwnerReviewLockedPanel job={job} />
                   </ContextChip>
                 )}
@@ -892,8 +901,9 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
                     </div>
                   </ContextChip>}/>
                 )}
-                {!running && blockedTasks.length > 0 && (
-                  <ContextChip id="blocked" tone="danger" label={`${blockedTasks.length} blocked`}>
+                {showBlockedChip && (
+                  <ContextChip id="blocked" tone="danger" label={`${blockedTasks.length} blocked${reviewLocked ? ' · review locked' : ''}`}>
+                  {reviewLocked && <OwnerReviewLockedPanel job={job} />}
                   {(() => {
               /* ── §2.5/§4.6 — ACTIONS BY BLOCKER CLASS ────────────────────
                  The old control reset EVERY blocked task to `todo` and ran
@@ -1037,16 +1047,18 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
             })()}
                   </ContextChip>
                 )}
-                {jobAttentionActive(job) && job.tasks.some(t => t.status === 'review' || t.status === 'blocked' || (t.pendingWrites ?? []).some(w => w.status === 'pending') || (t.pendingMemory ?? []).some(m => m.status === 'pending')) && (
-                  <ContextChip id="attention" tone="warn" label="Needs your attention">
-            {jobAttentionActive(job) && job.tasks.some(t => t.status === 'review' || t.status === 'blocked' || (t.pendingWrites ?? []).some(w => w.status === 'pending') || (t.pendingMemory ?? []).some(m => m.status === 'pending')) && <div className="mc-pop-body hub-attention-list" role="status">
+                {/* v6.8.3.3 #6 — one representation per fact: blocked tasks are already the Blocked pill's content, so this pill
+                    lists only what Blocked does not (results ready for review, pending write/memory approvals). */}
+                {jobAttentionActive(job) && attentionTasks.length > 0 && (
+                  <ContextChip id="attention" tone="warn" label="Needs your attention" count={attentionTasks.length > 1 ? attentionTasks.length : undefined}>
+            {<div className="mc-pop-body hub-attention-list" role="status">
               <strong>Needs your attention</strong>
-              {job.tasks.filter(t => t.status === 'review' || t.status === 'blocked' || (t.pendingWrites ?? []).some(w => w.status === 'pending') || (t.pendingMemory ?? []).some(m => m.status === 'pending')).map(t => <span key={t.id} style={{ display: 'inline-flex', gap: 4 }}><button className="btn btn-ghost" onClick={() => { setView('board'); setRequestedTaskId(t.id); }}>{job.roles.find(r => r.id === t.roleId)?.name ?? 'Worker'}: {t.title} · {t.verification === 'failed' ? 'verification failed' : t.verification === 'skipped' ? 'verification inconclusive' : t.status === 'review' ? 'result ready' : t.status === 'blocked' ? 'blocked' : 'approval decision'}</button>{t.status === 'review' && t.verification !== 'failed' && t.verification !== 'skipped' && <button className="btn btn-primary" onClick={() => acceptAndContinue(engine, job.id, t.id)}>Accept &amp; continue</button>}</span>)}
+              {attentionTasks.map(t => <span key={t.id} style={{ display: 'inline-flex', gap: 4 }}><button className="btn btn-ghost" onClick={() => { setView('board'); setRequestedTaskId(t.id); }}>{job.roles.find(r => r.id === t.roleId)?.name ?? 'Worker'}: {t.title} · {t.verification === 'failed' ? 'verification failed' : t.verification === 'skipped' ? 'verification inconclusive' : t.status === 'review' ? 'result ready' : t.status === 'blocked' ? 'blocked' : 'approval decision'}</button>{t.status === 'review' && t.verification !== 'failed' && t.verification !== 'skipped' && <button className="btn btn-primary" onClick={() => acceptAndContinue(engine, job.id, t.id)}>Accept &amp; continue</button>}</span>)}
             </div>}
                   </ContextChip>
                 )}
               </div>
-
+            </header>
             </div>
             {/* v6.4.2 (§10) — THE APPROVAL TRAY. Sticky, inside the job
                 workspace, beneath the header and above whichever view is open,
@@ -1151,17 +1163,19 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
                           builder={r.model}
                           verifier={detChecks ? `${detChecks}${vvLine}` : vvLine ? vvLine.slice(3) : undefined}
                           spend={spendLine(job, owner?.id) ?? artifactLineageSpend(job, owner?.id)}
-                          state={r.acceptance === 'accepted' ? `Accepted${r.acceptedDespiteWarning ? ' despite warnings' : ''}` : artifactStageLabel(readiness, policy)}
+                          state={r.acceptance === 'accepted' && job.ownerVerificationExceptions?.some(e=>e.artifactId===r.id&&e.revision===r.revision) ? 'Owner accepted · verification exceptions' : r.acceptance === 'accepted' ? `Accepted${r.acceptedDespiteWarning ? ' despite warnings' : ''}` : artifactStageLabel(readiness, policy)}
                           runnable
                           onOpen={() => openStage(r.id)}
                           onInspect={() => setInspector({ artifactId: r.id, tab: 'files' })}
                           onVerify={() => setInspector({ artifactId: r.id, tab: 'verification' })}
                           onLineage={() => setInspector({ artifactId: r.id, tab: 'lineage' })}
                           onAccept={!accepted && readiness.ready && settledRun ? () => { acceptArtifact(job.id, r.id); } : undefined}
-                          extra={(accepted || isHistoricalJob(job)) && settledRun ? <>
+                          extra={settledRun ? <>
+                            {!accepted && (readiness.canAcceptWithExceptions || ownerExceptionFinalization(job,r).eligible) && <button className="btn btn-ghost" onClick={()=>setSheet({kind:"verification-exceptions",artifactId:r.id})}>Accept with verification exceptions</button>}
+                            {(accepted || isHistoricalJob(job)) && <>
                             <button className="btn btn-ghost" onClick={() => setSheet({ kind: 'follow-up', mode: 'revision', artifactId: r.id })} title={`New linked job that produces r${r.revision + 1}. r${r.revision} stays accepted.`}>Create revision</button>
                             <button className="btn btn-ghost" onClick={() => setSheet({ kind: 'follow-up', mode: 'chain' })} title="New job that continues from this one.">Chain a job</button>
-                          </> : undefined}
+                          </>}</> : undefined}
                           onRevise={canRevise && !accepted && !isHistoricalJob(job) ? () => {
                             const vv = readiness.verifiers.filter(v => v.modelVerdict && v.modelVerdict !== 'pass').map(v => `V&V (${v.title}) said:\n${(v.result ?? '').slice(-1500)}`).join('\n\n');
                             const failed = (owner?.checkResults ?? []).filter(c => !c.passed).map(c => `- ${c.detail}`).join('\n');
@@ -1173,8 +1187,10 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
                         />
                         {r.acceptance !== 'accepted' && readiness.reasons.length > 0 && (
                           <div className="hub-fine" role="status" style={{ margin: '2px 0 6px 4px' }}>
-                            {readiness.reasons.join(' ')}
-                            {readiness.canAcceptWithExceptions && settledRun && <button className="btn btn-ghost" onClick={()=>setSheet({kind:"verification-exceptions",artifactId:r.id})}>Accept with verification exceptions</button>}
+                            {/* v6.8.3.3 #6 — the first reason stays visible; the rest are one click away (every reason kept). */}
+                            {readiness.reasons[0]}
+                            {readiness.reasons.length > 1 && <details className="hub-reasons-more" data-readiness-more><summary>{readiness.reasons.length - 1} more reason{readiness.reasons.length === 2 ? '' : 's'}</summary>{readiness.reasons.slice(1).join(' ')}</details>}
+                            {!readiness.canAcceptWithExceptions && !ownerExceptionFinalization(job,r).eligible && settledRun && <ExceptionEligibilityWhy job={job} artifact={r} />}
                             {readiness.canAcceptDespiteWarning && settledRun && (
                               <button className="btn btn-ghost" style={{ marginLeft: 8 }} onClick={() => {
                                 if (window.confirm(`Accept ${r.title} despite: ${readiness.reasons.join(' ')}\n\nThe warning stays on the record.`)) acceptArtifact(job.id, r.id, { despiteWarning: true });
@@ -1270,18 +1286,44 @@ export function ApprovalBlockerList({blockers,onResolve}:{blockers:PlanApprovalB
 
 /** v6.7.9.2 §3.6 — Revise with intent (default) / Save & reconcile. One plain-English request → one
  *  coherent revised bundle, or the previous plan unchanged. Manual editing stays available. */
+/**
+ * v6.8.3.3 #2 C-01 — READ-ONLY: which named guard keeps the owner verification-exception offer closed for this exact
+ * revision. It never relaxes a guard and offers no new action; recorded FAIL/UNVERIFIED results are shown unchanged.
+ */
+export function ExceptionEligibilityWhy({ job, artifact }: { job: HubJob; artifact: Parameters<typeof exceptionEligibilityDiagnostic>[1] }) {
+  const d = exceptionEligibilityDiagnostic(job, artifact, { running: false });
+  if (!d || d.eligible || !d.failing.length) return null;
+  /* Approved scripts that today's validation would refuse (quoted counts, inlined-asset tags) are a HOST contract
+     defect recorded under older validation. Shown for context only; the stored results stay exactly as recorded. */
+  const contract = job.acceptanceContract ? acceptanceApprovalProblems(job.acceptanceContract).filter(p => /count expects|inlined in the assembled preview/.test(p)) : [];
+  return (
+    <details className="hub-exception-why" data-exception-eligibility={d.failing.map(t => t.id).join(' ')}>
+      <summary>Why there is no owner-exception path · {d.failing.length} guard{d.failing.length === 1 ? '' : 's'}</summary>
+      <ul>{d.failing.map(t => <li key={t.id} data-exception-term={t.id}><code>{t.id}</code> {t.label}</li>)}</ul>
+      {contract.length > 0 && <>
+        <p className="hub-fine">Approved scripts that current validation would refuse. This is a host contract issue, not an artifact verdict; the recorded results are unchanged:</p>
+        <ul>{contract.map(p => <li key={p}>{p}</li>)}</ul>
+      </>}
+      <p className="hub-fine">Read-only. Nothing here changes the job, the evidence or the guards.</p>
+    </details>
+  );
+}
+
 export function OwnerExceptionSheet({job,artifactId,onClose}:{job:HubJob;artifactId:string;onClose:()=>void}) {
   const r=jobArtifactRecords(job).find(r=>r.id===artifactId);
+  const finalization = r ? ownerExceptionFinalization(job,r) : {tasks:[]};
+  const [finalize,setFinalize]=useState(false);
   const [behaviors,setBehaviors]=useState(''),[rationale,setRationale]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');
   return <HubSheet title="Accept with verification exceptions" subtitle="Qualified owner acceptance; automated evidence stays unchanged." onClose={()=>{if(!busy)onClose();}}>
     <div className="mc-pop-body" data-owner-exception-review>
       <p>{r?.title} · r{r?.revision} · hash <code>{r?.contentHash}</code></p>
       <ul>{job.acceptanceContract?.criteria.filter(c=>c.required).map(c=>{const e=[...(job.acceptanceEvidence??[])].reverse().find(e=>e.criterionId===c.id&&e.artifactRevisions?.some(a=>a.id===artifactId&&a.revision===r?.revision&&a.contentHash===r?.contentHash));return <li key={c.id}>{c.id}: {e?.status??'NOT EXERCISED'} — {c.statement}<p className="hub-fine">{e?.detail}</p></li>;})}</ul>
+      {finalization.tasks.length > 0 && <label className="hub-field"><input type="checkbox" checked={finalize} disabled={busy} onChange={e=>setFinalize(e.target.checked)}/> Conclude idle repair and verification work made unnecessary by my acceptance<ul>{finalization.tasks.map(t=><li key={t.id}>{t.title} · {t.status} (recorded evidence preserved; not a verifier PASS)</li>)}</ul></label>}
       <label className="hub-field">Behaviors you manually checked<textarea value={behaviors} disabled={busy} onChange={e=>setBehaviors(e.target.value)} placeholder="Describe what you actually observed in this revision."/></label>
       <label className="hub-field">Rationale (optional)<textarea value={rationale} disabled={busy} onChange={e=>setRationale(e.target.value)}/></label>
       <p className="hub-fine">Missing files, invalid JavaScript, runtime authority and required code checks cannot be waived. No model call or repair is authorized by this action.</p>
       {error&&<p role="alert">{error}</p>}
-      <button className="btn btn-ghost" disabled={busy} onClick={onClose}>Cancel</button><button className="btn btn-primary" disabled={busy||!behaviors.trim()} onClick={async()=>{setBusy(true);try{const a=await acceptArtifactWithExceptions(job.id,artifactId,behaviors,rationale);if(a.ok)onClose();else setError(a.reasons.join(' '));}catch(e){setError(String(e));}finally{setBusy(false);}}}>{busy?'Checking pinned revision…':'Accept with verification exceptions'}</button>
+      <button className="btn btn-ghost" disabled={busy} onClick={onClose}>Cancel</button><button className="btn btn-primary" disabled={busy||!behaviors.trim()||(finalization.tasks.length>0&&!finalize)} onClick={async()=>{setBusy(true);try{const a=await acceptArtifactWithExceptions(job.id,artifactId,behaviors,rationale,finalize);if(a.ok)onClose();else setError(a.reasons.join(' '));}catch(e){setError(String(e));}finally{setBusy(false);}}}>{busy?'Checking pinned revision…':'Accept with verification exceptions'}</button>
     </div>
   </HubSheet>;
 }
@@ -2340,10 +2382,13 @@ function Team({ job, catalogs, presets, connections, focusRole }: { job: HubJob;
   const [localBusy, setLocalBusy] = useState(false);
   const discover = async () => {
     setLocalBusy(true); setLocalStatus('Checking local models…');
-    try { const s = await ensureOllamaRunning(); setLocalModels(s.models); setLocalStatus(s.online ? `${s.models.length} installed models · $0 API` : s.error || 'Unavailable'); }
+    /* v6.8.3.3 GOV-03 (#14) — only models whose metadata declares text completion are offered as a Local Scribe. With
+       none, the local worker is plainly UNAVAILABLE: Hub never substitutes a paid worker or another kind of model. */
+    try { const s = await ensureOllamaRunning(); const t = s.online ? await ollamaTextReadiness() : null; const text = t?.verifiedTextModels ?? []; setLocalModels(text);
+      setLocalStatus(!s.online ? (s.error || 'Unavailable') : text.length ? `${text.length} text model${text.length === 1 ? '' : 's'} of ${s.models.length} installed · $0 API` : `Local worker unavailable — no installed text model (${s.models.length} installed, none declare text completion). No paid worker is substituted.`); }
     finally { setLocalBusy(false); }
   };
-  useEffect(() => { void ollamaStatus().then(s => setLocalModels(s.models)); }, []);
+  useEffect(() => { void ollamaTextReadiness().then(s => setLocalModels(s.verifiedTextModels)); }, []);
   const [drag, setDrag] = useState<string | null>(null);
   const patchRole = (id: string, patch: Partial<HubRole>) => { editJob(job.id, j => ({ roles: j.roles.map(r => r.id === id ? { ...r, ...patch } : r), ...staleAfterEdit(j) })); refreshEstimate(job.id); };
   const reorder = (from: string, to: string) => editJob(job.id, j => {
@@ -2452,7 +2497,7 @@ function Team({ job, catalogs, presets, connections, focusRole }: { job: HubJob;
         <div className="hub-role hub-role-add">
           <button className="btn btn-ghost" disabled={localBusy} onClick={() => void discover()}>↻ Discover / start Ollama</button>
           <div className="hub-fine">{localStatus}</div>
-          <button className="btn btn-ghost" onClick={() => {
+          <button className="btn btn-ghost" data-add-local-scribe disabled={!localModels.length} title={localModels.length ? 'Add a $0 local drafting seat on an installed text model.' : 'Local worker unavailable: discover an installed text model first. No paid worker is substituted.'} onClick={() => {
             editJob(job.id, j => ({ roles: [...j.roles, { id: crypto.randomUUID(), name: 'Local Scribe', icon: '✎', kind: 'worker', provider: 'xai', resource: 'ollama', model: localModels[0]?.name || '', ceilingUsd: 0, canWrite: false, tools: {}, brief: 'Summarize the supplied work into a concise, factual draft. Highlight decisions and open questions.' }], ...staleAfterEdit(j) })); refreshEstimate(job.id);
           }}>＋ Local Scribe · $0 API</button>
           <div className="hub-kicker">Add a role <Tip text="From your role presets. Edit or add presets on the Squad tab." /></div>
@@ -2639,10 +2684,19 @@ export function Board({ job, engine, project, running, requestedTaskId, onTaskOp
 
   return (
     <div className={`hub-board ${openWorker?'has-worker-inspector':''}`} onKeyDown={e=>{if(e.key==='Escape')setOpenWorker(null);}}>
+      {/* v6.8.3.3 #6 — once work has executed, the goal is context, not a full-width slab: one summary line, and the
+          SAME editable field one click away. Before execution it stays open, because planning reads it. */}
+      {jobHasExecuted(job) ? (
+        <details className="hub-goal is-compact" data-goal-compact>
+          <summary><span className="hub-kicker">Goal</span> <span className="hub-goal-line">{job.goal.trim() || 'No goal text'}</span></summary>
+          <textarea value={job.goal} rows={3} aria-label="Goal" onChange={e => { editJob(job.id, j => ({ goal: e.target.value, ...staleAfterEdit(j) })); refreshEstimate(job.id); }} disabled={running || isHistoricalJob(job)} />
+        </details>
+      ) : (
       <div className="hub-goal">
         <div className="hub-kicker">Goal <Tip text="What the Lead plans from. Edit before Plan; after approval, changing it does not re-plan." /></div>
         <textarea value={job.goal} rows={2} onChange={e => { editJob(job.id, j => ({ goal: e.target.value, ...staleAfterEdit(j) })); refreshEstimate(job.id); }} disabled={running || isHistoricalJob(job)} />
       </div>
+      )}
       {pendingRepo.length > 0 && (
         <div className="hub-pending">
           <div className="hub-kicker">Repository writes waiting for you <Tip text="A role proposed a change to the live source. Nothing touches disk until you press Apply; then the launcher backs the file up, writes, and runs tsc -b — and if that fails it puts the file back exactly as it was and hands the error to the crew. Read the diff first. Writes inside this app's own source will hot-reload the app; writes to any other root will not." /></div>

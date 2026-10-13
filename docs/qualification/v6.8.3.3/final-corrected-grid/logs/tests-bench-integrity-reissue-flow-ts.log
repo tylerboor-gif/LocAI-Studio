@@ -1,0 +1,4 @@
+PASS reissue.l.same_version_corrective_flow — artifact @ scripts/bench-run.mjs (+ --addendum) → docs/qualification/runs → scripts/release-package.mjs packageRelease
+PASS release.process_artifacts_do_not_substitute_for_commands — artifact @ actual bench-run --promote with unexecuted lanes → no release alias
+
+v6.6.6.9 reissue — same-version corrective qualification flow: all production assertions passed. $0 — no provider, no network.

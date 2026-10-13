@@ -1,0 +1,6 @@
+PASS v6666.e.opus_fast_wire — wire-request @ src/utils/anthropic.ts sendClaudeMessage ← claudeFastModeRequest ← exact contract
+PASS v6666.e.fast_not_inferred_elsewhere — wire-request @ anthropic.ts claudeFastModeRequest (contract-gated)
+PASS v6666.e.hub_admission — production-behavior @ hubModelContract.ts resolveHubRequest speed
+PASS v6666.e.hub_runturn_carries_speed — production-behavior @ hub.ts runHubWorkerTurn → deps.runTurn({ speed }) + requestConfig.sent
+
+v6.6.6.6 Gate E3 — Opus 5.5 Fast Mode request shape: all production assertions passed. $0 — no provider, no network.

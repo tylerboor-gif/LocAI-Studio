@@ -1,5 +1,13 @@
 # LocAI contracts — v6.8.3
 
+## v6.8.3.3 candidate
+
+- `artifactReviewReadiness().canAcceptWithExceptions` is `!ready && every(exceptionEligibilityTerms)`, with logic identical to v6.8.3.2. `exceptionEligibilityDiagnostic()` is read-only.
+- A repair-ceiling halt persists `blockerClass: 'verification'`; legacy records use `failureClass` before text inference.
+- Retired governor candidates are never previewed, run or decided. Stored records load unchanged.
+- Local Scribe dispatch requires an installed model whose metadata declares text completion. There is never a paid substitute.
+- The Gallery radial preview is draft-only: no Gallery or conversation write, no navigation, no egress, no charge. Production Gallery keeps its Send-To array until owner promotion.
+
 ## v6.8.3.2 candidate
 
 Explicit independent Hub Batch work reuses `BatchOffer`, `batchLifecycle`, and existing broker/admission/settlement authority. Eligibility and authorization precede submission; result reconciliation and Ledger visibility are deterministically covered for fixtures. Provider account eligibility, discounts and live savings remain unverified. Ordinary Hub execution is unchanged; no automatic batching. Disposition and full-grid results are in `BUILD_STATE.md` and `qualification/v6.8.3.2/final-report.md`.

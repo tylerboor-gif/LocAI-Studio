@@ -1,0 +1,12 @@
+import '../../../../tests/support/setup';
+import {readFileSync} from 'node:fs';
+import {checkInteractiveWeb} from '../../../../src/utils/artifactChecks';
+import {defaultManifest,contentHashOf} from '../../../../src/utils/interactiveArtifact';
+const dir='tests/support/fixtures/tesseract-owner/';
+const all=['index.html','style.css','app.js','artifact-manifest.json','verification-report.md','spending-receipts.json'];
+const files=all.map(name=>({name,text:readFileSync(dir+name,'utf8')}));
+console.log('contentHash(6 files)=',contentHashOf(files),' contentHash(3 files)=',contentHashOf(files.slice(0,3)),' exported=3526af11');
+const r6=checkInteractiveWeb({files,manifest:defaultManifest('Build Tesseract app',all,'index.html',3)});
+console.log('native 6:',JSON.stringify(r6.filter(c=>!c.passed)), 'passCount', r6.filter(c=>c.passed).length);
+const r3=checkInteractiveWeb({files:files.slice(0,3),manifest:defaultManifest('Build Tesseract app',all.slice(0,3),'index.html',3)});
+console.log('native 3:',JSON.stringify(r3.filter(c=>!c.passed)));

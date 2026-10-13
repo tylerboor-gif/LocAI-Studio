@@ -10,6 +10,12 @@
   .tai-panel[data-taui] { grid-template-columns: minmax(248px, 288px) minmax(0, 1fr) minmax(248px, 288px); }
 }
 .tai-panel[data-taui] .taui-rail { overflow-wrap: break-word; word-break: normal; hyphens: manual; min-width: 0; }
+/* v6.8.3.3 #29 — the rail is a grid whose implicit `auto` track grew to its widest child's min-content (an unbreakable
+   rate URL), 293px inside a 288px rail, so every Grok row was clipped on the right. One bounded track; long tokens wrap. */
+.tai-panel[data-taui] .taui-rail { grid-template-columns: minmax(0, 1fr); }
+.tai-panel[data-taui] .taui-rail .taui-session > *, .tai-panel[data-taui] .taui-rail .tai-disclosure > * { min-width: 0; }
+.tai-panel[data-taui] .taui-rail .taui-rate-source p { overflow-wrap: anywhere; margin: 4px 0 0; }
+.tai-panel[data-taui] .taui-rail .taui-rate-source summary { cursor: pointer; font-size: 12px; color: var(--text-dim); }
 .tai-panel[data-taui] .taui-rail p { font-size: 12.5px; line-height: 1.5; }
 .taui-context .taui-title { margin: 2px 0 6px; }
 .taui-context .taui-eyebrow { letter-spacing: .08em; text-transform: uppercase; font-size: 10.5px; color: var(--text-dim); margin: 0; }
@@ -55,6 +61,13 @@
    core and a long, gradual fade to full transparency leaves organic falloff and no ring, oval or edge. */
 .tai-panel[data-taui] .tai-stage-frame {
   border: 0; border-radius: 0; box-shadow: none; background: transparent;
+  -webkit-mask-image: none; mask-image: none;   /* replaces 57-v6831's frame ellipse too */
+}
+/* v6.8.3.3 #32 — the falloff belongs to the VISUAL layer only. On the whole frame it also faded every descendant: the
+   hover card (.tai-tip), Wake TAI / Bring back / Retry controls. The renderer host and the fallback net fill the frame
+   (.tai-slot is inset:0), so the same closest-side circle on them paints the identical bloom; chrome stays legible. */
+.tai-panel[data-taui] .tai-stage-frame .tai-host,
+.tai-panel[data-taui] .tai-stage-frame .tai-fallback > svg {
   -webkit-mask-image: radial-gradient(circle closest-side at 50% 50%, #000 0%, #000 34%, rgba(0,0,0,.82) 48%, rgba(0,0,0,.52) 63%, rgba(0,0,0,.24) 78%, rgba(0,0,0,.07) 91%, transparent 100%);
           mask-image: radial-gradient(circle closest-side at 50% 50%, #000 0%, #000 34%, rgba(0,0,0,.82) 48%, rgba(0,0,0,.52) 63%, rgba(0,0,0,.24) 78%, rgba(0,0,0,.07) 91%, transparent 100%);
 }

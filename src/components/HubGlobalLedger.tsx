@@ -120,10 +120,10 @@ export function HubGlobalLedger({ active = true }: { active?: boolean } = {}) {
           ) : <div className="hub-empty small">Finish a job with an estimate to see this.</div>}
           <div className="hub-kicker" style={{ marginTop: 14 }}>Estimate vs settled, per job</div>
           <div className="spend-table-wrap"><table className="hub-table">
-            <thead><tr><th>job</th><th>est.</th><th>recorded</th><th>ratio</th></tr></thead>
+            <thead><tr><th>job</th><th>Delivery</th><th>est.</th><th>recorded</th><th>ratio</th></tr></thead>
             <tbody>
-              {finished.slice().reverse().map(j => <tr key={j.id}><td className="hub-ell">{j.name}</td><td>{j.estimate.job ? fmtUsd(j.estimate.job) : '—'}</td><td>{spendTruthLabel(jobSpendTruth(j))}</td><td>{j.estimate.job && !jobUnpriced(j.id) ? `${Math.round((j.totalUsd / j.estimate.job) * 100)}%` : '—'}</td></tr>)}
-              {!finished.length && <tr><td colSpan={4} className="hub-empty small">No finished jobs yet.</td></tr>}
+              {finished.slice().reverse().map(j => <tr key={j.id}><td className="hub-ell">{j.name}</td><td>{j.objectiveDisposition === 'accepted-with-exceptions' ? 'Owner accepted · verification exceptions preserved' : j.objectiveDisposition?.startsWith('accepted') ? 'Owner accepted' : j.status === 'done' ? 'Complete' : 'Stopped'}</td><td>{j.estimate.job ? fmtUsd(j.estimate.job) : '—'}</td><td>{spendTruthLabel(jobSpendTruth(j))}</td><td>{j.estimate.job && !jobUnpriced(j.id) ? `${Math.round((j.totalUsd / j.estimate.job) * 100)}%` : '—'}</td></tr>)}
+              {!finished.length && <tr><td colSpan={5} className="hub-empty small">No finished jobs yet.</td></tr>}
             </tbody>
           </table></div>
         </div>

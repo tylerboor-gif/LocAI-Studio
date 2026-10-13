@@ -1,0 +1,90 @@
+[
+  {
+    "layout": "radial",
+    "card": [
+      613,
+      426.21875,
+      720,
+      909.46875
+    ],
+    "menu": [
+      614,
+      427.21875,
+      718,
+      630
+    ],
+    "providers": [
+      {
+        "name": "xAI — unavailable",
+        "accent": "#9ca3af",
+        "color": "rgb(156, 163, 175)"
+      },
+      {
+        "name": "OpenAI — unavailable",
+        "accent": "#0e9384",
+        "color": "rgb(14, 147, 132)"
+      },
+      {
+        "name": "Gemini — unavailable",
+        "accent": "#3b82f6",
+        "color": "rgb(59, 130, 246)"
+      },
+      {
+        "name": "Z.ai — unavailable",
+        "accent": "#7c6cff",
+        "color": "rgb(124, 108, 255)"
+      },
+      {
+        "name": "Alibaba — unavailable",
+        "accent": "#ff6a00",
+        "color": "rgb(255, 106, 0)"
+      }
+    ],
+    "source": "fixture",
+    "launcher": false
+  },
+  {
+    "layout": "list",
+    "card": [
+      613,
+      698.59375,
+      214,
+      876.90625
+    ],
+    "menu": [
+      614,
+      699.59375,
+      212,
+      217.9375
+    ],
+    "providers": [
+      {
+        "name": null,
+        "accent": "#9ca3af",
+        "color": "rgb(156, 163, 175)"
+      },
+      {
+        "name": null,
+        "accent": "#0e9384",
+        "color": "rgb(14, 147, 132)"
+      },
+      {
+        "name": null,
+        "accent": "#3b82f6",
+        "color": "rgb(59, 130, 246)"
+      },
+      {
+        "name": null,
+        "accent": "#7c6cff",
+        "color": "rgb(124, 108, 255)"
+      },
+      {
+        "name": null,
+        "accent": "#ff6a00",
+        "color": "rgb(255, 106, 0)"
+      }
+    ],
+    "source": "fixture",
+    "launcher": false
+  }
+]

@@ -1,0 +1,6 @@
+PASS v672.cache.actual_project_sender — wire-request @ makeOpenAiCompatSenderFactory → sendChatMessage → Responses
+PASS v672.cache.actual_roundtable_seat_sender — wire-request @ makeRunRoundtableSpeaker → sendChatMessage → Responses
+PASS v672.cache.actual_hub_lead_worker — wire-request @ runHubWorkerTurn → shared production sender → Responses
+PASS v672.cache.reasoning_update_preserves_base — wire-request @ actual Project sender → GPT-6 Responses configuration_update
+
+Stable cache identity through production surfaces · $0: all production assertions passed. $0 — no provider, no network.

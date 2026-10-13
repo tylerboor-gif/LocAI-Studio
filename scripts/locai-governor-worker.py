@@ -36,7 +36,9 @@ MAX_STATE_CHARS = 24_000
 
 TOKEN = os.environ.get("LOCAI_WORKER_TOKEN", "")
 PORT = int(os.environ.get("LOCAI_WORKER_PORT", "8893"))
-MODEL_ID = os.environ.get("LOCAI_GOVERNOR_MODEL", "aac6fef/laya-typed-decisions-mlx")
+# v6.8.3.3 GOV-03 (#14): no default checkpoint. The laya_mlx runtime below is RETIRED adapter code kept for
+# provenance; it runs only if a model is configured explicitly. A new candidate needs its own qualified adapter.
+MODEL_ID = os.environ.get("LOCAI_GOVERNOR_MODEL", "")
 FAKE = os.environ.get("LOCAI_WORKER_FAKE") == "1"
 
 STATE = {
@@ -121,6 +123,8 @@ def resolve_local_checkpoint(model_id: str) -> tuple[str, str | None]:
 def load_runtime():
     if FAKE:
         return FixtureRuntime()
+    if not MODEL_ID:
+        raise MissingError("No local Governor model is configured (Laya is retired). Nothing was loaded or downloaded.")
     os.environ["HF_HUB_OFFLINE"] = "1"
     os.environ["TRANSFORMERS_OFFLINE"] = "1"
     try:

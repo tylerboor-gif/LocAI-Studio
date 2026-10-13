@@ -53,6 +53,9 @@ export function requestScopedRepair(jobId: string, taskId: string): HubTask | nu
         status: 'blocked' as TaskStatus,
         finalOutcome: 'blocked' as const,
         failureClass: 'verification',
+        /* v6.8.3.3 #2 — persist the class at the boundary that knows it. Without it the text fallback matched
+           "ceiling" and the Blocked pill called a verification halt a "Spend ceiling" and offered spend review. */
+        blockerClass: 'verification' as const,
         note: `Repair ceiling reached (${used}/${max}) for lineage ${root}.`,
       } : t),
     }));
