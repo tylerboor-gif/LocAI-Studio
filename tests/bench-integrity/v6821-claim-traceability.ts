@@ -28,8 +28,10 @@ provesStatic({ claim: undefined as never, id: 'v6821.trace.verbatim_and_honest',
     if (s === 'not-implemented' || s === 'pending-owner') assert.ok(!named(id), `${id} is ${s} — no assertion may claim it`);
   }
   const incomplete = [...status.values()].some(s => s !== 'implemented');
+  assert.ok(incomplete, 'historical v6.8.2.1 pending/partial claims must remain unqualified');
   const state = readFileSync('BUILD_STATE.md', 'utf8');
   if (incomplete) { assert.match(state, /BLOCKED/); assert.doesNotMatch(state, /Disposition:\s*(RELEASE|ENGINEERING QUALIFIED|OWNER ACCEPTED)/i, 'no qualification stamp while claims are incomplete'); }
-  assert.match(state, /owner smokes?[^\n]*pending/i, 'owner smokes stay pending');
+  /* Historical pending-owner claims remain unearned above. Current product owner acceptance does not qualify the release. */
+  assert.match(state, /CANDIDATE\s*\/\s*BLOCKED/i, 'current release remains blocked while historical claims are incomplete');
 });
 finishEvidenceSuite('v6.8.2.1 claim traceability and honest disposition · $0');

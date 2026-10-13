@@ -6,15 +6,16 @@ import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { act } from 'react';
 import TestRenderer from 'react-test-renderer';
-import { newJob, setJobs, getJobs, ensureJobsLoaded, jobArtifactRecords, type HubJob } from '../../src/utils/hub';
+import { newJob, setJobs, getJobs, ensureJobsLoaded, jobArtifactRecords, type HubJob, acceptArtifactWithExceptions } from '../../src/utils/hub';
 import { requestScopedRepair } from '../../src/utils/hubRepair';
 import { classifyBlocker } from '../../src/utils/hubJobActions';
-import { artifactReviewReadiness, exceptionEligibilityDiagnostic } from '../../src/utils/hubLifecycle';
+import { artifactReviewReadiness, exceptionEligibilityDiagnostic, ownerExceptionFinalization } from '../../src/utils/hubLifecycle';
 import { acceptanceApprovalProblems, validateAcceptanceScript } from '../../src/utils/artifactAcceptance';
 import { checkInteractiveWeb } from '../../src/utils/artifactChecks';
 import { defaultManifest, contentHashOf, encodeManifestNote, stampArtifactNote } from '../../src/utils/interactiveArtifact';
 import { ExceptionEligibilityWhy } from '../../src/components/HubWorkspace';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
+import {pinArtifactSnapshot} from '../../src/utils/artifactSnapshots';
 await ensureJobsLoaded();
 
 const DIR = 'tests/support/fixtures/tesseract-owner/';
@@ -141,5 +142,15 @@ proves({ claim: 'artifact.expectation_contract', id: 'v6833.c01.repair_ceiling_i
   assert.equal(classifyBlocker(legacy, getJobs()[0]).blockerClass, 'verification');
   // Real spend halts are untouched.
   assert.equal(classifyBlocker({ ...legacy, failureClass: 'role-budget', note: 'Role ceiling reached' }, getJobs()[0]).blockerClass, 'spend-policy');
+});
+await provesAsync({claim:'artifact.expectation_contract',id:'v6833.corrective_exported_tesseract_with_idle_verifier',evidence:'production-behavior',sourceRef:'exported revision-3 evidence and bytes + explicitly reconstructed pending V&V → owner finalization'},async()=>{
+ const j=reconstruction(); j.totalUsd=0.314;
+ j.roles.push({id:'qa',kind:'worker',name:'V&V',provider:'kimi',model:'kimi-k3',ceilingUsd:0,tools:{},canWrite:false,brief:''} as never);
+ j.tasks.push({id:'qa',title:'Verify Tesseract',roleId:'qa',status:'todo',dependsOn:['t_mv1fog38_0'],detail:'Review delivered artifact',createdBy:'you',order:1,spendUsd:0} as never);
+ const artifact=rec(j);const before=JSON.stringify(j.acceptanceEvidence);setJobs([j]);await pinArtifactSnapshot(artifact.id,3,files);
+ assert.equal(artifactReviewReadiness(j,artifact).canAcceptWithExceptions,false);
+ assert.equal(ownerExceptionFinalization(j,artifact).eligible,true);
+ assert.equal((await acceptArtifactWithExceptions(j.id,artifact.id,'Manually inspected the original Tesseract deliverable','Host scripts have malformed count expectations',true)).ok,true);
+ const accepted=getJobs()[0];assert.equal(accepted.objectiveDisposition,'accepted-with-exceptions');assert.equal(accepted.totalUsd,0.314);assert.equal(JSON.stringify(accepted.acceptanceEvidence),before);assert.equal(jobArtifactRecords(accepted)[0].verification,'fail');assert.equal(accepted.tasks.find(t=>t.id==='qa')!.finalOutcome,'abandoned');
 });
 finishEvidenceSuite('C-01 named owner-exception guards, read-only diagnostic, exported revision-3 reconstruction · zero paid calls');

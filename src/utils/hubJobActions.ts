@@ -184,7 +184,7 @@ export function jobActions(job: HubJob | null, runtime: { running?: boolean; pla
   const busy = !!runtime.running || !!runtime.planning || job.status === 'running' || job.status === 'planning';
   const blockers = jobBlockers(job);
   const runnable = runnableTasks(job);
-  const ownerStopped = !!job.ownerStoppedAt;
+  const ownerStopped = !!job.ownerStoppedAt && job.status !== 'done';
   const schedulerPaused = job.status === 'stopped' && !ownerStopped;
   const hasPlan = job.tasks.length > 0;
 

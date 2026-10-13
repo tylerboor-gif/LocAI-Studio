@@ -1,7 +1,7 @@
 import { spendingAuthority, fullSendState, type FullSendAuthorization } from './fullSendAuthority';
 import {taskOutputRequirement,OutputAllowanceError,type OutputRequirement} from './hubOutputRequirement';
 import {automaticRecoveryBound,boundedRecoveryDelay,waitRecoveryBackoff} from './hubRecoveryBounds';
-import {acquireJobLease,renewJobLease,releaseJobLease,assertJobLease,setJobStoppedIntent,flushJobStopWrites,type JobLease} from './hubOwnership';
+import {acquireOwnerFinalizationLease,acquireJobLease,renewJobLease,releaseJobLease,assertJobLease,setJobStoppedIntent,flushJobStopWrites,type JobLease} from './hubOwnership';
 import {validateAcceptanceCriteria,parseAcceptanceReply,bindBlindScripts,hostScriptCriteria,verifierOrderContract,acceptanceApprovalProblems,verifyArtifactAcceptance,type AcceptanceContract,type AcceptanceResult} from './artifactAcceptance';
 import {productionRuntimeDeps} from './runtimeDeps';
 import {hubExecutionOutputs} from './executionExport';
@@ -78,7 +78,7 @@ import { estimateTurn, estimateTask, estimateTaskTyped, reasoningFactor, formatU
 import { BudgetExceededError, UnknownPricingBudgetError } from './inferenceBroker';
 import type { SpeakerRunArgs } from '../components/RoundtableWorkspace';
 import { useSyncExternalStore } from 'react';
-import {
+import { ownerExceptionFinalization,
   reviewPolicyOf, explicitReviewPolicy, withReviewPolicy, mayProduceInteractiveArtifact, lineageFileNames,
   upstreamFileNames, jobProducedFileNames, declaredProducers, isRepairHelper, repairRootOf, taskIsGated, isCodeChangeProducer,
   taskIsSettled, isVerifierTask, parseModelVerdict, effectiveChecks, artifactReviewReadiness, descendantIds,
@@ -546,7 +546,7 @@ export interface PlanRepair {
 export interface HubJob {
   acceptanceContract?:AcceptanceContract;
   acceptanceEvidence?:AcceptanceResult[];
-  ownerVerificationExceptions?:Array<{at:number;artifactId:string;revision:number;contentHash?:string;manualBehaviors:string;rationale:string;nativeChecks:CheckResult[]}>;
+  ownerVerificationExceptions?:Array<{at:number;artifactId:string;revision:number;contentHash?:string;manualBehaviors:string;rationale:string;nativeChecks:CheckResult[];retiredTaskIds?:string[]}>;
   acceptanceExceptions?:Array<{at:number;artifactId:string;revision:number;criterionId:string;status:string;artifactFingerprint:string;reason:string}>;
   id: string;
   name: string;
@@ -633,7 +633,7 @@ export interface HubJob {
   closingReviewDeferred?: { at: number; reason: string };
   /** v6.6.6.9 final recovery A2 — the OWNER's objective disposition (separate from failure attribution). */
   ownerFeedback?: Array<{ action: 'accept' | 'accept-with-note' | 'accept-review' | 'reject' | 'revise'; provenance: 'owner'; note: string; at: number; jobId: string; artifacts: Array<{ id: string; revision: number }>; primaryCause?: FailureAttribution; contributors?: FailureAttribution[] }>;
-  objectiveDisposition?: 'accepted' | 'accepted-with-review' | 'rejected' | 'revision-requested';
+  objectiveDisposition?: 'accepted-with-exceptions' | 'accepted' | 'accepted-with-review' | 'rejected' | 'revision-requested';
   /** A2 — WHO/WHAT failed, recorded only on Reject. Only `model` may touch model competence. */
   failureAttribution?: 'model' | 'planning' | 'locai-platform' | 'source-input' | 'user-abandoned' | 'unknown';
   /** A5 — truthful closing-review state (never a fake "blocked" review). */
@@ -753,6 +753,7 @@ export function deriveJobPhase(job: HubJob | null, runtime: { running?: boolean;
   if (runtime.running || job.status === 'running') return 'running';
   /* Owner Stop outranks the preserved blocker. A scheduler pause does not:
      that remains Blocked/Needs review until the owner explicitly stops it. */
+  if (job.status === 'done' && job.objectiveDisposition === 'accepted-with-exceptions') return 'complete';
   if (job.ownerStoppedAt) return 'stopped';
   const hold=job.tasks.find(t=>t.holdpoint&&t.status==='todo')?.holdpoint;
   if(hold)return hold.kind;
@@ -2497,6 +2498,7 @@ export function stopJobByOwner(jobId: string, reason = 'Stopped by you.'): { ok:
 export function reopenStoppedJob(jobId: string): { ok: boolean; reason?: string } {
   const job = jobs.find(j => j.id === jobId);
   if (!job) return { ok: false, reason: 'That job no longer exists.' };
+  if (job.status === 'done' && job.objectiveDisposition === 'accepted-with-exceptions') return {ok:false,reason:'Owner-accepted delivery is complete. Create a linked revision to continue.'};
   if (!job.ownerStoppedAt) return { ok: false, reason: 'This job was not stopped by you.' };
   patchJob(jobId, j => ({
     status: j.tasks.length ? ('planned' as const) : ('draft' as const),
@@ -6431,20 +6433,23 @@ export function attachModelVerdict(jobId: string, taskId: string, verdict: Model
  * running or waiting.
  */
 /** Explicit owner judgment over immutable native artifact bytes. Never changes automated evidence. */
-export async function acceptArtifactWithExceptions(jobId: string, artifactId: string, manualBehaviors: string, rationale = ''): Promise<{ok:boolean;reasons:string[]}> {
+export async function acceptArtifactWithExceptions(jobId: string, artifactId: string, manualBehaviors: string, rationale = '', finalizePending = false): Promise<{ok:boolean;reasons:string[]}> {
   const job = jobs.find(j => j.id === jobId);
   const record = job && jobArtifactRecords(job).find(r => r.id === artifactId);
   if (!job || !record) return {ok:false,reasons:['Artifact not found.']};
+  const prior = job.ownerVerificationExceptions?.find(e => e.artifactId === artifactId && e.revision === record.revision && e.contentHash === record.contentHash);
+  if (record.acceptance === 'accepted' && prior) { await flushJobs(); return {ok:true,reasons:[]}; }
   const eligible = () => {
     const current = jobs.find(j => j.id === jobId);
     const rec = current && jobArtifactRecords(current).find(r => r.id === artifactId);
     return !!current && !!rec && rec.revision === record.revision && rec.contentHash === record.contentHash
-      && artifactReviewReadiness(current, rec, {running:isJobBusy(jobId)}).canAcceptWithExceptions
+      && (finalizePending ? ownerExceptionFinalization(current, rec, isJobBusy(jobId)).eligible : artifactReviewReadiness(current, rec, {running:isJobBusy(jobId)}).canAcceptWithExceptions)
+      && !budgetSnapshot({id:`hub:${jobId}:job`,ceilingUsd:spendingAuthority(current).enforcedJobCeilingUsd,committedUsd:current.totalUsd}).requests.some(r=>r.state==='reserved'||r.state==='dispatched')
       && !current.tasks.some(t => t.pendingWrites?.some(w => w.status === 'pending') || t.pendingMemory?.some(m => m.status === 'pending'));
   };
   if (!eligible() || !manualBehaviors.trim()) return {ok:false,reasons:['Stop automatic work and record the behaviors you actually checked. Only eligible native verification exceptions can be accepted.']};
-  const lease=await acquireJobLease(jobId);
-  if(!lease)return {ok:false,reasons:['Another scheduler owns this job or an owner stop is still armed. Acceptance refused.']};
+  const lease=await acquireOwnerFinalizationLease(jobId);
+  if(!lease)return {ok:false,reasons:['Another scheduler owns this job. Wait for execution to settle; acceptance refused.']};
   try {
   const files = await loadArtifactSnapshot(record.id, record.revision);
   if (!files?.length || contentHashOf(files) !== record.contentHash) return {ok:false,reasons:['Pinned revision bytes are unavailable or changed. Acceptance refused.']};
@@ -6455,7 +6460,8 @@ export async function acceptArtifactWithExceptions(jobId: string, artifactId: st
   await assertJobLease(lease);
   if (!eligible()) return {ok:false,reasons:['The candidate changed during review.']};
   const at = Date.now();
-  const basis = {at,artifactId,revision:record.revision,contentHash:record.contentHash,manualBehaviors:manualBehaviors.trim(),rationale:rationale.trim(),nativeChecks:native};
+  const retiredTaskIds = finalizePending ? ownerExceptionFinalization(jobs.find(j=>j.id===jobId)!, record).tasks.map(t=>t.id) : [];
+  const basis = {at,artifactId,revision:record.revision,contentHash:record.contentHash,retiredTaskIds,manualBehaviors:manualBehaviors.trim(),rationale:rationale.trim(),nativeChecks:native};
   patchJob(jobId,j=>({ownerVerificationExceptions:[...(j.ownerVerificationExceptions??[]),basis],acceptanceExceptions:[...(j.acceptanceExceptions??[]),...(j.acceptanceContract?.criteria.filter(c=>c.required).flatMap(c=>{
     const r=[...(j.acceptanceEvidence??[])].reverse().find(r=>r.criterionId===c.id&&r.artifactRevisions?.some(a=>a.id===artifactId&&a.revision===record.revision&&a.contentHash===record.contentHash));
     return r && r.status !== 'PASS' ? [{at,artifactId,revision:record.revision,criterionId:c.id,status:r.status,artifactFingerprint:r.artifactFingerprint,reason:`Qualified owner acceptance: ${manualBehaviors.trim()}${rationale.trim() ? ' · '+rationale.trim():''}`}] : [];
@@ -6464,17 +6470,18 @@ export async function acceptArtifactWithExceptions(jobId: string, artifactId: st
   const producer = artifactReviewReadiness(job,record).producer!;
   // Completion of the reviewed lineage is an owner decision, not model success or verified PASS.
   const lineage = new Set([producer.id,...job.tasks.filter(t => repairRootOf(t) === producer.id).map(t=>t.id)]);
-  patchJob(jobId,j=>({tasks:j.tasks.map(t=>lineage.has(t.id)?{...t,status:'done',finalOutcome:t.id===producer.id?'accepted':t.finalOutcome,note:[t.note,'Owner completed this lineage with verification exceptions.'].filter(Boolean).join(' ')}:t)}));
+  patchJob(jobId,j=>({tasks:j.tasks.map(t=>lineage.has(t.id)||retiredTaskIds.includes(t.id)?{...t,status:'done',finalOutcome:t.id===producer.id?'accepted':retiredTaskIds.includes(t.id)?'abandoned':t.finalOutcome,note:[t.note,'Owner completed this lineage with verification exceptions.'].filter(Boolean).join(' ')}:t)}));
   emitTaskOutcome(jobId,producer.id,'failed',{userAccepted:true,verifier:producer.verification??'skipped',failureClass:'verification',artifactIds:[artifactId]});
   recordOwnerFeedback(jobs.find(j=>j.id===jobId)!,'accept-with-note',`Qualified owner acceptance r${record.revision} / ${record.contentHash}: ${manualBehaviors.trim()} ${rationale.trim()}`);
   emitHubEvent(jobId,'artifact.accepted',{artifactId,revision:record.revision,taskId:producer.id,reason:'qualified owner acceptance · automated evidence unchanged'});
   const current=jobs.find(j=>j.id===jobId)!;
   if(current.tasks.every(t=>t.status==='done')&&jobReviewRecords(current).every(r=>r.acceptance==='accepted')){
-    patchJob(jobId,{status:'done',finishedAt:at,finalReview:undefined,objectiveDisposition:'accepted',closingReviewState:'not-run-owner-accepted'});
+    patchJob(jobId,{status:'done',finishedAt:at,finalReview:undefined,objectiveDisposition:'accepted-with-exceptions',closingReviewState:'not-run-owner-accepted'});
     emitHubEvent(jobId,'scheduler.complete',{reason:'qualified owner acceptance with verification exceptions'});
   }
   settleTaskAttention();
   logJob(jobId,{kind:'info',text:`Qualified owner acceptance: ${record.title} r${record.revision} / ${record.contentHash}. Automated checks retain their original statuses.`});
+  await flushJobs();
   return {ok:true,reasons:[]};
   } catch(error) {return {ok:false,reasons:[String(error)]};} finally {await releaseJobLease(lease);}
 }

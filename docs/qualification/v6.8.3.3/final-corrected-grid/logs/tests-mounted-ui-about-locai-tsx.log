@@ -1,0 +1,12 @@
+PASS v680.about.content_and_home_link — production-mount @ actual Home About button and AboutLocai explanatory content
+PASS v680.about.local_preferences_hard_enforcement — production-mount @ mounted policy controls → canonical local store → eligibility projection and admission preview
+PASS v680.retirement.safe_saved_routes — source-static @ global/topbar/Home membership and preserved local adapters/data paths
+PASS v680.about.shared_composition — source-static @ About App utility order, scope tokens and responsive stylesheet (owner aesthetics pending)
+
+mounted-ui: all production assertions passed. $0 — no provider, no network.
+
+── stderr ──
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer

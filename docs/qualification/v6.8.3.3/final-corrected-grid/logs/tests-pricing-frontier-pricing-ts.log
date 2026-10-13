@@ -1,0 +1,5 @@
+PASS v6666.e.grok_boundary — production-behavior @ exactPricing.exactRates / costs.xaiLongPromptMultiplier / api.calculateChatCost
+PASS v6666.e.gpt6_boundary_modes — production-behavior @ exactPricing.exactRates / openai.openaiLongPromptMultiplier
+PASS v6666.e.opus_modes — production-behavior @ exactPricing.exactRates + anthropic.claudeCost(speed)
+
+v6.6.6.6 Gate E — exact frontier pricing boundaries and modes: all production assertions passed. $0 — no provider, no network.

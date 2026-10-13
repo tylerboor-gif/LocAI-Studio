@@ -1,0 +1,8 @@
+PASS v6664.g.repair_loop — production-behavior @ src/utils/hub.ts runJob → queueClosingReviewRepair → rerun
+PASS v6664.g.review_required_not_stopped — production-behavior @ src/utils/hub.ts runJob closing review + deriveJobPhase
+PASS v6664.g.blocked_review — production-behavior @ src/utils/hub.ts runJob closing review blocked
+PASS v6664.g.owner_override — production-behavior @ src/utils/hub.ts overrideClosingReview → settleJobCompletion
+PASS v6664.g.owner_stop_distinct — production-behavior @ src/utils/hub.ts stopJobByOwner vs closing review
+PASS v6664.g.scoped_repair_keeps_approval — production-behavior @ src/utils/hubRepair.ts requestScopedRepair → admitRepairUnderConsent
+
+v6.6.6.4 Gate G — closing review lifecycle: all production assertions passed. $0 — no provider, no network.

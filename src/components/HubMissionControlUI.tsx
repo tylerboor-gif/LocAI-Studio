@@ -5,6 +5,7 @@
 // internally scrollable, explicit Close, Escape to dismiss.
 
 import { useEffect, useRef, useState, type ReactNode, type CSSProperties } from 'react';
+import { observeWorkspaceLayout, workspaceViewport } from '../utils/popoverPlacement';
 import { Overlay } from './Overlay';
 import { useEscape, diagnosticsForChoice, vvLabel, shortToolLabel, type DiagnosticsChoice } from '../utils/hubUiHelpers';
 import type { ChatProject } from '../utils/projectChat';
@@ -26,10 +27,16 @@ export function HubSheet({ title, subtitle, onClose, children, footer, wide, anc
 }) {
   useEscape(onClose);
   const box = useRef<HTMLDivElement>(null);
-  useEffect(() => { box.current?.focus(); }, []);
+  const [bounds,setBounds] = useState<CSSProperties>({});
+  useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null;
+    const place = () => { const shell=document.querySelector('.app-shell'); const view=workspaceViewport(shell); setBounds({right:Math.max(0,window.innerWidth-view.width)}); };
+    place(); const stop=observeWorkspaceLayout(null,place); box.current?.focus();
+    return () => { stop(); if(opener?.isConnected)opener.focus({preventScroll:true}); };
+  }, []);
   return (
     <Overlay>
-    <div className={`hub-sheet-backdrop ${anchor === 'topbar' ? 'anchored' : ''}`} onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
+    <div className={`hub-sheet-backdrop ${anchor === 'topbar' ? 'anchored' : ''}`} style={bounds} onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
       <div ref={box} tabIndex={-1} className={`hub-sheet ${wide ? 'wide' : ''} ${anchor === 'topbar' ? 'drawer' : ''}`} role="dialog" aria-modal="true" aria-label={title}>
         <header className="hub-sheet-head">
           <div><strong>{title}</strong>{subtitle && <div className="hub-fine">{subtitle}</div>}</div>
@@ -136,14 +143,16 @@ export function ArtifactInspector({ job, project, artifactId, tab, onTab, onClos
   onTab: (t: InspectorTab) => void; onClose: () => void; onOpenJob?: (jobId: string) => void;
 }) {
   useEscape(onClose);
+  const inspectorRef = useRef<HTMLElement>(null);
+  useEffect(()=>{const opener=document.activeElement as HTMLElement|null;inspectorRef.current?.focus();return()=>{if(opener?.isConnected)opener.focus({preventScroll:true});};},[]);
   const all = project?projectInteractiveArtifacts(project):jobArtifactRecords(job);
   const r = all.find(x => x.id === artifactId);
   if(artifactId==='execution-revisions') {
     const refs=[...new Map([...executionFiles.filter(f=>f.artifactId).map(f=>({id:f.artifactId!,revision:f.artifactRevision??1,title:f.name})),...(job.artifacts??[]).filter(a=>a.executionRevision).map(a=>({id:a.executionRevision!.artifactId,revision:a.executionRevision!.revision,title:a.title}))].map(ref=>[`${ref.id}:${ref.revision}`,ref])).values()];
-    return <aside className="hub-drawer" role="dialog" aria-label="Artifact inspector"><header className="hub-sheet-head"><strong>Artifact revision lineage</strong><button className="btn btn-ghost" aria-label="Close inspector" onClick={onClose}>×</button></header><div className="hub-sheet-body">{refs.map(ref=><div key={`${ref.id}:${ref.revision}`}><p>{ref.title} · immutable {ref.id}</p><button className="btn btn-ghost" data-download-revision={ref.revision} onClick={()=>void downloadRevisionPackage(()=>executionArtifactPackage(ref.id,ref.revision),ref.title,ref.revision)}>Download revision r{ref.revision}</button></div>)}{!refs.length&&<p>No pinned execution revisions.</p>}</div></aside>;
+    return <aside ref={inspectorRef} tabIndex={-1} className="hub-drawer" role="dialog" aria-label="Artifact inspector"><header className="hub-sheet-head"><strong>Artifact revision lineage</strong><button className="btn btn-ghost hub-sheet-x" aria-label="Close inspector" onClick={onClose}>×</button></header><div className="hub-sheet-body">{refs.map(ref=><div key={`${ref.id}:${ref.revision}`}><p>{ref.title} · immutable {ref.id}</p><button className="btn btn-ghost" data-download-revision={ref.revision} onClick={()=>void downloadRevisionPackage(()=>executionArtifactPackage(ref.id,ref.revision),ref.title,ref.revision)}>Download revision r{ref.revision}</button></div>)}{!refs.length&&<p>No pinned execution revisions.</p>}</div></aside>;
   }
   return (
-    <aside className="hub-drawer" role="dialog" aria-label="Artifact inspector">
+    <aside ref={inspectorRef} tabIndex={-1} className="hub-drawer" role="dialog" aria-label="Artifact inspector">
       <header className="hub-sheet-head">
         <div><div className="hub-kicker">Artifact inspector</div><strong>{r ? `${r.title} · r${r.revision}` : 'Artifact unavailable'}</strong></div>
         <button className="btn btn-ghost hub-sheet-x" onClick={onClose} aria-label="Close inspector">✕</button>

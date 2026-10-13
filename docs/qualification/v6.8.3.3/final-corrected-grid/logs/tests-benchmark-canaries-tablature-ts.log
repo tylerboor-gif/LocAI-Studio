@@ -1,0 +1,3 @@
+PASS v6666.c.tablature_canary — production-behavior @ hub.ts planJob (obligation split) → runJob → proof-listen current file → same-file edit
+
+v6.6.6.6 Gate C — $0 Tablature Benchmark canary: all production assertions passed. $0 — no provider, no network.

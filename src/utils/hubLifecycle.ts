@@ -342,6 +342,26 @@ export function artifactReviewReadiness(job: HubJob, artifact: ArtifactView, opt
   return { ...base, ready, stage: ready ? 'ready' : stage, reasons, canAcceptDespiteWarning: !ready && warningOnly && reasons.length > 0, canAcceptWithExceptions: !ready && terms.every(t => t.ok) };
 }
 
+/** Explicit owner finalization may retire only idle repairs and downstream verification.
+ * Unrelated work, active execution and privileged approvals remain hard blockers. */
+export function ownerExceptionFinalization(job: HubJob, artifact: ArtifactView, running = false) {
+  const producer = job.tasks.find(t => t.id === artifact.taskId)
+    ?? job.tasks.find(t => t.producedArtifactIds?.includes(artifact.id) && !isRepairHelper(t));
+  if (!producer || artifact.acceptance === 'accepted') return { eligible: false, tasks: [] as HubTask[] };
+  const helpers = repairHelpersOf(job, producer.id);
+  const tasks = job.tasks.filter(t => t.status !== 'done' && t.id !== producer.id &&
+    (helpers.includes(t) || (isVerifierTask(job, t) && /v\s*&\s*v|\bqa\b|verif|valid|review|test|quality/i.test(`${t.title} ${job.roles.find(r=>r.id===t.roleId)?.name??''}`) && ancestorIds(job, t.id).includes(producer.id))) &&
+    t.status !== 'doing' && !t.holdpoint && (helpers.includes(t) || (!t.producedArtifactIds?.length && !t.producedFiles?.length)) && (!t.failureClass || t.failureClass === 'verification') &&
+    !(t.checks ?? []).some(c => c.kind === 'script') &&
+    (t.checkResults ?? []).every(c => c.passed || (c.kind === 'acceptance' && !UNSAFE_EXCEPTION.test(c.detail))));
+  const retired = new Set(tasks.map(t => t.id));
+  const projected = { ...job, tasks: job.tasks.map(t => retired.has(t.id) ? { ...t, status: 'done' as const } : t) };
+  const root = projected.tasks.find(t => t.id === producer.id)!;
+  const terms = exceptionEligibilityTerms(projected, artifact, root, repairHelpersOf(projected, root.id), { running });
+  const pending = job.tasks.some(t => t.pendingWrites?.some(w => w.status === 'pending') || t.pendingMemory?.some(m => m.status === 'pending'));
+  return { eligible: !pending && terms.every(t => t.ok), tasks };
+}
+
 /** v6.8.3.3 #2 C-01 — one named guard of the owner verification-exception offer. */
 export interface ExceptionEligibilityTerm { id: string; ok: boolean; label: string }
 const UNSAFE_EXCEPTION = /security|authority|containment|credential|permission|egress|sandbox/i;
@@ -365,6 +385,7 @@ function exceptionEligibilityTerms(job: HubJob, artifact: ArtifactView, producer
       && !UNSAFE_EXCEPTION.test(c.statement + ' ' + c.verification));
   });
   return [
+    { id: 'no-pending-approvals', ok: !job.tasks.some(t => t.pendingWrites?.some(w=>w.status==='pending') || t.pendingMemory?.some(m=>m.status==='pending')), label: 'No privileged write or memory approval is pending' },
     { id: 'not-archived', ok: !job.archivedAt, label: 'Job is not archived' },
     { id: 'job-stopped', ok: job.status === 'stopped', label: `Job is stopped (now: ${job.status})` },
     { id: 'not-running', ok: !opts.running, label: 'No scheduler turn is in flight' },

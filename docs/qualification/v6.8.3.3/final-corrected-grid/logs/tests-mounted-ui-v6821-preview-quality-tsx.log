@@ -1,0 +1,7 @@
+PASS v6821.tai.manual_and_adaptive_have_typed_causes — production-mount+production-behavior @ mounted TaiCompanion manual quality button → real TaiScene callback cause; adaptive slow-frame path uses its own typed cause
+PASS v6821.preview.immutable_canary_and_one_close_states — production-mount+production-behavior @ production ArtifactViewer with actual pinned canary bytes; source document baseline and single host-owned close, loading/error/reload UI
+
+v6.8.2.1 corrective · TAI quality causes and artifact controls; real iframe contrast pending · $0: all production assertions passed. $0 — no provider, no network.
+
+── stderr ──
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer

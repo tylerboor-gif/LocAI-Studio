@@ -1,0 +1,43 @@
+{
+  "lifecycle": {
+    "sameCanvas": true,
+    "restoredFullSize": true,
+    "returnedToMini": true,
+    "providerCalls": 0,
+    "softwareFirstFrameCaptureTimeoutMs": 40000,
+    "blockedExternalAssets": [
+      "fonts.googleapis.com/css2",
+      "grok.com/grok-app-builder/extensions.js"
+    ]
+  },
+  "reducedMotion": {
+    "before": {
+      "frames": 1,
+      "firstFrame": true,
+      "focus": null,
+      "volatility": 0.55,
+      "reducedMotion": true,
+      "fps": 0,
+      "quality": "balanced",
+      "energy": 0.1,
+      "arcs": 0,
+      "pulses": 0,
+      "bloom": true,
+      "nodes": 180
+    },
+    "after": {
+      "frames": 1,
+      "firstFrame": true,
+      "focus": null,
+      "volatility": 0.55,
+      "reducedMotion": true,
+      "fps": 0,
+      "quality": "balanced",
+      "energy": 0.1,
+      "arcs": 0,
+      "pulses": 0,
+      "bloom": true,
+      "nodes": 180
+    }
+  }
+}

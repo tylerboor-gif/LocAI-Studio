@@ -1,0 +1,8 @@
+PASS reissue.a.legacy_manifest_fails_closed — production-behavior @ runtimeAuthority.validateRuntimeManifest / requiredCapabilityErrors
+PASS reissue.a.bridge_requires_model_invoke — production-behavior @ runtimeContract.verifyRuntimeBridge(required)
+PASS reissue.a.standalone_continuity — production-behavior @ buildCrew.resumeContinuityReason(authority)
+PASS reissue.a.hub_legacy_manifest_fails — production-behavior @ hub worker brief (canonical manifest) + runTaskChecks runtime bridge (required capabilities)
+PASS reissue.a.durable_before_risky_and_zero_cost_recovery — production-behavior @ hub.writeOutputCheckpoint (flushJobs) before runTaskChecks; hub.recoverableOutput replay
+PASS reissue.a.standalone_diagnostics — production-behavior @ hubDiagnostics.exportHubDiagnostics ← jobFiles.peekJobFiles + snapshots
+
+v6.6.6.9 reissue — Workstream A (Runtime-II crash seam): all production assertions passed. $0 — no provider, no network.

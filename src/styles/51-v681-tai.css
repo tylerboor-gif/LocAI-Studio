@@ -145,14 +145,12 @@
 
 /* Minimized: a live orb docked in the corner. */
 .tai-dock {
-  position: fixed; right: 22px; bottom: 22px; z-index: 55;
+  position: fixed; right: 32px; bottom: 30px; z-index: 55;
   display: grid; justify-items: center; gap: 8px;
 }
 .tai-dock-orb {
-  width: 132px; height: 132px; border-radius: 50%; overflow: hidden;
-  background: radial-gradient(circle at 50% 45%, #0f1a38 0%, #060a16 70%);
-  border: 1px solid rgba(110, 140, 220, 0.35);
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--bg2) 55%, transparent), 0 14px 40px -12px rgba(30, 60, 160, 0.6);
+  width: 164px; height: 164px; overflow: visible;
+  background: transparent; border: 0; box-shadow: none;
 }
 .tai-dock-orb .tai-hud, .tai-dock-orb .tai-tip { display: none; }
 .tai-dock-actions { display: flex; gap: 6px; opacity: 0; transform: translateY(-4px); transition: opacity 160ms ease, transform 160ms ease; }
@@ -160,7 +158,7 @@
 @media (hover: none) { .tai-dock-actions { opacity: 1; transform: none; } }
 @media (max-width: 640px) {
   .tai-dock { right: 12px; bottom: 12px; }
-  .tai-dock-orb { width: 96px; height: 96px; }
+  .tai-dock-orb { width: 132px; height: 132px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

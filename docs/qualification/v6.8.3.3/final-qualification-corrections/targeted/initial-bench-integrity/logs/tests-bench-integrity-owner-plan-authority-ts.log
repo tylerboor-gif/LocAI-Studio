@@ -1,0 +1,24 @@
+PASS bench.frozen_owner_requirements_not_builder_changelog — production-behavior+artifact @ parseBuildPlanClaims owner acceptance parser → independent completeness → frozen receipt hashes
+PASS bench.historical_v678_owner_checklist_complete — artifact @ Frozen v6.7.8 owner checklist → parser + independent completeness
+PASS bench.current_v679_frozen_plan_complete — artifact @ Frozen v6.7.9 bytes → canonical parser → all 29 required claims
+PASS v6792.frozen_scope_complete — production-behavior+artifact @ exact frozen REV2 bytes → existing strict claim parser; all 21 named corrective claims retain required/evidence semantics
+
+── stderr ──
+FAIL release.master_docs_and_version_artifacts — owner.10.09, owner.10.10, release.build_state_truth: The input did not match the regular expression /frozen|Frozen/. Input:
+
+'# LocAI v6.8.3.3 — build state\n' +
+  '\n' +
+  '**OWNER ACCEPTED · CANDIDATE / BLOCKED · NOT RELEASED.** The owner has accepted v6.8.3.3, including the final mini TAI and Gallery Test Lab Radial preview with future-work notes. The final corrected-source qualification attempt is incomplete as a release gate: 216 files executed, 212 passed, 4 failed, 0 reused/skipped/unknown/not-run. No PR stack integration or release designation occurred.\n' +
+  '\n' +
+  'The exact product-source candidate is `b480ec1c96a3ef895edaaf75c203a42dde0bde08` (commit tree `c0bda9c811bed3dd495f12c696a1f24213461a02`). Its corrected-source run is documented in [the qualification manifest](docs/qualification/v6.8.3.3/final-corrected-grid/qualification-manifest.md) with full suite receipts and logs. The historical 216/216 report remains tied only to `23d2d4cdb7f9a70a0e1d082b0335be0019e0017e`; it is not evidence for `b480ec1`.\n' +
+  '\n' +
+  'At qualification preflight the unintegrated PR stack was: #34 head `f5379c0393c79fcb5cc8131d27927ef516c01f4c` targeting `v6.8.3.2` (`fd2564625ba3a11f3251a206ee701732067812c7`); #40 head `40d23a22798aadb1662644e4fe6cdea892d01570` targeting the #34 head; #42 product-source head `b480ec1c96a3ef895edaaf75c203a42dde0bde08` targeting the #40 head. GitHub API reads returned `Forbidden`; exact branch and pull merge refs were verified over Git. No integration merge was attempted because the qualification gate failed.\n' +
+  '\n' +
+  'The required prechecks passed: `check:version`, `typecheck`, and `build`. The one uncached full grid completed with four assertion failures: two mounted UI failures (`app-root.tsx`, `mission-control-composition.tsx`) and two stale owner-smoke-pending assertions (`owner-plan-authority.ts`, `v6821-claim-traceability.ts`). The runner marked its workspace dirty because an untracked start-time file was placed inside the requested report directory before launch; the exact product commit remained unchanged. This run cannot be represented as a clean-tree qualification.\n' +
+  '\n' +
+  'Owner decisions preserved: Tesseract accepted with its documented verification exceptions and approximately `$0.31` settlement; Global Ledger outcome accepted; Gallery #19 and mini TAI #36 visually accepted. Future work remains open, including Mission Control viewport and inspector review, Gallery production-promotion follow-up, mini TAI visual research, optional local model removal, and other issue-register items. No GitHub issue was closed.\n' +
+  '\n' +
+  'No paid provider call, owner-Mac command, financial-authority change, persistence redesign, Gallery production promotion, or TAI image-drop implementation was made. Canonical pricing and the existing model-census artifact are unchanged.\n'
+
+
+Frozen owner plan qualification authority: 1 production assertion failed.

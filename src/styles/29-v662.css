@@ -211,11 +211,11 @@
 .hub-sheet { width: min(560px, 100%); max-height: min(720px, calc(100vh - 88px)); }
 .hub-sheet.wide { width: min(860px, 100%); }
 .hub-drawer {
-  position: fixed; z-index: 1100; right: 16px; top: 72px; bottom: 16px;
-  width: min(520px, calc(100vw - 32px));
+  position: fixed; z-index: 1100; right: calc(var(--rail-w, 0px) + 16px); top: 72px; bottom: 16px;
+  width: min(520px, calc(100vw - var(--rail-w, 0px) - var(--sidebar-w, 0px) - 32px));
 }
 .hub-sheet-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 14px 16px 8px; }
-.hub-sheet-x { flex: none; }
+.hub-sheet-x { flex: none; order: -1; color: var(--red, #e5484d); }
 .hub-drawer > .hub-tabs { padding: 0 16px; }
 .hub-sheet-body { padding: 8px 16px 16px; overflow-y: auto; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
 .hub-sheet-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 10px 16px 14px; border-top: 1px solid var(--border); }

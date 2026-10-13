@@ -1,0 +1,4 @@
+PASS v6665.a.plan_obligations — production-behavior @ src/utils/hub.ts planJob → separateAnalysisObligations → routing → designation
+PASS v6665.a.run_pipeline — production-behavior @ src/utils/hub.ts runJob specialist → writer → proof-listen → same-file correction
+
+v6.6.6.5 Gate A — tablature analysis vs deliverable obligations: all production assertions passed. $0 — no provider, no network.
