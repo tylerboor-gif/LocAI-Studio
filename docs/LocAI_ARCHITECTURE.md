@@ -1,3 +1,9 @@
+# LocAI v6.8.3.4 — current candidate
+
+**CANDIDATE / BLOCKED · NOT RELEASED.** Existing canonical exact pricing, broker/receipts and persistence stay authoritative. Haiku/Lite data qualify existing senders; TAI local preferences snapshot into explicit starts and reducer facts feed the same renderer; Gallery uses the shared radial and existing archive/handlers with additive displayTimestamp; Hub parent state owns competing task/artifact transients. No Governor or financial-authority redesign.
+
+## Preserved historical documentation
+
 # LocAI architecture — v6.8.3
 
 ## v6.8.3.3 candidate

@@ -1,0 +1,76 @@
+{
+ "runner": "tqe-1",
+ "startedAt": "2026-10-13T12:23:21.566Z",
+ "commit": "852d85e36f8db7b6f03bae98c41d6d8cc16f8cd7",
+ "dirty": false,
+ "treeHash": "59a6e5bb8789c3bc97df90b7ed1bce5651dbddf3a250bf361ab26fefdcbfcf8c",
+ "env": {
+  "node": "v24.19.0",
+  "platform": "linux",
+  "arch": "x64",
+  "esbuild": "0.28.2",
+  "runner": "tqe-1",
+  "vars": [
+   "LANG=C.UTF-8",
+   "LC_ALL=C.UTF-8"
+  ]
+ },
+ "argv": [
+  "canonical-registry",
+  "frontier-contracts",
+  "sonnet-5-5-contract",
+  "model-census",
+  "supported-catalog-reconciliation",
+  "lifecycle-registry",
+  "discovery-qualification",
+  "--no-cache",
+  "--report-dir",
+  "/tmp/locai-v634-gate-e-intake-crosscheck"
+ ],
+ "mode": {
+  "impacted": false,
+  "since": null,
+  "reusePasses": false,
+  "compileCache": false,
+  "analyzeOnly": false,
+  "noCache": true,
+  "timeoutMs": 0
+ },
+ "knownNondeterministic": [
+  {
+   "file": "tests/hub-execution/502-complete-job.tsx",
+   "issue": "HX-502 — root cause found 2026-10-11 (fixed 50 ms sleep raced a delayed successful model reply); replaced by a bounded condition wait. OPEN until the final full grid confirms; never reused until then."
+  }
+ ],
+ "wallMs": 1740,
+ "finishedAt": "2026-10-13T12:23:23.596Z",
+ "complete": true,
+ "counts": {
+  "EXECUTED": 7,
+  "PASSED": 6,
+  "REUSED": 0,
+  "SKIPPED": 0,
+  "FAILED": 1,
+  "UNKNOWN": 0,
+  "NOT_RUN": 0,
+  "ANALYZED": 0
+ },
+ "unqualified": [],
+ "totals": {
+  "compileMs": 882,
+  "runMs": 838,
+  "totalMs": 1724
+ },
+ "environment": {
+  "at": "2026-10-13T12:23:21.821Z",
+  "node": "v24.19.0",
+  "execPath": "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+  "nestedNode": "ok",
+  "freeDiskMb": 30086,
+  "freeMemMb": 28843
+ },
+ "stopReason": null,
+ "failureClasses": {
+  "assertion": 1
+ }
+}

@@ -30,8 +30,9 @@ proves({ claim: 'models.frontier_exact', id: 'v6665.b.roster_and_provenance', ev
     assert.equal(c.input.audio.value, 'unsupported', 'exact modalities, not family guesses');
     assert.ok(c.limits.contextWindow, 'context is exact');
   }
-  // the four 9/23 contracts + Claude Sonnet 5.5 (v6.7, tests/exact-models/sonnet-5-5-contract.ts)
-  assert.equal(EXACT_MODEL_CONTRACTS.length, 6);
+  // Preserve the six incumbents; v6.8.3.4 explicitly adds the independently reviewed Haiku 5.5 exact contract.
+  assert.equal(EXACT_MODEL_CONTRACTS.length, 7);
+  assert.ok(EXACT_MODEL_CONTRACTS.some(c=>c.provider==='anthropic'&&c.model==='claude-haiku-5-5'));
 });
 
 proves({ claim: 'models.frontier_exact', id: 'v6665.b.opus_5_5', evidence: 'production-behavior', sourceRef: 'src/utils/modelCapabilities.ts opus-5-5 + anthropic.ts' }, () => {

@@ -1,3 +1,7 @@
+# v6.8.3.4 Gate E freeze
+
+Gate A–D complete with targeted/browser evidence. Version/package/lock, suite manifest and current release docs are 6.8.3.4. Execute only relevant preflight checks, then ONE full uncached grid from the frozen clean checkout with all reports/timestamps outside it. Full failure means STOP, preserve evidence, no fixes/retry/merge. Owner Mac and provider-live remain pending; candidate remains blocked, no release/tag. Previous v6.8.3.3 216/216 receipt is preserved and not reused.
+
 # Gate D checkpoint
 
 Source `258ee401d093417c928389679710f225bc629b80`: four clean targeted files/build pass, reproduced overlapping inspectors then fixed exclusive parent state and focus handoff. Browser before/after and pinned/unpinned/narrow checks preserved. Continue Gate E source/version/docs freeze then one complete uncached v6.8.3.4 grid, external reports only. Full-grid failure must STOP, no retry or fix.

@@ -1,3 +1,9 @@
+# LocAI v6.8.3.4 — current candidate
+
+**CANDIDATE / BLOCKED · NOT RELEASED.** Current candidate: read `V6_8_3_4_CHANGELOG.md`, `V6_8_3_4_ISSUE_STATUS.md`, `V6_8_3_4_OWNER_SMOKE.md` and `qualification/v6.8.3.4/`. Resume the existing feature branch; preserve integrated v6.8.3.3 and its qualification. No merge/RELEASE before required acceptance.
+
+## Preserved historical documentation
+
 # LocAI v6.8.3.3 — current candidate
 
 Start with `../BUILD_STATE.md`, `V6_8_3_3_CHANGELOG.md`, `V6_8_3_3_ISSUE_STATUS.md` and `V6_8_3_3_OWNER_SMOKE.md`. Gate evidence is in `qualification/v6.8.3.3/` (gate-a … gate-f, harness, final-report). Delivery is GitHub-native: one pull request from the builder branch into `v6.8.3.2`; no merge, no release. Disposition is CANDIDATE / BLOCKED; owner visual, owner-live (retained Tesseract) and Gallery radial acceptance remain pending. No paid provider call was made.

@@ -1,0 +1,59 @@
+
+══ suite hub-execution — Hub execution / scheduler truth (0 files) ══
+
+══ suite planner-routing — Planner / capability routing (0 files) ══
+
+══ suite provider-wire — Provider wire contracts (0 files) ══
+
+══ suite model-discovery — Model discovery / lifecycle (0 files) ══
+
+══ suite exact-models — Exact-model contracts (2 files) ══
+
+━━ tests/exact-models/frontier-contracts.ts ━━
+  PASS    tests/exact-models/frontier-contracts.ts · compile 137 ms · run 86 ms
+
+━━ tests/exact-models/model-census.ts ━━
+  PASS    tests/exact-models/model-census.ts · compile 115 ms · run 118 ms
+
+══ suite pricing — Pricing / cost settlement (1 file) ══
+
+━━ tests/pricing/canonical-registry.ts ━━
+  PASS    tests/pricing/canonical-registry.ts · compile 104 ms · run 99 ms
+
+══ suite ui-honesty — UI / Button Honesty (0 files) ══
+
+══ suite surface-parity — Surface parity / capability matrix (0 files) ══
+
+══ suite storage-integrity — Storage / path / persistence integrity (0 files) ══
+
+══ suite artifact-contracts — Artifact / file contracts (0 files) ══
+
+══ suite recovery-review — Recovery / review / lifecycle semantics (0 files) ══
+
+══ suite artifact-runtime — Artifact Runtime (0 files) ══
+
+══ suite work-queue — Work Queue lifecycle (0 files) ══
+
+══ suite mounted-ui — Mounted UI behavior (1 file) ══
+
+━━ tests/mounted-ui/app-root.tsx ━━
+  PASS    tests/mounted-ui/app-root.tsx · compile 667 ms · run 12393 ms
+
+══ suite benchmark-canaries — Benchmark canaries (0 files) ══
+
+══ suite live-session — TAI live session / voice / local Governor (0 files) ══
+
+══ suite bench-integrity — Bench integrity (2 files) ══
+
+━━ tests/bench-integrity/owner-plan-authority.ts ━━
+  PASS    tests/bench-integrity/owner-plan-authority.ts · compile 38 ms · run 96 ms
+
+━━ tests/bench-integrity/v6821-claim-traceability.ts ━━
+  PASS    tests/bench-integrity/v6821-claim-traceability.ts · compile 33 ms · run 122 ms
+
+Environment: nested Node ok · free disk 30086 MB · free memory 28835 MB
+
+EXECUTED 6 (PASS 6) · REUSED 0 · SKIPPED (not claimed) 0 · FAILED 0 · UNKNOWN 0 · NOT RUN 0 · wall 14 s
+
+Bench suites: all 6 files in 17 suites passed.
+Report: /tmp/locai-v634-gate-e-targeted-preflight-second/summary.json

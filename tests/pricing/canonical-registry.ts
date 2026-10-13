@@ -1,9 +1,10 @@
+import {qualificationArtifactPath} from '../support/qualificationArtifactPath';
 // v6.6.6.8 PP-01/02/03 — one canonical exact-pricing registry, consumed by
 // every surface; no known exact rate reads Unknown; family ≠ exact; coverage
 // counts equal resolvable rows; a deterministic missing-price report.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
-import { writeFileSync, mkdirSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import { exactPriceRecords, exactPriceRecord, missingPriceReport,ingestProviderApiPricing,providerApiPrice } from '../../src/utils/pricingRegistry';
 import { exactTextPrice, exactCreativePrice } from '../../src/utils/exactPricing';
 import { kimiBatchPrice, kimiToolCharge } from '../../src/utils/kimi';
@@ -95,8 +96,7 @@ proves({ claim: 'pricing.missing_report', id: 'v6668.pp.missing_price_report', e
   for (const m of missing) assert.equal(exactPriceRecord(m.provider, m.model), undefined, `${m.model} is reported missing only if no exact record exists`);
   console.log(`  genuine gaps: ${missing.filter(m => m.category === 'missing').length} · rolling aliases (Unknown by design): ${missing.filter(m => m.category === 'rolling-alias-by-design').length}`);
   assert.ok(missing.every(m => m.reason.length > 20));
-  mkdirSync('docs/qualification', { recursive: true });
-  writeFileSync('docs/qualification/pricing-coverage.json', JSON.stringify({ generatedBy: 'tests/pricing/canonical-registry.ts', registryRecords: exactPriceRecords().length, missing }, null, 2) + '\n');
+  writeFileSync(qualificationArtifactPath('pricing-coverage.json'), JSON.stringify({ generatedBy: 'tests/pricing/canonical-registry.ts', registryRecords: exactPriceRecords().length, missing }, null, 2) + '\n');
   console.log(`  missing-price report: ${missing.length} ids → docs/qualification/pricing-coverage.json`);
 });
 

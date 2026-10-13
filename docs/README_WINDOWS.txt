@@ -1,3 +1,5 @@
+LocAI v6.8.3.4 candidate: browser workflows and existing Windows launcher remain unchanged. Provider-live and owner visual acceptance are separate; see V6_8_3_4_OWNER_SMOKE.md. No local machine/data changes were made by this cloud build.
+
 LocAI Studio — running on Windows
 =================================
 

@@ -1,3 +1,4 @@
+import {qualificationArtifactPath} from '../support/qualificationArtifactPath';
 // v6.6.6.4 Gate D — FULL HUB MODEL CENSUS over the canonical contract.
 // Walks every model LocAI can present as Hub-selectable from source-controlled
 // tables (staticHubRoster), seeds profiles through the SAME assembly App uses,
@@ -5,7 +6,7 @@
 // contradictions. Writes the census as a JSON artifact. $0 — no provider.
 import '../support/fixtures';
 import { strict as assert } from 'node:assert';
-import { writeFileSync, mkdirSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import { provesStatic } from '../support/evidence';
 import { staticHubRoster, modelRoster, registerLiveModels, MODEL_CATALOG_SOURCES, type RosterEntry } from '../../src/utils/hubRoster';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -168,8 +169,7 @@ proves({ claim: 'model.census_complete', id: 'v6664.d.census_artifact', evidence
     unprofiled: rows.filter(r => !r.profiled).map(r => r.model),
     contradictions: rows.flatMap(r => r.contradictions.map(x => `${r.model}: ${x}`)),
   };
-  mkdirSync('docs/qualification', { recursive: true });
-  writeFileSync('docs/qualification/model-census.json', JSON.stringify({ generatedBy: 'tests/exact-models/model-census.ts', grows: 'Register new catalogs in src/utils/hubRoster.ts MODEL_CATALOG_SOURCES; planned models in PLANNED_MODELS; live ids via registerLiveModels.', summary, rows }, null, 2));
+  writeFileSync(qualificationArtifactPath('model-census.json'), JSON.stringify({ generatedBy: 'tests/exact-models/model-census.ts', grows: 'Register new catalogs in src/utils/hubRoster.ts MODEL_CATALOG_SOURCES; planned models in PLANNED_MODELS; live ids via registerLiveModels.', summary, rows }, null, 2));
   console.log(`CENSUS ${rows.length} models (${summary.hubSelectable} Hub-selectable) · kinds ${JSON.stringify(summary.byKind)} · surfaces ${JSON.stringify(summary.bySurface)} · ${summary.contradictions.length} contradictions`);
   assert.equal(summary.contradictions.length, 0, summary.contradictions.join('; '));
 });

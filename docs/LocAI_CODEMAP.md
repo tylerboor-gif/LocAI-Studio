@@ -1,3 +1,9 @@
+# LocAI v6.8.3.4 — current candidate
+
+**CANDIDATE / BLOCKED · NOT RELEASED.** Exact intake: `data/exactModelContracts.ts`, `data/xaiVideoContracts.ts`, canonical pricing/profiles, `utils/anthropic.ts` and `api.ts`. TAI: `utils/tai/behaviorContract.ts`, `behaviorPrefs.ts`, session controller/protocol and `components/tai`. Gallery: `pages/Gallery.tsx`, shared `RadialSendTo.tsx`, `galleryIndex.ts` and App existing destination seams. Hub: `HubWorkspace.tsx`, `HubMissionControlUI.tsx`. Permanent new regressions are listed in the 6.8.3.4 suite manifest.
+
+## Preserved historical documentation
+
 # LocAI code map — v6.8.3
 
 ## v6.8.3.3 map
