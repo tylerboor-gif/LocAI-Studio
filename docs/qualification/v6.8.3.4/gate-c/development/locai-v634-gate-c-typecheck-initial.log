@@ -1,0 +1,18 @@
+
+> locai-studio@6.8.3.3 typecheck
+> tsc -b --pretty false
+
+src/App.tsx(4965,92): error TS7006: Parameter 'prev' implicitly has an 'any' type.
+src/App.tsx(4965,92): error TS2345: Argument of type '(prev: any) => string' is not assignable to parameter of type 'string'.
+src/App.tsx(4966,114): error TS7006: Parameter 'prev' implicitly has an 'any' type.
+src/App.tsx(4966,114): error TS2345: Argument of type '(prev: any) => string' is not assignable to parameter of type 'string'.
+src/App.tsx(4967,108): error TS7006: Parameter 'prev' implicitly has an 'any' type.
+src/App.tsx(4967,108): error TS2345: Argument of type '(prev: any) => string' is not assignable to parameter of type 'string'.
+src/App.tsx(4968,71): error TS7006: Parameter 'prev' implicitly has an 'any' type.
+src/App.tsx(4968,71): error TS2345: Argument of type '(prev: any) => string' is not assignable to parameter of type 'string'.
+src/pages/Gallery.tsx(1,101): error TS6133: 'RadialDestination' is declared but its value is never read.
+npm notice
+npm notice New major version of npm available! 11.9.0 -> 12.2.0
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.0
+npm notice To update run: npm install -g npm@12.2.0
+npm notice

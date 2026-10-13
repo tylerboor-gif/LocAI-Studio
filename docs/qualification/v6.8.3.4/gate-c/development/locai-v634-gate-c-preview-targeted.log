@@ -1,0 +1,12 @@
+
+══ suite mounted-ui — Mounted UI behavior (1 file) ══
+
+━━ tests/mounted-ui/gallery-radial-preview.tsx ━━
+  PASS    tests/mounted-ui/gallery-radial-preview.tsx · compile 164 ms · run 313 ms
+
+Environment: nested Node ok · free disk 30090 MB · free memory 28857 MB
+
+EXECUTED 1 (PASS 1) · REUSED 0 · SKIPPED (not claimed) 0 · FAILED 0 · UNKNOWN 0 · NOT RUN 0 · wall 0 s
+
+Bench suites: all 1 files in 1 suites passed.
+Report: /tmp/locai-v634-gate-c-preview-targeted/summary.json

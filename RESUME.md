@@ -1,3 +1,7 @@
+# Gate C recovered checkpoint
+
+Continue from `6e175e57835ea3922d46901c49d1452674f8396b` on the existing feature branch. Gate C three clean targeted files and build pass, real Gallery browser evidence preserved. Do not restart or rerun prior gates/full v6.8.3.3 qualification. Gate D remains, then Gate E freeze/one full v6.8.3.4 grid.
+
 # Gate B checkpoint
 
 Source `0556d34ddcbd73a4accbcc74e196a5f1c97a25b2`: six clean-source targeted files and build pass; browser replay archived in `docs/qualification/v6.8.3.4/gate-b/`. Continue Gate C. No hardware/provider-live acceptance is claimed. Gate A additional Composer route guard `d6cf6c5` passed its one affected surface test; these development changes are not a full grid.
