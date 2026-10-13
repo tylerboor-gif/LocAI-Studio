@@ -60,6 +60,8 @@ export interface HistoryEntry {
   count?: number;
   model?: string;
   timestamp: number;
+  /** Gallery organization override; original generation timestamp stays immutable. */
+  displayTimestamp?: number;
   /* ⚠️ v5.1.7.3 — OPTIONAL, because the archive does not guarantee it.
    * It was declared required while records written before the field existed
    * simply lack it, so every reader was compiled against a promise the spine

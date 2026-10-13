@@ -53,7 +53,7 @@ export function GalleryRadialPreview({ context }: { context?: RadialContext }) {
       <p className="grp-banner" role="note"><strong>PREVIEW · NOT PROMOTED</strong> — how a Gallery entry would look with the Send-To button array replaced by the approved radial. The production Gallery is unchanged. {entry.fixture ? `FIXTURE image: ${sourceStatus==='empty'?'Gallery is empty':sourceStatus==='unreadable'?'Gallery image data could not be read or decoded':'no supported image source is available'}.` : 'Real Gallery entry, read-only.'}</p>
       <RadialSendTo context={context} destinations={radialDestinationsWithVisionChat} host={{
         source: entry.source,
-        center: <span role="img" aria-label="Send image to a destination" className="grp-routing-glyph">➚</span>,
+        center: <span role="img" aria-label="Send image to a destination" className="grp-routing-glyph">◎</span>,
         boundary: 'Preview only — nothing is written to your Gallery or a conversation, nothing opens, nothing is uploaded, generated or sent.',
         card: ({ children }) => (
           <article className="grp-entry" data-gallery-entry-preview>

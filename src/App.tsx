@@ -215,7 +215,7 @@ import {
   readDestinationMemory, writeDestinationMemory, rememberVisit,
   resolveDestinationTarget, resolveProviderTarget, resolveDestinationProviders, isScopedDestination,
 } from './utils/destinationMemory';
-import { radialDestinations } from './components/RadialSendTo';
+import { radialDestinations, radialDestinationsWithVisionChat } from './components/RadialSendTo';
 import { providerForPage, providerSurfacesFor } from './utils/providerSurfaces';
 import { StudioRailHost, StudioPageHeader } from './components/StudioRail';
 import { TipsSlotProvider } from './components/TipsSlot';
@@ -4955,7 +4955,20 @@ export default function App() {
           entryNote={(id) => notes[entryScope(id)]?.text ?? ''}
           onEntryNote={(id, text) => patchNote(entryScope(id), { text })}
           initialShowBackup={wantBackupPanel} onUsePrompt={handleGalleryUsePrompt} loadFull={loadFull} onImport={triggerImportHistory} refreshKey={archiveVersion * 100000 + history.length} onSendToI2I={handleSendToI2I} onSendToI2V={handleSendToI2V} onSendToMulti={handleSendToMulti}
-          onSendToR2V={handleSendToR2V} onSendToCapture={handleSendToCapture} onRedo={handleRedo} onRedoGpt={handleRedoGpt} onSendToComfyI2I={handleSendToComfyI2I} onAttachToChat={attachToChat} onSendToComfyInpaint={handleSendToComfyInpaint} projects={projects.map(pr => ({ id: pr.id, name: pr.name, pinnedGenerations: pr.pinnedGenerations }))} onToggleProjectPin={togglePinGeneration} openaiKey={openaiKey} history={history} onRestoreState={handleRestoreState} onOpenSettings={handleOpenSettings}
+          onSendToR2V={handleSendToR2V} onSendToCapture={handleSendToCapture} onRedo={handleRedo} onRedoGpt={handleRedoGpt} onSendToComfyI2I={handleSendToComfyI2I} radialContext={radialContext} onPrepareRadialDraft={entry=>setInjectedPrompt(entry.prompt)}
+          onAttachToChat={(uri,provider,draft)=>{
+            if(draft){
+              const canonical=provider==='gpt'?'openai':provider;
+              const route=radialDestinationsWithVisionChat(radialContext).find(p=>p.id===canonical)?.items.find(d=>d.page===`chat:${canonical}`);
+              if(!route?.eligible||!route.models?.includes(draft.model))throw new Error('Image-input model is no longer eligible.');
+              const sourceText=`Gallery source ${draft.sourceId}\n${draft.prompt}${draft.settings?`\nOriginal generation settings (source context):\n${draft.settings}`:''}`;
+              if(provider==='gpt'){patchGptChatConfig({model:draft.model});setGptChatInput(gptChatInput?`${gptChatInput}\n\n${sourceText}`:sourceText);}
+              else if(provider==='gemini'){setGeminiChatConfig(c=>({...c,model:draft.model}));setGeminiChatInput(geminiChatInput?`${geminiChatInput}\n\n${sourceText}`:sourceText);}
+              else if(provider==='kimi'){setKimiChatConfig(c=>({...c,model:draft.model}));setKimiChatInput(kimiChatInput?`${kimiChatInput}\n\n${sourceText}`:sourceText);}
+              else {patchChatConfig({model:draft.model});setChatInput(chatInput?`${chatInput}\n\n${sourceText}`:sourceText);}
+            }
+            attachToChat(uri,provider);
+          }} onSendToComfyInpaint={handleSendToComfyInpaint} projects={projects.map(pr => ({ id: pr.id, name: pr.name, pinnedGenerations: pr.pinnedGenerations }))} onToggleProjectPin={togglePinGeneration} openaiKey={openaiKey} history={history} onRestoreState={handleRestoreState} onOpenSettings={handleOpenSettings}
           onSendToGptEdit={handleSendToGptEdit} onSendToGeminiEdit={handleSendToGeminiEdit}
           onSendToForgeI2I={handleSendToForgeI2I} onSendToForgeInpaint={handleSendToForgeInpaint}
           onSendToVeo={handleSendToVeo}

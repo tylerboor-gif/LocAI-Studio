@@ -201,14 +201,14 @@ export function radialLayout(o: { width: number; height: number; providers: numb
 const posVars = (p: RadialPoint) => ({ '--rx': `${p.x.toFixed(1)}px`, '--ry': `${p.y.toFixed(1)}px` });
 
 export interface RehearsalReceipt { attachmentDraft?: {uri:string;model:string}; models?: string[]; provider: string; route: string; routeLabel: string; source: { name: string; origin: 'local-file' | 'gallery'; galleryId?: string; bytes: number; type: string }; slot?: string; slotId?: string; handler: string; prefill: boolean; reason: string; at: number }
-type Source = { uri: string; name: string; origin: 'local-file' | 'gallery'; galleryId?: string; bytes: number; type: string };
+type Source = { uri: string; name: string; origin: 'local-file' | 'gallery'; galleryId?: string; bytes: number; type: string; metadata?:{prompt:string;settings?:string;model?:string;timestamp:number} };
 
 /* v6.8.2.1 §gallery_rehearsal_source — a TEMPORARY Gallery-style card in Test Lab. Nothing is written to the real Gallery or
    Collections, nothing navigates to live Generate, nothing is sent: the outcome is a rehearsal receipt + truthful TAI events. */
 export type RadialSource = Source;
 /** v6.8.3.3 #19 — optional host integration for the Gallery entry PREVIEW: a bound read-only source, the host's own card
  *  (which renders the single Send To control), a destination builder and the boundary line. Defaults = Test Lab rehearsal. */
-export interface RadialHost { center?: React.ReactNode; source: Source; card: (a: { open: boolean; toggle: () => void; triggerRef: (el: HTMLButtonElement | null) => void; children: React.ReactNode }) => React.ReactNode; boundary: string }
+export interface RadialHost { center?: React.ReactNode; source: Source; card: (a: { open: boolean; toggle: () => void; triggerRef: (el: HTMLButtonElement | null) => void; children: React.ReactNode }) => React.ReactNode; boundary: string; /** Production host opens only an explicitly confirmed unsent draft. */ onOpenDraft?: (receipt:RehearsalReceipt)=>void|Promise<void> }
 export function RadialSendTo({ context = { catalogs: {}, connections: [] }, now, destinations = radialDestinations, host }: { context?: RadialContext; now?: number; destinations?: (context: RadialContext, now?: number) => RadialProvider[]; host?: RadialHost }) {
   const [source, setSource] = useState<Source | null>(host?.source ?? null), [error, setError] = useState(''), [drag, setDrag] = useState(false), [busy, setBusy] = useState(false);
   const [layout, setLayout] = useState<'auto' | 'list' | 'radial'>('auto'), [reduced, setReduced] = useState(false), [menuOpen, setMenuOpen] = useState(!!host);
@@ -249,7 +249,7 @@ export function RadialSendTo({ context = { catalogs: {}, connections: [] }, now,
     const r: RehearsalReceipt = { provider: p.name, route: d.page, routeLabel: d.label, source: { name: source.name, origin: source.origin, galleryId: source.galleryId, bytes: source.bytes, type: source.type }, slot: slot?.label, slotId: slot?.id, handler: destinationHandler(d.page, slot?.id), prefill: d.prefill, reason: d.reason, models: d.models, attachmentDraft: /^chat:/.test(d.page) && d.models?.length ? {uri:source.uri,model:d.models[0]} : undefined, at: Date.now() };
     setReceipt(r); setError(''); emitTestLabEvent({ type: 'radial.simulated-transfer', provider: p.id, route: d.page, slot: slot?.id, prefill: d.prefill }); };
   const onKey = (e: React.KeyboardEvent) => { const k = e.key;
-    if (k === 'Escape' || k === 'Backspace') { e.preventDefault(); if (state.level === 'providers' && state.active < 0 && !host) setMenuOpen(false); dispatch({ type: 'back' }); return; }
+    if (k === 'Escape' || k === 'Backspace') { e.preventDefault(); if (state.level === 'providers' && state.active < 0) setMenuOpen(false); dispatch({ type: 'back' }); return; }
     if (['ArrowRight', 'ArrowDown'].includes(k)) { e.preventDefault(); dispatch({ type: 'next' }); return; }
     if (['ArrowLeft', 'ArrowUp'].includes(k)) { e.preventDefault(); dispatch({ type: 'prev' }); return; }
     if (k === 'Enter' || k === ' ') { e.preventDefault();
@@ -334,8 +334,10 @@ export function RadialSendTo({ context = { catalogs: {}, connections: [] }, now,
       {source && menuOpen && <p className="hub-fine">{state.level === 'slots' ? 'Choose where the image goes · Escape goes back.' : state.level === 'destinations' ? 'Arrow keys move · Enter chooses · Escape goes back.' : 'Hover or arrow to a provider to see its Generate destinations.'} Hover never selects or sends.</p>}
       {receipt && (
         <section className="radial-receipt" role="status" aria-label="Rehearsal receipt" data-rehearsal-receipt>
-          <strong>Rehearsal receipt · nothing sent</strong>
+          <strong>{host?.onOpenDraft ? 'Unsent routing draft · nothing sent' : 'Rehearsal receipt · nothing sent'}</strong>
+          {source?.metadata && <details><summary>Original source context</summary><p>{source.metadata.prompt}</p><p>{source.metadata.model} · {new Date(source.metadata.timestamp).toLocaleString()}</p><pre style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{source.metadata.settings}</pre></details>}
           {receipt.attachmentDraft && <figure data-attachment-draft><img src={receipt.attachmentDraft.uri} alt={receipt.source.name} style={{maxWidth:120,maxHeight:100}}/><figcaption>Image attachment draft · not saved or sent</figcaption><label>Image-capable model<select value={receipt.attachmentDraft.model} onChange={e=>{if(receipt.models?.includes(e.target.value))setReceipt({...receipt,attachmentDraft:{...receipt.attachmentDraft!,model:e.target.value}});}}>{receipt.models?.map(m=><option key={m}>{m}</option>)}</select></label></figure>}
+          {host?.onOpenDraft && <button type="button" className="locai-pill" disabled={busy} onClick={async()=>{setBusy(true);setError('');try{await host.onOpenDraft!(receipt);}catch(e){setError(e instanceof Error?e.message:String(e));}finally{setBusy(false);}}}>Open unsent draft</button>}
           <dl><dt>Provider</dt><dd>{receipt.provider}</dd><dt>Route</dt><dd>{receipt.routeLabel} ({receipt.route})</dd><dt>Source</dt><dd>{receipt.source.name} · {receipt.source.origin}{receipt.source.galleryId ? ` ${receipt.source.galleryId}` : ''}</dd>
             {receipt.slot && <><dt>Placement</dt><dd>{receipt.slot}</dd></>}<dt>Destination surface</dt><dd>{/^chat:/.test(receipt.route) ? 'Interact chat · image input (draft only)' : 'Generate'}</dd>{receipt.models?.length ? <><dt>Eligible models</dt><dd>{receipt.models.join(', ')}</dd></> : null}<dt>Real handler</dt><dd><code>{receipt.handler}</code></dd><dt>Prefill</dt><dd>{receipt.prefill ? 'Possible' : 'Not possible'} — {receipt.reason}</dd><dt>Egress · charge</dt><dd data-receipt-egress>None · $0 — nothing was sent, uploaded, generated or written</dd></dl>
         </section>

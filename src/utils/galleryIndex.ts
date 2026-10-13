@@ -22,10 +22,16 @@ export interface IndexRecord {
   model?: string;
   provider?: string;
   timestamp: number;
+  displayTimestamp?: number;
   collections?: string[];
   starred?: boolean;
   gridId?: string;
   [k: string]: unknown;
+}
+
+/** Additive display override; never changes source generation/request provenance. */
+export function galleryDisplayTimestamp(r:{timestamp:number;displayTimestamp?:number}):number {
+ return typeof r.displayTimestamp==='number'&&Number.isFinite(r.displayTimestamp)&&r.displayTimestamp>1e12?r.displayTimestamp:r.timestamp;
 }
 
 export interface GalleryFilters {
@@ -104,8 +110,8 @@ export function applyFilters(all: IndexRecord[], f: GalleryFilters): IndexRecord
     if (f.gridId) return (a.timestamp ?? 0) - (b.timestamp ?? 0);
     if (f.semanticOrder) return (f.semanticOrder.get(b.id) ?? 0) - (f.semanticOrder.get(a.id) ?? 0);
     return f.sortDir === 'newest'
-      ? (b.timestamp ?? 0) - (a.timestamp ?? 0)
-      : (a.timestamp ?? 0) - (b.timestamp ?? 0);
+      ? (galleryDisplayTimestamp(b) ?? 0) - (galleryDisplayTimestamp(a) ?? 0)
+      : (galleryDisplayTimestamp(a) ?? 0) - (galleryDisplayTimestamp(b) ?? 0);
   });
   return out;
 }
@@ -128,7 +134,7 @@ export function facetCounts(all: IndexRecord[], f: GalleryFilters): FacetCounts 
     if (matches(r, f, 'mode')) bump(c.mode, r.mode);
     if (matches(r, f, 'provider')) bump(c.provider, r.provider ?? 'xai');
     if (matches(r, f, 'collection')) for (const id of r.collections ?? []) bump(c.collection, id);
-    if (matches(r, f, 'starredOnly')) { bump(c.month, monthKey(dayKey(r.timestamp))); if (r.starred) c.starred++; }
+    if (matches(r, f, 'starredOnly')) { bump(c.month, monthKey(dayKey(galleryDisplayTimestamp(r)))); if (r.starred) c.starred++; }
   }
   return c;
 }
@@ -191,9 +197,9 @@ export function buildRowModel(list: IndexRecord[], o: LayoutOpts): RowModel {
 
   let y = 0, i = 0;
   while (i < list.length) {
-    const key = dayKey(list[i].timestamp);
+    const key = dayKey(galleryDisplayTimestamp(list[i]));
     let j = i;
-    while (j < list.length && dayKey(list[j].timestamp) === key) j++;
+    while (j < list.length && dayKey(galleryDisplayTimestamp(list[j])) === key) j++;
     const count = j - i;
 
     if (rows.length) y += sectionGap;

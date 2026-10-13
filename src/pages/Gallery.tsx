@@ -1,3 +1,4 @@
+import {RadialSendTo,radialDestinationsWithVisionChat,type RadialContext,type RehearsalReceipt} from '../components/RadialSendTo';
 import React, { useState, useEffect, useCallback, useRef, Component } from 'react';
 import { useArchiveThumb } from '../utils/archiveThumb';
 import { createPortal } from 'react-dom';
@@ -7,7 +8,7 @@ import { toggleFavorite, setStarred, listStarredIds, FAVORITES_COLL_ID } from '.
 import { MediaLightbox } from '../components/MediaLightbox';
 import { GalleryMaintenance } from './MatchThumbnail';
 import {
-  buildRowModel, visibleRange, dayAtOffset, spineModel, offsetForId, offsetForDay,
+  galleryDisplayTimestamp, buildRowModel, visibleRange, dayAtOffset, spineModel, offsetForId, offsetForDay,
   facetCounts, dayLabel as dayLabelOf, monthLabel,
   type IndexRecord, type GalleryFilters,
 } from '../utils/galleryIndex';
@@ -47,6 +48,7 @@ interface ArchiveRecord {
   duration?: number;
   resolution?: string;
   timestamp: number;
+  displayTimestamp?:number;
   estimatedCost?: number;
   inputCount?: number;
   provider?: string;
@@ -350,7 +352,9 @@ interface Props {
   /** v4.6 — attach this image to a provider's Chat composer and go there.
    *  Videos are excluded: no chat tab in the app accepts one as an attachment,
    *  and offering a button that silently does nothing is worse than its absence. */
-  onAttachToChat?: (dataUri: string, provider: 'xai' | 'gpt' | 'gemini' | 'kimi') => void;
+  onAttachToChat?: (dataUri: string, provider: 'xai' | 'gpt' | 'gemini' | 'kimi', draft?: {model:string;prompt:string;sourceId:string;settings?:string}) => void;
+  radialContext?:RadialContext;
+  onPrepareRadialDraft?:(entry:Pick<HistoryEntry,'id'|'prompt'|'settings'|'model'|'timestamp'>)=>void;
   onSendToComfyInpaint?: (dataUri: string) => void;
   /** v3.6: in-memory sidebar history, carried inside an archive backup's state.json */
   history?: HistoryEntry[];
@@ -430,8 +434,8 @@ export function GalleryPage(props: Props) {
   );
 }
 
-function GalleryPageInner({ onUsePrompt, loadFull, onImport, refreshKey, onSendToI2I, onSendToI2V, onSendToMulti, onSendToR2V, onSendToVideoComposer, onStartEditSession, onOpenEditSession, onSendToCapture, onSendToContinue, onRedo, onRedoGpt, onSendToComfyI2I, onSendToComfyInpaint, onAttachToChat, projects = [], onToggleProjectPin, openaiKey, history = [], onRestoreState, initialShowBackup, onOpenSettings,
-  onSendToGptEdit, onSendToGeminiEdit, onSendToForgeI2I, onSendToForgeInpaint, onSendToVeo,
+function GalleryPageInner({ onUsePrompt, loadFull, onImport, refreshKey, onSendToI2I, onSendToI2V, onSendToMulti, onSendToR2V, onSendToVideoComposer, onStartEditSession, onOpenEditSession, onSendToCapture, onSendToContinue, onRedo, onRedoGpt, onSendToComfyI2I, onSendToComfyInpaint, onAttachToChat, radialContext={catalogs:{},connections:[]}, projects = [], onToggleProjectPin, openaiKey, history = [], onRestoreState, initialShowBackup, onOpenSettings,
+  onSendToGptEdit, onSendToGeminiEdit, onSendToForgeI2I, onSendToForgeInpaint, onSendToVeo, onPrepareRadialDraft,
   entryNote, onEntryNote, noteSummary, focusId, onFocusConsumed,
   settingsRailEl, active = true, onOpenInBuilder }: Props) {
   const [records, setRecords] = useState<ArchiveRecord[]>([]);
@@ -660,7 +664,7 @@ function GalleryPageInner({ onUsePrompt, loadFull, onImport, refreshKey, onSendT
         // A grid view overrides every other filter — you asked for THAT set.
         (gridFilter ? r.gridId === gridFilter : true) &&
         (modeFilter === 'all' || r.mode === modeFilter) &&
-        (dateFilter === 'all' || dayKey(r.timestamp) === dateFilter) &&
+        (dateFilter === 'all' || dayKey(galleryDisplayTimestamp(r)) === dateFilter) &&
         (collectionFilter === 'all' || (r.collections ?? []).includes(collectionFilter)) &&
         (providerFilter === 'all' || (r.provider ?? 'xai') === providerFilter) &&
         (!starredOnly || starredIds.has(r.id)) &&
@@ -674,8 +678,8 @@ function GalleryPageInner({ onUsePrompt, loadFull, onImport, refreshKey, onSendT
         : semanticOrder
           ? (semanticOrder.get(b.id) ?? 0) - (semanticOrder.get(a.id) ?? 0)
           : sortDir === 'newest'
-            ? (b.timestamp ?? 0) - (a.timestamp ?? 0)
-            : (a.timestamp ?? 0) - (b.timestamp ?? 0));
+            ? (galleryDisplayTimestamp(b) ?? 0) - (galleryDisplayTimestamp(a) ?? 0)
+            : (galleryDisplayTimestamp(a) ?? 0) - (galleryDisplayTimestamp(b) ?? 0));
 
     // Group only in the default browse view. Search/facets remain literal so a
     // user filtering "favorited" never has an un-favorited sibling smuggled in
@@ -719,12 +723,12 @@ function GalleryPageInner({ onUsePrompt, loadFull, onImport, refreshKey, onSendT
       const cur = map.get(r.gridId);
       if (cur) {
         cur.cells++;
-        cur.when = Math.max(cur.when, r.timestamp ?? 0);
+        cur.when = Math.max(cur.when, galleryDisplayTimestamp(r) ?? 0);
       } else {
         map.set(r.gridId, {
           id: r.gridId,
           cells: 1,
-          when: r.timestamp ?? 0,
+          when: galleryDisplayTimestamp(r) ?? 0,
           label: (r.prompt ?? '').slice(0, 40) || 'Untitled grid',
         });
       }
@@ -778,6 +782,8 @@ function GalleryPageInner({ onUsePrompt, loadFull, onImport, refreshKey, onSendT
    * Called unconditionally with a possibly-empty id — hooks may not be
    * conditional, and the hook already treats an empty id as "nothing to load".
    */
+  const [detailImage,setDetailImage]=useState('');
+  useEffect(()=>{let cancelled=false;setDetailImage('');if(detail&&!VIDEO_MODES.includes(detail.mode)&&! /chat|document|audio|speech|music|note/.test(detail.mode))void loadFull(stubFromRecord(detail),'output').then(uri=>{if(!cancelled)setDetailImage(uri);}).catch(()=>{});return()=>{cancelled=true;};},[detail?.id,loadFull]);
   const detailThumb = useArchiveThumb(detail?.id ?? '', detail?.mode, detail?.thumb);
   /* v5.2.3 — the full document for the open note. Loaded on demand: it is the
      one thing in the archive that is large, text, and only ever needed one
@@ -811,7 +817,7 @@ function GalleryPageInner({ onUsePrompt, loadFull, onImport, refreshKey, onSendT
       const seen = new Set<string>();
       const unique = metas.filter(m => m.id && !seen.has(m.id) && seen.add(m.id) !== undefined);
       // Always stored newest-first; render-time sort control can flip it.
-      unique.sort((a, b) => (b.timestamp ?? 0) - (a.timestamp ?? 0));
+      unique.sort((a, b) => (galleryDisplayTimestamp(b) ?? 0) - (galleryDisplayTimestamp(a) ?? 0));
       setRecords(unique);
       // Health: which records lack a thumb / an output tier. Two key scans.
       void (async () => {
@@ -1029,6 +1035,7 @@ function GalleryPageInner({ onUsePrompt, loadFull, onImport, refreshKey, onSendT
   useEffect(() => {
     if (!detail) return;
     const onKey = (e: KeyboardEvent) => {
+      if(e.defaultPrevented)return; // The shared radial owns its arrow/escape interaction.
       const t = e.target as HTMLElement | null;
       if (editingPrompt || (t && ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName))) return;
       if (e.key === 'ArrowRight') { e.preventDefault(); void goTo(1); }
@@ -1107,6 +1114,35 @@ function GalleryPageInner({ onUsePrompt, loadFull, onImport, refreshKey, onSendT
     const src = await loadFull(stubFromRecord(rec), 'output', mediaOnly ? { mediaOnly: true } : undefined);
     if (src) { fn(src); setDetail(null); }
   }
+
+  const galleryHandler=(route:string):boolean=>/^chat:(xai|openai|gemini|kimi)$/.test(route)?!!onAttachToChat:
+    !!({'image-to-image':onSendToI2I,'image-to-video':onSendToI2V,'multi-image-edit':onSendToMulti,'reference-to-video':onSendToR2V,'video-composer':onSendToVideoComposer,'gpt-edit':onSendToGptEdit,'gemini-edit':onSendToGeminiEdit,'gemini-video':onSendToVeo} as Record<string,unknown>)[route];
+  const galleryRoutes=(context:RadialContext,now?:number)=>radialDestinationsWithVisionChat(context,now).map(p=>({...p,items:p.items.map(d=>galleryHandler(d.page)&&d.prefill?d:{...d,eligible:false,state:'unavailable' as const,slots:[],reason:galleryHandler(d.page)?d.reason:'No existing Gallery source consumer for this destination.'})}));
+  const openGalleryDraft=async(receipt:RehearsalReceipt)=>{
+    if(!detail||receipt.source.galleryId!==detail.id||!detailImage)throw new Error('Gallery source changed; select the route again.');
+    const route=galleryRoutes(radialContext).flatMap(p=>p.items).find(d=>d.page===receipt.route);
+    if(!route?.eligible)throw new Error('Destination is no longer eligible.');
+    const uri=detailImage,slot=receipt.slotId==='next'||receipt.slotId===undefined?undefined:Number(receipt.slotId);
+    if(receipt.route.startsWith('chat:')){
+      const model=receipt.attachmentDraft?.model;if(!model||!route.models?.includes(model))throw new Error('Select an eligible image-input model.');
+      const provider=receipt.route.slice(5)==='openai'?'gpt':receipt.route.slice(5);
+      onAttachToChat?.(uri,provider as 'xai'|'gpt'|'gemini'|'kimi',{model,prompt:detail.prompt,sourceId:detail.id,settings:detail.settings});
+    }else{
+      onPrepareRadialDraft?.(detail);
+      switch(receipt.route){
+        case 'image-to-image':onSendToI2I?.(uri);break;
+        case 'image-to-video':onSendToI2V?.(uri);break;
+        case 'multi-image-edit':onSendToMulti?.(uri,slot);break;
+        case 'reference-to-video':onSendToR2V?.(uri,slot);break;
+        case 'video-composer':onSendToVideoComposer?.(uri,receipt.slotId==='end'?'end':'start');break;
+        case 'gpt-edit':onSendToGptEdit?.(uri);break;
+        case 'gemini-edit':onSendToGeminiEdit?.(uri);break;
+        case 'gemini-video':onSendToVeo?.(uri,receipt.slotId==='last'?'last':receipt.slotId==='subject'?'subject':'first');break;
+        default:throw new Error('No Gallery source handler.');
+      }
+    }
+    setDetail(null);
+  };
 
   async function copyPrompt(text: string) {
     try { await navigator.clipboard.writeText(text); setCopied(true); setTimeout(() => setCopied(false), 1400); }
@@ -1349,7 +1385,7 @@ function GalleryPageInner({ onUsePrompt, loadFull, onImport, refreshKey, onSendT
                 <div style={{ padding: '8px 10px' }}>
                   <div style={{ fontSize: 10, color: 'var(--text-dimmer)', display: 'flex', justifyContent: 'space-between', gap: 6 }}>
                     <span>{rec._groupKind === 'session' ? (rec.editSessionTitle || 'Edit Session') : rec._groupKind === 'result' ? `Result Set · ${rec._groupCount ?? rec.resultSetCount ?? 0} images` : (MODE_LABEL[rec.mode] ?? rec.mode)}</span>
-                    <span>{fmtDate(rec.timestamp)}</span>
+                    <span>{fmtDate(galleryDisplayTimestamp(rec))}</span>
                   </div>
                   <div style={{
                     fontSize: 11, color: 'var(--text-dim)', marginTop: 4, lineHeight: 1.4,
@@ -2016,7 +2052,7 @@ function GalleryPageInner({ onUsePrompt, loadFull, onImport, refreshKey, onSendT
               </>
             );
           })()}
-          <div onClick={e => e.stopPropagation()}
+          <div data-gallery-entry-card onClick={e => e.stopPropagation()}
             onTouchStart={e => { touchXRef.current = e.touches[0]?.clientX ?? null; }}
             onTouchEnd={e => {
               const x0 = touchXRef.current; touchXRef.current = null;
@@ -2029,14 +2065,15 @@ function GalleryPageInner({ onUsePrompt, loadFull, onImport, refreshKey, onSendT
               background: 'var(--bg2)', borderRadius: 18, maxWidth: 560, width: '100%',
               maxHeight: '85vh', overflowY: 'auto', boxShadow: '0 12px 48px rgba(0,0,0,0.3)',
             }}>
-            {(detail.thumb || detailThumb) && (
-              <img src={detail.thumb || detailThumb} alt="" onClick={() => handleViewFull(detail)}
+            {(detailImage || detail.thumb || detailThumb) && (
+              <img src={detailImage || detail.thumb || detailThumb} alt="" onClick={() => handleViewFull(detail)}
                 title="Click to view full resolution"
-                style={{ width: '100%', maxHeight: 260, objectFit: 'contain', background: 'var(--bg3)', display: 'block', cursor: 'zoom-in' }} />
+                style={{ width: '100%', maxHeight: 420, objectFit: 'contain', background: 'var(--bg3)', display: 'block', cursor: 'zoom-in' }} />
             )}
             <div style={{ padding: 18 }}>
+              <div data-gallery-metadata>
               <div style={{ fontSize: 11, color: 'var(--text-dimmer)', marginBottom: 8 }}>
-                {MODE_LABEL[detail.mode] ?? detail.mode} · {fmtDate(detail.timestamp)}
+                {MODE_LABEL[detail.mode] ?? detail.mode} · {fmtDate(galleryDisplayTimestamp(detail))}{detail.displayTimestamp && <span> · Original: {fmtDate(detail.timestamp)}</span>}
               </div>
               {editingPrompt ? (
                 <div style={{ marginBottom: 14 }}>
@@ -2050,23 +2087,23 @@ function GalleryPageInner({ onUsePrompt, loadFull, onImport, refreshKey, onSendT
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
                     <span style={{ fontSize: 10.5, color: 'var(--text-dimmer)' }}>Date</span>
                     <input type="datetime-local" value={dateDraft} onChange={e => setDateDraft(e.target.value)}
-                      title="Corrects where this entry slots in the Gallery (ingested files often carry the wrong date)"
+                      title="Changes the display date and Gallery organization; original generation timestamp stays unchanged"
                       style={{ fontSize: 12, padding: '5px 9px' }} />
                   </div>
                   <div style={{ display: 'flex', gap: 8 }}>
                     <button className="btn btn-primary" style={{ fontSize: 11 }}
                       onClick={async () => {
                         // Persist to the archive record so the prompt survives forever
-                        const parsedTs = dateDraft ? new Date(dateDraft).getTime() : detail.timestamp;
+                        const parsedTs = dateDraft ? new Date(dateDraft).getTime() : galleryDisplayTimestamp(detail);
                         const newTs = Number.isFinite(parsedTs) && parsedTs > 1e12 ? parsedTs : detail.timestamp;
-                        const updated = { ...detail, prompt: promptDraft.trim(), timestamp: newTs };
+                        const updated = { ...detail, prompt: promptDraft.trim(), displayTimestamp: newTs };
                         const raw = await idbGet(`meta:${detail.id}`);
                         let metaObj: Record<string, unknown> = {};
                         if (typeof raw === 'string' && raw) { try { metaObj = JSON.parse(raw); } catch { /* rebuild */ } }
                         await idbPut(`meta:${detail.id}`, JSON.stringify({ ...metaObj, ...updated, thumb: undefined }));
                         setRecords(prev => prev
-                          .map(r => r.id === detail.id ? { ...r, prompt: promptDraft.trim(), timestamp: newTs } : r)
-                          .sort((a, b) => (b.timestamp ?? 0) - (a.timestamp ?? 0)));
+                          .map(r => r.id === detail.id ? { ...r, prompt: promptDraft.trim(), displayTimestamp: newTs } : r)
+                          .sort((a, b) => (galleryDisplayTimestamp(b) ?? 0) - (galleryDisplayTimestamp(a) ?? 0)));
                         setDetail(updated);
                         setEditingPrompt(false);
                       }}>✓ Save prompt</button>
@@ -2104,7 +2141,7 @@ function GalleryPageInner({ onUsePrompt, loadFull, onImport, refreshKey, onSendT
                     onClick={() => {
                       setPromptDraft(detail.prompt || '');
                       // datetime-local wants local "YYYY-MM-DDTHH:MM"
-                      const d = new Date(detail.timestamp || Date.now());
+                      const d = new Date(galleryDisplayTimestamp(detail) || Date.now());
                       const pad = (x: number) => String(x).padStart(2, '0');
                       setDateDraft(`${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`);
                       setEditingPrompt(true);
@@ -2194,6 +2231,35 @@ function GalleryPageInner({ onUsePrompt, loadFull, onImport, refreshKey, onSendT
                   </div>
                 </div>
               )}
+              {/* v4.3: note for THIS generation, above the send-to row — the
+                  natural place to record "waste of credits" is next to the
+                  thing that cost them. Same store as the tab stickies, scoped
+                  to the generation id instead of the tab. */}
+              {onEntryNote && (
+                <div className="entry-note">
+                  <label className="entry-note-label" htmlFor={`note-${detail.id}`}>Note</label>
+                  <textarea
+                    id={`note-${detail.id}`}
+                    className="entry-note-body"
+                    defaultValue={entryNote?.(detail.id) ?? ''}
+                    placeholder="What was worth remembering about this one?"
+                    onBlur={e => onEntryNote(detail.id, e.target.value)}
+                  />
+                </div>
+              )}
+
+              </div>
+              {!VIDEO_MODES.includes(detail.mode) && detailImage && /^data:image\/|^blob:/.test(detailImage) && (
+                <div data-gallery-inline-radial>
+                  <RadialSendTo key={detail.id} context={radialContext} destinations={galleryRoutes}
+                    host={{source:{uri:detailImage,name:detail.prompt.slice(0,80)||'Gallery image',origin:'gallery',galleryId:detail.id,bytes:Math.round(detailImage.length*.75),type:detailImage.startsWith('data:')?detailImage.slice(5,detailImage.indexOf(';')):'image',metadata:{prompt:detail.prompt,settings:detail.settings,model:detail.model,timestamp:detail.timestamp}},
+                      center:<span role="img" aria-label="Routing hub" className="grp-routing-glyph">◎</span>,
+                      boundary:'Prepare a destination draft from this saved source. Nothing sends, uploads or generates until you explicitly act in the destination.',
+                      onOpenDraft:openGalleryDraft,
+                      card:({open,toggle,triggerRef,children})=><section className="gallery-radial-host"><button ref={triggerRef} type="button" className="locai-pill" onClick={toggle} aria-expanded={open}>Send To</button>{children}</section>}}/>
+                </div>
+              )}
+              <div data-gallery-management>
               {projects.length > 0 && onToggleProjectPin && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
                   <span style={{ fontSize: 10.5, color: 'var(--text-dimmer)' }}>▣ Projects:</span>
@@ -2241,10 +2307,10 @@ function GalleryPageInner({ onUsePrompt, loadFull, onImport, refreshKey, onSendT
                   }}
                 >{starredIds.has(detail.id) ? '★ Favorited' : '☆ Favorite'}</button>
               </div>
-              {collections.length > 0 && (
+              {collections.some(cl=>cl.id!==FAVORITES_COLL_ID) && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
                   <span style={{ fontSize: 10.5, color: 'var(--text-dimmer)' }}>Collections:</span>
-                  {collections.map(cl => {
+                  {collections.filter(cl=>cl.id!==FAVORITES_COLL_ID).map(cl => {
                     const member = (detail.collections ?? []).includes(cl.id);
                     return (
                       <button key={cl.id}
@@ -2260,23 +2326,8 @@ function GalleryPageInner({ onUsePrompt, loadFull, onImport, refreshKey, onSendT
                   })}
                 </div>
               )}
-              {/* v4.3: note for THIS generation, above the send-to row — the
-                  natural place to record "waste of credits" is next to the
-                  thing that cost them. Same store as the tab stickies, scoped
-                  to the generation id instead of the tab. */}
-              {onEntryNote && (
-                <div className="entry-note">
-                  <label className="entry-note-label" htmlFor={`note-${detail.id}`}>Note</label>
-                  <textarea
-                    id={`note-${detail.id}`}
-                    className="entry-note-body"
-                    defaultValue={entryNote?.(detail.id) ?? ''}
-                    placeholder="What was worth remembering about this one?"
-                    onBlur={e => onEntryNote(detail.id, e.target.value)}
-                  />
-                </div>
-              )}
-
+              </div>
+              {/* Original local/edit-lineage and video management controls retain their handlers below. */}
               {/* ── v3.9.4 B2: send-to, grouped by destination ──────────────
                   Four providers' worth of buttons in one flat row had stopped
                   being readable. Each group is bordered and tinted with the
@@ -2310,16 +2361,9 @@ function GalleryPageInner({ onUsePrompt, loadFull, onImport, refreshKey, onSendT
                 return (
                   <>
                     <G label="xAI" tint="#6b7280">
-                      {!isVideo && onAttachToChat && <B key="ax" onClick={send(u => onAttachToChat(u, 'xai'))} title="Attach this image to the xAI Chat composer and open it">💬 Chat</B>}
-                      {!isVideo && onSendToI2I && <B key="e" onClick={send(onSendToI2I)} title="One-off edit in Image → Image">✦ Quick Edit</B>}
                       {!isVideo && detail.editSessionId && onOpenEditSession
                         ? <B key="os" onClick={() => { onOpenEditSession(detail.editSessionId!); setDetail(null); }} title="Reopen this image's persistent local edit lineage">↳ Open Session</B>
                         : !isVideo && onStartEditSession && <B key="ss" onClick={send(onStartEditSession)} title="Start a persistent branching Edit Session from this image">↳ Edit Session</B>}
-                      {!isVideo && onSendToI2V && <B key="a" onClick={send(onSendToI2V)} title="Quick one-shot Image → Video using this exact first frame">▶ Animate</B>}
-                      {!isVideo && onSendToVideoComposer && <B key="vcs" onClick={send(u => onSendToVideoComposer(u, 'start'))} title="Open Video Composer with this image pinned as the exact start frame">◆▶ Video Start</B>}
-                      {!isVideo && onSendToVideoComposer && <B key="vce" onClick={send(u => onSendToVideoComposer(u, 'end'))} title="Open Video Composer with this image pinned as the exact end frame">◆▶ Video End</B>}
-                      {!isVideo && onSendToMulti && <B key="m" onClick={send(u => onSendToMulti(u))} title="Add to the next available Multi-Image source slot">◼◼ Multi Edit</B>}
-                      {!isVideo && onSendToR2V && <B key="r" onClick={send(u => onSendToR2V(u))} title="Add to the next available Reference → Video slot">◈ Video Reference</B>}
                       {!isVideo && collections.length > 0 && <B key="rs" onClick={() => { setReferenceAddCollectionId(detail.collections?.[0] ?? collections.find(c => c.reference)?.id ?? collections[0]?.id ?? ''); setReferenceAddOpen(v => !v); }} title="Assign this image a semantic role in a Gallery Collection's Reference Set">◈ Reference Set</B>}
                       {isVideo && onSendToCapture && <B key="c" onClick={() => void sendOutput(detail, onSendToCapture, true)} title="Open this exact clip in Capture Frame">▶◼ Capture Frame</B>}
                       {isVideo && onSendToContinue && <B key="ct" onClick={() => void sendOutput(detail, uri => onSendToContinue(uri, detail.id), true)} title="Continue this exact clip through xAI's dedicated video-extension endpoint">↗ Continue</B>}
@@ -2344,22 +2388,11 @@ function GalleryPageInner({ onUsePrompt, loadFull, onImport, refreshKey, onSendT
                     )}
 
                     <G label="GPT" tint="#0e9384">
-                      {!isVideo && onAttachToChat && <B key="ag" onClick={send(u => onAttachToChat(u, 'gpt'))} title="Attach this image to the GPT Chat composer and open it">💬 Attach to Chat</B>}
-                      {!isVideo && onSendToGptEdit && <B key="ge" onClick={send(onSendToGptEdit)} title="Send to GPT Image Edit as the source">✦ GPT Edit</B>}
                       {onRedoGpt && <B key="rg" onClick={() => { onRedoGpt(stubFromRecord(detail)); setDetail(null); }}
                         title="Redo on GPT — sends this prompt to the GPT Image Studio">↻ Redo GPT</B>}
                     </G>
 
                     <G label="Gemini" tint="#3b82f6">
-                      {!isVideo && onAttachToChat && <B key="agm" onClick={send(u => onAttachToChat(u, 'gemini'))} title="Attach this image to the Gemini Chat composer and open it">💬 Attach to Chat</B>}
-                      {!isVideo && onSendToGeminiEdit && <B key="gme" onClick={send(onSendToGeminiEdit)} title="Send to Gemini Image Edit as a source">✦ Gemini Edit</B>}
-                      {!isVideo && onSendToVeo && (
-                        <>
-                          <B key="vf" onClick={send(u => onSendToVeo(u, 'first'))} title="Use as Veo's first frame — animates this image">▶ Veo first frame</B>
-                          <B key="vl" onClick={send(u => onSendToVeo(u, 'last'))} title="Use as Veo's last frame — interpolate TO this image">▶ Veo last frame</B>
-                          <B key="vs" onClick={send(u => onSendToVeo(u, 'subject'))} title="Use as one of Veo's three documented asset references">◼ Veo reference</B>
-                        </>
-                      )}
                       {isVideo && onSendToVeo && (
                         // Veo cannot take a clip back by reference (no upload path
                         // yet), so "continue this" grabs the LAST FRAME and makes
