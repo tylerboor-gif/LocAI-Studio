@@ -1,5 +1,7 @@
 # v6.8.3.3 corrective checkpoint — PR #34
 
+Latest checkpoint: **OWNER ACCEPTED · clean qualification PASS · integration pending · NOT RELEASED**. The exact corrective commit `94815e9994ea1eb04b2b29730e02a56bacd049e9` passed 216/216 in one authorized uncached grid, with a clean tree and zero reused/skipped/failed/unknown/not-run files. Four exact-source targeted regressions and version/type/build checks also passed. Original external receipts are now archived byte for byte in [final-qualified-grid](qualification/v6.8.3.3/final-qualified-grid/README.md); no new full grid ran during archival. Prior checkpoints below remain unchanged historical evidence. No baseline integration is claimed at this documentation checkpoint.
+
 CANDIDATE / BLOCKED; owner acceptance pending. No version bump, release promotion, issue closure, merge, paid provider call or final qualification.
 
 Parent: PR #34 head `f5379c0393c79fcb5cc8131d27927ef516c01f4c`. Isolated branch: `fix/v6.8.3.3-corrective-closure`. The v6.8.3.2 baseline and prior 216/216 candidate receipts are unchanged. This checkpoint does not qualify the corrected tree with the full release grid; that run requires owner authorization after commit/freeze.

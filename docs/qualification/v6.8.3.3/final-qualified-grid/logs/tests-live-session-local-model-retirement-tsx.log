@@ -1,0 +1,10 @@
+PASS v6833.e.ollama_retired_llama — production-behavior @ ollama.localScribe ← ollamaTextReadiness (/api/tags + /api/show capabilities)
+PASS v6833.e.hub_local_worker_unavailable — production-mount @ HubWorkspace Team view → discover → ollamaTextReadiness
+PASS v6833.e.decision_lab_retired_card — production-mount @ DecisionLab Candidates tab + GovernorLocalPanel worker card
+
+v6.8.3.3 Gate E — Laya/Llama retired; generic Ollama + Governor worker seams intact · $0: all production assertions passed. $0 — no provider, no network.
+
+── stderr ──
+Warning: KaTeX doesn't work in quirks mode. Make sure your website has a suitable doctype.
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer

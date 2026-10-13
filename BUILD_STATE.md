@@ -1,5 +1,9 @@
 # LocAI v6.8.3.3 — build state
 
+**Latest checkpoint: OWNER ACCEPTED · clean qualification PASS · CANDIDATE / BLOCKED on integration · NOT RELEASED.** Exact qualified source `94815e9994ea1eb04b2b29730e02a56bacd049e9` passed the separately authorized single uncached grid: **216 executed / 216 passed / 0 failed / 0 skipped / 0 reused / 0 unknown / 0 not run**. Version, typecheck and production build passed. Original external receipts have been recovered and archived without rerunning qualification in [final-qualified-grid](docs/qualification/v6.8.3.3/final-qualified-grid/README.md). This archive changes release documentation only. The PR stack and stable baseline are not yet integrated at this checkpoint; v6.8.3.4 has not begun.
+
+## Historical corrective checkpoint (superseded by the qualification above)
+
 **OWNER ACCEPTED · CANDIDATE / BLOCKED · NOT RELEASED.** The owner has accepted v6.8.3.3, including the final mini TAI and Gallery Test Lab Radial preview with future-work notes. The final corrected-source qualification attempt is incomplete as a release gate: 216 files executed, 212 passed, 4 failed, 0 reused/skipped/unknown/not-run. No PR stack integration or release designation occurred.
 
 Frozen authority: `docs/build-contract/LocAI_v6.8.3.3_GITHUB_NATIVE_DEBT_CLOSURE_GOVERNOR_RESET_RADIAL_PREVIEW_SOURCE_AUDITED_BUILD_PLAN_2026-10-12.md` (SHA-256 `5daa2cc347ae74ed89d0df8aa18c372487aa2309b20823a0f70d8348e43bc829`). Input baseline: `v6.8.3.2` at `fd2564625ba3a11f3251a206ee701732067812c7`.

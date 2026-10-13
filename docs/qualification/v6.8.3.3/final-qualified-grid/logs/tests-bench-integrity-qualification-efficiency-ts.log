@@ -1,0 +1,16 @@
+PASS v6832.a.first_run_executes_and_classifies — production-behavior @ scripts/run-suites.mjs enhanced path → run-bundled-test.mjs runBundledTestDetailed
+PASS v6832.a.no_pass_record_for_fail_crash_flaky — production-behavior @ scripts/test-impact.mjs recordExecution
+PASS v6832.a.unchanged_tree_reuses_only_clean_passes — production-behavior @ scripts/test-impact.mjs reuseDecision
+PASS v6832.a.dirty_edit_invalidates_dependents — production-behavior @ scripts/test-impact.mjs compileKey/passFingerprint (dirty tree fingerprinted by content)
+PASS v6832.a.impacted_selects_importers_skips_unclaimed — production-behavior @ scripts/test-impact.mjs selectImpacted + changedFiles
+PASS v6832.a.css_edit_does_not_overselect — production-behavior @ scripts/test-impact.mjs selectImpacted (literal path tokens)
+PASS v6832.a.fixture_edit_reruns_reader — production-behavior @ scripts/test-impact.mjs selectImpacted
+PASS v6832.a.env_and_positional — production-behavior @ scripts/test-impact.mjs environmentKey; run-suites.mjs positional parsing
+PASS v6832.a.timeout_is_unknown — production-behavior @ scripts/run-bundled-test.mjs spawnSync timeout
+PASS v6832r.runner_continues_and_classifies — production-behavior @ scripts/run-suites.mjs classifyFailure + environmentProbe
+PASS v6832r.safety_stop_records_not_run — production-behavior @ scripts/run-suites.mjs safetyStop (consecutive signal kills)
+PASS v6832.a.legacy_cli_unchanged — production-behavior @ scripts/run-suites.mjs legacy path; package.json test script
+PASS v6832.a.real_finance_authority_selects_critical — production-behavior @ scripts/test-impact.mjs analyzeMetafile + CRITICAL_TRIGGERS on the real dependency graph
+PASS v6832.a.hx502_never_reused — production-behavior @ src/utils/bench/suites.ts KNOWN_NONDETERMINISTIC → test-impact.mjs reuseDecision
+
+v6.8.3.2 Gate A — qualification efficiency: impact, reuse and honesty: all production assertions passed. $0 — no provider, no network.
