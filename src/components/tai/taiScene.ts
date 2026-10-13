@@ -28,7 +28,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import {
   TAI_CLUSTERS, TAI_BASE_COLOR, TAI_QUALITY, buildTaiGraph, hopDistances, clusterIndex, energyTarget,
   easeInOutCubic, nextLowerQuality, FrameBudget, ENERGY_MAX,
-  type TaiGraph, type TaiQuality, type TaiReaction, type TaiClusterId,
+  type TaiGraph, type TaiQuality, type TaiReaction, type TaiClusterId, type TaiRuntimeVisual,
 } from './taiModel';
 
 export interface TaiHover { cluster: string; role: string; x: number; y: number }
@@ -86,6 +86,7 @@ export class TaiScene {
   private width = 1; private height = 1; private drawable = false;
   private focus = -1; private deliberate: number[] = [];
   private energy = 0.1; private charge = 0;
+  private runtime:TaiRuntimeVisual={micOn:false,speaking:false,state:'rest',fixture:false};
   private handoff: { t: number; dest: number; boom: boolean } | null = null;
   private facing = 0; private faceDest = 0;
   private scale = 1; private zoom = 0; private flash = 0;
@@ -251,6 +252,7 @@ export class TaiScene {
   }
   setCompact(compact: boolean): void { this.opts.compact = compact; if(this.compactComposite)this.compactComposite.enabled=compact; this.renderer.setClearColor(compact ? 0x000000 : 0x05070d, compact ? 0 : 1); this.dirty = true; }
   setVolatility(v: number): void { this.opts.volatility = Math.max(0, Math.min(1, v)); this.dirty = true; }
+  setRuntime(v:TaiRuntimeVisual):void { this.runtime=v; this.dirty=true; }
   setReducedMotion(r: boolean): void { this.opts.reducedMotion = r; this.dirty = true; if (r) { this.vx = this.vy = 0; this.handoff = null; this.charge = 0; this.pulses = []; this.arcs = []; this.fl.fill(0); } }
   setAdaptive(adaptive: boolean): void { this.opts.adaptive = adaptive; }
   setQuality(q: TaiQuality, cause: 'manual'|'adaptive' = 'manual'): void { if (q === this.quality) return; this.quality = q; this.guard(() => { this.build(q); this.resize(); this.opts.onQualityChange?.(q,cause); }); }
@@ -541,14 +543,16 @@ export class TaiScene {
       } else this.aCol.fill(0, base, base + SEG * 6);
     }
     // Core, rings, dust.
-    this.core.scale.setScalar(1 + 0.06 * Math.sin(this.time * 4) * (reduce ? 0 : 1) + Math.min(1.6, e) * 0.22 + this.charge * 0.3);
+    const rc = this.runtime.micOn ? [1,0.04,0.09] : this.runtime.speaking ? [1,0.72,0.2] : this.runtime.state==='processing' ? [0.75,0.4,1] : this.runtime.state==='transcribing' ? [0.2,1,0.85] : this.runtime.state==='interrupted' ? [1,0.48,0.15] : this.runtime.state==='error' ? [0.4,0.42,0.48] : hc;
+    const speechPulse=this.runtime.speaking&&!reduce ? 0.12*Math.sin(this.time*8) : 0;
+    this.core.scale.setScalar(1 + speechPulse + 0.06 * Math.sin(this.time * 4) * (reduce ? 0 : 1) + Math.min(1.6, e) * 0.22 + this.charge * 0.3);
     const spin = reduce ? 0 : 1;
     this.icoA.rotation.x += dt * (0.3 + e * 2.2) * spin; this.icoA.rotation.y += dt * (0.2 + e * 1.5) * spin;
     this.icoB.rotation.x -= dt * (0.5 + e * 3) * spin; this.icoB.rotation.z += dt * (0.4 + e * 2) * spin;
-    (this.icoA.material as THREE.LineBasicMaterial).color.setRGB(hc[0] * 0.7, hc[1] * 0.7, hc[2] * 0.7);
-    (this.icoB.material as THREE.LineBasicMaterial).color.setRGB(hc[0], hc[1], hc[2]);
+    (this.icoA.material as THREE.LineBasicMaterial).color.setRGB(rc[0] * 0.7, rc[1] * 0.7, rc[2] * 0.7);
+    (this.icoB.material as THREE.LineBasicMaterial).color.setRGB(rc[0], rc[1], rc[2]);
     (this.icoA.material as THREE.LineBasicMaterial).opacity = 0.35 + Math.min(0.5, e * 0.3);
-    this.glow.c.set([hc[0] * 0.7 + 0.3, hc[1] * 0.7 + 0.3, hc[2] * 0.7 + 0.3], 0);
+    this.glow.c.set(this.runtime.micOn ? rc : [rc[0] * 0.7 + 0.3, rc[1] * 0.7 + 0.3, rc[2] * 0.7 + 0.3], 0);
     this.glow.s[0] = 40 + Math.min(1.6, e) * 45 + Math.sin(this.time * 6) * 4 * spin; this.glow.a[0] = 0.55 + Math.min(0.45, e * 0.3);
     for (const rg of this.rings) {
       rg.m.rotation.z += dt * rg.spin * (1 + e * 3 + this.charge * 6) * spin;

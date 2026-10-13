@@ -35,6 +35,16 @@ export const TAI_CLUSTERS: readonly TaiCluster[] = [
 ];
 export const TAI_BASE_COLOR: readonly [number, number, number] = [0.42, 0.62, 1];
 
+export interface TaiRuntimeVisual {micOn:boolean;speaking:boolean;state:'rest'|'listening'|'transcribing'|'processing'|'speaking'|'interrupted'|'error';fixture:boolean}
+/** One projection for Apple/Grok and full/mini. Neither permission nor model intent means audio is active. */
+export function taiRuntimeVisual(s?:import('../../utils/tai/sessionProtocol').TaiSessionV1):TaiRuntimeVisual {
+ const fixture=s?.mode==='fixture';const live=!!s&&!['idle','stopped','error'].includes(s.state);
+ const micOn=live&&!fixture&&s?.mode!=='text'&&s?.captureActive===true;
+ const speaking=live&&!fixture&&!!s?.playbackResponseId;
+ const state=s?.state==='error'?'error':speaking?'speaking':s?.state==='interrupted'?'interrupted':s?.state==='transcribing'?'transcribing':s&&['deciding','responding','connecting','recovering','requesting-permission'].includes(s.state)?'processing':micOn?'listening':'rest';
+ return {micOn,speaking,state,fixture};
+}
+
 /** Which cluster a LocAI destination lights. Gallery/Accounts are not routing lobes. */
 export function clusterForDestination(destination: string | undefined): TaiClusterId | null {
   switch (destination) {

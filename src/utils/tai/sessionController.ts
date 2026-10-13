@@ -111,7 +111,7 @@ export class TaiSessionController {
   }
 
   /** Start (or switch to) a mode. Paid modes require explicit consent matching the disclosed rate. */
-  start(mode: TaiSessionMode, opts: { voiceId?: string | null; consent?: TaiPaidConsent } = {}): Promise<TaiSessionV1> {
+  start(mode: TaiSessionMode, opts: { voiceId?: string | null; consent?: TaiPaidConsent; behavior?: import('./behaviorPrefs').TaiBehaviorPrefs } = {}): Promise<TaiSessionV1> {
     const run = async () => {
       const factory = this.opts.adapters[mode];
       if (mode !== 'text' && !factory) throw new Error(`No ${mode} adapter is installed`);
@@ -130,6 +130,7 @@ export class TaiSessionController {
       await this.stopNow('switch');
       const epoch = ++this.epochSeq;
       this.session = newTaiSession({ sessionId: this.newId('tai'), mode, at: this.now(), epoch, voice: { adapter: mode, id: opts.voiceId ?? null, label: null } });
+      this.session.behaviorHash = opts.behavior?.hash;
       this.consent = opts.consent ?? null;
       this.listeners.forEach(fn => fn());
       if (!adapter) return this.session; // text mode: typed conversation only
@@ -139,7 +140,7 @@ export class TaiSessionController {
       if (this.consent) this.dispatch({ type: 'spend.updated', epoch, at: this.now(), spend: this.spendBasis(0) });
       try {
         if (adapter.capabilities.capture) this.mic = this.audio.acquire('microphone', mode, epoch);
-        await adapter.connect({ sink: this.sinkFor(epoch, mode), voiceId: opts.voiceId ?? null, signal: this.abort.signal });
+        await adapter.connect({ sink: this.sinkFor(epoch, mode), voiceId: opts.voiceId ?? null, behavior: opts.behavior, signal: this.abort.signal });
         if (epoch !== this.session.epoch) return this.session; // superseded while connecting
         if (adapter.capabilities.capture) await adapter.startCapture();
       } catch (err) {

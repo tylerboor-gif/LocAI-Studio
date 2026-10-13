@@ -341,8 +341,8 @@ proves({ claim: 'plan.35.18', id: "v681.tai.contained_no_authority", evidence: "
   const taiSources = files.filter((f) => f.includes("components/tai/")).map((f) => readFileSync(f, "utf8")).join("\n");
   const imports = [...taiSources.matchAll(/from\s+['"]([^'"]+)['"]/g)].map((m) => m[1]);
   /* v6.8.3 (owner-approved layering): TAI visual components may also read the PURE session protocol and render
-     their own conversation view. Transports, navigation, brokers and spend stay outside components/tai. */
-  const allowed = /^(react|three|three\/examples\/jsm\/postprocessing\/[A-Za-z]+\.js|\.\/taiModel|\.\/taiScene|\.\/TaiConversation|\.\.\/\.\.\/utils\/testLab\/events|\.\.\/\.\.\/utils\/tai\/sessionProtocol)$/;
+     their own conversation view and pure behavior contract. Local persistence remains in the host; transports, navigation, brokers and spend stay outside components/tai. */
+  const allowed = /^(react|three|three\/examples\/jsm\/postprocessing\/[A-Za-z]+\.js|\.\/taiModel|\.\/taiScene|\.\/TaiConversation|\.\.\/\.\.\/utils\/testLab\/events|\.\.\/\.\.\/utils\/tai\/(sessionProtocol|behaviorContract))$/;
   assert.deepEqual(imports.filter((i) => !allowed.test(i)), [], "no navigation, sender, broker, ledger, Hub or Governor imports");
   assert.doesNotMatch(taiSources, /fetch\(|inferenceFetch|onNavigate|navigateLabPlan|recordLedger/, "no network, spend or navigation calls");
 });

@@ -1,3 +1,5 @@
+import {loadTaiBehavior,saveTaiBehavior} from '../utils/tai/behaviorPrefs';
+import {TaiBehaviorEditor} from '../components/tai/TaiBehaviorEditor';
 import { TestLabShell } from "../components/TestLabShell";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { NavigationPlan } from "../utils/testLab/commands";
@@ -57,6 +59,7 @@ export function TestLab({
   const [transportState, setTransportState] = useState<Partial<Record<TaiSessionMode, { available: boolean | null; reason?: string; readiness?: TaiReadiness }>>>({});
   const [voices, setVoices] = useState<Partial<Record<TaiSessionMode, Array<{ id: string; label: string; locale?: string }>>>>({});
   const [voiceIds, setVoiceIds] = useState<VoicePrefs>(() => loadVoicePrefs());
+  const [behavior,setBehavior]=useState(()=>loadTaiBehavior());
   const [sessionBusy, setSessionBusy] = useState(false);
   const composer = useLabComposer({ active, onNavigate, onSay: async (text) => { await controller.say(text); } });
 
@@ -113,7 +116,7 @@ export function TestLab({
 
   const startSession = async (mode: TaiSessionMode, consent?: { acknowledgedRatePerMinuteUsd: number; capMs: number; tools: string[] }) => {
     setSessionBusy(true); setError("");
-    try { await controller.start(mode, { voiceId: voiceIds[mode] ?? null, consent }); }
+    try { await controller.start(mode, { voiceId: voiceIds[mode] ?? null, consent, behavior }); }
     catch (e) { setError(String(e instanceof Error ? e.message : e)); }
     finally { setSessionBusy(false); }
   };
@@ -323,6 +326,7 @@ export function TestLab({
           ) : undefined}
           conversation={{
             session, transports, voices, voiceIds, busy: sessionBusy,
+            behaviorEditor: <TaiBehaviorEditor saved={behavior} appliedHash={session.behaviorHash} live={!["idle","stopped","error"].includes(session.state)} onSave={text=>setBehavior(saveTaiBehavior(text))}/>,
             onVoice: chooseVoice, onLoadVoices: loadVoices, onProbe: (mode) => void probe(mode),
             onStart: (mode, consent) => void startSession(mode, consent),
             onStop: () => void controller.stop("stopped by owner"),

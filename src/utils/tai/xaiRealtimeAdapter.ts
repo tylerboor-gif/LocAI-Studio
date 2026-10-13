@@ -1,3 +1,4 @@
+import {compileTaiInstructions} from './behaviorContract';
 /**
  * v6.8.3 Gate B — xAI GROK VOICE ADAPTER (experimental transport; paid; owner consent required).
  *
@@ -12,7 +13,7 @@
 import { servicePrice } from '../servicePricing';
 import type { TaiAdapterConnectContext, TaiVoice, TaiVoiceAdapter } from './voiceAdapter';
 import {
-  XAI_REALTIME_URL, XAI_SAMPLE_RATE, XAI_SERVER_EVENTS, XAI_VOICE_MODEL, TAI_GROK_INSTRUCTIONS,
+  XAI_REALTIME_URL, XAI_SAMPLE_RATE, XAI_SERVER_EVENTS, XAI_VOICE_MODEL,
   base64ToPcm16, pcm16DurationMs, pcm16ToBase64, proportionalHeard, sessionUpdate,
 } from './xaiRealtimeProtocol';
 
@@ -217,7 +218,7 @@ export function createXaiRealtimeAdapter(opts: {
       await new Promise<void>((resolve, reject) => {
         const timer = setTimeout(() => reject(new Error('Grok voice did not acknowledge the session in time')), opts.connectTimeoutMs ?? 10_000);
         let acknowledged = false;
-        socket.onopen = () => send(sessionUpdate({ voice, instructions: TAI_GROK_INSTRUCTIONS, transcribeInput: opts.transcribeInput ?? true }));
+        socket.onopen = () => send(sessionUpdate({ voice, instructions: compileTaiInstructions(c.behavior?.text), transcribeInput: opts.transcribeInput ?? true }));
         socket.onmessage = (m) => {
           let ev: Record<string, unknown>;
           try { ev = JSON.parse(String(m.data)); } catch { compat.unexpected.push('non-json-frame'); return; }

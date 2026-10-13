@@ -164,3 +164,12 @@
 @media (prefers-reduced-motion: reduce) {
   .tai-pill, .tai-seg, .tai-dock-actions { transition: none; }
 }
+
+/* v6.8.3.4 — scoped Test Lab behavior editor; capture facts remain visible without color. */
+.tai-behavior-editor{min-width:0;margin:0 0 12px;overflow-wrap:anywhere}
+.tai-behavior-editor summary{cursor:pointer;font-size:12px;font-weight:650;line-height:1.5}
+.tai-behavior-editor label{display:grid;gap:6px;font-size:12px}
+.tai-behavior-editor textarea{box-sizing:border-box;width:100%;min-width:0;max-width:100%;resize:vertical;color:var(--text);background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:8px;font:inherit;line-height:1.5}
+.tai-behavior-actions{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.tai-live.on,.tai-dock-live{font-weight:650}
+.tai-live.on{color:#e53850}
