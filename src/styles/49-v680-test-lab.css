@@ -313,9 +313,9 @@
 .gallery-radial-preview .grp-entry { width: 100%; }
 .gallery-radial-preview .grp-image { display: block; }
 .gallery-radial-preview .grp-inline-radial { min-width: 0; }
-.gallery-radial-preview .radial-wheel .radial-provider, .gallery-radial-preview .radial-list .radial-provider { color: var(--provider-accent); border-color: var(--provider-accent); }
-.gallery-radial-preview .radial-provider.is-unavailable { opacity: 1; }
-.gallery-radial-preview .radial-ring-sector.is-unavailable { fill: color-mix(in srgb, var(--provider-accent) 24%, var(--bg2)); stroke: var(--provider-accent); }
+.gallery-radial-preview .radial-wheel .radial-provider, .gallery-radial-preview .radial-list .radial-provider, .gallery-radial-host .radial-wheel .radial-provider, .gallery-radial-host .radial-list .radial-provider { color: var(--provider-accent); border-color: var(--provider-accent); }
+:is(.gallery-radial-preview, .gallery-radial-host) .radial-provider.is-unavailable { opacity: 1; }
+:is(.gallery-radial-preview, .gallery-radial-host) .radial-ring-sector.is-unavailable { fill: color-mix(in srgb, var(--provider-accent) 24%, var(--bg2)); stroke: var(--provider-accent); }
 
 .grp-routing-glyph { font-size: 30px; color: var(--text-dim); }
 .grp-detail { font-size: 11px; color: var(--text-dim); }

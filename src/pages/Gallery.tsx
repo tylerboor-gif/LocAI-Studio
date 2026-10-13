@@ -1,10 +1,10 @@
-import {RadialSendTo,radialDestinationsWithVisionChat,type RadialContext,type RehearsalReceipt} from '../components/RadialSendTo';
+import {RadialSendTo,radialDestinationsWithVisionChat,type RadialContext,type RadialDestination,type RehearsalReceipt} from '../components/RadialSendTo';
 import React, { useState, useEffect, useCallback, useRef, Component } from 'react';
 import { useArchiveThumb } from '../utils/archiveThumb';
 import { createPortal } from 'react-dom';
 import type { GenerationMode, HistoryEntry } from '../types';
 import { idbGet, idbGetAll, idbKeys, idbDelete, idbPut, subscribeArchive } from '../utils/idb'
-import { toggleFavorite, setStarred, listStarredIds, FAVORITES_COLL_ID } from '../utils/stars';
+import { toggleFavorite, setStarred, listStarredIds, FAVORITES_COLL_ID, favoriteMembership } from '../utils/stars';
 import { MediaLightbox } from '../components/MediaLightbox';
 import { GalleryMaintenance } from './MatchThumbnail';
 import {
@@ -434,8 +434,8 @@ export function GalleryPage(props: Props) {
   );
 }
 
-function GalleryPageInner({ onUsePrompt, loadFull, onImport, refreshKey, onSendToI2I, onSendToI2V, onSendToMulti, onSendToR2V, onSendToVideoComposer, onStartEditSession, onOpenEditSession, onSendToCapture, onSendToContinue, onRedo, onRedoGpt, onSendToComfyI2I, onSendToComfyInpaint, onAttachToChat, radialContext={catalogs:{},connections:[]}, projects = [], onToggleProjectPin, openaiKey, history = [], onRestoreState, initialShowBackup, onOpenSettings,
-  onSendToGptEdit, onSendToGeminiEdit, onSendToForgeI2I, onSendToForgeInpaint, onSendToVeo, onPrepareRadialDraft,
+function GalleryPageInner({ onUsePrompt, loadFull, onImport, refreshKey, onSendToI2I, onSendToI2V, onSendToMulti, onSendToR2V, onSendToVideoComposer, onStartEditSession, onOpenEditSession, onSendToCapture, onSendToContinue, onRedo, onRedoGpt, onAttachToChat, radialContext={catalogs:{},connections:[]}, projects = [], onToggleProjectPin, openaiKey, history = [], onRestoreState, initialShowBackup, onOpenSettings,
+  onSendToGptEdit, onSendToGeminiEdit, onSendToVeo, onPrepareRadialDraft,
   entryNote, onEntryNote, noteSummary, focusId, onFocusConsumed,
   settingsRailEl, active = true, onOpenInBuilder }: Props) {
   const [records, setRecords] = useState<ArchiveRecord[]>([]);
@@ -1117,11 +1117,30 @@ function GalleryPageInner({ onUsePrompt, loadFull, onImport, refreshKey, onSendT
 
   const galleryHandler=(route:string):boolean=>/^chat:(xai|openai|gemini|kimi)$/.test(route)?!!onAttachToChat:
     !!({'image-to-image':onSendToI2I,'image-to-video':onSendToI2V,'multi-image-edit':onSendToMulti,'reference-to-video':onSendToR2V,'video-composer':onSendToVideoComposer,'gpt-edit':onSendToGptEdit,'gemini-edit':onSendToGeminiEdit,'gemini-video':onSendToVeo} as Record<string,unknown>)[route];
-  const galleryRoutes=(context:RadialContext,now?:number)=>radialDestinationsWithVisionChat(context,now).map(p=>({...p,items:p.items.map(d=>galleryHandler(d.page)&&d.prefill?d:{...d,eligible:false,state:'unavailable' as const,slots:[],reason:galleryHandler(d.page)?d.reason:'No existing Gallery source consumer for this destination.'})}));
+  const galleryRoutes=(context:RadialContext,now?:number)=>radialDestinationsWithVisionChat(context,now).map(p=>{
+    const items=p.items.map(d=>galleryHandler(d.page)&&d.prefill?d:{...d,eligible:false,state:'unavailable' as const,slots:[],reason:galleryHandler(d.page)?d.reason:'No existing Gallery source consumer for this destination.'});
+    const add=(page:string,label:string,icon:string,enabled:boolean)=>{if(enabled)items.push({page,label,icon,eligible:true,state:'available',prefill:true,slots:[],reason:'Opens the existing local draft or Gallery control; no provider request.'} as RadialDestination);};
+    if(p.id==='xai'){
+      add('gallery:edit-session',detail?.editSessionId?'Open Edit Session':'Edit Session','↳',!!(detail?.editSessionId?onOpenEditSession:onStartEditSession));
+      add('gallery:reference-set','Reference Set · local collection','◈',collections.length>0);
+      add('gallery:redo','Redo 𝕏','↻',!!onRedo&&!!detail&&(!detail.provider||detail.provider==='xai'||detail.provider==='external'));
+    }
+    if(p.id!=='xai'&&p.id!=='openai'&&detail?.provider===p.id)add('gallery:redo','Redo original workflow','↻',!!onRedo);
+    if(p.id==='openai')add('gallery:redo-gpt','Redo GPT','↻',!!onRedoGpt);
+    return {...p,items,available:items.some(d=>d.eligible)};
+  });
   const openGalleryDraft=async(receipt:RehearsalReceipt)=>{
     if(!detail||receipt.source.galleryId!==detail.id||!detailImage)throw new Error('Gallery source changed; select the route again.');
     const route=galleryRoutes(radialContext).flatMap(p=>p.items).find(d=>d.page===receipt.route);
     if(!route?.eligible)throw new Error('Destination is no longer eligible.');
+    if(receipt.route==='gallery:reference-set'){
+      setReferenceAddCollectionId(detail.collections?.[0]??collections.find(c=>c.reference)?.id??collections[0]?.id??'');setReferenceAddOpen(true);return;
+    }
+    if(receipt.route==='gallery:edit-session'){
+      if(detail.editSessionId)onOpenEditSession?.(detail.editSessionId);else onStartEditSession?.(detailImage);setDetail(null);return;
+    }
+    if(receipt.route==='gallery:redo'){onRedo?.(stubFromRecord(detail));setDetail(null);return;}
+    if(receipt.route==='gallery:redo-gpt'){onRedoGpt?.(stubFromRecord(detail));setDetail(null);return;}
     const uri=detailImage,slot=receipt.slotId==='next'||receipt.slotId===undefined?undefined:Number(receipt.slotId);
     if(receipt.route.startsWith('chat:')){
       const model=receipt.attachmentDraft?.model;if(!model||!route.models?.includes(model))throw new Error('Select an eligible image-input model.');
@@ -2249,16 +2268,6 @@ function GalleryPageInner({ onUsePrompt, loadFull, onImport, refreshKey, onSendT
               )}
 
               </div>
-              {!VIDEO_MODES.includes(detail.mode) && detailImage && /^data:image\/|^blob:/.test(detailImage) && (
-                <div data-gallery-inline-radial>
-                  <RadialSendTo key={detail.id} context={radialContext} destinations={galleryRoutes}
-                    host={{source:{uri:detailImage,name:detail.prompt.slice(0,80)||'Gallery image',origin:'gallery',galleryId:detail.id,bytes:Math.round(detailImage.length*.75),type:detailImage.startsWith('data:')?detailImage.slice(5,detailImage.indexOf(';')):'image',metadata:{prompt:detail.prompt,settings:detail.settings,model:detail.model,timestamp:detail.timestamp}},
-                      center:<span role="img" aria-label="Routing hub" className="grp-routing-glyph">◎</span>,
-                      boundary:'Prepare a destination draft from this saved source. Nothing sends, uploads or generates until you explicitly act in the destination.',
-                      onOpenDraft:openGalleryDraft,
-                      card:({open,toggle,triggerRef,children})=><section className="gallery-radial-host"><button ref={triggerRef} type="button" className="locai-pill" onClick={toggle} aria-expanded={open}>Send To</button>{children}</section>}}/>
-                </div>
-              )}
               <div data-gallery-management>
               {projects.length > 0 && onToggleProjectPin && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
@@ -2297,12 +2306,8 @@ function GalleryPageInner({ onUsePrompt, loadFull, onImport, refreshKey, onSendT
                         if (starred) n.add(detail.id); else n.delete(detail.id);
                         return n;
                       });
-                      // Refresh collection chips if Favorites was assigned
-                      if (starred && !preferred) {
-                        setDetail(d => d && d.id === detail.id
-                          ? { ...d, collections: Array.from(new Set([...(d.collections ?? []), FAVORITES_COLL_ID])) }
-                          : d);
-                      }
+                      setRecords(prev=>prev.map(r=>r.id===detail.id?{...r,collections:favoriteMembership(r.collections??[],starred)}:r));
+                      setDetail(d=>d&&d.id===detail.id?{...d,collections:favoriteMembership(d.collections??[],starred)}:d);
                     });
                   }}
                 >{starredIds.has(detail.id) ? '★ Favorited' : '☆ Favorite'}</button>
@@ -2327,6 +2332,16 @@ function GalleryPageInner({ onUsePrompt, loadFull, onImport, refreshKey, onSendT
                 </div>
               )}
               </div>
+              {!VIDEO_MODES.includes(detail.mode) && detailImage && /^data:image\/|^blob:/.test(detailImage) && (
+                <div data-gallery-inline-radial>
+                  <RadialSendTo key={detail.id} context={radialContext} destinations={galleryRoutes}
+                    host={{source:{uri:detailImage,name:detail.prompt.slice(0,80)||'Gallery image',origin:'gallery',galleryId:detail.id,bytes:Math.round(detailImage.length*.75),type:detailImage.startsWith('data:')?detailImage.slice(5,detailImage.indexOf(';')):'image',metadata:{prompt:detail.prompt,settings:detail.settings,model:detail.model,timestamp:detail.timestamp}},
+                      center:<span role="img" aria-label="Routing hub" className="grp-routing-glyph">◎</span>,
+                      boundary:'Prepare a destination draft from this saved source. Nothing sends, uploads or generates until you explicitly act in the destination.',
+                      onOpenDraft:openGalleryDraft,
+                      card:({open,toggle,triggerRef,children})=><section className="gallery-radial-host"><button ref={triggerRef} type="button" className="locai-pill" onClick={toggle} aria-expanded={open}>Send To</button>{children}</section>}}/>
+                </div>
+              )}
               {/* Original local/edit-lineage and video management controls retain their handlers below. */}
               {/* ── v3.9.4 B2: send-to, grouped by destination ──────────────
                   Four providers' worth of buttons in one flat row had stopped
@@ -2337,7 +2352,6 @@ function GalleryPageInner({ onUsePrompt, loadFull, onImport, refreshKey, onSendT
                   worse than no box. */}
               {(() => {
                 const isVideo = VIDEO_MODES.includes(detail.mode);
-                const send = (fn?: (u: string) => void) => () => { if (fn) void sendOutput(detail, fn); };
                 const G = ({ label, tint, children }: { label: string; tint: string; children: React.ReactNode }) => {
                   const kids = React.Children.toArray(children).filter(Boolean);
                   if (!kids.length) return null;
@@ -2361,16 +2375,9 @@ function GalleryPageInner({ onUsePrompt, loadFull, onImport, refreshKey, onSendT
                 return (
                   <>
                     <G label="xAI" tint="#6b7280">
-                      {!isVideo && detail.editSessionId && onOpenEditSession
-                        ? <B key="os" onClick={() => { onOpenEditSession(detail.editSessionId!); setDetail(null); }} title="Reopen this image's persistent local edit lineage">↳ Open Session</B>
-                        : !isVideo && onStartEditSession && <B key="ss" onClick={send(onStartEditSession)} title="Start a persistent branching Edit Session from this image">↳ Edit Session</B>}
-                      {!isVideo && collections.length > 0 && <B key="rs" onClick={() => { setReferenceAddCollectionId(detail.collections?.[0] ?? collections.find(c => c.reference)?.id ?? collections[0]?.id ?? ''); setReferenceAddOpen(v => !v); }} title="Assign this image a semantic role in a Gallery Collection's Reference Set">◈ Reference Set</B>}
                       {isVideo && onSendToCapture && <B key="c" onClick={() => void sendOutput(detail, onSendToCapture, true)} title="Open this exact clip in Capture Frame">▶◼ Capture Frame</B>}
                       {isVideo && onSendToContinue && <B key="ct" onClick={() => void sendOutput(detail, uri => onSendToContinue(uri, detail.id), true)} title="Continue this exact clip through xAI's dedicated video-extension endpoint">↗ Continue</B>}
-                      {onRedo && detail.provider !== 'forge' && detail.provider !== 'comfy' && detail.provider !== 'openai' && (
-                        <B key="rd" onClick={() => { onRedo(stubFromRecord(detail)); setDetail(null); }}
-                          title="Redo on xAI — restores this prompt and its source image(s)">↻ Redo 𝕏</B>
-                      )}
+                      {isVideo && onRedo && detail.provider !== 'forge' && detail.provider !== 'comfy' && detail.provider !== 'openai' && <B onClick={()=>{onRedo(stubFromRecord(detail));setDetail(null);}} title="Restore this video's original workflow">↻ Redo video</B>}
                     </G>
                     {!isVideo && referenceAddOpen && (
                       <div style={{ margin: '-2px 0 9px', padding: '9px 10px', borderRadius: 10, border: '1px solid var(--border)', background: 'var(--bg3)', display: 'flex', gap: 7, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -2388,7 +2395,7 @@ function GalleryPageInner({ onUsePrompt, loadFull, onImport, refreshKey, onSendT
                     )}
 
                     <G label="GPT" tint="#0e9384">
-                      {onRedoGpt && <B key="rg" onClick={() => { onRedoGpt(stubFromRecord(detail)); setDetail(null); }}
+                      {isVideo && onRedoGpt && <B key="rg" onClick={() => { onRedoGpt(stubFromRecord(detail)); setDetail(null); }}
                         title="Redo on GPT — sends this prompt to the GPT Image Studio">↻ Redo GPT</B>}
                     </G>
 
@@ -2407,18 +2414,7 @@ function GalleryPageInner({ onUsePrompt, loadFull, onImport, refreshKey, onSendT
                       )}
                     </G>
 
-                    <G label="Local" tint="#7c3aed">
-                      {!isVideo && onSendToComfyI2I && <B key="ci" onClick={send(onSendToComfyI2I)} title="Send to unComfy Image → Image">⇢ unComfy i2i</B>}
-                      {!isVideo && onSendToComfyInpaint && <B key="cp" onClick={send(onSendToComfyInpaint)} title="Send to unComfy Inpaint">⇢ unComfy inpaint</B>}
-                      {!isVideo && onSendToForgeI2I && <B key="fi" onClick={send(onSendToForgeI2I)} title="Send to Forge Image → Image">⇢ Forge i2i</B>}
-                      {!isVideo && onSendToForgeInpaint && <B key="fp" onClick={send(onSendToForgeInpaint)} title="Send to Forge Inpaint">⇢ Forge inpaint</B>}
-                      {onRedo && (detail.provider === 'forge' || detail.provider === 'comfy') && (
-                        <B key="rl" onClick={() => { onRedo(stubFromRecord(detail)); setDetail(null); }}
-                          title={detail.settings ? `Restores every parameter: ${detail.settings}` : 'Restores the prompt only — this record predates parameter archiving.'}>
-                          ↻ Redo in {detail.provider === 'comfy' ? 'unComfy' : 'Forge'}{detail.settings ? ' ⚙' : ''}
-                        </B>
-                      )}
-                    </G>
+
                   </>
                 );
               })()}

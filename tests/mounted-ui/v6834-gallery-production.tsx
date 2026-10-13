@@ -24,14 +24,13 @@ try{
   const card=root.root.findByProps({'data-gallery-entry-card':true});assert.equal((card.children[0] as any).type,'img');assert.equal((card.children[0] as any).props.src,uri);
   const body=card.children[1] as TestRenderer.ReactTestInstance;const order=body.children.filter(n=>typeof n!=='string') as TestRenderer.ReactTestInstance[];
   assert.ok(order.findIndex(n=>n.props['data-gallery-metadata']!==undefined)<order.findIndex(n=>n.props['data-gallery-inline-radial']!==undefined));
-  assert.ok(order.findIndex(n=>n.props['data-gallery-inline-radial']!==undefined)<order.findIndex(n=>n.props['data-gallery-management']!==undefined));
+  assert.ok(order.findIndex(n=>n.props['data-gallery-management']!==undefined)<order.findIndex(n=>n.props['data-gallery-inline-radial']!==undefined));
   assert.equal(card.findAll(n=>n.props.className==='radial-anchor').flatMap(n=>n.findAllByType('img')).length,0);
   assert.match(text(card.toJSON?.()??card.children),/Generation settings/);for(const label of ['Use prompt','Copy prompt','View full','Download'])assert.ok(text(card.children).toLowerCase().includes(label.toLowerCase()),label);
   assert.equal(card.findAll(n=>n.type==='button'&&text(n.children)==='✦ GPT Edit').length,0,'provider array replaced');
   const radial=card.findByType(RadialSendTo);assert.equal(radial.props.host.source.metadata.timestamp,timestamp);assert.equal(radial.props.host.source.metadata.settings,'Quality: medium');
   const before=await idbGet(`meta:${id}`);await act(async()=>card.findByProps({'data-radial-provider':1}).props.onClick());await act(async()=>root.root.findByProps({'data-route':'chat:openai'}).props.onClick());
-  assert.equal(draft,undefined,'selection only prepares unsent draft');assert.equal(await idbGet(`meta:${id}`),before);
-  await act(async()=>root.root.findAllByType('button').find(b=>text(b.children)==='Open unsent draft')!.props.onClick());
+  assert.ok(draft,'explicit destination selection opens the real unsent draft immediately');assert.equal(await idbGet(`meta:${id}`),before);
   assert.equal(draft[0],uri);assert.equal(draft[1],'gpt');assert.equal(draft[2].sourceId,id);assert.equal(draft[2].prompt,'Original mountain study');assert.equal(draft[2].settings,'Quality: medium');assert.ok(draft[2].model);
   assert.equal(await idbGet(`meta:${id}`),before);assert.equal(calls,0);
  });
