@@ -1,0 +1,18 @@
+PASS v6668.tb.mounted_readiness_and_scroll — production-mount @ pages/TestBench (new-run view)
+PASS v6668.tb.tips_cover_topics — production-mount @ pages/TestBench BENCH_TIPS (published via usePublishTips)
+
+v6.6.6.8 TB-01/02/03 — Test Bench owner experience: all production assertions passed. $0 — no provider, no network.
+
+── stderr ──
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+An update to Root inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer

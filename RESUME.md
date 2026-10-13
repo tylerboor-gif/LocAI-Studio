@@ -1,8 +1,8 @@
-# v6.8.3.4 final qualification — FAILED / STOPPED
+# v6.8.3.4 final qualification — PASS / READY FOR BASELINE INTEGRATION
 
-**CANDIDATE / BLOCKED · NOT RELEASED.** Source eb3a2865a83ca6ea5f27b9e060132318997ecbac passed version verification, typecheck, production build and all nine targeted regression files. The one complete uncached release grid finished **223 executed / 222 passed / 1 failed / 0 reused / 0 skipped / 0 unknown / 0 not run** (exit 1). Checkout was clean before and after. [Complete report and preserved receipts](docs/qualification/v6.8.3.4/reissue/final-qualification/README.md). Failure: tests/bench-integrity/plan-intent.ts reports the new mounted Haiku test emits claim conversation.tools.shared_disclosure, but the permanent proof-claim table does not declare it. This is test inventory integrity, not a failed Haiku wire or response-bubble assertion. No correction or retry followed.
+**OWNER ACCEPTED / SOURCE QUALIFIED / READY FOR BASELINE INTEGRATION · NOT MERGED.** Exact qualified source `ed82ddbb90a212ddf349037ec09c942440652879` (Git tree `301129446fc9b35c4ba0657615f1101c10782d22`): the single uncached full grid passed **223/223 across 17 suites; 0 reused, skipped, failed, unknown or not run**. Version check, typecheck, production build, claim-integrity test and mounted Haiku tool-presentation test passed. Checkout clean before and after. [Complete receipts](docs/qualification/v6.8.3.4/reissue/final-declaration-qualification/README.md). Only claim declaration/registration metadata changed; production source, dependencies, financial authority, frozen historical evidence and owner-accepted application behavior are unchanged. No provider calls, merge or release tag.
 
-The 223/220/3 result on 5ce1cb3ef1b3f43e5b3e478712fc11ee11d8d203 and all older receipts remain historical and unchanged. Owner acceptance and release are separate: the previously accepted Apple/Grok voice visuals, Hub overlap fix, one Lite generation and Gallery radial visual design remain accepted; new Gallery and Haiku interactions and owner Mac checks remain pending. Do not merge, tag, close issues or claim RELEASE. Have the owner/planner assign the minimal proof-claim declaration maintenance and authorize qualification on its new SHA.
+Owner has accepted all remaining v6.8.3.4 application smokes. Recommend baseline integration of this qualified source; stop before merging as directed. The preceding failed 223/222/1 attempt on `eb3a2865a83ca6ea5f27b9e060132318997ecbac`, 223/220/3 attempt and every older receipt remain historical and unmodified.
 
 # Historical: prior v6.8.3.4 grid on 5ce1cb3 — STOPPED
 
@@ -14,9 +14,9 @@ Three historical mounted tests still require the deliberately retired Test Lab r
 
 Eight bounded corrective workstreams are implemented above candidate `3b19c62` on `fix/v6.8.3.4-surgical-corrective-reissue`. Access restoration succeeded; complete issue #46/comments and official October 13 vendor evidence are preserved. Targeted **22/22** and controlled browser checks pass; no paid calls. See [current corrective report](docs/qualification/v6.8.3.4/reissue/FINAL_REPORT.md) for exact RCAs, action matrix, tool/financial boundaries, screenshot provenance and source checkpoints. Existing owner-accepted visualizer/inspector/Lite observations and every prior receipt remain intact. Historical economics golden unchanged. Same version **6.8.3.4 CANDIDATE / BLOCKED · corrective owner re-smoke pending · NOT RELEASED**.
 
-Next: freeze this documented source; version/type/build; ONE complete uncached grid with logs/timestamps/generated reports outside checkout. On failure STOP, preserve evidence, no engineering/retry/merge/tag. This current authorization supersedes historical blocked-access/STOP sections below; they remain chronological evidence.
+At that checkpoint, the prescribed next step was to freeze source and run one clean uncached grid. That work is complete and reported at the top of this file.
 
-# Active v6.8.3.4 surgical corrective recovery — blocked on required issue evidence
+# Historical: v6.8.3.4 surgical recovery before issue evidence was available
 
 Continue from `fix/v6.8.3.4-surgical-corrective-reissue` in `/workspace/LocAI-v634-corrective`, created from unchanged candidate `3b19c62e0de99859b271f2d364d578cb6c63de11`. Product source has not changed. The owner authorized eight corrections and one final uncached grid after corrected-source freeze. Read [the existing issue-status RCA/checkpoint](docs/V6_8_3_4_ISSUE_STATUS.md); do not restart or repeat previous gates/grids. Complete issue #46 and chronological comments, especially `6149231957`, must be read before implementation. Git reads work; GitHub issue API returns Forbidden and HTML returns 404. Latest canonical register at `38d9462` is only a summary. Resume when complete issue evidence is Git-accessible or supported issue-read access is restored. Haiku non-default effort/thinking/tools and additional Grok voice IDs require exact verified evidence; do not invent them.
 
@@ -42,7 +42,7 @@ Continue from `6e175e57835ea3922d46901c49d1452674f8396b` on the existing feature
 
 Source `0556d34ddcbd73a4accbcc74e196a5f1c97a25b2`: six clean-source targeted files and build pass; browser replay archived in `docs/qualification/v6.8.3.4/gate-b/`. Continue Gate C. No hardware/provider-live acceptance is claimed. Gate A additional Composer route guard `d6cf6c5` passed its one affected surface test; these development changes are not a full grid.
 
-# Active v6.8.3.4 continuation
+# Historical: v6.8.3.4 continuation checkpoint
 
 Gate A source `1cd0e37cc113a72b7fe01747e1e7275ca98ae5f3` is targeted-PASS with independent review; continue Gate B, then C/D/E on `feat/v6.8.3.4-capability-tai-radial-hub`. Read `docs/qualification/v6.8.3.4/gate-a/README.md`. Imported packet is the authorized vendor review input; optional undocumented controls remain disabled. Do not repeat v6.8.3.3 qualification. No paid calls; one final v6.8.3.4 grid only after freeze.
 

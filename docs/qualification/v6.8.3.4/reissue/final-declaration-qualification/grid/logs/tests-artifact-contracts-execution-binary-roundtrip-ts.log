@@ -1,0 +1,3 @@
+PASS execution.document_byte_roundtrip — production-behavior @ verifyExecutionOutputs → pinExecutionOutputs → immutable snapshot and manifest
+
+Execution binary imports · $0: all production assertions passed. $0 — no provider, no network.

@@ -1,0 +1,6 @@
+PASS v6667.plan.gemini_json_wire — wire-request @ senders.makeRunRoundtableSpeaker → geminiGenerate generationConfig.responseMimeType
+PASS v6667.plan.sender_exact_gate — wire-request @ hub.runHubWorkerTurn planningJson → senders.makeRunRoundtableSpeaker → geminiGenerate
+PASS v6667.plan.xai_native_wire — wire-request @ senders.makeRunRoundtableSpeaker → api.sendChatMessage response_format
+PASS v6667.reissue.xai_http_body — wire-request @ api.sendChatMessage → /v1/chat/completions response_format
+
+v6.6.6.7 Gemini planning native JSON wire: all production assertions passed. $0 — no provider, no network.

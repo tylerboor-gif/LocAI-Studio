@@ -1,0 +1,4 @@
+PASS execution.completed_import_retry_no_rerun — production-behavior+wire-request @ runProviderExecution → executeBinding final response → durable completed-output retry
+PASS execution.completed_retrieval_retry_no_rerun — production-behavior+wire-request @ provider completed result → GET-only output retrieval retry
+
+Completed execution output handoff: all production assertions passed. $0 — no provider, no network.
