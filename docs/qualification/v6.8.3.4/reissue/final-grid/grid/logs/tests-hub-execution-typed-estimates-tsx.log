@@ -1,0 +1,9 @@
+PASS v6668.est.audio_partial_not_rate_unknown — production-behavior @ hub.refreshEstimate → jobEstimateDetail → hubCost.estimateTaskTyped
+PASS v6668.est.exact_and_unknown_rate — production-behavior @ hub.jobEstimateDetail / jobEstimateLabel
+PASS v6668.est.empirical_range — production-behavior @ hub.observedTaskCostRange (≥5 comparable local tasks) → estimateLabel
+PASS v6823.est.independent_stage_matched_unrounded — production-behavior @ observedTaskCostRange
+
+v6.6.6.8 EST-01/02 — typed, evidence-backed Hub estimates: all production assertions passed. $0 — no provider, no network.
+
+── stderr ──
+Warning: KaTeX doesn't work in quirks mode. Make sure your website has a suitable doctype.

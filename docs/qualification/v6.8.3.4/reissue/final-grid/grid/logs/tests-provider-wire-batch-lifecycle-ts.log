@@ -1,0 +1,7 @@
+PASS v6832.c2.eligibility_three_states — production-behavior @ batchLifecycle.batchEligibility ← lane row + exact Batch rate
+PASS v6832.c2.openai_submit_wire_and_standard_reservation — wire-request+production-behavior @ createBatch → inferenceFetch(/v1/files, /v1/batches) batchSubmission admission
+PASS v6832.c2.openai_partial_settles_once_unknown_not_zero — production-behavior+wire-request @ refreshBatch → ingest JSONL by custom_id → settleBatch → settleDetachedRequest → durable budget + ledger
+PASS v6832.c2.anthropic_submit_cancel_partial — wire-request+production-behavior @ createBatch/cancelBatch/refreshBatch Anthropic adapter
+PASS v6832.c2.ack_unknown_never_resubmits — production-behavior+wire-request @ batchLifecycle submit/reconcileAckUnknown/recoverBatchesAfterReload
+
+v6.8.3.2 Gate C2 — provider Batch lifecycle (OpenAI + Anthropic), offline · $0: all production assertions passed. $0 — no provider, no network.

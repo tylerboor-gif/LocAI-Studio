@@ -1,3 +1,7 @@
+# Qualification stop — current owner review boundary
+
+The surgical reissue is **CANDIDATE / BLOCKED, not RELEASED**. One complete uncached grid failed: 223 executed, 220 passed, three historical Lab-tab expectations failed. A separate source-proven Haiku capped-tool-loop signed-prefix defect remains unresolved; do not exercise paid Haiku tool chains as corrective acceptance. No fixes/retry followed the failure. [Complete report and receipts](qualification/v6.8.3.4/reissue/FINAL_REPORT.md). The visual-only checklist below remains usable, but does not replace qualification or authorize provider calls. Existing accepted visuals stay accepted.
+
 # Corrective re-smoke checklist — v6.8.3.4
 
 Accepted Apple/Grok visuals, inspector overlap correction, and the prior successful Lite generation remain accepted. Inspect these new corrections without new paid calls:

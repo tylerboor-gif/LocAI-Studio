@@ -1,0 +1,25 @@
+PASS nav.meaningful_count_and_header_actions — production-mount+production-behavior @ conversationStore → ConversationNavSiblings / ConversationRail
+PASS v672.interact.empty_metadata_not_work — production-behavior @ conversationStore meaningfulActiveConversation canonical predicate
+PASS nav.interact.prospective_direct_create — production-mount+production-behavior @ ConversationNavSiblings mounted store subscription → fixed child creation/selection/archive
+PASS v6834.corrective.immutable_response_attribution — production-mount+production-behavior @ actual ChatPage headers / existing conversation store / evidence export
+PASS v6834.corrective.dispatch_model_persists_after_switch — production-mount+production-callsite @ ChatPage handleSend → effective dispatch → existing message state
+
+Interact navigation: all production assertions passed. $0 — no provider, no network.
+
+── stderr ──
+Warning: KaTeX doesn't work in quirks mode. Make sure your website has a suitable doctype.
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+An update to ChatPage inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer

@@ -1,3 +1,7 @@
+# Current v6.8.3.4 surgical reissue — STOPPED / BLOCKED
+
+Single final uncached grid on `5ce1cb3ef1b3f43e5b3e478712fc11ee11d8d203`: **223 executed / 220 passed / 3 failed**, zero skipped/reused. Three historical mounted tests still require the retired radial Lab tab; a separate Haiku capped replay compatibility defect remains. [Current report and original evidence](qualification/v6.8.3.4/reissue/FINAL_REPORT.md). No fixes/retry after failure. Resume only with bounded owner authorization; no merge/tag/RELEASE.
+
 # LocAI v6.8.3.4 — current candidate
 
 **CANDIDATE / BLOCKED · NOT RELEASED.** Current candidate: read `V6_8_3_4_CHANGELOG.md`, `V6_8_3_4_ISSUE_STATUS.md`, `V6_8_3_4_OWNER_SMOKE.md` and `qualification/v6.8.3.4/`. Resume `fix/v6.8.3.4-surgical-corrective-reissue`; read the complete corrective report in `qualification/v6.8.3.4/reissue/FINAL_REPORT.md`. Preserve the existing feature branch; preserve integrated v6.8.3.3 and its qualification. No merge/RELEASE before required acceptance.

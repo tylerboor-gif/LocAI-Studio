@@ -1,0 +1,5 @@
+PASS v6666.b.full_release_executes_every_suite — production-behavior @ src/utils/bench/lanes.ts runLanes → runner.ts runBenchCommand (full-release)
+PASS v6666.b.empty_suite_unqualified — production-behavior @ src/utils/bench/lanes.ts runLanes empty-suite rule + report.ts evaluateReleaseGate
+PASS v6666.b.guard_scoped_to_executable — production-behavior @ src/utils/bench/suites.ts isExecutableTestPath / releaseManifestProblems
+
+v6.6.6.6 Gate B — Full Release execution + unqualified empty suites: all production assertions passed. $0 — no provider, no network.
