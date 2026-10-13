@@ -1,3 +1,4 @@
+import {setEconomicsOptimization,economicsFaults} from '../../src/utils/executionEconomics';
 import '../support/setup';
 import {strict as assert} from 'node:assert';
 import {exactRates,exactTextPrice,exactCreativePrice} from '../../src/utils/exactPricing';
@@ -52,7 +53,7 @@ proves({claim:'v6834.a.haiku_admission_forecast',id:'v6834.a.canonical_bound_and
 
 proves({claim:'v6834.a.published_price_provenance',id:'v6834.a.accounts_and_registry_share_complete_terms',evidence:'production-behavior',sourceRef:'publishedTextPrices / exactPriceRecord / exactCreativePrice'},()=>{
  const [row]=publishedTextPrices([{provider:'anthropic',model:H}],Date.parse('2026-10-13T00:00:00Z'));
- assert.deepEqual([row.inputPerM,row.outputPerM,row.cachedInputPerM],[.1,.5,.01]);assert.equal(row.source.asOf,'2026-10-12');
+ assert.deepEqual([row.inputPerM,row.outputPerM,row.cachedInputPerM],[.1,.5,.01]);assert.equal(row.source.asOf,'2026-10-13');
  assert.match(row.note!,/100K|threshold/);assert.match(row.note!,/0.50|0.5/);assert.match(row.note!,/1h/);assert.match(row.source.notes!,/independent/);
  const high=exactTextPrice('anthropic',H,{inputTokens:100001})!;assert.deepEqual([high.input,high.output,high.cacheWrite,high.cacheWrite1h],[.5,2.5,.625,1]);
  const p=exactPriceRecord('anthropic',H,'text-tokens')!;assert.equal(p.cacheWrite1h,.2);assert.equal(p.tiers![1].cacheWrite1h,1);
@@ -69,5 +70,9 @@ proves({claim:'v6834.a.lite_pricing',id:'v6834.a.lite_all_resolutions_durations_
  assert.ok(Number.isNaN(estimateCost('reference-to-video',6,'720p',1,L).high));
  assert.equal(estimateVideoCost('xai',L,{resolution:'720p',inputSeconds:6,outputSeconds:6}),null);
  near(estimateCost('text-to-video',6,'720p',1,'grok-imagine-video-1.5').high,.84);
+});
+proves({claim:'v6834.a.haiku_price_parity',id:'v6834.corrective.added_model_optimizer_states',evidence:'production-behavior',sourceRef:'new Haiku exact prices separate from frozen historical inventory'},()=>{
+ for(const mode of ['off','advisory','apply'] as const){setEconomicsOptimization(mode);for(const fail of [false,true]){economicsFaults.quoteThrows=fail;economicsFaults.settlementThrows=fail;assert.deepEqual([rates(100000).input,rates(100000).output,rates(100001).input,rates(100001).output],[.1,.5,.5,2.5]);}}
+ economicsFaults.quoteThrows=false;economicsFaults.settlementThrows=false;setEconomicsOptimization('advisory');
 });
 finishEvidenceSuite('v6.8.3.4 Gate A pricing, unknowns and source parity · fixtures only · $0');

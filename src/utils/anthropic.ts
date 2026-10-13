@@ -472,6 +472,7 @@ export interface ClaudeOptions {
 /** One streaming content block, mid-flight. See the cursor note in the round
  *  loop for why the blocks are rebuilt rather than read from the final event. */
 interface CurBlock {
+  raw?: Record<string, unknown>;
   type: string;
   text: string;
   json: string;
@@ -516,9 +517,10 @@ export async function sendClaudeMessage(
   const verifiedAdaptiveDefault = defaultContract?.thinking === 'adaptive-default';
   if (verifiedAdaptiveDefault) {
     if (!Number.isInteger(opts.maxTokens) || opts.maxTokens < 1 || opts.maxTokens > defaultContract.maxOutput!) throw new Error('Haiku 5.5 standard output must be 1–128,000 tokens; Batch beta output is not enabled.');
-    if (opts.effort && opts.effort !== 'medium') throw new Error('Only the verified Haiku 5.5 medium default is qualified; other effort values remain unknown.');
-    if (opts.thinkingMode === 'off' || opts.thinkingMode === 'budget' || (opts.thinkingBudget ?? 0) > 0) throw new Error('Haiku 5.5 uses its verified adaptive default; disabled thinking and manual budgets are not qualified.');
-    if (opts.webSearch || opts.urlContext || opts.codeInterpreter || opts.toolSearch || opts.computerUse || opts.browserUse || opts.clientTools?.length || opts.mcpServers?.length || opts.speed) throw new Error('Haiku 5.5 tool/Fast Mode compatibility is unverified; this request is blocked before network or spend.');
+    if (opts.effort && !defaultContract.efforts.includes(effortWire(opts.effort))) throw new Error('Unqualified Haiku 5.5 effort.');
+    if (opts.thinkingMode === 'off' && opts.effort && !effortAllowedWithoutThinking(opts.effort)) throw new Error('Haiku 5.5 thinking Off is valid only at low, medium or high effort.');
+    if (opts.thinkingMode === 'budget' || (opts.thinkingBudget ?? 0) > 0) throw new Error('Haiku 5.5 does not support manual thinking budgets.');
+    if (opts.mcpServers?.length || opts.speed || opts.computerUse || opts.browserUse) throw new Error('Haiku 5.5 MCP roster binding/Fast Mode/computer/browser toolsets are not qualified in this transport; blocked before network or spend.');
   }
   if (!opts.trace?.actionId) {
     opts = { ...opts, trace: { ...opts.trace, actionId: newActionId(opts.trace?.surface ?? 'anthropic') } };
@@ -655,6 +657,7 @@ export async function sendClaudeMessage(
     let roundInputObserved = false, roundOutputObserved = false, roundCacheTtlKnown = true;
     let roundSawCacheFields = false;
     let roundWebSearchRequests = 0;
+    let searchUsageObserved=false,searchUsageInvalid=false;
     let observedSearchResult = false;
 
     const body: Record<string, unknown> = {
@@ -770,7 +773,7 @@ export async function sendClaudeMessage(
       body.thinking = { type: 'adaptive' };
     }
     if (thinkingNotice && round === 0) (opts.onNotice ?? onChunk)(thinkingNotice);   // visible, in the reply — never a silent change to the request
-    if (wireEffort && wireEffort !== 'high' && !verifiedAdaptiveDefault) {
+    if (wireEffort && wireEffort !== (verifiedAdaptiveDefault ? 'medium' : 'high')) {
       body.output_config = { effort: wireEffort };
     }
 
@@ -791,7 +794,7 @@ export async function sendClaudeMessage(
       body.tools = [...(body.tools as Array<Record<string, unknown>> ?? []), ...opts.mcpServers.map(server => ({ type: 'mcp_toolset', mcp_server_name: server.name, default_config: { enabled: !Array.isArray(server.allowed_tools), ...(opts.toolSearch ? { defer_loading: true } : {}) }, ...(Array.isArray(server.allowed_tools) ? { configs: Object.fromEntries(server.allowed_tools.map(name => [String(name), { enabled: true }])) } : {}) }))];
     }
 
-    if (!verifiedAdaptiveDefault) body.tools = stableToolDefinitions(body.tools as Array<Record<string, unknown>> ?? []);
+    if (body.tools) body.tools = stableToolDefinitions(body.tools as Array<Record<string, unknown>>);
     const headers: Record<string, string> = {
       'content-type': 'application/json',
       'x-api-key': apiKey,
@@ -822,7 +825,7 @@ export async function sendClaudeMessage(
     // real upper bound, so include it in hard-ceiling reservations rather than
     // allowing a server tool to spend outside the Broker.
     const webSearchMaxUses = opts.webSearch ? Math.max(1, Math.min(20, opts.webSearchMaxUses ?? 5)) : 0;
-    const estimate = textEstimate == null ? null : textEstimate + serviceCost('anthropic.web_search', webSearchMaxUses)!;
+    const estimate = textEstimate == null ? null : textEstimate + (verifiedAdaptiveDefault?0:serviceCost('anthropic.web_search', webSearchMaxUses)!);
     const res = await fetchWithGatewayRetry(
       () => {
         attempt += 1;
@@ -908,6 +911,9 @@ export async function sendClaudeMessage(
         let input: unknown = {};
         if (c.json) { try { input = JSON.parse(c.json); } catch { input = {}; } }
         blocks.push({ type: 'tool_use', id: c.id, name: c.name, input });
+      } else if (verifiedAdaptiveDefault && c.raw) {
+        if(c.type==='server_tool_use'&&c.json)c.raw.input=JSON.parse(c.json);
+        blocks.push(c.raw);
       } else if (c.type === 'thinking') {
         /* ⚠️ THE SIGNATURE IS THE POINT. Anthropic signs each thinking block
            and verifies it when the block is echoed back; a thinking block
@@ -981,7 +987,9 @@ export async function sendClaudeMessage(
               for (const key of ['cache_read_input_tokens', 'cache_creation_input_tokens'] as const) { const u = evt.message?.usage; if (u && key in u && (!Number.isInteger(u[key]) || u[key]! < 0)) roundCacheTtlKnown = false; }
             }
             if (typeof evt.message?.usage?.server_tool_use?.web_search_requests === 'number') {
-              roundWebSearchRequests = Math.max(roundWebSearchRequests, evt.message.usage.server_tool_use.web_search_requests);
+              const count=evt.message.usage.server_tool_use.web_search_requests;
+              if(verifiedAdaptiveDefault&&(!Number.isInteger(count)||count<0))searchUsageInvalid=true;
+              else{searchUsageObserved=true;roundWebSearchRequests=Math.max(roundWebSearchRequests,count);}
             }
             if (typeof evt.message?.usage?.cache_read_input_tokens === 'number'
               || typeof evt.message?.usage?.cache_creation_input_tokens === 'number' || (verifiedAdaptiveDefault && !!haikuSplit)) {
@@ -1009,7 +1017,9 @@ export async function sendClaudeMessage(
               searching = true;
               onSearching(true, evt.content_block?.name || 'web search');
             }
-            if (evt.content_block?.type === 'tool_use') {
+            if(verifiedAdaptiveDefault && block && (block.type==='server_tool_use'||block.type?.endsWith('_tool_result'))){
+              openBlock(block.type!,block.id,block.name);if(acc.cur)acc.cur.raw={...block};
+            } else if (evt.content_block?.type === 'tool_use') {
               openBlock('tool_use', evt.content_block.id, evt.content_block.name);
             } else if (evt.content_block?.type === 'text') {
               openBlock('text');
@@ -1057,7 +1067,9 @@ export async function sendClaudeMessage(
               sawCacheFields = true;
             }
             if (typeof evt.usage?.server_tool_use?.web_search_requests === 'number') {
-              roundWebSearchRequests = Math.max(roundWebSearchRequests, evt.usage.server_tool_use.web_search_requests);
+              const count=evt.usage.server_tool_use.web_search_requests;
+              if(verifiedAdaptiveDefault&&(!Number.isInteger(count)||count<0))searchUsageInvalid=true;
+              else{searchUsageObserved=true;roundWebSearchRequests=Math.max(roundWebSearchRequests,count);}
             }
             if (evt.delta?.stop_reason) {
               stopReason = evt.delta.stop_reason;
@@ -1085,17 +1097,20 @@ export async function sendClaudeMessage(
     webSearchRequests += roundWebSearchRequests;
     const webSearchUsd = serviceCost('anthropic.web_search', roundWebSearchRequests)!; // $10 / 1,000 successful searches
     const roundUsd = roundCost.cost + webSearchUsd;
+    const runtimeUnresolved=verifiedAdaptiveDefault && !!opts.codeInterpreter && !(opts.webSearch||opts.urlContext);
+    const searchUnresolved=verifiedAdaptiveDefault&&!!opts.webSearch&&(searchUsageInvalid||!searchUsageObserved);
+    const aggregateUnknown=!!roundCost.unknown||runtimeUnresolved||searchUnresolved;
     const receipt: UsageReceipt = {
       inputTokens: roundInputTokens + roundCacheRead + roundCacheCreation, cachedInputTokens: roundCacheRead, cacheWriteTokens: roundCacheCreation, outputTokens: roundOutput,
       ...(verifiedAdaptiveDefault ? { cacheWriteTokens: roundCacheCreation - roundCacheCreation1h, cacheWrite1hTokens: roundCacheCreation1h } : {}),
       serviceUnits: roundWebSearchRequests ? { web_search_requests: roundWebSearchRequests } : undefined,
-      usd: roundCost.unknown ? undefined : roundUsd, confidence: roundCost.unknown ? 'unknown' : roundCost.estimated ? 'estimated' : 'derived',
-      source: roundCost.unknown
+      usd: aggregateUnknown ? undefined : roundUsd, confidence: aggregateUnknown ? 'unknown' : roundCost.estimated ? 'estimated' : 'derived',
+      source: searchUnresolved ? 'Provider search usage count missing/invalid; known token subtotal retained, aggregate fee unknown.' : runtimeUnresolved ? 'Standalone code runtime usage/allowance unverified; known token/search subtotal retained, aggregate cost unknown.' : roundCost.unknown
         ? (verifiedAdaptiveDefault ? 'Haiku 5.5 provider usage or cache TTL breakdown missing/invalid; billed amount stays unknown.' : `No exact published rate for "${opts.model}" — cost left unknown rather than billed as another Claude model.`)
         : roundCost.estimated
         ? 'Anthropic usage × fallback/uncertain cache pricing + reported server tool use'
         : 'Anthropic usage × verified LocAI rate + reported server tool use',
-      billing: {...(verifiedAdaptiveDefault && !roundCost.unknown ? {longContextTier: totalPromptTokens > defaultContract!.pricing.longContext!.aboveInputTokens ? 'long-context' as const : 'standard' as const} : {}),modelUsd:roundCost.unknown ? undefined : roundCost.cost,toolUsd:webSearchUsd,runtimeUsd:opts.codeInterpreter && opts.webSearch && opts.urlContext ? 0 : undefined,pricingConfidence:opts.codeInterpreter && !(opts.webSearch && opts.urlContext) ? 'unknown' : roundCost.unknown ? 'unknown' : roundCost.estimated ? 'estimated' : 'derived',services:[{authorityId:'anthropic.web_search',quantity:roundWebSearchRequests,usd:webSearchUsd,effectiveDate:'2026-10-01'},...(opts.codeInterpreter ? [{authorityId:'anthropic.code',quantity:0,usd:opts.webSearch && opts.urlContext ? 0 : null,effectiveDate:'2026-10-01'}] : [])]},
+      billing: {...(aggregateUnknown?{knownSubtotalUsd:roundUsd,reconciliationStatus:'partial' as const}:{}),...(verifiedAdaptiveDefault && !roundCost.unknown ? {longContextTier: totalPromptTokens > defaultContract!.pricing.longContext!.aboveInputTokens ? 'long-context' as const : 'standard' as const} : {}),modelUsd:roundCost.unknown ? undefined : roundCost.cost,toolUsd:webSearchUsd,runtimeUsd:opts.codeInterpreter && (verifiedAdaptiveDefault?(opts.webSearch||opts.urlContext):(opts.webSearch&&opts.urlContext)) ? 0 : undefined,pricingConfidence:aggregateUnknown?'unknown':opts.codeInterpreter && !(verifiedAdaptiveDefault?(opts.webSearch||opts.urlContext):(opts.webSearch&&opts.urlContext)) ? 'unknown' : roundCost.unknown ? 'unknown' : roundCost.estimated ? 'estimated' : 'derived',services:[{authorityId:'anthropic.web_search',quantity:roundWebSearchRequests,usd:webSearchUsd,effectiveDate:'2026-10-01'},...(opts.codeInterpreter ? [{authorityId:'anthropic.code',quantity:0,usd:(verifiedAdaptiveDefault?(opts.webSearch||opts.urlContext):(opts.webSearch&&opts.urlContext)) ? 0 : null,effectiveDate:'2026-10-01'}] : [])]},
       pricingAsOf: defaultContract?.reviewInput ? defaultContract.verifiedOn : '2026-09-08', estimatedUsd: roundCost.unknown && verifiedAdaptiveDefault ? estimate ?? undefined : roundCost.estimated && !roundCost.unknown ? roundUsd : undefined,
     };
     receipts.push(receipt);

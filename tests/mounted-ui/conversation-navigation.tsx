@@ -1,12 +1,14 @@
 import '../support/setup';
 import { strict as assert } from 'node:assert';
-import { act } from 'react';
+import { act, useState } from 'react';
 import TestRenderer from 'react-test-renderer';
 import { __clearConversationsForTests, ensureConversationsLoaded, createConversation, archiveConversation, conversationById, meaningfulActiveConversation } from '../../src/utils/conversationStore';
 import { activeConversationCountForProvider, activeConversationCountForSurface, ConversationNavSiblings } from '../../src/components/ConversationNavSiblings';
 import { StudioPageHeader } from '../../src/components/StudioRail';
 import { ConversationRail } from '../../src/components/ConversationRail';
-import { provesAsync, finishEvidenceSuite } from '../support/evidence';
+import {ChatPage} from '../../src/pages/Chat';
+import {exportMessageFrom} from '../../src/utils/conversationExport';
+import {provesAsync, finishEvidenceSuite } from '../support/evidence';
 await provesAsync({ claim:'interact.navigation', id:'nav.meaningful_count_and_header_actions', evidence:['production-mount','production-behavior'], sourceRef:'conversationStore → ConversationNavSiblings / ConversationRail' }, async () => {
   await __clearConversationsForTests(); await ensureConversationsLoaded();
   createConversation('gpt-chat','openai',{title:'New chat'});
@@ -51,5 +53,21 @@ await provesAsync({claim:['release.interact_prospective_new_chat_preserved','ui.
  await act(async()=>root.root.findAll(n=>n.type==='button'&&n.props.title===first.title)[0].props.onClick());assert.equal(root.root.findAll(n=>n.type==='button'&&n.props['aria-current']==='page')[0].props.title,'First');
  await act(async()=>archiveConversation(second.id));assert.equal(rows().length,2,'archived child gone; explicitly created empty sibling stays fixed');assert.ok(!JSON.stringify(root.toJSON()).includes('Other provider'));
  await act(async()=>root.unmount());
+});
+await provesAsync({claim:'interact.navigation',id:'v6834.corrective.immutable_response_attribution',evidence:['production-mount','production-behavior'],sourceRef:'actual ChatPage headers / existing conversation store / evidence export'},async()=>{
+ const saved=[{id:'old',role:'assistant' as const,content:'Opus answer',effectiveModel:'claude-opus-5-5',requestedModel:'claude-opus-5-5',responseProvider:'claude'},{id:'new',role:'assistant' as const,content:'Haiku answer',effectiveModel:'claude-haiku-5-5',requestedModel:'claude-haiku-5-5'},{id:'legacy',role:'assistant' as const,content:'Old answer'}];
+ const config={model:'claude-haiku-5-5',temperature:.7,maxTokens:1000,systemPrompt:'',webSearch:false};
+ const props={sessionKey:'attribution',apiKey:'fixture',provider:'anthropic' as const,apiBase:'/anthropic',config:config as any,messages:saved,setMessages:()=>{},onSpend:()=>{},input:'',setInput:()=>{},costPer1M:[.1,.5] as [number,number]};let root!:TestRenderer.ReactTestRenderer;
+ await act(async()=>{root=TestRenderer.create(<ChatPage {...props}/>);});const txt=(n:any):string=>typeof n==='string'?n:Array.isArray(n)?n.map(txt).join(''):n?txt(n.children):'';
+ const headers=()=>root.root.findAll(n=>n.type==='span'&&n.props.style?.fontSize===10.5&&n.props.style?.color==='var(--text-dimmer)').map(n=>txt(n.children));
+ assert.ok(txt(root.toJSON()).includes('Legacy · model unverified'));const before=headers();assert.ok(before.includes('claude-opus-5-5'));assert.ok(before.includes('claude-haiku-5-5'));await act(async()=>root.update(<ChatPage {...props} config={{...config,model:'claude-opus-5-5'} as any}/>));assert.deepEqual(headers(),before);
+ const c=createConversation('claude-chat','anthropic',{messages:saved});assert.equal(conversationById(c.id)!.messages[0].effectiveModel,'claude-opus-5-5');assert.equal(exportMessageFrom(saved[0]).effectiveModel,'claude-opus-5-5');assert.equal(exportMessageFrom(saved[2]).effectiveModel,undefined);await act(async()=>root.unmount());
+});
+await provesAsync({claim:'interact.navigation',id:'v6834.corrective.dispatch_model_persists_after_switch',evidence:['production-mount','production-callsite'],sourceRef:'ChatPage handleSend → effective dispatch → existing message state'},async()=>{
+ let history:any[]=[];let selected='claude-haiku-5-5',wireModel='';let root!:TestRenderer.ReactTestRenderer;
+ const sendFn=async(_key:any,_messages:any,opts:any,onChunk:any,_search:any,onDone:any)=>{wireModel=opts.model;onChunk('Fixture response');onDone({inputTokens:1,outputTokens:1,cost:0,receipt:{confidence:'derived',usd:0}});};
+ function Harness(){const [messages,setMessages]=useState<any[]>([]),[input,setInput]=useState('Hello fixture');history=messages;return <ChatPage sessionKey="model-dispatch" apiKey="fixture" provider="anthropic" apiBase="/anthropic" config={{model:selected,temperature:.7,maxTokens:1000,systemPrompt:'',webSearch:false} as any} messages={messages} setMessages={setMessages} input={input} setInput={setInput} onSpend={()=>{}} costPer1M={[.1,.5]} sendFn={sendFn as any}/>;}
+ await act(async()=>{root=TestRenderer.create(<Harness/>);});await act(async()=>{await new Promise(r=>setTimeout(r,80));});const send=root.root.findAllByType('button').find(b=>b.props.onClick?.name==='handleSend');assert.ok(send);assert.equal(send.props.disabled,false);await act(async()=>send.props.onClick());assert.equal(wireModel,'claude-haiku-5-5');assert.equal(history.find(m=>m.role==='assistant').effectiveModel,wireModel);
+ selected='claude-opus-5-5';await act(async()=>root.update(<Harness/>));assert.equal(history.find(m=>m.role==='assistant').effectiveModel,'claude-haiku-5-5');await act(async()=>root.unmount());
 });
 finishEvidenceSuite('Interact navigation');

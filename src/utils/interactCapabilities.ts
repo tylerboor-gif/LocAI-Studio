@@ -378,7 +378,7 @@ export function resolveInteractCapabilities(
   const hosted = new Set(toolsFor(provider, model).map(t => t.id));
   const disabled = new Set(opts.disabledTools ?? []);
   const exact = exactContractFor(provider, model);
-  const defaultOnly = exact?.thinking === 'adaptive-default';
+  const defaultOnly = exact?.thinking === 'adaptive-default' && exact.functionCalling !== 'supported';
   const unverifiedForDefault: InteractCapabilityId[] = ['functionCalling', 'appTools', 'toolCallStreaming', 'remoteMcp', 'codingMode', 'containedWorkspace', 'writeCapable', 'verificationCompatible', 'inputFile', 'inputZipWorkspace', 'providerRetrieval'];
 
   const out = {} as InteractCapabilities;
@@ -391,6 +391,7 @@ export function resolveInteractCapabilities(
     const toolId = (Object.keys(TOOL_TO_CAPABILITY) as ToolId[]).find(t => TOOL_TO_CAPABILITY[t] === id);
     if (toolId) {
       const admitted = hosted.has(toolId);
+      if(provider==='anthropic' && model==='claude-haiku-5-5' && admitted && ['webSearch','urlContext','codeInterpreter'].includes(toolId))transportImplements=true;
       transportImplements = transportImplements && admitted;
       if (!admitted) why = `${provider} does not offer this hosted tool for ${model || 'this model'} in LocAI.`;
       else if (disabled.has(toolId)) why = 'Switched off for this conversation.';

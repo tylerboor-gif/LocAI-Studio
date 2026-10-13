@@ -696,7 +696,7 @@ export function ChatConfigPanel({
               one fact is how they drift apart. */}
 
           {/* Temperature — omitted for OpenAI: GPT-5 and o-series reject custom values */}
-          {provider !== 'openai' && (<>
+          {provider !== 'openai' && config.model !== 'claude-haiku-5-5' && (<>
           
           <div style={{ marginBottom: 14 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 5, fontSize: 11, color: 'var(--text-dim)' }}>

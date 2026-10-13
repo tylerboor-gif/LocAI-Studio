@@ -1,3 +1,4 @@
+import {getRequestTrace} from '../utils/requestTrace';
 import { exportMessageFrom } from '../utils/conversationExport';
 import {normalSurfacePriceGate} from '../utils/normalSurfacePricing';
 import {activeAlibabaProfile} from '../utils/providerConnections';
@@ -789,6 +790,7 @@ interface PendingBatch {
        cannot happen through the normal path but must not throw if it does. */
     // v5.3.2 — the SAME default the rail displays. These were 4 and (6|4).
     const maxRounds = Math.max(1, diagnosisResolvedRef.current?.toolRounds ?? config.toolRounds ?? DEFAULT_TOOL_ROUNDS);
+    const continuationModel=[...messages].reverse().find(m=>m.role==='assistant')?.effectiveModel ?? diagnosisResolvedRef.current?.model ?? config.model;
     let contId = '';
     setMessages(prev => {
       const idx = [...prev].reverse().findIndex(m => m.role === 'assistant');
@@ -798,7 +800,7 @@ interface PendingBatch {
         return prev.map((m, i) => i === at ? { ...m, isStreaming: true } : m);
       }
       contId = `a-${Date.now()}`;
-      return [...prev, { id: contId, role: 'assistant', content: '', isStreaming: true } as ChatMessage];
+      return [...prev, { id: contId, role: 'assistant', requestedModel:config.model, effectiveModel:diagnosisResolvedRef.current?.model || config.model,responseProvider:speaker,content: '', isStreaming: true } as ChatMessage];
     });
     /* ⚠️ v5.3.0 — THE BATCH IS CONSUMED BY THIS REQUEST.
        `batchRef` means "the batch for the response now in flight". It was
@@ -883,7 +885,7 @@ interface PendingBatch {
         apiKey,
         replayWire,
         {
-          model: diagnosisResolvedRef.current?.model || config.model,
+          model: continuationModel,
           systemPrompt: chatSystemFor(speaker, config.systemPrompt),
           /* v5.0.8 — resolved, never raw. This page serves all four provider
              chat tabs, and a fresh GPT session defaults to 0.7 — which GPT-5
@@ -1079,10 +1081,11 @@ interface PendingBatch {
         },
         () => {},
         ({ inputTokens, outputTokens, cost, estimated, missing, receipt }) => {
+          const servedTrace=receipt?.economicRequestId?getRequestTrace().find(t=>t.economicRequestId===receipt.economicRequestId&&t.requestedModel&&t.model!==t.requestedModel):undefined;
           const elapsedMs = performance.now() - turnStartedAt;
           setMessages(prev => prev.map(m => m.id === contId
             ? {
-              ...m,
+              ...m, ...(servedTrace?{servedModel:servedTrace.model}:{}),
               // v5.3.0 — a stopped turn is not a streaming one.
               isStreaming: !ceilingHitRef.current
                 && !!(batchRef.current && batchRef.current.calls.length && round + 1 < maxRounds),
@@ -1348,6 +1351,9 @@ interface PendingBatch {
     const assistantMsg: ChatMessage = {
       id: assistantId,
       role: 'assistant',
+      requestedModel: config.model,
+      effectiveModel: diagnosisResolvedRef.current?.model || config.model,
+      responseProvider: speaker,
       content: '',
       isStreaming: true,
       isSearching: false,
@@ -1393,12 +1399,14 @@ interface PendingBatch {
 
     submittedImageRef.current = { tool: imageTool, refs: imageRefs };
     const resolved = diagnosisResolvedRef.current;
+    const dispatchModel=resolved?.model || config.model;
+    setMessages(prev=>prev.map(m=>m.id===assistantId?{...m,effectiveModel:dispatchModel}:m));
     try {
       await send(
         apiKey,
         apiMessages,
         {
-          model: resolved?.model || config.model,
+          model: dispatchModel,
           cacheIdentity: conversationId ?? scope,
           systemPrompt: chatSystemFor(speaker, config.systemPrompt),
           /* v5.0.8 — resolved, never raw. This page serves all four provider
@@ -1601,6 +1609,7 @@ interface PendingBatch {
         },
         // onDone
         ({ inputTokens, outputTokens, cost, estimated, missing, receipt, intermediate }) => {
+          const servedTrace=receipt?.economicRequestId?getRequestTrace().find(t=>t.economicRequestId===receipt.economicRequestId&&t.requestedModel&&t.model!==t.requestedModel):undefined;
           const elapsedMs = performance.now() - turnStartedAt;
           /* ⚠️ v5.2.4 — ADD, DO NOT REPLACE. A turn that uses client tools on a
              provider with no server-side state (Kimi, Gemini) recurses: each
@@ -1612,7 +1621,7 @@ interface PendingBatch {
           setMessages(prev => prev.map(m =>
             m.id === assistantId
               ? {
-                ...m,
+                ...m, ...(servedTrace?{servedModel:servedTrace.model}:{}),
                 /* v5.2.8.2 — keep the pulse alive when this stream ended because
                    tools still need answering. The old always-false is why
                    "Grok is thinking…" died the moment the first tool row landed. */
@@ -1867,7 +1876,7 @@ interface PendingBatch {
                     {providerLabel ?? speakerMeta.label}
                   </span>
                   <span style={{ fontSize: 10.5, color: 'var(--text-dimmer)' }}>
-                    {config.model}{msg.isStreaming ? ' is answering…' : ''}
+                    {msg.servedModel ?? msg.effectiveModel ?? 'Legacy · model unverified'}{msg.isStreaming ? ' is answering…' : ''}
                   </span>
                 </div>
               )}

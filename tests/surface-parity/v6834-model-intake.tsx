@@ -22,14 +22,14 @@ seedProviderProfiles();
 proves({claim:'v6834.a.surface_parity',id:'v6834.a.exact_capabilities_rosters_and_negative_tool_claims',evidence:'production-behavior',sourceRef:'canonical profiles / hubRoster / modelContract / Interact capabilities'},()=>{
  for(const surface of ['hub','interact','projects','roundtable','compare','squad'] as const)assert.equal(modelSelectable('anthropic',H,surface),true,surface);
  assert.equal(outputCapFor('anthropic',H).max,128000);assert.equal(outputCapFor('anthropic',H).nativeDefault,8192);
- assert.deepEqual(effortFor('anthropic',H).levels,['medium']);assert.equal(thinkingFor('anthropic',H).style,'adaptive');assert.equal(thinkingFor('anthropic',H).canDisable,false);
+ assert.deepEqual(effortFor('anthropic',H).levels,['low','medium','high','extra','max']);assert.equal(thinkingFor('anthropic',H).style,'adaptive');assert.equal(thinkingFor('anthropic',H).canDisable,true);
  assert.equal(hubModelContract('anthropic',H).controls.thinking.state,'adaptive');
  const c=resolveInteractCapabilities('anthropic',H,{codingMode:true});assert.equal(c.inputImage.uiExposes,true,'image');assert.equal(c.inputText.uiExposes,true);assert.equal(c.streamingText.uiExposes,true,'stream');
- for(const id of ['functionCalling','appTools','remoteMcp','codeInterpreter','codingMode','writeCapable'] as const)assert.equal(c[id].uiExposes,false,id);
- assert.equal(toolsFor('anthropic',H).length,0);
+ for(const id of ['functionCalling','appTools','codeInterpreter','codingMode','writeCapable'] as const)assert.equal(c[id].uiExposes,true,id);assert.equal(c.remoteMcp.uiExposes,false);
+ assert.ok(toolsFor('anthropic',H).some(t=>t.id==='toolSearch'));assert.ok(toolsFor('anthropic',H).some(t=>t.id==='webSearch'));
  assert.equal(strategyFor(laneFor('anthropic','/v1/messages'),'batch',H).status,'RATE_ONLY');
  assert.equal(strategyFor(laneFor('anthropic','/v1/messages'),'explicit-cache',H).status,'UNVERIFIED');
- const h=profileFor('anthropic',H)!;assert.equal(h.curated,true);assert.equal(h.tools.functionCalling,'unknown');assert.equal(h.limits.contextWindow,1000000);
+ const h=profileFor('anthropic',H)!;assert.equal(h.curated,true);assert.equal(h.tools.functionCalling,true);assert.equal(h.limits.contextWindow,1000000);
  const l=profileFor('xai',L)!;assert.deepEqual(l.creative,['text-to-video','image-to-video']);assert.equal(l.modalities.audio,false);
  const routes=radialDestinations({catalogs:{xai:[{id:L}]},connections:[{id:'xai',name:'xAI',connected:true,credentialPresent:true,locked:false,configComplete:true,configSummary:"",configValues:{},capabilities:[],models:'',placeholder:'',accent:'#fff'} as never]}).find(r=>r.id==='xai')!.items;
  assert.equal(routes.find(r=>r.page==='image-to-video')!.prefill,true,'I2V radial source');assert.equal(routes.find(r=>r.page==='reference-to-video')!.prefill,false);

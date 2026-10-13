@@ -538,6 +538,10 @@ export interface ChatToolEvent {
 }
 
 export interface ChatMessage {
+  requestedModel?: string;
+  effectiveModel?: string;
+  servedModel?: string;
+  responseProvider?: string;
   id: string;
   role: 'user' | 'assistant' | 'system';
   content: string;
