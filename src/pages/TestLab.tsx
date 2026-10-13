@@ -17,7 +17,7 @@ import { emitTestLabEvent } from "../utils/testLab/events";
 import { useLabComposer } from "../utils/testLab/useLabComposer";
 import { LabComposer, LabComposerHelp } from "../components/LabComposer";
 import { TestPlans } from "../components/TestPlans";
-import { type RadialContext } from "../components/RadialSendTo";
+import { type RadialContext, type RadialSource, type RehearsalReceipt } from "../components/RadialSendTo";
 import type { CloudProviderId } from "../globalNavigation";
 import { TaiCompanion } from "../components/tai/TaiCompanion";
 import type { TaiTransportOption } from "../components/tai/TaiConversation";
@@ -32,10 +32,11 @@ import type { TaiReadiness, TaiSessionMode } from "../utils/tai/sessionProtocol"
  */
 export function TestLab({
   active = true,
-  onNavigate, xaiApiKey,
+  onNavigate, xaiApiKey, radialContext = { catalogs: {}, connections: [] }, onTaiImageDraft,
 }: {
   active?: boolean;
   radialContext?: RadialContext;
+  onTaiImageDraft?: (receipt: RehearsalReceipt, source: RadialSource) => void | Promise<void>;
   onRadialNavigate?: (provider: CloudProviderId, page: string, image: string) => Promise<void>;
   loadGalleryImage?: (id:string)=>Promise<string>;
   onNavigate: (plan: NavigationPlan) => Promise<void>;
@@ -304,6 +305,7 @@ export function TestLab({
       {taiMounted && (
         <TaiCompanion
           active={active}
+          imageDraft={onTaiImageDraft ? { context: radialContext, onOpenDraft: onTaiImageDraft } : undefined}
           selected={selected === "tai-companion"}
           lifecycle={selected === "tai-companion" ? <>{lifecycleBlock}{legacyPanel}</> : undefined}
           context={stageMode ? (

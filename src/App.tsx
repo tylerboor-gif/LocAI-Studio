@@ -1,3 +1,4 @@
+import { prepareTaiImageDraft } from './utils/tai/imageDraft';
 import {QualificationDraftPanel,type QualificationInsertion} from "./components/QualificationDraftPanel";
 import { navigateLabPlan } from './utils/testLab/navigation';
 import type { NavigationPlan, WorkspaceNavigationRequest } from './utils/testLab/commands';
@@ -215,7 +216,7 @@ import {
   readDestinationMemory, writeDestinationMemory, rememberVisit,
   resolveDestinationTarget, resolveProviderTarget, resolveDestinationProviders, isScopedDestination,
 } from './utils/destinationMemory';
-import { radialDestinations, radialDestinationsWithVisionChat } from './components/RadialSendTo';
+import { radialDestinationsWithVisionChat } from './components/RadialSendTo';
 import { providerForPage, providerSurfacesFor } from './utils/providerSurfaces';
 import { StudioRailHost, StudioPageHeader } from './components/StudioRail';
 import { TipsSlotProvider } from './components/TipsSlot';
@@ -4636,13 +4637,21 @@ export default function App() {
           <Suspense fallback={<div className="hub-fine">Loading Test Lab…</div>}>
             <TestLabPage active={page === 'hub-test-lab'} onNavigate={routeLabCommand} radialContext={radialContext} xaiApiKey={apiKey}
               loadGalleryImage={id=>loadFull(history.find(h=>h.id===id)??{id} as HistoryEntry,'output')}
-              onRadialNavigate={async(provider,target,image)=>{
-                const destination=radialDestinations(radialContext).find(p=>p.id===provider)?.items.find(i=>i.page===target);
-                const space=spaceForProvider(provider);
-                if(!space||!destination?.eligible)throw new Error('Generate destination is no longer available.');
-                /* v6.8.2 Lane G — only a destination that can take the source image receives it. */
-                runSpaceTransition(space,target as Page); setInjectedImageUris([]); if(destination.prefill&&image.startsWith('data:image/'))setInjectedImageUri(image);
-              }} />
+              onTaiImageDraft={(receipt,source)=>prepareTaiImageDraft(radialContext,receipt,source,{
+                onSendToI2I:handleSendToI2I, onSendToI2V:handleSendToI2V,
+                onSendToMulti:handleSendToMulti, onSendToR2V:handleSendToR2V,
+                onSendToVideoComposer:handleSendToVideoComposer, onSendToVeo:handleSendToVeo,
+                onSendToGptEdit:handleSendToGptEdit, onSendToGeminiEdit:handleSendToGeminiEdit,
+                onSendToGenerate:(uri,route)=>{runSpaceTransition(route.startsWith('alibaba')?'alibaba':'zai',route);setInjectedImageUri(uri);},
+                onAttachToChat:(uri,provider,model)=>{
+                  if(provider==='gpt')patchGptChatConfig({model});
+                  else if(provider==='anthropic')patchClaudeChatConfig({model});
+                  else if(provider==='gemini')setGeminiChatConfig(c=>({...c,model}));
+                  else if(provider==='kimi')setKimiChatConfig(c=>({...c,model}));
+                  else patchChatConfig({model});
+                  attachToChat(uri,provider);
+                },
+              })} />
           </Suspense>
         </KeepAlive>
         <KeepAlive show={page === 'hub-decision-lab'} where="hub-decision-lab" fill>

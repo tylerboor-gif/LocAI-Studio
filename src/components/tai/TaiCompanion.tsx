@@ -22,6 +22,7 @@ import type * as THREE from 'three';
 import { subscribeTestLabEvents, recentTestLabEvents, type StampedTestLabEvent, type TestLabEvent } from '../../utils/testLab/events';
 import { TAI_CLUSTERS, buildTaiGraph, clusterForDestination, taiRuntimeVisual, type TaiQuality, type TaiReaction } from './taiModel';
 import type { TaiScene, TaiStats, TaiHover } from './taiScene';
+import { TaiImageDrop, type TaiImageDropProps } from './TaiImageDrop';
 import { useTaiConversationParts, type TaiConversationProps } from './TaiConversation';
 
 export type TaiMode = 'full' | 'expanded' | 'minimized' | 'closed';
@@ -149,9 +150,10 @@ export interface TaiCompanionProps {
   conversation?: TaiConversationProps;
   /** v6.8.3.1 — experiment context for the left rail of the stage layout (title, status, authority). */
   context?: ReactNode;
+  imageDraft?: Pick<TaiImageDropProps, 'context' | 'onOpenDraft'>;
 }
 
-export function TaiCompanion({ active, selected, createRenderer, webgl, lifecycle, conversation, context }: TaiCompanionProps) {
+export function TaiCompanion({ active, selected, createRenderer, webgl, lifecycle, conversation, context, imageDraft }: TaiCompanionProps) {
   const prefersReduced = usePrefersReducedMotion();
   const [mode, setModeState] = useState<TaiMode>(session.mode);
   const [quality, setQualityState] = useState<TaiQualityChoice>(session.quality);
@@ -461,7 +463,7 @@ export function TaiCompanion({ active, selected, createRenderer, webgl, lifecycl
   return (
     <>
       {selected && conversation && (
-        <TaiStage conversation={conversation} mode={mode} stageFrame={stageFrame} liveness={liveness} controls={controlsNode} reactions={reactionsNode} rehearse={rehearseNode}
+        <TaiStage conversation={conversation} mode={mode} stageFrame={imageDraft ? <TaiImageDrop {...imageDraft} enabled={active && selected && mode === 'full'}>{stageFrame}</TaiImageDrop> : stageFrame} liveness={liveness} controls={controlsNode} reactions={reactionsNode} rehearse={rehearseNode}
           hud={mode === 'full' && !fallback ? hud : null} honesty={honesty} lifecycle={lifecycle} context={context} />
       )}
       {selected && !conversation && (

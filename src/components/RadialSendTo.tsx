@@ -208,7 +208,7 @@ type Source = { uri: string; name: string; origin: 'local-file' | 'gallery'; gal
 export type RadialSource = Source;
 /** v6.8.3.3 #19 — optional host integration for the Gallery entry PREVIEW: a bound read-only source, the host's own card
  *  (which renders the single Send To control), a destination builder and the boundary line. Defaults = Test Lab rehearsal. */
-export interface RadialHost { center?: React.ReactNode; source: Source; card: (a: { open: boolean; toggle: () => void; triggerRef: (el: HTMLButtonElement | null) => void; children: React.ReactNode }) => React.ReactNode; boundary: string; /** Production host opens an unsent draft on explicit destination selection. */ onOpenDraft?: (receipt:RehearsalReceipt)=>void|Promise<void> }
+export interface RadialHost { /** Optional host constraint; Gallery keeps its existing sizing. */ availableHeight?: number; center?: React.ReactNode; source: Source; card: (a: { open: boolean; toggle: () => void; triggerRef: (el: HTMLButtonElement | null) => void; children: React.ReactNode }) => React.ReactNode; boundary: string; /** Production host opens an unsent draft on explicit destination selection. */ onOpenDraft?: (receipt:RehearsalReceipt)=>void|Promise<void> }
 export function RadialSendTo({ context = { catalogs: {}, connections: [] }, now, destinations = radialDestinations, host }: { context?: RadialContext; now?: number; destinations?: (context: RadialContext, now?: number) => RadialProvider[]; host?: RadialHost }) {
   const [source, setSource] = useState<Source | null>(host?.source ?? null), [error, setError] = useState(''), [drag, setDrag] = useState(false), [busy, setBusy] = useState(false);
   const [layout, setLayout] = useState<'auto' | 'list' | 'radial'>('auto'), [reduced, setReduced] = useState(false), [menuOpen, setMenuOpen] = useState(!!host);
@@ -263,7 +263,7 @@ export function RadialSendTo({ context = { catalogs: {}, connections: [] }, now,
   const keepFan = () => { if (leaveTimer.current) window.clearTimeout(leaveTimer.current); };
   const leaveFan = () => { leaveTimer.current = window.setTimeout(() => setState(s => s.level === 'destinations' ? { level: 'providers', active: s.active } : s), 420); };
   const active = state.active >= 0 ? providers[state.active] : undefined;
-  const stageHeight = host ? Math.min(560, Math.max(420, stageWidth)) : Math.min(640, Math.max(420, (typeof window !== 'undefined' && window.innerHeight ? window.innerHeight : 860) * 0.7));
+  const stageHeight = host ? Math.min(host.availableHeight ?? Infinity, 560, Math.max(420, stageWidth)) : Math.min(640, Math.max(420, (typeof window !== 'undefined' && window.innerHeight ? window.innerHeight : 860) * 0.7));
   const geo = radialLayout({ width: stageWidth, height: stageHeight, providers: providers.length, active: Math.max(0, state.active), routes: active?.items.length ?? 0 });
   /* Responsive: the radial wheel is used only when every level fits with 44 px targets; otherwise the equivalent list. */
   const useList = layout === 'list' || !geo.fits || (layout === 'auto' && reduced);

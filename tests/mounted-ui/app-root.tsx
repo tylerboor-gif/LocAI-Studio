@@ -1,3 +1,5 @@
+import {TestLab} from '../../src/pages/TestLab';
+import {taiImageDestinations} from '../../src/utils/tai/imageDraft';
 import {GalleryPage} from '../../src/pages/Gallery';
 import {NewModelsIndicator} from '../../src/components/NewModelsIndicator';
 import {QualificationDraftPanel} from '../../src/components/QualificationDraftPanel';
@@ -273,6 +275,25 @@ await provesAsync({claim:'models.qualification_packet',id:'v6823.app_exact_packe
   }
   assert.equal(packets().filter(p=>p.id===packet.id).length,1);assert.equal(posts,0);
  }finally{if(root)await close(root);globalThis.fetch=originalFetch;if(prior===null)localStorage.removeItem('grok-studio-openai-key');else localStorage.setItem('grok-studio-openai-key',prior);}
+});
+
+await provesAsync({claim:undefined as never,id:'v6835.image.app_real_unsent_attachment_persists',evidence:['production-mount','production-callsite'],sourceRef:'App TestLab image host → canonical Gallery/App attachment handler → ChatPage recovered image draft'},async()=>{
+ const uri='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jF9kAAAAASUVORK5CYII=';
+ const source={uri,name:'actual.png',type:'image/png',origin:'local-file',bytes:68};
+ const settle=async(ms=20)=>act(async()=>{await new Promise(r=>setTimeout(r,ms));});
+ let posts=0;const prior=globalThis.fetch;globalThis.fetch=async(input,init)=>{if((init?.method??'GET')!=='GET'){posts++;throw new Error('No send authorized');}if(String(input)==='/openai/v1/models')return new Response(JSON.stringify({data:[{id:'gpt-6.1-sol'},{id:'gpt-image-2'}]}));throw new Error('Network blocked');};
+ localStorage.setItem('grok-studio-openai-key','fixture-only');sessionStorage.setItem('locai-navigation-v1',JSON.stringify({page:'hub-test-lab',space:'hub',welcome:false}));
+ let root!:TestRenderer.ReactTestRenderer;
+ try{
+  await act(async()=>{root=TestRenderer.create(<App/>);});await settle(150);
+  const lab=root.root.findByType(TestLab),context=lab.props.radialContext;
+  const r:any={provider:'GPT',route:'chat:openai',routeLabel:'Chat',source:{name:'actual.png',origin:'local-file',bytes:68,type:'image/png'},prefill:true,reason:'fixture',handler:'fixture',at:1,attachmentDraft:{uri,model:'gpt-6.1-sol'}};r.provider=taiImageDestinations(context).find(p=>p.id==='openai')!.name;
+  await act(async()=>lab.props.onTaiImageDraft(r,source));await settle(100);
+  assert.equal(root.root.findByProps({className:'app-shell'}).props['data-page'],'gpt-chat');
+  let chat=root.root.findByType(ChatPage);assert.equal(chat.props.config.model,'gpt-6.1-sol');assert.ok(chat.findAll(n=>n.type==='img'&&n.props.src===uri).length,'actual bytes in unsent composer');
+  await settle(450);await act(async()=>root.unmount());await settle(40);
+  await act(async()=>{root=TestRenderer.create(<App/>);});await settle(150);chat=root.root.findByType(ChatPage);assert.ok(chat.findAll(n=>n.type==='img'&&n.props.src===uri).length,'unsent attachment recovered after remount');assert.equal(posts,0);
+ }finally{if(root)await act(async()=>root.unmount());globalThis.fetch=prior;localStorage.removeItem('grok-studio-openai-key');}
 });
 
 finishEvidenceSuite('Application root and permanent Roundtable shell composition');
