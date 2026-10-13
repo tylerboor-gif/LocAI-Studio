@@ -58,7 +58,7 @@ export function exactRates(provider: string, model: string, inputTokens: number,
   const long = !!p.longContext && inputTokens > p.longContext.aboveInputTokens;
   const tier: ResolvedRates['tier'] = long ? 'long-context' : 'standard';
   let r: ResolvedRates = long
-    ? { input: p.longContext!.input, output: p.longContext!.output, cachedInput: p.longContext!.cachedInput, cacheWrite: p.longContext!.cacheWrite, tier, mode: 'standard' }
+    ? { input: p.longContext!.input, output: p.longContext!.output, cachedInput: p.longContext!.cachedInput, cacheWrite: p.longContext!.cacheWrite, cacheWrite1h: p.longContext!.cacheWrite1h, tier, mode: 'standard' }
     : { input: p.input, output: p.output, cachedInput: p.cachedInput, cacheWrite: p.cacheWrite, cacheWrite1h: p.cacheWrite1h, tier, mode: 'standard' };
 
   if (mode.fast && mode.batch && p.combinations.fastBatch !== 'supported') {
@@ -156,7 +156,7 @@ export function exactTextPrice(provider: string, model: string, opts: { date?: s
   const contract=exactContractFor(p,model);
   if(api&&(!contract?.pricing.longContext||(opts.inputTokens??0)<=contract.pricing.longContext.aboveInputTokens))return {input:api.input!,output:api.output!,cachedInput:api.cachedInput,source:'provider-api',sourceTable:api.sourceTable,note:api.note};
   const c = exactRates(p, model, opts.inputTokens ?? 0,{},opts.date);
-  if (c?.ok) return { input: c.rates.input, output: c.rates.output, cachedInput: c.rates.cachedInput, source: 'exact-contract' };
+  if (c?.ok) return { input: c.rates.input, output: c.rates.output, cachedInput: c.rates.cachedInput, source: 'exact-contract', ...(c.contract.reviewInput ? { cacheWrite: c.rates.cacheWrite, cacheWrite1h: c.rates.cacheWrite1h, sourceTable: 'data/exactModelContracts.ts', note: exactPriceRecord(p, model, 'text-tokens')?.note } : {}) };
   if (p === 'gemini') {
     const date = opts.date ?? todayIso();
     const g = exactGeminiTextRates(model, date, opts.inputTokens ?? 0);

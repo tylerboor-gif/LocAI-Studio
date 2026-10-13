@@ -634,11 +634,12 @@ export function RoundtableWorkspace({
         let usedOut = 0;
         const model = cfg.models[speaker] || models[speaker]?.[0]?.id || '';
         /* v6.8.1 corrective Case E — the broker's canonical price authority, not a parallel lookup. */
-        const nextRate = canonicalTextRates(registryKeyFor(speaker), model)?.rates;
         /* v6.8.2.1 Lane A — the broker's declared hard bound (same estimator family), not a separate ÷4 guess. */
         const estimatedInputTokens = textTokenEstimate({ context, live: live.map(m => m.content) }).bound;
+        const nextRate = canonicalTextRates(registryKeyFor(speaker), model, model === 'claude-haiku-5-5' ? estimatedInputTokens : 0)?.rates;
+        const reserveInput = nextRate && model === 'claude-haiku-5-5' ? Math.max(nextRate.input, ('cacheWrite' in nextRate ? nextRate.cacheWrite : 0) ?? 0, ('cacheWrite1h' in nextRate ? nextRate.cacheWrite1h : 0) ?? 0) : nextRate?.input;
         const outputAllowance = seatParamsFor(cfg, speaker).maxTokens ?? ROUNDTABLE_OUTPUT_ALLOWANCE;
-        const projectedUpperUsd = nextRate ? (estimatedInputTokens * nextRate.input + outputAllowance * nextRate.output) / 1_000_000 : null;
+        const projectedUpperUsd = nextRate ? (estimatedInputTokens * reserveInput! + outputAllowance * nextRate.output) / 1_000_000 : null;
         const tools: SpeakerTools = { ...(cfg.tools?.[speaker] ?? {}) };
         if (editorialActive && editorialAssignments['Launch Coach'] === speaker) {
           const seat = editorialSeats.find(s => s.speaker === speaker);

@@ -1,5 +1,6 @@
 import { canonicalTextRates, exactCostUsd, type PricingMode } from './exactPricing';
 import type { UsageReceipt } from './requestTrace';
+import { exactContractFor } from '../data/exactModelContracts';
 
 /** A service-tier receipt is pricing authority, never a request to switch tiers. */
 export function processingMode(tier?: string): PricingMode | null {
@@ -25,6 +26,7 @@ export function frontierUsageCost(provider: string, model: string, usage: Pick<U
 }
 
 export function cacheUsageDetails(provider: string, model: string, u: UsageReceipt): Pick<UsageReceipt, 'freshInputTokens' | 'cacheHitPercent' | 'cacheSavedUsd'> {
+  if (exactContractFor(provider, model)?.reviewInput && u.confidence === 'unknown') return {};
   const input = u.inputTokens ?? 0, cached = u.cachedInputTokens ?? 0;
   const write = (u.cacheWriteTokens ?? 0) + (u.cacheWrite1hTokens ?? 0);
   const cost = frontierUsageCost(provider, model, u);

@@ -8,7 +8,7 @@
 // UI everywhere it appears. It is never an agent's guess.
 
 import { priceFor, type Rate } from './pricing';
-import { exactTextPrice } from './exactPricing';
+import { exactTextPrice, canonicalTextRates } from './exactPricing';
 import { MIN_EMPIRICAL_SAMPLES, type CostEstimate, type EmpiricalRange, type RateSnapshot } from './costEstimate';
 import type { Speaker } from './roundtable';
 import { estimateNormalizedUsage, requestPricingSnapshot, type NormalizedRequestUsage } from './requestUsage';
@@ -45,7 +45,7 @@ export function reasoningFactor(provider: Speaker, model: string): number {
 export const tokensOf = (chars: number) => Math.ceil(chars / 4);
 
 export function estimateTurn(provider: Speaker, model: string, inputChars: number, outputTokens = 1500): number {
-  return estimateUsageTurn(provider, model, { textInputTokens: tokensOf(inputChars), textOutputTokens: outputTokens });
+  return estimateUsageTurn(provider, model, { textInputTokens: model === 'claude-haiku-5-5' ? Math.ceil(Math.max(0, inputChars) * 4 + 256) : tokensOf(inputChars), textOutputTokens: outputTokens });
 }
 
 /** One estimate path for Hub text and media tasks. API reservation consumes
@@ -57,7 +57,8 @@ export function estimateUsageTurnAt(rate: Rate, provider: Speaker, model: string
 }
 
 export function estimateUsageTurn(provider: Speaker, model: string, usage: NormalizedRequestUsage): number {
-  const { rate } = rateFor(provider, model);
+  const tier = model === 'claude-haiku-5-5' ? canonicalTextRates(provider, model, usage.textInputTokens)?.rates : undefined;
+  const { rate } = tier ? { rate: [tier.input, tier.output] as Rate } : rateFor(provider, model);
   const priced = estimateNormalizedUsage(usage, requestPricingSnapshot({
     provider, model, textRate: Number.isFinite(rate[0]) && Number.isFinite(rate[1]) ? rate : null,
   }));
@@ -87,6 +88,22 @@ export interface TaskEstimateInput {
  * only where the exact contract publishes one).
  */
 export function estimateTaskTyped(t: TaskEstimateInput & { empirical?: EmpiricalRange | null }): CostEstimate {
+  if (t.model === 'claude-haiku-5-5') {
+    const rounds = Math.max(1, Math.ceil(t.rounds ?? 2));
+    const output = Math.round(1500 * (t.thinkFactor ?? reasoningFactor(t.provider, t.model)));
+    let total = 0, inputTokens = 0, maxIn = 0, maxOut = 0;
+    for (let n = 0; n < rounds; n++) {
+      // Only a character count is supplied here: four UTF-8 bytes per code unit is a conservative scenario,
+      // not a measured Haiku tokenizer count. The broker separately bounds the actual transmitted body.
+      const bound = Math.ceil(Math.max(0, t.promptChars + t.fileChars + n * 2000) * 4 + 256);
+      const r = canonicalTextRates(t.provider, t.model, bound)?.rates;
+      if (!r) return { kind: 'rate-unknown', reason: 'Haiku 5.5 exact request tier unresolved.' };
+      total += (bound * r.input + output * r.output) / 1e6;
+      inputTokens += bound; maxIn = Math.max(maxIn, r.input); maxOut = Math.max(maxOut, r.output);
+    }
+    const common = { rate: { input: maxIn, output: maxOut, source: 'canonical Haiku per-request tiers; snapshot shows highest forecast tier' }, usage: { textInputTokens: inputTokens, outputTokens: output * rounds }, provenance: ['dated exact Haiku rates; no cache discount assumed', 'conservative supplied-text scenario; tokenizer unmeasured', 'tier applied separately to each projected request; actual wire reservation remains broker authority'] };
+    return t.audioInputSeconds ? { kind: 'partial-estimate', knownUsd: total, unknownComponents: ['Haiku audio input unqualified'], ...common } : { kind: 'exact-estimate', estimatedUsd: total, ...common };
+  }
   /* Only an EXACT rate may back a typed estimate: the table's exact hit, or the
      canonical registry's exact record. A prefix/family match (e.g. Kimi K2.7
      Highspeed → K2.7 Code) is NOT this id's published rate. */
@@ -113,6 +130,7 @@ export function estimateTaskTyped(t: TaskEstimateInput & { empirical?: Empirical
 }
 
 export function estimateTask(t: TaskEstimateInput): number {
+  if (t.model === 'claude-haiku-5-5') { const e = estimateTaskTyped(t); return e.kind === 'exact-estimate' ? e.estimatedUsd : e.kind === 'partial-estimate' ? e.knownUsd : Number.NaN; }
   const rounds = Math.max(1, t.rounds ?? 2);
   // Round 1 reads the prompt + files; later rounds re-send the growing context.
   const perRound = t.promptChars + t.fileChars;

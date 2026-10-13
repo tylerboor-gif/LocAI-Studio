@@ -301,6 +301,7 @@ export function toolAllowedOnModel(provider: ProviderKey, model: string, id: Too
   if (id === 'attachmentSearch' || (provider === 'xai' && id === 'fileSearch')) return provider === 'xai' && m === 'grok-4.7';
   if (provider === 'anthropic' && id === 'toolSearch') return ['claude-sonnet-5-5','claude-opus-5-5'].includes(m);
   const exact = exactContractFor(provider, m);
+  if (provider === 'anthropic' && exact?.hostedTools === 'unknown') return false;
   if (Array.isArray(exact?.hostedTools)) return exact.hostedTools.includes(id === 'browserUse' ? 'computerUse' : id);
   // Alibaba's provider-level transport supports Web, but the exact Qwen
   // contract leaves account/region availability unresolved. Unknown is never

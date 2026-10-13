@@ -81,6 +81,7 @@ export function batchEligibility(input: { provider: BatchProvider; model: string
   const bounds = input.children.map(c => { const a = textAdmissionEnvelope(input.provider, input.model, c.body); return a.kind === 'unknown-base' ? null : a.potentialHostedTools.length ? null : a.baseUsd; });
   const standardBoundUsd = bounds.some(b => b == null) ? null : bounds.reduce((n, b) => n! + b!, 0)!;
   const base = { laneStatus: s.status, standardBoundUsd };
+  if (input.model === 'claude-haiku-5-5') return { ...base, eligible: false, reason: 'Haiku 5.5 published Batch discount is recorded, but its exact Batch execution contract is not qualified in LocAI.' };
   if ((input.provider === 'anthropic') !== (input.endpoint === '/v1/messages')) return { ...base, eligible: false, reason: 'Provider and endpoint do not match.' };
   if (input.children.some(c => c.body.stream === true)) return { ...base, eligible: false, reason: 'Streaming requests cannot be batched.' };
   if (input.interactive) return { ...base, eligible: false, reason: 'Interactive work is never queued to Batch.' };

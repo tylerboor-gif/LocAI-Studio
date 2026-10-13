@@ -40,7 +40,7 @@ export interface ExactModelContract {
   input: ExactModality[];
   output: ExactModality[];
   /** 'adaptive-default-between-tools': adaptive is on by default, `disabled` is a 400, and the lowest setting is `between_tools`. */
-  thinking: 'adaptive-always-on' | 'adaptive-default-between-tools' | 'reasoning-effort';
+  thinking: 'adaptive-always-on' | 'adaptive-default-between-tools' | 'adaptive-default' | 'reasoning-effort';
   /** 'auto-only': a forced `tool_choice` (`any` or a named `tool`) is rejected — LocAI sends `auto` (or nothing) and never forces a tool. */
   toolChoice?: 'auto-only';
   efforts: string[];
@@ -57,7 +57,7 @@ export interface ExactModelContract {
   pricing: {
     input: number; output: number; cachedInput?: number; cacheWrite?: number; cacheWrite1h?: number;
     /** Above `aboveInputTokens` input tokens the WHOLE request is billed at these rates (boundary is inclusive-below: ≤ threshold is standard). */
-    longContext?: { aboveInputTokens: number; input: number; output: number; cachedInput?: number; cacheWrite?: number };
+    longContext?: { aboveInputTokens: number; input: number; output: number; cachedInput?: number; cacheWrite?: number; cacheWrite1h?: number };
     /** Batch (and Flex, where stated) as a multiplier on the applicable standard rates; `unknown` = not published. */
     batch: { status: 'priced'; multiplier: number; appliesTo: Array<'input' | 'output' | 'cachedInput' | 'cacheWrite'>; flex?: boolean } | { status: 'unknown'; reason: string };
     fastMode:
@@ -73,6 +73,8 @@ export interface ExactModelContract {
   verifiedOn: string;
   /** Facts that could not be confirmed first-party. */
   unknowns: string[];
+  /** Dated, owner-authorized review input; not builder network access or provider-live acceptance. */
+  reviewInput?: { commit: string; path: string };
   /** v6.8.2 Lane E — prices that apply ONLY on a named service/endpoint for this model.
    *  They never replace `pricing` (the model's normal Responses/Chat rate); a caller
    *  must ask for the service explicitly (`canonicalEndpointRates`). */
@@ -103,6 +105,28 @@ export interface FastModeRequest { body: Record<string, unknown>; betaHeader?: s
 
 /* Owner-frozen build inputs (v6.6.6.6 plan §E), prices verified 2026-09-23. */
 export const EXACT_MODEL_CONTRACTS: readonly ExactModelContract[] = [
+  {
+    provider: 'anthropic', model: 'claude-haiku-5-5', label: 'Claude Haiku 5.5', released: '2026-10-07', lifecycle: 'active',
+    contextWindow: 1_000_000, maxOutput: 128_000, outputLimit: { kind: 'tokens', value: 128_000 }, input: ['text', 'image'], output: ['text'],
+    thinking: 'adaptive-default', efforts: ['medium'], defaultEffort: 'medium',
+    params: { temperature: 'unsupported' }, functionCalling: 'unknown', structuredOutput: 'unknown', hostedTools: 'unknown',
+    pricing: { input: 0.10, output: 0.50, cachedInput: 0.01, cacheWrite: 0.125, cacheWrite1h: 0.20,
+      longContext: { aboveInputTokens: 100_000, input: 0.50, output: 2.50, cachedInput: 0.05, cacheWrite: 0.625, cacheWrite1h: 1.00 },
+      batch: { status: 'priced', multiplier: 0.5, appliesTo: ['input', 'output'] },
+      fastMode: { status: 'unknown', reason: 'No Haiku 5.5 Fast Mode contract is verified in the approved packet.' },
+      combinations: { fastBatch: 'not-documented', fastLongContext: 'not-documented' } },
+    restrictions: [
+      'Adaptive thinking defaults on, with medium effort. Only this verified default is offered; other efforts and disabled thinking remain unverified.',
+      'Omit temperature, top_p and top_k. Manual budget_tokens and final assistant prefill are not supported.',
+      'The whole request uses the higher tier above 100,000 total prompt tokens, including cache reads and writes.',
+      'Tokenizer differs from Haiku 4.5; heuristic counts are not exact. Admission uses the canonical UTF-8 bound; unbounded multimodal exposure remains Unknown.',
+      'Published Batch discount is pricing evidence only; Batch execution and 300K-output beta are not enabled for this model.',
+      'Hosted tools, custom function calling, structured output and explicit cache minimum are unverified and not inherited from a family.',
+    ],
+    sources: ['https://platform.claude.com/docs/en/models/haiku-5-5/overview', 'https://platform.claude.com/docs/en/models/haiku-5-5/whats-new-haiku-5-5', 'https://platform.claude.com/docs/en/about-claude/pricing', 'https://platform.claude.com/docs/en/models/haiku-5-5/migration-guide'],
+    verifiedOn: '2026-10-12', reviewInput: { commit: 'ba2e6121b1e9d4c18ccd64433e65483c5780a94f', path: 'docs/qualification/v6.8.3.4/gate-0/EXTERNAL_VENDOR_AND_ISSUE_EVIDENCE_2026-10-12.md' },
+    unknowns: ['Non-default effort values and thinking-disable legality', 'Exact-model hosted/custom tools, structured output and explicit cache minimum', 'Live account entitlement, generation compatibility and actual charges', 'Batch execution eligibility and beta-output support in LocAI'],
+  },
   {
     provider: 'anthropic', model: 'claude-opus-5-5', label: 'Claude Opus 5.5', released: '2026-09-22', retirement: 'not before 2027-09-22', lifecycle: 'active',
     contextWindow: 1_000_000, maxOutput: 128_000, outputLimit: { kind: 'tokens', value: 128_000 }, input: ['text', 'image'], output: ['text'],

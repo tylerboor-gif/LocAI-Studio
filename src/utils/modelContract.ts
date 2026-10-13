@@ -12,6 +12,7 @@ import { providerSelectable, resolveRoster, type RosterEntry } from './rosters';
 import type { ProviderConnection } from './providerConnections';
 import { toolsFor } from './toolCapabilities';
 import type { ProviderKey } from '../types';
+import { exactContractFor } from '../data/exactModelContracts';
 
 export type ContractSurface = 'interact' | 'projects' | 'roundtable' | 'hub' | 'squad' | 'compare';
 export type OutputCapMode = 'required' | 'optional' | 'provider-managed' | 'unsupported';
@@ -44,6 +45,8 @@ export function reasoningWithinCap(provider: string, model?: string, endpoint?: 
 
 export function outputCapFor(provider: Provider, model: string): OutputCapPolicy {
   const id = (model || '').toLowerCase();
+  const reviewed = exactContractFor(provider, id);
+  if (reviewed?.thinking === 'adaptive-default') return { mode: 'required', wireName: 'max_tokens', min: 1, max: reviewed.maxOutput, nativeDefault: 8192 };
   if (provider === 'anthropic') {
     return { mode: 'required', wireName: 'max_tokens', min: 256, max: 64_000, nativeDefault: 8192 };
   }

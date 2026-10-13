@@ -240,6 +240,11 @@ export const VIDEO_MODELS: ModelInfo[] = [
     label: 'Imagine Video · Classic',
     description: 'Still active · required by Continue and Video Edit',
   },
+  {
+    id: 'grok-imagine-video-1.5-lite',
+    label: 'Imagine Video 1.5 Lite',
+    description: 'Basic text/image → video only · native audio · 1080p upscaled from 720p · no references, voices, frames, edit or extension',
+  },
 ];
 
 // Aspect ratios supported by Imagine API

@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import type { GenerationMode, HistoryEntry } from '../types';
 import type { VideoResolution } from '../utils/api';
 import { VIDEO_MODELS } from '../types';
+import { XAI_VIDEO_LITE } from '../data/xaiVideoContracts';
 import { estimateCost, getEstimatedWait, formatCost } from '../utils/costs';
 import { generateTextToVideo, extendVideo } from '../utils/api';
 import { LoadingOverlay } from '../components/LoadingOverlay';
@@ -52,6 +53,7 @@ export function TextToVideoPage({
   const [resolution, setResolution] = useState<VideoResolutionType>('480p');
   const [aspectRatio, setAspectRatio] = useState('16:9');
   const [model, setModel] = useState('grok-imagine-video-1.5');
+  const isLite = model === XAI_VIDEO_LITE.model;
   // v4.10 D19 — optional, xAI-space only, default none. With none selected
   // generateTextToVideo omits reference_audios from the body entirely (D11) —
   // verified via mocked-fetch in Phase 8a that the pre-v4.10 request body is
@@ -62,6 +64,7 @@ export function TextToVideoPage({
   // already guards this at the wire level; this keeps the UI honest too).
   React.useEffect(() => {
     if (model !== 'grok-imagine-video-1.5' && voiceIds.length) setVoiceIds([]);
+    if (model === XAI_VIDEO_LITE.model) setShowExtend(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [model]);
   const [result, setResult] = useState<string>('');
@@ -83,7 +86,7 @@ export function TextToVideoPage({
   const entryIdRef = useRef<string>('');
   const frameCapturedRef = useRef<boolean>(false);
   const mode: GenerationMode = 'text-to-video';
-  const cost = estimateCost('image-to-video', duration, resolution, 1, model);
+  const cost = estimateCost(mode, duration, resolution, 1, model);
 
   useEffect(() => {
     if (injectedPrompt) { setPrompt(injectedPrompt); onPromptConsumed(); }
@@ -215,8 +218,8 @@ export function TextToVideoPage({
 
   const resultActions = result ? (
     <>
-      <button onClick={() => { setShowExtend(s => !s); setExtendError(''); }} title="Continue through the dedicated extension endpoint"
-        style={actionBtnStyle}>↗ Continue</button>
+      {!isLite && (<button onClick={() => { setShowExtend(s => !s); setExtendError(''); }} title="Continue through the dedicated extension endpoint"
+        style={actionBtnStyle}>↗ Continue</button>)}
       <button onClick={() => setLightboxUrl(proxiedVideoUrl(result))} title="View fullscreen" style={actionBtnStyle}>⛶</button>
       <a href={result} download={`grok-video-${Date.now()}.mp4`} style={actionBtnStyle}>↓</a>
       {onSendToCapture && resultUrlRef.current && (
@@ -254,10 +257,10 @@ export function TextToVideoPage({
           />
           <div style={{ padding: '10px 16px', fontSize: 11, color: 'var(--text-dimmer)' }}>
             The clip is archived locally. Continue can reuse the archived bytes after the provider URL expires.
-            {model === 'grok-imagine-video-1.5' && ' · 🔊 Native audio included.'}
+            {(model === 'grok-imagine-video-1.5' || isLite) && ' · 🔊 Native audio included.'}
           </div>
 
-          {showExtend && (
+          {showExtend && !isLite && (
             <div style={{ padding: 16, borderTop: '0.5px solid var(--border)', background: 'var(--bg)' }}>
               <div style={{ fontSize: 11, fontWeight: 600, marginBottom: 8 }}>Continue this video</div>
               {extendError && <div className="error-banner" style={{ marginBottom: 8 }}>⚠ {extendError}</div>}
@@ -292,22 +295,25 @@ export function TextToVideoPage({
         value={model} onChange={setModel}
         options={VIDEO_MODELS.map(m => ({ value: m.id, label: m.label, sublabel: m.description }))}
       />
+      {isLite && <Chip small title={XAI_VIDEO_LITE.note}>Lite · basic only · 1–15s · no reference controls</Chip>}
       {model === 'grok-imagine-video-1.5' && (
         <VoiceSlot apiKey={apiKey} selectedIds={voiceIds} onChange={setVoiceIds} onSpend={onSpend} />
       )}
       <DurationControl value={duration} onChange={setDuration} min={1} max={15} />
+      {!isLite && (
       <DropdownChip
         label={ASPECT_OPTIONS.find(a => a.value === aspectRatio)?.label ?? aspectRatio} title="Aspect ratio of the output video. Default is 16:9."
         value={aspectRatio} onChange={setAspectRatio} options={ASPECT_OPTIONS.map(o => ({ ...o, graphic: aspectGraphic(o.value) }))}
         icon={aspectGraphic(aspectRatio)}
       />
+      )}
       <DropdownChip
         label={resolution} title="1K is faster and smaller; higher is sharper but costs more per second."
         value={resolution} onChange={v => setResolution(v as VideoResolutionType)}
         options={[
           { value: '480p', label: '480p' },
           { value: '720p', label: '720p' },
-          { value: '1080p', label: '1080p' },
+          { value: '1080p', label: isLite ? '1080p · upscaled from 720p' : '1080p' },
         ]}
       />
       {error && <Chip small>⚠ {error.length > 40 ? error.slice(0, 40) + '…' : error}</Chip>}
@@ -321,8 +327,8 @@ export function TextToVideoPage({
           key={msgKey}
           message={loadingMessage}
           progress={loadingProgress}
-          estimatedWait={getEstimatedWait('image-to-video', duration, resolution)}
-          mode="image-to-video"
+          estimatedWait={getEstimatedWait(mode, duration, resolution)}
+          mode={mode}
           onCancel={handleCancel}
         />
       )}
@@ -339,7 +345,7 @@ export function TextToVideoPage({
             submitLabel={loading ? 'Generating' : 'Generate'}
             placeholder="Describe the scene and motion — e.g. 'slow crane up over a neon city at night, rain, cinematic'"
             chips={chips}
-            costHint={`≈ ${formatCost(cost.low)} · ${getEstimatedWait('image-to-video', duration, resolution)}`}
+            costHint={`≈ ${formatCost(cost.low)} · ${getEstimatedWait(mode, duration, resolution)}`}
             onSavePrompt={() => onSavePrompt(prompt, mode)}
             errorText={error}
             queuedCount={queueCounts?.['text-to-video'] ?? 0}

@@ -160,6 +160,10 @@ export function laneFor(provider: string, endpoint = '', modality?: EconomicLane
 }
 
 export function strategyFor(lane: EconomicLane, strategy: StrategyId, model?: string): StrategyEntry {
+  if (model && exactContractFor('anthropic', model)?.thinking === 'adaptive-default' && lane.provider === 'anthropic') {
+    if (strategy === 'batch') return { status: 'RATE_ONLY', reason: 'Haiku 5.5 published Batch discount is priced; exact execution is not qualified.', asOf: '2026-10-12' };
+    if (strategy === 'explicit-cache') return { status: 'UNVERIFIED', reason: 'Haiku 5.5 cache rates are published, but its minimum explicit cache prefix is unverified.', asOf: '2026-10-12' };
+  }
   const s = lane.strategies[strategy];
   if (!s) return { status: lane === UNMAPPED_LANE ? 'UNVERIFIED' : 'NOT_APPLICABLE', reason: lane === UNMAPPED_LANE ? UNMAPPED_LANE.note! : `${strategy} is not a documented strategy for ${lane.apiFamily}.` };
   const ex = model ? s.exceptModels?.[model] : undefined;
@@ -305,6 +309,12 @@ export function settlementEconomics(provider: string, model: string, u: UsageRec
     ...(opts.cacheDecision ? { cacheDecision: opts.cacheDecision } : {}) };
   try {
     if (economicsFaults.settlementThrows) throw new Error('fault-injected settlement failure');
+    // Gate A: carry the reviewed rate date into the existing Ledger economics projection.
+    // Missing/invalid new-model usage cannot become a claimed comparative saving.
+    if (exactContractFor(p, model)?.reviewInput) {
+      out.rateAsOf = u.pricingAsOf;
+      if (u.confidence === 'unknown') { out.unknownCostDimensions.push('provider usage is missing or invalid'); return out; }
+    }
     const input = u.inputTokens, output = u.outputTokens ?? u.billedOutputTokens;
     out.cacheReadRatio = input && input > 0 && u.cachedInputTokens != null ? u.cachedInputTokens / input : null;
     if (u.billing?.toolUsd) out.unknownCostDimensions.push('hosted tools billed separately (never discounted)');

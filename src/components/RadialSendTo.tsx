@@ -2,6 +2,7 @@ import React,{useCallback,useEffect,useRef,useState,type CSSProperties} from 're
 import {providerSurfacesFor} from '../utils/providerSurfaces';
 import {IMAGE_PROVIDERS} from '../utils/imageCapabilities';
 import {VIDEO_MODELS} from '../types';
+import {xaiVideoModeAllowed} from '../data/xaiVideoContracts';
 import {normalSurfacePriceGate} from '../utils/normalSurfacePricing';
 import {resolveRoster} from '../utils/rosters';
 import type {ModelProfile} from '../utils/modelProfile';
@@ -92,6 +93,7 @@ export function radialDestinations(context: RadialContext, now = Date.now()): Ra
         if (!recorded && !existingImageAdapter && !existingXaiVideoAdapter && !existingVeoAdapter) { model.eligible = false; model.detail = 'No verified image-source capability for this exact model.'; }
         const priced = normalSurfacePriceGate(p.id, model.id, need === 'image-to-image' ? 'image' : 'video', p.id === 'alibaba' ? model.profile?.deployment?.region : undefined);
         if (!priced.ok) { model.eligible = false; model.detail = priced.detail; }
+        if (p.id === 'xai' && !xaiVideoModeAllowed(model.id, need)) { model.eligible = false; model.detail = 'Imagine Video 1.5 Lite is qualified only for basic Text-to-Video / Image-to-Video.'; }
       }
       const prefill = models.some(m => m.eligible);
       const slots = prefill ? sourceSlotsFor(item.page, models.filter(m => m.eligible).map(m => m.id)) : [];

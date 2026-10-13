@@ -456,6 +456,8 @@ export function effortFor(provider: Provider, model: string): EffortPolicy {
        There is deliberately no 'none' rung here — switching thinking off is
        the other control's job, and offering it in both is how two controls
        drift into disagreeing. */
+  const exactEffort = exactContractFor('anthropic', id);
+  if (exactEffort) return by('documented', { levels: exactEffort.efforts.map(e => (e === 'xhigh' ? 'extra' : e)) as Effort[], fallback: (exactEffort.defaultEffort === 'xhigh' ? 'extra' : exactEffort.defaultEffort) as Effort, ...(exactEffort.thinking === 'adaptive-default' ? { reason: 'Only the documented medium default is verified; other effort values are not offered.' } : {}) });
   if (/haiku/.test(id)) {
     /* Research.md 3 Sep 2026: Haiku 4.5 takes extended thinking in the older
        BUDGET form, not adaptive, and has no effort enum. The previous "Haiku
@@ -526,6 +528,11 @@ export function thinkingFor(provider: Provider, model: string): ThinkingPolicy {
     };
   }
   const id = (model || '').toLowerCase();
+  const exactDefault = exactContractFor('anthropic', id);
+  if (exactDefault?.thinking === 'adaptive-default') return {
+    supported: false, style: 'adaptive', canDisable: false, minBudget: 0, basis: 'documented',
+    reason: `${exactDefault.label} defaults to adaptive thinking. Disabled thinking and manual budgets are unverified; only its documented default is used.`,
+  };
   if (/haiku/.test(id)) {
     return {
       supported: true, style: 'budget', canDisable: true, minBudget: 1024, basis: 'documented',

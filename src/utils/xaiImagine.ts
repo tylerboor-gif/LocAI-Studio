@@ -7,6 +7,7 @@
 // Existing proven senders in api.ts remain intact. New capabilities use these
 // builders beside them until paid smoke tests prove the shapes in the real API.
 
+import { XAI_VIDEO_LITE } from '../data/xaiVideoContracts';
 export type ImagineQuality = 'auto' | 'low' | 'medium';
 
 export interface ImagineImageGenerationShape {
@@ -104,6 +105,7 @@ export function buildImagineVideoCompositionBody(args: {
   voiceIds?: string[];
   generateAudio?: boolean;
 }): Record<string, unknown> {
+  if (args.model === XAI_VIDEO_LITE.model) throw new Error('Imagine Video 1.5 Lite is not qualified for Video Composer; use basic Text-to-Video or Image-to-Video.');
   const is15 = args.model === 'grok-imagine-video-1.5' || args.model === 'grok-imagine-video-1.5-preview';
   const refs = args.referenceImages ?? [];
   const voices = args.voiceIds ?? [];

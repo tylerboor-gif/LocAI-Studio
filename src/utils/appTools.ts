@@ -1,4 +1,5 @@
 import { profileFor } from './modelProfile';
+import { exactContractFor } from '../data/exactModelContracts';
 import { canonicalLeafFor, coreMemoryFamily } from './memoryNames';
 // ── App tools (v4.3.2) ───────────────────────────────────────────────────────
 // Custom function calling: tools the MODEL may ask the APP to run.
@@ -263,6 +264,8 @@ const TOOL_BLOCKED = [
 
 export function supportsTools(model: string | undefined): boolean {
   if (!model) return false;
+  const exact = exactContractFor('anthropic', model);
+  if (exact) return exact.functionCalling === 'supported';
   if (/^qwen|^wan/i.test(model)) return profileFor('alibaba',model)?.curated === true && profileFor('alibaba',model)?.tools.functionCalling === true;
   if (/^gemini-/i.test(model)) return profileFor('gemini', model)?.curated === true && profileFor('gemini', model)?.tools.functionCalling === true;
   if (TOOL_BLOCKED.some(rx => rx.test(model))) return false;

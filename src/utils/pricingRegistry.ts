@@ -19,6 +19,7 @@ import {ALIBABA_TEXT_CONTRACTS,ALIBABA_EVIDENCE_DATE} from '../data/alibabaContr
 // an entry for that EXACT id. Frozen source rows are memoized; provider API refreshes enter this same registry with explicit provenance.
 
 import { EXACT_MODEL_CONTRACTS } from '../data/exactModelContracts';
+import { XAI_VIDEO_LITE } from '../data/xaiVideoContracts';
 import { GEMINI_TEXT_PRICING, GEMINI_IMAGE_PRICING, GEMINI_OMNI_PRICING, VEO_31_PRICING, VEO_MODEL_TIER } from '../data/geminiPricing';
 import { OPENAI_CHAT_PRICING, OPENAI_CACHED_INPUT_PRICING, OPENAI_AUDIO_PRICING, OPENAI_IMAGE_TOKEN_RATES, OPENAI_RETIRED_CODEX_PRICING } from './openai';
 import { CLAUDE_PRICING, claudeCacheReadMultiplier } from './anthropic';
@@ -49,7 +50,7 @@ export interface ExactPriceRecord {
   /** Per-image or per-second prices by size / quality / resolution. */
   points?: Array<{ label: string; usd: number }>;
   /** Named rate tiers (context length, region). The headline input/output is the FIRST tier. */
-  tiers?: Array<{ label: string; input: number; output: number; cachedInput?: number }>;
+  tiers?: Array<{ label: string; input: number; output: number; cachedInput?: number; cacheWrite?: number; cacheWrite1h?: number }>;
   note?: string;
   /** v6.6.6.9 reissue K — lifecycle + region provenance. */
   status?: 'active' | 'retired';
@@ -65,6 +66,7 @@ export interface ExactPriceRecord {
   accountScope?: string;
   /** Wan 3.0: billed duration = input video + generated output video. */
   inputImageCharge?:'separate'|'output-only';
+  inputImageUsd?: number;
   durationBasis?: 'input+output';
   /** Where the number lives in LocAI source. */
   sourceTable: string;
@@ -83,8 +85,9 @@ export function exactPriceRecords(): ExactPriceRecord[] {
   const add = (r: ExactPriceRecord) => { const k = `${r.provider}:${r.model}:${r.unit}`; if (!seen.has(k)) { seen.add(k); out.push(r); } };
 
   for (const c of EXACT_MODEL_CONTRACTS) add(P(c.provider, c.model, 'text', 'text-tokens', {
-    input: c.pricing.input, output: c.pricing.output, cachedInput: c.pricing.cachedInput, cacheWrite: c.pricing.cacheWrite,
-    tiers: c.pricing.longContext ? [{ label: 'standard', input: c.pricing.input, output: c.pricing.output, cachedInput: c.pricing.cachedInput }, { label: `>${c.pricing.longContext.aboveInputTokens / 1000}K input`, input: c.pricing.longContext.input, output: c.pricing.longContext.output, cachedInput: c.pricing.longContext.cachedInput }] : undefined,
+    input: c.pricing.input, output: c.pricing.output, cachedInput: c.pricing.cachedInput, cacheWrite: c.pricing.cacheWrite, cacheWrite1h: c.pricing.cacheWrite1h,
+    tiers: c.pricing.longContext ? [{ label: 'standard', input: c.pricing.input, output: c.pricing.output, cachedInput: c.pricing.cachedInput, cacheWrite: c.pricing.cacheWrite, cacheWrite1h: c.pricing.cacheWrite1h }, { label: `>${c.pricing.longContext.aboveInputTokens / 1000}K input`, input: c.pricing.longContext.input, output: c.pricing.longContext.output, cachedInput: c.pricing.longContext.cachedInput, cacheWrite: c.pricing.longContext.cacheWrite, cacheWrite1h: c.pricing.longContext.cacheWrite1h }] : undefined,
+    ...(c.reviewInput ? { checkedAt: c.verifiedOn, authority: 'provider docs' as const, note: `≤${c.pricing.longContext!.aboveInputTokens / 1000}K total prompt: $${c.pricing.input}/$${c.pricing.output}; >threshold whole request: $${c.pricing.longContext!.input}/$${c.pricing.longContext!.output} per MTok, including cache reads/writes. 5m write $${c.pricing.cacheWrite}/$${c.pricing.longContext?.cacheWrite}, 1h $${c.pricing.cacheWrite1h}/$${c.pricing.longContext?.cacheWrite1h}, read $${c.pricing.cachedInput}/$${c.pricing.longContext?.cachedInput} per MTok; published Batch input/output discount ${(c.pricing.batch.status === 'priced' ? 1 - c.pricing.batch.multiplier : 0) * 100}%, execution not enabled. ${c.sources.find(s => s.endsWith('/pricing'))} · independently reviewed ${c.verifiedOn} · evidence ${c.reviewInput.commit}` } : {}),
     sourceTable: 'data/exactModelContracts.ts',
   }));
   for (const g of GEMINI_TEXT_PRICING) {
@@ -117,6 +120,7 @@ export function exactPriceRecords(): ExactPriceRecord[] {
   add(P('xai', 'grok-imagine-image', 'image', 'per-image', { points: [{ label: 'standard', usd: I.imageStandard }], note: `input image $${I.inputImage.standard} each`, sourceTable: 'utils/costs.ts XAI_IMAGINE_PRICING' }));
   add(P('xai', 'grok-imagine-image-quality', 'image', 'per-image', { points: [{ label: '1K', usd: I.imageQuality['1k'] }, { label: '2K', usd: I.imageQuality['2k'] }], note: `input image $${I.inputImage.quality20} each`, sourceTable: 'utils/costs.ts XAI_IMAGINE_PRICING' }));
   add(P('xai', 'grok-imagine-video-1.5', 'video', 'per-second', { points: Object.entries(I.video15).map(([label, usd]) => ({ label, usd })), sourceTable: 'utils/costs.ts XAI_IMAGINE_PRICING' }));
+  add(P('xai', XAI_VIDEO_LITE.model, 'video', 'per-second', { points: Object.entries(XAI_VIDEO_LITE.outputPerSecond).map(([label, usd]) => ({ label, usd })), inputImageCharge: 'separate', inputImageUsd: XAI_VIDEO_LITE.inputImageUsd, checkedAt: XAI_VIDEO_LITE.verifiedOn, authority: 'provider docs', note: `${XAI_VIDEO_LITE.note} · ${XAI_VIDEO_LITE.sources[0]} · independent evidence ${XAI_VIDEO_LITE.evidenceCommit}`, sourceTable: 'data/xaiVideoContracts.ts' }));
   add(P('xai', 'grok-imagine-video', 'video', 'per-second', { points: Object.entries(I.videoBase).map(([label, usd]) => ({ label, usd })), sourceTable: 'utils/costs.ts XAI_IMAGINE_PRICING' }));
 
   /* v6.6.6.9 WS-I — officially verified Z.ai media prices (per image / per video). */
@@ -249,9 +253,11 @@ export function estimateImageCost(provider: string, model: string, a: { size: st
   return (inp ?? 0) * a.inputImages + (out ?? 0) * a.outputImages;
 }
 /** Wan 3.0: (input video seconds + generated output seconds) × per-second rate at the resolution. */
-export function estimateVideoCost(provider: string, model: string, a: { resolution: string; inputSeconds: number; outputSeconds: number }): number | null {
+export function estimateVideoCost(provider: string, model: string, a: { resolution: string; inputSeconds: number; outputSeconds: number; inputImages?: number }): number | null {
+  if (model === XAI_VIDEO_LITE.model && (a.inputSeconds !== 0 || !Number.isInteger(a.outputSeconds) || a.outputSeconds < 1 || a.outputSeconds > 15 || !Number.isInteger(a.inputImages ?? 0) || (a.inputImages ?? 0) < 0 || (a.inputImages ?? 0) > 1)) return null;
   const r = exactPriceRecord(provider, model, 'per-second'); const rate = r?.points?.find(p => p.label === a.resolution)?.usd;
   if (rate === undefined) return null;
   const seconds = (r!.durationBasis === 'input+output' ? a.inputSeconds : 0) + a.outputSeconds;
-  return rate * seconds;
+  if ((a.inputImages ?? 0) > 0 && r!.inputImageUsd === undefined) return null;
+  return rate * seconds + (a.inputImages ?? 0) * (r!.inputImageUsd ?? 0);
 }
