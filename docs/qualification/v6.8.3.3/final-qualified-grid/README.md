@@ -1,6 +1,6 @@
 # v6.8.3.3 clean, uncached qualification — historical evidence archive
 
-**OWNER ACCEPTED · QUALIFICATION PASS · integration pending · NOT RELEASED.**
+**OWNER ACCEPTED · QUALIFICATION PASS · INTEGRATED DEVELOPMENT BASELINE · NOT RELEASED.**
 
 Qualified commit: `94815e9994ea1eb04b2b29730e02a56bacd049e9`, from `fix/v6.8.3.3-final-qualification-corrections`. The original detached checkout was clean before and after the run. The owner authorized this single complete grid after the four corrective regressions passed. This archive copies the original accessible `/tmp` artifacts; no qualification was repeated or evidence reconstructed during archival.
 
@@ -35,3 +35,17 @@ Authenticated Git confirms default/stable branch `v6.8.3.2` at `fd2564625ba3a11f
 | #42 | `40d23a22798aadb1662644e4fe6cdea892d01570` | `33d3697055ecb02605f8bdf3f3fa6a63ac0cff86` | `fix/v6.8.3.3-corrective-closure` ← `fix/v6.8.3.3-final-visual-reissue` |
 
 The corrected commit descends from the #42 head. All three base commits are ancestors of their respective heads. GitHub GraphQL and REST API reads return `Forbidden`, so API PR states, review requirements and descriptions remain unverified. The owner authorizes normal authenticated Git integration, with server-enforced branch protections respected. At this archive checkpoint no branch integration has yet occurred; no integrated baseline SHA or official RELEASE is claimed. v6.8.3.4 must wait for successful integration and source-equivalence verification.
+
+## Completed integration checkpoint
+
+The archive was pushed at `7901539e1d4568de2cac35395a61d5291073385f`, then incorporated into #42's branch with a normal fast-forward push. Three explicit merge commits preserved all history and were accepted by GitHub's normal receive-pack endpoint:
+
+| Operation | Commit |
+|---|---|
+| #42 lineage into #40's branch | `bcfe3e2b0284598a33d6210a35ffd0557cb1651c` |
+| #40 lineage into #34's branch | `465226c30d49d9151b880cf382cff0fe188b85c0` |
+| #34 lineage into the existing stable branch | `5a1721d96a07d296f77b129b83313ee56d5c8dff` |
+
+The default/stable branch remains `v6.8.3.2` and contains the qualified, owner-accepted **v6.8.3.3** product source. All three merge trees equal archive commit `7901539`'s tree (`6e353536aeb3ea2c99f9be260d9c7ee7159fda45`). Every tracked file outside `docs/**`, `BUILD_STATE.md`, and `RESUME.md` matches `94815e9` exactly by Git mode, blob and path. The old baseline remains the stable integration commit's first parent. Original archive hashes have been reverified. No application, test, script, dependency, configuration, financial or persistence change was introduced. No full grid was repeated and paid provider spend remains $0.
+
+Git verifies that each PR head is an ancestor of its expected base and all three `refs/pull/*/merge` references are absent after integration. This establishes completed source integration. Exact API/UI `MERGED` states and description updates cannot be independently read or written while GitHub API access returns Forbidden; those remain a metadata/access limitation, not a product-source equivalence claim. No issue closure, release tag or official RELEASE declaration occurred. Machine-readable source and integration references are in `integration.json`. Subsequent closeout commits change documentation only.

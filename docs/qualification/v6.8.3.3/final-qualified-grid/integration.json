@@ -1,0 +1,86 @@
+{
+  "disposition": "OWNER ACCEPTED / QUALIFICATION PASS / INTEGRATED DEVELOPMENT BASELINE / NOT RELEASED",
+  "qualifiedSourceCommit": "94815e9994ea1eb04b2b29730e02a56bacd049e9",
+  "qualificationCounts": {
+    "executed": 216,
+    "passed": 216,
+    "failed": 0,
+    "skipped": 0,
+    "reused": 0,
+    "unknown": 0,
+    "notRun": 0
+  },
+  "evidenceArchiveCommit": "7901539e1d4568de2cac35395a61d5291073385f",
+  "stableSourceIntegrationCommit": "5a1721d96a07d296f77b129b83313ee56d5c8dff",
+  "stableBranch": "v6.8.3.2",
+  "defaultBranchRenamed": false,
+  "previousBaselineCommit": "fd2564625ba3a11f3251a206ee701732067812c7",
+  "previousBaselinePreservation": "Stable integration first parent; all history and existing branches retained.",
+  "sourceEquivalence": {
+    "verified": true,
+    "scope": "All tracked files except docs/**, BUILD_STATE.md and RESUME.md; includes application, tests, configuration, scripts, dependencies and lockfile. Git modes and blob identities are included.",
+    "trackedFiles": 959,
+    "qualifiedFingerprint": "809309e041dab03457318738ee15dc6e589f90b8cbc61bbe1f43594661b49d04",
+    "integratedFingerprint": "809309e041dab03457318738ee15dc6e589f90b8cbc61bbe1f43594661b49d04",
+    "differingFiles": 0
+  },
+  "operations": [
+    {
+      "pr": 42,
+      "headBranch": "fix/v6.8.3.3-final-visual-reissue",
+      "headCommit": "7901539e1d4568de2cac35395a61d5291073385f",
+      "baseBranch": "fix/v6.8.3.3-corrective-closure",
+      "integratedCommit": "bcfe3e2b0284598a33d6210a35ffd0557cb1651c",
+      "gitIntegration": "COMPLETE",
+      "githubApiState": "UNVERIFIED: authenticated REST and GraphQL return Forbidden",
+      "pullMergeRefPresentAfterIntegration": false,
+      "url": "https://github.com/tylerboor-gif/LocAI-Studio/pull/42",
+      "parents": [
+        "40d23a22798aadb1662644e4fe6cdea892d01570",
+        "7901539e1d4568de2cac35395a61d5291073385f"
+      ]
+    },
+    {
+      "pr": 40,
+      "headBranch": "fix/v6.8.3.3-corrective-closure",
+      "headCommit": "bcfe3e2b0284598a33d6210a35ffd0557cb1651c",
+      "baseBranch": "claude/busy-cannon-pyaddj",
+      "integratedCommit": "465226c30d49d9151b880cf382cff0fe188b85c0",
+      "gitIntegration": "COMPLETE",
+      "githubApiState": "UNVERIFIED: authenticated REST and GraphQL return Forbidden",
+      "pullMergeRefPresentAfterIntegration": false,
+      "url": "https://github.com/tylerboor-gif/LocAI-Studio/pull/40",
+      "parents": [
+        "f5379c0393c79fcb5cc8131d27927ef516c01f4c",
+        "bcfe3e2b0284598a33d6210a35ffd0557cb1651c"
+      ]
+    },
+    {
+      "pr": 34,
+      "headBranch": "claude/busy-cannon-pyaddj",
+      "headCommit": "465226c30d49d9151b880cf382cff0fe188b85c0",
+      "baseBranch": "v6.8.3.2",
+      "integratedCommit": "5a1721d96a07d296f77b129b83313ee56d5c8dff",
+      "gitIntegration": "COMPLETE",
+      "githubApiState": "UNVERIFIED: authenticated REST and GraphQL return Forbidden",
+      "pullMergeRefPresentAfterIntegration": false,
+      "url": "https://github.com/tylerboor-gif/LocAI-Studio/pull/34",
+      "parents": [
+        "fd2564625ba3a11f3251a206ee701732067812c7",
+        "465226c30d49d9151b880cf382cff0fe188b85c0"
+      ]
+    }
+  ],
+  "evidenceArchive": {
+    "verifiedOriginalFiles": 241,
+    "byteIdentityReverified": true,
+    "historicalReceiptsUnchanged": true
+  },
+  "transport": "Normally authenticated HTTPS Git; ordinary fast-forward and history-preserving merge pushes, no force/squash/rebase/protection bypass.",
+  "paidProviderSpendUsd": 0,
+  "remainingLimitations": [
+    "GitHub API/UI PR states, reviews and descriptions cannot be independently inspected or updated while api.github.com access returns Forbidden.",
+    "No release tag or official RELEASE declaration; integrated development baseline only."
+  ],
+  "nextVersion": "Read the complete isolated v6.8.3.4 contract and related current issues/acceptance notes before implementation; import only the approved document, not planning ancestry."
+}

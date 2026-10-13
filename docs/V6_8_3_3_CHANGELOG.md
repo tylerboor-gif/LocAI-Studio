@@ -2,6 +2,8 @@
 
 Latest qualification update: the owner-authorized clean, uncached grid at `94815e9994ea1eb04b2b29730e02a56bacd049e9` passed **216/216**, with zero reused/skipped/failed/unknown/not-run tests. Version/type/build checks and all four exact-source targeted regressions passed. The original external receipts are archived in [final-qualified-grid](qualification/v6.8.3.3/final-qualified-grid/README.md). No product change or repeated grid occurred during archival. Integration remains pending at this documentation checkpoint; NOT RELEASED. Earlier statuses below remain historical.
 
+Integration completion: #42 → #40 → #34 → stable was integrated with ordinary authenticated Git pushes and explicit history-preserving merge commits. Integrated v6.8.3.3 source baseline: `5a1721d96a07d296f77b129b83313ee56d5c8dff` on the unchanged default branch `v6.8.3.2`; all non-documentation files equal `94815e9`. Earlier integration-pending wording is superseded. API/UI PR status and description updates remain inaccessible; all PR heads are integrated and their merge refs are absent. No official RELEASE or tag is claimed. See [integration evidence](qualification/v6.8.3.3/final-qualified-grid/integration.json).
+
 Development candidate under the frozen v6.8.3.3 build contract. Delivered as one pull request into `v6.8.3.2`; not merged, not released.
 
 ## Hub (Mission Control)
