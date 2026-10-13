@@ -33,6 +33,7 @@ proves({claim:'v6834.a.surface_parity',id:'v6834.a.exact_capabilities_rosters_an
  const l=profileFor('xai',L)!;assert.deepEqual(l.creative,['text-to-video','image-to-video']);assert.equal(l.modalities.audio,false);
  const routes=radialDestinations({catalogs:{xai:[{id:L}]},connections:[{id:'xai',name:'xAI',connected:true,credentialPresent:true,locked:false,configComplete:true,configSummary:"",configValues:{},capabilities:[],models:'',placeholder:'',accent:'#fff'} as never]}).find(r=>r.id==='xai')!.items;
  assert.equal(routes.find(r=>r.page==='image-to-video')!.prefill,true,'I2V radial source');assert.equal(routes.find(r=>r.page==='reference-to-video')!.prefill,false);
+ assert.equal(routes.find(r=>r.page==='video-composer')!.prefill,false,'I2V capability does not qualify advanced composition');
 });
 const text=(v:any):string=>typeof v==='string'?v:Array.isArray(v)?v.map(text).join(''):v&&typeof v==='object'?text(v.children):'';
 await provesAsync({claim:'v6834.a.surface_parity',id:'v6834.a.basic_pages_selection_hides_unsupported_controls_without_network',evidence:['production-mount','production-behavior'],sourceRef:'TextToVideoPage / ImageToVideoPage real model controls'},async()=>{
