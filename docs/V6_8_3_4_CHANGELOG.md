@@ -1,3 +1,7 @@
+# Surgical corrective reissue — v6.8.3.4 (2026-10-13)
+
+Completed immediate production Gallery draft handoff, Favorites/Collections placement, canonical tints, missing legacy/provider/clip actions and bounded Gallery local-control retirement. Added verified Haiku effort/Off/sampling/tool parity and truthful search/runtime fee handling; preserved pricing tiers and unknown authorizations. Retained per-response Interact attribution and exports; reopened existing Hub Stage 1 drafts; exposed five standard Grok voices and canonical-meter countdown; retired obsolete Lab radial navigation while preserving shared code/history. Historical economics now compares its frozen roster, with new model checks separate. **No version bump, financial-authority change, paid call, neural/radial redesign or merge.** Targeted/browser evidence and limitations: [corrective report](qualification/v6.8.3.4/reissue/FINAL_REPORT.md). One final qualification pending; corrective owner re-smoke pending; NOT RELEASED. Earlier notes below remain historical.
+
 > Final qualification on `ff03fbbd71f85de925f623a9b0473a52831ec160`: **223 executed / 222 passed / 1 failed / 0 skipped / 0 reused / 0 unknown / 0 not run**. Version/type/build PASS. One grid only; source checkout clean before/after. **STOPPED · CANDIDATE / BLOCKED · NOT RELEASED.** [Complete evidence and exact blocker](qualification/v6.8.3.4/gate-e/FINAL_REPORT.md). No corrective changes, repeat grid or merge followed.
 
 # LocAI v6.8.3.4 — bounded candidate

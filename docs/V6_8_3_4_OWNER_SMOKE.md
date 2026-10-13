@@ -1,3 +1,16 @@
+# Corrective re-smoke checklist — v6.8.3.4
+
+Accepted Apple/Grok visuals, inspector overlap correction, and the prior successful Lite generation remain accepted. Inspect these new corrections without new paid calls:
+
+1. Gallery: artwork/metadata/notes, Favorites and Collections, then the unchanged dial; dark/light/narrow, canonical Alibaba/Z.ai identity, keyboard/touch/Escape. Choose eligible routes/slots and confirm exact source in unsent target. Check Edit Session, local Reference Set, original-workflow/GPT redo and saved clip draft actions. No legacy Forge/unComfy Gallery buttons; footer intact. Unsupported routes remain blocked.
+2. Haiku: Low/Medium/High/Extra/Max, Off limited to High or below, no temperature/manual budget. Eligible functions/search/fetch/code/tool-search and honest toolset/MCP/Batch/cache restrictions. Check pricing/unknown exposure without executing. Further live smoke requires separate authorization.
+3. Interact: Opus→Haiku→Opus changes affect future sends; old reply labels remain fixed through reload/export. Legacy missing model stays unverified.
+4. Hub: leave and return to an unfinished saved draft; same name/goal/ID in Stage 1. Planned/executed jobs retain their stages; no automatic Plan.
+5. Grok: five named standard voices visible; preference alone does not connect. Review deterministic countdown/Stop screenshots. No additional paid session is authorized here.
+6. Test Lab: TAI remains, obsolete radial tab is gone; saved historical evaluations/receipts remain.
+
+Record corrective owner decisions separately. Targeted/browser proof does not supply provider-live acceptance or RELEASE. [Evidence report](qualification/v6.8.3.4/reissue/FINAL_REPORT.md). Earlier checklists below are historical.
+
 # Corrective owner-smoke disposition — 2026-10-13
 
 The current owner directive accepts Apple Speech voice visualization, Grok Realtime voice visualization, the Hub task/inspector overlap correction, one successful Grok Imagine Video 1.5 Lite generation and the existing Gallery radial visual design. Preserve these observations; do not rerun paid checks or redesign accepted visuals. The eight newly authorized corrections are not implemented or re-smoked yet. Implementation awaits the complete required issue #46 smoke chronology and exact API evidence. See [current recovery/RCA status](V6_8_3_4_ISSUE_STATUS.md). The original checklist below documents the initial candidate and is retained as historical context, not a reversal of those accepted observations.

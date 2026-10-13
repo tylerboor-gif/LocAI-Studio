@@ -1,3 +1,7 @@
+# Current surgical reissue disposition — 2026-10-13
+
+**CANDIDATE / BLOCKED · new corrective owner acceptance pending · NOT RELEASED.** All eight scoped corrections are implemented; 22 distinct targeted files and browser checks pass. Complete issue/vendor evidence is now accessible and preserved. One final clean uncached qualification remains to run on frozen source. [Actual RCA/action matrix/evidence and limitations](qualification/v6.8.3.4/reissue/FINAL_REPORT.md). Preserve accepted Apple/Grok neural visuals, inspector overlap fix and one successful Lite generation; no broader owner PASS, live Haiku billing acceptance or RELEASE is claimed. No issue closed. All paragraphs below are historical checkpoints, including the original access blocker and 223/222/1 receipt.
+
 > Final qualification on `ff03fbbd71f85de925f623a9b0473a52831ec160`: **223 executed / 222 passed / 1 failed / 0 skipped / 0 reused / 0 unknown / 0 not run**. Version/type/build PASS. One grid only; source checkout clean before/after. **STOPPED · CANDIDATE / BLOCKED · NOT RELEASED.** [Complete evidence and exact blocker](qualification/v6.8.3.4/gate-e/FINAL_REPORT.md). No corrective changes, repeat grid or merge followed.
 
 # LocAI v6.8.3.4 issue and release disposition
