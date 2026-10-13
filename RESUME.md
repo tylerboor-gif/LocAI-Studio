@@ -1,3 +1,7 @@
+# Gate B checkpoint
+
+Source `0556d34ddcbd73a4accbcc74e196a5f1c97a25b2`: six clean-source targeted files and build pass; browser replay archived in `docs/qualification/v6.8.3.4/gate-b/`. Continue Gate C. No hardware/provider-live acceptance is claimed. Gate A additional Composer route guard `d6cf6c5` passed its one affected surface test; these development changes are not a full grid.
+
 # Active v6.8.3.4 continuation
 
 Gate A source `1cd0e37cc113a72b7fe01747e1e7275ca98ae5f3` is targeted-PASS with independent review; continue Gate B, then C/D/E on `feat/v6.8.3.4-capability-tai-radial-hub`. Read `docs/qualification/v6.8.3.4/gate-a/README.md`. Imported packet is the authorized vendor review input; optional undocumented controls remain disabled. Do not repeat v6.8.3.3 qualification. No paid calls; one final v6.8.3.4 grid only after freeze.
