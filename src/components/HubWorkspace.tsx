@@ -175,6 +175,10 @@ const COLUMNS: Array<{ id: TaskStatus; label: string; tip: string }> = [
 ];
 export function historicalRecoveryContext(job:HubJob):boolean{return !!job.objectiveDisposition?.includes('rejected')||job.tasks.some(t=>!!t.holdpoint||['failed','rejected','blocked'].includes(t.finalOutcome??'')||['blocked','failed'].includes(t.status))||!!job.recoveryLog?.some(e=>e.kind==='recovery');}
 type Stage = 'draft' | 'team' | 'plan' | 'approve' | 'run' | 'review' | 'complete';
+export function shouldResumeHubDraft(job: HubJob): boolean {
+  return job.status==='draft' && !job.tasks.length && !job.archivedAt && !job.ownerStoppedAt && !jobHasExecuted(job) && deriveJobPhase(job,{running:isJobRunning(job.id),planning:isJobPlanning(job.id)})==='draft';
+}
+
 export function stageForPhase(phase: JobPhase): Stage {
   if (phase === 'draft') return 'draft';
   if (phase === 'team') return 'team';
@@ -252,7 +256,13 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
   const [stageTab, setStageTab] = useState<'artifact' | 'wbs' | 'timeline' | 'log'>('artifact');
   const [planNotice, setPlanNotice] = useState<string[]>([]);
   const [showArchive, setShowArchive] = useState(false);
-  useEffect(() => { setPreRunStage(null); setView('board'); }, [activeId]);
+  useEffect(() => {setPreRunStage(null);setView('board');},[activeId]);
+  useEffect(() => {
+    const selected=jobs.find(j=>j.id===activeId);
+    if(active && !newJobMode && selected && shouldResumeHubDraft(selected)){setDraftId(selected.id);setComposing(true);}
+    // Re-entry and selection restore the draft; ordinary edits do not override deliberate stage navigation.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeId,active]);
   useEffect(() => { const claim = () => { if (active) setPreviewScope(composing ? 'hub:new' : `hub:${activeId}`); }; claim(); window.addEventListener('locai-preview-rescope', claim); return () => window.removeEventListener('locai-preview-rescope', claim); }, [active, activeId, composing]);
 
   useEffect(() => { void ensureJobsLoaded(); void ensureProjectsLoaded(); void ensureLedgerLoaded(); void ensurePresetsLoaded(); }, []);
@@ -329,7 +339,8 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
     setInspector(null); setSheet(null); setPlanNotice([]); setStageTab('artifact'); setView('board');
   };
   const selectJob = (id: string) => {
-    setNewJobMode(false); setComposing(false); setActiveId(id);
+    const selected=jobs.find(j=>j.id===id),resume=!!selected&&shouldResumeHubDraft(selected);
+    setNewJobMode(false); setComposing(resume);setDraftId(resume?id:null); setActiveId(id);
     setOpenArtifactId(null); setInspector(null); setRequestedTaskId(null); setPlanNotice([]);
   };
   const resolveApproval = (blocker:PlanApprovalBlocker) => {

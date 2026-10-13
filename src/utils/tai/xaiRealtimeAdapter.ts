@@ -87,6 +87,10 @@ export function launcherBrokerStatus(hasBrowserKey: () => boolean, fetchImpl: ty
   };
 }
 
+/** xAI Realtime cookbook/voice reference, read 2026-10-13. Entitlement is confirmed only by an authorized connection. */
+export const XAI_REALTIME_VOICES = ['ara','eve','leo','rex','sal'] as const;
+export const XAI_REALTIME_VOICE_SOURCE = 'https://docs.x.ai/cookbook/examples/voice-agent-phone';
+
 const RATE = servicePrice('xai.voice.speech_to_speech');
 
 export function createXaiRealtimeAdapter(opts: {
@@ -208,9 +212,11 @@ export function createXaiRealtimeAdapter(opts: {
       const b = await opts.brokerStatus();
       return b.state === 'ready' ? { available: true, state: 'ready' as const } : { available: false, state: b.state, reason: b.reason };
     },
-    async voices(): Promise<TaiVoice[]> { return [{ id: 'eve', label: 'Eve (xAI)', locale: 'multi' }]; },
+    async voices(): Promise<TaiVoice[]> { return XAI_REALTIME_VOICES.map(id=>({id,label:`${id[0].toUpperCase()+id.slice(1)} (xAI Realtime)`,locale:'multi'})); },
     async connect(c) {
-      ctx = c; voice = c.voiceId ?? voice; closingByOwner = false;
+      const requestedVoice=c.voiceId??voice;
+      if(!XAI_REALTIME_VOICES.includes(requestedVoice.toLowerCase() as typeof XAI_REALTIME_VOICES[number]))throw new Error('Unqualified xAI Realtime voice; select a published standard voice before starting.');
+      ctx = c; voice = requestedVoice.toLowerCase(); closingByOwner = false;
       const secret = await opts.mintSecret();                     // the billable path starts only here
       if (c.signal.aborted) return;
       const socket = opts.socket(`${XAI_REALTIME_URL}?model=${encodeURIComponent(model)}`, [`xai-client-secret.${secret.value}`]);

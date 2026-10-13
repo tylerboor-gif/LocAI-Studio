@@ -107,6 +107,11 @@ export function useTaiConversationParts(p: TaiConversationProps) {
       <span className={`tai-live${micOn ? ' on' : ''}`} data-tai-mic={micOn ? 'on' : 'off'}>
         {micOn ? `● Microphone on · ${s.privacy.egress === 'none' ? 'audio stays on this Mac' : 'audio is sent to xAI'}` : s.mode === 'fixture' ? 'Rehearsal · simulated events · no audio' : live ? 'Connected · microphone off' : s.mode === 'text' ? 'Typing only' : 'No live session'}
       </span>
+      {live && s.spend.kind==='xai-realtime-minute' && <div className="tai-session-countdown" data-tai-countdown role="timer" aria-label="Grok session time">
+        <strong>{s.spend.capMs?`${fmtClock(Math.max(0,s.spend.capMs-s.spend.elapsedMs))} remaining`:'Duration cap unknown'}</strong>
+        <span>{fmtClock(s.spend.elapsedMs)} elapsed{s.spend.capMs?` · ${fmtClock(s.spend.capMs)} approved limit`:''}</span>
+        <small>LocAI stops at the limit; this is not an xAI invoice ceiling.</small>
+      </div>}
       {live && <button type="button" className="tai-pill tai-pill-danger" data-tai-session="stop" onClick={p.onStop}>Stop session</button>}
       {speaking && <button type="button" className="tai-pill" data-tai-session="interrupt" onClick={p.onInterrupt}>Stop speaking</button>}
     </div>

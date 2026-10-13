@@ -215,15 +215,8 @@ await provesAsync({claim:'plan.35.17',id:'v681.lab.radial_app_rehearsal',evidenc
   sessionStorage.setItem('locai-navigation-v1',JSON.stringify({page:'hub-test-lab',space:'hub',welcome:false}));root=await mount();await act(async()=>{await new Promise(r=>setTimeout(r,80));});
   const text=(n:TestRenderer.ReactTestInstance|string):string=>typeof n==='string'?n:n.children.map(text).join('');
   const click=async(label:string)=>{const b=root!.root.findAll(n=>n.type==='button'&&text(n)===label)[0];assert.ok(b,label);await act(async()=>b.props.onClick());await act(async()=>{await new Promise(r=>setTimeout(r,35));});};
-  /* v6.8.2 Lane A — experiments are header pills in the canonical page-header row. */await click('Radial Send To');
-  /* v6.8.2.1 Lane D — the Test Lab radial is a REHEARSAL: it reads the real Gallery index (thumbnail), and choosing a real
-     destination yields a receipt while the App stays in Test Lab (v6.8.2 navigated to gpt-edit; the v6.8.2.1 plan forbids it). */
-  await idbPut('thumb:radial-app-fixture',image);
-  await click('Gallery / Collections');await act(async()=>{await new Promise(r=>setTimeout(r,60));});
-  const thumb=root.root.findAll(n=>n.type==='button'&&n.props['data-gallery-thumb']==='radial-app-fixture')[0];assert.ok(thumb,'real Gallery thumbnail');await act(async()=>thumb.props.onClick());await act(async()=>{await new Promise(r=>setTimeout(r,40));});
-  assert.equal(root!.root.findByProps({'data-radial-send-to':true}).props['aria-expanded'],true);await click('OpenAI');
-  const target=root.root.findAll(n=>n.type==='button'&&n.props['data-route']==='gpt-edit')[0];assert.ok(target,'actual Image Edit destination');await act(async()=>target.props.onClick());
-  assert.match(text(root.root.findByProps({'data-rehearsal-receipt':true})),/nothing sent/);
+  assert.equal(root.root.findAll(n=>n.type==='button'&&text(n)==='Radial Send To').length,0,'graduated radial has no obsolete Lab tab');
+  assert.ok(TEST_LAB_EXPERIMENTS.every(e=>e.id!=='radial-send-to'));
   assert.equal(root.root.findByProps({className:'app-shell'}).props['data-page'],'hub-test-lab','no navigation to live Generate');assert.equal(posts,0);
  }finally{if(root)await close(root);globalThis.fetch=originalFetch;if(prior===null)localStorage.removeItem('grok-studio-openai-key');else localStorage.setItem('grok-studio-openai-key',prior);}
 });

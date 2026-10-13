@@ -7,10 +7,10 @@ export const EXPERIMENTS = [
     description:
       "TAI with one surface to type or speak: the Composer's slash navigation, a Live Session (fixture, local Apple or Grok voice) and a visualization that reacts only to real events. No send, spend or tool authority.",
   },
-  { id:"radial-send-to", name:"Radial Send To", description:"Choose an image, then a real provider destination. Navigation and source prefill only." },
 ] as const;
 /** Retired experiments whose saved records and plans stay readable. Never shown as a tab; never rewritten. */
 export const LEGACY_EXPERIMENTS = [
+  {id:"radial-send-to",name:"Radial Send To",description:"Graduated to production Gallery; retained evaluation records.",retiredIn:"6.8.3.4",mergedInto:"gallery"},
   { id: "universal-composer", name: "Universal Composer", description: "Retired in v6.8.3: merged into the TAI Companion.", retiredIn: "6.8.3", mergedInto: "tai-companion" },
 ] as const;
 export type ExperimentId = (typeof EXPERIMENTS)[number]["id"] | (typeof LEGACY_EXPERIMENTS)[number]["id"];

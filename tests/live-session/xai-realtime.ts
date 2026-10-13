@@ -3,7 +3,7 @@ import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
 import { TaiSessionController, type TaiTimers } from '../../src/utils/tai/sessionController';
-import { createXaiRealtimeAdapter, type MinimalSocket, type RealtimeAudioIO } from '../../src/utils/tai/xaiRealtimeAdapter';
+import { createXaiRealtimeAdapter, XAI_REALTIME_VOICES, type MinimalSocket, type RealtimeAudioIO } from '../../src/utils/tai/xaiRealtimeAdapter';
 import { XAI_SERVER_EVENTS, base64ToPcm16, pcm16ToBase64, proportionalHeard, XAI_VOICE_MODEL } from '../../src/utils/tai/xaiRealtimeProtocol';
 import { createTaiServices } from '../../scripts/locai-tai-services.mjs';
 import { servicePrice } from '../../src/utils/servicePricing';
@@ -51,6 +51,11 @@ proves({ claim: 'v683.xai.event_matrix', id: 'v683.b.xai_event_matrix', evidence
   assert.equal(proportionalHeard('one two three four', 500, 1000), 'one two', 'heard estimate is cut to a word boundary');
 });
 
+await provesAsync({claim:'v683.xai.event_matrix',id:'v6834.corrective.published_realtime_voices',evidence:['wire-request','production-behavior'],sourceRef:'xaiRealtimeAdapter standard voice roster → explicit sessionUpdate'},async()=>{
+  let mints=0;const sockets:FakeSocket[]=[];
+  const adapter=createXaiRealtimeAdapter({mintSecret:async()=>{mints++;return{value:'fixture',expiresAt:Date.now()+60000};},socket:(u,p)=>{const s=new FakeSocket(u,p);sockets.push(s);setTimeout(()=>s.open(),0);return s;},audio:fakeAudio()});
+  assert.deepEqual((await adapter.voices()).map(v=>v.id),[...XAI_REALTIME_VOICES]);assert.equal(mints,0,'listing/preference cannot connect');
+});
 await provesAsync({ claim: ['v683.xai.no_connect_without_consent', 'v683.xai.ephemeral_subprotocol', 'v683.xai.session_update_no_tools', 'v683.xai.cumulative_transcript', 'v683.xai.barge_in_cancel', 'v683.xai.no_output_buffer_clear', 'v683.xai.stale_audio_dropped', 'v683.xai.same_session_redirect', 'v683.xai.spend_derived_minute', 'v683.xai.no_auto_reconnect'], id: 'v683.b.xai_session', evidence: ['production-behavior', 'provider-request-shape'], sourceRef: 'TaiSessionController ⇄ createXaiRealtimeAdapter ⇄ scripted socket' }, async () => {
   let t = 5_000_000; const now = () => t;
   const timers: TaiTimers = { setInterval: () => 0, clearInterval: () => {} };
@@ -61,9 +66,9 @@ await provesAsync({ claim: ['v683.xai.no_connect_without_consent', 'v683.xai.eph
   await assert.rejects(() => c.start('xai-realtime'), /consent/);
   assert.equal(mints, 0, 'no secret is minted and no socket opened without consent');
   assert.equal(adapter().disclosure.ratePerMinuteUsd, servicePrice('xai.voice.speech_to_speech')!.usd, 'disclosed rate comes from the canonical price registry');
-  await c.start('xai-realtime', { voiceId: 'eve', consent: { acknowledgedRatePerMinuteUsd: 0.08, capMs: 120_000, tools: [] } });
+  await c.start('xai-realtime', { voiceId: 'ara', consent: { acknowledgedRatePerMinuteUsd: 0.08, capMs: 120_000, tools: [] } });
   const ws = sockets[0];
-  assert.equal(mints, 1);
+  assert.equal(mints, 1);assert.equal(ws.sent.find((e:any)=>e.type==='session.update').session.voice,'ara');
   assert.equal(ws.url, `wss://api.x.ai/v1/realtime?model=${XAI_VOICE_MODEL}`, 'no secret in the URL');
   assert.deepEqual(ws.protocols, ['xai-client-secret.ephemeral-abc']);
   const update = ws.sent[0] as { type: string; session: { tools: unknown[]; turn_detection: { type: string }; audio: { input: { format: { rate: number }; transport: string }; output: { format: { rate: number } } } } };

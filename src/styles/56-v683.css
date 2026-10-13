@@ -80,3 +80,9 @@
 .radial-wheel :is(.radial-provider, .radial-child, .radial-slot, .radial-pager):focus-visible { outline: 2px solid color-mix(in srgb, var(--provider-accent, var(--accent)) 75%, transparent); outline-offset: 3px; }
 .radial-send-to[data-reduced-motion] .radial-wheel *, .radial-send-to[data-reduced-motion] .radial-rings * { transition: none !important; animation: none !important; }
 @media (prefers-reduced-motion: reduce) { .radial-wheel *, .radial-rings * { transition: none !important; animation: none !important; } }
+
+/* v6.8.3.4 corrective: canonical session meter beside stage status / Stop. */
+.tai-session-countdown {display:grid;gap:3px;flex:1 1 220px;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--bg2);color:var(--text);}
+.tai-session-countdown strong {font-size:22px;font-variant-numeric:tabular-nums;color:var(--accent-text);}
+.tai-session-countdown span {font-size:12px;font-variant-numeric:tabular-nums;}
+.tai-session-countdown small {font-size:10px;color:var(--text-dim);}

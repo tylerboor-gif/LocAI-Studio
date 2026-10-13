@@ -17,8 +17,7 @@ import { emitTestLabEvent } from "../utils/testLab/events";
 import { useLabComposer } from "../utils/testLab/useLabComposer";
 import { LabComposer, LabComposerHelp } from "../components/LabComposer";
 import { TestPlans } from "../components/TestPlans";
-import { RadialSendTo, type RadialContext } from "../components/RadialSendTo";
-import { GalleryRadialPreview } from "../components/GalleryRadialPreview";
+import { type RadialContext } from "../components/RadialSendTo";
 import type { CloudProviderId } from "../globalNavigation";
 import { TaiCompanion } from "../components/tai/TaiCompanion";
 import type { TaiTransportOption } from "../components/tai/TaiConversation";
@@ -33,7 +32,7 @@ import type { TaiReadiness, TaiSessionMode } from "../utils/tai/sessionProtocol"
  */
 export function TestLab({
   active = true,
-  onNavigate, radialContext, xaiApiKey,
+  onNavigate, xaiApiKey,
 }: {
   active?: boolean;
   radialContext?: RadialContext;
@@ -45,7 +44,6 @@ export function TestLab({
 }) {
   const [records, setRecords] = useState<ExperimentRecord[] | null>(null),
     [selected, setSelected] = useState<string>(EXPERIMENTS[0].id),
-    [radialView, setRadialView] = useState<"rehearsal" | "gallery-preview">("rehearsal"),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
     [planSheet, setPlanSheet] = useState(false),
@@ -301,14 +299,6 @@ export function TestLab({
           </button>
         </div>
       ) : null}
-      {selected === "radial-send-to" && record && record.status!=="archived" && <>
-        {/* v6.8.3.3 #19 — the Gallery entry PREVIEW composes the same engine; the rehearsal stays the default view. */}
-        <div className="locai-pill-group" role="tablist" aria-label="Radial view" data-radial-view={radialView}>
-          <button type="button" role="tab" aria-selected={radialView === "rehearsal"} className={`locai-pill${radialView === "rehearsal" ? " on" : ""}`} onClick={() => setRadialView("rehearsal")}>Rehearsal</button>
-          <button type="button" role="tab" aria-selected={radialView === "gallery-preview"} className={`locai-pill${radialView === "gallery-preview" ? " on" : ""}`} onClick={() => setRadialView("gallery-preview")}>Gallery entry preview · not promoted</button>
-        </div>
-        {radialView === "rehearsal" ? <RadialSendTo context={radialContext}/> : <GalleryRadialPreview context={radialContext}/>}
-        {lifecycleBlock}</>}
       {/* One TaiCompanion instance at one stable tree position, mounted for as long as Test Lab is, so its single
           canvas survives experiment switches and can live docked. It now hosts the conversation surface. */}
       {taiMounted && (
