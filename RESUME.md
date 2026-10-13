@@ -1,3 +1,7 @@
+# Active v6.8.3.4 continuation
+
+Gate A source `1cd0e37cc113a72b7fe01747e1e7275ca98ae5f3` is targeted-PASS with independent review; continue Gate B, then C/D/E on `feat/v6.8.3.4-capability-tai-radial-hub`. Read `docs/qualification/v6.8.3.4/gate-a/README.md`. Imported packet is the authorized vendor review input; optional undocumented controls remain disabled. Do not repeat v6.8.3.3 qualification. No paid calls; one final v6.8.3.4 grid only after freeze.
+
 # LocAI v6.8.3.3 — resume point
 
 **Active mission: v6.8.3.4 preparation BLOCKED before Gate A.** The stable baseline closeout is complete at `e4581437fc5fc24e5cc5dd5d851cedf13b95057b`, product-equivalent to qualified `94815e9`. Development branch `feat/v6.8.3.4-capability-tai-radial-hub` imports only the approved build-plan document, preserving the integrated baseline and excluding planning ancestry. No v6.8.3.4 code/version change or test grid has run. Mandatory official model/pricing docs at `platform.claude.com` and `docs.x.ai` are denied by proxy CONNECT 403; issue/PR API reads at `api.github.com` are Forbidden. Restore those read paths before any implementation, then resume from [the preserved Gate 0 checkpoint](docs/qualification/v6.8.3.4/gate-0/README.md). Git writes work, so this is an external documentation/issue-read prerequisite, not a Git write failure. $0 paid provider spend.

@@ -1,0 +1,16 @@
+
+> locai-studio@6.8.3.3 typecheck
+> tsc -b --pretty false
+
+src/pages/ImageToVideo.tsx(378,19): error TS2552: Cannot find name 'Chip'. Did you mean 'chips'?
+src/pages/ImageToVideo.tsx(378,109): error TS2552: Cannot find name 'Chip'. Did you mean 'chips'?
+src/utils/anthropic.ts(1143,27): error TS18048: 'receipt' is possibly 'undefined'.
+src/utils/anthropic.ts(1143,83): error TS18048: 'receipt' is possibly 'undefined'.
+src/utils/anthropic.ts(1143,112): error TS18048: 'receipt' is possibly 'undefined'.
+src/utils/anthropic.ts(1143,147): error TS18048: 'receipt' is possibly 'undefined'.
+src/utils/anthropic.ts(1143,185): error TS18048: 'receipt' is possibly 'undefined'.
+npm notice
+npm notice New major version of npm available! 11.9.0 -> 12.2.0
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.0
+npm notice To update run: npm install -g npm@12.2.0
+npm notice
