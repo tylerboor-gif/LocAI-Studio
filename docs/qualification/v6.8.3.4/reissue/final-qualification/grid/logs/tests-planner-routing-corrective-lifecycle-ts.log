@@ -1,0 +1,3 @@
+PASS hub.proportional_plan_real_rollback — production-behavior+production-callsite @ planJob proportional Lead prompt → actual Draft/Plan mutation retaining spend and archived plan
+
+Hub corrective lifecycle and proportional planning: all production assertions passed. $0 — no provider, no network.

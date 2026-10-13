@@ -1,10 +1,16 @@
-# v6.8.3.4 surgical reissue — STOPPED qualification checkpoint
+# v6.8.3.4 final qualification — FAILED / STOPPED
+
+**CANDIDATE / BLOCKED · NOT RELEASED.** Source eb3a2865a83ca6ea5f27b9e060132318997ecbac passed version verification, typecheck, production build and all nine targeted regression files. The one complete uncached release grid finished **223 executed / 222 passed / 1 failed / 0 reused / 0 skipped / 0 unknown / 0 not run** (exit 1). Checkout was clean before and after. [Complete report and preserved receipts](qualification/v6.8.3.4/reissue/final-qualification/README.md). Failure: tests/bench-integrity/plan-intent.ts reports the new mounted Haiku test emits claim conversation.tools.shared_disclosure, but the permanent proof-claim table does not declare it. This is test inventory integrity, not a failed Haiku wire or response-bubble assertion. No correction or retry followed.
+
+The 223/220/3 result on 5ce1cb3ef1b3f43e5b3e478712fc11ee11d8d203 and all older receipts remain historical and unchanged. Owner acceptance and release are separate: the previously accepted Apple/Grok voice visuals, Hub overlap fix, one Lite generation and Gallery radial visual design remain accepted; new Gallery and Haiku interactions and owner Mac checks remain pending. Do not merge, tag, close issues or claim RELEASE. Have the owner/planner assign the minimal proof-claim declaration maintenance and authorize qualification on its new SHA.
+
+# Historical: pre-correction qualification attempt on 5ce1cb3
 
 **CANDIDATE / BLOCKED · corrective owner re-smoke pending · NOT RELEASED.** One complete uncached grid finished on exact clean source `5ce1cb3ef1b3f43e5b3e478712fc11ee11d8d203`: **223 executed / 220 passed / 3 failed / 0 skipped / 0 reused / 0 unknown / 0 not run**. Version/typecheck/build passed. All 972 recorded non-documentation files are unchanged after execution. [Complete report and blockers](qualification/v6.8.3.4/reissue/FINAL_REPORT.md); [original receipts](qualification/v6.8.3.4/reissue/final-grid/README.md).
 
 Three historical mounted tests still require the deliberately retired Test Lab radial navigation (`tai-companion`, `tai-composer`, `taui-stage`). Separate final read-only review confirmed a remaining Haiku capped-tool-loop signed-prefix compatibility defect. No product/test correction or retry followed the failed grid. Preserve the branch, prior accepted visuals and receipts, historical economics, and integrated v6.8.3.3 baseline. **STOP: obtain bounded owner authorization before correcting these blockers or running any further grid.** No merge, tag, paid provider call or RELEASE claim.
 
-# Current surgical reissue disposition — 2026-10-13
+# Historical source implementation checkpoint — before terminal qualification
 
 **CANDIDATE / BLOCKED · new corrective owner acceptance pending · NOT RELEASED.** Bounded corrections across all eight workstreams are checkpointed; 22 distinct targeted files and controlled browser checks pass. Complete issue/vendor evidence is preserved. Final qualification failed 223/220/3, and the separate capped Haiku tool-loop compatibility defect remains unresolved. No subsequent engineering or retry. [Actual RCA/action matrix/evidence and limitations](qualification/v6.8.3.4/reissue/FINAL_REPORT.md). Preserve accepted Apple/Grok neural visuals, inspector overlap fix and one successful Lite generation; no broader owner PASS, live Haiku billing acceptance or RELEASE is claimed. No issue closed. All paragraphs below are historical checkpoints, including the original access blocker and 223/222/1 receipt.
 
