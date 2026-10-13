@@ -1,6 +1,6 @@
 # LocAI v6.8.3.4 — current candidate
 
-**CANDIDATE / BLOCKED · NOT RELEASED.** Use the frozen v6.8.3.4 approved plan and owner-authorized ba2e612 vendor packet. Unknown capabilities/rates/receipts stay unknown; no paid calls, automatic generation/reconnect, hidden migration or unearned OWNER PASS/RELEASE. One uncached final grid only after freeze; failure means preserve evidence and stop.
+**CANDIDATE / BLOCKED · NOT RELEASED.** Use the frozen v6.8.3.4 approved plan, owner-authorized ba2e612 pricing intake packet, current issue #46 corrective authority and direct October 13 vendor captures in `qualification/v6.8.3.4/reissue/`. Newly verified capabilities supersede specific initial unknowns; transport and authorization gaps remain explicitly gated. Unknown capabilities/rates/receipts stay unknown; no paid calls, automatic generation/reconnect, hidden migration or unearned OWNER PASS/RELEASE. One uncached final grid only after freeze; failure means preserve evidence and stop.
 
 ## Preserved historical documentation
 
