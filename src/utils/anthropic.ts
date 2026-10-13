@@ -794,7 +794,7 @@ export async function sendClaudeMessage(
       body.tools = [...(body.tools as Array<Record<string, unknown>> ?? []), ...opts.mcpServers.map(server => ({ type: 'mcp_toolset', mcp_server_name: server.name, default_config: { enabled: !Array.isArray(server.allowed_tools), ...(opts.toolSearch ? { defer_loading: true } : {}) }, ...(Array.isArray(server.allowed_tools) ? { configs: Object.fromEntries(server.allowed_tools.map(name => [String(name), { enabled: true }])) } : {}) }))];
     }
 
-    if (body.tools) body.tools = stableToolDefinitions(body.tools as Array<Record<string, unknown>>);
+    if (!verifiedAdaptiveDefault || body.tools) body.tools = stableToolDefinitions(body.tools as Array<Record<string, unknown>> ?? []);
     const headers: Record<string, string> = {
       'content-type': 'application/json',
       'x-api-key': apiKey,

@@ -48,6 +48,22 @@ try{
   assert.equal(stored.prompt,'Organized prompt');assert.equal(stored.timestamp,timestamp);assert.equal(stored.displayTimestamp,new Date('2026-10-14T12:00').getTime());assert.equal(stored.model,'fixture');assert.equal(stored.settings,'Quality: medium');assert.equal(await idbGet(`out:${id}`),uri);
   await act(async()=>root.root.findAllByType('textarea').find(t=>t.props.className==='entry-note-body')!.props.onBlur({target:{value:'Owner note'}}));assert.deepEqual(notes,['Owner note']);assert.equal(calls,0);
  });
+ await act(async()=>root.unmount());
+ await provesAsync({claim:'v6834.c.gallery',id:'v6834.corrective.legacy_action_parity_without_provider_calls',evidence:['production-mount','production-callsite'],sourceRef:'production Gallery legacy routes → existing real handler seams'},async()=>{
+  const calls:any[]=[];const extra={onStartEditSession:(u:string)=>calls.push(['session',u]),onOpenEditSession:(i:string)=>calls.push(['open',i]),onRedo:(e:any)=>calls.push(['redo',e]),onRedoGpt:(e:any)=>calls.push(['gpt',e]),onSendToCapture:(u:string)=>calls.push(['capture',u]),onSendToContinue:(u:string,i:string)=>calls.push(['continue',u,i])};
+  for(const route of ['gallery:edit-session','gallery:reference-set','gallery:redo','gallery:redo-gpt']){
+   await act(async()=>{root=TestRenderer.create(<GalleryPage {...props} {...extra}/>);});await settle();await settle();const radial=root.root.findByType(RadialSendTo);const destinations=radial.props.destinations(governorContext).flatMap((p:any)=>p.items);assert.ok(destinations.find((d:any)=>d.page===route)?.eligible,route);
+   assert.equal(root.root.findAllByType('button').filter(b=>/unComfy|Forge i2i|Forge inpaint/.test(text(b.children))).length,0);
+   await act(async()=>radial.props.host.onOpenDraft({route,source:{galleryId:id}}));if(route==='gallery:reference-set')assert.match(text(root.toJSON()),/Add to Reference Set/);await act(async()=>root.unmount());
+  }
+  assert.equal(calls[0][0],'session');assert.equal(calls[0][1],uri);assert.equal(calls[1][0],'redo');assert.equal(calls[1][1].id,id);assert.equal(calls[2][0],'gpt');
+  await idbPut(`meta:${id}`,JSON.stringify({id,mode:'text-to-video',prompt:'Clip source',model:'grok-imagine-video-1.5',timestamp,collections:[],provider:'xai'}));
+  for(const route of ['gallery:capture','gallery:continue']){
+   await act(async()=>{root=TestRenderer.create(<GalleryPage {...props} {...extra}/>);});await settle();await settle();const radial=root.root.findByType(RadialSendTo);assert.ok(radial.props.destinations(governorContext).flatMap((p:any)=>p.items).find((d:any)=>d.page===route)?.eligible);
+   await act(async()=>radial.props.host.onOpenDraft({route,source:{galleryId:id}}));await act(async()=>root.unmount());
+  }
+  assert.equal(calls[3][0],'capture');assert.equal(calls[4][0],'continue');assert.equal(calls[4][2],id);
+ });
 }finally{await act(async()=>root.unmount());for(const key of [`meta:${id}`,`out:${id}`,`thumb:${id}`,'coll:gate-c-a','coll:gate-c-b'])await idbDelete(key);}
 proves({claim:'v6834.c.display_date',id:'v6834.c.display_override_drives_order_without_provenance_rewrite',evidence:'production-behavior',sourceRef:'galleryIndex display timestamp projection'},()=>{
  const a={id:'a',mode:'text-to-image',timestamp,displayTimestamp:new Date('2026-10-14T12:00').getTime()},b={id:'b',mode:'text-to-image',timestamp:timestamp+1000};

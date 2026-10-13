@@ -352,7 +352,8 @@ interface Props {
   /** v4.6 — attach this image to a provider's Chat composer and go there.
    *  Videos are excluded: no chat tab in the app accepts one as an attachment,
    *  and offering a button that silently does nothing is worse than its absence. */
-  onAttachToChat?: (dataUri: string, provider: 'xai' | 'gpt' | 'gemini' | 'kimi', draft?: {model:string;prompt:string;sourceId:string;settings?:string}) => void;
+  onAttachToChat?: (dataUri: string, provider: 'xai' | 'gpt' | 'gemini' | 'kimi' | 'anthropic', draft?: {model:string;prompt:string;sourceId:string;settings?:string}) => void;
+  onSendToGenerate?: (uri:string,route:'alibaba-image-edit'|'alibaba-video'|'zai-video')=>void;
   radialContext?:RadialContext;
   onPrepareRadialDraft?:(entry:Pick<HistoryEntry,'id'|'prompt'|'settings'|'model'|'timestamp'>)=>void;
   onSendToComfyInpaint?: (dataUri: string) => void;
@@ -434,7 +435,7 @@ export function GalleryPage(props: Props) {
   );
 }
 
-function GalleryPageInner({ onUsePrompt, loadFull, onImport, refreshKey, onSendToI2I, onSendToI2V, onSendToMulti, onSendToR2V, onSendToVideoComposer, onStartEditSession, onOpenEditSession, onSendToCapture, onSendToContinue, onRedo, onRedoGpt, onAttachToChat, radialContext={catalogs:{},connections:[]}, projects = [], onToggleProjectPin, openaiKey, history = [], onRestoreState, initialShowBackup, onOpenSettings,
+function GalleryPageInner({ onUsePrompt, loadFull, onImport, refreshKey, onSendToI2I, onSendToI2V, onSendToMulti, onSendToR2V, onSendToVideoComposer, onStartEditSession, onOpenEditSession, onSendToCapture, onSendToContinue, onRedo, onRedoGpt, onAttachToChat, onSendToGenerate, radialContext={catalogs:{},connections:[]}, projects = [], onToggleProjectPin, openaiKey, history = [], onRestoreState, initialShowBackup, onOpenSettings,
   onSendToGptEdit, onSendToGeminiEdit, onSendToVeo, onPrepareRadialDraft,
   entryNote, onEntryNote, noteSummary, focusId, onFocusConsumed,
   settingsRailEl, active = true, onOpenInBuilder }: Props) {
@@ -783,6 +784,8 @@ function GalleryPageInner({ onUsePrompt, loadFull, onImport, refreshKey, onSendT
    * conditional, and the hook already treats an empty id as "nothing to load".
    */
   const [detailImage,setDetailImage]=useState('');
+  const [detailMedia,setDetailMedia]=useState('');
+  useEffect(()=>{let cancelled=false;setDetailMedia('');if(detail&&VIDEO_MODES.includes(detail.mode))void loadFull(stubFromRecord(detail),'output',{mediaOnly:true}).then(uri=>{if(!cancelled)setDetailMedia(uri);}).catch(()=>{});return()=>{cancelled=true;};},[detail?.id,loadFull]);
   useEffect(()=>{let cancelled=false;setDetailImage('');if(detail&&!VIDEO_MODES.includes(detail.mode)&&! /chat|document|audio|speech|music|note/.test(detail.mode))void loadFull(stubFromRecord(detail),'output').then(uri=>{if(!cancelled)setDetailImage(uri);}).catch(()=>{});return()=>{cancelled=true;};},[detail?.id,loadFull]);
   const detailThumb = useArchiveThumb(detail?.id ?? '', detail?.mode, detail?.thumb);
   /* v5.2.3 — the full document for the open note. Loaded on demand: it is the
@@ -1115,24 +1118,37 @@ function GalleryPageInner({ onUsePrompt, loadFull, onImport, refreshKey, onSendT
     if (src) { fn(src); setDetail(null); }
   }
 
-  const galleryHandler=(route:string):boolean=>/^chat:(xai|openai|gemini|kimi)$/.test(route)?!!onAttachToChat:
-    !!({'image-to-image':onSendToI2I,'image-to-video':onSendToI2V,'multi-image-edit':onSendToMulti,'reference-to-video':onSendToR2V,'video-composer':onSendToVideoComposer,'gpt-edit':onSendToGptEdit,'gemini-edit':onSendToGeminiEdit,'gemini-video':onSendToVeo} as Record<string,unknown>)[route];
+  const galleryHandler=(route:string):boolean=>/^chat:(xai|openai|gemini|kimi|anthropic)$/.test(route)?!!onAttachToChat:
+    !!({'image-to-image':onSendToI2I,'image-to-video':onSendToI2V,'multi-image-edit':onSendToMulti,'reference-to-video':onSendToR2V,'video-composer':onSendToVideoComposer,'gpt-edit':onSendToGptEdit,'gemini-edit':onSendToGeminiEdit,'gemini-video':onSendToVeo,'alibaba-image-edit':onSendToGenerate,'alibaba-video':onSendToGenerate,'zai-video':onSendToGenerate} as Record<string,unknown>)[route];
   const galleryRoutes=(context:RadialContext,now?:number)=>radialDestinationsWithVisionChat(context,now).map(p=>{
-    const items=p.items.map(d=>galleryHandler(d.page)&&d.prefill?d:{...d,eligible:false,state:'unavailable' as const,slots:[],reason:galleryHandler(d.page)?d.reason:'No existing Gallery source consumer for this destination.'});
+    const isClip=!!detail&&VIDEO_MODES.includes(detail.mode);
+    const items=p.items.map(d=>!isClip&&galleryHandler(d.page)&&d.prefill?d:{...d,eligible:false,state:'unavailable' as const,slots:[],reason:galleryHandler(d.page)?d.reason:'No existing Gallery source consumer for this destination.'});
     const add=(page:string,label:string,icon:string,enabled:boolean)=>{if(enabled)items.push({page,label,icon,eligible:true,state:'available',prefill:true,slots:[],reason:'Opens the existing local draft or Gallery control; no provider request.'} as RadialDestination);};
-    if(p.id==='xai'){
+    if(isClip){
+      if(p.id==='xai'){
+        add('gallery:capture','Capture Frame','▶',!!onSendToCapture);
+        add('gallery:continue','Continue clip','↗',!!onSendToContinue);
+      }
+      if(p.id==='gemini')add('gallery:continue-veo','Continue in Veo · last-frame draft','↗',!!onSendToVeo);
+    }else if(p.id==='xai'){
       add('gallery:edit-session',detail?.editSessionId?'Open Edit Session':'Edit Session','↳',!!(detail?.editSessionId?onOpenEditSession:onStartEditSession));
       add('gallery:reference-set','Reference Set · local collection','◈',collections.length>0);
-      add('gallery:redo','Redo 𝕏','↻',!!onRedo&&!!detail&&(!detail.provider||detail.provider==='xai'||detail.provider==='external'));
     }
-    if(p.id!=='xai'&&p.id!=='openai'&&detail?.provider===p.id)add('gallery:redo','Redo original workflow','↻',!!onRedo);
+    const origin=detail?.provider==='external'||!detail?.provider?'xai':detail.provider;
+    if(p.id===origin&&origin!=='openai')add('gallery:redo','Redo original workflow','↻',!!onRedo);
     if(p.id==='openai')add('gallery:redo-gpt','Redo GPT','↻',!!onRedoGpt);
     return {...p,items,available:items.some(d=>d.eligible)};
   });
   const openGalleryDraft=async(receipt:RehearsalReceipt)=>{
-    if(!detail||receipt.source.galleryId!==detail.id||!detailImage)throw new Error('Gallery source changed; select the route again.');
+    if(!detail||receipt.source.galleryId!==detail.id||!(detailImage||detailMedia))throw new Error('Gallery source changed; select the route again.');
     const route=galleryRoutes(radialContext).flatMap(p=>p.items).find(d=>d.page===receipt.route);
     if(!route?.eligible)throw new Error('Destination is no longer eligible.');
+    if(receipt.route==='gallery:capture'){await sendOutput(detail,onSendToCapture,true);return;}
+    if(receipt.route==='gallery:continue'){await sendOutput(detail,uri=>onSendToContinue?.(uri,detail.id),true);return;}
+    if(receipt.route==='gallery:continue-veo'){
+      const src=await loadFull(stubFromRecord(detail),'output');if(!src)throw new Error('Archived clip unavailable.');
+      const frame=await captureVideoFrame(src,1024,.9);if(!frame)throw new Error('Unable to capture the last frame.');onSendToVeo?.(frame,'first');setDetail(null);return;
+    }
     if(receipt.route==='gallery:reference-set'){
       setReferenceAddCollectionId(detail.collections?.[0]??collections.find(c=>c.reference)?.id??collections[0]?.id??'');setReferenceAddOpen(true);return;
     }
@@ -1145,7 +1161,7 @@ function GalleryPageInner({ onUsePrompt, loadFull, onImport, refreshKey, onSendT
     if(receipt.route.startsWith('chat:')){
       const model=receipt.attachmentDraft?.model;if(!model||!route.models?.includes(model))throw new Error('Select an eligible image-input model.');
       const provider=receipt.route.slice(5)==='openai'?'gpt':receipt.route.slice(5);
-      onAttachToChat?.(uri,provider as 'xai'|'gpt'|'gemini'|'kimi',{model,prompt:detail.prompt,sourceId:detail.id,settings:detail.settings});
+      onAttachToChat?.(uri,provider as 'xai'|'gpt'|'gemini'|'kimi'|'anthropic',{model,prompt:detail.prompt,sourceId:detail.id,settings:detail.settings});
     }else{
       onPrepareRadialDraft?.(detail);
       switch(receipt.route){
@@ -1156,6 +1172,7 @@ function GalleryPageInner({ onUsePrompt, loadFull, onImport, refreshKey, onSendT
         case 'video-composer':onSendToVideoComposer?.(uri,receipt.slotId==='end'?'end':'start');break;
         case 'gpt-edit':onSendToGptEdit?.(uri);break;
         case 'gemini-edit':onSendToGeminiEdit?.(uri);break;
+        case 'alibaba-image-edit':case 'alibaba-video':case 'zai-video':onSendToGenerate?.(uri,receipt.route);break;
         case 'gemini-video':onSendToVeo?.(uri,receipt.slotId==='last'?'last':receipt.slotId==='subject'?'subject':'first');break;
         default:throw new Error('No Gallery source handler.');
       }
@@ -2332,54 +2349,18 @@ function GalleryPageInner({ onUsePrompt, loadFull, onImport, refreshKey, onSendT
                 </div>
               )}
               </div>
-              {!VIDEO_MODES.includes(detail.mode) && detailImage && /^data:image\/|^blob:/.test(detailImage) && (
+              {((detailImage && /^data:image\/|^blob:/.test(detailImage))||detailMedia) && (
                 <div data-gallery-inline-radial>
                   <RadialSendTo key={detail.id} context={radialContext} destinations={galleryRoutes}
-                    host={{source:{uri:detailImage,name:detail.prompt.slice(0,80)||'Gallery image',origin:'gallery',galleryId:detail.id,bytes:Math.round(detailImage.length*.75),type:detailImage.startsWith('data:')?detailImage.slice(5,detailImage.indexOf(';')):'image',metadata:{prompt:detail.prompt,settings:detail.settings,model:detail.model,timestamp:detail.timestamp}},
+                    host={{source:{uri:detailMedia||detailImage,name:detail.prompt.slice(0,80)||'Gallery image',origin:'gallery',galleryId:detail.id,bytes:Math.round((detailMedia||detailImage).length*.75),type:detailMedia?'video':detailImage.startsWith('data:')?detailImage.slice(5,detailImage.indexOf(';')):'image',metadata:{prompt:detail.prompt,settings:detail.settings,model:detail.model,timestamp:detail.timestamp}},
                       center:<span role="img" aria-label="Routing hub" className="grp-routing-glyph">◎</span>,
                       boundary:'Prepare a destination draft from this saved source. Nothing sends, uploads or generates until you explicitly act in the destination.',
                       onOpenDraft:openGalleryDraft,
                       card:({open,toggle,triggerRef,children})=><section className="gallery-radial-host"><button ref={triggerRef} type="button" className="locai-pill" onClick={toggle} aria-expanded={open}>Send To</button>{children}</section>}}/>
                 </div>
               )}
-              {/* Original local/edit-lineage and video management controls retain their handlers below. */}
-              {/* ── v3.9.4 B2: send-to, grouped by destination ──────────────
-                  Four providers' worth of buttons in one flat row had stopped
-                  being readable. Each group is bordered and tinted with the
-                  space it sends to, so you look for the colour first and the
-                  verb second. A group renders ONLY if it has something it can
-                  actually do with this record — an empty tinted box would be
-                  worse than no box. */}
-              {(() => {
-                const isVideo = VIDEO_MODES.includes(detail.mode);
-                const G = ({ label, tint, children }: { label: string; tint: string; children: React.ReactNode }) => {
-                  const kids = React.Children.toArray(children).filter(Boolean);
-                  if (!kids.length) return null;
-                  return (
-                    <div style={{
-                      border: `0.5px solid color-mix(in srgb, ${tint} 34%, transparent)`,
-                      background: `color-mix(in srgb, ${tint} 7%, transparent)`,
-                      borderRadius: 11, padding: '8px 10px 9px', marginBottom: 8,
-                    }}>
-                      <div style={{ fontSize: 9.5, textTransform: 'uppercase', letterSpacing: '0.07em', color: tint, marginBottom: 6, fontWeight: 650 }}>
-                        {label}
-                      </div>
-                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>{kids}</div>
-                    </div>
-                  );
-                };
-                const B = ({ onClick, title, children }: { onClick: () => void; title: string; children: React.ReactNode }) => (
-                  <button className="btn btn-ghost" style={{ fontSize: 11.5 }} onClick={onClick} title={title}>{children}</button>
-                );
-
-                return (
-                  <>
-                    <G label="xAI" tint="#6b7280">
-                      {isVideo && onSendToCapture && <B key="c" onClick={() => void sendOutput(detail, onSendToCapture, true)} title="Open this exact clip in Capture Frame">▶◼ Capture Frame</B>}
-                      {isVideo && onSendToContinue && <B key="ct" onClick={() => void sendOutput(detail, uri => onSendToContinue(uri, detail.id), true)} title="Continue this exact clip through xAI's dedicated video-extension endpoint">↗ Continue</B>}
-                      {isVideo && onRedo && detail.provider !== 'forge' && detail.provider !== 'comfy' && detail.provider !== 'openai' && <B onClick={()=>{onRedo(stubFromRecord(detail));setDetail(null);}} title="Restore this video's original workflow">↻ Redo video</B>}
-                    </G>
-                    {!isVideo && referenceAddOpen && (
+              {/* Reference Set remains local Gallery management, never a provider operation. */}
+                    {referenceAddOpen && (
                       <div style={{ margin: '-2px 0 9px', padding: '9px 10px', borderRadius: 10, border: '1px solid var(--border)', background: 'var(--bg3)', display: 'flex', gap: 7, alignItems: 'center', flexWrap: 'wrap' }}>
                         <span style={{ fontSize: 10, color: 'var(--text-dimmer)', fontWeight: 700 }}>Add to Reference Set</span>
                         <select value={referenceAddCollectionId} onChange={e => setReferenceAddCollectionId(e.target.value)} style={{ fontSize: 11, padding: '5px 7px', borderRadius: 7, background: 'var(--bg2)', color: 'var(--text)', border: '1px solid var(--border)' }}>
@@ -2393,32 +2374,6 @@ function GalleryPageInner({ onUsePrompt, loadFull, onImport, refreshKey, onSendT
                         <span style={{ fontSize: 9.5, color: 'var(--text-dimmer)' }}>Local Gallery recipe. No xAI upload is triggered.</span>
                       </div>
                     )}
-
-                    <G label="GPT" tint="#0e9384">
-                      {isVideo && onRedoGpt && <B key="rg" onClick={() => { onRedoGpt(stubFromRecord(detail)); setDetail(null); }}
-                        title="Redo on GPT — sends this prompt to the GPT Image Studio">↻ Redo GPT</B>}
-                    </G>
-
-                    <G label="Gemini" tint="#3b82f6">
-                      {isVideo && onSendToVeo && (
-                        // Veo cannot take a clip back by reference (no upload path
-                        // yet), so "continue this" grabs the LAST FRAME and makes
-                        // it the next generation's first. Honest about what it is.
-                        <B key="vx" title="Grab this clip's last frame and start a new Veo shot from it"
-                          onClick={async () => {
-                            const src = await loadFull(stubFromRecord(detail), 'output');
-                            if (!src) return;
-                            const frame = await captureVideoFrame(src, 1024, 0.9).catch(() => '');
-                            if (frame && onSendToVeo) { onSendToVeo(frame, 'first'); setDetail(null); }
-                          }}>↗ Continue in Veo</B>
-                      )}
-                    </G>
-
-
-                  </>
-                );
-              })()}
-
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                 <button className="btn btn-primary" style={{ fontSize: 12 }}
                   onClick={() => onUsePrompt(detail)}>↩ Use prompt</button>

@@ -1,3 +1,4 @@
+import {GalleryPage} from '../../src/pages/Gallery';
 import {NewModelsIndicator} from '../../src/components/NewModelsIndicator';
 import {QualificationDraftPanel} from '../../src/components/QualificationDraftPanel';
 import { ChatPage } from '../../src/pages/Chat';
@@ -205,7 +206,7 @@ await provesAsync({claim:'reissue.hub.failover_copy',id:'accounts.build_crew_cur
 });
 
 
-await provesAsync({claim:'plan.35.17',id:'v681.lab.radial_app_rehearsal',evidence:['production-mount','production-callsite'],sourceRef:'actual App → TestLab → Radial Gallery selection → Generate capability choice → real GptImage edit source; no generation'},async()=>{
+await provesAsync({claim:'plan.35.17',id:'v681.lab.radial_app_rehearsal',evidence:['production-mount','production-callsite'],sourceRef:'actual App → graduated Lab navigation retirement → production Gallery callback → real unsent Interact image draft; no generation'},async()=>{
  const prior=localStorage.getItem('grok-studio-openai-key'),originalFetch=globalThis.fetch;let posts=0;let root:Root|undefined;
  const image='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl2Oc8AAAAASUVORK5CYII=';
  try{
@@ -218,6 +219,10 @@ await provesAsync({claim:'plan.35.17',id:'v681.lab.radial_app_rehearsal',evidenc
   assert.equal(root.root.findAll(n=>n.type==='button'&&text(n)==='Radial Send To').length,0,'graduated radial has no obsolete Lab tab');
   assert.ok(TEST_LAB_EXPERIMENTS.every(e=>e.id!=='radial-send-to'));
   assert.equal(root.root.findByProps({className:'app-shell'}).props['data-page'],'hub-test-lab','no navigation to live Generate');assert.equal(posts,0);
+  await act(async()=>root!.root.findByType(StudioSidebar).props.onNavigate('gallery'));await act(async()=>{await new Promise(r=>setTimeout(r,100));});
+  await act(async()=>root!.root.findByType(GalleryPage).props.onAttachToChat(image,'gpt',{model:'gpt-6.1-sol',prompt:'App radial source',sourceId:'radial-app-fixture'}));await act(async()=>{await new Promise(r=>setTimeout(r,100));});
+  assert.equal(root.root.findByProps({className:'app-shell'}).props['data-page'],'gpt-chat');const chat=root.root.findByType(ChatPage);assert.equal(chat.props.config.model,'gpt-6.1-sol');assert.match(chat.props.input,/App radial source/);assert.ok(chat.findAll(n=>n.type==='img'&&n.props.src===image).length,'exact image present in real unsent composer');assert.equal(posts,0);
+
  }finally{if(root)await close(root);globalThis.fetch=originalFetch;if(prior===null)localStorage.removeItem('grok-studio-openai-key');else localStorage.setItem('grok-studio-openai-key',prior);}
 });
 

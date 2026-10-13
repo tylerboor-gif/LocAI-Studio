@@ -535,7 +535,7 @@ export function ChatPage({ sessionKey, apiKey, config, messages, setMessages, on
     const due = messages.find(m => m.role === 'assistant' && m.ticketRequest && !m.isStreaming && !m.ticketDraftId);
     if (!due) return;
     setMessages(prev => prev.map(m => m.id === due.id ? { ...m, ticketDraftId: 'pending' } : m));
-    void maybeCreateDraftFromReply(due.ticketRequest!, due.content, { origin: { surface: 'interact', provider: speaker, model: config.model, turnId: due.id }, sourceRefs: due.sourceRefs })
+    void maybeCreateDraftFromReply(due.ticketRequest!, due.content, { origin: { surface: 'interact', provider: speaker, model: due.servedModel ?? due.effectiveModel ?? 'unverified', turnId: due.id }, sourceRefs: due.sourceRefs })
       .then(t => setMessages(prev => prev.map(m => m.id === due.id ? { ...m, ticketDraftId: t?.id ?? 'none' } : m)));
   }, [messages, speaker, config.model]);
   /* v5.3.1 — the tips used to live only in the empty state, so the first message
@@ -800,7 +800,7 @@ interface PendingBatch {
         return prev.map((m, i) => i === at ? { ...m, isStreaming: true } : m);
       }
       contId = `a-${Date.now()}`;
-      return [...prev, { id: contId, role: 'assistant', requestedModel:config.model, effectiveModel:diagnosisResolvedRef.current?.model || config.model,responseProvider:speaker,content: '', isStreaming: true } as ChatMessage];
+      return [...prev, { id: contId, role: 'assistant', requestedModel:config.model, effectiveModel:continuationModel,responseProvider:speaker,content: '', isStreaming: true } as ChatMessage];
     });
     /* ⚠️ v5.3.0 — THE BATCH IS CONSUMED BY THIS REQUEST.
        `batchRef` means "the batch for the response now in flight". It was
@@ -912,7 +912,7 @@ interface PendingBatch {
           }),
           temperature: resolveTemperature(
             providerOf(speaker),
-            diagnosisResolvedRef.current?.model || config.model,
+            continuationModel,
             config.temperature,
           ),
           maxTokens: config.maxTokens,
@@ -927,7 +927,7 @@ interface PendingBatch {
           urlContext: config.urlContext,
           webSearchPro: config.webSearchPro,
           reasoningEffort: config.reasoningEffort,
-          supportsReasoning: effortFor(providerOf(speaker), diagnosisResolvedRef.current?.model || config.model).levels.length > 0,
+          supportsReasoning: effortFor(providerOf(speaker), continuationModel).levels.length > 0,
           apiBase,
           costPer1M,
           /* v5.2.3 — the AWAITING route, used by transports with no server-side
@@ -986,7 +986,7 @@ interface PendingBatch {
              ask forever and never speak. */
           appTools: round + 1 >= maxRounds
             ? []
-            : [...(supportsTools(config.model)?sourceAuthorityRef.current?.tools??[]:[]), ...chatFileTools, ...toolsForRequest((diagnosisResolvedRef.current?.model || config.model), apiBase, {
+            : [...(supportsTools(continuationModel)?sourceAuthorityRef.current?.tools??[]:[]), ...chatFileTools, ...toolsForRequest((continuationModel), apiBase, {
               memory: diagnosisResolvedRef.current ? diagnosisResolvedRef.current.memory : config.memory !== false, writer: WRITER_NAME[speaker],
             })],
           onToolCall: round + 1 >= maxRounds ? undefined : ({ callId: cid, name, argsJson }) => {
@@ -2026,7 +2026,7 @@ interface PendingBatch {
                         const asked = [...messages].reverse().find(x => x.role === 'user' && x.timestamp < msg.timestamp);
                         onGenerated(buildResponseNoteEntry({
                           provider: speaker,
-                          model: config.model,
+                          model: msg.servedModel ?? msg.effectiveModel ?? 'unverified',
                           text: msg.content,
                           question: asked?.content,
                           surface: providerLabel ?? speaker,

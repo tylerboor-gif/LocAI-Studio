@@ -58,7 +58,7 @@ try{
   hostedBlocks=[];usage.server_tool_use={web_search_requests:0};r=await run({codeInterpreter:true});assert.equal(r.receipt.confidence,'unknown');assert.equal(r.receipt.usd,undefined);
   r=await run({codeInterpreter:true,urlContext:true});assert.equal(r.receipt.billing.runtimeUsd,0);assert.equal(r.receipt.confidence,'derived');
   for(const x of [{computerUse:true},{browserUse:true}]){const n=bodies.length;await assert.rejects(run(x),/not qualified/);assert.equal(bodies.length,n);}
-  hostedBlocks=[{type:'server_tool_use',id:'lookup',name:'tool_search_tool_regex',input:{pattern:'fixture'}},{type:'tool_search_tool_result',tool_use_id:'lookup',content:[{type:'tool_reference',tool_name:'fixture_read'}]}];replayFixture=true;
+  hostedBlocks=[{type:'server_tool_use',id:'lookup',name:'tool_search_tool_regex',input:{pattern:'fixture'}},{type:'tool_search_tool_result',tool_use_id:'lookup',content:{type:'tool_search_tool_search_result',tool_references:[{type:'tool_reference',tool_name:'fixture_read'}]}}];replayFixture=true;
   let done:any;await sendClaudeMessage('fixture',messages,{...opts,toolSearch:true,clientTools:[{name:'fixture_read',description:'Read fixture',parameters:{type:'object',properties:{}}}],onClientTool:async()=> 'fixture' },()=>{},()=>{},r=>done=r);
   assert.equal(done.receipt.confidence,'derived');const continuation=bodies.at(-1).messages.find((m:any)=>m.role==='assistant').content;
   for(const block of hostedBlocks)assert.deepEqual(continuation.find((b:any)=>b.type===block.type),block,'server tool replay unchanged');

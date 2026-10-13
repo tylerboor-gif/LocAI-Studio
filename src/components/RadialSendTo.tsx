@@ -108,7 +108,7 @@ export function radialDestinations(context: RadialContext, now = Date.now()): Ra
    the capability: Interact's one capability truth — `resolveInteractCapabilities(provider, model).inputImage.uiExposes`
    (the transport must actually send images for that exact model) — over the provider's ELIGIBLE Interact roster.
    Only registered providers and existing handlers: a provider without an attachment consumer stays unsupported. */
-export const CHAT_ATTACH: Partial<Record<CloudProviderId | string, 'xai' | 'gpt' | 'gemini' | 'kimi'>> = { xai: 'xai', openai: 'gpt', gemini: 'gemini', kimi: 'kimi' };
+export const CHAT_ATTACH: Partial<Record<CloudProviderId | string, 'xai' | 'gpt' | 'gemini' | 'kimi' | 'anthropic'>> = { xai: 'xai', openai: 'gpt', gemini: 'gemini', kimi: 'kimi', anthropic:'anthropic' };
 export function visionChatRoute(provider: { id: CloudProviderId; name: string }, context: RadialContext): RadialDestination {
   const base = { page: `chat:${provider.id}`, label: 'Chat · image input', icon: '💬', slots: [] as SourceSlot[], prefill: false };
   if (!CHAT_ATTACH[provider.id]) return { ...base, eligible: false, state: 'unavailable', reason: `No Gallery → ${provider.name} Chat handler exists in LocAI; shown as unsupported, not implied.` };
