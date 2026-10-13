@@ -4,6 +4,10 @@ import { serviceCost } from './servicePricing';
 import { canonicalTextRates } from './exactPricing';
 import { textTokenEstimate } from './requestUsage';
 
+const unboundedMedia = (provider: string, model: string, serialized: string) =>
+  /"(?:input_image|input_audio|inlineData|inline_data|fileData|file_data|image_url|file_id)"/.test(serialized)
+  || (provider === 'anthropic' && model === 'claude-haiku-5-5' && /"type":"image"/.test(serialized));
+
 /** Hard-ceiling upper envelope. No cache hit, no unbounded hosted services,
  * no guess about media or opaque provider history. Output is the wire cap. */
 export function boundedTextRequestUsd(provider: string, model: string, body: Record<string, unknown>, knownFees = 0, retainedTokens?: number, transmittedBody?: Record<string, unknown>): number | null {
@@ -11,7 +15,7 @@ export function boundedTextRequestUsd(provider: string, model: string, body: Rec
   if (provider === 'alibaba' && body.enable_search === true) return null;
   if ((body.previous_response_id || body.previous_interaction_id) && retainedTokens == null) return null;
   const serialized = JSON.stringify(body);
-  if (/"(?:input_image|input_audio|inlineData|inline_data|fileData|file_data|image_url|file_id)"/.test(serialized)) return null;
+  if (unboundedMedia(provider, model, serialized)) return null;
   const tools = body.tools as Array<{ type?: string }> | undefined;
   let hostedInput = 0, hostedFees = 0;
   for (const tool of tools ?? []) {
@@ -44,7 +48,7 @@ export function boundedTextRequestUsd(provider: string, model: string, body: Rec
 export function textReservationUnknown(provider:string,model:string,body:Record<string,unknown>):string[] {
  if(!canonicalTextRates(provider,model))return ['model input/output rate unknown'];
  if(body.previous_response_id||body.previous_interaction_id)return ['retained provider context unbounded or unavailable'];
- if(/"(?:input_image|input_audio|inlineData|inline_data|fileData|file_data|image_url|file_id)"/.test(JSON.stringify(body)))return ['multimodal input exposure unbounded'];
+ if(unboundedMedia(provider,model,JSON.stringify(body)))return ['multimodal input exposure unbounded'];
  if(Array.isArray(body.tools)&&body.tools.some((t:any)=>t.type&&t.type!=='function'))return ['hosted-tool call count or unit price unbounded'];
  if(provider==='alibaba'&&body.enable_search)return ['hosted search retrieval/call count unbounded'];
  return ['model output cap, context tier or cache-write rate unavailable for this wire'];

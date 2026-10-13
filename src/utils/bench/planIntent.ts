@@ -466,6 +466,7 @@ export const SUITE_INTENT: Readonly<Record<string, readonly string[]>> = {
   ],
   "work-queue": [],
   "mounted-ui": [
+    "conversation.tools.shared_disclosure",
     "v6822.kimi.tool_receipt_parity",
     "v6822.roundtable.global_total",
     "v6822.roundtable.independent_seats",

@@ -35,6 +35,7 @@
 import type { ProviderKey, ToolId } from '../types';
 import type { Tri } from './modelProfile';
 import { toolsFor } from './toolCapabilities';
+import { exactContractFor } from '../data/exactModelContracts';
 
 export type { Tri };
 
@@ -376,6 +377,9 @@ export function resolveInteractCapabilities(
   const facts = TRANSPORT[provider];
   const hosted = new Set(toolsFor(provider, model).map(t => t.id));
   const disabled = new Set(opts.disabledTools ?? []);
+  const exact = exactContractFor(provider, model);
+  const defaultOnly = exact?.thinking === 'adaptive-default' && exact.functionCalling !== 'supported';
+  const unverifiedForDefault: InteractCapabilityId[] = ['functionCalling', 'appTools', 'toolCallStreaming', 'remoteMcp', 'codingMode', 'containedWorkspace', 'writeCapable', 'verificationCompatible', 'inputFile', 'inputZipWorkspace', 'providerRetrieval'];
 
   const out = {} as InteractCapabilities;
   for (const id of ALL_IDS) {
@@ -387,6 +391,7 @@ export function resolveInteractCapabilities(
     const toolId = (Object.keys(TOOL_TO_CAPABILITY) as ToolId[]).find(t => TOOL_TO_CAPABILITY[t] === id);
     if (toolId) {
       const admitted = hosted.has(toolId);
+      if(provider==='anthropic' && model==='claude-haiku-5-5' && admitted && ['webSearch','urlContext','codeInterpreter'].includes(toolId))transportImplements=true;
       transportImplements = transportImplements && admitted;
       if (!admitted) why = `${provider} does not offer this hosted tool for ${model || 'this model'} in LocAI.`;
       else if (disabled.has(toolId)) why = 'Switched off for this conversation.';
@@ -409,7 +414,8 @@ export function resolveInteractCapabilities(
     if (id === 'localContinuity') transportImplements = true;
     if (id === 'providerContinuation') transportImplements = facts?.state.continuationUsed ?? false;
 
-    const providerOffers = PROVIDER_OFFERS[provider]?.[id] ?? 'unknown';
+    if (defaultOnly && unverifiedForDefault.includes(id)) { transportImplements = false; why = 'Exact Haiku 5.5 compatibility for this feature is unverified; the standard text/image path does not authorize it.'; }
+    const providerOffers = defaultOnly ? (id === 'inputText' ? exact.input.includes('text') : id === 'inputImage' ? exact.input.includes('image') : 'unknown') : PROVIDER_OFFERS[provider]?.[id] ?? 'unknown';
     /* THE RULE. Unknown does not block; a documented `false` does. */
     const uiExposes = transportImplements && providerOffers !== false;
     if (providerOffers === false) {

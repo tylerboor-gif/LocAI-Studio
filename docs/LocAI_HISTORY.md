@@ -1,3 +1,9 @@
+# LocAI v6.8.3.4 — current candidate
+
+**CANDIDATE / BLOCKED · NOT RELEASED.** Bounded Gate A model intake, Gate B local behavior/runtime truth, Gate C production Gallery graduation and Gate D competing inspector correction. History-preserving gate commits above the owner-accepted integrated v6.8.3.3 baseline; deterministic results and owner/provider-live acceptance remain separate.
+
+## Preserved historical documentation
+
 # LocAI history — v6.8.3
 
 ## v6.8.3.3 — debt closure, local model retirement & radial preview (2026-10-12, candidate)

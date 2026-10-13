@@ -246,6 +246,7 @@ export function makeClaudeSender(deps: ClaudeSenderDeps): typeof sendChatMessage
           const req = productionWire('anthropic', { model: opts.model, maxTokens: opts.maxTokens, effort: opts.reasoningEffort, thinkingMode: opts.thinkingMode }, 'interact');
           if (req.thinkingBudget > 0) return req.thinkingBudget;
           const tp = thinkingFor('anthropic', opts.model);
+          if (tp.style === 'adaptive') return 0; // Adaptive models never receive an invented manual budget.
           if (tp.style === 'budget' && opts.thinkingMode !== 'off') {
             const raw = opts.reasoningEffort && opts.reasoningEffort !== 'none'
               ? thinkingBudgetFor(opts.reasoningEffort)

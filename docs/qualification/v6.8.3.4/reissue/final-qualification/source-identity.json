@@ -1,0 +1,91 @@
+{
+  "sourceSha": "eb3a2865a83ca6ea5f27b9e060132318997ecbac",
+  "tree": "edac5467026ad0190051b54e4b90421346532fee",
+  "trackedFileCount": 5009,
+  "sourceDeltaFromPriorBlockedCheckpoint": [
+    "src/utils/anthropic.ts",
+    "tests/mounted-ui/conversation-navigation.tsx",
+    "tests/mounted-ui/tai-companion.tsx",
+    "tests/mounted-ui/tai-composer.tsx",
+    "tests/mounted-ui/taui-stage.tsx",
+    "tests/provider-wire/v6834-haiku55.ts",
+    "tests/surface-parity/conversation-presentation-parity.tsx"
+  ],
+  "workingTreeBeforeGridClean": true,
+  "workingTreeAfterPrechecksClean": true,
+  "workingTreeAfterGridClean": true,
+  "qualificationRun": {
+    "runner": "tqe-1",
+    "startedAt": "2026-10-13T18:39:47.377Z",
+    "commit": "eb3a2865a83ca6ea5f27b9e060132318997ecbac",
+    "dirty": false,
+    "treeHash": "74b440cbab78b1cc45187e53ef39913bf387a8be98a75c58f7207c6c0a1e59cf",
+    "env": {
+      "node": "v24.19.0",
+      "platform": "linux",
+      "arch": "x64",
+      "esbuild": "0.28.2",
+      "runner": "tqe-1",
+      "vars": [
+        "LANG=C.UTF-8",
+        "LC_ALL=C.UTF-8",
+        "LOCAI_QUALIFICATION_ARTIFACT_DIR=/tmp/locai-v634-finalqual/generated"
+      ]
+    },
+    "argv": [
+      "--release",
+      "current",
+      "--full",
+      "--no-cache",
+      "--report",
+      "--report-dir",
+      "/tmp/locai-v634-finalqual/grid"
+    ],
+    "mode": {
+      "impacted": false,
+      "since": null,
+      "reusePasses": false,
+      "compileCache": false,
+      "analyzeOnly": false,
+      "noCache": true,
+      "timeoutMs": 0
+    },
+    "knownNondeterministic": [
+      {
+        "file": "tests/hub-execution/502-complete-job.tsx",
+        "issue": "HX-502 \u2014 root cause found 2026-10-11 (fixed 50 ms sleep raced a delayed successful model reply); replaced by a bounded condition wait. OPEN until the final full grid confirms; never reused until then."
+      }
+    ],
+    "wallMs": 375779,
+    "finishedAt": "2026-10-13T18:46:03.444Z",
+    "complete": true,
+    "counts": {
+      "EXECUTED": 223,
+      "PASSED": 222,
+      "REUSED": 0,
+      "SKIPPED": 0,
+      "FAILED": 1,
+      "UNKNOWN": 0,
+      "NOT_RUN": 0,
+      "ANALYZED": 0
+    },
+    "unqualified": [],
+    "totals": {
+      "compileMs": 38811,
+      "runMs": 336417,
+      "totalMs": 375290
+    },
+    "environment": {
+      "at": "2026-10-13T18:39:47.630Z",
+      "node": "v24.19.0",
+      "execPath": "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+      "nestedNode": "ok",
+      "freeDiskMb": 16780,
+      "freeMemMb": 31588
+    },
+    "stopReason": null,
+    "failureClasses": {
+      "assertion": 1
+    }
+  }
+}

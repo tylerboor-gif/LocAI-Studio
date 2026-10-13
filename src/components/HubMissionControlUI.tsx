@@ -149,13 +149,13 @@ export function ArtifactInspector({ job, project, artifactId, tab, onTab, onClos
   const r = all.find(x => x.id === artifactId);
   if(artifactId==='execution-revisions') {
     const refs=[...new Map([...executionFiles.filter(f=>f.artifactId).map(f=>({id:f.artifactId!,revision:f.artifactRevision??1,title:f.name})),...(job.artifacts??[]).filter(a=>a.executionRevision).map(a=>({id:a.executionRevision!.artifactId,revision:a.executionRevision!.revision,title:a.title}))].map(ref=>[`${ref.id}:${ref.revision}`,ref])).values()];
-    return <aside ref={inspectorRef} tabIndex={-1} className="hub-drawer" role="dialog" aria-label="Artifact inspector"><header className="hub-sheet-head"><strong>Artifact revision lineage</strong><button className="btn btn-ghost hub-sheet-x" aria-label="Close inspector" onClick={onClose}>×</button></header><div className="hub-sheet-body">{refs.map(ref=><div key={`${ref.id}:${ref.revision}`}><p>{ref.title} · immutable {ref.id}</p><button className="btn btn-ghost" data-download-revision={ref.revision} onClick={()=>void downloadRevisionPackage(()=>executionArtifactPackage(ref.id,ref.revision),ref.title,ref.revision)}>Download revision r{ref.revision}</button></div>)}{!refs.length&&<p>No pinned execution revisions.</p>}</div></aside>;
+    return <aside ref={inspectorRef} tabIndex={-1} className="hub-drawer" role="dialog" aria-label="Artifact inspector"><header className="hub-sheet-head"><strong>Artifact revision lineage</strong><button className="hub-inspector-close" aria-label="Close inspector" title="Close inspector (Esc)" onClick={onClose}>×</button></header><div className="hub-sheet-body">{refs.map(ref=><div key={`${ref.id}:${ref.revision}`}><p>{ref.title} · immutable {ref.id}</p><button className="btn btn-ghost" data-download-revision={ref.revision} onClick={()=>void downloadRevisionPackage(()=>executionArtifactPackage(ref.id,ref.revision),ref.title,ref.revision)}>Download revision r{ref.revision}</button></div>)}{!refs.length&&<p>No pinned execution revisions.</p>}</div></aside>;
   }
   return (
     <aside ref={inspectorRef} tabIndex={-1} className="hub-drawer" role="dialog" aria-label="Artifact inspector">
       <header className="hub-sheet-head">
         <div><div className="hub-kicker">Artifact inspector</div><strong>{r ? `${r.title} · r${r.revision}` : 'Artifact unavailable'}</strong></div>
-        <button className="btn btn-ghost hub-sheet-x" onClick={onClose} aria-label="Close inspector">✕</button>
+        <button className="hub-inspector-close" onClick={onClose} aria-label="Close inspector" title="Close inspector (Esc)">✕</button>
       </header>
       <nav className="hub-tabs small" role="tablist">
         {(['files', 'verification', 'lineage'] as const).map(t => (

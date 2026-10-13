@@ -2,6 +2,7 @@ import React,{useCallback,useEffect,useRef,useState,type CSSProperties} from 're
 import {providerSurfacesFor} from '../utils/providerSurfaces';
 import {IMAGE_PROVIDERS} from '../utils/imageCapabilities';
 import {VIDEO_MODELS} from '../types';
+import {xaiVideoModeAllowed} from '../data/xaiVideoContracts';
 import {normalSurfacePriceGate} from '../utils/normalSurfacePricing';
 import {resolveRoster} from '../utils/rosters';
 import type {ModelProfile} from '../utils/modelProfile';
@@ -92,6 +93,7 @@ export function radialDestinations(context: RadialContext, now = Date.now()): Ra
         if (!recorded && !existingImageAdapter && !existingXaiVideoAdapter && !existingVeoAdapter) { model.eligible = false; model.detail = 'No verified image-source capability for this exact model.'; }
         const priced = normalSurfacePriceGate(p.id, model.id, need === 'image-to-image' ? 'image' : 'video', p.id === 'alibaba' ? model.profile?.deployment?.region : undefined);
         if (!priced.ok) { model.eligible = false; model.detail = priced.detail; }
+        if (p.id === 'xai' && !xaiVideoModeAllowed(model.id, item.page === 'video-composer' ? 'advanced-composition' : need)) { model.eligible = false; model.detail = 'Imagine Video 1.5 Lite is qualified only for basic Text-to-Video / Image-to-Video.'; }
       }
       const prefill = models.some(m => m.eligible);
       const slots = prefill ? sourceSlotsFor(item.page, models.filter(m => m.eligible).map(m => m.id)) : [];
@@ -106,7 +108,7 @@ export function radialDestinations(context: RadialContext, now = Date.now()): Ra
    the capability: Interact's one capability truth — `resolveInteractCapabilities(provider, model).inputImage.uiExposes`
    (the transport must actually send images for that exact model) — over the provider's ELIGIBLE Interact roster.
    Only registered providers and existing handlers: a provider without an attachment consumer stays unsupported. */
-export const CHAT_ATTACH: Partial<Record<CloudProviderId | string, 'xai' | 'gpt' | 'gemini' | 'kimi'>> = { xai: 'xai', openai: 'gpt', gemini: 'gemini', kimi: 'kimi' };
+export const CHAT_ATTACH: Partial<Record<CloudProviderId | string, 'xai' | 'gpt' | 'gemini' | 'kimi' | 'anthropic'>> = { xai: 'xai', openai: 'gpt', gemini: 'gemini', kimi: 'kimi', anthropic:'anthropic' };
 export function visionChatRoute(provider: { id: CloudProviderId; name: string }, context: RadialContext): RadialDestination {
   const base = { page: `chat:${provider.id}`, label: 'Chat · image input', icon: '💬', slots: [] as SourceSlot[], prefill: false };
   if (!CHAT_ATTACH[provider.id]) return { ...base, eligible: false, state: 'unavailable', reason: `No Gallery → ${provider.name} Chat handler exists in LocAI; shown as unsupported, not implied.` };
@@ -199,14 +201,14 @@ export function radialLayout(o: { width: number; height: number; providers: numb
 const posVars = (p: RadialPoint) => ({ '--rx': `${p.x.toFixed(1)}px`, '--ry': `${p.y.toFixed(1)}px` });
 
 export interface RehearsalReceipt { attachmentDraft?: {uri:string;model:string}; models?: string[]; provider: string; route: string; routeLabel: string; source: { name: string; origin: 'local-file' | 'gallery'; galleryId?: string; bytes: number; type: string }; slot?: string; slotId?: string; handler: string; prefill: boolean; reason: string; at: number }
-type Source = { uri: string; name: string; origin: 'local-file' | 'gallery'; galleryId?: string; bytes: number; type: string };
+type Source = { uri: string; name: string; origin: 'local-file' | 'gallery'; galleryId?: string; bytes: number; type: string; metadata?:{prompt:string;settings?:string;model?:string;timestamp:number} };
 
 /* v6.8.2.1 §gallery_rehearsal_source — a TEMPORARY Gallery-style card in Test Lab. Nothing is written to the real Gallery or
    Collections, nothing navigates to live Generate, nothing is sent: the outcome is a rehearsal receipt + truthful TAI events. */
 export type RadialSource = Source;
 /** v6.8.3.3 #19 — optional host integration for the Gallery entry PREVIEW: a bound read-only source, the host's own card
  *  (which renders the single Send To control), a destination builder and the boundary line. Defaults = Test Lab rehearsal. */
-export interface RadialHost { center?: React.ReactNode; source: Source; card: (a: { open: boolean; toggle: () => void; triggerRef: (el: HTMLButtonElement | null) => void; children: React.ReactNode }) => React.ReactNode; boundary: string }
+export interface RadialHost { center?: React.ReactNode; source: Source; card: (a: { open: boolean; toggle: () => void; triggerRef: (el: HTMLButtonElement | null) => void; children: React.ReactNode }) => React.ReactNode; boundary: string; /** Production host opens an unsent draft on explicit destination selection. */ onOpenDraft?: (receipt:RehearsalReceipt)=>void|Promise<void> }
 export function RadialSendTo({ context = { catalogs: {}, connections: [] }, now, destinations = radialDestinations, host }: { context?: RadialContext; now?: number; destinations?: (context: RadialContext, now?: number) => RadialProvider[]; host?: RadialHost }) {
   const [source, setSource] = useState<Source | null>(host?.source ?? null), [error, setError] = useState(''), [drag, setDrag] = useState(false), [busy, setBusy] = useState(false);
   const [layout, setLayout] = useState<'auto' | 'list' | 'radial'>('auto'), [reduced, setReduced] = useState(false), [menuOpen, setMenuOpen] = useState(!!host);
@@ -240,14 +242,14 @@ export function RadialSendTo({ context = { catalogs: {}, connections: [] }, now,
       const withThumbs = await Promise.all(images.map(async g => { const t = (await idbGet(`thumb:${g.id}`)) || (await idbGet(`prev:${g.id}`)); return { ...g, thumb: typeof t === 'string' ? t : '', broken: !t }; }));
       setGallery(withThumbs); setCollections(defs); setGalleryState('ready'); } catch (e) { setError(String(e)); setGalleryState('idle'); } };
   const pickGallery = async (g: { id: string; prompt: string }) => { setBusy(true); try { const full = await idbGet(`out:${g.id}`); if (typeof full !== 'string' || !/^data:image\//.test(full)) { setError('That Gallery image’s bytes are missing or not an image.'); return; } take({ uri: full, name: g.prompt.slice(0, 80), origin: 'gallery', galleryId: g.id, bytes: Math.round(full.length * 0.75), type: full.slice(5, full.indexOf(';')) }); setGallery(null); } finally { setBusy(false); } };
-  const choose = (pi: number, ci: number, slot?: SourceSlot) => { const p = providers[pi], d = p?.items[ci]; if (!p || !d || !source) return;
+  const choose = (pi: number, ci: number, slot?: SourceSlot) => { const p = providers[pi], d = p?.items[ci]; if (!p || !d || !source || busy) return;
     if (!d.eligible) { setError(`${p.name} · ${d.label}: ${d.reason}`); emitTestLabEvent({ type: 'radial.selection-blocked', provider: p.id, route: d.page, reason: d.reason }); return; }
     if (d.slots.length && !slot) { dispatch({ type: 'slots', child: ci }); return; }
     if (slot) emitTestLabEvent({ type: 'radial.slot-chosen', route: d.page, slot: slot.id });
     const r: RehearsalReceipt = { provider: p.name, route: d.page, routeLabel: d.label, source: { name: source.name, origin: source.origin, galleryId: source.galleryId, bytes: source.bytes, type: source.type }, slot: slot?.label, slotId: slot?.id, handler: destinationHandler(d.page, slot?.id), prefill: d.prefill, reason: d.reason, models: d.models, attachmentDraft: /^chat:/.test(d.page) && d.models?.length ? {uri:source.uri,model:d.models[0]} : undefined, at: Date.now() };
-    setReceipt(r); setError(''); emitTestLabEvent({ type: 'radial.simulated-transfer', provider: p.id, route: d.page, slot: slot?.id, prefill: d.prefill }); };
+    setReceipt(r); setError(''); if(host?.onOpenDraft){setBusy(true);Promise.resolve().then(()=>host.onOpenDraft!(r)).catch(e=>setError(e instanceof Error?e.message:String(e))).finally(()=>setBusy(false));} emitTestLabEvent({ type: 'radial.simulated-transfer', provider: p.id, route: d.page, slot: slot?.id, prefill: d.prefill }); };
   const onKey = (e: React.KeyboardEvent) => { const k = e.key;
-    if (k === 'Escape' || k === 'Backspace') { e.preventDefault(); if (state.level === 'providers' && state.active < 0 && !host) setMenuOpen(false); dispatch({ type: 'back' }); return; }
+    if (k === 'Escape' || k === 'Backspace') { e.preventDefault(); if (state.level === 'providers' && state.active < 0) setMenuOpen(false); dispatch({ type: 'back' }); return; }
     if (['ArrowRight', 'ArrowDown'].includes(k)) { e.preventDefault(); dispatch({ type: 'next' }); return; }
     if (['ArrowLeft', 'ArrowUp'].includes(k)) { e.preventDefault(); dispatch({ type: 'prev' }); return; }
     if (k === 'Enter' || k === ' ') { e.preventDefault();
@@ -332,8 +334,10 @@ export function RadialSendTo({ context = { catalogs: {}, connections: [] }, now,
       {source && menuOpen && <p className="hub-fine">{state.level === 'slots' ? 'Choose where the image goes · Escape goes back.' : state.level === 'destinations' ? 'Arrow keys move · Enter chooses · Escape goes back.' : 'Hover or arrow to a provider to see its Generate destinations.'} Hover never selects or sends.</p>}
       {receipt && (
         <section className="radial-receipt" role="status" aria-label="Rehearsal receipt" data-rehearsal-receipt>
-          <strong>Rehearsal receipt · nothing sent</strong>
+          <strong>{host?.onOpenDraft ? 'Unsent routing draft · nothing sent' : 'Rehearsal receipt · nothing sent'}</strong>
+          {source?.metadata && <details><summary>Original source context</summary><p>{source.metadata.prompt}</p><p>{source.metadata.model} · {new Date(source.metadata.timestamp).toLocaleString()}</p><pre style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{source.metadata.settings}</pre></details>}
           {receipt.attachmentDraft && <figure data-attachment-draft><img src={receipt.attachmentDraft.uri} alt={receipt.source.name} style={{maxWidth:120,maxHeight:100}}/><figcaption>Image attachment draft · not saved or sent</figcaption><label>Image-capable model<select value={receipt.attachmentDraft.model} onChange={e=>{if(receipt.models?.includes(e.target.value))setReceipt({...receipt,attachmentDraft:{...receipt.attachmentDraft!,model:e.target.value}});}}>{receipt.models?.map(m=><option key={m}>{m}</option>)}</select></label></figure>}
+
           <dl><dt>Provider</dt><dd>{receipt.provider}</dd><dt>Route</dt><dd>{receipt.routeLabel} ({receipt.route})</dd><dt>Source</dt><dd>{receipt.source.name} · {receipt.source.origin}{receipt.source.galleryId ? ` ${receipt.source.galleryId}` : ''}</dd>
             {receipt.slot && <><dt>Placement</dt><dd>{receipt.slot}</dd></>}<dt>Destination surface</dt><dd>{/^chat:/.test(receipt.route) ? 'Interact chat · image input (draft only)' : 'Generate'}</dd>{receipt.models?.length ? <><dt>Eligible models</dt><dd>{receipt.models.join(', ')}</dd></> : null}<dt>Real handler</dt><dd><code>{receipt.handler}</code></dd><dt>Prefill</dt><dd>{receipt.prefill ? 'Possible' : 'Not possible'} — {receipt.reason}</dd><dt>Egress · charge</dt><dd data-receipt-egress>None · $0 — nothing was sent, uploaded, generated or written</dd></dl>
         </section>

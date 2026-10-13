@@ -20,7 +20,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type * as THREE from 'three';
 import { subscribeTestLabEvents, recentTestLabEvents, type StampedTestLabEvent, type TestLabEvent } from '../../utils/testLab/events';
-import { TAI_CLUSTERS, buildTaiGraph, clusterForDestination, type TaiQuality, type TaiReaction } from './taiModel';
+import { TAI_CLUSTERS, buildTaiGraph, clusterForDestination, taiRuntimeVisual, type TaiQuality, type TaiReaction } from './taiModel';
 import type { TaiScene, TaiStats, TaiHover } from './taiScene';
 import { useTaiConversationParts, type TaiConversationProps } from './TaiConversation';
 
@@ -270,6 +270,11 @@ export function TaiCompanion({ active, selected, createRenderer, webgl, lifecycl
 
   // Loop runs only when Test Lab is active, the tab is visible and TAI is open.
   const running = active && pageVisible && mode !== 'closed';
+  const runtime=taiRuntimeVisual(conversation?.session);
+  useEffect(()=>{
+    sceneRef.current?.setRuntime(runtime);
+    host.dataset.taiRuntime=runtime.state;host.dataset.taiMic=runtime.micOn?'on':'off';
+  },[conversation?.session,stats,host]);
   useEffect(() => { sceneRef.current?.setActive(running); }, [running, stats]);
   useEffect(() => { sceneRef.current?.setReducedMotion(reduced); }, [reduced]);
   useEffect(() => { sceneRef.current?.setVolatility(volatility); }, [volatility]);
@@ -489,7 +494,7 @@ export function TaiCompanion({ active, selected, createRenderer, webgl, lifecycl
           {fallback && <span className="tai-dock-status" role="status">Still network · 3D unavailable</span>}
           {conversation && !['idle', 'stopped', 'error'].includes(conversation.session.state) && conversation.session.mode !== 'text' && (
             <span className="tai-dock-live" role="status" data-tai-dock-live>
-              {conversation.session.privacy.microphone === 'granted' ? `● Mic on${conversation.session.privacy.egress === 'none' ? '' : ' · xAI'}` : 'Session live'}
+              {runtime.micOn ? `● Mic on${conversation.session.privacy.egress === 'none' ? '' : ' · xAI'}` : runtime.fixture ? 'Rehearsal · no audio' : 'Mic off'} · {runtime.state}
               <button type="button" className="tai-pill" onClick={conversation.onStop} aria-label="Stop TAI session">Stop</button>
             </span>
           )}

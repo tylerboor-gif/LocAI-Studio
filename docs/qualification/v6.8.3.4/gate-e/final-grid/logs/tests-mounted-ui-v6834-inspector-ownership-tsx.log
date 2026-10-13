@@ -1,0 +1,7 @@
+PASS v6834.d.actual_workspace_task_artifact_verification_lineage_exclusive — production-mount+production-behavior @ HubWorkspace → Board task opening / ArtifactInspector files-verification-lineage state
+
+v6.8.3.4 bounded inspector ownership / unchanged artifact and spend authority · $0: all production assertions passed. $0 — no provider, no network.
+
+── stderr ──
+Warning: KaTeX doesn't work in quirks mode. Make sure your website has a suitable doctype.
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer

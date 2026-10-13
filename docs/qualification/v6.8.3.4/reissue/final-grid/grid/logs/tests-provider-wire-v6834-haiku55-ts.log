@@ -1,0 +1,6 @@
+PASS v6834.a.real_sender_and_factory_adaptive_default — wire-request+production-callsite @ sendClaudeMessage / makeClaudeSender
+PASS v6834.a.unverified_controls_denied_before_dispatch — wire-request+production-callsite @ sendClaudeMessage exact default guard
+PASS v6834.corrective.tools_replay_and_fee_truth — wire-request+production-callsite @ actual Haiku sender → versioned tools → canonical admission and settlement
+PASS v6834.a.cached_threshold_and_unknown_usage_settle_truthfully — wire-request+production-callsite @ production SSE usage → settled request trace / immutable receipt
+
+v6.8.3.4 Haiku production wire / factory / receipts · deterministic · $0: all production assertions passed. $0 — no provider, no network.

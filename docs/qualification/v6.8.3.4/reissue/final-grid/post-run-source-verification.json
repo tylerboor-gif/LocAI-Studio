@@ -1,0 +1,13 @@
+{
+  "sourceSha": "5ce1cb3ef1b3f43e5b3e478712fc11ee11d8d203",
+  "expectedSourceSha": "5ce1cb3ef1b3f43e5b3e478712fc11ee11d8d203",
+  "comparedFiles": 972,
+  "changedFiles": [],
+  "status": "",
+  "goldenSha256": "d1edb5af09de2ef563ec1247901d7cc6e14937a5c7592f18be60efd3b3fb1757",
+  "preservedRendererControllerFiles": {
+    "src/components/tai/taiScene.ts": true,
+    "src/components/tai/taiModel.ts": true,
+    "src/utils/tai/sessionController.ts": true
+  }
+}

@@ -175,6 +175,10 @@ const COLUMNS: Array<{ id: TaskStatus; label: string; tip: string }> = [
 ];
 export function historicalRecoveryContext(job:HubJob):boolean{return !!job.objectiveDisposition?.includes('rejected')||job.tasks.some(t=>!!t.holdpoint||['failed','rejected','blocked'].includes(t.finalOutcome??'')||['blocked','failed'].includes(t.status))||!!job.recoveryLog?.some(e=>e.kind==='recovery');}
 type Stage = 'draft' | 'team' | 'plan' | 'approve' | 'run' | 'review' | 'complete';
+export function shouldResumeHubDraft(job: HubJob): boolean {
+  return job.status==='draft' && !job.tasks.length && !job.archivedAt && !job.ownerStoppedAt && !jobHasExecuted(job) && deriveJobPhase(job,{running:isJobRunning(job.id),planning:isJobPlanning(job.id)})==='draft';
+}
+
 export function stageForPhase(phase: JobPhase): Stage {
   if (phase === 'draft') return 'draft';
   if (phase === 'team') return 'team';
@@ -252,7 +256,13 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
   const [stageTab, setStageTab] = useState<'artifact' | 'wbs' | 'timeline' | 'log'>('artifact');
   const [planNotice, setPlanNotice] = useState<string[]>([]);
   const [showArchive, setShowArchive] = useState(false);
-  useEffect(() => { setPreRunStage(null); setView('board'); }, [activeId]);
+  useEffect(() => {setPreRunStage(null);setView('board');},[activeId]);
+  useEffect(() => {
+    const selected=jobs.find(j=>j.id===activeId);
+    if(active && !newJobMode && selected && shouldResumeHubDraft(selected)){setDraftId(selected.id);setComposing(true);}
+    // Re-entry and selection restore the draft; ordinary edits do not override deliberate stage navigation.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeId,active]);
   useEffect(() => { const claim = () => { if (active) setPreviewScope(composing ? 'hub:new' : `hub:${activeId}`); }; claim(); window.addEventListener('locai-preview-rescope', claim); return () => window.removeEventListener('locai-preview-rescope', claim); }, [active, activeId, composing]);
 
   useEffect(() => { void ensureJobsLoaded(); void ensureProjectsLoaded(); void ensureLedgerLoaded(); void ensurePresetsLoaded(); }, []);
@@ -329,7 +339,8 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
     setInspector(null); setSheet(null); setPlanNotice([]); setStageTab('artifact'); setView('board');
   };
   const selectJob = (id: string) => {
-    setNewJobMode(false); setComposing(false); setActiveId(id);
+    const selected=jobs.find(j=>j.id===id),resume=!!selected&&shouldResumeHubDraft(selected);
+    setNewJobMode(false); setComposing(resume);setDraftId(resume?id:null); setActiveId(id);
     setOpenArtifactId(null); setInspector(null); setRequestedTaskId(null); setPlanNotice([]);
   };
   const resolveApproval = (blocker:PlanApprovalBlocker) => {
@@ -1236,7 +1247,7 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
               </section>
             ) : <>
             {view === 'team' && <Team job={job} catalogs={catalogs} presets={presets.roles} connections={connections} focusRole={crewFocus} />}
-            {view === 'board' && <Board catalogs={catalogs} connections={connections} job={job} engine={engine} project={project} running={running || planning} requestedTaskId={requestedTaskId} onTaskOpened={() => setRequestedTaskId(null)} onOpenArtifact={openStage} />}
+            {view === 'board' && <Board catalogs={catalogs} connections={connections} job={job} engine={engine} project={project} running={running || planning} requestedTaskId={requestedTaskId} onTaskOpened={() => setRequestedTaskId(null)} onOpenArtifact={openStage} artifactInspectorOpen={!!inspector} onTaskInspectorOpen={()=>setInspector(null)} />}
             </>}
             {/* v6.8.3.1 HU-15 — standalone jobs inspect too (the old `&& project` made these actions dead). */}
             {inspector && (
@@ -2638,7 +2649,7 @@ function CrewRoom({ job }: { job: HubJob }) {
 }
 
 // ── Board ────────────────────────────────────────────────────────────────────
-export function Board({ job, engine, project, running, requestedTaskId, onTaskOpened, onOpenArtifact, catalogs={}, connections=[] }: { catalogs?:Record<string,Array<{id:string}>>;connections?:ProviderConnection[];job: HubJob; engine: HubEngineDeps; project: ReturnType<typeof useSharedProjects>[0][number] | null; running: boolean; requestedTaskId?: string | null; onTaskOpened?: () => void; onOpenArtifact?: (id: string) => void }) {
+export function Board({ job, engine, project, running, requestedTaskId, onTaskOpened, onOpenArtifact, artifactInspectorOpen=false, onTaskInspectorOpen, catalogs={}, connections=[] }: { artifactInspectorOpen?:boolean; onTaskInspectorOpen?:()=>void; catalogs?:Record<string,Array<{id:string}>>;connections?:ProviderConnection[];job: HubJob; engine: HubEngineDeps; project: ReturnType<typeof useSharedProjects>[0][number] | null; running: boolean; requestedTaskId?: string | null; onTaskOpened?: () => void; onOpenArtifact?: (id: string) => void }) {
   const [openWorker,setOpenWorker]=useState<string|null>(null);
   const [drag, setDrag] = useState<string | null>(null);
   /* v6.1.2 — one second tick while a task is in flight, so the elapsed counters
@@ -2652,18 +2663,24 @@ export function Board({ job, engine, project, running, requestedTaskId, onTaskOp
     return () => window.clearInterval(h);
   }, [anyDoing]);
   const [openTask, setOpenTask] = useState<string | null>(null);
+  useEffect(()=>{if(artifactInspectorOpen)setOpenTask(null);},[artifactInspectorOpen]);
   /* v6.8.2.1 — Escape closes the Task Inspector (only the inspector). */
   /* v6.8.3.1 HU-16 — the inspector is a viewport-contained drawer (never anchored to the board's bottom): focus moves
      into it when a task opens and returns to whatever opened it when it closes. */
   const taskInspectorRef = useRef<HTMLElement>(null), taskOpener = useRef<HTMLElement | null>(null);
+  const openTaskInspector=(id:string|null)=>{
+    if(id){const active=typeof document!=='undefined'?document.activeElement as HTMLElement|null:null;if(active&&typeof active.focus==='function'&&!active.closest?.('.hub-task-inspector'))taskOpener.current=active;onTaskInspectorOpen?.();}
+    setOpenTask(id);
+  };
   useEffect(() => {
-    if (!openTask) { const back = taskOpener.current; taskOpener.current = null; if (back?.isConnected !== false && typeof back?.focus === 'function') back.focus({ preventScroll: true }); return; }
+    if (!openTask) { const back = taskOpener.current; taskOpener.current = null; if (!artifactInspectorOpen && back?.isConnected !== false && typeof back?.focus === 'function') back.focus({ preventScroll: true }); return; }
+    if(artifactInspectorOpen)return; // Handoff must not refocus the drawer being superseded.
     const active = (typeof document !== 'undefined' ? document.activeElement : null) as HTMLElement | null;
     if (!taskOpener.current && active && typeof active.focus === 'function') taskOpener.current = active;
     if (typeof taskInspectorRef.current?.focus === 'function') taskInspectorRef.current.focus({ preventScroll: true });
-  }, [openTask]);
+  }, [openTask,artifactInspectorOpen]);
   useEffect(() => { if (!openTask) return; const k = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented) setOpenTask(null); }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [openTask]);
-  useEffect(() => { if (requestedTaskId) { setOpenTask(requestedTaskId); onTaskOpened?.(); } }, [requestedTaskId, onTaskOpened]);
+  useEffect(() => { if (requestedTaskId) { openTaskInspector(requestedTaskId); onTaskOpened?.(); } }, [requestedTaskId, onTaskOpened]);
   const [side, setSide] = useState<'wbs' | 'timeline' | 'log'>(()=>historicalRecoveryContext(job)?'timeline':'wbs');
   useEffect(()=>setSide(historicalRecoveryContext(job)?'timeline':'wbs'),[job.id]);
   const [verifying, setVerifying] = useState<string | null>(null);
@@ -2713,7 +2730,7 @@ export function Board({ job, engine, project, running, requestedTaskId, onTaskOp
           ))}
         </div>
       )}
-      <PlanFlow job={job} onOpenTask={setOpenTask} tint={role => role ? (role.resource === 'ollama' ? 'var(--text-dim)' : tintOf(role.provider)) : 'var(--text-dim)'} />
+      <PlanFlow job={job} onOpenTask={openTaskInspector} tint={role => role ? (role.resource === 'ollama' ? 'var(--text-dim)' : tintOf(role.provider)) : 'var(--text-dim)'} />
       <div className="hub-board-body">
         {openWorker&&job.roles.find(r=>r.id===openWorker)&&<WorkerInspector catalogs={catalogs} connections={connections} job={job} role={job.roles.find(r=>r.id===openWorker)!} selectedTask={t??undefined} onClose={()=>setOpenWorker(null)}/>}
         <div className="hub-lanes">
@@ -2730,7 +2747,7 @@ export function Board({ job, engine, project, running, requestedTaskId, onTaskOp
               {columns.map(c => (
                 <div key={c.id} className={`hub-cell ${drag ? 'droppable' : ''}`} onDragOver={e => e.preventDefault()} onDrop={() => { if (drag) move(drag, r.id, c.id); setDrag(null); }}>
                   {job.tasks.filter(x => executionRoleForTask(job,x) === r.id && x.status === c.id).sort((a, b) => a.order - b.order).map(x => (
-                    <LaneTaskCard key={x.id} jobId={job.id} task={x} className={`hub-task s-${x.status} ${drag === x.id ? 'dragging' : ''}`} draggable onDragStart={() => setDrag(x.id)} onDragEnd={() => setDrag(null)} onClick={() => setOpenTask(x.id)} title={x.detail || x.title}>
+                    <LaneTaskCard key={x.id} jobId={job.id} task={x} className={`hub-task s-${x.status} ${drag === x.id ? 'dragging' : ''}`} draggable onDragStart={() => setDrag(x.id)} onDragEnd={() => setDrag(null)} onClick={() => openTaskInspector(x.id)} role="button" tabIndex={0} onKeyDown={e=>{if(e.target===e.currentTarget&&(e.key==='Enter'||e.key===' ')){e.preventDefault();openTaskInspector(x.id);}}} title={x.detail || x.title}>
                       <div className="hub-task-title">{x.title}</div>
                       <div className="hub-task-meta">
                         {x.workerOverride && <span className="hub-status" data-recovery-worker title={`Logical owner stays ${job.roles.find(o=>o.id===x.roleId)?.name??x.roleId}; this execution attempt uses ${x.workerOverride.provider}/${x.workerOverride.model}.`}>recovery: {x.workerOverride.model}</span>}
@@ -2764,7 +2781,7 @@ export function Board({ job, engine, project, running, requestedTaskId, onTaskOp
             <button className={`hub-tab ${side === 'timeline' ? 'active' : ''}`} onClick={() => setSide('timeline')} title="When each task ran, and every state transition.">Timeline</button>
             <button className={`hub-tab ${side === 'log' ? 'active' : ''}`} onClick={() => setSide('log')} title="Everything that happened, newest first.">Log</button>
           </nav>
-          <JobSideViews job={job} side={side} onOpenTask={setOpenTask} />
+          <JobSideViews job={job} side={side} onOpenTask={openTaskInspector} />
           {job.summary && (<div className="hub-summary hub-summary-ref"><div className="hub-kicker">Lead Review written</div><span className="hub-fine">{new Date(job.updatedAt).toLocaleString()}</span></div>)}
         </aside>
       </div>

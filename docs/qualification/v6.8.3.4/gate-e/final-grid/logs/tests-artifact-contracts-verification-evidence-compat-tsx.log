@@ -1,0 +1,8 @@
+PASS v6831.c.vv_legacy_records — production-behavior @ verificationEvidence.checkEvidence over stored legacy CheckResult shapes
+PASS v6831.c.vv_task_rollup — production-behavior @ verificationEvidence.taskEvidence
+PASS v6831.c.vv_panel — production-mount @ ArtifactVerificationPanel over a stored Tesseract-shaped job
+
+v6.8.3.1 Gate C — verification evidence categories (existing-record compatibility): all production assertions passed. $0 — no provider, no network.
+
+── stderr ──
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer

@@ -8,6 +8,8 @@ import { registerProfile, DEEPSEEK_FLASH_PRICING, DEEPSEEK_V4_PRO_PRICING, type 
 import { ALIBABA_TEXT_CONTRACTS,alibabaExactTextRate } from '../data/alibabaContracts';
 import { GEMINI_CURATED_PROFILES } from '../data/geminiProfiles';
 import { ZAI_TEXT_PRICING } from './zai';
+import { exactContractFor } from '../data/exactModelContracts';
+import { XAI_VIDEO_LITE } from '../data/xaiVideoContracts';
 /* v6.8.2 Lane J — GLM display pricing READS the canonical Z.ai text table; no second rate table. */
 const zaiTextPricing = (id: string): ModelProfile['pricing'] => { const r = ZAI_TEXT_PRICING.text[id]; return r ? { basis: 'tokens', inputPerMTok: r.input, outputPerMTok: r.output, ...(r.cachedInput !== undefined ? { cachedInputPerMTok: r.cachedInput } : {}), note: `Canonical Z.ai text rate · checked ${ZAI_TEXT_PRICING.checkedAt}` } : { basis: 'tokens', note: 'Unknown — no qualified first-party text rate in LocAI' }; };
 
@@ -207,7 +209,24 @@ export const GLM_53: ModelProfile = {
   ],
 };
 
-const ALL = [QWEN3_8_FLASH, QWEN_IMAGE_30, WAN3_VIDEO_PRIME, DEEPSEEK_FLASH, DEEPSEEK_V4_PRO, GLM_53_FLASH, GLM_53, GLM_IMAGE, COGVIDEOX_3];
+const haiku55 = exactContractFor('anthropic', 'claude-haiku-5-5')!;
+export const V6834_MODEL_PROFILES: ModelProfile[] = [
+  { id: haiku55.model, label: haiku55.label, provider: 'anthropic', lifecycle: 'ga', curated: true,
+    modalities: { text: true, image: true, video: 'unknown', audio: 'unknown', file: 'unknown' }, output: textOnlyOutput,
+    tools: { functionCalling: true, structuredOutput: 'unknown', hostedWebSearch: true, contextCache: 'unknown', streaming: true },
+    limits: { contextWindow: haiku55.contextWindow, maxOutput: haiku55.maxOutput },
+    pricing: { basis: 'tokens', inputPerMTok: haiku55.pricing.input, outputPerMTok: haiku55.pricing.output, cachedInputPerMTok: haiku55.pricing.cachedInput, cacheWritePerMTok: haiku55.pricing.cacheWrite,
+      note: `≤${haiku55.pricing.longContext!.aboveInputTokens / 1000}K total prompt: $${haiku55.pricing.input}/$${haiku55.pricing.output}; >threshold whole request: $${haiku55.pricing.longContext!.input}/$${haiku55.pricing.longContext!.output} per MTok. Cache 5m write $${haiku55.pricing.cacheWrite}/$${haiku55.pricing.longContext!.cacheWrite}, 1h $${haiku55.pricing.cacheWrite1h}/$${haiku55.pricing.longContext!.cacheWrite1h}, read $${haiku55.pricing.cachedInput}/$${haiku55.pricing.longContext!.cachedInput}. Published Batch input/output discount recorded; execution unqualified.` },
+    adapter: { streaming: true, cancellable: true, note: 'Existing Messages transport; deterministic compatibility, provider-live pending.' },
+    notes: [...haiku55.restrictions, ...haiku55.sources, `Capabilities directly reviewed on official sources ${haiku55.verifiedOn}; original pricing intake packet ${haiku55.reviewInput!.commit} preserved; account entitlement unverified.`] },
+  { id: XAI_VIDEO_LITE.model, label: XAI_VIDEO_LITE.label, provider: 'xai', lifecycle: 'ga', curated: true,
+    modalities: { text: true, image: true, video: false, audio: false, file: false }, output: { text: false, image: false, video: true, audio: false, file: false },
+    tools: { functionCalling: false, structuredOutput: false, hostedWebSearch: false, contextCache: false, streaming: false }, limits: {}, creative: ['text-to-video', 'image-to-video'],
+    pricing: { basis: 'video-seconds', note: `${Object.entries(XAI_VIDEO_LITE.outputPerSecond).map(([r, n]) => `${r} $${n}/s`).join(' · ')} · input image $${XAI_VIDEO_LITE.inputImageUsd} each` },
+    adapter: { streaming: false, cancellable: true, note: 'Existing basic submit → poll → download; deterministic compatibility, provider-live pending.' },
+    notes: [XAI_VIDEO_LITE.note, 'No references, voices, pinned/last frames, keyframes, edit or extension. Standalone audio output is not a qualified destination; audio is generated within video.', ...XAI_VIDEO_LITE.sources, `Independent evidence ${XAI_VIDEO_LITE.evidenceCommit}`] },
+];
+const ALL = [QWEN3_8_FLASH, QWEN_IMAGE_30, WAN3_VIDEO_PRIME, DEEPSEEK_FLASH, DEEPSEEK_V4_PRO, GLM_53_FLASH, GLM_53, GLM_IMAGE, COGVIDEOX_3, ...V6834_MODEL_PROFILES];
 
 export const ALIBABA_NEW_PROFILES:ModelProfile[]=[
  ...Object.entries(ALIBABA_TEXT_CONTRACTS).filter(([id])=>id!=='qwen3.8-flash').map(([id,c]):ModelProfile=>({id,provider:'alibaba',label:c.label,lifecycle:'ga',deployment:{region:'ap-northeast-1',scope:'Global',workspaceScoped:true},modalities:{text:true,image:c.omni?true:'unknown',video:c.omni?true:'unknown',audio:c.omni?true:'unknown',file:'unknown'},output:textOnlyOutput,tools:{functionCalling:c.functionCalling,hostedWebSearch:c.webSearch,streaming:true,structuredOutput:'unknown',contextCache:'unknown'},limits:{},pricing:{basis:'tokens',inputPerMTok:c.input,outputPerMTok:c.output,note:'Tokyo exact console facts · 2026-10-04'},adapter:{streaming:true,cancellable:true,note:'Modern OpenAI-compatible Responses; local history remains canonical; provider response IDs expire after seven days.'},notes:['Exact model contract; undocumented reasoning/sampling/cache controls remain Unknown.']})),

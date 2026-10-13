@@ -1,3 +1,4 @@
+import {getRequestTrace} from '../utils/requestTrace';
 import { exportMessageFrom } from '../utils/conversationExport';
 import {normalSurfacePriceGate} from '../utils/normalSurfacePricing';
 import {activeAlibabaProfile} from '../utils/providerConnections';
@@ -534,7 +535,7 @@ export function ChatPage({ sessionKey, apiKey, config, messages, setMessages, on
     const due = messages.find(m => m.role === 'assistant' && m.ticketRequest && !m.isStreaming && !m.ticketDraftId);
     if (!due) return;
     setMessages(prev => prev.map(m => m.id === due.id ? { ...m, ticketDraftId: 'pending' } : m));
-    void maybeCreateDraftFromReply(due.ticketRequest!, due.content, { origin: { surface: 'interact', provider: speaker, model: config.model, turnId: due.id }, sourceRefs: due.sourceRefs })
+    void maybeCreateDraftFromReply(due.ticketRequest!, due.content, { origin: { surface: 'interact', provider: speaker, model: due.servedModel ?? due.effectiveModel ?? 'unverified', turnId: due.id }, sourceRefs: due.sourceRefs })
       .then(t => setMessages(prev => prev.map(m => m.id === due.id ? { ...m, ticketDraftId: t?.id ?? 'none' } : m)));
   }, [messages, speaker, config.model]);
   /* v5.3.1 — the tips used to live only in the empty state, so the first message
@@ -789,6 +790,7 @@ interface PendingBatch {
        cannot happen through the normal path but must not throw if it does. */
     // v5.3.2 — the SAME default the rail displays. These were 4 and (6|4).
     const maxRounds = Math.max(1, diagnosisResolvedRef.current?.toolRounds ?? config.toolRounds ?? DEFAULT_TOOL_ROUNDS);
+    const continuationModel=[...messages].reverse().find(m=>m.role==='assistant')?.effectiveModel ?? diagnosisResolvedRef.current?.model ?? config.model;
     let contId = '';
     setMessages(prev => {
       const idx = [...prev].reverse().findIndex(m => m.role === 'assistant');
@@ -798,7 +800,7 @@ interface PendingBatch {
         return prev.map((m, i) => i === at ? { ...m, isStreaming: true } : m);
       }
       contId = `a-${Date.now()}`;
-      return [...prev, { id: contId, role: 'assistant', content: '', isStreaming: true } as ChatMessage];
+      return [...prev, { id: contId, role: 'assistant', requestedModel:config.model, effectiveModel:continuationModel,responseProvider:speaker,content: '', isStreaming: true } as ChatMessage];
     });
     /* ⚠️ v5.3.0 — THE BATCH IS CONSUMED BY THIS REQUEST.
        `batchRef` means "the batch for the response now in flight". It was
@@ -883,7 +885,7 @@ interface PendingBatch {
         apiKey,
         replayWire,
         {
-          model: diagnosisResolvedRef.current?.model || config.model,
+          model: continuationModel,
           systemPrompt: chatSystemFor(speaker, config.systemPrompt),
           /* v5.0.8 — resolved, never raw. This page serves all four provider
              chat tabs, and a fresh GPT session defaults to 0.7 — which GPT-5
@@ -910,7 +912,7 @@ interface PendingBatch {
           }),
           temperature: resolveTemperature(
             providerOf(speaker),
-            diagnosisResolvedRef.current?.model || config.model,
+            continuationModel,
             config.temperature,
           ),
           maxTokens: config.maxTokens,
@@ -925,7 +927,7 @@ interface PendingBatch {
           urlContext: config.urlContext,
           webSearchPro: config.webSearchPro,
           reasoningEffort: config.reasoningEffort,
-          supportsReasoning: effortFor(providerOf(speaker), diagnosisResolvedRef.current?.model || config.model).levels.length > 0,
+          supportsReasoning: effortFor(providerOf(speaker), continuationModel).levels.length > 0,
           apiBase,
           costPer1M,
           /* v5.2.3 — the AWAITING route, used by transports with no server-side
@@ -984,7 +986,7 @@ interface PendingBatch {
              ask forever and never speak. */
           appTools: round + 1 >= maxRounds
             ? []
-            : [...(supportsTools(config.model)?sourceAuthorityRef.current?.tools??[]:[]), ...chatFileTools, ...toolsForRequest((diagnosisResolvedRef.current?.model || config.model), apiBase, {
+            : [...(supportsTools(continuationModel)?sourceAuthorityRef.current?.tools??[]:[]), ...chatFileTools, ...toolsForRequest((continuationModel), apiBase, {
               memory: diagnosisResolvedRef.current ? diagnosisResolvedRef.current.memory : config.memory !== false, writer: WRITER_NAME[speaker],
             })],
           onToolCall: round + 1 >= maxRounds ? undefined : ({ callId: cid, name, argsJson }) => {
@@ -1079,10 +1081,11 @@ interface PendingBatch {
         },
         () => {},
         ({ inputTokens, outputTokens, cost, estimated, missing, receipt }) => {
+          const servedTrace=receipt?.economicRequestId?getRequestTrace().find(t=>t.economicRequestId===receipt.economicRequestId&&t.requestedModel&&t.model!==t.requestedModel):undefined;
           const elapsedMs = performance.now() - turnStartedAt;
           setMessages(prev => prev.map(m => m.id === contId
             ? {
-              ...m,
+              ...m, ...(servedTrace?{servedModel:servedTrace.model}:{}),
               // v5.3.0 — a stopped turn is not a streaming one.
               isStreaming: !ceilingHitRef.current
                 && !!(batchRef.current && batchRef.current.calls.length && round + 1 < maxRounds),
@@ -1348,6 +1351,9 @@ interface PendingBatch {
     const assistantMsg: ChatMessage = {
       id: assistantId,
       role: 'assistant',
+      requestedModel: config.model,
+      effectiveModel: diagnosisResolvedRef.current?.model || config.model,
+      responseProvider: speaker,
       content: '',
       isStreaming: true,
       isSearching: false,
@@ -1393,12 +1399,14 @@ interface PendingBatch {
 
     submittedImageRef.current = { tool: imageTool, refs: imageRefs };
     const resolved = diagnosisResolvedRef.current;
+    const dispatchModel=resolved?.model || config.model;
+    setMessages(prev=>prev.map(m=>m.id===assistantId?{...m,effectiveModel:dispatchModel}:m));
     try {
       await send(
         apiKey,
         apiMessages,
         {
-          model: resolved?.model || config.model,
+          model: dispatchModel,
           cacheIdentity: conversationId ?? scope,
           systemPrompt: chatSystemFor(speaker, config.systemPrompt),
           /* v5.0.8 — resolved, never raw. This page serves all four provider
@@ -1601,6 +1609,7 @@ interface PendingBatch {
         },
         // onDone
         ({ inputTokens, outputTokens, cost, estimated, missing, receipt, intermediate }) => {
+          const servedTrace=receipt?.economicRequestId?getRequestTrace().find(t=>t.economicRequestId===receipt.economicRequestId&&t.requestedModel&&t.model!==t.requestedModel):undefined;
           const elapsedMs = performance.now() - turnStartedAt;
           /* ⚠️ v5.2.4 — ADD, DO NOT REPLACE. A turn that uses client tools on a
              provider with no server-side state (Kimi, Gemini) recurses: each
@@ -1612,7 +1621,7 @@ interface PendingBatch {
           setMessages(prev => prev.map(m =>
             m.id === assistantId
               ? {
-                ...m,
+                ...m, ...(servedTrace?{servedModel:servedTrace.model}:{}),
                 /* v5.2.8.2 — keep the pulse alive when this stream ended because
                    tools still need answering. The old always-false is why
                    "Grok is thinking…" died the moment the first tool row landed. */
@@ -1867,7 +1876,7 @@ interface PendingBatch {
                     {providerLabel ?? speakerMeta.label}
                   </span>
                   <span style={{ fontSize: 10.5, color: 'var(--text-dimmer)' }}>
-                    {config.model}{msg.isStreaming ? ' is answering…' : ''}
+                    {msg.servedModel ?? msg.effectiveModel ?? 'Legacy · model unverified'}{msg.isStreaming ? ' is answering…' : ''}
                   </span>
                 </div>
               )}
@@ -2017,7 +2026,7 @@ interface PendingBatch {
                         const asked = [...messages].reverse().find(x => x.role === 'user' && x.timestamp < msg.timestamp);
                         onGenerated(buildResponseNoteEntry({
                           provider: speaker,
-                          model: config.model,
+                          model: msg.servedModel ?? msg.effectiveModel ?? 'unverified',
                           text: msg.content,
                           question: asked?.content,
                           surface: providerLabel ?? speaker,

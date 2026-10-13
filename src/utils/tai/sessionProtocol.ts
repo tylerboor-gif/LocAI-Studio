@@ -126,6 +126,11 @@ export interface TaiSessionV1 {
   /** Adapter-scoped voice choice; Apple and xAI voices are separate namespaces. */
   voice: { adapter: TaiSessionMode; id: string | null; label: string | null };
   state: TaiSessionState;
+  /** Current adapter facts; permission and response intent are not capture/playback. */
+  captureActive?: boolean;
+  playbackResponseId?: string | null;
+  /** Local preference provenance only; raw owner text is never in session/telemetry. */
+  behaviorHash?: string;
   /** Monotonic connection epoch. Events carrying an older epoch are stale and discarded. */
   epoch: number;
   inputFormat: TaiAudioFormat | null;
@@ -213,20 +218,21 @@ export function reduceTaiSession(s: TaiSessionV1, e: TaiSessionEvent): TaiSessio
   if (TERMINAL.includes(s.state)) return s;
   switch (e.type) {
     case 'session.requested':
-      return { ...s, mode: e.mode, state: e.mode === 'text' ? 'idle' : 'requesting-permission', privacy: { ...s.privacy, egress: e.egress }, error: undefined };
+      return { ...s, mode: e.mode, state: e.mode === 'text' ? 'idle' : 'requesting-permission', captureActive: false, playbackResponseId: null, privacy: { ...s.privacy, egress: e.egress }, error: undefined };
     case 'permission.result':
       return {
         ...s,
         privacy: { ...s.privacy, microphone: e.microphone },
+        ...(e.microphone !== 'granted' ? {captureActive:false} : {}),
         state: e.microphone === 'granted' ? (s.state === 'requesting-permission' ? 'connecting' : s.state) : e.microphone === 'denied' || e.microphone === 'unavailable' || e.microphone === 'revoked' ? 'error' : s.state,
         ...(e.microphone === 'granted' ? {} : e.microphone === 'requested' ? {} : { error: { reason: `Microphone ${e.microphone}`, retryable: e.microphone !== 'unavailable', at: e.at, hint: 'Typed conversation still works without a microphone.' } }),
       };
     case 'session.connected':
       return { ...s, state: 'listening', inputFormat: e.inputFormat ?? s.inputFormat, outputFormat: e.outputFormat ?? s.outputFormat, model: e.model ?? s.model, error: undefined };
     case 'mic.started':
-      return { ...s, state: s.state === 'speaking' || s.state === 'responding' ? s.state : 'listening' };
+      return { ...s, captureActive: true, state: s.state === 'speaking' || s.state === 'responding' ? s.state : 'listening' };
     case 'mic.stopped':
-      return { ...s, state: e.reason === 'device-lost' || e.reason === 'permission-revoked' || e.reason === 'error' ? 'error' : s.state === 'listening' || s.state === 'transcribing' ? 'idle' : s.state,
+      return { ...s, captureActive: false, state: e.reason === 'device-lost' || e.reason === 'permission-revoked' || e.reason === 'error' ? 'error' : s.state === 'listening' || s.state === 'transcribing' ? 'idle' : s.state,
         ...(e.reason === 'permission-revoked' ? { privacy: { ...s.privacy, microphone: 'revoked' } } : {}),
         ...(e.reason === 'device-lost' ? { error: { reason: 'Microphone disconnected', retryable: true, at: e.at } } : {}) };
     case 'user.speech-started':
@@ -274,7 +280,7 @@ export function reduceTaiSession(s: TaiSessionV1, e: TaiSessionEvent): TaiSessio
     case 'playback.started': {
       const a = assistant(s, e.responseId);
       if (!a || e.responseId !== s.activeResponseId || a.delivery === 'cancelled' || a.delivery === 'interrupted') return s;
-      return { ...s, state: 'speaking', turns: upsertAssistant(s, e.responseId, t => ({ ...t, delivery: 'playing', updatedAt: e.at })) };
+      return { ...s, state: 'speaking', playbackResponseId: e.responseId, turns: upsertAssistant(s, e.responseId, t => ({ ...t, delivery: 'playing', updatedAt: e.at })) };
     }
     case 'playback.progress': {
       const a = assistant(s, e.responseId);
@@ -286,6 +292,7 @@ export function reduceTaiSession(s: TaiSessionV1, e: TaiSessionEvent): TaiSessio
       if (!a || a.delivery === 'heard' || a.delivery === 'cancelled') return s;
       const interrupted = a.delivery === 'interrupted' || !e.completed;
       return { ...s,
+        playbackResponseId: s.playbackResponseId === e.responseId ? null : s.playbackResponseId,
         state: s.activeResponseId === e.responseId || s.activeResponseId === null ? 'listening' : s.state,
         activeResponseId: s.activeResponseId === e.responseId ? null : s.activeResponseId,
         turns: upsertAssistant(s, e.responseId, t => ({ ...t, delivery: interrupted ? 'interrupted' : 'heard', heardText: e.heardText, heardMs: Math.max(t.heardMs, e.heardMs), heardBasis: e.basis ?? t.heardBasis, ...(e.stopLatencyMs != null ? { stopLatencyMs: e.stopLatencyMs } : {}), updatedAt: e.at })) };
@@ -306,11 +313,11 @@ export function reduceTaiSession(s: TaiSessionV1, e: TaiSessionEvent): TaiSessio
     case 'spend.updated':
       return { ...s, spend: { ...e.spend } };
     case 'error':
-      return { ...s, state: 'error', error: { reason: e.reason, retryable: e.retryable, at: e.at, hint: e.hint } };
+      return { ...s, state: 'error', captureActive: false, playbackResponseId: null, error: { reason: e.reason, retryable: e.retryable, at: e.at, hint: e.hint } };
     case 'recovering':
       return { ...s, state: 'recovering' };
     case 'session.stopped':
-      return { ...s, state: 'stopped', endedAt: e.at, activeResponseId: null,
+      return { ...s, state: 'stopped', captureActive: false, playbackResponseId: null, endedAt: e.at, activeResponseId: null,
         turns: s.turns.map(t => (t.role === 'assistant' && (t.delivery === 'playing' || t.delivery === 'queued' || t.delivery === 'generated') ? { ...t, delivery: t.delivery === 'playing' ? 'interrupted' : 'cancelled', updatedAt: e.at } : t.role === 'user' && t.status === 'partial' ? { ...t, status: 'final' as const, updatedAt: e.at } : t)) };
   }
 }

@@ -1,0 +1,10 @@
+PASS v6821c3.all_three_canonical_adapters — production-behavior+wire-request @ sendChatMessage → canonical toolsFor/servicePrice → executeServiceTool → inferenceFetch → durable budgets and receipts
+PASS v6821c3.permission_and_budget_denial — production-behavior+wire-request @ sendChatMessage → canonical toolsFor/servicePrice → executeServiceTool → inferenceFetch → durable budgets and receipts
+PASS v6821c3.empty_errors_and_ambiguous_billing — production-behavior+wire-request @ sendChatMessage → canonical toolsFor/servicePrice → executeServiceTool → inferenceFetch → durable budgets and receipts
+PASS v6821c3.duplicate_concurrent_retry_and_resume — production-behavior+wire-request @ sendChatMessage → canonical toolsFor/servicePrice → executeServiceTool → inferenceFetch → durable budgets and receipts
+PASS v6821c3.mixed_batch_reasoning_streamed_arguments_substantive_answer — production-behavior+wire-request @ sendChatMessage → canonical toolsFor/servicePrice → executeServiceTool → inferenceFetch → durable budgets and receipts
+PASS v6821c3.unauthorized_web_and_bounded_loop — production-behavior+wire-request @ sendChatMessage → canonical toolsFor/servicePrice → executeServiceTool → inferenceFetch → durable budgets and receipts
+PASS v6821c3.network_chunk_reconstruction_and_complete_continuation_fields — production-behavior+wire-request @ sendChatMessage → canonical toolsFor/servicePrice → executeServiceTool → inferenceFetch → durable budgets and receipts
+PASS v6821c3.persistent_call_count_bound — production-behavior+wire-request @ sendChatMessage → canonical toolsFor/servicePrice → executeServiceTool → inferenceFetch → durable budgets and receipts
+
+Moonshot standalone tools, canonical prices, real production broker · simulated transport · $0: all production assertions passed. $0 — no provider, no network.

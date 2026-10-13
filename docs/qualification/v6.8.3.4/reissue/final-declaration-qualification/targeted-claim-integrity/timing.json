@@ -1,0 +1,22 @@
+[
+ {
+  "suite": "bench-integrity",
+  "file": "tests/bench-integrity/plan-intent.ts",
+  "kind": "node/ts",
+  "status": "PASS",
+  "exitCode": 0,
+  "signal": null,
+  "timedOut": false,
+  "compileMs": 78,
+  "runMs": 100,
+  "totalMs": 179,
+  "compileCache": "off",
+  "heapLimitMb": null,
+  "scope": "tree",
+  "inputs": 8,
+  "userCpuMs": 87,
+  "systemCpuMs": 30,
+  "maxRssKb": 53220,
+  "log": "/tmp/locai-v634-declaration-focused/claim-integrity/logs/tests-bench-integrity-plan-intent-ts.log"
+ }
+]

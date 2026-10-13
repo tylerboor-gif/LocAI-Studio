@@ -53,14 +53,15 @@ export function roundtableSeatEconomics(
   const est = typeof sentTextOrTokens === 'string' ? textTokenEstimate({ text: sentTextOrTokens }) : { likely: sentTextOrTokens, bound: sentTextOrTokens, basis: 'caller-supplied token count' };
   const estimatedInputTokens = est.bound;
   const rows: SeatEconomics[] = seats.map(({ speaker, model, tools, outputAllowance }) => {
-    const rates = model ? canonicalTextRates(registryKeyFor(speaker), model)?.rates : undefined;
+    const rates = model ? canonicalTextRates(registryKeyFor(speaker), model, model === 'claude-haiku-5-5' ? estimatedInputTokens : 0)?.rates : undefined;
+    const reserveInput = rates && model === 'claude-haiku-5-5' ? Math.max(rates.input, ('cacheWrite' in rates ? rates.cacheWrite : 0) ?? 0, ('cacheWrite1h' in rates ? rates.cacheWrite1h : 0) ?? 0) : rates?.input;
     const standalone=toolsFor(registryKeyFor(speaker),model).filter(t=>t.adapter && tools?.[t.id as keyof SpeakerTools]);
     const hostedTools = HOSTED_TOOL_FLAGS.filter(([flag]) => !!tools?.[flag] && !standalone.some(t=>t.id===flag)).map(([, label]) => label);
     const pricedServiceTools=standalone.map(t=>`${t.label}: $${servicePrice(t.canonicalId!)?.usd?.toFixed(3)}/call with data; reserved separately if invoked`);
     return {
       speaker, model, hostedTools, pricedServiceTools,
       price: rates ? 'known' : 'unknown',
-      knownUsd: rates ? (estimatedInputTokens * rates.input + outputAllowance * rates.output) / 1_000_000 : null,
+      knownUsd: rates ? (estimatedInputTokens * reserveInput! + outputAllowance * rates.output) / 1_000_000 : null,
       likelyUsd: rates ? (est.likely * rates.input + outputAllowance * rates.output) / 1_000_000 : null,
     };
   });
@@ -70,7 +71,7 @@ export function roundtableSeatEconomics(
     unknownSeats: rows.filter((r) => r.price === 'unknown'),
     knownUsd: rows.reduce((n, r) => n + (r.knownUsd ?? 0), 0),
     likelyUsd: rows.reduce((n, r) => n + (r.likelyUsd ?? 0), 0),
-    basis: est.basis,
+    basis: est.basis + (seats.some(s => s.model === 'claude-haiku-5-5') ? ' · Haiku tier chosen from input bound; tokenizer count is not measured. Actual per-request usage supersedes the forecast.' : ''),
     hostedToolSeats: rows.filter((r) => r.hostedTools.length).length,
   };
 }

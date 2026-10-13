@@ -1,0 +1,5 @@
+PASS v6668.tb.compose_primary_addendum — production-behavior @ bench/buildContract.composeBuildContract ← planClaims.parseBuildPlanClaims
+PASS v6668.tb.cli_report_preserves_contract — artifact @ scripts/bench-run.mjs --plan --addendum → docs/qualification/runs/<runId>.{json,md}
+PASS v6668.tb.disabled_run_explains — production-behavior @ pages/TestBench.benchReadiness
+
+v6.6.6.8 TB-01/04 — build contract (primary + addendum) + Run readiness: all production assertions passed. $0 — no provider, no network.

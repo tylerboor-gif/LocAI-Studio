@@ -1,3 +1,5 @@
+import {loadTaiBehavior,saveTaiBehavior} from '../utils/tai/behaviorPrefs';
+import {TaiBehaviorEditor} from '../components/tai/TaiBehaviorEditor';
 import { TestLabShell } from "../components/TestLabShell";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { NavigationPlan } from "../utils/testLab/commands";
@@ -15,8 +17,7 @@ import { emitTestLabEvent } from "../utils/testLab/events";
 import { useLabComposer } from "../utils/testLab/useLabComposer";
 import { LabComposer, LabComposerHelp } from "../components/LabComposer";
 import { TestPlans } from "../components/TestPlans";
-import { RadialSendTo, type RadialContext } from "../components/RadialSendTo";
-import { GalleryRadialPreview } from "../components/GalleryRadialPreview";
+import { type RadialContext } from "../components/RadialSendTo";
 import type { CloudProviderId } from "../globalNavigation";
 import { TaiCompanion } from "../components/tai/TaiCompanion";
 import type { TaiTransportOption } from "../components/tai/TaiConversation";
@@ -31,7 +32,7 @@ import type { TaiReadiness, TaiSessionMode } from "../utils/tai/sessionProtocol"
  */
 export function TestLab({
   active = true,
-  onNavigate, radialContext, xaiApiKey,
+  onNavigate, xaiApiKey,
 }: {
   active?: boolean;
   radialContext?: RadialContext;
@@ -43,7 +44,6 @@ export function TestLab({
 }) {
   const [records, setRecords] = useState<ExperimentRecord[] | null>(null),
     [selected, setSelected] = useState<string>(EXPERIMENTS[0].id),
-    [radialView, setRadialView] = useState<"rehearsal" | "gallery-preview">("rehearsal"),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
     [planSheet, setPlanSheet] = useState(false),
@@ -57,6 +57,7 @@ export function TestLab({
   const [transportState, setTransportState] = useState<Partial<Record<TaiSessionMode, { available: boolean | null; reason?: string; readiness?: TaiReadiness }>>>({});
   const [voices, setVoices] = useState<Partial<Record<TaiSessionMode, Array<{ id: string; label: string; locale?: string }>>>>({});
   const [voiceIds, setVoiceIds] = useState<VoicePrefs>(() => loadVoicePrefs());
+  const [behavior,setBehavior]=useState(()=>loadTaiBehavior());
   const [sessionBusy, setSessionBusy] = useState(false);
   const composer = useLabComposer({ active, onNavigate, onSay: async (text) => { await controller.say(text); } });
 
@@ -113,7 +114,7 @@ export function TestLab({
 
   const startSession = async (mode: TaiSessionMode, consent?: { acknowledgedRatePerMinuteUsd: number; capMs: number; tools: string[] }) => {
     setSessionBusy(true); setError("");
-    try { await controller.start(mode, { voiceId: voiceIds[mode] ?? null, consent }); }
+    try { await controller.start(mode, { voiceId: voiceIds[mode] ?? null, consent, behavior }); }
     catch (e) { setError(String(e instanceof Error ? e.message : e)); }
     finally { setSessionBusy(false); }
   };
@@ -298,14 +299,6 @@ export function TestLab({
           </button>
         </div>
       ) : null}
-      {selected === "radial-send-to" && record && record.status!=="archived" && <>
-        {/* v6.8.3.3 #19 — the Gallery entry PREVIEW composes the same engine; the rehearsal stays the default view. */}
-        <div className="locai-pill-group" role="tablist" aria-label="Radial view" data-radial-view={radialView}>
-          <button type="button" role="tab" aria-selected={radialView === "rehearsal"} className={`locai-pill${radialView === "rehearsal" ? " on" : ""}`} onClick={() => setRadialView("rehearsal")}>Rehearsal</button>
-          <button type="button" role="tab" aria-selected={radialView === "gallery-preview"} className={`locai-pill${radialView === "gallery-preview" ? " on" : ""}`} onClick={() => setRadialView("gallery-preview")}>Gallery entry preview · not promoted</button>
-        </div>
-        {radialView === "rehearsal" ? <RadialSendTo context={radialContext}/> : <GalleryRadialPreview context={radialContext}/>}
-        {lifecycleBlock}</>}
       {/* One TaiCompanion instance at one stable tree position, mounted for as long as Test Lab is, so its single
           canvas survives experiment switches and can live docked. It now hosts the conversation surface. */}
       {taiMounted && (
@@ -323,6 +316,7 @@ export function TestLab({
           ) : undefined}
           conversation={{
             session, transports, voices, voiceIds, busy: sessionBusy,
+            behaviorEditor: <TaiBehaviorEditor saved={behavior} appliedHash={session.behaviorHash} live={!["idle","stopped","error"].includes(session.state)} onSave={text=>setBehavior(saveTaiBehavior(text))}/>,
             onVoice: chooseVoice, onLoadVoices: loadVoices, onProbe: (mode) => void probe(mode),
             onStart: (mode, consent) => void startSession(mode, consent),
             onStop: () => void controller.stop("stopped by owner"),

@@ -1,0 +1,15 @@
+PASS v6832.b.hub_job_identical_off_failing_advisory — production-callsite+production-behavior+wire-request @ approved runJob → makeRunRoundtableSpeaker → inferenceFetch (kimi) → closing review
+PASS v6832.b.ledger_projection_carries_derived_savings — production-behavior @ billingReceipt.billingReceiptFields / combineBillingReceipts
+PASS v6832.b.eligibility_nonblocking_and_explicit — production-behavior @ executionEconomics.quoteExecution / laneFor / strategyFor; exactPricing.exactRates
+PASS v6832.b.settlement_waterfall_truth — production-behavior @ executionEconomics.settlementEconomics
+PASS v6832.b.hub_ledger_rows_carry_economics_once — production-callsite+production-behavior @ Hub runJob → recordLedger(billingReceiptFields) one row per economic request
+
+── stderr ──
+FAIL v6832.b.golden_matches_baseline_all_optimizer_states — eco.hub_operates_regardless, eco.standard_path_preserved: optimizer state "off" diverged from the v6.8.3.1 standard path: $.rates.0.m: "claude-haiku-5-5" ≠ "claude-opus-5-5"
++ actual - expected
+
++ '$.rates.0.m: "claude-haiku-5-5" ≠ "claude-opus-5-5"'
+- null
+
+
+v6.8.3.2 Gate B — optimization-OFF golden, Hub comparator, receipt projection, eligibility truth · $0: 1 production assertion failed.

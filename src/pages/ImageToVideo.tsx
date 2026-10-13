@@ -2,6 +2,8 @@ import React, { useState, useRef, useEffect } from 'react';
 import type { GenerationMode, HistoryEntry } from '../types';
 import type { VideoResolution } from '../utils/api';
 import { VIDEO_MODELS } from '../types';
+import { Chip } from '../components/Chip';
+import { XAI_VIDEO_LITE } from '../data/xaiVideoContracts';
 import { estimateCost, getEstimatedWait, formatCost } from '../utils/costs';
 import { generateVideo, extendVideo } from '../utils/api';
 import { LoadingOverlay } from '../components/LoadingOverlay';
@@ -62,11 +64,13 @@ export function ImageToVideoPage({
   const [duration, setDuration] = useState(6);
   const [resolution, setResolution] = useState<VideoResolutionType>('480p');
   const [model, setModel] = useState('grok-imagine-video-1.5');
+  const isLite = model === XAI_VIDEO_LITE.model;
   // v4.10 D19 — same optional, xAI-space-only, default-none voice slot as
   // TextToVideo.tsx; see that page's identical comment for the full rationale.
   const [voiceIds, setVoiceIds] = useState<string[]>([]);
   React.useEffect(() => {
     if (model !== 'grok-imagine-video-1.5' && voiceIds.length) setVoiceIds([]);
+    if (model === XAI_VIDEO_LITE.model) setShowExtend(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [model]);
   const [result, setResult] = useState<string>('');
@@ -288,8 +292,8 @@ export function ImageToVideoPage({
   // ── Result ────────────────────────────────────────────────────
   const resultActions = result ? (
     <>
-      <button onClick={() => { setShowExtend(s => !s); setExtendError(''); }} title="Continue through the dedicated extension endpoint"
-        style={actionBtnStyle}>↗ Continue</button>
+      {!isLite && (<button onClick={() => { setShowExtend(s => !s); setExtendError(''); }} title="Continue through the dedicated extension endpoint"
+        style={actionBtnStyle}>↗ Continue</button>)}
       <button onClick={() => setLightboxUrl(proxiedVideoUrl(result))} title="View fullscreen" style={actionBtnStyle}>⛶</button>
       <a href={result} download={`grok-video-${Date.now()}.mp4`} style={actionBtnStyle}>↓</a>
       {onSendToCapture && resultUrlRef.current && (
@@ -328,10 +332,10 @@ export function ImageToVideoPage({
           />
           <div style={{ padding: '10px 16px', fontSize: 11, color: 'var(--text-dimmer)' }}>
             The clip is archived locally. Continue can reuse the archived bytes after the provider URL expires.
-            {model === 'grok-imagine-video-1.5' && ' · 🔊 Native audio included.'}
+            {(model === 'grok-imagine-video-1.5' || isLite) && ' · 🔊 Native audio included.'}
           </div>
 
-          {showExtend && (
+          {showExtend && !isLite && (
             <div style={{ padding: 16, borderTop: '0.5px solid var(--border)', background: 'var(--bg)' }}>
               <div style={{ fontSize: 11, fontWeight: 600, marginBottom: 8 }}>Continue this video</div>
               {extendError && <div className="error-banner" style={{ marginBottom: 8 }}>⚠ {extendError}</div>}
@@ -372,6 +376,7 @@ export function ImageToVideoPage({
         value={model} onChange={setModel}
         options={VIDEO_MODELS.map(m => ({ value: m.id, label: m.label, sublabel: m.description }))}
       />
+      {isLite && <Chip small title={XAI_VIDEO_LITE.note}>Lite · basic only · 1–15s · no reference controls</Chip>}
       {model === 'grok-imagine-video-1.5' && (
         <VoiceSlot apiKey={apiKey} selectedIds={voiceIds} onChange={setVoiceIds} onSpend={onSpend} />
       )}
@@ -382,7 +387,7 @@ export function ImageToVideoPage({
         options={[
           { value: '480p', label: '480p' },
           { value: '720p', label: '720p' },
-          { value: '1080p', label: '1080p' },
+          { value: '1080p', label: isLite ? '1080p · upscaled from 720p' : '1080p' },
         ]}
       />
     </>

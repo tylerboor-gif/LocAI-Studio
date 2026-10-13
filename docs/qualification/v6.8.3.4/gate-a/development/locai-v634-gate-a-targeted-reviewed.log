@@ -1,0 +1,62 @@
+
+══ suite hub-execution — Hub execution / scheduler truth (0 files) ══
+
+══ suite planner-routing — Planner / capability routing (0 files) ══
+
+══ suite provider-wire — Provider wire contracts (4 files) ══
+
+━━ tests/provider-wire/anthropic-cache-wire.ts ━━
+  PASS    tests/provider-wire/anthropic-cache-wire.ts · compile 119 ms · run 157 ms
+
+━━ tests/provider-wire/shared-spend-admission.tsx ━━
+  PASS    tests/provider-wire/shared-spend-admission.tsx · compile 106 ms · run 182 ms
+
+━━ tests/provider-wire/v6834-haiku55.ts ━━
+  PASS    tests/provider-wire/v6834-haiku55.ts · compile 98 ms · run 116 ms
+
+━━ tests/provider-wire/v6834-lite-basic.ts ━━
+  PASS    tests/provider-wire/v6834-lite-basic.ts · compile 95 ms · run 120 ms
+
+══ suite model-discovery — Model discovery / lifecycle (0 files) ══
+
+══ suite exact-models — Exact-model contracts (0 files) ══
+
+══ suite pricing — Pricing / cost settlement (1 file) ══
+
+━━ tests/pricing/v6834-model-intake.ts ━━
+  PASS    tests/pricing/v6834-model-intake.ts · compile 133 ms · run 84 ms
+
+══ suite ui-honesty — UI / Button Honesty (0 files) ══
+
+══ suite surface-parity — Surface parity / capability matrix (2 files) ══
+
+━━ tests/surface-parity/exact-contract-parity.ts ━━
+  PASS    tests/surface-parity/exact-contract-parity.ts · compile 134 ms · run 83 ms
+
+━━ tests/surface-parity/v6834-model-intake.tsx ━━
+  PASS    tests/surface-parity/v6834-model-intake.tsx · compile 244 ms · run 181 ms
+
+══ suite storage-integrity — Storage / path / persistence integrity (0 files) ══
+
+══ suite artifact-contracts — Artifact / file contracts (0 files) ══
+
+══ suite recovery-review — Recovery / review / lifecycle semantics (0 files) ══
+
+══ suite artifact-runtime — Artifact Runtime (0 files) ══
+
+══ suite work-queue — Work Queue lifecycle (0 files) ══
+
+══ suite mounted-ui — Mounted UI behavior (0 files) ══
+
+══ suite benchmark-canaries — Benchmark canaries (0 files) ══
+
+══ suite live-session — TAI live session / voice / local Governor (0 files) ══
+
+══ suite bench-integrity — Bench integrity (0 files) ══
+
+Environment: nested Node ok · free disk 30099 MB · free memory 29452 MB
+
+EXECUTED 7 (PASS 7) · REUSED 0 · SKIPPED (not claimed) 0 · FAILED 0 · UNKNOWN 0 · NOT RUN 0 · wall 2 s
+
+Bench suites: all 7 files in 17 suites passed.
+Report: /tmp/locai-v634-gate-a-targeted-reviewed/summary.json

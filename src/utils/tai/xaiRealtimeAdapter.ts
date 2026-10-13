@@ -1,3 +1,4 @@
+import {compileTaiInstructions} from './behaviorContract';
 /**
  * v6.8.3 Gate B — xAI GROK VOICE ADAPTER (experimental transport; paid; owner consent required).
  *
@@ -12,7 +13,7 @@
 import { servicePrice } from '../servicePricing';
 import type { TaiAdapterConnectContext, TaiVoice, TaiVoiceAdapter } from './voiceAdapter';
 import {
-  XAI_REALTIME_URL, XAI_SAMPLE_RATE, XAI_SERVER_EVENTS, XAI_VOICE_MODEL, TAI_GROK_INSTRUCTIONS,
+  XAI_REALTIME_URL, XAI_SAMPLE_RATE, XAI_SERVER_EVENTS, XAI_VOICE_MODEL,
   base64ToPcm16, pcm16DurationMs, pcm16ToBase64, proportionalHeard, sessionUpdate,
 } from './xaiRealtimeProtocol';
 
@@ -85,6 +86,10 @@ export function launcherBrokerStatus(hasBrowserKey: () => boolean, fetchImpl: ty
     return { state: 'ready' };
   };
 }
+
+/** xAI Realtime cookbook/voice reference, read 2026-10-13. Entitlement is confirmed only by an authorized connection. */
+export const XAI_REALTIME_VOICES = ['ara','eve','leo','rex','sal'] as const;
+export const XAI_REALTIME_VOICE_SOURCE = 'https://docs.x.ai/cookbook/examples/voice-agent-phone';
 
 const RATE = servicePrice('xai.voice.speech_to_speech');
 
@@ -207,9 +212,11 @@ export function createXaiRealtimeAdapter(opts: {
       const b = await opts.brokerStatus();
       return b.state === 'ready' ? { available: true, state: 'ready' as const } : { available: false, state: b.state, reason: b.reason };
     },
-    async voices(): Promise<TaiVoice[]> { return [{ id: 'eve', label: 'Eve (xAI)', locale: 'multi' }]; },
+    async voices(): Promise<TaiVoice[]> { return XAI_REALTIME_VOICES.map(id=>({id,label:`${id[0].toUpperCase()+id.slice(1)} (xAI Realtime)`,locale:'multi'})); },
     async connect(c) {
-      ctx = c; voice = c.voiceId ?? voice; closingByOwner = false;
+      const requestedVoice=c.voiceId??voice;
+      if(!XAI_REALTIME_VOICES.includes(requestedVoice.toLowerCase() as typeof XAI_REALTIME_VOICES[number]))throw new Error('Unqualified xAI Realtime voice; select a published standard voice before starting.');
+      ctx = c; voice = requestedVoice.toLowerCase(); closingByOwner = false;
       const secret = await opts.mintSecret();                     // the billable path starts only here
       if (c.signal.aborted) return;
       const socket = opts.socket(`${XAI_REALTIME_URL}?model=${encodeURIComponent(model)}`, [`xai-client-secret.${secret.value}`]);
@@ -217,7 +224,7 @@ export function createXaiRealtimeAdapter(opts: {
       await new Promise<void>((resolve, reject) => {
         const timer = setTimeout(() => reject(new Error('Grok voice did not acknowledge the session in time')), opts.connectTimeoutMs ?? 10_000);
         let acknowledged = false;
-        socket.onopen = () => send(sessionUpdate({ voice, instructions: TAI_GROK_INSTRUCTIONS, transcribeInput: opts.transcribeInput ?? true }));
+        socket.onopen = () => send(sessionUpdate({ voice, instructions: compileTaiInstructions(c.behavior?.text), transcribeInput: opts.transcribeInput ?? true }));
         socket.onmessage = (m) => {
           let ev: Record<string, unknown>;
           try { ev = JSON.parse(String(m.data)); } catch { compat.unexpected.push('non-json-frame'); return; }

@@ -63,7 +63,7 @@ export function normalize(value: unknown): unknown {
 type Body = Record<string, unknown>;
 const pick = (o: Record<string, unknown> | undefined, keys: string[]) => o ? Object.fromEntries(keys.filter(k => o[k] !== undefined).map(k => [k, o[k]])) : undefined;
 
-export async function runEconomicsBattery(ns: string, hooks: { beforeEach?: () => void } = {}): Promise<Record<string, unknown>> {
+export async function runEconomicsBattery(ns: string, hooks: { beforeEach?: () => void; historicalModels?: string[] } = {}): Promise<Record<string, unknown>> {
   const sent: Array<{ url: string; body: unknown }> = [];
   let mode: 'ok' | 'throw' | 'http500' = 'ok';
   const oldFetch = globalThis.fetch;
@@ -173,7 +173,10 @@ export async function runEconomicsBattery(ns: string, hooks: { beforeEach?: () =
   ] as never, 'Debate the best architecture for an offline-first notes app. '.repeat(30));
   out.hubTasks = [['gpt', 'gpt-6-sol'], ['anthropic', 'claude-sonnet-5-5'], ['kimi', 'kimi-k3'], ['zai', 'glm-5.3-flash'], ['gemini', 'gemini-3.5-flash']].map(([p, m]) => ({ p, m,
     typed: estimateTaskTyped({ provider: p as never, model: m, promptChars: 6000, fileChars: 20000, rounds: 3 }), turn: estimateTurn(p as never, m, 8000, 1500) }));
-  out.rates = EXACT_MODEL_CONTRACTS.flatMap(c => [{}, { batch: true }, { flex: true }, { fast: true }, { fast: true, batch: true }].map(mode => ({ m: c.model, mode, r: exactRates(c.provider, c.model, 1000, mode) && (() => { const r = exactRates(c.provider, c.model, 1000, mode)!; return r.ok ? { ok: true, rates: r.rates } : { ok: false, reason: r.reason }; })() })));
+  const historicalContracts=hooks.historicalModels?hooks.historicalModels.map(model=>{
+    const contract=EXACT_MODEL_CONTRACTS.find(c=>c.model===model);if(!contract)throw new Error(`Historical economic model missing: ${model}`);return contract;
+  }):EXACT_MODEL_CONTRACTS;
+  out.rates = historicalContracts.flatMap(c => [{}, { batch: true }, { flex: true }, { fast: true }, { fast: true, batch: true }].map(mode => ({ m: c.model, mode, r: exactRates(c.provider, c.model, 1000, mode) && (() => { const r = exactRates(c.provider, c.model, 1000, mode)!; return r.ok ? { ok: true, rates: r.rates } : { ok: false, reason: r.reason }; })() })));
   out.canonical = [['gemini', 'gemini-3.5-flash'], ['kimi', 'kimi-k3'], ['deepseek', 'deepseek-v4'], ['zai', 'glm-5.3-flash'], ['alibaba', 'qwen3.7-max'], ['openai', 'gpt-6-luna']].map(([p, m]) => ({ p, m, r: canonicalTextRates(p, m, 1000)?.rates ?? null, batch: canonicalTextRates(p, m, 1000, { batch: true })?.rates ?? null }));
   const u = (o: Partial<UsageReceipt>): UsageReceipt => ({ confidence: 'derived', ...o });
   out.frontier = [

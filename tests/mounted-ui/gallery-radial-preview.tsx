@@ -2,7 +2,7 @@
 // conversation write. The preview composes the SAME RadialSendTo engine; production Gallery keeps its Send-To array.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
-import { readFileSync } from 'node:fs';
+import {qualifiedBaselineSource} from '../support/qualifiedBaselineSource';
 import { act } from 'react';
 import TestRenderer from 'react-test-renderer';
 import { proves, provesAsync, provesStatic, finishEvidenceSuite } from '../support/evidence';
@@ -92,8 +92,8 @@ await provesAsync({claim:'v6833.radial.gallery_entry_preview',id:'v6833.correcti
   const found=await latestGalleryImage();assert.equal(found.status,'gallery');assert.equal(found.entry!.source.galleryId,'oldImage','valid image beyond 24 rows is found');
  } finally {globalThis.Image=oldImage;for(let i=0;i<25;i++)await idbDelete(`meta:newer${i}`);await idbDelete('meta:oldImage');await idbDelete('out:oldImage');}
 });
-provesStatic({ claim: 'v6833.radial.promotion_lock', id: 'v6833.f.production_gallery_untouched', sourceRef: 'src/pages/Gallery.tsx' }, () => {
-  const gallery = readFileSync('src/pages/Gallery.tsx', 'utf8');
+provesStatic({ claim: 'v6833.radial.promotion_lock', id: 'v6833.f.production_gallery_untouched', sourceRef: '94815e9:src/pages/Gallery.tsx (frozen qualified v6.8.3.3; Gate C separately proves graduation)' }, () => {
+  const gallery = qualifiedBaselineSource('src/pages/Gallery.tsx');
   assert.doesNotMatch(gallery, /RadialSendTo|GalleryRadialPreview/, 'the radial is not mounted in the production Gallery');
   for (const label of ['💬 Attach to Chat', '✦ GPT Edit', '✦ Gemini Edit', '▶ Veo first frame']) assert.ok(gallery.includes(label), `production Send-To array still has ${label}`);
 });

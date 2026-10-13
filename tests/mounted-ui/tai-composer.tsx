@@ -34,7 +34,7 @@ await provesAsync({ claim: ["v683.composer.one_surface", "v683.composer.navigate
   const nav: NavigationPlan[] = [];
   await act(async () => { r = TestRenderer.create(<TestLab onNavigate={async (p) => { nav.push(p); }} />); });
   await settle(80);
-  assert.deepEqual(EXPERIMENTS.map((e) => e.id), ["tai-companion", "radial-send-to"], "no standalone Composer tab");
+  assert.deepEqual(EXPERIMENTS.map((e) => e.id), ["tai-companion"], "only the surviving TAI tab; no retired radial or standalone Composer tab");
   assert.equal(r.root.findAll((n) => n.props?.className === "tai-panel").length, 1, "TAI is the default experiment");
   assert.ok(r.root.findAll((n) => n.props?.className === "tai-panel")[0].find((n) => n.props?.id === "tl-command"), "the composer lives inside TAI");
   await type("What should I work on next?");
@@ -47,6 +47,7 @@ await provesAsync({ claim: ["v683.composer.one_surface", "v683.composer.navigate
   await type("/generate-xAI a quiet forest");
   await enter();
   assert.equal(nav.length, 1); assert.equal(nav[0].prompt, "a quiet forest", "slash commands prefill an unsent draft");
+  assert.deepEqual((await loadExperiments()).find(e => e.id === "radial-send-to"), { id: "radial-send-to", status: "experiment", note: "", updatedAt: 0 }, "retired radial evaluation remains readable");
   assert.equal(network, 0);
   await act(async () => r.unmount());
 });

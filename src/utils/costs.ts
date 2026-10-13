@@ -1,6 +1,7 @@
 import { formatUsd } from './hubCost';
 import { exactLongContextMultipliers } from './exactPricing';
 import type { CostEstimate, GenerationMode } from '../types';
+import { XAI_VIDEO_LITE, xaiVideoModeAllowed } from '../data/xaiVideoContracts';
 
 // docs.x.ai pricing. Re-verified 17 Aug 2026 against docs.x.ai model pages
 // (grok-imagine-image, grok-imagine-image-pro) and the OpenRouter listing for
@@ -24,6 +25,7 @@ export const XAI_IMAGINE_PRICING = {
   imageQuality: { '1k': 0.05, '2k': 0.07 },
   inputImage: { quality20: 0.01, standard: 0.002 },
   video15: { '480p': 0.08, '720p': 0.14, '1080p': 0.25 } as Record<string, number>,
+  video15Lite: XAI_VIDEO_LITE.outputPerSecond,
   videoBase: { '480p': 0.05, '720p': 0.07, '1080p': 0.07 } as Record<string, number>,
 } as const;
 const IMAGE_20 = XAI_IMAGINE_PRICING.image20;
@@ -98,6 +100,7 @@ function imageInputPrice(model?: string): number {
 
 function videoOutputPerSec(model?: string, resolution?: string): number {
   const res = String(resolution ?? '720p').toLowerCase();
+  if (model === XAI_VIDEO_LITE.model) return XAI_VIDEO_LITE.outputPerSecond[res] ?? Number.NaN;
   if (model === 'grok-imagine-video-1.5') return VIDEO_15[res] ?? VIDEO_15['720p'];
   return VIDEO_BASE[res] ?? VIDEO_BASE['720p'];
 }
@@ -134,6 +137,7 @@ export function estimateCost(
   quality?: string,
   inputImages?: number,
 ): CostEstimate {
+  if (model === XAI_VIDEO_LITE.model && (!xaiVideoModeAllowed(model, mode) || !Number.isInteger(duration ?? 6) || (duration ?? 6) < 1 || (duration ?? 6) > 15)) return { low: Number.NaN, high: Number.NaN, label: 'Lite mode/duration unqualified; cost unknown' };
   const nOut = Math.max(1, count);
   const price = imageOutputPrice(model, imageRes, quality, mode);
   const perOut = price.per;
@@ -165,7 +169,7 @@ export function estimateCost(
       const perSec = videoOutputPerSec(model, resolution);
       const nIn = inputImages ?? 1;
       const inCost = (mode === 'image-to-video' || mode === 'reference-to-video')
-        ? (model === 'grok-imagine-video-1.5' ? 0.01 : 0.002) * nIn
+        ? (model === XAI_VIDEO_LITE.model ? XAI_VIDEO_LITE.inputImageUsd : model === 'grok-imagine-video-1.5' ? 0.01 : 0.002) * nIn
         : mode === 'video-edit' ? 0.01 * secs : 0;
       const c = perSec * secs + inCost;
       return { low: c, high: c, label: `for ${secs}s${resolution ? ` · ${resolution}` : ''}` };

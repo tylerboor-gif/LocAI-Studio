@@ -124,6 +124,7 @@ function effortControl(provider: Provider, model: string): EffortControl {
 function thinkingControl(provider: Provider, model: string): ThinkingControl {
   const t = thinkingFor(provider, model);
   const basis = t.basis ?? 'fallthrough';
+  if (exactContractFor(provider, model)?.thinking === 'adaptive-default') return { state: 'adaptive', canDisable: t.canDisable, minBudget: 0, basis, reason: t.reason };
   if (basis === 'fallthrough') return { state: 'unknown', canDisable: false, minBudget: 0, basis, reason: 'No LocAI rule records which thinking form this model takes.' };
   if (!t.supported && t.style === 'adaptive') return { state: 'always-on', canDisable: false, minBudget: 0, basis, reason: t.reason };
   if (!t.supported) return { state: 'none', canDisable: false, minBudget: 0, basis, reason: t.reason };

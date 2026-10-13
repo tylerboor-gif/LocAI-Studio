@@ -9,7 +9,7 @@
  * screenshot Ty sent back. `scripts/check-version.mjs` now fails the build if
  * they disagree, because "remember to update both" is not a mechanism.
  */
-export const APP_VERSION = '6.8.3.3';
+export const APP_VERSION = '6.8.3.4';
 
 /** Forge and unComfy are both local image generation, so they share one saved-
  *  prompt shelf rather than four separate ones. Legacy prompts saved under
@@ -60,6 +60,8 @@ export interface HistoryEntry {
   count?: number;
   model?: string;
   timestamp: number;
+  /** Gallery organization override; original generation timestamp stays immutable. */
+  displayTimestamp?: number;
   /* ⚠️ v5.1.7.3 — OPTIONAL, because the archive does not guarantee it.
    * It was declared required while records written before the field existed
    * simply lack it, so every reader was compiled against a promise the spine
@@ -239,6 +241,11 @@ export const VIDEO_MODELS: ModelInfo[] = [
     id: 'grok-imagine-video',
     label: 'Imagine Video · Classic',
     description: 'Still active · required by Continue and Video Edit',
+  },
+  {
+    id: 'grok-imagine-video-1.5-lite',
+    label: 'Imagine Video 1.5 Lite',
+    description: 'Basic text/image → video only · native audio · 1080p upscaled from 720p · no references, voices, frames, edit or extension',
   },
 ];
 
@@ -531,6 +538,10 @@ export interface ChatToolEvent {
 }
 
 export interface ChatMessage {
+  requestedModel?: string;
+  effectiveModel?: string;
+  servedModel?: string;
+  responseProvider?: string;
   id: string;
   role: 'user' | 'assistant' | 'system';
   content: string;

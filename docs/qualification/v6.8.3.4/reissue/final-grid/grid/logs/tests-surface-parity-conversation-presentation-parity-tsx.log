@@ -1,0 +1,14 @@
+PASS parity.markdown_integrity — production-mount+production-behavior @ InterleavedTurn (shared by Interact/Projects/Roundtable) → MessageContent; activity offsets injected inside every Markdown construct, per provider
+PASS parity.tool_receipts — production-mount+production-behavior+production-callsite @ ToolDisclosure (shared) per provider; surfaces compose ToolDisclosure / UsageReceiptView / SourceReceiptChip; no Roundtable raw <pre> renderer
+PASS parity.projects_tool_events — production-callsite+production-behavior+production-mount @ Project send contract onToolEvent → makeDeepSeekProjectSender → DeepSeek sender/broker → [fetch replay] → normalized ChatToolEvent → ToolDisclosure
+PASS parity.roundtable_reload — production-behavior @ Roundtable message persists its turn-filtered safe work-log rows; reload renders InterleavedTurn activity from the durable message
+PASS parity.failure_participation_delivery — production-mount+production-behavior @ ConversationFailureView / ConversationFailureList / roundtableParticipation shared by Interact, Projects, Roundtable
+PASS parity.legacy_containment — production-behavior @ conversationExport.isLegacyToolTranscript used by ProjectWorkspace
+PASS parity.export_roundtrip — production-behavior+artifact @ exportMessageFrom (Projects + Roundtable callers) → renderExport json → re-parse
+PASS parity.surface_composition_wiring — source-static @ Interact/Projects/Roundtable sources
+
+v6.7.9.2 Conversation Presentation Parity · provider × surface matrix · Markdown, tools, failure, reload, export · $0: all production assertions passed. $0 — no provider, no network.
+
+── stderr ──
+Warning: KaTeX doesn't work in quirks mode. Make sure your website has a suitable doctype.
+Encountered two children with the same key, `c1`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version.

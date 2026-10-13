@@ -1,3 +1,4 @@
+import {GalleryPage} from '../../src/pages/Gallery';
 import {NewModelsIndicator} from '../../src/components/NewModelsIndicator';
 import {QualificationDraftPanel} from '../../src/components/QualificationDraftPanel';
 import { ChatPage } from '../../src/pages/Chat';
@@ -127,11 +128,11 @@ await provesAsync({claim:['owner.05.01','owner.05.02','owner.05.05'],id:'hub.sta
  const j={...created,roles:[role('writer','xai','grok-4.7')],tasks:[{id:'task',title:'Task',detail:'Write',roleId:'writer',status:'todo',dependsOn:[],spendUsd:0,createdBy:'you',order:0}],settings:{...created.settings,buildPlan:{claims:[{id:'required.claim',required:true,evidence:['production-behavior'],line:9}],release:'6.7.4',schema:'locai-build-claims-v1',parserVersion:'fixture'}}} as never;
  let panel!:Root;await act(async()=>{panel=TestRenderer.create(<ClaimCoveragePanel job={j}/>);});const inspect=panel.root.findByProps({'data-unmapped-claims':true});await act(async()=>inspect.props.onClick());assert.equal(panel.root.findAll(n=>n.type==='li'&&n.props['data-claim-id']==='required.claim')[0].props.className,'is-active');await close(panel);
 });
-await provesAsync({claim:'owner.10.09',id:'release.current_ui_notes_render',evidence:['production-mount','production-behavior','artifact'],sourceRef:'ReleasesPage current v6.8.3.3 candidate notes and expandable prior history'},async()=>{
+await provesAsync({claim:'owner.10.09',id:'release.current_ui_notes_render',evidence:['production-mount','production-behavior','artifact'],sourceRef:'ReleasesPage current v6.8.3.4 candidate notes and expandable prior history'},async()=>{
  let root!:Root;await act(async()=>{root=TestRenderer.create(<ReleasesPage/>);});let text=JSON.stringify(root.toJSON());
- /* rolled forward to the current release */for(const required of ['v6.8.3.3','Current · Debt closure, local model retirement & radial preview','CANDIDATE · BLOCKED','Laya is retired from Decision Lab (NOT QUALIFIED','PREVIEW, not promoted','No paid provider call was made','CANDIDATE, not RELEASE'])assert.ok(text.includes(required),`current release must show ${required}`);
+ /* rolled forward to the current release */for(const required of ['v6.8.3.4','Current · Capability, TAI, Gallery & Hub','CANDIDATE · BLOCKED','Haiku 5.5','Imagine Video 1.5 Lite','Production Gallery','Owner Mac visual/audio acceptance','No paid provider call was made','CANDIDATE, not RELEASE'])assert.ok(text.includes(required),`current release must show ${required}`);
  const history=root.root.findAll(n=>n.type==='button'&&n.children.includes('6')&&n.children.includes(' line'))[0];assert.ok(history,'v6 history remains accessible');await act(async()=>history.props.onClick());text=JSON.stringify(root.toJSON());
- for(const required of ['v6.7.9.1','canonical durable Hub budget broker','Revise crew','owner visual acceptance'])assert.ok(text.includes(required),`prior release history must preserve ${required}`);await close(root);
+ for(const required of ['v6.8.3.3','PREVIEW, not promoted','Laya is retired from Decision Lab (NOT QUALIFIED','v6.7.9.1','canonical durable Hub budget broker','Revise crew','owner visual acceptance'])assert.ok(text.includes(required),`prior release history must preserve ${required}`);await close(root);
 });
 await provesAsync({claim:['owner.05.01','owner.05.02','owner.05.03','owner.05.06','owner.05.10','reissue.accounts.global_instances','reissue.accounts.canonical_prompts','reissue.accounts.glass_and_layout','reissue.accounts.viewport','owner.24.17','owner.24.18'],id:'accounts.global_operator_composition',evidence:['production-mount','production-behavior'],sourceRef:'Actual App → ConnectionsPage production ten-widget board → saved provider pages + canonical prompt store + ModelSweep'},async()=>{
  sessionStorage.setItem('locai-navigation-v1',JSON.stringify({page:'connections',space:'xai',welcome:false}));const root=await mount();await act(async()=>{await new Promise(r=>setTimeout(r,60));});
@@ -205,7 +206,7 @@ await provesAsync({claim:'reissue.hub.failover_copy',id:'accounts.build_crew_cur
 });
 
 
-await provesAsync({claim:'plan.35.17',id:'v681.lab.radial_app_rehearsal',evidence:['production-mount','production-callsite'],sourceRef:'actual App → TestLab → Radial Gallery selection → Generate capability choice → real GptImage edit source; no generation'},async()=>{
+await provesAsync({claim:'plan.35.17',id:'v681.lab.radial_app_rehearsal',evidence:['production-mount','production-callsite'],sourceRef:'actual App → graduated Lab navigation retirement → production Gallery callback → real unsent Interact image draft; no generation'},async()=>{
  const prior=localStorage.getItem('grok-studio-openai-key'),originalFetch=globalThis.fetch;let posts=0;let root:Root|undefined;
  const image='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl2Oc8AAAAASUVORK5CYII=';
  try{
@@ -215,16 +216,13 @@ await provesAsync({claim:'plan.35.17',id:'v681.lab.radial_app_rehearsal',evidenc
   sessionStorage.setItem('locai-navigation-v1',JSON.stringify({page:'hub-test-lab',space:'hub',welcome:false}));root=await mount();await act(async()=>{await new Promise(r=>setTimeout(r,80));});
   const text=(n:TestRenderer.ReactTestInstance|string):string=>typeof n==='string'?n:n.children.map(text).join('');
   const click=async(label:string)=>{const b=root!.root.findAll(n=>n.type==='button'&&text(n)===label)[0];assert.ok(b,label);await act(async()=>b.props.onClick());await act(async()=>{await new Promise(r=>setTimeout(r,35));});};
-  /* v6.8.2 Lane A — experiments are header pills in the canonical page-header row. */await click('Radial Send To');
-  /* v6.8.2.1 Lane D — the Test Lab radial is a REHEARSAL: it reads the real Gallery index (thumbnail), and choosing a real
-     destination yields a receipt while the App stays in Test Lab (v6.8.2 navigated to gpt-edit; the v6.8.2.1 plan forbids it). */
-  await idbPut('thumb:radial-app-fixture',image);
-  await click('Gallery / Collections');await act(async()=>{await new Promise(r=>setTimeout(r,60));});
-  const thumb=root.root.findAll(n=>n.type==='button'&&n.props['data-gallery-thumb']==='radial-app-fixture')[0];assert.ok(thumb,'real Gallery thumbnail');await act(async()=>thumb.props.onClick());await act(async()=>{await new Promise(r=>setTimeout(r,40));});
-  assert.equal(root!.root.findByProps({'data-radial-send-to':true}).props['aria-expanded'],true);await click('OpenAI');
-  const target=root.root.findAll(n=>n.type==='button'&&n.props['data-route']==='gpt-edit')[0];assert.ok(target,'actual Image Edit destination');await act(async()=>target.props.onClick());
-  assert.match(text(root.root.findByProps({'data-rehearsal-receipt':true})),/nothing sent/);
+  assert.equal(root.root.findAll(n=>n.type==='button'&&text(n)==='Radial Send To').length,0,'graduated radial has no obsolete Lab tab');
+  assert.ok(TEST_LAB_EXPERIMENTS.every(e=>e.id!=='radial-send-to'));
   assert.equal(root.root.findByProps({className:'app-shell'}).props['data-page'],'hub-test-lab','no navigation to live Generate');assert.equal(posts,0);
+  await act(async()=>root!.root.findByType(StudioSidebar).props.onNavigate('gallery'));await act(async()=>{await new Promise(r=>setTimeout(r,100));});
+  await act(async()=>root!.root.findByType(GalleryPage).props.onAttachToChat(image,'gpt',{model:'gpt-6.1-sol',prompt:'App radial source',sourceId:'radial-app-fixture'}));await act(async()=>{await new Promise(r=>setTimeout(r,100));});
+  assert.equal(root.root.findByProps({className:'app-shell'}).props['data-page'],'gpt-chat');const chat=root.root.findByType(ChatPage);assert.equal(chat.props.config.model,'gpt-6.1-sol');assert.match(chat.props.input,/App radial source/);assert.ok(chat.findAll(n=>n.type==='img'&&n.props.src===image).length,'exact image present in real unsent composer');assert.equal(posts,0);
+
  }finally{if(root)await close(root);globalThis.fetch=originalFetch;if(prior===null)localStorage.removeItem('grok-studio-openai-key');else localStorage.setItem('grok-studio-openai-key',prior);}
 });
 
@@ -247,14 +245,14 @@ await provesAsync({claim:'models.qualification_packet',id:'v6823.app_exact_packe
  try{
   localStorage.setItem('grok-studio-openai-key','fixture-only');
   globalThis.fetch=async(input,init)=>{if((init?.method??'GET').toUpperCase()!=='GET'){posts++;throw new Error('No paid research calls');}if(String(input)==='/openai/v1/models')return new Response(JSON.stringify({data:[{id:'gpt-6.1-sol',object:'model'}]}));throw new Error('Unrelated network request blocked');};
-  __resetDiscoveriesForTests();const packet=learnAndIntegrate({provider:'anthropic',model:'claude-haiku-5-5',firstSeenAt:1791540000000});assert.ok(PACKET_FIELDS.every(f=>packet.facts[f].status==='unknown'));
+  __resetDiscoveriesForTests();const packet=learnAndIntegrate({provider:'anthropic',model:'claude-unpublished-fixture-634',firstSeenAt:1791540000000});assert.ok(PACKET_FIELDS.every(f=>packet.facts[f].status==='unknown'));
   await ensureProjectsLoaded();setSharedProjects([newProject('Owner research project')]);const researchRoom=newProject('Owner research room');researchRoom.chats=[newChat('Owner research session')];researchRoom.lastActiveChatId=researchRoom.chats[0].id;await saveProjects('compare',[researchRoom]);
   sessionStorage.setItem('locai-navigation-v1',JSON.stringify({page:'gpt-chat',space:'gpt',welcome:false}));root=await mount();await act(async()=>{await new Promise(r=>setTimeout(r,80));});
   const chat=root.root.findAllByType(ChatPage).find(n=>n.props.sessionKey==='gpt-chat')!;await act(async()=>chat.props.setInput('Owner existing draft'));const beforeModel=chat.props.config.model;
   for(const surface of ['interact','projects','roundtable','hub'] as const){
    await act(async()=>root!.root.findByType(NewModelsIndicator).props.onRoute(surface,packet));await act(async()=>{await new Promise(r=>setTimeout(r,350));});
    assert.ok(root.root.findAllByProps({'data-qualification-surface':surface}).length,`visible draft on ${surface}`);
-   const panel=root.root.findByProps({'data-qualification-surface':surface});assert.equal(panel.props['data-qualification-packet'],packet.id);/* v6.8.3.1 NM-04: once the prompt is IN the Hub draft, the panel is a compact receipt; the editor is one click away. */if(panel.props['data-qualification-receipt']){assert.equal(surface,'hub','only a successful insertion collapses the editor');await act(async()=>panel.findAll(n=>n.type==='button'&&n.children.join('')==='Edit research prompt here')[0].props.onClick());}const prompt=root.root.findByProps({'data-qualification-surface':surface}).findByProps({'aria-label':'Editable qualification research prompt'});assert.ok(prompt.props.value.includes('claude-haiku-5-5'));assert.ok(prompt.props.value.includes(packet.id));
+   const panel=root.root.findByProps({'data-qualification-surface':surface});assert.equal(panel.props['data-qualification-packet'],packet.id);/* v6.8.3.1 NM-04: once the prompt is IN the Hub draft, the panel is a compact receipt; the editor is one click away. */if(panel.props['data-qualification-receipt']){assert.equal(surface,'hub','only a successful insertion collapses the editor');await act(async()=>panel.findAll(n=>n.type==='button'&&n.children.join('')==='Edit research prompt here')[0].props.onClick());}const prompt=root.root.findByProps({'data-qualification-surface':surface}).findByProps({'aria-label':'Editable qualification research prompt'});assert.ok(prompt.props.value.includes('claude-unpublished-fixture-634'));assert.ok(prompt.props.value.includes(packet.id));
    if(surface==='interact'){
     const current=root.root.findAllByType(ChatPage).find(n=>n.props.sessionKey==='gpt-chat')!;assert.equal(current.props.input,'Owner existing draft');assert.equal(current.props.config.model,beforeModel);
     await act(async()=>panel.findAllByType('button').find(n=>n.props.className==='btn btn-primary')!.props.onClick());assert.ok(root.root.findAllByType(ChatPage).find(n=>n.props.sessionKey==='gpt-chat')!.props.input.startsWith('Owner existing draft\n\n'));assert.equal(root.root.findAllByType(ChatPage).find(n=>n.props.sessionKey==='gpt-chat')!.props.config.model,beforeModel);
@@ -271,7 +269,7 @@ await provesAsync({claim:'models.qualification_packet',id:'v6823.app_exact_packe
     const confirm=window.confirm;window.confirm=()=>true;try{await act(async()=>panel.findAllByType('button').find(n=>n.props.className==='btn btn-primary')!.props.onClick());}finally{window.confirm=confirm;}
     const composer=root.root.findAll(n=>typeof n.type==='function'&&n.type.name==='Composer')[0];assert.equal(composer.props.seed.presetId,'model-integration');assert.ok(composer.props.seed.goal.includes(packet.id));
    }
-   assert.equal(packetFor('anthropic','claude-haiku-5-5')!.state,'unqualified');
+   assert.equal(packetFor('anthropic','claude-unpublished-fixture-634')!.state,'unqualified');
   }
   assert.equal(packets().filter(p=>p.id===packet.id).length,1);assert.equal(posts,0);
  }finally{if(root)await close(root);globalThis.fetch=originalFetch;if(prior===null)localStorage.removeItem('grok-studio-openai-key');else localStorage.setItem('grok-studio-openai-key',prior);}

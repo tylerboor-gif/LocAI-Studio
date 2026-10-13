@@ -63,6 +63,7 @@ export function planAnthropicCache(input: { model: string; body: Record<string, 
   const { body } = input;
   const none = (reason: string, extra: Partial<CachePlan> = {}): CachePlan => ({ apply: false, reason, body, breakpoints: [], ...extra });
   if (input.mode !== 'apply') return none(`optimizer ${input.mode}: wire unchanged`);
+  if (input.model === 'claude-haiku-5-5') return none('Haiku 5.5 exact cache minimum is unverified; no explicit cache markers added. Published cache rates still price reported usage.');
   try {
     if (countMarkers(body) > 0) return none('request already carries cache markers: unchanged');
     const be = anthropicBreakEven(input.model, input.fast);

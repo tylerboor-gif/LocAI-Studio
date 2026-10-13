@@ -21,6 +21,7 @@ import { providerApiPrice, pricingAlias } from './pricingRegistry';
 import { exactGeminiTextRates, exactTextPrice, todayIso } from './exactPricing';
 import { OPENAI_CACHED_INPUT_PRICING } from './openai';
 import { KIMI_CACHED_INPUT_PRICING } from './kimi';
+import { exactContractFor } from '../data/exactModelContracts';
 
 export type PriceUnit = 'text-tokens' | 'audio-tokens' | 'image' | 'video-seconds';
 export type Freshness = 'fresh' | 'aging' | 'stale' | 'unverified';
@@ -157,6 +158,8 @@ export function publishedTextPrices(models: Array<{ provider: PriceProvider; mod
   const verifications = readVerifications();
   return models.map(({ provider, model }) => {
     let src = effectiveSource(PRICE_SOURCES.find(s => s.provider === provider && s.unit === 'text-tokens') ?? PRICE_SOURCES[0], verifications);
+    const reviewed = exactContractFor(provider, model);
+    if (reviewed?.reviewInput) src = { ...src, sourceUrl: reviewed.sources.find(s => s.endsWith('/pricing')) ?? reviewed.sources[0], asOf: reviewed.verifiedOn, asOfBasis: 'recorded-in-source', table: 'data/exactModelContracts.ts', notes: `Dated independent vendor review authorized by owner; evidence ${reviewed.reviewInput.commit}. Not builder first-party access or provider-live acceptance.` };
     const canonical = exactTextPrice(provider, model, { date: todayIso(now) });
     const api=canonical?.source==='provider-api'?providerApiPrice(provider,model,todayIso(now)):undefined;
     if(api)src={...src,asOf:api.checkedAt,asOfBasis:'provider-api',sourceEndpoint:api.sourceEndpoint,fetchedAt:api.fetchedAt,table:api.sourceTable,notes:api.note};

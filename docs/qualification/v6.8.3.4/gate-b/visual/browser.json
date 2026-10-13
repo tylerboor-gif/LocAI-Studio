@@ -1,0 +1,24 @@
+[
+  {
+    "theme": "dark",
+    "reducedMotion": false,
+    "permissionIsNotCapture": true,
+    "captureAccent": true,
+    "actualPlaybackState": true,
+    "stoppedOff": true,
+    "sameCanvas": true,
+    "providerCalls": 0,
+    "evidence": "deterministic adapter-event replay, not hardware/provider-live"
+  },
+  {
+    "theme": "light",
+    "reducedMotion": true,
+    "permissionIsNotCapture": true,
+    "captureAccent": true,
+    "actualPlaybackState": true,
+    "stoppedOff": true,
+    "sameCanvas": true,
+    "providerCalls": 0,
+    "evidence": "deterministic adapter-event replay, not hardware/provider-live"
+  }
+]

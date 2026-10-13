@@ -8,6 +8,7 @@
  */
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { postureFor, transcriptLines, READINESS_COPY, type TaiReadiness, type TaiSessionMode, type TaiSessionV1 } from '../../utils/tai/sessionProtocol';
+import {taiRuntimeVisual} from './taiModel';
 
 export interface TaiTransportOption {
   mode: TaiSessionMode;
@@ -40,6 +41,7 @@ export interface TaiConversationProps {
   busy?: boolean;
   composer: ReactNode;
   tools?: ReactNode;
+  behaviorEditor?: ReactNode;
 }
 
 const POSTURE_COPY = { rest: 'Resting', listening: 'Listening', thinking: 'Thinking', speaking: 'Speaking', interrupted: 'Interrupted', error: 'Needs attention' } as const;
@@ -84,7 +86,8 @@ export function useTaiConversationParts(p: TaiConversationProps) {
   const paid = transport?.egress === 'xai-realtime' || (transport?.ratePerMinuteUsd ?? 0) > 0;
   useEffect(() => { setApproved(false); }, [transport?.ratePerMinuteUsd, transport?.rateAsOf, transport?.egress, transport?.available]);
   const posture = postureFor(s.state);
-  const micOn = live && s.privacy.microphone === 'granted';
+  const runtime=taiRuntimeVisual(s);
+  const micOn = runtime.micOn;
   const speaking = s.state === 'speaking' || !!s.activeResponseId;
   const capMs = capMin * 60_000;
   const ready = !!transport && transport.available === true;
@@ -100,9 +103,15 @@ export function useTaiConversationParts(p: TaiConversationProps) {
   const status = (
     <div className="tai-conv-head" data-tai-posture={posture} data-tai-session-state={s.state} data-tai-readiness={transport?.readiness ?? 'unchecked'}>
       <span className="tai-posture" role="status" data-posture={posture}>{statusWord}</span>
+      <span className="tai-fine" data-tai-runtime-state={runtime.state}>{runtime.fixture ? 'Simulated session' : runtime.speaking ? 'Audio playback active' : runtime.state === 'processing' ? 'Processing · no playback yet' : runtime.state}</span>
       <span className={`tai-live${micOn ? ' on' : ''}`} data-tai-mic={micOn ? 'on' : 'off'}>
-        {micOn ? `● Microphone on · ${s.privacy.egress === 'none' ? 'audio stays on this Mac' : 'audio is sent to xAI'}` : live ? 'Connected · microphone off' : s.mode === 'text' ? 'Typing only' : 'No live session'}
+        {micOn ? `● Microphone on · ${s.privacy.egress === 'none' ? 'audio stays on this Mac' : 'audio is sent to xAI'}` : s.mode === 'fixture' ? 'Rehearsal · simulated events · no audio' : live ? 'Connected · microphone off' : s.mode === 'text' ? 'Typing only' : 'No live session'}
       </span>
+      {live && s.spend.kind==='xai-realtime-minute' && <div className="tai-session-countdown" data-tai-countdown role="timer" aria-label="Grok session time">
+        <strong>{s.spend.capMs?`${fmtClock(Math.max(0,s.spend.capMs-s.spend.elapsedMs))} remaining`:'Duration cap unknown'}</strong>
+        <span>{fmtClock(s.spend.elapsedMs)} elapsed{s.spend.capMs?` · ${fmtClock(s.spend.capMs)} approved limit`:''}</span>
+        <small>LocAI stops at the limit; this is not an xAI invoice ceiling.</small>
+      </div>}
       {live && <button type="button" className="tai-pill tai-pill-danger" data-tai-session="stop" onClick={p.onStop}>Stop session</button>}
       {speaking && <button type="button" className="tai-pill" data-tai-session="interrupt" onClick={p.onInterrupt}>Stop speaking</button>}
     </div>
@@ -110,6 +119,7 @@ export function useTaiConversationParts(p: TaiConversationProps) {
 
   const sessionPanel = (
     <div className="taui-session" data-taui-session>
+      {p.behaviorEditor}
       {!live && (
         <div className="tai-transport" role="radiogroup" aria-label="How TAI listens and speaks">
           {p.transports.map((t) => (

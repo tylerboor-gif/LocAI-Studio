@@ -77,6 +77,8 @@ export function temperatureFor(provider: Provider, model: string, opts?: { think
     };
   }
 
+  if (provider === 'anthropic' && id === 'claude-haiku-5-5' && exactContractFor('anthropic', id)?.params.temperature === 'unsupported') return {supported:false,basis:'documented',reason:'This exact model does not accept temperature, top_p or top_k.'};
+
   if (opts?.thinking) {
     return {
       supported: false, fixed: 1, basis: 'documented',
@@ -456,6 +458,8 @@ export function effortFor(provider: Provider, model: string): EffortPolicy {
        There is deliberately no 'none' rung here — switching thinking off is
        the other control's job, and offering it in both is how two controls
        drift into disagreeing. */
+  const exactEffort = exactContractFor('anthropic', id);
+  if (exactEffort) return by('documented', { levels: exactEffort.efforts.map(e => (e === 'xhigh' ? 'extra' : e)) as Effort[], fallback: (exactEffort.defaultEffort === 'xhigh' ? 'extra' : exactEffort.defaultEffort) as Effort });
   if (/haiku/.test(id)) {
     /* Research.md 3 Sep 2026: Haiku 4.5 takes extended thinking in the older
        BUDGET form, not adaptive, and has no effort enum. The previous "Haiku
@@ -526,6 +530,11 @@ export function thinkingFor(provider: Provider, model: string): ThinkingPolicy {
     };
   }
   const id = (model || '').toLowerCase();
+  const exactDefault = exactContractFor('anthropic', id);
+  if (exactDefault?.thinking === 'adaptive-default') return {
+    supported: true, style: 'adaptive', canDisable: true, minBudget: 0, basis: 'documented',
+    reason: `${exactDefault.label} defaults to adaptive thinking; Off is legal at low, medium or high effort. Extra and Max require adaptive thinking; manual budgets are unsupported.`,
+  };
   if (/haiku/.test(id)) {
     return {
       supported: true, style: 'budget', canDisable: true, minBudget: 1024, basis: 'documented',

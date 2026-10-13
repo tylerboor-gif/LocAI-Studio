@@ -10,6 +10,7 @@ import {
   temperatureFor, thinkingFor, effortWire, effortAllowedWithoutThinking, type Effort, resolveClaudeToolChoice } from './modelCapabilities';
 import { exactRates, exactCostUsd } from './exactPricing';
 import { exactContractFor } from '../data/exactModelContracts';
+import { boundedTextRequestUsd } from './billingEnvelope';
 import { fetchWithGatewayRetry, proxyDropFinal } from './retryGateway';
 import { readWithWatchdog } from './streamWatchdog';
 import { inferenceFetch, settleInferenceResponse, estimateTextRequestUsd, type BudgetInput } from './inferenceBroker';
@@ -145,6 +146,10 @@ export const FALLBACK_CLAUDE_CHAT: ClaudeModel[] = [
   {
     id: 'claude-haiku-4-5-20251001', label: 'Claude Haiku 4.5', context: 200_000, thinking: true,
     blurb: 'Fast and cheap. Classification, routing, high-volume grunt work. Budget-form thinking.',
+  },
+  {
+    id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5', context: 1_000_000, thinking: true,
+    blurb: 'Published 2026-10-07 · adaptive default / medium effort · 1M context, 128K output. Built-in contract; account entitlement and live generation unverified. Tools remain unverified.',
   },
   {
     /* v5.2.7.5 — released 1 Sep 2026. Listed ABOVE Fable 5 because a catalogue
@@ -319,6 +324,13 @@ export function claudeCost(
     speed?: 'fast';
   },
 ): { cost: number; estimated: boolean; unknown?: true } {
+  const exactDefault = exactContractFor('anthropic', model);
+  if (exactDefault?.thinking === 'adaptive-default') {
+    const ex = exactRates('anthropic', model, inputTokens);
+    const values = [inputTokens, outputTokens, extra?.cacheRead ?? 0, extra?.cacheCreation ?? 0, extra?.cacheCreation1h ?? 0];
+    if (extra?.speed || !ex?.ok || values.some(v => !Number.isInteger(v) || v < 0) || values.slice(2).reduce((a, b) => a + b, 0) > inputTokens) return { cost: 0, estimated: true, unknown: true };
+    return { cost: exactCostUsd(ex.rates, { inputTokens, outputTokens, cachedInputTokens: extra?.cacheRead, cacheWriteTokens: extra?.cacheCreation, cacheWrite1hTokens: extra?.cacheCreation1h }), estimated: extra?.cacheRead == null && extra?.cacheCreation == null };
+  }
   if (extra?.speed === 'fast' && claudeFastModeRequest(model, 'fast')) {
     const fast = exactRates('anthropic', model, inputTokens, { fast: true });
     if (fast?.ok) {
@@ -460,6 +472,7 @@ export interface ClaudeOptions {
 /** One streaming content block, mid-flight. See the cursor note in the round
  *  loop for why the blocks are rebuilt rather than read from the final event. */
 interface CurBlock {
+  raw?: Record<string, unknown>;
   type: string;
   text: string;
   json: string;
@@ -500,6 +513,15 @@ export async function sendClaudeMessage(
   onDone: (usage: { inputTokens: number; outputTokens: number; cost: number; estimated?: boolean; missing?: boolean; receipt?: UsageReceipt }) => void,
   signal?: AbortSignal,
 ): Promise<void> {
+  const defaultContract = exactContractFor('anthropic', opts.model);
+  const verifiedAdaptiveDefault = defaultContract?.thinking === 'adaptive-default';
+  if (verifiedAdaptiveDefault) {
+    if (!Number.isInteger(opts.maxTokens) || opts.maxTokens < 1 || opts.maxTokens > defaultContract.maxOutput!) throw new Error('Haiku 5.5 standard output must be 1–128,000 tokens; Batch beta output is not enabled.');
+    if (opts.effort && !defaultContract.efforts.includes(effortWire(opts.effort))) throw new Error('Unqualified Haiku 5.5 effort.');
+    if (opts.thinkingMode === 'off' && opts.effort && !effortAllowedWithoutThinking(opts.effort)) throw new Error('Haiku 5.5 thinking Off is valid only at low, medium or high effort.');
+    if (opts.thinkingMode === 'budget' || (opts.thinkingBudget ?? 0) > 0) throw new Error('Haiku 5.5 does not support manual thinking budgets.');
+    if (opts.mcpServers?.length || opts.speed || opts.computerUse || opts.browserUse) throw new Error('Haiku 5.5 MCP roster binding/Fast Mode/computer/browser toolsets are not qualified in this transport; blocked before network or spend.');
+  }
   if (!opts.trace?.actionId) {
     opts = { ...opts, trace: { ...opts.trace, actionId: newActionId(opts.trace?.surface ?? 'anthropic') } };
   }
@@ -551,6 +573,7 @@ export async function sendClaudeMessage(
     // poisons every later turn — the v4.8 Moonshot lesson, which applies here
     // for the same structural reason.
     .filter(m => (typeof m.content === 'string' ? m.content.trim() : (m.content as unknown[]).length));
+  if (verifiedAdaptiveDefault && converted.at(-1)?.role === 'assistant') throw new Error('Haiku 5.5 does not support final assistant prefill. End this request with a user turn.');
 
   const thinking = clampThinkingBudget(opts.thinkingBudget, opts.maxTokens);
   const tempPolicy = temperatureFor('anthropic', opts.model);
@@ -609,8 +632,8 @@ export async function sendClaudeMessage(
    * construction.
    *
    * BOUNDED BY CONSTRUCTION. `maxToolRounds` caps the round trips; on the final
-   * round the tools are withheld, which forces prose rather than another
-   * request — the same technique that fixed the Roundtable's silent speaker.
+   * round incumbent models withhold client tools to encourage prose. Haiku
+   * keeps the signed tool prefix and instead refuses further local execution.
    * The conversation array grows locally and is never written back to the
    * caller's state, so an aborted turn leaves nothing behind.
    */
@@ -630,8 +653,11 @@ export async function sendClaudeMessage(
     let roundInputTokens = 0;
     let roundCacheRead = 0;
     let roundCacheCreation = 0;
+    let roundCacheCreation1h = 0;
+    let roundInputObserved = false, roundOutputObserved = false, roundCacheTtlKnown = true;
     let roundSawCacheFields = false;
     let roundWebSearchRequests = 0;
+    let searchUsageObserved=false,searchUsageInvalid=false;
     let observedSearchResult = false;
 
     const body: Record<string, unknown> = {
@@ -642,12 +668,14 @@ export async function sendClaudeMessage(
     };
     if (system) body.system = system;
 
-    /* Client tools are offered on every round EXCEPT the last, where withholding
-       them is what makes the model answer instead of asking again. Anthropic
+    /* Incumbent client tools are withheld on the last round to encourage prose;
+       Haiku preserves definitions and enforces the execution cap locally. Anthropic
        spells the schema `input_schema`; the rest of this app uses OpenAI's
        `parameters`, so the conversion happens here rather than at each caller. */
     const roundTools = [...tools];
-    if (opts.clientTools?.length && !lastRound) {
+    // Haiku binds replayed thinking to the preceding tools. Keep that prefix
+    // immutable even on the capped round; its local execution guard is below.
+    if (opts.clientTools?.length && (!lastRound || verifiedAdaptiveDefault)) {
       for (const t of opts.clientTools) {
         roundTools.push({ name: t.name, description: t.description, input_schema: t.parameters, ...(opts.toolSearch ? {defer_loading:true} : {}) });
       }
@@ -747,7 +775,7 @@ export async function sendClaudeMessage(
       body.thinking = { type: 'adaptive' };
     }
     if (thinkingNotice && round === 0) (opts.onNotice ?? onChunk)(thinkingNotice);   // visible, in the reply — never a silent change to the request
-    if (wireEffort && wireEffort !== 'high') {
+    if (wireEffort && wireEffort !== (verifiedAdaptiveDefault ? 'medium' : 'high')) {
       body.output_config = { effort: wireEffort };
     }
 
@@ -768,7 +796,7 @@ export async function sendClaudeMessage(
       body.tools = [...(body.tools as Array<Record<string, unknown>> ?? []), ...opts.mcpServers.map(server => ({ type: 'mcp_toolset', mcp_server_name: server.name, default_config: { enabled: !Array.isArray(server.allowed_tools), ...(opts.toolSearch ? { defer_loading: true } : {}) }, ...(Array.isArray(server.allowed_tools) ? { configs: Object.fromEntries(server.allowed_tools.map(name => [String(name), { enabled: true }])) } : {}) }))];
     }
 
-    body.tools = stableToolDefinitions(body.tools as Array<Record<string, unknown>> ?? []);
+    if (!verifiedAdaptiveDefault || body.tools) body.tools = stableToolDefinitions(body.tools as Array<Record<string, unknown>> ?? []);
     const headers: Record<string, string> = {
       'content-type': 'application/json',
       'x-api-key': apiKey,
@@ -792,14 +820,14 @@ export async function sendClaudeMessage(
     let attempt = 0;
     const endpoint = `${ANTHROPIC_API_BASE}/v1/messages`;
     const rate = rateOrNull('anthropic', opts.model);
-    const textEstimate = estimateTextRequestUsd({
+    const textEstimate = verifiedAdaptiveDefault ? boundedTextRequestUsd('anthropic', opts.model, wireBody) : estimateTextRequestUsd({
       inputChars: JSON.stringify(wireBody).length, maxOutputTokens: opts.maxTokens, rate,
     });
     // Anthropic web search is billed in addition to tokens. max_uses gives us a
     // real upper bound, so include it in hard-ceiling reservations rather than
     // allowing a server tool to spend outside the Broker.
     const webSearchMaxUses = opts.webSearch ? Math.max(1, Math.min(20, opts.webSearchMaxUses ?? 5)) : 0;
-    const estimate = textEstimate == null ? null : textEstimate + serviceCost('anthropic.web_search', webSearchMaxUses)!;
+    const estimate = textEstimate == null ? null : textEstimate + (verifiedAdaptiveDefault?0:serviceCost('anthropic.web_search', webSearchMaxUses)!);
     const res = await fetchWithGatewayRetry(
       () => {
         attempt += 1;
@@ -885,6 +913,9 @@ export async function sendClaudeMessage(
         let input: unknown = {};
         if (c.json) { try { input = JSON.parse(c.json); } catch { input = {}; } }
         blocks.push({ type: 'tool_use', id: c.id, name: c.name, input });
+      } else if (verifiedAdaptiveDefault && c.raw) {
+        if(c.type==='server_tool_use'&&c.json)c.raw.input=JSON.parse(c.json);
+        blocks.push(c.raw);
       } else if (c.type === 'thinking') {
         /* ⚠️ THE SIGNATURE IS THE POINT. Anthropic signs each thinking block
            and verifies it when the block is echoed back; a thinking block
@@ -942,22 +973,34 @@ export async function sendClaudeMessage(
 
         switch (evt.type) {
           case 'message_start':
+            const haikuSplit = evt.message?.usage?.cache_creation;
+            const haikuCreationReported = evt.message?.usage?.cache_creation_input_tokens ?? (verifiedAdaptiveDefault ? (haikuSplit?.ephemeral_5m_input_tokens ?? 0) + (haikuSplit?.ephemeral_1h_input_tokens ?? 0) : 0);
             // Input usage arrives here and only here. ACCUMULATED across rounds:
             // every round is a separate billed request, and reporting only the
             // last would under-count a tool-using turn.
             roundInputTokens += evt.message?.usage?.input_tokens ?? 0;
             inputTokens += evt.message?.usage?.input_tokens ?? 0;
+            roundInputObserved = Number.isInteger(evt.message?.usage?.input_tokens) && (evt.message!.usage!.input_tokens! >= 0);
+            if (verifiedAdaptiveDefault) {
+              const split = evt.message?.usage?.cache_creation;
+              roundCacheCreation1h = split?.ephemeral_1h_input_tokens ?? 0;
+              const total = haikuCreationReported;
+              if (total > 0 || split) roundCacheTtlKnown = !!split && Number.isInteger(split.ephemeral_5m_input_tokens ?? 0) && Number.isInteger(split.ephemeral_1h_input_tokens ?? 0) && (split.ephemeral_5m_input_tokens ?? 0) >= 0 && roundCacheCreation1h >= 0 && (split.ephemeral_5m_input_tokens ?? 0) + roundCacheCreation1h === total;
+              for (const key of ['cache_read_input_tokens', 'cache_creation_input_tokens'] as const) { const u = evt.message?.usage; if (u && key in u && (!Number.isInteger(u[key]) || u[key]! < 0)) roundCacheTtlKnown = false; }
+            }
             if (typeof evt.message?.usage?.server_tool_use?.web_search_requests === 'number') {
-              roundWebSearchRequests = Math.max(roundWebSearchRequests, evt.message.usage.server_tool_use.web_search_requests);
+              const count=evt.message.usage.server_tool_use.web_search_requests;
+              if(verifiedAdaptiveDefault&&(!Number.isInteger(count)||count<0))searchUsageInvalid=true;
+              else{searchUsageObserved=true;roundWebSearchRequests=Math.max(roundWebSearchRequests,count);}
             }
             if (typeof evt.message?.usage?.cache_read_input_tokens === 'number'
-              || typeof evt.message?.usage?.cache_creation_input_tokens === 'number') {
+              || typeof evt.message?.usage?.cache_creation_input_tokens === 'number' || (verifiedAdaptiveDefault && !!haikuSplit)) {
               sawCacheFields = true;
               roundSawCacheFields = true;
               roundCacheRead += evt.message?.usage?.cache_read_input_tokens ?? 0;
-              roundCacheCreation += evt.message?.usage?.cache_creation_input_tokens ?? 0;
+              roundCacheCreation += haikuCreationReported;
               cacheReadTokens += evt.message?.usage?.cache_read_input_tokens ?? 0;
-              cacheCreationTokens += evt.message?.usage?.cache_creation_input_tokens ?? 0;
+              cacheCreationTokens += haikuCreationReported;
             }
             break;
           case 'content_block_start':
@@ -976,7 +1019,9 @@ export async function sendClaudeMessage(
               searching = true;
               onSearching(true, evt.content_block?.name || 'web search');
             }
-            if (evt.content_block?.type === 'tool_use') {
+            if(verifiedAdaptiveDefault && block && (block.type==='server_tool_use'||block.type?.endsWith('_tool_result'))){
+              openBlock(block.type!,block.id,block.name);if(acc.cur)acc.cur.raw={...block};
+            } else if (evt.content_block?.type === 'tool_use') {
               openBlock('tool_use', evt.content_block.id, evt.content_block.name);
             } else if (evt.content_block?.type === 'text') {
               openBlock('text');
@@ -1019,12 +1064,14 @@ export async function sendClaudeMessage(
                is ASSIGNED to the round and added to the running total when the
                round closes. Adding it here would double-count if Anthropic ever
                emitted a second message_delta. */
-            if (typeof evt.usage?.output_tokens === 'number') roundOutput = evt.usage.output_tokens;
+            if (typeof evt.usage?.output_tokens === 'number') { roundOutput = evt.usage.output_tokens; roundOutputObserved = Number.isInteger(roundOutput) && roundOutput >= 0; }
             if (typeof evt.usage?.cache_read_input_tokens === 'number') {
               sawCacheFields = true;
             }
             if (typeof evt.usage?.server_tool_use?.web_search_requests === 'number') {
-              roundWebSearchRequests = Math.max(roundWebSearchRequests, evt.usage.server_tool_use.web_search_requests);
+              const count=evt.usage.server_tool_use.web_search_requests;
+              if(verifiedAdaptiveDefault&&(!Number.isInteger(count)||count<0))searchUsageInvalid=true;
+              else{searchUsageObserved=true;roundWebSearchRequests=Math.max(roundWebSearchRequests,count);}
             }
             if (evt.delta?.stop_reason) {
               stopReason = evt.delta.stop_reason;
@@ -1043,29 +1090,46 @@ export async function sendClaudeMessage(
     // §13.6(7): the stop reasons introduced with Sonnet 5.5 are stated, never swallowed into an empty reply.
     if (stopReason === 'refusal') onChunk('\n\n_[Claude declined this request (stop reason: refusal).]_');
     else if (stopReason === 'model_context_window_exceeded') onChunk('\n\n_[This conversation no longer fits the model’s context window (stop reason: model_context_window_exceeded). Start a new chat or trim the history.]_');
-    const roundCost = claudeCost(opts.model, roundInputTokens, roundOutput, roundSawCacheFields
-      ? { cacheRead: roundCacheRead, cacheCreation: roundCacheCreation, speed: opts.speed } : { speed: opts.speed });
+    const totalPromptTokens = roundInputTokens + roundCacheRead + roundCacheCreation;
+    const roundCost = verifiedAdaptiveDefault && (!roundInputObserved || !roundOutputObserved || !roundCacheTtlKnown)
+      ? { cost: 0, estimated: true, unknown: true as const }
+      : claudeCost(opts.model, verifiedAdaptiveDefault ? totalPromptTokens : roundInputTokens, roundOutput, roundSawCacheFields
+        ? { cacheRead: roundCacheRead, cacheCreation: verifiedAdaptiveDefault ? roundCacheCreation - roundCacheCreation1h : roundCacheCreation, ...(verifiedAdaptiveDefault ? { cacheCreation1h: roundCacheCreation1h } : {}), speed: opts.speed } : { speed: opts.speed });
     if (roundWebSearchRequests > 0 && !observedSearchResult) opts.onToolEvent?.({id:`anthropic-search-${crypto.randomUUID()}`,tool:'web_search',status:'executed',title:'Search executed · no citations returned'});
     webSearchRequests += roundWebSearchRequests;
     const webSearchUsd = serviceCost('anthropic.web_search', roundWebSearchRequests)!; // $10 / 1,000 successful searches
     const roundUsd = roundCost.cost + webSearchUsd;
+    const runtimeUnresolved=verifiedAdaptiveDefault && !!opts.codeInterpreter && !(opts.webSearch||opts.urlContext);
+    const searchUnresolved=verifiedAdaptiveDefault&&!!opts.webSearch&&(searchUsageInvalid||!searchUsageObserved);
+    const aggregateUnknown=!!roundCost.unknown||runtimeUnresolved||searchUnresolved;
     const receipt: UsageReceipt = {
       inputTokens: roundInputTokens + roundCacheRead + roundCacheCreation, cachedInputTokens: roundCacheRead, cacheWriteTokens: roundCacheCreation, outputTokens: roundOutput,
+      ...(verifiedAdaptiveDefault ? { cacheWriteTokens: roundCacheCreation - roundCacheCreation1h, cacheWrite1hTokens: roundCacheCreation1h } : {}),
       serviceUnits: roundWebSearchRequests ? { web_search_requests: roundWebSearchRequests } : undefined,
-      usd: roundCost.unknown ? undefined : roundUsd, confidence: roundCost.unknown ? 'unknown' : roundCost.estimated ? 'estimated' : 'derived',
-      source: roundCost.unknown
-        ? `No exact published rate for "${opts.model}" — cost left unknown rather than billed as another Claude model.`
+      usd: aggregateUnknown ? undefined : roundUsd, confidence: aggregateUnknown ? 'unknown' : roundCost.estimated ? 'estimated' : 'derived',
+      source: searchUnresolved ? 'Provider search usage count missing/invalid; known token subtotal retained, aggregate fee unknown.' : runtimeUnresolved ? 'Standalone code runtime usage/allowance unverified; known token/search subtotal retained, aggregate cost unknown.' : roundCost.unknown
+        ? (verifiedAdaptiveDefault ? 'Haiku 5.5 provider usage or cache TTL breakdown missing/invalid; billed amount stays unknown.' : `No exact published rate for "${opts.model}" — cost left unknown rather than billed as another Claude model.`)
         : roundCost.estimated
         ? 'Anthropic usage × fallback/uncertain cache pricing + reported server tool use'
         : 'Anthropic usage × verified LocAI rate + reported server tool use',
-      billing: {modelUsd:roundCost.unknown ? undefined : roundCost.cost,toolUsd:webSearchUsd,runtimeUsd:opts.codeInterpreter && opts.webSearch && opts.urlContext ? 0 : undefined,pricingConfidence:opts.codeInterpreter && !(opts.webSearch && opts.urlContext) ? 'unknown' : roundCost.unknown ? 'unknown' : roundCost.estimated ? 'estimated' : 'derived',services:[{authorityId:'anthropic.web_search',quantity:roundWebSearchRequests,usd:webSearchUsd,effectiveDate:'2026-10-01'},...(opts.codeInterpreter ? [{authorityId:'anthropic.code',quantity:0,usd:opts.webSearch && opts.urlContext ? 0 : null,effectiveDate:'2026-10-01'}] : [])]},
-      pricingAsOf: '2026-09-08', estimatedUsd: roundCost.estimated && !roundCost.unknown ? roundUsd : undefined,
+      billing: {...(aggregateUnknown?{knownSubtotalUsd:roundUsd,reconciliationStatus:'partial' as const}:{}),...(verifiedAdaptiveDefault && !roundCost.unknown ? {longContextTier: totalPromptTokens > defaultContract!.pricing.longContext!.aboveInputTokens ? 'long-context' as const : 'standard' as const} : {}),modelUsd:roundCost.unknown ? undefined : roundCost.cost,toolUsd:webSearchUsd,runtimeUsd:opts.codeInterpreter && (verifiedAdaptiveDefault?(opts.webSearch||opts.urlContext):(opts.webSearch&&opts.urlContext)) ? 0 : undefined,pricingConfidence:aggregateUnknown?'unknown':opts.codeInterpreter && !(verifiedAdaptiveDefault?(opts.webSearch||opts.urlContext):(opts.webSearch&&opts.urlContext)) ? 'unknown' : roundCost.unknown ? 'unknown' : roundCost.estimated ? 'estimated' : 'derived',services:[{authorityId:'anthropic.web_search',quantity:roundWebSearchRequests,usd:webSearchUsd,effectiveDate:'2026-10-01'},...(opts.codeInterpreter ? [{authorityId:'anthropic.code',quantity:0,usd:(verifiedAdaptiveDefault?(opts.webSearch||opts.urlContext):(opts.webSearch&&opts.urlContext)) ? 0 : null,effectiveDate:'2026-10-01'}] : [])]},
+      pricingAsOf: defaultContract?.reviewInput ? defaultContract.verifiedOn : '2026-09-08', estimatedUsd: roundCost.unknown && verifiedAdaptiveDefault ? estimate ?? undefined : roundCost.estimated && !roundCost.unknown ? roundUsd : undefined,
     };
     receipts.push(receipt);
     settleInferenceResponse(res, receipt, { note: `Claude round ${round + 1}${roundWebSearchRequests ? ` · ${roundWebSearchRequests} web search${roundWebSearchRequests === 1 ? '' : 'es'}` : ''}` });
 
     const requests = blocks.filter(b => b.type === 'tool_use');
     if (stopReason !== 'tool_use' || !requests.length || !opts.onClientTool) break;
+    if (verifiedAdaptiveDefault && lastRound) {
+      // This round used to withhold definitions to coerce prose. Definitions
+      // must stay unchanged for signed replay, but the same execution ceiling
+      // still applies: do not execute or dispatch another continuation.
+      const notice = 'Tool-round limit reached. No further client tools were executed.';
+      for (const r of requests) opts.onToolEvent?.({ id: String(r.id), tool: 'function_call', title: String(r.name), status: 'failed', output: notice });
+      onChunk(`\n\n${notice}`);
+      sawText = true;
+      break;
+    }
     /* The work log's only hook into the transport. Reporting the round — its
        number and the tools it asked for — is what makes CHAINING visible as
        something the model did rather than as latency. Never the transcript:
@@ -1103,6 +1167,13 @@ export async function sendClaudeMessage(
     );
   }
 
+  if (verifiedAdaptiveDefault) {
+    const receipt = (receipts.length === 1 ? receipts[0] : combineBillingReceipts(receipts)) ?? { confidence: 'unknown' as const, source: 'No completed Haiku usage receipt.' };
+    // Each billed request has its own threshold. Never reprice a multi-round aggregate at a different tier.
+    onDone({ inputTokens: receipt.inputTokens ?? inputTokens, outputTokens, cost: receipt.usd ?? receipt.estimatedUsd ?? 0, estimated: receipt.confidence !== 'actual' && receipt.confidence !== 'derived', ...(receipt.confidence === 'unknown' ? { missing: true } : {}), receipt });
+    if (lastStopReason) opts.onFinishReason?.(lastStopReason);
+    return;
+  }
   const { cost, estimated, unknown } = claudeCost(opts.model, inputTokens, outputTokens, sawCacheFields
     ? { cacheRead: cacheReadTokens, cacheCreation: cacheCreationTokens, speed: opts.speed }
     : { speed: opts.speed });

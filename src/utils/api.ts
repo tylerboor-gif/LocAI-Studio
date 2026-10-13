@@ -1,4 +1,5 @@
 import { hostedToolEvidence } from './hostedToolEvidence';
+import { XAI_VIDEO_LITE, validateLiteBasicBody } from '../data/xaiVideoContracts';
 import { logWork, summarise, trimResult } from './workLog';
 import { authorizedServiceTools, serviceToolDefinition, executeServiceTool } from './serviceToolExecution';
 import { toolsFor } from './toolCapabilities';
@@ -216,8 +217,8 @@ function sleep(ms: number) { return new Promise(r => setTimeout(r, ms)); }
 /** xAI v6.2 — first-party responses expose the exact billed amount in integer
  * USD ticks (1 USD = 1e10 ticks), including Imagine and hosted tools. */
 function xaiActualUsd(data: unknown): number | null {
-  const ticks = Number((data as { usage?: { cost_in_usd_ticks?: number } } | null)?.usage?.cost_in_usd_ticks);
-  return Number.isFinite(ticks) && ticks >= 0 ? ticks / 1e10 : null;
+  const ticks = (data as { usage?: { cost_in_usd_ticks?: unknown } } | null)?.usage?.cost_in_usd_ticks;
+  return typeof ticks === 'number' && Number.isFinite(ticks) && Number.isInteger(ticks) && ticks >= 0 ? ticks / 1e10 : null;
 }
 
 function xaiImageEstimate(mode: 'text-to-image' | 'image-to-image' | 'multi-image-edit', model: string, opts: {
@@ -230,6 +231,11 @@ async function submitXaiVideoRequest(input: {
   apiKey: string; endpoint: string; model: string; body: Record<string, unknown>;
   surface: string; estimate: number; signal?: AbortSignal; context?: ContextManifestItem[];
 }): Promise<Response> {
+  if (input.model === XAI_VIDEO_LITE.model) {
+    const mode = input.endpoint === '/v1/videos/generations' && input.surface === 'xAI Text to Video' ? 'text-to-video'
+      : input.endpoint === '/v1/videos/generations' && input.surface === 'xAI Image to Video' ? 'image-to-video' : 'advanced';
+    validateLiteBasicBody(input.model, mode, input.body);
+  }
   return inferenceFetch({
     actionId: newActionId(input.surface), surface: input.surface, provider: 'xai', model: input.model,
     endpoint: input.endpoint, kind: 'video', estimatedCostUsd: input.estimate,
@@ -711,6 +717,7 @@ async function pollVideoJob(
   billingResponse?: Response,
   estimatedUsd?: number,
   onReceipt?: (receipt: UsageReceipt) => void,
+  pricingAsOf = '2026-09-08',
 ): Promise<string> {
   const MAX_POLLS = 100;
   const MAX_CONSECUTIVE_ERRORS = 1;
@@ -719,7 +726,7 @@ async function pollVideoJob(
   const settleUnknown = (status: 'failed' | 'aborted' | 'unknown', note: string) => {
     if (!billingResponse) return;
     const receipt: UsageReceipt = {
-      estimatedUsd, confidence: 'unknown', source: 'xAI video job ended without a final provider billing receipt', pricingAsOf: '2026-09-08',
+      estimatedUsd, confidence: 'unknown', source: 'xAI video job ended without a final provider billing receipt', pricingAsOf,
     };
     settleInferenceResponse(billingResponse, receipt, { status, note });
     onReceipt?.(receipt);
@@ -794,8 +801,8 @@ async function pollVideoJob(
     if (data.video?.url) {
       const actualUsd = xaiActualUsd(data);
       const receipt: UsageReceipt = actualUsd != null
-        ? { usd: actualUsd, confidence: 'actual', source: 'xAI video usage.cost_in_usd_ticks', pricingAsOf: '2026-09-08', estimatedUsd }
-        : { estimatedUsd, confidence: 'estimated', source: 'xAI video estimate; final cost field missing', pricingAsOf: '2026-09-08' };
+        ? { usd: actualUsd, confidence: 'actual', source: 'xAI video usage.cost_in_usd_ticks', pricingAsOf, estimatedUsd }
+        : { estimatedUsd, confidence: 'estimated', source: 'xAI video estimate; final cost field missing', pricingAsOf };
       if (billingResponse) settleInferenceResponse(billingResponse, receipt);
       onReceipt?.(receipt);
       onStatusUpdate?.('Complete! Saving to Downloads...');
@@ -805,7 +812,7 @@ async function pollVideoJob(
 
     if (data.status === 'failed' || data.status === 'expired' || data.error) {
       const receipt: UsageReceipt = {
-        estimatedUsd, confidence: 'unknown', source: `xAI async job ended ${data.status ?? 'failed'}; final billed amount unavailable`, pricingAsOf: '2026-09-08',
+        estimatedUsd, confidence: 'unknown', source: `xAI async job ended ${data.status ?? 'failed'}; final billed amount unavailable`, pricingAsOf,
       };
       if (billingResponse) settleInferenceResponse(billingResponse, receipt, { status: 'failed', note: `Async job ${data.status ?? 'failed'}` });
       onReceipt?.(receipt);
@@ -819,7 +826,7 @@ async function pollVideoJob(
       );
     }
   }
-  const timeoutReceipt: UsageReceipt = { estimatedUsd, confidence: 'unknown', source: 'xAI video job timed out before final billing receipt', pricingAsOf: '2026-09-08' };
+  const timeoutReceipt: UsageReceipt = { estimatedUsd, confidence: 'unknown', source: 'xAI video job timed out before final billing receipt', pricingAsOf };
   if (billingResponse) settleInferenceResponse(billingResponse, timeoutReceipt, { status: 'unknown', note: 'Polling timed out' });
   onReceipt?.(timeoutReceipt);
   throw new Error('Timed out after 5 minutes. Try a shorter duration or lower resolution.');
@@ -868,7 +875,7 @@ export async function generateVideo(
   if (!requestId) throw new Error('No request_id in response: ' + startText);
 
   onStatusUpdate?.('Aurora is generating your video...');
-  return pollVideoJob(apiKey, requestId, onStatusUpdate, signal, startRes, estimatedUsd, onReceipt);
+  return pollVideoJob(apiKey, requestId, onStatusUpdate, signal, startRes, estimatedUsd, onReceipt, model === XAI_VIDEO_LITE.model ? XAI_VIDEO_LITE.verifiedOn : undefined);
 }
 
 // ── Text → Video ──────────────────────────────────────────────────────────────
@@ -897,7 +904,7 @@ export async function generateTextToVideo(
   const body: Record<string, unknown> = {
     model, prompt: prompt.trim(), duration, resolution,
   };
-  if (aspectRatio && aspectRatio !== 'auto') body.aspect_ratio = aspectRatio;
+  if (aspectRatio && aspectRatio !== 'auto' && model !== XAI_VIDEO_LITE.model) body.aspect_ratio = aspectRatio;
   if (voiceIds && voiceIds.length) body.reference_audios = voiceIds.map(voice_id => ({ voice_id }));
 
   const estimatedUsd = estimateCost('text-to-video', duration, resolution, 1, model).high;
@@ -917,7 +924,7 @@ export async function generateTextToVideo(
   if (!requestId) throw new Error('No request_id in response: ' + startText);
 
   onStatusUpdate?.('Aurora is generating your video...');
-  return pollVideoJob(apiKey, requestId, onStatusUpdate, signal, startRes, estimatedUsd, onReceipt);
+  return pollVideoJob(apiKey, requestId, onStatusUpdate, signal, startRes, estimatedUsd, onReceipt, model === XAI_VIDEO_LITE.model ? XAI_VIDEO_LITE.verifiedOn : undefined);
 }
 
 

@@ -5,6 +5,7 @@ import { strict as assert } from "node:assert";
 import React, { act } from "react";
 import TestRenderer from "react-test-renderer";
 import { TestLab } from "../../src/pages/TestLab";
+import { TaiCompanion } from "../../src/components/tai/TaiCompanion";
 import { BannerSlot } from "../../src/components/TipsSlot";
 import { ensureProjectsLoaded, setProjects } from "../../src/utils/projectStore";
 import { COMMANDS, type NavigationPlan } from "../../src/utils/testLab/commands";
@@ -54,11 +55,24 @@ await provesAsync({ claim: ["v6831.taui.unboxed_stage", "v6831.taui.home_prototy
   assert.equal(session.findAll(n => n.props['data-tai-tools'] !== undefined && typeof n.type === 'string').length,0);
   assert.equal(one('data-tai-streamer').props['aria-hidden'],'true');
   assert.ok(session.findByProps({'aria-label':'Conversation transcript'}),'accessible history retained');
-  // Switching experiments restores the boxed layout and keeps one TAI instance (stable tree).
-  await act(async () => r.root.findByProps({ "data-tl-experiment": "radial-send-to" }).props.onClick()); await settle(40);
+  // The retired radial is not navigation. Real leave/return retains one TAI.
+  assert.equal(all("data-tl-experiment", "radial-send-to").length, 0);
+  const instance = r.root.findByType(TaiCompanion);
+  await act(async () => r.update(<><BannerSlot /><TestLab active={false} onNavigate={async p => { nav.push(p); }} /></>)); await settle(40);
+  assert.equal(r.root.findByType(TaiCompanion), instance);
+  assert.equal(instance.props.active, false);
+  assert.equal(r.root.findAll(n => n.props?.className === "tai-panel").length, 0);
+  assert.equal(r.root.findAll(n => n.props?.id === "tl-command").length, 0);
+  await act(async () => r.update(<><BannerSlot /><TestLab active onNavigate={async p => { nav.push(p); }} /></>)); await settle(40);
+  assert.equal(r.root.findByType(TaiCompanion), instance);
+  assert.ok(one("data-tl-immersive"));
+  assert.equal(r.root.findAll(n => n.props?.id === "tl-command").length, 1);
+  assert.equal(nav.length, 0);
+  // The surviving archive/restore lifecycle still exercises the boxed layout.
+  await act(async () => r.root.findAllByType('button').find(n => txt(n) === 'Archive')!.props.onClick()); await settle(40);
   assert.equal(all("data-tl-immersive").length, 0);
-  assert.equal(r.root.findAll((n) => n.props?.className === "pane-glass tl-experiments").length, 1);
-  await act(async () => r.root.findByProps({ "data-tl-experiment": "tai-companion" }).props.onClick()); await settle(40);
+  assert.equal(r.root.findAll(n => n.props?.className === "pane-glass tl-experiments").length, 1);
+  await act(async () => r.root.findAllByType('button').find(n => txt(n) === 'Restore experiment')!.props.onClick()); await settle(40);
   assert.ok(one("data-tl-immersive")); assert.equal(foreign, 0);
   await act(async () => r.unmount());
 });

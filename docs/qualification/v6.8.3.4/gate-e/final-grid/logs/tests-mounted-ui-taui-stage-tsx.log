@@ -1,0 +1,10 @@
+PASS v6831.g.stage_layout — production-mount @ TestLab stageMode → TestLabShell immersive → TaiCompanion TaiStage (rails + centre)
+PASS v6831.g.readiness — production-mount+production-behavior @ TestLab.probe (seq guard) → appleSpeechAdapter.availability → READINESS_COPY
+PASS v6831.g.consent_and_voice — production-mount+production-behavior @ useTaiConversationParts consent row / caps / VoicePill
+
+v6.8.3.1 Gate G — TAI stage (owner visual acceptance pending): all production assertions passed. $0 — no provider, no network.
+
+── stderr ──
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer

@@ -47,6 +47,8 @@ export interface TaiVoice { id: string; label: string; locale?: string; quality?
 export interface TaiAdapterConnectContext {
   sink: TaiAdapterSink;
   voiceId: string | null;
+  /** Snapshot for this explicit start; no live update/reconnect on preference edits. */
+  behavior?: import('./behaviorPrefs').TaiBehaviorPrefs;
   /** Aborted when the controller supersedes or stops this adapter. */
   signal: AbortSignal;
 }

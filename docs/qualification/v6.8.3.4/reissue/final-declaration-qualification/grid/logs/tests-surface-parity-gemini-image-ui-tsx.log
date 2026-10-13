@@ -1,0 +1,11 @@
+PASS v67.imageui.thinking_control_only_where_profile_allows — production-mount+production-behavior+wire-request @ pages/GeminiImage ← modelCapabilities.effortFor / hubRoster.modelSelectable
+PASS v67.imageui.unknown_price_is_explained — production-behavior @ pages/GeminiImage caption
+PASS v67.imageui.geminiImage_helper_is_resolver_routed — wire-request+production-callsite+production-behavior @ utils/gemini.geminiImage (shared by Image page and Compare)
+PASS v67.imageui.quickask_lane_is_an_explicit_decision — production-behavior @ utils/modelDefaults.QUICK_ASK_DEFAULTS + components/QuickAsk.quickAskModels
+
+v6.7 Phase F — Image UI truth, resolver-routed geminiImage, Quick Ask lane: all production assertions passed. $0 — no provider, no network.
+
+── stderr ──
+Warning: KaTeX doesn't work in quirks mode. Make sure your website has a suitable doctype.
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer

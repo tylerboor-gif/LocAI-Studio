@@ -1,0 +1,24 @@
+{
+  "source": "ff03fbbd71f85de925f623a9b0473a52831ec160",
+  "sourceTree": "e6044642abc30312ae89602bec482e95747a47ef",
+  "checkedNonDocumentationFiles": 972,
+  "preTreeClean": true,
+  "postTreeClean": true,
+  "sourceUnchangedThroughGrid": true,
+  "qualification": "FAILED",
+  "counts": {
+    "EXECUTED": 223,
+    "PASSED": 222,
+    "REUSED": 0,
+    "SKIPPED": 0,
+    "FAILED": 1,
+    "UNKNOWN": 0,
+    "NOT_RUN": 0,
+    "ANALYZED": 0
+  },
+  "exit": 1,
+  "fullGridRuns": 1,
+  "failedFile": "tests/provider-wire/economics-optimization-off.ts",
+  "paidProviderCalls": 0,
+  "baselinePreserved": "e4581437fc5fc24e5cc5dd5d851cedf13b95057b"
+}

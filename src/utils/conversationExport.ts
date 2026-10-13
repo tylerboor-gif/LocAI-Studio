@@ -16,6 +16,7 @@
 // pretending it is there.
 
 export interface ExportMessage {
+  requestedModel?:string;effectiveModel?:string;servedModel?:string;responseProvider?:string;
   role: string;
   content: string;
   timestamp?: number;
@@ -33,13 +34,13 @@ export interface ExportMessage {
 }
 
 /** The exact fields the evidence-preserving JSON export promises to keep (roundtrip-tested). */
-export const EVIDENCE_FIELDS = ['role','content','timestamp','speaker','turnId','provider','model','toolEvents','workLog','usage','sourceReceipt','sourceRefs','participation','failure','deliveryWarning','producedFiles','elapsedMs'] as const;
+export const EVIDENCE_FIELDS = ['requestedModel','effectiveModel','servedModel','responseProvider','role','content','timestamp','speaker','turnId','provider','model','toolEvents','workLog','usage','sourceReceipt','sourceRefs','participation','failure','deliveryWarning','producedFiles','elapsedMs'] as const;
 
 /** One shared adapter from any persisted Project / Roundtable / Interact message to export evidence. */
 export function exportMessageFrom(m: Record<string, any>): ExportMessage {
   const pick = (k: string) => (m[k] === undefined ? {} : { [k]: m[k] });
   return {
-    role: m.role, content: m.content ?? '', ...(m.ts !== undefined ? { timestamp: m.ts } : pick('timestamp')),
+    role: m.role, content: m.content ?? '', ...pick('requestedModel'), ...pick('effectiveModel'), ...pick('servedModel'), ...pick('responseProvider'), ...(m.ts !== undefined ? { timestamp: m.ts } : pick('timestamp')),
     ...pick('speaker'), ...(m.turnId !== undefined ? pick('turnId') : m.id !== undefined ? { turnId: m.id } : {}), ...pick('provider'), ...pick('model'), ...pick('toolEvents'), ...pick('workLog'),
     ...(m.inputTokens !== undefined || m.outputTokens !== undefined || m.cost !== undefined || m.receipt !== undefined ? { usage: { inputTokens: m.inputTokens, outputTokens: m.outputTokens, cost: m.cost, receipt: m.receipt } } : {}),
     ...pick('sourceReceipt'), ...pick('sourceRefs'), ...pick('participation'), ...pick('failure'), ...pick('deliveryWarning'),

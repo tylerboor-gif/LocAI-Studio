@@ -1,0 +1,12 @@
+PASS v6832.c.batch_offer_generic_host — production-mount+wire-request @ BatchOffer → batchLifecycle.createBatch → ProviderBatchesPanel
+PASS v6832.c.batch_offer_refusals_and_decision_lab — production-mount @ BatchOffer eligibility from the shared lane matrix
+PASS v6832.c.batch_single_subsystem_static — source-static @ src/pages/DecisionLab.tsx imports; src/utils/batchLifecycle.ts
+PASS v6832.c.generative_batch_lanes_explicit — production-behavior @ executionEconomics.ECONOMIC_LANES (generative)
+
+v6.8.3.2 Gate C — shared Batch offer/status, Decision Lab entry, generative lanes explicit · $0: all production assertions passed. $0 — no provider, no network.
+
+── stderr ──
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
