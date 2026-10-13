@@ -1,0 +1,1452 @@
+{
+  "qualifiedCommit": "94815e9994ea1eb04b2b29730e02a56bacd049e9",
+  "originalFilesCopiedWithoutModification": 241,
+  "files": [
+    {
+      "archivedPath": ".write-probe",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/.write-probe",
+      "bytes": 216,
+      "sha256": "95088c9a3e59c2a2da8dfa16541d0e1a7b585b9b66320943a1df0501656d5b35"
+    },
+    {
+      "archivedPath": "checks/build.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-build.log",
+      "bytes": 9593,
+      "sha256": "a50b68de7845d5b9f681da82daba1673672b606c7867437fb21057e1df113d55"
+    },
+    {
+      "archivedPath": "checks/check-version.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-check-version.log",
+      "bytes": 99,
+      "sha256": "ed5c8c3ab7e74ea822876576ac5038eece9499b1795415c74b9ed17b04dc47a7"
+    },
+    {
+      "archivedPath": "checks/npm-ci.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-npm-ci.log",
+      "bytes": 26,
+      "sha256": "516b416b27024a88e4d7a30d5c435d60fb4b5c07feaea26ac647c9008c2e1dd6"
+    },
+    {
+      "archivedPath": "checks/typecheck.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-typecheck.log",
+      "bytes": 267,
+      "sha256": "45fdba569db88479646e429be46c308a6cea0b5e3168b401ccba2d100969e14e"
+    },
+    {
+      "archivedPath": "console.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9.console.log",
+      "bytes": 32933,
+      "sha256": "6bfa3bdd07dc23f6e5f438f5fbf54de034871021ef5b451e0ed439cf7d23712d"
+    },
+    {
+      "archivedPath": "done.json",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/done.json",
+      "bytes": 161,
+      "sha256": "bdbe04e44bd26fb0d8bac0ac8f9ad4c917ee497c2aa8965bcb3de92d1a977cab"
+    },
+    {
+      "archivedPath": "logs/tests-artifact-contracts-causal-repair-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-artifact-contracts-causal-repair-ts.log",
+      "bytes": 1178,
+      "sha256": "14a5461a042c487f605a1a7840badbbd7abf6bed4512e82f048cb9632c983d15"
+    },
+    {
+      "archivedPath": "logs/tests-artifact-contracts-deliverables-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-artifact-contracts-deliverables-ts.log",
+      "bytes": 977,
+      "sha256": "4cd044a949cd7d39fbccf300a922dcc04cf922d97dfd77742269ef284cae4567"
+    },
+    {
+      "archivedPath": "logs/tests-artifact-contracts-execution-binary-roundtrip-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-artifact-contracts-execution-binary-roundtrip-ts.log",
+      "bytes": 247,
+      "sha256": "4823f01d6f9f5558573ac3f4fed4718e68c07ae59e8f6d268bccfbc0bc6c605d"
+    },
+    {
+      "archivedPath": "logs/tests-artifact-contracts-owner-exception-eligibility-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-artifact-contracts-owner-exception-eligibility-tsx.log",
+      "bytes": 1447,
+      "sha256": "7be6e446abd580ebf7039c80cf70aefd4feeb8d7697ae344ab6efd9e1d198fc4"
+    },
+    {
+      "archivedPath": "logs/tests-artifact-contracts-owner-verification-exceptions-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-artifact-contracts-owner-verification-exceptions-ts.log",
+      "bytes": 1049,
+      "sha256": "79df159666f1f703fd73c2939744e784abc38c6b98234f21823f4a466e79178a"
+    },
+    {
+      "archivedPath": "logs/tests-artifact-contracts-repair-bookkeeping-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-artifact-contracts-repair-bookkeeping-ts.log",
+      "bytes": 656,
+      "sha256": "0602f538135f6c7575c6afbce36e86518184325dee4edb4c690e3d648f665d27"
+    },
+    {
+      "archivedPath": "logs/tests-artifact-contracts-stabilization-baseline-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-artifact-contracts-stabilization-baseline-ts.log",
+      "bytes": 483,
+      "sha256": "441a61378ea29eb51038e522fadf45eeee8c9a6760bff0dbc93474fd375470a7"
+    },
+    {
+      "archivedPath": "logs/tests-artifact-contracts-tablature-handoff-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-artifact-contracts-tablature-handoff-ts.log",
+      "bytes": 645,
+      "sha256": "c257ae18978f6cedd27d1857e385a808deaa632c3b50aed2216fa76e90d20aed"
+    },
+    {
+      "archivedPath": "logs/tests-artifact-contracts-tablature-obligations-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-artifact-contracts-tablature-obligations-ts.log",
+      "bytes": 415,
+      "sha256": "6daae0441b4319b6f1f732fdb7531f75805f433530b75815262b08c9a79b27a6"
+    },
+    {
+      "archivedPath": "logs/tests-artifact-contracts-v6821-canary-closeout-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-artifact-contracts-v6821-canary-closeout-ts.log",
+      "bytes": 682,
+      "sha256": "b7d0a3a9215c5c9904e3e6b013c58cab42cf793ae2941c9d3cdcfa2721b2fb69"
+    },
+    {
+      "archivedPath": "logs/tests-artifact-contracts-verification-evidence-compat-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-artifact-contracts-verification-evidence-compat-tsx.log",
+      "bytes": 585,
+      "sha256": "7522062d088a4449d7a15cb0b4ae65e50e94e0f1b317477bb5a6f091b15f0f12"
+    },
+    {
+      "archivedPath": "logs/tests-artifact-contracts-verification-truth-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-artifact-contracts-verification-truth-ts.log",
+      "bytes": 924,
+      "sha256": "2a1faf7c2ceeb913ef7b3652dc0aa3e9e270baf838b30d29a30ed92d302f9207"
+    },
+    {
+      "archivedPath": "logs/tests-artifact-runtime-acceptance-condition-wait-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-artifact-runtime-acceptance-condition-wait-ts.log",
+      "bytes": 231,
+      "sha256": "e2ec46cc0dd9d10aa26e6361c4eccd45eb27e45e8834d4ebb73203cbb204113e"
+    },
+    {
+      "archivedPath": "logs/tests-artifact-runtime-blind-acceptance-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-artifact-runtime-blind-acceptance-ts.log",
+      "bytes": 702,
+      "sha256": "1f3efa89030d8567ded0cf07dc308074f77ab79fc3a11aa396515d13ec25b922"
+    },
+    {
+      "archivedPath": "logs/tests-artifact-runtime-capability-substrate-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-artifact-runtime-capability-substrate-ts.log",
+      "bytes": 602,
+      "sha256": "af7a3c03be55764010f9c8c3cd1bee0e1dc96d8bc28ac9b52ca7378a6bfc3a7d"
+    },
+    {
+      "archivedPath": "logs/tests-artifact-runtime-package-export-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-artifact-runtime-package-export-ts.log",
+      "bytes": 234,
+      "sha256": "6093d052721fd6a84a0b21b69ace996fb78874a1e3f74256f947687e7199a9ff"
+    },
+    {
+      "archivedPath": "logs/tests-artifact-runtime-runtime-ii-host-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-artifact-runtime-runtime-ii-host-ts.log",
+      "bytes": 1294,
+      "sha256": "f81df674283d4ef525a99784e8074b919985cc975b02e786b2be70bc402c5cf1"
+    },
+    {
+      "archivedPath": "logs/tests-artifact-runtime-runtime-ii-live-wiring-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-artifact-runtime-runtime-ii-live-wiring-tsx.log",
+      "bytes": 2185,
+      "sha256": "7339bfe6012357af3d43ee589b6bb8066353405131cc8ed6beb9e043ebc70afb"
+    },
+    {
+      "archivedPath": "logs/tests-artifact-runtime-runtime-ii-reissue-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-artifact-runtime-runtime-ii-reissue-ts.log",
+      "bytes": 959,
+      "sha256": "90892dacfbd97431025d4436c31a6f4775da3895de3e0c90b3e96927686b2eb2"
+    },
+    {
+      "archivedPath": "logs/tests-artifact-runtime-viewer-stage-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-artifact-runtime-viewer-stage-tsx.log",
+      "bytes": 568,
+      "sha256": "5ea15134cfdee3d4f0d4ecc44786aa9dae967eff72100b2e5b4a8b18c05d5cc8"
+    },
+    {
+      "archivedPath": "logs/tests-artifact-runtime-website-preview-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-artifact-runtime-website-preview-tsx.log",
+      "bytes": 4386,
+      "sha256": "eac9154dab38d292b157770fcd414d303d92840a7bc4aee5fdabeafb89bb9458"
+    },
+    {
+      "archivedPath": "logs/tests-bench-integrity-amended-authoring-claims-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-bench-integrity-amended-authoring-claims-ts.log",
+      "bytes": 781,
+      "sha256": "752cd5620fa0bd3037317c83caa294dc25e7340443d11a1cb4423148fb818215"
+    },
+    {
+      "archivedPath": "logs/tests-bench-integrity-build-contract-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-bench-integrity-build-contract-ts.log",
+      "bytes": 522,
+      "sha256": "6cee4fd8e1042341cdd0bef6bb7f42319fb49ba1e384ea1082c520ccbfa66478"
+    },
+    {
+      "archivedPath": "logs/tests-bench-integrity-candidate-download-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-bench-integrity-candidate-download-tsx.log",
+      "bytes": 3283,
+      "sha256": "83e2ec8d8a1152768dc8ef14be0a8d873bf4dc5ac16ef14b2722ec0eff2e148b"
+    },
+    {
+      "archivedPath": "logs/tests-bench-integrity-evidence-integrity-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-bench-integrity-evidence-integrity-ts.log",
+      "bytes": 651,
+      "sha256": "b66f767a949b427b3aecc3c5459d0dc6256cc6eb4ed073e12c84585bc3fca97b"
+    },
+    {
+      "archivedPath": "logs/tests-bench-integrity-full-release-execution-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-bench-integrity-full-release-execution-ts.log",
+      "bytes": 575,
+      "sha256": "43dee3dc8b632c6063203f79be90d0d48f5a164eca4f91fcb6c2c1452de4553f"
+    },
+    {
+      "archivedPath": "logs/tests-bench-integrity-owner-plan-authority-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-bench-integrity-owner-plan-authority-ts.log",
+      "bytes": 935,
+      "sha256": "ec1f38fdb1dfce141db912890e7d6538e612bc605970bcdfacc8271ce0354da5"
+    },
+    {
+      "archivedPath": "logs/tests-bench-integrity-package-hygiene-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-bench-integrity-package-hygiene-ts.log",
+      "bytes": 459,
+      "sha256": "c3bc53953f5dbaa1f412dfff408056ad4b6018b2f020f7a532908ef3a586d7ca"
+    },
+    {
+      "archivedPath": "logs/tests-bench-integrity-permanent-suites-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-bench-integrity-permanent-suites-ts.log",
+      "bytes": 669,
+      "sha256": "297f56048859073041bdf67793a02d543d6d6b3afd855c8b2b5f3a4500e5765b"
+    },
+    {
+      "archivedPath": "logs/tests-bench-integrity-plan-intent-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-bench-integrity-plan-intent-ts.log",
+      "bytes": 249,
+      "sha256": "99cc859911e2c5ac7b75421905c15d63262ce187728f9d06097de393dbcc0729"
+    },
+    {
+      "archivedPath": "logs/tests-bench-integrity-qualification-efficiency-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-bench-integrity-qualification-efficiency-ts.log",
+      "bytes": 1984,
+      "sha256": "7a2e5bb7d22a0c42bcad64951d447c1727cc60221f2790926345422b860d44d8"
+    },
+    {
+      "archivedPath": "logs/tests-bench-integrity-reissue-flow-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-bench-integrity-reissue-flow-ts.log",
+      "bytes": 450,
+      "sha256": "595f261009ec3a647ef386a786488475c16b64c96668e26ddef9506f79fb270e"
+    },
+    {
+      "archivedPath": "logs/tests-bench-integrity-self-build-manifest-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-bench-integrity-self-build-manifest-tsx.log",
+      "bytes": 1106,
+      "sha256": "9285e2bb9d8e733b8b208e025e84d52a2907c43d99565c16458585a7cd3e730a"
+    },
+    {
+      "archivedPath": "logs/tests-bench-integrity-v681-claim-traceability-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-bench-integrity-v681-claim-traceability-ts.log",
+      "bytes": 396,
+      "sha256": "2a6d416718c4a7b4a640f75735f53f79204ce459c2fb6b17c3c060976dd15479"
+    },
+    {
+      "archivedPath": "logs/tests-bench-integrity-v6821-claim-traceability-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-bench-integrity-v6821-claim-traceability-ts.log",
+      "bytes": 390,
+      "sha256": "4c801f7b067b8ee66c429c4c13a88757aa50573adaf21173d2fd670a0a9ba11a"
+    },
+    {
+      "archivedPath": "logs/tests-benchmark-canaries-behold-svg-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-benchmark-canaries-behold-svg-ts.log",
+      "bytes": 750,
+      "sha256": "09e330365e4d8d991d756780190258334e2a84d12bc787760640702b9622e627"
+    },
+    {
+      "archivedPath": "logs/tests-benchmark-canaries-chess-owner-path-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-benchmark-canaries-chess-owner-path-ts.log",
+      "bytes": 467,
+      "sha256": "8f68c308d7500cd1306693918fad1621dea3b6916f58e308f8d24a6c72c12405"
+    },
+    {
+      "archivedPath": "logs/tests-benchmark-canaries-chess-vs-grok-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-benchmark-canaries-chess-vs-grok-ts.log",
+      "bytes": 1147,
+      "sha256": "7054f64461a45cc2f3785cb896d5b350a099ff001e32b2108519fedb4c1c9d93"
+    },
+    {
+      "archivedPath": "logs/tests-benchmark-canaries-runtime-verifier-truth-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-benchmark-canaries-runtime-verifier-truth-tsx.log",
+      "bytes": 2513,
+      "sha256": "62febb57a4230aca836777f84b8434ed342f63272431bbf952e076f7920a9304"
+    },
+    {
+      "archivedPath": "logs/tests-benchmark-canaries-tablature-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-benchmark-canaries-tablature-ts.log",
+      "bytes": 268,
+      "sha256": "5ecf0fcc62de0e363bd227b5f9b51478e69f433dc7a09e2817d46747f71ddc8e"
+    },
+    {
+      "archivedPath": "logs/tests-benchmark-canaries-website-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-benchmark-canaries-website-tsx.log",
+      "bytes": 281,
+      "sha256": "1abb89ab7d6b982964f3792bdf0b6f3c2f97735629fb21150e61b3c02ae3b0fa"
+    },
+    {
+      "archivedPath": "logs/tests-exact-models-frontier-contracts-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-exact-models-frontier-contracts-ts.log",
+      "bytes": 798,
+      "sha256": "cd2b19d80e1b8a5cd7ec877e3a8e65ba58b615b3f88bf130b88a4c8e6d073e1c"
+    },
+    {
+      "archivedPath": "logs/tests-exact-models-gemini-capability-authority-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-exact-models-gemini-capability-authority-tsx.log",
+      "bytes": 2443,
+      "sha256": "224a3f978614d18a8cf4d55607ba6d350b377bcebd5a1358b8c1a2b9a93f5783"
+    },
+    {
+      "archivedPath": "logs/tests-exact-models-gemini-profile-authority-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-exact-models-gemini-profile-authority-ts.log",
+      "bytes": 850,
+      "sha256": "4b1b0f12d46673f2cdc5da70248e50ae00b7ab50d38acce5f3f48b9f1c69f914"
+    },
+    {
+      "archivedPath": "logs/tests-exact-models-model-census-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-exact-models-model-census-ts.log",
+      "bytes": 1127,
+      "sha256": "d1e5b8c8bd6fd690de8aa09f6394e491a9385229423670da33b8ec94ad4b51a0"
+    },
+    {
+      "archivedPath": "logs/tests-exact-models-sonnet-5-5-contract-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-exact-models-sonnet-5-5-contract-ts.log",
+      "bytes": 1480,
+      "sha256": "e6fbccb95fdfb1c06c5efe7f0367ecb9589f7016392d686e4ef8ca2409fa69a0"
+    },
+    {
+      "archivedPath": "logs/tests-hub-execution-502-complete-job-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-hub-execution-502-complete-job-tsx.log",
+      "bytes": 1659,
+      "sha256": "c73b5a4defb02be06830045fadc3c9b61ed4eab2f53456587f0e1ef13443dc57"
+    },
+    {
+      "archivedPath": "logs/tests-hub-execution-composed-recovery-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-hub-execution-composed-recovery-tsx.log",
+      "bytes": 4038,
+      "sha256": "feb92448a0c35ac5b0d11a275c47cd1e4094f4f12f7f58bb9e6b1c2beda7bd20"
+    },
+    {
+      "archivedPath": "logs/tests-hub-execution-durable-ownership-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-hub-execution-durable-ownership-ts.log",
+      "bytes": 278,
+      "sha256": "06b8cc5439740db8d7280d28a67e4bfefd5a8611ad00355b8163923d19188a19"
+    },
+    {
+      "archivedPath": "logs/tests-hub-execution-gate-b-lifecycle-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-hub-execution-gate-b-lifecycle-tsx.log",
+      "bytes": 1053,
+      "sha256": "1d165870c66c8dc6b2732730ded90778a014cd4a19364d3a7cfbfcbe017234ea"
+    },
+    {
+      "archivedPath": "logs/tests-hub-execution-hosted-shell-export-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-hub-execution-hosted-shell-export-tsx.log",
+      "bytes": 937,
+      "sha256": "24a6b5cc28d390f53195f3c1be903eaf73b87dc07234109c8579d4e292039bd7"
+    },
+    {
+      "archivedPath": "logs/tests-hub-execution-job-level-live-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-hub-execution-job-level-live-tsx.log",
+      "bytes": 399,
+      "sha256": "b87b5c3584de90c77faed8db5e1eba75d6c3052a3ae59fe38ed091e6761de2d0"
+    },
+    {
+      "archivedPath": "logs/tests-hub-execution-output-coverage-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-hub-execution-output-coverage-tsx.log",
+      "bytes": 1079,
+      "sha256": "b08208becaba949ae9e98865b54d1ca49c6973a4655cddf0a1d6aec3861ada64"
+    },
+    {
+      "archivedPath": "logs/tests-hub-execution-owner-revision-reconciliation-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-hub-execution-owner-revision-reconciliation-tsx.log",
+      "bytes": 976,
+      "sha256": "caa0a9c81390037fddf1ebd4f5ef491cb34eb306d917621b40be1434627ac5e6"
+    },
+    {
+      "archivedPath": "logs/tests-hub-execution-parallel-attempts-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-hub-execution-parallel-attempts-tsx.log",
+      "bytes": 2720,
+      "sha256": "309b39cb816c5e60b708e47c46291e0a79ddf364b5c283f4d84dc03c8bfd3ae2"
+    },
+    {
+      "archivedPath": "logs/tests-hub-execution-recovery-bounds-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-hub-execution-recovery-bounds-ts.log",
+      "bytes": 568,
+      "sha256": "283e4226722cc2ad81c0ab9cff97a4faf136e65c271f35e476114087c3716da1"
+    },
+    {
+      "archivedPath": "logs/tests-hub-execution-retained-handoff-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-hub-execution-retained-handoff-tsx.log",
+      "bytes": 3364,
+      "sha256": "8c9bf062d58a99072b4cc8818f6217036242b0ae9795afcae8f95b5f44df6953"
+    },
+    {
+      "archivedPath": "logs/tests-hub-execution-structured-protocol-boundary-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-hub-execution-structured-protocol-boundary-tsx.log",
+      "bytes": 1994,
+      "sha256": "efbb11182595d74be734317897f27b07015d6606cefddc2d5b78c9e1675df197"
+    },
+    {
+      "archivedPath": "logs/tests-hub-execution-typed-estimates-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-hub-execution-typed-estimates-tsx.log",
+      "bytes": 720,
+      "sha256": "312be4c5f2cb1ecad748266e9d677eb56079323a8fe09598cce42932bcaf64e0"
+    },
+    {
+      "archivedPath": "logs/tests-hub-execution-v6821-contained-large-build-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-hub-execution-v6821-contained-large-build-ts.log",
+      "bytes": 1420,
+      "sha256": "e87561fa35dcde087705551ecd7620686c5a94e973aa5cf142162b397a7a4c82"
+    },
+    {
+      "archivedPath": "logs/tests-hub-execution-v6821-contained-profile-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-hub-execution-v6821-contained-profile-ts.log",
+      "bytes": 10087,
+      "sha256": "f0b9a21a1ab376d9a24296de62000de83a511831a48b6b84405599d6fe2257c9"
+    },
+    {
+      "archivedPath": "logs/tests-live-session-apple-bridge-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-live-session-apple-bridge-ts.log",
+      "bytes": 557,
+      "sha256": "71bc33ff1db76393ed1986b4122fdece92c2435f1157837bb389eb15a394304e"
+    },
+    {
+      "archivedPath": "logs/tests-live-session-grok-broker-taxonomy-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-live-session-grok-broker-taxonomy-ts.log",
+      "bytes": 656,
+      "sha256": "d24a1e540b96a1c3c063a4e3f1a3663ddcd28ec01d32e875cb17b7db3b73e8ed"
+    },
+    {
+      "archivedPath": "logs/tests-live-session-launcher-resilience-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-live-session-launcher-resilience-ts.log",
+      "bytes": 864,
+      "sha256": "2f59f087e3d5a639c5fe5c04937ddeeae8c58bbd3d22cc31aa4cf5c3078de57b"
+    },
+    {
+      "archivedPath": "logs/tests-live-session-laya-governor-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-live-session-laya-governor-ts.log",
+      "bytes": 1059,
+      "sha256": "71d6bc16ff3e76c4c4381e6f52684759e464251ecc6a7f7c5d5fff10e7cff1ac"
+    },
+    {
+      "archivedPath": "logs/tests-live-session-laya-result-truth-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-live-session-laya-result-truth-tsx.log",
+      "bytes": 838,
+      "sha256": "8a77e4f76848f8d5388f3a63263d5a21daaf31f4b3a5e3c272e5376aa835f1a7"
+    },
+    {
+      "archivedPath": "logs/tests-live-session-local-model-retirement-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-live-session-local-model-retirement-tsx.log",
+      "bytes": 832,
+      "sha256": "a0f67edc6354a33eb2516ab928342e2bcc027d9953ceb9f73f9a7a6a7552ab6f"
+    },
+    {
+      "archivedPath": "logs/tests-live-session-session-contract-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-live-session-session-contract-ts.log",
+      "bytes": 1026,
+      "sha256": "147532c6d658eb0101d2a77d866deafe54f989c3ca95337ffcf3cce40c79c468"
+    },
+    {
+      "archivedPath": "logs/tests-live-session-xai-realtime-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-live-session-xai-realtime-ts.log",
+      "bytes": 529,
+      "sha256": "e9ffc713bec58bd5faabd70c72a442b0cc7b8a01f8dbf8e839e5ccb40d3aefc8"
+    },
+    {
+      "archivedPath": "logs/tests-model-discovery-discovery-qualification-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-model-discovery-discovery-qualification-tsx.log",
+      "bytes": 2429,
+      "sha256": "c86ac279ff3312032db0d0e8c1402ea2f2488c1afd4550e9ced52cdd784e51cf"
+    },
+    {
+      "archivedPath": "logs/tests-model-discovery-lifecycle-registry-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-model-discovery-lifecycle-registry-tsx.log",
+      "bytes": 6644,
+      "sha256": "8d733aa53bef60f4c6f11156e3246ec503bb16d5d21a05cbf18d1cd839ecf829"
+    },
+    {
+      "archivedPath": "logs/tests-model-discovery-qualification-drafts-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-model-discovery-qualification-drafts-tsx.log",
+      "bytes": 1264,
+      "sha256": "3d494c4d0372b0d550c4c7e0dda8ac9f9d7332701ed255461890992ac6525bfb"
+    },
+    {
+      "archivedPath": "logs/tests-model-discovery-supported-catalog-reconciliation-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-model-discovery-supported-catalog-reconciliation-ts.log",
+      "bytes": 231,
+      "sha256": "ae3b4e4b2123cf8e0cf77ab706e51c9a13a9310843fc492a478461fc1af6bbc6"
+    },
+    {
+      "archivedPath": "logs/tests-model-discovery-v67-discovery-truth-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-model-discovery-v67-discovery-truth-tsx.log",
+      "bytes": 2022,
+      "sha256": "b4d504a247f1f5d4457fdf9830fb59f4adf405307b9a638ef16d28d3e7c77a58"
+    },
+    {
+      "archivedPath": "logs/tests-mounted-ui-about-locai-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-mounted-ui-about-locai-tsx.log",
+      "bytes": 1014,
+      "sha256": "3a89014ca475ea2b3829ba05a052e58cf634144e18654dc59c05dd2c7532bf03"
+    },
+    {
+      "archivedPath": "logs/tests-mounted-ui-app-root-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-mounted-ui-app-root-tsx.log",
+      "bytes": 28373,
+      "sha256": "e4fc7e9a9e98239bd67fbd23fcfbc69bc80a1145f9062f5ba7627539a98f1e6d"
+    },
+    {
+      "archivedPath": "logs/tests-mounted-ui-batch-offer-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-mounted-ui-batch-offer-tsx.log",
+      "bytes": 1043,
+      "sha256": "42c96b02d89b7f9e1e21165a599d644d8a3d9f2c3e8f40d5a405e39b10b3b558"
+    },
+    {
+      "archivedPath": "logs/tests-mounted-ui-code-setup-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-mounted-ui-code-setup-tsx.log",
+      "bytes": 644,
+      "sha256": "ffd2fb864884d8f11f2c90cf7ca8a79604dbc823ba0a82785effeff2aec1b2c8"
+    },
+    {
+      "archivedPath": "logs/tests-mounted-ui-cohesion-polish-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-mounted-ui-cohesion-polish-tsx.log",
+      "bytes": 1892,
+      "sha256": "77387f53621bee8c62634340971ac0c9fe582f1398a1731be32f3923aff38c87"
+    },
+    {
+      "archivedPath": "logs/tests-mounted-ui-conversation-navigation-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-mounted-ui-conversation-navigation-tsx.log",
+      "bytes": 838,
+      "sha256": "bffc587b13f3f4b857f72993843c56e031060a652558990e98c33398a67a8e94"
+    },
+    {
+      "archivedPath": "logs/tests-mounted-ui-decision-lab-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-mounted-ui-decision-lab-tsx.log",
+      "bytes": 1048,
+      "sha256": "ef1e9b3401ce157eb84d7c6743e583607d6f849099b0d65dd1576ab0b83f41af"
+    },
+    {
+      "archivedPath": "logs/tests-mounted-ui-dependency-readiness-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-mounted-ui-dependency-readiness-tsx.log",
+      "bytes": 602,
+      "sha256": "be51587ff0e586044b2a9162d2fb02ff3b72a12d456aeef7e4b8469a34a937ec"
+    },
+    {
+      "archivedPath": "logs/tests-mounted-ui-draft-header-pill-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-mounted-ui-draft-header-pill-tsx.log",
+      "bytes": 1885,
+      "sha256": "d77c0ab8bc8cdd2dc10c1c4fd7933bfe039f544bd07f511a7e1496174d262a07"
+    },
+    {
+      "archivedPath": "logs/tests-mounted-ui-economics-readouts-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-mounted-ui-economics-readouts-tsx.log",
+      "bytes": 1733,
+      "sha256": "c2ccd0ec11e2fc4da6d7e7cefe16a2780f2b6b29813a5c0cfc30607f72e2263e"
+    },
+    {
+      "archivedPath": "logs/tests-mounted-ui-gallery-radial-preview-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-mounted-ui-gallery-radial-preview-tsx.log",
+      "bytes": 782,
+      "sha256": "fd15b5eb8a94d9c4c1a0fff826d78773bf36226cf25d860ca9d67d340f752cf4"
+    },
+    {
+      "archivedPath": "logs/tests-mounted-ui-global-ledger-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-mounted-ui-global-ledger-tsx.log",
+      "bytes": 1347,
+      "sha256": "e5f474e9d7e37a684632339d0e315c8e728e29fd4624dcf74a07645f1d174f70"
+    },
+    {
+      "archivedPath": "logs/tests-mounted-ui-hub-batch-work-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-mounted-ui-hub-batch-work-tsx.log",
+      "bytes": 1494,
+      "sha256": "afa72f977d895ff0851f4be4df14c098208467d32aa4ee5bc63f24f005e47a96"
+    },
+    {
+      "archivedPath": "logs/tests-mounted-ui-hub-product-truth-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-mounted-ui-hub-product-truth-tsx.log",
+      "bytes": 37984,
+      "sha256": "e58be541299e9f4bc4c2c79040b7d9a5df339b8a78d54169d7fec42d8ca9c5ce"
+    },
+    {
+      "archivedPath": "logs/tests-mounted-ui-hub-toolbar-consolidation-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-mounted-ui-hub-toolbar-consolidation-tsx.log",
+      "bytes": 4549,
+      "sha256": "7ee1943fcacf51b325ee0092995adfb7e9d96546b7a875ddfda4e048a0945e1f"
+    },
+    {
+      "archivedPath": "logs/tests-mounted-ui-ledger-containment-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-mounted-ui-ledger-containment-tsx.log",
+      "bytes": 1359,
+      "sha256": "1f70ed6925e6748d69cd26be115987692e9b475eaf7b7a7e705367ccc6829ce7"
+    },
+    {
+      "archivedPath": "logs/tests-mounted-ui-ledger-visuals-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-mounted-ui-ledger-visuals-tsx.log",
+      "bytes": 6330,
+      "sha256": "5692c0d45a2365892d96f81ff06005b7d75f4ed39fdeb7a5d84fd051e52de91d"
+    },
+    {
+      "archivedPath": "logs/tests-mounted-ui-mission-control-composition-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-mounted-ui-mission-control-composition-tsx.log",
+      "bytes": 35360,
+      "sha256": "a865fdd2cd8c2518df2f0dd7a2ba14cd6c2f5857675fd38bdb9cbfb2baffd72c"
+    },
+    {
+      "archivedPath": "logs/tests-mounted-ui-mission-control-polish-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-mounted-ui-mission-control-polish-tsx.log",
+      "bytes": 40810,
+      "sha256": "3c7e6671f9dc09a1ddc6bac1f8bad4e4b64918af776182cd3eddfbd971067807"
+    },
+    {
+      "archivedPath": "logs/tests-mounted-ui-mission-crew-waveform-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-mounted-ui-mission-crew-waveform-tsx.log",
+      "bytes": 2835,
+      "sha256": "58e9c2b836b952a4f0bab3b2ba498286da1d297f4d5dea2b68dae526c67b9116"
+    },
+    {
+      "archivedPath": "logs/tests-mounted-ui-product-truth-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-mounted-ui-product-truth-tsx.log",
+      "bytes": 3103,
+      "sha256": "8985bb39d905dcbfd7f832fbeb35695086bb333029ea52cf2084efcca4b9245c"
+    },
+    {
+      "archivedPath": "logs/tests-mounted-ui-provider-store-popover-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-mounted-ui-provider-store-popover-tsx.log",
+      "bytes": 290,
+      "sha256": "204416e57119940276b8521bad4d855bbb307537f2743bb7cee70824eeda307e"
+    },
+    {
+      "archivedPath": "logs/tests-mounted-ui-radial-slot-closure-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-mounted-ui-radial-slot-closure-tsx.log",
+      "bytes": 455,
+      "sha256": "31b1ae7be7d9e6f7b32d25f9ac5440a3657bc177bf342a8a1f2c5b9949af86c7"
+    },
+    {
+      "archivedPath": "logs/tests-mounted-ui-radial-wheel-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-mounted-ui-radial-wheel-tsx.log",
+      "bytes": 896,
+      "sha256": "c20e4a9e9b4914bb148a4e5564ebaa488a17b4d3311e2571405f0d4f8e10ef66"
+    },
+    {
+      "archivedPath": "logs/tests-mounted-ui-roundtable-notes-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-mounted-ui-roundtable-notes-tsx.log",
+      "bytes": 328,
+      "sha256": "82a79850949273039d8a6df7adbf49b61289e74eb3385be902d873f951ce40f5"
+    },
+    {
+      "archivedPath": "logs/tests-mounted-ui-roundtable-presentation-scope-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-mounted-ui-roundtable-presentation-scope-tsx.log",
+      "bytes": 1371,
+      "sha256": "f60270f7e71c683f05a8875adbae8b0934d82d0b1847721c58f830971a8be310"
+    },
+    {
+      "archivedPath": "logs/tests-mounted-ui-stabilization-controls-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-mounted-ui-stabilization-controls-tsx.log",
+      "bytes": 1077,
+      "sha256": "819de2510ca11f6047185969ee1cca80a88c259f321c670e3b4d7a0ca3a08cc7"
+    },
+    {
+      "archivedPath": "logs/tests-mounted-ui-tai-companion-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-mounted-ui-tai-companion-tsx.log",
+      "bytes": 2110,
+      "sha256": "cf5be95929545eef1ba3750560d01c9cd72b722cb51da10dfb6e30f734306330"
+    },
+    {
+      "archivedPath": "logs/tests-mounted-ui-tai-composer-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-mounted-ui-tai-composer-tsx.log",
+      "bytes": 1359,
+      "sha256": "c66a62f5af38e9effc03be4da367771024b025d655920c09b23f5d267784c52d"
+    },
+    {
+      "archivedPath": "logs/tests-mounted-ui-tai-rail-legibility-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-mounted-ui-tai-rail-legibility-tsx.log",
+      "bytes": 489,
+      "sha256": "15d8810066e2a8f951aa3e004b2b6364af9266888a498e838134bb1985f6a88b"
+    },
+    {
+      "archivedPath": "logs/tests-mounted-ui-taui-stage-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-mounted-ui-taui-stage-tsx.log",
+      "bytes": 825,
+      "sha256": "d7d9711b007e9a00089b4b17a514339dea5535d35f784d3ebe345c677687d1cc"
+    },
+    {
+      "archivedPath": "logs/tests-mounted-ui-test-lab-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-mounted-ui-test-lab-tsx.log",
+      "bytes": 2409,
+      "sha256": "62dc50e5017cd946e53b755199da1fea423013709d4580bc4c8bc4fc04042a03"
+    },
+    {
+      "archivedPath": "logs/tests-mounted-ui-v6821-guided-draft-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-mounted-ui-v6821-guided-draft-tsx.log",
+      "bytes": 1231,
+      "sha256": "a591f2533690fa9b52e9611514f54b28faeb89c473591a41d5c10d6658cbad62"
+    },
+    {
+      "archivedPath": "logs/tests-mounted-ui-v6821-preview-quality-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-mounted-ui-v6821-preview-quality-tsx.log",
+      "bytes": 736,
+      "sha256": "5fb2a6a0bc83783a25405a70bc9a576b579eafaefdbecca7e418a7c0ebd6e158"
+    },
+    {
+      "archivedPath": "logs/tests-mounted-ui-v6821-roundtable-conversation-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-mounted-ui-v6821-roundtable-conversation-tsx.log",
+      "bytes": 3242,
+      "sha256": "28c3a0ab8e03b95705d4db7e761729545f1fa6736fbafe031886f8f02e720cd3"
+    },
+    {
+      "archivedPath": "logs/tests-mounted-ui-v6821-roundtable-kimi-web-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-mounted-ui-v6821-roundtable-kimi-web-tsx.log",
+      "bytes": 5268,
+      "sha256": "dca1322fb89b149fb4f38b1614c6a4e968c49d44a8b4866034812497f35cc3c3"
+    },
+    {
+      "archivedPath": "logs/tests-mounted-ui-v6821-spending-posture-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-mounted-ui-v6821-spending-posture-tsx.log",
+      "bytes": 334,
+      "sha256": "73d1e3e303e42729f3c9783ad7d82f1467f215e1b7ebda11e0ea63df99e1d55c"
+    },
+    {
+      "archivedPath": "logs/tests-mounted-ui-v6822-roundtable-continuity-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-mounted-ui-v6822-roundtable-continuity-tsx.log",
+      "bytes": 6340,
+      "sha256": "63857e7f16586816d33960259f724a9ec301b4373c8317f716ba37a1db097eb8"
+    },
+    {
+      "archivedPath": "logs/tests-mounted-ui-v6822-spend-controls-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-mounted-ui-v6822-spend-controls-tsx.log",
+      "bytes": 591,
+      "sha256": "5bd46d44865649960ab75ccc155560decbb0955d193c29536779bdd26de51f19"
+    },
+    {
+      "archivedPath": "logs/tests-mounted-ui-v6831-controls-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-mounted-ui-v6831-controls-tsx.log",
+      "bytes": 438,
+      "sha256": "2566c98e0a3ef1da48b20f2f61c251d162e53325109764c20de0e93530b5e65e"
+    },
+    {
+      "archivedPath": "logs/tests-mounted-ui-workspace-recovery-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-mounted-ui-workspace-recovery-tsx.log",
+      "bytes": 2430,
+      "sha256": "5ff1cb6eb67c2a5eb72c43255f5001c7a228c8f7bfe2715f9d1215f8f47bf518"
+    },
+    {
+      "archivedPath": "logs/tests-planner-routing-benchmark-isolation-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-planner-routing-benchmark-isolation-ts.log",
+      "bytes": 1183,
+      "sha256": "ee0356d0acd5adc7fc857633edfb397de9b3b3575750f4060e3840d437fff61d"
+    },
+    {
+      "archivedPath": "logs/tests-planner-routing-capability-validation-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-planner-routing-capability-validation-ts.log",
+      "bytes": 738,
+      "sha256": "183b60ee937b2406b896436d80328c7ed5ad4b5758cf54d0854e66fbce69f0e5"
+    },
+    {
+      "archivedPath": "logs/tests-planner-routing-corrective-lifecycle-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-planner-routing-corrective-lifecycle-ts.log",
+      "bytes": 304,
+      "sha256": "a36daf0eb40571fcdd7b792169fb3d7600de170707fc7f284225d10a0ad7d7cf"
+    },
+    {
+      "archivedPath": "logs/tests-planner-routing-decisioning-provenance-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-planner-routing-decisioning-provenance-tsx.log",
+      "bytes": 2193,
+      "sha256": "6316463d4a22350222fad4e775567631d74dc208121dcddb157ce92236923c42"
+    },
+    {
+      "archivedPath": "logs/tests-planner-routing-decisioning-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-planner-routing-decisioning-ts.log",
+      "bytes": 829,
+      "sha256": "bafdeb107ee247ce7e7342e48892035c21c147474a0637d759f02653b9968971"
+    },
+    {
+      "archivedPath": "logs/tests-planner-routing-native-json-and-recovery-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-planner-routing-native-json-and-recovery-ts.log",
+      "bytes": 587,
+      "sha256": "5675fcf9d103cf2f6eda6a2a21ab747a00e45e8f38d36b85c54abef26575aa18"
+    },
+    {
+      "archivedPath": "logs/tests-planner-routing-tool-recommendations-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-planner-routing-tool-recommendations-ts.log",
+      "bytes": 302,
+      "sha256": "87ccfce18bfab3d10e30f7083c3845c95bcbf2926b97caa2cc131541a9d216ad"
+    },
+    {
+      "archivedPath": "logs/tests-pricing-canonical-registry-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-pricing-canonical-registry-ts.log",
+      "bytes": 1919,
+      "sha256": "c16be5eac4c47ed0eeb3df5b7ff642281e66b95bbb1eda5709c342978152528e"
+    },
+    {
+      "archivedPath": "logs/tests-pricing-frontier-pricing-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-pricing-frontier-pricing-ts.log",
+      "bytes": 488,
+      "sha256": "ad412e7f69d952342cd6e837f89b9913dbd1a35a155dd67fc86417e6d4ba19cc"
+    },
+    {
+      "archivedPath": "logs/tests-pricing-gemini-pricing-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-pricing-gemini-pricing-tsx.log",
+      "bytes": 2381,
+      "sha256": "eb6bd5a5c7b3d6eda69723ce2c491a35db3debd2775a9fc0eab61696c54b9fe7"
+    },
+    {
+      "archivedPath": "logs/tests-pricing-published-exact-667-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-pricing-published-exact-667-ts.log",
+      "bytes": 358,
+      "sha256": "8d8463f28b6322f37eeee9785cbcfff26b2ced4855571a527d6b1dcc45fd5481"
+    },
+    {
+      "archivedPath": "logs/tests-pricing-published-pricing-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-pricing-published-pricing-tsx.log",
+      "bytes": 2708,
+      "sha256": "1a686f14508bc749a811a80235ef0d221af12c90d68de391608c75f0309d5379"
+    },
+    {
+      "archivedPath": "logs/tests-pricing-service-prices-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-pricing-service-prices-ts.log",
+      "bytes": 314,
+      "sha256": "4d14195ca692befa9faac690cf93674706564e4e0e9497e0525f7331951b3224"
+    },
+    {
+      "archivedPath": "logs/tests-provider-wire-account-balances-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-provider-wire-account-balances-tsx.log",
+      "bytes": 5763,
+      "sha256": "18f3d826881bf9154b0add3a0fc572dad25b1626c37a1812706d5dcafcf4f171"
+    },
+    {
+      "archivedPath": "logs/tests-provider-wire-alibaba-request-contracts-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-provider-wire-alibaba-request-contracts-tsx.log",
+      "bytes": 3138,
+      "sha256": "a5fc2c87dc9214bbd834e83dd99e837e36f0ffa336c0de0b0ea2886af4d0fe1e"
+    },
+    {
+      "archivedPath": "logs/tests-provider-wire-anthropic-cache-wire-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-provider-wire-anthropic-cache-wire-ts.log",
+      "bytes": 956,
+      "sha256": "88b0d4d4812787537d4df8da06484662ab32fc1faf2fac15e8ac7a478fec11f7"
+    },
+    {
+      "archivedPath": "logs/tests-provider-wire-batch-lifecycle-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-provider-wire-batch-lifecycle-ts.log",
+      "bytes": 957,
+      "sha256": "cb2cf42cf09926981be2d95d2abb817620bfd055312146448478e79e9cad1d0e"
+    },
+    {
+      "archivedPath": "logs/tests-provider-wire-billing-allowance-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-provider-wire-billing-allowance-ts.log",
+      "bytes": 729,
+      "sha256": "1d3e165038d41a0ea057edd2983b60d48b91b17bd4230689c77e868bbff010fe"
+    },
+    {
+      "archivedPath": "logs/tests-provider-wire-blind-acceptance-hub-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-provider-wire-blind-acceptance-hub-ts.log",
+      "bytes": 804,
+      "sha256": "41d32b2d5f58af8c0a88100188a33c1880a03333ed54d591fc6920ab7c164ad5"
+    },
+    {
+      "archivedPath": "logs/tests-provider-wire-cache-production-paths-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-provider-wire-cache-production-paths-ts.log",
+      "bytes": 617,
+      "sha256": "0ba83613e3f2664606d032ab341da7c8305877031f2493ea11631ee39969c655"
+    },
+    {
+      "archivedPath": "logs/tests-provider-wire-canonical-cost-authority-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-provider-wire-canonical-cost-authority-ts.log",
+      "bytes": 277,
+      "sha256": "507c6a45f27fb3235d85e8e6788a32c8c93a853e6a472bcf24b4af3fb145b7a2"
+    },
+    {
+      "archivedPath": "logs/tests-provider-wire-contained-source-acceptance-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-provider-wire-contained-source-acceptance-ts.log",
+      "bytes": 1193,
+      "sha256": "4d3a83630398fe8663caa0bb442a34028fb1efee0e35338651f87c3a213fa206"
+    },
+    {
+      "archivedPath": "logs/tests-provider-wire-current-native-tools-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-provider-wire-current-native-tools-ts.log",
+      "bytes": 701,
+      "sha256": "db5c3dd62b4e91bc7f216fba0756ab1790db8fe6420e3233a9e2c455dd1a88bd"
+    },
+    {
+      "archivedPath": "logs/tests-provider-wire-deepseek-control-normalization-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-provider-wire-deepseek-control-normalization-ts.log",
+      "bytes": 498,
+      "sha256": "501120537dd04c4bf388e2bf4851bac5f163ac9e63f659191e6c9e883519ce6a"
+    },
+    {
+      "archivedPath": "logs/tests-provider-wire-durable-hub-economics-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-provider-wire-durable-hub-economics-ts.log",
+      "bytes": 663,
+      "sha256": "66256652506cdc8d458754823b841ddefc5006ff9d30f4ef2cf511058167dfd3"
+    },
+    {
+      "archivedPath": "logs/tests-provider-wire-economics-optimization-off-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-provider-wire-economics-optimization-off-ts.log",
+      "bytes": 1193,
+      "sha256": "a1dd28a14deb3ffa13a5b218d39804534158ec34662d4bb789b9d98c83d8d80a"
+    },
+    {
+      "archivedPath": "logs/tests-provider-wire-execution-cost-composition-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-provider-wire-execution-cost-composition-ts.log",
+      "bytes": 648,
+      "sha256": "40e1e7738f829002c19e433f91664ac2adf288b949ee8843fdbbee45e1aa7f84"
+    },
+    {
+      "archivedPath": "logs/tests-provider-wire-execution-delivery-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-provider-wire-execution-delivery-ts.log",
+      "bytes": 430,
+      "sha256": "746113427ac0af8f9dbfda3046c04bc12a15fff1b92529cbe97d481383266bbd"
+    },
+    {
+      "archivedPath": "logs/tests-provider-wire-execution-environments-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-provider-wire-execution-environments-ts.log",
+      "bytes": 1740,
+      "sha256": "d28310fb2a861c10ddf48c97c5936e8b0fde3b8528bf3e8c449c4903ba87bc42"
+    },
+    {
+      "archivedPath": "logs/tests-provider-wire-execution-recovery-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-provider-wire-execution-recovery-tsx.log",
+      "bytes": 3189,
+      "sha256": "4d7cebd416931c381fb1ace6e42ba46f4c0269029f919a5a12060dd72228ea6a"
+    },
+    {
+      "archivedPath": "logs/tests-provider-wire-gemini-estimate-budget-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-provider-wire-gemini-estimate-budget-ts.log",
+      "bytes": 840,
+      "sha256": "98eced74bcd9368bc82646b5a7d6595f0845465b280d5d5a6f793a5008f0fe86"
+    },
+    {
+      "archivedPath": "logs/tests-provider-wire-gemini-interactions-engine-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-provider-wire-gemini-interactions-engine-ts.log",
+      "bytes": 4422,
+      "sha256": "f958a6f6ded06ed51a7104e36b8e0800e9c68c67000173269483b472cbde550d"
+    },
+    {
+      "archivedPath": "logs/tests-provider-wire-gemini-planning-json-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-provider-wire-gemini-planning-json-ts.log",
+      "bytes": 628,
+      "sha256": "92e394f29e29bf992603ddaa7d5d1a2e25549deb93945de4b3dfc3aded979a74"
+    },
+    {
+      "archivedPath": "logs/tests-provider-wire-gemini-transport-resolver-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-provider-wire-gemini-transport-resolver-ts.log",
+      "bytes": 3176,
+      "sha256": "618559924e34063817ac8bcd9eec2cdc30af17bc14e8dfe864f83a676db9e78c"
+    },
+    {
+      "archivedPath": "logs/tests-provider-wire-governor-decisions-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-provider-wire-governor-decisions-ts.log",
+      "bytes": 916,
+      "sha256": "2d9e27445bc4c856578f926609a07c2c41232cadd446eb1d21a266ff6a2220da"
+    },
+    {
+      "archivedPath": "logs/tests-provider-wire-hub-adapter-recovery-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-provider-wire-hub-adapter-recovery-ts.log",
+      "bytes": 355,
+      "sha256": "7923c5b6b1d63a3585f3ae0d266757f4abea4036634a1917125ac6aeceddba64"
+    },
+    {
+      "archivedPath": "logs/tests-provider-wire-hub-spend-authority-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-provider-wire-hub-spend-authority-tsx.log",
+      "bytes": 1356,
+      "sha256": "66dd92baaaa61c08ec127e0320993067a6d4731b18805f819998716d3858e270"
+    },
+    {
+      "archivedPath": "logs/tests-provider-wire-hub-spend-truth-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-provider-wire-hub-spend-truth-tsx.log",
+      "bytes": 1267,
+      "sha256": "2a442644384effc40ddc75c1e2e707a8c26239856697b71d553d2589291cefe5"
+    },
+    {
+      "archivedPath": "logs/tests-provider-wire-interrupted-hub-economics-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-provider-wire-interrupted-hub-economics-ts.log",
+      "bytes": 599,
+      "sha256": "655832bd62a21b91f3f49bb3a549e4c3e500e3f142cad11f1e56153f81975cb4"
+    },
+    {
+      "archivedPath": "logs/tests-provider-wire-kimi-native-search-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-provider-wire-kimi-native-search-ts.log",
+      "bytes": 428,
+      "sha256": "f9479b94595f3115962d49335a98a75485741cb8f278163554c9bacad6d69de9"
+    },
+    {
+      "archivedPath": "logs/tests-provider-wire-managed-provisioning-recovery-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-provider-wire-managed-provisioning-recovery-ts.log",
+      "bytes": 1866,
+      "sha256": "8c60fa5bbf318888742b975917ad061f4873f779bcc352180cbd1e01a394813a"
+    },
+    {
+      "archivedPath": "logs/tests-provider-wire-moonshot-standalone-tools-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-provider-wire-moonshot-standalone-tools-ts.log",
+      "bytes": 1912,
+      "sha256": "260d5e574481908968ff4fb7fdfeb0926201277a96d0292c204dba6638e9560e"
+    },
+    {
+      "archivedPath": "logs/tests-provider-wire-openai-settlement-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-provider-wire-openai-settlement-ts.log",
+      "bytes": 915,
+      "sha256": "3bc1be37315c6504114b2785c70e8a55d9ce94d6a17efdfffd48bcaeef9b9c1a"
+    },
+    {
+      "archivedPath": "logs/tests-provider-wire-opus-fast-mode-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-provider-wire-opus-fast-mode-ts.log",
+      "bytes": 602,
+      "sha256": "b1f48492e0338d83b7969b887c3b6b6fd6b70ee68724b1e6c27c6c99587f4285"
+    },
+    {
+      "archivedPath": "logs/tests-provider-wire-role-params-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-provider-wire-role-params-tsx.log",
+      "bytes": 1369,
+      "sha256": "27c38e9be8669170f1de4b1a6341401d8b32ade8b7644977ec766ad342bf2703"
+    },
+    {
+      "archivedPath": "logs/tests-provider-wire-runtime-ii-network-edge-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-provider-wire-runtime-ii-network-edge-tsx.log",
+      "bytes": 6811,
+      "sha256": "3f2e6dadbf279eb877e88b788770f6f7bf8f507052f380fc844f7fd4e2a936af"
+    },
+    {
+      "archivedPath": "logs/tests-provider-wire-shared-spend-admission-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-provider-wire-shared-spend-admission-tsx.log",
+      "bytes": 5877,
+      "sha256": "530ffbc0fbbf89dcf0e4e4f27efeb3c4c40394a3c40e049a652afbecfe59c5fb"
+    },
+    {
+      "archivedPath": "logs/tests-provider-wire-task-scoped-execution-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-provider-wire-task-scoped-execution-tsx.log",
+      "bytes": 343,
+      "sha256": "4c58e47f595dbdd2774f11f1f713355fe5b93a6f4d777a8ef1ed3ef638b95989"
+    },
+    {
+      "archivedPath": "logs/tests-provider-wire-v682-pricing-economics-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-provider-wire-v682-pricing-economics-tsx.log",
+      "bytes": 2114,
+      "sha256": "41f9422830793e88d06a11d5704f2dd5cfa0607470d389382143d505688bc03b"
+    },
+    {
+      "archivedPath": "logs/tests-provider-wire-v6821-authority-lifecycle-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-provider-wire-v6821-authority-lifecycle-tsx.log",
+      "bytes": 1419,
+      "sha256": "9b33c27a624ec707564ef8330efcedcc88e3414206f0754a2af38dfed975f013"
+    },
+    {
+      "archivedPath": "logs/tests-provider-wire-v6821-canary-lifecycle-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-provider-wire-v6821-canary-lifecycle-tsx.log",
+      "bytes": 601,
+      "sha256": "5bf21ef082b3d0cb5f94751810bb016cbae8f936f1eee4554221f7606e8aa3fa"
+    },
+    {
+      "archivedPath": "logs/tests-provider-wire-v6821-execution-provenance-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-provider-wire-v6821-execution-provenance-ts.log",
+      "bytes": 840,
+      "sha256": "375c6404a75f500fd8e8fd93ded710731d98275b33e3751816a50ad69c9d89e1"
+    },
+    {
+      "archivedPath": "logs/tests-provider-wire-v6821-full-send-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-provider-wire-v6821-full-send-tsx.log",
+      "bytes": 484,
+      "sha256": "1940e427497919177733731f67179d7977e0ddbdfd44f840f4b6a34164f1d087"
+    },
+    {
+      "archivedPath": "logs/tests-provider-wire-v6821-workflow-rehearsals-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-provider-wire-v6821-workflow-rehearsals-ts.log",
+      "bytes": 734,
+      "sha256": "32f030e82c7ba98a9b88fbd6a7399052940589553562faee73bb1e789c4c004e"
+    },
+    {
+      "archivedPath": "logs/tests-provider-wire-v6821c2-retry-vs-continuation-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-provider-wire-v6821c2-retry-vs-continuation-ts.log",
+      "bytes": 306,
+      "sha256": "d26bb6b6cabf4eb1ed047de8edb2b4319667a03a98ff04bccdf8e8626ac45e9d"
+    },
+    {
+      "archivedPath": "logs/tests-provider-wire-v6822-spend-posture-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-provider-wire-v6822-spend-posture-ts.log",
+      "bytes": 627,
+      "sha256": "321f423dd4fb11deb07c7ab8a32f1cc5e1e8b9b46885296226bed6b7fe48fa39"
+    },
+    {
+      "archivedPath": "logs/tests-provider-wire-xai-discovery-auth-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-provider-wire-xai-discovery-auth-ts.log",
+      "bytes": 308,
+      "sha256": "fff24ff740c0bbf0d74c3d14b55e69dc9fd4d6810dec293bcbf7bf4f2fdb34d8"
+    },
+    {
+      "archivedPath": "logs/tests-recovery-review-clear-draft-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-recovery-review-clear-draft-tsx.log",
+      "bytes": 979,
+      "sha256": "7320f9b7713e34a204f8a878c87f22694e2d66580cf41a28c94d06396e41806a"
+    },
+    {
+      "archivedPath": "logs/tests-recovery-review-closing-review-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-recovery-review-closing-review-ts.log",
+      "bytes": 816,
+      "sha256": "669edff3940279e8509cba81357964086545273d87517c794f8bd040a221d441"
+    },
+    {
+      "archivedPath": "logs/tests-recovery-review-cost-aware-failover-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-recovery-review-cost-aware-failover-ts.log",
+      "bytes": 1425,
+      "sha256": "40bb16a6b624bee3abbb025cf65eee9f068f5c2e83737519142cfeace45b2f68"
+    },
+    {
+      "archivedPath": "logs/tests-recovery-review-creative-closing-review-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-recovery-review-creative-closing-review-ts.log",
+      "bytes": 1078,
+      "sha256": "1733484fd9c7032331d0f39618040f3346383b52014c9c2bb75d6abe6f97d579"
+    },
+    {
+      "archivedPath": "logs/tests-recovery-review-discard-draft-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-recovery-review-discard-draft-tsx.log",
+      "bytes": 9189,
+      "sha256": "fea4cee366c490340a3efcaf48b19938e2ba4380f227dc171b7bd4d3fbd71628"
+    },
+    {
+      "archivedPath": "logs/tests-recovery-review-execution-seats-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-recovery-review-execution-seats-ts.log",
+      "bytes": 303,
+      "sha256": "0dca31ac3a27105e340909f91c0c9a432321130e83ddb7096097030689598c29"
+    },
+    {
+      "archivedPath": "logs/tests-recovery-review-owner-decision-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-recovery-review-owner-decision-tsx.log",
+      "bytes": 2233,
+      "sha256": "82e2765d4dc06f71370690efba24010affe9991b80c5af69a4b2b6c0874ab1d5"
+    },
+    {
+      "archivedPath": "logs/tests-recovery-review-return-to-plan-owner-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-recovery-review-return-to-plan-owner-ts.log",
+      "bytes": 236,
+      "sha256": "3b5cbdd05e9b5763cfdef3136fd409de2e62fbed961e48345eb8febb98076b58"
+    },
+    {
+      "archivedPath": "logs/tests-storage-integrity-governor-evidence-integrity-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-storage-integrity-governor-evidence-integrity-tsx.log",
+      "bytes": 1633,
+      "sha256": "cfaa08502b4bead6d01448ed15ba8d09643ecaee30679c66cb28754c8a395378"
+    },
+    {
+      "archivedPath": "logs/tests-storage-integrity-governor-evidence-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-storage-integrity-governor-evidence-ts.log",
+      "bytes": 498,
+      "sha256": "3e1bee32ededdacbb587ae0c99ce77867bca38040464db9a5f69fc2a41da7a36"
+    },
+    {
+      "archivedPath": "logs/tests-storage-integrity-memory-provenance-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-storage-integrity-memory-provenance-ts.log",
+      "bytes": 1783,
+      "sha256": "c43c56d83082625d4dd3a9575d57549ecc0009e7857932d2f08511b0c865c042"
+    },
+    {
+      "archivedPath": "logs/tests-storage-integrity-package-fingerprint-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-storage-integrity-package-fingerprint-ts.log",
+      "bytes": 543,
+      "sha256": "b0b80b7d42b30eb304f4b5838b6548ae49a07c531560c7e042c784f39286f69a"
+    },
+    {
+      "archivedPath": "logs/tests-storage-integrity-repository-intelligence-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-storage-integrity-repository-intelligence-ts.log",
+      "bytes": 936,
+      "sha256": "ea1d3b90afee7eaf29b45a030b59d0e56e0d82b8bed2d263e43a9136fd8895da"
+    },
+    {
+      "archivedPath": "logs/tests-storage-integrity-source-production-contract-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-storage-integrity-source-production-contract-ts.log",
+      "bytes": 299,
+      "sha256": "e9deb1e41e14df8b46dfd3fa916509a8a46b0d198e813f7e82a3509b9ec38567"
+    },
+    {
+      "archivedPath": "logs/tests-surface-parity-control-coherence-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-surface-parity-control-coherence-tsx.log",
+      "bytes": 974,
+      "sha256": "190b3aeb9c31889f4750a9539d7db6439f8fa5075a88d844c1512892bd8ca04a"
+    },
+    {
+      "archivedPath": "logs/tests-surface-parity-conversation-presentation-parity-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-surface-parity-conversation-presentation-parity-tsx.log",
+      "bytes": 2039,
+      "sha256": "205e2214f4a7e4c6f8aeecb2a8d1d98947bd560d9c0c33035fd37857736cdb67"
+    },
+    {
+      "archivedPath": "logs/tests-surface-parity-conversation-workspace-lifecycle-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-surface-parity-conversation-workspace-lifecycle-tsx.log",
+      "bytes": 4646,
+      "sha256": "c78f4389c816a43af3d754a68ae9c9895d400ce98d17aa8da8c352c8394bd2f5"
+    },
+    {
+      "archivedPath": "logs/tests-surface-parity-exact-contract-parity-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-surface-parity-exact-contract-parity-ts.log",
+      "bytes": 523,
+      "sha256": "f467d2d6f64aec5362e1b98229fb62809b0619470ee0129588e0f8aa0794d346"
+    },
+    {
+      "archivedPath": "logs/tests-surface-parity-gemini-creative-closure-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-surface-parity-gemini-creative-closure-tsx.log",
+      "bytes": 2255,
+      "sha256": "7abd0b0b008aba2af361d6a0432956b8c10c14a1bc8b63bba8029bf96a6eaf75"
+    },
+    {
+      "archivedPath": "logs/tests-surface-parity-gemini-creative-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-surface-parity-gemini-creative-tsx.log",
+      "bytes": 1229,
+      "sha256": "799dcc5cc7b40d2a6ef5cff57bd81da69cdb3bf1c981d86a10f5ddda24d33c22"
+    },
+    {
+      "archivedPath": "logs/tests-surface-parity-gemini-defaults-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-surface-parity-gemini-defaults-ts.log",
+      "bytes": 682,
+      "sha256": "97616706352f3fe6b03146f858bef3bdae72cec993cf9f38278a18aaa415df3a"
+    },
+    {
+      "archivedPath": "logs/tests-surface-parity-gemini-evidence-in-turn-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-surface-parity-gemini-evidence-in-turn-tsx.log",
+      "bytes": 967,
+      "sha256": "db30f4063aa270ab3da1c218664052f623d4b56e9d1c77f644ffaebf92e761e3"
+    },
+    {
+      "archivedPath": "logs/tests-surface-parity-gemini-image-ui-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-surface-parity-gemini-image-ui-tsx.log",
+      "bytes": 1051,
+      "sha256": "db5eb4e171ced92fd6170bc82e6ca1cf31038c9a32c28db833e3715be8dcad1a"
+    },
+    {
+      "archivedPath": "logs/tests-surface-parity-gemini-plan-closure-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-surface-parity-gemini-plan-closure-ts.log",
+      "bytes": 500,
+      "sha256": "24f070870eb6c351ae67aee9fce9fbc0ba375bbd6fc5f722cb91ede463f5f4be"
+    },
+    {
+      "archivedPath": "logs/tests-surface-parity-gemini-projects-roundtable-integration-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-surface-parity-gemini-projects-roundtable-integration-ts.log",
+      "bytes": 616,
+      "sha256": "3aeeeaef4aae7ca38073332613c64bfe6cddc2e67627732e01eae31312877588"
+    },
+    {
+      "archivedPath": "logs/tests-surface-parity-gemini-search-widget-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-surface-parity-gemini-search-widget-tsx.log",
+      "bytes": 1194,
+      "sha256": "f9af04dfb95a6a72f1c046aade01c9ad2967418a653f3c2dbeda217dd355d418"
+    },
+    {
+      "archivedPath": "logs/tests-surface-parity-gemini-surfaces-projects-ledger-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-surface-parity-gemini-surfaces-projects-ledger-tsx.log",
+      "bytes": 937,
+      "sha256": "2e51dc26bdcdb77c9bc3e7c97c56ccebcf8a6629970024cd835b2eddb8f3a5c7"
+    },
+    {
+      "archivedPath": "logs/tests-surface-parity-gemini-surfaces-transport-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-surface-parity-gemini-surfaces-transport-ts.log",
+      "bytes": 2161,
+      "sha256": "07ad2fa0b511e40680d3c80e7f1ef620ef1f5d60986475a7e4654185bb6f6cd4"
+    },
+    {
+      "archivedPath": "logs/tests-surface-parity-gemini-turn-identity-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-surface-parity-gemini-turn-identity-ts.log",
+      "bytes": 856,
+      "sha256": "cef3e0b4b7d2ee7223f6199175748e1396fa3d204f8ec2ebc5f0a5832dd2d69e"
+    },
+    {
+      "archivedPath": "logs/tests-surface-parity-locai-source-surfaces-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-surface-parity-locai-source-surfaces-tsx.log",
+      "bytes": 2522,
+      "sha256": "8230aed6f7f3596eeac2c972da675bdc6925b635fbb33e23ef61271dca9effdb"
+    },
+    {
+      "archivedPath": "logs/tests-surface-parity-moonshot-surface-integration-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-surface-parity-moonshot-surface-integration-tsx.log",
+      "bytes": 1091,
+      "sha256": "4305c6b8a3f0d65d4f3ead14ddd6f69a93f373a1dfbcefde2f434c0573a15dbe"
+    },
+    {
+      "archivedPath": "logs/tests-surface-parity-provider-evidence-v6832-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-surface-parity-provider-evidence-v6832-tsx.log",
+      "bytes": 1552,
+      "sha256": "00da5e6534f4ea8557aa723a56c51389a3e0470d466ae88206ed0b1b8bc6128e"
+    },
+    {
+      "archivedPath": "logs/tests-surface-parity-roundtable-stances-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-surface-parity-roundtable-stances-ts.log",
+      "bytes": 1123,
+      "sha256": "00f1ebddd48ac0b1cbb4afb5baa934eecb9318db565c9ec1cb9a5b702a14d3f4"
+    },
+    {
+      "archivedPath": "logs/tests-surface-parity-source-iterative-authority-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-surface-parity-source-iterative-authority-tsx.log",
+      "bytes": 3620,
+      "sha256": "ae9d7a01279f4cefc99422f4b73913ee945849e7bdfc44402f60d3724b7fcaae"
+    },
+    {
+      "archivedPath": "logs/tests-ui-honesty-approval-resolvers-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-ui-honesty-approval-resolvers-tsx.log",
+      "bytes": 17740,
+      "sha256": "fc6dbea62b77d84e2b76278751a27610729d352ae7c69caf2dbd512fadcc0de0"
+    },
+    {
+      "archivedPath": "logs/tests-ui-honesty-layer-contract-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-ui-honesty-layer-contract-ts.log",
+      "bytes": 315,
+      "sha256": "81437f8d3888955438e51eeebb64ce961bf3d0174d553f7e50c855b5582df325"
+    },
+    {
+      "archivedPath": "logs/tests-ui-honesty-lifecycle-actions-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-ui-honesty-lifecycle-actions-tsx.log",
+      "bytes": 19822,
+      "sha256": "89b41874443bb43513a36c068c40d7e3b7827a49717503825200c3b5600c4102"
+    },
+    {
+      "archivedPath": "logs/tests-ui-honesty-mission-surfaces-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-ui-honesty-mission-surfaces-tsx.log",
+      "bytes": 1224,
+      "sha256": "e688db42fa23383336543a27cc44d4a7188b47c760539cdcda41727a5e8b4732"
+    },
+    {
+      "archivedPath": "logs/tests-ui-honesty-new-models-containment-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-ui-honesty-new-models-containment-ts.log",
+      "bytes": 334,
+      "sha256": "84f64d893584438d1109132ba56bfd6a41401cb844ee048eb3889ec4266bc297"
+    },
+    {
+      "archivedPath": "logs/tests-ui-honesty-test-bench-lifecycle-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-ui-honesty-test-bench-lifecycle-tsx.log",
+      "bytes": 1484,
+      "sha256": "f6a0e5e47cb5b3638f44a193ce0a1044c87e479dd9abee9203067ee4966359c7"
+    },
+    {
+      "archivedPath": "logs/tests-ui-honesty-test-bench-ux-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-ui-honesty-test-bench-ux-tsx.log",
+      "bytes": 892,
+      "sha256": "4ee6dcad22c10be9cff484c7105f0c0ace1e84c8181e3cf28b7da88e74861d1d"
+    },
+    {
+      "archivedPath": "logs/tests-work-queue-actions-and-resolution-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-work-queue-actions-and-resolution-tsx.log",
+      "bytes": 7059,
+      "sha256": "b82de2ac84f93e60a7ba36e9699340681d8bce6e94f76d04190234a759c1666e"
+    },
+    {
+      "archivedPath": "logs/tests-work-queue-owner-smoke-ticket-tsx.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-work-queue-owner-smoke-ticket-tsx.log",
+      "bytes": 419,
+      "sha256": "bf2993f149e902ea70c5a7bbb0caec44956a8fec158f3913b9ebffbf591ba432"
+    },
+    {
+      "archivedPath": "logs/tests-work-queue-surface-handoffs-ts.log",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/logs/tests-work-queue-surface-handoffs-ts.log",
+      "bytes": 673,
+      "sha256": "93dd960722503705486565234efa7cbbe0c6d12f1127553887d24eb6c8e06565"
+    },
+    {
+      "archivedPath": "qualification-started-at.txt",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9.started.txt",
+      "bytes": 87,
+      "sha256": "cc73e58f0d86f384fd0e72f0fc4dd52b26c1a57580344874ca4cd3dfb7734e3b"
+    },
+    {
+      "archivedPath": "results.ndjson",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/results.ndjson",
+      "bytes": 90624,
+      "sha256": "7e5b7f23992fc9e1170f3dc2e93f85ab53bbdcfbd23d56d47843a00ae0fc090a"
+    },
+    {
+      "archivedPath": "summary.json",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/summary.json",
+      "bytes": 1614,
+      "sha256": "dace8619c90ee03f207afe854ec67ea0da27188170d38aea23d4bb2777c0e26b"
+    },
+    {
+      "archivedPath": "targeted/bench-integrity/.write-probe",
+      "originalPath": "/tmp/locai-v6833-final-corrected-bench/.write-probe",
+      "bytes": 2,
+      "sha256": "5ec1f7e700f37c3d0b2981d04855fc34b94aaa15457b05ca571817442d228f81"
+    },
+    {
+      "archivedPath": "targeted/bench-integrity/done.json",
+      "originalPath": "/tmp/locai-v6833-final-corrected-bench/done.json",
+      "bytes": 157,
+      "sha256": "da352da223e604a6ec6390f655977008096695d827a60d8694bafbdf4cdca6bb"
+    },
+    {
+      "archivedPath": "targeted/bench-integrity/logs/tests-bench-integrity-owner-plan-authority-ts.log",
+      "originalPath": "/tmp/locai-v6833-final-corrected-bench/logs/tests-bench-integrity-owner-plan-authority-ts.log",
+      "bytes": 935,
+      "sha256": "ec1f38fdb1dfce141db912890e7d6538e612bc605970bcdfacc8271ce0354da5"
+    },
+    {
+      "archivedPath": "targeted/bench-integrity/logs/tests-bench-integrity-v6821-claim-traceability-ts.log",
+      "originalPath": "/tmp/locai-v6833-final-corrected-bench/logs/tests-bench-integrity-v6821-claim-traceability-ts.log",
+      "bytes": 390,
+      "sha256": "4c801f7b067b8ee66c429c4c13a88757aa50573adaf21173d2fd670a0a9ba11a"
+    },
+    {
+      "archivedPath": "targeted/bench-integrity/results.ndjson",
+      "originalPath": "/tmp/locai-v6833-final-corrected-bench/results.ndjson",
+      "bytes": 843,
+      "sha256": "c5765cb129c980b35ddf989b6b5356bf05e45b31d897eaa9fdaba231b85d7604"
+    },
+    {
+      "archivedPath": "targeted/bench-integrity/summary.json",
+      "originalPath": "/tmp/locai-v6833-final-corrected-bench/summary.json",
+      "bytes": 1699,
+      "sha256": "5d4df99dd868fbf15960681eb6ecafb6e4a4b5d69240e051bf683ccf0e65225e"
+    },
+    {
+      "archivedPath": "targeted/bench-integrity/timing.json",
+      "originalPath": "/tmp/locai-v6833-final-corrected-bench/timing.json",
+      "bytes": 997,
+      "sha256": "ce88e7d358b56e63eb60ee2a4c69709dee06c138425c7b517f31bd8c51db32ae"
+    },
+    {
+      "archivedPath": "targeted/mounted-ui/.write-probe",
+      "originalPath": "/tmp/locai-v6833-final-corrected-mounted/.write-probe",
+      "bytes": 2,
+      "sha256": "5ec1f7e700f37c3d0b2981d04855fc34b94aaa15457b05ca571817442d228f81"
+    },
+    {
+      "archivedPath": "targeted/mounted-ui/done.json",
+      "originalPath": "/tmp/locai-v6833-final-corrected-mounted/done.json",
+      "bytes": 157,
+      "sha256": "da352da223e604a6ec6390f655977008096695d827a60d8694bafbdf4cdca6bb"
+    },
+    {
+      "archivedPath": "targeted/mounted-ui/logs/tests-mounted-ui-app-root-tsx.log",
+      "originalPath": "/tmp/locai-v6833-final-corrected-mounted/logs/tests-mounted-ui-app-root-tsx.log",
+      "bytes": 5618,
+      "sha256": "0ad0844995498b62d9b38fccad6a888cc8877c4b294a561ab857a56a99025657"
+    },
+    {
+      "archivedPath": "targeted/mounted-ui/logs/tests-mounted-ui-mission-control-composition-tsx.log",
+      "originalPath": "/tmp/locai-v6833-final-corrected-mounted/logs/tests-mounted-ui-mission-control-composition-tsx.log",
+      "bytes": 35360,
+      "sha256": "a865fdd2cd8c2518df2f0dd7a2ba14cd6c2f5857675fd38bdb9cbfb2baffd72c"
+    },
+    {
+      "archivedPath": "targeted/mounted-ui/results.ndjson",
+      "originalPath": "/tmp/locai-v6833-final-corrected-mounted/results.ndjson",
+      "bytes": 832,
+      "sha256": "6ac8c4b3e0a5d9a3995314d3c377ed9d378eb3301175a1cf90119820e52b20cc"
+    },
+    {
+      "archivedPath": "targeted/mounted-ui/summary.json",
+      "originalPath": "/tmp/locai-v6833-final-corrected-mounted/summary.json",
+      "bytes": 1685,
+      "sha256": "89af6d8f991622498738878ba4371e862e47bdcd673cb546e82c905fc9604d0a"
+    },
+    {
+      "archivedPath": "targeted/mounted-ui/timing.json",
+      "originalPath": "/tmp/locai-v6833-final-corrected-mounted/timing.json",
+      "bytes": 986,
+      "sha256": "d2a130db60546ed529c10b02f56b19ed31fa0229aa9cb96a6e7b59ce7095093c"
+    },
+    {
+      "archivedPath": "timing.json",
+      "originalPath": "/tmp/locai-v6.8.3.3-final-grid-94815e9/timing.json",
+      "bytes": 107046,
+      "sha256": "b04af6f1be58cab8948fd5ecee0e8bf89f244ac894cb8b1277d032dcaf10fef7"
+    }
+  ]
+}

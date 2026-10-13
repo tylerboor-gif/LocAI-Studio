@@ -1,0 +1,20 @@
+PASS v6666.h.crew_no_stale_working — production-behavior @ HubBuildCrew.crewStatusLine ← jobActivity + deriveJobPhase
+PASS v6666.h.one_popover_open — production-mount @ MissionHeader.ContextChip shared controller
+PASS v6666.h.no_nothing_while_planning — production-behavior @ HubWorkspace.timelineEmptyMessage ← isJobPlanning (real planJob held mid-call)
+PASS v6666.h.lifecycle_events — production-behavior @ hub.planJob / runJob / closing review / settleJobCompletion / stopJobByOwner emitHubEvent
+
+v6.6.6.6 Gate H — Build Crew truth, one popover, timeline from Lead planning: all production assertions passed. $0 — no provider, no network.
+
+── stderr ──
+Warning: KaTeX doesn't work in quirks mode. Make sure your website has a suitable doctype.
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+An update to Root inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act

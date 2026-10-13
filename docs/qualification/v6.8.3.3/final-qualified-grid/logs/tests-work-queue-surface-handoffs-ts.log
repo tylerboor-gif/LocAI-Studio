@@ -1,0 +1,6 @@
+PASS v6669.e.explicit_request_matrix — production-behavior @ handoffEnvelope.isExplicitTicketRequest
+PASS v6669.e.draft_with_provenance_and_review_gate — production-behavior @ workHandoff.maybeCreateDraftFromReply / requestWorkHandoff / confirmDraftTicket
+PASS v6669.e.structured_repair_request — production-behavior @ workHandoff.buildWorkContextPacket → handoffEnvelope.buildRepairRequest
+PASS v6669.e.planner_receives_envelopes — production-behavior @ hub.planJob planPrompt ← renderRepairRequest / renderRoundtableHandoff
+
+v6.6.6.9 WS-E — surface drafts, review gate, structured handoffs: all production assertions passed. $0 — no provider, no network.

@@ -1,0 +1,6 @@
+PASS v6665.k.canonical_manifest_order — production-behavior @ scripts/heal/manifest.mjs buildManifest
+PASS v6665.k.tree_equals_zip — production-behavior @ scripts/release-package.mjs candidateIdentity vs zipCandidateIdentity
+PASS v6665.k.stable_and_sensitive — production-behavior @ scripts/release-package.mjs candidateIdentity
+PASS v6665.k.bench_agrees — production-behavior @ src/utils/bench/lanes.ts identifyInput
+
+v6.6.6.5 Gate K — package fingerprint ordering: all production assertions passed. $0 — no provider, no network.

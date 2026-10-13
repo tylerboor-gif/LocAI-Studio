@@ -23,6 +23,7 @@ import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import {
   TAI_CLUSTERS, TAI_BASE_COLOR, TAI_QUALITY, buildTaiGraph, hopDistances, clusterIndex, energyTarget,
@@ -62,6 +63,7 @@ export class TaiScene {
   private camera = new THREE.PerspectiveCamera(45, 1, 1, 3000);
   private composer: EffectComposer | null = null;
   private bloom: UnrealBloomPass | null = null;
+  private compactComposite: ShaderPass | null = null;
   private net = new THREE.Group();
   private disposables: Array<{ dispose(): void }> = [];
   private g!: TaiGraph;
@@ -109,7 +111,7 @@ export class TaiScene {
     this.canvas.setAttribute('aria-hidden', 'true');
     this.renderer = createRenderer ? createRenderer(this.canvas) : new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, alpha: true, powerPreference: 'low-power' });
     try {
-    this.renderer.setClearColor(0x05070d, this.opts.compact ? 0 : 1);
+    this.renderer.setClearColor(this.opts.compact ? 0x000000 : 0x05070d, this.opts.compact ? 0 : 1);
     this.flashEl = document.createElement('div');
     this.flashEl.className = 'tai-flash';
     host.append(this.canvas, this.flashEl);
@@ -209,6 +211,21 @@ export class TaiScene {
         this.bloom = new UnrealBloomPass(new THREE.Vector2(this.width * cfg.bloomScale, this.height * cfg.bloomScale), 1.0, 0.6, 0.0);
         this.composer.addPass(this.bloom);
         this.composer.addPass(new OutputPass());
+        // Bloom's blur alpha includes empty field; derive coverage from emitted light instead.
+        // Only mini mode converts that output and fades the framebuffer edge, never a spherical bezel.
+        this.compactComposite = new ShaderPass({
+          uniforms: { tDiffuse: { value: null } },
+          vertexShader: 'varying vec2 vUv; void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
+          fragmentShader: `uniform sampler2D tDiffuse; varying vec2 vUv;
+            void main(){vec4 c=texture2D(tDiffuse,vUv);
+              float edge=min(min(vUv.x,1.0-vUv.x),min(vUv.y,1.0-vUv.y));
+              vec3 color=clamp(c.rgb,0.0,1.0);
+              float light=max(color.r,max(color.g,color.b));
+              float a=smoothstep(0.08,0.65,pow(light,2.2))*smoothstep(0.0,0.12,edge);
+              gl_FragColor=vec4(color*(a/max(light,0.0001)),a);}`,
+        });
+        this.compactComposite.enabled = this.opts.compact;
+        this.composer.addPass(this.compactComposite);
       } catch { this.composer = null; this.bloom = null; }
     }
     this.pulses = []; this.arcs = []; this.ripples = [];
@@ -221,6 +238,7 @@ export class TaiScene {
     this.net.clear(); this.core.clear(); this.dustG.clear(); this.rings = []; this.dust = null;
     for (const d of this.disposables) d.dispose();
     this.disposables = [];
+    this.compactComposite?.dispose(); this.compactComposite = null;
     this.composer?.dispose(); this.bloom?.dispose(); this.composer = null; this.bloom = null;
   }
 
@@ -231,12 +249,12 @@ export class TaiScene {
     if (active) { this.last = performance.now(); this.dirty = true; this.frameBudget = new FrameBudget(); this.raf = requestAnimationFrame(this.frame); }
     else cancelAnimationFrame(this.raf);
   }
-  setCompact(compact: boolean): void { this.opts.compact = compact; this.renderer.setClearColor(0x05070d, compact ? 0 : 1); this.dirty = true; }
+  setCompact(compact: boolean): void { this.opts.compact = compact; if(this.compactComposite)this.compactComposite.enabled=compact; this.renderer.setClearColor(compact ? 0x000000 : 0x05070d, compact ? 0 : 1); this.dirty = true; }
   setVolatility(v: number): void { this.opts.volatility = Math.max(0, Math.min(1, v)); this.dirty = true; }
   setReducedMotion(r: boolean): void { this.opts.reducedMotion = r; this.dirty = true; if (r) { this.vx = this.vy = 0; this.handoff = null; this.charge = 0; this.pulses = []; this.arcs = []; this.fl.fill(0); } }
   setAdaptive(adaptive: boolean): void { this.opts.adaptive = adaptive; }
   setQuality(q: TaiQuality, cause: 'manual'|'adaptive' = 'manual'): void { if (q === this.quality) return; this.quality = q; this.guard(() => { this.build(q); this.resize(); this.opts.onQualityChange?.(q,cause); }); }
-  stats(): TaiStats { return { frames: this.frames, firstFrame: this.frames > 0, focus: this.focus < 0 ? null : TAI_CLUSTERS[this.focus].id, volatility: this.opts.volatility, reducedMotion: this.opts.reducedMotion, fps: Math.round(this.fps), quality: this.quality, energy: +this.energy.toFixed(2), arcs: this.arcs.length, pulses: this.pulses.length, bloom: !!this.composer && !this.opts.compact, nodes: this.g.n }; }
+  stats(): TaiStats { return { frames: this.frames, firstFrame: this.frames > 0, focus: this.focus < 0 ? null : TAI_CLUSTERS[this.focus].id, volatility: this.opts.volatility, reducedMotion: this.opts.reducedMotion, fps: Math.round(this.fps), quality: this.quality, energy: +this.energy.toFixed(2), arcs: this.arcs.length, pulses: this.pulses.length, bloom: !!this.composer, nodes: this.g.n }; }
 
   resize(): void { this.guard(() => this.resizeUnsafe()); }
   private resizeUnsafe(): void {
@@ -546,7 +564,7 @@ export class TaiScene {
     this.dirtyBuf(this.nodes); this.dirtyBuf(this.pulse); this.dirtyBuf(this.glow);
     for (const geo of [this.eGeo, this.aGeo]) for (const k in geo.attributes) (geo.attributes[k] as THREE.BufferAttribute).needsUpdate = true;
     if (this.bloom) this.bloom.strength = (0.8 + Math.min(1.6, e) * 0.75 * (0.4 + VOL) + this.charge * 0.6) * (this.opts.compact ? 0.7 : 1);
-    if (this.composer && !this.opts.compact) this.composer.render(); else this.renderer.render(this.scene, this.camera);
+    if (this.composer) this.composer.render(); else this.renderer.render(this.scene, this.camera);
     if (this.broken) return;
     this.frames++; if (this.frames === 1) this.opts.onFirstFrame?.();
     // Stats + adaptive quality.

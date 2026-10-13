@@ -1,5 +1,7 @@
 # v6.8.3.3 corrective checkpoint — PR #34
 
+Latest checkpoint: **OWNER ACCEPTED · clean qualification PASS · integration pending · NOT RELEASED**. The exact corrective commit `94815e9994ea1eb04b2b29730e02a56bacd049e9` passed 216/216 in one authorized uncached grid, with a clean tree and zero reused/skipped/failed/unknown/not-run files. Four exact-source targeted regressions and version/type/build checks also passed. Original external receipts are now archived byte for byte in [final-qualified-grid](qualification/v6.8.3.3/final-qualified-grid/README.md); no new full grid ran during archival. Prior checkpoints below remain unchanged historical evidence. No baseline integration is claimed at this documentation checkpoint.
+
 CANDIDATE / BLOCKED; owner acceptance pending. No version bump, release promotion, issue closure, merge, paid provider call or final qualification.
 
 Parent: PR #34 head `f5379c0393c79fcb5cc8131d27927ef516c01f4c`. Isolated branch: `fix/v6.8.3.3-corrective-closure`. The v6.8.3.2 baseline and prior 216/216 candidate receipts are unchanged. This checkpoint does not qualify the corrected tree with the full release grid; that run requires owner authorization after commit/freeze.
@@ -42,3 +44,22 @@ Chromium fixture browser checks: Hub 1440×900 pinned and 1920×1080 unpinned; G
 6. Minimize/restore TAI: no enclosing bezel, same flowing network and continuing state; full-size appearance and readable popovers preserved. Report owner approval or requested adjustment.
 
 Stop at this committed checkpoint. Final complete qualification awaits owner instructions.
+
+
+## Latest owner update and final bounded visual reissue
+
+The committed `40d23a2` plan records the owner's successful retained Tesseract acceptance and Global Ledger reporting. Its lifecycle, persistent records and original settlement are unchanged in this reissue; earlier owner-live pending notes above describe the earlier checkpoint.
+
+`fix/v6.8.3.3-final-visual-reissue` addresses only #36 mini neural glow/transparency/scale and #19 authentic Gallery preview hierarchy. Both are **OWNER VISUAL PENDING**. Four directly relevant files passed execution, typecheck passed, and browser comparisons/interaction checks are recorded in [the final visual report](qualification/v6.8.3.3/final-visual/README.md). Original receipts remain unchanged. No new viewport investigation or final grid. Version remains 6.8.3.3 CANDIDATE / BLOCKED; stop for owner visual acceptance.
+
+## Owner acceptance and final qualification closeout — 2026-10-12
+
+The owner subsequently accepted v6.8.3.3, including #19 and #36 with future-work notes. The owner-acceptance status above reflects the earlier checkpoint and is superseded. #2 Tesseract acceptance and Global Ledger reporting remain accepted with the original verification exceptions and approximately `$0.31` settlement.
+
+One final corrected-source grid was attempted on `b480ec1c96a3ef895edaaf75c203a42dde0bde08`. It completed 216 tests: 212 passed and 4 failed; no tests were reused, skipped, unknown or not run. `check:version`, typecheck and build passed. The runner recorded a dirty worktree due to an untracked start-time file inside the report directory. Full details and exact per-test receipts are in [the qualification manifest](qualification/v6.8.3.3/final-corrected-grid/qualification-manifest.md). This attempt does not qualify the source. No retry was made.
+
+Integration was not attempted. PR #42, #40 and #34 remain in their existing stack; `v6.8.3.2` remains the baseline. The unresolved Hub viewport and inspector follow-up, Gallery production-promotion follow-up, mini TAI visual research, and other open issue work remain open. Candidate disposition: **OWNER ACCEPTED / CANDIDATE / BLOCKED — NOT RELEASED**.
+
+## Targeted final-qualification corrections
+
+Branch `fix/v6.8.3.3-final-qualification-corrections` corrects only the four reported assertions and adds external-output setup guidance for a future clean-tree full run. All four affected files pass uncached targeted execution; `check:version`, typecheck and build pass. Root causes, exact modifications, and receipts are in [the targeted corrective checkpoint](qualification/v6.8.3.3/final-qualification-corrections/README.md). No full grid, merge, tag, or RELEASE designation was performed.

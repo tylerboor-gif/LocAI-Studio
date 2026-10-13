@@ -26,7 +26,9 @@ export function workspaceViewport(from: Element | null | undefined): { width: nu
 
 /** Layout changes can reserve rail space without resizing the browser window. */
 export function observeWorkspaceLayout(from: Element | null, place: () => void): () => void {
-  const shell = from?.closest('.app-shell') ?? document.querySelector('.app-shell');
+  /* React test-renderer host refs are not DOM Elements and do not implement `closest`. In a browser this is a real Element;
+     guard the optional host method so a non-DOM mount can still exercise the popover action without a fake event target. */
+  const shell = from?.closest?.('.app-shell') ?? document.querySelector('.app-shell');
   const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(place);
   const workspace = shell?.querySelector('.main-content');
   if (workspace) observer?.observe(workspace);

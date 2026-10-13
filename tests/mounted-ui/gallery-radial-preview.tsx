@@ -50,6 +50,14 @@ await provesAsync({ claim: ['v6833.radial.gallery_entry_preview', 'v6833.radial.
   assert.match(textOf(root), /PREVIEW · NOT PROMOTED/); assert.match(textOf(root), /FIXTURE/);
   // The radial is already inside the entry card; there is no detached launcher.
   const card=r.root.find(n=>n.props?.['data-gallery-entry-preview']!==undefined);
+  assert.equal((card.children[0] as N).type,'img','full artwork is the first card element');
+  const body=card.find(n=>n.props.className==='grp-body');
+  const bodyClasses=body.children.filter(n=>typeof n!=='string').map(n=>(n as N).props.className);
+  assert.ok(bodyClasses.indexOf('grp-inline-radial')>bodyClasses.indexOf('grp-facts'));
+  assert.ok(bodyClasses.indexOf('grp-actions')>bodyClasses.indexOf('grp-inline-radial'));
+  const routing=card.find(n=>n.props?.['data-gallery-inline-radial']!==undefined);assert.equal(routing.findAll(n=>n.type==='img').length,0,'Gallery routing hub never condenses the artwork');
+  assert.match(textOf(card),/Generation settings/);assert.match(textOf(card),/Download/);
+  assert.equal(card.find(n=>n.props?.['aria-label']==='Send image to a destination').type,'span');
   assert.equal(card.findAll(n=>n.props?.role==='menu'&&n.props?.['aria-label']==='Send to').length,1);
   assert.equal(r.root.findAll(n=>n.type==='button'&&n.props['data-radial-send-to']!==undefined).length,0);
   const section=r.root.find(n=>n.props?.className==='radial-send-to');

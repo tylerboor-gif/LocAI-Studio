@@ -1,0 +1,10 @@
+PASS managed.provisioning.confirmed_partial_setup — production-callsite+wire-request+production-behavior @ runProviderExecution → strict provisioning journal → actual inferenceFetch + IndexedDB
+PASS managed.provisioning.lost-session — production-callsite+wire-request+production-behavior @ runProviderExecution → ambiguous setup response → persisted unknown authority blocks recreation
+PASS managed.provisioning.lost-upload — production-callsite+wire-request+production-behavior @ runProviderExecution → ambiguous setup response → persisted unknown authority blocks recreation
+PASS managed.provisioning.session_checkpoint_write_failure — production-callsite+wire-request+production-behavior @ runProviderExecution → native IndexedDB state write fault → acknowledged setup and uploaded IDs reused
+PASS managed.provisioning.read_failure_and_corruption — production-callsite+production-behavior @ runProviderExecution → strict checkpoint reads fail closed without a new provider resource
+PASS managed.provisioning.acknowledgement_write_failure — production-callsite+wire-request+production-behavior @ runProviderExecution → lost journal acknowledgement → durable prepared state blocks duplicate agent creation
+PASS managed.provisioning.changed_input_attachment_unknown — production-callsite+wire-request+production-behavior @ runProviderExecution → changed-input resource POST 502 → prior acknowledged input hash retained → next execution blocked before upload/event
+PASS execution.antigravity.changed_input_partial_upload — production-callsite+wire-request+production-behavior @ runProviderExecution → partial native environment PUT failure → previous input hash retained → acknowledged overwrite of both files before second model dispatch
+
+undefined: all production assertions passed. $0 — no provider, no network.

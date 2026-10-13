@@ -1,0 +1,11 @@
+PASS v6821.l1.job_alert_and_role_hard_stop — production-callsite+wire-request+production-behavior @ approved uncapped Full Send → Hub scheduler → native OpenAI sender and broker role wallet → known spend alert
+PASS v6821.l1.stop_revokes_and_preserves_history — production-callsite+production-behavior @ runJob → in-flight Stop → abort and spend disarm → reopen requires fresh approval and explicit rearm
+PASS v6821.l1.scope_egress_and_write_do_not_expand — production-callsite+production-behavior @ approved Full Send → canonical execution envelope / read-only role and native tool authority
+PASS v6821.lifecycle.status_checkpoint_causal_matrix — production-callsite+production-behavior @ canonical deriveJobPhase/taskDeliveryState → durable output checkpoint → recoverableOutput input and byte checks → completed lease aging
+PASS v6821.lifecycle.mounted_inspector_and_recovery_truth — production-mount+production-behavior @ mounted Board → task card → upper-left named close / Escape; HubPlanActionRow produced-review summary
+
+v6.8.2.1 corrective · role authority, Stop, causal checkpoints, state and inspector · $0: all production assertions passed. $0 — no provider, no network.
+
+── stderr ──
+Warning: KaTeX doesn't work in quirks mode. Make sure your website has a suitable doctype.
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
