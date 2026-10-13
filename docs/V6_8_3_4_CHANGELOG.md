@@ -2,6 +2,8 @@
 
 # LocAI v6.8.3.4 — bounded candidate
 
+**2026-10-13 corrective recovery:** recovered the existing candidate at `3b19c62` into isolated `fix/v6.8.3.4-surgical-corrective-reissue`; recorded the owner's accepted visual/inspector/Lite observations and eight preliminary source RCAs in the existing issue-status document. Documentation only: implementation awaits the required complete issue #46 history and exact capability evidence, currently inaccessible through GitHub API/HTML. No product edit, new test result, browser screenshot, qualification grid, paid call or version change is claimed. Prior candidate evidence below remains intact.
+
 **CANDIDATE / BLOCKED · NOT RELEASED.** Approved plan is frozen at SHA-256 `c59a04cafb4cf5cdc9db7768ff149a0156a1cd41a520bc7d596937dd948e8ed3`. The qualified owner-accepted v6.8.3.3 baseline remains preserved at stable head `e4581437fc5fc24e5cc5dd5d851cedf13b95057b`, with product integration `5a1721d96a07d296f77b129b83313ee56d5c8dff` equivalent to qualified source `94815e9994ea1eb04b2b29730e02a56bacd049e9` (216/216). Those counts do not qualify this candidate.
 
 - Gate A: exact Haiku 5.5 standard text/vision intake, adaptive/medium defaults, 1M/128K limits, full-request 100K price boundary and complete cache terms/provenance; only basic Imagine Video 1.5 Lite T2V/I2V with exact resolution/seconds/image pricing. Unknown capabilities, costs and live entitlement remain honestly restricted. Existing broker, receipts, Ledger and Governor authority preserved. Original vendor packet `ba2e612` imported documentation-only as `379f692`; independent code review approved.

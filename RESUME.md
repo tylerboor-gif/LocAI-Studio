@@ -1,4 +1,10 @@
-# STOPPED v6.8.3.4 final qualification checkpoint
+# Active v6.8.3.4 surgical corrective recovery — blocked on required issue evidence
+
+Continue from `fix/v6.8.3.4-surgical-corrective-reissue` in `/workspace/LocAI-v634-corrective`, created from unchanged candidate `3b19c62e0de99859b271f2d364d578cb6c63de11`. Product source has not changed. The owner authorized eight corrections and one final uncached grid after corrected-source freeze. Read [the existing issue-status RCA/checkpoint](docs/V6_8_3_4_ISSUE_STATUS.md); do not restart or repeat previous gates/grids. Complete issue #46 and chronological comments, especially `6149231957`, must be read before implementation. Git reads work; GitHub issue API returns Forbidden and HTML returns 404. Latest canonical register at `38d9462` is only a summary. Resume when complete issue evidence is Git-accessible or supported issue-read access is restored. Haiku non-default effort/thinking/tools and additional Grok voice IDs require exact verified evidence; do not invent them.
+
+Preserve owner-accepted Apple/Grok visualizers, inspector correction, Lite successful live observation and radial design; no paid tests. Targeted regressions/browser checks precede source freeze; the one new full grid must use external logs/timestamps/reports. All prior qualification and financial evidence stays intact. No implementation, new checks/grid, merge or release claim has occurred in this recovery checkpoint.
+
+# Historical STOPPED v6.8.3.4 final qualification checkpoint
 
 Recover from frozen source `ff03fbbd71f85de925f623a9b0473a52831ec160` on the existing feature branch, never restart. One uncached full grid completed: 223/222/1, no skipped/reused/unknown/not-run. Read `docs/qualification/v6.8.3.4/gate-e/FINAL_REPORT.md` and full evidence. **No further engineering or grid is authorized in this run.** A later owner authorization is required for the specific economics snapshot corrective work and any future final qualification. Preserve the golden and all original receipts; do not merge or declare RELEASE. Source/build/version and gates are already preserved.
 

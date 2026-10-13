@@ -1,3 +1,7 @@
+# Corrective owner-smoke disposition — 2026-10-13
+
+The current owner directive accepts Apple Speech voice visualization, Grok Realtime voice visualization, the Hub task/inspector overlap correction, one successful Grok Imagine Video 1.5 Lite generation and the existing Gallery radial visual design. Preserve these observations; do not rerun paid checks or redesign accepted visuals. The eight newly authorized corrections are not implemented or re-smoked yet. Implementation awaits the complete required issue #46 smoke chronology and exact API evidence. See [current recovery/RCA status](V6_8_3_4_ISSUE_STATUS.md). The original checklist below documents the initial candidate and is retained as historical context, not a reversal of those accepted observations.
+
 > Final qualification on `ff03fbbd71f85de925f623a9b0473a52831ec160`: **223 executed / 222 passed / 1 failed / 0 skipped / 0 reused / 0 unknown / 0 not run**. Version/type/build PASS. One grid only; source checkout clean before/after. **STOPPED · CANDIDATE / BLOCKED · NOT RELEASED.** [Complete evidence and exact blocker](qualification/v6.8.3.4/gate-e/FINAL_REPORT.md). No corrective changes, repeat grid or merge followed.
 
 # LocAI v6.8.3.4 owner smoke — pending
