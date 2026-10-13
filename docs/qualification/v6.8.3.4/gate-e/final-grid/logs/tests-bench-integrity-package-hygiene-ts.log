@@ -1,0 +1,4 @@
+PASS v67.closure.candidate_archive_is_hygienic_and_matches_its_fingerprint — production-behavior+artifact @ scripts/release-package writeCandidateArchive / candidateIdentity / zipCandidateIdentity
+PASS v67.closure.veo_constraints_fail_before_any_request — production-behavior @ generativeCapabilities.validateVeo
+
+v6.7 closure — candidate archive hygiene + fingerprint, Veo constraints: all production assertions passed. $0 — no provider, no network.

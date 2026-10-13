@@ -1,0 +1,7 @@
+PASS v6834.b.saved_overlay_applies_only_next_explicit_start — wire-request+production-callsite+production-mount @ TaiBehaviorEditor → local behaviorPrefs / TaiSessionController → actual xAI adapter sessionUpdate
+PASS v6834.b.capture_playback_epoch_projection — production-behavior @ sessionProtocol real adapter facts → taiRuntimeVisual (shared full/mini renderer)
+
+v6.8.3.4 Gate B local behavior snapshot / actual audio facts · deterministic · $0: all production assertions passed. $0 — no provider, no network.
+
+── stderr ──
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer

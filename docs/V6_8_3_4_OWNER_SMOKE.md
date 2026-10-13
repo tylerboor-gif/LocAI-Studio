@@ -1,3 +1,5 @@
+> Final qualification on `ff03fbbd71f85de925f623a9b0473a52831ec160`: **223 executed / 222 passed / 1 failed / 0 skipped / 0 reused / 0 unknown / 0 not run**. Version/type/build PASS. One grid only; source checkout clean before/after. **STOPPED · CANDIDATE / BLOCKED · NOT RELEASED.** [Complete evidence and exact blocker](qualification/v6.8.3.4/gate-e/FINAL_REPORT.md). No corrective changes, repeat grid or merge followed.
+
 # LocAI v6.8.3.4 owner smoke — pending
 
 **CANDIDATE / BLOCKED.** These checks require owner inspection; deterministic fixtures do not earn OWNER PASS. Never generate or start a paid session during selection/visual smoke unless separately and explicitly authorized.

@@ -1,3 +1,5 @@
+> Final qualification on `ff03fbbd71f85de925f623a9b0473a52831ec160`: **223 executed / 222 passed / 1 failed / 0 skipped / 0 reused / 0 unknown / 0 not run**. Version/type/build PASS. One grid only; source checkout clean before/after. **STOPPED · CANDIDATE / BLOCKED · NOT RELEASED.** [Complete evidence and exact blocker](qualification/v6.8.3.4/gate-e/FINAL_REPORT.md). No corrective changes, repeat grid or merge followed.
+
 # LocAI v6.8.3.4 — bounded candidate
 
 **CANDIDATE / BLOCKED · NOT RELEASED.** Approved plan is frozen at SHA-256 `c59a04cafb4cf5cdc9db7768ff149a0156a1cd41a520bc7d596937dd948e8ed3`. The qualified owner-accepted v6.8.3.3 baseline remains preserved at stable head `e4581437fc5fc24e5cc5dd5d851cedf13b95057b`, with product integration `5a1721d96a07d296f77b129b83313ee56d5c8dff` equivalent to qualified source `94815e9994ea1eb04b2b29730e02a56bacd049e9` (216/216). Those counts do not qualify this candidate.

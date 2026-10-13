@@ -1,0 +1,6 @@
+PASS v6664.i.plan_split_any_writer — production-behavior @ src/utils/hub.ts planJob → splitListenAndWrite → routeTasksForTurnPayload
+PASS v6664.i.run_same_deliverable — production-behavior @ src/utils/hub.ts runJob → verify lineage (contentSha256 → previousSha256)
+PASS v6664.i.side_file_cannot_replace — production-behavior @ src/utils/hub.ts verify (owing task must write) → scoped repair → lineage
+PASS v6664.i.prose_never_artifact — production-behavior @ src/utils/hub.ts verify tablature shape → review-required
+
+v6.6.6.4 Gate I — tablature handoff: all production assertions passed. $0 — no provider, no network.

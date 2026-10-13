@@ -1,0 +1,10 @@
+PASS reissue.f.cleanup_and_default — production-behavior @ utils/roundtable STANCE_PRESETS / DEFAULT_STANCE_ID / resolveStanceId
+PASS reissue.f.verdict_policies — production-behavior @ roundtable.verdictInstruction / verdictTurnContext / readStanceVerdict
+PASS reissue.f.requirements_enforced — production-behavior @ roundtable.stanceRequirements (+ RoundtableWorkspace run gate)
+PASS reissue.g.producer_bounded — production-behavior @ roundtable.systemFor (Producer authority)
+PASS reissue.f.chair_deterministic_dissent_retained — production-behavior @ roundtable.verdictChair / roomVerdict
+PASS reissue.g.producer_capability_gated — production-behavior @ roundtable.producerEligibility (+ Make producer button, run gate)
+PASS reissue.f.persisted_state_migrates — production-behavior @ roundtable.normalizeRoundtableState ← projectModel.normalizeProject (load path)
+PASS recovery.g1.producer_wording_everywhere — production-behavior @ roundtable BUILDER_TOOLS + STANCE_PRESETS prompts
+
+v6.6.6.9 reissue — Roundtable stances + Producer: all production assertions passed. $0 — no provider, no network.

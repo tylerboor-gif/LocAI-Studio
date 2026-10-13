@@ -1,0 +1,10 @@
+PASS nav.meaningful_count_and_header_actions — production-mount+production-behavior @ conversationStore → ConversationNavSiblings / ConversationRail
+PASS v672.interact.empty_metadata_not_work — production-behavior @ conversationStore meaningfulActiveConversation canonical predicate
+PASS nav.interact.prospective_direct_create — production-mount+production-behavior @ ConversationNavSiblings mounted store subscription → fixed child creation/selection/archive
+
+Interact navigation: all production assertions passed. $0 — no provider, no network.
+
+── stderr ──
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer

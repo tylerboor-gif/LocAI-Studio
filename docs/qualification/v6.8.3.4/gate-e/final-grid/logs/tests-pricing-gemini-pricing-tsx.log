@@ -1,0 +1,38 @@
+PASS v6666.f.data_not_authority — production-behavior @ data/geminiPricing.ts (data) → utils/exactPricing.ts (resolver) → pricing.priceFor
+PASS v6666.f.dec31_jan1 — production-behavior @ exactPricing.exactGeminiTextRates / exactTextPrice / todayIso
+PASS v6666.f.all_rates — production-behavior @ exactPricing.exactGeminiTextRates ← data/geminiPricing.ts
+PASS v6666.f.alias_unresolved — production-behavior @ pricing.priceFor gemini alias branch
+PASS v6666.f.audio_settles_from_tokens — production-behavior @ requestUsage.requestPricingSnapshot / estimateNormalizedUsage ← exactTextPrice
+PASS v6666.f.billing_units — production-behavior @ exactPricing.exactCreativePrice
+PASS v6666.f.coverage_separate — production-behavior @ pricingProvenance.pricingCoverage
+PASS v6666.f.ledger_mount — production-mount @ HubLedgerEvidence.PublishedPricingView coverage + units
+PASS v6666.g4.sources_hierarchy — production-mount @ HubLedgerEvidence Sources & Freshness card (G4)
+PASS v6666.f.only_resolver_imports_table — source-static @ src/**/*.ts import graph
+PASS v6666.reissue.gemini_source — source-static @ pricingProvenance.PRICE_SOURCES date matches frozen geminiPricing.GEMINI_PRICING_VERIFIED
+
+v6.6.6.6 Gate F — Gemini published pricing through the canonical resolver: all production assertions passed. $0 — no provider, no network.
+
+── stderr ──
+Warning: KaTeX doesn't work in quirks mode. Make sure your website has a suitable doctype.
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+An update to Root inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+An update to Root inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act

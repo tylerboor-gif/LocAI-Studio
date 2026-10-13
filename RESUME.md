@@ -1,3 +1,7 @@
+# STOPPED v6.8.3.4 final qualification checkpoint
+
+Recover from frozen source `ff03fbbd71f85de925f623a9b0473a52831ec160` on the existing feature branch, never restart. One uncached full grid completed: 223/222/1, no skipped/reused/unknown/not-run. Read `docs/qualification/v6.8.3.4/gate-e/FINAL_REPORT.md` and full evidence. **No further engineering or grid is authorized in this run.** A later owner authorization is required for the specific economics snapshot corrective work and any future final qualification. Preserve the golden and all original receipts; do not merge or declare RELEASE. Source/build/version and gates are already preserved.
+
 # v6.8.3.4 Gate E freeze
 
 Gate A–D complete with targeted/browser evidence. Version/package/lock, suite manifest and current release docs are 6.8.3.4. Execute only relevant preflight checks, then ONE full uncached grid from the frozen clean checkout with all reports/timestamps outside it. Full failure means STOP, preserve evidence, no fixes/retry/merge. Owner Mac and provider-live remain pending; candidate remains blocked, no release/tag. Previous v6.8.3.3 216/216 receipt is preserved and not reused.

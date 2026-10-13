@@ -1,3 +1,5 @@
+> Final qualification on `ff03fbbd71f85de925f623a9b0473a52831ec160`: **223 executed / 222 passed / 1 failed / 0 skipped / 0 reused / 0 unknown / 0 not run**. Version/type/build PASS. One grid only; source checkout clean before/after. **STOPPED · CANDIDATE / BLOCKED · NOT RELEASED.** [Complete evidence and exact blocker](qualification/v6.8.3.4/gate-e/FINAL_REPORT.md). No corrective changes, repeat grid or merge followed.
+
 # LocAI v6.8.3.4 issue and release disposition
 
 **CANDIDATE / BLOCKED · NOT RELEASED.** Dated issue authority is the owner-authorized [external evidence packet](qualification/v6.8.3.4/gate-0/EXTERNAL_VENDOR_AND_ISSUE_EVIDENCE_2026-10-12.md); no GitHub issue was closed by this build.
