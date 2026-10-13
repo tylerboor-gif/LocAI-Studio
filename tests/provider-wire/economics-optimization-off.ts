@@ -40,7 +40,7 @@ await provesAsync({ claim: ['eco.hub_operates_regardless', 'eco.standard_path_pr
     /* Each optimizer state runs in its own durable namespace (budgets/actions persist across runs in one process);
        the namespace is normalized back to the golden's before comparison. */
     const ns = `gq${i}z`;
-    const got = JSON.parse(JSON.stringify(await runEconomicsBattery(ns, { beforeEach: set })).split(ns).join('golden'));
+    const got = JSON.parse(JSON.stringify(await runEconomicsBattery(ns, { beforeEach: set, historicalModels: [...new Set<string>(golden.rates.map((r:{m:string})=>r.m))] })).split(ns).join('golden'));
     const d = diff(got, golden);
     assert.equal(d, null, `optimizer state "${name}" diverged from the v6.8.3.1 standard path: ${d}`);
   }
