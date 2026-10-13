@@ -1,3 +1,5 @@
+> **CANONICAL PLANNING AND OWNER DECISION REGISTER:** [LocAI / TAI Project State & Constitution](architecture/LOCAI_PROJECT_STATE_AND_DIRECTION.md). This is the single maintained product/architecture direction. [GitHub issues](https://github.com/tylerboor-gif/LocAI-Studio/issues/1) carry actionable backlog/acceptance; [BUILD_STATE](../BUILD_STATE.md) and [RESUME](../RESUME.md) on the actual checked-out branch carry implementation status. **Historical release headings below are preserved snapshots, not current instructions.** Do not create an additional master roadmap for new versions.
+
 # LocAI v6.8.3.3 — current candidate
 
 Start with `../BUILD_STATE.md`, `V6_8_3_3_CHANGELOG.md`, `V6_8_3_3_ISSUE_STATUS.md` and `V6_8_3_3_OWNER_SMOKE.md`. Gate evidence is in `qualification/v6.8.3.3/` (gate-a … gate-f, harness, final-report). Delivery is GitHub-native: one pull request from the builder branch into `v6.8.3.2`; no merge, no release. Disposition is CANDIDATE / BLOCKED; owner visual, owner-live (retained Tesseract) and Gallery radial acceptance remain pending. No paid provider call was made.

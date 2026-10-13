@@ -1,3 +1,5 @@
+> **Architectural scope:** This file tracks **implemented code structure and owning seams**, not product-direction authority. The one maintained [LocAI / TAI Constitution and Owner Decision Register](architecture/LOCAI_PROJECT_STATE_AND_DIRECTION.md) records lasting owner decisions; [Issue #1](https://github.com/tylerboor-gif/LocAI-Studio/issues/1) and linked tickets track actionable work. Historical architecture paragraphs below are not the current release qualification.
+
 # LocAI architecture — v6.8.3
 
 ## v6.8.3.3 candidate
