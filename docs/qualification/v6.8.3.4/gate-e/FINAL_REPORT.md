@@ -27,7 +27,7 @@ Executed from detached `/tmp/LocAI-v6.8.3.4-final-qualified`. Logs, start marker
 
 ## Exact blocker and verified cause
 
-Failed file: [`tests/provider-wire/economics-optimization-off.ts`](../../../../../tests/provider-wire/economics-optimization-off.ts), assertion `v6832.b.golden_matches_baseline_all_optimizer_states`.
+Failed file: [`tests/provider-wire/economics-optimization-off.ts`](../../../../tests/provider-wire/economics-optimization-off.ts), assertion `v6832.b.golden_matches_baseline_all_optimizer_states`.
 
 Actual stderr:
 
@@ -36,7 +36,7 @@ optimizer state "off" diverged from the v6.8.3.1 standard path:
 $.rates.0.m: "claude-haiku-5-5" ≠ "claude-opus-5-5"
 ```
 
-The frozen golden `tests/provider-wire/fixtures/economics-v6831-golden.json` retains its original SHA-256 `d1edb5af09de2ef563ec1247901d7cc6e14937a5c7592f18be60efd3b3fb1757`; its hash assertion passed. [`tests/support/economicsBattery.ts`](../../../../../tests/support/economicsBattery.ts) line 176 captures **every current** `EXACT_MODEL_CONTRACTS` entry and each price mode into `out.rates`. Haiku was added first in [`src/data/exactModelContracts.ts`](../../../../../src/data/exactModelContracts.ts), so the current inventory/order differs from the historical inventory whose first record is Opus. The comparison fails at that first model-ID difference.
+The frozen golden `tests/provider-wire/fixtures/economics-v6831-golden.json` retains its original SHA-256 `d1edb5af09de2ef563ec1247901d7cc6e14937a5c7592f18be60efd3b3fb1757`; its hash assertion passed. [`tests/support/economicsBattery.ts`](../../../../tests/support/economicsBattery.ts) line 176 captures **every current** `EXACT_MODEL_CONTRACTS` entry and each price mode into `out.rates`. Haiku was added first in [`src/data/exactModelContracts.ts`](../../../../src/data/exactModelContracts.ts), so the current inventory/order differs from the historical inventory whose first record is Opus. The comparison fails at that first model-ID difference.
 
 This inventory mismatch is verified. It does **not** prove that every later captured fact matches: the first failed comparison aborts that assertion's remaining optimizer-state iterations. Other assertion groups in the same file passed, including Hub execution under off/failing/advisory, canonical Ledger projection, explicit/nonblocking eligibility, settlement economics and one-row-per-economic-request. Preserve those original results without converting the failed file into PASS.
 
