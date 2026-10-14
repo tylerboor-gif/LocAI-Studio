@@ -1,6 +1,6 @@
 # v6.8.4 — current 45-claim register at E–F engineering freeze
 
-OWNER CORE B ACCEPTED / DETERMINISTIC DEVELOPMENT COMPATIBILITY / FINAL TARGETED CHECKS FOLLOW / NOT YET QUALIFIED. PASS denotes supported implementation/deterministic evidence or the explicitly cited owner acceptance; it is never an uncached full-grid or provider-live claim. OWNER-PENDING rows name actual hardware/service/quality acceptance. BLOCKED rows are honestly unimplemented next-gate work. Prior Gate B matrix is preserved unchanged.
+OWNER CORE B ACCEPTED / DETERMINISTIC DEVELOPMENT COMPATIBILITY / FINAL TARGETED ENGINEERING PASS / NOT YET QUALIFIED. PASS denotes supported implementation/deterministic evidence or the explicitly cited owner acceptance; it is never an uncached full-grid or provider-live claim. OWNER-PENDING rows name actual hardware/service/quality acceptance. There are 33 implementation/deterministic PASS and 12 OWNER-PENDING claims, no hidden unimplemented or BLOCKED next-gate work. All 45 have permanent declarations. PASS never means final owner acceptance or complete release qualification. Prior Gate B matrix is preserved unchanged.
 
 | Claim | Requirement | Status | Evidence / remaining acceptance |
 |---|---|---|---|
@@ -43,9 +43,9 @@ OWNER CORE B ACCEPTED / DETERMINISTIC DEVELOPMENT COMPATIBILITY / FINAL TARGETED
 | E03 | Durable locally owned transcripts. | **PASS** | Existing strict IndexedDB KV holds per-session text/event provenance, atomic retention/deletion and tombstones; reload review never auto-replays; strict failures reported. |
 | E04 | Owner-initiated transcript export. | **PASS** | Owner-initiated local Markdown/JSON exports preserve generated vs heard, incomplete delivery, source/model/tier and actual usage references. Actual browser JSON download verified. |
 | E05 | Existing Event Horizon and radial preserved. | **PASS** | Accepted neural/scene/Event Horizon/radial/image-drop/helper implementation leaves remain byte-identical to baseline; shared canvas/FLIP/lifecycle regressions pass. No volatility-stutter/echo fix. |
-| F01 | Targeted deterministic regressions. | **PARTIAL** | All E development failures diagnosed and rechecked; 5/5 pre-freeze focused files pass. One final clean-source targeted selection follows; no full grid. |
-| F02 | Version/typecheck/build. | **PARTIAL** | D clean version/type/build and E working typecheck pass. Final committed E/F source preflight follows. |
-| F03 | Clean source and manifest completeness. | **PARTIAL** | All 45 claims have permanent declarations; final clean source/fingerprint inventory follows frozen commit. |
-| F04 | Checkpoint receipts. | **PARTIAL** | B/C/D/E and pre-freeze receipts preserved; D full-history artifact verified. Final source artifact/receipts follow. |
+| F01 | Targeted deterministic regressions. | **PASS** | All E development failures diagnosed, preserved and rechecked. Frozen `7e7d5afa` passes 8/8 directly affected uncached files; original 46f2ecb 23-file attempt remains 22/1. No complete release grid or cached/reused passes. |
+| F02 | Version/typecheck/build. | **PASS** | Frozen `7e7d5afa` clean version/typecheck/production build exit 0; complete logs and preflight at gate-f/receipts. C original duplicate-property failure remains preserved. |
+| F03 | Clean source and manifest completeness. | **PASS** | All 45 claims permanently declared across unchanged 17 blocking suites; clean before/after. Exact Git SHA/tree, 1,017-entry non-documentation fingerprint and changed-file inventory at gate-f/receipts. |
+| F04 | Checkpoint receipts. | **PASS** | All original B/C/D/E/F failure/recheck receipts preserved; final clean receipts and browser evidence committed. Full-history final source bundle, verification and checksum supplied at delivery; docs-only closeout leaves tested source identical. |
 | F05 | Owner smoke handoff. | **PASS** | Bounded owner Mac/local Governor/weather and Google Free/Paid smoke procedure provided; Paid/provider-live calls remain unperformed and require explicit owner authorization. |
 | F06 | Complete unresolved issue register. | **PASS** | Current issue register carries accepted local audio-feedback and mini stutter deferments, unknown hardware/performance/Google usage/entitlement and unsupported targeted cancellation; no hidden unimplemented work. |

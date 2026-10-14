@@ -1,0 +1,25 @@
+{
+  "baselineSha": "29755a1dbb7a0cefc8e83167d46f190d85dd127a",
+  "sourceSha": "7e7d5afa4ee97e3298c4564b7a309930a07bb2c9",
+  "result": "all protected entries identical by tracked path/mode/blob",
+  "protectedPaths": [
+    "src/components/tai/taiScene.ts",
+    "src/components/tai/taiModel.ts",
+    "src/components/tai/horizon",
+    "src/components/RadialSendTo.tsx",
+    "src/components/tai/TaiImageDrop.tsx",
+    "src/pages/Gallery.tsx",
+    "scripts/tai-speech",
+    "src/utils/tai/xaiRealtimeAdapter.ts",
+    "src/utils/tai/xaiRealtimeProtocol.ts",
+    "src/utils/geminiTransport.ts",
+    "src/utils/geminiInteractionsEngine.ts",
+    "src/utils/inferenceBroker.ts",
+    "src/utils/durableBudget.ts",
+    "tests/provider-wire/fixtures",
+    "docs/qualification/v6.8.3.5"
+  ],
+  "comparison": "git diff --name-status baseline source -- each path; each path checked present at baseline",
+  "currentVersion": "6.8.4",
+  "fullReleaseQualification": "not run; independent authorization/owner final acceptance pending"
+}

@@ -1,0 +1,30 @@
+{
+  "date": "2026-10-14T23:26:29.523Z",
+  "browser": "154.0.8037.57",
+  "ui": "actual running application source; Chromium software WebGL, not Mac/MLX or acoustic acceptance",
+  "readiness": "explicit mocked loopback readiness; no Live start or credential validation",
+  "events": [
+    {
+      "method": "GET",
+      "path": "/launcher/bench/runs"
+    },
+    {
+      "method": "GET",
+      "path": "/launcher/repo/status"
+    },
+    {
+      "method": "GET",
+      "path": "/launcher/bench/runs"
+    },
+    {
+      "method": "GET",
+      "path": "/launcher/repo/status"
+    }
+  ],
+  "blocked": [
+    "https://fonts.googleapis.com",
+    "https://grok.com"
+  ],
+  "errors": [],
+  "source": "7e7d5afa4ee97e3298c4564b7a309930a07bb2c9; clean committed source; account detail capture only"
+}

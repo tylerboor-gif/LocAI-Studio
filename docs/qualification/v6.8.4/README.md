@@ -1,7 +1,8 @@
-# v6.8.4 — C–E complete / F frozen-source checks / owner final smoke hold
+# v6.8.4 — Gates C–F engineering complete / owner final smoke hold
 
-**SOURCE READY FOR QUALIFICATION CHECKPOINT — FINAL TARGETED CHECKS PENDING / NOT YET QUALIFIED / NOT OFFICIALLY RELEASED.** The owner accepted core local Qwen/Apple/visual integration at B. The final implementation still needs owner Mac/Governor/weather/Google Live/stage/history smoke and separately authorized Cloud-Luna qualification. Cloud-Sol does not run the full grid or perform final release qualification closeout.
+**SOURCE READY FOR QUALIFICATION — TARGETED ENGINEERING PASS / NOT YET QUALIFIED / NOT OFFICIALLY RELEASED.** The owner accepted core local Qwen/Apple/visual integration at B. The final implementation still needs owner Mac/Governor/weather/Google Live/stage/history smoke and separately authorized Cloud-Luna qualification. Cloud-Sol does not run the full grid or perform final release qualification closeout.
 
+* Frozen engineering source **`7e7d5afa4ee97e3298c4564b7a309930a07bb2c9`**, tree `d9ede60471510e4285681aa241067559c7241ad8`: version/typecheck/build PASS; **8 executed / 8 PASS / 0 failures, reuse, skips, unknown or not-run**, uncached, clean checkout, reports outside source. This is a directly affected selection, not a complete grid. Earlier 46f2ecb 23-file attempt (22/1) and continuous-stream regression failure remain unchanged. All 45 claims are declared: 33 implementation/deterministic PASS, 12 OWNER-PENDING.
 * [E source/targeted development evidence](gate-e/README.md).
 * [F frozen-source engineering checkpoint](gate-f/README.md).
 * [Complete 45-claim register](CLAIM_STATUS.md).

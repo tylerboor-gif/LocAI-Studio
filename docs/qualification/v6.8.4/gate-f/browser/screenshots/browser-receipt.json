@@ -1,0 +1,56 @@
+{
+  "date": "2026-10-14T23:01:48.589Z",
+  "browser": "154.0.8037.57",
+  "ui": "actual running application source; Chromium software WebGL, not Mac/MLX or acoustic acceptance",
+  "readiness": "explicit mocked loopback readiness; no Live start or credential validation",
+  "events": [
+    {
+      "method": "GET",
+      "path": "/launcher/bench/runs"
+    },
+    {
+      "method": "GET",
+      "path": "/launcher/repo/status"
+    },
+    {
+      "method": "GET",
+      "path": "/launcher/bench/runs"
+    },
+    {
+      "method": "GET",
+      "path": "/launcher/repo/status"
+    },
+    {
+      "method": "GET",
+      "path": "/launcher/tai/gemini/broker-status"
+    },
+    {
+      "method": "GET",
+      "path": "/launcher/tai/local/status"
+    },
+    {
+      "method": "GET",
+      "path": "/launcher/bench/runs"
+    },
+    {
+      "method": "GET",
+      "path": "/launcher/repo/status"
+    },
+    {
+      "method": "GET",
+      "path": "/launcher/bench/runs"
+    },
+    {
+      "method": "GET",
+      "path": "/launcher/repo/status"
+    }
+  ],
+  "blocked": [
+    "https://fonts.googleapis.com",
+    "https://grok.com",
+    "https://fonts.googleapis.com",
+    "https://grok.com"
+  ],
+  "errors": [],
+  "source": "Gate E working source from Gate D checkpoint; final source identity recorded separately"
+}
