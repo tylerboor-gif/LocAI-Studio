@@ -1,3 +1,11 @@
+# v6.8.3.5 R1.1 corrective reissue — engineering checkpoint
+
+Version unchanged. Mini buffers use transform-independent layout dimensions; the original neural renderer is restored within a soft dark gravitational backdrop and photon ring. Settled resting exterior geometry uses continuous radial breath and antialiasing; Black point is independent and defaults to the accepted R1 interior. Owner-accepted Grok voice profiles/events and existing warp remain unchanged.
+
+TAI's transparent radial anchors to the actual neural center, with complete measured geometry or a bounded compact fallback and canonical provider accents. Existing clicks/routes/slots prepare actual unsent images. Controls gain aligned rows/readouts/toggles; redundant rail history is removed while central live text and session data remain; the same countdown moves to a red Voice & Session pill. Authoritative final text is retained exactly, with local content-free length diagnostics for shorter finals. Stop never confirms a speculative partial.
+
+**15/15 targeted files + version/typecheck/build PASS; SOURCE READY FOR QUALIFICATION — NOT YET QUALIFIED / OWNER R1.1 SMOKE PENDING / NOT RELEASED.** [Source, evidence and limits](qualification/v6.8.3.5/r1.1/README.md). No paid calls, full grid, Gallery/financial/adapter redesign, merge or release tag. Previous R1 notes below remain preserved historical evidence.
+
 # v6.8.3.5 candidate — TAI image drop and Event Horizon
 
 **SOURCE READY FOR QUALIFICATION — NOT YET QUALIFIED. OWNER VISUAL / MAC GPU PENDING. NOT RELEASED.** Baseline `39f0adaca1cbe46b449f664ac75bf8a37579a07e`; implementation freeze `271188909fe9de4c5bfeeb8e9e9b7e1b9f8e4b26`. [Exact checkpoints, receipts and screenshots](qualification/v6.8.3.5/README.md).

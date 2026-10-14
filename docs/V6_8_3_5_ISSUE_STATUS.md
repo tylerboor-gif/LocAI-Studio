@@ -1,3 +1,9 @@
+# v6.8.3.5 R1.1 — current corrective disposition
+
+#33 TAI-centered image radial and #43 mini/resting horizon corrections are implemented on `fix/v6.8.3.5-r1.1-surgical-reissue`, alongside the authorized controls, countdown and transcript integrity changes. **SOURCE READY FOR QUALIFICATION — NOT YET QUALIFIED / OWNER R1.1 VISUAL SMOKE PENDING / NOT RELEASED.** No issue is closed.
+
+Owner-accepted R1 full-size horizon, genuine Grok listening/speaking, existing warp and Gallery remain preserved. Owner now reviews restored mini/resize cycles, resting exterior and Black point, centered transparent radial/colors/keyboard → unsent image, aligned controls and right-side countdown. Confirm actual Mac startup/GPU smoothness; no new paid Grok test is authorized. [Exact checkpoint, receipts, screenshots and concise smoke](qualification/v6.8.3.5/r1.1/README.md). Luna's full grid follows owner acceptance, not this engineering checkpoint. No future settings rail, transcript archival system, Universal Composer or Governor/model expansion was implemented. Earlier issue/status notes below are historical.
+
 # v6.8.3.5 implementation and acceptance status
 
 **SOURCE READY FOR QUALIFICATION — NOT YET QUALIFIED / OWNER VISUAL & MAC GPU PENDING / NOT RELEASED.** No GitHub issue is closed by this checkpoint. [Source/checks/evidence](qualification/v6.8.3.5/README.md).

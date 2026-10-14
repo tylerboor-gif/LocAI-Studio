@@ -1,0 +1,15 @@
+
+══ suite bench-integrity — Bench integrity (2 files) ══
+
+━━ tests/bench-integrity/permanent-suites.ts ━━
+  PASS    tests/bench-integrity/permanent-suites.ts · compile 65 ms · run 68 ms
+
+━━ tests/bench-integrity/plan-intent.ts ━━
+  PASS    tests/bench-integrity/plan-intent.ts · compile 48 ms · run 86 ms
+
+Environment: nested Node ok · free disk 30435 MB · free memory 32058 MB
+
+EXECUTED 2 (PASS 2) · REUSED 0 · SKIPPED (not claimed) 0 · FAILED 0 · UNKNOWN 0 · NOT RUN 0 · wall 0 s
+
+Bench suites: all 2 files in 1 suites passed.
+Report: /tmp/locai-v635-r11/frozen/manifest/summary.json

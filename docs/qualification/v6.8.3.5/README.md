@@ -1,3 +1,9 @@
+# Current v6.8.3.5 R1.1 corrective checkpoint
+
+**SOURCE READY FOR QUALIFICATION — NOT YET QUALIFIED / OWNER R1.1 VISUAL SMOKE PENDING / NOT RELEASED.** See [the existing R1.1 checkpoint](r1.1/README.md) for exact source/checkpoint SHAs, 15/15 clean-source focused results, browser evidence and owner hold. The original R1 implementation receipts and all prior qualification evidence below remain intact. The owner accepted R1 full-size horizon and Grok listening/speaking; the bounded reissue preserves those decisions. No full qualification or paid calls occurred here.
+
+## Preserved R1 engineering checkpoint
+
 # v6.8.3.5 implementation checkpoints
 
 **SOURCE READY FOR QUALIFICATION — NOT YET QUALIFIED / OWNER VISUAL & MAC GPU PENDING / NOT RELEASED.** Authority: [owner-supplied build instructions](../../build-contract/V6_8_3_5_TAI_HORIZON_IMAGE_DROP_2026_10_13.md). Branch: `feat/v6.8.3.5-tai-horizon-image-drop`, from exact integrated v6.8.3.4 baseline `39f0adaca1cbe46b449f664ac75bf8a37579a07e`; 223/223 historical qualification is preserved, not reused for this build. No full grid, provider call, merge or release tag.

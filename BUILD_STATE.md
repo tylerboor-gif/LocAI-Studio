@@ -1,3 +1,11 @@
+# v6.8.3.5 R1.1 — SOURCE READY FOR QUALIFICATION / OWNER CORRECTIVE SMOKE PENDING
+
+Isolated corrective branch `fix/v6.8.3.5-r1.1-surgical-reissue` starts from exact R1 `803aba9977feeed354d8c7425a77778e208d9349`. Implementation freeze `43de066824909d99bacd4fff2a765f735b441891` corrects FLIP buffer sizing/mini depth, resting exterior geometry and independent Black point, neural-centered radial presentation, controls/countdown and authoritative transcription finalization. Version stays **6.8.3.5**. Gate A `ccd22030d3885ea61eed8decb48636a7f99cfa65`; Gate C `b766aae9be340a971d9b4ac1accb77711ebb1f21`.
+
+**15/15 focused files PASS**, uncached on the clean committed source; version/typecheck/build PASS. [Exact receipts, screenshots, limitations and owner smoke](docs/qualification/v6.8.3.5/r1.1/README.md). Final checkpoint differences are documentation/evidence only. Original R1 and historical qualifications are preserved; none qualifies this reissue. Full-size R1 horizon and Grok listening/speaking are owner accepted under the attached corrective authority and are not reopened. Gallery, shared routing clicks, provider adapter/controller, financial authority and lockfile/version are unchanged.
+
+**NOT YET QUALIFIED / NOT RELEASED. STOP at the implementation hold.** Owner R1.1 visuals and actual Mac startup/GPU smoothness remain pending. One supplemental cloud activation timeout is preserved beside passing native recovery and browser flows; cloud rendering cannot certify Mac performance. No paid provider calls, full grid, merge, tag, future settings rail or unrelated work. Cloud-Luna qualifies once the owner accepts the corrected presentation. Historical checkpoint text below is preserved.
+
 # v6.8.3.5 — SOURCE READY FOR QUALIFICATION / NOT YET QUALIFIED
 
 Candidate branch `feat/v6.8.3.5-tai-horizon-image-drop` preserves the exact integrated v6.8.3.4 baseline `39f0adaca1cbe46b449f664ac75bf8a37579a07e`. Gate B `c8ddcd6268a218770996f046f4c65dc0b33634b3` adds local TAI image-drop → shared radial → existing unsent draft handlers. Gate D/source freeze `271188909fe9de4c5bfeeb8e9e9b7e1b9f8e4b26` integrates the supplied isolated V4 horizon with V2 depth/ring character, retained neural renderer, lifecycle fallback, existing FLIP and transparent mini ring. Gallery, Living Surface source, financial authority and persistence architecture are preserved.

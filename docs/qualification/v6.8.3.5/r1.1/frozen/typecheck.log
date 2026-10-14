@@ -1,0 +1,4 @@
+
+> locai-studio@6.8.3.5 typecheck
+> tsc -b --pretty false
+

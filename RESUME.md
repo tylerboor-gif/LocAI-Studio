@@ -1,3 +1,9 @@
+# v6.8.3.5 R1.1 — surgical correction complete; owner smoke hold
+
+Use pushed `fix/v6.8.3.5-r1.1-surgical-reissue`, preserving R1 `803aba9977feeed354d8c7425a77778e208d9349` and all receipts. Exact implementation `43de066824909d99bacd4fff2a765f735b441891` passed 15 clean-source uncached targeted files plus version/typecheck/build. Later differences are documentation/evidence only; [R1.1 checkpoint](docs/qualification/v6.8.3.5/r1.1/README.md) records source comparison, checkpoint SHAs, original failures, screenshots and limitations.
+
+**SOURCE READY FOR QUALIFICATION — NOT YET QUALIFIED / OWNER R1.1 SMOKE PENDING / NOT RELEASED.** Heavyweight engineering is stopped. Owner inspects corrected mini, resting lattice/Black point, centered radial and controls/countdown, and confirms Mac startup/GPU smoothness. Existing accepted Grok listening/speaking remains accepted; do not run another paid smoke. Cloud-Luna performs the full grid only after owner visual acceptance, from a clean exact-tip checkout with external reports/markers. No merge or tag is authorized here. Earlier resume points below are historical.
+
 # v6.8.3.5 — engineering complete; pre-qualification hold
 
 Resume the pushed `feat/v6.8.3.5-tai-horizon-image-drop` branch, not an earlier release or corrective branch. Frozen implementation: `271188909fe9de4c5bfeeb8e9e9b7e1b9f8e4b26`; Gate B `c8ddcd6268a218770996f046f4c65dc0b33634b3`. The final branch tip adds documentation/evidence only. Read [the existing v6.8.3.5 checkpoint](docs/qualification/v6.8.3.5/README.md), source manifest and focused results. Eleven targeted files plus version/typecheck/build passed from clean source with external output. No full grid has run.

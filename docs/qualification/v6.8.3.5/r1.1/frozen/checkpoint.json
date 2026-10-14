@@ -1,0 +1,17 @@
+{
+  "source": "43de066824909d99bacd4fff2a765f735b441891",
+  "cleanBeforeAndAfter": true,
+  "executed": 15,
+  "passed": 15,
+  "failed": 0,
+  "reused": 0,
+  "skipped": 0,
+  "unknown": 0,
+  "notRun": 0,
+  "version": "PASS",
+  "typecheck": "PASS",
+  "build": "PASS",
+  "fullGridExecuted": false,
+  "providerLiveCalls": 0,
+  "status": "SOURCE READY FOR QUALIFICATION \u2014 NOT YET QUALIFIED / OWNER R1.1 SMOKE PENDING"
+}
