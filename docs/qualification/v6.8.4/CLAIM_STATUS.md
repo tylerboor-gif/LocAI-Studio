@@ -44,8 +44,8 @@ OWNER CORE B ACCEPTED / DETERMINISTIC DEVELOPMENT COMPATIBILITY / E–F CONTINUE
 | E04 | Owner-initiated transcript export. | **BLOCKED** | Not implemented yet at this D checkpoint; E–F continue under owner authorization. |
 | E05 | Existing Event Horizon and radial preserved. | **BLOCKED** | Not implemented yet at this D checkpoint; E–F continue under owner authorization. |
 | F01 | Targeted deterministic regressions. | **PARTIAL** | Focused C/D iterations and all affected rechecks pass; E/F stabilization remains. |
-| F02 | Version/typecheck/build. | **PARTIAL** | Completed D working typecheck passes; committed-source version/build checks follow. C failed type/build receipts retained. |
+| F02 | Version/typecheck/build. | **PARTIAL** | Clean committed D source 588f692: version/typecheck/build exit 0; original C failures preserved. Final E/F checks follow. |
 | F03 | Clean source and manifest completeness. | **PARTIAL** | D source checkpoint is bounded; final E/F frozen source/complete manifest still pending. |
-| F04 | Checkpoint receipts. | **PARTIAL** | B/C and D development receipts preserved; D committed-source check/closeout follows. |
+| F04 | Checkpoint receipts. | **PARTIAL** | B/C and D development plus exact clean D 5/5 receipts preserved; no full grid. |
 | F05 | Owner smoke handoff. | **PARTIAL** | B owner smoke exists; final Mac/Google Free/Paid/handoff procedures follow E/F. |
 | F06 | Complete unresolved issue register. | **PARTIAL** | Current acceptance/financial/protocol issues recorded; final E/F register follows. |
