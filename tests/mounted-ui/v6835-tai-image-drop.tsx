@@ -2,12 +2,12 @@ import '../support/setup';
 import {strict as assert} from 'node:assert';
 import {act} from 'react';
 import TestRenderer from 'react-test-renderer';
-import {TaiImageDrop} from '../../src/components/tai/TaiImageDrop';
+import {TaiImageDrop,taiImageRadialPlacement} from '../../src/components/tai/TaiImageDrop';
 import {RadialSendTo,type RadialSource,type RehearsalReceipt} from '../../src/components/RadialSendTo';
 import {taiImageType,readTaiLocalImage,TAI_IMAGE_MAX_BYTES} from '../../src/utils/tai/localImage';
 import {taiImageDestinations,prepareTaiImageDraft} from '../../src/utils/tai/imageDraft';
 import {governorContext} from '../support/governorFixtures';
-import {provesAsync,finishEvidenceSuite} from '../support/evidence';
+import {proves,provesAsync,finishEvidenceSuite} from '../support/evidence';
 const uri='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jF9kAAAAASUVORK5CYII=';
 const source:RadialSource={uri,name:'actual.png',type:'image/png',origin:'local-file',bytes:68};
 const receipt=(route='chat:openai'):RehearsalReceipt=>({provider:'GPT',route,routeLabel:'Chat',source:{...source},prefill:true,reason:'fixture',handler:'fixture',at:1,attachmentDraft:{uri:'data:image/png;base64,WRONG',model:'gpt-6.1-sol'}});
@@ -56,5 +56,14 @@ await provesAsync({claim:undefined as never,id:'v6835.image.host_eligibility_and
   const provider=taiImageDestinations(xai).find(p=>p.id==='xai')!;calls=[];const draft={...r,provider:provider.name,route,slotId:slot};prepareTaiImageDraft(xai,draft,source,host);assert.deepEqual(calls[0],[handler,uri,want]);
   assert.throws(()=>prepareTaiImageDraft(xai,{...draft,slotId:'999'},source,host),/slot/);
  }
+});
+proves({claim:undefined as never,id:'v6835.r11.radial_real_neural_anchor_and_complete_fit',evidence:'deterministic-behavior',sourceRef:'TaiImageDrop placement → shared radialLayout with actual neural/stage/viewport/composer bounds'},()=>{
+ const rect=(left:number,top:number,width:number,height:number)=>({left,top,width,height,right:left+width,bottom:top+height}) as DOMRect;
+ const p=taiImageRadialPlacement(rect(500,200,600,620),rect(500,200,600,620),{width:1440,height:1000},5,840);
+ assert.equal(p.x,800);assert.equal(p.y,510);assert.equal(p.compact,false);assert.ok(p.x-p.side/2>=500&&p.x+p.side/2<=1100&&p.y-p.side/2>=200&&p.y+p.side/2<=820);
+ const narrow=taiImageRadialPlacement(rect(300,200,180,200),rect(300,200,180,200),{width:420,height:900},5,430);
+ assert.equal(narrow.compact,true);assert.ok(narrow.width<=404&&narrow.left+narrow.width<=412,'fallback stays within real viewport');
+ const low=taiImageRadialPlacement(rect(500,200,600,200),rect(500,200,600,200),{width:1440,height:500},5,390);assert.equal(low.compact,true,'insufficient space for complete source-slot geometry cannot be presented as a wheel');
+ const accent=taiImageDestinations({catalogs:{},connections:[]});assert.equal(accent.find(p=>p.id==='zai')?.accent,'#7c6cff');assert.equal(accent.find(p=>p.id==='alibaba')?.accent,'#ff6a00');
 });
 finishEvidenceSuite('v6.8.3.5 TAI image drop / real unsent image draft');

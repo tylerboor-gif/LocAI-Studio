@@ -1,9 +1,19 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { RadialSendTo, type RadialContext, type RadialSource, type RehearsalReceipt } from '../RadialSendTo';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { RadialSendTo, radialLayout, type RadialContext, type RadialSource, type RehearsalReceipt } from '../RadialSendTo';
 import { createPortal } from 'react-dom';
 import { readTaiLocalImage } from '../../utils/tai/localImage';
 import { taiImageDestinations } from '../../utils/tai/imageDraft';
 
+/** Geometry is bounded by actual stage, composer and viewport, around the actual neural centre. */
+export function taiImageRadialPlacement(frame:DOMRect,neural:DOMRect,viewport:{width:number;height:number},providers:number,composerTop=viewport.height){
+  const x=neural.left+neural.width/2,y=neural.top+neural.height/2;
+  const clearance=Math.min(x-Math.max(8,frame.left),Math.min(viewport.width-8,frame.right)-x,y-Math.max(8,frame.top),Math.min(viewport.height-8,frame.bottom,composerTop-8)-y);
+  const side=Math.max(0,Math.floor(Math.min(560,clearance*2)));
+  const compact=!radialLayout({width:side,height:side,providers,active:0,routes:0}).fits;
+  const width=Math.max(0,Math.min(320,viewport.width-16));
+  const bottom=composerTop>64&&composerTop<viewport.height?Math.max(12,viewport.height-composerTop+8):12;
+  return {x,y,side,compact,width,left:Math.max(8,Math.min(x-width/2,viewport.width-width-8)),bottom};
+}
 export interface TaiImageDropProps {
   enabled:boolean; context:RadialContext; children:ReactNode;
   onOpenDraft:(receipt:RehearsalReceipt,source:RadialSource)=>void|Promise<void>;
@@ -13,15 +23,21 @@ export interface TaiImageDropProps {
 function TaiImageRadialCard({children}:{children:ReactNode}) { return <div data-radial-host-stage>{children}</div>; }
 export function TaiImageDrop({enabled,context,children,onOpenDraft,readImage=readTaiLocalImage}:TaiImageDropProps){
   const [source,setSource]=useState<RadialSource|null>(null),[error,setError]=useState(''),[reading,setReading]=useState(false),[drag,setDrag]=useState(false);
-  const area=useRef<HTMLDivElement>(null),[room,setRoom]=useState(660),[width,setWidth]=useState(720),[compactBottom,setCompactBottom]=useState(12);
+  const area=useRef<HTMLDivElement>(null);
+  const [placement,setPlacement]=useState<ReturnType<typeof taiImageRadialPlacement>|null>(null);
+  const measure=useCallback(()=>{
+    const el=area.current,neural=el?.querySelector<HTMLElement>('.tai-host');if(!el||!neural)return;
+    const composer=el.closest('.taui-center')?.querySelector('.taui-conversation')?.getBoundingClientRect();
+    const next=taiImageRadialPlacement(el.getBoundingClientRect(),neural.getBoundingClientRect(),{width:window.innerWidth,height:window.innerHeight},taiImageDestinations(context).length,composer?.top);
+    setPlacement(old=>old&&JSON.stringify(old)===JSON.stringify(next)?old:next);
+  },[context]);
+  useLayoutEffect(()=>{measure();},[measure,source,enabled]);
   useEffect(()=>{
-    const el=area.current;if(!el||typeof ResizeObserver==='undefined')return;
-    const measure=()=>{const rect=el.getBoundingClientRect();if(rect.height>0)setRoom(rect.height);if(rect.width>0)setWidth(rect.width);
-      const composer=el.closest('.taui-center')?.querySelector('.taui-conversation')?.getBoundingClientRect();
-      setCompactBottom(composer&&composer.top>64&&composer.top<window.innerHeight?Math.max(12,window.innerHeight-composer.top+8):12);};
-    measure();const observer=new ResizeObserver(measure);observer.observe(el);window.addEventListener('resize',measure);window.addEventListener('scroll',measure,true);
-    return()=>{observer.disconnect();window.removeEventListener('resize',measure);window.removeEventListener('scroll',measure,true);};
-  },[]);
+    const el=area.current;if(!el)return;const observer=typeof ResizeObserver==='undefined'?null:new ResizeObserver(measure);observer?.observe(el);
+    window.addEventListener('resize',measure);window.addEventListener('scroll',measure,true);
+    return()=>{observer?.disconnect();window.removeEventListener('resize',measure);window.removeEventListener('scroll',measure,true);};
+  },[measure]);
+  useEffect(()=>{if(!source)return;let raf=0;const follow=()=>{measure();if(area.current?.querySelector('.tai-host')?.getAnimations?.().some(a=>a.playState==='running'))raf=requestAnimationFrame(follow);};follow();return()=>cancelAnimationFrame(raf);},[source,measure]);
   const chooser=useRef<HTMLButtonElement>(null),picker=useRef<HTMLInputElement>(null),epoch=useRef(0),controller=useRef<AbortController|null>(null);
   const cancel=(focus=false)=>{epoch.current++;controller.current?.abort();controller.current=null;setSource(null);setError('');setReading(false);setDrag(false);if(focus)chooser.current?.focus({preventScroll:true});};
   useEffect(()=>{if(!enabled)cancel();return()=>{epoch.current++;controller.current?.abort();};},[enabled]);
@@ -33,12 +49,14 @@ export function TaiImageDrop({enabled,context,children,onOpenDraft,readImage=rea
     finally{if(token===epoch.current){setReading(false);controller.current=null;}}
   };
   const sourceEpoch=epoch.current;
-  const menu=enabled&&source?<div className={`tai-image-routes${width<360?' is-compact':''}`} style={{bottom:width<360?compactBottom:undefined}} data-tai-image-routes onPointerDownCapture={e=>{
+  const compact=placement?.compact??true;
+  const position=compact?{left:placement?.left??8,bottom:placement?.bottom??12,width:placement?.width??320}:{left:placement!.x,top:placement!.y,width:placement!.side,height:placement!.side};
+  const menu=enabled&&source?<div className={`tai-image-routes${compact?' is-compact':' is-wheel'}`} style={position} data-tai-image-routes onPointerDownCapture={e=>{
     // In the shared list, focusing another provider collapses the previous group.
     // Keep that reflow until click, so the button cannot move between down and up.
     if((e.target as HTMLElement).closest?.('.radial-list [data-radial-provider]'))e.preventDefault();
   }}><figure className="tai-image-compact-source"><img src={source.uri} alt={source.name}/><figcaption>{source.name} · unsent image</figcaption><button type="button" className="tai-pill" onClick={()=>cancel(true)}>Cancel image</button></figure><RadialSendTo key={sourceEpoch} context={context} destinations={taiImageDestinations} host={{
-      source,availableHeight:Math.max(0,room-100),center:<img src={source.uri} alt={source.name}/>,boundary:'Choose a destination · image draft only · nothing sent',
+      source,availableHeight:compact?0:placement!.side,center:<img src={source.uri} alt={source.name}/>,boundary:'',
       card:TaiImageRadialCard,
       onOpenDraft:receipt=>{return Promise.resolve().then(()=>{if(sourceEpoch!==epoch.current)throw new Error('Image selection changed; choose the destination again.');return onOpenDraft(receipt,source);});},
     }}/></div>:null;
@@ -50,11 +68,11 @@ export function TaiImageDrop({enabled,context,children,onOpenDraft,readImage=rea
     {children}
     {enabled&&<div className="tai-image-actions"><input ref={picker} type="file" accept="image/png,image/jpeg,image/webp" aria-label="Choose an image for TAI Send To" hidden onChange={e=>{void take(e.target.files?.[0]);e.target.value='';}}/>
       <button className="tai-pill" type="button" ref={chooser} onClick={()=>picker.current?.click()}>Choose image</button>
-      <span>{reading?'Reading image locally…':drag?'Drop image to choose a destination':'Drop an image onto TAI'}</span>
+      {!source&&<span>{reading?'Reading image locally…':drag?'Drop image to choose a destination':'Drop an image onto TAI'}</span>}
       {(source||reading)&&<button type="button" className="tai-pill" onClick={()=>cancel(true)}>Cancel image</button>}
     </div>}
     {drag&&<div className="tai-image-target" aria-hidden>Drop image onto TAI<span>PNG · JPEG · WebP · up to 32 MB</span></div>}
     {error&&<p className="tai-image-error" role="alert">{error}</p>}
-    {menu && (width<360?createPortal(menu,document.body):menu)}
+    {menu && (area.current?createPortal(menu,document.body):menu)}
   </div>;
 }

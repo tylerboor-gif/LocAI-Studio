@@ -6,23 +6,25 @@
 .tai-image-target { position:absolute; inset:8px; display:grid; align-content:center; justify-items:center; gap:12px; border:1px dashed #67e8f9; border-radius:32px; background:radial-gradient(ellipse, #22d3ee24, transparent 70%); color:var(--text); font-size:19px; pointer-events:none; z-index:11; box-shadow:inset 0 0 48px #22d3ee12; }
 .tai-image-target span {font-size:12px;color:var(--text-dim)}
 .tai-image-error { position:absolute; inset-inline:12px; bottom:44px; z-index:13; color:var(--danger,#ff8585); font-size:12px; text-align:center; }
-.tai-image-routes { position:absolute; bottom:46px; inset-inline:0; max-height:calc(100% - 50px); overflow-y:auto; overscroll-behavior:contain; z-index:10; border-radius:24px; background:color-mix(in srgb,var(--bg) 92%,transparent); }
-.tai-image-routes .radial-send-to {margin:0;padding:6px;min-width:0}
-.tai-image-routes .radial-send-to > h3 {font-size:12px;margin:4px 8px}
-.tai-image-routes .radial-anchor img {width:100%;height:100%;object-fit:cover;border-radius:50%}
-.tai-image-routes .radial-stage {margin:0}
-.tai-image-routes .radial-list {max-height:min(420px,55vh);overflow-y:auto;padding:12px}
-@media (max-width:640px) {
- .tai-image-actions {font-size:10px;gap:5px}
- .tai-image-routes {max-height:calc(100% - 60px);bottom:54px}
-}
+.tai-image-routes {position:fixed;z-index:54;pointer-events:auto;overscroll-behavior:contain;color:var(--text);}
+.tai-image-routes.is-wheel {transform:translate(-50%,-50%);background:transparent;border:0;box-shadow:none;}
+.tai-image-routes .radial-send-to {margin:0;padding:0;gap:0;min-width:0;background:transparent;}
+.tai-image-routes [data-radial-host-stage] {width:100%;}
+.tai-image-routes .radial-boundary,.tai-image-routes [data-radial-host-stage] > .hub-fine {display:none;}
+.tai-image-routes .radial-stage {margin:0;}
+.tai-image-routes .radial-anchor img {width:100%;height:100%;object-fit:cover;border-radius:50%;}
+.tai-image-routes .radial-error {position:absolute;bottom:0;inset-inline:0;padding:8px;border-radius:12px;background:var(--bg2);z-index:5;}
+/* Same accepted provider-accent treatment as Gallery, scoped solely to this TAI host. */
+.tai-image-routes :is(.radial-wheel,.radial-list) .radial-provider {color:var(--provider-accent);border-color:var(--provider-accent);}
+.tai-image-routes .radial-provider.is-unavailable {opacity:1;}
+.tai-image-routes .radial-ring-sector.is-unavailable {fill:color-mix(in srgb,var(--provider-accent) 24%,var(--bg2));stroke:var(--provider-accent);}
+.tai-image-routes.is-compact {max-height:min(55dvh,calc(100dvh - 64px));overflow:auto;padding:10px;border:1px solid var(--border);border-radius:18px;background:var(--bg2);box-shadow:var(--shadow-lg);}
+.tai-image-compact-source {display:none;}
+.tai-image-routes.is-compact .tai-image-compact-source {display:flex;align-items:center;gap:8px;margin:0 0 8px;font-size:11px;color:var(--text-dim);}
+.tai-image-compact-source img {width:36px;height:36px;object-fit:cover;border-radius:50%;}
+.tai-image-routes.is-compact .radial-list {max-height:40dvh;overflow:auto;}
+.tai-image-routes.is-compact .radial-list :is(.radial-provider,.radial-child) {width:auto;min-width:44px;max-width:100%;height:auto;min-height:44px;white-space:normal;overflow-wrap:anywhere;}
+.tai-image-routes.is-compact .radial-list-route {min-width:0;max-width:100%;}
+.tai-image-compact-source figcaption {flex:1;min-width:0;overflow-wrap:anywhere;}
+.tai-image-compact-source button {min-height:44px;flex:none;}
 @media (prefers-reduced-motion:reduce) {.tai-image-target {box-shadow:none}}
-/* Constrained stage: a temporary viewport-bounded menu, not a change to the App viewport or Gallery. */
-.tai-image-routes.is-compact {position:fixed;inset-inline:8px;max-height:min(70dvh,calc(100dvh - 64px));z-index:54;box-shadow:0 12px 48px #0006}
-.tai-image-compact-source {display:none}
-.tai-image-routes.is-compact .tai-image-compact-source {display:flex;align-items:center;gap:10px;margin:8px 12px;font-size:11px;color:var(--text-dim)}
-.tai-image-compact-source img {width:48px;height:48px;object-fit:cover;border-radius:50%}
-.tai-image-routes.is-compact .radial-list :is(.radial-provider,.radial-child) {width:auto;min-width:0;max-width:100%;height:auto;min-height:44px;white-space:normal;overflow-wrap:anywhere}
-.tai-image-routes.is-compact .radial-list-route {min-width:0;max-width:100%}
-.tai-image-compact-source figcaption {flex:1;min-width:0;overflow-wrap:anywhere}
-.tai-image-compact-source button {min-height:44px;flex:none}
