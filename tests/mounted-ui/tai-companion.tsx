@@ -25,6 +25,8 @@ import { ensureProjectsLoaded, setProjects } from "../../src/utils/projectStore"
 // Deterministic layout box: this proves draw submissions, not GPU pixels/owner aesthetics.
 const elementProto = Object.getPrototypeOf(document.createElement('div'));
 const originalRect = elementProto.getBoundingClientRect;
+const layoutDescriptors = ['clientWidth','clientHeight'].map(k=>[k,Object.getOwnPropertyDescriptor(elementProto,k)] as const);
+Object.defineProperties(elementProto,{clientWidth:{configurable:true,get:()=>640},clientHeight:{configurable:true,get:()=>400}});
 elementProto.getBoundingClientRect = () => ({left:0,top:0,right:640,bottom:400,width:640,height:400});
 /** jsdom here exposes KeyboardEvent only on window. */
 /** Events dispatched on linkedom nodes must be linkedom events. */
@@ -382,9 +384,19 @@ await provesAsync({claim:'v682.tai.first_frame_liveness',id:'v682.tai.first_fram
 });
 proves({claim:'v682.tai.first_frame_liveness',id:'v682.tai.resize_and_event_failure',evidence:'production-behavior',sourceRef:'TaiScene guarded resize/react'},()=>{
  for(const kind of ['resize','event']){const host=document.createElement('div');const gl=stubRenderer();let failure='';const scene=new TaiScene(host,{quality:'low',reducedMotion:false,volatility:.5,compact:false,onFailure:m=>{failure=m;}},gl.make);
- if(kind==='resize'){host.getBoundingClientRect=()=>{throw new Error('resize fixture');};scene.resize();}else{(scene as unknown as {spawn:()=>void}).spawn=()=>{throw new Error('reaction fixture');};scene.react({kind:'focus',cluster:'hub'});}
+ if(kind==='resize'){Object.defineProperty(host,'clientWidth',{get(){throw new Error('resize fixture');}});scene.resize();}else{(scene as unknown as {spawn:()=>void}).spawn=()=>{throw new Error('reaction fixture');};scene.react({kind:'focus',cluster:'hub'});}
  assert.match(failure,/fixture/);scene.dispose();assert.equal(gl.calls.dispose,1);}
 });
 
+proves({claim:undefined as never,id:'v6835.r11.mini_layout_dimensions_ignore_flip',evidence:'production-behavior',sourceRef:'TaiScene.resizeUnsafe layout dimensions → renderer buffer and camera aspect'},()=>{
+ const host=document.createElement('div'),gl=stubRenderer();let w=640,h=400;
+ Object.defineProperties(host,{clientWidth:{get:()=>w},clientHeight:{get:()=>h}});
+ const scene=new TaiScene(host,{quality:'low',reducedMotion:false,volatility:.5,compact:false},gl.make);
+ try{for(let i=0;i<3;i++){scene.setCompact(true);w=140;h=140;host.getBoundingClientRect=()=>({width:640,height:400}) as DOMRect;scene.resize();assert.deepEqual(gl.calls.setSize.at(-1),[140,140],'initial/in-flight minimize uses dock layout, never FLIP size');
+  w=120;h=120;scene.resize();assert.deepEqual(gl.calls.setSize.at(-1),[120,120],'responsive dock resize');host.getBoundingClientRect=()=>({width:120,height:120}) as DOMRect;scene.resize();assert.deepEqual(gl.calls.setSize.at(-1),[120,120],'completion remains stable');
+  scene.setCompact(false);w=700;h=500;host.getBoundingClientRect=()=>({width:120,height:120}) as DOMRect;scene.resize();assert.deepEqual(gl.calls.setSize.at(-1),[700,500],'restore ignores temporarily small transformed box');}
+ }finally{scene.dispose();}
+});
 elementProto.getBoundingClientRect=originalRect;
+for(const [k,d] of layoutDescriptors){if(d)Object.defineProperty(elementProto,k,d);else delete elementProto[k];}
 finishEvidenceSuite("v6.8.1 TAI Companion · Test Lab experiment #3 · real scene (stub GL), mounted modes, events, containment · $0");

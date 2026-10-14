@@ -54,7 +54,7 @@ export class DockRing {
     const size = Math.ceil(Rh * 2.4);
     Object.assign(this.wrap.style, { left: `${a.x - box.left - size / 2}px`, top: `${a.y - box.top - size / 2}px`, width: `${size}px`, height: `${size}px` });
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const key = [size, dpr, st.dark, st.state, st.micOn, st.settings.ring, st.settings.opacity, st.settings.intensity].join('|');
+    const key = [size, dpr, st.dark, st.state, st.micOn, st.settings.ring, st.settings.depth, st.settings.opacity, st.settings.intensity].join('|');
     if (key !== this.key) { this.draw(size, dpr, Rh); this.key = key; }
     const ak = `${st.state}|${st.reduced}`;
     if (ak !== this.animKey) {
@@ -75,12 +75,23 @@ export class DockRing {
       const img = ctx.createImageData(W, W);
       for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) {
         const dx = x + 0.5 - c, dy = y + 0.5 - c, vr = Math.hypot(dx, dy) / rh;
-        if (vr < 0.85 || vr > 1.2) continue;
+        if (vr > 1.2) continue;
+        // Local soft gravitational depth behind the restored neural structure. No rectangular fill.
+        if (cv === this.base && vr < 0.98) {
+          const t = Math.max(0, Math.min(1, (vr - 0.70) / 0.28));
+          const alpha = st.settings.depth * st.settings.opacity * Math.min(1, st.settings.intensity) * 0.95 * (1 - t*t*(3-2*t));
+          const o = (y * W + x) * 4;
+          img.data[o]=1;img.data[o+1]=1;img.data[o+2]=4;img.data[o+3]=alpha*255;
+        }
+        if (vr < 0.85) continue;
         const a1 = (vr - 1) / w, a2 = (vr - 1.03) / (w * 0.6), a3 = (vr - 1) / (w * 4);
         const beam = 0.55 + 0.45 * Math.cos(Math.atan2(dy, dx) + 0.6);
         const al = Math.min(1, (Math.exp(-a1 * a1) + 0.4 * Math.exp(-a2 * a2) + 0.25 * Math.exp(-a3 * a3)) * (0.45 + 0.55 * beam) * gain * st.settings.ring * st.settings.opacity * Math.min(1, st.settings.intensity));
         const o = (y * W + x) * 4;
-        img.data[o] = col[0] * 255; img.data[o + 1] = col[1] * 255; img.data[o + 2] = col[2] * 255; img.data[o + 3] = al * 255;
+        if (al <= 0.001) continue;
+        const behind = img.data[o + 3] / 255, alpha = al + behind * (1 - al);
+        for (let channel=0;channel<3;channel++) img.data[o+channel]=(col[channel]*al + img.data[o+channel]/255*behind*(1-al))/alpha*255;
+        img.data[o + 3] = alpha * 255;
       }
       ctx.putImageData(img, 0, 0);
     }

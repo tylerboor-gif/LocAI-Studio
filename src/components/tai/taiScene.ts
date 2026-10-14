@@ -260,9 +260,10 @@ export class TaiScene {
 
   resize(): void { this.guard(() => this.resizeUnsafe()); }
   private resizeUnsafe(): void {
-    const r = this.host.getBoundingClientRect();
-    this.drawable = r.width > 1 && r.height > 1;
-    const w = Math.max(1, Math.round(r.width)), h = Math.max(1, Math.round(r.height));
+    // Layout size is stable throughout FLIP; the transformed viewport rect is not.
+    const width = this.host.clientWidth, height = this.host.clientHeight;
+    this.drawable = width > 1 && height > 1;
+    const w = Math.max(1, Math.round(width)), h = Math.max(1, Math.round(height));
     this.width = w; this.height = h;
     const pr = Math.min(window.devicePixelRatio || 1, this.opts.compact ? 1.5 : this.cfg.maxPixelRatio);
     this.renderer.setPixelRatio(pr);
