@@ -1,0 +1,12 @@
+{"debug":{"on":0,"anchor":null,"stage":{"x":350,"y":169.875,"w":740,"h":799.734375},"ripples":0,"transitioning":false,"mode":"full","state":"rest","attached":false},"rect":{"x":553.703125,"y":357.53125,"width":332.578125,"height":0,"top":357.53125,"right":886.28125,"bottom":357.53125,"left":553.703125},"frame":{"x":350,"y":169.875,"width":740,"height":799.734375,"top":169.875,"right":1090,"bottom":969.609375,"left":350}}
+node:internal/modules/run_main:107
+    triggerUncaughtException(
+    ^
+
+page.waitForFunction: Timeout 30000ms exceeded.
+    at /tmp/locai-v635-browser/states-bundled.mjs:7:262 {
+  log: [],
+  name: 'TimeoutError'
+}
+
+Node.js v24.19.0

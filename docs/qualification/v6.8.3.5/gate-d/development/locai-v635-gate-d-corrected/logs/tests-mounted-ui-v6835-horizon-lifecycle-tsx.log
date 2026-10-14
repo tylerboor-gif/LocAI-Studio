@@ -1,0 +1,8 @@
+PASS v6835.horizon.transition_modes_and_reduced_motion — deterministic-behavior @ V4 horizon bus → actual FLIP finish/cancel identity; pure uniform projection
+PASS v6835.horizon.real_playback_marks_not_fixture_or_text — production-mount @ actual TaiSession reducer → runtime projection → useTaiHorizon shared state/word receipt bridge
+
+── stderr ──
+FAIL v6835.horizon.failed_context_mask_loss_restore_hide_dispose — : getComputedStyle is not defined
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+v6.8.3.5 isolated horizon lifecycle / mask safety / real state evidence: 1 production assertion failed.

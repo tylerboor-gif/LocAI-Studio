@@ -38,7 +38,8 @@ await provesAsync({claim:undefined as never,id:'v6835.image.stage_replace_cancel
  const stale=root.root.findByType(RadialSendTo).props.host.onOpenDraft;
  await choose('second');await settle();assert.equal(root.root.findByType(RadialSendTo).props.host.source.name,'second');
  await assert.rejects(()=>stale(receipt()),/selection changed/);assert.equal(opened.length,0);
- await act(async()=>{await root.root.findByType(RadialSendTo).props.host.onOpenDraft(receipt());});assert.equal(opened[0][1].uri,uri);
+ await act(async()=>root.root.findByProps({'data-radial-provider':1}).props.onClick());
+ await act(async()=>root.root.findByProps({'data-route':'chat:openai'}).props.onClick());await settle();assert.equal(opened[0][1].uri,uri);assert.equal(opened[0][0].source.name,'second','same-byte second file resets shared engine metadata');
  await choose('slow');await act(async()=>{root.root.findByProps({'data-tai-image-drop':'ready'}).props.onKeyDown({key:'Escape',preventDefault(){},stopPropagation(){}});finish(source);});await settle();assert.equal(root.root.findAllByType(RadialSendTo).length,0,'late read cannot resurrect cancelled image');
  await choose('bad');await settle();assert.ok(root.root.findByProps({role:'alert'}));assert.equal(root.root.findAllByType(RadialSendTo).length,0);
  await act(async()=>root.unmount());

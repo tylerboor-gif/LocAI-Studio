@@ -1,0 +1,95 @@
+/* ── TAI event horizon V4 — the mini TAI ring ───────────────────────────────
+ *
+ * The dock floats over panels (fixed, z-index 55), so anything drawn in a
+ * backdrop layer would be hidden by — or seen through — the panel beneath it.
+ * Mini TAI's ring is therefore a small element INSIDE the dock: a 2D sprite
+ * (≈ 300 px, drawn on size/theme/state changes only) whose breath is a Web
+ * Animation on opacity, and which flashes on real playback marks. It never
+ * lenses anything.
+ */
+import { horizon, subscribeHorizon, subscribeMarks, ringTint, GEOMETRY, STATE_PROFILES } from './horizonBus';
+
+export class DockRing {
+  private wrap = document.createElement('div');
+  private base = document.createElement('canvas');
+  private flash = document.createElement('canvas');
+  private breath: Animation | null = null;
+  private fade: Animation | null = null;
+  private pulse: Animation | null = null;
+  private observer: ResizeObserver | null = null;
+  private visibility = () => this.sync();
+  private key = ''; private animKey = ''; private visible = false;
+  private unsub: Array<() => void> = [];
+
+  constructor(private container: HTMLElement) {
+    this.wrap.className = 'tai-hz-dock-ring';
+    this.wrap.setAttribute('aria-hidden', 'true');
+    this.flash.style.opacity = '0';
+    this.wrap.append(this.base, this.flash);
+    this.wrap.style.opacity = '0';
+    container.prepend(this.wrap);
+    this.unsub.push(subscribeHorizon(() => this.sync()), subscribeMarks(s => this.onMark(s)));
+    this.observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => this.sync());
+    this.observer?.observe(container);
+    document.addEventListener('visibilitychange', this.visibility);
+    this.sync();
+  }
+
+  private sync(): void {
+    const st = horizon.state;
+    if (document.hidden) { this.breath?.pause(); this.fade?.pause(); this.pulse?.cancel(); return; }
+    this.fade?.play();
+    const want = st.settings.enabled && st.settings.opacity > 0 && st.settings.intensity > 0 && st.mode === 'minimized' && !horizon.transitioning;
+    if (want !== this.visible) {
+      this.visible = want;
+      this.fade?.cancel(); this.wrap.style.opacity = want ? '1' : '0';
+      this.fade = this.wrap.animate?.([{ opacity: want ? 0 : 1 }, { opacity: want ? 1 : 0 }],
+        { duration: st.reduced ? 0 : want ? 320 : 120, easing: 'ease-out' }) ?? null;
+    }
+    if (!want) { this.breath?.cancel(); this.breath = null; this.animKey = ''; return; }
+    if (!st.reduced) this.breath?.play();
+    const a = horizon.anchor(); const box = this.container.getBoundingClientRect();
+    if (!a || !box.width) return;
+    const Rh = a.radius * GEOMETRY.horizonToShell * st.settings.size;
+    const size = Math.ceil(Rh * 2.4);
+    Object.assign(this.wrap.style, { left: `${a.x - box.left - size / 2}px`, top: `${a.y - box.top - size / 2}px`, width: `${size}px`, height: `${size}px` });
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const key = [size, dpr, st.dark, st.state, st.micOn, st.settings.ring, st.settings.opacity, st.settings.intensity].join('|');
+    if (key !== this.key) { this.draw(size, dpr, Rh); this.key = key; }
+    const ak = `${st.state}|${st.reduced}`;
+    if (ak !== this.animKey) {
+      this.animKey = ak; this.breath?.cancel(); this.breath = null;
+      const p = STATE_PROFILES[st.state];
+      if (!st.reduced && this.base.animate) this.breath = this.base.animate([{ opacity: 1 }, { opacity: 0.86 }, { opacity: 1 }], { duration: p.breathMs, iterations: Infinity, easing: 'ease-in-out' });
+    }
+  }
+
+  private draw(size: number, dpr: number, Rh: number): void {
+    const st = horizon.state, W = Math.round(size * dpr), c = W / 2, rh = Rh * dpr;
+    const tint = ringTint(st.state, st.micOn);
+    const col = st.dark ? [0.86 * tint[0], 0.89 * tint[1], tint[2]] : [0.62 * tint[0], 0.76 * tint[1], tint[2]];
+    const w = 0.02 * STATE_PROFILES[st.state].ringWidth;
+    for (const [cv, gain] of [[this.base, 0.8], [this.flash, 1.6]] as const) {
+      cv.width = cv.height = W; cv.style.width = cv.style.height = `${size}px`;
+      let ctx: CanvasRenderingContext2D | null; try { ctx = cv.getContext('2d'); } catch { continue; } if (!ctx) continue;
+      const img = ctx.createImageData(W, W);
+      for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) {
+        const dx = x + 0.5 - c, dy = y + 0.5 - c, vr = Math.hypot(dx, dy) / rh;
+        if (vr < 0.85 || vr > 1.2) continue;
+        const a1 = (vr - 1) / w, a2 = (vr - 1.03) / (w * 0.6), a3 = (vr - 1) / (w * 4);
+        const beam = 0.55 + 0.45 * Math.cos(Math.atan2(dy, dx) + 0.6);
+        const al = Math.min(1, (Math.exp(-a1 * a1) + 0.4 * Math.exp(-a2 * a2) + 0.25 * Math.exp(-a3 * a3)) * (0.45 + 0.55 * beam) * gain * st.settings.ring * st.settings.opacity * Math.min(1, st.settings.intensity));
+        const o = (y * W + x) * 4;
+        img.data[o] = col[0] * 255; img.data[o + 1] = col[1] * 255; img.data[o + 2] = col[2] * 255; img.data[o + 3] = al * 255;
+      }
+      ctx.putImageData(img, 0, 0);
+    }
+  }
+
+  private onMark(s: number): void {
+    if (!this.visible || document.hidden || horizon.state.reduced) return;
+    this.pulse?.cancel(); this.pulse = this.flash.animate?.([{ opacity: 0 }, { opacity: Math.min(0.7, 0.25 + 0.45 * s), offset: 0.25 }, { opacity: 0 }], { duration: 420, easing: 'ease-out' }) ?? null;
+  }
+
+  dispose(): void { for (const u of this.unsub) u(); this.breath?.cancel(); this.fade?.cancel(); this.pulse?.cancel(); this.observer?.disconnect(); document.removeEventListener('visibilitychange', this.visibility); this.wrap.remove(); }
+}

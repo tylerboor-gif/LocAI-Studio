@@ -24,14 +24,16 @@ import { TAI_CLUSTERS, buildTaiGraph, clusterForDestination, taiRuntimeVisual, t
 import type { TaiScene, TaiStats, TaiHover } from './taiScene';
 import { TaiImageDrop, type TaiImageDropProps } from './TaiImageDrop';
 import { useTaiConversationParts, type TaiConversationProps } from './TaiConversation';
+import { horizon, HORIZON_DEFAULTS, type HorizonSettings } from './horizon/horizonBus';
+import { useTaiHorizon } from './horizon/useTaiHorizon';
 
 export type TaiMode = 'full' | 'expanded' | 'minimized' | 'closed';
 export type TaiQualityChoice = 'auto' | TaiQuality;
 
 /** Session-scoped presentation memory so leaving and re-entering Test Lab keeps the owner's mode. */
-const session: { mode: TaiMode; quality: TaiQualityChoice; volatility: number; calm: boolean } = { mode: 'full', quality: 'auto', volatility: 0.55, calm: false };
+const session: { mode: TaiMode; quality: TaiQualityChoice; volatility: number; calm: boolean; horizon: HorizonSettings } = { mode: 'full', quality: 'auto', volatility: 0.55, calm: false, horizon: { ...HORIZON_DEFAULTS } };
 /** Tests only. */
-export function __resetTaiSessionForTests(): void { Object.assign(session, { mode: 'full', quality: 'auto', volatility: 0.55, calm: false }); }
+export function __resetTaiSessionForTests(): void { Object.assign(session, { mode: 'full', quality: 'auto', volatility: 0.55, calm: false, horizon: { ...HORIZON_DEFAULTS } }); }
 
 interface ReactionLogEntry { id: number; at: number; cause: string; effect: string; source: 'event' | 'rehearsal' | 'missed' }
 
@@ -159,6 +161,7 @@ export function TaiCompanion({ active, selected, createRenderer, webgl, lifecycl
   const [quality, setQualityState] = useState<TaiQualityChoice>(session.quality);
   const [volatility, setVolatilityState] = useState(session.volatility);
   const [calm, setCalmState] = useState(session.calm);
+  const [hz, setHzState] = useState<HorizonSettings>(session.horizon);
   const [stats, setStats] = useState<TaiStats | null>(null);
   const [hover, setHover] = useState<(TaiHover & { boxW?: number; boxH?: number }) | null>(null);
   const [log, setLog] = useState<ReactionLogEntry[]>([]);
@@ -172,6 +175,7 @@ export function TaiCompanion({ active, selected, createRenderer, webgl, lifecycl
   const slotRef = useRef<HTMLDivElement | null>(null);
   const overlayRef = useRef<HTMLDivElement | null>(null);
   const dockRef = useRef<HTMLDivElement | null>(null);
+  const frameRef = useRef<HTMLDivElement | null>(null);
   const lastSeen = useRef(0);
   const prevRect = useRef<DOMRect | null>(null);
   const [pageVisible, setPageVisible] = useState(() => typeof document === 'undefined' || !document.hidden);
@@ -181,6 +185,7 @@ export function TaiCompanion({ active, selected, createRenderer, webgl, lifecycl
   const setQuality = (q: TaiQualityChoice) => { session.quality = q; setQualityState(q); appendLog({ at: Date.now(), cause: 'Quality set manually', effect: `Quality ${q === 'auto' ? 'returned to Auto' : `set to ${q}`}`, source: 'event' }); };
   const setVolatility = (v: number) => { session.volatility = v; setVolatilityState(v); };
   const setCalm = (c: boolean) => { session.calm = c; setCalmState(c); };
+  const setHz = (p: Partial<HorizonSettings>) => { const next = { ...session.horizon, ...p }; session.horizon = next; setHzState(next); };
 
   // v6.8.3 — closing TAI ends any live conversation: a closed companion never keeps a microphone or a paid session.
   const liveSession = !!conversation && conversation.session.mode !== 'text' && !['idle', 'stopped', 'error'].includes(conversation.session.state);
@@ -255,10 +260,12 @@ export function TaiCompanion({ active, selected, createRenderer, webgl, lifecycl
     const last = host.getBoundingClientRect();
     if (first && last.width && last.height && first.width && !reduced && typeof host.animate === 'function') {
       const dx = first.left - last.left, dy = first.top - last.top, sx = first.width / last.width, sy = first.height / last.height;
-      host.animate([
+      const flip = host.animate([
         { transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`, transformOrigin: 'top left', opacity: 0.85 },
         { transform: 'none', transformOrigin: 'top left', opacity: 1 },
       ], { duration: 560, easing: 'cubic-bezier(.2,.8,.2,1)' });
+      // v6.8.3.5 — the event horizon warps along with this FLIP, and only while it runs.
+      horizon.trackTransition(flip);
     }
   });
 
@@ -278,6 +285,8 @@ export function TaiCompanion({ active, selected, createRenderer, webgl, lifecycl
     host.dataset.taiRuntime=runtime.state;host.dataset.taiMic=runtime.micOn?'on':'off';
   },[conversation?.session,stats,host]);
   useEffect(() => { sceneRef.current?.setActive(running); }, [running, stats]);
+  // v6.8.3.5 — event horizon V4: publishes TAI's existing facts; owns no authority.
+  const horizonFault = useTaiHorizon({ active, selected, running, visualReady: canWebgl && !failed && firstFrame, host, mode, runtime, reduced, settings: hz, sceneRef, frameRef, dockRef, session: conversation?.session });
   useEffect(() => { sceneRef.current?.setReducedMotion(reduced); }, [reduced]);
   useEffect(() => { sceneRef.current?.setVolatility(volatility); }, [volatility]);
   useEffect(() => {
@@ -388,6 +397,30 @@ export function TaiCompanion({ active, selected, createRenderer, webgl, lifecycl
                 <input type="checkbox" checked={calm || prefersReduced} disabled={prefersReduced} onChange={e => setCalm(e.target.checked)} />
                 <span>{prefersReduced ? 'Calm motion (system setting)' : 'Calm motion'}</span>
               </label>
+              <fieldset className="tai-horizon-settings">
+                <legend>Event horizon</legend>
+                <label className="tai-check">
+                  <input type="checkbox" checked={hz.enabled} onChange={e => setHz({ enabled: e.target.checked })} />
+                  <span>Show horizon</span>
+                </label>
+                {([['intensity', 'Horizon intensity', 0, 150]] as const).map(([k, label, min, max]) => (
+                  <label className="tai-range" key={k}>
+                    <span>{label}</span>
+                    <input type="range" min={min} max={max} step={1} value={Math.round(hz[k] * 100)} disabled={!hz.enabled} onChange={e => setHz({ [k]: Number(e.target.value) / 100 })} aria-valuetext={`${Math.round(hz[k] * 100)} percent`} />
+                  </label>
+                ))}
+                <details className="tai-horizon-advanced">
+                  <summary>Advanced horizon tuning</summary>
+                  {horizonFault && <p role="status" data-horizon-fallback>{horizonFault}</p>}
+                  {([['opacity', 'Opacity', 0, 100], ['depth', 'Depth', 0, 100], ['speechRipples', 'Speech light ripples', 0, 100], ['warp', 'Minimize warp', 0, 100], ['hexBreath', 'External hex breath', 0, 100], ['bend', 'Bend', 0, 160], ['size', 'Horizon size', 85, 130], ['drag', 'Frame drag', 0, 120], ['ring', 'Photon ring', 0, 150]] as const).map(([k, label, min, max]) => (
+                    <label className="tai-range" key={k}>
+                      <span>{label}</span>
+                      <input type="range" min={min} max={max} step={1} value={Math.round(hz[k] * 100)} disabled={!hz.enabled} onChange={e => setHz({ [k]: Number(e.target.value) / 100 })} aria-valuetext={`${Math.round(hz[k] * 100)} percent`} />
+                    </label>
+                  ))}
+                  <button type="button" className="tai-pill" onClick={() => setHz({ ...HORIZON_DEFAULTS })}>Reset horizon</button>
+                </details>
+              </fieldset>
             </div>
   );
   const reactionsNode = (
@@ -427,7 +460,7 @@ export function TaiCompanion({ active, selected, createRenderer, webgl, lifecycl
   );
   const stageFrame = (
     <>
-          <div className="tai-stage-frame">
+          <div className="tai-stage-frame" ref={frameRef}>
             {mode === 'closed' ? (
               <div className="tai-asleep">
                 <p>TAI is closed. Its renderer is released and nothing is running.</p>

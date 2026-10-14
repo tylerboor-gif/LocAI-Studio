@@ -1,0 +1,17 @@
+{"errors":["ReferenceError: React is not defined"],"body":"","html":""}
+node:internal/modules/run_main:107
+    triggerUncaughtException(
+    ^
+
+page.waitForSelector: Timeout 45000ms exceeded.
+Call log:
+[2m  - waiting for locator('[data-tai-liveness="ready"]') to be visible[22m
+
+    at /tmp/locai-v635-browser/states-bundled.mjs:7:16 {
+  log: [
+    `  - waiting for locator('[data-tai-liveness="ready"]') to be visible`
+  ],
+  name: 'TimeoutError'
+}
+
+Node.js v24.19.0

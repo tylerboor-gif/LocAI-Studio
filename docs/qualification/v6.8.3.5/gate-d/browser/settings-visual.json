@@ -1,0 +1,8 @@
+{
+  "evidence": "Built production App; light theme, explicit Calm control and expanded state; isolated catalog; no live session",
+  "light": true,
+  "calm": true,
+  "expandedNoMask": true,
+  "providerPosts": 0,
+  "errors": []
+}

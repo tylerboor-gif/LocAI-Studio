@@ -1,0 +1,296 @@
+/* ── TAI event horizon V4 — state bus + controller ───────────────────────────
+ *
+ * Test Lab only. Owned by the TAI experiment; nothing under src/surface/ is
+ * changed. TaiCompanion WRITES facts it already has (mode, the existing runtime
+ * projection, energy, Calm/reduced, theme, owner settings, its own FLIP
+ * animation, real playback marks). The horizon canvas READS. Nothing here can
+ * start, stop, route, speak or spend.
+ *
+ * Plain mutable state, no React (same shape as LocAI's pointerBus/impulses).
+ */
+
+export type HorizonState = 'rest' | 'listening' | 'transcribing' | 'processing' | 'speaking' | 'interrupted' | 'error';
+export type HorizonMode = 'full' | 'expanded' | 'minimized' | 'closed';
+export interface HorizonAnchor { x: number; y: number; radius: number }
+export interface HorizonRect { x: number; y: number; w: number; h: number }
+
+export interface HorizonSource {
+  /** TAI's neural shell in viewport CSS px, from the live host rect (correct mid-FLIP). */
+  anchor(): HorizonAnchor | null;
+  /** The stage frame. Its left/right edges bound the lensing so it fades before the rails. */
+  stage(): HorizonRect | null;
+}
+
+export interface HorizonSettings {
+  enabled: boolean;
+  /** Macro: bend, drag, line contrast, ring together. 0..1.5 */
+  intensity: number;
+  /** Whole effect, so TAI stays dominant. 0..1 */
+  opacity: number;
+  /** The disc behind TAI's soft fade. 0..1 */
+  depth: number;
+  /** External speech ripples — light only, never displacement. 0..1 */
+  speechRipples: number;
+  /** Minimize/restore gravitational warp. 0..1 */
+  warp: number;
+  /** Breath of the hexes around the horizon. 0..1 */
+  hexBreath: number;
+  /* Advanced */
+  bend: number; size: number; drag: number; ring: number;
+}
+
+export const HORIZON_DEFAULTS: Readonly<HorizonSettings> = Object.freeze({
+  enabled: true, intensity: 1, opacity: 1, depth: 0.92, speechRipples: 0, warp: 0.9, hexBreath: 0.04,
+  bend: 1, size: 1, drag: 0.45, ring: 1,
+});
+
+export const GEOMETRY = Object.freeze({
+  /** Horizon radius / TAI shell radius (TaiScene.restScale: shell = 0.38 of the host's shorter side). */
+  horizonToShell: 1.22,
+  /** Window radius / horizon radius, before the stage bound. */
+  windowToHorizon: 2.6,
+  /** Handoff band to the Living Surface: V4 fades out over e ∈ [HANDOFF, 1]. */
+  handoff: 0.78,
+});
+
+/** V2's phase profiles, mapped onto TAI's seven runtime states. Every state breathes. */
+export interface StateProfile {
+  lens: number; size: number; drag: number; osc: number; ring: number; ringWidth: number;
+  beam: number; inflow: number; breathMs: number;
+}
+export const STATE_PROFILES: Readonly<Record<HorizonState, StateProfile>> = Object.freeze({
+  rest:         { lens: 1.00, size: 1.00, drag: 1.0, osc: 0.04, ring: 1.12, ringWidth: 1.0,  beam: 0.12, inflow: 0, breathMs: 5600 },
+  listening:    { lens: 1.05, size: 1.04, drag: 0.7, osc: 0.30, ring: 1.15, ringWidth: 0.85, beam: 0.20, inflow: 1, breathMs: 3400 },
+  transcribing: { lens: 1.05, size: 1.04, drag: 0.7, osc: 0.30, ring: 1.15, ringWidth: 0.85, beam: 0.20, inflow: 1, breathMs: 2800 },
+  processing:   { lens: 1.12, size: 1.02, drag: 1.7, osc: 0.20, ring: 1.10, ringWidth: 1.1,  beam: 1.20, inflow: 0, breathMs: 1900 },
+  speaking:     { lens: 1.06, size: 1.01, drag: 1.0, osc: 0.06, ring: 1.12, ringWidth: 1.0,  beam: 0.50, inflow: 0, breathMs: 2600 },
+  interrupted:  { lens: 1.00, size: 1.00, drag: 1.0, osc: 0.40, ring: 0.70, ringWidth: 1.0,  beam: 0.35, inflow: 0, breathMs: 2000 },
+  error:        { lens: 0.90, size: 1.00, drag: 0.6, osc: 0.20, ring: 0.45, ringWidth: 1.0,  beam: 0.10, inflow: 0, breathMs: 5600 },
+});
+
+/** 15% toward the core colour TaiScene already uses for the state (taiScene.ts `rc`). */
+export function ringTint(state: HorizonState, micOn: boolean): [number, number, number] {
+  const rc: [number, number, number] = micOn ? [1, 0.04, 0.09] : state === 'speaking' ? [1, 0.72, 0.2]
+    : state === 'processing' ? [0.75, 0.4, 1] : state === 'transcribing' ? [0.2, 1, 0.85]
+    : state === 'interrupted' ? [1, 0.48, 0.15] : state === 'error' ? [0.4, 0.42, 0.48] : [0.42, 0.62, 1];
+  return [0.85 + rc[0] * 0.15, 0.85 + rc[1] * 0.15, 0.85 + rc[2] * 0.15];
+}
+
+interface Published {
+  mode: HorizonMode; state: HorizonState; micOn: boolean; energy: number;
+  reduced: boolean; dark: boolean; settings: HorizonSettings;
+}
+const pub: Published = { mode: 'closed', state: 'rest', micOn: false, energy: 0, reduced: false, dark: false, settings: { ...HORIZON_DEFAULTS } };
+let source: HorizonSource | null = null;
+let transitioning = false;
+let tracked: Animation | null = null;
+let endTransition: (() => void) | null = null;
+function clearTransition(): void {
+  if (tracked && endTransition) { tracked.removeEventListener('finish', endTransition); tracked.removeEventListener('cancel', endTransition); }
+  tracked = null; endTransition = null; transitioning = false;
+}
+let dirty = true;
+const listeners = new Set<() => void>();
+const markListeners = new Set<(s: number) => void>();
+const notify = () => { for (const fn of listeners) fn(); };
+
+export function subscribeHorizon(fn: () => void): () => void { listeners.add(fn); return () => { listeners.delete(fn); }; }
+export function subscribeMarks(fn: (s: number) => void): () => void { markListeners.add(fn); return () => { markListeners.delete(fn); }; }
+
+interface Ripple { x: number; y: number; t0: number; s: number; kind: 0 | 1 }
+const sim = {
+  on: 0, lastMs: -1, time: 0, prof: { ...STATE_PROFILES.rest } as StateProfile, dark: 0, ringF: 1,
+  anchor: null as HorizonAnchor | null, stage: null as HorizonRect | null,
+  px: NaN, py: NaN, vx: 0, vy: 0, moving: false, peak: 0, ripples: [] as Ripple[], level: 0, flash: 0,
+  breathT0: 0, breathMs: STATE_PROFILES.rest.breathMs,
+};
+
+export const horizon = {
+  attach(src: HorizonSource): () => void {
+    source = src; dirty = true; notify();
+    return () => { if (source === src) { source = null; pub.mode = 'closed'; clearTransition(); sim.on = 0; sim.anchor = null; sim.lastMs = -1; sim.ripples = []; dirty = true; notify(); } };
+  },
+  publish(p: Partial<Omit<Published, 'settings'>> & { settings?: Partial<HorizonSettings> }): void {
+    let changed = false;
+    const rec = pub as unknown as Record<string, unknown>;
+    for (const [k, v] of Object.entries(p)) {
+      if (k === 'settings') continue;
+      if (rec[k] !== v) { rec[k] = v; changed = true; }
+    }
+    if (p.settings) for (const [k, v] of Object.entries(p.settings)) {
+      const s = pub.settings as unknown as Record<string, unknown>;
+      if (s[k] !== v) { s[k] = v; changed = true; }
+    }
+    if (changed) { dirty = true; notify(); }
+  },
+  invalidate(): void { dirty = true; notify(); },
+  /** A real playback progress receipt (a newly heard word). Ring first; external ripples are light only. */
+  mark(strength = 0.6): void {
+    if (pub.reduced || !pub.settings.enabled) return;
+    sim.flash = Math.max(sim.flash, Math.min(1, strength));
+    for (const fn of markListeners) fn(strength);
+    if (pub.mode === 'full' && pub.settings.speechRipples > 0 && sim.anchor) {
+      pushRipple(sim.anchor.x, sim.anchor.y, Math.min(0.999, strength * pub.settings.speechRipples), 1);
+    }
+    dirty = true;
+  },
+  /** Wrap TaiCompanion's existing FLIP animation. Warp fires only while it runs. */
+  trackTransition(anim: Animation | null | undefined): void {
+    clearTransition();
+    if (!anim) { dirty = true; notify(); return; }
+    tracked = anim; transitioning = true; dirty = true; notify();
+    const done = () => { if (tracked !== anim) return; clearTransition(); dirty = true; notify(); };
+    endTransition = done;
+    anim.addEventListener('finish', done, { once: true });
+    anim.addEventListener('cancel', done, { once: true });
+  },
+  get state(): Readonly<Published> { return pub; },
+  get transitioning(): boolean { return transitioning; },
+  get attached(): boolean { return !!source; },
+  /** Live anchor for event-driven readers (the dock ring). */
+  anchor(): HorizonAnchor | null { return source?.anchor() ?? null; },
+};
+
+function pushRipple(x: number, y: number, s: number, kind: 0 | 1) {
+  if (s <= 0.01) return;
+  sim.ripples.push({ x, y, t0: sim.time, s, kind });
+  if (sim.ripples.length > 4) sim.ripples.shift();
+}
+
+/** Breath level 0..1 in step for the canvas and the dock ring (same period, same phase). */
+export function breathLevel(now: number): number {
+  const p = STATE_PROFILES[pub.state].breathMs;
+  if (p !== sim.breathMs) {
+    // keep phase continuous across a period change
+    const ph = ((now - sim.breathT0) / sim.breathMs) % 1;
+    sim.breathMs = p; sim.breathT0 = now - ph * p;
+  }
+  if (pub.reduced) return 0.5;
+  return 0.5 + 0.5 * Math.cos((2 * Math.PI * (now - sim.breathT0)) / sim.breathMs);
+}
+export function breathClock(): { t0: number; periodMs: number } { return { t0: sim.breathT0, periodMs: sim.breathMs }; }
+
+/* ── canvas side ────────────────────────────────────────────────────────── */
+
+export interface HorizonUniforms {
+  c: [number, number]; rh: number; win: [number, number]; on: number; lens: number; depth: number;
+  ring: number; ringW: number; drag: number; osc: number; beam: number; inflow: number; time: number;
+  energy: number; dark: number; opacity: number; dir: [number, number]; stretch: number;
+  rip: Float32Array; ripGain: [number, number]; breath: number; breathV: number; ringTint: [number, number, number];
+  /** Stage left/right edges and taper width; ±1e6 in transit (V2's full warp). */
+  stage: [number, number, number];
+}
+export interface HorizonFrame {
+  u: HorizonUniforms;
+  /** Draw at all? False once fully faded out (mini settled, closed, expanded, disabled). */
+  active: boolean;
+  /** Lattice drawn (full or in transit) → the Living Surface hole is needed. */
+  lattice: boolean;
+  targetFps: number;
+  bounds: { x: number; y: number; w: number; h: number };
+  settled: boolean;
+}
+
+const ease = (c: number, t: number, r: number, dt: number) => c + (t - c) * (1 - Math.exp(-r * dt));
+const KEYS: (keyof StateProfile)[] = ['lens', 'size', 'drag', 'osc', 'ring', 'ringWidth', 'beam', 'inflow'];
+
+export function horizonFrame(now: number): HorizonFrame {
+  const dt = sim.lastMs < 0 ? 0 : Math.min(0.05, Math.max(0, (now - sim.lastMs) / 1000));
+  sim.lastMs = now;
+  const S = pub.settings, rm = pub.reduced;
+  if (dirty || transitioning || !sim.anchor) { sim.anchor = source?.anchor() ?? null; sim.stage = source?.stage() ?? null; }
+  dirty = false;
+  const a = sim.anchor;
+  sim.time += dt * (rm ? 0 : 1);
+
+  // Lattice presence: full mode, or carried along while a FLIP is genuinely running.
+  const onT = source && S.enabled && S.opacity > 0 && S.intensity > 0 && a && (pub.mode === 'full' || (transitioning && pub.mode === 'minimized')) ? 1 : 0;
+  sim.on = rm || pub.mode === 'expanded' || pub.mode === 'closed' ? onT : ease(sim.on, onT, onT ? 4 : 2.6, dt);
+  if (Math.abs(sim.on - onT) < 0.003) sim.on = onT;
+  const darkT = pub.dark ? 1 : 0;
+  sim.dark = ease(sim.dark, darkT, 5, dt); if (Math.abs(sim.dark - darkT) < 0.003) sim.dark = darkT;
+  const target = STATE_PROFILES[pub.state];
+  let profDelta = 0;
+  for (const k of KEYS) {
+    sim.prof[k] = rm ? target[k] : ease(sim.prof[k], target[k], 3, dt);
+    if (Math.abs(sim.prof[k] - target[k]) < 0.002) sim.prof[k] = target[k];
+    profDelta = Math.max(profDelta, Math.abs(sim.prof[k] - target[k]));
+  }
+
+  // Velocity → V2 warp (stretch, lag, drag, departure + arrival ripples), only during the real FLIP.
+  let speed = 0;
+  if (a && transitioning && !rm && dt > 0 && Number.isFinite(sim.px)) {
+    sim.vx = ease(sim.vx, (a.x - sim.px) / dt, 14, dt);
+    sim.vy = ease(sim.vy, (a.y - sim.py) / dt, 14, dt);
+    speed = Math.hypot(sim.vx, sim.vy);
+    if (!sim.moving && speed > 300) { sim.moving = true; sim.peak = speed; pushRipple(sim.px, sim.py, Math.min(0.999, 0.5 * S.warp), 0); }
+    else if (sim.moving) sim.peak = Math.max(sim.peak, speed);
+  } else { sim.vx = ease(sim.vx, 0, 10, dt); sim.vy = ease(sim.vy, 0, 10, dt); speed = Math.hypot(sim.vx, sim.vy); }
+  if (sim.moving && (!transitioning || speed < 40)) {
+    sim.moving = false;
+    if (a) pushRipple(a.x, a.y, Math.min(0.999, Math.min(1, sim.peak / 1600) * S.warp), 0);
+  }
+  if (a) { sim.px = a.x; sim.py = a.y; }
+
+  // Speaking baseline is a state accent, not audio amplitude; additional flashes are real playback marks only.
+  sim.flash = Math.max(0, sim.flash - dt * 2.6);
+  sim.level = ease(sim.level, pub.state === 'speaking' ? Math.max(0.25, sim.flash) : 0, 14, dt);
+  if (rm) sim.ripples = [];
+  sim.ripples = sim.ripples.filter(r => sim.time - r.t0 < 2.2);
+  sim.ringF = ease(sim.ringF, S.enabled ? 1 : 0, 5, dt);
+
+  const I = Math.max(0, S.intensity), E = Math.min(1, Math.max(0, pub.energy));
+  const shell = a?.radius ?? 0;
+  const rh = shell * GEOMETRY.horizonToShell * S.size * sim.prof.size * (1 + 0.03 * E + 0.012 * sim.level);
+  const stretch = rm ? 0 : Math.min(0.45, speed / 2500);
+  const dir: [number, number] = speed > 1 ? [sim.vx / speed, sim.vy / speed] : [1, 0];
+  const lag = rm ? 0 : Math.min(rh * 0.35, speed * 0.035);
+  const cx = (a?.x ?? -1e5) - dir[0] * lag, cy = (a?.y ?? -1e5) - dir[1] * lag;
+
+  // Window: V2's circle (2.6 Rh), only flattened vertically if the viewport is short. Distortion
+  // inside it is tapered to zero at the stage frame's left/right edges (shader `u_stage`), so the
+  // rails only ever show the backdrop's own undistorted lattice. In transit the taper is off: the
+  // minimize/restore warp travels with TAI, as in V2.
+  const st = sim.stage;
+  const wx = rh * GEOMETRY.windowToHorizon;
+  const wy = Math.max(rh * 1.3, Math.min(wx, Math.max(cy, innerHeight - cy)));
+  const stage: [number, number, number] = st && !transitioning && pub.mode === 'full'
+    ? [st.x, st.x + st.w, Math.max(40, rh * 0.45)] : [-1e6, 1e6, 1];
+
+  const rip = new Float32Array(16);
+  sim.ripples.forEach((r, i) => rip.set([r.x, r.y, sim.time - r.t0, r.kind + Math.min(0.999, r.s)], i * 4));
+
+  const u: HorizonUniforms = {
+    c: [cx, cy], rh, win: [wx, wy], on: sim.on,
+    lens: S.bend * I * sim.prof.lens * (1 + 0.1 * E) * sim.on,
+    depth: Math.min(1, S.depth * Math.min(I, 1.25)),
+    ring: sim.ringF * sim.prof.ring * (0.85 + 0.4 * E) * Math.min(1, I * 1.2) * S.ring + 0.6 * sim.level,
+    ringW: sim.prof.ringWidth * (1 + 0.5 * sim.level),
+    drag: S.drag * I * sim.prof.drag + Math.min(speed / 1500, 1) * 0.6 * S.warp,
+    osc: sim.prof.osc + E * S.hexBreath * 0.8, beam: sim.prof.beam, inflow: sim.prof.inflow,
+    time: sim.time, energy: E, dark: sim.dark, opacity: Math.min(1, Math.max(0, S.opacity)),
+    dir, stretch, rip, ripGain: [18, 0.6], breath: S.hexBreath, breathV: breathLevel(now),
+    ringTint: ringTint(pub.state, pub.micOn), stage,
+  };
+
+  const visible = sim.on > 0.002 || onT === 1;
+  const settled = sim.on === onT && sim.dark === darkT && profDelta < 0.002 && speed < 5 && sim.ripples.length === 0 && !transitioning;
+  // V2 behaviour: always alive while visible — 30 fps at rest, display rate when anything moves.
+  const targetFps = !visible ? 0 : rm ? (settled ? 0 : 60) : settled && pub.state === 'rest' && sim.level < 0.01 ? 30 : 60;
+  const pad = Math.max(wx, wy) + Math.abs(lag);
+  return {
+    u, active: visible, lattice: visible, targetFps,
+    bounds: { x: cx - pad, y: cy - pad, w: pad * 2, h: pad * 2 }, settled,
+  };
+}
+
+export function horizonDebug() {
+  return { on: sim.on, anchor: sim.anchor && { ...sim.anchor }, stage: sim.stage && { ...sim.stage }, ripples: sim.ripples.length,
+    transitioning, mode: pub.mode, state: pub.state, attached: !!source };
+}
+export function __resetHorizonForTests(): void {
+  source = null; clearTransition(); dirty = true;
+  Object.assign(pub, { mode: 'closed', state: 'rest', micOn: false, energy: 0, reduced: false, dark: false, settings: { ...HORIZON_DEFAULTS } });
+  Object.assign(sim, { on: 0, lastMs: -1, time: 0, prof: { ...STATE_PROFILES.rest }, dark: 0, ringF: 1, anchor: null, stage: null,
+    px: NaN, py: NaN, vx: 0, vy: 0, moving: false, peak: 0, ripples: [], level: 0, flash: 0, breathT0: 0, breathMs: STATE_PROFILES.rest.breathMs });
+}

@@ -348,7 +348,12 @@ proves({ claim: 'plan.35.18', id: "v681.tai.contained_no_authority", evidence: "
   /* v6.8.3 (owner-approved layering): TAI visual components may also read the PURE session protocol and render
      their own conversation view and pure behavior contract. Local persistence remains in the host; transports, navigation, brokers and spend stay outside components/tai. */
   const allowed = /^(react|three|three\/examples\/jsm\/postprocessing\/[A-Za-z]+\.js|\.\/taiModel|\.\/taiScene|\.\/TaiConversation|\.\.\/\.\.\/utils\/testLab\/events|\.\.\/\.\.\/utils\/tai\/(sessionProtocol|behaviorContract))$/;
-  assert.deepEqual(imports.filter((i) => !allowed.test(i)), [], "no navigation, sender, broker, ledger, Hub or Governor imports");
+  // v6.8.3.5: approved shared radial host, local validation, and isolated read-only backdrop rendering.
+  // Exact dependencies only; executable transports/financial/navigation modules remain forbidden.
+  const v635 = new Set(['react-dom','./TaiImageDrop','../RadialSendTo','../../utils/tai/localImage','../../utils/tai/imageDraft','./horizon/horizonBus','./horizon/useTaiHorizon','./horizonBus','./horizonShader','./horizonCanvas','./dockRing','../taiModel','../taiScene','../../../surface/palette','../../../surface/tier','../../../utils/tai/sessionProtocol']);
+  assert.deepEqual(imports.filter((i) => !allowed.test(i) && !v635.has(i)), [], "no navigation, sender, broker, ledger, Hub or Governor imports");
+  const imageAdapter = readFileSync('src/utils/tai/imageDraft.ts','utf8') + readFileSync('src/utils/tai/localImage.ts','utf8');
+  assert.doesNotMatch(imageAdapter, /fetch\(|inferenceFetch|recordLedger|navigateLabPlan|from ['"][^'"]*(broker|Governor|senders|ledger)/, 'image host validates then calls supplied draft callbacks, never execution authority');
   assert.doesNotMatch(taiSources, /fetch\(|inferenceFetch|onNavigate|navigateLabPlan|recordLedger/, "no network, spend or navigation calls");
 });
 

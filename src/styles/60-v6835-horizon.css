@@ -1,0 +1,29 @@
+/* ── v6.8.3.5 · TAI event horizon V4 (Test Lab experiment) ─────────────────────────────────────────
+   The horizon has its own canvas (components/tai/horizon/horizonCanvas.ts). Nothing here changes the
+   Living Surface: every rule below is gated on :root[data-tai-horizon="on"], which only the TAI
+   experiment sets, only while its horizon is on screen. Remove the attribute and LocAI is unchanged.
+
+   The hole. While the horizon draws its lattice, the backdrop's lattice (and the cursor light that
+   follows the mouse) yield inside the same ellipse. The stops below are smoothstep(0.78, 1, e) sampled
+   at 11 points — the exact curve the horizon shader fades OUT with — so the two lattices hand over
+   without a seam. Inside the hole the backdrop's pointer swirl and click ripples are simply not
+   visible: TAI's surroundings are shaped by TAI alone. TAI's own hover/click/drag are untouched. */
+:root[data-tai-horizon="on"] .surface-field,
+:root[data-tai-horizon="on"] .app-backdrop-cursor {
+  -webkit-mask-image: radial-gradient(ellipse var(--tai-hrx) var(--tai-hry) at var(--tai-hx) var(--tai-hy), rgba(0,0,0,calc(1 - var(--tai-horizon-alpha,0) * 1.0)) 0%, rgba(0,0,0,calc(1 - var(--tai-horizon-alpha,0) * 1.0)) 78.0%, rgba(0,0,0,calc(1 - var(--tai-horizon-alpha,0) * 0.972)) 80.2%, rgba(0,0,0,calc(1 - var(--tai-horizon-alpha,0) * 0.896)) 82.4%, rgba(0,0,0,calc(1 - var(--tai-horizon-alpha,0) * 0.784)) 84.6%, rgba(0,0,0,calc(1 - var(--tai-horizon-alpha,0) * 0.648)) 86.8%, rgba(0,0,0,calc(1 - var(--tai-horizon-alpha,0) * 0.5)) 89.0%, rgba(0,0,0,calc(1 - var(--tai-horizon-alpha,0) * 0.352)) 91.2%, rgba(0,0,0,calc(1 - var(--tai-horizon-alpha,0) * 0.216)) 93.4%, rgba(0,0,0,calc(1 - var(--tai-horizon-alpha,0) * 0.104)) 95.6%, rgba(0,0,0,calc(1 - var(--tai-horizon-alpha,0) * 0.028)) 97.8%, rgba(0,0,0,calc(1 - var(--tai-horizon-alpha,0) * 0.0)) 100.0%);
+          mask-image: radial-gradient(ellipse var(--tai-hrx) var(--tai-hry) at var(--tai-hx) var(--tai-hy), rgba(0,0,0,calc(1 - var(--tai-horizon-alpha,0) * 1.0)) 0%, rgba(0,0,0,calc(1 - var(--tai-horizon-alpha,0) * 1.0)) 78.0%, rgba(0,0,0,calc(1 - var(--tai-horizon-alpha,0) * 0.972)) 80.2%, rgba(0,0,0,calc(1 - var(--tai-horizon-alpha,0) * 0.896)) 82.4%, rgba(0,0,0,calc(1 - var(--tai-horizon-alpha,0) * 0.784)) 84.6%, rgba(0,0,0,calc(1 - var(--tai-horizon-alpha,0) * 0.648)) 86.8%, rgba(0,0,0,calc(1 - var(--tai-horizon-alpha,0) * 0.5)) 89.0%, rgba(0,0,0,calc(1 - var(--tai-horizon-alpha,0) * 0.352)) 91.2%, rgba(0,0,0,calc(1 - var(--tai-horizon-alpha,0) * 0.216)) 93.4%, rgba(0,0,0,calc(1 - var(--tai-horizon-alpha,0) * 0.104)) 95.6%, rgba(0,0,0,calc(1 - var(--tai-horizon-alpha,0) * 0.028)) 97.8%, rgba(0,0,0,calc(1 - var(--tai-horizon-alpha,0) * 0.0)) 100.0%);
+}
+
+/* Fixed, below every pane, above the backdrop (appended to <body>, after the app shell). */
+.tai-horizon-canvas { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; display: block; contain: strict; }
+
+/* Mini TAI ring: inside the dock's own stacking context (fixed, z-index 55), under the mini orb. */
+.tai-dock-orb { position: relative; }
+.tai-hz-dock-ring { position: absolute; z-index: -1; pointer-events: none; contain: strict; }
+.tai-hz-dock-ring canvas { position: absolute; inset: 0; display: block; }
+
+/* Settings group sits with Volatility / Calm in the existing controls. */
+.tai-horizon-settings { border: 0; margin: 6px 0 0; padding: 8px 0 0; border-top: 1px solid var(--border); display: grid; gap: 6px; min-width: 0; }
+.tai-horizon-settings legend { padding: 0; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--text-dim); }
+.tai-horizon-advanced summary { cursor: pointer; font-size: 12px; color: var(--text-dim); }
+.tai-horizon-advanced[open] { display: grid; gap: 6px; }
