@@ -92,6 +92,6 @@ export function createTaiTranscriptRecorder(onStatus?:(message:string)=>void) {
   };
   return{observe(e:TaiSessionEvent,s:TaiSessionV1){if(!s.turns.length||['spend.updated','recovering','session.recovery'].includes(e.type))return;pending.set(s.sessionId,s);
       if(e.type==='session.stopped'||e.type==='error'||e.type==='playback.ended')void flush().catch(()=>undefined);
-      else{if(timer)clearTimeout(timer);timer=setTimeout(()=>void flush().catch(()=>undefined),250);}
+      else if(!timer){timer=setTimeout(()=>void flush().catch(()=>undefined),250);}
     },flush,dispose(){if(timer)clearTimeout(timer);timer=null;void flush().catch(()=>undefined);}};
 }

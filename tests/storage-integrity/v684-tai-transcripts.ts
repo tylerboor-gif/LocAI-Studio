@@ -42,4 +42,22 @@ await provesAsync({claim:['v684.e03','v684.e04'],id:'v684.history.strict_failure
   const huge={...s,turns:[{...s.turns[1],generatedText:'x'.repeat(8*1024*1024)}]} as typeof s;await assert.rejects(()=>saveTaiTranscript(huge),/8 MB/);
   assert.ok(status.some(x=>x.includes('saved locally')));assert.equal(taiTranscriptRecord(s).rawAudioPersisted,false);recorder.dispose();assert.equal(network,0);
 });
+await provesAsync({claim:'v684.e03',id:'v684.history.continuous_stream_has_periodic_durable_checkpoints',evidence:'production-behavior',sourceRef:'Host recorder while real reducer deltas keep arriving → strict IndexedDB before terminal event'},async()=>{
+  let live=newTaiSession({sessionId:'continuous-stream-proof',mode:'qwen-text',at:Date.now(),epoch:8});
+  live=reduceTaiSession(live,{type:'user.typed',epoch:8,at:Date.now(),turnId:'continuous-user',text:'Keep a durable incomplete stream.'});
+  live=reduceTaiSession(live,{type:'response.started',epoch:8,at:Date.now(),responseId:'continuous-response',source:'qwen-local',speechSource:'none'});
+  const recorder=createTaiTranscriptRecorder();
+  try {
+    for(let i=0;i<20;i++) {
+      const event={type:'response.generated' as const,epoch:8,at:Date.now(),responseId:'continuous-response',text:'chunk ',cumulative:false};
+      live=reduceTaiSession(live,event);recorder.observe(event,live);await new Promise(r=>setTimeout(r,20));
+    }
+    const retained=await loadTaiTranscript(live.sessionId);
+    assert.ok(retained,'a continuous token stream must be durable before its terminal event or quiet period');
+    assert.equal(retained.session.state,'responding');
+    assert.ok(retained.session.turns[1].role==='assistant'&&retained.session.turns[1].generatedText.length>0);
+    assert.equal(reviewTaiTranscript(retained).turns[1].role==='assistant'&&reviewTaiTranscript(retained).turns[1].delivery,'cancelled','unheard generated output remains unconfirmed after reload');
+  } finally {await recorder.flush();recorder.dispose();}
+});
+
 finishEvidenceSuite('v6.8.4 TAI text archive/retention/export on real strict IndexedDB path; no raw audio, financial mutation, provider or automatic replay');

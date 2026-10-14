@@ -1,4 +1,4 @@
-# v6.8.4 — SOURCE READY FOR QUALIFICATION CHECKPOINT / FINAL TARGETED CHECKS PENDING / NOT YET QUALIFIED
+# v6.8.4 — SOURCE READY FOR QUALIFICATION CHECKPOINT / FINAL TARGETED CHECKS PENDING / NOT YET QUALIFIED / NOT OFFICIALLY RELEASED
 
 C–E implementation is complete on `feat/v6.8.4-tai-local-intelligence-gemini-live`, continuing the owner's accepted Gate B checkpoint. Gate D source `588f6925cfe5108630a99983b00c41159c5affc9` passed 5/5 clean uncached targeted files and version/type/build; its pushed closeout `44e648df6f12c55ce2be81ff955f81cf7433c26e` and full-history bundle are preserved. [Current implementation/45-claim index](docs/qualification/v6.8.4/README.md), [owner smoke](docs/qualification/v6.8.4/gate-f/OWNER_SMOKE.md).
 

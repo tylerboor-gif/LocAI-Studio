@@ -1,0 +1,24 @@
+[
+ {
+  "suite": "storage-integrity",
+  "file": "tests/storage-integrity/v684-tai-transcripts.ts",
+  "kind": "node/ts",
+  "status": "FAILED",
+  "exitCode": 1,
+  "signal": null,
+  "timedOut": false,
+  "compileMs": 234,
+  "runMs": 533,
+  "totalMs": 768,
+  "compileCache": "off",
+  "heapLimitMb": null,
+  "scope": "bundle",
+  "inputs": 10,
+  "userCpuMs": 117,
+  "systemCpuMs": 23,
+  "maxRssKb": 85908,
+  "failureClass": "assertion",
+  "log": "/tmp/locai-v684/gate-f/continuous-stream-first/logs/tests-storage-integrity-v684-tai-transcripts-ts.log",
+  "failureExcerpt": "FAIL v684.history.continuous_stream_has_periodic_durable_checkpoints — v684.e03: a continuous token stream must be durable before its terminal event or quiet period\nv6.8.4 TAI text archive/retention/export on real strict IndexedDB path; no raw audio, financial mutation, provider or automatic replay: 1 production assertion failed.\nPASS v684.history.strict_failures_and_terminal_flush — production-behavior @ Host observer terminal flush / strict storage failure; complete record projection"
+ }
+]

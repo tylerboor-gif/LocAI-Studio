@@ -1,3 +1,7 @@
+## Resolved introduced persistence/checkpoint defects
+
+Continuous-stream durability: confirmed by a focused regression; the recorder now checkpoints at bounded intervals without waiting for silence, preserving incomplete delivery. Release-disposition wording: current BUILD_STATE/RESUME explicitly say NOT OFFICIALLY RELEASED, satisfying the unchanged integrity assertion. Original failed checks remain preserved. This resolves engineering defects, not owner/provider-live acceptance or full qualification.
+
 ## Final engineering freeze — owner review / independent qualification pending
 
 C–E are implemented; final clean-source focused stabilization checks follow the committed freeze. Native Google local playback supersession is guarded/tested; server turn completion never implies browser playback completion. Source compatibility is deterministic, provider-live behavior remains owner-pending. The actual browser check uses software Chromium, mocked loopback readiness and blocked external/provider routes; it does not claim Mac/Metal/microphone/audio or entitlement validation.

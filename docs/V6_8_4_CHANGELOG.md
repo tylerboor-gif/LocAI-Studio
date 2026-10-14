@@ -1,3 +1,7 @@
+## Final targeted stabilization correction
+
+Continuous streamed transcript events now checkpoint periodically through the same strict IndexedDB recorder instead of extending a quiet-period debounce indefinitely. A focused pre-terminal reload regression proved the defect and its bounded one-line correction. The newest BUILD_STATE/RESUME explicitly retain NOT OFFICIALLY RELEASED; the substantive integrity test remains unchanged. Frozen 46f2ecb's 23-file attempt (22/1) and all prior evidence are preserved; no full grid was run.
+
 ## Gate E / targeted stabilization — 2026-10-14
 
 Moved TAI's session/voice/behavior/visualization/advanced graphics/history controls into the existing Studio settings rail through the established active-page portal. Preserved the accepted scene/shaders, Event Horizon, single-canvas FLIP, radial/image-drop and native helper. Added real Qwen text-only mode through the same responder/runtime/controller, with no microphone or Apple dependency and per-response speech-source facts. Voice menus follow the selected/current mode; Google uses its actual native default rather than an invented list.

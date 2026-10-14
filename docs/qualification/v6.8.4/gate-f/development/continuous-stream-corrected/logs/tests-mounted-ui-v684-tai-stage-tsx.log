@@ -1,0 +1,3 @@
+PASS v684.stage.real_host_contextual_portal_history_mode_containment — production-mount+production-callsite @ TestLab actual host → same TaiCompanion → existing Studio rail portal / local history callback
+
+v6.8.4 contextual rail/local transcript history; actual mounted host/portal, no WebGL pixels, mic or provider-live claim: all production assertions passed. $0 — no provider, no network.

@@ -1,0 +1,5 @@
+PASS v684.history.actual_text_delivery_provenance_reload_export — production-behavior @ Shared session reducer → strict existing IndexedDB → historical review / Markdown+JSON export
+PASS v684.history.retention_atomic_delete_no_resurrection_no_financial_mutation — production-behavior @ Existing IDB atomic index/record changes, explicit retention/tombstones
+PASS v684.history.strict_failures_and_terminal_flush — production-behavior @ Host observer terminal flush / strict storage failure; complete record projection
+
+v6.8.4 TAI text archive/retention/export on real strict IndexedDB path; no raw audio, financial mutation, provider or automatic replay: all production assertions passed. $0 — no provider, no network.
