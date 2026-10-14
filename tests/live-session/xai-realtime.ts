@@ -57,7 +57,7 @@ await provesAsync({claim:'v683.xai.event_matrix',id:'v6834.corrective.published_
   assert.deepEqual((await adapter.voices()).map(v=>v.id),[...XAI_REALTIME_VOICES]);assert.equal(mints,0,'listing/preference cannot connect');
   await assert.rejects(()=>adapter.connect({voiceId:'unqualified-tts-voice',signal:new AbortController().signal} as any),/Unqualified/);assert.equal(mints,0,'invalid voice rejected before secret mint or connection');
 });
-await provesAsync({ claim: ['v683.xai.no_connect_without_consent', 'v683.xai.ephemeral_subprotocol', 'v683.xai.session_update_no_tools', 'v683.xai.cumulative_transcript', 'v683.xai.barge_in_cancel', 'v683.xai.no_output_buffer_clear', 'v683.xai.stale_audio_dropped', 'v683.xai.same_session_redirect', 'v683.xai.spend_derived_minute', 'v683.xai.no_auto_reconnect'], id: 'v683.b.xai_session', evidence: ['production-behavior', 'provider-request-shape'], sourceRef: 'TaiSessionController ⇄ createXaiRealtimeAdapter ⇄ scripted socket' }, async () => {
+await provesAsync({ claim: ['v684.d11', 'v683.xai.no_connect_without_consent', 'v683.xai.ephemeral_subprotocol', 'v683.xai.session_update_no_tools', 'v683.xai.cumulative_transcript', 'v683.xai.barge_in_cancel', 'v683.xai.no_output_buffer_clear', 'v683.xai.stale_audio_dropped', 'v683.xai.same_session_redirect', 'v683.xai.spend_derived_minute', 'v683.xai.no_auto_reconnect'], id: 'v683.b.xai_session', evidence: ['production-behavior', 'provider-request-shape'], sourceRef: 'TaiSessionController ⇄ createXaiRealtimeAdapter ⇄ scripted socket' }, async () => {
   let t = 5_000_000; const now = () => t;
   const timers: TaiTimers = { setInterval: () => 0, clearInterval: () => {} };
   const sockets: FakeSocket[] = []; let mints = 0;

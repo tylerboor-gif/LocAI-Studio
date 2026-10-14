@@ -1,3 +1,11 @@
+## Gates C–D implementation — 2026-10-14
+
+Added a version-matched local Qwen Governor adapter using the accepted owned runtime, canonical projection/audition/storage/eligibility and validated abstention/choice identities. Conversational explanations share the stored judgments/evidence. Approval-gated indexed source search/list/read and scoped non-commercial Open-Meteo current weather use no paid model, write, shell or dispatch authority.
+
+Added Gemini Accounts' isolated Live Free profile beside the unchanged existing Paid credential. Google Live uses a dedicated native constrained WebSocket, server-minted one-use ephemeral tokens, 16 kHz input/24 kHz output PCM, provider transcripts, scheduler playback receipts, natural server interruption and explicit profile-bound manual resumption. No tools/search, thinking configuration, credential fallback or automatic reconnect. Stop speaking closes the Google connection because targeted remote cancellation is unverified/unsupported. Shared disclosure separates egress, billing tier/profile, token modality and Unknown entitlement/invoice values. Canonical price registry/admission/settlement are reused; unbounded Live cannot pass Hard Stop, and one-session Advisory/Unknown approval is explicit.
+
+Development failures and fixes are preserved in C/D receipts, including the duplicate Test Lab tools property, retirement/import-guard fixture maintenance, exact PCM resampling phase, quota-provenance presentation and broker fixture prerequisites. No completed type/build pass was earned at C commit e2ccff7; D fixes that defect and records completed checks. Actual owner Governor quality/performance, weather availability and Google Live/billing/audio acceptance remain pending. No qualification or release declaration.
+
 # v6.8.4 — Gate B candidate checkpoint
 
 **CANDIDATE / GATE B REVIEW HOLD / OWNER MAC SMOKE PENDING / NOT YET QUALIFIED / NOT OFFICIALLY RELEASED.** Baseline `29755a1dbb7a0cefc8e83167d46f190d85dd127a` and its v6.8.3.5 R1.1 acceptance/226-test qualification remain preserved. Development uses `feat/v6.8.4-tai-local-intelligence-gemini-live`; the stable branch is unchanged.

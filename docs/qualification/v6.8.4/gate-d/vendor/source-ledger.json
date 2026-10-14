@@ -1,0 +1,32 @@
+[
+  {
+    "file": "google-sdk-transcription-types.txt",
+    "sha256": "2aadb294206ecf3f5d4f0c3864461034908305adbe0658b43d42168324086f81",
+    "source": "https://github.com/googleapis/js-genai/tree/433a33ad16992efeae215901ac345c67a0735ab4/src",
+    "reviewDate": "2026-10-14"
+  },
+  {
+    "file": "google-live-reference.raw",
+    "sha256": "3982f33cdf05631a065a973b8f32f7754eee54ccc06aa914fbfc51a07fc726d6",
+    "source": "https://ai.google.dev/api/live",
+    "reviewDate": "2026-10-14"
+  },
+  {
+    "file": "google-sdk-tokens.ts.txt",
+    "sha256": "4612be573a7aa895aedbeaaf641896b538a28463c4545d3c015437c6e5a9bb93",
+    "source": "https://github.com/googleapis/js-genai/tree/433a33ad16992efeae215901ac345c67a0735ab4/src",
+    "reviewDate": "2026-10-14"
+  },
+  {
+    "file": "google-live-reference.txt",
+    "sha256": "e201edff91bad4cf9182956f732052f36fbe532a8974d105216125dcd3e9178d",
+    "source": "https://ai.google.dev/api/live",
+    "reviewDate": "2026-10-14"
+  },
+  {
+    "file": "google-sdk-token-converters.ts.txt",
+    "sha256": "2a46d571a66dbf26da2de92f492ba83a22bd4f2218f1ae6fa212a5b0911c759c",
+    "source": "https://github.com/googleapis/js-genai/tree/433a33ad16992efeae215901ac345c67a0735ab4/src",
+    "reviewDate": "2026-10-14"
+  }
+]

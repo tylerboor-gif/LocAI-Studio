@@ -20,7 +20,7 @@ import {ALIBABA_TEXT_CONTRACTS,ALIBABA_EVIDENCE_DATE} from '../data/alibabaContr
 
 import { EXACT_MODEL_CONTRACTS } from '../data/exactModelContracts';
 import { XAI_VIDEO_LITE } from '../data/xaiVideoContracts';
-import { GEMINI_TEXT_PRICING, GEMINI_IMAGE_PRICING, GEMINI_OMNI_PRICING, VEO_31_PRICING, VEO_MODEL_TIER } from '../data/geminiPricing';
+import { GEMINI_TEXT_PRICING, GEMINI_IMAGE_PRICING, GEMINI_OMNI_PRICING, GEMINI_LIVE_PRICING, VEO_31_PRICING, VEO_MODEL_TIER } from '../data/geminiPricing';
 import { OPENAI_CHAT_PRICING, OPENAI_CACHED_INPUT_PRICING, OPENAI_AUDIO_PRICING, OPENAI_IMAGE_TOKEN_RATES, OPENAI_RETIRED_CODEX_PRICING } from './openai';
 import { CLAUDE_PRICING, claudeCacheReadMultiplier } from './anthropic';
 import { KIMI_PRICING, KIMI_CACHED_INPUT_PRICING, KIMI_CACHE_WRITE_PRICING, KIMI_CACHE_WRITE_SOURCE } from './kimi';
@@ -83,6 +83,12 @@ export function exactPriceRecords(): ExactPriceRecord[] {
   const out: ExactPriceRecord[] = [];
   const seen = new Set<string>();
   const add = (r: ExactPriceRecord) => { const k = `${r.provider}:${r.model}:${r.unit}`; if (!seen.has(k)) { seen.add(k); out.push(r); } };
+
+  for (const modality of ['text','audio'] as const) add(P('gemini', GEMINI_LIVE_PRICING.model, modality, modality === 'text' ? 'text-tokens' : 'audio-tokens', {
+    ...GEMINI_LIVE_PRICING.paid[modality], checkedAt: GEMINI_LIVE_PRICING.asOf, authority: 'provider docs', sourceEndpoint: GEMINI_LIVE_PRICING.source,
+    accountScope: 'Paid Live endpoint only', sourceTable: 'data/geminiPricing.ts GEMINI_LIVE_PRICING',
+    note: 'Dedicated TAI Live transport; eligible Free-tier model rates are $0, subject to actual project eligibility. Search/tools disabled. Usage/invoice completeness is separate from published rates.',
+  }));
 
   for (const c of EXACT_MODEL_CONTRACTS) add(P(c.provider, c.model, 'text', 'text-tokens', {
     input: c.pricing.input, output: c.pricing.output, cachedInput: c.pricing.cachedInput, cacheWrite: c.pricing.cacheWrite, cacheWrite1h: c.pricing.cacheWrite1h,

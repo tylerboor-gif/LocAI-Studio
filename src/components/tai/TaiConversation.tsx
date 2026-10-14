@@ -17,7 +17,9 @@ export interface TaiTransportOption {
   reason?: string;
   /** v6.8.3.1 — checked readiness of the real launcher/helper (absent = not checked yet). */
   readiness?: TaiReadiness;
-  egress: 'none' | 'xai-realtime';
+  egress: 'none' | 'xai-realtime' | 'google-live';
+  costClass?: import('../../utils/tai/voiceAdapter').TaiAdapterDisclosure['costClass'];
+  profileId?: string;profileRevision?:number;tier?:'free'|'paid'|'unknown';
   billing: string;
   privacy: string;
   ratePerMinuteUsd: number | null;
@@ -25,7 +27,7 @@ export interface TaiTransportOption {
   rateAsOf: string | null;
   bargeIn: 'natural' | 'keyword' | 'stop-control-only';
 }
-export interface TaiPaidConsentInput { acknowledgedRatePerMinuteUsd: number; capMs: number; tools: string[] }
+export type TaiPaidConsentInput = import("../../utils/tai/sessionController").TaiPaidConsent;
 export interface TaiConversationProps {
   session: TaiSessionV1;
   transports: TaiTransportOption[];
@@ -82,21 +84,23 @@ export function useTaiConversationParts(p: TaiConversationProps) {
   const [picked, setPicked] = useState<TaiSessionMode>(live ? s.mode : 'text');
   const [capMin, setCapMin] = useState<(typeof CAPS)[number]>(2);
   const [approved, setApproved] = useState(false);
+  const [budgetUsd,setBudgetUsd]=useState(0.25),[budgetMode,setBudgetMode]=useState<"hard"|"advisory">("hard"),[resume,setResume]=useState(false);
   const consentHelp = useId();
   const transport = p.transports.find((t) => t.mode === picked);
+  const google = transport?.egress === 'google-live';
   const paid = transport?.egress === 'xai-realtime' || (transport?.ratePerMinuteUsd ?? 0) > 0;
-  useEffect(() => { setApproved(false); }, [transport?.ratePerMinuteUsd, transport?.rateAsOf, transport?.egress, transport?.available]);
+  useEffect(() => { setApproved(false); }, [transport?.ratePerMinuteUsd, transport?.rateAsOf, transport?.egress, transport?.available,transport?.privacy,transport?.profileId,transport?.profileRevision,budgetMode,budgetUsd,resume]);
   const posture = postureFor(s.state);
   const runtime=taiRuntimeVisual(s);
   const micOn = runtime.micOn;
   const speaking = s.state === 'speaking' || !!s.activeResponseId;
   const capMs = capMin * 60_000;
   const ready = !!transport && transport.available === true;
-  const canStart = ready && !p.busy && (!paid || (approved && transport!.ratePerMinuteUsd != null));
-  const startBlocker = !transport ? '' : transport.readiness === 'checking' ? 'Checking readiness…' : transport.available !== true ? (transport.reason ?? 'Unavailable') : paid && !approved ? 'Tick the approval above to enable Start.' : p.busy ? 'Working…' : '';
+  const canStart = ready && !p.busy && (google ? approved && budgetMode==='advisory' && Number.isFinite(budgetUsd) && budgetUsd>0 : !paid || (approved && transport!.ratePerMinuteUsd != null));
+  const startBlocker = !transport ? '' : transport.readiness === 'checking' ? 'Checking readiness…' : transport.available !== true ? (transport.reason ?? 'Unavailable') : google && budgetMode==='hard' ? 'Hard Stop cannot bound a Live token bill. Select Advisory explicitly or use local Qwen.' : (paid || google) && !approved ? 'Tick the approval above to enable Start.' : p.busy ? 'Working…' : '';
   const start = () => {
     if (!transport || !canStart) return;
-    p.onStart(picked, paid ? { acknowledgedRatePerMinuteUsd: transport.ratePerMinuteUsd!, capMs, tools: [] } : undefined);
+    p.onStart(picked, google ? { capMs,tools:[],profileId:transport.profileId,tier:transport.tier as 'free'|'paid',audioEgressConsent:true,acknowledgedPrivacy:transport.privacy,pricingAsOf:transport.rateAsOf??undefined,allowUnknownExposure:true,budgetUsd,budgetMode,resume } : paid ? { acknowledgedRatePerMinuteUsd: transport.ratePerMinuteUsd!, capMs, tools: [] } : undefined);
     setApproved(false);
   };
   const statusWord = live ? POSTURE_COPY[posture] : transport && transport.mode !== 'text' && transport.readiness && transport.readiness !== 'ready' ? READINESS_COPY[transport.readiness] : POSTURE_COPY[posture];
@@ -106,7 +110,7 @@ export function useTaiConversationParts(p: TaiConversationProps) {
       <span className="tai-posture" role="status" data-posture={posture}>{statusWord}</span>
       <span className="tai-fine" data-tai-runtime-state={runtime.state}>{runtime.fixture ? 'Simulated session' : runtime.speaking ? 'Audio playback active' : runtime.state === 'processing' ? 'Processing · no playback yet' : runtime.state}</span>
       <span className={`tai-live${micOn ? ' on' : ''}`} data-tai-mic={micOn ? 'on' : 'off'}>
-        {micOn ? `● Microphone on · ${s.privacy.egress === 'none' ? 'audio stays on this Mac' : 'audio is sent to xAI'}` : s.mode === 'fixture' ? 'Rehearsal · simulated events · no audio' : live ? 'Connected · microphone off' : s.mode === 'text' ? 'Typing only' : 'No live session'}
+        {micOn ? `● Microphone on · ${s.privacy.egress === 'none' ? 'audio stays on this Mac' : s.privacy.egress==='google-live' ? 'audio is sent to Google' : 'audio is sent to xAI'}` : s.mode === 'fixture' ? 'Rehearsal · simulated events · no audio' : live ? 'Connected · microphone off' : s.mode === 'text' ? 'Typing only' : 'No live session'}
       </span>
       {live && <button type="button" className="tai-pill tai-pill-danger" data-tai-session="stop" onClick={p.onStop}>Stop session</button>}
       {speaking && <button type="button" className="tai-pill" data-tai-session="interrupt" onClick={p.onInterrupt}>Stop speaking</button>}
@@ -116,10 +120,10 @@ export function useTaiConversationParts(p: TaiConversationProps) {
   const sessionPanel = (
     <div className="taui-session" data-taui-session>
       {p.behaviorEditor}
-      {live && s.spend.kind==='xai-realtime-minute' && <div className="tai-session-countdown" data-tai-countdown role="timer" aria-label="Grok session time">
+      {live && (s.spend.kind==='xai-realtime-minute' || s.spend.kind==='gemini-live-tokens') && <div className="tai-session-countdown" data-tai-countdown role="timer" aria-label={s.spend.kind==='gemini-live-tokens'?'Google session time':'Grok session time'}>
         <strong>{s.spend.capMs?`${fmtClock(Math.max(0,s.spend.capMs-s.spend.elapsedMs))} remaining`:'Duration cap unknown'}</strong>
         <span>{fmtClock(s.spend.elapsedMs)} elapsed{s.spend.capMs?` · ${fmtClock(s.spend.capMs)} approved limit`:''}</span>
-        <small>LocAI stops at the limit; this is not an xAI invoice ceiling.</small>
+        <small>LocAI stops at the duration limit; this is not a provider invoice ceiling.</small>
       </div>}
 
       {!live && (
@@ -134,7 +138,7 @@ export function useTaiConversationParts(p: TaiConversationProps) {
       )}
       {!live && transport && transport.mode !== 'text' && (
         <div className={`tai-disclosure${paid ? ' paid' : ''}`} data-tai-disclosure={transport.mode}>
-          <p><strong>{paid ? 'Paid session.' : 'No cost.'}</strong> {transport.billing}</p>
+          <p><strong>{google ? transport.costClass==='conditional-free' ? 'Eligible Free project rates; billing entitlement unverified.' : 'Paid token session.' : paid ? 'Paid session.' : 'No cost.'}</strong> {transport.billing}</p>
           <p className="tai-fine">{transport.privacy}{transport.bargeIn === 'natural' ? ' You can talk over TAI to interrupt; Stop always works.' : ' Use Stop to interrupt.'}</p>
           {transport.readiness && transport.readiness !== 'ready' && <p role="status" className="tai-fine taui-readiness" data-readiness={transport.readiness}>{READINESS_COPY[transport.readiness]}{transport.reason ? ` — ${transport.reason}` : ''}</p>}
           {paid && (
@@ -151,8 +155,18 @@ export function useTaiConversationParts(p: TaiConversationProps) {
               <details className="taui-rate-source" data-tai-rate-source><summary>Rate source{transport.rateAsOf ? ` · as of ${transport.rateAsOf}` : ''}</summary><p className="tai-fine">{transport.rateSource ?? 'Unknown'}{transport.rateAsOf ? ` · as of ${transport.rateAsOf}` : ''}.</p></details>
             </fieldset>
           )}
+          {google && <fieldset className="tai-consent" aria-label="Google Live session consent">
+            <p className="tai-fine">Selected profile: {transport.profileId}. No automatic reconnect or Free-to-Paid fallback. Tools/search off. Submitted audio/content leave this Mac. Actual bill and current entitlement are unverified.</p>
+            <div className="taui-caps" role="radiogroup" aria-label="Google session duration">{CAPS.map(c=><button key={c} type="button" role="radio" aria-checked={capMin===c} className={`tai-seg${capMin===c?' on':''}`} onClick={()=>{setCapMin(c);setApproved(false);}}>{c} min</button>)}</div>
+            <label>Financial posture<select aria-label="Google financial posture" value={budgetMode} onChange={e=>setBudgetMode(e.target.value as 'hard'|'advisory')}><option value="hard">Hard Stop — unbounded Live unavailable</option><option value="advisory">Advisory — explicit unbounded billing approval</option></select></label>
+            <label>Advisory USD target<input aria-label="Google advisory target" type="number" step="0.05" min="0.01" value={budgetUsd} onChange={e=>setBudgetUsd(Number(e.target.value))}/></label>
+            {s.recovery?.canResume && s.billing?.profileId===transport.profileId && <label><input type="checkbox" checked={resume} onChange={e=>setResume(e.target.checked)}/>Resume the last provider-approved state for this profile (new duration/billing approval required).</label>}
+            <label className="taui-consent-row"><input type="checkbox" data-google-live-consent checked={approved} disabled={budgetMode==='hard'} onChange={e=>setApproved(e.target.checked)}/><span>Approve this exact profile, Google audio/content egress and the disclosed tier privacy terms; allow Unknown/unbounded billing exposure for one {capMin}-minute session. Target {fmtUsd(budgetUsd)} is not a guaranteed ceiling.</span></label>
+            <p className="tai-fine">Per million: Paid text $0.75 input / $4.50 output; audio $3 input / $12 output. Eligible Free input/output $0. Unknown entitlement stays Unknown. Google's Tier 1 $10 rolling-ten-minute limit is not your session ceiling.</p>
+            <details className="taui-rate-source"><summary>Published pricing · {transport.rateAsOf}</summary><p>{transport.rateSource}</p></details>
+          </fieldset>}
           <button type="button" className="tai-pill tai-pill-primary" data-tai-session="start" disabled={!canStart} aria-describedby={startBlocker ? `${consentHelp}-why` : undefined} onClick={start}>
-            {paid ? 'Start paid session' : 'Start session'}
+            {google ? resume ? 'Resume approved Google session' : 'Start approved Google session' : paid ? 'Start paid session' : 'Start session'}
           </button>
           {startBlocker && <p id={`${consentHelp}-why`} className="tai-fine taui-start-why" data-tai-start-why>{startBlocker}</p>}
         </div>
@@ -162,6 +176,7 @@ export function useTaiConversationParts(p: TaiConversationProps) {
           {fmtClock(s.spend.elapsedMs)}{s.spend.capMs ? ` of ${fmtClock(s.spend.capMs)}` : ''} · about {fmtUsd(s.spend.estimateUsd)} base (derived from elapsed time, not an invoice) · tools {s.spend.toolsEnabled.length ? s.spend.toolsEnabled.join(', ') : 'off'}
         </p>
       )}
+      {s.spend.kind==='gemini-live-tokens' && <p className="tai-fine" data-google-usage>Google token billing · session total Unknown · {s.providerUsage?.length??0} provider usage observations. Per-observation estimates are not a session invoice. {s.recovery?.reason}<br/>Stop speaking ends the Live connection; natural provider interruption remains available.</p>}
       {s.error && <p role="alert" className="tai-error">{s.error.reason}{s.error.hint ? ` — ${s.error.hint}` : ''}</p>}
       {s.mode === 'qwen-local' && <p className="tai-fine" data-tai-intelligence>Intelligence: Qwen3.5-4B on this Mac · speech: Apple · read-only retrieval requires approval; recommendations never dispatch.</p>}
       {s.mode === 'qwen-local' && (() => {
@@ -198,7 +213,7 @@ export function useTaiConversationParts(p: TaiConversationProps) {
   const tools = (extra?: ReactNode) => (
     <details className="tai-tools" data-tai-tools>
       <summary>Tools</summary>
-      <div className="tai-tools-body"><p className="tai-fine">Read-only retrieval requires an explicit approval; model recommendations never dispatch. Tool receipts stay with their response.</p>{extra}</div>
+      <div className="tai-tools-body">{extra}</div>
     </details>
   );
 

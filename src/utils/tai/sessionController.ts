@@ -18,11 +18,20 @@ import type { TaiAdapterEvent, TaiVoiceAdapter } from './voiceAdapter';
 
 export interface TaiPaidConsent {
   /** The exact published base rate the owner saw and accepted. Must match the adapter disclosure. */
-  acknowledgedRatePerMinuteUsd: number;
+  acknowledgedRatePerMinuteUsd?: number;
   /** Owner duration cap. Not a vendor-enforced ceiling; the controller stops the session when reached. */
   capMs: number;
   /** Tools the owner enabled. v6.8.3 accepts only an empty list. */
   tools: string[];
+  profileId?: string;
+  tier?: 'free' | 'paid';
+  audioEgressConsent?: boolean;
+  acknowledgedPrivacy?: string;
+  pricingAsOf?: string;
+  allowUnknownExposure?: boolean;
+  budgetUsd?: number;
+  budgetMode?: 'hard' | 'advisory';
+  resume?: boolean;
 }
 
 export interface TaiTimers {
@@ -100,6 +109,7 @@ export class TaiSessionController {
           catch (err) { this.dispatch({ type: 'error', epoch, at: this.now(), reason: String((err as Error).message), retryable: true }); return; }
         }
         const accepted = this.dispatch(event);
+        if (event.type === 'error' && (mode === 'gemini-live-free' || mode === 'gemini-live-paid')) void this.stop('Gemini connection ended');
         if (event.type === 'playback.ended' || event.type === 'response.cancelled') { this.audio.release(this.playback); this.playback = null; }
         if (event.type === 'session.connected' && accepted) this.startMeter(epoch);
         if (event.type === 'mic.stopped' && event.reason !== 'switch') { this.audio.release(this.mic); this.mic = null; }
@@ -117,7 +127,16 @@ export class TaiSessionController {
       if (mode !== 'text' && !factory) throw new Error(`No ${mode} adapter is installed`);
       const adapter = factory?.() ?? null;
       if (adapter) {
-        const paid = adapter.disclosure.egress !== 'none' || (adapter.disclosure.ratePerMinuteUsd ?? 0) > 0;
+        const d = adapter.disclosure;
+        const gemini = d.egress === 'google-live';
+        if (gemini) {
+          const c = opts.consent;
+          if (!c || c.audioEgressConsent !== true || c.profileId !== d.profileId || c.tier !== d.tier || c.acknowledgedPrivacy !== d.privacy
+            || c.pricingAsOf !== d.rateAsOf || c.tools.length || !Number.isFinite(c.capMs) || c.capMs <= 0 || c.capMs > 5*60000
+            || !Number.isFinite(c.budgetUsd) || c.budgetUsd! <= 0 || c.allowUnknownExposure !== true || c.budgetMode !== 'advisory')
+            throw new Error('Review the exact Gemini profile, Google audio/privacy egress, rates, duration and Advisory/Unknown exposure before connecting. Unbounded Live billing cannot pass Hard Stop admission.');
+        }
+        const paid = !gemini && (d.costClass === 'paid' || (d.ratePerMinuteUsd ?? 0) > 0 || d.egress === 'xai-realtime');
         if (paid) {
           const c = opts.consent;
           if (!c) throw new Error('This voice session is billed by the provider. Review the cost disclosure and consent before connecting.');
@@ -126,11 +145,13 @@ export class TaiSessionController {
           if (!(c.capMs > 0) || !Number.isFinite(c.capMs)) throw new Error('A finite session duration cap is required.');
           if (c.tools.length) throw new Error('Provider tools are disabled in v6.8.3; nothing was enabled.');
         }
+        if (!gemini && d.egress !== 'none' && !paid) throw new Error('External session cost is Unknown; no connection is authorized.');
       }
       await this.stopNow('switch');
       const epoch = ++this.epochSeq;
       this.session = newTaiSession({ sessionId: this.newId('tai'), mode, at: this.now(), epoch, voice: { adapter: mode, id: opts.voiceId ?? null, label: null } });
       this.session.behaviorHash = opts.behavior?.hash;
+      if (adapter?.disclosure.egress === 'google-live') this.session.billing = { provider:'gemini',profileId:adapter.disclosure.profileId!,tier:adapter.disclosure.tier ?? 'unknown',costClass:adapter.disclosure.costClass ?? 'unknown',modality:'tokens',entitlement:'unverified',pricingAsOf:adapter.disclosure.rateAsOf };
       this.consent = opts.consent ?? null;
       this.listeners.forEach(fn => fn());
       if (!adapter) return this.session; // text mode: typed conversation only
@@ -141,6 +162,7 @@ export class TaiSessionController {
       try {
         if (adapter.capabilities.capture) this.mic = this.audio.acquire('microphone', mode, epoch);
         await adapter.connect({ sink: this.sinkFor(epoch, mode), voiceId: opts.voiceId ?? null, behavior: opts.behavior, signal: this.abort.signal,
+          sessionId: this.session.sessionId, consent: this.consent ?? undefined,
           getConversation: () => epoch === this.session.epoch ? this.session.turns : [] });
         if (epoch !== this.session.epoch || this.abort?.signal.aborted) return this.session; // superseded/cancelled while connecting
         if (adapter.capabilities.capture) await adapter.startCapture();
@@ -215,6 +237,8 @@ export class TaiSessionController {
   /* ── spend meter: a DERIVED elapsed-time estimate for metered adapters; never a settled invoice ── */
   private spendBasis(elapsedMs: number): TaiSpendBasisV1 {
     const d = this.adapter?.disclosure;
+    if (d?.egress === 'google-live') return { ...this.session.spend, kind:'gemini-live-tokens',elapsedMs,ratePerMinuteUsd:null,estimateUsd:null,confidence:'unknown',
+      source:'Provider usage observations are recorded separately; entitlement and final invoice completeness are unverified. Duration is a resource cap, not token billing.',asOf:d.rateAsOf,capMs:this.consent?.capMs??null,toolsEnabled:[],toolChargesUsd:0 };
     const rate = d?.ratePerMinuteUsd ?? null;
     if (!d || !rate) return { ...this.session.spend, kind: 'local-zero', elapsedMs, estimateUsd: 0, confidence: 'local-zero', source: 'On-device speech; no provider request', ratePerMinuteUsd: null };
     return {
@@ -229,7 +253,7 @@ export class TaiSessionController {
   private startMeter(epoch: number) {
     if (this.connectedAt != null) return; // duplicate connected facts cannot restart billing
     this.connectedAt = this.now();
-    if (!this.adapter?.disclosure.ratePerMinuteUsd) { this.dispatch({ type: 'spend.updated', epoch, at: this.now(), spend: this.spendBasis(0) }); return; }
+    if (!this.adapter?.disclosure.ratePerMinuteUsd && this.adapter?.disclosure.egress !== 'google-live') { this.dispatch({ type: 'spend.updated', epoch, at: this.now(), spend: this.spendBasis(0) }); return; }
     this.meter = this.timers.setInterval(() => this.tickMeter(epoch), this.opts.meterMs ?? 1000);
   }
 

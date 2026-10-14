@@ -16,8 +16,8 @@ export function testLabFactFor(e: TaiSessionEvent, s: TaiSessionV1, last: { stat
   switch (e.type) {
     case 'mic.started': out.push({ type: 'voice.mic-started', ...base }); break;
     case 'mic.stopped': out.push({ type: 'voice.mic-stopped', ...base, reason: e.reason }); break;
-    case 'user.partial': out.push({ type: 'voice.partial', ...base, recognizedOn: e.source === 'xai-transcribed' ? 'remote-provider' : 'on-device', text: clip(e.text) }); break;
-    case 'user.final': out.push({ type: 'voice.final', ...base, recognizedOn: e.source === 'xai-transcribed' ? 'remote-provider' : 'on-device', text: clip(e.text) }); break;
+    case 'user.partial': out.push({ type: 'voice.partial', ...base, recognizedOn: (e.source === 'xai-transcribed' || e.source === 'gemini-transcribed') ? 'remote-provider' : 'on-device', text: clip(e.text) }); break;
+    case 'user.final': out.push({ type: 'voice.final', ...base, recognizedOn: (e.source === 'xai-transcribed' || e.source === 'gemini-transcribed') ? 'remote-provider' : 'on-device', text: clip(e.text) }); break;
     case 'user.typed': out.push({ type: 'voice.final', ...base, recognizedOn: 'none', text: clip(e.text) }); break;
     case 'playback.started': out.push({ type: 'voice.playback-started', ...base, responseId: e.responseId }); break;
     case 'playback.ended': out.push({ type: 'voice.playback-stopped', ...base, responseId: e.responseId, completed: e.completed }); break;

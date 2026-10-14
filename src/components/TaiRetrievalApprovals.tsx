@@ -1,7 +1,7 @@
 /** Uses the existing provider-neutral approval broker. Narrow read-only tools have no app action executor. */
 import { useState, useSyncExternalStore } from 'react';
-import { getPendingApprovals, subscribeApprovals, settleApproval, type ApprovalRequest } from '../../utils/toolApproval';
-import { WEATHER_TOOL_ID, WEATHER_DISCLOSURE } from '../../utils/tai/freeWeather';
+import { getPendingApprovals, subscribeApprovals, settleApproval, type ApprovalRequest } from '../utils/toolApproval';
+import { WEATHER_TOOL_ID, WEATHER_DISCLOSURE } from '../utils/tai/freeWeather';
 function Approval({ request: r }: { request: ApprovalRequest }) {
   const [args, setArgs] = useState(r.args);
   const weather = r.name === WEATHER_TOOL_ID;

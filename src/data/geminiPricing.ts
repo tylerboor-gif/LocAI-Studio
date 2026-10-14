@@ -17,6 +17,15 @@
 export const GEMINI_PRICING_SOURCE = 'https://ai.google.dev/gemini-api/docs/pricing';
 export const GEMINI_PRICING_VERIFIED = '2026-09-30';
 
+/** Exact dedicated Live endpoint rates; reviewed 2026-10-14. Existing dated tables are unchanged. */
+export const GEMINI_LIVE_PRICING = {
+  model: 'gemini-3.8-live', asOf: '2026-10-14', source: GEMINI_PRICING_SOURCE,
+  paid: { text: { input: 0.75, output: 4.50 }, audio: { input: 3, output: 12 } },
+  free: { input: 0, output: 0, condition: 'Eligible Free project; owner declaration is not independent billing verification' },
+  freePrivacy: 'Google may use submitted audio and content to improve its products.',
+  paidPrivacy: 'Published Paid-tier terms say submitted content is not used to improve Google products.',
+} as const;
+
 /** A dated rate period. `until` is inclusive (last day the rate applies). */
 export interface GeminiTextRates {
   input: number;

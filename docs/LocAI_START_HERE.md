@@ -1,8 +1,8 @@
 > **CANONICAL PLANNING AND OWNER DECISION REGISTER:** [LocAI / TAI Project State & Constitution](architecture/LOCAI_PROJECT_STATE_AND_DIRECTION.md). This is the single maintained product/architecture direction. [GitHub issues](https://github.com/tylerboor-gif/LocAI-Studio/issues/1) carry actionable backlog/acceptance; [BUILD_STATE](../BUILD_STATE.md) and [RESUME](../RESUME.md) on the actual checked-out branch carry implementation status. **Historical release headings below are preserved snapshots, not current instructions.** Do not create an additional master roadmap for new versions.
 
-# Current: v6.8.4 — GATE B REVIEW HOLD / OWNER MAC SMOKE PENDING / NOT YET QUALIFIED / NOT OFFICIALLY RELEASED
+# Current: v6.8.4 — GATE B CORE OWNER ACCEPTED / A–D IMPLEMENTED / E–F NEXT / NOT YET QUALIFIED
 
-The isolated local-intelligence feature branch starts from exact integrated v6.8.3.5 R1.1 baseline `29755a1dbb7a0cefc8e83167d46f190d85dd127a`. Gate A–B adds managed Qwen3.5-4B MLX-VLM inference and conversational Apple speech through the existing session/visual infrastructure. Read [BUILD_STATE](../BUILD_STATE.md), [RESUME](../RESUME.md), [current receipts and acceptance matrix](qualification/v6.8.4/README.md) and [owner Mac smoke](qualification/v6.8.4/gate-b/OWNER_MAC_SMOKE.md). C–F remain outstanding; stop for owner B review. No full grid or paid call. Mini TAI elevated-volatility stutter stays open/nonblocking.
+Resume the existing `feat/v6.8.4-tai-local-intelligence-gemini-live` branch. [Current source/evidence index](qualification/v6.8.4/README.md), [owner resume authorization](build-contract/V6_8_4_GATE_B_OWNER_REVIEW_RESUME_2026_10_14.md), [BUILD_STATE](../BUILD_STATE.md), [RESUME](../RESUME.md). D is a recoverable checkpoint, then E–F continue without a separate acknowledgment hold. No full grid or final qualification closeout by Cloud-Sol. No provider-live/paid call, Mac access, baseline change or release. Local false barge-in/audio feedback is owner-deferred; mini high-volatility stutter also remains accepted/open/nonblocking.
 
 # Historical integrated v6.8.3.5 R1.1 baseline
 

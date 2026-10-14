@@ -14,7 +14,7 @@ export function voiceReceipt(session: TaiSessionV1, connectedAt: number, consent
     providerUsage: {
       sessionId: session.sessionId, startedAt: session.startedAt, connectedAt, stoppedAt: session.endedAt ?? connectedAt + s.elapsedMs,
       elapsedMs: s.elapsedMs, ratePerMinuteUsd: s.ratePerMinuteUsd ?? 0, rateSource: s.source,
-      durationCapMs: consent.capMs, consentedRatePerMinuteUsd: consent.acknowledgedRatePerMinuteUsd,
+      durationCapMs: consent.capMs, consentedRatePerMinuteUsd: consent.acknowledgedRatePerMinuteUsd ?? 'Unknown',
       egress: session.privacy.egress, toolsEnabled: 'none', toolChargesUsd: s.toolChargesUsd ?? 'Unknown',
       billingStatus: 'derived-unsettled',
     },

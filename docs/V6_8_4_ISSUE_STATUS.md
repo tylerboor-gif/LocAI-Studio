@@ -1,3 +1,12 @@
+## Gates C–D remaining engineering/acceptance — 2026-10-14
+
+- Qwen Governor schema/storage/eligibility/choice completeness: deterministic compatibility implemented; authentic owner workload accuracy, abstention/explanation quality and measured performance pending.
+- Current weather: verified non-commercial free source and scoped approved retrieval implemented; owner live network/coordinates/natural spoken answer pending. Commercial/unknown eligibility is not silently free.
+- Gemini Live: deterministic native wire/profile/consent/financial admission implemented; owner Free/Paid credential compatibility, current entitlement, audible audio and provider usage behavior pending. Paid calls remain unauthorized for the builder.
+- Google targeted remote cancellation/truncation is unsupported; Stop speaking clears playback and ends the connection. Natural server interruption works through factual events. Reconnection/resumption requires new deliberate approval and a matching current handle/profile/key; no fallback.
+- Session-wide Google invoice aggregation semantics remain unverified. Actual usage observations and per-observation paid estimates are retained; no fabricated totals, tokens, per-minute invoice or verified Free entitlement. Canonical money records preserve Unknown exposure. Hard Stop refuses unbounded Live; Advisory requires explicit owner approval.
+- Contextual rail, independent local text/voice mode, durable transcript/export remain Gates E–F; these are unimplemented next steps, not claimed owner-pending features.
+
 ## Gate B owner review — 2026-10-14
 
 Primary local Qwen → TAI → Apple speech integration: **OWNER ACCEPTED FOR CONTINUATION**. Genuine generation, conversational responses, native audible TTS, accepted visual response and no paid model calls confirmed on the Mac mini M2 Pro.

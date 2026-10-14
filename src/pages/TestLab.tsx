@@ -1,4 +1,5 @@
-import { TaiRetrievalApprovals } from "../components/tai/TaiRetrievalApprovals";
+import { subscribeGeminiLiveProfiles, geminiLiveProfilesVersion } from "../utils/tai/geminiLiveProfiles";
+import { TaiRetrievalApprovals } from "../components/TaiRetrievalApprovals";
 import {loadTaiBehavior,saveTaiBehavior} from '../utils/tai/behaviorPrefs';
 import {TaiBehaviorEditor} from '../components/tai/TaiBehaviorEditor';
 import { TestLabShell } from "../components/TestLabShell";
@@ -57,6 +58,7 @@ export function TestLab({
   evidenceContextRef.current = radialContext;
   const [controller] = useState(() => createTaiController({ observe: testLabObserver(), getXaiApiKey: () => xaiApiKeyRef.key, getEvidenceContext: () => evidenceContextRef.current }));
   xaiApiKeyRef.key = xaiApiKey || undefined;
+  const profileVersion = useSyncExternalStore(subscribeGeminiLiveProfiles,geminiLiveProfilesVersion);
   const session = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
   const [transportState, setTransportState] = useState<Partial<Record<TaiSessionMode, { available: boolean | null; reason?: string; readiness?: TaiReadiness }>>>({});
   const [voices, setVoices] = useState<Partial<Record<TaiSessionMode, Array<{ id: string; label: string; locale?: string }>>>>({});
@@ -110,13 +112,16 @@ export function TestLab({
     return {
       mode, label: TRANSPORT_LABEL[mode], available: transportState[mode]?.available ?? (mode === "text" || mode === "fixture" ? true : null), reason: transportState[mode]?.reason,
       readiness: mode === "text" || mode === "fixture" ? "ready" : transportState[mode]?.readiness,
+      costClass:d?.costClass,profileId:d?.profileId,profileRevision:d?.profileRevision,tier:d?.tier,
       egress: d?.egress ?? "none", billing: d?.billing ?? "Nothing is sent anywhere.", privacy: d?.privacy ?? "Typed text stays in this session.",
       ratePerMinuteUsd: d?.ratePerMinuteUsd ?? null, rateSource: d?.rateSource ?? null, rateAsOf: d?.rateAsOf ?? null,
       bargeIn: a?.capabilities.bargeIn ?? "stop-control-only",
     };
-  }), [controller, transportState]);
+  }), [controller, transportState, profileVersion]);
 
-  const startSession = async (mode: TaiSessionMode, consent?: { acknowledgedRatePerMinuteUsd: number; capMs: number; tools: string[] }) => {
+  useEffect(() => { probeSeq.latest['gemini-live-free']=++probeSeq.n;probeSeq.latest['gemini-live-paid']=++probeSeq.n;
+    setTransportState(x=>({...x,'gemini-live-free':undefined,'gemini-live-paid':undefined})); },[profileVersion,probeSeq]);
+  const startSession = async (mode: TaiSessionMode, consent?: import("../utils/tai/sessionController").TaiPaidConsent) => {
     setSessionBusy(true); setError("");
     try { await controller.start(mode, { voiceId: voiceIds[mode] ?? null, consent, behavior }); }
     catch (e) { setError(String(e instanceof Error ? e.message : e)); }
@@ -321,14 +326,13 @@ export function TestLab({
           ) : undefined}
           conversation={{
             session, transports, voices, voiceIds, busy: sessionBusy,
-            tools: <TaiRetrievalApprovals/>,
             behaviorEditor: <TaiBehaviorEditor saved={behavior} appliedHash={session.behaviorHash} live={!["idle","stopped","error"].includes(session.state)} onSave={text=>setBehavior(saveTaiBehavior(text))}/>,
             onVoice: chooseVoice, onLoadVoices: loadVoices, onProbe: (mode) => void probe(mode),
             onStart: (mode, consent) => void startSession(mode, consent),
             onStop: () => void controller.stop("stopped by owner"),
             onInterrupt: () => void controller.interrupt("stop-control"),
             composer: <LabComposer m={composer} quick conversationHint={session.mode === "text" ? "Enter records this for TAI. Start Local Qwen + Apple or Grok voice for conversational replies; rehearsal modes are fixtures." : "Enter sends this to TAI in the current session."} />,
-            tools: <LabComposerHelp m={composer} />,
+            tools: <><TaiRetrievalApprovals/><LabComposerHelp m={composer}/></>,
           }}
         />
       )}

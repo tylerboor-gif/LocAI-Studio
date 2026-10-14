@@ -1,0 +1,20 @@
+export declare interface Transcription {
+  /** Optional. Transcription text. */
+  text?: string;
+  /** Optional. The bool indicates the end of the transcription. */
+  finished?: boolean;
+  /** The BCP-47 language code of the transcription. */
+  languageCode?: string;
+  /** A label identifying the speaker of this audio segment (e.g. "spk_1", "spk_2").
+   */
+  speakerLabel?: string;
+  /** Detailed word-level transcriptions and timing details.
+   */
+  words?: WordInfo[];
+  /** Start offset in time of the transcription relative to the start of the audio.
+   */
+  startOffset?: string;
+  /** End offset in time of the transcription relative to the start of the audio.
+   */
+  endOffset?: string;
+}

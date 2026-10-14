@@ -1,3 +1,14 @@
+# v6.8.4 — Gates A–D implementation / E–F continuation
+
+**GATE B OWNER CORE ACCEPTED / C–D DETERMINISTIC COMPATIBILITY / NOT YET QUALIFIED / NOT OFFICIALLY RELEASED.** Stable v6.8.3.5 R1.1 remains unchanged. No complete qualification grid has run for v6.8.4.
+
+The [owner supplement](../../build-contract/V6_8_4_GATE_B_OWNER_REVIEW_RESUME_2026_10_14.md) accepts actual Qwen conversational generation, Apple audible TTS and the visual response on Mac, while false barge-in from audio feedback is an open accepted deferment. Real Mac metrics remain pending. Continue C–F, publish the D checkpoint, then continue E–F without an indefinite acknowledgment wait. Stop at frozen engineering handoff for owner smoke; independent Cloud-Luna qualification follows separately.
+
+* [Gate C source/approval/free-weather evidence](gate-c/README.md).
+* [Gate D native Google Live/profile/financial contract](gate-d/README.md).
+* [Current 45-claim matrix](CLAIM_STATUS.md); hardware/provider-live acceptance is separate from mocked compatibility.
+* Historical Gate B index follows unchanged.
+
 # v6.8.4 — Gate B review hold
 
 **CANDIDATE / GATE B REVIEW HOLD / OWNER MAC SMOKE PENDING / NOT YET QUALIFIED / NOT OFFICIALLY RELEASED.** This is the existing release evidence index; no new master roadmap or Constitution is created.

@@ -1,3 +1,11 @@
+# v6.8.4 — GATE D IMPLEMENTED / TARGETED COMPATIBILITY / E–F NEXT / NOT YET QUALIFIED
+
+The existing feature branch continues accepted Gate B and committed C (`e2ccff7747e31cb1e29f243012437e1c319f5727`). [Gate D implementation/protocol/receipts](docs/qualification/v6.8.4/gate-d/README.md) adds isolated Gemini Live Free/Paid profiles within Gemini Accounts, constrained ephemeral-token minting, native Google audio/transcript/interruption events, explicit manual resumption, canonical pricing/admission and honest Unknown billing. No provider-live or paid test occurred. Actual Google credentials/tier entitlement/audio quality remain owner-pending.
+
+Gate B core Mac conversation/speech/visual acceptance is preserved. False barge-in/audio feedback is OPEN / OWNER-ACCEPTED DEFERMENT; unmeasured performance stays pending. The D checkpoint is recoverable and pushed before E–F. Continue E–F without waiting for another D acknowledgment per the owner supplement. No full grid, final qualification closeout, stable integration or release claim. Existing v6.8.3.5 baseline and old receipts remain unchanged.
+
+# Preserved Gate C checkpoint
+
 # v6.8.4 — GATE B OWNER ACCEPTED / GATE C IMPLEMENTED / D–F IN PROGRESS / NOT YET QUALIFIED
 
 Resume `feat/v6.8.4-tai-local-intelligence-gemini-live` from the existing Gate B checkpoint `8b064f78505de1a05a384d5bd4a7878d2511540a`. The [2026-10-14 owner supplement](docs/build-contract/V6_8_4_GATE_B_OWNER_REVIEW_RESUME_2026_10_14.md) accepts genuine Qwen generation/conversation and Apple audible speech with the accepted TAI visual response on the Mac mini M2 Pro. No paid model calls occurred. False barge-in from microphone feedback is OPEN / OWNER-ACCEPTED DEFERMENT; its precise root cause is not proven, natural interruption and generated/heard integrity remain protected. Warm latency, memory and interruption hardware metrics remain pending.

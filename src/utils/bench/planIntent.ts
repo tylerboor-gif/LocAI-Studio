@@ -7,7 +7,7 @@
 // The `smoke.*` rows are OWNER_SMOKE resolutions (Errata 1): the suite hosts their deterministic prerequisites; the owner settles the judgement.
 
 export const SUITE_INTENT: Readonly<Record<string, readonly string[]>> = {
-  "live-session": ["v684.c01", "v684.c02", "v684.c03", "v684.c04", "v684.c05", "v684.c06", "v684.c07", "v684.c08", "v684.a01", "v684.a02", "v684.a03", "v684.a04", "v684.a05", "v684.a06", "v684.b01", "v684.b02", "v684.b03", "v684.b04", "v684.b05", "v684.b06", "v684.b07"],
+  "live-session": ["v684.d01", "v684.d02", "v684.d03", "v684.d04", "v684.d05", "v684.d06", "v684.d07", "v684.d08", "v684.d09", "v684.d10", "v684.d11", "v684.d12", "v684.c01", "v684.c02", "v684.c03", "v684.c04", "v684.c05", "v684.c06", "v684.c07", "v684.c08", "v684.a01", "v684.a02", "v684.a03", "v684.a04", "v684.a05", "v684.a06", "v684.b01", "v684.b02", "v684.b03", "v684.b04", "v684.b05", "v684.b06", "v684.b07"],
   "hub-execution": [
     "v682.hosted_shell.qualification.honest",
     "v682.popover.adaptive_size",
@@ -466,7 +466,7 @@ export const SUITE_INTENT: Readonly<Record<string, readonly string[]>> = {
     "hub.acceptance.generic_unseen_fixture"
   ],
   "work-queue": [],
-  "mounted-ui": [
+  "mounted-ui": ["v684.d02", "v684.d03", "v684.d04", "v684.d05", "v684.d06", "v684.d10", "v684.d12",
     "conversation.tools.shared_disclosure",
     "v6822.kimi.tool_receipt_parity",
     "v6822.roundtable.global_total",

@@ -1,0 +1,15 @@
+
+> locai-studio@6.8.4 typecheck
+> tsc -b --pretty false
+
+src/utils/tai/geminiLiveAdapter.ts(111,97): error TS2345: Argument of type '{ type: "user.partial"; at: number; turnId: string; text: string; source: "gemini-transcribed"; }' is not assignable to parameter of type 'Omit<{ type: "session.requested"; epoch: number; mode: TaiSessionMode; at: number; egress: "none" | "xai-realtime" | "google-live"; }, "epoch"> | Omit<{ type: "permission.result"; epoch: number; microphone: "unavailable" | ... 4 more ... | "revoked"; at: number; }, "epoch"> | ... 22 more ... | Omit<...>'.
+  Property 'cumulative' is missing in type '{ type: "user.partial"; at: number; turnId: string; text: string; source: "gemini-transcribed"; }' but required in type 'Omit<{ type: "user.partial"; epoch: number; at: number; turnId: string; text: string; source: TaiUtteranceSource; cumulative: true; }, "epoch">'.
+src/utils/tai/geminiLiveAdapter.ts(115,40): error TS2345: Argument of type '{ type: "user.partial"; at: number; turnId: string; text: string; source: "gemini-transcribed"; }' is not assignable to parameter of type 'Omit<{ type: "session.requested"; epoch: number; mode: TaiSessionMode; at: number; egress: "none" | "xai-realtime" | "google-live"; }, "epoch"> | Omit<{ type: "permission.result"; epoch: number; microphone: "unavailable" | ... 4 more ... | "revoked"; at: number; }, "epoch"> | ... 22 more ... | Omit<...>'.
+  Property 'cumulative' is missing in type '{ type: "user.partial"; at: number; turnId: string; text: string; source: "gemini-transcribed"; }' but required in type 'Omit<{ type: "user.partial"; epoch: number; at: number; turnId: string; text: string; source: TaiUtteranceSource; cumulative: true; }, "epoch">'.
+src/utils/tai/voiceReceipt.ts(17,37): error TS2322: Type 'number | undefined' is not assignable to type 'string | number'.
+  Type 'undefined' is not assignable to type 'string | number'.
+npm notice
+npm notice New major version of npm available! 11.9.0 -> 12.2.0
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.0
+npm notice To update run: npm install -g npm@12.2.0
+npm notice

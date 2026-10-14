@@ -1,0 +1,38 @@
+import { inferenceFetch, settleInferenceResponse, flushBudgetWrites, detachInferenceResponse } from '../inferenceBroker';
+import type { TaiAdapterConnectContext } from './voiceAdapter';
+import type { GeminiLiveProfile } from './geminiLiveProfiles';
+export interface GeminiLiveToken { value:string;expiresAt:number;newSessionExpiresAt:number;setup:Record<string,unknown>; economicResponse?:Response;economicRequestId?:string }
+export async function geminiLiveBrokerStatus(hasKey: boolean, fetchImpl: typeof fetch = fetch) {
+  if(!hasKey)return{available:false,state:'credential-missing' as const,reason:'Configure this exact Live profile in Gemini Accounts. No other key is used.'};
+  try{const r=await fetchImpl('/launcher/tai/gemini/broker-status',{headers:{'X-LocAI-Client':'locai-app'}});const b=await r.json();
+    return r.ok&&b.kind==='broker'?{available:true,state:'ready' as const,reason:'Launcher and selected credential present; Google Live, billing entitlement and audio quality unverified.'}:{available:false,state:'launcher-offline' as const,reason:'Live broker unavailable'};
+  }catch{return{available:false,state:'launcher-offline' as const,reason:'LocAI launcher unavailable; no provider call occurred.'};}
+}
+export async function mintGeminiLiveToken(profile: GeminiLiveProfile, key:string, ctx:TaiAdapterConnectContext, resumeHandle:string, fetchImpl?:typeof fetch):Promise<GeminiLiveToken> {
+  const c=ctx.consent;
+  if(!c||!ctx.sessionId||c.profileId!==profile.id||c.tier!==profile.tier||!c.audioEgressConsent||!c.allowUnknownExposure||c.budgetMode!=='advisory')throw new Error('Gemini Live requires exact profile / egress / Advisory approval before minting');
+  const init={method:'POST',headers:{'Content-Type':'application/json','X-LocAI-Client':'locai-app'},body:JSON.stringify({purpose:'tai-gemini-live',profileId:profile.id,tier:profile.tier,apiKey:key,
+    audioEgressConsent:true,behavior:ctx.behavior?.text??'',resumeHandle,capMs:c.capMs}),signal:ctx.signal};
+  // Tests can inject the broker transport. Production always uses canonical admission/trace/settlement.
+  const r=fetchImpl?await fetchImpl('/launcher/tai/gemini/auth-token',init):await inferenceFetch({actionId:ctx.sessionId,surface:'test-lab',provider:'gemini',model:'gemini-3.8-live',
+    endpoint:'google-live-websocket',kind:'other',stage:'voice-session',budget:{id:`tai-live:${ctx.sessionId}`,ceilingUsd:c.budgetUsd!,mode:c.budgetMode,allowUnknownPricing:c.allowUnknownExposure},
+    estimatedCostUsd:null,unknownBase:profile.tier==='free',strictBoundUnproven:true,unresolvedDimensions:['Live session token bill and current Free entitlement are not independently bounded/verified'],
+    note:`${profile.id} · ${profile.tier} owner-declared · tools off · explicit audio egress; duration is not invoice ceiling`},'/launcher/tai/gemini/auth-token',init);
+  const body=await r.json().catch(()=>null);
+  if(!r.ok||!body||body.kind!=='ok'||typeof body.value!=='string'||!Number.isFinite(body.expiresAt)||!Number.isFinite(body.newSessionExpiresAt)||body.profileId!==profile.id||body.tier!==profile.tier||!body.setup){
+    if(!fetchImpl)settleInferenceResponse(r,{confidence:'unknown',source:'Live authentication failed; no fallback. Billing outcome not established.'},{status:'failed'});
+    throw new Error(`Gemini Live authentication unavailable${r.ok?'':` (HTTP ${r.status})`}. No fallback.`);
+  }
+  return{value:body.value,expiresAt:body.expiresAt,newSessionExpiresAt:body.newSessionExpiresAt,setup:body.setup,...(!fetchImpl?{economicResponse:r,economicRequestId:detachInferenceResponse(r)?.economicRequestId}:{})};
+}
+export async function markGeminiLiveActive(token:GeminiLiveToken) {
+  if(!token.economicResponse)return;
+  settleInferenceResponse(token.economicResponse,{confidence:'unknown',source:'Approved Live connection attempted. Session usage and billing remain unresolved until independently verified; no invoice ceiling inferred.'},{status:'unknown'});
+  await flushBudgetWrites();
+}
+export async function settleGeminiLiveToken(token:GeminiLiveToken|null, profile:GeminiLiveProfile, observations:number, disconnectedBeforeSocket:boolean) {
+  if(!token?.economicResponse)return;
+  const usage=disconnectedBeforeSocket?{usd:0,confidence:'derived' as const,source:'Ephemeral credential minted but no Live socket was opened; no model input or output sent.'}:
+    {confidence:'unknown' as const,pricingAsOf:'2026-10-14',source:`${profile.id}: ${observations} provider usage observations retained. Session aggregation/invoice completeness and billing entitlement are unverified; no duration-to-token estimate. Tools off.`};
+  settleInferenceResponse(token.economicResponse,usage,{status:disconnectedBeforeSocket?'ok':'unknown'});await flushBudgetWrites();
+}

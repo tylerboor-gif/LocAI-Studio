@@ -23,6 +23,7 @@ import { homedir } from 'node:os';
 import { join, isAbsolute } from 'node:path';
 import { createConnection } from 'node:net';
 import { createQwenService } from './locai-qwen-service.mjs';
+import { createGeminiLiveBroker } from './locai-gemini-live-broker.mjs';
 
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]', '::1']);
 const MAX_JSON = 256 * 1024;
@@ -163,6 +164,7 @@ export function createGovernorService({ selfRoot, envValue, log = () => {}, spaw
 export function createLocalServices(opts) {
   const governor = createGovernorService(opts);
   const qwen = createQwenService(opts);
+  const geminiLive = createGeminiLiveBroker(opts);
   const extra = [];
   /* v6.8.3 Gate B — TAI speech helper + xAI secret broker (lazy import keeps Gate A tests independent). */
   let tai = null;
@@ -173,6 +175,7 @@ export function createLocalServices(opts) {
     /** Gate B mounts TAI routes here without touching the launcher again. */
     use(handler) { extra.push(handler); },
     async handle(url, req, json, res) {
+      if (await geminiLive.handle(url, req, json)) return true;
       if (await qwen.handle(url, req, json, res)) return true;
       if (url.pathname.startsWith('/governor/')) {
         const mutating = url.pathname !== '/governor/status';

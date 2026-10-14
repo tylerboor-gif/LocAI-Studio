@@ -30,19 +30,19 @@ export type TaiReadiness = 'checking' | 'ready' | 'build-required' | 'runtime-st
 export const READINESS_COPY: Record<TaiReadiness, string> = {
   checking: 'Checking', ready: 'Ready', 'build-required': 'Builds once on start', building: 'Helper building',
   'runtime-stopped': 'Loads locally on Start',
-  'launcher-offline': 'Launcher offline', 'helper-unavailable': 'Helper unavailable', 'credential-missing': 'Needs xAI key', unavailable: 'Unavailable',
+  'launcher-offline': 'Launcher offline', 'helper-unavailable': 'Helper unavailable', 'credential-missing': 'Needs selected credential', unavailable: 'Unavailable',
 };
 
-export type TaiSessionMode = 'text' | 'apple-local' | 'qwen-local' | 'xai-realtime' | 'fixture';
+export type TaiSessionMode = 'text' | 'apple-local' | 'qwen-local' | 'xai-realtime' | 'gemini-live-free' | 'gemini-live-paid' | 'fixture';
 
 export type TaiSessionState =
   | 'idle' | 'requesting-permission' | 'connecting' | 'listening' | 'transcribing'
   | 'deciding' | 'responding' | 'speaking' | 'interrupted' | 'recovering' | 'stopped' | 'error';
 
 /** Where a user turn's text came from. Provenance is never inferred after the fact. */
-export type TaiUtteranceSource = 'typed' | 'apple-transcribed' | 'xai-transcribed' | 'fixture-transcribed';
+export type TaiUtteranceSource = 'typed' | 'apple-transcribed' | 'xai-transcribed' | 'gemini-transcribed' | 'fixture-transcribed';
 /** Where an assistant turn came from. `fixture` is disclosed deterministic dialogue, never intelligence. */
-export type TaiResponderSource = 'xai-realtime' | 'qwen-local' | 'fixture' | 'local-echo';
+export type TaiResponderSource = 'gemini-live' | 'xai-realtime' | 'qwen-local' | 'fixture' | 'local-echo';
 
 /** Local runtime facts, not an owner-hardware performance acceptance or provider invoice. */
 export interface TaiLocalGenerationReceipt {
@@ -126,7 +126,7 @@ export type TaiHeardBasis = 'synthesizer-reported-range' | 'played-to-completion
 
 /** Live spend basis. Local media is `local-zero`; Grok is a DERIVED elapsed-time estimate, never a settled invoice. */
 export interface TaiSpendBasisV1 {
-  kind: 'none' | 'local-zero' | 'xai-realtime-minute';
+  kind: 'none' | 'local-zero' | 'xai-realtime-minute' | 'gemini-live-tokens';
   /** Published base rate (USD / minute) when metered; null when not metered or unknown. */
   ratePerMinuteUsd: number | null;
   elapsedMs: number;
@@ -145,7 +145,7 @@ export interface TaiSpendBasisV1 {
 export interface TaiPrivacyV1 {
   microphone: 'not-requested' | 'requested' | 'granted' | 'denied' | 'revoked' | 'unavailable';
   /** Whether audio leaves this machine, and to whom. Visible before connect. */
-  egress: 'none' | 'xai-realtime';
+  egress: 'none' | 'xai-realtime' | 'google-live';
   rawAudioPersisted: false;
 }
 
@@ -163,6 +163,10 @@ export interface TaiSessionV1 {
   playbackResponseId?: string | null;
   /** Local preference provenance only; raw owner text is never in session/telemetry. */
   behaviorHash?: string;
+  billing?: { provider:string;profileId:string;tier:'free'|'paid'|'unknown';costClass:'local-zero'|'paid'|'conditional-free'|'unknown';modality:'tokens'|'minute'|'none';entitlement:'unverified';pricingAsOf:string|null };
+  economicRequestId?:string|null;
+  providerUsage?: Array<{ at:number; responseId:string|null; raw:Record<string,unknown>; estimatedUsd:number|null; provenance:string }>;
+  recovery?: { canResume:boolean; reason:string };
   /** Monotonic connection epoch. Events carrying an older epoch are stale and discarded. */
   epoch: number;
   inputFormat: TaiAudioFormat | null;
@@ -200,6 +204,9 @@ export type TaiSessionEvent =
   | { type: 'playback.ended'; epoch: number; at: number; responseId: string; heardText: string; heardMs: number; completed: boolean; basis?: TaiHeardBasis; stopLatencyMs?: number }
   | { type: 'interruption.detected'; epoch: number; at: number; cause: 'user-speech' | 'stop-control' | 'keyword' }
   | { type: 'response.cancelled'; epoch: number; at: number; responseId: string; remote: boolean }
+  | { type:'session.economic';epoch:number;at:number;economicRequestId:string|null }
+  | { type:'provider.usage'; epoch:number; at:number; responseId:string|null; raw:Record<string,unknown>; estimatedUsd:number|null; provenance:string }
+  | { type:'session.recovery'; epoch:number; at:number; canResume:boolean; reason:string }
   | { type: 'spend.updated'; epoch: number; at: number; spend: TaiSpendBasisV1 }
   | { type: 'error'; epoch: number; at: number; reason: string; retryable: boolean; hint?: string }
   | { type: 'recovering'; epoch: number; at: number; attempt: number }
@@ -223,8 +230,8 @@ export function newTaiSession(opts: { sessionId: string; mode: TaiSessionMode; a
     startedAt: opts.at,
     turns: [],
     activeResponseId: null,
-    spend: { ...NO_SPEND, kind: opts.mode === 'xai-realtime' ? 'xai-realtime-minute' : opts.mode === 'text' ? 'none' : 'local-zero' },
-    privacy: { microphone: 'not-requested', egress: opts.mode === 'xai-realtime' ? 'xai-realtime' : 'none', rawAudioPersisted: false },
+    spend: { ...NO_SPEND, ...(opts.mode.startsWith('gemini-live-') ? {confidence:'unknown' as const,source:'Google Live billing unresolved; no session opened yet'} : {}), kind: opts.mode.startsWith('gemini-live-') ? 'gemini-live-tokens' : opts.mode === 'xai-realtime' ? 'xai-realtime-minute' : opts.mode === 'text' ? 'none' : 'local-zero' },
+    privacy: { microphone: 'not-requested', egress: opts.mode.startsWith('gemini-live-') ? 'google-live' : opts.mode === 'xai-realtime' ? 'xai-realtime' : 'none', rawAudioPersisted: false },
   };
 }
 
@@ -354,6 +361,12 @@ export function reduceTaiSession(s: TaiSessionV1, e: TaiSessionEvent): TaiSessio
         state: s.state === 'responding' || s.state === 'speaking' ? 'listening' : s.state,
         turns: upsertAssistant(s, e.responseId, t => ({ ...t, delivery: t.delivery === 'interrupted' ? 'interrupted' : t.delivery === 'heard' ? 'heard' : 'cancelled', cancelledRemotely: e.remote || t.cancelledRemotely, updatedAt: e.at })) };
     }
+    case 'session.economic':
+      return {...s,economicRequestId:e.economicRequestId};
+    case 'provider.usage':
+      return { ...s, providerUsage:[...(s.providerUsage??[]),{at:e.at,responseId:e.responseId,raw:e.raw,estimatedUsd:e.estimatedUsd,provenance:e.provenance}].slice(-200) };
+    case 'session.recovery':
+      return { ...s, recovery:{canResume:e.canResume,reason:e.reason} };
     case 'spend.updated':
       return { ...s, spend: { ...e.spend } };
     case 'error':
@@ -367,7 +380,7 @@ export function reduceTaiSession(s: TaiSessionV1, e: TaiSessionEvent): TaiSessio
 }
 
 function recognizedOn(source: TaiUtteranceSource): TaiUserTurnV1['recognizedOn'] {
-  return source === 'apple-transcribed' || source === 'fixture-transcribed' ? 'on-device' : source === 'xai-transcribed' ? 'remote-provider' : 'none';
+  return source === 'apple-transcribed' || source === 'fixture-transcribed' ? 'on-device' : source === 'xai-transcribed' || source === 'gemini-transcribed' ? 'remote-provider' : 'none';
 }
 
 /** Presentation bridge: map a conversational state to the TAI orb's posture. Pure; no authority. */
@@ -392,7 +405,7 @@ export const HEARD_BASIS_LABEL: Record<TaiHeardBasis, string> = {
 /** Human-readable conversation transcript; heard vs generated stays distinct. */
 export function transcriptLines(s: TaiSessionV1): Array<{ id: string; who: 'You' | 'TAI'; text: string; note: string }> {
   return s.turns.map(t => t.role === 'user'
-    ? { id: t.id, who: 'You' as const, text: t.text, note: `${t.source === 'typed' ? 'typed' : t.recognizedOn === 'on-device' ? 'heard on this Mac' : 'transcribed by xAI'}${t.status === 'partial' ? s.state === 'stopped' || s.state === 'error' ? ' · partial recognition, not confirmed' : ' · listening…' : ''}` }
+    ? { id: t.id, who: 'You' as const, text: t.text, note: `${t.source === 'typed' ? 'typed' : t.recognizedOn === 'on-device' ? 'heard on this Mac' : t.source === 'gemini-transcribed' ? 'transcribed by Google' : 'transcribed by xAI'}${t.status === 'partial' ? s.state === 'stopped' || s.state === 'error' ? ' · partial recognition, not confirmed' : ' · listening…' : ''}` }
     : { id: t.id, who: 'TAI' as const, text: t.delivery === 'interrupted' || t.delivery === 'cancelled' ? t.heardText : t.heardText || t.generatedText,
-        note: `${t.delivery === 'interrupted' ? `interrupted · ${t.heardText ? 'only the reported-heard part is shown' : 'nothing reported heard'}` : t.delivery === 'cancelled' ? 'cancelled before playback' : t.delivery === 'playing' ? 'speaking…' : t.delivery === 'heard' ? 'spoken' : t.delivery === 'text-only' ? 'shown' : 'generated, not yet played'}${t.source === 'fixture' ? ' · fixture dialogue' : t.source === 'qwen-local' ? ' · Qwen3.5-4B on this Mac · Apple speech' : ''}${t.heardBasis && t.heardBasis !== 'text-shown' ? ` · ${HEARD_BASIS_LABEL[t.heardBasis]}` : ''}` });
+        note: `${t.delivery === 'interrupted' ? `interrupted · ${t.heardText ? 'only the reported-heard part is shown' : 'nothing reported heard'}` : t.delivery === 'cancelled' ? 'cancelled before playback' : t.delivery === 'playing' ? 'speaking…' : t.delivery === 'heard' ? 'spoken' : t.delivery === 'text-only' ? 'shown' : 'generated, not yet played'}${t.source === 'gemini-live' ? ` · ${t.model?.resolved ?? t.model?.requested ?? 'Gemini Live'} · Google native speech` : t.source === 'fixture' ? ' · fixture dialogue' : t.source === 'qwen-local' ? ' · Qwen3.5-4B on this Mac · Apple speech' : ''}${t.heardBasis && t.heardBasis !== 'text-shown' ? ` · ${HEARD_BASIS_LABEL[t.heardBasis]}` : ''}` });
 }

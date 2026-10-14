@@ -33,7 +33,13 @@ export interface TaiAdapterCapabilities {
 }
 
 export interface TaiAdapterDisclosure {
-  egress: 'none' | 'xai-realtime';
+  egress: 'none' | 'xai-realtime' | 'google-live';
+  costClass?: 'local-zero' | 'paid' | 'conditional-free' | 'unknown';
+  provider?: string;
+  profileId?: string;
+  profileRevision?: number;
+  tier?: 'free' | 'paid' | 'unknown';
+  billingModality?: 'minute' | 'tokens' | 'none';
   /** Plain-language billing statement shown BEFORE connecting. */
   billing: string;
   privacy: string;
@@ -53,6 +59,8 @@ export interface TaiAdapterConnectContext {
   signal: AbortSignal;
   /** Read-only snapshot of this connection's turns; never another session's state. */
   getConversation?: () => readonly import('./sessionProtocol').TaiTurnV1[];
+  sessionId?: string;
+  consent?: import('./sessionController').TaiPaidConsent;
 }
 
 export interface TaiVoiceAdapter {

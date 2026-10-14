@@ -14,15 +14,32 @@ import { recordVoiceReceipt } from './voiceReceipt';
 import { createQwenResponder } from './qwenResponder';
 import { createQwenConductor } from './qwenConductor';
 import type { EvidenceContext } from '../governor/evidence';
+import { createGeminiLiveAdapter, type GeminiLiveResumption } from './geminiLiveAdapter';
+import { readGeminiLiveProfiles, geminiLiveCredential } from './geminiLiveProfiles';
+import { geminiLiveBrokerStatus, mintGeminiLiveToken } from './geminiLiveBroker';
 
-export const TRANSPORT_ORDER: TaiSessionMode[] = ['text', 'qwen-local', 'xai-realtime', 'apple-local', 'fixture'];
-export const TRANSPORT_LABEL: Record<TaiSessionMode, string> = { text: 'Type only', fixture: 'Rehearsal (no audio)', 'apple-local': 'Apple voice · fixture dialogue', 'qwen-local': 'Local Qwen + Apple voice', 'xai-realtime': 'Grok voice · paid' };
+export const TRANSPORT_ORDER: TaiSessionMode[] = ['text', 'qwen-local', 'xai-realtime', 'gemini-live-free', 'gemini-live-paid', 'apple-local', 'fixture'];
+export const TRANSPORT_LABEL: Record<TaiSessionMode, string> = { text: 'Type only', fixture: 'Rehearsal (no audio)', 'apple-local': 'Apple voice · fixture dialogue', 'qwen-local': 'Local Qwen + Apple voice', 'xai-realtime': 'Grok voice · paid', 'gemini-live-free':'Gemini Live · Free profile', 'gemini-live-paid':'Gemini Live · Paid profile' };
 
 export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: TaiSessionV1) => void; getXaiApiKey?: () => string | undefined; getEvidenceContext?: () => EvidenceContext }) {
+  // Opaque provider handles remain memory-only, bound to the exact profile revision and credential.
+  const resumptions=new Map<string,{state:GeminiLiveResumption;credential:string}>();
+  const google=(tier:'free'|'paid')=>{
+    const profile=readGeminiLiveProfiles().find(p=>p.tier===tier)!, credential=geminiLiveCredential(profile.id);
+    return createGeminiLiveAdapter({profile,hasCredential:()=>!!credential&&geminiLiveCredential(profile.id)===credential,
+      readiness:()=>geminiLiveBrokerStatus(!!credential),mint:(ctx,handle)=>{if(!credential||geminiLiveCredential(profile.id)!==credential)throw new Error('Selected Live credential changed; reselect and review consent.');return mintGeminiLiveToken(profile,credential,ctx,handle);},
+      socket:url=>new WebSocket(url) as unknown as import('./xaiRealtimeAdapter').MinimalSocket,
+      audio:createBrowserAudio({inputSampleRateHz:16000,outputSampleRateHz:24000,precisePlayback:true}),
+      getResumption:()=>{const r=resumptions.get(profile.id);return r&&r.credential===credential&&r.state.revision===profile.revision?r.state:null;},
+      setResumption:state=>{if(state&&credential)resumptions.set(profile.id,{state,credential});else resumptions.delete(profile.id);},
+    });
+  };
   const factories: Partial<Record<TaiSessionMode, () => TaiVoiceAdapter>> = {
     fixture: () => createFixtureAdapter(),
     'apple-local': () => createAppleSpeechAdapter(),
     'qwen-local': () => createAppleSpeechAdapter({ mode: 'qwen-local', responder: opts.getEvidenceContext ? createQwenConductor({ getEvidenceContext: opts.getEvidenceContext }) : createQwenResponder() }),
+    'gemini-live-free':()=>google('free'),
+    'gemini-live-paid':()=>google('paid'),
     'xai-realtime': () => createXaiRealtimeAdapter({
       mintSecret: launcherSecretMinter(opts.getXaiApiKey),
       brokerStatus: launcherBrokerStatus(() => !!opts.getXaiApiKey?.()),
