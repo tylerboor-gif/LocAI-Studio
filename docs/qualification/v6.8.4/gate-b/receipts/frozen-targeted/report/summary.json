@@ -1,0 +1,81 @@
+{
+ "runner": "tqe-1",
+ "startedAt": "2026-10-14T20:42:41.146Z",
+ "commit": "68f8163f103d076ed86e112931c9a328c43e9da9",
+ "dirty": false,
+ "treeHash": "b1d392d20312ac968f5a1d6d6dc0999c0f50519a1f1c3ba69e44feb20a2bda41",
+ "env": {
+  "node": "v24.19.0",
+  "platform": "linux",
+  "arch": "x64",
+  "esbuild": "0.28.2",
+  "runner": "tqe-1",
+  "vars": [
+   "LANG=C.UTF-8",
+   "LC_ALL=C.UTF-8"
+  ]
+ },
+ "argv": [
+  "tests/live-session/v684-qwen-runtime.ts",
+  "tests/live-session/v684-qwen-conversation.ts",
+  "tests/live-session/apple-bridge.ts",
+  "tests/live-session/session-contract.ts",
+  "tests/live-session/launcher-resilience.ts",
+  "tests/live-session/xai-realtime.ts",
+  "tests/live-session/v6834-behavior-runtime.tsx",
+  "tests/mounted-ui/tai-composer.tsx",
+  "tests/mounted-ui/tai-companion.tsx",
+  "tests/mounted-ui/v6835-horizon-lifecycle.tsx",
+  "tests/mounted-ui/v6835-tai-image-drop.tsx",
+  "tests/bench-integrity/plan-intent.ts",
+  "tests/bench-integrity/owner-plan-authority.ts",
+  "--no-cache",
+  "--report",
+  "--report-dir",
+  "/tmp/locai-v684/gate-b/frozen-targeted/report"
+ ],
+ "mode": {
+  "impacted": false,
+  "since": null,
+  "reusePasses": false,
+  "compileCache": false,
+  "analyzeOnly": false,
+  "noCache": true,
+  "timeoutMs": 0
+ },
+ "knownNondeterministic": [
+  {
+   "file": "tests/hub-execution/502-complete-job.tsx",
+   "issue": "HX-502 — root cause found 2026-10-11 (fixed 50 ms sleep raced a delayed successful model reply); replaced by a bounded condition wait. OPEN until the final full grid confirms; never reused until then."
+  }
+ ],
+ "wallMs": 38191,
+ "finishedAt": "2026-10-14T20:43:19.864Z",
+ "complete": true,
+ "counts": {
+  "EXECUTED": 13,
+  "PASSED": 13,
+  "REUSED": 0,
+  "SKIPPED": 0,
+  "FAILED": 0,
+  "UNKNOWN": 0,
+  "NOT_RUN": 0,
+  "ANALYZED": 0
+ },
+ "unqualified": [],
+ "totals": {
+  "compileMs": 2645,
+  "runMs": 35490,
+  "totalMs": 38145
+ },
+ "environment": {
+  "at": "2026-10-14T20:42:41.632Z",
+  "node": "v24.19.0",
+  "execPath": "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+  "nestedNode": "ok",
+  "freeDiskMb": 29421,
+  "freeMemMb": 32773
+ },
+ "stopReason": null,
+ "failureClasses": {}
+}

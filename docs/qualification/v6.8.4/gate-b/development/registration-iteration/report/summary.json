@@ -1,0 +1,82 @@
+{
+ "runner": "tqe-1",
+ "startedAt": "2026-10-14T20:23:07.210Z",
+ "commit": "4558f69514a2dac101777cfe6b80ebf834492656",
+ "dirty": true,
+ "treeHash": "724f833e951a68dd8f6526edcb4102bd0b227112f5e738956bcb693d017a92eb",
+ "env": {
+  "node": "v24.19.0",
+  "platform": "linux",
+  "arch": "x64",
+  "esbuild": "0.28.2",
+  "runner": "tqe-1",
+  "vars": [
+   "LANG=C.UTF-8",
+   "LC_ALL=C.UTF-8"
+  ]
+ },
+ "argv": [
+  "tests/live-session/v684-qwen-runtime.ts",
+  "tests/live-session/v684-qwen-conversation.ts",
+  "tests/live-session/apple-bridge.ts",
+  "tests/live-session/session-contract.ts",
+  "tests/live-session/launcher-resilience.ts",
+  "tests/live-session/xai-realtime.ts",
+  "tests/live-session/v6834-behavior-runtime.tsx",
+  "tests/mounted-ui/tai-composer.tsx",
+  "tests/mounted-ui/tai-companion.tsx",
+  "tests/mounted-ui/v6835-horizon-lifecycle.tsx",
+  "tests/mounted-ui/v6835-tai-image-drop.tsx",
+  "tests/bench-integrity/plan-intent.ts",
+  "--no-cache",
+  "--report",
+  "--report-dir",
+  "/tmp/locai-v684/gate-ab/targeted-2/report"
+ ],
+ "mode": {
+  "impacted": false,
+  "since": null,
+  "reusePasses": false,
+  "compileCache": false,
+  "analyzeOnly": false,
+  "noCache": true,
+  "timeoutMs": 0
+ },
+ "knownNondeterministic": [
+  {
+   "file": "tests/hub-execution/502-complete-job.tsx",
+   "issue": "HX-502 — root cause found 2026-10-11 (fixed 50 ms sleep raced a delayed successful model reply); replaced by a bounded condition wait. OPEN until the final full grid confirms; never reused until then."
+  }
+ ],
+ "wallMs": 35737,
+ "finishedAt": "2026-10-14T20:23:43.498Z",
+ "complete": true,
+ "counts": {
+  "EXECUTED": 12,
+  "PASSED": 11,
+  "REUSED": 0,
+  "SKIPPED": 0,
+  "FAILED": 1,
+  "UNKNOWN": 0,
+  "NOT_RUN": 0,
+  "ANALYZED": 0
+ },
+ "unqualified": [],
+ "totals": {
+  "compileMs": 2237,
+  "runMs": 33454,
+  "totalMs": 35696
+ },
+ "environment": {
+  "at": "2026-10-14T20:23:07.719Z",
+  "node": "v24.19.0",
+  "execPath": "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+  "nestedNode": "ok",
+  "freeDiskMb": 29422,
+  "freeMemMb": 32814
+ },
+ "stopReason": null,
+ "failureClasses": {
+  "assertion": 1
+ }
+}

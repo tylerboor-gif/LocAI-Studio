@@ -2,6 +2,8 @@
 
 Resume the existing feature branch `feat/v6.8.4-tai-local-intelligence-gemini-live`; do not recreate the build or modify stable `v6.8.3.2`. Gate 0 audit and A–B local runtime/conversation are checkpointed from baseline `29755a1dbb7a0cefc8e83167d46f190d85dd127a`. [Exact source and receipts](docs/qualification/v6.8.4/README.md), [owner Mac procedure](docs/qualification/v6.8.4/gate-b/OWNER_MAC_SMOKE.md). No real cloud-builder Qwen/Apple hardware or paid-provider pass is claimed.
 
+Tested A–B source `68f8163f103d076ed86e112931c9a328c43e9da9` passed 13/13 targeted files and version/typecheck/build on a clean tree. The subsequent receipt closeout is documentation-only, with all 991 non-documentation entries preserved.
+
 **Stop for the owner's requested Gate B review.** Next work is C (canonical Governor/Decision Lab/read-only free tools), then D (Gemini Live account isolation/native transport) and a second owner review. E/F follow D review. No full grid during feature development. No silent deferrals: current index records all 45 claims. Preserve prior source/evidence and the accepted open mini high-volatility stutter.
 
 # Historical v6.8.3.5 R1.1 baseline resume

@@ -1,0 +1,6 @@
+PASS v684.runtime.guarded_owned_launch — production-behavior @ createLocalServices → Qwen service → production worker HTTP server, injected fixture runtime
+PASS v684.runtime.warm_stream_and_limits — production-behavior @ Qwen service streaming proxy → production worker request validation, telemetry and serialized inference
+PASS v684.runtime.busy_cancel_restart — production-behavior @ Owned worker cancellation, bounded concurrency and restart; no provider fallback
+PASS v684.runtime.discovery_collision_and_safety — production-behavior @ Qwen path discovery and existing portAnswers; Python config/markup validators
+
+v6.8.4 — owned local Qwen runtime contract (explicit fixture; no Metal inference claim): all production assertions passed. $0 — no provider, no network.

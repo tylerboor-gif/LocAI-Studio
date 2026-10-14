@@ -1,0 +1,17 @@
+
+── stderr ──
+file:///tmp/locai-bench-integrity-tests-bench-integrity-plan-intent-ts-YWqMki/plan-intent.mjs:16114
+        throw new PlanClaimParseError(`\`${id}\` is not a valid claim id (lowercase words joined by '.' or '_').`, row.line);
+              ^
+
+PlanClaimParseError: build plan line 9: `v684.A01` is not a valid claim id (lowercase words joined by '.' or '_').
+    at parseClaimAppendix (file:///tmp/locai-bench-integrity-tests-bench-integrity-plan-intent-ts-YWqMki/plan-intent.mjs:16114:15)
+    at parseBuildPlanClaims (file:///tmp/locai-bench-integrity-tests-bench-integrity-plan-intent-ts-YWqMki/plan-intent.mjs:16186:20)
+    at file:///tmp/locai-bench-integrity-tests-bench-integrity-plan-intent-ts-YWqMki/plan-intent.mjs:17252:17
+    at ModuleJob.run (node:internal/modules/esm/module_job:439:25)
+    at async node:internal/modules/esm/loader:643:26
+    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:101:5) {
+  line: 9
+}
+
+Node.js v24.19.0

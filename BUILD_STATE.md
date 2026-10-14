@@ -2,6 +2,8 @@
 
 Gate A–B source is checkpointed on `feat/v6.8.4-tai-local-intelligence-gemini-live`, isolated from exact integrated baseline `29755a1dbb7a0cefc8e83167d46f190d85dd127a`. Qwen3.5-4B uses its already-installed local MLX-VLM 0.7.8 runtime through the owned guarded launcher; TAI injects it into the existing Apple speech path, streams safe segments serially, retains real playback/model/latency provenance and rejects cancelled/stale output. No automatic model install or cloud fallback. Version is **6.8.4**.
 
+Frozen A–B source `68f8163f103d076ed86e112931c9a328c43e9da9` (tree `cd7d5be2cde5047da70aeda147f67e8e57bdca12`) passed **13/13 targeted files**, zero reuse/skips/failed/unknown/not-run, plus version/typecheck/build. This does not qualify the complete release.
+
 [Current evidence index](docs/qualification/v6.8.4/README.md) records the exact frozen source, targeted receipts and individual acceptance status. [Owner Mac smoke](docs/qualification/v6.8.4/gate-b/OWNER_MAC_SMOKE.md) separately checks real Qwen/Metal latency, memory pressure, Apple audio, cancellation and accepted graphics. Cloud fixtures are not hardware proof. Gates C–F remain outstanding at this requested B review hold. No complete qualification, paid provider call, Mac access, stable-branch modification or official release occurred.
 
 Accepted v6.8.3.5 R1.1 visuals and its original 226/226 qualification remain preserved. Mini TAI stutter at elevated volatility remains **OPEN, accepted NONBLOCKING, not fixed**. Governor financial authority, Luna reference, retired Laya history and all provider keys/routing are preserved.

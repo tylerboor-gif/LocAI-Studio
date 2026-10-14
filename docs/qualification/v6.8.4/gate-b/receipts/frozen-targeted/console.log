@@ -1,0 +1,80 @@
+
+══ suite hub-execution — Hub execution / scheduler truth (0 files) ══
+
+══ suite planner-routing — Planner / capability routing (0 files) ══
+
+══ suite provider-wire — Provider wire contracts (0 files) ══
+
+══ suite model-discovery — Model discovery / lifecycle (0 files) ══
+
+══ suite exact-models — Exact-model contracts (0 files) ══
+
+══ suite pricing — Pricing / cost settlement (0 files) ══
+
+══ suite ui-honesty — UI / Button Honesty (0 files) ══
+
+══ suite surface-parity — Surface parity / capability matrix (0 files) ══
+
+══ suite storage-integrity — Storage / path / persistence integrity (0 files) ══
+
+══ suite artifact-contracts — Artifact / file contracts (0 files) ══
+
+══ suite recovery-review — Recovery / review / lifecycle semantics (0 files) ══
+
+══ suite artifact-runtime — Artifact Runtime (0 files) ══
+
+══ suite work-queue — Work Queue lifecycle (0 files) ══
+
+══ suite mounted-ui — Mounted UI behavior (4 files) ══
+
+━━ tests/mounted-ui/tai-companion.tsx ━━
+  PASS    tests/mounted-ui/tai-companion.tsx · compile 702 ms · run 8012 ms
+
+━━ tests/mounted-ui/tai-composer.tsx ━━
+  PASS    tests/mounted-ui/tai-composer.tsx · compile 426 ms · run 1670 ms
+
+━━ tests/mounted-ui/v6835-horizon-lifecycle.tsx ━━
+  PASS    tests/mounted-ui/v6835-horizon-lifecycle.tsx · compile 92 ms · run 155 ms
+
+━━ tests/mounted-ui/v6835-tai-image-drop.tsx ━━
+  PASS    tests/mounted-ui/v6835-tai-image-drop.tsx · compile 198 ms · run 316 ms
+
+══ suite benchmark-canaries — Benchmark canaries (0 files) ══
+
+══ suite live-session — TAI live session / voice / local Governor (7 files) ══
+
+━━ tests/live-session/apple-bridge.ts ━━
+  PASS    tests/live-session/apple-bridge.ts · compile 104 ms · run 567 ms
+
+━━ tests/live-session/launcher-resilience.ts ━━
+  PASS    tests/live-session/launcher-resilience.ts · compile 88 ms · run 583 ms
+
+━━ tests/live-session/session-contract.ts ━━
+  PASS    tests/live-session/session-contract.ts · compile 300 ms · run 151 ms
+
+━━ tests/live-session/v6834-behavior-runtime.tsx ━━
+  PASS    tests/live-session/v6834-behavior-runtime.tsx · compile 123 ms · run 20201 ms
+
+━━ tests/live-session/v684-qwen-conversation.ts ━━
+  PASS    tests/live-session/v684-qwen-conversation.ts · compile 139 ms · run 1132 ms
+
+━━ tests/live-session/v684-qwen-runtime.ts ━━
+  PASS    tests/live-session/v684-qwen-runtime.ts · compile 100 ms · run 2231 ms
+
+━━ tests/live-session/xai-realtime.ts ━━
+  PASS    tests/live-session/xai-realtime.ts · compile 100 ms · run 172 ms
+
+══ suite bench-integrity — Bench integrity (2 files) ══
+
+━━ tests/bench-integrity/owner-plan-authority.ts ━━
+  PASS    tests/bench-integrity/owner-plan-authority.ts · compile 133 ms · run 165 ms
+
+━━ tests/bench-integrity/plan-intent.ts ━━
+  PASS    tests/bench-integrity/plan-intent.ts · compile 140 ms · run 135 ms
+
+Environment: nested Node ok · free disk 29421 MB · free memory 32773 MB
+
+EXECUTED 13 (PASS 13) · REUSED 0 · SKIPPED (not claimed) 0 · FAILED 0 · UNKNOWN 0 · NOT RUN 0 · wall 38 s
+
+Bench suites: all 13 files in 17 suites passed.
+Report: /tmp/locai-v684/gate-b/frozen-targeted/report/summary.json
