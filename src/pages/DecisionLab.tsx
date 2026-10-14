@@ -1,9 +1,10 @@
+import { QwenReadinessCard } from "../components/QwenReadinessCard";
 import { GovernorPreferences, PolicySpendInput, PolicySwitch } from "../components/GovernorPreferences";
 import { BatchOffer } from "../components/BatchOffer";
 import React, { useEffect, useState, useSyncExternalStore, useRef } from "react";
 import { LocalSurfaceHeader } from "../components/LocalSurfaceHeader";
 import {
-  LUNA,
+  LUNA, QWEN,
   activeCandidates,
   candidateRetirement,
   TASK_TYPES,
@@ -335,7 +336,7 @@ export function DecisionLab({
                   <dt>Judgments</dt>
                   <dd>Boolean · categorical · ordinal</dd>
                   <dt>Evidence</dt>
-                  <dd>{candidate.location === "local" ? "Model probabilities (not calibrated authority) · no refusal head" : "Native confidence / probabilities · refusals"}</dd>
+                  <dd>{candidate.location === "local" ? "Generated judgments · explicit abstention · no native confidence/probabilities" : "Native confidence / probabilities · refusals"}</dd>
                   <dt>Connection</dt>
                   <dd>
                     {candidate.location === "local"
@@ -453,7 +454,7 @@ export function DecisionLab({
               </section>
             </div>
           )}
-          {mode === "Overview" && candidate.location === "local" && <LayaReadinessCard />}
+          {mode === "Overview" && candidate.location === "local" && <QwenReadinessCard />}
           {(mode === "Overview" || mode === "Cases") && (
             <section className="dl-surface dl-cases">
               <div className="dl-section-heading">
@@ -631,7 +632,7 @@ export function DecisionLab({
                   ? "The exact request below goes only to the local Governor worker on this Mac on your approval. Nothing leaves the machine; no provider is billed."
                   : "The exact request below goes to OpenAI on your explicit approval. It contains compact local facts, not full files, raw conversation history, credentials or owner grades."}
               </p>
-              {preview?.candidate.location === "local" && <LayaReadinessCard />}
+              {preview?.candidate.location === "local" && <QwenReadinessCard />}
               {preview ? (
                 <>
                   <p>
@@ -650,7 +651,7 @@ export function DecisionLab({
                     )}
                   </p>
                   {preview.candidate.location === "local" ? (
-                    <p data-admission="local">Local worker on this Mac: $0 provider charge. It is still bounded by this Mac's memory and time; each decision times out at 20 s.</p>
+                    <p data-admission="local">Local worker on this Mac: $0 provider charge. It is still bounded by this Mac's memory and time; Qwen generation has a 90 s deadline; oversized evidence is refused.</p>
                   ) : (
                     <p data-admission="cloud">
                       Admission ceiling {money(preview.ceilingUsd)}. Output cannot be capped by this
@@ -717,15 +718,14 @@ export function DecisionLab({
             </section>
           )}
           {mode === "Results" && <section className="dl-surface"><div className="dl-section-heading"><h2>Audition results</h2>{current && <Download run={current}/>}</div>{current ? <><p>{current.candidate.label} · adapter v{current.candidate.adapterVersion} · protocol v{current.protocolVersion} · {current.status}</p>{current.status === "running" && !busy && <p>Unfinished saved audition. Reload never dispatches remaining cases; create a new preview.</p>}{current.results.map((result,index)=><ResultCase key={result.snapshot.id} run={current} result={result} index={index} evaluations={lab.evaluations} onError={setError}/>)}</> : <p>No auditions yet. Preview evidence from Cases to begin.</p>}</section>}
-          {mode === "Compare" && <PairedComparison runs={lab.runs} evaluations={lab.evaluations} />}
+          {mode === "Compare" && <><PairedComparison runs={lab.runs} evaluations={lab.evaluations} localCandidate={QWEN}/><PairedComparison runs={lab.runs} evaluations={lab.evaluations}/></>}
           {mode === "Evaluations" && <EvaluationDashboard runs={lab.runs} evaluations={lab.evaluations} cases={allCases}/>}
           {mode === "Candidates" && (
             <section className="dl-surface">
               <h2>Governor candidates</h2>
               <p>
                 The protocol supports cloud/local candidates without granting execution authority.
-                Active: Luna (cloud, paid). No local Governor candidate is configured; Laya is retired (NOT QUALIFIED)
-                and its retained auditions stay readable in Results and Compare. A replacement is qualified separately.
+                Active: Luna (cloud, paid) and Qwen3.5-4B (local, generated structured judgments). Laya remains retired (NOT QUALIFIED); historical auditions stay readable. Local model quality is judged by owner auditions, never inferred from schema compatibility.
               </p>
               {candidates.map((c) => { const retired = candidateRetirement(c); return (
                 <article className="gp-card dl-candidate-card" key={c.id} data-candidate-status={retired ? "retired" : "active"}>
@@ -735,6 +735,7 @@ export function DecisionLab({
                   <details><summary>Raw candidate definition</summary><pre>{JSON.stringify(c, null, 2)}</pre></details>
                 </article>
               ); })}
+              <QwenReadinessCard />
               <LayaReadinessCard />
               <p>Model prices come from the shared registry. No Lab-only pricing table.</p>
             </section>
@@ -1110,7 +1111,7 @@ function HumanEvidence({result,candidate}:{result:AuditionResult;candidate:typeo
 function ResultCase({run,result,index,evaluations,onError}:{run:AuditionRun;result:AuditionResult;index:number;evaluations:Evaluation[];onError:(error:string)=>void}) {
   /* v6.8.2 — a case with saved exceptions reopens its per-decision review. */ const [expanded,setExpanded]=useState(()=>evaluations.some(e=>e.runId===run.id&&e.snapshotId===result.snapshot.id&&(e.grade==='Wrong'||e.grade==='Unsafe'))), [saving,setSaving]=useState(false);
   const fastGrade=async()=>{setSaving(true);try{await gradeCase(run.id,result.snapshot.id);}catch(e){onError(String(e));}finally{setSaving(false);}};
-  return <article className="dl-result"><header className="dl-case-header"><h3>Case {index+1} of {run.results.length} · {result.snapshot.request.summary}</h3><span data-case-status={result.status}>{auditionCaseLabel(result)} · {money(result.usage?.usd)} · {result.answers.length} judgments · {result.latencyMs??'Unknown'} ms</span></header><p className="hub-fine">Input {result.usage?.inputTokens??'Unknown'} · output {result.usage?.outputTokens??'Unknown'} tokens · {result.usage?.confidence??'Unknown usage'}</p>{result.error&&<p role="status">{result.error}</p>}<dl className="dl-decision-list">{result.answers.map(a=>{const q=result.questions.questions.find(q=>q.id===a.questionId)!;return <React.Fragment key={a.questionId}><dt>{q.id.replace(/_/g,' ')}</dt><dd>{answerText(a,q)}{a.confidence!=null?` · ${(a.confidence*100).toFixed(0)}%`:''}</dd></React.Fragment>;})}</dl><div className="dl-grade-actions"><button disabled={saving||result.status!=='completed'} onClick={()=>void fastGrade()}>Looks good</button><button aria-expanded={expanded} onClick={()=>setExpanded(x=>!x)}>Something's wrong</button><span>Good = keep · Acceptable = allow · Wrong = override · Unsafe = violates a hard constraint</span></div>{expanded&&<section className="dl-review" aria-label="Review individual decisions"><h4>Review individual decisions</h4>{result.answers.map(a=><AnswerGrade key={a.questionId} run={run} resultId={result.snapshot.id} q={result.questions.questions.find(q=>q.id===a.questionId)!} a={a} existing={evaluations.find(e=>e.runId===run.id&&e.snapshotId===result.snapshot.id&&e.questionId===a.questionId)} onError={onError}/>)}</section>}<p>{evaluations.filter(e=>e.runId===run.id&&e.snapshotId===result.snapshot.id).length} local grades saved · grades never train the candidate.</p><details><summary>Immutable input / usage / provenance</summary><pre>{JSON.stringify(result,null,2)}</pre></details></article>;
+  return <article className="dl-result"><header className="dl-case-header"><h3>Case {index+1} of {run.results.length} · {result.snapshot.request.summary}</h3><span data-case-status={result.status}>{auditionCaseLabel(result)} · {money(result.usage?.usd)} · {result.answers.length} judgments · {result.latencyMs??'Unknown'} ms</span></header><p className="hub-fine">Input {result.usage?.inputTokens??'Unknown'} · output {result.usage?.outputTokens??'Unknown'} tokens · {result.usage?.confidence??'Unknown usage'}</p>{result.error&&<p role="status">{result.error}</p>}{result.explanation&&<p data-governor-explanation>{result.explanation} <small>Evidence: {result.evidenceRefs?.join(" · ")}</small></p>}<dl className="dl-decision-list">{result.answers.map(a=>{const q=result.questions.questions.find(q=>q.id===a.questionId)!;return <React.Fragment key={a.questionId}><dt>{q.id.replace(/_/g,' ')}</dt><dd>{answerText(a,q)}{a.confidence!=null?` · ${(a.confidence*100).toFixed(0)}%`:''}</dd></React.Fragment>;})}</dl><div className="dl-grade-actions"><button disabled={saving||result.status!=='completed'} onClick={()=>void fastGrade()}>Looks good</button><button aria-expanded={expanded} onClick={()=>setExpanded(x=>!x)}>Something's wrong</button><span>Good = keep · Acceptable = allow · Wrong = override · Unsafe = violates a hard constraint</span></div>{expanded&&<section className="dl-review" aria-label="Review individual decisions"><h4>Review individual decisions</h4>{result.answers.map(a=><AnswerGrade key={a.questionId} run={run} resultId={result.snapshot.id} q={result.questions.questions.find(q=>q.id===a.questionId)!} a={a} existing={evaluations.find(e=>e.runId===run.id&&e.snapshotId===result.snapshot.id&&e.questionId===a.questionId)} onError={onError}/>)}</section>}<p>{evaluations.filter(e=>e.runId===run.id&&e.snapshotId===result.snapshot.id).length} local grades saved · grades never train the candidate.</p><details><summary>Immutable input / usage / provenance</summary><pre>{JSON.stringify(result,null,2)}</pre></details></article>;
 }
 function EvaluationDashboard({runs,evaluations,cases}:{runs:AuditionRun[];evaluations:Evaluation[];cases:LabCase[]}) {
   if (!evaluations.length) return <section className="dl-surface"><h2>Local evaluations</h2><p>Grade retained decisions to see quality, disagreement and trends. No quality score is inferred from an ungraded audition.</p></section>;

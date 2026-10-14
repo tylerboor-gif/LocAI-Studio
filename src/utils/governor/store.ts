@@ -1,6 +1,6 @@
 import { idbGetStrict, idbAtomicUpdate } from "../idb";
 import {
-  LUNA,
+  LUNA, QWEN,
   DEFAULT_POLICY,
   type GovernorCandidate,
   type GovernorPolicy,
@@ -35,7 +35,7 @@ const KEY = "governor:lab:v1";
 const initial = (): LabState => ({
   version: 1,
   /* v6.8.3.3 GOV-03 — a new lab offers only active candidates; Laya is retired (protocol RETIRED_CANDIDATES). */
-  candidates: [structuredClone(LUNA)],
+  candidates: [structuredClone(LUNA), structuredClone(QWEN)],
   cases: seedCases(),
   runs: [],
   evaluations: [],
@@ -76,6 +76,8 @@ function decode(raw: unknown): LabState {
   /* v6.8.3.3 GOV-03 — the v6.8.3 read-time migration that ADDED Laya to every decoded lab is removed: it would
      resurrect a retired candidate. A lab that already stores Laya keeps that record byte-for-byte (history: runs,
      grades and links reference it); retirement is derived (protocol.candidateRetirement), never written here. */
+  // Add the installed adapter to the current registry; never rewrite retained candidates/runs/grades.
+  if (!value.candidates.some((c: GovernorCandidate) => c.id === QWEN.id)) value.candidates.push(structuredClone(QWEN));
   return value;
 }
 function publish(next: LabState) {

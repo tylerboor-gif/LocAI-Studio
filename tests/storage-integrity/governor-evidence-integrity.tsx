@@ -268,7 +268,7 @@ proves({ claim: ['governor.production_authority.none', 'plan.35.9'], id: "v681.g
   const importsOf = (f: string) => [...readFileSync(f, "utf8").matchAll(/(?:from\s+|import\s*\()\s*['"]([^'"]+)['"]/g)].map((m) => m[1]);
   const governorImport = (spec: string) => /(^|\/)governor\//.test(spec);
   /* v6.8.3 — laya decides too, so it joins the decision-authority set (stricter, not looser). */
-  const decisionAuthority = (spec: string) => /governor\/(adapter|luna|laya|audition)(\.ts)?$/.test(spec);
+  const decisionAuthority = (spec: string) => /governor\/(adapter|luna|laya|qwen|audition)(\.ts)?$/.test(spec);
   const offenders: string[] = [];
   for (const f of files) {
     if (f.startsWith("src/utils/governor/")) continue;
@@ -276,6 +276,14 @@ proves({ claim: ['governor.production_authority.none', 'plan.35.9'], id: "v681.g
       if (f === "src/pages/DecisionLab.tsx") continue; // Decision Lab may invoke Governor adapters.
       if (["src/pages/AboutLocai.tsx","src/components/GovernorPreferences.tsx"].includes(f) && !decisionAuthority(spec)) continue; // preference editing only
       if (f === "src/components/GovernorLocalPanel.tsx" && !decisionAuthority(spec)) continue; // v6.8.3 Decision Lab-only: worker lifecycle + read-only comparison
+      // v6.8.4 explicitly authorizes advisory Qwen auditions in TAI Test Lab, never production dispatch.
+      const taiAdvisoryImports: Record<string, string[]> = {
+        "src/utils/tai/qwenConductor.ts": ["../governor/store", "../governor/audition", "../governor/protocol", "../governor/evidence"],
+        "src/utils/tai/host.ts": ["../governor/evidence"], // type-only host context
+        "src/utils/tai/responder.ts": ["../governor/protocol"], // type-only receipt
+        "src/utils/tai/sessionProtocol.ts": ["../governor/protocol"], // type-only receipt
+      };
+      if (taiAdvisoryImports[f]?.includes(spec)) continue;
       offenders.push(`${f} → ${spec}`);
     }
   }
@@ -284,6 +292,7 @@ proves({ claim: ['governor.production_authority.none', 'plan.35.9'], id: "v681.g
   const forbidden = /(^|\/)(hub|hubPlanContract|testLab\/navigation|testLab\/commands|senders|nav|App)(\.tsx?)?$/;
   const reverse = files.filter((f) => f.startsWith("src/utils/governor/")).flatMap((f) => importsOf(f).filter((s) => forbidden.test(s)).map((s) => `${f} → ${s}`));
   assert.deepEqual(reverse, [], "Governor modules do not import routing, dispatch or navigation");
+  assert.deepEqual(importsOf("src/utils/tai/qwenConductor.ts").filter(s => forbidden.test(s)), [], "TAI advice cannot import production routing, execution or navigation");
   assert.equal(paid, 0);
 });
 

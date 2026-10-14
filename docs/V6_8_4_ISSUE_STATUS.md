@@ -1,3 +1,9 @@
+## Gate B owner review — 2026-10-14
+
+Primary local Qwen → TAI → Apple speech integration: **OWNER ACCEPTED FOR CONTINUATION**. Genuine generation, conversational responses, native audible TTS, accepted visual response and no paid model calls confirmed on the Mac mini M2 Pro.
+
+**TAI LOCAL VOICE — FALSE BARGE-IN / AUDIO FEEDBACK:** OPEN / OWNER-ACCEPTED DEFERMENT FOR THIS BUILD. Sensitive microphone hears headphone leakage and premature interruptions occur. The early speechStarted → controller interrupt path is a source-supported candidate, not a conclusively proven RCA. No echo-suppression completion or blanket interruption hardware PASS is claimed. No production B fix requested. Hardware performance metrics remain pending where unmeasured.
+
 # v6.8.4 — Gate B review hold
 
 **CANDIDATE / OWNER MAC SMOKE PENDING / NOT YET QUALIFIED / NOT OFFICIALLY RELEASED.** The existing integrated v6.8.3.5 R1.1 baseline remains unchanged. No issue was closed.

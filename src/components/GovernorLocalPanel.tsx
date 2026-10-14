@@ -9,7 +9,7 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import { governorWorkerAction, governorWorkerStatus, type GovernorWorkerStatus } from "../utils/governor/layaWorker";
-import { LAYA, LUNA, candidateRetirement, type AuditionResult, type AuditionRun, type Evaluation, type Judgment } from "../utils/governor/protocol";
+import { LAYA, LUNA, candidateRetirement, type AuditionResult, type AuditionRun, type Evaluation, type Judgment, type GovernorCandidate } from "../utils/governor/protocol";
 
 type Status = GovernorWorkerStatus | { state: "launcher-offline"; error: string } | null;
 
@@ -59,7 +59,7 @@ export function LayaReadinessCard({ onReady }: { onReady?: (ready: boolean) => v
     <section className="dl-surface dl-local-readiness" aria-label="Local Governor readiness" data-laya-state={status?.state ?? "unknown"} data-local-candidate={noCandidate ? "none" : "configured"}>
       <h2>Local Governor worker</h2>
       <p className="gp-why">Runs entirely on this Mac. Audition only — it cannot route, send, spend or execute anything.</p>
-      {noCandidate && <p role="status" data-local-governor-none><strong>No local Governor candidate is configured.</strong> {LAYA.label} is retired · {retired?.qualification}: {retired?.reason}</p>}
+      {noCandidate && <p role="status" data-local-governor-none><strong>No candidate is configured for the retired Laya worker.</strong> {LAYA.label} is retired · {retired?.qualification}: {retired?.reason}</p>}
       <p role="status"><strong>{STATE_COPY[status?.state ?? ""] ?? "Checking…"}</strong>{s?.state === "ready" && s.coldStartMs != null ? ` · cold start ${(s.coldStartMs / 1000).toFixed(1)} s` : ""}</p>
       {(s?.lastError || (status && "error" in status)) && <p className="dl-error" role="alert">{s?.lastError ?? (status as { error: string }).error}</p>}
       <div className="locai-pill-group" role="group" aria-label="Local Governor process">
@@ -96,9 +96,9 @@ const pct = (n: number | undefined) => (n == null ? "" : ` · ${(100 * n).toFixe
 export interface PairedRow { caseId: string; questionId: string; laya?: Judgment; luna?: Judgment; agree: boolean | null; levels?: string[] }
 
 /** Pure: pair the latest settled run of each candidate on identical case ids. */
-export function pairRuns(runs: AuditionRun[]) {
+export function pairRuns(runs: AuditionRun[], localId = LAYA.id) {
   const latest = (id: string) => [...runs].reverse().find((r) => r.candidate.id === id && r.status !== "running");
-  const laya = latest(LAYA.id), luna = latest(LUNA.id);
+  const laya = latest(localId), luna = latest(LUNA.id);
   const rows: PairedRow[] = [];
   const parity: Array<{ caseId: string; sameSnapshotFacts: boolean; note: string }> = [];
   if (!laya || !luna) return { laya, luna, rows, parity, matchedCases: 0 };
@@ -133,12 +133,12 @@ function stats(values: number[]) {
   return { n: values.length, median: at(0.5), p95: at(0.95) };
 }
 
-export function PairedComparison({ runs, evaluations }: { runs: AuditionRun[]; evaluations: Evaluation[] }) {
-  const { laya, luna, rows, parity, matchedCases } = pairRuns(runs);
+export function PairedComparison({ runs, evaluations, localCandidate = LAYA }: { runs: AuditionRun[]; evaluations: Evaluation[]; localCandidate?: GovernorCandidate }) {
+  const { laya, luna, rows, parity, matchedCases } = pairRuns(runs, localCandidate.id);
   if (!laya || !luna) return (
     <section className="dl-surface" aria-label="Paired comparison">
-      <h2>Laya (retired) ↔ Luna · historical comparison</h2>
-      <p>Laya is retired; no new Laya auditions run. {laya ? "" : "No settled Laya audition is retained. "}{luna ? "" : "No settled Luna audition yet (paid; requires your approval). "}</p>
+      <h2>{localCandidate.label} ↔ Luna · {localCandidate.id === LAYA.id ? "historical comparison" : "local audition"}</h2>
+      <p>{localCandidate.id === LAYA.id ? "Laya is retired; no new Laya auditions run. " : "Qwen judgments are generated advice, not native probabilities. "}{laya ? "" : "No settled local audition is retained. "}{luna ? "" : "No settled Luna audition yet (paid; requires your approval). "}</p>
     </section>
   );
   const local = laya.results.map((r) => r.local).filter(Boolean) as NonNullable<AuditionResult["local"]>[];
@@ -151,12 +151,12 @@ export function PairedComparison({ runs, evaluations }: { runs: AuditionRun[]; e
   const classes = [...new Set(rows.map((r) => r.questionId))];
   return (
     <section className="dl-surface dl-compare" aria-label="Paired comparison">
-      <h2>Laya (retired) ↔ Luna · historical comparison</h2>
-      <p>{matchedCases} matched case{matchedCases === 1 ? "" : "s"} · Laya run {laya.id.slice(-8)} vs Luna run {luna.id.slice(-8)}. Agreement is not correctness — your grades are.</p>
+      <h2>{localCandidate.label} ↔ Luna · {localCandidate.id === LAYA.id ? "historical comparison" : "local audition"}</h2>
+      <p>{matchedCases} matched case{matchedCases === 1 ? "" : "s"} · {localCandidate.label} run {laya.id.slice(-8)} vs Luna run {luna.id.slice(-8)}. Agreement is not correctness — your grades are.</p>
       <ul className="dl-parity">{parity.map((p) => <li key={p.caseId} data-parity={p.sameSnapshotFacts ? "matched" : "unmatched"}>{p.caseId}: {p.note}</li>)}</ul>
       <div className="dl-table-scroll">
         <table>
-          <thead><tr><th>Decision class</th><th>Laya answered</th><th>Luna answered</th><th>Agree / comparable</th><th>Laya grades</th><th>Luna grades</th></tr></thead>
+          <thead><tr><th>Decision class</th><th>{localCandidate.label} answered</th><th>Luna answered</th><th>Agree / comparable</th><th>{localCandidate.label} grades</th><th>Luna grades</th></tr></thead>
           <tbody>{classes.map((q) => {
             const rs = rows.filter((r) => r.questionId === q);
             const answered = (side: "laya" | "luna") => rs.filter((r) => r[side] && !r[side]!.unsupported && !r[side]!.refused).length;
@@ -171,7 +171,7 @@ export function PairedComparison({ runs, evaluations }: { runs: AuditionRun[]; e
         <summary>Per-case answers {rows.some((r) => r.agree === false) ? `· ${rows.filter((r) => r.agree === false).length} disagreements` : ""}</summary>
         <div className="dl-table-scroll">
           <table>
-            <thead><tr><th>Case</th><th>Question</th><th>Laya (local)</th><th>Luna (cloud)</th><th /></tr></thead>
+            <thead><tr><th>Case</th><th>Question</th><th>{localCandidate.label}</th><th>Luna (cloud)</th><th /></tr></thead>
             <tbody>{rows.map((r) => (
               <tr key={`${r.caseId}:${r.questionId}`} data-agree={r.agree === null ? "n/a" : String(r.agree)}>
                 <td>{r.caseId}</td><td>{KIND_LABEL[r.questionId] ?? r.questionId}</td>
@@ -183,9 +183,9 @@ export function PairedComparison({ runs, evaluations }: { runs: AuditionRun[]; e
         </div>
       </details>
       <dl className="dl-local-metrics">
-        <dt>Laya first decision</dt><dd>{first?.inferenceMs != null ? `${first.inferenceMs} ms inference (first after load)` : "—"}</dd>
-        <dt>Laya warm</dt><dd>{warm ? `median ${warm.median} ms · P95 ${warm.p95} ms · n=${warm.n}` : "Not enough warm decisions yet"}</dd>
-        <dt>Laya provider charge</dt><dd>$0 — no provider request (local compute not metered)</dd>
+        <dt>{localCandidate.label} first decision</dt><dd>{first?.inferenceMs != null ? `${first.inferenceMs} ms inference (first after load)` : "—"}</dd>
+        <dt>{localCandidate.label} warm</dt><dd>{warm ? `median ${warm.median} ms · P95 ${warm.p95} ms · n=${warm.n}` : "Not enough warm decisions yet"}</dd>
+        <dt>{localCandidate.label} provider charge</dt><dd>$0 — no provider request (local compute not metered)</dd>
         <dt>Luna provider charge</dt><dd>{luna.results.some((r) => r.usage?.usd == null) ? "Includes Unknown" : `$${luna.results.reduce((n, r) => n + (r.usage?.usd ?? 0), 0).toFixed(6)} derived from usage receipts`}</dd>
       </dl>
     </section>

@@ -1,3 +1,4 @@
+import { TaiRetrievalApprovals } from "../components/tai/TaiRetrievalApprovals";
 import {loadTaiBehavior,saveTaiBehavior} from '../utils/tai/behaviorPrefs';
 import {TaiBehaviorEditor} from '../components/tai/TaiBehaviorEditor';
 import { TestLabShell } from "../components/TestLabShell";
@@ -52,7 +53,9 @@ export function TestLab({
     [notice, setNotice] = useState("");
   /* ── TAI Live Session: one reusable controller per Test Lab mount ── */
   const [xaiApiKeyRef] = useState(() => ({ key: undefined as string | undefined }));
-  const [controller] = useState(() => createTaiController({ observe: testLabObserver(), getXaiApiKey: () => xaiApiKeyRef.key }));
+  const [evidenceContextRef] = useState(() => ({ current: radialContext }));
+  evidenceContextRef.current = radialContext;
+  const [controller] = useState(() => createTaiController({ observe: testLabObserver(), getXaiApiKey: () => xaiApiKeyRef.key, getEvidenceContext: () => evidenceContextRef.current }));
   xaiApiKeyRef.key = xaiApiKey || undefined;
   const session = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
   const [transportState, setTransportState] = useState<Partial<Record<TaiSessionMode, { available: boolean | null; reason?: string; readiness?: TaiReadiness }>>>({});
@@ -318,6 +321,7 @@ export function TestLab({
           ) : undefined}
           conversation={{
             session, transports, voices, voiceIds, busy: sessionBusy,
+            tools: <TaiRetrievalApprovals/>,
             behaviorEditor: <TaiBehaviorEditor saved={behavior} appliedHash={session.behaviorHash} live={!["idle","stopped","error"].includes(session.state)} onSave={text=>setBehavior(saveTaiBehavior(text))}/>,
             onVoice: chooseVoice, onLoadVoices: loadVoices, onProbe: (mode) => void probe(mode),
             onStart: (mode, consent) => void startSession(mode, consent),

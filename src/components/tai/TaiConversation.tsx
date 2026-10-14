@@ -163,7 +163,7 @@ export function useTaiConversationParts(p: TaiConversationProps) {
         </p>
       )}
       {s.error && <p role="alert" className="tai-error">{s.error.reason}{s.error.hint ? ` — ${s.error.hint}` : ''}</p>}
-      {s.mode === 'qwen-local' && <p className="tai-fine" data-tai-intelligence>Intelligence: Qwen3.5-4B on this Mac · speech: Apple · tools not connected at Gate B.</p>}
+      {s.mode === 'qwen-local' && <p className="tai-fine" data-tai-intelligence>Intelligence: Qwen3.5-4B on this Mac · speech: Apple · read-only retrieval requires approval; recommendations never dispatch.</p>}
       {s.mode === 'qwen-local' && (() => {
         const last = [...s.turns].reverse().find(t => t.role === 'assistant' && t.generationReceipt);
         const r = last?.role === 'assistant' ? last.generationReceipt : undefined;
@@ -186,23 +186,23 @@ export function useTaiConversationParts(p: TaiConversationProps) {
   );
 
   const lines = transcriptLines(s);
-  const streamer = <ol className="tai-streamer" aria-live="polite" aria-label="Live conversation" data-tai-streamer>{lines.slice(-8).map(l => <li key={l.id} data-who={l.who}><strong>{l.who}</strong> <span>{l.text || '…'}</span> <small>{l.note}</small></li>)}</ol>;
+  const streamer = <ol className="tai-streamer" aria-live="polite" aria-label="Live conversation" data-tai-streamer>{lines.slice(-8).map(l => <li key={l.id} data-who={l.who}><strong>{l.who}</strong> <span>{l.text || '…'}</span> <small>{l.note}</small>{(() => { const turn = s.turns.find(t => t.id === l.id); return turn?.role === 'assistant' && turn.evidenceReceipts?.length ? <details><summary>Retrieval evidence</summary>{turn.evidenceReceipts.map((r,i) => <p key={i}>{r}</p>)}{turn.governorRecommendation && <pre>{JSON.stringify(turn.governorRecommendation,null,2)}</pre>}</details> : null; })()}</li>)}</ol>;
   const transcript = (
     <ol className="tai-transcript" aria-live="polite" aria-label="Conversation transcript">
       {lines.length === 0
         ? <li className="tai-empty">Type below or start a voice session. Plain text talks to TAI; “/” opens a destination.</li>
-        : lines.map((l) => <li key={l.id} data-who={l.who}><strong>{l.who}</strong> <span>{l.text || '…'}</span> <small>{l.note}</small></li>)}
+        : lines.map((l) => <li key={l.id} data-who={l.who}><strong>{l.who}</strong> <span>{l.text || '…'}</span> <small>{l.note}</small>{(() => { const turn = s.turns.find(t => t.id === l.id); return turn?.role === 'assistant' && turn.evidenceReceipts?.length ? <details><summary>Retrieval evidence</summary>{turn.evidenceReceipts.map((r,i) => <p key={i}>{r}</p>)}{turn.governorRecommendation && <pre>{JSON.stringify(turn.governorRecommendation,null,2)}</pre>}</details> : null; })()}</li>)}
     </ol>
   );
 
   const tools = (extra?: ReactNode) => (
     <details className="tai-tools" data-tai-tools>
       <summary>Tools</summary>
-      <div className="tai-tools-body">{p.tools}{extra}</div>
+      <div className="tai-tools-body"><p className="tai-fine">Read-only retrieval requires an explicit approval; model recommendations never dispatch. Tool receipts stay with their response.</p>{extra}</div>
     </details>
   );
 
-  return { status, sessionPanel, transcript, streamer, tools, live, posture };
+  return { status: <>{status}{p.tools}</>, sessionPanel, transcript, streamer, tools, live, posture };
 }
 
 /** Stacked composition (used when TAI is not hosted on its stage layout). */

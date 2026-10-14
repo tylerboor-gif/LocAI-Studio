@@ -96,6 +96,8 @@ export interface TaiAssistantTurnV1 {
   source: TaiResponderSource;
   model?: { requested: string; resolved: string | null };
   generationReceipt?: TaiLocalGenerationReceipt;
+  evidenceReceipts?: string[];
+  governorRecommendation?: import('../governor/protocol').AuditionResult;
   /** Everything the responder produced, whether or not it was played. */
   generatedText: string;
   /** Only what a playback receipt says was audibly delivered (or shown, for text-only). */
@@ -190,6 +192,7 @@ export type TaiSessionEvent =
   | { type: 'user.typed'; epoch: number; at: number; turnId: string; text: string }
   | { type: 'response.started'; epoch: number; at: number; responseId: string; source: TaiResponderSource; model?: { requested: string; resolved: string | null } }
   | { type: 'response.local-receipt'; epoch: number; at: number; responseId: string; receipt: TaiLocalGenerationReceipt }
+  | { type: 'response.evidence'; epoch: number; at: number; responseId: string; receipts: string[]; recommendation?: import('../governor/protocol').AuditionResult }
   | { type: 'response.generated'; epoch: number; at: number; responseId: string; text: string; cumulative: boolean }
   | { type: 'response.completed'; epoch: number; at: number; responseId: string; audible: boolean }
   | { type: 'playback.started'; epoch: number; at: number; responseId: string }
@@ -299,6 +302,11 @@ export function reduceTaiSession(s: TaiSessionV1, e: TaiSessionEvent): TaiSessio
       const a = assistant(s, e.responseId);
       if (!a || a.source !== 'qwen-local') return s;
       return { ...s, turns: upsertAssistant(s, e.responseId, t => ({ ...t, generationReceipt: e.receipt, updatedAt: e.at })) };
+    }
+    case 'response.evidence': {
+      const a = assistant(s, e.responseId);
+      if (!a || e.responseId !== s.activeResponseId || a.source !== 'qwen-local') return s;
+      return { ...s, turns: upsertAssistant(s, e.responseId, t => ({ ...t, evidenceReceipts: e.receipts, governorRecommendation: e.recommendation, updatedAt: e.at })) };
     }
     case 'response.generated': {
       const a = assistant(s, e.responseId);

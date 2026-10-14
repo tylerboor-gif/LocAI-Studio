@@ -27,7 +27,7 @@ function historyMessages(turns: readonly TaiTurnV1[], currentTurnId?: string): M
   return messages;
 }
 
-export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: number; readyTimeoutMs?: number; now?: () => number } = {}): TaiResponder {
+export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: number; readyTimeoutMs?: number; now?: () => number; systemPrompt?: string; maxTokens?: number; stopOnClose?: boolean } = {}): TaiResponder {
   const fetchImpl = opts.fetchImpl ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
   const now = opts.now ?? (() => Date.now());
   let identity: Identity | null = null, prepared = false;
@@ -77,14 +77,14 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
     async close() {
       identity = null;
       if (!prepared) return;
-      prepared = false; await call('stop', {}).catch(() => undefined);
+      prepared = false; if (opts.stopOnClose !== false) await call('stop', {}).catch(() => undefined);
     },
     async respond(userText: string, context: TaiResponderContext) {
       if (!identity) throw new Error('The local model has not passed readiness. Explicitly start Qwen first.');
       const signal = context.signal ?? new AbortController().signal;
       if (signal.aborted) throw abortError();
       const requestId = `qwen-${globalThis.crypto.randomUUID()}`;
-      const messages: Message[] = [{ role: 'system', content: `You are TAI, LocAI's local conversational conductor. Answer naturally, ask clarifying questions when needed, and state uncertainty. You have no tools in this checkpoint. Do not claim current external information or actions from training data. Never emit internal thinking or tool markup as an answer.\n${TAI_REQUIRED_BOUNDARIES}\nOwner style overlay (no added authority):\n${behaviorSnapshot(context.behaviorText ?? DEFAULT_TAI_BEHAVIOR).text}\n${TAI_REQUIRED_BOUNDARIES}` },
+      const messages: Message[] = [{ role: 'system', content: opts.systemPrompt ?? `You are TAI, LocAI's local conversational conductor. Answer naturally, ask clarifying questions when needed, and state uncertainty. You have no tools in this checkpoint. Do not claim current external information or actions from training data. Never emit internal thinking or tool markup as an answer.\n${TAI_REQUIRED_BOUNDARIES}\nOwner style overlay (no added authority):\n${behaviorSnapshot(context.behaviorText ?? DEFAULT_TAI_BEHAVIOR).text}\n${TAI_REQUIRED_BOUNDARIES}` },
         ...historyMessages(context.history ?? [], context.currentTurnId), { role: 'user', content: userText }];
       let clientDroppedMessages = 0;
       while (messages.length > 64 || new TextEncoder().encode(JSON.stringify(messages)).length > 230 * 1024) {
@@ -99,7 +99,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       signal.addEventListener('abort', cancel, { once: true });
       let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
       try {
-        const r = await call('generate', { requestId, messages, maxTokens: 512 }, signal);
+        const r = await call('generate', { requestId, messages, maxTokens: opts.maxTokens ?? 512 }, signal);
         if (!r.ok || !r.body) { const b = await r.json().catch(() => ({})); throw new Error(typeof b.error === 'string' ? b.error : b.error?.message ?? `Local generation refused (HTTP ${r.status}).`); }
         reader = r.body.getReader();
         const dec = new TextDecoder(); let buffer = '';

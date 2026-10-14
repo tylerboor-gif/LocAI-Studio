@@ -74,12 +74,16 @@ export function requestToolApproval(req: {
   args: Record<string, unknown>;
   providerLabel: string;
   provider?: string;
+  signal?: AbortSignal;
 }): Promise<ApprovalOutcome> {
   const id = `ap-${Date.now().toString(36)}-${(seq++).toString(36)}`;
   const entry: ApprovalRequest = { ...req, id, at: Date.now() };
   return new Promise<ApprovalOutcome>(resolve => {
-    resolvers.set(id, resolve);
+    const abort = () => settleApproval(id, { approved: false, args: req.args });
+    resolvers.set(id, outcome => { req.signal?.removeEventListener('abort', abort); resolve(outcome); });
     pending = [...pending, entry];
+    req.signal?.addEventListener('abort', abort, { once: true });
+    if (req.signal?.aborted) abort();
     notify();
   });
 }

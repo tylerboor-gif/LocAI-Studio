@@ -1,4 +1,5 @@
-import { LUNA, LAYA, candidateRetirement, type GovernorCandidate, type EvidenceSnapshot, type QuestionSet, type CandidateEvidenceProjection } from "./protocol";
+import { qwenPreview, qwenForecast, qwenAnswerable, sendQwen } from "./qwen";
+import { LUNA, LAYA, QWEN, candidateRetirement, type GovernorCandidate, type EvidenceSnapshot, type QuestionSet, type CandidateEvidenceProjection } from "./protocol";
 import { decisionsBody, auditionForecast, sendLuna } from "./luna";
 import { layaPreview, layaForecast, layaReadiness, sendLaya, type LayaLocalReceipt } from "./laya";
 import type { BudgetRef } from "../inferenceBroker";
@@ -44,6 +45,10 @@ export function adapterFor(candidate: GovernorCandidate): GovernorAdapter {
   )
     return { preview: decisionsBody, forecast: auditionForecast, decide: (o) => sendLuna({ ...o, apiKey: o.apiKey ?? "" }), requiresApiKey: true,
       answerable: (_e, set) => ({ answerable: set.questions.filter((q) => q.kind !== "unsupported").map((q) => q.id), unsupported: Object.fromEntries(set.questions.filter((q) => q.kind === "unsupported").map((q) => [q.id, (q as { reason: string }).reason])), note: null }) };
+  if (candidate.adapter === QWEN.adapter && candidate.adapterVersion === QWEN.adapterVersion
+      && candidate.model === QWEN.model && candidate.provider === QWEN.provider && candidate.location === "local")
+    return { preview: qwenPreview, forecast: qwenForecast, requiresApiKey: false, answerable: qwenAnswerable,
+      decide: ({ apiKey: _key, budget: _budget, onSpend: _spend, ...o }) => sendQwen(o) };
   if (
     candidate.adapter === LAYA.adapter &&
     candidate.adapterVersion === "1" &&

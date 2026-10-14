@@ -42,6 +42,14 @@ export const LUNA: GovernorCandidate = {
     images: false,
   },
 };
+/** Local generated judgments, not native probability heads; advisory only. */
+export const QWEN: GovernorCandidate = {
+  id: "local-qwen35-governor", label: "Qwen3.5-4B (local)", provider: "local-qwen",
+  model: "mlx-community/Qwen3.5-4B-MLX-4bit", mode: "Structured recommendations · MLX-VLM",
+  location: "local", adapter: "qwen35-governor", adapterVersion: "1",
+  capabilities: { boolean: true, categorical: true, ordinal: true, nativeConfidence: false,
+    nativeProbabilities: false, refusal: true, text: true, images: false },
+};
 /** v6.8.3 Gate A — the first LOCAL candidate: the owner's cached Laya-MLX typed-decisions checkpoint.
  *  An unofficial MLX port of convaiinnovations/laya (ModernBERT-large, 421M, 1,024-token window).
  *  No native refusal head; probabilities are the model's own and are NOT calibrated policy authority. */
@@ -331,6 +339,8 @@ export interface AuditionResult {
   executionId?: string;
   /** v6.8.3 — local candidates only: measured on this machine, never a provider invoice. */
   local?: import("./laya").LayaLocalReceipt;
+  explanation?: string;
+  evidenceRefs?: string[];
 }
 export interface AuditionRun {
   id: string;

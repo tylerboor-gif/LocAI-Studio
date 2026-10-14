@@ -11,7 +11,7 @@ import { DecisionLab } from '../../src/pages/DecisionLab';
 import { BannerSlot } from '../../src/components/TipsSlot';
 import { ensureJobsLoaded, setJobs, newJob, type HubEngineDeps } from '../../src/utils/hub';
 import { ensureProjectsLoaded, setProjects } from '../../src/utils/projectStore';
-import { LAYA, LUNA } from '../../src/utils/governor/protocol';
+import { LAYA, LUNA, QWEN } from '../../src/utils/governor/protocol';
 import { loadLab, updateLab, resetLabProjectionForTests } from '../../src/utils/governor/store';
 import { governorContext } from '../support/governorFixtures';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
@@ -65,16 +65,16 @@ await provesAsync({ claim: ['v6833.ollama.hub_unavailable_honest', 'v6833.ollama
 
 await provesAsync({ claim: ['v6833.governor.laya_retired_visible', 'v6833.governor.history_preserved', 'v6833.governor.no_local_candidate_honest'], id: 'v6833.e.decision_lab_retired_card', evidence: ['production-mount'], sourceRef: 'DecisionLab Candidates tab + GovernorLocalPanel worker card' }, async () => {
   resetLabProjectionForTests(); await loadLab(true);
-  await updateLab(s => { s.candidates = [structuredClone(LUNA), structuredClone(LAYA)]; });
+  await updateLab(s => { s.candidates = [structuredClone(LUNA), structuredClone(LAYA), structuredClone(QWEN)]; });
   let r!: TestRenderer.ReactTestRenderer;
   await act(async () => { r = TestRenderer.create(<><BannerSlot /><DecisionLab active apiKey="" context={governorContext} /></>); }); await settle();
   await act(async () => { r.root.findAll(n => n.type === 'button' && n.props['data-dl-mode'] === 'Candidates')[0].props.onClick(); }); await settle();
   const cards = r.root.findAll(n => n.type === 'article' && n.props['data-candidate-status'] !== undefined);
-  assert.deepEqual(cards.map(c => [textOf(c.findByType('h3')).startsWith(LAYA.label) ? 'laya' : 'luna', c.props['data-candidate-status']]).sort(), [['laya', 'retired'], ['luna', 'active']]);
+  assert.deepEqual(cards.map(c => [textOf(c.findByType('h3')).startsWith(LAYA.label) ? 'laya' : textOf(c.findByType('h3')).startsWith(QWEN.label) ? 'qwen' : 'luna', c.props['data-candidate-status']]).sort(), [['laya', 'retired'], ['luna', 'active'], ['qwen', 'active']]);
   assert.match(textOf(cards.find(c => c.props['data-candidate-status'] === 'retired')!), /Retired · NOT QUALIFIED/);
   const worker = r.root.findAll(n => n.type === 'section' && n.props['data-local-candidate'] !== undefined)[0];
   assert.equal(worker.props['data-local-candidate'], 'none');
-  assert.match(textOf(worker), /No local Governor candidate is configured/);
+  assert.match(textOf(worker), /No candidate is configured for the retired Laya worker/);
   const start = worker.findAll(n => n.type === 'button' && n.props['data-laya-action'] === 'launch')[0];
   assert.equal(start.props.disabled, true, 'Start is unavailable without a configured candidate');
   assert.equal(chats(), 0);

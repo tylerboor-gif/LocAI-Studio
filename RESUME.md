@@ -1,3 +1,11 @@
+# v6.8.4 — GATE B OWNER ACCEPTED / GATE C IMPLEMENTED / D–F IN PROGRESS / NOT YET QUALIFIED
+
+Resume `feat/v6.8.4-tai-local-intelligence-gemini-live` from the existing Gate B checkpoint `8b064f78505de1a05a384d5bd4a7878d2511540a`. The [2026-10-14 owner supplement](docs/build-contract/V6_8_4_GATE_B_OWNER_REVIEW_RESUME_2026_10_14.md) accepts genuine Qwen generation/conversation and Apple audible speech with the accepted TAI visual response on the Mac mini M2 Pro. No paid model calls occurred. False barge-in from microphone feedback is OPEN / OWNER-ACCEPTED DEFERMENT; its precise root cause is not proven, natural interruption and generated/heard integrity remain protected. Warm latency, memory and interruption hardware metrics remain pending.
+
+[Gate C implementation/evidence](docs/qualification/v6.8.4/gate-c/README.md) adds advisory Qwen Governor auditions and approval-gated read-only source/current-weather retrieval. Next: D checkpoint, then continue E–F per the supplement; no separate D acknowledgment is required unless a genuine blocker arises. Heavyweight work ends at frozen source/targeted checks and owner smoke handoff. No complete release grid or final qualification documentation closeout; those belong to independently authorized Cloud-Luna. Stable v6.8.3.5 R1.1 and all old receipts are preserved.
+
+# Preserved Gate B checkpoint
+
 # v6.8.4 — GATE B REVIEW HOLD / OWNER MAC SMOKE PENDING / NOT YET QUALIFIED / NOT OFFICIALLY RELEASED
 
 Resume the existing feature branch `feat/v6.8.4-tai-local-intelligence-gemini-live`; do not recreate the build or modify stable `v6.8.3.2`. Gate 0 audit and A–B local runtime/conversation are checkpointed from baseline `29755a1dbb7a0cefc8e83167d46f190d85dd127a`. [Exact source and receipts](docs/qualification/v6.8.4/README.md), [owner Mac procedure](docs/qualification/v6.8.4/gate-b/OWNER_MAC_SMOKE.md). No real cloud-builder Qwen/Apple hardware or paid-provider pass is claimed.

@@ -16,6 +16,7 @@ export interface TaiResponderContext {
   behaviorText?: string;
   onText?: (delta: string) => void;
   onReceipt?: (receipt: TaiLocalGenerationReceipt) => void;
+  onEvidence?: (receipts: string[], recommendation?: import('../governor/protocol').AuditionResult) => void;
 }
 
 export interface TaiResponder {
