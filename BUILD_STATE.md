@@ -1,10 +1,10 @@
-# v6.8.3.5 R1.1 — OWNER ACCEPTED WITH KNOWN VISUAL DEFERMENT / FULL DETERMINISTIC QUALIFICATION PASS / READY FOR BASELINE INTEGRATION / NOT OFFICIALLY RELEASED
+# v6.8.3.5 R1.1 — OWNER ACCEPTED / QUALIFIED / INTEGRATED DEVELOPMENT BASELINE / NOT OFFICIALLY RELEASED
 
 Qualified source `6e676298d79c9205ae58414f8877a629c5ef9a4e` (Git tree `020c2a7557809039bdb96320a4a678588187a022`) passed the one complete clean uncached release grid: **226 executed / 226 passed / 0 failed / 0 reused / 0 skipped / 0 unknown / 0 not run**, across all 17 permanent blocking suites. Version check, TypeScript typecheck, production build and both directly corrected tests passed. Runner `tqe-1` / Node `v24.19.0` recorded `dirty: false`; full console and every per-file log are preserved in [the final qualification archive](docs/qualification/v6.8.3.5/r1.1/final-qualification/README.md). Both previous failed attempts remain byte-for-byte preserved there.
 
 The v6.8.3.5 R1.1 owner visual smoke is accepted (2026-10-14). Previously accepted full-size Event Horizon, Grok Realtime listening/speaking visualization, gravitational minimize/restore warp, production Gallery radial, and draft-only routing remain accepted. **Open, nonblocking visual follow-up:** mini TAI animation stutters at elevated volatility; the owner accepts this imperfection, it is not fixed, and no renderer change was made for it.
 
-The final closeout adds documentation/evidence only. Its 984 tracked non-documentation entries match the qualified source by path, mode, and blob SHA-1. Version remains **6.8.3.5**. No paid provider calls, financial-authority or application behavior changes, merge, tag, issue closure, or official RELEASE designation. This candidate is ready for a separately controlled baseline integration.
+The qualified branch was integrated into `v6.8.3.2` by a normal fast-forward: prior stable head `39f0adaca1cbe46b449f664ac75bf8a37579a07e` → integrated source/evidence head `11e40a159e0c8632cb30b9a12b0913b4db79408c`. The final documentation closeout is a separate documentation-only commit. All 984 tracked non-documentation entries match qualified source `6e676298d79c9205ae58414f8877a629c5ef9a4e` by path, mode, and blob. Version remains **6.8.3.5**. No paid provider calls, financial-authority or application behavior changes, merge commit, tag, issue closure, or official RELEASE designation.
 
 # Historical: R1.1 source-ready checkpoint before owner acceptance and qualification
 ## Historical R1.1 source-ready checkpoint

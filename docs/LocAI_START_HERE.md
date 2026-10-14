@@ -1,8 +1,8 @@
 > **CANONICAL PLANNING AND OWNER DECISION REGISTER:** [LocAI / TAI Project State & Constitution](architecture/LOCAI_PROJECT_STATE_AND_DIRECTION.md). This is the single maintained product/architecture direction. [GitHub issues](https://github.com/tylerboor-gif/LocAI-Studio/issues/1) carry actionable backlog/acceptance; [BUILD_STATE](../BUILD_STATE.md) and [RESUME](../RESUME.md) on the actual checked-out branch carry implementation status. **Historical release headings below are preserved snapshots, not current instructions.** Do not create an additional master roadmap for new versions.
 
-# Current: v6.8.3.5 R1.1 — OWNER ACCEPTED / QUALIFIED / READY FOR BASELINE INTEGRATION / NOT OFFICIALLY RELEASED
+# Current: v6.8.3.5 R1.1 — OWNER ACCEPTED / QUALIFIED / INTEGRATED DEVELOPMENT BASELINE / NOT OFFICIALLY RELEASED
 
-The exact v6.8.3.5 R1.1 source `6e676298d79c9205ae58414f8877a629c5ef9a4e` passed the complete uncached release grid (**226/226 across 17 suites**). Owner accepted the corrective visuals on 2026-10-14. The mini TAI's elevated-volatility stutter remains open and nonblocking; it is not fixed. Read [BUILD_STATE](../BUILD_STATE.md), [RESUME](../RESUME.md), and the [qualification evidence](qualification/v6.8.3.5/r1.1/final-qualification/README.md). Candidate only: no merge, tag, issue closure, or official release.
+Stable branch `v6.8.3.2` is fast-forwarded to integrated source/evidence head `11e40a159e0c8632cb30b9a12b0913b4db79408c`; the final documentation closeout follows separately. Qualified source `6e676298d79c9205ae58414f8877a629c5ef9a4e` passed the complete uncached release grid (**226/226 across 17 suites**). Owner accepted the corrective visuals on 2026-10-14. The mini TAI's elevated-volatility stutter remains open and nonblocking; it is not fixed. Read [BUILD_STATE](../BUILD_STATE.md), [RESUME](../RESUME.md), and the [qualification and integration evidence](qualification/v6.8.3.5/r1.1/final-qualification/README.md). Integrated development baseline only: no tag, issue closure, or official release.
 
 # Historical snapshot: v6.8.3.5 R1.1 before owner acceptance and qualification
 

@@ -1,6 +1,6 @@
 # v6.8.3.5 R1.1 — final qualification receipt
 
-**OWNER ACCEPTED WITH KNOWN VISUAL DEFERMENT / FULL DETERMINISTIC QUALIFICATION PASS / READY FOR BASELINE INTEGRATION / NOT OFFICIALLY RELEASED.** This is the final v6.8.3.5 R1.1 qualification record. No merge, tag, issue closure, or official release was performed.
+**OWNER ACCEPTED / FULL DETERMINISTIC QUALIFICATION PASS / INTEGRATED DEVELOPMENT BASELINE / NOT OFFICIALLY RELEASED.** This is the final v6.8.3.5 R1.1 qualification and integration record. No merge commit, tag, issue closure, or official release was created.
 
 ## Qualified source and run
 
@@ -40,4 +40,10 @@ The new complete runner console, summary, timing, results, and all 226 per-file 
 
 ## Documentation closeout identity
 
-This qualification applies only to commit `6e676298d79c9205ae58414f8877a629c5ef9a4e`. The documentation/evidence closeout is a later commit. Its tracked non-documentation files were compared against the qualified commit by path, mode, and blob; all 984 entries remain identical. The final documentation commit is reported in the handoff; the qualified non-documentation source is verified against the manifest.
+## Baseline integration and source equivalence
+
+The existing stable branch was verified at `39f0adaca1cbe46b449f664ac75bf8a37579a07e` and integrated by normal fast-forward to `11e40a159e0c8632cb30b9a12b0913b4db79408c` (the qualified branch tip at integration). The qualified source is an ancestor; GitHub branch comparison showed 10 commits ahead / 0 behind before integration. Qualified source commit `6e676298d79c9205ae58414f8877a629c5ef9a4e`, its documentation/evidence tip, and the integrated tree each contain the same 984 tracked non-documentation entries by path, mode, and blob. Their canonical fingerprint matches `source-manifest.json` exactly.
+
+The integration documentation closeout is a separate later commit on `v6.8.3.2`; its SHA is reported in the delivery handoff. It changes documentation and qualification evidence only. The source-equivalence check was repeated after that commit and all 984 entries still match. No application source, tests, scripts, packages, lockfile, financial authority, pricing evidence, or provider transport changed during integration or closeout. No qualification was repeated.
+
+The two earlier failed qualification attempts remain byte-for-byte preserved and checksummed in this archive. The mini TAI elevated-volatility stutter remains open as an owner-accepted, nonblocking visual follow-up; it is not fixed. No issue was closed and no official desktop release was created.

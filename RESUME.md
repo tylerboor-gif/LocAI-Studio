@@ -1,8 +1,8 @@
-# v6.8.3.5 R1.1 — OWNER ACCEPTED / SOURCE QUALIFIED / READY FOR BASELINE INTEGRATION / NOT OFFICIALLY RELEASED
+# v6.8.3.5 R1.1 — OWNER ACCEPTED / QUALIFIED / INTEGRATED DEVELOPMENT BASELINE / NOT OFFICIALLY RELEASED
 
-Continue from `fix/v6.8.3.5-r1.1-surgical-reissue`. Exact qualified source `6e676298d79c9205ae58414f8877a629c5ef9a4e` (tree `020c2a7557809039bdb96320a4a678588187a022`) passed one uncached full grid: **226/226**, zero reused, skipped, failed, unknown, or not-run files across all 17 suites. Version, typecheck, build and focused corrective checks passed. [Full receipts and checksums](docs/qualification/v6.8.3.5/r1.1/final-qualification/README.md).
+Stable development branch `v6.8.3.2` now fast-forwards to qualified source/evidence head `11e40a159e0c8632cb30b9a12b0913b4db79408c`; integration preserved history and is followed only by a documentation closeout commit. Qualified source `6e676298d79c9205ae58414f8877a629c5ef9a4e` (tree `020c2a7557809039bdb96320a4a678588187a022`) passed one uncached full grid: **226/226**, zero reused, skipped, failed, unknown, or not-run files across all 17 suites. Version, typecheck, build and focused corrective checks passed. [Full receipts and checksums and integration record](docs/qualification/v6.8.3.5/r1.1/final-qualification/README.md).
 
-Owner accepted the R1.1 visuals on 2026-10-14. The mini TAI's elevated-volatility animation stutter remains an **open, nonblocking accepted visual follow-up**; it was not fixed. No paid calls. The source is ready for separately authorized baseline integration; no merge, tag, issue closure, or official RELEASE has occurred.
+Owner accepted the R1.1 visuals on 2026-10-14. The mini TAI's elevated-volatility animation stutter remains an **open, nonblocking accepted visual follow-up**; it was not fixed. No paid calls. No merge commit, tag, issue closure, or official RELEASE has occurred; v6.8.3.5 is the integrated development baseline, not an executable desktop release.
 
 # Historical: pre-qualification R1.1 hold (preserved checkpoint)
 
