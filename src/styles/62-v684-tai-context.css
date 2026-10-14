@@ -1,0 +1,24 @@
+/* Existing Studio rail is the only contextual settings host. Preserve the accepted canvas/shaders/FLIP. */
+.tai-panel[data-taui][data-taui-settings="contextual"] { grid-template-columns:minmax(210px,250px) minmax(0,1fr); }
+.tai-contextual-settings { display:grid;gap:12px;min-width:0;overflow-wrap:anywhere; }
+.tai-contextual-settings h3 { margin:0;font-size:14px; }
+.tai-contextual-settings .taui-session { display:grid;gap:10px;min-width:0; }
+.tai-contextual-settings .tai-transport { display:flex;flex-wrap:wrap;gap:6px; }
+.tai-contextual-settings .tai-transport > p { flex-basis:100%; }
+.tai-contextual-settings .tai-seg { white-space:normal;text-align:left; }
+.tai-contextual-settings .tai-controls { display:grid;gap:12px; }
+.tai-contextual-settings .tai-horizon-settings { min-width:0; }
+.tai-contextual-settings .taui-rate-source p { overflow-wrap:anywhere; }
+.tai-contextual-settings .tai-session-countdown { padding:12px;border:1px solid var(--border);border-radius:10px;display:grid;gap:6px; }
+.tai-contextual-settings .tai-session-countdown strong { font-size:19px; }
+.tai-history { display:grid;gap:10px;min-width:0; }
+.tai-history label { display:grid;gap:5px;font-size:12px; }
+.tai-history-list { margin:0;padding:0;list-style:none;display:grid;gap:8px;max-height:240px;overflow:auto; }
+.tai-history-list li { display:grid;gap:4px; }
+.tai-history-list button { overflow-wrap:anywhere;white-space:normal;text-align:left; }
+.tai-history small { color:var(--text-dim);font-size:11px; }
+.tai-history-review pre,.tai-history-review .tai-transcript { max-height:320px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere; }
+.tai-history .locai-pill-group { display:flex;flex-wrap:wrap;gap:6px; }
+.tai-history-review .tai-transcript li { display:grid;gap:5px;margin:10px 0; }
+.tai-contextual-settings .taui-voice-list { position:relative;max-width:100%; }
+@media(max-width:1000px) { .tai-panel[data-taui][data-taui-settings="contextual"] { grid-template-columns:minmax(0,1fr); } }

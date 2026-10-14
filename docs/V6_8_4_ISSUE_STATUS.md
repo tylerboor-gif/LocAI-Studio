@@ -1,3 +1,9 @@
+## Final engineering freeze — owner review / independent qualification pending
+
+C–E are implemented; final clean-source focused stabilization checks follow the committed freeze. Native Google local playback supersession is guarded/tested; server turn completion never implies browser playback completion. Source compatibility is deterministic, provider-live behavior remains owner-pending. The actual browser check uses software Chromium, mocked loopback readiness and blocked external/provider routes; it does not claim Mac/Metal/microphone/audio or entitlement validation.
+
+At narrow widths a pinned global rail consumes stage width; the existing Unpin control provides the responsive full stage. This build does not redesign global navigation or investigate Mission Control. No renderer/shader tuning, volatility-stutter fix or local echo suppression is claimed.
+
 ## Gates C–D remaining engineering/acceptance — 2026-10-14
 
 - Qwen Governor schema/storage/eligibility/choice completeness: deterministic compatibility implemented; authentic owner workload accuracy, abstention/explanation quality and measured performance pending.
@@ -5,7 +11,7 @@
 - Gemini Live: deterministic native wire/profile/consent/financial admission implemented; owner Free/Paid credential compatibility, current entitlement, audible audio and provider usage behavior pending. Paid calls remain unauthorized for the builder.
 - Google targeted remote cancellation/truncation is unsupported; Stop speaking clears playback and ends the connection. Natural server interruption works through factual events. Reconnection/resumption requires new deliberate approval and a matching current handle/profile/key; no fallback.
 - Session-wide Google invoice aggregation semantics remain unverified. Actual usage observations and per-observation paid estimates are retained; no fabricated totals, tokens, per-minute invoice or verified Free entitlement. Canonical money records preserve Unknown exposure. Hard Stop refuses unbounded Live; Advisory requires explicit owner approval.
-- Contextual rail, independent local text/voice mode, durable transcript/export remain Gates E–F; these are unimplemented next steps, not claimed owner-pending features.
+- Contextual rail, independent local text/voice mode, durable transcript/export are implemented and tested at E; final owner presentation/usability review remains pending. No missing implementation is masked as owner-pending.
 
 ## Gate B owner review — 2026-10-14
 

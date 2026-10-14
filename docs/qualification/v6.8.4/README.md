@@ -1,3 +1,15 @@
+# v6.8.4 — C–E complete / F frozen-source checks / owner final smoke hold
+
+**SOURCE READY FOR QUALIFICATION CHECKPOINT — FINAL TARGETED CHECKS PENDING / NOT YET QUALIFIED / NOT OFFICIALLY RELEASED.** The owner accepted core local Qwen/Apple/visual integration at B. The final implementation still needs owner Mac/Governor/weather/Google Live/stage/history smoke and separately authorized Cloud-Luna qualification. Cloud-Sol does not run the full grid or perform final release qualification closeout.
+
+* [E source/targeted development evidence](gate-e/README.md).
+* [F frozen-source engineering checkpoint](gate-f/README.md).
+* [Complete 45-claim register](CLAIM_STATUS.md).
+* [Exact owner smoke and known-deferment procedure](gate-f/OWNER_SMOKE.md).
+* D full-history checkpoint `44e648df6f12c55ce2be81ff955f81cf7433c26e`: tested source `588f692...`, 5/5 clean targeted files, version/type/build PASS. All historical evidence remains intact.
+
+No paid/provider-live call, Mac access, stable integration, merge/tag or official release. Local false-barge-in/audio-feedback and mini high-volatility stutter remain explicit accepted open deferments; warm hardware metrics and actual Google usage/entitlement remain pending/Unknown. Historical indexes below are preserved snapshots.
+
 # v6.8.4 — Gates A–D implementation / E–F continuation
 
 **GATE B OWNER CORE ACCEPTED / C–D DETERMINISTIC COMPATIBILITY / NOT YET QUALIFIED / NOT OFFICIALLY RELEASED.** Stable v6.8.3.5 R1.1 remains unchanged. No complete qualification grid has run for v6.8.4.

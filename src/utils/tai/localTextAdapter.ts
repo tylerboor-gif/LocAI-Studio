@@ -1,0 +1,27 @@
+/** The existing responder without a microphone or speech backend. Same session/controller/history contract. */
+import type { TaiResponder } from './responder';
+import type { TaiVoiceAdapter, TaiAdapterConnectContext } from './voiceAdapter';
+export function createLocalTextAdapter(responder:TaiResponder):TaiVoiceAdapter {
+  let ctx:TaiAdapterConnectContext|null=null,job:AbortController|null=null,active:string|null=null,turn=0,stopped=false;
+  const emit:TaiAdapterConnectContext['sink']['emit']=e=>{if(ctx&&!stopped&&!ctx.signal.aborted)ctx.sink.emit(e);};
+  return{mode:'qwen-text',label:'Local Qwen · text only',
+    capabilities:{capture:false,playback:false,responder:'qwen-local',remoteCancel:false,serverTruncate:'unsupported',voiceSelection:false,onDevice:true,bargeIn:'stop-control-only'},
+    disclosure:{egress:'none',provider:'local-qwen',costClass:'local-zero',billingModality:'none',billing:'Qwen runs locally. No provider model charge; read-only retrieval requires separate exact approval.',privacy:'No microphone is opened; typed conversation stays on this Mac except a separately approved read-only retrieval.',ratePerMinuteUsd:null,rateSource:null,rateAsOf:null},
+    availability:()=>responder.availability?.()??Promise.resolve({available:false,reason:'No local responder installed'}),async voices(){return[];},
+    async connect(c){ctx=c;await responder.prepare?.(c.signal);if(c.signal.aborted)throw new DOMException('Cancelled','AbortError');emit({type:'session.connected',at:Date.now(),model:responder.model});},
+    async startCapture(){},async stopCapture(){},
+    async sendText(turnId,text){const c=ctx;if(!c||stopped||c.signal.aborted)throw new Error('Start local text intelligence first');job?.abort();const mine=new AbortController();job=mine;
+      const signal=AbortSignal.any([mine.signal,c.signal]),id=`local-text-${++turn}`;active=id;
+      emit({type:'response.started',at:Date.now(),responseId:id,source:'qwen-local',model:responder.model,speechSource:'none'});
+      try{const answer=await responder.respond(text,{turnIndex:turn,currentTurnId:turnId,history:c.getConversation?.(),behaviorText:c.behavior?.text,signal,
+        onText:delta=>{if(!signal.aborted&&job===mine)emit({type:'response.generated',at:Date.now(),responseId:id,text:delta,cumulative:false});},
+        onReceipt:receipt=>{if(!signal.aborted&&job===mine)emit({type:'response.local-receipt',at:Date.now(),responseId:id,receipt});},
+        onEvidence:(receipts,recommendation)=>{if(!signal.aborted&&job===mine)emit({type:'response.evidence',at:Date.now(),responseId:id,receipts,recommendation});},
+      });if(signal.aborted||job!==mine)return;if(!responder.streaming)emit({type:'response.generated',at:Date.now(),responseId:id,text:answer,cumulative:true});emit({type:'response.completed',at:Date.now(),responseId:id,audible:false});}
+      catch(e){if(signal.aborted)emit({type:'response.cancelled',at:Date.now(),responseId:id,remote:false});else emit({type:'error',at:Date.now(),reason:e instanceof Error?e.message:String(e),retryable:true});}
+      finally{if(job===mine){job=null;active=null;}}
+    },
+    async interrupt(id){job?.abort();if(id??active)emit({type:'response.cancelled',at:Date.now(),responseId:(id??active)!,remote:false});},
+    async stop(){if(stopped)return;stopped=true;job?.abort();await responder.close?.();ctx=null;},dispose(){job?.abort();},
+  };
+}

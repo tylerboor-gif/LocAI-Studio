@@ -3311,7 +3311,7 @@ export default function App() {
   React.useEffect(() => { clearAttention(activeSpace); }, [activeSpace]);
 
   const accountSurface = page === 'connections' || page === 'account' || ['gpt-account','gemini-account','claude-account','kimi-account','deepseek-account','zai-account','alibaba-account','compare-account','roundtable-account','projects-account'].includes(page);
-  const showRail = page !== 'hub-decision-lab' && page !== 'hub-test-lab' && page !== 'about-locai' && page !== 'retired-local' && (accountSurface || (spaceConfig(activeSpace).hasRail || page === 'kimi-chat'
+  const showRail = page !== 'hub-decision-lab' && page !== 'about-locai' && page !== 'retired-local' && (accountSurface || page === 'hub-test-lab' || (spaceConfig(activeSpace).hasRail || page === 'kimi-chat'
     || page === 'gallery' || page === 'reference-builder' || page === 'roundtable'));
   // v3.8.1: the xAI welcome is an OVERLAY, and several routes render through it
   // rather than under it. That condition was duplicated in three places; the
@@ -4635,7 +4635,7 @@ export default function App() {
         {page === 'retired-local' && <section className="pane-glass retired-local"><h1>Forge / unComfy are retired</h1><p>These local image-generation spaces left normal navigation in v6.8. Their code, adapters, settings and saved data are preserved for possible future revival. This saved route opens a notice instead of starting either backend.</p><button className="btn btn-primary" onClick={()=>switchGlobalDestination('generate')}>Open Generate</button><button className="btn btn-ghost" onClick={()=>switchGlobalDestination('gallery')}>Open Gallery</button></section>}
         <KeepAlive show={page === 'hub-test-lab'} where="hub-test-lab" fill>
           <Suspense fallback={<div className="hub-fine">Loading Test Lab…</div>}>
-            <TestLabPage active={page === 'hub-test-lab'} onNavigate={routeLabCommand} radialContext={radialContext} xaiApiKey={apiKey}
+            <TestLabPage settingsRailEl={projectSettingsRailEl} active={page === 'hub-test-lab'} onNavigate={routeLabCommand} radialContext={radialContext} xaiApiKey={apiKey}
               loadGalleryImage={id=>loadFull(history.find(h=>h.id===id)??{id} as HistoryEntry,'output')}
               onTaiImageDraft={(receipt,source)=>prepareTaiImageDraft(radialContext,receipt,source,{
                 onSendToI2I:handleSendToI2I, onSendToI2V:handleSendToI2V,
@@ -5514,7 +5514,7 @@ export default function App() {
           // something to silently discard.
           onAppendPrompt={(t) => setCodeInput((codeInput.trim() ? codeInput.trimEnd() + '\n\n' : '') + t)}
         />
-      ) : (page === 'projects' || page === 'gpt-projects' || page === 'gemini-projects' || page === 'kimi-projects' || page === 'claude-projects' || page === 'compare' || page === 'gallery' || page === 'reference-builder' || page === 'roundtable' || page === 'hub' || page === 'hub-queue' || page === 'hub-ledger' || page === 'hub-account' || page === 'projects-account') ? (
+      ) : (page === 'projects' || page === 'gpt-projects' || page === 'gemini-projects' || page === 'kimi-projects' || page === 'claude-projects' || page === 'compare' || page === 'gallery' || page === 'reference-builder' || page === 'roundtable' || page === 'hub' || page === 'hub-queue' || page === 'hub-ledger' || page === 'hub-account' || page === 'projects-account' || page === 'hub-test-lab') ? (
         /* v4.3.4.2: ProjectWorkspace portals model+tools into this node.
            v4.8.3.2: Compare chat/generate also portal settings here so StudioRail
            hasPanel is true (empty note was showing because studio mode fell through to null).

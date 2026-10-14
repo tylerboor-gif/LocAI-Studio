@@ -4,7 +4,7 @@ import type { MinimalSocket, RealtimeAudioIO } from './xaiRealtimeAdapter';
 import type { GeminiLiveProfile } from './geminiLiveProfiles';
 import { recordGeminiLiveValidation } from './geminiLiveProfiles';
 import { GEMINI_LIVE_PRICING } from '../../data/geminiPricing';
-import { GEMINI_LIVE_MODEL, GEMINI_LIVE_SOCKET, geminiLiveSetup, googlePcmEncode, googlePcmDecode, geminiLiveUsageEstimate, googleUsageFacts } from './geminiLiveProtocol';
+import { GEMINI_LIVE_MODEL, GEMINI_LIVE_SOCKET, geminiLiveSetup, googlePcmEncode, googlePcmDecode, geminiLiveUsageEstimate, googleUsageFacts, geminiLiveRatesLabel } from './geminiLiveProtocol';
 import { settleGeminiLiveToken, markGeminiLiveActive, type GeminiLiveToken } from './geminiLiveBroker';
 
 export interface GeminiLiveResumption { handle:string;profileId:string;revision:number;at:number }
@@ -25,6 +25,9 @@ export function createGeminiLiveAdapter(opts:{profile:GeminiLiveProfile;hasCrede
   const heard=(r:{text:string;receivedMs:number},ms:number)=>r.receivedMs>0?r.text.slice(0,Math.floor(r.text.length*Math.min(1,ms/r.receivedMs))).replace(/\s+\S*$/,''):'';
   const ensureResponse=()=>{
     if(outputTurn)return outputTurn;
+    // Provider turn completion is not proof that this browser drained its audio queue.
+    // A new response supersedes unfinished local playback; never overlap two responses or invent remote truncation.
+    if(active&&responses.has(active))clearResponse(active,false);
     if(responses.size>=200)throw new Error('Google response count bound reached');
     const id=`google-${++seq}`;outputTurn=id;active=id;
     responses.set(id,{text:'',receivedMs:0,cancelled:false,generatedDone:false,playing:false});
@@ -58,8 +61,8 @@ export function createGeminiLiveAdapter(opts:{profile:GeminiLiveProfile;hasCrede
   return {
     mode:p.tier==='free'?'gemini-live-free':'gemini-live-paid',label:`Gemini 3.8 Live · ${p.tier} profile`,
     capabilities:{capture:true,playback:true,responder:'gemini-live',remoteCancel:false,serverTruncate:'unsupported',voiceSelection:false,onDevice:false,bargeIn:'natural'},
-    disclosure:{egress:'google-live',costClass:p.tier==='free'?'conditional-free':'paid',provider:'gemini',profileId:p.id,profileRevision:p.revision,tier:p.tier,billingModality:'tokens',
-      billing:p.tier==='free'?'Eligible Free model input/output $0; current billing entitlement is unverified. Unknown is not a free invoice. No fallback.': 'Token billing: text $0.75/M input, $4.50/M output; audio $3/M input, $12/M output. A duration cap is not a dollar ceiling; Hard Stop cannot admit this unbounded session.',
+    disclosure:{egress:'google-live',costClass:p.tier==='free'?'conditional-free':'paid',provider:'gemini',profileId:p.id,profileRevision:p.revision,tier:p.tier,billingModality:'tokens',tokenRatesLabel:geminiLiveRatesLabel(),
+      billing:p.tier==='free'?'Eligible Free model input/output $0; current billing entitlement is unverified. Unknown is not a free invoice. No fallback.': 'Token billing uses the canonical published rates shown below. A duration cap is not a dollar ceiling; Hard Stop cannot admit this unbounded session.',
       privacy:`Audio and conversation go to Google. ${p.tier==='free'?GEMINI_LIVE_PRICING.freePrivacy:GEMINI_LIVE_PRICING.paidPrivacy} Profile: ${p.label}. Billing tier is owner-declared, not independently verified.`,
       ratePerMinuteUsd:null,rateSource:GEMINI_LIVE_PRICING.source,rateAsOf:GEMINI_LIVE_PRICING.asOf},
     async availability(){if(!opts.hasCredential())return{available:false,state:'credential-missing',reason:'Configure this exact profile in Gemini Accounts; no default/fallback key.'};return opts.readiness();},

@@ -1,3 +1,13 @@
+## Gate E / targeted stabilization — 2026-10-14
+
+Moved TAI's session/voice/behavior/visualization/advanced graphics/history controls into the existing Studio settings rail through the established active-page portal. Preserved the accepted scene/shaders, Event Horizon, single-canvas FLIP, radial/image-drop and native helper. Added real Qwen text-only mode through the same responder/runtime/controller, with no microphone or Apple dependency and per-response speech-source facts. Voice menus follow the selected/current mode; Google uses its actual native default rather than an invented list.
+
+Added text-only TAI history in the existing strict IndexedDB KV: actual user/source/model/generated/heard/delivery/timestamps/usage references, atomic retention/pruning/deletion, no late-write resurrection, explicit storage failures and no raw audio/opaque secrets/automatic replay. Owner downloads preserve readable Markdown and structured JSON; a real-browser local JSON export succeeded. Default retention 20 sessions / 30 days, 8 MB complete-record / 32 MB archive bounds, oldest-first pruning without pretending partial records were saved.
+
+Deterministic E checks and corrected fixtures preserve cancellation/voice assertions. Google local playback supersession is explicitly guarded: a provider turn-end is not proof the browser drained audio, so a later response clears unfinished playback without claiming remote truncation. Published Live rate labels now read the canonical registry; its contracts-first precedence remains intact. F05/F06 declarations use appropriate artifact evidence for mandatory handoff/issue-register artifacts rather than fabricated application-behavior proof; required scope is unchanged.
+
+No full grid or final release closeout. Owner inspection of the finished source and independent terminal qualification follow separately.
+
 ## Gates C–D implementation — 2026-10-14
 
 Added a version-matched local Qwen Governor adapter using the accepted owned runtime, canonical projection/audition/storage/eligibility and validated abstention/choice identities. Conversational explanations share the stored judgments/evidence. Approval-gated indexed source search/list/read and scoped non-commercial Open-Meteo current weather use no paid model, write, shell or dispatch authority.

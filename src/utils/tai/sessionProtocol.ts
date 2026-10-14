@@ -33,7 +33,7 @@ export const READINESS_COPY: Record<TaiReadiness, string> = {
   'launcher-offline': 'Launcher offline', 'helper-unavailable': 'Helper unavailable', 'credential-missing': 'Needs selected credential', unavailable: 'Unavailable',
 };
 
-export type TaiSessionMode = 'text' | 'apple-local' | 'qwen-local' | 'xai-realtime' | 'gemini-live-free' | 'gemini-live-paid' | 'fixture';
+export type TaiSessionMode = 'text' | 'apple-local' | 'qwen-local' | 'qwen-text' | 'xai-realtime' | 'gemini-live-free' | 'gemini-live-paid' | 'fixture';
 
 export type TaiSessionState =
   | 'idle' | 'requesting-permission' | 'connecting' | 'listening' | 'transcribing'
@@ -99,6 +99,7 @@ export interface TaiAssistantTurnV1 {
   evidenceReceipts?: string[];
   governorRecommendation?: import('../governor/protocol').AuditionResult;
   /** Everything the responder produced, whether or not it was played. */
+  speechSource?: 'none'|'apple-native'|'google-native'|'xai-native';
   generatedText: string;
   /** Only what a playback receipt says was audibly delivered (or shown, for text-only). */
   heardText: string;
@@ -194,7 +195,7 @@ export type TaiSessionEvent =
   | { type: 'user.partial'; epoch: number; at: number; turnId: string; text: string; source: TaiUtteranceSource; cumulative: true }
   | { type: 'user.final'; epoch: number; at: number; turnId: string; text: string; source: TaiUtteranceSource }
   | { type: 'user.typed'; epoch: number; at: number; turnId: string; text: string }
-  | { type: 'response.started'; epoch: number; at: number; responseId: string; source: TaiResponderSource; model?: { requested: string; resolved: string | null } }
+  | { type: 'response.started'; epoch: number; at: number; responseId: string; source: TaiResponderSource; speechSource?: TaiAssistantTurnV1['speechSource']; model?: { requested: string; resolved: string | null } }
   | { type: 'response.local-receipt'; epoch: number; at: number; responseId: string; receipt: TaiLocalGenerationReceipt }
   | { type: 'response.evidence'; epoch: number; at: number; responseId: string; receipts: string[]; recommendation?: import('../governor/protocol').AuditionResult }
   | { type: 'response.generated'; epoch: number; at: number; responseId: string; text: string; cumulative: boolean }
@@ -302,7 +303,7 @@ export function reduceTaiSession(s: TaiSessionV1, e: TaiSessionEvent): TaiSessio
     }
     case 'response.started': {
       if (assistant(s, e.responseId)) return s;
-      const turn: TaiAssistantTurnV1 = { id: `a-${e.responseId}`, role: 'assistant', responseId: e.responseId, source: e.source, model: e.model, generatedText: '', heardText: '', heardMs: 0, delivery: 'generated', startedAt: e.at, updatedAt: e.at };
+      const turn: TaiAssistantTurnV1 = { id: `a-${e.responseId}`, role: 'assistant', responseId: e.responseId, source: e.source, model: e.model, speechSource:e.speechSource, generatedText: '', heardText: '', heardMs: 0, delivery: 'generated', startedAt: e.at, updatedAt: e.at };
       return { ...s, state: 'responding', activeResponseId: e.responseId, turns: bounded([...s.turns, turn]) };
     }
     case 'response.local-receipt': {
@@ -407,5 +408,5 @@ export function transcriptLines(s: TaiSessionV1): Array<{ id: string; who: 'You'
   return s.turns.map(t => t.role === 'user'
     ? { id: t.id, who: 'You' as const, text: t.text, note: `${t.source === 'typed' ? 'typed' : t.recognizedOn === 'on-device' ? 'heard on this Mac' : t.source === 'gemini-transcribed' ? 'transcribed by Google' : 'transcribed by xAI'}${t.status === 'partial' ? s.state === 'stopped' || s.state === 'error' ? ' · partial recognition, not confirmed' : ' · listening…' : ''}` }
     : { id: t.id, who: 'TAI' as const, text: t.delivery === 'interrupted' || t.delivery === 'cancelled' ? t.heardText : t.heardText || t.generatedText,
-        note: `${t.delivery === 'interrupted' ? `interrupted · ${t.heardText ? 'only the reported-heard part is shown' : 'nothing reported heard'}` : t.delivery === 'cancelled' ? 'cancelled before playback' : t.delivery === 'playing' ? 'speaking…' : t.delivery === 'heard' ? 'spoken' : t.delivery === 'text-only' ? 'shown' : 'generated, not yet played'}${t.source === 'gemini-live' ? ` · ${t.model?.resolved ?? t.model?.requested ?? 'Gemini Live'} · Google native speech` : t.source === 'fixture' ? ' · fixture dialogue' : t.source === 'qwen-local' ? ' · Qwen3.5-4B on this Mac · Apple speech' : ''}${t.heardBasis && t.heardBasis !== 'text-shown' ? ` · ${HEARD_BASIS_LABEL[t.heardBasis]}` : ''}` });
+        note: `${t.delivery === 'interrupted' ? `interrupted · ${t.heardText ? 'only the reported-heard part is shown' : 'nothing reported heard'}` : t.delivery === 'cancelled' ? 'cancelled before playback' : t.delivery === 'playing' ? 'speaking…' : t.delivery === 'heard' ? 'spoken' : t.delivery === 'text-only' ? 'shown' : 'generated, not yet played'}${t.source === 'gemini-live' ? ` · ${t.model?.resolved ?? t.model?.requested ?? 'Gemini Live'} · Google native speech` : t.source === 'fixture' ? ' · fixture dialogue' : t.source === 'qwen-local' ? ` · Qwen3.5-4B on this Mac · ${t.speechSource==='none'?'text only':'Apple speech'}` : ''}${t.heardBasis && t.heardBasis !== 'text-shown' ? ` · ${HEARD_BASIS_LABEL[t.heardBasis]}` : ''}` });
 }

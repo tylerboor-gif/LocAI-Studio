@@ -125,11 +125,13 @@ await provesAsync({ claim: ["v6831.tai.paid_consent_explicit", "v6831.tai.limit_
   await act(async () => r.root.findAll((n) => typeof n.type === "string" && n.props["data-tai-cap"] === 5)[0].props.onClick()); await settle(5);
   assert.equal(one("data-tai-consent").props.checked, false, "changing the limit is not consent; approval clears");
   assert.equal(one("data-tai-session", "start").props.disabled, true);
-  // Voice: compact pill, truthful when the Mac reports nothing more.
+  // Voice: inspect the selected Apple transport; unrelated voice menus do not crowd another mode.
+  await act(async () => one("data-tai-transport", "apple-local").props.onClick()); await settle(30);
+  // Compact pill remains truthful when the Mac reports nothing more.
   const pill = r.root.findAll((n) => n.props?.["data-taui-voice"] === "apple-local")[0].find((n) => n.type === "button");
   assert.match(pill.props["aria-label"], /System default/);
   await act(async () => pill.props.onClick()); await settle(60);
-  const list = r.root.find((n) => n.props?.role === "listbox" && /Local Apple voice voices/.test(n.props["aria-label"] ?? ""));
+  const list = r.root.find((n) => n.props?.role === "listbox" && /Apple fixture speech voices/.test(n.props["aria-label"] ?? ""));
   assert.match(txt(list), /System default/);
   assert.match(txt(list), /reported no other installed voices|Asking the Mac/);
   assert.equal(foreign, 0, "nothing paid or remote was contacted");

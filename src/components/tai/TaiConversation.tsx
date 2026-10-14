@@ -20,6 +20,7 @@ export interface TaiTransportOption {
   egress: 'none' | 'xai-realtime' | 'google-live';
   costClass?: import('../../utils/tai/voiceAdapter').TaiAdapterDisclosure['costClass'];
   profileId?: string;profileRevision?:number;tier?:'free'|'paid'|'unknown';
+  tokenRatesLabel?:string;
   billing: string;
   privacy: string;
   ratePerMinuteUsd: number | null;
@@ -43,7 +44,9 @@ export interface TaiConversationProps {
   busy?: boolean;
   composer: ReactNode;
   tools?: ReactNode;
+  approvals?:ReactNode;
   behaviorEditor?: ReactNode;
+  historyPanel?: ReactNode;
 }
 
 const POSTURE_COPY = { rest: 'Resting', listening: 'Listening', thinking: 'Thinking', speaking: 'Speaking', interrupted: 'Interrupted', error: 'Needs attention' } as const;
@@ -103,7 +106,7 @@ export function useTaiConversationParts(p: TaiConversationProps) {
     p.onStart(picked, google ? { capMs,tools:[],profileId:transport.profileId,tier:transport.tier as 'free'|'paid',audioEgressConsent:true,acknowledgedPrivacy:transport.privacy,pricingAsOf:transport.rateAsOf??undefined,allowUnknownExposure:true,budgetUsd,budgetMode,resume } : paid ? { acknowledgedRatePerMinuteUsd: transport.ratePerMinuteUsd!, capMs, tools: [] } : undefined);
     setApproved(false);
   };
-  const statusWord = live ? POSTURE_COPY[posture] : transport && transport.mode !== 'text' && transport.readiness && transport.readiness !== 'ready' ? READINESS_COPY[transport.readiness] : POSTURE_COPY[posture];
+  const statusWord = live && s.mode==='qwen-text' && s.state==='listening' ? 'Ready for typed conversation' : live ? POSTURE_COPY[posture] : transport && transport.mode !== 'text' && transport.readiness && transport.readiness !== 'ready' ? READINESS_COPY[transport.readiness] : POSTURE_COPY[posture];
 
   const status = (
     <div className="tai-conv-head" data-tai-posture={posture} data-tai-session-state={s.state} data-tai-readiness={transport?.readiness ?? 'unchecked'}>
@@ -128,6 +131,7 @@ export function useTaiConversationParts(p: TaiConversationProps) {
 
       {!live && (
         <div className="tai-transport" role="radiogroup" aria-label="How TAI listens and speaks">
+          <p className="tai-fine">Intelligence &amp; voice are explicit. Qwen supports text only or Apple microphone/speech; Grok and Google use their native conversation/voice. Choosing a mode never starts capture.</p>
           {p.transports.map((t) => (
             <button key={t.mode} type="button" role="radio" aria-checked={picked === t.mode} className={`tai-seg${picked === t.mode ? ' on' : ''}`} data-tai-transport={t.mode}
               data-tai-readiness={t.readiness ?? 'unchecked'} title={t.available === false ? t.reason : t.privacy} onClick={() => { setPicked(t.mode); setApproved(false); p.onProbe?.(t.mode); }}>
@@ -162,7 +166,7 @@ export function useTaiConversationParts(p: TaiConversationProps) {
             <label>Advisory USD target<input aria-label="Google advisory target" type="number" step="0.05" min="0.01" value={budgetUsd} onChange={e=>setBudgetUsd(Number(e.target.value))}/></label>
             {s.recovery?.canResume && s.billing?.profileId===transport.profileId && <label><input type="checkbox" checked={resume} onChange={e=>setResume(e.target.checked)}/>Resume the last provider-approved state for this profile (new duration/billing approval required).</label>}
             <label className="taui-consent-row"><input type="checkbox" data-google-live-consent checked={approved} disabled={budgetMode==='hard'} onChange={e=>setApproved(e.target.checked)}/><span>Approve this exact profile, Google audio/content egress and the disclosed tier privacy terms; allow Unknown/unbounded billing exposure for one {capMin}-minute session. Target {fmtUsd(budgetUsd)} is not a guaranteed ceiling.</span></label>
-            <p className="tai-fine">Per million: Paid text $0.75 input / $4.50 output; audio $3 input / $12 output. Eligible Free input/output $0. Unknown entitlement stays Unknown. Google's Tier 1 $10 rolling-ten-minute limit is not your session ceiling.</p>
+            <p className="tai-fine">{transport.tokenRatesLabel??'Published token rates Unknown; do not infer free billing.'} Google's Tier 1 $10 rolling-ten-minute limit is not your session ceiling.</p>
             <details className="taui-rate-source"><summary>Published pricing · {transport.rateAsOf}</summary><p>{transport.rateSource}</p></details>
           </fieldset>}
           <button type="button" className="tai-pill tai-pill-primary" data-tai-session="start" disabled={!canStart} aria-describedby={startBlocker ? `${consentHelp}-why` : undefined} onClick={start}>
@@ -178,8 +182,8 @@ export function useTaiConversationParts(p: TaiConversationProps) {
       )}
       {s.spend.kind==='gemini-live-tokens' && <p className="tai-fine" data-google-usage>Google token billing · session total Unknown · {s.providerUsage?.length??0} provider usage observations. Per-observation estimates are not a session invoice. {s.recovery?.reason}<br/>Stop speaking ends the Live connection; natural provider interruption remains available.</p>}
       {s.error && <p role="alert" className="tai-error">{s.error.reason}{s.error.hint ? ` — ${s.error.hint}` : ''}</p>}
-      {s.mode === 'qwen-local' && <p className="tai-fine" data-tai-intelligence>Intelligence: Qwen3.5-4B on this Mac · speech: Apple · read-only retrieval requires approval; recommendations never dispatch.</p>}
-      {s.mode === 'qwen-local' && (() => {
+      {(s.mode === 'qwen-local' || s.mode === 'qwen-text') && <p className="tai-fine" data-tai-intelligence>Intelligence: Qwen3.5-4B on this Mac · speech: {s.mode==='qwen-text'?'off · no microphone':'Apple'} · read-only retrieval requires approval; recommendations never dispatch.</p>}
+      {(s.mode === 'qwen-local' || s.mode === 'qwen-text') && (() => {
         const last = [...s.turns].reverse().find(t => t.role === 'assistant' && t.generationReceipt);
         const r = last?.role === 'assistant' ? last.generationReceipt : undefined;
         return r ? <details className="tai-tools" data-tai-local-diagnostics><summary>Local response metrics</summary><div className="tai-tools-body">
@@ -191,8 +195,10 @@ export function useTaiConversationParts(p: TaiConversationProps) {
           <p className="tai-fine">Measured runtime facts; UI delivery is not first audible playback or screen-paint timing. These are not owner hardware acceptance or an invoice.</p>
         </div></details> : null;
       })()}
+      {p.historyPanel&&<details className="taui-fold" data-tai-history-fold><summary>Conversation history &amp; export</summary>{p.historyPanel}</details>}
+      {google&&<p className="tai-fine">Google native speech · provider default voice. No unverified voice list is offered.</p>}
       <div className="taui-voices">
-        {p.transports.filter((t) => t.mode === 'apple-local' || t.mode === 'qwen-local' || t.mode === 'xai-realtime').map((t) => (
+        {p.transports.filter((t) => t.mode===(live?s.mode:picked) && (t.mode === 'apple-local' || t.mode === 'qwen-local' || t.mode === 'xai-realtime')).map((t) => (
           <VoicePill key={t.mode} label={t.mode === 'qwen-local' ? 'Qwen speech · Apple' : t.mode === 'apple-local' ? 'Apple fixture speech' : 'Grok voice'} mode={t.mode} value={p.voiceIds[t.mode]} voices={p.voices[t.mode]}
             onOpen={() => p.onLoadVoices(t.mode)} onPick={(id) => p.onVoice(t.mode, id)} />
         ))}
@@ -213,11 +219,11 @@ export function useTaiConversationParts(p: TaiConversationProps) {
   const tools = (extra?: ReactNode) => (
     <details className="tai-tools" data-tai-tools>
       <summary>Tools</summary>
-      <div className="tai-tools-body">{extra}</div>
+      <div className="tai-tools-body">{p.tools}{extra}</div>
     </details>
   );
 
-  return { status: <>{status}{p.tools}</>, sessionPanel, transcript, streamer, tools, live, posture };
+  return { status, sessionPanel, transcript, streamer, tools, live, posture };
 }
 
 /** Stacked composition (used when TAI is not hosted on its stage layout). */
@@ -229,6 +235,7 @@ export function TaiConversation(p: TaiConversationProps) {
       {parts.sessionPanel}
       {parts.transcript}
       {p.composer}
+      {p.approvals}
       {parts.tools()}
     </section>
   );

@@ -91,6 +91,13 @@ await provesAsync({claim:['v684.d01','v684.d04','v684.d05','v684.d06','v684.d07'
   const interrupted=c.getSnapshot().turns.at(-1) as TaiAssistantTurnV1;audio.play({type:'started',responseId:interrupted.responseId,playedMs:0});
   ws.server({serverContent:{interrupted:true,turnComplete:true}});await until(()=>c.getSnapshot().activeResponseId===null);
   assert.equal((c.getSnapshot().turns.at(-1) as TaiAssistantTurnV1).delivery,'interrupted');assert.notEqual((c.getSnapshot().turns.at(-1) as TaiAssistantTurnV1).heardText,interrupted.generatedText);
+  // The server may finish its turn before the browser drains playback. A later response cannot overlap it.
+  ws.server({serverContent:{outputTranscription:{text:'Queued prior response.'},modelTurn:{parts:[{inlineData:{mimeType:'audio/pcm;rate=24000',data:googlePcmEncode(new Int16Array(2400))}}]},generationComplete:true,turnComplete:true}});
+  await until(()=>audio.chunks.length===3);
+  const superseded=c.getSnapshot().turns.at(-1) as TaiAssistantTurnV1;audio.play({type:'started',responseId:superseded.responseId,playedMs:0});
+  ws.server({serverContent:{outputTranscription:{text:'The next response.'},modelTurn:{parts:[{inlineData:{mimeType:'audio/pcm;rate=24000',data:googlePcmEncode(new Int16Array(2400))}}]}}});await until(()=>audio.chunks.length===4);
+  assert.equal((c.getSnapshot().turns.find(t=>t.role==='assistant'&&t.responseId===superseded.responseId) as TaiAssistantTurnV1).delivery,'interrupted');
+  assert.notEqual(c.getSnapshot().activeResponseId,superseded.responseId,'new response owns playback; remote truncation is not claimed');
   ws.server({sessionResumptionUpdate:{resumable:true,newHandle:'opaque-provider-handle'}});await until(()=>c.getSnapshot().recovery?.canResume===true);
   ws.server({goAway:{timeLeft:'30s'}});await until(()=>c.getSnapshot().state==='stopped');assert.equal(sockets.length,1);assert.equal(mints,1);assert.ok(ws.closed);assert.ok(audio.stops>0);
   await c.start('gemini-live-free',{consent:{...consent,resume:true}});assert.equal(mints,2);assert.equal((sockets[1].sent[0].setup as any).sessionResumption.handle,'opaque-provider-handle');

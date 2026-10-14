@@ -40,6 +40,7 @@ export interface TaiAdapterDisclosure {
   profileRevision?: number;
   tier?: 'free' | 'paid' | 'unknown';
   billingModality?: 'minute' | 'tokens' | 'none';
+  tokenRatesLabel?:string;
   /** Plain-language billing statement shown BEFORE connecting. */
   billing: string;
   privacy: string;

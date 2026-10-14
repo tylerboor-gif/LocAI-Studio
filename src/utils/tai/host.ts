@@ -1,3 +1,4 @@
+import { createLocalTextAdapter } from './localTextAdapter';
 /**
  * v6.8.3 Gate C — build a TAI Session Controller with the v6.8.3 transports. Host-agnostic: the caller injects
  * the observer (Test Lab passes testLabObserver(); v6.9 Welcome will pass its own) and the xAI credential source.
@@ -18,8 +19,8 @@ import { createGeminiLiveAdapter, type GeminiLiveResumption } from './geminiLive
 import { readGeminiLiveProfiles, geminiLiveCredential } from './geminiLiveProfiles';
 import { geminiLiveBrokerStatus, mintGeminiLiveToken } from './geminiLiveBroker';
 
-export const TRANSPORT_ORDER: TaiSessionMode[] = ['text', 'qwen-local', 'xai-realtime', 'gemini-live-free', 'gemini-live-paid', 'apple-local', 'fixture'];
-export const TRANSPORT_LABEL: Record<TaiSessionMode, string> = { text: 'Type only', fixture: 'Rehearsal (no audio)', 'apple-local': 'Apple voice · fixture dialogue', 'qwen-local': 'Local Qwen + Apple voice', 'xai-realtime': 'Grok voice · paid', 'gemini-live-free':'Gemini Live · Free profile', 'gemini-live-paid':'Gemini Live · Paid profile' };
+export const TRANSPORT_ORDER: TaiSessionMode[] = ['text', 'qwen-text', 'qwen-local', 'xai-realtime', 'gemini-live-free', 'gemini-live-paid', 'apple-local', 'fixture'];
+export const TRANSPORT_LABEL: Record<TaiSessionMode, string> = { text: 'Notes only · no model', 'qwen-text':'Local Qwen · text only', fixture: 'Rehearsal (no audio)', 'apple-local': 'Apple voice · fixture dialogue', 'qwen-local': 'Local Qwen + Apple voice', 'xai-realtime': 'Grok voice · paid', 'gemini-live-free':'Gemini Live · Free profile', 'gemini-live-paid':'Gemini Live · Paid profile' };
 
 export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: TaiSessionV1) => void; getXaiApiKey?: () => string | undefined; getEvidenceContext?: () => EvidenceContext }) {
   // Opaque provider handles remain memory-only, bound to the exact profile revision and credential.
@@ -37,6 +38,7 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
   const factories: Partial<Record<TaiSessionMode, () => TaiVoiceAdapter>> = {
     fixture: () => createFixtureAdapter(),
     'apple-local': () => createAppleSpeechAdapter(),
+    'qwen-text':()=>createLocalTextAdapter(opts.getEvidenceContext ? createQwenConductor({getEvidenceContext:opts.getEvidenceContext}) : createQwenResponder()),
     'qwen-local': () => createAppleSpeechAdapter({ mode: 'qwen-local', responder: opts.getEvidenceContext ? createQwenConductor({ getEvidenceContext: opts.getEvidenceContext }) : createQwenResponder() }),
     'gemini-live-free':()=>google('free'),
     'gemini-live-paid':()=>google('paid'),

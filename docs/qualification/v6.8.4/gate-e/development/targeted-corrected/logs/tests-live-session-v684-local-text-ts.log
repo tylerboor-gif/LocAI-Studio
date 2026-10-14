@@ -1,0 +1,3 @@
+PASS v684.local.text_intelligence_independent_of_native_voice — production-behavior+production-callsite @ Shared controller → text-only local adapter → same real Qwen request/parser, no capture/speech
+
+v6.8.4 independent local text intelligence; deterministic Qwen wire fixture only, no hardware/provider call: all production assertions passed. $0 — no provider, no network.

@@ -152,10 +152,11 @@ export interface TaiCompanionProps {
   conversation?: TaiConversationProps;
   /** v6.8.3.1 — experiment context for the left rail of the stage layout (title, status, authority). */
   context?: ReactNode;
+  renderSettings?: (content:ReactNode)=>ReactNode;
   imageDraft?: Pick<TaiImageDropProps, 'context' | 'onOpenDraft'>;
 }
 
-export function TaiCompanion({ active, selected, createRenderer, webgl, lifecycle, conversation, context, imageDraft }: TaiCompanionProps) {
+export function TaiCompanion({ active, selected, createRenderer, webgl, lifecycle, conversation, context, imageDraft, renderSettings }: TaiCompanionProps) {
   const prefersReduced = usePrefersReducedMotion();
   const [mode, setModeState] = useState<TaiMode>(session.mode);
   const [quality, setQualityState] = useState<TaiQualityChoice>(session.quality);
@@ -500,7 +501,7 @@ export function TaiCompanion({ active, selected, createRenderer, webgl, lifecycl
     <>
       {selected && conversation && (
         <TaiStage conversation={conversation} mode={mode} stageFrame={imageDraft ? <TaiImageDrop {...imageDraft} enabled={active && selected && mode === 'full'}>{stageFrame}</TaiImageDrop> : stageFrame} liveness={liveness} controls={controlsNode} reactions={reactionsNode} rehearse={rehearseNode}
-          hud={mode === 'full' && !fallback ? hud : null} honesty={honesty} lifecycle={lifecycle} context={context} />
+          hud={mode === 'full' && !fallback ? hud : null} honesty={honesty} lifecycle={lifecycle} context={context} renderSettings={renderSettings} />
       )}
       {selected && !conversation && (
         <section className="tai-panel" aria-label="TAI Companion experiment" data-tai-mode={mode}>
@@ -554,15 +555,20 @@ function greetingFor(d: Date): string {
   const h = d.getHours();
   return h < 5 ? 'Good night' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
 }
-function TaiStage({ conversation, mode, stageFrame, liveness, controls, reactions, rehearse, hud, honesty, lifecycle, context }: {
+function TaiStage({ conversation, mode, stageFrame, liveness, controls, reactions, rehearse, hud, honesty, lifecycle, context, renderSettings }: {
   conversation: TaiConversationProps; mode: string; stageFrame: ReactNode; liveness: ReactNode; controls: ReactNode; reactions: ReactNode; rehearse: ReactNode;
-  hud?: ReactNode; honesty: ReactNode; lifecycle?: ReactNode; context?: ReactNode;
+  hud?: ReactNode; honesty: ReactNode; lifecycle?: ReactNode; context?: ReactNode; renderSettings?: (content:ReactNode)=>ReactNode;
 }) {
   const parts = useTaiConversationParts(conversation);
   const [now, setNow] = useState(() => new Date());
   useEffect(() => { const t = window.setInterval(() => setNow(new Date()), 60_000); return () => window.clearInterval(t); }, []);
+  const settings=<section className="tai-contextual-settings" aria-label="TAI contextual settings" data-tai-contextual-settings>
+    <h3>TAI · intelligence &amp; session</h3>{parts.sessionPanel}
+    <details className="taui-fold taui-readout" data-taui-readout><summary>Visualization &amp; advanced graphics</summary>{controls}</details>
+    <p className="tai-fine">These controls reuse the Studio settings rail. Session diagnostics report source facts, not model quality or a settled invoice.</p>
+  </section>;
   return (
-    <section className="tai-panel" aria-label="TAI Companion experiment" data-tai-mode={mode} data-taui data-taui-live={parts.live ? 'live' : 'idle'}>
+    <section className="tai-panel" aria-label="TAI Companion experiment" data-tai-mode={mode} data-taui data-taui-settings={renderSettings?'contextual':'inline'} data-taui-live={parts.live ? 'live' : 'idle'}>
       <aside className="taui-rail taui-rail-context" aria-label="About this experiment">
         {context}
         {liveness}
@@ -583,14 +589,10 @@ function TaiStage({ conversation, mode, stageFrame, liveness, controls, reaction
         </header>
         <div className="taui-stage">{stageFrame}{parts.streamer}</div>
         <div className="taui-conversation" aria-label="TAI conversation">
-          <div className="taui-composer">{conversation.composer}</div>
+          <div className="taui-composer">{conversation.composer}</div>{conversation.approvals}
         </div>
       </div>
-      <aside className="taui-rail taui-rail-session" aria-label="Voice and session">
-        <h3 className="taui-rail-title">Voice &amp; session</h3>
-        {parts.sessionPanel}
-        <details className="taui-fold taui-readout" data-taui-readout><summary>Visualization</summary>{controls}</details>
-      </aside>
+      {renderSettings ? renderSettings(settings) : <aside className="taui-rail taui-rail-session" aria-label="Voice and session">{settings}</aside>}
     </section>
   );
 }

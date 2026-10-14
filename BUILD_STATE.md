@@ -1,3 +1,13 @@
+# v6.8.4 — SOURCE READY FOR QUALIFICATION CHECKPOINT / FINAL TARGETED CHECKS PENDING / NOT YET QUALIFIED
+
+C–E implementation is complete on `feat/v6.8.4-tai-local-intelligence-gemini-live`, continuing the owner's accepted Gate B checkpoint. Gate D source `588f6925cfe5108630a99983b00c41159c5affc9` passed 5/5 clean uncached targeted files and version/type/build; its pushed closeout `44e648df6f12c55ce2be81ff955f81cf7433c26e` and full-history bundle are preserved. [Current implementation/45-claim index](docs/qualification/v6.8.4/README.md), [owner smoke](docs/qualification/v6.8.4/gate-f/OWNER_SMOKE.md).
+
+New E uses the existing Studio settings rail, adds independent local Qwen text with no mic, and stores locally reviewable/exportable text transcripts through the existing strict IndexedDB KV. Provider/financial/live-session source is preserved and checkpointed; all actual development failures/rechecks remain evidence. The final exact committed-source version/type/build and targeted checks follow this freeze. **No full release grid or final qualification documentation closeout by Cloud-Sol.** Owner final smoke and independently authorized Cloud-Luna qualification remain pending. Stable baseline, paid/provider-live calls, Mac access, merge/tag/release are untouched.
+
+Primary Qwen → Apple speech/TAI visual response is owner accepted on M2 Pro. False barge-in/audio feedback is OPEN / OWNER-ACCEPTED DEFERMENT; exact RCA remains a candidate, not conclusive. Warm latency/memory and interruption metrics unmeasured. Mini high-volatility stutter remains accepted/open/nonblocking. Google billing entitlement/invoice aggregation remain Unknown; Hard Stop refuses unbounded Live, Advisory approval does not cap an invoice. Stop speaking ends Google Live; targeted remote truncation unsupported. No automatic reconnect/fallback.
+
+# Preserved Gate D checkpoint
+
 # v6.8.4 — GATE D IMPLEMENTED / TARGETED COMPATIBILITY / E–F NEXT / NOT YET QUALIFIED
 
 The existing feature branch continues accepted Gate B and committed C (`e2ccff7747e31cb1e29f243012437e1c319f5727`). [Gate D implementation/protocol/receipts](docs/qualification/v6.8.4/gate-d/README.md) adds isolated Gemini Live Free/Paid profiles within Gemini Accounts, constrained ephemeral-token minting, native Google audio/transcript/interruption events, explicit manual resumption, canonical pricing/admission and honest Unknown billing. No provider-live or paid test occurred. Actual Google credentials/tier entitlement/audio quality remain owner-pending.

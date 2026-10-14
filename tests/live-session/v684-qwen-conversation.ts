@@ -96,7 +96,7 @@ try {
     assert.ok(requests.some(x => x.path.endsWith('/cancel'))); assert.ok(requests.some(x => x.path.endsWith('/stop')));
     assert.equal(c.audio.holder('microphone'), undefined);
   });
-  await provesAsync({ claim: ['v684.a01', 'v684.a06', 'v684.b07'], id: 'v684.conversation.fixture_runtime_is_not_qwen', evidence: 'production-behavior', sourceRef: 'Qwen readiness identity guard; incompatible/fixture runtime refuses before speech capture' }, async () => {
+  await provesAsync({ claim: ['v684.a01', 'v684.a06', 'v684.a07', 'v684.b07'], id: 'v684.conversation.fixture_runtime_is_not_qwen', evidence: 'production-behavior', sourceRef: 'Qwen readiness identity guard; incompatible/fixture runtime refuses before speech capture' }, async () => {
     fixture = true;
     const responder = createQwenResponder({ fetchImpl: localFetch });
     assert.equal((await responder.availability!()).available, false);

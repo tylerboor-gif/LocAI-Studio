@@ -1,6 +1,6 @@
-# v6.8.4 — current 45-claim register at Gate D
+# v6.8.4 — current 45-claim register at E–F engineering freeze
 
-OWNER CORE B ACCEPTED / DETERMINISTIC DEVELOPMENT COMPATIBILITY / E–F CONTINUE / NOT YET QUALIFIED. PASS denotes supported implementation/deterministic evidence or the explicitly cited owner acceptance; it is never an uncached full-grid or provider-live claim. OWNER-PENDING rows name actual hardware/service/quality acceptance. BLOCKED rows are honestly unimplemented next-gate work. Prior Gate B matrix is preserved unchanged.
+OWNER CORE B ACCEPTED / DETERMINISTIC DEVELOPMENT COMPATIBILITY / FINAL TARGETED CHECKS FOLLOW / NOT YET QUALIFIED. PASS denotes supported implementation/deterministic evidence or the explicitly cited owner acceptance; it is never an uncached full-grid or provider-live claim. OWNER-PENDING rows name actual hardware/service/quality acceptance. BLOCKED rows are honestly unimplemented next-gate work. Prior Gate B matrix is preserved unchanged.
 
 | Claim | Requirement | Status | Evidence / remaining acceptance |
 |---|---|---|---|
@@ -38,14 +38,14 @@ OWNER CORE B ACCEPTED / DETERMINISTIC DEVELOPMENT COMPATIBILITY / E–F CONTINUE
 | D10 | Canonical price/financial authority. | **PASS** | Canonical registry/admission/trace/durable budget/settlement reused. Hard Stop refuses unbounded Live; explicit Advisory target is not a ceiling. |
 | D11 | Existing Grok/Apple/Gemini transports preserved. | **PASS** | Shared Grok session contract/wire regressions pass; Apple helper and normal Gemini transport preserved. |
 | D12 | TAI Test Lab-only eligibility. | **PASS** | TAI Test Lab only; no Live profile in ordinary Gemini text menus. |
-| E01 | Proper contextual settings rail. | **BLOCKED** | Not implemented yet at this D checkpoint; E–F continue under owner authorization. |
-| E02 | Truthful mode/intelligence selection. | **BLOCKED** | Not implemented yet at this D checkpoint; E–F continue under owner authorization. |
-| E03 | Durable locally owned transcripts. | **BLOCKED** | Not implemented yet at this D checkpoint; E–F continue under owner authorization. |
-| E04 | Owner-initiated transcript export. | **BLOCKED** | Not implemented yet at this D checkpoint; E–F continue under owner authorization. |
-| E05 | Existing Event Horizon and radial preserved. | **BLOCKED** | Not implemented yet at this D checkpoint; E–F continue under owner authorization. |
-| F01 | Targeted deterministic regressions. | **PARTIAL** | Focused C/D iterations and all affected rechecks pass; E/F stabilization remains. |
-| F02 | Version/typecheck/build. | **PARTIAL** | Clean committed D source 588f692: version/typecheck/build exit 0; original C failures preserved. Final E/F checks follow. |
-| F03 | Clean source and manifest completeness. | **PARTIAL** | D source checkpoint is bounded; final E/F frozen source/complete manifest still pending. |
-| F04 | Checkpoint receipts. | **PARTIAL** | B/C and D development plus exact clean D 5/5 receipts preserved; no full grid. |
-| F05 | Owner smoke handoff. | **PARTIAL** | B owner smoke exists; final Mac/Google Free/Paid/handoff procedures follow E/F. |
-| F06 | Complete unresolved issue register. | **PARTIAL** | Current acceptance/financial/protocol issues recorded; final E/F register follows. |
+| E01 | Proper contextual settings rail. | **PASS** | Actual Test Lab portal into the existing Studio SettingsRail, with no duplicate internal session rail; mounted containment and browser layouts tested. Owner final presentation review pending. |
+| E02 | Truthful mode/intelligence selection. | **PASS** | Explicit Notes/no-model, Qwen text-only, Qwen/Apple, Grok and isolated Gemini profiles; only relevant voice choices show. No selection enables microphone/inference. |
+| E03 | Durable locally owned transcripts. | **PASS** | Existing strict IndexedDB KV holds per-session text/event provenance, atomic retention/deletion and tombstones; reload review never auto-replays; strict failures reported. |
+| E04 | Owner-initiated transcript export. | **PASS** | Owner-initiated local Markdown/JSON exports preserve generated vs heard, incomplete delivery, source/model/tier and actual usage references. Actual browser JSON download verified. |
+| E05 | Existing Event Horizon and radial preserved. | **PASS** | Accepted neural/scene/Event Horizon/radial/image-drop/helper implementation leaves remain byte-identical to baseline; shared canvas/FLIP/lifecycle regressions pass. No volatility-stutter/echo fix. |
+| F01 | Targeted deterministic regressions. | **PARTIAL** | All E development failures diagnosed and rechecked; 5/5 pre-freeze focused files pass. One final clean-source targeted selection follows; no full grid. |
+| F02 | Version/typecheck/build. | **PARTIAL** | D clean version/type/build and E working typecheck pass. Final committed E/F source preflight follows. |
+| F03 | Clean source and manifest completeness. | **PARTIAL** | All 45 claims have permanent declarations; final clean source/fingerprint inventory follows frozen commit. |
+| F04 | Checkpoint receipts. | **PARTIAL** | B/C/D/E and pre-freeze receipts preserved; D full-history artifact verified. Final source artifact/receipts follow. |
+| F05 | Owner smoke handoff. | **PASS** | Bounded owner Mac/local Governor/weather and Google Free/Paid smoke procedure provided; Paid/provider-live calls remain unperformed and require explicit owner authorization. |
+| F06 | Complete unresolved issue register. | **PASS** | Current issue register carries accepted local audio-feedback and mini stutter deferments, unknown hardware/performance/Google usage/entitlement and unsupported targeted cancellation; no hidden unimplemented work. |

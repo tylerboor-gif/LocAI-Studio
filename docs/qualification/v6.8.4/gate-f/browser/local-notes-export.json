@@ -1,0 +1,57 @@
+{
+  "format": "locai-tai-transcript",
+  "version": 1,
+  "exportedAt": 1792018888668,
+  "record": {
+    "version": 1,
+    "retainedAt": 1792018888668,
+    "rawAudioPersisted": false,
+    "session": {
+      "version": 1,
+      "sessionId": "tai-mv8prglt-pwawfc",
+      "mode": "text",
+      "voice": {
+        "adapter": "text",
+        "id": null,
+        "label": null
+      },
+      "state": "idle",
+      "epoch": 0,
+      "startedAt": 1792018863569,
+      "inputFormat": null,
+      "outputFormat": null,
+      "turns": [
+        {
+          "id": "typed-mv8prud9-8brymx",
+          "role": "user",
+          "source": "typed",
+          "recognizedOn": "none",
+          "text": "Browser check: keep this local typed note.",
+          "status": "final",
+          "startedAt": 1792018881405,
+          "updatedAt": 1792018881405,
+          "revisions": 0
+        }
+      ],
+      "activeResponseId": null,
+      "privacy": {
+        "microphone": "not-requested",
+        "egress": "none",
+        "rawAudioPersisted": false
+      },
+      "spend": {
+        "kind": "none",
+        "ratePerMinuteUsd": null,
+        "elapsedMs": 0,
+        "estimateUsd": null,
+        "confidence": "local-zero",
+        "toolsEnabled": [],
+        "toolChargesUsd": null,
+        "source": "No metered provider session",
+        "asOf": null,
+        "capMs": null
+      }
+    }
+  },
+  "interpretation": "Retained text/event snapshot, not proof of a still-live connection or invoice. Generated and reported heard text remain separate. Raw microphone audio and ephemeral credentials/handles are not included."
+}

@@ -137,8 +137,10 @@ claims:
     evidence: [production-behavior]
   - id: v684.f05
     required: true
-    evidence: [production-behavior]
+    evidence: [artifact]
   - id: v684.f06
     required: true
-    evidence: [production-behavior]
+    evidence: [artifact]
 ```
+
+F05/F06 require durable handoff/issue-register artifacts, not fabricated application-behavior evidence. Their required status and owner obligations are unchanged; the declaration uses the appropriate artifact class. All application behavior claims retain their production evidence requirements.

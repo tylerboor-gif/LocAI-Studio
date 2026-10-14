@@ -84,11 +84,7 @@ export function exactPriceRecords(): ExactPriceRecord[] {
   const seen = new Set<string>();
   const add = (r: ExactPriceRecord) => { const k = `${r.provider}:${r.model}:${r.unit}`; if (!seen.has(k)) { seen.add(k); out.push(r); } };
 
-  for (const modality of ['text','audio'] as const) add(P('gemini', GEMINI_LIVE_PRICING.model, modality, modality === 'text' ? 'text-tokens' : 'audio-tokens', {
-    ...GEMINI_LIVE_PRICING.paid[modality], checkedAt: GEMINI_LIVE_PRICING.asOf, authority: 'provider docs', sourceEndpoint: GEMINI_LIVE_PRICING.source,
-    accountScope: 'Paid Live endpoint only', sourceTable: 'data/geminiPricing.ts GEMINI_LIVE_PRICING',
-    note: 'Dedicated TAI Live transport; eligible Free-tier model rates are $0, subject to actual project eligibility. Search/tools disabled. Usage/invoice completeness is separate from published rates.',
-  }));
+
 
   for (const c of EXACT_MODEL_CONTRACTS) add(P(c.provider, c.model, 'text', 'text-tokens', {
     input: c.pricing.input, output: c.pricing.output, cachedInput: c.pricing.cachedInput, cacheWrite: c.pricing.cacheWrite, cacheWrite1h: c.pricing.cacheWrite1h,
@@ -102,6 +98,11 @@ export function exactPriceRecords(): ExactPriceRecord[] {
       tiers: g.periods.map(p => ({ label: p.until ? `through ${p.until}` : p.from ? `from ${p.from}` : 'standard', input: p.rates.input, output: p.rates.output, cachedInput: p.rates.cache })),
       note: r.audioInput !== undefined && r.audioInput !== r.input ? `Audio input $${r.audioInput}/MTok.` : undefined, sourceTable: 'data/geminiPricing.ts' }));
   }
+  for (const modality of ['text','audio'] as const) add(P('gemini', GEMINI_LIVE_PRICING.model, modality, modality === 'text' ? 'text-tokens' : 'audio-tokens', {
+    ...GEMINI_LIVE_PRICING.paid[modality], checkedAt: GEMINI_LIVE_PRICING.asOf, authority: 'provider docs', sourceEndpoint: GEMINI_LIVE_PRICING.source,
+    accountScope: 'Paid Live endpoint only', sourceTable: 'data/geminiPricing.ts GEMINI_LIVE_PRICING',
+    note: 'Dedicated TAI Live transport; eligible Free-tier model rates are $0, subject to actual project eligibility. Search/tools disabled. Usage/invoice completeness is separate from published rates.',
+  }));
   for (const img of GEMINI_IMAGE_PRICING) add(P('gemini', img.model, 'image', 'per-image', { points: Object.entries(img.standard.perImage).map(([label, usd]) => ({ label, usd })), sourceTable: 'data/geminiPricing.ts', note: img.lifecycle === 'deprecated' ? `deprecated — shuts ${img.sunsetAt}` : undefined }));
   for (const o of GEMINI_OMNI_PRICING) add(P('gemini', o.model, 'video', 'video-tokens', { input: o.inputPerM, output: o.videoOutputPerM, sourceTable: 'data/geminiPricing.ts', note: `Video output $${o.videoOutputPerM}/MTok (${o.videoTokensPerSecond720p} tokens per second of 720p ≈ $${(o.videoTokensPerSecond720p * o.videoOutputPerM / 1e6).toFixed(4)}/s); text output $${o.textOutputPerM}/MTok. No official conversion for other resolutions — settled from returned usage tokens.${o.lifecycle === 'shutdown' ? ` Shut down ${o.sunsetAt}.` : ''}` }));
   for (const [model, tier] of Object.entries(VEO_MODEL_TIER)) add(P('gemini', model, 'video', 'per-second', { points: Object.entries(VEO_31_PRICING[tier]).map(([label, usd]) => ({ label, usd })), sourceTable: 'data/geminiPricing.ts' }));

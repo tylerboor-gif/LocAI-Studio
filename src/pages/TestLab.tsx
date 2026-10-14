@@ -1,3 +1,6 @@
+import { createPortal } from "react-dom";
+import { createTaiTranscriptRecorder } from "../utils/tai/transcriptStore";
+import { TaiTranscriptHistory } from "../components/TaiTranscriptHistory";
 import { subscribeGeminiLiveProfiles, geminiLiveProfilesVersion } from "../utils/tai/geminiLiveProfiles";
 import { TaiRetrievalApprovals } from "../components/TaiRetrievalApprovals";
 import {loadTaiBehavior,saveTaiBehavior} from '../utils/tai/behaviorPrefs';
@@ -33,10 +36,11 @@ import type { TaiReadiness, TaiSessionMode } from "../utils/tai/sessionProtocol"
  * the Composer, starting/stopping the TAI Live Session, lifecycle records — and hands TAI only state + callbacks.
  */
 export function TestLab({
-  active = true,
+  active = true, settingsRailEl,
   onNavigate, xaiApiKey, radialContext = { catalogs: {}, connections: [] }, onTaiImageDraft,
 }: {
   active?: boolean;
+  settingsRailEl?:HTMLElement|null;
   radialContext?: RadialContext;
   onTaiImageDraft?: (receipt: RehearsalReceipt, source: RadialSource) => void | Promise<void>;
   onRadialNavigate?: (provider: CloudProviderId, page: string, image: string) => Promise<void>;
@@ -53,10 +57,13 @@ export function TestLab({
     [planCount, setPlanCount] = useState<number | null>(null),
     [notice, setNotice] = useState("");
   /* ── TAI Live Session: one reusable controller per Test Lab mount ── */
+  const [transcriptStatus,setTranscriptStatus]=useState('');
+  const [recorder]=useState(()=>createTaiTranscriptRecorder(setTranscriptStatus));
   const [xaiApiKeyRef] = useState(() => ({ key: undefined as string | undefined }));
   const [evidenceContextRef] = useState(() => ({ current: radialContext }));
   evidenceContextRef.current = radialContext;
-  const [controller] = useState(() => createTaiController({ observe: testLabObserver(), getXaiApiKey: () => xaiApiKeyRef.key, getEvidenceContext: () => evidenceContextRef.current }));
+  const [testLabObserverRef]=useState(()=>testLabObserver());
+  const [controller] = useState(() => createTaiController({ observe: (event,session)=>{testLabObserverRef(event,session);recorder.observe(event,session);}, getXaiApiKey: () => xaiApiKeyRef.key, getEvidenceContext: () => evidenceContextRef.current }));
   xaiApiKeyRef.key = xaiApiKey || undefined;
   const profileVersion = useSyncExternalStore(subscribeGeminiLiveProfiles,geminiLiveProfilesVersion);
   const session = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
@@ -84,7 +91,7 @@ export function TestLab({
 
   /* No idle background listening: leaving Test Lab, archiving TAI or unmounting ends any live session. */
   useEffect(() => { if (!active || !taiMounted) void controller.stop(!active ? "Test Lab closed" : "TAI unavailable"); }, [active, taiMounted, controller]);
-  useEffect(() => () => { void controller.stop("Test Lab unmounted"); }, [controller]);
+  useEffect(() => () => { void controller.stop("Test Lab unmounted").finally(()=>recorder.dispose()); }, [controller,recorder]);
 
   /* Readiness is probed only when the owner picks a transport — nothing touches the network on render, and a probe
      never opens a paid connection or a microphone. */
@@ -112,7 +119,7 @@ export function TestLab({
     return {
       mode, label: TRANSPORT_LABEL[mode], available: transportState[mode]?.available ?? (mode === "text" || mode === "fixture" ? true : null), reason: transportState[mode]?.reason,
       readiness: mode === "text" || mode === "fixture" ? "ready" : transportState[mode]?.readiness,
-      costClass:d?.costClass,profileId:d?.profileId,profileRevision:d?.profileRevision,tier:d?.tier,
+      costClass:d?.costClass,tokenRatesLabel:d?.tokenRatesLabel,profileId:d?.profileId,profileRevision:d?.profileRevision,tier:d?.tier,
       egress: d?.egress ?? "none", billing: d?.billing ?? "Nothing is sent anywhere.", privacy: d?.privacy ?? "Typed text stays in this session.",
       ratePerMinuteUsd: d?.ratePerMinuteUsd ?? null, rateSource: d?.rateSource ?? null, rateAsOf: d?.rateAsOf ?? null,
       bargeIn: a?.capabilities.bargeIn ?? "stop-control-only",
@@ -313,6 +320,7 @@ export function TestLab({
       {taiMounted && (
         <TaiCompanion
           active={active}
+          renderSettings={settingsRailEl && active ? node=>createPortal(node,settingsRailEl) : undefined}
           imageDraft={onTaiImageDraft ? { context: radialContext, onOpenDraft: onTaiImageDraft } : undefined}
           selected={selected === "tai-companion"}
           lifecycle={selected === "tai-companion" ? <>{lifecycleBlock}{legacyPanel}</> : undefined}
@@ -326,13 +334,14 @@ export function TestLab({
           ) : undefined}
           conversation={{
             session, transports, voices, voiceIds, busy: sessionBusy,
+            historyPanel:<TaiTranscriptHistory session={session} saveStatus={transcriptStatus} flush={recorder.flush}/>,
             behaviorEditor: <TaiBehaviorEditor saved={behavior} appliedHash={session.behaviorHash} live={!["idle","stopped","error"].includes(session.state)} onSave={text=>setBehavior(saveTaiBehavior(text))}/>,
             onVoice: chooseVoice, onLoadVoices: loadVoices, onProbe: (mode) => void probe(mode),
             onStart: (mode, consent) => void startSession(mode, consent),
             onStop: () => void controller.stop("stopped by owner"),
             onInterrupt: () => void controller.interrupt("stop-control"),
-            composer: <LabComposer m={composer} quick conversationHint={session.mode === "text" ? "Enter records this for TAI. Start Local Qwen + Apple or Grok voice for conversational replies; rehearsal modes are fixtures." : "Enter sends this to TAI in the current session."} />,
-            tools: <><TaiRetrievalApprovals/><LabComposerHelp m={composer}/></>,
+            composer: <LabComposer m={composer} quick conversationHint={session.mode === "text" ? "Notes mode records text without a model. Select and start Local Qwen text/Apple voice, Grok or Gemini Live for replies." : "Enter sends this to TAI in the current session."} />,
+            approvals:<TaiRetrievalApprovals/>,tools: <LabComposerHelp m={composer}/>,
           }}
         />
       )}

@@ -1,6 +1,11 @@
 import { exactPriceRecords } from '../pricingRegistry';
 export { GEMINI_LIVE_MODEL, geminiLiveSetup } from '../../../scripts/gemini-live-wire.mjs';
 export const GEMINI_LIVE_SOCKET = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained';
+export function geminiLiveRatesLabel():string {
+  const rate=(modality:string,side:'input'|'output')=>exactPriceRecords().find(p=>p.provider==='gemini'&&p.model==='gemini-3.8-live'&&p.accountScope==='Paid Live endpoint only'&&p.modality===modality)?.[side];
+  const display=(v:number|undefined)=>v==null?'Unknown':`$${v.toFixed(2)}`;
+  return `Paid USD per million tokens: text ${display(rate('text','input'))} input / ${display(rate('text','output'))} output; audio ${display(rate('audio','input'))} input / ${display(rate('audio','output'))} output. Eligible Free input/output $0; current entitlement unverified.`;
+}
 export function googleUsageFacts(value:unknown):Record<string,unknown> {
   if(!value||typeof value!=='object'||Array.isArray(value))throw new Error('Invalid Google usage metadata');
   const raw=value as Record<string,unknown>,out:Record<string,unknown>={};

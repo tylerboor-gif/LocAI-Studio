@@ -102,7 +102,7 @@ export class TaiSessionController {
     return {
       emit: (e: TaiAdapterEvent) => {
         if (epoch !== this.session.epoch) return; // stale adapter: discarded before reduction
-        const event = { ...e, epoch } as TaiSessionEvent;
+        const event = { ...e, epoch, ...(e.type==='response.started'&&!e.speechSource ? {speechSource: mode==='qwen-text'?'none':mode==='qwen-local'?'apple-native':mode==='xai-realtime'?'xai-native':mode.startsWith('gemini-live-')?'google-native':undefined} : {}) } as TaiSessionEvent;
         /* Playback ownership follows real playback facts. */
         if (event.type === 'playback.started') {
           try { this.playback = this.audio.acquire('playback', mode, epoch); }
