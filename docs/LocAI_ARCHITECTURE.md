@@ -1,5 +1,11 @@
 > **Architectural scope:** This file tracks **implemented code structure and owning seams**, not product-direction authority. The one maintained [LocAI / TAI Constitution and Owner Decision Register](architecture/LOCAI_PROJECT_STATE_AND_DIRECTION.md) records lasting owner decisions; [Issue #1](https://github.com/tylerboor-gif/LocAI-Studio/issues/1) and linked tickets track actionable work. Historical architecture paragraphs below are not the current release qualification.
 
+## v6.8.4 Gate A–B implemented structure
+
+`createLocalServices` mounts one `createQwenService` inside the existing launcher. It reuses the loopback guard, bounded JSON and path resolver, chooses an OS port, authenticates with a per-spawn worker token and owns one locally loaded MLX-VLM process. `locai-qwen-worker.py` is text-only, offline, non-tool-executing and serialized; real tokenizer budgets and local telemetry precede further qualification. TAI's existing `TaiResponder` injection gains abort/current-session/stream callbacks. `appleSpeechAdapter` queues safe segments through the unchanged native helper and aggregates factual delivery. `sessionController` retains epoch/audio/stop authority, and the existing session reducer retains per-response model and generation receipts. No new renderer, autonomous agent or financial subsystem.
+
+Gate C Governor/tool, D Gemini Live and E durable history/rail are not yet implemented at this B review hold. The current session remains in memory. Hardware and live acceptance remain distinct from deterministic fixtures. Current exact evidence: `qualification/v6.8.4/README.md`.
+
 # LocAI architecture — v6.8.3
 
 ## v6.8.3.3 candidate

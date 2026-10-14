@@ -54,7 +54,8 @@ const isLive = (s: TaiSessionV1) => !['idle', 'stopped', 'error'].includes(s.sta
 function VoicePill({ label, mode, value, voices, onOpen, onPick }: { label: string; mode: TaiSessionMode; value?: string; voices?: Array<{ id: string; label: string; locale?: string; quality?: string }>; onOpen: () => void; onPick: (id: string) => void }) {
   const [open, setOpen] = useState(false);
   const listId = useId();
-  const fallback = mode === 'apple-local' ? 'System default' : 'Eve (default)';
+  const local = mode === 'apple-local' || mode === 'qwen-local';
+  const fallback = local ? 'System default' : 'Eve (default)';
   const current = voices?.find((v) => v.id === value)?.label ?? fallback;
   return (
     <div className="taui-voice" data-taui-voice={mode}>
@@ -65,9 +66,9 @@ function VoicePill({ label, mode, value, voices, onOpen, onPick }: { label: stri
         <div id={listId} role="listbox" aria-label={`${label} voices`} className="taui-voice-list" onKeyDown={(e) => { if (e.key === 'Escape') setOpen(false); }}>
           <button type="button" role="option" aria-selected={!value} onClick={() => { onPick(''); setOpen(false); }}>{fallback}</button>
           {voices === undefined
-            ? <p className="tai-fine" role="status">Asking the {mode === 'apple-local' ? 'Mac' : 'provider list'} for voices…</p>
+            ? <p className="tai-fine" role="status">Asking the {local ? 'Mac' : 'provider list'} for voices…</p>
             : voices.length === 0
-              ? <p className="tai-fine">{mode === 'apple-local' ? 'This Mac reported no other installed voices. Add voices in System Settings › Accessibility › Spoken Content.' : 'No other voices listed.'}</p>
+              ? <p className="tai-fine">{local ? 'This Mac reported no other installed voices. Add voices in System Settings › Accessibility › Spoken Content.' : 'No other voices listed.'}</p>
               : voices.map((v) => <button key={v.id} type="button" role="option" aria-selected={v.id === value} onClick={() => { onPick(v.id); setOpen(false); }}>{v.label}{v.locale ? ` · ${v.locale}` : ''}{v.quality && v.quality !== 'default' ? ` · ${v.quality}` : ''}</button>)}
         </div>
       )}
@@ -162,9 +163,22 @@ export function useTaiConversationParts(p: TaiConversationProps) {
         </p>
       )}
       {s.error && <p role="alert" className="tai-error">{s.error.reason}{s.error.hint ? ` — ${s.error.hint}` : ''}</p>}
+      {s.mode === 'qwen-local' && <p className="tai-fine" data-tai-intelligence>Intelligence: Qwen3.5-4B on this Mac · speech: Apple · tools not connected at Gate B.</p>}
+      {s.mode === 'qwen-local' && (() => {
+        const last = [...s.turns].reverse().find(t => t.role === 'assistant' && t.generationReceipt);
+        const r = last?.role === 'assistant' ? last.generationReceipt : undefined;
+        return r ? <details className="tai-tools" data-tai-local-diagnostics><summary>Local response metrics</summary><div className="tai-tools-body">
+          <p className="tai-fine">{r.modelId} · {r.runtime} {r.runtimeVersion} · context budget {r.contextTokens.toLocaleString()} tokens</p>
+          <p className="tai-fine">First generated token: {r.firstGeneratedTokenMs == null ? 'Unknown' : `${Math.round(r.firstGeneratedTokenMs)} ms`} · first text delivered to the UI: {r.firstUserVisibleTextMs == null ? 'Unknown' : `${Math.round(r.firstUserVisibleTextMs)} ms`}</p>
+          <p className="tai-fine">Completion: {r.completionMs == null ? 'Unknown' : `${Math.round(r.completionMs)} ms`} · output: {r.outputTokens ?? 'Unknown'} tokens · {r.outputTokensPerSecond == null ? 'Unknown speed' : `${r.outputTokensPerSecond.toFixed(1)} tokens/s`}</p>
+          <p className="tai-fine">MLX peak / active allocation: {r.mlxPeakMemoryGb == null ? 'Unknown' : `${r.mlxPeakMemoryGb.toFixed(2)} GB`} / {r.mlxActiveMemoryGb == null ? 'Unknown' : `${r.mlxActiveMemoryGb.toFixed(2)} GB`} · older messages omitted by wire/token budgets: {r.clientDroppedMessages ?? 'Unknown'} / {r.droppedMessages ?? 'Unknown'}{r.finishReason === 'length' ? ' · output reached its token limit' : ''}</p>
+          {last?.role === 'assistant' && last.playbackStartedAt != null && <p className="tai-fine">Response start → native playback-start receipt: {last.playbackStartedAt - last.startedAt} ms</p>}
+          <p className="tai-fine">Measured runtime facts; UI delivery is not first audible playback or screen-paint timing. These are not owner hardware acceptance or an invoice.</p>
+        </div></details> : null;
+      })()}
       <div className="taui-voices">
-        {p.transports.filter((t) => t.mode === 'apple-local' || t.mode === 'xai-realtime').map((t) => (
-          <VoicePill key={t.mode} label={t.mode === 'apple-local' ? 'Local Apple voice' : 'Grok voice'} mode={t.mode} value={p.voiceIds[t.mode]} voices={p.voices[t.mode]}
+        {p.transports.filter((t) => t.mode === 'apple-local' || t.mode === 'qwen-local' || t.mode === 'xai-realtime').map((t) => (
+          <VoicePill key={t.mode} label={t.mode === 'qwen-local' ? 'Qwen speech · Apple' : t.mode === 'apple-local' ? 'Apple fixture speech' : 'Grok voice'} mode={t.mode} value={p.voiceIds[t.mode]} voices={p.voices[t.mode]}
             onOpen={() => p.onLoadVoices(t.mode)} onPick={(id) => p.onVoice(t.mode, id)} />
         ))}
       </div>

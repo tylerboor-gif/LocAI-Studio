@@ -1,3 +1,13 @@
+# v6.8.4 — CANDIDATE / GATE B REVIEW HOLD / OWNER MAC SMOKE PENDING / NOT YET QUALIFIED / NOT OFFICIALLY RELEASED
+
+Gate A–B source is checkpointed on `feat/v6.8.4-tai-local-intelligence-gemini-live`, isolated from exact integrated baseline `29755a1dbb7a0cefc8e83167d46f190d85dd127a`. Qwen3.5-4B uses its already-installed local MLX-VLM 0.7.8 runtime through the owned guarded launcher; TAI injects it into the existing Apple speech path, streams safe segments serially, retains real playback/model/latency provenance and rejects cancelled/stale output. No automatic model install or cloud fallback. Version is **6.8.4**.
+
+[Current evidence index](docs/qualification/v6.8.4/README.md) records the exact frozen source, targeted receipts and individual acceptance status. [Owner Mac smoke](docs/qualification/v6.8.4/gate-b/OWNER_MAC_SMOKE.md) separately checks real Qwen/Metal latency, memory pressure, Apple audio, cancellation and accepted graphics. Cloud fixtures are not hardware proof. Gates C–F remain outstanding at this requested B review hold. No complete qualification, paid provider call, Mac access, stable-branch modification or official release occurred.
+
+Accepted v6.8.3.5 R1.1 visuals and its original 226/226 qualification remain preserved. Mini TAI stutter at elevated volatility remains **OPEN, accepted NONBLOCKING, not fixed**. Governor financial authority, Luna reference, retired Laya history and all provider keys/routing are preserved.
+
+# Historical integrated baseline before v6.8.4 development
+
 # v6.8.3.5 R1.1 — OWNER ACCEPTED / QUALIFIED / INTEGRATED DEVELOPMENT BASELINE / NOT OFFICIALLY RELEASED
 
 Qualified source `6e676298d79c9205ae58414f8877a629c5ef9a4e` (Git tree `020c2a7557809039bdb96320a4a678588187a022`) passed the one complete clean uncached release grid: **226 executed / 226 passed / 0 failed / 0 reused / 0 skipped / 0 unknown / 0 not run**, across all 17 permanent blocking suites. Version check, TypeScript typecheck, production build and both directly corrected tests passed. Runner `tqe-1` / Node `v24.19.0` recorded `dirty: false`; full console and every per-file log are preserved in [the final qualification archive](docs/qualification/v6.8.3.5/r1.1/final-qualification/README.md). Both previous failed attempts remain byte-for-byte preserved there.

@@ -51,6 +51,8 @@ export interface TaiAdapterConnectContext {
   behavior?: import('./behaviorPrefs').TaiBehaviorPrefs;
   /** Aborted when the controller supersedes or stops this adapter. */
   signal: AbortSignal;
+  /** Read-only snapshot of this connection's turns; never another session's state. */
+  getConversation?: () => readonly import('./sessionProtocol').TaiTurnV1[];
 }
 
 export interface TaiVoiceAdapter {

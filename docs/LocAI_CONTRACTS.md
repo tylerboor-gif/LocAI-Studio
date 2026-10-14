@@ -1,3 +1,9 @@
+## v6.8.4 Gate A–B contracts
+
+Qwen conversation uses only the configured local Qwen3.5-4B four-bit directory and MLX-VLM 0.7.8 interpreter. No weight download, arbitrary file enumeration, shell/tool execution, provider credential or automatic cloud fallback. Loopback host/origin/client guards and per-spawn worker authentication remain required. Readiness is actual load plus a token self-check; fixture runtime/native audio cannot be reported as a real local session. Context is bounded to 16,384 prompt-plus-output tokens, concurrency to one request and generation to at most 768 tokens; omissions are explicit and the current turn/system authority is never silently sliced.
+
+Generated/shown text is not heard speech. Streaming queues only safe completed text, rejects thinking/tool markup, stops unsent speech on cancel/error and accepts playback progress/end only from the existing helper. Per-response identity and telemetry are actual source facts, not model authorization, invoices or owner-hardware performance approval. Neural/horizon/radial and canonical Governor/financial authorities remain intact. C/D/E/F are outstanding; candidate NOT YET QUALIFIED / NOT OFFICIALLY RELEASED. Source/evidence: `qualification/v6.8.4/README.md`.
+
 # LocAI v6.8.3.4 — current candidate
 
 **CANDIDATE / BLOCKED · NOT RELEASED.** Use the frozen v6.8.3.4 approved plan, owner-authorized ba2e612 pricing intake packet, current issue #46 corrective authority and direct October 13 vendor captures in `qualification/v6.8.3.4/reissue/`. Newly verified capabilities supersede specific initial unknowns; transport and authorization gaps remain explicitly gated. Unknown capabilities/rates/receipts stay unknown; no paid calls, automatic generation/reconnect, hidden migration or unearned OWNER PASS/RELEASE. One uncached final grid only after freeze; failure means preserve evidence and stop.

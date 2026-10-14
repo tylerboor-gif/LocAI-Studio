@@ -104,7 +104,7 @@ export class TaiSessionController {
         if (event.type === 'session.connected' && accepted) this.startMeter(epoch);
         if (event.type === 'mic.stopped' && event.reason !== 'switch') { this.audio.release(this.mic); this.mic = null; }
         /* Natural barge-in: the owner started speaking while TAI is audible. One place decides it. */
-        if (event.type === 'user.speech-started' && this.adapter?.capabilities.bargeIn === 'natural' && this.session.activeResponseId && this.playback)
+        if (event.type === 'user.speech-started' && this.adapter?.capabilities.bargeIn === 'natural' && this.session.activeResponseId)
           void this.interrupt('user-speech');
       },
     };
@@ -140,8 +140,9 @@ export class TaiSessionController {
       if (this.consent) this.dispatch({ type: 'spend.updated', epoch, at: this.now(), spend: this.spendBasis(0) });
       try {
         if (adapter.capabilities.capture) this.mic = this.audio.acquire('microphone', mode, epoch);
-        await adapter.connect({ sink: this.sinkFor(epoch, mode), voiceId: opts.voiceId ?? null, behavior: opts.behavior, signal: this.abort.signal });
-        if (epoch !== this.session.epoch) return this.session; // superseded while connecting
+        await adapter.connect({ sink: this.sinkFor(epoch, mode), voiceId: opts.voiceId ?? null, behavior: opts.behavior, signal: this.abort.signal,
+          getConversation: () => epoch === this.session.epoch ? this.session.turns : [] });
+        if (epoch !== this.session.epoch || this.abort?.signal.aborted) return this.session; // superseded/cancelled while connecting
         if (adapter.capabilities.capture) await adapter.startCapture();
       } catch (err) {
         if (epoch === this.session.epoch) {
@@ -160,6 +161,7 @@ export class TaiSessionController {
   async say(text: string): Promise<string | null> {
     const trimmed = text.trim();
     if (!trimmed) return null;
+    if (this.session.activeResponseId) await this.interrupt('stop-control');
     const turnId = this.newId('typed');
     if (!this.dispatch({ type: 'user.typed', epoch: this.session.epoch, at: this.now(), turnId, text: trimmed })) return null;
     if (this.adapter && this.adapter.capabilities.responder !== 'none') await this.adapter.sendText(turnId, trimmed);
@@ -178,6 +180,8 @@ export class TaiSessionController {
 
   /** Stop the conversation: capture, playback, transport, meter. Always safe. */
   stop(reason = 'stopped by owner'): Promise<void> {
+    // Abort setup/generation now; serialized cleanup must not wait out a model load.
+    this.abort?.abort();
     const run = () => this.stopNow(reason);
     const task = this.queue.then(run, run);
     this.queue = task.catch(() => undefined);

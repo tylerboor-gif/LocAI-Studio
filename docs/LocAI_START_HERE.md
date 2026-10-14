@@ -1,5 +1,11 @@
 > **CANONICAL PLANNING AND OWNER DECISION REGISTER:** [LocAI / TAI Project State & Constitution](architecture/LOCAI_PROJECT_STATE_AND_DIRECTION.md). This is the single maintained product/architecture direction. [GitHub issues](https://github.com/tylerboor-gif/LocAI-Studio/issues/1) carry actionable backlog/acceptance; [BUILD_STATE](../BUILD_STATE.md) and [RESUME](../RESUME.md) on the actual checked-out branch carry implementation status. **Historical release headings below are preserved snapshots, not current instructions.** Do not create an additional master roadmap for new versions.
 
+# Current: v6.8.4 — GATE B REVIEW HOLD / OWNER MAC SMOKE PENDING / NOT YET QUALIFIED / NOT OFFICIALLY RELEASED
+
+The isolated local-intelligence feature branch starts from exact integrated v6.8.3.5 R1.1 baseline `29755a1dbb7a0cefc8e83167d46f190d85dd127a`. Gate A–B adds managed Qwen3.5-4B MLX-VLM inference and conversational Apple speech through the existing session/visual infrastructure. Read [BUILD_STATE](../BUILD_STATE.md), [RESUME](../RESUME.md), [current receipts and acceptance matrix](qualification/v6.8.4/README.md) and [owner Mac smoke](qualification/v6.8.4/gate-b/OWNER_MAC_SMOKE.md). C–F remain outstanding; stop for owner B review. No full grid or paid call. Mini TAI elevated-volatility stutter stays open/nonblocking.
+
+# Historical integrated v6.8.3.5 R1.1 baseline
+
 # Current: v6.8.3.5 R1.1 — OWNER ACCEPTED / QUALIFIED / INTEGRATED DEVELOPMENT BASELINE / NOT OFFICIALLY RELEASED
 
 Stable branch `v6.8.3.2` is fast-forwarded to integrated source/evidence head `11e40a159e0c8632cb30b9a12b0913b4db79408c`; the final documentation closeout follows separately. Qualified source `6e676298d79c9205ae58414f8877a629c5ef9a4e` passed the complete uncached release grid (**226/226 across 17 suites**). Owner accepted the corrective visuals on 2026-10-14. The mini TAI's elevated-volatility stutter remains open and nonblocking; it is not fixed. Read [BUILD_STATE](../BUILD_STATE.md), [RESUME](../RESUME.md), and the [qualification and integration evidence](qualification/v6.8.3.5/r1.1/final-qualification/README.md). Integrated development baseline only: no tag, issue closure, or official release.

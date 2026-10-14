@@ -1,3 +1,11 @@
+## v6.8.4 Gate A–B map
+
+* Owned local Qwen service: `scripts/locai-qwen-service.mjs`, mounted by `locai-local-services.mjs`; worker `scripts/locai-qwen-worker.py` uses verified MLX-VLM APIs. Test-only runtime fixture: `tests/support/qwen-worker-fixture.py`.
+* Local responder: `src/utils/tai/qwenResponder.ts`; shared seam `responder.ts`; sequential speech `speechSegments.ts` and existing `appleSpeechAdapter.ts` / native helper. Existing `host.ts` binds explicit Qwen mode.
+* Shared epoch/history/audio truth: `sessionProtocol.ts`, `sessionController.ts`, `voiceAdapter.ts`, `voicePrefs.ts`, `testLab/events.ts`; unchanged visual consumer receives Qwen's actual accepted facts through `testLabBridge.ts`.
+* Existing Test Lab controls: `src/components/tai/TaiConversation.tsx`, `TaiBehaviorEditor.tsx`, `src/pages/TestLab.tsx`. Rail/history maturity remains Gate E.
+* Regressions: `tests/live-session/v684-qwen-runtime.ts`, `v684-qwen-conversation.ts`; standard release manifest/claim declarations `src/utils/bench/{suites,planIntent}.ts`. Current/historical release-doc integrity uses the source APP_VERSION while frozen historical hashes stay unchanged.
+
 # LocAI v6.8.3.4 — current candidate
 
 Corrective seams and action matrix: `qualification/v6.8.3.4/reissue/FINAL_REPORT.md`. Gallery/App reuse existing injected-source handlers; Interact stores optional per-response identity in existing messages/exports; Hub resumes existing draft ID; Grok roster and countdown use existing session infrastructure.

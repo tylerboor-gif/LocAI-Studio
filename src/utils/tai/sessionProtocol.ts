@@ -26,13 +26,14 @@
 export const TAI_SESSION_VERSION = 1 as const;
 
 /** v6.8.3.1 (A-03/G-04) — transport readiness, checked against the real launcher/helper, never inferred from a mode. */
-export type TaiReadiness = 'checking' | 'ready' | 'build-required' | 'building' | 'launcher-offline' | 'helper-unavailable' | 'credential-missing' | 'unavailable';
+export type TaiReadiness = 'checking' | 'ready' | 'build-required' | 'runtime-stopped' | 'building' | 'launcher-offline' | 'helper-unavailable' | 'credential-missing' | 'unavailable';
 export const READINESS_COPY: Record<TaiReadiness, string> = {
   checking: 'Checking', ready: 'Ready', 'build-required': 'Builds once on start', building: 'Helper building',
+  'runtime-stopped': 'Loads locally on Start',
   'launcher-offline': 'Launcher offline', 'helper-unavailable': 'Helper unavailable', 'credential-missing': 'Needs xAI key', unavailable: 'Unavailable',
 };
 
-export type TaiSessionMode = 'text' | 'apple-local' | 'xai-realtime' | 'fixture';
+export type TaiSessionMode = 'text' | 'apple-local' | 'qwen-local' | 'xai-realtime' | 'fixture';
 
 export type TaiSessionState =
   | 'idle' | 'requesting-permission' | 'connecting' | 'listening' | 'transcribing'
@@ -41,7 +42,31 @@ export type TaiSessionState =
 /** Where a user turn's text came from. Provenance is never inferred after the fact. */
 export type TaiUtteranceSource = 'typed' | 'apple-transcribed' | 'xai-transcribed' | 'fixture-transcribed';
 /** Where an assistant turn came from. `fixture` is disclosed deterministic dialogue, never intelligence. */
-export type TaiResponderSource = 'xai-realtime' | 'fixture' | 'local-echo';
+export type TaiResponderSource = 'xai-realtime' | 'qwen-local' | 'fixture' | 'local-echo';
+
+/** Local runtime facts, not an owner-hardware performance acceptance or provider invoice. */
+export interface TaiLocalGenerationReceipt {
+  requestId: string;
+  modelId: string;
+  runtime: 'mlx-vlm';
+  runtimeVersion: '0.7.8';
+  configSha256: string;
+  contextTokens: number;
+  promptTokens?: number;
+  outputTokens?: number;
+  droppedMessages?: number;
+  clientDroppedMessages?: number;
+  firstGeneratedTokenMs?: number;
+  firstVisibleTextMs?: number;
+  firstUserVisibleTextMs?: number;
+  promptProcessingMs?: number;
+  completionMs?: number;
+  outputTokensPerSecond?: number;
+  mlxPeakMemoryGb?: number;
+  mlxActiveMemoryGb?: number;
+  cancelLatencyMs?: number;
+  finishReason?: string;
+}
 
 /** Audible delivery of an assistant turn. `heard` is only ever set from a playback receipt. */
 export type TaiDelivery = 'generated' | 'queued' | 'playing' | 'heard' | 'interrupted' | 'cancelled' | 'text-only';
@@ -69,6 +94,8 @@ export interface TaiAssistantTurnV1 {
   role: 'assistant';
   responseId: string;
   source: TaiResponderSource;
+  model?: { requested: string; resolved: string | null };
+  generationReceipt?: TaiLocalGenerationReceipt;
   /** Everything the responder produced, whether or not it was played. */
   generatedText: string;
   /** Only what a playback receipt says was audibly delivered (or shown, for text-only). */
@@ -79,6 +106,7 @@ export interface TaiAssistantTurnV1 {
   updatedAt: number;
   cancelledRemotely?: boolean;
   heardBasis?: TaiHeardBasis;
+  playbackStartedAt?: number;
   /** Interruption request → audible stop, as measured by the playing adapter. */
   stopLatencyMs?: number;
 }
@@ -160,7 +188,8 @@ export type TaiSessionEvent =
   | { type: 'user.partial'; epoch: number; at: number; turnId: string; text: string; source: TaiUtteranceSource; cumulative: true }
   | { type: 'user.final'; epoch: number; at: number; turnId: string; text: string; source: TaiUtteranceSource }
   | { type: 'user.typed'; epoch: number; at: number; turnId: string; text: string }
-  | { type: 'response.started'; epoch: number; at: number; responseId: string; source: TaiResponderSource }
+  | { type: 'response.started'; epoch: number; at: number; responseId: string; source: TaiResponderSource; model?: { requested: string; resolved: string | null } }
+  | { type: 'response.local-receipt'; epoch: number; at: number; responseId: string; receipt: TaiLocalGenerationReceipt }
   | { type: 'response.generated'; epoch: number; at: number; responseId: string; text: string; cumulative: boolean }
   | { type: 'response.completed'; epoch: number; at: number; responseId: string; audible: boolean }
   | { type: 'playback.started'; epoch: number; at: number; responseId: string }
@@ -263,8 +292,13 @@ export function reduceTaiSession(s: TaiSessionV1, e: TaiSessionEvent): TaiSessio
     }
     case 'response.started': {
       if (assistant(s, e.responseId)) return s;
-      const turn: TaiAssistantTurnV1 = { id: `a-${e.responseId}`, role: 'assistant', responseId: e.responseId, source: e.source, generatedText: '', heardText: '', heardMs: 0, delivery: 'generated', startedAt: e.at, updatedAt: e.at };
+      const turn: TaiAssistantTurnV1 = { id: `a-${e.responseId}`, role: 'assistant', responseId: e.responseId, source: e.source, model: e.model, generatedText: '', heardText: '', heardMs: 0, delivery: 'generated', startedAt: e.at, updatedAt: e.at };
       return { ...s, state: 'responding', activeResponseId: e.responseId, turns: bounded([...s.turns, turn]) };
+    }
+    case 'response.local-receipt': {
+      const a = assistant(s, e.responseId);
+      if (!a || a.source !== 'qwen-local') return s;
+      return { ...s, turns: upsertAssistant(s, e.responseId, t => ({ ...t, generationReceipt: e.receipt, updatedAt: e.at })) };
     }
     case 'response.generated': {
       const a = assistant(s, e.responseId);
@@ -282,7 +316,7 @@ export function reduceTaiSession(s: TaiSessionV1, e: TaiSessionEvent): TaiSessio
     case 'playback.started': {
       const a = assistant(s, e.responseId);
       if (!a || e.responseId !== s.activeResponseId || a.delivery === 'cancelled' || a.delivery === 'interrupted') return s;
-      return { ...s, state: 'speaking', playbackResponseId: e.responseId, turns: upsertAssistant(s, e.responseId, t => ({ ...t, delivery: 'playing', updatedAt: e.at })) };
+      return { ...s, state: 'speaking', playbackResponseId: e.responseId, turns: upsertAssistant(s, e.responseId, t => ({ ...t, delivery: 'playing', playbackStartedAt: t.playbackStartedAt ?? e.at, updatedAt: e.at })) };
     }
     case 'playback.progress': {
       const a = assistant(s, e.responseId);
@@ -352,5 +386,5 @@ export function transcriptLines(s: TaiSessionV1): Array<{ id: string; who: 'You'
   return s.turns.map(t => t.role === 'user'
     ? { id: t.id, who: 'You' as const, text: t.text, note: `${t.source === 'typed' ? 'typed' : t.recognizedOn === 'on-device' ? 'heard on this Mac' : 'transcribed by xAI'}${t.status === 'partial' ? s.state === 'stopped' || s.state === 'error' ? ' · partial recognition, not confirmed' : ' · listening…' : ''}` }
     : { id: t.id, who: 'TAI' as const, text: t.delivery === 'interrupted' || t.delivery === 'cancelled' ? t.heardText : t.heardText || t.generatedText,
-        note: `${t.delivery === 'interrupted' ? `interrupted · ${t.heardText ? 'only the reported-heard part is shown' : 'nothing reported heard'}` : t.delivery === 'cancelled' ? 'cancelled before playback' : t.delivery === 'playing' ? 'speaking…' : t.delivery === 'heard' ? 'spoken' : t.delivery === 'text-only' ? 'shown' : 'generated, not yet played'}${t.source === 'fixture' ? ' · fixture dialogue' : ''}${t.heardBasis && t.heardBasis !== 'text-shown' ? ` · ${HEARD_BASIS_LABEL[t.heardBasis]}` : ''}` });
+        note: `${t.delivery === 'interrupted' ? `interrupted · ${t.heardText ? 'only the reported-heard part is shown' : 'nothing reported heard'}` : t.delivery === 'cancelled' ? 'cancelled before playback' : t.delivery === 'playing' ? 'speaking…' : t.delivery === 'heard' ? 'spoken' : t.delivery === 'text-only' ? 'shown' : 'generated, not yet played'}${t.source === 'fixture' ? ' · fixture dialogue' : t.source === 'qwen-local' ? ' · Qwen3.5-4B on this Mac · Apple speech' : ''}${t.heardBasis && t.heardBasis !== 'text-shown' ? ` · ${HEARD_BASIS_LABEL[t.heardBasis]}` : ''}` });
 }

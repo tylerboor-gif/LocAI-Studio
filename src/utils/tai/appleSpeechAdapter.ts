@@ -8,9 +8,10 @@
  * by default) — never from Laya and never from a paid service unless the owner explicitly selects one.
  * A failure here never falls back to Grok.
  */
-import type { TaiAudioFormat } from './sessionProtocol';
+import type { TaiAudioFormat, TaiSessionMode } from './sessionProtocol';
 import type { TaiAdapterConnectContext, TaiVoice, TaiVoiceAdapter } from './voiceAdapter';
 import { createFixtureResponder, type TaiResponder } from './responder';
+import { SpeechSegments } from './speechSegments';
 
 export interface HelperEvent { type: string; [k: string]: unknown }
 export interface SpeechBridge {
@@ -49,17 +50,28 @@ export function launcherSpeechBridge(fetchImpl: typeof fetch = (...a) => fetch(.
 const READY_TIMEOUT_MS = 8000;
 const BUILD_TIMEOUT_MS = 240_000;
 
-export function createAppleSpeechAdapter(opts: { bridge?: SpeechBridge; responder?: TaiResponder; locale?: string; maxCaptureSeconds?: number; now?: () => number; buildPollMs?: number } = {}): TaiVoiceAdapter & { readonly helperRuntime: string | null } {
+export function createAppleSpeechAdapter(opts: { bridge?: SpeechBridge; responder?: TaiResponder; mode?: Extract<TaiSessionMode, 'apple-local' | 'qwen-local'>; allowFixtureSpeech?: boolean; locale?: string; maxCaptureSeconds?: number; now?: () => number; buildPollMs?: number; speechTimeoutMs?: number } = {}): TaiVoiceAdapter & { readonly helperRuntime: string | null } {
   const bridge = opts.bridge ?? launcherSpeechBridge();
   const responder = opts.responder ?? createFixtureResponder();
   const now = opts.now ?? (() => Date.now());
   const buildPollMs = opts.buildPollMs ?? 1500;
   let ctx: TaiAdapterConnectContext | null = null, stream: AbortController | null = null, voiceId: string | null = null;
   let replies = 0, activeUtterance: string | null = null, runtime: string | null = null;
+  type Reply = { id: string; abort: AbortController; context: TaiAdapterConnectContext; heard: string; heardMs: number; started: boolean; sequence: number; error?: unknown };
+  let reply: Reply | null = null;
+  const speech = new Map<string, { reply: Reply; finish: (event: HelperEvent) => void; cancel: () => void }>();
+  const finals = new Set<string>();
+  const cancelledWaiters = new Set<() => void>();
   const waiters = new Map<string, Array<(e: HelperEvent) => void>>();
   const waitFor = (type: string, ms: number) => new Promise<HelperEvent>((resolve, reject) => {
-    const t = setTimeout(() => reject(new Error(`Speech helper did not answer (${type}) within ${ms / 1000} s`)), ms);
-    waiters.set(type, [...(waiters.get(type) ?? []), (e) => { clearTimeout(t); resolve(e); }]);
+    const signal = ctx?.signal;
+    const cleanup = () => { clearTimeout(t); signal?.removeEventListener('abort', cancel); cancelledWaiters.delete(cancel); waiters.set(type, (waiters.get(type) ?? []).filter(x => x !== receive)); };
+    const cancel = () => { cleanup(); reject(new DOMException('Speech setup cancelled', 'AbortError')); };
+    const receive = (e: HelperEvent) => { cleanup(); resolve(e); };
+    const t = setTimeout(() => { cleanup(); reject(new Error(`Speech helper did not answer (${type}) within ${ms / 1000} s`)); }, ms);
+    cancelledWaiters.add(cancel); signal?.addEventListener('abort', cancel, { once: true });
+    waiters.set(type, [...(waiters.get(type) ?? []), receive]);
+    if (signal?.aborted) cancel();
   });
   const emit: TaiAdapterConnectContext['sink']['emit'] = (e) => { if (ctx && !ctx.signal.aborted) ctx.sink.emit(e); };
   const command = async (body: Record<string, unknown>) => {
@@ -67,14 +79,81 @@ export function createAppleSpeechAdapter(opts: { bridge?: SpeechBridge; responde
     if (!r.ok) throw new Error(String(r.body.error ?? `Speech helper refused ${String(body.cmd)} (HTTP ${r.status})`));
   };
 
-  async function speakReply(userText: string) {
-    const text = await responder.respond(userText, { turnIndex: ++replies });
-    const responseId = `apple-r${replies}`;
-    emit({ type: 'response.started', at: now(), responseId, source: responder.source });
-    emit({ type: 'response.generated', at: now(), responseId, text, cumulative: true });
-    emit({ type: 'response.completed', at: now(), responseId, audible: true });
-    activeUtterance = responseId;
-    await command({ cmd: 'speak', utteranceId: responseId, text, ...(voiceId ? { voiceId } : {}) });
+  const current = (j: Reply) => reply === j && ctx === j.context && !j.abort.signal.aborted && !j.context.signal.aborted;
+  async function speakSegment(j: Reply, text: string) {
+    if (!current(j)) return;
+    const utteranceId = `${j.id}-s${++j.sequence}`;
+    activeUtterance = utteranceId;
+    await new Promise<void>((resolve, reject) => {
+      // Keep the mapping briefly after abort so a genuine native cancellation receipt is retained.
+      const aborted = () => reject(new DOMException('Speech cancelled', 'AbortError'));
+      const timer = setTimeout(() => { cleanup(); reject(new Error('Native speech did not finish within its deadline.')); }, opts.speechTimeoutMs ?? 90_000);
+      const cleanup = () => { clearTimeout(timer); j.abort.signal.removeEventListener('abort', aborted); speech.delete(utteranceId); };
+      const finish = (e: HelperEvent) => {
+        cleanup();
+        if (ctx === j.context) {
+          j.heard += String(e.heardText ?? ''); j.heardMs += Number(e.heardMs ?? 0);
+          if (e.completed === true && current(j)) emit({ type: 'playback.progress', at: now(), responseId: j.id, heardText: j.heard, heardMs: j.heardMs, basis: 'synthesizer-reported-range' });
+          else if (j.started) emit({ type: 'playback.ended', at: now(), responseId: j.id, heardText: j.heard, heardMs: j.heardMs, completed: false, basis: 'synthesizer-reported-range', ...(typeof e.stopLatencyMs === 'number' ? { stopLatencyMs: e.stopLatencyMs } : {}) });
+        }
+        if (e.completed === true) resolve(); else reject(new DOMException('Speech interrupted', 'AbortError'));
+      };
+      speech.set(utteranceId, { reply: j, finish, cancel: () => { cleanup(); reject(new DOMException('Speech disposed', 'AbortError')); } });
+      j.abort.signal.addEventListener('abort', aborted, { once: true });
+      void command({ cmd: 'speak', utteranceId, text, ...(voiceId ? { voiceId } : {}) }).catch(err => { cleanup(); reject(err); });
+    });
+  }
+
+  async function speakReply(userText: string, turnId: string) {
+    if (!ctx || ctx.signal.aborted) return;
+    if (reply) await interruptReply(reply.id);
+    const c = ctx, turnIndex = ++replies;
+    const j: Reply = { id: `apple-r${turnIndex}`, abort: new AbortController(), context: c, heard: '', heardMs: 0, started: false, sequence: 0 };
+    reply = j;
+    const abort = () => j.abort.abort(); c.signal.addEventListener('abort', abort, { once: true });
+    emit({ type: 'response.started', at: now(), responseId: j.id, source: responder.source, model: responder.model });
+    const buffer = new SpeechSegments();
+    let queued: Promise<void> = Promise.resolve();
+    const enqueue = (segments: string[]) => {
+      for (const segment of segments) queued = queued.then(() => speakSegment(j, segment)).catch(err => { j.error ??= err; j.abort.abort(); });
+    };
+    try {
+      const text = await responder.respond(userText, { turnIndex, signal: j.abort.signal, currentTurnId: turnId, history: c.getConversation?.(), behaviorText: c.behavior?.text,
+        ...(responder.streaming ? { onText: (delta: string) => { if (!current(j)) return; emit({ type: 'response.generated', at: now(), responseId: j.id, text: delta, cumulative: false }); enqueue(buffer.push(delta)); } } : {}),
+        onReceipt: receipt => { if (current(j)) emit({ type: 'response.local-receipt', at: now(), responseId: j.id, receipt }); },
+      });
+      if (!current(j)) return;
+      if (!responder.streaming) {
+        emit({ type: 'response.generated', at: now(), responseId: j.id, text, cumulative: true });
+        emit({ type: 'response.completed', at: now(), responseId: j.id, audible: true });
+        activeUtterance = j.id;
+        await command({ cmd: 'speak', utteranceId: j.id, text, ...(voiceId ? { voiceId } : {}) });
+        return;
+      }
+      enqueue(buffer.finish());
+      emit({ type: 'response.completed', at: now(), responseId: j.id, audible: true });
+      await queued;
+      if (j.error) throw j.error;
+      if (current(j) && j.started) emit({ type: 'playback.ended', at: now(), responseId: j.id, heardText: j.heard, heardMs: j.heardMs, completed: true, basis: 'synthesizer-reported-range' });
+    } catch (err) {
+      const failure = j.error ?? err;
+      const cancelled = j.abort.signal.aborted && !j.error || (failure as Error)?.name === 'AbortError';
+      j.abort.abort();
+      if (ctx === c && !c.signal.aborted && reply === j) {
+        await command({ cmd: 'interrupt', cause: 'error' }).catch(() => undefined);
+        if (!cancelled) {
+          await command({ cmd: 'stop' }).catch(() => undefined);
+          emit({ type: 'error', at: now(), reason: String((failure as Error)?.message ?? failure), retryable: true });
+        } else emit({ type: 'response.cancelled', at: now(), responseId: j.id, remote: false });
+      }
+    } finally { c.signal.removeEventListener('abort', abort); }
+  }
+
+  async function interruptReply(responseId: string | null) {
+    const j = reply; j?.abort.abort();
+    const id = responseId ?? j?.id ?? activeUtterance;
+    await command({ cmd: 'interrupt', cause: 'stop-control' }).catch(() => undefined);
+    if (id) emit({ type: 'response.cancelled', at: now(), responseId: id, remote: false });
   }
 
   function onHelper(e: HelperEvent) {
@@ -90,17 +169,33 @@ export function createAppleSpeechAdapter(opts: { bridge?: SpeechBridge; responde
       case 'bargeIn': emit({ type: 'user.speech-started', at }); break; // the controller decides interruption
       case 'partial': emit({ type: 'user.partial', at, turnId: String(e.turnId), text: String(e.text), source: 'apple-transcribed', cumulative: true }); break;
       case 'final':
+        if (finals.has(String(e.turnId))) break;
+        finals.add(String(e.turnId)); if (finals.size > 200) finals.delete(finals.values().next().value!);
         emit({ type: 'user.final', at, turnId: String(e.turnId), text: String(e.text), source: 'apple-transcribed' });
-        void speakReply(String(e.text)).catch((err) => emit({ type: 'error', at: now(), reason: String(err?.message ?? err), retryable: true }));
+        void speakReply(String(e.text), String(e.turnId));
         break;
-      case 'ttsStarted': emit({ type: 'playback.started', at, responseId: String(e.utteranceId) }); break;
-      case 'ttsProgress': emit({ type: 'playback.progress', at, responseId: String(e.utteranceId), heardText: String(e.heardText ?? ''), heardMs: Number(e.heardMs ?? 0), basis: 'synthesizer-reported-range' }); break;
-      case 'ttsEnded':
+      case 'ttsStarted': {
+        const segment = speech.get(String(e.utteranceId));
+        if (segment && current(segment.reply) && !segment.reply.started) { segment.reply.started = true; emit({ type: 'playback.started', at, responseId: segment.reply.id }); }
+        else if (!segment && reply && reply.id === e.utteranceId && current(reply)) emit({ type: 'playback.started', at, responseId: String(e.utteranceId) });
+        break;
+      }
+      case 'ttsProgress': {
+        const segment = speech.get(String(e.utteranceId));
+        if (segment && ctx === segment.reply.context) emit({ type: 'playback.progress', at, responseId: segment.reply.id, heardText: segment.reply.heard + String(e.heardText ?? ''), heardMs: segment.reply.heardMs + Number(e.heardMs ?? 0), basis: 'synthesizer-reported-range' });
+        else if (!segment && reply?.id === e.utteranceId) emit({ type: 'playback.progress', at, responseId: String(e.utteranceId), heardText: String(e.heardText ?? ''), heardMs: Number(e.heardMs ?? 0), basis: 'synthesizer-reported-range' });
+        break;
+      }
+      case 'ttsEnded': {
         if (activeUtterance === e.utteranceId) activeUtterance = null;
-        emit({ type: 'playback.ended', at, responseId: String(e.utteranceId), heardText: String(e.heardText ?? ''), heardMs: Number(e.heardMs ?? 0), completed: e.completed === true, basis: 'synthesizer-reported-range', ...(typeof e.stopLatencyMs === 'number' ? { stopLatencyMs: e.stopLatencyMs } : {}) });
+        const segment = speech.get(String(e.utteranceId));
+        if (segment) segment.finish(e);
+        else if (reply?.id === e.utteranceId) emit({ type: 'playback.ended', at, responseId: String(e.utteranceId), heardText: String(e.heardText ?? ''), heardMs: Number(e.heardMs ?? 0), completed: e.completed === true, basis: 'synthesizer-reported-range', ...(typeof e.stopLatencyMs === 'number' ? { stopLatencyMs: e.stopLatencyMs } : {}) });
+        if (!segment && reply?.id === e.utteranceId) reply = null;
         break;
+      }
       case 'deviceChanged': break; // followed by micStopped(device-lost)
-      case 'error': emit({ type: 'error', at, reason: `Speech helper: ${String(e.message ?? e.code)}`, retryable: e.code !== 'transcriber-unavailable' && e.code !== 'locale-not-installed' }); break;
+      case 'error': reply?.abort.abort(); emit({ type: 'error', at, reason: `Speech helper: ${String(e.message ?? e.code)}`, retryable: e.code !== 'transcriber-unavailable' && e.code !== 'locale-not-installed' }); break;
       case 'helperExited': emit({ type: 'error', at, reason: 'The speech helper exited', retryable: true, hint: 'Typed conversation still works.' }); break;
       default: break; // echoSuppressed, interruptAck, voices: informational
     }
@@ -111,6 +206,7 @@ export function createAppleSpeechAdapter(opts: { bridge?: SpeechBridge; responde
     let launched = await bridge.post('/tai/speech/launch');
     /* First run after install or a source change: the launcher builds and caches the helper once (~1 min). */
     for (let waited = 0; launched.ok && launched.body.building === true; waited += 1500) {
+      if (ctx?.signal.aborted) throw new DOMException('Speech setup cancelled', 'AbortError');
       if (waited > BUILD_TIMEOUT_MS) throw new Error('Building the speech helper took longer than 4 minutes.');
       await new Promise((r) => setTimeout(r, buildPollMs));
       const st = await bridge.get('/tai/speech/status');
@@ -123,14 +219,13 @@ export function createAppleSpeechAdapter(opts: { bridge?: SpeechBridge; responde
     const s = stream;
     void bridge.events(onHelper, s.signal).catch((err) => { if (!s.signal.aborted) emit({ type: 'error', at: now(), reason: `Speech events lost: ${String(err?.message ?? err)}`, retryable: true }); });
     const ready = waitFor('ready', READY_TIMEOUT_MS);
-    await command({ cmd: 'hello' });
-    const r = await ready;
+    const [r] = await Promise.all([ready, command({ cmd: 'hello' })]);
     if (r.transcriberAvailable !== true) throw new Error('SpeechTranscriber is not available on this Mac');
   }
 
   return {
-    mode: 'apple-local',
-    label: 'Local Apple voice (on this Mac)',
+    mode: opts.mode ?? 'apple-local',
+    label: responder.source === 'qwen-local' ? 'Local Qwen intelligence + Apple voice' : 'Local Apple voice (fixture responder)',
     capabilities: { capture: true, playback: true, responder: responder.source, remoteCancel: false, serverTruncate: 'unsupported', voiceSelection: true, onDevice: true, bargeIn: 'natural' },
     disclosure: {
       egress: 'none', billing: 'No provider request. $0.',
@@ -139,13 +234,14 @@ export function createAppleSpeechAdapter(opts: { bridge?: SpeechBridge; responde
     },
     get helperRuntime() { return runtime; },
     async availability() {
+      if (responder.availability) { const local = await responder.availability(); if (!local.available) return local; }
       /* v6.8.3.1 A-03 — readiness from the real launcher + helper; a network failure is never "unsupported". */
       const r = await bridge.get('/tai/speech/status').catch(() => null);
       if (!r || r.status === 502 || r.status === 503 || r.status === 504 || r.status === 0)
         return { available: false, state: 'launcher-offline' as const, reason: 'The LocAI launcher is not reachable. Restart LocAI (npm run dev); nothing else was changed.' };
       if (!r.ok) return { available: false, state: 'unavailable' as const, reason: String(r.body.error ?? `Speech status HTTP ${r.status}`) };
       const b = r.body;
-      if (b.state === 'running' || b.built) return { available: true, state: 'ready' as const };
+      if (b.state === 'running' || b.built) return responder.availability ? responder.availability() : { available: true, state: 'ready' as const };
       if (b.building) return { available: true, state: 'building' as const, reason: 'Building the speech helper once (about a minute).' };
       if (String(b.buildHint ?? '').includes('only on macOS')) return { available: false, state: 'unavailable' as const, reason: String(b.buildHint) };
       if (b.freshness === 'missing' || b.freshness === 'stale' || b.freshness === 'unstamped') return { available: true, state: 'build-required' as const, reason: String(b.buildHint ?? 'Starting builds the helper once.') };
@@ -154,28 +250,30 @@ export function createAppleSpeechAdapter(opts: { bridge?: SpeechBridge; responde
     async voices() {
       await ensureHelper();
       const got = waitFor('voices', READY_TIMEOUT_MS);
-      await command({ cmd: 'voices' });
-      return ((await got).voices as TaiVoice[]) ?? [];
+      const [received] = await Promise.all([got, command({ cmd: 'voices' })]);
+      return (received.voices as TaiVoice[]) ?? [];
     },
     async connect(c) {
-      ctx = c; voiceId = c.voiceId;
+      ctx = c; voiceId = c.voiceId; finals.clear();
+      await responder.prepare?.(c.signal);
+      if (c.signal.aborted) throw new DOMException('Local session setup cancelled', 'AbortError');
       await ensureHelper();
+      if (opts.mode === 'qwen-local' && runtime !== 'apple-speech' && !opts.allowFixtureSpeech)
+        throw new Error('Local Qwen requires the native Apple speech helper. Simulated audio cannot be presented as a genuine local session.');
       const fmt: TaiAudioFormat = { channels: 1, sampleRateHz: 16000, encoding: 'system' };
-      emit({ type: 'session.connected', at: now(), inputFormat: fmt, outputFormat: { channels: 1, sampleRateHz: 0, encoding: 'system' } });
+      emit({ type: 'session.connected', at: now(), inputFormat: fmt, outputFormat: { channels: 1, sampleRateHz: 0, encoding: 'system' }, model: responder.model });
     },
-    async startCapture() { await command({ cmd: 'start', locale: opts.locale ?? 'en-US', maxSeconds: opts.maxCaptureSeconds ?? 300 }); },
+    async startCapture() { if (ctx?.signal.aborted) return; await command({ cmd: 'start', locale: opts.locale ?? 'en-US', maxSeconds: opts.maxCaptureSeconds ?? 300 }); },
     async stopCapture() { await command({ cmd: 'stop' }); },
-    async sendText(_turnId, text) { await speakReply(text); },
-    async interrupt(responseId) {
-      const id = responseId ?? activeUtterance;
-      await command({ cmd: 'interrupt', cause: 'stop-control' }).catch(() => undefined);
-      if (id) emit({ type: 'response.cancelled', at: now(), responseId: id, remote: false });
-    },
+    async sendText(turnId, text) { await speakReply(text, turnId); },
+    interrupt: interruptReply,
     async stop() {
+      reply?.abort.abort();
       await command({ cmd: 'stop' }).catch(() => undefined);
       await bridge.post('/tai/speech/stop').catch(() => undefined);
       stream?.abort(); stream = null;
+      await responder.close?.();
     },
-    dispose() { stream?.abort(); stream = null; ctx = null; waiters.clear(); },
+    dispose() { reply?.abort.abort(); stream?.abort(); stream = null; ctx = null; for (const pending of speech.values()) pending.cancel(); for (const cancel of cancelledWaiters) cancel(); waiters.clear(); },
   };
 }

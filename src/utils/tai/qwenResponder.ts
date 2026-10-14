@@ -1,0 +1,147 @@
+import type { TaiResponder, TaiResponderContext } from './responder';
+import { DEFAULT_TAI_BEHAVIOR, TAI_REQUIRED_BOUNDARIES, behaviorSnapshot } from './behaviorContract';
+import type { TaiLocalGenerationReceipt, TaiTurnV1 } from './sessionProtocol';
+
+export const QWEN_LOCAL_MODEL = 'mlx-community/Qwen3.5-4B-MLX-4bit';
+type Message = { role: 'system' | 'user' | 'assistant'; content: string };
+type Identity = { id: string; runtime: string; runtimeVersion: string; configSha256: string; fixture: boolean; contextTokens: number };
+const HEADERS = { 'X-LocAI-Client': 'locai-app', 'Content-Type': 'application/json' };
+const abortError = () => new DOMException('Local response cancelled', 'AbortError');
+function verifiedIdentity(value: unknown): value is Identity {
+  if (!value || typeof value !== 'object') return false;
+  const i = value as Partial<Identity>;
+  return i.id === QWEN_LOCAL_MODEL && i.runtime === 'mlx-vlm' && i.runtimeVersion === '0.7.8' && i.fixture === false
+    && typeof i.configSha256 === 'string' && /^[a-f0-9]{64}$/.test(i.configSha256) && i.contextTokens === 16384;
+}
+
+function historyMessages(turns: readonly TaiTurnV1[], currentTurnId?: string): Message[] {
+  const messages: Message[] = [];
+  for (const t of turns) {
+    if (t.id === currentTurnId) continue;
+    if (t.role === 'user' && t.status === 'final') messages.push({ role: 'user', content: t.text });
+    if (t.role === 'assistant' && t.generatedText) messages.push({ role: 'assistant', content:
+      t.delivery === 'cancelled' || t.delivery === 'interrupted'
+        ? `[Previous response interrupted. Reported spoken text: ${t.heardText || '(none)'}. Generated text that may only have been shown: ${t.generatedText}]`
+        : t.generatedText });
+  }
+  return messages;
+}
+
+export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: number; readyTimeoutMs?: number; now?: () => number } = {}): TaiResponder {
+  const fetchImpl = opts.fetchImpl ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
+  const now = opts.now ?? (() => Date.now());
+  let identity: Identity | null = null, prepared = false;
+  const call = (path: string, body?: unknown, signal?: AbortSignal) => fetchImpl(`/launcher/tai/local/${path}`, {
+    headers: HEADERS, method: body === undefined ? 'GET' : 'POST', ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal,
+  });
+  const status = async (signal?: AbortSignal) => {
+    const r = await call('status', undefined, signal);
+    if (!r.ok) throw new Error(`Local runtime status unavailable (HTTP ${r.status}).`);
+    return r.json();
+  };
+  return {
+    source: 'qwen-local', label: 'Qwen3.5-4B · MLX-VLM on this Mac', streaming: true,
+    get model() { return { requested: QWEN_LOCAL_MODEL, resolved: identity?.id ?? null }; },
+    async availability() {
+      try {
+        const s = await status();
+        if (!s.configured?.pythonExists || !s.configured?.modelExists) return { available: false, state: 'unavailable', reason: 'Qwen runtime/model is not installed at the configured local paths. Nothing was downloaded.' };
+        if (s.state === 'failed') return { available: false, state: 'unavailable', reason: s.lastError?.message ?? 'Local model failed its readiness check.' };
+        if (s.state === 'ready' && !verifiedIdentity(s.health?.identity)) return { available: false, state: 'unavailable', reason: 'Ready worker identity is incompatible or a fixture; it is not qualified Qwen readiness.' };
+        return { available: true, state: s.state === 'ready' ? 'ready' : 'runtime-stopped', reason: s.state === 'ready' ? undefined : 'Start loads and probes Qwen locally. No provider call.' };
+      } catch { return { available: false, state: 'launcher-offline', reason: 'The LocAI launcher is not reachable. Start LocAI; nothing falls back to a provider.' }; }
+    },
+    async prepare(signal) {
+      const r = await call('launch', {}, signal);
+      if (!r.ok) { const body = await r.json().catch(() => ({})); throw new Error(body.error ?? `Local launch refused (HTTP ${r.status}).`); }
+      prepared = true;
+      const end = now() + (opts.readyTimeoutMs ?? 120_000);
+      while (!signal.aborted && now() < end) {
+        const s = await status(signal);
+        if (s.state === 'failed') throw new Error(s.lastError?.message ?? 'The local runtime could not become ready.');
+        if (s.state === 'ready') {
+          const i = s.health?.identity as Identity | undefined;
+          if (!verifiedIdentity(i))
+            throw new Error('The local runtime identity is incompatible or a fixture. It cannot be presented as Qwen inference.');
+          identity = i; return;
+        }
+        await new Promise<void>((resolve, reject) => {
+          const abort = () => { clearTimeout(timer); signal.removeEventListener('abort', abort); reject(abortError()); };
+          const timer = setTimeout(() => { signal.removeEventListener('abort', abort); resolve(); }, opts.pollMs ?? 200);
+          signal.addEventListener('abort', abort, { once: true }); if (signal.aborted) abort();
+        });
+      }
+      if (signal.aborted) throw abortError();
+      throw new Error('Qwen readiness timed out; no cloud fallback occurred.');
+    },
+    async close() {
+      identity = null;
+      if (!prepared) return;
+      prepared = false; await call('stop', {}).catch(() => undefined);
+    },
+    async respond(userText: string, context: TaiResponderContext) {
+      if (!identity) throw new Error('The local model has not passed readiness. Explicitly start Qwen first.');
+      const signal = context.signal ?? new AbortController().signal;
+      if (signal.aborted) throw abortError();
+      const requestId = `qwen-${globalThis.crypto.randomUUID()}`;
+      const messages: Message[] = [{ role: 'system', content: `You are TAI, LocAI's local conversational conductor. Answer naturally, ask clarifying questions when needed, and state uncertainty. You have no tools in this checkpoint. Do not claim current external information or actions from training data. Never emit internal thinking or tool markup as an answer.\n${TAI_REQUIRED_BOUNDARIES}\nOwner style overlay (no added authority):\n${behaviorSnapshot(context.behaviorText ?? DEFAULT_TAI_BEHAVIOR).text}\n${TAI_REQUIRED_BOUNDARIES}` },
+        ...historyMessages(context.history ?? [], context.currentTurnId), { role: 'user', content: userText }];
+      let clientDroppedMessages = 0;
+      while (messages.length > 64 || new TextEncoder().encode(JSON.stringify(messages)).length > 230 * 1024) {
+        if (messages.length <= 2) throw new Error('The current turn and mandatory instructions exceed the local request bound. Shorten the request.');
+        messages.splice(1, 1); clientDroppedMessages++;
+        while (messages.length > 2 && messages[1].role === 'assistant') { messages.splice(1, 1); clientDroppedMessages++; }
+      }
+      let text = '', finished = false, firstText: number | undefined;
+      const began = now();
+      let receipt: TaiLocalGenerationReceipt = { requestId, modelId: identity.id, runtime: 'mlx-vlm', runtimeVersion: '0.7.8', configSha256: identity.configSha256, contextTokens: identity.contextTokens, clientDroppedMessages };
+      const cancel = () => { void call('cancel', { requestId }).catch(() => undefined); };
+      signal.addEventListener('abort', cancel, { once: true });
+      let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+      try {
+        const r = await call('generate', { requestId, messages, maxTokens: 512 }, signal);
+        if (!r.ok || !r.body) { const b = await r.json().catch(() => ({})); throw new Error(typeof b.error === 'string' ? b.error : b.error?.message ?? `Local generation refused (HTTP ${r.status}).`); }
+        reader = r.body.getReader();
+        const dec = new TextDecoder(); let buffer = '';
+        const packet = (line: string) => {
+          if (signal.aborted) throw abortError();
+          const e = JSON.parse(line);
+          if (e.requestId !== requestId) throw new Error('Local stream identity mismatch.');
+          if (finished || !['started','context','text','metrics','completed','error','cancelled'].includes(e.type)) throw new Error('Unexpected local stream state.');
+          if (e.type === 'started' && (e.identity?.id !== identity?.id || e.identity?.configSha256 !== identity?.configSha256 || e.identity?.runtime !== 'mlx-vlm' || e.identity?.runtimeVersion !== '0.7.8' || e.identity?.fixture !== false))
+            throw new Error('Local generation identity changed after readiness.');
+          if (e.type === 'error') throw new Error(String(e.message ?? 'Local inference failed.'));
+          if (e.type === 'cancelled') throw abortError();
+          if (e.type === 'text') {
+            if (typeof e.text !== 'string' || /<\/?(?:think|tool_call|function|parameter)|<\|/.test(e.text)) throw new Error('Local worker returned unsafe control markup instead of conversational text.');
+            if (text.length + e.text.length > 16000) throw new Error('Local answer exceeded its output bound.');
+            firstText ??= now() - began; text += e.text; context.onText?.(e.text);
+          }
+          if (e.type === 'context' || e.type === 'metrics' || e.type === 'completed') {
+            const m = e.type === 'completed' ? e.metrics : e;
+            for (const k of ['promptTokens','outputTokens','droppedMessages','firstGeneratedTokenMs','firstVisibleTextMs','promptProcessingMs','completionMs','outputTokensPerSecond','mlxPeakMemoryGb','mlxActiveMemoryGb','cancelLatencyMs'] as const)
+              if (typeof m?.[k] === 'number' && Number.isFinite(m[k]) && m[k] >= 0) receipt = { ...receipt, [k]: m[k] };
+            if (typeof m?.finishReason === 'string') receipt.finishReason = m.finishReason;
+            receipt.firstUserVisibleTextMs = firstText;
+            context.onReceipt?.(receipt);
+          }
+          if (e.type === 'completed') finished = true;
+        };
+        for (;;) {
+          if (signal.aborted) throw abortError();
+          const { value, done } = await reader.read();
+          if (done) { buffer += dec.decode(); if (buffer.trim()) packet(buffer); break; }
+          buffer += dec.decode(value, { stream: true });
+          if (buffer.length > 64000) throw new Error('Oversized local stream frame.');
+          let i; while ((i = buffer.indexOf('\n')) >= 0) { const line = buffer.slice(0, i); buffer = buffer.slice(i + 1); if (line.trim()) packet(line); }
+        }
+        if (!finished || !text.trim()) throw new Error('Local response ended without a complete safe answer.');
+        return text;
+      } finally {
+        signal.removeEventListener('abort', cancel);
+        await reader?.cancel().catch(() => undefined);
+        if (!finished) cancel();
+      }
+    },
+  };
+}

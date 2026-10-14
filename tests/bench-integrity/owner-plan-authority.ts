@@ -1,7 +1,7 @@
 import '../support/setup';
 import { APP_VERSION } from '../../src/types';
 import {strict as assert} from 'node:assert';
-import {readFileSync} from 'node:fs';
+import {readFileSync,existsSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {parseBuildPlanClaims,verifyParserCompleteness} from '../../src/utils/bench/planClaims';
 import {ownerAcceptanceRows} from '../../src/utils/bench/ownerChecklist';
@@ -26,10 +26,13 @@ await provesAsync({claim:undefined as never,id:'bench.current_v679_frozen_plan_c
  const bytes=readFileSync('docs/build-contract/LocAI_v6_7_9_HUB_PRODUCT_TRUTH_STERLING_CLOSURE_BUILD_PLAN_2026-10-05.md');const parsed=parseBuildPlanClaims(bytes.toString());assert.equal(createHash('sha256').update(bytes).digest('hex'),'fa9f9f166c85bb3fa08cb930fe0867db66a030cddaf4d97b4e14d16236504901');assert.equal(parsed.release,'6.7.9');assert.equal(parsed.claims.length,29);assert.equal(parsed.claims.filter(c=>c.required).length,29);assert.equal(new Set(parsed.claims.map(c=>c.id)).size,29);assert.deepEqual(verifyParserCompleteness(bytes.toString(),parsed),[]);
 });
 const packageVersion=JSON.parse(readFileSync('package.json','utf8')).version;
+const currentVersionTag=APP_VERSION.replaceAll('.','_');
+const currentChangelog=`docs/V${currentVersionTag}_CHANGELOG.md`;
 const currentReleaseDocs=[
  'BUILD_STATE.md','RESUME.md','docs/LocAI_START_HERE.md',
- 'docs/V6_8_3_5_CHANGELOG.md','docs/V6_8_3_5_ISSUE_STATUS.md',
- 'docs/qualification/v6.8.3.5/README.md','docs/qualification/v6.8.3.5/r1.1/README.md',
+ currentChangelog,`docs/V${currentVersionTag}_ISSUE_STATUS.md`,
+ `docs/qualification/v${APP_VERSION}/README.md`,
+ ...(existsSync(`docs/qualification/v${APP_VERSION}/r1.1/README.md`)?[`docs/qualification/v${APP_VERSION}/r1.1/README.md`]:[]),
 ].map(path=>({path,text:readFileSync(path,'utf8')}));
 const historicalReleaseDocs=[
  ['docs/V6_8_3_3_CHANGELOG.md','6.8.3.3'],
@@ -38,6 +41,7 @@ const historicalReleaseDocs=[
  ['docs/V6_8_3_4_CHANGELOG.md','6.8.3.4'],
  ['docs/V6_8_3_4_ISSUE_STATUS.md','6.8.3.4'],
  ['docs/V6_8_3_4_OWNER_SMOKE.md','6.8.3.4'],
+ ...(['docs/V6_8_3_5_CHANGELOG.md','docs/V6_8_3_5_ISSUE_STATUS.md','docs/qualification/v6.8.3.5/r1.1/README.md'].map(path=>[path,'6.8.3.5'])),
 ].map(([path,version])=>({path,version,text:readFileSync(path,'utf8')}));
 const supportingMasterDocs=['docs/LocAI_HISTORY.md','docs/LocAI_ARCHITECTURE.md','docs/LocAI_CONTRACTS.md','docs/LocAI_CODEMAP.md'].map(path=>({path,text:readFileSync(path,'utf8')}));
 await provesAsync({claim:['owner.10.09','owner.10.10','release.build_state_truth'],id:'release.master_docs_and_version_artifacts',evidence:'artifact',mechanism:'artifact',sourceRef:'master project docs + package.json + APP_VERSION + current release manifest + frozen historical owner/version authority + BUILD_STATE release truth'},async()=>{
@@ -49,7 +53,7 @@ await provesAsync({claim:['owner.10.09','owner.10.10','release.build_state_truth
  const v6833Plan=readFileSync('docs/build-contract/LocAI_v6.8.3.3_GITHUB_NATIVE_DEBT_CLOSURE_GOVERNOR_RESET_RADIAL_PREVIEW_SOURCE_AUDITED_BUILD_PLAN_2026-10-12.md');assert.equal(createHash('sha256').update(v6833Plan).digest('hex'),'5daa2cc347ae74ed89d0df8aa18c372487aa2309b20823a0f70d8348e43bc829');
  const state=currentReleaseDocs.find(d=>d.path==='BUILD_STATE.md')!.text;const nextHeading=state.indexOf('\n# ',1);const currentState=nextHeading<0?state:state.slice(0,nextHeading);const historicalState=nextHeading<0?'':state.slice(nextHeading);
  assert.ok(currentState.includes(APP_VERSION),'current BUILD_STATE section names the source version');
- assert.match(currentState,/(?:SOURCE READY FOR QUALIFICATION|SOURCE QUALIFIED|READY FOR BASELINE INTEGRATION)/i,'current BUILD_STATE records qualification disposition');
+ assert.match(currentState,/(?:GATE [A-F] REVIEW HOLD|SOURCE READY FOR QUALIFICATION|SOURCE QUALIFIED|READY FOR BASELINE INTEGRATION|INTEGRATED DEVELOPMENT BASELINE)/i,'current BUILD_STATE records qualification disposition');
  if(/SOURCE QUALIFIED|FULL DETERMINISTIC QUALIFICATION PASS/i.test(currentState))assert.match(currentState,/OWNER ACCEPTED/i,'qualified source requires explicit owner acceptance');
  else assert.match(currentState,/OWNER.*(?:PENDING|ACCEPTED)/i,'pre-qualification owner state remains explicit');
  assert.match(currentState,/NOT (?:OFFICIALLY )?RELEASED/i,'current source is not described as an official release');
@@ -63,7 +67,7 @@ await provesAsync({claim:['owner.10.09','owner.10.10','release.build_state_truth
  for(const d of historicalReleaseDocs)assert.ok(d.text.includes(d.version),`${d.path} retains its own historical version identity`);
  assert.ok(supportingMasterDocs.every(d=>d.text.length>0),'supporting master documents remain present');
  const approved634=readFileSync('docs/build-contract/LocAI_v6.8.3.4_CAPABILITY_TAI_RADIAL_HUB_BUILD_PLAN_2026-10-12.md');assert.equal(createHash('sha256').update(approved634).digest('hex'),'c59a04cafb4cf5cdc9db7768ff149a0156a1cd41a520bc7d596937dd948e8ed3');
- const changelog=currentReleaseDocs.find(d=>d.path==='docs/V6_8_3_5_CHANGELOG.md')!.text;assert.match(changelog,/candidate|qualified|qualification pass/i,'current changelog records release disposition');
+ const changelog=currentReleaseDocs.find(d=>d.path===currentChangelog)!.text;assert.match(changelog,/candidate|qualified|qualification pass/i,'current changelog records release disposition');
 });
 await provesAsync({claim:'bench.parser_completeness',id:'v6792.frozen_scope_complete',evidence:['production-behavior','artifact'],sourceRef:'exact frozen REV2 bytes → existing strict claim parser; all 21 named corrective claims retain required/evidence semantics'},async()=>{
  const bytes=readFileSync('docs/build-contract/LocAI_v6_7_9_2_HUB_OWNER_FLOW_CONVERSATIONAL_PARITY_BUILD_PLAN_FROZEN_2026-10-07.md');assert.equal(createHash('sha256').update(bytes).digest('hex'),'32d3db06a7ccd4e73b9069fa387d90148d733177f3af123e4d178deed0e5cda1');

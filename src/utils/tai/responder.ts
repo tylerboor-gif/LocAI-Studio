@@ -5,12 +5,28 @@
  * conversation. Until the owner authorizes a conversational backend, Apple speech is exercised with this
  * disclosed deterministic responder: every reply says it is fixture dialogue. It carries no authority.
  */
-import type { TaiResponderSource } from './sessionProtocol';
+import type { TaiResponderSource, TaiTurnV1, TaiReadiness, TaiLocalGenerationReceipt } from './sessionProtocol';
+
+export interface TaiResponderContext {
+  turnIndex: number;
+  signal?: AbortSignal;
+  /** Current-epoch turns only; no external file or dormant session context. */
+  history?: readonly TaiTurnV1[];
+  currentTurnId?: string;
+  behaviorText?: string;
+  onText?: (delta: string) => void;
+  onReceipt?: (receipt: TaiLocalGenerationReceipt) => void;
+}
 
 export interface TaiResponder {
   readonly source: TaiResponderSource;
   readonly label: string;
-  respond(userText: string, context: { turnIndex: number }): Promise<string>;
+  readonly streaming?: boolean;
+  readonly model?: { requested: string; resolved: string | null };
+  availability?(): Promise<{ available: boolean; reason?: string; state?: TaiReadiness }>;
+  prepare?(signal: AbortSignal): Promise<void>;
+  close?(): Promise<void>;
+  respond(userText: string, context: TaiResponderContext): Promise<string>;
 }
 
 export function createFixtureResponder(): TaiResponder {

@@ -22,6 +22,7 @@ import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, isAbsolute } from 'node:path';
 import { createConnection } from 'node:net';
+import { createQwenService } from './locai-qwen-service.mjs';
 
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]', '::1']);
 const MAX_JSON = 256 * 1024;
@@ -161,15 +162,18 @@ export function createGovernorService({ selfRoot, envValue, log = () => {}, spaw
 /** Route table entry point used by dev-local.mjs. Returns true when it handled the request. */
 export function createLocalServices(opts) {
   const governor = createGovernorService(opts);
+  const qwen = createQwenService(opts);
   const extra = [];
   /* v6.8.3 Gate B — TAI speech helper + xAI secret broker (lazy import keeps Gate A tests independent). */
   let tai = null;
   const taiReady = import('./locai-tai-services.mjs').then((m) => { tai = m.createTaiServices(opts); extra.push(tai.handle); });
   return {
     governor,
+    qwen,
     /** Gate B mounts TAI routes here without touching the launcher again. */
     use(handler) { extra.push(handler); },
     async handle(url, req, json, res) {
+      if (await qwen.handle(url, req, json, res)) return true;
       if (url.pathname.startsWith('/governor/')) {
         const mutating = url.pathname !== '/governor/status';
         const g = guardRequest(req, { mutating });
@@ -189,6 +193,6 @@ export function createLocalServices(opts) {
       return false;
     },
     get tai() { return tai; },
-    shutdown() { governor.shutdown(); tai?.shutdown(); },
+    shutdown() { governor.shutdown(); tai?.shutdown(); qwen.shutdown(); },
   };
 }

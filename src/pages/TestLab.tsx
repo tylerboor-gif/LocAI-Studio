@@ -323,7 +323,7 @@ export function TestLab({
             onStart: (mode, consent) => void startSession(mode, consent),
             onStop: () => void controller.stop("stopped by owner"),
             onInterrupt: () => void controller.interrupt("stop-control"),
-            composer: <LabComposer m={composer} quick conversationHint={session.mode === "text" ? "Enter records this for TAI. Typing only has no responder; start Rehearsal, Local Apple or Grok voice for replies." : "Enter sends this to TAI in the current session."} />,
+            composer: <LabComposer m={composer} quick conversationHint={session.mode === "text" ? "Enter records this for TAI. Start Local Qwen + Apple or Grok voice for conversational replies; rehearsal modes are fixtures." : "Enter sends this to TAI in the current session."} />,
             tools: <LabComposerHelp m={composer} />,
           }}
         />

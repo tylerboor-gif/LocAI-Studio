@@ -7,6 +7,7 @@
 // The `smoke.*` rows are OWNER_SMOKE resolutions (Errata 1): the suite hosts their deterministic prerequisites; the owner settles the judgement.
 
 export const SUITE_INTENT: Readonly<Record<string, readonly string[]>> = {
+  "live-session": ["v684.a01", "v684.a02", "v684.a03", "v684.a04", "v684.a05", "v684.a06", "v684.b01", "v684.b02", "v684.b03", "v684.b04", "v684.b05", "v684.b06", "v684.b07"],
   "hub-execution": [
     "v682.hosted_shell.qualification.honest",
     "v682.popover.adaptive_size",

@@ -11,14 +11,16 @@ import { createAppleSpeechAdapter } from './appleSpeechAdapter';
 import { createXaiRealtimeAdapter, launcherBrokerStatus, launcherSecretMinter } from './xaiRealtimeAdapter';
 import { createBrowserAudio } from './browserAudio';
 import { recordVoiceReceipt } from './voiceReceipt';
+import { createQwenResponder } from './qwenResponder';
 
-export const TRANSPORT_ORDER: TaiSessionMode[] = ['text', 'fixture', 'apple-local', 'xai-realtime'];
-export const TRANSPORT_LABEL: Record<TaiSessionMode, string> = { text: 'Type only', fixture: 'Rehearsal (no audio)', 'apple-local': 'Local Apple voice', 'xai-realtime': 'Grok voice · paid' };
+export const TRANSPORT_ORDER: TaiSessionMode[] = ['text', 'qwen-local', 'xai-realtime', 'apple-local', 'fixture'];
+export const TRANSPORT_LABEL: Record<TaiSessionMode, string> = { text: 'Type only', fixture: 'Rehearsal (no audio)', 'apple-local': 'Apple voice · fixture dialogue', 'qwen-local': 'Local Qwen + Apple voice', 'xai-realtime': 'Grok voice · paid' };
 
 export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: TaiSessionV1) => void; getXaiApiKey?: () => string | undefined }) {
   const factories: Partial<Record<TaiSessionMode, () => TaiVoiceAdapter>> = {
     fixture: () => createFixtureAdapter(),
     'apple-local': () => createAppleSpeechAdapter(),
+    'qwen-local': () => createAppleSpeechAdapter({ mode: 'qwen-local', responder: createQwenResponder() }),
     'xai-realtime': () => createXaiRealtimeAdapter({
       mintSecret: launcherSecretMinter(opts.getXaiApiKey),
       brokerStatus: launcherBrokerStatus(() => !!opts.getXaiApiKey?.()),

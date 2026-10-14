@@ -1,3 +1,11 @@
+# v6.8.4 — GATE B REVIEW HOLD / OWNER MAC SMOKE PENDING / NOT YET QUALIFIED / NOT OFFICIALLY RELEASED
+
+Resume the existing feature branch `feat/v6.8.4-tai-local-intelligence-gemini-live`; do not recreate the build or modify stable `v6.8.3.2`. Gate 0 audit and A–B local runtime/conversation are checkpointed from baseline `29755a1dbb7a0cefc8e83167d46f190d85dd127a`. [Exact source and receipts](docs/qualification/v6.8.4/README.md), [owner Mac procedure](docs/qualification/v6.8.4/gate-b/OWNER_MAC_SMOKE.md). No real cloud-builder Qwen/Apple hardware or paid-provider pass is claimed.
+
+**Stop for the owner's requested Gate B review.** Next work is C (canonical Governor/Decision Lab/read-only free tools), then D (Gemini Live account isolation/native transport) and a second owner review. E/F follow D review. No full grid during feature development. No silent deferrals: current index records all 45 claims. Preserve prior source/evidence and the accepted open mini high-volatility stutter.
+
+# Historical v6.8.3.5 R1.1 baseline resume
+
 # v6.8.3.5 R1.1 — OWNER ACCEPTED / QUALIFIED / INTEGRATED DEVELOPMENT BASELINE / NOT OFFICIALLY RELEASED
 
 Stable development branch `v6.8.3.2` now fast-forwards to qualified source/evidence head `11e40a159e0c8632cb30b9a12b0913b4db79408c`; integration preserved history and is followed only by a documentation closeout commit. Qualified source `6e676298d79c9205ae58414f8877a629c5ef9a4e` (tree `020c2a7557809039bdb96320a4a678588187a022`) passed one uncached full grid: **226/226**, zero reused, skipped, failed, unknown, or not-run files across all 17 suites. Version, typecheck, build and focused corrective checks passed. [Full receipts and checksums and integration record](docs/qualification/v6.8.3.5/r1.1/final-qualification/README.md).
