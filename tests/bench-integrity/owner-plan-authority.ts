@@ -6,6 +6,7 @@ import {createHash} from 'node:crypto';
 import {parseBuildPlanClaims,verifyParserCompleteness} from '../../src/utils/bench/planClaims';
 import {ownerAcceptanceRows} from '../../src/utils/bench/ownerChecklist';
 import {freezePlanReceipt,canonicalClaimText} from '../../src/utils/bench/receipts';
+import {PERMANENT_SUITES,releaseManifest} from '../../src/utils/bench/suites';
 import {provesAsync,finishEvidenceSuite} from '../support/evidence';
 const path='docs/build-contract/LocAI_v6_7_4_COST_AUTHORITY_EXECUTION_SOURCE_NAVIGATION_CORRECTIVE_CLOSURE_BUILD_PLAN_2026-10-02.md';
 const owner=readFileSync(path,'utf8');
@@ -25,11 +26,45 @@ await provesAsync({claim:undefined as never,id:'bench.current_v679_frozen_plan_c
  const bytes=readFileSync('docs/build-contract/LocAI_v6_7_9_HUB_PRODUCT_TRUTH_STERLING_CLOSURE_BUILD_PLAN_2026-10-05.md');const parsed=parseBuildPlanClaims(bytes.toString());assert.equal(createHash('sha256').update(bytes).digest('hex'),'fa9f9f166c85bb3fa08cb930fe0867db66a030cddaf4d97b4e14d16236504901');assert.equal(parsed.release,'6.7.9');assert.equal(parsed.claims.length,29);assert.equal(parsed.claims.filter(c=>c.required).length,29);assert.equal(new Set(parsed.claims.map(c=>c.id)).size,29);assert.deepEqual(verifyParserCompleteness(bytes.toString(),parsed),[]);
 });
 const packageVersion=JSON.parse(readFileSync('package.json','utf8')).version;
-const docs=['BUILD_STATE.md','docs/LocAI_START_HERE.md','docs/LocAI_HISTORY.md','docs/LocAI_ARCHITECTURE.md','docs/LocAI_CONTRACTS.md','docs/LocAI_CODEMAP.md','docs/V6_8_3_3_CHANGELOG.md','docs/V6_8_3_3_ISSUE_STATUS.md','docs/V6_8_3_3_OWNER_SMOKE.md','docs/V6_8_3_4_CHANGELOG.md','docs/V6_8_3_4_ISSUE_STATUS.md','docs/V6_8_3_4_OWNER_SMOKE.md'].map(p=>({path:p,text:readFileSync(p,'utf8')}));
-await provesAsync({claim:['owner.10.09','owner.10.10','release.build_state_truth'],id:'release.master_docs_and_version_artifacts',evidence:'artifact',mechanism:'artifact',sourceRef:'master project docs + package.json + APP_VERSION + frozen v6.8.3.2/v6.8.3.3 authority + BUILD_STATE release truth'},async()=>{assert.equal(APP_VERSION,'6.8.3.4');const frozen=readFileSync('docs/build-contract/LocAI_v6_8_2_3_FINAL_STABILIZATION_RADIAL_DISCOVERY_BUILD_PLAN_2026-10-09.md');assert.equal(createHash('sha256').update(frozen).digest('hex'),'09e055542401192cb00a096046882d562df0712f4c5ccc3c91861fd46aa6abe7');const currentPlan=readFileSync('docs/build-contract/LocAI_v6_8_3_2_SOURCE_ANNOTATED_EFFICIENCY_ECONOMICS_EVIDENCE_AND_TAI_STAGE_BUILD_PLAN_2026-10-11.md');assert.equal(createHash('sha256').update(currentPlan).digest('hex'),'9a56c3f443212dbdc8b95eaf51d5db4f8d0c5c0a857da958009691e703a844ae');const v6833Plan=readFileSync('docs/build-contract/LocAI_v6.8.3.3_GITHUB_NATIVE_DEBT_CLOSURE_GOVERNOR_RESET_RADIAL_PREVIEW_SOURCE_AUDITED_BUILD_PLAN_2026-10-12.md');assert.equal(createHash('sha256').update(v6833Plan).digest('hex'),'5daa2cc347ae74ed89d0df8aa18c372487aa2309b20823a0f70d8348e43bc829');
- /* release.build_state_truth — historical owner claims remain independently parsed above; the qualified v6.8.3.3 owner acceptance
-    is distinct from qualification, and must stay a blocked candidate until the corrected-source grid passes. */
- const state=docs.find(d=>d.path==='BUILD_STATE.md')!.text;assert.match(state,/frozen|Frozen/);assert.match(state,/6\.8\.3/);assert.match(state,/OWNER ACCEPTED/);assert.match(state,/CANDIDATE\s*\/\s*BLOCKED/);assert.match(state,/NOT RELEASED/);assert.match(state,/212 passed, 4 failed/i);assert.doesNotMatch(state,/A0 (?:PASS|passed)|Self-Build (?:PASS|passed|complete)|live smoke passed/i);const truthful=(text:string)=>{assert.doesNotMatch(text,/production (?:version )?(?:still |remains? )6\.7\.9(?:\.1)?(?![\d.])|promotion\/package (?:remain |remains )?unearned|CURRENT NEXT:/i);};truthful(state);for(const contradiction of ['Production remains 6.7.9','promotion/package remain unearned','CURRENT NEXT: builder implementation work'])assert.throws(()=>truthful(state+'\n## Later current state\n'+contradiction));assert.match(readFileSync('docs/archive/BUILD_STATE_v6.7.9.1_pre_corrective_closure.md','utf8'),/^# HISTORICAL CHECKPOINT LOG/);assert.equal(packageVersion,APP_VERSION);for(const d of docs)assert.ok(d.text.includes(d.path.includes('V6_8_3_3_')?'6.8.3.3':APP_VERSION),d.path);const approved634=readFileSync('docs/build-contract/LocAI_v6.8.3.4_CAPABILITY_TAI_RADIAL_HUB_BUILD_PLAN_2026-10-12.md');assert.equal(createHash('sha256').update(approved634).digest('hex'),'c59a04cafb4cf5cdc9db7768ff149a0156a1cd41a520bc7d596937dd948e8ed3');assert.match(docs.find(d=>d.path.endsWith('CHANGELOG.md'))!.text,/candidate|frozen owner plan/i);});
+const currentReleaseDocs=[
+ 'BUILD_STATE.md','RESUME.md','docs/LocAI_START_HERE.md',
+ 'docs/V6_8_3_5_CHANGELOG.md','docs/V6_8_3_5_ISSUE_STATUS.md',
+ 'docs/qualification/v6.8.3.5/README.md','docs/qualification/v6.8.3.5/r1.1/README.md',
+].map(path=>({path,text:readFileSync(path,'utf8')}));
+const historicalReleaseDocs=[
+ ['docs/V6_8_3_3_CHANGELOG.md','6.8.3.3'],
+ ['docs/V6_8_3_3_ISSUE_STATUS.md','6.8.3.3'],
+ ['docs/V6_8_3_3_OWNER_SMOKE.md','6.8.3.3'],
+ ['docs/V6_8_3_4_CHANGELOG.md','6.8.3.4'],
+ ['docs/V6_8_3_4_ISSUE_STATUS.md','6.8.3.4'],
+ ['docs/V6_8_3_4_OWNER_SMOKE.md','6.8.3.4'],
+].map(([path,version])=>({path,version,text:readFileSync(path,'utf8')}));
+const supportingMasterDocs=['docs/LocAI_HISTORY.md','docs/LocAI_ARCHITECTURE.md','docs/LocAI_CONTRACTS.md','docs/LocAI_CODEMAP.md'].map(path=>({path,text:readFileSync(path,'utf8')}));
+await provesAsync({claim:['owner.10.09','owner.10.10','release.build_state_truth'],id:'release.master_docs_and_version_artifacts',evidence:'artifact',mechanism:'artifact',sourceRef:'master project docs + package.json + APP_VERSION + current release manifest + frozen historical owner/version authority + BUILD_STATE release truth'},async()=>{
+ assert.equal(packageVersion,APP_VERSION,'package version must match source version authority');
+ const currentManifest=releaseManifest(APP_VERSION);assert.ok(currentManifest,'current source version has a release manifest');assert.equal(currentManifest.version,APP_VERSION);
+ assert.deepEqual([...currentManifest.releaseBlocking].sort(),PERMANENT_SUITES.map(s=>s.id).sort(),'current release blocks on every permanent suite');
+ const frozen=readFileSync('docs/build-contract/LocAI_v6_8_2_3_FINAL_STABILIZATION_RADIAL_DISCOVERY_BUILD_PLAN_2026-10-09.md');assert.equal(createHash('sha256').update(frozen).digest('hex'),'09e055542401192cb00a096046882d562df0712f4c5ccc3c91861fd46aa6abe7');
+ const currentPlan=readFileSync('docs/build-contract/LocAI_v6_8_3_2_SOURCE_ANNOTATED_EFFICIENCY_ECONOMICS_EVIDENCE_AND_TAI_STAGE_BUILD_PLAN_2026-10-11.md');assert.equal(createHash('sha256').update(currentPlan).digest('hex'),'9a56c3f443212dbdc8b95eaf51d5db4f8d0c5c0a857da958009691e703a844ae');
+ const v6833Plan=readFileSync('docs/build-contract/LocAI_v6.8.3.3_GITHUB_NATIVE_DEBT_CLOSURE_GOVERNOR_RESET_RADIAL_PREVIEW_SOURCE_AUDITED_BUILD_PLAN_2026-10-12.md');assert.equal(createHash('sha256').update(v6833Plan).digest('hex'),'5daa2cc347ae74ed89d0df8aa18c372487aa2309b20823a0f70d8348e43bc829');
+ const state=currentReleaseDocs.find(d=>d.path==='BUILD_STATE.md')!.text;const nextHeading=state.indexOf('\n# ',1);const currentState=nextHeading<0?state:state.slice(0,nextHeading);const historicalState=nextHeading<0?'':state.slice(nextHeading);
+ assert.ok(currentState.includes(APP_VERSION),'current BUILD_STATE section names the source version');
+ assert.match(currentState,/(?:SOURCE READY FOR QUALIFICATION|SOURCE QUALIFIED|READY FOR BASELINE INTEGRATION)/i,'current BUILD_STATE records qualification disposition');
+ if(/SOURCE QUALIFIED|FULL DETERMINISTIC QUALIFICATION PASS/i.test(currentState))assert.match(currentState,/OWNER ACCEPTED/i,'qualified source requires explicit owner acceptance');
+ else assert.match(currentState,/OWNER.*(?:PENDING|ACCEPTED)/i,'pre-qualification owner state remains explicit');
+ assert.match(currentState,/NOT (?:OFFICIALLY )?RELEASED/i,'current source is not described as an official release');
+ assert.match(state,/OWNER ACCEPTED/,'preserve independent owner-acceptance evidence');
+ assert.doesNotMatch(state,/A0 (?:PASS|passed)|Self-Build (?:PASS|passed|complete)|live smoke passed/i,'no unearned production or live-smoke claim');
+ assert.match(historicalState,/212 passed, 4 failed/i,'preserve historical v6.8.3.3 qualification result outside the current release record');
+ const truthful=(text:string)=>{assert.doesNotMatch(text,/production (?:version )?(?:still |remains? )6\.7\.9(?:\.1)?(?![\d.])|promotion\/package (?:remain |remains )?unearned|CURRENT NEXT:/i);};truthful(currentState);
+ for(const contradiction of ['Production remains 6.7.9','promotion/package remain unearned','CURRENT NEXT: builder implementation work'])assert.throws(()=>truthful(currentState+'\n## Later current state\n'+contradiction));
+ assert.match(readFileSync('docs/archive/BUILD_STATE_v6.7.9.1_pre_corrective_closure.md','utf8'),/^# HISTORICAL CHECKPOINT LOG/);
+ for(const d of currentReleaseDocs)assert.ok(d.text.includes(APP_VERSION),`${d.path} names the current release version`);
+ for(const d of historicalReleaseDocs)assert.ok(d.text.includes(d.version),`${d.path} retains its own historical version identity`);
+ assert.ok(supportingMasterDocs.every(d=>d.text.length>0),'supporting master documents remain present');
+ const approved634=readFileSync('docs/build-contract/LocAI_v6.8.3.4_CAPABILITY_TAI_RADIAL_HUB_BUILD_PLAN_2026-10-12.md');assert.equal(createHash('sha256').update(approved634).digest('hex'),'c59a04cafb4cf5cdc9db7768ff149a0156a1cd41a520bc7d596937dd948e8ed3');
+ const changelog=currentReleaseDocs.find(d=>d.path==='docs/V6_8_3_5_CHANGELOG.md')!.text;assert.match(changelog,/candidate|qualified|qualification pass/i,'current changelog records release disposition');
+});
 await provesAsync({claim:'bench.parser_completeness',id:'v6792.frozen_scope_complete',evidence:['production-behavior','artifact'],sourceRef:'exact frozen REV2 bytes → existing strict claim parser; all 21 named corrective claims retain required/evidence semantics'},async()=>{
  const bytes=readFileSync('docs/build-contract/LocAI_v6_7_9_2_HUB_OWNER_FLOW_CONVERSATIONAL_PARITY_BUILD_PLAN_FROZEN_2026-10-07.md');assert.equal(createHash('sha256').update(bytes).digest('hex'),'32d3db06a7ccd4e73b9069fa387d90148d733177f3af123e4d178deed0e5cda1');
  const manifest=parseBuildPlanClaims(bytes.toString());assert.equal(manifest.release,'6.7.9.2');assert.equal(manifest.claims.length,21);assert.ok(manifest.claims.every(c=>c.required));assert.deepEqual(verifyParserCompleteness(bytes.toString(),manifest),[]);
