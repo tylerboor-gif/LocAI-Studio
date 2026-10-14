@@ -1,10 +1,17 @@
-# v6.8.3.5 R1.1 — current corrective disposition
+# v6.8.3.5 R1.1 — OWNER ACCEPTED / QUALIFIED / READY FOR BASELINE INTEGRATION / NOT OFFICIALLY RELEASED
+
+The owner accepted all R1.1 corrective visuals on 2026-10-14. The exact source `6e676298d79c9205ae58414f8877a629c5ef9a4e` passed the complete uncached deterministic grid: **226/226**, all 17 blocking suites, zero failures/reuse/skips/unknown/not-run. The candidate is ready for a separately controlled baseline integration. No issue is closed, no tag exists, and this is not an official release.
+
+Previously accepted full-size Event Horizon, Grok Realtime listening/speaking visualization, gravitational minimize/restore warp, production Gallery radial, and draft-only routing remain accepted. **Open, nonblocking visual follow-up:** mini TAI animation stutters at elevated volatility. The owner accepts this imperfection; it is not fixed. No paid provider call was made. [Qualification record and full evidence](qualification/v6.8.3.5/r1.1/final-qualification/README.md).
+
+# Historical: R1.1 corrective status before owner acceptance and final qualification
+## Corrective implementation status (historical checkpoint)
 
 #33 TAI-centered image radial and #43 mini/resting horizon corrections are implemented on `fix/v6.8.3.5-r1.1-surgical-reissue`, alongside the authorized controls, countdown and transcript integrity changes. **SOURCE READY FOR QUALIFICATION — NOT YET QUALIFIED / OWNER R1.1 VISUAL SMOKE PENDING / NOT RELEASED.** No issue is closed.
 
 Owner-accepted R1 full-size horizon, genuine Grok listening/speaking, existing warp and Gallery remain preserved. Owner now reviews restored mini/resize cycles, resting exterior and Black point, centered transparent radial/colors/keyboard → unsent image, aligned controls and right-side countdown. Confirm actual Mac startup/GPU smoothness; no new paid Grok test is authorized. [Exact checkpoint, receipts, screenshots and concise smoke](qualification/v6.8.3.5/r1.1/README.md). Luna's full grid follows owner acceptance, not this engineering checkpoint. No future settings rail, transcript archival system, Universal Composer or Governor/model expansion was implemented. Earlier issue/status notes below are historical.
 
-# v6.8.3.5 implementation and acceptance status
+# Historical initial v6.8.3.5 implementation and acceptance status
 
 **SOURCE READY FOR QUALIFICATION — NOT YET QUALIFIED / OWNER VISUAL & MAC GPU PENDING / NOT RELEASED.** No GitHub issue is closed by this checkpoint. [Source/checks/evidence](qualification/v6.8.3.5/README.md).
 

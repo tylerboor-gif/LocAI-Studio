@@ -1,0 +1,22 @@
+[
+ {
+  "suite": "mounted-ui",
+  "file": "tests/mounted-ui/v6821-preview-quality.tsx",
+  "kind": "mounted/tsx",
+  "status": "PASS",
+  "exitCode": 0,
+  "signal": null,
+  "timedOut": false,
+  "compileMs": 445,
+  "runMs": 389,
+  "totalMs": 835,
+  "compileCache": "off",
+  "heapLimitMb": null,
+  "scope": "bundle",
+  "inputs": 202,
+  "userCpuMs": 324,
+  "systemCpuMs": 45,
+  "maxRssKb": 84724,
+  "log": "/tmp/locai-v635-r11-recovery/focused/report/logs/tests-mounted-ui-v6821-preview-quality-tsx.log"
+ }
+]

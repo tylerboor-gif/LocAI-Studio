@@ -1,4 +1,12 @@
-# v6.8.3.5 R1.1 — surgical corrective checkpoint
+# v6.8.3.5 R1.1 — final qualification and owner acceptance
+
+**OWNER ACCEPTED WITH KNOWN VISUAL DEFERMENT / SOURCE QUALIFIED / READY FOR BASELINE INTEGRATION / NOT OFFICIALLY RELEASED.** Qualification passed on exact clean source `6e676298d79c9205ae58414f8877a629c5ef9a4e` (Git tree `020c2a7557809039bdb96320a4a678588187a022`): 226/226, 17 blocking suites, no reused/skipped/failed/unknown/not-run files. [Detailed final report, source manifest, complete receipts and preserved previous attempts](final-qualification/README.md).
+
+The owner accepted the corrective visual smoke on 2026-10-14. Previously accepted full-size horizon, Grok listening/speaking visualization, gravitational warp, production Gallery radial, and draft-only routing remain accepted. Mini TAI elevated-volatility animation stutter remains an **open, nonblocking accepted visual follow-up**; it is not fixed. No paid calls, merge, tag, issue closure, or official release.
+
+## Historical engineering checkpoint before owner acceptance and final qualification
+
+
 
 **SOURCE READY FOR QUALIFICATION — NOT YET QUALIFIED / OWNER R1.1 VISUAL SMOKE PENDING / NOT RELEASED.** Authority: [owner-supplied corrective instructions](../../../build-contract/V6_8_3_5_R1_1_SURGICAL_CORRECTIVE_REISSUE.md). Exact R1 baseline `803aba9977feeed354d8c7425a77778e208d9349`; isolated branch `fix/v6.8.3.5-r1.1-surgical-reissue`. Version remains **6.8.3.5**.
 

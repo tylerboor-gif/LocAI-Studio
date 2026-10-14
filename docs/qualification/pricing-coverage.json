@@ -1,6 +1,6 @@
 {
   "generatedBy": "tests/pricing/canonical-registry.ts",
-  "registryRecords": 89,
+  "registryRecords": 91,
   "missing": [
     {
       "provider": "gemini",

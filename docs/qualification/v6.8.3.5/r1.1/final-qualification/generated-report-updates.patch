@@ -1,0 +1,163 @@
+diff --git a/docs/qualification/model-census.json b/docs/qualification/model-census.json
+index 16f9cc5..f6e13d4 100644
+--- a/docs/qualification/model-census.json
++++ b/docs/qualification/model-census.json
+@@ -2,30 +2,30 @@
+   "generatedBy": "tests/exact-models/model-census.ts",
+   "grows": "Register new catalogs in src/utils/hubRoster.ts MODEL_CATALOG_SOURCES; planned models in PLANNED_MODELS; live ids via registerLiveModels.",
+   "summary": {
+-    "models": 77,
+-    "hubSelectable": 47,
++    "models": 79,
++    "hubSelectable": 48,
+     "bySurface": {
+-      "hub": 47,
+-      "squad": 47,
+-      "interact": 46,
+-      "projects": 46,
+-      "roundtable": 46,
+-      "compare": 57,
++      "hub": 48,
++      "squad": 48,
++      "interact": 47,
++      "projects": 47,
++      "roundtable": 47,
++      "compare": 58,
+       "code": 1,
+-      "generate": 29
++      "generate": 30
+     },
+     "byKind": {
+-      "text": 46,
++      "text": 47,
+       "code": 1,
+       "audio": 1,
+       "image": 16,
+-      "video": 13
++      "video": 14
+     },
+     "byProvider": {
+-      "xai": 11,
++      "xai": 12,
+       "openai": 17,
+       "gemini": 16,
+-      "anthropic": 8,
++      "anthropic": 9,
+       "kimi": 4,
+       "deepseek": 2,
+       "zai": 4,
+@@ -626,6 +626,47 @@
+       ],
+       "contradictions": []
+     },
++    {
++      "provider": "xai",
++      "model": "grok-imagine-video-1.5-lite",
++      "label": "Imagine Video 1.5 Lite",
++      "kinds": [
++        "video"
++      ],
++      "surfaces": [
++        "generate"
++      ],
++      "status": "selectable",
++      "sources": [
++        "types.ts VIDEO_MODELS"
++      ],
++      "liveOnly": false,
++      "hubSelectable": false,
++      "profiled": true,
++      "lifecycle": "ga",
++      "provenance": "profile",
++      "temperature": "n/a",
++      "temperatureBasis": "n/a",
++      "effort": "n/a",
++      "effortBasis": "n/a",
++      "thinking": "n/a",
++      "thinkingBasis": "n/a",
++      "inputs": "text:s image:s audio:u video:u file:u",
++      "outputs": "text:u image:u audio:u video:s file:u",
++      "audioEveryRequest": false,
++      "functionCalling": "n/a",
++      "workspaceWrite": "n/a",
++      "structuredOutputHub": "n/a",
++      "hostedTools": [
++        "webSearch",
++        "xSearch",
++        "codeInterpreter",
++        "imageGeneration"
++      ],
++      "price": "see Published Pricing (per-image/second units)",
++      "unknowns": [],
++      "contradictions": []
++    },
+     {
+       "provider": "openai",
+       "model": "gpt-6-astra",
+@@ -2588,6 +2629,54 @@
+       ],
+       "contradictions": []
+     },
++    {
++      "provider": "anthropic",
++      "model": "claude-haiku-5-5",
++      "label": "Claude Haiku 5.5",
++      "kinds": [
++        "text"
++      ],
++      "surfaces": [
++        "hub",
++        "squad",
++        "interact",
++        "projects",
++        "roundtable",
++        "compare"
++      ],
++      "status": "selectable",
++      "sources": [
++        "anthropic.ts FALLBACK_CLAUDE_CHAT"
++      ],
++      "liveOnly": false,
++      "hubSelectable": true,
++      "profiled": true,
++      "lifecycle": "active",
++      "provenance": "exact · verified 2026-10-13",
++      "temperature": "rejected",
++      "temperatureBasis": "documented",
++      "effort": "low/medium/high/extra/max",
++      "effortBasis": "documented",
++      "thinking": "adaptive",
++      "thinkingBasis": "documented",
++      "inputs": "text:s image:s audio:u video:u file:u",
++      "outputs": "text:s image:u audio:u video:u file:u",
++      "audioEveryRequest": false,
++      "functionCalling": "supported",
++      "workspaceWrite": "supported",
++      "structuredOutputHub": "unsupported",
++      "hostedTools": [
++        "toolSearch",
++        "webSearch",
++        "urlContext",
++        "codeInterpreter"
++      ],
++      "price": "0.1/0.5 per M tok (exact)",
++      "unknowns": [
++        "pricing.fastMode"
++      ],
++      "contradictions": []
++    },
+     {
+       "provider": "anthropic",
+       "model": "claude-fable-5-1",
+diff --git a/docs/qualification/pricing-coverage.json b/docs/qualification/pricing-coverage.json
+index 9a7369b..c871370 100644
+--- a/docs/qualification/pricing-coverage.json
++++ b/docs/qualification/pricing-coverage.json
+@@ -1,6 +1,6 @@
+ {
+   "generatedBy": "tests/pricing/canonical-registry.ts",
+-  "registryRecords": 89,
++  "registryRecords": 91,
+   "missing": [
+     {
+       "provider": "gemini",

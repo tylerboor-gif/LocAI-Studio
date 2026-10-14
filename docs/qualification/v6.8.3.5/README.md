@@ -1,4 +1,12 @@
-# Current v6.8.3.5 R1.1 corrective checkpoint
+# Current v6.8.3.5 R1.1 qualification and baseline candidate
+
+**OWNER ACCEPTED WITH KNOWN VISUAL DEFERMENT / FULL DETERMINISTIC QUALIFICATION PASS / READY FOR BASELINE INTEGRATION / NOT OFFICIALLY RELEASED.** Qualified source `6e676298d79c9205ae58414f8877a629c5ef9a4e`, tree `020c2a7557809039bdb96320a4a678588187a022`, passed 226/226 uncached files across all 17 blocking suites. See the [complete qualification archive](r1.1/final-qualification/README.md), including full console, timing, per-file logs, checksums and both unchanged earlier failures.
+
+The owner accepted all R1.1 corrective visuals on 2026-10-14. The mini TAI's elevated-volatility animation stutter is an **open, nonblocking visual follow-up**, explicitly accepted and not fixed. Prior accepted R1 visuals and v6.8.3.4 behaviors remain accepted. No paid calls, merge, issue closure, release tag, or official RELEASE claim.
+
+## Historical R1.1 implementation checkpoint before qualification
+
+## Historical R1.1 source-ready checkpoint
 
 **SOURCE READY FOR QUALIFICATION — NOT YET QUALIFIED / OWNER R1.1 VISUAL SMOKE PENDING / NOT RELEASED.** See [the existing R1.1 checkpoint](r1.1/README.md) for exact source/checkpoint SHAs, 15/15 clean-source focused results, browser evidence and owner hold. The original R1 implementation receipts and all prior qualification evidence below remain intact. The owner accepted R1 full-size horizon and Grok listening/speaking; the bounded reissue preserves those decisions. No full qualification or paid calls occurred here.
 

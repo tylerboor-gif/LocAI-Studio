@@ -1,0 +1,12 @@
+
+══ suite mounted-ui — Mounted UI behavior (1 file) ══
+
+━━ tests/mounted-ui/v6821-preview-quality.tsx ━━
+  PASS    tests/mounted-ui/v6821-preview-quality.tsx · compile 445 ms · run 389 ms
+
+Environment: nested Node ok · free disk 30407 MB · free memory 32215 MB
+
+EXECUTED 1 (PASS 1) · REUSED 0 · SKIPPED (not claimed) 0 · FAILED 0 · UNKNOWN 0 · NOT RUN 0 · wall 1 s
+
+Bench suites: all 1 files in 1 suites passed.
+Report: /tmp/locai-v635-r11-recovery/focused/report/summary.json

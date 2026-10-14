@@ -1,0 +1,3 @@
+PASS hub.ownership.atomic_epoch_fencing — production-behavior @ production claimController lease authority → same IndexedDB atomic boundary across independent claim attempts
+
+Hub durable execution ownership: all production assertions passed. $0 — no provider, no network.

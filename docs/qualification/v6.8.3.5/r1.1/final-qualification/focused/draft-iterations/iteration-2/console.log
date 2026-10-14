@@ -1,0 +1,12 @@
+
+══ suite bench-integrity — Bench integrity (1 file) ══
+
+━━ tests/bench-integrity/owner-plan-authority.ts ━━
+  FAILED  tests/bench-integrity/owner-plan-authority.ts · compile 66 ms · run 87 ms
+
+Environment: nested Node ok · free disk 30407 MB · free memory 32203 MB
+
+EXECUTED 1 (PASS 0) · REUSED 0 · SKIPPED (not claimed) 0 · FAILED 1 · UNKNOWN 0 · NOT RUN 0 · wall 0 s
+
+Bench suites: FAILED tests/bench-integrity/owner-plan-authority.ts
+Report: /tmp/locai-v635-r11-recovery/integrity-file-v2/report/summary.json

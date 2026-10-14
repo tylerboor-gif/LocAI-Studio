@@ -1,0 +1,4 @@
+PASS v681.trace.manifest — source-static @ docs/build-contract/V6_8_1_QUALIFICATION_CLAIM_DELTA.md via planClaims.parseBuildPlanClaims; tests/** claim usage
+PASS v682.trace.verbatim_plan_claims — source-static @ frozen v6.8.2 owner headings → canonical claim projection
+
+v6.8.1 claim traceability · canonical parser · $0: all production assertions passed. $0 — no provider, no network.

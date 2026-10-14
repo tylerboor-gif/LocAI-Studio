@@ -1,10 +1,16 @@
 > **CANONICAL PLANNING AND OWNER DECISION REGISTER:** [LocAI / TAI Project State & Constitution](architecture/LOCAI_PROJECT_STATE_AND_DIRECTION.md). This is the single maintained product/architecture direction. [GitHub issues](https://github.com/tylerboor-gif/LocAI-Studio/issues/1) carry actionable backlog/acceptance; [BUILD_STATE](../BUILD_STATE.md) and [RESUME](../RESUME.md) on the actual checked-out branch carry implementation status. **Historical release headings below are preserved snapshots, not current instructions.** Do not create an additional master roadmap for new versions.
 
-# Current: v6.8.3.5 R1.1 — owner corrective smoke hold
+# Current: v6.8.3.5 R1.1 — OWNER ACCEPTED / QUALIFIED / READY FOR BASELINE INTEGRATION / NOT OFFICIALLY RELEASED
+
+The exact v6.8.3.5 R1.1 source `6e676298d79c9205ae58414f8877a629c5ef9a4e` passed the complete uncached release grid (**226/226 across 17 suites**). Owner accepted the corrective visuals on 2026-10-14. The mini TAI's elevated-volatility stutter remains open and nonblocking; it is not fixed. Read [BUILD_STATE](../BUILD_STATE.md), [RESUME](../RESUME.md), and the [qualification evidence](qualification/v6.8.3.5/r1.1/final-qualification/README.md). Candidate only: no merge, tag, issue closure, or official release.
+
+# Historical snapshot: v6.8.3.5 R1.1 before owner acceptance and qualification
+
+## R1.1 source-ready hold (historical snapshot)
 
 Read [BUILD_STATE](../BUILD_STATE.md), [RESUME](../RESUME.md) and [the exact corrective checkpoint](qualification/v6.8.3.5/r1.1/README.md). Frozen source passed 15/15 selected files and version/typecheck/build; no full grid or RELEASE claim. Owner visual/Mac smoke precedes Luna qualification. The canonical planning notice and prior snapshots remain unchanged.
 
-# Current candidate: v6.8.3.5 — SOURCE READY FOR QUALIFICATION / NOT YET QUALIFIED
+# Historical initial candidate: v6.8.3.5 — SOURCE READY FOR QUALIFICATION / NOT YET QUALIFIED
 
 TAI image-drop and isolated Event Horizon Gates A–E are checkpointed on `feat/v6.8.3.5-tai-horizon-image-drop`. Read [BUILD_STATE](../BUILD_STATE.md), [RESUME](../RESUME.md) and [the exact source/checks/evidence](qualification/v6.8.3.5/README.md). Owner visual/Mac GPU acceptance and full qualification remain pending. The integrated v6.8.3.4 baseline and all historical evidence below are preserved. No new roadmap, merge or RELEASE claim.
 
