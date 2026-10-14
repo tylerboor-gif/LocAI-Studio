@@ -1,0 +1,7 @@
+PASS v6666.b.no_version_piles — production-behavior @ src/utils/bench/suites.ts releaseManifestProblems
+PASS v6666.b.manifest_valid — production-behavior @ src/utils/bench/suites.ts RELEASE_MANIFESTS
+PASS v6666.b.cases_derived — production-behavior @ src/utils/bench/report.ts BENCH_CASES ← PERMANENT_SUITES
+PASS v6666.b.full_release_runs_blocking — production-behavior @ src/utils/bench/report.ts casesForLanes full-release
+PASS v6666.b.former_presets_owned — production-behavior @ src/utils/bench/suites.ts replacesHubPreset
+
+v6.6.6.6 Gate B — permanent Bench suites + release manifest: all production assertions passed. $0 — no provider, no network.

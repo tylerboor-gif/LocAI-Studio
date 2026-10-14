@@ -1,0 +1,42 @@
+[
+ {
+  "suite": "bench-integrity",
+  "file": "tests/bench-integrity/permanent-suites.ts",
+  "kind": "node/ts",
+  "status": "PASS",
+  "exitCode": 0,
+  "signal": null,
+  "timedOut": false,
+  "compileMs": 69,
+  "runMs": 72,
+  "totalMs": 143,
+  "compileCache": "off",
+  "heapLimitMb": null,
+  "scope": "tree",
+  "inputs": 11,
+  "userCpuMs": 51,
+  "systemCpuMs": 30,
+  "maxRssKb": 46020,
+  "log": "/tmp/locai-v635-source-freeze/manifest/logs/tests-bench-integrity-permanent-suites-ts.log"
+ },
+ {
+  "suite": "bench-integrity",
+  "file": "tests/bench-integrity/plan-intent.ts",
+  "kind": "node/ts",
+  "status": "PASS",
+  "exitCode": 0,
+  "signal": null,
+  "timedOut": false,
+  "compileMs": 70,
+  "runMs": 111,
+  "totalMs": 182,
+  "compileCache": "off",
+  "heapLimitMb": null,
+  "scope": "tree",
+  "inputs": 8,
+  "userCpuMs": 92,
+  "systemCpuMs": 38,
+  "maxRssKb": 52932,
+  "log": "/tmp/locai-v635-source-freeze/manifest/logs/tests-bench-integrity-plan-intent-ts.log"
+ }
+]

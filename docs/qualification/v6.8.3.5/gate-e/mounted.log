@@ -1,0 +1,36 @@
+
+══ suite mounted-ui — Mounted UI behavior (9 files) ══
+
+━━ tests/mounted-ui/app-root.tsx ━━
+  PASS    tests/mounted-ui/app-root.tsx · compile 637 ms · run 13029 ms
+
+━━ tests/mounted-ui/radial-slot-closure.tsx ━━
+  PASS    tests/mounted-ui/radial-slot-closure.tsx · compile 105 ms · run 414 ms
+
+━━ tests/mounted-ui/radial-wheel.tsx ━━
+  PASS    tests/mounted-ui/radial-wheel.tsx · compile 120 ms · run 212 ms
+
+━━ tests/mounted-ui/tai-companion.tsx ━━
+  PASS    tests/mounted-ui/tai-companion.tsx · compile 265 ms · run 7480 ms
+
+━━ tests/mounted-ui/tai-composer.tsx ━━
+  PASS    tests/mounted-ui/tai-composer.tsx · compile 189 ms · run 1535 ms
+
+━━ tests/mounted-ui/taui-stage.tsx ━━
+  PASS    tests/mounted-ui/taui-stage.tsx · compile 181 ms · run 1137 ms
+
+━━ tests/mounted-ui/v6834-gallery-production.tsx ━━
+  PASS    tests/mounted-ui/v6834-gallery-production.tsx · compile 251 ms · run 2474 ms
+
+━━ tests/mounted-ui/v6835-horizon-lifecycle.tsx ━━
+  PASS    tests/mounted-ui/v6835-horizon-lifecycle.tsx · compile 64 ms · run 128 ms
+
+━━ tests/mounted-ui/v6835-tai-image-drop.tsx ━━
+  PASS    tests/mounted-ui/v6835-tai-image-drop.tsx · compile 126 ms · run 245 ms
+
+Environment: nested Node ok · free disk 30436 MB · free memory 31276 MB
+
+EXECUTED 9 (PASS 9) · REUSED 0 · SKIPPED (not claimed) 0 · FAILED 0 · UNKNOWN 0 · NOT RUN 0 · wall 29 s
+
+Bench suites: all 9 files in 1 suites passed.
+Report: /tmp/locai-v635-source-freeze/mounted/summary.json

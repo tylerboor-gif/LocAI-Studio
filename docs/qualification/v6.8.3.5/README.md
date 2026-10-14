@@ -1,6 +1,6 @@
 # v6.8.3.5 implementation checkpoints
 
-CANDIDATE / NOT QUALIFIED / OWNER VISUAL PENDING. Authority: [owner-supplied build instructions](../../build-contract/V6_8_3_5_TAI_HORIZON_IMAGE_DROP_2026_10_13.md). Branch: `feat/v6.8.3.5-tai-horizon-image-drop`, from exact integrated v6.8.3.4 baseline `39f0adaca1cbe46b449f664ac75bf8a37579a07e`; 223/223 historical qualification is preserved, not reused for this build. No full grid, provider call, merge or release tag.
+**SOURCE READY FOR QUALIFICATION — NOT YET QUALIFIED / OWNER VISUAL & MAC GPU PENDING / NOT RELEASED.** Authority: [owner-supplied build instructions](../../build-contract/V6_8_3_5_TAI_HORIZON_IMAGE_DROP_2026_10_13.md). Branch: `feat/v6.8.3.5-tai-horizon-image-drop`, from exact integrated v6.8.3.4 baseline `39f0adaca1cbe46b449f664ac75bf8a37579a07e`; 223/223 historical qualification is preserved, not reused for this build. No full grid, provider call, merge or release tag.
 
 ## Gate B — `c8ddcd6268a218770996f046f4c65dc0b33634b3`
 
@@ -12,6 +12,20 @@ Five targeted files passed uncached: new image-drop regression, App root (includ
 
 The supplied V4 ZIP, original V2 HTML and PDF are preserved under `docs/owner-evidence/v6.8.3.5/event-horizon/`. V4 is the integration starting architecture; V2 supplies visual character. Prototype controls are supporting reference material, not production UI. Current owner authorization supersedes the earlier mockup-pending timeline; final aesthetics/Mac GPU acceptance remain pending.
 
-## Gate C / D
+## Gate C / D — `271188909fe9de4c5bfeeb8e9e9b7e1b9f8e4b26`
 
-Five supplied V4 horizon modules are adapted against the current companion, retaining the neural renderer and Living Surface. Shader/compositing, motion defaults, lifecycle safety and TAI host refinements are described with screenshots and development receipts in [Gate D](gate-d/README.md). Owner aesthetics and Mac GPU/live-session smokes remain pending. Gate E follows the committed source with clean-tree targeted checks only.
+Five supplied V4 horizon modules are adapted against the current companion, retaining the neural renderer and Living Surface. Shader/compositing, motion defaults, lifecycle safety and TAI host refinements are described with screenshots and development receipts in [Gate D](gate-d/README.md). Owner aesthetics and Mac GPU/live-session smokes remain pending. Gate E completed clean-tree targeted checks against that exact source.
+
+## Gate E — frozen source and development checks
+
+Exact implementation source: `271188909fe9de4c5bfeeb8e9e9b7e1b9f8e4b26`. The final branch tip adds only documentation/evidence. [Non-documentation Git blob/mode manifest](gate-e/source-manifest.json) covers application, configuration, tests, dependencies, lockfile and historical fixtures for comparison; its source SHA remains the engineering freeze, not a full qualification SHA.
+
+**11 targeted files executed / 11 passed / 0 failed / 0 reused / 0 skipped / 0 unknown / 0 not run**, in two selected runner invocations. Both record `dirty: false` and the exact source SHA. These counts cover only selected files, not the full grid:
+
+- [Mounted UI: 9/9](gate-e/mounted/summary.json): App root with actual image attachment/recovery, radial wheel, source-slot closure, TAI companion/composer/stage, production Gallery and the two new v6.8.3.5 regressions.
+- [Manifest integrity: 2/2](gate-e/manifest/summary.json): plan-intent and permanent-suites.
+- [Version](gate-e/version.log), [typecheck](gate-e/typecheck.log) and [production build](gate-e/build.log) PASS. Existing chunk-size/dynamic-import build warnings remain nonblocking. Working tree observed clean before and after checks; all reports stayed under `/tmp/locai-v635-source-freeze` until completion, then were copied without changing original receipts.
+
+Built-app browser evidence has zero provider POSTs and no page errors on the successful image/lifecycle/settings runs. The standalone replay and follow-up timeout limitations are explicitly retained in Gate D; they do not constitute live voice or Mac GPU acceptance. Preserve all v6.8.3.4 and earlier receipts; no prior qualification result applies to v6.8.3.5.
+
+**STOP:** heavyweight implementation ends here. Cloud-Luna's separately assigned full qualification must use an exact clean checkout of the final pushed tip, external output/start markers and the existing integrity guard. Do not run it during this engineering checkpoint. Owner aesthetics/Mac GPU acceptance, full qualification, integration and RELEASE are not claimed. [Owner re-smoke/status](../../V6_8_3_5_ISSUE_STATUS.md).

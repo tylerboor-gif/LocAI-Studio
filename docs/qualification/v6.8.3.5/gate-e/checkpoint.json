@@ -1,0 +1,23 @@
+{
+  "at": "2026-10-14T00:58:30.064417+00:00",
+  "source": "271188909fe9de4c5bfeeb8e9e9b7e1b9f8e4b26",
+  "cleanBefore": true,
+  "cleanAfter": true,
+  "targetedFiles": {
+    "executed": 11,
+    "passed": 11,
+    "failed": 0,
+    "reused": 0,
+    "skipped": 0,
+    "unknown": 0,
+    "notRun": 0
+  },
+  "checks": {
+    "version": "PASS",
+    "typecheck": "PASS",
+    "build": "PASS"
+  },
+  "fullGridExecuted": false,
+  "providerCalls": 0,
+  "officialRelease": false
+}
