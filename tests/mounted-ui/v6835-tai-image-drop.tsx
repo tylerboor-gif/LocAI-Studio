@@ -62,7 +62,7 @@ proves({claim:undefined as never,id:'v6835.r11.radial_real_neural_anchor_and_com
  const p=taiImageRadialPlacement(rect(500,200,600,620),rect(500,200,600,620),{width:1440,height:1000},5,840);
  assert.equal(p.x,800);assert.equal(p.y,510);assert.equal(p.compact,false);assert.ok(p.x-p.side/2>=500&&p.x+p.side/2<=1100&&p.y-p.side/2>=200&&p.y+p.side/2<=820);
  const narrow=taiImageRadialPlacement(rect(300,200,180,200),rect(300,200,180,200),{width:420,height:900},5,430);
- assert.equal(narrow.compact,true);assert.ok(narrow.width<=404&&narrow.left+narrow.width<=412,'fallback stays within real viewport');
+ assert.equal(narrow.compact,true);assert.ok(narrow.width<=404&&narrow.left+narrow.width<=412,'fallback stays within real viewport');assert.ok(900-narrow.bottom-narrow.maxHeight>=64,'fallback height includes its real composer clearance');
  const low=taiImageRadialPlacement(rect(500,200,600,200),rect(500,200,600,200),{width:1440,height:500},5,390);assert.equal(low.compact,true,'insufficient space for complete source-slot geometry cannot be presented as a wheel');
  const accent=taiImageDestinations({catalogs:{},connections:[]});assert.equal(accent.find(p=>p.id==='zai')?.accent,'#7c6cff');assert.equal(accent.find(p=>p.id==='alibaba')?.accent,'#ff6a00');
 });

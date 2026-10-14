@@ -107,11 +107,6 @@ export function useTaiConversationParts(p: TaiConversationProps) {
       <span className={`tai-live${micOn ? ' on' : ''}`} data-tai-mic={micOn ? 'on' : 'off'}>
         {micOn ? `● Microphone on · ${s.privacy.egress === 'none' ? 'audio stays on this Mac' : 'audio is sent to xAI'}` : s.mode === 'fixture' ? 'Rehearsal · simulated events · no audio' : live ? 'Connected · microphone off' : s.mode === 'text' ? 'Typing only' : 'No live session'}
       </span>
-      {live && s.spend.kind==='xai-realtime-minute' && <div className="tai-session-countdown" data-tai-countdown role="timer" aria-label="Grok session time">
-        <strong>{s.spend.capMs?`${fmtClock(Math.max(0,s.spend.capMs-s.spend.elapsedMs))} remaining`:'Duration cap unknown'}</strong>
-        <span>{fmtClock(s.spend.elapsedMs)} elapsed{s.spend.capMs?` · ${fmtClock(s.spend.capMs)} approved limit`:''}</span>
-        <small>LocAI stops at the limit; this is not an xAI invoice ceiling.</small>
-      </div>}
       {live && <button type="button" className="tai-pill tai-pill-danger" data-tai-session="stop" onClick={p.onStop}>Stop session</button>}
       {speaking && <button type="button" className="tai-pill" data-tai-session="interrupt" onClick={p.onInterrupt}>Stop speaking</button>}
     </div>
@@ -120,6 +115,12 @@ export function useTaiConversationParts(p: TaiConversationProps) {
   const sessionPanel = (
     <div className="taui-session" data-taui-session>
       {p.behaviorEditor}
+      {live && s.spend.kind==='xai-realtime-minute' && <div className="tai-session-countdown" data-tai-countdown role="timer" aria-label="Grok session time">
+        <strong>{s.spend.capMs?`${fmtClock(Math.max(0,s.spend.capMs-s.spend.elapsedMs))} remaining`:'Duration cap unknown'}</strong>
+        <span>{fmtClock(s.spend.elapsedMs)} elapsed{s.spend.capMs?` · ${fmtClock(s.spend.capMs)} approved limit`:''}</span>
+        <small>LocAI stops at the limit; this is not an xAI invoice ceiling.</small>
+      </div>}
+
       {!live && (
         <div className="tai-transport" role="radiogroup" aria-label="How TAI listens and speaks">
           {p.transports.map((t) => (
@@ -171,7 +172,7 @@ export function useTaiConversationParts(p: TaiConversationProps) {
   );
 
   const lines = transcriptLines(s);
-  const streamer = <ol className="tai-streamer" aria-hidden="true" data-tai-streamer>{lines.slice(-8).map(l => <li key={l.id} data-who={l.who}><strong>{l.who}</strong> <span>{l.text || '…'}</span> <small>{l.note}</small></li>)}</ol>;
+  const streamer = <ol className="tai-streamer" aria-live="polite" aria-label="Live conversation" data-tai-streamer>{lines.slice(-8).map(l => <li key={l.id} data-who={l.who}><strong>{l.who}</strong> <span>{l.text || '…'}</span> <small>{l.note}</small></li>)}</ol>;
   const transcript = (
     <ol className="tai-transcript" aria-live="polite" aria-label="Conversation transcript">
       {lines.length === 0

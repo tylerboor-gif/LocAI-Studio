@@ -35,6 +35,7 @@ uniform vec2  u_c;         // lens centre, CSS px (includes motion lag)
 uniform float u_rh;        // horizon radius
 uniform vec2  u_win;       // window ellipse radii
 uniform float u_on;        // lattice/lens presence
+uniform float u_blackPoint, u_restExterior;
 uniform float u_lens, u_depth, u_ring, u_ringW, u_drag, u_osc, u_beam, u_inflow;
 uniform float u_time, u_energy, u_dark, u_opacity, u_stretch;
 uniform vec2  u_dir;
@@ -107,6 +108,12 @@ void main() {
     if (kind < 0.5) sv += (dv / dd) * sin(x * 3.0) * env * u_ripGain.x;
     else speechGlow += env * u_ripGain.y;
   }
+  // Resting exterior only: keep the gravitational shape but replace angular drift
+  // with a continuous, bounded radial breath. Accepted voice and FLIP mapping is untouched.
+  float restExterior = u_restExterior * smoothstep(1.01, 1.14, vr) * inner;
+  vec2 resting = v - n * defl * stg;
+  resting -= n * (u_breathV - 0.5) * u_breath * u_rh * 0.04 * inner;
+  sv = mix(sv, resting, restExterior);
   vec2 src = u_c + sv;
 
   // ── lattice, on the backdrop's own geometry
@@ -123,6 +130,9 @@ void main() {
   crisp = mix(crisp, clamp(4.0 * hw * fw, 0.0, 1.0), smoothstep(0.10, 0.30, fw * u_dpr));
   float edgeLine = mix(soft, crisp, u_crisp);
   float line = mix(edgeLine, crisp, inner);
+  // Pixel-distance antialiasing keeps resting exterior segments continuous under lensing.
+  float restLine = 1.0 - smoothstep(0.35, 1.35, abs(he) / fw);
+  line = mix(line, restLine, restExterior);
 
   // colours: backdrop ink/wash at the edge, V2 line colours inside
   vec2 nv = p / u_view;
@@ -150,7 +160,7 @@ void main() {
   vec3 vL = mix(vec3(0.002, 0.003, 0.009), vec3(0.014, 0.017, 0.038), smoothstep(0.15, 1.0, vr));
   vec3 vD = mix(vec3(0.0, 0.0, 0.004), vec3(0.008, 0.011, 0.025), smoothstep(0.2, 1.0, vr));
   float va = clamp(u_depth * u_on * (1.0 - smoothstep(0.94, 1.0, vr)), 0.0, 1.0);
-  acc = over(vec4(mix(vL, vD, u_dark), 1.0) * va, acc);
+  acc = over(vec4(mix(mix(vL, vD, u_dark), vec3(0.0), u_blackPoint), 1.0) * va, acc);
   acc = over(vec4(0.0, 0.0, 0.0, clamp(0.14 * ringOn * (1.0 - u_dark) * exp(-sq((vr - 0.985) / 0.008)), 0.0, 1.0)), acc);
   float beam = 0.55 + 0.45 * cos(atan(v.y, v.x) - u_time * u_beam + 0.6);
   float rw = (0.0085 + 0.006 * u_energy) * u_ringW;

@@ -1,0 +1,14 @@
+PASS v683.c.grok_consent — production-mount+production-behavior @ TaiConversation paid disclosure ← xAI adapter disclosure ← canonical service price
+PASS v683.c.legacy_composer — production-mount+production-behavior @ experiments decode (visible + legacy) → TAI lifecycle read-only panel → saveExperiment
+PASS v683.c.leave_stops — production-mount+production-behavior @ TestLab active=false effect → controller.stop
+
+── stderr ──
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+FAIL v683.c.one_surface — v683.composer.one_surface, v683.composer.navigate_prefill_never_send, v683.composer.plain_text_is_conversation, v683.composer.no_duplicate_tab: No instances found with props: {"aria-label":"Conversation transcript"}
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+FAIL v683.c.rehearsal_session — v683.composer.rehearsal_conversation, v683.composer.truthful_orb_events, v683.composer.stop_always_visible: No instances found with props: {"aria-label":"Conversation transcript"}
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+v6.8.3 Gate C — Composer inside TAI (mounted; owner visual acceptance pending): 2 production assertions failed.

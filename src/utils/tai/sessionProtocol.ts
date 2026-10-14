@@ -60,6 +60,8 @@ export interface TaiUserTurnV1 {
   updatedAt: number;
   /** Number of partial revisions received; a cumulative replace increments this. */
   revisions: number;
+  /** Local content-redacted final-event facts (UTF-16 length counts). No partial text is retained or sent to telemetry. */
+  transcriptionReceipt?: { source: TaiUtteranceSource; partialChars: number; finalChars: number; partialRevisions: number; finalAt: number; shorterFinal: boolean };
 }
 
 export interface TaiAssistantTurnV1 {
@@ -248,7 +250,7 @@ export function reduceTaiSession(s: TaiSessionV1, e: TaiSessionEvent): TaiSessio
     case 'user.final': {
       const existing = s.turns.find(t => t.role === 'user' && t.id === e.turnId) as TaiUserTurnV1 | undefined;
       if (existing?.status === 'final') return s;
-      const turn: TaiUserTurnV1 = { ...(existing ?? { id: e.turnId, role: 'user', source: e.source, recognizedOn: recognizedOn(e.source), startedAt: e.at, revisions: 0 }), text: e.text, status: 'final', updatedAt: e.at } as TaiUserTurnV1;
+      const turn: TaiUserTurnV1 = { ...(existing ?? { id: e.turnId, role: 'user', source: e.source, recognizedOn: recognizedOn(e.source), startedAt: e.at, revisions: 0 }), text: e.text, status: 'final', updatedAt: e.at, ...(e.source === 'xai-transcribed' ? {transcriptionReceipt:{source:e.source,partialChars:existing?.text.length??0,finalChars:e.text.length,partialRevisions:existing?.revisions??0,finalAt:e.at,shorterFinal:!!existing&&e.text.length<existing.text.length}} : {}) } as TaiUserTurnV1;
       return { ...s, state: 'deciding', turns: bounded(existing ? s.turns.map(t => (t.id === e.turnId ? turn : t)) : [...s.turns, turn]) };
     }
     case 'user.typed': {
@@ -318,7 +320,7 @@ export function reduceTaiSession(s: TaiSessionV1, e: TaiSessionEvent): TaiSessio
       return { ...s, state: 'recovering' };
     case 'session.stopped':
       return { ...s, state: 'stopped', captureActive: false, playbackResponseId: null, endedAt: e.at, activeResponseId: null,
-        turns: s.turns.map(t => (t.role === 'assistant' && (t.delivery === 'playing' || t.delivery === 'queued' || t.delivery === 'generated') ? { ...t, delivery: t.delivery === 'playing' ? 'interrupted' : 'cancelled', updatedAt: e.at } : t.role === 'user' && t.status === 'partial' ? { ...t, status: 'final' as const, updatedAt: e.at } : t)) };
+        turns: s.turns.map(t => (t.role === 'assistant' && (t.delivery === 'playing' || t.delivery === 'queued' || t.delivery === 'generated') ? { ...t, delivery: t.delivery === 'playing' ? 'interrupted' : 'cancelled', updatedAt: e.at } : t)) };
   }
 }
 
@@ -348,7 +350,7 @@ export const HEARD_BASIS_LABEL: Record<TaiHeardBasis, string> = {
 /** Human-readable conversation transcript; heard vs generated stays distinct. */
 export function transcriptLines(s: TaiSessionV1): Array<{ id: string; who: 'You' | 'TAI'; text: string; note: string }> {
   return s.turns.map(t => t.role === 'user'
-    ? { id: t.id, who: 'You' as const, text: t.text, note: `${t.source === 'typed' ? 'typed' : t.recognizedOn === 'on-device' ? 'heard on this Mac' : 'transcribed by xAI'}${t.status === 'partial' ? ' · listening…' : ''}` }
+    ? { id: t.id, who: 'You' as const, text: t.text, note: `${t.source === 'typed' ? 'typed' : t.recognizedOn === 'on-device' ? 'heard on this Mac' : 'transcribed by xAI'}${t.status === 'partial' ? s.state === 'stopped' || s.state === 'error' ? ' · partial recognition, not confirmed' : ' · listening…' : ''}` }
     : { id: t.id, who: 'TAI' as const, text: t.delivery === 'interrupted' || t.delivery === 'cancelled' ? t.heardText : t.heardText || t.generatedText,
         note: `${t.delivery === 'interrupted' ? `interrupted · ${t.heardText ? 'only the reported-heard part is shown' : 'nothing reported heard'}` : t.delivery === 'cancelled' ? 'cancelled before playback' : t.delivery === 'playing' ? 'speaking…' : t.delivery === 'heard' ? 'spoken' : t.delivery === 'text-only' ? 'shown' : 'generated, not yet played'}${t.source === 'fixture' ? ' · fixture dialogue' : ''}${t.heardBasis && t.heardBasis !== 'text-shown' ? ` · ${HEARD_BASIS_LABEL[t.heardBasis]}` : ''}` });
 }

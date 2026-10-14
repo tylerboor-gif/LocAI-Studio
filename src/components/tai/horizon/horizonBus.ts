@@ -29,6 +29,8 @@ export interface HorizonSettings {
   opacity: number;
   /** The disc behind TAI's soft fade. 0..1 */
   depth: number;
+  /** Independent interior darkening; 0 preserves the accepted R1 appearance. */
+  blackPoint: number;
   /** External speech ripples — light only, never displacement. 0..1 */
   speechRipples: number;
   /** Minimize/restore gravitational warp. 0..1 */
@@ -40,7 +42,7 @@ export interface HorizonSettings {
 }
 
 export const HORIZON_DEFAULTS: Readonly<HorizonSettings> = Object.freeze({
-  enabled: true, intensity: 1, opacity: 1, depth: 0.92, speechRipples: 0, warp: 0.9, hexBreath: 0.04,
+  enabled: true, intensity: 1, opacity: 1, depth: 0.92, blackPoint: 0, speechRipples: 0, warp: 0.9, hexBreath: 0.04,
   bend: 1, size: 1, drag: 0.45, ring: 1,
 });
 
@@ -173,7 +175,7 @@ export function breathClock(): { t0: number; periodMs: number } { return { t0: s
 /* ── canvas side ────────────────────────────────────────────────────────── */
 
 export interface HorizonUniforms {
-  c: [number, number]; rh: number; win: [number, number]; on: number; lens: number; depth: number;
+  c: [number, number]; rh: number; win: [number, number]; on: number; lens: number; depth: number; blackPoint: number; restExterior: number;
   ring: number; ringW: number; drag: number; osc: number; beam: number; inflow: number; time: number;
   energy: number; dark: number; opacity: number; dir: [number, number]; stretch: number;
   rip: Float32Array; ripGain: [number, number]; breath: number; breathV: number; ringTint: [number, number, number];
@@ -264,6 +266,7 @@ export function horizonFrame(now: number): HorizonFrame {
     c: [cx, cy], rh, win: [wx, wy], on: sim.on,
     lens: S.bend * I * sim.prof.lens * (1 + 0.1 * E) * sim.on,
     depth: Math.min(1, S.depth * Math.min(I, 1.25)),
+    blackPoint: Math.min(1,Math.max(0,S.blackPoint)), restExterior: pub.state === 'rest' && !transitioning ? 1 : 0,
     ring: sim.ringF * sim.prof.ring * (0.85 + 0.4 * E) * Math.min(1, I * 1.2) * S.ring + 0.6 * sim.level,
     ringW: sim.prof.ringWidth * (1 + 0.5 * sim.level),
     drag: S.drag * I * sim.prof.drag + Math.min(speed / 1500, 1) * 0.6 * S.warp,

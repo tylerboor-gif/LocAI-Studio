@@ -2,7 +2,7 @@ import '../support/setup';
 import {strict as assert} from 'node:assert';
 import {act,useRef} from 'react';
 import TestRenderer from 'react-test-renderer';
-import {horizon,horizonFrame,horizonDebug,__resetHorizonForTests,HORIZON_DEFAULTS,subscribeMarks} from '../../src/components/tai/horizon/horizonBus';
+import {horizon,horizonFrame,horizonDebug,__resetHorizonForTests,HORIZON_DEFAULTS,STATE_PROFILES,subscribeMarks} from '../../src/components/tai/horizon/horizonBus';
 import {DockRing} from '../../src/components/tai/horizon/dockRing';
 import {mountHorizonCanvas} from '../../src/components/tai/horizon/horizonCanvas';
 import {useTaiHorizon} from '../../src/components/tai/horizon/useTaiHorizon';
@@ -73,5 +73,13 @@ await provesAsync({claim:undefined as never,id:'v6835.horizon.real_playback_mark
  const fixture={...session,mode:'fixture' as const};await act(async()=>root.update(<Bridge s={fixture}/>));assert.equal(marks,1,'fixture does not become provider audio');
  send({type:'playback.ended',responseId:'response',heardText:'Real received words',heardMs:600,completed:true,basis:'synthesizer-reported-range'});await act(async()=>root.update(<Bridge s={session}/>));assert.equal(marks,1,'ended playback does not fabricate more speech');
  await act(async()=>root.unmount());unsub();__resetHorizonForTests();
+});
+proves({claim:undefined as never,id:'v6835.r11.black_point_independent_voice_and_flip_preserved',evidence:'deterministic-behavior',sourceRef:'horizonFrame independent black point / unchanged accepted listening-speaking profiles'},()=>{
+ assert.equal(HORIZON_DEFAULTS.blackPoint,0,'accepted R1 interior remains default');
+ assert.deepEqual(STATE_PROFILES.listening,{lens:1.05,size:1.04,drag:.7,osc:.30,ring:1.15,ringWidth:.85,beam:.20,inflow:1,breathMs:3400});
+ assert.deepEqual(STATE_PROFILES.speaking,{lens:1.06,size:1.01,drag:1,osc:.06,ring:1.12,ringWidth:1,beam:.50,inflow:0,breathMs:2600});
+ const project=(state:'rest'|'speaking'|'listening',blackPoint:number)=>{__resetHorizonForTests();const detach=horizon.attach({anchor:()=>({x:600,y:400,radius:120}),stage:()=>({x:400,y:100,w:400,h:600})});horizon.publish({mode:'full',state,settings:{...HORIZON_DEFAULTS,blackPoint}});let f=horizonFrame(0);for(let i=1;i<=50;i++)f=horizonFrame(i*40);detach();return f.u;};
+ for(const state of ['rest','speaking','listening'] as const){const a=project(state,0),b=project(state,.9);assert.equal(a.restExterior,state==='rest'?1:0,'new mapping never applies to accepted voice');assert.equal(b.blackPoint,.9);const {blackPoint:_a,...restA}=a,{blackPoint:_b,...restB}=b;assert.deepEqual(restB,restA,'black point changes no animation, neural/state or depth authority');}
+ __resetHorizonForTests();
 });
 finishEvidenceSuite('v6.8.3.5 isolated horizon lifecycle / mask safety / real state evidence');

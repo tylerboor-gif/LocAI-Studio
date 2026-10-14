@@ -150,4 +150,15 @@ await provesAsync({ claim: ['v683.xai.secret_broker', 'v683.xai.key_never_return
   assert.equal((await tai.mintSecret({ purpose: 'tai-live-session', apiKey: 'k' })).code, 401);
 });
 
+await provesAsync({claim:undefined as never,id:'v6835.r11.xai_shorter_final_reaches_reducer_intact',evidence:['production-behavior','provider-request-shape'],sourceRef:'actual xaiRealtimeAdapter → TaiSessionController reducer with scripted cumulative/final events'},async()=>{
+ let socket!:FakeSocket;const audio=fakeAudio(),now=()=>5000000;
+ const adapter=()=>createXaiRealtimeAdapter({mintSecret:async()=>({value:'fixture-only',expiresAt:999}),socket:(u,p)=>{socket=new FakeSocket(u,p);queueMicrotask(()=>{socket.open();socket.server({type:'session.updated',session:{model:XAI_VOICE_MODEL}});});return socket;},audio,now});
+ const c=new TaiSessionController({adapters:{'xai-realtime':adapter},now,timers:{setInterval:()=>0,clearInterval(){}}});
+ try{await c.start('xai-realtime',{consent:{acknowledgedRatePerMinuteUsd:.08,capMs:120000,tools:[]}});
+  const partial='synthetic deterministic long recognition '.repeat(500),final='Authoritative final fixture.';
+  socket.server({type:'conversation.item.input_audio_transcription.updated',item_id:'short-final',transcript:partial});
+  socket.server({type:'conversation.item.input_audio_transcription.completed',item_id:'short-final',transcript:final});
+  const turn=c.getSnapshot().turns.find(t=>t.id==='short-final');assert.ok(turn?.role==='user');assert.equal(turn.text,final,'adapter never clips or combines final');assert.equal(turn.transcriptionReceipt?.partialChars,partial.length);assert.equal(turn.transcriptionReceipt?.finalChars,final.length);assert.equal(turn.transcriptionReceipt?.shorterFinal,true);
+ }finally{await c.stop('fixture complete');}
+});
 finishEvidenceSuite('v6.8.3 Gate B — xAI Grok voice wire (scripted socket; live paid session owner-gated)');

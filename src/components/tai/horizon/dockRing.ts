@@ -54,7 +54,7 @@ export class DockRing {
     const size = Math.ceil(Rh * 2.4);
     Object.assign(this.wrap.style, { left: `${a.x - box.left - size / 2}px`, top: `${a.y - box.top - size / 2}px`, width: `${size}px`, height: `${size}px` });
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const key = [size, dpr, st.dark, st.state, st.micOn, st.settings.ring, st.settings.depth, st.settings.opacity, st.settings.intensity].join('|');
+    const key = [size, dpr, st.dark, st.state, st.micOn, st.settings.ring, st.settings.depth, st.settings.blackPoint, st.settings.opacity, st.settings.intensity].join('|');
     if (key !== this.key) { this.draw(size, dpr, Rh); this.key = key; }
     const ak = `${st.state}|${st.reduced}`;
     if (ak !== this.animKey) {
@@ -81,7 +81,7 @@ export class DockRing {
           const t = Math.max(0, Math.min(1, (vr - 0.70) / 0.28));
           const alpha = st.settings.depth * st.settings.opacity * Math.min(1, st.settings.intensity) * 0.95 * (1 - t*t*(3-2*t));
           const o = (y * W + x) * 4;
-          img.data[o]=1;img.data[o+1]=1;img.data[o+2]=4;img.data[o+3]=alpha*255;
+          img.data[o]=1*(1-st.settings.blackPoint);img.data[o+1]=1*(1-st.settings.blackPoint);img.data[o+2]=4*(1-st.settings.blackPoint);img.data[o+3]=alpha*255;
         }
         if (vr < 0.85) continue;
         const a1 = (vr - 1) / w, a2 = (vr - 1.03) / (w * 0.6), a3 = (vr - 1) / (w * 4);

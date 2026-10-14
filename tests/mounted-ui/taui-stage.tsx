@@ -53,8 +53,9 @@ await provesAsync({ claim: ["v6831.taui.unboxed_stage", "v6831.taui.home_prototy
   assert.equal(nav.length, 0, "a destination choice only fills the composer");
   assert.equal(ctx.findAll(n => n.props['data-tai-tools'] !== undefined && typeof n.type === 'string').length,1);
   assert.equal(session.findAll(n => n.props['data-tai-tools'] !== undefined && typeof n.type === 'string').length,0);
-  assert.equal(one('data-tai-streamer').props['aria-hidden'],'true');
-  assert.ok(session.findByProps({'aria-label':'Conversation transcript'}),'accessible history retained');
+  assert.equal(one('data-tai-streamer').props['aria-live'],'polite','central streamer is now the accessible live presentation');
+  assert.equal(session.findAllByProps({'aria-label':'Conversation transcript'}).length,0,'owner retired the redundant rail history');
+  assert.equal(one('data-tai-streamer').props['aria-label'],'Live conversation','transcript text remains available centrally');
   // The retired radial is not navigation. Real leave/return retains one TAI.
   assert.equal(all("data-tl-experiment", "radial-send-to").length, 0);
   const instance = r.root.findByType(TaiCompanion);

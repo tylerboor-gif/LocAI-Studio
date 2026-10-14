@@ -22,7 +22,7 @@ const byData = (k: string, v?: string) => r.root.findAll((n) => typeof n.type ==
 const composer = () => r.root.find((n) => n.type === "textarea" && n.props.id === "tl-command");
 const type = async (s: string) => { await act(async () => composer().props.onChange({ target: { value: s } })); await settle(10); };
 const enter = async () => { await act(async () => composer().props.onKeyDown({ key: "Enter", preventDefault() {} })); await settle(); };
-const transcript = () => txt(r.root.findByProps({ "aria-label": "Conversation transcript" }));
+const transcript = () => txt(r.root.findByProps({ "aria-label": "Live conversation" }));
 
 await ensureProjectsLoaded(); setProjects([]);
 /* A legacy Composer evaluation saved by v6.8.2.x must survive the tab's retirement byte-for-byte. */

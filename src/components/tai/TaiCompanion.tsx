@@ -392,6 +392,7 @@ export function TaiCompanion({ active, selected, createRenderer, webgl, lifecycl
               <label className="tai-range">
                 <span>Volatility</span>
                 <input type="range" min={0} max={100} step={1} value={Math.round(volatility * 100)} onChange={e => setVolatility(Number(e.target.value) / 100)} aria-valuetext={`${Math.round(volatility * 100)} percent`} />
+                <output>{Math.round(volatility * 100)}%</output>
               </label>
               <label className="tai-check">
                 <input type="checkbox" checked={calm || prefersReduced} disabled={prefersReduced} onChange={e => setCalm(e.target.checked)} />
@@ -403,10 +404,11 @@ export function TaiCompanion({ active, selected, createRenderer, webgl, lifecycl
                   <input type="checkbox" checked={hz.enabled} onChange={e => setHz({ enabled: e.target.checked })} />
                   <span>Show horizon</span>
                 </label>
-                {([['intensity', 'Horizon intensity', 0, 150]] as const).map(([k, label, min, max]) => (
+                {([['intensity', 'Horizon intensity', 0, 150], ['blackPoint', 'Black point', 0, 100]] as const).map(([k, label, min, max]) => (
                   <label className="tai-range" key={k}>
                     <span>{label}</span>
                     <input type="range" min={min} max={max} step={1} value={Math.round(hz[k] * 100)} disabled={!hz.enabled} onChange={e => setHz({ [k]: Number(e.target.value) / 100 })} aria-valuetext={`${Math.round(hz[k] * 100)} percent`} />
+                    <output>{Math.round(hz[k] * 100)}%</output>
                   </label>
                 ))}
                 <details className="tai-horizon-advanced">
@@ -416,6 +418,7 @@ export function TaiCompanion({ active, selected, createRenderer, webgl, lifecycl
                     <label className="tai-range" key={k}>
                       <span>{label}</span>
                       <input type="range" min={min} max={max} step={1} value={Math.round(hz[k] * 100)} disabled={!hz.enabled} onChange={e => setHz({ [k]: Number(e.target.value) / 100 })} aria-valuetext={`${Math.round(hz[k] * 100)} percent`} />
+                    <output>{Math.round(hz[k] * 100)}%</output>
                     </label>
                   ))}
                   <button type="button" className="tai-pill" onClick={() => setHz({ ...HORIZON_DEFAULTS })}>Reset horizon</button>
@@ -586,7 +589,6 @@ function TaiStage({ conversation, mode, stageFrame, liveness, controls, reaction
       <aside className="taui-rail taui-rail-session" aria-label="Voice and session">
         <h3 className="taui-rail-title">Voice &amp; session</h3>
         {parts.sessionPanel}
-        <details className="taui-fold"><summary>Conversation history</summary>{parts.transcript}</details>
         <details className="taui-fold taui-readout" data-taui-readout><summary>Visualization</summary>{controls}</details>
       </aside>
     </section>

@@ -27,3 +27,22 @@
 .tai-horizon-settings legend { padding: 0; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--text-dim); }
 .tai-horizon-advanced summary { cursor: pointer; font-size: 12px; color: var(--text-dim); }
 .tai-horizon-advanced[open] { display: grid; gap: 6px; }
+
+/* R1.1: aligned local controls using the existing typography, accents and native semantics. */
+.tai-controls {display:grid;gap:12px;min-width:0;}
+.tai-controls .tai-quality {display:flex;flex-wrap:wrap;gap:4px;}
+.tai-controls .tai-range {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 10px;width:100%;min-width:0;align-items:center;}
+.tai-controls .tai-range > span {grid-column:1;grid-row:1;}
+.tai-controls .tai-range > output {grid-column:2;grid-row:1;font-variant-numeric:tabular-nums;color:var(--text);font-size:11px;}
+.tai-controls .tai-range > input {grid-column:1/-1;grid-row:2;width:100%;margin:0;min-height:24px;accent-color:var(--accent);}
+.tai-controls .tai-check {display:grid;grid-template-columns:minmax(0,1fr) 38px;gap:10px;align-items:center;width:100%;}
+.tai-controls .tai-check > span {grid-column:1;grid-row:1;}
+.tai-controls .tai-check > input {grid-column:2;grid-row:1;appearance:none;width:38px;height:22px;margin:0;border:1px solid var(--border);border-radius:999px;background:var(--bg3);cursor:pointer;position:relative;}
+.tai-controls .tai-check > input::before {content:'';position:absolute;width:16px;height:16px;left:2px;top:2px;border-radius:50%;background:var(--text-dim);}
+.tai-controls .tai-check > input:checked {background:var(--accent);border-color:var(--accent);}
+.tai-controls .tai-check > input:checked::before {left:18px;background:var(--accent-contrast,#fff);}
+.tai-controls input:focus-visible {outline:2px solid var(--accent);outline-offset:3px;}
+.tai-controls input:disabled {opacity:.5;cursor:default;}
+.tai-horizon-settings,.tai-horizon-advanced[open] {gap:12px;}
+.taui-session .tai-session-countdown {border-radius:18px;border-color:color-mix(in srgb,var(--danger,#dc2626) 65%,var(--border));background:color-mix(in srgb,var(--danger,#dc2626) 14%,var(--bg2));color:var(--text);padding:12px;}
+.taui-session .tai-session-countdown strong {color:var(--danger,#dc2626);font-size:20px;line-height:1.25;}

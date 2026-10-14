@@ -11,8 +11,10 @@ export function taiImageRadialPlacement(frame:DOMRect,neural:DOMRect,viewport:{w
   const side=Math.max(0,Math.floor(Math.min(560,clearance*2)));
   const compact=!radialLayout({width:side,height:side,providers,active:0,routes:0}).fits;
   const width=Math.max(0,Math.min(320,viewport.width-16));
-  const bottom=composerTop>64&&composerTop<viewport.height?Math.max(12,viewport.height-composerTop+8):12;
-  return {x,y,side,compact,width,left:Math.max(8,Math.min(x-width/2,viewport.width-width-8)),bottom};
+  let bottom=composerTop>64&&composerTop<viewport.height?Math.max(12,viewport.height-composerTop+8):12;
+  if(viewport.height-bottom-64<132)bottom=12; // a compact popup needs room for accessible controls
+  const maxHeight=Math.max(0,Math.min(viewport.height*.55,viewport.height-bottom-64));
+  return {x,y,side,compact,width,left:Math.max(8,Math.min(x-width/2,viewport.width-width-8)),bottom,maxHeight};
 }
 export interface TaiImageDropProps {
   enabled:boolean; context:RadialContext; children:ReactNode;
@@ -50,7 +52,7 @@ export function TaiImageDrop({enabled,context,children,onOpenDraft,readImage=rea
   };
   const sourceEpoch=epoch.current;
   const compact=placement?.compact??true;
-  const position=compact?{left:placement?.left??8,bottom:placement?.bottom??12,width:placement?.width??320}:{left:placement!.x,top:placement!.y,width:placement!.side,height:placement!.side};
+  const position=compact?{left:placement?.left??8,bottom:placement?.bottom??12,width:placement?.width??320,maxHeight:placement?.maxHeight}:{left:placement!.x,top:placement!.y,width:placement!.side,height:placement!.side};
   const menu=enabled&&source?<div className={`tai-image-routes${compact?' is-compact':' is-wheel'}`} style={position} data-tai-image-routes onPointerDownCapture={e=>{
     // In the shared list, focusing another provider collapses the previous group.
     // Keep that reflow until click, so the button cannot move between down and up.
