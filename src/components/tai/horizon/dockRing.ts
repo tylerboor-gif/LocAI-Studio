@@ -37,17 +37,23 @@ export class DockRing {
 
   private sync(): void {
     const st = horizon.state;
-    if (document.hidden) { this.breath?.pause(); this.fade?.pause(); this.pulse?.cancel(); return; }
-    this.fade?.play();
+    if (document.hidden) {
+      if (this.breath?.playState === 'running') this.breath.pause();
+      if (this.fade?.playState === 'running') this.fade.pause();
+      this.pulse?.cancel(); return;
+    }
     const want = st.settings.enabled && st.settings.opacity > 0 && st.settings.intensity > 0 && st.mode === 'minimized' && !horizon.transitioning;
     if (want !== this.visible) {
       this.visible = want;
       this.fade?.cancel(); this.wrap.style.opacity = want ? '1' : '0';
       this.fade = this.wrap.animate?.([{ opacity: want ? 0 : 1 }, { opacity: want ? 1 : 0 }],
         { duration: st.reduced ? 0 : want ? 320 : 120, easing: 'ease-out' }) ?? null;
+    } else if (this.fade?.playState === 'paused') {
+      // Resume a background-paused transition only; finished one-shot fades must stay finished.
+      this.fade.play();
     }
     if (!want) { this.breath?.cancel(); this.breath = null; this.animKey = ''; return; }
-    if (!st.reduced) this.breath?.play();
+    if (!st.reduced && this.breath?.playState === 'paused') this.breath.play();
     const a = horizon.anchor(); const box = this.container.getBoundingClientRect();
     if (!a || !box.width) return;
     const Rh = a.radius * GEOMETRY.horizonToShell * st.settings.size;

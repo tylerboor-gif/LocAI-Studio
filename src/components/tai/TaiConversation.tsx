@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 /**
  * TAI's conversation surface (presentation only), v6.8.3.1.
  *
@@ -6,7 +7,7 @@
  * (transport, readiness, paid consent, voice) in the side rail. `TaiConversation` composes them stacked, as
  * before. Every consequential act is a host callback; nothing here navigates, sends, spends or opens a microphone.
  */
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { postureFor, transcriptLines, READINESS_COPY, type TaiReadiness, type TaiSessionMode, type TaiSessionV1 } from '../../utils/tai/sessionProtocol';
 import {taiRuntimeVisual} from './taiModel';
 
@@ -62,9 +63,19 @@ const fmtUsd = (n: number | null | undefined) => (n == null ? 'Unknown' : `$${n.
 const fmtClock = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.floor((ms % 60000) / 1000)).padStart(2, '0')}`;
 const isLive = (s: TaiSessionV1) => !['idle', 'stopped', 'error'].includes(s.state) && s.mode !== 'text';
 
+/** Bound a floating voice list to the actual visible viewport, independent of rail scroll clipping. */
+export function taiVoiceMenuRect(anchor: {left:number;top:number;bottom:number;width:number}, viewport: {left:number;top:number;width:number;height:number}, desiredHeight=260) {
+  const pad=8, availableWidth=Math.max(0,viewport.width-pad*2), width=Math.min(320,Math.max(220,anchor.width),availableWidth);
+  const left=Math.max(viewport.left+pad,Math.min(anchor.left,viewport.left+viewport.width-pad-width));
+  const below=Math.max(0,viewport.top+viewport.height-pad-anchor.bottom-4), above=Math.max(0,anchor.top-viewport.top-pad-4);
+  const up=below<Math.min(desiredHeight,170)&&above>below, maxHeight=Math.max(0,Math.min(desiredHeight,up?above:below));
+  const top=Math.max(viewport.top+pad,Math.min(up?anchor.top-4-maxHeight:anchor.bottom+4,viewport.top+viewport.height-pad-maxHeight));
+  return {left,top,width,maxHeight};
+}
+
 /** Compact voice chooser: a pill that opens a short list; a single reported voice is stated, not offered as a menu. */
 function VoicePill({ label, mode, value, voices, discovery, onOpen, onRefresh, onPick }: { label: string; mode: TaiSessionMode; value?: string; voices?: Array<{ id: string; label: string; locale?: string; quality?: string }>; discovery?: VoiceDiscovery; onOpen: () => void; onRefresh: () => void; onPick: (id: string) => void }) {
-  const [open,setOpen]=useState(false),[above,setAbove]=useState(false),[height,setHeight]=useState(260);
+  const [open,setOpen]=useState(false),[placement,setPlacement]=useState<ReturnType<typeof taiVoiceMenuRect>>({left:8,top:8,width:220,maxHeight:260});
   const button=useRef<HTMLButtonElement>(null),box=useRef<HTMLDivElement>(null),list=useRef<HTMLDivElement>(null),listId=useId();
   const local=mode==='apple-local'||mode==='qwen-local',google=mode.startsWith('gemini-live-');
   const fallback=local?'System default':google?'Provider default':'Eve (default)';
@@ -73,16 +84,31 @@ function VoicePill({ label, mode, value, voices, discovery, onOpen, onRefresh, o
   useEffect(()=>{
     if(!open)return;
     const selected=list.current?.querySelector<HTMLButtonElement>('[aria-selected="true"]')??list.current?.querySelector<HTMLButtonElement>('button');selected?.focus();
-    const outside=(e:PointerEvent)=>{if(e.target instanceof Node&&!box.current?.contains(e.target))close();};
+    const outside=(e:PointerEvent)=>{if(e.target instanceof Node&&!box.current?.contains(e.target)&&!list.current?.contains(e.target))close();};
     document.addEventListener('pointerdown',outside);return()=>document.removeEventListener('pointerdown',outside);
+  },[open]);
+  useLayoutEffect(()=>{
+    if(!open)return;
+    const position=()=>{
+      const anchor=button.current?.getBoundingClientRect();if(!anchor)return;
+      const v=window.visualViewport, viewport={left:v?.offsetLeft??0,top:v?.offsetTop??0,width:v?.width??window.innerWidth,height:v?.height??window.innerHeight};
+      if(anchor.bottom<viewport.top||anchor.top>viewport.top+viewport.height){close();return;}
+      const next=taiVoiceMenuRect(anchor,viewport,Math.min(260,list.current?.scrollHeight||260));
+      setPlacement(previous=>Object.keys(next).every(key=>next[key as keyof typeof next]===previous[key as keyof typeof previous])?previous:next);
+    };
+    position();
+    const ro=typeof ResizeObserver==='undefined'?null:new ResizeObserver(position);if(button.current)ro?.observe(button.current);if(list.current)ro?.observe(list.current);
+    window.addEventListener('resize',position);window.addEventListener('scroll',position,true);
+    window.visualViewport?.addEventListener('resize',position);window.visualViewport?.addEventListener('scroll',position);
+    return()=>{ro?.disconnect();window.removeEventListener('resize',position);window.removeEventListener('scroll',position,true);window.visualViewport?.removeEventListener('resize',position);window.visualViewport?.removeEventListener('scroll',position);};
   },[open]);
   return <div className="taui-voice" data-taui-voice={mode} ref={box}>
     <span className="taui-voice-label">{label}</span>
     <button ref={button} type="button" className="btn btn-ghost taui-voice-pill" aria-haspopup="listbox" aria-expanded={open} aria-controls={listId} aria-label={`${label} voice: ${current}`}
       onKeyDown={e=>{if(e.key==='Escape')close(true);}}
-      onClick={()=>{if(open){close(true);return;}const rect=button.current?.getBoundingClientRect();if(rect){const below=window.innerHeight-rect.bottom,up=below<170&&rect.top>below;setAbove(up);setHeight(Math.max(64,Math.min(260,(up?rect.top:below)-16)));}onOpen();setOpen(true);}}>{current} ▾</button>
-    {open&&<div ref={list} className="taui-voice-list" data-above={above} style={{maxHeight:height}}
-      onKeyDown={e=>{if(e.key==='Escape'){e.preventDefault();close(true);}else if(e.key==='Tab')close();else if(['ArrowDown','ArrowUp','Home','End'].includes(e.key)){
+      onClick={()=>{if(open){close(true);return;}onOpen();setOpen(true);}}>{current} ▾</button>
+    {open&&createPortal(<div ref={list} className="taui-voice-list" data-tai-voice-popup style={placement}
+      onKeyDown={e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();close(true);}else if(e.key==='Tab')close(true);else if(['ArrowDown','ArrowUp','Home','End'].includes(e.key)){
         e.preventDefault();const options=Array.from(list.current?.querySelectorAll<HTMLButtonElement>('button[role="option"]')??[]),i=options.indexOf(document.activeElement as HTMLButtonElement);
         options[e.key==='Home'?0:e.key==='End'?options.length-1:(i+(e.key==='ArrowDown'?1:-1)+options.length)%options.length]?.focus();}}}>
       <div id={listId} role="listbox" aria-label={`${label} voices`}>
@@ -90,7 +116,7 @@ function VoicePill({ label, mode, value, voices, discovery, onOpen, onRefresh, o
       {discovery?.state==='error'?<p className="tai-fine" role="alert">Voice discovery failed: {discovery.reason}. This is not an empty installed roster.</p>:discovery?.state==='loading'||voices===undefined?<p className="tai-fine" role="status">Asking the {local?'Mac':'provider list'} for voices…</p>:voices.length===0?<p className="tai-fine">{local?'This Mac reported no other installed voices. Add voices in System Settings › Accessibility › Spoken Content.':'No other voices listed.'}</p>:voices.map(v=><button key={v.id} type="button" role="option" aria-selected={v.id===value} onClick={()=>{onPick(v.id);close(true);}}>{v.label}{v.locale?` · ${v.locale}`:''}{v.quality&&v.quality!=='default'?` · ${v.quality}`:''}</button>)}
       </div>
       <button type="button" className="btn btn-ghost" disabled={discovery?.state==='loading'} onClick={onRefresh}>{discovery?.state==='error'?'Retry voice discovery':'Refresh voices'}</button>
-    </div>}
+    </div>,document.body)}
   </div>;
 }
 
@@ -104,35 +130,41 @@ export function useTaiConversationParts(p: TaiConversationProps) {
   // Host selection stays authoritative across rail remounts; active sessions retain their actual mode.
   const picked = live ? s.mode : p.preferredMode ?? localPicked;
   const [capMin, setCapMin] = useState<(typeof CAPS)[number]>(2);
-  const [approvedFlag, setApproved] = useState(false);
-  const [approvedFor,setApprovedFor]=useState<string|null>(null);
-  const [budgetUsd,setBudgetUsd]=useState(0.25),[budgetMode,setBudgetMode]=useState<"hard"|"advisory">("hard"),[resume,setResume]=useState(false);
+  const [approval,setApproval]=useState<{key:string;google?:TaiPaidConsentInput}|null>(null);
+  const clearApproval=()=>setApproval(null);
+  const [budgetUsd,setBudgetUsd]=useState(0.25),[resume,setResume]=useState(false);
   const [,expiryTick]=useState(0);
   const consentHelp = useId();
   const transport = p.transports.find((t) => t.mode === picked);
   const google = transport?.egress === 'google-live';
   const compatibleResume=google && (transport?.resumeExpiresAt??0)>Date.now();
-  useEffect(()=>{setResume(false);setApproved(false);},[picked,transport?.profileId,transport?.profileRevision,p.voiceIds[picked]]);
-  useEffect(()=>{setBudgetMode('hard');},[picked,transport?.profileId,transport?.profileRevision]);
-  useEffect(()=>{if(!transport?.resumeExpiresAt)return;const timer=setTimeout(()=>{setResume(false);setApproved(false);expiryTick(n=>n+1);},Math.max(0,transport.resumeExpiresAt-Date.now()));return()=>clearTimeout(timer);},[transport?.resumeExpiresAt]);
+  useEffect(()=>{setResume(false);clearApproval();},[picked,transport?.profileId,transport?.profileRevision,p.voiceIds[picked]]);
+  useEffect(()=>{if(!transport?.resumeExpiresAt)return;const timer=setTimeout(()=>{setResume(false);clearApproval();expiryTick(n=>n+1);},Math.max(0,transport.resumeExpiresAt-Date.now()));return()=>clearTimeout(timer);},[transport?.resumeExpiresAt]);
   const paid = transport?.egress === 'xai-realtime';
   const showSessionFacts = live || s.mode === picked;
-  const approvalKey=JSON.stringify([picked,transport?.profileId,transport?.profileRevision,transport?.privacy,transport?.ratePerMinuteUsd,transport?.rateAsOf,transport?.tokenRatesLabel,transport?.available,capMin,budgetMode,budgetUsd,p.voiceIds[picked]??null,resume&&compatibleResume]);
-  const approved=approvedFlag&&approvedFor===approvalKey;
-  const approve=(value:boolean)=>{setApproved(value);setApprovedFor(value?approvalKey:null);};
-  useEffect(() => { setApproved(false); }, [transport?.ratePerMinuteUsd, transport?.rateAsOf, transport?.egress, transport?.available,transport?.privacy,transport?.profileId,transport?.profileRevision,transport?.tokenRatesLabel,picked,capMin,p.voiceIds[picked],budgetMode,budgetUsd,resume]);
+  const approvalKey=JSON.stringify([picked,transport?.egress,transport?.costClass,transport?.profileId,transport?.profileRevision,transport?.privacy,transport?.ratePerMinuteUsd,transport?.rateAsOf,transport?.tokenRatesLabel,transport?.available,transport?.tier,s.sessionId,s.epoch,capMin,budgetUsd,p.voiceIds[picked]??null,resume&&compatibleResume]);
+  const approved=approval?.key===approvalKey;
+  const approve=(value:boolean)=>{
+    if(!value){clearApproval();return;}
+    // The deliberate checkbox is the single consent transaction. Selecting Google creates no authority.
+    if(google){
+      if(!transport || transport.available!==true || !Number.isFinite(budgetUsd) || budgetUsd<=0)return;
+      setApproval({key:approvalKey,google:{capMs:capMin*60_000,tools:[],profileId:transport.profileId,profileRevision:transport.profileRevision,voiceId:p.voiceIds[picked]??null,tier:transport.tier as 'free'|'paid',audioEgressConsent:true,acknowledgedPrivacy:transport.privacy,pricingAsOf:transport.rateAsOf??undefined,allowUnknownExposure:true,budgetUsd,budgetMode:'advisory',resume:resume&&compatibleResume}});
+    }else setApproval({key:approvalKey});
+  };
+  useEffect(() => { clearApproval(); }, [transport?.ratePerMinuteUsd, transport?.rateAsOf, transport?.egress, transport?.available,transport?.privacy,transport?.profileId,transport?.profileRevision,transport?.tokenRatesLabel,picked,capMin,p.voiceIds[picked],budgetUsd,resume,s.sessionId,s.epoch,transport?.tier]);
   const posture = postureFor(s.state);
   const runtime=taiRuntimeVisual(s);
   const micOn = runtime.micOn;
   const speaking = s.state === 'speaking' || !!s.activeResponseId;
   const capMs = capMin * 60_000;
   const ready = !!transport && transport.available === true;
-  const canStart = ready && !p.busy && (google ? approved && budgetMode==='advisory' && Number.isFinite(budgetUsd) && budgetUsd>0 : !paid || (approved && transport!.ratePerMinuteUsd != null));
-  const startBlocker = !transport ? '' : transport.readiness === 'checking' ? 'Checking readiness…' : transport.available !== true ? (transport.reason ?? 'Unavailable') : google && budgetMode==='hard' ? 'Financial admission: Hard Stop cannot bound this Google Live bill. Explicit Advisory approval is required; eligible Free rates do not verify entitlement.' : google && (!Number.isFinite(budgetUsd) || budgetUsd<=0) ? 'Financial admission: enter a positive Advisory target; it is not a billing ceiling.' : (paid || google) && !approved ? 'Approve the selected provider session above to enable Start.' : p.busy ? 'Working…' : '';
+  const canStart = ready && !p.busy && (google ? approved && approval?.google?.budgetMode==='advisory' && Number.isFinite(budgetUsd) && budgetUsd>0 : !paid || (approved && transport!.ratePerMinuteUsd != null));
+  const startBlocker = !transport ? '' : transport.readiness === 'checking' ? 'Checking readiness…' : transport.available !== true ? (transport.reason ?? 'Unavailable') : google && (!Number.isFinite(budgetUsd) || budgetUsd<=0) ? 'Financial admission: enter a positive Advisory target; it is not a billing ceiling.' : (paid || google) && !approved ? 'Approve the selected provider session above to enable Start.' : p.busy ? 'Working…' : '';
   const start = () => {
     if (!transport || !canStart) return;
-    p.onStart(picked, google ? { capMs,tools:[],profileId:transport.profileId,profileRevision:transport.profileRevision,voiceId:p.voiceIds[picked]??null,tier:transport.tier as 'free'|'paid',audioEgressConsent:true,acknowledgedPrivacy:transport.privacy,pricingAsOf:transport.rateAsOf??undefined,allowUnknownExposure:true,budgetUsd,budgetMode,resume:resume&&compatibleResume } : paid ? { acknowledgedRatePerMinuteUsd: transport.ratePerMinuteUsd!, capMs, tools: [] } : undefined);
-    setApproved(false);
+    p.onStart(picked, google ? approval!.google : paid ? { acknowledgedRatePerMinuteUsd: transport.ratePerMinuteUsd!, capMs, tools: [] } : undefined);
+    clearApproval();
   };
   const capturePending = live && s.mode.startsWith('gemini-live-') && !s.captureActive && !['error','stopped'].includes(s.state);
   const statusWord = capturePending ? s.privacy.microphone==='requested' ? 'Awaiting microphone permission' : s.connectedAt!=null ? 'Initializing microphone capture' : 'Connecting' : live && s.mode==='qwen-text' && s.state==='listening' ? 'Ready for typed conversation' : live ? POSTURE_COPY[posture] : transport && transport.mode !== 'text' && transport.readiness && transport.readiness !== 'ready' ? READINESS_COPY[transport.readiness] : POSTURE_COPY[posture];
@@ -160,7 +192,7 @@ export function useTaiConversationParts(p: TaiConversationProps) {
 
       {!live&&<div className="tai-transport">
         <label className="tai-mode-label field-label">Intelligence &amp; Voice
-          <select className="locai-select" aria-label="Intelligence & Voice" data-tai-mode-selector value={picked} onChange={e=>{const mode=e.target.value as TaiSessionMode;if(!p.transports.some(t=>t.mode===mode))return;setPicked(mode);p.onSelectMode?.(mode);setResume(false);setApproved(false);p.onProbe?.(mode);}}>
+          <select className="locai-select" aria-label="Intelligence & Voice" data-tai-mode-selector value={picked} onChange={e=>{const mode=e.target.value as TaiSessionMode;if(!p.transports.some(t=>t.mode===mode))return;setPicked(mode);p.onSelectMode?.(mode);setResume(false);clearApproval();p.onProbe?.(mode);}}>
             {(['LOCAL','CLOUD','REHEARSAL'] as const).map(group=><optgroup label={group} key={group}>{p.transports.filter(t=>(['qwen-local','qwen-text'].includes(t.mode)?'LOCAL':['xai-realtime','gemini-live-free','gemini-live-paid'].includes(t.mode)?'CLOUD':'REHEARSAL')===group).map(t=><option key={t.mode} value={t.mode} data-tai-transport={t.mode} data-tai-readiness={t.readiness??'unchecked'}>{t.label}{t.readiness&&t.readiness!=='ready'?` · ${READINESS_COPY[t.readiness]}`:''}</option>)}</optgroup>)}
           </select>
         </label>
@@ -183,7 +215,7 @@ export function useTaiConversationParts(p: TaiConversationProps) {
           {paid && (
             <fieldset className="tai-consent" aria-label="Paid session consent">
               <div className="locai-pill-group taui-caps" role="radiogroup" aria-label="Session limit">
-                {CAPS.map((c) => <button key={c} type="button" role="radio" aria-checked={capMin === c} className={`btn ${capMin === c ? 'btn-primary' : 'btn-ghost'}`} style={{flex:1,padding:'4px 0',fontSize:9}} data-tai-cap={c} onClick={() => { setCapMin(c); setApproved(false); }}>{c} min</button>)}
+                {CAPS.map((c) => <button key={c} type="button" role="radio" aria-checked={capMin === c} className={`btn ${capMin === c ? 'btn-primary' : 'btn-ghost'}`} style={{flex:1,padding:'4px 0',fontSize:9}} data-tai-cap={c} onClick={() => { setCapMin(c); clearApproval(); }}>{c} min</button>)}
               </div>
               <label className={`taui-consent-row${approved ? ' on' : ''}`}>
                 <input type="checkbox" checked={approved} onChange={(e) => approve(e.target.checked)} data-tai-consent aria-describedby={consentHelp} />
@@ -196,12 +228,13 @@ export function useTaiConversationParts(p: TaiConversationProps) {
           )}
           {google && <fieldset className="tai-consent" aria-label="Google Live session consent">
             <p className="tai-fine">Selected profile: {transport.profileId}. No automatic reconnect or Free-to-Paid fallback. Tools/search off. Submitted audio/content leave this Mac. Actual bill and current entitlement are unverified.</p>
-            <div className="locai-pill-group taui-caps" role="radiogroup" aria-label="Google session duration">{CAPS.map(c=><button key={c} type="button" role="radio" aria-checked={capMin===c} className={`btn ${capMin===c?'btn-primary':'btn-ghost'}`} style={{flex:1,padding:'4px 0',fontSize:9}} onClick={()=>{setCapMin(c);setApproved(false);}}>{c} min</button>)}</div>
-            {budgetMode==='hard'&&<div className="tai-google-admission" data-google-admission><p className="tai-fine">Google Live entitlement and final billing are unverified for this {transport.tier==='free'?'Free':'Paid'} profile. Hard Stop cannot admit Unknown exposure.</p><button type="button" className="btn btn-ghost" data-google-choose-advisory onClick={()=>{setBudgetMode('advisory');setApproved(false);}}>Choose Advisory for this Google session</button></div>}
-            <details className="taui-fold tai-billing-safeguard"><summary>Billing uncertainty safeguard · approval required</summary><p className="tai-fine">Entitlement and final charges are unverified. Hard Stop cannot bound this session. Only deliberate Advisory approval permits Unknown exposure; the target is not a ceiling.</p><label>Financial posture<select aria-label="Google financial posture" value={budgetMode} onChange={e=>setBudgetMode(e.target.value as 'hard'|'advisory')}><option value="hard">Hard Stop — unbounded Live unavailable</option><option value="advisory">Advisory — explicit unbounded billing approval</option></select></label>
-            <label>Advisory USD target<input aria-label="Google advisory target" type="number" step="0.05" min="0.01" value={budgetUsd} onChange={e=>setBudgetUsd(Number(e.target.value))}/></label></details>
+            <div className="locai-pill-group taui-caps" role="radiogroup" aria-label="Google session duration">{CAPS.map(c=><button key={c} type="button" role="radio" aria-checked={capMin===c} className={`btn ${capMin===c?'btn-primary':'btn-ghost'}`} style={{flex:1,padding:'4px 0',fontSize:9}} onClick={()=>{setCapMin(c);clearApproval();}}>{c} min</button>)}</div>
+            <details className="taui-fold tai-billing-safeguard"><summary>Advanced · Advisory target {fmtUsd(budgetUsd)}</summary>
+              <p className="tai-fine">Before approval, Hard Stop does not admit this Unknown exposure. Only the explicit checkbox below authorizes Advisory for this exact session; this target is not a guaranteed ceiling.</p>
+              <label>Advisory USD target<input aria-label="Google advisory target" type="number" step="0.05" min="0.01" value={budgetUsd} onChange={e=>setBudgetUsd(Number(e.target.value))}/></label>
+            </details>
             {compatibleResume && <label><input type="checkbox" data-google-live-resume checked={resume} onChange={e=>setResume(e.target.checked)}/>Resume the last provider-approved state for this profile (new duration/billing approval required).</label>}
-            <label className="taui-consent-row"><input type="checkbox" data-google-live-consent checked={approved} disabled={budgetMode==='hard'} onChange={e=>approve(e.target.checked)}/><span>Approve this exact profile, Google audio/content egress and the disclosed tier privacy terms; allow Unknown/unbounded billing exposure for one {capMin}-minute session. Target {fmtUsd(budgetUsd)} is not a guaranteed ceiling.</span></label>
+            <label className="taui-consent-row"><input type="checkbox" data-google-live-consent checked={approved} disabled={!ready||!!p.busy||!Number.isFinite(budgetUsd)||budgetUsd<=0} onChange={e=>approve(e.target.checked)}/><span>Approve one {transport.tier==='free'?'Free':'Paid'} Google Live session · {transport.profileId} (revision {transport.profileRevision}) · voice {p.voiceIds[picked]||'provider default'} · {capMin} min{resume&&compatibleResume?' · resume selected':''}. I authorize sending audio/content to Google under the {transport.tier==='free'?'Free':'Paid'} privacy terms disclosed above, and explicitly authorize <strong>Advisory rather than Hard Stop</strong> for Unknown/unbounded billing exposure and unverified entitlement. Target {fmtUsd(budgetUsd)} is <strong>not a guaranteed ceiling</strong>. Tools off. No automatic fallback or reconnect.</span></label>
             <p className="tai-fine">{transport.tokenRatesLabel??'Published token rates Unknown; do not infer free billing.'} {transport.tier==='paid'?"Google's Tier 1 $10 rolling-ten-minute limit is not your session ceiling.":'Eligible Free rates do not independently verify your project entitlement or final invoice.'}</p>
             <details className="taui-rate-source"><summary>Published pricing · {transport.rateAsOf}</summary><p>{transport.rateSource}</p></details>
           </fieldset>}

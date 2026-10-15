@@ -106,3 +106,16 @@
 .tai-dock-actions .btn { min-height:28px;padding:4px 9px;font-size:11px; }
 .taui-composer-bar .btn { padding:4px 9px;min-height:28px;font-size:11px;border-radius:var(--radius); }
 .test-lab .taui-composer-bar .taui-destinations { border-radius:var(--radius);min-height:28px;font-size:11px;background:var(--bg2);border-color:var(--border); }
+
+/* R2 functional bounds: let intrinsic controls wrap; never clip inaccessible content globally. */
+.tai-contextual-settings :is(.tai-consent,.tai-horizon-settings,.tai-disclosure,.taui-voices,.taui-voice,label,details) { box-sizing:border-box;min-width:0;max-width:100%; }
+.tai-contextual-settings fieldset { margin-inline:0;width:100%; }
+.tai-contextual-settings :is(p,summary,label,legend,dd) { overflow-wrap:anywhere; }
+.tai-contextual-settings .taui-consent-row>span { min-width:0;flex:1; }
+.tai-contextual-settings .tai-range { display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;width:100%; }
+.tai-contextual-settings .tai-range>span { grid-column:1/-1; }
+.tai-contextual-settings .tai-range input { min-width:0;width:100%; }
+.tai-contextual-settings :is(.tai-cadence,.tai-mode-label) select { min-width:0;max-width:100%; }
+.taui-voice-list[data-tai-voice-popup] { position:fixed;right:auto;box-sizing:border-box;min-width:0;z-index:120;overflow:auto;overscroll-behavior:contain; }
+.taui-voice-list[data-tai-voice-popup] :is(div,button,p) { min-width:0;max-width:100%;box-sizing:border-box;white-space:normal;overflow-wrap:anywhere; }
+.taui-voice-list[data-tai-voice-popup] button { width:100%; }

@@ -33,10 +33,9 @@ await provesAsync({claim:['v684.d04','v684.d05','v684.d06','v684.d10','v684.d12'
   await act(async()=>pick('gemini-live-free').props.onClick());assert.equal(probes,1);assert.equal(starts.length,0);assert.equal(network,0);
   let start=r.root.findAll(n=>n.type==='button'&&n.props['data-tai-session']==='start')[0];assert.equal(start.props.disabled,true,'Hard Stop does not authorize an unbounded Live bill');
   assert.match(text(r.root),/Eligible Free.*unverified/);assert.match(text(r.root),/audio and content to improve/);
-  await act(async()=>r.root.findAll(n=>n.type==='select'&&n.props['aria-label']==='Google financial posture')[0].props.onChange({target:{value:'advisory'}}));
   await act(async()=>r.root.findAll(n=>n.type==='input'&&n.props['data-google-live-consent'])[0].props.onChange({target:{checked:true}}));
   start=r.root.findAll(n=>n.type==='button'&&n.props['data-tai-session']==='start')[0];assert.equal(start.props.disabled,false);
-  await act(async()=>start.props.onClick());assert.equal(starts.length,1);assert.equal(starts[0][0],'gemini-live-free');assert.equal(starts[0][1].profileId,'gemini-live-free');assert.equal(starts[0][1].audioEgressConsent,true);assert.equal(starts[0][1].allowUnknownExposure,true);assert.equal(starts[0][1].tools.length,0);
+  await act(async()=>start.props.onClick());assert.equal(starts.length,1);assert.equal(starts[0][0],'gemini-live-free');assert.equal(starts[0][1].profileId,'gemini-live-free');assert.equal(starts[0][1].audioEgressConsent,true);assert.equal(starts[0][1].allowUnknownExposure,true);assert.equal(starts[0][1].budgetMode,'advisory');assert.ok(starts[0][1].budgetUsd>0);assert.equal(starts[0][1].tools.length,0);
   await act(async()=>pick('gemini-live-paid').props.onClick());assert.equal(r.root.findAll(n=>n.type==='input'&&n.props['data-google-live-consent'])[0].props.checked,false,'tier change clears prior privacy approval');
   assert.match(text(r.root),/Paid token session/);assert.equal(starts.length,1);assert.equal(network,0);await act(async()=>r.unmount());
 });
