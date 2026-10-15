@@ -1,0 +1,19 @@
+# v6.8.4.1 Corrective Reissue R2
+
+ENGINEERING IN PROGRESS / OWNER ACCEPTANCE PENDING / INDEPENDENT QUALIFICATION PENDING / NOT OFFICIALLY RELEASED.
+
+Starts from R1 delivery 06fa3ddc12d8843b9347358d2c6f5fb79dfa8121; frozen source f7ba325206a579e027bff4f8307a8dce4ec2f455. Stable c2669433193e2313464ae45b61180feda8bd6362, original candidate and R1 evidence/artifacts remain preserved. [Owner contract](OWNER_CORRECTIVE_INSTRUCTION.txt), [Issue #52](https://github.com/tylerboor-gif/LocAI-Studio/issues/52), chronological 16-comment snapshot and #26 under owner-evidence. Authoritative last addendum accepts Google native barge-in, self-feedback rejection, Qwen visual responsiveness and tested pane-aware docking; Apple deliberate barge-in and Gemini freezes remain FAIL. No broader visual acceptance inferred.
+
+## Before-edit RCA and test budget
+
+Latest accompanying user instruction leaves testing to Luna, superseding attached permission to run focused checks. Builder will prepare checks/diagnostics but execute no tests, browser checks or provider-free runtime comparison. Only final typecheck/build/version validation. This is explicit absence of runtime evidence, not a failed or passing reproduction.
+
+| Gate | Verified mechanism / uncertainty | Bounded source action | Prepared evidence for Luna |
+|---|---|---|---|
+| A Gemini freeze | Baseline→original changed TestLab voice/preference/terminal probe and conversation/FLIP presentation; original adapter/audio/controller/Horizon unchanged. R1 capture changes did not resolve owner freeze. Terminal probe cannot explain Start; minimized docking cannot explain full-size. No measured hot operation. | No speculative production performance change. Development-only mounted differential/timing harness, with optional in-memory terminal-probe removal and strict provider blocking. | Same lifecycle replay on baseline/original/R1; pending/cancel cases; NOT RUN. **BLOCKED** claim |
+| B Apple missed interruption | Current energy gate is sampled at recognition callback; silence resets loudSince before delayed ASR arrives. Echo return precedes maybeBargeIn. Specific owner rejection still unknown. | Preserve threshold/echo; retain bounded recent qualified energy by playback utterance, unify decision and opt-in count-only reasons. | Actual Swift policy fixture + existing adapter boundary; native/owner outcome pending |
+| C approval friction | Independent budgetMode reset and approved state force extra navigation; both are presentation state, controller/broker predicates already exact. | One atomic profile/revision/voice/duration/privacy/target/resumption consent record created only by explicit checkbox. | Existing three directly affected UI fixtures; admission source unchanged |
+| D overflow | Absolute voice menu is bounded to rail but not viewport x; scroll ancestor can clip it. Flex/grid intrinsic sizing remains a risk. Actual reported offending element has NOT been measured here. | Viewport-clamped portal with measured trigger/content and lifecycle; local intrinsic-width constraints, no global clipping. | Existing voice fixture upgraded to actual DOM; bounded geometry/overflow inspection for Luna |
+| E mini flicker | DockRing.sync unconditionally play()s referenced completed one-shot fade on ordinary notifications. | Fade only on real desired-visibility change; resume only actually paused animation; keep breath/marks/cleanup. | Small actual DockRing animation-state regression, NOT RUN; visual match pending |
+
+No paid calls, full grid, thresholds globally lowered, renderer/shader rewrite, financial-authority change, Hub/Argon redesign, baseline promotion, issue closure or version bump authorized. Gate A remains BLOCKED until supporting runtime evidence; continued corrections are independently authorized by contract.
