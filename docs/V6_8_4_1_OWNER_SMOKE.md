@@ -1,3 +1,17 @@
+# R2 corrective review — pending
+
+Exact R2 source and limitations: [report](qualification/v6.8.4.1/corrective-r2/README.md). Preserve existing owner PASS; this is not authorization for additional paid calls.
+
+1. **Gemini approval:** select Free, inspect exact tier/privacy/voice/duration/Unknown Advisory target-not-ceiling/tools-off terms, check once and inspect Start availability. Uncheck/change target/voice/duration/profile; Start must require fresh approval. Review Free→Paid→Free and Grok→Free→Qwen→Free without starting cloud sessions. Paid protects against Free product-improvement copy while retaining real Google egress.
+2. **Native barge-in:** after separately assigned native compilation/policy checks, review authorized local Qwen/Apple interruption versus own-speaker echo, short Stop and visible Stop. Diagnostic trace contains only reasons/timing and must not steal the app's event stream. Do not claim AEC.
+3. **Rail bounds:** desktop/pinned/narrow; open voice chooser, reach every option by keyboard/mouse, scroll, Escape and outside click; confirm focus restoration and no horizontal rail scroll. Existing controls stay in right rail. Original offender remains unmeasured here.
+4. **Mini:** repeated energy/high-volatility interaction must not replay a completed visibility fade; preserve glow/ring/breath/playback flashes, Black point and tested pane-aware destination. Independent stutter is not claimed solved.
+5. **Gemini freeze:** still BLOCKED. Review Luna's provider-free differential/timing evidence before selecting any further source correction. No new Google call is implied; a later owner-authorized Mac trace may be required. Preserve Google native barge-in PASS.
+
+All R2 visual/acoustic acceptance PENDING. Tests left to Luna; no full grid, promotion, tag, issue closure or release.
+
+## Preserved R1 checklist
+
 # Corrective Reissue R1 — renewed review pending
 
 Review the exact R1 source in [corrective report](qualification/v6.8.4.1/corrective-r1/README.md). Earlier PASS decisions remain preserved; do not repeat paid/provider actions automatically.

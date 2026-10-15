@@ -137,6 +137,8 @@ export function useTaiConversationParts(p: TaiConversationProps) {
   const consentHelp = useId();
   const transport = p.transports.find((t) => t.mode === picked);
   const google = transport?.egress === 'google-live';
+  const googlePaid = google && transport?.tier === 'paid';
+  const budgetOk = Number.isFinite(budgetUsd) && budgetUsd > 0;
   const compatibleResume=google && (transport?.resumeExpiresAt??0)>Date.now();
   useEffect(()=>{setResume(false);clearApproval();},[picked,transport?.profileId,transport?.profileRevision,p.voiceIds[picked]]);
   useEffect(()=>{if(!transport?.resumeExpiresAt)return;const timer=setTimeout(()=>{setResume(false);clearApproval();expiryTick(n=>n+1);},Math.max(0,transport.resumeExpiresAt-Date.now()));return()=>clearTimeout(timer);},[transport?.resumeExpiresAt]);
@@ -148,8 +150,10 @@ export function useTaiConversationParts(p: TaiConversationProps) {
     if(!value){clearApproval();return;}
     // The deliberate checkbox is the single consent transaction. Selecting Google creates no authority.
     if(google){
-      if(!transport || transport.available!==true || !Number.isFinite(budgetUsd) || budgetUsd<=0)return;
-      setApproval({key:approvalKey,google:{capMs:capMin*60_000,tools:[],profileId:transport.profileId,profileRevision:transport.profileRevision,voiceId:p.voiceIds[picked]??null,tier:transport.tier as 'free'|'paid',audioEgressConsent:true,acknowledgedPrivacy:transport.privacy,pricingAsOf:transport.rateAsOf??undefined,allowUnknownExposure:true,budgetUsd,budgetMode:'advisory',resume:resume&&compatibleResume}});
+      if(!transport || transport.available!==true || (googlePaid && !budgetOk))return;
+      /* v6.8.4.1 R3 — Free approves privacy/egress/duration only; financial authority exists only on the Paid profile. */
+      setApproval({key:approvalKey,google:{capMs:capMin*60_000,tools:[],profileId:transport.profileId,profileRevision:transport.profileRevision,voiceId:p.voiceIds[picked]??null,tier:transport.tier as 'free'|'paid',audioEgressConsent:true,acknowledgedPrivacy:transport.privacy,pricingAsOf:transport.rateAsOf??undefined,resume:resume&&compatibleResume,
+        ...(googlePaid?{allowUnknownExposure:true,budgetUsd,budgetMode:'advisory' as const}:{})}});
     }else setApproval({key:approvalKey});
   };
   useEffect(() => { clearApproval(); }, [transport?.ratePerMinuteUsd, transport?.rateAsOf, transport?.egress, transport?.available,transport?.privacy,transport?.profileId,transport?.profileRevision,transport?.tokenRatesLabel,picked,capMin,p.voiceIds[picked],budgetUsd,resume,s.sessionId,s.epoch,transport?.tier]);
@@ -159,8 +163,8 @@ export function useTaiConversationParts(p: TaiConversationProps) {
   const speaking = s.state === 'speaking' || !!s.activeResponseId;
   const capMs = capMin * 60_000;
   const ready = !!transport && transport.available === true;
-  const canStart = ready && !p.busy && (google ? approved && approval?.google?.budgetMode==='advisory' && Number.isFinite(budgetUsd) && budgetUsd>0 : !paid || (approved && transport!.ratePerMinuteUsd != null));
-  const startBlocker = !transport ? '' : transport.readiness === 'checking' ? 'Checking readiness…' : transport.available !== true ? (transport.reason ?? 'Unavailable') : google && (!Number.isFinite(budgetUsd) || budgetUsd<=0) ? 'Financial admission: enter a positive Advisory target; it is not a billing ceiling.' : (paid || google) && !approved ? 'Approve the selected provider session above to enable Start.' : p.busy ? 'Working…' : '';
+  const canStart = ready && !p.busy && (google ? approved && (!googlePaid || (approval?.google?.budgetMode==='advisory' && budgetOk)) : !paid || (approved && transport!.ratePerMinuteUsd != null));
+  const startBlocker = !transport ? '' : transport.readiness === 'checking' ? 'Checking readiness…' : transport.available !== true ? (transport.reason ?? 'Unavailable') : googlePaid && !budgetOk ? 'Enter a positive alert target for the Paid session; it is not a billing ceiling.' : (paid || google) && !approved ? (googlePaid ? 'Approve the Paid session above to enable Start.' : google ? 'Approve sending audio to Google above to enable Start.' : 'Approve the selected provider session above to enable Start.') : p.busy ? 'Working…' : '';
   const start = () => {
     if (!transport || !canStart) return;
     p.onStart(picked, google ? approval!.google : paid ? { acknowledgedRatePerMinuteUsd: transport.ratePerMinuteUsd!, capMs, tools: [] } : undefined);
@@ -177,7 +181,7 @@ export function useTaiConversationParts(p: TaiConversationProps) {
         {micOn ? `● Microphone on · ${s.privacy.egress === 'none' ? 'audio stays on this Mac' : s.privacy.egress==='google-live' ? 'audio is sent to Google' : 'audio is sent to xAI'}` : s.mode === 'fixture' ? 'Rehearsal · simulated events · no audio' : live ? s.connectedAt!=null ? 'Transport connected · microphone off' : 'Connecting · microphone off' : s.mode === 'text' ? 'Typing only' : 'No live session'}
       </span>
       {live && <button type="button" className="btn btn-ghost danger" data-tai-session="stop" onClick={p.onStop}>Stop session</button>}
-      {speaking && <button type="button" className="btn btn-ghost" data-tai-session="interrupt" onClick={p.onInterrupt}>Stop speaking</button>}
+      {speaking && <button type="button" className="btn btn-ghost" data-tai-session="interrupt" title={s.mode.startsWith('gemini-live-') ? 'Ends the Google Live connection. You can also just talk over TAI.' : undefined} onClick={p.onInterrupt}>Stop speaking</button>}
     </div>
   );
 
@@ -186,7 +190,7 @@ export function useTaiConversationParts(p: TaiConversationProps) {
       {live && (s.spend.kind==='xai-realtime-minute' || s.spend.kind==='gemini-live-tokens') && <div className="tai-session-countdown" data-tai-countdown role="timer" aria-label={s.spend.kind==='gemini-live-tokens'?'Google session time':'Grok session time'}>
         <strong>{s.spend.capMs?`${fmtClock(Math.max(0,s.spend.capMs-s.spend.elapsedMs))} remaining`:'Duration cap unknown'}</strong>
         <span>{fmtClock(s.spend.elapsedMs)} elapsed{s.spend.capMs?` · ${fmtClock(s.spend.capMs)} approved limit`:''}</span>
-        <small>Elapsed since transport connection; microphone {s.captureActive ? 'active' : 'off'}. LocAI stops at the duration limit; this is not a provider invoice ceiling.</small>
+        <small>LocAI stops at the duration limit; this is not a provider invoice ceiling.</small>
       </div>}
 
 
@@ -196,21 +200,20 @@ export function useTaiConversationParts(p: TaiConversationProps) {
             {(['LOCAL','CLOUD','REHEARSAL'] as const).map(group=><optgroup label={group} key={group}>{p.transports.filter(t=>(['qwen-local','qwen-text'].includes(t.mode)?'LOCAL':['xai-realtime','gemini-live-free','gemini-live-paid'].includes(t.mode)?'CLOUD':'REHEARSAL')===group).map(t=><option key={t.mode} value={t.mode} data-tai-transport={t.mode} data-tai-readiness={t.readiness??'unchecked'}>{t.label}{t.readiness&&t.readiness!=='ready'?` · ${READINESS_COPY[t.readiness]}`:''}</option>)}</optgroup>)}
           </select>
         </label>
-        <p className="tai-fine">Readiness never starts recording or a provider session.</p>
       </div>}
-      {live&&<p className="tai-fine" data-tai-active-profile>Active transport: {s.mode}{s.billing ? ` · ${s.billing.profileId} · ${s.billing.tier}` : ''}. Selection and approval for the next session remain separate.</p>}
-      {live&&<p className="tai-fine" data-tai-voice-applies>Active session voice: {s.voice.label??s.voice.id??'System/provider default'}. Voice changes apply to the next session. Stop, then Start to use your new selection.</p>}
+      {live&&<p className="tai-fine" data-tai-active-profile data-tai-voice-applies>Active transport: {s.mode}{s.billing ? ` · ${s.billing.tier}` : ''} · Active session voice: {s.voice.label??s.voice.id??'provider default'}. Changes apply to your next session.</p>}
       <div className="taui-voices">
         {p.transports.filter(t => t.mode===(live?s.mode:picked) && ['apple-local','qwen-local','xai-realtime','gemini-live-free','gemini-live-paid'].includes(t.mode)).map(t => (
           <VoicePill key={t.mode} label={t.mode==='qwen-local'?'Qwen speech · Apple':t.mode==='apple-local'?'Apple fixture speech':t.mode.startsWith('gemini-live-')?'Gemini native voice':'Grok voice'} mode={t.mode} value={p.voiceIds[t.mode]} voices={p.voices[t.mode]} discovery={p.voiceDiscovery?.[t.mode]}
             onOpen={()=>p.onLoadVoices(t.mode)} onRefresh={()=>p.onLoadVoices(t.mode,true)} onPick={id=>p.onVoice(t.mode,id)}/>
         ))}
       </div>
-      {!live&&transport&&!['text','fixture'].includes(picked)&&<button className="btn btn-ghost" data-tai-probe onClick={()=>p.onProbe?.(picked)}>Check readiness</button>}
+      {!live&&google&&<div className="locai-pill-group taui-caps" role="radiogroup" aria-label="Google session duration" data-google-duration>{CAPS.map(c=><button key={c} type="button" role="radio" aria-checked={capMin===c} className={`btn ${capMin===c?'btn-primary':'btn-ghost'}`} style={{flex:1,padding:'4px 0',fontSize:9}} onClick={()=>{setCapMin(c);clearApproval();}}>{c} min</button>)}</div>}
+      {!live&&transport&&!['text','fixture'].includes(picked)&&<button className="btn btn-ghost taui-probe" data-tai-probe title="Checks the launcher and credential. Never starts recording or a provider session." onClick={()=>p.onProbe?.(picked)}>Check readiness</button>}
       {!live && transport && transport.mode !== 'text' && (
         <div className={`tai-disclosure${paid ? ' paid' : ''}`} data-tai-disclosure={transport.mode}>
-          <p><strong>{google ? transport.costClass==='conditional-free' ? 'Eligible Free project rates; billing entitlement unverified.' : 'Paid token session.' : paid ? 'Paid session.' : 'No cost.'}</strong> {transport.billing}</p>
-          <p className="tai-fine">{transport.privacy}{transport.bargeIn === 'natural' ? ' You can talk over TAI to interrupt; Stop always works.' : ' Use Stop to interrupt.'}</p>
+          {!google && <p><strong>{paid ? 'Paid session.' : 'No cost.'}</strong> {transport.billing}</p>}
+          {!google && <p className="tai-fine">{transport.privacy}{transport.bargeIn === 'natural' ? ' You can talk over TAI to interrupt; Stop always works.' : ' Use Stop to interrupt.'}</p>}
           {transport.readiness && transport.readiness !== 'ready' && <p role="status" className="tai-fine taui-readiness" data-readiness={transport.readiness}>{READINESS_COPY[transport.readiness]}{transport.reason ? ` — ${transport.reason}` : ''}</p>}
           {paid && (
             <fieldset className="tai-consent" aria-label="Paid session consent">
@@ -226,20 +229,28 @@ export function useTaiConversationParts(p: TaiConversationProps) {
               <details className="taui-rate-source" data-tai-rate-source><summary>Rate source{transport.rateAsOf ? ` · as of ${transport.rateAsOf}` : ''}</summary><p className="tai-fine">{transport.rateSource ?? 'Unknown'}{transport.rateAsOf ? ` · as of ${transport.rateAsOf}` : ''}.</p></details>
             </fieldset>
           )}
-          {google && <fieldset className="tai-consent" aria-label="Google Live session consent">
-            <p className="tai-fine">Selected profile: {transport.profileId}. No automatic reconnect or Free-to-Paid fallback. Tools/search off. Submitted audio/content leave this Mac. Actual bill and current entitlement are unverified.</p>
-            <div className="locai-pill-group taui-caps" role="radiogroup" aria-label="Google session duration">{CAPS.map(c=><button key={c} type="button" role="radio" aria-checked={capMin===c} className={`btn ${capMin===c?'btn-primary':'btn-ghost'}`} style={{flex:1,padding:'4px 0',fontSize:9}} onClick={()=>{setCapMin(c);clearApproval();}}>{c} min</button>)}</div>
-            <details className="taui-fold tai-billing-safeguard"><summary>Advanced · Advisory target {fmtUsd(budgetUsd)}</summary>
-              <p className="tai-fine">Before approval, Hard Stop does not admit this Unknown exposure. Only the explicit checkbox below authorizes Advisory for this exact session; this target is not a guaranteed ceiling.</p>
-              <label>Advisory USD target<input aria-label="Google advisory target" type="number" step="0.05" min="0.01" value={budgetUsd} onChange={e=>setBudgetUsd(Number(e.target.value))}/></label>
-            </details>
-            {compatibleResume && <label><input type="checkbox" data-google-live-resume checked={resume} onChange={e=>setResume(e.target.checked)}/>Resume the last provider-approved state for this profile (new duration/billing approval required).</label>}
-            <label className="taui-consent-row"><input type="checkbox" data-google-live-consent checked={approved} disabled={!ready||!!p.busy||!Number.isFinite(budgetUsd)||budgetUsd<=0} onChange={e=>approve(e.target.checked)}/><span>Approve one {transport.tier==='free'?'Free':'Paid'} Google Live session · {transport.profileId} (revision {transport.profileRevision}) · voice {p.voiceIds[picked]||'provider default'} · {capMin} min{resume&&compatibleResume?' · resume selected':''}. I authorize sending audio/content to Google under the {transport.tier==='free'?'Free':'Paid'} privacy terms disclosed above, and explicitly authorize <strong>Advisory rather than Hard Stop</strong> for Unknown/unbounded billing exposure and unverified entitlement. Target {fmtUsd(budgetUsd)} is <strong>not a guaranteed ceiling</strong>. Tools off. No automatic fallback or reconnect.</span></label>
-            <p className="tai-fine">{transport.tokenRatesLabel??'Published token rates Unknown; do not infer free billing.'} {transport.tier==='paid'?"Google's Tier 1 $10 rolling-ten-minute limit is not your session ceiling.":'Eligible Free rates do not independently verify your project entitlement or final invoice.'}</p>
-            <details className="taui-rate-source"><summary>Published pricing · {transport.rateAsOf}</summary><p>{transport.rateSource}</p></details>
+          {google && <fieldset className="tai-consent taui-tier" data-tier={transport.tier} aria-label="Google Live session consent">
+            {/* v6.8.4.1 R3 — one card per tier. Free asks only what Free risks (your audio/content under Google's Free terms);
+                only Paid carries financial authority. Every fact appears once. */}
+            <p className="taui-tier-head"><strong>{googlePaid ? 'Paid profile' : 'Free profile'}</strong><span className="taui-chip">{googlePaid ? 'Token billing' : '$0 eligible rate'}</span></p>
+            <p className="tai-fine">{transport.billing}</p>
+            <p className="tai-fine">{transport.privacy} You can talk over TAI to interrupt; Stop always works.</p>
+            {googlePaid && <p className="tai-fine">{transport.tokenRatesLabel ?? 'Published token rates Unknown.'}</p>}
+            {googlePaid && <label className="taui-target">Alert target
+              <span className="taui-target-input">$<input aria-label="Google advisory target" type="number" step="0.05" min="0.01" value={budgetUsd} onChange={e=>setBudgetUsd(Number(e.target.value))}/></span>
+              <small className="tai-fine">Warns when crossed. Not a ceiling.</small>
+            </label>}
+            {compatibleResume && <label className="taui-consent-row taui-resume"><input type="checkbox" data-google-live-resume checked={resume} onChange={e=>setResume(e.target.checked)}/><span>Resume the last conversation state for this profile</span></label>}
+            <label className={`taui-consent-row${approved ? ' on' : ''}`}><input type="checkbox" data-google-live-consent checked={approved} disabled={!ready||!!p.busy||(googlePaid&&!budgetOk)} onChange={e=>approve(e.target.checked)}/>
+              {googlePaid
+                ? <span>Approve one Paid Google Live session · {p.voiceIds[picked]||'provider default'} voice · {capMin} min{resume&&compatibleResume?' · resume':''}. Audio goes to Google under the Paid terms. Billing is <strong>Unknown until Google reports usage</strong>; I accept Advisory with a {fmtUsd(budgetUsd)} alert target, <strong>not a ceiling</strong>.</span>
+                : <span>Send this session's audio to Google under the Free terms above · {p.voiceIds[picked]||'provider default'} voice · {capMin} min{resume&&compatibleResume?' · resume':''}.</span>}
+            </label>
+            <p className="tai-fine taui-profile-id">{transport.profileId} · rev {transport.profileRevision} · tools off · no automatic reconnect or {googlePaid ? 'fallback' : 'Paid fallback'}</p>
+            {googlePaid && <details className="taui-rate-source"><summary>Pricing source · {transport.rateAsOf}</summary><p className="tai-fine">{transport.rateSource} Google's Tier 1 rolling limit is not your session ceiling.</p></details>}
           </fieldset>}
           <button type="button" className="btn btn-primary" data-tai-session="start" disabled={!canStart} aria-describedby={startBlocker ? `${consentHelp}-why` : undefined} onClick={start}>
-            {google ? resume&&compatibleResume ? 'Resume approved Google session' : 'Start approved Google session' : paid ? 'Start paid session' : 'Start session'}
+            {google ? resume&&compatibleResume ? 'Resume Google session' : googlePaid ? 'Start Paid session' : 'Start Free session' : paid ? 'Start paid session' : 'Start session'}
           </button>
           {startBlocker && <p id={`${consentHelp}-why`} className="tai-fine taui-start-why" data-tai-start-why>{startBlocker}</p>}
         </div>
@@ -249,7 +260,7 @@ export function useTaiConversationParts(p: TaiConversationProps) {
           {fmtClock(s.spend.elapsedMs)}{s.spend.capMs ? ` of ${fmtClock(s.spend.capMs)}` : ''} · about {fmtUsd(s.spend.estimateUsd)} base (derived from elapsed time, not an invoice) · tools {s.spend.toolsEnabled.length ? s.spend.toolsEnabled.join(', ') : 'off'}
         </p>
       )}
-      {showSessionFacts && s.spend.kind==='gemini-live-tokens' && <p className="tai-fine" data-google-usage>Google token billing · session total Unknown · {s.providerUsage?.length??0} provider usage observations. Per-observation estimates are not a session invoice. {s.recovery?.reason}<br/>Stop speaking ends the Live connection; natural provider interruption remains available.</p>}
+      {showSessionFacts && s.spend.kind==='gemini-live-tokens' && <p className="tai-fine" data-google-usage>{s.billing?.tier==='free' ? 'Free session' : 'Token billing'} · {s.providerUsage?.length??0} usage reports from Google · session total Unknown until reconciled{s.recovery?.canResume ? ' · resumable with a new approval' : ''}.</p>}
       {showSessionFacts && s.error && <p role="alert" className="tai-error">{s.error.reason}{s.error.hint ? ` — ${s.error.hint}` : ''}</p>}
       {showSessionFacts && (s.mode === 'qwen-local' || s.mode === 'qwen-text') && <p className="tai-fine" data-tai-intelligence>Intelligence: Qwen3.5-4B on this Mac · speech: {s.mode==='qwen-text'?'off · no microphone':'Apple'} · read-only retrieval requires approval; recommendations never dispatch.</p>}
       {showSessionFacts && (s.mode === 'qwen-local' || s.mode === 'qwen-text') && (() => {
@@ -266,7 +277,6 @@ export function useTaiConversationParts(p: TaiConversationProps) {
       })()}
       {p.usagePanel&&<div data-tai-usage-context={showSessionFacts?'current-session':'previous-session'}>{!showSessionFacts&&<p className="tai-fine">Previous session usage · {s.mode}. These are retained facts, separate from the selected next transport.</p>}{p.usagePanel}</div>}
       {p.historyPanel&&<details className="taui-fold" data-tai-history-fold><summary>Conversation history &amp; export</summary>{p.historyPanel}</details>}
-      {google&&<p className="tai-fine">Google native speech · profile-specific session approval.</p>}
       {p.behaviorEditor&&<details className="taui-fold" data-tai-behavior-fold><summary>Conversation style</summary>{p.behaviorEditor}</details>}
     </div>
   );

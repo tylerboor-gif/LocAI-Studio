@@ -47,7 +47,11 @@ export interface EconomicSnapshot {
  committedUsd:number; reservedUsd:number; remainingUsd:number;
 }
 const cache=new Map<string,DurableBudget>();
-const listeners=new Set<()=>void>();
+/** Listeners receive the ids of the wallets that changed, so an observer can skip wallets it does not own.
+ *  v6.8.4.1 R3 — previously every listener ran a full recompute on every wallet change app-wide; Hub's
+ *  projection over all jobs × ledger ran 3-4× on each Gemini Live start and once on stop (owner-visible freeze). */
+type BudgetListener=(changedIds:readonly string[])=>void;
+const listeners=new Set<BudgetListener>();
 let pending:Promise<void>=Promise.resolve();
 let storageError:unknown;
 const key=(id:string)=>`budget:${id}`;
@@ -69,9 +73,10 @@ function decode(raw:unknown,ref:DurableBudgetRef):DurableBudget {
 }
 function publish(records:DurableBudget[]):void {
  for(const record of records)cache.set(record.id,record);
- for(const listener of [...listeners])try{listener();}catch{/* Observers do not own finance. */}
+ const changedIds=records.map(record=>record.id);
+ for(const listener of [...listeners])try{listener(changedIds);}catch{/* Observers do not own finance. */}
 }
-export function subscribeBudgets(listener:()=>void):()=>void {listeners.add(listener);return()=>{listeners.delete(listener);};}
+export function subscribeBudgets(listener:BudgetListener):()=>void {listeners.add(listener);return()=>{listeners.delete(listener);};}
 /** Strict, multi-wallet transactions are the authority. Cache is only a UI projection. */
 function transact(refs:DurableBudgetRef[],change:(states:DurableBudget[])=>void,guard?:JobLease):Promise<void> {
  const task=pending.then(async()=>{

@@ -21,6 +21,12 @@ claims:
   - id: v6841.provider_workflow
     required: true
     evidence: [production-behavior, production-mount, wire-request]
+  - id: v6841.gemini_start_freeze
+    required: true
+    evidence: [production-behavior]
+  - id: v6841.gemini_tier_consent
+    required: true
+    evidence: [production-behavior, production-mount]
   - id: v6841.argon_contract
     required: true
     evidence: [production-behavior, production-mount, wire-request]

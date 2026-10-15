@@ -1,6 +1,7 @@
 import { inferenceFetch, settleInferenceResponse, flushBudgetWrites, detachInferenceResponse } from '../inferenceBroker';
 import type { TaiAdapterConnectContext } from './voiceAdapter';
 import type { GeminiLiveProfile } from './geminiLiveProfiles';
+import { geminiLiveConsentProblem } from './geminiLiveConsent';
 export interface GeminiLiveToken { value:string;expiresAt:number;newSessionExpiresAt:number;setup:Record<string,unknown>; economicResponse?:Response;economicRequestId?:string }
 export async function geminiLiveBrokerStatus(hasKey: boolean, fetchImpl: typeof fetch = fetch) {
   if(!hasKey)return{available:false,state:'credential-missing' as const,reason:'Configure this exact Live profile in Gemini Accounts. No other key is used.'};
@@ -10,12 +11,18 @@ export async function geminiLiveBrokerStatus(hasKey: boolean, fetchImpl: typeof 
 }
 export async function mintGeminiLiveToken(profile: GeminiLiveProfile, key:string, ctx:TaiAdapterConnectContext, resumeHandle:string, fetchImpl?:typeof fetch):Promise<GeminiLiveToken> {
   const c=ctx.consent;
-  if(!c||!ctx.sessionId||c.profileId!==profile.id||c.tier!==profile.tier||!c.audioEgressConsent||!c.allowUnknownExposure||c.budgetMode!=='advisory')throw new Error('Gemini Live requires exact profile / egress / Advisory approval before minting');
+  const problem=geminiLiveConsentProblem(c,{profileId:profile.id,tier:profile.tier});
+  if(!ctx.sessionId||problem)throw new Error(`Gemini Live requires exact profile approval before minting${problem?`: ${problem}`:''}`);
+  /* v6.8.4.1 R3 — Free carries no owner dollar authority. The broker still meters it (durable request, trace, receipt) under a
+     system Free-tier record: Unknown confidence, $0 eligible rate, entitlement unverified — never an owner Unknown-spend approval. */
+  const budget=profile.tier==='free'
+    ?{id:`tai-live:${ctx.sessionId}`,ceilingUsd:0,mode:'advisory' as const,allowUnknownPricing:true,unknownApprovalSource:'free-tier-policy' as const}
+    :{id:`tai-live:${ctx.sessionId}`,ceilingUsd:c!.budgetUsd!,mode:c!.budgetMode,allowUnknownPricing:c!.allowUnknownExposure};
   const init={method:'POST',headers:{'Content-Type':'application/json','X-LocAI-Client':'locai-app'},body:JSON.stringify({purpose:'tai-gemini-live',profileId:profile.id,tier:profile.tier,apiKey:key,
-    audioEgressConsent:true,behavior:ctx.behavior?.text??'',resumeHandle,voiceName:ctx.voiceId??'',capMs:c.capMs}),signal:ctx.signal};
+    audioEgressConsent:true,behavior:ctx.behavior?.text??'',resumeHandle,voiceName:ctx.voiceId??'',capMs:c!.capMs}),signal:ctx.signal};
   // Tests can inject the broker transport. Production always uses canonical admission/trace/settlement.
   const r=fetchImpl?await fetchImpl('/launcher/tai/gemini/auth-token',init):await inferenceFetch({actionId:ctx.sessionId,surface:'test-lab',provider:'gemini',model:'gemini-3.8-live',
-    endpoint:'google-live-websocket',kind:'other',stage:'voice-session',budget:{id:`tai-live:${ctx.sessionId}`,ceilingUsd:c.budgetUsd!,mode:c.budgetMode,allowUnknownPricing:c.allowUnknownExposure},
+    endpoint:'google-live-websocket',kind:'other',stage:'voice-session',budget,
     estimatedCostUsd:null,unknownBase:profile.tier==='free',strictBoundUnproven:true,unresolvedDimensions:['Live session token bill and current Free entitlement are not independently bounded/verified'],
     note:`${profile.id} · ${profile.tier} owner-declared · tools off · explicit audio egress; duration is not invoice ceiling`},'/launcher/tai/gemini/auth-token',init);
   const body=await r.json().catch(()=>null);

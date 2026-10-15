@@ -197,10 +197,11 @@ await provesAsync({ claim: 'v683.voice.durable_derived_receipt', id: 'v683.p3.vo
   assert.doesNotMatch(String(stored), /generatedText|heardText|apiKey|rawAudio/);
 });
 
+/* v6.8.4.1 R3 — `abortable` (pre-existing, previously unlisted) and `geminiLiveConsent` are pure helpers with no host authority. */
 provesStatic({ claim: 'v683.session.controller_host_agnostic', id: 'v683.p0.controller_no_host_authority', sourceRef: 'src/utils/tai/sessionController.ts + sessionProtocol.ts imports' }, () => {
   const sources = ['sessionController', 'sessionProtocol', 'voiceAdapter', 'audioCoordinator', 'fixtureAdapter'].map(f => readFileSync(`src/utils/tai/${f}.ts`, 'utf8')).join('\n');
   const imports = [...sources.matchAll(/from\s+['"]([^'"]+)['"]/g)].map(m => m[1]);
-  assert.deepEqual(imports.filter(i => !/^\.\/(sessionProtocol|voiceAdapter|audioCoordinator)$/.test(i)), [], 'the controller layer imports nothing from Test Lab, React, navigation or brokers');
+  assert.deepEqual(imports.filter(i => !/^\.\/(sessionProtocol|voiceAdapter|audioCoordinator|abortable|geminiLiveConsent)$/.test(i)), [], 'the controller layer imports nothing from Test Lab, React, navigation or brokers');
   assert.doesNotMatch(sources, /fetch\(|inferenceFetch|navigateLabPlan|recordLedger|emitTestLabEvent/);
 });
 

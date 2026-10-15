@@ -119,3 +119,16 @@
 .taui-voice-list[data-tai-voice-popup] { position:fixed;right:auto;box-sizing:border-box;min-width:0;z-index:120;overflow:auto;overscroll-behavior:contain; }
 .taui-voice-list[data-tai-voice-popup] :is(div,button,p) { min-width:0;max-width:100%;box-sizing:border-box;white-space:normal;overflow-wrap:anywhere; }
 .taui-voice-list[data-tai-voice-popup] button { width:100%; }
+
+/* v6.8.4.1 R3 — tier-specific Gemini Live consent card. One card, one consent row, facts stated once. */
+.tai-contextual-settings .taui-tier { display:grid;gap:6px;padding:10px;border:1px solid var(--border);border-radius:12px;background:color-mix(in srgb,var(--bg2) 65%,transparent); }
+.tai-contextual-settings .taui-tier[data-tier="paid"] { border-color:color-mix(in srgb,var(--accent) 35%,var(--border)); }
+.tai-contextual-settings .taui-tier>p { margin:0; }
+.tai-contextual-settings .taui-tier-head { display:flex;align-items:center;justify-content:space-between;gap:8px; }
+.tai-contextual-settings .taui-chip { font-size:10px;padding:2px 8px;border-radius:999px;border:1px solid var(--border);color:var(--text-dim);white-space:nowrap; }
+.tai-contextual-settings .taui-target { display:grid;grid-template-columns:auto 1fr;align-items:center;gap:4px 8px;font-size:12px; }
+.tai-contextual-settings .taui-target small { grid-column:1 / -1;margin:0; }
+.tai-contextual-settings .taui-target-input { display:flex;align-items:center;gap:4px;justify-self:end; }
+.tai-contextual-settings .taui-target-input input { width:72px; }
+.tai-contextual-settings .taui-profile-id { opacity:.75; }
+.tai-contextual-settings .taui-probe { justify-self:start;font-size:11px;padding:2px 8px; }

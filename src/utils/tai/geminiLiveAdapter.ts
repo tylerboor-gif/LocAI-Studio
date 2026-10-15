@@ -6,6 +6,7 @@ import { recordGeminiLiveValidation } from './geminiLiveProfiles';
 import { geminiLiveTerms } from '../exactPricing';
 import { GEMINI_LIVE_MODEL, GEMINI_LIVE_SOCKET, geminiLiveSetup, googlePcmEncode, googlePcmDecode, geminiLiveUsageEstimate, googleUsageFacts, geminiLiveRatesLabel, GEMINI_LIVE_VOICES } from './geminiLiveProtocol';
 import { settleGeminiLiveToken, markGeminiLiveActive, type GeminiLiveToken } from './geminiLiveBroker';
+import { geminiLiveConsentProblem } from './geminiLiveConsent';
 
 export interface GeminiLiveResumption { handle:string;profileId:string;revision:number;at:number;voiceId?:string|null }
 export function compatibleGeminiResumption(r:GeminiLiveResumption|null|undefined,p:GeminiLiveProfile,at=Date.now(),voiceId?:string|null):r is GeminiLiveResumption {
@@ -65,7 +66,7 @@ export function createGeminiLiveAdapter(opts:{profile:GeminiLiveProfile;hasCrede
     mode:p.tier==='free'?'gemini-live-free':'gemini-live-paid',label:`Gemini 3.8 Live · ${p.tier} profile`,
     capabilities:{capture:true,playback:true,responder:'gemini-live',remoteCancel:false,serverTruncate:'unsupported',voiceSelection:true,onDevice:false,bargeIn:'natural'},
     disclosure:{egress:'google-live',costClass:p.tier==='free'?'conditional-free':'paid',provider:'gemini',profileId:p.id,profileRevision:p.revision,tier:p.tier,billingModality:'tokens',tokenRatesLabel:geminiLiveRatesLabel(p.tier),
-      billing:p.tier==='free'?'Eligible Free model input/output $0; current billing entitlement is unverified. Unknown is not a free invoice. No fallback.': 'Token billing uses the canonical published rates shown below. A duration cap is not a dollar ceiling; Hard Stop cannot admit this unbounded session.',
+      billing:p.tier==='free'?'Eligible Free model input/output is $0. LocAI can\'t verify this project\'s billing tier (unverified), so usage is recorded as Unknown, never as a free invoice.': 'Paid token session, billed at the published rates below. The session total is unbounded until Google reports usage, so Hard Stop cannot admit it.',
       privacy:`Audio and conversation go to Google. ${terms.privacy} Profile: ${p.label}. Billing tier is owner-declared, not independently verified.`,
       ratePerMinuteUsd:null,rateSource:terms.source,rateAsOf:terms.asOf},
     async availability(){if(!opts.hasCredential())return{available:false,state:'credential-missing',reason:'Configure this exact profile in Gemini Accounts; no default/fallback key.'};return opts.readiness();},
@@ -74,13 +75,13 @@ export function createGeminiLiveAdapter(opts:{profile:GeminiLiveProfile;hasCrede
     async connect(c){
       if(ctx)throw new Error('Live adapter is single-use; explicitly Start a new connection');
       const approval=c.consent;
-      if(!approval||approval.profileId!==p.id||approval.tier!==p.tier||approval.audioEgressConsent!==true||approval.allowUnknownExposure!==true||approval.budgetMode!=='advisory')throw new Error('Exact Live profile and egress/Unknown approval required');
+      const problem=geminiLiveConsentProblem(approval,{profileId:p.id,tier:p.tier});if(problem)throw new Error(`Exact Live profile approval required: ${problem}`);
       ctx=c;closing=false;
       const abort=()=>{void stop('setup/session aborted');};c.signal.addEventListener('abort',abort,{once:true});
       if(c.signal.aborted){await stop('cancelled before setup');throw new DOMException('Cancelled','AbortError');}
       try{
         let resume='';
-        if(approval.resume){const r=opts.getResumption?.();if(!compatibleGeminiResumption(r,p,now(),c.voiceId))throw new Error('No compatible current resumption handle; start a fresh approved session.');resume=r.handle;}
+        if(approval!.resume){const r=opts.getResumption?.();if(!compatibleGeminiResumption(r,p,now(),c.voiceId))throw new Error('No compatible current resumption handle; start a fresh approved session.');resume=r.handle;}
         const expected=geminiLiveSetup({behavior:c.behavior?.text??'',resumeHandle:resume,voiceName:c.voiceId??''});
         token=await opts.mint(c,resume);
         if(c.signal.aborted||closing){await settleGeminiLiveToken(token,p,0,true);token=null;throw new DOMException('Cancelled','AbortError');}

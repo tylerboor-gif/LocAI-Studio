@@ -11,6 +11,7 @@ import { abortable } from './abortable';
  * decide everything consequential themselves.
  */
 import { AudioCoordinator, type AudioOwnership } from './audioCoordinator';
+import { geminiLiveConsentProblem } from './geminiLiveConsent';
 import {
   newTaiSession, reduceTaiSession,
   type TaiSessionEvent, type TaiSessionMode, type TaiSessionV1, type TaiSpendBasisV1,
@@ -136,11 +137,9 @@ export class TaiSessionController {
         const d = adapter.disclosure;
         const gemini = d.egress === 'google-live';
         if (gemini) {
-          const c = opts.consent;
-          if (!c || c.audioEgressConsent !== true || c.profileId !== d.profileId || c.tier !== d.tier || c.profileRevision !== d.profileRevision || (c.voiceId??null)!==(opts.voiceId??null) || c.acknowledgedPrivacy !== d.privacy
-            || c.pricingAsOf !== d.rateAsOf || c.tools.length || !Number.isFinite(c.capMs) || c.capMs <= 0 || c.capMs > 5*60000
-            || !Number.isFinite(c.budgetUsd) || c.budgetUsd! <= 0 || c.allowUnknownExposure !== true || c.budgetMode !== 'advisory')
-            throw new Error('Review the exact Gemini profile, Google audio/privacy egress, rates, duration and Advisory/Unknown exposure before connecting. Unbounded Live billing cannot pass Hard Stop admission.');
+          // v6.8.4.1 R3 — one tier-aware contract: Free needs privacy/egress/duration; only Paid needs financial authority.
+          const problem = geminiLiveConsentProblem(opts.consent, { profileId: d.profileId, profileRevision: d.profileRevision, tier: d.tier, privacy: d.privacy, rateAsOf: d.rateAsOf }, opts.voiceId ?? null);
+          if (problem) throw new Error(`${problem} Review the Gemini Live session approval before connecting.`);
         }
         const paid = !gemini && (d.costClass === 'paid' || (d.ratePerMinuteUsd ?? 0) > 0 || d.egress === 'xai-realtime');
         if (paid) {

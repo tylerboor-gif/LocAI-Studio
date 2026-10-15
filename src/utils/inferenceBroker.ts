@@ -34,6 +34,17 @@ export interface BudgetRef extends DurableBudgetRef {
    *  dispatch. `hard`: posture-selected Hard Stop (strict, per-request). Absent: the pre-6.8.2.2 contract, unchanged
    *  (Hub wallets, Projects, Compare and every other existing caller keep their exact semantics). */
   mode?: 'hard' | 'advisory';
+  /** v6.8.4.1 R3 — who allowed Unknown pricing on this wallet. Absent = the owner (pre-R3 meaning). `free-tier-policy` is
+   *  LocAI's own metering record for a Free Gemini Live session: no owner dollar authority was requested or given. */
+  unknownApprovalSource?: 'owner' | 'free-tier-policy';
+}
+/** Trace note for Unknown-price allowance, attributed to whoever actually allowed it. */
+function unknownAllowanceNote(input?: BudgetInput): string | undefined {
+  const refs = budgetRefs(input).filter(b => b.allowUnknownPricing);
+  if (!refs.length) return undefined;
+  return refs.every(b => b.unknownApprovalSource === 'free-tier-policy')
+    ? 'Free-tier metering record: eligible Free rate $0, entitlement unverified; no owner spend approval was requested'
+    : 'Owner approved Unknown spend; known ceilings apply';
 }
 /** v6.8.2 Lane I — the one hosted-tool permission rule. */
 export const hostedToolsPermitted = (b: BudgetRef): boolean => b.allowUnresolvedHostedTools ?? !!b.allowUnknownPricing;
@@ -289,7 +300,7 @@ export async function inferenceFetch(meta: InferenceRequestMeta, input: RequestI
     context: meta.context,
     requestedTranscriptMode: meta.requestedTranscriptMode,
     finalMessageCount: meta.finalMessageCount,
-    note: [meta.note,budgetRefs(meta.budget).some(b=>b.allowUnknownPricing)?'Owner approved Unknown spend; known ceilings apply':undefined,...(meta.withheldHostedTools?.length?[`hosted tools withheld this turn (Unknown tool price under a strict ceiling): ${meta.withheldHostedTools.join(', ')}`]:[]),...(meta.unresolvedDimensions??[])].filter(Boolean).join('; ') || undefined,
+    note: [meta.note,unknownAllowanceNote(meta.budget),...(meta.withheldHostedTools?.length?[`hosted tools withheld this turn (Unknown tool price under a strict ceiling): ${meta.withheldHostedTools.join(', ')}`]:[]),...(meta.unresolvedDimensions??[])].filter(Boolean).join('; ') || undefined,
     ...(meta.transport ? { transport: meta.transport } : {}),
     ...(meta.requestedModel ? { requestedModel: meta.requestedModel } : {}),
     budgetId: primaryBudget?.id,
@@ -453,7 +464,7 @@ export async function syntheticInference(
     context: meta.context,
     requestedTranscriptMode: meta.requestedTranscriptMode,
     finalMessageCount: meta.finalMessageCount,
-    note: [meta.note,budgetRefs(meta.budget).some(b=>b.allowUnknownPricing)?'Owner approved Unknown spend; known ceilings apply':undefined,...(meta.withheldHostedTools?.length?[`hosted tools withheld this turn (Unknown tool price under a strict ceiling): ${meta.withheldHostedTools.join(', ')}`]:[]),...(meta.unresolvedDimensions??[])].filter(Boolean).join('; ') || undefined,
+    note: [meta.note,unknownAllowanceNote(meta.budget),...(meta.withheldHostedTools?.length?[`hosted tools withheld this turn (Unknown tool price under a strict ceiling): ${meta.withheldHostedTools.join(', ')}`]:[]),...(meta.unresolvedDimensions??[])].filter(Boolean).join('; ') || undefined,
     budgetId: primaryBudget?.id,
     budgetCeilingUsd: primaryBudget?.ceilingUsd,
     budgets: refs.map(b => ({ id: b.id, ceilingUsd: b.ceilingUsd, reservedUsd: reservations.get(b.id) ?? 0 })),
