@@ -1,3 +1,11 @@
+# v6.8.4.1 — ENGINEERING IN PROGRESS / GATE B CHECKPOINT / OWNER ACCEPTANCE PENDING / NOT QUALIFIED / NOT RELEASED
+
+Feature branch `feat/v6.8.4.1-tai-stabilization-argon-hub-ux` descends from authoritative integrated v6.8.4 baseline `c2669433193e2313464ae45b61180feda8bd6362`. Gate B source `17ccebc4fa212c5b41ff2511e3c82530210eb857` records bounded A/B/F corrections and targeted/browser evidence. [Gate B checkpoint and owner smoke](docs/qualification/v6.8.4.1/gate-b/README.md). Next: C/D Gemini settings workflow, exact Argon model contract and financial/receipt parity, then E/F Hub and final engineering freeze. No full grid or paid calls; no baseline integration. Final candidate version bump remains Gate F.
+
+Historical accepted baseline and all qualification evidence below remain unchanged.
+
+---
+
 # v6.8.4 R1 — OWNER ACCEPTED WITH EXCEPTIONS / QUALIFIED / INTEGRATED DEVELOPMENT BASELINE / NOT OFFICIALLY RELEASED
 
 The qualified candidate and its qualification evidence have been fast-forward integrated into `v6.8.3.2` with history preserved. The stable ref was verified at `29755a1dbb7a0cefc8e83167d46f190d85dd127a`; it advanced first to integration checkpoint `b151832ca0887f934643347352ce7ad151737967`, which is a direct descendant of the qualified candidate `29290f6c78716c62473f8269675a5599abc77476`. Documentation-only closeout `effdea4a3abd16c06f9b06980019a2674f1ce0e7` was the second stable ref update. This final record is a documentation-only descendant and is advanced to the same stable ref by fast-forward. No merge commit, rebase, squash or force push was used.
