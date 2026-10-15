@@ -1,6 +1,6 @@
 # LocAI / TAI — Project State, Constitution & Owner Decision Register
 
-**Canonical product/architecture continuity reference** · refreshed **2026-10-13**  
+**Canonical product/architecture continuity reference** · original consolidation **2026-10-13**; owner-decision update **2026-10-15**  
 **Promoted from the owner-provided 2026-10-12 _LocAI — Project State & Architectural Direction_ (“the Constitution”).** This revision consolidates owner decisions without making a second roadmap or claiming all historical handoff text is reproduced verbatim. The original long-form Constitution and October 9 master/October 5 TAI handoffs remain historical rationale, not separate live instructions.  
 **Source status:** DOCUMENTATION — owner decisions and verified/reported status, **not** code, RELEASE certification or authorization to implement.  
 **Repository:** private [LocAI-Studio](https://github.com/tylerboor-gif/LocAI-Studio). **Current actionable issue register:** [Issue #1](https://github.com/tylerboor-gif/LocAI-Studio/issues/1) and linked component tickets.
@@ -48,6 +48,9 @@ The following is a **snapshot**, not guaranteed live state. Verify GitHub branch
 - **Local models:** Laya and Llama retired from active application choices in v6.8.3.3, **not proven removed from the owner's Mac disk**. An owner-supervised exact-model/process/cache inventory must precede weight deletion. Reusable Ollama/MLX adapters, historical auditions and receipts survive. [#14](https://github.com/tylerboor-gif/LocAI-Studio/issues/14).
 
 **Do not use this summary as a substitute for current Github source and owner findings.** Record the *next* short checkpoint in this same section when major owner decisions change, but leave release details in their existing versioned evidence folders.
+
+**2026-10-15 owner-decision checkpoint (newer than the dated historical notes above):** v6.8.4 R1 is owner-accepted with exceptions and independently qualified **239/239 across 17 permanent suites**, integrated as application version 6.8.4 at `c2669433193e2313464ae45b61180feda8bd6362` on the historically named `v6.8.3.2` branch; **not officially released**. Post-v6.8.4.1, the owner has decided to develop **TAI as the free/local-first Hub Lead planner** through staged native Apple + Qwen + deterministic capability auditions, with optional separately authorized Luna Decisions API escalation. **Research/roadmap decision, not an implemented Hub Lead or permission to spend.** See [#48](https://github.com/tylerboor-gif/LocAI-Studio/issues/48) for staged work, resource governance and economic evidence; [#16](https://github.com/tylerboor-gif/LocAI-Studio/issues/16) for Hub Luna advice and [#17](https://github.com/tylerboor-gif/LocAI-Studio/issues/17) for existing free-first routing.
+
 
 ## 2. Standing product principles and the Jev-era insight
 
@@ -142,6 +145,7 @@ TAI responds conversationally with traceable outcome and any uncertainty
 | **D11 · local weights** | Retired Laya/Llama source choices ≠ deleted Mac files; inventory processes, exact Ollama and HF/MLX caches, then ask owner before targeted deletion; historical grades/receipts remain. | **OWNER MAC MAINTENANCE PENDING.** [#14](https://github.com/tylerboor-gif/LocAI-Studio/issues/14). |
 | **D12 · v6.9** | TAI-first Welcome + one global composer/session, with voice recording Start/Stop presented by the canonical Universal Composer (full/mini as appropriate) and always-available Stop, truthful mic/paid consent; preserved Gallery/metadata/taglines, inspectable expert surfaces; native packaging separately gated. | **PRODUCT TARGET, NOT SHIPPED.** [#37](https://github.com/tylerboor-gif/LocAI-Studio/issues/37). |
 | **D13 · scope rhythm** | Small independent Git checkpoints, targeted testing during development, one frozen full grid; preserve acceptance/evidence, no unapproved paid calls, no silent RELEASE promotion. Owner is PM/hobbyist, **not responsible for building/debugging code**. | **STANDING WORKING AGREEMENT.** Release reports and qualification receipts are distinct from this register. |
+| **D14 · TAI native-first Hub Lead (2026-10-15)** | **Owner direction:** TAI should lead eligible Hub jobs with locally verified deterministic templates, Apple-native macOS capabilities and Qwen; Luna Decisions API is optional, justified, separately authorized judgment, not required paid planning. Stage N0 native OS/permission/resource audit → N1 Vision OCR fallback into existing document indexing → N2 Apple Foundation Models vs Qwen/zero-cost template auditions → N3 qualified Governor/Hub planner routing. **No automatic paid fallback or authority change.** Minimize model residency and contention on the recorded M2 Pro 16 GB; measure actual unified-memory pressure before hardware decisions. Classify savings from real Ledger receipts; preserve local-source and trace provenance. | **OWNER DECIDED / PRE-v6.9 RESEARCH & IMPLEMENTATION CANDIDATE, NOT YET QUALIFIED OR BUILT.** [#48](https://github.com/tylerboor-gif/LocAI-Studio/issues/48) · [#16](https://github.com/tylerboor-gif/LocAI-Studio/issues/16) · [#17](https://github.com/tylerboor-gif/LocAI-Studio/issues/17). Excluded from v6.8.4.1 six-lane stabilization scope. |
 
 ## 8. Next milestones — precedence only; details live in issues and plans
 
@@ -150,6 +154,8 @@ TAI responds conversationally with traceable outcome and any uncertainty
 **Before v6.8.4:** deliver TAI image-drop shared radial [#33](https://github.com/tylerboor-gif/LocAI-Studio/issues/33) and visual concept study → owner mockup approval → event-horizon implementation [#43](https://github.com/tylerboor-gif/LocAI-Studio/issues/43). Version suffixes are provisional; no scope smuggling into current correction.
 
 **v6.8.4:** inventory/install eligible local text-model candidate through owner-controlled Mac steps, separately prove Decision Lab Governor choices versus Luna and *actual* local-model TAI conversation; preserve no-cost Apple path and measure real latency/memory/interruption. No assumption a new model can safely use every tool or control Hub.
+
+**After v6.8.4.1 / before v6.9 (independent authorization):** [#48](https://github.com/tylerboor-gif/LocAI-Studio/issues/48) stages the TAI free/local-first Hub Lead initiative. Qualify macOS-native availability, actual resource headroom and local planner quality before routing Hub planning through Apple/Qwen; audit real Hub costs; preserve owner-approved financial/privacy authority and proven specialist escalation. Do not treat native Foundation Models, Vision OCR or Qwen's Hub-Lead role as currently shipped. No new Mac purchase without measured need.
 
 **v6.9:** TAI-first product entry and shared interaction/presence with credible routing/permission/receipt visibility. Not a claim of complete autonomy or a native app milestone.
 
