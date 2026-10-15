@@ -15,3 +15,7 @@
 | Universal Composer #37 and other exclusions | Not implemented; existing reusable controls only |
 
 All accepted v6.8.4 exceptions, financial Unknowns, verification exceptions and historical receipts remain intact. No paid provider or Mac hardware testing has occurred in this build.
+
+## Gate D update
+
+Gemini settings-siderail presentation/second-run seams: engineering corrected, deterministic lifecycle PASS, original owner-live sequence pending re-smoke. #45 exact Argon standard intake: deterministic compatibility implemented, paid entitlement/live acceptance unverified; long-decode/background explicitly unsupported with bounded proposal. #6/#7/#35 narrow Hub correction is next; #3 parked. Prior owner exceptions remain pending until separately reviewed.

@@ -1,3 +1,9 @@
+## v6.8.4.1 engineering ownership
+
+Test Lab owns transient voice discovery (`src/utils/tai/useVoiceDiscovery.ts`) and inert per-transport preference (`voicePrefs.ts`); the rail remains a callback/type-only presentation consumer. Mini geometry is local `components/tai/useTaiDock.ts`; stable host/renderer lifecycle stays in `TaiCompanion.tsx` / `taiScene.ts`. Native interruption translation stays in `appleSpeechAdapter.ts` and the existing shared controller.
+
+Exact Argon facts: `src/data/geminiArgonContract.ts`; prices: existing `geminiPricing.ts` → `pricingRegistry.ts` / `exactPricing.ts` / `pricingProvenance.ts`. Existing `geminiTransport.ts`, `geminiTurn.ts`, `geminiInteractionsEngine.ts` own transport/config/tool/usage lineage. Shared `senders.ts` and conversation components present tool evidence; no Argon-specific renderer or client. Gate B/D receipts: `docs/qualification/v6.8.4.1/`.
+
 ## v6.8.4 Gate A–B map
 
 * Owned local Qwen service: `scripts/locai-qwen-service.mjs`, mounted by `locai-local-services.mjs`; worker `scripts/locai-qwen-worker.py` uses verified MLX-VLM APIs. Test-only runtime fixture: `tests/support/qwen-worker-fixture.py`.
