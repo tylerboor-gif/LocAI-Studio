@@ -108,7 +108,7 @@ export class TaiSessionController {
         /* Playback ownership follows real playback facts. */
         if (event.type === 'playback.started') {
           try { this.playback = this.audio.acquire('playback', mode, epoch); }
-          catch (err) { this.dispatch({ type: 'error', epoch, at: this.now(), reason: String((err as Error).message), retryable: true }); return; }
+          catch (err) { this.dispatch({ type: 'error', epoch, at: this.now(), reason: String((err as Error).message), retryable: true }); void this.stop('Audio ownership failed'); return; }
         }
         const accepted = this.dispatch(event);
         if (accepted && this.session.state==='error' && ['qwen-local','qwen-text','apple-local','gemini-live-free','gemini-live-paid'].includes(mode)) void this.stop('Adapter connection ended');

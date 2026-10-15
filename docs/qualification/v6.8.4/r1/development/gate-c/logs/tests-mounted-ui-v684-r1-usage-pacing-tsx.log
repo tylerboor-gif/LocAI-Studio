@@ -1,0 +1,14 @@
+
+── stderr ──
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+FAIL v684.r1.current_tai_usage_not_hub_or_invoice — v684.d09, v684.d10, v684.e01: The input did not match the regular expression /2 provider-reported usage observations/. Input:
+
+'Test Lab Unpin  TAI session usage gemini-live-free  ·  gemini-live-free Session total: Unknown Dedicated Free profile · entitlement unverified .  Eligible Free model input/output $0; current project entitlement and actual invoice remain unverified. 2  provider-reported usage observations. Snapshots may be cumulative; no sum is presented as a session charge. Duration is a resource limit, not a billing ceiling. Provider usage & receipt references Observation  1  ·  12:00:00 AM  ·  Session observation  · per-observation estimate  $0.12  (not an invoice) {\n' +
+  '  "totalTokenCount": 1000\n' +
+  '} Actual fixture observation Observation  2  ·  12:00:00 AM  ·  Session observation  · per-observation estimate  $0.23  (not an invoice) {\n' +
+  '  "totalTokenCount": 2000\n' +
+  '} Potentially cumulative snapshot Canonical economic reference:  canonical-existing-ref . Actual reconciled invoice: Unknown.'
+
+FAIL v684.r1.resting_30_60_same_simulation_reduced_policy — v684.b06, v684.e05: innerHeight is not defined
+
+R1 truthful current-session usage and deterministic cadence policy; no invoice or Mac GPU acceptance: 2 production assertions failed.

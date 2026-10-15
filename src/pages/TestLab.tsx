@@ -1,5 +1,6 @@
 import { createPortal } from "react-dom";
 import { createTaiTranscriptRecorder } from "../utils/tai/transcriptStore";
+import { TaiSessionUsage } from "../components/TaiSessionUsage";
 import { TaiTranscriptHistory } from "../components/TaiTranscriptHistory";
 import { subscribeGeminiLiveProfiles, geminiLiveProfilesVersion } from "../utils/tai/geminiLiveProfiles";
 import { TaiRetrievalApprovals } from "../components/TaiRetrievalApprovals";
@@ -36,11 +37,12 @@ import type { TaiReadiness, TaiSessionMode } from "../utils/tai/sessionProtocol"
  * the Composer, starting/stopping the TAI Live Session, lifecycle records — and hands TAI only state + callbacks.
  */
 export function TestLab({
-  active = true, settingsRailEl,
+  active = true, settingsRailEl, usageRailEl,
   onNavigate, xaiApiKey, radialContext = { catalogs: {}, connections: [] }, onTaiImageDraft,
 }: {
   active?: boolean;
   settingsRailEl?:HTMLElement|null;
+  usageRailEl?:HTMLElement|null;
   radialContext?: RadialContext;
   onTaiImageDraft?: (receipt: RehearsalReceipt, source: RadialSource) => void | Promise<void>;
   onRadialNavigate?: (provider: CloudProviderId, page: string, image: string) => Promise<void>;
@@ -119,13 +121,13 @@ export function TestLab({
     return {
       mode, label: TRANSPORT_LABEL[mode], available: transportState[mode]?.available ?? (mode === "text" || mode === "fixture" ? true : null), reason: transportState[mode]?.reason,
       readiness: mode === "text" || mode === "fixture" ? "ready" : transportState[mode]?.readiness,
-      resumeExpiresAt:a?.resumptionAvailable?.()?.expiresAt,
+      resumeExpiresAt:a?.resumptionAvailable?.(voiceIds[mode]??null)?.expiresAt,
       costClass:d?.costClass,tokenRatesLabel:d?.tokenRatesLabel,profileId:d?.profileId,profileRevision:d?.profileRevision,tier:d?.tier,
       egress: d?.egress ?? "none", billing: d?.billing ?? "Nothing is sent anywhere.", privacy: d?.privacy ?? "Typed text stays in this session.",
       ratePerMinuteUsd: d?.ratePerMinuteUsd ?? null, rateSource: d?.rateSource ?? null, rateAsOf: d?.rateAsOf ?? null,
       bargeIn: a?.capabilities.bargeIn ?? "stop-control-only",
     };
-  }), [controller, transportState, profileVersion, session.recovery, session.sessionId]);
+  }), [controller, transportState, profileVersion, session.recovery, session.sessionId, voiceIds]);
 
   useEffect(() => { probeSeq.latest['gemini-live-free']=++probeSeq.n;probeSeq.latest['gemini-live-paid']=++probeSeq.n;
     setTransportState(x=>({...x,'gemini-live-free':undefined,'gemini-live-paid':undefined})); },[profileVersion,probeSeq]);
@@ -318,6 +320,7 @@ export function TestLab({
       ) : null}
       {/* One TaiCompanion instance at one stable tree position, mounted for as long as Test Lab is, so its single
           canvas survives experiment switches and can live docked. It now hosts the conversation surface. */}
+      {usageRailEl&&active&&taiMounted&&createPortal(<TaiSessionUsage session={session}/>,usageRailEl)}
       {taiMounted && (
         <TaiCompanion
           active={active}
@@ -335,6 +338,7 @@ export function TestLab({
           ) : undefined}
           conversation={{
             session, transports, voices, voiceIds, busy: sessionBusy,
+            usagePanel:!usageRailEl?<TaiSessionUsage session={session}/>:undefined,
             historyPanel:<TaiTranscriptHistory session={session} saveStatus={transcriptStatus} flush={recorder.flush}/>,
             behaviorEditor: <TaiBehaviorEditor saved={behavior} appliedHash={session.behaviorHash} live={!["idle","stopped","error"].includes(session.state)} onSave={text=>setBehavior(saveTaiBehavior(text))}/>,
             onVoice: chooseVoice, onLoadVoices: loadVoices, onProbe: (mode) => void probe(mode),

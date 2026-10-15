@@ -12,7 +12,7 @@ export async function mintGeminiLiveToken(profile: GeminiLiveProfile, key:string
   const c=ctx.consent;
   if(!c||!ctx.sessionId||c.profileId!==profile.id||c.tier!==profile.tier||!c.audioEgressConsent||!c.allowUnknownExposure||c.budgetMode!=='advisory')throw new Error('Gemini Live requires exact profile / egress / Advisory approval before minting');
   const init={method:'POST',headers:{'Content-Type':'application/json','X-LocAI-Client':'locai-app'},body:JSON.stringify({purpose:'tai-gemini-live',profileId:profile.id,tier:profile.tier,apiKey:key,
-    audioEgressConsent:true,behavior:ctx.behavior?.text??'',resumeHandle,capMs:c.capMs}),signal:ctx.signal};
+    audioEgressConsent:true,behavior:ctx.behavior?.text??'',resumeHandle,voiceName:ctx.voiceId??'',capMs:c.capMs}),signal:ctx.signal};
   // Tests can inject the broker transport. Production always uses canonical admission/trace/settlement.
   const r=fetchImpl?await fetchImpl('/launcher/tai/gemini/auth-token',init):await inferenceFetch({actionId:ctx.sessionId,surface:'test-lab',provider:'gemini',model:'gemini-3.8-live',
     endpoint:'google-live-websocket',kind:'other',stage:'voice-session',budget:{id:`tai-live:${ctx.sessionId}`,ceilingUsd:c.budgetUsd!,mode:c.budgetMode,allowUnknownPricing:c.allowUnknownExposure},

@@ -62,3 +62,8 @@
 .gemini-live-intake input { padding:8px 11px;border-radius:14px;background:var(--bg);color:var(--text);border:1px solid var(--border);width:100%;box-sizing:border-box;min-width:0; }
 .gemini-live-profile .account-actions { display:flex;flex-wrap:wrap;gap:8px; }
 @media(max-width:1000px) { .tai-panel[data-taui][data-taui-settings="contextual"] { grid-template-columns:minmax(0,1fr); } }
+.tai-session-usage { display:grid;gap:8px;min-width:0; }
+.tai-session-usage h3 { margin:0; }.tai-session-usage strong { font-size:12px;line-height:1.5; }
+.tai-session-usage dl { margin:0;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;font-size:12px; }
+.tai-session-usage dd { margin:0; }.tai-session-usage details { font-size:12px;line-height:1.5; }
+.tai-session-usage pre { max-height:200px;overflow:auto;white-space:pre-wrap;overflow-wrap:break-word; }

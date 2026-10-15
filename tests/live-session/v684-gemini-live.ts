@@ -55,12 +55,12 @@ await provesAsync({claim:['v684.d01','v684.d02','v684.d03','v684.d04','v684.d05'
   await new Promise<void>(r=>server.listen(0,'127.0.0.1',r));const port=(server.address() as any).port;
   try{
     const call=(body:unknown,headers:Record<string,string>={'X-LocAI-Client':'locai-app'})=>originalFetch(`http://127.0.0.1:${port}/tai/gemini/auth-token`,{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify(body)});
-    const body={purpose:'tai-gemini-live',profileId:profile.id,tier:'free',apiKey:'dedicated-free-fixture-key',audioEgressConsent:true,capMs:120000,behavior:'Be brief.'};
+    const body={purpose:'tai-gemini-live',profileId:profile.id,tier:'free',apiKey:'dedicated-free-fixture-key',audioEgressConsent:true,capMs:120000,behavior:'Be brief.',voiceName:'Kore'};
     assert.equal((await call(body,{})).status,403);assert.equal((await call({...body,tier:'paid'})).status,422);assert.equal((await call({...body,apiKey:''})).status,422);assert.equal(upstream.length,0);
     const result=await call(body);assert.equal(result.status,200);const token=await result.json();assert.equal(token.profileId,profile.id);assert.equal(token.entitlement,'unverified');
     assert.equal(upstream.length,1);assert.equal(upstream[0].url,'https://generativelanguage.googleapis.com/v1beta/auth_tokens');
     const init=upstream[0].init;assert.equal((init.headers as any)['x-goog-api-key'],'dedicated-free-fixture-key');
-    const mint=JSON.parse(String(init.body));assert.equal(mint.uses,1);assert.deepEqual(mint.bidiGenerateContentSetup,geminiLiveSetup({behavior:'Be brief.'}));assert.ok(!mint.liveConnectConstraints);
+    const mint=JSON.parse(String(init.body));assert.equal(mint.uses,1);assert.deepEqual(mint.bidiGenerateContentSetup,geminiLiveSetup({behavior:'Be brief.',voiceName:'Kore'}));assert.ok(!mint.liveConnectConstraints);
     assert.ok(Date.parse(mint.newSessionExpireTime)<Date.parse(mint.expireTime));assert.doesNotMatch(JSON.stringify(token),/fixture-key/);
     assert.equal((await call(body)).status,429);assert.equal(upstream.length,1);
     assert.equal(geminiLiveCredential('gemini-existing-paid'),'existing-paid-fixture-key');assert.equal(geminiLiveCredential('gemini-live-free'),'dedicated-free-fixture-key');
@@ -118,6 +118,21 @@ await provesAsync({claim:['v684.d04','v684.d05','v684.d07','v684.d10'],id:'v684.
   const snapshot=economicSnapshot({id:'tai-live:'+ctx.sessionId,mode:'advisory',ceilingUsd:.25});assert.equal(snapshot.unresolvedCount,1);assert.equal(snapshot.unresolvedExposureUsd,null);assert.equal(snapshot.requests.at(-1)!.confidence,'unknown');
   const trace=getRequestTrace().find(t=>t.actionId===ctx.sessionId)!;assert.ok(trace);assert.doesNotMatch(JSON.stringify(trace),/fixture-key|short-ephemeral/);
   globalThis.fetch=(async()=>{throw new Error('No network');}) as typeof fetch;
+});
+await provesAsync({claim:['v684.d01','v684.d04','v684.d05','v684.d08'],id:'v684.r1.google_prebuilt_voice_configuration_and_resume_scope',evidence:['production-behavior','provider-request-shape'],sourceRef:'Actual adapter/controller → shared constrained token/socket setup; verified prebuilt roster'},async()=>{
+  const paid=readGeminiLiveProfiles().find(p=>p.tier==='paid')!;let mints=0,badHandle=false;const connections:Array<{profileId:string;voiceId:string|null;setup:any}>=[];
+  const factory=(p:typeof profile)=>()=>createGeminiLiveAdapter({profile:p,hasCredential:()=>true,readiness:async()=>({available:true}),audio:audioFixture().io,
+    getResumption:()=>badHandle?{profileId:p.tier==='free'?paid.id:profile.id,revision:p.revision,at:Date.now(),handle:'foreign-handle'}:null,
+    mint:async(ctx,handle)=>{mints++;const setup=geminiLiveSetup({behavior:ctx.behavior?.text??'',resumeHandle:handle,voiceName:ctx.voiceId??''});connections.push({profileId:p.id,voiceId:ctx.voiceId,setup});return{value:'ephemeral-fixture',expiresAt:Date.now()+200000,newSessionExpiresAt:Date.now()+50000,setup};},socket:url=>{const s=new Socket(url);queueMicrotask(()=>s.open());return s;}});
+  const c=new TaiSessionController({adapters:{'gemini-live-free':factory(profile),'gemini-live-paid':factory(paid)}});controllers.push(c);
+  for(const [p,voice] of [[profile,'Kore'],[paid,'Puck'],[profile,'Kore']] as const){
+    const mode=p.tier==='free'?'gemini-live-free':'gemini-live-paid',d=c.adapterFor(mode)!.disclosure,voices=await c.adapterFor(mode)!.voices();assert.equal(voices.length,30);assert.ok(voices.some(v=>v.id===voice));
+    const consent:TaiPaidConsent={profileId:p.id,profileRevision:p.revision,tier:p.tier,voiceId:voice,audioEgressConsent:true,acknowledgedPrivacy:d.privacy,pricingAsOf:d.rateAsOf!,capMs:120000,tools:[],allowUnknownExposure:true,budgetUsd:.25,budgetMode:'advisory'};
+    await c.start(mode,{voiceId:voice,consent});assert.equal(c.getSnapshot().state,'listening');assert.equal(connections.at(-1)!.profileId,p.id);assert.equal(connections.at(-1)!.setup.generationConfig.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName,voice);await c.stop();
+    badHandle=true;await c.start(mode,{voiceId:voice,consent:{...consent,resume:true}});assert.match(c.getSnapshot().error!.reason,/No compatible/);badHandle=false;
+  }
+  assert.equal(mints,3,'cross-profile resumption rejects before token minting');
+  assert.throws(()=>geminiLiveSetup({voiceName:'invented-voice'}),/Unsupported/);assert.ok(!(geminiLiveSetup().generationConfig as any).speechConfig,'provider default omits voice override');
 });
 for(const c of controllers)await c.stop();
 globalThis.fetch=originalFetch;

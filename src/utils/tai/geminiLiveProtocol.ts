@@ -1,5 +1,5 @@
 import { exactPriceRecords } from '../pricingRegistry';
-export { GEMINI_LIVE_MODEL, geminiLiveSetup } from '../../../scripts/gemini-live-wire.mjs';
+export { GEMINI_LIVE_MODEL, GEMINI_LIVE_VOICES, geminiLiveSetup } from '../../../scripts/gemini-live-wire.mjs';
 export const GEMINI_LIVE_SOCKET = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained';
 export function geminiLiveRatesLabel(tier:"free"|"paid"="paid"):string {
   if(tier==="free")return "Eligible Free model input/output $0; current project entitlement and actual invoice remain unverified.";

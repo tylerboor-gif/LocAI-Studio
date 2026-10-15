@@ -1,0 +1,13 @@
+{
+ "exit": 1,
+ "counts": {
+  "EXECUTED": 3,
+  "PASSED": 2,
+  "REUSED": 0,
+  "SKIPPED": 0,
+  "FAILED": 1,
+  "UNKNOWN": 0,
+  "NOT_RUN": 0,
+  "ANALYZED": 0
+ }
+}

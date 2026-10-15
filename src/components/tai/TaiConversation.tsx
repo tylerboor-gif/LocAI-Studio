@@ -48,6 +48,7 @@ export interface TaiConversationProps {
   approvals?:ReactNode;
   behaviorEditor?: ReactNode;
   historyPanel?: ReactNode;
+  usagePanel?:ReactNode;
 }
 
 const POSTURE_COPY = { rest: 'Resting', listening: 'Listening', thinking: 'Thinking', speaking: 'Speaking', interrupted: 'Interrupted', error: 'Needs attention' } as const;
@@ -98,7 +99,7 @@ export function useTaiConversationParts(p: TaiConversationProps) {
   const transport = p.transports.find((t) => t.mode === picked);
   const google = transport?.egress === 'google-live';
   const compatibleResume=google && (transport?.resumeExpiresAt??0)>Date.now();
-  useEffect(()=>{setResume(false);setApproved(false);},[picked,transport?.profileId,transport?.profileRevision]);
+  useEffect(()=>{setResume(false);setApproved(false);},[picked,transport?.profileId,transport?.profileRevision,p.voiceIds[picked]]);
   useEffect(()=>{if(!transport?.resumeExpiresAt)return;const timer=setTimeout(()=>{setResume(false);setApproved(false);expiryTick(n=>n+1);},Math.max(0,transport.resumeExpiresAt-Date.now()));return()=>clearTimeout(timer);},[transport?.resumeExpiresAt]);
   const paid = transport?.egress === 'xai-realtime' || (transport?.ratePerMinuteUsd ?? 0) > 0;
   const approvalKey=JSON.stringify([picked,transport?.profileId,transport?.profileRevision,transport?.privacy,transport?.ratePerMinuteUsd,transport?.rateAsOf,transport?.tokenRatesLabel,transport?.available,capMin,budgetMode,budgetUsd,p.voiceIds[picked]??null,resume&&compatibleResume]);
@@ -205,12 +206,13 @@ export function useTaiConversationParts(p: TaiConversationProps) {
           <p className="tai-fine">Measured runtime facts; UI delivery is not first audible playback or screen-paint timing. These are not owner hardware acceptance or an invoice.</p>
         </div></details> : null;
       })()}
+      {p.usagePanel}
       {p.historyPanel&&<details className="taui-fold" data-tai-history-fold><summary>Conversation history &amp; export</summary>{p.historyPanel}</details>}
       {google&&<p className="tai-fine">Google native speech · profile-specific session approval.</p>}
       {live&&<p className="tai-fine" data-tai-voice-applies>Active session voice: {s.voice.label??s.voice.id??'System/provider default'}. Voice changes apply to the next session. Stop, then Start to use your new selection.</p>}
       <div className="taui-voices">
-        {p.transports.filter((t) => t.mode===(live?s.mode:picked) && (t.mode === 'apple-local' || t.mode === 'qwen-local' || t.mode === 'xai-realtime')).map((t) => (
-          <VoicePill key={t.mode} label={t.mode === 'qwen-local' ? 'Qwen speech · Apple' : t.mode === 'apple-local' ? 'Apple fixture speech' : 'Grok voice'} mode={t.mode} value={p.voiceIds[t.mode]} voices={p.voices[t.mode]}
+        {p.transports.filter((t) => t.mode===(live?s.mode:picked) && (t.mode === 'apple-local' || t.mode === 'qwen-local' || t.mode === 'xai-realtime' || t.mode.startsWith('gemini-live-'))).map((t) => (
+          <VoicePill key={t.mode} label={t.mode === 'qwen-local' ? 'Qwen speech · Apple' : t.mode === 'apple-local' ? 'Apple fixture speech' : t.mode.startsWith('gemini-live-')?'Gemini native voice':'Grok voice'} mode={t.mode} value={p.voiceIds[t.mode]} voices={p.voices[t.mode]}
             onOpen={() => p.onLoadVoices(t.mode)} onPick={(id) => p.onVoice(t.mode, id)} />
         ))}
       </div>

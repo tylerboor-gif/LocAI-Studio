@@ -32,6 +32,7 @@ interface Props {
    *  just because the chrome changed. */
   children?: React.ReactNode;
   spend: SpendChip[];
+  spendOverride?:React.ReactNode;
   queueCount: number;
   /** Shown when a page has no controls of its own, so the rail explains itself. */
   emptyNote?: string;
@@ -49,7 +50,7 @@ interface Props {
 }
 
 export function StudioRail({
-  pageLabel, pinned, onTogglePin, children, spend, queueCount, emptyNote, onControlsSlot, noteWidget, history, quiet,
+  pageLabel, pinned, onTogglePin, children, spend, queueCount, emptyNote, onControlsSlot, noteWidget, history, quiet, spendOverride,
 }: Props) {
   const hasPanel = Boolean(children);
   return (
@@ -65,7 +66,7 @@ export function StudioRail({
 
       {!hasPanel && emptyNote && <p className="srail-empty">{emptyNote}</p>}
 
-      {!quiet && <div className="srail-group">
+      {!quiet && (spendOverride??<div className="srail-group">
         <div className="srail-group-head">Spend this session</div>
         <div className="srail-chips">
           {spend.map(c => (
@@ -79,7 +80,7 @@ export function StudioRail({
           Local renders cost nothing but your own GPU time. Cloud figures are this
           session only and reset when the app restarts.
         </p>
-      </div>}
+      </div>)}
 
       {!quiet && history && (
         <div className="srail-group srail-history">
@@ -141,7 +142,7 @@ export function StudioPageHeader({
  * the other — which is precisely how v4.1.0 lost the chat config panel.
  */
 export function StudioRailHost({
-  studio, hide, pageLabel, pinned, onTogglePin, spend, queueCount, emptyNote, onControlsSlot, noteWidget, history, quiet, children,
+  studio, hide, pageLabel, pinned, onTogglePin, spend, queueCount, emptyNote, onControlsSlot, noteWidget, history, quiet, spendOverride, children,
 }: Omit<Props, 'children'> & { studio: boolean; hide?: boolean; children?: React.ReactNode }) {
   // v4.1.2: `hide` exists because the Welcome page has no settings, and the
   // previous build expressed that by passing studio={false} — which fell
@@ -156,6 +157,7 @@ export function StudioRailHost({
       pinned={pinned}
       onTogglePin={onTogglePin}
       spend={spend}
+      spendOverride={spendOverride}
       queueCount={queueCount}
       emptyNote={emptyNote}
       onControlsSlot={onControlsSlot}

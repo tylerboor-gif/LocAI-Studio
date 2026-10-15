@@ -37,12 +37,13 @@ export interface HorizonSettings {
   warp: number;
   /** Breath of the hexes around the horizon. 0..1 */
   hexBreath: number;
+  restFps:30|60;
   /* Advanced */
   bend: number; size: number; drag: number; ring: number;
 }
 
 export const HORIZON_DEFAULTS: Readonly<HorizonSettings> = Object.freeze({
-  enabled: true, intensity: 1, opacity: 1, depth: 0.92, blackPoint: 0, speechRipples: 0, warp: 0.9, hexBreath: 0.04,
+  enabled: true, intensity: 1, opacity: 1, depth: 0.92, blackPoint: 0, speechRipples: 0, warp: 0.9, hexBreath: 0.04, restFps:60,
   bend: 1, size: 1, drag: 0.45, ring: 1,
 });
 
@@ -278,8 +279,8 @@ export function horizonFrame(now: number): HorizonFrame {
 
   const visible = sim.on > 0.002 || onT === 1;
   const settled = sim.on === onT && sim.dark === darkT && profDelta < 0.002 && speed < 5 && sim.ripples.length === 0 && !transitioning;
-  // V2 behaviour: always alive while visible — 30 fps at rest, display rate when anything moves.
-  const targetFps = !visible ? 0 : rm ? (settled ? 0 : 60) : settled && pub.state === 'rest' && sim.level < 0.01 ? 30 : 60;
+  // R1: compare 30/60 resting draw cadence with identical continuous simulation/shader sampling. Adaptive/reduced caps stay authoritative.
+  const targetFps = !visible ? 0 : rm ? (settled ? 0 : 60) : settled && pub.state === 'rest' && sim.level < 0.01 ? (S.restFps===30?30:60) : 60;
   const pad = Math.max(wx, wy) + Math.abs(lag);
   return {
     u, active: visible, lattice: visible, targetFps,

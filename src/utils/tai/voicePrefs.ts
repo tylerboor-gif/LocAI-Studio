@@ -4,7 +4,7 @@ import type { TaiSessionMode } from './sessionProtocol';
 const KEY = 'locai:tai:voices:v1';
 export type VoicePrefs = Partial<Record<TaiSessionMode, string>>;
 export function loadVoicePrefs(): VoicePrefs {
-  try { const v = JSON.parse(globalThis.localStorage?.getItem(KEY) ?? '{}'); return v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([k, x]) => ['apple-local', 'qwen-local', 'xai-realtime'].includes(k) && typeof x === 'string' && x.length <= 200)) as VoicePrefs : {}; }
+  try { const v = JSON.parse(globalThis.localStorage?.getItem(KEY) ?? '{}'); return v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([k, x]) => ['apple-local', 'qwen-local', 'xai-realtime', 'gemini-live-free', 'gemini-live-paid'].includes(k) && typeof x === 'string' && x.length <= 200)) as VoicePrefs : {}; }
   catch { return {}; }
 }
 export function saveVoicePrefs(p: VoicePrefs) { try { globalThis.localStorage?.setItem(KEY, JSON.stringify(p)); } catch { /* private mode: keep in memory */ } }

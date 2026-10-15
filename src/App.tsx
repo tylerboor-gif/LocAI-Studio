@@ -1937,6 +1937,7 @@ export default function App() {
   const [railPinned, setRailPinned] = React.useState<boolean>(
     () => localStorage.getItem('locai-rail-pinned') === '1');
   // v4.3.4.2: ProjectWorkspace portals model+tools into the Settings rail.
+  const [taiUsageRailEl,setTaiUsageRailEl]=React.useState<HTMLDivElement|null>(null);
   const [projectSettingsRailEl, setProjectSettingsRailEl] = React.useState<HTMLDivElement | null>(null);
   /* v6.1 — 'Send to Hub' from Projects / the Roundtable: a job seed the Hub's
      composer opens with. Consumed once. */
@@ -4635,7 +4636,7 @@ export default function App() {
         {page === 'retired-local' && <section className="pane-glass retired-local"><h1>Forge / unComfy are retired</h1><p>These local image-generation spaces left normal navigation in v6.8. Their code, adapters, settings and saved data are preserved for possible future revival. This saved route opens a notice instead of starting either backend.</p><button className="btn btn-primary" onClick={()=>switchGlobalDestination('generate')}>Open Generate</button><button className="btn btn-ghost" onClick={()=>switchGlobalDestination('gallery')}>Open Gallery</button></section>}
         <KeepAlive show={page === 'hub-test-lab'} where="hub-test-lab" fill>
           <Suspense fallback={<div className="hub-fine">Loading Test Lab…</div>}>
-            <TestLabPage settingsRailEl={projectSettingsRailEl} active={page === 'hub-test-lab'} onNavigate={routeLabCommand} radialContext={radialContext} xaiApiKey={apiKey}
+            <TestLabPage usageRailEl={taiUsageRailEl} settingsRailEl={projectSettingsRailEl} active={page === 'hub-test-lab'} onNavigate={routeLabCommand} radialContext={radialContext} xaiApiKey={apiKey}
               loadGalleryImage={id=>loadFull(history.find(h=>h.id===id)??{id} as HistoryEntry,'output')}
               onTaiImageDraft={(receipt,source)=>prepareTaiImageDraft(radialContext,receipt,source,{
                 onSendToI2I:handleSendToI2I, onSendToI2V:handleSendToI2V,
@@ -5253,6 +5254,7 @@ export default function App() {
         pinned={railPinned}
         onTogglePin={setRailPinned}
         spend={studioSpend}
+        spendOverride={page==='hub-test-lab'?<div ref={setTaiUsageRailEl} data-tai-usage-slot/>:undefined}
         queueCount={genQueue.length}
         onControlsSlot={dualControlPage ? setRailControlsSlot : undefined}
         history={(page === 'gallery' || page === 'reference-builder') ? undefined : (

@@ -73,7 +73,7 @@ export interface TaiVoiceAdapter {
   availability(): Promise<{ available: boolean; reason?: string; state?: import('./sessionProtocol').TaiReadiness }>;
   voices(): Promise<TaiVoice[]>;
   /** Non-secret compatible resumption eligibility; opaque handles never reach presentation. */
-  resumptionAvailable?(): { expiresAt:number } | null;
+  resumptionAvailable?(voiceId?:string|null): { expiresAt:number } | null;
   /** Opens the transport. For paid adapters this is the billable boundary and requires prior consent. */
   connect(ctx: TaiAdapterConnectContext): Promise<void>;
   startCapture(): Promise<void>;

@@ -14,14 +14,14 @@ export function createGeminiLiveBroker({ fetchImpl = fetch, now = () => Date.now
     const {body,error} = await readBoundedJson(req,32*1024);
     if (error || !body || body.purpose !== 'tai-gemini-live' || !['gemini-live-free','gemini-existing-paid'].includes(body.profileId)
       || body.tier !== (body.profileId === 'gemini-live-free' ? 'free' : 'paid') || body.audioEgressConsent !== true
-      || Object.keys(body).some(k=>!['purpose','profileId','tier','apiKey','audioEgressConsent','behavior','resumeHandle','capMs'].includes(k))
+      || Object.keys(body).some(k=>!['purpose','profileId','tier','apiKey','audioEgressConsent','behavior','resumeHandle','capMs','voiceName'].includes(k))
       || typeof body.apiKey !== 'string' || !body.apiKey.trim() || body.apiKey.length > 4096 || /[\r\n]/.test(body.apiKey)
       || !Number.isFinite(body.capMs) || body.capMs <= 0 || body.capMs > 5*60000) {
       json(422,{kind:'broker',error:'An explicitly approved, bounded Live session and its exact selected profile credential are required. No fallback.'}); return true;
     }
     if (now()-(lastMint.get(body.profileId)??-Infinity)<3000) { json(429,{kind:'broker',error:'One token per selected profile per 3 seconds.'}); return true; }
     let setup;
-    try { setup=geminiLiveSetup({behavior:body.behavior??'',resumeHandle:body.resumeHandle??''}); }
+    try { setup=geminiLiveSetup({behavior:body.behavior??'',resumeHandle:body.resumeHandle??'',voiceName:body.voiceName??''}); }
     catch { json(422,{kind:'broker',error:'Invalid Live setup'}); return true; }
     const expiresAt=now()+body.capMs+60000,newSessionExpiresAt=now()+60000;
     lastMint.set(body.profileId,now());

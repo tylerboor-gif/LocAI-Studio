@@ -414,6 +414,8 @@ export function TaiCompanion({ active, selected, createRenderer, webgl, lifecycl
                 ))}
                 <details className="tai-horizon-advanced">
                   <summary>Advanced horizon tuning</summary>
+                  <label className="tai-cadence">Resting cadence<select className="locai-select" aria-label="Resting horizon cadence" value={hz.restFps} onChange={e=>setHz({restFps:e.target.value==='30'?30:60})}><option value="60">60 FPS · smooth rest</option><option value="30">30 FPS · comparison</option></select></label>
+                  <p className="tai-fine">Same geometry and animation clock; adaptive performance and Calm/reduced-motion rules still apply. Compare on this Mac; cloud rendering is not GPU acceptance.</p>
                   {horizonFault && <p role="status" data-horizon-fallback>{horizonFault}</p>}
                   {([['opacity', 'Opacity', 0, 100], ['depth', 'Depth', 0, 100], ['speechRipples', 'Speech light ripples', 0, 100], ['warp', 'Minimize warp', 0, 100], ['hexBreath', 'External hex breath', 0, 100], ['bend', 'Bend', 0, 160], ['size', 'Horizon size', 85, 130], ['drag', 'Frame drag', 0, 120], ['ring', 'Photon ring', 0, 150]] as const).map(([k, label, min, max]) => (
                     <label className="tai-range" key={k}>

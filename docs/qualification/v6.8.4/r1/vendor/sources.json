@@ -1,0 +1,26 @@
+[
+  {
+    "url": "https://ai.google.dev/gemini-api/docs/live-guide",
+    "status": 200,
+    "sha256": "242cb40d6f8025c631457d4a56650cac326024859ff763bed070b2575b9127c5",
+    "name": "live-guide"
+  },
+  {
+    "url": "https://ai.google.dev/api/live",
+    "status": 200,
+    "sha256": "525075c103e63556878e812c921e710ba0f22e889ee2d4c422e13237e78a5765",
+    "name": "live-reference"
+  },
+  {
+    "url": "https://ai.google.dev/gemini-api/docs/models/gemini-3.8-live",
+    "status": 200,
+    "sha256": "149d420106adb3f502db58d51cf885d7fa3a0357c81ce729e0c20840e8fae797",
+    "name": "live-model"
+  },
+  {
+    "url": "https://ai.google.dev/gemini-api/docs/speech-generation",
+    "status": 200,
+    "sha256": "b3880d010c381344e23a88c11e363012c1244053af1bfa35a1f5995b5de1e3ed",
+    "name": "speech-generation"
+  }
+]
