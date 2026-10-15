@@ -9,10 +9,15 @@
 // never deleted by the app (Gallery wipe leaves them; a factory reset is the
 // user's call). The archive exporter's app-state sweep picks them up.
 
-import { idbGet, idbKeys, idbPut } from './idb';
+import { idbPut, idbAtomicUpdate } from './idb';
+import { readLedgerHotTail } from './ledgerHistory';
 
 export interface LedgerRow {
   economicRequestId?:string;
+  walletId?: string;
+  /** Projection-only correction chain; original persisted bytes remain at this reference. */
+  receiptRevision?: number;
+  previousReceiptRef?: string;
   id: string;
   at: number;
   /** Space or surface: 'xai' | 'gpt' | 'gemini' | 'kimi' | 'claude' | 'compare' | 'hub' | 'quickask'. */
@@ -104,17 +109,7 @@ export function ensureLedgerLoaded(): Promise<void> {
   if (loading) return loading;
   loading = (async () => {
     try {
-      const keys = (await idbKeys(PREFIX)).sort();
-      const tail = keys.slice(-RING);
-      const out: LedgerRow[] = [];
-      for (let i = 0; i < tail.length; i += 200) {
-        const vals = await Promise.all(tail.slice(i, i + 200).map(k => idbGet(k)));
-        for (const v of vals) {
-          if (typeof v !== 'string' || !v) continue;
-          try { out.push(JSON.parse(v) as LedgerRow); } catch { /* skip */ }
-        }
-      }
-      rows = out.sort((a, b) => a.at - b.at);
+      rows = await readLedgerHotTail();
     } catch (e) {
       console.warn('[ledger] load failed', e);
     }
@@ -125,14 +120,17 @@ export function ensureLedgerLoaded(): Promise<void> {
 }
 
 /** Append one row. Never throws; a ledger write must never cost a turn. */
-export function recordLedger(row: Omit<LedgerRow, 'id' | 'at'> & { at?: number }): import('./telemetry').ModelExecution {
+type LedgerInput = Omit<LedgerRow, 'id' | 'at'> & { at?: number };
+export function recordLedger(row: LedgerInput): import('./telemetry').ModelExecution { return publishLedger(row, true); }
+function publishLedger(row: LedgerInput, persistRow: boolean): import('./telemetry').ModelExecution {
   /* ⚠️ A zero-cost call is still an EXECUTION. The ledger has always ignored
      `usd <= 0` because a $0 row is noise in a spend view — but a local Ollama
      turn, a cached hit or an unpriced provider is real work that Lessons
      Learned must count, or every rate it reports is computed against a
      denominator that silently excludes free execution. So telemetry is emitted
      FIRST, and only the money is filtered. */
-  const at = row.at ?? Date.now();
+  const existing = row.economicRequestId ? rows.find(r => r.economicRequestId === row.economicRequestId) : undefined;
+  const at = existing?.at ?? row.at ?? Date.now();
   const id = row.economicRequestId?`economic-${row.economicRequestId}`:`${at}-${Math.random().toString(36).slice(2, 7)}`;
   const priced = row.usd > 0 || row.spendClassification === 'unknown';
   const full: LedgerRow = { ...row, at, id };
@@ -187,9 +185,10 @@ export function recordLedger(row: Omit<LedgerRow, 'id' | 'at'> & { at?: number }
   });
 
   if (!priced) return execution;
-  rows = [...rows.filter(r=>r.id!==full.id), full].slice(-RING);
+  if (existing && stableLedgerValue(existing) === stableLedgerValue(full)) return execution;
+  rows = [...rows.filter(r=>r.id!==full.id), full].sort((a,b)=>a.at-b.at || a.id.localeCompare(b.id)).slice(-RING);
   emit();
-  void idbPut(`${PREFIX}${full.id}`, JSON.stringify(full)).catch(e => console.warn('[ledger] write failed', e));
+  if (persistRow) void idbPut(`${PREFIX}${full.id}`, JSON.stringify(full)).catch(e => console.warn('[ledger] write failed', e));
   return execution;
 }
 
@@ -198,4 +197,53 @@ export function sumLedger(filter: (r: LedgerRow) => boolean): number {
   let s = 0;
   for (const r of rows) if (filter(r)) s += r.usd;
   return s;
+}
+
+
+/** Order-insensitive record equality, excluding serialization-only undefined fields. */
+export function stableLedgerValue(value: unknown): string {
+  return JSON.stringify(value, (_key, v) => v && typeof v === 'object' && !Array.isArray(v)
+    ? Object.fromEntries(Object.keys(v).sort().map(key => [key, v[key]])) : v);
+}
+const projectionCache = new Map<string, string>();
+let projections: Promise<void> = Promise.resolve();
+let projectionError: unknown = null;
+export function getLedgerProjectionError(): unknown { return projectionError; }
+export async function flushLedgerProjections(): Promise<void> { await projections; if (projectionError) throw projectionError; }
+function confidenceRank(row: Pick<LedgerRow, 'billing' | 'spendClassification'>) {
+  return row.billing?.pricingConfidence === 'actual' || row.billing?.reconciliationStatus === 'provider-actual' ? 3
+    : row.spendClassification === 'unknown' || row.billing?.pricingConfidence === 'unknown' ? 0 : row.spendClassification === 'derived' ? 1 : 2;
+}
+/** Projection of an existing durable request, NOT financial authorization. One strict atomic compare
+ * protects evicted rows and cross-tab replays. A real correction preserves prior bytes before publish.
+ * Unchanged requests emit neither Ledger nor execution telemetry and never rewrite a stored key. */
+export function projectLedgerReceipt(row: LedgerInput & { economicRequestId: string }): Promise<void> {
+  const key = `${PREFIX}economic-${row.economicRequestId}`, signature = stableLedgerValue(row);
+  const task = projections.then(async () => {
+    if (projectionCache.get(key) === signature) return;
+    let changed: LedgerRow | null = null;
+    await idbAtomicUpdate([key], values => {
+      let previous: LedgerRow | undefined;
+      if (values[key]) { try { previous = JSON.parse(String(values[key])) as LedgerRow; } catch { throw new Error('Unreadable original Ledger receipt; projection refused.'); } }
+      const defined = Object.fromEntries(Object.entries(row).filter(([,value])=>value!==undefined));
+      const next: LedgerRow = { ...previous, ...defined, space: row.space, provider: row.provider, usd: row.usd, note: previous?.note ?? row.note, billing: previous?.billing || row.billing ? {...previous?.billing,...row.billing} : undefined, id: `economic-${row.economicRequestId}`, at: previous?.at ?? row.at ?? Date.now() };
+      if (previous && confidenceRank(row) < confidenceRank(previous)) return {};
+      if (previous) {
+        // Causality metadata describes the projection revision, not a second charge.
+        next.receiptRevision = previous.receiptRevision;
+        next.previousReceiptRef = previous.previousReceiptRef;
+        if (stableLedgerValue(previous) === stableLedgerValue(next)) return {};
+        next.receiptRevision = (previous.receiptRevision ?? 0) + 1;
+        next.previousReceiptRef = `ledger-revision:${next.id}:${next.receiptRevision}`;
+      }
+      changed = next;
+      return { [key]: JSON.stringify(next), ...(previous ? { [next.previousReceiptRef!]: JSON.stringify(previous) } : {}) };
+    });
+    if (changed) publishLedger(changed, false);
+    projectionCache.delete(key); projectionCache.set(key, signature);
+    if (projectionCache.size > 8192) projectionCache.delete(projectionCache.keys().next().value!);
+    projectionError = null;
+  });
+  projections = task.catch(error => { projectionError = error; console.warn('[ledger] historical projection failed', error); });
+  return task;
 }

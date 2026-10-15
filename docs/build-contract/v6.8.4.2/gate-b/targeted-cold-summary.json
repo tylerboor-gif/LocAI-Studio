@@ -1,0 +1,69 @@
+{
+ "runner": "tqe-1",
+ "startedAt": "2026-10-15T23:32:56.958Z",
+ "commit": "b79e38f9e6bb18bcfbab7072d39bbae7aa6621fc",
+ "dirty": true,
+ "treeHash": "4d1e6d1febf61c3218e269026fdfc4b66ee86af05e8e83841acbc9a96ccaf3c8",
+ "env": {
+  "node": "v24.19.0",
+  "platform": "linux",
+  "arch": "x64",
+  "esbuild": "0.28.2",
+  "runner": "tqe-1",
+  "vars": [
+   "LANG=C.UTF-8",
+   "LC_ALL=C.UTF-8"
+  ]
+ },
+ "argv": [
+  "--no-cache",
+  "--report",
+  "--report-dir",
+  "/workspace/artifacts/LocAI-v6.8.4.2-engineering/gate-b/targeted-cold",
+  "tests/hub-execution/v6842-cold-hydration.ts"
+ ],
+ "mode": {
+  "impacted": false,
+  "since": null,
+  "reusePasses": false,
+  "compileCache": false,
+  "analyzeOnly": false,
+  "noCache": true,
+  "timeoutMs": 0
+ },
+ "knownNondeterministic": [
+  {
+   "file": "tests/hub-execution/502-complete-job.tsx",
+   "issue": "HX-502 — root cause found 2026-10-11 (fixed 50 ms sleep raced a delayed successful model reply); replaced by a bounded condition wait. OPEN until the final full grid confirms; never reused until then."
+  }
+ ],
+ "wallMs": 671,
+ "finishedAt": "2026-10-15T23:32:59.203Z",
+ "complete": true,
+ "counts": {
+  "EXECUTED": 1,
+  "PASSED": 1,
+  "REUSED": 0,
+  "SKIPPED": 0,
+  "FAILED": 0,
+  "UNKNOWN": 0,
+  "NOT_RUN": 0,
+  "ANALYZED": 0
+ },
+ "unqualified": [],
+ "totals": {
+  "compileMs": 482,
+  "runMs": 179,
+  "totalMs": 663
+ },
+ "environment": {
+  "at": "2026-10-15T23:32:58.475Z",
+  "node": "v24.19.0",
+  "execPath": "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+  "nestedNode": "ok",
+  "freeDiskMb": 25512,
+  "freeMemMb": 28054
+ },
+ "stopReason": null,
+ "failureClasses": {}
+}

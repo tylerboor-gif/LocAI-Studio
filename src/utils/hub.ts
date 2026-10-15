@@ -67,7 +67,7 @@ import { searchPreparedProjectSources } from './documentSources';
 import { BUILDER_TOOLS, type Speaker, type SpeakerTools } from './roundtable';
 import { toolsForRequest, WRITE_TOOLS, toolSchema } from './appTools';
 import { runClientTool } from './toolBridge';
-import { recordLedger, getLedger } from './ledger';
+import { recordLedger, getLedger, projectLedgerReceipt, flushLedgerProjections } from './ledger';
 import { recordOutcome, getExecutions } from './telemetry';
 import { logWork } from './workLog';
 import { requestAttention, clearAttention } from './attention';
@@ -1475,6 +1475,7 @@ subscribeBudgets(changedIds=>{if(!loaded)return;
  if(!hubIds.length)return;
  projectJobEconomics(job=>hubIds.some(id=>id.startsWith(`hub:${job.id}:`)));
 });
+const projectedWalletVersions = new WeakMap<HubJob, number>();
 /** Project durable wallet evidence onto the selected jobs (all jobs once after load; afterwards only changed ones). */
 function projectJobEconomics(touched:(job:HubJob)=>boolean):void {
  if(!jobs.some(touched))return;
@@ -1483,23 +1484,27 @@ function projectJobEconomics(touched:(job:HubJob)=>boolean):void {
   if(!ledgerIndex){ledgerIndex=new Map();for(const row of getLedger())if(row.economicRequestId)ledgerIndex.set(row.economicRequestId,row);}
   return ledgerIndex.get(economicRequestId);
  };
- jobs=jobs.map(job=>{
+ let anyChanged=false;
+ const nextJobs=jobs.map(job=>{
  if(!touched(job))return job;
  const ref={id:`hub:${job.id}:job`,ceilingUsd:spendingAuthority(job).enforcedJobCeilingUsd,committedUsd:job.totalUsd};
  const economy=budgetSnapshot(ref);
- if(!economy.requests.length)return job;
+ if(projectedWalletVersions.get(job)===economy.version)return job;
+ if(!economy.requests.length){projectedWalletVersions.set(job,economy.version);return job;}
  for(const request of economy.requests.filter(r=>r.jobId===job.id&&['settled','unresolved'].includes(r.state)&&r.stage!=='migration')){
   const existing=ledgerRow(request.id);
-  if(existing&&existing.usd===request.knownUsd&&(existing.spendClassification==='unknown')===(request.state==='unresolved'))continue;
-  recordLedger({...existing,...billingReceiptFields(request.usage),economicRequestId:request.id,at:existing?.at??request.createdAt,space:'hub',taskClass:request.taskClass,...(request.operation?{operation:request.operation,parentOperation:request.parentOperation,operationReason:request.operationReason}:{}),provider:request.provider==='openai'?'gpt':request.provider,model:request.model,usd:request.knownUsd,jobId:job.id,projectId:job.projectId,roleId:request.executionRoleId,executionRoleId:request.executionRoleId,logicalRoleId:request.logicalRoleId,taskId:request.taskId,attemptId:request.attemptId,environmentId:request.environmentId,
-   spendClassification:request.state==='unresolved'?'unknown':request.confidence==='actual'?'measured':'derived',pricingBasis:request.state==='unresolved'?'unknown':'tokens',billing:{...existing?.billing,...request.usage?.billing,knownSubtotalUsd:request.knownUsd,pricingConfidence:request.state==='unresolved'?'unknown':request.confidence==='actual'?'actual':'derived',reconciliationStatus:request.state==='unresolved'?'partial':request.confidence==='actual'?'provider-actual':'derived',providerActualPending:request.state==='unresolved'},note:existing?.note??(request.operation?HUB_OPERATION_NOTE[request.operation]:undefined)??`Durable ${request.state} request evidence; ${request.receiptSource??request.exposure?.basis??request.stage}`});
+  void projectLedgerReceipt({...existing,...billingReceiptFields(request.usage),economicRequestId:request.id,at:existing?.at??request.createdAt,space:'hub',taskClass:request.taskClass,...(request.operation?{operation:request.operation,parentOperation:request.parentOperation,operationReason:request.operationReason}:{}),provider:request.provider==='openai'?'gpt':request.provider,model:request.model,usd:request.knownUsd,jobId:job.id,projectId:job.projectId,roleId:request.executionRoleId,executionRoleId:request.executionRoleId,logicalRoleId:request.logicalRoleId,taskId:request.taskId,attemptId:request.attemptId,environmentId:request.environmentId,
+   spendClassification:request.state==='unresolved'?'unknown':request.confidence==='actual'?'measured':'derived',pricingBasis:request.state==='unresolved'?'unknown':'tokens',billing:{...existing?.billing,...request.usage?.billing,knownSubtotalUsd:request.knownUsd,pricingConfidence:request.state==='unresolved'?'unknown':request.confidence==='actual'?'actual':'derived',reconciliationStatus:request.state==='unresolved'?'partial':request.confidence==='actual'?'provider-actual':'derived',providerActualPending:request.state==='unresolved'},note:existing?.note??(request.operation?HUB_OPERATION_NOTE[request.operation]:undefined)??`Durable ${request.state} request evidence; ${request.receiptSource??request.exposure?.basis??request.stage}`}).catch(()=>{/* Projection is diagnostic; never changes wallet authority. */});
  }
  projectBuildLedgerEconomics(job.id,economy.settledKnownUsd,job.tasks.filter(t=>economy.requests.some(r=>r.taskId===t.id)).map(t=>({taskId:t.id,knownUsd:scopedEconomicKnown(ref,{taskId:t.id}),byAttempt:economy.requests.filter(r=>r.taskId===t.id&&r.attemptId).reduce<Record<string,number>>((sum,r)=>{sum[r.attemptId!]=(sum[r.attemptId!]??0)+r.knownUsd;return sum;},{})})));
- return {...job,totalUsd:economy.settledKnownUsd,
-  spendByRole:Object.fromEntries(job.roles.map(r=>[r.id,scopedEconomicKnown(ref,{executionRoleId:r.id})])),
-  tasks:job.tasks.map(t=>({...t,spendUsd:scopedEconomicKnown(ref,{taskId:t.id})})),
- };
-});emit();persist();}
+ const spendByRole=Object.fromEntries(job.roles.map(r=>[r.id,scopedEconomicKnown(ref,{executionRoleId:r.id})]));
+ const tasks=job.tasks.map(t=>{const spendUsd=scopedEconomicKnown(ref,{taskId:t.id});return t.spendUsd===spendUsd?t:{...t,spendUsd};});
+ const changed=job.totalUsd!==economy.settledKnownUsd || Object.keys(job.spendByRole).length!==Object.keys(spendByRole).length || Object.entries(spendByRole).some(([id,usd])=>job.spendByRole[id]!==usd) || tasks.some((t,i)=>t!==job.tasks[i]);
+ const next=changed?{...job,totalUsd:economy.settledKnownUsd,spendByRole,tasks}:job;
+ projectedWalletVersions.set(next,economy.version);anyChanged ||= changed;return next;
+ });
+ if(anyChanged){jobs=nextJobs;emit();persist();}
+}
 let saveTimer: number | null = null;
 function persist() {
   if (saveTimer !== null) window.clearTimeout(saveTimer);
@@ -1512,6 +1517,7 @@ function persist() {
 export async function flushJobs(): Promise<void> {
   if (saveTimer !== null) { window.clearTimeout(saveTimer); saveTimer = null; }
   await flushBudgetWrites();
+  await flushLedgerProjections().catch(()=>{/* Reporting failure is visible to Ledger, not a new spend gate. */});
   await flushJobStopWrites();
   await idbPut(KEY, JSON.stringify(jobs));
 }
@@ -1546,7 +1552,10 @@ export function ensureJobsLoaded(): Promise<void> {
         tasks: (j.tasks ?? []).map(t => t.status === 'doing' ? { ...t, status: 'todo' } : t),
       }));
     } catch { jobs = []; }
-    for(const job of jobs)await hydrateBudgets([{id:`hub:${job.id}:job`,ceilingUsd:spendingAuthority(job).enforcedJobCeilingUsd,committedUsd:job.totalUsd,allowUnknownPricing:spendingAuthority(job).generalUnknownApproved,legacyTaskUsd:Object.fromEntries(job.tasks.map(t=>[t.id,t.spendUsd])),legacyRoleUsd:job.spendByRole,legacyUnresolved:(job.spendEvidence??historicalSpendEvidence(job)).job.unresolved>0},...job.roles.filter(r=>r.ceilingUsd>0).map(r=>({id:`hub:${job.id}:role:${r.id}`,ceilingUsd:r.ceilingUsd,committedUsd:job.spendByRole[r.id]??0,allowUnknownPricing:spendingAuthority(job).generalUnknownApproved}))]);
+    // Sequential bounded waves reduce cold-entry transaction overhead without parallelizing authority.
+    // loaded remains false until every wallet is hydrated; no wallet is advertised safe early.
+    const hydrationRefs=jobs.flatMap(job=>[{id:`hub:${job.id}:job`,ceilingUsd:spendingAuthority(job).enforcedJobCeilingUsd,committedUsd:job.totalUsd,allowUnknownPricing:spendingAuthority(job).generalUnknownApproved,legacyTaskUsd:Object.fromEntries(job.tasks.map(t=>[t.id,t.spendUsd])),legacyRoleUsd:job.spendByRole,legacyUnresolved:(job.spendEvidence??historicalSpendEvidence(job)).job.unresolved>0},...job.roles.filter(r=>r.ceilingUsd>0).map(r=>({id:`hub:${job.id}:role:${r.id}`,ceilingUsd:r.ceilingUsd,committedUsd:job.spendByRole[r.id]??0,allowUnknownPricing:spendingAuthority(job).generalUnknownApproved}))]);
+    for(let i=0;i<hydrationRefs.length;i+=32)await hydrateBudgets(hydrationRefs.slice(i,i+32));
     loaded = true; emit();
     /* Hydration above precedes `loaded`, so it never projected. Previously the first unrelated wallet change anywhere
        did this implicitly; now it is explicit and happens exactly once. */

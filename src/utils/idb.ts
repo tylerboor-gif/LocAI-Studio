@@ -294,3 +294,37 @@ export function makeThumbnail(dataUri: string, maxDim = 240, quality = 0.7): Pro
 // Keys for a history entry's stored images
 export const idbKeyOut = (id: string) => `out:${id}`;
 export const idbKeyIn = (id: string) => `in:${id}`;
+
+/** Read-only prefix walk in one consistent IndexedDB transaction. No schema or data writes.
+ * Cursor traversal yields to the browser between records; callers keep only bounded read models.
+ * Unlike the fail-soft Gallery helpers, a failure rejects so analytics cannot claim complete history. */
+export async function idbVisitPrefixStrict(prefix: string, visit: (key: string, value: IdbValue) => void): Promise<void> {
+  let db = await openDb();
+  if (!db) { dbPromise = null; db = await openDb(); }
+  if (!db) throw new Error('IndexedDB is unavailable; historical coverage is unknown.');
+  return new Promise((resolve, reject) => {
+    try {
+      const tx = db.transaction(STORE, 'readonly');
+      const store = tx.objectStore(STORE);
+      tx.oncomplete = () => resolve();
+      tx.onabort = () => reject(tx.error ?? new Error('Historical read aborted.'));
+      tx.onerror = () => reject(tx.error ?? new Error('Historical read failed.'));
+      const batch = (after?: string) => {
+        const range = IDBKeyRange.bound(after ?? prefix, prefix + '\uffff', after !== undefined);
+        const values = store.getAll(range, 256), keys = store.getAllKeys(range, 256);
+        let ready = 0;
+        const finish = () => {
+          if (++ready !== 2) return;
+          try {
+            for (let i = 0; i < keys.result.length; i++) visit(String(keys.result[i]), values.result[i] as IdbValue);
+            if (keys.result.length === 256) batch(String(keys.result.at(-1)));
+          } catch (error) { tx.abort(); reject(error); }
+        };
+        values.onsuccess = finish; keys.onsuccess = finish;
+        values.onerror = () => reject(values.error ?? new Error('Historical values failed.'));
+        keys.onerror = () => reject(keys.error ?? new Error('Historical keys failed.'));
+      };
+      batch();
+    } catch (error) { reject(error); }
+  });
+}

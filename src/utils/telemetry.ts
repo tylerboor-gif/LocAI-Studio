@@ -197,8 +197,11 @@ const mintId = (p: string) => `${Date.now()}-${Math.random().toString(36).slice(
  * should not call this directly, so spend and telemetry cannot disagree.
  */
 export function recordExecution(row: Omit<ModelExecution, 'id' | 'at'> & { at?: number; economicRequestId?:string }): ModelExecution {
-  const at = row.at ?? Date.now();
+  const existing = row.economicRequestId ? executions.find(e => e.id === `economic-${row.economicRequestId}`) : undefined;
+  const at = existing?.at ?? row.at ?? Date.now();
   const full: ModelExecution = { ...row, ...canonicalExecutionIdentity(String(row.provider), row.model), at, id: row.economicRequestId?`economic-${row.economicRequestId}`:mintId('e') };
+  const stable = (value: unknown) => JSON.stringify(value, (_k, v) => v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])) : v);
+  if (existing && stable(existing) === stable(full)) return existing;
   executions = [...executions.filter(e=>e.id!==full.id), full].slice(-RING);
   emit();
   void idbPut(`${EXEC_PREFIX}${full.id}`, JSON.stringify(full)).catch(e => console.warn('[telemetry] exec write failed', e));
