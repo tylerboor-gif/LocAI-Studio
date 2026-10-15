@@ -1,0 +1,477 @@
+CLOUD-SOL — AUTHORIZED CORRECTIVE REISSUE
+0. Mission and authority
+Implement a surgical corrective reissue of LocAI Studio v6.8.4.1 against the existing engineering candidate.
+This is not a new feature release, architectural redesign, qualification run, or opportunity to clean up unrelated code.
+The owner has completed Mac/browser acceptance testing and identified several corrections. Your responsibility is to investigate their actual causes, implement the smallest justified changes, preserve the accepted functionality, and deliver a reproducible engineering candidate for renewed owner acceptance.
+Application version: 6.8.4.1 — do not bump it.
+Reissue identity: v6.8.4.1 Corrective Reissue R1
+Repository: tylerboor-gif/LocAI-Studio
+Authoritative engineering branch:
+feat/v6.8.4.1-tai-stabilization-argon-hub-ux
+Frozen engineering source:
+5fdcac09c23bf7e1449fcabcf6282cffac7586d3
+Qualified v6.8.4 comparison baseline:
+c2669433193e2313464ae45b61180feda8bd6362
+Owner evidence and corrective issue:
+GitHub #52
+Qualification-efficiency instructions:
+GitHub #26
+Create a dedicated corrective branch from the current v6.8.4.1 engineering branch. Verify that its production source matches the frozen engineering source recorded in RESUME.md.
+Do not modify the original candidate branch's preserved evidence or rewrite its history.
+Do not modify the stable qualified v6.8.4 baseline.
+0.1 Absolute testing boundary
+Cloud-Sol must NOT run the full qualification grid.
+This instruction supersedes any historical build contract directing the builder to perform complete release qualification.
+Cloud-Sol may:
+- Inspect source, diffs, documentation, and existing test receipts.
+- Perform bounded, source-level RCA.
+- Execute only directly affected existing tests when necessary.
+- Add or update narrowly scoped tests for actual corrections.
+- Run one necessary final TypeScript/build validation after source stabilization.
+- Perform local, provider-free browser inspection for directly changed UI behavior.
+Cloud-Sol must NOT:
+- Run the 17-suite permanent qualification grid.
+- Repeat previously passing unrelated tests.
+- Perform iterative full-grid repair loops.
+- Generate large new fixture grids or duplicate existing test coverage.
+- Make Google, xAI, or other paid provider requests.
+- Perform speculative compatibility experiments outside this corrective scope.
+- Claim that fixtures establish owner-live voice or visual acceptance.
+Tests already passing against unchanged inputs should be retained as historical evidence, with their original source SHAs.
+If a change invalidates prior coverage, select the smallest directly affected test and execute it once against the corrected source.
+If an affected test fails, investigate that failure and rerun only that test after its correction. Do not expand into neighboring suites simply because they exist.
+Before executing checks, record a small test selection and its rationale. If scope expands beyond the directly affected checks, stop and seek owner authorization.
+Cloud-Luna exclusively owns the independently authorized final qualification grid after owner acceptance.
+No qualification-grid execution is authorized by this build plan.
+0.2 Preservation contract
+The following owner-accepted changes must remain intact:
+Capability	Owner disposition
+Event Horizon Black point correction	PASS — preserve
+Native Apple voice discovery and selection	PASS — preserve
+Qwen + Apple visual responsiveness	PASS — preserve
+Hub Worker Inspector upper-left red X	PASS — preserve
+Existing Hub artifact improvements	PARTIAL — retain improvements
+Native interruption's functional behavior	PASS with acoustic robustness debt
+Observer-driven mini-TAI docking	KEEP AND IMPROVE
+Existing Gemini Argon integration	KEEP; correct presentation only where identified
+
+
+Preserve existing financial authority, provider contracts, canonical pricing, privacy disclosures, Ledger provenance, retained Hub evidence, owner approvals, and existing application data.
+No paid operation, baseline promotion, release tag, issue closure, or automatic authority change is permitted.
+GATE 0 — Regression RCA and evidence freeze
+No production changes before completing this investigation.
+The purpose of Gate 0 is to identify the actual source changes responsible for the newly observed regressions.
+Read:
+- RESUME.md
+- docs/V6_8_4_1_OWNER_SMOKE.md
+- docs/V6_8_4_1_ISSUE_STATUS.md
+- docs/qualification/v6.8.4.1/README.md
+- docs/build-contract/V6_8_4_1_IMPLEMENTATION_2026_10_15.md
+- GitHub #52, including its dated follow-up comments and owner-uploaded screenshots
+The owner will attach accepted Grok/Interact UI excerpts to #52.
+Retrieve those images before finalizing visual corrections. If they have not arrived when implementation begins, proceed with source/lifecycle investigation but do not claim visual-reference parity without seeing them.
+G0.1 — Binding comparative observations
+These are authoritative owner findings:
+Condition	v6.8.4	v6.8.4.1
+Gemini Live animation	Smooth	Severe freezes at Start/Stop
+Qwen + Apple animation	Smooth	Smooth
+No-audio idle animation	Smooth	Smooth
+Mini-TAI high-volatility interaction	Existing stutter	Stutter persists
+Mini docking placement	Older placement	New observer-driven leftward placement
+Gemini session startup	Owner-live functioning	Intermittent second-start failure
+Gemini Free/Paid switching	Imperfect	Still unacceptable
+Apple speech feedback	Existing acoustic problem	Improved but volume-sensitive
+
+
+Do not attribute the new Gemini freezing to inadequate hardware.
+The same owner machine smoothly renders the same visual system during Qwen + Apple operation.
+Do not attribute the newly observed Gemini regression solely to a preexisting flaw unless a changed v6.8.4.1 code path demonstrably activates it differently.
+G0.2 — Required source comparison
+Inspect the exact v6.8.4 → v6.8.4.1 changes in:
+- src/pages/TestLab.tsx
+- src/components/tai/TaiConversation.tsx
+- src/components/tai/TaiCompanion.tsx
+- src/components/tai/taiScene.ts
+- src/components/tai/useTaiDock.ts
+- src/components/tai/horizon/horizonShader.ts
+- src/styles/62-v684-tai-context.css
+- src/utils/tai/sessionProtocol.ts
+- src/utils/tai/appleSpeechAdapter.ts
+Also inspect the relevant unchanged dependencies:
+- src/utils/tai/sessionController.ts
+- src/utils/tai/browserAudio.ts
+- src/utils/tai/geminiLiveAdapter.ts
+- src/utils/tai/host.ts
+- src/components/tai/horizon/horizonCanvas.ts
+- src/components/tai/horizon/useTaiHorizon.ts
+- scripts/tai-speech/TaiSpeechHelper.swift
+The distinction between changed and unchanged code is important.
+A long-standing defect may require correction, but its existence alone does not explain why v6.8.4 was visually smooth and v6.8.4.1 was not.
+Gate 0 deliverable
+Produce a short RCA matrix containing:
+Owner symptom → affected source → confirmed mechanism or explicit uncertainty → smallest correction → selected targeted verification.
+For the Gemini performance regression, identify the relevant changed path and support the diagnosis with a local trace or bounded differential reproduction where possible.
+If the exact hot operation cannot be reproduced without a provider session, retain the uncertainty and stop short of asserting a proven performance root cause. Do not substitute a speculative renderer rewrite.
+Record findings in the corrective branch's qualification report.
+Then proceed to implementation only for changes justified by evidence.
+GATE A — Gemini Live startup, shutdown, and session correctness
+Priority: P0 — owner acceptance blocker
+This is the highest-priority correction.
+A1. Restore v6.8.4's Gemini animation smoothness
+The owner has provided three controlled experiments:
+Test A: No voice session. Full/mini/restored animation passes.
+Test B: Gemini Free. Severe visible freezes around session initialization and shutdown; one earlier attempt appeared connected without successful recording.
+Test C: Qwen + Apple. Smooth initialization, conversation, and shutdown on the same Mac.
+Required result:
+Gemini Live must start and stop without visibly freezing the Event Horizon.
+Investigate the actual Gemini-specific startup and shutdown work, including:
+- Test Lab readiness re-probing and selected-transport updates.
+- Provider profile and disclosure recomputation.
+- Session event dispatch and React updates.
+- Browser microphone capture initialization and cleanup.
+- Google Live WebSocket lifecycle.
+- AudioContext and AudioWorklet lifecycle.
+- Main-thread tasks that coincide with Start/Stop.
+- Interactions between changed UI state and the existing visual canvas.
+Use bounded local instrumentation or a simulated Gemini adapter. Do not call Google to diagnose this.
+The unchanged visual renderer is a known-good candidate, not something to rebuild by default.
+Preserve Black point behavior, Event Horizon geometry, warp identity, and the Qwen + Apple visual pass.
+Acceptance: Start and Stop do not produce the previously observed prolonged full-size visual freezes. Final real-provider confirmation remains owner-pending.
+A2. Correct connected-versus-recording state
+The current implementation can report LISTENING before microphone capture is actually active.
+This is source-confirmed.
+Require truthful, distinct lifecycle states:
+Connecting → Awaiting microphone permission / initializing capture → Microphone active / Listening
+Only an actual mic.started receipt may establish active microphone capture.
+A successful Google WebSocket connection is not evidence that recording began.
+The interface must expose meaningful failure or cancellation states without falsely reporting that TAI is listening.
+A3. Bounded cancellation and repeated-start recovery
+Source inspection established that getUserMedia() can remain pending while the serialized session-start operation is awaiting microphone permission.
+The current Stop path can be delayed behind that unresolved startup operation.
+Investigate and correct this lifecycle weakness without granting persistent microphone permission.
+Requirements:
+- Stop remains responsive while browser permission is undecided.
+- A canceled startup cannot later revive the previous session.
+- Stale permission resolutions and late audio-worklet callbacks cannot acquire ownership after cancellation.
+- Microphone tracks and audio resources are released safely.
+- A stopped session cannot leak into a new session epoch.
+- A subsequent explicitly authorized Start works without page navigation or provider-switching rituals.
+- A failed capture must not appear as a successful recording session.
+Crucial privacy requirement: The owner uses Chrome's temporary Allow this time permission.
+Never require an always-on microphone or permanent permission grant.
+Preserve the browser's native permission behavior. LocAI must handle the actual grant lifecycle correctly.
+A4. Gemini timer and session provenance
+The owner observed an active-looking Google connection displaying 0:00 elapsed while several seconds passed.
+Investigate:
+- When actual transport connection begins.
+- When microphone capture becomes active.
+- Which event starts the elapsed-time meter.
+- Whether session updates stall or become stale.
+- Whether the UI reflects actual timer facts.
+- Whether duration caps, provider usage, and final billing evidence remain distinct.
+Do not silently redefine billable time to begin at microphone capture.
+The provider may incur exposure after a connection is established even before useful audio is transmitted.
+Maintain the correct financial and provenance distinction:
+Connection time ≠ microphone-active time ≠ confirmed token usage ≠ settled invoice.
+The owner verified $0 Google charges for the earlier identified Free-tier attempts against the Google console. Preserve that historical owner observation without inventing future Free entitlement.
+A5. Gemini Free/Paid privacy and switching
+The owner reports:
+- Free showing irrelevant Paid-specific settings.
+- Paid showing Free-specific privacy/disclosure text.
+- Provider switching requiring frustrating extra steps.
+- Difficulty starting another Free session after an initial run.
+The canonical pricing source already distinguishes Free and Paid privacy terms.
+Therefore, investigate whether incorrect content originates from:
+- Selected transport.
+- Active transport.
+- Previous-session transport.
+- Profile ID or revision.
+- Credential identity.
+- Consent state.
+- Stale rail presentation.
+Do not change canonical Google terms merely to hide the defect.
+Shared Google audio-egress warnings may legitimately apply to both profiles.
+Free-specific product-improvement disclosures must not appear as the Paid profile's privacy terms when the relevant Paid contract applies.
+Required Free workflow
+A legitimate Free session should have a clear path through:
+Select Free → Check readiness → Review applicable exposure → Explicitly approve if required → Start.
+After Stop:
+Review/refresh actual eligibility → Fresh required approval → Start again.
+The user must not have to manipulate unrelated provider-response controls or switch through Grok/Paid to unblock Free.
+However:
+- Free rates do not automatically prove account eligibility.
+- Unknown exposure remains Unknown.
+- Hard Stop cannot be silently bypassed.
+- Advisory approval must be explicit when required.
+- No automatic Free-to-Paid fallback.
+- No automatic reconnection.
+- No covert provider requests.
+Acceptance: Deterministic lifecycle and mounted-UI checks show correct selected/active/previous profile isolation, honest permission state, recoverable second-start flow, and unchanged financial authority.
+GATE B — Apple speech robustness and TAI interaction stability
+Priority: P1
+Preserve the accepted Qwen + Apple experience.
+B1. Apple speech feedback sensitivity
+The owner reports:
+- Self-interruption became less frequent after the original correction.
+- Genuine barge-in sensitivity decreased.
+- Increasing Mac speaker volume by three clicks made TAI more susceptible to interpreting his own speech as interruption.
+The native Swift helper currently relies on:
+- Sustained microphone energy.
+- A 200 ms threshold.
+- Recognition text.
+- A word-overlap echo heuristic.
+This is not full acoustic echo cancellation.
+Investigate a bounded improvement that distinguishes:
+TAI's acoustic feedback from actual owner interruption.
+Required behavior:
+- A modest speaker-volume increase should not reliably trigger false interruption.
+- Genuine owner speech during playback should remain detectable.
+- The utterance Stop and the visible Stop controls must remain dependable.
+- Provisional recognition must not automatically terminate playback.
+- Echo rejection must not suppress legitimate owner speech solely because it shares common words with TAI.
+- Generated text and audibly delivered text must remain distinguishable.
+Preserve the existing native Apple speech helper, installed-voice identity, cancellation receipts, and local privacy boundary.
+Do not replace the native speech stack or introduce cloud echo cancellation.
+A bounded native-speech test may simulate low/high speaker leakage and deliberate owner speech using synthetic fixtures, without recording or exporting actual microphone audio.
+Native acoustic performance still requires owner approval after delivery.
+B2. Mini-TAI interaction stutter
+This is an existing v6.8.4 defect, not a newly introduced observer-docking regression.
+Idle animation passes.
+The issue occurs primarily during elevated volatility and direct mouse interaction.
+Investigate:
+- Hover hit-testing.
+- Pointer-triggered effects.
+- Rotation/inertia.
+- Arc and pulse generation.
+- Interactive scene workload.
+- Frame scheduling under changing volatility.
+- Necessary scene/overlay synchronization.
+Preserve smooth low-energy breathing, core shape, existing visual identity, and reduced-motion behavior.
+Do not solve stutter by globally disabling interaction effects or stripping accepted rendering quality.
+Use measured, narrow frame-work evidence instead of assuming GPU exhaustion.
+B3. Preserve and improve observer-driven mini docking
+Do not remove useTaiDock.ts.
+The owner explicitly likes the direction.
+The current implementation is aware of outer layout boundaries but is insufficiently aware of occupied panes.
+Extend the existing approach to choose safe docking regions based on actual occupied interface geometry.
+Requirements:
+- Detect relevant open sidebar, rail, and overlapping pane footprints.
+- Do not dock beneath a pane or inspector.
+- Account for the glow/ring footprint, not just the visible center.
+- Preserve pointer hit-target alignment.
+- Reposition when relevant panes open, close, pin, or resize.
+- Preserve predictable restore/minimize movement.
+- Avoid repeated observer feedback loops.
+- Avoid perpetual layout recalculation caused by the dock observing its own position changes.
+Reuse existing LocAI pane/layout ownership when practical.
+Do not introduce an application-wide spatial-placement service.
+No arbitrary new left/right design preference is authorized. Choose a consistent unobstructed destination, document the rationale, and let the owner evaluate it.
+B4. Outer Event Horizon / hex breathing
+The owner reports that the outer hex animation becomes noticeably smoother when TAI is not being actively interacted with.
+Treat this as evidence of interaction-sensitive visual workload.
+Inspect the relationship between:
+- TAI's active core rendering.
+- The existing Horizon layer.
+- The Living Surface.
+- Accounts/surface quality configuration.
+- Hover/volatility state.
+Do not presume a duplicate-canvas defect without evidence.
+Do not alter the accepted Black point shader solely because another visual effect remains imperfect.
+Acceptance: Calm animations remain smooth, interactive animation is materially improved, and full/mini/restored presentation remains visually coherent.
+Final real-Mac visual acceptance remains owner-pending.
+Gate B checkpoint
+Commit the completed Gate A/B changes and a concise RCA/verification summary.
+Preserve the exact source SHA and any directly affected check receipts.
+Do not run a full suite or repackage the entire release at this checkpoint.
+GATE C — LocAI-native interface consistency
+Priority: P1
+This is explicitly a reuse exercise, not a redesign.
+The owner has repeatedly established Interact/xAI as the accepted visual reference.
+The owner will upload screenshots to GitHub #52.
+C1. Required visual reference procedure
+Before modifying TAI styling:
+1. Retrieve the owner's accepted Interact/xAI screenshots from #52.
+2. Inspect the actual Interact/xAI component hierarchy.
+3. Identify the reusable primitives, CSS classes, tokens, and interaction patterns responsible for that design.
+4. Compare those directly against TAI's current settings rail.
+5. Reuse existing implementation wherever practical.
+Do not create another custom LocAI toggle, pill, dropdown, segmented control, or form style when an accepted equivalent already exists.
+The owner specifically rejects the current oversized TAI pill options, awkward toggles, and inconsistent spacing.
+C2. TAI sidebar corrections
+Bring TAI's existing controls into parity with accepted Interact/xAI patterns:
+- Compact option pills.
+- Properly proportioned toggles.
+- Tidy dropdowns.
+- Sensible composer options.
+- Consistent grouping and spacing.
+- Clear selected, disabled, loading, and error states.
+- Proper focus, keyboard, and Escape behavior.
+- Appropriate mobile/narrow-width wrapping.
+Keep the voice selector close to the model/transport selection.
+Restore a clear information hierarchy so primary choices remain visible while secondary technical disclosures are accessible without dominating the rail.
+Provider financial disclosures must remain truthful and discoverable.
+Do not visually hide consent requirements that actually govern execution.
+The full Universal Composer initiative #37 remains out of scope.
+C3. Gemini Argon sidebar
+The owner confirms Argon's model integration is present.
+The problem is presentation.
+The current sidebar displays a long detached explanatory paragraph covering Paid eligibility, thinking defaults, context, caching, and unsupported features.
+Integrate that information into the existing accepted model-information/settings pattern.
+Preserve:
+- Exact model identity.
+- Paid-only eligibility.
+- Supported thinking settings and defaults.
+- Accurate output/context limitations.
+- Canonical pricing.
+- Unknown capability states.
+- Unsupported background decode, Live, native image generation, and explicit caching where applicable.
+Do not re-open provider integration or claim paid provider-live qualification based on a styling correction.
+C4. Visual acceptance reference
+The result should look like TAI belongs beside Grok and Interact, not like another team invented a parallel interface.
+Where a style mismatch remains necessary because of genuinely different controls, document it specifically.
+Do not solve one awkward field by restyling all of Interact.
+GATE D — Hub artifact presentation correction
+Priority: P2
+Keep this tightly scoped to owner-observed Hub presentation issues.
+Existing retained artifact: Tesseract Mini Job Lifecycle.
+No new Hub job, new Lead turn, new paid worker execution, or artifact regeneration is authorized.
+D1. Consolidated artifact action layout
+The previous correction successfully removed the large white/blocky backdrop.
+Preserve that improvement.
+Correct the remaining layout:
+- Related action buttons should share the intended row at ordinary desktop width.
+- Buttons should have consistent sizing and alignment.
+- Controls should not unexpectedly shift left.
+- Narrow layouts may wrap predictably.
+- Existing keyboard, click, and focus behavior must remain usable.
+Use existing Mission Control toolbar and action-button primitives.
+D2. Duplicate GOAL presentation
+The owner screenshot shows two visible versions of the artifact goal.
+Identify the actual sources of each rendered field.
+Retain one primary goal presentation.
+Do not merely hide a duplicate with CSS if the underlying DOM still contains redundant accessible text or duplicated state.
+Preserve the real stored job goal.
+Do not rewrite job history, task intent, or approval evidence.
+D3. Preserve artifact evidence and control authority
+Do not disturb:
+- Existing artifact and revision identity.
+- Stored files.
+- Verification failures.
+- Owner exceptions.
+- Files / Verification / Lineage inspection.
+- Revision and chain actions.
+- Ledger receipts.
+- Execution approval gates.
+- Team / Board / Crew / Ledger navigation.
+Do not reopen global Mission Control viewport issue #3.
+The red upper-left Worker Inspector X is owner PASS and must remain intact.
+Gate D checkpoint
+Commit the UI corrections separately from the audio/lifecycle work.
+Record the final affected-file inventory and exact source identity.
+Do not run a broad mounted-UI regression suite. Execute only the directly changed UI tests selected in Gate 0.
+GATE E — Focused verification and final engineering freeze
+This is not independent qualification.
+E1. Testing procedure
+Build one final, bounded verification matrix from the actual changed-file inventory.
+Reuse existing relevant tests where possible.
+Expected candidates include:
+Correction	Existing test area
+Gemini profile switching / restart	tests/mounted-ui/tai-provider-lifecycle.tsx
+TAI visual/docking behavior	tests/mounted-ui/tai-stabilization.tsx
+Apple interruption boundaries	tests/live-session/apple-interruption-boundary.ts
+Gemini economic/protocol admission	Existing directly affected Google Live provider/financial tests
+Hub artifact layout	tests/mounted-ui/hub-artifact-presentation.tsx
+Hub consolidated toolbar	tests/mounted-ui/hub-toolbar-consolidation.tsx
+Argon visual/settings parity	tests/surface-parity/gemini-argon-surfaces.tsx
+
+
+This table identifies candidate test areas, not permission to run every one automatically.
+For each actual code change:
+- Identify the smallest test proving the changed behavior.
+- Determine whether existing passing evidence remains applicable.
+- Run only the necessary affected test.
+- Retain the original failures and subsequent corrections.
+- Record exact source SHA and exit result.
+Where a behavior cannot be faithfully exercised by existing deterministic tests, provide a small focused test instead of expanding into a new suite.
+Do not fake microphone quality, Mac GPU performance, or provider compatibility with mocks.
+Do not turn a screenshot comparison into a claim of live acoustic PASS.
+E2. Build validation
+After production code is frozen, perform one necessary:
+- TypeScript/typecheck.
+- Production build.
+- Version verification.
+If these checks have already been executed successfully against byte-equivalent relevant inputs, reference the actual receipt rather than repeating them.
+If a check fails, correct only the failure and rerun the directly affected check.
+Do not chain unrelated testing.
+E3. Test-budget stop condition
+If a previously passing, unrelated test fails due to an environment or harness problem, preserve the failure and classify it.
+Do not begin broad harness repair or repeat full qualifications.
+If source changes expand beyond this corrective scope, stop and report the delta rather than silently continuing.
+GATE F — Reissue documentation and delivery
+Update existing project documentation rather than creating a competing architecture or roadmap.
+Required updates:
+- RESUME.md
+- docs/V6_8_4_1_CHANGELOG.md
+- docs/V6_8_4_1_ISSUE_STATUS.md
+- Existing v6.8.4.1 engineering qualification documentation
+- The corrective reissue's RCA and affected-test receipt report
+Cross-reference GitHub #52.
+Required final report
+Provide a compact but exact table for every corrective item:
+Claim	Implementation	Evidence	Disposition
+Gemini Start/Stop freeze	Actual fix and files	RCA + affected checks	Source-corrected / owner-pending / blocked
+Session truthfulness	Actual fix	Deterministic lifecycle	Source-corrected / pending
+Free/Paid isolation	Actual fix	Profile/rail checks	Source-corrected / pending
+Apple acoustic robustness	Actual fix	Focused simulation	Owner-live pending
+Mini high-volatility stutter	Actual fix	Focused rendering evidence	Owner-live pending
+Pane-aware docking	Actual fix	Collision/layout evidence	Owner-live pending
+TAI visual parity	Reused primitives	Mounted UI / visual evidence	Owner-pending
+Hub artifact presentation	Actual fix	Existing artifact simulation	Owner-pending
+Argon sidebar	Actual fix	Settings parity	Owner-pending
+
+
+Do not use PASS for a test that was not executed.
+Do not substitute browser fixtures for the owner's hardware observations.
+If an item could not be corrected safely, label it BLOCKED / PARTIAL, with the exact reason and next required evidence. Do not silently defer it.
+Required deliverables
+Deliver:
+1. Final source ZIP containing the corrected v6.8.4.1 source.
+2. Full-history Git bundle containing the corrective branch.
+3. Checksum manifest for delivery artifacts.
+4. Corrective qualification report covering RCA, source diffs, executed affected tests, retained prior evidence, and limitations.
+5. Updated issue register with owner PASS / FAIL / PARTIAL / PENDING explicitly distinguished.
+6. Updated RESUME.md with exact branch, final source commit, tree SHA, and next action.
+7. GitHub commit/branch references for the corrected candidate.
+Use the existing delivery conventions where practical.
+Do not generate multiple redundant release packages during development. Durable Git checkpoints are sufficient until final packaging.
+Final designation
+The permitted designation is:
+LocAI v6.8.4.1 Corrective Reissue R1 — ENGINEERING CANDIDATE / OWNER ACCEPTANCE PENDING / INDEPENDENT QUALIFICATION PENDING / NOT OFFICIALLY RELEASED
+Not RELEASE.
+Not QUALIFIED.
+Not automatically accepted.
+The exact corrected source must undergo renewed owner acceptance before Cloud-Luna receives separate authorization for final qualification.
+Final scope exclusions
+This corrective reissue must not implement:
+- v6.9 Universal Composer.
+- TAI native Hub Lead architecture.
+- Apple Foundation Models / Vision OCR integration.
+- Native desktop packaging.
+- Projected physical TAI.
+- Home Assistant, HomeKit, Matter, or Thread controls.
+- Global Ledger redesign.
+- Global Mission Control scrolling issue #3.
+- New paid model capabilities.
+- Generalized application-wide rendering optimization.
+- New financial or privacy authority.
+Those remain separately planned initiatives.
+Execution and stop instruction
+Cloud-Sol: Execute this as a bounded corrective reissue.
+First establish the specific regression mechanisms. Then correct only the affected code. Preserve existing passing evidence, commit durable checkpoints, run only necessary directly affected tests, and deliver the corrected candidate.
+If the exact Gemini freeze mechanism cannot be established with the available source, deterministic traces, and existing owner evidence, do not replace the renderer speculatively. Record the unresolved mechanism and deliver the other justified corrections with an honest BLOCKED designation for that claim.
+Do not run the full grid.
+Do not make paid provider calls.
+Do not change financial authority.
+Do not claim owner acceptance.
+Do not promote to the stable branch.
+Finish the engineering reissue, deliver the artifacts, and stop for owner smoke.
