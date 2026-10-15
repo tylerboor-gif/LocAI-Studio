@@ -33,6 +33,12 @@ claims:
   - id: v6841.argon_surfaces
     required: true
     evidence: [production-behavior, production-mount, wire-request]
+  - id: v6841.hub_artifact
+    required: true
+    evidence: [production-behavior, production-mount]
+  - id: v6841.worker_dismissal
+    required: true
+    evidence: [production-behavior, production-mount]
 ```
 
 Owner visual/GPU, installed Apple voice identity, actual acoustic interruption and provider-live smokes are separate owner decisions. Deterministic compatibility never settles those decisions.

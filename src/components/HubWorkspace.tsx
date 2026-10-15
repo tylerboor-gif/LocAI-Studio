@@ -638,6 +638,66 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
     onSeedConsumed?.();
   }, [presets.roles, catalogs, onSeedConsumed, draftId, jobs, seed]);
 
+  const renderArtifactResult = (r: ReturnType<typeof jobArtifactRecords>[number]) => {
+    if (!job) return null;
+    const readiness = artifactReviewReadiness(job, r, { running: running || planning });
+    const owner = readiness.producer;
+    const settledRun = !running && !planning;
+    const canRevise = settledRun && !!owner && r.acceptance !== 'accepted' && owner.status !== 'todo' && owner.status !== 'doing';
+    const vvTask = readiness.verifiers[readiness.verifiers.length - 1];
+    const vvLine = r.vv ? ` · V&V ${r.vv.toUpperCase()}${r.vvModel ? ` (${r.vvModel})` : ''}` : vvTask ? ` · ${vvLabel(vvTask)}` : '';
+    const accepted = r.acceptance === 'accepted';
+    const detChecks = owner?.checkResults?.length ? `LocAI checks ${owner.checkResults.filter(c => c.passed).length}/${owner.checkResults.length}` : undefined;
+    return (
+      <div key={r.id}>
+        <ArtifactResultCard
+          title={r.title}
+          revision={r.revision}
+          builder={r.model}
+          verifier={detChecks ? `${detChecks}${vvLine}` : vvLine ? vvLine.slice(3) : undefined}
+          spend={spendLine(job, owner?.id) ?? artifactLineageSpend(job, owner?.id)}
+          state={r.acceptance === 'accepted' && job.ownerVerificationExceptions?.some(e=>e.artifactId===r.id&&e.revision===r.revision) ? 'Owner accepted · verification exceptions' : r.acceptance === 'accepted' ? `Accepted${r.acceptedDespiteWarning ? ' despite warnings' : ''}` : artifactStageLabel(readiness, policy)}
+          runnable
+          onOpen={() => openStage(r.id)}
+          onInspect={() => setInspector({ artifactId: r.id, tab: 'files' })}
+          onVerify={() => setInspector({ artifactId: r.id, tab: 'verification' })}
+          onLineage={() => setInspector({ artifactId: r.id, tab: 'lineage' })}
+          onAccept={!accepted && readiness.ready && settledRun ? () => { acceptArtifact(job.id, r.id); } : undefined}
+          extra={settledRun ? <>
+            {!accepted && (readiness.canAcceptWithExceptions || ownerExceptionFinalization(job,r).eligible) && <button className="btn btn-ghost" onClick={()=>setSheet({kind:"verification-exceptions",artifactId:r.id})}>Accept with verification exceptions</button>}
+            {(accepted || isHistoricalJob(job)) && <>
+            <button className="btn btn-ghost" onClick={() => setSheet({ kind: 'follow-up', mode: 'revision', artifactId: r.id })} title={`New linked job that produces r${r.revision + 1}. r${r.revision} stays accepted.`}>Create revision</button>
+            <button className="btn btn-ghost" onClick={() => setSheet({ kind: 'follow-up', mode: 'chain' })} title="New job that continues from this one.">Chain a job</button>
+          </>}</> : undefined}
+          onRevise={canRevise && !accepted && !isHistoricalJob(job) ? () => {
+            const vv = readiness.verifiers.filter(v => v.modelVerdict && v.modelVerdict !== 'pass').map(v => `V&V (${v.title}) said:\n${(v.result ?? '').slice(-1500)}`).join('\n\n');
+            const failed = (owner?.checkResults ?? []).filter(c => !c.passed).map(c => `- ${c.detail}`).join('\n');
+            const seed = [failed ? `Failed checks:\n${failed}` : '', vv].filter(Boolean).join('\n\n');
+            const feedback = window.prompt(`What should change in ${r.title}?\n\nLocAI will re-run ${owner!.title} and every task after it under your standing consent (paid).`, seed);
+            if (feedback === null) return;
+            if (requestArtifactRevision(job.id, r.id, feedback) && canContinueJob(job.id)) window.setTimeout(() => void runJob(engine, job.id), 0);
+          } : undefined}
+        />
+        {r.acceptance !== 'accepted' && readiness.reasons.length > 0 && (
+          <div className="hub-fine" role="status" style={{ margin: '2px 0 6px 4px' }}>
+            {/* v6.8.3.3 #6 — the first reason stays visible; the rest are one click away (every reason kept). */}
+            {readiness.reasons[0]}
+            {readiness.reasons.length > 1 && <details className="hub-reasons-more" data-readiness-more><summary>{readiness.reasons.length - 1} more reason{readiness.reasons.length === 2 ? '' : 's'}</summary>{readiness.reasons.slice(1).join(' ')}</details>}
+            {!readiness.canAcceptWithExceptions && !ownerExceptionFinalization(job,r).eligible && settledRun && <ExceptionEligibilityWhy job={job} artifact={r} />}
+            {readiness.canAcceptDespiteWarning && settledRun && (
+              <button className="btn btn-ghost" style={{ marginLeft: 8 }} onClick={() => {
+                if (window.confirm(`Accept ${r.title} despite: ${readiness.reasons.join(' ')}\n\nThe warning stays on the record.`)) acceptArtifact(job.id, r.id, { despiteWarning: true });
+              }}>Accept despite warning</button>
+            )}
+          </div>
+        )}
+        {accepted && followUpsOf(job.id).length > 0 && <div className="hub-fine" style={{ margin: '2px 0 6px 4px' }}>Follow-ups: {followUpsOf(job.id).map(f => <button key={f.id} className="btn btn-ghost hub-link" onClick={() => selectJob(f.id)}>{f.name}</button>)}</div>}
+        {r.acceptance !== 'accepted' && readiness.ready && policy !== 'off' && <div className="hub-fine" style={{ margin: '2px 0 6px 4px' }}>Deterministic checks passed{r.vv ? `, V&V ${r.vv}` : ''}. Open the artifact, then Accept or Request revision.</div>}
+      </div>
+    );
+
+  };
+
   return (
     <div className={`hub ${active ? '' : 'hub-inactive'}`} data-workspace-root="hub">
       <aside className="hub-jobs">
@@ -1150,70 +1210,14 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
                 approved-and-waiting, blocked, or needing review — not only
                 while a turn is in flight. */}
             {(() => {
-              const recs = jobArtifactRecords(job);
+              const recs = jobArtifactRecords(job).filter(r => r.id !== openArtifactId);
               /* (code-change candidates render separately below — they live on the job, not the Project) */
               /* v6.6.1 — a card exists only once the DESIGNATED producer minted
                  a lineage. Its state and actions come from one authority. */
               if (!recs.length) return null;
               return (
                 <div className="hub-result-cards">
-                  {recs.map(r => {
-                    const readiness = artifactReviewReadiness(job, r, { running: running || planning });
-                    const owner = readiness.producer;
-                    const settledRun = !running && !planning;
-                    const canRevise = settledRun && !!owner && r.acceptance !== 'accepted' && owner.status !== 'todo' && owner.status !== 'doing';
-                    const vvTask = readiness.verifiers[readiness.verifiers.length - 1];
-                    const vvLine = r.vv ? ` · V&V ${r.vv.toUpperCase()}${r.vvModel ? ` (${r.vvModel})` : ''}` : vvTask ? ` · ${vvLabel(vvTask)}` : '';
-                    const accepted = r.acceptance === 'accepted';
-                    const detChecks = owner?.checkResults?.length ? `LocAI checks ${owner.checkResults.filter(c => c.passed).length}/${owner.checkResults.length}` : undefined;
-                    return (
-                      <div key={r.id}>
-                        <ArtifactResultCard
-                          title={r.title}
-                          revision={r.revision}
-                          builder={r.model}
-                          verifier={detChecks ? `${detChecks}${vvLine}` : vvLine ? vvLine.slice(3) : undefined}
-                          spend={spendLine(job, owner?.id) ?? artifactLineageSpend(job, owner?.id)}
-                          state={r.acceptance === 'accepted' && job.ownerVerificationExceptions?.some(e=>e.artifactId===r.id&&e.revision===r.revision) ? 'Owner accepted · verification exceptions' : r.acceptance === 'accepted' ? `Accepted${r.acceptedDespiteWarning ? ' despite warnings' : ''}` : artifactStageLabel(readiness, policy)}
-                          runnable
-                          onOpen={() => openStage(r.id)}
-                          onInspect={() => setInspector({ artifactId: r.id, tab: 'files' })}
-                          onVerify={() => setInspector({ artifactId: r.id, tab: 'verification' })}
-                          onLineage={() => setInspector({ artifactId: r.id, tab: 'lineage' })}
-                          onAccept={!accepted && readiness.ready && settledRun ? () => { acceptArtifact(job.id, r.id); } : undefined}
-                          extra={settledRun ? <>
-                            {!accepted && (readiness.canAcceptWithExceptions || ownerExceptionFinalization(job,r).eligible) && <button className="btn btn-ghost" onClick={()=>setSheet({kind:"verification-exceptions",artifactId:r.id})}>Accept with verification exceptions</button>}
-                            {(accepted || isHistoricalJob(job)) && <>
-                            <button className="btn btn-ghost" onClick={() => setSheet({ kind: 'follow-up', mode: 'revision', artifactId: r.id })} title={`New linked job that produces r${r.revision + 1}. r${r.revision} stays accepted.`}>Create revision</button>
-                            <button className="btn btn-ghost" onClick={() => setSheet({ kind: 'follow-up', mode: 'chain' })} title="New job that continues from this one.">Chain a job</button>
-                          </>}</> : undefined}
-                          onRevise={canRevise && !accepted && !isHistoricalJob(job) ? () => {
-                            const vv = readiness.verifiers.filter(v => v.modelVerdict && v.modelVerdict !== 'pass').map(v => `V&V (${v.title}) said:\n${(v.result ?? '').slice(-1500)}`).join('\n\n');
-                            const failed = (owner?.checkResults ?? []).filter(c => !c.passed).map(c => `- ${c.detail}`).join('\n');
-                            const seed = [failed ? `Failed checks:\n${failed}` : '', vv].filter(Boolean).join('\n\n');
-                            const feedback = window.prompt(`What should change in ${r.title}?\n\nLocAI will re-run ${owner!.title} and every task after it under your standing consent (paid).`, seed);
-                            if (feedback === null) return;
-                            if (requestArtifactRevision(job.id, r.id, feedback) && canContinueJob(job.id)) window.setTimeout(() => void runJob(engine, job.id), 0);
-                          } : undefined}
-                        />
-                        {r.acceptance !== 'accepted' && readiness.reasons.length > 0 && (
-                          <div className="hub-fine" role="status" style={{ margin: '2px 0 6px 4px' }}>
-                            {/* v6.8.3.3 #6 — the first reason stays visible; the rest are one click away (every reason kept). */}
-                            {readiness.reasons[0]}
-                            {readiness.reasons.length > 1 && <details className="hub-reasons-more" data-readiness-more><summary>{readiness.reasons.length - 1} more reason{readiness.reasons.length === 2 ? '' : 's'}</summary>{readiness.reasons.slice(1).join(' ')}</details>}
-                            {!readiness.canAcceptWithExceptions && !ownerExceptionFinalization(job,r).eligible && settledRun && <ExceptionEligibilityWhy job={job} artifact={r} />}
-                            {readiness.canAcceptDespiteWarning && settledRun && (
-                              <button className="btn btn-ghost" style={{ marginLeft: 8 }} onClick={() => {
-                                if (window.confirm(`Accept ${r.title} despite: ${readiness.reasons.join(' ')}\n\nThe warning stays on the record.`)) acceptArtifact(job.id, r.id, { despiteWarning: true });
-                              }}>Accept despite warning</button>
-                            )}
-                          </div>
-                        )}
-                        {accepted && followUpsOf(job.id).length > 0 && <div className="hub-fine" style={{ margin: '2px 0 6px 4px' }}>Follow-ups: {followUpsOf(job.id).map(f => <button key={f.id} className="btn btn-ghost hub-link" onClick={() => selectJob(f.id)}>{f.name}</button>)}</div>}
-                        {r.acceptance !== 'accepted' && readiness.ready && policy !== 'off' && <div className="hub-fine" style={{ margin: '2px 0 6px 4px' }}>Deterministic checks passed{r.vv ? `, V&V ${r.vv}` : ''}. Open the artifact, then Accept or Request revision.</div>}
-                      </div>
-                    );
-                  })}
+                  {recs.map(renderArtifactResult)}
                 </div>
               );
             })()}
@@ -1224,10 +1228,7 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
                     WHICH artifact + revision, then its views, then Close. */}
                 <header className="hub-stage-head" data-artifact-workspace-nav>
                   {(() => { const rec = jobArtifactRecords(job).find(r => r.id === openArtifactId); return (
-                    <div className="hub-stage-id" data-artifact-identity={openArtifactId}>
-                      <strong className="hub-ell">{rec?.title ?? 'Artifact'}</strong>
-                      {rec && <span className="hub-stage-rev">r{rec.revision}</span>}
-                    </div>
+                    <span className="hub-kicker" data-artifact-identity={openArtifactId} aria-label={`${rec?.title ?? 'Artifact'} · r${rec?.revision ?? '?'}`}>Result views</span>
                   ); })()}
                 <nav className="hub-tabs hub-stage-tabs" role="tablist" aria-label="Result stage view">
                   {(['artifact', 'wbs', 'timeline', 'log'] as const).map(t => (
@@ -1241,7 +1242,7 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
                 {/* v6.6.6.9 final recovery C4 — the artifact stays MOUNTED (hidden) while WBS / Timeline / Log
                     are shown, so its iframe and Runtime-II session are not recreated. */}
                 <div className="hub-stage-artifact" hidden={stageTab !== 'artifact'} data-stage-artifact-mounted>
-                  <ArtifactViewer hideClose showPackageExport project={project} job={project ? undefined : job} artifactId={openArtifactId} spendLabel={spendTruthLabel(jobSpendTruth(job))} onClose={() => setOpenArtifactId(null)} />
+                  <ArtifactViewer headerSummary={(() => { const rec=jobArtifactRecords(job).find(r=>r.id===openArtifactId); return rec ? renderArtifactResult(rec) : undefined; })()} hideClose showPackageExport project={project} job={project ? undefined : job} artifactId={openArtifactId} spendLabel={spendTruthLabel(jobSpendTruth(job))} onClose={() => setOpenArtifactId(null)} />
                 </div>
                 {stageTab !== 'artifact' && <JobSideViews job={job} side={stageTab} onOpenTask={id => { setOpenArtifactId(null); setView('board'); setRequestedTaskId(id); }} />}
               </section>

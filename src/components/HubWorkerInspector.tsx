@@ -1,3 +1,5 @@
+import {useEffect,useRef} from 'react';
+import {useEscape} from '../utils/hubUiHelpers';
 import {jobSpendTruth,spendTruthLabel,unknownAuthorityLabel} from '../utils/hubSpendTruth';
 import type { HubJob,HubRole,HubTask } from '../utils/hub';
 import {updateWorkerAuthority,planApprovalBlockers,evaluateHubReplacements,executionRoleForTask} from '../utils/hub';
@@ -12,6 +14,9 @@ import {hubToolTruth} from '../utils/hubToolPolicy';
 import type {SpeakerTools} from '../utils/roundtable';
 import {fmtUsd} from '../utils/hubCost';
 export function WorkerInspector({job,role,selectedTask,onClose,catalogs={},connections=[]}:{catalogs?:Record<string,Array<{id:string}>>;connections?:Array<{id:string;connected?:boolean;credentialPresent?:boolean;configComplete?:boolean}>;job:HubJob;role:HubRole;selectedTask?:HubTask;onClose:()=>void}) {
+  useEscape(onClose);
+  const panel=useRef<HTMLElement>(null);
+  useEffect(()=>{const opener=document.activeElement as HTMLElement|null;panel.current?.focus();return()=>{if(opener?.isConnected)opener.focus({preventScroll:true});};},[]);
   const provider=registryKeyFor(role.provider),contract=hubModelContract(provider,role.model);
   const envs=executionEnvironments(provider,role.model,'hub');
   const task=selectedTask&&executionRoleForTask(job,selectedTask)===role.id?selectedTask:job.tasks.find(t=>executionRoleForTask(job,t)===role.id&&t.status!=='done')??job.tasks.find(t=>t.roleId===role.id);
@@ -22,8 +27,8 @@ export function WorkerInspector({job,role,selectedTask,onClose,catalogs={},conne
   const rows=hubToolTruth(provider,role.model);
   const reserve=task?.executionReservation;
   const replacements=task?evaluateHubReplacements(job,task,{catalogs,connections}):[];
-  return <aside className={`hub-worker-inspector provider-${provider}`} role="dialog" aria-label={`Worker Inspector: ${role.name}`} data-worker-inspector={role.id}>
-    <header><span className="hub-kicker">Worker Inspector</span><button className="btn btn-ghost btn-icon" onClick={onClose} title="Close Worker Inspector" aria-label="Close Worker Inspector">×</button></header>
+  return <aside ref={panel} tabIndex={-1} className={`hub-worker-inspector provider-${provider}`} role="dialog" aria-label={`Worker Inspector: ${role.name}`} data-worker-inspector={role.id}>
+    <header><span className="hub-kicker">Worker Inspector</span><button className="hub-inspector-close" onClick={onClose} title="Close Worker Inspector (Esc)" aria-label="Close">×</button></header>
     <h2>{role.icon} {role.name}</h2><p className="hub-worker-model">{role.kind} · {provider} / {role.model}</p><p>{roleSelectionBasis(role).detail}</p>
     <section><h3>Standing brief</h3><p>{role.brief||'No standing brief.'}</p></section>
     <section><h3>Owner authority</h3><label><input type="checkbox" disabled={!editable} checked={role.canWrite} onChange={e=>set({canWrite:e.target.checked})}/> May write</label><p>Role ceiling {role.ceilingUsd?fmtUsd(role.ceilingUsd):'None'} · Job {job.settings.jobCeilingUsd?fmtUsd(job.settings.jobCeilingUsd):'None'} · Recorded {spendTruthLabel(jobSpendTruth(job,{roleId:role.id}))}</p>

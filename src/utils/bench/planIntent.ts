@@ -466,7 +466,7 @@ export const SUITE_INTENT: Readonly<Record<string, readonly string[]>> = {
     "hub.acceptance.generic_unseen_fixture"
   ],
   "work-queue": [],
-  "mounted-ui": ["v684.b02", "v684.b07", "v6841.mini_stability", "v6841.mini_geometry", "v6841.voice_discovery", "v6841.provider_workflow", "v684.b06", "v684.d08", "v684.d09", "v684.e01", "v684.e02", "v684.e03", "v684.e04", "v684.e05", "v684.d02", "v684.d03", "v684.d04", "v684.d05", "v684.d06", "v684.d10", "v684.d12",
+  "mounted-ui": ["v6841.hub_artifact", "v6841.worker_dismissal", "v684.b02", "v684.b07", "v6841.mini_stability", "v6841.mini_geometry", "v6841.voice_discovery", "v6841.provider_workflow", "v684.b06", "v684.d08", "v684.d09", "v684.e01", "v684.e02", "v684.e03", "v684.e04", "v684.e05", "v684.d02", "v684.d03", "v684.d04", "v684.d05", "v684.d06", "v684.d10", "v684.d12",
     "conversation.tools.shared_disclosure",
     "v6822.kimi.tool_receipt_parity",
     "v6822.roundtable.global_total",

@@ -1,0 +1,69 @@
+import '../support/setup';
+import {strict as assert} from 'node:assert';
+import {readFileSync} from 'node:fs';
+import {act} from 'react';
+import TestRenderer from 'react-test-renderer';
+import {createRoot} from 'react-dom/client';
+import {HubWorkspace} from '../../src/components/HubWorkspace';
+import {WorkerInspector} from '../../src/components/HubWorkerInspector';
+import {ensureJobsLoaded,setJobs,getJobs,newJob,type HubJob,type HubEngineDeps} from '../../src/utils/hub';
+import {ensureProjectsLoaded,setProjects} from '../../src/utils/projectStore';
+import {defaultManifest,contentHashOf,encodeManifestNote,stampArtifactNote} from '../../src/utils/interactiveArtifact';
+import {pinArtifactSnapshot} from '../../src/utils/artifactSnapshots';
+import {role} from '../support/fixtures';
+import {provesAsync,finishEvidenceSuite} from '../support/evidence';
+const text=(n:any):string=>typeof n==='string'?n:Array.isArray(n)?n.map(text).join(''):n?text(n.children):'';
+const dir='tests/support/fixtures/tesseract-owner/';
+const exported=JSON.parse(readFileSync(dir+'locai.job.json','utf8'));
+const files=['index.html','style.css','app.js','artifact-manifest.json','verification-report.md','spending-receipts.json'].map(name=>({name,text:readFileSync(dir+name,'utf8')}));
+let calls=0;globalThis.fetch=async()=>{calls++;throw Error('No network authorized');};
+await ensureJobsLoaded();await ensureProjectsLoaded();setProjects([]);
+function fixture():HubJob {
+  // Exported bytes/contract/evidence, reconstructed presentation state only. No owner DB or acceptance mutation.
+  const j=newJob('Retained Tesseract presentation','','Read-only',{output:'job',reviewPolicy:'off'});j.status='done';j.roles=[role('worker','gpt','gpt-6.1-sol')];
+  j.tasks=[{id:'root',title:'Build Tesseract',detail:'Retained output',roleId:'worker',status:'done',verification:'failed',dependsOn:[],createdBy:'you',order:0,spendUsd:0,artifactExpectation:'interactive-web',checkResults:[{kind:'interactive-web',passed:true,detail:'Native files'},{kind:'acceptance',passed:false,detail:'Historical failed evidence preserved'}]}];
+  j.acceptanceContract=exported.acceptance.contract;j.acceptanceEvidence=exported.acceptance.evidence;
+  const manifest={...defaultManifest('Tesseract Instrument Mini',files.map(f=>f.name),'index.html',3),contentHash:contentHashOf(files)};
+  j.artifacts=[{id:'retained-tesseract-ui',kind:'hub-job',ref:'interactive-web:/retained-tesseract-ui',title:manifest.title,createdAt:1,lineage:{jobId:j.id,taskId:'root'},note:stampArtifactNote(encodeManifestNote('',manifest),'fail','accepted')}];
+  j.ownerVerificationExceptions=[{at:1,artifactId:'retained-tesseract-ui',revision:3,contentHash:manifest.contentHash,manualBehaviors:'Presentation fixture only',rationale:'Preserve historical failures',nativeChecks:[]}];return j;
+}
+await provesAsync({claim:['v6841.hub_artifact','hub.mission_composition'],id:'hub.retained_result_single_composition_real_handlers_preserve_history',evidence:['production-mount','production-behavior'],sourceRef:'HubWorkspace existing result-card handlers → embedded ArtifactViewer summary / real inspectors and follow-up sheets'},async()=>{
+  const j=fixture();await pinArtifactSnapshot('retained-tesseract-ui',3,files);setJobs([j]);const before=JSON.stringify(getJobs());
+  const host=document.createElement('div');document.body.append(host);const root=createRoot(host);
+  const proto=Object.getPrototypeOf(host);proto.scrollIntoView=()=>{};
+  // This DOM fixture has no layout engine. Establish the viewer's measured-size contract;
+  // actual geometry, wrapping and hit tests belong to the preserved Chromium check.
+  proto.getBoundingClientRect=()=>({height:28,width:800,top:0,left:0,right:800,bottom:28});
+  for(const [name,value] of Object.entries({clientHeight:640,offsetTop:0,offsetHeight:28}))Object.defineProperty(proto,name,{configurable:true,get:()=>value});
+  const button=(label:string,scope:ParentNode=document)=>[...scope.querySelectorAll('button')].find(b=>b.textContent?.trim()===label);
+  const click=async(el:HTMLButtonElement|undefined)=>{assert.ok(el,'actual reachable control');assert.equal(el.disabled,false);await act(async()=>el.click());};
+  await act(async()=>root.render(<HubWorkspace active engine={{onSpend(){},getConnections:()=>[],runTurn:async()=>{calls++;throw Error('No execution');}} as unknown as HubEngineDeps} catalogs={{} as never} connections={[]}/>));
+  await act(async()=>{await new Promise(r=>setTimeout(r,40));});
+  try{
+    assert.equal(host.querySelectorAll('.artifact-card').length,1);assert.match(host.querySelector('.artifact-card')!.textContent!,/Owner accepted · verification exceptions/);assert.equal(button('Accept'),undefined);
+    await click(button('Open artifact'));assert.equal(host.querySelectorAll('.artifact-card').length,1,'selected card moves into preview, never duplicates');assert.ok(host.querySelector('.artifact-viewer-summary .artifact-card'));
+    assert.equal(host.querySelector('[data-artifact-identity]')!.getAttribute('aria-label'),'Tesseract Instrument Mini · r3');
+    const details=host.querySelector('.artifact-viewer-evidence')!;assert.equal(details.querySelector('summary')!.textContent,'Revision evidence · r3');assert.match(details.textContent!,/verification failed/);
+    for(const [label,tab] of [['Inspect files','Files'],['Verification','Verification'],['Lineage','Lineage']]){
+      await click(button(label));const inspector=host.querySelector('[aria-label="Artifact inspector"]')!;assert.ok(inspector);assert.equal([...inspector.querySelectorAll('[role="tab"]')].find(t=>t.textContent===tab)!.getAttribute('aria-selected'),'true');await click(inspector.querySelector('[aria-label="Close inspector"]') as HTMLButtonElement);
+    }
+    for(const label of ['Create revision','Chain a job']){
+      await click(button(label));const sheet=document.querySelector('.hub-sheet')!;assert.ok(sheet);assert.equal(getJobs().length,1,'opening a follow-up sheet never creates or executes work');await click(sheet.querySelector('[aria-label="Close"]') as HTMLButtonElement);
+    }
+    const frame=host.querySelector('iframe');assert.ok(frame);await click(host.querySelector('[data-artifact-expand]') as HTMLButtonElement);assert.ok(host.querySelector('[data-artifact-expanded="true"]'));
+    await click(button('WBS',host.querySelector('[data-artifact-workspace-nav]')!));assert.equal(host.querySelector('iframe'),frame);assert.equal((host.querySelector('[data-stage-artifact-mounted]') as HTMLElement).hidden,true,'side views preserve mounted iframe/runtime');
+    assert.equal(JSON.stringify(getJobs()),before);assert.ok(exported.acceptance.evidence.every((e:any)=>e.status==='FAIL'));assert.equal(calls,0);
+  }finally{await act(async()=>root.unmount());host.remove();}
+
+});
+await provesAsync({claim:'v6841.worker_dismissal',id:'hub.worker_close_escape_and_focus_restore_without_authority_changes',evidence:['production-mount','production-behavior'],sourceRef:'WorkerInspector uses existing red close affordance and shared topmost Escape stack'},async()=>{
+  const j=fixture(),before=JSON.stringify(j);let closes=0,focused=0,restored=0;const opener=document.createElement('button');document.body.append(opener);opener.focus=()=>{restored++;};
+  const descriptor=Object.getOwnPropertyDescriptor(document,'activeElement');Object.defineProperty(document,'activeElement',{configurable:true,get:()=>opener});let root!:TestRenderer.ReactTestRenderer;
+  try{
+    await act(async()=>{root=TestRenderer.create(<WorkerInspector job={j} role={j.roles[0]} onClose={()=>closes++}/>,{createNodeMock:e=>e.type==='aside'?{focus(){focused++;}}:null});});
+    assert.equal(focused,1);const close=root.root.findByProps({'aria-label':'Close'});assert.equal(close.props.className,'hub-inspector-close');await act(async()=>close.props.onClick());assert.equal(closes,1);
+    const e=new Event('keydown',{cancelable:true});Object.defineProperty(e,'key',{value:'Escape'});await act(async()=>window.dispatchEvent(e));assert.equal(closes,2);assert.equal(e.defaultPrevented,true);
+    assert.equal(JSON.stringify(j),before);assert.equal(calls,0);await act(async()=>root.unmount());assert.equal(restored,1);
+  }finally{opener.remove();if(descriptor)Object.defineProperty(document,'activeElement',descriptor);else delete (document as any).activeElement;}
+});
+finishEvidenceSuite('Scoped retained-artifact composition/dismissal only; browser geometry and owner visual acceptance are separate; no job/provider execution');

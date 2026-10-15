@@ -74,3 +74,25 @@
 .tai-session-usage dl { margin:0;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;font-size:12px; }
 .tai-session-usage dd { margin:0; }.tai-session-usage details { font-size:12px;line-height:1.5; }
 .tai-session-usage pre { max-height:200px;overflow:auto;white-space:pre-wrap;overflow-wrap:break-word; }
+
+/* v6.8.4.1 #6/#7 — artifact-local hierarchy; existing Hub scroll owners stay intact. */
+.hub-main .artifact-card { flex-direction:column; align-items:stretch; gap:8px; padding:10px; background:transparent; box-shadow:none; }
+.hub-main .artifact-card-actions { align-items:flex-start; gap:6px; }
+.hub-main .artifact-card-primary,.hub-main .artifact-card-secondary { justify-content:flex-start; }
+.hub-main .artifact-card .btn { min-height:28px; padding:4px 9px; font-size:11.5px; }
+.artifact-viewer-summary .artifact-card { border:0; padding:0; }
+.artifact-viewer-summary { min-width:0; }
+.artifact-viewer-head.has-summary { flex-wrap:wrap; align-items:center; gap:6px 10px; }
+.artifact-viewer-evidence { min-width:0; font-size:11px; color:var(--text-dim); }
+.artifact-viewer-evidence > summary { cursor:pointer; }
+.artifact-viewer-evidence[open] { flex:1 1 100%; }
+.artifact-viewer-evidence[open] > div { padding:6px 0; }
+.hub-main .artifact-viewer-actions { flex-wrap:wrap; gap:6px; min-width:0; }
+.hub-main .artifact-viewer-actions .btn { min-height:28px; padding:4px 9px; font-size:11.5px; }
+.hub-main .hub-stage:has(.artifact-viewer.is-expanded) { top:var(--artifact-stage-top,120px); }
+.hub-main .hub-stage-head { flex-wrap:wrap; gap:6px 10px; }
+.hub-main .hub-stage-head .hub-stage-tabs { min-width:0; flex:1 1 230px; flex-wrap:wrap; }
+.hub-main .hub-stage-close { flex:none; margin-left:auto; }
+.hub-stage:has(.artifact-viewer.is-expanded) .hub-stage-artifact { overflow:auto; }
+.hub-worker-inspector { max-width:100%; }
+.hub-worker-inspector > header { justify-content:flex-start; gap:8px; }

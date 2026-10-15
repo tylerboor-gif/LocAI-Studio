@@ -57,7 +57,7 @@ setRuntimeLifecycleReporter(e => {
    and the node is marked LocAI-injected (acceptance never counts it as user content). */
 export const PREVIEW_BASELINE_STYLE = '<style data-locai-injected="preview-baseline">:root{color-scheme:light;background:#fff;color:#111}</style>';
 export function ArtifactViewer({
-  project, job, artifactId, onClose, spendUsd, spendLabel, showPackageExport=true, hideClose=false,
+  project, job, artifactId, onClose, spendUsd, spendLabel, showPackageExport=true, hideClose=false, headerSummary,
 }: {
   /** The artifact's owner: a Project, or (v6.6.6.4 Gate N) a Standalone job. Exactly one. */
   project?: ChatProject | null;
@@ -70,6 +70,8 @@ export function ArtifactViewer({
   /** Complete spend semantics supplied by the owner surface. */
   spendLabel?: string;
   showPackageExport?: boolean;
+  /** Hub supplies the one existing title/status/action card; detailed revision evidence stays inspectable. */
+  headerSummary?: import('react').ReactNode;
 }) {
   const records = project ? projectInteractiveArtifacts(project) : job ? standaloneInteractiveRecords(job) : [];
   const record: InteractiveArtifactRecord | undefined = records.find(r => r.id === artifactId);
@@ -155,13 +157,23 @@ export function ArtifactViewer({
   useEffect(()=>{
     const node=viewer.current,owner=node?.closest('.hub-main') as HTMLElement|null;
     if(!node||!owner||typeof ResizeObserver==='undefined')return;
+    const stage=node.closest('.hub-stage') as HTMLElement|null;
+    const toolbar=owner.querySelector('[data-job-sticky-header]') as HTMLElement|null;
     const measure=()=>{
-      const stageHead=owner.querySelector('.hub-stage-head')?.getBoundingClientRect().height??0;
+      // The existing expanded stage is absolute inside this owner. Its origin must follow the
+      // measured job toolbar, rather than sharing top:8px with Team/Board/Crew/Ledger.
+      const top=toolbar ? toolbar.offsetTop+toolbar.offsetHeight+8 : 8;
+      if(stage)stage.style.setProperty('--artifact-stage-top',`${top}px`);
+      const stageHead=stage?.querySelector('.hub-stage-head')?.getBoundingClientRect().height??0;
       const head=node.querySelector('.artifact-viewer-head')?.getBoundingClientRect().height??0;
+      const summary=node.querySelector('.artifact-viewer-summary')?.getBoundingClientRect().height??0;
       const foot=node.querySelector('.artifact-viewer-files')?.getBoundingClientRect().height??0;
-      setAvailableH(Math.max(120,owner.clientHeight-stageHead-head-foot-40));
+      const workspaceH=expanded ? owner.clientHeight-top-8 : owner.clientHeight;
+      setAvailableH(Math.max(120,workspaceH-stageHead-head-summary-foot-60));
     };
-    const observer=new ResizeObserver(measure);observer.observe(owner);observer.observe(node);measure();return()=>observer.disconnect();
+    const observer=new ResizeObserver(measure);
+    for(const el of [owner,node,toolbar,stage?.querySelector('.hub-stage-head'),node.querySelector('.artifact-viewer-head'),node.querySelector('.artifact-viewer-summary'),node.querySelector('.artifact-viewer-files')])if(el)observer.observe(el);
+    measure();return()=>observer.disconnect();
   },[artifactId,expanded]);
   const { height, overflowing } = artifactStageHeight({ contentH, viewportH, expanded, availableH });
   const ready = isArtifactBootReady(boot, !!manifest?.runtimeRequest);
@@ -180,10 +192,14 @@ export function ArtifactViewer({
       </section>
     );
   }
+  const Evidence = headerSummary ? 'details' : 'div';
   return (
     <section ref={viewer} className={`artifact-viewer${expanded ? ' is-expanded' : ''}`} role="dialog" aria-label={manifest.title} data-artifact-expanded={expanded} data-artifact-ready={ready} data-artifact-preview-state={frameError?'render-error':ready?'ready':'loading'}>
-      <header className="artifact-viewer-head">
-        <div>
+      {headerSummary && <div className="artifact-viewer-summary">{headerSummary}</div>}
+      <header className={`artifact-viewer-head${headerSummary ? ' has-summary' : ''}`}>
+        <Evidence className={headerSummary ? 'artifact-viewer-evidence' : undefined}>
+          {headerSummary && <summary>Revision evidence · r{manifest.revision}</summary>}
+          <div>
           <div className="hub-kicker">Interactive artifact</div>
           <strong>{manifest.title}</strong>
           <div className="hub-fine">
@@ -199,11 +215,12 @@ export function ArtifactViewer({
               : record?.sealStatus === 'unprovable' ? ' · ⚠ historical bytes cannot be proven: current Project files differ from the recorded revision'
               : ' · legacy revision: showing current Project files'}
           </div>
-        </div>
+          </div>
+        </Evidence>
         <div className="artifact-viewer-actions">
           {showPackageExport&&<button className="btn btn-ghost" disabled={!pinnedView.pinned || exporting} data-artifact-download onClick={async () => { if (!record) return; setExporting(true); setExportError(''); try { const blob = await artifactPackage(record); const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = `${record.title.replace(/[^a-zA-Z0-9_-]+/g, '-').slice(0,80) || 'LocAI-artifact'}-r${record.revision}.zip`; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); } catch (e) { setExportError(String(e)); } finally { setExporting(false); } }}>Download package</button>}
           {/* C1 — Expand is always available: it FILLS the workspace (overflow or not). */}
-          {<button className="btn btn-ghost" data-artifact-expand data-artifact-overflowing={overflowing} onClick={() => setExpanded(v => !v)} title={expanded?"Restore the previous stage size":"Fill the central workspace"}>{expanded ? 'Collapse' : 'Expand'}</button>}
+          {<button className="btn btn-ghost" data-artifact-expand data-artifact-overflowing={overflowing} onClick={() => { if (!expanded) { const owner=viewer.current?.closest('.hub-main'); if(owner) owner.scrollTop=0; } setExpanded(v => !v); }} title={expanded?"Restore the previous stage size":"Fill the central workspace"}>{expanded ? 'Collapse' : 'Expand'}</button>}
           <button className="btn btn-ghost" onClick={() => { setBoot({ loaded: false, handshake: false, sized: false }); setContentH(null); setFrameError(''); setTick(n => n + 1); }} title="Reload the sandboxed document">Reload</button>
           {!hideClose && <button className="btn btn-ghost" onClick={onClose} title="Close artifact (Esc)">✕ Close</button>}
         </div>
