@@ -1,3 +1,7 @@
+## v6.8.4.1 scoped Hub composition
+
+`HubWorkspace.tsx` reuses its existing result-card actions for collapsed output and the selected viewer summary. `ArtifactViewer.tsx` exposes that summary slot, preserves detailed revision evidence and measures the existing job toolbar for artifact-local expanded placement. `HubWorkerInspector.tsx` uses incumbent `useEscape` / red `hub-inspector-close` styling with focus return. CSS stays in `62-v684-tai-context.css`; no global Hub viewport or execution authority change. Permanent interaction regression: `tests/mounted-ui/hub-artifact-presentation.tsx`.
+
 ## v6.8.4.1 engineering ownership
 
 Test Lab owns transient voice discovery (`src/utils/tai/useVoiceDiscovery.ts`) and inert per-transport preference (`voicePrefs.ts`); the rail remains a callback/type-only presentation consumer. Mini geometry is local `components/tai/useTaiDock.ts`; stable host/renderer lifecycle stays in `TaiCompanion.tsx` / `taiScene.ts`. Native interruption translation stays in `appleSpeechAdapter.ts` and the existing shared controller.

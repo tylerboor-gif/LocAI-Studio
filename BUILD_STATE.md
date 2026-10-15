@@ -1,3 +1,15 @@
+# LocAI v6.8.4.1 — GATE F REVIEW HOLD
+
+**ENGINEERING CANDIDATE / OWNER ACCEPTANCE PENDING / INDEPENDENT QUALIFICATION PENDING / NOT OFFICIALLY RELEASED.**
+
+Branch: `feat/v6.8.4.1-tai-stabilization-argon-hub-ux`, descended from exact integrated v6.8.4 R1 baseline `c2669433193e2313464ae45b61180feda8bd6362`. App/package/lockfile now identify **6.8.4.1**. Gate B source `17ccebc4fa212c5b41ff2511e3c82530210eb857`, docs `925573a62c79db4ba8f4fdea5c7b19a96a596c7c`; Gate D source `9fb614ebc1a91e90a76e8b936beaa35d73996fbd`, docs `8d83cbd`; Hub source `6a90cb251750b8d1584bf27d343bd1aefd030e09`. Final clean-source engineering checks and packaging are the next action; no full grid is authorized during engineering.
+
+[Current implementation/evidence](docs/qualification/v6.8.4.1/README.md), [owner smoke](docs/V6_8_4_1_OWNER_SMOKE.md), [issue register](docs/V6_8_4_1_ISSUE_STATUS.md), [frozen owner contract](docs/build-contract/V6_8_4_1_IMPLEMENTATION_2026_10_15.md). All lanes have bounded source changes; Mac visual/native/audio acceptance and independent qualification remain pending. Argon background long decode is explicitly gated with the bounded lifecycle proposal in Gate D. The settings-siderail Free second-run seam is deterministically corrected; the exact original owner-live sequence remains unproven until re-smoke.
+
+The stable historical branch `v6.8.3.2` remains at the accepted v6.8.4 baseline. Its 239/239 PASS and prior 235/239 failure are preserved as historical receipts, not qualification of this candidate. Accepted nonblocking UI, voice-discovery, Black point, microphone-feedback and mini-TAI observations remain open until owner review; #3 is parked. No paid calls, financial-authority changes, Mac-data access, full grid, merge, release tag or issue closure.
+
+# Preserved historical checkpoints and baseline evidence
+
 ## v6.8.4.1 — Gate D engineering checkpoint (2026-10-15)
 
 C/D source `9fb614ebc1a91e90a76e8b936beaa35d73996fbd`, tree `2feb7452eb839ffec2fed0d621e4667d85294df7`: Gemini rail isolation/restart, exact Paid Argon synchronous Interactions/canonical economics/tool evidence. Five selected final-source files and version/type/build PASS, clean checks. [Gate D report](docs/qualification/v6.8.4.1/gate-d/README.md) preserves earlier development results, browser screenshots and explicit background long-decode limitation. Owner identified settings siderail; original live sequence remains owner-pending, not claimed reproduced. Gate B retained. Next: approved narrow Hub artifact/Worker Inspector E, then F version bump/package. No full grid, paid calls, stable integration or release promotion. Current engineering disposition remains candidate/not qualified/not released; historical baseline records below retain their own acceptance.

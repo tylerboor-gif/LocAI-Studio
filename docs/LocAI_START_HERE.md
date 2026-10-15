@@ -1,6 +1,12 @@
 > **CANONICAL PLANNING AND OWNER DECISION REGISTER:** [LocAI / TAI Project State & Constitution](architecture/LOCAI_PROJECT_STATE_AND_DIRECTION.md). This is the single maintained product/architecture direction. [GitHub issues](https://github.com/tylerboor-gif/LocAI-Studio/issues/1) carry actionable backlog/acceptance; [BUILD_STATE](../BUILD_STATE.md) and [RESUME](../RESUME.md) on the actual checked-out branch carry implementation status. **Historical release headings below are preserved snapshots, not current instructions.** Do not create an additional master roadmap for new versions.
 
-# Current: v6.8.4 R1 — corrective owner acceptance hold
+# Current: v6.8.4.1 engineering candidate
+
+**GATE F REVIEW HOLD / OWNER ACCEPTANCE PENDING / INDEPENDENT QUALIFICATION PENDING / NOT OFFICIALLY RELEASED.** Continue the existing `feat/v6.8.4.1-tai-stabilization-argon-hub-ux` branch, not a reconstruction. [Current report](qualification/v6.8.4.1/README.md), [smoke](V6_8_4_1_OWNER_SMOKE.md), [BUILD_STATE](../BUILD_STATE.md), [RESUME](../RESUME.md). The stable `v6.8.3.2` branch remains at owner-accepted, qualified v6.8.4 R1 `c2669433193e2313464ae45b61180feda8bd6362`; its complete evidence stays historical. No integration or full grid by Cloud-Sol. Argon long decode remains explicitly gated; owner Mac/provider acceptance is separate.
+
+# Historical v6.8.4 R1 pre-qualification snapshot
+
+# Snapshot: v6.8.4 R1 — corrective owner acceptance hold
 
 SOURCE READY FOR QUALIFICATION / OWNER ACCEPTANCE PENDING / NOT YET QUALIFIED / NOT OFFICIALLY RELEASED. Use `fix/v6.8.4-r1-owner-smoke`, not stable baseline. [R1 source/RCAs/actual targeted results](qualification/v6.8.4/r1/README.md), [owner smoke](qualification/v6.8.4/r1/OWNER_SMOKE.md), [BUILD_STATE](../BUILD_STATE.md), [RESUME](../RESUME.md). Original implementation acceptance/evidence is preserved; R1 visual/native voice/GPU/profile lifecycle need owner inspection. No full grid or release/integration by Cloud-Sol. No new roadmap.
 

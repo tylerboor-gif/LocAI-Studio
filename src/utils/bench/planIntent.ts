@@ -686,7 +686,7 @@ export const SUITE_INTENT: Readonly<Record<string, readonly string[]>> = {
     "runtime.verify.selftest_truth",
     "smoke.selfbuild.runtime_reliability"
   ],
-  "bench-integrity": ["v684.f01", "v684.f02", "v684.f03", "v684.f04", "v684.f05", "v684.f06",
+  "bench-integrity": ["v6841.engineering_handoff", "v684.f01", "v684.f02", "v684.f03", "v684.f04", "v684.f05", "v684.f06",
     "plan.35.10",
 
     "gemini.veo.constraint_validation",

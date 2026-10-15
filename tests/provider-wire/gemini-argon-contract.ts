@@ -70,4 +70,12 @@ await provesAsync({claim:['gemini.interactions.builtin_tools','gemini.interactio
     globalThis.fetch=async()=>Response.json({...done([{type:'model_output',content:[{type:'text',text:'Served variant fixture'}]}]),model:'gemini-4-argon-unpriced-variant'});const unknown=await runInteractions({...req,generation:{maxOutputTokens:512}});assert.equal(unknown.costUsd,null);assert.equal(unknown.servedBy,'gemini-4-argon-unpriced-variant','unpriced resolved identity is not billed as the requested model');
   }finally{cancelAllApprovals();globalThis.fetch=old;}
 });
+await provesAsync({claim:'v6841.argon_contract',id:'argon.multimodal_input_stays_text_output_through_shared_facade',evidence:['wire-request','production-behavior'],sourceRef:'Existing geminiTurn content normalization → exact Interactions multimodal input, not native generation'},async()=>{
+  const old=globalThis.fetch;let body:any;
+  globalThis.fetch=async(_u,init)=>{body=JSON.parse(String(init?.body));return Response.json({id:'argon-multimodal-fixture',status:'completed',model:M,steps:[{type:'model_output',content:[{type:'text',text:'Multimodal fixture summary'}]}],usage:{total_input_tokens:40,total_output_tokens:4,total_thought_tokens:2}});};
+  try{
+    const r=await geminiTurn({key:'paid-fixture',model:M,maxOutputTokens:512,identity:{singleShot:true},contents:[{role:'user',parts:[{text:'Read these fixture inputs'},...['image/png','audio/wav','video/mp4','application/pdf'].map(mimeType=>({inlineData:{mimeType,data:'AAAA'}}))]}]});
+    const content=body.input.find((s:any)=>s.type==='user_input').content;assert.deepEqual(content.map((b:any)=>b.type),['text','image','audio','video','document']);assert.deepEqual(content.slice(1).map((b:any)=>b.mime_type),['image/png','audio/wav','video/mp4','application/pdf']);assert.equal(body.response_format,undefined);assert.equal(r.text,'Multimodal fixture summary');assert.equal(r.usageReceipt!.outputTokens,6);
+  }finally{globalThis.fetch=old;}
+});
 finishEvidenceSuite('Argon deterministic exact-wire compatibility only; no provider-live or account entitlement claim; long decode explicitly gated');

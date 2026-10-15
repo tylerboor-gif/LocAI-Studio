@@ -1,21 +1,18 @@
 # v6.8.4.1 issue register
 
-**CANDIDATE / OWNER ACCEPTANCE PENDING / NOT QUALIFIED / NOT RELEASED.**
+**ENGINEERING CANDIDATE / OWNER ACCEPTANCE PENDING / INDEPENDENT QUALIFICATION PENDING / NOT OFFICIALLY RELEASED.**
 
-| Area | Status / evidence |
+| Area | Source status / remaining acceptance |
 |---|---|
-| Mini flicker / workspace dock / FLIP | Source corrected; measured browser evidence and targeted checks at [B](qualification/v6.8.4.1/gate-b/README.md); owner Mac pending |
-| Elevated-volatility mini stutter | Pacing corrected; original accepted nonblocking observation remains open pending hardware smoke; no claim of complete resolution |
-| Black point | Shadow-density mapping corrected; 0/50/100 browser comparisons; owner appearance pending |
-| Apple voice discovery / mic feedback | Narrow discovery/interruption corrections; deterministic protocol and mounted tests pass; native roster/audible voice/leakage acceptance pending |
-| Gemini Free/Paid settings workflow | Source investigation in Gate 0; active C/D work; exact owner second-run reproduction not yet established |
-| Gemini 4 Argon | Official evidence fetched; model pipeline implementation pending; no picker-only or Live compatibility claim |
-| Hub #6/#7 artifact / #35 Worker Inspector | Latest October 14 scope read and preserved; targeted repair pending; no issue closure |
-| Mission Control #3 | PARKED; no global viewport investigation or correction authorized |
-| Universal Composer #37 and other exclusions | Not implemented; existing reusable controls only |
+| Mini flicker / dock / FLIP | Source corrected; Gate B measured browser/targeted evidence. Owner Mac acceptance pending |
+| Elevated-volatility mini stutter | Phase pacing corrected; accepted historical nonblocking observation stays open. No complete hardware-resolution claim |
+| Black point | Bounded density mapping + 0/50/100 browser comparisons; owner visual acceptance pending |
+| Apple roster / microphone feedback | Error/retry/native identity and confirmed-interruption boundaries corrected; actual installed voice/audibility/leakage tests owner-pending |
+| Gemini Free/Paid settings siderail | Deterministic isolation/restart/approval tests pass; owner identified rail. Exact original Test/Execute/live sequence not claimed reproduced; owner re-smoke pending |
+| #45 exact Argon intake | Supported standard transport/settings/tools/canonical economics and shared bubble lineage deterministically covered. Paid entitlement/provider-live unverified. Background long decode explicitly gated with bounded proposal; no native generation/Live/explicit cache |
+| #6/#7 retained Tesseract artifact | Compact single summary/action composition and measured expanded toolbar clearance implemented. Actual retained bytes in labelled presentation reconstruction; owner database/state not available. Visual re-smoke pending; verification failures/exceptions preserved |
+| #35 Worker Inspector | Existing red upper-left Close + Escape/focus return implemented; browser hit/focus checks. Accepted Task/Artifact inspectors preserved; owner review pending |
+| #3 Mission Control viewport | PARKED; no global viewport or scroll investigation/rebuild |
+| #37 Universal Composer / #38 model-intake UX / #41 Ledger and other exclusions | Not implemented; established authority and existing reusable components retained |
 
-All accepted v6.8.4 exceptions, financial Unknowns, verification exceptions and historical receipts remain intact. No paid provider or Mac hardware testing has occurred in this build.
-
-## Gate D update
-
-Gemini settings-siderail presentation/second-run seams: engineering corrected, deterministic lifecycle PASS, original owner-live sequence pending re-smoke. #45 exact Argon standard intake: deterministic compatibility implemented, paid entitlement/live acceptance unverified; long-decode/background explicitly unsupported with bounded proposal. #6/#7/#35 narrow Hub correction is next; #3 parked. Prior owner exceptions remain pending until separately reviewed.
+No issue is closed by engineering checks. All accepted v6.8.4 nonblocking UI, voice-discovery, Black point, microphone-feedback and mini-TAI observations remain carried forward until the owner reviews this candidate. Financial Unknowns, frozen pricing evidence, owner acceptance exceptions and historical qualification receipts are preserved. No paid provider, Mac-data or owner-hardware test has occurred. [Report](qualification/v6.8.4.1/README.md), [smoke](V6_8_4_1_OWNER_SMOKE.md).

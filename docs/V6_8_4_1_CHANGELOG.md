@@ -1,11 +1,12 @@
 # v6.8.4.1 engineering candidate
 
-**CANDIDATE / OWNER ACCEPTANCE PENDING / INDEPENDENT QUALIFICATION PENDING / NOT OFFICIALLY RELEASED.**
+**GATE F REVIEW HOLD / OWNER ACCEPTANCE PENDING / INDEPENDENT QUALIFICATION PENDING / NOT OFFICIALLY RELEASED.**
 
-Gate 0 verifies exact integrated v6.8.4 baseline `c2669433193e2313464ae45b61180feda8bd6362` and freezes the owner contract. [Gate B](qualification/v6.8.4.1/gate-b/README.md) records renderer resize/FLIP stability, measured mini docking including ring bounds, frame-budget pacing, meaningful Black point mapping, honest retryable Apple voice discovery, confirmed-interruption boundaries and compact contextual controls. Hardware/voice/visual acceptance is pending; Gemini and Hub lanes remain in progress. Version bump is scheduled for final Gate F.
+- **TAI stability:** idempotent renderer sizing, dependency-scoped placement/owned FLIP, measured Test Lab dock including sprite overhang, phase-preserving mini pacing, bounded Black point shadow treatment. Accepted full Event Horizon/renderer remains; high-volatility Mac smoothness needs review.
+- **Apple speech:** honest loading/error/empty/installed roster states and retry; discovery independent of capture readiness. Native voice identity stays next-session only. Provisional speech detection preserves output; confirmed helper interruption uses the existing epoch/heard-text controller.
+- **Settings workflow:** compact transport/voice hierarchy and keyboard popup; provider-scoped disclosures/consent, explicit applicable Google Advisory workflow, terminal readiness refresh and inert preference persistence. Actual billing/entitlement stay unverified; no silent posture changes or reconnect. Original owner-live second-run sequence remains pending re-smoke.
+- **Exact Gemini 4 Argon:** existing v1beta Interactions, canonical date-aware Paid prices, supported thinking/tools, standard output up to 65,536 including thinking, shared inline tool events/status/output and durable lineage/usage. Unknown quantities/served variants stay Unknown. Background long decode is explicitly unsupported with a bounded proposal; no Free, explicit cache, Live, image/video/audio generation or automatic fallback.
+- **Hub #6/#7/#35:** one compact retained-artifact result summary reuses all existing actions/guards. Detailed revision/verification/pinning evidence stays inspectable; stage tabs stop repeating the title. Expanded stage follows the measured job toolbar; local controls wrap at narrow widths. Worker Inspector reuses red upper-left Close, shared Escape and focus restoration. No global Mission Control viewport work or acceptance/economic mutation.
+- **Version:** source/package/lockfile 6.8.4.1; permanent suites/claims and in-app notes registered. Final clean-source checks and package identity will be recorded in the [engineering report](qualification/v6.8.4.1/README.md).
 
-The historical v6.8.4 239/239 qualification and original 235/239 failed grid remain preserved. Development targeted results do not qualify this new build.
-
-## C/D checkpoint
-
-Provider-scoped disclosures, explicit applicable Unknown-billing consent, terminal readiness refresh and inert transport preference; voice popup keyboard semantics preserved. Exact Paid Argon intake uses incumbent v1beta Interactions, supported tools, shared bubbles and date-aware canonical prices. Unsupported background/long output and generation modes are explicitly refused. See [Gate D](qualification/v6.8.4.1/gate-d/README.md) for source, clean checks and limits. No provider-live or qualification claim.
+[Gate B](qualification/v6.8.4.1/gate-b/README.md) and [Gate D](qualification/v6.8.4.1/gate-d/README.md) preserve targeted receipts and realistic browser comparisons. Previous v6.8.4 239/239 PASS, failed 235/239 attempt and all owner exceptions remain intact. These targeted development checks do not qualify this new candidate. No paid calls, full grid, merge, tag or issue closure.

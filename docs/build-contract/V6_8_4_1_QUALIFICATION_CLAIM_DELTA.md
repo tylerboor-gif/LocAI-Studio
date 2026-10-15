@@ -1,6 +1,6 @@
 # v6.8.4.1 permanent qualification claim mapping
 
-These machine identities map implemented acceptance boundaries in the frozen owner contract to permanent suites. They do not replace the owner plan or claim hardware/provider-live acceptance. Hub/handoff rows are added when their implementation gates are complete. Long decode remains explicitly gated, not a claimed synchronous capability.
+These machine identities map implemented acceptance boundaries in the frozen owner contract to permanent suites. They do not replace the owner plan or claim hardware/provider-live acceptance. All approved lanes map to these bounded engineering claims; visual/hardware/provider acceptance remains separate. Long decode remains explicitly gated, not a claimed synchronous capability.
 
 ```yaml
 release: "6.8.4.1"
@@ -39,6 +39,9 @@ claims:
   - id: v6841.worker_dismissal
     required: true
     evidence: [production-behavior, production-mount]
+  - id: v6841.engineering_handoff
+    required: true
+    evidence: [production-behavior, artifact]
 ```
 
 Owner visual/GPU, installed Apple voice identity, actual acoustic interruption and provider-live smokes are separate owner decisions. Deterministic compatibility never settles those decisions.

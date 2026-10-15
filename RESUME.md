@@ -1,3 +1,11 @@
+# v6.8.4.1 — final engineering freeze preparation
+
+Resume `/workspace/LocAI-v6841`, branch `feat/v6.8.4.1-tai-stabilization-argon-hub-ux`. Baseline `c2669433193e2313464ae45b61180feda8bd6362` remains stable. Gate B and D are committed/pushed; Hub implementation is committed at `6a90cb251750b8d1584bf27d343bd1aefd030e09`. Final version/handoff registration is being frozen next. Preserve all previous evidence; external development logs live at `/tmp/locai-v6841-evidence` and durable checkpoints under `docs/qualification/v6.8.4.1/`.
+
+Next: clean committed source → directly affected selected tests/version/type/build → evidence/docs-only closeout → candidate ZIP/full-history bundle/checksums → push → STOP for owner acceptance. **No complete qualification grid, paid provider call, merge, tag, new roadmap or scope expansion.** [Implementation report](docs/qualification/v6.8.4.1/README.md) and [owner smoke](docs/V6_8_4_1_OWNER_SMOKE.md). Mac/GPU/voice/live acceptance remains pending. Argon asynchronous long decode is explicitly unsupported; do not remove that gate or claim complete compatibility. Owner identified the Gemini settings siderail; literal Test/Execute source controls were not found and original live sequence is not claimed reproduced.
+
+# Preserved historical resume records
+
 ## v6.8.4.1 — Gate D engineering checkpoint (2026-10-15)
 
 C/D source `9fb614ebc1a91e90a76e8b936beaa35d73996fbd`, tree `2feb7452eb839ffec2fed0d621e4667d85294df7`: Gemini rail isolation/restart, exact Paid Argon synchronous Interactions/canonical economics/tool evidence. Five selected final-source files and version/type/build PASS, clean checks. [Gate D report](docs/qualification/v6.8.4.1/gate-d/README.md) preserves earlier development results, browser screenshots and explicit background long-decode limitation. Owner identified settings siderail; original live sequence remains owner-pending, not claimed reproduced. Gate B retained. Next: approved narrow Hub artifact/Worker Inspector E, then F version bump/package. No full grid, paid calls, stable integration or release promotion. Current engineering disposition remains candidate/not qualified/not released; historical baseline records below retain their own acceptance.
