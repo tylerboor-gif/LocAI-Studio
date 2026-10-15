@@ -70,7 +70,9 @@ await provesAsync({ claim: 'hub.mission_composition', id: 'v6833.c.goal_contextu
   const compact = byAttr(r, 'data-goal-compact');
   assert.equal(compact.length, 1, 'executed job: one-line goal disclosure');
   assert.match(textOf(compact[0].findByType('summary')), /Build the offline Tesseract instrument\./);
-  assert.equal(compact[0].findAllByType('textarea').length, 1, 'the same field is still there');
+  assert.equal(compact[0].props.open, false, 'the completed job presents its goal compactly by default');
+  await act(async () => compact[0].props.onToggle({ currentTarget: { open: true } }));
+  assert.equal(compact[0].findAllByType('textarea').length, 1, 'expanding the compact goal reveals the same editable field');
   r.unmount();
   setJobs([job([task('A', { status: 'todo' })], { consentAt: undefined, status: 'planned' })]);
   r = await mount();

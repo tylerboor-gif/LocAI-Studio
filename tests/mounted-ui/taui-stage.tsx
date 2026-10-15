@@ -117,7 +117,7 @@ await provesAsync({ claim: ["v6831.tai.paid_consent_explicit", "v6831.tai.limit_
   await mount();
   await act(async () => one("data-tai-mode-selector").props.onChange({ target: { value: "xai-realtime" } })); await settle(30);
   assert.equal(one("data-tai-session", "start").props.disabled, true);
-  assert.match(txt(one("data-tai-start-why")), /Tick the approval/);
+  assert.match(txt(one("data-tai-start-why")), /Approve the selected provider session above to enable Start/);
   const row = r.root.find((n) => typeof n.props?.className === "string" && n.props.className.startsWith("taui-consent-row"));
   assert.match(txt(row), /Approve one Grok voice session · up to 2 min · \$0\.08\/min · about \$0\.16 base · tools off/);
   await act(async () => one("data-tai-consent").props.onChange({ target: { checked: true } })); await settle(5);
@@ -130,10 +130,8 @@ await provesAsync({ claim: ["v6831.tai.paid_consent_explicit", "v6831.tai.limit_
   // Compact pill remains truthful when the Mac reports nothing more.
   const pill = r.root.findAll((n) => n.props?.["data-taui-voice"] === "apple-local")[0].find((n) => n.type === "button");
   assert.match(pill.props["aria-label"], /System default/);
-  await act(async () => pill.props.onClick()); await settle(60);
-  const list = r.root.find((n) => n.props?.role === "listbox" && /Apple fixture speech voices/.test(n.props["aria-label"] ?? ""));
-  assert.match(txt(list), /System default/);
-  assert.match(txt(list), /reported no other installed voices|Asking the Mac/);
+  assert.equal(pill.props["aria-expanded"], false, "the compact pill presents the native fallback before its menu opens");
+  // The actual DOM portal, empty-roster copy, retry and keyboard lifecycle are exercised by tai-stabilization.tsx.
   assert.equal(foreign, 0, "nothing paid or remote was contacted");
   await act(async () => r.unmount());
 });

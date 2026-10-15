@@ -7,7 +7,7 @@
 // The `smoke.*` rows are OWNER_SMOKE resolutions (Errata 1): the suite hosts their deterministic prerequisites; the owner settles the judgement.
 
 export const SUITE_INTENT: Readonly<Record<string, readonly string[]>> = {
-  "live-session": ["v6841.gemini_start_freeze", "v6841.gemini_tier_consent", "v6841.voice_discovery", "v6841.interruption", "v684.a07", "v684.e02", "v684.e05", "v684.d01", "v684.d02", "v684.d03", "v684.d04", "v684.d05", "v684.d06", "v684.d07", "v684.d08", "v684.d09", "v684.d10", "v684.d11", "v684.d12", "v684.c01", "v684.c02", "v684.c03", "v684.c04", "v684.c05", "v684.c06", "v684.c07", "v684.c08", "v684.a01", "v684.a02", "v684.a03", "v684.a04", "v684.a05", "v684.a06", "v684.b01", "v684.b02", "v684.b03", "v684.b04", "v684.b05", "v684.b06", "v684.b07"],
+  "live-session": ["v6841.gemini_start_freeze", "v6841.gemini_tier_consent", "v6841.voice_discovery", "v6841.interruption", "v6841.provider_workflow", "v684.a07", "v684.e02", "v684.e05", "v684.d01", "v684.d02", "v684.d03", "v684.d04", "v684.d05", "v684.d06", "v684.d07", "v684.d08", "v684.d09", "v684.d10", "v684.d11", "v684.d12", "v684.c01", "v684.c02", "v684.c03", "v684.c04", "v684.c05", "v684.c06", "v684.c07", "v684.c08", "v684.a01", "v684.a02", "v684.a03", "v684.a04", "v684.a05", "v684.a06", "v684.b01", "v684.b02", "v684.b03", "v684.b04", "v684.b05", "v684.b06", "v684.b07"],
   "hub-execution": [
     "v682.hosted_shell.qualification.honest",
     "v682.popover.adaptive_size",

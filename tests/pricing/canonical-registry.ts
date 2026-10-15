@@ -48,7 +48,13 @@ proves({ claim: 'pricing.canonical_registry', id: 'v6668.pp.no_known_rate_unknow
   const recs = exactPriceRecords();
   assert.ok(recs.length >= 60, `registry covers every stored table (${recs.length} records)`);
   const text = recs.filter(r => r.unit === 'text-tokens' && r.status !== 'retired' && !r.region && !r.accountScope);
-  for (const row of publishedTextPrices(text.map(r => ({ provider: pk(r.provider), model: r.model })), Date.UTC(2026, 9, 5))) {
+  const models = text.map(r => ({ provider: pk(r.provider), model: r.model }));
+  // The registry now includes Argon's first-party rates, verified 2026-10-15.
+  // Keep the historical pre-evidence date honest, then qualify current exact coverage at the evidence date.
+  const argon = { provider: 'gemini' as const, model: 'gemini-4-argon' };
+  assert.equal(publishedTextPrices([argon], Date.UTC(2026, 9, 14))[0].status, 'unknown', 'Argon remains Unknown before its evidence date');
+  assert.equal(publishedTextPrices([argon], Date.UTC(2026, 9, 15))[0].status, 'exact', 'Argon resolves from its verified first-party rates on the evidence date');
+  for (const row of publishedTextPrices(models.filter(m => m.provider !== 'gemini' || m.model !== argon.model), Date.UTC(2026, 9, 15))) {
     assert.equal(row.status, 'exact', `${row.provider}:${row.model} is stored exactly and must not read Unknown`);
   }
   for (const r of recs.filter(x => x.unit !== 'text-tokens')) assert.equal(exactCreativePrice(r.provider, r.model).status, 'exact', `${r.provider}:${r.model} (${r.unit})`);

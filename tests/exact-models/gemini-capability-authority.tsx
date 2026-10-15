@@ -15,6 +15,8 @@ import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
 /** Google's official matrix, transcribed independently of the code under test
  *  (ai.google.dev/gemini-api/docs/thinking, "Controlling thinking", updated 2026-09-25). */
 const OFFICIAL: Array<[string, string, string[]]> = [
+  // Gemini 4 Argon has its own reviewed exact contract and pricing evidence (2026-10-15).
+  ['gemini-4-argon', 'medium', ['low', 'medium', 'high']],
   ['gemini-3.8-flash', 'medium', ['low', 'medium', 'high']],
   ['gemini-3.7-flash', 'medium', ['low', 'medium', 'high']],
   ['gemini-3.6-flash', 'medium', ['minimal', 'low', 'medium', 'high']],
@@ -38,7 +40,9 @@ proves({ claim: ['gemini.model.3_8_profile', 'gemini.model.thinking_level', 'gem
     else if (!id.startsWith('gemini-2.5')) assert.equal(p.providerDefault, def, `${id} default`);
     assert.equal(p.basis, 'documented');
   }
-  assert.equal(Object.keys(GEMINI_THINKING_MATRIX).length, OFFICIAL.length, 'no model in the code that Google does not list');
+  const officialIds = OFFICIAL.map(([id]) => id);
+  assert.equal(new Set(officialIds).size, officialIds.length, 'the independent official table has no duplicate ids');
+  assert.deepEqual(Object.keys(GEMINI_THINKING_MATRIX).sort(), [...officialIds].sort(), 'every modeled Gemini thinking ladder has an independently listed official model; no undocumented model is admitted');
 });
 
 proves({ claim: ['gemini.authority.every_surface', 'gemini.alias.dynamic_never_inherits'], id: 'v67.authority.unknown_and_alias_get_no_control', evidence: 'production-behavior', sourceRef: SRC }, () => {

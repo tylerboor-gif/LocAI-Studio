@@ -1,0 +1,44 @@
+
+══ suite hub-execution — Hub execution / scheduler truth (0 files) ══
+
+══ suite planner-routing — Planner / capability routing (0 files) ══
+
+══ suite provider-wire — Provider wire contracts (0 files) ══
+
+══ suite model-discovery — Model discovery / lifecycle (0 files) ══
+
+══ suite exact-models — Exact-model contracts (0 files) ══
+
+══ suite pricing — Pricing / cost settlement (0 files) ══
+
+══ suite ui-honesty — UI / Button Honesty (0 files) ══
+
+══ suite surface-parity — Surface parity / capability matrix (0 files) ══
+
+══ suite storage-integrity — Storage / path / persistence integrity (0 files) ══
+
+══ suite artifact-contracts — Artifact / file contracts (0 files) ══
+
+══ suite recovery-review — Recovery / review / lifecycle semantics (0 files) ══
+
+══ suite artifact-runtime — Artifact Runtime (0 files) ══
+
+══ suite work-queue — Work Queue lifecycle (0 files) ══
+
+══ suite mounted-ui — Mounted UI behavior (1 file) ══
+
+━━ tests/mounted-ui/taui-stage.tsx ━━
+  PASS    tests/mounted-ui/taui-stage.tsx · compile 1130 ms · run 2058 ms
+
+══ suite benchmark-canaries — Benchmark canaries (0 files) ══
+
+══ suite live-session — TAI live session / voice / local Governor (0 files) ══
+
+══ suite bench-integrity — Bench integrity (0 files) ══
+
+Environment: nested Node ok · free disk 25809 MB · free memory 28961 MB
+
+EXECUTED 1 (PASS 1) · REUSED 0 · SKIPPED (not claimed) 0 · FAILED 0 · UNKNOWN 0 · NOT RUN 0 · wall 3 s
+
+Bench suites: all 1 files in 17 suites passed.
+Report: /workspace/artifacts/LocAI-v6.8.4.1-R3-qualification-recovery/taui-fixture-final2/report/summary.json

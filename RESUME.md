@@ -1,7 +1,10 @@
-# v6.8.4.1 R3 — Gemini Live freeze root cause + Free/Paid rail (engineering candidate)
+# v6.8.4.1 R3 — bounded qualification recovery
 
-**ENGINEERING CANDIDATE / TARGETED VERIFICATION ONLY / FULL GRID AND OWNER MAC SMOKE PENDING / NOT RELEASED.**
-Gemini prolonged Start/Stop freeze: root cause identified and fixed. Hub's budget subscriber re-projected every job on any wallet publish, including the Live session's own `tai-live:*` wallet. Free Gemini Live no longer requires financial approval; Paid is unchanged. The rail now shows one consent card per tier. Details, verification and the three pre-existing failures are in [R3 notes](docs/V6_8_4_1_R3_GEMINI_FREEZE_AND_TIER_RAIL.md).
+**OWNER SMOKE ACCEPTED WITH EXCEPTIONS / ORIGINAL FULL GRID FAILED (240/248) / FOCUSED RECOVERY CHECKS PASS (8/8) / NEW FULL GRID NOT RUN / NOT BASELINE INTEGRATED / NOT OFFICIALLY RELEASED.**
+
+Frozen production source: `a35e0a0cd50ca538d48558b0589cee5324557ab1` (tree `d8ee0ba76fd7778059e5697288217e9752bd3d57`), R2 parent `5ab9d8267261ca47169e7bf4de19f74ea800250b`. Original result remains immutable: 17 suites, 248 executed, 240 passed, 8 failed. The recovery branch makes bounded test/declaration/qualification-metadata changes only. Each of the eight affected files has uncached PASS evidence across the initial 7/8 result and the isolated final 1/1 TAI follow-up. No full grid has been run during recovery; a new clean full grid requires separate owner authorization.
+
+Recovery report and exact failure register: `docs/qualification/v6.8.4.1/r3-qualification-recovery/README.md`. Complete original and R2-comparison receipts remain in the external checksummed evidence archive. Owner-accepted exceptions: Hub artifact action placement/duplicate controls and horizontal TAI rail scroll. Qwen + Apple deliberate barge-in remains owner-live pending. Gemini Start/Stop freeze smoke PASS remains preserved.
 
 # v6.8.4.1 Corrective Reissue R2 — engineering candidate
 

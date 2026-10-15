@@ -1,0 +1,9 @@
+PASS hub.retained_result_single_composition_real_handlers_preserve_history — production-mount+production-behavior @ HubWorkspace existing result-card handlers → embedded ArtifactViewer summary / real inspectors and follow-up sheets
+PASS hub.worker_close_escape_and_focus_restore_without_authority_changes — production-mount+production-behavior @ WorkerInspector uses existing red close affordance and shared topmost Escape stack
+
+Scoped retained-artifact composition/dismissal only; browser geometry and owner visual acceptance are separate; no job/provider execution: all production assertions passed. $0 — no provider, no network.
+
+── stderr ──
+Warning: KaTeX doesn't work in quirks mode. Make sure your website has a suitable doctype.
+`NaN` is an invalid value for the `height` css style property.
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer

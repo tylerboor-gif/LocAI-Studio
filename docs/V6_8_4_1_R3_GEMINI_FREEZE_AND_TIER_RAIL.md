@@ -1,6 +1,6 @@
 # v6.8.4.1 R3 — Gemini Live start/stop freeze + Free/Paid rail separation
 
-**Engineering candidate. Targeted verification only; full grid / independent qualification and owner Mac smoke pending.**
+**Owner smoke accepted with documented exceptions. Full independent grid completed and FAILED (240/248); candidate remains unqualified. Bounded test/metadata recovery is tracked separately.**
 
 ## 1. Gemini Live start/stop freeze — root cause found and fixed
 

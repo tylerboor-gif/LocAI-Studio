@@ -34,9 +34,18 @@ proves({claim:['v684.f05','v684.f06'],id:'v684.handoff.owner_deferments_and_requ
 proves({claim:'v6841.engineering_handoff',id:'v6841.handoff.frozen_owner_scope_and_permanent_registration',evidence:['production-behavior','artifact'],sourceRef:'Exact v6.8.4.1 owner contract bytes → strict claim projection / permanent manifest / preserved qualified baseline identity'},()=>{
   const bytes=readFileSync('docs/build-contract/V6_8_4_1_IMPLEMENTATION_2026_10_15.md');
   assert.equal(createHash('sha256').update(bytes).digest('hex'),'931001894ae7b2db27826609423216d888c2d48fa9e933ec9000558e13126ab6');
-  const delta=readFileSync('docs/build-contract/V6_8_4_1_QUALIFICATION_CLAIM_DELTA.md','utf8'),parsed=parseBuildPlanClaims(delta);assert.equal(parsed.release,'6.8.4.1');assert.equal(parsed.claims.length,12);assert.ok(parsed.claims.every(c=>c.required));assert.deepEqual(verifyParserCompleteness(delta,parsed),[]);
+  const delta=readFileSync('docs/build-contract/V6_8_4_1_QUALIFICATION_CLAIM_DELTA.md','utf8'),parsed=parseBuildPlanClaims(delta);assert.equal(parsed.release,'6.8.4.1');assert.equal(parsed.claims.length,14);assert.ok(parsed.claims.every(c=>c.required));assert.deepEqual(verifyParserCompleteness(delta,parsed),[]);
+  const r2Claims=['v6841.mini_stability','v6841.mini_geometry','v6841.voice_discovery','v6841.interruption','v6841.provider_workflow','v6841.argon_contract','v6841.argon_economics','v6841.argon_presentation','v6841.argon_surfaces','v6841.hub_artifact','v6841.worker_dismissal','v6841.engineering_handoff'];
+  const r3Additions=['v6841.gemini_start_freeze','v6841.gemini_tier_consent'];const claimIds=parsed.claims.map(c=>c.id);
+  assert.deepEqual(claimIds.filter(id=>!r3Additions.includes(id)),r2Claims,'all 12 original R2 claims remain, in order');
+  assert.deepEqual(claimIds.filter(id=>r3Additions.includes(id)),r3Additions,'the two additions are exactly the reviewed R3 claims');
+  assert.equal(new Set(claimIds).size,claimIds.length,'no duplicate claim identities');
   const declared=new Set(Object.values(SUITE_INTENT).flat());for(const c of parsed.claims)assert.ok(declared.has(c.id),c.id);
+  assert.ok(SUITE_INTENT['live-session'].includes('v6841.gemini_start_freeze'));
+  assert.ok(SUITE_INTENT['live-session'].includes('v6841.gemini_tier_consent'));
   const m=releaseManifest('6.8.4.1')!;assert.deepEqual(new Set(m.releaseBlocking),new Set(PERMANENT_SUITES.map(s=>s.id)));for(const file of m.newRegressions)assert.ok(statSync(file).isFile());assert.ok(m.newRegressions.includes('tests/mounted-ui/hub-artifact-presentation.tsx'));
+  assert.ok(m.newRegressions.includes('tests/live-session/v6841-r3-gemini-start-freeze.ts'));
+  assert.ok(m.newRegressions.includes('tests/mounted-ui/v6841-r3-gemini-rail.tsx'));
   const baseline=JSON.parse(readFileSync('docs/qualification/v6.8.4.1/gate-0/baseline-verification.json','utf8'));assert.equal(baseline.commit,'c2669433193e2313464ae45b61180feda8bd6362');assert.equal(baseline.entriesVerified,1022);assert.equal(baseline.fingerprint,'63faff8264489b764f42b00e073e334250809d3fe4b7b119f26356e09121a1c6');
   const notes=readFileSync('docs/qualification/v6.8.4.1/gate-d/README.md','utf8');assert.match(notes,/explicitly unsupported/);assert.match(notes,/not provider-live acceptance/);assert.match(notes,/original live sequence is not claimed reproduced/);
 });
