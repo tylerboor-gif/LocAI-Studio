@@ -11,12 +11,13 @@ export function useTaiDock(active: boolean, reduced: boolean, ref: RefObject<HTM
     const dock = ref.current?.closest<HTMLElement>('.tai-dock');
     if (!active || !dock) return;
     const shell = dock.closest('.app-shell') ?? document.querySelector('.app-shell');
-    const chrome = Array.from(document.querySelectorAll<HTMLElement>('.sidebar, .srail-zone.pinned'));
+    const chrome = Array.from(document.querySelectorAll<HTMLElement>('.sidebar, .srail-zone .srail'));
     let animation: Animation | null = null, placed = false, ro: ResizeObserver | null = null;
     const place = () => {
       const first = dock.getBoundingClientRect();
       let left = 0, right = window.innerWidth;
       for (const el of chrome) {
+        if (el.classList.contains('srail') && !el.closest('.srail-zone.pinned')) continue;
         const r = el.getBoundingClientRect();
         if (r.width < 1 || r.height < 1 || getComputedStyle(el).visibility === 'hidden' || getComputedStyle(el).display === 'none') continue;
         if (r.left <= 1) left = Math.max(left, r.right);
@@ -26,10 +27,15 @@ export function useTaiDock(active: boolean, reduced: boolean, ref: RefObject<HTM
       // measured visual bounds too, rather than letting the ring touch chrome.
       const ring = dock.querySelector<HTMLElement>('.tai-hz-dock-ring');
       const visual = ring?.getBoundingClientRect();
-      const overLeft = visual ? Math.ceil(Math.max(0, first.left - visual.left) - 0.001) : 0;
-      const overRight = visual ? Math.ceil(Math.max(0, visual.right - first.right) - 0.001) : 0;
+      const orbWidth = ref.current!.clientWidth || first.width;
+      const scale = visual && orbWidth > 0 ? Math.max(1, visual.width / orbWidth) : 1.24;
+      const size = Math.max(48, Math.floor(Math.min(window.innerWidth <= 640 ? 132 : 164, Math.max(0, right - left - 32) / scale)));
+      dock.style.width = `${size}px`;
+      ref.current!.style.width = ref.current!.style.height = `${size}px`;
+      const overLeft = Math.ceil(size * (scale - 1) / 2);
+      const overRight = overLeft;
       if (ring) ro?.observe(ring);
-      const x = taiDockLeft(window.innerWidth, (dock.offsetWidth || first.width) + overLeft + overRight, left, right) + overLeft;
+      const x = taiDockLeft(window.innerWidth, size + overLeft + overRight, left, right) + overLeft;
       if (dock.style.left === `${x}px`) return;
       animation?.cancel();
       dock.style.right = 'auto'; dock.style.left = `${x}px`;

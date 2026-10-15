@@ -37,6 +37,7 @@
 .tai-contextual-settings :is(.tai-pill,.tai-seg,.locai-pill) { padding:5px 10px; }
 .tai-contextual-settings .tai-mode-label select { border-radius:10px;padding:6px 24px 6px 10px; }
 .tai-contextual-settings .tai-disclosure { margin:0; }
+.tai-dock-actions { flex-wrap:wrap;justify-content:center;max-width:100%; }
 .tai-conversation-pane :is(.tl-actions,.tai-composer-actions) { gap:6px;flex-wrap:wrap; }
 .tai-conversation-pane :is(.tl-actions,.tai-composer-actions) .btn { border-radius:999px;padding:6px 12px;min-height:32px;font-size:12px; }
 .tai-history { display:grid;gap:10px;min-width:0; }
