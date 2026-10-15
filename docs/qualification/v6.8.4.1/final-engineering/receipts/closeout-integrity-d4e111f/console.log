@@ -1,0 +1,18 @@
+
+══ suite bench-integrity — Bench integrity (3 files) ══
+
+━━ tests/bench-integrity/owner-plan-authority.ts ━━
+  PASS    tests/bench-integrity/owner-plan-authority.ts · compile 94 ms · run 132 ms
+
+━━ tests/bench-integrity/plan-intent.ts ━━
+  PASS    tests/bench-integrity/plan-intent.ts · compile 68 ms · run 138 ms
+
+━━ tests/bench-integrity/v684-engineering-handoff.ts ━━
+  PASS    tests/bench-integrity/v684-engineering-handoff.ts · compile 70 ms · run 94 ms
+
+Environment: nested Node ok · free disk 28098 MB · free memory 29533 MB
+
+EXECUTED 3 (PASS 3) · REUSED 0 · SKIPPED (not claimed) 0 · FAILED 0 · UNKNOWN 0 · NOT RUN 0 · wall 1 s
+
+Bench suites: all 3 files in 1 suites passed.
+Report: /tmp/locai-v6841-evidence/gate-f/closeout-integrity/targeted/summary.json
