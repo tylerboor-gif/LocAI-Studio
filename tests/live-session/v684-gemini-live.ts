@@ -10,6 +10,7 @@ import { createGeminiLiveAdapter, type GeminiLiveResumption } from '../../src/ut
 import { mintGeminiLiveToken, settleGeminiLiveToken } from '../../src/utils/tai/geminiLiveBroker';
 import { TaiSessionController, type TaiPaidConsent } from '../../src/utils/tai/sessionController';
 import type { MinimalSocket, RealtimeAudioIO } from '../../src/utils/tai/xaiRealtimeAdapter';
+import { createBrowserAudio } from '../../src/utils/tai/browserAudio';
 import type { TaiAssistantTurnV1 } from '../../src/utils/tai/sessionProtocol';
 import { PcmResampler } from '../../src/utils/tai/pcmResampler';
 import { economicSnapshot, flushBudgetWrites } from '../../src/utils/durableBudget';
@@ -133,6 +134,31 @@ await provesAsync({claim:['v684.d01','v684.d04','v684.d05','v684.d08'],id:'v684.
   }
   assert.equal(mints,3,'cross-profile resumption rejects before token minting');
   assert.throws(()=>geminiLiveSetup({voiceName:'invented-voice'}),/Unsupported/);assert.ok(!(geminiLiveSetup().generationConfig as any).speechConfig,'provider default omits voice override');
+});
+await provesAsync({claim:['v684.d04','v6841.provider_workflow'],id:'google.pending_capture_stop_and_second_explicit_start',evidence:'production-behavior',sourceRef:'Real Google adapter + controller; socket setup accepted, pending permission fixture; no provider traffic'},async()=>{
+  let waiting=false, release!: (value:'granted')=>void, attempts=0;
+  const make=()=>{const a=audioFixture();a.io.startCapture=async()=>{attempts++;if(attempts===1){waiting=true;return new Promise(r=>{release=r;});}return 'granted';};return createGeminiLiveAdapter({profile,hasCredential:()=>true,audio:a.io,readiness:async()=>({available:true}),mint:async()=>({value:'fixture',expiresAt:Date.now()+200000,newSessionExpiresAt:Date.now()+50000,setup:geminiLiveSetup()}),socket:url=>{const ws=new Socket(url);queueMicrotask(()=>ws.open());return ws;}});};
+  const c=new TaiSessionController({adapters:{'gemini-live-free':make}});controllers.push(c);
+  const d=c.adapterFor('gemini-live-free')!.disclosure;
+  const consent:TaiPaidConsent={profileId:profile.id,profileRevision:profile.revision,tier:'free',voiceId:null,audioEgressConsent:true,acknowledgedPrivacy:d.privacy,pricingAsOf:d.rateAsOf!,capMs:120000,tools:[],allowUnknownExposure:true,budgetUsd:.25,budgetMode:'advisory'};
+  const first=c.start('gemini-live-free',{consent});await until(()=>waiting);
+  assert.equal(c.getSnapshot().state,'requesting-permission');assert.equal(c.getSnapshot().captureActive,false);assert.ok(c.getSnapshot().connectedAt);assert.equal(c.getSnapshot().microphoneStartedAt,undefined);
+  let completed=false;void c.stop('permission cancelled').then(()=>{completed=true;});await until(()=>completed);await first;
+  assert.equal(c.audio.holder('microphone'),undefined);assert.equal(c.getSnapshot().state,'stopped');
+  await c.start('gemini-live-free',{consent});const active=c.getSnapshot();assert.equal(active.state,'listening');assert.equal(active.captureActive,true);assert.ok(active.microphoneStartedAt);
+  release('granted');await new Promise(r=>setTimeout(r,0));assert.equal(c.getSnapshot().epoch,active.epoch);assert.equal(c.getSnapshot().captureActive,true);
+  await c.stop();
+  const queued=c.start('gemini-live-free',{consent});await c.stop('cancel before queued start');await queued;assert.equal(attempts,2,'Stop also invalidates startup not yet entered');
+});
+await provesAsync({claim:'v6841.provider_workflow',id:'google.browser_late_allow_once_releases_only_its_attempt',evidence:'production-behavior',sourceRef:'Actual browserAudio pending getUserMedia cancellation with synthetic tracks; no physical microphone'},async()=>{
+  const saved=Object.getOwnPropertyDescriptor(globalThis,'navigator');let grant!:(stream:MediaStream)=>void,stops=0;
+  Object.defineProperty(globalThis,'navigator',{configurable:true,value:{mediaDevices:{getUserMedia:()=>new Promise<MediaStream>(r=>{grant=r;})}}});
+  const io=createBrowserAudio({inputSampleRateHz:16000});
+  try{
+    const start=io.startCapture(()=>{throw Error('Cancelled capture emitted PCM');});io.stopCapture();
+    assert.equal(await start,'unavailable','Stop does not wait for a permission answer');
+    grant({getTracks:()=>[{stop(){stops++;}}]} as unknown as MediaStream);await new Promise(r=>setTimeout(r,0));assert.ok(stops>=1,'late Allow this time tracks released without constructing AudioContext');
+  }finally{io.dispose();if(saved)Object.defineProperty(globalThis,'navigator',saved);else delete (globalThis as any).navigator;}
 });
 for(const c of controllers)await c.stop();
 globalThis.fetch=originalFetch;

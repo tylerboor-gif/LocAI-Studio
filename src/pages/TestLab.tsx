@@ -2,7 +2,7 @@ import { createPortal } from "react-dom";
 import { createTaiTranscriptRecorder } from "../utils/tai/transcriptStore";
 import { TaiSessionUsage } from "../components/TaiSessionUsage";
 import { TaiTranscriptHistory } from "../components/TaiTranscriptHistory";
-import { subscribeGeminiLiveProfiles, geminiLiveProfilesVersion } from "../utils/tai/geminiLiveProfiles";
+import { subscribeGeminiLiveProfiles, geminiLiveProfilesVersion, readGeminiLiveProfiles } from "../utils/tai/geminiLiveProfiles";
 import { TaiRetrievalApprovals } from "../components/TaiRetrievalApprovals";
 import {loadTaiBehavior,saveTaiBehavior} from '../utils/tai/behaviorPrefs';
 import {TaiBehaviorEditor} from '../components/tai/TaiBehaviorEditor';
@@ -138,8 +138,10 @@ export function TestLab({
     };
   }), [controller, transportState, profileVersion, session.recovery, session.sessionId, voiceIds]);
 
+  // Successful validation metadata is not a credential replacement.
+  const profileRevisions = useMemo(() => readGeminiLiveProfiles().map(p=>`${p.id}:${p.revision}`).join('|'), [profileVersion]);
   useEffect(() => { probeSeq.latest['gemini-live-free']=++probeSeq.n;probeSeq.latest['gemini-live-paid']=++probeSeq.n;
-    setTransportState(x=>({...x,'gemini-live-free':undefined,'gemini-live-paid':undefined})); },[profileVersion,probeSeq]);
+    setTransportState(x=>({...x,'gemini-live-free':undefined,'gemini-live-paid':undefined})); },[profileRevisions,probeSeq]);
   const startSession = async (mode: TaiSessionMode, consent?: import("../utils/tai/sessionController").TaiPaidConsent) => {
     setSessionBusy(true); setError("");
     try { await controller.start(mode, { voiceId: voiceIds[mode] ?? null, consent, behavior }); }
@@ -323,7 +325,7 @@ export function TestLab({
       ) : null}
       {/* One TaiCompanion instance at one stable tree position, mounted for as long as Test Lab is, so its single
           canvas survives experiment switches and can live docked. It now hosts the conversation surface. */}
-      {usageRailEl&&active&&taiMounted&&createPortal(<TaiSessionUsage session={session}/>,usageRailEl)}
+      {usageRailEl&&active&&taiMounted&&createPortal(<><p className="tai-fine" data-tai-usage-provenance>Retained session facts · {session.mode}{session.billing ? ` · ${session.billing.profileId} · ${session.billing.tier}` : ''}. Separate from the next selected transport.</p><TaiSessionUsage session={session}/></>,usageRailEl)}
       {taiMounted && (
         <TaiCompanion
           active={active}

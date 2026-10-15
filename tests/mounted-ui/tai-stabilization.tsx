@@ -4,7 +4,7 @@ import { act } from 'react';
 import TestRenderer from 'react-test-renderer';
 import type * as THREE from 'three';
 import { TaiScene } from '../../src/components/tai/taiScene';
-import { taiDockLeft } from '../../src/components/tai/useTaiDock';
+import { taiDockLeft, taiDockRegion } from '../../src/components/tai/useTaiDock';
 import { useTaiVoices } from '../../src/utils/tai/useVoiceDiscovery';
 import { TaiConversation } from '../../src/components/tai/TaiConversation';
 import { newTaiSession } from '../../src/utils/tai/sessionProtocol';
@@ -37,6 +37,14 @@ proves({ claim: ['plan.35.18','v6841.mini_geometry'], id:'tai.measured_workspace
   assert.equal(taiDockLeft(1440,164,312),328,'pin width is measured, never fixed');
   assert.equal(taiDockLeft(640,164,224,600),240);
   assert.equal(taiDockLeft(390,164,224),210,'narrow destination remains within viewport');
+});
+
+proves({claim:'v6841.mini_geometry',id:'tai.pane_regions_include_visual_footprint',evidence:'production-behavior',sourceRef:'Actual pane-region selector, viewport and glow-sized footprint'},()=>{
+  const panes=[{left:0,top:0,right:224,bottom:900},{left:900,top:350,right:1400,bottom:900}];
+  const footprint={width:204,height:244}, p=taiDockRegion(1440,900,footprint,panes)!;
+  assert.ok(p);assert.ok(p.left>=240);assert.ok(p.left+footprint.width<=900-16);
+  assert.equal(taiDockRegion(390,300,footprint,[{left:0,top:0,right:390,bottom:300}]),null,'full-cover pane has no invented safe destination');
+  const unoccupied=taiDockRegion(390,700,{width:164,height:200},[]);assert.deepEqual(unoccupied,{left:16,top:484});
 });
 
 await provesAsync({claim:['v684.b02','v684.b07','v6841.voice_discovery'],id:'tai.voice_discovery_error_retry_empty_native_identity',evidence:'production-mount',sourceRef:'Actual useTaiVoices hook → TaiConversation VoicePill'},async()=>{

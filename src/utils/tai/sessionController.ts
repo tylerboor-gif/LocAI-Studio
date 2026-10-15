@@ -1,3 +1,4 @@
+import { abortable } from './abortable';
 /**
  * v6.8.3 P0 — TAI SESSION CONTROLLER.
  *
@@ -74,6 +75,7 @@ export class TaiSessionController {
   private readonly newId: (prefix: string) => string;
   private readonly timers: TaiTimers;
   private epochSeq = 0;
+  private stopRevision = 0;
   /** Serializes start/stop so a rapid Apple↔Grok switch can never overlap two live adapters. */
   private queue: Promise<unknown> = Promise.resolve();
 
@@ -113,7 +115,7 @@ export class TaiSessionController {
         const accepted = this.dispatch(event);
         if (accepted && this.session.state==='error' && ['qwen-local','qwen-text','apple-local','gemini-live-free','gemini-live-paid'].includes(mode)) void this.stop('Adapter connection ended');
         if (event.type === 'playback.ended' || event.type === 'response.cancelled') { this.audio.release(this.playback); this.playback = null; }
-        if (event.type === 'session.connected' && accepted) this.startMeter(epoch);
+        if (event.type === 'session.connected' && accepted) this.startMeter(epoch, event.at);
         if (event.type === 'mic.stopped' && event.reason !== 'switch') { this.audio.release(this.mic); this.mic = null; }
         /* Natural barge-in: the owner started speaking while TAI is audible. One place decides it. */
         if (event.type === 'user.speech-started' && this.adapter?.capabilities.bargeIn === 'natural' && this.session.activeResponseId)
@@ -124,7 +126,9 @@ export class TaiSessionController {
 
   /** Start (or switch to) a mode. Paid modes require explicit consent matching the disclosed rate. */
   start(mode: TaiSessionMode, opts: { voiceId?: string | null; consent?: TaiPaidConsent; behavior?: import('./behaviorPrefs').TaiBehaviorPrefs } = {}): Promise<TaiSessionV1> {
+    const requestedRevision = this.stopRevision;
     const run = async () => {
+      if (requestedRevision !== this.stopRevision) return this.session;
       const factory = this.opts.adapters[mode];
       if (mode !== 'text' && !factory) throw new Error(`No ${mode} adapter is installed`);
       const adapter = factory?.() ?? null;
@@ -150,6 +154,7 @@ export class TaiSessionController {
         if (!gemini && d.egress !== 'none' && !paid) throw new Error('External session cost is Unknown; no connection is authorized.');
       }
       await this.stopNow('switch');
+      if (requestedRevision !== this.stopRevision) { adapter?.dispose(); return this.session; }
       const epoch = ++this.epochSeq;
       this.session = newTaiSession({ sessionId: this.newId('tai'), mode, at: this.now(), epoch, voice: { adapter: mode, id: opts.voiceId ?? null, label: null } });
       this.session.behaviorHash = opts.behavior?.hash;
@@ -161,17 +166,20 @@ export class TaiSessionController {
       this.abort = new AbortController();
       this.dispatch({ type: 'session.requested', epoch, mode, at: this.now(), egress: adapter.disclosure.egress });
       if (this.consent) this.dispatch({ type: 'spend.updated', epoch, at: this.now(), spend: this.spendBasis(0) });
+      const signal = this.abort.signal;
       try {
         if (adapter.capabilities.capture) this.mic = this.audio.acquire('microphone', mode, epoch);
-        await adapter.connect({ sink: this.sinkFor(epoch, mode), voiceId: opts.voiceId ?? null, behavior: opts.behavior, signal: this.abort.signal,
+        await abortable(adapter.connect({ sink: this.sinkFor(epoch, mode), voiceId: opts.voiceId ?? null, behavior: opts.behavior, signal,
           sessionId: this.session.sessionId, consent: this.consent ?? undefined,
-          getConversation: () => epoch === this.session.epoch ? this.session.turns : [] });
+          getConversation: () => epoch === this.session.epoch ? this.session.turns : [] }), signal);
         if (epoch !== this.session.epoch || this.abort?.signal.aborted) return this.session; // superseded/cancelled while connecting
-        if (adapter.capabilities.capture) await adapter.startCapture();
+        if (adapter.capabilities.capture) await abortable(adapter.startCapture(), signal);
       } catch (err) {
-        if (epoch === this.session.epoch) {
+        if (epoch === this.session.epoch && !signal.aborted) {
           this.dispatch({ type: 'error', epoch, at: this.now(), reason: (err as Error)?.message ?? String(err), retryable: (err as { retryable?: boolean })?.retryable ?? true, hint: 'Typed conversation still works. Nothing falls back to a paid service.' });
           await this.teardown('connect failed');
+        } else if (epoch === this.session.epoch && this.adapter === adapter) {
+          await this.teardown('startup cancelled');
         }
       }
       return this.session;
@@ -205,6 +213,7 @@ export class TaiSessionController {
   /** Stop the conversation: capture, playback, transport, meter. Always safe. */
   stop(reason = 'stopped by owner'): Promise<void> {
     // Abort setup/generation now; serialized cleanup must not wait out a model load.
+    this.stopRevision++;
     this.abort?.abort();
     const run = () => this.stopNow(reason);
     const task = this.queue.then(run, run);
@@ -252,9 +261,9 @@ export class TaiSessionController {
     };
   }
 
-  private startMeter(epoch: number) {
+  private startMeter(epoch: number, connectedAt: number) {
     if (this.connectedAt != null) return; // duplicate connected facts cannot restart billing
-    this.connectedAt = this.now();
+    this.connectedAt = connectedAt;
     if (!this.adapter?.disclosure.ratePerMinuteUsd && this.adapter?.disclosure.egress !== 'google-live') { this.dispatch({ type: 'spend.updated', epoch, at: this.now(), spend: this.spendBasis(0) }); return; }
     this.meter = this.timers.setInterval(() => this.tickMeter(epoch), this.opts.meterMs ?? 1000);
   }

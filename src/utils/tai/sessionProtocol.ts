@@ -161,6 +161,9 @@ export interface TaiSessionV1 {
   state: TaiSessionState;
   /** Current adapter facts; permission and response intent are not capture/playback. */
   captureActive?: boolean;
+  /** Transport exposure and actual capture are independent receipts. */
+  connectedAt?: number;
+  microphoneStartedAt?: number;
   playbackResponseId?: string | null;
   /** Local preference provenance only; raw owner text is never in session/telemetry. */
   behaviorHash?: string;
@@ -268,16 +271,16 @@ export function reduceTaiSession(s: TaiSessionV1, e: TaiSessionEvent): TaiSessio
         ...s,
         privacy: { ...s.privacy, microphone: e.microphone },
         ...(e.microphone !== 'granted' ? {captureActive:false} : {}),
-        state: e.microphone === 'granted' ? (s.state === 'requesting-permission' ? 'connecting' : s.state) : e.microphone === 'denied' || e.microphone === 'unavailable' || e.microphone === 'revoked' ? 'error' : s.state,
+        state: e.microphone === 'requested' && s.mode.startsWith('gemini-live-') ? 'requesting-permission' : e.microphone === 'granted' ? (s.state === 'requesting-permission' ? 'connecting' : s.state) : e.microphone === 'denied' || e.microphone === 'unavailable' || e.microphone === 'revoked' ? 'error' : s.state,
         ...(e.microphone === 'granted' ? {} : e.microphone === 'requested' ? {} : { error: { reason: `Microphone ${e.microphone}`, retryable: e.microphone !== 'unavailable', at: e.at, hint: 'Typed conversation still works without a microphone.' } }),
       };
     case 'session.connected':
-      return { ...s, state: 'listening', inputFormat: e.inputFormat ?? s.inputFormat, outputFormat: e.outputFormat ?? s.outputFormat, model: e.model ?? s.model, error: undefined };
+      return { ...s, connectedAt: s.connectedAt ?? e.at, state: s.mode.startsWith('gemini-live-') && !s.captureActive ? 'connecting' : 'listening', inputFormat: e.inputFormat ?? s.inputFormat, outputFormat: e.outputFormat ?? s.outputFormat, model: e.model ?? s.model, error: undefined };
     case 'voice.resolved':
       if(e.requestedId!==s.voice.id)return s;
       return {...s,voice:{...s.voice,resolvedId:e.resolvedId,label:e.label}};
     case 'mic.started':
-      return { ...s, captureActive: true, state: s.state === 'speaking' || s.state === 'responding' ? s.state : 'listening' };
+      return { ...s, captureActive: true, microphoneStartedAt: s.microphoneStartedAt ?? e.at, state: s.state === 'speaking' || s.state === 'responding' ? s.state : 'listening' };
     case 'mic.stopped':
       return { ...s, captureActive: false, state: e.reason === 'device-lost' || e.reason === 'permission-revoked' || e.reason === 'error' ? 'error' : s.state === 'listening' || s.state === 'transcribing' ? 'idle' : s.state,
         ...(e.reason === 'permission-revoked' ? { privacy: { ...s.privacy, microphone: 'revoked' } } : {}),

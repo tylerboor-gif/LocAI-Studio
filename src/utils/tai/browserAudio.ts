@@ -1,3 +1,4 @@
+import { abortable } from './abortable';
 /**
  * v6.8.3 Gate B — browser audio for the Grok voice adapter (owner-live only; not exercised by $0 tests).
  *
@@ -19,6 +20,7 @@ registerProcessor('locai-pcm16', LocaiPcm16);`;
 export function createBrowserAudio(options: { inputSampleRateHz?: number; outputSampleRateHz?: number; precisePlayback?:boolean } = {}): RealtimeAudioIO {
   const inputRate = options.inputSampleRateHz ?? XAI_SAMPLE_RATE, outputRate = options.outputSampleRateHz ?? XAI_SAMPLE_RATE;
   let captureEpoch = 0;
+  let cancelCapture: (() => void) | null = null;
   let micStream: MediaStream | null = null, captureCtx: AudioContext | null = null, node: AudioWorkletNode | null = null;
   let playCtx: AudioContext | null = null;
   const tracks = new Map<string, { sources: AudioBufferSourceNode[]; intervals:Array<{start:number;end:number}>; firstStart: number | null; endAt: number; complete: boolean; startedReported: boolean }>();
@@ -43,35 +45,67 @@ export function createBrowserAudio(options: { inputSampleRateHz?: number; output
   };
 
   return {
-    async startCapture(onChunk) {
-      const epoch = ++captureEpoch;
-      if (!navigator.mediaDevices?.getUserMedia) return 'unavailable';
-      try { micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } }); }
-      catch (e) { return (e as DOMException)?.name === 'NotAllowedError' ? 'denied' : 'unavailable'; }
-      if (epoch !== captureEpoch) { micStream.getTracks().forEach(t => t.stop()); micStream = null; return 'unavailable'; }
-      captureCtx = new AudioContext({ sampleRate: inputRate });
-      const resampler = new PcmResampler(captureCtx.sampleRate,inputRate);
-      const url = URL.createObjectURL(new Blob([WORKLET], { type: 'application/javascript' }));
-      await captureCtx.audioWorklet.addModule(url);
-      URL.revokeObjectURL(url);
-      if (epoch !== captureEpoch || !captureCtx || !micStream) return 'unavailable';
-      node = new AudioWorkletNode(captureCtx, 'locai-pcm16');
-      let pending: Int16Array[] = [], count = 0;
-      node.port.onmessage = (m) => {
-        if (epoch !== captureEpoch) return;
-        const chunk = resampler.push(new Int16Array(m.data as ArrayBuffer));
-        pending.push(chunk); count += chunk.length;
-        if (count >= inputRate / 10) { const out = new Int16Array(count); let o = 0; for (const p of pending) { out.set(p, o); o += p.length; } pending = []; count = 0; onChunk(out); }
+    async startCapture(onChunk, options) {
+      this.stopCapture();
+      const epoch = ++captureEpoch, attempt = new AbortController();
+      let stream: MediaStream | null = null, context: AudioContext | null = null, worklet: AudioWorkletNode | null = null;
+      const cleanup = () => {
+        stream?.getTracks().forEach(t => t.stop());
+        worklet?.disconnect();
+        if (context && context.state !== 'closed') void context.close().catch(() => undefined);
+        if (epoch === captureEpoch) { micStream = null; captureCtx = null; node = null; }
       };
-      const silent = captureCtx.createGain(); silent.gain.value = 0;   // keeps the graph pulling without echoing the mic
-      captureCtx.createMediaStreamSource(micStream).connect(node).connect(silent).connect(captureCtx.destination);
-      return 'granted';
+      const cancel = () => { attempt.abort(); cleanup(); };
+      cancelCapture = cancel;
+      const signal = options?.signal;
+      signal?.addEventListener('abort', cancel, { once: true });
+      // Allow-this-time remains native. An unanswered prompt cannot hold session ownership forever.
+      const deadline = globalThis.setTimeout(cancel, 60_000);
+      let url: string | null = null;
+      try {
+        if (signal?.aborted || !navigator.mediaDevices?.getUserMedia) return 'unavailable';
+        const permission = navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } }).then(granted => {
+          stream = granted;
+          if (attempt.signal.aborted || epoch !== captureEpoch) { cleanup(); throw new DOMException('Capture cancelled', 'AbortError'); }
+          return granted;
+        });
+        await abortable(permission, attempt.signal);
+        options?.onPermission?.();
+        context = new AudioContext({ sampleRate: inputRate });
+        const resampler = new PcmResampler(context.sampleRate, inputRate);
+        url = URL.createObjectURL(new Blob([WORKLET], { type: 'application/javascript' }));
+        await abortable(context.audioWorklet.addModule(url), attempt.signal);
+        if (attempt.signal.aborted || epoch !== captureEpoch) return 'unavailable';
+        worklet = new AudioWorkletNode(context, 'locai-pcm16');
+        let pending: Int16Array[] = [], count = 0;
+        worklet.port.onmessage = m => {
+          if (attempt.signal.aborted || epoch !== captureEpoch) return;
+          const chunk = resampler.push(new Int16Array(m.data as ArrayBuffer));
+          pending.push(chunk); count += chunk.length;
+          if (count >= inputRate / 10) { const out = new Int16Array(count); let offset = 0; for (const part of pending) { out.set(part, offset); offset += part.length; } pending = []; count = 0; onChunk(out); }
+        };
+        const silent = context.createGain(); silent.gain.value = 0;
+        context.createMediaStreamSource(stream!).connect(worklet).connect(silent).connect(context.destination);
+        micStream = stream; captureCtx = context; node = worklet;
+        return 'granted';
+      } catch (error) {
+        cleanup();
+        return (error as DOMException)?.name === 'NotAllowedError' ? 'denied' : 'unavailable';
+      } finally {
+        globalThis.clearTimeout(deadline);
+        if (url) URL.revokeObjectURL(url);
+        // Keep cancellation wired while capture is active, remove it on stop.
+        if (!node || epoch !== captureEpoch) { cleanup(); signal?.removeEventListener('abort', cancel); }
+        else cancelCapture = () => { signal?.removeEventListener('abort', cancel); cancel(); };
+      }
     },
     stopCapture() {
+      cancelCapture?.(); cancelCapture = null;
       captureEpoch++;
-      micStream?.getTracks().forEach((t) => t.stop()); micStream = null;
+      micStream?.getTracks().forEach(t => t.stop()); micStream = null;
       node?.disconnect(); node = null;
-      void captureCtx?.close(); captureCtx = null;
+      if (captureCtx && captureCtx.state !== 'closed') void captureCtx.close().catch(() => undefined);
+      captureCtx = null;
     },
     enqueue(id, pcm) {
       playCtx ??= new AudioContext({ sampleRate: outputRate });

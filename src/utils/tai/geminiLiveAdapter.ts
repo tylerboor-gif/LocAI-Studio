@@ -148,7 +148,7 @@ export function createGeminiLiveAdapter(opts:{profile:GeminiLiveProfile;hasCrede
     async startCapture(){
       const c=ctx;if(!c||!setupAccepted||closing||c.signal.aborted)throw new Error('Google Live is not connected');
       emit({type:'permission.result',at:now(),microphone:'requested'});
-      const result=await opts.audio.startCapture(pcm=>{if(c!==ctx||closing||c.signal.aborted||!setupAccepted||ws?.readyState!==1)return;send({realtimeInput:{audio:{data:googlePcmEncode(pcm),mimeType:'audio/pcm;rate=16000'}}});});
+      const result=await opts.audio.startCapture(pcm=>{if(c!==ctx||closing||c.signal.aborted||!setupAccepted||ws?.readyState!==1)return;send({realtimeInput:{audio:{data:googlePcmEncode(pcm),mimeType:'audio/pcm;rate=16000'}}});},{signal:c.signal,onPermission:()=>{if(c===ctx&&!closing&&!c.signal.aborted)emit({type:'permission.result',at:now(),microphone:'granted'});}});
       if(closing||c.signal.aborted){opts.audio.stopCapture();return;}
       emit({type:'permission.result',at:now(),microphone:result});if(result==='granted'){capture=true;emit({type:'mic.started',at:now()});}else fail(`Microphone ${result}; Google connection stopped.`);
     },

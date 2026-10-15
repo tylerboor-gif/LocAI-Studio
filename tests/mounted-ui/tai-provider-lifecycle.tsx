@@ -22,7 +22,7 @@ await provesAsync({claim:['v684.d02','v684.d03','v684.d04','v684.d05','v684.d08'
   const render=()=> <TaiConversation session={session} transports={transports} preferredMode={loadTaiTransportPreference()} onSelectMode={saveTaiTransportPreference} voices={{'gemini-live-free':[{id:'Kore',label:'Kore'}],'gemini-live-paid':[{id:'Puck',label:'Puck'}]}} voiceIds={loadVoicePrefs()} onVoice={()=>{}} onLoadVoices={()=>{}} onProbe={()=>{probes++;}} onStart={(...a)=>starts.push(a)} onStop={()=>{}} onInterrupt={()=>{}} composer={null} usagePanel={<p>Retained previous-session receipt</p>}/>;
   const get=(p:string,v:any=true)=>r.root.findAll(n=>typeof n.type==='string'&&n.props[p]===v)[0];
   const select=()=>r.root.findByProps({'data-tai-mode-selector':true});
-  const choose=async(mode:TaiSessionMode)=>act(async()=>select().props.onChange({target:{value:mode}}));
+  const choose=async(mode:TaiSessionMode)=>act(async()=>{select().props.onChange({target:{value:mode}});r.update(render());});
   const start=()=>r.root.findByProps({'data-tai-session':'start'});
   const consent=async()=>act(async()=>get('data-google-live-consent').props.onChange({target:{checked:true}}));
   const advisory=async()=>act(async()=>get('data-google-choose-advisory').props.onClick());
@@ -30,11 +30,13 @@ await provesAsync({claim:['v684.d02','v684.d03','v684.d04','v684.d05','v684.d08'
     await act(async()=>{r=TestRenderer.create(render());});assert.equal(select().props.value,'qwen-local');
     for(const mode of ['gemini-live-free','gemini-live-paid','xai-realtime','gemini-live-free'] as const){
       await choose(mode);const d=r.root.findByProps({'data-tai-disclosure':mode});const copy=text(d);
+      if(mode==='gemini-live-paid')assert.doesNotMatch(copy,/including this Free profile|used to improve/);
       if(mode.startsWith('gemini')){assert.doesNotMatch(copy,/xAI|Grok|\/min/);assert.ok(!get('data-tai-consent'));assert.equal(start().props.disabled,true);await advisory();assert.equal(get('data-google-live-consent').props.checked,false);await consent();assert.equal(start().props.disabled,false);
         await act(async()=>start().props.onClick());assert.equal(starts.at(-1)[0],mode);const approval=starts.at(-1)[1];assert.equal(approval.profileId,mode==='gemini-live-free'?'gemini-live-free':'gemini-existing-paid');assert.equal(approval.voiceId,mode==='gemini-live-free'?'Kore':'Puck');assert.equal(approval.budgetMode,'advisory');assert.equal(approval.audioEgressConsent,true);assert.equal(start().props.disabled,true,'Start consumes approval');
       }else{assert.match(copy,/xAI|Grok/);assert.ok(!get('data-google-live-consent'));}
     }
-    session={...newTaiSession({sessionId:'free-active',mode:'gemini-live-free',at:2}),state:'listening'};await act(async()=>r.update(render()));assert.equal(r.root.findAllByProps({'data-tai-mode-selector':true}).length,0);assert.match(text(r.root),/Active session voice/);
+    session={...newTaiSession({sessionId:'free-active',mode:'gemini-live-free',at:2}),state:'listening'};await act(async()=>r.update(render()));assert.equal(r.root.findAllByProps({'data-tai-mode-selector':true}).length,0);assert.match(text(r.root),/Active session voice/);assert.match(text(r.root),/Active transport:.*gemini-live-free/);
+    saveTaiTransportPreference('gemini-live-paid');await act(async()=>r.update(render()));assert.match(text(r.root),/Active transport:.*gemini-live-free/,'next selection cannot relabel a live Free connection');saveTaiTransportPreference('gemini-live-free');
     session={...session,state:'stopped'};await act(async()=>r.update(render()));assert.equal(select().props.value,'gemini-live-free');assert.equal(start().props.disabled,true);await consent();assert.equal(start().props.disabled,false,'a second same-profile Free run needs fresh exact approval, no provider/settings backtracking');await act(async()=>start().props.onClick());assert.equal(starts.at(-1)[0],'gemini-live-free');
     await choose('gemini-live-paid');assert.equal(get('data-google-live-consent').props.checked,false);assert.ok(get('data-google-choose-advisory'),'provider switch restores Hard Stop; never silently switches financial posture');
     await choose('qwen-local');assert.equal(get('data-google-usage'),undefined,'prior Google diagnostics never masquerade as current local settings');assert.match(text(r.root),/Previous session usage/);

@@ -1,59 +1,78 @@
 import { useLayoutEffect, type RefObject } from 'react';
-import { horizon } from './horizon/horizonBus';
+import { horizon, GEOMETRY, subscribeHorizon } from './horizon/horizonBus';
 
 /** Test Lab-local destination; only measured occupied chrome contributes. */
 export function taiDockLeft(viewport: number, dockWidth: number, occupiedLeft: number, occupiedRight = viewport, margin = 16): number {
   return Math.max(margin, Math.min(occupiedLeft + margin, occupiedRight - dockWidth - margin, viewport - dockWidth - margin));
 }
+type Rect = { left: number; top: number; right: number; bottom: number };
+/** Whole visual footprint, including glow. Bottom/left first preserves the accepted dock's direction. */
+export function taiDockRegion(width: number, height: number, size: { width: number; height: number }, occupied: Rect[], margin = 16): { left: number; top: number } | null {
+  const maxX = width - size.width - margin, maxY = height - size.height - margin;
+  if (maxX < margin || maxY < margin) return null;
+  const xs = [margin, maxX], ys = [maxY, margin];
+  for (const r of occupied) { xs.push(r.right + margin, r.left - size.width - margin); ys.push(r.top - size.height - margin, r.bottom + margin); }
+  for (const top of [...new Set(ys)].sort((a,b)=>b-a)) for (const left of [...new Set(xs)].sort((a,b)=>a-b)) {
+    if (left < margin || left > maxX || top < margin || top > maxY) continue;
+    if (occupied.every(r => left + size.width + margin <= r.left || left >= r.right + margin || top + size.height + margin <= r.top || top >= r.bottom + margin)) return { left, top };
+  }
+  return null;
+}
+const PANES = '.sidebar, .srail-zone .srail, .preview-zone, .hub-worker-inspector, .hub-stage, .taui-rail-context, [role="dialog"], .locai-popover';
 
 export function useTaiDock(active: boolean, reduced: boolean, ref: RefObject<HTMLDivElement | null>): void {
   useLayoutEffect(() => {
-    const dock = ref.current?.closest<HTMLElement>('.tai-dock');
-    if (!active || !dock) return;
-    const shell = dock.closest('.app-shell') ?? document.querySelector('.app-shell');
-    const chrome = Array.from(document.querySelectorAll<HTMLElement>('.sidebar, .srail-zone .srail'));
-    let animation: Animation | null = null, placed = false, ro: ResizeObserver | null = null;
+    const orb = ref.current, dock = orb?.closest<HTMLElement>('.tai-dock');
+    if (!active || !dock || !orb) return;
+    let animation: Animation | null = null, placed = false, scheduled: number | null = null;
+    const observed = new Set<HTMLElement>();
+    const queue = () => { if (scheduled == null) scheduled = requestAnimationFrame(() => { scheduled = null; place(); }); };
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(queue);
     const place = () => {
+      const panes = Array.from(document.querySelectorAll<HTMLElement>(PANES)).filter(el => !dock.contains(el) && !el.contains(dock));
+      for (const el of observed) if (!panes.includes(el)) { ro?.unobserve(el); observed.delete(el); }
+      const occupied = panes.flatMap(el => {
+        if (!observed.has(el)) { ro?.observe(el); observed.add(el); }
+        const r = el.getBoundingClientRect(), style = getComputedStyle(el);
+        return r.width > 0 && r.height > 0 && style.visibility !== 'hidden' && style.display !== 'none' ? [r] : [];
+      });
       const first = dock.getBoundingClientRect();
-      let left = 0, right = window.innerWidth;
-      for (const el of chrome) {
-        if (el.classList.contains('srail') && !el.closest('.srail-zone.pinned')) continue;
-        const r = el.getBoundingClientRect();
-        if (r.width < 1 || r.height < 1 || getComputedStyle(el).visibility === 'hidden' || getComputedStyle(el).display === 'none') continue;
-        if (r.left <= 1) left = Math.max(left, r.right);
-        else if (r.right >= window.innerWidth - 1) right = Math.min(right, r.left);
+      // Match dockRing.ts (2.4 × compact shell radius × horizon scale), independent of FLIP transforms.
+      const scale = Math.max(1, 2.4 * 0.42 * GEOMETRY.horizonToShell * horizon.state.settings.size), preferred = window.innerWidth <= 640 ? 132 : 164;
+      let region: ReturnType<typeof taiDockRegion> = null, size = preferred;
+      const actions = dock.querySelector<HTMLElement>('.tai-dock-actions');
+      const oldWidth = dock.style.width, oldOrbWidth = orb.style.width, oldOrbHeight = orb.style.height;
+      for (const candidate of [preferred, 96, 64, 48]) {
+        size = candidate;
+        dock.style.width = `${size}px`; orb.style.width = orb.style.height = `${size}px`;
+        const actionsHeight = (actions?.offsetHeight ?? 28) + 8;
+        region = taiDockRegion(window.innerWidth, window.innerHeight, { width: Math.max(size * scale, actions?.offsetWidth ?? 0), height: size * scale + actionsHeight }, occupied);
+        if (region) break;
       }
-      // The luminous sprite extends beyond the neural hit area. Reserve its
-      // measured visual bounds too, rather than letting the ring touch chrome.
-      const ring = dock.querySelector<HTMLElement>('.tai-hz-dock-ring');
-      const visual = ring?.getBoundingClientRect();
-      const orbWidth = ref.current!.clientWidth || first.width;
-      const scale = visual && orbWidth > 0 ? Math.max(1, visual.width / orbWidth) : 1.24;
-      const size = Math.max(48, Math.floor(Math.min(window.innerWidth <= 640 ? 132 : 164, Math.max(0, right - left - 32) / scale)));
-      dock.style.width = `${size}px`;
-      ref.current!.style.width = ref.current!.style.height = `${size}px`;
-      const overLeft = Math.ceil(size * (scale - 1) / 2);
-      const overRight = overLeft;
-      if (ring) ro?.observe(ring);
-      const x = taiDockLeft(window.innerWidth, size + overLeft + overRight, left, right) + overLeft;
-      if (dock.style.left === `${x}px`) return;
+      dock.dataset.taiDockPlacement = region ? 'clear' : 'no-safe-region';
+      // A viewport-covering modal has no valid region. Keep the last placement rather than inventing a new overlay.
+      if (!region) { dock.style.width = oldWidth; orb.style.width = oldOrbWidth; orb.style.height = oldOrbHeight; return; }
+      const overhang = size * (scale - 1) / 2;
       animation?.cancel();
-      dock.style.right = 'auto'; dock.style.left = `${x}px`;
+      dock.style.width = `${size}px`; orb.style.width = orb.style.height = `${size}px`;
+      const left = `${region.left + overhang}px`, top = `${region.top + overhang}px`;
+      if (dock.style.left === left && dock.style.top === top) return;
+      dock.style.right = dock.style.bottom = 'auto'; dock.style.left = left; dock.style.top = top;
       const last = dock.getBoundingClientRect();
-      if (placed && !reduced && dock.animate && first.left !== last.left) {
-        animation = dock.animate([{ transform: `translateX(${first.left - last.left}px)` }, { transform: 'none' }], { duration: 280, easing: 'ease-out' });
+      if (placed && !reduced && dock.animate && (first.left !== last.left || first.top !== last.top)) {
+        animation = dock.animate([{ transform: `translate(${first.left-last.left}px, ${first.top-last.top}px)` }, { transform: 'none' }], { duration: 280, easing: 'ease-out' });
         horizon.trackTransition(animation);
       }
       placed = true;
     };
     place();
-    ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(place);
-    for (const el of [...chrome, dock]) ro?.observe(el);
-    const mo = typeof MutationObserver === 'undefined' ? null : new MutationObserver(place);
-    if (shell) mo?.observe(shell, { attributes: true, subtree: true, attributeFilter: ['class', 'data-rail', 'data-space'] });
-    const children = typeof MutationObserver === 'undefined' ? null : new MutationObserver(place);
-    children?.observe(dock, { childList: true, subtree: true });
-    window.addEventListener('resize', place);
-    return () => { ro?.disconnect(); mo?.disconnect(); children?.disconnect(); window.removeEventListener('resize', place); animation?.cancel(); };
+    let ringSize = horizon.state.settings.size;
+    const unsubscribe = subscribeHorizon(() => { if (ringSize !== horizon.state.settings.size) { ringSize = horizon.state.settings.size; queue(); } });
+    const mo = typeof MutationObserver === 'undefined' ? null : new MutationObserver(records => {
+      if (records.some(r => !dock.contains(r.target) && (r.type === 'attributes' ? r.target instanceof Element && r.target.matches(PANES) : [...r.addedNodes, ...r.removedNodes].some(n => n instanceof Element && (n.matches(PANES) || n.querySelector(PANES)))))) queue();
+    });
+    mo?.observe(document.body, { attributes: true, childList: true, subtree: true, attributeFilter: ['class', 'hidden', 'open', 'style'] });
+    window.addEventListener('resize', queue);
+    return () => { unsubscribe(); ro?.disconnect(); mo?.disconnect(); window.removeEventListener('resize', queue); if (scheduled != null) cancelAnimationFrame(scheduled); animation?.cancel(); };
   }, [active, reduced, ref]);
 }

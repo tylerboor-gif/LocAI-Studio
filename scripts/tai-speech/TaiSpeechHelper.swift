@@ -37,12 +37,27 @@ func nowMs() -> Double { Date().timeIntervalSince1970 * 1000 }
 func words(_ s: String) -> [String] {
     s.lowercased().components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty }
 }
-/// A transcript is treated as TAI's own voice when most of its words occur in what TAI is saying.
+/// Ordered phrase evidence, not a bag of common words. Bounded to the current utterance.
+/// This is echo rejection, not acoustic echo cancellation; native acceptance is still required.
+func isStopCommand(_ text: String) -> Bool {
+    let w = words(text)
+    return w == ["stop"] || w == ["stop", "please"] || w == ["please", "stop"]
+}
 func looksLikeEcho(_ heard: String, spoken: String) -> Bool {
-    let h = words(heard), s = Set(words(spoken))
-    guard !h.isEmpty, !s.isEmpty else { return false }
-    let overlap = Double(h.filter { s.contains($0) }.count) / Double(h.count)
-    return overlap >= 0.6
+    let h = Array(words(heard).suffix(128)), s = Array(words(spoken).suffix(1024))
+    guard !h.isEmpty, h.count <= s.count else { return false }
+    // A short exact sequence, or a longer sequence with at most one recognizer substitution.
+    // Shared words in a different order are not evidence of echo.
+    let allowance = h.count >= 5 ? 1 : 0
+    for start in 0...(s.count - h.count) {
+        var mismatches = 0
+        for i in h.indices {
+            if h[i] != s[start + i] { mismatches += 1 }
+            if mismatches > allowance { break }
+        }
+        if mismatches <= allowance { return true }
+    }
+    return false
 }
 
 // ── speech synthesis ──────────────────────────────────────────────────────────────────────────────
@@ -137,13 +152,16 @@ final class Listener: @unchecked Sendable {
     var lastResultAt: Double = 0
     var turnTimer: DispatchWorkItem?
     var turnHeard = false
+    var turnDuringPlayback = false
+    var turnBargeConfirmed = false
+    var turnPlaybackText = ""
     // barge-in
     var noiseFloor: Float = 0.005
     var loudSince: Double?
     var bargeEnabled = true
     weak var speaker: Speaker?
 
-    func newTurn() { turnSeq += 1; turnId = "apple-u\(turnSeq)"; finalized = ""; volatile = ""; turnHeard = false }
+    func newTurn() { turnSeq += 1; turnId = "apple-u\(turnSeq)"; finalized = ""; volatile = ""; turnHeard = false; turnDuringPlayback = false; turnBargeConfirmed = false; turnPlaybackText = "" }
 
     func start(localeId: String, maxSeconds: Int) async {
         guard !running else { emit("error", ["code": "already-capturing", "message": "Microphone already captured by this helper"]); return }
@@ -231,11 +249,13 @@ final class Listener: @unchecked Sendable {
     /// Owner voice while TAI speaks: ≥ 200 ms sustained energy AND a transcript that is not TAI's own words.
     func maybeBargeIn(text: String) {
         guard bargeEnabled, let sp = speaker, sp.speaking, let since = loudSince, nowMs() - since >= 200 else { return }
-        let keyword = words(text).contains("stop")
+        let keyword = isStopCommand(text)
         if !keyword && (words(text).count < 2 || looksLikeEcho(text, spoken: sp.text)) { return }
         let detectedAt = nowMs()
+        turnBargeConfirmed = true
+        let interruptedUtterance = sp.utteranceId ?? ""
         sp.stop(cause: keyword ? "keyword" : "speech")
-        emit("bargeIn", ["cause": keyword ? "keyword" : "speech", "detectedAt": Int(detectedAt), "utteranceId": sp.utteranceId ?? ""])
+        emit("bargeIn", ["cause": keyword ? "keyword" : "speech", "detectedAt": Int(detectedAt), "utteranceId": interruptedUtterance])
     }
 
     func onResult(text: String, isFinal: Bool) {
@@ -243,7 +263,8 @@ final class Listener: @unchecked Sendable {
         if isFinal { finalized = [finalized, text].filter { !$0.isEmpty }.joined(separator: " "); volatile = "" } else { volatile = text }
         let cumulative = [finalized, volatile].filter { !$0.isEmpty }.joined(separator: " ")
         guard !cumulative.isEmpty else { return }
-        if let sp = speaker, sp.speaking, looksLikeEcho(cumulative, spoken: sp.text) {
+        if let sp = speaker, sp.speaking { turnDuringPlayback = true; turnPlaybackText = sp.text }
+        if turnDuringPlayback && !isStopCommand(cumulative) && looksLikeEcho(cumulative, spoken: turnPlaybackText) {
             emit("echoSuppressed", ["turnId": turnId, "chars": cumulative.count]); return
         }
         if !turnHeard { turnHeard = true; emit("speechStarted", ["turnId": turnId]) }
@@ -258,7 +279,12 @@ final class Listener: @unchecked Sendable {
     func closeTurn() {
         let text = [finalized, volatile].filter { !$0.isEmpty }.joined(separator: " ").trimmingCharacters(in: .whitespaces)
         guard !text.isEmpty else { return }
-        if let sp = speaker, sp.speaking, looksLikeEcho(text, spoken: sp.text) { emit("echoSuppressed", ["turnId": turnId, "chars": text.count]); newTurn(); return }
+        // A delayed recognition final must not bypass the confirmed barge-in boundary merely
+        // because synthesis finished between the partial and this timer callback.
+        if turnDuringPlayback && !turnBargeConfirmed {
+            emit("echoSuppressed", ["turnId": turnId, "chars": text.count, "reason": "playback-turn-without-confirmed-interruption"])
+            newTurn(); return
+        }
         emit("final", ["turnId": turnId, "text": text])
         newTurn()
     }

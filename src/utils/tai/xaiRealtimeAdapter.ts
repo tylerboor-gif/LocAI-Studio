@@ -31,7 +31,7 @@ export type SocketFactory = (url: string, protocols: string[]) => MinimalSocket;
 
 /** Audio I/O owned by this adapter for the session (browser implementation: browserAudio.ts). */
 export interface RealtimeAudioIO {
-  startCapture(onChunk: (pcm16: Int16Array) => void): Promise<'granted' | 'denied' | 'unavailable'>;
+  startCapture(onChunk: (pcm16: Int16Array) => void, options?: { signal?: AbortSignal; onPermission?: () => void }): Promise<'granted' | 'denied' | 'unavailable'>;
   stopCapture(): void;
   /** Queue provider audio for a response. Callbacks report REAL playback, not receipt. */
   enqueue(responseId: string, pcm16: Int16Array): void;

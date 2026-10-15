@@ -91,7 +91,7 @@ export class TaiScene {
   private facing = 0; private faceDest = 0;
   private scale = 1; private zoom = 0; private flash = 0;
   private dragging = false; private moved = 0; private lx = 0; private ly = 0; private lt = 0; private vx = 0; private vy = 0;
-  private idle = 0; private mx = -999; private my = -999; private hovered = -1; private lastHover = -2;
+  private idle = 0; private mx = -999; private my = -999; private hovered = -1; private lastHover = -2; private pointerIntent = false;
   private acc = 0; private arcAcc = 0; private misAcc = 0; private time = 0;
   private frames = 0; private broken = false; private disposed = false;
   private raf = 0; private last = 0; private active = false; private dirty = true;
@@ -342,7 +342,7 @@ export class TaiScene {
       local(e);
     });
     this.on(el, 'pointermove', (ev) => {
-      const e = ev as PointerEvent; local(e); this.dirty = true;
+      const e = ev as PointerEvent; local(e); this.pointerIntent = true; this.dirty = true;
       if (!this.dragging) return;
       const dx = e.clientX - this.lx, dy = e.clientY - this.ly, now = performance.now(), dt = Math.max(1, now - this.lt);
       this.moved += Math.abs(dx) + Math.abs(dy); this.rotateBy(dx, dy);
@@ -357,7 +357,7 @@ export class TaiScene {
       if (this.moved < 5) this.onClick();
     };
     this.on(el, 'pointerup', up); this.on(el, 'pointercancel', up);
-    this.on(el, 'pointerleave', () => { if (!this.dragging) { this.mx = this.my = -999; this.dirty = true; } });
+    this.on(el, 'pointerleave', () => { if (!this.dragging) { this.mx = this.my = -999; this.pointerIntent = true; this.dirty = true; } });
   }
   private onClick(): void {
     let i = this.hovered;
@@ -477,7 +477,7 @@ export class TaiScene {
       const w = Math.sin(this.time * 2.3 + g.phase[i]) * 0.6 + Math.sin(this.time * 5.7 + g.phase[i] * 1.9) * 0.4;
       const off = w * amp + this.fl[i] * 9 * VOL;
       for (let a = 0; a < 3; a++) this.dpos[i * 3 + a] = g.pos[i * 3 + a] + g.dir[i * 3 + a] * off;
-      this.nodes.p.set(this.dpos.subarray(i * 3, i * 3 + 3), i * 3);
+      for (let a = 0; a < 3; a++) this.nodes.p[i * 3 + a] = this.dpos[i * 3 + a];
     }
     const hw = this.width / 2, hh = this.height / 2;
     for (let i = 0; i < N; i++) {
@@ -486,17 +486,19 @@ export class TaiScene {
       this.tmp.project(this.camera); this.sx[i] = this.tmp.x * hw + hw; this.sy[i] = -this.tmp.y * hh + hh;
     }
     // Hover hit-test in screen space.
-    this.hovered = -1;
-    if (this.mx > -500 && !this.dragging && !this.handoff) {
+    const retainCompactHover = this.opts.compact && !this.pointerIntent && !this.dragging && !this.handoff;
+    if (!retainCompactHover) this.hovered = -1;
+    if (!retainCompactHover && this.mx > -500 && !this.dragging && !this.handoff) {
       let best = 1e9; const rad = this.opts.compact ? 9 : 14;
       for (let i = 0; i < N; i++) { if (this.depth[i] < 0.4) continue; const dx = this.sx[i] - this.mx, dy = this.sy[i] - this.my, d2 = dx * dx + dy * dy; if (d2 < best && d2 < rad * rad) { best = d2; this.hovered = i; } }
     }
     this.host.style.cursor = this.dragging ? 'grabbing' : this.hovered >= 0 ? 'pointer' : 'grab';
     if (this.hovered !== this.lastHover) {
       this.lastHover = this.hovered;
-      if (this.hovered >= 0) { this.opts.onHover?.({ cluster: TAI_CLUSTERS[g.cluster[this.hovered]].label, role: g.role[this.hovered], x: this.sx[this.hovered], y: this.sy[this.hovered] }); this.spawn(3, true); this.kick(0.12); this.addArc(-1, this.hovered, 0.3); }
+      if (this.hovered >= 0) { this.opts.onHover?.({ cluster: TAI_CLUSTERS[g.cluster[this.hovered]].label, role: g.role[this.hovered], x: this.sx[this.hovered], y: this.sy[this.hovered] }); if (!this.opts.compact || this.pointerIntent) { this.spawn(3, true); this.kick(0.12); this.addArc(-1, this.hovered, 0.3); } }
       else this.opts.onHover?.(null);
     }
+    this.pointerIntent = false;
     for (let r = this.ripples.length - 1; r >= 0; r--) { this.ripples[r].t += dt; if (this.ripples[r].t > 1.8) this.ripples.splice(r, 1); }
     // Node colour/size/alpha.
     for (let i = 0; i < N; i++) {
@@ -513,7 +515,7 @@ export class TaiScene {
     const E = g.edges.length / 2;
     for (let k = 0; k < E; k++) {
       const ea = g.edges[k * 2], eb = g.edges[k * 2 + 1];
-      this.ePos.set(this.dpos.subarray(ea * 3, ea * 3 + 3), k * 6); this.ePos.set(this.dpos.subarray(eb * 3, eb * 3 + 3), k * 6 + 3);
+      for (let a = 0; a < 3; a++) { this.ePos[k * 6 + a] = this.dpos[ea * 3 + a]; this.ePos[k * 6 + 3 + a] = this.dpos[eb * 3 + a]; }
       const de = (this.depth[ea] + this.depth[eb]) / 2, he = (this.hl[ea] + this.hl[eb]) / 2, fe = this.fl[ea] + this.fl[eb], inten = Math.min(1.2, (0.05 + 0.15 * de) * (1 + he * 2.6 + fe * 2));
       for (let a = 0; a < 3; a++) { this.eCol[k * 6 + a] = this.nodes.c[ea * 3 + a] * inten; this.eCol[k * 6 + 3 + a] = this.nodes.c[eb * 3 + a] * inten; }
     }
