@@ -1,3 +1,11 @@
+# v6.8.4 R1 — final qualification passed; integration authorized
+
+**OWNER ACCEPTED WITH EXCEPTIONS / FULL QUALIFICATION PASS / READY FOR BASELINE INTEGRATION / NOT OFFICIALLY RELEASED.** The authorized single clean uncached full grid passed **239/239 files / 17/17 blocking suites**, with zero fail/reuse/skip/unknown/not-run, complete receipt and exit 0. Qualified checkout HEAD `29290f6c78716c62473f8269675a5599abc77476`, Git tree `ef5ce14885559067a0922884f9a03c2d795f0299`; tested application correction `77c93920bcc81aa555094895f11ce3eaca9933e0`, tree `ac3a232ca2470164b0c5d116a27e0bbc09574d85`; non-documentation fingerprint `63faff8264489b764f42b00e073e334250809d3fe4b7b119f26356e09121a1c6`. [Raw receipts and checksums](final-independent-qualification/README.md). The original 239/235/4 failed grid and every prior engineering receipt remain preserved.
+
+Previously documented owner UI, voice-discovery and Black point observations remain unchanged. Microphone-feedback false-barge-in remains OPEN / OWNER-ACCEPTED DEFERMENT; mini TAI elevated-volatility stutter remains OPEN / ACCEPTED NONBLOCKING VISUAL FOLLOW-UP. No paid provider call or new feature correction occurred. The detailed engineering report below is retained as a historical checkpoint.
+
+---
+
 > Current bounded engineering correction: [four qualification failures corrected and targeted checks passed](qualification-failure-corrections/README.md). The complete original 239/235/4 grid is preserved; the corrected source is **NOT YET QUALIFIED** and awaits owner review / separate full-grid authorization. The report below is preserved as the earlier engineering handoff.
 
 # v6.8.4 R1 — engineering corrective report / owner acceptance hold

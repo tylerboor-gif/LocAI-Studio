@@ -1,3 +1,13 @@
+# v6.8.4 R1 — OWNER ACCEPTED WITH EXCEPTIONS / FULL QUALIFICATION PASS / READY FOR BASELINE INTEGRATION / NOT OFFICIALLY RELEASED
+
+The owner's authorized final independent qualification passed on **2026-10-14 local** (run timestamps are preserved in UTC). Exact qualified checkout HEAD `29290f6c78716c62473f8269675a5599abc77476`, Git tree `ef5ce14885559067a0922884f9a03c2d795f0299`; tested application correction `77c93920bcc81aa555094895f11ce3eaca9933e0`, tree `ac3a232ca2470164b0c5d116a27e0bbc09574d85`. The recorded 1,022-entry non-documentation fingerprint is `63faff8264489b764f42b00e073e334250809d3fe4b7b119f26356e09121a1c6`. **239/239 executed PASS across all 17 blocking suites**, zero failed/reused/skipped/unknown/not-run, complete receipt, runner exit 0, clean before and after. [Full report and checksummed raw receipts](docs/qualification/v6.8.4/r1/final-independent-qualification/README.md). The original 239/235/4 run and every original log remain preserved beside the pass.
+
+The owner-accepted UI, voice-discovery and Black point observations remain as previously documented. Microphone/headphone feedback false-barge-in remains OPEN / OWNER-ACCEPTED DEFERMENT with exact RCA unproven. Mini TAI elevated-volatility stutter remains OPEN / ACCEPTED NONBLOCKING VISUAL FOLLOW-UP and is not fixed. Other unmeasured hardware/service/invoice facts remain qualified according to the existing claim and issue records. No paid provider call, issue closure, version bump, or official release tag.
+
+This is the pre-integration qualification record. The final history-preserving fast-forward and its resulting baseline identity will be recorded in a documentation-only follow-up after remote ancestry/state verification. Historical checkpoint records below remain preserved.
+
+---
+
 # v6.8.4 R1 — BOUNDED QUALIFICATION CORRECTIONS / SOURCE READY FOR QUALIFICATION / NOT YET QUALIFIED / NOT OFFICIALLY RELEASED
 
 Corrective branch `fix/v6.8.4-r1-qualification-failures` descends from exact R1 candidate `68c4b38092e08357d7e2d50bd9163c0d160f0996`. Tested correction source `77c93920bcc81aa555094895f11ce3eaca9933e0`, tree `ac3a232ca2470164b0c5d116a27e0bbc09574d85`: **4/4 isolated uncached affected files PASS**, plus version/typecheck/production build PASS; clean source before/after. [Bounded RCA/change/result report](docs/qualification/v6.8.4/r1/qualification-failure-corrections/README.md) and [immutable failed full-grid evidence](docs/qualification/v6.8.4/r1/qualification-recovery/qualification-result.json). The original complete grid remains **239 executed / 235 PASS / 4 FAIL**, all 17 suites, no reuse/skips/unknown/not-run. It does not qualify the corrected source.

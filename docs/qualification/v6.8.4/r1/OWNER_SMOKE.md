@@ -1,3 +1,9 @@
+# Historical R1 smoke procedure — owner acceptance recorded
+
+This document preserves the owner checklist as issued. The owner has since accepted the corrected v6.8.4 R1 source with documented exceptions and the single independent full qualification has passed. See [final qualification and current disposition](final-independent-qualification/README.md). The UI, voice-discovery and Black point observations remain as previously recorded; microphone-feedback false-barge-in and mini TAI high-volatility stutter remain accepted open follow-ups.
+
+---
+
 # v6.8.4 R1 — owner corrective smoke / no builder provider calls
 
 Use the exact pushed R1 checkpoint, preserving existing Mac data and accepted Qwen/Apple/Google routes. This checklist is for the owner; it does not authorize Cloud-Sol to access the Mac or make paid/provider-live calls. Paid validation needs deliberate owner authorization. No full release grid or baseline promotion here.

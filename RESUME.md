@@ -1,3 +1,11 @@
+# v6.8.4 R1 — qualification passed; baseline integration next
+
+**OWNER ACCEPTED WITH EXCEPTIONS / FULL QUALIFICATION PASS / READY FOR BASELINE INTEGRATION / NOT OFFICIALLY RELEASED.** The single authorized clean uncached Full Release run completed at qualified source `29290f6c78716c62473f8269675a5599abc77476` (tree `ef5ce14885559067a0922884f9a03c2d795f0299`), with application correction `77c93920bcc81aa555094895f11ce3eaca9933e0` and unchanged 1,022-entry non-documentation fingerprint `63faff8264489b764f42b00e073e334250809d3fe4b7b119f26356e09121a1c6`. Results: **239/239 PASS / 17/17 blocking suites / 0 failed, reused, skipped, unknown, or not run**, runner exit 0, clean source before/after. [Checksummed qualification report](docs/qualification/v6.8.4/r1/final-independent-qualification/README.md).
+
+The prior 239/235/4 full-grid evidence remains unchanged. Owner observations remain carried forward: UI, voice-discovery and Black point notes are preserved; microphone-feedback false barge-in is OPEN / OWNER-ACCEPTED DEFERMENT; mini TAI elevated-volatility stutter is OPEN / ACCEPTED NONBLOCKING VISUAL FOLLOW-UP. No paid calls, issue closure, release tag, or version change. Next action: verify remote target ancestry/state, then history-preserving fast-forward integration into `v6.8.3.2`; final stable SHA will be recorded in the integration follow-up. Earlier resume points below are historical.
+
+---
+
 # v6.8.4 R1 — BOUNDED QUALIFICATION CORRECTIONS / SOURCE READY FOR QUALIFICATION / NOT YET QUALIFIED / NOT OFFICIALLY RELEASED
 
 Corrective branch `fix/v6.8.4-r1-qualification-failures` descends from exact R1 candidate `68c4b38092e08357d7e2d50bd9163c0d160f0996`. Tested correction source `77c93920bcc81aa555094895f11ce3eaca9933e0`, tree `ac3a232ca2470164b0c5d116a27e0bbc09574d85`: **4/4 isolated uncached affected files PASS**, plus version/typecheck/production build PASS; clean source before/after. [Bounded RCA/change/result report](docs/qualification/v6.8.4/r1/qualification-failure-corrections/README.md) and [immutable failed full-grid evidence](docs/qualification/v6.8.4/r1/qualification-recovery/qualification-result.json). The original complete grid remains **239 executed / 235 PASS / 4 FAIL**, all 17 suites, no reuse/skips/unknown/not-run. It does not qualify the corrected source.

@@ -1,0 +1,8 @@
+PASS v6664.m.scoped_aggregation — production-behavior @ src/utils/telemetry.ts aggregateLessons({ taskClass })
+PASS v6664.m.leaderboard_discipline — production-behavior @ src/utils/recommendations.ts leaderboardRows + sortLeaderboard
+PASS v6664.m.hard_gate — production-behavior @ src/utils/recommendations.ts recommendModels ← hubModelContract
+PASS v6664.m.task_class_first — production-behavior @ src/utils/recommendations.ts scoped evidence
+PASS v6664.m.price_provenance — production-behavior @ src/utils/pricingProvenance.ts PRICE_SOURCES + freshnessOf + publishedTextPrices
+PASS v6664.m.change_record — production-behavior @ src/data/priceChangeLog.ts PRICE_CHANGES + rateAsOf
+
+v6.6.6.4 Gate M — decisioning, leaderboard, pricing provenance: all production assertions passed. $0 — no provider, no network.

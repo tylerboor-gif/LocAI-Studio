@@ -1,3 +1,13 @@
+# Current v6.8.4 R1 qualification disposition
+
+**OWNER ACCEPTED WITH EXCEPTIONS / FULL QUALIFICATION PASS / READY FOR BASELINE INTEGRATION / NOT OFFICIALLY RELEASED.** The one authorized clean uncached release grid executed all **239 files in 17 blocking suites: 239 PASS, 0 FAIL, 0 reused/skipped/unknown/not-run**, with complete receipt, exit 0, and clean source before/after. Exact qualified source `29290f6c78716c62473f8269675a5599abc77476`, tree `ef5ce14885559067a0922884f9a03c2d795f0299`; non-documentation fingerprint `63faff8264489b764f42b00e073e334250809d3fe4b7b119f26356e09121a1c6`. See [full qualification report](qualification/v6.8.4/r1/final-independent-qualification/README.md). The earlier 239/235/4 failed run and all logs remain preserved unchanged.
+
+The nonblocking owner UI, voice-discovery and Black point observations remain as recorded. Microphone/headphone feedback false-barge-in stays **OPEN / OWNER-ACCEPTED DEFERMENT**, with its exact root cause unproven. Mini TAI elevated-volatility stutter stays **OPEN / ACCEPTED NONBLOCKING VISUAL FOLLOW-UP** and is not fixed. Existing provider entitlement/invoice unknowns and unmeasured hardware/service observations remain as documented. This closeout does not close or reclassify any GitHub issue. No paid calls, version bump, or official release tag. Integration proceeds only after verifying the stable branch has the expected ancestry and remote state.
+
+---
+
+## Preserved prior issue-status snapshots
+
 # v6.8.4 R1 — corrective owner acceptance hold
 
 All FUNC-01–05, VIS-01–08 and FIN-01 corrective work is implemented within the bounded contract, with [individual source RCA/status/primary files/remaining acceptance](qualification/v6.8.4/r1/README.md). Deterministic correction evidence is available; **none is marked R1 OWNER PASS**. App version remains 6.8.4, unqualified and not officially released. Full-grid qualification belongs to independently assigned Luna after owner acceptance.

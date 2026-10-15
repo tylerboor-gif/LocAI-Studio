@@ -1,3 +1,11 @@
+# v6.8.4 R1 — accepted and independently qualified; exceptions retained
+
+The owner accepted the corrected R1 candidate with documented exceptions. The authorized full uncached release grid passed **239/239 across all 17 release-blocking suites** at `29290f6c78716c62473f8269675a5599abc77476` (tree `ef5ce14885559067a0922884f9a03c2d795f0299`), with non-documentation source fingerprint `63faff8264489b764f42b00e073e334250809d3fe4b7b119f26356e09121a1c6`. See [complete qualification and evidence](r1/final-independent-qualification/README.md).
+
+This qualification does not turn provider-live, entitlement, invoice, unmeasured hardware/performance, or owner-observation gaps into verified facts. Preserve the current row-by-row distinctions below, including OPEN microphone-feedback false-barge-in and the accepted nonblocking mini TAI stutter. Historical claim classifications remain unchanged unless a claim has direct evidence to revise it. No issue is closed by this qualification.
+
+---
+
 # v6.8.4 R1 — current 45-claim register / owner corrective acceptance hold
 
 All original 45 claims remain mandatory and permanently declared. Existing PASS rows denote implementation/deterministic evidence or explicitly recorded original acceptance, not full qualification or R1 acceptance. The original 33 implementation/deterministic PASS / 12 owner-pending classification remains conservative; R1 adds [fourteen explicit correction/owner-pending rows](r1/README.md), all awaiting owner acceptance. Original Google Free/Paid conversation/native visuals and Qwen/Apple smokes are owner-confirmed; actual entitlement/invoice and corrected voice/resume/cadence acceptance are not inferred. Final source `d881e452b6c13d3660d2ad49c59806cf6eb17f8e`: version/typecheck/build PASS, four affected composition/integrity checks 4/4, earlier 21 unchanged application files PASS on 65ca976. Original 24-file 21/3 receipt preserved. No complete grid or release claim.

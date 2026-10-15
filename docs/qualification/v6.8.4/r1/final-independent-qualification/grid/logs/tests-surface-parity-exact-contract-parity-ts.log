@@ -1,0 +1,5 @@
+PASS v6666.p.price_tables_agree — production-behavior @ pricing.rateOrNull / openai.openaiCachedInputRate / anthropic.claudeCacheReadMultiplier / types.CHAT_MODELS vs data/exactModelContracts
+PASS v6666.p.hub_contract_agrees — production-behavior @ hubModelContract vs data/exactModelContracts
+PASS v6666.p.roster_surfaces — production-behavior @ hubRoster.modelRoster
+
+v6.6.6.6 — Surface parity: exact contracts agree everywhere they are restated: all production assertions passed. $0 — no provider, no network.

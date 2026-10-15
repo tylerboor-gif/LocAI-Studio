@@ -1,0 +1,3 @@
+PASS v684.r1.long_partial_final_retained_export_reload — production-behavior @ Actual reducer → IndexedDB → historical review → existing Markdown/JSON export
+
+R1 actual final recognition preserved through all data layers; provisional ASR words never promoted: all production assertions passed. $0 — no provider, no network.

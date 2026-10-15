@@ -1,3 +1,11 @@
+# Qualification closeout update — v6.8.4 R1 accepted / pass / ready for integration
+
+The owner authorized and reviewed the bounded correction handoff. The one independent clean uncached Full Release qualification has now passed: **239/239 files / all 17 blocking suites / 0 failed, reused, skipped, unknown, or not-run / exit 0**. Exact qualified checkout `29290f6c78716c62473f8269675a5599abc77476` (tree `ef5ce14885559067a0922884f9a03c2d795f0299`); unchanged 1,022-entry non-documentation fingerprint `63faff8264489b764f42b00e073e334250809d3fe4b7b119f26356e09121a1c6`. [Final qualification report](../final-independent-qualification/README.md).
+
+The RCA and targeted-correction record below is preserved as originally written at the prequalification hold point. The original 239/235/4 failed run remains immutable. Owner observations (UI, voice discovery, Black point, microphone feedback and mini TAI) remain as documented; the latter two are open accepted deferments/follow-ups, not fixed. No paid provider call, issue closure, version bump or official release tag.
+
+---
+
 # v6.8.4 R1 — bounded qualification corrections
 
 SOURCE READY FOR QUALIFICATION / BOUNDED CORRECTIONS AWAIT OWNER REVIEW / NOT YET QUALIFIED / NO INTEGRATION.

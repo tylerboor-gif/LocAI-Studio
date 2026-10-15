@@ -1,0 +1,1 @@
+LOCAI_QUALIFICATION_ARTIFACT_DIR=/tmp/locai-v684-r1-final-qualification/generated-artifacts node scripts/run-suites.mjs --release current --full --no-cache --report --report-dir /tmp/locai-v684-r1-final-qualification/grid

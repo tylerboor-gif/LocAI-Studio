@@ -1,3 +1,11 @@
+# v6.8.4 R1 — final qualification passed; integration authorized
+
+**OWNER ACCEPTED WITH EXCEPTIONS / FULL QUALIFICATION PASS / READY FOR BASELINE INTEGRATION / NOT OFFICIALLY RELEASED.** The single authorized clean uncached full grid ran against checkout HEAD `29290f6c78716c62473f8269675a5599abc77476` (tree `ef5ce14885559067a0922884f9a03c2d795f0299`), with source correction `77c93920bcc81aa555094895f11ce3eaca9933e0` (tree `ac3a232ca2470164b0c5d116a27e0bbc09574d85`). All 1,022 non-documentation source entries match fingerprint `63faff8264489b764f42b00e073e334250809d3fe4b7b119f26356e09121a1c6`. **239/239 PASS across 17/17 suites; zero fail/reuse/skip/unknown/not-run; complete report; exit 0; clean before/after.** See [full report and checksummed logs](r1/final-independent-qualification/README.md). The original failed attempt remains preserved in [qualification recovery](r1/qualification-recovery/qualification-result.json).
+
+Owner UI, voice-discovery and Black point observations remain as previously documented. Microphone-feedback false-barge-in remains OPEN / OWNER-ACCEPTED DEFERMENT; mini TAI elevated-volatility stutter remains OPEN / ACCEPTED NONBLOCKING VISUAL FOLLOW-UP. Neither is fixed here. No paid provider calls, issue closures, version bump or release tag. The sections below preserve earlier gate checkpoints as historical snapshots.
+
+---
+
 # v6.8.4 R1 — surgical corrective engineering checkpoint
 
 **OWNER ACCEPTANCE PENDING / SOURCE READY FOR QUALIFICATION / NOT YET QUALIFIED / NOT OFFICIALLY RELEASED.** [R1 report, exact sources, evidence and all fourteen correction findings](r1/README.md); [owner Mac/Google smoke](r1/OWNER_SMOKE.md). Frozen source `d881e452b6c13d3660d2ad49c59806cf6eb17f8e`. Version/typecheck/build PASS; preserved 21 application-file passes on application-equivalent 65ca976, final four affected composition/integrity checks 4/4 PASS. Full grid is not run. Current claim register distinguishes original functional acceptance, deterministic compatibility and R1 owner-pending requirements. Old indexes below remain historical checkpoints.

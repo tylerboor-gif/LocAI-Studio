@@ -1,0 +1,7 @@
+PASS VV-T1.typed_preapproval — production-behavior @ validateAcceptanceScript → acceptanceApprovalProblems → bindBlindScripts
+PASS VV-T2.original_and_repaired_file_contract — production-behavior @ checkInteractiveWeb + composeSrcdoc on exact captured revision 3 + documented head-placement fixture
+PASS VV-T1.real_observer_mismatch_and_invalid — production-behavior @ verifyArtifactAcceptance → actual production observer, emulated DOM; no live browser claim
+PASS VV-T3.motion_never_label_pass — production-behavior @ verifyArtifactAcceptance observability preflight; no DOM-label proxy for motion
+PASS VV-T3.real_parser_no_execution — production-behavior @ checkScriptSyntax → Acorn pure parser; valid module, broken source, never executes
+
+Typed host verification, captured Tesseract assembly and observability limits · zero paid calls: all production assertions passed. $0 — no provider, no network.
