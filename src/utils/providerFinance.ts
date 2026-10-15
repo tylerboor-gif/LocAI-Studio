@@ -16,14 +16,24 @@ export function saveFinanceSnapshot(value:Omit<ProviderFinanceSnapshot,'id'|'cap
  localStorage.setItem(KEY,JSON.stringify([...rows,row]));version++;for(const fn of listeners)fn();return row;
 }
 const norm=(p:string)=>p==='gpt'?'openai':p==='claude'?'anthropic':p;
+export function financeReconciliationAccumulator(provider:string,start:number,end:number,scope?:{region?:string;accountScope?:string}) {
+ let estimatedSum=0,estimateCount=0,settled=0,knownSubtotal=0,unresolvedCalls=0,scopeUnspecified=0;
+ return {
+  add(r:LedgerRow) {
+   if(norm(r.provider)!==norm(provider)||r.at<start||r.at>end)return;
+   if(scope?.region&&!r.region||scope?.accountScope&&!r.accountScope)scopeUnspecified++;
+   if(scope?.region&&r.region!==scope.region||scope?.accountScope&&r.accountScope!==scope.accountScope)return;
+   const usd=Number.isFinite(r.usd)?r.usd:0,evidence=rowSpendEvidence(r);knownSubtotal+=usd;
+   if(r.billing?.expectedUsd!=null||r.billing?.pricingConfidence==='estimated'){estimateCount++;estimatedSum+=r.billing?.expectedUsd??r.usd;}
+   if(evidence.actual>0||evidence.derived>0)settled+=usd;
+   if(evidence.unresolved>0)unresolvedCalls++;
+  },
+  result() {
+   const actual=financeSnapshots().filter(r=>norm(r.provider)===norm(provider)&&r.kind==='actual-spend'&&r.periodStart===start&&r.periodEnd===end&&r.region===scope?.region&&r.accountScope===scope?.accountScope).sort((a,b)=>b.capturedAt-a.capturedAt)[0];
+   return {actual,estimated:estimateCount?estimatedSum:null,settled,knownSubtotal,unresolvedCalls,delta:actual?settled-actual.amountUsd:null,scopeUnspecified};
+  }
+ };
+}
 export function reconcileFinance(rows:LedgerRow[],provider:string,start:number,end:number,scope?:{region?:string;accountScope?:string}) {
- const period=rows.filter(r=>norm(r.provider)===norm(provider)&&r.at>=start&&r.at<=end);
- const selected=rows.filter(r=>norm(r.provider)===norm(provider)&&r.at>=start&&r.at<=end&&(!scope?.region||r.region===scope.region)&&(!scope?.accountScope||r.accountScope===scope.accountScope));
- const actual=financeSnapshots().filter(r=>norm(r.provider)===norm(provider)&&r.kind==='actual-spend'&&r.periodStart===start&&r.periodEnd===end&&r.region===scope?.region&&r.accountScope===scope?.accountScope).sort((a,b)=>b.capturedAt-a.capturedAt)[0];
- const sum=(list:LedgerRow[])=>list.reduce((n,r)=>n+(Number.isFinite(r.usd)?r.usd:0),0);
- const estimates=selected.filter(r=>r.billing?.expectedUsd!=null||r.billing?.pricingConfidence==='estimated');
- const estimated=estimates.length?estimates.reduce((n,r)=>n+(r.billing?.expectedUsd??r.usd),0):null;
- const settled=sum(selected.filter(r=>{const e=rowSpendEvidence(r);return e.actual>0||e.derived>0;}));
- const unresolved=selected.filter(r=>rowSpendEvidence(r).unresolved>0);
- const knownSubtotal=sum(selected);return {actual,estimated,settled,knownSubtotal,unresolvedCalls:unresolved.length,delta:actual?settled-actual.amountUsd:null,scopeUnspecified:period.filter(r=>scope?.region&&!r.region||scope?.accountScope&&!r.accountScope).length};
+ const accumulator=financeReconciliationAccumulator(provider,start,end,scope);for(const row of rows)accumulator.add(row);return accumulator.result();
 }

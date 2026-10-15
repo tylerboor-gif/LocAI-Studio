@@ -1,0 +1,69 @@
+{
+ "runner": "tqe-1",
+ "startedAt": "2026-10-15T23:47:42.006Z",
+ "commit": "3e3e1940e9553ba10c5c59b30d56b739f82013d7",
+ "dirty": true,
+ "treeHash": "1720707095a5aebb6e441cff85a040b047b57a16daca1cdb92a235b222c8a258",
+ "env": {
+  "node": "v24.19.0",
+  "platform": "linux",
+  "arch": "x64",
+  "esbuild": "0.28.2",
+  "runner": "tqe-1",
+  "vars": [
+   "LANG=C.UTF-8",
+   "LC_ALL=C.UTF-8"
+  ]
+ },
+ "argv": [
+  "--no-cache",
+  "--report",
+  "--report-dir",
+  "/workspace/artifacts/LocAI-v6.8.4.2-engineering/gate-c/targeted-history-signed",
+  "tests/storage-integrity/v6842-ledger-history.ts"
+ ],
+ "mode": {
+  "impacted": false,
+  "since": null,
+  "reusePasses": false,
+  "compileCache": false,
+  "analyzeOnly": false,
+  "noCache": true,
+  "timeoutMs": 0
+ },
+ "knownNondeterministic": [
+  {
+   "file": "tests/hub-execution/502-complete-job.tsx",
+   "issue": "HX-502 — root cause found 2026-10-11 (fixed 50 ms sleep raced a delayed successful model reply); replaced by a bounded condition wait. OPEN until the final full grid confirms; never reused until then."
+  }
+ ],
+ "wallMs": 2322,
+ "finishedAt": "2026-10-15T23:47:44.927Z",
+ "complete": true,
+ "counts": {
+  "EXECUTED": 1,
+  "PASSED": 1,
+  "REUSED": 0,
+  "SKIPPED": 0,
+  "FAILED": 0,
+  "UNKNOWN": 0,
+  "NOT_RUN": 0,
+  "ANALYZED": 0
+ },
+ "unqualified": [],
+ "totals": {
+  "compileMs": 93,
+  "runMs": 2220,
+  "totalMs": 2314
+ },
+ "environment": {
+  "at": "2026-10-15T23:47:42.567Z",
+  "node": "v24.19.0",
+  "execPath": "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+  "nestedNode": "ok",
+  "freeDiskMb": 25507,
+  "freeMemMb": 28030
+ },
+ "stopReason": null,
+ "failureClasses": {}
+}

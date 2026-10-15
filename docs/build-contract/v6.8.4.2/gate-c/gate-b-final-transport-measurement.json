@@ -1,0 +1,26 @@
+{
+  "sourceCommit": "3e3e194",
+  "exitCode": 0,
+  "measurement": {
+    "jobCount": 30,
+    "requests": 6000,
+    "coldMs": 4393.096325,
+    "warmMs": 0.006847999999990861,
+    "hotRows": 4000,
+    "before": {
+      "ledgerKeys": 6000,
+      "telemetryKeys": 6000,
+      "hubEmits": 2,
+      "telemetryEmits": 0
+    },
+    "after": {
+      "ledgerKeys": 6000,
+      "telemetryKeys": 6000,
+      "hubEmits": 2,
+      "telemetryEmits": 0
+    },
+    "foreignWalletHubEmits": 0,
+    "source": "/workspace/LocAI-v6842"
+  },
+  "maxRssKb": 254508
+}

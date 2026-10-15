@@ -1,0 +1,34 @@
+{
+  "source": "Gate C working source following 3e3e194",
+  "browser": "154.0.8037.57",
+  "checks": [
+    {
+      "width": 1920,
+      "client": 1328,
+      "scroll": 1328
+    },
+    {
+      "width": 1440,
+      "client": 848,
+      "scroll": 848
+    },
+    {
+      "width": 1200,
+      "client": 608,
+      "scroll": 608
+    },
+    {
+      "width": 1000,
+      "client": 408,
+      "scroll": 408
+    }
+  ],
+  "blocked": [
+    "https://fonts.googleapis.com/css2",
+    "https://grok.com/grok-app-builder/extensions.js",
+    "https://fonts.googleapis.com/css2",
+    "https://grok.com/grok-app-builder/extensions.js"
+  ],
+  "errors": [],
+  "scope": "Gate C application presentation. Disposable browser context; synthetic Ledger/jobs + retained fixture bytes only; no owner database, job execution or provider calls."
+}

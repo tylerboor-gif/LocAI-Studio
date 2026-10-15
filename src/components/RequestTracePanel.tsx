@@ -194,3 +194,12 @@ export function RequestTracePanel() {
     </div>
   );
 }
+
+
+/** Exact retained trace drilldown. Read-only: excludes diagnostics clearing and synthetic test actions. */
+export function RecordedRequestTrace({requestId}:{requestId:string}) {
+  const [,refresh]=useState(0);
+  useEffect(()=>{const off=subscribeRequestTrace(()=>refresh(n=>n+1));void ensureRequestTraceLoaded().then(()=>refresh(n=>n+1));return off;},[]);
+  const rows=getRequestTrace().filter(r=>r.economicRequestId===requestId||r.id===requestId);
+  return <section aria-label="Recorded request trace">{rows.length?rows.map(row=><TraceRequest key={row.id} row={row}/>):<p className="hub-fine">No retained request trace for this exact identity. The Ledger record remains available.</p>}</section>;
+}

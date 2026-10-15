@@ -244,6 +244,6 @@ export function projectLedgerReceipt(row: LedgerInput & { economicRequestId: str
     if (projectionCache.size > 8192) projectionCache.delete(projectionCache.keys().next().value!);
     projectionError = null;
   });
-  projections = task.catch(error => { projectionError = error; console.warn('[ledger] historical projection failed', error); });
+  projections = task.catch(error => { projectionError = error; emit(); console.warn('[ledger] historical projection failed', error); });
   return task;
 }

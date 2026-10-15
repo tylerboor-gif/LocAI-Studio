@@ -1,0 +1,17 @@
+import {useEffect,useMemo,useState,useSyncExternalStore} from 'react';
+import type {HubJob} from '../utils/hub';
+import {getLedger,subscribeLedger} from '../utils/ledger';
+import {loadLedger,peekLedger} from '../utils/buildLedger';
+import {executorEconomics,jobSpendTruth,spendTruthLabel} from '../utils/hubSpendTruth';
+import {fmtUsd} from '../utils/hubCost';
+import {providerName} from '../utils/providerNames';
+/** Explicitly opened diagnostics: never fan out attempt loads on each wallet publication. */
+export function HubSpendDiagnostics({jobs}:{jobs:HubJob[]}) {
+ const ledger=useSyncExternalStore(subscribeLedger,getLedger,getLedger),[revision,refresh]=useState(0),[loading,setLoading]=useState(true);
+ const ids=jobs.map(j=>j.id).sort().join('\n');
+ useEffect(()=>{let live=true;const all=ids.split('\n').filter(Boolean);setLoading(true);void(async()=>{for(let i=0;i<all.length;i+=4){if(!live)return;await Promise.all(all.slice(i,i+4).map(loadLedger));}if(live){refresh(n=>n+1);setLoading(false);}})();return()=>{live=false;};},[ids]);
+ const economics=useMemo(()=>executorEconomics(jobs,new Map(jobs.flatMap(j=>{const l=peekLedger(j.id);return l?[[j.id,l] as const]:[];})),ledger.filter(r=>r.space==='hub')),[jobs,ledger,revision]);
+ const cells=new Map<string,{usd:number;n:number}>();
+ for(const e of economics){if(e.unresolved||!e.completed||!(e.usd>0))continue;const text=(e.title+' '+e.logicalRoleName).toLowerCase(),cls=/doc|digest|changelog|summar|scribe|note|handoff|write.?up/.test(text)?'docs':/review|check|verify|audit|qa|test/.test(text)?'review':/plan|design|architect/.test(text)?'planning':/fix|patch|implement|refactor|build|code|change/.test(text)?'implementation':'other',key=cls+' · '+providerName(e.provider)+' '+e.model,c=cells.get(key)??{usd:0,n:0};c.usd+=e.usd;c.n++;cells.set(key,c);}
+ return <div className="fo-diagnostics-body"><p className="hub-fine">Job estimates and executor attribution remain separate from the historical Ledger subtotal. Task comparisons use complete attempt evidence; legacy/missing identity is excluded. {loading?'Reading attempt evidence in bounded waves…':''}</p><div className="fo-table-scroll"><table className="hub-table"><thead><tr><th>Job</th><th>Delivery</th><th>Estimate</th><th>Canonical recorded / unresolved</th><th>Recorded ÷ estimate</th></tr></thead><tbody>{jobs.filter(j=>j.status==='done'||j.status==='stopped').map(j=><tr key={j.id}><td>{j.name}</td><td>{j.objectiveDisposition==='accepted-with-exceptions'?'Owner accepted · verification exceptions preserved':j.objectiveDisposition?.startsWith('accepted')?'Owner accepted':j.status==='done'?'Complete':'Stopped'}</td><td>{j.estimate.job?fmtUsd(j.estimate.job):'—'}</td><td>{spendTruthLabel(jobSpendTruth(j))}</td><td>{j.estimate.job&&!jobSpendTruth(j).unresolved?Math.round(j.totalUsd/j.estimate.job*100)+'%':'—'}</td></tr>)}</tbody></table></div><h3>Cost per completed task · by class and executor</h3>{[...cells].map(([key,c])=><p key={key}>{key} · {fmtUsd(c.usd/c.n)} · {c.n} tasks</p>)}{!cells.size&&<p>No fully priced completed task evidence in this scope.</p>}<h3>Lead notes · not realized savings receipts</h3>{jobs.filter(j=>j.summary&&/sav|cheaper|not needed|skip/i.test(j.summary)).slice(-6).reverse().map(j=><details key={j.id}><summary>{j.name} · original Lead note</summary><p>{j.summary!.split('\n').filter(l=>/sav|cheaper|not needed|skip/i.test(l)).slice(0,3).join(' · ')}</p></details>)}</div>;
+}

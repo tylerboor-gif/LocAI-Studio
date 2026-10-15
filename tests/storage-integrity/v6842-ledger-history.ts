@@ -27,6 +27,7 @@ await provesAsync({claim:'v6842.ledger_history',id:'v6842.history.bounded_chrono
     const tail=await readLedgerHotTail();assert.equal(tail.length,Math.min(size,4000));assert.equal(tail.at(-1)!.at,origin+Math.floor((size-1)/2));
     if(size>4000)assert.ok(tail.every(r=>r.at>=origin+Math.floor((size-4000)/2)),'hot window is chronological, not lexical');
   }
+  const oldest=await queryLedgerHistory({order:'oldest'},{limit:1});assert.equal(oldest.rows[0].id,'economic-replay-old','oldest-first is a globally ordered page, not a reversed recent page');
   const filter={from:origin+2800,to:origin+3000,provider:'gpt'};let cursor=null,ids:string[]=[];
   do{const p=await queryLedgerHistory(filter,{limit:53,cursor});assert.equal(p.summary.count,400);ids.push(...p.rows.map(r=>r.storageKey));cursor=p.nextCursor;}while(cursor);
   assert.equal(ids.length,400);assert.equal(new Set(ids).size,400,'ties do not duplicate/skip across pages');
@@ -48,4 +49,5 @@ await provesAsync({claim:'v6842.ledger_projection',id:'v6842.history.evicted_rec
   const summary=(await queryLedgerHistory()).summary;assert.equal(summary.count,6000);assert.equal(money(summary.knownUsd),money(1.5+5999*.001));assert.equal((await idbKeys('ledger-revision:')).length,1,'one immutable old-receipt archive');
   off();offE();
 });
+await provesAsync({claim:'v6842.ledger_history',id:'v6842.history.signed_legacy_amounts_are_not_zeroed',evidence:'production-behavior',sourceRef:'Persisted legacy signed Ledger row → bounded historical query'},async()=>{const row={id:'legacy-credit',economicRequestId:'legacy-credit',at:origin,space:'hub',provider:'gpt',usd:-.25,spendClassification:'derived'};await idbAtomicUpdate(['fixture:credit'],()=>({'ledger:legacy-credit':JSON.stringify(row)}));const page=await queryLedgerHistory({requestId:'legacy-credit'});assert.equal(page.summary.knownUsd,-.25);assert.equal(page.summary.signedCredits,1);assert.equal(page.summary.unknown,0);});
 finishEvidenceSuite('v6.8.4.2 bounded historical Ledger read and replay identity · no owner data/provider calls');

@@ -1,0 +1,74 @@
+{
+ "runner": "tqe-1",
+ "startedAt": "2026-10-15T23:42:58.659Z",
+ "commit": "3e3e1940e9553ba10c5c59b30d56b739f82013d7",
+ "dirty": true,
+ "treeHash": "fbaef94ab85ff1f5bfd4a942140089f930c237707b742756ddec180bc2acb42d",
+ "env": {
+  "node": "v24.19.0",
+  "platform": "linux",
+  "arch": "x64",
+  "esbuild": "0.28.2",
+  "runner": "tqe-1",
+  "vars": [
+   "LANG=C.UTF-8",
+   "LC_ALL=C.UTF-8"
+  ]
+ },
+ "argv": [
+  "--no-cache",
+  "--report",
+  "--report-dir",
+  "/workspace/artifacts/LocAI-v6.8.4.2-engineering/gate-c/targeted",
+  "tests/mounted-ui/v6842-financial-observatory.tsx",
+  "tests/mounted-ui/global-ledger.tsx",
+  "tests/mounted-ui/ledger-visuals.tsx",
+  "tests/mounted-ui/product-truth.tsx"
+ ],
+ "mode": {
+  "impacted": false,
+  "since": null,
+  "reusePasses": false,
+  "compileCache": false,
+  "analyzeOnly": false,
+  "noCache": true,
+  "timeoutMs": 0
+ },
+ "knownNondeterministic": [
+  {
+   "file": "tests/hub-execution/502-complete-job.tsx",
+   "issue": "HX-502 — root cause found 2026-10-11 (fixed 50 ms sleep raced a delayed successful model reply); replaced by a bounded condition wait. OPEN until the final full grid confirms; never reused until then."
+  }
+ ],
+ "wallMs": 5986,
+ "finishedAt": "2026-10-15T23:43:05.735Z",
+ "complete": true,
+ "counts": {
+  "EXECUTED": 4,
+  "PASSED": 3,
+  "REUSED": 0,
+  "SKIPPED": 0,
+  "FAILED": 1,
+  "UNKNOWN": 0,
+  "NOT_RUN": 0,
+  "ANALYZED": 0
+ },
+ "unqualified": [],
+ "totals": {
+  "compileMs": 1390,
+  "runMs": 4561,
+  "totalMs": 5958
+ },
+ "environment": {
+  "at": "2026-10-15T23:42:59.683Z",
+  "node": "v24.19.0",
+  "execPath": "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+  "nestedNode": "ok",
+  "freeDiskMb": 25512,
+  "freeMemMb": 28286
+ },
+ "stopReason": null,
+ "failureClasses": {
+  "assertion": 1
+ }
+}
