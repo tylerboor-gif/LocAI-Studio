@@ -26,6 +26,7 @@ import { TaiImageDrop, type TaiImageDropProps } from './TaiImageDrop';
 import { useTaiConversationParts, type TaiConversationProps } from './TaiConversation';
 import { horizon, HORIZON_DEFAULTS, type HorizonSettings } from './horizon/horizonBus';
 import { useTaiHorizon } from './horizon/useTaiHorizon';
+import { useTaiDock } from './useTaiDock';
 
 export type TaiMode = 'full' | 'expanded' | 'minimized' | 'closed';
 export type TaiQualityChoice = 'auto' | TaiQuality;
@@ -179,7 +180,9 @@ export function TaiCompanion({ active, selected, createRenderer, webgl, lifecycl
   const frameRef = useRef<HTMLDivElement | null>(null);
   const lastSeen = useRef(0);
   const prevRect = useRef<DOMRect | null>(null);
+  const flipRef = useRef<Animation | null>(null);
   const [pageVisible, setPageVisible] = useState(() => typeof document === 'undefined' || !document.hidden);
+  useTaiDock(active && mode === 'minimized', reduced, dockRef);
 
   const setMode = useCallback((m: TaiMode) => { prevRect.current = host.isConnected ? host.getBoundingClientRect() : null; session.mode = m; setModeState(m); }, [host]);
   /* v6.8.2.1 §tai.quality_log_copy — a manual change is logged as manual; only adaptive step-downs are "slow frames". */
@@ -254,6 +257,7 @@ export function TaiCompanion({ active, selected, createRenderer, webgl, lifecycl
     const container = mode === 'full' ? slotRef.current : mode === 'expanded' ? overlayRef.current : mode === 'minimized' ? dockRef.current : null;
     if (!container || !active) return;
     const first = prevRect.current;
+    flipRef.current?.cancel(); flipRef.current = null;
     if (host.parentElement !== container) container.prepend(host);
     prevRect.current = null;
     sceneRef.current?.setCompact(mode === 'minimized');
@@ -267,8 +271,10 @@ export function TaiCompanion({ active, selected, createRenderer, webgl, lifecycl
       ], { duration: 560, easing: 'cubic-bezier(.2,.8,.2,1)' });
       // v6.8.3.5 — the event horizon warps along with this FLIP, and only while it runs.
       horizon.trackTransition(flip);
+      flipRef.current = flip;
     }
-  });
+    return () => { flipRef.current?.cancel(); flipRef.current = null; };
+  }, [active, mode, host, reduced]);
 
   // Keep the canvas sized to its container.
   useEffect(() => {

@@ -6,6 +6,7 @@ import { subscribeGeminiLiveProfiles, geminiLiveProfilesVersion } from "../utils
 import { TaiRetrievalApprovals } from "../components/TaiRetrievalApprovals";
 import {loadTaiBehavior,saveTaiBehavior} from '../utils/tai/behaviorPrefs';
 import {TaiBehaviorEditor} from '../components/tai/TaiBehaviorEditor';
+import { useTaiVoices } from '../utils/tai/useVoiceDiscovery';
 import { TestLabShell } from "../components/TestLabShell";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { NavigationPlan } from "../utils/testLab/commands";
@@ -70,7 +71,8 @@ export function TestLab({
   const profileVersion = useSyncExternalStore(subscribeGeminiLiveProfiles,geminiLiveProfilesVersion);
   const session = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
   const [transportState, setTransportState] = useState<Partial<Record<TaiSessionMode, { available: boolean | null; reason?: string; readiness?: TaiReadiness }>>>({});
-  const [voices, setVoices] = useState<Partial<Record<TaiSessionMode, Array<{ id: string; label: string; locale?: string }>>>>({});
+  const voiceAdapterFor = useCallback((mode: TaiSessionMode) => controller.adapterFor(mode), [controller]);
+  const { voices, discovery: voiceDiscovery, load: loadVoices } = useTaiVoices(voiceAdapterFor);
   const [voiceIds, setVoiceIds] = useState<VoicePrefs>(() => loadVoicePrefs());
   const [behavior,setBehavior]=useState(()=>loadTaiBehavior());
   const [sessionBusy, setSessionBusy] = useState(false);
@@ -136,12 +138,6 @@ export function TestLab({
     try { await controller.start(mode, { voiceId: voiceIds[mode] ?? null, consent, behavior }); }
     catch (e) { setError(String(e instanceof Error ? e.message : e)); }
     finally { setSessionBusy(false); }
-  };
-  const loadVoices = (mode: TaiSessionMode) => {
-    if (voices[mode]) return;
-    const a = controller.adapterFor(mode);
-    if (!a) return;
-    void a.voices().then((v) => setVoices((x) => ({ ...x, [mode]: v }))).catch(() => setVoices((x) => ({ ...x, [mode]: [] }))).finally(() => { a.dispose(); });
   };
   const chooseVoice = (mode: TaiSessionMode, id: string) => { const next = { ...voiceIds, [mode]: id || undefined }; setVoiceIds(next); saveVoicePrefs(next); };
 
@@ -337,7 +333,7 @@ export function TestLab({
             </div>
           ) : undefined}
           conversation={{
-            session, transports, voices, voiceIds, busy: sessionBusy,
+            session, transports, voices, voiceDiscovery, voiceIds, busy: sessionBusy,
             usagePanel:!usageRailEl?<TaiSessionUsage session={session}/>:undefined,
             historyPanel:<TaiTranscriptHistory session={session} saveStatus={transcriptStatus} flush={recorder.flush}/>,
             behaviorEditor: <TaiBehaviorEditor saved={behavior} appliedHash={session.behaviorHash} live={!["idle","stopped","error"].includes(session.state)} onSave={text=>setBehavior(saveTaiBehavior(text))}/>,

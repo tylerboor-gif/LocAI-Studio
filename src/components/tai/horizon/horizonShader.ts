@@ -159,7 +159,8 @@ void main() {
   acc = over(vec4(0.0, 0.0, 0.0, 0.16 * sh), acc);
   vec3 vL = mix(vec3(0.002, 0.003, 0.009), vec3(0.014, 0.017, 0.038), smoothstep(0.15, 1.0, vr));
   vec3 vD = mix(vec3(0.0, 0.0, 0.004), vec3(0.008, 0.011, 0.025), smoothstep(0.2, 1.0, vr));
-  float va = clamp(u_depth * u_on * (1.0 - smoothstep(0.94, 1.0, vr)), 0.0, 1.0);
+  // Black point controls shadow density, not a sub-perceptual change to near-zero RGB.
+  float va = clamp(u_depth * mix(0.45, 1.0, u_blackPoint) * u_on * (1.0 - smoothstep(0.94, 1.0, vr)), 0.0, 1.0);
   acc = over(vec4(mix(mix(vL, vD, u_dark), vec3(0.0), u_blackPoint), 1.0) * va, acc);
   acc = over(vec4(0.0, 0.0, 0.0, clamp(0.14 * ringOn * (1.0 - u_dark) * exp(-sq((vr - 0.985) / 0.008)), 0.0, 1.0)), acc);
   float beam = 0.55 + 0.45 * cos(atan(v.y, v.x) - u_time * u_beam + 0.6);

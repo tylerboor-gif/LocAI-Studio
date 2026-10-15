@@ -29,10 +29,16 @@
 .tai-contextual-settings .tai-session-countdown { padding:12px;border:1px solid var(--border);border-radius:12px;display:grid;gap:6px;background:var(--bg2); }
 .tai-contextual-settings .tai-session-countdown strong { font-size:19px; }
 .tai-contextual-settings .taui-voice { display:grid;grid-template-columns:minmax(0,1fr);gap:6px; }
-.tai-contextual-settings .taui-voice-pill { max-width:100%;width:100%;white-space:normal;text-align:left; }
+.tai-contextual-settings .taui-voice-pill { max-width:100%;width:fit-content;white-space:normal;text-align:left; }
 .tai-contextual-settings .taui-voice-list { position:absolute;left:0;right:0;top:calc(100% + 4px);width:auto;min-width:0;max-width:100%;z-index:60;overflow:auto;overscroll-behavior:contain;background:var(--bg); }
 .tai-contextual-settings .taui-voice-list[data-above=true] { top:auto;bottom:calc(100% + 4px); }
 .tai-contextual-settings .taui-voice-list button { white-space:normal;overflow-wrap:break-word;line-height:1.4; }
+.tai-contextual-settings .taui-voice-label { font-size:11px;color:var(--text-dim); }
+.tai-contextual-settings :is(.tai-pill,.tai-seg,.locai-pill) { padding:5px 10px; }
+.tai-contextual-settings .tai-mode-label select { border-radius:10px;padding:6px 24px 6px 10px; }
+.tai-contextual-settings .tai-disclosure { margin:0; }
+.tai-conversation-pane :is(.tl-actions,.tai-composer-actions) { gap:6px;flex-wrap:wrap; }
+.tai-conversation-pane :is(.tl-actions,.tai-composer-actions) .btn { border-radius:999px;padding:6px 12px;min-height:32px;font-size:12px; }
 .tai-history { display:grid;gap:10px;min-width:0; }
 .tai-history-list { margin:0;padding:0;list-style:none;display:grid;gap:7px;max-height:220px;overflow:auto; }
 .tai-history-list li,.tai-history-list button { display:grid;gap:5px;min-width:0; }

@@ -57,6 +57,7 @@ export function createAppleSpeechAdapter(opts: { bridge?: SpeechBridge; responde
   const buildPollMs = opts.buildPollMs ?? 1500;
   let ctx: TaiAdapterConnectContext | null = null, stream: AbortController | null = null, voiceId: string | null = null;
   let replies = 0, activeUtterance: string | null = null, runtime: string | null = null;
+  let transcriberReady = false;
   type Reply = { id: string; abort: AbortController; context: TaiAdapterConnectContext; heard: string; heardMs: number; started: boolean; sequence: number; error?: unknown };
   let reply: Reply | null = null;
   const speech = new Map<string, { reply: Reply; finish: (event: HelperEvent) => void; cancel: () => void }>();
@@ -162,11 +163,13 @@ export function createAppleSpeechAdapter(opts: { bridge?: SpeechBridge; responde
     waiters.delete(e.type);
     const at = now();
     switch (e.type) {
-      case 'ready': runtime = e.fixture ? 'fixture' : 'apple-speech'; break;
+      case 'ready': runtime = e.fixture ? 'fixture' : 'apple-speech'; transcriberReady = e.transcriberAvailable === true; break;
       case 'permission': emit({ type: 'permission.result', at, microphone: e.microphone === 'granted' ? 'granted' : e.microphone === 'requested' ? 'requested' : 'denied' }); break;
       case 'micStarted': emit({ type: 'mic.started', at }); break;
       case 'micStopped': emit({ type: 'mic.stopped', at, reason: e.reason === 'device-lost' ? 'device-lost' : e.reason === 'timeout' ? 'timeout' : e.reason === 'error' ? 'error' : 'stop' }); break;
-      case 'speechStarted': emit({ type: 'user.speech-started', at }); break;
+      // Provisional recognition is not confirmed barge-in. Partial events still
+      // present the transcript; only the helper's energy/echo-qualified signal cancels.
+      case 'speechStarted': break;
       case 'bargeIn': emit({ type: 'user.speech-started', at }); break; // the controller decides interruption
       case 'partial': emit({ type: 'user.partial', at, turnId: String(e.turnId), text: String(e.text), source: 'apple-transcribed', cumulative: true }); break;
       case 'final':
@@ -203,8 +206,8 @@ export function createAppleSpeechAdapter(opts: { bridge?: SpeechBridge; responde
     }
   }
 
-  async function ensureHelper() {
-    if (stream) return;
+  async function ensureHelper(requireTranscriber = true) {
+    if (stream) { if (requireTranscriber && !transcriberReady) throw new Error('SpeechTranscriber is not available on this Mac'); return; }
     let launched = await bridge.post('/tai/speech/launch');
     /* First run after install or a source change: the launcher builds and caches the helper once (~1 min). */
     for (let waited = 0; launched.ok && launched.body.building === true; waited += 1500) {
@@ -222,7 +225,7 @@ export function createAppleSpeechAdapter(opts: { bridge?: SpeechBridge; responde
     void bridge.events(onHelper, s.signal).catch((err) => { if (!s.signal.aborted) emit({ type: 'error', at: now(), reason: `Speech events lost: ${String(err?.message ?? err)}`, retryable: true }); });
     const ready = waitFor('ready', READY_TIMEOUT_MS);
     const [r] = await Promise.all([ready, command({ cmd: 'hello' })]);
-    if (r.transcriberAvailable !== true) throw new Error('SpeechTranscriber is not available on this Mac');
+    if (requireTranscriber && r.transcriberAvailable !== true) throw new Error('SpeechTranscriber is not available on this Mac');
   }
 
   return {
@@ -250,10 +253,11 @@ export function createAppleSpeechAdapter(opts: { bridge?: SpeechBridge; responde
       return { available: false, state: 'helper-unavailable' as const, reason: String(b.lastError ?? b.buildHint ?? 'Speech helper unavailable') };
     },
     async voices() {
-      await ensureHelper();
+      await ensureHelper(false);
       const got = waitFor('voices', READY_TIMEOUT_MS);
       const [received] = await Promise.all([got, command({ cmd: 'voices' })]);
-      return (received.voices as TaiVoice[]) ?? [];
+      if (!Array.isArray(received.voices) || !received.voices.every(v => typeof v?.id === 'string' && typeof v?.label === 'string')) throw new Error('Speech helper returned an invalid installed-voice roster. Retry discovery.');
+      return received.voices as TaiVoice[];
     },
     async connect(c) {
       ctx = c; voiceId = c.voiceId; finals.clear();

@@ -79,7 +79,7 @@ export class DockRing {
         // Local soft gravitational depth behind the restored neural structure. No rectangular fill.
         if (cv === this.base && vr < 0.98) {
           const t = Math.max(0, Math.min(1, (vr - 0.70) / 0.28));
-          const alpha = st.settings.depth * st.settings.opacity * Math.min(1, st.settings.intensity) * 0.95 * (1 - t*t*(3-2*t));
+          const alpha = st.settings.depth * (0.45 + 0.55 * st.settings.blackPoint) * st.settings.opacity * Math.min(1, st.settings.intensity) * 0.95 * (1 - t*t*(3-2*t));
           const o = (y * W + x) * 4;
           img.data[o]=1*(1-st.settings.blackPoint);img.data[o+1]=1*(1-st.settings.blackPoint);img.data[o+2]=4*(1-st.settings.blackPoint);img.data[o+3]=alpha*255;
         }

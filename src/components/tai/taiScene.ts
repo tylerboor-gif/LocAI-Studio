@@ -95,6 +95,7 @@ export class TaiScene {
   private acc = 0; private arcAcc = 0; private misAcc = 0; private time = 0;
   private frames = 0; private broken = false; private disposed = false;
   private raf = 0; private last = 0; private active = false; private dirty = true;
+  private sizeKey = ''; private compactTick = 0;
   private frameBudget = new FrameBudget();
   private fpsFrames = 0; private fpsT = 0; private fps = 0;
   private flashEl: HTMLDivElement;
@@ -234,6 +235,7 @@ export class TaiScene {
   }
 
   private clearBuilt(): void {
+    this.sizeKey = '';
     for (const s of this.shocks) { this.scene.remove(s.m); (s.m.material as THREE.Material).dispose(); }
     this.shocks = [];
     this.net.clear(); this.core.clear(); this.dustG.clear(); this.rings = []; this.dust = null;
@@ -247,10 +249,10 @@ export class TaiScene {
   setActive(active: boolean): void {
     if (this.disposed || this.broken || active === this.active) return;
     this.active = active;
-    if (active) { this.last = performance.now(); this.dirty = true; this.frameBudget = new FrameBudget(); this.raf = requestAnimationFrame(this.frame); }
+    if (active) { this.last = this.compactTick = performance.now(); this.dirty = true; this.frameBudget = new FrameBudget(); this.raf = requestAnimationFrame(this.frame); }
     else cancelAnimationFrame(this.raf);
   }
-  setCompact(compact: boolean): void { this.opts.compact = compact; if(this.compactComposite)this.compactComposite.enabled=compact; this.renderer.setClearColor(compact ? 0x000000 : 0x05070d, compact ? 0 : 1); this.dirty = true; }
+  setCompact(compact: boolean): void { if (this.opts.compact === compact) return; this.opts.compact = compact; this.compactTick = performance.now(); if(this.compactComposite)this.compactComposite.enabled=compact; this.renderer.setClearColor(compact ? 0x000000 : 0x05070d, compact ? 0 : 1); this.dirty = true; }
   setVolatility(v: number): void { this.opts.volatility = Math.max(0, Math.min(1, v)); this.dirty = true; }
   setRuntime(v:TaiRuntimeVisual):void { this.runtime=v; this.dirty=true; }
   setReducedMotion(r: boolean): void { this.opts.reducedMotion = r; this.dirty = true; if (r) { this.vx = this.vy = 0; this.handoff = null; this.charge = 0; this.pulses = []; this.arcs = []; this.fl.fill(0); } }
@@ -266,6 +268,9 @@ export class TaiScene {
     const w = Math.max(1, Math.round(width)), h = Math.max(1, Math.round(height));
     this.width = w; this.height = h;
     const pr = Math.min(window.devicePixelRatio || 1, this.opts.compact ? 1.5 : this.cfg.maxPixelRatio);
+    const key = `${w}|${h}|${pr}`;
+    if (key === this.sizeKey) return; // setSize clears the canvas, even for identical dimensions.
+    this.sizeKey = key;
     this.renderer.setPixelRatio(pr);
     this.renderer.setSize(w, h, false);
     this.composer?.setPixelRatio(pr);
@@ -416,7 +421,12 @@ export class TaiScene {
     if (!this.drawable) return;
     const elapsed = now - this.last;
     // Compact orb: a calmer 30 fps budget.
-    if (this.opts.compact && elapsed < 32) return;
+    if (this.opts.compact) {
+      const interval = 1000 / 30, budgetElapsed = now - this.compactTick;
+      if (budgetElapsed + 0.01 < interval) return;
+      // Keep the frame-budget phase; simulation dt still uses actual draw time.
+      this.compactTick = now - (budgetElapsed % interval);
+    }
     const dt = Math.min(0.05, elapsed / 1000); this.last = now;
     const reduce = this.opts.reducedMotion, VOL = this.opts.volatility;
     // Reduced motion renders only when something actually changed.

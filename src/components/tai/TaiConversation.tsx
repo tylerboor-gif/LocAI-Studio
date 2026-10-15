@@ -10,6 +10,8 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { postureFor, transcriptLines, READINESS_COPY, type TaiReadiness, type TaiSessionMode, type TaiSessionV1 } from '../../utils/tai/sessionProtocol';
 import {taiRuntimeVisual} from './taiModel';
 
+import type { TaiVoiceDiscovery as VoiceDiscovery } from '../../utils/tai/sessionProtocol';
+
 export interface TaiTransportOption {
   mode: TaiSessionMode;
   label: string;
@@ -35,8 +37,9 @@ export interface TaiConversationProps {
   transports: TaiTransportOption[];
   voices: Partial<Record<TaiSessionMode, Array<{ id: string; label: string; locale?: string; quality?: string }>>>;
   voiceIds: Partial<Record<TaiSessionMode, string>>;
+  voiceDiscovery?: Partial<Record<TaiSessionMode, VoiceDiscovery>>;
   onVoice: (mode: TaiSessionMode, id: string) => void;
-  onLoadVoices: (mode: TaiSessionMode) => void;
+  onLoadVoices: (mode: TaiSessionMode, refresh?: boolean) => void;
   /** Owner picked a transport: the host may check readiness (never opens a microphone or a paid connection). */
   onProbe?: (mode: TaiSessionMode) => void;
   onStart: (mode: TaiSessionMode, consent?: TaiPaidConsentInput) => void;
@@ -58,7 +61,7 @@ const fmtClock = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.floor(
 const isLive = (s: TaiSessionV1) => !['idle', 'stopped', 'error'].includes(s.state) && s.mode !== 'text';
 
 /** Compact voice chooser: a pill that opens a short list; a single reported voice is stated, not offered as a menu. */
-function VoicePill({ label, mode, value, voices, onOpen, onPick }: { label: string; mode: TaiSessionMode; value?: string; voices?: Array<{ id: string; label: string; locale?: string; quality?: string }>; onOpen: () => void; onPick: (id: string) => void }) {
+function VoicePill({ label, mode, value, voices, discovery, onOpen, onRefresh, onPick }: { label: string; mode: TaiSessionMode; value?: string; voices?: Array<{ id: string; label: string; locale?: string; quality?: string }>; discovery?: VoiceDiscovery; onOpen: () => void; onRefresh: () => void; onPick: (id: string) => void }) {
   const [open,setOpen]=useState(false),[above,setAbove]=useState(false),[height,setHeight]=useState(260);
   const button=useRef<HTMLButtonElement>(null),box=useRef<HTMLDivElement>(null),list=useRef<HTMLDivElement>(null),listId=useId();
   const local=mode==='apple-local'||mode==='qwen-local',google=mode.startsWith('gemini-live-');
@@ -81,7 +84,8 @@ function VoicePill({ label, mode, value, voices, onOpen, onPick }: { label: stri
         e.preventDefault();const options=Array.from(list.current?.querySelectorAll<HTMLButtonElement>('button')??[]),i=options.indexOf(document.activeElement as HTMLButtonElement);
         options[e.key==='Home'?0:e.key==='End'?options.length-1:(i+(e.key==='ArrowDown'?1:-1)+options.length)%options.length]?.focus();}}}>
       <button type="button" role="option" aria-selected={!value} onClick={()=>{onPick('');close(true);}}>{fallback}</button>
-      {voices===undefined?<p className="tai-fine" role="status">Asking the {local?'Mac':'provider list'} for voices…</p>:voices.length===0?<p className="tai-fine">{local?'This Mac reported no other installed voices. Add voices in System Settings › Accessibility › Spoken Content.':'No other voices listed.'}</p>:voices.map(v=><button key={v.id} type="button" role="option" aria-selected={v.id===value} onClick={()=>{onPick(v.id);close(true);}}>{v.label}{v.locale?` · ${v.locale}`:''}{v.quality&&v.quality!=='default'?` · ${v.quality}`:''}</button>)}
+      {discovery?.state==='error'?<p className="tai-fine" role="alert">Voice discovery failed: {discovery.reason}. This is not an empty installed roster.</p>:discovery?.state==='loading'||voices===undefined?<p className="tai-fine" role="status">Asking the {local?'Mac':'provider list'} for voices…</p>:voices.length===0?<p className="tai-fine">{local?'This Mac reported no other installed voices. Add voices in System Settings › Accessibility › Spoken Content.':'No other voices listed.'}</p>:voices.map(v=><button key={v.id} type="button" role="option" aria-selected={v.id===value} onClick={()=>{onPick(v.id);close(true);}}>{v.label}{v.locale?` · ${v.locale}`:''}{v.quality&&v.quality!=='default'?` · ${v.quality}`:''}</button>)}
+      <button type="button" className="tai-pill" disabled={discovery?.state==='loading'} onClick={onRefresh}>{discovery?.state==='error'?'Retry voice discovery':'Refresh voices'}</button>
     </div>}
   </div>;
 }
@@ -135,12 +139,12 @@ export function useTaiConversationParts(p: TaiConversationProps) {
 
   const sessionPanel = (
     <div className="taui-session" data-taui-session>
-      {p.behaviorEditor}
       {live && (s.spend.kind==='xai-realtime-minute' || s.spend.kind==='gemini-live-tokens') && <div className="tai-session-countdown" data-tai-countdown role="timer" aria-label={s.spend.kind==='gemini-live-tokens'?'Google session time':'Grok session time'}>
         <strong>{s.spend.capMs?`${fmtClock(Math.max(0,s.spend.capMs-s.spend.elapsedMs))} remaining`:'Duration cap unknown'}</strong>
         <span>{fmtClock(s.spend.elapsedMs)} elapsed{s.spend.capMs?` · ${fmtClock(s.spend.capMs)} approved limit`:''}</span>
         <small>LocAI stops at the duration limit; this is not a provider invoice ceiling.</small>
       </div>}
+
 
       {!live&&<div className="tai-transport">
         <label className="tai-mode-label">Intelligence &amp; Voice
@@ -150,6 +154,13 @@ export function useTaiConversationParts(p: TaiConversationProps) {
         </label>
         <p className="tai-fine">Selection checks readiness only. Start and any microphone, egress or billing approval remain separate.</p>
       </div>}
+      {live&&<p className="tai-fine" data-tai-voice-applies>Active session voice: {s.voice.label??s.voice.id??'System/provider default'}. Voice changes apply to the next session. Stop, then Start to use your new selection.</p>}
+      <div className="taui-voices">
+        {p.transports.filter(t => t.mode===(live?s.mode:picked) && ['apple-local','qwen-local','xai-realtime','gemini-live-free','gemini-live-paid'].includes(t.mode)).map(t => (
+          <VoicePill key={t.mode} label={t.mode==='qwen-local'?'Qwen speech · Apple':t.mode==='apple-local'?'Apple fixture speech':t.mode.startsWith('gemini-live-')?'Gemini native voice':'Grok voice'} mode={t.mode} value={p.voiceIds[t.mode]} voices={p.voices[t.mode]} discovery={p.voiceDiscovery?.[t.mode]}
+            onOpen={()=>p.onLoadVoices(t.mode)} onRefresh={()=>p.onLoadVoices(t.mode,true)} onPick={id=>p.onVoice(t.mode,id)}/>
+        ))}
+      </div>
       {!live&&transport&&!['text','fixture'].includes(picked)&&<button className="tai-pill" data-tai-probe onClick={()=>p.onProbe?.(picked)}>Check readiness</button>}
       {!live && transport && transport.mode !== 'text' && (
         <div className={`tai-disclosure${paid ? ' paid' : ''}`} data-tai-disclosure={transport.mode}>
@@ -209,13 +220,7 @@ export function useTaiConversationParts(p: TaiConversationProps) {
       {p.usagePanel}
       {p.historyPanel&&<details className="taui-fold" data-tai-history-fold><summary>Conversation history &amp; export</summary>{p.historyPanel}</details>}
       {google&&<p className="tai-fine">Google native speech · profile-specific session approval.</p>}
-      {live&&<p className="tai-fine" data-tai-voice-applies>Active session voice: {s.voice.label??s.voice.id??'System/provider default'}. Voice changes apply to the next session. Stop, then Start to use your new selection.</p>}
-      <div className="taui-voices">
-        {p.transports.filter((t) => t.mode===(live?s.mode:picked) && (t.mode === 'apple-local' || t.mode === 'qwen-local' || t.mode === 'xai-realtime' || t.mode.startsWith('gemini-live-'))).map((t) => (
-          <VoicePill key={t.mode} label={t.mode === 'qwen-local' ? 'Qwen speech · Apple' : t.mode === 'apple-local' ? 'Apple fixture speech' : t.mode.startsWith('gemini-live-')?'Gemini native voice':'Grok voice'} mode={t.mode} value={p.voiceIds[t.mode]} voices={p.voices[t.mode]}
-            onOpen={() => p.onLoadVoices(t.mode)} onPick={(id) => p.onVoice(t.mode, id)} />
-        ))}
-      </div>
+      {p.behaviorEditor&&<details className="taui-fold" data-tai-behavior-fold><summary>Conversation style</summary>{p.behaviorEditor}</details>}
     </div>
   );
 
