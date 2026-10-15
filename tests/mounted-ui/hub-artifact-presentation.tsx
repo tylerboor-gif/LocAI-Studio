@@ -27,7 +27,7 @@ function fixture():HubJob {
   j.artifacts=[{id:'retained-tesseract-ui',kind:'hub-job',ref:'interactive-web:/retained-tesseract-ui',title:manifest.title,createdAt:1,lineage:{jobId:j.id,taskId:'root'},note:stampArtifactNote(encodeManifestNote('',manifest),'fail','accepted')}];
   j.ownerVerificationExceptions=[{at:1,artifactId:'retained-tesseract-ui',revision:3,contentHash:manifest.contentHash,manualBehaviors:'Presentation fixture only',rationale:'Preserve historical failures',nativeChecks:[]}];return j;
 }
-await provesAsync({claim:['v6841.hub_artifact','hub.mission_composition'],id:'hub.retained_result_single_composition_real_handlers_preserve_history',evidence:['production-mount','production-behavior'],sourceRef:'HubWorkspace existing result-card handlers → embedded ArtifactViewer summary / real inspectors and follow-up sheets'},async()=>{
+await provesAsync({claim:['v6841.hub_artifact','hub.mission_composition','v6842.artifact_actions'],id:'hub.retained_result_single_composition_real_handlers_preserve_history',evidence:['production-mount','production-behavior'],sourceRef:'HubWorkspace existing result-card handlers → embedded ArtifactViewer summary / real inspectors and follow-up sheets'},async()=>{
   const j=fixture();await pinArtifactSnapshot('retained-tesseract-ui',3,files);setJobs([j]);const before=JSON.stringify(getJobs());
   const host=document.createElement('div');document.body.append(host);const root=createRoot(host);
   const proto=Object.getPrototypeOf(host);proto.scrollIntoView=()=>{};
@@ -49,8 +49,8 @@ await provesAsync({claim:['v6841.hub_artifact','hub.mission_composition'],id:'hu
     assert.equal(goal.querySelector('.hub-goal-line'),null,'expanded summary does not repeat the stored goal');
     assert.equal(goal.querySelector('[data-goal-readonly]')?.textContent,retainedGoal);assert.equal(goal.querySelectorAll('textarea').length,0,'historical goal is a single read-only presentation');
     await act(async()=>{goal.open=false;goal.dispatchEvent(browserEvent('toggle'));});assert.equal(goal.querySelector('[data-goal-readonly]'),null);
-    const actions=host.querySelector('.artifact-card-actions')!;assert.equal(actions.getAttribute('aria-label'),'Artifact actions');assert.ok([...actions.querySelectorAll('button')].every(b=>b.classList.contains('mission-action')));
-    await click(button('Open artifact'));assert.equal(host.querySelectorAll('.artifact-card').length,1,'selected card moves into preview, never duplicates');assert.ok(host.querySelector('.artifact-viewer-summary .artifact-card'));
+    const actions=host.querySelector('[data-mission-actions] .artifact-card-actions')!;assert.equal(host.querySelectorAll('.artifact-card .artifact-card-actions').length,0,'result metadata does not own toolbar actions');assert.equal([...host.querySelectorAll('button')].filter(b=>b.textContent?.trim()==='Chain a job').length,1);assert.equal(actions.getAttribute('aria-label'),'Artifact actions');assert.ok([...actions.querySelectorAll('button')].every(b=>b.classList.contains('mission-action')));
+    await click(button('Open artifact'));assert.equal(host.querySelectorAll('.artifact-card').length,1,'selected card moves into preview, never duplicates');assert.ok(host.querySelector('.artifact-viewer-summary .artifact-card'));assert.equal(button('Open artifact'),undefined,'no open button within or alongside an already open stage');
     assert.equal(host.querySelector('[data-artifact-identity]')!.getAttribute('aria-label'),'Tesseract Instrument Mini · r3');
     const details=host.querySelector('.artifact-viewer-evidence')!;assert.equal(details.querySelector('summary')!.textContent,'Revision evidence · r3');assert.match(details.textContent!,/verification failed/);
     for(const [label,tab] of [['Inspect files','Files'],['Verification','Verification'],['Lineage','Lineage']]){
@@ -60,10 +60,35 @@ await provesAsync({claim:['v6841.hub_artifact','hub.mission_composition'],id:'hu
       await click(button(label));const sheet=document.querySelector('.hub-sheet')!;assert.ok(sheet);assert.equal(getJobs().length,1,'opening a follow-up sheet never creates or executes work');await click(sheet.querySelector('[aria-label="Close"]') as HTMLButtonElement);
     }
     const frame=host.querySelector('iframe');assert.ok(frame);await click(host.querySelector('[data-artifact-expand]') as HTMLButtonElement);assert.ok(host.querySelector('[data-artifact-expanded="true"]'));
-    await click(button('WBS',host.querySelector('[data-artifact-workspace-nav]')!));assert.equal(host.querySelector('iframe'),frame);assert.equal((host.querySelector('[data-stage-artifact-mounted]') as HTMLElement).hidden,true,'side views preserve mounted iframe/runtime');
+    for(const tab of ['WBS','Timeline','Log','Artifact']){await click(button(tab,host.querySelector('[data-artifact-workspace-nav]')!));assert.equal(host.querySelector('iframe'),frame,'every stage tab retains exact iframe');assert.equal(button('Open artifact'),undefined);assert.equal([...host.querySelectorAll('button')].filter(b=>b.textContent?.trim()==='Chain a job').length,1);}
+    await click(button('✕ Close artifact'));assert.ok(button('Open artifact'),'one open action returns after closing stage');
     assert.equal(JSON.stringify(getJobs()),before);assert.ok(exported.acceptance.evidence.every((e:any)=>e.status==='FAIL'));assert.equal(calls,0);
   }finally{await act(async()=>root.unmount());host.remove();}
 
+});
+await provesAsync({claim:'v6842.artifact_actions',id:'hub.context_actions_exact_revision_and_absent_bytes',evidence:'production-mount',sourceRef:'HubWorkspace contextual revision selection + shared pinned-files/preview permission'},async()=>{
+  for(const variant of ['none','missing','multiple']){
+    const j=fixture();
+    if(variant==='none')j.artifacts=[];
+    if(variant==='missing')j.artifacts=j.artifacts?.map(a=>({...a,id:'missing-pinned-revision'}));
+    if(variant==='multiple'){
+      j.artifacts=[...j.artifacts!,{...j.artifacts![0],id:'second-retained-revision',title:'Second exact revision'}];
+      await pinArtifactSnapshot('second-retained-revision',3,files);
+    }
+    setJobs([j]);const before=JSON.stringify(getJobs());let r!:TestRenderer.ReactTestRenderer;
+    await act(async()=>{r=TestRenderer.create(<HubWorkspace active engine={{onSpend(){},getConnections:()=>[],runTurn:async()=>{calls++;throw Error('No execution');}} as unknown as HubEngineDeps} catalogs={{} as never} connections={[]}/>);});
+    await act(async()=>{await new Promise(resolve=>setTimeout(resolve,30));});
+    const find=(label:string)=>r.root.findAll(n=>n.type==='button'&&n.children.join('')===label);
+    if(variant!=='multiple')assert.equal(find('Open artifact').length,0,'no open affordance without genuine viewable bytes');
+    else{
+      const select=r.root.findByProps({'aria-label':'Artifact action target'});
+      await act(async()=>select.props.onChange({target:{value:'second-retained-revision'}}));
+      assert.equal(r.root.findAll(n=>n.type==='div'&&n.props['data-contextual-artifact-actions']==='second-retained-revision').length,1);
+      assert.equal(find('Open artifact').length,1);assert.equal(find('Chain a job').length,1);
+    }
+    assert.equal(JSON.stringify(getJobs()),before);await act(async()=>r.unmount());
+  }
+  assert.equal(calls,0);
 });
 await provesAsync({claim:'v6841.worker_dismissal',id:'hub.worker_close_escape_and_focus_restore_without_authority_changes',evidence:['production-mount','production-behavior'],sourceRef:'WorkerInspector uses existing red close affordance and shared topmost Escape stack'},async()=>{
   const j=fixture(),before=JSON.stringify(j);let closes=0,focused=0,restored=0;const opener=document.createElement('button');document.body.append(opener);opener.focus=()=>{restored++;};

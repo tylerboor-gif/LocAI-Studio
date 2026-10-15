@@ -1,3 +1,4 @@
+import type { ChatProject } from '../utils/projectChat';
 import { HubBatchWork } from './HubBatchWork';
 import { newDefaultPosture, DEFAULT_HUB_TARGET_USD } from '../utils/spendPosture';
 import { workerFitness } from '../utils/hub';
@@ -45,7 +46,7 @@ import {
   executionRoleForTask, saveDraftFields, artifactLineageSpend, resetScratchJobToDraft, removeRepositoryFromJob, jobHasExecuted,
   composerScopeFromState, defaultProjectScope, scopeForSelectedFiles, projectFileInventory,
   bindJobToProject, isStandaloneJob, STANDALONE_OPTION_LABEL, emitHubEvent, runDeferredClosingReview, acceptWithoutClosingReview,
-  ownerAccept, ownerAcceptWithReview, ownerReject, ownerRevise, finalReviewEstimate, type FailureAttribution, JOB_CALL_LABEL,
+  artifactPreviewAllowed, ownerAccept, ownerAcceptWithReview, ownerReject, ownerRevise, finalReviewEstimate, type FailureAttribution, JOB_CALL_LABEL,
   type HubJob, type HubRole, type HubTask, type TaskStatus, type HubEngineDeps, type JobPreset, type JobSettings, type JobPhase,
 } from '../utils/hub';
 import { listJobFiles, putJobFile, appendJobMemory } from '../utils/jobFiles';
@@ -68,7 +69,7 @@ import { benchmarkForJob } from '../data/benchmarks';
 import { ensureTelemetryLoaded, getTelemetrySnapshot, subscribeTelemetry } from '../utils/telemetry';
 import { requestScopedRepair } from '../utils/hubRepair';
 import { ArtifactViewer, ArtifactResultCard } from './ArtifactViewer';
-import { projectInteractiveArtifacts, isInteractiveRef } from '../utils/interactiveArtifact';
+import { projectInteractiveArtifacts, isInteractiveRef, filesForManifest, manifestFromNote } from '../utils/interactiveArtifact';
 import {
   REVIEW_POLICY_LABEL, REVIEW_POLICY_HINT, reviewPolicyOf, withReviewPolicy, artifactReviewReadiness,
   artifactStageLabel, taskOutcomeLabel, effectiveChecks, explicitReviewPolicy, isCodeChangeProducer, jobProducedFileNames, type ReviewPolicy,
@@ -84,7 +85,7 @@ import {
 import {
   DiagnosticsSheet, FollowUpSheet, RegenerateSheet, ArtifactInspector, PlanFlow, CapabilityChips, HubSheet, type InspectorTab,
 } from './HubMissionControlUI';
-import { vvLabel, spendLine } from '../utils/hubUiHelpers';
+import { vvLabel, spendLine, usePinnedArtifactFiles } from '../utils/hubUiHelpers';
 import { CodeWorkspacePanel, CodeChangeCard, RoundtableSourcePicker, type PickedSourceFile } from './HubCodeJobUI';
 import { SourceIntakeCard } from './SourceIntakeCard';
 import type { SourceSnapshot } from '../utils/sourceIntake';
@@ -247,6 +248,7 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
   const [composerNonce, setComposerNonce] = useState(0);
   const [preRunStage, setPreRunStage] = useState<Stage | null>(null);
   const [requestedTaskId, setRequestedTaskId] = useState<string | null>(null);
+  const [contextArtifactId, setContextArtifactId] = useState<string | null>(null);
   const [openArtifactId, setOpenArtifactId] = useState<string | null>(null);
   /* v6.6.2 — shared surfaces: one sheet slot, one inspector drawer. */
   const [sheet, setSheet] = useState<null | { kind: 'approval-resolver'; blocker: PlanApprovalBlocker } | { kind: 'verification-exceptions'; artifactId:string } | { kind: 'draft-history' } | { kind: 'diagnostics' } | { kind: 'regenerate' } | { kind: 'revise-intent'; reconcile?: string[] } | { kind: 'spend' } | { kind: 'follow-up'; mode: 'chain' | 'revision'; artifactId?: string }>(null);
@@ -638,7 +640,7 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
     onSeedConsumed?.();
   }, [presets.roles, catalogs, onSeedConsumed, draftId, jobs, seed]);
 
-  const renderArtifactResult = (r: ReturnType<typeof jobArtifactRecords>[number]) => {
+  const renderArtifactResult = (r: ReturnType<typeof jobArtifactRecords>[number], actionsOnly = false) => {
     if (!job) return null;
     const readiness = artifactReviewReadiness(job, r, { running: running || planning });
     const owner = readiness.producer;
@@ -650,7 +652,7 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
     const detChecks = owner?.checkResults?.length ? `LocAI checks ${owner.checkResults.filter(c => c.passed).length}/${owner.checkResults.length}` : undefined;
     return (
       <div key={r.id}>
-        <ArtifactResultCard
+        <ArtifactResultCard actionsOnly={actionsOnly} hideActions={!actionsOnly}
           title={r.title}
           revision={r.revision}
           builder={r.model}
@@ -658,17 +660,17 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
           spend={spendLine(job, owner?.id) ?? artifactLineageSpend(job, owner?.id)}
           state={r.acceptance === 'accepted' && job.ownerVerificationExceptions?.some(e=>e.artifactId===r.id&&e.revision===r.revision) ? 'Owner accepted · verification exceptions' : r.acceptance === 'accepted' ? `Accepted${r.acceptedDespiteWarning ? ' despite warnings' : ''}` : artifactStageLabel(readiness, policy)}
           runnable
-          onOpen={() => openStage(r.id)}
+          onOpen={undefined}
           onInspect={() => setInspector({ artifactId: r.id, tab: 'files' })}
           onVerify={() => setInspector({ artifactId: r.id, tab: 'verification' })}
           onLineage={() => setInspector({ artifactId: r.id, tab: 'lineage' })}
           onAccept={!accepted && readiness.ready && settledRun ? () => { acceptArtifact(job.id, r.id); } : undefined}
-          extra={settledRun ? <>
+          extra={<>{actionsOnly && !openArtifactId && <HubArtifactOpen job={job} project={project} record={r} onOpen={() => openStage(r.id)} />}{settledRun ? <>
             {!accepted && (readiness.canAcceptWithExceptions || ownerExceptionFinalization(job,r).eligible) && <button className="btn btn-ghost" onClick={()=>setSheet({kind:"verification-exceptions",artifactId:r.id})}>Accept with verification exceptions</button>}
             {(accepted || isHistoricalJob(job)) && <>
             <MissionActionButton className="btn btn-ghost" onClick={() => setSheet({ kind: 'follow-up', mode: 'revision', artifactId: r.id })} title={`New linked job that produces r${r.revision + 1}. r${r.revision} stays accepted.`}>Create revision</MissionActionButton>
-            <MissionActionButton className="btn btn-ghost" onClick={() => setSheet({ kind: 'follow-up', mode: 'chain' })} title="New job that continues from this one.">Chain a job</MissionActionButton>
-          </>}</> : undefined}
+
+          </>}</> : undefined}</>}
           onRevise={canRevise && !accepted && !isHistoricalJob(job) ? () => {
             const vv = readiness.verifiers.filter(v => v.modelVerdict && v.modelVerdict !== 'pass').map(v => `V&V (${v.title}) said:\n${(v.result ?? '').slice(-1500)}`).join('\n\n');
             const failed = (owner?.checkResults ?? []).filter(c => !c.passed).map(c => `- ${c.detail}`).join('\n');
@@ -678,7 +680,7 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
             if (requestArtifactRevision(job.id, r.id, feedback) && canContinueJob(job.id)) window.setTimeout(() => void runJob(engine, job.id), 0);
           } : undefined}
         />
-        {r.acceptance !== 'accepted' && readiness.reasons.length > 0 && (
+        {!actionsOnly && r.acceptance !== 'accepted' && readiness.reasons.length > 0 && (
           <div className="hub-fine" role="status" style={{ margin: '2px 0 6px 4px' }}>
             {/* v6.8.3.3 #6 — the first reason stays visible; the rest are one click away (every reason kept). */}
             {readiness.reasons[0]}
@@ -802,6 +804,15 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
                   <MissionActionButton className="btn btn-ghost" data-start-over title="Nothing has executed yet. Start over clears the plan and approval; it keeps Project, audio and repository inputs, which Draft shows so you can remove them explicitly."
                     onClick={() => { resetScratchJobToDraft(job.id); setPreRunStage('draft'); setDraftId(job.id); setComposing(true); }}>Start over</MissionActionButton>
                 )}
+                {(() => {
+                  const records = jobArtifactRecords(job);
+                  const record = records.find(r => r.id === (openArtifactId ?? contextArtifactId)) ?? records[0];
+                  return record ? <div className="hub-artifact-context" data-contextual-artifact-actions={record.id}>
+                    {records.length > 1 && <label className="hub-artifact-select">Artifact <select aria-label="Artifact action target" value={record.id} disabled={!!openArtifactId} onChange={e => setContextArtifactId(e.target.value)}>{records.map(r => <option key={r.id} value={r.id}>{r.title} · r{r.revision}</option>)}</select></label>}
+                    {renderArtifactResult(record, true)}
+                  </div> : null;
+                })()}
+                {!running && !planning && (job.status === 'done' || isHistoricalJob(job) || jobArtifactRecords(job).some(r => r.acceptance === 'accepted')) && <MissionActionButton className="btn btn-ghost" onClick={() => setSheet({ kind: 'follow-up', mode: 'chain' })} title="Create a new linked job. This job, revisions and spend stay unchanged.">Chain a job</MissionActionButton>}
                 <MissionActionButton className="btn btn-ghost" onClick={() => setSheet({ kind: 'diagnostics' })} title="Export a local diagnostics bundle (safe or full). You can dismiss without exporting.">⇩ Diagnostics</MissionActionButton>
                 {job.archivedAt
                   ? <MissionActionButton className="btn btn-ghost" onClick={() => unarchiveJob(job.id)} title="Return this job to the Recent rail.">Unarchive</MissionActionButton>
@@ -901,7 +912,7 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
                           </>;
                         })()
                       : job.status === 'done'
-                        ? <MissionActionButton className="btn btn-ghost" onClick={() => setSheet({ kind: 'follow-up', mode: 'chain' })} title="Create a NEW job that continues from this one. This job stays unchanged.">⇢ Chain a job</MissionActionButton>
+                        ? null
                         : (() => {
                       /* v6.1.2 — one role means no planning turn at all, and the
                          button says so instead of quoting a price for nothing. */
@@ -927,7 +938,7 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
                 {/* v6.6.6.9 final recovery A3 — "Needs review" is ACTIONABLE: the owner decides before any Lead review. */}
                 {phase === 'needs-review' && job.finalReview && (
                   <ContextChip id="owner-decision" size="form" tone="review" label="Needs your review" defaultOpen>
-                    <OwnerDecisionPanel job={job} engine={engine} artifactOpen={!!openArtifactId} onOpenArtifact={id => setOpenArtifactId(id)} />
+                    <OwnerDecisionPanel hideOpenAction job={job} engine={engine} artifactOpen={!!openArtifactId} onOpenArtifact={id => setOpenArtifactId(id)} />
                   </ContextChip>
                 )}
                 {/* v6.8.3.3 #6 — the locked-review explanation lives in the Blocked pill (same panel, same facts) instead of a
@@ -1217,7 +1228,7 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
               if (!recs.length) return null;
               return (
                 <div className="hub-result-cards">
-                  {recs.map(renderArtifactResult)}
+                  {recs.map(r => renderArtifactResult(r))}
                 </div>
               );
             })()}
@@ -3465,7 +3476,7 @@ export function WorkerReportBody({ text, onOpenLarge }: { text: string; onOpenLa
   );
 }
 
-export function OwnerDecisionPanel({ job, engine, onOpenArtifact, artifactOpen = false }: { job: HubJob; engine: HubEngineDeps; onOpenArtifact: (id: string) => void; artifactOpen?: boolean }) {
+export function OwnerDecisionPanel({ job, engine, onOpenArtifact, artifactOpen = false, hideOpenAction = false }: { hideOpenAction?: boolean; job: HubJob; engine: HubEngineDeps; onOpenArtifact: (id: string) => void; artifactOpen?: boolean }) {
   const [mode, setMode] = useState<'idle' | 'reject' | 'revise' | 'accept-note'>('idle');
   const [text, setText] = useState('');
   const [acceptMenu, setAcceptMenu] = useState(false);
@@ -3477,7 +3488,7 @@ export function OwnerDecisionPanel({ job, engine, onOpenArtifact, artifactOpen =
     <div className="mc-pop-body owner-decision" data-owner-decision>
       <p className="hub-fine">Open the artifact, try it, then decide. LocAI spends nothing on a Lead review unless you ask for one.</p>
       <div className="wq-actions">
-        {first && !artifactOpen && <button type="button" className="btn btn-ghost btn-sm" data-owner-action="open" onClick={() => onOpenArtifact(first)}>Preview</button>}
+        {first && !artifactOpen && !hideOpenAction && <button type="button" className="btn btn-ghost btn-sm" data-owner-action="open" onClick={() => onOpenArtifact(first)}>Preview</button>}
         <button type="button" className="btn btn-primary btn-sm" data-owner-action="accept-menu" aria-expanded={acceptMenu} onClick={() => setAcceptMenu(v => !v)}>Accept ▾</button>
         {acceptMenu && <div className="owner-accept-menu" role="group" aria-label="Accept options">
           <button type="button" className="btn btn-ghost btn-sm" data-owner-action="accept" onClick={() => ownerAccept(job.id)}>Accept</button>
@@ -3593,4 +3604,14 @@ export function PlanFailurePanel({ job, failure, busy, onRetry }: { job: HubJob;
       </div>
     </div>
   );
+}
+
+/** One contextual open affordance: standalone revisions require their exact pinned bytes.
+ * Legacy Project fallback and preview permission use the viewer's existing contracts. */
+function HubArtifactOpen({job, project, record, onOpen}: {job: HubJob; project: ChatProject | null; record: ReturnType<typeof jobArtifactRecords>[number]; onOpen: () => void}) {
+  const artifact = (project?.artifacts ?? job.artifacts ?? []).find(a => a.id === record.id);
+  const manifest = artifact ? manifestFromNote(artifact.note) : null;
+  const pinned = usePinnedArtifactFiles(record.id, record.revision, () => manifest && project ? filesForManifest(project, manifest) : []);
+  const viewable = manifest && !pinned.loading && (pinned.pinned || !!project) && pinned.files.some(f => f.name === manifest.entry) && artifactPreviewAllowed(job, record.id, record.revision).allowed;
+  return viewable ? <MissionActionButton className="btn btn-primary" onClick={onOpen}>Open artifact</MissionActionButton> : <span className="hub-fine" role="status">{pinned.loading ? 'Checking revision bytes…' : 'Preview unavailable · revision bytes or permission missing'}</span>;
 }

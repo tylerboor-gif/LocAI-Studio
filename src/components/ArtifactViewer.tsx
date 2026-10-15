@@ -255,9 +255,11 @@ export function ArtifactViewer({
 }
 
 export function ArtifactResultCard({
-  title, revision, builder, verifier, spend, state, runnable = true, onOpen, onInspect, onVerify, onLineage, onAccept, onRevise, extra,
+  title, revision, builder, verifier, spend, state, runnable = true, onOpen, onInspect, onVerify, onLineage, onAccept, onRevise, extra, actionsOnly = false, hideActions = false,
 }: {
   title: string;
+  actionsOnly?: boolean;
+  hideActions?: boolean;
   revision: number;
   builder?: string;
   verifier?: string;
@@ -272,14 +274,7 @@ export function ArtifactResultCard({
   onRevise?: () => void;
   extra?: import('react').ReactNode;
 }) {
-  return (
-    <article className="artifact-card">
-      <div>
-        <strong>{title}</strong>
-        <div className="hub-fine">{state} · revision {revision}{builder ? ` · built by ${builder}` : ''}{verifier ? ` · verified by ${verifier}` : ''}{spend ? ` · ${spend}` : ''}</div>
-      </div>
-      {/* v6.8.3.1 D-03 — ONE primary action chosen by state (Accept while the owner's decision is pending, otherwise
-          Open artifact); everything else is a quieter contextual action. Same handlers, same availability rules. */}
+  const actions = (
       <div className="artifact-card-actions" role="group" aria-label="Artifact actions" data-artifact-primary={onAccept ? 'accept' : runnable && onOpen ? 'open' : 'none'}>
           {onAccept
             ? <MissionActionButton className="btn btn-primary" onClick={onAccept}>Accept</MissionActionButton>
@@ -291,6 +286,17 @@ export function ArtifactResultCard({
           {onVerify && <MissionActionButton className="btn btn-ghost" onClick={onVerify}>Verification</MissionActionButton>}
           {onLineage && <MissionActionButton className="btn btn-ghost" onClick={onLineage}>Lineage</MissionActionButton>}
       </div>
+  );
+  if (actionsOnly) return actions;
+  return (
+    <article className="artifact-card">
+      <div>
+        <strong>{title}</strong>
+        <div className="hub-fine">{state} · revision {revision}{builder ? ` · built by ${builder}` : ''}{verifier ? ` · verified by ${verifier}` : ''}{spend ? ` · ${spend}` : ''}</div>
+      </div>
+      {/* v6.8.3.1 D-03 — ONE primary action chosen by state (Accept while the owner's decision is pending, otherwise
+          Open artifact); everything else is a quieter contextual action. Same handlers, same availability rules. */}
+      {!hideActions && actions}
     </article>
   );
 }
