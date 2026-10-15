@@ -75,6 +75,7 @@ export function createBrowserAudio(options: { inputSampleRateHz?: number; output
         const resampler = new PcmResampler(context.sampleRate, inputRate);
         url = URL.createObjectURL(new Blob([WORKLET], { type: 'application/javascript' }));
         await abortable(context.audioWorklet.addModule(url), attempt.signal);
+        if (context.state === 'suspended') await abortable(context.resume(), attempt.signal);
         if (attempt.signal.aborted || epoch !== captureEpoch) return 'unavailable';
         worklet = new AudioWorkletNode(context, 'locai-pcm16');
         let pending: Int16Array[] = [], count = 0;
