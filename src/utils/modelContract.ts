@@ -39,7 +39,7 @@ export function reasoningWithinCap(provider: string, model?: string, endpoint?: 
   // content ≤ max_tokens; the Chat API reference names max_tokens a deprecated alias of max_completion_tokens (sent since v6.8.2.2).
   // 2026-10-09 targeted first-party verification: DeepSeek Responses explicitly includes reasoning; Google Interactions hard cutoff includes thought tokens.
   if(p==='deepseek' && ['deepseek-flash','deepseek-v4-pro'].includes(model ?? '') && /\/responses$/.test(endpoint ?? '')) return 'documented';
-  if(p==='gemini' && /^gemini-(?:3(?:\.|-)|2\.5-)/.test(model ?? '') && /\/interactions(?:\?|$)/.test(endpoint ?? '')) return 'documented';
+  if(p==='gemini' && (model === 'gemini-4-argon' || /^gemini-(?:3(?:\.|-)|2\.5-)/.test(model ?? '')) && /\/interactions(?:\?|$)/.test(endpoint ?? '')) return 'documented';
   return p === 'openai' || p === 'anthropic' || p === 'kimi' ? 'documented' : 'unverified';
 }
 

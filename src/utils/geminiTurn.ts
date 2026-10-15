@@ -22,7 +22,7 @@ import { toolAllowedOnModel } from './toolCapabilities';
 
 import { geminiGenerate, type GeminiContent, type GeminiGroundingSource, type GeminiCodeExecution } from './gemini';
 import {
-  runInteractions, type ProviderContinuationEnvelope, type InteractionHistoryItem, type InteractionActivity, type InteractionFunctionDecl,
+  runInteractions, assertGeminiArgonRequest, type ProviderContinuationEnvelope, type InteractionHistoryItem, type InteractionActivity, type InteractionFunctionDecl,
 } from './geminiInteractionsEngine';
 import { resolveGeminiTransport, transportReceipt, type GeminiNeed, type GeminiTransportDecision, type GeminiTransportReceipt } from './geminiTransport';
 import { planReplay, rememberTurn, textOfContent, type EnvelopeTurn } from './geminiEnvelopeStore';
@@ -32,6 +32,7 @@ import { AUDIO_MIME } from './geminiContent';
 import type { BudgetInput } from './inferenceBroker';
 import type { ContextManifestItem, RequestKind } from './requestTrace';
 import type { Effort, GeminiThinkingLevel } from './modelCapabilities';
+import { GEMINI_ARGON } from '../data/geminiArgonContract';
 
 /** Stable local identity of a turn. All optional; see geminiEnvelopeStore for what each buys. */
 export interface TurnIdentity {
@@ -49,6 +50,9 @@ export interface TurnIdentity {
 export interface GeminiTurnOptions {
   key: string;
   model: string;
+  credentialTier?: 'free' | 'paid' | 'unknown';
+  background?: boolean;
+  explicitCache?: string;
   /** Gemini-shaped history, exactly as the senders already build it. */
   contents: GeminiContent[];
   systemInstruction?: string;
@@ -179,6 +183,15 @@ export function needsForTurn(o: GeminiTurnOptions): GeminiNeed[] {
 /* ── the turn ───────────────────────────────────────────────────────────────── */
 
 export async function geminiTurn(o: GeminiTurnOptions): Promise<GeminiTurnResult> {
+  const inactiveArgonSampling = o.model === GEMINI_ARGON.id && o.temperature !== undefined;
+  // Shared form preferences may retain another model's temperature. It is an
+  // inactive control for Argon, never part of its effective request; record why.
+  if (o.model === GEMINI_ARGON.id) {
+    assertGeminiArgonRequest({key:o.key,model:o.model,credentialTier:o.credentialTier,background:o.background,explicitCache:o.explicitCache,
+      generation:{thinkingLevel:o.thinkingLevel as GeminiThinkingLevel|undefined,maxOutputTokens:o.maxOutputTokens},
+      tools:{googleSearch:o.googleSearch,imageSearch:o.imageSearch,codeExecution:o.codeExecution,urlContext:o.urlContext,fileSearchStore:o.fileSearchStore,mapsGrounding:o.mapsGrounding,computerUse:o.computerUse,functions:o.functionDeclarations},onFunctionCall:o.onFunctionCall});
+    o = {...o,temperature:undefined};
+  }
   if (!supportsTools(o.model)) o = { ...o, functionDeclarations: undefined, onFunctionCall: undefined };
   const preflight = resolveGeminiTransport({ model: o.model, needs: needsForTurn(o) });
   if (!preflight.supported) throw new Error(preflight.refusal ?? 'This Gemini request is not supported.');
@@ -231,12 +244,12 @@ export async function geminiTurn(o: GeminiTurnOptions): Promise<GeminiTurnResult
   const plan = await planReplay(conv, turnsOf(o.contents, o.identity?.turnIds));
   const history = withEnvelopes(history0, plan.envelopes);
   const lastUserText = (() => { for (let i = history.length - 1; i >= 0; i--) { const h = history[i]; if (h.role === 'user') return textOfContent(h.content); } return ''; })();
-  const traceNote = plan.notes.length ? `Gemini continuation: ${plan.notes.join('; ')}` : undefined;
+  const traceNote = [plan.notes.length ? `Gemini continuation: ${plan.notes.join('; ')}` : '',inactiveArgonSampling?'Argon sampling control inactive by exact model contract; no sampling parameter sent.':''].filter(Boolean).join(' · ') || undefined;
 
   let prefix = '';
   const streaming = !!o.stream && !!o.onChunk;
   const result = await runInteractions({
-    key: o.key, model: o.model, history, systemInstruction: o.systemInstruction,
+    key: o.key, model: o.model, history, systemInstruction: o.systemInstruction, credentialTier:o.credentialTier,background:o.background,explicitCache:o.explicitCache,
     generation: { thinkingLevel: o.thinkingLevel as GeminiThinkingLevel | undefined, temperature: o.temperature, maxOutputTokens: o.maxOutputTokens },
     tools: {
       mapsGrounding: o.mapsGrounding, computerUse: o.computerUse, googleSearch: o.googleSearch, imageSearch: o.imageSearch, codeExecution: o.codeExecution, urlContext: o.urlContext, fileSearchStore: o.fileSearchStore,

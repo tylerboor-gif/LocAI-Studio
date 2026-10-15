@@ -1,0 +1,45 @@
+import '../support/setup';
+import {strict as assert} from 'node:assert';
+import {act} from 'react';
+import TestRenderer from 'react-test-renderer';
+import {TaiConversation,type TaiTransportOption} from '../../src/components/tai/TaiConversation';
+import {newTaiSession,type TaiSessionMode} from '../../src/utils/tai/sessionProtocol';
+import {createTaiController} from '../../src/utils/tai/host';
+import {loadTaiTransportPreference,saveTaiTransportPreference,saveVoicePrefs,loadVoicePrefs} from '../../src/utils/tai/voicePrefs';
+import {GEMINI_KEY_STORAGE} from '../../src/utils/gemini';
+import {saveGeminiLiveFreeCredential} from '../../src/utils/tai/geminiLiveProfiles';
+import {provesAsync,finishEvidenceSuite} from '../support/evidence';
+const oldFetch=globalThis.fetch;let network=0;globalThis.fetch=async()=>{network++;throw Error('No network allowed');};
+localStorage.setItem(GEMINI_KEY_STORAGE,'paid-lifecycle-fixture');saveGeminiLiveFreeCredential('free-lifecycle-fixture','Free fixture');
+const controller=createTaiController({});
+const transports:TaiTransportOption[]=[{mode:'text',label:'Notes',available:true,egress:'none',billing:'None',privacy:'Local',ratePerMinuteUsd:null,rateSource:null,rateAsOf:null,bargeIn:'stop-control-only'},...(['qwen-local','xai-realtime','gemini-live-free','gemini-live-paid'] as const).map(mode=>{
+  const a=controller.adapterFor(mode)!;const d=a.disclosure;a.dispose();return {mode,label:a.label,...d,available:true,readiness:'ready' as const,bargeIn:a.capabilities.bargeIn};
+})];
+const text=(n:TestRenderer.ReactTestInstance):string=>n.children.map(c=>typeof c==='string'?c:text(c)).join(' ');
+await provesAsync({claim:['v684.d02','v684.d03','v684.d04','v684.d05','v684.d08','v6841.provider_workflow'],id:'tai.free_stop_free_paid_switch_reload_exact_consent',evidence:'production-mount',sourceRef:'Actual shared rail with real adapter disclosures; explicit mounted lifecycle fixtures, no provider sessions'},async()=>{
+  let r!:TestRenderer.ReactTestRenderer,session={...newTaiSession({sessionId:'switch-fixture',mode:'text',at:1}),state:'stopped' as any};const starts:any[]=[];let probes=0;
+  saveTaiTransportPreference('qwen-local');saveVoicePrefs({'gemini-live-free':'Kore','gemini-live-paid':'Puck'});
+  const render=()=> <TaiConversation session={session} transports={transports} preferredMode={loadTaiTransportPreference()} onSelectMode={saveTaiTransportPreference} voices={{'gemini-live-free':[{id:'Kore',label:'Kore'}],'gemini-live-paid':[{id:'Puck',label:'Puck'}]}} voiceIds={loadVoicePrefs()} onVoice={()=>{}} onLoadVoices={()=>{}} onProbe={()=>{probes++;}} onStart={(...a)=>starts.push(a)} onStop={()=>{}} onInterrupt={()=>{}} composer={null} usagePanel={<p>Retained previous-session receipt</p>}/>;
+  const get=(p:string,v:any=true)=>r.root.findAll(n=>typeof n.type==='string'&&n.props[p]===v)[0];
+  const select=()=>r.root.findByProps({'data-tai-mode-selector':true});
+  const choose=async(mode:TaiSessionMode)=>act(async()=>select().props.onChange({target:{value:mode}}));
+  const start=()=>r.root.findByProps({'data-tai-session':'start'});
+  const consent=async()=>act(async()=>get('data-google-live-consent').props.onChange({target:{checked:true}}));
+  const advisory=async()=>act(async()=>get('data-google-choose-advisory').props.onClick());
+  try{
+    await act(async()=>{r=TestRenderer.create(render());});assert.equal(select().props.value,'qwen-local');
+    for(const mode of ['gemini-live-free','gemini-live-paid','xai-realtime','gemini-live-free'] as const){
+      await choose(mode);const d=r.root.findByProps({'data-tai-disclosure':mode});const copy=text(d);
+      if(mode.startsWith('gemini')){assert.doesNotMatch(copy,/xAI|Grok|\/min/);assert.ok(!get('data-tai-consent'));assert.equal(start().props.disabled,true);await advisory();assert.equal(get('data-google-live-consent').props.checked,false);await consent();assert.equal(start().props.disabled,false);
+        await act(async()=>start().props.onClick());assert.equal(starts.at(-1)[0],mode);const approval=starts.at(-1)[1];assert.equal(approval.profileId,mode==='gemini-live-free'?'gemini-live-free':'gemini-existing-paid');assert.equal(approval.voiceId,mode==='gemini-live-free'?'Kore':'Puck');assert.equal(approval.budgetMode,'advisory');assert.equal(approval.audioEgressConsent,true);assert.equal(start().props.disabled,true,'Start consumes approval');
+      }else{assert.match(copy,/xAI|Grok/);assert.ok(!get('data-google-live-consent'));}
+    }
+    session={...newTaiSession({sessionId:'free-active',mode:'gemini-live-free',at:2}),state:'listening'};await act(async()=>r.update(render()));assert.equal(r.root.findAllByProps({'data-tai-mode-selector':true}).length,0);assert.match(text(r.root),/Active session voice/);
+    session={...session,state:'stopped'};await act(async()=>r.update(render()));assert.equal(select().props.value,'gemini-live-free');assert.equal(start().props.disabled,true);await consent();assert.equal(start().props.disabled,false,'a second same-profile Free run needs fresh exact approval, no provider/settings backtracking');await act(async()=>start().props.onClick());assert.equal(starts.at(-1)[0],'gemini-live-free');
+    await choose('gemini-live-paid');assert.equal(get('data-google-live-consent').props.checked,false);assert.ok(get('data-google-choose-advisory'),'provider switch restores Hard Stop; never silently switches financial posture');
+    await choose('qwen-local');assert.equal(get('data-google-usage'),undefined,'prior Google diagnostics never masquerade as current local settings');assert.match(text(r.root),/Previous session usage/);
+    await choose('gemini-live-free');await act(async()=>r.unmount());session={...newTaiSession({sessionId:'reload',mode:'text',at:3}),state:'idle'};await act(async()=>{r=TestRenderer.create(render());});assert.equal(select().props.value,'gemini-live-free');assert.equal(get('data-google-live-consent').props.checked,false);assert.equal(start().props.disabled,true);assert.equal(loadVoicePrefs()['gemini-live-paid'],'Puck');assert.ok(probes>=6);assert.equal(network,0);
+  }finally{await act(async()=>r.unmount());await controller.stop();}
+});
+globalThis.fetch=oldFetch;
+finishEvidenceSuite('Mounted provider-isolated settings workflow, fresh consent and inert reload preferences; provider-live/owner second-run acceptance pending');

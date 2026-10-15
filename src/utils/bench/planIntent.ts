@@ -7,7 +7,7 @@
 // The `smoke.*` rows are OWNER_SMOKE resolutions (Errata 1): the suite hosts their deterministic prerequisites; the owner settles the judgement.
 
 export const SUITE_INTENT: Readonly<Record<string, readonly string[]>> = {
-  "live-session": ["v684.a07", "v684.e02", "v684.e05", "v684.d01", "v684.d02", "v684.d03", "v684.d04", "v684.d05", "v684.d06", "v684.d07", "v684.d08", "v684.d09", "v684.d10", "v684.d11", "v684.d12", "v684.c01", "v684.c02", "v684.c03", "v684.c04", "v684.c05", "v684.c06", "v684.c07", "v684.c08", "v684.a01", "v684.a02", "v684.a03", "v684.a04", "v684.a05", "v684.a06", "v684.b01", "v684.b02", "v684.b03", "v684.b04", "v684.b05", "v684.b06", "v684.b07"],
+  "live-session": ["v6841.voice_discovery", "v6841.interruption", "v684.a07", "v684.e02", "v684.e05", "v684.d01", "v684.d02", "v684.d03", "v684.d04", "v684.d05", "v684.d06", "v684.d07", "v684.d08", "v684.d09", "v684.d10", "v684.d11", "v684.d12", "v684.c01", "v684.c02", "v684.c03", "v684.c04", "v684.c05", "v684.c06", "v684.c07", "v684.c08", "v684.a01", "v684.a02", "v684.a03", "v684.a04", "v684.a05", "v684.a06", "v684.b01", "v684.b02", "v684.b03", "v684.b04", "v684.b05", "v684.b06", "v684.b07"],
   "hub-execution": [
     "v682.hosted_shell.qualification.honest",
     "v682.popover.adaptive_size",
@@ -79,7 +79,7 @@ export const SUITE_INTENT: Readonly<Record<string, readonly string[]>> = {
     "owner.05.04",
     "owner.05.06"
   ],
-  "provider-wire": [
+  "provider-wire": ["v6841.argon_contract", "v6841.argon_economics", "gemini.surface.projects",
     "v6822.spend.accounting_always_on",
     "v6822.spend.bounded_uncertainty",
     "v6822.spend.hard_admission_truth",
@@ -296,7 +296,7 @@ export const SUITE_INTENT: Readonly<Record<string, readonly string[]>> = {
     "pricing.every_consumer_shared_authority",
     "smoke.frontier_model.sonnet_5_5"
   ],
-  "pricing": [
+  "pricing": ["v6841.argon_economics",
     "gemini.pricing.alias_unknown_honest",
     "gemini.pricing.exact_visible",
     "owner.06.01",
@@ -320,7 +320,7 @@ export const SUITE_INTENT: Readonly<Record<string, readonly string[]>> = {
     "hub.acceptance.owner_visible_before_approval",
     "hub.acceptance.uncheckable_owner_authority"
   ],
-  "surface-parity": [
+  "surface-parity": ["v6841.argon_presentation", "v6841.argon_surfaces",
     "tools.current_native_wires",
     "tools.kimi_native_search",
     "conversation.markdown.single_semantic_document",
@@ -466,7 +466,7 @@ export const SUITE_INTENT: Readonly<Record<string, readonly string[]>> = {
     "hub.acceptance.generic_unseen_fixture"
   ],
   "work-queue": [],
-  "mounted-ui": ["v684.b06", "v684.d08", "v684.d09", "v684.e01", "v684.e02", "v684.e03", "v684.e04", "v684.e05", "v684.d02", "v684.d03", "v684.d04", "v684.d05", "v684.d06", "v684.d10", "v684.d12",
+  "mounted-ui": ["v684.b02", "v684.b07", "v6841.mini_stability", "v6841.mini_geometry", "v6841.voice_discovery", "v6841.provider_workflow", "v684.b06", "v684.d08", "v684.d09", "v684.e01", "v684.e02", "v684.e03", "v684.e04", "v684.e05", "v684.d02", "v684.d03", "v684.d04", "v684.d05", "v684.d06", "v684.d10", "v684.d12",
     "conversation.tools.shared_disclosure",
     "v6822.kimi.tool_receipt_parity",
     "v6822.roundtable.global_total",

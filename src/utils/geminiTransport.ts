@@ -1,3 +1,4 @@
+import { GEMINI_ARGON } from '../data/geminiArgonContract';
 // ── geminiTransport.ts (v6.7 Phase B) — ONE AUTHORITY FOR "WHICH WIRE" ─────────
 //
 // Before v6.7 the choice of Gemini wire was made by individual pages: a normal
@@ -159,6 +160,11 @@ export function resolveGeminiTransport(req: GeminiTransportRequest): GeminiTrans
     return { ...d, label: transportLabel(d) };
   };
 
+  if (model === GEMINI_ARGON.id) {
+    const unsupported = needs.filter(n => !GEMINI_ARGON.supportedNeeds.includes(n));
+    if (unsupported.length) return refuse(has('live') ? 'live' : 'interactions', `Gemini 4 Argon does not support this LocAI operation: ${unsupported.join(', ')}. No alternate model or transport was selected.`);
+  }
+
   // 1) Deferred family — recognised, refused, never routed elsewhere.
   if (has('live')) return refuse('live', 'Gemini Live (WebSocket) is deferred in v6.7; it is not routed to another wire.');
 
@@ -196,8 +202,8 @@ export function resolveGeminiTransport(req: GeminiTransportRequest): GeminiTrans
 
   // 4) Interactions — the modern default.
   const beta = needs.filter(n => !GEMINI_V1_CORE.has(n));
-  const apiVersion: GeminiApiVersion = beta.length ? 'v1beta' : 'v1';
-  const versionReason = beta.length
+  const apiVersion: GeminiApiVersion = model === GEMINI_ARGON.id ? GEMINI_ARGON.apiVersion : beta.length ? 'v1beta' : 'v1';
+  const versionReason = model === GEMINI_ARGON.id ? `Exact Gemini 4 Argon official REST contract verified ${GEMINI_ARGON.verifiedOn} uses v1beta/interactions; stable-v1 availability is not inferred.` : beta.length
     ? `v1beta because ${beta.map(n => NEEDS_LABEL[n] ?? n).join(', ')} ${beta.length === 1 ? 'has' : 'have'} no affirmative stable-v1 schema proof (the parent Interactions API being GA does not imply it).`
     : 'v1: every requested capability is core GA Interactions.';
   const state = stateful

@@ -181,7 +181,8 @@ export function makeGeminiSender(deps: GeminiSenderDeps): typeof sendChatMessage
       opts.onToolEvent?.({
         id: `c-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
         tool: 'code_interpreter',
-        title: 'Code execution',
+        title: ce.status==='failed'?'Code execution failed':ce.status==='executed'?'Code execution completed':'Code execution requested',
+        status: ce.status,
         code: ce.code,
         language: 'python',
         output: ce.result,
@@ -644,7 +645,7 @@ async (a: SpeakerRunArgs) => {
     });
     finish(finishReason);
     if (grounding?.length || usage?.googleSearchQueries) a.onToolEvent?.({ id: `gemini-web-${crypto.randomUUID()}`, tool: 'web_search', title: grounding?.length ? `Google Search executed · ${grounding.length} sources` : 'Search executed · no citations returned', links: (grounding ?? []).map(g => g.uri).filter(Boolean) as string[], ...(searchSuggestions?.length ? { suggestionsHtml: searchSuggestions } : {}) });
-    for (const [i, event] of (codeExecution ?? []).entries()) a.onToolEvent?.({ id: `gemini-code-${Date.now()}-${i}`, tool: 'code_interpreter', title: 'Code executed by provider', code: event.code, output: event.result });
+    for (const [i, event] of (codeExecution ?? []).entries()) a.onToolEvent?.({ id: `gemini-code-${Date.now()}-${i}`, tool: 'code_interpreter', title: event.status==='failed'?'Code execution failed':event.status==='executed'?'Code executed by provider':'Code execution requested', status:event.status, code: event.code, output: event.result });
     if (!streamed) a.onChunk(text);
     if (usage) {
       /* v6.7 — settled from the exact dated rate on BOTH lanes; `null` (unknown, e.g. a rolling alias) reports no
@@ -971,7 +972,7 @@ async (a: SendArgs) => {
   });
   /* v6.7.9.2 §10 (CP-04) — the same normalized grounding / code-execution events the Roundtable speaker emits. */
   if (grounding?.length || usage?.googleSearchQueries) a.onToolEvent?.({ id: `gemini-web-${crypto.randomUUID()}`, tool: 'web_search', title: grounding?.length ? `Google Search executed · ${grounding.length} sources` : 'Search executed · no citations returned', links: (grounding ?? []).map(g => g.uri).filter(Boolean) as string[] });
-  for (const [i, event] of (codeExecution ?? []).entries()) a.onToolEvent?.({ id: `gemini-code-${Date.now()}-${i}`, tool: 'code_interpreter', title: 'Code executed by provider', code: event.code, output: event.result });
+  for (const [i, event] of (codeExecution ?? []).entries()) a.onToolEvent?.({ id: `gemini-code-${Date.now()}-${i}`, tool: 'code_interpreter', title: event.status==='failed'?'Code execution failed':event.status==='executed'?'Code executed by provider':'Code execution requested',status:event.status, code: event.code, output: event.result });
   if (!streamed) a.onChunk(text);
   if (usage) {
     /* settled from the exact dated rate; `null` (unknown price) reports 0 spend rather than a neighbour's rate */

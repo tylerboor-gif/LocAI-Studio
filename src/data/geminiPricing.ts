@@ -47,6 +47,8 @@ export interface GeminiTextPricing {
   /** Grounding with Google Search / Maps (Gemini 3.x shared allowance). */
   grounding?: { freePromptsPerMonth: number; per1kQueriesUsd: number; sharedAcross: string };
   lifecycle: 'active' | 'deprecated';
+  verifiedOn?: string;
+  cacheMode?: 'implicit-only';
 }
 
 const GROUNDING_3X = { freePromptsPerMonth: 5000, per1kQueriesUsd: 14, sharedAcross: 'Gemini 3.x' };
@@ -59,6 +61,12 @@ const FLASH_PROMO = (model: string, label: string): GeminiTextPricing => ({
 });
 
 export const GEMINI_TEXT_PRICING: GeminiTextPricing[] = [
+  {model:'gemini-4-argon',label:'Gemini 4 Argon',lifecycle:'active',verifiedOn:'2026-10-15',cacheMode:'implicit-only',
+    grounding:{...GROUNDING_3X,sharedAcross:'Gemini 3 and newer'},
+    periods:[
+      {until:'2026-11-30',rates:{input:2,output:10,cache:0.10,storagePerMTokHour:0}},
+      {from:'2026-12-01',rates:{input:4,output:20,cache:0.20,storagePerMTokHour:0}},
+    ]},
   FLASH_PROMO('gemini-3.8-flash', 'Gemini 3.8 Flash'),
   FLASH_PROMO('gemini-3.7-flash', 'Gemini 3.7 Flash'),
   FLASH_PROMO('gemini-3.6-flash', 'Gemini 3.6 Flash'),

@@ -8,3 +8,11 @@ export function loadVoicePrefs(): VoicePrefs {
   catch { return {}; }
 }
 export function saveVoicePrefs(p: VoicePrefs) { try { globalThis.localStorage?.setItem(KEY, JSON.stringify(p)); } catch { /* private mode: keep in memory */ } }
+
+const MODE_KEY = 'locai:tai:preferred-transport:v1';
+export function loadTaiTransportPreference(): TaiSessionMode {
+  try { const mode = globalThis.localStorage?.getItem(MODE_KEY); return ['text','fixture','apple-local','qwen-local','qwen-text','xai-realtime','gemini-live-free','gemini-live-paid'].includes(mode ?? '') ? mode as TaiSessionMode : 'text'; }
+  catch { return 'text'; }
+}
+/** An inert next-session preference. Never a persisted session or approval. */
+export function saveTaiTransportPreference(mode: TaiSessionMode): void { try { globalThis.localStorage?.setItem(MODE_KEY, mode); } catch { /* private mode */ } }

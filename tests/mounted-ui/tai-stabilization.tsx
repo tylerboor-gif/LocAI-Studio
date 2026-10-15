@@ -11,7 +11,7 @@ import { newTaiSession } from '../../src/utils/tai/sessionProtocol';
 import type { TaiVoiceAdapter } from '../../src/utils/tai/voiceAdapter';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
 
-proves({ claim: 'plan.35.18', id: 'tai.stable_resize_and_compact_cadence', evidence: 'production-behavior', sourceRef: 'TaiScene resize / real frame loop with recording renderer' }, () => {
+proves({ claim: ['plan.35.18','v6841.mini_stability'], id: 'tai.stable_resize_and_compact_cadence', evidence: 'production-behavior', sourceRef: 'TaiScene resize / real frame loop with recording renderer' }, () => {
   const host = document.createElement('div'); let width=640, height=400, resets=0, draws=0;
   Object.defineProperties(host,{clientWidth:{get:()=>width},clientHeight:{get:()=>height}});
   const oldRaf=globalThis.requestAnimationFrame, oldCancel=globalThis.cancelAnimationFrame;
@@ -31,7 +31,7 @@ proves({ claim: 'plan.35.18', id: 'tai.stable_resize_and_compact_cadence', evide
   } finally {scene.dispose();globalThis.requestAnimationFrame=oldRaf;globalThis.cancelAnimationFrame=oldCancel;}
 });
 
-proves({ claim: 'plan.35.18', id:'tai.measured_workspace_destination', evidence:'production-behavior',sourceRef:'taiDockLeft measured occupied workspace clamp'},()=>{
+proves({ claim: ['plan.35.18','v6841.mini_geometry'], id:'tai.measured_workspace_destination', evidence:'production-behavior',sourceRef:'taiDockLeft measured occupied workspace clamp'},()=>{
   assert.equal(taiDockLeft(1440,164,224),240);
   assert.equal(taiDockLeft(1440,164,0),16);
   assert.equal(taiDockLeft(1440,164,312),328,'pin width is measured, never fixed');
@@ -39,7 +39,7 @@ proves({ claim: 'plan.35.18', id:'tai.measured_workspace_destination', evidence:
   assert.equal(taiDockLeft(390,164,224),210,'narrow destination remains within viewport');
 });
 
-await provesAsync({claim:['v684.b02','v684.b07'],id:'tai.voice_discovery_error_retry_empty_native_identity',evidence:'production-mount',sourceRef:'Actual useTaiVoices hook → TaiConversation VoicePill'},async()=>{
+await provesAsync({claim:['v684.b02','v684.b07','v6841.voice_discovery'],id:'tai.voice_discovery_error_retry_empty_native_identity',evidence:'production-mount',sourceRef:'Actual useTaiVoices hook → TaiConversation VoicePill'},async()=>{
   let fail=true, roster:any[]=[{id:'native-a',label:'Installed A',locale:'en-US'}],calls=0,disposals=0,model:any;
   const adapterFor=()=>({async voices(){calls++;if(fail)throw Error('Helper transport unavailable');return roster;},dispose(){disposals++;}} as unknown as TaiVoiceAdapter);
   function Host(){model=useTaiVoices(adapterFor);return <TaiConversation session={{...newTaiSession({sessionId:'voice-test',mode:'qwen-local',at:1}),state:'listening'}} transports={[{mode:'qwen-local',label:'Qwen Apple',available:true,egress:'none',billing:'Local zero',privacy:'Local only',ratePerMinuteUsd:null,rateSource:null,rateAsOf:null,bargeIn:'natural'}]} voices={model.voices} voiceDiscovery={model.discovery} voiceIds={{'qwen-local':'native-a'}} onVoice={()=>{}} onLoadVoices={model.load} onStart={()=>{throw Error('Discovery cannot start');}} onStop={()=>{}} onInterrupt={()=>{}} composer={null}/>;}

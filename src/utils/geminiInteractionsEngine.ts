@@ -1,4 +1,6 @@
 import { combineBillingReceipts } from './billingReceipt';
+import { GEMINI_ARGON } from '../data/geminiArgonContract';
+import { geminiLiveCredential } from './tai/geminiLiveProfiles';
 import { runClientTool } from './toolBridge';
 import { toolAllowedOnModel } from './toolCapabilities';
 import { serviceCost } from './servicePricing';
@@ -110,7 +112,10 @@ export interface InteractionsRequest {
   history: InteractionHistoryItem[];
   systemInstruction?: string;
   /** Already resolved by the model-capability authority; the engine still guards (see sanitize). */
-  generation?: { thinkingLevel?: ThinkingLevel; temperature?: number; topP?: number; maxOutputTokens?: number; thinkingSummaries?: boolean };
+  generation?: { thinkingLevel?: ThinkingLevel; temperature?: number; topP?: number; topK?: number; maxOutputTokens?: number; thinkingSummaries?: boolean };
+  credentialTier?: 'free' | 'paid' | 'unknown';
+  background?: boolean;
+  explicitCache?: string;
   tools?: {
     mapsGrounding?: boolean; computerUse?: boolean; googleSearch?: boolean; imageSearch?: boolean; codeExecution?: boolean; urlContext?: boolean;
     fileSearchStore?: string; functions?: InteractionFunctionDecl[];
@@ -147,7 +152,7 @@ export interface ParsedInteraction {
   searchQueries: string[];
   searchSuggestions: string[];
   grounding: Array<{ title: string; uri: string }>;
-  codeExecution: Array<{ code?: string; result?: string }>;
+  codeExecution: Array<{ code?: string; result?: string; status?: 'executed' | 'failed' }>;
   images: Array<{ mimeType: string; data: string }>;
   thoughtSummaries: string[];
   usage: NormalizedUsage;
@@ -159,7 +164,7 @@ export interface InteractionsResult {
   servedBy?: string;
   finishReason?: string;
   grounding?: Array<{ title: string; uri: string }>;
-  codeExecution?: Array<{ code?: string; result?: string }>;
+  codeExecution?: Array<{ code?: string; result?: string; status?: 'executed' | 'failed' }>;
   searchSuggestions?: string[];
   images?: Array<{ mimeType: string; data: string }>;
   /** Server-tool steps whose documented-required fields a live response omitted — recorded, never hidden. */
@@ -269,6 +274,7 @@ export function effectiveStreaming(req: Pick<InteractionsRequest, 'stream'>): bo
 }
 
 export function buildInteractionsBody(req: InteractionsRequest, decision: GeminiTransportDecision, input: Json[], roundsLeft: number, previousId?: string): Json {
+  assertGeminiArgonRequest(req);
   const body: Json = { model: req.model, input, store: decision.state.store };
   if (decision.state.store && previousId) body.previous_interaction_id = previousId;
   if (req.systemInstruction) body.system_instruction = req.systemInstruction;
@@ -281,13 +287,33 @@ export function buildInteractionsBody(req: InteractionsRequest, decision: Gemini
      not list for this exact model, or a sampling parameter it has removed, never reaches the wire. */
   const gen = resolveGeminiGeneration(req.model, { effort: g.thinkingLevel, temperature: g.temperature, topP: g.topP });
   if (gen.thinkingLevel) cfg.thinking_level = gen.thinkingLevel;
+  else if (req.model === GEMINI_ARGON.id) cfg.thinking_level = GEMINI_ARGON.defaultThinking;
   if (g.thinkingSummaries) cfg.thinking_summaries = 'auto';
   if (gen.temperature !== undefined) cfg.temperature = gen.temperature;
   if (gen.topP !== undefined) cfg.top_p = gen.topP;
   if (typeof g.maxOutputTokens === 'number') cfg.max_output_tokens = g.maxOutputTokens;
+  else if (req.model === GEMINI_ARGON.id) cfg.max_output_tokens = GEMINI_ARGON.synchronousOutput;
   if (Object.keys(cfg).length) body.generation_config = cfg;
   if (decision.streaming) body.stream = true;
   return body;
+}
+
+/** Exact intake guard, before any upload/dispatch. It does not grant tool or spend authority. */
+export function assertGeminiArgonRequest(req: Pick<InteractionsRequest,'key'|'model'|'generation'|'tools'|'credentialTier'|'background'|'explicitCache'|'onFunctionCall'>): void {
+  if(req.model.trim()===GEMINI_ARGON.id && req.model!==GEMINI_ARGON.id)throw new Error('Use the exact Gemini 4 Argon model ID without surrounding whitespace.');
+  if (req.model !== GEMINI_ARGON.id) return;
+  if (!req.key?.trim()) throw new Error('Gemini 4 Argon requires a configured Paid API credential.');
+  if (req.credentialTier === 'free' || req.key && req.key === geminiLiveCredential('gemini-live-free')) throw new Error('Gemini 4 Argon requires the Paid Gemini API; the Free credential is ineligible. No credential fallback.');
+  const g = req.generation ?? {};
+  if (g.temperature !== undefined || g.topP !== undefined || g.topK !== undefined) throw new Error('Gemini 4 Argon ignores sampling controls; temperature, top_p and top_k are unsupported configuration in LocAI. Use thinking_level.');
+  if (g.thinkingLevel !== undefined && !GEMINI_ARGON.thinkingLevels.includes(g.thinkingLevel as 'low'|'medium'|'high')) throw new Error('Gemini 4 Argon thinking_level must be low, medium or high.');
+  if (req.explicitCache) throw new Error('Gemini 4 Argon supports implicit cache hits only; explicit caching is unsupported.');
+  if (req.background || (g.maxOutputTokens ?? 0) > GEMINI_ARGON.synchronousOutput) throw new Error('Gemini 4 Argon long decode/background execution is not qualified in LocAI. Synchronous output is limited to 65,536 including thinking; no hidden continuation or polling.');
+  if (g.maxOutputTokens !== undefined && (!Number.isInteger(g.maxOutputTokens) || g.maxOutputTokens < 1)) throw new Error('Gemini 4 Argon max_output_tokens must be a positive integer.');
+  if (req.tools?.imageSearch) throw new Error('Image Search is not qualified for Gemini 4 Argon.');
+  const allowed = new Set(['mapsGrounding','computerUse','googleSearch','codeExecution','urlContext','fileSearchStore','functions']);
+  for (const [tool, value] of Object.entries(req.tools ?? {})) if (value && !allowed.has(tool)) throw new Error(`Gemini 4 Argon tool is not qualified: ${tool}`);
+  if (req.tools?.functions?.length && !req.onFunctionCall) throw new Error('Gemini 4 Argon function calls require an authorized client handler.');
 }
 
 /* ── response parsing (BY TYPE, never by position) ───────────────────────────── */
@@ -360,7 +386,8 @@ export function parseInteraction(data: Json): ParsedInteraction {
       case 'code_execution_result': {
         const last = codeExecution[codeExecution.length - 1];
         const out = typeof step.result === 'string' ? step.result : step.result?.output ?? step.result?.content;
-        if (last && last.result === undefined) last.result = out; else codeExecution.push({ result: out });
+        const status = step.is_error === true ? 'failed' : 'executed';
+        if (last && last.result === undefined) { last.result = out; last.status = status; } else codeExecution.push({ result: out, status });
         break;
       }
       case 'thought':
@@ -508,13 +535,13 @@ export class InteractionStreamAssembler {
   }
 }
 
-async function readSse(res: Response, asm: InteractionStreamAssembler): Promise<void> {
+async function readSse(res: Response, asm: InteractionStreamAssembler, idleMs = STREAM_IDLE_MS): Promise<void> {
   if (!res.body) throw new Error('Gemini returned no stream body.');
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
   let buffer = '';
   for (;;) {
-    const { done, value } = await readWithWatchdog(reader);
+    const { done, value } = await readWithWatchdog(reader, idleMs);
     if (done) break;
     buffer += decoder.decode(value, { stream: true });
     const lines = buffer.split('\n');
@@ -549,7 +576,7 @@ export function estimateInteractionsUsd(model: string, input: Json[], maxOutputT
   const walkContent = (blocks: unknown) => {
     for (const b of Array.isArray(blocks) ? blocks : []) {
       if (b?.type === 'text') chars += String(b.text ?? '').length;
-      else if (b?.type === 'image' || b?.type === 'audio' || b?.type === 'video') media[b.type] = (media[b.type] ?? 0) + 1;
+      else if (b?.type === 'image' || b?.type === 'audio' || b?.type === 'video' || model === GEMINI_ARGON.id && b?.type === 'document') media[b.type] = (media[b.type] ?? 0) + 1;
     }
   };
   for (const s of input) {
@@ -571,6 +598,8 @@ async function errorFrom(res: Response): Promise<Error> {
 }
 
 export async function runInteractions(req: InteractionsRequest): Promise<InteractionsResult> {
+  assertGeminiArgonRequest(req);
+  if(req.model===GEMINI_ARGON.id)req={...req,traceNote:[req.traceNote,`Exact Argon contract verified ${GEMINI_ARGON.verifiedOn}; Paid API required, credential entitlement unverified; implicit-cache hits only; synchronous output includes thinking.`].filter(Boolean).join(' · ')};
   const decision = resolveGeminiTransport({ model: req.model, needs: needsFor(req), providerState: req.providerState });
   if (!decision.supported) throw new Error(decision.refusal ?? 'This Gemini request cannot be sent over Interactions.');
   if (decision.family !== 'interactions') {
@@ -627,7 +656,7 @@ export async function runInteractions(req: InteractionsRequest): Promise<Interac
         d = { ...x, streaming, path: interactionsPath(x.apiVersion, { stream: streaming }) };
       }
       const body = buildInteractionsBody({ ...req, model }, d, pendingInput, roundsLeft, previousId);
-      const estimate = req.tools?.googleSearch ? null : reservationUsd(estimateInteractionsUsd(model, body.input, req.generation?.maxOutputTokens ?? 8192));
+      const estimate = req.tools?.googleSearch || model === GEMINI_ARGON.id && req.tools?.mapsGrounding ? null : reservationUsd(estimateInteractionsUsd(model, body.input, model === GEMINI_ARGON.id ? body.generation_config.max_output_tokens : req.generation?.maxOutputTokens ?? 8192));
       r = { d, body, estimate }; routed.set(model, r); return r;
     };
     const routable = (model: string) => { try { routeFor(model); return true; } catch { return false; } };
@@ -635,7 +664,7 @@ export async function runInteractions(req: InteractionsRequest): Promise<Interac
     let releaseGuard: (() => void) | undefined;
     const send = async (model: string): Promise<Response | null> => {
       const attemptOnce = async () => {
-        const guard = linkedDeadline(req.signal);
+        const guard = linkedDeadline(req.signal, model === GEMINI_ARGON.id ? 15 * 60_000 : STREAM_IDLE_MS);
         releaseGuard = guard.release;
         wire += 1;
         const kind: RequestKind = model !== req.model ? 'fallback' : wire > 1 ? (round > 0 ? 'tool-continuation' : 'retry') : (req.trace?.kind ?? 'initial');
@@ -696,7 +725,7 @@ export async function runInteractions(req: InteractionsRequest): Promise<Interac
         onActivity: a => req.onActivity?.(a),
       });
       if (allText.length && allText.join('').trim()) req.onChunk?.('\n\n');
-      await readSse(res, asm);
+      await readSse(res, asm, activeModel === GEMINI_ARGON.id ? 15 * 60_000 : STREAM_IDLE_MS);
       if (asm.error) throw new Error(asm.error.message || 'Gemini stream error');
       data = asm.toInteraction();
     } else {
@@ -723,7 +752,7 @@ export async function runInteractions(req: InteractionsRequest): Promise<Interac
       const key = `${d.stepType}:${d.missing.join(',')}`;
       if (!warned.has(key)) { warned.add(key); console.warn(`[gemini] provider discrepancy: ${d.stepType} omitted documented-required ${d.missing.join(', ')} (policy: ${SERVER_TOOL_DISCREPANCY_POLICY[d.stepType] ?? 'replay-as-received'})`); }
     }
-    const settlementModel = parsed.model && exactTextPrice('gemini', parsed.model) ? parsed.model : activeModel;
+    const settlementModel = parsed.model && (activeModel === GEMINI_ARGON.id || exactTextPrice('gemini', parsed.model)) ? parsed.model : activeModel;
     if (settlementModel !== req.model) servedBy = settlementModel;
     const receipt = settleUsage(settlementModel, parsed.usage);
     if (req.tools?.mapsGrounding) {
@@ -775,7 +804,7 @@ export async function runInteractions(req: InteractionsRequest): Promise<Interac
     grounding: grounding.length ? grounding : undefined, codeExecution: code.length ? code : undefined,
     searchSuggestions: suggestions.length ? suggestions : undefined, images: images.length ? images : undefined,
     usage: { inputTokens: total.inputTokens, outputTokens: total.outputTokens, ...(total.queries ? { googleSearchQueries: total.queries, possibleSearchUsd: total.possible } : {}) },
-    envelope: { v: 1, model: activeModel, apiVersion: live.apiVersion, steps, ...(discrepancies.length ? { discrepancies } : {}) },
+    envelope: { v: 1, model: req.model===GEMINI_ARGON.id ? servedBy??activeModel : activeModel, apiVersion: live.apiVersion, steps, ...(discrepancies.length ? { discrepancies } : {}) },
     ...(discrepancies.length ? { discrepancies } : {}),
     costUsd, usageReceipt: combineBillingReceipts(usageReceipts), streamed: streamedAny,
     interactionId: lastId, transport: usedDecision,

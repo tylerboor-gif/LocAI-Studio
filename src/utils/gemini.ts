@@ -1,3 +1,4 @@
+import { GEMINI_ARGON } from '../data/geminiArgonContract';
 import { combineBillingReceipts } from './billingReceipt';
 import type { UsageReceipt } from './requestTrace';
 import { stableToolDefinitions } from './promptCache';
@@ -62,6 +63,7 @@ export const FALLBACK_CHAT: GeminiModel[] = [
      re-points, so they have no exact contract, price or thinking ladder in LocAI; they stay selectable,
      labelled as aliases, and never inherit a neighbour's rules (modelCapabilities.isGeminiAlias). */
   { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash', kind: 'chat', badge: 'DEFAULT', role: 'Current stable Flash (pinned) — agentic / software engineering; thinking levels low–high' },
+  { id:'gemini-4-argon',label:'Gemini 4 Argon',kind:'chat',badge:'PAID',role:'Frontier reasoning · Paid API only · Low/Medium/High thinking · synchronous output ≤65,536; background long decode gated' },
   { id: 'gemini-3.7-flash', label: 'Gemini 3.7 Flash', kind: 'chat', role: 'Previous Flash generation, pinned. Can be capacity-limited while it is new' },
   { id: 'gemini-3.6-flash', label: 'Gemini 3.6 Flash', kind: 'chat', badge: 'STRONG', role: 'Previous Flash generation — still current' },
   { id: 'gemini-3.5-flash', label: 'Gemini 3.5 Flash', kind: 'chat', role: 'Earlier Flash tier' },
@@ -181,7 +183,7 @@ export async function fetchGeminiCatalog(key: string): Promise<CatalogResult> {
     for (const m of models) {
       const name: string = (m.name || '').replace(/^models\//, '');
       const methods: string[] = m.supportedGenerationMethods || m.supported_generation_methods || [];
-      if (!methods.includes('generateContent') && !methods.includes('generateImages')) continue;
+      if (!methods.includes('generateContent') && !methods.includes('generateImages') && name !== GEMINI_ARGON.id) continue; // exact official Interactions model; not a generateContent compatibility claim
       // Skip embeddings, TTS, robotics, etc.
       if (/embed|aqa|gecko|tts|robot|lyria|veo|imagen-4/i.test(name)) continue;
       const isImage = /image/i.test(name) || /imagen/i.test(name) || /banana/i.test(m.displayName || '');
@@ -233,7 +235,7 @@ export async function fetchGeminiCatalog(key: string): Promise<CatalogResult> {
 }
 
 export type GeminiGroundingSource = { title: string; uri: string };
-export type GeminiCodeExecution = { code?: string; result?: string };
+export type GeminiCodeExecution = { code?: string; result?: string; status?: 'executed' | 'failed' };
 
 /* ── v5.1.7.1 · MODULE SCOPE, AND THAT IS THE WHOLE POINT ────────────────────
  * These were declared INSIDE `geminiGenerate`, so the Set was rebuilt on every
@@ -329,6 +331,7 @@ export async function geminiGenerate(opts: {
     budget?: BudgetInput; requestedTranscriptMode?: string; contextExtra?: ContextManifestItem[];
   };
 }): Promise<{ text: string; grounding?: GeminiGroundingSource[]; codeExecution?: GeminiCodeExecution[]; usage?: { inputTokens: number; outputTokens: number; googleSearchQueries?: number; possibleSearchUsd?: number }; servedBy?: string; finishReason?: string; costUsd: number | null; usageReceipt?: UsageReceipt }> {
+  if (opts.model === 'gemini-4-argon') throw new Error('Gemini 4 Argon uses the shared Interactions transport, not the legacy generateContent lane.');
   if (!opts.trace?.actionId) {
     opts = { ...opts, trace: { ...opts.trace, actionId: newActionId(opts.trace?.surface ?? 'gemini') } };
   }
@@ -774,6 +777,7 @@ export async function geminiImage(opts: {
   /** v6.2 — normalized receipt for callers that maintain legacy spend chips. */
   onReceipt?: (receipt: import('./requestTrace').UsageReceipt) => void;
 }): Promise<{ blob: Blob; mimeType: string }[]> {
+  if (opts.model.trim() === GEMINI_ARGON.id) throw new Error('Gemini 4 Argon returns text only; image generation is unsupported.');
   /* v6.7 — a plain image generation used to be the ONE creative request that bypassed the transport authority (straight to
      `generateContent`, its own body, no transport receipt) while Search/video went to Interactions. It now goes where the
      resolver sends every image request: a one-shot Interactions call, `store:false`, on the version the resolver names. The
@@ -921,6 +925,7 @@ export async function veoGenerate(opts: {
   signal?: AbortSignal;
   onStatus?: (msg: string) => void;
 }): Promise<{ blob: Blob; mimeType: string; uri?: string }> {
+  if (opts.model.trim() === GEMINI_ARGON.id) throw new Error('Gemini 4 Argon returns text only; video generation is unsupported.');
   // ── v3.9.3 ────────────────────────────────────────────────────────────────
   // Google documents Veo 3.1 as supporting first-frame images, first+last frame
   // generation and up to three asset reference images. The exact REST field

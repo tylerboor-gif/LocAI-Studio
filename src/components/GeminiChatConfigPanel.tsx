@@ -174,6 +174,7 @@ export function GeminiChatConfigPanel({
         </div>
 
         <SavedPromptControl content={config.systemPrompt} prompts={savedSystemPrompts} onSave={onSaveSystemPrompt} onLoad={content=>onChange({systemPrompt:content})} onDelete={onDeleteSystemPrompt}/>
+        {config.model==='gemini-4-argon'&&<p className="hint" data-gemini-argon-contract>Paid API only · Medium thinking by default · unified input/output context 1,048,576 tokens · synchronous output up to 65,536 including thinking. Implicit cache hits only. Sampling is inactive. Background long decode, explicit caching and Live are unavailable in this LocAI path; no automatic fallback.</p>}
 
         {/* v6.7 — every control here asks the shared model-capability authority. It used to hard-code a
             Temperature input and a 65,536 ceiling for every Gemini model, including ones that removed

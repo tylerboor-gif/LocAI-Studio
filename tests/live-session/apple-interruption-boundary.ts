@@ -11,7 +11,7 @@ function helper(transcriber=true){
   const bridge:SpeechBridge={async get(){return result;},async events(cb,signal){receive=e=>{if(!signal.aborted)cb(e);};},async post(_path,body:any){if(body){commands.push(body);if(body.cmd==='hello')receive({type:'ready',transcriberAvailable:transcriber});if(body.cmd==='voices')receive({type:'voices',voices:roster});}return result;}};
   return {bridge,commands,emit:(e:HelperEvent)=>receive(e),roster:(v:unknown)=>{roster=v;}};
 }
-await provesAsync({claim:['v684.b02','v684.b03','v684.b07'],id:'apple.discovery_independent_of_capture_not_malformed_empty',evidence:'production-behavior',sourceRef:'Actual Apple adapter with helper protocol fixture'},async()=>{
+await provesAsync({claim:['v684.b02','v684.b03','v684.b07','v6841.voice_discovery'],id:'apple.discovery_independent_of_capture_not_malformed_empty',evidence:'production-behavior',sourceRef:'Actual Apple adapter with helper protocol fixture'},async()=>{
   const h=helper(false),a=createAppleSpeechAdapter({bridge:h.bridge});
   try{
     assert.equal((await a.voices())[0].id,'native-a');
@@ -20,7 +20,7 @@ await provesAsync({claim:['v684.b02','v684.b03','v684.b07'],id:'apple.discovery_
     const c=new TaiSessionController({adapters:{'apple-local':()=>a}});await c.start('apple-local');assert.match(c.getSnapshot().error!.reason,/SpeechTranscriber/);assert.equal(h.commands.some(x=>x.cmd==='start'),false);await c.stop();
   }finally{a.dispose();}
 });
-await provesAsync({claim:['v684.b02','v684.b03','v684.b04','v684.b07'],id:'apple.provisional_vs_confirmed_interruption_and_heard_truth',evidence:'production-behavior',sourceRef:'Actual helper → Apple adapter → shared session controller → retained generated/heard turns'},async()=>{
+await provesAsync({claim:['v684.b02','v684.b03','v684.b04','v684.b07','v6841.interruption'],id:'apple.provisional_vs_confirmed_interruption_and_heard_truth',evidence:'production-behavior',sourceRef:'Actual helper → Apple adapter → shared session controller → retained generated/heard turns'},async()=>{
   const h=helper(),c=new TaiSessionController({adapters:{'apple-local':()=>createAppleSpeechAdapter({bridge:h.bridge})}});
   try{
     await c.start('apple-local');await c.say('A question');

@@ -144,6 +144,7 @@ export function geminiTextPricing(model: string): GeminiTextPricing | undefined 
 export function exactGeminiTextRates(model: string, date: string, inputTokens = 0): (GeminiTextRates & { tier: 'standard' | 'long-context'; period: string }) | null {
   const p = geminiTextPricing(model);
   if (!p) return null;
+  if (p.verifiedOn && date < p.verifiedOn) return null; // no retroactive pricing evidence for newly reviewed models
   const period = p.periods.find(x => (!x.from || date >= x.from) && (!x.until || date <= x.until));
   if (!period) return null;
   const label = period.until ? `through ${period.until}` : period.from ? `from ${period.from}` : 'standard';
@@ -175,7 +176,8 @@ export function exactTextPrice(provider: string, model: string, opts: { date?: s
     const next = table.periods.find(x => x.from && x.from > date);
     const note = [g.audioInput !== undefined && g.audioInput !== g.input ? `Audio input $${g.audioInput}/MTok.` : '',
       next ? `Introductory rate ${g.period}; $${next.rates.input}/$${next.rates.output} from ${next.from}.` : '',
-      table.longContext ? `Above ${table.longContext.aboveInputTokens / 1000}K input: $${table.longContext.rates.input}/$${table.longContext.rates.output}.` : ''].filter(Boolean).join(' ') || undefined;
+      table.longContext ? `Above ${table.longContext.aboveInputTokens / 1000}K input: $${table.longContext.rates.input}/$${table.longContext.rates.output}.` : '',
+      table.cacheMode === 'implicit-only' ? `Paid API only; implicit-cache hits only, no explicit cache storage. Thinking tokens are included in output. Verified ${table.verifiedOn}.` : ''].filter(Boolean).join(' ') || undefined;
     return { input: g.input, output: g.output, cachedInput: g.cache, audioInput: g.audioInput ?? g.input, source: 'gemini-table', note };
   }
   /* v6.7.9.1 reissue §2 — DeepSeek's provider-confirmed time-tiered table is the

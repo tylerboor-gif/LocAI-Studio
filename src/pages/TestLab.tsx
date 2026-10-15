@@ -8,7 +8,7 @@ import {loadTaiBehavior,saveTaiBehavior} from '../utils/tai/behaviorPrefs';
 import {TaiBehaviorEditor} from '../components/tai/TaiBehaviorEditor';
 import { useTaiVoices } from '../utils/tai/useVoiceDiscovery';
 import { TestLabShell } from "../components/TestLabShell";
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { NavigationPlan } from "../utils/testLab/commands";
 import {
   EXPERIMENTS,
@@ -30,7 +30,7 @@ import { TaiCompanion } from "../components/tai/TaiCompanion";
 import type { TaiTransportOption } from "../components/tai/TaiConversation";
 import { createTaiController, TRANSPORT_ORDER, TRANSPORT_LABEL } from "../utils/tai/host";
 import { testLabObserver } from "../utils/tai/testLabBridge";
-import { loadVoicePrefs, saveVoicePrefs, type VoicePrefs } from "../utils/tai/voicePrefs";
+import { loadVoicePrefs, saveVoicePrefs, loadTaiTransportPreference, saveTaiTransportPreference, type VoicePrefs } from "../utils/tai/voicePrefs";
 import type { TaiReadiness, TaiSessionMode } from "../utils/tai/sessionProtocol";
 
 /**
@@ -74,6 +74,7 @@ export function TestLab({
   const voiceAdapterFor = useCallback((mode: TaiSessionMode) => controller.adapterFor(mode), [controller]);
   const { voices, discovery: voiceDiscovery, load: loadVoices } = useTaiVoices(voiceAdapterFor);
   const [voiceIds, setVoiceIds] = useState<VoicePrefs>(() => loadVoicePrefs());
+  const [preferredMode, setPreferredMode] = useState(loadTaiTransportPreference);
   const [behavior,setBehavior]=useState(()=>loadTaiBehavior());
   const [sessionBusy, setSessionBusy] = useState(false);
   const composer = useLabComposer({ active, onNavigate, onSay: async (text) => { await controller.say(text); } });
@@ -114,6 +115,12 @@ export function TestLab({
     if (probeSeq.latest[mode] !== seq) return;               // superseded by a newer check
     setTransportState((x) => ({ ...x, [mode]: result }));
   }, [controller, probeSeq]);
+  const previousSessionState = useRef(session.state);
+  useEffect(() => {
+    const previous = previousSessionState.current;
+    previousSessionState.current = session.state;
+    if (active && taiMounted && !['idle','stopped','error'].includes(previous) && ['stopped','error'].includes(session.state)) void probe(session.mode);
+  }, [session.state, session.mode, probe, active, taiMounted]);
   useEffect(() => { if (!active) { probeSeq.latest = {}; setTransportState({}); } }, [active, probeSeq]);
 
   const transports = useMemo<TaiTransportOption[]>(() => TRANSPORT_ORDER.map((mode) => {
@@ -333,7 +340,7 @@ export function TestLab({
             </div>
           ) : undefined}
           conversation={{
-            session, transports, voices, voiceDiscovery, voiceIds, busy: sessionBusy,
+            session, transports, voices, voiceDiscovery, voiceIds, preferredMode, onSelectMode:mode=>{setPreferredMode(mode);saveTaiTransportPreference(mode);}, busy: sessionBusy,
             usagePanel:!usageRailEl?<TaiSessionUsage session={session}/>:undefined,
             historyPanel:<TaiTranscriptHistory session={session} saveStatus={transcriptStatus} flush={recorder.flush}/>,
             behaviorEditor: <TaiBehaviorEditor saved={behavior} appliedHash={session.behaviorHash} live={!["idle","stopped","error"].includes(session.state)} onSave={text=>setBehavior(saveTaiBehavior(text))}/>,

@@ -70,6 +70,7 @@ export interface ExactPriceRecord {
   durationBasis?: 'input+output';
   /** Where the number lives in LocAI source. */
   sourceTable: string;
+  datedPrices?: Array<{from?:string;until?:string;input:number;output:number;cachedInput:number}>;
 }
 
 const P = (provider: string, model: string, modality: PriceModality, unit: BillingUnit, rest: Omit<ExactPriceRecord, 'provider' | 'model' | 'modality' | 'unit'>): ExactPriceRecord =>
@@ -78,8 +79,8 @@ const P = (provider: string, model: string, modality: PriceModality, unit: Billi
 let memo: ExactPriceRecord[] | null = null;
 
 /** Every exact record, built once from the source tables. First writer for an id wins (contracts first). */
-export function exactPriceRecords(): ExactPriceRecord[] {
-  if (memo) return mergeApiRecords(memo);
+export function exactPriceRecords(date = new Date().toISOString().slice(0,10)): ExactPriceRecord[] {
+  if (memo) return mergeApiRecords(resolveDatedPrices(memo,date),date);
   const out: ExactPriceRecord[] = [];
   const seen = new Set<string>();
   const add = (r: ExactPriceRecord) => { const k = `${r.provider}:${r.model}:${r.unit}`; if (!seen.has(k)) { seen.add(k); out.push(r); } };
@@ -96,7 +97,8 @@ export function exactPriceRecords(): ExactPriceRecord[] {
     const r = g.periods[0].rates;
     add(P('gemini', g.model, 'text', 'text-tokens', { input: r.input, output: r.output, cachedInput: r.cache,
       tiers: g.periods.map(p => ({ label: p.until ? `through ${p.until}` : p.from ? `from ${p.from}` : 'standard', input: p.rates.input, output: p.rates.output, cachedInput: p.rates.cache })),
-      note: r.audioInput !== undefined && r.audioInput !== r.input ? `Audio input $${r.audioInput}/MTok.` : undefined, sourceTable: 'data/geminiPricing.ts' }));
+      ...(g.verifiedOn ? {checkedAt:g.verifiedOn,effectiveFrom:g.verifiedOn,authority:'provider docs' as const,sourceEndpoint:'https://ai.google.dev/gemini-api/docs/pricing',datedPrices:g.periods.map(p=>({from:p.from,until:p.until,input:p.rates.input,output:p.rates.output,cachedInput:p.rates.cache}))} : {}),
+      note: g.cacheMode==='implicit-only' ? `Paid API only · implicit-cache hits only · no explicit cache storage · output includes thinking · verified ${g.verifiedOn}` : r.audioInput !== undefined && r.audioInput !== r.input ? `Audio input $${r.audioInput}/MTok.` : undefined, sourceTable: 'data/geminiPricing.ts' }));
   }
   for (const modality of ['text','audio'] as const) add(P('gemini', GEMINI_LIVE_PRICING.model, modality, modality === 'text' ? 'text-tokens' : 'audio-tokens', {
     ...GEMINI_LIVE_PRICING.paid[modality], checkedAt: GEMINI_LIVE_PRICING.asOf, authority: 'provider docs', sourceEndpoint: GEMINI_LIVE_PRICING.source,
@@ -142,7 +144,16 @@ export function exactPriceRecords(): ExactPriceRecord[] {
   for (const [model, r] of Object.entries(OPENAI_RETIRED_CODEX_PRICING)) add(P('openai', model, 'text', 'text-tokens', { input: r.input, output: r.output, cachedInput: r.cachedInput, status: 'retired', retiredAt: r.retiredAt, note: `retired ${r.retiredAt} — historical price`, sourceTable: 'utils/openai.ts OPENAI_RETIRED_CODEX_PRICING' }));
   for(const [model,c] of Object.entries(ALIBABA_TEXT_CONTRACTS))add(P('alibaba',model,'text','text-tokens',{input:c.input,output:c.output,region:'ap-northeast-1',checkedAt:ALIBABA_EVIDENCE_DATE,effectiveFrom:ALIBABA_EVIDENCE_DATE,authority:'provider docs',sourceTable:'data/alibabaContracts.ts · owner-frozen Tokyo provider console',note:`Tokyo · exact ${model} · verified ${ALIBABA_EVIDENCE_DATE}`}));
   memo = out;
-  return mergeApiRecords(out);
+  return mergeApiRecords(resolveDatedPrices(out,date),date);
+}
+
+function resolveDatedPrices(records:ExactPriceRecord[],date:string):ExactPriceRecord[]{
+  return records.flatMap(r=>{
+    if(!r.datedPrices)return [r];
+    if(r.effectiveFrom && date<r.effectiveFrom)return [];
+    const period=r.datedPrices.find(p=>(!p.from||p.from<=date)&&(!p.until||p.until>=date));
+    return period?[{...r,input:period.input,output:period.output,cachedInput:period.cachedInput}]:[];
+  });
 }
 
 const norm = (p: string) => (p === 'gpt' ? 'openai' : p);
@@ -167,7 +178,7 @@ export function pricingAlias(provider: string, model: string): PricingAlias | un
   return undefined;
 }
 export function exactPriceRecord(provider: string, model: string, unit?: BillingUnit, date=new Date().toISOString().slice(0,10)): ExactPriceRecord | undefined {
-  const available=mergeApiRecords(memo??(exactPriceRecords(),memo!),date);
+  const available=exactPriceRecords(date);
   return available.find(r => r.provider === norm(provider) && r.model === model && !r.accountScope && (r.authority !== 'provider API' || (!r.region&&r.priceKind!=='tiered')) && (!unit || r.unit === unit));
 }
 
