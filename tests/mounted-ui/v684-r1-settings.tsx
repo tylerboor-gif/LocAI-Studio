@@ -1,0 +1,56 @@
+import '../support/setup';
+import {strict as assert} from 'node:assert';
+import {act} from 'react';
+import TestRenderer from 'react-test-renderer';
+import {provesAsync,finishEvidenceSuite} from '../support/evidence';
+import {TaiConversation,type TaiTransportOption} from '../../src/components/tai/TaiConversation';
+import {newTaiSession} from '../../src/utils/tai/sessionProtocol';
+import {TaiTranscriptHistory} from '../../src/components/TaiTranscriptHistory';
+import {saveTaiTranscript} from '../../src/utils/tai/transcriptStore';
+import {reduceTaiSession} from '../../src/utils/tai/sessionProtocol';
+let network=0;globalThis.fetch=(async()=>{network++;throw Error('No live provider calls');}) as typeof fetch;
+const text=(n:TestRenderer.ReactTestInstance):string=>n.children.map(c=>typeof c==='string'?c:text(c)).join(' ');
+await provesAsync({claim:['v684.d04','v684.d05','v684.d08','v684.e02'],id:'v684.r1.ui_profile_resume_approval_scope_reload',evidence:'production-mount',sourceRef:'Actual shared conversation presentation → explicit Start callback, no provider session'},async()=>{
+ const future=Date.now()+60000;
+ let transports:TaiTransportOption[]=[{mode:'text',label:'Notes only',available:true,egress:'none',billing:'None',privacy:'None',ratePerMinuteUsd:null,rateSource:null,rateAsOf:null,bargeIn:'stop-control-only'},...(['free','paid'] as const).map(tier=>({mode:`gemini-live-${tier}` as const,label:`Google ${tier}`,available:true,egress:'google-live' as const,tier,profileId:tier==='free'?'gemini-live-free':'gemini-existing-paid',profileRevision:3,billing:tier==='free'?'Eligible Free':'Paid token session',privacy:`${tier} exact terms`,costClass:tier==='free'?'conditional-free' as const:'paid' as const,ratePerMinuteUsd:null,rateSource:'Dated canonical rates',rateAsOf:'2026-10-14',tokenRatesLabel:tier==='free'?'Eligible Free $0 entitlement unverified':'Paid rates only',bargeIn:'natural' as const,...(tier==='paid'?{resumeExpiresAt:future}:{})}))];
+ const starts:any[]=[];let probes=0;const session={...newTaiSession({sessionId:'r1-ui',mode:'gemini-live-paid',at:1}),state:'stopped' as const,billing:{provider:'gemini',profileId:'gemini-existing-paid',tier:'paid' as const,costClass:'paid' as const,modality:'tokens' as const,entitlement:'unverified' as const,pricingAsOf:'2026-10-14'},recovery:{canResume:true,reason:'Old provider state'}};
+ let r!:TestRenderer.ReactTestRenderer;
+ const render=()=> <TaiConversation session={session} transports={transports} voices={{}} voiceIds={{}} composer={<div/>} onVoice={()=>{}} onLoadVoices={()=>{}} onProbe={()=>{probes++;}} onStart={(...args)=>starts.push(args)} onStop={()=>{}} onInterrupt={()=>{}}/>;
+ const el=(prop:string)=>r.root.findAll(n=>typeof n.type==='string'&&n.props[prop]!==undefined)[0];
+ const pick=async(mode:string)=>act(async()=>el('data-tai-mode-selector').props.onChange({target:{value:mode}}));
+ const approve=async()=>act(async()=>{r.root.findByProps({'aria-label':'Google financial posture'}).props.onChange({target:{value:'advisory'}});});
+ const consent=async()=>act(async()=>el('data-google-live-consent').props.onChange({target:{checked:true}}));
+ try{
+  await act(async()=>{r=TestRenderer.create(render());});assert.equal(r.root.findAll(n=>n.type==='select'&&n.props['data-tai-mode-selector']).length,1);
+  for(const [from,to] of [['gemini-live-paid','gemini-live-free'],['gemini-live-free','gemini-live-paid']]){
+   await pick(from);await approve();if(from==='gemini-live-paid')await act(async()=>el('data-google-live-resume').props.onChange({target:{checked:true}}));await consent();
+   await pick(to);assert.equal(el('data-google-live-consent').props.checked,false);assert.equal(el('data-tai-session').props.disabled,true);assert.equal(el('data-google-live-resume')?.props.checked??false,false);
+   await approve();await consent();const start=r.root.findByProps({'data-tai-session':'start'});assert.equal(start.props.disabled,false);await act(async()=>start.props.onClick());assert.equal(starts.at(-1)[0],to);assert.equal(starts.at(-1)[1].resume,false,'profile switch always starts fresh');
+  }
+  await pick('gemini-live-paid');await approve();await act(async()=>el('data-google-live-resume').props.onChange({target:{checked:true}}));await consent();await act(async()=>r.root.findByProps({'data-tai-session':'start'}).props.onClick());assert.equal(starts.at(-1)[1].resume,true,'compatible same-profile resume remains explicit');
+  for(const change of [{profileRevision:4},{privacy:'Revised exact terms'},{rateAsOf:'2026-10-15'},{tokenRatesLabel:'New published rates'}]){
+   await consent();transports=transports.map(t=>t.mode==='gemini-live-paid'?{...t,...change}:t);await act(async()=>r.update(render()));assert.equal(el('data-google-live-consent').props.checked,false,'identity/terms change invalidates consent');
+  }
+  await consent();await act(async()=>r.root.findByProps({'aria-label':'Google advisory target'}).props.onChange({target:{value:'1'}}));assert.equal(el('data-google-live-consent').props.checked,false);
+  await consent();await act(async()=>r.root.findByProps({'aria-label':'Google session duration'}).findAllByType('button')[0].props.onClick());assert.equal(el('data-google-live-consent').props.checked,false);
+  transports=transports.map(t=>({...t,resumeExpiresAt:Date.now()-1}));await act(async()=>r.update(render()));assert.equal(el('data-google-live-resume'),undefined);
+  await act(async()=>r.unmount());await act(async()=>{r=TestRenderer.create(render());});await pick('gemini-live-free');assert.equal(el('data-google-live-consent').props.checked,false);assert.equal(el('data-google-live-resume'),undefined,'reload does not restore approval or opaque handles');assert.ok(probes>0);assert.equal(network,0);
+ }finally{await act(async()=>r.unmount());}
+});
+await provesAsync({claim:['v684.e03','v684.e04'],id:'v684.r1.history_export_selection_identity',evidence:'production-mount',sourceRef:'Actual host history selection → existing download function → local Markdown/JSON'},async()=>{
+ const at=Date.now();const q=reduceTaiSession(newTaiSession({sessionId:'r1-retained-qwen',mode:'qwen-text',at}),{type:'user.typed',epoch:0,at,turnId:'u',text:'Historical Qwen specific text'});await saveTaiTranscript(q);
+ const current=reduceTaiSession(newTaiSession({sessionId:'r1-current-free',mode:'gemini-live-free',at}),{type:'user.typed',epoch:0,at,turnId:'u',text:'Current Gemini specific text'});
+ let blob:Blob|undefined;const oldCreate=URL.createObjectURL,oldRevoke=URL.revokeObjectURL;URL.createObjectURL=b=>{blob=b as Blob;return'blob:r1-test';};URL.revokeObjectURL=()=>{};
+ let r!:TestRenderer.ReactTestRenderer;const flush=async()=>{};
+ try{
+  await act(async()=>{r=TestRenderer.create(<TaiTranscriptHistory session={current} flush={flush} saveStatus="Fixture saved"/>);await new Promise(r=>setTimeout(r,30));});
+  const select=()=>r.root.findByProps({'aria-label':'Export TAI conversation'});
+  assert.equal(r.root.findAll(n=>n.type==='select'&&n.props['aria-label']==='Export TAI conversation').length,1);
+  await act(async()=>select().props.onChange({target:{value:'md'}}));assert.match(await blob!.text(),/Current Gemini specific text/);assert.doesNotMatch(await blob!.text(),/Historical Qwen specific text/);
+  for(let i=0;i<30&&!r.root.findAll(n=>n.type==='button'&&text(n).includes('Historical Qwen specific text')).length;i++)await act(async()=>{await new Promise(r=>setTimeout(r,10));});
+  const historical=r.root.findAll(n=>n.type==='button'&&text(n).includes('Historical Qwen specific text'))[0];await act(async()=>historical.props.onClick());
+  for(let i=0;i<30&&!r.root.findAll(n=>n.props['data-tai-export-session']==='r1-retained-qwen').length;i++)await act(async()=>{await new Promise(r=>setTimeout(r,10));});
+  assert.equal(r.root.findAll(n=>n.props['data-tai-export-session']==='r1-retained-qwen').length,1);await act(async()=>select().props.onChange({target:{value:'json'}}));assert.equal(JSON.parse(await blob!.text()).record.session.sessionId,'r1-retained-qwen');assert.match(text(r.root),/Historical snapshot/);assert.equal(network,0);
+ }finally{await act(async()=>r.unmount());URL.createObjectURL=oldCreate;URL.revokeObjectURL=oldRevoke;}
+});
+finishEvidenceSuite('R1 compact selection, exact approvals and explicit history export; browser/Mac visual acceptance pending');

@@ -1,24 +1,64 @@
-/* Existing Studio rail is the only contextual settings host. Preserve the accepted canvas/shaders/FLIP. */
+/* Contextual TAI corrections reuse LocAI tokens, pills, disclosures and the existing Studio rail. */
 .tai-panel[data-taui][data-taui-settings="contextual"] { grid-template-columns:minmax(210px,250px) minmax(0,1fr); }
-.tai-contextual-settings { display:grid;gap:12px;min-width:0;overflow-wrap:anywhere; }
+.tai-contextual-settings { display:grid;gap:12px;min-width:0;overflow-wrap:normal; }
 .tai-contextual-settings h3 { margin:0;font-size:14px; }
-.tai-contextual-settings .taui-session { display:grid;gap:10px;min-width:0; }
-.tai-contextual-settings .tai-transport { display:flex;flex-wrap:wrap;gap:6px; }
-.tai-contextual-settings .tai-transport > p { flex-basis:100%; }
-.tai-contextual-settings .tai-seg { white-space:normal;text-align:left; }
-.tai-contextual-settings .tai-controls { display:grid;gap:12px; }
+.tai-contextual-settings :is(.taui-session,.tai-controls,.tai-history) { display:grid;gap:12px;min-width:0; }
+.tai-contextual-settings :is(p,small,span,label) { overflow-wrap:break-word;word-break:normal; }
+.tai-contextual-settings :is(.tai-fine,.hub-fine) { font-size:12px;line-height:1.5; }
+.tai-contextual-settings :is(select,input:not([type=checkbox]):not([type=range]),textarea) { box-sizing:border-box;width:100%;min-width:0;max-width:100%;font:inherit;color:var(--text);background:var(--bg2);border:1px solid var(--border);border-radius:14px;padding:7px 10px; }
+.tai-contextual-settings select { padding-right:24px;font-size:12px; }
+.tai-contextual-settings :is(button,summary) { min-height:32px; }
+.tai-contextual-settings :is(.tai-pill,.tai-seg,.locai-pill) { background:color-mix(in srgb,var(--accent) 6%,var(--bg));border:1px solid var(--border);border-radius:999px;padding:7px 11px;color:var(--text);font-size:12px;line-height:1.35;white-space:normal; }
+.tai-contextual-settings :is(button[aria-pressed=true],.tai-seg.on,.tai-pill-primary) { background:color-mix(in srgb,var(--accent) 17%,var(--bg));border-color:var(--accent); }
+.tai-contextual-settings :is(button,select,input,summary):focus-visible,.gemini-live-profiles :is(button,input,summary):focus-visible { outline:2px solid var(--accent);outline-offset:2px; }
+.tai-contextual-settings button:disabled { opacity:.5;cursor:not-allowed; }
+.tai-contextual-settings .tai-transport { display:grid;gap:6px; }
+.tai-contextual-settings :is(.tai-mode-label,.tai-consent label,.tai-history label) { display:grid;gap:6px;font-size:12px;min-width:0; }
+.tai-contextual-settings :is(.taui-consent-row,.tai-toggle) { display:flex;align-items:flex-start;gap:9px; }
+.tai-contextual-settings input[type=checkbox] { appearance:none;flex:0 0 32px;box-sizing:border-box;width:32px;height:19px;margin:1px 0;border-radius:999px;border:1px solid var(--border);background:var(--bg2);position:relative;cursor:pointer; }
+.tai-contextual-settings input[type=checkbox]::after { content:'';position:absolute;top:3px;left:3px;width:11px;height:11px;border-radius:50%;background:var(--text-dim); }
+.tai-contextual-settings input[type=checkbox]:checked { background:var(--accent);border-color:var(--accent); }
+.tai-contextual-settings input[type=checkbox]:checked::after { left:16px;background:var(--bg); }
+.tai-contextual-settings input[type=checkbox]:disabled { opacity:.45;cursor:not-allowed; }
+.tai-contextual-settings .taui-caps { display:flex;gap:6px;flex-wrap:wrap; }
+.tai-contextual-settings :is(.taui-fold,.tai-billing-safeguard,.tai-tools) { min-width:0;border:1px solid var(--border);border-radius:12px;padding:8px 10px;background:color-mix(in srgb,var(--bg2) 65%,transparent); }
+.tai-contextual-settings summary { cursor:pointer;line-height:1.5;font-size:12px;align-content:center; }
+.tai-contextual-settings details[open]>summary { margin-bottom:8px; }
 .tai-contextual-settings .tai-horizon-settings { min-width:0; }
-.tai-contextual-settings .taui-rate-source p { overflow-wrap:anywhere; }
-.tai-contextual-settings .tai-session-countdown { padding:12px;border:1px solid var(--border);border-radius:10px;display:grid;gap:6px; }
+.tai-contextual-settings .taui-rate-source p { overflow-wrap:break-word; }
+.tai-contextual-settings .tai-session-countdown { padding:12px;border:1px solid var(--border);border-radius:12px;display:grid;gap:6px;background:var(--bg2); }
 .tai-contextual-settings .tai-session-countdown strong { font-size:19px; }
+.tai-contextual-settings .taui-voice { display:grid;grid-template-columns:minmax(0,1fr);gap:6px; }
+.tai-contextual-settings .taui-voice-pill { max-width:100%;width:100%;white-space:normal;text-align:left; }
+.tai-contextual-settings .taui-voice-list { position:absolute;left:0;right:0;top:calc(100% + 4px);width:auto;min-width:0;max-width:100%;z-index:60;overflow:auto;overscroll-behavior:contain;background:var(--bg); }
+.tai-contextual-settings .taui-voice-list[data-above=true] { top:auto;bottom:calc(100% + 4px); }
+.tai-contextual-settings .taui-voice-list button { white-space:normal;overflow-wrap:break-word;line-height:1.4; }
 .tai-history { display:grid;gap:10px;min-width:0; }
-.tai-history label { display:grid;gap:5px;font-size:12px; }
-.tai-history-list { margin:0;padding:0;list-style:none;display:grid;gap:8px;max-height:240px;overflow:auto; }
-.tai-history-list li { display:grid;gap:4px; }
-.tai-history-list button { overflow-wrap:anywhere;white-space:normal;text-align:left; }
-.tai-history small { color:var(--text-dim);font-size:11px; }
-.tai-history-review pre,.tai-history-review .tai-transcript { max-height:320px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere; }
+.tai-history-list { margin:0;padding:0;list-style:none;display:grid;gap:7px;max-height:220px;overflow:auto; }
+.tai-history-list li,.tai-history-list button { display:grid;gap:5px;min-width:0; }
+.tai-history-list button { text-align:left;width:100%;border-radius:12px!important; }
+.tai-history small { color:var(--text-dim);font-size:11px;line-height:1.5; }
+.tai-history-review { display:grid;gap:8px;min-width:0; }
+.tai-history-review h4 { margin:4px 0;font-size:12px; }
+.tai-history-review pre { max-height:320px;overflow:auto;white-space:pre-wrap;overflow-wrap:break-word; }
+.tai-history-review .tai-transcript { max-height:360px;overflow:auto;white-space:pre-wrap;overflow-wrap:break-word; }
+.tai-history-review .tai-transcript li { display:grid;gap:6px;margin:10px 0;max-height:none; }
 .tai-history .locai-pill-group { display:flex;flex-wrap:wrap;gap:6px; }
-.tai-history-review .tai-transcript li { display:grid;gap:5px;margin:10px 0; }
-.tai-contextual-settings .taui-voice-list { position:relative;max-width:100%; }
+/* Full recognized text is inspectable; a scroll viewport is not a truncation of the retained turn. */
+.tai-panel[data-taui] .tai-streamer { overflow:auto;pointer-events:auto;mask-image:none;justify-content:flex-start;overscroll-behavior:contain;padding-top:8px; }
+.tai-panel[data-taui] .tai-streamer li { max-height:none;overflow:visible;white-space:pre-wrap;overflow-wrap:break-word; }
+.gemini-live-profiles { display:grid;gap:12px;min-width:0; }
+.gemini-live-profile-grid { display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px; }
+.gemini-live-profile { min-width:0;display:grid;gap:10px;align-content:start;border:1px solid var(--border);border-top:3px solid #3b82f6;border-radius:14px;padding:14px;background:var(--bg2); }
+.gemini-live-profile[data-tier=free] { border-top-color:#16a34a; }
+.gemini-live-profile header { display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap; }
+.gemini-live-profile h3,.gemini-live-profile h4 { margin:0;font-size:13px; }
+.gemini-live-profile p { margin:0;font-size:12px;line-height:1.55; }
+.gemini-live-profile dl { display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 12px;margin:0;font-size:12px; }
+.gemini-live-profile dt { color:var(--text-dim); }.gemini-live-profile dd { margin:0;overflow-wrap:break-word; }
+.gemini-live-profile details { font-size:12px;line-height:1.5; }
+.gemini-live-intake { display:grid;gap:8px;border-top:1px solid var(--border);padding-top:12px; }
+.gemini-live-intake label { font-size:12px;font-weight:600; }
+.gemini-live-intake input { padding:8px 11px;border-radius:14px;background:var(--bg);color:var(--text);border:1px solid var(--border);width:100%;box-sizing:border-box;min-width:0; }
+.gemini-live-profile .account-actions { display:flex;flex-wrap:wrap;gap:8px; }
 @media(max-width:1000px) { .tai-panel[data-taui][data-taui-settings="contextual"] { grid-template-columns:minmax(0,1fr); } }

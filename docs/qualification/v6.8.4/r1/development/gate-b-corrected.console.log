@@ -1,0 +1,47 @@
+
+══ suite hub-execution — Hub execution / scheduler truth (0 files) ══
+
+══ suite planner-routing — Planner / capability routing (0 files) ══
+
+══ suite provider-wire — Provider wire contracts (0 files) ══
+
+══ suite model-discovery — Model discovery / lifecycle (0 files) ══
+
+══ suite exact-models — Exact-model contracts (0 files) ══
+
+══ suite pricing — Pricing / cost settlement (0 files) ══
+
+══ suite ui-honesty — UI / Button Honesty (0 files) ══
+
+══ suite surface-parity — Surface parity / capability matrix (0 files) ══
+
+══ suite storage-integrity — Storage / path / persistence integrity (0 files) ══
+
+══ suite artifact-contracts — Artifact / file contracts (0 files) ══
+
+══ suite recovery-review — Recovery / review / lifecycle semantics (0 files) ══
+
+══ suite artifact-runtime — Artifact Runtime (0 files) ══
+
+══ suite work-queue — Work Queue lifecycle (0 files) ══
+
+══ suite mounted-ui — Mounted UI behavior (2 files) ══
+
+━━ tests/mounted-ui/taui-stage.tsx ━━
+  PASS    tests/mounted-ui/taui-stage.tsx · compile 839 ms · run 2732 ms
+
+━━ tests/mounted-ui/v684-r1-settings.tsx ━━
+  FAILED  tests/mounted-ui/v684-r1-settings.tsx · compile 566 ms · run 605 ms
+
+══ suite benchmark-canaries — Benchmark canaries (0 files) ══
+
+══ suite live-session — TAI live session / voice / local Governor (0 files) ══
+
+══ suite bench-integrity — Bench integrity (0 files) ══
+
+Environment: nested Node ok · free disk 29035 MB · free memory 31886 MB
+
+EXECUTED 2 (PASS 1) · REUSED 0 · SKIPPED (not claimed) 0 · FAILED 1 · UNKNOWN 0 · NOT RUN 0 · wall 5 s
+
+Bench suites: FAILED tests/mounted-ui/v684-r1-settings.tsx
+Report: /tmp/locai-v684-r1/gate-b-corrected/summary.json

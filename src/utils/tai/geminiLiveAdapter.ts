@@ -64,7 +64,7 @@ export function createGeminiLiveAdapter(opts:{profile:GeminiLiveProfile;hasCrede
   return {
     mode:p.tier==='free'?'gemini-live-free':'gemini-live-paid',label:`Gemini 3.8 Live · ${p.tier} profile`,
     capabilities:{capture:true,playback:true,responder:'gemini-live',remoteCancel:false,serverTruncate:'unsupported',voiceSelection:false,onDevice:false,bargeIn:'natural'},
-    disclosure:{egress:'google-live',costClass:p.tier==='free'?'conditional-free':'paid',provider:'gemini',profileId:p.id,profileRevision:p.revision,tier:p.tier,billingModality:'tokens',tokenRatesLabel:geminiLiveRatesLabel(),
+    disclosure:{egress:'google-live',costClass:p.tier==='free'?'conditional-free':'paid',provider:'gemini',profileId:p.id,profileRevision:p.revision,tier:p.tier,billingModality:'tokens',tokenRatesLabel:geminiLiveRatesLabel(p.tier),
       billing:p.tier==='free'?'Eligible Free model input/output $0; current billing entitlement is unverified. Unknown is not a free invoice. No fallback.': 'Token billing uses the canonical published rates shown below. A duration cap is not a dollar ceiling; Hard Stop cannot admit this unbounded session.',
       privacy:`Audio and conversation go to Google. ${p.tier==='free'?GEMINI_LIVE_PRICING.freePrivacy:GEMINI_LIVE_PRICING.paidPrivacy} Profile: ${p.label}. Billing tier is owner-declared, not independently verified.`,
       ratePerMinuteUsd:null,rateSource:GEMINI_LIVE_PRICING.source,rateAsOf:GEMINI_LIVE_PRICING.asOf},

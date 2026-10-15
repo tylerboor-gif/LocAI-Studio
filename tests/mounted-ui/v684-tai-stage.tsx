@@ -25,7 +25,7 @@ await provesAsync({claim:['v684.e01','v684.e02','v684.e03','v684.e04','v684.e05'
     assert.ok(rail.querySelector('[data-tai-transport="gemini-live-free"]'));assert.ok(rail.querySelector('[data-tai-transport="gemini-live-paid"]'));
     assert.ok(rail.querySelector('[data-tai-history]'));
     for(let i=0;i<8&&!rail.textContent?.includes('An actual retained user turn');i++)await settle();
-    assert.match(rail.textContent!,/An actual retained user turn/);assert.match(rail.textContent!,/Export current Markdown/);assert.match(rail.textContent!,/Generated|provenance/);
+    assert.match(rail.textContent!,/An actual retained user turn/);assert.ok(rail.querySelector('select[aria-label="Export TAI conversation"]'));assert.match(rail.textContent!,/Generated|provenance/);
     const volatility=[...rail.querySelectorAll('label.tai-range')].find(n=>n.textContent?.includes('Volatility'))?.querySelector('input[type="range"]');
     assert.ok(volatility,'accepted volatility control remains in its associated label in the rail');
     assert.equal(volatility!.getAttribute('min'),'0');assert.equal(volatility!.getAttribute('max'),'100');

@@ -1,0 +1,76 @@
+{
+ "runner": "tqe-1",
+ "startedAt": "2026-10-15T00:54:33.967Z",
+ "commit": "a39571d763dd65c15b44945921f06b8ace6d45fd",
+ "dirty": true,
+ "treeHash": "3257d5da0ec5da59c34aa9f292a94dc61cca8db0eec31b8a1fcbbefc72dca1ae",
+ "env": {
+  "node": "v24.19.0",
+  "platform": "linux",
+  "arch": "x64",
+  "esbuild": "0.28.2",
+  "runner": "tqe-1",
+  "vars": [
+   "LANG=C.UTF-8",
+   "LC_ALL=C.UTF-8"
+  ]
+ },
+ "argv": [
+  "tests/mounted-ui/v684-r1-settings.tsx",
+  "tests/mounted-ui/v684-live-accounts.tsx",
+  "tests/mounted-ui/v684-tai-stage.tsx",
+  "tests/mounted-ui/taui-stage.tsx",
+  "tests/mounted-ui/tai-rail-legibility.tsx",
+  "tests/mounted-ui/tai-composer.tsx",
+  "--no-cache",
+  "--report",
+  "--report-dir",
+  "/tmp/locai-v684-r1/gate-b"
+ ],
+ "mode": {
+  "impacted": false,
+  "since": null,
+  "reusePasses": false,
+  "compileCache": false,
+  "analyzeOnly": false,
+  "noCache": true,
+  "timeoutMs": 0
+ },
+ "knownNondeterministic": [
+  {
+   "file": "tests/hub-execution/502-complete-job.tsx",
+   "issue": "HX-502 — root cause found 2026-10-11 (fixed 50 ms sleep raced a delayed successful model reply); replaced by a bounded condition wait. OPEN until the final full grid confirms; never reused until then."
+  }
+ ],
+ "wallMs": 7650,
+ "finishedAt": "2026-10-15T00:54:42.308Z",
+ "complete": true,
+ "counts": {
+  "EXECUTED": 6,
+  "PASSED": 4,
+  "REUSED": 0,
+  "SKIPPED": 0,
+  "FAILED": 2,
+  "UNKNOWN": 0,
+  "NOT_RUN": 0,
+  "ANALYZED": 0
+ },
+ "unqualified": [],
+ "totals": {
+  "compileMs": 2704,
+  "runMs": 4926,
+  "totalMs": 7634
+ },
+ "environment": {
+  "at": "2026-10-15T00:54:34.604Z",
+  "node": "v24.19.0",
+  "execPath": "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+  "nestedNode": "ok",
+  "freeDiskMb": 29035,
+  "freeMemMb": 31931
+ },
+ "stopReason": null,
+ "failureClasses": {
+  "assertion": 2
+ }
+}

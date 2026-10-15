@@ -1,21 +1,27 @@
-import { geminiLiveRatesLabel } from "../utils/tai/geminiLiveProtocol";
-import { useState, useSyncExternalStore } from 'react';
-import { readGeminiLiveProfiles, saveGeminiLiveFreeCredential, subscribeGeminiLiveProfiles, geminiLiveProfilesVersion } from '../utils/tai/geminiLiveProfiles';
-import { GEMINI_LIVE_PRICING } from '../data/geminiPricing';
-export function GeminiLiveProfileManager() {
+import {geminiLiveRatesLabel} from '../utils/tai/geminiLiveProtocol';
+import {useId,useState,useSyncExternalStore} from 'react';
+import {readGeminiLiveProfiles,saveGeminiLiveFreeCredential,subscribeGeminiLiveProfiles,geminiLiveProfilesVersion} from '../utils/tai/geminiLiveProfiles';
+import {GEMINI_LIVE_PRICING} from '../data/geminiPricing';
+export function GeminiLiveProfileManager({onManagePaid}:{onManagePaid?:()=>void}) {
   useSyncExternalStore(subscribeGeminiLiveProfiles,geminiLiveProfilesVersion);
-  const [key,setKey]=useState(''),[label,setLabel]=useState('TAI Live Free Tier'),[note,setNote]=useState('');
-  return <section aria-label="Gemini Live accounts" data-gemini-live-accounts>
-    <p>TAI Test Lab only · Gemini 3.8 Live. Two independent credentials; selecting Free never changes other Gemini surfaces. No key values are shown here.</p>
-    {readGeminiLiveProfiles().map(p=><article className="gp-card" key={p.id} data-live-profile={p.id}><h3>{p.label}</h3>
-      <dl><dt>Tier</dt><dd>{p.tier} · {p.billingVerification}</dd><dt>Credential</dt><dd>{p.credentialPresent?'Configured':'Missing'}</dd><dt>Readiness / eligibility</dt><dd>{p.modelEligibility}; launcher is checked when selected in TAI.</dd><dt>Last validation</dt><dd>{p.lastValidationAt?new Date(p.lastValidationAt).toLocaleString():'No successful Live validation recorded'}</dd></dl>
-      <p>{p.ownerQuotaEvidence}</p><p>{p.validationProvenance}</p><p>{p.tier==='free'?`Eligible Free model input/output: $0. ${GEMINI_LIVE_PRICING.freePrivacy} Entitlement and actual billing remain unverified.`:`${geminiLiveRatesLabel()} ${GEMINI_LIVE_PRICING.paidPrivacy}`}</p>
-      <p>Microphone/content leave this Mac for Google. Explicit session approval required. No Free-to-Paid fallback. Owner quota screenshots are configuration evidence, not unlimited service.</p>{p.error&&<p role="alert">{p.error}</p>}
-    </article>)}
-    <div className="gp-card"><h3>Dedicated Live Free credential intake</h3><label>Profile label<input value={label} onChange={e=>setLabel(e.target.value)} maxLength={100}/></label>
-      <label>Free project API key<input type="password" autoComplete="off" value={key} onChange={e=>setKey(e.target.value)} placeholder="Enter the dedicated Free project's key"/></label>
-      <button className="locai-pill" disabled={!key.trim()} onClick={()=>{try{saveGeminiLiveFreeCredential(key,label);setKey('');setNote('Dedicated Free credential saved locally. Existing Paid key preserved. No provider call was made.');}catch{setNote('Credential could not be saved. No readiness is claimed.');}}}>Save Free profile</button>
-      <button className="locai-pill" onClick={()=>{try{saveGeminiLiveFreeCredential('',label);setKey('');setNote('Free credential removed; existing Paid key preserved.');}catch{setNote('Removal failed.');}}}>Remove Free credential</button><p role="status">{note}</p>
-    </div><p className="hub-fine">Credentials use LocAI's existing browser-local account boundary and the trusted loopback launcher for token minting. Long-lived keys never enter Live WebSocket URLs, transcripts or receipts. No independent billing API exists in this flow. <a href={GEMINI_LIVE_PRICING.source} target="_blank" rel="noreferrer">Published rates · {GEMINI_LIVE_PRICING.asOf}</a></p>
+  const [key,setKey]=useState(''),[label,setLabel]=useState('TAI Live Free Tier'),[note,setNote]=useState('');const id=useId();
+  const save=(remove=false)=>{try{saveGeminiLiveFreeCredential(remove?'':key,label);setKey('');setNote(remove?'Free credential removed; existing Paid key preserved.':'Dedicated Free credential saved locally. Existing Paid key preserved. No provider call was made.');}catch{setNote('Local credential update failed. No readiness is claimed.');}};
+  return <section className="ph-card gemini-live-profiles" aria-label="Gemini Live accounts" data-gemini-live-accounts>
+    <p className="hub-fine">TAI Test Lab · independent project credentials. Saving never starts a provider request.</p>
+    <div className="gemini-live-profile-grid">{readGeminiLiveProfiles().map(p=><article className="gemini-live-profile" key={p.id} data-live-profile={p.id} data-tier={p.tier}>
+      <header><h3>Gemini Live {p.tier==='free'?'Free':'Paid'}</h3><span className="locai-pill" data-credential-status>{p.credentialPresent?'Configured':'Not configured'}</span></header>
+      <strong>{p.label}</strong><p className="hub-fine">{p.tier==='free'?'Dedicated Free project':'Existing Gemini connection'} · revision {p.revision}</p>
+      <dl><dt>Entitlement</dt><dd>{p.billingVerification}</dd><dt>Validation</dt><dd>{p.lastValidationAt?new Date(p.lastValidationAt).toLocaleString():'Not validated'}</dd><dt>Readiness</dt><dd>{p.modelEligibility}</dd></dl>
+      <p className="hub-fine">{geminiLiveRatesLabel(p.tier)}</p><p className="hub-fine">{p.tier==='free'?GEMINI_LIVE_PRICING.freePrivacy:GEMINI_LIVE_PRICING.paidPrivacy}</p>
+      <p className="hub-fine">Microphone audio and content leave this Mac for Google only after explicit session approval. No Free-to-Paid fallback. Setup acceptance is not a reconciled invoice.</p>
+      <details><summary>Validation &amp; quota provenance</summary><p className="hub-fine">{p.ownerQuotaEvidence}</p><p className="hub-fine">{p.validationProvenance}</p></details>
+      {p.error&&<p role="alert">{p.error}</p>}
+      {p.tier==='paid'?<div className="account-actions"><button type="button" className="btn" disabled={!onManagePaid} onClick={onManagePaid}>Manage existing Paid connection</button><p className="hub-fine">Save or remove the Paid key through the existing Connections controls. Other Gemini surfaces keep that same credential.</p></div>:<div className="gemini-live-intake"><h4>Dedicated Live Free credential intake</h4>
+        <label htmlFor={`${id}-label`}>Profile label</label><input id={`${id}-label`} className="locai-input" value={label} onChange={e=>setLabel(e.target.value)} maxLength={100}/>
+        <label htmlFor={`${id}-key`}>Free project API key</label><input id={`${id}-key`} className="locai-input" type="password" autoComplete="off" value={key} onChange={e=>setKey(e.target.value)} placeholder="Dedicated Free project key"/>
+        <div className="account-actions"><button className="btn btn-primary" disabled={!key.trim()} onClick={()=>save()}>Save Free profile</button><button className="btn" disabled={!p.credentialPresent} onClick={()=>save(true)}>Remove Free credential</button></div>
+      </div>}
+    </article>)}</div>
+    <p role="status" className="hub-fine">{note}</p><details><summary>Local credential boundary &amp; published terms</summary><p className="hub-fine">Existing browser-local account storage and trusted loopback launcher. No secret values are displayed or exported; no independent entitlement/invoice API is claimed. <a href={GEMINI_LIVE_PRICING.source} target="_blank" rel="noreferrer">Published rates · {GEMINI_LIVE_PRICING.asOf}</a></p></details>
   </section>;
 }

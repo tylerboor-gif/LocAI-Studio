@@ -1,3 +1,11 @@
+# v6.8.4 R1 — SURGICAL CORRECTIVE REISSUE / IN PROGRESS / OWNER ACCEPTANCE PENDING / NOT YET QUALIFIED / NOT OFFICIALLY RELEASED
+
+Continue `fix/v6.8.4-r1-owner-smoke` from the completed Gate F `a79178caf784500d84a2b35da6d3d63d5f1458e1`, not stable v6.8.3.5. [Owner correction authority](docs/build-contract/V6_8_4_R1_OWNER_SMOKE_CORRECTIONS_2026_10_14.md), [R1 recovery and actual checks](docs/qualification/v6.8.4/r1/README.md). A lifecycle and B presentation source are checkpointed; C TAI-specific usage, bounded idle pacing and verified Gemini voices follow. Final affected tests/version/type/build/browser checks and ZIP/full-history bundle follow source freeze. No complete grid, paid/provider-live calls, stable integration, merge/tag or version bump. Preserve all original B/D/E/F evidence.
+
+Owner accepts actual local Qwen/Apple and both Google Free/Paid conversation/visuals, separate keys and contextual rail architecture. Those observations do not verify Google entitlement/invoices or accept these corrections. Mini flicker and full echo cancellation remain out of scope. Stop at owner acceptance hold after R1 delivery; independent Luna qualification is separately assigned.
+
+# Preserved pre-R1 implementation checkpoint
+
 # v6.8.4 — SOURCE READY FOR QUALIFICATION / OWNER FINAL SMOKE PENDING / NOT YET QUALIFIED / NOT OFFICIALLY RELEASED
 
 C–E implementation is complete on `feat/v6.8.4-tai-local-intelligence-gemini-live`, continuing the owner's accepted Gate B checkpoint. Gate D source `588f6925cfe5108630a99983b00c41159c5affc9` passed 5/5 clean uncached targeted files and version/type/build; its pushed closeout `44e648df6f12c55ce2be81ff955f81cf7433c26e` and full-history bundle are preserved. [Current implementation/45-claim index](docs/qualification/v6.8.4/README.md), [owner smoke](docs/qualification/v6.8.4/gate-f/OWNER_SMOKE.md).

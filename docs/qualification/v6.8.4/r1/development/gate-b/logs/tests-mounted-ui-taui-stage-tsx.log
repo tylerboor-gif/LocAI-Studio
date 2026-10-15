@@ -1,0 +1,10 @@
+PASS v6831.g.readiness — production-mount+production-behavior @ TestLab.probe (seq guard) → appleSpeechAdapter.availability → READINESS_COPY
+PASS v6831.g.consent_and_voice — production-mount+production-behavior @ useTaiConversationParts consent row / caps / VoicePill
+
+── stderr ──
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+FAIL v6831.g.stage_layout — v6831.taui.unboxed_stage, v6831.taui.home_prototype_panes, v6831.taui.stable_single_instance: No instances found matching custom predicate: (n) => n.props?.["aria-label"] === "How TAI listens and speaks"
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+v6.8.3.1 Gate G — TAI stage (owner visual acceptance pending): 1 production assertion failed.

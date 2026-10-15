@@ -31,7 +31,7 @@ export function GeminiAccount({ apiKey, spendTotal = 0, onResetSpend, onSetSpend
       storageKey="locai-acct-layout-gemini-v2"
       widgets={[
         ...providerOperatorWidgets('gemini', apiKey, onOpenConnections),
-        { id:'gemini-live-profiles', title:'TAI Live · Free / Paid accounts', defaultSpan:12, node:<GeminiLiveProfileManager/> },
+        { id:'gemini-live-profiles', title:'TAI Live · Free / Paid accounts', defaultSpan:12, node:<GeminiLiveProfileManager onManagePaid={onOpenConnections}/> },
         {id:'spend-ledger',title:'Provider spend',defaultSpan:6,node:<SpendLedger session={[{label:'Gemini',value:sessionSpend,tint:'#3b82f6'}]} allTime={[{label:'Gemini',value:spendTotal,tint:'#3b82f6',onSet:onSetSpend}]} onReset={onResetSpend} subtitle="LocAI recorded usage; separate from provider balance."/>},
         {id:'provider-balance',title:'Available balance',defaultSpan:6,node:<BalancePresentation source="Gemini · AI Studio Billing" unsupported="Balance is not exposed by the supported API"/>},
         
