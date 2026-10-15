@@ -1,3 +1,5 @@
+> Current bounded engineering correction: [four qualification failures corrected and targeted checks passed](qualification-failure-corrections/README.md). The complete original 239/235/4 grid is preserved; the corrected source is **NOT YET QUALIFIED** and awaits owner review / separate full-grid authorization. The report below is preserved as the earlier engineering handoff.
+
 # v6.8.4 R1 — engineering corrective report / owner acceptance hold
 
 **SURGICAL CORRECTIVE REISSUE / SOURCE READY FOR QUALIFICATION / OWNER ACCEPTANCE PENDING / NOT YET QUALIFIED / NOT OFFICIALLY RELEASED.** No complete grid, paid/provider-live call, merge/tag or baseline promotion. Original Gate F, all prior qualifications and every corrective failure/recheck are preserved.

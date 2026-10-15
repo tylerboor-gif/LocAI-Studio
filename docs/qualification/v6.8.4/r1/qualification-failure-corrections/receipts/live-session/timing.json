@@ -1,0 +1,22 @@
+[
+ {
+  "suite": "live-session",
+  "file": "tests/live-session/laya-result-truth.tsx",
+  "kind": "mounted/tsx",
+  "status": "PASS",
+  "exitCode": 0,
+  "signal": null,
+  "timedOut": false,
+  "compileMs": 256,
+  "runMs": 1073,
+  "totalMs": 1330,
+  "compileCache": "off",
+  "heapLimitMb": null,
+  "scope": "tree",
+  "inputs": 149,
+  "userCpuMs": 501,
+  "systemCpuMs": 70,
+  "maxRssKb": 99136,
+  "log": "/tmp/locai-v684-r1-correction-checks/live-session/logs/tests-live-session-laya-result-truth-tsx.log"
+ }
+]

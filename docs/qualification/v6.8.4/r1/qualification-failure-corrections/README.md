@@ -1,6 +1,6 @@
 # v6.8.4 R1 — bounded qualification corrections
 
-SOURCE CORRECTIONS / TARGETED CHECKS PENDING / NOT YET QUALIFIED / NO INTEGRATION.
+SOURCE READY FOR QUALIFICATION / BOUNDED CORRECTIONS AWAIT OWNER REVIEW / NOT YET QUALIFIED / NO INTEGRATION.
 
 Baseline branch `fix/v6.8.4-r1-owner-smoke` at `68c4b38092e08357d7e2d50bd9163c0d160f0996`; frozen prior implementation `d881e452b6c13d3660d2ad49c59806cf6eb17f8e`. Corrections branch `fix/v6.8.4-r1-qualification-failures` descends directly from the exact candidate. Version remains 6.8.4.
 
@@ -17,6 +17,23 @@ The one instrumented recovery run completed at the baseline SHA: **239 executed 
 
 Only seven non-documentation files change: the resolver, its two Live disclosure consumers, and the four affected test files. No historical pricing fixtures, financial enforcement, provider prices, application version, renderer or unrelated feature changes.
 
-## Verification hold
+## Frozen corrective source and bounded verification
 
-Freeze the correction commit, execute only the four affected isolated files uncached plus version/typecheck/production build, with external reports and clean-tree checks. Record the exact SHA/tree and actual receipts here afterward. No complete grid, merge, promotion, tag or paid/provider-live call is authorized in this engineering pass. Existing owner acceptance with its nonblocking visual/voice-discovery observations is preserved; full qualification remains outstanding.
+Tested source **`77c93920bcc81aa555094895f11ce3eaca9933e0`**, Git tree **`ac3a232ca2470164b0c5d116a27e0bbc09574d85`**. [Clean-checkout command/exit receipts](receipts/checks.json) record exact arguments, durations and empty status before/after. [Non-documentation source manifest](receipts/source-manifest.json): **1,022 entries**, fingerprint **`63faff8264489b764f42b00e073e334250809d3fe4b7b119f26356e09121a1c6`**. All output remained under `/tmp/locai-v684-r1-correction-checks` until every check finished. Later closeout changes documentation/evidence only and must retain this exact inventory.
+
+Each of the following ran in its own isolated, uncached runner invocation, selecting exactly one file. All reports record the frozen source, `dirty: false`, complete receipts and zero reused/skipped/failed/unknown/not-run files.
+
+| Original failed file | Corrected isolated result | Preserved behavior |
+|---|---|---|
+| `tests/pricing/gemini-pricing.tsx` | 1 executed / 1 PASS | Strict two-reader authority guard, all existing rates/boundaries/settlement checks, both tier disclosure metadata preserved |
+| `tests/storage-integrity/source-production-contract.ts` | 1 executed / 1 PASS | Actual current-tree index, route search/read/list/snapshot, path/write refusal and honest unavailable-source behavior |
+| `tests/mounted-ui/v6835-r11-presentation.tsx` | 1 executed / 1 PASS | Duration stop is distinct from an invoice ceiling, timer updates, immutable spend, full transcript and all retained controls |
+| `tests/live-session/laya-result-truth.tsx` | 1 executed / 1 PASS | Exact Luna/Qwen choices, retired Laya excluded/refused, retained records named separately, no borrowed grade or provider request |
+
+The corrected source-contract log records **35,699,014 bytes** of complete real index evidence, exceeding the old **33,554,432-byte (32 MiB)** stdout limit and passing the new bounded file transport. No old test was rerun to recreate its known failure.
+
+Version verification, typecheck and production build all exit **0** on the same committed source. Build retains nonblocking chunk/dynamic-import/plugin timing advisories; no warning-suppression or dependency change. **4 executed / 4 PASS** is a targeted engineering result only. The original complete **239 / 235 / 4** grid remains immutable and does not qualify this corrected source.
+
+## Stop and owner handoff
+
+Engineering corrections are complete on the separate branch. Existing owner acceptance and nonblocking visual/voice-discovery observations remain exactly as previously documented; no new Mac, voice identity, provider-live, entitlement or invoice acceptance is claimed. A separately authorized independent full grid must target the pushed correction branch tip and record its exact identity. **No new complete grid, merge, promotion, tag or paid/provider-live call occurred.**

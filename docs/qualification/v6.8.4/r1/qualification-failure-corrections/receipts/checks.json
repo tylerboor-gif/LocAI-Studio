@@ -1,0 +1,106 @@
+{
+  "sourceSha": "77c93920bcc81aa555094895f11ce3eaca9933e0",
+  "sourceTree": "ac3a232ca2470164b0c5d116a27e0bbc09574d85",
+  "statusBefore": "",
+  "scope": "Four isolated affected test files, then version/typecheck/production build; NOT a full qualification",
+  "checks": [
+    {
+      "name": "pricing",
+      "command": [
+        "node",
+        "scripts/run-suites.mjs",
+        "--suite",
+        "pricing",
+        "tests/pricing/gemini-pricing.tsx",
+        "--no-cache",
+        "--report",
+        "--report-dir",
+        "/tmp/locai-v684-r1-correction-checks/pricing"
+      ],
+      "exit": 0,
+      "elapsedSeconds": 2.516
+    },
+    {
+      "name": "storage-integrity",
+      "command": [
+        "node",
+        "scripts/run-suites.mjs",
+        "--suite",
+        "storage-integrity",
+        "tests/storage-integrity/source-production-contract.ts",
+        "--no-cache",
+        "--report",
+        "--report-dir",
+        "/tmp/locai-v684-r1-correction-checks/storage-integrity"
+      ],
+      "exit": 0,
+      "elapsedSeconds": 4.149
+    },
+    {
+      "name": "mounted-ui",
+      "command": [
+        "node",
+        "scripts/run-suites.mjs",
+        "--suite",
+        "mounted-ui",
+        "tests/mounted-ui/v6835-r11-presentation.tsx",
+        "--no-cache",
+        "--report",
+        "--report-dir",
+        "/tmp/locai-v684-r1-correction-checks/mounted-ui"
+      ],
+      "exit": 0,
+      "elapsedSeconds": 1.088
+    },
+    {
+      "name": "live-session",
+      "command": [
+        "node",
+        "scripts/run-suites.mjs",
+        "--suite",
+        "live-session",
+        "tests/live-session/laya-result-truth.tsx",
+        "--no-cache",
+        "--report",
+        "--report-dir",
+        "/tmp/locai-v684-r1-correction-checks/live-session"
+      ],
+      "exit": 0,
+      "elapsedSeconds": 1.82
+    },
+    {
+      "name": "version",
+      "command": [
+        "npm",
+        "run",
+        "check:version"
+      ],
+      "exit": 0,
+      "elapsedSeconds": 0.48
+    },
+    {
+      "name": "typecheck",
+      "command": [
+        "npm",
+        "run",
+        "typecheck"
+      ],
+      "exit": 0,
+      "elapsedSeconds": 49.558
+    },
+    {
+      "name": "build",
+      "command": [
+        "npm",
+        "run",
+        "build"
+      ],
+      "exit": 0,
+      "elapsedSeconds": 47.479
+    }
+  ],
+  "sourceEntries": 1022,
+  "sourceFingerprint": "63faff8264489b764f42b00e073e334250809d3fe4b7b119f26356e09121a1c6",
+  "statusAfter": "",
+  "complete": true
+}

@@ -1,0 +1,12 @@
+
+══ suite live-session — TAI live session / voice / local Governor (1 file) ══
+
+━━ tests/live-session/laya-result-truth.tsx ━━
+  PASS    tests/live-session/laya-result-truth.tsx · compile 256 ms · run 1073 ms
+
+Environment: nested Node ok · free disk 28460 MB · free memory 31336 MB
+
+EXECUTED 1 (PASS 1) · REUSED 0 · SKIPPED (not claimed) 0 · FAILED 0 · UNKNOWN 0 · NOT RUN 0 · wall 1 s
+
+Bench suites: all 1 files in 1 suites passed.
+Report: /tmp/locai-v684-r1-correction-checks/live-session/summary.json

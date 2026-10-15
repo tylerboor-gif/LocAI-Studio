@@ -1,3 +1,11 @@
+# v6.8.4 R1 — BOUNDED QUALIFICATION CORRECTIONS / SOURCE READY FOR QUALIFICATION / NOT YET QUALIFIED / NOT OFFICIALLY RELEASED
+
+Corrective branch `fix/v6.8.4-r1-qualification-failures` descends from exact R1 candidate `68c4b38092e08357d7e2d50bd9163c0d160f0996`. Tested correction source `77c93920bcc81aa555094895f11ce3eaca9933e0`, tree `ac3a232ca2470164b0c5d116a27e0bbc09574d85`: **4/4 isolated uncached affected files PASS**, plus version/typecheck/production build PASS; clean source before/after. [Bounded RCA/change/result report](docs/qualification/v6.8.4/r1/qualification-failure-corrections/README.md) and [immutable failed full-grid evidence](docs/qualification/v6.8.4/r1/qualification-recovery/qualification-result.json). The original complete grid remains **239 executed / 235 PASS / 4 FAIL**, all 17 suites, no reuse/skips/unknown/not-run. It does not qualify the corrected source.
+
+STOP after engineering checkpoint. Owner review and separate authorization for a new independent full qualification are required. Preserve accepted owner exceptions; no new visual/provider-live/Mac acceptance, financial changes, full grid, merge, baseline promotion or release tag. Later documentation/evidence closeout preserves the exact 1,022-entry corrected source fingerprint `63faff8264489b764f42b00e073e334250809d3fe4b7b119f26356e09121a1c6`.
+
+# Preserved prior R1 checkpoint
+
 # v6.8.4 R1 — SURGICAL CORRECTIVE REISSUE / SOURCE READY FOR QUALIFICATION / OWNER ACCEPTANCE PENDING / NOT YET QUALIFIED / NOT OFFICIALLY RELEASED
 
 Frozen corrected source `d881e452b6c13d3660d2ad49c59806cf6eb17f8e`, tree `7984c87946486cf3471f7a93787bbd52d32d1489`, branch `fix/v6.8.4-r1-owner-smoke`. [Complete R1 report/RCAs/receipts](docs/qualification/v6.8.4/r1/README.md), [owner smoke](docs/qualification/v6.8.4/r1/OWNER_SMOKE.md), [45-claim register](docs/qualification/v6.8.4/CLAIM_STATUS.md).
