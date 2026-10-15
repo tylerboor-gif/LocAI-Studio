@@ -78,7 +78,7 @@ function VoicePill({ label, mode, value, voices, discovery, onOpen, onRefresh, o
   },[open]);
   return <div className="taui-voice" data-taui-voice={mode} ref={box}>
     <span className="taui-voice-label">{label}</span>
-    <button ref={button} type="button" className="tai-pill taui-voice-pill" aria-haspopup="listbox" aria-expanded={open} aria-controls={listId} aria-label={`${label} voice: ${current}`}
+    <button ref={button} type="button" className="btn btn-ghost taui-voice-pill" aria-haspopup="listbox" aria-expanded={open} aria-controls={listId} aria-label={`${label} voice: ${current}`}
       onKeyDown={e=>{if(e.key==='Escape')close(true);}}
       onClick={()=>{if(open){close(true);return;}const rect=button.current?.getBoundingClientRect();if(rect){const below=window.innerHeight-rect.bottom,up=below<170&&rect.top>below;setAbove(up);setHeight(Math.max(64,Math.min(260,(up?rect.top:below)-16)));}onOpen();setOpen(true);}}>{current} ▾</button>
     {open&&<div ref={list} className="taui-voice-list" data-above={above} style={{maxHeight:height}}
@@ -89,7 +89,7 @@ function VoicePill({ label, mode, value, voices, discovery, onOpen, onRefresh, o
       <button type="button" role="option" aria-selected={!value} onClick={()=>{onPick('');close(true);}}>{fallback}</button>
       {discovery?.state==='error'?<p className="tai-fine" role="alert">Voice discovery failed: {discovery.reason}. This is not an empty installed roster.</p>:discovery?.state==='loading'||voices===undefined?<p className="tai-fine" role="status">Asking the {local?'Mac':'provider list'} for voices…</p>:voices.length===0?<p className="tai-fine">{local?'This Mac reported no other installed voices. Add voices in System Settings › Accessibility › Spoken Content.':'No other voices listed.'}</p>:voices.map(v=><button key={v.id} type="button" role="option" aria-selected={v.id===value} onClick={()=>{onPick(v.id);close(true);}}>{v.label}{v.locale?` · ${v.locale}`:''}{v.quality&&v.quality!=='default'?` · ${v.quality}`:''}</button>)}
       </div>
-      <button type="button" className="tai-pill" disabled={discovery?.state==='loading'} onClick={onRefresh}>{discovery?.state==='error'?'Retry voice discovery':'Refresh voices'}</button>
+      <button type="button" className="btn btn-ghost" disabled={discovery?.state==='loading'} onClick={onRefresh}>{discovery?.state==='error'?'Retry voice discovery':'Refresh voices'}</button>
     </div>}
   </div>;
 }
@@ -144,8 +144,8 @@ export function useTaiConversationParts(p: TaiConversationProps) {
       <span className={`tai-live${micOn ? ' on' : ''}`} data-tai-mic={micOn ? 'on' : 'off'}>
         {micOn ? `● Microphone on · ${s.privacy.egress === 'none' ? 'audio stays on this Mac' : s.privacy.egress==='google-live' ? 'audio is sent to Google' : 'audio is sent to xAI'}` : s.mode === 'fixture' ? 'Rehearsal · simulated events · no audio' : live ? s.connectedAt!=null ? 'Transport connected · microphone off' : 'Connecting · microphone off' : s.mode === 'text' ? 'Typing only' : 'No live session'}
       </span>
-      {live && <button type="button" className="tai-pill tai-pill-danger" data-tai-session="stop" onClick={p.onStop}>Stop session</button>}
-      {speaking && <button type="button" className="tai-pill" data-tai-session="interrupt" onClick={p.onInterrupt}>Stop speaking</button>}
+      {live && <button type="button" className="btn btn-ghost danger" data-tai-session="stop" onClick={p.onStop}>Stop session</button>}
+      {speaking && <button type="button" className="btn btn-ghost" data-tai-session="interrupt" onClick={p.onInterrupt}>Stop speaking</button>}
     </div>
   );
 
@@ -159,12 +159,12 @@ export function useTaiConversationParts(p: TaiConversationProps) {
 
 
       {!live&&<div className="tai-transport">
-        <label className="tai-mode-label">Intelligence &amp; Voice
+        <label className="tai-mode-label field-label">Intelligence &amp; Voice
           <select className="locai-select" aria-label="Intelligence & Voice" data-tai-mode-selector value={picked} onChange={e=>{const mode=e.target.value as TaiSessionMode;if(!p.transports.some(t=>t.mode===mode))return;setPicked(mode);p.onSelectMode?.(mode);setResume(false);setApproved(false);p.onProbe?.(mode);}}>
             {(['LOCAL','CLOUD','REHEARSAL'] as const).map(group=><optgroup label={group} key={group}>{p.transports.filter(t=>(['qwen-local','qwen-text'].includes(t.mode)?'LOCAL':['xai-realtime','gemini-live-free','gemini-live-paid'].includes(t.mode)?'CLOUD':'REHEARSAL')===group).map(t=><option key={t.mode} value={t.mode} data-tai-transport={t.mode} data-tai-readiness={t.readiness??'unchecked'}>{t.label}{t.readiness&&t.readiness!=='ready'?` · ${READINESS_COPY[t.readiness]}`:''}</option>)}</optgroup>)}
           </select>
         </label>
-        <p className="tai-fine">Selection checks readiness only. Start and any microphone, egress or billing approval remain separate.</p>
+        <p className="tai-fine">Readiness never starts recording or a provider session.</p>
       </div>}
       {live&&<p className="tai-fine" data-tai-active-profile>Active transport: {s.mode}{s.billing ? ` · ${s.billing.profileId} · ${s.billing.tier}` : ''}. Selection and approval for the next session remain separate.</p>}
       {live&&<p className="tai-fine" data-tai-voice-applies>Active session voice: {s.voice.label??s.voice.id??'System/provider default'}. Voice changes apply to the next session. Stop, then Start to use your new selection.</p>}
@@ -174,7 +174,7 @@ export function useTaiConversationParts(p: TaiConversationProps) {
             onOpen={()=>p.onLoadVoices(t.mode)} onRefresh={()=>p.onLoadVoices(t.mode,true)} onPick={id=>p.onVoice(t.mode,id)}/>
         ))}
       </div>
-      {!live&&transport&&!['text','fixture'].includes(picked)&&<button className="tai-pill" data-tai-probe onClick={()=>p.onProbe?.(picked)}>Check readiness</button>}
+      {!live&&transport&&!['text','fixture'].includes(picked)&&<button className="btn btn-ghost" data-tai-probe onClick={()=>p.onProbe?.(picked)}>Check readiness</button>}
       {!live && transport && transport.mode !== 'text' && (
         <div className={`tai-disclosure${paid ? ' paid' : ''}`} data-tai-disclosure={transport.mode}>
           <p><strong>{google ? transport.costClass==='conditional-free' ? 'Eligible Free project rates; billing entitlement unverified.' : 'Paid token session.' : paid ? 'Paid session.' : 'No cost.'}</strong> {transport.billing}</p>
@@ -182,8 +182,8 @@ export function useTaiConversationParts(p: TaiConversationProps) {
           {transport.readiness && transport.readiness !== 'ready' && <p role="status" className="tai-fine taui-readiness" data-readiness={transport.readiness}>{READINESS_COPY[transport.readiness]}{transport.reason ? ` — ${transport.reason}` : ''}</p>}
           {paid && (
             <fieldset className="tai-consent" aria-label="Paid session consent">
-              <div className="taui-caps" role="radiogroup" aria-label="Session limit">
-                {CAPS.map((c) => <button key={c} type="button" role="radio" aria-checked={capMin === c} className={`tai-seg${capMin === c ? ' on' : ''}`} data-tai-cap={c} onClick={() => { setCapMin(c); setApproved(false); }}>{c} min</button>)}
+              <div className="locai-pill-group taui-caps" role="radiogroup" aria-label="Session limit">
+                {CAPS.map((c) => <button key={c} type="button" role="radio" aria-checked={capMin === c} className={`btn ${capMin === c ? 'btn-primary' : 'btn-ghost'}`} style={{flex:1,padding:'4px 0',fontSize:9}} data-tai-cap={c} onClick={() => { setCapMin(c); setApproved(false); }}>{c} min</button>)}
               </div>
               <label className={`taui-consent-row${approved ? ' on' : ''}`}>
                 <input type="checkbox" checked={approved} onChange={(e) => approve(e.target.checked)} data-tai-consent aria-describedby={consentHelp} />
@@ -196,8 +196,8 @@ export function useTaiConversationParts(p: TaiConversationProps) {
           )}
           {google && <fieldset className="tai-consent" aria-label="Google Live session consent">
             <p className="tai-fine">Selected profile: {transport.profileId}. No automatic reconnect or Free-to-Paid fallback. Tools/search off. Submitted audio/content leave this Mac. Actual bill and current entitlement are unverified.</p>
-            <div className="taui-caps" role="radiogroup" aria-label="Google session duration">{CAPS.map(c=><button key={c} type="button" role="radio" aria-checked={capMin===c} className={`tai-seg${capMin===c?' on':''}`} onClick={()=>{setCapMin(c);setApproved(false);}}>{c} min</button>)}</div>
-            {budgetMode==='hard'&&<div className="tai-google-admission" data-google-admission><p className="tai-fine">Google Live entitlement and final billing are unverified for this {transport.tier==='free'?'Free':'Paid'} profile. Hard Stop cannot admit Unknown exposure.</p><button type="button" className="tai-pill" data-google-choose-advisory onClick={()=>{setBudgetMode('advisory');setApproved(false);}}>Choose Advisory for this Google session</button></div>}
+            <div className="locai-pill-group taui-caps" role="radiogroup" aria-label="Google session duration">{CAPS.map(c=><button key={c} type="button" role="radio" aria-checked={capMin===c} className={`btn ${capMin===c?'btn-primary':'btn-ghost'}`} style={{flex:1,padding:'4px 0',fontSize:9}} onClick={()=>{setCapMin(c);setApproved(false);}}>{c} min</button>)}</div>
+            {budgetMode==='hard'&&<div className="tai-google-admission" data-google-admission><p className="tai-fine">Google Live entitlement and final billing are unverified for this {transport.tier==='free'?'Free':'Paid'} profile. Hard Stop cannot admit Unknown exposure.</p><button type="button" className="btn btn-ghost" data-google-choose-advisory onClick={()=>{setBudgetMode('advisory');setApproved(false);}}>Choose Advisory for this Google session</button></div>}
             <details className="taui-fold tai-billing-safeguard"><summary>Billing uncertainty safeguard · approval required</summary><p className="tai-fine">Entitlement and final charges are unverified. Hard Stop cannot bound this session. Only deliberate Advisory approval permits Unknown exposure; the target is not a ceiling.</p><label>Financial posture<select aria-label="Google financial posture" value={budgetMode} onChange={e=>setBudgetMode(e.target.value as 'hard'|'advisory')}><option value="hard">Hard Stop — unbounded Live unavailable</option><option value="advisory">Advisory — explicit unbounded billing approval</option></select></label>
             <label>Advisory USD target<input aria-label="Google advisory target" type="number" step="0.05" min="0.01" value={budgetUsd} onChange={e=>setBudgetUsd(Number(e.target.value))}/></label></details>
             {compatibleResume && <label><input type="checkbox" data-google-live-resume checked={resume} onChange={e=>setResume(e.target.checked)}/>Resume the last provider-approved state for this profile (new duration/billing approval required).</label>}
@@ -205,7 +205,7 @@ export function useTaiConversationParts(p: TaiConversationProps) {
             <p className="tai-fine">{transport.tokenRatesLabel??'Published token rates Unknown; do not infer free billing.'} {transport.tier==='paid'?"Google's Tier 1 $10 rolling-ten-minute limit is not your session ceiling.":'Eligible Free rates do not independently verify your project entitlement or final invoice.'}</p>
             <details className="taui-rate-source"><summary>Published pricing · {transport.rateAsOf}</summary><p>{transport.rateSource}</p></details>
           </fieldset>}
-          <button type="button" className="tai-pill tai-pill-primary" data-tai-session="start" disabled={!canStart} aria-describedby={startBlocker ? `${consentHelp}-why` : undefined} onClick={start}>
+          <button type="button" className="btn btn-primary" data-tai-session="start" disabled={!canStart} aria-describedby={startBlocker ? `${consentHelp}-why` : undefined} onClick={start}>
             {google ? resume&&compatibleResume ? 'Resume approved Google session' : 'Start approved Google session' : paid ? 'Start paid session' : 'Start session'}
           </button>
           {startBlocker && <p id={`${consentHelp}-why`} className="tai-fine taui-start-why" data-tai-start-why>{startBlocker}</p>}

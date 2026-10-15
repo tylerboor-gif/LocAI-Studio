@@ -1,3 +1,4 @@
+import { GeminiChatConfigPanel } from '../../src/components/GeminiChatConfigPanel';
 import '../support/setup';
 import {strict as assert} from 'node:assert';
 import {act,useState} from 'react';
@@ -43,6 +44,16 @@ await provesAsync({claim:['gemini.surface.roundtable','gemini.surface.hub','gemi
   const run=makeRunRoundtableSpeaker({geminiKey:'paid-fixture',mcpServers:[],pendingToolCalls:{current:[]},xaiPriceFor:()=>null} as any);
   for(const surface of ['roundtable','hub']){let text='',receipt:any;const events:any[]=[];await run({speaker:'gemini',model:M,system:'Fixture',messages:[{role:'user',content:'Fixture'}],maxTokens:512,effort:'low',temperature:.7,tools:{codeExecution:true},onChunk:t=>text+=t,onCost:(_n,u)=>receipt=u,onToolEvent:e=>events.push(e),signal:new AbortController().signal,trace:{actionId:'argon-'+surface,surface}} as any);assert.match(text,/fixture answer/);assert.equal(events[0].status,'executed');assert.ok(receipt.usd>0);assert.equal(sent.at(-1).body.generation_config.thinking_level,'low');}
   const r=await runCompareGemini({key:'paid-fixture',model:M,prompt:'Fixture',xaiTemp:.7,tools:{codeInterpreter:true}});assert.equal(r.transport.model,M);assert.equal(r.transport.apiVersion,'v1beta');assert.ok(r.costUsd!>0);assert.match(r.text,/fixture answer/);
+});
+await provesAsync({claim:'v6841.argon_surfaces',id:'argon.model_information_inside_model_settings',evidence:'production-mount',sourceRef:'Actual Gemini rail; model information retains eligibility and limitations'},async()=>{
+  let r!:TestRenderer.ReactTestRenderer;
+  try{
+    await act(async()=>{r=TestRenderer.create(<GeminiChatConfigPanel models={[{id:M,label:'Gemini 4 Argon',role:'Chat'} as any]} config={{model:M,systemPrompt:'',temperature:.7,maxTokens:512}} onChange={()=>{}} onNewConversation={()=>{}}/>);});
+    const info=r.root.findByProps({'data-gemini-argon-contract':true});assert.equal(info.type,'details');
+    const copy=info.findAll(n=>typeof n.type==='string'&&n.type==='dd').map(n=>n.children.join(' ')).join(' ');
+    for(const fragment of ['Medium','1,048,576','65,536','Implicit cache','Background long decode','Live','native image generation','Unknown'])assert.ok(copy.includes(fragment),fragment);
+    assert.match(info.findByType('summary').children.join(' '),/Paid API only/);
+  }finally{await act(async()=>r.unmount());}
 });
 globalThis.fetch=oldFetch;
 finishEvidenceSuite('Deterministic exact-model eligible-surface and shared in-turn evidence parity; no live provider call or owner acceptance claimed');

@@ -154,6 +154,10 @@ export function GeminiChatConfigPanel({
               )}
             </button>
           ))}
+          {config.model==='gemini-4-argon'&&<details className="hint" data-gemini-argon-contract style={{margin:'6px 0',fontSize:10,lineHeight:1.5}}>
+            <summary>Gemini 4 Argon · model information · Paid API only</summary>
+            <dl><dt>Thinking</dt><dd>Medium by default; sampling is inactive.</dd><dt>Context / output</dt><dd>Unified input/output context 1,048,576 tokens; synchronous output up to 65,536 including thinking.</dd><dt>Cache</dt><dd>Implicit cache hits only.</dd><dt>Unavailable in this LocAI path</dt><dd>Background long decode, explicit caching, Live and native image generation. No automatic fallback. Unknown capabilities remain Unknown; pricing stays in the canonical registry.</dd></dl>
+          </details>}
           {models.length === 0 && (
             <div style={{ fontSize: 11, color: 'var(--text-dimmer)' }}>No models — Account → Test connection</div>
           )}
@@ -174,7 +178,7 @@ export function GeminiChatConfigPanel({
         </div>
 
         <SavedPromptControl content={config.systemPrompt} prompts={savedSystemPrompts} onSave={onSaveSystemPrompt} onLoad={content=>onChange({systemPrompt:content})} onDelete={onDeleteSystemPrompt}/>
-        {config.model==='gemini-4-argon'&&<p className="hint" data-gemini-argon-contract>Paid API only · Medium thinking by default · unified input/output context 1,048,576 tokens · synchronous output up to 65,536 including thinking. Implicit cache hits only. Sampling is inactive. Background long decode, explicit caching and Live are unavailable in this LocAI path; no automatic fallback.</p>}
+
 
         {/* v6.7 — every control here asks the shared model-capability authority. It used to hard-code a
             Temperature input and a 65,536 ceiling for every Gemini model, including ones that removed

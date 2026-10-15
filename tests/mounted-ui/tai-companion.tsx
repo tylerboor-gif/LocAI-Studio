@@ -277,9 +277,9 @@ await provesAsync({ claim: 'plan.35.18', id: "v681.tai.fallback_and_accessibilit
   assert.match(host.getAttribute("aria-label")!, /not model internals/);
   host.dispatchEvent(key("keydown", { key: "ArrowLeft", bubbles: true }));
   for (const a of ["expand", "minimize", "close"]) assert.ok(q(`[data-tai-action="${a}"]`)?.tagName === "BUTTON", `${a} is a real keyboard-reachable button`);
-  const calm = q(".tai-check input") as HTMLInputElement;
-  assert.ok(calm && calm.getAttribute("type") === "checkbox" && !calm.hasAttribute("disabled"), "Calm motion is an owner control (reduced-motion behaviour itself is proven in v681.tai.scene_lifecycle)");
-  assert.match(q(".tai-check")!.textContent!, /Calm motion/);
+  const calm = q('[role="switch"][aria-label^="Calm motion:"]') as HTMLButtonElement;
+  assert.ok(calm && calm.getAttribute("role") === "switch" && !calm.hasAttribute("disabled"), "Calm motion is an owner control (reduced-motion behaviour itself is proven in v681.tai.scene_lifecycle)");
+  assert.match(calm.getAttribute("aria-label")!, /Calm motion/);
   assert.match(q(".tai-honesty")!.textContent!, /not model internals or neural activations/);
   assert.match(q(".tai-honesty")!.textContent!, /cannot open, send, spend or choose anything/);
   await act(async () => m.root.unmount()); m.el.remove();
@@ -352,8 +352,9 @@ proves({ claim: 'plan.35.18', id: "v681.tai.contained_no_authority", evidence: "
   const allowed = /^(react|three|three\/examples\/jsm\/postprocessing\/[A-Za-z]+\.js|\.\/taiModel|\.\/taiScene|\.\/TaiConversation|\.\.\/\.\.\/utils\/testLab\/events|\.\.\/\.\.\/utils\/tai\/(sessionProtocol|behaviorContract))$/;
   // v6.8.3.5: approved shared radial host, local validation, and isolated read-only backdrop rendering.
   // Exact dependencies only; executable transports/financial/navigation modules remain forbidden.
-  const v635 = new Set(['./useTaiDock', 'react-dom','./TaiImageDrop','../RadialSendTo','../../utils/tai/localImage','../../utils/tai/imageDraft','./horizon/horizonBus','./horizon/useTaiHorizon','./horizonBus','./horizonShader','./horizonCanvas','./dockRing','../taiModel','../taiScene','../../../surface/palette','../../../surface/tier','../../../utils/tai/sessionProtocol']);
+  const v635 = new Set(['../CapabilitySwitch','./useTaiDock', 'react-dom','./TaiImageDrop','../RadialSendTo','../../utils/tai/localImage','../../utils/tai/imageDraft','./horizon/horizonBus','./horizon/useTaiHorizon','./horizonBus','./horizonShader','./horizonCanvas','./dockRing','../taiModel','../taiScene','../../../surface/palette','../../../surface/tier','../../../utils/tai/sessionProtocol']);
   assert.deepEqual(imports.filter((i) => !allowed.test(i) && !v635.has(i)), [], "no navigation, sender, broker, ledger, Hub or Governor imports");
+  assert.doesNotMatch(readFileSync('src/components/CapabilitySwitch.tsx','utf8'), /\bimport\b|fetch\(|inferenceFetch|recordLedger|onNavigate/, 'shared Interact switch remains a pure supplied-callback view');
   const imageAdapter = readFileSync('src/utils/tai/imageDraft.ts','utf8') + readFileSync('src/utils/tai/localImage.ts','utf8');
   assert.doesNotMatch(imageAdapter, /fetch\(|inferenceFetch|recordLedger|navigateLabPlan|from ['"][^'"]*(broker|Governor|senders|ledger)/, 'image host validates then calls supplied draft callbacks, never execution authority');
   assert.doesNotMatch(taiSources, /fetch\(|inferenceFetch|onNavigate|navigateLabPlan|recordLedger/, "no network, spend or navigation calls");

@@ -65,7 +65,7 @@ export function LabComposer({ m, conversationHint, quick = false }: { m: LabComp
     : <button className="btn btn-primary" disabled={!plan || m.busy || !m.ready || !m.namesReady} onClick={() => void m.navigate()}>Open destination{plan?.prompt ? " with draft" : ""}</button>;
   const refresh = <button className="btn btn-ghost" disabled={m.busy} onClick={() => void m.refresh()}>Refresh names</button>;
   const destinations = quickCommands.length > 0 && !m.command && (
-    <select className="tai-pill taui-destinations" aria-label="Destinations (fills composer)" data-taui-destinations value="" disabled={m.busy || !m.namesReady} onChange={e => { if (e.target.value) m.select(e.target.value); }}>
+    <select className="locai-select taui-destinations" aria-label="Destinations (fills composer)" data-taui-destinations value="" disabled={m.busy || !m.namesReady} onChange={e => { if (e.target.value) m.select(e.target.value); }}>
       <option value="">Destinations</option>
       {quickCommands.map(c => <option key={c.command} value={c.command}>{c.description}</option>)}
     </select>

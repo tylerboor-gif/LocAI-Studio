@@ -1,3 +1,4 @@
+import { CapabilitySwitch } from '../CapabilitySwitch';
 /**
  * v6.8.1 §25 — TEST LAB EXPERIMENT #3: TAI COMPANION.
  *
@@ -358,10 +359,10 @@ export function TaiCompanion({ active, selected, createRenderer, webgl, lifecycl
   const modeButtons = (where: 'panel' | 'overlay') => (
     <div className="tai-modes" role="group" aria-label="TAI view">
       {where === 'panel'
-        ? <button type="button" className="tai-pill" data-tai-action="expand" onClick={() => setMode('expanded')} disabled={mode === 'closed'}>Expand</button>
-        : <button type="button" className="tai-pill" data-tai-action="collapse" onClick={() => setMode(selected ? 'full' : 'minimized')}>Collapse</button>}
-      <button type="button" className="tai-pill" data-tai-action="minimize" onClick={() => setMode('minimized')} disabled={mode === 'closed'}>Minimize</button>
-      <button type="button" className="tai-pill" data-tai-action="close" onClick={() => setMode('closed')} disabled={mode === 'closed'}>Close</button>
+        ? <button type="button" className="btn btn-ghost" data-tai-action="expand" onClick={() => setMode('expanded')} disabled={mode === 'closed'}>Expand</button>
+        : <button type="button" className="btn btn-ghost" data-tai-action="collapse" onClick={() => setMode(selected ? 'full' : 'minimized')}>Collapse</button>}
+      <button type="button" className="btn btn-ghost" data-tai-action="minimize" onClick={() => setMode('minimized')} disabled={mode === 'closed'}>Minimize</button>
+      <button type="button" className="btn btn-ghost" data-tai-action="close" onClick={() => setMode('closed')} disabled={mode === 'closed'}>Close</button>
     </div>
   );
 
@@ -391,9 +392,9 @@ export function TaiCompanion({ active, selected, createRenderer, webgl, lifecycl
   const controlsNode = (
           <div className="tai-controls">
               {modeButtons('panel')}
-              <div className="tai-quality" role="radiogroup" aria-label="Render quality">
+              <div className="locai-pill-group" role="radiogroup" aria-label="Render quality">
                 {(['auto', 'high', 'balanced', 'low'] as const).map(q => (
-                  <button key={q} type="button" role="radio" aria-checked={quality === q} className={`tai-seg${quality === q ? ' on' : ''}`} onClick={() => setQuality(q)}>{q === 'auto' ? 'Auto' : q[0].toUpperCase() + q.slice(1)}</button>
+                  <button key={q} type="button" role="radio" aria-checked={quality === q} className={`btn ${quality === q ? 'btn-primary' : 'btn-ghost'}`} onClick={() => setQuality(q)}>{q === 'auto' ? 'Auto' : q[0].toUpperCase() + q.slice(1)}</button>
                 ))}
               </div>
               <label className="tai-range">
@@ -401,16 +402,10 @@ export function TaiCompanion({ active, selected, createRenderer, webgl, lifecycl
                 <input type="range" min={0} max={100} step={1} value={Math.round(volatility * 100)} onChange={e => setVolatility(Number(e.target.value) / 100)} aria-valuetext={`${Math.round(volatility * 100)} percent`} />
                 <output>{Math.round(volatility * 100)}%</output>
               </label>
-              <label className="tai-check">
-                <input type="checkbox" checked={calm || prefersReduced} disabled={prefersReduced} onChange={e => setCalm(e.target.checked)} />
-                <span>{prefersReduced ? 'Calm motion (system setting)' : 'Calm motion'}</span>
-              </label>
+              <CapabilitySwitch glyph="◌" label="Calm motion" blurb={prefersReduced ? 'Reduced motion follows your system setting.' : 'Reduce visual motion.'} hint="Does not change conversation or microphone state." on={calm || prefersReduced} disabled={prefersReduced} onToggle={setCalm}/>
               <fieldset className="tai-horizon-settings">
                 <legend>Event horizon</legend>
-                <label className="tai-check">
-                  <input type="checkbox" checked={hz.enabled} onChange={e => setHz({ enabled: e.target.checked })} />
-                  <span>Show horizon</span>
-                </label>
+                <CapabilitySwitch glyph="◉" label="Show horizon" blurb="Event Horizon visualization" hint="Presentation only; session authority stays with LocAI." on={hz.enabled} onToggle={enabled=>setHz({enabled})}/>
                 {([['intensity', 'Horizon intensity', 0, 150], ['blackPoint', 'Black point', 0, 100]] as const).map(([k, label, min, max]) => (
                   <label className="tai-range" key={k}>
                     <span>{label}</span>
@@ -430,7 +425,7 @@ export function TaiCompanion({ active, selected, createRenderer, webgl, lifecycl
                     <output>{Math.round(hz[k] * 100)}%</output>
                     </label>
                   ))}
-                  <button type="button" className="tai-pill" onClick={() => setHz({ ...HORIZON_DEFAULTS })}>Reset horizon</button>
+                  <button type="button" className="btn btn-ghost" onClick={() => setHz({ ...HORIZON_DEFAULTS })}>Reset horizon</button>
                 </details>
               </fieldset>
             </div>
@@ -454,12 +449,12 @@ export function TaiCompanion({ active, selected, createRenderer, webgl, lifecycl
                 <h3>Rehearse a reaction</h3>
                 <p>Preview how TAI responds without a real event. Rehearsals are labelled in the log.</p>
                 <div className="tai-rehearse-grid">
-                  <button type="button" className="tai-pill" onClick={() => rehearse('route to Generate', { kind: 'focus', cluster: 'generate' })}>Route → Generate</button>
-                  <button type="button" className="tai-pill" onClick={() => rehearse('handoff to Hub', { kind: 'handoff', cluster: 'hub' })}>Handoff → Hub</button>
-                  <button type="button" className="tai-pill" onClick={() => rehearse('audition deliberating', { kind: 'deliberate', clusters: ['interact', 'projects', 'collaborate'] })}>Deliberate</button>
-                  <button type="button" className="tai-pill" onClick={() => rehearse('audition settled', { kind: 'settle', cluster: 'interact', ok: true })}>Settle</button>
-                  <button type="button" className="tai-pill" onClick={() => rehearse('provider highlighted', { kind: 'pulse', cluster: 'generate', strength: 1 })}>Provider highlight</button>
-                  <button type="button" className="tai-pill" onClick={() => rehearse('return to rest', { kind: 'focus', cluster: null })}>Rest</button>
+                  <button type="button" className="btn btn-ghost" onClick={() => rehearse('route to Generate', { kind: 'focus', cluster: 'generate' })}>Route → Generate</button>
+                  <button type="button" className="btn btn-ghost" onClick={() => rehearse('handoff to Hub', { kind: 'handoff', cluster: 'hub' })}>Handoff → Hub</button>
+                  <button type="button" className="btn btn-ghost" onClick={() => rehearse('audition deliberating', { kind: 'deliberate', clusters: ['interact', 'projects', 'collaborate'] })}>Deliberate</button>
+                  <button type="button" className="btn btn-ghost" onClick={() => rehearse('audition settled', { kind: 'settle', cluster: 'interact', ok: true })}>Settle</button>
+                  <button type="button" className="btn btn-ghost" onClick={() => rehearse('provider highlighted', { kind: 'pulse', cluster: 'generate', strength: 1 })}>Provider highlight</button>
+                  <button type="button" className="btn btn-ghost" onClick={() => rehearse('return to rest', { kind: 'focus', cluster: null })}>Rest</button>
                 </div>
               </div>
   );
@@ -476,7 +471,7 @@ export function TaiCompanion({ active, selected, createRenderer, webgl, lifecycl
             {mode === 'closed' ? (
               <div className="tai-asleep">
                 <p>TAI is closed. Its renderer is released and nothing is running.</p>
-                <button type="button" className="tai-pill tai-pill-primary" data-tai-action="wake" onClick={() => setMode('full')}>Wake TAI</button>
+                <button type="button" className="btn btn-primary" data-tai-action="wake" onClick={() => setMode('full')}>Wake TAI</button>
               </div>
             ) : fallback ? (
               <div className="tai-fallback" data-tai-fallback>
@@ -489,7 +484,7 @@ export function TaiCompanion({ active, selected, createRenderer, webgl, lifecycl
             ) : (
               <div className="tai-away">
                 <p>{mode === 'expanded' ? 'TAI is expanded over the workspace.' : 'TAI is docked in the corner and still live.'}</p>
-                <button type="button" className="tai-pill" data-tai-action="restore" onClick={() => setMode('full')}>Bring TAI back here</button>
+                <button type="button" className="btn btn-ghost" data-tai-action="restore" onClick={() => setMode('full')}>Bring TAI back here</button>
               </div>
             )}
 
@@ -542,12 +537,12 @@ export function TaiCompanion({ active, selected, createRenderer, webgl, lifecycl
           {conversation && !['idle', 'stopped', 'error'].includes(conversation.session.state) && conversation.session.mode !== 'text' && (
             <span className="tai-dock-live" role="status" data-tai-dock-live>
               {runtime.micOn ? `● Mic on${conversation.session.privacy.egress === 'none' ? '' : ' · xAI'}` : runtime.fixture ? 'Rehearsal · no audio' : 'Mic off'} · {runtime.state}
-              <button type="button" className="tai-pill" onClick={conversation.onStop} aria-label="Stop TAI session">Stop</button>
+              <button type="button" className="btn btn-ghost" onClick={conversation.onStop} aria-label="Stop TAI session">Stop</button>
             </span>
           )}
           <div className="tai-dock-actions">
-            <button type="button" className="tai-pill" data-tai-action="restore" onClick={restore} aria-label={selected ? 'Restore TAI to the experiment panel' : 'Expand TAI'}>Restore</button>
-            <button type="button" className="tai-pill" data-tai-action="close" onClick={() => setMode('closed')} aria-label="Close TAI">Close</button>
+            <button type="button" className="btn btn-ghost" data-tai-action="restore" onClick={restore} aria-label={selected ? 'Restore TAI to the experiment panel' : 'Expand TAI'}>Restore</button>
+            <button type="button" className="btn btn-ghost" data-tai-action="close" onClick={() => setMode('closed')} aria-label="Close TAI">Close</button>
           </div>
         </div>
       )}

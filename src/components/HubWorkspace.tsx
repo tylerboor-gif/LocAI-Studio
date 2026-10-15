@@ -666,8 +666,8 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
           extra={settledRun ? <>
             {!accepted && (readiness.canAcceptWithExceptions || ownerExceptionFinalization(job,r).eligible) && <button className="btn btn-ghost" onClick={()=>setSheet({kind:"verification-exceptions",artifactId:r.id})}>Accept with verification exceptions</button>}
             {(accepted || isHistoricalJob(job)) && <>
-            <button className="btn btn-ghost" onClick={() => setSheet({ kind: 'follow-up', mode: 'revision', artifactId: r.id })} title={`New linked job that produces r${r.revision + 1}. r${r.revision} stays accepted.`}>Create revision</button>
-            <button className="btn btn-ghost" onClick={() => setSheet({ kind: 'follow-up', mode: 'chain' })} title="New job that continues from this one.">Chain a job</button>
+            <MissionActionButton className="btn btn-ghost" onClick={() => setSheet({ kind: 'follow-up', mode: 'revision', artifactId: r.id })} title={`New linked job that produces r${r.revision + 1}. r${r.revision} stays accepted.`}>Create revision</MissionActionButton>
+            <MissionActionButton className="btn btn-ghost" onClick={() => setSheet({ kind: 'follow-up', mode: 'chain' })} title="New job that continues from this one.">Chain a job</MissionActionButton>
           </>}</> : undefined}
           onRevise={canRevise && !accepted && !isHistoricalJob(job) ? () => {
             const vv = readiness.verifiers.filter(v => v.modelVerdict && v.modelVerdict !== 'pass').map(v => `V&V (${v.title}) said:\n${(v.result ?? '').slice(-1500)}`).join('\n\n');
@@ -2652,6 +2652,8 @@ function CrewRoom({ job }: { job: HubJob }) {
 // ── Board ────────────────────────────────────────────────────────────────────
 export function Board({ job, engine, project, running, requestedTaskId, onTaskOpened, onOpenArtifact, artifactInspectorOpen=false, onTaskInspectorOpen, catalogs={}, connections=[] }: { artifactInspectorOpen?:boolean; onTaskInspectorOpen?:()=>void; catalogs?:Record<string,Array<{id:string}>>;connections?:ProviderConnection[];job: HubJob; engine: HubEngineDeps; project: ReturnType<typeof useSharedProjects>[0][number] | null; running: boolean; requestedTaskId?: string | null; onTaskOpened?: () => void; onOpenArtifact?: (id: string) => void }) {
   const [openWorker,setOpenWorker]=useState<string|null>(null);
+  const [goalExpanded,setGoalExpanded]=useState(false);
+  useEffect(()=>setGoalExpanded(false),[job.id]);
   const [drag, setDrag] = useState<string | null>(null);
   /* v6.1.2 — one second tick while a task is in flight, so the elapsed counters
      on the cards move. Stopped when nothing runs: an idle board must not
@@ -2705,9 +2707,9 @@ export function Board({ job, engine, project, running, requestedTaskId, onTaskOp
       {/* v6.8.3.3 #6 — once work has executed, the goal is context, not a full-width slab: one summary line, and the
           SAME editable field one click away. Before execution it stays open, because planning reads it. */}
       {jobHasExecuted(job) ? (
-        <details className="hub-goal is-compact" data-goal-compact>
-          <summary><span className="hub-kicker">Goal</span> <span className="hub-goal-line">{job.goal.trim() || 'No goal text'}</span></summary>
-          <textarea value={job.goal} rows={3} aria-label="Goal" onChange={e => { editJob(job.id, j => ({ goal: e.target.value, ...staleAfterEdit(j) })); refreshEstimate(job.id); }} disabled={running || isHistoricalJob(job)} />
+        <details className="hub-goal is-compact" data-goal-compact open={goalExpanded} onToggle={e=>setGoalExpanded(e.currentTarget.open)}>
+          <summary><span className="hub-kicker">Goal</span>{!goalExpanded&&<span className="hub-goal-line">{job.goal.trim() || 'No goal text'}</span>}</summary>
+          {goalExpanded && (isHistoricalJob(job) ? <p className="hub-goal-text" data-goal-readonly>{job.goal}</p> : <textarea value={job.goal} rows={3} aria-label="Goal" onChange={e => { editJob(job.id, j => ({ goal: e.target.value, ...staleAfterEdit(j) })); refreshEstimate(job.id); }} disabled={running} />)}
         </details>
       ) : (
       <div className="hub-goal">

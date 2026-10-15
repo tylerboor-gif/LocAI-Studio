@@ -41,6 +41,13 @@ await provesAsync({claim:['v6841.hub_artifact','hub.mission_composition'],id:'hu
   await act(async()=>{await new Promise(r=>setTimeout(r,40));});
   try{
     assert.equal(host.querySelectorAll('.artifact-card').length,1);assert.match(host.querySelector('.artifact-card')!.textContent!,/Owner accepted · verification exceptions/);assert.equal(button('Accept'),undefined);
+    const goal=host.querySelector('[data-goal-compact]') as HTMLDetailsElement;assert.ok(goal);
+    const retainedGoal=j.goal;assert.equal(goal.querySelectorAll('textarea').length,0);
+    await act(async()=>{goal.open=true;goal.dispatchEvent(new Event('toggle'));});
+    assert.equal(goal.querySelector('.hub-goal-line'),null,'expanded summary does not repeat the stored goal');
+    assert.equal(goal.querySelector('[data-goal-readonly]')?.textContent,retainedGoal);assert.equal(goal.querySelectorAll('textarea').length,0,'historical goal is a single read-only presentation');
+    await act(async()=>{goal.open=false;goal.dispatchEvent(new Event('toggle'));});assert.equal(goal.querySelector('[data-goal-readonly]'),null);
+    const actions=host.querySelector('.artifact-card-actions')!;assert.equal(actions.getAttribute('aria-label'),'Artifact actions');assert.ok([...actions.querySelectorAll('button')].every(b=>b.classList.contains('mission-action')));
     await click(button('Open artifact'));assert.equal(host.querySelectorAll('.artifact-card').length,1,'selected card moves into preview, never duplicates');assert.ok(host.querySelector('.artifact-viewer-summary .artifact-card'));
     assert.equal(host.querySelector('[data-artifact-identity]')!.getAttribute('aria-label'),'Tesseract Instrument Mini · r3');
     const details=host.querySelector('.artifact-viewer-evidence')!;assert.equal(details.querySelector('summary')!.textContent,'Revision evidence · r3');assert.match(details.textContent!,/verification failed/);

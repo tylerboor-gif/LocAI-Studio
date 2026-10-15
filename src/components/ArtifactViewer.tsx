@@ -1,3 +1,4 @@
+import { MissionActionButton } from './MissionHeader';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { emitHubEvent, artifactPreviewAllowed } from '../utils/hub';
 import { RUNTIME_GUEST_SHIM } from '../utils/artifactRuntimeGuest';
@@ -279,20 +280,16 @@ export function ArtifactResultCard({
       </div>
       {/* v6.8.3.1 D-03 — ONE primary action chosen by state (Accept while the owner's decision is pending, otherwise
           Open artifact); everything else is a quieter contextual action. Same handlers, same availability rules. */}
-      <div className="artifact-card-actions" data-artifact-primary={onAccept ? 'accept' : runnable && onOpen ? 'open' : 'none'}>
-        <div className="artifact-card-primary">
+      <div className="artifact-card-actions" role="group" aria-label="Artifact actions" data-artifact-primary={onAccept ? 'accept' : runnable && onOpen ? 'open' : 'none'}>
           {onAccept
-            ? <button className="btn btn-primary" onClick={onAccept}>Accept</button>
-            : runnable && onOpen && <button className="btn btn-primary" onClick={onOpen}>Open artifact</button>}
-          {onAccept && runnable && onOpen && <button className="btn btn-ghost" onClick={onOpen}>Open artifact</button>}
-          {onRevise && <button className="btn btn-ghost" onClick={onRevise}>Request revision</button>}
+            ? <MissionActionButton className="btn btn-primary" onClick={onAccept}>Accept</MissionActionButton>
+            : runnable && onOpen && <MissionActionButton className="btn btn-primary" onClick={onOpen}>Open artifact</MissionActionButton>}
+          {onAccept && runnable && onOpen && <MissionActionButton className="btn btn-ghost" onClick={onOpen}>Open artifact</MissionActionButton>}
+          {onRevise && <MissionActionButton className="btn btn-ghost" onClick={onRevise}>Request revision</MissionActionButton>}
           {extra && <span className="artifact-card-contextual">{extra}</span>}
-        </div>
-        <div className="artifact-card-secondary">
-          {onInspect && <button className="btn btn-ghost btn-sm" onClick={onInspect}>Inspect files</button>}
-          {onVerify && <button className="btn btn-ghost btn-sm" onClick={onVerify}>Verification</button>}
-          {onLineage && <button className="btn btn-ghost btn-sm" onClick={onLineage}>Lineage</button>}
-        </div>
+          {onInspect && <MissionActionButton className="btn btn-ghost" onClick={onInspect}>Inspect files</MissionActionButton>}
+          {onVerify && <MissionActionButton className="btn btn-ghost" onClick={onVerify}>Verification</MissionActionButton>}
+          {onLineage && <MissionActionButton className="btn btn-ghost" onClick={onLineage}>Lineage</MissionActionButton>}
       </div>
     </article>
   );
