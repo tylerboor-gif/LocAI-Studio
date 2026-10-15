@@ -8,7 +8,7 @@ import {readFile,mkdir,writeFile} from 'node:fs/promises';
 import {execFileSync} from 'node:child_process';
 import {resolve,relative,isAbsolute} from 'node:path';
 const args=process.argv.slice(2),value=name=>{const i=args.indexOf(name);if(i<0||!args[i+1])throw Error(`Required ${name}`);return args[i+1];};
-const url=new URL(value('--url')),repo=resolve(value('--repo')),out=resolve(value('--out')),label=value('--label'),without=args.includes('--without-terminal-probe');
+const url=new URL(value('--url')),repo=resolve(value('--repo')),out=resolve(value('--out')),label=value('--label'),without=args.includes('--without-terminal-probe'),geometryOnly=args.includes('--rail-geometry');
 if(!['127.0.0.1','localhost','[::1]'].includes(url.hostname)||!['http:','https:'].includes(url.protocol))throw Error('Only a loopback development server is allowed');
 if(!isAbsolute(relative(repo,out))&&!relative(repo,out).startsWith('..'))throw Error('Reports must stay outside the source checkout');
 const source=execFileSync('git',['-C',repo,'rev-parse','HEAD'],{encoding:'utf8'}).trim(),tree=execFileSync('git',['-C',repo,'rev-parse','HEAD^{tree}'],{encoding:'utf8'}).trim();
@@ -18,7 +18,7 @@ await mkdir(out,{recursive:true});const snippet=await readFile(new URL('./tai-ti
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE??'/usr/bin/chromium',headless:true,args:['--no-sandbox','--enable-unsafe-swiftshader']});
 const results=[];let failure=null;
 try{
- for(const scenario of ['capture','pending-cancel']){
+ for(const scenario of (geometryOnly?['geometry']:['capture','pending-cancel','cancel-before-connect'])){
   const context=await browser.newContext({viewport:{width:1440,height:1050}}),patches=[],blocked=[],errors=[];
   await context.addInitScript(({snippet,scenario})=>{
    (0,eval)(snippet);
@@ -29,7 +29,7 @@ try{
     const trace=window.__locaiTaiTiming;trace.record('adapter-create');let ctx=null,disposed=false;
     const emit=(type,fields={})=>{trace.record('adapter-'+type);ctx?.sink.emit({type,at:Date.now(),...fields});};
     return {...original,availability:async()=>{trace.record('readiness-probe');return {available:true,state:'ready'};},voices:async()=>{trace.record('voice-list');return [{id:'Kore',label:'Kore'}];},
-     async connect(c){ctx=c;trace.record('fake-connect-begin');emit('session.connected');trace.record('fake-connected');},
+     async connect(c){ctx=c;trace.record('fake-connect-begin');if(scenario==='cancel-before-connect'){await new Promise(resolve=>c.signal.addEventListener('abort',resolve,{once:true}));return;}emit('session.connected');trace.record('fake-connected');},
      async startCapture(){trace.record('fake-permission-request');emit('permission.result',{microphone:'requested'});if(scenario==='pending-cancel')await new Promise(resolve=>ctx.signal.addEventListener('abort',resolve,{once:true}));if(ctx.signal.aborted)return;emit('permission.result',{microphone:'granted'});trace.record('fake-capture-active');emit('mic.started');},
      async stopCapture(){emit('mic.stopped',{reason:'stop'});},async stop(){trace.record('fake-stop');emit('mic.stopped',{reason:'stop'});},dispose(){if(!disposed){disposed=true;trace.record('adapter-dispose');original.dispose();}},
      sendText:async()=>{throw Error('RCA does not send text');}};
@@ -54,6 +54,19 @@ try{
    await page.goto(url.href);await page.locator('[data-tai-mode-selector]').waitFor({timeout:60000});
    await page.evaluate(()=>{if(!window.__locaiTaiTiming.active)throw Error('Timing window expired during startup; no lifecycle result');window.__locaiTaiTiming.record('sequence-begin');});
    await page.locator('[data-tai-mode-selector]').selectOption('gemini-live-free');
+   if(geometryOnly){
+    const samples=[];
+    for(const width of [1440,760,390]){
+     await page.setViewportSize({width,height:1050});
+     await page.locator('[data-tai-contextual-settings] details[data-taui-readout], [data-tai-contextual-settings] .tai-billing-safeguard').evaluateAll(nodes=>{for(const node of nodes)node.open=true;});
+     await page.locator('.taui-voice-pill').click();
+     const sample=await page.evaluate(()=>{const root=document.querySelector('[data-tai-contextual-settings]'),menu=document.querySelector('[data-tai-voice-popup]'),r=menu.getBoundingClientRect();return {width:innerWidth,rail:{width:root.clientWidth,scrollWidth:root.scrollWidth},menu:{left:r.left,right:r.right,top:r.top,bottom:r.bottom},overflow:[root,...root.querySelectorAll('*')].filter(e=>e.scrollWidth>e.clientWidth+1).slice(0,32).map(e=>({tag:e.tagName,classes:e.className,width:e.clientWidth,scrollWidth:e.scrollWidth}))};});
+     samples.push(sample);await page.screenshot({path:resolve(out,`rail-${width}.png`)});await page.keyboard.press('Escape');
+    }
+    results.push({scenario,samples,timing:await page.evaluate(()=>window.__locaiTaiTiming.stop()),patches,blocked,errors});
+    if(samples.some(s=>s.rail.scrollWidth>s.rail.width+1||s.menu.left<0||s.menu.right>s.width))throw Error('Bounded rail geometry found overflow; evidence retained');
+    continue;
+   }
    // Historical UI used a separate posture selector; R1 exposed a shortcut; R2 uses a single transaction.
    if(await page.locator('[data-google-choose-advisory]').count())await page.locator('[data-google-choose-advisory]').click();
    else if(await page.getByLabel('Google financial posture',{exact:true}).count())await page.getByLabel('Google financial posture',{exact:true}).selectOption('advisory');
