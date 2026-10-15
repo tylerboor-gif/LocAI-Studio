@@ -567,13 +567,13 @@ function TaiStage({ conversation, mode, stageFrame, liveness, controls, reaction
   useEffect(() => { const t = window.setInterval(() => setNow(new Date()), 60_000); return () => window.clearInterval(t); }, []);
   const settings=<section className="tai-contextual-settings" aria-label="TAI contextual settings" data-tai-contextual-settings>
     <h3>TAI · intelligence &amp; session</h3>{parts.sessionPanel}
-    <details className="taui-fold taui-readout" data-taui-readout><summary>Visualization &amp; advanced graphics</summary>{controls}</details>
     <p className="tai-fine">These controls reuse the Studio settings rail. Session diagnostics report source facts, not model quality or a settled invoice.</p>
   </section>;
   return (
     <section className="tai-panel" aria-label="TAI Companion experiment" data-tai-mode={mode} data-taui data-taui-settings={renderSettings?'contextual':'inline'} data-taui-live={parts.live ? 'live' : 'idle'}>
       <aside className="taui-rail taui-rail-context" aria-label="About this experiment">
         {context}
+        <details className="taui-fold taui-readout" data-taui-readout data-taui-visual-controls open><summary>Visualization &amp; advanced graphics</summary><p className="tai-fine">Temporary Test Lab placement · the same session graphics controls.</p>{controls}</details>
         {liveness}
         {parts.tools()}
         {/* v6.8.3.2 reissue — long copy and owner evaluation are disclosures, not permanent rail height. */}

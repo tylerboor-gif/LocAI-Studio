@@ -1,0 +1,26 @@
+/* Temporary Test Lab presentation: existing control/session/state owners remain. */
+.tai-panel[data-taui] .taui-rail-context [data-taui-visual-controls]{border-top:1px solid var(--border);padding-top:10px;min-width:0}
+.tai-panel[data-taui] .taui-rail-context .tai-controls{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;min-width:0}
+.tai-panel[data-taui] .taui-rail-context .tai-controls :is(label,fieldset,details,select){box-sizing:border-box;min-width:0;max-width:100%}
+.tai-panel[data-taui] .taui-rail-context .tai-range{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;min-width:0}.tai-panel[data-taui] .taui-rail-context .tai-range>span{grid-column:1/-1}.tai-panel[data-taui] .taui-rail-context input[type=range]{min-width:0;width:100%}
+.tai-panel[data-taui] .taui-rail-context fieldset{margin-inline:0;padding:8px;border:1px solid var(--border);border-radius:10px}
+.tai-panel[data-taui] .taui-rail-context :is(button,summary,p,small,legend){overflow-wrap:anywhere;max-width:100%}
+/* Fix intrinsic grid/flex widths instead of concealing horizontal overflow. */
+.tai-contextual-settings,.tai-contextual-settings [data-taui-session],.tai-contextual-settings .tai-history{grid-template-columns:minmax(0,1fr)}
+.tai-contextual-settings :is(.taui-session,.tai-transport,.tai-disclosure,.tai-history-review,.tai-session-usage)>*{min-width:0;max-width:100%;box-sizing:border-box}
+.tai-contextual-settings :is(fieldset,legend,code,pre,small,strong){min-width:0;max-width:100%;overflow-wrap:anywhere;white-space:normal}
+.tai-contextual-settings pre{white-space:pre-wrap;word-break:break-word}.tai-contextual-settings .taui-tier-head{flex-wrap:wrap}.tai-contextual-settings .taui-chip{white-space:normal}.tai-contextual-settings .taui-target{grid-template-columns:minmax(0,1fr) auto}.tai-contextual-settings .taui-target-input{min-width:0;max-width:100%}.tai-contextual-settings .tai-session-usage dl{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.tai-contextual-settings .tai-history-list li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:start}.tai-contextual-settings .tai-history-list .tai-history-export{width:auto;font-size:10px;padding:5px 7px;align-self:start}.tai-contextual-settings .tai-history-list .tai-history-view{padding:8px;text-align:left;overflow-wrap:anywhere}.tai-history-actions{display:flex;gap:6px;flex-wrap:wrap}
+.tai-contextual-settings .tai-history>details{padding:10px;border:1px solid var(--border);border-radius:10px;background:color-mix(in srgb,var(--bg2) 70%,transparent)}
+.tai-contextual-settings .tai-history [role=switch]{min-width:36px;max-width:36px;flex-basis:36px}
+/* One wide, lower translucent surface; single existing composer and activation engine. */
+.tai-panel[data-taui] .taui-conversation{width:min(920px,calc(100% - 12px));margin-top:8px;min-width:0}
+.tai-panel[data-taui] .taui-composer{padding:10px 14px 9px;border-radius:22px;background:color-mix(in srgb,var(--bg2) 74%,transparent);backdrop-filter:blur(22px) saturate(1.15);-webkit-backdrop-filter:blur(22px) saturate(1.15);border-color:color-mix(in srgb,var(--border) 70%,var(--accent) 15%);box-shadow:0 14px 38px #0002;overflow:visible}
+.tai-panel[data-taui] .taui-universal{background:transparent;border:0;box-shadow:none;padding:0;min-width:0}
+.tai-panel[data-taui] .taui-universal .tl-composer textarea{min-height:36px;max-height:148px;padding:7px 3px;font-size:14px;line-height:1.5;box-sizing:border-box}
+.tai-panel[data-taui] .taui-universal .tl-menu{max-width:100%;width:100%;max-height:min(320px,40vh);overflow:auto;box-sizing:border-box;z-index:40;box-shadow:0 12px 34px #0003}
+.tai-panel[data-taui] .taui-universal .tl-menu button{min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.tai-panel[data-taui] .taui-composer-bar{gap:5px;padding-top:6px}.tai-panel[data-taui] .taui-composer-bar .btn{font-size:10.5px;padding:4px 9px;border-radius:9px;min-height:27px}.tai-panel[data-taui] .taui-composer-bar .taui-destinations{font-size:10.5px;min-height:27px;max-width:100%}
+.tai-panel[data-taui] .taui-universal .tai-composer-preview{font-size:10.5px;max-height:110px}.tai-panel[data-taui] .taui-universal .tai-composer-preview p{line-height:1.5}
+@media(max-width:900px){.tai-panel[data-taui] .taui-conversation{width:100%}.tai-panel[data-taui] .taui-composer{padding:9px 11px;border-radius:17px}.tai-contextual-settings .taui-target{grid-template-columns:minmax(0,1fr)}.tai-contextual-settings .taui-target-input{justify-self:start}}
+@media(prefers-reduced-motion:reduce){.tai-panel[data-taui] .taui-composer{transition:none}}

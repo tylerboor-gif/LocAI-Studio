@@ -3,6 +3,7 @@
  * layer (not components/tai) because it carries navigation authority via useLabComposer → onNavigate.
  * Ids, labels and ARIA wiring are unchanged from the v6.8.x Composer.
  */
+import {useLayoutEffect} from 'react';
 import { COMMANDS } from "../utils/testLab/commands";
 import type { LabComposerModel } from "../utils/testLab/useLabComposer";
 
@@ -11,6 +12,10 @@ import type { LabComposerModel } from "../utils/testLab/useLabComposer";
 const QUICK = COMMANDS.filter((c) => c.resolver === "destination");
 
 export function LabComposer({ m, conversationHint, quick = false }: { m: LabComposerModel; conversationHint: string; quick?: boolean }) {
+  useLayoutEffect(()=>{
+    const input=m.input.current;if(!quick||!input?.style||!Number.isFinite(input.scrollHeight)||input.scrollHeight===0)return;
+    input.style.height='auto';const height=Math.min(148,Math.max(36,input.scrollHeight));input.style.height=`${height}px`;input.style.overflowY=input.scrollHeight>148?'auto':'hidden';
+  },[quick,m.command,m.input]);
   const quickCommands = quick ? QUICK : [];
   const { plan, parsed, suggestions, menu, index } = m;
   /* Shared pieces: identical ids, labels, ARIA and authority in both layouts. */

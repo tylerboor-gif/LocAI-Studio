@@ -9,7 +9,7 @@ import { newTaiSession, reduceTaiSession } from '../../src/utils/tai/sessionProt
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
 let network=0;globalThis.fetch=(async(input:RequestInfo|URL)=>{network++;assert.ok(String(input).startsWith('/launcher/'),'no provider endpoint');return Response.json({state:'stopped',configured:{pythonExists:true,modelExists:true}});}) as typeof fetch;
 const settle=async()=>{await act(async()=>{await new Promise(r=>setTimeout(r,80));});};
-await provesAsync({claim:['v684.e01','v684.e02','v684.e03','v684.e04','v684.e05'],id:'v684.stage.real_host_contextual_portal_history_mode_containment',evidence:['production-mount','production-callsite'],sourceRef:'TestLab actual host → same TaiCompanion → existing Studio rail portal / local history callback'},async()=>{
+await provesAsync({claim:['v6842.tai_controls','v6842.transcript_actions','v684.e01','v684.e02','v684.e03','v684.e04','v684.e05'],id:'v684.stage.real_host_contextual_portal_history_mode_containment',evidence:['production-mount','production-callsite'],sourceRef:'TestLab actual host → same TaiCompanion → existing Studio rail portal / local history callback'},async()=>{
   await idbPutStrict('test-lab:experiments:v1',JSON.stringify([{id:'tai-companion',status:'experiment',note:'',updatedAt:0}]));
   const at=Date.now(),session=reduceTaiSession(newTaiSession({sessionId:'owner-review-history',mode:'text',at}),{type:'user.typed',epoch:0,at,turnId:'typed-owner',text:'An actual retained user turn.'});
   await saveTaiTranscript(session);
@@ -26,13 +26,17 @@ await provesAsync({claim:['v684.e01','v684.e02','v684.e03','v684.e04','v684.e05'
     assert.ok(rail.querySelector('[data-tai-history]'));assert.ok(usage.querySelector('[data-tai-usage-session]'));assert.match(usage.textContent!,/Idle \/ No current TAI usage/);
     for(let i=0;i<8&&!rail.textContent?.includes('An actual retained user turn');i++)await settle();
     assert.match(rail.textContent!,/An actual retained user turn/);assert.ok(rail.querySelector('select[aria-label="Export TAI conversation"]'));assert.match(rail.textContent!,/Generated|provenance/);
-    const volatility=[...rail.querySelectorAll('label.tai-range')].find(n=>n.textContent?.includes('Volatility'))?.querySelector('input[type="range"]');
-    assert.ok(volatility,'accepted volatility control remains in its associated label in the rail');
+    assert.equal(rail.querySelector('[data-taui-visual-controls]'),null,'graphics controls leave the conversation rail');assert.equal(host.querySelectorAll('[data-taui-visual-controls]').length,1,'one existing graphics control owner');
+    const volatility=[...host.querySelectorAll('.taui-rail-context label.tai-range')].find(n=>n.textContent?.includes('Volatility'))?.querySelector('input[type="range"]');
+    assert.ok(volatility,'accepted volatility control remains in its associated label in the left Test Lab context');
     assert.equal(volatility!.getAttribute('min'),'0');assert.equal(volatility!.getAttribute('max'),'100');
+    const propsKey=Object.keys(volatility!).find(k=>k.startsWith('__reactProps'))!;await act(async()=>{(volatility as any)[propsKey].onChange({target:{value:'37'}});});
+    const retention=rail.querySelector('[role=switch][aria-label^="Retain TAI"]');assert.ok(retention,'shared accessible retention switch');assert.equal(retention!.tagName,'BUTTON');
+    assert.ok([...rail.querySelectorAll('button')].some(b=>b.textContent?.startsWith('View ·')),'retained transcript View action is explicit');assert.ok(rail.querySelector('.tai-history-export'),'retained transcript Export action is separate');
     assert.equal(network,0,'render/selection does not open a mic or provider session');
     active=false;await act(async()=>root.render(page()));await settle();assert.equal(rail.querySelector('[data-tai-contextual-settings]'),null,'hidden KeepAlive Test Lab never portals controls');assert.equal(usage.querySelector('[data-tai-usage-session]'),null);
     assert.equal(host.querySelector('[data-taui]'),null,'stage remains Test Lab contained');
-    active=true;await act(async()=>root.render(page()));await settle();assert.ok(rail.querySelector('[data-tai-contextual-settings]'));assert.equal(network,0);
+    active=true;await act(async()=>root.render(page()));await settle();assert.ok(rail.querySelector('[data-tai-contextual-settings]'));const restored=[...host.querySelectorAll('.taui-rail-context label.tai-range')].find(n=>n.textContent?.includes('Volatility'))!.querySelector('input')!;assert.equal(restored.getAttribute('value'),'37','relocation/leave-return preserves the session graphics value');assert.equal(network,0);
   }finally{await act(async()=>root.unmount());host.remove();rail.remove();usage.remove();}
 });
 finishEvidenceSuite('v6.8.4 contextual rail/local transcript history; actual mounted host/portal, no WebGL pixels, mic or provider-live claim');
