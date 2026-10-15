@@ -1,0 +1,35 @@
+{
+  "sourceSha": "5fdcac09c23bf7e1449fcabcf6282cffac7586d3",
+  "sourceTree": "08efbde4cf05e72551309f3315d7489317167361",
+  "priorSource": "c8aac8311ca27bd2e680e7e7a81b5efa65f91359",
+  "onlyChangedFile": "tests/mounted-ui/app-root.tsx",
+  "statusBefore": "",
+  "productConfigDependenciesBuildInputEquivalent": true,
+  "checks": [
+    {
+      "command": [
+        "node",
+        "scripts/run-suites.mjs",
+        "--suite",
+        "mounted-ui",
+        "app-root.tsx",
+        "--no-cache",
+        "--report",
+        "--report-dir",
+        "/tmp/locai-v6841-evidence/gate-f/release-notes-final/targeted"
+      ],
+      "exit": 0,
+      "seconds": 20.025646924972534
+    },
+    {
+      "command": [
+        "npm",
+        "run",
+        "check:version"
+      ],
+      "exit": 0,
+      "seconds": 0.31156325340270996
+    }
+  ],
+  "statusAfter": ""
+}

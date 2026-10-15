@@ -1,0 +1,86 @@
+
+══ suite hub-execution — Hub execution / scheduler truth (0 files) ══
+
+══ suite planner-routing — Planner / capability routing (0 files) ══
+
+══ suite provider-wire — Provider wire contracts (2 files) ══
+
+━━ tests/provider-wire/gemini-argon-contract.ts ━━
+  PASS    tests/provider-wire/gemini-argon-contract.ts · compile 467 ms · run 272 ms
+
+━━ tests/provider-wire/gemini-interactions-engine.ts ━━
+  PASS    tests/provider-wire/gemini-interactions-engine.ts · compile 416 ms · run 1214 ms
+
+══ suite model-discovery — Model discovery / lifecycle (0 files) ══
+
+══ suite exact-models — Exact-model contracts (0 files) ══
+
+══ suite pricing — Pricing / cost settlement (1 file) ══
+
+━━ tests/pricing/gemini-argon.ts ━━
+  PASS    tests/pricing/gemini-argon.ts · compile 262 ms · run 96 ms
+
+══ suite ui-honesty — UI / Button Honesty (0 files) ══
+
+══ suite surface-parity — Surface parity / capability matrix (1 file) ══
+
+━━ tests/surface-parity/gemini-argon-surfaces.tsx ━━
+  PASS    tests/surface-parity/gemini-argon-surfaces.tsx · compile 584 ms · run 722 ms
+
+══ suite storage-integrity — Storage / path / persistence integrity (0 files) ══
+
+══ suite artifact-contracts — Artifact / file contracts (2 files) ══
+
+━━ tests/artifact-contracts/owner-exception-eligibility.tsx ━━
+  PASS    tests/artifact-contracts/owner-exception-eligibility.tsx · compile 527 ms · run 223 ms
+
+━━ tests/artifact-contracts/owner-verification-exceptions.ts ━━
+  PASS    tests/artifact-contracts/owner-verification-exceptions.ts · compile 230 ms · run 177 ms
+
+══ suite recovery-review — Recovery / review / lifecycle semantics (0 files) ══
+
+══ suite artifact-runtime — Artifact Runtime (0 files) ══
+
+══ suite work-queue — Work Queue lifecycle (0 files) ══
+
+══ suite mounted-ui — Mounted UI behavior (5 files) ══
+
+━━ tests/mounted-ui/app-root.tsx ━━
+  FAILED  tests/mounted-ui/app-root.tsx · compile 754 ms · run 22364 ms
+
+━━ tests/mounted-ui/hub-artifact-presentation.tsx ━━
+  PASS    tests/mounted-ui/hub-artifact-presentation.tsx · compile 418 ms · run 506 ms
+
+━━ tests/mounted-ui/hub-toolbar-consolidation.tsx ━━
+  PASS    tests/mounted-ui/hub-toolbar-consolidation.tsx · compile 357 ms · run 583 ms
+
+━━ tests/mounted-ui/tai-provider-lifecycle.tsx ━━
+  PASS    tests/mounted-ui/tai-provider-lifecycle.tsx · compile 165 ms · run 256 ms
+
+━━ tests/mounted-ui/tai-stabilization.tsx ━━
+  PASS    tests/mounted-ui/tai-stabilization.tsx · compile 143 ms · run 233 ms
+
+══ suite benchmark-canaries — Benchmark canaries (0 files) ══
+
+══ suite live-session — TAI live session / voice / local Governor (1 file) ══
+
+━━ tests/live-session/apple-interruption-boundary.ts ━━
+  PASS    tests/live-session/apple-interruption-boundary.ts · compile 86 ms · run 85 ms
+
+══ suite bench-integrity — Bench integrity (3 files) ══
+
+━━ tests/bench-integrity/owner-plan-authority.ts ━━
+  PASS    tests/bench-integrity/owner-plan-authority.ts · compile 75 ms · run 151 ms
+
+━━ tests/bench-integrity/plan-intent.ts ━━
+  PASS    tests/bench-integrity/plan-intent.ts · compile 62 ms · run 120 ms
+
+━━ tests/bench-integrity/v684-engineering-handoff.ts ━━
+  PASS    tests/bench-integrity/v684-engineering-handoff.ts · compile 62 ms · run 91 ms
+
+Environment: nested Node ok · free disk 28136 MB · free memory 28255 MB
+
+EXECUTED 15 (PASS 14) · REUSED 0 · SKIPPED (not claimed) 0 · FAILED 1 · UNKNOWN 0 · NOT RUN 0 · wall 32 s
+
+Bench suites: FAILED tests/mounted-ui/app-root.tsx
+Report: /tmp/locai-v6841-evidence/gate-f/frozen/targeted/summary.json

@@ -1,0 +1,266 @@
+{
+  "checks": [
+    {
+      "label": "1440-light-pinned",
+      "geometry": {
+        "owner": {
+          "x": 492,
+          "y": 231.8125,
+          "right": 1136,
+          "bottom": 1038,
+          "width": 644,
+          "height": 806.1875,
+          "position": "relative",
+          "overflow": "hidden"
+        },
+        "toolbar": {
+          "x": 506,
+          "y": 243.8125,
+          "right": 1122,
+          "bottom": 337,
+          "width": 616,
+          "height": 93.1875,
+          "position": "sticky",
+          "overflow": "visible"
+        },
+        "stage": {
+          "x": 500,
+          "y": 344.8125,
+          "right": 1128,
+          "bottom": 1030,
+          "width": 628,
+          "height": 685.1875,
+          "position": "absolute",
+          "overflow": "hidden"
+        },
+        "card": {
+          "x": 513,
+          "y": 427.8125,
+          "right": 1115,
+          "bottom": 558.640625,
+          "width": 602,
+          "height": 130.828125,
+          "position": "static",
+          "overflow": "visible"
+        },
+        "frame": {
+          "x": 513,
+          "y": 606.640625,
+          "right": 1115,
+          "bottom": 995.21875,
+          "width": 602,
+          "height": 388.578125,
+          "position": "static",
+          "overflow": "clip"
+        },
+        "rail": {
+          "x": 1168,
+          "y": 52,
+          "right": 1440,
+          "bottom": 1050,
+          "width": 272,
+          "height": 998,
+          "position": "absolute",
+          "overflow": "visible"
+        }
+      },
+      "framePreserved": true
+    },
+    {
+      "label": "1440-dark-unpinned",
+      "geometry": {
+        "owner": {
+          "x": 492,
+          "y": 231.8125,
+          "right": 1408,
+          "bottom": 1038,
+          "width": 916,
+          "height": 806.1875,
+          "position": "relative",
+          "overflow": "hidden"
+        },
+        "toolbar": {
+          "x": 506,
+          "y": 243.8125,
+          "right": 1394,
+          "bottom": 291,
+          "width": 888,
+          "height": 47.1875,
+          "position": "sticky",
+          "overflow": "visible"
+        },
+        "stage": {
+          "x": 500,
+          "y": 298.8125,
+          "right": 1400,
+          "bottom": 1030,
+          "width": 900,
+          "height": 731.1875,
+          "position": "absolute",
+          "overflow": "hidden"
+        },
+        "card": {
+          "x": 513,
+          "y": 381.8125,
+          "right": 1387,
+          "bottom": 497.421875,
+          "width": 874,
+          "height": 115.609375,
+          "position": "static",
+          "overflow": "visible"
+        },
+        "frame": {
+          "x": 513,
+          "y": 545.421875,
+          "right": 1387,
+          "bottom": 995.21875,
+          "width": 874,
+          "height": 449.796875,
+          "position": "static",
+          "overflow": "clip"
+        },
+        "rail": null
+      },
+      "framePreserved": true
+    },
+    {
+      "label": "1000-dark-pinned",
+      "geometry": {
+        "owner": {
+          "x": 456,
+          "y": 356.171875,
+          "right": 696,
+          "bottom": 1038,
+          "width": 240,
+          "height": 681.828125,
+          "position": "relative",
+          "overflow": "hidden"
+        },
+        "toolbar": {
+          "x": 470,
+          "y": 368.171875,
+          "right": 682,
+          "bottom": 545.75,
+          "width": 212,
+          "height": 177.578125,
+          "position": "sticky",
+          "overflow": "visible"
+        },
+        "stage": {
+          "x": 464,
+          "y": 554.171875,
+          "right": 688,
+          "bottom": 1030,
+          "width": 224,
+          "height": 475.828125,
+          "position": "absolute",
+          "overflow": "hidden"
+        },
+        "card": {
+          "x": 477,
+          "y": 739.546875,
+          "right": 675,
+          "bottom": 968.8125,
+          "width": 198,
+          "height": 229.265625,
+          "position": "static",
+          "overflow": "visible"
+        },
+        "frame": {
+          "x": 477,
+          "y": 1074.40625,
+          "right": 675,
+          "bottom": 1194.40625,
+          "width": 198,
+          "height": 120,
+          "position": "static",
+          "overflow": "clip"
+        },
+        "rail": {
+          "x": 728,
+          "y": 52,
+          "right": 1000,
+          "bottom": 1050,
+          "width": 272,
+          "height": 998,
+          "position": "absolute",
+          "overflow": "visible"
+        }
+      },
+      "framePreserved": true
+    },
+    {
+      "label": "760-light-unpinned",
+      "geometry": {
+        "owner": {
+          "x": 456,
+          "y": 356.171875,
+          "right": 728,
+          "bottom": 1038,
+          "width": 272,
+          "height": 681.828125,
+          "position": "relative",
+          "overflow": "hidden"
+        },
+        "toolbar": {
+          "x": 470,
+          "y": 368.171875,
+          "right": 714,
+          "bottom": 545.75,
+          "width": 244,
+          "height": 177.578125,
+          "position": "sticky",
+          "overflow": "visible"
+        },
+        "stage": {
+          "x": 464,
+          "y": 554.171875,
+          "right": 720,
+          "bottom": 1030,
+          "width": 256,
+          "height": 475.828125,
+          "position": "absolute",
+          "overflow": "hidden"
+        },
+        "card": {
+          "x": 477,
+          "y": 739.546875,
+          "right": 707,
+          "bottom": 968.8125,
+          "width": 230,
+          "height": 229.265625,
+          "position": "static",
+          "overflow": "visible"
+        },
+        "frame": {
+          "x": 477,
+          "y": 1074.40625,
+          "right": 707,
+          "bottom": 1194.40625,
+          "width": 230,
+          "height": 120,
+          "position": "static",
+          "overflow": "clip"
+        },
+        "rail": null
+      },
+      "framePreserved": true
+    },
+    {
+      "workerClose": {
+        "x": 521,
+        "y": 371.234375,
+        "width": 26,
+        "height": 26,
+        "left": 15,
+        "top": 15,
+        "visible": true
+      },
+      "escapeAndClickFocusRestored": true
+    }
+  ],
+  "errors": [],
+  "blocked": [],
+  "browser": "154.0.8037.57",
+  "scope": "Actual application, retained exported bytes/contract/evidence with reconstructed completed/accepted presentation only. No owner DB access, provider calls or job execution. Before/after financial/task/artifact/exception/evidence equality."
+}

@@ -1,0 +1,378 @@
+{
+  "before": [
+    {
+      "s": ".hub-main",
+      "x": 492,
+      "y": 231.8125,
+      "width": 644,
+      "height": 806.1875,
+      "bottom": 1038,
+      "position": "relative",
+      "z": "auto",
+      "background": "color(srgb 0.968627 0.968627 0.972549 / 0.34) none repeat scroll 0% 0% / auto padding-box border-box",
+      "overflow": "hidden auto",
+      "clientHeight": 806,
+      "scrollHeight": 886,
+      "ancestors": [
+        "hub ",
+        ""
+      ]
+    },
+    {
+      "s": "[data-job-sticky-header]",
+      "x": 506,
+      "y": 243.8125,
+      "width": 616,
+      "height": 93.1875,
+      "bottom": 337,
+      "position": "sticky",
+      "z": "20",
+      "background": "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box",
+      "overflow": "visible",
+      "clientHeight": 93,
+      "scrollHeight": 93,
+      "ancestors": [
+        "hub-main",
+        "hub "
+      ]
+    },
+    {
+      "s": ".hub-toolbar"
+    },
+    {
+      "s": ".hub-result-cards",
+      "x": 522,
+      "y": 341,
+      "width": 584,
+      "height": 193,
+      "bottom": 534,
+      "position": "static",
+      "z": "auto",
+      "background": "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box",
+      "overflow": "visible",
+      "clientHeight": 193,
+      "scrollHeight": 193,
+      "ancestors": [
+        "hub-main",
+        "hub "
+      ]
+    },
+    {
+      "s": ".artifact-card",
+      "x": 522,
+      "y": 341,
+      "width": 584,
+      "height": 193,
+      "bottom": 534,
+      "position": "static",
+      "z": "auto",
+      "background": "color(srgb 0.968627 0.968627 0.972549 / 0.78) none repeat scroll 0% 0% / auto padding-box border-box",
+      "overflow": "visible",
+      "clientHeight": 191,
+      "scrollHeight": 191,
+      "ancestors": [
+        "",
+        "hub-result-cards"
+      ]
+    },
+    {
+      "s": ".artifact-card-actions",
+      "x": 899.375,
+      "y": 354,
+      "width": 193.625,
+      "height": 167,
+      "bottom": 521,
+      "position": "static",
+      "z": "auto",
+      "background": "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box",
+      "overflow": "visible",
+      "clientHeight": 167,
+      "scrollHeight": 167,
+      "ancestors": [
+        "artifact-card",
+        ""
+      ]
+    },
+    {
+      "s": ".hub-stage",
+      "x": 506,
+      "y": 546,
+      "width": 616,
+      "height": 555.421875,
+      "bottom": 1101.421875,
+      "position": "static",
+      "z": "auto",
+      "background": "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box",
+      "overflow": "visible",
+      "clientHeight": 555,
+      "scrollHeight": 555,
+      "ancestors": [
+        "hub-main",
+        "hub "
+      ]
+    },
+    {
+      "s": ".hub-stage-head",
+      "x": 506,
+      "y": 546,
+      "width": 616,
+      "height": 54,
+      "bottom": 600,
+      "position": "static",
+      "z": "10",
+      "background": "color(srgb 1 1 1 / 0.808157) none repeat scroll 0% 0% / auto padding-box border-box",
+      "overflow": "visible",
+      "clientHeight": 52,
+      "scrollHeight": 52,
+      "ancestors": [
+        "hub-stage",
+        "hub-main"
+      ]
+    },
+    {
+      "s": ".artifact-viewer-head",
+      "x": 519,
+      "y": 629,
+      "width": 590,
+      "height": 82.828125,
+      "bottom": 711.828125,
+      "position": "static",
+      "z": "auto",
+      "background": "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box",
+      "overflow": "visible",
+      "clientHeight": 83,
+      "scrollHeight": 83,
+      "ancestors": [
+        "artifact-viewer",
+        "hub-stage-artifact"
+      ]
+    },
+    {
+      "s": ".artifact-viewer-actions",
+      "x": 792.265625,
+      "y": 629,
+      "width": 316.734375,
+      "height": 50,
+      "bottom": 679,
+      "position": "static",
+      "z": "auto",
+      "background": "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box",
+      "overflow": "visible",
+      "clientHeight": 50,
+      "scrollHeight": 50,
+      "ancestors": [
+        "artifact-viewer-head",
+        "artifact-viewer"
+      ]
+    },
+    {
+      "s": ".artifact-frame",
+      "x": 519,
+      "y": 721.828125,
+      "width": 590,
+      "height": 333,
+      "bottom": 1054.828125,
+      "position": "static",
+      "z": "auto",
+      "background": "rgb(11, 11, 14) none repeat scroll 0% 0% / auto padding-box border-box",
+      "overflow": "clip",
+      "clientHeight": 333,
+      "scrollHeight": 333,
+      "ancestors": [
+        "artifact-viewer",
+        "hub-stage-artifact"
+      ]
+    }
+  ],
+  "after": [
+    {
+      "s": ".hub-main",
+      "x": 492,
+      "y": 231.8125,
+      "width": 644,
+      "height": 806.1875,
+      "bottom": 1038,
+      "position": "relative",
+      "z": "auto",
+      "background": "color(srgb 0.968627 0.968627 0.972549 / 0.34) none repeat scroll 0% 0% / auto padding-box border-box",
+      "overflow": "hidden",
+      "clientHeight": 806,
+      "scrollHeight": 806,
+      "ancestors": [
+        "hub ",
+        ""
+      ]
+    },
+    {
+      "s": "[data-job-sticky-header]",
+      "x": 506,
+      "y": 243.8125,
+      "width": 616,
+      "height": 93.1875,
+      "bottom": 337,
+      "position": "sticky",
+      "z": "20",
+      "background": "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box",
+      "overflow": "visible",
+      "clientHeight": 93,
+      "scrollHeight": 93,
+      "ancestors": [
+        "hub-main",
+        "hub "
+      ]
+    },
+    {
+      "s": ".hub-toolbar"
+    },
+    {
+      "s": ".hub-result-cards",
+      "x": 522,
+      "y": 341,
+      "width": 584,
+      "height": 193,
+      "bottom": 534,
+      "position": "static",
+      "z": "auto",
+      "background": "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box",
+      "overflow": "visible",
+      "clientHeight": 193,
+      "scrollHeight": 193,
+      "ancestors": [
+        "hub-main",
+        "hub "
+      ]
+    },
+    {
+      "s": ".artifact-card",
+      "x": 522,
+      "y": 341,
+      "width": 584,
+      "height": 193,
+      "bottom": 534,
+      "position": "static",
+      "z": "auto",
+      "background": "color(srgb 0.968627 0.968627 0.972549 / 0.78) none repeat scroll 0% 0% / auto padding-box border-box",
+      "overflow": "visible",
+      "clientHeight": 191,
+      "scrollHeight": 191,
+      "ancestors": [
+        "",
+        "hub-result-cards"
+      ]
+    },
+    {
+      "s": ".artifact-card-actions",
+      "x": 899.375,
+      "y": 354,
+      "width": 193.625,
+      "height": 167,
+      "bottom": 521,
+      "position": "static",
+      "z": "auto",
+      "background": "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box",
+      "overflow": "visible",
+      "clientHeight": 167,
+      "scrollHeight": 167,
+      "ancestors": [
+        "artifact-card",
+        ""
+      ]
+    },
+    {
+      "s": ".hub-stage",
+      "x": 500,
+      "y": 239.8125,
+      "width": 628,
+      "height": 790.1875,
+      "bottom": 1030,
+      "position": "absolute",
+      "z": "10",
+      "background": "rgb(247, 247, 248) none repeat scroll 0% 0% / auto padding-box border-box",
+      "overflow": "hidden",
+      "clientHeight": 790,
+      "scrollHeight": 790,
+      "ancestors": [
+        "hub-main",
+        "hub "
+      ]
+    },
+    {
+      "s": ".hub-stage-head",
+      "x": 500,
+      "y": 239.8125,
+      "width": 628,
+      "height": 54,
+      "bottom": 293.8125,
+      "position": "static",
+      "z": "10",
+      "background": "color(srgb 1 1 1 / 0.808157) none repeat scroll 0% 0% / auto padding-box border-box",
+      "overflow": "visible",
+      "clientHeight": 52,
+      "scrollHeight": 52,
+      "ancestors": [
+        "hub-stage",
+        "hub-main"
+      ]
+    },
+    {
+      "s": ".artifact-viewer-head",
+      "x": 513,
+      "y": 322.8125,
+      "width": 602,
+      "height": 82.828125,
+      "bottom": 405.640625,
+      "position": "static",
+      "z": "auto",
+      "background": "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box",
+      "overflow": "visible",
+      "clientHeight": 83,
+      "scrollHeight": 83,
+      "ancestors": [
+        "artifact-viewer is-expanded",
+        "hub-stage-artifact"
+      ]
+    },
+    {
+      "s": ".artifact-viewer-actions",
+      "x": 788.703125,
+      "y": 322.8125,
+      "width": 326.296875,
+      "height": 50,
+      "bottom": 372.8125,
+      "position": "static",
+      "z": "auto",
+      "background": "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box",
+      "overflow": "visible",
+      "clientHeight": 50,
+      "scrollHeight": 50,
+      "ancestors": [
+        "artifact-viewer-head",
+        "artifact-viewer is-expanded"
+      ]
+    },
+    {
+      "s": ".artifact-frame",
+      "x": 513,
+      "y": 415.640625,
+      "width": 602,
+      "height": 605.578125,
+      "bottom": 1021.21875,
+      "position": "static",
+      "z": "auto",
+      "background": "rgb(11, 11, 14) none repeat scroll 0% 0% / auto padding-box border-box",
+      "overflow": "clip",
+      "clientHeight": 606,
+      "scrollHeight": 606,
+      "ancestors": [
+        "artifact-viewer is-expanded",
+        "hub-stage-artifact"
+      ]
+    }
+  ],
+  "errors": [
+    "Failed to read the 'sessionStorage' property from 'Window': The document is sandboxed and lacks the 'allow-same-origin' flag.",
+    "Failed to read the 'sessionStorage' property from 'Window': The document is sandboxed and lacks the 'allow-same-origin' flag."
+  ],
+  "blocked": [],
+  "scope": "Retained exported bytes/contract/evidence; presentation-only reconstructed completed/accepted task state, not owner database; no new execution"
+}

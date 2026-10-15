@@ -1,0 +1,12 @@
+
+══ suite mounted-ui — Mounted UI behavior (1 file) ══
+
+━━ tests/mounted-ui/app-root.tsx ━━
+  PASS    tests/mounted-ui/app-root.tsx · compile 1128 ms · run 18202 ms
+
+Environment: nested Node ok · free disk 28136 MB · free memory 29609 MB
+
+EXECUTED 1 (PASS 1) · REUSED 0 · SKIPPED (not claimed) 0 · FAILED 0 · UNKNOWN 0 · NOT RUN 0 · wall 19 s
+
+Bench suites: all 1 files in 1 suites passed.
+Report: /tmp/locai-v6841-evidence/gate-f/release-notes-final/targeted/summary.json

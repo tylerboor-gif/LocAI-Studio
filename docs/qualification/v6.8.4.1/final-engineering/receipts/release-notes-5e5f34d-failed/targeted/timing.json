@@ -1,0 +1,24 @@
+[
+ {
+  "suite": "mounted-ui",
+  "file": "tests/mounted-ui/app-root.tsx",
+  "kind": "mounted/tsx",
+  "status": "FAILED",
+  "exitCode": 1,
+  "signal": null,
+  "timedOut": false,
+  "compileMs": 954,
+  "runMs": 17034,
+  "totalMs": 17993,
+  "compileCache": "off",
+  "heapLimitMb": null,
+  "scope": "tree",
+  "inputs": 563,
+  "userCpuMs": 12152,
+  "systemCpuMs": 567,
+  "maxRssKb": 351952,
+  "failureClass": "assertion",
+  "log": "/tmp/locai-v6841-evidence/gate-f/release-notes-correction/targeted/logs/tests-mounted-ui-app-root-tsx.log",
+  "failureExcerpt": "/* assert on the output */\n/* assert on the output */\n/* assert on the output */\n/* assert on the output */\n/* assert on the output */\n/* assert on the output */\n/* assert on the output */\n/* assert on the output */\n/* assert on the output */\n/* assert on the output */\n/* assert on the output */\n/* assert on the output */"
+ }
+]

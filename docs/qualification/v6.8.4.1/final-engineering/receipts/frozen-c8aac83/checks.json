@@ -1,0 +1,95 @@
+{
+  "sourceSha": "c8aac8311ca27bd2e680e7e7a81b5efa65f91359",
+  "sourceTree": "42e1e7541357e42849451a295d9cef1f4fdad8e6",
+  "fingerprint": "90933542848285fdfeecf1a86e97fc304018eecc743ba3c2ce62b5e7e76f75e8",
+  "selectedFiles": [
+    "tests/mounted-ui/tai-stabilization.tsx",
+    "tests/live-session/apple-interruption-boundary.ts",
+    "tests/mounted-ui/tai-provider-lifecycle.tsx",
+    "tests/provider-wire/gemini-argon-contract.ts",
+    "tests/pricing/gemini-argon.ts",
+    "tests/surface-parity/gemini-argon-surfaces.tsx",
+    "tests/mounted-ui/hub-artifact-presentation.tsx",
+    "tests/bench-integrity/plan-intent.ts",
+    "tests/bench-integrity/v684-engineering-handoff.ts",
+    "tests/bench-integrity/owner-plan-authority.ts",
+    "tests/mounted-ui/app-root.tsx",
+    "tests/provider-wire/gemini-interactions-engine.ts",
+    "tests/artifact-contracts/owner-exception-eligibility.tsx",
+    "tests/artifact-contracts/owner-verification-exceptions.ts",
+    "tests/mounted-ui/hub-toolbar-consolidation.tsx"
+  ],
+  "startedAt": "2026-10-15T12:23:58.685666+00:00",
+  "statusBefore": "",
+  "checks": [
+    {
+      "command": [
+        "npm",
+        "run",
+        "check:version"
+      ],
+      "exit": 0,
+      "seconds": 0.9328982830047607,
+      "statusBefore": "",
+      "statusAfter": "",
+      "head": "c8aac8311ca27bd2e680e7e7a81b5efa65f91359"
+    },
+    {
+      "command": [
+        "npm",
+        "run",
+        "typecheck"
+      ],
+      "exit": 0,
+      "seconds": 61.22239398956299,
+      "statusBefore": "",
+      "statusAfter": "",
+      "head": "c8aac8311ca27bd2e680e7e7a81b5efa65f91359"
+    },
+    {
+      "command": [
+        "npm",
+        "run",
+        "build"
+      ],
+      "exit": 0,
+      "seconds": 63.813281297683716,
+      "statusBefore": "",
+      "statusAfter": "",
+      "head": "c8aac8311ca27bd2e680e7e7a81b5efa65f91359"
+    },
+    {
+      "command": [
+        "node",
+        "scripts/run-suites.mjs",
+        "tests/mounted-ui/tai-stabilization.tsx",
+        "tests/live-session/apple-interruption-boundary.ts",
+        "tests/mounted-ui/tai-provider-lifecycle.tsx",
+        "tests/provider-wire/gemini-argon-contract.ts",
+        "tests/pricing/gemini-argon.ts",
+        "tests/surface-parity/gemini-argon-surfaces.tsx",
+        "tests/mounted-ui/hub-artifact-presentation.tsx",
+        "tests/bench-integrity/plan-intent.ts",
+        "tests/bench-integrity/v684-engineering-handoff.ts",
+        "tests/bench-integrity/owner-plan-authority.ts",
+        "tests/mounted-ui/app-root.tsx",
+        "tests/provider-wire/gemini-interactions-engine.ts",
+        "tests/artifact-contracts/owner-exception-eligibility.tsx",
+        "tests/artifact-contracts/owner-verification-exceptions.ts",
+        "tests/mounted-ui/hub-toolbar-consolidation.tsx",
+        "--no-cache",
+        "--report",
+        "--report-dir",
+        "/tmp/locai-v6841-evidence/gate-f/frozen/targeted"
+      ],
+      "exit": 1,
+      "seconds": 33.193212032318115,
+      "statusBefore": "",
+      "statusAfter": "",
+      "head": "c8aac8311ca27bd2e680e7e7a81b5efa65f91359"
+    }
+  ],
+  "complete": false,
+  "statusAfter": "",
+  "finishedAt": "2026-10-15T12:26:37.915739+00:00"
+}

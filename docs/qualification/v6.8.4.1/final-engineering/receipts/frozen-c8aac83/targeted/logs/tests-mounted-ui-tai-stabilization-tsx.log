@@ -1,0 +1,8 @@
+PASS tai.stable_resize_and_compact_cadence — production-behavior @ TaiScene resize / real frame loop with recording renderer
+PASS tai.measured_workspace_destination — production-behavior @ taiDockLeft measured occupied workspace clamp
+PASS tai.voice_discovery_error_retry_empty_native_identity — production-mount @ Actual useTaiVoices hook → TaiConversation VoicePill
+
+TAI stable renderer, measured docking, honest retryable native voice discovery; no GPU/Mac audible acceptance claimed: all production assertions passed. $0 — no provider, no network.
+
+── stderr ──
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
