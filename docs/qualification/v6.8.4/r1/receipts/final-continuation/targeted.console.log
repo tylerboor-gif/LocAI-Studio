@@ -1,0 +1,53 @@
+
+══ suite hub-execution — Hub execution / scheduler truth (0 files) ══
+
+══ suite planner-routing — Planner / capability routing (0 files) ══
+
+══ suite provider-wire — Provider wire contracts (0 files) ══
+
+══ suite model-discovery — Model discovery / lifecycle (0 files) ══
+
+══ suite exact-models — Exact-model contracts (0 files) ══
+
+══ suite pricing — Pricing / cost settlement (0 files) ══
+
+══ suite ui-honesty — UI / Button Honesty (0 files) ══
+
+══ suite surface-parity — Surface parity / capability matrix (0 files) ══
+
+══ suite storage-integrity — Storage / path / persistence integrity (0 files) ══
+
+══ suite artifact-contracts — Artifact / file contracts (0 files) ══
+
+══ suite recovery-review — Recovery / review / lifecycle semantics (0 files) ══
+
+══ suite artifact-runtime — Artifact Runtime (0 files) ══
+
+══ suite work-queue — Work Queue lifecycle (0 files) ══
+
+══ suite mounted-ui — Mounted UI behavior (1 file) ══
+
+━━ tests/mounted-ui/app-root.tsx ━━
+  PASS    tests/mounted-ui/app-root.tsx · compile 957 ms · run 17381 ms
+
+══ suite benchmark-canaries — Benchmark canaries (0 files) ══
+
+══ suite live-session — TAI live session / voice / local Governor (0 files) ══
+
+══ suite bench-integrity — Bench integrity (3 files) ══
+
+━━ tests/bench-integrity/owner-plan-authority.ts ━━
+  PASS    tests/bench-integrity/owner-plan-authority.ts · compile 64 ms · run 125 ms
+
+━━ tests/bench-integrity/plan-intent.ts ━━
+  PASS    tests/bench-integrity/plan-intent.ts · compile 46 ms · run 105 ms
+
+━━ tests/bench-integrity/v684-engineering-handoff.ts ━━
+  PASS    tests/bench-integrity/v684-engineering-handoff.ts · compile 43 ms · run 96 ms
+
+Environment: nested Node ok · free disk 29017 MB · free memory 31682 MB
+
+EXECUTED 4 (PASS 4) · REUSED 0 · SKIPPED (not claimed) 0 · FAILED 0 · UNKNOWN 0 · NOT RUN 0 · wall 19 s
+
+Bench suites: all 4 files in 17 suites passed.
+Report: /tmp/locai-v684-r1/final-continuation/targeted/summary.json

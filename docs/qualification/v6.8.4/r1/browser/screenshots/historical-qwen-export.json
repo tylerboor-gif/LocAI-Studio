@@ -1,0 +1,60 @@
+{
+  "format": "locai-tai-transcript",
+  "version": 1,
+  "exportedAt": 1792026436168,
+  "record": {
+    "version": 1,
+    "retainedAt": 1792026427954,
+    "rawAudioPersisted": false,
+    "session": {
+      "version": 1,
+      "sessionId": "r1-visual-qwen",
+      "mode": "qwen-text",
+      "voice": {
+        "adapter": "qwen-text",
+        "id": null,
+        "label": null
+      },
+      "state": "stopped",
+      "epoch": 0,
+      "startedAt": 1792026427953,
+      "endedAt": 1792026427953,
+      "inputFormat": null,
+      "outputFormat": null,
+      "turns": [
+        {
+          "id": "u",
+          "role": "user",
+          "source": "typed",
+          "recognizedOn": "none",
+          "text": "VISUAL FIXTURE qwen — complete-word-0 complete-word-1 complete-word-2 complete-word-3 complete-word-4 complete-word-5 complete-word-6 complete-word-7 complete-word-8 complete-word-9 complete-word-10 complete-word-11 complete-word-12 complete-word-13 complete-word-14 complete-word-15 complete-word-16 complete-word-17 complete-word-18 complete-word-19 complete-word-20 complete-word-21 complete-word-22 complete-word-23 complete-word-24 complete-word-25 complete-word-26 complete-word-27 complete-word-28 complete-word-29 complete-word-30 complete-word-31 complete-word-32 complete-word-33 complete-word-34 complete-word-35 complete-word-36 complete-word-37 complete-word-38 complete-word-39 complete-word-40 complete-word-41 complete-word-42 complete-word-43 complete-word-44 complete-word-45 complete-word-46 complete-word-47 complete-word-48 complete-word-49 complete-word-50 complete-word-51 complete-word-52 complete-word-53 complete-word-54 complete-word-55 complete-word-56 complete-word-57 complete-word-58 complete-word-59 complete-word-60 complete-word-61 complete-word-62 complete-word-63 complete-word-64 complete-word-65 complete-word-66 complete-word-67 complete-word-68 complete-word-69",
+          "status": "final",
+          "startedAt": 1792026427953,
+          "updatedAt": 1792026427953,
+          "revisions": 0
+        }
+      ],
+      "activeResponseId": null,
+      "captureActive": false,
+      "playbackResponseId": null,
+      "privacy": {
+        "microphone": "not-requested",
+        "egress": "none",
+        "rawAudioPersisted": false
+      },
+      "spend": {
+        "kind": "local-zero",
+        "ratePerMinuteUsd": null,
+        "elapsedMs": 0,
+        "estimateUsd": null,
+        "confidence": "local-zero",
+        "toolsEnabled": [],
+        "toolChargesUsd": null,
+        "source": "No metered provider session",
+        "asOf": null,
+        "capMs": null
+      }
+    }
+  },
+  "interpretation": "Retained text/event snapshot, not proof of a still-live connection or invoice. Generated and reported heard text remain separate. Raw microphone audio and ephemeral credentials/handles are not included."
+}

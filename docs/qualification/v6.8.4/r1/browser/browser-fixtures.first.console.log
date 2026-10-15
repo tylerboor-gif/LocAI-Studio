@@ -1,0 +1,10 @@
+node:internal/modules/run_main:107
+    triggerUncaughtException(
+    ^
+
+page.evaluate: TypeError: React.createElement is not a function
+    at eval (eval at evaluate (:290:30), <anonymous>:1:859)
+    at async <anonymous>:316:30
+    at /tmp/locai-v684-r1/browser-fixtures.mjs:19:13
+
+Node.js v24.19.0

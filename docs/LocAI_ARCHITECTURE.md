@@ -64,3 +64,7 @@ Google Live uses `scripts/gemini-live-wire.mjs` and `locai-gemini-live-broker.mj
 `localTextAdapter.ts` uses the same responder without capture/playback. Per-response speech/model facts remain with each turn. Test Lab portals the same TaiCompanion control callbacks into the established Studio SettingsRail, never a new floating settings system. `transcriptStore.ts` uses the existing strict IndexedDB KV with atomic index/complete records, retention/pruning/tombstones and no raw audio/opaque secrets; `transcriptExport.ts` produces explicit local Markdown/JSON downloads. Host-owned `TaiTranscriptHistory` and `TaiRetrievalApprovals` remain outside pure renderer components. Accepted scene/horizon/radial/helper leaves stay unchanged.
 
 [Exact engineering/claim/evidence index](qualification/v6.8.4/README.md). Source compatibility is separate from final owner smokes, independent full qualification, stable integration and official release. Local audio-feedback false barge-in and mini elevated-volatility stutter remain accepted open deferments.
+
+## v6.8.4 R1 corrective checkpoint
+
+R1 preserves controller/adapter/strict IndexedDB/canonical financial ownership. Compatible resume metadata is projected without opaque handles, consent binds exact revision/voice/terms, terminal local errors teardown owned resources, native Apple invalid IDs refuse. Gemini prebuilt voice is locked by the shared token/socket setup; usage is a read-only projection into a Test Lab-specific Studio rail slot, never a second ledger. Resting cadence changes no shader/simulation geometry.

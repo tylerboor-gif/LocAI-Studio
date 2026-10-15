@@ -1,0 +1,37 @@
+{
+  "sourceSha": "d881e452b6c13d3660d2ad49c59806cf6eb17f8e",
+  "sourceTree": "7984c87946486cf3471f7a93787bbd52d32d1489",
+  "statusBefore": "",
+  "scope": "Only unstarted build and four affected composition/integrity checks; not a complete grid",
+  "priorPreflight": "../final-frozen/preflight.json: version/typecheck exit 0; wrapper ended before build file creation, cause unconfirmed",
+  "checks": [
+    {
+      "name": "build",
+      "command": [
+        "npm",
+        "run",
+        "build"
+      ],
+      "exit": 0,
+      "elapsedSeconds": 42.049
+    },
+    {
+      "name": "targeted",
+      "command": [
+        "node",
+        "scripts/run-suites.mjs",
+        "tests/mounted-ui/app-root.tsx",
+        "tests/bench-integrity/owner-plan-authority.ts",
+        "tests/bench-integrity/plan-intent.ts",
+        "tests/bench-integrity/v684-engineering-handoff.ts",
+        "--no-cache",
+        "--report",
+        "--report-dir",
+        "/tmp/locai-v684-r1/final-continuation/targeted"
+      ],
+      "exit": 0,
+      "elapsedSeconds": 19.347
+    }
+  ],
+  "statusAfter": ""
+}

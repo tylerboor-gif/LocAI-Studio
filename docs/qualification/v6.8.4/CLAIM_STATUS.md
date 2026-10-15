@@ -1,3 +1,9 @@
+# v6.8.4 R1 — current 45-claim register / owner corrective acceptance hold
+
+All original 45 claims remain mandatory and permanently declared. Existing PASS rows denote implementation/deterministic evidence or explicitly recorded original acceptance, not full qualification or R1 acceptance. The original 33 implementation/deterministic PASS / 12 owner-pending classification remains conservative; R1 adds [fourteen explicit correction/owner-pending rows](r1/README.md), all awaiting owner acceptance. Original Google Free/Paid conversation/native visuals and Qwen/Apple smokes are owner-confirmed; actual entitlement/invoice and corrected voice/resume/cadence acceptance are not inferred. Final source `d881e452b6c13d3660d2ad49c59806cf6eb17f8e`: version/typecheck/build PASS, four affected composition/integrity checks 4/4, earlier 21 unchanged application files PASS on 65ca976. Original 24-file 21/3 receipt preserved. No complete grid or release claim.
+
+# Preserved original claim classifications (scope clarified above)
+
 # v6.8.4 — current 45-claim register at E–F engineering freeze
 
 OWNER CORE B ACCEPTED / DETERMINISTIC DEVELOPMENT COMPATIBILITY / FINAL TARGETED ENGINEERING PASS / NOT YET QUALIFIED. PASS denotes supported implementation/deterministic evidence or the explicitly cited owner acceptance; it is never an uncached full-grid or provider-live claim. OWNER-PENDING rows name actual hardware/service/quality acceptance. There are 33 implementation/deterministic PASS and 12 OWNER-PENDING claims, no hidden unimplemented or BLOCKED next-gate work. All 45 have permanent declarations. PASS never means final owner acceptance or complete release qualification. Prior Gate B matrix is preserved unchanged.

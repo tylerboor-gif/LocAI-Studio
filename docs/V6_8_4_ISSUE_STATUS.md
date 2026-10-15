@@ -1,3 +1,13 @@
+# v6.8.4 R1 — corrective owner acceptance hold
+
+All FUNC-01–05, VIS-01–08 and FIN-01 corrective work is implemented within the bounded contract, with [individual source RCA/status/primary files/remaining acceptance](qualification/v6.8.4/r1/README.md). Deterministic correction evidence is available; **none is marked R1 OWNER PASS**. App version remains 6.8.4, unqualified and not officially released. Full-grid qualification belongs to independently assigned Luna after owner acceptance.
+
+Original owner acceptance includes genuine local Qwen/Apple and both Gemini Free/Paid conversations, native visual responses/countdown, separate keys, horizon and rail architecture, and presence of retained/exported text. Preserve these as original observations, not independent billing proof or R1 acceptance. Apple audible identity, actual post-correction Google switching/resumption/voices, final utterance review and Mac resting cadence/visual controls remain owner-pending. Billing entitlement/invoice totals remain Unknown; canonical admission and financial/Governor permissions are unchanged.
+
+False barge-in/audio feedback remains OPEN / OWNER-ACCEPTED DEFERMENT, precise RCA unproven. Mini elevated-volatility stutter and periodic dock-ring flicker remain OPEN / OUT OF R1 SCOPE; no mini or echo-cancellation rework. Existing unmeasured Governor/model/performance/weather follow-ups remain. No issue closure or baseline promotion.
+
+# Preserved original v6.8.4 issue history
+
 ## Resolved introduced persistence/checkpoint defects
 
 Continuous-stream durability: confirmed by a focused regression; the recorder now checkpoints at bounded intervals without waiting for silence, preserving incomplete delivery. Release-disposition wording: current BUILD_STATE/RESUME explicitly say NOT OFFICIALLY RELEASED, satisfying the unchanged integrity assertion. Original failed checks remain preserved. This resolves engineering defects, not owner/provider-live acceptance or full qualification.

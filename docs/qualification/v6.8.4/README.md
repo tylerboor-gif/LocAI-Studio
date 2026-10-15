@@ -1,3 +1,7 @@
+# v6.8.4 R1 — surgical corrective engineering checkpoint
+
+**OWNER ACCEPTANCE PENDING / SOURCE READY FOR QUALIFICATION / NOT YET QUALIFIED / NOT OFFICIALLY RELEASED.** [R1 report, exact sources, evidence and all fourteen correction findings](r1/README.md); [owner Mac/Google smoke](r1/OWNER_SMOKE.md). Frozen source `d881e452b6c13d3660d2ad49c59806cf6eb17f8e`. Version/typecheck/build PASS; preserved 21 application-file passes on application-equivalent 65ca976, final four affected composition/integrity checks 4/4 PASS. Full grid is not run. Current claim register distinguishes original functional acceptance, deterministic compatibility and R1 owner-pending requirements. Old indexes below remain historical checkpoints.
+
 # v6.8.4 — Gates C–F engineering complete / owner final smoke hold
 
 **SOURCE READY FOR QUALIFICATION — TARGETED ENGINEERING PASS / NOT YET QUALIFIED / NOT OFFICIALLY RELEASED.** The owner accepted core local Qwen/Apple/visual integration at B. The final implementation still needs owner Mac/Governor/weather/Google Live/stage/history smoke and separately authorized Cloud-Luna qualification. Cloud-Sol does not run the full grid or perform final release qualification closeout.

@@ -1,0 +1,13 @@
+node:internal/modules/run_main:107
+    triggerUncaughtException(
+    ^
+
+locator.click: Timeout 30000ms exceeded.
+Call log:
+[2m  - waiting for getByRole('button', { name: /VISUAL FIXTURE qwen/ })[22m
+
+    at /tmp/locai-v684-r1/browser.mjs:33:126 {
+  name: 'TimeoutError'
+}
+
+Node.js v24.19.0
