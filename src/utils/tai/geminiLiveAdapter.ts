@@ -3,7 +3,7 @@ import type { TaiVoiceAdapter, TaiAdapterConnectContext } from './voiceAdapter';
 import type { MinimalSocket, RealtimeAudioIO } from './xaiRealtimeAdapter';
 import type { GeminiLiveProfile } from './geminiLiveProfiles';
 import { recordGeminiLiveValidation } from './geminiLiveProfiles';
-import { GEMINI_LIVE_PRICING } from '../../data/geminiPricing';
+import { geminiLiveTerms } from '../exactPricing';
 import { GEMINI_LIVE_MODEL, GEMINI_LIVE_SOCKET, geminiLiveSetup, googlePcmEncode, googlePcmDecode, geminiLiveUsageEstimate, googleUsageFacts, geminiLiveRatesLabel, GEMINI_LIVE_VOICES } from './geminiLiveProtocol';
 import { settleGeminiLiveToken, markGeminiLiveActive, type GeminiLiveToken } from './geminiLiveBroker';
 
@@ -17,7 +17,7 @@ export function createGeminiLiveAdapter(opts:{profile:GeminiLiveProfile;hasCrede
   socket:(url:string)=>MinimalSocket;audio:RealtimeAudioIO;now?:()=>number;connectTimeoutMs?:number;
   getResumption?:()=>GeminiLiveResumption|null;setResumption?:(r:GeminiLiveResumption|null)=>void;
 }):TaiVoiceAdapter {
-  const now=opts.now??Date.now,p=opts.profile;
+  const now=opts.now??Date.now,p=opts.profile,terms=geminiLiveTerms(p.tier);
   let ctx:TaiAdapterConnectContext|null=null,ws:MinimalSocket|null=null,token:GeminiLiveToken|null=null;
   let closing=false,attempted=false,setupAccepted=false,capture=false,active:string|null=null,outputTurn:string|null=null,seq=0,inputId:string|null=null,inputText='';
   let stopTask:Promise<void>|null=null, cancelSetup:(()=>void)|null=null;
@@ -66,8 +66,8 @@ export function createGeminiLiveAdapter(opts:{profile:GeminiLiveProfile;hasCrede
     capabilities:{capture:true,playback:true,responder:'gemini-live',remoteCancel:false,serverTruncate:'unsupported',voiceSelection:true,onDevice:false,bargeIn:'natural'},
     disclosure:{egress:'google-live',costClass:p.tier==='free'?'conditional-free':'paid',provider:'gemini',profileId:p.id,profileRevision:p.revision,tier:p.tier,billingModality:'tokens',tokenRatesLabel:geminiLiveRatesLabel(p.tier),
       billing:p.tier==='free'?'Eligible Free model input/output $0; current billing entitlement is unverified. Unknown is not a free invoice. No fallback.': 'Token billing uses the canonical published rates shown below. A duration cap is not a dollar ceiling; Hard Stop cannot admit this unbounded session.',
-      privacy:`Audio and conversation go to Google. ${p.tier==='free'?GEMINI_LIVE_PRICING.freePrivacy:GEMINI_LIVE_PRICING.paidPrivacy} Profile: ${p.label}. Billing tier is owner-declared, not independently verified.`,
-      ratePerMinuteUsd:null,rateSource:GEMINI_LIVE_PRICING.source,rateAsOf:GEMINI_LIVE_PRICING.asOf},
+      privacy:`Audio and conversation go to Google. ${terms.privacy} Profile: ${p.label}. Billing tier is owner-declared, not independently verified.`,
+      ratePerMinuteUsd:null,rateSource:terms.source,rateAsOf:terms.asOf},
     async availability(){if(!opts.hasCredential())return{available:false,state:'credential-missing',reason:'Configure this exact profile in Gemini Accounts; no default/fallback key.'};return opts.readiness();},
     resumptionAvailable(voiceId=null){const r=opts.getResumption?.();return compatibleGeminiResumption(r,p,now(),voiceId)?{expiresAt:r.at+2*3600000}:null;},
     async voices(){return GEMINI_LIVE_VOICES.map(v=>({...v}));}, // Official prebuilt roster; no live/provider request.

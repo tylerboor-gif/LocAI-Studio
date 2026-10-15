@@ -1,0 +1,24 @@
+codex-linux-san,46520 --inherit-pid-namespace --sandbox-policy-cwd/worksp
+  `-bwrap,46547 --new-session --die-with-parent --ro-bind / / --dev /dev --perms 000 --tmpfs /tmp/codex-daemon-1000 ...
+      `-codex,46548 --sandbox-policy-cwd /workspace --command-cwd /workspace/LocAI-v684 --permission-profile{"type":"managed","file
+          `-MainThread,46554 scripts/run-suites.mjs --help
+              |-esbuild,46564 --service=0.28.2 --ping
+              |   |-{esbuild},46565
+              |   |-{esbuild},46566
+              |   |-{esbuild},46567
+              |   |-{esbuild},46568
+              |   |-{esbuild},46569
+              |   |-{esbuild},46570
+              |   |-{esbuild},46579
+              |   |-{esbuild},46580
+              |   `-{esbuild},48554
+              |-{MainThread},46557
+              |-{MainThread},46558
+              |-{MainThread},46559
+              |-{MainThread},46560
+              |-{MainThread},46561
+              |-{MainThread},46563
+              |-{MainThread},46575
+              |-{MainThread},46576
+              |-{MainThread},46577
+              `-{MainThread},46578

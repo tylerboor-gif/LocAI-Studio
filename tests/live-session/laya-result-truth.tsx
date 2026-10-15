@@ -8,7 +8,7 @@ import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
 import { governorContext, decisionFixture } from '../support/governorFixtures';
 import { materializeEvidence, seedCases } from '../../src/utils/governor/evidence';
 import { projectEvidenceForCandidate } from '../../src/utils/governor/projection';
-import { LAYA, LUNA, questionsFor, auditionCaseLabel, type QuestionSet, type AuditionRun } from '../../src/utils/governor/protocol';
+import { LAYA, LUNA, QWEN, questionsFor, auditionCaseLabel, type QuestionSet, type AuditionRun } from '../../src/utils/governor/protocol';
 import { layaPlan, layaReadiness, sendLaya, LAYA_TOKEN_WINDOW } from '../../src/utils/governor/laya';
 import { adapterFor } from '../../src/utils/governor/adapter';
 import { previewAudition, runAudition } from '../../src/utils/governor/audition';
@@ -117,7 +117,8 @@ await provesAsync({ claim: ['v6831.dl.candidate_attribution', 'v6831.dl.no_borro
   assert.match(latestCard(), /Latest audition · .*Luna|Latest audition · /); assert.match(latestCard(), /100%/, 'Luna shows its own grade');
   /* v6.8.3.3 — the retired candidate is not offered for selection; picking its id falls back to the active candidate. */
   const options = r.root.findByProps({ 'aria-label': 'Candidate' }).findAllByType('option').map((o) => o.props.value);
-  assert.deepEqual(options, [LUNA.id], 'Laya (retired) is not selectable');
+  assert.deepEqual(options, [LUNA.id, QWEN.id], 'only the current cloud Luna and local Qwen candidates are selectable');
+  assert.ok(!options.includes(LAYA.id), 'Laya remains retired and unavailable for new auditions');
   await pick(LAYA.id);
   assert.doesNotMatch(latestCard(), new RegExp(`Latest audition · ${LAYA.label.replace(/[()]/g, '.')}`), 'a retired candidate cannot be selected');
   await pick(LUNA.id);

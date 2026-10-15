@@ -1,0 +1,3863 @@
+{
+  "generatedBy": "tests/exact-models/model-census.ts",
+  "grows": "Register new catalogs in src/utils/hubRoster.ts MODEL_CATALOG_SOURCES; planned models in PLANNED_MODELS; live ids via registerLiveModels.",
+  "summary": {
+    "models": 79,
+    "hubSelectable": 48,
+    "bySurface": {
+      "hub": 48,
+      "squad": 48,
+      "interact": 47,
+      "projects": 47,
+      "roundtable": 47,
+      "compare": 58,
+      "code": 1,
+      "generate": 30
+    },
+    "byKind": {
+      "text": 47,
+      "code": 1,
+      "audio": 1,
+      "image": 16,
+      "video": 14
+    },
+    "byProvider": {
+      "xai": 12,
+      "openai": 17,
+      "gemini": 16,
+      "anthropic": 9,
+      "kimi": 4,
+      "deepseek": 2,
+      "zai": 4,
+      "alibaba": 15
+    },
+    "planned": [],
+    "liveOnly": [],
+    "unknownTemperature": [
+      "grok-4.7",
+      "grok-build-0.1",
+      "gpt-audio-1.5",
+      "claude-sonnet-5-5",
+      "kimi-k2.7-code-highspeed",
+      "kimi-k2.7-code",
+      "kimi-k2.6",
+      "qwen3.8-flash",
+      "qwen3.8-max",
+      "qwen3.8-omni-flash",
+      "qwen3.7-plus",
+      "qwen3.7-flash"
+    ],
+    "unknownEffort": [
+      "grok-build-0.1",
+      "gpt-audio-1.5",
+      "gemini-3.1-flash-lite",
+      "qwen3.8-max",
+      "qwen3.8-omni-flash",
+      "qwen3.7-plus",
+      "qwen3.7-flash"
+    ],
+    "unknownThinking": [],
+    "unknownFunctionCalling": [
+      "grok-build-0.1",
+      "o4-mini",
+      "gpt-5.3-codex",
+      "gemini-flash-latest",
+      "gemini-flash-lite-latest",
+      "glm-5.3",
+      "qwen3.7-plus",
+      "qwen3.7-flash"
+    ],
+    "unprofiled": [
+      "grok-imagine-image-2.0",
+      "grok-imagine-image-quality",
+      "grok-imagine-image",
+      "grok-imagine-video-1.5",
+      "grok-imagine-video",
+      "gpt-5.3-codex",
+      "gpt-image-2.5-flare",
+      "gpt-image-2.5-sunburst",
+      "gpt-image-2",
+      "gpt-image-1.5",
+      "gpt-image-1-mini",
+      "qwen-image-3.0-pro",
+      "wan3.0-video"
+    ],
+    "contradictions": []
+  },
+  "rows": [
+    {
+      "provider": "xai",
+      "model": "grok-4.7",
+      "label": "Grok 4.7",
+      "kinds": [
+        "text"
+      ],
+      "surfaces": [
+        "hub",
+        "squad",
+        "interact",
+        "projects",
+        "roundtable",
+        "compare"
+      ],
+      "status": "selectable",
+      "sources": [
+        "types.ts CHAT_MODELS"
+      ],
+      "liveOnly": false,
+      "hubSelectable": true,
+      "profiled": true,
+      "lifecycle": "active",
+      "provenance": "exact · verified 2026-09-23",
+      "temperature": "unknown",
+      "temperatureBasis": "fallthrough",
+      "effort": "low/medium/high/extra",
+      "effortBasis": "documented",
+      "thinking": "none",
+      "thinkingBasis": "transport",
+      "inputs": "text:s image:s audio:u video:u file:u",
+      "outputs": "text:s image:u audio:u video:u file:u",
+      "audioEveryRequest": false,
+      "functionCalling": "supported",
+      "workspaceWrite": "supported",
+      "structuredOutputHub": "supported",
+      "hostedTools": [
+        "attachmentSearch",
+        "fileSearch",
+        "webSearch",
+        "xSearch",
+        "codeInterpreter",
+        "imageGeneration"
+      ],
+      "price": "2/6 per M tok (exact)",
+      "unknowns": [
+        "controls.temperature"
+      ],
+      "contradictions": []
+    },
+    {
+      "provider": "xai",
+      "model": "grok-4.6",
+      "label": "Grok 4.6",
+      "kinds": [
+        "text"
+      ],
+      "surfaces": [
+        "hub",
+        "squad",
+        "interact",
+        "projects",
+        "roundtable",
+        "compare"
+      ],
+      "status": "selectable",
+      "sources": [
+        "types.ts CHAT_MODELS"
+      ],
+      "liveOnly": false,
+      "hubSelectable": true,
+      "profiled": true,
+      "lifecycle": "ga",
+      "provenance": "profile",
+      "temperature": "adjustable",
+      "temperatureBasis": "family-rule",
+      "effort": "low/medium/high/extra",
+      "effortBasis": "documented",
+      "thinking": "none",
+      "thinkingBasis": "transport",
+      "inputs": "text:s image:s audio:u video:u file:u",
+      "outputs": "text:s image:u audio:u video:u file:u",
+      "audioEveryRequest": false,
+      "functionCalling": "supported",
+      "workspaceWrite": "supported",
+      "structuredOutputHub": "unsupported",
+      "hostedTools": [
+        "webSearch",
+        "xSearch",
+        "codeInterpreter",
+        "imageGeneration"
+      ],
+      "price": "2/6 per M tok (exact)",
+      "unknowns": [
+        "input.audio",
+        "input.video",
+        "input.file"
+      ],
+      "contradictions": []
+    },
+    {
+      "provider": "xai",
+      "model": "grok-4.5",
+      "label": "Grok 4.5",
+      "kinds": [
+        "text"
+      ],
+      "surfaces": [
+        "hub",
+        "squad",
+        "interact",
+        "projects",
+        "roundtable",
+        "compare"
+      ],
+      "status": "selectable",
+      "sources": [
+        "types.ts CHAT_MODELS"
+      ],
+      "liveOnly": false,
+      "hubSelectable": true,
+      "profiled": true,
+      "lifecycle": "ga",
+      "provenance": "profile",
+      "temperature": "adjustable",
+      "temperatureBasis": "family-rule",
+      "effort": "low/medium/high",
+      "effortBasis": "documented",
+      "thinking": "none",
+      "thinkingBasis": "transport",
+      "inputs": "text:s image:s audio:u video:u file:u",
+      "outputs": "text:s image:u audio:u video:u file:u",
+      "audioEveryRequest": false,
+      "functionCalling": "supported",
+      "workspaceWrite": "supported",
+      "structuredOutputHub": "unsupported",
+      "hostedTools": [
+        "webSearch",
+        "xSearch",
+        "codeInterpreter",
+        "imageGeneration"
+      ],
+      "price": "2/6 per M tok (exact)",
+      "unknowns": [
+        "input.audio",
+        "input.video",
+        "input.file"
+      ],
+      "contradictions": []
+    },
+    {
+      "provider": "xai",
+      "model": "grok-4.3",
+      "label": "Grok 4.3",
+      "kinds": [
+        "text"
+      ],
+      "surfaces": [
+        "hub",
+        "squad",
+        "interact",
+        "projects",
+        "roundtable",
+        "compare"
+      ],
+      "status": "selectable",
+      "sources": [
+        "types.ts CHAT_MODELS"
+      ],
+      "liveOnly": false,
+      "hubSelectable": true,
+      "profiled": true,
+      "lifecycle": "ga",
+      "provenance": "profile",
+      "temperature": "adjustable",
+      "temperatureBasis": "family-rule",
+      "effort": "low/medium/high",
+      "effortBasis": "documented",
+      "thinking": "none",
+      "thinkingBasis": "transport",
+      "inputs": "text:s image:s audio:u video:u file:u",
+      "outputs": "text:s image:u audio:u video:u file:u",
+      "audioEveryRequest": false,
+      "functionCalling": "supported",
+      "workspaceWrite": "supported",
+      "structuredOutputHub": "unsupported",
+      "hostedTools": [
+        "webSearch",
+        "xSearch",
+        "codeInterpreter",
+        "imageGeneration"
+      ],
+      "price": "1.25/2.5 per M tok (exact)",
+      "unknowns": [
+        "input.audio",
+        "input.video",
+        "input.file"
+      ],
+      "contradictions": []
+    },
+    {
+      "provider": "xai",
+      "model": "grok-4.20",
+      "label": "Grok 4.20",
+      "kinds": [
+        "text"
+      ],
+      "surfaces": [
+        "hub",
+        "squad",
+        "interact",
+        "projects",
+        "roundtable",
+        "compare"
+      ],
+      "status": "selectable",
+      "sources": [
+        "types.ts CHAT_MODELS"
+      ],
+      "liveOnly": false,
+      "hubSelectable": true,
+      "profiled": true,
+      "lifecycle": "ga",
+      "provenance": "profile",
+      "temperature": "adjustable",
+      "temperatureBasis": "family-rule",
+      "effort": "none",
+      "effortBasis": "documented",
+      "thinking": "none",
+      "thinkingBasis": "transport",
+      "inputs": "text:s image:s audio:u video:u file:u",
+      "outputs": "text:s image:u audio:u video:u file:u",
+      "audioEveryRequest": false,
+      "functionCalling": "supported",
+      "workspaceWrite": "supported",
+      "structuredOutputHub": "unsupported",
+      "hostedTools": [
+        "webSearch",
+        "xSearch",
+        "codeInterpreter",
+        "imageGeneration"
+      ],
+      "price": "1.25/2.5 per M tok (exact)",
+      "unknowns": [
+        "input.audio",
+        "input.video",
+        "input.file"
+      ],
+      "contradictions": []
+    },
+    {
+      "provider": "xai",
+      "model": "grok-build-0.1",
+      "label": "Grok Build",
+      "kinds": [
+        "text"
+      ],
+      "surfaces": [
+        "hub",
+        "squad",
+        "interact",
+        "projects",
+        "roundtable",
+        "compare"
+      ],
+      "status": "selectable",
+      "sources": [
+        "types.ts CHAT_MODELS"
+      ],
+      "liveOnly": false,
+      "hubSelectable": true,
+      "profiled": true,
+      "lifecycle": "ga",
+      "provenance": "profile",
+      "temperature": "unknown",
+      "temperatureBasis": "fallthrough",
+      "effort": "unknown",
+      "effortBasis": "fallthrough",
+      "thinking": "none",
+      "thinkingBasis": "transport",
+      "inputs": "text:s image:s audio:u video:u file:u",
+      "outputs": "text:s image:u audio:u video:u file:u",
+      "audioEveryRequest": false,
+      "functionCalling": "unknown",
+      "workspaceWrite": "unknown",
+      "structuredOutputHub": "unsupported",
+      "hostedTools": [
+        "webSearch",
+        "xSearch",
+        "codeInterpreter",
+        "imageGeneration"
+      ],
+      "price": "1/2 per M tok (exact)",
+      "unknowns": [
+        "input.audio",
+        "input.video",
+        "input.file",
+        "functionCalling",
+        "controls.temperature",
+        "controls.effort"
+      ],
+      "contradictions": []
+    },
+    {
+      "provider": "xai",
+      "model": "grok-imagine-image-2.0",
+      "label": "Imagine Image 2.0",
+      "kinds": [
+        "image"
+      ],
+      "surfaces": [
+        "generate",
+        "compare"
+      ],
+      "status": "selectable",
+      "sources": [
+        "types.ts IMAGE_MODELS"
+      ],
+      "liveOnly": false,
+      "hubSelectable": false,
+      "profiled": false,
+      "lifecycle": "unknown",
+      "provenance": "none",
+      "temperature": "n/a",
+      "temperatureBasis": "n/a",
+      "effort": "n/a",
+      "effortBasis": "n/a",
+      "thinking": "n/a",
+      "thinkingBasis": "n/a",
+      "inputs": "text:u image:u audio:u video:u file:u",
+      "outputs": "text:u image:u audio:u video:u file:u",
+      "audioEveryRequest": false,
+      "functionCalling": "n/a",
+      "workspaceWrite": "n/a",
+      "structuredOutputHub": "n/a",
+      "hostedTools": [
+        "webSearch",
+        "xSearch",
+        "codeInterpreter",
+        "imageGeneration"
+      ],
+      "price": "see Published Pricing (per-image/second units)",
+      "unknowns": [
+        "input.text",
+        "input.image",
+        "input.audio",
+        "input.video",
+        "input.file"
+      ],
+      "contradictions": []
+    },
+    {
+      "provider": "xai",
+      "model": "grok-imagine-image-quality",
+      "label": "Imagine Quality",
+      "kinds": [
+        "image"
+      ],
+      "surfaces": [
+        "generate",
+        "compare"
+      ],
+      "status": "selectable",
+      "sources": [
+        "types.ts IMAGE_MODELS"
+      ],
+      "liveOnly": false,
+      "hubSelectable": false,
+      "profiled": false,
+      "lifecycle": "unknown",
+      "provenance": "none",
+      "temperature": "n/a",
+      "temperatureBasis": "n/a",
+      "effort": "n/a",
+      "effortBasis": "n/a",
+      "thinking": "n/a",
+      "thinkingBasis": "n/a",
+      "inputs": "text:u image:u audio:u video:u file:u",
+      "outputs": "text:u image:u audio:u video:u file:u",
+      "audioEveryRequest": false,
+      "functionCalling": "n/a",
+      "workspaceWrite": "n/a",
+      "structuredOutputHub": "n/a",
+      "hostedTools": [
+        "webSearch",
+        "xSearch",
+        "codeInterpreter",
+        "imageGeneration"
+      ],
+      "price": "see Published Pricing (per-image/second units)",
+      "unknowns": [
+        "input.text",
+        "input.image",
+        "input.audio",
+        "input.video",
+        "input.file"
+      ],
+      "contradictions": []
+    },
+    {
+      "provider": "xai",
+      "model": "grok-imagine-image",
+      "label": "Imagine Speed",
+      "kinds": [
+        "image"
+      ],
+      "surfaces": [
+        "generate",
+        "compare"
+      ],
+      "status": "selectable",
+      "sources": [
+        "types.ts IMAGE_MODELS"
+      ],
+      "liveOnly": false,
+      "hubSelectable": false,
+      "profiled": false,
+      "lifecycle": "unknown",
+      "provenance": "none",
+      "temperature": "n/a",
+      "temperatureBasis": "n/a",
+      "effort": "n/a",
+      "effortBasis": "n/a",
+      "thinking": "n/a",
+      "thinkingBasis": "n/a",
+      "inputs": "text:u image:u audio:u video:u file:u",
+      "outputs": "text:u image:u audio:u video:u file:u",
+      "audioEveryRequest": false,
+      "functionCalling": "n/a",
+      "workspaceWrite": "n/a",
+      "structuredOutputHub": "n/a",
+      "hostedTools": [
+        "webSearch",
+        "xSearch",
+        "codeInterpreter",
+        "imageGeneration"
+      ],
+      "price": "see Published Pricing (per-image/second units)",
+      "unknowns": [
+        "input.text",
+        "input.image",
+        "input.audio",
+        "input.video",
+        "input.file"
+      ],
+      "contradictions": []
+    },
+    {
+      "provider": "xai",
+      "model": "grok-imagine-video-1.5",
+      "label": "Imagine Video 1.5",
+      "kinds": [
+        "video"
+      ],
+      "surfaces": [
+        "generate"
+      ],
+      "status": "selectable",
+      "sources": [
+        "types.ts VIDEO_MODELS"
+      ],
+      "liveOnly": false,
+      "hubSelectable": false,
+      "profiled": false,
+      "lifecycle": "unknown",
+      "provenance": "none",
+      "temperature": "n/a",
+      "temperatureBasis": "n/a",
+      "effort": "n/a",
+      "effortBasis": "n/a",
+      "thinking": "n/a",
+      "thinkingBasis": "n/a",
+      "inputs": "text:u image:u audio:u video:u file:u",
+      "outputs": "text:u image:u audio:u video:u file:u",
+      "audioEveryRequest": false,
+      "functionCalling": "n/a",
+      "workspaceWrite": "n/a",
+      "structuredOutputHub": "n/a",
+      "hostedTools": [
+        "webSearch",
+        "xSearch",
+        "codeInterpreter",
+        "imageGeneration"
+      ],
+      "price": "see Published Pricing (per-image/second units)",
+      "unknowns": [
+        "input.text",
+        "input.image",
+        "input.audio",
+        "input.video",
+        "input.file"
+      ],
+      "contradictions": []
+    },
+    {
+      "provider": "xai",
+      "model": "grok-imagine-video",
+      "label": "Imagine Video · Classic",
+      "kinds": [
+        "video"
+      ],
+      "surfaces": [
+        "generate"
+      ],
+      "status": "selectable",
+      "sources": [
+        "types.ts VIDEO_MODELS"
+      ],
+      "liveOnly": false,
+      "hubSelectable": false,
+      "profiled": false,
+      "lifecycle": "unknown",
+      "provenance": "none",
+      "temperature": "n/a",
+      "temperatureBasis": "n/a",
+      "effort": "n/a",
+      "effortBasis": "n/a",
+      "thinking": "n/a",
+      "thinkingBasis": "n/a",
+      "inputs": "text:u image:u audio:u video:u file:u",
+      "outputs": "text:u image:u audio:u video:u file:u",
+      "audioEveryRequest": false,
+      "functionCalling": "n/a",
+      "workspaceWrite": "n/a",
+      "structuredOutputHub": "n/a",
+      "hostedTools": [
+        "webSearch",
+        "xSearch",
+        "codeInterpreter",
+        "imageGeneration"
+      ],
+      "price": "see Published Pricing (per-image/second units)",
+      "unknowns": [
+        "input.text",
+        "input.image",
+        "input.audio",
+        "input.video",
+        "input.file"
+      ],
+      "contradictions": []
+    },
+    {
+      "provider": "xai",
+      "model": "grok-imagine-video-1.5-lite",
+      "label": "Imagine Video 1.5 Lite",
+      "kinds": [
+        "video"
+      ],
+      "surfaces": [
+        "generate"
+      ],
+      "status": "selectable",
+      "sources": [
+        "types.ts VIDEO_MODELS"
+      ],
+      "liveOnly": false,
+      "hubSelectable": false,
+      "profiled": true,
+      "lifecycle": "ga",
+      "provenance": "profile",
+      "temperature": "n/a",
+      "temperatureBasis": "n/a",
+      "effort": "n/a",
+      "effortBasis": "n/a",
+      "thinking": "n/a",
+      "thinkingBasis": "n/a",
+      "inputs": "text:s image:s audio:u video:u file:u",
+      "outputs": "text:u image:u audio:u video:s file:u",
+      "audioEveryRequest": false,
+      "functionCalling": "n/a",
+      "workspaceWrite": "n/a",
+      "structuredOutputHub": "n/a",
+      "hostedTools": [
+        "webSearch",
+        "xSearch",
+        "codeInterpreter",
+        "imageGeneration"
+      ],
+      "price": "see Published Pricing (per-image/second units)",
+      "unknowns": [],
+      "contradictions": []
+    },
+    {
+      "provider": "openai",
+      "model": "gpt-6-astra",
+      "label": "GPT-6 Astra",
+      "kinds": [
+        "text"
+      ],
+      "surfaces": [
+        "hub",
+        "squad",
+        "interact",
+        "projects",
+        "roundtable",
+        "compare"
+      ],
+      "status": "selectable",
+      "sources": [
+        "openai.ts OPENAI_CHAT_FALLBACK"
+      ],
+      "liveOnly": false,
+      "hubSelectable": true,
+      "profiled": true,
+      "lifecycle": "ga",
+      "provenance": "profile",
+      "temperature": "fixed 1",
+      "temperatureBasis": "observed",
+      "effort": "low/medium/high/extra/max",
+      "effortBasis": "documented",
+      "thinking": "none",
+      "thinkingBasis": "transport",
+      "inputs": "text:s image:u audio:u video:u file:u",
+      "outputs": "text:s image:u audio:u video:u file:u",
+      "audioEveryRequest": false,
+      "functionCalling": "supported",
+      "workspaceWrite": "supported",
+      "structuredOutputHub": "unsupported",
+      "hostedTools": [
+        "webSearch",
+        "codeInterpreter",
+        "imageGeneration",
+        "fileSearch",
+        "computerUse",
+        "applyPatch",
+        "toolSearch",
+        "hostedShell",
+        "skills"
+      ],
+      "price": "10/50 per M tok (exact)",
+      "unknowns": [
+        "input.image",
+        "input.audio",
+        "input.video",
+        "input.file"
+      ],
+      "contradictions": []
+    },
+    {
+      "provider": "openai",
+      "model": "gpt-6.1-sol",
+      "label": "GPT-6.1 Sol",
+      "kinds": [
+        "text"
+      ],
+      "surfaces": [
+        "hub",
+        "squad",
+        "interact",
+        "projects",
+        "roundtable",
+        "compare"
+      ],
+      "status": "selectable",
+      "sources": [
+        "openai.ts OPENAI_CHAT_FALLBACK"
+      ],
+      "liveOnly": false,
+      "hubSelectable": true,
+      "profiled": true,
+      "lifecycle": "active",
+      "provenance": "exact · verified 2026-10-01",
+      "temperature": "rejected",
+      "temperatureBasis": "documented",
+      "effort": "low/medium/high/extra/max",
+      "effortBasis": "documented",
+      "thinking": "none",
+      "thinkingBasis": "transport",
+      "inputs": "text:s image:s audio:u video:u file:u",
+      "outputs": "text:s image:u audio:u video:u file:u",
+      "audioEveryRequest": false,
+      "functionCalling": "supported",
+      "workspaceWrite": "supported",
+      "structuredOutputHub": "unsupported",
+      "hostedTools": [
+        "webSearch",
+        "codeInterpreter",
+        "imageGeneration",
+        "fileSearch",
+        "computerUse",
+        "applyPatch",
+        "toolSearch",
+        "hostedShell",
+        "skills"
+      ],
+      "price": "2/10 per M tok (exact)",
+      "unknowns": [],
+      "contradictions": []
+    },
+    {
+      "provider": "openai",
+      "model": "gpt-6-sol",
+      "label": "GPT-6 Sol",
+      "kinds": [
+        "text"
+      ],
+      "surfaces": [
+        "hub",
+        "squad",
+        "interact",
+        "projects",
+        "roundtable",
+        "compare"
+      ],
+      "status": "selectable",
+      "sources": [
+        "openai.ts OPENAI_CHAT_FALLBACK"
+      ],
+      "liveOnly": false,
+      "hubSelectable": true,
+      "profiled": true,
+      "lifecycle": "active",
+      "provenance": "exact · verified 2026-09-23",
+      "temperature": "fixed 1",
+      "temperatureBasis": "observed",
+      "effort": "none/low/medium/high/extra/max",
+      "effortBasis": "documented",
+      "thinking": "none",
+      "thinkingBasis": "transport",
+      "inputs": "text:s image:s audio:u video:u file:s",
+      "outputs": "text:s image:u audio:u video:u file:u",
+      "audioEveryRequest": false,
+      "functionCalling": "supported",
+      "workspaceWrite": "supported",
+      "structuredOutputHub": "unsupported",
+      "hostedTools": [
+        "webSearch",
+        "codeInterpreter",
+        "imageGeneration",
+        "fileSearch",
+        "computerUse",
+        "applyPatch",
+        "toolSearch",
+        "hostedShell",
+        "skills"
+      ],
+      "price": "2/10 per M tok (exact)",
+      "unknowns": [
+        "controls.temperature"
+      ],
+      "contradictions": []
+    },
+    {
+      "provider": "openai",
+      "model": "gpt-6-luna",
+      "label": "GPT-6 Luna",
+      "kinds": [
+        "text"
+      ],
+      "surfaces": [
+        "hub",
+        "squad",
+        "interact",
+        "projects",
+        "roundtable",
+        "compare"
+      ],
+      "status": "selectable",
+      "sources": [
+        "openai.ts OPENAI_CHAT_FALLBACK"
+      ],
+      "liveOnly": false,
+      "hubSelectable": true,
+      "profiled": true,
+      "lifecycle": "active",
+      "provenance": "exact · verified 2026-09-23",
+      "temperature": "fixed 1",
+      "temperatureBasis": "observed",
+      "effort": "none/low/medium/high/extra/max",
+      "effortBasis": "documented",
+      "thinking": "none",
+      "thinkingBasis": "transport",
+      "inputs": "text:s image:s audio:u video:u file:s",
+      "outputs": "text:s image:u audio:u video:u file:u",
+      "audioEveryRequest": false,
+      "functionCalling": "supported",
+      "workspaceWrite": "supported",
+      "structuredOutputHub": "unsupported",
+      "hostedTools": [
+        "webSearch",
+        "codeInterpreter",
+        "imageGeneration",
+        "fileSearch",
+        "computerUse",
+        "applyPatch",
+        "toolSearch",
+        "hostedShell",
+        "skills"
+      ],
+      "price": "0.1/0.5 per M tok (exact)",
+      "unknowns": [
+        "controls.temperature"
+      ],
+      "contradictions": []
+    },
+    {
+      "provider": "openai",
+      "model": "gpt-5.6-terra",
+      "label": "GPT-5.6 Terra",
+      "kinds": [
+        "text"
+      ],
+      "surfaces": [
+        "hub",
+        "squad",
+        "interact",
+        "projects",
+        "roundtable",
+        "compare"
+      ],
+      "status": "selectable",
+      "sources": [
+        "openai.ts OPENAI_CHAT_FALLBACK"
+      ],
+      "liveOnly": false,
+      "hubSelectable": true,
+      "profiled": true,
+      "lifecycle": "ga",
+      "provenance": "profile",
+      "temperature": "fixed 1",
+      "temperatureBasis": "observed",
+      "effort": "none/low/medium/high/extra/max",
+      "effortBasis": "observed",
+      "thinking": "none",
+      "thinkingBasis": "transport",
+      "inputs": "text:s image:u audio:u video:u file:u",
+      "outputs": "text:s image:u audio:u video:u file:u",
+      "audioEveryRequest": false,
+      "functionCalling": "supported",
+      "workspaceWrite": "supported",
+      "structuredOutputHub": "unsupported",
+      "hostedTools": [
+        "webSearch",
+        "codeInterpreter",
+        "imageGeneration",
+        "fileSearch",
+        "computerUse",
+        "applyPatch",
+        "toolSearch",
+        "hostedShell",
+        "skills"
+      ],
+      "price": "2/12 per M tok (exact)",
+      "unknowns": [
+        "input.image",
+        "input.audio",
+        "input.video",
+        "input.file"
+      ],
+      "contradictions": []
+    },
+    {
+      "provider": "openai",
+      "model": "gpt-5.6-sol",
+      "label": "GPT-5.6 Sol",
+      "kinds": [
+        "text"
+      ],
+      "surfaces": [
+        "hub",
+        "squad",
+        "interact",
+        "projects",
+        "roundtable",
+        "compare"
+      ],
+      "status": "selectable",
+      "sources": [
+        "openai.ts OPENAI_CHAT_FALLBACK"
+      ],
+      "liveOnly": false,
+      "hubSelectable": true,
+      "profiled": true,
+      "lifecycle": "ga",
+      "provenance": "profile",
+      "temperature": "fixed 1",
+      "temperatureBasis": "observed",
+      "effort": "none/low/medium/high/extra/max",
+      "effortBasis": "observed",
+      "thinking": "none",
+      "thinkingBasis": "transport",
+      "inputs": "text:s image:u audio:u video:u file:u",
+      "outputs": "text:s image:u audio:u video:u file:u",
+      "audioEveryRequest": false,
+      "functionCalling": "supported",
+      "workspaceWrite": "supported",
+      "structuredOutputHub": "unsupported",
+      "hostedTools": [
+        "webSearch",
+        "codeInterpreter",
+        "imageGeneration",
+        "fileSearch",
+        "computerUse",
+        "applyPatch",
+        "toolSearch",
+        "hostedShell",
+        "skills"
+      ],
+      "price": "4/20 per M tok (exact)",
+      "unknowns": [
+        "input.image",
+        "input.audio",
+        "input.video",
+        "input.file"
+      ],
+      "contradictions": []
+    },
+    {
+      "provider": "openai",
+      "model": "gpt-5.6-luna",
+      "label": "GPT-5.6 Luna",
+      "kinds": [
+        "text"
+      ],
+      "surfaces": [
+        "hub",
+        "squad",
+        "interact",
+        "projects",
+        "roundtable",
+        "compare"
+      ],
+      "status": "selectable",
+      "sources": [
+        "openai.ts OPENAI_CHAT_FALLBACK"
+      ],
+      "liveOnly": false,
+      "hubSelectable": true,
+      "profiled": true,
+      "lifecycle": "ga",
+      "provenance": "profile",
+      "temperature": "fixed 1",
+      "temperatureBasis": "observed",
+      "effort": "none/low/medium/high/extra/max",
+      "effortBasis": "observed",
+      "thinking": "none",
+      "thinkingBasis": "transport",
+      "inputs": "text:s image:u audio:u video:u file:u",
+      "outputs": "text:s image:u audio:u video:u file:u",
+      "audioEveryRequest": false,
+      "functionCalling": "supported",
+      "workspaceWrite": "supported",
+      "structuredOutputHub": "unsupported",
+      "hostedTools": [
+        "webSearch",
+        "codeInterpreter",
+        "imageGeneration",
+        "fileSearch",
+        "computerUse",
+        "applyPatch",
+        "toolSearch",
+        "hostedShell",
+        "skills"
+      ],
+      "price": "0.2/1.2 per M tok (exact)",
+      "unknowns": [
+        "input.image",
+        "input.audio",
+        "input.video",
+        "input.file"
+      ],
+      "contradictions": []
+    },
+    {
+      "provider": "openai",
+      "model": "gpt-5.5",
+      "label": "GPT-5.5",
+      "kinds": [
+        "text"
+      ],
+      "surfaces": [
+        "hub",
+        "squad",
+        "interact",
+        "projects",
+        "roundtable",
+        "compare"
+      ],
+      "status": "selectable",
+      "sources": [
+        "openai.ts OPENAI_CHAT_FALLBACK"
+      ],
+      "liveOnly": false,
+      "hubSelectable": true,
+      "profiled": true,
+      "lifecycle": "ga",
+      "provenance": "profile",
+      "temperature": "fixed 1",
+      "temperatureBasis": "observed",
+      "effort": "low/medium/high",
+      "effortBasis": "family-rule",
+      "thinking": "none",
+      "thinkingBasis": "transport",
+      "inputs": "text:s image:u audio:u video:u file:u",
+      "outputs": "text:s image:u audio:u video:u file:u",
+      "audioEveryRequest": false,
+      "functionCalling": "supported",
+      "workspaceWrite": "supported",
+      "structuredOutputHub": "unsupported",
+      "hostedTools": [
+        "webSearch",
+        "codeInterpreter",
+        "imageGeneration",
+        "fileSearch"
+      ],
+      "price": "5/30 per M tok (exact)",
+      "unknowns": [
+        "input.image",
+        "input.audio",
+        "input.video",
+        "input.file"
+      ],
+      "contradictions": []
+    },
+    {
+      "provider": "openai",
+      "model": "gpt-5.4-mini",
+      "label": "GPT-5.4 Mini",
+      "kinds": [
+        "text"
+      ],
+      "surfaces": [
+        "hub",
+        "squad",
+        "interact",
+        "projects",
+        "roundtable",
+        "compare"
+      ],
+      "status": "selectable",
+      "sources": [
+        "openai.ts OPENAI_CHAT_FALLBACK"
+      ],
+      "liveOnly": false,
+      "hubSelectable": true,
+      "profiled": true,
+      "lifecycle": "ga",
+      "provenance": "profile",
+      "temperature": "fixed 1",
+      "temperatureBasis": "observed",
+      "effort": "low/medium/high",
+      "effortBasis": "family-rule",
+      "thinking": "none",
+      "thinkingBasis": "transport",
+      "inputs": "text:s image:u audio:u video:u file:u",
+      "outputs": "text:s image:u audio:u video:u file:u",
+      "audioEveryRequest": false,
+      "functionCalling": "supported",
+      "workspaceWrite": "supported",
+      "structuredOutputHub": "unsupported",
+      "hostedTools": [
+        "webSearch",
+        "codeInterpreter",
+        "imageGeneration",
+        "fileSearch"
+      ],
+      "price": "0.75/4.5 per M tok (exact)",
+      "unknowns": [
+        "input.image",
+        "input.audio",
+        "input.video",
+        "input.file"
+      ],
+      "contradictions": []
+    },
+    {
+      "provider": "openai",
+      "model": "o4-mini",
+      "label": "o4-mini",
+      "kinds": [
+        "text"
+      ],
+      "surfaces": [
+        "hub",
+        "squad",
+        "interact",
+        "projects",
+        "roundtable",
+        "compare"
+      ],
+      "status": "selectable",
+      "sources": [
+        "openai.ts OPENAI_CHAT_FALLBACK"
+      ],
+      "liveOnly": false,
+      "hubSelectable": true,
+      "profiled": true,
+      "lifecycle": "ga",
+      "provenance": "profile",
+      "temperature": "fixed 1",
+      "temperatureBasis": "observed",
+      "effort": "low/medium/high",
+      "effortBasis": "family-rule",
+      "thinking": "none",
+      "thinkingBasis": "transport",
+      "inputs": "text:s image:u audio:u video:u file:u",
+      "outputs": "text:s image:u audio:u video:u file:u",
+      "audioEveryRequest": false,
+      "functionCalling": "unknown",
+      "workspaceWrite": "unknown",
+      "structuredOutputHub": "unsupported",
+      "hostedTools": [
+        "webSearch",
+        "codeInterpreter",
+        "imageGeneration",
+        "fileSearch"
+      ],
+      "price": "1.1/4.4 per M tok (exact)",
+      "unknowns": [
+        "input.image",
+        "input.audio",
+        "input.video",
+        "input.file",
+        "functionCalling"
+      ],
+      "contradictions": []
+    },
+    {
+      "provider": "openai",
+      "model": "gpt-5.3-codex",
+      "label": "GPT-5.3 Codex",
+      "kinds": [
+        "code"
+      ],
+      "surfaces": [
+        "code"
+      ],
+      "status": "selectable",
+      "sources": [
+        "openai.ts OPENAI_CODE_FALLBACK"
+      ],
+      "liveOnly": false,
+      "hubSelectable": false,
+      "profiled": false,
+      "lifecycle": "unknown",
+      "provenance": "none",
+      "temperature": "fixed 1",
+      "temperatureBasis": "observed",
+      "effort": "low/medium/high",
+      "effortBasis": "family-rule",
+      "thinking": "none",
+      "thinkingBasis": "transport",
+      "inputs": "text:u image:u audio:u video:u file:u",
+      "outputs": "text:u image:u audio:u video:u file:u",
+      "audioEveryRequest": false,
+      "functionCalling": "unknown",
+      "workspaceWrite": "unknown",
+      "structuredOutputHub": "unsupported",
+      "hostedTools": [
+        "webSearch",
+        "codeInterpreter",
+        "imageGeneration",
+        "fileSearch"
+      ],
+      "price": "1.75/14 per M tok (exact)",
+      "unknowns": [
+        "input.text",
+        "input.image",
+        "input.audio",
+        "input.video",
+        "input.file",
+        "functionCalling"
+      ],
+      "contradictions": []
+    },
+    {
+      "provider": "openai",
+      "model": "gpt-image-2.5-flare",
+      "label": "GPT Image 2.5 Flare",
+      "kinds": [
+        "image"
+      ],
+      "surfaces": [
+        "generate",
+        "compare"
+      ],
+      "status": "selectable",
+      "sources": [
+        "openai.ts OPENAI_IMAGE_FALLBACK"
+      ],
+      "liveOnly": false,
+      "hubSelectable": false,
+      "profiled": false,
+      "lifecycle": "unknown",
+      "provenance": "none",
+      "temperature": "n/a",
+      "temperatureBasis": "n/a",
+      "effort": "n/a",
+      "effortBasis": "n/a",
+      "thinking": "n/a",
+      "thinkingBasis": "n/a",
+      "inputs": "text:u image:u audio:u video:u file:u",
+      "outputs": "text:u image:u audio:u video:u file:u",
+      "audioEveryRequest": false,
+      "functionCalling": "n/a",
+      "workspaceWrite": "n/a",
+      "structuredOutputHub": "n/a",
+      "hostedTools": [
+        "webSearch",
+        "codeInterpreter",
+        "imageGeneration",
+        "fileSearch"
+      ],
+      "price": "see Published Pricing (per-image/second units)",
+      "unknowns": [
+        "input.text",
+        "input.image",
+        "input.audio",
+        "input.video",
+        "input.file"
+      ],
+      "contradictions": []
+    },
+    {
+      "provider": "openai",
+      "model": "gpt-image-2.5-sunburst",
+      "label": "GPT Image 2.5 Sunburst",
+      "kinds": [
+        "image"
+      ],
+      "surfaces": [
+        "generate",
+        "compare"
+      ],
+      "status": "selectable",
+      "sources": [
+        "openai.ts OPENAI_IMAGE_FALLBACK"
+      ],
+      "liveOnly": false,
+      "hubSelectable": false,
+      "profiled": false,
+      "lifecycle": "unknown",
+      "provenance": "none",
+      "temperature": "n/a",
+      "temperatureBasis": "n/a",
+      "effort": "n/a",
+      "effortBasis": "n/a",
+      "thinking": "n/a",
+      "thinkingBasis": "n/a",
+      "inputs": "text:u image:u audio:u video:u file:u",
+      "outputs": "text:u image:u audio:u video:u file:u",
+      "audioEveryRequest": false,
+      "functionCalling": "n/a",
+      "workspaceWrite": "n/a",
+      "structuredOutputHub": "n/a",
+      "hostedTools": [
+        "webSearch",
+        "codeInterpreter",
+        "imageGeneration",
+        "fileSearch"
+      ],
+      "price": "see Published Pricing (per-image/second units)",
+      "unknowns": [
+        "input.text",
+        "input.image",
+        "input.audio",
+        "input.video",
+        "input.file"
+      ],
+      "contradictions": []
+    },
+    {
+      "provider": "openai",
+      "model": "gpt-image-2",
+      "label": "GPT Image 2",
+      "kinds": [
+        "image"
+      ],
+      "surfaces": [
+        "generate",
+        "compare"
+      ],
+      "status": "selectable",
+      "sources": [
+        "openai.ts OPENAI_IMAGE_FALLBACK"
+      ],
+      "liveOnly": false,
+      "hubSelectable": false,
+      "profiled": false,
+      "lifecycle": "unknown",
+      "provenance": "none",
+      "temperature": "n/a",
+      "temperatureBasis": "n/a",
+      "effort": "n/a",
+      "effortBasis": "n/a",
+      "thinking": "n/a",
+      "thinkingBasis": "n/a",
+      "inputs": "text:u image:u audio:u video:u file:u",
+      "outputs": "text:u image:u audio:u video:u file:u",
+      "audioEveryRequest": false,
+      "functionCalling": "n/a",
+      "workspaceWrite": "n/a",
+      "structuredOutputHub": "n/a",
+      "hostedTools": [
+        "webSearch",
+        "codeInterpreter",
+        "imageGeneration",
+        "fileSearch"
+      ],
+      "price": "see Published Pricing (per-image/second units)",
+      "unknowns": [
+        "input.text",
+        "input.image",
+        "input.audio",
+        "input.video",
+        "input.file"
+      ],
+      "contradictions": []
+    },
+    {
+      "provider": "openai",
+      "model": "gpt-image-1.5",
+      "label": "GPT Image 1.5",
+      "kinds": [
+        "image"
+      ],
+      "surfaces": [
+        "generate",
+        "compare"
+      ],
+      "status": "selectable",
+      "sources": [
+        "openai.ts OPENAI_IMAGE_FALLBACK"
+      ],
+      "liveOnly": false,
+      "hubSelectable": false,
+      "profiled": false,
+      "lifecycle": "unknown",
+      "provenance": "none",
+      "temperature": "n/a",
+      "temperatureBasis": "n/a",
+      "effort": "n/a",
+      "effortBasis": "n/a",
+      "thinking": "n/a",
+      "thinkingBasis": "n/a",
+      "inputs": "text:u image:u audio:u video:u file:u",
+      "outputs": "text:u image:u audio:u video:u file:u",
+      "audioEveryRequest": false,
+      "functionCalling": "n/a",
+      "workspaceWrite": "n/a",
+      "structuredOutputHub": "n/a",
+      "hostedTools": [
+        "webSearch",
+        "codeInterpreter",
+        "imageGeneration",
+        "fileSearch"
+      ],
+      "price": "see Published Pricing (per-image/second units)",
+      "unknowns": [
+        "input.text",
+        "input.image",
+        "input.audio",
+        "input.video",
+        "input.file"
+      ],
+      "contradictions": []
+    },
+    {
+      "provider": "openai",
+      "model": "gpt-image-1-mini",
+      "label": "GPT Image 1 Mini",
+      "kinds": [
+        "image"
+      ],
+      "surfaces": [
+        "generate",
+        "compare"
+      ],
+      "status": "selectable",
+      "sources": [
+        "openai.ts OPENAI_IMAGE_FALLBACK"
+      ],
+      "liveOnly": false,
+      "hubSelectable": false,
+      "profiled": false,
+      "lifecycle": "unknown",
+      "provenance": "none",
+      "temperature": "n/a",
+      "temperatureBasis": "n/a",
+      "effort": "n/a",
+      "effortBasis": "n/a",
+      "thinking": "n/a",
+      "thinkingBasis": "n/a",
+      "inputs": "text:u image:u audio:u video:u file:u",
+      "outputs": "text:u image:u audio:u video:u file:u",
+      "audioEveryRequest": false,
+      "functionCalling": "n/a",
+      "workspaceWrite": "n/a",
+      "structuredOutputHub": "n/a",
+      "hostedTools": [
+        "webSearch",
+        "codeInterpreter",
+        "imageGeneration",
+        "fileSearch"
+      ],
+      "price": "see Published Pricing (per-image/second units)",
+      "unknowns": [
+        "input.text",
+        "input.image",
+        "input.audio",
+        "input.video",
+        "input.file"
+      ],
+      "contradictions": []
+    },
+    {
+      "provider": "openai",
+      "model": "gpt-audio-1.5",
+      "label": "GPT Audio 1.5 · Hub audio",
+      "kinds": [
+        "audio"
+      ],
+      "surfaces": [
+        "hub",
+        "squad"
+      ],
+      "status": "selectable",
+      "sources": [
+        "audioWorker.ts HUB_ONLY_MODELS"
+      ],
+      "liveOnly": false,
+      "hubSelectable": true,
+      "profiled": true,
+      "lifecycle": "ga",
+      "provenance": "profile",
+      "temperature": "unknown",
+      "temperatureBasis": "fallthrough",
+      "effort": "unknown",
+      "effortBasis": "fallthrough",
+      "thinking": "none",
+      "thinkingBasis": "transport",
+      "inputs": "text:s image:u audio:s video:u file:u",
+      "outputs": "text:s image:u audio:u video:u file:u",
+      "audioEveryRequest": true,
+      "functionCalling": "unsupported",
+      "workspaceWrite": "unsupported",
+      "structuredOutputHub": "unsupported",
+      "hostedTools": [
+        "webSearch",
+        "codeInterpreter",
+        "imageGeneration",
+        "fileSearch"
+      ],
+      "price": "2.5/10 per M tok (exact)",
+      "unknowns": [
+        "controls.temperature",
+        "controls.effort"
+      ],
+      "contradictions": []
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.8-flash",
+      "label": "Gemini 3.8 Flash",
+      "kinds": [
+        "text"
+      ],
+      "surfaces": [
+        "hub",
+        "squad",
+        "interact",
+        "projects",
+        "roundtable",
+        "compare"
+      ],
+      "status": "selectable",
+      "sources": [
+        "gemini.ts FALLBACK_CHAT"
+      ],
+      "liveOnly": false,
+      "hubSelectable": true,
+      "profiled": true,
+      "lifecycle": "ga",
+      "provenance": "profile",
+      "temperature": "rejected",
+      "temperatureBasis": "documented",
+      "effort": "low/medium/high",
+      "effortBasis": "documented",
+      "thinking": "none",
+      "thinkingBasis": "transport",
+      "inputs": "text:s image:s audio:s video:s file:s",
+      "outputs": "text:s image:u audio:u video:u file:u",
+      "audioEveryRequest": false,
+      "functionCalling": "supported",
+      "workspaceWrite": "supported",
+      "structuredOutputHub": "unsupported",
+      "hostedTools": [
+        "mapsGrounding",
+        "computerUse",
+        "webSearch",
+        "codeInterpreter",
+        "urlContext",
+        "fileSearch"
+      ],
+      "price": "0.75/3.75 per M tok (exact)",
+      "unknowns": [],
+      "contradictions": []
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.7-flash",
+      "label": "Gemini 3.7 Flash",
+      "kinds": [
+        "text"
+      ],
+      "surfaces": [
+        "hub",
+        "squad",
+        "interact",
+        "projects",
+        "roundtable",
+        "compare"
+      ],
+      "status": "selectable",
+      "sources": [
+        "gemini.ts FALLBACK_CHAT"
+      ],
+      "liveOnly": false,
+      "hubSelectable": true,
+      "profiled": true,
+      "lifecycle": "ga",
+      "provenance": "profile",
+      "temperature": "rejected",
+      "temperatureBasis": "family-rule",
+      "effort": "low/medium/high",
+      "effortBasis": "documented",
+      "thinking": "none",
+      "thinkingBasis": "transport",
+      "inputs": "text:s image:u audio:s video:u file:u",
+      "outputs": "text:s image:u audio:u video:u file:u",
+      "audioEveryRequest": false,
+      "functionCalling": "supported",
+      "workspaceWrite": "supported",
+      "structuredOutputHub": "unsupported",
+      "hostedTools": [
+        "mapsGrounding",
+        "computerUse",
+        "webSearch",
+        "codeInterpreter",
+        "urlContext",
+        "fileSearch"
+      ],
+      "price": "0.75/3.75 per M tok (exact)",
+      "unknowns": [
+        "input.image",
+        "input.video",
+        "input.file"
+      ],
+      "contradictions": []
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.6-flash",
+      "label": "Gemini 3.6 Flash",
+      "kinds": [
+        "text"
+      ],
+      "surfaces": [
+        "hub",
+        "squad",
+        "interact",
+        "projects",
+        "roundtable",
+        "compare"
+      ],
+      "status": "selectable",
+      "sources": [
+        "gemini.ts FALLBACK_CHAT"
+      ],
+      "liveOnly": false,
+      "hubSelectable": true,
+      "profiled": true,
+      "lifecycle": "ga",
+      "provenance": "profile",
+      "temperature": "rejected",
+      "temperatureBasis": "family-rule",
+      "effort": "minimal/low/medium/high",
+      "effortBasis": "documented",
+      "thinking": "none",
+      "thinkingBasis": "transport",
+      "inputs": "text:s image:u audio:s video:u file:u",
+      "outputs": "text:s image:u audio:u video:u file:u",
+      "audioEveryRequest": false,
+      "functionCalling": "supported",
+      "workspaceWrite": "supported",
+      "structuredOutputHub": "unsupported",
+      "hostedTools": [
+        "mapsGrounding",
+        "webSearch",
+        "codeInterpreter",
+        "urlContext",
+        "fileSearch"
+      ],
+      "price": "0.75/3.75 per M tok (exact)",
+      "unknowns": [
+        "input.image",
+        "input.video",
+        "input.file"
+      ],
+      "contradictions": []
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.5-flash",
+      "label": "Gemini 3.5 Flash",
+      "kinds": [
+        "text"
+      ],
+      "surfaces": [
+        "hub",
+        "squad",
+        "interact",
+        "projects",
+        "roundtable",
+        "compare"
+      ],
+      "status": "selectable",
+      "sources": [
+        "gemini.ts FALLBACK_CHAT"
+      ],
+      "liveOnly": false,
+      "hubSelectable": true,
+      "profiled": true,
+      "lifecycle": "ga",
+      "provenance": "profile",
+      "temperature": "adjustable",
+      "temperatureBasis": "family-rule",
+      "effort": "minimal/low/medium/high",
+      "effortBasis": "documented",
+      "thinking": "none",
+      "thinkingBasis": "transport",
+      "inputs": "text:s image:u audio:s video:u file:u",
+      "outputs": "text:s image:u audio:u video:u file:u",
+      "audioEveryRequest": false,
+      "functionCalling": "supported",
+      "workspaceWrite": "supported",
+      "structuredOutputHub": "supported",
+      "hostedTools": [
+        "mapsGrounding",
+        "webSearch",
+        "codeInterpreter",
+        "urlContext",
+        "fileSearch"
+      ],
+      "price": "1.5/9 per M tok (exact)",
+      "unknowns": [
+        "input.image",
+        "input.video",
+        "input.file"
+      ],
+      "contradictions": []
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.5-flash-lite",
+      "label": "Gemini 3.5 Flash-Lite",
+      "kinds": [
+        "text"
+      ],
+      "surfaces": [
+        "hub",
+        "squad",
+        "interact",
+        "projects",
+        "roundtable",
+        "compare"
+      ],
+      "status": "selectable",
+      "sources": [
+        "gemini.ts FALLBACK_CHAT"
+      ],
+      "liveOnly": false,
+      "hubSelectable": true,
+      "profiled": true,
+      "lifecycle": "ga",
+      "provenance": "profile",
+      "temperature": "adjustable",
+      "temperatureBasis": "family-rule",
+      "effort": "minimal/low/medium/high",
+      "effortBasis": "documented",
+      "thinking": "none",
+      "thinkingBasis": "transport",
+      "inputs": "text:s image:u audio:u video:u file:u",
+      "outputs": "text:s image:u audio:u video:u file:u",
+      "audioEveryRequest": false,
+      "functionCalling": "supported",
+      "workspaceWrite": "supported",
+      "structuredOutputHub": "unsupported",
+      "hostedTools": [
+        "mapsGrounding",
+        "webSearch",
+        "codeInterpreter",
+        "urlContext",
+        "fileSearch"
+      ],
+      "price": "0.3/2.5 per M tok (exact)",
+      "unknowns": [
+        "input.image",
+        "input.audio",
+        "input.video",
+        "input.file"
+      ],
+      "contradictions": []
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "label": "Gemini 3.1 Flash-Lite",
+      "kinds": [
+        "text"
+      ],
+      "surfaces": [
+        "hub",
+        "squad",
+        "interact",
+        "projects",
+        "roundtable",
+        "compare"
+      ],
+      "status": "selectable",
+      "sources": [
+        "gemini.ts FALLBACK_CHAT"
+      ],
+      "liveOnly": false,
+      "hubSelectable": true,
+      "profiled": true,
+      "lifecycle": "ga",
+      "provenance": "profile",
+      "temperature": "adjustable",
+      "temperatureBasis": "family-rule",
+      "effort": "unknown",
+      "effortBasis": "fallthrough",
+      "thinking": "none",
+      "thinkingBasis": "transport",
+      "inputs": "text:s image:u audio:u video:u file:u",
+      "outputs": "text:s image:u audio:u video:u file:u",
+      "audioEveryRequest": false,
+      "functionCalling": "supported",
+      "workspaceWrite": "supported",
+      "structuredOutputHub": "supported",
+      "hostedTools": [
+        "mapsGrounding",
+        "webSearch",
+        "codeInterpreter",
+        "urlContext",
+        "fileSearch"
+      ],
+      "price": "0.25/1.5 per M tok (exact)",
+      "unknowns": [
+        "input.image",
+        "input.audio",
+        "input.video",
+        "input.file",
+        "controls.effort"
+      ],
+      "contradictions": []
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.1-pro-preview",
+      "label": "Gemini 3.1 Pro",
+      "kinds": [
+        "text"
+      ],
+      "surfaces": [
+        "hub",
+        "squad",
+        "interact",
+        "projects",
+        "roundtable",
+        "compare"
+      ],
+      "status": "selectable",
+      "sources": [
+        "gemini.ts FALLBACK_CHAT"
+      ],
+      "liveOnly": false,
+      "hubSelectable": true,
+      "profiled": true,
+      "lifecycle": "preview",
+      "provenance": "profile",
+      "temperature": "adjustable",
+      "temperatureBasis": "family-rule",
+      "effort": "low/medium/high",
+      "effortBasis": "documented",
+      "thinking": "none",
+      "thinkingBasis": "transport",
+      "inputs": "text:s image:u audio:s video:u file:u",
+      "outputs": "text:s image:u audio:u video:u file:u",
+      "audioEveryRequest": false,
+      "functionCalling": "supported",
+      "workspaceWrite": "supported",
+      "structuredOutputHub": "supported",
+      "hostedTools": [
+        "mapsGrounding",
+        "webSearch",
+        "codeInterpreter",
+        "urlContext",
+        "fileSearch"
+      ],
+      "price": "2/12 per M tok (exact)",
+      "unknowns": [
+        "input.image",
+        "input.video",
+        "input.file"
+      ],
+      "contradictions": []
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-flash-latest",
+      "label": "Gemini Flash (dynamic alias)",
+      "kinds": [
+        "text"
+      ],
+      "surfaces": [
+        "hub",
+        "squad",
+        "interact",
+        "projects",
+        "roundtable",
+        "compare"
+      ],
+      "status": "selectable",
+      "sources": [
+        "gemini.ts FALLBACK_CHAT"
+      ],
+      "liveOnly": false,
+      "hubSelectable": true,
+      "profiled": true,
+      "lifecycle": "ga",
+      "provenance": "profile",
+      "temperature": "rejected",
+      "temperatureBasis": "transport",
+      "effort": "none",
+      "effortBasis": "transport",
+      "thinking": "none",
+      "thinkingBasis": "transport",
+      "inputs": "text:s image:u audio:u video:u file:u",
+      "outputs": "text:s image:u audio:u video:u file:u",
+      "audioEveryRequest": false,
+      "functionCalling": "unknown",
+      "workspaceWrite": "unknown",
+      "structuredOutputHub": "unsupported",
+      "hostedTools": [
+        "webSearch",
+        "codeInterpreter",
+        "urlContext",
+        "fileSearch"
+      ],
+      "price": "unknown",
+      "unknowns": [
+        "input.image",
+        "input.audio",
+        "input.video",
+        "input.file",
+        "functionCalling",
+        "pricing"
+      ],
+      "contradictions": []
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-flash-lite-latest",
+      "label": "Gemini Flash-Lite (dynamic alias)",
+      "kinds": [
+        "text"
+      ],
+      "surfaces": [
+        "hub",
+        "squad",
+        "interact",
+        "projects",
+        "roundtable",
+        "compare"
+      ],
+      "status": "selectable",
+      "sources": [
+        "gemini.ts FALLBACK_CHAT"
+      ],
+      "liveOnly": false,
+      "hubSelectable": true,
+      "profiled": true,
+      "lifecycle": "ga",
+      "provenance": "profile",
+      "temperature": "rejected",
+      "temperatureBasis": "transport",
+      "effort": "none",
+      "effortBasis": "transport",
+      "thinking": "none",
+      "thinkingBasis": "transport",
+      "inputs": "text:s image:u audio:u video:u file:u",
+      "outputs": "text:s image:u audio:u video:u file:u",
+      "audioEveryRequest": false,
+      "functionCalling": "unknown",
+      "workspaceWrite": "unknown",
+      "structuredOutputHub": "unsupported",
+      "hostedTools": [
+        "webSearch",
+        "codeInterpreter",
+        "urlContext",
+        "fileSearch"
+      ],
+      "price": "unknown",
+      "unknowns": [
+        "input.image",
+        "input.audio",
+        "input.video",
+        "input.file",
+        "functionCalling",
+        "pricing"
+      ],
+      "contradictions": []
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-image",
+      "label": "Nano Banana 2",
+      "kinds": [
+        "image"
+      ],
+      "surfaces": [
+        "generate",
+        "compare"
+      ],
+      "status": "selectable",
+      "sources": [
+        "gemini.ts FALLBACK_IMAGE"
+      ],
+      "liveOnly": false,
+      "hubSelectable": false,
+      "profiled": true,
+      "lifecycle": "ga",
+      "provenance": "profile",
+      "temperature": "n/a",
+      "temperatureBasis": "n/a",
+      "effort": "n/a",
+      "effortBasis": "n/a",
+      "thinking": "n/a",
+      "thinkingBasis": "n/a",
+      "inputs": "text:s image:u audio:u video:u file:u",
+      "outputs": "text:s image:s audio:u video:u file:u",
+      "audioEveryRequest": false,
+      "functionCalling": "n/a",
+      "workspaceWrite": "n/a",
+      "structuredOutputHub": "n/a",
+      "hostedTools": [
+        "webSearch",
+        "codeInterpreter",
+        "urlContext",
+        "fileSearch"
+      ],
+      "price": "see Published Pricing (per-image/second units)",
+      "unknowns": [
+        "input.image",
+        "input.audio",
+        "input.video",
+        "input.file"
+      ],
+      "contradictions": []
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3-pro-image",
+      "label": "Nano Banana Pro",
+      "kinds": [
+        "image"
+      ],
+      "surfaces": [
+        "generate",
+        "compare"
+      ],
+      "status": "selectable",
+      "sources": [
+        "gemini.ts FALLBACK_IMAGE"
+      ],
+      "liveOnly": false,
+      "hubSelectable": false,
+      "profiled": true,
+      "lifecycle": "ga",
+      "provenance": "profile",
+      "temperature": "n/a",
+      "temperatureBasis": "n/a",
+      "effort": "n/a",
+      "effortBasis": "n/a",
+      "thinking": "n/a",
+      "thinkingBasis": "n/a",
+      "inputs": "text:s image:u audio:u video:u file:u",
+      "outputs": "text:s image:s audio:u video:u file:u",
+      "audioEveryRequest": false,
+      "functionCalling": "n/a",
+      "workspaceWrite": "n/a",
+      "structuredOutputHub": "n/a",
+      "hostedTools": [
+        "webSearch",
+        "codeInterpreter",
+        "urlContext",
+        "fileSearch"
+      ],
+      "price": "see Published Pricing (per-image/second units)",
+      "unknowns": [
+        "input.image",
+        "input.audio",
+        "input.video",
+        "input.file"
+      ],
+      "contradictions": []
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite-image",
+      "label": "Nano Banana 2 Lite",
+      "kinds": [
+        "image"
+      ],
+      "surfaces": [
+        "generate",
+        "compare"
+      ],
+      "status": "selectable",
+      "sources": [
+        "gemini.ts FALLBACK_IMAGE"
+      ],
+      "liveOnly": false,
+      "hubSelectable": false,
+      "profiled": true,
+      "lifecycle": "ga",
+      "provenance": "profile",
+      "temperature": "n/a",
+      "temperatureBasis": "n/a",
+      "effort": "n/a",
+      "effortBasis": "n/a",
+      "thinking": "n/a",
+      "thinkingBasis": "n/a",
+      "inputs": "text:s image:u audio:u video:u file:u",
+      "outputs": "text:s image:s audio:u video:u file:u",
+      "audioEveryRequest": false,
+      "functionCalling": "n/a",
+      "workspaceWrite": "n/a",
+      "structuredOutputHub": "n/a",
+      "hostedTools": [
+        "webSearch",
+        "codeInterpreter",
+        "urlContext",
+        "fileSearch"
+      ],
+      "price": "see Published Pricing (per-image/second units)",
+      "unknowns": [
+        "input.image",
+        "input.audio",
+        "input.video",
+        "input.file"
+      ],
+      "contradictions": []
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-omni-1.1-flash",
+      "label": "gemini-omni-1.1-flash",
+      "kinds": [
+        "video"
+      ],
+      "surfaces": [
+        "generate"
+      ],
+      "status": "selectable",
+      "sources": [
+        "geminiProfiles.ts GEMINI_CURATED_PROFILES"
+      ],
+      "liveOnly": false,
+      "hubSelectable": false,
+      "profiled": true,
+      "lifecycle": "ga",
+      "provenance": "profile",
+      "temperature": "n/a",
+      "temperatureBasis": "n/a",
+      "effort": "n/a",
+      "effortBasis": "n/a",
+      "thinking": "n/a",
+      "thinkingBasis": "n/a",
+      "inputs": "text:s image:u audio:u video:u file:u",
+      "outputs": "text:s image:u audio:u video:s file:u",
+      "audioEveryRequest": false,
+      "functionCalling": "n/a",
+      "workspaceWrite": "n/a",
+      "structuredOutputHub": "n/a",
+      "hostedTools": [
+        "webSearch",
+        "codeInterpreter",
+        "urlContext",
+        "fileSearch"
+      ],
+      "price": "see Published Pricing (per-image/second units)",
+      "unknowns": [
+        "input.image",
+        "input.audio",
+        "input.video",
+        "input.file"
+      ],
+      "contradictions": []
+    },
+    {
+      "provider": "gemini",
+      "model": "veo-3.1-generate-preview",
+      "label": "Veo 3.1",
+      "kinds": [
+        "video"
+      ],
+      "surfaces": [
+        "generate"
+      ],
+      "status": "selectable",
+      "sources": [
+        "gemini.ts FALLBACK_VIDEO"
+      ],
+      "liveOnly": false,
+      "hubSelectable": false,
+      "profiled": true,
+      "lifecycle": "preview",
+      "provenance": "profile",
+      "temperature": "n/a",
+      "temperatureBasis": "n/a",
+      "effort": "n/a",
+      "effortBasis": "n/a",
+      "thinking": "n/a",
+      "thinkingBasis": "n/a",
+      "inputs": "text:s image:u audio:u video:u file:u",
+      "outputs": "text:s image:u audio:u video:s file:u",
+      "audioEveryRequest": false,
+      "functionCalling": "n/a",
+      "workspaceWrite": "n/a",
+      "structuredOutputHub": "n/a",
+      "hostedTools": [
+        "webSearch",
+        "codeInterpreter",
+        "urlContext",
+        "fileSearch"
+      ],
+      "price": "see Published Pricing (per-image/second units)",
+      "unknowns": [
+        "input.image",
+        "input.audio",
+        "input.video",
+        "input.file"
+      ],
+      "contradictions": []
+    },
+    {
+      "provider": "gemini",
+      "model": "veo-3.1-fast-generate-preview",
+      "label": "Veo 3.1 Fast",
+      "kinds": [
+        "video"
+      ],
+      "surfaces": [
+        "generate"
+      ],
+      "status": "selectable",
+      "sources": [
+        "gemini.ts FALLBACK_VIDEO"
+      ],
+      "liveOnly": false,
+      "hubSelectable": false,
+      "profiled": true,
+      "lifecycle": "preview",
+      "provenance": "profile",
+      "temperature": "n/a",
+      "temperatureBasis": "n/a",
+      "effort": "n/a",
+      "effortBasis": "n/a",
+      "thinking": "n/a",
+      "thinkingBasis": "n/a",
+      "inputs": "text:s image:u audio:u video:u file:u",
+      "outputs": "text:s image:u audio:u video:s file:u",
+      "audioEveryRequest": false,
+      "functionCalling": "n/a",
+      "workspaceWrite": "n/a",
+      "structuredOutputHub": "n/a",
+      "hostedTools": [
+        "webSearch",
+        "codeInterpreter",
+        "urlContext",
+        "fileSearch"
+      ],
+      "price": "see Published Pricing (per-image/second units)",
+      "unknowns": [
+        "input.image",
+        "input.audio",
+        "input.video",
+        "input.file"
+      ],
+      "contradictions": []
+    },
+    {
+      "provider": "gemini",
+      "model": "veo-3.1-lite-generate-preview",
+      "label": "Veo 3.1 Lite",
+      "kinds": [
+        "video"
+      ],
+      "surfaces": [
+        "generate"
+      ],
+      "status": "selectable",
+      "sources": [
+        "gemini.ts FALLBACK_VIDEO"
+      ],
+      "liveOnly": false,
+      "hubSelectable": false,
+      "profiled": true,
+      "lifecycle": "preview",
+      "provenance": "profile",
+      "temperature": "n/a",
+      "temperatureBasis": "n/a",
+      "effort": "n/a",
+      "effortBasis": "n/a",
+      "thinking": "n/a",
+      "thinkingBasis": "n/a",
+      "inputs": "text:s image:u audio:u video:u file:u",
+      "outputs": "text:s image:u audio:u video:s file:u",
+      "audioEveryRequest": false,
+      "functionCalling": "n/a",
+      "workspaceWrite": "n/a",
+      "structuredOutputHub": "n/a",
+      "hostedTools": [
+        "webSearch",
+        "codeInterpreter",
+        "urlContext",
+        "fileSearch"
+      ],
+      "price": "see Published Pricing (per-image/second units)",
+      "unknowns": [
+        "input.image",
+        "input.audio",
+        "input.video",
+        "input.file"
+      ],
+      "contradictions": []
+    },
+    {
+      "provider": "anthropic",
+      "model": "claude-opus-4-8",
+      "label": "Claude Opus 4.8",
+      "kinds": [
+        "text"
+      ],
+      "surfaces": [
+        "hub",
+        "squad",
+        "interact",
+        "projects",
+        "roundtable",
+        "compare"
+      ],
+      "status": "selectable",
+      "sources": [
+        "anthropic.ts FALLBACK_CLAUDE_CHAT"
+      ],
+      "liveOnly": false,
+      "hubSelectable": true,
+      "profiled": true,
+      "lifecycle": "ga",
+      "provenance": "profile",
+      "temperature": "adjustable",
+      "temperatureBasis": "documented",
+      "effort": "low/medium/high/extra/max",
+      "effortBasis": "family-rule",
+      "thinking": "adaptive",
+      "thinkingBasis": "family-rule",
+      "inputs": "text:s image:u audio:u video:u file:u",
+      "outputs": "text:s image:u audio:u video:u file:u",
+      "audioEveryRequest": false,
+      "functionCalling": "supported",
+      "workspaceWrite": "supported",
+      "structuredOutputHub": "unsupported",
+      "hostedTools": [
+        "webSearch",
+        "urlContext",
+        "codeInterpreter",
+        "computerUse",
+        "browserUse"
+      ],
+      "price": "5/25 per M tok (exact)",
+      "unknowns": [
+        "input.image",
+        "input.audio",
+        "input.video",
+        "input.file"
+      ],
+      "contradictions": []
+    },
+    {
+      "provider": "anthropic",
+      "model": "claude-opus-5-5",
+      "label": "Claude Opus 5.5",
+      "kinds": [
+        "text"
+      ],
+      "surfaces": [
+        "hub",
+        "squad",
+        "interact",
+        "projects",
+        "roundtable",
+        "compare"
+      ],
+      "status": "selectable",
+      "sources": [
+        "anthropic.ts FALLBACK_CLAUDE_CHAT"
+      ],
+      "liveOnly": false,
+      "hubSelectable": true,
+      "profiled": true,
+      "lifecycle": "active",
+      "provenance": "exact · verified 2026-09-23",
+      "temperature": "rejected",
+      "temperatureBasis": "documented",
+      "effort": "low/medium/high/extra/max",
+      "effortBasis": "documented",
+      "thinking": "always-on",
+      "thinkingBasis": "documented",
+      "inputs": "text:s image:s audio:u video:u file:u",
+      "outputs": "text:s image:u audio:u video:u file:u",
+      "audioEveryRequest": false,
+      "functionCalling": "supported",
+      "workspaceWrite": "supported",
+      "structuredOutputHub": "unsupported",
+      "hostedTools": [
+        "toolSearch",
+        "webSearch",
+        "urlContext",
+        "codeInterpreter",
+        "computerUse",
+        "browserUse"
+      ],
+      "price": "4/20 per M tok (exact)",
+      "unknowns": [],
+      "contradictions": []
+    },
+    {
+      "provider": "anthropic",
+      "model": "claude-opus-5",
+      "label": "Claude Opus 5",
+      "kinds": [
+        "text"
+      ],
+      "surfaces": [
+        "hub",
+        "squad",
+        "interact",
+        "projects",
+        "roundtable",
+        "compare"
+      ],
+      "status": "selectable",
+      "sources": [
+        "anthropic.ts FALLBACK_CLAUDE_CHAT"
+      ],
+      "liveOnly": false,
+      "hubSelectable": true,
+      "profiled": true,
+      "lifecycle": "ga",
+      "provenance": "profile",
+      "temperature": "rejected",
+      "temperatureBasis": "observed",
+      "effort": "low/medium/high/extra/max",
+      "effortBasis": "family-rule",
+      "thinking": "adaptive",
+      "thinkingBasis": "documented",
+      "inputs": "text:s image:u audio:u video:u file:u",
+      "outputs": "text:s image:u audio:u video:u file:u",
+      "audioEveryRequest": false,
+      "functionCalling": "supported",
+      "workspaceWrite": "supported",
+      "structuredOutputHub": "unsupported",
+      "hostedTools": [
+        "webSearch",
+        "urlContext",
+        "codeInterpreter",
+        "computerUse",
+        "browserUse"
+      ],
+      "price": "5/25 per M tok (exact)",
+      "unknowns": [
+        "input.image",
+        "input.audio",
+        "input.video",
+        "input.file"
+      ],
+      "contradictions": []
+    },
+    {
+      "provider": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "label": "Claude Sonnet 5.5",
+      "kinds": [
+        "text"
+      ],
+      "surfaces": [
+        "hub",
+        "squad",
+        "interact",
+        "projects",
+        "roundtable",
+        "compare"
+      ],
+      "status": "selectable",
+      "sources": [
+        "anthropic.ts FALLBACK_CLAUDE_CHAT"
+      ],
+      "liveOnly": false,
+      "hubSelectable": true,
+      "profiled": true,
+      "lifecycle": "active",
+      "provenance": "exact · verified 2026-09-29",
+      "temperature": "unknown",
+      "temperatureBasis": "fallthrough",
+      "effort": "low/medium/high/extra/max",
+      "effortBasis": "documented",
+      "thinking": "adaptive",
+      "thinkingBasis": "documented",
+      "inputs": "text:s image:s audio:u video:u file:u",
+      "outputs": "text:s image:u audio:u video:u file:u",
+      "audioEveryRequest": false,
+      "functionCalling": "supported",
+      "workspaceWrite": "supported",
+      "structuredOutputHub": "unsupported",
+      "hostedTools": [
+        "toolSearch",
+        "webSearch",
+        "urlContext",
+        "codeInterpreter",
+        "computerUse",
+        "browserUse"
+      ],
+      "price": "2/10 per M tok (exact)",
+      "unknowns": [
+        "controls.temperature",
+        "pricing.fastMode"
+      ],
+      "contradictions": []
+    },
+    {
+      "provider": "anthropic",
+      "model": "claude-sonnet-5",
+      "label": "Claude Sonnet 5",
+      "kinds": [
+        "text"
+      ],
+      "surfaces": [
+        "hub",
+        "squad",
+        "interact",
+        "projects",
+        "roundtable",
+        "compare"
+      ],
+      "status": "selectable",
+      "sources": [
+        "anthropic.ts FALLBACK_CLAUDE_CHAT"
+      ],
+      "liveOnly": false,
+      "hubSelectable": true,
+      "profiled": true,
+      "lifecycle": "ga",
+      "provenance": "profile",
+      "temperature": "rejected",
+      "temperatureBasis": "observed",
+      "effort": "low/medium/high/extra/max",
+      "effortBasis": "family-rule",
+      "thinking": "adaptive",
+      "thinkingBasis": "documented",
+      "inputs": "text:s image:u audio:u video:u file:u",
+      "outputs": "text:s image:u audio:u video:u file:u",
+      "audioEveryRequest": false,
+      "functionCalling": "supported",
+      "workspaceWrite": "supported",
+      "structuredOutputHub": "unsupported",
+      "hostedTools": [
+        "webSearch",
+        "urlContext",
+        "codeInterpreter",
+        "computerUse",
+        "browserUse"
+      ],
+      "price": "2/10 per M tok (exact)",
+      "unknowns": [
+        "input.image",
+        "input.audio",
+        "input.video",
+        "input.file"
+      ],
+      "contradictions": []
+    },
+    {
+      "provider": "anthropic",
+      "model": "claude-haiku-4-5-20251001",
+      "label": "Claude Haiku 4.5",
+      "kinds": [
+        "text"
+      ],
+      "surfaces": [
+        "hub",
+        "squad",
+        "interact",
+        "projects",
+        "roundtable",
+        "compare"
+      ],
+      "status": "selectable",
+      "sources": [
+        "anthropic.ts FALLBACK_CLAUDE_CHAT"
+      ],
+      "liveOnly": false,
+      "hubSelectable": true,
+      "profiled": true,
+      "lifecycle": "ga",
+      "provenance": "profile",
+      "temperature": "adjustable",
+      "temperatureBasis": "documented",
+      "effort": "none",
+      "effortBasis": "documented",
+      "thinking": "budget",
+      "thinkingBasis": "documented",
+      "inputs": "text:s image:u audio:u video:u file:u",
+      "outputs": "text:s image:u audio:u video:u file:u",
+      "audioEveryRequest": false,
+      "functionCalling": "supported",
+      "workspaceWrite": "supported",
+      "structuredOutputHub": "unsupported",
+      "hostedTools": [
+        "webSearch",
+        "urlContext",
+        "codeInterpreter"
+      ],
+      "price": "1/5 per M tok (exact)",
+      "unknowns": [
+        "input.image",
+        "input.audio",
+        "input.video",
+        "input.file"
+      ],
+      "contradictions": []
+    },
+    {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "label": "Claude Haiku 5.5",
+      "kinds": [
+        "text"
+      ],
+      "surfaces": [
+        "hub",
+        "squad",
+        "interact",
+        "projects",
+        "roundtable",
+        "compare"
+      ],
+      "status": "selectable",
+      "sources": [
+        "anthropic.ts FALLBACK_CLAUDE_CHAT"
+      ],
+      "liveOnly": false,
+      "hubSelectable": true,
+      "profiled": true,
+      "lifecycle": "active",
+      "provenance": "exact · verified 2026-10-13",
+      "temperature": "rejected",
+      "temperatureBasis": "documented",
+      "effort": "low/medium/high/extra/max",
+      "effortBasis": "documented",
+      "thinking": "adaptive",
+      "thinkingBasis": "documented",
+      "inputs": "text:s image:s audio:u video:u file:u",
+      "outputs": "text:s image:u audio:u video:u file:u",
+      "audioEveryRequest": false,
+      "functionCalling": "supported",
+      "workspaceWrite": "supported",
+      "structuredOutputHub": "unsupported",
+      "hostedTools": [
+        "toolSearch",
+        "webSearch",
+        "urlContext",
+        "codeInterpreter"
+      ],
+      "price": "0.1/0.5 per M tok (exact)",
+      "unknowns": [
+        "pricing.fastMode"
+      ],
+      "contradictions": []
+    },
+    {
+      "provider": "anthropic",
+      "model": "claude-fable-5-1",
+      "label": "Claude Fable 5.1",
+      "kinds": [
+        "text"
+      ],
+      "surfaces": [
+        "hub",
+        "squad",
+        "interact",
+        "projects",
+        "roundtable",
+        "compare"
+      ],
+      "status": "selectable",
+      "sources": [
+        "anthropic.ts FALLBACK_CLAUDE_CHAT"
+      ],
+      "liveOnly": false,
+      "hubSelectable": true,
+      "profiled": true,
+      "lifecycle": "ga",
+      "provenance": "profile",
+      "temperature": "rejected",
+      "temperatureBasis": "observed",
+      "effort": "low/medium/high/extra/max",
+      "effortBasis": "family-rule",
+      "thinking": "always-on",
+      "thinkingBasis": "documented",
+      "inputs": "text:s image:u audio:u video:u file:u",
+      "outputs": "text:s image:u audio:u video:u file:u",
+      "audioEveryRequest": false,
+      "functionCalling": "supported",
+      "workspaceWrite": "supported",
+      "structuredOutputHub": "unsupported",
+      "hostedTools": [
+        "webSearch",
+        "urlContext",
+        "codeInterpreter",
+        "computerUse",
+        "browserUse"
+      ],
+      "price": "10/50 per M tok (exact)",
+      "unknowns": [
+        "input.image",
+        "input.audio",
+        "input.video",
+        "input.file"
+      ],
+      "contradictions": []
+    },
+    {
+      "provider": "anthropic",
+      "model": "claude-fable-5",
+      "label": "Claude Fable 5",
+      "kinds": [
+        "text"
+      ],
+      "surfaces": [
+        "hub",
+        "squad",
+        "interact",
+        "projects",
+        "roundtable",
+        "compare"
+      ],
+      "status": "selectable",
+      "sources": [
+        "anthropic.ts FALLBACK_CLAUDE_CHAT"
+      ],
+      "liveOnly": false,
+      "hubSelectable": true,
+      "profiled": true,
+      "lifecycle": "ga",
+      "provenance": "profile",
+      "temperature": "rejected",
+      "temperatureBasis": "observed",
+      "effort": "low/medium/high/extra/max",
+      "effortBasis": "family-rule",
+      "thinking": "always-on",
+      "thinkingBasis": "documented",
+      "inputs": "text:s image:u audio:u video:u file:u",
+      "outputs": "text:s image:u audio:u video:u file:u",
+      "audioEveryRequest": false,
+      "functionCalling": "supported",
+      "workspaceWrite": "supported",
+      "structuredOutputHub": "unsupported",
+      "hostedTools": [
+        "webSearch",
+        "urlContext",
+        "codeInterpreter",
+        "computerUse",
+        "browserUse"
+      ],
+      "price": "10/50 per M tok (exact)",
+      "unknowns": [
+        "input.image",
+        "input.audio",
+        "input.video",
+        "input.file"
+      ],
+      "contradictions": []
+    },
+    {
+      "provider": "kimi",
+      "model": "kimi-k3",
+      "label": "Kimi K3",
+      "kinds": [
+        "text"
+      ],
+      "surfaces": [
+        "hub",
+        "squad",
+        "interact",
+        "projects",
+        "roundtable",
+        "compare"
+      ],
+      "status": "selectable",
+      "sources": [
+        "kimi.ts FALLBACK_KIMI_CHAT"
+      ],
+      "liveOnly": false,
+      "hubSelectable": true,
+      "profiled": true,
+      "lifecycle": "ga",
+      "provenance": "profile",
+      "temperature": "fixed 1",
+      "temperatureBasis": "observed",
+      "effort": "low/high/max",
+      "effortBasis": "documented",
+      "thinking": "none",
+      "thinkingBasis": "transport",
+      "inputs": "text:s image:u audio:u video:u file:u",
+      "outputs": "text:s image:u audio:u video:u file:u",
+      "audioEveryRequest": false,
+      "functionCalling": "supported",
+      "workspaceWrite": "supported",
+      "structuredOutputHub": "unsupported",
+      "hostedTools": [
+        "webSearch",
+        "webSearchPro",
+        "urlContext"
+      ],
+      "price": "3/15 per M tok (exact)",
+      "unknowns": [
+        "input.image",
+        "input.audio",
+        "input.video",
+        "input.file"
+      ],
+      "contradictions": []
+    },
+    {
+      "provider": "kimi",
+      "model": "kimi-k2.7-code-highspeed",
+      "label": "Kimi K2.7 Highspeed",
+      "kinds": [
+        "text"
+      ],
+      "surfaces": [
+        "hub",
+        "squad",
+        "interact",
+        "projects",
+        "roundtable",
+        "compare"
+      ],
+      "status": "selectable",
+      "sources": [
+        "kimi.ts FALLBACK_KIMI_CHAT"
+      ],
+      "liveOnly": false,
+      "hubSelectable": true,
+      "profiled": true,
+      "lifecycle": "ga",
+      "provenance": "profile",
+      "temperature": "unknown",
+      "temperatureBasis": "fallthrough",
+      "effort": "low/high",
+      "effortBasis": "family-rule",
+      "thinking": "none",
+      "thinkingBasis": "transport",
+      "inputs": "text:s image:u audio:u video:u file:u",
+      "outputs": "text:s image:u audio:u video:u file:u",
+      "audioEveryRequest": false,
+      "functionCalling": "supported",
+      "workspaceWrite": "supported",
+      "structuredOutputHub": "unsupported",
+      "hostedTools": [
+        "webSearch",
+        "webSearchPro",
+        "urlContext"
+      ],
+      "price": "1.9/8 per M tok (exact)",
+      "unknowns": [
+        "input.image",
+        "input.audio",
+        "input.video",
+        "input.file",
+        "controls.temperature"
+      ],
+      "contradictions": []
+    },
+    {
+      "provider": "kimi",
+      "model": "kimi-k2.7-code",
+      "label": "Kimi K2.7 Code",
+      "kinds": [
+        "text"
+      ],
+      "surfaces": [
+        "hub",
+        "squad",
+        "interact",
+        "projects",
+        "roundtable",
+        "compare"
+      ],
+      "status": "selectable",
+      "sources": [
+        "kimi.ts FALLBACK_KIMI_CHAT"
+      ],
+      "liveOnly": false,
+      "hubSelectable": true,
+      "profiled": true,
+      "lifecycle": "ga",
+      "provenance": "profile",
+      "temperature": "unknown",
+      "temperatureBasis": "fallthrough",
+      "effort": "low/high",
+      "effortBasis": "family-rule",
+      "thinking": "none",
+      "thinkingBasis": "transport",
+      "inputs": "text:s image:u audio:u video:u file:u",
+      "outputs": "text:s image:u audio:u video:u file:u",
+      "audioEveryRequest": false,
+      "functionCalling": "supported",
+      "workspaceWrite": "supported",
+      "structuredOutputHub": "unsupported",
+      "hostedTools": [
+        "webSearch",
+        "webSearchPro",
+        "urlContext"
+      ],
+      "price": "0.95/4 per M tok (exact)",
+      "unknowns": [
+        "input.image",
+        "input.audio",
+        "input.video",
+        "input.file",
+        "controls.temperature"
+      ],
+      "contradictions": []
+    },
+    {
+      "provider": "kimi",
+      "model": "kimi-k2.6",
+      "label": "Kimi K2.6",
+      "kinds": [
+        "text"
+      ],
+      "surfaces": [
+        "hub",
+        "squad",
+        "interact",
+        "projects",
+        "roundtable",
+        "compare"
+      ],
+      "status": "selectable",
+      "sources": [
+        "kimi.ts FALLBACK_KIMI_CHAT"
+      ],
+      "liveOnly": false,
+      "hubSelectable": true,
+      "profiled": true,
+      "lifecycle": "ga",
+      "provenance": "profile",
+      "temperature": "unknown",
+      "temperatureBasis": "fallthrough",
+      "effort": "low/high",
+      "effortBasis": "family-rule",
+      "thinking": "none",
+      "thinkingBasis": "transport",
+      "inputs": "text:s image:u audio:u video:u file:u",
+      "outputs": "text:s image:u audio:u video:u file:u",
+      "audioEveryRequest": false,
+      "functionCalling": "supported",
+      "workspaceWrite": "supported",
+      "structuredOutputHub": "unsupported",
+      "hostedTools": [
+        "webSearch",
+        "webSearchPro",
+        "urlContext"
+      ],
+      "price": "0.95/4 per M tok (exact)",
+      "unknowns": [
+        "input.image",
+        "input.audio",
+        "input.video",
+        "input.file",
+        "controls.temperature"
+      ],
+      "contradictions": []
+    },
+    {
+      "provider": "deepseek",
+      "model": "deepseek-flash",
+      "label": "DeepSeek V4.1 Flash",
+      "kinds": [
+        "text"
+      ],
+      "surfaces": [
+        "hub",
+        "squad",
+        "interact",
+        "projects",
+        "roundtable",
+        "compare"
+      ],
+      "status": "selectable",
+      "sources": [
+        "providerProfiles.ts V642_ROSTERS"
+      ],
+      "liveOnly": false,
+      "hubSelectable": true,
+      "profiled": true,
+      "lifecycle": "ga",
+      "provenance": "profile",
+      "temperature": "adjustable",
+      "temperatureBasis": "documented",
+      "effort": "none/low/high/max",
+      "effortBasis": "documented",
+      "thinking": "none",
+      "thinkingBasis": "transport",
+      "inputs": "text:s image:s audio:u video:u file:u",
+      "outputs": "text:s image:u audio:u video:u file:u",
+      "audioEveryRequest": false,
+      "functionCalling": "supported",
+      "workspaceWrite": "supported",
+      "structuredOutputHub": "unsupported",
+      "hostedTools": [],
+      "price": "0.3/1.2 per M tok (exact)",
+      "unknowns": [],
+      "contradictions": []
+    },
+    {
+      "provider": "deepseek",
+      "model": "deepseek-v4-pro",
+      "label": "DeepSeek V4 Pro",
+      "kinds": [
+        "text"
+      ],
+      "surfaces": [
+        "hub",
+        "squad",
+        "interact",
+        "projects",
+        "roundtable",
+        "compare"
+      ],
+      "status": "selectable",
+      "sources": [
+        "providerProfiles.ts V642_ROSTERS"
+      ],
+      "liveOnly": false,
+      "hubSelectable": true,
+      "profiled": true,
+      "lifecycle": "ga",
+      "provenance": "profile",
+      "temperature": "adjustable",
+      "temperatureBasis": "documented",
+      "effort": "none/low/high/max",
+      "effortBasis": "documented",
+      "thinking": "none",
+      "thinkingBasis": "transport",
+      "inputs": "text:s image:u audio:u video:u file:u",
+      "outputs": "text:s image:u audio:u video:u file:u",
+      "audioEveryRequest": false,
+      "functionCalling": "supported",
+      "workspaceWrite": "supported",
+      "structuredOutputHub": "unsupported",
+      "hostedTools": [],
+      "price": "1.32/3.96 per M tok (exact)",
+      "unknowns": [],
+      "contradictions": []
+    },
+    {
+      "provider": "zai",
+      "model": "glm-5.3-flash",
+      "label": "GLM-5.3-Flash",
+      "kinds": [
+        "text"
+      ],
+      "surfaces": [
+        "hub",
+        "squad",
+        "interact",
+        "projects",
+        "roundtable",
+        "compare"
+      ],
+      "status": "selectable",
+      "sources": [
+        "providerProfiles.ts V642_ROSTERS"
+      ],
+      "liveOnly": false,
+      "hubSelectable": true,
+      "profiled": true,
+      "lifecycle": "ga",
+      "provenance": "profile",
+      "temperature": "adjustable",
+      "temperatureBasis": "documented",
+      "effort": "low/high/max",
+      "effortBasis": "documented",
+      "thinking": "none",
+      "thinkingBasis": "transport",
+      "inputs": "text:s image:s audio:u video:s file:s",
+      "outputs": "text:s image:u audio:u video:u file:u",
+      "audioEveryRequest": false,
+      "functionCalling": "supported",
+      "workspaceWrite": "supported",
+      "structuredOutputHub": "unsupported",
+      "hostedTools": [
+        "webSearch"
+      ],
+      "price": "0.15/0.5 per M tok (exact)",
+      "unknowns": [
+        "input.audio"
+      ],
+      "contradictions": []
+    },
+    {
+      "provider": "zai",
+      "model": "glm-5.3",
+      "label": "GLM-5.3",
+      "kinds": [
+        "text"
+      ],
+      "surfaces": [
+        "hub",
+        "squad",
+        "interact",
+        "projects",
+        "roundtable",
+        "compare"
+      ],
+      "status": "selectable",
+      "sources": [
+        "providerProfiles.ts V642_ROSTERS"
+      ],
+      "liveOnly": false,
+      "hubSelectable": true,
+      "profiled": true,
+      "lifecycle": "ga",
+      "provenance": "profile",
+      "temperature": "adjustable",
+      "temperatureBasis": "documented",
+      "effort": "low/high/max",
+      "effortBasis": "documented",
+      "thinking": "none",
+      "thinkingBasis": "transport",
+      "inputs": "text:s image:u audio:u video:u file:u",
+      "outputs": "text:s image:u audio:u video:u file:u",
+      "audioEveryRequest": false,
+      "functionCalling": "unknown",
+      "workspaceWrite": "unknown",
+      "structuredOutputHub": "unsupported",
+      "hostedTools": [
+        "webSearch"
+      ],
+      "price": "unknown",
+      "unknowns": [
+        "input.audio",
+        "input.file",
+        "functionCalling",
+        "pricing"
+      ],
+      "contradictions": []
+    },
+    {
+      "provider": "alibaba",
+      "model": "qwen3.8-flash",
+      "label": "Qwen3.8-Flash",
+      "kinds": [
+        "text"
+      ],
+      "surfaces": [
+        "hub",
+        "squad",
+        "interact",
+        "projects",
+        "roundtable",
+        "compare"
+      ],
+      "status": "selectable",
+      "sources": [
+        "providerProfiles.ts V642_ROSTERS",
+        "alibaba.ts QWEN_TEXT_MODELS"
+      ],
+      "liveOnly": false,
+      "hubSelectable": true,
+      "profiled": true,
+      "lifecycle": "ga",
+      "provenance": "profile",
+      "temperature": "unknown",
+      "temperatureBasis": "fallthrough",
+      "effort": "none/low/medium/max",
+      "effortBasis": "documented",
+      "thinking": "none",
+      "thinkingBasis": "transport",
+      "inputs": "text:s image:s audio:u video:s file:u",
+      "outputs": "text:s image:u audio:u video:u file:u",
+      "audioEveryRequest": false,
+      "functionCalling": "supported",
+      "workspaceWrite": "supported",
+      "structuredOutputHub": "unsupported",
+      "hostedTools": [],
+      "price": "0.113/0.382 per M tok (exact)",
+      "unknowns": [
+        "input.audio",
+        "input.file",
+        "controls.temperature"
+      ],
+      "contradictions": []
+    },
+    {
+      "provider": "alibaba",
+      "model": "qwen3.8-max",
+      "label": "Qwen3.8-Max",
+      "kinds": [
+        "text"
+      ],
+      "surfaces": [
+        "hub",
+        "squad",
+        "interact",
+        "projects",
+        "roundtable",
+        "compare"
+      ],
+      "status": "selectable",
+      "sources": [
+        "providerProfiles.ts V642_ROSTERS",
+        "alibaba.ts QWEN_TEXT_MODELS"
+      ],
+      "liveOnly": false,
+      "hubSelectable": true,
+      "profiled": true,
+      "lifecycle": "ga",
+      "provenance": "profile",
+      "temperature": "unknown",
+      "temperatureBasis": "fallthrough",
+      "effort": "unknown",
+      "effortBasis": "fallthrough",
+      "thinking": "none",
+      "thinkingBasis": "transport",
+      "inputs": "text:s image:u audio:u video:u file:u",
+      "outputs": "text:s image:u audio:u video:u file:u",
+      "audioEveryRequest": false,
+      "functionCalling": "supported",
+      "workspaceWrite": "supported",
+      "structuredOutputHub": "unsupported",
+      "hostedTools": [],
+      "price": "1.65/4.951 per M tok (exact)",
+      "unknowns": [
+        "input.image",
+        "input.audio",
+        "input.video",
+        "input.file",
+        "controls.temperature",
+        "controls.effort"
+      ],
+      "contradictions": []
+    },
+    {
+      "provider": "alibaba",
+      "model": "qwen3.8-omni-flash",
+      "label": "Qwen3.8-Omni-Flash",
+      "kinds": [
+        "text"
+      ],
+      "surfaces": [
+        "hub",
+        "squad",
+        "interact",
+        "projects",
+        "roundtable",
+        "compare"
+      ],
+      "status": "selectable",
+      "sources": [
+        "providerProfiles.ts V642_ROSTERS",
+        "alibaba.ts QWEN_TEXT_MODELS"
+      ],
+      "liveOnly": false,
+      "hubSelectable": true,
+      "profiled": true,
+      "lifecycle": "ga",
+      "provenance": "profile",
+      "temperature": "unknown",
+      "temperatureBasis": "fallthrough",
+      "effort": "unknown",
+      "effortBasis": "fallthrough",
+      "thinking": "none",
+      "thinkingBasis": "transport",
+      "inputs": "text:s image:s audio:s video:s file:u",
+      "outputs": "text:s image:u audio:u video:u file:u",
+      "audioEveryRequest": false,
+      "functionCalling": "supported",
+      "workspaceWrite": "supported",
+      "structuredOutputHub": "unsupported",
+      "hostedTools": [
+        "webSearch"
+      ],
+      "price": "0.113/0.382 per M tok (exact)",
+      "unknowns": [
+        "input.file",
+        "controls.temperature",
+        "controls.effort"
+      ],
+      "contradictions": []
+    },
+    {
+      "provider": "alibaba",
+      "model": "qwen3.7-plus",
+      "label": "Qwen3.7-Plus",
+      "kinds": [
+        "text"
+      ],
+      "surfaces": [
+        "hub",
+        "squad",
+        "interact",
+        "projects",
+        "roundtable",
+        "compare"
+      ],
+      "status": "selectable",
+      "sources": [
+        "providerProfiles.ts V642_ROSTERS",
+        "alibaba.ts QWEN_TEXT_MODELS"
+      ],
+      "liveOnly": false,
+      "hubSelectable": true,
+      "profiled": true,
+      "lifecycle": "ga",
+      "provenance": "profile",
+      "temperature": "unknown",
+      "temperatureBasis": "fallthrough",
+      "effort": "unknown",
+      "effortBasis": "fallthrough",
+      "thinking": "none",
+      "thinkingBasis": "transport",
+      "inputs": "text:s image:u audio:u video:u file:u",
+      "outputs": "text:s image:u audio:u video:u file:u",
+      "audioEveryRequest": false,
+      "functionCalling": "unknown",
+      "workspaceWrite": "unknown",
+      "structuredOutputHub": "unsupported",
+      "hostedTools": [],
+      "price": "0.276/1.101 per M tok (exact)",
+      "unknowns": [
+        "input.image",
+        "input.audio",
+        "input.video",
+        "input.file",
+        "functionCalling",
+        "controls.temperature",
+        "controls.effort"
+      ],
+      "contradictions": []
+    },
+    {
+      "provider": "alibaba",
+      "model": "qwen3.7-flash",
+      "label": "Qwen3.7-Flash",
+      "kinds": [
+        "text"
+      ],
+      "surfaces": [
+        "hub",
+        "squad",
+        "interact",
+        "projects",
+        "roundtable",
+        "compare"
+      ],
+      "status": "selectable",
+      "sources": [
+        "providerProfiles.ts V642_ROSTERS",
+        "alibaba.ts QWEN_TEXT_MODELS"
+      ],
+      "liveOnly": false,
+      "hubSelectable": true,
+      "profiled": true,
+      "lifecycle": "ga",
+      "provenance": "profile",
+      "temperature": "unknown",
+      "temperatureBasis": "fallthrough",
+      "effort": "unknown",
+      "effortBasis": "fallthrough",
+      "thinking": "none",
+      "thinkingBasis": "transport",
+      "inputs": "text:s image:u audio:u video:u file:u",
+      "outputs": "text:s image:u audio:u video:u file:u",
+      "audioEveryRequest": false,
+      "functionCalling": "unknown",
+      "workspaceWrite": "unknown",
+      "structuredOutputHub": "unsupported",
+      "hostedTools": [],
+      "price": "0.028/1.101 per M tok (exact)",
+      "unknowns": [
+        "input.image",
+        "input.audio",
+        "input.video",
+        "input.file",
+        "functionCalling",
+        "controls.temperature",
+        "controls.effort"
+      ],
+      "contradictions": []
+    },
+    {
+      "provider": "zai",
+      "model": "glm-image",
+      "label": "GLM-Image",
+      "kinds": [
+        "image"
+      ],
+      "surfaces": [
+        "generate"
+      ],
+      "status": "selectable",
+      "sources": [
+        "providerProfiles.ts V642_CREATIVE_ROSTERS"
+      ],
+      "liveOnly": false,
+      "hubSelectable": false,
+      "profiled": true,
+      "lifecycle": "ga",
+      "provenance": "profile",
+      "temperature": "n/a",
+      "temperatureBasis": "n/a",
+      "effort": "n/a",
+      "effortBasis": "n/a",
+      "thinking": "n/a",
+      "thinkingBasis": "n/a",
+      "inputs": "text:s image:u audio:u video:u file:u",
+      "outputs": "text:u image:s audio:u video:u file:u",
+      "audioEveryRequest": false,
+      "functionCalling": "n/a",
+      "workspaceWrite": "n/a",
+      "structuredOutputHub": "n/a",
+      "hostedTools": [
+        "webSearch"
+      ],
+      "price": "see Published Pricing (per-image/second units)",
+      "unknowns": [],
+      "contradictions": []
+    },
+    {
+      "provider": "zai",
+      "model": "cogvideox-3",
+      "label": "CogVideoX-3",
+      "kinds": [
+        "video"
+      ],
+      "surfaces": [
+        "generate"
+      ],
+      "status": "selectable",
+      "sources": [
+        "providerProfiles.ts V642_CREATIVE_ROSTERS",
+        "zai.ts ZAI_VIDEO_MODELS"
+      ],
+      "liveOnly": false,
+      "hubSelectable": false,
+      "profiled": true,
+      "lifecycle": "ga",
+      "provenance": "profile",
+      "temperature": "n/a",
+      "temperatureBasis": "n/a",
+      "effort": "n/a",
+      "effortBasis": "n/a",
+      "thinking": "n/a",
+      "thinkingBasis": "n/a",
+      "inputs": "text:s image:s audio:u video:u file:u",
+      "outputs": "text:u image:u audio:s video:s file:u",
+      "audioEveryRequest": false,
+      "functionCalling": "n/a",
+      "workspaceWrite": "n/a",
+      "structuredOutputHub": "n/a",
+      "hostedTools": [
+        "webSearch"
+      ],
+      "price": "see Published Pricing (per-image/second units)",
+      "unknowns": [],
+      "contradictions": []
+    },
+    {
+      "provider": "alibaba",
+      "model": "qwen-image-3.0",
+      "label": "Qwen Image 3.0",
+      "kinds": [
+        "image"
+      ],
+      "surfaces": [
+        "generate"
+      ],
+      "status": "selectable",
+      "sources": [
+        "alibaba.ts QWEN_IMAGE_MODELS",
+        "providerProfiles.ts V642_CREATIVE_ROSTERS"
+      ],
+      "liveOnly": false,
+      "hubSelectable": false,
+      "profiled": true,
+      "lifecycle": "ga",
+      "provenance": "profile",
+      "temperature": "n/a",
+      "temperatureBasis": "n/a",
+      "effort": "n/a",
+      "effortBasis": "n/a",
+      "thinking": "n/a",
+      "thinkingBasis": "n/a",
+      "inputs": "text:s image:s audio:u video:u file:u",
+      "outputs": "text:u image:s audio:u video:u file:u",
+      "audioEveryRequest": false,
+      "functionCalling": "n/a",
+      "workspaceWrite": "n/a",
+      "structuredOutputHub": "n/a",
+      "hostedTools": [],
+      "price": "see Published Pricing (per-image/second units)",
+      "unknowns": [],
+      "contradictions": []
+    },
+    {
+      "provider": "alibaba",
+      "model": "qwen-image-3.0-pro",
+      "label": "Qwen Image 3.0 Pro",
+      "kinds": [
+        "image"
+      ],
+      "surfaces": [
+        "generate"
+      ],
+      "status": "selectable",
+      "sources": [
+        "alibaba.ts QWEN_IMAGE_MODELS"
+      ],
+      "liveOnly": false,
+      "hubSelectable": false,
+      "profiled": false,
+      "lifecycle": "unknown",
+      "provenance": "none",
+      "temperature": "n/a",
+      "temperatureBasis": "n/a",
+      "effort": "n/a",
+      "effortBasis": "n/a",
+      "thinking": "n/a",
+      "thinkingBasis": "n/a",
+      "inputs": "text:u image:u audio:u video:u file:u",
+      "outputs": "text:u image:u audio:u video:u file:u",
+      "audioEveryRequest": false,
+      "functionCalling": "n/a",
+      "workspaceWrite": "n/a",
+      "structuredOutputHub": "n/a",
+      "hostedTools": [],
+      "price": "see Published Pricing (per-image/second units)",
+      "unknowns": [
+        "input.text",
+        "input.image",
+        "input.audio",
+        "input.video",
+        "input.file"
+      ],
+      "contradictions": []
+    },
+    {
+      "provider": "alibaba",
+      "model": "qwen-image-2.1-pro",
+      "label": "Qwen Image 2.1 Pro",
+      "kinds": [
+        "image"
+      ],
+      "surfaces": [
+        "generate"
+      ],
+      "status": "selectable",
+      "sources": [
+        "alibaba.ts QWEN_IMAGE_MODELS",
+        "providerProfiles.ts V642_CREATIVE_ROSTERS"
+      ],
+      "liveOnly": false,
+      "hubSelectable": false,
+      "profiled": true,
+      "lifecycle": "ga",
+      "provenance": "profile",
+      "temperature": "n/a",
+      "temperatureBasis": "n/a",
+      "effort": "n/a",
+      "effortBasis": "n/a",
+      "thinking": "n/a",
+      "thinkingBasis": "n/a",
+      "inputs": "text:s image:s audio:u video:u file:u",
+      "outputs": "text:u image:s audio:u video:u file:u",
+      "audioEveryRequest": false,
+      "functionCalling": "n/a",
+      "workspaceWrite": "n/a",
+      "structuredOutputHub": "n/a",
+      "hostedTools": [],
+      "price": "see Published Pricing (per-image/second units)",
+      "unknowns": [],
+      "contradictions": []
+    },
+    {
+      "provider": "alibaba",
+      "model": "wan2.7-image",
+      "label": "Wan 2.7 Image",
+      "kinds": [
+        "image"
+      ],
+      "surfaces": [
+        "generate"
+      ],
+      "status": "selectable",
+      "sources": [
+        "alibaba.ts QWEN_IMAGE_MODELS",
+        "providerProfiles.ts V642_CREATIVE_ROSTERS"
+      ],
+      "liveOnly": false,
+      "hubSelectable": false,
+      "profiled": true,
+      "lifecycle": "ga",
+      "provenance": "profile",
+      "temperature": "n/a",
+      "temperatureBasis": "n/a",
+      "effort": "n/a",
+      "effortBasis": "n/a",
+      "thinking": "n/a",
+      "thinkingBasis": "n/a",
+      "inputs": "text:s image:s audio:u video:u file:u",
+      "outputs": "text:u image:s audio:u video:u file:u",
+      "audioEveryRequest": false,
+      "functionCalling": "n/a",
+      "workspaceWrite": "n/a",
+      "structuredOutputHub": "n/a",
+      "hostedTools": [],
+      "price": "see Published Pricing (per-image/second units)",
+      "unknowns": [],
+      "contradictions": []
+    },
+    {
+      "provider": "alibaba",
+      "model": "wan3.0-video-prime",
+      "label": "Wan 3.0 Video Prime (high speed)",
+      "kinds": [
+        "video"
+      ],
+      "surfaces": [
+        "generate"
+      ],
+      "status": "selectable",
+      "sources": [
+        "alibaba.ts WAN_VIDEO_MODELS",
+        "providerProfiles.ts V642_CREATIVE_ROSTERS"
+      ],
+      "liveOnly": false,
+      "hubSelectable": false,
+      "profiled": true,
+      "lifecycle": "preview",
+      "provenance": "profile",
+      "temperature": "n/a",
+      "temperatureBasis": "n/a",
+      "effort": "n/a",
+      "effortBasis": "n/a",
+      "thinking": "n/a",
+      "thinkingBasis": "n/a",
+      "inputs": "text:s image:s audio:s video:s file:s",
+      "outputs": "text:u image:u audio:s video:s file:u",
+      "audioEveryRequest": false,
+      "functionCalling": "n/a",
+      "workspaceWrite": "n/a",
+      "structuredOutputHub": "n/a",
+      "hostedTools": [],
+      "price": "see Published Pricing (per-image/second units)",
+      "unknowns": [],
+      "contradictions": []
+    },
+    {
+      "provider": "alibaba",
+      "model": "wan3.0-video",
+      "label": "Wan 3.0 Video (standard)",
+      "kinds": [
+        "video"
+      ],
+      "surfaces": [
+        "generate"
+      ],
+      "status": "selectable",
+      "sources": [
+        "alibaba.ts WAN_VIDEO_MODELS"
+      ],
+      "liveOnly": false,
+      "hubSelectable": false,
+      "profiled": false,
+      "lifecycle": "unknown",
+      "provenance": "none",
+      "temperature": "n/a",
+      "temperatureBasis": "n/a",
+      "effort": "n/a",
+      "effortBasis": "n/a",
+      "thinking": "n/a",
+      "thinkingBasis": "n/a",
+      "inputs": "text:u image:u audio:u video:u file:u",
+      "outputs": "text:u image:u audio:u video:u file:u",
+      "audioEveryRequest": false,
+      "functionCalling": "n/a",
+      "workspaceWrite": "n/a",
+      "structuredOutputHub": "n/a",
+      "hostedTools": [],
+      "price": "see Published Pricing (per-image/second units)",
+      "unknowns": [
+        "input.text",
+        "input.image",
+        "input.audio",
+        "input.video",
+        "input.file"
+      ],
+      "contradictions": []
+    },
+    {
+      "provider": "alibaba",
+      "model": "wan2.7-t2v",
+      "label": "Wan 2.7 · Text → Video",
+      "kinds": [
+        "video"
+      ],
+      "surfaces": [
+        "generate"
+      ],
+      "status": "selectable",
+      "sources": [
+        "alibaba.ts WAN_VIDEO_MODELS",
+        "providerProfiles.ts V642_CREATIVE_ROSTERS"
+      ],
+      "liveOnly": false,
+      "hubSelectable": false,
+      "profiled": true,
+      "lifecycle": "ga",
+      "provenance": "profile",
+      "temperature": "n/a",
+      "temperatureBasis": "n/a",
+      "effort": "n/a",
+      "effortBasis": "n/a",
+      "thinking": "n/a",
+      "thinkingBasis": "n/a",
+      "inputs": "text:s image:u audio:s video:u file:u",
+      "outputs": "text:u image:u audio:u video:s file:u",
+      "audioEveryRequest": false,
+      "functionCalling": "n/a",
+      "workspaceWrite": "n/a",
+      "structuredOutputHub": "n/a",
+      "hostedTools": [],
+      "price": "see Published Pricing (per-image/second units)",
+      "unknowns": [],
+      "contradictions": []
+    },
+    {
+      "provider": "alibaba",
+      "model": "wan2.7-i2v",
+      "label": "Wan 2.7 · Frames / Continuation",
+      "kinds": [
+        "video"
+      ],
+      "surfaces": [
+        "generate"
+      ],
+      "status": "selectable",
+      "sources": [
+        "alibaba.ts WAN_VIDEO_MODELS",
+        "providerProfiles.ts V642_CREATIVE_ROSTERS"
+      ],
+      "liveOnly": false,
+      "hubSelectable": false,
+      "profiled": true,
+      "lifecycle": "ga",
+      "provenance": "profile",
+      "temperature": "n/a",
+      "temperatureBasis": "n/a",
+      "effort": "n/a",
+      "effortBasis": "n/a",
+      "thinking": "n/a",
+      "thinkingBasis": "n/a",
+      "inputs": "text:s image:s audio:s video:s file:u",
+      "outputs": "text:u image:u audio:u video:s file:u",
+      "audioEveryRequest": false,
+      "functionCalling": "n/a",
+      "workspaceWrite": "n/a",
+      "structuredOutputHub": "n/a",
+      "hostedTools": [],
+      "price": "see Published Pricing (per-image/second units)",
+      "unknowns": [],
+      "contradictions": []
+    },
+    {
+      "provider": "alibaba",
+      "model": "wan2.7-r2v",
+      "label": "Wan 2.7 · Reference → Video",
+      "kinds": [
+        "video"
+      ],
+      "surfaces": [
+        "generate"
+      ],
+      "status": "selectable",
+      "sources": [
+        "alibaba.ts WAN_VIDEO_MODELS",
+        "providerProfiles.ts V642_CREATIVE_ROSTERS"
+      ],
+      "liveOnly": false,
+      "hubSelectable": false,
+      "profiled": true,
+      "lifecycle": "ga",
+      "provenance": "profile",
+      "temperature": "n/a",
+      "temperatureBasis": "n/a",
+      "effort": "n/a",
+      "effortBasis": "n/a",
+      "thinking": "n/a",
+      "thinkingBasis": "n/a",
+      "inputs": "text:s image:s audio:s video:s file:u",
+      "outputs": "text:u image:u audio:u video:s file:u",
+      "audioEveryRequest": false,
+      "functionCalling": "n/a",
+      "workspaceWrite": "n/a",
+      "structuredOutputHub": "n/a",
+      "hostedTools": [],
+      "price": "see Published Pricing (per-image/second units)",
+      "unknowns": [],
+      "contradictions": []
+    },
+    {
+      "provider": "alibaba",
+      "model": "wan2.7-videoedit",
+      "label": "Wan 2.7 · Video editing",
+      "kinds": [
+        "video"
+      ],
+      "surfaces": [
+        "generate"
+      ],
+      "status": "selectable",
+      "sources": [
+        "alibaba.ts WAN_VIDEO_MODELS",
+        "providerProfiles.ts V642_CREATIVE_ROSTERS"
+      ],
+      "liveOnly": false,
+      "hubSelectable": false,
+      "profiled": true,
+      "lifecycle": "ga",
+      "provenance": "profile",
+      "temperature": "n/a",
+      "temperatureBasis": "n/a",
+      "effort": "n/a",
+      "effortBasis": "n/a",
+      "thinking": "n/a",
+      "thinkingBasis": "n/a",
+      "inputs": "text:s image:s audio:u video:s file:u",
+      "outputs": "text:u image:u audio:u video:s file:u",
+      "audioEveryRequest": false,
+      "functionCalling": "n/a",
+      "workspaceWrite": "n/a",
+      "structuredOutputHub": "n/a",
+      "hostedTools": [],
+      "price": "see Published Pricing (per-image/second units)",
+      "unknowns": [],
+      "contradictions": []
+    }
+  ]
+}

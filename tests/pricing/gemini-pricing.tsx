@@ -9,7 +9,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { act } from 'react';
 import TestRenderer from 'react-test-renderer';
 import * as geminiData from '../../src/data/geminiPricing';
-import { exactGeminiTextRates, exactTextPrice, exactCreativePrice, todayIso } from '../../src/utils/exactPricing';
+import { exactGeminiTextRates, exactTextPrice, exactCreativePrice, todayIso, geminiLiveTerms } from '../../src/utils/exactPricing';
 import { priceFor } from '../../src/utils/pricing';
 import { pricingCoverage } from '../../src/utils/pricingProvenance';
 import { requestPricingSnapshot, estimateNormalizedUsage } from '../../src/utils/requestUsage';
@@ -25,6 +25,9 @@ const flat = (r: ReturnType<typeof g>) => [r.input, r.output, r.cache, r.storage
 
 proves({ claim: 'pricing.single_authority', id: 'v6666.f.data_not_authority', evidence: 'production-behavior', sourceRef: 'data/geminiPricing.ts (data) → utils/exactPricing.ts (resolver) → pricing.priceFor' }, () => {
   for (const [k, v] of Object.entries(geminiData)) assert.notEqual(typeof v, 'function', `data/geminiPricing.ts exports only data (found function ${k})`);
+  for (const tier of ['free', 'paid'] as const) {
+    assert.deepEqual(geminiLiveTerms(tier), {privacy: tier === 'free' ? geminiData.GEMINI_LIVE_PRICING.freePrivacy : geminiData.GEMINI_LIVE_PRICING.paidPrivacy, source: geminiData.GEMINI_LIVE_PRICING.source, asOf: geminiData.GEMINI_LIVE_PRICING.asOf}, 'Live disclosure metadata preserves the published tier terms through the resolver');
+  }
   for (const m of ['gemini-3.8-flash', 'gemini-3.1-pro-preview', 'gemini-3.1-flash-lite']) {
     const t = exactTextPrice('gemini', m)!;
     assert.deepEqual(priceFor('gemini', m).rate, [t.input, t.output], `${m}: priceFor answers from the resolver`);

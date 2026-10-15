@@ -1,0 +1,1 @@
+node scripts/run-suites.mjs --release current --full --no-cache --report --report-dir /tmp/locai-v684-r1-qualification.gMNkjw/grid

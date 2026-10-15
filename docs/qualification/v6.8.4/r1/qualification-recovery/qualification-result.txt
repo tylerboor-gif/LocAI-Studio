@@ -1,0 +1,10 @@
+v6.8.4 R1 controlled qualification recovery
+
+BLOCKED: full deterministic qualification failed.
+Source: 68c4b38092e08357d7e2d50bd9163c0d160f0996
+Run: 2026-10-15T02:17:21.456Z through 2026-10-15T02:26:23.303Z UTC
+Suites: 17/17 represented; files: 239/239 executed
+Results: 235 PASS, 4 FAIL, 0 REUSED, 0 SKIPPED, 0 UNKNOWN, 0 NOT_RUN
+Runner exit: 1
+Working tree: clean before and after; 1,022-entry non-documentation fingerprint verified unchanged.
+No retry, corrective work, documentation closeout, or integration performed.

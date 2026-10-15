@@ -1,0 +1,9 @@
+PASS v680.protocol.wire — production-behavior @ governor/luna decisionsBody / parseDecisions
+PASS v680.protocol.fail_closed — production-behavior @ governor/luna parseDecisions
+PASS v680.usage.native — production-behavior @ governor/luna decisionsUsage → canonicalEndpointRates(decisions)
+PASS v680.decisions.production — production-behavior @ sendLuna → inferenceFetch → durableBudget → ledger / telemetry
+PASS v680.decisions.unknown_and_failure — production-behavior @ sendLuna transport / missing-usage settlement
+PASS v680.decisions.shared_ceiling — production-behavior @ sendLuna sequential admissions against the same durable audition wallet
+PASS v680.local.capability_readiness — production-behavior @ ollamaTextReadiness existing local status + show-model metadata
+
+v6.8.0 Governor Decisions protocol / production wire: all production assertions passed. $0 — no provider, no network.

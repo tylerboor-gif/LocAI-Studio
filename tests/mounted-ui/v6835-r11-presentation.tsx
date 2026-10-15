@@ -16,7 +16,7 @@ await provesAsync({claim:undefined as never,id:'v6835.r11.controls_timer_and_lon
  try{await act(async()=>{root=TestRenderer.create(<TaiCompanion active selected webgl={false} conversation={props(session)}/>);});
   const header=root.root.findByProps({'data-tai-session-state':'deciding'});assert.equal(header.findAll(n=>n.props['data-tai-countdown']!==undefined).length,0,'central status has no timer');
   const rail=root.root.findByProps({'aria-label':'Voice and session'}),timer=rail.findByProps({'data-tai-countdown':true});assert.equal(timer.props.role,'timer');assert.match(JSON.stringify(timer.findByType('strong').children),/1:30 remaining/);
-  assert.match(JSON.stringify(timer.findByType('small').children),/not an xAI invoice ceiling/);assert.deepEqual(session.spend,spend,'presentation owns no clock or budget changes');
+  const disclosure=JSON.stringify(timer.findByType('small').children);assert.match(disclosure,/LocAI stops at the duration limit/);assert.match(disclosure,/not a provider invoice ceiling/);assert.deepEqual(session.spend,spend,'presentation owns no clock or budget changes');
   assert.equal(root.root.findAll(n=>n.type==='summary'&&n.children.includes('Conversation history')).length,0);
   const streamer=root.root.findByProps({'data-tai-streamer':true});assert.ok(streamer.findAllByType('span').some(n=>n.children[0]===long),'long text remains intact despite CSS viewport clipping');assert.equal(session.turns[0].text,long);
   const labels=root.root.findAllByType('label');const control=(text:string)=>labels.find(n=>n.findAllByType('span').some(s=>s.children.includes(text)))!;

@@ -1,0 +1,64 @@
+{
+  "disposition": "BLOCKED \u2014 FULL DETERMINISTIC QUALIFICATION FAILED",
+  "sourceSha": "68c4b38092e08357d7e2d50bd9163c0d160f0996",
+  "sourceTree": "49d211dbe8919e0e014ed9df18d6eac11598d2c1",
+  "sourceFingerprint": "21113352fa95852bde00ad855c8519183dd2474ba60f78b0ef5e4ef993294a97",
+  "sourceEntries": 1022,
+  "cleanBefore": true,
+  "cleanAfter": true,
+  "runnerExit": 1,
+  "complete": true,
+  "releaseBlockingSuites": 17,
+  "manifestFileCount": 239,
+  "counts": {
+    "PASS": 235,
+    "FAILED": 4,
+    "UNKNOWN": 0,
+    "REUSED": 0,
+    "SKIPPED": 0,
+    "NOT_RUN": 0
+  },
+  "failures": [
+    {
+      "suite": "pricing",
+      "file": "tests/pricing/gemini-pricing.tsx",
+      "failureClass": "assertion",
+      "excerpt": "/* assert on the output */\n/* assert on the output */\nFAIL v6666.f.only_resolver_imports_table \u2014 pricing.single_authority_static: only the canonical registry + resolver import the Gemini table\nv6.6.6.6 Gate F \u2014 Gemini published pricing through the canonical resolver: 1 production assertion failed."
+    },
+    {
+      "suite": "storage-integrity",
+      "file": "tests/storage-integrity/source-production-contract.ts",
+      "failureClass": "assertion",
+      "excerpt": "    result.error = new ErrnoException(result.error, 'spawnSync ' + options.file);\n<ref *1> Error: spawnSync /opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node ENOBUFS\n  error: [Circular *1],\n  signal: 'SIGTERM',\n    '{\"root\":\"/tmp/locai-v684-r1-qualification.gMNkjw/checkout\",\"snapshot\":\"6f106802f7f7\",\"indexedAt\":1792030983492,\"files\":[[\"BUILD_STATE.md\",{\"path\":\"BUILD_STATE.md\",\"hash\":\"3fac88df824ecc05\",\"lines\":[\"# v6.8.4 R1 \u2014 SURGICAL CORRECTIVE REISSUE / SOURCE READY FOR QUALIFICATION / OWNER ACCEPTANCE PENDING / NOT YET QUALIFIED / NOT OFFICIALLY RELEASED\",\"\",\"Frozen corrected source `d881e452b6c13d3660d2ad49c59806cf6eb17f8e`, tree `7984c87946486cf3471f7a93787bbd52d32d1489`, branch `fix/v6.8.4-r1-owner-smoke`. [Complete R1 report/RCAs/receipts](docs/qualification/v6.8.4/r1/README.md), [owner smoke](docs/qualification/v6.8.4/r1/OWNER_SMOKE.md), [45-claim register](docs/qualification/v6.8.4/CLAIM_STATUS.md).\",\"\",\"Version/typecheck/build PASS. On 65ca976, the explicit 24-file selection had **21 PASS / 3 FAIL**; all application lifecycle/transport/voice/storage/UI/graphics checks passed. The only subsequent non-documentation changes are exact claim registration metadata and the accepted Live-widget composition fixture. Final source executes **4/4 affected composition/integrity files PASS**, zero reuse/skips/failures, clean checkout and external logs. Do not represent this as a complete grid or 24 executions on the final SHA. Original failures and B/D/E/F evidence are preserved. The final execution wrapper stopped after typecheck with cause unconfirmed; only unstarted build/four checks were continued, with independent durable receipts.\",\"\",\"All 1022 non-documentation entries have fingerprint `21113352fa95852bde00ad855c8519183dd2474ba60f78b0ef5e4ef993294a97`. Documentation-only delivery must preserve them exactly; ZIP/full-history bundle/checksums accompany final report. Stable baseline `29755a1dbb7a0cefc8e83167d46f190d85dd127a` is unchanged. No paid/p"
+    },
+    {
+      "suite": "mounted-ui",
+      "file": "tests/mounted-ui/v6835-r11-presentation.tsx",
+      "failureClass": "assertion",
+      "excerpt": "FAIL v6835.r11.controls_timer_and_long_streamer \u2014 : The input did not match the regular expression /not an xAI invoice ceiling/. Input:\nv6.8.3.5 R1.1 controls, timer and transcript integrity: 1 production assertion failed."
+    },
+    {
+      "suite": "live-session",
+      "file": "tests/live-session/laya-result-truth.tsx",
+      "failureClass": "assertion",
+      "excerpt": "FAIL v6831.dl.attribution_mounted \u2014 v6831.dl.candidate_attribution, v6831.dl.no_borrowed_grade: Laya (retired) is not selectable\nv6.8.3.1 Gate A \u2014 Laya result truth (O-03 owner-live decision pending): 1 production assertion failed."
+    }
+  ],
+  "reusedSkippedUnknownNotRun": 0,
+  "runner": "tqe-1",
+  "startedAt": "2026-10-15T02:17:21.456Z",
+  "finishedAt": "2026-10-15T02:26:23.303Z",
+  "wallMs": 541221,
+  "runnerArgv": [
+    "--release",
+    "current",
+    "--full",
+    "--no-cache",
+    "--report",
+    "--report-dir",
+    "/tmp/locai-v684-r1-qualification.gMNkjw/grid"
+  ],
+  "artifactOutput": "/tmp/locai-v684-r1-qualification.gMNkjw/generated-artifacts",
+  "accidentalAttempt": "/tmp/locai-v684-r1-qualification.gMNkjw/accidental-attempt",
+  "integration": "NOT PERFORMED \u2014 failed qualification"
+}

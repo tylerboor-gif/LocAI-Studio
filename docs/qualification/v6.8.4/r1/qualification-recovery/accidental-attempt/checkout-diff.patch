@@ -1,0 +1,34 @@
+diff --git a/docs/qualification/model-census.json b/docs/qualification/model-census.json
+index f6e13d4..484d8eb 100644
+--- a/docs/qualification/model-census.json
++++ b/docs/qualification/model-census.json
+@@ -3021,7 +3021,7 @@
+       "workspaceWrite": "supported",
+       "structuredOutputHub": "unsupported",
+       "hostedTools": [],
+-      "price": "0.15/0.6 per M tok (exact)",
++      "price": "0.3/1.2 per M tok (exact)",
+       "unknowns": [],
+       "contradictions": []
+     },
+@@ -3062,7 +3062,7 @@
+       "workspaceWrite": "supported",
+       "structuredOutputHub": "unsupported",
+       "hostedTools": [],
+-      "price": "0.66/1.98 per M tok (exact)",
++      "price": "1.32/3.96 per M tok (exact)",
+       "unknowns": [],
+       "contradictions": []
+     },
+diff --git a/docs/qualification/pricing-coverage.json b/docs/qualification/pricing-coverage.json
+index c871370..5a7f187 100644
+--- a/docs/qualification/pricing-coverage.json
++++ b/docs/qualification/pricing-coverage.json
+@@ -1,6 +1,6 @@
+ {
+   "generatedBy": "tests/pricing/canonical-registry.ts",
+-  "registryRecords": 91,
++  "registryRecords": 93,
+   "missing": [
+     {
+       "provider": "gemini",

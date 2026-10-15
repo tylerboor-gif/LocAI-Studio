@@ -1,7 +1,25 @@
 import '../support/setup';
 import {strict as assert} from 'node:assert';
 import {execFileSync} from 'node:child_process';
-const serialized=JSON.parse(execFileSync(process.execPath,['--input-type=module','-e',"import {buildRepoIndex} from './scripts/repo-intel.mjs';const i=buildRepoIndex(process.cwd());console.log(JSON.stringify({...i,files:[...i.files],importedBy:[...i.importedBy]}));"],{encoding:'utf8',maxBuffer:32*1024*1024}));
+import {mkdtempSync,readFileSync,statSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+// Full index evidence exceeds stdout's former 32 MiB cap as historical receipts grow.
+// Transfer the real index through an owned temporary file, with an explicit 64 MiB bound.
+const indexEvidenceDir=mkdtempSync(join(tmpdir(),'locai-source-contract-'));
+const indexEvidencePath=join(indexEvidenceDir,'index.json');
+const maxIndexBytes=64*1024*1024;
+let serialized;
+try {
+ const receipt=JSON.parse(execFileSync(process.execPath,['--input-type=module','-e',
+  "import {buildRepoIndex} from './scripts/repo-intel.mjs';import {writeFileSync} from 'node:fs';const i=buildRepoIndex(process.cwd());const json=JSON.stringify({...i,files:[...i.files],importedBy:[...i.importedBy]});const bytes=Buffer.byteLength(json);if(bytes>64*1024*1024)throw new Error('Repository index evidence exceeds 64 MiB bound');writeFileSync(process.argv[1],json,{flag:'wx'});console.log(JSON.stringify({bytes}));",indexEvidencePath],
+  {encoding:'utf8',maxBuffer:64*1024,timeout:60000}));
+ const bytes=statSync(indexEvidencePath).size;
+ assert.ok(bytes>0 && bytes<=maxIndexBytes,'repository-index evidence has a finite size bound');
+ assert.equal(receipt.bytes,bytes,'child receipt matches the complete index file');
+ serialized=JSON.parse(readFileSync(indexEvidencePath,'utf8'));
+ console.log(`Real repository-index evidence transported: ${bytes} bytes`);
+} finally { rmSync(indexEvidenceDir,{recursive:true,force:true}); }
 const currentIndex={...serialized,files:new Map(serialized.files),importedBy:new Map(serialized.importedBy)};
 import {repoSourceRequest} from '../../scripts/repo-source-route.mjs';
 import {launcherRepoTransport} from '../../src/utils/repoIntel';

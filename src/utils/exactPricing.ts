@@ -27,7 +27,17 @@ import { exactContractFor, type ExactModelContract } from '../data/exactModelCon
 import { exactPriceRecord, exactPriceRecords, pricingAlias, providerApiPrice } from './pricingRegistry';
 import { bindGeminiProfilePricing } from '../data/geminiProfiles';
 import {
-  GEMINI_TEXT_PRICING, GEMINI_IMAGE_PRICING, VEO_31_PRICING, VEO_MODEL_TIER, type GeminiTextRates, type GeminiTextPricing, GEMINI_OMNI_PRICING } from '../data/geminiPricing';
+  GEMINI_LIVE_PRICING, GEMINI_TEXT_PRICING, GEMINI_IMAGE_PRICING, VEO_31_PRICING, VEO_MODEL_TIER, type GeminiTextRates, type GeminiTextPricing, GEMINI_OMNI_PRICING } from '../data/geminiPricing';
+
+/** Published Live disclosure metadata resolves here; consumers never import the provider table.
+ * Monetary rates continue through the canonical registry, with no new billing authority. */
+export function geminiLiveTerms(tier: 'free' | 'paid') {
+  return {
+    privacy: tier === 'free' ? GEMINI_LIVE_PRICING.freePrivacy : GEMINI_LIVE_PRICING.paidPrivacy,
+    source: GEMINI_LIVE_PRICING.source,
+    asOf: GEMINI_LIVE_PRICING.asOf,
+  } as const;
+}
 
 export interface PricingMode { fast?: boolean; batch?: boolean; flex?: boolean }
 export interface ResolvedRates {
