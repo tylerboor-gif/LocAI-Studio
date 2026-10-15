@@ -1,3 +1,9 @@
+# Current: v6.8.4.1 Corrective Reissue R2
+
+[R2 RCA, source, build receipts and pending focused checks](corrective-r2/README.md). Source `5ab9d8267261ca47169e7bf4de19f74ea800250b`, tree `c5e5a27ead4f658558d10bd09017e2b362be3384`, 1,038 entries / `f165c8e33110c105c0895b91e39bedb3649aa389ce3918ddbc6032f0938a0a3d`. Version/typecheck/build and JS parse PASS at recorded source; **0 tests/browser/native checks/differential runs** by builder, delegated to Luna. Gemini freeze **BLOCKED**, actual Apple barge-in and rail geometry **PARTIAL / OWNER PENDING**. Mini one-shot replay source corrected, visual acceptance pending. No qualification, release or stable integration. Original/R1 evidence below is preserved historical evidence, not an R2 PASS.
+
+## Preserved R1 and original candidate
+
 # Current: v6.8.4.1 Corrective Reissue R1
 
 [Corrective report](corrective-r1/README.md): source `f7ba325206a579e027bff4f8307a8dce4ec2f455`, tree `c2aef9906d6d18c53bcdb86a86ead53d48d61bee`, fingerprint `3acded7cb0ef0be493b4f350103bd84fac0d432182ed5633909b8bcb867a712e` (1,034 entries). Version/typecheck/build PASS; **0 tests executed, all affected regressions NOT RUN**, delegated to Luna. Owner acceptance and independent qualification pending. Gemini prolonged Start/Stop freeze remains explicitly BLOCKED, not source-proven; other corrected behaviors need review. Original engineering receipts below retain exact provenance and do not qualify R1. No full grid, paid call, release or integration.

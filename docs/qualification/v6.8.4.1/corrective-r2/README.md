@@ -1,6 +1,6 @@
 # v6.8.4.1 Corrective Reissue R2
 
-ENGINEERING IN PROGRESS / OWNER ACCEPTANCE PENDING / INDEPENDENT QUALIFICATION PENDING / NOT OFFICIALLY RELEASED.
+ENGINEERING CANDIDATE / OWNER ACCEPTANCE PENDING / INDEPENDENT QUALIFICATION PENDING / NOT OFFICIALLY RELEASED.
 
 Starts from R1 delivery 06fa3ddc12d8843b9347358d2c6f5fb79dfa8121; frozen source f7ba325206a579e027bff4f8307a8dce4ec2f455. Stable c2669433193e2313464ae45b61180feda8bd6362, original candidate and R1 evidence/artifacts remain preserved. [Owner contract](OWNER_CORRECTIVE_INSTRUCTION.txt), [Issue #52](https://github.com/tylerboor-gif/LocAI-Studio/issues/52), chronological 16-comment snapshot and #26 under owner-evidence. Authoritative last addendum accepts Google native barge-in, self-feedback rejection, Qwen visual responsiveness and tested pane-aware docking; Apple deliberate barge-in and Gemini freezes remain FAIL. No broader visual acceptance inferred.
 
@@ -17,3 +17,55 @@ Latest accompanying user instruction leaves testing to Luna, superseding attache
 | E mini flicker | DockRing.sync unconditionally play()s referenced completed one-shot fade on ordinary notifications. | Fade only on real desired-visibility change; resume only actually paused animation; keep breath/marks/cleanup. | Small actual DockRing animation-state regression, NOT RUN; visual match pending |
 
 No paid calls, full grid, thresholds globally lowered, renderer/shader rewrite, financial-authority change, Hub/Argon redesign, baseline promotion, issue closure or version bump authorized. Gate A remains BLOCKED until supporting runtime evidence; continued corrections are independently authorized by contract.
+
+## Final source / validation
+
+Frozen R2 **`5ab9d8267261ca47169e7bf4de19f74ea800250b`**, tree **`c5e5a27ead4f658558d10bd09017e2b362be3384`**, **1,038 entries / `f165c8e33110c105c0895b91e39bedb3649aa389ce3918ddbc6032f0938a0a3d`**. [Manifest](source-manifest.json), [changed files](changed-files.txt), [receipt](engineering-receipt.json), [logs](validation/). Exact R1 source and all original evidence remain unchanged. Initial source checkpoints: UI/fade 55a3b0e; native policy 9dee71b; diagnostics de0d965; precise privacy assertion/geometry preparation c4b95da; real validation publication in fake replay 5ab9d8267261ca47169e7bf4de19f74ea800250b.
+
+**Version verification, JavaScript parse, typecheck and production build PASS** at `de0d965a2f66b54d25ba28978208a47732097c36` with clean before/after and external logs. After that build only the existing provider UI fixture and standalone development diagnostic changed; all application/configuration/dependencies/build inputs remain byte-equivalent, so successful checks are retained at their true SHA, not rerun/relabelled. Final diagnostic parses at the final source. Full original warnings are retained. Linux build does not compile macOS Speech/AVFoundation. Native helper and focused Swift policy checks **NOT RUN**.
+
+**0 tests / 0 browser checks / 0 differential runs / 0 native checks / 0 provider calls / 0 full grids executed.** The user's explicit Luna boundary takes precedence over attached check-execution permission. Tests are prepared, not passing evidence. No source qualification or owner acceptance is inferred from build success.
+
+## Actual corrective work and disposition
+
+| Gate | Source changes / evidence | Disposition |
+|---|---|---|
+| A — Gemini freeze | No renderer/performance production edit. Exact baseline/original/R1 diffs retained. New development-only harness mounts real TestLab/TAI through the actual app, intercepts Google factories in-memory, replays connected/permission/capture/Stop, pending cancellation and canceled connect; real profile validation publication retained. Counts adapters/readiness/React commits/profile writes, scene/Horizon update intervals, long tasks and layer identities. Optional probe removal applies only to intercepted module response. | **BLOCKED**. Comparison prepared, NOT RUN; no repeatable before/after result or known hot function. Native Chrome/compositor contention cannot be inferred from a fake. |
+| B — Apple barge-in | TaiSpeechHelper joins unchanged ≥200ms/RMS energy with ASR for up to 1,500ms for the same playback utterance; evaluates in either arrival order. Echo/word/Stop gates retained. Explicit diagnostic reasons distinguish echo, short phrase, missing/expired energy, stopped playback/disabled policy; no raw audio/text export. New guarded diagnostic boolean, off by default, max128 events; fixture acknowledges toggle only. | **PARTIAL / SOURCE TIMING DEFECT CORRECTED / OWNER PENDING**. Actual owner rejection has not been observed in the new diagnostics. Native compilation/policy/acoustic tests NOT RUN. No AEC claim or guarantee self-feedback remains accepted without re-smoke. |
+| C — Gemini consent | TaiConversation stores a single exact consent snapshot on the checkbox action. Selection alone creates no Advisory authority. Profile/revision/tier/egress/voice/duration/privacy/pricing/target/resumption/session identity invalidate approval; Start consumes it. Visible label explicitly approves Advisory/Unknown exposure, terms, target-not-ceiling, tools-off/no fallback/reconnect. Optional target edit remains secondary. Controller/broker predicates/prices/settlement unchanged. | **SOURCE CORRECTED / OWNER PENDING**; deterministic checks NOT RUN. |
+| D — functional bounds | Voice menu portals to body, measures trigger/content/visual viewport, clamps both axes, tracks resize/scroll, preserves keyboard selection/Escape/Tab/outside click/focus and cleans listeners/observer. Local fieldset/flex/intrinsic constraints and slider wrapping replace fixed132px inline-range pressure. No global overflow clipping or card redesign. | **PARTIAL / SOURCE BOUNDS CORRECTED / BROWSER AND OWNER PENDING**. Exact original overflowing element not measured; prepared DOM geometry must determine whether any independent overflow remains. |
+| E — mini fade | DockRing sync never replays a finished fade. Only real visibility changes create show/hide transitions; backgrounding pauses only running animations and resumes only paused animations. Existing breathing/real playback flashes/reduced motion/cleanup and Black point retained. Pane-aware dock byte-identical. | **SOURCE CORRECTED / OWNER PENDING**. Actual ring regression prepared, NOT RUN. Independent high-volatility stutter remains unresolved; no full-mini performance PASS. |
+
+## Prepared focused checks — Luna only
+
+| Existing file / fixture | Minimum reason |
+|---|---|
+| `tests/mounted-ui/tai-provider-lifecycle.tsx` | One-step approval; exact canonical privacy, Advisory/positive target, consumption, Free→Paid→Free/Grok/Qwen transitions and second Start. Fixed the directly relevant stale R1 regex: it incorrectly rejected “used to improve” even within the canonical Paid **not used to improve** protection. Now rejects the actual Free product-improvement clause and positively requires Paid protection. No weakened privacy assertion, fabricated failure or historical receipt rewrite. |
+| `tests/mounted-ui/v684-r1-settings.tsx` | Removes only obsolete separate posture-navigation step; retains revision/privacy/pricing/target/duration/resume invalidation and retained export checks. |
+| `tests/mounted-ui/v684-live-accounts.tsx` | Existing admission starts after one explicit checkbox; retains Unknown/egress/tools/profile and now asserts Advisory/positive target. |
+| `tests/mounted-ui/tai-stabilization.tsx` | Existing voice discovery assertions use actual DOM renderer because portal is real DOM, not react-test-renderer. Existing error/retry/empty/cache/native identity retained, keyboard/outside/focus and bounded placement added. Actual DockRing stubbed WAAPI checks finished fade, background resume, real marks and reduced motion; this is not a GPU performance test. |
+| `tests/live-session/apple-bridge.ts` | Existing guarded native relay now validates explicit boolean diagnostic toggle; unknown/oversized commands still rejected. |
+| `tests/support/apple-interruption-policy.swift` | Tiny actual production Swift policy block coverage: delayed qualified evidence vs expiry, echo at low/high qualified evidence, genuine shared words, Stop, short/disabled/inactive cases. See existing native README command. No audio. |
+| `tests/live-session/apple-interruption-boundary.ts` (unchanged, optional directly relevant check) | Existing helper→adapter/controller confirmed/provisional boundary and heard truth; not native acoustic coverage. |
+
+No other suite changes or qualification registration changes. Existing `v684-gemini-live.ts`, canonical prices, economic admission and native Google interruption were untouched; previous evidence retains its original SHA. They do not qualify this R2.
+
+## Bounded diagnostic instructions (NOT RUN)
+
+The prepared harness does **not** create worktrees, install packages or start a dev server. Luna first verifies the clean served checkout/source and uses existing dependencies. Provide exact checkout and loopback Vite URL; output must be outside source. It changes HTTP module responses in its fresh ephemeral browser context, never tracked source. All provider/launcher requests are blocked; fake callbacks do not represent hardware, WebSocket or billing acceptance. Profile publication uses the real helper in that ephemeral page. Scripted controller receipts remain inside that disposable context, never owner data.
+
+```bash
+node scripts/diagnostics/tai-lifecycle.mjs --repo /path/to/clean-checkout --url http://127.0.0.1:6841 --label SOURCE_SHA --out /tmp/locai-tai-rca-SOURCE
+```
+
+Use the exact three references `c2669433193e2313464ae45b61180feda8bd6362`, `5fdcac09c23bf7e1449fcabcf6282cffac7586d3`, and `f7ba325206a579e027bff4f8307a8dce4ec2f455`. For original/R1 add `--without-terminal-probe` once as the specific differential variant, not on baseline which lacks that effect. Missing instrumentation fails rather than silently omitting a measure. Root React commits count the app root, not exclusively TAI; update/RAF intervals do not prove painted-frame presentation. Warm the verified dev server first; if the bounded timing window expires, preserve incomplete evidence, do not invent a runtime PASS. No actual comparison outcomes exist in this delivery.
+
+For one separately assigned R2 rail inspection, the same harness accepts **`--rail-geometry`** instead of session replay. It opens only affected controls, captures actual root/descendant/popup boxes and external PNGs at1440/760/390 widths, and reports overflow. This is NOT executed here. It is intended to identify the actual overflowing owner rather than infer success from CSS.
+
+For a later separately owner-authorized Mac timing observation, inject `scripts/diagnostics/tai-timing-snippet.js` in development DevTools, then call `window.__locaiTaiTiming.stop()` to obtain only bounded facts and restore wrappers (auto-stop20s). It never initiates a call. Do **not** start another Google session merely to obtain evidence without the owner's separate authorization. It records no URL tokens/audio/transcript/credentials. Native trace: inject `native-interruption-trace.js` **before** an authorized local Start; it enables the bounded diagnostic command and clones the app's existing event response. A second direct SSE subscriber would steal the single speech stream and must not be used. Stop via `window.__locaiNativeInterruptionTrace.stop()`; original events continue unmodified. See `scripts/tai-speech/README.md` for policy-only Swift invocation. These development tools are not imported into production and install no production feature flag.
+
+## Preservation / next action
+
+[Receipt](engineering-receipt.json) lists byte-equivalent accepted/authority files, including Google adapter/broker/audio/controller/protocol, native adapter/voice selection, pane-aware dock, neural renderer, Horizon shader/canvas, Hub and Argon. Package/lock remain6.8.4.1. R1 archive and original qualification receipts unchanged. Accepted Google native barge-in/self-feedback, Qwen smoothness, Apple installed voices, Black point, tested docking and Worker Close are preserved as owner findings, not re-tested. Deferred sidebar cards/left visual controls/retention/provenance/Hub/Argon work remains deferred. No paid call, grid, merge, tag, issue closure or stable promotion.
+
+Deliver R2 for owner review and separately assigned Luna checks, with **Gate A explicitly BLOCKED**. Only renewed owner acceptance may precede independent qualification authorization. Documentation closeout must preserve the exact non-documentation manifest. This is an engineering candidate, not RELEASE or QUALIFIED.
