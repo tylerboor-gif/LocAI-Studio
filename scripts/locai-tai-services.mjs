@@ -32,6 +32,7 @@ const VERBS = {
   },
   interrupt: (c) => ({ cause: c.cause === 'stop-control' ? 'stop-control' : 'interrupt' }),
   bargeIn: (c) => ({ enabled: c.enabled !== false }),
+  interruptionDiagnostics: (c) => { if (typeof c.enabled !== 'boolean') throw new Error('diagnostics needs an explicit boolean'); return { enabled: c.enabled }; },
 };
 
 export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImpl = spawn, fetchImpl = fetch, now = () => Date.now(), platform = process.platform }) {

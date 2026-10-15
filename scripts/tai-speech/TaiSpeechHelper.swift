@@ -33,6 +33,7 @@ func emit(_ type: String, _ fields: [String: Any] = [:]) {
 func log(_ s: String) { FileHandle.standardError.write("[tai-speech] \(s)\n".data(using: .utf8)!) }
 func nowMs() -> Double { Date().timeIntervalSince1970 * 1000 }
 
+// R2-POLICY-BEGIN
 // ── text helpers (echo rejection) ─────────────────────────────────────────────────────────────────
 func words(_ s: String) -> [String] {
     s.lowercased().components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty }
@@ -59,6 +60,19 @@ func looksLikeEcho(_ heard: String, spoken: String) -> Bool {
     }
     return false
 }
+
+/// Same RMS/200 ms qualification, retained briefly for asynchronous recognition of that utterance.
+let interruptionRecognitionWindowMs: Double = 1500
+func interruptionDecision(enabled: Bool, playback: Bool, wordCount: Int, stopCommand: Bool, echo: Bool, energyAgeMs: Double?) -> String {
+    if !enabled { return "disabled" }
+    if !playback { return "playback-inactive" }
+    if echo && !stopCommand { return "echo" }
+    if !stopCommand && wordCount < 2 { return "too-few-words" }
+    guard let age = energyAgeMs else { return "energy-not-qualified" }
+    if age < 0 || age > interruptionRecognitionWindowMs { return "energy-expired" }
+    return stopCommand ? "interrupt-stop" : "interrupt-speech"
+}
+// R2-POLICY-END
 
 // ── speech synthesis ──────────────────────────────────────────────────────────────────────────────
 /// v6.8.3.1 A-04 (SW-01) — ownership: every mutable property is touched only on the MAIN queue (commands are
@@ -155,13 +169,28 @@ final class Listener: @unchecked Sendable {
     var turnDuringPlayback = false
     var turnBargeConfirmed = false
     var turnPlaybackText = ""
+    var turnPlaybackId: String?
     // barge-in
     var noiseFloor: Float = 0.005
     var loudSince: Double?
+    var energyPlaybackId: String?
+    var qualifiedEnergyAt: Double?
+    var diagnosticsEnabled = false
+    var diagnosticCount = 0
+
+    // Explicit opt-in, bounded scalar facts only. No words, transcript, credentials or microphone content.
+    func traceInterruption(_ reason: String, playback: Bool, recognized: Bool, count: Int, echo: Bool, energyAge: Double?, emitted: Bool) {
+        guard diagnosticsEnabled, diagnosticCount < 128 else { return }
+        diagnosticCount += 1
+        emit("interruptionDiagnostic", ["reason": reason, "playbackActive": playback, "recognitionReceived": recognized,
+             "wordCount": count, "echoRejected": echo, "energyQualified": energyAge != nil,
+             "energyAgeMs": energyAge.map { Int(max(0, $0)) } ?? -1, "interruptionEmitted": emitted])
+        if diagnosticCount >= 128 { diagnosticsEnabled = false }
+    }
     var bargeEnabled = true
     weak var speaker: Speaker?
 
-    func newTurn() { turnSeq += 1; turnId = "apple-u\(turnSeq)"; finalized = ""; volatile = ""; turnHeard = false; turnDuringPlayback = false; turnBargeConfirmed = false; turnPlaybackText = "" }
+    func newTurn() { turnSeq += 1; turnId = "apple-u\(turnSeq)"; finalized = ""; volatile = ""; turnHeard = false; turnDuringPlayback = false; turnBargeConfirmed = false; turnPlaybackText = ""; turnPlaybackId = nil }
 
     func start(localeId: String, maxSeconds: Int) async {
         guard !running else { emit("error", ["code": "already-capturing", "message": "Microphone already captured by this helper"]); return }
@@ -240,22 +269,45 @@ final class Listener: @unchecked Sendable {
     }
 
     func onEnergy(_ rms: Float) {
-        let speaking = speaker?.speaking ?? false
-        if !speaking { noiseFloor = noiseFloor * 0.95 + rms * 0.05; loudSince = nil; return }
+        let now = nowMs()
+        guard let sp = speaker, sp.speaking, let id = sp.utteranceId else {
+            noiseFloor = noiseFloor * 0.95 + rms * 0.05; loudSince = nil; return
+        }
+        if energyPlaybackId != id { energyPlaybackId = id; qualifiedEnergyAt = nil; loudSince = nil }
         let threshold = max(noiseFloor * 3, 0.02)
-        if rms > threshold { if loudSince == nil { loudSince = nowMs() } } else { loudSince = nil }
+        if rms > threshold {
+            if loudSince == nil { loudSince = now }
+            if let since = loudSince, now - since >= 200 {
+                let first = (qualifiedEnergyAt ?? -1) < since
+                qualifiedEnergyAt = now
+                if first {
+                    traceInterruption("energy-qualified", playback: true, recognized: false, count: 0, echo: false, energyAge: 0, emitted: false)
+                    // Recognition can also arrive before the energy window qualifies. Join both facts,
+                    // without promoting a provisional result unless the original echo/word/energy gates pass.
+                    let candidate = [finalized, volatile].filter { !$0.isEmpty }.joined(separator: " ")
+                    if turnPlaybackId == id, !candidate.isEmpty, now - lastResultAt <= interruptionRecognitionWindowMs {
+                        maybeBargeIn(text: candidate, echo: !isStopCommand(candidate) && looksLikeEcho(candidate, spoken: turnPlaybackText))
+                    }
+                }
+            }
+        } else { loudSince = nil } // retain qualified evidence; ASR is asynchronous, silence is not retroactive cancellation
     }
 
-    /// Owner voice while TAI speaks: ≥ 200 ms sustained energy AND a transcript that is not TAI's own words.
-    func maybeBargeIn(text: String) {
-        guard bargeEnabled, let sp = speaker, sp.speaking, let since = loudSince, nowMs() - since >= 200 else { return }
-        let keyword = isStopCommand(text)
-        if !keyword && (words(text).count < 2 || looksLikeEcho(text, spoken: sp.text)) { return }
-        let detectedAt = nowMs()
-        turnBargeConfirmed = true
-        let interruptedUtterance = sp.utteranceId ?? ""
-        sp.stop(cause: keyword ? "keyword" : "speech")
-        emit("bargeIn", ["cause": keyword ? "keyword" : "speech", "detectedAt": Int(detectedAt), "utteranceId": interruptedUtterance])
+    @discardableResult func maybeBargeIn(text: String, echo: Bool) -> String {
+        let sp = speaker, playback = sp?.speaking ?? false, at = nowMs()
+        let age = energyPlaybackId == sp?.utteranceId ? qualifiedEnergyAt.map { at - $0 } : nil
+        let keyword = isStopCommand(text), count = words(text).count
+        let decision = sp?.stopRequestedAt != nil ? "stop-already-requested" : interruptionDecision(enabled: bargeEnabled, playback: playback, wordCount: count, stopCommand: keyword, echo: echo, energyAgeMs: age)
+        let interrupt = decision == "interrupt-stop" || decision == "interrupt-speech"
+        traceInterruption(decision, playback: playback, recognized: true, count: count, echo: echo, energyAge: age, emitted: interrupt)
+        if interrupt, let sp {
+            turnBargeConfirmed = true
+            let interruptedUtterance = sp.utteranceId ?? ""
+            sp.stop(cause: keyword ? "keyword" : "speech")
+            emit("bargeIn", ["cause": keyword ? "keyword" : "speech", "detectedAt": Int(at), "utteranceId": interruptedUtterance])
+            qualifiedEnergyAt = nil
+        }
+        return decision
     }
 
     func onResult(text: String, isFinal: Bool) {
@@ -263,13 +315,14 @@ final class Listener: @unchecked Sendable {
         if isFinal { finalized = [finalized, text].filter { !$0.isEmpty }.joined(separator: " "); volatile = "" } else { volatile = text }
         let cumulative = [finalized, volatile].filter { !$0.isEmpty }.joined(separator: " ")
         guard !cumulative.isEmpty else { return }
-        if let sp = speaker, sp.speaking { turnDuringPlayback = true; turnPlaybackText = sp.text }
-        if turnDuringPlayback && !isStopCommand(cumulative) && looksLikeEcho(cumulative, spoken: turnPlaybackText) {
+        if let sp = speaker, sp.speaking { turnDuringPlayback = true; turnPlaybackText = sp.text; turnPlaybackId = sp.utteranceId }
+        let echo = turnDuringPlayback && !isStopCommand(cumulative) && looksLikeEcho(cumulative, spoken: turnPlaybackText)
+        maybeBargeIn(text: cumulative, echo: echo)
+        if echo {
             emit("echoSuppressed", ["turnId": turnId, "chars": cumulative.count]); return
         }
         if !turnHeard { turnHeard = true; emit("speechStarted", ["turnId": turnId]) }
         emit("partial", ["turnId": turnId, "text": cumulative, "cumulative": true])
-        maybeBargeIn(text: cumulative)
         turnTimer?.cancel()
         let t = DispatchWorkItem { [weak self] in self?.closeTurn() }
         turnTimer = t
@@ -292,6 +345,7 @@ final class Listener: @unchecked Sendable {
     func stop(reason: String) async {
         guard running || analyzer != nil else { return }
         running = false
+        loudSince = nil; qualifiedEnergyAt = nil; energyPlaybackId = nil; diagnosticsEnabled = false
         captureDeadline?.cancel(); turnTimer?.cancel()
         engine.inputNode.removeTap(onBus: 0)
         engine.stop()
@@ -335,6 +389,10 @@ func handle(_ cmd: [String: Any]) {
     case "interrupt":
         let had = speaker.stop(cause: (cmd["cause"] as? String) == "stop-control" ? "stop-control" : "interrupt")
         emit("interruptAck", ["wasSpeaking": had])
+    case "interruptionDiagnostics":
+        listener.diagnosticsEnabled = (cmd["enabled"] as? Bool) == true
+        listener.diagnosticCount = 0
+        emit("interruptionDiagnostics", ["enabled": listener.diagnosticsEnabled, "maxEvents": 128])
     case "bargeIn": listener.bargeEnabled = (cmd["enabled"] as? Bool) ?? true
     case "shutdown":
         speaker.stop(cause: "shutdown")

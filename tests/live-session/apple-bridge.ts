@@ -71,6 +71,9 @@ await provesAsync({ claim: ['v683.voice.launcher_guard_tai', 'v683.voice.command
   assert.equal((await raw('/tai/speech/launch', { method: 'POST', headers: h, body: '{}' })).status, 202);
   assert.equal((await raw('/tai/speech/command', { method: 'POST', headers: h, body: JSON.stringify({ cmd: 'exec', text: 'rm -rf /' }) })).status, 422, 'unknown verbs are refused');
   assert.equal((await raw('/tai/speech/command', { method: 'POST', headers: h, body: JSON.stringify({ cmd: 'speak', utteranceId: 'x', text: 'a'.repeat(4001) }) })).status, 422, 'oversized speech refused');
+  assert.equal((await raw('/tai/speech/command', { method:'POST', headers:h, body:JSON.stringify({cmd:'interruptionDiagnostics',enabled:'yes'}) })).status,422,'diagnostics cannot be enabled by a truthy/untyped value');
+  assert.equal((await raw('/tai/speech/command', { method:'POST', headers:h, body:JSON.stringify({cmd:'interruptionDiagnostics',enabled:true,text:'must not be forwarded'}) })).status,202,'explicit diagnostic toggle uses existing guarded helper relay, never starts capture');
+  assert.equal((await raw('/tai/speech/command', { method:'POST', headers:h, body:JSON.stringify({cmd:'interruptionDiagnostics',enabled:false}) })).status,202);
   const stopped = await (await raw('/tai/speech/stop', { method: 'POST', headers: h, body: '{}' })).json();
   assert.equal(stopped.stopped, true);
 });

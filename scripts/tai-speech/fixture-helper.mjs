@@ -26,6 +26,7 @@ createInterface({ input: process.stdin }).on('line', (line) => {
     case 'start': capturing = true; out('permission', { microphone: 'granted' }); return out('micStarted', { sampleRate: 44100, channels: 1, analyzerSampleRate: 16000, locale: c.locale || 'en-US' });
     case 'stop': if (capturing) { capturing = false; out('micStopped', { reason: 'stop' }); } return;
     case 'speak': stopSpeaking('superseded'); speaking = { id: c.utteranceId, words: String(c.text).split(/\s+/), i: 0, started: Date.now(), timer: null }; out('ttsStarted', { utteranceId: c.utteranceId }); speaking.timer = setTimeout(step, wordMs); return;
+    case 'interruptionDiagnostics': return out('interruptionDiagnostics', { enabled: c.enabled === true, maxEvents: 128 });
     case 'interrupt': return out('interruptAck', { wasSpeaking: stopSpeaking(c.cause || 'interrupt') });
     case 'simulate': {
       if (!capturing) return out('error', { code: 'not-capturing', message: 'start capture first' });
