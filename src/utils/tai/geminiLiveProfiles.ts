@@ -46,3 +46,17 @@ export function recordGeminiLiveValidation(id: GeminiLiveProfile['id'], revision
     validationProvenance:'Google Live setupComplete observed through this profile. Proves protocol/model connection acceptance, not billing tier, invoice or audio quality.'});
   try{localStorage.setItem(PROFILE_KEY,JSON.stringify(profiles));publish();}catch{/* Session remains truthful even if metadata cannot persist. */}
 }
+
+// Existing Paid credential replacement invalidates metadata/approval without exposing key material.
+let lastPaidCredential=getGeminiKey();
+function credentialsChanged(){
+  const credential=getGeminiKey();
+  if(credential!==lastPaidCredential){lastPaidCredential=credential;
+    const profiles=readGeminiLiveProfiles(),p=profiles.find(p=>p.tier==='paid')!;
+    Object.assign(p,{revision:p.revision+1,lastValidationAt:null,modelEligibility:'published / credential-unverified',error:null,validationProvenance:'Existing Paid credential changed; new explicit approval and validation required.'});
+    try{localStorage.setItem(PROFILE_KEY,JSON.stringify(profiles));}catch{/* No connection is authorized by this notification. */}
+  }
+  publish();
+}
+globalThis.addEventListener?.('locai:gemini-credential-changed',credentialsChanged);
+globalThis.addEventListener?.('storage',event=>{const key=(event as StorageEvent).key;if(key===null||[PROFILE_KEY,FREE_KEY,'grok-studio-gemini-key'].includes(key))credentialsChanged();});

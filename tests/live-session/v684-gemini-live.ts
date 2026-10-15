@@ -74,7 +74,7 @@ await provesAsync({claim:['v684.d01','v684.d04','v684.d05','v684.d06','v684.d07'
     socket:url=>{const s=new Socket(url);sockets.push(s);queueMicrotask(()=>s.open());return s;}});disclosure=a.disclosure;return a;};
   factory();const c=new TaiSessionController({adapters:{'gemini-live-free':factory},now:()=>t,timers:{setInterval:()=>0,clearInterval:()=>{}}});controllers.push(c);
   await c.adapterFor('gemini-live-free')!.availability();assert.equal(mints,0);assert.equal(audio.starts,0);
-  const consent:TaiPaidConsent={profileId:profile.id,tier:'free',audioEgressConsent:true,acknowledgedPrivacy:disclosure.privacy,pricingAsOf:disclosure.rateAsOf,capMs:120000,tools:[],allowUnknownExposure:true,budgetUsd:.25,budgetMode:'advisory'};
+  const consent:TaiPaidConsent={profileId:profile.id,profileRevision:profile.revision,tier:'free',audioEgressConsent:true,acknowledgedPrivacy:disclosure.privacy,pricingAsOf:disclosure.rateAsOf,capMs:120000,tools:[],allowUnknownExposure:true,budgetUsd:.25,budgetMode:'advisory'};
   await assert.rejects(()=>c.start('gemini-live-free'),/review|Review/);await assert.rejects(()=>c.start('gemini-live-free',{consent:{...consent,profileId:'gemini-existing-paid'}}),/Review/);assert.equal(mints,0);
   await c.start('gemini-live-free',{consent});const ws=sockets[0];assert.equal(audio.starts,1);assert.ok(ws.url.startsWith(GEMINI_LIVE_SOCKET+'?access_token='));assert.doesNotMatch(ws.url,/fixture-key|\?key=/);
   assert.equal(c.getSnapshot().privacy.egress,'google-live');assert.equal(c.getSnapshot().billing?.costClass,'conditional-free');assert.equal(c.getSnapshot().spend.kind,'gemini-live-tokens');assert.equal(c.getSnapshot().spend.estimateUsd,null);assert.equal(c.getSnapshot().spend.confidence,'unknown');

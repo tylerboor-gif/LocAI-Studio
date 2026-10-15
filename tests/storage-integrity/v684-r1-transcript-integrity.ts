@@ -1,0 +1,21 @@
+import '../support/setup';
+import {strict as assert} from 'node:assert';
+import {provesAsync,finishEvidenceSuite} from '../support/evidence';
+import {newTaiSession,reduceTaiSession,transcriptLines} from '../../src/utils/tai/sessionProtocol';
+import {saveTaiTranscript,loadTaiTranscript,reviewTaiTranscript} from '../../src/utils/tai/transcriptStore';
+import {taiTranscriptMarkdown,taiTranscriptJson} from '../../src/utils/tai/transcriptExport';
+await provesAsync({claim:['v684.e03','v684.e04','v684.b03'],id:'v684.r1.long_partial_final_retained_export_reload',evidence:'production-behavior',sourceRef:'Actual reducer → IndexedDB → historical review → existing Markdown/JSON export'},async()=>{
+ const long=Array.from({length:180},(_,i)=>`word${i}`).join(' '),final=long.replace('word179','corrected final');
+ let s=newTaiSession({sessionId:'r1-long-recognition',mode:'qwen-local',at:Date.now(),epoch:4});
+ const emit=(e:any)=>{s=reduceTaiSession(s,{at:Date.now(),epoch:4,...e});};
+ for(const text of [long.slice(0,100),long.slice(0,500),long+' provisional words'])emit({type:'user.partial',turnId:'u',source:'apple-transcribed',text,cumulative:true});
+ assert.equal(transcriptLines(s)[0].text,long+' provisional words');
+ emit({type:'user.final',turnId:'u',source:'apple-transcribed',text:final});assert.equal(transcriptLines(s)[0].text,final);assert.equal(s.turns[0].role==='user'&&s.turns[0].transcriptionReceipt?.shorterFinal,true);
+ emit({type:'user.partial',turnId:'u',source:'apple-transcribed',text:'late partial',cumulative:true});assert.equal(s.turns[0].role==='user'&&s.turns[0].text,final);
+ emit({type:'response.started',responseId:'a',source:'qwen-local'});emit({type:'response.generated',responseId:'a',text:'Generated complete reply',cumulative:true});emit({type:'playback.started',responseId:'a'});emit({type:'playback.progress',responseId:'a',heardText:'Generated',heardMs:12});emit({type:'interruption.detected',cause:'stop-control'});
+ emit({type:'user.partial',turnId:'unfinished',source:'apple-transcribed',text:'Unconfirmed recognition',cumulative:true});emit({type:'session.stopped',reason:'Owner stopped'});
+ await saveTaiTranscript(s);const r=(await loadTaiTranscript(s.sessionId))!;assert.equal(r.session.turns[0].role==='user'&&r.session.turns[0].text,final);assert.equal(transcriptLines(reviewTaiTranscript(r))[0].text,final);
+ assert.ok(taiTranscriptMarkdown(r).includes(final));assert.ok(JSON.parse(taiTranscriptJson(r)).record.session.turns[0].text===final);assert.match(taiTranscriptMarkdown(r),/Generated complete reply/);assert.equal(r.session.turns[1].role==='assistant'&&r.session.turns[1].heardText,'Generated');assert.equal(r.session.turns[2].role==='user'&&r.session.turns[2].status,'partial');
+ const other=newTaiSession({sessionId:'r1-other-google',mode:'gemini-live-free',at:Date.now()});await saveTaiTranscript(other);assert.equal((await loadTaiTranscript(s.sessionId))!.session.sessionId,s.sessionId);
+});
+finishEvidenceSuite('R1 actual final recognition preserved through all data layers; provisional ASR words never promoted');

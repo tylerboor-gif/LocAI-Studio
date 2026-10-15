@@ -69,9 +69,16 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable 
     }
 
     func speak(id: String, text: String, voiceId: String?, rate: Float?) {
+        var selectedVoice: AVSpeechSynthesisVoice?
+        if let v = voiceId, !v.isEmpty {
+            guard let voice = AVSpeechSynthesisVoice(identifier: v) else {
+                emit("error", ["code": "voice-unavailable", "message": "Selected installed voice is unavailable. Choose another voice and restart the session.", "utteranceId": id]); return
+            }
+            selectedVoice = voice
+        }
         if speaking { stop(cause: "superseded") }
         let u = AVSpeechUtterance(string: text)
-        if let v = voiceId, let voice = AVSpeechSynthesisVoice(identifier: v) { u.voice = voice }
+        if let voice = selectedVoice { u.voice = voice }
         if let r = rate { u.rate = max(AVSpeechUtteranceMinimumSpeechRate, min(AVSpeechUtteranceMaximumSpeechRate, r)) }
         utteranceId = id; self.text = text; heardUpTo = 0; startedAt = nowMs(); stopRequestedAt = nil; stopCause = nil
         synth.speak(u)
@@ -89,7 +96,7 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable 
 
     func speechSynthesizer(_ s: AVSpeechSynthesizer, didStart u: AVSpeechUtterance) {
         guard let id = utteranceId else { return }
-        emit("ttsStarted", ["utteranceId": id])
+        emit("ttsStarted", ["utteranceId": id, "voiceId": u.voice?.identifier ?? "", "voiceLabel": u.voice?.name ?? "System default"])
     }
     func speechSynthesizer(_ s: AVSpeechSynthesizer, willSpeakRangeOfSpeechString r: NSRange, utterance u: AVSpeechUtterance) {
         guard let id = utteranceId else { return }

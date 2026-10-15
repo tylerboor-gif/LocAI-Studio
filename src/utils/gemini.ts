@@ -23,10 +23,10 @@ export function getGeminiKey(): string | null {
   try { return localStorage.getItem(GEMINI_KEY_STORAGE); } catch { return null; }
 }
 export function setGeminiKey(key: string): void {
-  try { localStorage.setItem(GEMINI_KEY_STORAGE, key); } catch {}
+  try { localStorage.setItem(GEMINI_KEY_STORAGE, key); globalThis.dispatchEvent?.(new Event("locai:gemini-credential-changed")); } catch {}
 }
 export function clearGeminiKey(): void {
-  try { localStorage.removeItem(GEMINI_KEY_STORAGE); } catch {}
+  try { localStorage.removeItem(GEMINI_KEY_STORAGE); globalThis.dispatchEvent?.(new Event("locai:gemini-credential-changed")); } catch {}
 }
 
 export interface GeminiModel {

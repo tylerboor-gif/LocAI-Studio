@@ -8,6 +8,9 @@ import { GEMINI_LIVE_MODEL, GEMINI_LIVE_SOCKET, geminiLiveSetup, googlePcmEncode
 import { settleGeminiLiveToken, markGeminiLiveActive, type GeminiLiveToken } from './geminiLiveBroker';
 
 export interface GeminiLiveResumption { handle:string;profileId:string;revision:number;at:number }
+export function compatibleGeminiResumption(r:GeminiLiveResumption|null|undefined,p:GeminiLiveProfile,at=Date.now()):r is GeminiLiveResumption {
+  return !!r && r.profileId===p.id && r.revision===p.revision && r.at<=at && at-r.at<2*3600000 && !!r.handle;
+}
 export function createGeminiLiveAdapter(opts:{profile:GeminiLiveProfile;hasCredential:()=>boolean;
   readiness:()=>ReturnType<typeof import('./geminiLiveBroker').geminiLiveBrokerStatus>;
   mint:(ctx:TaiAdapterConnectContext,resumeHandle:string)=>Promise<GeminiLiveToken>;
@@ -66,6 +69,7 @@ export function createGeminiLiveAdapter(opts:{profile:GeminiLiveProfile;hasCrede
       privacy:`Audio and conversation go to Google. ${p.tier==='free'?GEMINI_LIVE_PRICING.freePrivacy:GEMINI_LIVE_PRICING.paidPrivacy} Profile: ${p.label}. Billing tier is owner-declared, not independently verified.`,
       ratePerMinuteUsd:null,rateSource:GEMINI_LIVE_PRICING.source,rateAsOf:GEMINI_LIVE_PRICING.asOf},
     async availability(){if(!opts.hasCredential())return{available:false,state:'credential-missing',reason:'Configure this exact profile in Gemini Accounts; no default/fallback key.'};return opts.readiness();},
+    resumptionAvailable(){const r=opts.getResumption?.();return compatibleGeminiResumption(r,p,now())?{expiresAt:r.at+2*3600000}:null;},
     async voices(){return[];}, // Provider-native default; no invented voice capability/list.
     async connect(c){
       if(ctx)throw new Error('Live adapter is single-use; explicitly Start a new connection');
@@ -76,7 +80,7 @@ export function createGeminiLiveAdapter(opts:{profile:GeminiLiveProfile;hasCrede
       if(c.signal.aborted){await stop('cancelled before setup');throw new DOMException('Cancelled','AbortError');}
       try{
         let resume='';
-        if(approval.resume){const r=opts.getResumption?.();if(!r||r.profileId!==p.id||r.revision!==p.revision||now()-r.at>2*3600000)throw new Error('No compatible current resumption handle; start a fresh approved session.');resume=r.handle;}
+        if(approval.resume){const r=opts.getResumption?.();if(!compatibleGeminiResumption(r,p,now()))throw new Error('No compatible current resumption handle; start a fresh approved session.');resume=r.handle;}
         token=await opts.mint(c,resume);
         if(c.signal.aborted||closing){await settleGeminiLiveToken(token,p,0,true);token=null;throw new DOMException('Cancelled','AbortError');}
         if(token.newSessionExpiresAt<=now()||token.expiresAt<=now())throw new Error('Ephemeral token expired before connection; deliberate new Start required');

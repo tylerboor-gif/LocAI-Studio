@@ -21,6 +21,7 @@ export interface TaiTransportOption {
   costClass?: import('../../utils/tai/voiceAdapter').TaiAdapterDisclosure['costClass'];
   profileId?: string;profileRevision?:number;tier?:'free'|'paid'|'unknown';
   tokenRatesLabel?:string;
+  resumeExpiresAt?:number;
   billing: string;
   privacy: string;
   ratePerMinuteUsd: number | null;
@@ -61,7 +62,7 @@ function VoicePill({ label, mode, value, voices, onOpen, onPick }: { label: stri
   const listId = useId();
   const local = mode === 'apple-local' || mode === 'qwen-local';
   const fallback = local ? 'System default' : 'Eve (default)';
-  const current = voices?.find((v) => v.id === value)?.label ?? fallback;
+  const current = voices?.find((v) => v.id === value)?.label ?? (value?'Unavailable selection':fallback);
   return (
     <div className="taui-voice" data-taui-voice={mode}>
       <span className="taui-voice-label">{label}</span>
@@ -88,11 +89,15 @@ export function useTaiConversationParts(p: TaiConversationProps) {
   const [capMin, setCapMin] = useState<(typeof CAPS)[number]>(2);
   const [approved, setApproved] = useState(false);
   const [budgetUsd,setBudgetUsd]=useState(0.25),[budgetMode,setBudgetMode]=useState<"hard"|"advisory">("hard"),[resume,setResume]=useState(false);
+  const [,expiryTick]=useState(0);
   const consentHelp = useId();
   const transport = p.transports.find((t) => t.mode === picked);
   const google = transport?.egress === 'google-live';
+  const compatibleResume=google && (transport?.resumeExpiresAt??0)>Date.now();
+  useEffect(()=>{setResume(false);setApproved(false);},[picked,transport?.profileId,transport?.profileRevision]);
+  useEffect(()=>{if(!transport?.resumeExpiresAt)return;const timer=setTimeout(()=>{setResume(false);setApproved(false);expiryTick(n=>n+1);},Math.max(0,transport.resumeExpiresAt-Date.now()));return()=>clearTimeout(timer);},[transport?.resumeExpiresAt]);
   const paid = transport?.egress === 'xai-realtime' || (transport?.ratePerMinuteUsd ?? 0) > 0;
-  useEffect(() => { setApproved(false); }, [transport?.ratePerMinuteUsd, transport?.rateAsOf, transport?.egress, transport?.available,transport?.privacy,transport?.profileId,transport?.profileRevision,budgetMode,budgetUsd,resume]);
+  useEffect(() => { setApproved(false); }, [transport?.ratePerMinuteUsd, transport?.rateAsOf, transport?.egress, transport?.available,transport?.privacy,transport?.profileId,transport?.profileRevision,transport?.tokenRatesLabel,picked,capMin,p.voiceIds[picked],budgetMode,budgetUsd,resume]);
   const posture = postureFor(s.state);
   const runtime=taiRuntimeVisual(s);
   const micOn = runtime.micOn;
@@ -103,7 +108,7 @@ export function useTaiConversationParts(p: TaiConversationProps) {
   const startBlocker = !transport ? '' : transport.readiness === 'checking' ? 'Checking readiness…' : transport.available !== true ? (transport.reason ?? 'Unavailable') : google && budgetMode==='hard' ? 'Hard Stop cannot bound a Live token bill. Select Advisory explicitly or use local Qwen.' : (paid || google) && !approved ? 'Tick the approval above to enable Start.' : p.busy ? 'Working…' : '';
   const start = () => {
     if (!transport || !canStart) return;
-    p.onStart(picked, google ? { capMs,tools:[],profileId:transport.profileId,tier:transport.tier as 'free'|'paid',audioEgressConsent:true,acknowledgedPrivacy:transport.privacy,pricingAsOf:transport.rateAsOf??undefined,allowUnknownExposure:true,budgetUsd,budgetMode,resume } : paid ? { acknowledgedRatePerMinuteUsd: transport.ratePerMinuteUsd!, capMs, tools: [] } : undefined);
+    p.onStart(picked, google ? { capMs,tools:[],profileId:transport.profileId,profileRevision:transport.profileRevision,voiceId:p.voiceIds[picked]??null,tier:transport.tier as 'free'|'paid',audioEgressConsent:true,acknowledgedPrivacy:transport.privacy,pricingAsOf:transport.rateAsOf??undefined,allowUnknownExposure:true,budgetUsd,budgetMode,resume:resume&&compatibleResume } : paid ? { acknowledgedRatePerMinuteUsd: transport.ratePerMinuteUsd!, capMs, tools: [] } : undefined);
     setApproved(false);
   };
   const statusWord = live && s.mode==='qwen-text' && s.state==='listening' ? 'Ready for typed conversation' : live ? POSTURE_COPY[posture] : transport && transport.mode !== 'text' && transport.readiness && transport.readiness !== 'ready' ? READINESS_COPY[transport.readiness] : POSTURE_COPY[posture];
@@ -164,13 +169,13 @@ export function useTaiConversationParts(p: TaiConversationProps) {
             <div className="taui-caps" role="radiogroup" aria-label="Google session duration">{CAPS.map(c=><button key={c} type="button" role="radio" aria-checked={capMin===c} className={`tai-seg${capMin===c?' on':''}`} onClick={()=>{setCapMin(c);setApproved(false);}}>{c} min</button>)}</div>
             <label>Financial posture<select aria-label="Google financial posture" value={budgetMode} onChange={e=>setBudgetMode(e.target.value as 'hard'|'advisory')}><option value="hard">Hard Stop — unbounded Live unavailable</option><option value="advisory">Advisory — explicit unbounded billing approval</option></select></label>
             <label>Advisory USD target<input aria-label="Google advisory target" type="number" step="0.05" min="0.01" value={budgetUsd} onChange={e=>setBudgetUsd(Number(e.target.value))}/></label>
-            {s.recovery?.canResume && s.billing?.profileId===transport.profileId && <label><input type="checkbox" checked={resume} onChange={e=>setResume(e.target.checked)}/>Resume the last provider-approved state for this profile (new duration/billing approval required).</label>}
+            {compatibleResume && <label><input type="checkbox" checked={resume} onChange={e=>setResume(e.target.checked)}/>Resume the last provider-approved state for this profile (new duration/billing approval required).</label>}
             <label className="taui-consent-row"><input type="checkbox" data-google-live-consent checked={approved} disabled={budgetMode==='hard'} onChange={e=>setApproved(e.target.checked)}/><span>Approve this exact profile, Google audio/content egress and the disclosed tier privacy terms; allow Unknown/unbounded billing exposure for one {capMin}-minute session. Target {fmtUsd(budgetUsd)} is not a guaranteed ceiling.</span></label>
             <p className="tai-fine">{transport.tokenRatesLabel??'Published token rates Unknown; do not infer free billing.'} Google's Tier 1 $10 rolling-ten-minute limit is not your session ceiling.</p>
             <details className="taui-rate-source"><summary>Published pricing · {transport.rateAsOf}</summary><p>{transport.rateSource}</p></details>
           </fieldset>}
           <button type="button" className="tai-pill tai-pill-primary" data-tai-session="start" disabled={!canStart} aria-describedby={startBlocker ? `${consentHelp}-why` : undefined} onClick={start}>
-            {google ? resume ? 'Resume approved Google session' : 'Start approved Google session' : paid ? 'Start paid session' : 'Start session'}
+            {google ? resume&&compatibleResume ? 'Resume approved Google session' : 'Start approved Google session' : paid ? 'Start paid session' : 'Start session'}
           </button>
           {startBlocker && <p id={`${consentHelp}-why`} className="tai-fine taui-start-why" data-tai-start-why>{startBlocker}</p>}
         </div>
@@ -197,6 +202,7 @@ export function useTaiConversationParts(p: TaiConversationProps) {
       })()}
       {p.historyPanel&&<details className="taui-fold" data-tai-history-fold><summary>Conversation history &amp; export</summary>{p.historyPanel}</details>}
       {google&&<p className="tai-fine">Google native speech · provider default voice. No unverified voice list is offered.</p>}
+      {live&&<p className="tai-fine" data-tai-voice-applies>Active session voice: {s.voice.label??s.voice.id??'System/provider default'}. Voice changes apply to the next session. Stop, then Start to use your new selection.</p>}
       <div className="taui-voices">
         {p.transports.filter((t) => t.mode===(live?s.mode:picked) && (t.mode === 'apple-local' || t.mode === 'qwen-local' || t.mode === 'xai-realtime')).map((t) => (
           <VoicePill key={t.mode} label={t.mode === 'qwen-local' ? 'Qwen speech · Apple' : t.mode === 'apple-local' ? 'Apple fixture speech' : 'Grok voice'} mode={t.mode} value={p.voiceIds[t.mode]} voices={p.voices[t.mode]}

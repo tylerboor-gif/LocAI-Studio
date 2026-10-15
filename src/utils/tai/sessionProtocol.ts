@@ -157,7 +157,7 @@ export interface TaiSessionV1 {
   sessionId: string;
   mode: TaiSessionMode;
   /** Adapter-scoped voice choice; Apple and xAI voices are separate namespaces. */
-  voice: { adapter: TaiSessionMode; id: string | null; label: string | null };
+  voice: { adapter: TaiSessionMode; id: string | null; label: string | null; resolvedId?:string|null };
   state: TaiSessionState;
   /** Current adapter facts; permission and response intent are not capture/playback. */
   captureActive?: boolean;
@@ -189,6 +189,7 @@ export type TaiSessionEvent =
   | { type: 'session.requested'; epoch: number; mode: TaiSessionMode; at: number; egress: TaiPrivacyV1['egress'] }
   | { type: 'permission.result'; epoch: number; microphone: TaiPrivacyV1['microphone']; at: number }
   | { type: 'session.connected'; epoch: number; at: number; inputFormat?: TaiAudioFormat; outputFormat?: TaiAudioFormat; model?: { requested: string; resolved: string | null } }
+  | { type:'voice.resolved'; epoch:number; at:number; requestedId:string|null; resolvedId:string|null; label:string|null }
   | { type: 'mic.started'; epoch: number; at: number }
   | { type: 'mic.stopped'; epoch: number; at: number; reason: 'stop' | 'timeout' | 'device-lost' | 'permission-revoked' | 'switch' | 'error' }
   | { type: 'user.speech-started'; epoch: number; at: number }
@@ -258,6 +259,7 @@ export const isCurrentEpoch = (s: TaiSessionV1, e: TaiSessionEvent) => e.epoch =
 export function reduceTaiSession(s: TaiSessionV1, e: TaiSessionEvent): TaiSessionV1 {
   if (!isCurrentEpoch(s, e)) return s;
   if (TERMINAL.includes(s.state)) return s;
+  if(s.state==='error' && !['error','session.stopped','playback.ended','response.cancelled','spend.updated','session.recovery','session.economic','provider.usage'].includes(e.type))return s;
   switch (e.type) {
     case 'session.requested':
       return { ...s, mode: e.mode, state: e.mode === 'text' ? 'idle' : 'requesting-permission', captureActive: false, playbackResponseId: null, privacy: { ...s.privacy, egress: e.egress }, error: undefined };
@@ -271,6 +273,9 @@ export function reduceTaiSession(s: TaiSessionV1, e: TaiSessionEvent): TaiSessio
       };
     case 'session.connected':
       return { ...s, state: 'listening', inputFormat: e.inputFormat ?? s.inputFormat, outputFormat: e.outputFormat ?? s.outputFormat, model: e.model ?? s.model, error: undefined };
+    case 'voice.resolved':
+      if(e.requestedId!==s.voice.id)return s;
+      return {...s,voice:{...s.voice,resolvedId:e.resolvedId,label:e.label}};
     case 'mic.started':
       return { ...s, captureActive: true, state: s.state === 'speaking' || s.state === 'responding' ? s.state : 'listening' };
     case 'mic.stopped':
@@ -290,7 +295,7 @@ export function reduceTaiSession(s: TaiSessionV1, e: TaiSessionEvent): TaiSessio
     case 'user.final': {
       const existing = s.turns.find(t => t.role === 'user' && t.id === e.turnId) as TaiUserTurnV1 | undefined;
       if (existing?.status === 'final') return s;
-      const turn: TaiUserTurnV1 = { ...(existing ?? { id: e.turnId, role: 'user', source: e.source, recognizedOn: recognizedOn(e.source), startedAt: e.at, revisions: 0 }), text: e.text, status: 'final', updatedAt: e.at, ...(e.source === 'xai-transcribed' ? {transcriptionReceipt:{source:e.source,partialChars:existing?.text.length??0,finalChars:e.text.length,partialRevisions:existing?.revisions??0,finalAt:e.at,shorterFinal:!!existing&&e.text.length<existing.text.length}} : {}) } as TaiUserTurnV1;
+      const turn: TaiUserTurnV1 = { ...(existing ?? { id: e.turnId, role: 'user', source: e.source, recognizedOn: recognizedOn(e.source), startedAt: e.at, revisions: 0 }), text: e.text, status: 'final', updatedAt: e.at, ...(e.source !== 'typed' ? {transcriptionReceipt:{source:e.source,partialChars:existing?.text.length??0,finalChars:e.text.length,partialRevisions:existing?.revisions??0,finalAt:e.at,shorterFinal:!!existing&&e.text.length<existing.text.length}} : {}) } as TaiUserTurnV1;
       return { ...s, state: 'deciding', turns: bounded(existing ? s.turns.map(t => (t.id === e.turnId ? turn : t)) : [...s.turns, turn]) };
     }
     case 'user.typed': {
@@ -371,7 +376,8 @@ export function reduceTaiSession(s: TaiSessionV1, e: TaiSessionEvent): TaiSessio
     case 'spend.updated':
       return { ...s, spend: { ...e.spend } };
     case 'error':
-      return { ...s, state: 'error', captureActive: false, playbackResponseId: null, error: { reason: e.reason, retryable: e.retryable, at: e.at, hint: e.hint } };
+      return { ...s, state: 'error', captureActive: false, playbackResponseId: null, activeResponseId:null,
+        turns:s.turns.map(t=>t.role==='assistant'&&['generated','queued','playing'].includes(t.delivery)?{...t,delivery:t.delivery==='playing'?'interrupted':'cancelled',updatedAt:e.at}:t), error: { reason: e.reason, retryable: e.retryable, at: e.at, hint: e.hint } };
     case 'recovering':
       return { ...s, state: 'recovering' };
     case 'session.stopped':

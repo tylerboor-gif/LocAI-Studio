@@ -24,6 +24,8 @@ export interface TaiPaidConsent {
   /** Tools the owner enabled. v6.8.3 accepts only an empty list. */
   tools: string[];
   profileId?: string;
+  profileRevision?: number;
+  voiceId?: string | null;
   tier?: 'free' | 'paid';
   audioEgressConsent?: boolean;
   acknowledgedPrivacy?: string;
@@ -101,7 +103,7 @@ export class TaiSessionController {
   private sinkFor(epoch: number, mode: TaiSessionMode) {
     return {
       emit: (e: TaiAdapterEvent) => {
-        if (epoch !== this.session.epoch) return; // stale adapter: discarded before reduction
+        if (epoch !== this.session.epoch || !this.adapter) return; // stale or torn-down adapter: discarded before reduction
         const event = { ...e, epoch, ...(e.type==='response.started'&&!e.speechSource ? {speechSource: mode==='qwen-text'?'none':mode==='qwen-local'?'apple-native':mode==='xai-realtime'?'xai-native':mode.startsWith('gemini-live-')?'google-native':undefined} : {}) } as TaiSessionEvent;
         /* Playback ownership follows real playback facts. */
         if (event.type === 'playback.started') {
@@ -109,7 +111,7 @@ export class TaiSessionController {
           catch (err) { this.dispatch({ type: 'error', epoch, at: this.now(), reason: String((err as Error).message), retryable: true }); return; }
         }
         const accepted = this.dispatch(event);
-        if (event.type === 'error' && (mode === 'gemini-live-free' || mode === 'gemini-live-paid')) void this.stop('Gemini connection ended');
+        if (accepted && this.session.state==='error' && ['qwen-local','qwen-text','apple-local','gemini-live-free','gemini-live-paid'].includes(mode)) void this.stop('Adapter connection ended');
         if (event.type === 'playback.ended' || event.type === 'response.cancelled') { this.audio.release(this.playback); this.playback = null; }
         if (event.type === 'session.connected' && accepted) this.startMeter(epoch);
         if (event.type === 'mic.stopped' && event.reason !== 'switch') { this.audio.release(this.mic); this.mic = null; }
@@ -131,7 +133,7 @@ export class TaiSessionController {
         const gemini = d.egress === 'google-live';
         if (gemini) {
           const c = opts.consent;
-          if (!c || c.audioEgressConsent !== true || c.profileId !== d.profileId || c.tier !== d.tier || c.acknowledgedPrivacy !== d.privacy
+          if (!c || c.audioEgressConsent !== true || c.profileId !== d.profileId || c.tier !== d.tier || c.profileRevision !== d.profileRevision || (c.voiceId??null)!==(opts.voiceId??null) || c.acknowledgedPrivacy !== d.privacy
             || c.pricingAsOf !== d.rateAsOf || c.tools.length || !Number.isFinite(c.capMs) || c.capMs <= 0 || c.capMs > 5*60000
             || !Number.isFinite(c.budgetUsd) || c.budgetUsd! <= 0 || c.allowUnknownExposure !== true || c.budgetMode !== 'advisory')
             throw new Error('Review the exact Gemini profile, Google audio/privacy egress, rates, duration and Advisory/Unknown exposure before connecting. Unbounded Live billing cannot pass Hard Stop admission.');

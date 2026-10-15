@@ -119,12 +119,13 @@ export function TestLab({
     return {
       mode, label: TRANSPORT_LABEL[mode], available: transportState[mode]?.available ?? (mode === "text" || mode === "fixture" ? true : null), reason: transportState[mode]?.reason,
       readiness: mode === "text" || mode === "fixture" ? "ready" : transportState[mode]?.readiness,
+      resumeExpiresAt:a?.resumptionAvailable?.()?.expiresAt,
       costClass:d?.costClass,tokenRatesLabel:d?.tokenRatesLabel,profileId:d?.profileId,profileRevision:d?.profileRevision,tier:d?.tier,
       egress: d?.egress ?? "none", billing: d?.billing ?? "Nothing is sent anywhere.", privacy: d?.privacy ?? "Typed text stays in this session.",
       ratePerMinuteUsd: d?.ratePerMinuteUsd ?? null, rateSource: d?.rateSource ?? null, rateAsOf: d?.rateAsOf ?? null,
       bargeIn: a?.capabilities.bargeIn ?? "stop-control-only",
     };
-  }), [controller, transportState, profileVersion]);
+  }), [controller, transportState, profileVersion, session.recovery, session.sessionId]);
 
   useEffect(() => { probeSeq.latest['gemini-live-free']=++probeSeq.n;probeSeq.latest['gemini-live-paid']=++probeSeq.n;
     setTransportState(x=>({...x,'gemini-live-free':undefined,'gemini-live-paid':undefined})); },[profileVersion,probeSeq]);
@@ -138,7 +139,7 @@ export function TestLab({
     if (voices[mode]) return;
     const a = controller.adapterFor(mode);
     if (!a) return;
-    void a.voices().then((v) => setVoices((x) => ({ ...x, [mode]: v }))).catch(() => setVoices((x) => ({ ...x, [mode]: [] }))).finally(() => { if (mode !== "apple-local") a.dispose(); });
+    void a.voices().then((v) => setVoices((x) => ({ ...x, [mode]: v }))).catch(() => setVoices((x) => ({ ...x, [mode]: [] }))).finally(() => { a.dispose(); });
   };
   const chooseVoice = (mode: TaiSessionMode, id: string) => { const next = { ...voiceIds, [mode]: id || undefined }; setVoiceIds(next); saveVoicePrefs(next); };
 

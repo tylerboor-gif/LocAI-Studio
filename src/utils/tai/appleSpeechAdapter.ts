@@ -176,6 +176,7 @@ export function createAppleSpeechAdapter(opts: { bridge?: SpeechBridge; responde
         void speakReply(String(e.text), String(e.turnId));
         break;
       case 'ttsStarted': {
+        if(typeof e.voiceId==='string')emit({type:'voice.resolved',at,requestedId:voiceId,resolvedId:e.voiceId||null,label:typeof e.voiceLabel==='string'?e.voiceLabel:null});
         const segment = speech.get(String(e.utteranceId));
         if (segment && current(segment.reply) && !segment.reply.started) { segment.reply.started = true; emit({ type: 'playback.started', at, responseId: segment.reply.id }); }
         else if (!segment && reply && reply.id === e.utteranceId && current(reply)) emit({ type: 'playback.started', at, responseId: String(e.utteranceId) });
@@ -259,6 +260,10 @@ export function createAppleSpeechAdapter(opts: { bridge?: SpeechBridge; responde
       await responder.prepare?.(c.signal);
       if (c.signal.aborted) throw new DOMException('Local session setup cancelled', 'AbortError');
       await ensureHelper();
+      if(voiceId){
+        const got=waitFor('voices',READY_TIMEOUT_MS);const [roster]=await Promise.all([got,command({cmd:'voices'})]);
+        if(!Array.isArray(roster.voices)||!roster.voices.some((v:TaiVoice)=>v.id===voiceId))throw new Error('Selected Apple voice is not installed. Choose an available voice and restart; no default was substituted.');
+      }
       if (opts.mode === 'qwen-local' && runtime !== 'apple-speech' && !opts.allowFixtureSpeech)
         throw new Error('Local Qwen requires the native Apple speech helper. Simulated audio cannot be presented as a genuine local session.');
       const fmt: TaiAudioFormat = { channels: 1, sampleRateHz: 16000, encoding: 'system' };
