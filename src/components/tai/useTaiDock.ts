@@ -69,10 +69,13 @@ export function useTaiDock(active: boolean, reduced: boolean, ref: RefObject<HTM
     let ringSize = horizon.state.settings.size;
     const unsubscribe = subscribeHorizon(() => { if (ringSize !== horizon.state.settings.size) { ringSize = horizon.state.settings.size; queue(); } });
     const mo = typeof MutationObserver === 'undefined' ? null : new MutationObserver(records => {
-      if (records.some(r => !dock.contains(r.target) && (r.type === 'attributes' ? r.target instanceof Element && r.target.matches(PANES) : [...r.addedNodes, ...r.removedNodes].some(n => n instanceof Element && (n.matches(PANES) || n.querySelector(PANES)))))) queue();
+      if (records.some(r => !dock.contains(r.target) && (r.type === 'attributes' ? r.target instanceof Element && r.target.matches(`${PANES}, .srail-zone, .app-shell`) : [...r.addedNodes, ...r.removedNodes].some(n => n instanceof Element && (n.matches(PANES) || n.querySelector(PANES)))))) queue();
     });
-    mo?.observe(document.body, { attributes: true, childList: true, subtree: true, attributeFilter: ['class', 'hidden', 'open', 'style'] });
+    mo?.observe(document.body, { attributes: true, childList: true, subtree: true, attributeFilter: ['class', 'hidden', 'open', 'style', 'data-rail', 'data-space'] });
+    // Overlay rails move by CSS transform without resizing. Re-measure their final footprint.
+    const transition = (e: TransitionEvent) => { if (e.target instanceof Element && e.target.matches(PANES)) queue(); };
+    document.addEventListener('transitionend', transition);
     window.addEventListener('resize', queue);
-    return () => { unsubscribe(); ro?.disconnect(); mo?.disconnect(); window.removeEventListener('resize', queue); if (scheduled != null) cancelAnimationFrame(scheduled); animation?.cancel(); };
+    return () => { unsubscribe(); ro?.disconnect(); mo?.disconnect(); window.removeEventListener('resize', queue); document.removeEventListener('transitionend', transition); if (scheduled != null) cancelAnimationFrame(scheduled); animation?.cancel(); };
   }, [active, reduced, ref]);
 }
