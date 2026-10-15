@@ -29,7 +29,7 @@ try{
     const trace=window.__locaiTaiTiming;trace.record('adapter-create');let ctx=null,disposed=false;
     const emit=(type,fields={})=>{trace.record('adapter-'+type);ctx?.sink.emit({type,at:Date.now(),...fields});};
     return {...original,availability:async()=>{trace.record('readiness-probe');return {available:true,state:'ready'};},voices:async()=>{trace.record('voice-list');return [{id:'Kore',label:'Kore'}];},
-     async connect(c){ctx=c;trace.record('fake-connect-begin');if(scenario==='cancel-before-connect'){await new Promise(resolve=>c.signal.addEventListener('abort',resolve,{once:true}));return;}emit('session.connected');trace.record('fake-connected');},
+     async connect(c){ctx=c;trace.record('fake-connect-begin');if(scenario==='cancel-before-connect'){await new Promise(resolve=>c.signal.addEventListener('abort',resolve,{once:true}));return;}window.__taiRcaValidation(original.disclosure.profileId,original.disclosure.profileRevision);trace.record('fake-profile-validation');emit('session.connected');trace.record('fake-connected');},
      async startCapture(){trace.record('fake-permission-request');emit('permission.result',{microphone:'requested'});if(scenario==='pending-cancel')await new Promise(resolve=>ctx.signal.addEventListener('abort',resolve,{once:true}));if(ctx.signal.aborted)return;emit('permission.result',{microphone:'granted'});trace.record('fake-capture-active');emit('mic.started');},
      async stopCapture(){emit('mic.stopped',{reason:'stop'});},async stop(){trace.record('fake-stop');emit('mic.stopped',{reason:'stop'});},dispose(){if(!disposed){disposed=true;trace.record('adapter-dispose');original.dispose();}},
      sendText:async()=>{throw Error('RCA does not send text');}};
@@ -43,6 +43,7 @@ try{
    if(!instrument)return route.continue();
    const response=await route.fetch();let body=await response.text();
    const patch=(pattern,replacement,name,required=true)=>{const next=body.replace(pattern,replacement);if(next===body&&required)throw Error(`Missing ${name} injection at ${u.pathname}`);if(next!==body)patches.push(name);body=next;};
+   if(u.pathname.endsWith('/host.ts')){body='import {recordGeminiLiveValidation as __taiRcaValidation} from "/src/utils/tai/geminiLiveProfiles.ts";window.__taiRcaValidation=__taiRcaValidation;\n'+body;}
    if(u.pathname.endsWith('/host.ts'))patch(/return new TaiSessionController\(\{\s*adapters:\s*factories,/,`for (const mode of ['gemini-live-free','gemini-live-paid']) { const factory=factories[mode]; factories[mode]=()=>window.__taiRcaAdapter(factory(),mode); } return new TaiSessionController({ adapters: factories,`,'fake-google-factory');
    if(u.pathname.endsWith('/taiScene.ts'))patch(/drawFrame\(now\)\s*\{/,`drawFrame(now) { window.__locaiTaiTiming.frame('scene-update');`,'scene-timing');
    if(u.pathname.endsWith('/horizonCanvas.ts'))patch(/const f = horizonFrame\(now\);/,`window.__locaiTaiTiming.frame('horizon-update'); const f = horizonFrame(now);`,'horizon-timing');
