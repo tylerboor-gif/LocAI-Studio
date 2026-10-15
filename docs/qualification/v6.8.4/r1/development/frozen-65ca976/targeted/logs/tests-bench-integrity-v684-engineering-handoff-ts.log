@@ -1,0 +1,4 @@
+PASS v684.handoff.permanent_manifest_claims_and_partial_evidence_cannot_qualify — production-behavior @ Permanent release manifest/strict claim parser → production release gate; original clean Gate D targeted receipts
+PASS v684.handoff.owner_deferments_and_required_smoke_are_visible — artifact @ Existing current issue register and preserved Gate B owner continuation authority
+
+v6.8.4 engineering checkpoint integrity; partial receipts remain partial, full qualification/provider-live acceptance is not claimed: all production assertions passed. $0 — no provider, no network.

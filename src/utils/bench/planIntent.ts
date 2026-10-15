@@ -395,7 +395,7 @@ export const SUITE_INTENT: Readonly<Record<string, readonly string[]>> = {
     "source.surface_composition",
     "ui.corrective_controls"
   ],
-  "storage-integrity": ["v684.e03", "v684.e04",
+  "storage-integrity": ["v684.b03", "v684.e03", "v684.e04",
     "v682.governor.v681_integrity_preserved",
 
     "governor.production_authority.none",
@@ -466,7 +466,7 @@ export const SUITE_INTENT: Readonly<Record<string, readonly string[]>> = {
     "hub.acceptance.generic_unseen_fixture"
   ],
   "work-queue": [],
-  "mounted-ui": ["v684.e01", "v684.e02", "v684.e03", "v684.e04", "v684.e05", "v684.d02", "v684.d03", "v684.d04", "v684.d05", "v684.d06", "v684.d10", "v684.d12",
+  "mounted-ui": ["v684.b06", "v684.d08", "v684.d09", "v684.e01", "v684.e02", "v684.e03", "v684.e04", "v684.e05", "v684.d02", "v684.d03", "v684.d04", "v684.d05", "v684.d06", "v684.d10", "v684.d12",
     "conversation.tools.shared_disclosure",
     "v6822.kimi.tool_receipt_parity",
     "v6822.roundtable.global_total",

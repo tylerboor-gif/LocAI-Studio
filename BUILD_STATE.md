@@ -1,4 +1,4 @@
-# v6.8.4 R1 — SURGICAL CORRECTIVE REISSUE / IN PROGRESS / OWNER ACCEPTANCE PENDING / NOT YET QUALIFIED / NOT OFFICIALLY RELEASED
+# v6.8.4 R1 — SURGICAL CORRECTIVE REISSUE / GATE F REVIEW HOLD / OWNER ACCEPTANCE PENDING / NOT YET QUALIFIED / NOT OFFICIALLY RELEASED
 
 Continue `fix/v6.8.4-r1-owner-smoke` from the completed Gate F `a79178caf784500d84a2b35da6d3d63d5f1458e1`, not stable v6.8.3.5. [Owner correction authority](docs/build-contract/V6_8_4_R1_OWNER_SMOKE_CORRECTIONS_2026_10_14.md), [R1 recovery and actual checks](docs/qualification/v6.8.4/r1/README.md). A lifecycle and B presentation source are checkpointed; C TAI-specific usage, bounded idle pacing and verified Gemini voices follow. Final affected tests/version/type/build/browser checks and ZIP/full-history bundle follow source freeze. No complete grid, paid/provider-live calls, stable integration, merge/tag or version bump. Preserve all original B/D/E/F evidence.
 
