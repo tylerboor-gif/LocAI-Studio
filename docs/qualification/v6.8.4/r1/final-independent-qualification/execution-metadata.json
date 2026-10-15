@@ -1,5 +1,5 @@
 {
-  "disposition": "OWNER ACCEPTED WITH EXCEPTIONS / FULL QUALIFICATION PASS / READY FOR BASELINE INTEGRATION / NOT OFFICIALLY RELEASED",
+  "disposition": "OWNER ACCEPTED WITH EXCEPTIONS / FULL QUALIFICATION PASS / INTEGRATED DEVELOPMENT BASELINE / NOT OFFICIALLY RELEASED",
   "applicationVersion": "6.8.4",
   "branch": "fix/v6.8.4-r1-qualification-failures",
   "originalCandidateSha": "68c4b38092e08357d7e2d50bd9163c0d160f0996",
@@ -56,5 +56,6 @@
     "failed": 4,
     "suites": 17,
     "receipt": "../qualification-recovery/qualification-result.json"
-  }
+  },
+  "integrationReceipt": "integration-receipt.json"
 }

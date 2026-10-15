@@ -1,3 +1,13 @@
+# v6.8.4 R1 — OWNER ACCEPTED WITH EXCEPTIONS / QUALIFIED / INTEGRATED DEVELOPMENT BASELINE / NOT OFFICIALLY RELEASED
+
+The qualified candidate and its qualification evidence have been fast-forward integrated into `v6.8.3.2` with history preserved. The stable ref was verified at `29755a1dbb7a0cefc8e83167d46f190d85dd127a`; it advanced first to integration checkpoint `b151832ca0887f934643347352ce7ad151737967`, which is a direct descendant of the qualified candidate `29290f6c78716c62473f8269675a5599abc77476`. This documentation-only finalization follows that integration point and is also intended for the same stable ref by fast-forward. No merge commit, rebase, squash or force push was used.
+
+The final integrated source retains application version **6.8.4** and all **1,022** qualified non-documentation entries exactly, with fingerprint `63faff8264489b764f42b00e073e334250809d3fe4b7b119f26356e09121a1c6`. The report and complete 239-log qualification receipt remain checksummed in [final-independent-qualification](docs/qualification/v6.8.4/r1/final-independent-qualification/README.md). [Final exact baseline SHA and portable artifacts](integration-delivery/README.md) are delivered after the final ref is verified.
+
+Owner UI, voice-discovery and Black point observations remain as recorded. Microphone-feedback false-barge-in remains OPEN / OWNER-ACCEPTED DEFERMENT; mini TAI elevated-volatility stutter remains OPEN / ACCEPTED NONBLOCKING VISUAL FOLLOW-UP. Neither was fixed or re-smoked. Other service/financial Unknowns and unmeasured observations retain their prior status. No paid provider calls or issue closures. **No official release tag or RELEASE declaration.**
+
+---
+
 ## v6.8.4 R1 — final qualification passed; integration authorized
 
 The owner-accepted corrected source passed the one authorized independent clean, uncached full release grid: **239/239 files passed across all 17 blocking suites; 0 failed, reused, skipped, unknown, or not run; runner exit 0**. Qualified checkout HEAD `29290f6c78716c62473f8269675a5599abc77476` (tree `ef5ce14885559067a0922884f9a03c2d795f0299`); tested application correction `77c93920bcc81aa555094895f11ce3eaca9933e0` (tree `ac3a232ca2470164b0c5d116a27e0bbc09574d85`). Non-documentation source fingerprint remains `63faff8264489b764f42b00e073e334250809d3fe4b7b119f26356e09121a1c6` across 1,022 entries. [Full report and raw checksummed receipts](qualification/v6.8.4/r1/final-independent-qualification/README.md); original 239/235/4 attempt remains unchanged in [recovery archive](qualification/v6.8.4/r1/qualification-recovery/qualification-result.json).
