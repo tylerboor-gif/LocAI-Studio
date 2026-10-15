@@ -1,3 +1,17 @@
+# Corrective Reissue R1 — renewed review pending
+
+Review the exact R1 source in [corrective report](qualification/v6.8.4.1/corrective-r1/README.md). Earlier PASS decisions remain preserved; do not repeat paid/provider actions automatically.
+
+1. Compare compact TAI transport/voice/options, keyboard focus/Escape and required approval against supplied Interact reference, desktop/narrow and light/dark. Review Argon model information disclosure without sending.
+2. Inspect Free/Paid selected versus active/retained labels and fresh approval. No Google connection without separate owner authorization. Gemini prolonged visual-freeze mechanism remains unresolved; existing trace or Luna's provider-free differential evidence is needed before claiming correction.
+3. On the Mac, compile current native helper; locally review normal/higher speaker volume, genuine shared-word interruption, standalone Stop and visible Stop. This is acoustic review, not full AEC or deterministic PASS.
+4. Review mini at low/high volatility and deliberate pointer interaction, full/mini/restore and pane/rail movement. Rendering improvement is unmeasured. Full-cover no-safe-region placement is a known limit.
+5. Use only retained Tesseract: ordinary desktop action row/narrow wrapping, expand/collapse single goal, Files/Verification/Lineage and cancel follow-up dialogs. Do not create or execute work; failed evidence and owner exceptions stay retained. Worker Close remains already accepted.
+
+All R1 results are PENDING. Luna owns separately assigned testing after coding/building. No broad grid, paid smoke, financial change, baseline promotion or release authorized here.
+
+## Preserved original owner checklist
+
 # v6.8.4.1 — owner Mac/browser smoke
 
 **OWNER ACCEPTANCE PENDING.** Use the final committed candidate/ZIP identified in the [engineering report](qualification/v6.8.4.1/README.md), not the historical stable baseline. No paid call is authorized by these instructions; paid/provider-live exercises need separate owner spend approval. Preserve your existing data/retained job; no new Hub execution is needed.

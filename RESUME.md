@@ -1,3 +1,13 @@
+# LocAI v6.8.4.1 Corrective Reissue R1 — ENGINEERING CANDIDATE / OWNER ACCEPTANCE PENDING / INDEPENDENT QUALIFICATION PENDING / NOT OFFICIALLY RELEASED
+
+Corrective branch `fix/v6.8.4.1-r1-corrective-reissue`. Frozen source `f7ba325206a579e027bff4f8307a8dce4ec2f455`, tree `c2aef9906d6d18c53bcdb86a86ead53d48d61bee`; 1,034-entry non-documentation fingerprint `3acded7cb0ef0be493b4f350103bd84fac0d432182ed5633909b8bcb867a712e`. Final version/typecheck/production build PASS; **tests NOT RUN — delegated to Luna**. No full grid or paid calls. [Corrective RCA, source identity, receipts and pending checks](docs/qualification/v6.8.4.1/corrective-r1/README.md).
+
+Corrected source: capture cancellation and late-resource ownership, truthful Google recording/timer state, selected/active/previous profile presentation, bounded native echo/interruption policy, mini hover allocation/work, pane-aware dock, actual Interact controls, model-local Argon information and retained Hub actions/goal. **Gemini prolonged visual freeze remains BLOCKED: exact changed hot operation unproven.** Mini/hex performance, native Swift compilation/acoustics and all new visual behavior remain owner/testing pending. Full-cover panes can have no safe dock region; explicitly reported.
+
+Preserve owner PASS: Black point, installed Apple voice discovery/selection, Qwen+Apple smoothness, Worker red Close. Prior artifact/backdrop improvements retained; interruption remains acoustically PARTIAL. Stable v6.8.4 c2669433193e2313464ae45b61180feda8bd6362 and original candidate ea0024fc313c34159558f188a228d7c39c6196c0 remain preserved. No source qualification, acceptance, release, integration or new version claimed. Next: owner reviews R1 and unresolved items; Luna receives separate targeted-testing/qualification authority. Builder stops after delivery.
+
+# Preserved prior candidate records
+
 # v6.8.4.1 — SOURCE READY FOR QUALIFICATION AFTER OWNER ACCEPTANCE
 
 **ENGINEERING CANDIDATE / OWNER ACCEPTANCE PENDING / INDEPENDENT QUALIFICATION PENDING / NOT OFFICIALLY RELEASED.**

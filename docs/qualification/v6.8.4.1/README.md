@@ -1,3 +1,9 @@
+# Current: v6.8.4.1 Corrective Reissue R1
+
+[Corrective report](corrective-r1/README.md): source `f7ba325206a579e027bff4f8307a8dce4ec2f455`, tree `c2aef9906d6d18c53bcdb86a86ead53d48d61bee`, fingerprint `3acded7cb0ef0be493b4f350103bd84fac0d432182ed5633909b8bcb867a712e` (1,034 entries). Version/typecheck/build PASS; **0 tests executed, all affected regressions NOT RUN**, delegated to Luna. Owner acceptance and independent qualification pending. Gemini prolonged Start/Stop freeze remains explicitly BLOCKED, not source-proven; other corrected behaviors need review. Original engineering receipts below retain exact provenance and do not qualify R1. No full grid, paid call, release or integration.
+
+## Preserved original engineering candidate
+
 # v6.8.4.1 engineering report
 
 **ENGINEERING CANDIDATE / SOURCE READY FOR QUALIFICATION AFTER OWNER ACCEPTANCE / OWNER ACCEPTANCE PENDING / INDEPENDENT QUALIFICATION PENDING / NOT OFFICIALLY RELEASED.**

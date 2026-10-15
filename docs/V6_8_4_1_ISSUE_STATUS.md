@@ -1,3 +1,13 @@
+# v6.8.4.1 Corrective Reissue R1 — engineering candidate
+
+[Issue #52](https://github.com/tylerboor-gif/LocAI-Studio/issues/52) owner corrections implemented within the bounded source RCA; [exact item dispositions, limitations, source/receipts and Luna selection](qualification/v6.8.4.1/corrective-r1/README.md). Source `f7ba325206a579e027bff4f8307a8dce4ec2f455`, tree `c2aef9906d6d18c53bcdb86a86ead53d48d61bee`, fingerprint `3acded7cb0ef0be493b4f350103bd84fac0d432182ed5633909b8bcb867a712e`. Version/typecheck/build PASS; tests and browser checks NOT RUN by builder. Original candidate records below are historical, not evidence for this R1.
+
+Owner PASS preserved: Black point, native installed voices, Qwen+Apple smoothness and Worker Inspector Close. Source corrections cover Google cancellation/recording/profile presentation, native echo policy, mini interaction workload/pane docking, shared Interact controls, Argon model information and retained-artifact action/goal layout. Gemini prolonged freeze **BLOCKED / mechanism unproven**; acoustics and mini/outer-hex improvement **PARTIAL / unmeasured**. Full-cover no-safe-region dock limitation explicit. All corrected controls require renewed owner review and Luna testing; no current visual PASS or qualification inferred. No price/authority/version change, paid calls, grid, merge/tag or issue closure.
+
+**ENGINEERING CANDIDATE / OWNER ACCEPTANCE PENDING / INDEPENDENT QUALIFICATION PENDING / NOT OFFICIALLY RELEASED.**
+
+## Preserved original engineering candidate
+
 # v6.8.4.1 issue register
 
 **ENGINEERING CANDIDATE / OWNER ACCEPTANCE PENDING / INDEPENDENT QUALIFICATION PENDING / NOT OFFICIALLY RELEASED.**

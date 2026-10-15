@@ -1,0 +1,49 @@
+{
+  "sourceSha": "f7ba325206a579e027bff4f8307a8dce4ec2f455",
+  "sourceTree": "c2aef9906d6d18c53bcdb86a86ead53d48d61bee",
+  "nonDocumentationEntries": 1034,
+  "fingerprint": "3acded7cb0ef0be493b4f350103bd84fac0d432182ed5633909b8bcb867a712e",
+  "version": "6.8.4.1",
+  "cleanBefore": true,
+  "cleanAfter": true,
+  "checks": {
+    "version": {
+      "exitCode": 0,
+      "source": "f7ba325206a579e027bff4f8307a8dce4ec2f455",
+      "evidence": "validation/frozen/build.log (standard build invokes check-version); earlier preflight retained separately"
+    },
+    "typecheck": {
+      "exitCode": 0,
+      "source": "f7ba325206a579e027bff4f8307a8dce4ec2f455"
+    },
+    "productionBuild": {
+      "exitCode": 0,
+      "source": "f7ba325206a579e027bff4f8307a8dce4ec2f455"
+    }
+  },
+  "tests": {
+    "executed": 0,
+    "disposition": "NOT RUN \u2014 user assigns testing to Luna"
+  },
+  "browserVisualValidation": "NOT RUN \u2014 testing delegated; owner reference inspected",
+  "providerCalls": 0,
+  "fullGridRuns": 0,
+  "preservedByteEquivalentFiles": [
+    "package.json",
+    "package-lock.json",
+    "src/utils/servicePricing.ts",
+    "src/utils/modelCapabilities.ts",
+    "src/utils/modelContract.ts",
+    "src/utils/inferenceBroker.ts",
+    "src/utils/durableBudget.ts",
+    "src/utils/tai/geminiLiveProfiles.ts",
+    "src/utils/tai/geminiLiveBroker.ts",
+    "src/utils/tai/appleSpeechAdapter.ts",
+    "src/components/HubWorkerInspector.tsx",
+    "src/components/tai/horizon/horizonShader.ts",
+    "src/components/tai/horizon/horizonCanvas.ts",
+    "src/components/tai/horizon/horizonBus.ts",
+    "src/components/tai/horizon/useTaiHorizon.ts"
+  ],
+  "historicalReceiptsUnchanged": true
+}
