@@ -22,6 +22,7 @@ import {SystemPromptCard} from '../../src/components/SystemPromptCard';
 import {ModelSweepPanel} from '../../src/components/ModelSweepPanel';
 import {systemPromptDefs,systemPromptFor,setSystemPrompt,chatSystemFor,CHAT_DEFAULT,legacyChatPrompts} from '../../src/utils/systemPrompts';
 import {ReleasesPage} from '../../src/pages/Releases';
+import {APP_VERSION} from '../../src/types';
 import App from '../../src/App';
 import { ProjectHome } from '../../src/components/ProjectPanels';
 import { ProjectWorkspace } from '../../src/components/ProjectWorkspace';
@@ -130,10 +131,14 @@ await provesAsync({claim:['owner.05.01','owner.05.02','owner.05.05'],id:'hub.sta
  const j={...created,roles:[role('writer','xai','grok-4.7')],tasks:[{id:'task',title:'Task',detail:'Write',roleId:'writer',status:'todo',dependsOn:[],spendUsd:0,createdBy:'you',order:0}],settings:{...created.settings,buildPlan:{claims:[{id:'required.claim',required:true,evidence:['production-behavior'],line:9}],release:'6.7.4',schema:'locai-build-claims-v1',parserVersion:'fixture'}}} as never;
  let panel!:Root;await act(async()=>{panel=TestRenderer.create(<ClaimCoveragePanel job={j}/>);});const inspect=panel.root.findByProps({'data-unmapped-claims':true});await act(async()=>inspect.props.onClick());assert.equal(panel.root.findAll(n=>n.type==='li'&&n.props['data-claim-id']==='required.claim')[0].props.className,'is-active');await close(panel);
 });
-await provesAsync({claim:'owner.10.09',id:'release.current_ui_notes_render',evidence:['production-mount','production-behavior','artifact'],sourceRef:'ReleasesPage current v6.8.3.5 candidate notes and preserved v6.8.3.4/prior history'},async()=>{
+await provesAsync({claim:'owner.10.09',id:'release.current_ui_notes_render',evidence:['production-mount','production-behavior','artifact'],sourceRef:'ReleasesPage current version authority and explicitly revealed historical release notes'},async()=>{
  let root!:Root;await act(async()=>{root=TestRenderer.create(<ReleasesPage/>);});let text=JSON.stringify(root.toJSON());
- /* rolled forward to the current release */for(const required of ['v6.8.3.5','Candidate · TAI image drop & Event Horizon','NOT QUALIFIED','locally validated images','nothing sends automatically','existing neural renderer','Owner visual/Mac GPU acceptance and final qualification remain pending'])assert.ok(text.includes(required),`current release must show ${required}`);
+ // Current identity follows the source authority; old notes belong behind the real history disclosure.
+ const versions=root.root.findAll(n=>n.type==='span'&&n.children.length===1&&typeof n.children[0]==='string'&&/^v[0-9]+(?:\.[0-9]+)+$/.test(n.children[0]));
+ assert.equal(versions[0].children[0],`v${APP_VERSION}`,'the visible current release matches the source version');
+ assert.ok(versions[0].parent!.parent!.findAllByType('li').length>0,'the current release renders its actual changes');
  const history=root.root.findAll(n=>n.type==='button'&&n.children.includes('6')&&n.children.includes(' line'))[0];assert.ok(history,'v6 history remains accessible');await act(async()=>history.props.onClick());text=JSON.stringify(root.toJSON());
+ for(const required of ['v6.8.3.5','Candidate · TAI image drop & Event Horizon','NOT QUALIFIED','locally validated images','nothing sends automatically','existing neural renderer','Owner visual/Mac GPU acceptance and final qualification remain pending'])assert.ok(text.includes(required),`prior release history must preserve ${required}`);
  for(const required of ['v6.8.3.4','Haiku 5.5','Imagine Video 1.5 Lite','Production Gallery','v6.8.3.3','PREVIEW, not promoted','Laya is retired from Decision Lab (NOT QUALIFIED','v6.7.9.1','canonical durable Hub budget broker','Revise crew','owner visual acceptance'])assert.ok(text.includes(required),`prior release history must preserve ${required}`);await close(root);
 });
 await provesAsync({claim:['owner.05.01','owner.05.02','owner.05.03','owner.05.06','owner.05.10','reissue.accounts.global_instances','reissue.accounts.canonical_prompts','reissue.accounts.glass_and_layout','reissue.accounts.viewport','owner.24.17','owner.24.18'],id:'accounts.global_operator_composition',evidence:['production-mount','production-behavior'],sourceRef:'Actual App → ConnectionsPage production ten-widget board → saved provider pages + canonical prompt store + ModelSweep'},async()=>{
