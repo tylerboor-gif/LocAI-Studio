@@ -1,3 +1,7 @@
+# v6.8.4.2 engineering candidate
+
+Owner smoke is next; independent qualification remains pending and requires separate authorization. Stable baseline and all historical evidence are preserved. Start with [engineering handoff](build-contract/v6.8.4.2/ENGINEERING_HANDOFF.md). No official release.
+
 > **CANONICAL PLANNING AND OWNER DECISION REGISTER:** [LocAI / TAI Project State & Constitution](architecture/LOCAI_PROJECT_STATE_AND_DIRECTION.md). This is the single maintained product/architecture direction. [GitHub issues](https://github.com/tylerboor-gif/LocAI-Studio/issues/1) carry actionable backlog/acceptance; [BUILD_STATE](../BUILD_STATE.md) and [RESUME](../RESUME.md) on the actual checked-out branch carry implementation status. **Historical release headings below are preserved snapshots, not current instructions.** Do not create an additional master roadmap for new versions.
 
 # Current: v6.8.4.1 engineering candidate

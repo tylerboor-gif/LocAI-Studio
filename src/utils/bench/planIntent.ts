@@ -8,7 +8,7 @@
 
 export const SUITE_INTENT: Readonly<Record<string, readonly string[]>> = {
   "live-session": ["v6841.gemini_start_freeze", "v6841.gemini_tier_consent", "v6841.voice_discovery", "v6841.interruption", "v6841.provider_workflow", "v684.a07", "v684.e02", "v684.e05", "v684.d01", "v684.d02", "v684.d03", "v684.d04", "v684.d05", "v684.d06", "v684.d07", "v684.d08", "v684.d09", "v684.d10", "v684.d11", "v684.d12", "v684.c01", "v684.c02", "v684.c03", "v684.c04", "v684.c05", "v684.c06", "v684.c07", "v684.c08", "v684.a01", "v684.a02", "v684.a03", "v684.a04", "v684.a05", "v684.a06", "v684.b01", "v684.b02", "v684.b03", "v684.b04", "v684.b05", "v684.b06", "v684.b07"],
-  "hub-execution": [
+  "hub-execution": ["v6842.hub_hydration",
     "v682.hosted_shell.qualification.honest",
     "v682.popover.adaptive_size",
     "v682.popover.recovery.form_fit",
@@ -395,7 +395,7 @@ export const SUITE_INTENT: Readonly<Record<string, readonly string[]>> = {
     "source.surface_composition",
     "ui.corrective_controls"
   ],
-  "storage-integrity": ["v684.b03", "v684.e03", "v684.e04",
+  "storage-integrity": ["v6842.ledger_history", "v6842.ledger_projection", "v684.b03", "v684.e03", "v684.e04",
     "v682.governor.v681_integrity_preserved",
 
     "governor.production_authority.none",
@@ -466,7 +466,7 @@ export const SUITE_INTENT: Readonly<Record<string, readonly string[]>> = {
     "hub.acceptance.generic_unseen_fixture"
   ],
   "work-queue": [],
-  "mounted-ui": ["v6841.gemini_tier_consent", "v6841.hub_artifact", "v6841.worker_dismissal", "v684.b02", "v684.b07", "v6841.mini_stability", "v6841.mini_geometry", "v6841.voice_discovery", "v6841.provider_workflow", "v684.b06", "v684.d08", "v684.d09", "v684.e01", "v684.e02", "v684.e03", "v684.e04", "v684.e05", "v684.d02", "v684.d03", "v684.d04", "v684.d05", "v684.d06", "v684.d10", "v684.d12",
+  "mounted-ui": ["v6842.observatory_evidence", "v6842.observatory_drilldown", "v6842.provider_attribution", "v6842.tai_controls", "v6842.transcript_actions", "v6842.artifact_actions", "v6841.gemini_tier_consent", "v6841.hub_artifact", "v6841.worker_dismissal", "v684.b02", "v684.b07", "v6841.mini_stability", "v6841.mini_geometry", "v6841.voice_discovery", "v6841.provider_workflow", "v684.b06", "v684.d08", "v684.d09", "v684.e01", "v684.e02", "v684.e03", "v684.e04", "v684.e05", "v684.d02", "v684.d03", "v684.d04", "v684.d05", "v684.d06", "v684.d10", "v684.d12",
     "conversation.tools.shared_disclosure",
     "v6822.kimi.tool_receipt_parity",
     "v6822.roundtable.global_total",
@@ -686,7 +686,7 @@ export const SUITE_INTENT: Readonly<Record<string, readonly string[]>> = {
     "runtime.verify.selftest_truth",
     "smoke.selfbuild.runtime_reliability"
   ],
-  "bench-integrity": ["v6841.engineering_handoff", "v684.f01", "v684.f02", "v684.f03", "v684.f04", "v684.f05", "v684.f06",
+  "bench-integrity": ["v6842.evidence_packaging", "v6842.engineering_handoff", "v6841.engineering_handoff", "v684.f01", "v684.f02", "v684.f03", "v684.f04", "v684.f05", "v684.f06",
     "plan.35.10",
 
     "gemini.veo.constraint_validation",

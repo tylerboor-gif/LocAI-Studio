@@ -25,6 +25,13 @@ interface Release {
 }
 
 const RELEASES: Release[] = [
+  {version:'v6.8.4.2',date:'Oct 16, 2026',label:'Engineering candidate · Financial Observatory & TAI presentation (OWNER ACCEPTANCE / INDEPENDENT QUALIFICATION PENDING)',changes:[
+    {type:'✨',text:'Global Ledger Spend now queries complete persisted history with scoped charts, provider/model attribution, paged receipt inspection and separate provider actual reconciliation. Unknown exposure stays explicit; no new prices or financial authority.'},
+    {type:'🐛',text:'Hub hydrates durable wallets before readiness and projects historical receipts idempotently. Repeated wallet notifications retain job identity and do not duplicate economic evidence. Original receipt bytes and legitimate later corrections remain linked.'},
+    {type:'🎨',text:'Test Lab graphics controls move temporarily to the left context. The existing composer is wider, lower and translucent; retention uses the shared switch and retained transcripts expose separate View and Export actions. Session, consent, neural renderer and mini lifecycle remain unchanged.'},
+    {type:'🎨',text:'Hub artifact actions live in the existing contextual toolbar, with exact revision selection, one Chain action and no redundant Open while the stage is open. Accepted verification exceptions and mounted iframe state remain intact.'},
+    {type:'⚠️',text:'Targeted engineering checks only; Luna qualification follows owner smoke and separate authorization. Historical qualification artifacts remain tracked and unchanged. Lean source packaging excludes copies only in distribution, not Git. No paid provider calls, stable integration or official release.'},
+  ]},
   {version:'v6.8.4.1',date:'Oct 15, 2026',label:'Engineering candidate · TAI stabilization, Gemini & Hub (OWNER ACCEPTANCE / QUALIFICATION PENDING)',changes:[
     {type:'🐛',text:'Test Lab mini TAI retains its renderer across idle updates, measures the visible workspace when docking, preserves animation phase and gives Black point a bounded dark-region effect. Full Event Horizon design is preserved; Mac GPU/visual acceptance remains pending.'},
     {type:'🐛',text:'Apple voice discovery distinguishes errors from an empty roster and supports retry. Preliminary speech detection no longer cancels playback; confirmed interruption uses the existing shared lifecycle. Installed voice identity and acoustic behavior need owner Mac testing.'},

@@ -1,3 +1,13 @@
+# v6.8.4.2 — engineering candidate · 2026-10-16
+
+SOURCE READY FOR QUALIFICATION AFTER OWNER SMOKE / OWNER ACCEPTANCE PENDING / INDEPENDENT QUALIFICATION PENDING / NOT OFFICIALLY RELEASED.
+
+Branch: `feat/v6.8.4.2-tai-ledger-observatory`. Qualified parent: `c856114b522517e9fb75e5ab96e066ea7be484b5`, tree `9a6908905f7991457a183034a4670bee8b6cc7e5`; its 248/248 final run is historical evidence only. Stable `v6.8.3.2` is untouched.
+
+Gates A–F are durable branch checkpoints; Gate G completes the version-bumped source, targeted receipts and engineering package. Canonical history and receipt projection retain financial authority; Observatory is read-only. Temporary TAI controls, transcript actions, composer and Hub artifact toolbar await owner visual smoke. No new provider/session behavior, price change, historical evidence migration, full qualification grid or paid call.
+
+See `docs/build-contract/v6.8.4.2/ENGINEERING_HANDOFF.md`, `docs/V6_8_4_2_CHANGELOG.md`, `docs/V6_8_4_2_ISSUE_STATUS.md` and `docs/qualification/v6.8.4.2/README.md` for source/test receipts and limitations. Elevated-volatility mini stutter, the historical UI-deferment records and native Apple deliberate-barge-in acceptance remain preserved; the new rail/artifact corrections still require owner review; no new PASS is claimed.
+
 # v6.8.4.1 R3 — qualification recovery checkpoint
 
 **OWNER ACCEPTED WITH EXCEPTIONS / ORIGINAL FULL QUALIFICATION FAILED (240/248) / BOUNDED RECOVERY FOCUSED CHECKS PASS (8/8) / NEW FULL GRID NOT RUN / NOT BASELINE INTEGRATED / NOT OFFICIALLY RELEASED.**

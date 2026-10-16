@@ -1,0 +1,9 @@
+{
+  "src/utils/durableBudget.ts": "f704c3cd4af5cea63f1d7299cefd8bfbb6f0977ab0f5243ea1b7759d0161b33a",
+  "src/utils/inferenceBroker.ts": "7d4e7c928152cf549124801be62e134dccdc89597e0d677876381e32778fd47e",
+  "src/utils/tai/sessionController.ts": "0bf299c15b02ada2bcecd716582bbddcc8ecfc6d173a1c56b82e660234a9950f",
+  "src/utils/tai/geminiLiveConsent.ts": "0cacb4ac5f3ec6ec0c4ce184bae76d860890866f7f8dddb737a2edf81cea6b29",
+  "src/providerTints.ts": "35d716e517acdd04c09bb454f2af456273c5a97191b3e88acb2196f58f43d26b",
+  "src/components/tai/taiScene.ts": "8e57905729e42ab41a815bcede95ff460222be872c74dd0788f5c516d731e6b2",
+  "docs/build-contract/V6_8_4_2_SOURCE_AUDITED_BUILD_PLAN_2026_10_15.md": "02514eda47506eecf8b14a184e347527ba746ff703c36ace6167e34ae366ac52"
+}

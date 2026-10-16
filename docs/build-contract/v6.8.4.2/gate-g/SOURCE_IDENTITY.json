@@ -1,0 +1,7 @@
+{
+  "algorithm": "SHA-256 of sorted sha256-double-space-path-newline inventory; all tracked files except docs/ and root Markdown; includes runtime, config, dependencies, fixtures and tests",
+  "fileCount": 1053,
+  "fingerprint": "5c883d267a11b06bf0fa8c3cfb838be02778c0f6252dff009ef9027977bb0ee7",
+  "baseline": "c856114b522517e9fb75e5ab96e066ea7be484b5",
+  "qualification": "NOT RUN \u2014 engineering only"
+}

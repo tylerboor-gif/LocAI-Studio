@@ -29,4 +29,9 @@ await provesAsync({claim:'v6842.observatory_evidence',id:'v6842.observatory.sign
  await idbAtomicUpdate(['fixture:credit'],()=>({'ledger:credit':JSON.stringify({id:'credit',economicRequestId:'credit',at:Date.now()-1000,provider:'gpt',model:'model-a',space:'hub',usd:-.25,spendClassification:'derived'})}));
  let r!:R;await act(async()=>{r=TestRenderer.create(<FinancialObservatory/>);});await settle();assert.match(text(r.root),/Signed credit records are present/);assert.equal(r.root.findAll(n=>n.props['data-history-bucket']).length,0,'unsupported signed chart is unavailable, not drawn as zero');assert.ok(r.root.findAll(n=>n.type==='tr'&&n.props['data-ledger-record']==='credit').length===1);await act(async()=>r.unmount());
 });
+await provesAsync({claim:'v6842.observatory_evidence',id:'v6842.observatory.unattributed_model_units_are_unavailable',evidence:'production-mount',sourceRef:'Unknown model attribution never advertises comparable token totals'},async()=>{
+ await idbAtomicUpdate(['fixture:unattributed'],()=>({'ledger:unattributed':JSON.stringify({id:'unattributed',at:Date.now()-1000,provider:'gpt',space:'hub',usd:.001,inputTokens:100,outputTokens:20,spendClassification:'derived'})}));
+ let r!:R;await act(async()=>{r=TestRenderer.create(<FinancialObservatory/>);});await settle();
+ const row=r.root.findAll(n=>n.type==='tr'&&n.findAll(c=>c.type==='button'&&c.props.className==='fo-model-name'&&text(c).includes('Unrecorded model')).length>0)[0];assert.ok(row);assert.equal(text(row.findAllByType('td')[4]),'—Model units unavailable');await act(async()=>r.unmount());
+});
 finishEvidenceSuite('v6.8.4.2 scoped Observatory chart/records/reconciliation · provider-free');
