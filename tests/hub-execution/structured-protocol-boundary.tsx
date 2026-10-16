@@ -13,6 +13,7 @@ import {ensureProjectsLoaded,setProjects} from '../../src/utils/projectStore';
 import {makeRunRoundtableSpeaker} from '../../src/utils/senders';
 import {getLedger} from '../../src/utils/ledger';
 import {economicSnapshot} from '../../src/utils/durableBudget';
+import type {DurableBudget} from '../../src/utils/durableBudget';
 import {exportHubDiagnostics} from '../../src/utils/hubDiagnostics';
 import {normalizeStructuredJson,StructuredProtocolError} from '../../src/utils/hubStructuredProtocol';
 import {recoverPlanJson} from '../../src/utils/hubPlanContract';
@@ -133,7 +134,19 @@ await provesAsync({claim:['hub.planning.bounded_format_repair','hub.protocol.str
   assert.match(seen[3].body,/1 script for 2 host-script criteria/,'verifier repair carries the binding error');
   // Every paid repair call is its own canonical economic request, with its own provenance.
 
-  assert.deepEqual(stages(j.id),['planning','planning-repair','verifier','verifier-repair']);
+  // Capture completion truth BEFORE the diagnostic flush: draining writes later must
+  // not turn an incomplete protocol return into a passing four-operation receipt.
+  const returnedOperations=stages(j.id);
+  assert.deepEqual(returnedOperations,['planning','planning-repair','verifier','verifier-repair'],'four durable-wallet operations are published BEFORE any diagnostic flush');
+  const {flushBudgetWrites,hydrateBudgets,forgetBudgetProjection}=await import('../../src/utils/durableBudget');
+  const {flushLedgerProjections}=await import('../../src/utils/ledger');
+  const {idbGetStrict}=await import('../../src/utils/idb');
+  await flushBudgetWrites();await flushLedgerProjections();
+  const walletId=`hub:${j.id}:job`;
+  const durable=JSON.parse(String(await idbGetStrict(`budget:${walletId}`))) as DurableBudget;
+  const durableRequests=Object.values(durable.requests).sort((a,b)=>a.createdAt-b.createdAt);
+  assert.deepEqual(returnedOperations,['planning','planning-repair','verifier','verifier-repair'],JSON.stringify({atReturn:returnedOperations,afterFlush:stages(j.id),durableOperations:durableRequests.map(r=>r.operation),durableIds:durableRequests.map(r=>r.id),protocolIds:cur.protocolAttempts!.map(a=>a.economicRequestIds)}));
+  assert.deepEqual(durableRequests.map(r=>r.operation),returnedOperations);
   const rows=getLedger().filter(r=>r.jobId===j.id);
   assert.deepEqual(rows.map(r=>r.operation),['planning','planning-repair','verifier','verifier-repair']);
   for(const r of rows.filter(r=>r.operation!=='planning')){assert.equal(r.parentOperation,'planning','grouped under the parent planning operation');assert.ok(r.usd>0,'repair cost is visible, not buried');assert.equal(r.provider,'gemini');assert.equal(r.model,'gemini-3.5-flash');assert.ok((r.inputTokens??0)>0||(r.outputTokens??0)>0||r.billing,'usage recorded on the row');}
@@ -146,6 +159,24 @@ await provesAsync({claim:['hub.planning.bounded_format_repair','hub.protocol.str
   const pa=cur.protocolAttempts!;assert.deepEqual(pa.map(a=>`${a.stage}:${a.attempt}:${a.outcome}`),['plan:initial:rejected','plan:repair:accepted','verifier:initial:rejected','verifier:repair:accepted'],'original failed and repaired turns stay distinct records');
   assert.notEqual(pa[0].economicRequestIds![0],pa[1].economicRequestIds![0]);assert.ok(pa[0].rawResponse.includes('I think the plan'),'the original failed reply is kept, not overwritten by the repair');
   assert.ok(cur.protocolAttempts!.every(a=>(a.economicRequestIds?.length??0)===1),'each protocol turn links its own economic request');
+  const ids=durableRequests.map(r=>r.id);
+  assert.equal(new Set(ids).size,4,'four distinct admissions, never a fabricated/reused repair receipt');
+  assert.deepEqual(pa.map(a=>a.economicRequestIds![0]),ids,'protocol attempts correlate to the exact durable requests');
+  assert.deepEqual(rows.map(r=>r.economicRequestId),ids,'one canonical Ledger row for each durable request');
+  for(const request of durableRequests){
+    assert.equal(request.state,'settled');
+    const row=rows.find(r=>r.economicRequestId===request.id)!;
+    assert.equal(row.id,`economic-${request.id}`);assert.equal(row.usd,request.knownUsd);
+    assert.deepEqual(pa[ids.indexOf(request.id)].providerRequestIds,[request.providerRequestId]);
+    assert.equal(JSON.parse(String(await idbGetStrict(`ledger:${row.id}`))).economicRequestId,request.id);
+  }
+  const originalWallet=String(await idbGetStrict(`budget:${walletId}`));
+  const originalReceipts=await Promise.all(rows.map(r=>idbGetStrict(`ledger:${r.id}`)));
+  forgetBudgetProjection(walletId);await hydrateBudgets([{id:walletId,ceilingUsd:5}]);await flushLedgerProjections();
+  assert.deepEqual(stages(j.id),returnedOperations,'reload preserves all four request identities');
+  assert.equal(String(await idbGetStrict(`budget:${walletId}`)),originalWallet,'readonly hydration leaves wallet bytes intact');
+  assert.deepEqual(await Promise.all(rows.map(r=>idbGetStrict(`ledger:${r.id}`))),originalReceipts,'reprojection does not rewrite historical receipts or charge twice');
+  assert.equal(getLedger().filter(r=>r.jobId===j.id).length,4);
 });
 
 await provesAsync({claim:['hub.planning.bounded_format_repair','hub.verifier.host_owned_identity'],id:'lanea.failed_repair_no_partial_commit_and_diagnostics',evidence:['production-callsite','production-behavior'],sourceRef:'planJob verifier repair rejected → failPlanning → draft with planFailure; exportHubDiagnostics planning.protocolTurns'},async()=>{
