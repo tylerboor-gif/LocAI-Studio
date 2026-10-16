@@ -7,6 +7,16 @@ import {LedgerTabs,LedgerHeaderNav,LeaderboardView,PublishedPricingView,type Led
 import {Tip} from './HubWorkspace';
 import {FinancialObservatory} from './FinancialObservatory';
 import {HubSpendDiagnostics} from './HubSpendDiagnostics';
+import {ensureLedgerLoaded,getLedger,subscribeLedger} from '../utils/ledger';
+import {SavingsStrip} from './EconomicsReadouts';
+
+/** Keep hot-tail notifications local to the secondary readout. Historical
+ * Observatory queries and filters retain their own independent authority. */
+function SpendOptimization({active}:{active:boolean}) {
+ const rows=useSyncExternalStore(subscribeLedger,getLedger,getLedger);
+ useEffect(()=>{if(active)void ensureLedgerLoaded();},[active]);
+ return <SavingsStrip rows={rows}/>;
+}
 
 /** Incumbent four-view navigation; the Observatory replaces only the Spend read model. */
 export function HubGlobalLedger({active=true}:{active?:boolean}={}) {
@@ -17,7 +27,7 @@ export function HubGlobalLedger({active=true}:{active?:boolean}={}) {
  if(view==='lessons')return <>{headerNav}<LessonsLearned executions={telemetry.executions} ownerFeedback={jobs.flatMap(j=>j.ownerFeedback??[])} onView={setView}/></>;
  if(view==='leaderboard')return <>{headerNav}<LeaderboardView executions={telemetry.executions} onView={setView}/></>;
  if(view==='pricing')return <>{headerNav}<PublishedPricingView onView={setView}/></>;
- return <div className="hub-global spend-root">{headerNav}<FinancialObservatory active={active}/><details className="ledger-panel fo-job-diagnostics" onToggle={e=>setDiagnostics(e.currentTarget.open)}><summary>Hub estimates, task evidence &amp; Lead notes</summary>{active&&diagnostics&&<HubSpendDiagnostics jobs={jobs}/>}</details></div>;
+ return <div className="hub-global spend-root">{headerNav}<FinancialObservatory active={active}/><SpendOptimization active={active}/><details className="ledger-panel fo-job-diagnostics" onToggle={e=>setDiagnostics(e.currentTarget.open)}><summary>Hub estimates, task evidence &amp; Lead notes</summary>{active&&diagnostics&&<HubSpendDiagnostics jobs={jobs}/>}</details></div>;
 }
 
 function LessonsLearned({ executions, onView, ownerFeedback = [] }: { ownerFeedback?: NonNullable<HubJob['ownerFeedback']>; executions: ReturnType<typeof getTelemetrySnapshot>['executions']; onView: (view: LedgerView) => void }) {

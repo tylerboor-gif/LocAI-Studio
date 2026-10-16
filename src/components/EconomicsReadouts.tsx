@@ -54,13 +54,15 @@ export function SavingsStrip({ rows }: { rows: LedgerRow[] }) {
     <details className="ledger-panel eco-strip" data-economics-strip>
       <summary>
         <span className="hub-kicker">Optimization</span>
-        <span data-eco-known>{fmtUsd(s.knownSpendUsd)} recorded</span>
+        <span data-eco-scope>Recent in-memory receipts · {s.rows} rows · partial history</span>
+        <span data-eco-known>{fmtUsd(s.knownSpendUsd)} recorded in this subset</span>
         <span data-eco-benefit title="Derived: same model and usage priced at the standard tier with no cache, minus what the reported mode and cache usage cost. Not a provider-confirmed discount.">
           {s.derivedRows ? `${signed(s.derivedBenefitUsd)} derived comparable benefit` : 'no derived benefit recorded'}
         </span>
         {partly && <span className="eco-unknown" data-eco-partly>partly unknown · {s.unknownRows} request{s.unknownRows === 1 ? '' : 's'} without a savings record</span>}
       </summary>
       <div className="eco-body">
+        <div className="hub-fine" data-eco-scope-detail>Bounded in-memory Ledger subset only, not complete persisted history. These readouts have their own Space filter and do not follow Observatory filters. Use the Financial Observatory for historical totals. Derived benefit is not a provider-confirmed discount.</div>
         <label className="hub-field"><span>Space</span><select value={space} onChange={e => setSpace(e.target.value)} data-eco-space>
           <option value="">All spaces</option>{spaces.map(x => <option key={x} value={x}>{x}</option>)}
         </select></label>

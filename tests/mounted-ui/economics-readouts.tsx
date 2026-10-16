@@ -12,6 +12,8 @@ import { recordLedger, ensureLedgerLoaded, getLedger } from '../../src/utils/led
 import { billingReceiptFields } from '../../src/utils/billingReceipt';
 import { settlementEconomics, getEconomicsOptimization } from '../../src/utils/executionEconomics';
 import { provesAsync, proves, finishEvidenceSuite } from '../support/evidence';
+import {idbPutStrict,idbGetStrict} from '../../src/utils/idb';
+import {queryLedgerHistory} from '../../src/utils/ledgerHistory';
 
 globalThis.fetch = async () => { throw new Error('no network'); };
 type R = TestRenderer.ReactTestRenderer; type N = TestRenderer.ReactTestInstance;
@@ -37,8 +39,20 @@ proves({ claim: ['eco.ux_truth', 'LEDGER-PARITY'], id: 'v6832.b4.summary_unknown
 });
 
 await provesAsync({ claim: ['eco.ux_truth'], id: 'v6832.b4.spend_strip_mounted', evidence: 'production-mount', sourceRef: 'HubGlobalLedger Spend → SavingsStrip' }, async () => {
+  // An older persisted-only receipt deliberately stays outside the in-memory
+  // subset. Restoring optimization must not promote that subset to all history.
+  const historical=JSON.stringify({id:'eco-persisted-only',at:Date.now()-1000,space:'hub',provider:'anthropic',model:'claude-sonnet-5-5',usd:0.5,spendClassification:'measured'});
+  await idbPutStrict('ledger:eco-persisted-only',historical);
   let r!: R; await act(async () => { r = TestRenderer.create(<HubGlobalLedger />); }); await settle();
   const strip = byAttr(r, 'data-economics-strip'); assert.equal(strip.length, 1, 'exactly one compact line in Spend');
+  assert.equal(byAttr(r,'data-financial-observatory').length,1,'the accepted Observatory remains mounted');
+  assert.notEqual(strip[0].props.open,true,'optimization is a collapsed secondary readout');
+  assert.equal(textOf(byAttr(strip[0],'data-eco-scope')[0]),'Recent in-memory receipts · 3 rows · partial history');
+  assert.match(textOf(byAttr(strip[0],'data-eco-scope-detail')[0]),/not complete persisted history/);
+  assert.match(textOf(byAttr(strip[0],'data-eco-scope-detail')[0]),/do not follow Observatory filters/);
+  assert.match(textOf(byAttr(strip[0],'data-eco-known')[0]),/recorded in this subset/);
+  assert.equal((await queryLedgerHistory({})).summary.count,4,'persisted history has a receipt outside the optimization subset');
+  assert.equal(await idbGetStrict('ledger:eco-persisted-only'),historical,'readout does not rewrite historical receipt bytes');
   assert.match(textOf(byAttr(strip[0], 'data-eco-benefit')[0]), /derived comparable benefit/);
   assert.match(textOf(byAttr(strip[0], 'data-eco-partly')[0]), /partly unknown · 1 request without a savings record/);
   assert.ok(textOf(byAttr(strip[0], 'data-eco-cache-write')[0]).startsWith('−'), 'write premium shown as a cost');
@@ -48,7 +62,11 @@ await provesAsync({ claim: ['eco.ux_truth'], id: 'v6832.b4.spend_strip_mounted',
   const sel = byAttr(strip[0], 'data-eco-optimizer')[0];
   assert.equal(sel.props.value, 'advisory', 'advisory is the default optimizer mode');
   await act(async () => { sel.props.onChange({ target: { value: 'off' } }); });
-  assert.equal(getEconomicsOptimization(), 'off'); await act(async () => { byAttr(strip[0], 'data-eco-optimizer')[0].props.onChange({ target: { value: 'advisory' } }); });
+  assert.equal(getEconomicsOptimization(), 'off');
+  await act(async () => { byAttr(strip[0], 'data-eco-optimizer')[0].props.onChange({ target: { value: 'apply' } }); });
+  assert.equal(getEconomicsOptimization(),'apply','the existing Apply mode authority remains reachable');
+  await act(async () => { byAttr(strip[0], 'data-eco-optimizer')[0].props.onChange({ target: { value: 'advisory' } }); });
+  assert.equal(getEconomicsOptimization(),'advisory');
   r.unmount();
 });
 
