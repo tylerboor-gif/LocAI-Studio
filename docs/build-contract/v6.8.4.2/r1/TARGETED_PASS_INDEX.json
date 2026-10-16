@@ -1,5 +1,5 @@
 {
-  "scope": "Latest successful source-specific engineering receipt per file. Original development failures remain preserved. No complete release grid or independent qualification.",
+  "scope": "Source-specific successful engineering checks, not a full grid. Earlier failures preserved.",
   "files": {
     "tests/mounted-ui/tai-composer.tsx": {
       "receipt": "rail-targeted-corrected/results.ndjson",
@@ -191,7 +191,7 @@
       "log": "/workspace/artifacts/LocAI-v6.8.4.2-R1-engineering/creative-row-targeted/logs/tests-mounted-ui-v6842-r1-transaction-rows-tsx.log"
     },
     "tests/provider-wire/v6842-r1-creative-receipts.ts": {
-      "receipt": "creative-page-final/results.ndjson",
+      "receipt": "creative-pricing-basis/results.ndjson",
       "suite": "provider-wire",
       "file": "tests/provider-wire/v6842-r1-creative-receipts.ts",
       "kind": "node/ts",
@@ -199,17 +199,17 @@
       "exitCode": 0,
       "signal": null,
       "timedOut": false,
-      "compileMs": 278,
-      "runMs": 323,
-      "totalMs": 603,
+      "compileMs": 681,
+      "runMs": 504,
+      "totalMs": 1188,
       "compileCache": "off",
       "heapLimitMb": null,
       "scope": "bundle",
       "inputs": 143,
-      "userCpuMs": 284,
-      "systemCpuMs": 59,
-      "maxRssKb": 62044,
-      "log": "/workspace/artifacts/LocAI-v6.8.4.2-R1-engineering/creative-page-final/logs/tests-provider-wire-v6842-r1-creative-receipts-ts.log"
+      "userCpuMs": 489,
+      "systemCpuMs": 69,
+      "maxRssKb": 63056,
+      "log": "/workspace/artifacts/LocAI-v6.8.4.2-R1-engineering/creative-pricing-basis/logs/tests-provider-wire-v6842-r1-creative-receipts-ts.log"
     },
     "tests/bench-integrity/owner-plan-authority.ts": {
       "receipt": "registration/results.ndjson",

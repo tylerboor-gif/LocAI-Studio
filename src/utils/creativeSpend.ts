@@ -30,7 +30,7 @@ export function createCreativeSpendSink(){
  },flush:()=>pending};
 }
 /** Metadata seam only; values absent from a receipt remain absent. */
-export function creativeMeta(model:string,surface:string,receipt:UsageReceipt,kind:'image'|'video',images?:number):CreativeSpendMeta {
+export function creativeMeta(model:string,surface:string,receipt:UsageReceipt,kind:'image'|'video',images?:number,pricingBasis?:LedgerInput['pricingBasis']):CreativeSpendMeta {
  const seconds=receipt.serviceUnits?.video_seconds;
- return {creative:true,model,surface,receipt,images:images??receipt.serviceUnits?.output_images,videoSeconds:typeof seconds==='number'?seconds:undefined,pricingBasis:kind==='image'?'image-tier':'video-seconds'};
+ return {creative:true,model,surface,receipt,images:images??receipt.serviceUnits?.output_images,videoSeconds:typeof seconds==='number'?seconds:undefined,pricingBasis:pricingBasis??(kind==='image'?'image-tier':'video-seconds')};
 }

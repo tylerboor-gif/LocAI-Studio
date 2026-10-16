@@ -187,7 +187,7 @@ export function GptImagePage({
         estimatedCost: receipt.usd == null ? undefined : receipt.usd / outputUris.length,
         resultSetId, resultSetIndex: index, resultSetCount: outputUris.length,
       }));
-      onSpend(receipt.usd??receipt.estimatedUsd??0,creativeMeta(model,isEdit?'gpt-image-edit':'gpt-image',receipt,'image',outputUris.length));
+      onSpend(receipt.usd??receipt.estimatedUsd??0,creativeMeta(model,isEdit?'gpt-image-edit':'gpt-image',receipt,'image',outputUris.length,'tokens'));
     } catch (e) {
       const aborted = e instanceof DOMException && e.name === 'AbortError';
       setError(aborted ? 'Cancelled before the request completed.' : (e instanceof Error ? e.message : 'Generation failed'));

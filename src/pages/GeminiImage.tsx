@@ -178,7 +178,7 @@ export function GeminiImagePage({
       const settings=JSON.stringify({imageSize,webSearch,imageSearch,googleFilesEgress:!!videoFile,inputCount:blobs.length,receipt,grounding:searchSteps});
       setResultMeta({prompt:prompt.trim(),model,imageResolution:imageSize,aspectRatio:aspect,timestamp,resultSetId:group,settings});
       uris.forEach((uri,index)=>onGenerated({id:crypto.randomUUID(),provider:'gemini',inputVideoUrl:sourceVideoUri,mode:isEdit?'image-to-image':'text-to-image',prompt:prompt.trim(),inputImageUrl:sources[0]?.uri||'',inputImageUrls:sources.filter(s=>s.uri).map(s=>s.uri),outputUrl:uri,thumbnailUrl:'',model,timestamp,estimatedCost:(receipt.usd??receipt.estimatedUsd)==null?undefined:(receipt.usd??receipt.estimatedUsd)!/uris.length,aspectRatio:aspect,imageResolution:imageSize,settings,count:uris.length,resultSetId:group,resultSetIndex:index,resultSetCount:uris.length}));
-      const charge=receipt.usd??(receipt.confidence==='estimated'?receipt.estimatedUsd:undefined);onSpend(charge??0,creativeMeta(model,isEdit?'gemini-image-edit':'gemini-image',receipt,'image',uris.length));
+      const charge=receipt.usd??(receipt.confidence==='estimated'?receipt.estimatedUsd:undefined);onSpend(charge??0,creativeMeta(model,isEdit?'gemini-image-edit':'gemini-image',receipt,'image',uris.length,'tokens'));
     } catch (e: any) {
       if (e?.name === 'AbortError') return;
       setError(translateGeminiError(e));
