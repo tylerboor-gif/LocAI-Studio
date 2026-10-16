@@ -1,3 +1,9 @@
+# v6.8.4.3 — ENGINEERING IN PROGRESS
+
+Branch feat/v6.8.4.3-github-native-debt. Gate A audited; Gates B–G incomplete. Scope: docs/build-contract/v6.8.4.3/OWNER_PLAN.md. Exact R2 delivery base 3eabef2ffdb08d1f19dcefb2d210961e829a6ead. R2 independent qualification remains FAIL 256/257; baseline c856114 unchanged. No full grid authorized for builder. Resume at Gate B after pushed Gate A. OWNER SMOKE / INDEPENDENT QUALIFICATION PENDING / NOT RELEASED.
+
+Historical R2 checkpoint follows verbatim.
+
 # v6.8.4.2 CORRECTIVE REISSUE R2 — qualification corrective engineering · 2026-10-16
 
 v6.8.4.2 R2 / ENGINEERING CANDIDATE / OWNER REVIEW PENDING / INDEPENDENT QUALIFICATION PENDING / NOT OFFICIALLY RELEASED.
