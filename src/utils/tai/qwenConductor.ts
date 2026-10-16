@@ -16,7 +16,7 @@ export function createQwenConductor(opts: { getEvidenceContext: () => EvidenceCo
   return { ...base, get model() { return base.model; }, async respond(text, context) {
     const signal = context.signal ?? new AbortController().signal;
     const scope = `Test Lab / turn ${context.currentTurnId ?? context.turnIndex}`;
-    let evidence = '', receipts: string[] = [];
+    let evidence = ''; const receipts: string[] = [];
     if (/\b(weather|temperature|forecast)\b/i.test(text)) {
       const approval = await ask(WEATHER_TOOL_ID, { latitude: '', longitude: '', nonCommercial: false }, context);
       if (signal.aborted) throw new DOMException('Cancelled', 'AbortError');

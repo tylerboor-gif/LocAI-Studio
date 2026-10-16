@@ -29,7 +29,7 @@ export function runBenchCommand(caseId: string, command: string[], cwd: string):
   writeFileSync(evidenceFile, '');
 
   let run: SpawnSyncReturns<string>;
-  let raw = '';
+  let raw: string;
   try {
     run = spawnSync(cmd, args, {
       cwd, encoding: 'utf8', timeout: 600_000,

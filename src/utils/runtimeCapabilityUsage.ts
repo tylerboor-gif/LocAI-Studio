@@ -11,7 +11,7 @@ export function usedRuntimeCapabilities(files: Array<{ name: string; text: strin
     ['file.read', /\blocai\s*\.\s*readFile\s*\(/],
   ];
   const caps = shapes.filter(([, re]) => re.test(code)).map(([cap]) => cap);
-  for (const cap of ['state.read', 'state.write'] as const) if (new RegExp('locaiArtifact\\s*\\.\\s*request\\s*\\(\\s*[\"\']' + cap.replace('.', '\\.') + '[\"\']').test(code) && !caps.includes(cap)) caps.push(cap);
+  for (const cap of ['state.read', 'state.write'] as const) if (new RegExp('locaiArtifact\\s*\\.\\s*request\\s*\\(\\s*["\']' + cap.replace('.', '\\.') + '["\']').test(code) && !caps.includes(cap)) caps.push(cap);
   return caps;
 }
 export function declaredStateCapabilities(files: Array<{ name: string; text: string }>): Array<'state.read' | 'state.write'> {

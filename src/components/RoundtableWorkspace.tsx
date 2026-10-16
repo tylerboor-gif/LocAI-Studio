@@ -227,7 +227,7 @@ interface Props {
   onRunAppTool?: (name: string, args: Record<string, unknown>, onImage?: (uri: string) => void, by?: string, askedBy?: string) => Promise<string>;
 }
 
-const PROVIDER: 'compare' = 'compare';
+const PROVIDER = 'compare' as const;
 /** v6.6.3.1 — BUILD_PLAN.md preselected when present, else every durable file. */
 function defaultHubPick(files: ChatProject['files']): string[] {
   const plan = files.find(f => /^build_plan\.md$/i.test(f.name));
@@ -1329,7 +1329,7 @@ export function RoundtableWorkspace({
               {cfg.participants.length > 0 && (() => {
                 /* v6.8.2 Lane I — economics as composer-option pills, not an accounting paragraph. Same canonical
                    authority the shared broker admits on; the detail sentence lives in the popover only. */
-                let sent = '';
+                let sent: string;
                 try { sent = buildSystemPrompt(project, undefined, { filesMode: cfg.fileContextMode ?? 'index' }) + sliceTranscriptForWire(transcript, cfg.transcriptMode ?? 'recent', cfg.recentWindow ?? DEFAULT_RECENT_MESSAGE_WINDOW).map(m => m.content).join('\n') + input; } catch { sent = input; }
                 const tok = sent;
                 const econ = roundtableSeatEconomics(cfg.participants.map(sp => ({ speaker: sp, model: cfg.models[sp] || models[sp]?.[0]?.id || '', tools: cfg.tools?.[sp], outputAllowance: seatParamsFor(cfg, sp).maxTokens ?? ROUNDTABLE_OUTPUT_ALLOWANCE })), tok);

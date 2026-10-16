@@ -192,7 +192,7 @@ export async function handleRuntimeMessage(sessionId: string, raw: unknown, deps
   if (d.artifactId !== s.artifactId || d.revision !== s.revision) return deny('revision-not-authorized', `Only ${s.artifactId} r${s.revision} is authorized on this session.`);
   if (s.seenRequestIds.has(requestId)) return deny('malformed-request', 'Duplicate request id.');
   s.seenRequestIds.add(requestId);
-  let size = 0; try { size = new TextEncoder().encode(JSON.stringify(d)).byteLength; } catch { return deny('malformed-request', 'The request is not serializable.'); }
+  let size: number; try { size = new TextEncoder().encode(JSON.stringify(d)).byteLength; } catch { return deny('malformed-request', 'The request is not serializable.'); }
   if (size > RUNTIME_MAX_MESSAGE_BYTES) return deny('payload-too-large', `The request is ${size} bytes; the limit is ${RUNTIME_MAX_MESSAGE_BYTES}.`);
   const payload = (d.payload ?? {}) as Record<string, unknown>;
   if (typeof payload !== 'object' || Array.isArray(payload)) return deny('malformed-request', 'payload must be an object.');

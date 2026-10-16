@@ -145,7 +145,7 @@ export function checkInteractiveWeb(ctx: InteractiveCheckContext): CheckResult[]
     kind: 'project-file',
     passed: !!findLocalFile(ctx.files, manifest.entry),
     target: manifest.entry,
-    detail: !!findLocalFile(ctx.files, manifest.entry)
+    detail: findLocalFile(ctx.files, manifest.entry)
       ? `entry ${manifest.entry} exists`
       : `entry ${manifest.entry} is missing`,
   });

@@ -96,7 +96,7 @@ function readStored(key: string): Tier | null {
   } catch { return null; }
 }
 function writeStored(key: string, v: Tier | null) {
-  try { v === null ? localStorage.removeItem(key) : localStorage.setItem(key, v); } catch { /* private mode */ }
+  try { if (v === null) localStorage.removeItem(key); else localStorage.setItem(key, v); } catch { /* private mode */ }
 }
 
 /**

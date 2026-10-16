@@ -919,7 +919,7 @@ export default function App() {
     setGeminiSessionSpend(s => s + amount);
     setGeminiSpendTotal(prev => {
       const next = prev + amount;
-      try { localStorage.setItem(GEMINI_SPEND_KEY, String(next)); } catch {}
+      try { localStorage.setItem(GEMINI_SPEND_KEY, String(next)); } catch { /* Keep the current in-memory spend display when browser storage is unavailable. */ }
       return next;
     });
   };
@@ -4464,7 +4464,7 @@ export default function App() {
             onResetSpend={() => {
               setGeminiSpendTotal(0);
               setGeminiSessionSpend(0);
-              try { localStorage.setItem(GEMINI_SPEND_KEY, '0'); } catch {}
+              try { localStorage.setItem(GEMINI_SPEND_KEY, '0'); } catch { /* Keep the current in-memory spend display when browser storage is unavailable. */ }
             }}
           />
         </KeepAlive>

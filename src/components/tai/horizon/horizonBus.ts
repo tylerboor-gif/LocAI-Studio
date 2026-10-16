@@ -221,7 +221,7 @@ export function horizonFrame(now: number): HorizonFrame {
   }
 
   // Velocity → V2 warp (stretch, lag, drag, departure + arrival ripples), only during the real FLIP.
-  let speed = 0;
+  let speed: number;
   if (a && transitioning && !rm && dt > 0 && Number.isFinite(sim.px)) {
     sim.vx = ease(sim.vx, (a.x - sim.px) / dt, 14, dt);
     sim.vy = ease(sim.vy, (a.y - sim.py) / dt, 14, dt);

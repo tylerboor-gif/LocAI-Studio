@@ -90,7 +90,7 @@ async function mgmt<T>(
   const text = await res.text();
   if (!res.ok) {
     let msg = `Management API ${res.status}`;
-    try { msg = (JSON.parse(text) as { error?: { message?: string }; message?: string }).error?.message ?? (JSON.parse(text) as { message?: string }).message ?? msg; } catch {}
+    try { msg = (JSON.parse(text) as { error?: { message?: string }; message?: string }).error?.message ?? (JSON.parse(text) as { message?: string }).message ?? msg; } catch { /* Keep the HTTP status fallback when the management error body is not JSON. */ }
     throw new Error(msg);
   }
   return text ? JSON.parse(text) : {} as T;
@@ -236,7 +236,7 @@ export async function testInferenceConnection(apiKey: string): Promise<{ ok: boo
     if (!res.ok) {
       const text = await res.text();
       let msg = `${res.status}`;
-      try { msg = (JSON.parse(text) as { error?: { message?: string } }).error?.message ?? msg; } catch {}
+      try { msg = (JSON.parse(text) as { error?: { message?: string } }).error?.message ?? msg; } catch { /* Keep the HTTP status fallback when the management error body is not JSON. */ }
       return { ok: false, models: [], error: `HTTP ${msg}` };
     }
     const data = await res.json() as { data?: Array<{ id: string }> };

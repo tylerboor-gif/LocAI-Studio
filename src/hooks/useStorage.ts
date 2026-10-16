@@ -506,7 +506,7 @@ export function useSavedPrompts() {
   const [prompts, setPrompts] = useState<SavedPrompt[]>(() => loadPrompts());
 
   useEffect(() => {
-    try { localStorage.setItem(PROMPTS_KEY, JSON.stringify(prompts)); } catch {}
+    try { localStorage.setItem(PROMPTS_KEY, JSON.stringify(prompts)); } catch { /* Keep the in-memory prompt collection usable when browser storage is unavailable. */ }
   }, [prompts]);
 
   const savePrompt = (
@@ -603,7 +603,7 @@ export function useSavedSystemPrompts() {
   const [prompts, setPrompts] = useState<SavedSystemPrompt[]>(() => loadSystemPrompts());
 
   useEffect(() => {
-    try { localStorage.setItem(SYSTEM_PROMPTS_KEY, JSON.stringify(prompts)); } catch {}
+    try { localStorage.setItem(SYSTEM_PROMPTS_KEY, JSON.stringify(prompts)); } catch { /* Keep the in-memory prompt collection usable when browser storage is unavailable. */ }
   }, [prompts]);
 
   const saveSystemPrompt = (name: string, content: string) => {

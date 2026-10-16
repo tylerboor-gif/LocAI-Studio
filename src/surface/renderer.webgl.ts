@@ -123,7 +123,7 @@ export function createWebglRenderer(
 
   const impulseBuf = new Float32Array(MAX_IMPULSES * IMPULSE_STRIDE);
   let cssW = 0, cssH = 0, dprNow = 1;
-  let startedAt = performance.now();
+  const startedAt = performance.now();
   let reveal = 0;
   let lastDrawnAt = 0;
   let destroyed = false;

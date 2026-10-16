@@ -26,8 +26,8 @@ export async function buildLocaiSourceContext(prompt: string, s: LocaiSourceStat
   if (s.mode === 'off') return null;
   const gate = locaiSourceGate(prompt, s.mode);
   const blocks: string[] = []; const refs: MemorySourceRef[] = [];
-  let failures:string[]=[];
-  let snapshot = ''; let files = new Set<string>(); let lines = 0; let retrieved = false;
+  const failures:string[]=[];
+  let snapshot = ''; const files = new Set<string>(); let lines = 0; let retrieved = false;
   if (gate.eligible) {
     try {
       const r: RepoSearchResult = await repoTransport().search(prompt, { k: 6, lineBudget: opts.lineBudget ?? 320 });

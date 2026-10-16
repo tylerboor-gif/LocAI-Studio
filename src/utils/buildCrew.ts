@@ -124,7 +124,7 @@ export function eligibleReplacements(args: {
     for (const m of models) {
       if (!m?.id) continue;
       if (!args.includeCurrent && (args.current?.executionRoleId ? seat.id === args.current.executionRoleId : provider === args.current?.provider && m.id === args.current?.model)) continue;
-      let rate: [number, number] | undefined; let assumed = true;
+      let rate: [number, number] | undefined; let assumed: boolean;
       try { const r = rateFor(provider as never, m.id) as unknown as { rate: [number, number]; assumed: boolean }; rate = r.rate; assumed = r.assumed; } catch { rate = undefined; assumed = true; }
       const connected = provider === 'ollama' ? seat.resource === 'ollama' : connectedOf(provider);
       const authority = authorityBlock({ job: args.job, role: seat, provider, model: m.id, connections: args.connections, task:args.task });
@@ -168,7 +168,7 @@ export function autoReplacement(args: {
   }
   if (args.policy !== 'auto-same-or-cheaper') return { reason: 'Failover policy is “Ask me”: the task waits for your choice.' };
   if (!args.resumable) return { reason: 'The worker did not stop for a resumable reason; this is a repair or owner decision.' };
-  let looked: { rate: [number, number]; assumed: boolean } | null = null;
+  let looked: { rate: [number, number]; assumed: boolean } | null;
   try {
     looked = args.interrupted.model
       ? (rateFor(args.interrupted.provider as never, args.interrupted.model) as unknown as { rate: [number, number]; assumed: boolean })

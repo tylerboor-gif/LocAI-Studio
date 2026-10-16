@@ -13,7 +13,7 @@
 // Roundtables (chatproj:compare) are sessions, not projects, and stay where
 // they are. The Hub reads this store.
 
-import { useSyncExternalStore, useCallback } from 'react';
+import { useSyncExternalStore } from 'react';
 import { normalizeProject } from './projectModel';
 import { idbGet, idbPut } from './idb';
 import type { ChatProject, ProviderId } from './projectChat';
@@ -141,6 +141,5 @@ export function setProjects(next: ChatProject[] | ((prev: ChatProject[]) => Chat
 export function useSharedProjects(): [ChatProject[], typeof setProjects, boolean] {
   const list = useSyncExternalStore(subscribeProjects, getProjects, getProjects);
   const ready = useSyncExternalStore(subscribeProjects, isProjectsLoaded, isProjectsLoaded);
-  const set = useCallback(setProjects, []);
-  return [list, set, ready];
+  return [list, setProjects, ready];
 }

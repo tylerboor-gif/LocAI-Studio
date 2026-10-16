@@ -57,7 +57,7 @@ function buildTile(r: number, dpr: number, ink: RGB, alpha: number): HTMLCanvasE
       const a = (Math.PI / 180) * (60 * i - 90);
       const x = cx + r * Math.cos(a);
       const y = cy + r * Math.sin(a);
-      i === 0 ? g.moveTo(x, y) : g.lineTo(x, y);
+      if (i === 0) g.moveTo(x, y); else g.lineTo(x, y);
     }
     g.closePath();
     g.stroke();

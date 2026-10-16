@@ -52,7 +52,7 @@ export function SurfaceField() {
       return;
     }
 
-    let renderer: FieldRenderer | null = null;
+    let renderer: FieldRenderer | null;
     let raf = 0;
     let stopped = false;
 

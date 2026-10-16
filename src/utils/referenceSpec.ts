@@ -315,7 +315,7 @@ export async function syncRemoteCache(
 ): Promise<CollectionDef> {
   const spec = def.reference;
   if (!spec) return def;
-  let working = def;
+  let working: typeof def;
   try {
     working = (await reconcileRemoteCache(apiKey, def)).def;
   } catch {

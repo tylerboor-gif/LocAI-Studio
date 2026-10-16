@@ -30,8 +30,7 @@ export async function provisioningJournal(a:{key:string;binding:string;provider:
  };
  return {inspect,async run(key:string,stage:string,create:()=>Promise<{resourceId:string;requestId?:string}>):Promise<string>{
   a.signal.throwIfAborted();const known=inspect(key,stage);if(known)return known;
-  let operation=journal.operations.find(o=>o.key===key);
-  operation={key,stage,state:'prepared',at:Date.now()};const index=journal.operations.findIndex(o=>o.key===key);if(index>=0)journal.operations[index]=operation;else journal.operations.push(operation);
+  const operation:typeof journal.operations[number]={key,stage,state:'prepared',at:Date.now()};const index=journal.operations.findIndex(o=>o.key===key);if(index>=0)journal.operations[index]=operation;else journal.operations.push(operation);
   await persist(); // Before any resource-creating request.
   let result:{resourceId:string;requestId?:string};
   try{result=await create();if(!result.resourceId)throw new Error('Provider returned no setup resource identity.');}

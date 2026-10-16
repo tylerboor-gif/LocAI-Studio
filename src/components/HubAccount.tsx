@@ -199,7 +199,7 @@ export function HubAccountPage({ active = true, settingsRailEl, connections, cat
   });
   const speakerFor = (provider: CloudProviderId): Speaker =>
     SPEAKERS.find(s => providerIdForSpeaker(s.id) === provider)?.id ?? 'xai';
-  const useRecommendation = (rec: RecommendationCandidate) => {
+  const applyRecommendation = (rec: RecommendationCandidate) => {
     const provider = speakerFor(rec.provider);
     setEditRole({
       id: '', name: `${rec.label} role`, icon: '●', kind: 'worker', provider,
@@ -268,7 +268,7 @@ export function HubAccountPage({ active = true, settingsRailEl, connections, cat
               </select></label>
             <label className="hub-field"><span>Required tool</span><select value={requiredTool} onChange={e => setRequiredTool(e.target.value as keyof ToolSupport | 'none')}><option value="none">None</option>{TOOL_KEYS.map(k => <option key={k} value={k}>{TOOL_LABEL[k]}</option>)}</select></label>
           </div>
-          <div className="mr-ranking">{recommendations.slice(0, 6).map((r, i) => <div key={r.id} className={`mr-rank ${r.eligible ? '' : 'excluded'}`}><span className="mr-rank-n">{r.eligible ? i + 1 : '—'}</span><span className="mr-rank-main"><b>{r.label}</b><small>{providerName(r.provider)} · {r.eligible ? r.reasons.join(' ') : r.exclusion}</small></span><span className="mr-rank-score">{r.eligible ? `${r.score} evidence pts` : 'excluded'}</span><span className="mr-rank-action">{r.eligible && <button className="btn btn-ghost" onClick={() => useRecommendation(r)}>Use for role</button>}</span></div>)}</div>
+          <div className="mr-ranking">{recommendations.slice(0, 6).map((r, i) => <div key={r.id} className={`mr-rank ${r.eligible ? '' : 'excluded'}`}><span className="mr-rank-n">{r.eligible ? i + 1 : '—'}</span><span className="mr-rank-main"><b>{r.label}</b><small>{providerName(r.provider)} · {r.eligible ? r.reasons.join(' ') : r.exclusion}</small></span><span className="mr-rank-score">{r.eligible ? `${r.score} evidence pts` : 'excluded'}</span><span className="mr-rank-action">{r.eligible && <button className="btn btn-ghost" onClick={() => applyRecommendation(r)}>Use for role</button>}</span></div>)}</div>
           <div className="hub-fine">Scores rank this eligible set; they are not benchmark grades. Sample counts stay attached, and your choice always wins.</div>
         </section>
       </> : <>

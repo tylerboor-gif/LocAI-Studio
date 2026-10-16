@@ -18,6 +18,34 @@ export function useCollectionFiling() {
   return useContext(CollectionCtx);
 }
 
+function CollectionHandle({ multiple }: { multiple: boolean }) {
+  return multiple ? (
+    <span
+      aria-hidden
+      title="Drag to reorder — the first collection is the primary one"
+      style={{ color: 'var(--text-dimmer)', fontSize: 9, letterSpacing: -1, cursor: 'grab' }}
+    >⠿</span>
+  ) : null;
+}
+
+/** Keyboard equivalent, so reordering is not mouse-only. */
+function CollectionNudge({ i, values, move }: { i: number; values: string[]; move: (from: number, to: number) => void }) {
+  return values.length > 1 ? (
+    <button
+      onClick={() => move(i, Math.max(0, i - 1))}
+      disabled={i === 0}
+      aria-label={`Move ${values[i] || 'collection'} earlier`}
+      title="Move earlier"
+      style={{
+        background: 'none', border: 'none', fontSize: 9, padding: '0 1px',
+        color: i === 0 ? 'transparent' : 'var(--text-dimmer)',
+        cursor: i === 0 ? 'default' : 'pointer',
+      }}
+    >◂</button>
+  ) : null;
+}
+
+
 /** Drop this under any prompt field. Shows the primary collection picker plus
  *  a + button to add more. No props — reads the shared context. */
 export function CollectionSlot({ compact = false }: { compact?: boolean }) {
@@ -71,29 +99,6 @@ export function CollectionSlot({ compact = false }: { compact?: boolean }) {
     } as React.CSSProperties,
   });
 
-  const Handle = (_props: { i: number }) => values.length > 1 ? (
-    <span
-      aria-hidden
-      title="Drag to reorder — the first collection is the primary one"
-      style={{ color: 'var(--text-dimmer)', fontSize: 9, letterSpacing: -1, cursor: 'grab' }}
-    >⠿</span>
-  ) : null;
-
-  /** Keyboard equivalent, so reordering is not mouse-only. */
-  const Nudge = ({ i }: { i: number }) => values.length > 1 ? (
-    <button
-      onClick={() => move(i, Math.max(0, i - 1))}
-      disabled={i === 0}
-      aria-label={`Move ${values[i] || 'collection'} earlier`}
-      title="Move earlier"
-      style={{
-        background: 'none', border: 'none', fontSize: 9, padding: '0 1px',
-        color: i === 0 ? 'transparent' : 'var(--text-dimmer)',
-        cursor: i === 0 ? 'default' : 'pointer',
-      }}
-    >◂</button>
-  ) : null;
-
   const primary = values[0] ?? '';
   const extras = values.slice(1);
   return (
@@ -103,13 +108,13 @@ export function CollectionSlot({ compact = false }: { compact?: boolean }) {
     }}>
       {!compact && <span>File into</span>}
       <span {...dragProps(0)}>
-        <Handle i={0} />
+        <CollectionHandle multiple={values.length>1}/>
         <CollectionPicker value={primary} onChange={v => onChange([v, ...extras].filter(Boolean))} refreshKey={refreshKey} />
       </span>
       {extras.map((ex, i) => (
         <span key={i} {...dragProps(i + 1)}>
-          <Nudge i={i + 1} />
-          <Handle i={i + 1} />
+          <CollectionNudge i={i+1} values={values} move={move}/>
+          <CollectionHandle multiple={values.length>1}/>
           <CollectionPicker value={ex} onChange={v => {
             const next = [...values];
             if (v) next[i + 1] = v; else next.splice(i + 1, 1);

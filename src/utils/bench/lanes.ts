@@ -57,7 +57,7 @@ export function identifyInput(role: BenchInputIdentity['role'], path: string): B
      one candidate from another. */
   if (stat.isDirectory()) {
     const root = path.replace(/\/$/, '');
-    let declared = '';
+    let declared: string;
     try { declared = String(JSON.parse(readFileSync(`${root}/package.json`, 'utf8')).version ?? ''); } catch { declared = ''; }
     /* ⚠️ IDENTITY COMES FROM THE EXISTING TREE FINGERPRINT.
        An earlier version identified a working tree by declared version plus
@@ -70,7 +70,7 @@ export function identifyInput(role: BenchInputIdentity['role'], path: string): B
        caches. The fingerprint is computed from its per-file hashes the same way
        `session.mjs` computes `baseFingerprint`, so a tree and a staged copy of
        that tree fingerprint identically. */
-    let fingerprint = '';
+    let fingerprint: string;
     let fileCount = 0;
     try {
       const manifest = buildManifest(root) as { files: Record<string, { hash: string }>; count: number };

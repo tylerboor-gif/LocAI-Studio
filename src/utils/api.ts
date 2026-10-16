@@ -192,7 +192,7 @@ export async function referenceToVideo(args: ReferenceToVideoArgs): Promise<stri
   console.log('[api] submit r2v:', startRes.status, startText);
   if (!startRes.ok) {
     let msg = `xAI error ${startRes.status}`;
-    try { msg = (JSON.parse(startText) as {error?:{message?:string}}).error?.message ?? msg; } catch {}
+    try { msg = (JSON.parse(startText) as {error?:{message?:string}}).error?.message ?? msg; } catch { /* Keep the HTTP status fallback when the provider error body is not JSON. */ }
     throw new Error(msg);
   }
   const { request_id: requestId } = JSON.parse(startText) as { request_id?: string };
@@ -584,7 +584,7 @@ export async function generateImage(
 
   if (!res.ok) {
     let msg = `xAI error ${res.status}`;
-    try { msg = (JSON.parse(text) as {error?:{message?:string}}).error?.message ?? msg; } catch {}
+    try { msg = (JSON.parse(text) as {error?:{message?:string}}).error?.message ?? msg; } catch { /* Keep the HTTP status fallback when the provider error body is not JSON. */ }
     if (is20 && !text.trim()) msg = 'the server returned no detail';
     throw new Error(msg);
   }
@@ -668,7 +668,7 @@ export async function generateMultiImageEdit(
 
   if (!res.ok) {
     let msg = `xAI error ${res.status}`;
-    try { msg = (JSON.parse(text) as {error?:{message?:string}}).error?.message ?? msg; } catch {}
+    try { msg = (JSON.parse(text) as {error?:{message?:string}}).error?.message ?? msg; } catch { /* Keep the HTTP status fallback when the provider error body is not JSON. */ }
     if (is20 && !text.trim()) msg = 'the server returned no detail';
     throw new Error(msg);
   }
@@ -873,7 +873,7 @@ export async function generateVideo(
   console.log('[api] submit i2v:', startRes.status, startText);
   if (!startRes.ok) {
     let msg = `xAI error ${startRes.status}`;
-    try { msg = (JSON.parse(startText) as {error?:{message?:string}}).error?.message ?? msg; } catch {}
+    try { msg = (JSON.parse(startText) as {error?:{message?:string}}).error?.message ?? msg; } catch { /* Keep the HTTP status fallback when the provider error body is not JSON. */ }
     throw new Error(msg);
   }
   const { request_id: requestId } = JSON.parse(startText) as { request_id?: string };
@@ -922,7 +922,7 @@ export async function generateTextToVideo(
   console.log('[api] submit t2v:', startRes.status, startText);
   if (!startRes.ok) {
     let msg = `xAI error ${startRes.status}`;
-    try { msg = (JSON.parse(startText) as {error?:{message?:string}}).error?.message ?? msg; } catch {}
+    try { msg = (JSON.parse(startText) as {error?:{message?:string}}).error?.message ?? msg; } catch { /* Keep the HTTP status fallback when the provider error body is not JSON. */ }
     throw new Error(msg);
   }
   const { request_id: requestId } = JSON.parse(startText) as { request_id?: string };
@@ -985,7 +985,7 @@ export async function generateVideoComposition(args: VideoCompositionArgs): Prom
   const startText = await startRes.text();
   if (!startRes.ok) {
     let msg = `xAI error ${startRes.status}`;
-    try { msg = (JSON.parse(startText) as {error?:{message?:string}}).error?.message ?? msg; } catch {}
+    try { msg = (JSON.parse(startText) as {error?:{message?:string}}).error?.message ?? msg; } catch { /* Keep the HTTP status fallback when the provider error body is not JSON. */ }
     throw new Error(msg);
   }
   const { request_id: requestId } = JSON.parse(startText) as { request_id?: string };
@@ -1022,7 +1022,7 @@ export async function extendVideo(
   console.log('[api] submit extend:', startRes.status, startText);
   if (!startRes.ok) {
     let msg = `xAI error ${startRes.status}`;
-    try { msg = (JSON.parse(startText) as {error?:{message?:string}}).error?.message ?? msg; } catch {}
+    try { msg = (JSON.parse(startText) as {error?:{message?:string}}).error?.message ?? msg; } catch { /* Keep the HTTP status fallback when the provider error body is not JSON. */ }
     throw new Error(msg);
   }
   const { request_id: requestId } = JSON.parse(startText) as { request_id?: string };
@@ -1060,7 +1060,7 @@ export async function editVideo(
   console.log('[api] submit video edit:', startRes.status, startText);
   if (!startRes.ok) {
     let msg = `xAI error ${startRes.status}`;
-    try { msg = (JSON.parse(startText) as {error?:{message?:string}}).error?.message ?? msg; } catch {}
+    try { msg = (JSON.parse(startText) as {error?:{message?:string}}).error?.message ?? msg; } catch { /* Keep the HTTP status fallback when the provider error body is not JSON. */ }
     throw new Error(msg);
   }
   const { request_id: requestId } = JSON.parse(startText) as { request_id?: string };
