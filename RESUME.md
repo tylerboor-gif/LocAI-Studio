@@ -2,7 +2,7 @@
 
 SOURCE READY FOR QUALIFICATION AFTER OWNER SMOKE / OWNER ACCEPTANCE PENDING / INDEPENDENT QUALIFICATION PENDING / NOT OFFICIALLY RELEASED.
 
-Branch: `feat/v6.8.4.2-tai-ledger-observatory`. Qualified parent: `c856114b522517e9fb75e5ab96e066ea7be484b5`, tree `9a6908905f7991457a183034a4670bee8b6cc7e5`; its 248/248 final run is historical evidence only. Stable `v6.8.3.2` is untouched.
+Branch: `feat/v6.8.4.2-tai-ledger-observatory`. Frozen engineering source: `3770582f448742366a72b313a0432a733d8d6f72`, tree `e5980729ad193090b00decbc7cdf1732b9893efe`; non-documentation fingerprint `5c883d267a11b06bf0fa8c3cfb838be02778c0f6252dff009ef9027977bb0ee7` (1053 files). Qualified parent: `c856114b522517e9fb75e5ab96e066ea7be484b5`, tree `9a6908905f7991457a183034a4670bee8b6cc7e5`; its 248/248 final run is historical evidence only. Stable `v6.8.3.2` is untouched.
 
 Gates A–F are durable branch checkpoints; Gate G completes the version-bumped source, targeted receipts and engineering package. Canonical history and receipt projection retain financial authority; Observatory is read-only. Temporary TAI controls, transcript actions, composer and Hub artifact toolbar await owner visual smoke. No new provider/session behavior, price change, historical evidence migration, full qualification grid or paid call.
 
