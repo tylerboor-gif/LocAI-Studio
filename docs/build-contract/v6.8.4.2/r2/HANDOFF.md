@@ -25,3 +25,13 @@ Preserve R1 OWNER ACCEPTED rail overflow, transcript viewing/Markdown/JSON expor
 Only visible R2 change is the restored secondary optimization readout. Follow Gate C smoke without generating a provider request; its bounded recent subset must not be compared as if it were the complete filtered historical total. Exact source ZIP and full-history bundle are delivered with external checksums. No official release, stable merge, history rewrite, provider call, archive migration, owner-data deletion or next-version implementation.
 
 STOP FOR OWNER REVIEW. Separate owner authorization is required before another complete independent qualification or baseline integration.
+
+## Final engineering closeout
+
+Fourteen selected affected/directly implicated files executed and passed uncached at source `d547f544a34aa8579e1e7e93cb2fc968f7f00328`. Zero selected failures, skips, reused, unknown or unrun. The other 243 manifest files were unselected and are not claimed passed for R2. The existing runner's generic “17 suites” heading describes the manifest selection, not a complete executed grid.
+
+Version, forced typecheck and production build PASS; build TypeScript metadata was cleaned first. Scope labels and incumbent eco-strip CSS are verified in emitted production assets. Inherited whole-source lint baseline remains 346 errors / 194 warnings; current focused lint on both changed production files is 1 error / 3 warnings, with zero new diagnostics after only checkout-path/source-line/gutter normalization. Whole-source lint was not rerun and lint is not PASS.
+
+Gate A pushed `154b89908ae6703e696a619c48d1c9e6cf4b9b3b`; Gate B pushed `4711d57ee3058da762d03cec9c1f5673d26039a9`; Gate C pushed `ccf6ad8838e3d91c5d00987dae03b71b664b2e70`. Final frozen product-source fingerprint: `be0da6843d2b8268a3f8d6e417463c601c7fa85f7694a3198b2d13622f6325e9`, 1,060 entries. Final documentation delivery SHA is recorded externally with package checksums after the documentation-only commit.
+
+R2 engineering checks pass within this scope. OWNER REVIEW PENDING / INDEPENDENT QUALIFICATION PENDING / NOT OFFICIALLY RELEASED. No complete grid or paid provider call.

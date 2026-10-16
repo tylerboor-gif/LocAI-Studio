@@ -1,0 +1,221 @@
+{
+  "designation": "v6.8.4.2 R2 / ENGINEERING CANDIDATE / OWNER REVIEW PENDING / INDEPENDENT QUALIFICATION PENDING / NOT OFFICIALLY RELEASED",
+  "sourceCommit": "d547f544a34aa8579e1e7e93cb2fc968f7f00328",
+  "sourceTree": "bdad0930994770bff5165196ac6a5ba7ba3b0ff8",
+  "parentDelivery": "7efae6d7dd05f9db1b0d46768499a12fe7c7ba3d",
+  "version": "6.8.4.2",
+  "sourceFingerprint": "be0da6843d2b8268a3f8d6e417463c601c7fa85f7694a3198b2d13622f6325e9",
+  "sourceFileCount": 1060,
+  "productionChanged": [
+    "src/components/EconomicsReadouts.tsx",
+    "src/components/HubGlobalLedger.tsx"
+  ],
+  "allOtherProductionBytesUnchanged": true,
+  "changedFiles": [
+    "BUILD_STATE.md",
+    "RESUME.md",
+    "docs/build-contract/v6.8.4.2/r2/GATE_A.md",
+    "docs/build-contract/v6.8.4.2/r2/GATE_A_TRACE_SUMMARY.json",
+    "docs/build-contract/v6.8.4.2/r2/GATE_B.md",
+    "docs/build-contract/v6.8.4.2/r2/GATE_C.md",
+    "docs/build-contract/v6.8.4.2/r2/HANDOFF.md",
+    "docs/build-contract/v6.8.4.2/r2/OWNER_AUTHORIZATION.md",
+    "src/components/EconomicsReadouts.tsx",
+    "src/components/HubGlobalLedger.tsx",
+    "tests/bench-integrity/v6842-engineering-handoff.ts",
+    "tests/bench-integrity/v6842-r1-engineering-handoff.ts",
+    "tests/hub-execution/structured-protocol-boundary.tsx",
+    "tests/mounted-ui/app-root.tsx",
+    "tests/mounted-ui/economics-readouts.tsx"
+  ],
+  "qualificationVaultUnchanged": true,
+  "r1HandoffUnchanged": true,
+  "completeR1RootCheckpointsPreserved": true,
+  "originalR1QualificationArchiveSha256": "fe962a28d043e512a1b68770c38610d12c4347cc6ac4bc0c1645a27262b4435a",
+  "originalR1QualificationDisposition": "FAIL: 257 executed / 254 passed / 3 failed; never relabeled",
+  "finalScopedCounts": {
+    "EXECUTED": 14,
+    "PASSED": 14,
+    "REUSED": 0,
+    "SKIPPED": 0,
+    "FAILED": 0,
+    "UNKNOWN": 0,
+    "NOT_RUN": 0,
+    "ANALYZED": 0
+  },
+  "manifestFilesNotSelected": 243,
+  "fullGridRun": false,
+  "gateCommits": {
+    "A": "154b89908ae6703e696a619c48d1c9e6cf4b9b3b",
+    "B": "4711d57ee3058da762d03cec9c1f5673d26039a9",
+    "C": "ccf6ad8838e3d91c5d00987dae03b71b664b2e70"
+  },
+  "gatePushes": {
+    "A": {
+      "commit": "154b89908ae6703e696a619c48d1c9e6cf4b9b3b",
+      "exitCode": 0
+    },
+    "B": {
+      "commit": "4711d57ee3058da762d03cec9c1f5673d26039a9",
+      "exitCode": 0
+    },
+    "C": {
+      "commit": "ccf6ad8838e3d91c5d00987dae03b71b664b2e70",
+      "exitCode": 0
+    }
+  },
+  "verification": {
+    "final-scoped": {
+      "command": [
+        "node",
+        "scripts/run-suites.mjs",
+        "--release",
+        "current",
+        "--full",
+        "--no-cache",
+        "--report-dir",
+        "/workspace/artifacts/LocAI-v6.8.4.2-R2-engineering/final-scoped",
+        "structured-protocol-boundary",
+        "canonical-cost-authority",
+        "durable-hub-economics",
+        "interrupted-hub-economics",
+        "v6842-r1-wallet-hydration",
+        "v6842-ledger-history",
+        "v6842-cold-hydration",
+        "app-root",
+        "economics-readouts",
+        "v6842-financial-observatory",
+        "v6842-r1-transaction-rows",
+        "v6842-engineering-handoff",
+        "v6842-r1-engineering-handoff",
+        "owner-plan-authority"
+      ],
+      "cwd": "/workspace/LocAI-v6842-R2",
+      "sourceSHA": "d547f544a34aa8579e1e7e93cb2fc968f7f00328",
+      "trackedDiff": "",
+      "startedAt": "2026-10-16T19:45:17.251579+00:00",
+      "environmentOverrides": {
+        "NODE_USE_ENV_PROXY": "1",
+        "LOCAI_QUALIFICATION_ARTIFACT_DIR": "/workspace/artifacts/LocAI-v6.8.4.2-R2-engineering/generated",
+        "npm_config_cache": "/workspace/.npm-cache-r2"
+      },
+      "finishedAt": "2026-10-16T19:46:03.166283+00:00",
+      "durationSeconds": 45.914787878000425,
+      "exitCode": 0
+    },
+    "final-version": {
+      "command": [
+        "npm",
+        "run",
+        "check:version"
+      ],
+      "cwd": "/workspace/LocAI-v6842-R2",
+      "sourceSHA": "d547f544a34aa8579e1e7e93cb2fc968f7f00328",
+      "trackedDiff": "",
+      "startedAt": "2026-10-16T19:45:36.100511+00:00",
+      "environmentOverrides": {
+        "NODE_USE_ENV_PROXY": "1",
+        "LOCAI_QUALIFICATION_ARTIFACT_DIR": "/workspace/artifacts/LocAI-v6.8.4.2-R2-engineering/generated",
+        "npm_config_cache": "/workspace/.npm-cache-r2"
+      },
+      "finishedAt": "2026-10-16T19:45:36.660139+00:00",
+      "durationSeconds": 0.5596424209998077,
+      "exitCode": 0
+    },
+    "final-typecheck": {
+      "command": [
+        "npm",
+        "run",
+        "typecheck",
+        "--",
+        "--force"
+      ],
+      "cwd": "/workspace/LocAI-v6842-R2",
+      "sourceSHA": "d547f544a34aa8579e1e7e93cb2fc968f7f00328",
+      "trackedDiff": "",
+      "startedAt": "2026-10-16T19:45:36.095367+00:00",
+      "environmentOverrides": {
+        "NODE_USE_ENV_PROXY": "1",
+        "LOCAI_QUALIFICATION_ARTIFACT_DIR": "/workspace/artifacts/LocAI-v6.8.4.2-R2-engineering/generated",
+        "npm_config_cache": "/workspace/.npm-cache-r2"
+      },
+      "finishedAt": "2026-10-16T19:46:42.398070+00:00",
+      "durationSeconds": 66.30271337300019,
+      "exitCode": 0
+    },
+    "final-build": {
+      "command": [
+        "npm",
+        "run",
+        "build"
+      ],
+      "cwd": "/workspace/LocAI-v6842-R2",
+      "sourceSHA": "d547f544a34aa8579e1e7e93cb2fc968f7f00328",
+      "trackedDiff": "",
+      "startedAt": "2026-10-16T19:47:11.445630+00:00",
+      "environmentOverrides": {
+        "NODE_USE_ENV_PROXY": "1",
+        "LOCAI_QUALIFICATION_ARTIFACT_DIR": "/workspace/artifacts/LocAI-v6.8.4.2-R2-engineering/generated",
+        "npm_config_cache": "/workspace/.npm-cache-r2"
+      },
+      "finishedAt": "2026-10-16T19:48:08.813004+00:00",
+      "durationSeconds": 57.36740702599991,
+      "exitCode": 0
+    },
+    "final-lint": {
+      "command": [
+        "node",
+        "node_modules/eslint/bin/eslint.js",
+        "src/components/HubGlobalLedger.tsx",
+        "src/components/EconomicsReadouts.tsx",
+        "--format",
+        "json"
+      ],
+      "cwd": "/workspace/LocAI-v6842-R2",
+      "sourceSHA": "d547f544a34aa8579e1e7e93cb2fc968f7f00328",
+      "trackedDiff": "",
+      "startedAt": "2026-10-16T19:45:36.137187+00:00",
+      "environmentOverrides": {
+        "NODE_USE_ENV_PROXY": "1",
+        "LOCAI_QUALIFICATION_ARTIFACT_DIR": "/workspace/artifacts/LocAI-v6.8.4.2-R2-engineering/generated",
+        "npm_config_cache": "/workspace/.npm-cache-r2"
+      },
+      "finishedAt": "2026-10-16T19:45:42.169694+00:00",
+      "durationSeconds": 6.0325342649998674,
+      "exitCode": 1
+    }
+  },
+  "lint": {
+    "scope": [
+      "src/components/EconomicsReadouts.tsx",
+      "src/components/HubGlobalLedger.tsx"
+    ],
+    "baselineSource": "7efae6d7dd05f9db1b0d46768499a12fe7c7ba3d",
+    "currentSource": "d547f544a34aa8579e1e7e93cb2fc968f7f00328",
+    "wholeSourceBaseline": {
+      "errors": 346,
+      "warnings": 194,
+      "currentWholeSourceRerun": false
+    },
+    "baselineTouched": {
+      "errors": 1,
+      "warnings": 3
+    },
+    "currentTouched": {
+      "errors": 1,
+      "warnings": 3,
+      "exitCode": 1
+    },
+    "newDiagnostics": [],
+    "removedDiagnostics": [],
+    "normalization": "Checkout paths, embedded source line numbers and associated code-frame gutter padding only; rule/severity/node/message/multiplicity preserved.",
+    "disposition": "Inherited FAIL; no new diagnostics",
+    "baselineSha256": "7dd6451c937c0634e55cac6966e2e5be39798190b51806b44efe04e9b470c90d",
+    "currentSha256": "b61b9b98f49454e24a2c4bbad953adfcb3b86d920ab7e77fa0c9b1b550285d4d"
+  },
+  "allOriginalQualificationEvidencePreserved": true,
+  "gateACorrection": "Ledger projection barrier in test, after strict immediate four-wallet assertion; no production authority change. Prior wallet-failure attribution contradicted by single trace plus labeled assertion control.",
+  "builtScopeLabelsVerified": true,
+  "engineeringEvidenceRoot": "/workspace/artifacts/LocAI-v6.8.4.2-R2-engineering",
+  "deliverySHA": "Recorded externally after documentation-only closeout commit to avoid a self-referential SHA."
+}

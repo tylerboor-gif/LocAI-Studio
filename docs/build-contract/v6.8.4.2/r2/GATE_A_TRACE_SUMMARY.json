@@ -9,17 +9,18 @@
       "verifier",
       "verifier-repair"
     ],
-    "walletIds": [
+    "ledgerOperations": [
+      "planning",
+      "planning-repair",
+      "verifier"
+    ],
+    "cachedRequestIds": [
       "959af65e-110f-4c3b-9380-a675a5fd216e",
       "667a2fc5-7eb7-403d-99c5-0766f5313bf6",
       "539f36f5-d1dc-4826-a104-f3d04af45e07",
       "15a31684-8501-4bb0-8b8a-209841521c06"
     ],
-    "ledgerOperations": [
-      "planning",
-      "planning-repair",
-      "verifier"
-    ]
+    "walletIdentity": "hub:job_mvbd8yow_13es:job"
   },
   "afterFlush": {
     "walletOperations": [

@@ -1,0 +1,28 @@
+{
+  "scope": [
+    "src/components/EconomicsReadouts.tsx",
+    "src/components/HubGlobalLedger.tsx"
+  ],
+  "baselineSource": "7efae6d7dd05f9db1b0d46768499a12fe7c7ba3d",
+  "currentSource": "d547f544a34aa8579e1e7e93cb2fc968f7f00328",
+  "wholeSourceBaseline": {
+    "errors": 346,
+    "warnings": 194,
+    "currentWholeSourceRerun": false
+  },
+  "baselineTouched": {
+    "errors": 1,
+    "warnings": 3
+  },
+  "currentTouched": {
+    "errors": 1,
+    "warnings": 3,
+    "exitCode": 1
+  },
+  "newDiagnostics": [],
+  "removedDiagnostics": [],
+  "normalization": "Checkout paths, embedded source line numbers and associated code-frame gutter padding only; rule/severity/node/message/multiplicity preserved.",
+  "disposition": "Inherited FAIL; no new diagnostics",
+  "baselineSha256": "7dd6451c937c0634e55cac6966e2e5be39798190b51806b44efe04e9b470c90d",
+  "currentSha256": "b61b9b98f49454e24a2c4bbad953adfcb3b86d920ab7e77fa0c9b1b550285d4d"
+}
