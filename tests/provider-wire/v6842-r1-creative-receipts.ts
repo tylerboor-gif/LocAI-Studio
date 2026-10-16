@@ -1,3 +1,6 @@
+import {createElement,act} from 'react';
+import TestRenderer from 'react-test-renderer';
+import {TextToImagePage} from '../../src/pages/TextToImage';
 import '../support/setup';
 import {strict as assert} from 'node:assert';
 import {createCreativeSpendSink,creativeMeta} from '../../src/utils/creativeSpend';
@@ -32,5 +35,15 @@ await provesAsync({claim:'v6842.r1.creative_attribution',id:'r1.xai.actual_sende
  await generateImage('fixture','image',new File(['fixture'],'fixture.png',{type:'image/png'}),{model:'grok-imagine-image',onReceipt});
  await generateMultiImageEdit('fixture','image',[new File(['fixture'],'fixture.png',{type:'image/png'})],{model:'grok-imagine-image',onReceipt});
  assert.equal(receipts.length,3);assert.equal(new Set(receipts.map(r=>r.economicRequestId)).size,3);assert.ok(receipts.every(r=>r.economicRequestId&&r.serviceUnits.output_images===1));assert.equal(calls,3);
+});
+await provesAsync({claim:'v6842.r1.creative_attribution',id:'r1.creative.actual_page_callback_to_canonical_sink',evidence:'production-mount',sourceRef:'Real TextToImagePage Generate → fixture HTTP sender → receipt callback → same App sink → canonical Ledger/session delta'},async()=>{
+ globalThis.fetch=async()=>Response.json({data:[{b64_json:'AAAA'}],usage:{cost_in_usd_ticks:1000000}});
+ const sink=createCreativeSpendSink();let received:any,total=0,generated=0;let r!:TestRenderer.ReactTestRenderer;
+ await act(async()=>{r=TestRenderer.create(createElement(TextToImagePage,{apiKey:'fixture',injectedPrompt:'recorded fixture image',onPromptConsumed(){},onSavePrompt(){},onGenerated(){generated++;},onSpend:(usd,meta)=>{received=meta;void sink.report('xai',usd,meta!,n=>{total+=n;});}}));});
+ try{
+  await act(async()=>{await new Promise(resolve=>setTimeout(resolve,30));});const button=r.root.findAll(n=>n.type==='button'&&n.props.title==='Generate')[0];assert.ok(button);assert.equal(button.props.disabled,false);await act(async()=>button.props.onClick());
+  for(let n=0;n<60&&!generated;n++)await act(async()=>{await new Promise(resolve=>setTimeout(resolve,20));});await sink.flush();
+  assert.equal(generated,1);assert.equal(received.model,'grok-imagine-image-2.0');assert.equal(received.surface,'text-to-image');assert.ok(received.receipt.economicRequestId);const page=await queryLedgerHistory({requestId:received.receipt.economicRequestId});assert.equal(page.rows.length,1);assert.equal(page.rows[0].model,received.model);assert.equal(total,received.receipt.usd);
+ }finally{await act(async()=>r.unmount());}
 });
 finishEvidenceSuite('Creative receipt projection / deterministic provider fixtures; zero live calls');

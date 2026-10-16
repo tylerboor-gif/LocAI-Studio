@@ -1,3 +1,7 @@
+# v6.8.4.2 CORRECTIVE REISSUE R1
+
+Owner smoke next; Luna qualification needs separate authorization. Start with [R1 handoff](build-contract/v6.8.4.2/r1/HANDOFF.md). Stable and all historical evidence preserved.
+
 # v6.8.4.2 engineering candidate
 
 Owner smoke is next; independent qualification remains pending and requires separate authorization. Stable baseline and all historical evidence are preserved. Start with [engineering handoff](build-contract/v6.8.4.2/ENGINEERING_HANDOFF.md). No official release.

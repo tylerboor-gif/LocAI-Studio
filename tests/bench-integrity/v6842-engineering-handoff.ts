@@ -14,7 +14,12 @@ proves({claim:'v6842.engineering_handoff',id:'v6842.handoff.baseline_authority_r
  assert.equal(binding.baseline_qualified_source_sha,'c856114b522517e9fb75e5ab96e066ea7be484b5');assert.equal(binding.baseline_qualified_tree_sha,'9a6908905f7991457a183034a4670bee8b6cc7e5');assert.equal(binding.baseline_grid_result.executed,248);assert.equal(binding.baseline_grid_result.passed,248);
  assert.equal(createHash('sha256').update(readFileSync(binding.baseline_qualification_report_path)).digest('hex'),binding.baseline_qualification_report_sha256);
  const preserved=JSON.parse(readFileSync('docs/build-contract/v6.8.4.2/PRESERVED_AUTHORITY_HASHES.json','utf8'));
- for(const [path,sha]of Object.entries(preserved))assert.equal(createHash('sha256').update(readFileSync(path)).digest('hex'),sha,'preserve frozen contract and authority '+path);
+ for(const [path,sha]of Object.entries(preserved)){
+  const r1Path='docs/build-contract/v6.8.4.2/r1/HYDRATION_SOURCE_BINDING.json';
+  if(path==='src/utils/durableBudget.ts'&&existsSync(r1Path)){
+   const binding=JSON.parse(readFileSync(r1Path,'utf8'));assert.equal(binding.parent,'2f0bd88db559c416f338e82704b077284c0820a6');assert.equal(binding.previousSha256,sha);assert.equal(binding.authorizedFile,path);assert.equal(createHash('sha256').update(readFileSync(binding.contract)).digest('hex'),binding.contractSha256);assert.equal(createHash('sha256').update(readFileSync(path)).digest('hex'),binding.correctedSha256,'R1 exact hydration correction');
+  }else assert.equal(createHash('sha256').update(readFileSync(path)).digest('hex'),sha,'preserve frozen contract and authority '+path);
+ }
  const text=readFileSync('docs/build-contract/V6_8_4_2_QUALIFICATION_CLAIM_DELTA.md','utf8'),claims=parseBuildPlanClaims(text);assert.equal(claims.release,APP_VERSION);assert.equal(claims.claims.length,11);assert.ok(claims.claims.every(c=>c.required));assert.deepEqual(verifyParserCompleteness(text,claims),[]);
  const declared=new Set(Object.values(SUITE_INTENT).flat());for(const c of claims.claims)assert.ok(declared.has(c.id),'permanent suite declares '+c.id);
  const manifest=releaseManifest(APP_VERSION)!;assert.ok(manifest);assert.equal(manifest.releaseBlocking.length,17);assert.deepEqual([...manifest.releaseBlocking].sort(),PERMANENT_SUITES.map(s=>s.id).sort());for(const path of manifest.newRegressions)assert.ok(existsSync(path),path);

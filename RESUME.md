@@ -1,3 +1,13 @@
+# v6.8.4.2 CORRECTIVE REISSUE R1 — engineering candidate · 2026-10-16
+
+SOURCE READY FOR QUALIFICATION AFTER OWNER SMOKE / OWNER ACCEPTANCE PENDING / INDEPENDENT QUALIFICATION PENDING / NOT OFFICIALLY RELEASED.
+
+Corrective branch: `fix/v6.8.4.2-r1-owner-smoke`, descended from delivery `2f0bd88db559c416f338e82704b077284c0820a6`. Implementation checkpoint `58d459b` preserves all earlier checkpoints. Application version remains 6.8.4.2. Stable `v6.8.3.2` and its qualified c856114 baseline are untouched. No complete grid, paid provider call, issue closure, historical receipt migration or release tag.
+
+Owner PASS from the initial 6.8.4.2 smoke is preserved: Hub artifact actions (#7 owner-closed), Ledger filters/financial distinctions/model breakdown/explorer, composer drafts and TAI transitions. The owner reports 1,255 persisted Ledger rows; there is no missing-4,000-row defect. R1 corrects rail/transcript usability, lower-profile composer, measured unchanged-wallet hydration, creative receipt metadata and whole-row selection. Owner Mac performance remains pending.
+
+See `docs/build-contract/v6.8.4.2/r1/HANDOFF.md` and R1 receipts. Original qualification and engineering outcomes below remain historical, unchanged; they do not qualify R1. Owner smoke is next, followed only by separately authorized Luna independent qualification.
+
 # v6.8.4.2 — engineering candidate · 2026-10-16
 
 SOURCE READY FOR QUALIFICATION AFTER OWNER SMOKE / OWNER ACCEPTANCE PENDING / INDEPENDENT QUALIFICATION PENDING / NOT OFFICIALLY RELEASED.

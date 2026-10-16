@@ -1,0 +1,17 @@
+{
+  "baselineWholeSource": {
+    "errors": 346,
+    "warnings": 194,
+    "exitCode": 1
+  },
+  "finalTouched": {
+    "files": 25,
+    "errors": 94,
+    "warnings": 57,
+    "exitCode": 1
+  },
+  "newDiagnostics": [],
+  "normalization": "Only diagnostic source line numbers are normalized in first-line messages. Rule, severity, AST node, wording and multiplicity are preserved. Raw baseline/final lint results remain unchanged.",
+  "disposition": "BASELINE LINT DEBT REMAINS / NO NEW DIAGNOSTICS",
+  "scopeLimitation": "94 pre-existing errors and 57 warnings remain in touched source files (primarily inherited hooks/lifecycle/compiler debt). Whole-repository lint is not claimed PASS; broad behavior refactors are outside this surgical correction. No suppression or lint config changes."
+}

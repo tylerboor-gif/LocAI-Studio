@@ -1,0 +1,25 @@
+{
+  "version": "6.8.4.2",
+  "uniqueTargetedFilesPassed": 15,
+  "versionExit": 0,
+  "typecheckExit": 0,
+  "productionBuildExit": 0,
+  "lint": "FAIL \u2014 inherited debt; no new diagnostics",
+  "fullQualification": "NOT RUN BY SOL",
+  "evidenceRoot": "/workspace/artifacts/LocAI-v6.8.4.2-R1-engineering",
+  "hashes": {
+    "version.log": "a52d4d2134bbbb16914362e9929bdec119ba16f5b1ebae6e43c8edca94bb617a",
+    "typecheck-final.log": "3c32f613514b2e0511e109e444e1d3910bc9fbfe7b7c43e95c9d7615b8cea94f",
+    "build-frozen-source.log": "4e3b03957909e10b92f1b224b9092e1460afc4012b2e13a14c506a6381326d93",
+    "lint-baseline.json": "a92f4051133ec566d7d084e6e233e4d67455f57d85a846445ebe0e5791ad359d",
+    "lint-touched-final.json": "6c8a9657aac29a848ebdf080d3b5ad58433f4d17e7327b6e7d5d514956aa33cd",
+    "LINT_FINAL_DISPOSITION.json": "492644400602509c6de766cc649ee31d8fbd023ed3cbdcb1015fa2ca054d8e5f",
+    "performance/before-console.log": "ee218a872507033e529670e1aa2debbbbc7563b5e33acdc129bdd639ff0c108d",
+    "performance/after-console.log": "5f419ea892f2450c4b597c2b824cd3cfb1d341b65fa0fc0de9f782bce1c7a17a",
+    "browser-before/receipt.json": "4e18565f727a3402fb604d11d0a655db0db26cdb075ff67c3f7654f0cceba100",
+    "browser-after/receipt.json": "ceb2ff3216f83ff23aef99b673198e8ecfbee6a4741c6fba45f4fb752b389417",
+    "COMPOSER_GEOMETRY.json": "42db39fbcb75013c9ff8ba231b7ff29ff6976102e26b5b9c8c928b1ca09c0d1e"
+  },
+  "ownerAcceptance": "PENDING",
+  "stable": "UNCHANGED"
+}

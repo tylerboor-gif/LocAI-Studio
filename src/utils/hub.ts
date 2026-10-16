@@ -1528,7 +1528,7 @@ export function ensureJobsLoaded(): Promise<void> {
   if (loaded) return Promise.resolve();
   if (loading) return loading;
   loading = (async () => {
-    beginHubStartupMetrics();const readDone=hubStartupSample('jobReadDecode');
+    const metricsEpoch=beginHubStartupMetrics();const readDone=hubStartupSample('jobReadDecode');
     try {
       const raw = await idbGet(KEY);
       if (typeof raw === 'string' && raw) jobs = (JSON.parse(raw) as HubJob[]).map(j => ({
@@ -1565,7 +1565,7 @@ export function ensureJobsLoaded(): Promise<void> {
     /* Hydration above precedes `loaded`, so it never projected. Previously the first unrelated wallet change anywhere
        did this implicitly; now it is explicit and happens exactly once. */
     const projectionDone=hubStartupSample('economicProjection');projectJobEconomics(() => true);projectionDone();
-    const flushDone=hubStartupSample('ledgerFlush');void flushLedgerProjections().finally(()=>{flushDone();finishHubStartupMetrics();});
+    const flushDone=hubStartupSample('ledgerFlush');void flushLedgerProjections().finally(()=>{flushDone();finishHubStartupMetrics(metricsEpoch);});
   })();
   return loading;
 }

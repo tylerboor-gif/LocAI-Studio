@@ -9,7 +9,7 @@ import { newTaiSession, reduceTaiSession } from '../../src/utils/tai/sessionProt
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
 let network=0;globalThis.fetch=(async(input:RequestInfo|URL)=>{network++;assert.ok(String(input).startsWith('/launcher/'),'no provider endpoint');return Response.json({state:'stopped',configured:{pythonExists:true,modelExists:true}});}) as typeof fetch;
 const settle=async()=>{await act(async()=>{await new Promise(r=>setTimeout(r,80));});};
-await provesAsync({claim:['v6842.tai_controls','v6842.transcript_actions','v684.e01','v684.e02','v684.e03','v684.e04','v684.e05'],id:'v684.stage.real_host_contextual_portal_history_mode_containment',evidence:['production-mount','production-callsite'],sourceRef:'TestLab actual host → same TaiCompanion → existing Studio rail portal / local history callback'},async()=>{
+await provesAsync({claim:['v6842.r1.rail_transcripts','v6842.tai_controls','v6842.transcript_actions','v684.e01','v684.e02','v684.e03','v684.e04','v684.e05'],id:'v684.stage.real_host_contextual_portal_history_mode_containment',evidence:['production-mount','production-callsite'],sourceRef:'TestLab actual host → same TaiCompanion → existing Studio rail portal / local history callback'},async()=>{
   await idbPutStrict('test-lab:experiments:v1',JSON.stringify([{id:'tai-companion',status:'experiment',note:'',updatedAt:0}]));
   const at=Date.now(),session=reduceTaiSession(newTaiSession({sessionId:'owner-review-history',mode:'text',at}),{type:'user.typed',epoch:0,at,turnId:'typed-owner',text:'An actual retained user turn.'});
   await saveTaiTranscript(session);

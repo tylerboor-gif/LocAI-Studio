@@ -1,3 +1,7 @@
+# v6.8.4.2 CORRECTIVE REISSUE R1 — qualification pending
+
+Owner accepted specific initial-build behavior; R1 corrections require new owner smoke. Builder ran only directly affected regressions and necessary type/build/lint/browser checks. No complete release grid has run for R1. See ../../build-contract/v6.8.4.2/r1/HANDOFF.md. Prior qualified-parent receipts and all engineering failures/passes remain preserved; none are retroactively promoted.
+
 # v6.8.4.2 qualification state
 
 ENGINEERING CANDIDATE / OWNER ACCEPTANCE PENDING / INDEPENDENT QUALIFICATION PENDING / NOT OFFICIALLY RELEASED.

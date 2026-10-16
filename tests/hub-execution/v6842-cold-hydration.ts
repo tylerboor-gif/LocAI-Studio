@@ -1,3 +1,4 @@
+import {beginHubStartupMetrics,hubStartupSample,finishHubStartupMetrics,getHubStartupMetrics} from '../../src/utils/hubStartupMetrics';
 import '../support/setup';
 import {strict as assert} from 'node:assert';
 import {idbAtomicUpdate} from '../../src/utils/idb';
@@ -16,5 +17,8 @@ await provesAsync({claim:'v6842.hub_hydration',id:'v6842.hub.cold_wallet_readine
  for(let n=0;n<4;n++)await hydrateBudgets([{id:'tai-live:unrelated-'+n,ceilingUsd:0}]);
  assert.equal(emits,beforeEmits,'no-op and foreign wallet notifications do not re-emit Hub');assert.equal(getJobs(),before,'job array identity remains stable');assert.equal(getJobs().length,35);
  console.log('cold-hydration measurement',JSON.stringify({jobs:35,elapsedMs:elapsed,noOpNotifications:10,foreignNotifications:4}));off();
+});
+await provesAsync({claim:'v6842.r1.wallet_hydration',id:'r1.startup_metrics.stale_async_samples_do_not_cross_epochs',evidence:'production-behavior',sourceRef:'Bounded startup instrumentation generation guard'},async()=>{
+ const old=beginHubStartupMetrics(),stale=hubStartupSample('walletHydration');beginHubStartupMetrics();stale();finishHubStartupMetrics(old);const current=hubStartupSample('readyPublication');current();const metrics=getHubStartupMetrics();assert.equal(metrics.walletHydration,undefined);assert.equal(metrics.readyPublication?.count,1);
 });
 finishEvidenceSuite('v6.8.4.2 cold hydration readiness and projection no-op · provider-free');

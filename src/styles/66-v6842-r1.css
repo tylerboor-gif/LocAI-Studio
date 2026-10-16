@@ -18,3 +18,4 @@
 .tai-panel[data-taui] .taui-universal .tl-composer textarea{min-height:36px;padding:5px 3px;line-height:1.45}.tai-panel[data-taui] .tai-composer-mode{margin:2px 0;font-size:10px;line-height:1.3;opacity:.8}.tai-panel[data-taui] .taui-composer-bar{padding-top:4px}.tai-panel[data-taui] .taui-universal .tai-composer-preview{max-height:70px;padding-block:4px}
 @media(max-width:1000px){.tai-panel[data-taui] .taui-conversation{width:100%;margin-top:14px}}
 .financial-observatory tr[data-ledger-record]{cursor:pointer}.financial-observatory tr[data-ledger-record]:hover{background:color-mix(in srgb,var(--accent) 6%,transparent)}.financial-observatory tr[data-ledger-record]:focus-visible,.financial-observatory .fo-record-detail:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+[data-tai-contextual-settings] .taui-voices:empty{display:none}

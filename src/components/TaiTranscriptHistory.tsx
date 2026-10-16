@@ -12,7 +12,7 @@ export function TaiTranscriptHistory({session,saveStatus,flush}:{session:TaiSess
   useEffect(()=>{let live=true;void taiHistoryIndex().then(i=>{if(live)setIndex(i);}).catch(e=>{if(live)setError(String(e));});return()=>{live=false;};},[v]);
   const act=async(f:()=>Promise<unknown>)=>{try{await f();setError('');}catch(e){setError(String(e));}};
   const selected=async(id:string)=>{const saved=await loadTaiTranscript(id);if(!saved)throw new Error('Transcript no longer retained');return saved;};
-  const exportRecord=async(format:'md'|'json',saved:TaiTranscriptRecord|null=record)=>{if(!saved)await flush();downloadTaiTranscript(saved??taiTranscriptRecord(session),format);};
+  const exportRecord=async(format:'md'|'json',saved:TaiTranscriptRecord|null=record)=>{if(!saved)await flush().catch(()=>undefined);downloadTaiTranscript(saved??taiTranscriptRecord(session),format);};
   const target=record?.session??session,reviewed=record?reviewTaiTranscript(record):session;
   const exportChoice=<label className="tai-export-choice">Export {record?'selected':'current'} conversation<select className="locai-select" aria-label="Export TAI conversation" value="" disabled={!target.turns.length} onChange={e=>{const f=e.target.value;if(f==='md'||f==='json')void act(()=>exportRecord(f));}}><option value="">Choose Markdown / JSON…</option><option value="md">Markdown</option><option value="json">JSON diagnostics</option></select></label>;
   return <section className="tai-history" aria-label="Locally retained TAI transcripts" data-tai-history>

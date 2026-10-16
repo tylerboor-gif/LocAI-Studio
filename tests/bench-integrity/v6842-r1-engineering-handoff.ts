@@ -1,0 +1,19 @@
+import '../support/setup';
+import {strict as assert} from 'node:assert';
+import {readFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import {parseBuildPlanClaims,verifyParserCompleteness} from '../../src/utils/bench/planClaims';
+import {releaseManifest,PERMANENT_SUITES} from '../../src/utils/bench/suites';
+import {SUITE_INTENT} from '../../src/utils/bench/planIntent';
+import {APP_VERSION} from '../../src/types';
+import {proves,finishEvidenceSuite} from '../support/evidence';
+proves({claim:'v6842.r1.engineering_handoff',id:'r1.handoff.additive_claims_authorized_hydration_and_owner_truth',evidence:'artifact',mechanism:'artifact',sourceRef:'Frozen owner R1 contract → exact hydration source binding / permanent registration / current candidate record'},()=>{
+ assert.equal(APP_VERSION,'6.8.4.2');const binding=JSON.parse(readFileSync('docs/build-contract/v6.8.4.2/r1/HYDRATION_SOURCE_BINDING.json','utf8'));assert.equal(binding.authorizedFile,'src/utils/durableBudget.ts');assert.equal(binding.parent,'2f0bd88db559c416f338e82704b077284c0820a6');assert.equal(createHash('sha256').update(readFileSync(binding.authorizedFile)).digest('hex'),binding.correctedSha256);assert.equal(createHash('sha256').update(readFileSync(binding.contract)).digest('hex'),binding.contractSha256);
+ const owner=readFileSync(binding.contract,'utf8');assert.match(owner,/read-only fast path/);assert.match(owner,/Do not run the complete 17-suite release grid/);
+ const frozen=JSON.parse(readFileSync('docs/build-contract/v6.8.4.2/PRESERVED_AUTHORITY_HASHES.json','utf8'));for(const [path,sha]of Object.entries(frozen))if(path!==binding.authorizedFile)assert.equal(createHash('sha256').update(readFileSync(path)).digest('hex'),sha,path);
+ const original=parseBuildPlanClaims(readFileSync('docs/build-contract/V6_8_4_2_QUALIFICATION_CLAIM_DELTA.md','utf8'));assert.equal(original.claims.length,11);
+ const text=readFileSync('docs/build-contract/V6_8_4_2_R1_QUALIFICATION_CLAIM_DELTA.md','utf8'),r1=parseBuildPlanClaims(text);assert.equal(r1.release,APP_VERSION);assert.equal(r1.claims.length,5);assert.ok(r1.claims.every(c=>c.required));assert.deepEqual(verifyParserCompleteness(text,r1),[]);for(const c of r1.claims)assert.ok(Object.values(SUITE_INTENT).flat().includes(c.id));
+ assert.deepEqual([...releaseManifest(APP_VERSION)!.releaseBlocking].sort(),PERMANENT_SUITES.map(s=>s.id).sort());
+ for(const path of ['BUILD_STATE.md','RESUME.md']){const current=readFileSync(path,'utf8').split('\n# ')[0];assert.match(current,/CORRECTIVE REISSUE R1/);assert.match(current,/OWNER ACCEPTANCE PENDING/);assert.match(current,/INDEPENDENT QUALIFICATION PENDING/);assert.match(current,/NOT OFFICIALLY RELEASED/);}
+});
+finishEvidenceSuite('R1 engineering authority only; no qualification promotion');
