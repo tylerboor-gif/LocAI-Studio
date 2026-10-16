@@ -3,7 +3,7 @@ import {createHash} from 'node:crypto';
 export const REPOSITORY = 'tylerboor-gif/LocAI-Studio';
 export const API_ROOT = `https://api.github.com/repos/${REPOSITORY}`;
 export class GitHubFault extends Error {
- constructor(code, status=503, retryAt=null) { super({offline:'GitHub is unavailable. Your draft is unsent.',auth:'GitHub credential expired or was revoked.',private:'Repository unavailable: private access or permission could not be confirmed.',forbidden:'GitHub permission refused.',rate_limit:'GitHub rate limit reached. Retry after the displayed time.',conflict:'Remote issue changed. Reload and review both versions.',invalid:'Invalid GitHub data or request.',not_connected:'Connect GitHub using the owner Keychain dialog.',unsupported:'Native Keychain requires the owner Mac.',uncertain:'Remote outcome is uncertain. Reconcile before retrying.'}[code]??'GitHub operation refused.');this.code=code;this.status=status;this.retryAt=retryAt; }
+ constructor(code, status=503, retryAt=null) { super({publisher_blocked:'Live publisher is BLOCKED: an OS boundary for untrusted verification and immutable authorization is required. Fixture qualification only.',offline:'GitHub is unavailable. Your draft is unsent.',auth:'GitHub credential expired or was revoked.',private:'Repository unavailable: private access or permission could not be confirmed.',forbidden:'GitHub permission refused.',rate_limit:'GitHub rate limit reached. Retry after the displayed time.',conflict:'Remote issue changed. Reload and review both versions.',invalid:'Invalid GitHub data or request.',not_connected:'Connect GitHub using the owner Keychain dialog.',unsupported:'Native Keychain requires the owner Mac.',uncertain:'Remote outcome is uncertain. Reconcile before retrying.'}[code]??'GitHub operation refused.');this.code=code;this.status=status;this.retryAt=retryAt; }
 }
 const text=(v,max=65536)=>typeof v==='string'&&v.length<=max?v:'';
 export function issueNumber(v) { const n=Number(v);if(!Number.isSafeInteger(n)||n<1)throw new GitHubFault('invalid',400);return n; }
@@ -22,7 +22,9 @@ export function createGitHubService({credentialStore,fetchImpl=fetch,now=Date.no
  const cache=new Map(),versions=new Map();let scope='',retryAt=0;
  async function request(method,path,{body,fresh=false}={}) {
   if(!['GET','POST','PATCH'].includes(method))throw new GitHubFault('invalid',400);
-  if(!/^\/(?:issues(?:\/\d+(?:\/comments)?)?|issues\/comments\/\d+|labels|milestones|pulls(?:\/\d+)?)?(?:\?[a-zA-Z0-9_=&,-]+)?$/.test(path))throw new GitHubFault('invalid',400);
+  const issuePath=/^\/(?:issues(?:\/\d+(?:\/comments)?)?|issues\/comments\/\d+|labels|milestones|pulls(?:\/\d+)?)?(?:\?[a-zA-Z0-9_=&,-]+)?$/.test(path);
+  const gitPath=/^\/git\/(?:blobs|trees|commits(?:\/[a-f0-9]{40})?|refs|refs\/heads\/locai\/issue-\d+-job-[A-Za-z0-9._-]+|ref\/heads\/[A-Za-z0-9][A-Za-z0-9._/-]{0,159})$/.test(path)&&!path.includes('..');
+  if(!issuePath&&!gitPath)throw new GitHubFault('invalid',400);
   if(now()<retryAt)throw new GitHubFault('rate_limit',429,retryAt);
   const token=await credentialStore.read();if(typeof token!=='string'||!token)throw new GitHubFault('not_connected',401);
   const key=createHash('sha256').update(token).digest('hex');if(scope!==key){cache.clear();versions.clear();scope=key;}

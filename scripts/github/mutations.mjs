@@ -6,7 +6,7 @@ export {issueVersion} from './service.mjs';
 const content=i=>JSON.stringify({title:i.title,body:i.body,state:i.state,stateReason:i.stateReason,labels:i.labels.map(l=>l.name).sort(),milestone:i.milestone?.number??null});
 const hash=v=>createHash('sha256').update(JSON.stringify(v)).digest('hex');
 const string=(v,max,required=false)=>{if(typeof v!=='string'||v.length>max||(required&&!v.trim()))throw new GitHubFault('invalid',400);return v;};
-export function createGitHubMutations({service,journal=memoryJournal(),now=Date.now}={}) {
+export function createGitHubMutations({service,journal=memoryJournal(),now=Date.now,ownerPresence=async()=>{throw new GitHubFault('forbidden',403);}}={}) {
  const previews=new Map(),locks=new Map();
  async function serial(key,fn){const before=locks.get(key)??Promise.resolve();let release;const after=new Promise(r=>release=r);locks.set(key,after);await before;try{return await fn();}finally{release();if(locks.get(key)===after)locks.delete(key);}}
  async function normalize(op){
@@ -29,6 +29,9 @@ export function createGitHubMutations({service,journal=memoryJournal(),now=Date.
  async function execute(preview){return serial(preview.op.number??'create',async()=>{
   const existing=journal.get(preview.id);if(existing){if(existing.hash!==preview.hash)throw new GitHubFault('conflict',409);if(existing.state==='done')return existing.result;if(existing.state!=='refused')return reconcile(existing);}
   const {op}=preview;let before;if(op.kind!=='create'){before=await service.detail(op.number,{fresh:true});if(issueVersion(before)!==preview.version)throw new GitHubFault('conflict',409);}
+  await ownerPresence({repository:service.repository,operation:op,operationId:preview.id,version:preview.version});
+  // Native confirmation may take time: compare again after owner presence.
+  if(op.kind!=='create'){before=await service.detail(op.number,{fresh:true});if(issueVersion(before)!==preview.version)throw new GitHubFault('conflict',409);}
   let record={id:preview.id,hash:preview.hash,op,version:preview.version,state:'pending',at:now()};journal.set(record.id,record);
   const marker=`<!-- locai:issue-action:${preview.id} -->`;let result;
   try{

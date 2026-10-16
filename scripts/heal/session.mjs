@@ -238,8 +238,15 @@ export async function runCheck(ws, script, { signal } = {}) {
 export async function verify(ws, { first = [], signal } = {}) {
   const profile = readJson(ws.profile);
   if (!profile) return { passed: false, blocked: true, results: [], reason: 'No verification profile has been approved for this job.' };
+  const before = sha256(JSON.stringify(manifestFingerprintEntries(buildManifest(ws.repo).files)));
   const r = await runProfile(ws.repo, profile, { first, signal });
-  writeJson(join(ws.run, `verify-${Date.now()}.json`), { ...r, results: r.results.map(x => ({ ...x, output: (x.output ?? '').slice(-20_000) })) });
+  const after = sha256(JSON.stringify(manifestFingerprintEntries(buildManifest(ws.repo).files)));
+  const base = sha256(JSON.stringify(manifestFingerprintEntries(readJson(ws.manifest).files)));
+  const receiptId = `verify-${Date.now()}.json`;
+  r.publisherCandidateFingerprint = before === after ? after : null;
+  r.publisherBaseFingerprint = base;
+  r.publisherReceiptId = receiptId;
+  writeJson(join(ws.run, receiptId), { ...r, results: r.results.map(x => ({ ...x, output: (x.output ?? '').slice(-20_000) })) });
   return r;
 }
 

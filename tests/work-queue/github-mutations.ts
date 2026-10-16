@@ -1,6 +1,7 @@
 import '../support/setup';
 import {strict as assert} from 'node:assert';
 import {githubFixture} from '../support/githubFixture';
+import {createGitHubMutations} from '../../scripts/github/mutations.mjs';
 import {GitHubFault,issueVersion} from '../../scripts/github/service.mjs';
 import {provesAsync,finishEvidenceSuite} from '../support/evidence';
 await provesAsync({claim:undefined as never,id:'v6843.github.owner_preview_conflict_and_retry',evidence:['production-callsite','production-behavior'],sourceRef:'launcher service → real preview/approval mutation boundary against fake private GitHub'},async()=>{
@@ -19,5 +20,9 @@ await provesAsync({claim:undefined as never,id:'v6843.github.owner_preview_confl
 await provesAsync({claim:undefined as never,id:'v6843.github.ambiguous_write_reconciles_without_duplicate',evidence:'production-behavior',sourceRef:'durable operation identity and remote marker reconciliation'},async()=>{
  const f=githubFixture();const p=await f.mutations.handle({action:'preview',operationId:'stable-create-identity',operation:{kind:'create',title:'TEST pending',body:'Unsent until approved'}});f.loseNextWrite();await assert.rejects(()=>f.mutations.handle({action:'approve',previewId:p.previewId,ownerApproved:true}),GitHubFault);assert.equal(f.writes.length,1);const recovered=await f.mutations.handle({action:'approve',previewId:p.previewId,ownerApproved:true});assert.ok(recovered.number);assert.equal(f.writes.length,1);
  const before=f.writes.length;f.setOffline(true);await assert.rejects(()=>f.mutations.handle({action:'preview',operationId:'offline-edit-identity',expectedVersion:'missing',operation:{kind:'edit',number:recovered.number,title:'offline'}}));assert.equal(f.writes.length,before);
+});
+await provesAsync({claim:undefined as never,id:'v6843.github.native_owner_presence_fail_closed',evidence:'production-behavior',sourceRef:'loopback capability cannot grant native owner consent; native dialog cancellation and changed remote refuse writes'},async()=>{
+ const f=githubFixture();f.seed(27);const denied=createGitHubMutations({service:f.service});const p=await denied.handle({action:'preview',operationId:'native-denied-operation',operation:{kind:'create',title:'TEST denied',body:'fixture'}});await assert.rejects(()=>denied.handle({action:'approve',previewId:p.previewId,ownerApproved:true}));assert.equal(f.writes.length,0);
+ const changed=createGitHubMutations({service:f.service,ownerPresence:async()=>{f.issues.get(27)!.title='owner changed during native confirmation';}});const version=issueVersion(await f.service.detail(27,{fresh:true}));const e=await changed.handle({action:'preview',operationId:'native-conflict-operation',expectedVersion:version,operation:{kind:'edit',number:27,title:'stale'}});await assert.rejects(()=>changed.handle({action:'approve',previewId:e.previewId,ownerApproved:true}));assert.equal(f.writes.length,0);
 });
 finishEvidenceSuite('v6.8.4.3 owner issue writes, conflict, explicit closure and idempotent retry');

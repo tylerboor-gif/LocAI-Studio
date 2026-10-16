@@ -1,3 +1,4 @@
+import {createPublisher} from './github/publisher.mjs';
 import {createGitHubMutations} from './github/mutations.mjs';
 import {fileJournal} from './github/journal.mjs';
 import {createGitHubService} from './github/service.mjs';
@@ -620,6 +621,7 @@ function readJsonBody(req) {
   });
 }
 
+let githubPublisher = null;
 async function healRoute(url, req, res, json) {
   const sub = url.pathname.slice('/heal/'.length);
   const body = req.method === 'POST' ? await readJsonBody(req) : {};
@@ -662,7 +664,14 @@ async function healRoute(url, req, res, json) {
   if (sub === 'profile') return json(200, heal.approveProfile(ws, { required: body.required, advisory: body.advisory, networkPolicy: body.networkPolicy }));
   if (sub === 'prepare') return json(200, await heal.prepare(ws, { signal: abortable() }));
   if (sub === 'tool') return json(200, await heal.tool(ws, String(body.name || ''), body.args ?? {}, { canWrite: body.canWrite === true, taskId: body.taskId, signal: abortable() }));
-  if (sub === 'verify') return json(200, await heal.verify(ws, { first: Array.isArray(body.first) ? body.first.map(String) : [], signal: abortable() }));
+  if (sub === 'verify') {
+    const result = await heal.verify(ws, { first: Array.isArray(body.first) ? body.first.map(String) : [], signal: abortable() });
+    if (result.passed && result.publisherReceiptId && githubPublisher) {
+      try { result.publication = await githubPublisher.afterVerification(jobId,result.publisherReceiptId); }
+      catch (e) { result.publication = { status:'BLOCKED', code:e?.code ?? 'offline', message:'Checkpoint blocked. Inspect publisher status; no baseline or owner checkout was changed.' }; }
+    }
+    return json(200,result);
+  }
   if (sub === 'export') return json(200, heal.exportZip(ws, { version: body.version ? String(body.version) : undefined, repoName: body.repoName ? String(body.repoName) : undefined }));
   /* ── v6.6.6.1 §11 — THE CANDIDATE PACKAGE ──────────────────────────────────
      Orchestration over the EXISTING primitives, not a second packager: the ZIP
@@ -916,8 +925,9 @@ let localServices = null;
 function startLauncher() {
   const githubCredentials=createKeychainStore();
   const githubService=createGitHubService({credentialStore:githubCredentials});
-  const githubMutations=createGitHubMutations({service:githubService,journal:fileJournal(join(SELF_ROOT,'.locai','github','issue-actions.json'))});
-  const githubRoutes=createGitHubRoutes({service:githubService,credentialStore:githubCredentials,mutations:githubMutations});
+  const githubMutations=createGitHubMutations({service:githubService,ownerPresence:review=>githubCredentials.approve(review),journal:fileJournal(join(SELF_ROOT,'.locai','github','issue-actions.json'))});
+  githubPublisher=createPublisher({service:githubService,journal:fileJournal(join(SELF_ROOT,'.locai','github','publisher.json')),scratchRoot:join(SELF_ROOT,'.locai','github','scratch'),resolveJob(jobId){const ws=heal.codeWorkspace(CODE_WS_DIR,jobId);if(!ws||!existsSync(ws.source))return null;const source=JSON.parse(readFileSync(ws.source,'utf8'));const root=source.rootId?rootById(source.rootId):null;return root?{...ws,root:root.path}:null;}});
+  const githubRoutes=createGitHubRoutes({service:githubService,credentialStore:githubCredentials,mutations:githubMutations,publisher:githubPublisher});
   localServices = createLocalServices({ selfRoot: SELF_ROOT, envValue, log: (m) => console.log(dim(m)) });
   const server = createServer(async (req, res) => {
     res.setHeader('Content-Type', 'application/json');

@@ -1,3 +1,4 @@
+import {IssueJobPublishing} from './IssueJobPublishing';
 // ── HubCodeJobUI.tsx (v6.6.3) — contained code job surfaces ──────────────────
 // · RoundtableSourcePicker — choose a Roundtable session and exact files (e.g. BUILD_PLAN.md) as job sources
 // · CodeWorkspacePanel     — source, staging, offline dependencies, verification profile, target version
@@ -228,6 +229,7 @@ export function CodeWorkspacePanel({ job, readOnly }: { job: HubJob; readOnly: b
       )}
       {busy && <div className="hub-fine">Working ({busy})…</div>}
       {message && <div className="hub-fine" role="status">{message}</div>}
+      <IssueJobPublishing job={job}/>
     </div>
   );
 }
@@ -289,6 +291,7 @@ export function CodeChangeCard({ job, engine, running }: { job: HubJob; engine: 
           <button className="btn btn-ghost btn-sm" onClick={() => setShowChecks(true)}>Verification</button>
         </div>
       </div>
+      <IssueJobPublishing job={job}/>
       {diff && (
         <HubSheet title={`Diff · ${rec.title} r${rec.revision}`} subtitle="Against the frozen base snapshot" onClose={() => setDiff(null)} wide>
           {diff.length ? diff.map(c => (

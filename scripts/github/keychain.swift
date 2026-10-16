@@ -14,6 +14,16 @@ if CommandLine.arguments.last == "connect" {
  let data=Data(field.stringValue.utf8);field.stringValue=""
  let update=SecItemUpdate(query as CFDictionary,[kSecValueData as String:data] as CFDictionary)
  if update == errSecItemNotFound {var add=query;add[kSecValueData as String]=data;add[kSecAttrAccessible as String]=kSecAttrAccessibleWhenUnlockedThisDeviceOnly;guard SecItemAdd(add as CFDictionary,nil)==errSecSuccess else {exit(1)}} else if update != errSecSuccess {exit(1)}
+} else if CommandLine.arguments.last == "approve" {
+ // Native owner presence is separate from forgeable loopback Origin/capability.
+ let data=FileHandle.standardInput.readDataToEndOfFile()
+ guard data.count <= 200000, let text=String(data:data,encoding:.utf8) else {exit(1)}
+ NSApplication.shared.setActivationPolicy(.accessory)
+ let alert=NSAlert();alert.messageText="Approve this exact GitHub issue write?";alert.informativeText="Only approve if YOU initiated this action in LocAI. A contained worker cannot grant consent. Review the exact operation below. This does not authorize publishing, merges or paid calls.";alert.addButton(withTitle:"Approve exact write");alert.addButton(withTitle:"Deny")
+ let scroll=NSScrollView(frame:NSRect(x:0,y:0,width:560,height:300));scroll.hasVerticalScroller=true
+ let view=NSTextView(frame:scroll.bounds);view.isEditable=false;view.isRichText=false;view.string=text;scroll.documentView=view;alert.accessoryView=scroll
+ NSApplication.shared.activate(ignoringOtherApps:true)
+ guard alert.runModal() == .alertFirstButtonReturn else {exit(1)}
 } else if CommandLine.arguments.last == "read" {
  var read=query;read[kSecReturnData as String]=true;read[kSecMatchLimit as String]=kSecMatchLimitOne;var result:CFTypeRef?
  guard SecItemCopyMatching(read as CFDictionary,&result)==errSecSuccess,let data=result as? Data else {exit(1)}

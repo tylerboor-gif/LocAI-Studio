@@ -24,7 +24,7 @@ export function githubFixture(){
   if(method!=='GET'&&loseAfterWrite){loseAfterWrite=false;throw Error('network lost after write');}
   return new Response(JSON.stringify(data));
  };
- const store={read:async()=> 'fixture-only-token',connect:async()=>true};const service=createGitHubService({credentialStore:store,fetchImpl});const journal=memoryJournal();const mutations=createGitHubMutations({service,journal});const routes=createGitHubRoutes({service,credentialStore:store,mutations});
+ const store={read:async()=> 'fixture-only-token',connect:async()=>true};const service=createGitHubService({credentialStore:store,fetchImpl});const journal=memoryJournal();const mutations=createGitHubMutations({service,journal,ownerPresence:async()=>true});const routes=createGitHubRoutes({service,credentialStore:store,mutations});
  const transport:typeof fetch=async(input,init)=>{const url=new URL(String(input).replace('/launcher',''),'http://localhost');const req=Readable.from(init?.body?[Buffer.from(String(init.body))]:[]) as Readable&{headers:Record<string,string>;method:string};req.headers={...Object.fromEntries(new Headers(init?.headers).entries()),host:'127.0.0.1:8890',origin:'http://localhost:5173'};req.method=init?.method??'GET';let status=500,result:unknown;await routes.handle(url,req,(s:number,b:unknown)=>{status=s;result=b;});return new Response(JSON.stringify(result),{status});};
  return {service,mutations,transport,issues,comments,writes,seed,setOffline:(v:boolean)=>{offline=v;},loseNextWrite:()=>{loseAfterWrite=true;}};
 }
