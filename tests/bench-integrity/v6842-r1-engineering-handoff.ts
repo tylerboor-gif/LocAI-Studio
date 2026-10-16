@@ -2,6 +2,7 @@ import '../support/setup';
 import {strict as assert} from 'node:assert';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
+import {execFileSync} from 'node:child_process';
 import {parseBuildPlanClaims,verifyParserCompleteness} from '../../src/utils/bench/planClaims';
 import {releaseManifest,PERMANENT_SUITES} from '../../src/utils/bench/suites';
 import {SUITE_INTENT} from '../../src/utils/bench/planIntent';
@@ -14,6 +15,12 @@ proves({claim:'v6842.r1.engineering_handoff',id:'r1.handoff.additive_claims_auth
  const original=parseBuildPlanClaims(readFileSync('docs/build-contract/V6_8_4_2_QUALIFICATION_CLAIM_DELTA.md','utf8'));assert.equal(original.claims.length,11);
  const text=readFileSync('docs/build-contract/V6_8_4_2_R1_QUALIFICATION_CLAIM_DELTA.md','utf8'),r1=parseBuildPlanClaims(text);assert.equal(r1.release,APP_VERSION);assert.equal(r1.claims.length,5);assert.ok(r1.claims.every(c=>c.required));assert.deepEqual(verifyParserCompleteness(text,r1),[]);for(const c of r1.claims)assert.ok(Object.values(SUITE_INTENT).flat().includes(c.id));
  assert.deepEqual([...releaseManifest(APP_VERSION)!.releaseBlocking].sort(),PERMANENT_SUITES.map(s=>s.id).sort());
- for(const path of ['BUILD_STATE.md','RESUME.md']){const current=readFileSync(path,'utf8').split('\n# ')[0];assert.match(current,/CORRECTIVE REISSUE R1/);assert.match(current,/OWNER ACCEPTANCE PENDING/);assert.match(current,/INDEPENDENT QUALIFICATION PENDING/);assert.match(current,/NOT OFFICIALLY RELEASED/);}
+ for(const path of ['BUILD_STATE.md','RESUME.md']){
+  const text=readFileSync(path,'utf8');
+  const original=execFileSync('git',['show',`7efae6d7dd05f9db1b0d46768499a12fe7c7ba3d:${path}`],{encoding:'utf8'});
+  assert.ok(text.endsWith(original),'the complete R1 checkpoint remains verbatim historical evidence');
+  const r1=original.split('\n# ')[0];assert.match(r1,/CORRECTIVE REISSUE R1/);assert.match(r1,/OWNER ACCEPTANCE PENDING/);assert.match(r1,/INDEPENDENT QUALIFICATION PENDING/);assert.match(r1,/NOT OFFICIALLY RELEASED/);
+  const current=text.split('\n# ')[0];assert.match(current,/CORRECTIVE REISSUE R2/);assert.match(current,/ENGINEERING CANDIDATE/);assert.match(current,/OWNER REVIEW PENDING/);assert.match(current,/INDEPENDENT QUALIFICATION PENDING/);assert.match(current,/NOT OFFICIALLY RELEASED/);assert.match(current,/R1 QUALIFICATION FAILED permanently/);
+ }
 });
 finishEvidenceSuite('R1 engineering authority only; no qualification promotion');

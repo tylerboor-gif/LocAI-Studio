@@ -1,3 +1,15 @@
+# v6.8.4.2 CORRECTIVE REISSUE R2 — qualification corrective engineering · 2026-10-16
+
+v6.8.4.2 R2 / ENGINEERING CANDIDATE / OWNER REVIEW PENDING / INDEPENDENT QUALIFICATION PENDING / NOT OFFICIALLY RELEASED.
+
+Branch: `fix/v6.8.4.2-r2-qualification-corrections`, from exact R1 delivery `7efae6d7dd05f9db1b0d46768499a12fe7c7ba3d`. Version remains 6.8.4.2. Gate checkpoints: A `154b89908ae6703e696a619c48d1c9e6cf4b9b3b`; B `4711d57ee3058da762d03cec9c1f5673d26039a9`; C recorded in the R2 delivery receipt. No baseline integration or official release.
+
+R1 QUALIFICATION FAILED permanently: 17 suites / 257 executed / 254 passed / 3 failed / zero skipped, reused, unknown or unrun. All 254 passing receipts and three original failures remain at their actual source SHA, unchanged. R1 owner acceptance remains accepted, including rail/transcripts/composer, TAI transitions, Hub artifact stage and Ledger/Explorer behavior. Issue #54 is owner-accepted nonblocking; Hub cold-entry performance smoke is deferred (no Mac-performance PASS); native Apple deliberate-barge-in remains pending. Prior accepted mini-stutter follow-up remains open.
+
+R2 corrects only three failures. Evidence shows all four repair requests were admitted and durable; the late canonical Ledger projection, not a missing wallet request, caused the ambiguous four-operation assertion. The corrected test proves wallet truth before flushing, then verifies persisted Ledger correlation, totals and duplicate-free rehydration. Release-note tests recognize the existing exact R1 heading and history. Spend restores its existing collapsed optimization readout with explicit recent in-memory/partial-history scope, separate from the unchanged Financial Observatory. Production financial authority, prices, provider/session routes and historical receipts are unchanged.
+
+Final engineering verification and source/delivery identities are recorded in `docs/build-contract/v6.8.4.2/r2/HANDOFF.md` and delivery receipts. Raw before/after evidence: `/workspace/artifacts/LocAI-v6.8.4.2-R2-engineering/`. These are targeted engineering checks, not a full qualification. No complete grid or paid provider calls authorized for R2. Owner reviews this reissue before separately authorizing independent qualification. Historical checkpoint blocks below are preserved verbatim.
+
 # v6.8.4.2 CORRECTIVE REISSUE R1 — engineering candidate · 2026-10-16
 
 SOURCE READY FOR QUALIFICATION AFTER OWNER SMOKE / OWNER ACCEPTANCE PENDING / INDEPENDENT QUALIFICATION PENDING / NOT OFFICIALLY RELEASED.
