@@ -1,3 +1,7 @@
+import {GitHubIssueDetail} from './GitHubIssueDetail';
+import {connectGitHub} from '../utils/githubClient';
+import {refreshGitHubTickets,isLegacyTicketFixture,useTicketSyncError} from '../utils/tickets';
+import {patchTicketDraft} from '../utils/ticketDraft';
 // ── WorkQueue.tsx (v6.6.3 §12, §13, §34, §37, §40) — the canonical backlog ──
 // Work Queue OWNS the ticket. Routing creates references and a prepared draft
 // elsewhere; nothing here sends a prompt or runs a job. "Build workplan" opens
@@ -31,6 +35,8 @@ interface RouteTarget { destination: RouteDestination; destinationId?: string; i
 
 export function WorkQueue({ providers = [], connections = [] }: { catalogs?: Record<string, Array<{ id: string }>>; providers?: IntakeProvider[]; connections?: ProviderConnection[] }) {
   const [tickets, ready] = useTickets();
+  const syncError=useTicketSyncError();
+  const [intakeDraftId,setIntakeDraftId]=useState<string|undefined>();
   const [projects] = useSharedProjects();
   const [filter, setFilter] = useState<TicketFilter>('open');
   const [selected, setSelected] = useState<Record<string, boolean>>({});
@@ -144,7 +150,7 @@ export function WorkQueue({ providers = [], connections = [] }: { catalogs?: Rec
       <header className="wq-head">
         <div>
           <div className="hub-kicker">Work Queue</div>
-          <div className="hub-fine">Every ticket lives here first. Routing opens a prepared draft elsewhere; nothing is sent or run automatically.</div>
+          <div className="hub-fine">GitHub Issues is the source of truth. Routing opens an unsent draft; jobs never start automatically.</div>
         </div>
         <span style={{ flex: 1 }} />
         {roots.length > 0 && (
@@ -156,9 +162,11 @@ export function WorkQueue({ providers = [], connections = [] }: { catalogs?: Rec
             </select>
           </label>
         )}
-        <button className="btn btn-primary" onClick={() => setIntake(true)}>＋ New ticket</button>
+        {!isLegacyTicketFixture()&&<><button className="btn btn-ghost" onClick={()=>void connectGitHub().then(()=>refreshGitHubTickets()).catch(e=>setNotice(e instanceof Error?e.message:'Connection refused.'))}>Connect GitHub…</button><button className="btn btn-ghost" onClick={()=>void refreshGitHubTickets()}>Refresh issues</button><span className="hub-fine">{tickets.filter(t=>t.github).length} GitHub issues · {tickets.filter(t=>t.localKind==='unsent').length} unsent drafts</span></>}
+        <button className="btn btn-primary" onClick={() => {setIntakeDraftId(undefined);setIntake(true);}}>＋ New ticket</button>
       </header>
 
+      {syncError&&<div className="hub-attention" role="alert">{syncError} GitHub content may be stale. Drafts are not issues.</div>}
       <nav className="wq-filters" aria-label="Filters">
         {TICKET_FILTERS.map(([f, label]) => (
           <button key={f} type="button" className={`hub-cap ${filter === f ? 'on' : ''}`} aria-pressed={filter === f} onClick={() => setFilter(f)}>
@@ -174,8 +182,8 @@ export function WorkQueue({ providers = [], connections = [] }: { catalogs?: Rec
           {/* v6.6.6.6 Gate K1 — ONE contextual action bar, in this order. */}
           {/* v6.6.6.9 WS-E1 — a thinking-surface draft routes only after the owner confirms it. */}
           {tickets.some(t => selectedIds.includes(t.id) && t.awaitingOwnerReview) && (
-            <button className="btn btn-primary" data-wq-action="confirm-draft" onClick={() => { for (const id of selectedIds) confirmDraftTicket(id); setNotice('Draft confirmed — it can now be routed.'); }}
-              title="This ticket was drafted by a thinking surface at your request. Review/edit it, then confirm to allow routing or repair.">Confirm draft{selectedIds.length === 1 ? '' : 's'}</button>
+            <button className="btn btn-primary" data-wq-action="confirm-draft" onClick={() => {if(isLegacyTicketFixture()){for(const id of selectedIds)confirmDraftTicket(id);setNotice('Draft confirmed — it can now be routed.');}else {const draft=tickets.find(t=>selectedIds.includes(t.id)&&t.localKind==='unsent');if(!draft)return;patchTicketDraft({title:draft.title,description:draft.description,type:(['bug','feature','task','maintenance','integration'] as const).find(t=>t===draft.type)??'task',priority:draft.priority,reproduction:draft.reproduction,acceptance:draft.acceptance.join('\n'),tags:'',githubDraftId:draft.id,githubOperationId:undefined});setIntakeDraftId(draft.id);setIntake(true);}}}
+              title="This ticket was drafted by a thinking surface at your request. Review/edit it, then confirm to allow routing or repair.">{isLegacyTicketFixture()?`Confirm draft${selectedIds.length===1?'':'s'}`:'Review and publish unsent draft…'}</button>
           )}
           <button className="btn btn-primary" data-wq-action="repair" disabled={busy || !repoRootId || tickets.some(t => selectedIds.includes(t.id) && t.awaitingOwnerReview)} onClick={() => openRepairBundle(selectedIds)} title={repoRootId ? 'Review an editable Repair Bundle, then stage a contained copy in Hub. No provider call.' : 'Choose a repository first.'}>Repair with Hub</button>
           <label className="ticket-chip ticket-route" data-wq-action="discuss">
@@ -187,14 +195,16 @@ export function WorkQueue({ providers = [], connections = [] }: { catalogs?: Rec
               ))}
             </select>
           </label>
+          {isLegacyTicketFixture()?<>
           <button className="btn btn-ghost" data-wq-action="release" onClick={setRelease}>Set release…</button>
           <button className="btn btn-ghost" data-wq-action="resolve" onClick={() => setResolving(r => !r)} aria-expanded={resolving}>Resolve ticket{selectedIds.length === 1 ? '' : 's'}…</button>
           <button className="btn btn-ghost" data-wq-action="defer" onClick={() => { deferTickets(selectedIds); setNotice('Deferred.'); }}>Defer</button>
+          </>:<button className="btn btn-ghost" onClick={()=>{setOpenId(selectedIds[0]);setNotice('Review one remote issue at a time. No bulk overwrite or automatic closure.');}}>Review issue changes…</button>}
           <button className="btn btn-ghost hub-link" data-wq-action="clear" onClick={() => { setSelected({}); setResolving(false); }}>Clear selection</button>
           <label className="hub-fine wq-bulk-opt" title="Off by default so a second model forms an independent opinion">
             <input type="checkbox" checked={includeDiagnoses} onChange={e => setIncludeDiagnoses(e.target.checked)} /> include earlier diagnoses
           </label>
-          {resolving && (
+          {isLegacyTicketFixture()&&resolving && (
             <div className="wq-resolve" data-resolve-form role="group" aria-label="Resolve tickets with evidence">
               <label className="hub-field"><span>Fixed in version</span><input data-resolve-field="fixedInVersion" value={resolveEv.fixedInVersion} onChange={e => setResolveEv(v => ({ ...v, fixedInVersion: e.target.value }))} placeholder="e.g. 6.6.6.6" /></label>
               <label className="hub-field"><span>Regression / test ID</span><input data-resolve-field="regressionId" value={resolveEv.regressionId} onChange={e => setResolveEv(v => ({ ...v, regressionId: e.target.value }))} placeholder="Bench claim id" /></label>
@@ -237,7 +247,7 @@ export function WorkQueue({ providers = [], connections = [] }: { catalogs?: Rec
                 editTicket(ticket.id, { title: repairEdit.title.trim(), description: repairEdit.description.trim(), reproduction: repairEdit.reproduction.trim() || undefined, acceptance: repairEdit.acceptance.split(/\r?\n/).map(x => x.trim()).filter(Boolean) });
                 setRepairEdit(null);
               }}>Save ticket</button></div>
-            </div> : <button className="hub-linkbtn" type="button" onClick={() => setRepairEdit({ id: ticket.id, title: ticket.title, description: ticket.description, reproduction: ticket.reproduction ?? '', acceptance: ticket.acceptance.join('\n') })}>Navigate / Edit ticket</button>}
+            </div> : <button className="hub-linkbtn" type="button" disabled={!!ticket.github} title={ticket.github?'Edit the GitHub issue through its reviewed detail first':undefined} onClick={() => setRepairEdit({ id: ticket.id, title: ticket.title, description: ticket.description, reproduction: ticket.reproduction ?? '', acceptance: ticket.acceptance.join('\n') })}>Navigate / Edit ticket</button>}
             <button className="hub-linkbtn" type="button" onClick={() => setRepairIds(repairIds.filter(id => id !== ticket.id))}>Remove from bundle</button>
           </article>)}
           {related.length > 0 && <div><div className="hub-kicker">Related tickets — suggestions only</div>{related.map(ticket => <button key={ticket.id} className="hub-chip" type="button" onClick={() => setRepairIds([...repairIds, ticket.id])}>＋ {ticket.id} · {ticket.title}</button>)}</div>}
@@ -253,7 +263,7 @@ export function WorkQueue({ providers = [], connections = [] }: { catalogs?: Rec
               <input type="checkbox" checked={!!selected[t.id]} onChange={e => setSelected(s => ({ ...s, [t.id]: e.target.checked }))} aria-label={`Select ${t.title}`} />
               <button type="button" className="wq-main" onClick={() => setOpenId(openId === t.id ? null : t.id)}>
                 <span className="wq-icon" title={TICKET_TYPE_LABEL[t.type]}>{TICKET_TYPE_ICON[t.type]}</span>
-                <span className="wq-title">{t.title}</span>
+                <span className="wq-title">{t.github?`#${t.github.number} · `:!isLegacyTicketFixture()?t.localKind==='orphan'?'Legacy local reference · ':'UNSENT / NOT ON GITHUB · ':''}{t.title}</span>
                 <span className="wq-meta">
                   <span className={`wq-prio prio-${t.priority}`}>{PRIORITY_LABEL[t.priority]}</span>
                   <span className={`wq-status s-${t.status}`}>{t.status}</span>
@@ -275,12 +285,13 @@ export function WorkQueue({ providers = [], connections = [] }: { catalogs?: Rec
           )}
         </ul>
 
-        {open && (
+        {open?.github&&<aside className="wq-detail" aria-label="GitHub issue detail"><GitHubIssueDetail key={open.github.number} ticket={open} onSelect={()=>setSelected({[open.id]:true})}/></aside>}
+        {open&&!open.github && (
           <aside className="wq-detail" aria-label="Ticket detail">
             <div className="hub-kicker">{TICKET_TYPE_ICON[open.type]} {TICKET_TYPE_LABEL[open.type]} · {PRIORITY_LABEL[open.priority]} · {open.status}</div>
             <strong>{open.title}</strong>
             {['resolved', 'closed'].includes(open.status) && <div className="hub-attention" data-ticket-history>Resolved history · no active routing. Reopen explicitly to resume work.</div>}
-            {editing?.id === open.id ? <div className="wq-repair-edit" data-ticket-editor>
+            {open.localKind==='orphan'&&!isLegacyTicketFixture()?<div className='hub-attention'>Read-only legacy local ID. Existing job/evidence links survive; no matching GitHub issue is fabricated.</div>:editing?.id === open.id ? <div className="wq-repair-edit" data-ticket-editor>
               <label className="hub-field"><span>Title</span><input value={editing.title} onChange={e => setEditing({ ...editing, title: e.target.value })} /></label>
               <label className="hub-field"><span>Description</span><textarea rows={3} value={editing.description} onChange={e => setEditing({ ...editing, description: e.target.value })} /></label>
               <label className="hub-field"><span>Reproduction</span><textarea rows={2} value={editing.reproduction} onChange={e => setEditing({ ...editing, reproduction: e.target.value })} /></label>
@@ -296,13 +307,13 @@ export function WorkQueue({ providers = [], connections = [] }: { catalogs?: Rec
                 editTicket(open.id, { title: editing.title, description: editing.description, reproduction: editing.reproduction.trim() || undefined,
                   acceptance: editing.acceptance.split(/\r?\n/).map(x => x.trim()).filter(Boolean), tags: editing.tags.split(',').map(x => x.trim()).filter(Boolean),
                   type: editing.type, priority: editing.priority, attachmentIds: editing.attachmentIds, releaseBucket: editing.releaseBucket.trim() || undefined });
-                setEditing(null); setNotice('Saved canonical Work Queue ticket.');
+                setEditing(null); setNotice(isLegacyTicketFixture()?'Saved canonical Work Queue ticket.':'Saved unsent draft; not on GitHub.');
               }}>Save ticket</button></div>
             </div> : <button className="btn btn-ghost btn-sm" data-edit-ticket onClick={() => startEdit(open)}>Edit ticket</button>}
             {open.integrationTarget && <div className="hub-fine">{open.integrationKind} · {open.integrationTarget}</div>}
             {open.description && <p className="wq-desc">{open.description}</p>}
             {open.acceptance.length > 0 && <><div className="hub-kicker">Acceptance</div><ul>{open.acceptance.map((a, i) => <li key={i}>{a}</li>)}</ul></>}
-            {!['resolved', 'closed'].includes(open.status) && <><div className="hub-kicker">Route this ticket</div>
+            {(isLegacyTicketFixture()||open.localKind!=='orphan')&&!['resolved', 'closed'].includes(open.status) && <><div className="hub-kicker">Route this ticket</div>
             <div className="wq-route-pills">
               {/* v6.6.6.6 Gate K2 — no second router here: routing lives in the one selection bar. */}
               <button className="btn btn-ghost btn-sm" data-inspector-select onClick={() => setSelected({ [open.id]: true })}>Select to route / resolve</button>
@@ -324,7 +335,7 @@ export function WorkQueue({ providers = [], connections = [] }: { catalogs?: Rec
             {open.routes.length ? open.routes.slice().reverse().slice(0, 12).map(r => (
               <div key={r.id} className="hub-fine">{new Date(r.at).toLocaleString()} · {r.destination}{r.destinationId ? ` ${r.destinationId}` : ''} · {r.intent ?? ''} · {r.outcome ?? 'pending'}{r.error ? ` — ${r.error}` : ''}</div>
             )) : <span className="hub-fine">Not routed yet.</span>}
-            <div className="wq-actions">
+            {isLegacyTicketFixture()&&<div className="wq-actions">
               {open.status === 'deferred' || open.status === 'resolved'
                 ? <button className="btn btn-ghost btn-sm" onClick={() => reopenTickets([open.id])}>Reopen</button>
                 : open.status !== 'closed' && <button className="btn btn-ghost btn-sm" onClick={() => deferTickets([open.id])}>Defer</button>}
@@ -334,13 +345,13 @@ export function WorkQueue({ providers = [], connections = [] }: { catalogs?: Rec
                   if (note !== null) ownerCloseTickets([open.id], note.trim() || 'Closed by the owner.');
                 }}>Close…</button>
               )}
-            </div>
+            </div>}
           </aside>
         )}
       </div>
 
 
-      {intake && <TicketIntakeSheet providers={providers} onClose={() => setIntake(false)} onDone={msg => { setIntake(false); setNotice(msg); }} />}
+      {intake && <TicketIntakeSheet draftTicketId={intakeDraftId} providers={providers} onClose={() => setIntake(false)} onDone={msg => { setIntake(false); setNotice(msg); }} />}
     </div>
   );
 }

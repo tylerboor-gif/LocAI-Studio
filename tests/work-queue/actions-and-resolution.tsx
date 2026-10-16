@@ -1,3 +1,5 @@
+import {__useLegacyTicketFixture} from '../../src/utils/tickets';
+__useLegacyTicketFixture();
 // v6.6.6.6 Gate K — Work Queue lifecycle: one contextual action bar, one
 // routing authority grouped by purpose, explicit Resolve with evidence, Bench
 // reconciliation of linked tickets, and developer fixtures off the queue.

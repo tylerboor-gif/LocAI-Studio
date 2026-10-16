@@ -1,0 +1,36 @@
+import {useEffect,useState} from 'react';
+import {githubOwnerAction,readGitHubIssue,readGitHubMetadata,type GitHubIssue,type GitHubMetadata} from '../utils/githubClient';
+import {applyGitHubTicket,type Ticket} from '../utils/tickets';
+import {GitHubReview,type GitHubPreview} from './GitHubReview';
+function GitHubText({text}:{text:string}){return <>{text.split(/(https:\/\/github\.com\/tylerboor-gif\/LocAI-Studio\/(?:issues\/\d+|pull\/\d+|commit\/[a-f0-9]{40}))/g).map((s,i)=>/^https:\/\/github\.com\/tylerboor-gif\/LocAI-Studio\//.test(s)?<a key={i} href={s} target="_blank" rel="noreferrer">{s}</a>:s)}</>;}
+export function GitHubIssueDetail({ticket,onSelect}:{ticket:Ticket;onSelect:()=>void}){
+ const issue=ticket.github!;const [detail,setDetail]=useState<GitHubIssue>(issue),[meta,setMeta]=useState<GitHubMetadata>({labels:[],milestones:[]});
+ const [editor,setEditor]=useState<{title:string;body:string;labels:string[];milestone:number|null}|null>(null),[comment,setComment]=useState(''),[rationale,setRationale]=useState('');
+ const [preview,setPreview]=useState<GitHubPreview|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false);
+ useEffect(()=>{let live=true;void Promise.all([readGitHubIssue(issue.number),readGitHubMetadata()]).then(([d,m])=>{if(live){setDetail(d);setMeta(m);}}).catch(e=>{if(live)setError(e instanceof Error?e.message:'Remote unavailable');});return()=>{live=false;};},[issue.number]);
+ async function reload(){try{setDetail(await readGitHubIssue(issue.number));setError('Remote reloaded. Your local edit is preserved; compare before reviewing again.');}catch(e){setError(e instanceof Error?e.message:'Remote unavailable');}}
+ async function prepare(operation:Record<string,unknown>){setBusy(true);setError('');try{setPreview(await githubOwnerAction<GitHubPreview>({action:'preview',operationId:crypto.randomUUID(),expectedVersion:detail.version,operation:{...operation,number:issue.number}}));}catch(e){setError((e instanceof Error?e.message:'Remote change refused.')+' Your draft is preserved. Reload remote to compare.');}finally{setBusy(false);}}
+ async function approve(){if(!preview)return;setBusy(true);try{const updated=await githubOwnerAction<GitHubIssue>({action:'approve',previewId:preview.previewId,ownerApproved:true});applyGitHubTicket(updated);setDetail(updated);setPreview(null);setEditor(null);setComment('');setRationale('');setError('GitHub confirmed the change.');}catch(e){setError(e instanceof Error?e.message:'Write refused; draft preserved.');}finally{setBusy(false);}}
+ return <div data-github-issue-detail>
+  <div className="hub-kicker">{detail.isIndex?'Backlog navigation index · ':''}GitHub #{detail.number} · {detail.state}{detail.stateReason?' · '+detail.stateReason:''}</div>
+  <h3>{detail.title}</h3><a href={detail.url} target="_blank" rel="noreferrer">Open exact issue on GitHub ↗</a>
+  <div className="hub-fine">{detail.assignees.length?'Assigned: '+detail.assignees.map(a=>a.login).join(', '):'Unassigned'} · {detail.milestone?.title??'No milestone'} · {detail.labels.map(l=>l.name).join(' · ')||'No labels'}</div>
+  <p className="hub-fine">Planned / deferred / review views come only from visible repository labels. Tests never close an issue.</p>
+  <pre className="wq-desc github-issue-body"><GitHubText text={detail.body.replace(/<!-- locai:issue-action:[A-Za-z0-9_-]+ -->/g,'')}/></pre>
+  <div className="wq-actions"><button className="btn btn-primary" onClick={onSelect} disabled={detail.state!=='open'}>Select for Hub draft / discussion</button><button className="btn btn-ghost" onClick={()=>setEditor({title:detail.title,body:detail.body,labels:detail.labels.map(l=>l.name),milestone:detail.milestone?.number??null})}>Edit issue…</button><button className="btn btn-ghost" onClick={()=>void reload()}>Reload remote</button></div>
+  {editor&&<section aria-label="Edit GitHub issue">
+   <label className="hub-field"><span>Title</span><input aria-label="GitHub issue title" value={editor.title} onChange={e=>setEditor({...editor,title:e.target.value})}/></label>
+   <label className="hub-field"><span>Description, reproduction and acceptance · GitHub Markdown</span><textarea rows={8} aria-label="GitHub issue body" value={editor.body} onChange={e=>setEditor({...editor,body:e.target.value})}/></label>
+   <label className="hub-field"><span>Existing repository labels / type / priority</span><select multiple aria-label="GitHub edit labels" value={editor.labels} onChange={e=>setEditor({...editor,labels:Array.from(e.target.selectedOptions).map(x=>x.value)})}>{meta.labels.map(l=><option key={l.id} value={l.name}>{l.name}</option>)}</select></label>
+   <label className="hub-field"><span>Milestone</span><select aria-label="GitHub edit milestone" value={editor.milestone??''} onChange={e=>setEditor({...editor,milestone:e.target.value?Number(e.target.value):null})}><option value="">None</option>{meta.milestones.map(m=><option key={m.number} value={m.number}>{m.title}</option>)}</select></label>
+   <button className="btn btn-ghost" onClick={()=>setEditor(null)}>Keep remote version</button><button className="btn btn-primary" disabled={busy||!editor.title.trim()} onClick={()=>void prepare({kind:'edit',...editor})}>Review issue edit</button>
+  </section>}
+  <h4>Comments and activity</h4>{detail.comments?.map(c=><article className="wq-diagnosis" key={c.id}><a href={c.url} target="_blank" rel="noreferrer">{c.author} · comment {c.id}</a><pre className="hub-pre"><GitHubText text={c.body.replace(/<!-- locai:issue-action:[A-Za-z0-9_-]+ -->/g,'')}/></pre></article>)}
+  <label className="hub-field"><span>Append a comment · existing comments stay intact</span><textarea aria-label="New GitHub comment" value={comment} onChange={e=>setComment(e.target.value)}/></label><button className="btn btn-ghost" disabled={busy||!comment.trim()} onClick={()=>void prepare({kind:'comment',comment})}>Review comment</button>
+  <label className="hub-field"><span>Owner status rationale</span><input aria-label="Owner GitHub status rationale" value={rationale} onChange={e=>setRationale(e.target.value)}/></label>
+  <div className="wq-actions"><button className="btn btn-ghost" disabled={busy||!rationale.trim()} onClick={()=>void prepare({kind:'state',state:detail.state==='open'?'closed':'open',stateReason:'completed',rationale})}>{detail.state==='open'?'Review owner closure':'Review reopen'}</button><button className="btn btn-ghost" disabled={busy||!meta.labels.some(l=>l.name==='owner-deferred')} title="Uses the existing owner-deferred repository label; never creates labels" onClick={()=>void prepare({kind:'edit',labels:[...new Set([...detail.labels.map(l=>l.name),'owner-deferred'])]})}>Review defer label</button></div>
+  {ticket.jobId&&<p className="hub-fine">Linked Hub job: {ticket.jobId} · {ticket.artifactIds.length} artifact receipts · {ticket.diagnoses.length} diagnoses. These local associations do not change GitHub state.</p>}
+  {preview&&<GitHubReview preview={preview} busy={busy} onCancel={()=>{void githubOwnerAction({action:'cancel',previewId:preview.previewId});setPreview(null);}} onApprove={()=>void approve()}/>}
+  {error&&<div className="hub-attention" role="status">{error}</div>}
+ </div>;
+}

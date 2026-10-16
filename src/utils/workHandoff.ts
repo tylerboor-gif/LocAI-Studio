@@ -1,3 +1,5 @@
+import {githubOwnerAction, type GitHubIssue} from './githubClient';
+import {isLegacyTicketFixture,applyGitHubTicket} from './tickets';
 // ── workHandoff.ts (v6.6.3 §5–§11, §16–§18, §43) — ONE WORK-ITEM HANDOFF BUS ──
 //
 // Work Queue owns the ticket. Routing creates references and a prepared draft
@@ -360,6 +362,7 @@ export function subscribeHandoffs(fn: () => void): () => void { listeners.add(fn
 export async function requestWorkHandoff(input: WorkHandoffInput): Promise<{ ok: boolean; error?: string; request?: WorkHandoffRequest }> {
   const tickets = getTickets().filter(t => input.ticketIds.includes(t.id));
   if (!tickets.length) return { ok: false, error: 'No such tickets.' };
+  if(!isLegacyTicketFixture()&&tickets.some(t=>!t.github))return {ok:false,error:'UNSENT or legacy-only references cannot route. Publish an owner-reviewed GitHub issue first.'};
   /* Gate A — a ticket that is not durably stored can never be routed. */
   const unsaved = tickets.filter(t => isTicketPersistPending(t.id));
   if (unsaved.length) return { ok: false, error: `${unsaved.length} ticket(s) are not saved to disk yet. Retry saving before routing.` };
@@ -416,6 +419,8 @@ export async function requestWorkHandoff(input: WorkHandoffInput): Promise<{ ok:
 }
 
 export interface TicketDraft {
+  existingDraftId?:string;
+  githubApproval?:{previewId:string};
   type: TicketType;
   title: string;
   description?: string;
@@ -443,7 +448,7 @@ export async function submitTicket(draft: TicketDraft, route?: Omit<WorkHandoffI
   if (!title) return { ticket: null, persisted: false, routed: false, error: 'A title is required.' };
   if (!draft.type) return { ticket: null, persisted: false, routed: false, error: 'A type is required.' };
   const ticket = upsertTicket(newTicket({
-    title, type: draft.type, description: draft.description?.trim() ?? '', reproduction: draft.reproduction?.trim() || undefined,
+    id:draft.existingDraftId, title, type: draft.type, description: draft.description?.trim() ?? '', reproduction: draft.reproduction?.trim() || undefined,
     acceptance: draft.acceptance ?? [], tags: draft.tags ?? [], priority: draft.priority ?? 'p2',
     status: 'backlog', source: 'user', attachmentIds: draft.attachmentIds ?? [], repoRootId: draft.repoRootId,
     integrationKind: draft.type === 'integration' ? draft.integrationKind : undefined,
@@ -454,6 +459,17 @@ export async function submitTicket(draft: TicketDraft, route?: Omit<WorkHandoffI
     diagnosisModel: draft.diagnosisModel,
     attachmentEgress: draft.attachmentEgress,
   }));
+  if(!isLegacyTicketFixture()){
+    try{await flushTickets();}catch{return {ticket,persisted:false,routed:false,error:'UNSENT local draft could not be saved; no GitHub write or route occurred.'};}
+    if(!draft.githubApproval)return {ticket,persisted:false,routed:false,error:'UNSENT / NOT ON GITHUB. Review and approve remote publication first.'};
+    try{
+      const issue=await githubOwnerAction<GitHubIssue>({action:'approve',previewId:draft.githubApproval.previewId,ownerApproved:true});
+      const remote=applyGitHubTicket(issue,ticket.id);
+      try{await flushTickets();}catch{markTicketPersistPending(remote.id);return {ticket:remote,persisted:true,routed:false,error:'GitHub issue exists, but local attachment/job links are not saved yet. Routing paused until retry succeeds.'};}
+      if(!route)return {ticket:remote,persisted:true,routed:false};
+      const result=await requestWorkHandoff({...route,ticketIds:[remote.id]});return {ticket:remote,persisted:true,routed:result.ok,error:result.error};
+    }catch(e){return {ticket,persisted:false,routed:false,error:(e instanceof Error?e.message:'GitHub write refused.')+' Local draft remains UNSENT / NOT ON GITHUB.'};}
+  }
   try {
     await flushTickets();
   } catch (e) {
@@ -511,3 +527,5 @@ export function attachReplyAsDiagnosis(args: {
   }
   return n;
 }
+
+export function githubIssueBody(draft:TicketDraft):string {return [draft.description?.trim()??'',draft.reproduction?.trim()?'## Reproduction\n'+draft.reproduction.trim():'',draft.acceptance?.length?'## Acceptance\n'+draft.acceptance.map(x=>'- '+x).join('\n'):''].filter(Boolean).join('\n\n');}

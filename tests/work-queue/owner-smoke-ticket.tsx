@@ -1,3 +1,5 @@
+import {__useLegacyTicketFixture} from '../../src/utils/tickets';
+__useLegacyTicketFixture();
 import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { act } from 'react';

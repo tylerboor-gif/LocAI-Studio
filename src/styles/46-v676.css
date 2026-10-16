@@ -315,3 +315,8 @@
 .provider-balance .balance-metadata dt{color:var(--text-dim);flex:0 0 100px}
 .provider-balance .balance-metadata dd{margin:0;min-width:0;flex:1;overflow-wrap:anywhere}
 .provider-balance .balance-description p{font:inherit;margin:8px 0 0}
+
+/* v6.8.4.3 — GitHub issue content stays readable text inside existing Work Queue chrome. */
+.github-issue-body,.github-review pre{white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;max-width:100%;min-width:0}
+.github-review{display:grid;gap:10px;min-width:0}.github-review pre{max-height:340px;overflow:auto}
+[data-github-issue-detail]{min-width:0;display:grid;gap:10px}[data-github-issue-detail] textarea,[data-github-issue-detail] input,[data-github-issue-detail] select{max-width:100%;min-width:0}

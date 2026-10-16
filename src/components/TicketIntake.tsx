@@ -1,3 +1,7 @@
+import {githubOwnerAction,readGitHubMetadata,type GitHubMetadata} from '../utils/githubClient';
+import {isLegacyTicketFixture} from '../utils/tickets';
+import {githubIssueBody,type TicketDraft} from '../utils/workHandoff';
+import {GitHubReview,type GitHubPreview} from './GitHubReview';
 // ── TicketIntake.tsx (v6.6.3 §3, §41, §42) — capture work in ~5 seconds ──────
 // The global "＋ Ticket" pill and its sheet. Minimum fields: type + title.
 // The ticket is written to Work Queue FIRST; the chosen route is a follow-on
@@ -64,7 +68,7 @@ export function TicketPill({ providers, compact }: { providers: IntakeProvider[]
   );
 }
 
-export function TicketIntakeSheet({ providers, onClose, onDone }: { providers: IntakeProvider[]; onClose: () => void; onDone: (message: string) => void }) {
+export function TicketIntakeSheet({ providers, onClose, onDone, draftTicketId }: { draftTicketId?:string; providers: IntakeProvider[]; onClose: () => void; onDone: (message: string) => void }) {
   /* ── v6.6.5.1 §11 — THE DRAFT IS NOT OWNED BY THIS COMPONENT ──────────────
      Every field below used to be `useState` here, and this sheet is mounted as
      `{open && <TicketIntakeSheet/>}`. Closing the overlay unmounted it, and so
@@ -75,6 +79,11 @@ export function TicketIntakeSheet({ providers, onClose, onDone }: { providers: I
   useSyncExternalStore(subscribeTicketDraft, getTicketDraft, getTicketDraft);
   useEffect(() => { void ensureTicketDraftLoaded(); }, []);
   const d = getTicketDraft();
+  const [githubMeta,setGithubMeta]=useState<GitHubMetadata>({labels:[],milestones:[]});
+  const [githubPreview,setGithubPreview]=useState<GitHubPreview|null>(null);
+  const [preparedGithub,setPreparedGithub]=useState<{draft:TicketDraft;route:Parameters<typeof submitTicket>[1]}|null>(null);
+  useEffect(()=>{if(!isLegacyTicketFixture())void readGitHubMetadata().then(setGithubMeta).catch(()=>undefined);},[]);
+
   const type = d.type as TicketType;
   const setType = (v: TicketType) => patchTicketDraft({ type: v as never });
   const priority = d.priority as TicketPriority;
@@ -178,16 +187,23 @@ export function TicketIntakeSheet({ providers, onClose, onDone }: { providers: I
     try {
       const attachmentIds: string[] = [];
       for (const f of files) attachmentIds.push((await saveAttachment(f)).id);
-      const res = await submitTicket(
-        { type, title, description, reproduction: d.reproduction, acceptance: (d.acceptance ?? '').split(/\r?\n/).map(x => x.trim()).filter(Boolean), tags: (d.tags ?? '').split(',').map(x => x.trim()).filter(Boolean), priority, attachmentIds, repoRootId: repoRootId || undefined, integrationKind, integrationTarget, context, diagnosisPolicy: policy, diagnosisModel, attachmentEgress: files.map(f => ({ name: f.name, include: sendImages || !f.type.startsWith('image/') })) },
-        route.destination === 'queue' ? undefined : {
+      const draft:TicketDraft = { type, title, description, reproduction: d.reproduction, acceptance: (d.acceptance ?? '').split(/\r?\n/).map(x => x.trim()).filter(Boolean), tags: (d.tags ?? '').split(',').map(x => x.trim()).filter(Boolean), priority, attachmentIds, repoRootId: repoRootId || undefined, integrationKind, integrationTarget, context, diagnosisPolicy: policy, diagnosisModel, attachmentEgress: files.map(f => ({ name: f.name, include: sendImages || !f.type.startsWith('image/') })) };
+      const followRoute = route.destination === 'queue' ? undefined : {
           destination: route.destination, destinationId: route.destinationId, provider: route.provider, intent: route.intent,
           repoRootId: repoRootId || undefined, destinationLabel: route.label, localDestination: route.local,
           diagnosisPolicy: policy, diagnosisModel: diagnosisModel || undefined,
           includedAttachments: sendImages ? files.length : files.filter(f => !f.type.startsWith('image/')).length,
           attachmentEgress: files.map(f => ({ name: f.name, include: sendImages || !f.type.startsWith('image/') })),
-        },
-      );
+        };
+      if(!isLegacyTicketFixture()){
+        draft.existingDraftId=draftTicketId??d.githubDraftId;
+        const saved=await submitTicket(draft);if(!saved.ticket){setError(saved.error??'Draft unavailable');return;}
+        draft.existingDraftId=saved.ticket.id;
+        const operationId=d.githubOperationId??crypto.randomUUID();patchTicketDraft({githubOperationId:operationId,githubDraftId:saved.ticket.id});
+        const preview=await githubOwnerAction<GitHubPreview>({action:'preview',operationId,operation:{kind:'create',title:draft.title,body:githubIssueBody(draft),labels:draft.tags??[],...(d.githubMilestone!==undefined?{milestone:d.githubMilestone}:{})}});
+        setPreparedGithub({draft,route:followRoute});setGithubPreview(preview);return;
+      }
+      const res = await submitTicket(draft,followRoute);
       if (!res.ticket) { setError(res.error ?? 'Could not create the ticket.'); return; }
       if (!res.persisted) { onDone(`Ticket kept but NOT saved to disk yet — it was not routed. ${res.error ?? ''}`.trim()); return; }
       /* §11 — created is one of exactly two reasons the draft may clear. */
@@ -203,10 +219,18 @@ export function TicketIntakeSheet({ providers, onClose, onDone }: { providers: I
     }
   };
 
+  const approveGithub=async()=>{
+    if(!preparedGithub||!githubPreview)return;setBusy(true);setError('');
+    try{const res=await submitTicket({...preparedGithub.draft,githubApproval:{previewId:githubPreview.previewId}},preparedGithub.route);
+      if(!res.persisted||!res.ticket?.github){setError(res.error??'UNSENT / NOT ON GITHUB');return;}
+      await clearTicketDraft('created');onDone(`GitHub #${res.ticket.github.number} created: ${res.ticket.github.url}${res.routed?' · Opened unsent destination draft.':''}${res.error?' · '+res.error:''}`);
+    }finally{setBusy(false);}
+  };
+
   return (
-    <HubSheet title="New ticket" anchor="topbar" onClose={onClose}
+    <HubSheet title={isLegacyTicketFixture()?"New ticket":"New GitHub issue"} anchor="topbar" onClose={onClose}
       footer={<>
-        <span className="hub-fine ticket-foot-note">{route.destination === 'queue' ? 'Saved locally in Work Queue.' : 'Saved to Work Queue first, then opened as a draft. Nothing is sent.'}</span>
+        <span className="hub-fine ticket-foot-note">{isLegacyTicketFixture()?(route.destination === 'queue' ? 'Saved locally in Work Queue.' : 'Saved to Work Queue first, then opened as a draft. Nothing is sent.'):'UNSENT until approved on GitHub. Attachments stay local.'}</span>
         {/* §11 — Close keeps the draft; Discard is the explicit destructive
             action and says so. Conflating the two is how the draft used to die
             every time the overlay closed. */}
@@ -221,9 +245,11 @@ export function TicketIntakeSheet({ providers, onClose, onDone }: { providers: I
               onClose();
             }}>Discard draft</button>
         )}
-        <button className="btn btn-primary" onClick={() => void create()} disabled={busy || !title.trim()}>{busy ? 'Creating…' : 'Create Ticket'}</button>
+        <button className="btn btn-primary" onClick={() => void create()} disabled={busy || !title.trim()}>{busy ? 'Preparing…' : isLegacyTicketFixture()?'Create Ticket':'Review GitHub issue'}</button>
       </>}>
       <div className="ticket-intake">
+        {githubPreview&&<GitHubReview preview={githubPreview} busy={busy} onCancel={()=>{setGithubPreview(null);setPreparedGithub(null);patchTicketDraft({githubOperationId:undefined});}} onApprove={()=>void approveGithub()}/>}
+
         <div className="ticket-intake-top">
           <span className="ticket-crumb" title="Captured automatically (no keys or content)">▣ {context.page ?? 'LocAI'}{context.projectId ? ' · project' : ''}{context.hubJobId ? ' · Hub job' : ''}</span>
           <label className={`ticket-chip prio-${priority}`} title="Priority">
@@ -258,7 +284,7 @@ export function TicketIntakeSheet({ providers, onClose, onDone }: { providers: I
         <details className="ticket-details"><summary>Reproduction, acceptance & tags</summary>
           <label className="hub-field"><span>Steps to reproduce</span><textarea rows={2} value={d.reproduction ?? ''} onChange={e => patchTicketDraft({ reproduction: e.target.value })} /></label>
           <label className="hub-field"><span>Acceptance criteria · one per line</span><textarea rows={2} value={d.acceptance ?? ''} onChange={e => patchTicketDraft({ acceptance: e.target.value })} /></label>
-          <label className="hub-field"><span>Tags · comma separated</span><input value={d.tags ?? ''} onChange={e => patchTicketDraft({ tags: e.target.value })} /></label>
+          {isLegacyTicketFixture()?<label className="hub-field"><span>Tags · comma separated</span><input value={d.tags ?? ''} onChange={e => patchTicketDraft({ tags: e.target.value })} /></label>:<><label className="hub-field"><span>GitHub labels · existing repository labels</span><select multiple aria-label="GitHub issue labels" value={(d.tags??'').split(',').filter(Boolean)} onChange={e=>patchTicketDraft({tags:Array.from(e.target.selectedOptions).map(x=>x.value).join(',')})}>{githubMeta.labels.map(l=><option key={l.id} value={l.name}>{l.name}</option>)}</select></label><label className="hub-field"><span>Milestone</span><select aria-label="GitHub issue milestone" value={d.githubMilestone??''} onChange={e=>patchTicketDraft({githubMilestone:e.target.value?Number(e.target.value):null})}><option value="">None</option>{githubMeta.milestones.filter(m=>m.state==='open').map(m=><option key={m.number} value={m.number}>{m.title}</option>)}</select></label></>}
         </details>
         {type === 'integration' && (
           <div className="ticket-integration">

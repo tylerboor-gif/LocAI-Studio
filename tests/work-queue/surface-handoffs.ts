@@ -1,3 +1,5 @@
+import {__useLegacyTicketFixture} from '../../src/utils/tickets';
+__useLegacyTicketFixture();
 // v6.6.6.9 WS-E — thinking surfaces → Work Queue drafts (explicit request +
 // owner review) → structured RepairRequest / Roundtable handoff → Hub planner.
 import '../support/setup';

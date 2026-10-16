@@ -34,6 +34,9 @@ export type TicketType = 'bug' | 'feature' | 'task' | 'maintenance' | 'integrati
 export type TicketPriority = 'p0' | 'p1' | 'p2' | 'p3';
 
 export interface TicketDraftFields {
+  githubOperationId?:string;
+  githubDraftId?:string;
+  githubMilestone?:number|null;
   type: TicketType;
   priority: TicketPriority;
   title: string;
@@ -74,6 +77,7 @@ interface StoredAttachment { name: string; type: string; lastModified: number; b
 
 let draft: TicketDraftFields = { ...EMPTY_DRAFT };
 let attachments: File[] = [];
+let draftTouched=false,attachmentsTouched=false;
 /** Names of attachments too large to persist; kept for this session only. */
 let unpersisted: string[] = [];
 let loaded = false;
@@ -143,22 +147,23 @@ export function ensureTicketDraftLoaded(): Promise<void> {
   if (loaded) return Promise.resolve();
   if (loading) return loading;
   loading = (async () => {
+    const initialDraft=draft,initialAttachments=attachments;
     try {
       const raw = await idbGet(KEY);
       if (typeof raw === 'string' && raw) {
         const parsed = JSON.parse(raw) as TicketDraftFields;
-        if (parsed && typeof parsed === 'object') draft = { ...EMPTY_DRAFT, ...parsed };
+        if (!draftTouched&&draft===initialDraft&&parsed && typeof parsed === 'object') draft = { ...EMPTY_DRAFT, ...parsed };
       }
       /* Rebuild real `File` objects from the bytes we kept, so an attachment
          works after a reload exactly as it did before one. */
       const rawFiles = await idbGet(ATTACH_KEY);
       if (typeof rawFiles === 'string' && rawFiles) {
         const list = JSON.parse(rawFiles) as StoredAttachment[];
-        attachments = list.map(a => new File([base64ToBytes(a.base64)], a.name, {
+        if(!attachmentsTouched&&attachments===initialAttachments)attachments = list.map(a => new File([base64ToBytes(a.base64)], a.name, {
           type: a.type, lastModified: a.lastModified,
         }));
       }
-    } catch { draft = { ...EMPTY_DRAFT }; attachments = []; }
+    } catch { if(!draftTouched&&draft===initialDraft)draft = { ...EMPTY_DRAFT }; if(!attachmentsTouched&&attachments===initialAttachments)attachments = []; }
     loaded = true; emit();
   })();
   return loading;
@@ -174,11 +179,13 @@ export function ticketDraftIsDirty(): boolean {
 }
 
 export function patchTicketDraft(patch: Partial<TicketDraftFields>): void {
+  draftTouched=true;
   draft = { ...draft, ...patch, updatedAt: Date.now() };
   emit(); persist();
 }
 
 export function setTicketAttachments(files: File[]): void {
+  attachmentsTouched=true;
   attachments = files;
   emit(); persist();
   void persistAttachments();
@@ -200,6 +207,7 @@ export function attachmentWarning(): string {
  * should not be expressible as an empty call.
  */
 export async function clearTicketDraft(reason: 'created' | 'discarded'): Promise<void> {
+  draftTouched=true;attachmentsTouched=true;
   draft = { ...EMPTY_DRAFT, updatedAt: Date.now() };
   attachments = [];
   unpersisted = [];
@@ -218,6 +226,7 @@ export async function clearTicketDraft(reason: 'created' | 'discarded'): Promise
 }
 
 export function __resetTicketDraftForTests(): void {
+  draftTouched=false;attachmentsTouched=false;
   draft = { ...EMPTY_DRAFT };
   attachments = [];
   unpersisted = [];

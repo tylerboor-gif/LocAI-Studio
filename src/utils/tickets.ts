@@ -1,3 +1,4 @@
+import {listGitHubIssues, type GitHubIssue} from './githubClient';
 import { useSyncExternalStore } from 'react';
 import { idbGet, idbPut } from './idb';
 
@@ -16,7 +17,7 @@ export const TICKET_TYPE_ICON: Record<TicketType, string> = {
 };
 export const PRIORITY_LABEL: Record<'p0' | 'p1' | 'p2' | 'p3', string> = { p0: 'Urgent', p1: 'High', p2: 'Normal', p3: 'Low' };
 export type TicketStatus = 'draft' | 'backlog' | 'planned' | 'in-progress' | 'review' | 'resolved' | 'closed' | 'wont-fix' | 'deferred' | 'reopened' | 'partial';
-export type TicketSource = 'user' | 'health' | 'imported' | 'benchmark';
+export type TicketSource = 'user' | 'health' | 'imported' | 'benchmark' | 'github';
 export type TicketPriority = 'p0' | 'p1' | 'p2' | 'p3';
 
 export type RouteDestination = 'queue' | 'interact' | 'project' | 'roundtable' | 'hub';
@@ -77,6 +78,8 @@ export interface TicketEvidence {
 }
 
 export interface Ticket {
+  github?: GitHubIssue;
+  localKind?: 'unsent' | 'orphan';
   id: string;
   title: string;
   description: string;
@@ -183,7 +186,17 @@ export function normalizeTicket(raw: Partial<Ticket> & { id: string; title: stri
   };
 }
 
-const KEY = 'hub:tickets:v66';
+const KEY = 'hub:tickets:v66'; // historical read-only outside explicit legacy fixture
+const DRAFT_KEY='hub:github-unsent-drafts:v6843', LINKS_KEY='hub:github-job-links:v6843';
+let legacyFixture=false,syncError='',refreshSequence=0;
+let supplemental:Record<string,Partial<Ticket>>={};
+/** Existing legacy lifecycle tests inject their original backend; production always uses GitHub. */
+export function __useLegacyTicketFixture():void {legacyFixture=true;}
+export const isLegacyTicketFixture=()=>legacyFixture;
+export function useTicketSyncError():string {return useSyncExternalStore(subscribeTickets,()=>syncError,()=>syncError);}
+const LINK_FIELDS=['routes','diagnoses','evidence','attachmentIds','repoRootId','repoSnapshotId','jobId','workplanId','taskIds','artifactIds','context','diagnosisPolicy','diagnosisModel','attachmentEgress','sourceRefs','origin','expected','proposedDirection','unresolvedQuestions','resolution','resolutionEvidence','resolutionHistory'] as const;
+function localLinks(t:Ticket):Partial<Ticket>{const out:Partial<Ticket>={};for(const k of LINK_FIELDS)Object.assign(out,{[k]:t[k]});return out;}
+
 let tickets: Ticket[] = [];
 let loaded = false;
 let loading: Promise<void> | null = null;
@@ -235,6 +248,8 @@ export function newTicket(partial: Partial<Ticket> & { title: string }): Ticket 
   const type = partial.type ?? 'improvement';
   const title = partial.title.trim() || 'Untitled ticket';
   return {
+    ...(partial.github?{github:partial.github}:{}),
+    ...(partial.localKind?{localKind:partial.localKind}:{}),
     id: partial.id ?? `tkt_${now.toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
     title,
     description: partial.description ?? '',
@@ -288,8 +303,16 @@ export function ensureTicketsLoaded(): Promise<void> {
   loading = (async () => {
     try {
       const raw = await idbGet(KEY);
-      if (typeof raw === 'string' && raw) tickets = (JSON.parse(raw) as Ticket[]).filter(t => t && t.id).map(normalizeTicket);
-    } catch { tickets = []; }
+      const historical=typeof raw==='string'&&raw?(JSON.parse(raw) as Ticket[]).filter(t=>t&&t.id).map(normalizeTicket):[];
+      if(legacyFixture)tickets=historical;
+      else {
+        const drafts=await idbGet(DRAFT_KEY),links=await idbGet(LINKS_KEY);
+        supplemental=typeof links==='string'&&links?JSON.parse(links):{};
+        tickets=[...historical.map(t=>({...t,localKind:'orphan' as const})),...(typeof drafts==='string'&&drafts?JSON.parse(drafts):[])];
+        await refreshGitHubTickets();
+      }
+    } catch {syncError='GitHub unavailable. Local drafts remain UNSENT; legacy references are read-only.';}
+
     loaded = true; emit();
   })();
   return loading;
@@ -301,7 +324,8 @@ export function ensureTicketsLoaded(): Promise<void> {
  */
 export async function flushTickets(): Promise<void> {
   if (typeof window !== 'undefined' && saveTimer !== null) { window.clearTimeout(saveTimer); saveTimer = null; }
-  await writer(KEY, JSON.stringify(tickets));
+  if(legacyFixture)await writer(KEY,JSON.stringify(tickets));
+  else {await writer(DRAFT_KEY,JSON.stringify(tickets.filter(t=>t.localKind==='unsent')));supplemental={...supplemental,...Object.fromEntries(tickets.filter(t=>t.github||t.localKind==='orphan').map(t=>[t.id,localLinks(t)]))};await writer(LINKS_KEY,JSON.stringify(supplemental));}
   // Durable: every ticket in this write is now on disk.
   storeDirty = false;
   retryAttempt = 0;
@@ -312,19 +336,25 @@ export async function flushTickets(): Promise<void> {
 export function getTickets(): Ticket[] { return tickets; }
 export function subscribeTickets(fn: () => void): () => void { listeners.add(fn); return () => { listeners.delete(fn); }; }
 export function setTickets(next: Ticket[] | ((prev: Ticket[]) => Ticket[])): void {
-  tickets = typeof next === 'function' ? next(tickets) : next;
+  const proposed=typeof next==='function'?next(tickets):next;
+  if(legacyFixture)tickets=proposed;
+  else {
+    const protectedRows=tickets.filter(t=>t.github||t.localKind==='orphan');
+    const protectedMap=new Map(protectedRows.map(t=>[t.id,t]));
+    tickets=[...protectedRows.map(previous=>({...previous,...localLinks(proposed.find(t=>t.id===previous.id)??previous)})),...proposed.filter(t=>!protectedMap.has(t.id)).map(t=>({...t,github:undefined,localKind:'unsent' as const,status:'draft' as const,awaitingOwnerReview:true}))];
+  }
   emit(); persist();
 }
 export function upsertTicket(ticket: Ticket): Ticket {
   const existing = tickets.find(t => t.id === ticket.id);
   const next = { ...ticket, updatedAt: Date.now() };
   setTickets(prev => existing ? prev.map(t => t.id === ticket.id ? next : t) : [...prev, next]);
-  return next;
+  return tickets.find(t=>t.id===ticket.id)??next;
 }
 /** Owner edits canonical content; lifecycle, evidence and routing remain intact. */
 export function editTicket(id: string, patch: Partial<Pick<Ticket, 'title' | 'description' | 'reproduction' | 'acceptance' | 'type' | 'priority' | 'tags' | 'attachmentIds' | 'releaseBucket'>>): Ticket | null {
   const previous = tickets.find(t => t.id === id);
-  if (!previous) return null;
+  if (!previous||(!legacyFixture&&(previous.github||previous.localKind==='orphan'))) return null;
   const title = patch.title?.trim() ?? previous.title;
   if (!title) return null;
   const at = Date.now();
@@ -530,16 +560,19 @@ export function resolveTicket(ticketId: string, resolution: string, mode: 'resol
 
 // ── v6.6.3 §12.2 — Work Queue filters (pure). Legacy types stay visible:
 //    improvement/ux under Features, provider-model under Integrations. ───────
-export type TicketFilter = 'open' | 'bug' | 'feature' | 'task' | 'maintenance' | 'integration' | 'planned' | 'review' | 'resolved' | 'all';
+export type TicketFilter = 'open' | 'bug' | 'feature' | 'task' | 'maintenance' | 'integration' | 'planned' | 'review' | 'resolved' | 'closed' | 'deferred' | 'unsent' | 'all';
 export const TICKET_FILTERS: Array<[TicketFilter, string]> = [
   ['open', 'Open'], ['bug', 'Bugs'], ['feature', 'Features'], ['task', 'Tasks'], ['maintenance', 'Maintenance'],
-  ['integration', 'Integrations'], ['planned', 'Planned'], ['review', 'Review'], ['resolved', 'Resolved'], ['all', 'All'],
+  ['integration', 'Integrations'], ['planned', 'Planned'], ['review', 'Review'], ['resolved', 'Resolved'], ['closed','Closed'], ['deferred','Deferred'], ['unsent','Unsent drafts'], ['all', 'All'],
 ];
 const OPEN_STATUSES: TicketStatus[] = ['draft', 'backlog', 'planned', 'in-progress', 'review', 'reopened', 'partial'];
 export function ticketMatchesFilter(t: Ticket, f: TicketFilter): boolean {
   switch (f) {
     case 'all': return true;
-    case 'open': return OPEN_STATUSES.includes(t.status);
+    case 'open': return t.github?t.github.state==='open':OPEN_STATUSES.includes(t.status);
+    case 'closed':return t.github?.state==='closed'||['closed','wont-fix','resolved'].includes(t.status);
+    case 'deferred':return t.status==='deferred';
+    case 'unsent':return t.localKind==='unsent';
     case 'bug': return OPEN_STATUSES.includes(t.status) && t.type === 'bug';
     case 'feature': return OPEN_STATUSES.includes(t.status) && (t.type === 'feature' || t.type === 'improvement' || t.type === 'ux');
     case 'task': return OPEN_STATUSES.includes(t.status) && t.type === 'task';
@@ -549,4 +582,22 @@ export function ticketMatchesFilter(t: Ticket, f: TicketFilter): boolean {
     case 'review': return t.status === 'review';
     case 'resolved': return t.status === 'resolved' || t.status === 'closed';
   }
+}
+
+/** GitHub owns content/state; this local projection holds only routes, attachments and job receipts. */
+function projectGitHubTicket(issue:GitHubIssue,association?:Ticket):Ticket {
+ const tags=issue.labels.map(l=>l.name);const type=INTAKE_TYPES.find(t=>tags.includes(t))??'task';
+ const status:TicketStatus=issue.state==='closed'?(issue.stateReason==='not_planned'?'wont-fix':'closed'):tags.includes('owner-deferred')?'deferred':tags.includes('review')?'review':tags.includes('planned')?'planned':tags.includes('partial')?'partial':'backlog';
+ const body=issue.body.replace(/<!-- locai:issue-action:[A-Za-z0-9_-]+ -->/g,'').trim();
+ const section=(name:string)=>body.match(new RegExp('(?:^|\\n)## '+name+'\\n([\\s\\S]*?)(?=\\n## |$)'))?.[1]?.trim();
+ return normalizeTicket({...supplemental[issue.id],...(association?localLinks(association):{}),id:issue.id,github:issue,localKind:undefined,title:issue.title,description:body,type,priority:(['p0','p1','p2','p3'] as const).find(p=>tags.includes(p))??'p2',status,source:'github',tags,releaseBucket:issue.milestone?.title,createdAt:Date.parse(issue.createdAt),updatedAt:Date.parse(issue.updatedAt),reproduction:section('Reproduction'),acceptance:(section('Acceptance')??'').split('\n').filter(Boolean).map(x=>x.replace(/^[-*] /,'')),awaitingOwnerReview:false});
+}
+export function applyGitHubTicket(issue:GitHubIssue,draftId?:string):Ticket {
+ const association=tickets.find(t=>t.id===(draftId??issue.id));const next=projectGitHubTicket(issue,association);tickets=[...tickets.filter(t=>t.id!==issue.id&&t.id!==draftId),next];emit();persist();return next;
+}
+export async function refreshGitHubTickets():Promise<void>{
+ if(legacyFixture)return;const sequence=++refreshSequence;
+ try {const remote=await listGitHubIssues('all');if(sequence!==refreshSequence)return;const previous=new Map(tickets.map(t=>[t.id,t]));tickets=[...tickets.filter(t=>!t.github),...remote.map(i=>projectGitHubTicket(i,previous.get(i.id)))];syncError='';}
+ catch(e){if(sequence!==refreshSequence)return;syncError=e instanceof Error?e.message:'GitHub unavailable. Drafts remain unsent.';}
+ loaded=true;emit();
 }
