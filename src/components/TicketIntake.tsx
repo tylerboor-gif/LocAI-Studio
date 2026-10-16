@@ -6,7 +6,7 @@ import {GitHubReview,type GitHubPreview} from './GitHubReview';
 // The global "＋ Ticket" pill and its sheet. Minimum fields: type + title.
 // The ticket is written to Work Queue FIRST; the chosen route is a follow-on
 // action that opens a prepared draft and never sends anything.
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import {
   estimateTicket, DEFAULT_DIAGNOSIS_POLICY, diagnosisModelsFor, type DiagnosisEvidence,
 } from '../utils/ticketEstimate';
@@ -42,14 +42,13 @@ export interface RouteChoice {
 const QUEUE: RouteChoice = { destination: 'queue', intent: 'discuss', label: 'Work Queue (defer)' };
 
 function TicketThumb({ file }: { file: File }) {
-  const [url, setUrl] = useState('');
+  const image = useRef<HTMLImageElement>(null);
   useEffect(() => {
     const next = URL.createObjectURL(file);
-    setUrl(next);
+    if(image.current)image.current.src=next;
     return () => URL.revokeObjectURL(next);
   }, [file]);
-  if (!url) return null;
-  return <img className="ticket-thumb" alt="" src={url} />;
+  return <img ref={image} className="ticket-thumb" alt="" />;
 }
 
 export function TicketPill({ providers, compact }: { providers: IntakeProvider[]; compact?: boolean }) {
@@ -124,7 +123,7 @@ export function TicketIntakeSheet({ providers, onClose, onDone, draftTicketId }:
   const destSurface = SPACE_SURFACE[String(route.provider ?? route.destinationId ?? '')];
   const destModel = destSurface ? (conversationById(activeConversationId(destSurface) ?? '')?.config as { model?: string } | undefined)?.model : undefined;
   const diagnosisModel = d.diagnosisModel || destModel || route.model || diagnosisModels[0]?.id || '';
-  const estimate = useMemo(() => {
+  const estimate = (() => {
     const provider = (route as { provider?: string }).provider ?? '';
     const model = diagnosisModel;
     if (!provider || !model) return null;
@@ -142,7 +141,7 @@ export function TicketIntakeSheet({ providers, onClose, onDone, draftTicketId }:
       provider, model, title, description, evidence, policy,
       rate: rateOrNull(provider as never, model),
     });
-  }, [route, title, description, files, repoRootId, roots, policy, sendImages, diagnosisModel]);
+  })();
 
   const [error, setError] = useState('');
   const [projects] = useSharedProjects();

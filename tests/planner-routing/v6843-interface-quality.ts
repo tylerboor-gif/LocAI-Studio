@@ -1,0 +1,23 @@
+import '../support/setup';
+import {strict as assert} from 'node:assert';
+import {governorContext,decisionFixture} from '../support/governorFixtures';
+import {materializeEvidence,seedCases} from '../../src/utils/governor/evidence';
+import {projectEvidenceForCandidate} from '../../src/utils/governor/projection';
+import {QWEN,LUNA,questionsFor,type AuditionRun,type Evaluation,type AuditionResult} from '../../src/utils/governor/protocol';
+import {parseQwenDecision,qwenPreview} from '../../src/utils/governor/qwen';
+import {parseDecisions} from '../../src/utils/governor/luna';
+import {interpretAudition,FAIRNESS_PROTOCOL} from '../../src/utils/governor/fairness';
+import {proves,finishEvidenceSuite} from '../support/evidence';
+proves({claim:undefined as never,id:'v6843.fairness.interface_and_quality_are_independent',evidence:'production-behavior',sourceRef:'same realistic case/choices → existing native vs generated parsers → versioned read-only interpretation; no historical rewrite'},()=>{
+ const snapshot=materializeEvidence(seedCases()[0],governorContext),questions=questionsFor(snapshot),projection=projectEvidenceForCandidate(snapshot,QWEN,{scope:'standard',includeOutcomes:false,includeCostLatency:false});
+ const native=parseDecisions(decisionFixture(questions),questions);const generated={answers:native.filter(a=>!a.unsupported).map(a=>({questionId:a.questionId,value:a.value})),explanation:'Fixture explanation of the same choices',evidenceRefs:[qwenPreview(projection,questions).referenceIds[0]]};
+ const parsed=parseQwenDecision(JSON.stringify(generated),projection,questions);assert.deepEqual(parsed.answers.map(a=>[a.questionId,a.value]),native.filter(a=>!a.unsupported).map(a=>[a.questionId,a.value]));
+ const result:AuditionResult={caseId:'same-case',snapshot,questions,projection,status:'completed',answers:parsed.answers,latencyMs:30};const run:AuditionRun={id:'same-run',createdAt:1,candidate:QWEN,protocolVersion:1,status:'completed',ceilingUsd:0,allowUnknownExposure:false,results:[result]};const grade:Evaluation={runId:run.id,snapshotId:snapshot.id,questionId:parsed.answers[0].questionId,grade:'Wrong',note:'Human quality judgment independent of JSON shape',at:2};
+ const original=JSON.stringify({run,grade});const report=interpretAudition(run,[grade]);assert.equal(report.protocol,FAIRNESS_PROTOCOL);assert.equal(report.cases[0].disposition,'conformant');assert.equal(report.cases[0].quality.wrong,1);assert.equal(report.cases[0].quality.good,0);assert.equal(report.cases[0].providerUSD,null);assert.equal(report.cases[0].conversation,'not-measured');assert.equal(JSON.stringify({run,grade}),original);
+ const nativeRun={...run,candidate:LUNA,results:[{...result,answers:native}]};assert.equal(interpretAudition(nativeRun,[grade]).cases[0].disposition,'conformant');
+ const inspect=(r:AuditionResult)=>interpretAudition({...run,results:[r]},[grade]).cases[0];
+ const abstained=inspect({...result,answers:parsed.answers.map(a=>({...a,value:undefined,refused:true}))});assert.equal(abstained.abstained,parsed.answers.length);assert.equal(abstained.quality.graded,0);assert.equal(abstained.selected,0);
+ assert.equal(inspect({...result,status:'skipped',answers:[]}).disposition,'not-run');assert.equal(inspect({...result,status:'failed',answers:[],error:'historic failed transport or parser, phase not recorded'}).disposition,'failure-unknown');assert.equal(inspect({...result,answers:[{...parsed.answers[0],value:'not-an-offered-choice'}]}).disposition,'malformed');assert.equal(inspect({...result,questions:{...questions,questions:[{id:'unsupported',kind:'unsupported',instructions:'',reason:'No native judgment'}]},answers:[]}).disposition,'unsupported');
+ assert.throws(()=>parseQwenDecision('not JSON',projection,questions));assert.throws(()=>parseQwenDecision(JSON.stringify({...generated,evidenceRefs:['invented-reference']}),projection,questions));
+});
+finishEvidenceSuite('v6.8.4.3 versioned interface/quality fairness interpretation');

@@ -1,3 +1,5 @@
+import {AuditionFairness} from '../components/AuditionFairness';
+import {EvidenceDisclosure} from '../components/EvidenceDisclosure';
 import { QwenReadinessCard } from "../components/QwenReadinessCard";
 import { GovernorPreferences, PolicySpendInput, PolicySwitch } from "../components/GovernorPreferences";
 import { BatchOffer } from "../components/BatchOffer";
@@ -659,11 +661,10 @@ export function DecisionLab({
                     </p>
                   )}
                   {preview.results.map((r) => { const a = adapterFor(preview.candidate).answerable(requireProjection(r), r.questions); return a.note || Object.keys(a.unsupported).length ? (
-                    <details key={`fit-${r.snapshot.id}`} className="dl-fit" data-candidate-fit={a.answerable.length ? "partial" : "unsupported"} open={!a.answerable.length}>
-                      <summary>{r.snapshot.request.summary.slice(0, 80)} — {a.answerable.length ? `${a.answerable.length} of ${r.questions.questions.length} questions answerable` : "UNSUPPORTED for this candidate (nothing will be sent)"}</summary>
+                    <EvidenceDisclosure key={`fit-${r.snapshot.id}`} fit={a.answerable.length ? "partial" : "unsupported"} initialOpen={!a.answerable.length} label={`${r.snapshot.request.summary.slice(0,80)} — ${a.answerable.length ? `${a.answerable.length} of ${r.questions.questions.length} questions answerable` : "UNSUPPORTED for this candidate (nothing will be sent)"}`}>
                       {a.note && <p>{a.note}</p>}
                       <ul>{Object.entries(a.unsupported).map(([q, why]) => <li key={q}><strong>{q}</strong>: {why}</li>)}</ul>
-                    </details>) : null; })}
+                    </EvidenceDisclosure>) : null; })}
                   {preview.results.map(r=><HumanEvidence key={r.snapshot.id} result={r} candidate={preview.candidate}/>)}
                   <button
                     className="dl-primary"
@@ -717,7 +718,7 @@ export function DecisionLab({
               {busy && <button onClick={() => abort.current?.abort()}>Stop audition</button>}
             </section>
           )}
-          {mode === "Results" && <section className="dl-surface"><div className="dl-section-heading"><h2>Audition results</h2>{current && <Download run={current}/>}</div>{current ? <><p>{current.candidate.label} · adapter v{current.candidate.adapterVersion} · protocol v{current.protocolVersion} · {current.status}</p>{current.status === "running" && !busy && <p>Unfinished saved audition. Reload never dispatches remaining cases; create a new preview.</p>}{current.results.map((result,index)=><ResultCase key={result.snapshot.id} run={current} result={result} index={index} evaluations={lab.evaluations} onError={setError}/>)}</> : <p>No auditions yet. Preview evidence from Cases to begin.</p>}</section>}
+          {mode === "Results" && <section className="dl-surface"><div className="dl-section-heading"><h2>Audition results</h2>{current && <Download run={current}/>}</div>{current ? <><p>{current.candidate.label} · adapter v{current.candidate.adapterVersion} · protocol v{current.protocolVersion} · {current.status}</p>{current.status === "running" && !busy && <p>Unfinished saved audition. Reload never dispatches remaining cases; create a new preview.</p>}<AuditionFairness run={current} evaluations={lab.evaluations}/>{current.results.map((result,index)=><ResultCase key={result.snapshot.id} run={current} result={result} index={index} evaluations={lab.evaluations} onError={setError}/>)}</> : <p>No auditions yet. Preview evidence from Cases to begin.</p>}</section>}
           {mode === "Compare" && <><PairedComparison runs={lab.runs} evaluations={lab.evaluations} localCandidate={QWEN}/><PairedComparison runs={lab.runs} evaluations={lab.evaluations}/></>}
           {mode === "Evaluations" && <EvaluationDashboard runs={lab.runs} evaluations={lab.evaluations} cases={allCases}/>}
           {mode === "Candidates" && (
@@ -954,10 +955,9 @@ function CaseInspector({
         As of {new Date(c.evidenceAsOf).toISOString()} · {snapshot.historical} evidence ·{" "}
         {snapshot.eligibleModels.length} eligible models
       </p>
-      <details>
-        <summary>Eligibility, exclusions and retained facts</summary>
+      <EvidenceDisclosure label="Eligibility, exclusions and retained facts">
         <pre>{JSON.stringify(snapshot, null, 2)}</pre>
-      </details>
+      </EvidenceDisclosure>
       {allowWhatIf && (
         <div className="dl-controls">
           <label>
@@ -1106,7 +1106,7 @@ function AuditionReceipt({run,dismiss}:{run:AuditionRun;dismiss:()=>void}) {
 function HumanEvidence({result,candidate}:{result:AuditionResult;candidate:typeof LUNA}) {
   const s=result.snapshot, payload=adapterFor(candidate).preview(requireProjection(result),result.questions);
   const raw=getTelemetrySnapshot().executions.filter(e=>e.at<s.evidenceAsOf && !s.sourceRefs.some(ref=>ref===e.id || ref===`execution:${e.id}`)).slice(-30);
-  return <article className="dl-evidence-summary"><h3>{s.request.summary}</h3><dl><dt>Task</dt><dd>{s.request.taskType}</dd><dt>Candidate will consider</dt><dd>{s.eligibleDestinations.join(' · ') || 'No eligible destination'}</dd><dt>Eligible models</dt><dd>{s.eligibleModels.length}</dd><dt>Local worker</dt><dd>{s.eligibleModels.some(m=>m.location==='local')?'Verified eligible worker':'Unavailable'}</dd><dt>Execution / write authority</dt><dd>{s.eligibleModels.some(m=>m.capabilities?.hostedExecution)?'Some eligible workers support hosted execution':'No execution grant'} · {s.eligibleModels.some(m=>m.capabilities?.workspaceWrite==='supported')?'Write-capable worker available':'No workspace write grant'}</dd><dt>Historical evidence</dt><dd>{s.historical} · {s.facts.aggregates?.reduce((n,a)=>n+a.executions,0)??0} prior observations · {s.facts.window?.days??'Unknown'} day window</dd><dt>Estimated audition cost</dt><dd>{money(adapterFor(candidate).forecast(requireProjection(result),result.questions).usd)}</dd></dl><p>{candidate.location === "local" ? "Nothing leaves this Mac: the projection goes to the local Governor worker over loopback; rubrics, raw telemetry and grades stay local." : "Only this approved evidence projection leaves LocAI; rubrics, raw telemetry and local grades stay local."}</p><details><summary>Advanced evidence</summary><h4>Exact egress payload</h4><pre>{JSON.stringify(payload,null,2)}</pre><h4>Projection provenance</h4><pre>{JSON.stringify(result.projection?.manifest,null,2)}</pre><details><summary>Canonical evidence snapshot</summary><pre>{JSON.stringify(s,null,2)}</pre></details><details><summary>Raw telemetry — local inspection only</summary><pre>{JSON.stringify(raw,null,2)}</pre></details></details></article>;
+  return <article className="dl-evidence-summary"><h3>{s.request.summary}</h3><dl><dt>Task</dt><dd>{s.request.taskType}</dd><dt>Candidate will consider</dt><dd>{s.eligibleDestinations.join(' · ') || 'No eligible destination'}</dd><dt>Eligible models</dt><dd>{s.eligibleModels.length}</dd><dt>Local worker</dt><dd>{s.eligibleModels.some(m=>m.location==='local')?'Verified eligible worker':'Unavailable'}</dd><dt>Execution / write authority</dt><dd>{s.eligibleModels.some(m=>m.capabilities?.hostedExecution)?'Some eligible workers support hosted execution':'No execution grant'} · {s.eligibleModels.some(m=>m.capabilities?.workspaceWrite==='supported')?'Write-capable worker available':'No workspace write grant'}</dd><dt>Historical evidence</dt><dd>{s.historical} · {s.facts.aggregates?.reduce((n,a)=>n+a.executions,0)??0} prior observations · {s.facts.window?.days??'Unknown'} day window</dd><dt>Estimated audition cost</dt><dd>{money(adapterFor(candidate).forecast(requireProjection(result),result.questions).usd)}</dd></dl><p>{candidate.location === "local" ? "Nothing leaves this Mac: the projection goes to the local Governor worker over loopback; rubrics, raw telemetry and grades stay local." : "Only this approved evidence projection leaves LocAI; rubrics, raw telemetry and local grades stay local."}</p><EvidenceDisclosure label="Advanced evidence"><h4>Exact egress payload</h4><pre>{JSON.stringify(payload,null,2)}</pre><h4>Projection provenance</h4><pre>{JSON.stringify(result.projection?.manifest,null,2)}</pre><details><summary>Canonical evidence snapshot</summary><pre>{JSON.stringify(s,null,2)}</pre></details><details><summary>Raw telemetry — local inspection only</summary><pre>{JSON.stringify(raw,null,2)}</pre></details></EvidenceDisclosure></article>;
 }
 function ResultCase({run,result,index,evaluations,onError}:{run:AuditionRun;result:AuditionResult;index:number;evaluations:Evaluation[];onError:(error:string)=>void}) {
   /* v6.8.2 — a case with saved exceptions reopens its per-decision review. */ const [expanded,setExpanded]=useState(()=>evaluations.some(e=>e.runId===run.id&&e.snapshotId===result.snapshot.id&&(e.grade==='Wrong'||e.grade==='Unsafe'))), [saving,setSaving]=useState(false);

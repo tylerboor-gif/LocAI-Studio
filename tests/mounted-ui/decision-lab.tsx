@@ -65,7 +65,7 @@ await provesAsync(
     await click("Preview audition");
     assert.equal(calls, 0);
     assert.ok(r.root.findAll(n=>n.type==='article' && n.props?.className==='dl-evidence-summary').length);
-    assert.match(text(r.root),/Candidate will consider/);assert.match(text(r.root),/Advanced evidence/);
+    assert.match(text(r.root),/Candidate will consider/);assert.match(text(r.root),/Advanced evidence/);const disclosure=r.root.findAll(n=>n.type==='button'&&text(n).includes('Advanced evidence'))[0];assert.equal(disclosure.props['aria-expanded'],false);assert.equal(text(disclosure).startsWith('▸'),true);await act(async()=>disclosure.props.onClick());assert.equal(disclosure.props['aria-expanded'],true);assert.equal(text(disclosure).startsWith('▾'),true);assert.ok(disclosure.props['aria-controls']);await act(async()=>disclosure.props.onClick());assert.equal(disclosure.props['aria-expanded'],false);
     assert.ok(!r.root.findAll(n=>n.type==='details'&&n.props.open).length,'wire/debug is collapsed');
     assert.ok(
       button("Approve evidence and run").props.disabled,
@@ -94,7 +94,7 @@ await provesAsync(
     while(!button('Looks good')){assert.ok(Date.now()<deadline,'actual mounted Results must become available after durable outcome linkage');await settle();}
     assert.equal(calls, 1);
     assert.equal(getLedger().length, before + 1);
-    assert.match(text(r.root), /Audition results/);
+    assert.match(text(r.root), /Audition results/);assert.match(text(r.root),/Interface and quality/);assert.match(text(r.root),/locai-interface-quality\/1/);
     /* v6.8.2 Lane C — per-decision review opens from the explicit "Something's wrong" action, not a caret. */
     for (const b of r.root.findAll((n) => n.type === "button" && text(n) === "Something's wrong")) await act(async () => b.props.onClick());
     await settle();

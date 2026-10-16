@@ -23,3 +23,16 @@
 .srail-body:has([data-tai-contextual-settings]) .tai-session-usage{min-width:0;max-width:100%;width:100%;box-sizing:border-box}
 .srail-body:has([data-tai-contextual-settings]) .tai-session-usage :is(p,small,strong,span,dt,dd,summary,details,pre){min-width:0;max-width:100%;overflow-wrap:anywhere;box-sizing:border-box}
 .srail-body:has([data-tai-contextual-settings]) .tai-session-usage dl{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+/* v6.8.4.3 bounded transcript/readout polish, using existing shared HubSheet chrome. */
+[data-tai-contextual-settings] .tai-row-export.tai-history-actions{display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:0;border:0}
+[data-tai-contextual-settings] .tai-row-export.tai-history-actions button{width:auto;font-size:11px;padding:5px 9px}
+.tai-review-heading{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;border-bottom:1px solid var(--border);padding-bottom:12px}
+.tai-history-review .tai-transcript{list-style:none;padding:0;margin:0;display:grid;gap:10px}
+.tai-history-review .tai-transcript li{margin:0;padding:12px 14px;border:1px solid var(--border);border-radius:12px;background:var(--bg2);line-height:1.6}
+.tai-history-review .tai-review-speaker{color:var(--text-dim);font-size:11px}.tai-history-review .tai-transcript small:empty{display:none}
+.srail-body:has([data-tai-contextual-settings]) .tai-session-usage{display:grid;gap:8px;padding:12px;border:1px solid var(--border);border-radius:12px;background:var(--bg2);font-style:normal;line-height:1.5}
+.srail-body:has([data-tai-contextual-settings]) .tai-session-usage :is(p,h3,dl){margin:0;font-style:normal;text-align:left;transform:none}
+.srail-body:has([data-tai-contextual-settings]) .tai-session-usage :is(strong,small,dd,dt){font-style:normal;white-space:normal;word-break:normal}
+.srail-body:has([data-tai-contextual-settings]) .tai-session-usage dl{display:grid;gap:6px 10px}.tai-session-usage dd{margin:0}.tai-session-usage pre{white-space:pre-wrap;overflow-wrap:anywhere;overflow:auto;max-height:240px}
+.dl-evidence-disclosure{margin:12px 0}.decision-lab .dl-evidence-toggle{display:flex;align-items:baseline;gap:8px;text-align:left;width:100%;font-size:13px}.dl-evidence-toggle [data-evidence-caret]{flex:none;min-width:1em}.dl-evidence-disclosure>[hidden]{display:none}
+.dl-fairness{border:1px solid var(--border);border-radius:12px;padding:14px;margin:14px 0}.dl-fairness small{overflow-wrap:anywhere}.dl-fairness .dl-table-scroll{max-width:100%;overflow:auto}

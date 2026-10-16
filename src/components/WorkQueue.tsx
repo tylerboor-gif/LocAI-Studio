@@ -101,13 +101,14 @@ export function WorkQueue({ providers = [], connections = [] }: { catalogs?: Rec
 
   const openRepairBundle = (ids: string[]) => {
     if (!repoRootId) { setNotice('Choose a repository before starting a code repair.'); return; }
+    setAttachmentNames({});
     setRepairOriginalIds([...ids]);
     setRepairIds([...ids]);
   };
   const repairTickets = repairIds ? tickets.filter(t => repairIds.includes(t.id)) : [];
   const related = repairIds ? relatedTicketSuggestions(repairIds, tickets) : [];
   useEffect(() => {
-    if (!repairIds) { setAttachmentNames({}); return; }
+    if (!repairIds) return;
     const ids = tickets.filter(t => repairIds.includes(t.id)).flatMap(t => t.attachmentIds);
     let live = true;
     void Promise.all(ids.map(async id => [id, (await loadAttachment(id))?.name ?? id] as const)).then(rows => {
