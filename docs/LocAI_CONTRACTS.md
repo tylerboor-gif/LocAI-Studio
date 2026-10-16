@@ -1,3 +1,9 @@
+## v6.8.4.3 current engineering contracts
+
+ENGINEERING CANDIDATE / PARTIAL: LIVE PUBLISHER BLOCKED / OWNER SMOKE PENDING / INDEPENDENT FULL QUALIFICATION NOT RUN / NOT BASELINE-PROMOTED / NOT OFFICIAL RELEASE. Frozen source and gate evidence: build-contract/v6.8.4.3/HANDOFF.md. GitHub Issues owns remote ticket truth; draft routing never sends or starts jobs. Issue mutations require version comparison, frozen preview, native exact-operation owner presence and readback; no secret enters browser/model/ZIP. Native Mac/live acceptance remains pending. No blanket IndexedDB wipe or automatic closure.
+
+Contained verification guard remains unchanged and is not an OS sandbox. Production publisher always refuses; only scratch-Git/fake-network fixtures execute its prototype. Owner-approved isolated verification and protected immutable authorization are required before enabling. No auto baseline merge/release/paid call. New derived fairness reports do not rewrite original decision scores. Ledger correction is test precondition only; durable financial authority, historical receipt bytes, pricing/consent boundaries and all 17 permanent suites remain intact. Earlier contracts below are historical context, not current acceptance claims.
+
 ## v6.8.4 Gate A–B contracts
 
 Qwen conversation uses only the configured local Qwen3.5-4B four-bit directory and MLX-VLM 0.7.8 interpreter. No weight download, arbitrary file enumeration, shell/tool execution, provider credential or automatic cloud fallback. Loopback host/origin/client guards and per-spawn worker authentication remain required. Readiness is actual load plus a token self-check; fixture runtime/native audio cannot be reported as a real local session. Context is bounded to 16,384 prompt-plus-output tokens, concurrency to one request and generation to at most 768 tokens; omissions are explicit and the current turn/system authority is never silently sliced.

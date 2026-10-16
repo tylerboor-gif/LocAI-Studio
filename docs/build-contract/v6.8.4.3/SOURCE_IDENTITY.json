@@ -1,0 +1,20 @@
+{
+  "sourceCommit": "85dbf84807ec656b6faa95e037786085db7fdfc5",
+  "gitTree": "042ce7b264c14f954d3d00d1286e36c61784b4db",
+  "fingerprint": "718eb7716ca38e2b8159e6ebf565cc42eaa4bdd681001fbe8d59f053cbbd0b45",
+  "files": 1081,
+  "algorithm": "sha256 of UTF-8 lines: file-sha256 + two spaces + path + LF; canonical path order; exclude docs/ and BUILD_STATE.md, RESUME.md, THIRD_PARTY_NOTICES.md (same R2 rule)",
+  "thirdPartyLockIdenticalToR2": true,
+  "packageLockSHA256": "7ab988691cc020c9c26f3ebed91ad2ad601ebd02a26e0c3737a7aed66fd64572",
+  "historicalQualificationTree": "378c778d6621e8d71770a03172394810f067ae11",
+  "offlineGuardSHA256": "9f8a4344e555e9ae4835793735562692cfcab3583378c4d4004933e4b8be57cf",
+  "python": "3.12.14",
+  "platform": "Linux-6.18.44-x86_64-with-glibc2.41",
+  "node": "v24.19.0",
+  "npm": "11.9.0",
+  "providerCalls": "none",
+  "productLiveGitHubMutations": "none",
+  "fullQualificationGrid": "NOT RUN",
+  "applicationBuildSourceCommit": "e2f1038d662b522e9f5dc133de7fece5e02f8844",
+  "subsequentSourceDelta": "Only two historical handoff test bindings; application/build inputs identical"
+}

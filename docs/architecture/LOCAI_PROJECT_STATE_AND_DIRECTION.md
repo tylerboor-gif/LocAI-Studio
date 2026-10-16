@@ -7,6 +7,12 @@
 
 > **North star:** LocAI owns the user's work, tools, evidence, permissions and execution. **TAI** is the persistent, conversational way to use those capabilities. **One conceptual Intelligence Governor** can make evidence-grounded judgments about what to do and where to do it; **deterministic LocAI** independently enforces what can actually happen and what can spend. Models are replaceable. The owner retains final consent and acceptance.
 
+## 2026-10-16 engineering continuity — v6.8.4.3 partial candidate
+
+Owner authorized the source-audited build plan under docs/build-contract/v6.8.4.3/OWNER_PLAN.md, from exact R2 delivery 3eabef2. This records implementation evidence, not new owner acceptance. Frozen source 85dbf84807ec656b6faa95e037786085db7fdfc5; qualified baseline c856114 unchanged. R1/R2 failed qualifications remain immutable. GitHub-native issues are fixture-tested; native Mac acceptance pending. Publisher lane is PARTIAL / LIVE BLOCKED: existing Node verification guard is not OS/filesystem isolation, so automatic publication cannot trust a host journal as immutable against untrusted verification. Owner-approved isolation follow-up or explicit scope disposition is required; no policy weakening or native v6.8.5 scope expansion implied.
+
+See HANDOFF.md and scoped V6_8_4_3_ISSUE_STATUS.md for focused tests, lint debt (295 errors/194 warnings), review gates and remaining work. Decision Lab interface/quality separation is a versioned read-only interpretation, not historic regrading or proven rubric bias. v6.8.5 remains Fable's separately authorized native Capability Broker build. Issue #1 remains navigation only. Owner smoke, independent full qualification, baseline integration and official release are separate authorities; none is automatic.
+
 ## 0. There is only ONE live owner decision register
 
 This document **is** the product/architecture decision register and standing future-state reference. Do **not** create `ROADMAP_vNext.md`, `MASTER_HANDOFF_latest.md`, `DECISIONS_FINAL.md`, a competing “Constitution”, or another global planning file every build.

@@ -1,3 +1,11 @@
+## v6.8.4.3 engineering candidate — live publisher BLOCKED
+
+Launcher GitHub boundary: scripts/github/{service,credentials,keychain.swift,routes,mutations,journal}. Browser issue adapter: utils/githubClient.ts → tickets.ts/workHandoff.ts → WorkQueue/TicketIntake/GitHubIssueDetail/GitHubReview. GitHub records are authoritative; local entries are explicit unsent drafts/orphans with supplemental job links, no second issue store. Native exact-operation confirmation is separate from forgeable loopback headers; Mac acceptance pending.
+
+Publisher prototype: scripts/github/publisher.mjs, fixture tests/work-queue/github-publisher.ts. Production actions fail closed; IssueJobPublishing only displays the blocker. Existing scripts/heal/guard.cjs unchanged. heal/session verification binds source/candidate fingerprints; credentials/journal stay outside model tools, but this is not an OS sandbox and does not prove immutable authorization against untrusted Node. See build-contract/v6.8.4.3/GATE_D.md.
+
+Read-only interpretation: governor/fairness.ts + AuditionFairness; explicit evidence caret: EvidenceDisclosure. Historical adapters/grades unchanged. TAI presentation: TaiTranscriptHistory/TaiSessionUsage with existing HubSheet/store/export/controller; scoped styles in 66-v6842-r1.css. New test outputs: tests/support/qualificationArtifactPath.ts; historical evidence remains unchanged. Final scope/remaining issues: V6_8_4_3_ISSUE_STATUS.md. Historical mappings below remain dated context.
+
 ## v6.8.4.1 scoped Hub composition
 
 `HubWorkspace.tsx` reuses its existing result-card actions for collapsed output and the selected viewer summary. `ArtifactViewer.tsx` exposes that summary slot, preserves detailed revision evidence and measures the existing job toolbar for artifact-local expanded placement. `HubWorkerInspector.tsx` uses incumbent `useEscape` / red `hub-inspector-close` styling with focus return. CSS stays in `62-v684-tai-context.css`; no global Hub viewport or execution authority change. Permanent interaction regression: `tests/mounted-ui/hub-artifact-presentation.tsx`.
