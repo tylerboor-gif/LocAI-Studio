@@ -208,6 +208,7 @@ export function useTaiConversationParts(p: TaiConversationProps) {
             onOpen={()=>p.onLoadVoices(t.mode)} onRefresh={()=>p.onLoadVoices(t.mode,true)} onPick={id=>p.onVoice(t.mode,id)}/>
         ))}
       </div>
+      {p.historyPanel&&<div data-tai-history-fold>{p.historyPanel}</div>}
       {!live&&google&&<div className="locai-pill-group taui-caps" role="radiogroup" aria-label="Google session duration" data-google-duration>{CAPS.map(c=><button key={c} type="button" role="radio" aria-checked={capMin===c} className={`btn ${capMin===c?'btn-primary':'btn-ghost'}`} style={{flex:1,padding:'4px 0',fontSize:9}} onClick={()=>{setCapMin(c);clearApproval();}}>{c} min</button>)}</div>}
       {!live&&transport&&!['text','fixture'].includes(picked)&&<button className="btn btn-ghost taui-probe" data-tai-probe title="Checks the launcher and credential. Never starts recording or a provider session." onClick={()=>p.onProbe?.(picked)}>Check readiness</button>}
       {!live && transport && transport.mode !== 'text' && (
@@ -275,8 +276,8 @@ export function useTaiConversationParts(p: TaiConversationProps) {
           <p className="tai-fine">Measured runtime facts; UI delivery is not first audible playback or screen-paint timing. These are not owner hardware acceptance or an invoice.</p>
         </div></details> : null;
       })()}
-      {p.usagePanel&&<div data-tai-usage-context={showSessionFacts?'current-session':'previous-session'}>{!showSessionFacts&&<p className="tai-fine">Previous session usage · {s.mode}. These are retained facts, separate from the selected next transport.</p>}{p.usagePanel}</div>}
-      {p.historyPanel&&<details className="taui-fold" data-tai-history-fold><summary>Conversation history &amp; export</summary>{p.historyPanel}</details>}
+      {p.usagePanel&&<details className="taui-fold"><summary>Session usage &amp; diagnostics</summary><div data-tai-usage-context={showSessionFacts?'current-session':'previous-session'}>{!showSessionFacts&&<p className="tai-fine">Previous session usage · {s.mode}. These are retained facts, separate from the selected next transport.</p>}{p.usagePanel}</div></details>}
+
       {p.behaviorEditor&&<details className="taui-fold" data-tai-behavior-fold><summary>Conversation style</summary>{p.behaviorEditor}</details>}
     </div>
   );

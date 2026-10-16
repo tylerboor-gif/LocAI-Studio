@@ -1,3 +1,4 @@
+import {creativeMeta,type CreativeSpendCallback} from '../utils/creativeSpend';
 import { useState, useEffect, useRef } from 'react';
 import type { HistoryEntry } from '../types';
 import { SourcePanel } from '../components/SourcePanel';
@@ -5,7 +6,7 @@ import { GptTips } from '../components/GptTips';
 import { CloudStudio, cloudPill } from '../components/CloudStudio';
 import { ReferencePicker } from '../components/ReferencePicker';
 import { inferenceFetch, settleInferenceResponse } from '../utils/inferenceBroker';
-import { newActionId } from '../utils/requestTrace';
+import { newActionId, type UsageReceipt } from '../utils/requestTrace';
 
 // ── Sora video (v2.9.5, plan item F1) ────────────────────────────────────────
 // Verified shape from OpenAI's video-generation guide (Jul 2026):
@@ -22,7 +23,7 @@ import { newActionId } from '../utils/requestTrace';
 interface Props {
   apiKey: string;
   onGenerated: (entry: HistoryEntry) => void;
-  onSpend: (amount: number) => void;
+  onSpend: CreativeSpendCallback;
   enqueueGeneration?: (job: { mode: string; label: string; run: () => Promise<void> }) => void;
   queueCounts?: Record<string, number>;
   injectedPrompt?: string;
@@ -265,11 +266,12 @@ export function GptVideoPage({
       });
 
       setResult(dataUri);
-      settleInferenceResponse(res, {
+      const receipt: UsageReceipt = {
         usd: billedCost, confidence: 'derived', source: 'OpenAI Sora returned model/resolution/duration × per-second list price',
         pricingAsOf: '2026-09-08', estimatedUsd: remixId.trim() ? undefined : estCost,
         serviceUnits: { video_seconds: billedSeconds },
-      });
+      };
+      settleInferenceResponse(res,receipt);
       const entry: HistoryEntry = {
         id: crypto.randomUUID(),
         provider: 'openai',
@@ -286,7 +288,7 @@ export function GptVideoPage({
         count: 1,
       } as HistoryEntry;
       onGenerated(entry);
-      onSpend(billedCost);
+      onSpend(billedCost,creativeMeta(billedModel,'gpt-video',receipt,'video'));
 
       // Auto-download, matching the xAI video tabs (CDN-free: this is local bytes)
       const a = document.createElement('a');
@@ -295,7 +297,7 @@ export function GptVideoPage({
       document.body.appendChild(a); a.click(); a.remove();
     } catch (e) {
       const aborted = e instanceof DOMException && e.name === 'AbortError';
-      if (billingRes) settleInferenceResponse(billingRes, { estimatedUsd: remixId.trim() ? undefined : estCost, confidence: 'unknown', source: aborted ? 'Sora polling cancelled; remote job billing outcome unknown' : 'Sora job failed before a final billing receipt was available', pricingAsOf: '2026-09-08' }, { status: aborted ? 'aborted' : 'unknown', note: aborted ? 'Client stopped polling' : 'Job did not complete successfully' });
+      if (billingRes) {const receipt:UsageReceipt={ estimatedUsd: remixId.trim() ? undefined : estCost, confidence: 'unknown', source: aborted ? 'Sora polling cancelled; remote job billing outcome unknown' : 'Sora job failed before a final billing receipt was available', pricingAsOf: '2026-09-08' };settleInferenceResponse(billingRes,receipt,{ status: aborted ? 'aborted' : 'unknown', note: aborted ? 'Client stopped polling' : 'Job did not complete successfully' });onSpend(0,creativeMeta(model,'gpt-video',receipt,'video'));}
       if (!aborted) console.error('[sora] failed:', e);
       setError(aborted ? 'Cancelled — the render was abandoned client-side.' : (e instanceof Error ? e.message : 'Video generation failed'));
       if (!aborted) throw e;

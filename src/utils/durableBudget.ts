@@ -1,4 +1,4 @@
-import {idbAtomicUpdate} from './idb';
+import {idbAtomicUpdate,idbReadManyStrict} from './idb';
 import {jobLeaseKey,jobStopKey,validateJobLease,type JobLease} from './hubOwnership';
 
 export interface EconomicProvenance {
@@ -78,25 +78,35 @@ function publish(records:DurableBudget[]):void {
 }
 export function subscribeBudgets(listener:BudgetListener):()=>void {listeners.add(listener);return()=>{listeners.delete(listener);};}
 /** Strict, multi-wallet transactions are the authority. Cache is only a UI projection. */
-function transact(refs:DurableBudgetRef[],change:(states:DurableBudget[])=>void,guard?:JobLease):Promise<void> {
- const task=pending.then(async()=>{
-  if(storageError)throw storageError;
-  let next:DurableBudget[]=[];
-  let semanticError:unknown;
-  try {await idbAtomicUpdate([...new Set([...refs.map(ref=>key(ref.id)),...(guard?[jobLeaseKey(guard.jobId),jobStopKey(guard.jobId)]:[])])],values=>{
-   try {if(guard){if(values[jobStopKey(guard.jobId)])throw new Error('Stopped by the owner.');validateJobLease(values[jobLeaseKey(guard.jobId)],guard);}next=refs.map(ref=>decode(values[key(ref.id)],ref));change(next);}
-   catch(error){semanticError=error;throw error;}
-   return Object.fromEntries(next.map(state=>[key(state.id),JSON.stringify(state)]));
-  });}catch(error){if(error!==semanticError)storageError=error;throw error;}
-  publish(next);
- });
- pending=task.catch(()=>{});
- return task;
+async function updateNow(refs:DurableBudgetRef[],change:(states:DurableBudget[])=>void,guard?:JobLease):Promise<void> {
+ if(storageError)throw storageError;
+ let next:DurableBudget[]=[];let semanticError:unknown;
+ try {await idbAtomicUpdate([...new Set([...refs.map(ref=>key(ref.id)),...(guard?[jobLeaseKey(guard.jobId),jobStopKey(guard.jobId)]:[])])],values=>{
+  try {if(guard){if(values[jobStopKey(guard.jobId)])throw new Error('Stopped by the owner.');validateJobLease(values[jobLeaseKey(guard.jobId)],guard);}next=refs.map(ref=>decode(values[key(ref.id)],ref));change(next);}
+  catch(error){semanticError=error;throw error;}
+  return Object.fromEntries(next.map(state=>[key(state.id),JSON.stringify(state)]));
+ });}catch(error){if(error!==semanticError)storageError=error;throw error;}
+ publish(next);
 }
+function enqueue(task:()=>Promise<void>):Promise<void>{const next=pending.then(task);pending=next.catch(()=>{});return next;}
+function transact(refs:DurableBudgetRef[],change:(states:DurableBudget[])=>void,guard?:JobLease):Promise<void>{return enqueue(()=>updateNow(refs,change,guard));}
 export async function flushBudgetWrites():Promise<void>{await pending;if(storageError)throw storageError;}
 export async function hydrateBudgets(refs:DurableBudgetRef[]):Promise<void>{
- if(refs.length)await transact(refs,()=>{});
- else await flushBudgetWrites();
+ if(!refs.length)return flushBudgetWrites();
+ return enqueue(async()=>{
+  if(storageError)throw storageError;
+  let values:Record<string,unknown>;
+  try{values=await idbReadManyStrict(refs.map(ref=>key(ref.id)));}catch(error){storageError=error;throw error;}
+  // Decode every persisted wallet under the same supported schema contract. Never use a cache hit
+  // as proof of cross-tab freshness. Admission/settlement still re-read atomically in read/write txs.
+  const states=refs.map(ref=>decode(values[key(ref.id)],ref));
+  const requiresDurableChange=refs.some((ref,i)=>typeof values[key(ref.id)]!=='string'||JSON.parse(values[key(ref.id)] as string).ceilingUsd!==states[i].ceilingUsd);
+  if(requiresDurableChange){
+   // A missing legacy wallet or changed ceiling must be re-read and migrated atomically;
+   // another tab may have created/updated it since the read-only snapshot above.
+   await updateNow(refs,()=>{});
+  }else publish(states);
+ });
 }
 export function economicSnapshot(ref:DurableBudgetRef):EconomicSnapshot {
  const state=cache.get(ref.id)??initial(ref);

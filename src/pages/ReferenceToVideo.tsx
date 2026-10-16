@@ -1,3 +1,4 @@
+import {creativeMeta,type CreativeSpendCallback} from '../utils/creativeSpend';
 import React, { useState, useRef } from 'react';
 import type { GenerationMode, HistoryEntry } from '../types';
 import type { VideoResolution } from '../utils/api';
@@ -51,7 +52,7 @@ interface Props {
    *  images already act as a fallback if this collection is gone or unbuilt. */
   injectedReferenceCollectionId?: string;
   onReferenceCollectionConsumed?: () => void;
-  onSpend?: (amount: number) => void;
+  onSpend?: CreativeSpendCallback;
   enqueueGeneration?: (job: { mode: string; label: string; run: () => Promise<void> }) => void;
   queueCounts?: Record<string, number>;
 }
@@ -231,7 +232,6 @@ export function ReferenceToVideoPage({
     }
     if (!prompt.trim()) return;
 
-    onSpend?.(cost.low);
     setError(''); setLoading(true);
     setLoadingMsg('Starting...'); setLoadingPct(-1);
     abortRef.current = new AbortController();
@@ -283,6 +283,7 @@ export function ReferenceToVideoPage({
         duration, resolution,
         onStatusUpdate: (msg, pct) => { setLoadingMsg(msg); if (pct !== undefined) setLoadingPct(pct); setMsgKey(k => k + 1); },
         signal: abortRef.current.signal,
+        onReceipt:receipt=>onSpend?.(receipt.usd??receipt.estimatedUsd??0,creativeMeta(model,'reference-to-video',receipt,'video')),
       });
       setResult(url);
       // The raw CDN URL is cross-origin: the <video> may load but toDataURL()

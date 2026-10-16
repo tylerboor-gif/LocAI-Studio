@@ -25,14 +25,14 @@ await provesAsync({claim:['v6842.tai_controls','v6842.transcript_actions','v684.
     assert.ok(rail.querySelector('[data-tai-transport="gemini-live-free"]'));assert.ok(rail.querySelector('[data-tai-transport="gemini-live-paid"]'));
     assert.ok(rail.querySelector('[data-tai-history]'));assert.ok(usage.querySelector('[data-tai-usage-session]'));assert.match(usage.textContent!,/Idle \/ No current TAI usage/);
     for(let i=0;i<8&&!rail.textContent?.includes('An actual retained user turn');i++)await settle();
-    assert.match(rail.textContent!,/An actual retained user turn/);assert.ok(rail.querySelector('select[aria-label="Export TAI conversation"]'));assert.match(rail.textContent!,/Generated|provenance/);
+    assert.match(rail.textContent!,/An actual retained user turn/);assert.ok(rail.querySelector('select[aria-label="Export TAI conversation"]'));const view=[...rail.querySelectorAll('button')].find(b=>b.textContent?.startsWith('View ·'))!;await act(async()=>view.click());await settle();const dialog=document.querySelector('[role=dialog][aria-label="TAI transcript"]')!;assert.ok(dialog);assert.match(dialog.textContent!,/Generated|provenance/);assert.match(dialog.textContent!,/An actual retained user turn/);await act(async()=>{(dialog.querySelector('[aria-label="Close"]') as HTMLButtonElement).click();});
     assert.equal(rail.querySelector('[data-taui-visual-controls]'),null,'graphics controls leave the conversation rail');assert.equal(host.querySelectorAll('[data-taui-visual-controls]').length,1,'one existing graphics control owner');
     const volatility=[...host.querySelectorAll('.taui-rail-context label.tai-range')].find(n=>n.textContent?.includes('Volatility'))?.querySelector('input[type="range"]');
     assert.ok(volatility,'accepted volatility control remains in its associated label in the left Test Lab context');
     assert.equal(volatility!.getAttribute('min'),'0');assert.equal(volatility!.getAttribute('max'),'100');
     const propsKey=Object.keys(volatility!).find(k=>k.startsWith('__reactProps'))!;await act(async()=>{(volatility as any)[propsKey].onChange({target:{value:'37'}});});
     const retention=rail.querySelector('[role=switch][aria-label^="Retain TAI"]');assert.ok(retention,'shared accessible retention switch');assert.equal(retention!.tagName,'BUTTON');
-    assert.ok([...rail.querySelectorAll('button')].some(b=>b.textContent?.startsWith('View ·')),'retained transcript View action is explicit');assert.ok(rail.querySelector('.tai-history-export'),'retained transcript Export action is separate');
+    assert.ok([...rail.querySelectorAll('button')].some(b=>b.textContent?.startsWith('View ·')),'retained transcript View action is explicit');assert.ok(rail.querySelector('.tai-row-export'),'retained transcript Export action is separate');
     assert.equal(network,0,'render/selection does not open a mic or provider session');
     active=false;await act(async()=>root.render(page()));await settle();assert.equal(rail.querySelector('[data-tai-contextual-settings]'),null,'hidden KeepAlive Test Lab never portals controls');assert.equal(usage.querySelector('[data-tai-usage-session]'),null);
     assert.equal(host.querySelector('[data-taui]'),null,'stage remains Test Lab contained');

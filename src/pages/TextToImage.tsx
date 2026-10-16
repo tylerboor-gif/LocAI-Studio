@@ -1,3 +1,4 @@
+import {creativeMeta,type CreativeSpendCallback} from '../utils/creativeSpend';
 import { useEffect, useState, useRef } from 'react';
 import type { GenerationMode, HistoryEntry } from '../types';
 import { IMAGE_MODELS } from '../types';
@@ -19,7 +20,7 @@ interface Props {
   onSavePrompt: (text: string, mode: GenerationMode) => void;
   injectedPrompt: string;
   onPromptConsumed: () => void;
-  onSpend?: (amount: number) => void;
+  onSpend?: CreativeSpendCallback;
   enqueueGeneration?: (job: { mode: string; label: string; run: () => Promise<void> }) => void;
   queueCounts?: Record<string, number>;
   onSendToI2I?: (dataUri: string) => void;
@@ -118,7 +119,7 @@ export function TextToImagePage({
         model, aspectRatio, imageResolution, n: count, signal: controller.signal,
         onReceipt: receipt => {
           const usd = receipt.usd ?? receipt.estimatedUsd;
-          if (usd != null && Number.isFinite(usd)) { billedCost = usd; onSpend?.(usd); }
+          if (usd != null && Number.isFinite(usd)) billedCost = usd; onSpend?.(usd ?? 0,creativeMeta(model,'text-to-image',receipt,'image'));
         },
         ...(is20 ? { quality } : {}),
       });

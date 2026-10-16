@@ -1,3 +1,4 @@
+import {creativeMeta,type CreativeSpendCallback} from '../utils/creativeSpend';
 import React, { useState, useRef, useEffect } from 'react';
 import type { GenerationMode, HistoryEntry } from '../types';
 import type { VideoResolution } from '../utils/api';
@@ -42,7 +43,7 @@ interface Props {
   onPromptConsumed: () => void;
   injectedImageUri?: string;
   onImageConsumed?: () => void;
-  onSpend?: (amount: number) => void;
+  onSpend?: CreativeSpendCallback;
   enqueueGeneration?: (job: { mode: string; label: string; run: () => Promise<void> }) => void;
   queueCounts?: Record<string, number>;
   onThumbnailCaptured?: (entryId: string, thumbJpeg: string, fullFrameJpeg: string) => void;
@@ -150,7 +151,7 @@ export function ImageToVideoPage({
         model === 'grok-imagine-video-1.5' ? voiceIds : undefined,
         receipt => {
           const usd = receipt.usd ?? (receipt.confidence === 'estimated' ? receipt.estimatedUsd : undefined);
-          if (usd != null && Number.isFinite(usd)) { billedCost = usd; onSpend?.(usd); }
+          if (usd != null && Number.isFinite(usd)) billedCost = usd; onSpend?.(usd ?? 0,creativeMeta(model,'image-to-video',receipt,'video'));
         },
       );
       setResult(outputUrl);
@@ -187,7 +188,7 @@ export function ImageToVideoPage({
         abortRef.current?.signal,
         receipt => {
           const usd = receipt.usd ?? (receipt.confidence === 'estimated' ? receipt.estimatedUsd : undefined);
-          if (usd != null && Number.isFinite(usd)) { billedCost = usd; onSpend?.(usd); }
+          if (usd != null && Number.isFinite(usd)) billedCost = usd; onSpend?.(usd ?? 0,creativeMeta(model,'image-to-video',receipt,'video'));
         },
       );
       setExtendResult(extUrl);

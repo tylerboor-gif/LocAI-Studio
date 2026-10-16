@@ -1,3 +1,4 @@
+import {creativeMeta,type CreativeSpendCallback} from '../utils/creativeSpend';
 import { ResultStage } from '../components/ResultStage';
 import { openaiImageRequest, imageQualities } from '../utils/openaiImageRequest';
 import { useState, useEffect, useRef } from 'react';
@@ -23,7 +24,7 @@ interface Props {
   apiKey: string;
   models: OpenAIModelInfo[];
   onGenerated: (entry: HistoryEntry) => void;
-  onSpend: (amount: number) => void;
+  onSpend: CreativeSpendCallback;
   enqueueGeneration?: (job: { mode: string; label: string; run: () => Promise<void> }) => void;
   queueCounts?: Record<string, number>;
   injectedPrompt?: string;
@@ -186,7 +187,7 @@ export function GptImagePage({
         estimatedCost: receipt.usd == null ? undefined : receipt.usd / outputUris.length,
         resultSetId, resultSetIndex: index, resultSetCount: outputUris.length,
       }));
-      if (receipt.usd != null) onSpend(receipt.usd);
+      onSpend(receipt.usd??receipt.estimatedUsd??0,creativeMeta(model,isEdit?'gpt-image-edit':'gpt-image',receipt,'image',outputUris.length));
     } catch (e) {
       const aborted = e instanceof DOMException && e.name === 'AbortError';
       setError(aborted ? 'Cancelled before the request completed.' : (e instanceof Error ? e.message : 'Generation failed'));

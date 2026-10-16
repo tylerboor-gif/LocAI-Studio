@@ -1,6 +1,7 @@
 import '../support/setup';
 import {strict as assert} from 'node:assert';
 import {act} from 'react';
+import {createRoot} from 'react-dom/client';
 import TestRenderer from 'react-test-renderer';
 import {provesAsync,finishEvidenceSuite} from '../support/evidence';
 import {TaiConversation,type TaiTransportOption} from '../../src/components/tai/TaiConversation';
@@ -40,16 +41,17 @@ await provesAsync({claim:['v684.e03','v684.e04'],id:'v684.r1.history_export_sele
  const at=Date.now();const q=reduceTaiSession(newTaiSession({sessionId:'r1-retained-qwen',mode:'qwen-text',at}),{type:'user.typed',epoch:0,at,turnId:'u',text:'Historical Qwen specific text'});await saveTaiTranscript(q);
  const current=reduceTaiSession(newTaiSession({sessionId:'r1-current-free',mode:'gemini-live-free',at}),{type:'user.typed',epoch:0,at,turnId:'u',text:'Current Gemini specific text'});
  let blob:Blob|undefined;const oldCreate=URL.createObjectURL,oldRevoke=URL.revokeObjectURL;URL.createObjectURL=b=>{blob=b as Blob;return'blob:r1-test';};URL.revokeObjectURL=()=>{};
- let r!:TestRenderer.ReactTestRenderer;const flush=async()=>{};
+ const host=document.createElement('div');document.body.append(host);const root=createRoot(host);const flush=async()=>{};
+ const change=async(value:string)=>{const el=document.querySelector('select[aria-label="Export TAI conversation"]')!;const prop=Object.keys(el).find(k=>k.startsWith('__reactProps'))!;await act(async()=>{(el as any)[prop].onChange({target:{value}});});};
  try{
-  await act(async()=>{r=TestRenderer.create(<TaiTranscriptHistory session={current} flush={flush} saveStatus="Fixture saved"/>);await new Promise(r=>setTimeout(r,30));});
-  const select=()=>r.root.findByProps({'aria-label':'Export TAI conversation'});
-  assert.equal(r.root.findAll(n=>n.type==='select'&&n.props['aria-label']==='Export TAI conversation').length,1);
-  await act(async()=>select().props.onChange({target:{value:'md'}}));assert.match(await blob!.text(),/Current Gemini specific text/);assert.doesNotMatch(await blob!.text(),/Historical Qwen specific text/);
-  for(let i=0;i<30&&!r.root.findAll(n=>n.type==='button'&&text(n).includes('Historical Qwen specific text')).length;i++)await act(async()=>{await new Promise(r=>setTimeout(r,10));});
-  const historical=r.root.findAll(n=>n.type==='button'&&text(n).includes('Historical Qwen specific text'))[0];await act(async()=>historical.props.onClick());
-  for(let i=0;i<30&&!r.root.findAll(n=>n.props['data-tai-export-session']==='r1-retained-qwen').length;i++)await act(async()=>{await new Promise(r=>setTimeout(r,10));});
-  assert.equal(r.root.findAll(n=>n.props['data-tai-export-session']==='r1-retained-qwen').length,1);await act(async()=>select().props.onChange({target:{value:'json'}}));assert.equal(JSON.parse(await blob!.text()).record.session.sessionId,'r1-retained-qwen');assert.match(text(r.root),/Historical snapshot/);assert.equal(network,0);
- }finally{await act(async()=>r.unmount());URL.createObjectURL=oldCreate;URL.revokeObjectURL=oldRevoke;}
+  await act(async()=>root.render(<TaiTranscriptHistory session={current} flush={flush} saveStatus="Fixture saved"/>));
+  await act(async()=>{await new Promise(resolve=>setTimeout(resolve,30));});
+  assert.equal(document.querySelectorAll('select[aria-label="Export TAI conversation"]').length,1);
+  await change('md');assert.match(await blob!.text(),/Current Gemini specific text/);assert.doesNotMatch(await blob!.text(),/Historical Qwen specific text/);
+  const historical=[...host.querySelectorAll('button')].find(b=>b.textContent?.includes('Historical Qwen specific text'))!;assert.ok(historical);await act(async()=>historical.click());
+  await act(async()=>{await new Promise(resolve=>setTimeout(resolve,30));});
+  assert.equal(document.querySelectorAll('[data-tai-export-session="r1-retained-qwen"]').length,1);await change('json');assert.equal(JSON.parse(await blob!.text()).record.session.sessionId,'r1-retained-qwen');assert.match(document.querySelector('[role=dialog]')!.textContent!,/Historical snapshot/);assert.equal(network,0);
+ }finally{await act(async()=>root.unmount());host.remove();URL.createObjectURL=oldCreate;URL.revokeObjectURL=oldRevoke;}
+
 });
 finishEvidenceSuite('R1 compact selection, exact approvals and explicit history export; browser/Mac visual acceptance pending');

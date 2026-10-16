@@ -120,6 +120,7 @@ export interface ReferenceToVideoArgs {
   aspectRatio?: string;
   onStatusUpdate?: (msg: string, progress?: number) => void;
   signal?: AbortSignal;
+  onReceipt?: (receipt: UsageReceipt)=>void;
 }
 
 export async function referenceToVideo(args: ReferenceToVideoArgs): Promise<string> {
@@ -198,7 +199,7 @@ export async function referenceToVideo(args: ReferenceToVideoArgs): Promise<stri
   if (!requestId) throw new Error('No request_id in response');
 
   onStatusUpdate?.('Aurora is generating your reference-guided video...');
-  return pollVideoJob(apiKey, requestId, onStatusUpdate, signal, startRes, estimatedUsd);
+  return pollVideoJob(apiKey, requestId, onStatusUpdate, signal, startRes, estimatedUsd, args.onReceipt);
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -321,6 +322,7 @@ export async function openaiGenerateImage(
   const data = await r.json() as { data?: Array<{ b64_json?: string; url?: string }>; usage?: OpenAIImageUsageLike };
   const receipt = openaiImageUsageReceipt(model, data.usage, false);
   settleInferenceResponse(r, receipt);
+  if(Array.isArray(data.data))receipt.serviceUnits={...receipt.serviceUnits,output_images:data.data.length};
   opts.onReceipt?.(receipt);
   const out: string[] = [];
   for (const item of data.data ?? []) {
@@ -395,6 +397,7 @@ export async function generateTextToImage(
   const receipt: UsageReceipt = actualUsd != null
     ? { usd: actualUsd, confidence: 'actual', source: 'xAI usage.cost_in_usd_ticks', pricingAsOf: '2026-09-08', estimatedUsd: estimate }
     : { estimatedUsd: estimate, confidence: 'estimated', source: 'xAI Imagine estimate; provider cost field missing', pricingAsOf: '2026-09-08' };
+  if(Array.isArray(data.data))receipt.serviceUnits={...receipt.serviceUnits,output_images:data.data.length};
   settleInferenceResponse(res, receipt);
   opts.onReceipt?.(receipt);
   // Returned URLs are TEMPORARY. Anything archived must hold the bytes, not a
@@ -591,6 +594,7 @@ export async function generateImage(
   const receipt: UsageReceipt = actualUsd != null
     ? { usd: actualUsd, confidence: 'actual', source: 'xAI usage.cost_in_usd_ticks', pricingAsOf: '2026-09-08', estimatedUsd: estimate }
     : { estimatedUsd: estimate, confidence: 'estimated', source: 'xAI Imagine edit estimate; provider cost field missing', pricingAsOf: '2026-09-08' };
+  if(Array.isArray(data.data))receipt.serviceUnits={...receipt.serviceUnits,output_images:data.data.length};
   settleInferenceResponse(res, receipt);
   opts.onReceipt?.(receipt);
   if (is20) {
@@ -674,6 +678,7 @@ export async function generateMultiImageEdit(
   const receipt: UsageReceipt = actualUsd != null
     ? { usd: actualUsd, confidence: 'actual', source: 'xAI usage.cost_in_usd_ticks', pricingAsOf: '2026-09-08', estimatedUsd: estimate }
     : { estimatedUsd: estimate, confidence: 'estimated', source: 'xAI Imagine multi-edit estimate; provider cost field missing', pricingAsOf: '2026-09-08' };
+  if(Array.isArray(data.data))receipt.serviceUnits={...receipt.serviceUnits,output_images:data.data.length};
   settleInferenceResponse(res, receipt);
   opts.onReceipt?.(receipt);
   if (is20) {

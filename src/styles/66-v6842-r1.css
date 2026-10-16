@@ -1,0 +1,20 @@
+/* R1: contain actual descendants in the shared scrolling rail, without horizontal clipping. */
+.srail-body:has([data-tai-contextual-settings]){min-width:0}.srail-body:has([data-tai-contextual-settings]) :is(.srail-controls-slot,.srail-panel){min-width:0;max-width:100%}
+[data-tai-contextual-settings]{width:100%;box-sizing:border-box;min-width:0}
+[data-tai-contextual-settings] :is(.taui-session,.tai-history,[data-tai-history-fold],.tai-history-list,.tai-history-list li,.tai-export-choice,.tai-row-export){min-width:0;max-width:100%;box-sizing:border-box}
+[data-tai-contextual-settings] :is(.tai-history-list li,.tai-history-list button){width:auto;white-space:normal;overflow-wrap:anywhere}
+[data-tai-contextual-settings] .tai-history-list li{grid-template-columns:minmax(0,1fr);gap:4px;padding-block:7px;border-bottom:1px solid var(--border)}
+[data-tai-contextual-settings] .tai-history-list{max-height:170px;overflow-y:auto;padding-right:3px}
+[data-tai-contextual-settings] :is(.tai-history,.tai-transport,.taui-voices){padding:10px;border:1px solid var(--border);border-radius:12px;background:color-mix(in srgb,var(--bg2) 80%,transparent)}
+[data-tai-contextual-settings] .tai-history{gap:8px;border-top:2px solid var(--accent)}
+.tai-history-heading{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:6px}.tai-history-heading strong{font-size:13px}
+[data-tai-contextual-settings] .tai-row-export{padding:0;border:0;background:none}.tai-row-export summary{font-size:11px;cursor:pointer}.tai-row-export .tai-history-actions{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}
+.tai-history-review{min-width:0;display:grid;gap:12px}.tai-history-review :is(p,small,h4,span,li){white-space:pre-wrap;overflow-wrap:anywhere;min-width:0}.tai-history-review pre{white-space:pre-wrap;overflow-wrap:anywhere;max-width:100%;max-height:35vh;overflow:auto}.tai-history-review .tai-transcript{padding-left:20px;max-height:none;overflow:visible}.tai-history-review .tai-transcript li{display:grid;gap:6px;margin:12px 0;max-height:none}.tai-history-review .tai-export-choice{max-width:320px;display:grid;gap:6px}.tai-history-review select{width:100%;min-width:0}
+[data-tai-contextual-settings] .tai-session-start,[data-tai-contextual-settings] .tai-consent{min-width:0;max-width:100%}
+[data-tai-contextual-settings] button{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+/* Same composer, stronger floating presentation; no execution/state changes. */
+.tai-panel[data-taui] .taui-conversation{width:min(1120px,calc(100% - 8px));margin-top:22px}
+.tai-panel[data-taui] .taui-composer{padding:7px 12px 6px;border-radius:20px;background:color-mix(in srgb,var(--bg2) 48%,transparent);backdrop-filter:blur(24px) saturate(1.1);-webkit-backdrop-filter:blur(24px) saturate(1.1);box-shadow:0 12px 35px #0003}
+.tai-panel[data-taui] .taui-universal .tl-composer textarea{min-height:36px;padding:5px 3px;line-height:1.45}.tai-panel[data-taui] .tai-composer-mode{margin:2px 0;font-size:10px;line-height:1.3;opacity:.8}.tai-panel[data-taui] .taui-composer-bar{padding-top:4px}.tai-panel[data-taui] .taui-universal .tai-composer-preview{max-height:70px;padding-block:4px}
+@media(max-width:1000px){.tai-panel[data-taui] .taui-conversation{width:100%;margin-top:14px}}
+.financial-observatory tr[data-ledger-record]{cursor:pointer}.financial-observatory tr[data-ledger-record]:hover{background:color-mix(in srgb,var(--accent) 6%,transparent)}.financial-observatory tr[data-ledger-record]:focus-visible,.financial-observatory .fo-record-detail:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}

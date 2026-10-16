@@ -1,3 +1,4 @@
+import {hubFirstUsefulFrame} from '../utils/hubStartupMetrics';
 import type { ChatProject } from '../utils/projectChat';
 import { HubBatchWork } from './HubBatchWork';
 import { newDefaultPosture, DEFAULT_HUB_TARGET_USD } from '../utils/spendPosture';
@@ -239,6 +240,7 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
   const presets = usePresets();
   const [projects, , projectsReady] = useSharedProjects();
   const ledger = useSyncExternalStore(subscribeLedger, getLedger, getLedger);
+  useEffect(()=>{if(!active||!jobsReady||typeof requestAnimationFrame==='undefined')return;let second:number|undefined;const frame=requestAnimationFrame(()=>{second=requestAnimationFrame(hubFirstUsefulFrame);});return()=>{cancelAnimationFrame(frame);if(second!==undefined)cancelAnimationFrame(second);};},[active,jobsReady]);
   const [activeId, setActiveId] = useState('');
   const [view, setView] = useState<'team' | 'board' | 'crew' | 'ledger'>('board');
   const [composing, setComposing] = useState(false);

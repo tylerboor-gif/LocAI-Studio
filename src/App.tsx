@@ -1,3 +1,4 @@
+import {createCreativeSpendSink,type CreativeSpendMeta} from './utils/creativeSpend';
 import { prepareTaiImageDraft } from './utils/tai/imageDraft';
 import {QualificationDraftPanel,type QualificationInsertion} from "./components/QualificationDraftPanel";
 import { navigateLabPlan } from './utils/testLab/navigation';
@@ -2187,6 +2188,7 @@ export default function App() {
   // Wrap addSpend to also refresh credit balance after generation
   // xAI lifetime ledger — mirrors the GPT one so both account tabs show parity.
   const [xaiSpendTotal, setXaiSpendTotal] = useState<number>(() => Number(localStorage.getItem('grok-studio-xai-spend') ?? '0') || 0);
+  const [creativeSink]=useState(()=>createCreativeSpendSink());
   const onSpend = React.useCallback((amount: number, opts?: SpendOpts) => {
     if (opts?.ledger !== false) recordLedger({ space: 'xai', provider: 'xai', usd: amount, ...ledgerExtra(opts) });   // v6.0 — the ledger row behind the float (the Hub writes its own richer row)
     addSpend(amount);
@@ -4164,7 +4166,7 @@ export default function App() {
             apiKey={openaiKey}
             models={gptModels.image}
             onGenerated={entry => addEntryFiled({ ...entry, originSurface: entry.originSurface || 'gpt-image' })}
-            onSpend={addGptSpend}
+            onSpend={(usd,meta?:CreativeSpendMeta)=>{if(meta?.creative)void creativeSink.report('gpt',usd,meta,delta=>addGptSpend(delta,{ledger:false})).catch(error=>console.error('Creative receipt projection failed',error));else addGptSpend(usd);}}
             enqueueGeneration={enqueueGeneration}
             queueCounts={queueCounts}
             injectedPrompt={page === 'gpt-image' ? injectedPrompt : ''}
@@ -4178,7 +4180,7 @@ export default function App() {
             apiKey={openaiKey}
             models={gptModels.image}
             onGenerated={entry => addEntryFiled({ ...entry, originSurface: entry.originSurface || 'gpt-edit' })}
-            onSpend={addGptSpend}
+            onSpend={(usd,meta?:CreativeSpendMeta)=>{if(meta?.creative)void creativeSink.report('gpt',usd,meta,delta=>addGptSpend(delta,{ledger:false})).catch(error=>console.error('Creative receipt projection failed',error));else addGptSpend(usd);}}
             enqueueGeneration={enqueueGeneration}
             queueCounts={queueCounts}
             injectedPrompt={page === 'gpt-edit' ? injectedPrompt : ''}
@@ -4192,7 +4194,7 @@ export default function App() {
           <GptVideoPage
             apiKey={openaiKey}
             onGenerated={entry => addEntryFiled({ ...entry, originSurface: entry.originSurface || 'gpt-video' })}
-            onSpend={addGptSpend}
+            onSpend={(usd,meta?:CreativeSpendMeta)=>{if(meta?.creative)void creativeSink.report('gpt',usd,meta,delta=>addGptSpend(delta,{ledger:false})).catch(error=>console.error('Creative receipt projection failed',error));else addGptSpend(usd);}}
             enqueueGeneration={enqueueGeneration}
             queueCounts={queueCounts}
             injectedPrompt={page === 'gpt-video' ? injectedPrompt : ''}
@@ -4473,7 +4475,7 @@ export default function App() {
             apiKey={geminiKey}
             models={geminiModels.image.length ? geminiModels.image : FALLBACK_IMAGE}
             onGenerated={entry => addEntryFiled({ ...entry, originSurface: entry.originSurface || 'gemini-image' })}
-            onSpend={addGeminiSpend}
+            onSpend={(usd,meta?:CreativeSpendMeta)=>{if(meta?.creative)void creativeSink.report('gemini',usd,meta,delta=>addGeminiSpend(delta,{ledger:false})).catch(error=>console.error('Creative receipt projection failed',error));else addGeminiSpend(usd);}}
             injectedPrompt={page === 'gemini-image' ? injectedPrompt : ''}
             onPromptConsumed={() => setInjectedPrompt('')}
             onSavePrompt={(t) => savePrompt(t, 'gemini-image' as never)}
@@ -4485,7 +4487,7 @@ export default function App() {
             apiKey={geminiKey}
             models={geminiModels.image.length ? geminiModels.image : FALLBACK_IMAGE}
             onGenerated={entry => addEntryFiled({ ...entry, originSurface: entry.originSurface || 'gemini-edit' })}
-            onSpend={addGeminiSpend}
+            onSpend={(usd,meta?:CreativeSpendMeta)=>{if(meta?.creative)void creativeSink.report('gemini',usd,meta,delta=>addGeminiSpend(delta,{ledger:false})).catch(error=>console.error('Creative receipt projection failed',error));else addGeminiSpend(usd);}}
             injectedPrompt={page === 'gemini-edit' ? injectedPrompt : ''}
             onPromptConsumed={() => setInjectedPrompt('')}
             injectedImageUri={page === 'gemini-edit' ? injectedImageUri : ''}
@@ -4527,7 +4529,7 @@ export default function App() {
           <GeminiVideoPage
             apiKey={geminiKey}
             onGenerated={entry => addEntryFiled({ ...entry, originSurface: entry.originSurface || 'gemini-video' })}
-            onSpend={addGeminiSpend}
+            onSpend={(usd,meta?:CreativeSpendMeta)=>{if(meta?.creative)void creativeSink.report('gemini',usd,meta,delta=>addGeminiSpend(delta,{ledger:false})).catch(error=>console.error('Creative receipt projection failed',error));else addGeminiSpend(usd);}}
             injectedPrompt={page === 'gemini-video' ? injectedPrompt : ''}
             injectedSlot={page === 'gemini-video' ? veoInject : null}
             onSlotConsumed={() => setVeoInject(null)}
@@ -5080,6 +5082,7 @@ export default function App() {
             apiKey={apiKey}
             onGenerated={entry => addEntryAndTrackFiled({ ...entry, originSurface: entry.originSurface || 'text-to-image' })}
             {...commonProps}
+            onSpend={(usd,meta?:CreativeSpendMeta)=>{if(meta?.creative)void creativeSink.report('xai',usd,meta,delta=>onSpend(delta,{ledger:false})).catch(error=>console.error('Creative receipt projection failed',error));else onSpend(usd);}}
             injectedPrompt={promptFor('text-to-image')}
             onSendToI2I={handleSendToI2I}
             onSendToI2V={handleSendToI2V}
@@ -5094,6 +5097,7 @@ export default function App() {
             apiKey={apiKey}
             onGenerated={entry => addEntryAndTrackFiled({ ...entry, originSurface: entry.originSurface || 'image-to-image' })}
             {...commonProps}
+            onSpend={(usd,meta?:CreativeSpendMeta)=>{if(meta?.creative)void creativeSink.report('xai',usd,meta,delta=>onSpend(delta,{ledger:false})).catch(error=>console.error('Creative receipt projection failed',error));else onSpend(usd);}}
             injectedPrompt={promptFor('image-to-image')}
             injectedImageUri={page === 'image-to-image' ? injectedImageUri : ''}
             onImageConsumed={() => setInjectedImageUri('')}
@@ -5113,6 +5117,7 @@ export default function App() {
             apiKey={apiKey}
             onGenerated={entry => addEntryAndTrackFiled({ ...entry, originSurface: entry.originSurface || 'multi-image-edit' })}
             {...commonProps}
+            onSpend={(usd,meta?:CreativeSpendMeta)=>{if(meta?.creative)void creativeSink.report('xai',usd,meta,delta=>onSpend(delta,{ledger:false})).catch(error=>console.error('Creative receipt projection failed',error));else onSpend(usd);}}
             injectedPrompt={promptFor('multi-image-edit')}
             injectedImageUri={page === 'multi-image-edit' ? injectedImageUri : ''}
             injectedImageSlot={injectedImageSlot}
@@ -5131,6 +5136,7 @@ export default function App() {
             apiKey={apiKey}
             onGenerated={entry => addEntryAndTrackFiled({ ...entry, originSurface: entry.originSurface || 'text-to-video' })}
             {...commonProps}
+            onSpend={(usd,meta?:CreativeSpendMeta)=>{if(meta?.creative)void creativeSink.report('xai',usd,meta,delta=>onSpend(delta,{ledger:false})).catch(error=>console.error('Creative receipt projection failed',error));else onSpend(usd);}}
             injectedPrompt={promptFor('text-to-video')}
             onThumbnailCaptured={updateThumbnail}
             onSendToCapture={handleSendToCapture}
@@ -5142,6 +5148,7 @@ export default function App() {
             apiKey={apiKey}
             onGenerated={entry => addEntryAndTrackFiled({ ...entry, originSurface: entry.originSurface || 'image-to-video' })}
             {...commonProps}
+            onSpend={(usd,meta?:CreativeSpendMeta)=>{if(meta?.creative)void creativeSink.report('xai',usd,meta,delta=>onSpend(delta,{ledger:false})).catch(error=>console.error('Creative receipt projection failed',error));else onSpend(usd);}}
             injectedPrompt={promptFor('image-to-video')}
             injectedImageUri={page === 'image-to-video' ? injectedImageUri : ''}
             onImageConsumed={() => setInjectedImageUri('')}
@@ -5155,6 +5162,7 @@ export default function App() {
             apiKey={apiKey}
             onGenerated={entry => addEntryAndTrackFiled({ ...entry, originSurface: entry.originSurface || 'reference-to-video' })}
             {...commonProps}
+            onSpend={(usd,meta?:CreativeSpendMeta)=>{if(meta?.creative)void creativeSink.report('xai',usd,meta,delta=>onSpend(delta,{ledger:false})).catch(error=>console.error('Creative receipt projection failed',error));else onSpend(usd);}}
             injectedPrompt={promptFor('reference-to-video')}
             injectedImageUri={page === 'reference-to-video' ? injectedImageUri : ''}
             injectedImageSlot={injectedImageSlot}

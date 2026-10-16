@@ -1,3 +1,4 @@
+import {hubStartupSample} from './hubStartupMetrics';
 // Tiny IndexedDB key-value store for full-resolution image data URIs.
 // Rationale: keeping every history entry's full base64 image in the JS heap
 // (React state) is the main cause of tab crashes after many generations. We move
@@ -157,9 +158,10 @@ export async function idbPutStrict(key: string, value: IdbValue): Promise<void> 
 export async function idbAtomicUpdate(keys: string[], update: (values: Record<string, IdbValue | undefined>) => Record<string, IdbValue | null>): Promise<void> {
   const db = await openDb(); if (!db) throw new Error('Archive storage is unavailable.');
   return new Promise((resolve,reject) => {
+    const done=hubStartupSample('atomicWrite');
     const tx=db.transaction(STORE,'readwrite'), store=tx.objectStore(STORE);
     const values:Record<string,IdbValue|undefined>={};let remaining=keys.length;
-    tx.oncomplete=()=>{if(keys.some(isArchiveKey))notifyArchiveChanged();resolve();};
+    tx.oncomplete=()=>{done();if(keys.some(isArchiveKey))notifyArchiveChanged();resolve();};
     tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error??new Error('Archive update aborted.'));
     for(const key of keys){const req=store.get(key);req.onsuccess=()=>{values[key]=req.result;if(--remaining===0){try{for(const[k,v]of Object.entries(update(values))){if(v===null)store.delete(k);else store.put(v,k);}}catch(e){tx.abort();reject(e);}}};}
   });
@@ -327,4 +329,15 @@ export async function idbVisitPrefixStrict(prefix: string, visit: (key: string, 
       batch();
     } catch (error) { reject(error); }
   });
+}
+
+/** Strict consistent read of explicit wallet keys. No writes, notifications or schema changes. */
+export async function idbReadManyStrict(keys:string[]):Promise<Record<string,IdbValue|undefined>> {
+ const db=await openDb();if(!db)throw new Error('Archive storage is unavailable.');
+ return new Promise((resolve,reject)=>{
+  const done=hubStartupSample('walletRead'),values:Record<string,IdbValue|undefined>={};
+  const tx=db.transaction(STORE,'readonly'),store=tx.objectStore(STORE);
+  for(const key of new Set(keys)){const request=store.get(key);request.onsuccess=()=>{values[key]=request.result;};}
+  tx.oncomplete=()=>{done();resolve(values);};tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error??new Error('Wallet read aborted.'));
+ });
 }

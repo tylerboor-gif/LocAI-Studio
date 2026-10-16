@@ -924,6 +924,7 @@ export async function veoGenerate(opts: {
   durationSeconds?: number;
   signal?: AbortSignal;
   onStatus?: (msg: string) => void;
+  onReceipt?: (receipt: UsageReceipt)=>void;
 }): Promise<{ blob: Blob; mimeType: string; uri?: string }> {
   if (opts.model.trim() === GEMINI_ARGON.id) throw new Error('Gemini 4 Argon returns text only; video generation is unsupported.');
   // ── v3.9.3 ────────────────────────────────────────────────────────────────
@@ -964,12 +965,13 @@ export async function veoGenerate(opts: {
   }
   const start = await res.json();
   // Operation name may be full resource or relative
+  const settle=(response:Response,receipt:UsageReceipt,extra?:Parameters<typeof settleInferenceResponse>[2])=>{settleInferenceResponse(response,receipt,extra);opts.onReceipt?.(receipt);};
   const opName: string = start.name || start.operation?.name || '';
   if (!opName) throw new Error('Veo did not return an operation name');
   // Poll until done (up to ~10 min)
   for (let i = 0; i < 120; i++) {
     if (opts.signal?.aborted) {
-      settleInferenceResponse(res, { estimatedUsd: estimatedUsd ?? undefined, confidence: 'unknown', source: 'Veo polling cancelled; remote job may still complete and bill', pricingAsOf: '2026-09-08' }, { status: 'aborted', note: 'Local polling cancelled before final operation state' });
+      settle(res, { estimatedUsd: estimatedUsd ?? undefined, confidence: 'unknown', source: 'Veo polling cancelled; remote job may still complete and bill', pricingAsOf: '2026-09-08' }, { status: 'aborted', note: 'Local polling cancelled before final operation state' });
       throw new DOMException('Aborted', 'AbortError');
     }
     await new Promise(r => setTimeout(r, 5000));
@@ -982,7 +984,7 @@ export async function veoGenerate(opts: {
       st = await fetch(geminiUrl(path, opts.key), { headers: headers(opts.key), signal: opts.signal });
     } catch (e) {
       if (e instanceof DOMException && e.name === 'AbortError') {
-        settleInferenceResponse(res, { estimatedUsd: estimatedUsd ?? undefined, confidence: 'unknown', source: 'Veo polling cancelled; remote job may still complete and bill', pricingAsOf: '2026-09-08' }, { status: 'aborted', note: 'Local polling cancelled before final operation state' });
+        settle(res, { estimatedUsd: estimatedUsd ?? undefined, confidence: 'unknown', source: 'Veo polling cancelled; remote job may still complete and bill', pricingAsOf: '2026-09-08' }, { status: 'aborted', note: 'Local polling cancelled before final operation state' });
       }
       throw e;
     }
@@ -990,7 +992,7 @@ export async function veoGenerate(opts: {
     const data = await st.json();
     if (data.done) {
       if (data.error) {
-        settleInferenceResponse(res, { usd: 0, confidence: 'derived', source: 'Google Veo pricing: unsuccessful generation is not charged', pricingAsOf: '2026-09-08', estimatedUsd: estimatedUsd ?? undefined });
+        settle(res, { usd: 0, confidence: 'derived', source: 'Google Veo pricing: unsuccessful generation is not charged', pricingAsOf: '2026-09-08', estimatedUsd: estimatedUsd ?? undefined });
         throw new Error(data.error.message || 'Veo operation failed');
       }
       // Response shapes vary: try common paths
@@ -1012,7 +1014,7 @@ export async function veoGenerate(opts: {
         const bin = atob(b64);
         const arr = new Uint8Array(bin.length);
         for (let j = 0; j < bin.length; j++) arr[j] = bin.charCodeAt(j);
-        settleInferenceResponse(res, estimatedUsd != null
+        settle(res, estimatedUsd != null
           ? { usd: estimatedUsd, confidence: 'derived', source: 'Google Veo 3.1 successful generation × per-second list price', pricingAsOf: '2026-09-08', estimatedUsd, serviceUnits: { video_seconds: billedSeconds } }
           : { confidence: 'unknown', source: `No verified Veo price for ${opts.model}/${opts.resolution || '720p'}`, pricingAsOf: '2026-09-08', serviceUnits: { video_seconds: billedSeconds } });
         return { blob: new Blob([arr], { type: 'video/mp4' }), mimeType: 'video/mp4' };
@@ -1026,7 +1028,7 @@ export async function veoGenerate(opts: {
         const vidRes = await fetch(dl, { headers: headers(opts.key), signal: opts.signal });
         if (!vidRes.ok) throw new Error(`Video download failed (${vidRes.status})`);
         const blob = await vidRes.blob();
-        settleInferenceResponse(res, estimatedUsd != null
+        settle(res, estimatedUsd != null
           ? { usd: estimatedUsd, confidence: 'derived', source: 'Google Veo 3.1 successful generation × per-second list price', pricingAsOf: '2026-09-08', estimatedUsd, serviceUnits: { video_seconds: billedSeconds } }
           : { confidence: 'unknown', source: `No verified Veo price for ${opts.model}/${opts.resolution || '720p'}`, pricingAsOf: '2026-09-08', serviceUnits: { video_seconds: billedSeconds } });
         return { blob, mimeType: blob.type || 'video/mp4', uri: fileUri };
@@ -1034,7 +1036,7 @@ export async function veoGenerate(opts: {
       throw new Error('Veo finished but no video payload was found in the operation response');
     }
   }
-  settleInferenceResponse(res, { estimatedUsd: estimatedUsd ?? undefined, confidence: 'unknown', source: 'Veo polling timed out; remote job billing outcome unknown', pricingAsOf: '2026-09-08' }, { status: 'unknown', note: 'Polling timed out before final operation state' });
+  settle(res, { estimatedUsd: estimatedUsd ?? undefined, confidence: 'unknown', source: 'Veo polling timed out; remote job billing outcome unknown', pricingAsOf: '2026-09-08' }, { status: 'unknown', note: 'Polling timed out before final operation state' });
   throw new Error('Veo timed out after 10 minutes');
 }
 

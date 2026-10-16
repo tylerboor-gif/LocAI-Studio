@@ -1,3 +1,4 @@
+import {beginHubStartupMetrics,hubStartupSample,finishHubStartupMetrics} from './hubStartupMetrics';
 import { spendingAuthority, fullSendState, type FullSendAuthorization } from './fullSendAuthority';
 import {taskOutputRequirement,OutputAllowanceError,type OutputRequirement} from './hubOutputRequirement';
 import {automaticRecoveryBound,boundedRecoveryDelay,waitRecoveryBackoff} from './hubRecoveryBounds';
@@ -1527,6 +1528,7 @@ export function ensureJobsLoaded(): Promise<void> {
   if (loaded) return Promise.resolve();
   if (loading) return loading;
   loading = (async () => {
+    beginHubStartupMetrics();const readDone=hubStartupSample('jobReadDecode');
     try {
       const raw = await idbGet(KEY);
       if (typeof raw === 'string' && raw) jobs = (JSON.parse(raw) as HubJob[]).map(j => ({
@@ -1552,14 +1554,18 @@ export function ensureJobsLoaded(): Promise<void> {
         tasks: (j.tasks ?? []).map(t => t.status === 'doing' ? { ...t, status: 'todo' } : t),
       }));
     } catch { jobs = []; }
+    readDone();const refsDone=hubStartupSample('walletReferences');
     // Sequential bounded waves reduce cold-entry transaction overhead without parallelizing authority.
     // loaded remains false until every wallet is hydrated; no wallet is advertised safe early.
     const hydrationRefs=jobs.flatMap(job=>[{id:`hub:${job.id}:job`,ceilingUsd:spendingAuthority(job).enforcedJobCeilingUsd,committedUsd:job.totalUsd,allowUnknownPricing:spendingAuthority(job).generalUnknownApproved,legacyTaskUsd:Object.fromEntries(job.tasks.map(t=>[t.id,t.spendUsd])),legacyRoleUsd:job.spendByRole,legacyUnresolved:(job.spendEvidence??historicalSpendEvidence(job)).job.unresolved>0},...job.roles.filter(r=>r.ceilingUsd>0).map(r=>({id:`hub:${job.id}:role:${r.id}`,ceilingUsd:r.ceilingUsd,committedUsd:job.spendByRole[r.id]??0,allowUnknownPricing:spendingAuthority(job).generalUnknownApproved}))]);
+    refsDone();const hydrationDone=hubStartupSample('walletHydration');
     for(let i=0;i<hydrationRefs.length;i+=32)await hydrateBudgets(hydrationRefs.slice(i,i+32));
-    loaded = true; emit();
+    hydrationDone();const publicationDone=hubStartupSample('readyPublication');
+    loaded = true; emit();publicationDone();
     /* Hydration above precedes `loaded`, so it never projected. Previously the first unrelated wallet change anywhere
        did this implicitly; now it is explicit and happens exactly once. */
-    projectJobEconomics(() => true);
+    const projectionDone=hubStartupSample('economicProjection');projectJobEconomics(() => true);projectionDone();
+    const flushDone=hubStartupSample('ledgerFlush');void flushLedgerProjections().finally(()=>{flushDone();finishHubStartupMetrics();});
   })();
   return loading;
 }

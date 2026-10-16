@@ -1,3 +1,4 @@
+import {creativeMeta,type CreativeSpendCallback} from '../utils/creativeSpend';
 import {geminiVeoModelTier} from '../utils/exactPricing';
 import { validateVeo, veoAllowedDurations, VEO_DURATIONS } from '../utils/generativeCapabilities';
 import { ResultAction } from '../components/ResultAction';
@@ -14,7 +15,7 @@ interface Props {
   apiKey: string;
   models?: GeminiModel[];
   onGenerated: (entry: HistoryEntry) => void;
-  onSpend: (amount: number) => void;
+  onSpend: CreativeSpendCallback;
   injectedPrompt?: string;
   onPromptConsumed?: () => void;
   onSavePrompt?: (text: string) => void;
@@ -185,6 +186,7 @@ export function GeminiVideoPage({
         durationSeconds: duration,
         signal: ac.signal,
         onStatus: setStatus,
+        onReceipt:receipt=>onSpend(receipt.usd??receipt.estimatedUsd??0,creativeMeta(model,'gemini-video',receipt,'video')),
       });
       // data:video so useStorage persists the clip (same path as Sora data URIs)
       const dataUrl = await new Promise<string>((resolve, reject) => {
@@ -197,7 +199,7 @@ export function GeminiVideoPage({
       // v6.2 — Veo 3.1 is billed per generated second, not a flat per-video fee.
       const perSecond = veoPricePerSecond(model, resolution);
       const cost = perSecond == null ? undefined : perSecond * (extensionSource ? 7 : 8);
-      if (cost != null) onSpend(cost);
+      // Receipt callback above owns the one financial projection; Gallery estimate below stays separate.
       onGenerated({
         id: `veo-${Date.now()}`,
         provider: 'gemini',

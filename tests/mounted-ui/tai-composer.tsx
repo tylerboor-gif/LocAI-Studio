@@ -62,7 +62,8 @@ await provesAsync({ claim: ["v683.composer.rehearsal_conversation", "v683.compos
   assert.match(txt(byData("data-tai-disclosure", "fixture")), /No cost/);
   await act(async () => byData("data-tai-session", "start").props.onClick()); await settle(60);
   assert.ok(byData("data-tai-session", "stop"), "a live session always shows Stop");
-  await type("Tell me about the Hub"); await enter(); await settle(80);
+  await type("Tell me about the Hub"); await enter();
+  for(let n=0;n<50&&!/Fixture reply 1/.test(transcript());n++)await settle(20);
   assert.match(transcript(), /Fixture reply 1/); assert.match(transcript(), /fixture dialogue/);
   assert.ok(facts.some((f) => f.type === "voice.final") && facts.filter((f) => f.type.startsWith("voice.")).every((f) => f.rehearsal), "orb facts are real session events, labelled rehearsal");
   await act(async () => byData("data-tai-session", "stop").props.onClick()); await settle(40);
