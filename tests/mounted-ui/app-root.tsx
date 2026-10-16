@@ -134,10 +134,14 @@ await provesAsync({claim:['owner.05.01','owner.05.02','owner.05.05'],id:'hub.sta
 await provesAsync({claim:'owner.10.09',id:'release.current_ui_notes_render',evidence:['production-mount','production-behavior','artifact'],sourceRef:'ReleasesPage current version authority and explicitly revealed historical release notes'},async()=>{
  let root!:Root;await act(async()=>{root=TestRenderer.create(<ReleasesPage/>);});let text=JSON.stringify(root.toJSON());
  // Current identity follows the source authority; old notes belong behind the real history disclosure.
- const versions=root.root.findAll(n=>n.type==='span'&&n.children.length===1&&typeof n.children[0]==='string'&&/^v[0-9]+(?:\.[0-9]+)+$/.test(n.children[0]));
- assert.equal(versions[0].children[0],`v${APP_VERSION}`,'the visible current release matches the source version');
+ const versionLabel=/^v([0-9]+(?:\.[0-9]+)+)(?: (R[1-9][0-9]*))?$/;
+ const versions=root.root.findAll(n=>n.type==='span'&&n.children.length===1&&typeof n.children[0]==='string'&&versionLabel.test(n.children[0]));
+ const current=versionLabel.exec(String(versions[0].children[0]))!;
+ assert.equal(current[1],APP_VERSION,'the visible current candidate has the exact package version');
+ assert.equal(current[2],'R1','the corrective suffix is presentation, not a package-version bump');
+ assert.equal(versions[0].children[0],`v${APP_VERSION} R1`,'the actual current heading is selected before historical releases');
  assert.ok(versions[0].parent!.parent!.findAllByType('li').length>0,'the current release renders its actual changes');
- assert.ok(text.includes('Engineering candidate · TAI stabilization, Gemini & Hub (OWNER ACCEPTANCE / QUALIFICATION PENDING)'),'current candidate status is visible');
+ assert.ok(versions[0].parent!.children.some(n=>typeof n!=='string'&&n.children.includes('Surgical owner-smoke corrective candidate — OWNER ACCEPTANCE / INDEPENDENT QUALIFICATION PENDING')),'the actual R1 candidate description is on the current heading');
  const history=root.root.findAll(n=>n.type==='button'&&n.children.includes('6')&&n.children.includes(' line'))[0];assert.ok(history,'v6 history remains accessible');await act(async()=>history.props.onClick());text=JSON.stringify(root.toJSON());
  // Historical rows render version/date/changes, not their former current-release badge.
  for(const required of ['v6.8.3.5','NOT QUALIFIED','locally validated images','nothing sends automatically','existing neural renderer','Owner visual/Mac GPU acceptance and final qualification remain pending'])assert.ok(text.includes(required),`prior release history must preserve ${required}`);
