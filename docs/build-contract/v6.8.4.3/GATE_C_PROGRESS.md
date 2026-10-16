@@ -1,0 +1,7 @@
+# Gate C intermediate checkpoint — C1 server writes complete, UI/authority incomplete
+
+Fixture-backed issue mutation service now requires owner preview then approval, remote re-read/version comparison, exact real label/milestone lookup, append-only comments, explicit close/reopen rationale, minimal PATCH and readback. Preview warns that GitHub PATCH is not atomic CAS; the narrow concurrent-edit interval is not falsely certified safe. No remote auto-close from machine review. Expiring previews and operation IDs are separate from short-lived HTTP capabilities.
+
+Durable local journal records pending before outbound mutation, completed result afterward. Ambiguous create/comment retries reconcile unique remote markers before returning; uncertain/unmatched outcomes block rather than duplicate. No automatic private attachment uploads. Corrupt journal fails closed. Product UI/remote-authoritative ticket projection still INCOMPLETE at this checkpoint; old Work Queue is not yet replaced.
+
+Focused github-mutations + github-service: 2 executed / 2 PASS, exit 0, no skipped/reused/unknown. Includes fake private create/edit/comment/close/reopen, missing-label rejection, newer-owner conflict, and network loss after create with no duplicate. Raw receipts external gate-c1-writes-report. No real GitHub issue mutation by the product; no full grid/provider call. Next: C2 shared ticket projection, Work Queue and intake preview/approval UI, complete work-queue lane.

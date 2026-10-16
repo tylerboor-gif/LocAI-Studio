@@ -3,7 +3,7 @@ export const GITHUB_REPOSITORY = 'tylerboor-gif/LocAI-Studio';
 export interface GitHubIssue {
  number:number;id:string;url:string;title:string;body:string;state:'open'|'closed';stateReason:'completed'|'not_planned'|'reopened'|null;updatedAt:string;createdAt:string;
  labels:Array<{id?:number;name:string;color?:string}>;milestone:{number:number;title:string}|null;assignees:Array<{login:string;url:string}>;isIndex:boolean;
- comments?:Array<{id:number;body:string;author:string;url:string;updatedAt:string}>;
+ version?:string;comments?:Array<{id:number;body:string;author:string;url:string;updatedAt:string}>;
 }
 export interface GitHubMetadata {labels:Array<{id:number;name:string}>;milestones:Array<{number:number;title:string;state:string}>}
 interface Session {capability:string;expiresAt:number;repository:string;nativeCredentialStore:boolean}

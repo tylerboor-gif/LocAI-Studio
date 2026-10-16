@@ -1,3 +1,5 @@
+import {createGitHubMutations} from './github/mutations.mjs';
+import {fileJournal} from './github/journal.mjs';
 import {createGitHubService} from './github/service.mjs';
 import {createKeychainStore} from './github/credentials.mjs';
 import {createGitHubRoutes} from './github/routes.mjs';
@@ -914,7 +916,8 @@ let localServices = null;
 function startLauncher() {
   const githubCredentials=createKeychainStore();
   const githubService=createGitHubService({credentialStore:githubCredentials});
-  const githubRoutes=createGitHubRoutes({service:githubService,credentialStore:githubCredentials});
+  const githubMutations=createGitHubMutations({service:githubService,journal:fileJournal(join(SELF_ROOT,'.locai','github','issue-actions.json'))});
+  const githubRoutes=createGitHubRoutes({service:githubService,credentialStore:githubCredentials,mutations:githubMutations});
   localServices = createLocalServices({ selfRoot: SELF_ROOT, envValue, log: (m) => console.log(dim(m)) });
   const server = createServer(async (req, res) => {
     res.setHeader('Content-Type', 'application/json');
