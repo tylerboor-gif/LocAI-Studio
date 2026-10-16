@@ -19,3 +19,7 @@
 @media(max-width:1000px){.tai-panel[data-taui] .taui-conversation{width:100%;margin-top:14px}}
 .financial-observatory tr[data-ledger-record]{cursor:pointer}.financial-observatory tr[data-ledger-record]:hover{background:color-mix(in srgb,var(--accent) 6%,transparent)}.financial-observatory tr[data-ledger-record]:focus-visible,.financial-observatory .fo-record-detail:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 [data-tai-contextual-settings] .taui-voices:empty{display:none}
+/* The shared usage slot is a sibling of contextual settings, not its descendant. */
+.srail-body:has([data-tai-contextual-settings]) .tai-session-usage{min-width:0;max-width:100%;width:100%;box-sizing:border-box}
+.srail-body:has([data-tai-contextual-settings]) .tai-session-usage :is(p,small,strong,span,dt,dd,summary,details,pre){min-width:0;max-width:100%;overflow-wrap:anywhere;box-sizing:border-box}
+.srail-body:has([data-tai-contextual-settings]) .tai-session-usage dl{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}

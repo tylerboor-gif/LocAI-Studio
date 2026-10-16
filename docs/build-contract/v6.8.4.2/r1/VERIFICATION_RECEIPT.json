@@ -21,8 +21,13 @@
     "COMPOSER_GEOMETRY.json": "42db39fbcb75013c9ff8ba231b7ff29ff6976102e26b5b9c8c928b1ca09c0d1e",
     "build-final-candidate.log": "fb79ccb560ffd45f5019cb8f136e14a6a79ecfe85b80d16b61c5c62896ee9719",
     "HUB_BROWSER_STARTUP_COMPLETE.json": "e132d68891818f6fffd7d2a67fd77e1a5c318ead3a0664b80b388f1d1a84348d",
-    "creative-pricing-basis/summary.json": "f059a30d55649f713734b441f904a8fd4a0ffc4d27f591bc9b60255bb8eaf876"
+    "creative-pricing-basis/summary.json": "f059a30d55649f713734b441f904a8fd4a0ffc4d27f591bc9b60255bb8eaf876",
+    "build-delivery.log": "e32550f0fe9572f238abb35b5d1a3b1482b1351ff1b9fd4a6589d18a93432029",
+    "USAGE_WIDTH.json": "df237b5bebbeb6920eed53523dbc60c658c24e1c32dc5d54af39e5faf9d2cc30",
+    "VOICE_BROWSER.json": "b6b22a45e4c732bc88a2013bc75fb5eb4429bfed14d6b2e0f2abc478aad5dd07",
+    "LINT_FROZEN_DISPOSITION.json": "ce71b6459799c8c7514c37d72c9a7e0a2a40d48d55b8978474aaac9f4d33036e"
   },
   "ownerAcceptance": "PENDING",
-  "stable": "UNCHANGED"
+  "stable": "UNCHANGED",
+  "rawFailProvenance": "All initial failed development attempts, selector/portal fixtures, incomplete browser timing captures and corrected results preserved externally; no overwritten qualification outcome."
 }

@@ -1,0 +1,8 @@
+{
+  "fileCount": 1060,
+  "fingerprint": "59caf206d50ef659d708e6547125b156aa83f782032f6ed695b0a6771ca28ea5",
+  "algorithm": "SHA-256 of sorted sha256-double-space-path-newline inventory; all tracked files except docs/ and root Markdown",
+  "parent": "2f0bd88db559c416f338e82704b077284c0820a6",
+  "version": "6.8.4.2",
+  "independentQualification": "NOT RUN"
+}
