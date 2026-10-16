@@ -1,3 +1,4 @@
+import {IDBObjectStore as FixtureObjectStore} from 'fake-indexeddb';
 import '../support/setup';
 import {strict as assert} from 'node:assert';
 import {act,useState} from 'react';
@@ -31,8 +32,8 @@ import {GeminiVideoPage} from '../../src/pages/GeminiVideo';
 import {BillingReconciliation,LedgerReconciliation} from '../../src/components/ProviderFinance';
 import {BalancePresentation} from '../../src/components/ProviderBalance';
 import {financeSnapshots,saveFinanceSnapshot,reconcileFinance} from '../../src/utils/providerFinance';
-import {getLedger} from '../../src/utils/ledger';
-import {idbPutStrict,idbGetStrict} from '../../src/utils/idb';
+import {getLedger,ensureLedgerLoaded} from '../../src/utils/ledger';
+import {idbPutStrict,idbVisitPrefixStrict} from '../../src/utils/idb';
 import {queryModelCapabilities} from '../../src/utils/capabilityQuery';
 import {CapabilityLens} from '../../src/components/CapabilityLens';
 import {HubAccountPage} from '../../src/components/HubAccount';
@@ -178,12 +179,24 @@ await provesAsync({claim:['squad.capability_query.existing_authority','squad.cap
 await provesAsync({claim:['billing.reconciliation.separate_truth','ledger.spend.reconciliation_explained','ledger.spend.request_trace_composed','ledger.spend.chart_identified'],id:'ledger6791.explained_reconciliation_and_trace',evidence:['production-mount','production-behavior'],sourceRef:'Actual HubGlobalLedger Observatory → historical date marks and exact retained trace; separate explicitly opened reconciliation'},async()=>{
  const records=[{id:'scene-receipt',at:Date.now()-86400000,provider:'kimi',model:'fixture',space:'hub',usd:.02,spendClassification:'derived',economicRequestId:'scene-request'},{id:'scene-unknown',at:Date.now()-2*86400000,provider:'xai',model:'fixture',space:'tai',usd:.01,spendClassification:'unknown',economicRequestId:'scene-unknown-request'}];
  for(const row of records)await idbPutStrict('ledger:'+row.id,JSON.stringify(row));
- const before=JSON.stringify({jobs:getJobs(),ledger:getLedger(),telemetry:getTelemetrySnapshot()}),original=await idbGetStrict('ledger:scene-receipt');const m=await mount(<HubGlobalLedger/>);
+ // The component is allowed to hydrate existing receipts. Compare against an already hydrated baseline.
+ await ensureLedgerLoaded();
+ const durable=async()=>{const rows:Record<string,unknown>={};await idbVisitPrefixStrict('ledger:',(key,value)=>{rows[key]=value;});return rows;};
+ const original=await durable();for(const row of records)assert.equal(original['ledger:'+row.id],JSON.stringify(row),'both original payloads exist byte-exact');
+ assert.deepEqual(getLedger().map(r=>r.id).sort(),records.map(r=>r.id).sort(),'hydration reads the two original IDs');
+ let ledgerWrites=0;const proto=FixtureObjectStore.prototype,put=proto.put,add=proto.add,del=proto.delete,clear=proto.clear;
+ proto.put=function(value,key){if(String(key).startsWith('ledger:'))ledgerWrites++;return put.call(this,value,key);};
+ proto.add=function(value,key){if(String(key).startsWith('ledger:'))ledgerWrites++;return add.call(this,value,key);};
+ proto.delete=function(key){if(String(key).startsWith('ledger:'))ledgerWrites++;return del.call(this,key);};
+ proto.clear=function(){ledgerWrites++;return clear.call(this);};
+ try {
+ const before=JSON.stringify({jobs:getJobs(),ledger:getLedger(),telemetry:getTelemetrySnapshot()});const m=await mount(<HubGlobalLedger/>);
  const wait=async(selector:string)=>{for(let i=0;i<30&&!m.host.querySelector(selector);i++)await pause();assert.ok(m.host.querySelector(selector),'reachable '+selector);};
  await wait('[data-history-bucket]');const bars=[...m.host.querySelectorAll('[data-history-bucket]')];assert.equal(bars.length,2,'only recorded dates have marks; no invented empty-day events');assert.ok(bars.every(b=>/UTC.*known.*Ledger records.*Unknown/.test(b.getAttribute('aria-label')??'')));assert.equal(m.host.querySelector('.fo-timeline')!.getAttribute('aria-label'),'Recorded known USD by date and provider; Unknown is reported as a separate count');
  await act(async()=>button(m.host,'scene-request').click());const trace=m.host.querySelector('[aria-label="Recorded request trace"]')!;assert.ok(trace,'selected exact receipt composes the shared read-only trace');assert.match(trace.textContent!,/No retained request trace/);
  const disclosure=m.host.querySelector<HTMLDetailsElement>('.fo-reconcile')!;assert.equal(disclosure.hasAttribute('open'),false);await act(async()=>{disclosure.open=true;disclosure.dispatchEvent(new (document.defaultView as any).Event('toggle'));});await wait('.finance-comparison');const reconciliation=m.host.querySelector('[data-ledger-reconciliation]')!;assert.match(reconciliation.textContent!,/Compare the provider-console actual/);assert.ok(!reconciliation.contains(trace),'trace is outside reconciliation authority');
- for(const label of ['Provider actual','LocAI estimated','LocAI settled / derived','Delta vs provider','Known recorded subtotal','Unresolved exposure'])assert.match(reconciliation.textContent!,new RegExp(label));assert.match(reconciliation.textContent!,/Not recorded/);await change(m.host.querySelector('[aria-label="Reconciliation provider"]')!,'kimi');assert.equal(JSON.stringify({jobs:getJobs(),ledger:getLedger(),telemetry:getTelemetrySnapshot()}),before);assert.equal(await idbGetStrict('ledger:scene-receipt'),original);await m.close();
+ for(const label of ['Provider actual','LocAI estimated','LocAI settled / derived','Delta vs provider','Known recorded subtotal','Unresolved exposure'])assert.match(reconciliation.textContent!,new RegExp(label));assert.match(reconciliation.textContent!,/Not recorded/);await change(m.host.querySelector('[aria-label="Reconciliation provider"]')!,'kimi');assert.equal(JSON.stringify({jobs:getJobs(),ledger:getLedger(),telemetry:getTelemetrySnapshot()}),before);assert.deepEqual(await durable(),original,'all persisted IDs and both byte-exact receipt payloads survive read-only reconciliation');await m.close();assert.deepEqual(await durable(),original,'unmount adds no receipts or mutating reads');assert.equal(ledgerWrites,0,'read-only mount, history, trace, reconciliation and unmount perform no Ledger writes');
+ } finally {proto.put=put;proto.add=add;proto.delete=del;proto.clear=clear;}
 });
 
 provesStatic({claim:undefined as never,id:'product679.supplemental_visual_tokens',sourceRef:'46-v676.css applied Account panes, Draft columns, mission controls, source wells and readable Ledger'},()=>{
