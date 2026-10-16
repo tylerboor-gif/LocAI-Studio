@@ -1,0 +1,28 @@
+import '../support/setup';
+import {strict as assert} from 'node:assert';
+import {execFileSync} from 'node:child_process';
+import {mkdtempSync,mkdirSync,writeFileSync,readFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join,resolve} from 'node:path';
+import {proves,finishEvidenceSuite} from '../support/evidence';
+proves({claim:'v6842.evidence_packaging',id:'packaging.committed_bytes_reproducible_preserved_evidence',evidence:'production-behavior',sourceRef:'scripts/engineering-package.py → committed fixture Git tree / independent ZIP checks'},()=>{
+ const root=mkdtempSync(join(tmpdir(),'locai-v6842-pack-')),repo=join(root,'repo');mkdirSync(repo);
+ const git=(...args:string[])=>execFileSync('git',['-C',repo,...args],{encoding:'utf8'}).trim();
+ git('init','-q');git('config','user.name','Fixture');git('config','user.email','fixture@invalid');
+ mkdirSync(join(repo,'src'));mkdirSync(join(repo,'docs/qualification/run'),{recursive:true});
+ writeFileSync(join(repo,'src/app.ts'),'export const truthful = true;\n');
+ writeFileSync(join(repo,'docs/qualification/run/report.json'),'{"historical":"FAIL preserved"}\n');
+ writeFileSync(join(repo,'docs/qualification/run/browser-screenshot.png'),Buffer.alloc(150000,7));
+ git('add','.');git('commit','-qm','frozen fixture');const baseline=git('rev-parse','HEAD');
+ const script=resolve('scripts/engineering-package.py');const run=(out:string)=>execFileSync('python3',[script,'--repo',repo,'--commit','HEAD','--baseline',baseline,'--out',join(root,out)],{encoding:'utf8'});
+ run('one');run('two');
+ const a=JSON.parse(readFileSync(join(root,'one/lean-manifest.json'),'utf8'));
+ assert.equal(a.identity.sourceCommit,baseline);assert.ok(a.included.some((r:any)=>r.path==='src/app.ts'));assert.ok(a.included.some((r:any)=>r.path.endsWith('report.json')));assert.equal(a.excludedTrackedEvidence.length,1);
+ assert.deepEqual(readFileSync(join(root,'one/lean-source.zip')),readFileSync(join(root,'two/lean-source.zip')),'ZIP bytes reproducible');
+ assert.equal(git('status','--porcelain'),'','packaging never writes into source');
+ assert.ok(readFileSync(join(repo,'docs/qualification/run/report.json'),'utf8').includes('FAIL preserved'));
+ writeFileSync(join(repo,'docs/qualification/run/duplicate.png'),Buffer.alloc(150000,7));git('add','.');git('commit','-qm','new duplicated binary');
+ assert.throws(()=>run('guard'),/Command failed/,'guard rejects new heavy duplicate without deleting historical bytes');
+ const guard=JSON.parse(readFileSync(join(root,'guard/binary-evidence-guard.json'),'utf8'));assert.equal(guard.passed,false);assert.equal(guard.newDuplicatedHeavyBinaries.length,1);
+});
+finishEvidenceSuite('Engineering archive identity/recovery only; no history migration, qualification or release promotion');

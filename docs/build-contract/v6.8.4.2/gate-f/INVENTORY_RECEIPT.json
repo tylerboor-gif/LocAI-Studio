@@ -1,0 +1,38 @@
+{
+  "identity": {
+    "archiveMigration": "NOT AUTHORIZED \u2014 historical source tree unchanged",
+    "baseline": "c856114b522517e9fb75e5ab96e066ea7be484b5",
+    "disposition": "ENGINEERING CANDIDATE \u2014 NOT QUALIFIED / NOT RELEASED",
+    "sourceCommit": "f252fbf9d9dcba331c801e86aeb374a7b6880d3a",
+    "sourceTree": "4ad0f5cc327ac4707cba168cba530e64b65e9511",
+    "trackedBytes": 270872729,
+    "trackedFiles": 7494
+  },
+  "heavyItems": 467,
+  "heavyBytes": 232310029,
+  "excludedFromLeanDistribution": 208,
+  "excludedBytes": 178948916,
+  "retainedMandatoryReferencedHeavyItems": 30,
+  "fullInventoryLocation": "/workspace/artifacts/LocAI-v6.8.4.2-engineering/gate-f/inventory-final",
+  "hashes": {
+    "targeted-final-console.log": "dc1140465b14d6ae44f294222c62d7c49e4e0025e8b78748c424becf966d7489",
+    "inventory-final-console.log": "5588b74a97c333d7f94004fe9753e0996fa80eb87c133b86bc9d0b72258556c6",
+    "targeted-console.log": "a9d1c73ea0b73b3e561b77abb04b4c9510792abaef82a5b24d7a2ce7550cafaf",
+    "inventory-console.log": "321ef7e3294b542d9d3b94a534ac2d8be9e6763dd5b6adde26cd5b393d373211",
+    "targeted/done.json": "b4b7144760c2cdba2ccdda6313e4a1be603fa1b9c0378a780fe5e966a4ed68fa",
+    "targeted/summary.json": "fd57962863c1dd278fcc4c9302e898bf07d3d640e6fdcf64178f0fbb11665557",
+    "targeted/results.ndjson": "5d1aa07d4dd2b874694ae43258f85edafa32772ca7d5859f7caf26567665814b",
+    "targeted/.write-probe": "cdb4ee2aea69cc6a83331bbe96dc2caa9a299d21329efb0336fc02a82e1839a8",
+    "targeted/timing.json": "dbe1f7eeabd342a00b4b9d14bc54b1d65db4c7172132a94edad00f67f57f0ea0",
+    "inventory-final/lean-manifest.json": "339162f9959938429921a954b098b74391c9e240c9bfcbebc66bc62fe09296fb",
+    "inventory-final/binary-evidence-guard.json": "02b421dd1928704a027e1ddef208664edd7c57067fb1761334e3597efbc6251c",
+    "inventory-final/evidence-inventory.json": "3b8faca94b7534d985e2bf3c0295ba492c762de2fd8e3f6e6fe2f177b5e829ec",
+    "targeted-final/done.json": "ba1d35455953a6bdefc1be214fd0b5566c653ca055c213f633cb7e2202598397",
+    "targeted-final/summary.json": "c4e2fa59eabc75bfe57a841fd4c100323d46a6a9ed64a0ded6758cfb4a1fd116",
+    "targeted-final/results.ndjson": "8daac39037c96144af5090087953d14b5e9930b74b6a30546b8427c7d645a72e",
+    "targeted-final/.write-probe": "cdb4ee2aea69cc6a83331bbe96dc2caa9a299d21329efb0336fc02a82e1839a8",
+    "targeted-final/timing.json": "4daa4dc8c16c27b66aebf50973a41a4275bcdcf13a01d51b96090d6db5be8bbb",
+    "targeted/logs/tests-bench-integrity-v6842-evidence-packaging-ts.log": "5cab46c00670a3e8d572b37447bf63542333e1540daa4dd08aa5f1d8489bfa3d",
+    "targeted-final/logs/tests-bench-integrity-v6842-evidence-packaging-ts.log": "ce760d63398cfac672c758a1a742cb1600ba43c8911d1d1e894fcb10aaf47db0"
+  }
+}
