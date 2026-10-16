@@ -1,0 +1,28 @@
+/** Browser has only public issue data and a short-lived launcher capability, never GitHub credentials. */
+export const GITHUB_REPOSITORY = 'tylerboor-gif/LocAI-Studio';
+export interface GitHubIssue {
+ number:number;id:string;url:string;title:string;body:string;state:'open'|'closed';stateReason:'completed'|'not_planned'|'reopened'|null;updatedAt:string;createdAt:string;
+ labels:Array<{id?:number;name:string;color?:string}>;milestone:{number:number;title:string}|null;assignees:Array<{login:string;url:string}>;isIndex:boolean;
+ comments?:Array<{id:number;body:string;author:string;url:string;updatedAt:string}>;
+}
+export interface GitHubMetadata {labels:Array<{id:number;name:string}>;milestones:Array<{number:number;title:string;state:string}>}
+interface Session {capability:string;expiresAt:number;repository:string;nativeCredentialStore:boolean}
+export class GitHubClientError extends Error {constructor(message:string,public code:string,public retryAt?:number){super(message);}}
+let transport:typeof fetch=(...args)=>fetch(...args);let session:Session|null=null;
+/** Explicit fixture seam; never supplied by a model or persisted. */
+export function setGitHubTransportForTests(fn:typeof fetch|null):void {transport=fn??((...args)=>fetch(...args));session=null;}
+async function call<T>(path:string,body?:unknown):Promise<T>{
+ const headers:Record<string,string>={'X-LocAI-Client':'locai-app'};
+ if(body!==undefined){if(!session||session.expiresAt<=Date.now())session=await call<Session>('session');headers['X-LocAI-Capability']=session.capability;headers['Content-Type']='application/json';}
+ let response:Response;try{response=await transport('/launcher/github/'+path,{method:body===undefined?'GET':'POST',headers,body:body===undefined?undefined:JSON.stringify(body)});}catch{throw new GitHubClientError('GitHub launcher is unavailable. Your draft is unsent.','offline');}
+ let result:{ok:boolean;value:T;error?:string;code?:string;retryAt?:number};try{result=await response.json();}catch{throw new GitHubClientError('GitHub launcher returned an invalid response.','invalid');}
+ if(!response.ok||!result.ok)throw new GitHubClientError(result.error??'GitHub request refused.',result.code??'offline',result.retryAt);
+ return result.value;
+}
+export const listGitHubIssues=(state:'all'|'open'|'closed'='all')=>call<GitHubIssue[]>('issues?state='+state);
+export const readGitHubIssue=(number:number)=>call<GitHubIssue>('issues/'+number);
+export const readGitHubMetadata=()=>call<GitHubMetadata>('metadata');
+export const connectGitHub=()=>call<{connected:boolean}>('connect',{});
+/** Mutations always use server-side preview/approve; no arbitrary REST or URL surface. */
+export const githubOwnerAction=<T>(body:unknown)=>call<T>('mutations',body);
+export const githubPublisherAction=<T>(body:unknown)=>call<T>('publisher',body);

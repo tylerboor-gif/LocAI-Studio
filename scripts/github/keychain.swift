@@ -1,0 +1,21 @@
+// Owner Mac only. Secret never touches browser, stdout, argv or environment.
+import Foundation
+import Security
+import AppKit
+let service = "LocAI.GitHub.tylerboor-gif.LocAI-Studio"
+let account = "owner"
+let query: [String:Any] = [kSecClass as String:kSecClassGenericPassword,kSecAttrService as String:service,kSecAttrAccount as String:account]
+if CommandLine.arguments.last == "connect" {
+ NSApplication.shared.setActivationPolicy(.accessory)
+ let alert=NSAlert(); alert.messageText="Connect LocAI to private GitHub repository"; alert.informativeText="Repository: tylerboor-gif/LocAI-Studio. Enter your repository-scoped credential. It stays in macOS Keychain. This does not approve issue writes, job publishing or merges."; alert.addButton(withTitle:"Save in Keychain"); alert.addButton(withTitle:"Cancel")
+ let field=NSSecureTextField(frame:NSRect(x:0,y:0,width:360,height:24));alert.accessoryView=field
+ NSApplication.shared.activate(ignoringOtherApps:true)
+ guard alert.runModal() == .alertFirstButtonReturn, !field.stringValue.isEmpty else {exit(1)}
+ let data=Data(field.stringValue.utf8);field.stringValue=""
+ let update=SecItemUpdate(query as CFDictionary,[kSecValueData as String:data] as CFDictionary)
+ if update == errSecItemNotFound {var add=query;add[kSecValueData as String]=data;add[kSecAttrAccessible as String]=kSecAttrAccessibleWhenUnlockedThisDeviceOnly;guard SecItemAdd(add as CFDictionary,nil)==errSecSuccess else {exit(1)}} else if update != errSecSuccess {exit(1)}
+} else if CommandLine.arguments.last == "read" {
+ var read=query;read[kSecReturnData as String]=true;read[kSecMatchLimit as String]=kSecMatchLimitOne;var result:CFTypeRef?
+ guard SecItemCopyMatching(read as CFDictionary,&result)==errSecSuccess,let data=result as? Data else {exit(1)}
+ FileHandle(fileDescriptor:3,closeOnDealloc:true).write(data)
+} else {exit(1)}

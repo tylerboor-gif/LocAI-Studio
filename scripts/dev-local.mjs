@@ -1,3 +1,6 @@
+import {createGitHubService} from './github/service.mjs';
+import {createKeychainStore} from './github/credentials.mjs';
+import {createGitHubRoutes} from './github/routes.mjs';
 import { repoSourceRequest } from './repo-source-route.mjs';
 // ── npm run dev ──────────────────────────────────────────────────────────────
 // Starts ONE local backend and then Vite. This is now the default launch.
@@ -909,11 +912,15 @@ async function repoRoute(url, req, json) {
 
 let localServices = null;
 function startLauncher() {
+  const githubCredentials=createKeychainStore();
+  const githubService=createGitHubService({credentialStore:githubCredentials});
+  const githubRoutes=createGitHubRoutes({service:githubService,credentialStore:githubCredentials});
   localServices = createLocalServices({ selfRoot: SELF_ROOT, envValue, log: (m) => console.log(dim(m)) });
   const server = createServer(async (req, res) => {
     res.setHeader('Content-Type', 'application/json');
     const url = new URL(req.url || '/', 'http://127.0.0.1');
     const json = (code, body) => { res.statusCode = code; res.end(JSON.stringify(body)); };
+    if (await githubRoutes.handle(url, req, json)) return;
     if (url.pathname === '/status') {
       return json(200, { comfy: await pingComfyPort(), forge: await ping(), ollama: await pingOllamaPort(), launching: !!backend, ollamaLaunching: !!ollamaProcess, ollamaError, repo: true });
     }
