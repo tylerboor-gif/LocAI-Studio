@@ -95,7 +95,8 @@ await provesAsync({ claim: ['v683.voice.helper_build_once_cached', 'v683.voice.n
     setTimeout(() => { mkdirSync(bin, { recursive: true }); writeFileSync(join(bin, 'tai-speech-helper'), 'binary'); writeFileSync(join(bin, 'tai-speech-helper.source-sha256'), hash() + '\n'); child.stdout.emit('data', 'built'); child.emit('exit', 0); }, 20);
     return child;
   }) as never;
-  const svc = () => createTaiServices({ selfRoot: root, envValue: () => undefined, spawnImpl, platform: 'darwin' });
+  /* v6.8.5 M1: Voice.app via the native broker is the default macOS path; this v6.8.3 claim covers the legacy helper, kept behind LOCAI_TAI_VOICE_PATH=legacy. */
+  const svc = () => createTaiServices({ selfRoot: root, envValue: (k: string) => (k === 'LOCAI_TAI_VOICE_PATH' ? 'legacy' : undefined), spawnImpl, platform: 'darwin' });
   const a = svc();
   assert.equal(a.status().freshness, 'missing');
   assert.equal(a.launch().body.building, true, 'first owner start builds the helper');

@@ -15,13 +15,14 @@ import { homedir, arch as osArch } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const NATIVE_DIR = dirname(fileURLToPath(import.meta.url));
+/** Sources live in <selfRoot>/scripts/tai-native; paths come from selfRoot (tests bundle this file elsewhere). */
+export const nativeDirFor = (selfRoot) => join(selfRoot, 'scripts', 'tai-native');
 export const SIGNING_IDENTITY = 'LocAI Local Code Signing';
 export const MIN_MACOS = '26.0';
 
-const sensesSources = () => ['Shared/BrokerCore.swift', ...readdirSync(join(NATIVE_DIR, 'Senses')).filter(f => f.endsWith('.swift')).sort().map(f => `Senses/${f}`)];
+const sensesSources = (nativeDir) => ['Shared/BrokerCore.swift', ...readdirSync(join(nativeDir, 'Senses')).filter(f => f.endsWith('.swift')).sort().map(f => `Senses/${f}`)];
 export const APPS = Object.freeze({
-  voice: { bundle: 'LocAI Voice.app', exe: 'LocAIVoice', id: 'local.locai.voice', plist: 'Voice/Info.plist', sources: () => ['Shared/BrokerCore.swift', 'Voice/VoiceModule.swift', 'Voice/main.swift'] },
+  voice: { bundle: 'LocAI Voice.app', exe: 'LocAIVoice', id: 'local.locai.voice', plist: 'Voice/Info.plist', sources: (_nativeDir) => ['Shared/BrokerCore.swift', 'Voice/VoiceModule.swift', 'Voice/main.swift'] },
   senses: { bundle: 'LocAI Senses.app', exe: 'LocAISenses', id: 'local.locai.senses', plist: 'Senses/Info.plist', sources: sensesSources },
 });
 
@@ -30,8 +31,9 @@ export const bundlePath = (selfRoot, app) => join(outDirFor(selfRoot), APPS[app]
 const stampPath = (selfRoot, app) => join(outDirFor(selfRoot), `${app}.source-sha256`);
 
 /** Hash of everything that goes into one bundle: its sources, its Info.plist and this build script. */
-export function sourceHash(app, nativeDir = NATIVE_DIR) {
-  const files = [...APPS[app].sources(), APPS[app].plist, 'build.mjs', 'build.sh'];
+export function sourceHash(selfRoot, app) {
+  const nativeDir = nativeDirFor(selfRoot);
+  const files = [...APPS[app].sources(nativeDir), APPS[app].plist, 'build.mjs', 'build.sh'];
   const h = createHash('sha256');
   for (const f of files) { h.update(f + '\0'); h.update(readFileSync(join(nativeDir, f))); h.update('\0'); }
   return h.digest('hex');
@@ -42,7 +44,7 @@ export function freshness(selfRoot, app) {
   if (!existsSync(exe)) return 'missing';
   let stamp = '';
   try { stamp = readFileSync(stampPath(selfRoot, app), 'utf8').trim(); } catch { return 'unstamped'; }
-  return stamp === sourceHash(app) ? 'fresh' : 'stale';
+  return stamp === sourceHash(selfRoot, app) ? 'fresh' : 'stale';
 }
 
 const home = homedir();
@@ -79,11 +81,12 @@ async function buildOne(selfRoot, app, facts, run) {
   rmSync(stage, { recursive: true, force: true });
   mkdirSync(macos, { recursive: true });
   const target = `${osArch() === 'x64' ? 'x86_64' : 'arm64'}-apple-macosx${MIN_MACOS}`;
-  const sources = spec.sources().map(f => join(NATIVE_DIR, f));
+  const nativeDir = nativeDirFor(selfRoot);
+  const sources = spec.sources(nativeDir).map(f => join(nativeDir, f));
   const compile = await run('swiftc', ['-O', '-swift-version', '5', '-target', target, '-module-name', spec.exe, '-o', join(macos, spec.exe), ...sources], { timeout: 600000 });
-  const result = { built: false, sourceHash: sourceHash(app), bundleId: spec.id, target, compilerExit: compile.code, compilerOutput: scrub(compile.stdout + compile.stderr + (compile.error ?? '')), ms: 0 };
+  const result = { built: false, sourceHash: sourceHash(selfRoot, app), bundleId: spec.id, target, compilerExit: compile.code, compilerOutput: scrub(compile.stdout + compile.stderr + (compile.error ?? '')), ms: 0 };
   if (compile.code !== 0) { result.ms = Date.now() - started; result.error = 'Swift compile failed; compilerOutput has the details.'; return result; }
-  writeFileSync(join(stage, 'Contents', 'Info.plist'), readFileSync(join(NATIVE_DIR, spec.plist)));
+  writeFileSync(join(stage, 'Contents', 'Info.plist'), readFileSync(join(nativeDir, spec.plist)));
   writeFileSync(join(stage, 'Contents', 'PkgInfo'), 'APPL????');
   const sign = await run('codesign', ['--force', '--sign', facts.signing.mode === 'self-signed' ? SIGNING_IDENTITY : '-', '--identifier', spec.id, stage]);
   result.signing = { identity: facts.signing.identity, exit: sign.code, output: scrub(sign.stdout + sign.stderr) };
@@ -124,7 +127,7 @@ export async function buildNative({ selfRoot, force = false, apps = Object.keys(
   const report = { at, ok: true, toolchain: facts, apps: {} };
   for (const app of apps) {
     const fresh = freshness(selfRoot, app);
-    if (!force && fresh === 'fresh') { report.apps[app] = { built: true, skipped: true, reason: 'sources unchanged', sourceHash: sourceHash(app), bundleId: APPS[app].id }; continue; }
+    if (!force && fresh === 'fresh') { report.apps[app] = { built: true, skipped: true, reason: 'sources unchanged', sourceHash: sourceHash(selfRoot, app), bundleId: APPS[app].id }; continue; }
     report.apps[app] = await buildOne(selfRoot, app, facts, run);
     if (!report.apps[app].built) report.ok = false;
   }
@@ -132,8 +135,8 @@ export async function buildNative({ selfRoot, force = false, apps = Object.keys(
   return report;
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
-  const selfRoot = join(NATIVE_DIR, '..', '..');
+if (process.argv[1] && /[\\/]tai-native[\\/]build\.mjs$/.test(process.argv[1])) {
+  const selfRoot = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
   const force = process.argv.includes('--force');
   const only = process.argv.filter(a => a === 'voice' || a === 'senses');
   const report = await buildNative({ selfRoot, force, apps: only.length ? only : Object.keys(APPS) });

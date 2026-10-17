@@ -7,6 +7,12 @@
  *   GET  /tai/speech/events       NDJSON stream of helper events (one subscriber; a new one replaces it)
  *   POST /tai/speech/stop         shut down the helper this LocAI session started
  *   POST /tai/xai/client-secret   mint a short-lived xAI Realtime client secret (≤ 300 s)
+ *   /tai/native/*                 v6.8.5 native broker (scripts/tai-native/services.mjs)
+ *
+ * v6.8.5 M1 — speech path. By default the /tai/speech/* routes are served by LocAI Voice.app through the native
+ * broker (its own macOS permission identity). LOCAI_TAI_VOICE_PATH=legacy keeps the v6.8.3 spawned helper until
+ * Mac loop A passes; the browser API is identical on both paths. Tests (LOCAI_TAI_SPEECH_FIXTURE=1) stay on the
+ * legacy fixture unless LOCAI_TAI_VOICE_PATH=broker.
  *
  * Every route uses the same guard as /governor/* (loopback Host, loopback Origin, X-LocAI-Client).
  * The long-lived xAI key is never put in a WebSocket URL or logged here. LocAI may already hold it in browser state. It is read from
@@ -19,6 +25,8 @@ import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { guardRequest, readBoundedJson } from './locai-local-services.mjs';
+import { createNativeServices } from './tai-native/services.mjs';
+import { bundlePath } from './tai-native/build.mjs';
 
 const VERBS = {
   hello: () => ({}),
@@ -37,6 +45,9 @@ const VERBS = {
 
 export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImpl = spawn, fetchImpl = fetch, now = () => Date.now(), platform = process.platform }) {
   const fixture = envValue('LOCAI_TAI_SPEECH_FIXTURE') === '1';
+  const pathSetting = envValue('LOCAI_TAI_VOICE_PATH');
+  const voicePath = pathSetting === 'legacy' ? 'legacy' : pathSetting === 'broker' ? 'broker' : fixture || platform !== 'darwin' ? 'legacy' : 'broker';
+  const native = createNativeServices({ selfRoot, envValue, log, platform });
   const binary = fixture ? join(selfRoot, 'scripts', 'tai-speech', 'fixture-helper.mjs') : join(selfRoot, '.locai', 'bin', 'tai-speech-helper');
   const srcDir = join(selfRoot, 'scripts', 'tai-speech');
   const stampFile = `${binary}.source-sha256`;
@@ -98,7 +109,59 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     backlog.push(event); if (backlog.length > 50) backlog.shift();
   };
 
+  /* v6.8.5 M1 — the same speech verbs served by LocAI Voice.app through the broker. Events arrive as broker
+     `event` frames and are delivered to the one subscriber exactly as the helper's stdout lines were. */
+  let brokerError = '', brokerStarting = null;
+  native.supervisor.onEvent((e) => { if (e.app === 'voice' && e.module === 'voice') deliver(e.event); });
+  let voiceWasReady = false;
+  native.supervisor.onState((s) => {
+    if (s.app !== 'voice') return;
+    if (voiceWasReady && s.state !== 'ready') { brokerError = s.lastError ?? 'LocAI Voice stopped.'; deliver({ type: 'helperExited', code: null, signal: null, reason: brokerError, at: now() }); }
+    voiceWasReady = s.state === 'ready';
+  });
+  const broker = {
+    status() {
+      const n = native.status(), v = n.apps.voice, fresh = n.build.voice.freshness;
+      return { state: v.state === 'ready' ? 'running' : n.building || brokerStarting ? 'building' : v.state === 'failed' || brokerError ? 'failed' : 'stopped', owned: v.state === 'ready', pid: v.pid,
+        runtime: native.mode === 'fixture' ? 'fixture-broker' : 'apple-speech-broker', path: 'broker', binary: bundlePath(selfRoot, 'voice'),
+        built: fresh === 'fresh', freshness: fresh, building: n.building, buildLog: n.lastBuild?.apps?.voice?.error ? [n.lastBuild.apps.voice.error] : [], subscribed: !!subscriber,
+        lastError: brokerError || v.lastError || null, faults: faults.slice(-5), identity: 'local.locai.voice',
+        buildHint: fresh === 'fresh' ? null : platform !== 'darwin' ? 'LocAI Voice builds only on macOS.' : 'Starting Local Apple voice builds and caches LocAI Voice once (about a minute).' };
+    },
+    launch() {
+      const n = native.status();
+      if (n.apps.voice.state === 'ready') return { code: 200, body: { ok: true, already: true } };
+      if (n.building || brokerStarting) return { code: 202, body: { ok: true, building: n.building } };
+      if (platform !== 'darwin' && native.mode !== 'fixture') return { code: 424, body: { error: 'LocAI Voice builds only on macOS; nothing was downloaded.' } };
+      brokerError = ''; backlog.length = 0;
+      const needsBuild = n.build.voice.freshness !== 'fresh';
+      brokerStarting = native.ready('voice')
+        .then(() => log('[tai-speech] LocAI Voice ready through the native broker'))
+        .catch((e) => { brokerError = `LocAI Voice could not start: ${e.message}`; deliver({ type: 'error', code: e.code ?? 'broker-unavailable', message: brokerError, at: now() }); })
+        .finally(() => { brokerStarting = null; });
+      return { code: 202, body: needsBuild ? { ok: true, building: true, reason: n.build.voice.freshness } : { ok: true, runtime: 'apple-speech-broker', path: 'broker' } };
+    },
+    async command(body) {
+      const verb = String(body?.cmd ?? '');
+      const buildFields = VERBS[verb] ?? (native.mode === 'fixture' && verb === 'simulate' ? (c) => ({ text: String(c.text ?? '').slice(0, 400) }) : null);
+      if (!buildFields) return { code: 422, body: { error: `Unsupported speech verb "${verb.slice(0, 40)}".` } };
+      let fields;
+      try { fields = buildFields(body); } catch (e) { return { code: 422, body: { error: e.message } }; }
+      if (brokerStarting) await brokerStarting;
+      if (native.status().apps.voice.state !== 'ready') return { code: 409, body: { error: 'LocAI Voice is not running. Start the session again.' } };
+      try { await native.supervisor.invoke('voice', 'voice', verb, fields, { deadlineMs: 5000 }); return { code: 202, body: { ok: true } }; }
+      catch (e) { return { code: e.code === 'invalid' || e.code === 'bad-speak' ? 422 : 409, body: { error: e.message, code: e.code } }; }
+    },
+    async stop() {
+      if (native.status().apps.voice.state !== 'ready') return { code: 200, body: { ok: true, stopped: false, note: 'LocAI Voice is not running.' } };
+      voiceWasReady = false;
+      await native.supervisor.stop('voice');
+      return { code: 200, body: { ok: true, stopped: true, note: 'LocAI Voice stopped; the microphone is released.' } };
+    },
+  };
+
   function status() {
+    if (voicePath === 'broker') return broker.status();
     const fresh = freshness();
     return { state: helper ? 'running' : building ? 'building' : lastError ? 'failed' : 'stopped', owned: !!helper, pid: helper?.pid ?? null, runtime: fixture ? 'fixture' : 'apple-speech', binary,
       built: fresh === 'fresh', freshness: fresh, building: !!building, buildLog: buildLog.slice(-12), subscribed: !!subscriber, lastError: lastError || null, faults: faults.slice(-5),
@@ -106,6 +169,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   }
 
   function launch() {
+    if (voicePath === 'broker') return broker.launch();
     if (helper) return { code: 200, body: { ok: true, already: true } };
     if (building) return { code: 202, body: { ok: true, building: true } };
     if (!fixture && freshness() !== 'fresh') {
@@ -136,6 +200,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   }
 
   function command(body) {
+    if (voicePath === 'broker') return broker.command(body);
     if (!helper) return { code: 409, body: { error: 'The speech helper is not running.' } };
     const verb = String(body?.cmd ?? '');
     const build = VERBS[verb] ?? (fixture && verb === 'simulate' ? (c) => ({ text: String(c.text ?? '').slice(0, 400) }) : null);
@@ -148,6 +213,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   }
 
   async function stop() {
+    if (voicePath === 'broker') return broker.stop();
     const mine = helper;
     if (!mine) return { code: 200, body: { ok: true, stopped: false, note: 'No LocAI-started speech helper is running.' } };
     safeWrite(mine.stdin, JSON.stringify({ cmd: 'shutdown' }) + '\n', 'helper-stdin');
@@ -190,6 +256,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
 
   async function handle(url, req, json, res) {
     if (!url.pathname.startsWith('/tai/')) return false;
+    if (url.pathname.startsWith('/tai/native/')) return native.handle(url, req, json, res);
     const isGet = url.pathname === '/tai/speech/status' || url.pathname === '/tai/speech/events' || url.pathname === '/tai/xai/broker-status';
     const g = guardRequest(req, { mutating: !isGet });
     if (!g.ok) { json(g.code, { error: g.error }); return true; }
@@ -211,10 +278,10 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     }
     const { body, error } = await readBoundedJson(req, 32 * 1024);
     if (error) { json(400, { error: 'Bad or oversized request.' }); return true; }
-    if (url.pathname === '/tai/speech/command') { const r = command(body); json(r.code, r.body); return true; }
+    if (url.pathname === '/tai/speech/command') { const r = await command(body); json(r.code, r.body); return true; }
     if (url.pathname === '/tai/xai/client-secret') { const r = await mintSecret(body); json(r.code, r.body); return true; }
     json(404, { error: 'unknown TAI route' }); return true;
   }
 
-  return { handle, status, launch, command, stop, mintSecret, brokerStatus, shutdown: () => { if (helper) safeWrite(helper.stdin, '{"cmd":"shutdown"}\n', 'helper-stdin'); }, faults: () => faults.slice() };
+  return { handle, status, launch, command, stop, mintSecret, brokerStatus, native, voicePath, shutdown: () => { if (helper) safeWrite(helper.stdin, '{"cmd":"shutdown"}\n', 'helper-stdin'); void native.shutdown(); }, faults: () => faults.slice() };
 }

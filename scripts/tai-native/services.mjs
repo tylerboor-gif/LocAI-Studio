@@ -1,0 +1,123 @@
+// ── scripts/tai-native/services.mjs (v6.8.5 M1) — native broker services mounted on the loopback launcher ──
+//
+//   GET  /tai/native/status          build freshness, supervisor state per app, voice path
+//   POST /tai/native/build           build changed bundles (macOS only; {force:true} rebuilds)
+//   POST /tai/native/ensure          start one app {app} and wait for its capabilities
+//   GET  /tai/native/capabilities    manifests of the running apps (?ensure=1 starts both first)
+//   POST /tai/native/invoke          {app,module,op,args,deadlineMs,consentRef} → NDJSON: stream… then result|error
+//                                    (closing the request cancels the call in the app: the end-to-end abort path)
+//   GET  /tai/native/receipts        the last 200 receipts (not metered)
+//   POST /tai/native/stop            stop one app {app}
+//   POST /tai/native/smoke-restart   kill {app} the way a crash would; the supervisor must restart it
+//
+// Same guard as every /tai route (loopback Host and Origin, X-LocAI-Client). The browser never reaches native
+// code any other way. `policy()` is the single gate later milestones extend (consent ledger, camera policy).
+import { guardRequest, readBoundedJson } from '../locai-local-services.mjs';
+import { createNativeSupervisor, NativeError, APP_NAMES } from './supervisor.mjs';
+import { buildNative, freshness, APPS } from './build.mjs';
+
+export function createNativeServices({ selfRoot, envValue = () => '', log = () => {}, platform = process.platform, supervisorOptions = {} } = {}) {
+  const fixture = envValue('LOCAI_TAI_NATIVE_FIXTURE') === '1' || envValue('LOCAI_TAI_SPEECH_FIXTURE') === '1';
+  const mode = fixture ? 'fixture' : 'native';
+  const supervisor = createNativeSupervisor({ selfRoot, mode, log, platform, ...supervisorOptions });
+  let building = null, lastBuild = null;
+
+  const appFreshness = (app) => (fixture ? 'fresh' : freshness(selfRoot, app));
+  function build({ force = false, apps = Object.keys(APPS) } = {}) {
+    if (fixture) return Promise.resolve({ ok: true, fixture: true, apps: {} });
+    if (building) return building;
+    log(`[tai-native] building ${apps.join(' and ')}${force ? ' (forced)' : ''}…`);
+    building = buildNative({ selfRoot, force, apps, platform })
+      .then((r) => { lastBuild = r; log(`[tai-native] build ${r.ok ? 'finished' : 'FAILED'}`); return r; })
+      .catch((e) => { lastBuild = { ok: false, reason: String(e?.message ?? e) }; return lastBuild; })
+      .finally(() => { building = null; });
+    return building;
+  }
+  /** Build if needed, then start. Rejects with a NativeError naming the exact reason. */
+  async function ready(app) {
+    if (!fixture) {
+      if (platform !== 'darwin') throw new NativeError('unsupported-platform', 'LocAI Voice and LocAI Senses run only on macOS.');
+      if (appFreshness(app) !== 'fresh') {
+        const r = await build({ apps: [app] });
+        if (!r.ok || appFreshness(app) !== 'fresh') throw new NativeError('build-failed', `${APPS[app].bundle} did not build. ${r.reason ?? r.apps?.[app]?.error ?? ''}`.trim());
+      }
+    }
+    return supervisor.ensure(app);
+  }
+
+  /** Single gate for browser-originated calls. M1: known apps and modules from the live manifest only. */
+  function policy(app, module) {
+    if (!APP_NAMES.includes(app)) return 'Unknown native app.';
+    const manifest = supervisor.status().apps[app]?.manifest;
+    if (manifest && !manifest.some(m => m.id === module)) return `${app} has no module ${module}.`;
+    return null;
+  }
+
+  function status() {
+    const sup = supervisor.status();
+    return {
+      mode, platform, building: !!building,
+      build: Object.fromEntries(Object.keys(APPS).map(a => [a, { freshness: appFreshness(a), bundle: APPS[a].bundle, bundleId: APPS[a].id }])),
+      lastBuild: lastBuild ? { ok: lastBuild.ok, at: lastBuild.at, reason: lastBuild.reason ?? null, signing: lastBuild.toolchain?.signing ?? null, apps: Object.fromEntries(Object.entries(lastBuild.apps ?? {}).map(([a, r]) => [a, { built: r.built, skipped: !!r.skipped, error: r.error ?? null, ms: r.ms ?? null }])) } : null,
+      apps: sup.apps, protocol: sup.protocol, receipts: sup.receipts,
+      hint: fixture ? 'Fixture broker (tests): no audio, camera or model.' : platform !== 'darwin' ? 'Native apps run only on macOS.' : null,
+    };
+  }
+
+  async function handle(url, req, json, res) {
+    if (!url.pathname.startsWith('/tai/native/')) return false;
+    const isGet = url.pathname === '/tai/native/status' || url.pathname === '/tai/native/capabilities' || url.pathname === '/tai/native/receipts';
+    const g = guardRequest(req, { mutating: !isGet });
+    if (!g.ok) { json(g.code, { error: g.error }); return true; }
+    const fail = (e) => json(e instanceof NativeError ? (e.code === 'unsupported-platform' ? 424 : e.code === 'busy' ? 429 : 503) : 500, { error: String(e?.message ?? e), code: e?.code ?? 'error' });
+    if (url.pathname === '/tai/native/status') { json(200, status()); return true; }
+    if (url.pathname === '/tai/native/receipts') { json(200, { receipts: supervisor.receipts() }); return true; }
+    if (url.pathname === '/tai/native/capabilities') {
+      if (url.searchParams.get('ensure') === '1') { for (const a of APP_NAMES) { try { await ready(a); } catch { /* reported per app below */ } } }
+      const apps = supervisor.status().apps;
+      json(200, { apps: Object.fromEntries(Object.entries(apps).map(([a, s]) => [a, { state: s.state, lastError: s.lastError, modules: s.manifest ?? [] }])) });
+      return true;
+    }
+    const { body, error } = await readBoundedJson(req, 300 * 1024);
+    if (error) { json(400, { error: 'Bad or oversized request.' }); return true; }
+    const app = String(body?.app ?? '');
+    if (url.pathname === '/tai/native/build') { if (platform !== 'darwin' && !fixture) { json(424, { error: 'Native apps build only on macOS.' }); return true; } void build({ force: body?.force === true }); json(202, { ok: true, building: true }); return true; }
+    if (!APP_NAMES.includes(app)) { json(422, { error: 'app must be voice or senses.' }); return true; }
+    if (url.pathname === '/tai/native/ensure') { try { json(200, await ready(app)); } catch (e) { fail(e); } return true; }
+    if (url.pathname === '/tai/native/stop') { json(200, await supervisor.stop(app)); return true; }
+    if (url.pathname === '/tai/native/smoke-restart') {
+      const before = supervisor.status().apps[app];
+      if (before.state !== 'ready') { json(409, { error: `${app} is not running.` }); return true; }
+      const killedAt = Date.now();
+      supervisor.killForTest(app);
+      const deadline = killedAt + 35000;
+      while (Date.now() < deadline) {
+        await new Promise(r => setTimeout(r, 100));
+        const s = supervisor.status().apps[app];
+        if (s.state === 'ready' && s.pid && s.pid !== before.pid) { json(200, { ok: true, restartedInMs: Date.now() - killedAt, oldPid: before.pid, newPid: s.pid, restarts: s.restarts }); return true; }
+        if (s.state === 'failed') break;
+      }
+      json(503, { ok: false, error: supervisor.status().apps[app].lastError ?? 'No restart within 35 s.' }); return true;
+    }
+    if (url.pathname === '/tai/native/invoke') {
+      const module = String(body?.module ?? ''), op = String(body?.op ?? '');
+      const refused = policy(app, module);
+      if (refused) { json(403, { error: refused, code: 'policy' }); return true; }
+      try { await ready(app); } catch (e) { fail(e); return true; }
+      const ac = new AbortController();
+      res.on('close', () => { if (!res.writableFinished) ac.abort(); });
+      res.writeHead(200, { 'Content-Type': 'application/x-ndjson', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' });
+      res.flushHeaders?.();
+      const line = (o) => { if (!res.writableEnded) res.write(JSON.stringify(o) + '\n'); };
+      try {
+        const out = await supervisor.invoke(app, module, op, body?.args ?? {}, { deadlineMs: body?.deadlineMs, consentRef: typeof body?.consentRef === 'string' ? body.consentRef.slice(0, 120) : null, signal: ac.signal, onChunk: (chunk, seq) => line({ t: 'stream', seq, chunk }) });
+        line({ t: 'result', result: out.result, receipt: out.receipt });
+      } catch (e) { line({ t: 'error', code: e?.code ?? 'error', message: String(e?.message ?? e), receipt: e?.receipt ?? null }); }
+      res.end();
+      return true;
+    }
+    json(404, { error: 'unknown native route' }); return true;
+  }
+
+  return { handle, status, build, ready, supervisor, policy, mode, shutdown: () => supervisor.shutdown() };
+}

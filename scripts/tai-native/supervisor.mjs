@@ -1,0 +1,352 @@
+// ── scripts/tai-native/supervisor.mjs (v6.8.5 M1) — the launcher side of TAI's native broker ──
+//
+// Owns the Unix socket both native apps connect to, launches them (LaunchServices on the Mac, the fixture broker
+// in tests), checks each launch's one-time token and protocol version, sends a 1-second heartbeat, restarts a
+// crashed or silent app with backoff, and turns every call into exactly one result or typed error with a receipt.
+//
+//   socket   <short 0700 dir under $TMPDIR>/b.sock   (path kept under 104 bytes; /tmp fallback)
+//   token    <dir>/<app>-<n>.token, mode 0600, deleted after the handshake
+//   frames   newline-delimited JSON, 1 MiB cap each way; an oversize inbound frame closes that connection
+//
+// Fail closed: a version mismatch or a bad token is refused and never retried silently; an app that keeps
+// crashing is marked failed with the reason. Honest limit: any process running as the owner can reach the socket.
+import { createServer } from 'node:net';
+import { spawn, execFile } from 'node:child_process';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { mkdtempSync, writeFileSync, rmSync, chmodSync, existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { bundlePath, nativeDirFor } from './build.mjs';
+
+export const PROTOCOL = 'locai-broker/1';
+export const MAX_FRAME = 1 << 20;
+export const MAX_ARGS_BYTES = 256 * 1024;
+export const MAX_IN_FLIGHT = 32;
+export const DEFAULT_DEADLINE_MS = 15000;
+export const MAX_DEADLINE_MS = 120000;
+export const DEADLINE_GRACE_MS = 1500;
+export const HEARTBEAT_MS = 1000;
+export const HEARTBEAT_TIMEOUT_MS = 3500;
+export const HELLO_TIMEOUT_MS = 15000;
+export const BACKOFF = Object.freeze({ initialMs: 500, maxMs: 30000, resetAfterMs: 60000, maxRestarts: 6, windowMs: 120000 });
+export const SOCKET_PATH_LIMIT = 104;
+export const APP_NAMES = Object.freeze(['voice', 'senses']);
+
+/** Splits a byte stream into JSON frames; an over-cap frame calls onOverflow and stops. Exported for tests. */
+export function createFrameReader(maxBytes, onFrame, onOverflow, onBadJson = () => {}) {
+  let pending = Buffer.alloc(0), dead = false;
+  return (chunk) => {
+    if (dead) return;
+    pending = Buffer.concat([pending, chunk]);
+    let nl;
+    while ((nl = pending.indexOf(0x0a)) !== -1) {
+      const line = pending.subarray(0, nl);
+      pending = pending.subarray(nl + 1);
+      if (line.length > maxBytes) { dead = true; onOverflow(line.length); return; }
+      if (!line.length) continue;
+      let frame;
+      try { frame = JSON.parse(line.toString('utf8')); } catch { onBadJson(); continue; }
+      if (frame && typeof frame === 'object' && !Array.isArray(frame)) onFrame(frame);
+    }
+    if (pending.length > maxBytes) { dead = true; onOverflow(pending.length); }
+  };
+}
+
+export const encodeFrame = (obj) => {
+  const line = JSON.stringify(obj);
+  if (Buffer.byteLength(line) >= MAX_FRAME) throw Object.assign(new Error('Frame exceeds the 1 MiB cap.'), { code: 'frame-too-large' });
+  return line + '\n';
+};
+
+export class NativeError extends Error {
+  constructor(code, message, receipt = null) { super(message); this.code = code; this.receipt = receipt; }
+}
+
+/** Short private directory for the socket and token files. */
+export function makeSocketDir(root = tmpdir()) {
+  let dir = mkdtempSync(join(root, 'lb-'));
+  if (join(dir, 'b.sock').length >= SOCKET_PATH_LIMIT) { rmSync(dir, { recursive: true, force: true }); dir = mkdtempSync('/tmp/lb-'); }
+  chmodSync(dir, 0o700);
+  return dir;
+}
+
+export function createNativeSupervisor({
+  selfRoot, mode = 'native', log = () => {}, now = () => Date.now(), tmpRoot = tmpdir(),
+  launchImpl = null, fixtureArgs = [], heartbeatMs = HEARTBEAT_MS, heartbeatTimeoutMs = HEARTBEAT_TIMEOUT_MS,
+  helloTimeoutMs = HELLO_TIMEOUT_MS, backoff = BACKOFF, platform = process.platform,
+} = {}) {
+  let dir = null, server = null, listening = null, seq = 0, launchSeq = 0;
+  const apps = new Map();          // name → state
+  const calls = new Map();         // id → pending call
+  const receipts = [];             // ring of the last 200 receipts
+  const eventListeners = new Set(), receiptListeners = new Set(), stateListeners = new Set();
+
+  const appState = (name) => {
+    if (!APP_NAMES.includes(name)) throw new NativeError('unknown-app', `No native app named ${name}.`);
+    if (!apps.has(name)) apps.set(name, { name, state: 'stopped', pid: null, conn: null, manifest: null, hello: null, restarts: [], backoffMs: backoff.initialMs, lastError: null, lastPongAt: null, lastPingAt: null, readySince: null, token: null, tokenFile: null, waiters: [], intentional: false, restartTimer: null, heartbeat: null, launchedAt: null, rttMs: null });
+    return apps.get(name);
+  };
+  const notify = (s) => { for (const fn of [...stateListeners]) { try { fn(publicState(s)); } catch { /* listener */ } } };
+  const setState = (s, state, lastError) => { s.state = state; if (lastError !== undefined) s.lastError = lastError; notify(s); };
+  const settle = (s, err = null) => { for (const w of s.waiters.splice(0)) err ? w.reject(err) : w.resolve(); };
+  const waitReady = (s) => new Promise((resolve, reject) => s.waiters.push({ resolve, reject }));
+
+  function record(receipt) {
+    receipts.push(receipt); if (receipts.length > 200) receipts.shift();
+    for (const fn of [...receiptListeners]) { try { fn(receipt); } catch { /* listener */ } }
+  }
+  /** Receipt the launcher writes itself when the app never answered (timeout, crash, refusal). */
+  const launcherReceipt = (call, resultClass, extra = {}) => ({
+    callId: call.id, module: call.module, op: call.op, startedAt: call.startedAt, endedAt: now(), ms: now() - call.startedAt,
+    osBuild: apps.get(call.app)?.hello?.os?.build ?? 'Unknown', resultClass, app: call.app, consentRef: call.consentRef ?? null,
+    metering: 'not-metered', writtenBy: 'launcher', ...extra,
+  });
+
+  async function ensureServer() {
+    if (listening) return listening;
+    dir = makeSocketDir(tmpRoot);
+    const socketPath = join(dir, 'b.sock');
+    server = createServer((sock) => accept(sock));
+    listening = new Promise((resolve, reject) => { server.once('error', reject); server.listen(socketPath, () => { chmodSync(socketPath, 0o600); resolve(socketPath); }); });
+    return listening;
+  }
+
+  function accept(sock) {
+    let owner = null;
+    const helloTimer = setTimeout(() => { if (!owner) sock.destroy(); }, 5000);
+    const send = (obj) => { try { if (!sock.destroyed) sock.write(encodeFrame(obj)); } catch (e) { log(`[tai-native] send refused: ${e.message}`); } };
+    const reader = createFrameReader(MAX_FRAME, (f) => {
+      if (!owner) {
+        if (f.t !== 'hello') { sock.destroy(); return; }
+        if (f.protocol !== PROTOCOL) {
+          send({ t: 'error', code: 'version-mismatch', message: `Launcher speaks ${PROTOCOL}; app sent ${String(f.protocol).slice(0, 40)}.` });
+          const s = APP_NAMES.includes(f.app) ? appState(f.app) : null;
+          if (s) { s.intentional = true; setState(s, 'failed', `Protocol version mismatch: the app sent ${String(f.protocol).slice(0, 40)}, LocAI needs ${PROTOCOL}. Rebuild the native apps.`); settle(s, new NativeError('version-mismatch', s.lastError)); }
+          sock.end(); return;
+        }
+        const s = APP_NAMES.includes(f.app) ? appState(f.app) : null;
+        const given = Buffer.from(String(f.token ?? '')), want = Buffer.from(s?.token ?? '');
+        if (!s || !s.token || given.length !== want.length || !timingSafeEqual(given, want)) { send({ t: 'error', code: 'unauthorized', message: 'Unknown launch token.' }); sock.end(); return; }
+        clearTimeout(helloTimer);
+        owner = s;
+        if (s.conn && s.conn !== sock) s.conn.destroy();
+        s.conn = sock; s.token = null; s.pid = Number.isInteger(f.pid) ? f.pid : null;
+        s.hello = { build: f.build ?? null, os: f.os ?? null };
+        try { if (s.tokenFile) rmSync(s.tokenFile, { force: true }); } catch { /* gone */ }
+        s.lastPongAt = now();
+        send({ t: 'welcome', protocol: PROTOCOL });
+        return;
+      }
+      onFrame(owner, f);
+    }, (size) => {
+      log(`[tai-native] ${owner?.name ?? 'unknown'} sent a frame over 1 MiB (${size} bytes); closing that connection`);
+      if (owner) owner.lastError = `Protocol violation: inbound frame of ${size} bytes exceeds the 1 MiB cap.`;
+      sock.destroy();
+    });
+    sock.on('data', reader);
+    sock.on('error', () => { /* close follows */ });
+    sock.on('close', () => { clearTimeout(helloTimer); if (owner && owner.conn === sock) onClosed(owner); });
+  }
+
+  function onFrame(s, f) {
+    switch (f.t) {
+      case 'capabilities':
+        s.manifest = Array.isArray(f.modules) ? f.modules : [];
+        if (s.state !== 'ready') { s.readySince = now(); setState(s, 'ready', null); startHeartbeat(s); }
+        settle(s); notify(s);
+        return;
+      case 'pong':
+        s.lastPongAt = now(); if (s.lastPingAt) s.rttMs = now() - s.lastPingAt; return;
+      case 'event':
+        for (const fn of [...eventListeners]) { try { fn({ app: s.name, module: String(f.module ?? ''), event: f.event ?? {} }); } catch { /* listener */ } }
+        return;
+      case 'stream': {
+        const c = calls.get(f.id); if (!c || c.app !== s.name) return;
+        try { c.onChunk?.(f.chunk, f.seq); } catch { /* consumer */ }
+        return;
+      }
+      case 'result': {
+        const c = calls.get(f.id); if (!c || c.app !== s.name) return;
+        finish(c, null, { result: f.result ?? {}, receipt: { ...(f.receipt ?? launcherReceipt(c, 'ok')), roundTripMs: now() - c.startedAt } });
+        return;
+      }
+      case 'error': {
+        const c = f.id ? calls.get(f.id) : null;
+        if (!c) { if (f.code) log(`[tai-native] ${s.name}: ${f.code} ${String(f.message ?? '').slice(0, 200)}`); return; }
+        const receipt = { ...(f.receipt ?? launcherReceipt(c, 'error')), roundTripMs: now() - c.startedAt };
+        finish(c, new NativeError(String(f.code ?? 'error'), String(f.message ?? 'Native call failed.'), receipt));
+        return;
+      }
+      default: return;
+    }
+  }
+
+  function finish(c, err, value) {
+    if (!calls.has(c.id)) return;
+    calls.delete(c.id); clearTimeout(c.timer); c.signal?.removeEventListener?.('abort', c.onAbort);
+    record(err ? err.receipt : value.receipt);
+    if (err) c.reject(err); else c.resolve(value);
+  }
+
+  function startHeartbeat(s) {
+    clearInterval(s.heartbeat);
+    let n = 0;
+    s.heartbeat = setInterval(() => {
+      if (!s.conn || s.conn.destroyed) return;
+      if (now() - (s.lastPongAt ?? 0) > heartbeatTimeoutMs) {
+        log(`[tai-native] ${s.name} missed heartbeats for ${now() - s.lastPongAt} ms; restarting it`);
+        s.lastError = `No heartbeat for ${now() - s.lastPongAt} ms.`;
+        if (s.pid) { try { process.kill(s.pid, 'SIGKILL'); } catch { /* gone */ } }
+        s.conn.destroy(); return;
+      }
+      s.lastPingAt = now();
+      try { s.conn.write(encodeFrame({ t: 'ping', seq: ++n })); } catch { /* close follows */ }
+      if (s.readySince && now() - s.readySince > backoff.resetAfterMs) s.backoffMs = backoff.initialMs;
+    }, heartbeatMs);
+  }
+
+  function onClosed(s) {
+    clearInterval(s.heartbeat); s.heartbeat = null; s.conn = null; s.pid = null;
+    for (const c of [...calls.values()]) if (c.app === s.name) finish(c, new NativeError('broker-exited', `LocAI ${s.name} stopped before answering.`, launcherReceipt(c, 'error')));
+    if (s.intentional || s.state === 'failed') { if (s.state !== 'failed') setState(s, 'stopped'); s.intentional = false; return; }
+    scheduleRestart(s, s.lastError ?? 'The app exited.');
+  }
+
+  function scheduleRestart(s, reason) {
+    const t = now();
+    s.restarts = s.restarts.filter(x => t - x < backoff.windowMs);
+    if (s.restarts.length >= backoff.maxRestarts) {
+      setState(s, 'failed', `Stopped restarting after ${s.restarts.length} restarts in ${Math.round(backoff.windowMs / 1000)} s. Last reason: ${reason}`);
+      settle(s, new NativeError('restart-limit', s.lastError)); return;
+    }
+    s.restarts.push(t);
+    const delay = s.backoffMs; s.backoffMs = Math.min(backoff.maxMs, s.backoffMs * 2);
+    setState(s, 'restarting', reason);
+    log(`[tai-native] restarting ${s.name} in ${delay} ms (${reason})`);
+    clearTimeout(s.restartTimer);
+    s.restartTimer = setTimeout(() => { launch(s).catch((e) => { log(`[tai-native] relaunch of ${s.name} failed: ${e.message}`); }); }, delay);
+  }
+
+  function defaultLaunch(app, { socket, tokenFile }) {
+    const args = ['--socket', socket, '--token-file', tokenFile, '--app', app];
+    if (mode === 'fixture') {
+      const child = spawn(process.execPath, [join(nativeDirFor(selfRoot), 'fixture-broker.mjs'), ...args, ...fixtureArgs], { stdio: ['ignore', 'ignore', 'pipe'], env: { PATH: process.env.PATH, HOME: process.env.HOME } });
+      child.stderr.on('data', (d) => log(`[tai-native:fixture] ${String(d).trim().slice(0, 300)}`));
+      child.on('error', (e) => log(`[tai-native:fixture] ${e.message}`));
+      return Promise.resolve({ kind: 'fixture', childPid: child.pid });
+    }
+    if (platform !== 'darwin') return Promise.reject(new NativeError('unsupported-platform', 'LocAI Voice and LocAI Senses run only on macOS.'));
+    const bundle = bundlePath(selfRoot, app);
+    if (!existsSync(bundle)) return Promise.reject(new NativeError('not-built', `${bundle.split('/').pop()} has not been built yet.`));
+    // LaunchServices, so macOS treats the bundle as its own app (its own permission identity), hidden and in the background.
+    return new Promise((resolve, reject) => execFile('open', ['-g', '-j', '-n', '-a', bundle, '--args', ...args], { timeout: 15000 }, (err, _o, stderr) => err ? reject(new NativeError('launch-failed', `open failed: ${String(stderr || err.message).slice(0, 300)}`)) : resolve({ kind: 'launchservices' })));
+  }
+
+  async function launch(s) {
+    const socket = await ensureServer();
+    s.token = randomBytes(32).toString('hex');
+    s.tokenFile = join(dir, `${s.name}-${++launchSeq}.token`);
+    writeFileSync(s.tokenFile, s.token, { mode: 0o600 });
+    chmodSync(s.tokenFile, 0o600);
+    s.launchedAt = now(); s.intentional = false;
+    setState(s, 'launching');
+    const ready = waitReady(s);
+    const attempt = launchSeq;
+    const helloTimer = setTimeout(() => {
+      if (s.state !== 'launching' || launchSeq !== attempt) return;
+      const reason = `LocAI ${s.name} did not connect within ${Math.round(helloTimeoutMs / 1000)} s.`;
+      settle(s, new NativeError('launch-timeout', reason)); scheduleRestart(s, reason);
+    }, helloTimeoutMs);
+    ready.then(() => clearTimeout(helloTimer), () => clearTimeout(helloTimer));
+    try { await (launchImpl ?? defaultLaunch)(s.name, { socket, tokenFile: s.tokenFile }); }
+    catch (e) {
+      clearTimeout(helloTimer);
+      const err = e instanceof NativeError ? e : new NativeError('launch-failed', e.message);
+      setState(s, 'failed', err.message); settle(s, err); throw err;
+    }
+    return ready;
+  }
+
+  /** Start an app if needed and wait until it has sent its capabilities. */
+  async function ensure(name) {
+    const s = appState(name);
+    if (s.state === 'ready') return publicState(s);
+    if (s.state === 'launching' || s.state === 'restarting') { await waitReady(s); return publicState(s); }
+    if (s.state === 'failed') { s.restarts = []; s.backoffMs = backoff.initialMs; }
+    await launch(s);
+    return publicState(s);
+  }
+
+  /**
+   * One native call. Resolves { result, receipt }; rejects NativeError(code) with a receipt. Bounded: in-flight
+   * cap, argument size cap, deadline (default 15 s, max 120 s) and an abort path that cancels in the app.
+   */
+  async function invoke(app, module, op, args = {}, { deadlineMs = DEFAULT_DEADLINE_MS, onChunk = null, signal = null, consentRef = null } = {}) {
+    if (typeof module !== 'string' || !/^[a-z][a-zA-Z0-9-]{0,40}$/.test(module) || typeof op !== 'string' || !/^[a-zA-Z][a-zA-Z0-9-]{0,40}$/.test(op)) throw new NativeError('invalid', 'module and op must be short identifiers.');
+    const body = JSON.stringify(args ?? {});
+    if (Buffer.byteLength(body) > MAX_ARGS_BYTES) throw new NativeError('args-too-large', 'Arguments exceed 256 KiB; large data goes through the exchange directory.');
+    if (signal?.aborted) throw new NativeError('cancelled', 'Cancelled before it started.');
+    const s = appState(app);
+    if (s.state !== 'ready') await ensure(app);
+    if ([...calls.values()].filter(c => c.app === app).length >= MAX_IN_FLIGHT) throw new NativeError('busy', `LocAI ${app} already has ${MAX_IN_FLIGHT} calls in flight.`);
+    const budget = Math.max(1, Math.min(MAX_DEADLINE_MS, Number(deadlineMs) || DEFAULT_DEADLINE_MS));
+    const id = `n${++seq}-${randomBytes(4).toString('hex')}`;
+    const startedAt = now();
+    return new Promise((resolve, reject) => {
+      const c = { id, app, module, op, startedAt, consentRef, onChunk, signal, resolve, reject, timer: null, onAbort: null };
+      calls.set(id, c);
+      c.timer = setTimeout(() => {
+        try { s.conn?.write(encodeFrame({ t: 'cancel', id, reason: 'deadline' })); } catch { /* closed */ }
+        finish(c, new NativeError('deadline', `No answer within ${budget} ms.`, launcherReceipt(c, 'deadline')));
+      }, budget + DEADLINE_GRACE_MS);
+      c.onAbort = () => {
+        const sentAt = now();
+        try { s.conn?.write(encodeFrame({ t: 'cancel', id, reason: 'cancel' })); } catch { /* closed */ }
+        finish(c, new NativeError('cancelled', 'Cancelled.', launcherReceipt(c, 'cancelled', { cancelSentAt: sentAt })));
+      };
+      signal?.addEventListener?.('abort', c.onAbort, { once: true });
+      try { s.conn.write(encodeFrame({ t: 'invoke', id, module, op, args: { ...(args ?? {}), ...(consentRef ? { consentRef } : {}) }, deadline: startedAt + budget })); }
+      catch (e) { finish(c, new NativeError('send-failed', e.message, launcherReceipt(c, 'error'))); }
+    });
+  }
+
+  function cancel(id) { const c = calls.get(id); if (c) c.onAbort(); return !!c; }
+
+  async function stop(name) {
+    const s = appState(name);
+    clearTimeout(s.restartTimer);
+    if (!s.conn) { setState(s, 'stopped'); return publicState(s); }
+    s.intentional = true;
+    const conn = s.conn;
+    const closed = new Promise((r) => { const t = setTimeout(() => r(false), 3000); conn.once('close', () => { clearTimeout(t); r(true); }); });
+    try { conn.write(encodeFrame({ t: 'shutdown' })); } catch { /* closing */ }
+    if (!(await closed)) { if (s.pid) { try { process.kill(s.pid, 'SIGKILL'); } catch { /* gone */ } } conn.destroy(); }
+    return publicState(s);
+  }
+
+  /** Test and smoke hook: kill the app the way a crash would (the supervisor must notice and restart it). */
+  function killForTest(name) { const s = appState(name); if (s.pid) { try { process.kill(s.pid, 'SIGKILL'); return true; } catch { return false; } } return false; }
+
+  async function shutdown() {
+    for (const name of [...apps.keys()]) await stop(name).catch(() => {});
+    await new Promise((r) => (server ? server.close(() => r()) : r()));
+    if (dir) rmSync(dir, { recursive: true, force: true });
+    server = null; listening = null; dir = null;
+  }
+
+  function publicState(s) {
+    return { app: s.name, state: s.state, pid: s.pid, lastError: s.lastError, restarts: s.restarts.length, nextBackoffMs: s.backoffMs,
+      heartbeatAgeMs: s.lastPongAt ? now() - s.lastPongAt : null, rttMs: s.rttMs, hello: s.hello, manifest: s.manifest,
+      inFlight: [...calls.values()].filter(c => c.app === s.name).length };
+  }
+  function status() { return { mode, protocol: PROTOCOL, socketReady: !!server, apps: Object.fromEntries(APP_NAMES.map(n => [n, publicState(appState(n))])), receipts: receipts.length }; }
+
+  return {
+    ensure, invoke, cancel, stop, shutdown, status, killForTest,
+    receipts: () => receipts.slice(),
+    onEvent: (fn) => { eventListeners.add(fn); return () => eventListeners.delete(fn); },
+    onReceipt: (fn) => { receiptListeners.add(fn); return () => receiptListeners.delete(fn); },
+    onState: (fn) => { stateListeners.add(fn); return () => stateListeners.delete(fn); },
+    socketDir: () => dir,
+  };
+}
