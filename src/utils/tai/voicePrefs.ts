@@ -11,8 +11,7 @@ export function saveVoicePrefs(p: VoicePrefs) { try { globalThis.localStorage?.s
 
 const MODE_KEY = 'locai:tai:preferred-transport:v1';
 export function loadTaiTransportPreference(): TaiSessionMode {
-  /* v6.8.5 M3: the fixture-dialogue option left the selector; a stored choice of it opens as Rehearsal (still no audio model). */
-  try { const stored = globalThis.localStorage?.getItem(MODE_KEY); const mode = stored === 'apple-local' ? 'fixture' : stored; return ['text','fixture','apple-local','qwen-local','qwen-text','xai-realtime','gemini-live-free','gemini-live-paid','apple-intelligence','qwen-apple'].includes(mode ?? '') ? mode as TaiSessionMode : 'text'; }
+  try { const mode = globalThis.localStorage?.getItem(MODE_KEY); return ['text','fixture','apple-local','qwen-local','qwen-text','xai-realtime','gemini-live-free','gemini-live-paid','apple-intelligence','qwen-apple'].includes(mode ?? '') ? mode as TaiSessionMode : 'text'; }
   catch { return 'text'; }
 }
 /** An inert next-session preference. Never a persisted session or approval. */

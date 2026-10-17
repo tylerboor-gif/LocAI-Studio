@@ -269,7 +269,7 @@ export function createAppleSpeechAdapter(opts: { bridge?: SpeechBridge; responde
         if(!Array.isArray(roster.voices)||!roster.voices.some((v:TaiVoice)=>v.id===voiceId))throw new Error('Selected Apple voice is not installed. Choose an available voice and restart; no default was substituted.');
       }
       if (opts.mode && opts.mode !== 'apple-local' && runtime !== 'apple-speech' && !opts.allowFixtureSpeech)
-        throw new Error('This local option requires the native Apple speech app. Simulated audio cannot be presented as a genuine local session.');
+        throw new Error('This local option requires the native Apple speech helper (LocAI Voice). Simulated audio cannot be presented as a genuine local session.');
       const fmt: TaiAudioFormat = { channels: 1, sampleRateHz: 16000, encoding: 'system' };
       emit({ type: 'session.connected', at: now(), inputFormat: fmt, outputFormat: { channels: 1, sampleRateHz: 0, encoding: 'system' }, model: responder.model });
     },

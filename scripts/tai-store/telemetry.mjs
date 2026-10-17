@@ -1,0 +1,169 @@
+// ── scripts/tai-store/telemetry.mjs (v6.8.5 M4) — TAI's measured record, on this Mac only ──
+//
+// One record per TAI turn (every mode), benchmark runs, Apple-probe runs, and the environment fingerprints they
+// point at. Full prompt and response text is kept locally only (owner decision D22); raw audio and unaddressed
+// ambient speech never reach this store (the browser never sends them, and the store refuses an `audio` field).
+//
+//   POST /tai/telemetry/turns        {records:[…≤100]}  batched upsert (an outcome update re-sends the record)
+//   GET  /tai/telemetry/turns        ?limit=50&mode=
+//   GET  /tai/telemetry/summary      Intelligence panel over the last 50 turns (+ control-mode medians)
+//   POST /tai/telemetry/fingerprint  {fingerprint}       → {id}
+//   POST /tai/telemetry/bench        {run}               a benchmark or probe run
+//   GET  /tai/telemetry/bench        ?suite=&limit=
+//   GET  /tai/telemetry/export       ?kind=turns|bench&format=json|csv
+//   POST /tai/telemetry/clear        {kind:'bench'|'turns'|'all'}
+//   GET|POST /tai/telemetry/retention {days}
+import { createHash } from 'node:crypto';
+import { join } from 'node:path';
+import { guardRequest, readBoundedJson } from '../locai-local-services.mjs';
+import { openStore, tx } from './sqlite.mjs';
+
+const MIGRATIONS = [
+  (db) => db.exec(`
+    CREATE TABLE turns (id TEXT PRIMARY KEY, session_id TEXT NOT NULL, mode TEXT NOT NULL, at INTEGER NOT NULL, answered_by TEXT, fingerprint_id TEXT, record TEXT NOT NULL);
+    CREATE INDEX turns_at ON turns(at);
+    CREATE TABLE fingerprints (id TEXT PRIMARY KEY, at INTEGER NOT NULL, os_build TEXT, json TEXT NOT NULL);
+    CREATE TABLE bench (id TEXT PRIMARY KEY, kind TEXT NOT NULL, suite_id TEXT NOT NULL, suite_hash TEXT, at INTEGER NOT NULL, fingerprint_id TEXT, json TEXT NOT NULL);
+    CREATE INDEX bench_at ON bench(at);
+    CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+  `),
+];
+const MAX_RECORD_BYTES = 256 * 1024;
+const median = (xs) => { const a = xs.filter((x) => Number.isFinite(x)).sort((p, q) => p - q); if (!a.length) return null; const m = a.length >> 1; return a.length % 2 ? a[m] : Math.round((a[m - 1] + a[m]) / 2); };
+const firstWordMs = (r) => { const s = r.stages ?? {}; const start = s.transcriptFinal ?? s.routeStart ?? s.turnStart; const end = s.firstAudioOut ?? s.brainFirstToken; return Number.isFinite(start) && Number.isFinite(end) ? end - start : null; };
+
+export function createTelemetryStore({ dir, now = () => Date.now() }) {
+  const store = openStore(dir, 'telemetry', MIGRATIONS);
+  const { db } = store;
+  const setting = (k, fallback) => { const r = db.prepare('SELECT value FROM settings WHERE key = ?').get(k); return r ? JSON.parse(r.value) : fallback; };
+  const setSetting = (k, v) => db.prepare('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(k, JSON.stringify(v));
+  function prune() {
+    const days = setting('retentionDays', 90);
+    const cutoff = now() - days * 86400000;
+    db.prepare('DELETE FROM turns WHERE at < ?').run(cutoff);
+    db.prepare("DELETE FROM bench WHERE at < ? AND kind = 'probe'").run(cutoff);
+  }
+  prune();
+
+  function validRecord(r) {
+    if (!r || typeof r !== 'object' || Array.isArray(r)) return 'record must be an object';
+    if (typeof r.turnId !== 'string' || !r.turnId || r.turnId.length > 120) return 'turnId required';
+    if (typeof r.sessionId !== 'string' || !r.sessionId) return 'sessionId required';
+    if (typeof r.mode !== 'string' || !r.mode) return 'mode required';
+    if ('audio' in r || 'rawAudio' in r) return 'raw audio is never stored';
+    if (r.ambient && r.ambient.addressed !== true) return 'unaddressed ambient speech is never stored';
+    if (Buffer.byteLength(JSON.stringify(r)) > MAX_RECORD_BYTES) return 'record exceeds 256 KiB';
+    return null;
+  }
+  function putTurns(records) {
+    if (!Array.isArray(records) || records.length > 100) throw Object.assign(new Error('Send 1–100 records.'), { code: 'invalid' });
+    const problems = records.map(validRecord).filter(Boolean);
+    if (problems.length) throw Object.assign(new Error(`Refused: ${problems[0]}`), { code: 'invalid' });
+    const up = db.prepare('INSERT INTO turns(id,session_id,mode,at,answered_by,fingerprint_id,record) VALUES(?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET answered_by=excluded.answered_by, fingerprint_id=excluded.fingerprint_id, record=excluded.record');
+    tx(db, () => { for (const r of records) up.run(r.turnId, r.sessionId, r.mode, Number(r.at) || now(), r.answeredBy ?? null, r.fingerprintId ?? null, JSON.stringify(r)); });
+    return { stored: records.length };
+  }
+  const turns = ({ limit = 50, mode = null } = {}) => (mode
+    ? db.prepare('SELECT record FROM turns WHERE mode = ? ORDER BY at DESC LIMIT ?').all(mode, Math.min(1000, limit))
+    : db.prepare('SELECT record FROM turns ORDER BY at DESC LIMIT ?').all(Math.min(1000, limit))).map((r) => JSON.parse(r.record));
+
+  /** "Is Apple Intelligence helping Qwen right now, and by how much?" over the last 50 turns. */
+  function summary() {
+    const last = turns({ limit: 50 });
+    const n = last.length;
+    const by = (k) => last.filter((r) => r.answeredBy === k).length;
+    const firstWordByMode = {};
+    for (const r of last) { const ms = firstWordMs(r); if (ms != null) (firstWordByMode[r.mode] ??= []).push(ms); }
+    const reask = {};
+    for (const r of last) { const k = r.answeredBy ?? 'none'; reask[k] ??= { n: 0, reasked: 0 }; reask[k].n++; if (r.outcome?.reaskedWithin30s) reask[k].reasked++; }
+    // Control medians: the qwen-local control's own measured first-word time (all retained control turns).
+    const control = db.prepare("SELECT record FROM turns WHERE mode = 'qwen-local' ORDER BY at DESC LIMIT 200").all().map((x) => JSON.parse(x.record));
+    const controlMedian = median(control.map(firstWordMs));
+    const appleAnswered = last.filter((r) => r.answeredBy === 'apple' && r.mode === 'qwen-apple');
+    const appleFirstWords = appleAnswered.map(firstWordMs).filter((x) => x != null);
+    const savedPerTurn = controlMedian != null && appleFirstWords.length ? controlMedian - median(appleFirstWords) : null;
+    return {
+      window: n, generatedAt: now(),
+      shareAnsweredByApple: n ? by('apple') / n : null,
+      shareAssisted: n ? last.filter((r) => (r.assists ?? []).length > 0).length / n : null,
+      medianRouteMs: median(last.map((r) => r.route?.routeMs)),
+      medianFirstWordMsByMode: Object.fromEntries(Object.entries(firstWordByMode).map(([m, xs]) => [m, { medianMs: median(xs), n: xs.length }])),
+      reaskRateByAnswerer: Object.fromEntries(Object.entries(reask).map(([k, v]) => [k, { rate: v.n ? v.reasked / v.n : null, n: v.n }])),
+      estimatedQwenTimeSaved: savedPerTurn == null ? { label: 'estimate', value: null, reason: controlMedian == null ? 'No measured control (Qwen + Apple voice) turns yet.' : 'No Apple-answered hybrid turns yet.', controlN: control.length, appleN: appleFirstWords.length }
+        : { label: 'estimate', perTurnMs: savedPerTurn, totalMs: savedPerTurn * appleFirstWords.length, controlMedianMs: controlMedian, appleMedianMs: median(appleFirstWords), controlN: control.filter((r) => firstWordMs(r) != null).length, appleN: appleFirstWords.length,
+          basis: "Control-mode median first-word time minus Apple-answered hybrid median, times Apple-answered turns. An estimate, not a measurement of what Qwen would have done on those exact turns." },
+    };
+  }
+
+  function putFingerprint(fp) {
+    if (!fp || typeof fp !== 'object') throw Object.assign(new Error('fingerprint required'), { code: 'invalid' });
+    const json = JSON.stringify(fp);
+    const id = `fp-${createHash('sha256').update(json).digest('hex').slice(0, 16)}`;
+    db.prepare('INSERT OR IGNORE INTO fingerprints(id,at,os_build,json) VALUES(?,?,?,?)').run(id, now(), String(fp.macOS?.build ?? 'Unknown'), json);
+    return { id };
+  }
+  function putBench(run) {
+    if (!run || typeof run !== 'object' || typeof run.id !== 'string' || typeof run.suiteId !== 'string' || !['benchmark', 'probe'].includes(run.kind)) throw Object.assign(new Error('run needs id, kind and suiteId'), { code: 'invalid' });
+    if (Buffer.byteLength(JSON.stringify(run)) > 4 * 1024 * 1024) throw Object.assign(new Error('run exceeds 4 MiB'), { code: 'invalid' });
+    db.prepare('INSERT INTO bench(id,kind,suite_id,suite_hash,at,fingerprint_id,json) VALUES(?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET json=excluded.json').run(run.id, run.kind, run.suiteId, run.suiteHash ?? null, Number(run.at) || now(), run.fingerprintId ?? null, JSON.stringify(run));
+    return { stored: run.id };
+  }
+  const bench = ({ suite = null, limit = 50 } = {}) => (suite
+    ? db.prepare('SELECT json FROM bench WHERE suite_id = ? ORDER BY at DESC LIMIT ?').all(suite, Math.min(500, limit))
+    : db.prepare('SELECT json FROM bench ORDER BY at DESC LIMIT ?').all(Math.min(500, limit))).map((r) => JSON.parse(r.json));
+  const fingerprints = () => db.prepare('SELECT id, json FROM fingerprints ORDER BY at DESC LIMIT 50').all().map((r) => ({ id: r.id, ...JSON.parse(r.json) }));
+
+  function clear(kind) {
+    if (kind === 'bench') db.exec('DELETE FROM bench');
+    else if (kind === 'turns') db.exec('DELETE FROM turns');
+    else if (kind === 'all') db.exec('DELETE FROM bench; DELETE FROM turns; DELETE FROM fingerprints;');
+    else throw Object.assign(new Error("kind must be 'bench', 'turns' or 'all'"), { code: 'invalid' });
+    return { cleared: kind };
+  }
+  const CSV_COLS = ['turnId', 'sessionId', 'mode', 'at', 'answeredBy', 'route.tier', 'route.intent', 'route.routeMs', 'apple.ttftMs', 'apple.totalMs', 'qwen.ttftMs', 'qwen.tokensPerSecond', 'outcome.reaskedWithin30s', 'outcome.cancelledByBargeIn', 'fingerprintId'];
+  const pick = (o, p) => p.split('.').reduce((x, k) => (x == null ? x : x[k]), o);
+  const csvCell = (v) => { const s = v == null ? '' : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+  function exportData(kind, format) {
+    const rows = kind === 'bench' ? bench({ limit: 500 }) : turns({ limit: 1000 });
+    if (format === 'csv') {
+      if (kind === 'bench') return ['id,kind,suiteId,suiteHash,at,fingerprintId', ...rows.map((r) => [r.id, r.kind, r.suiteId, r.suiteHash, r.at, r.fingerprintId].map(csvCell).join(','))].join('\n') + '\n';
+      return [CSV_COLS.join(','), ...rows.map((r) => CSV_COLS.map((c) => csvCell(pick(r, c))).join(','))].join('\n') + '\n';
+    }
+    return { schema: 'locai-tai-telemetry-export/1', kind, exportedAt: new Date(now()).toISOString(), fingerprints: fingerprints(), rows };
+  }
+
+  async function handle(url, req, json, res) {
+    if (!url.pathname.startsWith('/tai/telemetry/')) return false;
+    const isGet = req.method === 'GET';
+    const g = guardRequest(req, { mutating: !isGet });
+    if (!g.ok) { json(g.code, { error: g.error }); return true; }
+    const p = url.pathname.slice('/tai/telemetry/'.length);
+    try {
+      if (isGet) {
+        if (p === 'turns') { json(200, { turns: turns({ limit: Number(url.searchParams.get('limit')) || 50, mode: url.searchParams.get('mode') }) }); return true; }
+        if (p === 'summary') { json(200, summary()); return true; }
+        if (p === 'bench') { json(200, { runs: bench({ suite: url.searchParams.get('suite'), limit: Number(url.searchParams.get('limit')) || 50 }), fingerprints: fingerprints() }); return true; }
+        if (p === 'retention') { json(200, { days: setting('retentionDays', 90) }); return true; }
+        if (p === 'export') {
+          const kind = url.searchParams.get('kind') === 'bench' ? 'bench' : 'turns', format = url.searchParams.get('format') === 'csv' ? 'csv' : 'json';
+          const out = exportData(kind, format);
+          if (format === 'csv') { res.statusCode = 200; res.setHeader('Content-Type', 'text/csv'); res.end(out); return true; }
+          json(200, out); return true;
+        }
+        json(404, { error: 'unknown telemetry route' }); return true;
+      }
+      const { body, error } = await readBoundedJson(req, 5 * 1024 * 1024);
+      if (error) { json(400, { error: 'Bad or oversized request.' }); return true; }
+      if (p === 'turns') { json(200, putTurns(body?.records)); return true; }
+      if (p === 'fingerprint') { json(200, putFingerprint(body?.fingerprint)); return true; }
+      if (p === 'bench') { json(200, putBench(body?.run)); return true; }
+      if (p === 'clear') { json(200, clear(body?.kind)); return true; }
+      if (p === 'retention') { const days = Number(body?.days); if (!Number.isInteger(days) || days < 1 || days > 3650) { json(422, { error: 'days must be 1–3650' }); return true; } setSetting('retentionDays', days); prune(); json(200, { days }); return true; }
+      json(404, { error: 'unknown telemetry route' }); return true;
+    } catch (e) { json(e.code === 'invalid' ? 422 : 500, { error: String(e?.message ?? e), code: e.code ?? 'error' }); return true; }
+  }
+
+  return { handle, putTurns, turns, summary, putFingerprint, putBench, bench, fingerprints, clear, exportData, close: () => store.close(), path: store.path };
+}
+
+export const telemetryDirFor = (selfRoot) => join(selfRoot, '.locai', 'tai', 'telemetry');

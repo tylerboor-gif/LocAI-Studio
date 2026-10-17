@@ -116,11 +116,11 @@ try {
 } finally { globalThis.fetch = realFetch; }
 
 proves({ claim: ['v685.selector'], id: 'v685.m3.selector_order_labels_and_old_modes', evidence: 'production-behavior', sourceRef: 'host.ts TRANSPORT_ORDER/TRANSPORT_LABEL; voicePrefs mapping; sessionProtocol reduces old modes; transcript lines' }, () => {
-  assert.deepEqual(TRANSPORT_ORDER, ['text', 'qwen-apple', 'apple-intelligence', 'qwen-local', 'qwen-text', 'xai-realtime', 'gemini-live-free', 'gemini-live-paid', 'fixture']);
+  assert.deepEqual(TRANSPORT_ORDER, ['text', 'qwen-apple', 'apple-intelligence', 'qwen-local', 'qwen-text', 'xai-realtime', 'gemini-live-free', 'gemini-live-paid', 'apple-local', 'fixture']);
   assert.equal(TRANSPORT_LABEL['apple-intelligence'], 'Apple Intelligence · on-device'); assert.equal(TRANSPORT_LABEL['qwen-apple'], 'Qwen + Apple Intelligence'); assert.equal(TRANSPORT_LABEL['qwen-local'], 'Qwen + Apple voice (control)');
   assert.equal(TRANSPORT_LABEL.fixture, 'Rehearsal (no audio)'); assert.equal(DEFAULT_LOCAL_MODE, 'qwen-apple');
-  assert.ok(!TRANSPORT_ORDER.includes('apple-local'), 'the fixture-dialogue option left the selector');
-  localStorage.setItem('locai:tai:preferred-transport:v1', 'apple-local'); assert.equal(loadTaiTransportPreference(), 'fixture', 'a stored retired choice opens as Rehearsal');
+  assert.equal(TRANSPORT_LABEL['apple-local'], 'Rehearsal · Apple voice, fixture dialogue', 'the fixture dialogue stays reachable, under Rehearsal');
+  assert.ok(TRANSPORT_ORDER.indexOf('apple-intelligence') < TRANSPORT_ORDER.indexOf('qwen-local'), 'Apple Intelligence sits among the local options');
   localStorage.setItem('locai:tai:preferred-transport:v1', 'qwen-apple'); assert.equal(loadTaiTransportPreference(), 'qwen-apple'); localStorage.removeItem('locai:tai:preferred-transport:v1');
   for (const mode of ['apple-local', 'qwen-local', 'fixture'] as const) {
     let s = newTaiSession({ sessionId: `old-${mode}`, mode, at: 1 });
