@@ -30,7 +30,8 @@ export function createTaiTelemetry(opts: { queue?: (r: TaiTurnRecord) => void; f
     onHybridEvent(e: HybridEvent): void {
       if (e.type === 'apple-unavailable') appleActivity.unavailable(e.reason);
       else if (e.type === 'routed') appleActivity.routing();
-      else if (e.type === 'answered') appleActivity.settle();
+      else if (e.type === 'answered' || e.type === 'assisted') appleActivity.settle();
+      else if (e.type === 'assisting') appleActivity.assisting(e.kind);
     },
     rate: recorder.rate,
     records: recorder.records,

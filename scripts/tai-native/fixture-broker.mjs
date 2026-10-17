@@ -122,7 +122,7 @@ function fixtureDecision(prompt, fields) {
     else if (f.kind === 'enum') {
       if (f.name === 'reasoning_depth') out[f.name] = DEEP.test(p) ? 'deep' : p.length > 120 ? 'moderate' : 'light';
       else out[f.name] = f.choices.find(c => c !== 'unknown' && new RegExp(`\\b${c.replace(/[-_]/g, '[\\s_-]?')}`, 'i').test(p)) ?? (f.choices.includes('unknown') ? 'unknown' : f.choices[0]);
-    } else out[f.name] = '';
+    } else out[f.name] = f.name === 'summary' ? `Summary: ${String(prompt).replace(/\s+/g, ' ').slice(0, 160)}` : '';
   }
   return out;
 }

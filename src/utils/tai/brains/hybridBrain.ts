@@ -4,6 +4,7 @@
 // and that escalation is recorded, never silent. Qwen is kept warm while this option is selected.
 import type { Brain } from '../contracts';
 import type { TaiResponder, TaiResponderContext } from '../responder';
+import type { TaiTurnV1 } from '../sessionProtocol';
 import { BRAIN_MANIFESTS } from './manifests';
 import { AppleGuardrailRefusal, AppleUnavailable, type AppleBrain } from './appleBrain';
 
@@ -27,7 +28,13 @@ export type TurnRouter = (text: string, context: TaiResponderContext, state: { a
 export type HybridEvent =
   | { type: 'routed'; decision: RouteDecision }
   | { type: 'answered'; decisionId: string; by: AnsweredBy; escalationReason?: string }
-  | { type: 'apple-unavailable'; reason: string };
+  | { type: 'apple-unavailable'; reason: string }
+  | { type: 'assisting'; kind: 'compaction' }
+  | { type: 'assisted'; kind: 'compaction'; ms: number; charsSaved: number };
+
+/** Compaction assist: when the history Qwen would read is long, Apple summarizes the older turns. */
+export const ASSIST_COMPACTION = Object.freeze({ minChars: 6000, minTurns: 8, keepRecent: 6 });
+const turnText = (t: TaiTurnV1) => (t.role === 'user' ? t.text : t.generatedText);
 
 /** M3 baseline router: every turn goes to Qwen (the typed router replaces this in M5). */
 export const qwenOnlyRouter: TurnRouter = async () => ({ decisionId: `r-${Date.now().toString(36)}`, answer: 'qwen', tier: 'rules', reason: 'Typed routing not enabled; Qwen answers.' });
@@ -38,7 +45,7 @@ export interface HybridBrain extends Brain {
   onEvent?: (e: HybridEvent) => void;
 }
 
-export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain; route?: TurnRouter }): HybridBrain {
+export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain; route?: TurnRouter; assists?: boolean }): HybridBrain {
   const { qwen, apple } = opts;
   let appleReady = false;
   const route = opts.route ?? qwenOnlyRouter;
@@ -73,12 +80,34 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
           else escalationReason = `Apple failed (${String((e as Error).message ?? e).slice(0, 160)}); Qwen answered.`;
         }
       }
-      const out = await qwen.respond(text, context);
+      const out = await qwen.respond(text, await assisted(context));
       const by = escalationReason ? 'apple-then-qwen' : 'qwen';
       context.onRoute?.({ answeredBy: by, ...(escalationReason ? { escalationReason } : {}) });
       brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by, ...(escalationReason ? { escalationReason } : {}) });
       return out;
     },
   };
+  /** Apple prepares context for Qwen. Each assist is recorded on the turn (kind, ms, characters saved, est. tokens). */
+  async function assisted(context: TaiResponderContext): Promise<TaiResponderContext> {
+    const history = context.history ?? [];
+    if (opts.assists === false || !appleReady || history.length < ASSIST_COMPACTION.minTurns) return context;
+    const older = history.slice(0, -ASSIST_COMPACTION.keepRecent), olderChars = older.reduce((n, t) => n + turnText(t).length, 0);
+    if (olderChars + history.slice(-ASSIST_COMPACTION.keepRecent).reduce((n, t) => n + turnText(t).length, 0) < ASSIST_COMPACTION.minChars) return context;
+    brain.onEvent?.({ type: 'assisting', kind: 'compaction' });
+    try {
+      const transcript = older.map(t => `${t.role === 'user' ? 'Owner' : 'TAI'}: ${turnText(t)}`).join('\n');
+      const { summary, ms } = await apple.summarize(transcript, context.signal);
+      if (!summary.trim()) return context;
+      const charsSaved = Math.max(0, olderChars - summary.length);
+      const first = older[0];
+      const summaryTurn: TaiTurnV1 = { id: 'assist-summary', role: 'user', source: 'typed', recognizedOn: 'none', text: `Earlier in this conversation (summary prepared by Apple Intelligence): ${summary}`, status: 'final', startedAt: first.startedAt, updatedAt: first.updatedAt, revisions: 0 };
+      brain.onEvent?.({ type: 'assisted', kind: 'compaction', ms, charsSaved });
+      context.onRoute?.({ answeredBy: 'qwen', assists: [{ kind: 'compaction', ms, charsSaved, estQwenTokensSaved: Math.round(charsSaved / 4), estimate: true }] });
+      return { ...context, history: [summaryTurn, ...history.slice(-ASSIST_COMPACTION.keepRecent)] };
+    } catch (e) {
+      if (context.signal?.aborted) throw e;
+      return context;   // an assist is an optimisation: on failure Qwen reads the full history
+    }
+  }
   return brain;
 }

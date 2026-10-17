@@ -22,6 +22,8 @@ export interface AppleBrain extends Brain {
   readonly lastMetrics: AppleReplyMetrics | null;
   readonly readiness: AppleReadiness | null;
   prewarm(): Promise<void>;
+  /** Stateless summary for the hybrid's compaction assist. */
+  summarize(text: string, signal?: AbortSignal): Promise<{ summary: string; ms: number }>;
   onMetrics?: (m: AppleReplyMetrics) => void;
 }
 
@@ -58,6 +60,13 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
     async prewarm() {
       if (!sessionId) return;
       try { await invoke('senses', 'appleModel', 'prewarm', { sessionId }, { deadlineMs: 5000, trace: false }); } catch { /* prewarm is an optimisation; never fatal */ }
+    },
+    async summarize(text: string, signal?: AbortSignal) {
+      const { result } = await invoke<{ values: { summary?: unknown }; ms: number }>('senses', 'appleModel', 'decide', {
+        prompt: `Summarize this earlier part of a conversation in under 120 words. Keep facts the owner stated, open questions and decisions.\n\n${text.slice(0, 20000)}`,
+        instructions: 'You summarize conversations faithfully and briefly. No commentary.', schema: { name: 'Compaction', fields: [{ name: 'summary', kind: 'string', description: 'The summary.' }] }, temperature: 0 },
+        { signal, deadlineMs: 15000, trace: false });
+      return { summary: String(result.values.summary ?? ''), ms: result.ms };
     },
     async close() {
       const id = sessionId; sessionId = null; openedHash = '';

@@ -29,7 +29,17 @@ const MIGRATIONS = [
     CREATE INDEX bench_at ON bench(at);
     CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
   `),
+  // v6.8.5 M5 — decision records, routing rules (owner pins and adaptation demotions), and every rule change.
+  (db) => db.exec(`
+    CREATE TABLE decisions (id TEXT PRIMARY KEY, at INTEGER NOT NULL, kind TEXT NOT NULL, turn_id TEXT, json TEXT NOT NULL);
+    CREATE INDEX decisions_at ON decisions(at);
+    CREATE TABLE routing_rules (intent TEXT PRIMARY KEY, pin TEXT, demoted INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL, reason TEXT);
+    CREATE TABLE rule_changes (id TEXT PRIMARY KEY, at INTEGER NOT NULL, intent TEXT NOT NULL, change TEXT NOT NULL, by TEXT NOT NULL, reason TEXT NOT NULL, evidence TEXT);
+    CREATE INDEX rule_changes_at ON rule_changes(at);
+  `),
 ];
+/** Adaptation defaults: visible and editable (POST /tai/telemetry/thresholds), never buried constants. */
+export const DEFAULT_THRESHOLDS = Object.freeze({ minSamples: 10, demoteRate: 0.3, windowTurns: 50 });
 const MAX_RECORD_BYTES = 256 * 1024;
 const median = (xs) => { const a = xs.filter((x) => Number.isFinite(x)).sort((p, q) => p - q); if (!a.length) return null; const m = a.length >> 1; return a.length % 2 ? a[m] : Math.round((a[m - 1] + a[m]) / 2); };
 const firstWordMs = (r) => { const s = r.stages ?? {}; const start = s.transcriptFinal ?? s.routeStart ?? s.turnStart; const end = s.firstAudioOut ?? s.brainFirstToken; return Number.isFinite(start) && Number.isFinite(end) ? end - start : null; };
@@ -66,9 +76,11 @@ export function createTelemetryStore({ dir, selfRoot = process.cwd(), now = () =
     if (!Array.isArray(records) || records.length > 100) throw Object.assign(new Error('Send 1–100 records.'), { code: 'invalid' });
     const problems = records.map(validRecord).filter(Boolean);
     if (problems.length) throw Object.assign(new Error(`Refused: ${problems[0]}`), { code: 'invalid' });
+    const adaptIntents = records.filter((r) => r.answeredBy === 'apple' && r.route?.intent).map((r) => r.route.intent);
     const up = db.prepare('INSERT INTO turns(id,session_id,mode,at,answered_by,fingerprint_id,record) VALUES(?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET answered_by=excluded.answered_by, fingerprint_id=excluded.fingerprint_id, record=excluded.record');
     tx(db, () => { for (const r of records) up.run(r.turnId, r.sessionId, r.mode, Number(r.at) || now(), r.answeredBy ?? null, r.fingerprintId ?? null, JSON.stringify(r)); });
-    return { stored: records.length };
+    const adaptations = adaptIntents.length ? adapt(adaptIntents) : [];
+    return { stored: records.length, adaptations };
   }
   const turns = ({ limit = 50, mode = null } = {}) => (mode
     ? db.prepare('SELECT record FROM turns WHERE mode = ? ORDER BY at DESC LIMIT ?').all(mode, Math.min(1000, limit))
@@ -118,6 +130,58 @@ export function createTelemetryStore({ dir, selfRoot = process.cwd(), now = () =
   const bench = ({ suite = null, limit = 50 } = {}) => (suite
     ? db.prepare('SELECT json FROM bench WHERE suite_id = ? ORDER BY at DESC LIMIT ?').all(suite, Math.min(500, limit))
     : db.prepare('SELECT json FROM bench ORDER BY at DESC LIMIT ?').all(Math.min(500, limit))).map((r) => JSON.parse(r.json));
+  // ── decisions, routing rules and adaptation (M5) ──────────────────────────────────────────────
+  function putDecisions(records) {
+    if (!Array.isArray(records) || !records.length || records.length > 100) throw Object.assign(new Error('Send 1–100 decision records.'), { code: 'invalid' });
+    const ins = db.prepare('INSERT INTO decisions(id,at,kind,turn_id,json) VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET json=excluded.json');
+    tx(db, () => { for (const r of records) { if (!r || typeof r.id !== 'string' || typeof r.kind !== 'string') throw Object.assign(new Error('decision needs id and kind'), { code: 'invalid' }); ins.run(r.id, Number(r.at) || now(), r.kind, r.turnId ?? null, JSON.stringify(r)); } });
+    return { stored: records.length };
+  }
+  const decisions = ({ limit = 100, kind = null } = {}) => (kind
+    ? db.prepare('SELECT json FROM decisions WHERE kind = ? ORDER BY at DESC LIMIT ?').all(kind, Math.min(1000, limit))
+    : db.prepare('SELECT json FROM decisions ORDER BY at DESC LIMIT ?').all(Math.min(1000, limit))).map((r) => JSON.parse(r.json));
+  const thresholds = () => ({ ...DEFAULT_THRESHOLDS, ...setting('adaptationThresholds', {}) });
+  function logChange(intent, change, by, reason, evidence = null) {
+    const id = `rc-${now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+    db.prepare('INSERT INTO rule_changes(id,at,intent,change,by,reason,evidence) VALUES(?,?,?,?,?,?,?)').run(id, now(), intent, change, by, reason, evidence ? JSON.stringify(evidence) : null);
+    putDecisions([{ id: `adapt-${id}`, kind: 'adaptation', at: now(), intent, change, by, reason, evidence }]);
+    return id;
+  }
+  function rules() {
+    const rows = db.prepare('SELECT intent, pin, demoted, updated_at, reason FROM routing_rules').all();
+    const changes = db.prepare('SELECT * FROM rule_changes ORDER BY at DESC LIMIT 100').all().map((c) => ({ ...c, evidence: c.evidence ? JSON.parse(c.evidence) : null }));
+    return { thresholds: thresholds(), rules: rows.map((r) => ({ intent: r.intent, pin: r.pin, demoted: !!r.demoted, updatedAt: r.updated_at, reason: r.reason })), changes };
+  }
+  function setPin(intent, pin, reason = 'Owner pin') {
+    if (typeof intent !== 'string' || !/^[a-z][a-z-]{1,40}$/.test(intent)) throw Object.assign(new Error('intent required'), { code: 'invalid' });
+    if (!['apple', 'qwen', 'auto'].includes(pin)) throw Object.assign(new Error("pin must be 'apple', 'qwen' or 'auto'"), { code: 'invalid' });
+    const prev = db.prepare('SELECT pin, demoted FROM routing_rules WHERE intent = ?').get(intent);
+    // "auto" hands the intent back to the evidence: the pin and any earlier demotion are cleared.
+    db.prepare('INSERT INTO routing_rules(intent,pin,demoted,updated_at,reason) VALUES(?,?,?,?,?) ON CONFLICT(intent) DO UPDATE SET pin=excluded.pin, demoted=excluded.demoted, updated_at=excluded.updated_at, reason=excluded.reason')
+      .run(intent, pin === 'auto' ? null : pin, pin === 'auto' ? 0 : (prev?.demoted ?? 0), now(), reason);
+    logChange(intent, `pin ${prev?.pin ?? 'auto'} → ${pin}`, 'owner', reason);
+    return rules();
+  }
+  /** After outcomes arrive: an intent Apple keeps answering badly is demoted to Qwen, transparently and logged. */
+  function adapt(intents) {
+    const t = thresholds(), out = [];
+    for (const intent of new Set(intents)) {
+      const rule = db.prepare('SELECT pin, demoted FROM routing_rules WHERE intent = ?').get(intent);
+      if (rule?.pin || rule?.demoted) continue;          // owner pins win; already demoted
+      const recent = db.prepare("SELECT record FROM turns WHERE answered_by = 'apple' ORDER BY at DESC LIMIT ?").all(t.windowTurns * 4)
+        .map((r) => JSON.parse(r.record)).filter((r) => r.route?.intent === intent).slice(0, t.windowTurns);
+      if (recent.length < t.minSamples) continue;
+      const bad = recent.filter((r) => r.outcome?.reaskedWithin30s || r.outcome?.ownerCorrection || (r.outcome?.ownerRating != null && r.outcome.ownerRating <= 2)).length;
+      const rate = bad / recent.length;
+      if (rate > t.demoteRate) {
+        db.prepare('INSERT INTO routing_rules(intent,pin,demoted,updated_at,reason) VALUES(?,NULL,1,?,?) ON CONFLICT(intent) DO UPDATE SET demoted=1, updated_at=excluded.updated_at, reason=excluded.reason').run(intent, now(), 'adaptation');
+        const reason = `Apple fast-lane answers about ${intent} were re-asked, corrected or rated low ${Math.round(rate * 100)}% of the time (n=${recent.length}, threshold ${Math.round(t.demoteRate * 100)}%), so ${intent} now routes to Qwen.`;
+        out.push(logChange(intent, 'fast lane → Qwen', 'adaptation', reason, { n: recent.length, bad, rate, threshold: t.demoteRate, minSamples: t.minSamples }));
+      }
+    }
+    return out;
+  }
+
   const fingerprints = () => db.prepare('SELECT id, json FROM fingerprints ORDER BY at DESC LIMIT 50').all().map((r) => ({ id: r.id, ...JSON.parse(r.json) }));
 
   function clear(kind) {
@@ -152,6 +216,8 @@ export function createTelemetryStore({ dir, selfRoot = process.cwd(), now = () =
         if (p === 'bench') { json(200, { runs: bench({ suite: url.searchParams.get('suite'), limit: Number(url.searchParams.get('limit')) || 50 }), fingerprints: fingerprints() }); return true; }
         if (p === 'retention') { json(200, { days: setting('retentionDays', 90) }); return true; }
         if (p === 'environment') { json(200, environment()); return true; }
+        if (p === 'decisions') { json(200, { decisions: decisions({ limit: Number(url.searchParams.get('limit')) || 100, kind: url.searchParams.get('kind') }) }); return true; }
+        if (p === 'rules') { json(200, rules()); return true; }
         if (p === 'export') {
           const kind = url.searchParams.get('kind') === 'bench' ? 'bench' : 'turns', format = url.searchParams.get('format') === 'csv' ? 'csv' : 'json';
           const out = exportData(kind, format);
@@ -165,13 +231,20 @@ export function createTelemetryStore({ dir, selfRoot = process.cwd(), now = () =
       if (p === 'turns') { json(200, putTurns(body?.records)); return true; }
       if (p === 'fingerprint') { json(200, putFingerprint(body?.fingerprint)); return true; }
       if (p === 'bench') { json(200, putBench(body?.run)); return true; }
+      if (p === 'decisions') { json(200, putDecisions(body?.records)); return true; }
+      if (p === 'rules') { json(200, setPin(body?.intent, body?.pin, typeof body?.reason === 'string' ? body.reason.slice(0, 300) : 'Owner pin')); return true; }
+      if (p === 'thresholds') {
+        const next = { ...thresholds() };
+        for (const [k, lo, hi] of [['minSamples', 3, 500], ['demoteRate', 0.05, 0.95], ['windowTurns', 10, 500]]) if (body?.[k] !== undefined) { const v = Number(body[k]); if (!(v >= lo && v <= hi)) { json(422, { error: `${k} must be ${lo}–${hi}` }); return true; } next[k] = v; }
+        setSetting('adaptationThresholds', next); logChange('*', `thresholds ${JSON.stringify(next)}`, 'owner', 'Owner changed adaptation thresholds'); json(200, rules()); return true;
+      }
       if (p === 'clear') { json(200, clear(body?.kind)); return true; }
       if (p === 'retention') { const days = Number(body?.days); if (!Number.isInteger(days) || days < 1 || days > 3650) { json(422, { error: 'days must be 1–3650' }); return true; } setSetting('retentionDays', days); prune(); json(200, { days }); return true; }
       json(404, { error: 'unknown telemetry route' }); return true;
     } catch (e) { json(e.code === 'invalid' ? 422 : 500, { error: String(e?.message ?? e), code: e.code ?? 'error' }); return true; }
   }
 
-  return { handle, environment, putTurns, turns, summary, putFingerprint, putBench, bench, fingerprints, clear, exportData, close: () => store.close(), path: store.path };
+  return { handle, environment, putDecisions, decisions, rules, setPin, adapt, putTurns, turns, summary, putFingerprint, putBench, bench, fingerprints, clear, exportData, close: () => store.close(), path: store.path };
 }
 
 export const telemetryDirFor = (selfRoot) => join(selfRoot, '.locai', 'tai', 'telemetry');

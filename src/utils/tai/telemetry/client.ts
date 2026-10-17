@@ -79,3 +79,30 @@ export async function downloadTelemetryExport(kind: 'turns' | 'bench', format: '
   const blob = new Blob([await r.text()], { type: format === 'csv' ? 'text/csv' : 'application/json' });
   const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = fileName; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+// ── decision records and routing rules (M5) ──────────────────────────────────────────────────────
+export interface RoutingRules {
+  thresholds: { minSamples: number; demoteRate: number; windowTurns: number };
+  rules: Array<{ intent: string; pin: 'apple' | 'qwen' | null; demoted: boolean; updatedAt: number; reason: string | null }>;
+  changes: Array<{ id: string; at: number; intent: string; change: string; by: 'owner' | 'adaptation'; reason: string; evidence: Record<string, unknown> | null }>;
+}
+export const routingRules = () => getJson<RoutingRules>('rules');
+export const pinIntent = (intent: string, pin: 'apple' | 'qwen' | 'auto', reason?: string) => postJson<RoutingRules>('rules', { intent, pin, reason });
+export const setAdaptationThresholds = (t: Partial<RoutingRules['thresholds']>) => postJson<RoutingRules>('thresholds', t);
+export const decisionRecords = (limit = 100, kind?: string) => getJson<{ decisions: Array<Record<string, unknown>> }>(`decisions?limit=${limit}${kind ? `&kind=${kind}` : ''}`);
+
+const pendingDecisions: Array<Record<string, unknown>> = [];
+let decisionTimer: ReturnType<typeof setTimeout> | null = null;
+/** Queue a decision record; sent in batches off the render path, like turn records. */
+export function queueDecisionRecord(d: Record<string, unknown>): void {
+  pendingDecisions.push(d);
+  if (pendingDecisions.length > 500) pendingDecisions.splice(0, pendingDecisions.length - 500);
+  if (!decisionTimer) decisionTimer = setTimeout(() => { decisionTimer = null; idle(() => void flushDecisions(), 2000); }, 250);
+}
+export async function flushDecisions(): Promise<void> {
+  const batch = pendingDecisions.splice(0, 100);
+  if (!batch.length) return;
+  try { await postJson('decisions', { records: batch }); }
+  catch { pendingDecisions.unshift(...batch); if (!decisionTimer) decisionTimer = setTimeout(() => { decisionTimer = null; void flushDecisions(); }, 5000); }
+}
+export const pendingDecisionRecords = () => pendingDecisions.length;

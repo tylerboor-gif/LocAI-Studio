@@ -134,6 +134,7 @@ export interface TaiTurnRoute {
   contextOverflow?: boolean;
   escalationReason?: string;
   reason?: string;
+  assists?: Array<{ kind: 'compaction' | 'entities' | 'recall'; ms: number; charsSaved: number; estQwenTokensSaved: number; estimate: true }>;
   apple?: { ttftMs: number | null; totalMs: number; chars: number; estTokens: number; prewarmed: boolean; compacted: boolean; overflowEvents: number; resultClass: string; osBuild: string };
 }
 
