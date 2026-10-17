@@ -1,9 +1,10 @@
 // LocAI v6.8.5 M1 — LocAI Voice.app speech module (migrated from scripts/tai-speech/TaiSpeechHelper.swift).
 //
-// The speech logic below (policy, Speaker, Listener) is copied unchanged from the v6.8.3 helper; only its output
-// changed: events go to the broker socket as `event` frames for module "voice" instead of stdout, and commands
-// arrive as `invoke` calls instead of stdin lines. The R2-POLICY block must stay byte-identical to the helper's
-// (tests/live-session/tai-native-voice-parity.ts enforces it) until the legacy helper is retired after Mac loop A.
+// The speech logic below was copied from the v6.8.3 helper with only its input/output changed (broker frames instead
+// of stdin/stdout). The R2-POLICY block stays byte-identical to the helper's (tests/live-session/tai-native-build-stall.ts
+// enforces it). v6.8.5 Gate B: turn assembly and barge-in moved to VoiceTurnEngine (BargeIn.swift), which feeds that
+// same policy one reply at a time instead of one sentence; the legacy helper keeps the v6.8.3 Listener unchanged as the
+// LOCAI_TAI_VOICE_PATH=legacy comparison path.
 //
 // Running as its own LaunchServices app (local.locai.voice) is what lets macOS attribute the microphone to
 // "LocAI Voice" instead of Terminal. Studio safety: this never changes the audio device's configuration.
@@ -68,9 +69,9 @@ func interruptionDecision(enabled: Bool, playback: Bool, wordCount: Int, stopCom
 // R2-POLICY-END
 
 // ── speech synthesis ──────────────────────────────────────────────────────────────────────────────
-/// v6.8.3.1 A-04 (SW-01) — ownership: every mutable property is touched only on the MAIN queue (commands are
-/// dispatched to main by the stdin thread; AVSpeechSynthesizer delivers delegate callbacks on main). That invariant
-/// is what makes the unchecked conformance sound; it replaces implicit cross-thread capture the compiler warned about.
+/// v6.8.3.1 A-04 (SW-01) — ownership: every mutable property is touched only on the MAIN queue (broker invokes run on
+/// main; AVSpeechSynthesizer delivers delegate callbacks on main). That invariant makes the unchecked conformance sound.
+/// v6.8.5 Gate B: each spoken sentence reports to the turn engine with the reply it belongs to (see BargeIn.swift).
 final class Speaker: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable {
     let synth = AVSpeechSynthesizer()
     var utteranceId: String?
@@ -80,6 +81,7 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable 
     var stopRequestedAt: Double?
     var stopCause: String?
     var speaking: Bool { utteranceId != nil }
+    weak var engine: VoiceTurnEngine?
 
     override init() { super.init(); synth.delegate = self }
 
@@ -90,7 +92,7 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable 
         }
     }
 
-    func speak(id: String, text: String, voiceId: String?, rate: Float?) {
+    func speak(id: String, text: String, voiceId: String?, rate: Float?, replyId: String? = nil, final: Bool = false) {
         var selectedVoice: AVSpeechSynthesisVoice?
         if let v = voiceId, !v.isEmpty {
             guard let voice = AVSpeechSynthesisVoice(identifier: v) else {
@@ -99,6 +101,11 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable 
             selectedVoice = voice
         }
         if speaking { stop(cause: "superseded") }
+        // A later sentence of a reply the owner already talked over is not spoken.
+        if let engine, !engine.segmentStarted(utteranceId: id, replyId: replyId, text: text, final: final) {
+            emit("ttsEnded", ["utteranceId": id, "completed": false, "heardText": "", "heardMs": 0, "basis": "synthesizer-range", "cause": "barge-in"])
+            return
+        }
         let u = AVSpeechUtterance(string: text)
         if let voice = selectedVoice { u.voice = voice }
         if let r = rate { u.rate = max(AVSpeechUtteranceMinimumSpeechRate, min(AVSpeechUtteranceMaximumSpeechRate, r)) }
@@ -135,13 +142,25 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable 
                                      "heardMs": Int(nowMs() - startedAt), "basis": "synthesizer-range"]
         if let asked = stopRequestedAt { fields["stopLatencyMs"] = Int(nowMs() - asked); fields["cause"] = stopCause ?? "stop" }
         utteranceId = nil
+        engine?.segmentEnded(utteranceId: id, completed: completed)
         emit("ttsEnded", fields)
     }
 }
 
 // ── recognition + capture ─────────────────────────────────────────────────────────────────────────
+/// A main-queue timer the turn engine can cancel.
+final class MainQueueTimer: VoiceTimer {
+    let work: DispatchWorkItem
+    init(_ ms: Int, _ body: @escaping () -> Void) {
+        work = DispatchWorkItem(block: body)
+        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(ms), execute: work)
+    }
+    func cancel() { work.cancel() }
+}
+
 /// v6.8.3.1 A-04 (SW-01) — ownership: mutable state is MAIN-queue confined. The audio tap runs on a real-time thread
 /// and only reads its own buffer, then hops to main through a weak capture; the results task hops to main likewise.
+/// v6.8.5 Gate B: turn assembly and barge-in live in VoiceTurnEngine (BargeIn.swift); this class only captures audio.
 final class Listener: @unchecked Sendable {
     let engine = AVAudioEngine()
     var analyzer: SpeechAnalyzer?
@@ -151,25 +170,15 @@ final class Listener: @unchecked Sendable {
     var converter: AVAudioConverter?
     var running = false
     var captureDeadline: DispatchWorkItem?
-    // turn assembly
-    var turnSeq = 0
-    var turnId = ""
-    var finalized = ""
-    var volatile = ""
-    var lastResultAt: Double = 0
-    var turnTimer: DispatchWorkItem?
-    var turnHeard = false
-    var turnDuringPlayback = false
-    var turnBargeConfirmed = false
-    var turnPlaybackText = ""
-    var turnPlaybackId: String?
-    // barge-in
-    var noiseFloor: Float = 0.005
-    var loudSince: Double?
-    var energyPlaybackId: String?
-    var qualifiedEnergyAt: Double?
     var diagnosticsEnabled = false
     var diagnosticCount = 0
+    lazy var turns: VoiceTurnEngine = {
+        let t = VoiceTurnEngine(now: nowMs, schedule: { ms, body in MainQueueTimer(ms, body) }, emit: { type, fields in emit(type, fields) })
+        t.trace = { [weak self] reason, playback, recognized, count, echo, age, emitted in
+            self?.traceInterruption(reason, playback: playback, recognized: recognized, count: count, echo: echo, energyAge: age, emitted: emitted)
+        }
+        return t
+    }()
 
     // Explicit opt-in, bounded scalar facts only. No words, transcript, credentials or microphone content.
     func traceInterruption(_ reason: String, playback: Bool, recognized: Bool, count: Int, echo: Bool, energyAge: Double?, emitted: Bool) {
@@ -180,10 +189,12 @@ final class Listener: @unchecked Sendable {
              "energyAgeMs": energyAge.map { Int(max(0, $0)) } ?? -1, "interruptionEmitted": emitted])
         if diagnosticCount >= 128 { diagnosticsEnabled = false }
     }
-    var bargeEnabled = true
-    weak var speaker: Speaker?
-
-    func newTurn() { turnSeq += 1; turnId = "apple-u\(turnSeq)"; finalized = ""; volatile = ""; turnHeard = false; turnDuringPlayback = false; turnBargeConfirmed = false; turnPlaybackText = ""; turnPlaybackId = nil }
+    weak var speaker: Speaker? {
+        didSet {
+            speaker?.engine = turns
+            turns.stopSpeech = { [weak self] cause in self?.speaker?.stop(cause: cause) ?? false }
+        }
+    }
 
     func start(localeId: String, maxSeconds: Int) async {
         guard !running else { emit("error", ["code": "already-capturing", "message": "Microphone already captured by this helper"]); return }
@@ -218,14 +229,15 @@ final class Listener: @unchecked Sendable {
             do {
                 for try await r in t.results {
                     let text = String(r.text.characters)
-                    DispatchQueue.main.async { self?.onResult(text: text, isFinal: r.isFinal) }
+                    let (start, end) = audioRangeSeconds(r)
+                    DispatchQueue.main.async { self?.turns.result(text: text, isFinal: r.isFinal, audioStart: start, audioEnd: end) }
                 }
             } catch { emit("error", ["code": "results", "message": "\(error)"]) }
         }
         let node = engine.inputNode
         let inFormat = node.outputFormat(forBus: 0)
         converter = AVAudioConverter(from: inFormat, to: target)
-        newTurn()
+        turns.newTurn(); turns.resetCounters()
         node.installTap(onBus: 0, bufferSize: 4096, format: inFormat) { [weak self] buffer, _ in self?.onBuffer(buffer, target: target) }
         NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
             emit("deviceChanged", [:])
@@ -248,7 +260,7 @@ final class Listener: @unchecked Sendable {
             var sum: Float = 0
             for i in 0..<Int(buffer.frameLength) { sum += ch[i] * ch[i] }
             let rms = (sum / Float(max(1, buffer.frameLength))).squareRoot()
-            DispatchQueue.main.async { [weak self] in self?.onEnergy(rms) }
+            DispatchQueue.main.async { [weak self] in self?.turns.energy(rms) }
         }
         guard let converter else { return }
         let ratio = target.sampleRate / buffer.format.sampleRate
@@ -261,85 +273,11 @@ final class Listener: @unchecked Sendable {
         if err == nil, out.frameLength > 0 { input?.yield(AnalyzerInput(buffer: out)) }
     }
 
-    func onEnergy(_ rms: Float) {
-        let now = nowMs()
-        guard let sp = speaker, sp.speaking, let id = sp.utteranceId else {
-            noiseFloor = noiseFloor * 0.95 + rms * 0.05; loudSince = nil; return
-        }
-        if energyPlaybackId != id { energyPlaybackId = id; qualifiedEnergyAt = nil; loudSince = nil }
-        let threshold = max(noiseFloor * 3, 0.02)
-        if rms > threshold {
-            if loudSince == nil { loudSince = now }
-            if let since = loudSince, now - since >= 200 {
-                let first = (qualifiedEnergyAt ?? -1) < since
-                qualifiedEnergyAt = now
-                if first {
-                    traceInterruption("energy-qualified", playback: true, recognized: false, count: 0, echo: false, energyAge: 0, emitted: false)
-                    // Recognition can also arrive before the energy window qualifies. Join both facts,
-                    // without promoting a provisional result unless the original echo/word/energy gates pass.
-                    let candidate = [finalized, volatile].filter { !$0.isEmpty }.joined(separator: " ")
-                    if turnPlaybackId == id, !candidate.isEmpty, now - lastResultAt <= interruptionRecognitionWindowMs {
-                        maybeBargeIn(text: candidate, echo: !isStopCommand(candidate) && looksLikeEcho(candidate, spoken: turnPlaybackText))
-                    }
-                }
-            }
-        } else { loudSince = nil } // retain qualified evidence; ASR is asynchronous, silence is not retroactive cancellation
-    }
-
-    @discardableResult func maybeBargeIn(text: String, echo: Bool) -> String {
-        let sp = speaker, playback = sp?.speaking ?? false, at = nowMs()
-        let age = energyPlaybackId == sp?.utteranceId ? qualifiedEnergyAt.map { at - $0 } : nil
-        let keyword = isStopCommand(text), count = words(text).count
-        let decision = sp?.stopRequestedAt != nil ? "stop-already-requested" : interruptionDecision(enabled: bargeEnabled, playback: playback, wordCount: count, stopCommand: keyword, echo: echo, energyAgeMs: age)
-        let interrupt = decision == "interrupt-stop" || decision == "interrupt-speech"
-        traceInterruption(decision, playback: playback, recognized: true, count: count, echo: echo, energyAge: age, emitted: interrupt)
-        if interrupt, let sp {
-            turnBargeConfirmed = true
-            let interruptedUtterance = sp.utteranceId ?? ""
-            sp.stop(cause: keyword ? "keyword" : "speech")
-            emit("bargeIn", ["cause": keyword ? "keyword" : "speech", "detectedAt": Int(at), "utteranceId": interruptedUtterance])
-            qualifiedEnergyAt = nil
-        }
-        return decision
-    }
-
-    func onResult(text: String, isFinal: Bool) {
-        lastResultAt = nowMs()
-        if isFinal { finalized = [finalized, text].filter { !$0.isEmpty }.joined(separator: " "); volatile = "" } else { volatile = text }
-        let cumulative = [finalized, volatile].filter { !$0.isEmpty }.joined(separator: " ")
-        guard !cumulative.isEmpty else { return }
-        if let sp = speaker, sp.speaking { turnDuringPlayback = true; turnPlaybackText = sp.text; turnPlaybackId = sp.utteranceId }
-        let echo = turnDuringPlayback && !isStopCommand(cumulative) && looksLikeEcho(cumulative, spoken: turnPlaybackText)
-        maybeBargeIn(text: cumulative, echo: echo)
-        if echo {
-            emit("echoSuppressed", ["turnId": turnId, "chars": cumulative.count]); return
-        }
-        if !turnHeard { turnHeard = true; emit("speechStarted", ["turnId": turnId]) }
-        emit("partial", ["turnId": turnId, "text": cumulative, "cumulative": true])
-        turnTimer?.cancel()
-        let t = DispatchWorkItem { [weak self] in self?.closeTurn() }
-        turnTimer = t
-        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(isFinal ? 900 : 1600), execute: t)
-    }
-
-    func closeTurn() {
-        let text = [finalized, volatile].filter { !$0.isEmpty }.joined(separator: " ").trimmingCharacters(in: .whitespaces)
-        guard !text.isEmpty else { return }
-        // A delayed recognition final must not bypass the confirmed barge-in boundary merely
-        // because synthesis finished between the partial and this timer callback.
-        if turnDuringPlayback && !turnBargeConfirmed {
-            emit("echoSuppressed", ["turnId": turnId, "chars": text.count, "reason": "playback-turn-without-confirmed-interruption"])
-            newTurn(); return
-        }
-        emit("final", ["turnId": turnId, "text": text])
-        newTurn()
-    }
-
     func stop(reason: String) async {
         guard running || analyzer != nil else { return }
         running = false
-        loudSince = nil; qualifiedEnergyAt = nil; energyPlaybackId = nil; diagnosticsEnabled = false
-        captureDeadline?.cancel(); turnTimer?.cancel()
+        diagnosticsEnabled = false
+        captureDeadline?.cancel(); turns.reset()
         engine.inputNode.removeTap(onBus: 0)
         engine.stop()
         NotificationCenter.default.removeObserver(self)
@@ -347,9 +285,16 @@ final class Listener: @unchecked Sendable {
         if let a = analyzer { try? await a.finalizeAndFinishThroughEndOfInput() }
         resultsTask?.cancel(); resultsTask = nil
         analyzer = nil; transcriber = nil; converter = nil
-        DispatchQueue.main.async { [weak self] in self?.closeTurn() }
+        DispatchQueue.main.async { [weak self] in self?.turns.closeTurn() }
         emit("micStopped", ["reason": reason])
     }
+}
+
+/// VERIFY (SDK 26.5): SpeechTranscriber.Result exposes `range: CMTimeRange` (SpeechModuleResult). The only place it is read;
+/// if it does not compile, return (nil, nil) here and the engine falls back to matching the words of the closed turn.
+func audioRangeSeconds(_ r: SpeechTranscriber.Result) -> (Double?, Double?) {
+    let start = r.range.start.seconds, end = r.range.end.seconds
+    return (start.isFinite ? start : nil, end.isFinite ? end : nil)
 }
 
 // ── broker module ───────────────────────────────────────────────────────────────────────────────
@@ -372,7 +317,7 @@ final class VoiceModule: BrokerModule, @unchecked Sendable {
 
     func manifest() -> [String: Any] {
         ["id": id, "version": version, "protocol": PROTOCOL,
-         "operations": ["hello", "voices", "start", "stop", "speak", "interrupt", "bargeIn", "interruptionDiagnostics"],
+         "operations": ["hello", "voices", "start", "stop", "speak", "replyEnd", "interrupt", "bargeIn", "bargeInStats", "interruptionDiagnostics"],
          "readiness": SpeechTranscriber.isAvailable ? "ready" : "unavailable",
          "readinessReason": SpeechTranscriber.isAvailable ? "" : "SpeechTranscriber is not available on this Mac",
          "permission": ["microphone": microphoneState()], "osGating": ["minimum": "26.0"]]
@@ -402,7 +347,15 @@ final class VoiceModule: BrokerModule, @unchecked Sendable {
                 emit("error", ["code": "bad-speak", "message": "speak needs utteranceId and 1–4000 characters"])
                 call.fail("bad-speak", "speak needs utteranceId and 1–4000 characters", .invalid); return
             }
-            speaker.speak(id: uid, text: text, voiceId: cmd["voiceId"] as? String, rate: (cmd["rate"] as? Double).map { Float($0) })
+            let reply = (cmd["replyId"] as? String).flatMap { $0.count <= 80 ? $0 : nil }
+            speaker.speak(id: uid, text: text, voiceId: cmd["voiceId"] as? String, rate: (cmd["rate"] as? Double).map { Float($0) },
+                          replyId: reply, final: (cmd["final"] as? Bool) == true)
+        case "replyEnd":
+            if let reply = cmd["replyId"] as? String, reply.count <= 80 { listener.turns.replyEnded(replyId: reply) }
+        case "bargeInStats":
+            let stats = listener.turns.stats()
+            emit("bargeInStats", stats)
+            call.finish(stats); return
         case "interrupt":
             let had = speaker.stop(cause: (cmd["cause"] as? String) == "stop-control" ? "stop-control" : "interrupt")
             emit("interruptAck", ["wasSpeaking": had])
@@ -411,7 +364,7 @@ final class VoiceModule: BrokerModule, @unchecked Sendable {
             listener.diagnosticsEnabled = (cmd["enabled"] as? Bool) == true
             listener.diagnosticCount = 0
             emit("interruptionDiagnostics", ["enabled": listener.diagnosticsEnabled, "maxEvents": 128])
-        case "bargeIn": listener.bargeEnabled = (cmd["enabled"] as? Bool) ?? true
+        case "bargeIn": listener.turns.bargeEnabled = (cmd["enabled"] as? Bool) ?? true
         default:
             emit("error", ["code": "unknown-command", "message": "Unsupported verb"])
             call.fail("unknown-op", "voice has no operation \(call.op).", .invalid); return

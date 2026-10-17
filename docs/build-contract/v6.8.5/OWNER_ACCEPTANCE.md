@@ -146,6 +146,14 @@ LOCAI_TAI_VOICE_PATH=legacy npm run dev
 
 repeat step 5 with **Qwen + Apple voice (control)**, and note whether it behaves differently. Then stop LocAI and start it the normal way again.
 
+### Loop B result — PARTIAL / NOT FULLY ACCEPTED (October 17, 2026)
+
+Native check PASS (Apple Intelligence available). Apple Intelligence on its own, the hybrid routing and the control worked. All seven benchmarks ran and were exported: that file is the macOS 26.5.2 baseline. Acceptance: 3 PASS, 1 FAIL.
+
+**Talking over TAI (natural barge-in) did not reliably stop it**, in every local mode. This stays recorded as a failure. (The acceptance check itself said FAIL because LocAI Voice was not running when it ran; that does not explain what you saw, and both records stand.) The comparison with the old speech helper was not done.
+
+What the build session found, in plain words: TAI speaks a long answer one sentence at a time, but the part that listens for you only paid attention to one sentence at a time, and it also "learned" your own question as background noise, so your normal voice could count as too quiet. The same code is in the old helper, so the old helper is expected to behave the same (not yet checked on your Mac). LocAI Voice has been corrected; the old helper is left exactly as it was, so you can compare them in loop C. Your other notes (TAI hearing its own voice from the speakers, repeated turns, replies cancelled before they played) trace to the same listening code and are addressed by the same correction. The Event Horizon resting stutter is older than this build and is noted for later.
+
 ## Mac loop C — senses, memory, always-on (after M6–M9)
 
 Written when M6–M9 are built.

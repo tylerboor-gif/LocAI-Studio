@@ -12,7 +12,7 @@ import { createNativeServices } from '../../scripts/tai-native/services.mjs';
 import { setNativeTransportForTests, nativeInvoke, nativeStatus } from '../../src/utils/tai/nativeClient';
 import { setTelemetryTransportForTests, queueTurnRecord, flushTelemetry } from '../../src/utils/tai/telemetry/client';
 import { resetFingerprintCacheForTests } from '../../src/utils/tai/telemetry/fingerprint';
-import { checksForLoop, runCheck, buildAcceptanceReport, type CheckRecord } from '../../src/utils/tai/acceptance';
+import { checksForLoop, runCheck, buildAcceptanceReport, applyOwnerAnswer, type CheckRecord } from '../../src/utils/tai/acceptance';
 import { SUITES, runSuite } from '../../src/utils/tai/bench/runner';
 import type { TaiTurnRecord } from '../../src/utils/tai/telemetry/types';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
@@ -62,7 +62,9 @@ await provesAsync({ claim: ['v685.acceptance_report', 'v685.apple_brain', 'v685.
     assert.equal(bench.status, 'needs-owner'); assert.match(bench.detail, /1 completed run\(s\) for macOS FIXTURE: typed-output/); assert.match(bench.ownerQuestion!, /Export benchmark record/);
 
     const voiceDown = await runCheck(check('natural-barge-in'));
-    assert.equal(voiceDown.status, 'fail'); assert.match(voiceDown.detail, /Start a Qwen \+ Apple Intelligence session first/);
+    // Gate B: a stopped LocAI Voice is a missing precondition, not a barge-in result, and cannot be answered into a pass.
+    assert.equal(voiceDown.status, 'needs-owner'); assert.match(voiceDown.detail, /^Not checked: LocAI Voice is stopped/); assert.equal(voiceDown.ownerQuestion, undefined);
+    assert.equal(applyOwnerAnswer(voiceDown, 'yes').status, 'needs-owner');
     await nativeInvoke('voice', 'system', 'ping', {}, { deadlineMs: 15000 });
     const barge = await runCheck(check('natural-barge-in')); records.push(barge);
     assert.equal(barge.status, 'needs-owner'); assert.match(barge.ownerQuestion!, /interrupted when you spoke/);

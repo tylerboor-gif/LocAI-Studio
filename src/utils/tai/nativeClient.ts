@@ -51,6 +51,11 @@ async function getJson<T>(path: string): Promise<T> {
   if (!r.ok) throw new NativeCallError(String(body?.code ?? `http-${r.status}`), String(body?.error ?? `Native status HTTP ${r.status}`));
   return body as T;
 }
+/** Which speech path the launcher serves (`broker` = LocAI Voice, `legacy` = the v6.8.3 helper kept for comparison). */
+export async function speechPath(): Promise<'broker' | 'legacy' | 'Unknown'> {
+  const s = await getJson<{ path?: string }>('/tai/speech/status').catch(() => ({} as { path?: string }));
+  return s.path === 'broker' || s.path === 'legacy' ? s.path : 'Unknown';
+}
 async function postJson<T>(path: string, body: unknown): Promise<T> {
   const r = await fetchImpl(`/launcher${path}`, { method: 'POST', headers: { ...HEADERS, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const out = await r.json().catch(() => ({}));

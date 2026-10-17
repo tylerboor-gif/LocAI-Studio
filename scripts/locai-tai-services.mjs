@@ -38,8 +38,12 @@ const VERBS = {
   speak: (c) => {
     if (typeof c.utteranceId !== 'string' || !/^[\w.:-]{1,80}$/.test(c.utteranceId)) throw new Error('speak needs a short utteranceId');
     if (typeof c.text !== 'string' || !c.text.trim() || c.text.length > 4000) throw new Error('speak needs 1–4000 characters');
-    return { utteranceId: c.utteranceId, text: c.text, ...(typeof c.voiceId === 'string' && c.voiceId.length <= 200 ? { voiceId: c.voiceId } : {}), ...(typeof c.rate === 'number' && c.rate > 0 && c.rate <= 1 ? { rate: c.rate } : {}) };
+    return { utteranceId: c.utteranceId, text: c.text, ...(typeof c.voiceId === 'string' && c.voiceId.length <= 200 ? { voiceId: c.voiceId } : {}), ...(typeof c.rate === 'number' && c.rate > 0 && c.rate <= 1 ? { rate: c.rate } : {}),
+      /* v6.8.5 Gate B: which reply a sentence belongs to, and whether it is the reply's last (LocAI Voice keys barge-in to the reply). */
+      ...(typeof c.replyId === 'string' && /^[\w.:-]{1,80}$/.test(c.replyId) ? { replyId: c.replyId } : {}), ...(c.final === true ? { final: true } : {}) };
   },
+  /* v6.8.5 Gate B: no more sentences follow for this reply. The legacy helper has no such verb; it is answered there without forwarding. */
+  replyEnd: (c) => { if (typeof c.replyId !== 'string' || !/^[\w.:-]{1,80}$/.test(c.replyId)) throw new Error('replyEnd needs a short replyId'); return { replyId: c.replyId }; },
   interrupt: (c) => ({ cause: c.cause === 'stop-control' ? 'stop-control' : 'interrupt' }),
   bargeIn: (c) => ({ enabled: c.enabled !== false }),
   interruptionDiagnostics: (c) => { if (typeof c.enabled !== 'boolean') throw new Error('diagnostics needs an explicit boolean'); return { enabled: c.enabled }; },
@@ -169,7 +173,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   function status() {
     if (voicePath === 'broker') return broker.status();
     const fresh = freshness();
-    return { state: helper ? 'running' : building ? 'building' : lastError ? 'failed' : 'stopped', owned: !!helper, pid: helper?.pid ?? null, runtime: fixture ? 'fixture' : 'apple-speech', binary,
+    return { state: helper ? 'running' : building ? 'building' : lastError ? 'failed' : 'stopped', owned: !!helper, pid: helper?.pid ?? null, runtime: fixture ? 'fixture' : 'apple-speech', path: 'legacy', binary,
       built: fresh === 'fresh', freshness: fresh, building: !!building, buildLog: buildLog.slice(-12), subscribed: !!subscriber, lastError: lastError || null, faults: faults.slice(-5),
       buildHint: fresh === 'fresh' ? null : platform !== 'darwin' ? 'The Apple speech helper builds only on macOS.' : 'Starting Local Apple voice builds and caches the helper once (about a minute).' };
   }
@@ -213,6 +217,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     if (!build) return { code: 422, body: { error: `Unsupported speech verb "${verb.slice(0, 40)}".` } };
     let fields;
     try { fields = build(body); } catch (e) { return { code: 422, body: { error: e.message } }; }
+    if (verb === 'replyEnd') return { code: 202, body: { ok: true, forwarded: false } };   // v6.8.3 helper: unchanged comparison path
     if (!safeWrite(helper.stdin, JSON.stringify({ cmd: verb, ...fields }) + '\n', 'helper-stdin'))
       return { code: 409, body: { error: 'The speech helper is no longer accepting commands (it exited or closed its input). Start the session again.' } };
     return { code: 202, body: { ok: true } };

@@ -1,4 +1,22 @@
-# v6.8.5 — STOP: MAC LOOP B (owner) · M0–M5 built
+# v6.8.5 — Mac loop B PARTIAL / NOT FULLY ACCEPTED · Gate B correction made · M6–M9 in progress
+
+**Build branch:** `claude/gallant-volta-kh743c`  
+**Starting baseline (`origin/main`):** `de3a459fedb370fd32a548bbc31a0e2fc594ea8b` (v6.8.4.3; never pushed to, merged into or changed)  
+**Inputs commit:** `4c5ed2c` (from `v6.8.5-inputs`). **Brief:** `docs/build-contract/v6.8.5/BUILD_PLAN.md`. Builder role: Opus 5.5. Per-milestone detail: `docs/build-contract/v6.8.5/HANDOFF.md`.
+
+Status: ENGINEERING IN PROGRESS / OWNER ACCEPTANCE PENDING / NOT RELEASED. Version 6.8.5.
+
+- M0–M5 done. **Mac loop A PASSED (owner, 5/5).**
+- **Mac loop B (owner, Oct 17): PARTIAL / NOT FULLY ACCEPTED.** Acceptance 3 PASS / 1 FAIL. Native check, Apple model, hybrid, control, telemetry and the seven-suite 25F84 benchmark baseline passed. **Natural barge-in FAIL is preserved** (owner-observed live failure in all local modes; the check's own FAIL was a stopped-Voice precondition). The `LOCAI_TAI_VOICE_PATH=legacy` comparison was **not performed**.
+- **Gate B correction (after `3ffb86d`):** source RCA found the barge-in defect in the stateful Listener shared byte-for-byte by LocAI Voice and the legacy helper (sentence-scoped evidence, noise floor learning the owner's voice, sentence-only echo reference, late finals reopening turns). LocAI Voice now uses `Voice/BargeIn.swift` (reply-scoped); the legacy helper is untouched for comparison. Scripted reproduction: `npm run tai:bargein-sim` (needs any Swift toolchain). Needs Mac loop C to establish anything about real audio.
+- **Now:** M6 (senses), M7 (memory), M8 (Apple Governor candidate, capabilities lab), M9 (always-on), then STOP at Mac loop C. M10 follows loop C.
+- Cloud session note: a Linux Swift 6.2.1 toolchain can be downloaded into the scratchpad (swift.org, `ubuntu24.04`); with it every Swift file passes `swiftc -parse` and Foundation-only code (the barge-in engine) compiles and runs. Set `LOCAI_SWIFTC` to its `swiftc`.
+
+Owner toolchain (Oct 17, 2026): macOS 26.5.2 (25F84), Command Line Tools only, Swift 6.3.3, macOS SDK 26.5, Apple model probe `available`, Node 24.14.0 with `node:sqlite`, signing identity `LocAI Local Code Signing` created.
+
+---
+
+# (superseded) v6.8.5 — STOP: MAC LOOP B (owner) · M0–M5 built
 
 **Build branch:** `claude/gallant-volta-kh743c`  
 **Starting baseline (`origin/main`):** `de3a459fedb370fd32a548bbc31a0e2fc594ea8b` (v6.8.4.3; never pushed to, merged into or changed)  

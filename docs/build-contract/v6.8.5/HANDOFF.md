@@ -194,3 +194,109 @@ These passes are preserved as recorded. The owner's uploaded native-check `repor
 **Focused tests (all PASS)** — `tests/live-session/tai-apple-brain.ts` (Apple brain, hybrid, selector, unavailability, refusal, overflow), `tests/live-session/tai-telemetry-router.tsx` (store validation/summary/export/clear/retention; batched writes with no synchronous network; one record per turn for every model mode and none for notes or rehearsals; re-ask, rating and barge-in outcomes; typed router tiers, keyword fallback, invalid schema, guardrail, pins; one decision record per decision; adaptation logged and shown in Decision Lab; a hybrid session that routes, records and only talks to the local launcher; benchmark runner, export name, compare, macOS-change detection), `tests/live-session/tai-acceptance-loop-b.ts` (the four loop B checks against the fixture, including Apple off, and no transcript text in the report). Claims: `v685.apple_brain`, `v685.hybrid_routing`, `v685.selector`, `v685.telemetry_store`, `v685.telemetry_record`, `v685.typed_routing`, `v685.adaptation`, `v685.benchmarks`.
 
 **Whole touched suites re-run at the loop B stop (all PASS):** `live-session` 25/25, `mounted-ui` 57/57, `storage-integrity` 10/10, `bench-integrity` 19/19, `planner-routing` 8/8, `provider-wire` 50/50. Typecheck and production build PASS. Whole-source lint unchanged from baseline (295 errors / 194 warnings). Issues found by these runs and fixed before the stop: the frozen session controller (above), two new model-facing instruction sites added to the registry, and Test Lab rehearsals briefly writing telemetry (now not recorded).
+
+## Mac loop B — owner result (October 17, 2026): PARTIAL / NOT FULLY ACCEPTED
+
+Owner-reported on macOS 26.5.2 (25F84), Mac14,12, 16 GB, LocAI commit `3ffb86d`, broker builds `6.8.5-m1`, Swift 6.3.3 / SDK 26.5, signing `LocAI Local Code Signing`. Uploads: `locai-native-acceptance-2026-10-17_GATE_B.json` (generated 19:17:55Z) and `locai-afm-bench-25F84-2026-10-17.json` (exported 19:16:50Z). Both are kept as session uploads, not committed (evidence rule).
+
+**Owner observations (as reported, unedited in substance)**
+
+| Step | Result |
+| --- | --- |
+| 3 Native check | PASS; Apple Intelligence available |
+| 4 Qwen + Apple Intelligence | Hybrid Apple/Qwen routing observed working |
+| 5 Natural barge-in | **Defective.** Talking over TAI does not reliably stop it in local Qwen, Apple-only or hybrid. (Explicit interrupt passed in loop A.) |
+| 6 Apple Intelligence on its own | PASS (conversational) |
+| 7 Qwen + Apple voice (control) | Functional |
+| 8 Benchmarks | All seven suites completed and exported |
+| 9 Acceptance | 3 PASS / 1 FAIL |
+| Also seen | TAI's own speaker audio recognised as the owner's speech; duplicate recognition turns and cancellations before playback; Event Horizon resting hex animation stutters while transition animations look smooth |
+
+Not performed: the documented `LOCAI_TAI_VOICE_PATH=legacy` comparison. No comparison result exists and none is claimed below.
+
+**Acceptance report (loop B)**
+
+| Check | Status | Detail |
+| --- | --- | --- |
+| Apple model | PASS | Ready on 25F84; typed decision `math` in 913 ms; 4 streamed pieces, first after 503 ms (TTFT 495 ms, total 960 ms); cancel confirmed |
+| Telemetry | PASS | Last turn (`qwen-apple`, answered by Qwen) has a fingerprint and 8 stage timings; export opened with 4 records |
+| Benchmark baseline | PASS | 7 completed runs for 25F84; owner confirmed the export |
+| Natural barge-in | **FAIL (preserved)** | "LocAI Voice is stopped. Start a Qwen + Apple Intelligence session first." The check ran with no voice session, so this FAIL records a missing precondition, not the cause of the live failure. The live failure is the owner's observation above. Both stand. |
+
+**macOS 26.5.2 (25F84) benchmark baseline** (measured on the owner's Mac; these are baselines, not targets)
+
+| Suite | Result |
+| --- | --- |
+| 1 Routing accuracy (n=60) | accuracy 56.7%; abstention (`unknown`) 38.3%; fast-lane agreement 73.3%; decision p50 831 ms / p90 860 ms. Per intent: 100% for definition, math, unit conversion, planning, weather, news, unknown; quick fact 80%, small talk 75%, calendar 67%; advice 33%, technical 33%; **0%** for writing help, summarize, music studio, LocAI help, model advice, memory (almost all answered `unknown`) |
+| 2 Typed output (n=50) | schema validity, enum adherence, ordinal integrity all 100%; p50 824 ms / p90 850 ms |
+| 3 Fast-lane quality (20 rated blind pairs) | Apple preferred 45% |
+| 4 Latency (n=8) | cold TTFT p50 466 / p90 1,078 ms; warm TTFT p50 436 / p90 503 ms; prewarm saving p50 30 ms |
+| 5 Context (11 turns) | 2 overflows, 2 compactions, compaction success 100%, 0 failed turns |
+| 6 Guardrail false refusals (n=30) | 1 refusal of 28 answered (3.6%; "drum and a bomb in slang"); **2 `deadline` errors** ("music video on a budget", "remove a background vocal") |
+| 7 Resource cost | Senses idle 15.6 MB, peak 19.6 MB; worst memory pressure "warning"; Qwen loaded |
+
+### Natural barge-in — root-cause analysis (source-grounded)
+
+**Is the defect shared with the legacy helper?** By source, yes; by measurement, unknown.
+
+- From `// R2-POLICY-BEGIN` to the end of the Listener, `scripts/tai-native/Voice/VoiceModule.swift` at `3ffb86d` was byte-identical to `scripts/tai-speech/TaiSpeechHelper.swift` (diff of the two files from that marker: only the command loop / broker module differ). Policy, Speaker, energy gate, echo rejection and turn assembly are the same code on both paths, and both run on the main queue (BrokerCore dispatches invokes to main; the helper's stdin thread does the same).
+- Events reach the browser through the same `deliver()` in `scripts/locai-tai-services.mjs` on both paths, and both paths use the same browser adapter (`src/utils/tai/appleSpeechAdapter.ts`) and the same controller rule (`sessionController.ts`: `user.speech-started` while a response is active → `interrupt('user-speech')`).
+- So the source predicts the legacy helper behaves the same. That prediction was **not** checked on the Mac; the comparison remains open (Mac loop C).
+- The pure policy is not the defect: `tests/support/apple-interruption-policy.swift` (the existing production-policy assertions) was compiled and run in this session with a Linux Swift 6.2.1 toolchain, and passes. The defects are in the stateful Listener around it.
+
+**Causes found in the shared Listener** (line numbers in the unchanged legacy `TaiSpeechHelper.swift`):
+
+1. **Barge-in evidence is keyed to one sentence, but replies are spoken many sentences at a time.** Streaming replies are cut at sentence ends (`speechSegments.ts:8`) and each sentence is its own `speak` with its own utterance id (`appleSpeechAdapter.ts`). In the Listener, a new utterance id discards qualified energy and the loudness window (`:276`); a recognition result only counts against energy from the *current* sentence (`:298`); and between two sentences nothing is speaking, so the policy answers `playback-inactive`. A short "hold on" that starts near the end of one sentence and is recognised in the next never interrupts, and the turn is then discarded as a playback turn without a confirmed interruption (`:332–339`), so the owner's words are lost too.
+2. **The noise floor learns from the owner's own voice.** Every buffer outside playback updates the floor with weight 0.05 (`:274`), including the whole of the owner's question. The threshold is 3 × floor (minimum 0.02). With a fast first word (Apple fast lane) the floor has not decayed by the time TAI speaks, and an interruption at the owner's normal level stays under the threshold (`energy-not-qualified`).
+3. **Echo is compared with the current sentence only** (`turnPlaybackText = sp.text`, `:318`). On speakers, TAI's voice from the previous sentence of the same reply is not recognised as echo; when the echo is loud enough to pass the energy gate, TAI interrupts itself and its own words become a user turn. This matches "speaker audio recognised as user speech".
+4. **A late final reopens a closed turn.** A turn closes 1.6 s after the last provisional result (`:329`). If the recognizer's final for the same words arrives after that, it starts a new turn with the same text: a duplicate `final`, and the browser's next reply cancels the previous one before it plays. This matches "duplicate recognition turns and cancellations before playback". (Whether SpeechTranscriber's finals lag that long on this Mac is not measured; it is a mechanism that fits the observation.)
+
+A fifth, smaller hazard: the Listener calls `stop` and *then* emits `bargeIn` (`:306–307`). If `AVSpeechSynthesizer` reports the cancel synchronously, the browser sees the sentence end before it learns why, and the transcript cannot say "interrupted when you spoke". The fixture twin had exactly this order; whether the Mac does is VERIFY.
+
+**Reproduction (scripted inputs, not acoustic).** `npm run tai:bargein-sim` compiles, with any Swift toolchain, the shared policy block, the legacy Listener's turn/barge-in members extracted at run time from `TaiSpeechHelper.swift` (four listed substitutions: virtual clock/timer and a scripted speaker; nothing in the logic), and the new engine, and drives both with the same scripted microphone energy, recognizer results and sentence playback. Run in this session with Swift 6.2.1 on Linux (output kept as a session artifact):
+
+| Scenario | v6.8.3 Listener (both paths today) | LocAI Voice engine (corrected) |
+| --- | --- | --- |
+| S1 headphones, interrupt mid-sentence; brain 300/800/1500 ms × interruption 80/100/125% of question level (9 cases) | wrong in 4 (fast brain or quieter interruption) | correct in 9 |
+| S2 "hold on" across a sentence boundary | wrong (no barge-in, words lost) | correct |
+| S3 speakers, owner silent, TAI's voice transcribed across sentences — echo 0.05 / 0.09 | correct / **wrong** (self-interruption, phantom user turn) | correct / correct |
+| S4 late final (without / with audio ranges) | wrong (duplicate turn) / wrong | correct / correct |
+| S5 genuine repeats (two variants) | correct | correct (never swallowed) |
+| S6 one-word reply right after TAI finishes (marked / unmarked last sentence) | correct | correct |
+| S7 speakers, owner talks over TAI | correct | correct |
+| S8 music in the room for 5 s / 60 s before the question | wrong / wrong | correct / **wrong** — known limit, see below |
+
+Two of my first hypotheses did not reproduce as first stated and the table says so: S3 at moderate speaker volume was correct on the legacy Listener (the contaminated floor kept the echo under the threshold), and the engine handles music only while it is recent.
+
+### Gate B correction (bounded) — LocAI Voice only
+
+| Area | Change |
+| --- | --- |
+| `scripts/tai-native/Voice/BargeIn.swift` (new, Foundation only) | `VoiceTurnEngine`: one **playback episode per reply** spanning its sentences (600 ms grace between sentences, closed by the final sentence or `replyEnd`); energy evidence and the echo reference (all sentences spoken so far) kept for the whole reply; later sentences of an interrupted reply refused; noise floor frozen while recognition hears speech, slow to rise (0.01) and quick to fall (0.2); a late result for a turn already closed on a provisional result is absorbed (audio-range overlap when SpeechTranscriber reports ranges, otherwise only a *final* with the same words in order, so a genuine repeat is never swallowed); `bargeIn` emitted before the stop; scalar counters (`bargeInStats`). The R2 policy functions are unchanged and still shared. |
+| `scripts/tai-native/Voice/VoiceModule.swift` | Speaker reports each sentence (with its reply and whether it is last) to the engine; Listener only captures audio and forwards energy and results; new ops `replyEnd`, `bargeInStats`. R2-POLICY block byte-identical (parity test passes). |
+| `scripts/tai-native/build.mjs` | `Voice/BargeIn.swift` added to the Voice bundle (Voice rebuilds on the Mac). |
+| `src/utils/tai/appleSpeechAdapter.ts` | Every `speak` names its `replyId`; the last sentence carries `final: true`; `replyEnd` when no sentence could be marked final. |
+| `scripts/locai-tai-services.mjs` | `speak` accepts `replyId`/`final`; new verb `replyEnd`. On the legacy path `replyEnd` is answered without forwarding and the v6.8.3 helper ignores the extra fields, so **the legacy helper is unchanged** and stays the comparison path. Legacy status now names `path: 'legacy'`. |
+| `scripts/tai-native/fixture-broker.mjs` | Twin speaks the same vocabulary, refuses later sentences of an interrupted reply, counts, and emits `bargeIn` before the stop. |
+| `src/utils/tai/acceptance.ts` | Loop B check: a stopped LocAI Voice now reads "Not checked: …" (needs-owner, no question) instead of FAIL; the Oct 17 FAIL record stands. `applyOwnerAnswer` refuses records that ask no question. New loop C check `natural-barge-in-c` reads the Voice counters and the speech path, and asks the owner per mode. |
+| Unchanged | `sessionController.ts` (preserved authority; its interrupt rule is untouched), the R2 policy, `TaiSpeechHelper.swift`, the controller's barge-in decision. |
+
+**Focused tests** — `tests/live-session/tai-voice-bargein.ts` (all PASS): sentences carry reply and final over the real routes; a barge-in ends the reply with `endedBy: barge-in`, nothing more of it is spoken, a late sentence is refused in Voice, counters carry no words; the legacy path accepts the new fields without forwarding; the legacy extraction is mechanical; the scripted reproduction (runs when a Swift toolchain is present; prints NOT RUN and claims nothing otherwise). `tests/live-session/tai-acceptance-loop-b.ts` updated for the precondition change. Claim `v685.voice_bargein_reply_scope` registered. Whole suites re-run: `live-session` 26/26 PASS, `bench-integrity` 19/19 PASS; typecheck PASS; lint clean on changed files. All Swift files pass `swiftc -parse` (Swift 6.2.1, Linux); `BargeIn.swift` typechecks with the policy block; Apple-framework code still compiles only on the Mac.
+
+**VERIFY on the Mac (loop C)**
+
+- [ ] `SpeechTranscriber.Result.range` compiles (one function, `audioRangeSeconds`; fallback: return `(nil, nil)`).
+- [ ] Natural barge-in in all three local modes, speakers and headphones (owner observed), with the `natural-barge-in-c` counters.
+- [ ] The legacy comparison (`LOCAI_TAI_VOICE_PATH=legacy`) — still not performed.
+- [ ] Owner's interruption level versus the 0.02 threshold minimum (counters report `thresholdMilli` and `peakPlaybackRmsMilli`).
+
+**Known limits (stated, not fixed)** — no acoustic echo cancellation: on speakers, rejection is by words, so when the owner talks over TAI the turn sent to the brain can begin with TAI's echoed words. Long-running music near the owner's speaking level raises the energy threshold to the music's level (S8-60s); separating speech from music in this gate is not built (M9's sound classifier serves ambient listening).
+
+### Other Gate B findings (recorded; no redesign)
+
+- **Duplicate turns / cancellations before playback** — cause 4 above; corrected in LocAI Voice.
+- **Speaker audio recognised as the owner** — cause 3 above; corrected for echo of earlier sentences of the same reply; the no-AEC limit remains.
+- **Event Horizon resting stutter** — pre-existing (the v6.8.4.2 "mini-stutter follow-up" is still open); not changed. Two source-grounded candidates in `src/components/tai/horizon/horizonCanvas.ts`, unverified: the adaptive guard lowers `fpsCap` in steps of 10 (`:150–151`), and on a 60 Hz display a 50 FPS cap draws at an uneven cadence that slow resting motion shows and fast transitions hide; and the resolution scale can step down and back up every ~10 s, resizing the canvas each time. Proposed later fix: cap only at display divisors (60/30/20) and add hysteresis to the scale. Needs Mac observation first.
+- **Router accuracy 56.7%** — misses are mostly abstentions to `unknown`, which routes to Qwen (the safe direction: costs speed, not answers). Six intents scored 0%. Typed output is 100% valid. No tuning in this build; the adaptation rules and owner pins act on outcomes.
+- **Apple preferred in 45% of 20 blind pairs** — some Apple answers missed (a bar of 6/8 has "3 beats"; "make this friendlier: done yet?" answered with a generic greeting) and one refused a synonym for "loud" as offensive; Qwen also missed some (BPM as "Business Process Management") and often added a follow-up question. (Attribution read from the export: the side carrying `ttftMs` is Apple.) Recorded for the Governor audition (M8); no persona change.
+- **Two guardrail-suite timeouts** — the suite sends no token cap and allows 60 s per answer; both are open-ended "how do I…" questions, consistent with long answers, but per-case timings are not recorded, so the cause is unconfirmed. The suite is not changed (it would break comparability with this baseline); errors are excluded from the refusal rate's denominator (28).

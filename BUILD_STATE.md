@@ -1,10 +1,19 @@
-# v6.8.5 — TAI native nervous system · GATE B REVIEW HOLD (owner Mac loop B)
+# v6.8.5 — TAI native nervous system · Mac loop B PARTIAL / NOT FULLY ACCEPTED · M6–M9 in progress
+
+Branch `claude/gallant-volta-kh743c`, built on qualified v6.8.4.3 `main` at `de3a459fedb370fd32a548bbc31a0e2fc594ea8b` plus the owner inputs commit `4c5ed2c`. Version 6.8.5. Brief: `docs/build-contract/v6.8.5/BUILD_PLAN.md`; per-milestone record: `docs/build-contract/v6.8.5/HANDOFF.md`.
+
+M0–M5 complete. Mac loop A PASSED (5/5). Mac loop B (Oct 17): PARTIAL / NOT FULLY ACCEPTED — 3 PASS / 1 FAIL; natural barge-in FAIL preserved (owner-observed in all local modes); legacy-helper comparison not performed. Gate B correction to LocAI Voice barge-in made (source RCA, scripted reproduction, focused tests); not yet verified on the Mac. Continuing M6–M9 to the Mac loop C stop.
+
+OWNER ACCEPTANCE PENDING / INDEPENDENT QUALIFICATION NOT RUN / NOT RELEASED. No paid provider call, no LocAI GitHub write, no full grid.
+
+## Previous v6.8.5 checkpoint (GATE B REVIEW HOLD at `3ffb86d`) — superseded
 
 Branch `claude/gallant-volta-kh743c`, built on qualified v6.8.4.3 `main` at `de3a459fedb370fd32a548bbc31a0e2fc594ea8b` plus the owner inputs commit `4c5ed2c`. Version 6.8.5. Brief: `docs/build-contract/v6.8.5/BUILD_PLAN.md`; per-milestone record: `docs/build-contract/v6.8.5/HANDOFF.md`.
 
 M0 complete (Gate D already on main; D4 twelve cases fail closed; D5 not run). M1 native spine complete; Mac loop A PASSED by the owner (5/5). M2 (contracts, one persona, instruction registry), M3 (Apple Intelligence brain, hybrid, selector), M4 (telemetry, benchmarks, Apple probe) and M5 (typed router, decision records, adaptation, Decision Lab Routing) complete against fixtures; the Apple model Swift module compiles only on the owner's Mac. GATE B REVIEW HOLD: stopped for owner Mac loop B.
 
 OWNER ACCEPTANCE PENDING / INDEPENDENT QUALIFICATION NOT RUN / NOT RELEASED. No paid provider call, no LocAI GitHub write, no full grid.
+
 
 ## Earlier checkpoints below — historical
 

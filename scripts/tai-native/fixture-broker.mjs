@@ -61,7 +61,10 @@ const system = {
 
 // ── module: voice (Voice.app) — same verbs and event vocabulary as the v6.8.3 speech fixture ────────
 const voiceEvent = (type, f = {}) => send({ t: 'event', module: 'voice', event: { type, at: now(), fixture: true, ...f } });
-let capturing = false, speaking = null, turn = 0;
+let capturing = false, speaking = null, turn = 0, bargedReply = null;
+/* v6.8.5 Gate B — twin of VoiceTurnEngine's reply-scoped barge-in and its scalar counters. */
+const bargeCounters = {};
+const bump = (k) => { bargeCounters[k] = (bargeCounters[k] ?? 0) + 1; };
 const wordMs = Number(process.env.LOCAI_TAI_FIXTURE_WORD_MS || 40);
 function stopSpeaking(cause) {
   if (!speaking) return false;
@@ -77,7 +80,7 @@ function step() {
   else s.timer = setTimeout(step, wordMs);
 }
 const voice = {
-  manifest: () => ({ id: 'voice', version: '1', protocol: 'locai-tai-speech/1', operations: ['hello', 'voices', 'start', 'stop', 'speak', 'interrupt', 'bargeIn', 'interruptionDiagnostics', 'simulate'], readiness: 'ready', readinessReason: '', permission: { microphone: 'granted' }, osGating: { minimum: '26.0' }, fixture: true }),
+  manifest: () => ({ id: 'voice', version: '1', protocol: 'locai-tai-speech/1', operations: ['hello', 'voices', 'start', 'stop', 'speak', 'replyEnd', 'interrupt', 'bargeIn', 'bargeInStats', 'interruptionDiagnostics', 'simulate'], readiness: 'ready', readinessReason: '', permission: { microphone: 'granted' }, osGating: { minimum: '26.0' }, fixture: true }),
   invoke(call) {
     const c = call.args;
     switch (call.op) {
@@ -87,7 +90,13 @@ const voice = {
       case 'stop': if (capturing) { capturing = false; voiceEvent('micStopped', { reason: 'stop' }); } break;
       case 'speak':
         if (typeof c.utteranceId !== 'string' || typeof c.text !== 'string' || !c.text) return call.fail('bad-speak', 'speak needs utteranceId and 1–4000 characters', 'invalid');
-        stopSpeaking('superseded'); speaking = { id: c.utteranceId, words: String(c.text).split(/\s+/), i: 0, started: now(), timer: null }; voiceEvent('ttsStarted', { utteranceId: c.utteranceId }); speaking.timer = setTimeout(step, wordMs); break;
+        stopSpeaking('superseded');
+        { const reply = typeof c.replyId === 'string' ? c.replyId : c.utteranceId;
+          if (reply === bargedReply) { bump('segmentsRefusedAfterBargeIn'); voiceEvent('ttsEnded', { utteranceId: c.utteranceId, completed: false, heardText: '', heardMs: 0, basis: 'synthesizer-range', cause: 'barge-in' }); break; }
+          bump('segments'); speaking = { id: c.utteranceId, reply, words: String(c.text).split(/\s+/), i: 0, started: now(), timer: null }; }
+        voiceEvent('ttsStarted', { utteranceId: c.utteranceId }); speaking.timer = setTimeout(step, wordMs); break;
+      case 'replyEnd': break;
+      case 'bargeInStats': { const stats = { counters: { ...bargeCounters }, noiseFloorMilli: 5, lastThresholdMilli: 20, peakPlaybackRmsMilli: 0, basis: 'scalar counts from LocAI Voice; no words or audio', fixture: true }; voiceEvent('bargeInStats', stats); return call.finish(stats); }
       case 'interruptionDiagnostics': voiceEvent('interruptionDiagnostics', { enabled: c.enabled === true, maxEvents: 128 }); break;
       case 'interrupt': { const had = stopSpeaking(c.cause || 'interrupt'); voiceEvent('interruptAck', { wasSpeaking: had }); return call.finish({ accepted: true, wasSpeaking: had }); }
       case 'bargeIn': break;
@@ -95,7 +104,7 @@ const voice = {
         if (!capturing) { voiceEvent('error', { code: 'not-capturing', message: 'start capture first' }); break; }
         const id = `apple-u${++turn}`, words = String(c.text ?? '').split(/\s+/).filter(Boolean);
         voiceEvent('speechStarted', { turnId: id });
-        if (speaking && words.length >= 2) { const u = speaking.id; stopSpeaking('speech'); voiceEvent('bargeIn', { cause: 'speech', detectedAt: now(), utteranceId: u }); }
+        if (speaking && words.length >= 2) { const u = speaking.id, reply = speaking.reply; bargedReply = reply; bump('bargeIn'); voiceEvent('bargeIn', { cause: 'speech', detectedAt: now(), utteranceId: u, replyId: reply, betweenSentences: false }); stopSpeaking('speech'); }
         for (let i = 1; i <= words.length; i++) voiceEvent('partial', { turnId: id, text: words.slice(0, i).join(' '), cumulative: true });
         voiceEvent('final', { turnId: id, text: words.join(' ') }); break;
       }

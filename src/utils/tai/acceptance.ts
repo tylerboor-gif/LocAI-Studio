@@ -5,7 +5,7 @@
 // The report holds statuses, timings, versions and the environment fingerprint. It never holds personal content:
 // no transcripts, calendar titles or screen text; checks record counts and hashes instead.
 import { APP_VERSION } from '../../types';
-import { nativeCapabilities, nativeInvoke, nativeSmokeRestart, nativeStatus, type NativeStatus } from './nativeClient';
+import { nativeCapabilities, nativeInvoke, nativeSmokeRestart, nativeStatus, speechPath, type NativeStatus } from './nativeClient';
 import { runSyntheticStall, getStallSnapshot, startStallMonitor } from '../perf/stallMonitor';
 import { appleDecide } from './router/router';
 import { validateTypedRoute } from './router/intents';
@@ -147,8 +147,32 @@ export const ACCEPTANCE_CHECKS: AcceptanceCheck[] = [
       // real conversation has not been observed on v6.8.5. This check records what the owner sees; it proves nothing alone.
       const s = await nativeStatus();
       const metrics = { voiceState: s.apps.voice.state, microphone: micState(s) };
-      if (s.apps.voice.state !== 'ready') return { status: 'fail', detail: `LocAI Voice is ${s.apps.voice.state}. Start a Qwen + Apple Intelligence session first.`, metrics };
+      // Gate B: a stopped LocAI Voice is a missing precondition, not evidence about barge-in (the Oct 17 report recorded
+      // it as FAIL; that record stands). Start a session, then run the check again.
+      if (s.apps.voice.state !== 'ready') return { status: 'needs-owner', detail: `Not checked: LocAI Voice is ${s.apps.voice.state}. Start a Qwen + Apple Intelligence voice session, then run this check again.`, metrics };
       return { status: 'needs-owner', detail: 'LocAI Voice is running. Use your normal speakers or headphones, and note which.', metrics, ownerQuestion: 'In a "Qwen + Apple Intelligence" voice session, ask a question that needs a long answer and start talking while TAI speaks. Did TAI stop, and does the transcript note say "interrupted when you spoke" (not "stopped" or "cut off")?' };
+    },
+  },
+  {
+    id: 'natural-barge-in-c', capability: 'Voice', loop: 'C', title: 'Talking over TAI stops it (after the Gate B correction)',
+    passMeans: 'Speaking over TAI stops its speech in each local mode; LocAI Voice counts the barge-in; the transcript says you interrupted it',
+    async run() {
+      // Loop B found natural barge-in unreliable (owner-observed). LocAI Voice now keys barge-in to the whole reply
+      // (BargeIn.swift). This check reads LocAI Voice's scalar counters for the session (no words, no audio) and asks
+      // what the owner saw; the counters alone prove nothing about what was heard.
+      const s = await nativeStatus();
+      const path = await speechPath();
+      const metrics: Record<string, number | string | boolean | null> = { voiceState: s.apps.voice.state, microphone: micState(s), speechPath: path };
+      if (path === 'legacy') return { status: 'needs-owner', detail: 'LocAI is running the legacy speech helper (LOCAI_TAI_VOICE_PATH=legacy), which keeps the v6.8.3 barge-in unchanged for comparison. Start LocAI the normal way to check the correction.', metrics };
+      if (s.apps.voice.state !== 'ready') return { status: 'needs-owner', detail: `Not checked: LocAI Voice is ${s.apps.voice.state}. Start a voice session, talk over TAI, then run this check again.`, metrics };
+      const stats = (await nativeInvoke<{ counters: Record<string, number>; noiseFloorMilli: number; lastThresholdMilli: number; peakPlaybackRmsMilli: number }>('voice', 'voice', 'bargeInStats', {}, { deadlineMs: 3000 })).result;
+      const c = stats.counters ?? {};
+      Object.assign(metrics, { replies: c.episodes ?? 0, sentences: c.segments ?? 0, energyQualified: c.energyQualified ?? 0, bargeIns: (c.bargeIn ?? 0) + (c.bargeInBetweenSentences ?? 0),
+        echoSuppressed: c.echoSuppressed ?? 0, playbackTurnsSuppressed: c.playbackTurnsSuppressed ?? 0, lateResultsAbsorbed: c.lateResultsAbsorbed ?? 0,
+        tooFewWords: c['decision.too-few-words'] ?? 0, energyNotQualified: c['decision.energy-not-qualified'] ?? 0, energyExpired: c['decision.energy-expired'] ?? 0,
+        noiseFloorMilli: stats.noiseFloorMilli, thresholdMilli: stats.lastThresholdMilli, peakPlaybackRmsMilli: stats.peakPlaybackRmsMilli });
+      const detail = `LocAI Voice this session: ${metrics.replies} replies, ${metrics.bargeIns} barge-ins, ${metrics.energyNotQualified} interruptions too quiet for the energy gate, ${metrics.echoSuppressed} echo rejections.`;
+      return { status: 'needs-owner', detail, metrics, ownerQuestion: 'In each of "Qwen + Apple Intelligence", "Apple Intelligence · on-device" and "Qwen + Apple voice (control)", ask for a long answer and talk over TAI. Did TAI stop every time, with the note "interrupted when you spoke"?' };
     },
   },
 ];
@@ -169,9 +193,10 @@ export async function runCheck(check: AcceptanceCheck): Promise<CheckRecord> {
   }
 }
 
-/** An owner answer turns needs-owner into pass or fail; nothing else may be overridden. */
+/** An owner answer turns needs-owner into pass or fail; nothing else may be overridden. A record that asks no question
+ *  (for example "not checked: start a session first") cannot be answered into a pass. */
 export function applyOwnerAnswer(r: CheckRecord, answer: 'yes' | 'no'): CheckRecord {
-  if (r.status !== 'needs-owner' && !r.ownerAnswer) return r;
+  if (!r.ownerQuestion || (r.status !== 'needs-owner' && !r.ownerAnswer)) return r;
   return { ...r, ownerAnswer: answer, status: answer === 'yes' ? 'pass' : 'fail' };
 }
 

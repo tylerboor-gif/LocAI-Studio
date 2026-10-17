@@ -81,7 +81,7 @@ export function createAppleSpeechAdapter(opts: { bridge?: SpeechBridge; responde
   };
 
   const current = (j: Reply) => reply === j && ctx === j.context && !j.abort.signal.aborted && !j.context.signal.aborted;
-  async function speakSegment(j: Reply, text: string) {
+  async function speakSegment(j: Reply, text: string, final = false) {
     if (!current(j)) return;
     const utteranceId = `${j.id}-s${++j.sequence}`;
     activeUtterance = utteranceId;
@@ -101,7 +101,8 @@ export function createAppleSpeechAdapter(opts: { bridge?: SpeechBridge; responde
       };
       speech.set(utteranceId, { reply: j, finish, cancel: () => { cleanup(); reject(new DOMException('Speech disposed', 'AbortError')); } });
       j.abort.signal.addEventListener('abort', aborted, { once: true });
-      void command({ cmd: 'speak', utteranceId, text, ...(voiceId ? { voiceId } : {}) }).catch(err => { cleanup(); reject(err); });
+      // v6.8.5 Gate B: LocAI Voice keys barge-in to the reply, not the sentence (replyId; final marks the last sentence).
+      void command({ cmd: 'speak', utteranceId, text, replyId: j.id, ...(final ? { final: true } : {}), ...(voiceId ? { voiceId } : {}) }).catch(err => { cleanup(); reject(err); });
     });
   }
 
@@ -115,8 +116,8 @@ export function createAppleSpeechAdapter(opts: { bridge?: SpeechBridge; responde
     emit({ type: 'response.started', at: now(), responseId: j.id, source: responder.source, model: responder.model, ...(opts.mode === 'apple-intelligence' || opts.mode === 'qwen-apple' ? { speechSource: 'apple-native' as const } : {}) });
     const buffer = new SpeechSegments();
     let queued: Promise<void> = Promise.resolve();
-    const enqueue = (segments: string[]) => {
-      for (const segment of segments) queued = queued.then(() => speakSegment(j, segment)).catch(err => { j.error ??= err; j.abort.abort(); });
+    const enqueue = (segments: string[], last = false) => {
+      segments.forEach((segment, i) => { queued = queued.then(() => speakSegment(j, segment, last && i === segments.length - 1)).catch(err => { j.error ??= err; j.abort.abort(); }); });
     };
     try {
       const text = await responder.respond(userText, { turnIndex, signal: j.abort.signal, currentTurnId: turnId, history: c.getConversation?.(), behaviorText: c.behavior?.text,
@@ -130,13 +131,15 @@ export function createAppleSpeechAdapter(opts: { bridge?: SpeechBridge; responde
         emit({ type: 'response.generated', at: now(), responseId: j.id, text, cumulative: true });
         emit({ type: 'response.completed', at: now(), responseId: j.id, audible: true });
         activeUtterance = j.id;
-        await command({ cmd: 'speak', utteranceId: j.id, text, ...(voiceId ? { voiceId } : {}) });
+        await command({ cmd: 'speak', utteranceId: j.id, text, replyId: j.id, final: true, ...(voiceId ? { voiceId } : {}) });
         return;
       }
-      enqueue(buffer.finish());
+      const tail = buffer.finish();
+      enqueue(tail, true);
       emit({ type: 'response.completed', at: now(), responseId: j.id, audible: true });
       await queued;
       if (j.error) throw j.error;
+      if (!tail.length && current(j)) await command({ cmd: 'replyEnd', replyId: j.id }).catch(() => undefined); // no sentence was marked final
       if (current(j) && j.started) emit({ type: 'playback.ended', at: now(), responseId: j.id, heardText: j.heard, heardMs: j.heardMs, completed: true, basis: 'synthesizer-reported-range' });
     } catch (err) {
       const failure = j.error ?? err;

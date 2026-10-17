@@ -1,0 +1,92 @@
+#!/usr/bin/env node
+/**
+ * LocAI v6.8.5 Gate B — scripted barge-in reproduction (`npm run tai:bargein-sim`).
+ *
+ * Compiles, with any Swift toolchain (macOS or Linux; Foundation only):
+ *   1. the shared R2-POLICY block,
+ *   2. the v6.8.3 Listener's turn and barge-in members, extracted at run time from scripts/tai-speech/TaiSpeechHelper.swift
+ *      (the LOCAI_TAI_VOICE_PATH=legacy helper) with only the substitutions listed in LEGACY_SUBSTITUTIONS,
+ *   3. LocAI Voice's VoiceTurnEngine (scripts/tai-native/Voice/BargeIn.swift),
+ *   4. tests/support/voice-bargein/{harness,scenarios}.swift,
+ * then prints one JSON line per scenario and listener. Scripted inputs only: not acoustic evidence and not the owner's
+ * Mac comparison of the two speech paths.
+ */
+import { readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
+
+const ROOT = process.cwd();   // run from the LocAI folder (npm run tai:bargein-sim); tests bundle this file elsewhere
+
+/** Exact text replacements applied to the extracted legacy members; each must match exactly once. */
+export const LEGACY_SUBSTITUTIONS = [
+  ['    var turnTimer: DispatchWorkItem?', '    var turnTimer: SimWork?', 'main-queue timer → virtual scheduler'],
+  ['        let t = DispatchWorkItem { [weak self] in self?.closeTurn() }', '        let t = SimWork { [weak self] in self?.closeTurn() }', 'main-queue timer → virtual scheduler'],
+  ['        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(isFinal ? 900 : 1600), execute: t)', '        simAfter(isFinal ? 900 : 1600, t)', 'main-queue timer → virtual scheduler'],
+  ['    weak var speaker: Speaker?', '    var speaker: SimSpeaker?', 'AVSpeechSynthesizer speaker → scripted speaker'],
+];
+
+const between = (s, from, to) => {
+  const a = s.indexOf(from), b = s.indexOf(to, a + 1);
+  if (a < 0 || b < 0) throw new Error(`legacy extraction marker missing: ${a < 0 ? from : to}`);
+  return s.slice(a, b);
+};
+
+/** The legacy Listener's turn/barge-in members as a standalone class (no AVFoundation members). */
+export function extractLegacyListener(root = ROOT) {
+  const src = readFileSync(join(root, 'scripts/tai-speech/TaiSpeechHelper.swift'), 'utf8');
+  const listener = between(src, 'final class Listener', '\n// ── command loop');
+  let members = between(listener, '    // turn assembly', '    func start(localeId') + between(listener, '    func onEnergy(', '    func stop(reason');
+  for (const [from, to] of LEGACY_SUBSTITUTIONS) {
+    const n = members.split(from).length - 1;
+    if (n !== 1) throw new Error(`legacy substitution matched ${n} times: ${from.trim()}`);
+    members = members.replace(from, to);
+  }
+  if (/AVAudio|SpeechAnalyzer|SpeechTranscriber|DispatchQueue\.main\.asyncAfter/.test(members)) throw new Error('legacy extraction still references platform APIs');
+  return `/// Extracted from scripts/tai-speech/TaiSpeechHelper.swift (Listener) by scripts/tai-native/bargein-sim.mjs.\nfinal class LegacyListener {\n${members}}\n`;
+}
+
+export function assembleSim(root = ROOT) {
+  const policySrc = readFileSync(join(root, 'scripts/tai-speech/TaiSpeechHelper.swift'), 'utf8');
+  const policy = between(policySrc, '// R2-POLICY-BEGIN', '// R2-POLICY-END') + '// R2-POLICY-END\n';
+  const harness = readFileSync(join(root, 'tests/support/voice-bargein/harness.swift'), 'utf8').replace('// LEGACY-LISTENER (inserted by the driver)', extractLegacyListener(root));
+  return {
+    'main.swift': ['import Foundation', policy, harness, readFileSync(join(root, 'tests/support/voice-bargein/scenarios.swift'), 'utf8')].join('\n'),
+    'BargeIn.swift': 'import Foundation\n' + readFileSync(join(root, 'scripts/tai-native/Voice/BargeIn.swift'), 'utf8'),
+  };
+}
+
+export function findSwiftc(env = process.env) {
+  const candidates = [env.LOCAI_SWIFTC, 'swiftc'].filter(Boolean);
+  for (const c of candidates) { const r = spawnSync(c, ['--version'], { encoding: 'utf8' }); if (r.status === 0) return { swiftc: c, version: (r.stdout || r.stderr).split('\n')[0] }; }
+  return null;
+}
+
+/** Compile and run. Returns { ran:false, reason } without a toolchain; never reports a pass it did not observe. */
+export function runSim({ root = ROOT, env = process.env } = {}) {
+  const tool = findSwiftc(env);
+  if (!tool) return { ran: false, reason: 'No Swift toolchain (set LOCAI_SWIFTC or put swiftc on PATH).' };
+  const dir = mkdtempSync(join(tmpdir(), 'locai-bargein-'));
+  try {
+    const files = assembleSim(root);
+    for (const [name, text] of Object.entries(files)) writeFileSync(join(dir, name), text);
+    const exe = join(dir, 'bargein-sim');
+    const c = spawnSync(tool.swiftc, ['-swift-version', '5', '-O', '-module-name', 'BargeInSim', '-o', exe, join(dir, 'main.swift'), join(dir, 'BargeIn.swift')], { encoding: 'utf8', timeout: 600000 });
+    if (c.status !== 0) return { ran: false, compiled: false, reason: 'Swift compile failed', compiler: tool.version, output: `${c.stdout}${c.stderr}`.slice(-4000) };
+    const r = spawnSync(exe, [], { encoding: 'utf8', timeout: 120000 });
+    if (r.status !== 0) return { ran: false, compiled: true, reason: `simulation exited ${r.status}`, compiler: tool.version, output: `${r.stdout}${r.stderr}`.slice(-4000) };
+    return { ran: true, compiler: tool.version, rows: r.stdout.trim().split('\n').filter(Boolean).map(l => JSON.parse(l)) };
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+}
+
+if (/bargein-sim\.mjs$/.test(process.argv[1] ?? '')) {
+  const out = runSim();
+  if (!out.ran) { console.log(`NOT RUN — ${out.reason}${out.output ? `\n${out.output}` : ''}`); process.exit(out.compiled === false ? 1 : 0); }
+  console.log(`Scripted barge-in reproduction (${out.compiler}). Not acoustic evidence; not the owner's Mac comparison.\n`);
+  const pad = (s, n) => String(s).padEnd(n);
+  console.log(`${pad('scenario', 44)} ${pad('legacy v6.8.3 listener', 26)} LocAI Voice turn engine`);
+  const by = new Map();
+  for (const row of out.rows) by.set(row.scenario, { ...(by.get(row.scenario) ?? {}), [row.listener]: row });
+  const cell = (r) => `${r.correct ? 'correct' : 'WRONG  '} barge ${r.bargeIns} finals ${r.finals}`;
+  for (const [id, r] of by) console.log(`${pad(id, 44)} ${pad(cell(r['legacy-v6.8.3-listener']), 26)} ${cell(r['voice-turn-engine'])}${r['voice-turn-engine'].knownLimit ? '  (known limit)' : ''}`);
+}
