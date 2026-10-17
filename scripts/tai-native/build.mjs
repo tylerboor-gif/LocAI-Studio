@@ -1,0 +1,143 @@
+// ── scripts/tai-native/build.mjs (v6.8.5 M1) — build LocAI Voice.app and LocAI Senses.app ──
+//
+// No Xcode project: swiftc compiles each bundle's sources, this script assembles the .app folder, signs it and
+// writes the `build` section of .locai/native/report.json. Builds are skipped while a bundle's source hash is
+// unchanged (`--force` rebuilds, used by the Mac loop A "permissions survive a rebuild" check).
+//
+// Signing: the free self-signed identity "LocAI Local Code Signing" when the owner created it (macOS then keeps
+// permission grants across rebuilds); otherwise ad-hoc, reported plainly as "permissions may not persist".
+// The report holds versions, compiler output and signing facts only: no tokens, no personal content, and the
+// home folder is shortened to "~".
+import { execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, writeFileSync, rmSync, renameSync, readdirSync } from 'node:fs';
+import { homedir, arch as osArch } from 'node:os';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+export const NATIVE_DIR = dirname(fileURLToPath(import.meta.url));
+export const SIGNING_IDENTITY = 'LocAI Local Code Signing';
+export const MIN_MACOS = '26.0';
+
+const sensesSources = () => ['Shared/BrokerCore.swift', ...readdirSync(join(NATIVE_DIR, 'Senses')).filter(f => f.endsWith('.swift')).sort().map(f => `Senses/${f}`)];
+export const APPS = Object.freeze({
+  voice: { bundle: 'LocAI Voice.app', exe: 'LocAIVoice', id: 'local.locai.voice', plist: 'Voice/Info.plist', sources: () => ['Shared/BrokerCore.swift', 'Voice/VoiceModule.swift', 'Voice/main.swift'] },
+  senses: { bundle: 'LocAI Senses.app', exe: 'LocAISenses', id: 'local.locai.senses', plist: 'Senses/Info.plist', sources: sensesSources },
+});
+
+export const outDirFor = (selfRoot) => join(selfRoot, '.locai', 'native');
+export const bundlePath = (selfRoot, app) => join(outDirFor(selfRoot), APPS[app].bundle);
+const stampPath = (selfRoot, app) => join(outDirFor(selfRoot), `${app}.source-sha256`);
+
+/** Hash of everything that goes into one bundle: its sources, its Info.plist and this build script. */
+export function sourceHash(app, nativeDir = NATIVE_DIR) {
+  const files = [...APPS[app].sources(), APPS[app].plist, 'build.mjs', 'build.sh'];
+  const h = createHash('sha256');
+  for (const f of files) { h.update(f + '\0'); h.update(readFileSync(join(nativeDir, f))); h.update('\0'); }
+  return h.digest('hex');
+}
+
+export function freshness(selfRoot, app) {
+  const exe = join(bundlePath(selfRoot, app), 'Contents', 'MacOS', APPS[app].exe);
+  if (!existsSync(exe)) return 'missing';
+  let stamp = '';
+  try { stamp = readFileSync(stampPath(selfRoot, app), 'utf8').trim(); } catch { return 'unstamped'; }
+  return stamp === sourceHash(app) ? 'fresh' : 'stale';
+}
+
+const home = homedir();
+const scrub = (s) => String(s ?? '').split(home).join('~').slice(-12000);
+
+function defaultRun(cmd, args, opts = {}) {
+  return new Promise((resolve) => {
+    execFile(cmd, args, { timeout: opts.timeout ?? 300000, maxBuffer: 8 * 1024 * 1024, env: { PATH: process.env.PATH, HOME: process.env.HOME }, cwd: opts.cwd }, (err, stdout, stderr) => {
+      resolve({ code: err ? (typeof err.code === 'number' ? err.code : 1) : 0, stdout: String(stdout ?? ''), stderr: String(stderr ?? ''), error: err && typeof err.code !== 'number' ? String(err.message) : null });
+    });
+  });
+}
+
+/** Facts about this Mac and toolchain, each from the real tool (Unknown when a tool is missing). */
+export async function toolchainFacts(run = defaultRun) {
+  const first = (r) => (r.code === 0 ? (r.stdout || r.stderr).trim().split('\n')[0] : null);
+  const [swift, sdk, sdkPath, product, build, identities] = await Promise.all([
+    run('swiftc', ['--version']), run('xcrun', ['--show-sdk-version']), run('xcrun', ['--show-sdk-path']),
+    run('sw_vers', ['-productVersion']), run('sw_vers', ['-buildVersion']), run('security', ['find-identity', '-p', 'codesigning']),
+  ]);
+  const identityPresent = identities.code === 0 && identities.stdout.includes(`"${SIGNING_IDENTITY}"`);
+  return {
+    swiftVersion: first(swift) ?? 'Unknown', sdkVersion: first(sdk) ?? 'Unknown', sdkPath: scrub(first(sdkPath) ?? 'Unknown'),
+    macOS: { version: first(product) ?? 'Unknown', build: first(build) ?? 'Unknown' }, arch: osArch(),
+    signing: identityPresent
+      ? { identity: SIGNING_IDENTITY, mode: 'self-signed', note: 'Permissions should persist across rebuilds (verify in Mac loop A).' }
+      : { identity: 'ad-hoc', mode: 'ad-hoc', note: `"${SIGNING_IDENTITY}" was not found, so the bundles are signed ad-hoc: permissions may not persist across rebuilds and macOS may ask again.` },
+  };
+}
+
+async function buildOne(selfRoot, app, facts, run) {
+  const spec = APPS[app], out = outDirFor(selfRoot), started = Date.now();
+  const stage = join(out, 'build', spec.bundle), macos = join(stage, 'Contents', 'MacOS');
+  rmSync(stage, { recursive: true, force: true });
+  mkdirSync(macos, { recursive: true });
+  const target = `${osArch() === 'x64' ? 'x86_64' : 'arm64'}-apple-macosx${MIN_MACOS}`;
+  const sources = spec.sources().map(f => join(NATIVE_DIR, f));
+  const compile = await run('swiftc', ['-O', '-swift-version', '5', '-target', target, '-module-name', spec.exe, '-o', join(macos, spec.exe), ...sources], { timeout: 600000 });
+  const result = { built: false, sourceHash: sourceHash(app), bundleId: spec.id, target, compilerExit: compile.code, compilerOutput: scrub(compile.stdout + compile.stderr + (compile.error ?? '')), ms: 0 };
+  if (compile.code !== 0) { result.ms = Date.now() - started; result.error = 'Swift compile failed; compilerOutput has the details.'; return result; }
+  writeFileSync(join(stage, 'Contents', 'Info.plist'), readFileSync(join(NATIVE_DIR, spec.plist)));
+  writeFileSync(join(stage, 'Contents', 'PkgInfo'), 'APPL????');
+  const sign = await run('codesign', ['--force', '--sign', facts.signing.mode === 'self-signed' ? SIGNING_IDENTITY : '-', '--identifier', spec.id, stage]);
+  result.signing = { identity: facts.signing.identity, exit: sign.code, output: scrub(sign.stdout + sign.stderr) };
+  if (sign.code !== 0) { result.ms = Date.now() - started; result.error = 'codesign failed; signing.output has the details.'; return result; }
+  const final = bundlePath(selfRoot, app);
+  rmSync(final, { recursive: true, force: true });
+  renameSync(stage, final);
+  const verify = await run('codesign', ['-dv', '--verbose=2', '-r-', final]);
+  result.codesignDetails = scrub(verify.stdout + verify.stderr).split('\n').filter(l => /^(Identifier|Authority|TeamIdentifier|Signature|CDHash|designated)/.test(l) || l.startsWith('# designated')).slice(0, 12);
+  writeFileSync(stampPath(selfRoot, app), result.sourceHash + '\n');
+  result.built = true; result.ms = Date.now() - started; result.bundlePath = scrub(final);
+  return result;
+}
+
+/** Merge one section into .locai/native/report.json without disturbing the others. */
+export function writeReportSection(selfRoot, key, value) {
+  const path = join(outDirFor(selfRoot), 'report.json');
+  mkdirSync(dirname(path), { recursive: true });
+  let report = {};
+  try { report = JSON.parse(readFileSync(path, 'utf8')); } catch { report = {}; }
+  report.schema = 'locai-native-report/1';
+  report.locaiVersion = JSON.parse(readFileSync(join(selfRoot, 'package.json'), 'utf8')).version;
+  report[key] = value;
+  report.updatedAt = new Date().toISOString();
+  writeFileSync(path, JSON.stringify(report, null, 2) + '\n');
+  return path;
+}
+
+/** Build both bundles (or the named ones) when their sources changed. Never throws; the report says what happened. */
+export async function buildNative({ selfRoot, force = false, apps = Object.keys(APPS), run = defaultRun, platform = process.platform } = {}) {
+  const at = new Date().toISOString();
+  if (platform !== 'darwin') {
+    const report = { at, ok: false, reason: 'The native bundles build only on macOS (Command Line Tools). Nothing was built.', apps: {} };
+    writeReportSection(selfRoot, 'build', report);
+    return report;
+  }
+  const facts = await toolchainFacts(run);
+  const report = { at, ok: true, toolchain: facts, apps: {} };
+  for (const app of apps) {
+    const fresh = freshness(selfRoot, app);
+    if (!force && fresh === 'fresh') { report.apps[app] = { built: true, skipped: true, reason: 'sources unchanged', sourceHash: sourceHash(app), bundleId: APPS[app].id }; continue; }
+    report.apps[app] = await buildOne(selfRoot, app, facts, run);
+    if (!report.apps[app].built) report.ok = false;
+  }
+  writeReportSection(selfRoot, 'build', report);
+  return report;
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  const selfRoot = join(NATIVE_DIR, '..', '..');
+  const force = process.argv.includes('--force');
+  const only = process.argv.filter(a => a === 'voice' || a === 'senses');
+  const report = await buildNative({ selfRoot, force, apps: only.length ? only : Object.keys(APPS) });
+  for (const [app, r] of Object.entries(report.apps)) console.log(`${app}: ${r.built ? (r.skipped ? 'up to date' : `built in ${r.ms} ms`) : `FAILED — ${r.error}`}`);
+  if (report.toolchain) console.log(`signing: ${report.toolchain.signing.identity} — ${report.toolchain.signing.note}`);
+  if (!report.ok) { console.error(report.reason ?? 'Build failed. Upload .locai/native/report.json.'); process.exit(1); }
+}

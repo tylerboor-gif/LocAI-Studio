@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleIdentifier</key><string>local.locai.senses</string>
+  <key>CFBundleName</key><string>LocAI Senses</string>
+  <key>CFBundleDisplayName</key><string>LocAI Senses</string>
+  <key>CFBundleExecutable</key><string>LocAISenses</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>6.8.5</string>
+  <key>CFBundleVersion</key><string>6.8.5</string>
+  <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+  <key>LSMinimumSystemVersion</key><string>26.0</string>
+  <key>LSUIElement</key><true/>
+  <key>NSCalendarsFullAccessUsageDescription</key><string>TAI, your LocAI assistant, reads your upcoming calendar events on this Mac so he can remind you and answer questions about your schedule. Nothing is sent anywhere.</string>
+  <key>NSCalendarsWriteOnlyAccessUsageDescription</key><string>TAI adds a calendar event only after you see a preview card and confirm it.</string>
+  <key>NSDesktopFolderUsageDescription</key><string>TAI searches file names and details in Desktop folders you chose in LocAI. He reads a file's contents only if you allow that separately.</string>
+  <key>NSDocumentsFolderUsageDescription</key><string>TAI searches file names and details in Documents folders you chose in LocAI. He reads a file's contents only if you allow that separately.</string>
+  <key>NSDownloadsFolderUsageDescription</key><string>TAI searches file names and details in Downloads folders you chose in LocAI. He reads a file's contents only if you allow that separately.</string>
+  <key>NSCameraUsageDescription</key><string>Used only when you click Camera smoke in LocAI's Test Lab: one still is taken, read for text on this Mac and discarded. TAI cannot use the camera in this version.</string>
+</dict>
+</plist>
