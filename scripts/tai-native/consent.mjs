@@ -26,12 +26,13 @@ export const CONSENT_CAPABILITIES = Object.freeze({
   'calendar-read':   { kind: 'standing', label: 'Read upcoming calendar events', how: 'You turn it on; it turns off at the end of the day' },
   'calendar-create': { kind: 'per-use',  label: 'Create one calendar event you confirmed', how: 'Only after you confirm a preview card' },
   'spotlight':       { kind: 'standing', label: 'Search file names and details in folders you chose', how: 'You choose the folders; contents are never read', needsScopes: true },
+  'ambient-listening': { kind: 'standing', label: 'Ambient listening: TAI hears "Hey TAI" while armed', how: 'You arm it each time; it turns off after 30 minutes (or your choice), when Test Lab is hidden, when LocAI closes and at the end of the day', defaultMinutes: 30 },
 });
 
 const hash = (v) => createHash('sha256').update(typeof v === 'string' ? v : JSON.stringify(v)).digest('hex').slice(0, 16);
 /** The exact fields a calendar-create grant is bound to. */
 export const calendarBinding = (a) => hash({ title: String(a?.title ?? ''), start: String(a?.start ?? ''), end: String(a?.end ?? ''), notes: String(a?.notes ?? '') });
-const endOfToday = (t) => { const d = new Date(t); d.setHours(23, 59, 59, 999); return d.getTime(); };
+export const endOfToday = (t) => { const d = new Date(t); d.setHours(23, 59, 59, 999); return d.getTime(); };
 
 /**
  * Which capability a native call needs. `null` means none (metadata, the Apple model, voice). An unknown operation on
@@ -50,6 +51,7 @@ export function capabilityFor(module, op, args = {}, { smokeDir = null } = {}) {
     }
     case 'language': return 'language';
     case 'calendar': return op === 'requestAccess' ? null : op === 'upcoming' ? 'calendar-read' : op === 'create' ? 'calendar-create' : { refuse: `calendar has no governed operation ${op}.` };
+    case 'voice': return op === 'start' && args?.ambient ? 'ambient-listening' : null;   // M9: only ambient capture is governed here
     case 'spotlight': {
       if (op !== 'search') return { refuse: `spotlight has no governed operation ${op}.` };
       // LocAI's own smoke folder holds no owner content: searching only there needs no consent (the Spotlight smoke).
@@ -70,6 +72,8 @@ export function createConsentLedger({ selfRoot, now = () => Date.now(), write = 
   const standing = new Map();   // capability → { armedAt, expiresAt, scopes? }
   const grants = new Map();     // consentRef → { capability, purpose, binding, expiresAt }
   const recent = [];
+  const listeners = new Set();
+  const changed = (e) => { for (const fn of listeners) { try { fn(e); } catch { /* a listener never breaks the ledger */ } } };
   for (const [id, c] of Object.entries(CONSENT_CAPABILITIES)) if (c.defaultArmed) standing.set(id, { armedAt: now(), expiresAt: null, byDefault: true });
 
   function log(entry) {
@@ -82,7 +86,7 @@ export function createConsentLedger({ selfRoot, now = () => Date.now(), write = 
 
   function expireStanding(cap) {
     const s = standing.get(cap);
-    if (s?.expiresAt != null && now() >= s.expiresAt) { standing.delete(cap); log({ action: 'expire', capability: cap }); return null; }
+    if (s?.expiresAt != null && now() >= s.expiresAt) { standing.delete(cap); log({ action: 'expire', capability: cap }); changed({ action: 'expire', capability: cap, reason: 'timeout' }); return null; }
     return s ?? null;
   }
 
@@ -95,10 +99,13 @@ export function createConsentLedger({ selfRoot, now = () => Date.now(), write = 
         folders = Array.isArray(scopes) ? scopes.filter(s => typeof s === 'string' && s.startsWith('/') && s.length <= 1024).map(s => resolve(s)).slice(0, 20) : [];
         if (!folders.length) return { error: 'Choose at least one folder to search.' };
       }
-      const t = now();
-      const expiresAt = Number.isFinite(minutes) && minutes > 0 ? t + Math.min(minutes, MAX_STANDING_MINUTES) * 60000 : endOfToday(t);
+      const t = now(), def = CONSENT_CAPABILITIES[cap];
+      const wanted = Number.isFinite(minutes) && minutes > 0 ? minutes : def.defaultMinutes;
+      // Never past the end of today: "end of day" disarms every standing consent.
+      const expiresAt = wanted ? Math.min(t + Math.min(wanted, MAX_STANDING_MINUTES) * 60000, endOfToday(t)) : endOfToday(t);
       standing.set(cap, { armedAt: t, expiresAt, ...(folders ? { scopes: folders } : {}) });
       log({ action: 'arm', capability: cap, expiresAt, ...(folders ? { scopes: folders.length, scopesHash: hash(folders) } : {}) });
+      changed({ action: 'arm', capability: cap, expiresAt });
       return { ok: true, expiresAt };
     },
     disarm(cap, reason = 'owner') {
@@ -106,6 +113,7 @@ export function createConsentLedger({ selfRoot, now = () => Date.now(), write = 
       const had = standing.delete(cap);
       for (const [ref, g] of grants) if (g.capability === cap) grants.delete(ref);
       log({ action: 'disarm', capability: cap, reason });
+      changed({ action: 'disarm', capability: cap, reason });
       return { ok: true, wasArmed: had };
     },
     /** One grant for one call, created by an explicit owner action. */
@@ -162,6 +170,11 @@ export function createConsentLedger({ selfRoot, now = () => Date.now(), write = 
     },
     log: () => recent.slice(-50),
     /** LocAI closing: everything armed is disarmed. */
-    disarmAll(reason = 'launcher-closed') { for (const cap of [...standing.keys()]) { standing.delete(cap); log({ action: 'disarm', capability: cap, reason }); } grants.clear(); },
+    disarmAll(reason = 'launcher-closed') { for (const cap of [...standing.keys()]) { standing.delete(cap); log({ action: 'disarm', capability: cap, reason }); changed({ action: 'disarm', capability: cap, reason }); } grants.clear(); },
+    /** When a standing consent ends: expiry is noticed here at its time by whoever scheduled it (see expireDue). */
+    onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
+    /** Expire anything past its time now (the launcher calls this from a timer set at the expiry). */
+    expireDue() { for (const cap of [...standing.keys()]) expireStanding(cap); },
+    expiresAt: (cap) => standing.get(cap)?.expiresAt ?? null,
   };
 }

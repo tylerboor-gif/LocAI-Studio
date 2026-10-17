@@ -29,6 +29,11 @@ import type { CloudProviderId } from "../globalNavigation";
 import { TaiCompanion } from "../components/tai/TaiCompanion";
 import { readDroppedImageText } from "../utils/tai/senses/vision";
 import { createMemoryObserver } from "../utils/tai/memory/observer";
+import { armAmbient, getAmbient } from "../utils/tai/ambient/ambient";
+import { useAmbientLifecycle } from "../utils/tai/ambient/useAmbientLifecycle";
+import { TaiAlwaysOnPanel } from "../components/TaiAlwaysOnPanel";
+import { createQwenResponder } from "../utils/tai/qwenResponder";
+import { nativeEnsure } from "../utils/tai/nativeClient";
 import { TaiNativeRail } from "../components/TaiNativeRail";
 import type { TaiTransportOption } from "../components/tai/TaiConversation";
 import { createTaiController, TRANSPORT_ORDER, TRANSPORT_LABEL } from "../utils/tai/host";
@@ -38,6 +43,8 @@ import { createTypedRouter } from "../utils/tai/router/router";
 import { loadVoicePrefs, saveVoicePrefs, loadTaiTransportPreference, saveTaiTransportPreference, type VoicePrefs } from "../utils/tai/voicePrefs";
 import type { TaiReadiness, TaiSessionMode } from "../utils/tai/sessionProtocol";
 
+/** v6.8.5 M9 — local voice options that can listen ambiently (LocAI Voice). */
+const AMBIENT_MODES: ReadonlySet<TaiSessionMode> = new Set(["qwen-apple", "apple-intelligence", "qwen-local"]);
 /** v6.8.5 M6 — text in a dropped image, read by LocAI Senses on this Mac (one consent per image; nothing kept). */
 const readImageText = async (dataUri: string, signal: AbortSignal) => { const r = await readDroppedImageText(dataUri, { signal }); return { text: r.text, lines: r.lines.length }; };
 
@@ -158,6 +165,24 @@ export function TestLab({
     try { await controller.start(mode, { voiceId: voiceIds[mode] ?? null, consent, behavior }); }
     catch (e) { setError(String(e instanceof Error ? e.message : e)); }
     finally { setSessionBusy(false); }
+  };
+  /* v6.8.5 M9 — ambient listening (armed by the owner each time) and Always on (warm brain, background layer). */
+  const liveState = useCallback(() => controller.getSnapshot().state, [controller]);
+  const stopSession = useCallback((reason: string) => controller.stop(reason), [controller]);
+  const { ambient, endAmbient } = useAmbientLifecycle({ active, sessionState: session.state, liveState, stopSession });
+  const [ambientError, setAmbientError] = useState("");
+  const live = !["idle", "stopped", "error"].includes(session.state);
+  const canArm = AMBIENT_MODES.has(preferredMode) && !live && !sessionBusy;
+  const armAmbientListening = async (o: { wakePhrases: string[]; minutes: number }) => {
+    setAmbientError("");
+    if (!AMBIENT_MODES.has(preferredMode)) { setAmbientError("Choose a local voice option first."); return; }
+    try { await armAmbient(o); await startSession(preferredMode); if (["idle", "stopped", "error"].includes(controller.getSnapshot().state)) throw new Error(controller.getSnapshot().error?.reason ?? "The session did not start."); }
+    catch (e) { await endAmbient("session-ended"); setAmbientError(String(e instanceof Error ? e.message : e)); }
+  };
+  const warmBrain = () => {
+    // Always on: keep the selected local brain loaded (Qwen) and LocAI Senses running (Apple). Explicit, owner-started.
+    if (preferredMode === "qwen-apple" || preferredMode === "qwen-local") void createQwenResponder({ stopOnClose: false }).prepare?.(new AbortController().signal).catch(() => undefined);
+    if (preferredMode === "qwen-apple" || preferredMode === "apple-intelligence") void nativeEnsure("senses").catch(() => undefined);
   };
   const chooseVoice = (mode: TaiSessionMode, id: string) => { const next = { ...voiceIds, [mode]: id || undefined }; setVoiceIds(next); saveVoicePrefs(next); };
 
@@ -336,13 +361,14 @@ export function TestLab({
       ) : null}
       {/* One TaiCompanion instance at one stable tree position, mounted for as long as Test Lab is, so its single
           canvas survives experiment switches and can live docked. It now hosts the conversation surface. */}
-      {usageRailEl&&active&&taiMounted&&createPortal(<><p className="tai-fine" data-tai-usage-provenance>Retained session facts · {session.mode}{session.billing ? ` · ${session.billing.profileId} · ${session.billing.tier}` : ''}. Separate from the next selected transport.</p><TaiSessionUsage session={session}/><TaiNativeRail onRate={telemetry.rate}/></>,usageRailEl)}
+      {usageRailEl&&active&&taiMounted&&createPortal(<><p className="tai-fine" data-tai-usage-provenance>Retained session facts · {session.mode}{session.billing ? ` · ${session.billing.profileId} · ${session.billing.tier}` : ''}. Separate from the next selected transport.</p><TaiSessionUsage session={session}/><TaiAlwaysOnPanel ambient={ambient} modeLabel={TRANSPORT_LABEL[preferredMode] ?? preferredMode} canArm={canArm} error={ambientError} onArm={o => void armAmbientListening(o)} onDisarm={() => void endAmbient("owner")} onWarm={warmBrain}/><TaiNativeRail onRate={telemetry.rate}/></>,usageRailEl)}
       {taiMounted && (
         <TaiCompanion
           active={active}
           renderSettings={settingsRailEl && active ? node=>createPortal(node,settingsRailEl) : undefined}
           imageDraft={onTaiImageDraft ? { context: radialContext, onOpenDraft: onTaiImageDraft, onReadText: readImageText, onAskTai: text => { void controller.say(`Here is text read from an image I gave you:\n\n${text.slice(0, 4000)}`); } } : undefined}
           selected={selected === "tai-companion"}
+          ambient={{ armed: ambient.armed, wakePhrase: ambient.wakePhrases[0] ?? "Hey TAI" }}
           lifecycle={selected === "tai-companion" ? <>{lifecycleBlock}{legacyPanel}</> : undefined}
           context={stageMode ? (
             <div className="taui-context" data-taui-context>
@@ -358,7 +384,7 @@ export function TestLab({
             historyPanel:<TaiTranscriptHistory session={session} saveStatus={transcriptStatus} flush={recorder.flush}/>,
             behaviorEditor: <TaiBehaviorEditor saved={behavior} appliedHash={session.behaviorHash} live={!["idle","stopped","error"].includes(session.state)} onSave={text=>setBehavior(saveTaiBehavior(text))}/>,
             onVoice: chooseVoice, onLoadVoices: loadVoices, onProbe: (mode) => void probe(mode),
-            onStart: (mode, consent) => void startSession(mode, consent),
+            onStart: (mode, consent) => void (getAmbient().armed ? endAmbient("owner").then(() => startSession(mode, consent)) : startSession(mode, consent)),   // a live session ends ambient first
             onStop: () => void controller.stop("stopped by owner"),
             onInterrupt: () => void controller.interrupt("stop-control"),
             composer: <LabComposer m={composer} quick conversationHint={session.mode === "text" ? "Notes mode records text without a model. Select and start Local Qwen text/Apple voice, Grok or Gemini Live for replies." : "Enter sends this to TAI in the current session."} />,

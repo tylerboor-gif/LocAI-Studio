@@ -172,6 +172,9 @@ final class Listener: @unchecked Sendable {
     var captureDeadline: DispatchWorkItem?
     var diagnosticsEnabled = false
     var diagnosticCount = 0
+    /// v6.8.5 M9: when set, this capture is ambient listening (AmbientEngine), not a live session (VoiceTurnEngine).
+    var ambient: AmbientEngine?
+    var soundGate: SoundGate?
     lazy var turns: VoiceTurnEngine = {
         let t = VoiceTurnEngine(now: nowMs, schedule: { ms, body in MainQueueTimer(ms, body) }, emit: { type, fields in emit(type, fields) })
         t.trace = { [weak self] reason, playback, recognized, count, echo, age, emitted in
@@ -196,7 +199,7 @@ final class Listener: @unchecked Sendable {
         }
     }
 
-    func start(localeId: String, maxSeconds: Int) async {
+    func start(localeId: String, maxSeconds: Int, ambientWake: [[String]]? = nil) async {
         guard !running else { emit("error", ["code": "already-capturing", "message": "Microphone already captured by this helper"]); return }
         guard SpeechTranscriber.isAvailable else { emit("error", ["code": "transcriber-unavailable", "message": "SpeechTranscriber is not available on this Mac"]); return }
         switch AVCaptureDevice.authorizationStatus(for: .audio) {
@@ -230,7 +233,10 @@ final class Listener: @unchecked Sendable {
                 for try await r in t.results {
                     let text = String(r.text.characters)
                     let (start, end) = audioRangeSeconds(r)
-                    DispatchQueue.main.async { self?.turns.result(text: text, isFinal: r.isFinal, audioStart: start, audioEnd: end) }
+                    DispatchQueue.main.async {
+                        if let a = self?.ambient { a.result(text: text, isFinal: r.isFinal) }   // ambient: only addressed words leave
+                        else { self?.turns.result(text: text, isFinal: r.isFinal, audioStart: start, audioEnd: end) }
+                    }
                 }
             } catch { emit("error", ["code": "results", "message": "\(error)"]) }
         }
@@ -238,6 +244,15 @@ final class Listener: @unchecked Sendable {
         let inFormat = node.outputFormat(forBus: 0)
         converter = AVAudioConverter(from: inFormat, to: target)
         turns.newTurn(); turns.resetCounters()
+        if let phrases = ambientWake {
+            var tuning = AmbientEngine.Tuning()
+            if !phrases.isEmpty { tuning.wakePhrases = phrases }
+            let a = AmbientEngine(tuning: tuning, now: nowMs, schedule: { ms, body in MainQueueTimer(ms, body) }, emit: { type, fields in emit(type, fields) })
+            a.speaking = { [weak self] in self?.speaker?.speaking ?? false }
+            ambient = a
+            soundGate = try? SoundGate(format: inFormat) { [weak a] music, speech in a?.sound(music: music, speech: speech) }
+            emit("ambientArmed", ["wakePhrases": tuning.wakePhrases.map { $0.joined(separator: " ") }, "soundGate": soundGate != nil])
+        }
         node.installTap(onBus: 0, bufferSize: 4096, format: inFormat) { [weak self] buffer, _ in self?.onBuffer(buffer, target: target) }
         NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
             emit("deviceChanged", [:])
@@ -260,7 +275,8 @@ final class Listener: @unchecked Sendable {
             var sum: Float = 0
             for i in 0..<Int(buffer.frameLength) { sum += ch[i] * ch[i] }
             let rms = (sum / Float(max(1, buffer.frameLength))).squareRoot()
-            DispatchQueue.main.async { [weak self] in self?.turns.energy(rms) }
+            DispatchQueue.main.async { [weak self] in if self?.ambient == nil { self?.turns.energy(rms) } }
+            soundGate?.analyze(buffer)
         }
         guard let converter else { return }
         let ratio = target.sampleRate / buffer.format.sampleRate
@@ -278,6 +294,7 @@ final class Listener: @unchecked Sendable {
         running = false
         diagnosticsEnabled = false
         captureDeadline?.cancel(); turns.reset()
+        ambient?.reset(); soundGate?.stop(); soundGate = nil
         engine.inputNode.removeTap(onBus: 0)
         engine.stop()
         NotificationCenter.default.removeObserver(self)
@@ -285,8 +302,10 @@ final class Listener: @unchecked Sendable {
         if let a = analyzer { try? await a.finalizeAndFinishThroughEndOfInput() }
         resultsTask?.cancel(); resultsTask = nil
         analyzer = nil; transcriber = nil; converter = nil
-        DispatchQueue.main.async { [weak self] in self?.turns.closeTurn() }
-        emit("micStopped", ["reason": reason])
+        let wasAmbient = ambient != nil
+        DispatchQueue.main.async { [weak self] in if !wasAmbient { self?.turns.closeTurn() } }   // an ambient turn in progress is dropped, not sent
+        ambient = nil
+        emit("micStopped", ["reason": reason, "ambient": wasAmbient])
     }
 }
 
@@ -317,7 +336,7 @@ final class VoiceModule: BrokerModule, @unchecked Sendable {
 
     func manifest() -> [String: Any] {
         ["id": id, "version": version, "protocol": PROTOCOL,
-         "operations": ["hello", "voices", "start", "stop", "speak", "replyEnd", "interrupt", "bargeIn", "bargeInStats", "interruptionDiagnostics"],
+         "operations": ["hello", "voices", "start", "stop", "speak", "replyEnd", "interrupt", "bargeIn", "bargeInStats", "ambientStats", "interruptionDiagnostics"],
          "readiness": SpeechTranscriber.isAvailable ? "ready" : "unavailable",
          "readinessReason": SpeechTranscriber.isAvailable ? "" : "SpeechTranscriber is not available on this Mac",
          "permission": ["microphone": microphoneState()], "osGating": ["minimum": "26.0"]]
@@ -337,8 +356,12 @@ final class VoiceModule: BrokerModule, @unchecked Sendable {
         case "start":
             let locale = (cmd["locale"] as? String).flatMap { $0.count <= 20 ? $0 : nil } ?? "en-US"
             let maxSeconds = cmd["maxSeconds"] as? Int ?? 300
+            // v6.8.5 M9: {ambient: {wakePhrases: ["hey tai", "tai"]}} — the launcher allows it only while the owner armed it.
+            let wake: [[String]]? = (cmd["ambient"] as? [String: Any]).map { a in
+                ((a["wakePhrases"] as? [String]) ?? []).prefix(5).map { words(String($0.prefix(40))) }.filter { !$0.isEmpty }
+            }
             let l = listener
-            Task { @MainActor in await l.start(localeId: locale, maxSeconds: maxSeconds) }
+            Task { @MainActor in await l.start(localeId: locale, maxSeconds: maxSeconds, ambientWake: wake) }
         case "stop":
             let l = listener
             Task { @MainActor in await l.stop(reason: "stop") }
@@ -352,6 +375,9 @@ final class VoiceModule: BrokerModule, @unchecked Sendable {
                           replyId: reply, final: (cmd["final"] as? Bool) == true)
         case "replyEnd":
             if let reply = cmd["replyId"] as? String, reply.count <= 80 { listener.turns.replyEnded(replyId: reply) }
+        case "ambientStats":
+            let stats: [String: Any] = listener.ambient?.stats() ?? ["counters": [String: Int](), "armed": false]
+            call.finish(stats); return
         case "bargeInStats":
             let stats = listener.turns.stats()
             emit("bargeInStats", stats)

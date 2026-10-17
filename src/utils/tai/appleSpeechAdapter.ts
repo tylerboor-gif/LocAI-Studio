@@ -8,6 +8,7 @@
  * by default) — never from Laya and never from a paid service unless the owner explicitly selects one.
  * A failure here never falls back to Grok.
  */
+import { ambientCapture, noteAmbientEnded } from './ambient/ambient';
 import type { TaiAudioFormat, TaiSessionMode } from './sessionProtocol';
 import type { TaiAdapterConnectContext, TaiVoice, TaiVoiceAdapter } from './voiceAdapter';
 import { createFixtureResponder, type TaiResponder } from './responder';
@@ -206,7 +207,8 @@ export function createAppleSpeechAdapter(opts: { bridge?: SpeechBridge; responde
       case 'deviceChanged': break; // followed by micStopped(device-lost)
       case 'error': reply?.abort.abort(); emit({ type: 'error', at, reason: `Speech helper: ${String(e.message ?? e.code)}`, retryable: e.code !== 'transcriber-unavailable' && e.code !== 'locale-not-installed' }); break;
       case 'helperExited': emit({ type: 'error', at, reason: 'The speech helper exited', retryable: true, hint: 'Typed conversation still works.' }); break;
-      default: break; // echoSuppressed, interruptAck, voices: informational
+      case 'ambientDisarmed': noteAmbientEnded(e.reason === 'end-of-day' ? 'end-of-day' : e.reason === 'timeout' ? 'timeout' : e.reason === 'launcher-closed' ? 'launcher-closed' : 'disarmed'); break;
+      default: break; // echoSuppressed, interruptAck, voices, ambientWake, ambientArmed: informational
     }
   }
 
@@ -277,7 +279,11 @@ export function createAppleSpeechAdapter(opts: { bridge?: SpeechBridge; responde
       const fmt: TaiAudioFormat = { channels: 1, sampleRateHz: 16000, encoding: 'system' };
       emit({ type: 'session.connected', at: now(), inputFormat: fmt, outputFormat: { channels: 1, sampleRateHz: 0, encoding: 'system' }, model: responder.model });
     },
-    async startCapture() { if (ctx?.signal.aborted) return; await command({ cmd: 'start', locale: opts.locale ?? 'en-US', maxSeconds: opts.maxCaptureSeconds ?? 300 }); },
+    async startCapture() {
+      if (ctx?.signal.aborted) return;
+      const ambient = ambientCapture();   // v6.8.5 M9: armed by the owner → LocAI Voice passes on only addressed words
+      await command({ cmd: 'start', locale: opts.locale ?? 'en-US', maxSeconds: ambient?.maxSeconds ?? opts.maxCaptureSeconds ?? 300, ...(ambient ? { ambient: { wakePhrases: ambient.wakePhrases } } : {}) });
+    },
     async stopCapture() { await command({ cmd: 'stop' }); },
     async sendText(turnId, text) { await speakReply(text, turnId); },
     interrupt: interruptReply,

@@ -8,7 +8,7 @@ import { useEffect, useRef, useState, type RefObject } from 'react';
 import { ENERGY_MAX, type TaiRuntimeVisual } from '../taiModel';
 import type { TaiScene } from '../taiScene';
 import type { TaiSessionV1 } from '../../../utils/tai/sessionProtocol';
-import { horizon, type HorizonMode, type HorizonSettings } from './horizonBus';
+import { horizon, type HorizonMode, type HorizonSettings, type HorizonState } from './horizonBus';
 import { mountHorizonCanvas, type HorizonCanvas } from './horizonCanvas';
 import { DockRing } from './dockRing';
 
@@ -21,9 +21,14 @@ export const horizonCanvasRef: { current: HorizonCanvas | null } = { current: nu
 export interface UseTaiHorizonOptions {
   active: boolean; selected: boolean; running: boolean; visualReady: boolean; host: HTMLElement; mode: HorizonMode;
   runtime: TaiRuntimeVisual; reduced: boolean; settings: HorizonSettings;
+  /** v6.8.5 M9 — ambient listening is armed: listening and rest show the ambient expression. */
+  ambient?: boolean;
   sceneRef: RefObject<TaiScene | null>; frameRef: RefObject<HTMLDivElement | null>; dockRef: RefObject<HTMLDivElement | null>;
   session?: TaiSessionV1;
 }
+
+/** The state the horizon shows: ambient replaces listening and rest while ambient listening is armed. */
+export const horizonStateFor = (state: TaiRuntimeVisual['state'], ambient = false): HorizonState => (ambient && (state === 'listening' || state === 'rest' || state === 'transcribing') ? 'ambient' : state as HorizonState);
 
 export function useTaiHorizon(o: UseTaiHorizonOptions): string | null {
   const [fault, setFault] = useState<string | null>(null);
@@ -32,7 +37,7 @@ export function useTaiHorizon(o: UseTaiHorizonOptions): string | null {
 
   useEffect(() => {
     if (!present) return;
-    horizon.publish({ mode: o.mode, state: o.runtime.state, micOn: o.runtime.micOn, reduced: o.reduced, settings: o.settings });
+    horizon.publish({ mode: o.mode, state: horizonStateFor(o.runtime.state, o.ambient), micOn: o.runtime.micOn, reduced: o.reduced, settings: o.settings });
     const detach = horizon.attach({
       anchor: () => {
         if (!o.host.isConnected) return null;
@@ -67,8 +72,8 @@ export function useTaiHorizon(o: UseTaiHorizonOptions): string | null {
   }, []);
 
   useEffect(() => {
-    horizon.publish({ mode: o.active ? o.mode : 'closed', state: o.runtime.state, micOn: o.runtime.micOn, reduced: o.reduced, settings: o.settings });
-  }, [present, o.selected, o.active, o.mode, o.runtime.state, o.runtime.micOn, o.reduced, o.settings]);
+    horizon.publish({ mode: o.active ? o.mode : 'closed', state: horizonStateFor(o.runtime.state, o.ambient), micOn: o.runtime.micOn, reduced: o.reduced, settings: o.settings });
+  }, [present, o.selected, o.active, o.mode, o.runtime.state, o.runtime.micOn, o.reduced, o.settings, o.ambient]);
 
   useEffect(() => {
     if (!o.running) return;

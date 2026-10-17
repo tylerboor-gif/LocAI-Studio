@@ -64,6 +64,18 @@ const system = {
 // ── module: voice (Voice.app) — same verbs and event vocabulary as the v6.8.3 speech fixture ────────
 const voiceEvent = (type, f = {}) => send({ t: 'event', module: 'voice', event: { type, at: now(), fixture: true, ...f } });
 let capturing = false, speaking = null, turn = 0, bargedReply = null;
+/* v6.8.5 M9 — twin of AmbientEngine (Ambient.swift): only addressed words leave; everything else is a count. */
+let ambient = null;
+const TAI_SPELLINGS = new Set(['tai', 'tie', 'thai', 'tye', 'tay']);
+const ambientWords = (t) => String(t).toLowerCase().split(/[^a-z0-9']+/).filter(Boolean).map(w => (TAI_SPELLINGS.has(w) ? 'tai' : w));
+function ambientWake(text, phrases) {
+  const w = ambientWords(text);
+  for (const p of [...phrases].sort((a, b) => b.length - a.length)) {
+    if (w.length < p.length || p.some((x, i) => w[i] !== x)) continue;
+    if (p.length > 1 || w.length === 1 || /^\s*[a-z]+\s*[,.!?:;]/i.test(text)) return p.length;
+  }
+  return 0;
+}
 /* v6.8.5 Gate B — twin of VoiceTurnEngine's reply-scoped barge-in and its scalar counters. */
 const bargeCounters = {};
 const bump = (k) => { bargeCounters[k] = (bargeCounters[k] ?? 0) + 1; };
@@ -82,14 +94,18 @@ function step() {
   else s.timer = setTimeout(step, wordMs);
 }
 const voice = {
-  manifest: () => ({ id: 'voice', version: '1', protocol: 'locai-tai-speech/1', operations: ['hello', 'voices', 'start', 'stop', 'speak', 'replyEnd', 'interrupt', 'bargeIn', 'bargeInStats', 'interruptionDiagnostics', 'simulate'], readiness: 'ready', readinessReason: '', permission: { microphone: 'granted' }, osGating: { minimum: '26.0' }, fixture: true }),
+  manifest: () => ({ id: 'voice', version: '1', protocol: 'locai-tai-speech/1', operations: ['hello', 'voices', 'start', 'stop', 'speak', 'replyEnd', 'interrupt', 'bargeIn', 'bargeInStats', 'ambientStats', 'interruptionDiagnostics', 'simulate'], readiness: 'ready', readinessReason: '', permission: { microphone: 'granted' }, osGating: { minimum: '26.0' }, fixture: true }),
   invoke(call) {
     const c = call.args;
     switch (call.op) {
       case 'hello': voiceEvent('ready', { protocol: 'locai-tai-speech/1', transcriberAvailable: true, installedLocales: ['en-US'], os: 'fixture', microphone: 'granted', identity: 'local.locai.voice' }); break;
       case 'voices': voiceEvent('voices', { voices: [{ id: 'fixture.voice.ava', label: 'Ava (fixture)', locale: 'en-US', quality: 'enhanced' }] }); break;
-      case 'start': capturing = true; voiceEvent('permission', { microphone: 'granted' }); voiceEvent('micStarted', { sampleRate: 44100, channels: 1, analyzerSampleRate: 16000, locale: c.locale || 'en-US' }); break;
-      case 'stop': if (capturing) { capturing = false; voiceEvent('micStopped', { reason: 'stop' }); } break;
+      case 'start':
+        capturing = true; voiceEvent('permission', { microphone: 'granted' }); voiceEvent('micStarted', { sampleRate: 44100, channels: 1, analyzerSampleRate: 16000, locale: c.locale || 'en-US' });
+        if (c.ambient) { const phrases = (c.ambient.wakePhrases ?? []).map(ambientWords).filter(p => p.length); ambient = { phrases: phrases.length ? phrases : [['hey', 'tai'], ['tai']], until: null, counters: {} }; voiceEvent('ambientArmed', { wakePhrases: ambient.phrases.map(p => p.join(' ')), soundGate: true }); }
+        break;
+      case 'stop': if (capturing) { capturing = false; const was = !!ambient; ambient = null; voiceEvent('micStopped', { reason: 'stop', ambient: was }); } break;
+      case 'ambientStats': return call.finish(ambient ? { counters: { ...ambient.counters }, basis: 'scalar counts from LocAI Voice ambient listening; no words or audio', fixture: true } : { counters: {}, armed: false, fixture: true });
       case 'speak':
         if (typeof c.utteranceId !== 'string' || typeof c.text !== 'string' || !c.text) return call.fail('bad-speak', 'speak needs utteranceId and 1–4000 characters', 'invalid');
         stopSpeaking('superseded');
@@ -104,6 +120,19 @@ const voice = {
       case 'bargeIn': break;
       case 'simulate': {
         if (!capturing) { voiceEvent('error', { code: 'not-capturing', message: 'start capture first' }); break; }
+        if (ambient) {   // one complete utterance through the ambient rules
+          const a = ambient, bump = (k) => { a.counters[k] = (a.counters[k] ?? 0) + 1; }, t = now(), text = String(c.text ?? '');
+          const n = ambientWake(text, a.phrases), windowed = !n && a.until != null && t <= a.until;
+          if (speaking) { bump('ignoredWhileSpeaking'); break; }
+          if (n) { bump('wakes'); voiceEvent('ambientWake', { turnId: `ambient-u${turn + 1}` }); }
+          if (c.music === true) { bump('musicGated'); if (n || windowed) voiceEvent('ambientDiscarded', { reason: 'music' }); break; }
+          if (!n && !windowed) { bump('unaddressedDiscarded'); break; }
+          a.until = null;
+          const rest = text.split(/\s+/).filter(Boolean).slice(n).join(' ');
+          if (!rest) { a.until = t + 8000; bump('bareWakes'); break; }
+          const id = `ambient-u${++turn}`; bump('addressedTurns');
+          voiceEvent('partial', { turnId: id, text: rest, cumulative: true, ambient: true }); voiceEvent('final', { turnId: id, text: rest, ambient: true }); break;
+        }
         const id = `apple-u${++turn}`, words = String(c.text ?? '').split(/\s+/).filter(Boolean);
         voiceEvent('speechStarted', { turnId: id });
         if (speaking && words.length >= 2) { const u = speaking.id, reply = speaking.reply; bargedReply = reply; bump('bargeIn'); voiceEvent('bargeIn', { cause: 'speech', detectedAt: now(), utteranceId: u, replyId: reply, betweenSentences: false }); stopSpeaking('speech'); }

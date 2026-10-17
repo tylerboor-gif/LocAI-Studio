@@ -1,0 +1,64 @@
+// LocAI v6.8.5 M9 — scripted scenarios for LocAI Voice's AmbientEngine (scripts/tai-native/Voice/Ambient.swift).
+// Assembled by scripts/tai-native/ambient-sim.mjs with words() extracted from Voice/VoiceModule.swift and Ambient.swift
+// itself, unchanged. Scripted recognizer results and sound-classifier windows on a virtual clock: not acoustic evidence.
+
+protocol VoiceTimer: AnyObject { func cancel() }
+var clock: Double = 0
+final class Work: VoiceTimer { let body: () -> Void; var cancelled = false; init(_ b: @escaping () -> Void) { body = b }; func cancel() { cancelled = true } }
+var queue: [(at: Double, seq: Int, work: Work)] = []
+var seq = 0
+func run(until end: Double) {
+    while let next = queue.enumerated().filter({ $0.element.at <= end }).min(by: { ($0.element.at, $0.element.seq) < ($1.element.at, $1.element.seq) }) {
+        queue.remove(at: next.offset); clock = max(clock, next.element.at)
+        if !next.element.work.cancelled { next.element.work.body() }
+    }
+    clock = end
+}
+
+enum Step { case partial(String), final(String), music(Double, Double), wait(Double), speaking(Bool) }
+struct Expect { var finals: [String] = []; var wakes = 0; var discardedMusic = 0; var counters: [String: Int] = [:] }
+
+func scenario(_ id: String, _ steps: [Step], _ expect: Expect) {
+    clock = 0; queue = []; seq = 0
+    var events: [(String, [String: Any])] = []
+    var speaking = false
+    let a = AmbientEngine(now: { clock }, schedule: { ms, body in seq += 1; let w = Work(body); queue.append((clock + Double(ms), seq, w)); return w }, emit: { t, f in events.append((t, f)) })
+    a.speaking = { speaking }
+    for s in steps {
+        switch s {
+        case .partial(let t): a.result(text: t, isFinal: false); run(until: clock + 200)
+        case .final(let t): a.result(text: t, isFinal: true); run(until: clock + 100)
+        case .music(let m, let sp): a.sound(music: m, speech: sp)
+        case .wait(let ms): run(until: clock + ms)
+        case .speaking(let on): speaking = on
+        }
+    }
+    run(until: clock + 5000)
+    let finals = events.filter { $0.0 == "final" }.map { $0.1["text"] as? String ?? "" }
+    let wakes = events.filter { $0.0 == "ambientWake" }.count
+    let discarded = events.filter { $0.0 == "ambientDiscarded" }.count
+    // Nothing that was not addressed may appear in any emitted field.
+    let emittedText = events.flatMap { $0.1.values.compactMap { $0 as? String } }.joined(separator: " ")
+    let addressedWords = Set(expect.finals.flatMap { words($0) })
+    let leaked = steps.compactMap { s -> String? in if case .final(let t) = s { return t }; if case .partial(let t) = s { return t }; return nil }
+        .flatMap { words($0) }.filter { !addressedWords.contains($0) && !AmbientEngine.taiSpellings.contains($0) && $0 != "hey" && words(emittedText).contains($0) }
+    var ok = finals == expect.finals && wakes == expect.wakes && discarded == expect.discardedMusic && leaked.isEmpty
+    for (k, v) in expect.counters where (a.counters[k] ?? 0) != v { ok = false }
+    let row: [String: Any] = ["scenario": id, "correct": ok, "finals": finals, "wakes": wakes, "musicDiscarded": discarded, "counters": a.counters, "leaked": leaked]
+    let data = try! JSONSerialization.data(withJSONObject: row, options: [.sortedKeys])
+    print(String(data: data, encoding: .utf8)!)
+}
+
+scenario("A1-unaddressed-dropped", [.partial("I need to"), .partial("I need to finish this mix"), .final("I need to finish this mix.")], Expect(counters: ["unaddressedDiscarded": 1]))
+scenario("A2-thai-food-does-not-wake", [.partial("Thai food"), .final("Thai food is great tonight.")], Expect(counters: ["unaddressedDiscarded": 1, "wakes": 0]))
+scenario("A3-tai-chi-does-not-wake", [.final("Tai chi tomorrow morning.")], Expect(counters: ["unaddressedDiscarded": 1]))
+scenario("A4-ty-is-the-owner-not-tai", [.final("Ty, can you pass the cable?")], Expect(counters: ["unaddressedDiscarded": 1]))
+scenario("A5-hey-tai-question", [.partial("Hey"), .partial("Hey Tai"), .partial("Hey Tai what time"), .final("Hey Tai, what time is it?")], Expect(finals: ["what time is it?"], wakes: 1, counters: ["addressedTurns": 1]))
+scenario("A6-tie-comma-spelling-wakes", [.final("Tie, are you there?")], Expect(finals: ["are you there?"], wakes: 1))
+scenario("A7-bare-wake-addresses-next", [.final("Tai."), .wait(1500), .final("Remind me about the mix.")], Expect(finals: ["Remind me about the mix."], wakes: 1, counters: ["bareWakes": 1, "addressedTurns": 1]))
+scenario("A8-bare-wake-window-expires", [.final("Tai."), .wait(9000), .final("Remind me about the mix.")], Expect(wakes: 1, counters: ["bareWakes": 1, "unaddressedDiscarded": 1]))
+scenario("A9-music-gates-wake", [.music(0.9, 0.1), .final("Hey Tai, turn it up.")], Expect(wakes: 1, discardedMusic: 1, counters: ["musicGated": 1]))
+scenario("A10-music-long-before-does-not-gate", [.music(0.9, 0.1), .wait(4000), .final("Hey Tai, turn it up.")], Expect(finals: ["turn it up."], wakes: 1))
+scenario("A11-speech-over-music-not-music", [.music(0.7, 0.6), .final("Hey Tai, what key is this?")], Expect(finals: ["what key is this?"], wakes: 1))
+scenario("A12-ignored-while-speaking", [.speaking(true), .partial("Hey Tai is"), .final("Hey Tai is what you call me."), .speaking(false)], Expect(counters: ["ignoredWhileSpeaking": 1, "wakes": 0]))
+scenario("A13-unaddressed-then-addressed", [.final("my bank pin is four four seven one."), .wait(1500), .final("Hey Tai, add milk to the list.")], Expect(finals: ["add milk to the list."], wakes: 1, counters: ["unaddressedDiscarded": 1, "addressedTurns": 1]))

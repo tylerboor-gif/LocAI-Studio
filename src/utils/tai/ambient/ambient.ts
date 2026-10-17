@@ -1,0 +1,44 @@
+// ── ambient/ambient.ts (v6.8.5 M9) — ambient listening, armed by the owner each time ──
+// Arming records LocAI's "ambient-listening" consent (default 30 minutes, never past the end of the day) and tells
+// the speech adapter to start its capture in ambient mode: LocAI Voice then passes on only words addressed to TAI
+// ("Hey TAI…"); everything else is dropped inside LocAI Voice as it ends, never sent, stored or recorded.
+// Disarming is automatic too: Test Lab hidden, LocAI closing, the timeout, the end of the day (the launcher stops the
+// capture when the consent ends), or the owner's Disarm.
+import { nativeConsentArm, nativeConsentDisarm } from '../nativeClient';
+
+export const DEFAULT_WAKE_PHRASES: readonly string[] = Object.freeze(['Hey TAI', 'TAI']);
+export const DEFAULT_AMBIENT_MINUTES = 30;
+export type AmbientEndReason = 'owner' | 'test-lab-hidden' | 'timeout' | 'end-of-day' | 'launcher-closed' | 'session-ended' | 'disarmed';
+export interface AmbientState { armed: boolean; wakePhrases: string[]; until: number | null; endedBy: AmbientEndReason | null }
+
+let state: AmbientState = { armed: false, wakePhrases: [...DEFAULT_WAKE_PHRASES], until: null, endedBy: null };
+const listeners = new Set<() => void>();
+const publish = (next: AmbientState) => { state = next; listeners.forEach(fn => fn()); };
+export const getAmbient = () => state;
+export const subscribeAmbient = (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn); }; };
+
+/** What the speech adapter's next capture should ask LocAI Voice for, if ambient is armed. */
+export function ambientCapture(now = Date.now()): { wakePhrases: string[]; maxSeconds: number } | null {
+  if (!state.armed || state.until == null || state.until <= now) return null;
+  return { wakePhrases: state.wakePhrases, maxSeconds: Math.max(10, Math.min(1800, Math.ceil((state.until - now) / 1000))) };
+}
+
+export async function armAmbient(opts: { wakePhrases?: string[]; minutes?: number } = {}): Promise<AmbientState> {
+  const wakePhrases = (opts.wakePhrases ?? [...DEFAULT_WAKE_PHRASES]).map(w => w.trim()).filter(w => w && w.length <= 40).slice(0, 5);
+  const r = await nativeConsentArm('ambient-listening', { minutes: opts.minutes ?? DEFAULT_AMBIENT_MINUTES });
+  publish({ armed: true, wakePhrases: wakePhrases.length ? wakePhrases : [...DEFAULT_WAKE_PHRASES], until: r.expiresAt, endedBy: null });
+  return state;
+}
+
+/** Ends ambient listening locally and in LocAI's consent ledger (which stops LocAI Voice's capture). Idempotent. */
+export async function disarmAmbient(reason: AmbientEndReason): Promise<void> {
+  const was = state.armed;
+  publish({ ...state, armed: false, until: null, endedBy: was ? reason : state.endedBy });
+  if (was) await nativeConsentDisarm('ambient-listening').catch(() => undefined);
+}
+
+/** The launcher ended it (timeout, end of day): record why, without asking it again. */
+export function noteAmbientEnded(reason: AmbientEndReason): void {
+  if (state.armed) publish({ ...state, armed: false, until: null, endedBy: reason });
+}
+export function resetAmbientForTests(): void { publish({ armed: false, wakePhrases: [...DEFAULT_WAKE_PHRASES], until: null, endedBy: null }); }

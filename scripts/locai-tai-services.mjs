@@ -27,14 +27,18 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { guardRequest, readBoundedJson } from './locai-local-services.mjs';
 import { createNativeServices } from './tai-native/services.mjs';
+import { endOfToday } from './tai-native/consent.mjs';
 import { bundlePath } from './tai-native/build.mjs';
 import { createTelemetryStore, telemetryDirFor } from './tai-store/telemetry.mjs';
 import { createMemoryStore, memoryDirFor } from './tai-store/memory.mjs';
+import { createBackgroundLayer, backgroundDirFor } from './tai-native/background.mjs';
 
 const VERBS = {
   hello: () => ({}),
   voices: () => ({}),
-  start: (c) => ({ locale: typeof c.locale === 'string' && /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(c.locale) ? c.locale : 'en-US', maxSeconds: Number.isInteger(c.maxSeconds) ? Math.max(10, Math.min(1800, c.maxSeconds)) : 300 }),
+  start: (c) => ({ locale: typeof c.locale === 'string' && /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(c.locale) ? c.locale : 'en-US', maxSeconds: Number.isInteger(c.maxSeconds) ? Math.max(10, Math.min(1800, c.maxSeconds)) : 300,
+    /* v6.8.5 M9: ambient listening (LocAI Voice only; needs the owner's ambient-listening consent). */
+    ...(c.ambient && typeof c.ambient === 'object' ? { ambient: { wakePhrases: (Array.isArray(c.ambient.wakePhrases) ? c.ambient.wakePhrases : []).filter(w => typeof w === 'string' && w.trim() && w.length <= 40).slice(0, 5) } } : {}) }),
   stop: () => ({}),
   speak: (c) => {
     if (typeof c.utteranceId !== 'string' || !/^[\w.:-]{1,80}$/.test(c.utteranceId)) throw new Error('speak needs a short utteranceId');
@@ -74,6 +78,8 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   } : null;
   const memoryDir = () => envValue('LOCAI_TAI_MEMORY_DIR') || (native.mode === 'fixture' ? mkdtempSync(join(tmpdir(), 'locai-tai-memory-')) : memoryDirFor(selfRoot));
   const memoryStore = () => (memory ??= createMemoryStore({ dir: memoryDir(), embedder: memoryEmbedder, log }));
+  /* v6.8.5 M9 — background layer (Always on): calendar watch queueing reminders for Test Lab. */
+  const background = createBackgroundLayer({ dir: envValue('LOCAI_TAI_BACKGROUND_DIR') || (native.mode === 'fixture' ? mkdtempSync(join(tmpdir(), 'locai-tai-background-')) : backgroundDirFor(selfRoot)), native, log });
   const binary = fixture ? join(selfRoot, 'scripts', 'tai-speech', 'fixture-helper.mjs') : join(selfRoot, '.locai', 'bin', 'tai-speech-helper');
   const srcDir = join(selfRoot, 'scripts', 'tai-speech');
   const stampFile = `${binary}.source-sha256`;
@@ -145,6 +151,24 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     if (voiceWasReady && s.state !== 'ready') { brokerError = s.lastError ?? 'LocAI Voice stopped.'; deliver({ type: 'helperExited', code: null, signal: null, reason: brokerError, at: now() }); }
     voiceWasReady = s.state === 'ready';
   });
+  /* v6.8.5 M9 — ambient listening ends when its consent ends (timeout, end of day, owner disarm, LocAI closing). */
+  let ambientActive = false, ambientTimer = null;
+  const clearAmbient = () => { ambientActive = false; if (ambientTimer) clearTimeout(ambientTimer); ambientTimer = null; };
+  async function stopAmbient(reason) {
+    if (!ambientActive) return;
+    clearAmbient();
+    if (native.status().apps.voice.state === 'ready') await native.supervisor.invoke('voice', 'voice', 'stop', {}, { deadlineMs: 5000 }).catch(() => undefined);
+    deliver({ type: 'ambientDisarmed', reason, at: now() });
+  }
+  function armAmbientTimer() {
+    ambientActive = true;
+    if (ambientTimer) clearTimeout(ambientTimer);
+    const until = native.consent.expiresAt('ambient-listening');
+    // The reason is decided here, before the ledger's own expire event (which only knows "timeout") reaches stopAmbient.
+    if (until != null) ambientTimer = setTimeout(() => { void stopAmbient(until >= endOfToday(until) ? 'end-of-day' : 'timeout'); native.consent.expireDue(); }, Math.max(0, until - now()));
+    ambientTimer?.unref?.();
+  }
+  native.consent.onChange((e) => { if (e.capability === 'ambient-listening' && (e.action === 'disarm' || e.action === 'expire')) void stopAmbient(e.reason ?? 'disarmed'); });
   const broker = {
     status() {
       const n = native.status(), v = n.apps.voice, fresh = n.build.voice.freshness;
@@ -169,13 +193,27 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     },
     async command(body) {
       const verb = String(body?.cmd ?? '');
-      const buildFields = VERBS[verb] ?? (native.mode === 'fixture' && verb === 'simulate' ? (c) => ({ text: String(c.text ?? '').slice(0, 400) }) : null);
+      const buildFields = VERBS[verb] ?? (native.mode === 'fixture' && verb === 'simulate' ? (c) => ({ text: String(c.text ?? '').slice(0, 400), ...(c.music === true ? { music: true } : {}) }) : null);
       if (!buildFields) return { code: 422, body: { error: `Unsupported speech verb "${verb.slice(0, 40)}".` } };
       let fields;
       try { fields = buildFields(body); } catch (e) { return { code: 422, body: { error: e.message } }; }
       if (brokerStarting) await brokerStarting;
       if (native.status().apps.voice.state !== 'ready') return { code: 409, body: { error: 'LocAI Voice is not running. Start the session again.' } };
-      try { await native.supervisor.invoke('voice', 'voice', verb, fields, { deadlineMs: 5000 }); return { code: 202, body: { ok: true } }; }
+      // v6.8.5 M9: ambient capture only while the owner's ambient-listening consent is armed; its end stops the capture.
+      const ambientStart = verb === 'start' && !!fields.ambient;
+      if (verb === 'start' && !ambientStart) clearAmbient();   // a live session's capture is never stopped by an ambient consent ending
+      if (ambientStart) {
+        const a = native.consent.authorize('voice', 'start', fields, null);
+        if (!a.ok) return { code: 403, body: { error: a.error, code: a.code } };
+        const until = native.consent.expiresAt('ambient-listening');
+        fields.maxSeconds = Math.max(10, Math.min(1800, Math.ceil(((until ?? now() + 1800000) - now()) / 1000)));
+        a.consume();
+      }
+      try {
+        await native.supervisor.invoke('voice', 'voice', verb, fields, { deadlineMs: 5000 });
+        if (ambientStart) armAmbientTimer(); else if (verb === 'stop') clearAmbient();
+        return { code: 202, body: { ok: true } };
+      }
       catch (e) { return { code: e.code === 'invalid' || e.code === 'bad-speak' ? 422 : 409, body: { error: e.message, code: e.code } }; }
     },
     async stop() {
@@ -234,6 +272,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     let fields;
     try { fields = build(body); } catch (e) { return { code: 422, body: { error: e.message } }; }
     if (verb === 'replyEnd') return { code: 202, body: { ok: true, forwarded: false } };   // v6.8.3 helper: unchanged comparison path
+    if (verb === 'start' && fields.ambient) return { code: 409, body: { error: 'Ambient listening needs LocAI Voice; the legacy speech helper (LOCAI_TAI_VOICE_PATH=legacy) does not have it.' } };
     if (!safeWrite(helper.stdin, JSON.stringify({ cmd: verb, ...fields }) + '\n', 'helper-stdin'))
       return { code: 409, body: { error: 'The speech helper is no longer accepting commands (it exited or closed its input). Start the session again.' } };
     return { code: 202, body: { ok: true } };
@@ -284,6 +323,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   async function handle(url, req, json, res) {
     if (!url.pathname.startsWith('/tai/')) return false;
     if (url.pathname.startsWith('/tai/native/')) return native.handle(url, req, json, res);
+    if (url.pathname.startsWith('/tai/background/')) return background.handle(url, req, json, res);
     if (url.pathname.startsWith('/tai/memory/')) { try { return await memoryStore().handle(url, req, json, res); } catch (e) { json(503, { error: `TAI memory unavailable: ${e.message}`, code: e.code ?? 'memory-unavailable' }); return true; } }
     if (url.pathname.startsWith('/tai/telemetry/')) { try { return await telemetryStore().handle(url, req, json, res); } catch (e) { json(503, { error: `Telemetry store unavailable: ${e.message}`, code: e.code ?? 'telemetry-unavailable' }); return true; } }
     const isGet = url.pathname === '/tai/speech/status' || url.pathname === '/tai/speech/events' || url.pathname === '/tai/xai/broker-status';
@@ -312,5 +352,5 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     json(404, { error: 'unknown TAI route' }); return true;
   }
 
-  return { handle, status, launch, command, stop, mintSecret, brokerStatus, native, voicePath, memory: () => memoryStore(), shutdown: () => { if (helper) safeWrite(helper.stdin, '{"cmd":"shutdown"}\n', 'helper-stdin'); void native.shutdown(); telemetry?.close(); memory?.close(); }, faults: () => faults.slice() };
+  return { handle, status, launch, command, stop, mintSecret, brokerStatus, native, voicePath, memory: () => memoryStore(), background, shutdown: () => { if (helper) safeWrite(helper.stdin, '{"cmd":"shutdown"}\n', 'helper-stdin'); background.shutdown(); void native.shutdown(); telemetry?.close(); memory?.close(); }, faults: () => faults.slice() };
 }

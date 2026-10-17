@@ -9,7 +9,7 @@
  * Plain mutable state, no React (same shape as LocAI's pointerBus/impulses).
  */
 
-export type HorizonState = 'rest' | 'listening' | 'transcribing' | 'processing' | 'speaking' | 'interrupted' | 'error';
+export type HorizonState = 'rest' | 'listening' | 'transcribing' | 'processing' | 'speaking' | 'interrupted' | 'error' | 'ambient';
 export type HorizonMode = 'full' | 'expanded' | 'minimized' | 'closed';
 export interface HorizonAnchor { x: number; y: number; radius: number }
 export interface HorizonRect { x: number; y: number; w: number; h: number }
@@ -69,11 +69,15 @@ export const STATE_PROFILES: Readonly<Record<HorizonState, StateProfile>> = Obje
   speaking:     { lens: 1.06, size: 1.01, drag: 1.0, osc: 0.06, ring: 1.12, ringWidth: 1.0,  beam: 0.50, inflow: 0, breathMs: 2600 },
   interrupted:  { lens: 1.00, size: 1.00, drag: 1.0, osc: 0.40, ring: 0.70, ringWidth: 1.0,  beam: 0.35, inflow: 0, breathMs: 2000 },
   error:        { lens: 0.90, size: 1.00, drag: 0.6, osc: 0.20, ring: 0.45, ringWidth: 1.0,  beam: 0.10, inflow: 0, breathMs: 5600 },
+  /* v6.8.5 M9 — ambient listening: calmer and wider than live listening; a slow, broad breath says "I can hear you
+     if you call me", not "I am taking this down". */
+  ambient:      { lens: 1.02, size: 1.03, drag: 0.8, osc: 0.10, ring: 1.24, ringWidth: 1.4,  beam: 0.06, inflow: 0.35, breathMs: 7400 },
 });
 
 /** 15% toward the core colour TaiScene already uses for the state (taiScene.ts `rc`). */
 export function ringTint(state: HorizonState, micOn: boolean): [number, number, number] {
-  const rc: [number, number, number] = micOn ? [1, 0.04, 0.09] : state === 'speaking' ? [1, 0.72, 0.2]
+  // Ambient keeps its own calm teal even though the microphone is on: it is not live listening.
+  const rc: [number, number, number] = state === 'ambient' ? [0.25, 0.95, 0.72] : micOn ? [1, 0.04, 0.09] : state === 'speaking' ? [1, 0.72, 0.2]
     : state === 'processing' ? [0.75, 0.4, 1] : state === 'transcribing' ? [0.2, 1, 0.85]
     : state === 'interrupted' ? [1, 0.48, 0.15] : state === 'error' ? [0.4, 0.42, 0.48] : [0.42, 0.62, 1];
   return [0.85 + rc[0] * 0.15, 0.85 + rc[1] * 0.15, 0.85 + rc[2] * 0.15];

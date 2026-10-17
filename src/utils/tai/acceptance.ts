@@ -14,6 +14,7 @@ import { createQwenResponder } from './qwenResponder';
 import { loadLab } from '../governor/store';
 import { APPLE_CANDIDATE_ID, appleBuildOf, appleRunNeedsRegrade } from '../governor/protocol';
 import { currentAppleBuild } from './appleBuild';
+import { backgroundStatus } from './ambient/background';
 import { runSyntheticStall, getStallSnapshot, startStallMonitor } from '../perf/stallMonitor';
 import { appleDecide } from './router/router';
 import { validateTypedRoute } from './router/intents';
@@ -286,6 +287,43 @@ export const ACCEPTANCE_CHECKS: AcceptanceCheck[] = [
       const metrics = { appleRuns: apple.length, onThisBuild: done.length, macOSBuild: build, needsRegrade: apple.filter(r => appleRunNeedsRegrade(r, current)).length };
       if (done.length) return { status: 'pass', detail: `${done.length} completed Apple audition(s) on macOS ${build}.`, metrics };
       return { status: 'needs-owner', detail: 'Not yet: in Decision Lab, choose "Apple Intelligence (on-device)" as the candidate, select a few seed cases, prepare and run the audition (free, on this Mac), then run this check again.', metrics };
+    },
+  },
+  {
+    id: 'ambient-listening', capability: 'Ambient listening', loop: 'C', title: 'Ambient listening arms, shows, answers "Hey TAI" and disarms; music wakes nothing',
+    passMeans: 'Ambient expression shows; TAI responds to the wake phrase; leaving Test Lab disarms it; music triggers nothing; LocAI Voice reports only counts',
+    async run() {
+      // Reads LocAI Voice's ambient counters and LocAI's consent ledger (counts and reasons only; no words).
+      const s = await nativeStatus();
+      const ledger = await nativeConsent();
+      const log = ledger.log.filter(e => e.capability === 'ambient-listening');
+      const stats = s.apps.voice.state === 'ready' ? (await nativeInvoke<{ counters: Record<string, number> }>('voice', 'voice', 'ambientStats', {}, { deadlineMs: 3000 }).catch(() => null))?.result : null;
+      const c = stats?.counters ?? {};
+      const metrics: Record<string, number | string | boolean | null> = { armedNow: ledger.capabilities.find(x => x.id === 'ambient-listening')?.armed ?? false, arms: log.filter(e => e.action === 'arm').length,
+        disarms: log.filter(e => e.action === 'disarm' || e.action === 'expire').length, lastDisarmReason: String(log.filter(e => e.action === 'disarm' || e.action === 'expire').at(-1)?.reason ?? 'none'),
+        wakes: c.wakes ?? 0, addressedTurns: c.addressedTurns ?? 0, unaddressedDiscarded: c.unaddressedDiscarded ?? 0, musicGated: c.musicGated ?? 0, ignoredWhileSpeaking: c.ignoredWhileSpeaking ?? 0 };
+      if (!metrics.arms) return { status: 'needs-owner', detail: 'Not checked yet: arm ambient listening in Test Lab (right rail → Ambient · always on), say "Hey TAI, what time is it?", play some music, then leave Test Lab and come back and run this check.', metrics };
+      return { status: 'needs-owner', detail: `Armed ${metrics.arms} time(s), ended ${metrics.disarms} time(s) (last: ${metrics.lastDisarmReason}). LocAI Voice: ${metrics.wakes} wake(s), ${metrics.addressedTurns} addressed turn(s), ${metrics.unaddressedDiscarded} unaddressed utterance(s) dropped, ${metrics.musicGated} during music.`, metrics,
+        ownerQuestion: 'While armed, did TAI show its ambient look (a slow calm halo), answer "Hey TAI…", ignore music and other talk, and turn ambient off when you left Test Lab?' };
+    },
+  },
+  {
+    id: 'ambient-logic-dropouts', capability: 'Ambient listening', loop: 'C', title: 'A Logic Pro recording shows no dropouts while ambient listening is armed',
+    passMeans: 'Recording in Logic Pro while ambient listening is armed shows no dropouts, clicks or "disk too slow" messages; LocAI never changes the audio device',
+    async run() {
+      return { status: 'needs-owner', detail: 'LocAI Voice reads the microphone without changing the audio device\'s sample rate, buffer size or aggregate devices. Only you can hear a dropout.', metrics: {},
+        ownerQuestion: 'With ambient listening armed, record two minutes in Logic Pro and play it back. Was it free of dropouts, clicks and "disk too slow" or "sample rate" messages?' };
+    },
+  },
+  {
+    id: 'always-on', capability: 'Always on', loop: 'C', title: 'Always on keeps the background layer running and queues calendar reminders',
+    passMeans: 'With Always on and Calendar read on, the background layer is watching and reminders appear in Test Lab before your events',
+    async run() {
+      const b = await backgroundStatus();
+      const metrics = { alwaysOn: b.alwaysOn, watch: b.watch, upcoming: b.upcoming, pending: b.pending, leadMinutes: b.leadMinutes };
+      if (!b.alwaysOn) return { status: 'needs-owner', detail: 'Not checked: switch on Always on (Test Lab → Ambient · always on) and Calendar read (Decision Lab → Native capabilities), then run this check again.', metrics };
+      if (b.watch !== 'watching') return { status: 'needs-owner', detail: `Not checked: ${b.reason}`, metrics };
+      return { status: 'needs-owner', detail: `Watching your calendar; ${b.upcoming} reminder(s) queued, ${b.pending} due now. ${b.reason}`, metrics, ownerQuestion: `Did a "TAI: … starts at …" reminder appear in Test Lab about ${b.leadMinutes} minutes before an event?` };
     },
   },
   {

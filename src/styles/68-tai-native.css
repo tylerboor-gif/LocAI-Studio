@@ -57,3 +57,14 @@
 .ncl-preview p { margin: 0; }
 .tai-image-ocr { display: flex; flex-direction: column; gap: 6px; padding: 8px; font-size: .85rem; }
 .tai-image-ocr p { margin: 0; }
+
+/* v6.8.5 M9 — TAI's ambient expression: a slow, wide halo around TAI (distinct from live listening's mic state). */
+.tai-host[data-tai-ambient="on"] { position: relative; }
+.tai-host[data-tai-ambient="on"]::after {
+  content: ""; position: absolute; inset: 6%; border-radius: 50%; pointer-events: none;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--green) 55%, transparent), 0 0 42px 6px color-mix(in srgb, var(--green) 22%, transparent);
+  animation: tai-ambient-breath 7.4s ease-in-out infinite;
+}
+@keyframes tai-ambient-breath { 0%, 100% { opacity: .45; transform: scale(.985); } 50% { opacity: .9; transform: scale(1.015); } }
+@media (prefers-reduced-motion: reduce) { .tai-host[data-tai-ambient="on"]::after { animation: none; opacity: .7; } }
+.tn-ambient-until { font-variant-numeric: tabular-nums; }

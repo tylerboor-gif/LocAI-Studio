@@ -111,6 +111,17 @@ claims:
   - id: v685.governor_preferences
     required: true
     evidence: [production-behavior]
+  - id: v685.ambient_listening
+    required: true
+    evidence: [production-behavior]
+  - id: v685.always_on_background
+    required: true
+    evidence: [production-behavior]
+  - id: v685.ambient_expression
+    required: true
+    evidence: [production-behavior]
 ```
 
 `v685.voice_bargein_reply_scope` (Gate B correction): the browser names the reply and its last sentence for every spoken sentence on both speech paths; LocAI Voice's twin refuses later sentences of an interrupted reply and reports scalar counters; the scripted reproduction (when a Swift toolchain is present) compares the v6.8.3 Listener with the new engine. It does not establish that natural barge-in works on the owner's Mac: that is Mac loop C.
+
+M9 claims: `v685.ambient_listening` (ambient capture needs the owner's ambient-listening consent; only words addressed to TAI leave LocAI Voice; unaddressed speech, music and TAI's own voice are counts only and reach no store; the consent's end stops the capture and says why; the legacy helper refuses ambient), `v685.always_on_background` (the launcher's background layer reads the calendar only under Calendar read and queues reminders that Test Lab raises once), `v685.ambient_expression` (ambient is its own horizon state, presentation only). Evidence is the fixture LocAI Voice twin and the real launcher routes. With a Swift toolchain, LocAI Voice's `AmbientEngine` itself runs 13 scripted scenarios (`tai:ambient-sim`); `SoundGate` and the VoiceModule wiring compile only on the Mac. Real recognition, the sound classifier and Logic Pro coexistence are Mac loop C owner checks.

@@ -154,11 +154,13 @@ export interface TaiCompanionProps {
   conversation?: TaiConversationProps;
   /** v6.8.3.1 — experiment context for the left rail of the stage layout (title, status, authority). */
   context?: ReactNode;
+  /** v6.8.5 M9 — ambient listening is armed (TAI's distinct ambient expression; presentation only). */
+  ambient?: { armed: boolean; wakePhrase: string };
   renderSettings?: (content:ReactNode)=>ReactNode;
   imageDraft?: Pick<TaiImageDropProps, 'context' | 'onOpenDraft' | 'onReadText' | 'onAskTai'>;
 }
 
-export function TaiCompanion({ active, selected, createRenderer, webgl, lifecycle, conversation, context, imageDraft, renderSettings }: TaiCompanionProps) {
+export function TaiCompanion({ active, selected, createRenderer, webgl, lifecycle, conversation, context, imageDraft, renderSettings, ambient }: TaiCompanionProps) {
   const prefersReduced = usePrefersReducedMotion();
   const [mode, setModeState] = useState<TaiMode>(session.mode);
   const [quality, setQualityState] = useState<TaiQualityChoice>(session.quality);
@@ -291,10 +293,11 @@ export function TaiCompanion({ active, selected, createRenderer, webgl, lifecycl
   useEffect(()=>{
     sceneRef.current?.setRuntime(runtime);
     host.dataset.taiRuntime=runtime.state;host.dataset.taiMic=runtime.micOn?'on':'off';
-  },[conversation?.session,stats,host]);
+    host.dataset.taiAmbient=ambient?.armed?'on':'off';
+  },[conversation?.session,stats,host,ambient?.armed]);
   useEffect(() => { sceneRef.current?.setActive(running); }, [running, stats]);
   // v6.8.3.5 — event horizon V4: publishes TAI's existing facts; owns no authority.
-  const horizonFault = useTaiHorizon({ active, selected, running, visualReady: canWebgl && !failed && firstFrame, host, mode, runtime, reduced, settings: hz, sceneRef, frameRef, dockRef, session: conversation?.session });
+  const horizonFault = useTaiHorizon({ active, selected, running, visualReady: canWebgl && !failed && firstFrame, host, mode, runtime, reduced, settings: hz, sceneRef, frameRef, dockRef, session: conversation?.session, ambient: !!ambient?.armed });
   useEffect(() => { sceneRef.current?.setReducedMotion(reduced); }, [reduced]);
   useEffect(() => { sceneRef.current?.setVolatility(volatility); }, [volatility]);
   useEffect(() => {
@@ -536,7 +539,7 @@ export function TaiCompanion({ active, selected, createRenderer, webgl, lifecycl
           {fallback && <span className="tai-dock-status" role="status">Still network · 3D unavailable</span>}
           {conversation && !['idle', 'stopped', 'error'].includes(conversation.session.state) && conversation.session.mode !== 'text' && (
             <span className="tai-dock-live" role="status" data-tai-dock-live>
-              {runtime.micOn ? `● Mic on${conversation.session.privacy.egress === 'none' ? '' : ' · xAI'}` : runtime.fixture ? 'Rehearsal · no audio' : 'Mic off'} · {runtime.state}
+              {ambient?.armed ? `◌ Ambient · listening for "${ambient.wakePhrase}"` : runtime.micOn ? `● Mic on${conversation.session.privacy.egress === 'none' ? '' : ' · xAI'}` : runtime.fixture ? 'Rehearsal · no audio' : 'Mic off'} · {ambient?.armed && (runtime.state === 'listening' || runtime.state === 'rest') ? 'ambient' : runtime.state}
               <button type="button" className="btn btn-ghost" onClick={conversation.onStop} aria-label="Stop TAI session">Stop</button>
             </span>
           )}
