@@ -49,3 +49,48 @@ Existing Gate D tests re-run on this branch: `tests/work-queue/remote-lane.ts`, 
 **Version.** 6.8.5 in `package.json`, `package-lock.json`, `src/types.ts`; release manifest entry and release note added; two historical handoff tests that pin "the current version" updated from 6.8.4.3 to 6.8.5.
 
 **M0 static checks.** Version check PASS (6.8.5). `tsc -b` exit 0. `npm run build` PASS (existing chunk/dynamic-import warnings only). Whole-source lint 295 errors / 194 warnings, unchanged; the new test file lints clean. Version-affected focused tests PASS: `bench-integrity/owner-plan-authority`, the three `bench-integrity/v6842*` handoff files, `mounted-ui/app-root`.
+
+## M1 — Native spine (broker identity, protocol, supervision, stall monitor)
+
+**What changed**
+
+| Area | Files |
+| --- | --- |
+| Swift (compiled only on the Mac) | `scripts/tai-native/Shared/BrokerCore.swift` (socket client, framing, handshake, calls, receipts, `system` module), `Voice/VoiceModule.swift` + `Voice/main.swift` (LocAI Voice.app), `Senses/main.swift` + `Senses/SensesModules.swift` (LocAI Senses.app), both `Info.plist`s |
+| Build | `scripts/tai-native/build.sh` → `build.mjs`: swiftc per bundle (`-swift-version 5`, `-target <arch>-apple-macosx26.0`), bundle assembly, signing with `LocAI Local Code Signing` or ad-hoc with the "permissions may not persist" note, rebuild only on source change (`--force` to rebuild), `build` section of `.locai/native/report.json` with the home folder shortened to `~` |
+| Launcher | `scripts/tai-native/supervisor.mjs` (socket, token, version check, heartbeat, backoff restarts, deadlines, cancel, receipts), `services.mjs` (`/tai/native/*` routes and the single `policy()` gate), `fixture-broker.mjs` (deterministic twin), `native-check.mjs` (`npm run tai:native-check`); `scripts/locai-tai-services.mjs` serves `/tai/speech/*` through LocAI Voice.app by default on macOS, legacy helper behind `LOCAI_TAI_VOICE_PATH=legacy` |
+| Browser | `src/utils/tai/nativeClient.ts` (only entry point), `src/utils/perf/stallMonitor.ts`, `src/utils/tai/acceptance.ts`, `src/components/tai/native/TaiNativeRail.tsx` mounted in the Test Lab right rail, `src/styles/68-tai-native.css` |
+| Docs | `docs/architecture/TAI_BROKER_PROTOCOL.md`, `docs/build-contract/v6.8.5/OWNER_ACCEPTANCE.md` (loop A), `docs/build-contract/V6_8_5_QUALIFICATION_CLAIM_DELTA.md` |
+
+**Decisions taken by default (recorded, not stops)**
+
+- *Voice.app source.* The speech logic is copied into `VoiceModule.swift` with only its input/output changed (broker frames instead of stdin/stdout). The legacy `TaiSpeechHelper.swift` stays untouched behind the switch until loop A passes, then it is retired. A test keeps their R2 barge-in/echo policy blocks byte-identical meanwhile. Reason: a shared source file would need restructuring the legacy helper (multi-file Swift forbids its top-level code), which risks the fallback path.
+- *Which path is default.* LocAI Voice.app is the default macOS speech path; the old helper is the switch. Reason: the plan says the old path "stays behind a switch". No silent fallback: if Voice.app fails, the speech status says so and the owner note gives the one-line switch.
+- *The app is the socket client.* The launcher owns the socket and authenticates each launch's token; the app connects out. Reason: the launcher must refuse unknown peers, and LaunchServices gives no stdio.
+- *Build script.* `build.sh` is a thin wrapper over `build.mjs`. Reason: the logic (hashing, signing choice, report) is then testable on Linux.
+- *Receipts.* Browser-initiated native receipts join the request-trace spine as `local-zero`, not metered; they are not written to the financial Ledger, because $0 rows for every native call would distort spend history. Launcher-side receipts (including speech verbs) are kept in a 200-entry ring shown in the Native panel.
+- *Acceptance panel now, not only in M10.* Loop A asks the owner to run checks in Test Lab → Acceptance, so the panel and its report exist from M1; M10 extends it to every capability.
+- *Swift syntax check.* No Swift toolchain exists in this cloud environment, so `swiftc -parse` could not run. The Swift was reviewed by hand; the first real compile is the owner's native check.
+
+**Focused tests (fixtures; all PASS)**
+
+| File | Covers |
+| --- | --- |
+| `tests/live-session/tai-native-broker.ts` | frame reader cap/splitting, 0700 dir and 0600 socket, token file deleted after handshake, receipts with every field, unknown-module/unknown-op/args-too-large/invalid, cancel via AbortSignal reaches the app, deadline cancels in the app, version mismatch fails closed with no retry, wrong token never connects, crash → in-flight `broker-exited` → restart with doubling backoff → restart limit → explicit restart, heartbeat loss restart, oversize inbound frame closes the connection, 32 in-flight cap |
+| `tests/live-session/tai-native-launcher.ts` | `/tai/native/*` over real loopback HTTP: guard, capabilities, streaming invoke, policy refusal of unknown modules, closing the HTTP request cancels in the app, smoke-restart; `/tai/speech/*` served by the Voice app path with the v6.8.3 event vocabulary and validation; default path selection; `nativeClient.ts` streaming, abort and request-trace rows; native check report without tokens |
+| `tests/live-session/tai-native-build-stall.ts` | stall monitor (50 ms record, 250 ms badge, LoAF script attribution, bounded ring, synthetic smoke labelled `synthetic-measured` where the browser has no observer), acceptance owner answers cannot overturn measured results, report fingerprint and no personal content, build script with a fake toolchain (target, sources, signing identity or ad-hoc note, skip unchanged, per-app staleness, `--force`, `~` scrubbing, non-macOS refusal), bundle ids, `LSUIElement`, usage strings naming TAI, no microphone key in Senses, Voice/legacy policy parity, no stdout and no audio-device configuration calls in Voice |
+| `tests/mounted-ui/tai-native-rail.tsx` | the Test Lab rail mounted against the real routes and fixture broker: stall badge and attribution, native app status, loop A checks run, owner answer, report download |
+
+Re-run and still PASS after the speech path change: `live-session/apple-bridge` (its v6.8.3 build-cache claim now selects `LOCAI_TAI_VOICE_PATH=legacy` explicitly, since Voice.app is the new default), `launcher-resilience`, `xai-realtime`, `grok-broker-taxonomy`; `bench-integrity` suite 19/19 (claims and manifest registered).
+
+**Static checks.** `tsc -b` exit 0; `npm run build` PASS; whole-source lint 295 errors / 194 warnings (unchanged; one new finding in the rail was fixed); every new TypeScript file and test lints clean.
+
+**VERIFY on the owner's Mac (loop A)**
+
+- [ ] Both bundles compile with Swift 6.3.3 / SDK 26.5 and sign with `LocAI Local Code Signing`.
+- [ ] A LaunchServices-launched bundle gets its own permission identity: the microphone prompt and System Settings name "LocAI Voice", not Terminal. Fallback if not: Voice keeps the old spawn path (`LOCAI_TAI_VOICE_PATH=legacy`) and new senses that need permissions stay disabled. Never granted to Terminal.
+- [ ] The self-signed identity keeps the microphone grant across `--rebuild`. Fallback: ad-hoc, and the owner is told to expect re-prompts.
+- [ ] A Foundation-only background agent (no NSApplication) runs normally when started with `open -g -j -n -a`.
+- [ ] Speech end to end through LocAI Voice in Test Lab, including interrupt.
+
+**Open items.** None blocking loop A. The legacy helper and its switch are removed after loop A passes.

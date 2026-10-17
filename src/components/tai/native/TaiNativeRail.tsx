@@ -40,7 +40,7 @@ export function NativeAppsPanel() {
     try { setStatus(await nativeStatus()); setReceipts((await nativeReceipts()).receipts.slice(-6).reverse()); setError(''); }
     catch (e) { setError(String((e as Error).message ?? e)); }
   }, []);
-  useEffect(() => { void refresh(); const t = setInterval(() => void refresh(), 4000); return () => clearInterval(t); }, [refresh]);
+  useEffect(() => { const first = setTimeout(() => void refresh(), 0); const t = setInterval(() => void refresh(), 4000); return () => { clearTimeout(first); clearInterval(t); }; }, [refresh]);
   if (error) return <p className="tai-fine" role="status">{error}</p>;
   if (!status) return <p className="tai-fine">Reading native status…</p>;
   return (
