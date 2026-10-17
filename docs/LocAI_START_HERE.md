@@ -1,3 +1,7 @@
+# Current: v6.8.5 TAI native nervous system — engineering in progress
+
+ENGINEERING CANDIDATE IN PROGRESS / OWNER ACCEPTANCE PENDING / NOT RELEASED. Read [the v6.8.5 build plan](build-contract/v6.8.5/BUILD_PLAN.md), [handoff](build-contract/v6.8.5/HANDOFF.md) and [changelog](V6_8_5_CHANGELOG.md). Everything below is historical.
+
 # Current v6.8.4.3 surgical qualification corrections
 
 OWNER REVIEW PENDING / NOT OFFICIALLY RELEASED. Original independent grid: 262 PASS / 4 FAIL across 266 files. Read [correction report](build-contract/v6.8.4.3/QUALIFICATION_CORRECTIONS.md) and [changelog](V6_8_4_3_CHANGELOG.md). Prior checkpoints below remain historical.

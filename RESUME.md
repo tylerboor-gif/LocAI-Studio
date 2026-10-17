@@ -1,11 +1,17 @@
-# v6.8.5 — M0 IN PROGRESS (TAI native nervous system)
+# v6.8.5 — M0 COMPLETE · M1 NEXT (TAI native nervous system)
 
 **Build branch:** `claude/gallant-volta-kh743c`  
-**Starting baseline (`origin/main`):** `de3a459fedb370fd32a548bbc31a0e2fc594ea8b` (qualified v6.8.4.3; never pushed to, merged into or changed)  
+**Starting baseline (`origin/main`):** `de3a459fedb370fd32a548bbc31a0e2fc594ea8b` (v6.8.4.3; never pushed to, merged into or changed)  
 **Inputs commit:** `4c5ed2c` (from `v6.8.5-inputs`: build plan + Gate D patch), fast-forwarded onto this branch.  
-**Brief:** `docs/build-contract/v6.8.5/BUILD_PLAN.md`. Builder role: Opus 5.5.
+**Brief:** `docs/build-contract/v6.8.5/BUILD_PLAN.md`. Builder role: Opus 5.5. Per-milestone detail: `docs/build-contract/v6.8.5/HANDOFF.md`.
 
-Status: ENGINEERING IN PROGRESS / NOT RELEASED. Next: record lint baseline, check and apply Gate D patch, write D4 tests. Next owner action: none yet (first stop is Mac loop A after M1).
+Status: ENGINEERING IN PROGRESS / OWNER ACCEPTANCE PENDING / NOT RELEASED. Version 6.8.5.
+
+- M0 done: Gate D was already on main (bd8cd93 = owner patch byte-for-byte), so it was verified rather than re-applied; twelve D4 tests PASS; D5 not run. Lint baseline on main 295 errors / 194 warnings. Owner decisions D14–D24 in the constitution.
+- Next: M1 native spine, then STOP at Mac loop A.
+- Next owner action: none yet. Before loop A, owner step 2 (create the `LocAI Local Code Signing` certificate; see BUILD_PLAN appendix).
+
+Owner toolchain (Oct 17, 2026): macOS 26.5.2 (25F84), Command Line Tools only, Swift 6.3.3, macOS SDK 26.5, Apple model probe `available`, Node 24.14.0 with `node:sqlite`, no signing identity yet.
 
 ---
 

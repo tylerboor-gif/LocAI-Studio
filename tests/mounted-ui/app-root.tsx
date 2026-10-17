@@ -138,7 +138,7 @@ await provesAsync({claim:'owner.10.09',id:'release.current_ui_notes_render',evid
  const versions=root.root.findAll(n=>n.type==='span'&&n.children.length===1&&typeof n.children[0]==='string'&&versionLabel.test(n.children[0]));
  const current=versionLabel.exec(String(versions[0].children[0]))!;
  assert.equal(current[1],APP_VERSION,'the visible current candidate has the exact package version');
- assert.equal(current[2],undefined,'the current v6.8.4.3 candidate does not inherit the historical v6.8.4.2 R1 suffix');
+ assert.equal(current[2],undefined,'the current v6.8.5 candidate does not inherit the historical v6.8.4.2 R1 suffix');
  assert.equal(versions[0].children[0],`v${APP_VERSION}`,'the actual current heading is selected before historical releases');
  assert.ok(versions[0].parent!.parent!.findAllByType('li').length>0,'the current release renders its actual changes');
  assert.ok(versions[0].parent!.children.some(n=>typeof n!=='string'&&n.children.includes('Engineering candidate — OWNER SMOKE / INDEPENDENT QUALIFICATION PENDING')),'the current engineering candidate description is on the current heading');

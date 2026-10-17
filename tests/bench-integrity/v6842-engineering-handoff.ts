@@ -9,7 +9,7 @@ import {releaseManifest,PERMANENT_SUITES} from '../../src/utils/bench/suites';
 import {SUITE_INTENT} from '../../src/utils/bench/planIntent';
 import {proves,finishEvidenceSuite} from '../support/evidence';
 proves({claim:'v6842.engineering_handoff',id:'v6842.handoff.baseline_authority_registration_and_candidate_truth',evidence:'artifact',mechanism:'artifact',sourceRef:'Frozen owner contract + verified parent receipts + current version manifest + unchanged authority hashes'},()=>{
- const HISTORICAL_VERSION='6.8.4.2';assert.equal(APP_VERSION,'6.8.4.3');assert.equal(JSON.parse(readFileSync('package.json','utf8')).version,APP_VERSION);
+ const HISTORICAL_VERSION='6.8.4.2';assert.equal(APP_VERSION,'6.8.5');assert.equal(JSON.parse(readFileSync('package.json','utf8')).version,APP_VERSION);
  const lock=JSON.parse(readFileSync('package-lock.json','utf8'));assert.equal(lock.version,APP_VERSION);assert.equal(lock.packages[''].version,APP_VERSION);
  const binding=JSON.parse(readFileSync('docs/build-contract/v6.8.4.2/gate-a/BASELINE_BINDING.json','utf8'));
  assert.equal(binding.baseline_qualified_source_sha,'c856114b522517e9fb75e5ab96e066ea7be484b5');assert.equal(binding.baseline_qualified_tree_sha,'9a6908905f7991457a183034a4670bee8b6cc7e5');assert.equal(binding.baseline_grid_result.executed,248);assert.equal(binding.baseline_grid_result.passed,248);
