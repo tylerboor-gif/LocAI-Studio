@@ -137,6 +137,8 @@ export interface TaiTurnRoute {
   assists?: Array<{ kind: 'compaction' | 'entities' | 'recall'; ms: number; charsSaved: number; estQwenTokensSaved: number; estimate: true }>;
   /** v6.8.5 M6 — native senses read for this turn (counts only; the content went to the brain, not this record). */
   senses?: Array<{ kind: 'calendar'; count: number; ms: number }>;
+  /** v6.8.5 M7 — memories recalled for this turn (count only) and how they were found. */
+  memory?: { recalled: number; basis: 'embedding' | 'keyword'; ms: number };
   apple?: { ttftMs: number | null; totalMs: number; chars: number; estTokens: number; prewarmed: boolean; compacted: boolean; overflowEvents: number; resultClass: string; osBuild: string };
 }
 

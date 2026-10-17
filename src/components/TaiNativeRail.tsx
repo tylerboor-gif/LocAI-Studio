@@ -5,6 +5,7 @@ import { clearStallBadge, getStallSnapshot, startStallMonitor, subscribeStalls }
 import { nativeBuild, nativeReceipts, nativeStatus, type NativeReceipt, type NativeStatus } from '../utils/tai/nativeClient';
 import { getAppleActivity, subscribeAppleActivity } from '../utils/tai/telemetry/appleActivity';
 import { TaiActivityPanel } from './TaiActivityPanel';
+import { TaiMemoryPanel } from './TaiMemoryPanel';
 import { AppleProbePanel, BenchmarksPanel } from './TaiBenchPanels';
 import { telemetrySummary, downloadTelemetryExport, clearTelemetry, telemetryRetention, setTelemetryRetention, type IntelligenceSummary } from '../utils/tai/telemetry/client';
 import { acceptanceFileName, applyOwnerAnswer, buildAcceptanceReport, checksForLoop, runCheck, type CheckRecord, type MacLoop } from '../utils/tai/acceptance';
@@ -217,6 +218,7 @@ export function TaiNativeRail({ onRate }: { onRate?: (turnId: string, rating: nu
       <details open><summary>Speed · main-thread stalls</summary><StallPanel /></details>
       <LazyDetails summary="Intelligence · last 50 turns"><IntelligencePanel /></LazyDetails>
       <LazyDetails summary="TAI activity"><TaiActivityPanel onRate={onRate} /></LazyDetails>
+      <LazyDetails summary="TAI memory"><TaiMemoryPanel /></LazyDetails>
       <LazyDetails summary="Apple probe"><AppleProbePanel /></LazyDetails>
       <LazyDetails summary="Benchmarks"><BenchmarksPanel /></LazyDetails>
       <LazyDetails summary="Native apps"><NativeAppsPanel /></LazyDetails>

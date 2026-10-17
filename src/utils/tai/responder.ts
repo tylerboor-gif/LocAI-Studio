@@ -21,6 +21,8 @@ export interface TaiResponderContext {
   onRoute?: (route: import('./sessionProtocol').TaiTurnRoute) => void;
   /** v6.8.5 M6 — capability facts for the persona: only capabilities this brain can actually use this turn. */
   capabilities?: readonly import('./contracts').CapabilityFact[];
+  /** v6.8.5 M7 — what TAI recalled for this turn from his one memory: Apple reads `compact`, Qwen reads `full`. */
+  memory?: import('./memory/withMemory').TurnMemory;
 }
 
 export interface TaiResponder {

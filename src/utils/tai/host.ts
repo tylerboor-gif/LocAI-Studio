@@ -3,6 +3,7 @@ import { asQwenBrain } from './brains/qwenBrain';
 import { createHybridBrain, type TurnRouter, type HybridEvent } from './brains/hybridBrain';
 import { brainForMode } from './brains/manifests';
 import { createSenseContext, type HybridSenses } from './senses/senseContext';
+import { withMemory } from './memory/withMemory';
 import { createLocalTextAdapter } from './localTextAdapter';
 /**
  * v6.8.3 Gate C — build a TAI Session Controller with the v6.8.3 transports. Host-agnostic: the caller injects
@@ -47,14 +48,15 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
   const factories: Partial<Record<TaiSessionMode, () => TaiVoiceAdapter>> = {
     fixture: () => createFixtureAdapter(),
     'apple-local': () => createAppleSpeechAdapter(),
-    'qwen-text':()=>createLocalTextAdapter(opts.getEvidenceContext ? createQwenConductor({getEvidenceContext:opts.getEvidenceContext,brain:brainForMode('qwen-text')}) : createQwenResponder({brain:brainForMode('qwen-text')})),
-    'qwen-local': () => createAppleSpeechAdapter({ mode: 'qwen-local', responder: opts.getEvidenceContext ? createQwenConductor({ getEvidenceContext: opts.getEvidenceContext }) : createQwenResponder() }),
-    'apple-intelligence': () => createAppleSpeechAdapter({ mode: 'apple-intelligence', responder: createAppleBrain() }),
+    'qwen-text':()=>createLocalTextAdapter(withMemory(opts.getEvidenceContext ? createQwenConductor({getEvidenceContext:opts.getEvidenceContext,brain:brainForMode('qwen-text')}) : createQwenResponder({brain:brainForMode('qwen-text')}))),
+    // v6.8.5 M7: every local option recalls from TAI's one memory (the control keeps its pipeline; its memory is the shared one).
+    'qwen-local': () => createAppleSpeechAdapter({ mode: 'qwen-local', responder: withMemory(opts.getEvidenceContext ? createQwenConductor({ getEvidenceContext: opts.getEvidenceContext }) : createQwenResponder()) }),
+    'apple-intelligence': () => createAppleSpeechAdapter({ mode: 'apple-intelligence', responder: withMemory(createAppleBrain()) }),
     'qwen-apple': () => {
       const qwen = asQwenBrain(opts.getEvidenceContext ? createQwenConductor({ getEvidenceContext: opts.getEvidenceContext }) : createQwenResponder());
       const hybrid = createHybridBrain({ qwen, apple: createAppleBrain({ sessionPrefix: 'hybrid', refusalAsReply: false }), route: opts.route, senses: opts.senses ?? createSenseContext() });
       hybrid.onEvent = opts.onHybridEvent;
-      return createAppleSpeechAdapter({ mode: 'qwen-apple', responder: hybrid });
+      return createAppleSpeechAdapter({ mode: 'qwen-apple', responder: withMemory(hybrid) });
     },
     'gemini-live-free':()=>google('free'),
     'gemini-live-paid':()=>google('paid'),

@@ -77,7 +77,7 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
       await open(context.behaviorText ?? loadTaiBehavior().text, signal);
       try {
         const { result, receipt } = await invoke<{ text: string; ttftMs: number | null; totalMs: number; chars: number; estTokens: number; prewarmed: boolean; turn: number; compacted: boolean; overflowEvents: number }>(
-          'senses', 'appleModel', 'respond', { sessionId, prompt: userText, stream: !!context.onText },
+          'senses', 'appleModel', 'respond', { sessionId, prompt: context.memory?.compact.text ? `${context.memory.compact.text}\n\nThe owner says: ${userText}` : userText, stream: !!context.onText },
           { signal, deadlineMs: 60000, onChunk: (c) => { const d = (c as { delta?: string }).delta; if (d) context.onText?.(d); } });
         lastMetrics = { ttftMs: result.ttftMs, totalMs: result.totalMs, chars: result.chars, estTokens: result.estTokens, prewarmed: result.prewarmed, turn: result.turn, compacted: result.compacted, overflowEvents: result.overflowEvents, resultClass: receipt.resultClass, osBuild: receipt.osBuild, personaHash: openedHash };
         brain.onMetrics?.(lastMetrics);

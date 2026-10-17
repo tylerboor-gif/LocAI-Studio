@@ -87,6 +87,24 @@ claims:
   - id: v685.native_capabilities_lab
     required: true
     evidence: [production-mount]
+  - id: v685.memory_store
+    required: true
+    evidence: [production-behavior]
+  - id: v685.memory_embeddings
+    required: true
+    evidence: [production-behavior]
+  - id: v685.memory_learned
+    required: true
+    evidence: [production-behavior]
+  - id: v685.memory_import
+    required: true
+    evidence: [production-behavior]
+  - id: v685.memory_packing
+    required: true
+    evidence: [production-behavior]
+  - id: v685.memory_recall_all_brains
+    required: true
+    evidence: [production-behavior]
 ```
 
 `v685.voice_bargein_reply_scope` (Gate B correction): the browser names the reply and its last sentence for every spoken sentence on both speech paths; LocAI Voice's twin refuses later sentences of an interrupted reply and reports scalar counters; the scripted reproduction (when a Swift toolchain is present) compares the v6.8.3 Listener with the new engine. It does not establish that natural barge-in works on the owner's Mac: that is Mac loop C.

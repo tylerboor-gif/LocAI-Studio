@@ -132,10 +132,14 @@ proves({ claim: ['v685.selector'], id: 'v685.m3.selector_order_labels_and_old_mo
   }
 });
 
-proves({ claim: ['v685.selector'], id: 'v685.m3.qwen_control_unchanged', evidence: 'source-static', sourceRef: 'host.ts qwen-local factory line equals the qualified v6.8.4.3 baseline (de3a459)' }, () => {
+proves({ claim: ['v685.selector'], id: 'v685.m3.qwen_control_unchanged', evidence: 'source-static', sourceRef: 'host.ts qwen-local factory line equals the qualified v6.8.4.3 baseline (de3a459), apart from M7\'s shared-memory wrapper' }, () => {
   const line = (src: string) => src.split('\n').find(l => l.trim().startsWith("'qwen-local': () => createAppleSpeechAdapter("))?.trim();
   const baseline = execFileSync('git', ['show', 'de3a459fedb370fd32a548bbc31a0e2fc594ea8b:src/utils/tai/host.ts'], { encoding: 'utf8' });
-  assert.equal(line(readFileSync('src/utils/tai/host.ts', 'utf8')), line(baseline), 'the control keeps its exact pipeline: Qwen (conductor) + Apple voice, no Apple Intelligence routing or assist');
+  // v6.8.5 M7 (recorded decision): "all three local options recall the same facts" from TAI's one memory, so the
+  // control's responder is wrapped in withMemory(…). Everything else must still equal the baseline exactly.
+  const current = line(readFileSync('src/utils/tai/host.ts', 'utf8'))!;
+  assert.match(current, /responder: withMemory\(/, 'the control recalls from the one shared memory');
+  assert.equal(current.replace(/responder: withMemory\((.*)\) \}\),$/, 'responder: $1 }),'), line(baseline), 'the control keeps its exact pipeline: Qwen (conductor) + Apple voice, no Apple Intelligence routing or assist');
 });
 
 finishEvidenceSuite('v6.8.5 M3 Apple Intelligence brain, hybrid and selector (fixture broker)');

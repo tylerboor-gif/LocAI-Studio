@@ -28,6 +28,7 @@ import { type RadialContext, type RadialSource, type RehearsalReceipt } from "..
 import type { CloudProviderId } from "../globalNavigation";
 import { TaiCompanion } from "../components/tai/TaiCompanion";
 import { readDroppedImageText } from "../utils/tai/senses/vision";
+import { createMemoryObserver } from "../utils/tai/memory/observer";
 import { TaiNativeRail } from "../components/TaiNativeRail";
 import type { TaiTransportOption } from "../components/tai/TaiConversation";
 import { createTaiController, TRANSPORT_ORDER, TRANSPORT_LABEL } from "../utils/tai/host";
@@ -74,8 +75,9 @@ export function TestLab({
   const [evidenceContextRef] = useState(() => ({ current: radialContext }));
   evidenceContextRef.current = radialContext;
   const [testLabObserverRef]=useState(()=>testLabObserver());
+  const [memoryObserver] = useState(() => createMemoryObserver());   // v6.8.5 M7: TAI learns what the owner asks him to remember
   const [telemetry] = useState(() => createTaiTelemetry());
-  const [controller] = useState(() => createTaiController({ observe: (event,session)=>{testLabObserverRef(event,session);recorder.observe(event,session);telemetry.observe(event,session);}, getXaiApiKey: () => xaiApiKeyRef.key, getEvidenceContext: () => evidenceContextRef.current, onHybridEvent: e => telemetry.onHybridEvent(e), route: createTypedRouter() }));
+  const [controller] = useState(() => createTaiController({ observe: (event,session)=>{testLabObserverRef(event,session);recorder.observe(event,session);telemetry.observe(event,session);memoryObserver.observe(event,session);}, getXaiApiKey: () => xaiApiKeyRef.key, getEvidenceContext: () => evidenceContextRef.current, onHybridEvent: e => telemetry.onHybridEvent(e), route: createTypedRouter() }));
   xaiApiKeyRef.key = xaiApiKey || undefined;
   const profileVersion = useSyncExternalStore(subscribeGeminiLiveProfiles,geminiLiveProfilesVersion);
   const session = useSyncExternalStore(controller.subscribe, controller.getSnapshot);

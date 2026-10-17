@@ -165,7 +165,10 @@ const appleModel = {
       if (!s || !prompt || prompt.length > 24000) return call.fail('invalid', 'respond needs an open sessionId and a prompt (≤ 24,000 characters).', 'invalid');
       if (prompt.includes('GUARDRAIL')) return call.fail('guardrail-refusal', "Apple's guardrails declined this request.", 'guardrail-refusal');
       const compacted = prompt.includes('OVERFLOW'); if (compacted) s.overflowEvents++;
-      const words = `Apple fixture reply: ${prompt.replace(/OVERFLOW/g, '').trim().slice(0, 80)}`.split(/\s+/);
+      // M7: a prompt carrying TAI's memory block is answered "from memory" (the first remembered line), like a model reading it.
+      const remembered = /What you remember about the owner[^\n]*\n- ([^\n]{1,160})/.exec(prompt)?.[1];
+      const asked = remembered ? prompt.replace(/^[\s\S]*The owner says: /, '') : prompt;
+      const words = `Apple fixture reply${remembered ? ` (remembering: ${remembered})` : ''}: ${asked.replace(/OVERFLOW/g, '').trim().slice(0, 80)}`.split(/\s+/);
       const started = now(); let i = 0, first = null, sent = '', t = null;
       const step = behave.has('apple-slow') ? 60 : 3;
       const tick = () => {

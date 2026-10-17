@@ -29,6 +29,7 @@ import { guardRequest, readBoundedJson } from './locai-local-services.mjs';
 import { createNativeServices } from './tai-native/services.mjs';
 import { bundlePath } from './tai-native/build.mjs';
 import { createTelemetryStore, telemetryDirFor } from './tai-store/telemetry.mjs';
+import { createMemoryStore, memoryDirFor } from './tai-store/memory.mjs';
 
 const VERBS = {
   hello: () => ({}),
@@ -58,6 +59,21 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   let telemetry = null;
   const telemetryDir = () => envValue('LOCAI_TAI_TELEMETRY_DIR') || (native.mode === 'fixture' ? mkdtempSync(join(tmpdir(), 'locai-tai-telemetry-')) : telemetryDirFor(selfRoot));
   const telemetryStore = () => (telemetry ??= createTelemetryStore({ dir: telemetryDir(), selfRoot }));
+  /* v6.8.5 M7 — TAI's memory store (node:sqlite). Its apple-nl embeddings go through LocAI Senses under the owner's
+     Language consent, like any other governed call; without them, search is by keyword and says so. */
+  let memory = null;
+  const memoryEmbedder = platform === 'darwin' || native.mode === 'fixture' ? {
+    async embed(sentences) {
+      const a = native.consent.authorize('language', 'embed', { sentences }, null);
+      if (!a.ok) throw Object.assign(new Error(a.error), { code: a.code });
+      await native.ready('senses');
+      a.consume();
+      const out = await native.supervisor.invoke('senses', 'language', 'embed', { sentences, language: 'en' }, { deadlineMs: 20000 });
+      return { vectors: out.result.vectors, model: out.result.model };
+    },
+  } : null;
+  const memoryDir = () => envValue('LOCAI_TAI_MEMORY_DIR') || (native.mode === 'fixture' ? mkdtempSync(join(tmpdir(), 'locai-tai-memory-')) : memoryDirFor(selfRoot));
+  const memoryStore = () => (memory ??= createMemoryStore({ dir: memoryDir(), embedder: memoryEmbedder, log }));
   const binary = fixture ? join(selfRoot, 'scripts', 'tai-speech', 'fixture-helper.mjs') : join(selfRoot, '.locai', 'bin', 'tai-speech-helper');
   const srcDir = join(selfRoot, 'scripts', 'tai-speech');
   const stampFile = `${binary}.source-sha256`;
@@ -268,6 +284,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   async function handle(url, req, json, res) {
     if (!url.pathname.startsWith('/tai/')) return false;
     if (url.pathname.startsWith('/tai/native/')) return native.handle(url, req, json, res);
+    if (url.pathname.startsWith('/tai/memory/')) { try { return await memoryStore().handle(url, req, json, res); } catch (e) { json(503, { error: `TAI memory unavailable: ${e.message}`, code: e.code ?? 'memory-unavailable' }); return true; } }
     if (url.pathname.startsWith('/tai/telemetry/')) { try { return await telemetryStore().handle(url, req, json, res); } catch (e) { json(503, { error: `Telemetry store unavailable: ${e.message}`, code: e.code ?? 'telemetry-unavailable' }); return true; } }
     const isGet = url.pathname === '/tai/speech/status' || url.pathname === '/tai/speech/events' || url.pathname === '/tai/xai/broker-status';
     const g = guardRequest(req, { mutating: !isGet });
@@ -295,5 +312,5 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     json(404, { error: 'unknown TAI route' }); return true;
   }
 
-  return { handle, status, launch, command, stop, mintSecret, brokerStatus, native, voicePath, shutdown: () => { if (helper) safeWrite(helper.stdin, '{"cmd":"shutdown"}\n', 'helper-stdin'); void native.shutdown(); telemetry?.close(); }, faults: () => faults.slice() };
+  return { handle, status, launch, command, stop, mintSecret, brokerStatus, native, voicePath, memory: () => memoryStore(), shutdown: () => { if (helper) safeWrite(helper.stdin, '{"cmd":"shutdown"}\n', 'helper-stdin'); void native.shutdown(); telemetry?.close(); memory?.close(); }, faults: () => faults.slice() };
 }

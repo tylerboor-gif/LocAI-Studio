@@ -8,6 +8,9 @@ import { APP_VERSION } from '../../types';
 import { nativeCapabilities, nativeConsent, nativeConsentGrant, nativeInvoke, nativeSmokeRestart, nativeStatus, speechPath, NativeCallError, type NativeStatus } from './nativeClient';
 import { smokeCalendarPreview, smokeCalendarRead, smokeLanguage, smokeScreen, smokeSpotlight, smokeVision, type SmokeOutcome } from './senses/smoke';
 import { CAMERA_SMOKE_PURPOSE, TAI_CAMERA_USE } from './cameraPolicy';
+import { memoryPut, memoryRemove, memorySearch } from './memory/client';
+import { recallFor } from './memory/withMemory';
+import { createQwenResponder } from './qwenResponder';
 import { runSyntheticStall, getStallSnapshot, startStallMonitor } from '../perf/stallMonitor';
 import { appleDecide } from './router/router';
 import { validateTypedRoute } from './router/intents';
@@ -232,11 +235,51 @@ export const ACCEPTANCE_CHECKS: AcceptanceCheck[] = [
     async run() { const o = asCheck(smokeCalendarPreview()); return { ...o, ownerQuestion: 'Is the preview "LocAI smoke test", starting at the next full hour after this one, 30 minutes long? (Optional: create it from Decision Lab → Native capabilities and check it appears in Calendar.)' }; },
   },
   {
+    id: 'memory-store', capability: 'Memory store', loop: 'C', title: 'TAI remembers a test fact through Apple and Qwen, then forgets it',
+    passMeans: 'Both brains recall the test memory from the one launcher-side memory; deleting it removes it',
+    async run() {
+      // M7: one memory for every brain. Write a test memory, recall it as each brain would, ask each brain, delete it.
+      const { memory } = await memoryPut({ text: MEMORY_SMOKE.text, kind: 'fact', source: 'owner', sourceRefs: ['acceptance:memory-store'] });
+      const metrics: Record<string, number | string | boolean | null> = {};
+      try {
+        const recalled = await recallFor(MEMORY_SMOKE.question);
+        metrics.packedForApple = !!recalled?.compact.ids.includes(memory.id); metrics.packedForQwen = !!recalled?.full.ids.includes(memory.id);
+        metrics.basis = recalled?.full.basis ?? 'none';
+        // Apple: a fresh session with TAI's compact persona, given the compact memory exactly as appleBrain gives it.
+        const sessionId = `acceptance-memory-${Date.now().toString(36)}`;
+        await nativeInvoke('senses', 'appleModel', 'open', { sessionId, instructions: personaFor(BRAIN_MANIFESTS['apple-intelligence'], '').text }, { deadlineMs: 15000 });
+        try {
+          const a = (await nativeInvoke<{ text: string }>('senses', 'appleModel', 'respond', { sessionId, prompt: `${recalled?.compact.text ?? ''}\n\nThe owner says: ${MEMORY_SMOKE.question}`, stream: false }, { deadlineMs: 60000 })).result.text;
+          metrics.appleRecalled = MEMORY_SMOKE.answer.test(a);
+        } finally { await nativeInvoke('senses', 'appleModel', 'close', { sessionId }, { deadlineMs: 5000 }).catch(() => undefined); }
+        // Qwen: only if it is already running (this check never loads it).
+        const qwen = createQwenResponder({ stopOnClose: false });
+        const q = await qwen.availability!();
+        if (q.state === 'ready') {
+          await qwen.prepare!(new AbortController().signal);
+          const out = await qwen.respond(MEMORY_SMOKE.question, { turnIndex: 1, ...(recalled ? { memory: recalled } : {}) });
+          metrics.qwenRecalled = MEMORY_SMOKE.answer.test(out);
+          await qwen.close?.();
+        } else metrics.qwenRecalled = 'not-running';
+      } finally {
+        metrics.deleted = await memoryRemove(memory.id);
+        metrics.goneAfterDelete = !(await memorySearch({ text: MEMORY_SMOKE.question, limit: 20 })).hits.some(h => h.memory.id === memory.id);
+      }
+      const packed = metrics.packedForApple === true && metrics.packedForQwen === true;
+      if (!packed || metrics.goneAfterDelete !== true) return { status: 'fail', detail: !packed ? 'The test memory was not recalled for both brains.' : 'The test memory was still found after deleting it.', metrics };
+      if (metrics.qwenRecalled === 'not-running') return { status: 'needs-owner', detail: `Apple ${metrics.appleRecalled ? 'recalled' : 'did NOT recall'} the test memory. Not checked for Qwen: start a Qwen session (or Qwen + Apple Intelligence) first, then run this check again.`, metrics };
+      const both = metrics.appleRecalled === true && metrics.qwenRecalled === true;
+      return { status: both ? 'pass' : 'fail', detail: `Apple ${metrics.appleRecalled ? 'recalled' : 'did NOT recall'} it; Qwen ${metrics.qwenRecalled ? 'recalled' : 'did NOT recall'} it; deleted and gone.`, metrics };
+    },
+  },
+  {
     id: 'spotlight', capability: 'Spotlight', loop: 'C', title: 'Spotlight finds a file the smoke writes into .locai/native/smoke/',
     passMeans: 'Found with its size and date; only LocAI\'s own smoke folder is searched',
     async run() { return asCheck(await smokeSpotlight()); },
   },
 ];
+
+export const MEMORY_SMOKE = Object.freeze({ text: 'LocAI memory smoke: the studio cat is named Pixel.', question: 'What is the name of the studio cat?', answer: /pixel/i });
 
 function asCheck(o: SmokeOutcome): CheckOutcome { return { status: o.status, detail: o.detail, metrics: o.metrics, ...(o.view ? { view: o.view } : {}) }; }
 
