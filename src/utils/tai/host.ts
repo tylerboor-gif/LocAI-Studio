@@ -51,7 +51,7 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
     'apple-intelligence': () => createAppleSpeechAdapter({ mode: 'apple-intelligence', responder: createAppleBrain() }),
     'qwen-apple': () => {
       const qwen = asQwenBrain(opts.getEvidenceContext ? createQwenConductor({ getEvidenceContext: opts.getEvidenceContext }) : createQwenResponder());
-      const hybrid = createHybridBrain({ qwen, apple: createAppleBrain({ sessionPrefix: 'hybrid' }), route: opts.route });
+      const hybrid = createHybridBrain({ qwen, apple: createAppleBrain({ sessionPrefix: 'hybrid', refusalAsReply: false }), route: opts.route });
       hybrid.onEvent = opts.onHybridEvent;
       return createAppleSpeechAdapter({ mode: 'qwen-apple', responder: hybrid });
     },

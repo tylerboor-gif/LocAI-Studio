@@ -27,6 +27,7 @@ import { createInterface } from 'node:readline';
 import { guardRequest, readBoundedJson } from './locai-local-services.mjs';
 import { createNativeServices } from './tai-native/services.mjs';
 import { bundlePath } from './tai-native/build.mjs';
+import { createTelemetryStore, telemetryDirFor } from './tai-store/telemetry.mjs';
 
 const VERBS = {
   hello: () => ({}),
@@ -48,6 +49,9 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   const pathSetting = envValue('LOCAI_TAI_VOICE_PATH');
   const voicePath = pathSetting === 'legacy' ? 'legacy' : pathSetting === 'broker' ? 'broker' : fixture || platform !== 'darwin' ? 'legacy' : 'broker';
   const native = createNativeServices({ selfRoot, envValue, log, platform });
+  /* v6.8.5 M4 — TAI telemetry store, opened on first use (node:sqlite). */
+  let telemetry = null;
+  const telemetryStore = () => (telemetry ??= createTelemetryStore({ dir: envValue('LOCAI_TAI_TELEMETRY_DIR') || telemetryDirFor(selfRoot) }));
   const binary = fixture ? join(selfRoot, 'scripts', 'tai-speech', 'fixture-helper.mjs') : join(selfRoot, '.locai', 'bin', 'tai-speech-helper');
   const srcDir = join(selfRoot, 'scripts', 'tai-speech');
   const stampFile = `${binary}.source-sha256`;
@@ -257,6 +261,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   async function handle(url, req, json, res) {
     if (!url.pathname.startsWith('/tai/')) return false;
     if (url.pathname.startsWith('/tai/native/')) return native.handle(url, req, json, res);
+    if (url.pathname.startsWith('/tai/telemetry/')) { try { return await telemetryStore().handle(url, req, json, res); } catch (e) { json(503, { error: `Telemetry store unavailable: ${e.message}`, code: e.code ?? 'telemetry-unavailable' }); return true; } }
     const isGet = url.pathname === '/tai/speech/status' || url.pathname === '/tai/speech/events' || url.pathname === '/tai/xai/broker-status';
     const g = guardRequest(req, { mutating: !isGet });
     if (!g.ok) { json(g.code, { error: g.error }); return true; }
@@ -283,5 +288,5 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     json(404, { error: 'unknown TAI route' }); return true;
   }
 
-  return { handle, status, launch, command, stop, mintSecret, brokerStatus, native, voicePath, shutdown: () => { if (helper) safeWrite(helper.stdin, '{"cmd":"shutdown"}\n', 'helper-stdin'); void native.shutdown(); }, faults: () => faults.slice() };
+  return { handle, status, launch, command, stop, mintSecret, brokerStatus, native, voicePath, shutdown: () => { if (helper) safeWrite(helper.stdin, '{"cmd":"shutdown"}\n', 'helper-stdin'); void native.shutdown(); telemetry?.close(); }, faults: () => faults.slice() };
 }

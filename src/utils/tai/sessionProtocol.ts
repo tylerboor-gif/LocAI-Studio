@@ -114,6 +114,27 @@ export interface TaiAssistantTurnV1 {
   stopLatencyMs?: number;
   /** v6.8.5 — why an unfinished reply ended, so a barge-in, the Stop/interrupt control and ending the session are never presented alike. Absent: unknown. */
   endedBy?: TaiEndedBy;
+  /** v6.8.5 — who answered and how the turn was routed (Apple Intelligence modes); recorded, never narrated aloud. */
+  route?: TaiTurnRoute;
+}
+
+/** v6.8.5 M3–M5 — routing facts for one turn. Apple's model reports no confidence; none is invented here. */
+export interface TaiTurnRoute {
+  answeredBy: 'apple' | 'qwen' | 'apple-then-qwen' | 'cloud' | 'none';
+  decisionId?: string;
+  tier?: 'rules' | 'apple-model' | 'keyword-fallback';
+  intent?: string;
+  fastLaneOk?: boolean;
+  needsFreshInformation?: boolean;
+  reasoningDepth?: 'light' | 'moderate' | 'deep';
+  needsFrontier?: boolean;
+  routeMs?: number;
+  schemaValid?: boolean;
+  refusal?: boolean;
+  contextOverflow?: boolean;
+  escalationReason?: string;
+  reason?: string;
+  apple?: { ttftMs: number | null; totalMs: number; chars: number; estTokens: number; prewarmed: boolean; compacted: boolean; overflowEvents: number; resultClass: string; osBuild: string };
 }
 
 export type TaiEndedBy = 'barge-in' | 'interrupt-control' | 'session-stopped' | 'error';
@@ -205,6 +226,7 @@ export type TaiSessionEvent =
   | { type: 'user.typed'; epoch: number; at: number; turnId: string; text: string }
   | { type: 'response.started'; epoch: number; at: number; responseId: string; source: TaiResponderSource; speechSource?: TaiAssistantTurnV1['speechSource']; model?: { requested: string; resolved: string | null } }
   | { type: 'response.local-receipt'; epoch: number; at: number; responseId: string; receipt: TaiLocalGenerationReceipt }
+  | { type: 'response.route'; epoch: number; at: number; responseId: string; route: TaiTurnRoute }
   | { type: 'response.evidence'; epoch: number; at: number; responseId: string; receipts: string[]; recommendation?: import('../governor/protocol').AuditionResult }
   | { type: 'response.generated'; epoch: number; at: number; responseId: string; text: string; cumulative: boolean }
   | { type: 'response.completed'; epoch: number; at: number; responseId: string; audible: boolean }
@@ -323,6 +345,11 @@ export function reduceTaiSession(s: TaiSessionV1, e: TaiSessionEvent): TaiSessio
       if (!a || (a.source !== 'qwen-local' && a.source !== 'qwen-apple')) return s;
       return { ...s, turns: upsertAssistant(s, e.responseId, t => ({ ...t, generationReceipt: e.receipt, updatedAt: e.at })) };
     }
+    case 'response.route': {
+      const a = assistant(s, e.responseId);
+      if (!a) return s;
+      return { ...s, turns: upsertAssistant(s, e.responseId, t => ({ ...t, route: { ...t.route, ...e.route }, updatedAt: e.at })) };
+    }
     case 'response.evidence': {
       const a = assistant(s, e.responseId);
       if (!a || e.responseId !== s.activeResponseId || (a.source !== 'qwen-local' && a.source !== 'qwen-apple')) return s;
@@ -421,12 +448,24 @@ export const ENDED_BY_LABEL: Record<TaiEndedBy | 'unknown', string> = {
   'barge-in': 'interrupted when you spoke', 'interrupt-control': 'stopped with the interrupt control',
   'session-stopped': 'cut off when the session was stopped', error: 'cut off by an error', unknown: 'interrupted',
 };
+/** v6.8.5 — the per-turn chip: "Apple routed in 140 ms → Qwen", "Apple answered · first word 0.6 s". */
+export function routeChip(route: TaiTurnRoute | undefined): string {
+  if (!route) return '';
+  const s = (ms: number | null | undefined) => (ms == null ? null : ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`);
+  const first = s(route.apple?.ttftMs);
+  if (route.answeredBy === 'apple') return `${route.tier === 'apple-model' && route.routeMs != null ? `Apple routed in ${s(route.routeMs)} · answered` : 'Apple answered'}${first ? ` · first word ${first}` : ''}`;
+  if (route.answeredBy === 'apple-then-qwen') return 'Apple declined → Qwen';
+  if (route.tier === 'apple-model') return `Apple routed in ${s(route.routeMs) ?? '?'} → Qwen`;
+  if (route.tier === 'keyword-fallback') return 'Keyword fallback → Qwen';
+  if (route.tier === 'rules') return `Rules → ${route.answeredBy === 'qwen' ? 'Qwen' : route.answeredBy}`;
+  return '';
+}
 /** Human-readable conversation transcript; heard vs generated stays distinct. */
 export function transcriptLines(s: TaiSessionV1): Array<{ id: string; who: 'You' | 'TAI'; text: string; note: string }> {
   return s.turns.map(t => t.role === 'user'
     ? { id: t.id, who: 'You' as const, text: t.text, note: `${t.source === 'typed' ? 'typed' : t.recognizedOn === 'on-device' ? 'heard on this Mac' : t.source === 'gemini-transcribed' ? 'transcribed by Google' : 'transcribed by xAI'}${t.status === 'partial' ? s.state === 'stopped' || s.state === 'error' ? ' · partial recognition, not confirmed' : ' · listening…' : ''}` }
     : { id: t.id, who: 'TAI' as const, text: t.delivery === 'interrupted' || t.delivery === 'cancelled' ? t.heardText : t.heardText || t.generatedText,
-        note: `${t.delivery === 'interrupted' ? `${ENDED_BY_LABEL[t.endedBy ?? 'unknown']} · ${t.heardText ? 'only the reported-heard part is shown' : 'nothing reported heard'}` : t.delivery === 'cancelled' ? 'cancelled before playback' : t.delivery === 'playing' ? 'speaking…' : t.delivery === 'heard' ? 'spoken' : t.delivery === 'text-only' ? 'shown' : 'generated, not yet played'}${t.source === 'gemini-live' ? ` · ${t.model?.resolved ?? t.model?.requested ?? 'Gemini Live'} · Google native speech` : t.source === 'fixture' ? ' · fixture dialogue' : t.source === 'qwen-local' ? ` · Qwen3.5-4B on this Mac · ${t.speechSource==='none'?'text only':'Apple speech'}` : ''}${t.heardBasis && t.heardBasis !== 'text-shown' ? ` · ${HEARD_BASIS_LABEL[t.heardBasis]}` : ''}` });
+        note: `${t.delivery === 'interrupted' ? `${ENDED_BY_LABEL[t.endedBy ?? 'unknown']} · ${t.heardText ? 'only the reported-heard part is shown' : 'nothing reported heard'}` : t.delivery === 'cancelled' ? 'cancelled before playback' : t.delivery === 'playing' ? 'speaking…' : t.delivery === 'heard' ? 'spoken' : t.delivery === 'text-only' ? 'shown' : 'generated, not yet played'}${t.source === 'gemini-live' ? ` · ${t.model?.resolved ?? t.model?.requested ?? 'Gemini Live'} · Google native speech` : t.source === 'fixture' ? ' · fixture dialogue' : t.source === 'qwen-local' ? ` · Qwen3.5-4B on this Mac · ${t.speechSource==='none'?'text only':'Apple speech'}` : t.source === 'apple-intelligence' ? " · Apple Intelligence on this Mac · Apple speech" : t.source === 'qwen-apple' ? ' · Qwen + Apple Intelligence on this Mac · Apple speech' : ''}${t.heardBasis && t.heardBasis !== 'text-shown' ? ` · ${HEARD_BASIS_LABEL[t.heardBasis]}` : ''}${routeChip(t.route) ? ` · ${routeChip(t.route)}` : ''}` });
 }
 
 /** Voice discovery status is presentation evidence, never session/capture authority. */

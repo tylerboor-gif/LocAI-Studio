@@ -17,6 +17,8 @@ export interface TaiResponderContext {
   onText?: (delta: string) => void;
   onReceipt?: (receipt: TaiLocalGenerationReceipt) => void;
   onEvidence?: (receipts: string[], recommendation?: import('../governor/protocol').AuditionResult) => void;
+  /** v6.8.5 — routing facts for this turn (Apple Intelligence brains). Merged into the turn's record. */
+  onRoute?: (route: import('./sessionProtocol').TaiTurnRoute) => void;
 }
 
 export interface TaiResponder {

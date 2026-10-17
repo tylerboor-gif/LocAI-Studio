@@ -123,6 +123,7 @@ export function createAppleSpeechAdapter(opts: { bridge?: SpeechBridge; responde
         ...(responder.streaming ? { onText: (delta: string) => { if (!current(j)) return; emit({ type: 'response.generated', at: now(), responseId: j.id, text: delta, cumulative: false }); enqueue(buffer.push(delta)); } } : {}),
         onReceipt: receipt => { if (current(j)) emit({ type: 'response.local-receipt', at: now(), responseId: j.id, receipt }); },
         onEvidence: (receipts, recommendation) => { if (current(j)) emit({ type: 'response.evidence', at: now(), responseId: j.id, receipts, recommendation }); },
+        onRoute: route => { if (current(j)) emit({ type: 'response.route', at: now(), responseId: j.id, route }); },
       });
       if (!current(j)) return;
       if (!responder.streaming) {

@@ -16,6 +16,12 @@ export interface RouteDecision {
   reason: string;
   intent?: string;
   routeMs?: number;
+  fastLaneOk?: boolean;
+  needsFreshInformation?: boolean;
+  reasoningDepth?: 'light' | 'moderate' | 'deep';
+  needsFrontier?: boolean;
+  schemaValid?: boolean;
+  refusal?: boolean;
 }
 export type TurnRouter = (text: string, context: TaiResponderContext, state: { appleReady: boolean }) => Promise<RouteDecision>;
 export type HybridEvent =
@@ -52,6 +58,8 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
     async respond(text: string, context: TaiResponderContext) {
       const decision = await route(text, context, { appleReady });
       brain.onEvent?.({ type: 'routed', decision });
+      const { answer: _answer, ...facts } = decision;
+      context.onRoute?.({ ...facts, answeredBy: decision.answer });
       let escalationReason: string | undefined;
       if (decision.answer === 'apple' && appleReady) {
         try {
@@ -66,7 +74,9 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
         }
       }
       const out = await qwen.respond(text, context);
-      brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by: escalationReason ? 'apple-then-qwen' : 'qwen', ...(escalationReason ? { escalationReason } : {}) });
+      const by = escalationReason ? 'apple-then-qwen' : 'qwen';
+      context.onRoute?.({ answeredBy: by, ...(escalationReason ? { escalationReason } : {}) });
+      brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by, ...(escalationReason ? { escalationReason } : {}) });
       return out;
     },
   };

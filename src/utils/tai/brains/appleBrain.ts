@@ -26,7 +26,11 @@ export interface AppleBrain extends Brain {
 }
 
 type Invoke = typeof defaultInvoke;
-export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManifest; sessionPrefix?: string } = {}): AppleBrain {
+/** Spoken when Apple's guardrails decline in the standalone mode (the hybrid escalates to Qwen instead). */
+export const APPLE_REFUSAL_REPLY = 'Apple Intelligence declined to answer that. You can ask it another way, or switch to Qwen.';
+
+export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManifest; sessionPrefix?: string; refusalAsReply?: boolean } = {}): AppleBrain {
+  const refusalAsReply = opts.refusalAsReply ?? true;
   const invoke = opts.invoke ?? defaultInvoke;
   const manifest = opts.manifest ?? BRAIN_MANIFESTS['apple-intelligence'];
   let sessionId: string | null = null, openedHash = '', readiness: AppleReadiness | null = null, osBuild = 'Unknown', lastMetrics: AppleReplyMetrics | null = null;
@@ -68,11 +72,14 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
           { signal, deadlineMs: 60000, onChunk: (c) => { const d = (c as { delta?: string }).delta; if (d) context.onText?.(d); } });
         lastMetrics = { ttftMs: result.ttftMs, totalMs: result.totalMs, chars: result.chars, estTokens: result.estTokens, prewarmed: result.prewarmed, turn: result.turn, compacted: result.compacted, overflowEvents: result.overflowEvents, resultClass: receipt.resultClass, osBuild: receipt.osBuild, personaHash: openedHash };
         brain.onMetrics?.(lastMetrics);
+        context.onRoute?.({ answeredBy: 'apple', apple: routeApple(lastMetrics) });
         return result.text;
       } catch (e) {
         if (e instanceof NativeCallError && e.code === 'guardrail-refusal') {
           lastMetrics = { ttftMs: null, totalMs: e.receipt?.ms ?? 0, chars: 0, estTokens: 0, prewarmed: false, turn: 0, compacted: false, overflowEvents: 0, resultClass: 'guardrail-refusal', osBuild: e.receipt?.osBuild ?? osBuild, personaHash: openedHash };
           brain.onMetrics?.(lastMetrics);
+          context.onRoute?.({ answeredBy: refusalAsReply ? 'apple' : 'none', refusal: true, apple: routeApple(lastMetrics) });
+          if (refusalAsReply) { context.onText?.(APPLE_REFUSAL_REPLY); return APPLE_REFUSAL_REPLY; }
           throw new AppleGuardrailRefusal();
         }
         if (e instanceof NativeCallError && e.code === 'unavailable') throw new AppleUnavailable('unknown', e.message);
@@ -80,6 +87,7 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
       }
     },
   };
+  const routeApple = (m: AppleReplyMetrics) => ({ ttftMs: m.ttftMs, totalMs: m.totalMs, chars: m.chars, estTokens: m.estTokens, prewarmed: m.prewarmed, compacted: m.compacted, overflowEvents: m.overflowEvents, resultClass: m.resultClass, osBuild: m.osBuild });
   async function open(behaviorText: string, signal: AbortSignal) {
     const persona = personaFor(manifest, behaviorText);
     if (sessionId && openedHash === persona.hash) return;

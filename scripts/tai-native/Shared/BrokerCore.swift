@@ -33,6 +33,45 @@ func brokerOSVersion() -> String {
     return "\(v.majorVersion).\(v.minorVersion).\(v.patchVersion)"
 }
 
+// ── resources (telemetry and benchmark fingerprint; VERIFY on the owner's Mac) ─────────────────────
+/// This app's resident memory in bytes (mach task_info).
+func brokerResidentBytes() -> UInt64 {
+    var info = mach_task_basic_info()
+    var count = mach_msg_type_number_t(MemoryLayout<mach_task_basic_info>.size / MemoryLayout<natural_t>.size)
+    let kr = withUnsafeMutablePointer(to: &info) { ptr in
+        ptr.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { task_info(mach_task_self_, task_flavor_t(MACH_TASK_BASIC_INFO), $0, &count) }
+    }
+    return kr == KERN_SUCCESS ? info.resident_size : 0
+}
+/// System memory pressure as macOS reports it (kern.memorystatus_vm_pressure_level).
+func brokerMemoryPressure() -> String {
+    var level: Int32 = 0
+    var size = MemoryLayout<Int32>.size
+    guard sysctlbyname("kern.memorystatus_vm_pressure_level", &level, &size, nil, 0) == 0 else { return "unknown" }
+    switch level {
+    case 1: return "normal"
+    case 2: return "warning"
+    case 4: return "critical"
+    default: return "unknown-\(level)"
+    }
+}
+func brokerThermalState() -> String {
+    switch ProcessInfo.processInfo.thermalState {
+    case .nominal: return "nominal"
+    case .fair: return "fair"
+    case .serious: return "serious"
+    case .critical: return "critical"
+    @unknown default: return "unknown"
+    }
+}
+func brokerSysctlString(_ name: String) -> String {
+    var size = 0
+    guard sysctlbyname(name, nil, &size, nil, 0) == 0, size > 0 else { return "unknown" }
+    var buf = [CChar](repeating: 0, count: size)
+    guard sysctlbyname(name, &buf, &size, nil, 0) == 0 else { return "unknown" }
+    return String(cString: buf)
+}
+
 struct BrokerArgs {
     let socket: String
     let tokenFile: String
@@ -314,7 +353,7 @@ final class SystemModule: BrokerModule {
     private let app: String
     init(app: String) { self.app = app }
     func manifest() -> [String: Any] {
-        ["id": id, "version": version, "operations": ["ping", "wait", "echo"], "readiness": "ready",
+        ["id": id, "version": version, "operations": ["ping", "wait", "echo", "resources"], "readiness": "ready",
          "permission": "not-required", "osGating": ["minimum": "26.0"], "app": app]
     }
     func invoke(_ call: BrokerCall) {
@@ -323,6 +362,11 @@ final class SystemModule: BrokerModule {
             call.finish(["pong": true, "app": app, "pid": Int(getpid()), "osBuild": brokerOSBuild(), "osVersion": brokerOSVersion()])
         case "echo":
             call.finish(["echo": call.args["value"] ?? NSNull()])
+        case "resources":
+            call.finish(["residentBytes": NSNumber(value: brokerResidentBytes()), "memoryPressure": brokerMemoryPressure(),
+                         "thermalState": brokerThermalState(), "lowPowerMode": ProcessInfo.processInfo.isLowPowerModeEnabled,
+                         "physicalMemoryBytes": NSNumber(value: ProcessInfo.processInfo.physicalMemory), "hardwareModel": brokerSysctlString("hw.model"),
+                         "app": app, "osBuild": brokerOSBuild(), "osVersion": brokerOSVersion()])
         case "wait":
             let ms = max(0, min(5000, (call.args["ms"] as? Int) ?? 100))
             let work = DispatchWorkItem { call.finish(["waitedMs": ms]) }

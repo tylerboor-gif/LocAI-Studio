@@ -42,9 +42,10 @@ function makeCall(f) {
 
 // ── module: system (every app) ───────────────────────────────────────────────────────────────────
 const system = {
-  manifest: () => ({ id: 'system', version: '1', operations: ['ping', 'wait', 'echo'], readiness: 'ready', permission: 'not-required', osGating: { minimum: '26.0' }, app, fixture: true }),
+  manifest: () => ({ id: 'system', version: '1', operations: ['ping', 'wait', 'echo', 'resources'], readiness: 'ready', permission: 'not-required', osGating: { minimum: '26.0' }, app, fixture: true }),
   invoke(call) {
     if (call.op === 'ping') return call.finish({ pong: true, app, pid: process.pid, osBuild: OS.build, osVersion: OS.version, fixture: true });
+    if (call.op === 'resources') return call.finish({ residentBytes: process.memoryUsage().rss, memoryPressure: 'normal', thermalState: 'nominal', lowPowerMode: false, physicalMemoryBytes: 16 * 1024 ** 3, hardwareModel: 'FixtureMac', app, osBuild: OS.build, osVersion: OS.version, fixture: true });
     if (call.op === 'echo') {
       if (behave.has('huge-frame-on-echo')) { sock.write(JSON.stringify({ t: 'result', id: call.id, result: { echo: 'x'.repeat((1 << 20) + 16) } }) + '\n'); return; }
       return call.finish({ echo: call.args.value ?? null });
