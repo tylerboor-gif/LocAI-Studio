@@ -1,3 +1,4 @@
+import {assertLocalExecutionAllowed,beginLocalExecution} from './heal/remote-lane.mjs';
 import {createRemoteCoordinator} from './heal/remote-coordinator.mjs';
 import {createPublisher} from './github/publisher.mjs';
 import {createGitHubMutations} from './github/mutations.mjs';
@@ -842,15 +843,17 @@ async function repoRoute(url, req, json) {
     return m ? { name, rootId: m[1] || 'self', rel: m[2].replace(/__/g, '/'), at: Number(m[3]) } : null;
   };
   const runVerify = (r) => new Promise((done) => {
+    try{assertLocalExecutionAllowed(r.path);}catch(e){done({ok:false,code:e.code,output:e.message});return;}
     if (!existsSync(join(r.path, 'tsconfig.json'))) {
       done({ ok: true, output: `No tsconfig.json in "${r.label}" — there is nothing to typecheck here, so the write stands unverified.`, skipped: true });
       return;
     }
+    const release=beginLocalExecution();
     const child = spawn('npx', ['tsc', '-b', '--pretty', 'false'], { cwd: r.path, shell: process.platform === 'win32' });
     let buf = '';
     child.stdout.on('data', c => { buf += c; }); child.stderr.on('data', c => { buf += c; });
-    child.on('exit', code => done({ ok: code === 0, output: buf.trim() || (code === 0 ? 'tsc -b: no errors' : `exit ${code}`) }));
-    child.on('error', e => done({ ok: false, output: `could not run tsc: ${e.message}` }));
+    child.on('exit', code => {release();done({ ok: code === 0, output: buf.trim() || (code === 0 ? 'tsc -b: no errors' : `exit ${code}`) });});
+    child.on('error', e => {release();done({ ok: false, output: `could not run tsc: ${e.message}` });});
   });
 
   if (sub === 'backups') {
@@ -1013,6 +1016,7 @@ function startLauncher() {
       const plan = inside(body.plan);
       const candidate = inside(body.candidate, '.');
       if (baseline === null || plan === null || candidate === null) return json(400, { error: 'Bench inputs must stay inside this LocAI tree.' });
+      try{assertLocalExecutionAllowed(candidate);if(baseline)assertLocalExecutionAllowed(baseline);}catch(e){return json(409,{ok:false,code:e.code,error:e.message});}
       const args = ['scripts/bench-run.mjs', '--profile', String(body.profile || 'full-release'), '--lanes', lanes.join(','), '--candidate', candidate];
       if (baseline) args.push('--baseline', baseline);
       if (plan) args.push('--plan', plan);

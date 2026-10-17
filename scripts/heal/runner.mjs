@@ -147,6 +147,7 @@ function spawnCaptured(cmd, args, { cwd, env, timeoutMs, signal }) {
  * A failure BLOCKS verification; it is never reported as a pass.
  */
 export async function prepareOffline(repoDir, { signal, timeoutMs = PREP_TIMEOUT_MS } = {}) {
+  try{assertLocalExecutionAllowed(repoDir);}catch(e){return {ok:false,refused:true,code:e.code,output:e.message};}
   const before = dependencyStatus(repoDir);
   if (before.status === 'ready' || before.status === 'no-package') return { ok: true, skipped: true, status: before, command: null, output: before.detail };
   if (before.status === 'blocked') return { ok: false, blocked: true, status: before, command: null, output: before.detail };
@@ -162,6 +163,7 @@ export async function prepareOffline(repoDir, { signal, timeoutMs = PREP_TIMEOUT
  * classifies as available against the copy's current package.json.
  */
 export async function runProfileScript(repoDir, name, profile, { signal, timeoutMs = RUN_TIMEOUT_MS } = {}) {
+  try{assertLocalExecutionAllowed(repoDir);}catch(e){return {ok:false,refused:true,code:e.code,output:e.message};}
   const script = String(name ?? '');
   const approved = [...(profile?.required ?? []), ...(profile?.advisory ?? [])];
   if (!approved.includes(script)) return { ok: false, refused: true, script, output: `"${script}" is not in this job's approved verification profile.` };
