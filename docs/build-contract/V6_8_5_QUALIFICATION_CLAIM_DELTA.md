@@ -36,4 +36,10 @@ claims:
   - id: v685.session_end_cause
     required: true
     evidence: [production-behavior]
+  - id: v685.persona_single
+    required: true
+    evidence: [production-behavior]
+  - id: v685.instruction_registry
+    required: true
+    evidence: [production-mount]
 ```

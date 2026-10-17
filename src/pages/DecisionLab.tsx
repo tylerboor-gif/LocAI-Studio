@@ -24,6 +24,7 @@ import {
   subscribeLab,
   loadLab,
   updateLab,
+  setGovernorQuestionInstruction,
   gradeAnswer,
   gradeCase,
   type LabPreferences,
@@ -885,13 +886,7 @@ export function DecisionLab({
                     onChange={(e) => {
                       const instruction = e.target.value;
                       setPreview(null);
-                      void updateLab((s) => {
-                        const next = { ...s.preferences.questionInstructions };
-                        if (instruction.trim()) next[id] = instruction;
-                        else delete next[id];
-                        s.preferences.questionInstructions = next;
-                        s.preferences.questionRevision = (s.preferences.questionRevision ?? 1) + 1;
-                      }).catch((error) => setError(String(error)));
+                      void setGovernorQuestionInstruction(id, instruction).catch((error) => setError(String(error)));
                     }}
                   />
                 </label>

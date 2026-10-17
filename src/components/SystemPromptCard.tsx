@@ -8,6 +8,7 @@ import {
   systemPromptDefs, systemPromptFor, setSystemPrompt, isOverridden,
   subscribeSystemPrompts, legacyChatPrompts,
 } from '../utils/systemPrompts';
+import { InstructionRegistry } from './InstructionRegistry';
 
 export function SystemPromptCard({ provider, label }: { provider: string; label: string }) {
   const [, bump] = useState(0);
@@ -103,6 +104,7 @@ export function SystemPromptCard({ provider, label }: { provider: string; label:
           );
         })}
       </div>
+      {provider === 'all' && <InstructionRegistry />}
     </div>
   );
 }

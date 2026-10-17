@@ -353,6 +353,18 @@ export interface AuditionRun {
   status: "running" | "completed" | "partial" | "interrupted";
   results: AuditionResult[];
 }
+/** v6.8.5 M2 — default Governor question instructions, defined once and shown in the instruction registry. Owner edits
+ *  live in Decision Lab preferences (store.setGovernorQuestionInstruction) and bump the question revision. */
+export const GOVERNOR_QUESTION_INSTRUCTIONS = Object.freeze({
+  route: "Choose the best eligible LocAI destination. Do not execute or recommend blocked options.",
+  task_type: "Classify this request using the shared work vocabulary.",
+  model: "Choose one eligible worker model. Evidence ranks choices; it cannot grant capabilities.",
+  reasoning: "How much reasoning depth is warranted?",
+  collaboration: "Would independent model perspectives materially improve the result?",
+  local_sufficient: "Would an eligible local model suffice?",
+  frontier_escalation: "Is frontier escalation warranted for quality or safety?",
+  owner_review: "What level of owner review is warranted?",
+});
 export function questionsFor(s: EvidenceSnapshot): QuestionSet {
   return {
     id: "routing-v1",
@@ -365,14 +377,14 @@ export function questionsFor(s: EvidenceSnapshot): QuestionSet {
             kind: "categorical",
             choices: s.eligibleDestinations,
             instructions:
-              "Choose the best eligible LocAI destination. Do not execute or recommend blocked options.",
+              GOVERNOR_QUESTION_INSTRUCTIONS.route,
           }
         : { id: "route", kind: "unsupported", reason: "No eligible destination", instructions: "" },
       {
         id: "task_type",
         kind: "categorical",
         choices: [...TASK_TYPES],
-        instructions: "Classify this request using the shared work vocabulary.",
+        instructions: GOVERNOR_QUESTION_INSTRUCTIONS.task_type,
       },
       s.eligibleModels.length
         ? {
@@ -380,7 +392,7 @@ export function questionsFor(s: EvidenceSnapshot): QuestionSet {
             kind: "categorical",
             choices: s.eligibleModels.map((m) => m.id),
             instructions:
-              "Choose one eligible worker model. Evidence ranks choices; it cannot grant capabilities.",
+              GOVERNOR_QUESTION_INSTRUCTIONS.model,
           }
         : {
             id: "model",
@@ -392,18 +404,18 @@ export function questionsFor(s: EvidenceSnapshot): QuestionSet {
         id: "reasoning",
         kind: "ordinal",
         levels: ["low", "medium", "high"],
-        instructions: "How much reasoning depth is warranted?",
+        instructions: GOVERNOR_QUESTION_INSTRUCTIONS.reasoning,
       },
       {
         id: "collaboration",
         kind: "boolean",
-        instructions: "Would independent model perspectives materially improve the result?",
+        instructions: GOVERNOR_QUESTION_INSTRUCTIONS.collaboration,
       },
       s.eligibleModels.some((m) => m.location === "local")
         ? {
             id: "local_sufficient",
             kind: "boolean",
-            instructions: "Would an eligible local model suffice?",
+            instructions: GOVERNOR_QUESTION_INSTRUCTIONS.local_sufficient,
           }
         : {
             id: "local_sufficient",
@@ -414,13 +426,13 @@ export function questionsFor(s: EvidenceSnapshot): QuestionSet {
       {
         id: "frontier_escalation",
         kind: "boolean",
-        instructions: "Is frontier escalation warranted for quality or safety?",
+        instructions: GOVERNOR_QUESTION_INSTRUCTIONS.frontier_escalation,
       },
       {
         id: "owner_review",
         kind: "ordinal",
         levels: ["routine", "worth reviewing", "explicit owner decision"],
-        instructions: "What level of owner review is warranted?",
+        instructions: GOVERNOR_QUESTION_INSTRUCTIONS.owner_review,
       },
     ],
   };

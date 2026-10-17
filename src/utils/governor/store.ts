@@ -112,6 +112,18 @@ export function updateLab(change: (s: LabState) => void): Promise<void> {
   pending = task.catch(() => {});
   return task;
 }
+/** v6.8.5 M2 — the one writer for Governor question instruction edits (Decision Lab and the instruction registry).
+ *  Any change bumps the question revision, so auditions before and after an edit are never compared as equal. */
+export function setGovernorQuestionInstruction(id: string, instruction: string): Promise<void> {
+  return updateLab((s) => {
+    const next = { ...s.preferences.questionInstructions };
+    if (instruction.trim()) next[id] = instruction;
+    else delete next[id];
+    s.preferences.questionInstructions = next;
+    s.preferences.questionRevision = (s.preferences.questionRevision ?? 1) + 1;
+  });
+}
+
 export async function saveRun(run: AuditionRun, createOnly = false) {
   await updateLab((s) => {
     const previous = s.runs.find((r) => r.id === run.id);
