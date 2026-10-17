@@ -114,6 +114,14 @@ const appleState = () => behave.has('apple-off') ? { state: 'apple-intelligence-
 const appleSessions = new Map();
 const FRESH = /\b(weather|news|today|latest|current|price|score|tonight|tomorrow)\b/i;
 const DEEP = /\b(analy[sz]e|compare|plan|design|why|explain|strategy|debug)\b/i;
+// A few plain-language hints so everyday phrasings classify without naming the intent (fixture only; the real
+// classifier is Apple's model).
+const FIXTURE_INTENT_HINTS = {
+  math: /\b\d+\s*(times|plus|minus|divided by|[x*+\/-])\s*\d+|\bsquare root\b/,
+  definition: /\bwhat does .+ mean\b|\bdefine\b|\bmeaning of\b/,
+  'unit-conversion': /\bhow many \w+ in an?\b|\bconvert\b/,
+  'small-talk': /^(hi|hello|hey|thanks|thank you|good (morning|evening))\b/,
+};
 function fixtureDecision(prompt, fields) {
   const p = String(prompt).toLowerCase(), out = {};
   for (const f of fields) {
@@ -121,7 +129,8 @@ function fixtureDecision(prompt, fields) {
     if (f.kind === 'boolean') out[f.name] = f.name === 'needs_fresh_information' ? FRESH.test(p) : f.name === 'fast_lane_ok' ? (p.length < 160 && !DEEP.test(p) && !FRESH.test(p)) : f.name === 'needs_frontier' ? /\bfrontier|proof|legal|medical\b/.test(p) : false;
     else if (f.kind === 'enum') {
       if (f.name === 'reasoning_depth') out[f.name] = DEEP.test(p) ? 'deep' : p.length > 120 ? 'moderate' : 'light';
-      else out[f.name] = f.choices.find(c => c !== 'unknown' && new RegExp(`\\b${c.replace(/[-_]/g, '[\\s_-]?')}`, 'i').test(p)) ?? (f.choices.includes('unknown') ? 'unknown' : f.choices[0]);
+      else out[f.name] = f.choices.find(c => c !== 'unknown' && new RegExp(`\\b${c.replace(/[-_]/g, '[\\s_-]?')}`, 'i').test(p))
+        ?? f.choices.find(c => FIXTURE_INTENT_HINTS[c]?.test(p)) ?? (f.choices.includes('unknown') ? 'unknown' : f.choices[0]);
     } else out[f.name] = f.name === 'summary' ? `Summary: ${String(prompt).replace(/\s+/g, ' ').slice(0, 160)}` : '';
   }
   return out;

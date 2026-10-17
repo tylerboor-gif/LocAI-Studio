@@ -51,4 +51,19 @@ claims:
   - id: v685.selector
     required: true
     evidence: [production-behavior]
+  - id: v685.telemetry_store
+    required: true
+    evidence: [production-behavior]
+  - id: v685.telemetry_record
+    required: true
+    evidence: [production-behavior]
+  - id: v685.typed_routing
+    required: true
+    evidence: [production-behavior]
+  - id: v685.adaptation
+    required: true
+    evidence: [production-behavior]
+  - id: v685.benchmarks
+    required: true
+    evidence: [production-behavior]
 ```
