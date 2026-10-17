@@ -1,4 +1,23 @@
-# v6.8.5 — Mac loop B PARTIAL / NOT FULLY ACCEPTED · Gate B correction made · M6–M9 in progress
+# v6.8.5 — STOP: MAC LOOP C (owner) · M0–M9 built · Mac loop B PARTIAL / NOT FULLY ACCEPTED
+
+**Build branch:** `claude/gallant-volta-kh743c`  
+**Starting baseline (`origin/main`):** `de3a459fedb370fd32a548bbc31a0e2fc594ea8b` (v6.8.4.3; never pushed to, merged into or changed)  
+**Inputs commit:** `4c5ed2c` (from `v6.8.5-inputs`). **Brief:** `docs/build-contract/v6.8.5/BUILD_PLAN.md`. Builder role: Opus 5.5. Per-milestone detail: `docs/build-contract/v6.8.5/HANDOFF.md`.
+
+Status: ENGINEERING IN PROGRESS / OWNER ACCEPTANCE PENDING / NOT RELEASED. Version 6.8.5.
+
+- M0–M5 done. **Mac loop A PASSED (owner, 5/5).**
+- **Mac loop B (owner, Oct 17): PARTIAL / NOT FULLY ACCEPTED** (3 PASS / 1 FAIL). **Natural barge-in FAIL is preserved**; the `LOCAI_TAI_VOICE_PATH=legacy` comparison was not performed (it is step 5 of loop C). Gate B correction made to LocAI Voice only (`Voice/BargeIn.swift`); not yet verified on the Mac.
+- M6 (senses), M7 (memory), M8 (Apple Governor candidate, capabilities lab), M9 (ambient listening, Always on) done against fixtures. Their Swift (Senses modules, `Voice/Ambient.swift`, `Voice/SoundGate.swift`) builds only on the owner's Mac; see HANDOFF for what was and was not compiled here.
+- **Now: waiting for the owner's Mac loop C**: steps in `docs/build-contract/v6.8.5/OWNER_ACCEPTANCE.md` (Loop C). It re-checks natural barge-in in all three local options plus the legacy comparison, the sense smokes, memory surviving a Chrome site-data clear, an Apple audition, ambient arm/disarm and a Logic Pro recording.
+- On resume: read the owner's loop C uploads (native report, acceptance report, per-step notes), fix what the Mac compile or checks report (at most two compile-fix rounds), record results in HANDOFF (loop B stays PARTIAL unless loop C's barge-in re-check passes, and both records stand), then M10 (speed pass, acceptance, handoff).
+- Cloud session note: a Linux Swift 6.2.1 toolchain can be downloaded into the scratchpad (swift.org, `ubuntu24.04`); with it every Swift file passes `swiftc -parse` and Foundation-only code (the barge-in and ambient engines) compiles and runs. Set `LOCAI_SWIFTC` to its `swiftc`.
+
+Owner toolchain (Oct 17, 2026): macOS 26.5.2 (25F84), Command Line Tools only, Swift 6.3.3, macOS SDK 26.5, Apple model probe `available`, Node 24.14.0 with `node:sqlite`, signing identity `LocAI Local Code Signing` created.
+
+---
+
+# (superseded) v6.8.5 — Mac loop B PARTIAL / NOT FULLY ACCEPTED · Gate B correction made · M6–M9 in progress
 
 **Build branch:** `claude/gallant-volta-kh743c`  
 **Starting baseline (`origin/main`):** `de3a459fedb370fd32a548bbc31a0e2fc594ea8b` (v6.8.4.3; never pushed to, merged into or changed)  
@@ -13,8 +32,6 @@ Status: ENGINEERING IN PROGRESS / OWNER ACCEPTANCE PENDING / NOT RELEASED. Versi
 - Cloud session note: a Linux Swift 6.2.1 toolchain can be downloaded into the scratchpad (swift.org, `ubuntu24.04`); with it every Swift file passes `swiftc -parse` and Foundation-only code (the barge-in engine) compiles and runs. Set `LOCAI_SWIFTC` to its `swiftc`.
 
 Owner toolchain (Oct 17, 2026): macOS 26.5.2 (25F84), Command Line Tools only, Swift 6.3.3, macOS SDK 26.5, Apple model probe `available`, Node 24.14.0 with `node:sqlite`, signing identity `LocAI Local Code Signing` created.
-
----
 
 # (superseded) v6.8.5 — STOP: MAC LOOP B (owner) · M0–M5 built
 

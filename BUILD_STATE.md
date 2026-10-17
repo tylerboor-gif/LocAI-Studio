@@ -1,10 +1,14 @@
-# v6.8.5 — TAI native nervous system · Mac loop B PARTIAL / NOT FULLY ACCEPTED · M6–M9 in progress
+# v6.8.5 — TAI native nervous system · STOP: MAC LOOP C (owner) · Mac loop B PARTIAL / NOT FULLY ACCEPTED
 
 Branch `claude/gallant-volta-kh743c`, built on qualified v6.8.4.3 `main` at `de3a459fedb370fd32a548bbc31a0e2fc594ea8b` plus the owner inputs commit `4c5ed2c`. Version 6.8.5. Brief: `docs/build-contract/v6.8.5/BUILD_PLAN.md`; per-milestone record: `docs/build-contract/v6.8.5/HANDOFF.md`.
 
-M0–M5 complete. Mac loop A PASSED (5/5). Mac loop B (Oct 17): PARTIAL / NOT FULLY ACCEPTED — 3 PASS / 1 FAIL; natural barge-in FAIL preserved (owner-observed in all local modes); legacy-helper comparison not performed. Gate B correction to LocAI Voice barge-in made (source RCA, scripted reproduction, focused tests); not yet verified on the Mac. Continuing M6–M9 to the Mac loop C stop.
+M0–M9 complete against fixtures. Mac loop A PASSED (5/5). Mac loop B (Oct 17): PARTIAL / NOT FULLY ACCEPTED — 3 PASS / 1 FAIL; natural barge-in FAIL preserved (owner-observed in all local modes); legacy-helper comparison not performed. Gate B correction to LocAI Voice barge-in made; not yet verified on the Mac. M6 senses, M7 memory, M8 Apple Governor candidate and capabilities lab, M9 ambient listening and Always on built with focused tests. STOPPED for owner Mac loop C (`OWNER_ACCEPTANCE.md`, Loop C). M10 follows loop C.
 
 OWNER ACCEPTANCE PENDING / INDEPENDENT QUALIFICATION NOT RUN / NOT RELEASED. No paid provider call, no LocAI GitHub write, no full grid.
+
+## Previous v6.8.5 checkpoint (M6–M9 in progress after Gate B) — superseded
+
+M0–M5 complete. Mac loop A PASSED (5/5). Mac loop B (Oct 17): PARTIAL / NOT FULLY ACCEPTED — 3 PASS / 1 FAIL; natural barge-in FAIL preserved; legacy-helper comparison not performed. Gate B correction to LocAI Voice barge-in made (source RCA, scripted reproduction, focused tests). Continuing M6–M9 to the Mac loop C stop.
 
 ## Previous v6.8.5 checkpoint (GATE B REVIEW HOLD at `3ffb86d`) — superseded
 

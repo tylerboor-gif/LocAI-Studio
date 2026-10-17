@@ -79,7 +79,7 @@ export function NativeAppsPanel() {
 }
 
 export function AcceptancePanel() {
-  const [loop, setLoop] = useState<MacLoop | 'all'>('B');
+  const [loop, setLoop] = useState<MacLoop | 'all'>('C');
   const [records, setRecords] = useState<Record<string, CheckRecord>>({});
   const [running, setRunning] = useState('');
   const checks = checksForLoop(loop);
