@@ -64,5 +64,12 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
       audio: createBrowserAudio(),
     }),
   };
-  return new TaiSessionController({ adapters: factories, observe: opts.observe, onClosed: recordVoiceReceipt });
+  // v6.8.5: the session controller is frozen authority (v6.8.4.2 preserved hashes), so the new on-device modes get
+  // the same "an adapter error ends the session" rule as qwen-local here, from the observer, instead of inside it.
+  const endsOnError = new Set<TaiSessionMode>(['apple-intelligence', 'qwen-apple']);
+  const controller: TaiSessionController = new TaiSessionController({ adapters: factories, onClosed: recordVoiceReceipt, observe: (e, s) => {
+    opts.observe?.(e, s);
+    if (e.type === 'error' && s.state === 'error' && endsOnError.has(s.mode)) queueMicrotask(() => void controller.stop('Adapter connection ended'));
+  } });
+  return controller;
 }

@@ -5,7 +5,7 @@
 import { nativeInvoke as defaultInvoke, NativeCallError } from '../nativeClient';
 import { personaFor } from '../persona';
 import { loadTaiBehavior } from '../behaviorPrefs';
-import { BRAIN_MANIFESTS } from './manifests';
+import { BRAIN_MANIFESTS, APPLE_COMPACTION_INSTRUCTIONS } from './manifests';
 import type { Brain, BrainManifest } from '../contracts';
 import type { TaiResponderContext } from '../responder';
 
@@ -64,7 +64,7 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
     async summarize(text: string, signal?: AbortSignal) {
       const { result } = await invoke<{ values: { summary?: unknown }; ms: number }>('senses', 'appleModel', 'decide', {
         prompt: `Summarize this earlier part of a conversation in under 120 words. Keep facts the owner stated, open questions and decisions.\n\n${text.slice(0, 20000)}`,
-        instructions: 'You summarize conversations faithfully and briefly. No commentary.', schema: { name: 'Compaction', fields: [{ name: 'summary', kind: 'string', description: 'The summary.' }] }, temperature: 0 },
+        instructions: APPLE_COMPACTION_INSTRUCTIONS, schema: { name: 'Compaction', fields: [{ name: 'summary', kind: 'string', description: 'The summary.' }] }, temperature: 0 },
         { signal, deadlineMs: 15000, trace: false });
       return { summary: String(result.values.summary ?? ''), ms: result.ms };
     },

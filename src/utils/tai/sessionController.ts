@@ -107,14 +107,14 @@ export class TaiSessionController {
     return {
       emit: (e: TaiAdapterEvent) => {
         if (epoch !== this.session.epoch || !this.adapter) return; // stale or torn-down adapter: discarded before reduction
-        const event = { ...e, epoch, ...(e.type==='response.started'&&!e.speechSource ? {speechSource: mode==='qwen-text'?'none':(mode==='qwen-local'||mode==='qwen-apple'||mode==='apple-intelligence')?'apple-native':mode==='xai-realtime'?'xai-native':mode.startsWith('gemini-live-')?'google-native':undefined} : {}) } as TaiSessionEvent;
+        const event = { ...e, epoch, ...(e.type==='response.started'&&!e.speechSource ? {speechSource: mode==='qwen-text'?'none':mode==='qwen-local'?'apple-native':mode==='xai-realtime'?'xai-native':mode.startsWith('gemini-live-')?'google-native':undefined} : {}) } as TaiSessionEvent;
         /* Playback ownership follows real playback facts. */
         if (event.type === 'playback.started') {
           try { this.playback = this.audio.acquire('playback', mode, epoch); }
           catch (err) { this.dispatch({ type: 'error', epoch, at: this.now(), reason: String((err as Error).message), retryable: true }); void this.stop('Audio ownership failed'); return; }
         }
         const accepted = this.dispatch(event);
-        if (accepted && this.session.state==='error' && ['qwen-local','qwen-text','apple-local','apple-intelligence','qwen-apple','gemini-live-free','gemini-live-paid'].includes(mode)) void this.stop('Adapter connection ended');
+        if (accepted && this.session.state==='error' && ['qwen-local','qwen-text','apple-local','gemini-live-free','gemini-live-paid'].includes(mode)) void this.stop('Adapter connection ended');
         if (event.type === 'playback.ended' || event.type === 'response.cancelled') { this.audio.release(this.playback); this.playback = null; }
         if (event.type === 'session.connected' && accepted) this.startMeter(epoch, event.at);
         if (event.type === 'mic.stopped' && event.reason !== 'switch') { this.audio.release(this.mic); this.mic = null; }

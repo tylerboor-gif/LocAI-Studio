@@ -89,11 +89,10 @@ try {
     drive('apple-intelligence', voiceTurn('r-a', 'apple-intelligence'));
     drive('qwen-local', voiceTurn('r-q', 'qwen-local'));
     drive('xai-realtime', voiceTurn('r-x', 'xai-realtime'));
-    drive('text', [{ type: 'user.typed', turnId: 'note-1', text: 'buy strings' }]);
     const by = Object.fromEntries(records.map(r => [r.mode, r]));
-    assert.deepEqual(Object.keys(by).sort(), ['apple-intelligence', 'qwen-apple', 'qwen-local', 'text', 'xai-realtime'], 'every mode writes a record');
+    assert.deepEqual(Object.keys(by).sort(), ['apple-intelligence', 'qwen-apple', 'qwen-local', 'xai-realtime'], 'every model mode writes a record');
     assert.equal(by['qwen-apple'].answeredBy, 'apple'); assert.equal(by['qwen-apple'].route!.intent, 'math'); assert.equal(by['qwen-apple'].apple!.ttftMs, 200); assert.match(by['qwen-apple'].apple!.estimateBasis, /estimate|÷ 4/);
-    assert.equal(by['apple-intelligence'].answeredBy, 'apple'); assert.equal(by['qwen-local'].answeredBy, 'qwen'); assert.equal(by['xai-realtime'].answeredBy, 'cloud'); assert.equal(by.text.answeredBy, 'none');
+    assert.equal(by['apple-intelligence'].answeredBy, 'apple'); assert.equal(by['qwen-local'].answeredBy, 'qwen'); assert.equal(by['xai-realtime'].answeredBy, 'cloud');
     for (const r of Object.values(by)) { assert.equal(r.fingerprintId, 'fp-test'); assert.ok(r.stages.turnEnd); }
     const v = by['qwen-apple'].stages; for (const k of ['speechEnd', 'transcriptFinal', 'routeStart', 'routeEnd', 'brainFirstToken', 'firstAudioOut', 'turnEnd'] as const) assert.ok(Number.isFinite(v[k]), `stage ${k}`);
     assert.equal(by['qwen-apple'].text.prompt, 'what is two plus two');
@@ -108,6 +107,10 @@ try {
     let s2 = newTaiSession({ sessionId: 'barge', mode: 'qwen-local', at: 0 });
     for (const e of [{ type: 'session.connected' }, { type: 'response.started', responseId: 'r-b', source: 'qwen-local' }, { type: 'response.generated', responseId: 'r-b', text: 'long', cumulative: false }, { type: 'playback.started', responseId: 'r-b' }, { type: 'interruption.detected', cause: 'user-speech' }, { type: 'playback.ended', responseId: 'r-b', heardText: 'lo', heardMs: 50, completed: false }]) { t += 10; s2 = reduceTaiSession(s2, { epoch: s2.epoch, at: t, ...e } as TaiSessionEvent); rec.observe({ epoch: s2.epoch, at: t, ...e } as TaiSessionEvent, s2); }
     assert.equal(records.find(r => r.turnId === 'r-b')!.outcome.cancelledByBargeIn, true);
+    // The host-level telemetry records nothing for notes and rehearsals (no model; fixture dialogue).
+    const quiet: TaiTurnRecord[] = []; const tel = createTaiTelemetry({ queue: r => quiet.push(r), fingerprint: async () => { throw new Error('no fingerprint read for unrecorded modes'); } });
+    for (const mode of ['text', 'fixture', 'apple-local'] as const) { let q = newTaiSession({ sessionId: `q-${mode}`, mode, at: 0 }); for (const e of mode === 'text' ? [{ type: 'user.typed', turnId: 'n1', text: 'buy strings' }] : voiceTurn(`r-${mode}`, mode)) { t += 10; q = reduceTaiSession(q, { epoch: q.epoch, at: t, ...e } as TaiSessionEvent); tel.observe({ epoch: q.epoch, at: t, ...e } as TaiSessionEvent, q); } }
+    assert.equal(quiet.length, 0, 'notes and rehearsals are not recorded');
   });
 
   await provesAsync({ claim: ['v685.typed_routing'], id: 'v685.m5.router_typed_fallback_invalid_guardrail_pins', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'router.createTypedRouter → nativeClient → broker fixture appleModel.decide; decision records; routing rules' }, async () => {

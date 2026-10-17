@@ -25,3 +25,6 @@ export function brainForMode(mode: TaiSessionMode): BrainManifest {
   if ((mode as string) === 'qwen-apple') return BRAIN_MANIFESTS['qwen-apple-hybrid'];
   return BRAIN_MANIFESTS.rehearsal;
 }
+
+/** Apple's compaction assist (hybrid mode): data only, so the instruction registry can show it without importing the brain. */
+export const APPLE_COMPACTION_INSTRUCTIONS = 'You summarize conversations faithfully and briefly. No commentary.';

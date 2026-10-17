@@ -112,7 +112,7 @@ export function createAppleSpeechAdapter(opts: { bridge?: SpeechBridge; responde
     const j: Reply = { id: `apple-r${turnIndex}`, abort: new AbortController(), context: c, heard: '', heardMs: 0, started: false, sequence: 0 };
     reply = j;
     const abort = () => j.abort.abort(); c.signal.addEventListener('abort', abort, { once: true });
-    emit({ type: 'response.started', at: now(), responseId: j.id, source: responder.source, model: responder.model });
+    emit({ type: 'response.started', at: now(), responseId: j.id, source: responder.source, model: responder.model, ...(opts.mode === 'apple-intelligence' || opts.mode === 'qwen-apple' ? { speechSource: 'apple-native' as const } : {}) });
     const buffer = new SpeechSegments();
     let queued: Promise<void> = Promise.resolve();
     const enqueue = (segments: string[]) => {

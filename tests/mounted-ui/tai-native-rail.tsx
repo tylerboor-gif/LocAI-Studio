@@ -34,6 +34,9 @@ await provesAsync({ claim: ['v685.test_lab_native_rail', 'v685.acceptance_report
     const badge = r.root.findAll(n => n.props['data-stall-badge'])[0]; assert.ok(badge); assert.match(text(badge), /Stall 320 ms/);
     assert.match(text(r.root.findAll(n => n.props['data-stall-panel'])[0]), /click → heavy @ app\.js/);
     assert.match(text(r.root.findAll(n => n.props['data-native-apps'])[0]), /LocAI Voice.*Not running/s);
+    const loopSelect = r.root.findAll(n => n.type === 'select' && ['A', 'B', 'C', 'Final', 'all'].includes(n.props.value))[0];
+    assert.equal(loopSelect.props.value, 'B', 'the panel opens on the current Mac loop');
+    await act(async () => { loopSelect.props.onChange({ target: { value: 'A' } }); });
     const runAll = r.root.findAll(n => n.type === 'button' && text(n) === "Run this loop's checks")[0];
     await act(async () => { runAll.props.onClick(); });
     for (let i = 0; i < 200 && (r.root.findAll(n => n.type === 'button' && text(n) === 'Running…').length || !r.root.findAll(n => n.props['data-check'] === 'stall-monitor')[0].props.className); i++) await settle(50);

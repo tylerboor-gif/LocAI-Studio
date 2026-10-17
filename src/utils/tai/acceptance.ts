@@ -7,6 +7,11 @@
 import { APP_VERSION } from '../../types';
 import { nativeCapabilities, nativeInvoke, nativeSmokeRestart, nativeStatus, type NativeStatus } from './nativeClient';
 import { runSyntheticStall, getStallSnapshot, startStallMonitor } from '../perf/stallMonitor';
+import { appleDecide } from './router/router';
+import { validateTypedRoute } from './router/intents';
+import { personaFor } from './persona';
+import { BRAIN_MANIFESTS } from './brains/manifests';
+import { telemetryTurns, fetchTelemetryExport, flushTelemetry, benchRuns } from './telemetry/client';
 
 export type CheckStatus = 'not-run' | 'running' | 'pass' | 'fail' | 'needs-owner' | 'not-applicable';
 export type MacLoop = 'A' | 'B' | 'C' | 'Final';
@@ -78,7 +83,79 @@ export const ACCEPTANCE_CHECKS: AcceptanceCheck[] = [
       return { status: badge && stall.durationMs >= 250 ? 'pass' : 'fail', detail: `Recorded ${stall.durationMs} ms by ${observedBy}; attribution: ${stall.attribution}.`, metrics: { stallMs: stall.durationMs, observedBy, browserObserved: observedBy !== 'synthetic-measured' } };
     },
   },
+  {
+    id: 'apple-model', capability: 'Apple model', loop: 'B', title: "Apple's on-device model is Ready, decides, streams and cancels",
+    passMeans: 'Ready; schema-valid typed decision; tokens stream; cancel confirmed',
+    async run(): Promise<CheckOutcome> {
+      const ready = await nativeInvoke<{ state: string; detail: string; osBuild?: string }>('senses', 'appleModel', 'availability', {}, { deadlineMs: 15000 });
+      if (ready.result.state !== 'available') return { status: 'fail', detail: `Apple's model is not ready: ${ready.result.state} (${ready.result.detail}).`, metrics: { readiness: ready.result.state } };
+      const decision = await appleDecide(DECISION_INPUT);
+      const typed = validateTypedRoute(decision.values);
+      if (!typed.ok) return { status: 'fail', detail: `The typed decision did not match the schema: ${typed.problems.join('; ')}.`, metrics: { readiness: 'available', decideMs: decision.ms } };
+      const sessionId = `acceptance-${Date.now().toString(36)}`;
+      await nativeInvoke('senses', 'appleModel', 'open', { sessionId, instructions: personaFor(BRAIN_MANIFESTS['apple-intelligence'], '').text }, { deadlineMs: 15000 });
+      try {
+        let chunks = 0; let firstMs = null as number | null; const t0 = Date.now();
+        const streamed = await nativeInvoke<{ text: string; ttftMs: number | null; totalMs: number }>('senses', 'appleModel', 'respond', { sessionId, prompt: STREAM_PROMPT }, { deadlineMs: 60000, onChunk: () => { chunks++; firstMs ??= Date.now() - t0; } });
+        // Cancel: a longer answer, stopped as soon as its first words arrive.
+        const ac = new AbortController(); let cancelChunks = 0, cancelled = false, finishedFirst = false;
+        try { await nativeInvoke('senses', 'appleModel', 'respond', { sessionId, prompt: CANCEL_PROMPT }, { deadlineMs: 60000, signal: ac.signal, onChunk: () => { if (++cancelChunks === 1) ac.abort(); } }); finishedFirst = true; }
+        catch (e) { cancelled = (e as { code?: string }).code === 'cancelled'; }
+        const metrics = { readiness: 'available', osBuild: ready.result.osBuild ?? null, decideMs: decision.ms, intent: typed.value.intent, chunks, firstChunkMs: firstMs, ttftMs: streamed.result.ttftMs, totalMs: streamed.result.totalMs, cancelConfirmed: cancelled };
+        if (chunks < 2) return { status: 'fail', detail: `The answer arrived in ${chunks} piece(s) instead of streaming.`, metrics };
+        if (!cancelled) return { status: 'fail', detail: finishedFirst ? 'The longer answer finished before the cancel took effect.' : 'The cancel did not report as cancelled.', metrics };
+        return { status: 'pass', detail: `Ready on macOS ${ready.result.osBuild ?? 'Unknown'}; typed decision "${typed.value.intent}" in ${decision.ms} ms; ${chunks} streamed pieces, first after ${firstMs} ms; cancel confirmed.`, metrics };
+      } finally { await nativeInvoke('senses', 'appleModel', 'close', { sessionId }, { deadlineMs: 5000 }).catch(() => undefined); }
+    },
+  },
+  {
+    id: 'telemetry', capability: 'Telemetry', loop: 'B', title: 'The last TAI turn was recorded, and the export opens',
+    passMeans: 'Record has fingerprint and stage timings; export opens',
+    async run() {
+      await flushTelemetry();
+      const { turns } = await telemetryTurns(1);
+      const last = turns[0];
+      if (!last) return { status: 'fail', detail: 'No TAI turn has been recorded yet. Talk to TAI once in Test Lab, then run this check again.' };
+      const stages = Object.entries(last.stages).filter(([, v]) => Number.isFinite(v)).map(([k]) => k);
+      const rows = (JSON.parse(await fetchTelemetryExport('turns', 'json')) as { rows?: unknown[] }).rows?.length ?? 0;
+      const metrics = { mode: last.mode, answeredBy: last.answeredBy, fingerprint: !!last.fingerprintId, stages: stages.length, exportRows: rows };
+      if (!last.fingerprintId) return { status: 'fail', detail: 'The last turn record has no environment fingerprint.', metrics };
+      if (stages.length < 2) return { status: 'fail', detail: `The last turn record has ${stages.length} stage timing(s).`, metrics };
+      return { status: 'pass', detail: `Last turn (${last.mode}, answered by ${last.answeredBy}) has a fingerprint and ${stages.length} stage timings (${stages.join(', ')}); the export opened with ${rows} record(s).`, metrics };
+    },
+  },
+  {
+    id: 'benchmark-baseline', capability: 'Benchmarks', loop: 'B', title: 'A benchmark baseline is stored for this macOS build',
+    passMeans: 'At least one completed benchmark run carries this Mac\'s macOS build',
+    async run() {
+      const s = await nativeStatus();
+      const build = s.apps.senses.hello?.os?.build ?? s.apps.voice.hello?.os?.build ?? null;
+      const { runs } = await benchRuns();
+      const done = (runs as Array<{ kind?: string; status?: string; suiteId?: string; fingerprint?: { macOS?: { build?: string } } }>).filter(r => r.kind === 'benchmark' && r.status === 'complete');
+      const here = done.filter(r => !build || r.fingerprint?.macOS?.build === build);
+      const suites = [...new Set(here.map(r => r.suiteId))];
+      const metrics = { macOSBuild: build, completedRuns: here.length, suites: suites.join(',') };
+      if (!here.length) return { status: 'fail', detail: `No completed benchmark run for macOS ${build ?? 'Unknown'} yet. Open Test Lab → Benchmarks, run the suites, then Export benchmark record.`, metrics };
+      return { status: 'needs-owner', detail: `${here.length} completed run(s) for macOS ${build ?? 'Unknown'}: ${suites.join(', ')}.`, metrics, ownerQuestion: 'Did you click "Export benchmark record" and keep the file (it is named locai-afm-bench-<build>-<date>.json)?' };
+    },
+  },
+  {
+    id: 'natural-barge-in', capability: 'Voice', loop: 'B', title: 'Talking over TAI stops it (natural barge-in, observed by you)',
+    passMeans: 'Speaking over TAI in a live voice session stops its speech, and the transcript says you interrupted it',
+    async run() {
+      // Tracked separately since Loop A: the explicit interrupt passed there, but a microphone-triggered barge-in in a
+      // real conversation has not been observed on v6.8.5. This check records what the owner sees; it proves nothing alone.
+      const s = await nativeStatus();
+      const metrics = { voiceState: s.apps.voice.state, microphone: micState(s) };
+      if (s.apps.voice.state !== 'ready') return { status: 'fail', detail: `LocAI Voice is ${s.apps.voice.state}. Start a Qwen + Apple Intelligence session first.`, metrics };
+      return { status: 'needs-owner', detail: 'LocAI Voice is running. Use your normal speakers or headphones, and note which.', metrics, ownerQuestion: 'In a "Qwen + Apple Intelligence" voice session, ask a question that needs a long answer and start talking while TAI speaks. Did TAI stop, and does the transcript note say "interrupted when you spoke" (not "stopped" or "cut off")?' };
+    },
+  },
 ];
+
+const DECISION_INPUT = 'What is 12 times 12?';
+const STREAM_PROMPT = 'In two short sentences, what does a compressor do to a vocal?';
+const CANCEL_PROMPT = 'List twenty tips for recording acoustic guitar at home, one sentence each.';
 
 export const checksForLoop = (loop: MacLoop | 'all') => ACCEPTANCE_CHECKS.filter(c => loop === 'all' || c.loop === loop);
 

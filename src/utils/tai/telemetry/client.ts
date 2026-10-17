@@ -73,10 +73,13 @@ export const clearTelemetry = (kind: 'bench' | 'turns' | 'all') => postJson<{ cl
 export const telemetryRetention = () => getJson<{ days: number }>('retention');
 export const setTelemetryRetention = (days: number) => postJson<{ days: number }>('retention', { days });
 export const telemetryExportUrl = (kind: 'turns' | 'bench', format: 'json' | 'csv') => `/launcher/tai/telemetry/export?kind=${kind}&format=${format}`;
-export async function downloadTelemetryExport(kind: 'turns' | 'bench', format: 'json' | 'csv', fileName: string): Promise<void> {
+export async function fetchTelemetryExport(kind: 'turns' | 'bench', format: 'json' | 'csv'): Promise<string> {
   const r = await fetchImpl(telemetryExportUrl(kind, format), { headers: { 'X-LocAI-Client': 'locai-app' } });
   if (!r.ok) throw new Error(`Export failed (HTTP ${r.status})`);
-  const blob = new Blob([await r.text()], { type: format === 'csv' ? 'text/csv' : 'application/json' });
+  return r.text();
+}
+export async function downloadTelemetryExport(kind: 'turns' | 'bench', format: 'json' | 'csv', fileName: string): Promise<void> {
+  const blob = new Blob([await fetchTelemetryExport(kind, format)], { type: format === 'csv' ? 'text/csv' : 'application/json' });
   const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = fileName; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 

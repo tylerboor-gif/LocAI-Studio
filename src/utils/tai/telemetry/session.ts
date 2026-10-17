@@ -8,6 +8,8 @@ import type { HybridEvent } from '../brains/hybridBrain';
 import type { TaiSessionEvent, TaiSessionMode, TaiSessionV1 } from '../sessionProtocol';
 import type { TaiTurnRecord } from './types';
 
+const NOT_RECORDED: ReadonlySet<TaiSessionMode> = new Set(['fixture', 'apple-local', 'text']);
+
 export function createTaiTelemetry(opts: { queue?: (r: TaiTurnRecord) => void; fingerprint?: () => Promise<{ id: string } | null> } = {}) {
   let fingerprintId: string | null = null;
   const sampleResources = async (mode: TaiSessionMode): Promise<TaiTurnRecord['resources']> => {
@@ -19,6 +21,9 @@ export function createTaiTelemetry(opts: { queue?: (r: TaiTurnRecord) => void; f
   const usesApple = (m: TaiSessionMode) => m === 'apple-intelligence' || m === 'qwen-apple';
   return {
     observe(e: TaiSessionEvent, s: TaiSessionV1): void {
+      // Not recorded: rehearsals speak fixture dialogue (invented turns would pollute the routing evidence), and notes
+      // involve no model, no route and no speech. Both keep their promise of no launcher contact beyond speech.
+      if (NOT_RECORDED.has(s.mode)) return;
       if (e.type === 'session.connected') {
         void (opts.fingerprint ?? currentFingerprintId)().then(f => { fingerprintId = f?.id ?? null; });
         if (usesApple(s.mode) && getAppleActivity().state !== 'unavailable') appleActivity.ready();

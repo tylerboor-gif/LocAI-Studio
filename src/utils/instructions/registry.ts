@@ -11,7 +11,8 @@
 import { TAI_PERSONA, PERSONA_PARTS, PERSONA_EDITABLE, PERSONA_PART_LIMIT, renderPersona } from '../tai/persona';
 import { DEFAULT_TAI_BEHAVIOR, TAI_BEHAVIOR_LIMIT } from '../tai/behaviorContract';
 import { loadTaiBehavior, saveTaiBehavior } from '../tai/behaviorPrefs';
-import { BRAIN_MANIFESTS } from '../tai/brains/manifests';
+import { BRAIN_MANIFESTS, APPLE_COMPACTION_INSTRUCTIONS } from '../tai/brains/manifests';
+import { ROUTER_INSTRUCTIONS, ROUTER_VERSION } from '../tai/router/intents';
 import { GOVERNOR_QUESTION_INSTRUCTIONS, QWEN_GOVERNOR_INSTRUCTIONS } from '../governor/instructions';
 import { getLabState, setGovernorQuestionInstruction } from '../governor/store';
 import { getOverride, writeOverride } from './store';
@@ -118,6 +119,10 @@ export function instructionEntries(): InstructionEntry[] {
     }),
     { id: 'router.keyword-fallback', title: 'Router · keyword rules (fallback tier)', area: 'router', template: 'Deterministic keyword rules (weather, model advice) in qwenConductor.ts. Code, not text sent to a model; shown so the routing tier is visible.', effective: 'Deterministic keyword rules (weather, model advice) in qwenConductor.ts.', editable: false,
       lockedReason: 'Deterministic code, not an instruction a model reads. From M5 it runs only when Apple Intelligence is unavailable, and is labelled as the fallback tier.', version: 0, lastEdit: null, source: 'src/utils/tai/qwenConductor.ts', consumers: 'TAI routing (Qwen modes)' },
+    { id: 'router.apple-typed', title: 'Router · Apple typed decision', area: 'router', template: ROUTER_INSTRUCTIONS, effective: ROUTER_INSTRUCTIONS, editable: false,
+      lockedReason: `Versioned with the typed schema (router v${ROUTER_VERSION}); benchmark results and adaptation evidence are only comparable while it stays fixed. A change ships as a new router version.`, version: ROUTER_VERSION, lastEdit: null, source: 'src/utils/tai/router/intents.ts', consumers: 'TAI routing in Qwen + Apple Intelligence; Routing benchmarks; Apple probe' },
+    { id: 'apple.compaction', title: 'Apple Intelligence · conversation compaction', area: 'router', template: APPLE_COMPACTION_INSTRUCTIONS, effective: APPLE_COMPACTION_INSTRUCTIONS, editable: false,
+      lockedReason: 'An assist, not a persona: it only shortens older turns for Qwen. Fixed so the compaction benchmark stays comparable.', version: 1, lastEdit: null, source: 'src/utils/tai/brains/manifests.ts', consumers: 'Qwen + Apple Intelligence (long conversations), via appleBrain.ts' },
     ...INSTRUCTION_INVENTORY.map((x): InstructionEntry => ({ id: `inventory.${x.source}`, title: x.source, area: 'inventory', template: x.what, effective: x.what, editable: false,
       lockedReason: 'Listed for visibility. Editable prompts for these surfaces are the Core system prompts above, the project instruction, or the stance picker.', version: 0, lastEdit: null, source: x.source, consumers: 'See source' })),
   ];
