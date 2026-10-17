@@ -47,3 +47,5 @@ Existing Gate D tests re-run on this branch: `tests/work-queue/remote-lane.ts`, 
 **Decisions recorded.** Constitution §7 gains D14–D24 (the owner decisions from the plan's Ground truth); §1 checkpoint refreshed to 2026-10-17; its sentence naming Fable as v6.8.5 builder corrected to Opus 5.5. `OWNER_PLAN.md` and `DECISION_LAB_AUDIT.md` under `docs/build-contract/v6.8.4.3/` left unchanged as historical records; LocAI's `claude-fable-5-1` model entries untouched.
 
 **Version.** 6.8.5 in `package.json`, `package-lock.json`, `src/types.ts`; release manifest entry and release note added; two historical handoff tests that pin "the current version" updated from 6.8.4.3 to 6.8.5.
+
+**M0 static checks.** Version check PASS (6.8.5). `tsc -b` exit 0. `npm run build` PASS (existing chunk/dynamic-import warnings only). Whole-source lint 295 errors / 194 warnings, unchanged; the new test file lints clean. Version-affected focused tests PASS: `bench-integrity/owner-plan-authority`, the three `bench-integrity/v6842*` handoff files, `mounted-ui/app-root`.
