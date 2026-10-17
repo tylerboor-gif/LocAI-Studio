@@ -442,7 +442,8 @@ export async function runProviderExecution(r: ExecutionRequest): Promise<Executi
       // Preserve safe available work before a bounded continuation/reassignment.
       if(terminalError.evidence.failureClass!=='runtime-terminated'){
         try{await retrieveOutputs();}catch(retrievalError){r.onStatus?.(`Partial output retrieval: ${retrievalError instanceof Error?retrievalError.message:'unavailable'}; existing LocAI checkpoint retained`);}
-        if(files.length){validateExecutionFiles(files);await idbPutStrict(`${deliveryKey}:partial`,JSON.stringify({files,text,billing,environmentId:state?.id,completed:false}));await r.importFiles(files);}
+        if(files.length){validateExecutionFiles(files);await idbPutStrict(`${deliveryKey}:partial`,JSON.stringify({files,text,billing,environmentId:state?.id,completed:false}));try{await r.importFiles(files);}catch(importError){r.onWarning?.(`Available partial output saved; checkpoint import/publication needs attention: ${importError instanceof Error?importError.message:String(importError)}. Original provider failure remains; no task PASS.`,async()=>{await r.importFiles(files);});}}
+        else r.onStatus?.('Interrupted provider returned no recoverable output bytes; no WIP checkpoint was published.');
       }
       throw terminalError;
     }

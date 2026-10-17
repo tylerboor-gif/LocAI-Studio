@@ -13,7 +13,7 @@
 // mismatch, so editing files after this command cannot produce a passing receipt.
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, resolve, relative, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildManifest, manifestFingerprintEntries } from './manifest.mjs';
 import { sha256 } from './common.mjs';
@@ -62,6 +62,8 @@ if (command === 'install') {
 } else if (command === 'checkpoint') {
   const outIndex = rest.indexOf('--out');
   const out = outIndex >= 0 ? resolve(rest[outIndex + 1] ?? '.') : root;
+  if(out===root||(!relative(root,out).startsWith('..')&&!isAbsolute(relative(root,out))))throw new Error('Checkpoint output directory must be outside the verified workspace.');
+  const wip=rest.includes('--wip');
   const startedAt = Date.now();
   const preHash = fingerprint(buildManifest(root).files);
   const results = transfer.scripts.map(script => ({ script, ...run('npm', ['run', '--silent', script]) }));
@@ -71,7 +73,7 @@ if (command === 'install') {
   const deleted = Object.keys(transfer.files).filter(rel => !(rel in after)).sort();
   const install = existsSync(join(toolDir, 'install.json')) ? JSON.parse(readFileSync(join(toolDir, 'install.json'), 'utf8')) : null;
   const receipt = { preHash, postHash, results, install: install && { command: install.command, exitCode: install.exitCode, ms: install.ms }, startedAt, endedAt: Date.now() };
-  const checkpoint = { schema: 1, gate: transfer.gate, transferId: transfer.transferId, transferFingerprint: transfer.transferFingerprint, changed, deleted, receipt };
+  const checkpoint = { schema: 1, jobId:transfer.jobId, wip, gate: transfer.gate, transferId: transfer.transferId, transferFingerprint: transfer.transferFingerprint, changed, deleted, receipt };
   const entries = [{ name: 'checkpoint.json', data: Buffer.from(JSON.stringify(checkpoint, null, 2)) }, ...changed.map(rel => ({ name: `files/${rel}`, data: readFileSync(join(root, rel)) }))];
   mkdirSync(out, { recursive: true });
   writeFileSync(join(out, transfer.output), zipStore(entries));

@@ -1,3 +1,4 @@
+import {assertLocalExecutionAllowed,beginLocalExecution} from './heal/remote-lane.mjs';
 // ── scripts/job-workspace.mjs (v6.4.3 §24/§25/§26) ───────────────────────────
 //
 // AN ISOLATED WORKING AREA PER HUB JOB.
@@ -204,6 +205,7 @@ export function scriptRefusal(name, availableScripts = null) {
  * spawned running.
  */
 export function runWorkspaceScript(rootPath, name, { timeoutMs = RUN_TIMEOUT_MS, signal } = {}) {
+  try{assertLocalExecutionAllowed(rootPath);}catch(e){return Promise.resolve({ok:false,refused:true,code:e.code,error:e.message,usd:0});}
   const refusal = scriptRefusal(name);
   if (refusal) return Promise.resolve({ ok: false, error: refusal });
   let rootReal;
@@ -233,6 +235,7 @@ export function runWorkspaceScript(rootPath, name, { timeoutMs = RUN_TIMEOUT_MS,
       if (out.length >= MAX_OUTPUT_CHARS) { truncated = true; return; }
       out += String(chunk).slice(0, MAX_OUTPUT_CHARS - out.length);
     };
+    const release=beginLocalExecution();
     const child = spawn('npm', ['run', '--silent', name], {
       cwd: rootReal,
       detached: true,
@@ -259,6 +262,7 @@ export function runWorkspaceScript(rootPath, name, { timeoutMs = RUN_TIMEOUT_MS,
     const settle = (code) => {
       if (settled) return;
       settled = true;
+      killTree();release();
       clearTimeout(timer);
       signal?.removeEventListener('abort', onAbort);
       resolveRun({
@@ -278,6 +282,7 @@ export function runWorkspaceScript(rootPath, name, { timeoutMs = RUN_TIMEOUT_MS,
     child.on('error', (err) => {
       if (settled) return;
       settled = true;
+      killTree();release();
       clearTimeout(timer);
       signal?.removeEventListener('abort', onAbort);
       resolveRun({ ok: false, error: err?.message ?? 'Could not start npm.', usd: 0 });

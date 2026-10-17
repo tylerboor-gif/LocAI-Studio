@@ -3,7 +3,7 @@ import type { HubJob } from '../utils/hub';
 import { setCodeJobRemoteLane } from '../utils/hub';
 import { getTickets } from '../utils/tickets';
 import { githubPublisherAction, GITHUB_REPOSITORY } from '../utils/githubClient';
-import { healRemoteStatus, healRemoteRecover, type RemoteLaneStatus } from '../utils/healClient';
+import { healRemoteStatus, healRemoteRecover, healRemotePublish, type RemoteLaneStatus } from '../utils/healClient';
 import { REMOTE_LANE_ENVIRONMENTS, isRemoteLaneJob, type RemoteLaneEnvironment } from '../utils/remoteCodeJob';
 
 /* v6.8.4.3 D3 — issue-linked branch publishing.
@@ -56,7 +56,7 @@ export function IssueJobPublishing({ job }: { job: HubJob }) {
       } catch (e) { if (live) setError(message(e)); }
     })();
     return () => { live = false; };
-  }, [job.id, remote, version]);
+  }, [job.id, remote, version,job.codeJob?.change?.updatedAt]);
 
   if (!issues.length || !job.codeJob?.staged || issue === null) return null;
   const run = async (fn: () => Promise<unknown>) => {
@@ -98,10 +98,11 @@ export function IssueJobPublishing({ job }: { job: HubJob }) {
     <p className="hub-fine">Checks per gate: {r.scripts.join(', ')} · dependency egress: {r.allowedDomains.join(', ') || 'none'}{plan?.skippedInstallScripts?.length ? ` · ${plan.skippedInstallScripts.length} package install scripts are skipped remotely (${plan.skippedInstallScripts.map(p => p.name).join(', ')})` : ''}. Remote receipts are evidence from the provider environment, not qualification.</p>
     {status?.pending && <p role="status">A checkpoint ({status.pending.gate}) was interrupted while {status.pending.phase}.{' '}
       <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => void run(async () => { const x = await healRemoteRecover(job.id); if (!x.ok) throw new Error(x.error ?? 'Recovery failed'); })}>Recover from saved checkpoint</button></p>}
-    {!!status?.checkpoints?.length && <ul className="hub-fine">{status.checkpoints.map(c => <li key={c.receiptId}>{c.gate}: {c.passed ? 'PASS' : 'FAIL'}{c.applied === false ? ' (not applied: bytes did not match the verified workspace)' : ''} · {c.checkpointSha256.slice(0, 12)}</li>)}</ul>}
+    {!!status?.checkpoints?.length && <ul className="hub-fine">{status.checkpoints.map(c => <li key={c.receiptId}>{c.gate}: verification {c.passed?'verified':'failed'}{c.wip?' / WIP INCOMPLETE':''} · publication {c.publication?.state??'not confirmed'}{c.publication?.sha?` · ${c.publication.sha}`:''}{c.applied === false ? ' (not applied: bytes did not match the verified workspace)' : ''} · {c.checkpointSha256.slice(0, 12)}{c.applied!==false&&c.publication?.state!=='pushed'&&<button className="btn btn-ghost btn-sm" disabled={busy} onClick={()=>void run(async()=>{const result=await healRemotePublish(job.id,c.gate);if(result.publication?.state!=='pushed')throw new Error('Publication remains blocked; saved checkpoint retained.');})}>Retry saved publication</button>}</li>)}</ul>}
 
-    {!active && <>
-      <p className="hub-fine">{record?.revoked ? 'The previous grant was revoked.' : record ? 'The previous grant expired.' : 'No publishing grant yet.'} A grant lets passed remote gates push automatically to <code>locai/issue-{issue}-job-{job.id}</code> only. macOS will show the exact grant for your approval.</p>
+    {record&&!active&&<p role="status">Grant {record.revoked?'revoked':'expired'}. No further publishing is authorized; use a new bounded owner-approved job.</p>}
+    {!record && <>
+      <p className="hub-fine">No publishing grant yet. A grant lets passed remote gates push automatically to <code>locai/issue-{issue}-job-{job.id}</code> only. macOS will show the exact grant for your approval.</p>
       <label className="hub-fine">Allowed paths (comma-separated; folders end with /){' '}<input value={paths} onChange={e => setPaths(e.target.value)} disabled={busy} /></label>
       <label className="hub-fine">Recorded spend limit, USD (best effort; provider limits are not hard caps){' '}<input value={spend} onChange={e => setSpend(e.target.value)} inputMode="decimal" disabled={busy} /></label>
       <label className="hub-fine">Grant expires after (hours, max 24){' '}<input value={hours} onChange={e => setHours(e.target.value)} inputMode="numeric" disabled={busy} /></label>
@@ -109,8 +110,8 @@ export function IssueJobPublishing({ job }: { job: HubJob }) {
       <button className="btn btn-primary" disabled={busy || !list(paths).length}
         onClick={() => void run(() => githubPublisherAction({
           action: 'authorize', jobId: job.id, repository: GITHUB_REPOSITORY, mode: 'checkpoints', ownerApproved: true,
-          issue, baseSHA: 'staged-head', allowedPaths: list(paths),
-          contract: `${job.name}\n\nIssue #${issue}: ${issues[0].github!.title}\n\n${job.goal}`.slice(0, 120000),
+          scripts:r.scripts,issue, baseSHA: 'staged-head', allowedPaths: list(paths),
+          contract: `${job.name}\n\nIssue #${issue}: ${issues[0].github!.title}\n\n${job.goal}\n\nApproved plan ${job.approvedPlanFingerprint??'Unknown'}\n${job.planText??''}`.slice(0, 120000),
           spendLimitUSD: Math.max(0, Number(spend) || 0), egress: 'remote-provider-source', environmentId: r.environmentId,
           dependencyChanges: deps, expiresAt: Date.now() + Math.min(24, Math.max(1, Number(hours) || 8)) * 3600000 - 60000,
         }))}>Authorize branch publishing…</button>
@@ -118,7 +119,7 @@ export function IssueJobPublishing({ job }: { job: HubJob }) {
 
     {record && <>
       <p className="hub-fine">Branch <code>{record.authorization.branch}</code> · {record.publications.length} checkpoint commit(s){record.authorization.dependencyChanges ? ' · dependency changes ALLOWED' : ''}{active ? ` · grant expires ${new Date(record.authorization.expiresAt).toLocaleString()}` : ''}</p>
-      {!!record.publications.length && <ul className="hub-fine">{record.publications.map(p => <li key={p.sha}>{p.gate} · {p.sha.slice(0, 10)}{p.wip ? ' · WIP' : ''}</li>)}</ul>}
+      {!!record.publications.length && <ul className="hub-fine">{record.publications.map(p => <li key={p.sha}>{p.gate} · {p.sha.slice(0, 10)}{p.wip ? ' · WIP / INCOMPLETE' : ''} · {p.state}</li>)}</ul>}
       {record.pr ? <p role="status">Draft PR <a href={record.pr.url} target="_blank" rel="noreferrer">#{record.pr.number}</a> · {record.pr.status}. Review the diff in GitHub or GitHub Desktop, then smoke test before anything is merged.</p>
         : active && !!record.publications.length && <>
           <label className="hub-fine">Target branch for the draft PR{' '}<input value={target} onChange={e => setTarget(e.target.value)} disabled={busy} placeholder="e.g. feat/v6.8.4.3-github-native-debt" /></label>

@@ -11,10 +11,10 @@ export class GitHubClientError extends Error {constructor(message:string,public 
 let transport:typeof fetch=(...args)=>fetch(...args);let session:Session|null=null;
 /** Explicit fixture seam; never supplied by a model or persisted. */
 export function setGitHubTransportForTests(fn:typeof fetch|null):void {transport=fn??((...args)=>fetch(...args));session=null;}
-async function call<T>(path:string,body?:unknown):Promise<T>{
+async function call<T>(path:string,body?:unknown,signal?:AbortSignal):Promise<T>{
  const headers:Record<string,string>={'X-LocAI-Client':'locai-app'};
  if(body!==undefined){if(!session||session.expiresAt<=Date.now())session=await call<Session>('session');headers['X-LocAI-Capability']=session.capability;headers['Content-Type']='application/json';}
- let response:Response;try{response=await transport('/launcher/github/'+path,{method:body===undefined?'GET':'POST',headers,body:body===undefined?undefined:JSON.stringify(body)});}catch{throw new GitHubClientError('GitHub launcher is unavailable. Your draft is unsent.','offline');}
+ let response:Response;try{response=await transport('/launcher/github/'+path,{method:body===undefined?'GET':'POST',headers,body:body===undefined?undefined:JSON.stringify(body),signal});}catch{throw new GitHubClientError('GitHub launcher is unavailable. Your draft is unsent.','offline');}
  let result:{ok:boolean;value:T;error?:string;code?:string;retryAt?:number};try{result=await response.json();}catch{throw new GitHubClientError('GitHub launcher returned an invalid response.','invalid');}
  if(!response.ok||!result.ok)throw new GitHubClientError(result.error??'GitHub request refused.',result.code??'offline',result.retryAt);
  return result.value;
@@ -26,3 +26,6 @@ export const connectGitHub=()=>call<{connected:boolean}>('connect',{});
 /** Mutations always use server-side preview/approve; no arbitrary REST or URL surface. */
 export const githubOwnerAction=<T>(body:unknown)=>call<T>('mutations',body);
 export const githubPublisherAction=<T>(body:unknown)=>call<T>('publisher',body);
+
+/** Remote-lane mutations share the native-grant/capability boundary, never a naked heal POST. */
+export const githubRemoteAction=<T>(body:unknown,signal?:AbortSignal)=>call<T>('remote',body,signal);

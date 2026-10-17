@@ -75,6 +75,7 @@ export function dependencyStatus(repoDir) {
 
 /** Read-only, deterministic pre-run check. No install, provider or network. */
 export function dependencyReadiness(repoDir,{cacheDir}={}) {
+ try{assertLocalExecutionAllowed(repoDir);}catch(e){return {state:'Blocked',detail:e.message,requirements:[],network:false,at:Date.now()};}
  const at=Date.now(),installed=dependencyStatus(repoDir);
  const result=(state,detail,requirements=[])=>({state,detail,requirements,at,network:false});
  if(installed.status==='ready')return result('Ready offline',installed.detail);

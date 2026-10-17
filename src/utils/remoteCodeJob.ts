@@ -1,3 +1,4 @@
+import {sha256Hex} from './sourceCapture';
 // ── remoteCodeJob.ts (v6.8.4.3 Gate D1/D2) — remote-verified code-job lane ──
 //
 // A DISTINCT, deterministic execution contract, not a prompt preference. For a
@@ -24,8 +25,8 @@ export const isRemoteLaneJob = (job: { codeJob?: { lane?: string } }): boolean =
 export const isRemoteLaneEnvironment = (id?: string | null): id is RemoteLaneEnvironment => !!id && (REMOTE_LANE_ENVIRONMENTS as readonly string[]).includes(id);
 
 /** Deterministic, launcher-safe gate identifier for a task. */
-export function remoteGateId(task: Pick<HubTask, 'id'>): string {
-  return task.id.replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^[^A-Za-z0-9]+/, '').slice(0, 64) || 'gate';
+export async function remoteGateId(task:Pick<HubTask,'id'|'attempts'>):Promise<string> {
+ const hash=await sha256Hex(task.id);const prefix=task.id.replace(/[^A-Za-z0-9._-]+/g,'-').replace(/^[^A-Za-z0-9]+/,'').slice(0,32)||'gate';return `${prefix}-${hash.slice(0,16)}-a${task.attempts??1}`.slice(0,64);
 }
 
 /** Capabilities a remote gate needs. Network is an allowlist taken from the launcher's lockfile-derived plan. */
@@ -68,7 +69,7 @@ export async function remoteExecutionCopies(job: HubJob, role: HubRole, task: Hu
   if (problem) throw new Error(problem);
   if (!role.canWrite) throw new Error('A remote-verified gate requires a writing worker role.');
   const remote = job.codeJob!.remote!;
-  const gate = remoteGateId(task);
+  const gate = await remoteGateId(task);
   const transfer = await healRemoteTransfer(job.id, gate, remote.scripts, signal);
   if (!transfer.ok) throw new Error(`Source transfer refused (${transfer.code ?? 'refused'}): ${transfer.error ?? 'unknown'}`);
   const files: ExecutionFile[] = [
@@ -82,11 +83,15 @@ export async function remoteExecutionCopies(job: HubJob, role: HubRole, task: Hu
       const out = outputs.find(f => f.name === transfer.output || f.name.endsWith(`/${transfer.output}`));
       if (!out) throw new Error(`The remote gate did not return ${transfer.output}; nothing was applied.`);
       const base64 = out.encoding === 'base64' && out.dataBase64 ? out.dataBase64 : toBase64(fileBytes(out));
-      let receipt: RemoteReceipt = await healRemoteCheckpoint(job.id, gate, base64, { environmentId: remote.environmentId, provider: String(role.provider), model: role.model }, signal);
+      let receipt: RemoteReceipt = await healRemoteCheckpoint(job.id, gate, base64, { environmentId: remote.environmentId, provider: String(role.provider), model: role.model });
+      // Import already-returned bytes even when dispatch was stopped. The server still
+      // enforces the issued source, native grant, expiry and publication identity.
       // An interrupted ingest of these same bytes resumes from the launcher's persisted copy.
       if (!receipt.ok && receipt.code === 'REMOTE_PENDING') receipt = await healRemoteRecover(job.id);
       if (!receipt.ok) throw new Error(`Remote checkpoint refused (${receipt.code ?? 'refused'}): ${receipt.error ?? 'unknown'}`);
+      if(receipt.wip)throw new Error(`Remote WIP / INCOMPLETE checkpoint retained; publication ${receipt.publication?.state??'not confirmed'}. No task PASS claimed.`);
       if (!receipt.passed) throw new Error(`Remote checkpoint ${gate} was recorded as FAILED: ${(receipt.reasons ?? []).join(' ') || 'declared checks failed'}. It is saved as evidence and was not published.`);
+      if(receipt.publication?.state!=='pushed'||!receipt.publication.sha)throw new Error(`Remote checkpoint VERIFIED but publication ${receipt.publication?.state??'unconfirmed'}. Bytes are saved; retry publication/import without rerunning the provider.`);
     },
   };
 }

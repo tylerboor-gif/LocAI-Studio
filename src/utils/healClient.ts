@@ -1,3 +1,4 @@
+import {githubRemoteAction} from './githubClient';
 // ── healClient.ts (v6.6.3) — browser side of the contained self-heal bridge ──
 // Thin: every boundary (containment, offline runner, profile, ZIP safety) is
 // enforced in scripts/heal/* on the Node side. This only calls it.
@@ -98,20 +99,22 @@ export function healDownloadUrl(jobId: string, name: string): string {
 /* ── v6.8.4.3 D1/D2 — remote-verified lane (launcher never executes this job's code) ── */
 export interface RemoteDependencyPlan { ok: boolean; installCommand?: string; allowedDomains?: string[]; skippedInstallScripts?: Array<{ name: string; version: string | null; optional: boolean; dev: boolean }>; skippedOwnLifecycleScripts?: string[]; note?: string; detail?: string }
 export interface RemoteTransfer { ok: boolean; gate: string; name: string; base64: string; sha256: string; bytes: number; output: string; readme: string; dependencyPlan: RemoteDependencyPlan; measurement: { entries: number; expandedBytes: number; compressedBytes: number; excludedByContract: number; disclosedKeyShapes: string[] }; error?: string; code?: string }
-export interface RemoteReceipt { ok: boolean; receiptId?: string; gate?: string; passed?: boolean; reasons?: string[]; evidenceClass?: 'remote-model-environment'; checkpointSha256?: string; publisherCandidateFingerprint?: string; results?: Array<{ script: string; ok: boolean; exitCode: number | null; ms: number; output: string }>; changed?: string[]; deleted?: string[]; publication?: Record<string, unknown> | null; error?: string; code?: string; recovered?: boolean }
-export interface RemoteLaneStatus { ok: boolean; enrolled: boolean; corrupt?: boolean; checkpoints?: Array<{ gate: string; receiptId: string; checkpointSha256: string; candidateFingerprint: string | null; passed: boolean; applied?: boolean; at: number }>; pending?: { gate: string; phase: string; at: number } | null; transfers?: Record<string, { transferId: string; sha256: string; bytes: number; scripts: string[]; output: string; createdAt: number }>; dependencyPlan?: RemoteDependencyPlan; error?: string }
+export interface RemoteReceipt { ok: boolean; receiptId?: string; gate?: string; passed?: boolean; reasons?: string[]; evidenceClass?: 'remote-model-environment'; checkpointSha256?: string; publisherCandidateFingerprint?: string; results?: Array<{ script: string; ok: boolean; exitCode: number | null; ms: number; output: string }>; changed?: string[]; deleted?: string[]; wip?:boolean;applied?:boolean;publication?: {state?:string;sha?:string;code?:string|null;message?:string} | null; error?: string; code?: string; recovered?: boolean }
+export interface RemoteLaneStatus { ok: boolean; enrolled: boolean; corrupt?: boolean; currentCandidateFingerprint?:string; checkpoints?: Array<{ gate: string; receiptId: string; checkpointSha256: string; candidateFingerprint: string | null; passed: boolean; applied?: boolean; at: number; wip?:boolean;state?:string;publication?:{state?:string;sha?:string;code?:string|null} }>; pending?: { gate: string; phase: string; at: number } | null; transfers?: Record<string, { transferId: string; sha256: string; bytes: number; scripts: string[]; output: string; createdAt: number }>; dependencyPlan?: RemoteDependencyPlan; error?: string }
 export async function healRemoteEnroll(jobId: string, environmentId: string, issue?: number | null): Promise<{ ok: boolean; dependencyPlan?: RemoteDependencyPlan; error?: string; code?: string }> {
-  return (await post('remote-enroll', { jobId, environmentId, issue: issue ?? null })).body as never;
+  return githubRemoteAction({action:'enroll',jobId,environmentId,issue:issue??null});
 }
 export async function healRemoteTransfer(jobId: string, gate: string, scripts: string[], signal?: AbortSignal): Promise<RemoteTransfer> {
-  return (await post('remote-transfer', { jobId, gate, scripts }, signal)).body as unknown as RemoteTransfer;
+  return githubRemoteAction({action:'transfer',jobId,gate,scripts},signal);
 }
 export async function healRemoteCheckpoint(jobId: string, gate: string, base64: string, provenance: Record<string, string | undefined>, signal?: AbortSignal): Promise<RemoteReceipt> {
-  return (await post('remote-checkpoint', { jobId, gate, base64, provenance }, signal)).body as unknown as RemoteReceipt;
+  return githubRemoteAction({action:'checkpoint',jobId,gate,base64,provenance},signal);
 }
 export async function healRemoteRecover(jobId: string): Promise<RemoteReceipt> {
-  return (await post('remote-recover', { jobId })).body as unknown as RemoteReceipt;
+  return githubRemoteAction({action:'recover',jobId});
 }
 export async function healRemoteStatus(jobId: string): Promise<RemoteLaneStatus> {
-  return (await transport(`remote-status?${q(jobId)}`)).body as unknown as RemoteLaneStatus;
+  return githubRemoteAction({action:'status',jobId});
 }
+
+export const healRemotePublish=(jobId:string,gate:string)=>githubRemoteAction<RemoteReceipt>({action:'publish',jobId,gate});
