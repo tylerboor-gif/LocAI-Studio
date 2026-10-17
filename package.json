@@ -23,6 +23,8 @@
     "bench": "node scripts/bench-run.mjs",
     "tai:speech:build": "bash scripts/tai-speech/build.sh",
     "tai:speech:swift6-check": "bash scripts/tai-speech/build.sh --swift6-check",
+    "tai:native-build": "bash scripts/tai-native/build.sh",
+    "tai:native-check": "node scripts/tai-native/native-check.mjs",
     "test": "node scripts/run-suites.mjs --release current",
     "test:suite": "node scripts/run-suites.mjs --suite",
     "test:all": "node scripts/run-suites.mjs"
