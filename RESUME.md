@@ -1,3 +1,14 @@
+# v6.8.5 — M0 IN PROGRESS (TAI native nervous system)
+
+**Build branch:** `claude/gallant-volta-kh743c`  
+**Starting baseline (`origin/main`):** `de3a459fedb370fd32a548bbc31a0e2fc594ea8b` (qualified v6.8.4.3; never pushed to, merged into or changed)  
+**Inputs commit:** `4c5ed2c` (from `v6.8.5-inputs`: build plan + Gate D patch), fast-forwarded onto this branch.  
+**Brief:** `docs/build-contract/v6.8.5/BUILD_PLAN.md`. Builder role: Opus 5.5.
+
+Status: ENGINEERING IN PROGRESS / NOT RELEASED. Next: record lint baseline, check and apply Gate D patch, write D4 tests. Next owner action: none yet (first stop is Mac loop A after M1).
+
+---
+
 # v6.8.4.3 surgical qualification corrections — OWNER REVIEW PENDING
 
 QUALIFICATION FAILED on original delivery 1e3eb9001dae9a0e9501246f765004944947f5f5: Luna executed 266 files, 262 PASS / 4 FAIL, exit 1. Corrections address only the four failing contracts. OWNER REVIEW PENDING / NOT OFFICIALLY RELEASED. Focused verification does not supersede that historical result; independent qualification of the corrected commit remains pending separate authorization. Version remains 6.8.4.3. Read docs/build-contract/v6.8.4.3/QUALIFICATION_CORRECTIONS.md.
