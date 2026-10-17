@@ -69,7 +69,7 @@ await provesAsync({ claim: 'v6841.gemini_tier_consent', id: 'v6841r3.free_mint_m
   const free = readGeminiLiveProfiles().find(p => p.tier === 'free')!;
   let network = 0;
   const oldFetch = globalThis.fetch;
-  globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => { network++; const b = JSON.parse(String(init?.body)); return Response.json({ kind: 'ok', profileId: free.id, tier: 'free', value: 'short-ephemeral', expiresAt: Date.now() + 200000, newSessionExpiresAt: Date.now() + 60000, setup: geminiLiveSetup({ behavior: b.behavior }) }); }) as typeof fetch;
+  globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => { network++; const b = JSON.parse(String(init?.body)); return Response.json({ kind: 'ok', profileId: free.id, tier: 'free', value: 'short-ephemeral', expiresAt: Date.now() + 200000, newSessionExpiresAt: Date.now() + 60000, setup: geminiLiveSetup({ persona: b.persona }) }); }) as typeof fetch;
   try {
     const sessionId = 'r3-free-' + crypto.randomUUID();
     const ctx: any = { sessionId, signal: new AbortController().signal, voiceId: null, sink: { emit() {} }, consent: { profileId: free.id, tier: 'free', audioEgressConsent: true, capMs: 60000, tools: [] } };

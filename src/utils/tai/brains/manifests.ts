@@ -1,0 +1,27 @@
+// ── brains/manifests.ts (v6.8.5 M2) — one manifest per brain behind BrainContract v1 ──
+// The selector's modes map onto these brains. Apple Intelligence brains are added in M3; their context size is a
+// Mac VERIFY item, so it is declared unknown until measured.
+import { BRAIN_CONTRACT_VERSION, type BrainId, type BrainManifest } from '../contracts';
+import type { TaiSessionMode } from '../sessionProtocol';
+
+const base = { contract: BRAIN_CONTRACT_VERSION, tools: false, imageInput: false } as const;
+
+export const BRAIN_MANIFESTS: Readonly<Record<BrainId, BrainManifest>> = Object.freeze({
+  qwen: { ...base, id: 'qwen', label: 'Qwen3.5-4B (local, MLX 4-bit)', version: 'qwen3.5-4b-mlx-4bit', streaming: true, contextTokens: 16384, contextBasis: 'runtime-reported', typedOutput: false, languages: ['en'], residency: 'on-device-launcher', persona: 'full', speech: 'apple-native', metering: 'not-metered' },
+  'apple-intelligence': { ...base, id: 'apple-intelligence', label: "Apple Intelligence (Apple's on-device model)", version: 'macos-build', streaming: true, contextTokens: null, contextBasis: 'verify-on-mac', typedOutput: true, languages: ['en'], residency: 'on-device-os', persona: 'compact', speech: 'apple-native', metering: 'not-metered' },
+  'qwen-apple-hybrid': { ...base, id: 'qwen-apple-hybrid', label: 'Qwen + Apple Intelligence', version: 'hybrid-1', streaming: true, contextTokens: 16384, contextBasis: 'runtime-reported', typedOutput: true, languages: ['en'], residency: 'on-device-launcher', persona: 'full', speech: 'apple-native', metering: 'not-metered' },
+  'grok-realtime': { ...base, id: 'grok-realtime', label: 'Grok Realtime voice (xAI)', version: 'xai-realtime', streaming: true, contextTokens: null, contextBasis: 'unknown', typedOutput: false, languages: ['en'], residency: 'cloud', persona: 'realtime-voice', speech: 'xai-native', metering: 'metered' },
+  'gemini-live': { ...base, id: 'gemini-live', label: 'Gemini Live (Google)', version: 'gemini-3.8-live', streaming: true, contextTokens: null, contextBasis: 'unknown', typedOutput: false, languages: ['en'], residency: 'cloud', persona: 'realtime-voice', speech: 'google-native', metering: 'metered' },
+  rehearsal: { ...base, id: 'rehearsal', label: 'Rehearsal (fixture dialogue)', version: 'fixture', streaming: false, contextTokens: null, contextBasis: 'unknown', typedOutput: false, languages: ['en'], residency: 'none', persona: 'full', speech: 'none', metering: 'not-metered' },
+});
+
+/** The brain behind a session mode (text-only Qwen speaks no audio). */
+export function brainForMode(mode: TaiSessionMode): BrainManifest {
+  if (mode === 'qwen-text') return { ...BRAIN_MANIFESTS.qwen, speech: 'none' };
+  if (mode === 'qwen-local') return BRAIN_MANIFESTS.qwen;
+  if (mode === 'xai-realtime') return BRAIN_MANIFESTS['grok-realtime'];
+  if (mode === 'gemini-live-free' || mode === 'gemini-live-paid') return BRAIN_MANIFESTS['gemini-live'];
+  if ((mode as string) === 'apple-intelligence') return BRAIN_MANIFESTS['apple-intelligence'];
+  if ((mode as string) === 'qwen-apple') return BRAIN_MANIFESTS['qwen-apple-hybrid'];
+  return BRAIN_MANIFESTS.rehearsal;
+}

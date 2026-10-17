@@ -1,3 +1,5 @@
+import {personaFor} from './persona';
+import {BRAIN_MANIFESTS} from './brains/manifests';
 import { inferenceFetch, settleInferenceResponse, flushBudgetWrites, detachInferenceResponse } from '../inferenceBroker';
 import type { TaiAdapterConnectContext } from './voiceAdapter';
 import type { GeminiLiveProfile } from './geminiLiveProfiles';
@@ -19,7 +21,7 @@ export async function mintGeminiLiveToken(profile: GeminiLiveProfile, key:string
     ?{id:`tai-live:${ctx.sessionId}`,ceilingUsd:0,mode:'advisory' as const,allowUnknownPricing:true,unknownApprovalSource:'free-tier-policy' as const}
     :{id:`tai-live:${ctx.sessionId}`,ceilingUsd:c!.budgetUsd!,mode:c!.budgetMode,allowUnknownPricing:c!.allowUnknownExposure};
   const init={method:'POST',headers:{'Content-Type':'application/json','X-LocAI-Client':'locai-app'},body:JSON.stringify({purpose:'tai-gemini-live',profileId:profile.id,tier:profile.tier,apiKey:key,
-    audioEgressConsent:true,behavior:ctx.behavior?.text??'',resumeHandle,voiceName:ctx.voiceId??'',capMs:c!.capMs}),signal:ctx.signal};
+    audioEgressConsent:true,persona:personaFor(BRAIN_MANIFESTS['gemini-live'],ctx.behavior?.text).text,resumeHandle,voiceName:ctx.voiceId??'',capMs:c!.capMs}),signal:ctx.signal};
   // Tests can inject the broker transport. Production always uses canonical admission/trace/settlement.
   const r=fetchImpl?await fetchImpl('/launcher/tai/gemini/auth-token',init):await inferenceFetch({actionId:ctx.sessionId,surface:'test-lab',provider:'gemini',model:'gemini-3.8-live',
     endpoint:'google-live-websocket',kind:'other',stage:'voice-session',budget,

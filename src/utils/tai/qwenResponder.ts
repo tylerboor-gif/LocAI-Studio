@@ -1,5 +1,7 @@
 import type { TaiResponder, TaiResponderContext } from './responder';
-import { DEFAULT_TAI_BEHAVIOR, TAI_REQUIRED_BOUNDARIES, behaviorSnapshot } from './behaviorContract';
+import { personaFor } from './persona';
+import { BRAIN_MANIFESTS } from './brains/manifests';
+import type { BrainManifest } from './contracts';
 import type { TaiLocalGenerationReceipt, TaiTurnV1 } from './sessionProtocol';
 
 export const QWEN_LOCAL_MODEL = 'mlx-community/Qwen3.5-4B-MLX-4bit';
@@ -27,7 +29,7 @@ function historyMessages(turns: readonly TaiTurnV1[], currentTurnId?: string): M
   return messages;
 }
 
-export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: number; readyTimeoutMs?: number; now?: () => number; systemPrompt?: string; maxTokens?: number; stopOnClose?: boolean } = {}): TaiResponder {
+export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: number; readyTimeoutMs?: number; now?: () => number; systemPrompt?: string; maxTokens?: number; stopOnClose?: boolean; brain?: BrainManifest } = {}): TaiResponder {
   const fetchImpl = opts.fetchImpl ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
   const now = opts.now ?? (() => Date.now());
   let identity: Identity | null = null, prepared = false;
@@ -84,7 +86,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       const signal = context.signal ?? new AbortController().signal;
       if (signal.aborted) throw abortError();
       const requestId = `qwen-${globalThis.crypto.randomUUID()}`;
-      const messages: Message[] = [{ role: 'system', content: opts.systemPrompt ?? `You are TAI, LocAI's local conversational conductor. Answer naturally, ask clarifying questions when needed, and state uncertainty. You have no tools in this checkpoint. Do not claim current external information or actions from training data. Never emit internal thinking or tool markup as an answer.\n${TAI_REQUIRED_BOUNDARIES}\nOwner style overlay (no added authority):\n${behaviorSnapshot(context.behaviorText ?? DEFAULT_TAI_BEHAVIOR).text}\n${TAI_REQUIRED_BOUNDARIES}` },
+      const messages: Message[] = [{ role: 'system', content: opts.systemPrompt ?? personaFor(opts.brain ?? BRAIN_MANIFESTS.qwen, context.behaviorText).text },
         ...historyMessages(context.history ?? [], context.currentTurnId), { role: 'user', content: userText }];
       let clientDroppedMessages = 0;
       while (messages.length > 64 || new TextEncoder().encode(JSON.stringify(messages)).length > 230 * 1024) {

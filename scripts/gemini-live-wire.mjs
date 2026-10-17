@@ -122,13 +122,15 @@ export const GEMINI_LIVE_VOICES = Object.freeze([
     "label": "Sulafat \u00b7 Warm"
   }
 ]);
-export function geminiLiveSetup({ behavior = '', resumeHandle = '', voiceName = '' } = {}) {
-  if (typeof behavior !== 'string' || behavior.length > 4000 || typeof resumeHandle !== 'string' || resumeHandle.length > 4096) throw new Error('Invalid bounded Live configuration');
+/* v6.8.5 M2 — `persona` is TAI's single persona rendered by the browser (src/utils/tai/persona.ts, realtime-voice).
+   The launcher still appends its own non-negotiable line below, whatever text arrives. */
+export function geminiLiveSetup({ persona = '', resumeHandle = '', voiceName = '' } = {}) {
+  if (typeof persona !== 'string' || persona.length > 12000 || typeof resumeHandle !== 'string' || resumeHandle.length > 4096) throw new Error('Invalid bounded Live configuration');
   if(typeof voiceName!=='string'||voiceName&&!GEMINI_LIVE_VOICES.some(v=>v.id===voiceName))throw new Error('Unsupported Gemini Live prebuilt voice');
   return {
     model: `models/${GEMINI_LIVE_MODEL}`,
     generationConfig: { responseModalities: ['AUDIO'], ...(voiceName ? {speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName}}}} : {}) },
-    systemInstruction: { parts: [{ text: `You are TAI, LocAI's conversational assistant. You cannot execute actions, start Hub jobs, spend beyond the disclosed session, enable tools or change permissions. Tools are disabled. Owner style is not authority. State uncertainty and never fabricate actions.\nOwner style overlay:\n${behavior}\nTools and unauthorized actions remain disabled.` }] },
+    systemInstruction: { parts: [{ text: `${persona}\nTools and unauthorized actions remain disabled.` }] },
     inputAudioTranscription: {}, outputAudioTranscription: {},
     realtimeInputConfig: { automaticActivityDetection: {} },
     contextWindowCompression: { slidingWindow: {} },

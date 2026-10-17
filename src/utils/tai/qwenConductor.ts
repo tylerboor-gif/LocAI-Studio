@@ -9,8 +9,8 @@ import { previewAudition, runAudition } from '../governor/audition';
 import { QWEN } from '../governor/protocol';
 import type { EvidenceContext } from '../governor/evidence';
 
-export function createQwenConductor(opts: { getEvidenceContext: () => EvidenceContext; fetchImpl?: typeof fetch }): TaiResponder {
-  const base = createQwenResponder({ fetchImpl: opts.fetchImpl });
+export function createQwenConductor(opts: { getEvidenceContext: () => EvidenceContext; fetchImpl?: typeof fetch; brain?: import('./contracts').BrainManifest }): TaiResponder {
+  const base = createQwenResponder({ fetchImpl: opts.fetchImpl, brain: opts.brain });
   const ask = (name: string, args: Record<string, unknown>, context: TaiResponderContext) => requestToolApproval({ name, args,
     provider: 'tai-local', providerLabel: 'TAI · local Qwen · read only / $0 model charge', signal: context.signal });
   return { ...base, get model() { return base.model; }, async respond(text, context) {

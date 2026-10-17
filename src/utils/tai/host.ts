@@ -1,3 +1,4 @@
+import { brainForMode } from './brains/manifests';
 import { createLocalTextAdapter } from './localTextAdapter';
 /**
  * v6.8.3 Gate C — build a TAI Session Controller with the v6.8.3 transports. Host-agnostic: the caller injects
@@ -38,7 +39,7 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
   const factories: Partial<Record<TaiSessionMode, () => TaiVoiceAdapter>> = {
     fixture: () => createFixtureAdapter(),
     'apple-local': () => createAppleSpeechAdapter(),
-    'qwen-text':()=>createLocalTextAdapter(opts.getEvidenceContext ? createQwenConductor({getEvidenceContext:opts.getEvidenceContext}) : createQwenResponder()),
+    'qwen-text':()=>createLocalTextAdapter(opts.getEvidenceContext ? createQwenConductor({getEvidenceContext:opts.getEvidenceContext,brain:brainForMode('qwen-text')}) : createQwenResponder({brain:brainForMode('qwen-text')})),
     'qwen-local': () => createAppleSpeechAdapter({ mode: 'qwen-local', responder: opts.getEvidenceContext ? createQwenConductor({ getEvidenceContext: opts.getEvidenceContext }) : createQwenResponder() }),
     'gemini-live-free':()=>google('free'),
     'gemini-live-paid':()=>google('paid'),

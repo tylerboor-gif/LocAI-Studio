@@ -1,3 +1,5 @@
+import {personaFor} from './persona';
+import {BRAIN_MANIFESTS} from './brains/manifests';
 /** Google native Live protocol; one selected credential, one explicit connection, no retry/fallback. */
 import type { TaiVoiceAdapter, TaiAdapterConnectContext } from './voiceAdapter';
 import type { MinimalSocket, RealtimeAudioIO } from './xaiRealtimeAdapter';
@@ -82,7 +84,7 @@ export function createGeminiLiveAdapter(opts:{profile:GeminiLiveProfile;hasCrede
       try{
         let resume='';
         if(approval!.resume){const r=opts.getResumption?.();if(!compatibleGeminiResumption(r,p,now(),c.voiceId))throw new Error('No compatible current resumption handle; start a fresh approved session.');resume=r.handle;}
-        const expected=geminiLiveSetup({behavior:c.behavior?.text??'',resumeHandle:resume,voiceName:c.voiceId??''});
+        const expected=geminiLiveSetup({persona:personaFor(BRAIN_MANIFESTS['gemini-live'],c.behavior?.text).text,resumeHandle:resume,voiceName:c.voiceId??''});
         token=await opts.mint(c,resume);
         if(c.signal.aborted||closing){await settleGeminiLiveToken(token,p,0,true);token=null;throw new DOMException('Cancelled','AbortError');}
         if(token.newSessionExpiresAt<=now()||token.expiresAt<=now())throw new Error('Ephemeral token expired before connection; deliberate new Start required');

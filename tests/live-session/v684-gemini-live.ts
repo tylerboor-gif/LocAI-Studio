@@ -1,4 +1,6 @@
 import '../support/setup';
+import {personaFor} from '../../src/utils/tai/persona';
+import {BRAIN_MANIFESTS} from '../../src/utils/tai/brains/manifests';
 import { strict as assert } from 'node:assert';
 import { createServer } from 'node:http';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
@@ -37,7 +39,7 @@ function audioFixture(){let listener:Parameters<RealtimeAudioIO['onPlayback']>[0
 const until=async(f:()=>boolean)=>{for(let i=0;i<100&&!f();i++)await new Promise(r=>setTimeout(r,5));assert.ok(f(),'bounded fixture condition');};
 const controllers:TaiSessionController[]=[];
 proves({claim:['v684.d01','v684.d07','v684.d09','v684.d10'],id:'v684.google.exact_protocol_rates_pcm_and_unknown',evidence:'production-behavior',sourceRef:'Shared Google setup; canonical price registry; PCM16 LE / stateful 16kHz conversion'},()=>{
-  const setup=geminiLiveSetup({behavior:'Be concise.'});assert.equal(setup.model,'models/gemini-3.8-live');assert.deepEqual((setup.generationConfig as any).responseModalities,['AUDIO']);
+  const setup=geminiLiveSetup({persona:'Be concise.'});assert.equal(setup.model,'models/gemini-3.8-live');assert.deepEqual((setup.generationConfig as any).responseModalities,['AUDIO']);
   assert.ok(!('tools'in setup));assert.ok(!JSON.stringify(setup).includes('thinkingConfig'));assert.ok(setup.contextWindowCompression&&setup.sessionResumption);
   const samples=Int16Array.from([-32768,-123,0,123,32767]);assert.deepEqual(googlePcmDecode(googlePcmEncode(samples)),samples);
   assert.throws(()=>googlePcmDecode('YQ=='),/byte count/);
@@ -56,12 +58,12 @@ await provesAsync({claim:['v684.d01','v684.d02','v684.d03','v684.d04','v684.d05'
   await new Promise<void>(r=>server.listen(0,'127.0.0.1',r));const port=(server.address() as any).port;
   try{
     const call=(body:unknown,headers:Record<string,string>={'X-LocAI-Client':'locai-app'})=>originalFetch(`http://127.0.0.1:${port}/tai/gemini/auth-token`,{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify(body)});
-    const body={purpose:'tai-gemini-live',profileId:profile.id,tier:'free',apiKey:'dedicated-free-fixture-key',audioEgressConsent:true,capMs:120000,behavior:'Be brief.',voiceName:'Kore'};
+    const body={purpose:'tai-gemini-live',profileId:profile.id,tier:'free',apiKey:'dedicated-free-fixture-key',audioEgressConsent:true,capMs:120000,persona:'Be brief.',voiceName:'Kore'};
     assert.equal((await call(body,{})).status,403);assert.equal((await call({...body,tier:'paid'})).status,422);assert.equal((await call({...body,apiKey:''})).status,422);assert.equal(upstream.length,0);
     const result=await call(body);assert.equal(result.status,200);const token=await result.json();assert.equal(token.profileId,profile.id);assert.equal(token.entitlement,'unverified');
     assert.equal(upstream.length,1);assert.equal(upstream[0].url,'https://generativelanguage.googleapis.com/v1beta/auth_tokens');
     const init=upstream[0].init;assert.equal((init.headers as any)['x-goog-api-key'],'dedicated-free-fixture-key');
-    const mint=JSON.parse(String(init.body));assert.equal(mint.uses,1);assert.deepEqual(mint.bidiGenerateContentSetup,geminiLiveSetup({behavior:'Be brief.',voiceName:'Kore'}));assert.ok(!mint.liveConnectConstraints);
+    const mint=JSON.parse(String(init.body));assert.equal(mint.uses,1);assert.deepEqual(mint.bidiGenerateContentSetup,geminiLiveSetup({persona:'Be brief.',voiceName:'Kore'}));assert.ok(!mint.liveConnectConstraints);
     assert.ok(Date.parse(mint.newSessionExpireTime)<Date.parse(mint.expireTime));assert.doesNotMatch(JSON.stringify(token),/fixture-key/);
     assert.equal((await call(body)).status,429);assert.equal(upstream.length,1);
     assert.equal(geminiLiveCredential('gemini-existing-paid'),'existing-paid-fixture-key');assert.equal(geminiLiveCredential('gemini-live-free'),'dedicated-free-fixture-key');
@@ -71,7 +73,7 @@ await provesAsync({claim:['v684.d01','v684.d04','v684.d05','v684.d06','v684.d07'
   let t=Date.now(),mints=0,resumption:GeminiLiveResumption|null=null;
   const sockets:Socket[]=[],audio=audioFixture();let disclosure:any;
   const factory=()=>{const a=createGeminiLiveAdapter({profile,hasCredential:()=>true,readiness:async()=>({available:true,state:'ready'}),now:()=>t,audio:audio.io,
-    getResumption:()=>resumption,setResumption:r=>{resumption=r;},mint:async(ctx,handle)=>{mints++;return{value:'auth-tokens/short-only',expiresAt:t+240000,newSessionExpiresAt:t+60000,setup:geminiLiveSetup({behavior:ctx.behavior?.text??'',resumeHandle:handle})};},
+    getResumption:()=>resumption,setResumption:r=>{resumption=r;},mint:async(ctx,handle)=>{mints++;return{value:'auth-tokens/short-only',expiresAt:t+240000,newSessionExpiresAt:t+60000,setup:geminiLiveSetup({persona:personaFor(BRAIN_MANIFESTS['gemini-live'],ctx.behavior?.text).text,resumeHandle:handle})};},
     socket:url=>{const s=new Socket(url);sockets.push(s);queueMicrotask(()=>s.open());return s;}});disclosure=a.disclosure;return a;};
   factory();const c=new TaiSessionController({adapters:{'gemini-live-free':factory},now:()=>t,timers:{setInterval:()=>0,clearInterval:()=>{}}});controllers.push(c);
   await c.adapterFor('gemini-live-free')!.availability();assert.equal(mints,0);assert.equal(audio.starts,0);
@@ -108,7 +110,7 @@ await provesAsync({claim:['v684.d01','v684.d04','v684.d05','v684.d06','v684.d07'
 await provesAsync({claim:['v684.d04','v684.d05','v684.d07','v684.d10'],id:'v684.google.canonical_admission_hardstop_unresolved_receipt',evidence:'production-behavior',sourceRef:'Live minter → unchanged inferenceFetch / durable budget / trace / canonical settlement'},async()=>{
   const paid=readGeminiLiveProfiles().find(p=>p.tier==='paid')!;
   let network=0;
-  globalThis.fetch=(async(input:RequestInfo|URL,init?:RequestInit)=>{network++;assert.equal(String(input),'/launcher/tai/gemini/auth-token');const b=JSON.parse(String(init?.body));return Response.json({kind:'ok',profileId:paid.id,tier:'paid',value:'short-ephemeral',expiresAt:Date.now()+200000,newSessionExpiresAt:Date.now()+60000,setup:geminiLiveSetup({behavior:b.behavior})});}) as typeof fetch;
+  globalThis.fetch=(async(input:RequestInfo|URL,init?:RequestInit)=>{network++;assert.equal(String(input),'/launcher/tai/gemini/auth-token');const b=JSON.parse(String(init?.body));return Response.json({kind:'ok',profileId:paid.id,tier:'paid',value:'short-ephemeral',expiresAt:Date.now()+200000,newSessionExpiresAt:Date.now()+60000,setup:geminiLiveSetup({persona:b.persona})});}) as typeof fetch;
   const ctx:any={sessionId:'google-budget-'+crypto.randomUUID(),signal:new AbortController().signal,voiceId:null,sink:{emit(){}},consent:{profileId:paid.id,tier:'paid',audioEgressConsent:true,allowUnknownExposure:true,budgetMode:'hard',budgetUsd:.25,capMs:120000,tools:[]}};
   // Controller independently rejects Hard Stop; direct canonical admission does too.
   // Use the unchanged broker directly to exercise its strict integrity guard without weakening the minter's UI guard.
@@ -124,7 +126,7 @@ await provesAsync({claim:['v684.d01','v684.d04','v684.d05','v684.d08'],id:'v684.
   const paid=readGeminiLiveProfiles().find(p=>p.tier==='paid')!;let mints=0,badHandle=false;const connections:Array<{profileId:string;voiceId:string|null;setup:any}>=[];
   const factory=(p:typeof profile)=>()=>createGeminiLiveAdapter({profile:p,hasCredential:()=>true,readiness:async()=>({available:true}),audio:audioFixture().io,
     getResumption:()=>badHandle?{profileId:p.tier==='free'?paid.id:profile.id,revision:p.revision,at:Date.now(),handle:'foreign-handle'}:null,
-    mint:async(ctx,handle)=>{mints++;const setup=geminiLiveSetup({behavior:ctx.behavior?.text??'',resumeHandle:handle,voiceName:ctx.voiceId??''});connections.push({profileId:p.id,voiceId:ctx.voiceId,setup});return{value:'ephemeral-fixture',expiresAt:Date.now()+200000,newSessionExpiresAt:Date.now()+50000,setup};},socket:url=>{const s=new Socket(url);queueMicrotask(()=>s.open());return s;}});
+    mint:async(ctx,handle)=>{mints++;const setup=geminiLiveSetup({persona:personaFor(BRAIN_MANIFESTS['gemini-live'],ctx.behavior?.text).text,resumeHandle:handle,voiceName:ctx.voiceId??''});connections.push({profileId:p.id,voiceId:ctx.voiceId,setup});return{value:'ephemeral-fixture',expiresAt:Date.now()+200000,newSessionExpiresAt:Date.now()+50000,setup};},socket:url=>{const s=new Socket(url);queueMicrotask(()=>s.open());return s;}});
   const c=new TaiSessionController({adapters:{'gemini-live-free':factory(profile),'gemini-live-paid':factory(paid)}});controllers.push(c);
   for(const [p,voice] of [[profile,'Kore'],[paid,'Puck'],[profile,'Kore']] as const){
     const mode=p.tier==='free'?'gemini-live-free':'gemini-live-paid',d=c.adapterFor(mode)!.disclosure,voices=await c.adapterFor(mode)!.voices();assert.equal(voices.length,30);assert.ok(voices.some(v=>v.id===voice));
@@ -137,7 +139,7 @@ await provesAsync({claim:['v684.d01','v684.d04','v684.d05','v684.d08'],id:'v684.
 });
 await provesAsync({claim:['v684.d04','v6841.provider_workflow'],id:'google.pending_capture_stop_and_second_explicit_start',evidence:'production-behavior',sourceRef:'Real Google adapter + controller; socket setup accepted, pending permission fixture; no provider traffic'},async()=>{
   let waiting=false, release!: (value:'granted')=>void, attempts=0;
-  const make=()=>{const a=audioFixture();a.io.startCapture=async()=>{attempts++;if(attempts===1){waiting=true;return new Promise(r=>{release=r;});}return 'granted';};return createGeminiLiveAdapter({profile,hasCredential:()=>true,audio:a.io,readiness:async()=>({available:true}),mint:async()=>({value:'fixture',expiresAt:Date.now()+200000,newSessionExpiresAt:Date.now()+50000,setup:geminiLiveSetup()}),socket:url=>{const ws=new Socket(url);queueMicrotask(()=>ws.open());return ws;}});};
+  const make=()=>{const a=audioFixture();a.io.startCapture=async()=>{attempts++;if(attempts===1){waiting=true;return new Promise(r=>{release=r;});}return 'granted';};return createGeminiLiveAdapter({profile,hasCredential:()=>true,audio:a.io,readiness:async()=>({available:true}),mint:async()=>({value:'fixture',expiresAt:Date.now()+200000,newSessionExpiresAt:Date.now()+50000,setup:geminiLiveSetup({persona:personaFor(BRAIN_MANIFESTS['gemini-live']).text})}),socket:url=>{const ws=new Socket(url);queueMicrotask(()=>ws.open());return ws;}});};
   const c=new TaiSessionController({adapters:{'gemini-live-free':make}});controllers.push(c);
   const d=c.adapterFor('gemini-live-free')!.disclosure;
   const consent:TaiPaidConsent={profileId:profile.id,profileRevision:profile.revision,tier:'free',voiceId:null,audioEgressConsent:true,acknowledgedPrivacy:d.privacy,pricingAsOf:d.rateAsOf!,capMs:120000,tools:[],allowUnknownExposure:true,budgetUsd:.25,budgetMode:'advisory'};

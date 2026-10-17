@@ -1,4 +1,5 @@
-import {compileTaiInstructions} from './behaviorContract';
+import {personaFor} from './persona';
+import {BRAIN_MANIFESTS} from './brains/manifests';
 /**
  * v6.8.3 Gate B — xAI GROK VOICE ADAPTER (experimental transport; paid; owner consent required).
  *
@@ -224,7 +225,7 @@ export function createXaiRealtimeAdapter(opts: {
       await new Promise<void>((resolve, reject) => {
         const timer = setTimeout(() => reject(new Error('Grok voice did not acknowledge the session in time')), opts.connectTimeoutMs ?? 10_000);
         let acknowledged = false;
-        socket.onopen = () => send(sessionUpdate({ voice, instructions: compileTaiInstructions(c.behavior?.text), transcribeInput: opts.transcribeInput ?? true }));
+        socket.onopen = () => send(sessionUpdate({ voice, instructions: personaFor(BRAIN_MANIFESTS['grok-realtime'], c.behavior?.text).text, transcribeInput: opts.transcribeInput ?? true }));
         socket.onmessage = (m) => {
           let ev: Record<string, unknown>;
           try { ev = JSON.parse(String(m.data)); } catch { compat.unexpected.push('non-json-frame'); return; }

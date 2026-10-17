@@ -79,7 +79,7 @@ export function sessionUpdate(opts: { voice: string; instructions: string; trans
   };
 }
 
-export const TAI_GROK_INSTRUCTIONS = 'You are TAI, the voice of the LocAI workspace, speaking with its owner. Keep replies short and conversational. You have no tools and cannot open, send, buy or change anything; if asked to act, say what the owner could do in LocAI instead. If the owner interrupts, stop and follow the new direction.';
+/* v6.8.5 M2: TAI's instructions come from the single persona (persona.ts), rendered realtime-voice for Grok. */
 
 /** PCM16 little-endian ⇄ base64 (JSON transport). Never base64 float audio. */
 export function pcm16ToBase64(samples: Int16Array): string {
