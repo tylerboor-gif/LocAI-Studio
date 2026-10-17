@@ -155,7 +155,7 @@ export interface TaiCompanionProps {
   /** v6.8.3.1 — experiment context for the left rail of the stage layout (title, status, authority). */
   context?: ReactNode;
   renderSettings?: (content:ReactNode)=>ReactNode;
-  imageDraft?: Pick<TaiImageDropProps, 'context' | 'onOpenDraft'>;
+  imageDraft?: Pick<TaiImageDropProps, 'context' | 'onOpenDraft' | 'onReadText' | 'onAskTai'>;
 }
 
 export function TaiCompanion({ active, selected, createRenderer, webgl, lifecycle, conversation, context, imageDraft, renderSettings }: TaiCompanionProps) {

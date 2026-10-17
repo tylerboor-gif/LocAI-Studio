@@ -8,9 +8,11 @@
 //   node fixture-broker.mjs --socket <path> --token-file <path> --app voice|senses [--behave a,b]
 //
 // --behave (tests only): old-protocol · bad-token · no-pong · huge-frame-on-echo · exit-after-hello · slow-hello ·
-//   apple-off (Apple Intelligence turned off) · apple-slow (Apple model streams slowly)
+//   apple-off (Apple Intelligence turned off) · apple-slow (Apple model streams slowly) · no-camera · calendar-denied ·
+//   screen-denied (M6 senses, fixture-senses.mjs)
 import { connect } from 'node:net';
 import { readFileSync } from 'node:fs';
+import { createSensesTwins } from './fixture-senses.mjs';
 
 const argv = process.argv.slice(2);
 const arg = (k) => { const i = argv.indexOf(`--${k}`); return i === -1 ? null : argv[i + 1]; };
@@ -189,7 +191,8 @@ const appleModel = {
 };
 
 /** Module registry per app. Later milestones add fixture twins beside each Swift module. */
-export const FIXTURE_MODULES = { voice: [voice, system], senses: [system, appleModel] };
+const senses = createSensesTwins({ behave, socketPath, now });
+export const FIXTURE_MODULES = { voice: [voice, system], senses: [system, appleModel, senses.imageSource, senses.vision, senses.language, senses.calendar, senses.spotlight] };
 const modules = FIXTURE_MODULES[app] ?? [system];
 
 let welcomed = false, pending = '';

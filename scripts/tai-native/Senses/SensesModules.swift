@@ -2,5 +2,5 @@
 import Foundation
 
 func sensesModules() -> [BrokerModule] {
-    return [SystemModule(app: "senses"), AppleModelModule()]
+    return [SystemModule(app: "senses"), AppleModelModule(), ImageSourceModule(), VisionModule(), LanguageModule(), CalendarModule(), SpotlightModule()]
 }

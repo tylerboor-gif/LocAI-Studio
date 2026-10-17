@@ -1,0 +1,167 @@
+// ── scripts/tai-native/consent.mjs (v6.8.5 M6) — LocAI's consent ledger for native senses ──
+//
+// A macOS permission is not consent. This ledger decides whether a granted capability may run NOW. Two kinds:
+//   standing  armed explicitly by the owner for a while (default: until the end of today), disarmed automatically
+//             at expiry, by the owner, or when LocAI closes (grants live in memory only);
+//   per-use   one grant for one call, created by an explicit owner action (a drop, a capture click, a confirmed
+//             preview), bound to what was approved, expiring after two minutes.
+// Every arm, disarm, grant, use, refusal and expiry is appended to `.locai/tai/consent/ledger.jsonl` with counts and
+// hashes only (no event titles, paths, image or screen content).
+//
+// Honest limit: the boundary is LocAI's own UI on loopback. Any process running as the owner can reach the launcher,
+// exactly as it can reach the broker socket.
+import { appendFileSync, mkdirSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { createHash, randomBytes } from 'node:crypto';
+
+export const PER_USE_TTL_MS = 2 * 60 * 1000;
+const MAX_STANDING_MINUTES = 24 * 60;
+
+/** The capabilities the ledger governs. Labels are what the owner sees. */
+export const CONSENT_CAPABILITIES = Object.freeze({
+  'vision-text':     { kind: 'per-use',  label: 'Read text in an image you give TAI', how: 'Each image you drop or choose' },
+  'screen-capture':  { kind: 'per-use',  label: 'Capture one window or display and read its text', how: 'Asked every time' },
+  'camera-smoke':    { kind: 'per-use',  label: 'Camera smoke (owner only)', how: 'Only the Acceptance camera smoke; TAI cannot use the camera', purposes: ['owner-smoke'] },
+  'language':        { kind: 'standing', label: 'Recognise language and names in text TAI already has', how: 'On until you turn it off', defaultArmed: true },
+  'calendar-read':   { kind: 'standing', label: 'Read upcoming calendar events', how: 'You turn it on; it turns off at the end of the day' },
+  'calendar-create': { kind: 'per-use',  label: 'Create one calendar event you confirmed', how: 'Only after you confirm a preview card' },
+  'spotlight':       { kind: 'standing', label: 'Search file names and details in folders you chose', how: 'You choose the folders; contents are never read', needsScopes: true },
+});
+
+const hash = (v) => createHash('sha256').update(typeof v === 'string' ? v : JSON.stringify(v)).digest('hex').slice(0, 16);
+/** The exact fields a calendar-create grant is bound to. */
+export const calendarBinding = (a) => hash({ title: String(a?.title ?? ''), start: String(a?.start ?? ''), end: String(a?.end ?? ''), notes: String(a?.notes ?? '') });
+const endOfToday = (t) => { const d = new Date(t); d.setHours(23, 59, 59, 999); return d.getTime(); };
+
+/**
+ * Which capability a native call needs. `null` means none (metadata, the Apple model, voice). An unknown operation on
+ * a governed module is refused rather than guessed.
+ */
+export function capabilityFor(module, op, args = {}, { smokeDir = null } = {}) {
+  switch (module) {
+    case 'vision': {
+      if (op !== 'recognizeText') return { refuse: `vision has no governed operation ${op}.` };
+      const source = String(args?.source ?? '');
+      if (source === 'fixture') return null;
+      if (source === 'drop') return 'vision-text';
+      if (source === 'screen') return 'screen-capture';
+      if (source === 'camera') return 'camera-smoke';
+      return { refuse: `Unknown image source ${source.slice(0, 20)}.` };
+    }
+    case 'language': return 'language';
+    case 'calendar': return op === 'requestAccess' ? null : op === 'upcoming' ? 'calendar-read' : op === 'create' ? 'calendar-create' : { refuse: `calendar has no governed operation ${op}.` };
+    case 'spotlight': {
+      if (op !== 'search') return { refuse: `spotlight has no governed operation ${op}.` };
+      // LocAI's own smoke folder holds no owner content: searching only there needs no consent (the Spotlight smoke).
+      const scopes = Array.isArray(args?.scopes) ? args.scopes.map(p => resolve(String(p))) : [];   // normalised: no ../ escapes
+      if (smokeDir && scopes.length && scopes.every(p => p === smokeDir || p.startsWith(`${smokeDir}/`))) return null;
+      return 'spotlight';
+    }
+    default: return null;
+  }
+}
+
+/** LocAI's own Spotlight smoke folder. */
+export const smokeDirFor = (selfRoot) => join(selfRoot, '.locai', 'native', 'smoke');
+
+export function createConsentLedger({ selfRoot, now = () => Date.now(), write = true } = {}) {
+  const dir = join(selfRoot, '.locai', 'tai', 'consent');
+  const smokeDir = smokeDirFor(selfRoot);
+  const standing = new Map();   // capability → { armedAt, expiresAt, scopes? }
+  const grants = new Map();     // consentRef → { capability, purpose, binding, expiresAt }
+  const recent = [];
+  for (const [id, c] of Object.entries(CONSENT_CAPABILITIES)) if (c.defaultArmed) standing.set(id, { armedAt: now(), expiresAt: null, byDefault: true });
+
+  function log(entry) {
+    const row = { at: now(), ...entry };
+    recent.push(row); if (recent.length > 200) recent.shift();
+    if (!write) return;
+    try { mkdirSync(dir, { recursive: true }); appendFileSync(join(dir, 'ledger.jsonl'), JSON.stringify(row) + '\n'); } catch { /* the in-memory log still holds it */ }
+  }
+  const known = (cap) => Object.prototype.hasOwnProperty.call(CONSENT_CAPABILITIES, cap);
+
+  function expireStanding(cap) {
+    const s = standing.get(cap);
+    if (s?.expiresAt != null && now() >= s.expiresAt) { standing.delete(cap); log({ action: 'expire', capability: cap }); return null; }
+    return s ?? null;
+  }
+
+  return {
+    /** Arm a standing capability. Spotlight needs the owner's folders. */
+    arm(cap, { minutes, scopes } = {}) {
+      if (!known(cap) || CONSENT_CAPABILITIES[cap].kind !== 'standing') return { error: `${cap} is not something you arm; it is asked each time.` };
+      let folders;
+      if (CONSENT_CAPABILITIES[cap].needsScopes) {
+        folders = Array.isArray(scopes) ? scopes.filter(s => typeof s === 'string' && s.startsWith('/') && s.length <= 1024).map(s => resolve(s)).slice(0, 20) : [];
+        if (!folders.length) return { error: 'Choose at least one folder to search.' };
+      }
+      const t = now();
+      const expiresAt = Number.isFinite(minutes) && minutes > 0 ? t + Math.min(minutes, MAX_STANDING_MINUTES) * 60000 : endOfToday(t);
+      standing.set(cap, { armedAt: t, expiresAt, ...(folders ? { scopes: folders } : {}) });
+      log({ action: 'arm', capability: cap, expiresAt, ...(folders ? { scopes: folders.length, scopesHash: hash(folders) } : {}) });
+      return { ok: true, expiresAt };
+    },
+    disarm(cap, reason = 'owner') {
+      if (!known(cap)) return { error: 'Unknown capability.' };
+      const had = standing.delete(cap);
+      for (const [ref, g] of grants) if (g.capability === cap) grants.delete(ref);
+      log({ action: 'disarm', capability: cap, reason });
+      return { ok: true, wasArmed: had };
+    },
+    /** One grant for one call, created by an explicit owner action. */
+    grant(cap, { purpose = null, bind = null } = {}) {
+      if (!known(cap) || CONSENT_CAPABILITIES[cap].kind !== 'per-use') return { error: `${cap} is not granted per use.` };
+      const purposes = CONSENT_CAPABILITIES[cap].purposes;
+      if (purposes && !purposes.includes(purpose)) return { error: `${CONSENT_CAPABILITIES[cap].label}: purpose must be ${purposes.join(' or ')}.` };
+      if (cap === 'calendar-create' && !bind) return { error: 'A calendar event is created only from a confirmed preview.' };
+      const ref = `consent-${cap}-${randomBytes(9).toString('hex')}`;
+      const expiresAt = now() + PER_USE_TTL_MS;
+      grants.set(ref, { capability: cap, purpose, binding: cap === 'calendar-create' ? calendarBinding(bind) : null, expiresAt });
+      log({ action: 'grant', capability: cap, consentRef: ref, ...(purpose ? { purpose } : {}) });
+      return { ok: true, consentRef: ref, expiresAt };
+    },
+    /**
+     * Decide one call. Returns { ok, args, capability, consume } or { ok:false, error, code }. A per-use grant is
+     * consumed only when the call is actually sent (consume()), so a refused call never burns it.
+     */
+    authorize(module, op, args, consentRef, { taiCameraUse } = {}) {   // no default: an unknown camera policy keeps the camera off
+      const need = capabilityFor(module, op, args, { smokeDir });
+      if (need === null) return { ok: true, args, capability: null, consume: () => {} };
+      if (typeof need === 'object') { log({ action: 'refuse', module, op, reason: 'unknown-operation' }); return { ok: false, code: 'policy', error: need.refuse }; }
+      const def = CONSENT_CAPABILITIES[need];
+      if (need === 'camera-smoke' && taiCameraUse !== false && taiCameraUse !== true) { log({ action: 'refuse', capability: need, reason: 'camera-policy-unknown' }); return { ok: false, code: 'policy', error: 'LocAI Senses has not reported its camera policy; the camera stays off.' }; }
+      if (def.kind === 'standing') {
+        const s = expireStanding(need);
+        if (!s) { log({ action: 'refuse', capability: need, reason: 'not-armed' }); return { ok: false, code: 'consent', error: `${def.label} is off. Turn it on in Decision Lab → Native capabilities.` }; }
+        let out = args;
+        if (def.needsScopes) {
+          const asked = Array.isArray(args?.scopes) && args.scopes.length ? args.scopes.map(p => resolve(String(p))) : s.scopes;   // normalised: no ../ escapes
+          const inside = asked.every(a => s.scopes.some(f => a === f || String(a).startsWith(f.endsWith('/') ? f : `${f}/`)));
+          if (!inside) { log({ action: 'refuse', capability: need, reason: 'outside-scopes' }); return { ok: false, code: 'consent', error: 'That folder is not one you chose for TAI to search.' }; }
+          out = { ...args, scopes: asked };
+        }
+        return { ok: true, args: out, capability: need, consume: () => log({ action: 'use', capability: need, op }) };
+      }
+      const g = typeof consentRef === 'string' ? grants.get(consentRef) : null;
+      if (!g || g.capability !== need) { log({ action: 'refuse', capability: need, reason: 'no-grant' }); return { ok: false, code: 'consent', error: need === 'camera-smoke' ? 'TAI cannot use the camera in this version. Only the owner\'s camera smoke can take one still.' : `${def.label} needs your go-ahead each time.` }; }
+      if (now() > g.expiresAt) { grants.delete(consentRef); log({ action: 'expire', capability: need, consentRef }); return { ok: false, code: 'consent', error: 'That approval expired. Try again.' }; }
+      if (need === 'calendar-create' && g.binding !== calendarBinding(args)) { log({ action: 'refuse', capability: need, reason: 'not-what-was-confirmed' }); return { ok: false, code: 'consent', error: 'The event differs from the preview you confirmed; nothing was created.' }; }
+      // The purpose comes from the grant, never from the caller: a call cannot claim to be the owner's smoke.
+      const out = need === 'camera-smoke' ? { ...args, purpose: g.purpose } : args;
+      return { ok: true, args: out, capability: need, consume: () => { grants.delete(consentRef); log({ action: 'use', capability: need, op, consentRef }); } };
+    },
+    state() {
+      const t = now();
+      return Object.entries(CONSENT_CAPABILITIES).map(([id, c]) => {
+        const s = c.kind === 'standing' ? expireStanding(id) : null;
+        const last = [...recent].reverse().find(r => r.capability === id && (r.action === 'use' || r.action === 'refuse'));
+        return { id, label: c.label, kind: c.kind, how: c.how, armed: c.kind === 'standing' ? !!s : null, expiresAt: s?.expiresAt ?? null,
+          byDefault: !!s?.byDefault, scopes: s?.scopes ?? null, pendingGrants: [...grants.values()].filter(g => g.capability === id && g.expiresAt > t).length,
+          lastUse: last ? { at: last.at, action: last.action, reason: last.reason ?? null } : null };
+      });
+    },
+    log: () => recent.slice(-50),
+    /** LocAI closing: everything armed is disarmed. */
+    disarmAll(reason = 'launcher-closed') { for (const cap of [...standing.keys()]) { standing.delete(cap); log({ action: 'disarm', capability: cap, reason }); } grants.clear(); },
+  };
+}

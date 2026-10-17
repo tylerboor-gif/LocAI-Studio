@@ -3,26 +3,37 @@
 //   GET  /tai/native/status          build freshness, supervisor state per app, voice path
 //   POST /tai/native/build           build changed bundles (macOS only; {force:true} rebuilds)
 //   POST /tai/native/ensure          start one app {app} and wait for its capabilities
-//   GET  /tai/native/capabilities    manifests of the running apps (?ensure=1 starts both first)
+//   GET  /tai/native/capabilities    manifests of the running apps (?ensure=1 starts both first; ?fresh=1 asks them again)
 //   POST /tai/native/invoke          {app,module,op,args,deadlineMs,consentRef} → NDJSON: stream… then result|error
 //                                    (closing the request cancels the call in the app: the end-to-end abort path)
 //   GET  /tai/native/receipts        the last 200 receipts (not metered)
 //   POST /tai/native/stop            stop one app {app}
 //   POST /tai/native/smoke-restart   kill {app} the way a crash would; the supervisor must restart it
+//   GET  /tai/native/consent         M6 consent ledger: every governed capability, armed or not, recent decisions
+//   POST /tai/native/consent/arm     {capability, minutes?, scopes?}   standing consent (default: until end of today)
+//   POST /tai/native/consent/disarm  {capability}
+//   POST /tai/native/consent/grant   {capability, purpose?, bind?}     one call, two minutes, bound to what was approved
+//   POST /tai/native/exchange        {dataUri} → {path}: a dropped image into the 0700 exchange directory (read once)
+//   POST /tai/native/smoke-file      writes one file into .locai/native/smoke/ for the Spotlight smoke → {dir, name}
 //
 // Same guard as every /tai route (loopback Host and Origin, X-LocAI-Client). The browser never reaches native
 // code any other way. `policy()` is the single gate later milestones extend (consent ledger, camera policy).
 import { guardRequest, readBoundedJson } from '../locai-local-services.mjs';
 import { createNativeSupervisor, NativeError, APP_NAMES } from './supervisor.mjs';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, readdirSync, statSync, rmSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { randomBytes } from 'node:crypto';
+import { createConsentLedger, smokeDirFor } from './consent.mjs';
 import { buildNative, freshness, APPS, outDirFor } from './build.mjs';
 
 export function createNativeServices({ selfRoot, envValue = () => '', log = () => {}, platform = process.platform, supervisorOptions = {} } = {}) {
   const fixture = envValue('LOCAI_TAI_NATIVE_FIXTURE') === '1' || envValue('LOCAI_TAI_SPEECH_FIXTURE') === '1';
   const mode = fixture ? 'fixture' : 'native';
   const supervisor = createNativeSupervisor({ selfRoot, mode, log, platform, ...supervisorOptions });
+  const consent = createConsentLedger({ selfRoot, write: !fixture });
   let building = null, lastBuild = null;
+  /** TAI's camera policy as LocAI Senses reports it (TAI_CAMERA_USE); unknown until Senses has answered. */
+  const taiCameraUse = () => supervisor.status().apps.senses?.manifest?.find(m => m.id === 'imageSource')?.taiCameraUse;
 
   const appFreshness = (app) => (fixture ? 'fresh' : freshness(selfRoot, app));
   function build({ force = false, apps = Object.keys(APPS) } = {}) {
@@ -76,20 +87,51 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
 
   async function handle(url, req, json, res) {
     if (!url.pathname.startsWith('/tai/native/')) return false;
-    const isGet = url.pathname === '/tai/native/status' || url.pathname === '/tai/native/capabilities' || url.pathname === '/tai/native/receipts';
+    const isGet = url.pathname === '/tai/native/status' || url.pathname === '/tai/native/capabilities' || url.pathname === '/tai/native/receipts' || (url.pathname === '/tai/native/consent' && req.method === 'GET');
     const g = guardRequest(req, { mutating: !isGet });
     if (!g.ok) { json(g.code, { error: g.error }); return true; }
     const fail = (e) => json(e instanceof NativeError ? (e.code === 'unsupported-platform' ? 424 : e.code === 'busy' ? 429 : 503) : 500, { error: String(e?.message ?? e), code: e?.code ?? 'error' });
     if (url.pathname === '/tai/native/status') { json(200, status()); return true; }
+    if (url.pathname === '/tai/native/consent' && req.method === 'GET') { json(200, { capabilities: consent.state(), log: consent.log() }); return true; }
+    if (url.pathname === '/tai/native/exchange') {
+      const { body: up, error: upErr } = await readBoundedJson(req, 46 * 1024 * 1024);
+      if (upErr) { json(413, { error: 'The image is too large (32 MB at most).' }); return true; }
+      const m = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/.exec(String(up?.dataUri ?? ''));
+      if (!m) { json(422, { error: 'Only PNG, JPEG or WebP images.' }); return true; }
+      const bytes = Buffer.from(m[2], 'base64');
+      if (bytes.length > 32 * 1024 * 1024) { json(413, { error: 'The image is too large (32 MB at most).' }); return true; }
+      const dir = await supervisor.exchangeDir();
+      for (const f of readdirSync(dir)) { try { if (Date.now() - statSync(join(dir, f)).mtimeMs > 120000) rmSync(join(dir, f), { force: true }); } catch { /* gone */ } }
+      const path = join(dir, `${randomBytes(9).toString('hex')}.${m[1] === 'jpeg' ? 'jpg' : m[1]}`);
+      writeFileSync(path, bytes, { mode: 0o600 });
+      json(200, { path, bytes: bytes.length }); return true;
+    }
     if (url.pathname === '/tai/native/receipts') { json(200, { receipts: supervisor.receipts() }); return true; }
     if (url.pathname === '/tai/native/capabilities') {
       if (url.searchParams.get('ensure') === '1') { for (const a of APP_NAMES) { try { await ready(a); } catch { /* reported per app below */ } } }
+      if (url.searchParams.get('fresh') === '1') await Promise.all(APP_NAMES.map(a => supervisor.refreshCapabilities(a)));
       const apps = supervisor.status().apps;
       json(200, { apps: Object.fromEntries(Object.entries(apps).map(([a, s]) => [a, { state: s.state, lastError: s.lastError, modules: s.manifest ?? [] }])) });
       return true;
     }
     const { body, error } = await readBoundedJson(req, 300 * 1024);
     if (error) { json(400, { error: 'Bad or oversized request.' }); return true; }
+    if (url.pathname === '/tai/native/smoke-file') {
+      const dir = smokeDirFor(selfRoot);
+      mkdirSync(dir, { recursive: true });
+      for (const f of readdirSync(dir)) { try { if (Date.now() - statSync(join(dir, f)).mtimeMs > 3600000) rmSync(join(dir, f), { force: true }); } catch { /* gone */ } }
+      const name = `locai-spotlight-smoke-${randomBytes(4).toString('hex')}.txt`;
+      writeFileSync(join(dir, name), 'LocAI Spotlight smoke file. Safe to delete.\n');
+      json(200, { dir, name }); return true;
+    }
+    if (url.pathname.startsWith('/tai/native/consent/')) {
+      const cap = String(body?.capability ?? '');
+      const r = url.pathname.endsWith('/arm') ? consent.arm(cap, { minutes: Number(body?.minutes), scopes: body?.scopes })
+        : url.pathname.endsWith('/disarm') ? consent.disarm(cap)
+        : url.pathname.endsWith('/grant') ? consent.grant(cap, { purpose: typeof body?.purpose === 'string' ? body.purpose : null, bind: body?.bind && typeof body.bind === 'object' ? body.bind : null })
+        : { error: 'unknown consent route' };
+      json(r.error ? 422 : 200, r); return true;
+    }
     const app = String(body?.app ?? '');
     if (url.pathname === '/tai/native/build') { if (platform !== 'darwin' && !fixture) { json(424, { error: 'Native apps build only on macOS.' }); return true; } void build({ force: body?.force === true }); json(202, { ok: true, building: true }); return true; }
     if (!APP_NAMES.includes(app)) { json(422, { error: 'app must be voice or senses.' }); return true; }
@@ -114,13 +156,18 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
       const refused = policy(app, module);
       if (refused) { json(403, { error: refused, code: 'policy' }); return true; }
       try { await ready(app); } catch (e) { fail(e); return true; }
+      const consentRef = typeof body?.consentRef === 'string' ? body.consentRef.slice(0, 120) : null;
+      const allowed = consent.authorize(module, op, body?.args ?? {}, consentRef, { taiCameraUse: taiCameraUse() });
+      if (!allowed.ok) { json(403, { error: allowed.error, code: allowed.code }); return true; }
+      allowed.consume();
       const ac = new AbortController();
       res.on('close', () => { if (!res.writableFinished) ac.abort(); });
       res.writeHead(200, { 'Content-Type': 'application/x-ndjson', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' });
       res.flushHeaders?.();
       const line = (o) => { if (!res.writableEnded) res.write(JSON.stringify(o) + '\n'); };
       try {
-        const out = await supervisor.invoke(app, module, op, body?.args ?? {}, { deadlineMs: body?.deadlineMs, consentRef: typeof body?.consentRef === 'string' ? body.consentRef.slice(0, 120) : null, signal: ac.signal, onChunk: (chunk, seq) => line({ t: 'stream', seq, chunk }) });
+        const out = await supervisor.invoke(app, module, op, allowed.args, { deadlineMs: body?.deadlineMs, consentRef, signal: ac.signal, onChunk: (chunk, seq) => line({ t: 'stream', seq, chunk }) });
+        if (module === 'calendar' && op === 'requestAccess') await supervisor.refreshCapabilities(app);   // the permission just changed
         line({ t: 'result', result: out.result, receipt: out.receipt });
       } catch (e) { line({ t: 'error', code: e?.code ?? 'error', message: String(e?.message ?? e), receipt: e?.receipt ?? null }); }
       res.end();
@@ -129,5 +176,5 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
     json(404, { error: 'unknown native route' }); return true;
   }
 
-  return { handle, status, build, ready, supervisor, policy, mode, shutdown: () => supervisor.shutdown() };
+  return { handle, status, build, ready, supervisor, policy, consent, mode, shutdown: () => { consent.disarmAll(); return supervisor.shutdown(); } };
 }

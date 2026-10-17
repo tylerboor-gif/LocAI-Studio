@@ -19,6 +19,8 @@ export interface TaiResponderContext {
   onEvidence?: (receipts: string[], recommendation?: import('../governor/protocol').AuditionResult) => void;
   /** v6.8.5 — routing facts for this turn (Apple Intelligence brains). Merged into the turn's record. */
   onRoute?: (route: import('./sessionProtocol').TaiTurnRoute) => void;
+  /** v6.8.5 M6 — capability facts for the persona: only capabilities this brain can actually use this turn. */
+  capabilities?: readonly import('./contracts').CapabilityFact[];
 }
 
 export interface TaiResponder {

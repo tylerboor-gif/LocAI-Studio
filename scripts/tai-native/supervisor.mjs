@@ -13,7 +13,7 @@
 import { createServer } from 'node:net';
 import { spawn, execFile } from 'node:child_process';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
-import { mkdtempSync, writeFileSync, rmSync, chmodSync, existsSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, rmSync, chmodSync, existsSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { bundlePath, nativeDirFor } from './build.mjs';
@@ -105,6 +105,7 @@ export function createNativeSupervisor({
   async function ensureServer() {
     if (listening) return listening;
     dir = makeSocketDir(tmpRoot);
+    mkdirSync(join(dir, 'x'), { mode: 0o700 }); chmodSync(join(dir, 'x'), 0o700);   // v6.8.5 M6: exchange directory for large inputs
     const socketPath = join(dir, 'b.sock');
     server = createServer((sock) => accept(sock));
     listening = new Promise((resolve, reject) => { server.once('error', reject); server.listen(socketPath, () => { chmodSync(socketPath, 0o600); resolve(socketPath); }); });
@@ -268,6 +269,17 @@ export function createNativeSupervisor({
   }
 
   /** Start an app if needed and wait until it has sent its capabilities. */
+  /** v6.8.5 M6: ask a running app for its manifests again (permissions change while it runs). Resolves within 2 s either way. */
+  function refreshCapabilities(name) {
+    const s = appState(name);
+    if (s.state !== 'ready' || !s.conn) return Promise.resolve(publicState(s));
+    return new Promise((resolve) => {
+      const t = setTimeout(() => resolve(publicState(s)), 2000);
+      s.waiters.push({ resolve: () => { clearTimeout(t); resolve(publicState(s)); }, reject: () => { clearTimeout(t); resolve(publicState(s)); } });
+      try { s.conn.write(encodeFrame({ t: 'capabilities' })); } catch { clearTimeout(t); resolve(publicState(s)); }
+    });
+  }
+
   async function ensure(name) {
     const s = appState(name);
     if (s.state === 'ready') return publicState(s);
@@ -342,11 +354,13 @@ export function createNativeSupervisor({
   function status() { return { mode, protocol: PROTOCOL, socketReady: !!server, apps: Object.fromEntries(APP_NAMES.map(n => [n, publicState(appState(n))])), receipts: receipts.length }; }
 
   return {
-    ensure, invoke, cancel, stop, shutdown, status, killForTest,
+    ensure, invoke, cancel, stop, shutdown, status, killForTest, refreshCapabilities,
     receipts: () => receipts.slice(),
     onEvent: (fn) => { eventListeners.add(fn); return () => eventListeners.delete(fn); },
     onReceipt: (fn) => { receiptListeners.add(fn); return () => receiptListeners.delete(fn); },
     onState: (fn) => { stateListeners.add(fn); return () => stateListeners.delete(fn); },
     socketDir: () => dir,
+    /** `<socket dir>/x` (0700): large inputs such as a dropped image, read once and deleted by the app. */
+    exchangeDir: async () => { await ensureServer(); return join(dir, 'x'); },
   };
 }

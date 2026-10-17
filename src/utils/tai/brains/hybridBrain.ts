@@ -7,6 +7,7 @@ import type { TaiResponder, TaiResponderContext } from '../responder';
 import type { TaiTurnV1 } from '../sessionProtocol';
 import { BRAIN_MANIFESTS } from './manifests';
 import { AppleGuardrailRefusal, AppleUnavailable, type AppleBrain } from './appleBrain';
+import type { HybridSenses, SenseTurn } from '../senses/senseContext';
 
 export type AnsweredBy = 'apple' | 'qwen' | 'apple-then-qwen' | 'cloud' | 'none';
 export type RouteTier = 'rules' | 'apple-model' | 'keyword-fallback';
@@ -45,7 +46,7 @@ export interface HybridBrain extends Brain {
   onEvent?: (e: HybridEvent) => void;
 }
 
-export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain; route?: TurnRouter; assists?: boolean }): HybridBrain {
+export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain; route?: TurnRouter; assists?: boolean; senses?: HybridSenses }): HybridBrain {
   const { qwen, apple } = opts;
   let appleReady = false;
   const route = opts.route ?? qwenOnlyRouter;
@@ -80,13 +81,28 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
           else escalationReason = `Apple failed (${String((e as Error).message ?? e).slice(0, 160)}); Qwen answered.`;
         }
       }
-      const out = await qwen.respond(text, await assisted(context));
+      const out = await qwen.respond(text, withSenses(await assisted(context), await senseTurn(decision.intent, context)));
       const by = escalationReason ? 'apple-then-qwen' : 'qwen';
       context.onRoute?.({ answeredBy: by, ...(escalationReason ? { escalationReason } : {}) });
       brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by, ...(escalationReason ? { escalationReason } : {}) });
       return out;
     },
   };
+  /** v6.8.5 M6: native senses for this turn (calendar facts and events, only when armed and granted). Never fails the turn. */
+  async function senseTurn(intent: string | undefined, context: TaiResponderContext): Promise<SenseTurn> {
+    if (!opts.senses) return { facts: [] };
+    try {
+      const s = await opts.senses.forTurn(intent, context.signal);
+      if (s.context) context.onRoute?.({ answeredBy: 'qwen', senses: [{ kind: s.context.kind, count: s.context.count, ms: s.context.ms }] });
+      return s;
+    } catch (e) { if (context.signal?.aborted) throw e; return { facts: [] }; }
+  }
+  function withSenses(context: TaiResponderContext, s: SenseTurn): TaiResponderContext {
+    if (!s.facts.length && !s.context) return context;
+    const at = Date.now();
+    const turn: TaiTurnV1 | null = s.context ? { id: `sense-${s.context.kind}`, role: 'user', source: 'typed', recognizedOn: 'none', text: s.context.text, status: 'final', startedAt: at, updatedAt: at, revisions: 0 } : null;
+    return { ...context, capabilities: s.facts, ...(turn ? { history: [...(context.history ?? []), turn] } : {}) };
+  }
   /** Apple prepares context for Qwen. Each assist is recorded on the turn (kind, ms, characters saved, est. tokens). */
   async function assisted(context: TaiResponderContext): Promise<TaiResponderContext> {
     const history = context.history ?? [];

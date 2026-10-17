@@ -1,0 +1,63 @@
+// LocAI v6.8.5 M6 — module "calendar" in LocAI Senses.app: read upcoming events (EventKit); create one event only
+// after the owner confirmed a preview card (the launcher's consent ledger issues a single-use grant bound to exactly
+// those fields). No edits, no deletes. Event details go to LocAI on this Mac; receipts carry counts only.
+
+import EventKit
+import Foundation
+
+/// VERIFY (macOS 26): authorizationStatus(for:) states including .fullAccess / .writeOnly, and requestFullAccessToEvents().
+func calendarPermission() -> String {
+    switch EKEventStore.authorizationStatus(for: .event) {
+    case .fullAccess: return "granted"
+    case .writeOnly: return "write-only"
+    case .notDetermined: return "not-requested"
+    case .denied, .restricted: return "denied"
+    @unknown default: return "unknown"
+    }
+}
+func calendarRequestFullAccess(_ store: EKEventStore) async -> Bool { (try? await store.requestFullAccessToEvents()) ?? false }
+
+final class CalendarModule: BrokerModule {
+    let id = "calendar"
+    let version = "1"
+    private lazy var store = EKEventStore()
+    private let iso = ISO8601DateFormatter()
+
+    func manifest() -> [String: Any] {
+        ["id": id, "version": version, "operations": ["requestAccess", "upcoming", "create"], "readiness": "ready", "readinessReason": "",
+         "permission": ["calendar": calendarPermission()], "osGating": ["minimum": "26.0"], "writes": "create-only-after-preview"]
+    }
+
+    func invoke(_ call: BrokerCall) {
+        switch call.op {
+        case "requestAccess":
+            Task { @MainActor in
+                let ok = calendarPermission() == "granted" ? true : await calendarRequestFullAccess(store)
+                call.finish(["permission": ok ? "granted" : calendarPermission()])
+            }
+        case "upcoming":
+            guard calendarPermission() == "granted" else { call.fail("permission", "Calendar access is \(calendarPermission()) for LocAI Senses.", .denied); return }
+            let days = max(1, min((call.args["days"] as? Int) ?? 7, 31)), limit = max(1, min((call.args["limit"] as? Int) ?? 10, 50))
+            let start = Date(), end = start.addingTimeInterval(Double(days) * 86400)
+            let events = store.events(matching: store.predicateForEvents(withStart: start, end: end, calendars: nil)).sorted { $0.startDate < $1.startDate }.prefix(limit)
+            call.finish(["events": events.map { e in ["title": e.title ?? "", "start": iso.string(from: e.startDate), "end": iso.string(from: e.endDate),
+                                                       "allDay": e.isAllDay, "calendar": e.calendar?.title ?? "", "location": e.location ?? ""] },
+                         "days": days], receiptExtra: ["count": events.count])
+        case "create":
+            guard calendarPermission() == "granted" || calendarPermission() == "write-only" else { call.fail("permission", "Calendar access is \(calendarPermission()) for LocAI Senses.", .denied); return }
+            guard call.args["consentRef"] is String else { call.fail("consent", "Creating an event needs the owner's confirmation.", .refused); return }
+            guard let title = call.args["title"] as? String, !title.isEmpty, title.count <= 200,
+                  let s = (call.args["start"] as? String).flatMap({ iso.date(from: $0) }), let e = (call.args["end"] as? String).flatMap({ iso.date(from: $0) }), e > s else {
+                call.fail("invalid", "create needs a title and a start before its end (ISO 8601).", .invalid); return
+            }
+            let event = EKEvent(eventStore: store)
+            event.title = title; event.startDate = s; event.endDate = e
+            if let notes = call.args["notes"] as? String, notes.count <= 2000 { event.notes = notes }
+            event.calendar = store.defaultCalendarForNewEvents
+            do { try store.save(event, span: .thisEvent); call.finish(["created": true, "calendar": event.calendar?.title ?? ""], receiptExtra: ["count": 1]) }
+            catch { call.fail("save-failed", "The event could not be saved: \(error)", .error) }
+        default: call.fail("unknown-op", "calendar has no operation \(call.op).", .invalid)
+        }
+    }
+    func shutdown() {}
+}

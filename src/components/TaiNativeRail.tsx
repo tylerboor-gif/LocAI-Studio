@@ -87,7 +87,7 @@ export function AcceptancePanel() {
     setRunning(id); setRecords(r => ({ ...r, [id]: { id, capability: check.capability, loop: check.loop, status: 'running', detail: '' } }));
     const rec = await runCheck(check); setRecords(r => ({ ...r, [id]: rec })); setRunning('');
   };
-  const runAll = async () => { for (const c of checks) await run(c.id); };
+  const runAll = async () => { for (const c of checks) if (!c.manual) await run(c.id); };   // a check that captures runs only from its own button
   const answer = (id: string, a: 'yes' | 'no') => setRecords(r => ({ ...r, [id]: applyOwnerAnswer(r[id], a) }));
   const exportReport = async () => {
     const status = await nativeStatus().catch(() => null);
@@ -108,9 +108,12 @@ export function AcceptancePanel() {
           const r = records[c.id];
           return (
             <li key={c.id} data-check={c.id} className={r ? `is-${r.status}` : ''}>
-              <div className="tn-row"><strong>{c.title}</strong><button type="button" className="btn btn-ghost" disabled={!!running} onClick={() => void run(c.id)}>{running === c.id ? 'Running…' : r ? 'Run again' : 'Run'}</button></div>
+              <div className="tn-row"><strong>{c.title}</strong><button type="button" className="btn btn-ghost" disabled={!!running} onClick={() => void run(c.id)}>{running === c.id ? 'Running…' : c.manual ?? (r ? 'Run again' : 'Run')}</button></div>
               <p className="tai-fine">Pass means: {c.passMeans}</p>
               {r && r.status !== 'running' && <p className="tn-result"><span className={`tn-pill is-${r.status}`}>{r.status === 'needs-owner' ? 'Your answer needed' : r.status}</span> {r.detail}</p>}
+              {r?.view?.events && <ul className="tai-fine" data-check-view="events">{r.view.events.map((e, i) => <li key={i}>{new Date(e.start).toLocaleString()} · {e.title}</li>)}</ul>}
+              {r?.view?.preview && <p className="tai-fine" data-check-view="preview">{r.view.preview.summary}</p>}
+              {r?.view?.text && <pre className="tai-fine" data-check-view="text">{r.view.text}</pre>}
               {r?.status === 'needs-owner' && r.ownerQuestion && <CheckQuestion check={c.id} question={r.ownerQuestion} onAnswer={answer} />}
               {r?.ownerAnswer && <p className="tai-fine">Your answer: {r.ownerAnswer}</p>}
             </li>

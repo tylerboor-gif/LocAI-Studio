@@ -39,3 +39,21 @@
 .tn-pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px;max-height:200px;overflow:auto;margin:0}
 .tn-rail textarea{width:100%;box-sizing:border-box}.tn-rail input[type=number]{width:70px}
 .tn-rail .btn.is-active{outline:2px solid var(--accent)}
+
+/* v6.8.5 M6 — Decision Lab → Native capabilities, calendar preview, image text */
+.ncl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; margin-top: 12px; }
+.ncl-card { border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.ncl-card h3 { margin: 0; font-size: 1rem; }
+.ncl-card dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 0; font-size: .85rem; }
+.ncl-card dd { margin: 0; overflow-wrap: anywhere; }
+.ncl-what, .ncl-fine { margin: 0; font-size: .82rem; color: var(--text-dimmer); }
+.ncl-smoke { font-size: .85rem; border-left: 3px solid currentColor; padding-left: 8px; }
+.ncl-smoke[data-smoke-status="pass"] { border-color: var(--green); }
+.ncl-smoke[data-smoke-status="fail"] { border-color: var(--red); }
+.ncl-smoke pre, .tai-image-ocr pre { white-space: pre-wrap; max-height: 10em; overflow: auto; font-size: .8rem; }
+.ncl-receipts { margin: 0; padding-left: 16px; font-size: .78rem; opacity: .8; }
+.ncl-folders textarea { width: 100%; box-sizing: border-box; }
+.ncl-preview { display: flex; flex-direction: column; gap: 6px; padding: 8px; border-radius: var(--radius); background: var(--bg2); }
+.ncl-preview p { margin: 0; }
+.tai-image-ocr { display: flex; flex-direction: column; gap: 6px; padding: 8px; font-size: .85rem; }
+.tai-image-ocr p { margin: 0; }

@@ -5,7 +5,9 @@
 // The report holds statuses, timings, versions and the environment fingerprint. It never holds personal content:
 // no transcripts, calendar titles or screen text; checks record counts and hashes instead.
 import { APP_VERSION } from '../../types';
-import { nativeCapabilities, nativeInvoke, nativeSmokeRestart, nativeStatus, speechPath, type NativeStatus } from './nativeClient';
+import { nativeCapabilities, nativeConsent, nativeConsentGrant, nativeInvoke, nativeSmokeRestart, nativeStatus, speechPath, NativeCallError, type NativeStatus } from './nativeClient';
+import { smokeCalendarPreview, smokeCalendarRead, smokeLanguage, smokeScreen, smokeSpotlight, smokeVision, type SmokeOutcome } from './senses/smoke';
+import { CAMERA_SMOKE_PURPOSE, TAI_CAMERA_USE } from './cameraPolicy';
 import { runSyntheticStall, getStallSnapshot, startStallMonitor } from '../perf/stallMonitor';
 import { appleDecide } from './router/router';
 import { validateTypedRoute } from './router/intents';
@@ -15,9 +17,11 @@ import { telemetryTurns, fetchTelemetryExport, flushTelemetry, benchRuns } from 
 
 export type CheckStatus = 'not-run' | 'running' | 'pass' | 'fail' | 'needs-owner' | 'not-applicable';
 export type MacLoop = 'A' | 'B' | 'C' | 'Final';
-export interface CheckOutcome { status: Exclude<CheckStatus, 'not-run' | 'running'>; detail: string; metrics?: Record<string, number | string | boolean | null>; ownerQuestion?: string }
-export interface AcceptanceCheck { id: string; capability: string; loop: MacLoop; title: string; passMeans: string; run: () => Promise<CheckOutcome> }
-export interface CheckRecord { id: string; capability: string; loop: MacLoop; status: CheckStatus; detail: string; metrics?: CheckOutcome['metrics']; ownerQuestion?: string; ownerAnswer?: 'yes' | 'no'; ms?: number; at?: string }
+export interface CheckOutcome { status: Exclude<CheckStatus, 'not-run' | 'running'>; detail: string; metrics?: Record<string, number | string | boolean | null>; ownerQuestion?: string; view?: SmokeOutcome['view'] }
+/** `manual`: runs only from its own button (it captures something), never from "Run this loop's checks". */
+export interface AcceptanceCheck { id: string; capability: string; loop: MacLoop; title: string; passMeans: string; manual?: string; run: () => Promise<CheckOutcome> }
+/** `view` is shown on screen only; buildAcceptanceReport never copies it. */
+export interface CheckRecord { id: string; capability: string; loop: MacLoop; status: CheckStatus; detail: string; metrics?: CheckOutcome['metrics']; ownerQuestion?: string; ownerAnswer?: 'yes' | 'no'; ms?: number; at?: string; view?: SmokeOutcome['view'] }
 
 const FIXED_SENTENCE = 'This is TAI, speaking through LocAI Voice on this Mac.';
 const LONG_SENTENCE = 'This is a longer sentence so that you can interrupt TAI in the middle of it. Keep listening, and the speech should stop the moment LocAI sends interrupt.';
@@ -175,7 +179,66 @@ export const ACCEPTANCE_CHECKS: AcceptanceCheck[] = [
       return { status: 'needs-owner', detail, metrics, ownerQuestion: 'In each of "Qwen + Apple Intelligence", "Apple Intelligence · on-device" and "Qwen + Apple voice (control)", ask for a long answer and talk over TAI. Did TAI stop every time, with the note "interrupted when you spoke"?' };
     },
   },
+  // ── M6 senses (loop C). Smokes are shared with Decision Lab → Native capabilities (senses/smoke.ts). ──
+  {
+    id: 'vision-text', capability: 'Vision text', loop: 'C', title: 'Vision reads text in a bundled image',
+    passMeans: 'The expected string is found in the fixture image',
+    async run() { return asCheck(await smokeVision()); },
+  },
+  {
+    id: 'screen-capture', capability: 'Screen capture', loop: 'C', manual: 'Capture my main display', title: 'One capture of your main display, read for text, nothing kept',
+    passMeans: 'The capture is taken only after your click (macOS may ask for Screen Recording the first time); text is read; nothing is kept',
+    async run() { const o = asCheck(await smokeScreen()); return { ...o, ownerQuestion: 'Was the screen captured only after you clicked, and does the text shown match what was on screen? (Nothing was saved.)' }; },
+  },
+  {
+    id: 'camera-source', capability: 'Camera source', loop: 'C', manual: 'Camera smoke', title: 'Camera smoke: one still on your click, read and discarded; a TAI-side request is refused',
+    passMeans: 'Capture happens only on your click; Vision result shown; frame not kept; a TAI-side request is refused. No camera connected: not applicable',
+    async run() {
+      // 1. A request that is not the owner's smoke is refused by the launcher (no grant) and by LocAI Senses (TAI_CAMERA_USE).
+      let taiRefused = false, purposeRefused = false;
+      try { await nativeInvoke('senses', 'vision', 'recognizeText', { source: 'camera', purpose: CAMERA_SMOKE_PURPOSE }, { deadlineMs: 8000 }); }
+      catch (e) { taiRefused = e instanceof NativeCallError && /cannot use the camera|go-ahead|policy/i.test(e.message); }
+      try { await nativeConsentGrant('camera-smoke', { purpose: 'tai' }); } catch { purposeRefused = true; }
+      const cams = (await nativeInvoke<{ cameras: unknown[] }>('senses', 'imageSource', 'cameras', {}, { deadlineMs: 8000 })).result.cameras;
+      const metrics: Record<string, number | string | boolean | null> = { taiCameraUse: TAI_CAMERA_USE, taiSideRefused: taiRefused, nonSmokePurposeRefused: purposeRefused, cameras: cams.length };
+      if (!taiRefused || !purposeRefused) return { status: 'fail', detail: 'A camera request that was not your smoke was not refused.', metrics };
+      if (!cams.length) return { status: 'not-applicable', detail: 'No camera is connected. TAI-side requests are refused.', metrics };
+      // 2. The owner's smoke: one still, read in LocAI Senses, discarded.
+      const grant = await nativeConsentGrant('camera-smoke', { purpose: CAMERA_SMOKE_PURPOSE });
+      const r = (await nativeInvoke<{ lines: unknown[]; kept: boolean; width: number; height: number }>('senses', 'vision', 'recognizeText', { source: 'camera' }, { consentRef: grant.consentRef, deadlineMs: 30000 })).result;
+      Object.assign(metrics, { lines: r.lines.length, kept: r.kept, width: r.width, height: r.height });
+      return { status: r.kept ? 'fail' : 'needs-owner', detail: `One still (${r.width}×${r.height}) was read: ${r.lines.length} line(s) of text; the frame was discarded. TAI-side requests were refused.`, metrics,
+        ownerQuestion: 'Did macOS ask about the camera the first time, did the camera light come on only briefly and then turn off?' };
+    },
+  },
+  {
+    id: 'natural-language', capability: 'NaturalLanguage', loop: 'C', title: 'Sentence meaning and language are recognised on this Mac',
+    passMeans: 'Similar sentences score closer than an unrelated one; French is identified as French',
+    async run() { return asCheck(await smokeLanguage()); },
+  },
+  {
+    id: 'calendar-read', capability: 'Calendar read', loop: 'C', title: 'Your next three events are listed (on screen only)',
+    passMeans: 'Events shown on screen; the report records counts only',
+    async run() {
+      const ledger = (await nativeConsent()).capabilities.find(c => c.id === 'calendar-read');
+      if (!ledger?.armed) return { status: 'needs-owner', detail: 'Not checked: "Calendar read" is off. Turn it on in Decision Lab → Native capabilities (and allow macOS calendar access there), then run this check again.', metrics: { armed: false } };
+      try { const o = asCheck(await smokeCalendarRead()); return { ...o, ownerQuestion: 'Are the events shown here your next upcoming events?' }; }
+      catch (e) { return { status: 'fail', detail: (e as Error).message, metrics: { armed: true } }; }
+    },
+  },
+  {
+    id: 'calendar-create', capability: 'Calendar create', loop: 'C', title: 'A "LocAI smoke test" preview is built; nothing is written unless you confirm',
+    passMeans: 'Preview correct; an optional write happens only after you tick "create a real event" and confirm (Decision Lab → Native capabilities → Calendar create)',
+    async run() { const o = asCheck(smokeCalendarPreview()); return { ...o, ownerQuestion: 'Is the preview "LocAI smoke test", starting at the next full hour after this one, 30 minutes long? (Optional: create it from Decision Lab → Native capabilities and check it appears in Calendar.)' }; },
+  },
+  {
+    id: 'spotlight', capability: 'Spotlight', loop: 'C', title: 'Spotlight finds a file the smoke writes into .locai/native/smoke/',
+    passMeans: 'Found with its size and date; only LocAI\'s own smoke folder is searched',
+    async run() { return asCheck(await smokeSpotlight()); },
+  },
 ];
+
+function asCheck(o: SmokeOutcome): CheckOutcome { return { status: o.status, detail: o.detail, metrics: o.metrics, ...(o.view ? { view: o.view } : {}) }; }
 
 const DECISION_INPUT = 'What is 12 times 12?';
 const STREAM_PROMPT = 'In two short sentences, what does a compressor do to a vocal?';
@@ -187,7 +250,7 @@ export async function runCheck(check: AcceptanceCheck): Promise<CheckRecord> {
   const t = Date.now();
   try {
     const o = await check.run();
-    return { id: check.id, capability: check.capability, loop: check.loop, status: o.status, detail: o.detail, metrics: o.metrics, ownerQuestion: o.ownerQuestion, ms: Date.now() - t, at: new Date().toISOString() };
+    return { id: check.id, capability: check.capability, loop: check.loop, status: o.status, detail: o.detail, metrics: o.metrics, ownerQuestion: o.ownerQuestion, ms: Date.now() - t, at: new Date().toISOString(), ...(o.view ? { view: o.view } : {}) };
   } catch (e) {
     return { id: check.id, capability: check.capability, loop: check.loop, status: 'fail', detail: String((e as Error)?.message ?? e).slice(0, 400), ms: Date.now() - t, at: new Date().toISOString() };
   }

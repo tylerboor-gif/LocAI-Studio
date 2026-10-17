@@ -86,7 +86,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       const signal = context.signal ?? new AbortController().signal;
       if (signal.aborted) throw abortError();
       const requestId = `qwen-${globalThis.crypto.randomUUID()}`;
-      const messages: Message[] = [{ role: 'system', content: opts.systemPrompt ?? personaFor(opts.brain ?? BRAIN_MANIFESTS.qwen, context.behaviorText).text },
+      const messages: Message[] = [{ role: 'system', content: opts.systemPrompt ?? personaFor(opts.brain ?? BRAIN_MANIFESTS.qwen, context.behaviorText, context.capabilities).text },
         ...historyMessages(context.history ?? [], context.currentTurnId), { role: 'user', content: userText }];
       let clientDroppedMessages = 0;
       while (messages.length > 64 || new TextEncoder().encode(JSON.stringify(messages)).length > 230 * 1024) {

@@ -28,7 +28,7 @@ await provesAsync({ claim: ['v685.broker_protocol'], id: 'v685.m1.handshake_capa
   try {
     const st = await s.ensure('senses');
     assert.equal(st.state, 'ready'); assert.ok(st.pid); assert.equal(st.hello.os.build, 'FIXTURE');
-    assert.deepEqual(st.manifest.map((m: any) => m.id), ['system', 'appleModel']);
+    assert.deepEqual(st.manifest.map((m: any) => m.id), ['system', 'appleModel', 'imageSource', 'vision', 'language', 'calendar', 'spotlight']); // M6 senses
     assert.deepEqual(readdirSync(s.socketDir()).filter(f => f.endsWith('.token')), [], 'the one-time token file is deleted after the handshake');
     assert.equal(statSync(join(s.socketDir(), 'b.sock')).mode & 0o777, 0o600);
     const r = await s.invoke('senses', 'system', 'ping', {}, { consentRef: 'consent-test-1' });

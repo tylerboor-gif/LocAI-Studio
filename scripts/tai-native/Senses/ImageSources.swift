@@ -1,0 +1,232 @@
+// LocAI v6.8.5 M6 — module "imageSource" in LocAI Senses.app: the swappable image-source layer (ImageSourceContract v1,
+// Swift counterpart of src/utils/tai/contracts/imageSource.ts).
+//
+// A source declares an id, a kind (drop, screen or camera), its consent requirement and readiness, and still() and
+// frames(). Vision (VisionModule.swift) and any future image-capable brain consume only this layer and never know where
+// the pixels came from. Pixels stay in memory: a dropped image is read from the 0700 exchange directory and that file is
+// deleted at once; screen and camera images are never written to disk.
+//
+// TAI's camera policy is defined here once for Swift (TAI_CAMERA_USE) and once in src/utils/tai/cameraPolicy.ts; a test
+// asserts they agree. In v6.8.5 TAI cannot use the camera: the only camera capture this app performs is the owner's
+// Acceptance smoke (purpose "owner-smoke"), one still, discarded after analysis. frames() is built but refused.
+//
+// Every API marked VERIFY sits in one adapter function, so a compile error is a one-function fix.
+
+import AVFoundation
+import CoreGraphics
+import CoreImage
+import Foundation
+import ImageIO
+import ScreenCaptureKit
+
+/// TAI may not use the camera in v6.8.5. Only the owner's Acceptance camera smoke may capture one still.
+let TAI_CAMERA_USE = false
+let CAMERA_SMOKE_PURPOSE = "owner-smoke"
+let CAMERA_MAX_FPS = 2.0
+
+/// Set by main.swift: `<socket dir>/x`, created 0700 by the launcher. Dropped images arrive here.
+var sensesExchangeDir = ""
+
+enum ImageSourceError: Error { case refused(String), unavailable(String), invalid(String) }
+
+protocol ImageSource: AnyObject {
+    var id: String { get }
+    var kind: String { get }          // "drop" | "screen" | "camera"
+    var consent: String { get }       // "owner-provided" | "each-capture" | "owner-smoke-only"
+    func readiness() -> (state: String, detail: String)
+    /// One image, in memory.
+    func still(_ args: [String: Any]) async throws -> CGImage
+    /// A bounded stream of frames, in memory only.
+    func frames(_ args: [String: Any], maxFrames: Int, onFrame: @escaping (CGImage) -> Void) async throws
+}
+
+// ── drop: an image the owner gave TAI ─────────────────────────────────────────────────────────────
+final class DropSource: ImageSource {
+    let id = "drop", kind = "drop", consent = "owner-provided"
+    func readiness() -> (state: String, detail: String) { sensesExchangeDir.isEmpty ? ("unavailable", "No exchange directory.") : ("ready", "") }
+    func still(_ args: [String: Any]) async throws -> CGImage {
+        guard let path = args["path"] as? String else { throw ImageSourceError.invalid("drop needs the exchange path of the image.") }
+        let url = URL(fileURLWithPath: path).standardizedFileURL
+        guard !sensesExchangeDir.isEmpty, url.deletingLastPathComponent().path == URL(fileURLWithPath: sensesExchangeDir).standardizedFileURL.path else {
+            throw ImageSourceError.refused("Dropped images are read only from LocAI's exchange directory.")
+        }
+        defer { try? FileManager.default.removeItem(at: url) }   // the bytes are not kept
+        guard let src = CGImageSourceCreateWithURL(url as CFURL, nil), let image = CGImageSourceCreateImageAtIndex(src, 0, nil) else {
+            throw ImageSourceError.invalid("The dropped file is not a readable image.")
+        }
+        return image
+    }
+    func frames(_ args: [String: Any], maxFrames: Int, onFrame: @escaping (CGImage) -> Void) async throws { throw ImageSourceError.refused("A dropped image has no frames.") }
+}
+
+// ── screen: one capture of an owner-chosen display or window ─────────────────────────────────────
+/// VERIFY (SDK 26.5): CGPreflightScreenCaptureAccess / CGRequestScreenCaptureAccess.
+func screenPermission() -> String { CGPreflightScreenCaptureAccess() ? "granted" : "not-granted" }
+
+/// VERIFY: SCShareableContent, SCContentFilter, SCStreamConfiguration, SCScreenshotManager.captureImage (macOS 14+).
+func screenTargets() async throws -> [[String: Any]] {
+    let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+    let displays: [[String: Any]] = content.displays.map { ["kind": "display", "id": "display-\($0.displayID)", "label": "Display \($0.displayID)", "width": $0.width, "height": $0.height] }
+    let windows: [[String: Any]] = content.windows.filter { $0.isOnScreen && $0.frame.width >= 80 && $0.frame.height >= 60 }.prefix(60).map {
+        ["kind": "window", "id": "window-\($0.windowID)", "label": "\($0.owningApplication?.applicationName ?? "App") — \($0.title ?? "Untitled")"]
+    }
+    return displays + windows
+}
+func screenCapture(target: String) async throws -> CGImage {
+    let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+    let config = SCStreamConfiguration()
+    let filter: SCContentFilter
+    if target.hasPrefix("window-"), let id = UInt32(target.dropFirst(7)), let w = content.windows.first(where: { $0.windowID == id }) {
+        filter = SCContentFilter(desktopIndependentWindow: w)
+        config.width = Int(w.frame.width) * 2; config.height = Int(w.frame.height) * 2
+    } else if target.hasPrefix("display-"), let id = UInt32(target.dropFirst(8)), let d = content.displays.first(where: { $0.displayID == id }) {
+        filter = SCContentFilter(display: d, excludingWindows: [])
+        config.width = d.width * 2; config.height = d.height * 2
+    } else { throw ImageSourceError.invalid("Choose a display or window that is on screen now.") }
+    config.showsCursor = false
+    return try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
+}
+
+final class ScreenSource: ImageSource {
+    let id = "screen", kind = "screen", consent = "each-capture"
+    func readiness() -> (state: String, detail: String) { ("ready", screenPermission() == "granted" ? "" : "macOS will ask for Screen Recording the first time.") }
+    func still(_ args: [String: Any]) async throws -> CGImage {
+        guard let target = args["target"] as? String, target.count <= 40 else { throw ImageSourceError.invalid("Choose a display or window to capture.") }
+        if screenPermission() != "granted" { _ = CGRequestScreenCaptureAccess() }
+        return try await screenCapture(target: target)
+    }
+    func frames(_ args: [String: Any], maxFrames: Int, onFrame: @escaping (CGImage) -> Void) async throws { throw ImageSourceError.refused("Continuous screen capture is not part of LocAI.") }
+}
+
+// ── camera: built, not enabled for TAI ───────────────────────────────────────────────────────────
+/// VERIFY (macOS 26): device type names for built-in, external (USB) and Continuity Camera devices.
+func cameraDeviceTypes() -> [AVCaptureDevice.DeviceType] { [.builtInWideAngleCamera, .external, .continuityCamera] }
+func cameraDevices() -> [AVCaptureDevice] {
+    AVCaptureDevice.DiscoverySession(deviceTypes: cameraDeviceTypes(), mediaType: .video, position: .unspecified).devices
+}
+func cameraPermission() -> String {
+    switch AVCaptureDevice.authorizationStatus(for: .video) {
+    case .authorized: return "granted"
+    case .notDetermined: return "not-requested"
+    default: return "denied"
+    }
+}
+func cameraKind(_ d: AVCaptureDevice) -> String {
+    d.deviceType == .continuityCamera ? "continuity" : d.deviceType == .external ? "external" : "built-in"
+}
+
+/// Captures still images and bounded frames from one camera in memory. The session stops as soon as it is done, so
+/// macOS's camera indicator turns off (VERIFY on the Mac).
+final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
+    private let session = AVCaptureSession()
+    private let output = AVCaptureVideoDataOutput()
+    private let queue = DispatchQueue(label: "locai.senses.camera")
+    private var wanted = 0, delivered = 0, lastAt = 0.0, minGapMs = 0.0
+    private var onFrame: ((CGImage) -> Void)?
+    private var done: CheckedContinuation<Void, Error>?
+    private let context = CIContextHolder()
+
+    func capture(device: AVCaptureDevice, frames: Int, maxFps: Double, onFrame: @escaping (CGImage) -> Void) async throws {
+        let input = try AVCaptureDeviceInput(device: device)
+        guard session.canAddInput(input) else { throw ImageSourceError.unavailable("The camera could not be opened.") }
+        session.addInput(input)
+        output.alwaysDiscardsLateVideoFrames = true
+        output.setSampleBufferDelegate(self, queue: queue)
+        guard session.canAddOutput(output) else { throw ImageSourceError.unavailable("The camera gave no video output.") }
+        session.addOutput(output)
+        wanted = max(1, frames); minGapMs = 1000 / max(0.1, min(maxFps, CAMERA_MAX_FPS)); self.onFrame = onFrame
+        try await withCheckedThrowingContinuation { (c: CheckedContinuation<Void, Error>) in
+            queue.async {
+                self.done = c
+                self.session.startRunning()
+                // Bounded: no frame in 8 s stops the camera and fails the call (the indicator must not stay on).
+                self.queue.asyncAfter(deadline: .now() + 8) {
+                    guard let pending = self.done else { return }
+                    self.done = nil; self.session.stopRunning()
+                    pending.resume(throwing: ImageSourceError.unavailable("The camera gave no image within 8 seconds."))
+                }
+            }
+        }
+    }
+
+    func captureOutput(_ output: AVCaptureOutput, didOutput sample: CMSampleBuffer, from connection: AVCaptureConnection) {
+        let now = Date().timeIntervalSince1970 * 1000
+        guard delivered < wanted, now - lastAt >= minGapMs, let buffer = CMSampleBufferGetImageBuffer(sample), let image = context.cgImage(buffer) else { return }
+        lastAt = now; delivered += 1
+        onFrame?(image)
+        if delivered >= wanted {
+            session.stopRunning()
+            let c = done; done = nil
+            c?.resume()
+        }
+    }
+}
+/// VERIFY: CoreImage conversion of a camera pixel buffer.
+final class CIContextHolder {
+    private let ctx = CIContext()
+    func cgImage(_ buffer: CVPixelBuffer) -> CGImage? {
+        let ci = CIImage(cvPixelBuffer: buffer)
+        return ctx.createCGImage(ci, from: ci.extent)
+    }
+}
+
+final class CameraSource: ImageSource {
+    let id = "camera", kind = "camera", consent = "owner-smoke-only"
+    func readiness() -> (state: String, detail: String) {
+        cameraDevices().isEmpty ? ("not-applicable", "No camera is connected.") : ("built-not-enabled", "Built; TAI cannot use the camera in this version.")
+    }
+    private func device(_ args: [String: Any]) throws -> AVCaptureDevice {
+        let all = cameraDevices()
+        guard !all.isEmpty else { throw ImageSourceError.unavailable("No camera is connected.") }
+        if let id = args["deviceId"] as? String, let d = all.first(where: { $0.uniqueID == id }) { return d }
+        return all[0]
+    }
+    func still(_ args: [String: Any]) async throws -> CGImage {
+        // The single exception to TAI_CAMERA_USE == false: the owner's Acceptance camera smoke.
+        guard TAI_CAMERA_USE || (args["purpose"] as? String) == CAMERA_SMOKE_PURPOSE else {
+            throw ImageSourceError.refused("TAI cannot use the camera in this version. Only the owner's camera smoke can take one still.")
+        }
+        let d = try device(args)
+        if cameraPermission() == "not-requested" { guard await AVCaptureDevice.requestAccess(for: .video) else { throw ImageSourceError.refused("Camera permission was not given.") } }
+        guard cameraPermission() == "granted" else { throw ImageSourceError.refused("Camera permission is off for LocAI Senses.") }
+        var still: CGImage?
+        try await CameraCapture().capture(device: d, frames: 1, maxFps: CAMERA_MAX_FPS) { still = $0 }
+        guard let image = still else { throw ImageSourceError.unavailable("The camera returned no image.") }
+        return image
+    }
+    func frames(_ args: [String: Any], maxFrames: Int, onFrame: @escaping (CGImage) -> Void) async throws {
+        guard TAI_CAMERA_USE else { throw ImageSourceError.refused("TAI cannot use the camera in this version; camera frames are built but not enabled.") }
+        try await CameraCapture().capture(device: try device(args), frames: min(maxFrames, 20), maxFps: CAMERA_MAX_FPS, onFrame: onFrame)
+    }
+}
+
+// ── registry and module ──────────────────────────────────────────────────────────────────────────
+let IMAGE_SOURCES: [ImageSource] = [DropSource(), ScreenSource(), CameraSource()]
+func imageSource(_ id: String) -> ImageSource? { IMAGE_SOURCES.first { $0.id == id } }
+
+final class ImageSourceModule: BrokerModule {
+    let id = "imageSource"
+    let version = "1"
+    func manifest() -> [String: Any] {
+        ["id": id, "version": version, "contract": "image-source/1", "operations": ["list", "targets", "cameras"],
+         "readiness": "ready", "readinessReason": "",
+         "permission": ["screen": screenPermission(), "camera": cameraPermission()],
+         "taiCameraUse": TAI_CAMERA_USE, "osGating": ["minimum": "26.0"],
+         "sources": IMAGE_SOURCES.map { s in let r = s.readiness(); return ["id": s.id, "kind": s.kind, "consent": s.consent, "readiness": r.state, "detail": r.detail] }]
+    }
+    func invoke(_ call: BrokerCall) {
+        switch call.op {
+        case "list":
+            call.finish(["sources": IMAGE_SOURCES.map { s in let r = s.readiness(); return ["id": s.id, "kind": s.kind, "consent": s.consent, "readiness": r.state, "detail": r.detail] }, "taiCameraUse": TAI_CAMERA_USE])
+        case "targets":
+            Task { @MainActor in
+                do { call.finish(["targets": try await screenTargets(), "permission": screenPermission()]) }
+                catch { call.fail("screen-unavailable", "Screen sources are unavailable: \(error)", .unavailable) }
+            }
+        case "cameras":
+            call.finish(["cameras": cameraDevices().map { ["id": $0.uniqueID, "label": $0.localizedName, "kind": cameraKind($0)] }, "permission": cameraPermission(), "taiCameraUse": TAI_CAMERA_USE])
+        default: call.fail("unknown-op", "imageSource has no operation \(call.op).", .invalid)
+        }
+    }
+    func shutdown() {}
+}

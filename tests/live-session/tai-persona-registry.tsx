@@ -25,7 +25,7 @@ const text = (n: TestRenderer.ReactTestInstance | string): string => typeof n ==
 
 proves({ claim: ['v685.persona_single'], id: 'v685.m2.persona_renders_for_every_brain', evidence: 'production-behavior', sourceRef: 'persona.ts renderPersona/personaFor × brains/manifests.ts; contracts/brain.ts brainManifestProblems' }, () => {
   resetInstructionOverridesForTests();
-  assert.deepEqual({ ...CONTRACT_VERSIONS }, { brain: 1, capability: 1, memory: 1, persona: 1 });
+  assert.deepEqual({ ...CONTRACT_VERSIONS }, { brain: 1, capability: 1, memory: 1, persona: 1, imageSource: 1 });
   for (const brain of Object.values(BRAIN_MANIFESTS)) {
     assert.deepEqual(brainManifestProblems(brain), [], `${brain.id} manifest`);
     assert.equal(brain.imageInput, false); assert.equal(brain.tools, false);

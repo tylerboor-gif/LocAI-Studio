@@ -27,6 +27,7 @@ import { TestPlans } from "../components/TestPlans";
 import { type RadialContext, type RadialSource, type RehearsalReceipt } from "../components/RadialSendTo";
 import type { CloudProviderId } from "../globalNavigation";
 import { TaiCompanion } from "../components/tai/TaiCompanion";
+import { readDroppedImageText } from "../utils/tai/senses/vision";
 import { TaiNativeRail } from "../components/TaiNativeRail";
 import type { TaiTransportOption } from "../components/tai/TaiConversation";
 import { createTaiController, TRANSPORT_ORDER, TRANSPORT_LABEL } from "../utils/tai/host";
@@ -36,10 +37,14 @@ import { createTypedRouter } from "../utils/tai/router/router";
 import { loadVoicePrefs, saveVoicePrefs, loadTaiTransportPreference, saveTaiTransportPreference, type VoicePrefs } from "../utils/tai/voicePrefs";
 import type { TaiReadiness, TaiSessionMode } from "../utils/tai/sessionProtocol";
 
+/** v6.8.5 M6 — text in a dropped image, read by LocAI Senses on this Mac (one consent per image; nothing kept). */
+const readImageText = async (dataUri: string, signal: AbortSignal) => { const r = await readDroppedImageText(dataUri, { signal }); return { text: r.text, lines: r.lines.length }; };
+
 /**
  * Test Lab hosts TAI; it is not TAI's brain. This page owns LocAI authority for the experiment — navigation via
  * the Composer, starting/stopping the TAI Live Session, lifecycle records — and hands TAI only state + callbacks.
  */
+
 export function TestLab({
   active = true, settingsRailEl, usageRailEl,
   onNavigate, xaiApiKey, radialContext = { catalogs: {}, connections: [] }, onTaiImageDraft,
@@ -334,7 +339,7 @@ export function TestLab({
         <TaiCompanion
           active={active}
           renderSettings={settingsRailEl && active ? node=>createPortal(node,settingsRailEl) : undefined}
-          imageDraft={onTaiImageDraft ? { context: radialContext, onOpenDraft: onTaiImageDraft } : undefined}
+          imageDraft={onTaiImageDraft ? { context: radialContext, onOpenDraft: onTaiImageDraft, onReadText: readImageText, onAskTai: text => { void controller.say(`Here is text read from an image I gave you:\n\n${text.slice(0, 4000)}`); } } : undefined}
           selected={selected === "tai-companion"}
           lifecycle={selected === "tai-companion" ? <>{lifecycleBlock}{legacyPanel}</> : undefined}
           context={stageMode ? (

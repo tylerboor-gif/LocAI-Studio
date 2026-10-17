@@ -42,6 +42,7 @@ import {
 import { ollamaTextReadiness } from "../utils/ollama";
 import { decisionsRates } from "../utils/governor/luna";
 import { RoutingLab } from "../components/RoutingLab";
+import { NativeCapabilitiesLab } from "../components/NativeCapabilitiesLab";
 const MODES = [
   "Overview",
   "Cases",
@@ -52,6 +53,7 @@ const MODES = [
   "Candidates",
   "Preferences",
   "Routing",
+  "Native capabilities",
 ] as const;
 type Mode = (typeof MODES)[number];
 const money = (n: number | undefined | null) => (n == null ? "Unknown" : `$${n.toFixed(6)}`);
@@ -722,6 +724,7 @@ export function DecisionLab({
             </section>
           )}
           {mode === "Routing" && <RoutingLab />}
+          {mode === "Native capabilities" && <NativeCapabilitiesLab />}
           {mode === "Results" && <section className="dl-surface"><div className="dl-section-heading"><h2>Audition results</h2>{current && <Download run={current}/>}</div>{current ? <><p>{current.candidate.label} · adapter v{current.candidate.adapterVersion} · protocol v{current.protocolVersion} · {current.status}</p>{current.status === "running" && !busy && <p>Unfinished saved audition. Reload never dispatches remaining cases; create a new preview.</p>}<AuditionFairness run={current} evaluations={lab.evaluations}/>{current.results.map((result,index)=><ResultCase key={result.snapshot.id} run={current} result={result} index={index} evaluations={lab.evaluations} onError={setError}/>)}</> : <p>No auditions yet. Preview evidence from Cases to begin.</p>}</section>}
           {mode === "Compare" && <><PairedComparison runs={lab.runs} evaluations={lab.evaluations} localCandidate={QWEN}/><PairedComparison runs={lab.runs} evaluations={lab.evaluations}/></>}
           {mode === "Evaluations" && <EvaluationDashboard runs={lab.runs} evaluations={lab.evaluations} cases={allCases}/>}

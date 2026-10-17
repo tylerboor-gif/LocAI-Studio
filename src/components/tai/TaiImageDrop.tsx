@@ -21,10 +21,15 @@ export interface TaiImageDropProps {
   onOpenDraft:(receipt:RehearsalReceipt,source:RadialSource)=>void|Promise<void>;
   /** Deterministic file/resource seam; the production path validates and decodes locally. */
   readImage?:typeof readTaiLocalImage;
+  /** v6.8.5 M6 — the host's text recognition on this Mac (LocAI Senses Vision). Absent: the action is not shown. */
+  onReadText?:(dataUri:string,signal:AbortSignal)=>Promise<{text:string;lines:number}>;
+  /** v6.8.5 M6 — hand the recognised text to TAI as the owner's next message. */
+  onAskTai?:(text:string)=>void;
 }
 function TaiImageRadialCard({children}:{children:ReactNode}) { return <div data-radial-host-stage>{children}</div>; }
-export function TaiImageDrop({enabled,context,children,onOpenDraft,readImage=readTaiLocalImage}:TaiImageDropProps){
+export function TaiImageDrop({enabled,context,children,onOpenDraft,readImage=readTaiLocalImage,onReadText,onAskTai}:TaiImageDropProps){
   const [source,setSource]=useState<RadialSource|null>(null),[error,setError]=useState(''),[reading,setReading]=useState(false),[drag,setDrag]=useState(false);
+  const [ocr,setOcr]=useState<{state:'reading'|'done'|'failed';text:string;lines:number}|null>(null);
   const area=useRef<HTMLDivElement>(null);
   const [placement,setPlacement]=useState<ReturnType<typeof taiImageRadialPlacement>|null>(null);
   const measure=useCallback(()=>{
@@ -41,7 +46,13 @@ export function TaiImageDrop({enabled,context,children,onOpenDraft,readImage=rea
   },[measure]);
   useEffect(()=>{if(!source)return;let raf=0;const follow=()=>{measure();if(area.current?.querySelector('.tai-host')?.getAnimations?.().some(a=>a.playState==='running'))raf=requestAnimationFrame(follow);};follow();return()=>cancelAnimationFrame(raf);},[source,measure]);
   const chooser=useRef<HTMLButtonElement>(null),picker=useRef<HTMLInputElement>(null),epoch=useRef(0),controller=useRef<AbortController|null>(null);
-  const cancel=(focus=false)=>{epoch.current++;controller.current?.abort();controller.current=null;setSource(null);setError('');setReading(false);setDrag(false);if(focus)chooser.current?.focus({preventScroll:true});};
+  const cancel=(focus=false)=>{epoch.current++;controller.current?.abort();controller.current=null;setSource(null);setError('');setReading(false);setDrag(false);setOcr(null);if(focus)chooser.current?.focus({preventScroll:true});};
+  const readText=async()=>{
+    if(!source||!onReadText)return;
+    const token=epoch.current,abort=new AbortController();controller.current=abort;setOcr({state:'reading',text:'',lines:0});
+    try{const r=await onReadText(source.uri,abort.signal);if(token===epoch.current)setOcr({state:'done',text:r.text,lines:r.lines});}
+    catch(e){if(token===epoch.current&&!abort.signal.aborted)setOcr({state:'failed',text:e instanceof Error?e.message:'Text could not be read.',lines:0});}
+  };
   useEffect(()=>{if(!enabled)cancel();return()=>{epoch.current++;controller.current?.abort();};},[enabled]);
   const take=async(file?:File)=>{
     if(!enabled||!file)return;
@@ -57,7 +68,12 @@ export function TaiImageDrop({enabled,context,children,onOpenDraft,readImage=rea
     // In the shared list, focusing another provider collapses the previous group.
     // Keep that reflow until click, so the button cannot move between down and up.
     if((e.target as HTMLElement).closest?.('.radial-list [data-radial-provider]'))e.preventDefault();
-  }}><figure className="tai-image-compact-source"><img src={source.uri} alt={source.name}/><figcaption>{source.name} · unsent image</figcaption><button type="button" className="tai-pill" onClick={()=>cancel(true)}>Cancel image</button></figure><RadialSendTo key={sourceEpoch} context={context} destinations={taiImageDestinations} host={{
+  }}><figure className="tai-image-compact-source"><img src={source.uri} alt={source.name}/><figcaption>{source.name} · unsent image</figcaption><button type="button" className="tai-pill" onClick={()=>cancel(true)}>Cancel image</button>
+    {onReadText&&<button type="button" className="tai-pill" data-tai-read-text disabled={ocr?.state==='reading'} onClick={()=>void readText()}>{ocr?.state==='reading'?'Reading text on this Mac…':'Read text on this Mac'}</button>}</figure>
+    {ocr&&ocr.state!=='reading'&&<div className="tai-image-ocr" data-tai-image-ocr={ocr.state} role="status">
+      {ocr.state==='failed'?<p className="tai-image-error">{ocr.text}</p>:ocr.lines===0?<p>No text found in this image.</p>:<><p>{ocr.lines} line{ocr.lines===1?'':'s'} read on this Mac · nothing kept</p><pre>{ocr.text}</pre>
+        {onAskTai&&<button type="button" className="tai-pill" onClick={()=>{onAskTai(ocr.text);cancel(true);}}>Ask TAI about this text</button>}</>}
+    </div>}<RadialSendTo key={sourceEpoch} context={context} destinations={taiImageDestinations} host={{
       source,availableHeight:compact?0:placement!.side,center:<img src={source.uri} alt={source.name}/>,boundary:'',
       card:TaiImageRadialCard,
       onOpenDraft:receipt=>{return Promise.resolve().then(()=>{if(sourceEpoch!==epoch.current)throw new Error('Image selection changed; choose the destination again.');return onOpenDraft(receipt,source);});},

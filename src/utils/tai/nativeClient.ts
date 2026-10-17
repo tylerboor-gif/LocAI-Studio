@@ -64,10 +64,24 @@ async function postJson<T>(path: string, body: unknown): Promise<T> {
 }
 
 export const nativeStatus = () => getJson<NativeStatus>('/tai/native/status');
-export const nativeCapabilities = (ensure = false) => getJson<{ apps: Record<NativeApp, { state: string; lastError: string | null; modules: NativeModuleManifest[] }> }>(`/tai/native/capabilities${ensure ? '?ensure=1' : ''}`);
+export const nativeCapabilities = (ensure = false, fresh = false) => getJson<{ apps: Record<NativeApp, { state: string; lastError: string | null; modules: NativeModuleManifest[] }> }>(`/tai/native/capabilities${ensure || fresh ? `?${[ensure ? 'ensure=1' : '', fresh ? 'fresh=1' : ''].filter(Boolean).join('&')}` : ''}`);
 export const nativeReceipts = () => getJson<{ receipts: NativeReceipt[] }>('/tai/native/receipts');
 export const nativeEnsure = (app: NativeApp) => postJson<NativeAppStatus>('/tai/native/ensure', { app });
 export const nativeBuild = (force = false) => postJson<{ ok: boolean; building: boolean }>('/tai/native/build', { force });
+/** v6.8.5 M6 — LocAI's consent ledger for native senses (a macOS permission is not consent). */
+export interface NativeConsentCapability {
+  id: string; label: string; kind: 'standing' | 'per-use'; how: string; armed: boolean | null; expiresAt: number | null;
+  byDefault: boolean; scopes: string[] | null; pendingGrants: number; lastUse: { at: number; action: string; reason: string | null } | null;
+}
+export const nativeConsent = () => getJson<{ capabilities: NativeConsentCapability[]; log: Array<Record<string, unknown>> }>('/tai/native/consent');
+export const nativeConsentArm = (capability: string, opts: { minutes?: number; scopes?: string[] } = {}) => postJson<{ ok: true; expiresAt: number }>('/tai/native/consent/arm', { capability, ...opts });
+export const nativeConsentDisarm = (capability: string) => postJson<{ ok: true; wasArmed: boolean }>('/tai/native/consent/disarm', { capability });
+/** One grant for one call, created by an explicit owner action; expires after two minutes. */
+export const nativeConsentGrant = (capability: string, opts: { purpose?: string; bind?: Record<string, unknown> } = {}) => postJson<{ ok: true; consentRef: string; expiresAt: number }>('/tai/native/consent/grant', { capability, ...opts });
+/** A dropped image into the launcher's 0700 exchange directory; LocAI Senses reads it once and deletes it. */
+export const nativeExchangeImage = (dataUri: string) => postJson<{ path: string; bytes: number }>('/tai/native/exchange', { dataUri });
+/** One file in LocAI's own `.locai/native/smoke/` folder for the Spotlight smoke (no owner content). */
+export const nativeSmokeFile = () => postJson<{ dir: string; name: string }>('/tai/native/smoke-file', {});
 export const nativeSmokeRestart = (app: NativeApp) => postJson<{ ok: boolean; restartedInMs: number; oldPid: number; newPid: number; restarts: number }>('/tai/native/smoke-restart', { app });
 
 /** Join the evidence spine: one request-trace row per completed browser-initiated call. */
