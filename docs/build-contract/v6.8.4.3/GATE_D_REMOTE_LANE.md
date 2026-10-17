@@ -1,3 +1,9 @@
+# Current integration disposition — 2026-10-17
+
+The imported design below is preserved as its original untested handoff. Gates I–III are now implemented and focused deterministic engineering tests pass; see GATE_II_INTEGRATION.md, GATE_III_ADVERSARIAL.md and current HANDOFF.md. Production remote operations use POST /github/remote under the existing origin/client/capability guard and native publishing grant; direct /heal/remote-* routes refuse. Current source identity is REMOTE_SOURCE_IDENTITY.json. Local lane stays denied, remote receipts are model-environment evidence, owner Mac/provider smoke and separate independent qualification remain pending. No live run or qualification PASS is claimed.
+
+## Original imported handoff (historical status)
+
 # Gate D — remote-verified lane (D1–D3 implemented; D4–D5 for the builder)
 
 **Status: ENGINEERING CODE COMPLETE FOR D1–D3 / NOT TESTED / D4 ADVERSARIAL TESTS NOT WRITTEN / D5 LIVE RUN NOT PERFORMED.**

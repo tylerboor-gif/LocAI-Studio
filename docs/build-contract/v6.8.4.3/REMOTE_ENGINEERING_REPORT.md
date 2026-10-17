@@ -1,0 +1,21 @@
+# v6.8.4.3 Gate D engineering completion — STOP FOR OWNER REVIEW
+
+Recommendation: ready for owner review and isolated smoke. Not independent qualification, baseline promotion or official release.
+
+Source freeze `25eb1266c01bc83eafc5c0c16b132b00f97fa294`; fingerprint `6814d540090c6e580d9d0c55a35ed1c4ae9eb22f60ad97b4db0ec0073ace4273` (1,089 files). Final delivery is documentation-only and recorded by DELIVERY_VERIFICATION.json after push. Gate I bd8cd93 / II a367cde / III 25eb126 independently pushed and remote-read back.
+
+Final Gate III window: 29 distinct selected files latest PASS; 34 execution events, 33 PASS and one original sequencing FAIL, zero skipped/reused/unknown. All integration runner invocations combined (including exploratory and Gate II checks): 57 file execution events, {'PASS': 54, 'FAILED': 3}; 29 distinct files latest {'PASS': 29}. Per-file original process exits, durations, compile cache off and logs remain in each report. Unselected coverage is NOT RUN, not inferred from empty suite headings. The release manifest still requires all 17 permanent suites and includes nine current regression files; no full grid ran.
+
+Raw failure trail: original new-UI typecheck error, test expectation of throw versus structured Blocked, new JSX fixture syntax error and activity-lock fixture ordering are preserved. Bounded corrections passed; no production assertion or rule was relaxed. Earlier baseline/R1/R2 qualification evidence is unchanged.
+
+Version check exit 0; forced typecheck exit 0; clean production build exit 0 (53.2 seconds, TypeScript state and dist cleared beforehand). Nonblocking chunk/dynamic-import advisories retained. Later executable-source delta is launcher guard wiring independently syntax checked; supplemental tests exercise the shared guard. Release-note source lint clean. Nine-path bounded lint remains FAIL with 3 inherited errors / 0 warnings, zero path/rule/severity increases. Prior whole-source debt 295 errors / 194 warnings (original 346/194), not rerun or claimed PASS.
+
+Remote-lane tests execute production coordinator, immutable issued transfer, shipped verifier, dependency/path/checkpoint validation, hash-indexed receipts, real scratch Git and fake GitHub transport. Hosted wire fixtures execute actual OpenAI and Anthropic upload/output adapters and remote client import. Normal/WIP/normal ancestry, native grant/final PR denial, idempotency, divergent/forbidden refs, partial recovery preserving owner edits, publication uncertainty/retry and mounted UI state are covered. The real source package measured 1282 entries, 17865652 expanded bytes and 6874445 compressed bytes under unchanged limits. This late engineering measurement precedes the final report documentation; exact delivery-tree measurement is recorded externally after the documentation-only commit.
+
+Some emitted evidence labels are conservatively downgraded by the harness because source packaging reads verifier source; they remain exactly as emitted. Deterministic fixtures are not live Mac/provider proof or independent attestation. Activity tracking is not OS isolation; a detached-child test proves its limitation, and production local publishing stays denied. Remote receipts are model-environment evidence. Provider billing remains governed by existing canonical economic authority; publisher spend metadata is not a hard ceiling. npm ci skips native install scripts, registry-only egress unchanged.
+
+All eight current Work Queue files and targeted Ledger hydration/history, wallet/economic authority, local contained acceptance/build, provider recovery/delivery, product truth and evidence/manifest regressions latest PASS. No historical receipt/pricing/session authority change.
+
+Pending: owner Mac Keychain/exact approval and visual smoke; separately authorized live remote install/source/checkpoint/WIP/publication/draft-PR compatibility; owner acceptance; independent full qualification; separate baseline/release decisions. #27 stays open. #54 accepted nonblocking, #53 cold-entry deferred, native Apple deliberate-barge-in pending, mini-stutter nonblocking and other prior issue dispositions remain unchanged.
+
+No paid requests, live product refs/issues/PRs, credentials/settings changes, baseline merge, tag/release, qualifier dispatch, v6.8.5 implementation or evidence deletion. STOP FOR OWNER REVIEW.

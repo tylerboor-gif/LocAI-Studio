@@ -1,3 +1,7 @@
+# Current continuation note
+
+This is the preserved original local-lane blocker and fixture engineering receipt. The owner subsequently authorized the remote-verified integration; current remote-lane disposition is in HANDOFF.md and GATE_III_ADVERSARIAL.md. The original guard remains unchanged and local unattended publishing remains denied. Historical failures below are not rewritten.
+
 # Gate D — PARTIAL / LIVE PUBLISHER BLOCKED
 
 The fixture publisher is implemented; the production launcher refuses every publisher action with `publisher_blocked`. There is no live activation setting. `fixtureExecution:true` is only injected by deterministic tests. This lane is NOT COMPLETE and must not be represented as an accepted GitHub publishing integration.

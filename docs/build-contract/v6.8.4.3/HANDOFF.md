@@ -1,3 +1,30 @@
+# v6.8.4.3 remote Gate D integration — STOP FOR OWNER REVIEW
+
+**ENGINEERING CANDIDATE / FOCUSED FIXTURE VERIFICATION COMPLETE / OWNER MAC AND LIVE PROVIDER SMOKE PENDING / INDEPENDENT QUALIFICATION NOT RUN / NOT BASELINE-PROMOTED / NOT OFFICIAL RELEASE.** Recommendation: ready for owner review and isolated smoke, not qualified for automatic promotion.
+
+Same branch `feat/v6.8.4.3-github-native-debt`, exact continuation base `2e2738b0c3d07bfbab4748427f53681597747c0e`, version unchanged. Product/test source freeze **25eb1266c01bc83eafc5c0c16b132b00f97fa294**, fingerprint **6814d540090c6e580d9d0c55a35ed1c4ae9eb22f60ad97b4db0ec0073ace4273**, 1,089 files. `REMOTE_SOURCE_IDENTITY.json` and `remote-source.sha256` define current identity; `SOURCE_IDENTITY.json` and the old source manifest remain the preserved pre-integration receipt. Gate IV only changes documentation. Exact final delivery SHA, remote readback, archive checksums and complete history restore verification are external in `LocAI-v6.8.4.3-D-delivery/DELIVERY_VERIFICATION.json`.
+
+| Independently pushed gate | Remotely verified SHA | Evidence |
+| --- | --- | --- |
+| I authoritative patch import | bd8cd93d58a05b8dab512d78cac637f9686139de | 17 patched paths and all 1,773 ZIP regular files match; seven syntax checks and forced typecheck PASS. ZIP did not replace source. |
+| II production integration | a367cdecfde28cbe8e03b0aa379ca801098e08a6 | Five focused files PASS; corrected forced typecheck PASS. Original UI type error preserved. |
+| III adversarial/focused verification | 25eb1266c01bc83eafc5c0c16b132b00f97fa294 | 29 distinct selected files latest PASS; exact final-window 34 file events: 33 PASS / 1 original test-sequencing FAIL, zero skipped/reused/unknown. Original exploratory failures separately retained. |
+| IV owner handoff | Documentation-only descendant of source freeze | Exact SHA is externally recorded after push; no circular in-tree self-hash. |
+
+Production remote-verified jobs use a native approved bounded grant, capability-protected launcher coordinator, immutable issued source transfer and a byte-bound returned checkpoint. Available WIP is marked INCOMPLETE. Verification and publication are distinct: failed/uncertain publication preserves bytes for explicit retry; confirmed pushed SHA is required for task verification. OpenAI Hosted Shell is primary, Claude Managed Agent alternative; both upload/output adapters exercised with deterministic fake transports. Antigravity remains excluded. No live provider compatibility PASS is inferred from fixtures.
+
+Local execution is denied for enrolled jobs at production runner/session/generic job-file boundaries and launcher entry points. Durable enrollment cannot be undone by deleting the working marker. Ordinary local Self-Heal remains available, without unattended publishing. Activity mutex/quiet time is expressly not OS isolation; an independently detached child test demonstrates the limitation. Existing offline guard is byte-identical. Remote receipts come from a model-controlled environment, not an independently trusted attestation.
+
+Gate III version, forced typecheck and clean production build PASS. Bounded lint delta is unchanged: three inherited errors / zero warnings across nine changed source paths, plus clean release-note lint. Prior whole-source debt remains 295 errors / 194 warnings (original 346 / 194); no lint PASS. No lint rules, assertions, economic authority or historical receipts were weakened.
+
+External evidence `LocAI-v6.8.4.3-D-integration` preserves raw stdout/stderr, process codes/durations, runner per-file logs, original failures, bounded corrections, actual source measurement and import hashes. Final delivery includes full tracked source ZIP, lean source ZIP, tracked historical evidence ZIP, full-history Git bundle, focused evidence archive, manifests and SHA256SUMS. No historical qualification evidence was deleted or regenerated. Historical R1 254/257 and R2 256/257 remain FAIL. Prior A–C/E–F and all builder checkpoints remain ancestors. Qualified baseline c856114b522517e9fb75e5ab96e066ea7be484b5 unchanged.
+
+Remaining: owner Mac native Keychain/approval windows and visual/UX smoke; separately authorized live source upload/checkpoint/WIP/publication/draft-PR smoke; real native dependency/install-script compatibility (remote npm ci skips install scripts; registry-only egress); owner acceptance; then separately authorized independent full uncached qualification. No complete grid, qualifier dispatch, paid provider requests, product test refs/issues/PRs, credentials/settings changes, merge, tag, release or v6.8.5 implementation occurred. Issue #27 remains open. Existing #54 nonblocking presentation disposition, #53 deferred cold-entry performance, native Apple deliberate-barge-in pending, mini-stutter nonblocking and other existing issue dispositions remain unchanged. See current scoped issue register and OWNER_SMOKE.md.
+
+**STOP. Owner reviews/smokes first. Qualification, baseline integration and release require separate authorization.**
+
+## Preserved pre-completion records (historical dispositions, superseded above)
+
 # v6.8.4.3 Gate D continuation — PATCH IMPORTED / INTEGRATION NOT COMPLETE
 
 Owner authorized integration on the existing branch from exact delivery 2e2738b. Claude's 17-file patch is imported byte-for-byte; supplied slim ZIP is a verified reference only. GATE_I_INTEGRATION.md records import and audit. The new remote-verified lane is an unqualified implementation pending Gate II seam corrections and Gate III adversarial tests. The historical blocked local publisher below is preserved as the actual prior disposition; it is not a verdict on completed remote integration. No native/hosted live proof, full qualification, merge/promotion or release. Resume Gate II after the pushed Gate I checkpoint.

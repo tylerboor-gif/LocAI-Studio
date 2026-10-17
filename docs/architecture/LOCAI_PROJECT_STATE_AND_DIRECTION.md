@@ -7,7 +7,13 @@
 
 > **North star:** LocAI owns the user's work, tools, evidence, permissions and execution. **TAI** is the persistent, conversational way to use those capabilities. **One conceptual Intelligence Governor** can make evidence-grounded judgments about what to do and where to do it; **deterministic LocAI** independently enforces what can actually happen and what can spend. Models are replaceable. The owner retains final consent and acceptance.
 
-## 2026-10-16 engineering continuity — v6.8.4.3 partial candidate
+## 2026-10-17 remote Gate D integration continuity — STOP FOR OWNER REVIEW
+
+On the existing v6.8.4.3 branch, the owner authorized authoritative patch integration from 2e2738b, preserving A–C/E–F and all earlier evidence. Gates I/II/III are independently pushed as bd8cd93/a367cde/25eb126. Remote-verified jobs perform executable work provider-hosted, transfer only an excluded/bounded source archive and return byte-bound checkpoints; native bounded grants cover ordered gates, WIP remains INCOMPLETE, failed publication is recoverable and visibly distinct from verification. Local-lane publishing remains denied because the unchanged Node guard is not OS isolation. Remote receipts are model-controlled environment evidence, not independent qualification. Real Mac/hosted provider smoke remains pending; no paid calls or live product PRs were made.
+
+29 final focused files latest PASS; version/typecheck/clean build PASS. Lint debt remains inherited FAIL 295 errors/194 warnings, with no bounded path/rule increase. Exact source fingerprint, current issue dispositions, evidence and owner review gates are in the existing v6.8.4.3 HANDOFF.md, REMOTE_SOURCE_IDENTITY.json and V6_8_4_3_ISSUE_STATUS.md. No separate roadmap or policy authority is introduced. The qualified baseline and historical R1/R2 failures are preserved. STOP after engineering delivery; only the owner may subsequently authorize qualification/integration. v6.8.5 remains separately scoped, not implemented here.
+
+## Historical 2026-10-16 engineering continuity — v6.8.4.3 partial candidate
 
 Owner authorized the source-audited build plan under docs/build-contract/v6.8.4.3/OWNER_PLAN.md, from exact R2 delivery 3eabef2. This records implementation evidence, not new owner acceptance. Frozen source 85dbf84807ec656b6faa95e037786085db7fdfc5; qualified baseline c856114 unchanged. R1/R2 failed qualifications remain immutable. GitHub-native issues are fixture-tested; native Mac acceptance pending. Publisher lane is PARTIAL / LIVE BLOCKED: existing Node verification guard is not OS/filesystem isolation, so automatic publication cannot trust a host journal as immutable against untrusted verification. Owner-approved isolation follow-up or explicit scope disposition is required; no policy weakening or native v6.8.5 scope expansion implied.
 

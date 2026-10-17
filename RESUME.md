@@ -1,3 +1,13 @@
+# v6.8.4.3 remote Gate D engineering complete — STOP FOR OWNER REVIEW
+
+Current branch feat/v6.8.4.3-github-native-debt. Product/test freeze 25eb1266c01bc83eafc5c0c16b132b00f97fa294; fingerprint 6814d540090c6e580d9d0c55a35ed1c4ae9eb22f60ad97b4db0ec0073ace4273 (1,089 files). Gate I bd8cd93, II a367cde, III 25eb126 independently pushed/read back. Gate IV documentation-only delivery SHA and archive/history checksums are external in LocAI-v6.8.4.3-D-delivery/DELIVERY_VERIFICATION.json. Read docs/build-contract/v6.8.4.3/HANDOFF.md and OWNER_SMOKE.md; current identity is REMOTE_SOURCE_IDENTITY.json (old SOURCE_IDENTITY.json is historical).
+
+29 distinct final focused files latest PASS; 34 final-window executions, 33 PASS plus one preserved original test-sequencing FAIL; zero skipped/reused/unknown. Exploratory failures separately preserved. Version/forced typecheck/clean build PASS. Bounded lint unchanged; inherited whole-source lint remains FAIL 295 errors / 194 warnings. Remote source/checkpoint and both hosted adapters tested with fake transports; no live Mac/provider compatibility claim. Local-lane publishing stays denied; activity tracking is not OS isolation. Actual provider spend follows unchanged canonical economic authority, not publisher metadata.
+
+ENGINEERING CANDIDATE / OWNER SMOKE PENDING / INDEPENDENT FULL QUALIFICATION NOT RUN / NOT PROMOTED / NOT OFFICIAL RELEASE. Baseline c856114 unchanged; historical R1/R2 failures and prior evidence preserved. No full grid, paid calls, credential/settings change, live product refs/issues/PRs, qualifier dispatch, merge/tag/release or v6.8.5. STOP FOR OWNER REVIEW. Resume only under further owner authorization, preserving this completed checkpoint.
+
+## Historical checkpoints below — do not interpret as current disposition
+
 # v6.8.4.3 Gate D integration — Gate I imported / II–IV INCOMPLETE
 
 Same branch feat/v6.8.4.3-github-native-debt and version. Exact start 2e2738b verified clean/remotely unchanged. Authoritative 17-file patch applied first; all 17 changed files and all 1,773 ZIP regular files match. ZIP did not replace source. Read docs/build-contract/v6.8.4.3/GATE_I_INTEGRATION.md and GATE_D_REMOTE_LANE.md. Existing A–C/E–F and historical evidence preserved. Remote lane is NOT QUALIFIED and integration NOT COMPLETE. Original local lane remains blocked; do not mistake mutex/quiet time for OS isolation. Resume Gate II seam audit/fixes, Gate III deterministic tests, Gate IV packaging; commit+push every gate. No full grid, paid provider call, live product issue/branch/PR, settings change, baseline merge, qualifier dispatch or RELEASE. STOP FOR OWNER REVIEW only after engineering delivery.
