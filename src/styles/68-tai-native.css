@@ -33,3 +33,9 @@
 /* v6.8.5 M4 — live Apple Intelligence indicator. */
 .tn-apple{display:flex;align-items:center;gap:6px;font-size:11px;min-width:0;overflow-wrap:anywhere}
 .tn-apple.is-ready .tn-dot{background:var(--green)}.tn-apple:is(.is-routing,.is-answering,.is-assisting) .tn-dot{background:var(--amber)}.tn-apple.is-unavailable .tn-dot{background:var(--red)}
+
+/* v6.8.5 M4/M5 — activity, probe and benchmark panels. */
+.tn-table{width:100%;border-collapse:collapse;font-size:11px}.tn-table td,.tn-table th{padding:3px 4px;border-bottom:1px solid var(--border);text-align:left;vertical-align:top;overflow-wrap:anywhere}
+.tn-pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px;max-height:200px;overflow:auto;margin:0}
+.tn-rail textarea{width:100%;box-sizing:border-box}.tn-rail input[type=number]{width:70px}
+.tn-rail .btn.is-active{outline:2px solid var(--accent)}

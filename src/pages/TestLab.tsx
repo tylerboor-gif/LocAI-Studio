@@ -329,7 +329,7 @@ export function TestLab({
       ) : null}
       {/* One TaiCompanion instance at one stable tree position, mounted for as long as Test Lab is, so its single
           canvas survives experiment switches and can live docked. It now hosts the conversation surface. */}
-      {usageRailEl&&active&&taiMounted&&createPortal(<><p className="tai-fine" data-tai-usage-provenance>Retained session facts · {session.mode}{session.billing ? ` · ${session.billing.profileId} · ${session.billing.tier}` : ''}. Separate from the next selected transport.</p><TaiSessionUsage session={session}/><TaiNativeRail/></>,usageRailEl)}
+      {usageRailEl&&active&&taiMounted&&createPortal(<><p className="tai-fine" data-tai-usage-provenance>Retained session facts · {session.mode}{session.billing ? ` · ${session.billing.profileId} · ${session.billing.tier}` : ''}. Separate from the next selected transport.</p><TaiSessionUsage session={session}/><TaiNativeRail onRate={telemetry.rate}/></>,usageRailEl)}
       {taiMounted && (
         <TaiCompanion
           active={active}
