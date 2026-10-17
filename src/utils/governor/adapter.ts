@@ -3,6 +3,7 @@ import { LUNA, LAYA, QWEN, candidateRetirement, type GovernorCandidate, type Evi
 import { decisionsBody, auditionForecast, sendLuna } from "./luna";
 import { layaPreview, layaForecast, layaReadiness, sendLaya, type LayaLocalReceipt } from "./laya";
 import type { BudgetRef } from "../inferenceBroker";
+import { APPLE, APPLE_MODEL_PREFIX, applePreview, appleForecast, appleAnswerable, sendApple } from "./apple";
 
 /** One decision envelope for every candidate. Local candidates add a local resource receipt. */
 export type GovernorDecideResult = Awaited<ReturnType<typeof sendLuna>> & { local?: LayaLocalReceipt };
@@ -61,5 +62,11 @@ export function adapterFor(candidate: GovernorCandidate): GovernorAdapter {
        decision is refused before any loopback request. The worker supervisor stays for a future qualified adapter. */
     return { preview: layaPreview, forecast: layaForecast, decide: ({ apiKey: _unused, budget: _b, onSpend: _s, ...o }) => candidateRetirement(candidate) ? Promise.reject(new Error(`${candidate.label} is retired (NOT QUALIFIED); historical auditions remain readable, new decisions are not sent.`)) : sendLaya(o), requiresApiKey: false,
       answerable: (e, set) => { const r = layaReadiness(e, set); return { answerable: r.answerable, unsupported: r.unsupported, note: r.note }; } };
+  /* v6.8.5 M8 — Apple's on-device model. Its model names the macOS build, so any build matches the prefix; sendApple
+     refuses a preview made on another build. Local: never receives a provider key. */
+  if (candidate.adapter === APPLE.adapter && candidate.adapterVersion === APPLE.adapterVersion && candidate.provider === APPLE.provider
+      && candidate.location === "local" && candidate.model.startsWith(APPLE_MODEL_PREFIX))
+    return { preview: applePreview, forecast: appleForecast, requiresApiKey: false, answerable: appleAnswerable,
+      decide: ({ apiKey: _key, budget: _budget, onSpend: _spend, ...o }) => sendApple({ ...o, candidate }) };
   throw new Error("This candidate has no installed, version-matched governor adapter");
 }

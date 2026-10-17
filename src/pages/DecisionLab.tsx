@@ -28,6 +28,7 @@ import {
   gradeAnswer,
   gradeCase,
   type LabPreferences,
+  syncAppleCandidate,
 } from "../utils/governor/store";
 import { telemetryCases, whatIfCase, type EvidenceContext } from "../utils/governor/evidence";
 import { previewAudition, runAudition, requireProjection } from "../utils/governor/audition";
@@ -43,6 +44,8 @@ import { ollamaTextReadiness } from "../utils/ollama";
 import { decisionsRates } from "../utils/governor/luna";
 import { RoutingLab } from "../components/RoutingLab";
 import { NativeCapabilitiesLab } from "../components/NativeCapabilitiesLab";
+import { APPLE } from "../utils/governor/protocol";
+import { currentAppleBuild } from "../utils/tai/appleBuild";
 const MODES = [
   "Overview",
   "Cases",
@@ -203,10 +206,12 @@ export function DecisionLab({
       s.preferences = { ...s.preferences, ...change };
     }).catch((e) => setError(String(e)));
   };
-  const prepare = () => {
+  const prepare = async () => {
     try {
       const picked = allCases.filter((c) => selected.includes(c.id));
       if (!picked.length) throw new Error("Select cases in the workspace first");
+      // v6.8.5 M8 — an Apple preview names the macOS build that will run it.
+      if (candidate.id === APPLE.id) await syncAppleCandidate(await currentAppleBuild());
       setPreview(
         previewAudition(picked, { ...evidenceContext, policy: prefs.policy }, candidate.id),
       );

@@ -33,7 +33,7 @@ try {
     const card = (id: string) => r.root.findAll(n => n.props['data-capability'] === id)[0];
     await until(() => !!card('camera'), 'cards rendered');
     const after = calls; await settle(300); assert.equal(calls, after, 'no polling after the first read');
-    assert.deepEqual(r.root.findAll(n => n.props['data-capability']).map(n => n.props['data-capability']), ['vision-text', 'screen-capture', 'camera', 'language', 'calendar-read', 'calendar-create', 'spotlight']);
+    assert.deepEqual(r.root.findAll(n => n.props['data-capability']).map(n => n.props['data-capability']), ['vision-text', 'screen-capture', 'camera', 'language', 'calendar-read', 'calendar-create', 'spotlight', 'apple-model']);
     // Camera: status only, no smoke button, not available to TAI.
     assert.match(text(card('camera')), /Built, not enabled for TAI/); assert.match(text(card('camera')), /Not available to TAI/);
     assert.equal(card('camera').findAll(n => n.type === 'button' && /smoke/i.test(text(n))).length, 0);

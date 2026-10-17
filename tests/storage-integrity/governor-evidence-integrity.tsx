@@ -268,7 +268,7 @@ proves({ claim: ['governor.production_authority.none', 'plan.35.9'], id: "v681.g
   const importsOf = (f: string) => [...readFileSync(f, "utf8").matchAll(/(?:from\s+|import\s*\()\s*['"]([^'"]+)['"]/g)].map((m) => m[1]);
   const governorImport = (spec: string) => /(^|\/)governor\//.test(spec);
   /* v6.8.3 — laya decides too, so it joins the decision-authority set (stricter, not looser). */
-  const decisionAuthority = (spec: string) => /governor\/(adapter|luna|laya|qwen|audition)(\.ts)?$/.test(spec);
+  const decisionAuthority = (spec: string) => /governor\/(adapter|luna|laya|qwen|apple|audition)(\.ts)?$/.test(spec);   // v6.8.5 M8: apple decides too
   const offenders: string[] = [];
   for (const f of files) {
     if (f.startsWith("src/utils/governor/")) continue;
@@ -288,6 +288,8 @@ proves({ claim: ['governor.production_authority.none', 'plan.35.9'], id: "v681.g
         "src/utils/tai/host.ts": ["../governor/evidence"], // type-only host context
         "src/utils/tai/responder.ts": ["../governor/protocol"], // type-only receipt
         "src/utils/tai/sessionProtocol.ts": ["../governor/protocol"], // type-only receipt
+        // v6.8.5 M8: the loop C acceptance check READS Decision Lab runs (did an Apple audition run on this build?); never adapters.
+        "src/utils/tai/acceptance.ts": ["../governor/store", "../governor/protocol"],
       };
       if (taiAdvisoryImports[f]?.includes(spec)) continue;
       offenders.push(`${f} → ${spec}`);

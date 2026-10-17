@@ -11,6 +11,9 @@ import { CAMERA_SMOKE_PURPOSE, TAI_CAMERA_USE } from './cameraPolicy';
 import { memoryPut, memoryRemove, memorySearch } from './memory/client';
 import { recallFor } from './memory/withMemory';
 import { createQwenResponder } from './qwenResponder';
+import { loadLab } from '../governor/store';
+import { APPLE_CANDIDATE_ID, appleBuildOf, appleRunNeedsRegrade } from '../governor/protocol';
+import { currentAppleBuild } from './appleBuild';
 import { runSyntheticStall, getStallSnapshot, startStallMonitor } from '../perf/stallMonitor';
 import { appleDecide } from './router/router';
 import { validateTypedRoute } from './router/intents';
@@ -270,6 +273,19 @@ export const ACCEPTANCE_CHECKS: AcceptanceCheck[] = [
       if (metrics.qwenRecalled === 'not-running') return { status: 'needs-owner', detail: `Apple ${metrics.appleRecalled ? 'recalled' : 'did NOT recall'} the test memory. Not checked for Qwen: start a Qwen session (or Qwen + Apple Intelligence) first, then run this check again.`, metrics };
       const both = metrics.appleRecalled === true && metrics.qwenRecalled === true;
       return { status: both ? 'pass' : 'fail', detail: `Apple ${metrics.appleRecalled ? 'recalled' : 'did NOT recall'} it; Qwen ${metrics.qwenRecalled ? 'recalled' : 'did NOT recall'} it; deleted and gone.`, metrics };
+    },
+  },
+  {
+    id: 'apple-governor-audition', capability: 'Apple Governor candidate', loop: 'C', title: 'An Apple-candidate audition has run in Decision Lab on this macOS build',
+    passMeans: 'Decision Lab holds a completed audition by Apple Intelligence (on-device) made on the current macOS build',
+    async run() {
+      const [lab, build] = await Promise.all([loadLab(true), currentAppleBuild()]);
+      const current = lab.candidates.find(c => c.id === APPLE_CANDIDATE_ID);
+      const apple = lab.runs.filter(r => r.candidate.id === APPLE_CANDIDATE_ID);
+      const done = apple.filter(r => r.results.some(x => x.status === 'completed') && appleBuildOf(r.candidate) === build && !appleRunNeedsRegrade(r, current));
+      const metrics = { appleRuns: apple.length, onThisBuild: done.length, macOSBuild: build, needsRegrade: apple.filter(r => appleRunNeedsRegrade(r, current)).length };
+      if (done.length) return { status: 'pass', detail: `${done.length} completed Apple audition(s) on macOS ${build}.`, metrics };
+      return { status: 'needs-owner', detail: 'Not yet: in Decision Lab, choose "Apple Intelligence (on-device)" as the candidate, select a few seed cases, prepare and run the audition (free, on this Mac), then run this check again.', metrics };
     },
   },
   {

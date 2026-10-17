@@ -13,7 +13,7 @@ import { DEFAULT_TAI_BEHAVIOR, TAI_BEHAVIOR_LIMIT } from '../tai/behaviorContrac
 import { loadTaiBehavior, saveTaiBehavior } from '../tai/behaviorPrefs';
 import { BRAIN_MANIFESTS, APPLE_COMPACTION_INSTRUCTIONS } from '../tai/brains/manifests';
 import { ROUTER_INSTRUCTIONS, ROUTER_VERSION } from '../tai/router/intents';
-import { GOVERNOR_QUESTION_INSTRUCTIONS, QWEN_GOVERNOR_INSTRUCTIONS } from '../governor/instructions';
+import { APPLE_GOVERNOR_INSTRUCTIONS, GOVERNOR_QUESTION_INSTRUCTIONS, QWEN_GOVERNOR_INSTRUCTIONS } from '../governor/instructions';
 import { getLabState, setGovernorQuestionInstruction } from '../governor/store';
 import { getOverride, writeOverride } from './store';
 
@@ -92,6 +92,9 @@ export const INSTRUCTION_INVENTORY: ReadonlyArray<{ source: string; what: string
   { source: 'src/utils/governor/qwen.ts', what: 'Qwen Governor adapter: sends the locked decision contract (Governor entry above) as Qwen\'s system message.' },
   { source: 'src/utils/governor/luna.ts', what: 'Luna (OpenAI Decisions): sends the Governor question instructions (Governor entries above).' },
   { source: 'src/utils/governor/laya.ts', what: 'Laya (retired): short question keys kept for historical auditions.' },
+  { source: 'src/utils/governor/apple.ts', what: 'Apple Governor adapter: sends the locked Apple decision contract (Governor entry above), the question instructions and a runtime schema to Apple\'s on-device model.' },
+  { source: 'src/utils/tai/senses/microbench.ts', what: 'Native capabilities compose test: one fixed instruction asking Apple\'s model a typed yes/no question about text Vision read.' },
+  { source: 'src/utils/tai/memory/packer.ts', what: 'TAI memory: the header line that introduces recalled memories to each brain.' },
   { source: 'scripts/gemini-live-wire.mjs', what: 'Gemini Live setup: the rendered TAI persona plus the launcher boundary line (entries above).' },
 ]);
 
@@ -112,6 +115,8 @@ export function instructionEntries(): InstructionEntry[] {
       version: 0, lastEdit: null, source: 'scripts/gemini-live-wire.mjs', consumers: 'Gemini Live sessions' },
     { id: 'governor.qwen.contract', title: 'Governor · Qwen decision contract', area: 'governor', template: QWEN_GOVERNOR_INSTRUCTIONS, effective: QWEN_GOVERNOR_INSTRUCTIONS, editable: false, lockedReason: LOCK.governorContract,
       version: 0, lastEdit: null, source: 'src/utils/governor/instructions.ts', consumers: 'Qwen as Governor candidate (Decision Lab)' },
+    { id: 'governor.apple.contract', title: 'Governor · Apple on-device decision contract', area: 'governor', template: APPLE_GOVERNOR_INSTRUCTIONS, effective: APPLE_GOVERNOR_INSTRUCTIONS, editable: false, lockedReason: LOCK.governorContract,
+      version: 0, lastEdit: null, source: 'src/utils/governor/instructions.ts', consumers: "Apple's on-device model as Governor candidate (Decision Lab; shadow and first pass after promotion)" },
     ...Object.entries(GOVERNOR_QUESTION_INSTRUCTIONS).map(([qid, text]): InstructionEntry => {
       const edited = prefs?.questionInstructions?.[qid];
       return { id: `governor.question.${qid}`, title: `Governor question · ${qid}`, area: 'governor', template: text, effective: edited?.trim() ? edited : text, editable: true, maxChars: 600,

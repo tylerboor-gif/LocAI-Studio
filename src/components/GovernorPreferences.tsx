@@ -1,7 +1,9 @@
 import React, { useEffect, useState, useSyncExternalStore } from "react";
 import { CLOUD_PROVIDER_ORDER } from "../globalNavigation";
-import { DEFAULT_POLICY, type GovernorPolicy } from "../utils/governor/protocol";
-import { getLabState, subscribeLab, updateLab } from "../utils/governor/store";
+import { APPLE, DEFAULT_POLICY, governorFirstPass, type GovernorPolicy } from "../utils/governor/protocol";
+import { APPLE_PROMOTION_ORDER, applePromotionOf, getLabState, setApplePromotion, subscribeLab, syncAppleCandidate, updateLab, type ApplePromotionStage } from "../utils/governor/store";
+import { appleBuildOf } from "../utils/governor/protocol";
+import { currentAppleBuild } from "../utils/tai/appleBuild";
 
 /** Draft strings are presentation state; canonical numeric policy changes only at commit. */
 export function PolicySpendInput({ field, label }: { field: "spendCeilingUsd" | "maxAutomaticSpendUsd"; label: string }) {
@@ -34,7 +36,11 @@ export function PolicySwitch({ label, checked, onChange, title, consequence, ari
 }
 export function GovernorPreferences({ disabled = false }: { disabled?: boolean }) {
   const lab = useSyncExternalStore(subscribeLab, getLabState), policy = { ...DEFAULT_POLICY, ...lab.preferences.policy };
-  const [error, setError] = useState("");
+  const [error, setError] = useState(""), [accept, setAccept] = useState(false);
+  const first = governorFirstPass(policy), promotion = applePromotionOf(lab);
+  const at = APPLE_PROMOTION_ORDER.indexOf(promotion.stage);
+  const nextStage: ApplePromotionStage | undefined = APPLE_PROMOTION_ORDER[at + 1], prevStage: ApplePromotionStage | undefined = at > 0 ? APPLE_PROMOTION_ORDER[at - 1] : undefined;
+  const build = appleBuildOf(lab.candidates.find(c => c.id === APPLE.id) ?? APPLE);
   const patch = (change: Partial<GovernorPolicy>) => { void updateLab(s => { s.preferences.policy = { ...DEFAULT_POLICY, ...s.preferences.policy, ...change }; }).catch(e => setError(String(e))); };
   const toggleProvider = (field: 'preferredProviders' | 'blockedProviders', provider: string, on: boolean) => patch({ [field]: on ? [...(policy[field] ?? []).filter(p => p !== provider), provider] : (policy[field] ?? []).filter(p => p !== provider) });
   return <fieldset className="governor-preferences" disabled={disabled}>
@@ -78,6 +84,34 @@ export function GovernorPreferences({ disabled = false }: { disabled?: boolean }
           ['disagreement', 'Several when helpful', 'May recommend multiple models when disagreement adds value.'],
         ] as const} />
         <p className="gp-fact">Expensive decisions always ask first during auditions.</p>
+      </Card>
+      <Card title="Who answers first?" why="The first pass decides the Governor's questions when TAI asks which model or worker to use.">
+        <Segments label="Governor first pass" value={first.firstPass} onPick={v => { if (v === 'apple-on-device' && promotion.stage !== 'default-first-pass') { setError('Apple on-device can be the first pass only after you promote it to "default first pass" below.'); return; } patch({ firstPass: v }); }} options={[
+          ['apple-on-device', 'Apple on-device', promotion.stage === 'default-first-pass' ? "Apple's on-device model answers first; fast and free." : 'Available after Apple is promoted to default first pass (below).'],
+          ['qwen', 'Qwen', 'Local Qwen answers first (the default).'],
+          ['luna', 'Luna', 'Prefers GPT-6 Luna; each paid run needs its own approval in Decision Lab, so TAI will not run it for you.'],
+          ['rules-only', 'Rules only', 'No model judges; TAI only describes the eligible options.'],
+        ] as const} />
+        <Segments label="When the first pass is unsure" value={first.whenUnsure} onPick={v => patch({ whenUnsure: v })} options={[
+          ['ask', 'Ask me', 'TAI says what was uncertain and waits for you (the default).'],
+          ['escalate-qwen', 'Escalate to Qwen', 'Qwen decides next, after you approve sending it the evidence.'],
+          ['escalate-luna', 'Escalate to Luna', 'Points you to a Luna audition in Decision Lab; paid runs always need your approval.'],
+        ] as const} />
+        <p className="gp-fact" data-gp-fresh>Fresh information: TAI's existing tools and approval cards only. No new automatic sources.</p>
+      </Card>
+      <Card title="What may Apple's Governor see?" why="Personal sources Apple's on-device Governor candidate may receive as evidence. All off by default; no Governor question uses them in this version.">
+        {(['calendar', 'screen', 'files'] as const).map(k => <PolicySwitch key={k} title={k === 'calendar' ? 'Calendar' : k === 'screen' ? 'Screen captures' : 'Files (names and details)'} aria={`Apple data access: ${k}`}
+          consequence={first.appleDataAccess[k] ? 'Allowed when a question needs it; each sense still needs its own consent.' : 'Not sent to Apple.'} checked={first.appleDataAccess[k]} onChange={v => patch({ appleDataAccess: { ...first.appleDataAccess, [k]: v } })} />)}
+      </Card>
+      <Card title="Apple on-device candidate" why="Apple's model earns trust in steps. Each step is yours: advisory (auditions only) → shadow (decides beside Qwen, acting on nothing) → default first pass.">
+        <p className="gp-fact" data-apple-stage={promotion.stage}>Now: <strong>{promotion.stage === 'default-first-pass' ? 'default first pass' : promotion.stage}</strong> · macOS build {build}</p>
+        {nextStage && <label className="gp-switch"><input type="checkbox" checked={accept} onChange={e => setAccept(e.target.checked)} aria-label={`Accept promotion to ${nextStage}`} /><span><strong>I accept moving Apple to {nextStage === 'default-first-pass' ? 'default first pass' : nextStage}</strong><small>{nextStage === 'shadow' ? 'Apple will answer the same Governor questions beside Qwen; its answers are recorded in Decision Lab and act on nothing.' : 'Apple can then be chosen as the first pass above.'}</small></span></label>}
+        <div className="gp-pair">
+          {nextStage && <button type="button" className="locai-pill" disabled={!accept} onClick={() => void setApplePromotion(nextStage, { ownerAccepted: accept }).then(() => setAccept(false)).catch(e => setError(String(e)))}>Promote to {nextStage === 'default-first-pass' ? 'default first pass' : nextStage}</button>}
+          {prevStage && <button type="button" className="locai-pill" onClick={() => void setApplePromotion(prevStage, { ownerAccepted: true, note: 'Stepped back by the owner' }).then(() => promotion.stage === 'default-first-pass' && first.firstPass === 'apple-on-device' ? patch({ firstPass: 'qwen' }) : undefined).catch(e => setError(String(e)))}>Step back to {prevStage}</button>}
+          <button type="button" className="locai-pill" onClick={() => void currentAppleBuild().then(b => syncAppleCandidate(b)).catch(e => setError(String(e)))}>Check macOS build</button>
+        </div>
+        {promotion.history.length > 0 && <ol className="gp-history">{promotion.history.slice(-5).reverse().map(h => <li key={h.at}>{new Date(h.at).toLocaleDateString()} · {h.from} → {h.to}{h.note ? ` · ${h.note}` : ''}</li>)}</ol>}
       </Card>
       <Card title="Unknown worker prices" why="Whether a worker with no qualified price may be recommended. Unknown is never treated as free.">
         <PolicySwitch title="Allow unknown worker prices" consequence="Lets workers with unresolved pricing appear in recommendations; their spend is recorded as unresolved." checked={!!policy.allowUnknownPrices} onChange={v => patch({ allowUnknownPrices: v })} />

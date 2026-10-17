@@ -4,9 +4,10 @@ import type { TaiResponder, TaiResponderContext } from './responder';
 import { createLocaiSourceAuthority } from '../locaiSourceAuthority';
 import { requestToolApproval } from '../toolApproval';
 import { WEATHER_TOOL_ID, WEATHER_DISCLOSURE, currentWeather } from './freeWeather';
-import { loadLab } from '../governor/store';
+import { applePromotionOf, loadLab, syncAppleCandidate } from '../governor/store';
+import { currentAppleBuild } from './appleBuild';
 import { previewAudition, runAudition } from '../governor/audition';
-import { QWEN } from '../governor/protocol';
+import { APPLE, QWEN, firstPassCandidate, governorFirstPass } from '../governor/protocol';
 import type { EvidenceContext } from '../governor/evidence';
 
 export function createQwenConductor(opts: { getEvidenceContext: () => EvidenceContext; fetchImpl?: typeof fetch; brain?: import('./contracts').BrainManifest }): TaiResponder {
@@ -27,19 +28,45 @@ export function createQwenConductor(opts: { getEvidenceContext: () => EvidenceCo
         } catch (e) { if (signal.aborted) throw e; evidence = `Current weather unavailable: ${String(e)}. Do not invent weather from training data.`; }
       } else evidence = `No weather retrieval was authorized. Explain that current conditions require an eligible read-only source and the owner's coordinates/approval. ${WEATHER_DISCLOSURE}`;
     } else if (/\b(which|recommend|choose|best)\b[\s\S]*\b(model|worker)\b|\bmodel\b[\s\S]*\b(hub|build)\b/i.test(text)) {
-      await loadLab();
+      const lab = await loadLab();
       const at = Date.now();
-      const preview = previewAudition([{ id: `tai-advice-${crypto.randomUUID()}`, title: text.slice(0,120), summary: text,
-        source: 'what-if', taskType: /\b(build|code|coding)\b/i.test(text) ? 'artifact_build' : 'unknown', requiresWrite: /\b(build|code|coding)\b/i.test(text),
-        createdAt: at, evidenceAsOf: at, origin: 'test-lab', sourceRefs: [] }], opts.getEvidenceContext(), QWEN.id);
+      const labCase = { id: `tai-advice-${crypto.randomUUID()}`, title: text.slice(0,120), summary: text,
+        source: 'what-if' as const, taskType: /\b(build|code|coding)\b/i.test(text) ? 'artifact_build' as const : 'unknown' as const, requiresWrite: /\b(build|code|coding)\b/i.test(text),
+        createdAt: at, evidenceAsOf: at, origin: 'test-lab' as const, sourceRefs: [] };
+      // v6.8.5 M8 — first pass per the owner's Governor preferences; Apple only after its promotion reaches default first pass.
+      const pass = governorFirstPass(lab.preferences.policy), stage = applePromotionOf(lab).stage, chosen = firstPassCandidate(lab.preferences.policy, stage);
+      if (chosen === 'rules-only' || chosen === 'luna') {
+        const why = chosen === 'rules-only' ? 'The owner set the Governor to rules only: describe the eligible options from LocAI\'s evidence without recommending one.' : 'The owner prefers Luna for the first pass. A Luna audition is paid and needs its own approval in Decision Lab; say so and do not recommend a model.';
+        return base.respond(`${text}\n\n[LocAI note: ${why}]`, context);
+      }
+      const firstId = chosen;
+      if (stage !== 'advisory') await syncAppleCandidate(await currentAppleBuild()).catch(() => false);   // Apple previews name the build that runs them
+      const preview = previewAudition([labCase], opts.getEvidenceContext(), firstId);
       const approval = await ask('tai_governor_advice', { scope, previewId: preview.id, eligibleModels: preview.results[0].snapshot.eligibleModels.map(m => m.id), evidence: preview.results[0].projection?.payload }, context);
       if (signal.aborted) throw new DOMException('Cancelled', 'AbortError');
       if (approval.approved) {
         // The approved preview is frozen. Editable approval data never replaces its authority/choices.
         if (JSON.stringify(approval.args) !== JSON.stringify({ scope, previewId: preview.id, eligibleModels: preview.results[0].snapshot.eligibleModels.map(m => m.id), evidence: preview.results[0].projection?.payload }))
           throw new Error('Governor preview changed; request a new recommendation.');
-        const run = await runAudition(preview, { signal }); const r = run.results[0];
+        let run = await runAudition(firstId === APPLE.id ? { ...preview, role: 'first-pass' } : preview, { signal }); let r = run.results[0];
+        if (firstId === APPLE.id && (r.status !== 'completed' || r.answers.some(a => a.refused))) {
+          // Apple was unsure or could not answer: the owner's "when unsure" preference decides, never a silent switch.
+          if (pass.whenUnsure !== 'escalate-qwen') {
+            const unsure = r.status !== 'completed' ? (r.error ?? 'it could not answer') : `it abstained on ${r.answers.filter(a => a.refused).map(a => a.questionId).join(', ')}`;
+            const answer = `Apple Intelligence (first pass) was not sure: ${unsure}. ${pass.whenUnsure === 'escalate-luna' ? 'A Luna audition is paid and needs its own approval in Decision Lab.' : 'Ask me to try Qwen, or open Decision Lab to audition another candidate.'} Advisory only; nothing was started.`;
+            context.onEvidence?.([`${scope} · Governor ${r.snapshot.id} · Apple first pass unsure · $0 provider charge`], r);
+            context.onText?.(answer); return answer;
+          }
+          const escalation = previewAudition([labCase], opts.getEvidenceContext(), QWEN.id);
+          const ok = await ask('tai_governor_advice', { scope, previewId: escalation.id, eligibleModels: escalation.results[0].snapshot.eligibleModels.map(m => m.id), evidence: escalation.results[0].projection?.payload }, context);
+          if (!ok.approved) { const answer = 'Apple was unsure and you declined sending the evidence to Qwen. Nothing was started.'; context.onText?.(answer); return answer; }
+          run = await runAudition({ ...escalation, role: 'escalation', shadowOf: run.id }, { signal }); r = run.results[0];
+        }
         if (r.status !== 'completed' || !r.explanation) throw new Error(r.error ?? 'Qwen could not produce a valid recommendation. No dispatch occurred.');
+        // Shadow: Apple decides the same case beside Qwen, recorded in Decision Lab, acting on nothing (local, $0).
+        if (firstId === QWEN.id && (stage === 'shadow' || stage === 'default-first-pass')) {
+          try { const shadow = previewAudition([labCase], opts.getEvidenceContext(), APPLE.id); void runAudition({ ...shadow, role: 'shadow', shadowOf: run.id }, {}).catch(() => undefined); } catch { /* a shadow never affects the answer */ }
+        }
         const answer = `${r.explanation}\nAdvisory only. ${r.answers.map(a => `${a.questionId}: ${a.refused ? 'abstained' : a.value}`).join('; ')}. No Hub execution or provider call was started.`;
         context.onEvidence?.([`${scope} · Governor ${r.snapshot.id} · ${r.evidenceRefs?.join(', ')} · $0 provider charge`], r);
         context.onText?.(answer); return answer;

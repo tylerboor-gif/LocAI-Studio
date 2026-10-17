@@ -7,7 +7,7 @@ import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
 import { governorContext } from '../support/governorFixtures';
 import { materializeEvidence, seedCases } from '../../src/utils/governor/evidence';
 import { projectEvidenceForCandidate } from '../../src/utils/governor/projection';
-import { LAYA, LUNA, QWEN, questionsFor, candidateRetirement, activeCandidates, type QuestionSet } from '../../src/utils/governor/protocol';
+import { APPLE, LAYA, LUNA, QWEN, questionsFor, candidateRetirement, activeCandidates, type QuestionSet } from '../../src/utils/governor/protocol';
 import { adapterFor } from '../../src/utils/governor/adapter';
 import { layaPlan, parseLayaAnswers, sendLaya, LAYA_TOKEN_WINDOW, LAYA_MAX_CHOICES } from '../../src/utils/governor/laya';
 import { previewAudition, runAudition } from '../../src/utils/governor/audition';
@@ -124,7 +124,7 @@ await provesAsync({ claim: ['v683.governor.local_receipt_zero_provider', 'v683.g
 await provesAsync({ claim: ['v6833.governor.laya_retired_not_runnable', 'v6833.governor.history_preserved', 'v6833.governor.no_resurrection', 'v683.governor.local_only_policy_permits_local'], id: 'v6833.a.retired_candidate_and_history', evidence: ['production-behavior'], sourceRef: 'protocol.RETIRED_CANDIDATES + store.decode/initial + audition.previewAudition/runAudition + adapter.decide' }, async () => {
   resetLabProjectionForTests();
   await loadLab(true);
-  assert.deepEqual(getLabState().candidates.map(c => c.id), [LUNA.id, QWEN.id], 'a new lab offers both active candidates, never retired Laya');
+  assert.deepEqual(getLabState().candidates.map(c => c.id), [LUNA.id, QWEN.id, APPLE.id], 'a new lab offers the active candidates (Apple joined in v6.8.5 M8), never retired Laya');
   assert.ok(candidateRetirement(LAYA) && candidateRetirement(LAYA)!.qualification === 'NOT QUALIFIED');
   // A v6.8.3.2 lab that STORED Laya plus a historical Laya run and grade loads unchanged — nothing dropped or rewritten.
   const historicalRun = { id: 'audition-laya-hist', createdAt: 1, candidate: structuredClone(LAYA), protocolVersion: 1, ceilingUsd: 0, allowUnknownExposure: false, status: 'completed', results: [] };
@@ -133,7 +133,7 @@ await provesAsync({ claim: ['v6833.governor.laya_retired_not_runnable', 'v6833.g
   assert.ok(getLabState().candidates.some(c => c.id === LAYA.id), 'stored Laya identity is retained as history');
   assert.equal(getLabState().runs[0].candidate.model, LAYA.model, 'historical run keeps its candidate snapshot');
   assert.equal(getLabState().evaluations[0].grade, 'Wrong', 'historical grade unchanged (no invented grade either way)');
-  assert.deepEqual(activeCandidates(getLabState().candidates).map(c => c.id), [LUNA.id, QWEN.id], 'Laya is not selectable; Qwen is the independently installed local replacement');
+  assert.deepEqual(activeCandidates(getLabState().candidates).map(c => c.id), [LUNA.id, QWEN.id, APPLE.id], 'Laya is not selectable; Qwen is the independently installed local replacement (Apple on-device joined in v6.8.5 M8)');
   // A lab WITHOUT Laya is never given it back (the v6.8.3 read-time migration is gone).
   await updateLab(s => { s.candidates = s.candidates.filter(c => c.id !== LAYA.id); });
   resetLabProjectionForTests(); await loadLab(true);

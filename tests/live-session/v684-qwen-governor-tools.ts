@@ -2,7 +2,7 @@ import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
 import { governorContext } from '../support/governorFixtures';
-import { QWEN, LAYA, LUNA, questionsFor, type QuestionSet } from '../../src/utils/governor/protocol';
+import { APPLE, QWEN, LAYA, LUNA, questionsFor, type QuestionSet } from '../../src/utils/governor/protocol';
 import { materializeEvidence, seedCases, historicalTelemetry } from '../../src/utils/governor/evidence';
 import { projectEvidenceForCandidate } from '../../src/utils/governor/projection';
 import { adapterFor } from '../../src/utils/governor/adapter';
@@ -46,7 +46,7 @@ proves({claim:['v684.c01','v684.c02','v684.c04','v684.c05','v684.c08'],id:'v684.
 });
 await provesAsync({claim:['v684.c01','v684.c02','v684.c03','v684.c04','v684.c05','v684.c08'],id:'v684.governor.full_choices_shared_runtime_and_store',evidence:['production-behavior','production-callsite'],sourceRef:'Decision Lab previewAudition/runAudition → versioned Qwen adapter → owned runtime → immutable store / Ledger'},async()=>{
   resetLabProjectionForTests(); await loadLab(true);
-  assert.deepEqual(getLabState().candidates.map(c=>c.id),[LUNA.id,QWEN.id]);
+  assert.deepEqual(getLabState().candidates.map(c=>c.id),[LUNA.id,QWEN.id,APPLE.id]); // v6.8.5 M8 adds Apple on-device
   const historical={id:'retained-laya',candidate:structuredClone(LAYA),status:'completed',results:[],createdAt:1,protocolVersion:1,ceilingUsd:0,allowUnknownExposure:false};
   await updateLab(s=>{s.runs.push(historical as never);});
   const original=JSON.stringify(getLabState().runs[0]);

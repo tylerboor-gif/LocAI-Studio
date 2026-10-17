@@ -8,6 +8,7 @@ import { senseStates, type SenseState } from '../utils/tai/senses/capabilities';
 import { smokeCalendarPreview, smokeCalendarRead, smokeLanguage, smokeScreen, smokeSpotlight, smokeVision, type SmokeOutcome } from '../utils/tai/senses/smoke';
 import { requestCalendarAccess } from '../utils/tai/senses/calendar';
 import { CalendarPreviewCard } from './CalendarPreviewCard';
+import { MICRO_BENCHES, composeVisionQuestion, type ComposeResult, type MicroBench } from '../utils/tai/senses/microbench';
 
 const SMOKES: Record<string, () => Promise<SmokeOutcome> | SmokeOutcome> = {
   'vision-text': smokeVision, 'screen-capture': () => smokeScreen(), language: smokeLanguage,
@@ -21,6 +22,17 @@ export function NativeCapabilitiesLab() {
   const [receipts, setReceipts] = useState<NativeReceipt[]>([]);
   const [smoke, setSmoke] = useState<Record<string, SmokeOutcome | { running: true } | { error: string }>>({});
   const [folders, setFolders] = useState('');
+  const [bench, setBench] = useState<Record<string, MicroBench | { running: true } | { error: string }>>({});
+  const [composeQ, setComposeQ] = useState('Does this show an error?'), [composeSrc, setComposeSrc] = useState<'fixture' | 'screen'>('fixture');
+  const [compose, setCompose] = useState<ComposeResult | { running: true } | { error: string } | null>(null);
+  const runBench = async (id: string) => {
+    setBench(m => ({ ...m, [id]: { running: true } }));
+    try { const out = await MICRO_BENCHES[id].run(); setBench(m => ({ ...m, [id]: out })); }
+    catch (e) { setBench(m => ({ ...m, [id]: { error: (e as Error).message } })); }
+  };
+  const runCompose = async () => { setCompose({ running: true }); try { setCompose(await composeVisionQuestion(composeQ, composeSrc)); } catch (e) { setCompose({ error: (e as Error).message }); } };
+  const benchView = (id: string) => { const b = bench[id]; if (!b) return null; if ('running' in b) return <p className="ncl-fine">Measuring…</p>; if ('error' in b) return <p className="ncl-smoke" data-smoke-status="fail" role="alert">{b.error}</p>;
+    return <p className="ncl-fine" data-micro-bench={id}>{Object.entries(b.metrics).map(([k, m]) => `${k} ${m.value} ${m.unit}${m.p90 != null ? ` (p90 ${m.p90})` : ''} · n=${m.n}`).join(' · ')} · saved to benchmarks</p>; };
   const [error, setError] = useState('');
   const refresh = useCallback(async () => {
     try { const [s, r] = await Promise.all([senseStates(), nativeReceipts()]); setStates(s); setReceipts(r.receipts); setError(''); }
@@ -64,6 +76,8 @@ export function NativeCapabilitiesLab() {
               {s.id === 'calendar-read' && s.permission !== 'granted' && s.appState === 'ready' && <button type="button" className="tai-pill" onClick={() => void act(requestCalendarAccess)}>Ask macOS for calendar access</button>}
               {ledger?.scopes && <p className="ncl-fine">{ledger.scopes.length} folder{ledger.scopes.length === 1 ? '' : 's'} chosen</p>}
               {SMOKES[s.id] && <button type="button" className="btn btn-ghost" disabled={!!out && 'running' in out} onClick={() => void run(s.id)}>{out && 'running' in out ? 'Running…' : 'Run smoke'}</button>}
+              {MICRO_BENCHES[s.id] && <button type="button" className="btn btn-ghost" disabled={!!bench[s.id] && 'running' in bench[s.id]} onClick={() => void runBench(s.id)} title={MICRO_BENCHES[s.id].label}>Run micro-bench</button>}
+              {benchView(s.id)}
               {s.id === 'camera' && <p className="ncl-fine">The camera smoke runs from Test Lab → Acceptance (Mac loop C).</p>}
               {out && 'status' in out && <div className="ncl-smoke" data-smoke-status={out.status}><strong>{out.status === 'needs-owner' ? 'Check this' : out.status}</strong> {out.detail}
                 {out.view?.events && <ul>{out.view.events.map((e, i) => <li key={i}>{new Date(e.start).toLocaleString()} · {e.title}</li>)}</ul>}
@@ -75,6 +89,21 @@ export function NativeCapabilitiesLab() {
           );
         })}
       </div>
+      <article className="ncl-card" data-capability="apple-model">
+        <h3>Apple model</h3>
+        <p className="ncl-what">{MICRO_BENCHES['apple-model'].label}.</p>
+        <button type="button" className="btn btn-ghost" disabled={!!bench['apple-model'] && 'running' in bench['apple-model']} onClick={() => void runBench('apple-model')}>Run micro-bench</button>
+        {benchView('apple-model')}
+      </article>
+      <article className="ncl-card" data-compose-test>
+        <h3>Compose test</h3>
+        <p className="ncl-what">Vision reads an image, then Apple's model answers one typed question about the text. Both stages are timed and saved.</p>
+        <label>Question<input value={composeQ} onChange={e => setComposeQ(e.target.value)} /></label>
+        <label>Image<select value={composeSrc} onChange={e => setComposeSrc(e.target.value as 'fixture' | 'screen')}><option value="fixture">Bundled test image</option><option value="screen">Capture my main display (asked each time)</option></select></label>
+        <button type="button" className="btn btn-ghost" disabled={!!compose && 'running' in compose} onClick={() => void runCompose()}>Run compose test</button>
+        {compose && 'answer' in compose && <p className="ncl-smoke" data-compose-answer={compose.answer}><strong>{compose.answer}</strong> — {compose.reason} · Vision {compose.visionMs} ms ({compose.lines} lines) · Apple {compose.appleMs} ms</p>}
+        {compose && 'error' in compose && <p className="ncl-smoke" data-smoke-status="fail" role="alert">{compose.error}</p>}
+      </article>
     </section>
   );
 }

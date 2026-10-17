@@ -52,6 +52,22 @@ export const QWEN: GovernorCandidate = {
   capabilities: { boolean: true, categorical: true, ordinal: true, nativeConfidence: false,
     nativeProbabilities: false, refusal: true, text: true, images: false },
 };
+/** v6.8.5 M8 — Apple's on-device model (FoundationModels through LocAI Senses), typed decisions via runtime schemas.
+ *  Apple exposes no model version, so `model` names the macOS build (kept current by store.syncAppleCandidate; each run
+ *  keeps the build it ran on). No native confidence or probabilities; "unknown" is the typed abstention. Adapter:
+ *  governor/apple.ts. */
+export const APPLE_MODEL_PREFIX = "apple-foundation-models@";
+export const APPLE_CANDIDATE_ID = "local-apple-foundation-models";
+export const appleCandidate = (osBuild = "unknown"): GovernorCandidate => ({
+  id: APPLE_CANDIDATE_ID, label: "Apple Intelligence (on-device)", provider: "local-apple", model: `${APPLE_MODEL_PREFIX}${osBuild}`,
+  mode: "Typed decisions · FoundationModels", location: "local", adapter: "apple-fm-typed", adapterVersion: "1",
+  capabilities: { boolean: true, categorical: true, ordinal: true, nativeConfidence: false, nativeProbabilities: false, refusal: true, text: true, images: false },
+});
+export const APPLE: GovernorCandidate = appleCandidate();
+export const appleBuildOf = (c: Pick<GovernorCandidate, "model">) => (c.model.startsWith(APPLE_MODEL_PREFIX) ? c.model.slice(APPLE_MODEL_PREFIX.length) : "unknown");
+/** A run made on an earlier macOS build than the registry's current Apple record needs a regrade (interpretation only). */
+export const appleRunNeedsRegrade = (run: { candidate: Pick<GovernorCandidate, "id" | "model"> }, current: Pick<GovernorCandidate, "model"> | undefined) =>
+  run.candidate.id === APPLE_CANDIDATE_ID && !!current && appleBuildOf(current) !== "unknown" && run.candidate.model !== current.model;
 /** v6.8.3 Gate A — the first LOCAL candidate: the owner's cached Laya-MLX typed-decisions checkpoint.
  *  An unofficial MLX port of convaiinnovations/laya (ModernBERT-large, 421M, 1,024-token window).
  *  No native refusal head; probabilities are the model's own and are NOT calibrated policy authority. */
@@ -171,6 +187,24 @@ export interface GovernorPolicy {
   allowUnknownPrices: boolean;
   spendCeilingUsd: number;
   objective: "balanced" | "quality" | "cost" | "latency";
+  /** v6.8.5 M8 — who answers the Governor's questions first (Apple only after its promotion reaches default first pass). */
+  firstPass?: "apple-on-device" | "qwen" | "luna" | "rules-only";
+  /** v6.8.5 M8 — when the first pass abstains, fails or cannot answer. */
+  whenUnsure?: "escalate-qwen" | "escalate-luna" | "ask";
+  /** v6.8.5 M8 — fresh information comes only through TAI's existing tools and approval cards. */
+  freshInformationSource?: "existing-tools";
+  /** v6.8.5 M8 — which personal sources Apple's Governor candidate may receive as evidence. */
+  appleDataAccess?: { calendar: boolean; screen: boolean; files: boolean };
+}
+/** v6.8.5 M8 — stated defaults for the newer Governor preferences (applied on read; stored policies are not rewritten). */
+export const GOVERNOR_FIRST_PASS_DEFAULTS = Object.freeze({ firstPass: "qwen" as const, whenUnsure: "ask" as const, freshInformationSource: "existing-tools" as const, appleDataAccess: Object.freeze({ calendar: false, screen: false, files: false }) });
+export const governorFirstPass = (p: Partial<GovernorPolicy>) => ({ firstPass: p.firstPass ?? GOVERNOR_FIRST_PASS_DEFAULTS.firstPass, whenUnsure: p.whenUnsure ?? GOVERNOR_FIRST_PASS_DEFAULTS.whenUnsure,
+  freshInformationSource: "existing-tools" as const, appleDataAccess: { ...GOVERNOR_FIRST_PASS_DEFAULTS.appleDataAccess, ...(p.appleDataAccess ?? {}) } });
+/** v6.8.5 M8 — who takes the first pass for a live Governor request. Apple only once promoted to default first pass. */
+export function firstPassCandidate(p: Partial<GovernorPolicy>, appleStage: "advisory" | "shadow" | "default-first-pass"): string | "rules-only" | "luna" {
+  const f = governorFirstPass(p).firstPass;
+  if (f === "rules-only" || f === "luna") return f;
+  return f === "apple-on-device" && appleStage === "default-first-pass" ? APPLE_CANDIDATE_ID : QWEN.id;
 }
 export const DEFAULT_POLICY: GovernorPolicy = {
   maxAutomaticSpendUsd: 0.25,
@@ -354,6 +388,9 @@ export interface AuditionRun {
   allowUnknownExposure: boolean;
   status: "running" | "completed" | "partial" | "interrupted";
   results: AuditionResult[];
+  /** v6.8.5 M8 — how a live TAI Governor request used this run: the first pass, an escalation, or a shadow that acted on nothing. */
+  role?: "first-pass" | "escalation" | "shadow";
+  shadowOf?: string;
 }
 export function questionsFor(s: EvidenceSnapshot): QuestionSet {
   return {

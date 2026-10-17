@@ -1,6 +1,6 @@
 import { idbGetStrict, idbAtomicUpdate } from "../idb";
 import {
-  LUNA, QWEN,
+  LUNA, QWEN, APPLE, appleCandidate,
   DEFAULT_POLICY,
   type GovernorCandidate,
   type GovernorPolicy,
@@ -21,7 +21,12 @@ export interface LabPreferences {
   questionInstructions: Record<string, string>;
   questionRevision: number;
   policy: GovernorPolicy;
+  /** v6.8.5 M8 — the Apple candidate's promotion: advisory → shadow → default first pass, each step the owner's. */
+  applePromotion?: ApplePromotion;
 }
+export type ApplePromotionStage = "advisory" | "shadow" | "default-first-pass";
+export const APPLE_PROMOTION_ORDER: readonly ApplePromotionStage[] = ["advisory", "shadow", "default-first-pass"];
+export interface ApplePromotion { stage: ApplePromotionStage; history: Array<{ at: number; from: ApplePromotionStage; to: ApplePromotionStage; by: "owner"; note: string }> }
 export interface LabState {
   version: 1;
   candidates: GovernorCandidate[];
@@ -35,7 +40,7 @@ const KEY = "governor:lab:v1";
 const initial = (): LabState => ({
   version: 1,
   /* v6.8.3.3 GOV-03 — a new lab offers only active candidates; Laya is retired (protocol RETIRED_CANDIDATES). */
-  candidates: [structuredClone(LUNA), structuredClone(QWEN)],
+  candidates: [structuredClone(LUNA), structuredClone(QWEN), structuredClone(APPLE)],
   cases: seedCases(),
   runs: [],
   evaluations: [],
@@ -78,6 +83,7 @@ function decode(raw: unknown): LabState {
      grades and links reference it); retirement is derived (protocol.candidateRetirement), never written here. */
   // Add the installed adapter to the current registry; never rewrite retained candidates/runs/grades.
   if (!value.candidates.some((c: GovernorCandidate) => c.id === QWEN.id)) value.candidates.push(structuredClone(QWEN));
+  if (!value.candidates.some((c: GovernorCandidate) => c.id === APPLE.id)) value.candidates.push(structuredClone(APPLE));   // v6.8.5 M8
   return value;
 }
 function publish(next: LabState) {
@@ -239,3 +245,29 @@ export async function linkAuditionOutcomes(run: AuditionRun) {
   });
 }
 const newIdForOutcome = () => `outcome-link:${crypto.randomUUID()}`;
+
+/* ── v6.8.5 M8 — Apple Governor candidate: promotion and the macOS build it names ───────────────────────────── */
+export const applePromotionOf = (s: LabState = state): ApplePromotion => s.preferences.applePromotion ?? { stage: "advisory", history: [] };
+/** One step up at a time, only with the owner's explicit acceptance; stepping down is always allowed (also the owner's). */
+export async function setApplePromotion(to: ApplePromotionStage, opts: { ownerAccepted: boolean; note?: string }): Promise<void> {
+  if (opts.ownerAccepted !== true) throw new Error("Promotion needs your explicit acceptance.");
+  if (!APPLE_PROMOTION_ORDER.includes(to)) throw new Error("Unknown promotion stage.");
+  await updateLab(s => {
+    const current = applePromotionOf(s), from = current.stage;
+    const step = APPLE_PROMOTION_ORDER.indexOf(to) - APPLE_PROMOTION_ORDER.indexOf(from);
+    if (step === 0) return;
+    if (step > 1) throw new Error(`Apple moves one step at a time: next is ${APPLE_PROMOTION_ORDER[APPLE_PROMOTION_ORDER.indexOf(from) + 1]}.`);
+    s.preferences.applePromotion = { stage: to, history: [...current.history, { at: Date.now(), from, to, by: "owner" as const, note: (opts.note ?? "").slice(0, 300) }].slice(-50) };
+  });
+}
+/** The registry's Apple record names the current macOS build. Runs keep their own copy, so history is never rewritten;
+ *  a run from an earlier build reads as needing a regrade (apple.appleRunNeedsRegrade). */
+export async function syncAppleCandidate(osBuild: string): Promise<boolean> {
+  if (!osBuild || osBuild === "unknown") return false;
+  let changed = false;
+  await updateLab(s => {
+    const c = s.candidates.find(x => x.id === APPLE.id), next = appleCandidate(osBuild);
+    if (c && c.model !== next.model) { c.model = next.model; changed = true; }
+  });
+  return changed;
+}
