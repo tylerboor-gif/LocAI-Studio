@@ -39,7 +39,7 @@ const remoteJob=async(grant:Record<string,unknown>={})=>{const f=publisherFixtur
 const repoState=(f:ReturnType<typeof publisherFixture>)=>sha(JSON.stringify(remoteLaneStatus(f.ws).currentCandidateFingerprint));
 
 try {
- await provesAsync({claim:undefined as never,id:'v685.d4.01_remote_job_local_execution_refused',evidence:'production-behavior',sourceRef:'D4.1 · heal session verify/prepare/runCheck/workspace_run_check, runner runProfileScript/prepareOffline, generic runWorkspaceScript on an enrolled job'},async()=>{
+ await provesAsync({claim:['v685.gate_d4_fail_closed'],id:'v685.d4.01_remote_job_local_execution_refused',evidence:'production-behavior',sourceRef:'D4.1 · heal session verify/prepare/runCheck/workspace_run_check, runner runProfileScript/prepareOffline, generic runWorkspaceScript on an enrolled job'},async()=>{
   const f=publisherFixture({production:true});enrollRemoteLane(f.ws,{environmentId:'openai-shell'});
   const marker=join(f.ws.repo,'spawned.txt');writeFileSync(join(f.ws.repo,'package.json'),JSON.stringify({name:'fixture',scripts:{check:`node -e "require('fs').writeFileSync('${marker}','x')"`}}));
   assert.equal((await verify(f.ws)).passed,false);assert.equal((await prepare(f.ws)).refused,true);assert.equal((await runCheck(f.ws,'check')).refused,true);
@@ -49,13 +49,13 @@ try {
   assert.equal(existsSync(marker),false,'no process was spawned');
  });
 
- await provesAsync({claim:undefined as never,id:'v685.d4.02_forged_publisher_calls_for_local_job_blocked',evidence:'production-behavior',sourceRef:'D4.2 · production publisher.handle for a LOCAL-lane job, every action except status/revoke'},async()=>{
+ await provesAsync({claim:['v685.gate_d4_fail_closed'],id:'v685.d4.02_forged_publisher_calls_for_local_job_blocked',evidence:'production-behavior',sourceRef:'D4.2 · production publisher.handle for a LOCAL-lane job, every action except status/revoke'},async()=>{
   const f=publisherFixture({production:true});
   for(const action of ['authorize','checkpoint','preview-pr','approve-pr','publish','anything'])await assert.rejects(()=>f.call({action,ownerApproved:true,gate:'g',previewId:'x',target:'baseline'}),(e:any)=>e.code==='publisher_blocked');
   assert.equal(await f.call({action:'status'}),null);assert.equal(f.writes.length,0);
  });
 
- await provesAsync({claim:undefined as never,id:'v685.d4.03_owner_approved_flag_without_native_presence_forbidden',evidence:'production-behavior',sourceRef:'D4.3 · production authorize and approve-pr with ownerApproved:true while native presence is denied'},async()=>{
+ await provesAsync({claim:['v685.gate_d4_fail_closed'],id:'v685.d4.03_owner_approved_flag_without_native_presence_forbidden',evidence:'production-behavior',sourceRef:'D4.3 · production authorize and approve-pr with ownerApproved:true while native presence is denied'},async()=>{
   let deny=true;const f=publisherFixture({production:true,native:async()=>{if(deny)throw new Error('Owner declined');}});enrollRemoteLane(f.ws,{environmentId:'openai-shell'});
   await assert.rejects(()=>f.auth(),(e:any)=>e.code==='forbidden');assert.equal(f.journal.get('publisher:'+f.ws.jobId),undefined,'journal unchanged');
   deny=false;await f.auth();const c=coordinator(f),send=(b:any)=>c.handle({jobId:f.ws.jobId,...b});const t=await send({action:'transfer',gate:'one',scripts:['check']});await send({action:'checkpoint',gate:'one',base64:checkpoint(t)});
@@ -64,14 +64,14 @@ try {
   assert.equal(JSON.stringify(f.journal.get('publisher:'+f.ws.jobId)),before);assert.equal(f.writes.filter(w=>w.includes('/pulls')).length,0);
  });
 
- await provesAsync({claim:undefined as never,id:'v685.d4.04_publisher_refuses_during_and_2s_after_local_run',evidence:'production-behavior',sourceRef:'D4.4 · real beginLocalExecution/localExecutionActive wired into the production publisher'},async()=>{
+ await provesAsync({claim:['v685.gate_d4_fail_closed'],id:'v685.d4.04_publisher_refuses_during_and_2s_after_local_run',evidence:'production-behavior',sourceRef:'D4.4 · real beginLocalExecution/localExecutionActive wired into the production publisher'},async()=>{
   const f=publisherFixture({production:true,activity:()=>localExecutionActive()});enrollRemoteLane(f.ws,{environmentId:'openai-shell'});
   const release=beginLocalExecution();try{await assert.rejects(()=>f.auth(),(e:any)=>e.code==='conflict');}finally{release();}
   await assert.rejects(()=>f.auth(),(e:any)=>e.code==='conflict','still refused inside the 2 s quiet window');
   assert.equal(f.writes.length,0);await new Promise(r=>setTimeout(r,2100));await f.auth();
  });
 
- await provesAsync({claim:undefined as never,id:'v685.d4.05_transfer_contract_refusals',evidence:'production-behavior',sourceRef:'D4.5 · buildSourceTransfer: >2,000 entries, 33 MiB file, >32 MiB archive, symlink, .env, ghp_ token; limits unchanged'},async()=>{
+ await provesAsync({claim:['v685.gate_d4_fail_closed'],id:'v685.d4.05_transfer_contract_refusals',evidence:'production-behavior',sourceRef:'D4.5 · buildSourceTransfer: >2,000 entries, 33 MiB file, >32 MiB archive, symlink, .env, ghp_ token; limits unchanged'},async()=>{
   assert.deepEqual({...SOURCE_TRANSFER_LIMITS},{maxEntries:2000,maxEntryBytes:32*1024*1024,maxTotalBytes:64*1024*1024,maxCompressedBytes:32*1024*1024});assert.ok(Object.isFrozen(SOURCE_TRANSFER_LIMITS));
   const f=publisherFixture({production:true});enrollRemoteLane(f.ws,{environmentId:'openai-shell'});const T=(g:string)=>buildSourceTransfer(f.ws,{gate:g,scripts:['check']});const limit=(e:any)=>e.code==='TRANSFER_LIMIT'&&!!e.measurement;
   writeFileSync(join(f.ws.repo,'big.bin'),Buffer.alloc(33*1024*1024));assert.throws(()=>T('big'),(e:any)=>e.code==='TRANSFER_LIMIT'&&e.message.includes(String(33*1024*1024)),'per-file refusal states its measurement');rmSync(join(f.ws.repo,'big.bin'));
@@ -83,7 +83,7 @@ try {
   assert.deepEqual({...SOURCE_TRANSFER_LIMITS},{maxEntries:2000,maxEntryBytes:32*1024*1024,maxTotalBytes:64*1024*1024,maxCompressedBytes:32*1024*1024},'limits never raised');
  });
 
- await provesAsync({claim:undefined as never,id:'v685.d4.06_hostile_checkpoints_refused_before_apply',evidence:'production-behavior',sourceRef:'D4.6 · coordinator → ingestRemoteCheckpoint with traversal, absolute, symlink, undeclared, missing bytes, excluded prefixes, foreign deletion, token, oversize, wrong identity'},async()=>{
+ await provesAsync({claim:['v685.gate_d4_fail_closed'],id:'v685.d4.06_hostile_checkpoints_refused_before_apply',evidence:'production-behavior',sourceRef:'D4.6 · coordinator → ingestRemoteCheckpoint with traversal, absolute, symlink, undeclared, missing bytes, excluded prefixes, foreign deletion, token, oversize, wrong identity'},async()=>{
   const {f,send}=await remoteJob({allowedPaths:['index.js','new.js','docs/']});const t=await send({action:'transfer',gate:'hostile',scripts:['check']}),good=checkpoint(t),before=repoState(f);
   const add=(rel:string,bytes='x')=>(cp:any,z:AdmZip)=>{cp.changed.push(rel);z.addFile('files/'+rel,Buffer.from(bytes));};
   const cases:Array<[string,string|((cp:any,z:AdmZip)=>void),string[]]>=[
@@ -107,7 +107,7 @@ try {
   assert.equal((await send({action:'checkpoint',gate:'hostile',base64:good})).publication.state,'pushed','the honest checkpoint still lands afterwards');
  });
 
- await provesAsync({claim:undefined as never,id:'v685.d4.07_unbound_checkpoint_recorded_failed_not_applied',evidence:'production-behavior',sourceRef:'D4.7 · remote workspace changed during checks (pre≠post) and bytes edited after the helper hashed them'},async()=>{
+ await provesAsync({claim:['v685.gate_d4_fail_closed'],id:'v685.d4.07_unbound_checkpoint_recorded_failed_not_applied',evidence:'production-behavior',sourceRef:'D4.7 · remote workspace changed during checks (pre≠post) and bytes edited after the helper hashed them'},async()=>{
   const {f,send}=await remoteJob();const before=readFileSync(join(f.ws.repo,'index.js'),'utf8');
   const t1=await send({action:'transfer',gate:'prepost',scripts:['check']});const moved=await send({action:'checkpoint',gate:'prepost',base64:mutate(checkpoint(t1),cp=>{cp.receipt.postHash='f'.repeat(64);})});
   assert.equal(moved.passed,false);assert.equal(moved.applied,false);assert.match(moved.reasons.join(' '),/changed during verification/);
@@ -116,19 +116,19 @@ try {
   assert.equal(readFileSync(join(f.ws.repo,'index.js'),'utf8'),before);assert.equal(f.writes.length,0);assert.ok(remoteLaneStatus(f.ws).checkpoints.every((c:any)=>c.applied===false&&c.passed===false));
  });
 
- await provesAsync({claim:undefined as never,id:'v685.d4.08_dependency_paths_need_explicit_grant',evidence:'production-behavior',sourceRef:'D4.8 · package.json, package-lock.json, scripts/x.mjs, vite.config.ts without dependencyChanges'},async()=>{
+ await provesAsync({claim:['v685.gate_d4_fail_closed'],id:'v685.d4.08_dependency_paths_need_explicit_grant',evidence:'production-behavior',sourceRef:'D4.8 · package.json, package-lock.json, scripts/x.mjs, vite.config.ts without dependencyChanges'},async()=>{
   const {f,send}=await remoteJob({allowedPaths:['index.js','package.json','package-lock.json','scripts/','vite.config.ts']});const t=await send({action:'transfer',gate:'deps',scripts:['check']}),good=checkpoint(t);
   for(const rel of ['package.json','package-lock.json','scripts/x.mjs','vite.config.ts']){const base64=mutate(good,(cp,z)=>{if(!cp.changed.includes(rel))cp.changed.push(rel);z.addFile('files/'+rel,Buffer.from('{}'));});await assert.rejects(()=>send({action:'checkpoint',gate:'deps',base64}),(e:any)=>e.code==='CHECKPOINT_DEPENDENCY',rel);}
   assert.equal(f.writes.length,0);assert.ok(!existsSync(join(f.ws.repo,'scripts/x.mjs')));assert.ok(!existsSync(join(f.ws.repo,'vite.config.ts')));
  });
 
- await provesAsync({claim:undefined as never,id:'v685.d4.09_non_locai_branch_forbidden_before_ref_write',evidence:'production-behavior',sourceRef:'D4.9 · crafted journal authorization naming baseline/main/locai-lookalike branches'},async()=>{
+ await provesAsync({claim:['v685.gate_d4_fail_closed'],id:'v685.d4.09_non_locai_branch_forbidden_before_ref_write',evidence:'production-behavior',sourceRef:'D4.9 · crafted journal authorization naming baseline/main/locai-lookalike branches'},async()=>{
   const {f,send}=await remoteJob();const key='publisher:'+f.ws.jobId,good=f.journal.get(key);
   for(const branch of ['baseline','main','refs/heads/main','locai/issue-27-job-other','locai/issue-27-job-'+f.ws.jobId+'/../main']){f.journal.set(key,{...good,authorization:{...good.authorization,branch}});await assert.rejects(()=>f.call({action:'checkpoint',gate:'remote-x'}),(e:any)=>e.code==='forbidden',branch);await assert.rejects(()=>send({action:'transfer',gate:'x',scripts:['check']}),undefined,branch);}
   assert.equal(f.writes.length,0,'no blob, tree, commit or ref write');assert.equal(f.git(f.remote,['rev-parse','refs/heads/baseline']),f.baseSHA);
  });
 
- await provesAsync({claim:undefined as never,id:'v685.d4.10_crash_at_each_phase_recovers_identically',evidence:'production-behavior',sourceRef:'D4.10 · persisted / half-applied / applied-without-receipt crash points → recoverRemoteLane; same bytes retried are idempotent'},async()=>{
+ await provesAsync({claim:['v685.gate_d4_fail_closed'],id:'v685.d4.10_crash_at_each_phase_recovers_identically',evidence:'production-behavior',sourceRef:'D4.10 · persisted / half-applied / applied-without-receipt crash points → recoverRemoteLane; same bytes retried are idempotent'},async()=>{
   for(const phase of ['persisted','half-applied','applied-no-receipt'] as const){
    const f=publisherFixture({production:true});enrollRemoteLane(f.ws,{environmentId:'openai-shell'});const t=buildSourceTransfer(f.ws,{gate:'crash',scripts:['check']}),base64=checkpoint(t,{edit:'console.log("recovered");\n'}),bytes=Buffer.from(base64,'base64'),digest=sha(bytes);
    const dir=join(f.ws.run,'remote'),zipPath=join(dir,'checkpoints',`crash-${digest.slice(0,16)}.zip`),statePath=join(dir,'state.json');mkdirSync(join(dir,'checkpoints'),{recursive:true});writeFileSync(zipPath,bytes);
@@ -143,7 +143,7 @@ try {
   }
  });
 
- await provesAsync({claim:undefined as never,id:'v685.d4.11_hub_never_verifies_remote_job_locally',evidence:['production-callsite','production-behavior'],sourceRef:'D4.11 · Hub runTaskChecks for a remote-verified code job; remoteLaneProblem for non-approved environments'},async()=>{
+ await provesAsync({claim:['v685.gate_d4_fail_closed'],id:'v685.d4.11_hub_never_verifies_remote_job_locally',evidence:['production-callsite','production-behavior'],sourceRef:'D4.11 · Hub runTaskChecks for a remote-verified code job; remoteLaneProblem for non-approved environments'},async()=>{
   await ensureJobsLoaded();const j=newJob('D4 remote','','Fix the fixture.',{output:'job',jobCeilingUsd:1,reviewPolicy:'off',maxRepairs:0,maxParallel:1} as never);
   const remote={environmentId:'openai-shell',enrolledAt:1,sourceEgressApprovedAt:1,scripts:['check'],allowedDomains:['registry.npmjs.org']};
   (j as any).codeJob={mode:'fix',lane:'remote-verified',staged:{at:1,baseFingerprint:'x',files:1,label:'fixture'},remote};(j as any).tasks=[{id:'t1',title:'Fix',status:'done',attempts:1,artifactExpectation:'code-change',checks:[{kind:'code-profile'},{kind:'script',script:'check'}]}];setJobs([j]);
@@ -157,7 +157,7 @@ try {
   assert.notEqual(remoteLaneProblem({codeJob:{...base.codeJob,mode:'build'}} as any),null);
  });
 
- await provesAsync({claim:undefined as never,id:'v685.d4.12_local_lane_unchanged_and_still_blocked',evidence:'production-behavior',sourceRef:'D4.12 · local Self-Heal verify still runs locally; production publishing for that local job stays publisher_blocked'},async()=>{
+ await provesAsync({claim:['v685.gate_d4_fail_closed'],id:'v685.d4.12_local_lane_unchanged_and_still_blocked',evidence:'production-behavior',sourceRef:'D4.12 · local Self-Heal verify still runs locally; production publishing for that local job stays publisher_blocked'},async()=>{
   const f=publisherFixture({production:true});const r=await f.check();assert.equal(r.passed,true,'local lane verification behaves as in v6.8.4.3');
   await assert.rejects(()=>f.auth(),(e:any)=>e.code==='publisher_blocked');await assert.rejects(()=>f.call({action:'checkpoint',gate:'verify-x'}),(e:any)=>e.code==='publisher_blocked');assert.equal(f.writes.length,0);f.unchanged();
  });

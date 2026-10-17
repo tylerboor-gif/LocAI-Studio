@@ -1,0 +1,36 @@
+# v6.8.5 permanent qualification claim mapping
+
+Engineering claims for the v6.8.5 TAI native nervous system build, added milestone by milestone. Deterministic evidence runs against fixture twins (the fixture broker); it does not settle anything that only the owner's Mac can show: native compile, permission identity, Apple frameworks, audio, timing or owner acceptance. Those are recorded by the Mac loops (`docs/build-contract/v6.8.5/OWNER_ACCEPTANCE.md`). Prior release declarations and historical receipts are unchanged.
+
+```yaml
+release: "6.8.5"
+schema: "locai-build-claims-v1"
+claims:
+  - id: v685.gate_d4_fail_closed
+    required: true
+    evidence: [production-behavior]
+  - id: v685.broker_protocol
+    required: true
+    evidence: [production-behavior]
+  - id: v685.broker_supervision
+    required: true
+    evidence: [production-behavior]
+  - id: v685.voice_app_speech_path
+    required: true
+    evidence: [production-callsite]
+  - id: v685.native_client_trace
+    required: true
+    evidence: [production-callsite]
+  - id: v685.native_build_signing
+    required: true
+    evidence: [production-behavior]
+  - id: v685.stall_monitor
+    required: true
+    evidence: [production-behavior]
+  - id: v685.acceptance_report
+    required: true
+    evidence: [production-behavior]
+  - id: v685.test_lab_native_rail
+    required: true
+    evidence: [production-mount]
+```

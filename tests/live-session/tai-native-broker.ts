@@ -13,7 +13,7 @@ const fast = { initialMs: 50, maxMs: 200, resetAfterMs: 60000, maxRestarts: 3, w
 const sup = (extra: Record<string, unknown> = {}) => createNativeSupervisor({ selfRoot, mode: 'fixture', backoff: fast, helloTimeoutMs: 4000, ...extra });
 const waitFor = async (pred: () => boolean, label: string, ms = 6000) => { const end = Date.now() + ms; while (Date.now() < end) { if (pred()) return; await new Promise(r => setTimeout(r, 20)); } throw new Error(`timed out: ${label}`); };
 
-await provesAsync({ claim: undefined as never, id: 'v685.m1.frame_reader_caps_and_splits', evidence: 'production-behavior', sourceRef: 'supervisor.mjs createFrameReader/encodeFrame' }, async () => {
+await provesAsync({ claim: ['v685.broker_protocol'], id: 'v685.m1.frame_reader_caps_and_splits', evidence: 'production-behavior', sourceRef: 'supervisor.mjs createFrameReader/encodeFrame' }, async () => {
   const got: unknown[] = []; let over = 0, bad = 0;
   const read = createFrameReader(64, (f: unknown) => got.push(f), (n: number) => { over = n; }, () => { bad++; });
   read(Buffer.from('{"a":1}\n{"b"')); read(Buffer.from(':2}\nnot json\n\n'));
@@ -23,7 +23,7 @@ await provesAsync({ claim: undefined as never, id: 'v685.m1.frame_reader_caps_an
   const dir = makeSocketDir(); assert.ok(join(dir, 'b.sock').length < SOCKET_PATH_LIMIT); assert.equal(statSync(dir).mode & 0o777, 0o700);
 });
 
-await provesAsync({ claim: undefined as never, id: 'v685.m1.handshake_capabilities_and_receipts', evidence: 'production-behavior', sourceRef: 'supervisor ↔ fixture-broker over a real Unix socket: token, hello, welcome, capabilities, invoke → result with receipt' }, async () => {
+await provesAsync({ claim: ['v685.broker_protocol'], id: 'v685.m1.handshake_capabilities_and_receipts', evidence: 'production-behavior', sourceRef: 'supervisor ↔ fixture-broker over a real Unix socket: token, hello, welcome, capabilities, invoke → result with receipt' }, async () => {
   const s = sup();
   try {
     const st = await s.ensure('senses');
@@ -40,7 +40,7 @@ await provesAsync({ claim: undefined as never, id: 'v685.m1.handshake_capabiliti
   } finally { await s.shutdown(); }
 });
 
-await provesAsync({ claim: undefined as never, id: 'v685.m1.error_codes_cancel_and_deadline', evidence: 'production-behavior', sourceRef: 'unknown-module/unknown-op/args-too-large/invalid identifiers; AbortSignal cancel reaches the app; deadline cancels in the app with its own receipt' }, async () => {
+await provesAsync({ claim: ['v685.broker_protocol'], id: 'v685.m1.error_codes_cancel_and_deadline', evidence: 'production-behavior', sourceRef: 'unknown-module/unknown-op/args-too-large/invalid identifiers; AbortSignal cancel reaches the app; deadline cancels in the app with its own receipt' }, async () => {
   const s = sup();
   try {
     await s.ensure('senses');
@@ -57,7 +57,7 @@ await provesAsync({ claim: undefined as never, id: 'v685.m1.error_codes_cancel_a
   } finally { await s.shutdown(); }
 });
 
-await provesAsync({ claim: undefined as never, id: 'v685.m1.version_mismatch_and_bad_token_fail_closed', evidence: 'production-behavior', sourceRef: 'fixture broker --behave old-protocol / bad-token: supervisor refuses, marks failed, never retries silently' }, async () => {
+await provesAsync({ claim: ['v685.broker_protocol', 'v685.broker_supervision'], id: 'v685.m1.version_mismatch_and_bad_token_fail_closed', evidence: 'production-behavior', sourceRef: 'fixture broker --behave old-protocol / bad-token: supervisor refuses, marks failed, never retries silently' }, async () => {
   const old = sup({ fixtureArgs: ['--behave', 'old-protocol'] });
   try {
     await assert.rejects(() => old.ensure('senses'), (e: any) => e.code === 'version-mismatch');
@@ -72,7 +72,7 @@ await provesAsync({ claim: undefined as never, id: 'v685.m1.version_mismatch_and
   assert.equal(PROTOCOL, 'locai-broker/1');
 });
 
-await provesAsync({ claim: undefined as never, id: 'v685.m1.crash_restart_backoff_and_limit', evidence: 'production-behavior', sourceRef: 'SIGKILL of the app → in-flight calls fail with receipts → restart with doubling backoff → restart limit marks failed' }, async () => {
+await provesAsync({ claim: ['v685.broker_supervision'], id: 'v685.m1.crash_restart_backoff_and_limit', evidence: 'production-behavior', sourceRef: 'SIGKILL of the app → in-flight calls fail with receipts → restart with doubling backoff → restart limit marks failed' }, async () => {
   const s = sup();
   try {
     await s.ensure('senses');
@@ -88,7 +88,7 @@ await provesAsync({ claim: undefined as never, id: 'v685.m1.crash_restart_backof
   } finally { await s.shutdown(); }
 });
 
-await provesAsync({ claim: undefined as never, id: 'v685.m1.heartbeat_loss_and_oversize_frame_restart', evidence: 'production-behavior', sourceRef: 'fixture --behave no-pong: missed heartbeats → kill and restart; --behave huge-frame-on-echo: >1 MiB inbound frame closes the connection' }, async () => {
+await provesAsync({ claim: ['v685.broker_supervision'], id: 'v685.m1.heartbeat_loss_and_oversize_frame_restart', evidence: 'production-behavior', sourceRef: 'fixture --behave no-pong: missed heartbeats → kill and restart; --behave huge-frame-on-echo: >1 MiB inbound frame closes the connection' }, async () => {
   const silent = sup({ fixtureArgs: ['--behave', 'no-pong'], heartbeatMs: 50, heartbeatTimeoutMs: 250 });
   try {
     await silent.ensure('senses'); const pid = silent.status().apps.senses.pid;
@@ -103,7 +103,7 @@ await provesAsync({ claim: undefined as never, id: 'v685.m1.heartbeat_loss_and_o
   } finally { await huge.shutdown(); }
 });
 
-await provesAsync({ claim: undefined as never, id: 'v685.m1.bounded_in_flight', evidence: 'production-behavior', sourceRef: 'MAX_IN_FLIGHT 32 per app: the 33rd concurrent call is refused as busy' }, async () => {
+await provesAsync({ claim: ['v685.broker_protocol'], id: 'v685.m1.bounded_in_flight', evidence: 'production-behavior', sourceRef: 'MAX_IN_FLIGHT 32 per app: the 33rd concurrent call is refused as busy' }, async () => {
   const s = sup();
   try {
     await s.ensure('senses');

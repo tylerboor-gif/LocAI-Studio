@@ -28,7 +28,7 @@ const H = { 'X-LocAI-Client': 'locai-app', 'Content-Type': 'application/json' };
 const call = (port: number, path: string, body?: unknown, headers: Record<string, string> = H) => fetch(`http://127.0.0.1:${port}${path}`, { method: body === undefined ? 'GET' : 'POST', headers, body: body === undefined ? undefined : JSON.stringify(body) });
 const lines = async (r: Response) => (await r.text()).trim().split('\n').filter(Boolean).map(l => JSON.parse(l));
 
-await provesAsync({ claim: undefined as never, id: 'v685.m1.native_routes_stream_guard_and_cancel', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'createTaiServices → /tai/native/* (services.mjs) → supervisor → fixture broker; request close cancels the call in the app' }, async () => {
+await provesAsync({ claim: ['v685.broker_protocol', 'v685.native_client_trace'], id: 'v685.m1.native_routes_stream_guard_and_cancel', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'createTaiServices → /tai/native/* (services.mjs) → supervisor → fixture broker; request close cancels the call in the app' }, async () => {
   const tai = createTaiServices({ selfRoot: process.cwd(), envValue: env({ LOCAI_TAI_NATIVE_FIXTURE: '1' }), platform: 'linux' });
   const srv = await serve(tai);
   try {
@@ -54,7 +54,7 @@ await provesAsync({ claim: undefined as never, id: 'v685.m1.native_routes_stream
   } finally { await tai.native.shutdown(); await srv.close(); }
 });
 
-await provesAsync({ claim: undefined as never, id: 'v685.m1.speech_api_served_by_voice_app_path', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'LOCAI_TAI_VOICE_PATH=broker: /tai/speech/launch|command|events|stop served by the Voice app through the broker with the v6.8.3 event vocabulary' }, async () => {
+await provesAsync({ claim: ['v685.voice_app_speech_path'], id: 'v685.m1.speech_api_served_by_voice_app_path', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'LOCAI_TAI_VOICE_PATH=broker: /tai/speech/launch|command|events|stop served by the Voice app through the broker with the v6.8.3 event vocabulary' }, async () => {
   const tai = createTaiServices({ selfRoot: process.cwd(), envValue: env({ LOCAI_TAI_SPEECH_FIXTURE: '1', LOCAI_TAI_VOICE_PATH: 'broker' }), platform: 'linux' });
   const srv = await serve(tai);
   try {
@@ -80,7 +80,7 @@ await provesAsync({ claim: undefined as never, id: 'v685.m1.speech_api_served_by
   assert.equal(dflt.status().identity, 'local.locai.voice');
 });
 
-await provesAsync({ claim: undefined as never, id: 'v685.m1.browser_native_client_and_trace', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'nativeClient.ts → launcher HTTP → broker; streamed NDJSON; abort cancels; receipts join request-trace as local-zero' }, async () => {
+await provesAsync({ claim: ['v685.native_client_trace'], id: 'v685.m1.browser_native_client_and_trace', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'nativeClient.ts → launcher HTTP → broker; streamed NDJSON; abort cancels; receipts join request-trace as local-zero' }, async () => {
   const tai = createTaiServices({ selfRoot: process.cwd(), envValue: env({ LOCAI_TAI_NATIVE_FIXTURE: '1' }), platform: 'linux' });
   const srv = await serve(tai);
   setNativeTransportForTests(((input: string, init?: RequestInit) => fetch(String(input).replace(/^\/launcher/, `http://127.0.0.1:${srv.port}`), init)) as typeof fetch);
@@ -96,7 +96,7 @@ await provesAsync({ claim: undefined as never, id: 'v685.m1.browser_native_clien
   } finally { setNativeTransportForTests(null); await tai.native.shutdown(); await srv.close(); }
 });
 
-await provesAsync({ claim: undefined as never, id: 'v685.m1.native_check_report', evidence: ['production-behavior', 'artifact'], sourceRef: 'runNativeCheck (fixture) → .locai/native/report.json check section; no token in the report' }, async () => {
+await provesAsync({ claim: ['v685.broker_supervision'], id: 'v685.m1.native_check_report', evidence: ['production-behavior', 'artifact'], sourceRef: 'runNativeCheck (fixture) → .locai/native/report.json check section; no token in the report' }, async () => {
   const root = mkdtempSync(join(tmpdir(), 'locai-native-check-'));
   mkdirSync(join(root, 'scripts'), { recursive: true }); cpSync(join(process.cwd(), 'scripts', 'tai-native'), join(root, 'scripts', 'tai-native'), { recursive: true });
   writeFileSync(join(root, 'package.json'), JSON.stringify({ version: '6.8.5' }));

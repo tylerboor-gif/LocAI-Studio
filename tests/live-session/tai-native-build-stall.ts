@@ -11,7 +11,7 @@ import { applyOwnerAnswer, buildAcceptanceReport, checksForLoop, acceptanceFileN
 import { buildNative, freshness, sourceHash, APPS, SIGNING_IDENTITY } from '../../scripts/tai-native/build.mjs';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
 
-await provesAsync({ claim: undefined as never, id: 'v685.m1.stall_monitor_synthetic_entries', evidence: 'production-behavior', sourceRef: 'stallMonitor.ts ingestStallEntries/attributionFor/badge/runSyntheticStall' }, async () => {
+await provesAsync({ claim: ['v685.stall_monitor'], id: 'v685.m1.stall_monitor_synthetic_entries', evidence: 'production-behavior', sourceRef: 'stallMonitor.ts ingestStallEntries/attributionFor/badge/runSyntheticStall' }, async () => {
   resetStallsForTests();
   assert.equal(ingestStallEntries([{ entryType: 'longtask', startTime: 10, duration: 40 }], 0), 0, 'under 50 ms is not a stall');
   ingestStallEntries([{ entryType: 'longtask', startTime: 20, duration: 120, attribution: [{ containerType: 'window', containerName: '' }] }], 0);
@@ -30,7 +30,7 @@ await provesAsync({ claim: undefined as never, id: 'v685.m1.stall_monitor_synthe
   resetStallsForTests();
 });
 
-await provesAsync({ claim: undefined as never, id: 'v685.m1.acceptance_report_and_owner_answers', evidence: 'production-behavior', sourceRef: 'acceptance.ts checksForLoop/applyOwnerAnswer/buildAcceptanceReport' }, async () => {
+await provesAsync({ claim: ['v685.acceptance_report'], id: 'v685.m1.acceptance_report_and_owner_answers', evidence: 'production-behavior', sourceRef: 'acceptance.ts checksForLoop/applyOwnerAnswer/buildAcceptanceReport' }, async () => {
   const a = checksForLoop('A').map(c => c.id);
   for (const id of ['broker-supervision', 'voice-identity', 'voice-speak', 'voice-interrupt', 'stall-monitor']) assert.ok(a.includes(id), `loop A includes ${id}`);
   const pass: CheckRecord = { id: 'stall-monitor', capability: 'Stall monitor', loop: 'A', status: 'pass', detail: 'ok' };
@@ -64,7 +64,7 @@ function fakeToolchain({ identity }: { identity: boolean }) {
   return { calls, run };
 }
 
-await provesAsync({ claim: undefined as never, id: 'v685.m1.build_script_signing_and_rebuild_rules', evidence: ['production-behavior', 'artifact'], sourceRef: 'build.mjs buildNative with a fake swiftc/codesign/security: identity choice, ad-hoc disclosure, skip when unchanged, --force, scrubbed report' }, async () => {
+await provesAsync({ claim: ['v685.native_build_signing'], id: 'v685.m1.build_script_signing_and_rebuild_rules', evidence: ['production-behavior', 'artifact'], sourceRef: 'build.mjs buildNative with a fake swiftc/codesign/security: identity choice, ad-hoc disclosure, skip when unchanged, --force, scrubbed report' }, async () => {
   const root = fakeRoot();
   const signed = fakeToolchain({ identity: true });
   const r1 = await buildNative({ selfRoot: root, run: signed.run as never, platform: 'darwin' });
@@ -89,7 +89,7 @@ await provesAsync({ claim: undefined as never, id: 'v685.m1.build_script_signing
   assert.notEqual(sourceHash(root, 'voice'), sourceHash(root, 'senses'));
 });
 
-await provesAsync({ claim: undefined as never, id: 'v685.m1.bundle_identity_and_usage_strings', evidence: 'artifact', sourceRef: 'scripts/tai-native/{Voice,Senses}/Info.plist' }, async () => {
+await provesAsync({ claim: ['v685.native_build_signing'], id: 'v685.m1.bundle_identity_and_usage_strings', evidence: 'artifact', sourceRef: 'scripts/tai-native/{Voice,Senses}/Info.plist' }, async () => {
   const voice = readFileSync('scripts/tai-native/Voice/Info.plist', 'utf8'), senses = readFileSync('scripts/tai-native/Senses/Info.plist', 'utf8');
   const val = (xml: string, key: string) => new RegExp(`<key>${key}</key>\\s*<true/>`).test(xml) ? 'true' : xml.match(new RegExp(`<key>${key}</key>\\s*<string>([^<]*)</string>`))?.[1] ?? null;
   assert.equal(val(voice, 'CFBundleIdentifier'), 'local.locai.voice'); assert.equal(val(senses, 'CFBundleIdentifier'), 'local.locai.senses');
@@ -100,7 +100,7 @@ await provesAsync({ claim: undefined as never, id: 'v685.m1.bundle_identity_and_
   assert.equal(val(senses, 'NSMicrophoneUsageDescription'), null, 'Senses never asks for the microphone');
 });
 
-await provesAsync({ claim: undefined as never, id: 'v685.m1.voice_policy_parity_with_legacy_helper', evidence: 'artifact', sourceRef: 'R2-POLICY block in scripts/tai-native/Voice/VoiceModule.swift equals scripts/tai-speech/TaiSpeechHelper.swift' }, async () => {
+await provesAsync({ claim: ['v685.voice_app_speech_path'], id: 'v685.m1.voice_policy_parity_with_legacy_helper', evidence: 'artifact', sourceRef: 'R2-POLICY block in scripts/tai-native/Voice/VoiceModule.swift equals scripts/tai-speech/TaiSpeechHelper.swift' }, async () => {
   const block = (p: string) => { const s = readFileSync(p, 'utf8'); return s.slice(s.indexOf('// R2-POLICY-BEGIN'), s.indexOf('// R2-POLICY-END')); };
   const legacy = block('scripts/tai-speech/TaiSpeechHelper.swift'), voice = block('scripts/tai-native/Voice/VoiceModule.swift');
   assert.ok(legacy.length > 500); assert.equal(voice, legacy, 'barge-in and echo policy must not drift between the two speech paths');
