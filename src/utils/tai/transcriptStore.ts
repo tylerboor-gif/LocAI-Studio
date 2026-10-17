@@ -37,7 +37,7 @@ export function taiTranscriptRecord(s:TaiSessionV1,at=Date.now()):TaiTranscriptR
     id:t.id,role:'user',source:t.source,recognizedOn:t.recognizedOn,text:t.text,status:t.status,startedAt:t.startedAt,updatedAt:t.updatedAt,revisions:t.revisions,transcriptionReceipt:t.transcriptionReceipt,
   }:{id:t.id,role:'assistant',responseId:t.responseId,source:t.source,model:t.model,speechSource:t.speechSource,generationReceipt:t.generationReceipt,
     generatedText:t.generatedText,heardText:t.heardText,heardMs:t.heardMs,delivery:t.delivery,heardBasis:t.heardBasis,startedAt:t.startedAt,updatedAt:t.updatedAt,
-    playbackStartedAt:t.playbackStartedAt,stopLatencyMs:t.stopLatencyMs,cancelledRemotely:t.cancelledRemotely,evidenceReceipts:t.evidenceReceipts,governorRecommendation:t.governorRecommendation});
+    playbackStartedAt:t.playbackStartedAt,stopLatencyMs:t.stopLatencyMs,...(t.endedBy?{endedBy:t.endedBy}:{}),cancelledRemotely:t.cancelledRemotely,evidenceReceipts:t.evidenceReceipts,governorRecommendation:t.governorRecommendation});
   return structuredClone({version:1,retainedAt:at,rawAudioPersisted:false,session:{version:s.version,sessionId:s.sessionId,mode:s.mode,voice:s.voice,state:s.state,epoch:s.epoch,
     startedAt:s.startedAt,endedAt:s.endedAt,inputFormat:s.inputFormat,outputFormat:s.outputFormat,turns,activeResponseId:s.activeResponseId,
     captureActive:s.captureActive,playbackResponseId:s.playbackResponseId,model:s.model,behaviorHash:s.behaviorHash,privacy:{...s.privacy,rawAudioPersisted:false},spend:s.spend,

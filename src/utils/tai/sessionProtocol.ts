@@ -112,7 +112,11 @@ export interface TaiAssistantTurnV1 {
   playbackStartedAt?: number;
   /** Interruption request → audible stop, as measured by the playing adapter. */
   stopLatencyMs?: number;
+  /** v6.8.5 — why an unfinished reply ended, so a barge-in, the Stop/interrupt control and ending the session are never presented alike. Absent: unknown. */
+  endedBy?: TaiEndedBy;
 }
+
+export type TaiEndedBy = 'barge-in' | 'interrupt-control' | 'session-stopped' | 'error';
 
 export type TaiTurnV1 = TaiUserTurnV1 | TaiAssistantTurnV1;
 /**
@@ -361,7 +365,7 @@ export function reduceTaiSession(s: TaiSessionV1, e: TaiSessionEvent): TaiSessio
       const id = s.activeResponseId;
       if (!id) return s; // nothing playing: idempotent no-op
       return { ...s, state: 'interrupted', activeResponseId: null,
-        turns: upsertAssistant(s, id, t => (t.delivery === 'heard' || t.delivery === 'text-only' ? t : { ...t, delivery: 'interrupted', updatedAt: e.at })) };
+        turns: upsertAssistant(s, id, t => (t.delivery === 'heard' || t.delivery === 'text-only' ? t : { ...t, delivery: 'interrupted', endedBy: t.endedBy ?? (e.cause === 'stop-control' ? 'interrupt-control' : 'barge-in'), updatedAt: e.at })) };
     }
     case 'response.cancelled': {
       const a = assistant(s, e.responseId);
@@ -380,12 +384,12 @@ export function reduceTaiSession(s: TaiSessionV1, e: TaiSessionEvent): TaiSessio
       return { ...s, spend: { ...e.spend } };
     case 'error':
       return { ...s, state: 'error', captureActive: false, playbackResponseId: null, activeResponseId:null,
-        turns:s.turns.map(t=>t.role==='assistant'&&['generated','queued','playing'].includes(t.delivery)?{...t,delivery:t.delivery==='playing'?'interrupted':'cancelled',updatedAt:e.at}:t), error: { reason: e.reason, retryable: e.retryable, at: e.at, hint: e.hint } };
+        turns:s.turns.map(t=>t.role==='assistant'&&['generated','queued','playing'].includes(t.delivery)?{...t,delivery:t.delivery==='playing'?'interrupted':'cancelled',endedBy:t.endedBy??'error',updatedAt:e.at}:t), error: { reason: e.reason, retryable: e.retryable, at: e.at, hint: e.hint } };
     case 'recovering':
       return { ...s, state: 'recovering' };
     case 'session.stopped':
       return { ...s, state: 'stopped', captureActive: false, playbackResponseId: null, endedAt: e.at, activeResponseId: null,
-        turns: s.turns.map(t => (t.role === 'assistant' && (t.delivery === 'playing' || t.delivery === 'queued' || t.delivery === 'generated') ? { ...t, delivery: t.delivery === 'playing' ? 'interrupted' : 'cancelled', updatedAt: e.at } : t)) };
+        turns: s.turns.map(t => (t.role === 'assistant' && (t.delivery === 'playing' || t.delivery === 'queued' || t.delivery === 'generated') ? { ...t, delivery: t.delivery === 'playing' ? 'interrupted' : 'cancelled', endedBy: t.endedBy ?? 'session-stopped', updatedAt: e.at } : t)) };
   }
 }
 
@@ -412,12 +416,17 @@ export const HEARD_BASIS_LABEL: Record<TaiHeardBasis, string> = {
   'proportional-estimate': 'heard portion estimated',
   'text-shown': 'text shown',
 };
+/** v6.8.5 — how an unfinished reply ended, in the owner's words. Ending the session is never called a barge-in. */
+export const ENDED_BY_LABEL: Record<TaiEndedBy | 'unknown', string> = {
+  'barge-in': 'interrupted when you spoke', 'interrupt-control': 'stopped with the interrupt control',
+  'session-stopped': 'cut off when the session was stopped', error: 'cut off by an error', unknown: 'interrupted',
+};
 /** Human-readable conversation transcript; heard vs generated stays distinct. */
 export function transcriptLines(s: TaiSessionV1): Array<{ id: string; who: 'You' | 'TAI'; text: string; note: string }> {
   return s.turns.map(t => t.role === 'user'
     ? { id: t.id, who: 'You' as const, text: t.text, note: `${t.source === 'typed' ? 'typed' : t.recognizedOn === 'on-device' ? 'heard on this Mac' : t.source === 'gemini-transcribed' ? 'transcribed by Google' : 'transcribed by xAI'}${t.status === 'partial' ? s.state === 'stopped' || s.state === 'error' ? ' · partial recognition, not confirmed' : ' · listening…' : ''}` }
     : { id: t.id, who: 'TAI' as const, text: t.delivery === 'interrupted' || t.delivery === 'cancelled' ? t.heardText : t.heardText || t.generatedText,
-        note: `${t.delivery === 'interrupted' ? `interrupted · ${t.heardText ? 'only the reported-heard part is shown' : 'nothing reported heard'}` : t.delivery === 'cancelled' ? 'cancelled before playback' : t.delivery === 'playing' ? 'speaking…' : t.delivery === 'heard' ? 'spoken' : t.delivery === 'text-only' ? 'shown' : 'generated, not yet played'}${t.source === 'gemini-live' ? ` · ${t.model?.resolved ?? t.model?.requested ?? 'Gemini Live'} · Google native speech` : t.source === 'fixture' ? ' · fixture dialogue' : t.source === 'qwen-local' ? ` · Qwen3.5-4B on this Mac · ${t.speechSource==='none'?'text only':'Apple speech'}` : ''}${t.heardBasis && t.heardBasis !== 'text-shown' ? ` · ${HEARD_BASIS_LABEL[t.heardBasis]}` : ''}` });
+        note: `${t.delivery === 'interrupted' ? `${ENDED_BY_LABEL[t.endedBy ?? 'unknown']} · ${t.heardText ? 'only the reported-heard part is shown' : 'nothing reported heard'}` : t.delivery === 'cancelled' ? 'cancelled before playback' : t.delivery === 'playing' ? 'speaking…' : t.delivery === 'heard' ? 'spoken' : t.delivery === 'text-only' ? 'shown' : 'generated, not yet played'}${t.source === 'gemini-live' ? ` · ${t.model?.resolved ?? t.model?.requested ?? 'Gemini Live'} · Google native speech` : t.source === 'fixture' ? ' · fixture dialogue' : t.source === 'qwen-local' ? ` · Qwen3.5-4B on this Mac · ${t.speechSource==='none'?'text only':'Apple speech'}` : ''}${t.heardBasis && t.heardBasis !== 'text-shown' ? ` · ${HEARD_BASIS_LABEL[t.heardBasis]}` : ''}` });
 }
 
 /** Voice discovery status is presentation evidence, never session/capture authority. */

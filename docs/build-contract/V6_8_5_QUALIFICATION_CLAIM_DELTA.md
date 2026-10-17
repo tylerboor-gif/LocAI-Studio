@@ -33,4 +33,7 @@ claims:
   - id: v685.test_lab_native_rail
     required: true
     evidence: [production-mount]
+  - id: v685.session_end_cause
+    required: true
+    evidence: [production-behavior]
 ```

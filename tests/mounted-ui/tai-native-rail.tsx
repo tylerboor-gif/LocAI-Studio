@@ -5,7 +5,7 @@ import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { createServer } from 'node:http';
 import TestRenderer, { act } from 'react-test-renderer';
-import { TaiNativeRail } from '../../src/components/tai/native/TaiNativeRail';
+import { TaiNativeRail } from '../../src/components/TaiNativeRail';
 import { ingestStallEntries, resetStallsForTests } from '../../src/utils/perf/stallMonitor';
 import { setNativeTransportForTests } from '../../src/utils/tai/nativeClient';
 import { createTaiServices } from '../../scripts/locai-tai-services.mjs';

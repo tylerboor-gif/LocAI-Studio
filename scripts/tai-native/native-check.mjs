@@ -105,6 +105,7 @@ if (process.argv[1] && /[\\/]tai-native[\\/]native-check\.mjs$/.test(process.arg
   console.log(`\n${r.verdict}`);
   if (r.apps.voice?.identity) console.log(`LocAI Voice microphone permission: ${r.apps.voice.identity.microphone}`);
   if (r.signing) console.log(`Signing: ${r.signing.identity}. ${r.signing.note}`);
-  console.log('Report: .locai/native/report.json (upload this file to the session)');
+  console.log(`Report updated ${new Date().toLocaleString()}: ${join(selfRoot, '.locai', 'native', 'report.json')}`);
+  console.log('Upload that file to the session. To open its folder in Finder: open .locai/native');
   process.exit(r.verdict.startsWith('PASS') ? 0 : 1);
 }

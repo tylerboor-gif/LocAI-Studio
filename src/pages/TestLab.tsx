@@ -27,7 +27,7 @@ import { TestPlans } from "../components/TestPlans";
 import { type RadialContext, type RadialSource, type RehearsalReceipt } from "../components/RadialSendTo";
 import type { CloudProviderId } from "../globalNavigation";
 import { TaiCompanion } from "../components/tai/TaiCompanion";
-import { TaiNativeRail } from "../components/tai/native/TaiNativeRail";
+import { TaiNativeRail } from "../components/TaiNativeRail";
 import type { TaiTransportOption } from "../components/tai/TaiConversation";
 import { createTaiController, TRANSPORT_ORDER, TRANSPORT_LABEL } from "../utils/tai/host";
 import { testLabObserver } from "../utils/tai/testLabBridge";

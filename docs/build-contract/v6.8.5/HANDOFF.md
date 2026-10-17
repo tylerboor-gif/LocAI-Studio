@@ -59,7 +59,7 @@ Existing Gate D tests re-run on this branch: `tests/work-queue/remote-lane.ts`, 
 | Swift (compiled only on the Mac) | `scripts/tai-native/Shared/BrokerCore.swift` (socket client, framing, handshake, calls, receipts, `system` module), `Voice/VoiceModule.swift` + `Voice/main.swift` (LocAI Voice.app), `Senses/main.swift` + `Senses/SensesModules.swift` (LocAI Senses.app), both `Info.plist`s |
 | Build | `scripts/tai-native/build.sh` → `build.mjs`: swiftc per bundle (`-swift-version 5`, `-target <arch>-apple-macosx26.0`), bundle assembly, signing with `LocAI Local Code Signing` or ad-hoc with the "permissions may not persist" note, rebuild only on source change (`--force` to rebuild), `build` section of `.locai/native/report.json` with the home folder shortened to `~` |
 | Launcher | `scripts/tai-native/supervisor.mjs` (socket, token, version check, heartbeat, backoff restarts, deadlines, cancel, receipts), `services.mjs` (`/tai/native/*` routes and the single `policy()` gate), `fixture-broker.mjs` (deterministic twin), `native-check.mjs` (`npm run tai:native-check`); `scripts/locai-tai-services.mjs` serves `/tai/speech/*` through LocAI Voice.app by default on macOS, legacy helper behind `LOCAI_TAI_VOICE_PATH=legacy` |
-| Browser | `src/utils/tai/nativeClient.ts` (only entry point), `src/utils/perf/stallMonitor.ts`, `src/utils/tai/acceptance.ts`, `src/components/tai/native/TaiNativeRail.tsx` mounted in the Test Lab right rail, `src/styles/68-tai-native.css` |
+| Browser | `src/utils/tai/nativeClient.ts` (only entry point), `src/utils/perf/stallMonitor.ts`, `src/utils/tai/acceptance.ts`, `src/components/TaiNativeRail.tsx` mounted in the Test Lab right rail, `src/styles/68-tai-native.css` |
 | Docs | `docs/architecture/TAI_BROKER_PROTOCOL.md`, `docs/build-contract/v6.8.5/OWNER_ACCEPTANCE.md` (loop A), `docs/build-contract/V6_8_5_QUALIFICATION_CLAIM_DELTA.md` |
 
 **Decisions taken by default (recorded, not stops)**
@@ -94,3 +94,21 @@ Re-run and still PASS after the speech path change: `live-session/apple-bridge` 
 - [ ] Speech end to end through LocAI Voice in Test Lab, including interrupt.
 
 **Open items.** None blocking loop A. The legacy helper and its switch are removed after loop A passes.
+
+## Mac loop A — owner result (October 17, 2026): PASS
+
+Owner-reported, on macOS 26.5.2 (25F84), after correcting a local checkout mismatch so the actual v6.8.5 branch was running:
+
+- `npm run tai:native-check` PASS, and `--rebuild` PASS.
+- In-app Acceptance, loop A: **5/5 PASS, 0 fail** (`locai-native-acceptance-2026-10-17.json`, generated 16:46:56Z): broker supervision (Senses restarted in 611 ms), voice identity (microphone **granted** under `local.locai.voice`; owner confirmed "LocAI Voice" listed in System Settings → Microphone), native speech playback heard, explicit interrupt stopped speech mid-sentence, main-thread stall detected (307 ms, observed by the browser's long-animation-frame entry, attribution `ReadableStreamDefaultReader.read.then → nativeClient.ts`).
+- VERIFY outcomes: toolchain confirmed; bundles build and sign; a LaunchServices-launched bundle gets its own microphone identity (**confirmed**); the grant survived the forced rebuild (**confirmed**); a Foundation-only background agent runs under `open -g -j -n -a` (**confirmed**).
+
+These passes are preserved as recorded. The owner's uploaded native-check `report.json` was not available to the session (the owner saw no updated file); the native check now prints the report's full path and update time.
+
+**Tracked separately (not part of the passes):**
+
+1. **Natural microphone-triggered barge-in** during a real conversation is NOT proven by the explicit-interrupt check. Earlier speaker-feedback observations were on v6.8.4.3 and are not attributed to v6.8.5 without reproduction. Status: UNVERIFIED; reproduce in loop B with the owner (headphones and speakers), comparing LocAI Voice with `LOCAI_TAI_VOICE_PATH=legacy` if a difference appears. The legacy switch is therefore kept until the final handoff as a reproduction aid (default changed: it was going to be retired after loop A).
+2. **Stop shown as "interrupted".** Investigated: pre-existing since v6.8.3, not caused by v6.8.5. When a session stopped, any reply still playing was marked `interrupted` with the same wording as a barge-in. Fixed: each unfinished reply now records `endedBy` (`barge-in`, `interrupt-control`, `session-stopped`, `error`; absent when unknown), kept in stored transcripts and exports, and the transcript says "cut off when the session was stopped", "interrupted when you spoke" or "stopped with the interrupt control". An unexplained stop stays "interrupted", never guessed. Test: `tests/live-session/tai-ended-by.ts`. This also gives M4 telemetry its "cancelled by barge-in" outcome.
+3. **Signing "Unknown" in the acceptance report.** Investigated: signing did not fail. The launcher only knew the signing identity of builds it ran itself; the owner's build was made by `npm run tai:native-check`, a separate process. The launcher now reads the build section saved in `.locai/native/report.json` (newest of its own and the saved one). Test: `v685.loopa.signing_read_from_saved_build`.
+
+**Layering correction found while re-running suites.** `mounted-ui/tai-companion` (claim plan.35.18) requires `src/components/tai/` to hold only pure TAI visuals. The M1 rail imported the native client from there, so it moved to `src/components/TaiNativeRail.tsx`. That suite passes again. Lesson applied: from here on, each milestone re-runs the whole suites it touches, not only the new files.

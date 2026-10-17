@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createTaiServices } from '../../scripts/locai-tai-services.mjs';
 import { runNativeCheck } from '../../scripts/tai-native/native-check.mjs';
+import { createNativeServices } from '../../scripts/tai-native/services.mjs';
 import { nativeInvoke, nativeStatus, nativeCapabilities, setNativeTransportForTests, NativeCallError } from '../../src/utils/tai/nativeClient';
 import { getRequestTrace } from '../../src/utils/requestTrace';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
@@ -105,6 +106,18 @@ await provesAsync({ claim: ['v685.broker_supervision'], id: 'v685.m1.native_chec
   const raw = readFileSync(join(root, '.locai', 'native', 'report.json'), 'utf8'); const saved = JSON.parse(raw);
   assert.equal(saved.schema, 'locai-native-report/1'); assert.equal(saved.locaiVersion, '6.8.5'); assert.match(saved.check.verdict, /^PASS/);
   assert.doesNotMatch(raw, /"token"|[0-9a-f]{64}/, 'no launch token in the report');
+});
+
+await provesAsync({ claim: ['v685.native_build_signing'], id: 'v685.loopa.signing_read_from_saved_build', evidence: 'production-behavior', sourceRef: 'services.mjs status() reads the build section written by npm run tai:native-check (loop A observation 3)' }, async () => {
+  const root = mkdtempSync(join(tmpdir(), 'locai-native-signing-'));
+  const svc = createNativeServices({ selfRoot: root, platform: 'darwin' });
+  assert.equal(svc.status().lastBuild, null, 'no build anywhere: honestly absent');
+  mkdirSync(join(root, '.locai', 'native'), { recursive: true });
+  writeFileSync(join(root, '.locai', 'native', 'report.json'), JSON.stringify({ build: { at: '2026-10-17T16:40:00.000Z', ok: true, toolchain: { signing: { identity: 'LocAI Local Code Signing', mode: 'self-signed', note: 'n' } }, apps: { voice: { built: true, skipped: false, ms: 900 } } } }));
+  const st = svc.status();
+  assert.equal(st.lastBuild?.signing?.identity, 'LocAI Local Code Signing', 'a build made by the native check is visible to the launcher (and the acceptance report)');
+  assert.equal(st.lastBuild?.apps.voice.built, true);
+  await svc.shutdown();
 });
 
 finishEvidenceSuite('v6.8.5 M1 native launcher routes, Voice.app speech path and browser client (fixture broker)');

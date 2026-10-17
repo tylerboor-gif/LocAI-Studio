@@ -14,7 +14,9 @@
 // code any other way. `policy()` is the single gate later milestones extend (consent ledger, camera policy).
 import { guardRequest, readBoundedJson } from '../locai-local-services.mjs';
 import { createNativeSupervisor, NativeError, APP_NAMES } from './supervisor.mjs';
-import { buildNative, freshness, APPS } from './build.mjs';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { buildNative, freshness, APPS, outDirFor } from './build.mjs';
 
 export function createNativeServices({ selfRoot, envValue = () => '', log = () => {}, platform = process.platform, supervisorOptions = {} } = {}) {
   const fixture = envValue('LOCAI_TAI_NATIVE_FIXTURE') === '1' || envValue('LOCAI_TAI_SPEECH_FIXTURE') === '1';
@@ -53,12 +55,20 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
     return null;
   }
 
+  /** The last build is whichever process ran it: this launcher, or `npm run tai:native-check` (recorded in report.json). */
+  function buildRecord() {
+    let saved = null;
+    try { saved = JSON.parse(readFileSync(join(outDirFor(selfRoot), 'report.json'), 'utf8')).build ?? null; } catch { saved = null; }
+    if (lastBuild && (!saved?.at || String(lastBuild.at) >= String(saved.at))) return lastBuild;
+    return saved;
+  }
   function status() {
     const sup = supervisor.status();
+    const built = fixture ? lastBuild : buildRecord();
     return {
       mode, platform, building: !!building,
       build: Object.fromEntries(Object.keys(APPS).map(a => [a, { freshness: appFreshness(a), bundle: APPS[a].bundle, bundleId: APPS[a].id }])),
-      lastBuild: lastBuild ? { ok: lastBuild.ok, at: lastBuild.at, reason: lastBuild.reason ?? null, signing: lastBuild.toolchain?.signing ?? null, apps: Object.fromEntries(Object.entries(lastBuild.apps ?? {}).map(([a, r]) => [a, { built: r.built, skipped: !!r.skipped, error: r.error ?? null, ms: r.ms ?? null }])) } : null,
+      lastBuild: built ? { ok: built.ok, at: built.at, reason: built.reason ?? null, signing: built.toolchain?.signing ?? null, apps: Object.fromEntries(Object.entries(built.apps ?? {}).map(([a, r]) => [a, { built: r.built, skipped: !!r.skipped, error: r.error ?? null, ms: r.ms ?? null }])) } : null,
       apps: sup.apps, protocol: sup.protocol, receipts: sup.receipts,
       hint: fixture ? 'Fixture broker (tests): no audio, camera or model.' : platform !== 'darwin' ? 'Native apps run only on macOS.' : null,
     };

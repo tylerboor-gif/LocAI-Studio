@@ -1,17 +1,17 @@
-# v6.8.5 — STOP: MAC LOOP A (owner) · M0–M1 COMPLETE
+# v6.8.5 — MAC LOOP A PASSED · M2 IN PROGRESS
 
 **Build branch:** `claude/gallant-volta-kh743c`  
 **Starting baseline (`origin/main`):** `de3a459fedb370fd32a548bbc31a0e2fc594ea8b` (v6.8.4.3; never pushed to, merged into or changed)  
 **Inputs commit:** `4c5ed2c` (from `v6.8.5-inputs`). **Brief:** `docs/build-contract/v6.8.5/BUILD_PLAN.md`. Builder role: Opus 5.5. Per-milestone detail: `docs/build-contract/v6.8.5/HANDOFF.md`.
 
-Status: ENGINEERING IN PROGRESS / MAC LOOP A PENDING / OWNER ACCEPTANCE PENDING / NOT RELEASED. Version 6.8.5.
+Status: ENGINEERING IN PROGRESS / OWNER ACCEPTANCE PENDING / NOT RELEASED. Version 6.8.5.
 
-- M0 done: Gate D was already on main (bd8cd93 = owner patch byte-for-byte), verified rather than re-applied; twelve D4 tests PASS; D5 not run. Owner decisions D14–D24 in the constitution.
-- M1 done (fixture-verified): LocAI Voice.app + LocAI Senses.app sources, `scripts/tai-native/` build/supervisor/fixture/native-check, `/tai/native/*`, `nativeClient.ts`, stall monitor, Test Lab TAI native rail with loop A acceptance. Swift not compiled yet (no Swift in the cloud).
-- **Next owner action:** Mac loop A, steps in `docs/build-contract/v6.8.5/OWNER_ACCEPTANCE.md`; upload `.locai/native/report.json` and `locai-native-acceptance-<date>.json`.
-- **Next builder action on resume:** read the uploaded reports; fix any compile errors (one Swift file per module); when loop A passes, retire the legacy speech helper and its switch, then start M2 (contracts, one persona, instruction registry).
+- M0 done (Gate D verified on main, D4 PASS, D5 not run). M1 done. **Mac loop A PASSED (owner, 5/5).**
+- Loop A follow-ups: natural barge-in UNVERIFIED (check in loop B); Stop-vs-barge-in transcript wording fixed (`endedBy`); signing readout fixed. Legacy speech switch kept until final handoff as a reproduction aid.
+- Now: M2 (contracts, one persona, instruction registry). Next stop: Mac loop B after M3–M5.
+- Next owner action: none until loop B.
 
-Owner toolchain (Oct 17, 2026): macOS 26.5.2 (25F84), Command Line Tools only, Swift 6.3.3, macOS SDK 26.5, Apple model probe `available`, Node 24.14.0 with `node:sqlite`, no signing identity yet.
+Owner toolchain (Oct 17, 2026): macOS 26.5.2 (25F84), Command Line Tools only, Swift 6.3.3, macOS SDK 26.5, Apple model probe `available`, Node 24.14.0 with `node:sqlite`, signing identity `LocAI Local Code Signing` created.
 
 ---
 

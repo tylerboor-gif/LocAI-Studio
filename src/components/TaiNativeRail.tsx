@@ -1,9 +1,9 @@
 // ── TaiNativeRail.tsx (v6.8.5 M1) — Test Lab rail: speed, native apps, acceptance ──
 // Plain-language status for the owner. Everything here reads the launcher; nothing calls native code directly.
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
-import { clearStallBadge, getStallSnapshot, startStallMonitor, subscribeStalls } from '../../../utils/perf/stallMonitor';
-import { nativeBuild, nativeReceipts, nativeStatus, type NativeReceipt, type NativeStatus } from '../../../utils/tai/nativeClient';
-import { acceptanceFileName, applyOwnerAnswer, buildAcceptanceReport, checksForLoop, runCheck, type CheckRecord, type MacLoop } from '../../../utils/tai/acceptance';
+import { clearStallBadge, getStallSnapshot, startStallMonitor, subscribeStalls } from '../utils/perf/stallMonitor';
+import { nativeBuild, nativeReceipts, nativeStatus, type NativeReceipt, type NativeStatus } from '../utils/tai/nativeClient';
+import { acceptanceFileName, applyOwnerAnswer, buildAcceptanceReport, checksForLoop, runCheck, type CheckRecord, type MacLoop } from '../utils/tai/acceptance';
 
 const STATE_LABEL: Record<string, string> = { ready: 'Running', launching: 'Starting…', restarting: 'Restarting…', failed: 'Failed', stopped: 'Not running' };
 

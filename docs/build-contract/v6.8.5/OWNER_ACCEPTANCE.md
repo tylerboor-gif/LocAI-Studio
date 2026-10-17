@@ -79,6 +79,12 @@ then restart LocAI (step 2). Tell the session you did this. To go back to LocAI 
 
 ---
 
+### Loop A result — PASS (October 17, 2026)
+
+5/5 acceptance checks passed; native check and forced rebuild passed; LocAI Voice holds the microphone permission. Natural barge-in during real conversation is tracked separately and will be checked in loop B.
+
+---
+
 ## Mac loop B — Apple Intelligence (after M3–M5)
 
 Written when M3–M5 are built.
