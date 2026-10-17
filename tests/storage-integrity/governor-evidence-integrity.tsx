@@ -274,6 +274,8 @@ proves({ claim: ['governor.production_authority.none', 'plan.35.9'], id: "v681.g
     if (f.startsWith("src/utils/governor/")) continue;
     for (const spec of importsOf(f).filter(governorImport)) {
       if (f === "src/pages/DecisionLab.tsx") continue; // Decision Lab may invoke Governor adapters.
+      // Decision Lab report renderer: exact data/interpretation imports only, never adapters.
+      if (f === "src/components/AuditionFairness.tsx" && ["../utils/governor/protocol", "../utils/governor/fairness"].includes(spec)) continue;
       if (["src/pages/AboutLocai.tsx","src/components/GovernorPreferences.tsx"].includes(f) && !decisionAuthority(spec)) continue; // preference editing only
       if (f === "src/components/GovernorLocalPanel.tsx" && !decisionAuthority(spec)) continue; // v6.8.3 Decision Lab-only: worker lifecycle + read-only comparison
       // v6.8.4 explicitly authorizes advisory Qwen auditions in TAI Test Lab, never production dispatch.
@@ -288,6 +290,8 @@ proves({ claim: ['governor.production_authority.none', 'plan.35.9'], id: "v681.g
     }
   }
   assert.deepEqual(offenders, [], "production routing/execution code cannot import Governor modules");
+  assert.deepEqual(importsOf("src/utils/governor/fairness.ts"), ["./protocol"], "read-only interpretation cannot acquire adapter/store/dispatch dependencies");
+  assert.deepEqual(files.filter(f => importsOf(f).some(s => /(?:^|\/)AuditionFairness(?:\.tsx)?$/.test(s))), ["src/pages/DecisionLab.tsx"], "audition report remains Decision Lab-only");
   // And the Governor cannot reach production routing, dispatch or navigation.
   const forbidden = /(^|\/)(hub|hubPlanContract|testLab\/navigation|testLab\/commands|senders|nav|App)(\.tsx?)?$/;
   const reverse = files.filter((f) => f.startsWith("src/utils/governor/")).flatMap((f) => importsOf(f).filter((s) => forbidden.test(s)).map((s) => `${f} → ${s}`));

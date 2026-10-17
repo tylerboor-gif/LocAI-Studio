@@ -50,7 +50,7 @@ await provesAsync({claim:['v684.e03','v684.e04'],id:'v684.r1.history_export_sele
   await change('md');assert.match(await blob!.text(),/Current Gemini specific text/);assert.doesNotMatch(await blob!.text(),/Historical Qwen specific text/);
   const historical=[...host.querySelectorAll('button')].find(b=>b.textContent?.includes('Historical Qwen specific text'))!;assert.ok(historical);await act(async()=>historical.click());
   await act(async()=>{await new Promise(resolve=>setTimeout(resolve,30));});
-  assert.equal(document.querySelectorAll('[data-tai-export-session="r1-retained-qwen"]').length,1);await change('json');assert.equal(JSON.parse(await blob!.text()).record.session.sessionId,'r1-retained-qwen');assert.match(document.querySelector('[role=dialog]')!.textContent!,/Historical snapshot/);assert.equal(network,0);
+  assert.equal(document.querySelectorAll('[data-tai-export-session="r1-retained-qwen"]').length,1);await change('json');assert.equal(JSON.parse(await blob!.text()).record.session.sessionId,'r1-retained-qwen');const reviewText=document.querySelector('[role=dialog]')!.textContent!;assert.match(reviewText,/Retained conversation/);assert.match(reviewText,/read-only · no connection or replay/);assert.match(reviewText,/Retained mid-session snapshot; delivery\/connection completion unconfirmed/);assert.match(reviewText,/No automatic resend or reconnect/);assert.equal(network,0);
  }finally{await act(async()=>root.unmount());host.remove();URL.createObjectURL=oldCreate;URL.revokeObjectURL=oldRevoke;}
 
 });

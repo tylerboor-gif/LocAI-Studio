@@ -31,7 +31,8 @@ const currentChangelog=`docs/V${currentVersionTag}_CHANGELOG.md`;
 const currentReleaseDocs=[
  'BUILD_STATE.md','RESUME.md','docs/LocAI_START_HERE.md',
  currentChangelog,`docs/V${currentVersionTag}_ISSUE_STATUS.md`,
- `docs/qualification/v${APP_VERSION}/README.md`,
+ // Current handoff is authoritative; new qualification output stays external to the frozen historical vault.
+ `docs/build-contract/v${APP_VERSION}/HANDOFF.md`,
  ...(existsSync(`docs/qualification/v${APP_VERSION}/r1.1/README.md`)?[`docs/qualification/v${APP_VERSION}/r1.1/README.md`]:[]),
 ].map(path=>({path,text:readFileSync(path,'utf8')}));
 const historicalReleaseDocs=[

@@ -138,12 +138,13 @@ await provesAsync({claim:'owner.10.09',id:'release.current_ui_notes_render',evid
  const versions=root.root.findAll(n=>n.type==='span'&&n.children.length===1&&typeof n.children[0]==='string'&&versionLabel.test(n.children[0]));
  const current=versionLabel.exec(String(versions[0].children[0]))!;
  assert.equal(current[1],APP_VERSION,'the visible current candidate has the exact package version');
- assert.equal(current[2],'R1','the corrective suffix is presentation, not a package-version bump');
- assert.equal(versions[0].children[0],`v${APP_VERSION} R1`,'the actual current heading is selected before historical releases');
+ assert.equal(current[2],undefined,'the current v6.8.4.3 candidate does not inherit the historical v6.8.4.2 R1 suffix');
+ assert.equal(versions[0].children[0],`v${APP_VERSION}`,'the actual current heading is selected before historical releases');
  assert.ok(versions[0].parent!.parent!.findAllByType('li').length>0,'the current release renders its actual changes');
- assert.ok(versions[0].parent!.children.some(n=>typeof n!=='string'&&n.children.includes('Surgical owner-smoke corrective candidate — OWNER ACCEPTANCE / INDEPENDENT QUALIFICATION PENDING')),'the actual R1 candidate description is on the current heading');
+ assert.ok(versions[0].parent!.children.some(n=>typeof n!=='string'&&n.children.includes('Engineering candidate — OWNER SMOKE / INDEPENDENT QUALIFICATION PENDING')),'the current engineering candidate description is on the current heading');
  const history=root.root.findAll(n=>n.type==='button'&&n.children.includes('6')&&n.children.includes(' line'))[0];assert.ok(history,'v6 history remains accessible');await act(async()=>history.props.onClick());text=JSON.stringify(root.toJSON());
  // Historical rows render version/date/changes, not their former current-release badge.
+ const historicalR1=root.root.findAll(n=>n.type==='span'&&n.children.length===1&&n.children[0]==='v6.8.4.2 R1');assert.equal(historicalR1.length,1,'the historical R1 suffix remains intact');assert.ok(historicalR1[0].parent!.parent!.findAllByType('li').length>0,'historical R1 changes remain accessible');
  for(const required of ['v6.8.3.5','NOT QUALIFIED','locally validated images','nothing sends automatically','existing neural renderer','Owner visual/Mac GPU acceptance and final qualification remain pending'])assert.ok(text.includes(required),`prior release history must preserve ${required}`);
  for(const required of ['v6.8.3.4','Haiku 5.5','Imagine Video 1.5 Lite','Production Gallery','v6.8.3.3','PREVIEW, not promoted','Laya is retired from Decision Lab (NOT QUALIFIED','v6.7.9.1','canonical durable Hub budget broker','Revise crew','owner visual acceptance'])assert.ok(text.includes(required),`prior release history must preserve ${required}`);await close(root);
 });

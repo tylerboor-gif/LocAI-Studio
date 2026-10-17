@@ -1,0 +1,16 @@
+{
+  "version": "6.8.4.3",
+  "baseDeliveryCommit": "1e3eb9001dae9a0e9501246f765004944947f5f5",
+  "fingerprint": "31a08f961c90b677096522342735b70ab0889ee9684296946144489bc25563e3",
+  "files": 1089,
+  "algorithm": "sha256 of sorted UTF-8 file-sha256 + two spaces + path + LF; exclude docs/ and BUILD_STATE.md, RESUME.md, THIRD_PARTY_NOTICES.md",
+  "productionSourceChanged": false,
+  "testFilesChanged": [
+    "tests/bench-integrity/owner-plan-authority.ts",
+    "tests/mounted-ui/app-root.tsx",
+    "tests/mounted-ui/v684-r1-settings.tsx",
+    "tests/storage-integrity/governor-evidence-integrity.tsx"
+  ],
+  "originalIdentity": "REMOTE_SOURCE_IDENTITY.json remains the historical original engineering identity; use this correction fingerprint for the corrected delivery",
+  "qualification": "PENDING; original grid FAIL remains preserved"
+}

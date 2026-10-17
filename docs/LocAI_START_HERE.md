@@ -1,3 +1,7 @@
+# Current v6.8.4.3 surgical qualification corrections
+
+OWNER REVIEW PENDING / NOT OFFICIALLY RELEASED. Original independent grid: 262 PASS / 4 FAIL across 266 files. Read [correction report](build-contract/v6.8.4.3/QUALIFICATION_CORRECTIONS.md) and [changelog](V6_8_4_3_CHANGELOG.md). Prior checkpoints below remain historical.
+
 # v6.8.4.2 CORRECTIVE REISSUE R1
 
 Owner smoke next; Luna qualification needs separate authorization. Start with [R1 handoff](build-contract/v6.8.4.2/r1/HANDOFF.md). Stable and all historical evidence preserved.

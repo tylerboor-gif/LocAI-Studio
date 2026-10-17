@@ -1,3 +1,7 @@
+# v6.8.4.3 surgical qualification corrections — OWNER REVIEW PENDING
+
+QUALIFICATION FAILED on original delivery 1e3eb9001dae9a0e9501246f765004944947f5f5: Luna executed 266 files, 262 PASS / 4 FAIL, exit 1. Corrections address only the four failing contracts. OWNER REVIEW PENDING / NOT OFFICIALLY RELEASED. Focused verification does not supersede that historical result; independent qualification of the corrected commit remains pending separate authorization. Version remains 6.8.4.3. Read docs/build-contract/v6.8.4.3/QUALIFICATION_CORRECTIONS.md.
+
 # v6.8.4.3 remote Gate D engineering complete — STOP FOR OWNER REVIEW
 
 Current branch feat/v6.8.4.3-github-native-debt. Product/test freeze 25eb1266c01bc83eafc5c0c16b132b00f97fa294; fingerprint 6814d540090c6e580d9d0c55a35ed1c4ae9eb22f60ad97b4db0ec0073ace4273 (1,089 files). Gate I bd8cd93, II a367cde, III 25eb126 independently pushed/read back. Gate IV documentation-only delivery SHA and archive/history checksums are external in LocAI-v6.8.4.3-D-delivery/DELIVERY_VERIFICATION.json. Read docs/build-contract/v6.8.4.3/HANDOFF.md and OWNER_SMOKE.md; current identity is REMOTE_SOURCE_IDENTITY.json (old SOURCE_IDENTITY.json is historical).
