@@ -1,6 +1,6 @@
 // ── TaiNativeRail.tsx (v6.8.5 M1) — Test Lab rail: speed, native apps, acceptance ──
 // Plain-language status for the owner. Everything here reads the launcher; nothing calls native code directly.
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import React, { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { clearStallBadge, getStallSnapshot, startStallMonitor, subscribeStalls } from '../utils/perf/stallMonitor';
 import { nativeBuild, nativeReceipts, nativeStatus, type NativeReceipt, type NativeStatus } from '../utils/tai/nativeClient';
 import { acceptanceFileName, applyOwnerAnswer, buildAcceptanceReport, checksForLoop, runCheck, type CheckRecord, type MacLoop } from '../utils/tai/acceptance';
@@ -40,7 +40,8 @@ export function NativeAppsPanel() {
     try { setStatus(await nativeStatus()); setReceipts((await nativeReceipts()).receipts.slice(-6).reverse()); setError(''); }
     catch (e) { setError(String((e as Error).message ?? e)); }
   }, []);
-  useEffect(() => { const first = setTimeout(() => void refresh(), 0); const t = setInterval(() => void refresh(), 4000); return () => { clearTimeout(first); clearInterval(t); }; }, [refresh]);
+  // Event-driven: read once when the section opens, then on Refresh. No background polling.
+  useEffect(() => { const first = setTimeout(() => void refresh(), 0); return () => clearTimeout(first); }, [refresh]);
   if (error) return <p className="tai-fine" role="status">{error}</p>;
   if (!status) return <p className="tai-fine">Reading native status…</p>;
   return (
@@ -66,6 +67,7 @@ export function NativeAppsPanel() {
       </dl>
       {status.lastBuild?.signing && <p className="tai-fine">Signed with {status.lastBuild.signing.identity}. {status.lastBuild.signing.note}</p>}
       {status.platform === 'darwin' && status.mode === 'native' && <button type="button" className="btn btn-ghost" disabled={status.building} onClick={() => void nativeBuild(false).then(refresh)}>{status.building ? 'Building…' : 'Build if changed'}</button>}
+      <button type="button" className="btn btn-ghost" onClick={() => void refresh()}>Refresh</button>
       {receipts.length > 0 && <details><summary>Recent receipts (not metered)</summary><ol className="tn-list">{receipts.map(r => <li key={r.callId}><strong>{r.module}.{r.op}</strong> {r.resultClass} · {r.ms} ms</li>)}</ol></details>}
     </div>
   );
@@ -130,6 +132,12 @@ function CheckQuestion({ check, question, onAnswer }: { check: string; question:
   );
 }
 
+/** Mounts its content only once opened, so rendering Test Lab contacts nothing. */
+function LazyDetails({ summary, children }: { summary: string; children: React.ReactNode }) {
+  const [opened, setOpened] = useState(false);
+  return <details onToggle={e => { if ((e.currentTarget as HTMLDetailsElement).open) setOpened(true); }}><summary>{summary}</summary>{opened && children}</details>;
+}
+
 /** The rail section mounted in Test Lab. Starts the stall monitor while Test Lab is open. */
 export function TaiNativeRail() {
   useEffect(() => { startStallMonitor(); }, []);
@@ -137,8 +145,8 @@ export function TaiNativeRail() {
     <section className="tn-rail" data-tai-native-rail aria-label="TAI native and speed">
       <header className="tn-head"><h3>TAI native</h3><StallBadge /></header>
       <details open><summary>Speed · main-thread stalls</summary><StallPanel /></details>
-      <details><summary>Native apps</summary><NativeAppsPanel /></details>
-      <details><summary>Acceptance</summary><AcceptancePanel /></details>
+      <LazyDetails summary="Native apps"><NativeAppsPanel /></LazyDetails>
+      <LazyDetails summary="Acceptance"><AcceptancePanel /></LazyDetails>
     </section>
   );
 }

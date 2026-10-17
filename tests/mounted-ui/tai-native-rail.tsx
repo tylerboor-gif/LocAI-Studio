@@ -25,6 +25,9 @@ await provesAsync({ claim: ['v685.test_lab_native_rail', 'v685.acceptance_report
   try {
     await act(async () => { r = TestRenderer.create(<TaiNativeRail />); });
     await settle(100);
+    assert.equal(r.root.findAll(n => n.props['data-native-apps']).length, 0, 'nothing is read from the launcher until a section is opened');
+    for (const d of r.root.findAll(n => n.type === 'details' && typeof n.props.onToggle === 'function')) await act(async () => { d.props.onToggle({ currentTarget: { open: true } }); });
+    await settle(100);
     assert.ok(r.root.findAll(n => n.props['data-stall-panel']).length === 1);
     assert.equal(r.root.findAll(n => n.props['data-stall-badge']).length, 0, 'no badge before a stall');
     await act(async () => { ingestStallEntries([{ entryType: 'long-animation-frame', startTime: 1, duration: 320, scripts: [{ invoker: 'click', sourceFunctionName: 'heavy', sourceURL: 'x/app.js', duration: 300 }] }], 0); await new Promise(res => setTimeout(res, 10)); });
@@ -46,8 +49,10 @@ await provesAsync({ claim: ['v685.test_lab_native_rail', 'v685.acceptance_report
     await act(async () => { exp.props.onClick(); });
     for (let i = 0; i < 100 && downloads.length === before; i++) await settle(20);
     assert.match(downloads[before] ?? '', /^locai-native-acceptance-\d{4}-\d{2}-\d{2}\.json$/);
-    await settle(50);
-    assert.match(text(r.root.findAll(n => n.props['data-native-apps'])[0]), /LocAI Senses.*Running/s);
+    const refresh = r.root.findAll(n => n.type === 'button' && text(n) === 'Refresh')[0];
+    await act(async () => { refresh.props.onClick(); });
+    await settle(100);
+    assert.match(text(r.root.findAll(n => n.props['data-native-apps'])[0]), /LocAI Senses.*Running/s, 'Refresh reads the current state');
   } finally {
     await act(async () => r?.unmount());
     setNativeTransportForTests(null); resetStallsForTests(); await tai.native.shutdown(); await new Promise<void>(res => server.close(() => res()));
