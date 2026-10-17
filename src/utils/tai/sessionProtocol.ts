@@ -33,7 +33,7 @@ export const READINESS_COPY: Record<TaiReadiness, string> = {
   'launcher-offline': 'Launcher offline', 'helper-unavailable': 'Helper unavailable', 'credential-missing': 'Needs selected credential', unavailable: 'Unavailable',
 };
 
-export type TaiSessionMode = 'text' | 'apple-local' | 'qwen-local' | 'qwen-text' | 'xai-realtime' | 'gemini-live-free' | 'gemini-live-paid' | 'fixture';
+export type TaiSessionMode = 'text' | 'apple-local' | 'qwen-local' | 'qwen-text' | 'xai-realtime' | 'gemini-live-free' | 'gemini-live-paid' | 'fixture' | 'apple-intelligence' | 'qwen-apple';
 
 export type TaiSessionState =
   | 'idle' | 'requesting-permission' | 'connecting' | 'listening' | 'transcribing'
@@ -42,7 +42,7 @@ export type TaiSessionState =
 /** Where a user turn's text came from. Provenance is never inferred after the fact. */
 export type TaiUtteranceSource = 'typed' | 'apple-transcribed' | 'xai-transcribed' | 'gemini-transcribed' | 'fixture-transcribed';
 /** Where an assistant turn came from. `fixture` is disclosed deterministic dialogue, never intelligence. */
-export type TaiResponderSource = 'gemini-live' | 'xai-realtime' | 'qwen-local' | 'fixture' | 'local-echo';
+export type TaiResponderSource = 'gemini-live' | 'xai-realtime' | 'qwen-local' | 'fixture' | 'local-echo' | 'apple-intelligence' | 'qwen-apple';
 
 /** Local runtime facts, not an owner-hardware performance acceptance or provider invoice. */
 export interface TaiLocalGenerationReceipt {
@@ -320,12 +320,12 @@ export function reduceTaiSession(s: TaiSessionV1, e: TaiSessionEvent): TaiSessio
     }
     case 'response.local-receipt': {
       const a = assistant(s, e.responseId);
-      if (!a || a.source !== 'qwen-local') return s;
+      if (!a || (a.source !== 'qwen-local' && a.source !== 'qwen-apple')) return s;
       return { ...s, turns: upsertAssistant(s, e.responseId, t => ({ ...t, generationReceipt: e.receipt, updatedAt: e.at })) };
     }
     case 'response.evidence': {
       const a = assistant(s, e.responseId);
-      if (!a || e.responseId !== s.activeResponseId || a.source !== 'qwen-local') return s;
+      if (!a || e.responseId !== s.activeResponseId || (a.source !== 'qwen-local' && a.source !== 'qwen-apple')) return s;
       return { ...s, turns: upsertAssistant(s, e.responseId, t => ({ ...t, evidenceReceipts: e.receipts, governorRecommendation: e.recommendation, updatedAt: e.at })) };
     }
     case 'response.generated': {

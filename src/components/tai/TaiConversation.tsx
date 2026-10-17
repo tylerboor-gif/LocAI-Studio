@@ -77,7 +77,7 @@ export function taiVoiceMenuRect(anchor: {left:number;top:number;bottom:number;w
 function VoicePill({ label, mode, value, voices, discovery, onOpen, onRefresh, onPick }: { label: string; mode: TaiSessionMode; value?: string; voices?: Array<{ id: string; label: string; locale?: string; quality?: string }>; discovery?: VoiceDiscovery; onOpen: () => void; onRefresh: () => void; onPick: (id: string) => void }) {
   const [open,setOpen]=useState(false),[placement,setPlacement]=useState<ReturnType<typeof taiVoiceMenuRect>>({left:8,top:8,width:220,maxHeight:260});
   const button=useRef<HTMLButtonElement>(null),box=useRef<HTMLDivElement>(null),list=useRef<HTMLDivElement>(null),listId=useId();
-  const local=mode==='apple-local'||mode==='qwen-local',google=mode.startsWith('gemini-live-');
+  const local=mode==='apple-local'||mode==='qwen-local'||mode==='apple-intelligence'||mode==='qwen-apple',google=mode.startsWith('gemini-live-');
   const fallback=local?'System default':google?'Provider default':'Eve (default)';
   const current=voices?.find(v=>v.id===value)?.label??(value?'Unavailable selection':fallback);
   const close=(focus=false)=>{setOpen(false);if(focus)button.current?.focus();};
@@ -197,14 +197,14 @@ export function useTaiConversationParts(p: TaiConversationProps) {
       {!live&&<div className="tai-transport">
         <label className="tai-mode-label field-label">Intelligence &amp; Voice
           <select className="locai-select" aria-label="Intelligence & Voice" data-tai-mode-selector value={picked} onChange={e=>{const mode=e.target.value as TaiSessionMode;if(!p.transports.some(t=>t.mode===mode))return;setPicked(mode);p.onSelectMode?.(mode);setResume(false);clearApproval();p.onProbe?.(mode);}}>
-            {(['LOCAL','CLOUD','REHEARSAL'] as const).map(group=><optgroup label={group} key={group}>{p.transports.filter(t=>(['qwen-local','qwen-text'].includes(t.mode)?'LOCAL':['xai-realtime','gemini-live-free','gemini-live-paid'].includes(t.mode)?'CLOUD':'REHEARSAL')===group).map(t=><option key={t.mode} value={t.mode} data-tai-transport={t.mode} data-tai-readiness={t.readiness??'unchecked'}>{t.label}{t.readiness&&t.readiness!=='ready'?` · ${READINESS_COPY[t.readiness]}`:''}</option>)}</optgroup>)}
+            {(['LOCAL','CLOUD','REHEARSAL'] as const).map(group=><optgroup label={group} key={group}>{p.transports.filter(t=>(['qwen-apple','apple-intelligence','qwen-local','qwen-text'].includes(t.mode)?'LOCAL':['xai-realtime','gemini-live-free','gemini-live-paid'].includes(t.mode)?'CLOUD':'REHEARSAL')===group).map(t=><option key={t.mode} value={t.mode} data-tai-transport={t.mode} data-tai-readiness={t.readiness??'unchecked'}>{t.label}{t.readiness&&t.readiness!=='ready'?` · ${READINESS_COPY[t.readiness]}`:''}</option>)}</optgroup>)}
           </select>
         </label>
       </div>}
       {live&&<p className="tai-fine" data-tai-active-profile data-tai-voice-applies>Active transport: {s.mode}{s.billing ? ` · ${s.billing.tier}` : ''} · Active session voice: {s.voice.label??s.voice.id??'provider default'}. Changes apply to your next session.</p>}
       <div className="taui-voices">
-        {p.transports.filter(t => t.mode===(live?s.mode:picked) && ['apple-local','qwen-local','xai-realtime','gemini-live-free','gemini-live-paid'].includes(t.mode)).map(t => (
-          <VoicePill key={t.mode} label={t.mode==='qwen-local'?'Qwen speech · Apple':t.mode==='apple-local'?'Apple fixture speech':t.mode.startsWith('gemini-live-')?'Gemini native voice':'Grok voice'} mode={t.mode} value={p.voiceIds[t.mode]} voices={p.voices[t.mode]} discovery={p.voiceDiscovery?.[t.mode]}
+        {p.transports.filter(t => t.mode===(live?s.mode:picked) && ['apple-local','qwen-local','apple-intelligence','qwen-apple','xai-realtime','gemini-live-free','gemini-live-paid'].includes(t.mode)).map(t => (
+          <VoicePill key={t.mode} label={t.mode==='qwen-local'?'Qwen speech · Apple':['qwen-apple','apple-intelligence'].includes(t.mode)?'Apple voice':t.mode==='apple-local'?'Apple fixture speech':t.mode.startsWith('gemini-live-')?'Gemini native voice':'Grok voice'} mode={t.mode} value={p.voiceIds[t.mode]} voices={p.voices[t.mode]} discovery={p.voiceDiscovery?.[t.mode]}
             onOpen={()=>p.onLoadVoices(t.mode)} onRefresh={()=>p.onLoadVoices(t.mode,true)} onPick={id=>p.onVoice(t.mode,id)}/>
         ))}
       </div>

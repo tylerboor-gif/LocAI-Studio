@@ -27,6 +27,8 @@ export interface TaiResponder {
   availability?(): Promise<{ available: boolean; reason?: string; state?: TaiReadiness }>;
   prepare?(signal: AbortSignal): Promise<void>;
   close?(): Promise<void>;
+  /** v6.8.5 — warm the model when the owner starts speaking (Apple Intelligence brains). Never required. */
+  prewarm?(): Promise<void>;
   respond(userText: string, context: TaiResponderContext): Promise<string>;
 }
 

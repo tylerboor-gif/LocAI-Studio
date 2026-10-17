@@ -1,0 +1,92 @@
+// ── brains/appleBrain.ts (v6.8.5 M3) — Apple Intelligence as a TAI brain, through LocAI Senses.app ──
+// One conversational Apple model session per TAI session, opened with TAI's compact persona and prewarmed when TAI
+// becomes active (and again when the owner starts speaking). Replies stream token by token. Fails closed with the
+// exact readiness state: no silent fallback to another brain (the hybrid decides fallbacks, and logs them).
+import { nativeInvoke as defaultInvoke, NativeCallError } from '../nativeClient';
+import { personaFor } from '../persona';
+import { loadTaiBehavior } from '../behaviorPrefs';
+import { BRAIN_MANIFESTS } from './manifests';
+import type { Brain, BrainManifest } from '../contracts';
+import type { TaiResponderContext } from '../responder';
+
+export interface AppleReplyMetrics {
+  ttftMs: number | null; totalMs: number; chars: number; estTokens: number; prewarmed: boolean; turn: number;
+  compacted: boolean; overflowEvents: number; resultClass: string; osBuild: string; personaHash: string;
+}
+export type AppleReadiness = 'available' | 'device-not-eligible' | 'apple-intelligence-off' | 'model-not-ready' | 'unknown' | 'broker-unavailable';
+
+export class AppleGuardrailRefusal extends Error { readonly code = 'guardrail-refusal'; constructor() { super("Apple's guardrails declined this request."); this.name = 'AppleGuardrailRefusal'; } }
+export class AppleUnavailable extends Error { readonly code = 'apple-unavailable'; constructor(public state: AppleReadiness, detail: string) { super(detail); this.name = 'AppleUnavailable'; } }
+
+export interface AppleBrain extends Brain {
+  readonly lastMetrics: AppleReplyMetrics | null;
+  readonly readiness: AppleReadiness | null;
+  prewarm(): Promise<void>;
+  onMetrics?: (m: AppleReplyMetrics) => void;
+}
+
+type Invoke = typeof defaultInvoke;
+export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManifest; sessionPrefix?: string } = {}): AppleBrain {
+  const invoke = opts.invoke ?? defaultInvoke;
+  const manifest = opts.manifest ?? BRAIN_MANIFESTS['apple-intelligence'];
+  let sessionId: string | null = null, openedHash = '', readiness: AppleReadiness | null = null, osBuild = 'Unknown', lastMetrics: AppleReplyMetrics | null = null;
+  const brain: AppleBrain = {
+    manifest, source: 'apple-intelligence', label: "Apple Intelligence · Apple's on-device model", streaming: true,
+    get model() { return { requested: 'apple-on-device', resolved: osBuild === 'Unknown' ? null : `apple-on-device · macOS ${osBuild}` }; },
+    get lastMetrics() { return lastMetrics; },
+    get readiness() { return readiness; },
+    async availability() {
+      try {
+        const { result } = await invoke<{ state: AppleReadiness; detail: string; osBuild: string }>('senses', 'appleModel', 'availability', {}, { deadlineMs: 15000, trace: false });
+        readiness = result.state; osBuild = result.osBuild ?? osBuild;
+        return result.state === 'available' ? { available: true, state: 'ready' as const } : { available: false, state: 'unavailable' as const, reason: result.detail };
+      } catch (e) {
+        readiness = 'broker-unavailable';
+        return { available: false, state: 'unavailable' as const, reason: `LocAI Senses is not answering: ${(e as Error).message}` };
+      }
+    },
+    async prepare(signal: AbortSignal) {
+      const a = await brain.availability!();
+      if (!a.available) throw new AppleUnavailable(readiness ?? 'unknown', a.reason ?? 'Apple Intelligence is unavailable.');
+      await open(loadTaiBehavior().text, signal);
+      await brain.prewarm();
+    },
+    async prewarm() {
+      if (!sessionId) return;
+      try { await invoke('senses', 'appleModel', 'prewarm', { sessionId }, { deadlineMs: 5000, trace: false }); } catch { /* prewarm is an optimisation; never fatal */ }
+    },
+    async close() {
+      const id = sessionId; sessionId = null; openedHash = '';
+      if (id) await invoke('senses', 'appleModel', 'close', { sessionId: id }, { deadlineMs: 5000, trace: false }).catch(() => undefined);
+    },
+    async respond(userText: string, context: TaiResponderContext) {
+      const signal = context.signal ?? new AbortController().signal;
+      await open(context.behaviorText ?? loadTaiBehavior().text, signal);
+      try {
+        const { result, receipt } = await invoke<{ text: string; ttftMs: number | null; totalMs: number; chars: number; estTokens: number; prewarmed: boolean; turn: number; compacted: boolean; overflowEvents: number }>(
+          'senses', 'appleModel', 'respond', { sessionId, prompt: userText, stream: !!context.onText },
+          { signal, deadlineMs: 60000, onChunk: (c) => { const d = (c as { delta?: string }).delta; if (d) context.onText?.(d); } });
+        lastMetrics = { ttftMs: result.ttftMs, totalMs: result.totalMs, chars: result.chars, estTokens: result.estTokens, prewarmed: result.prewarmed, turn: result.turn, compacted: result.compacted, overflowEvents: result.overflowEvents, resultClass: receipt.resultClass, osBuild: receipt.osBuild, personaHash: openedHash };
+        brain.onMetrics?.(lastMetrics);
+        return result.text;
+      } catch (e) {
+        if (e instanceof NativeCallError && e.code === 'guardrail-refusal') {
+          lastMetrics = { ttftMs: null, totalMs: e.receipt?.ms ?? 0, chars: 0, estTokens: 0, prewarmed: false, turn: 0, compacted: false, overflowEvents: 0, resultClass: 'guardrail-refusal', osBuild: e.receipt?.osBuild ?? osBuild, personaHash: openedHash };
+          brain.onMetrics?.(lastMetrics);
+          throw new AppleGuardrailRefusal();
+        }
+        if (e instanceof NativeCallError && e.code === 'unavailable') throw new AppleUnavailable('unknown', e.message);
+        throw e;
+      }
+    },
+  };
+  async function open(behaviorText: string, signal: AbortSignal) {
+    const persona = personaFor(manifest, behaviorText);
+    if (sessionId && openedHash === persona.hash) return;
+    if (sessionId) await brain.close!();
+    const id = `${opts.sessionPrefix ?? 'tai'}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+    await invoke('senses', 'appleModel', 'open', { sessionId: id, instructions: persona.text }, { signal, deadlineMs: 15000, trace: false });
+    sessionId = id; openedHash = persona.hash;
+  }
+  return brain;
+}

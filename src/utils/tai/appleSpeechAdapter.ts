@@ -50,7 +50,7 @@ export function launcherSpeechBridge(fetchImpl: typeof fetch = (...a) => fetch(.
 const READY_TIMEOUT_MS = 8000;
 const BUILD_TIMEOUT_MS = 240_000;
 
-export function createAppleSpeechAdapter(opts: { bridge?: SpeechBridge; responder?: TaiResponder; mode?: Extract<TaiSessionMode, 'apple-local' | 'qwen-local'>; allowFixtureSpeech?: boolean; locale?: string; maxCaptureSeconds?: number; now?: () => number; buildPollMs?: number; speechTimeoutMs?: number } = {}): TaiVoiceAdapter & { readonly helperRuntime: string | null } {
+export function createAppleSpeechAdapter(opts: { bridge?: SpeechBridge; responder?: TaiResponder; mode?: Extract<TaiSessionMode, 'apple-local' | 'qwen-local' | 'apple-intelligence' | 'qwen-apple'>; allowFixtureSpeech?: boolean; locale?: string; maxCaptureSeconds?: number; now?: () => number; buildPollMs?: number; speechTimeoutMs?: number } = {}): TaiVoiceAdapter & { readonly helperRuntime: string | null } {
   const bridge = opts.bridge ?? launcherSpeechBridge();
   const responder = opts.responder ?? createFixtureResponder();
   const now = opts.now ?? (() => Date.now());
@@ -169,7 +169,7 @@ export function createAppleSpeechAdapter(opts: { bridge?: SpeechBridge; responde
       case 'micStopped': emit({ type: 'mic.stopped', at, reason: e.reason === 'device-lost' ? 'device-lost' : e.reason === 'timeout' ? 'timeout' : e.reason === 'error' ? 'error' : 'stop' }); break;
       // Provisional recognition is not confirmed barge-in. Partial events still
       // present the transcript; only the helper's energy/echo-qualified signal cancels.
-      case 'speechStarted': break;
+      case 'speechStarted': void responder.prewarm?.().catch(() => undefined); break; // v6.8.5: warm Apple's model while the owner is still speaking
       case 'bargeIn': emit({ type: 'user.speech-started', at }); break; // the controller decides interruption
       case 'partial': emit({ type: 'user.partial', at, turnId: String(e.turnId), text: String(e.text), source: 'apple-transcribed', cumulative: true }); break;
       case 'final':
@@ -230,7 +230,7 @@ export function createAppleSpeechAdapter(opts: { bridge?: SpeechBridge; responde
 
   return {
     mode: opts.mode ?? 'apple-local',
-    label: responder.source === 'qwen-local' ? 'Local Qwen intelligence + Apple voice' : 'Local Apple voice (fixture responder)',
+    label: responder.source === 'qwen-local' ? 'Local Qwen intelligence + Apple voice' : responder.source === 'apple-intelligence' ? "Apple Intelligence · Apple's on-device model + Apple voice" : responder.source === 'qwen-apple' ? 'Qwen + Apple Intelligence + Apple voice' : 'Local Apple voice (fixture responder)',
     capabilities: { capture: true, playback: true, responder: responder.source, remoteCancel: false, serverTruncate: 'unsupported', voiceSelection: true, onDevice: true, bargeIn: 'natural' },
     disclosure: {
       egress: 'none', billing: 'No provider request. $0.',
@@ -268,8 +268,8 @@ export function createAppleSpeechAdapter(opts: { bridge?: SpeechBridge; responde
         const got=waitFor('voices',READY_TIMEOUT_MS);const [roster]=await Promise.all([got,command({cmd:'voices'})]);
         if(!Array.isArray(roster.voices)||!roster.voices.some((v:TaiVoice)=>v.id===voiceId))throw new Error('Selected Apple voice is not installed. Choose an available voice and restart; no default was substituted.');
       }
-      if (opts.mode === 'qwen-local' && runtime !== 'apple-speech' && !opts.allowFixtureSpeech)
-        throw new Error('Local Qwen requires the native Apple speech helper. Simulated audio cannot be presented as a genuine local session.');
+      if (opts.mode && opts.mode !== 'apple-local' && runtime !== 'apple-speech' && !opts.allowFixtureSpeech)
+        throw new Error('This local option requires the native Apple speech app. Simulated audio cannot be presented as a genuine local session.');
       const fmt: TaiAudioFormat = { channels: 1, sampleRateHz: 16000, encoding: 'system' };
       emit({ type: 'session.connected', at: now(), inputFormat: fmt, outputFormat: { channels: 1, sampleRateHz: 0, encoding: 'system' }, model: responder.model });
     },

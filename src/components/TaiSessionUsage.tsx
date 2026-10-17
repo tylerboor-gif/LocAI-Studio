@@ -5,7 +5,7 @@ const elapsed=(ms:number)=>`${Math.floor(ms/60000)}:${String(Math.floor(ms%60000
 /** Read-only projection of this controller session. No second ledger, inferred invoice or usage aggregation. */
 export function TaiSessionUsage({session:s}:{session:TaiSessionV1}) {
   const active=!['idle','stopped','error'].includes(s.state)&&s.mode!=='text';
-  const local=s.mode==='qwen-local'||s.mode==='qwen-text',google=s.mode.startsWith('gemini-live-');
+  const local=s.mode==='qwen-local'||s.mode==='qwen-text'||s.mode==='qwen-apple'||s.mode==='apple-intelligence',google=s.mode.startsWith('gemini-live-');
   const last=s.turns.filter(t=>t.role==='assistant').at(-1),r=last?.role==='assistant'?last.generationReceipt:undefined;
   const observations=s.providerUsage??[];
   return <section className="srail-group tai-session-usage" aria-label="TAI session usage" data-tai-usage-session={s.sessionId}>
