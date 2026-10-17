@@ -42,4 +42,13 @@ claims:
   - id: v685.instruction_registry
     required: true
     evidence: [production-mount]
+  - id: v685.apple_brain
+    required: true
+    evidence: [production-behavior]
+  - id: v685.hybrid_routing
+    required: true
+    evidence: [production-behavior]
+  - id: v685.selector
+    required: true
+    evidence: [production-behavior]
 ```
