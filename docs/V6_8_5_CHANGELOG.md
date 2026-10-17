@@ -17,3 +17,27 @@ Version 6.8.5 is built on qualified v6.8.4.3 (`main` at `de3a459`). Entries are 
 - On the Mac, Test Lab speech now runs through LocAI Voice, so the microphone permission belongs to TAI instead of Terminal. The old helper stays available with `LOCAI_TAI_VOICE_PATH=legacy` until Mac loop A passes.
 - Test Lab gains a **TAI native** rail section: main-thread stall monitor (badge over 250 ms with the responsible script), native app status and receipts, and the Acceptance panel with Mac loop A checks and an exportable report.
 - `npm run tai:native-check` builds, launches and checks both apps and writes `.locai/native/report.json` for the owner to upload.
+
+## M2 — Contracts, one persona, instruction registry
+
+- Versioned brain, capability, memory and persona contracts; a manifest for every brain.
+- One TAI persona (`src/utils/tai/persona.ts`) rendered full for Qwen, compact for Apple Intelligence and realtime-voice for Grok and Gemini. The three separate "You are TAI" prompts are gone.
+- Every instruction a model receives is listed under Account → Core system prompts; personality, spoken style, your style overlay and the Governor questions are editable, the rest are shown read-only with the reason.
+
+## M3 — Apple Intelligence brain
+
+- LocAI Senses gains Apple's on-device model (readiness, sessions, streaming, typed decisions, prewarm, compaction on overflow, guardrail refusals reported as such).
+- New Test Lab choices: **Qwen + Apple Intelligence** (Apple routes each turn and answers simple ones), **Apple Intelligence · on-device**; the previous pipeline stays as **Qwen + Apple voice (control)**.
+- The transcript shows who answered and how long routing took.
+
+## M4 — Telemetry and benchmarks
+
+- One record per TAI turn on this Mac (stage timings, route, who answered, outcomes, environment fingerprint) in a local SQLite store with retention, export and clear. Notes and rehearsals are not recorded. Raw audio is never stored.
+- Test Lab panels: live Apple Intelligence indicator, Intelligence summary, TAI activity (decisions, ratings, pins), Apple probe, seven benchmark suites with export and compare across macOS builds.
+
+## M5 — Typed routing and adaptation
+
+- Apple's model makes one typed decision per turn (intent, fast-lane suitability, fresh information, reasoning depth, frontier need); LocAI's keyword rules are the fallback when Apple is unavailable.
+- Every decision is recorded. When Apple-answered turns about an intent are re-asked, corrected or rated low too often, that intent moves to Qwen and the change is logged with its evidence. You can pin any intent.
+- Decision Lab gains a **Routing** view: rule changes, thresholds, pins, decision history and dry-run replay.
+- Acceptance panel: Mac loop B checks (Apple model, telemetry, benchmark baseline, natural barge-in). `npm run tai:native-check` reports Apple model readiness.

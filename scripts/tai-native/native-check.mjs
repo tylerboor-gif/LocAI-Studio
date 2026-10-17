@@ -85,6 +85,12 @@ export async function runNativeCheck({ selfRoot, fixture = false, rebuild = fals
         try { await p; throw new Error('wait finished instead of cancelling'); } catch (e) { if (e.code !== 'cancelled') throw e; }
         return { cancelledAfterMs: Date.now() - t };
       });
+      // v6.8.5 loop B: Apple's on-device model as LocAI Senses sees it. "Not available" is reported, not failed:
+      // Apple Intelligence can be off on a Mac whose apps built and run correctly.
+      report.appleModel = await step('senses: Apple model readiness', async () => {
+        const r = await supervisor.invoke('senses', 'appleModel', 'availability', {}, { deadlineMs: 15000 });
+        return { state: r.result.state, detail: r.result.detail, osBuild: r.result.osBuild ?? null, ms: r.receipt?.ms ?? null };
+      });
     }
     report.receipts = supervisor.receipts().slice(-12).map(r => ({ app: r.app, module: r.module, op: r.op, ms: r.ms, resultClass: r.resultClass, osBuild: r.osBuild }));
   } finally {
@@ -104,6 +110,7 @@ if (process.argv[1] && /[\\/]tai-native[\\/]native-check\.mjs$/.test(process.arg
   const r = await runNativeCheck({ selfRoot, fixture, rebuild: process.argv.includes('--rebuild'), log: (m) => console.log(m) });
   console.log(`\n${r.verdict}`);
   if (r.apps.voice?.identity) console.log(`LocAI Voice microphone permission: ${r.apps.voice.identity.microphone}`);
+  if (r.appleModel) console.log(`Apple model (Apple Intelligence): ${r.appleModel.state} — ${r.appleModel.detail}`);
   if (r.signing) console.log(`Signing: ${r.signing.identity}. ${r.signing.note}`);
   console.log(`Report updated ${new Date().toLocaleString()}: ${join(selfRoot, '.locai', 'native', 'report.json')}`);
   console.log('Upload that file to the session. To open its folder in Finder: open .locai/native');

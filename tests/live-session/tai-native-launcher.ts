@@ -102,7 +102,7 @@ await provesAsync({ claim: ['v685.broker_supervision'], id: 'v685.m1.native_chec
   mkdirSync(join(root, 'scripts'), { recursive: true }); cpSync(join(process.cwd(), 'scripts', 'tai-native'), join(root, 'scripts', 'tai-native'), { recursive: true });
   writeFileSync(join(root, 'package.json'), JSON.stringify({ version: '6.8.5' }));
   const r = await runNativeCheck({ selfRoot: root, fixture: true });
-  assert.match(r.verdict, /^PASS/); assert.ok(r.restart.restartedInMs >= 0); assert.equal(r.apps.voice.identity.microphone, 'granted');
+  assert.match(r.verdict, /^PASS/); assert.ok(r.restart.restartedInMs >= 0); assert.equal(r.apps.voice.identity.microphone, 'granted'); assert.equal(r.appleModel.state, 'available', 'loop B: Apple model readiness is in the report');
   const raw = readFileSync(join(root, '.locai', 'native', 'report.json'), 'utf8'); const saved = JSON.parse(raw);
   assert.equal(saved.schema, 'locai-native-report/1'); assert.equal(saved.locaiVersion, '6.8.5'); assert.match(saved.check.verdict, /^PASS/);
   assert.doesNotMatch(raw, /"token"|[0-9a-f]{64}/, 'no launch token in the report');

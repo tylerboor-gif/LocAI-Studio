@@ -1,4 +1,4 @@
-# v6.8.5 — MAC LOOP A PASSED · M2 IN PROGRESS
+# v6.8.5 — STOP: MAC LOOP B (owner) · M0–M5 built
 
 **Build branch:** `claude/gallant-volta-kh743c`  
 **Starting baseline (`origin/main`):** `de3a459fedb370fd32a548bbc31a0e2fc594ea8b` (v6.8.4.3; never pushed to, merged into or changed)  
@@ -6,10 +6,9 @@
 
 Status: ENGINEERING IN PROGRESS / OWNER ACCEPTANCE PENDING / NOT RELEASED. Version 6.8.5.
 
-- M0 done (Gate D verified on main, D4 PASS, D5 not run). M1 done. **Mac loop A PASSED (owner, 5/5).**
-- Loop A follow-ups: natural barge-in UNVERIFIED (check in loop B); Stop-vs-barge-in transcript wording fixed (`endedBy`); signing readout fixed. Legacy speech switch kept until final handoff as a reproduction aid.
-- Now: M2 (contracts, one persona, instruction registry). Next stop: Mac loop B after M3–M5.
-- Next owner action: none until loop B.
+- M0 done. M1 done; **Mac loop A PASSED (owner, 5/5)**. M2 done (contracts, one persona, instruction registry). M3 done (Apple Intelligence brain, hybrid, selector). M4 done (telemetry store, per-turn records, benchmarks, Apple probe). M5 done (typed router, decision records, logged adaptation, Decision Lab Routing).
+- **Now: waiting for the owner's Mac loop B** — steps in `docs/build-contract/v6.8.5/OWNER_ACCEPTANCE.md` (Loop B). Natural barge-in is checked there (UNVERIFIED since loop A).
+- On resume: read the owner's loop B uploads (native report, acceptance report, `locai-afm-bench-25F84-<date>.json`), fix anything the Swift compile or checks report (at most two compile-fix rounds), record results in HANDOFF, then M6 (senses), M7 (memory), M8 (Apple Governor candidate, capabilities lab), M9 (always-on ambient), then Mac loop C.
 
 Owner toolchain (Oct 17, 2026): macOS 26.5.2 (25F84), Command Line Tools only, Swift 6.3.3, macOS SDK 26.5, Apple model probe `available`, Node 24.14.0 with `node:sqlite`, signing identity `LocAI Local Code Signing` created.
 

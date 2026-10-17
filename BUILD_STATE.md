@@ -1,8 +1,8 @@
-# v6.8.5 — TAI native nervous system · ENGINEERING IN PROGRESS (loop A passed)
+# v6.8.5 — TAI native nervous system · GATE B REVIEW HOLD (owner Mac loop B)
 
 Branch `claude/gallant-volta-kh743c`, built on qualified v6.8.4.3 `main` at `de3a459fedb370fd32a548bbc31a0e2fc594ea8b` plus the owner inputs commit `4c5ed2c`. Version 6.8.5. Brief: `docs/build-contract/v6.8.5/BUILD_PLAN.md`; per-milestone record: `docs/build-contract/v6.8.5/HANDOFF.md`.
 
-M0 complete: Gate D was already on main (bd8cd93 equals the owner patch byte-for-byte on all 17 files), all twelve D4 adversarial cases pass and fail closed, D5 live publishing not run. M1 (native spine) complete against fixtures; Swift compiles only on the owner's Mac. Mac loop A PASSED by the owner (5/5). Now building M2; next hold: GATE B REVIEW HOLD at owner Mac loop B after M3–M5.
+M0 complete (Gate D already on main; D4 twelve cases fail closed; D5 not run). M1 native spine complete; Mac loop A PASSED by the owner (5/5). M2 (contracts, one persona, instruction registry), M3 (Apple Intelligence brain, hybrid, selector), M4 (telemetry, benchmarks, Apple probe) and M5 (typed router, decision records, adaptation, Decision Lab Routing) complete against fixtures; the Apple model Swift module compiles only on the owner's Mac. GATE B REVIEW HOLD: stopped for owner Mac loop B.
 
 OWNER ACCEPTANCE PENDING / INDEPENDENT QUALIFICATION NOT RUN / NOT RELEASED. No paid provider call, no LocAI GitHub write, no full grid.
 

@@ -87,7 +87,64 @@ then restart LocAI (step 2). Tell the session you did this. To go back to LocAI 
 
 ## Mac loop B — Apple Intelligence (after M3–M5)
 
-Written when M3–M5 are built.
+What is new: TAI can now use **Apple Intelligence** (Apple's on-device model) through LocAI Senses. Three ways to talk to TAI on this Mac:
+
+- **Qwen + Apple Intelligence** — Apple decides who should answer each turn. Short, simple questions it answers itself (fast); anything needing thought or fresh information goes to Qwen. Every decision is recorded, never spoken.
+- **Apple Intelligence · on-device** — Apple's model answers everything.
+- **Qwen + Apple voice (control)** — exactly how TAI worked before, for comparison.
+
+Every turn is now recorded on this Mac (timings, who answered, whether you re-asked), and Test Lab has benchmarks so we can compare before and after a macOS upgrade. Allow about 30–40 minutes.
+
+Before you start: Apple Intelligence must be on (**System Settings → Apple Intelligence & Siri**).
+
+### Steps
+
+1. **Get the code.** In GitHub Desktop: **Fetch origin**, make sure **Current Branch** is `claude/gallant-volta-kh743c`, then **Pull origin**.
+2. **Restart LocAI.** In the Terminal window where LocAI runs, press Control-C, then start it again the way you normally do.
+3. **Run the native check.** In GitHub Desktop: **Repository → Open in Terminal**. Paste:
+
+   ```
+   npm run tai:native-check
+   ```
+
+   LocAI Senses has new code, so it rebuilds (a minute or two). If macOS asks about **codesign**, enter your password and click **Always Allow**. Pass: the last lines say **PASS**, and `Apple model (Apple Intelligence): available`.
+4. **Talk to Qwen + Apple Intelligence.** In **Test Lab**, choose **Qwen + Apple Intelligence** and start a session. At the top of the right-hand **TAI native** panel, the **Apple Intelligence** light should say **Ready**. Then say, one at a time:
+   - "What is twelve times twelve?" — the note under TAI's reply should say **Apple answered** (with the time to the first word).
+   - "Explain why a mix can sound muddy and how to fix it." — the note should say **Apple routed in … → Qwen**.
+   While TAI thinks, the Apple light should change (Routing, Answering) and go back to Ready.
+5. **Talk over TAI (the natural barge-in check).** Still in that session, ask: "Give me ten tips for recording vocals at home." While TAI is speaking, start talking normally. Pass: TAI stops speaking, and the note under its reply says **interrupted when you spoke**. Write down whether you used **speakers or headphones**. If you can, try it once with each.
+6. **Try Apple Intelligence on its own.** Stop the session, choose **Apple Intelligence · on-device**, start again and ask "What does a compressor do?" Pass: TAI answers aloud.
+7. **Check the control is unchanged.** Choose **Qwen + Apple voice (control)** and ask the same question. Pass: it behaves as it did before this build, and there is no "Apple routed" note.
+8. **Run the benchmarks.** In the **TAI native** panel, open **Benchmarks**. Click **Run** on each of the seven suites, one at a time (each takes from under a minute to a few minutes; suite 3 needs Qwen, so keep LocAI's Qwen running). For suite 3, open **Blind A/B** and click which answer is better for each question. Then click **Export benchmark record**. This saves `locai-afm-bench-25F84-<date>.json` to Downloads: it is the macOS 26.5.2 baseline.
+9. **Run the loop's checks.** Open **Acceptance** in the same panel. **Mac loop B** is already selected. Click **Run this loop's checks** and answer the Yes/No questions. Then click **Export report** (saves `locai-native-acceptance-<date>.json` to Downloads).
+10. **Hand back the results.** Upload three files to the build session:
+    - `.locai/native/report.json` (to open its folder, paste in the Terminal from step 3: `open .locai/native`)
+    - `locai-native-acceptance-<date>.json` from Downloads
+    - `locai-afm-bench-25F84-<date>.json` from Downloads
+
+    Please also write one line for each of steps 4–7 (worked / didn't, plus anything odd), and speakers or headphones for step 5.
+
+If the build fails in step 3, only steps 1, 3 and 10 repeat after the next fix.
+
+### What "pass" looks like
+
+- The native check says **PASS** and Apple's model is **available**.
+- In Qwen + Apple Intelligence, simple questions say **Apple answered** and harder ones **→ Qwen**; the Apple light moves while TAI works.
+- Apple Intelligence on its own answers aloud; the control behaves as before.
+- Talking over TAI stops it, and the note says **interrupted when you spoke**.
+- The **Intelligence · last 50 turns** section shows your turns from this session.
+- All seven benchmarks have results and the export file exists.
+- The loop B Acceptance checks pass (the barge-in and benchmark ones by your Yes).
+
+### If talking over TAI does not stop it (step 5)
+
+That is useful evidence, not a failure of this build by itself (it was first seen on v6.8.4.3). To compare with the old speech helper once: stop LocAI (Control-C), then paste
+
+```
+LOCAI_TAI_VOICE_PATH=legacy npm run dev
+```
+
+repeat step 5 with **Qwen + Apple voice (control)**, and note whether it behaves differently. Then stop LocAI and start it the normal way again.
 
 ## Mac loop C — senses, memory, always-on (after M6–M9)
 

@@ -136,3 +136,59 @@ These passes are preserved as recorded. The owner's uploaded native-check `repor
 - *Inventory descriptions* were checked against each file's actual matching lines; two files (`collections.ts`, `stars.ts`) match the scan only because of a `system: true` collection flag and say so.
 
 **Focused tests (all PASS)** — `tests/live-session/tai-persona-registry.tsx`: persona renders for every brain (manifests valid, identity once, boundaries last after the overlay, compact under budget, residency and speech facts, only usable capabilities become facts); TAI's identity sentence appears only in `persona.ts` across `src/` and `scripts/`; every file carrying model-facing text has a registry entry, plus every persona part and Governor question; locked entries refuse edits and stored locked values are ignored; an edited personality reaches every brain; Governor edits bump the question revision; the settings card shows locked reasons and edits/resets. Updated for the new persona API: `live-session/v6834-behavior-runtime`, `v684-gemini-live`, `v6841-r3-gemini-start-freeze` (all PASS).
+
+## M3 — Apple Intelligence brain, hybrid, selector
+
+**What changed**
+
+| Area | Files |
+| --- | --- |
+| Native | `scripts/tai-native/Senses/AppleModelModule.swift` — module `appleModel` in LocAI Senses: `availability`, `open` (one session per TAI session, instructions = compact persona), `prewarm`, `respond` (streams cumulative snapshots as deltas), `decide` (stateless typed decision from a runtime schema of enum/boolean/string fields), `close`. Context overflow: summarize, reopen, retry once, count the event. Guardrail refusals are their own result class. Every FoundationModels call that needs confirming on the owner's SDK sits in one adapter function (VERIFY list below). `system.resources` added to both apps (resident memory, memory pressure, thermal state). |
+| Fixture twin | `scripts/tai-native/fixture-broker.mjs` gains `appleModel` with the same operations; markers `OVERFLOW`, `GUARDRAIL`, `SCHEMA-INVALID` and behaviours `apple-off`, `apple-slow` exercise the edge paths. Decisions classify by intent name or a few plain-language hints (fixture only). |
+| Brains | `brains/appleBrain.ts` (standalone Apple brain: compact persona, prewarm, streaming, refusal spoken as a fixed sentence, unavailability named exactly), `brains/qwenBrain.ts` (the Qwen responder unchanged, as a brain), `brains/hybridBrain.ts` (one typed decision per turn: Apple answers light fast-lane turns, Qwen answers the rest; Apple assists Qwen by compacting long conversations; every step emits a `HybridEvent`). |
+| Selector | Local options in order: **Qwen + Apple Intelligence** (default local choice), **Apple Intelligence · on-device**, **Qwen + Apple voice (control)**, Qwen text-only; Rehearsal keeps both fixture options. Mode lists updated in `host.ts`, `voicePrefs.ts`, `testLab/events.ts`, `TaiConversation.tsx`, `TaiSessionUsage.tsx`, `TaiCompanion.tsx`. |
+| Session protocol | `response.route` event: who answered, tier, typed fields, route time, schema validity, refusal, assists, Apple timings. The transcript note gains a chip ("Apple routed in 140 ms → Qwen", "Apple answered · first word 0.6 s"). Stored transcripts keep it. |
+
+**Decisions taken by default (recorded)**
+
+- *Frozen session controller.* `src/utils/tai/sessionController.ts` is preserved authority (v6.8.4.2 `PRESERVED_AUTHORITY_HASHES.json`). An M3 edit to it was found by the bench-integrity suite and reverted. Its two effects now live outside it: the speech adapter labels Apple-mode replies `apple-native`, and `host.ts` ends a session whose new on-device mode errors (the rule `qwen-local` already had), from the observer.
+- *Apple refusal.* Standalone, a guardrail refusal is spoken as one fixed sentence ("Apple Intelligence declined to answer that…") instead of ending the session; in the hybrid it hands the turn to Qwen.
+- *Default selector.* The global default stays **Notes only** (rendering contacts nothing). Among local choices, Qwen + Apple Intelligence is first and the default when a local mode is picked.
+
+## M4 — Telemetry, benchmarks, Apple probe
+
+**What changed**
+
+| Area | Files |
+| --- | --- |
+| Store | `scripts/tai-store/sqlite.mjs` (`node:sqlite`, migrations, transactions) and `scripts/tai-store/telemetry.mjs` at `.locai/tai/telemetry/`: turn records, environment fingerprints (content-addressed), benchmark runs, settings; retention (default 90 days); export as JSON or CSV; clear per kind. Refuses raw audio, unaddressed ambient speech and records over 256 KiB. |
+| Recording | `telemetry/turnRecorder.ts` builds one `locai-tai-turn/1` record per TAI turn from session events: stage timings (speech end → transcript → route → first token → first audio → turn end), route and typed fields, who answered, assists, Apple metrics (token counts are labelled estimates), outcome (re-ask within 30 s, owner correction, rating, barge-in cancel, delivery, `endedBy`), resources. `telemetry/client.ts` batches writes (≤100 per POST) off the render path; `telemetry/session.ts` attaches it to Test Lab's controller. |
+| Fingerprint | `telemetry/fingerprint.ts`: macOS build, broker builds, LocAI version and commit, Node, CPU, memory, Apple model identity. |
+| Panels | Test Lab → TAI native: live **Apple Intelligence** indicator (unavailable / idle / ready / routing / answering / assisting), **Intelligence · last 50 turns** (share answered by Apple, assisted, median route time, first word per mode, re-ask rates, estimated Qwen time saved — labelled an estimate), **TAI activity** (decisions, ratings, pins), **Apple probe**, **Benchmarks** (seven suites, export, compare two exports, macOS-changed prompt), **Telemetry data** (export, clear, retention). All read only when opened. |
+| Benchmarks | `bench/suiteData.ts`, `bench/runner.ts`: routing accuracy (60 labelled utterances), typed-output reliability (50), fast-lane quality (blind A/B with owner ratings), latency (cold vs warm, n=8), context behaviour, guardrail false refusals (30 benign), resource cost. Each run stores its suite hash and fingerprint; exports are named `locai-afm-bench-<macOS build>-<date>.json`. |
+
+**Decisions taken by default (recorded)**
+
+- *What is not recorded.* Notes-only turns (no model, no route) and both Rehearsal modes (invented dialogue would pollute the routing evidence) write no telemetry, which also keeps their existing "no launcher contact" promise (`mounted-ui/tai-composer`).
+- *Token counts.* Tahoe exposes no public token count; records carry characters ÷ 4 with the basis written next to it.
+
+## M5 — Typed router, decision records, adaptation, Decision Lab
+
+**What changed**
+
+| Area | Files |
+| --- | --- |
+| Router | `router/intents.ts` (18 intents, default fast lane: small talk, quick fact, definition, math, unit conversion, writing help; schema fields `intent`, `fast_lane_ok`, `needs_fresh_information`, `reasoning_depth` light/moderate/deep, `needs_frontier`; strict validation), `router/router.ts` (tiers: owner command rules → one Apple typed decision overlapped with reading the rules → keyword fallback when Apple is unavailable or fails). Pins beat evidence; adaptation demotions remove an intent from the fast lane. |
+| Records | Every decision is a record (inputs, choice, alternatives, tier, reason, typed values, timings) batched to the launcher store (`decisions` table, migration 2). |
+| Adaptation | The launcher recomputes per intent after each batch: when Apple-answered turns about an intent are re-asked, corrected or rated ≤2 more than 30% of the time over at least 10 turns (window 50), the intent is demoted to Qwen and a rule change is logged with its evidence. Thresholds are owner-editable; pinning back to "Evidence decides" clears a demotion. |
+| Decision Lab | New **Routing** view (`src/components/RoutingLab.tsx`): rule changes with reasons, thresholds, pins per intent, decision history with a dry-run replay through today's rules (writes nothing). |
+| Registry | The router's typed-decision instruction and Apple's compaction instruction are listed read-only in the instruction registry (versioned with the schema so benchmarks stay comparable). |
+
+## Mac loop B preparation
+
+- Acceptance panel: Loop B checks — **Apple model** (readiness, one typed decision, a streamed answer, cancel mid-answer), **Telemetry** (last turn has a fingerprint and stage timings; export opens), **Benchmark baseline** (a completed run for this macOS build; owner confirms the export), **Natural barge-in** (owner-observed; tracked since loop A). The panel opens on loop B; loop A checks are unchanged.
+- `npm run tai:native-check` now also reports Apple model readiness.
+
+**VERIFY on the owner's Mac (FoundationModels, SDK 26.5)** — each is one adapter function in `AppleModelModule.swift`: `SystemLanguageModel.default.availability` and its unavailability reasons; `LanguageModelSession(instructions:)`; `GenerationOptions(temperature:maximumResponseTokens:)`; `streamResponse(to:options:)` snapshot `.content`; `respond(to:options:)`; `GenerationError.exceededContextWindowSize` / `.guardrailViolation`; `DynamicGenerationSchema(name:anyOf:)`, `(type:)`, `(name:properties:)`, `.Property(name:description:schema:)`, `GenerationSchema(root:dependencies:)`; `respond(to:schema:includeSchemaInPrompt:options:)` returning `GeneratedContent` read with `value(_:forProperty:)`; `prewarm()`.
+
+**Focused tests (all PASS)** — `tests/live-session/tai-apple-brain.ts` (Apple brain, hybrid, selector, unavailability, refusal, overflow), `tests/live-session/tai-telemetry-router.tsx` (store validation/summary/export/clear/retention; batched writes with no synchronous network; one record per turn for every model mode and none for notes or rehearsals; re-ask, rating and barge-in outcomes; typed router tiers, keyword fallback, invalid schema, guardrail, pins; one decision record per decision; adaptation logged and shown in Decision Lab; a hybrid session that routes, records and only talks to the local launcher; benchmark runner, export name, compare, macOS-change detection), `tests/live-session/tai-acceptance-loop-b.ts` (the four loop B checks against the fixture, including Apple off, and no transcript text in the report). Claims: `v685.apple_brain`, `v685.hybrid_routing`, `v685.selector`, `v685.telemetry_store`, `v685.telemetry_record`, `v685.typed_routing`, `v685.adaptation`, `v685.benchmarks`.
