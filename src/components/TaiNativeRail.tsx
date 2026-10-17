@@ -3,6 +3,8 @@
 import React, { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { clearStallBadge, getStallSnapshot, startStallMonitor, subscribeStalls } from '../utils/perf/stallMonitor';
 import { nativeBuild, nativeReceipts, nativeStatus, type NativeReceipt, type NativeStatus } from '../utils/tai/nativeClient';
+import { getAppleActivity, subscribeAppleActivity } from '../utils/tai/telemetry/appleActivity';
+import { telemetrySummary, downloadTelemetryExport, clearTelemetry, telemetryRetention, setTelemetryRetention, type IntelligenceSummary } from '../utils/tai/telemetry/client';
 import { acceptanceFileName, applyOwnerAnswer, buildAcceptanceReport, checksForLoop, runCheck, type CheckRecord, type MacLoop } from '../utils/tai/acceptance';
 
 const STATE_LABEL: Record<string, string> = { ready: 'Running', launching: 'Starting…', restarting: 'Restarting…', failed: 'Failed', stopped: 'Not running' };
@@ -132,6 +134,68 @@ function CheckQuestion({ check, question, onAnswer }: { check: string; question:
   );
 }
 
+const ACTIVITY_LABEL = { unavailable: 'Unavailable', idle: 'Idle', ready: 'Ready', routing: 'Routing', answering: 'Answering', assisting: 'Assisting' } as const;
+/** Live: is Apple Intelligence helping right now? Reads only local state, never the network. */
+export function AppleAssistIndicator() {
+  const a = useSyncExternalStore(subscribeAppleActivity, getAppleActivity);
+  return <span className={`tn-apple is-${a.state}`} data-apple-activity={a.state} title={a.reason}><span className="tn-dot" aria-hidden /> Apple Intelligence · {ACTIVITY_LABEL[a.state]}{a.state === 'unavailable' ? ` — ${a.reason}` : ''}</span>;
+}
+
+const pct = (x: number | null) => (x == null ? '—' : `${Math.round(x * 100)}%`);
+const ms = (x: number | null | undefined) => (x == null ? '—' : x < 1000 ? `${x} ms` : `${(x / 1000).toFixed(1)} s`);
+export function IntelligencePanel() {
+  const [s, setS] = useState<IntelligenceSummary | null>(null);
+  const [error, setError] = useState('');
+  const refresh = useCallback(async () => { try { setS(await telemetrySummary()); setError(''); } catch (e) { setError(String((e as Error).message ?? e)); } }, []);
+  useEffect(() => { const t = setTimeout(() => void refresh(), 0); return () => clearTimeout(t); }, [refresh]);
+  if (error) return <p className="tai-fine" role="status">{error}</p>;
+  if (!s) return <p className="tai-fine">Reading the last 50 turns…</p>;
+  const saved = s.estimatedQwenTimeSaved;
+  return (
+    <div className="tn-panel" data-intelligence-panel>
+      <dl className="tn-apps">
+        <div><dt>Turns in view</dt><dd>{s.window}</dd></div>
+        <div><dt>Answered by Apple</dt><dd>{pct(s.shareAnsweredByApple)}</dd></div>
+        <div><dt>Assisted by Apple</dt><dd>{pct(s.shareAssisted)}</dd></div>
+        <div><dt>Median route time</dt><dd>{ms(s.medianRouteMs)}</dd></div>
+        <div><dt>Median first word, by mode</dt><dd>{Object.entries(s.medianFirstWordMsByMode).map(([m, v]) => `${m} ${ms(v.medianMs)} (n=${v.n})`).join(' · ') || '—'}</dd></div>
+        <div><dt>Re-asked within 30 s, by who answered</dt><dd>{Object.entries(s.reaskRateByAnswerer).map(([k, v]) => `${k} ${pct(v.rate)} (n=${v.n})`).join(' · ') || '—'}</dd></div>
+        <div><dt>Estimated Qwen time saved</dt><dd data-estimate>{saved.perTurnMs != null ? `≈ ${ms(saved.perTurnMs)} per Apple-answered turn, ≈ ${ms(saved.totalMs)} in total (estimate; control n=${saved.controlN}, Apple n=${saved.appleN})` : `Not yet: ${saved.reason ?? 'not enough measured turns'}`}</dd></div>
+      </dl>
+      {saved.basis && <p className="tai-fine">{saved.basis}</p>}
+      <button type="button" className="btn btn-ghost" onClick={() => void refresh()}>Refresh</button>
+    </div>
+  );
+}
+
+export function TelemetryDataPanel() {
+  const [days, setDays] = useState<number | null>(null);
+  const [note, setNote] = useState('');
+  useEffect(() => { const t = setTimeout(() => void telemetryRetention().then(r => setDays(r.days)).catch(e => setNote(String(e.message ?? e))), 0); return () => clearTimeout(t); }, []);
+  const stamp = new Date().toISOString().slice(0, 10);
+  const act = (fn: () => Promise<unknown>, done: string) => void fn().then(() => setNote(done)).catch(e => setNote(String((e as Error).message ?? e)));
+  return (
+    <div className="tn-panel" data-telemetry-data>
+      <p className="tai-fine">Turn records keep the full prompt and reply text on this Mac only. Raw audio is never stored.</p>
+      <div className="tn-row">
+        <button type="button" className="btn btn-ghost" onClick={() => act(() => downloadTelemetryExport('turns', 'json', `locai-tai-turns-${stamp}.json`), 'Turn records exported (JSON).')}>Export turns (JSON)</button>
+        <button type="button" className="btn btn-ghost" onClick={() => act(() => downloadTelemetryExport('turns', 'csv', `locai-tai-turns-${stamp}.csv`), 'Turn records exported (CSV).')}>Export turns (CSV)</button>
+        <button type="button" className="btn btn-ghost" onClick={() => act(() => downloadTelemetryExport('bench', 'csv', `locai-tai-bench-${stamp}.csv`), 'Benchmark runs exported (CSV).')}>Export benchmarks (CSV)</button>
+      </div>
+      <label className="tn-row">Keep turn records for{' '}
+        <select value={days ?? ''} aria-label="Telemetry retention" onChange={e => { const d = Number(e.target.value); act(() => setTelemetryRetention(d).then(r => setDays(r.days)), `Keeping ${d} days.`); }}>
+          {days == null && <option value="">…</option>}{[30, 90, 180, 365].map(d => <option key={d} value={d}>{d} days</option>)}
+        </select>
+      </label>
+      <div className="tn-row">
+        <button type="button" className="btn btn-ghost" onClick={() => act(() => clearTelemetry('bench'), 'Benchmark data cleared.')}>Clear benchmark data</button>
+        <button type="button" className="btn btn-ghost" onClick={() => { if (confirm('Delete every TAI turn record on this Mac?')) act(() => clearTelemetry('turns'), 'Turn records cleared.'); }}>Clear turn records</button>
+      </div>
+      {note && <p className="tai-fine" role="status">{note}</p>}
+    </div>
+  );
+}
+
 /** Mounts its content only once opened, so rendering Test Lab contacts nothing. */
 function LazyDetails({ summary, children }: { summary: string; children: React.ReactNode }) {
   const [opened, setOpened] = useState(false);
@@ -144,8 +208,11 @@ export function TaiNativeRail() {
   return (
     <section className="tn-rail" data-tai-native-rail aria-label="TAI native and speed">
       <header className="tn-head"><h3>TAI native</h3><StallBadge /></header>
+      <AppleAssistIndicator />
       <details open><summary>Speed · main-thread stalls</summary><StallPanel /></details>
+      <LazyDetails summary="Intelligence · last 50 turns"><IntelligencePanel /></LazyDetails>
       <LazyDetails summary="Native apps"><NativeAppsPanel /></LazyDetails>
+      <LazyDetails summary="Telemetry data"><TelemetryDataPanel /></LazyDetails>
       <LazyDetails summary="Acceptance"><AcceptancePanel /></LazyDetails>
     </section>
   );

@@ -29,3 +29,7 @@
 .instr-row{border:1px solid var(--border);border-radius:var(--radius);padding:8px 10px;margin-top:8px;min-width:0}
 .instr-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px}.instr-name{font-weight:600;font-size:12px}
 .instr-row pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:220px;overflow:auto}
+
+/* v6.8.5 M4 — live Apple Intelligence indicator. */
+.tn-apple{display:flex;align-items:center;gap:6px;font-size:11px;min-width:0;overflow-wrap:anywhere}
+.tn-apple.is-ready .tn-dot{background:var(--green)}.tn-apple:is(.is-routing,.is-answering,.is-assisting) .tn-dot{background:var(--amber)}.tn-apple.is-unavailable .tn-dot{background:var(--red)}

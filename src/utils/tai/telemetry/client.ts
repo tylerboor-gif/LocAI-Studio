@@ -1,0 +1,81 @@
+// ── telemetry/client.ts (v6.8.5 M4) — batched, off the render path ──
+// queue() only stores the record in memory and schedules a flush for an idle moment; it never calls fetch itself.
+// Flushes send up to 100 records per request; a failed flush keeps them and retries with backoff.
+import type { EnvironmentFingerprint, TaiTurnRecord } from './types';
+
+type Fetch = typeof fetch;
+let fetchImpl: Fetch = (...a) => fetch(...a);
+export function setTelemetryTransportForTests(f: Fetch | null): void { fetchImpl = f ?? ((...a) => fetch(...a)); }
+const HEADERS = { 'X-LocAI-Client': 'locai-app', 'Content-Type': 'application/json' };
+
+const pending = new Map<string, TaiTurnRecord>();
+let scheduled: ReturnType<typeof setTimeout> | null = null, backoffMs = 1000, flushing: Promise<void> | null = null;
+let lastError: string | null = null;
+const idle = (fn: () => void, timeout: number) => {
+  const ric = (globalThis as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
+  if (ric) ric(fn, { timeout }); else setTimeout(fn, 0);
+};
+
+/** Add or replace a record (an outcome update re-queues the same turnId). Never touches the network synchronously. */
+export function queueTurnRecord(record: TaiTurnRecord): void {
+  pending.set(record.turnId, record);
+  if (!scheduled) scheduled = setTimeout(() => { scheduled = null; idle(() => void flushTelemetry(), 2000); }, 250);
+}
+export const pendingTelemetry = () => pending.size;
+export const telemetryLastError = () => lastError;
+
+export function flushTelemetry(): Promise<void> {
+  if (flushing) return flushing;
+  if (!pending.size) return Promise.resolve();
+  const batch = [...pending.values()].slice(0, 100);
+  flushing = (async () => {
+    try {
+      const r = await fetchImpl('/launcher/tai/telemetry/turns', { method: 'POST', headers: HEADERS, body: JSON.stringify({ records: batch }), keepalive: true });
+      if (!r.ok) throw new Error(String((await r.json().catch(() => ({}))).error ?? `HTTP ${r.status}`));
+      for (const rec of batch) if (pending.get(rec.turnId) === rec) pending.delete(rec.turnId);
+      backoffMs = 1000; lastError = null;
+    } catch (e) {
+      lastError = String((e as Error).message ?? e);
+      backoffMs = Math.min(60000, backoffMs * 2);
+      if (!scheduled) scheduled = setTimeout(() => { scheduled = null; void flushTelemetry(); }, backoffMs);
+    } finally { flushing = null; }
+    if (pending.size && !scheduled) scheduled = setTimeout(() => { scheduled = null; void flushTelemetry(); }, 50);
+  })();
+  return flushing;
+}
+if (typeof addEventListener === 'function') addEventListener('pagehide', () => { void flushTelemetry(); });
+
+async function getJson<T>(path: string): Promise<T> {
+  const r = await fetchImpl(`/launcher/tai/telemetry/${path}`, { headers: { 'X-LocAI-Client': 'locai-app' } });
+  const b = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(String(b.error ?? `HTTP ${r.status}`));
+  return b as T;
+}
+async function postJson<T>(path: string, body: unknown): Promise<T> {
+  const r = await fetchImpl(`/launcher/tai/telemetry/${path}`, { method: 'POST', headers: HEADERS, body: JSON.stringify(body) });
+  const b = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(String(b.error ?? `HTTP ${r.status}`));
+  return b as T;
+}
+export interface IntelligenceSummary {
+  window: number; generatedAt: number; shareAnsweredByApple: number | null; shareAssisted: number | null; medianRouteMs: number | null;
+  medianFirstWordMsByMode: Record<string, { medianMs: number | null; n: number }>;
+  reaskRateByAnswerer: Record<string, { rate: number | null; n: number }>;
+  estimatedQwenTimeSaved: { label: 'estimate'; value?: null; reason?: string; perTurnMs?: number; totalMs?: number; controlMedianMs?: number; appleMedianMs?: number; controlN: number; appleN: number; basis?: string };
+}
+export const telemetrySummary = () => getJson<IntelligenceSummary>('summary');
+export const telemetryTurns = (limit = 50) => getJson<{ turns: TaiTurnRecord[] }>(`turns?limit=${limit}`);
+export const telemetryEnvironment = () => getJson<{ locaiCommit: string; node: string; cpu: string; totalMemBytes: number }>('environment');
+export const putFingerprint = (fingerprint: EnvironmentFingerprint) => postJson<{ id: string }>('fingerprint', { fingerprint });
+export const putBenchRun = (run: Record<string, unknown>) => postJson<{ stored: string }>('bench', { run });
+export const benchRuns = (suite?: string) => getJson<{ runs: Array<Record<string, unknown>>; fingerprints: Array<EnvironmentFingerprint & { id: string }> }>(`bench${suite ? `?suite=${encodeURIComponent(suite)}` : ''}`);
+export const clearTelemetry = (kind: 'bench' | 'turns' | 'all') => postJson<{ cleared: string }>('clear', { kind });
+export const telemetryRetention = () => getJson<{ days: number }>('retention');
+export const setTelemetryRetention = (days: number) => postJson<{ days: number }>('retention', { days });
+export const telemetryExportUrl = (kind: 'turns' | 'bench', format: 'json' | 'csv') => `/launcher/tai/telemetry/export?kind=${kind}&format=${format}`;
+export async function downloadTelemetryExport(kind: 'turns' | 'bench', format: 'json' | 'csv', fileName: string): Promise<void> {
+  const r = await fetchImpl(telemetryExportUrl(kind, format), { headers: { 'X-LocAI-Client': 'locai-app' } });
+  if (!r.ok) throw new Error(`Export failed (HTTP ${r.status})`);
+  const blob = new Blob([await r.text()], { type: format === 'csv' ? 'text/csv' : 'application/json' });
+  const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = fileName; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

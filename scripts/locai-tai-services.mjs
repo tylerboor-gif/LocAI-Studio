@@ -20,7 +20,8 @@
  * used for one mint, and not retained.
  */
 import { spawn } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -51,7 +52,8 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   const native = createNativeServices({ selfRoot, envValue, log, platform });
   /* v6.8.5 M4 — TAI telemetry store, opened on first use (node:sqlite). */
   let telemetry = null;
-  const telemetryStore = () => (telemetry ??= createTelemetryStore({ dir: envValue('LOCAI_TAI_TELEMETRY_DIR') || telemetryDirFor(selfRoot) }));
+  const telemetryDir = () => envValue('LOCAI_TAI_TELEMETRY_DIR') || (native.mode === 'fixture' ? mkdtempSync(join(tmpdir(), 'locai-tai-telemetry-')) : telemetryDirFor(selfRoot));
+  const telemetryStore = () => (telemetry ??= createTelemetryStore({ dir: telemetryDir(), selfRoot }));
   const binary = fixture ? join(selfRoot, 'scripts', 'tai-speech', 'fixture-helper.mjs') : join(selfRoot, '.locai', 'bin', 'tai-speech-helper');
   const srcDir = join(selfRoot, 'scripts', 'tai-speech');
   const stampFile = `${binary}.source-sha256`;

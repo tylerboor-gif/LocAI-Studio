@@ -14,6 +14,8 @@
 //   POST /tai/telemetry/clear        {kind:'bench'|'turns'|'all'}
 //   GET|POST /tai/telemetry/retention {days}
 import { createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+import { cpus, totalmem } from 'node:os';
 import { join } from 'node:path';
 import { guardRequest, readBoundedJson } from '../locai-local-services.mjs';
 import { openStore, tx } from './sqlite.mjs';
@@ -32,7 +34,12 @@ const MAX_RECORD_BYTES = 256 * 1024;
 const median = (xs) => { const a = xs.filter((x) => Number.isFinite(x)).sort((p, q) => p - q); if (!a.length) return null; const m = a.length >> 1; return a.length % 2 ? a[m] : Math.round((a[m - 1] + a[m]) / 2); };
 const firstWordMs = (r) => { const s = r.stages ?? {}; const start = s.transcriptFinal ?? s.routeStart ?? s.turnStart; const end = s.firstAudioOut ?? s.brainFirstToken; return Number.isFinite(start) && Number.isFinite(end) ? end - start : null; };
 
-export function createTelemetryStore({ dir, now = () => Date.now() }) {
+export function createTelemetryStore({ dir, selfRoot = process.cwd(), now = () => Date.now() }) {
+  let commit = null;
+  const environment = () => {
+    if (commit === null) { try { commit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: selfRoot, encoding: 'utf8', timeout: 5000 }).trim(); } catch { commit = 'Unknown'; } }
+    return { locaiCommit: commit, node: process.version, cpu: cpus()[0]?.model ?? 'Unknown', totalMemBytes: totalmem() };
+  };
   const store = openStore(dir, 'telemetry', MIGRATIONS);
   const { db } = store;
   const setting = (k, fallback) => { const r = db.prepare('SELECT value FROM settings WHERE key = ?').get(k); return r ? JSON.parse(r.value) : fallback; };
@@ -144,6 +151,7 @@ export function createTelemetryStore({ dir, now = () => Date.now() }) {
         if (p === 'summary') { json(200, summary()); return true; }
         if (p === 'bench') { json(200, { runs: bench({ suite: url.searchParams.get('suite'), limit: Number(url.searchParams.get('limit')) || 50 }), fingerprints: fingerprints() }); return true; }
         if (p === 'retention') { json(200, { days: setting('retentionDays', 90) }); return true; }
+        if (p === 'environment') { json(200, environment()); return true; }
         if (p === 'export') {
           const kind = url.searchParams.get('kind') === 'bench' ? 'bench' : 'turns', format = url.searchParams.get('format') === 'csv' ? 'csv' : 'json';
           const out = exportData(kind, format);
@@ -163,7 +171,7 @@ export function createTelemetryStore({ dir, now = () => Date.now() }) {
     } catch (e) { json(e.code === 'invalid' ? 422 : 500, { error: String(e?.message ?? e), code: e.code ?? 'error' }); return true; }
   }
 
-  return { handle, putTurns, turns, summary, putFingerprint, putBench, bench, fingerprints, clear, exportData, close: () => store.close(), path: store.path };
+  return { handle, environment, putTurns, turns, summary, putFingerprint, putBench, bench, fingerprints, clear, exportData, close: () => store.close(), path: store.path };
 }
 
 export const telemetryDirFor = (selfRoot) => join(selfRoot, '.locai', 'tai', 'telemetry');
