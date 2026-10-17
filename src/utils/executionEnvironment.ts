@@ -79,22 +79,27 @@ export function normalizeTaskExecutionRequirements(value:unknown):TaskExecutionR
 /** Job authority is deterministic; optional enabled tools are never task needs. */
 export function hubExecutionContract(job: HubJob, role: HubRole, task?: HubTask) {
   const contained=!!job.codeJob||!!job.settings.containedSource;
+  /* v6.8.4.3 D1 — a remote-verified job is a DISTINCT contract: provider-hosted
+     build + verification, dependency egress limited to the launcher's
+     lockfile-derived allowlist, and the environment pinned to the one the owner
+     approved source egress for. The local runner refuses this job. */
+  const remote=job.codeJob?.lane==='remote-verified'&&!!job.codeJob.remote;
   const build=job.codeJob?.mode==='fix'||(contained&&!!job.settings.buildPlan);
-  const requirements:TaskExecutionRequirements={...executionRequirements(task),
+  const requirements:TaskExecutionRequirements=remote?{...executionRequirements(task),shell:true,node:true,filesystemRead:true,filesystemWrite:role.canWrite,packageInstall:true,artifactExport:true,network:'allowlist'}:{...executionRequirements(task),
     ...(build?{shell:true,node:true,filesystemRead:true,filesystemWrite:true,packageInstall:true,artifactExport:true}:{}),
     ...(contained?{filesystemRead:true,filesystemWrite:role.canWrite,network:'none' as const}:{})};
   const config=job.settings.execution;
   // The owner approves an execution envelope. Each task gets only the egress
   // needed inside it. Contained source never inherits dependency retrieval.
-  const dependencyRetrieval = !contained && !!requirements.node && !!requirements.packageInstall;
-  const offline = contained || requirements.network === 'none';
+  const dependencyRetrieval = remote || (!contained && !!requirements.node && !!requirements.packageInstall);
+  const offline = !remote && (contained || requirements.network === 'none');
   const network = offline ? 'none' as const : dependencyRetrieval ? 'allowlist' as const : config?.allowance?.network ?? 'none';
-  const allowedDomains = offline ? [] : dependencyRetrieval ? ['registry.npmjs.org'] : [...(config?.allowance?.allowedDomains ?? [])];
+  const allowedDomains = offline ? [] : remote ? [...(job.codeJob!.remote!.allowedDomains ?? [])] : dependencyRetrieval ? ['registry.npmjs.org'] : [...(config?.allowance?.allowedDomains ?? [])];
   if (dependencyRetrieval && !offline) requirements.network = 'allowlist';
   /* v6.8.2.1 — Full Send widens only the Unknown-cost dimension; network/egress/allowance below are unchanged. */
-  const resolvedConfig=config?{...config,allowUnknownCost:spendingAuthority(job).executionUnknownApproved,environmentId:role.executionEnvironmentId??'auto',
+  const resolvedConfig=config?{...config,allowUnknownCost:spendingAuthority(job).executionUnknownApproved,environmentId:remote?job.codeJob!.remote!.environmentId:role.executionEnvironmentId??'auto',
     allowance:{...config.allowance,network,allowedDomains}}:undefined;
-  return {requirements,config:resolvedConfig, authority:{taskId:task?.id,containedSource:contained,
+  return {requirements,config:resolvedConfig, authority:{taskId:task?.id,containedSource:contained,lane:remote?'remote-verified' as const:'local' as const,
     dependencyRetrieval:dependencyRetrieval&&!offline,network,allowedDomains,
     artifactRuntimeNetwork:'none' as const,unknownSpendApproved:spendingAuthority(job).generalUnknownApproved,
     unknownExecutionApproved:spendingAuthority(job).executionUnknownApproved}};

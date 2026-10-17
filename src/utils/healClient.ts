@@ -94,3 +94,24 @@ export async function healPackage(jobId: string, body: Record<string, unknown>):
 export function healDownloadUrl(jobId: string, name: string): string {
   return `${BASE}/download?${q(jobId)}&name=${encodeURIComponent(name)}`;
 }
+
+/* ── v6.8.4.3 D1/D2 — remote-verified lane (launcher never executes this job's code) ── */
+export interface RemoteDependencyPlan { ok: boolean; installCommand?: string; allowedDomains?: string[]; skippedInstallScripts?: Array<{ name: string; version: string | null; optional: boolean; dev: boolean }>; skippedOwnLifecycleScripts?: string[]; note?: string; detail?: string }
+export interface RemoteTransfer { ok: boolean; gate: string; name: string; base64: string; sha256: string; bytes: number; output: string; readme: string; dependencyPlan: RemoteDependencyPlan; measurement: { entries: number; expandedBytes: number; compressedBytes: number; excludedByContract: number; disclosedKeyShapes: string[] }; error?: string; code?: string }
+export interface RemoteReceipt { ok: boolean; receiptId?: string; gate?: string; passed?: boolean; reasons?: string[]; evidenceClass?: 'remote-model-environment'; checkpointSha256?: string; publisherCandidateFingerprint?: string; results?: Array<{ script: string; ok: boolean; exitCode: number | null; ms: number; output: string }>; changed?: string[]; deleted?: string[]; publication?: Record<string, unknown> | null; error?: string; code?: string; recovered?: boolean }
+export interface RemoteLaneStatus { ok: boolean; enrolled: boolean; corrupt?: boolean; checkpoints?: Array<{ gate: string; receiptId: string; checkpointSha256: string; candidateFingerprint: string | null; passed: boolean; applied?: boolean; at: number }>; pending?: { gate: string; phase: string; at: number } | null; transfers?: Record<string, { transferId: string; sha256: string; bytes: number; scripts: string[]; output: string; createdAt: number }>; dependencyPlan?: RemoteDependencyPlan; error?: string }
+export async function healRemoteEnroll(jobId: string, environmentId: string, issue?: number | null): Promise<{ ok: boolean; dependencyPlan?: RemoteDependencyPlan; error?: string; code?: string }> {
+  return (await post('remote-enroll', { jobId, environmentId, issue: issue ?? null })).body as never;
+}
+export async function healRemoteTransfer(jobId: string, gate: string, scripts: string[], signal?: AbortSignal): Promise<RemoteTransfer> {
+  return (await post('remote-transfer', { jobId, gate, scripts }, signal)).body as unknown as RemoteTransfer;
+}
+export async function healRemoteCheckpoint(jobId: string, gate: string, base64: string, provenance: Record<string, string | undefined>, signal?: AbortSignal): Promise<RemoteReceipt> {
+  return (await post('remote-checkpoint', { jobId, gate, base64, provenance }, signal)).body as unknown as RemoteReceipt;
+}
+export async function healRemoteRecover(jobId: string): Promise<RemoteReceipt> {
+  return (await post('remote-recover', { jobId })).body as unknown as RemoteReceipt;
+}
+export async function healRemoteStatus(jobId: string): Promise<RemoteLaneStatus> {
+  return (await transport(`remote-status?${q(jobId)}`)).body as unknown as RemoteLaneStatus;
+}

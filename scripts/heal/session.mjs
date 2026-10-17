@@ -21,6 +21,10 @@ import { loadIndex, refreshIndex, saveIndex, searchIndex } from './repoIndex.mjs
 import { wsDelete, wsEdit, wsList, wsMove, wsRead, wsWrite } from './tools.mjs';
 import { candidateName, exportCandidate, safeZipName } from './exportZip.mjs';
 import { sha256 } from './common.mjs';
+import { remoteLaneOf, dependencyPlan } from './remote-lane.mjs';
+export { enrollRemoteLane, buildSourceTransfer, ingestRemoteCheckpoint, recoverRemoteLane, remoteLaneStatus, latestRemoteReceipt, remoteLaneOf, localExecutionActive, REMOTE_ENVIRONMENTS } from './remote-lane.mjs';
+/* v6.8.4.3 D1 — a remote-verified job is refused here before the runner is reached (the runner refuses again). */
+const REMOTE_REFUSAL = 'Local execution is refused for a remote-verified job. Its checks run only in the approved provider-hosted environment; see its remote verification receipts.';
 
 const JOB_ID = /^[A-Za-z0-9._-]{1,120}$/;
 const readJson = (f, d = null) => { try { return JSON.parse(readFileSync(f, 'utf8')); } catch { return d; } };
@@ -120,7 +124,7 @@ export function discard(ws) {
   return { ok: true, existed, removed: !existsSync(ws.dir) };
 }
 
-export function preflightDependencies(ws,options) {return existsSync(ws.manifest)?{ok:true,...dependencyReadiness(ws.repo,options)}:{ok:false,state:'Blocked',detail:'Stage a fixed contained source before checking dependency readiness.',at:Date.now(),network:false};}
+export function preflightDependencies(ws,options) {if(remoteLaneOf(ws.dir))return {ok:true,state:'Remote lane',detail:'Dependencies are installed remotely; nothing runs locally.',remote:dependencyPlan(ws.repo)};return existsSync(ws.manifest)?{ok:true,...dependencyReadiness(ws.repo,options)}:{ok:false,state:'Blocked',detail:'Stage a fixed contained source before checking dependency readiness.',at:Date.now(),network:false};}
 
 export function status(ws) {
   if (!existsSync(ws.manifest)) return { ok: true, staged: false, platform: process.platform };
@@ -226,6 +230,7 @@ export async function tool(ws, name, args = {}, { canWrite = false, taskId, sign
 }
 
 export async function runCheck(ws, script, { signal } = {}) {
+  if (remoteLaneOf(ws.dir)) return { ok: false, refused: true, remoteLane: true, output: REMOTE_REFUSAL };
   const profile = readJson(ws.profile);
   if (!profile) return { ok: false, refused: true, output: 'No verification profile has been approved for this job.' };
   const r = await runProfileScript(ws.repo, script, profile, { signal });
@@ -236,6 +241,7 @@ export async function runCheck(ws, script, { signal } = {}) {
 
 /** Targeted failing gates first, then the FULL required profile. */
 export async function verify(ws, { first = [], signal } = {}) {
+  if (remoteLaneOf(ws.dir)) return { passed: false, blocked: true, refused: true, remoteLane: true, results: [], reason: REMOTE_REFUSAL };
   const profile = readJson(ws.profile);
   if (!profile) return { passed: false, blocked: true, results: [], reason: 'No verification profile has been approved for this job.' };
   const before = sha256(JSON.stringify(manifestFingerprintEntries(buildManifest(ws.repo).files)));
@@ -250,7 +256,7 @@ export async function verify(ws, { first = [], signal } = {}) {
   return r;
 }
 
-export const prepare = (ws, opts) => prepareOffline(ws.repo, opts);
+export const prepare = (ws, opts) => remoteLaneOf(ws.dir) ? Promise.resolve({ ok: false, refused: true, remoteLane: true, output: REMOTE_REFUSAL }) : prepareOffline(ws.repo, opts);
 
 export function diff(ws) {
   if (!existsSync(ws.manifest)) return { ok: false, error: 'Nothing staged.' };

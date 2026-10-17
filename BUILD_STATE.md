@@ -1,3 +1,9 @@
+# v6.8.4.3 Gate D integration — Gate I imported / II–IV INCOMPLETE
+
+Same branch feat/v6.8.4.3-github-native-debt and version. Exact start 2e2738b verified clean/remotely unchanged. Authoritative 17-file patch applied first; all 17 changed files and all 1,773 ZIP regular files match. ZIP did not replace source. Read docs/build-contract/v6.8.4.3/GATE_I_INTEGRATION.md and GATE_D_REMOTE_LANE.md. Existing A–C/E–F and historical evidence preserved. Remote lane is NOT QUALIFIED and integration NOT COMPLETE. Original local lane remains blocked; do not mistake mutex/quiet time for OS isolation. Resume Gate II seam audit/fixes, Gate III deterministic tests, Gate IV packaging; commit+push every gate. No full grid, paid provider call, live product issue/branch/PR, settings change, baseline merge, qualifier dispatch or RELEASE. STOP FOR OWNER REVIEW only after engineering delivery.
+
+Historical pre-integration checkpoint follows unchanged.
+
 # v6.8.4.3 — ENGINEERING CANDIDATE / PARTIAL: LIVE PUBLISHER BLOCKED
 
 OWNER SMOKE PENDING / INDEPENDENT FULL QUALIFICATION NOT RUN / NOT BASELINE-PROMOTED / NOT OFFICIAL RELEASE. STOP FOR OWNER REVIEW.

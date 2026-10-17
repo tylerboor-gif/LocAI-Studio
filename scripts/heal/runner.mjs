@@ -6,6 +6,7 @@ import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { validateProfile, profileExecutables, approvedCommandLines } from './profile.mjs';
+import { assertLocalExecutionAllowed, beginLocalExecution } from './remote-lane.mjs';
 
 export const RUN_TIMEOUT_MS = 10 * 60_000;
 export const PREP_TIMEOUT_MS = 5 * 60_000;
@@ -106,10 +107,16 @@ function spawnCaptured(cmd, args, { cwd, env, timeoutMs, signal }) {
     let out = ''; let truncated = false;
     const append = (c) => { if (out.length >= MAX_OUTPUT_CHARS) { truncated = true; return; } out += String(c).slice(0, MAX_OUTPUT_CHARS - out.length); };
     const win = process.platform === 'win32';
+    /* v6.8.4.3 D1 — the single local spawn choke point. A remote-verified job is
+       refused here regardless of which route or tool asked, and every local run
+       holds the activity lock the publisher checks (mutual exclusion). */
+    try { assertLocalExecutionAllowed(cwd); }
+    catch (e) { done({ ok: false, refused: true, exitCode: null, timedOut: false, cancelled: false, ms: 0, output: e.message }); return; }
+    const release = beginLocalExecution();
     let child;
     try {
       child = spawn(cmd, args, { cwd, env, detached: !win, shell: win, stdio: ['ignore', 'pipe', 'pipe'] });
-    } catch (e) { done({ ok: false, exitCode: null, timedOut: false, cancelled: false, ms: 0, output: `Could not start ${cmd}: ${e.message}` }); return; }
+    } catch (e) { release(); done({ ok: false, exitCode: null, timedOut: false, cancelled: false, ms: 0, output: `Could not start ${cmd}: ${e.message}` }); return; }
     child.stdout?.on('data', append); child.stderr?.on('data', append);
     let timedOut = false, cancelled = false, settled = false;
     const kill = () => { try { if (!win) process.kill(-child.pid, 'SIGKILL'); else child.kill('SIGKILL'); } catch { try { child.kill('SIGKILL'); } catch { /* gone */ } } };
@@ -119,6 +126,9 @@ function spawnCaptured(cmd, args, { cwd, env, timeoutMs, signal }) {
     const settle = (code, err) => {
       if (settled) return; settled = true;
       clearTimeout(timer); signal?.removeEventListener('abort', onAbort);
+      // Reap anything the script left in its process group, then release the lock.
+      if (!win) { try { process.kill(-child.pid, 'SIGKILL'); } catch { /* group already gone */ } }
+      release();
       done({
         ok: !err && !timedOut && !cancelled && code === 0,
         exitCode: timedOut || cancelled ? null : code,

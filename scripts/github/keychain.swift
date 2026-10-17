@@ -24,6 +24,16 @@ if CommandLine.arguments.last == "connect" {
  let view=NSTextView(frame:scroll.bounds);view.isEditable=false;view.isRichText=false;view.string=text;scroll.documentView=view;alert.accessoryView=scroll
  NSApplication.shared.activate(ignoringOtherApps:true)
  guard alert.runModal() == .alertFirstButtonReturn else {exit(1)}
+} else if CommandLine.arguments.last == "approve-publish" {
+ // v6.8.4.3 D3 — publishing grants are a separate, explicitly worded native consent.
+ let data=FileHandle.standardInput.readDataToEndOfFile()
+ guard data.count <= 200000, let text=String(data:data,encoding:.utf8) else {exit(1)}
+ NSApplication.shared.setActivationPolicy(.accessory)
+ let alert=NSAlert();alert.messageText="Approve this exact LocAI publishing step?";alert.informativeText="Only approve if YOU started this in LocAI. A worker or local script cannot grant consent. LocAI publishes only to its own locai/issue-* branch or opens a DRAFT pull request; it never merges, tags, force-pushes or touches main. Review the exact scope below.";alert.addButton(withTitle:"Approve exact step");alert.addButton(withTitle:"Deny")
+ let scroll=NSScrollView(frame:NSRect(x:0,y:0,width:560,height:300));scroll.hasVerticalScroller=true
+ let view=NSTextView(frame:scroll.bounds);view.isEditable=false;view.isRichText=false;view.string=text;scroll.documentView=view;alert.accessoryView=scroll
+ NSApplication.shared.activate(ignoringOtherApps:true)
+ guard alert.runModal() == .alertFirstButtonReturn else {exit(1)}
 } else if CommandLine.arguments.last == "read" {
  var read=query;read[kSecReturnData as String]=true;read[kSecMatchLimit as String]=kSecMatchLimitOne;var result:CFTypeRef?
  guard SecItemCopyMatching(read as CFDictionary,&result)==errSecSuccess,let data=result as? Data else {exit(1)}

@@ -633,6 +633,10 @@ async function healRoute(url, req, res, json) {
   const abortable = () => { const ctrl = new AbortController(); req.once('aborted', () => ctrl.abort()); res.once('close', () => { if (!res.writableEnded) ctrl.abort(); }); return ctrl.signal; };
 
   if (sub === 'status') return json(200, heal.status(ws));
+  /* v6.8.4.3 D1/D2 — remote-verified lane. These routes never spawn a process:
+     transfers are built from the contained copy, checkpoints arrive as DATA. */
+  const remoteFault = (e) => json(e?.code === 'TRANSFER_LIMIT' || e?.code === 'CHECKPOINT_LIMIT' ? 413 : /CONFLICT|PENDING|DUPLICATE|MISMATCH|TAMPERED/.test(String(e?.code)) ? 409 : 400, { ok: false, code: e?.code ?? 'REMOTE_LANE_REFUSED', error: String(e?.message ?? e), ...(e?.measurement ? { measurement: e.measurement } : {}) });
+  if (sub === 'remote-status' && req.method === 'GET') { try { return json(200, heal.remoteLaneStatus(ws)); } catch (e) { return remoteFault(e); } }
   if (sub === 'dependency-readiness') return json(200, heal.preflightDependencies(ws));
   if (sub === 'diff') return json(200, heal.diff(ws));
   if (sub === 'download') {
@@ -659,6 +663,19 @@ async function healRoute(url, req, res, json) {
       return json(200, heal.stage(ws, { kind: 'zip', buffer: Buffer.from(src.base64, 'base64'), name: String(src.name || 'upload.zip') }, { replace: !!body.replace }));
     }
     return json(400, { error: 'source.kind must be root or zip' });
+  }
+  if (sub === 'remote-enroll') { try { return json(200, heal.enrollRemoteLane(ws, { environmentId: String(body.environmentId || ''), issue: body.issue ?? null })); } catch (e) { return remoteFault(e); } }
+  if (sub === 'remote-transfer') { try { return json(200, heal.buildSourceTransfer(ws, { gate: String(body.gate || ''), scripts: Array.isArray(body.scripts) ? body.scripts.map(String) : [] })); } catch (e) { return remoteFault(e); } }
+  if (sub === 'remote-checkpoint' || sub === 'remote-recover') {
+    let result;
+    try { result = sub === 'remote-recover' ? heal.recoverRemoteLane(ws) : heal.ingestRemoteCheckpoint(ws, { gate: String(body.gate || ''), base64: body.base64, provenance: body.provenance ?? {} }); }
+    catch (e) { return remoteFault(e); }
+    // Automatic checkpoint publication applies only to a passed, remotely verified gate of an authorized job.
+    if (result?.passed && result.gate && githubPublisher) {
+      try { result.publication = await githubPublisher.afterRemoteCheckpoint(jobId, result.gate); }
+      catch (e) { result.publication = { status: 'BLOCKED', code: e?.code ?? 'offline', message: 'Checkpoint publication blocked. The verified checkpoint is saved; inspect publisher status. No baseline or owner checkout was changed.' }; }
+    }
+    return json(200, result);
   }
   if (sub === 'discard') return json(200, heal.discard(ws));
   if (sub === 'profile') return json(200, heal.approveProfile(ws, { required: body.required, advisory: body.advisory, networkPolicy: body.networkPolicy }));
@@ -926,7 +943,7 @@ function startLauncher() {
   const githubCredentials=createKeychainStore();
   const githubService=createGitHubService({credentialStore:githubCredentials});
   const githubMutations=createGitHubMutations({service:githubService,ownerPresence:review=>githubCredentials.approve(review),journal:fileJournal(join(SELF_ROOT,'.locai','github','issue-actions.json'))});
-  githubPublisher=createPublisher({service:githubService,journal:fileJournal(join(SELF_ROOT,'.locai','github','publisher.json')),scratchRoot:join(SELF_ROOT,'.locai','github','scratch'),resolveJob(jobId){const ws=heal.codeWorkspace(CODE_WS_DIR,jobId);if(!ws||!existsSync(ws.source))return null;const source=JSON.parse(readFileSync(ws.source,'utf8'));const root=source.rootId?rootById(source.rootId):null;return root?{...ws,root:root.path}:null;}});
+  githubPublisher=createPublisher({service:githubService,ownerPresence:review=>githubCredentials.approvePublish(review),localExecutionActive:()=>heal.localExecutionActive(),laneOf(jobId){const ws=heal.codeWorkspace(CODE_WS_DIR,jobId);const lane=ws&&heal.remoteLaneOf(ws.dir);return lane?.lane==='remote-verified'?'remote-verified':null;},journal:fileJournal(join(SELF_ROOT,'.locai','github','publisher.json')),scratchRoot:join(SELF_ROOT,'.locai','github','scratch'),resolveJob(jobId){const ws=heal.codeWorkspace(CODE_WS_DIR,jobId);if(!ws||!existsSync(ws.source))return null;const source=JSON.parse(readFileSync(ws.source,'utf8'));const root=source.rootId?rootById(source.rootId):null;return root?{...ws,root:root.path}:null;}});
   const githubRoutes=createGitHubRoutes({service:githubService,credentialStore:githubCredentials,mutations:githubMutations,publisher:githubPublisher});
   localServices = createLocalServices({ selfRoot: SELF_ROOT, envValue, log: (m) => console.log(dim(m)) });
   const server = createServer(async (req, res) => {

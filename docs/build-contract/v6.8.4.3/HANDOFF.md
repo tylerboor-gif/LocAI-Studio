@@ -1,3 +1,9 @@
+# v6.8.4.3 Gate D continuation — PATCH IMPORTED / INTEGRATION NOT COMPLETE
+
+Owner authorized integration on the existing branch from exact delivery 2e2738b. Claude's 17-file patch is imported byte-for-byte; supplied slim ZIP is a verified reference only. GATE_I_INTEGRATION.md records import and audit. The new remote-verified lane is an unqualified implementation pending Gate II seam corrections and Gate III adversarial tests. The historical blocked local publisher below is preserved as the actual prior disposition; it is not a verdict on completed remote integration. No native/hosted live proof, full qualification, merge/promotion or release. Resume Gate II after the pushed Gate I checkpoint.
+
+## Preserved pre-integration delivery record
+
 # v6.8.4.3 engineering delivery — STOP FOR OWNER REVIEW
 
 **ENGINEERING CANDIDATE / PARTIAL: LIVE PUBLISHER BLOCKED / OWNER SMOKE PENDING / INDEPENDENT FULL QUALIFICATION NOT RUN / NOT BASELINE-PROMOTED / NOT OFFICIAL RELEASE.** Overall recommendation: **BLOCKED for completing the full authorized engineering scope or promotion**, because Gate D's production isolation boundary is unresolved. Completed work remains reviewable on the dedicated branch. No silent scope waiver is assumed.

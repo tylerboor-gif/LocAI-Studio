@@ -62,6 +62,20 @@ export interface CodeJobState {
   dependencies?: { status: string; detail: string };
   targetVersion?: string;
   change?: CodeChangeRecord;
+  /** v6.8.4.3 D1 — 'remote-verified': all building/verification runs provider-hosted; the launcher refuses local execution for this job. One-way. */
+  lane?: 'local' | 'remote-verified';
+  remote?: RemoteLaneSettings;
+}
+/** Owner-approved envelope for a remote-verified job. Source egress consent is explicit and recorded; it is never implied by selecting a provider. */
+export interface RemoteLaneSettings {
+  environmentId: 'openai-shell' | 'anthropic-managed';
+  enrolledAt: number;
+  sourceEgressApprovedAt: number;
+  /** From the launcher's lockfile-derived dependency plan; never widened silently. */
+  allowedDomains: string[];
+  /** Focused package scripts each remote gate runs before its checkpoint. */
+  scripts: string[];
+  issue?: number | null;
 }
 
 export const CODE_CHANGE_PREFIX = 'cc_';
