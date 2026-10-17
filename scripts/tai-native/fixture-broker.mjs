@@ -7,7 +7,8 @@
 //
 //   node fixture-broker.mjs --socket <path> --token-file <path> --app voice|senses [--behave a,b]
 //
-// --behave (tests only): old-protocol · bad-token · no-pong · huge-frame-on-echo · exit-after-hello · slow-hello
+// --behave (tests only): old-protocol · bad-token · no-pong · huge-frame-on-echo · exit-after-hello · slow-hello ·
+//   apple-off (Apple Intelligence turned off) · apple-slow (Apple model streams slowly)
 import { connect } from 'node:net';
 import { readFileSync } from 'node:fs';
 
@@ -104,8 +105,72 @@ const voice = {
   shutdown() { stopSpeaking('shutdown'); if (capturing) { capturing = false; voiceEvent('micStopped', { reason: 'shutdown' }); } },
 };
 
+// ── module: appleModel (Senses.app) — twin of AppleModelModule.swift ─────────────────────────────
+// Deterministic: answers are derived from the prompt; markers in the prompt exercise the edge paths:
+//   OVERFLOW → first attempt overflows, the session compacts and retries · GUARDRAIL → guardrail refusal ·
+//   SCHEMA-INVALID → a decision value outside its choices (the TypeScript side must catch it).
+const appleState = () => behave.has('apple-off') ? { state: 'apple-intelligence-off', detail: 'Apple Intelligence is turned off in System Settings.' } : { state: 'available', detail: "Apple's on-device model is ready." };
+const appleSessions = new Map();
+const FRESH = /\b(weather|news|today|latest|current|price|score|tonight|tomorrow)\b/i;
+const DEEP = /\b(analy[sz]e|compare|plan|design|why|explain|strategy|debug)\b/i;
+function fixtureDecision(prompt, fields) {
+  const p = String(prompt).toLowerCase(), out = {};
+  for (const f of fields) {
+    if (prompt.includes('SCHEMA-INVALID') && f.kind === 'enum') { out[f.name] = 'not-a-choice'; continue; }
+    if (f.kind === 'boolean') out[f.name] = f.name === 'needs_fresh_information' ? FRESH.test(p) : f.name === 'fast_lane_ok' ? (p.length < 160 && !DEEP.test(p) && !FRESH.test(p)) : f.name === 'needs_frontier' ? /\bfrontier|proof|legal|medical\b/.test(p) : false;
+    else if (f.kind === 'enum') {
+      if (f.name === 'reasoning_depth') out[f.name] = DEEP.test(p) ? 'deep' : p.length > 120 ? 'moderate' : 'light';
+      else out[f.name] = f.choices.find(c => c !== 'unknown' && new RegExp(`\\b${c.replace(/[-_]/g, '[\\s_-]?')}`, 'i').test(p)) ?? (f.choices.includes('unknown') ? 'unknown' : f.choices[0]);
+    } else out[f.name] = '';
+  }
+  return out;
+}
+const appleModel = {
+  manifest: () => { const r = appleState(); return { id: 'appleModel', version: '1', operations: ['availability', 'open', 'prewarm', 'respond', 'decide', 'close'], readiness: r.state === 'available' ? 'ready' : r.state, readinessReason: r.detail, permission: 'not-required', osGating: { minimum: '26.0' }, model: { identity: 'apple-on-device', version: `macos-${OS.build}`, contextTokens: null, contextBasis: 'verify-on-mac', tokenCount: 'estimate-chars-div-4' }, fixture: true }; },
+  invoke(call) {
+    const a = call.args, r = appleState();
+    if (call.op === 'availability') return call.finish({ state: r.state, detail: r.detail, osBuild: OS.build, fixture: true });
+    if (call.op !== 'close' && r.state !== 'available') return call.fail('unavailable', `${r.state}: ${r.detail}`, 'unavailable');
+    if (call.op === 'open') {
+      if (typeof a.sessionId !== 'string' || typeof a.instructions !== 'string' || a.instructions.length > 8000) return call.fail('invalid', 'open needs sessionId and instructions (≤ 8,000 characters).', 'invalid');
+      if (!appleSessions.has(a.sessionId) && appleSessions.size >= 4) return call.fail('busy', 'Too many open Apple model sessions.', 'refused');
+      appleSessions.set(a.sessionId, { instructions: a.instructions, turns: 0, overflowEvents: 0, prewarmed: false });
+      return call.finish({ opened: true, sessionId: a.sessionId });
+    }
+    if (call.op === 'prewarm') { const s = appleSessions.get(a.sessionId); if (s) s.prewarmed = true; return call.finish({ prewarmed: true }); }
+    if (call.op === 'close') { appleSessions.delete(a.sessionId); return call.finish({ closed: true }); }
+    if (call.op === 'respond') {
+      const s = appleSessions.get(a.sessionId), prompt = String(a.prompt ?? '');
+      if (!s || !prompt || prompt.length > 24000) return call.fail('invalid', 'respond needs an open sessionId and a prompt (≤ 24,000 characters).', 'invalid');
+      if (prompt.includes('GUARDRAIL')) return call.fail('guardrail-refusal', "Apple's guardrails declined this request.", 'guardrail-refusal');
+      const compacted = prompt.includes('OVERFLOW'); if (compacted) s.overflowEvents++;
+      const words = `Apple fixture reply: ${prompt.replace(/OVERFLOW/g, '').trim().slice(0, 80)}`.split(/\s+/);
+      const started = now(); let i = 0, first = null, sent = '', t = null;
+      const step = behave.has('apple-slow') ? 60 : 3;
+      const tick = () => {
+        if (call.done) return;
+        if (i < words.length) { const delta = (i ? ' ' : '') + words[i++]; sent += delta; if (first == null) first = now(); if (a.stream !== false) call.chunk({ delta, chars: sent.length }); t = setTimeout(tick, step); return; }
+        s.turns++;
+        call.finish({ text: sent, chars: sent.length, estTokens: Math.ceil(sent.length / 4), estimate: 'characters / 4 (no public token count on Tahoe)', ttftMs: first == null ? null : first - started, totalMs: now() - started, prewarmed: s.prewarmed, turn: s.turns, compacted, overflowEvents: s.overflowEvents, fixture: true });
+      };
+      t = setTimeout(tick, step); call.onCancel = () => clearTimeout(t); return;
+    }
+    if (call.op === 'decide') {
+      const schema = a.schema, prompt = String(a.prompt ?? '');
+      if (!prompt || !schema || typeof schema.name !== 'string' || !Array.isArray(schema.fields) || !schema.fields.length || schema.fields.length > 16) return call.fail('invalid', 'decide needs a prompt and a schema {name, fields[1–16]}.', 'invalid');
+      if (schema.fields.some(f => !f || typeof f.name !== 'string' || !['enum', 'boolean', 'string'].includes(f.kind) || (f.kind === 'enum' && !(Array.isArray(f.choices) && f.choices.length)))) return call.fail('invalid', 'Every schema field needs a name and kind; enums need choices.', 'invalid');
+      if (prompt.includes('GUARDRAIL')) return call.fail('guardrail-refusal', "Apple's guardrails declined this decision.", 'guardrail-refusal');
+      const started = now();
+      const t = setTimeout(() => call.finish({ values: fixtureDecision(prompt, schema.fields), ms: now() - started, schemaValid: true, fixture: true }), behave.has('apple-slow') ? 120 : 4);
+      call.onCancel = () => clearTimeout(t); return;
+    }
+    call.fail('unknown-op', `appleModel has no operation ${call.op}.`, 'invalid');
+  },
+  shutdown() { appleSessions.clear(); },
+};
+
 /** Module registry per app. Later milestones add fixture twins beside each Swift module. */
-export const FIXTURE_MODULES = { voice: [voice, system], senses: [system] };
+export const FIXTURE_MODULES = { voice: [voice, system], senses: [system, appleModel] };
 const modules = FIXTURE_MODULES[app] ?? [system];
 
 let welcomed = false, pending = '';

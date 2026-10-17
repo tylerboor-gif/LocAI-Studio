@@ -13,7 +13,7 @@ import { BRAIN_MANIFESTS, brainForMode } from '../../src/utils/tai/brains/manife
 import { brainManifestProblems, capabilityFacts, CONTRACT_VERSIONS, type CapabilityState } from '../../src/utils/tai/contracts';
 import { instructionEntries, setInstruction, resetInstruction, INSTRUCTION_INVENTORY } from '../../src/utils/instructions/registry';
 import { writeOverride, resetInstructionOverridesForTests } from '../../src/utils/instructions/store';
-import { GOVERNOR_QUESTION_INSTRUCTIONS } from '../../src/utils/governor/protocol';
+import { GOVERNOR_QUESTION_INSTRUCTIONS } from '../../src/utils/governor/instructions';
 import { getLabState, loadLab } from '../../src/utils/governor/store';
 import { InstructionRegistry } from '../../src/components/InstructionRegistry';
 import { provesAsync, proves, finishEvidenceSuite } from '../support/evidence';
@@ -60,7 +60,7 @@ proves({ claim: ['v685.persona_single'], id: 'v685.m2.identity_only_in_persona',
 proves({ claim: ['v685.instruction_registry'], id: 'v685.m2.every_instruction_site_registered', evidence: 'source-static', sourceRef: 'instructions/registry.ts entries ↔ every src/scripts file that carries model-facing text; Governor questions; persona parts' }, () => {
   resetInstructionOverridesForTests();
   const entries = instructionEntries(), sources = new Set(entries.map(e => e.source));
-  const exempt = new Set(['src/utils/tai/persona.ts', 'src/utils/instructions/registry.ts', 'src/utils/governor/protocol.ts', 'src/utils/governor/qwen.ts']);
+  const exempt = new Set(['src/utils/tai/persona.ts', 'src/utils/instructions/registry.ts', 'src/utils/governor/instructions.ts']);
   const sites = [...files('src'), ...files('scripts')].map(f => f.replace(/\\/g, '/')).filter(f => SCAN.test(readFileSync(f, 'utf8')) && !exempt.has(f));
   const missing = sites.filter(f => !sources.has(f));
   assert.deepEqual(missing, [], 'every file that sends model-facing text has a registry entry');

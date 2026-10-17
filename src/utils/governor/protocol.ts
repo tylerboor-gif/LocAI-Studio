@@ -1,3 +1,5 @@
+import { GOVERNOR_QUESTION_INSTRUCTIONS } from './instructions';
+export { GOVERNOR_QUESTION_INSTRUCTIONS };
 /** Governor v1 is an audition contract, never execution permission or provider wire. */
 import { TASK_TYPES, type TaskType } from "../taskTypes";
 export { TASK_TYPES, type TaskType } from "../taskTypes";
@@ -353,18 +355,6 @@ export interface AuditionRun {
   status: "running" | "completed" | "partial" | "interrupted";
   results: AuditionResult[];
 }
-/** v6.8.5 M2 — default Governor question instructions, defined once and shown in the instruction registry. Owner edits
- *  live in Decision Lab preferences (store.setGovernorQuestionInstruction) and bump the question revision. */
-export const GOVERNOR_QUESTION_INSTRUCTIONS = Object.freeze({
-  route: "Choose the best eligible LocAI destination. Do not execute or recommend blocked options.",
-  task_type: "Classify this request using the shared work vocabulary.",
-  model: "Choose one eligible worker model. Evidence ranks choices; it cannot grant capabilities.",
-  reasoning: "How much reasoning depth is warranted?",
-  collaboration: "Would independent model perspectives materially improve the result?",
-  local_sufficient: "Would an eligible local model suffice?",
-  frontier_escalation: "Is frontier escalation warranted for quality or safety?",
-  owner_review: "What level of owner review is warranted?",
-});
 export function questionsFor(s: EvidenceSnapshot): QuestionSet {
   return {
     id: "routing-v1",

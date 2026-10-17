@@ -12,8 +12,7 @@ import { TAI_PERSONA, PERSONA_PARTS, PERSONA_EDITABLE, PERSONA_PART_LIMIT, rende
 import { DEFAULT_TAI_BEHAVIOR, TAI_BEHAVIOR_LIMIT } from '../tai/behaviorContract';
 import { loadTaiBehavior, saveTaiBehavior } from '../tai/behaviorPrefs';
 import { BRAIN_MANIFESTS } from '../tai/brains/manifests';
-import { GOVERNOR_QUESTION_INSTRUCTIONS } from '../governor/protocol';
-import { QWEN_GOVERNOR_INSTRUCTIONS } from '../governor/qwen';
+import { GOVERNOR_QUESTION_INSTRUCTIONS, QWEN_GOVERNOR_INSTRUCTIONS } from '../governor/instructions';
 import { getLabState, setGovernorQuestionInstruction } from '../governor/store';
 import { getOverride, writeOverride } from './store';
 
@@ -88,6 +87,8 @@ export const INSTRUCTION_INVENTORY: ReadonlyArray<{ source: string; what: string
   { source: 'src/utils/systemPrompts.ts', what: 'Chat, Roundtable and Projects base prompts (editable above).' },
   { source: 'src/utils/workHandoff.ts', what: 'Work handoff: instructions for diagnosing GitHub tickets against prepared repository evidence.' },
   { source: 'src/utils/tai/qwenResponder.ts', what: 'Qwen transport: sends the rendered TAI persona as the system message (persona entries above).' },
+  { source: 'src/utils/governor/protocol.ts', what: 'Governor question set: sends each question\'s instruction (defaults and edits: Governor entries above) to every candidate.' },
+  { source: 'src/utils/governor/qwen.ts', what: 'Qwen Governor adapter: sends the locked decision contract (Governor entry above) as Qwen\'s system message.' },
   { source: 'src/utils/governor/luna.ts', what: 'Luna (OpenAI Decisions): sends the Governor question instructions (Governor entries above).' },
   { source: 'src/utils/governor/laya.ts', what: 'Laya (retired): short question keys kept for historical auditions.' },
   { source: 'scripts/gemini-live-wire.mjs', what: 'Gemini Live setup: the rendered TAI persona plus the launcher boundary line (entries above).' },
@@ -109,11 +110,11 @@ export function instructionEntries(): InstructionEntry[] {
     { id: 'tai.gemini.launcher-tail', title: 'TAI · Gemini Live launcher line', area: 'tai', template: 'Tools and unauthorized actions remain disabled.', effective: 'Tools and unauthorized actions remain disabled.', editable: false, lockedReason: LOCK.geminiTail,
       version: 0, lastEdit: null, source: 'scripts/gemini-live-wire.mjs', consumers: 'Gemini Live sessions' },
     { id: 'governor.qwen.contract', title: 'Governor · Qwen decision contract', area: 'governor', template: QWEN_GOVERNOR_INSTRUCTIONS, effective: QWEN_GOVERNOR_INSTRUCTIONS, editable: false, lockedReason: LOCK.governorContract,
-      version: 0, lastEdit: null, source: 'src/utils/governor/qwen.ts', consumers: 'Qwen as Governor candidate (Decision Lab)' },
+      version: 0, lastEdit: null, source: 'src/utils/governor/instructions.ts', consumers: 'Qwen as Governor candidate (Decision Lab)' },
     ...Object.entries(GOVERNOR_QUESTION_INSTRUCTIONS).map(([qid, text]): InstructionEntry => {
       const edited = prefs?.questionInstructions?.[qid];
       return { id: `governor.question.${qid}`, title: `Governor question · ${qid}`, area: 'governor', template: text, effective: edited?.trim() ? edited : text, editable: true, maxChars: 600,
-        version: edited ? (prefs?.questionRevision ?? 1) : 0, lastEdit: null, source: 'src/utils/governor/protocol.ts', consumers: 'Every Governor candidate (Luna, Qwen; Apple from M8). Edits start a new question revision; also editable in Decision Lab.' };
+        version: edited ? (prefs?.questionRevision ?? 1) : 0, lastEdit: null, source: 'src/utils/governor/instructions.ts', consumers: 'Every Governor candidate (Luna, Qwen; Apple from M8). Edits start a new question revision; also editable in Decision Lab.' };
     }),
     { id: 'router.keyword-fallback', title: 'Router · keyword rules (fallback tier)', area: 'router', template: 'Deterministic keyword rules (weather, model advice) in qwenConductor.ts. Code, not text sent to a model; shown so the routing tier is visible.', effective: 'Deterministic keyword rules (weather, model advice) in qwenConductor.ts.', editable: false,
       lockedReason: 'Deterministic code, not an instruction a model reads. From M5 it runs only when Apple Intelligence is unavailable, and is labelled as the fallback tier.', version: 0, lastEdit: null, source: 'src/utils/tai/qwenConductor.ts', consumers: 'TAI routing (Qwen modes)' },

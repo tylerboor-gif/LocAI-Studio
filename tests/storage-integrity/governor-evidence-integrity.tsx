@@ -277,7 +277,11 @@ proves({ claim: ['governor.production_authority.none', 'plan.35.9'], id: "v681.g
       // Decision Lab report renderer: exact data/interpretation imports only, never adapters.
       if (f === "src/components/AuditionFairness.tsx" && ["../utils/governor/protocol", "../utils/governor/fairness"].includes(spec)) continue;
       if (["src/pages/AboutLocai.tsx","src/components/GovernorPreferences.tsx"].includes(f) && !decisionAuthority(spec)) continue; // preference editing only
-      if (f === "src/components/GovernorLocalPanel.tsx" && !decisionAuthority(spec)) continue; // v6.8.3 Decision Lab-only: worker lifecycle + read-only comparison
+      if (f === "src/components/GovernorLocalPanel.tsx" && !decisionAuthority(spec)) continue;
+      // v6.8.5 M2 (owner decision D18): the instruction registry SHOWS Governor instructions (data-only module) and edits question
+      // wording through the same preference store GovernorPreferences uses. Never adapters or decision authority.
+      if (f === "src/utils/instructions/registry.ts" && ["../governor/instructions", "../governor/store"].includes(spec)) continue;
+      if (f === "src/components/InstructionRegistry.tsx" && spec === "../utils/governor/store") continue; // v6.8.3 Decision Lab-only: worker lifecycle + read-only comparison
       // v6.8.4 explicitly authorizes advisory Qwen auditions in TAI Test Lab, never production dispatch.
       const taiAdvisoryImports: Record<string, string[]> = {
         "src/utils/tai/qwenConductor.ts": ["../governor/store", "../governor/audition", "../governor/protocol", "../governor/evidence"],

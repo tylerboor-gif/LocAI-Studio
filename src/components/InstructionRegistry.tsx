@@ -36,9 +36,9 @@ export function InstructionRegistry() {
             <p className="wlog-note">{note}</p>
             {area === 'tai' && <details data-persona-previews><summary>Preview what each brain receives</summary>{personaPreviews().map(p => <div key={p.brain}><strong>{p.brain}</strong> <span className="mem-prov">{p.rendering} · {p.chars} characters · {p.hash}</span><pre className="mem-pre"><code>{p.text}</code></pre></div>)}</details>}
             {list.map(e => (
-              <div key={e.id} className="mem-row" data-instruction-id={e.id}>
-                <div className="mem-head" style={{ cursor: 'default' }}>
-                  <span className="mem-name">{e.title}</span>
+              <div key={e.id} className="instr-row" data-instruction-id={e.id}>
+                <div className="instr-head">
+                  <span className="instr-name">{e.title}</span>
                   <span className="mem-prov">{e.consumers} · {e.source}</span>
                   {e.editable ? (e.effective !== e.template && <span className="wlog-count">edited</span>) : <span className="wlog-count" title={e.lockedReason}>locked</span>}
                 </div>
