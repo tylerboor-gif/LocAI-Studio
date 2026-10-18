@@ -282,7 +282,8 @@ export function createAppleSpeechAdapter(opts: { bridge?: SpeechBridge; responde
     async startCapture() {
       if (ctx?.signal.aborted) return;
       const ambient = ambientCapture();   // v6.8.5 M9: armed by the owner → LocAI Voice passes on only addressed words
-      await command({ cmd: 'start', locale: opts.locale ?? 'en-US', maxSeconds: ambient?.maxSeconds ?? opts.maxCaptureSeconds ?? 300, ...(ambient ? { ambient: { wakePhrases: ambient.wakePhrases } } : {}) });
+      // mode: a label the launcher keeps beside LocAI Voice's barge-in counts (Gate C); never forwarded to LocAI Voice.
+      await command({ cmd: 'start', locale: opts.locale ?? 'en-US', maxSeconds: ambient?.maxSeconds ?? opts.maxCaptureSeconds ?? 300, ...(ambient ? { ambient: { wakePhrases: ambient.wakePhrases } } : {}), ...(opts.mode ? { mode: opts.mode } : {}) });
     },
     async stopCapture() { await command({ cmd: 'stop' }); },
     async sendText(turnId, text) { await speakReply(text, turnId); },

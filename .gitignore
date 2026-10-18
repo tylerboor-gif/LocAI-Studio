@@ -4,6 +4,8 @@
 
 # ── Preserved: Hub self-build, contained execution and local state (DO NOT REMOVE) ────────────────────────────────
 .locai/
+# v6.8.5 Gate C: Spotlight smoke file (visible so Spotlight indexes it; no owner content)
+/locai-spotlight-smoke/
 .hub-backups/
 .hub-roots.json
 .scratch/

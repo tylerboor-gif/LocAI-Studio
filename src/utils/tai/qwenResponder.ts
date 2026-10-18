@@ -86,8 +86,10 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       const signal = context.signal ?? new AbortController().signal;
       if (signal.aborted) throw abortError();
       const requestId = `qwen-${globalThis.crypto.randomUUID()}`;
-      const messages: Message[] = [{ role: 'system', content: opts.systemPrompt ?? personaFor(opts.brain ?? BRAIN_MANIFESTS.qwen, context.behaviorText, context.capabilities).text },
-        ...(context.memory?.full.text ? [{ role: 'system' as const, content: context.memory.full.text }] : []),
+      // The local worker accepts exactly one system message, and only first (locai-qwen-worker.py): recalled memory
+      // joins it rather than following it (v6.8.5 Gate C: a second system message refused every recalled turn).
+      const system = opts.systemPrompt ?? personaFor(opts.brain ?? BRAIN_MANIFESTS.qwen, context.behaviorText, context.capabilities).text;
+      const messages: Message[] = [{ role: 'system', content: context.memory?.full.text ? `${system}\n\n${context.memory.full.text}` : system },
         ...historyMessages(context.history ?? [], context.currentTurnId), { role: 'user', content: userText }];
       let clientDroppedMessages = 0;
       while (messages.length > 64 || new TextEncoder().encode(JSON.stringify(messages)).length > 230 * 1024) {

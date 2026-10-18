@@ -186,7 +186,7 @@ Allow about 60 minutes. Before you start: Apple Intelligence must be on (**Syste
 
    In Test Lab choose **Qwen + Apple voice (control)** and repeat step 4 once (same question, same speakers or headphones). Write down whether it stopped. Then stop LocAI (Control-C) and start it the normal way again. (The build session expects the old helper to still fail, because it keeps the old listening code unchanged. Your result is what counts.)
 6. **Try TAI's senses.** Open **Decision Lab**, choose **Native capabilities**. On each card click **Run smoke** (Vision text, NaturalLanguage, Spotlight). For **Calendar read**: click **Ask macOS for calendar access** the first time (macOS asks you; allow it for **LocAI Senses**), then **Turn on for today**, then **Run smoke**. Your next events are shown on screen only. For **Calendar create**, **Run smoke** shows a "LocAI smoke test" preview. Nothing is written unless you confirm, and confirming is optional. Then click **Run micro-bench** on each card that has one. Write down anything that says **Failed** or looks wrong.
-7. **Check that memory survives clearing Chrome's data.** In Test Lab, open the right-hand **TAI native** panel → **TAI memory**. In **Add a memory** type `The studio cat is called Pixel` and click **Add**. Now clear LocAI's site data in Chrome: click the small icon at the left of the address bar → **Site settings** → **Delete data** (Chrome's wording can vary slightly). Reload the page, open **TAI memory** again: pass if "The studio cat is called Pixel" is still there. Then ask TAI in a session "What is the studio cat called?" (it should say Pixel), and finally click **Delete** on that memory.
+7. **(Withdrawn Oct 18 on your instruction: never clear Chrome's data. The step below is kept only as the record of what loop C asked.)** **Check that memory survives clearing Chrome's data.** In Test Lab, open the right-hand **TAI native** panel → **TAI memory**. In **Add a memory** type `The studio cat is called Pixel` and click **Add**. Now clear LocAI's site data in Chrome: click the small icon at the left of the address bar → **Site settings** → **Delete data** (Chrome's wording can vary slightly). Reload the page, open **TAI memory** again: pass if "The studio cat is called Pixel" is still there. Then ask TAI in a session "What is the studio cat called?" (it should say Pixel), and finally click **Delete** on that memory.
 8. **Run an Apple audition in Decision Lab.** In **Decision Lab**, choose **Apple Intelligence (on-device)** as the candidate, tick a few **Seed cases**, click **Preview selected cases**, then **Approve evidence and run** (free, on this Mac). Pass: the run completes and shows Apple's answers. Apple is not promoted; leave the promotion card as it is.
 9. **Arm ambient listening.** In **Test Lab**, choose **Qwen + Apple Intelligence** (do not start a session). In the right-hand rail find **Ambient · always on** and click **Arm ambient listening**. Pass: TAI shows its calm teal halo and the label **Ambient · listening for "Hey TAI"**. Then:
    - Say "Hey TAI, what time is it?" TAI should answer.
@@ -209,7 +209,7 @@ If the build fails in step 3, only steps 1, 3 and 13 repeat after the next fix.
 - The native check says **PASS**.
 - Talking over TAI stops it in all three local options, and the note says **interrupted when you spoke**. Loop B's barge-in failure is closed only by this.
 - Each sense's smoke works, the camera stays unavailable to TAI except for your one smoke click, and nothing is written to your calendar unless you confirmed.
-- "The studio cat is called Pixel" survives clearing Chrome's data.
+- (Withdrawn: memory surviving a Chrome data clear is not tested on your Mac.) "The studio cat is called Pixel" survives clearing Chrome's data.
 - An Apple audition completed in Decision Lab.
 - Ambient listening arms, shows its halo, answers "Hey TAI", ignores other talk and music, and turns off when you leave Test Lab.
 - Logic Pro records without dropouts while ambient listening is armed.
@@ -218,6 +218,32 @@ If the build fails in step 3, only steps 1, 3 and 13 repeat after the next fix.
 ### If something in loop C fails
 
 Stop and upload what you have. In particular, if talking over TAI still does not stop it (step 4), the build session needs the step 5 comparison and the exported report: LocAI Voice now counts, without any words or audio, how many interruptions it heard, how many were too quiet, and how many it rejected as TAI's own voice. If ambient listening misbehaves or Logic Pro shows dropouts, click **Disarm** (or leave Test Lab). Nothing else in LocAI depends on ambient listening.
+
+### Loop C result — PARTIAL / NOT ACCEPTED (October 18, 2026)
+
+Acceptance: **4 PASS / 6 FAIL / 3 NEEDS OWNER.** Passed: reading text in the bundled image, the camera smoke, sentence meaning and language, and reading your calendar. Failed: screen capture (0 lines), the calendar preview time, memory, ambient listening and Spotlight. The Logic Pro "No" is recorded as **not tested** (you skipped it on purpose), not as dropouts. Not tested: Always on and the Apple audition (you deferred it because Decision Lab showed Qwen's details while Apple was selected). The automatic barge-in check found LocAI Voice stopped. Your live results count instead: talking over TAI worked with headphones in Qwen + Apple Intelligence, and did not work in Apple Intelligence on its own or in the control. The old helper failed too, and in hybrid it repeated turns and cancelled replies. Ambient listening armed, but "Hey TAI" was never recognized.
+
+What the build session found and changed, in plain words:
+
+- **Memory:** a real bug, now fixed. TAI sent remembered facts to Qwen in a way Qwen's worker refuses, so any Qwen reply that used a memory failed. Your stored memories were never affected.
+- **Calendar preview:** it really did add one hour too many. Fixed.
+- **Spotlight:** the smoke file was in a hidden folder, and Spotlight never looks inside hidden folders. It is now in a visible folder called `locai-spotlight-smoke` in the LocAI folder, and the smoke waits a few seconds for Spotlight to catch up.
+- **Screen capture:** Apple's text reader ignores text smaller than 1/32 of the picture's height, which is most text on a whole screen. That is now set much smaller. If a capture comes back nearly blank, LocAI says so and suggests restarting LocAI Senses.
+- **Apple in Decision Lab:** Apple now shows its own readiness card instead of Qwen's.
+- **"Hey TAI":** the build session cannot hear your voice, so LocAI Voice now records *why* each phrase did not wake TAI, as a category only (for example "began with your name 'Ty'"), never the words. Your name is still not a wake phrase. If the check says the recognizer writes TAI as "Ty", you can choose to add "Hey Ty" yourself.
+- **Talking over TAI:** the code is the same in every option, so the difference comes from how each option answers or from the room. LocAI now counts, for each option separately, whether an interruption was too quiet, too short or taken for TAI's own voice. The counts stay readable after the session ends.
+
+### Loop C re-check — only what needs your Mac (about 20 minutes)
+
+Never clear Chrome's data. No calendar event is created unless you confirm one yourself.
+
+1. **Get the code and rebuild.** GitHub Desktop: **Fetch origin**, **Pull origin** on `claude/gallant-volta-kh743c`. Restart LocAI (Control-C, then start it as usual). In Terminal paste `npm run tai:native-check`. Both apps rebuild. Pass: **PASS**.
+2. **Talk over TAI in the two options that failed.** In Test Lab, with **headphones** (the same as when hybrid passed), do this once in **Apple Intelligence · on-device** and once in **Qwen + Apple voice (control)**: ask "Give me ten tips for recording vocals at home" and start talking normally while TAI speaks. Note whether TAI stopped each time. If you can, repeat both once with speakers.
+3. **Say "Hey TAI" three times.** Choose **Qwen + Apple Intelligence**, click **Arm ambient listening**, then say "Hey TAI, what time is it?" three times, pausing between them. Click **Disarm**.
+4. **Run the loop's checks.** In **TAI native → Acceptance** (Mac loop C is selected) click **Run this loop's checks**. Click **Capture my main display** once, with a window full of text open. Answer the questions. The barge-in and ambient checks now show what LocAI Voice counted, even after the sessions ended.
+5. **Export and upload.** Click **Export report** and upload `locai-native-acceptance-<date>.json` with a line on step 2 (stopped or not, in each option, headphones or speakers).
+
+Optional, only if you want to, and still **not tested** until you do: the Apple audition in Decision Lab (Apple now shows its own card), Always on, and a Logic Pro recording while ambient listening is armed.
 
 ## Final acceptance (after M10)
 

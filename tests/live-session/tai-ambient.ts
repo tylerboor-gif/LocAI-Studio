@@ -16,7 +16,7 @@ import { createLocalServices } from '../../scripts/locai-local-services.mjs';
 import { createConsentLedger, capabilityFor, endOfToday } from '../../scripts/tai-native/consent.mjs';
 import { createBackgroundLayer } from '../../scripts/tai-native/background.mjs';
 import { assembleAmbientSim, runAmbientSim } from '../../scripts/tai-native/ambient-sim.mjs';
-import { setNativeTransportForTests, nativeConsentArm, nativeConsentDisarm, nativeInvoke } from '../../src/utils/tai/nativeClient';
+import { setNativeTransportForTests, nativeConsentArm, nativeConsentDisarm, nativeInvoke, speechRetainedStats } from '../../src/utils/tai/nativeClient';
 import { createAppleSpeechAdapter, launcherSpeechBridge, type SpeechBridge } from '../../src/utils/tai/appleSpeechAdapter';
 import { TaiSessionController } from '../../src/utils/tai/sessionController';
 import { armAmbient, disarmAmbient, getAmbient, ambientCapture, resetAmbientForTests, DEFAULT_WAKE_PHRASES } from '../../src/utils/tai/ambient/ambient';
@@ -195,6 +195,32 @@ try {
     assert.ok(checksForLoop('C').some(x => x.id === 'ambient-logic-dropouts') && checksForLoop('C').some(x => x.id === 'always-on'));
     const logic = await runCheck(checksForLoop('C').find(x => x.id === 'ambient-logic-dropouts')!);
     assert.equal(logic.status, 'needs-owner'); assert.match(logic.ownerQuestion!, /Logic Pro/);
+  });
+
+  await provesAsync({ claim: ['v685.ambient_listening'], id: 'v685.gate_c.ambient_rejection_reasons_survive_disarm', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'fixture AmbientEngine twin: reject.<category> + utteranceWords.<bucket> → launcher retain() on LocAI Voice stop → /tai/speech/retained-stats → acceptance ambient-listening detail' }, async () => {
+    resetAmbientForTests();
+    await armAmbient({ minutes: 30 });
+    const events: Array<Record<string, unknown>> = [];
+    const c = new TaiSessionController({ adapters: { 'qwen-local': () => createAppleSpeechAdapter({ mode: 'qwen-local', allowFixtureSpeech: true, bridge: spyBridge(L.localFetch, [], events), responder: echoBrain, speechTimeoutMs: 8000 }) } });
+    await c.start('qwen-local');
+    await until(() => events.some(e => e.type === 'ambientArmed'), 'armed');
+    const bridge = launcherSpeechBridge(L.localFetch);
+    const before = (await speechRetainedStats()).ambient;
+    // Same utterances and categories as the Swift scenarios C1–C6 (tests/support/voice-ambient/scenarios.swift).
+    const table: Array<[string, string]> = [['Hey Ty, what time is it?', 'greeting-then-ty'], ['Ty what time is it', 'ty-first'], ['Tai what time is it', 'tai-not-standalone'],
+      ['Okay so then hey Tai what time is it', 'tai-or-ty-later'], ['T A I, what time is it?', 'spelled-letters'], ['I need to finish this mix.', 'no-wake-word']];
+    for (const [text] of table) await bridge.post('/tai/speech/command', { cmd: 'simulate', text });
+    await c.stop(); await disarmAmbient('owner');
+    // The session's end stopped LocAI Voice (its own counts ended with it); the launcher kept them.
+    const after = await speechRetainedStats();
+    assert.equal(after.voiceRunning, false, 'read after LocAI Voice stopped');
+    for (const [, reason] of table) assert.equal((after.ambient[`reject.${reason}`] ?? 0) - (before[`reject.${reason}`] ?? 0), 1, `${reason}: ${JSON.stringify(after.ambient)}`);
+    assert.ok(!JSON.stringify(after).match(/what time|finish this mix/i), 'categories only, never the words');
+    const rec = await runCheck(checksForLoop('C').find(x => x.id === 'ambient-listening')!);
+    assert.equal(rec.status, 'needs-owner');
+    assert.match(rec.detail, /began "Hey Ty" \(your name\)/); assert.match(rec.detail, /may be writing TAI as Ty/); assert.match(rec.detail, /unless you add "Hey Ty"/);
+    assert.ok(Number(rec.metrics?.['rejected.greeting-then-ty']) >= 1);
+    assert.ok(!/what time is it|finish this mix/.test(JSON.stringify(rec)));
   });
 
   await provesAsync({ claim: ['v685.ambient_listening'], id: 'v685.m9.unaddressed_words_reach_no_store', evidence: ['production-behavior'], sourceRef: 'telemetry, memory and background stores (LOCAI_TAI_*_DIR) and the consent ledger after the ambient scenarios' }, async () => {

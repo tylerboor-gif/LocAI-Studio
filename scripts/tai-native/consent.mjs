@@ -63,8 +63,9 @@ export function capabilityFor(module, op, args = {}, { smokeDir = null } = {}) {
   }
 }
 
-/** LocAI's own Spotlight smoke folder. */
-export const smokeDirFor = (selfRoot) => join(selfRoot, '.locai', 'native', 'smoke');
+/** LocAI's own Spotlight smoke folder. v6.8.5 Gate C: a visible folder, because Spotlight does not index folders whose
+ *  names begin with a dot (the plan's `.locai/native/smoke/` could never be found). Git-ignored; holds no owner content. */
+export const smokeDirFor = (selfRoot) => join(selfRoot, 'locai-spotlight-smoke');
 
 export function createConsentLedger({ selfRoot, now = () => Date.now(), write = true } = {}) {
   const dir = join(selfRoot, '.locai', 'tai', 'consent');

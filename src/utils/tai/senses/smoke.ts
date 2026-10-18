@@ -46,20 +46,28 @@ export async function smokeCalendarRead(): Promise<SmokeOutcome> {
 }
 
 /** Builds the preview only. Writing needs the owner's tick and confirm on the preview card. */
+/** The next full local hour strictly after `now` (Gate C: the smoke added a second hour on top of the next full hour,
+ *  and counted hours in UTC, which is wrong in half-hour time zones). */
+export function nextFullHour(now: number): Date { const d = new Date(now); d.setMinutes(0, 0, 0); d.setHours(d.getHours() + 1); return d; }
 export function smokeCalendarPreview(now = Date.now()): SmokeOutcome {
-  const start = new Date(Math.ceil(now / 3600000) * 3600000 + 3600000), end = new Date(start.getTime() + 30 * 60000);
+  const start = nextFullHour(now), end = new Date(start.getTime() + 30 * 60000);
   const preview = previewEvent({ title: 'LocAI smoke test', start, end, notes: 'Created by the LocAI calendar smoke. Safe to delete.' });
   const ok = preview.title === 'LocAI smoke test' && Date.parse(preview.end) - Date.parse(preview.start) === 30 * 60000;
   return { status: ok ? 'needs-owner' : 'fail', detail: `Preview: ${preview.summary}. Nothing is written unless you tick "create a real test event" and confirm.`, metrics: { previewOk: ok, written: false }, view: { preview } };
 }
 
+export const SPOTLIGHT_SMOKE_ATTEMPTS = 6, SPOTLIGHT_SMOKE_WAIT_MS = 1500;
 export async function smokeSpotlight(): Promise<SmokeOutcome> {
   const file = await nativeSmokeFile();
-  const r = await spotlightSearch(file.name, { scopes: [file.dir], limit: 5 });
+  // Gate C: Spotlight indexes a new file within a few seconds; one search straight after writing it can miss it.
+  const started = performance.now();
+  let r = await spotlightSearch(file.name, { scopes: [file.dir], limit: 5 }), attempts = 1;
+  while (!r.results.some(x => x.name === file.name) && attempts < SPOTLIGHT_SMOKE_ATTEMPTS) { await new Promise(res => setTimeout(res, SPOTLIGHT_SMOKE_WAIT_MS)); r = await spotlightSearch(file.name, { scopes: [file.dir], limit: 5 }); attempts++; }
   const hit = r.results.find(x => x.name === file.name);
   const meta = !!hit && typeof hit.size === 'number' && !!hit.modified;
-  return { status: hit && meta ? 'pass' : 'fail', detail: hit ? `Found the smoke file with ${meta ? 'its size and date' : 'missing details'} in ${r.ms} ms.` : `The smoke file was not found in ${r.ms} ms${r.complete ? '' : ' (search did not finish)'}. Spotlight may still be indexing; try again in a minute.`,
-    metrics: { found: !!hit, metadata: meta, ms: r.ms, complete: r.complete } };
+  const waitedMs = Math.round(performance.now() - started);
+  return { status: hit && meta ? 'pass' : 'fail', detail: hit ? `Found the smoke file with ${meta ? 'its size and date' : 'missing details'} (${attempts} search${attempts === 1 ? '' : 'es'}, ${waitedMs} ms).` : `The smoke file was not found after ${attempts} searches over ${waitedMs} ms${r.complete ? '' : ' (the last search did not finish)'}.${r.hiddenScopes ? ' The folder is inside a hidden folder, which Spotlight does not index.' : ' Spotlight may be off for this disk or folder (System Settings → Spotlight → Search Privacy).'}`,
+    metrics: { found: !!hit, metadata: meta, ms: r.ms, attempts, waitedMs, complete: r.complete, hiddenScopes: r.hiddenScopes ?? null } };
 }
 
 /** One capture of the display or window the owner picked; asked each time, nothing kept. */
@@ -68,6 +76,11 @@ export async function smokeScreen(target?: string): Promise<SmokeOutcome> {
   const chosen = target ?? targets.find(t => t.kind === 'display')?.id;
   if (!chosen) return { status: 'fail', detail: 'No display or window is available to capture.', metrics: { targets: targets.length, permission } };
   const r = await captureScreenText(chosen);
-  return { status: 'needs-owner', detail: `Captured one ${chosen.startsWith('window') ? 'window' : 'display'} and read ${r.lines.length} line(s) in ${r.captureMs + r.recognizeMs} ms; nothing was kept.`,
-    metrics: { lines: r.lines.length, captureMs: r.captureMs, recognizeMs: r.recognizeMs, kept: r.kept, permission }, view: { text: r.text.slice(0, 2000) } };
+  // Gate C: loop C read 0 lines. A near-uniform capture means macOS showed LocAI Senses no other app's windows
+  // (usually until LocAI Senses restarts after Screen Recording is granted); otherwise it is a recognition problem.
+  const blank = typeof r.luminanceSpread === 'number' && r.luminanceSpread < 4;
+  const hint = !r.lines.length ? (blank ? ' The capture was almost uniform: macOS may not yet let LocAI Senses see other apps. Restart LocAI Senses (TAI native → Restart) and capture again.' : ' The capture had content but no text was recognised.') : '';
+  return { status: !r.lines.length && !blank ? 'fail' : 'needs-owner', detail: `Captured one ${chosen.startsWith('window') ? 'window' : 'display'} (${r.width}×${r.height}) and read ${r.lines.length} line(s) in ${r.captureMs + r.recognizeMs} ms; nothing was kept.${hint}`,
+    metrics: { lines: r.lines.length, captureMs: r.captureMs, recognizeMs: r.recognizeMs, kept: r.kept, permission, width: r.width ?? null, height: r.height ?? null,
+      minimumTextHeight: r.minimumTextHeight ?? null, meanLuminance: r.meanLuminance ?? null, luminanceSpread: r.luminanceSpread ?? null }, view: { text: r.text.slice(0, 2000) } };
 }

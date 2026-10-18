@@ -62,3 +62,26 @@ scenario("A10-music-long-before-does-not-gate", [.music(0.9, 0.1), .wait(4000), 
 scenario("A11-speech-over-music-not-music", [.music(0.7, 0.6), .final("Hey Tai, what key is this?")], Expect(finals: ["what key is this?"], wakes: 1))
 scenario("A12-ignored-while-speaking", [.speaking(true), .partial("Hey Tai is"), .final("Hey Tai is what you call me."), .speaking(false)], Expect(counters: ["ignoredWhileSpeaking": 1, "wakes": 0]))
 scenario("A13-unaddressed-then-addressed", [.final("my bank pin is four four seven one."), .wait(1500), .final("Hey Tai, add milk to the list.")], Expect(finals: ["add milk to the list."], wakes: 1, counters: ["unaddressedDiscarded": 1, "addressedTurns": 1]))
+// Gate C: why an utterance did not wake TAI (categories of the wake vocabulary only; never its words).
+scenario("C1-hey-ty-is-rejected-and-says-so", [.final("Hey Ty, what time is it?")], Expect(counters: ["unaddressedDiscarded": 1, "reject.greeting-then-ty": 1, "utteranceWords.4-10": 1]))
+scenario("C2-ty-first", [.final("Ty what time is it")], Expect(counters: ["reject.ty-first": 1]))
+scenario("C3-tai-without-punctuation", [.final("Tai what time is it")], Expect(counters: ["reject.tai-not-standalone": 1]))
+scenario("C4-wake-later-in-utterance", [.final("Okay so then hey Tai what time is it")], Expect(counters: ["reject.tai-or-ty-later": 1]))
+scenario("C5-spelled-letters", [.final("T A I, what time is it?")], Expect(counters: ["reject.spelled-letters": 1]))
+scenario("C6-plain-speech", [.final("I need to finish this mix.")], Expect(counters: ["reject.no-wake-word": 1]))
+scenario("C7-hey-thai-wakes", [.final("Hey Thai, what time is it?")], Expect(finals: ["what time is it?"], wakes: 1))
+
+// Totals outlive one arm, and turn ids never repeat across arms.
+do {
+    let totals = AmbientTotals()
+    var ids: [String] = []
+    for _ in 0..<2 {
+        clock = 0; queue = []
+        let a = AmbientEngine(totals: totals, now: { clock }, schedule: { ms, body in seq += 1; let w = Work(body); queue.append((clock + Double(ms), seq, w)); return w }, emit: { t, f in if t == "final", let id = f["turnId"] as? String { ids.append(id) } })
+        a.result(text: "Hey Tai, what time is it?", isFinal: true); run(until: 5000)
+        a.result(text: "Thai food is great.", isFinal: true); run(until: 10000)
+    }
+    let ok = totals.counts["wakes"] == 2 && totals.counts["unaddressedDiscarded"] == 2 && Set(ids).count == 2
+    let data = try! JSONSerialization.data(withJSONObject: ["scenario": "C8-totals-across-arms", "correct": ok, "finals": ids, "wakes": totals.counts["wakes"] ?? 0, "musicDiscarded": 0, "counters": totals.counts, "leaked": [String]()], options: [.sortedKeys])
+    print(String(data: data, encoding: .utf8)!)
+}

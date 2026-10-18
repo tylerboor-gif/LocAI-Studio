@@ -174,6 +174,7 @@ final class Listener: @unchecked Sendable {
     var diagnosticCount = 0
     /// v6.8.5 M9: when set, this capture is ambient listening (AmbientEngine), not a live session (VoiceTurnEngine).
     var ambient: AmbientEngine?
+    let ambientTotals = AmbientTotals()
     var soundGate: SoundGate?
     lazy var turns: VoiceTurnEngine = {
         let t = VoiceTurnEngine(now: nowMs, schedule: { ms, body in MainQueueTimer(ms, body) }, emit: { type, fields in emit(type, fields) })
@@ -247,7 +248,7 @@ final class Listener: @unchecked Sendable {
         if let phrases = ambientWake {
             var tuning = AmbientEngine.Tuning()
             if !phrases.isEmpty { tuning.wakePhrases = phrases }
-            let a = AmbientEngine(tuning: tuning, now: nowMs, schedule: { ms, body in MainQueueTimer(ms, body) }, emit: { type, fields in emit(type, fields) })
+            let a = AmbientEngine(tuning: tuning, totals: ambientTotals, now: nowMs, schedule: { ms, body in MainQueueTimer(ms, body) }, emit: { type, fields in emit(type, fields) })
             a.speaking = { [weak self] in self?.speaker?.speaking ?? false }
             ambient = a
             soundGate = try? SoundGate(format: inFormat) { [weak a] music, speech in a?.sound(music: music, speech: speech) }
@@ -376,7 +377,8 @@ final class VoiceModule: BrokerModule, @unchecked Sendable {
         case "replyEnd":
             if let reply = cmd["replyId"] as? String, reply.count <= 80 { listener.turns.replyEnded(replyId: reply) }
         case "ambientStats":
-            let stats: [String: Any] = listener.ambient?.stats() ?? ["counters": [String: Int](), "armed": false]
+            let stats: [String: Any] = listener.ambient?.stats() ?? ["counters": [String: Int](), "sinceVoiceStarted": listener.ambientTotals.counts, "armed": false,
+                                                                      "basis": "scalar counts from LocAI Voice ambient listening; no words or audio"]
             call.finish(stats); return
         case "bargeInStats":
             let stats = listener.turns.stats()

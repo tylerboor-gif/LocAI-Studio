@@ -29,6 +29,10 @@ export interface RecognizedText {
   recognizeMs: number;
   /** Always false in v6.8.5: nothing is kept unless the owner saves it. */
   kept: false;
+  /** Screen captures (Gate C): Vision's text-height floor and two blankness scalars of a 64×36 grey thumbnail. */
+  minimumTextHeight?: number;
+  meanLuminance?: number;
+  luminanceSpread?: number;
 }
 
 /** The operations every source offers, as LocAI Senses implements them. */

@@ -1,4 +1,23 @@
-# v6.8.5 — STOP: MAC LOOP C (owner) · M0–M9 built · Mac loop B PARTIAL / NOT FULLY ACCEPTED
+# v6.8.5 — Mac loop C PARTIAL / NOT ACCEPTED · Gate C corrections made · M10 in progress
+
+**Build branch:** `claude/gallant-volta-kh743c`  
+**Starting baseline (`origin/main`):** `de3a459fedb370fd32a548bbc31a0e2fc594ea8b` (v6.8.4.3; never pushed to, merged into or changed)  
+**Inputs commit:** `4c5ed2c` (from `v6.8.5-inputs`). **Brief:** `docs/build-contract/v6.8.5/BUILD_PLAN.md`. Builder role: Opus 5.5. Per-milestone detail: `docs/build-contract/v6.8.5/HANDOFF.md`.
+
+Status: ENGINEERING IN PROGRESS / OWNER ACCEPTANCE PENDING / NOT RELEASED. Version 6.8.5.
+
+- M0–M9 built. **Mac loop A PASSED. Mac loop B PARTIAL. Mac loop C (owner, Oct 18): PARTIAL / NOT ACCEPTED, 4 PASS / 6 FAIL / 3 NEEDS OWNER** (Logic Pro, Always on and the Apple audition NOT TESTED; skipped or deferred, not failed).
+- **Natural barge-in remains OPEN:** passed with headphones in Qwen + Apple Intelligence; failed in Apple Intelligence · on-device and the Qwen control; the legacy helper failed (comparison performed).
+- **Gate C corrections (after `a771631`), all in HANDOFF:** C1 memory (Qwen worker's one-system-message rule; reproduced and fixed); C2 ambient wake (privacy-preserving rejection reasons, retained counts; "Ty" stays excluded); C3 barge-in (no mode branch in source; per-option retained counts; authority unchanged); C4 screen OCR text-height floor plus blankness scalars, Spotlight smoke moved out of a hidden folder (plan deviation), calendar preview next-full-hour; C5 Apple's own Decision Lab readiness card.
+- **Owner constraints (binding):** never clear Chrome/site data; no destructive migration tests, unapproved calendar writes, paid calls or unnecessary repeat tests.
+- **Now:** M10 (performance harness with baselines and regression flags; Acceptance and handoff), then STOP for the owner's targeted loop C re-check plus final acceptance (`OWNER_ACCEPTANCE.md`).
+- Cloud session note: a Linux Swift 6.2.1 toolchain can be downloaded into the scratchpad (swift.org, `ubuntu24.04`); with it every Swift file passes `swiftc -parse` and Foundation-only code (the barge-in and ambient engines) compiles and runs. Set `LOCAI_SWIFTC` to its `swiftc`.
+
+Owner toolchain (Oct 17, 2026): macOS 26.5.2 (25F84), Command Line Tools only, Swift 6.3.3, macOS SDK 26.5, Apple model probe `available`, Node 24.14.0 with `node:sqlite`, signing identity `LocAI Local Code Signing` created.
+
+---
+
+# (superseded) v6.8.5 — STOP: MAC LOOP C (owner) · M0–M9 built · Mac loop B PARTIAL / NOT FULLY ACCEPTED
 
 **Build branch:** `claude/gallant-volta-kh743c`  
 **Starting baseline (`origin/main`):** `de3a459fedb370fd32a548bbc31a0e2fc594ea8b` (v6.8.4.3; never pushed to, merged into or changed)  
@@ -14,8 +33,6 @@ Status: ENGINEERING IN PROGRESS / OWNER ACCEPTANCE PENDING / NOT RELEASED. Versi
 - Cloud session note: a Linux Swift 6.2.1 toolchain can be downloaded into the scratchpad (swift.org, `ubuntu24.04`); with it every Swift file passes `swiftc -parse` and Foundation-only code (the barge-in and ambient engines) compiles and runs. Set `LOCAI_SWIFTC` to its `swiftc`.
 
 Owner toolchain (Oct 17, 2026): macOS 26.5.2 (25F84), Command Line Tools only, Swift 6.3.3, macOS SDK 26.5, Apple model probe `available`, Node 24.14.0 with `node:sqlite`, signing identity `LocAI Local Code Signing` created.
-
----
 
 # (superseded) v6.8.5 — Mac loop B PARTIAL / NOT FULLY ACCEPTED · Gate B correction made · M6–M9 in progress
 

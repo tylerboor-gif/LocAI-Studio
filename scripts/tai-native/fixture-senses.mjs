@@ -72,7 +72,7 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
       try { img = id === 'fixture' ? { text: 'LOCAI VISION SMOKE', width: 640, height: 160 } : still(id, call.args); }
       catch (e) { return call.fail(e.code ?? 'vision-error', e.message ?? String(e), e.cls ?? 'error'); }
       const lines = img.text.split('\n').map(text => ({ text, confidence: 0.98 }));
-      call.finish({ lines, text: img.text, source: id, width: img.width, height: img.height, captureMs: 3, recognizeMs: 7, kept: false, fixture: true });
+      call.finish({ lines, text: img.text, source: id, width: img.width, height: img.height, captureMs: 3, recognizeMs: 7, kept: false, ...(id === 'screen' ? { minimumTextHeight: 1 / 240, meanLuminance: 182, luminanceSpread: 41 } : {}), fixture: true });
     },
     shutdown() {},
   };
@@ -146,6 +146,7 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
     let names; try { names = readdirSync(root); } catch { return; }
     for (const n of names) {
       if (out.length >= limit) return;
+      if (n.startsWith('.')) continue;   // like Spotlight: nothing inside a dot-folder (or a dot-file) is indexed
       const p = join(root, n); let st; try { st = statSync(p); } catch { continue; }
       if (n.toLowerCase().includes(query)) out.push({ path: p, name: basename(p), size: st.size, modified: st.mtime.toISOString(), contentType: st.isDirectory() ? 'public.folder' : 'public.data' });
       if (st.isDirectory()) walk(p, query, limit, out, depth + 1);
@@ -162,8 +163,9 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
       const dirs = scopes.map(s => resolve(String(s)));
       if (!dirs.every(d => { try { return statSync(d).isDirectory(); } catch { return false; } })) return call.fail('scopes', 'Every search scope must be an existing folder.', 'refused');
       const limit = Math.max(1, Math.min(Number(call.args.limit) || 25, 200)), out = [];
-      for (const d of dirs) walk(d, q, limit, out);
-      call.finish({ results: out.filter(r => dirs.some(d => r.path === d || r.path.startsWith(`${d}/`))), complete: true, fixture: true });
+      const hidden = dirs.filter(d => d.split('/').some(c => c.startsWith('.') && c !== '.' && c !== '..'));
+      for (const d of dirs) if (!hidden.includes(d)) walk(d, q, limit, out);
+      call.finish({ results: out.filter(r => dirs.some(d => r.path === d || r.path.startsWith(`${d}/`))), complete: true, hiddenScopes: hidden.length, fixture: true });
     },
     shutdown() {},
   };

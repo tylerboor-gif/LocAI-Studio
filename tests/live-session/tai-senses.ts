@@ -28,6 +28,7 @@ import { createAppleBrain } from '../../src/utils/tai/brains/appleBrain';
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
 import type { TaiTurnRoute } from '../../src/utils/tai/sessionProtocol';
 import { checksForLoop, runCheck, buildAcceptanceReport } from '../../src/utils/tai/acceptance';
+import { nextFullHour, smokeCalendarPreview } from '../../src/utils/tai/senses/smoke';
 import { provesAsync, proves, finishEvidenceSuite } from '../support/evidence';
 
 async function launcher(extra: Record<string, string> = {}) {
@@ -102,8 +103,27 @@ try {
     await nativeConsentDisarm('spotlight');
     const smoke = await (await import('../../src/utils/tai/senses/smoke')).smokeSpotlight();
     assert.equal(smoke.status, 'pass', smoke.detail);
-    const smokeDir = join(process.cwd(), '.locai', 'native', 'smoke');
+    const smokeDir = join(process.cwd(), 'locai-spotlight-smoke');
     assert.match((await refusal(spotlightSearch('x', { scopes: [`${smokeDir}/../../..`] }))).message, /is off/);
+    // Gate C: the smoke folder is visible (Spotlight indexes nothing inside a dot-folder, so the plan's .locai/native/smoke
+    // could never be found); a hidden scope says so instead of a bare "not found".
+    assert.ok(!smokeDir.split('/').some(c => c.startsWith('.')), 'the smoke folder is not hidden');
+    assert.equal(smoke.metrics.hiddenScopes, 0);
+    const hidden = join(root, '.hidden-projects'); mkdirSync(hidden); writeFileSync(join(hidden, 'final-mix-v4.wav'), 'z');
+    await nativeConsentArm('spotlight', { scopes: [hidden] });
+    const h = await spotlightSearch('final-mix');
+    assert.deepEqual(h.results, []); assert.equal(h.hiddenScopes, 1);
+    await nativeConsentDisarm('spotlight');
+  });
+
+  proves({ claim: ['v685.calendar'], id: 'v685.gate_c.calendar_preview_starts_at_the_next_full_hour', evidence: 'production-behavior', sourceRef: 'senses/smoke.ts nextFullHour → smokeCalendarPreview (local time)' }, () => {
+    const at = (h: number, m: number) => new Date(2026, 9, 17, h, m, 0, 0).getTime();
+    assert.equal(nextFullHour(at(22, 20)).getTime(), at(23, 0), '22:20 → 23:00 (loop C showed the hour after that)');
+    assert.equal(nextFullHour(at(22, 0)).getTime(), at(23, 0), 'exactly on the hour → the next one');
+    assert.equal(nextFullHour(at(22, 59)).getTime(), at(23, 0));
+    assert.equal(nextFullHour(at(23, 40)).getTime(), new Date(2026, 9, 18, 0, 0).getTime(), 'across midnight');
+    const p = smokeCalendarPreview(at(22, 20)).view!.preview!;
+    assert.equal(Date.parse(p.start), at(23, 0)); assert.equal(Date.parse(p.end) - Date.parse(p.start), 30 * 60000);
   });
 
   await provesAsync({ claim: ['v685.senses_consent', 'v685.vision_sources'], id: 'v685.m6.screen_capture_needs_consent_each_time', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'captureScreenText → consent.grant(screen-capture) → authorize → vision.recognizeText(source screen); grant consumed on use' }, async () => {

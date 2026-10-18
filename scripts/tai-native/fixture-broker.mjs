@@ -66,6 +66,7 @@ const voiceEvent = (type, f = {}) => send({ t: 'event', module: 'voice', event: 
 let capturing = false, speaking = null, turn = 0, bargedReply = null;
 /* v6.8.5 M9 — twin of AmbientEngine (Ambient.swift): only addressed words leave; everything else is a count. */
 let ambient = null;
+const ambientTotals = {};   // LocAI Voice keeps these across arms (AmbientTotals)
 const TAI_SPELLINGS = new Set(['tai', 'tie', 'thai', 'tye', 'tay']);
 const ambientWords = (t) => String(t).toLowerCase().split(/[^a-z0-9']+/).filter(Boolean).map(w => (TAI_SPELLINGS.has(w) ? 'tai' : w));
 function ambientWake(text, phrases) {
@@ -76,6 +77,19 @@ function ambientWake(text, phrases) {
   }
   return 0;
 }
+/** Twin of AmbientEngine.rejectionReason: one category of the wake vocabulary, never the words. */
+function ambientRejection(text) {
+  const w = String(text).toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  if (!w.length) return 'empty';
+  const greeted = ['hey', 'hi', 'hay', 'hello', 'okay', 'ok', 'a'].includes(w[0]), head = greeted ? w.slice(1) : w, first = head[0] ?? '';
+  if (first === 'ty') return greeted ? 'greeting-then-ty' : 'ty-first';
+  if (TAI_SPELLINGS.has(first)) return greeted ? 'greeting-then-tai-unmatched' : 'tai-not-standalone';
+  if (head.length >= 3 && head[0] === 't' && head[1] === 'a' && head[2] === 'i') return 'spelled-letters';
+  if (['haiti', 'heytai', 'heytie'].includes(w[0])) return 'fused-greeting';
+  if (w.slice(1).some(x => TAI_SPELLINGS.has(x) || x === 'ty')) return 'tai-or-ty-later';
+  return greeted ? 'greeting-then-other' : 'no-wake-word';
+}
+const ambientBucket = (n) => (n <= 3 ? '1-3' : n <= 10 ? '4-10' : n <= 30 ? '11-30' : '31+');
 /* v6.8.5 Gate B — twin of VoiceTurnEngine's reply-scoped barge-in and its scalar counters. */
 const bargeCounters = {};
 const bump = (k) => { bargeCounters[k] = (bargeCounters[k] ?? 0) + 1; };
@@ -105,7 +119,7 @@ const voice = {
         if (c.ambient) { const phrases = (c.ambient.wakePhrases ?? []).map(ambientWords).filter(p => p.length); ambient = { phrases: phrases.length ? phrases : [['hey', 'tai'], ['tai']], until: null, counters: {} }; voiceEvent('ambientArmed', { wakePhrases: ambient.phrases.map(p => p.join(' ')), soundGate: true }); }
         break;
       case 'stop': if (capturing) { capturing = false; const was = !!ambient; ambient = null; voiceEvent('micStopped', { reason: 'stop', ambient: was }); } break;
-      case 'ambientStats': return call.finish(ambient ? { counters: { ...ambient.counters }, basis: 'scalar counts from LocAI Voice ambient listening; no words or audio', fixture: true } : { counters: {}, armed: false, fixture: true });
+      case 'ambientStats': return call.finish({ counters: ambient ? { ...ambient.counters } : {}, sinceVoiceStarted: { ...ambientTotals }, armed: !!ambient, basis: 'scalar counts from LocAI Voice ambient listening; no words or audio', fixture: true });
       case 'speak':
         if (typeof c.utteranceId !== 'string' || typeof c.text !== 'string' || !c.text) return call.fail('bad-speak', 'speak needs utteranceId and 1–4000 characters', 'invalid');
         stopSpeaking('superseded');
@@ -121,12 +135,12 @@ const voice = {
       case 'simulate': {
         if (!capturing) { voiceEvent('error', { code: 'not-capturing', message: 'start capture first' }); break; }
         if (ambient) {   // one complete utterance through the ambient rules
-          const a = ambient, bump = (k) => { a.counters[k] = (a.counters[k] ?? 0) + 1; }, t = now(), text = String(c.text ?? '');
+          const a = ambient, bump = (k) => { a.counters[k] = (a.counters[k] ?? 0) + 1; ambientTotals[k] = (ambientTotals[k] ?? 0) + 1; }, t = now(), text = String(c.text ?? '');
           const n = ambientWake(text, a.phrases), windowed = !n && a.until != null && t <= a.until;
           if (speaking) { bump('ignoredWhileSpeaking'); break; }
           if (n) { bump('wakes'); voiceEvent('ambientWake', { turnId: `ambient-u${turn + 1}` }); }
           if (c.music === true) { bump('musicGated'); if (n || windowed) voiceEvent('ambientDiscarded', { reason: 'music' }); break; }
-          if (!n && !windowed) { bump('unaddressedDiscarded'); break; }
+          if (!n && !windowed) { bump('unaddressedDiscarded'); bump(`reject.${ambientRejection(text)}`); bump(`utteranceWords.${ambientBucket(text.split(/\s+/).filter(Boolean).length)}`); break; }
           a.until = null;
           const rest = text.split(/\s+/).filter(Boolean).slice(n).join(' ');
           if (!rest) { a.until = t + 8000; bump('bareWakes'); break; }

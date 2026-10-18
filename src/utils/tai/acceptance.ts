@@ -5,7 +5,7 @@
 // The report holds statuses, timings, versions and the environment fingerprint. It never holds personal content:
 // no transcripts, calendar titles or screen text; checks record counts and hashes instead.
 import { APP_VERSION } from '../../types';
-import { nativeCapabilities, nativeConsent, nativeConsentGrant, nativeInvoke, nativeSmokeRestart, nativeStatus, speechPath, NativeCallError, type NativeStatus } from './nativeClient';
+import { nativeCapabilities, nativeConsent, nativeConsentGrant, nativeInvoke, nativeSmokeRestart, nativeStatus, speechPath, speechRetainedStats, NativeCallError, type NativeStatus } from './nativeClient';
 import { smokeCalendarPreview, smokeCalendarRead, smokeLanguage, smokeScreen, smokeSpotlight, smokeVision, type SmokeOutcome } from './senses/smoke';
 import { CAMERA_SMOKE_PURPOSE, TAI_CAMERA_USE } from './cameraPolicy';
 import { memoryPut, memoryRemove, memorySearch } from './memory/client';
@@ -15,6 +15,12 @@ import { loadLab } from '../governor/store';
 import { APPLE_CANDIDATE_ID, appleBuildOf, appleRunNeedsRegrade } from '../governor/protocol';
 import { currentAppleBuild } from './appleBuild';
 import { backgroundStatus } from './ambient/background';
+/** Plain words for LocAI Voice's ambient rejection categories (Ambient.swift rejectionReason). */
+const AMBIENT_REJECTION_WORDS: Record<string, string> = {
+  'no-wake-word': 'had no wake phrase', 'greeting-then-other': 'began with a greeting and another word', 'greeting-then-ty': 'began "Hey Ty" (your name)', 'ty-first': 'began with your name "Ty"',
+  'tai-not-standalone': 'began with TAI but ran straight on (no pause or comma)', 'greeting-then-tai-unmatched': 'began with a greeting and TAI that is not one of your wake phrases',
+  'spelled-letters': 'spelled T-A-I as letters', 'fused-greeting': 'ran "Hey" and TAI into one word', 'tai-or-ty-later': 'had TAI or Ty later in the utterance, not at its start', empty: 'were empty',
+};
 import { runSyntheticStall, getStallSnapshot, startStallMonitor } from '../perf/stallMonitor';
 import { appleDecide } from './router/router';
 import { validateTypedRoute } from './router/intents';
@@ -175,14 +181,25 @@ export const ACCEPTANCE_CHECKS: AcceptanceCheck[] = [
       const path = await speechPath();
       const metrics: Record<string, number | string | boolean | null> = { voiceState: s.apps.voice.state, microphone: micState(s), speechPath: path };
       if (path === 'legacy') return { status: 'needs-owner', detail: 'LocAI is running the legacy speech helper (LOCAI_TAI_VOICE_PATH=legacy), which keeps the v6.8.3 barge-in unchanged for comparison. Start LocAI the normal way to check the correction.', metrics };
-      if (s.apps.voice.state !== 'ready') return { status: 'needs-owner', detail: `Not checked: LocAI Voice is ${s.apps.voice.state}. Start a voice session, talk over TAI, then run this check again.`, metrics };
-      const stats = (await nativeInvoke<{ counters: Record<string, number>; noiseFloorMilli: number; lastThresholdMilli: number; peakPlaybackRmsMilli: number }>('voice', 'voice', 'bargeInStats', {}, { deadlineMs: 3000 })).result;
-      const c = stats.counters ?? {};
+      // Gate C: the counts are kept by the launcher since LocAI started, so this check reads them after the session ended
+      // (loop C found LocAI Voice stopped). Levels are only available while LocAI Voice runs.
+      const retainedStats = await speechRetainedStats().catch(() => null);
+      const live = s.apps.voice.state === 'ready' ? (await nativeInvoke<{ counters: Record<string, number>; noiseFloorMilli: number; lastThresholdMilli: number; peakPlaybackRmsMilli: number }>('voice', 'voice', 'bargeInStats', {}, { deadlineMs: 3000 }).catch(() => null))?.result : null;
+      const stats = { noiseFloorMilli: live?.noiseFloorMilli ?? null, lastThresholdMilli: live?.lastThresholdMilli ?? null, peakPlaybackRmsMilli: live?.peakPlaybackRmsMilli ?? null };
+      const c = retainedStats?.bargeIn ?? live?.counters ?? {};
+      if (!Object.keys(c).length) return { status: 'needs-owner', detail: `Not checked: LocAI Voice has no barge-in counts since LocAI started (it is ${s.apps.voice.state}). Start a voice session, talk over TAI, then run this check again.`, metrics };
       Object.assign(metrics, { replies: c.episodes ?? 0, sentences: c.segments ?? 0, energyQualified: c.energyQualified ?? 0, bargeIns: (c.bargeIn ?? 0) + (c.bargeInBetweenSentences ?? 0),
         echoSuppressed: c.echoSuppressed ?? 0, playbackTurnsSuppressed: c.playbackTurnsSuppressed ?? 0, lateResultsAbsorbed: c.lateResultsAbsorbed ?? 0,
         tooFewWords: c['decision.too-few-words'] ?? 0, energyNotQualified: c['decision.energy-not-qualified'] ?? 0, energyExpired: c['decision.energy-expired'] ?? 0,
         noiseFloorMilli: stats.noiseFloorMilli, thresholdMilli: stats.lastThresholdMilli, peakPlaybackRmsMilli: stats.peakPlaybackRmsMilli });
-      const detail = `LocAI Voice this session: ${metrics.replies} replies, ${metrics.bargeIns} barge-ins, ${metrics.energyNotQualified} interruptions too quiet for the energy gate, ${metrics.echoSuppressed} echo rejections.`;
+      // Gate C: per local option, so a mode-dependent failure shows which gate held the interruption back.
+      const MODE_WORDS: Record<string, string> = { 'qwen-apple': 'Qwen + Apple Intelligence', 'apple-intelligence': 'Apple Intelligence · on-device', 'qwen-local': 'Qwen + Apple voice (control)', 'apple-local': 'Local Apple voice', unlabelled: 'unlabelled' };
+      const perMode = Object.entries(retainedStats?.bargeInByMode ?? {}).filter(([, m]) => Object.keys(m).length).map(([mode, m]) => {
+        const b = (m.bargeIn ?? 0) + (m.bargeInBetweenSentences ?? 0);
+        for (const [k, v] of Object.entries({ replies: m.episodes ?? 0, bargeIns: b, tooQuiet: m['decision.energy-not-qualified'] ?? 0, tooFewWords: m['decision.too-few-words'] ?? 0, echo: m.echoSuppressed ?? 0 })) metrics[`${mode}.${k}`] = v;
+        return `${MODE_WORDS[mode] ?? mode}: ${m.episodes ?? 0} replies, ${b} barge-ins, ${m['decision.energy-not-qualified'] ?? 0} too quiet, ${m['decision.too-few-words'] ?? 0} too few words, ${m.echoSuppressed ?? 0} echo rejections`;
+      });
+      const detail = `LocAI Voice since LocAI started: ${metrics.replies} replies, ${metrics.bargeIns} barge-ins, ${metrics.energyNotQualified} interruptions too quiet for the energy gate, ${metrics.echoSuppressed} echo rejections.${perMode.length ? ` By option — ${perMode.join('; ')}.` : ''}`;
       return { status: 'needs-owner', detail, metrics, ownerQuestion: 'In each of "Qwen + Apple Intelligence", "Apple Intelligence · on-device" and "Qwen + Apple voice (control)", ask for a long answer and talk over TAI. Did TAI stop every time, with the note "interrupted when you spoke"?' };
     },
   },
@@ -236,7 +253,7 @@ export const ACCEPTANCE_CHECKS: AcceptanceCheck[] = [
   {
     id: 'calendar-create', capability: 'Calendar create', loop: 'C', title: 'A "LocAI smoke test" preview is built; nothing is written unless you confirm',
     passMeans: 'Preview correct; an optional write happens only after you tick "create a real event" and confirm (Decision Lab → Native capabilities → Calendar create)',
-    async run() { const o = asCheck(smokeCalendarPreview()); return { ...o, ownerQuestion: 'Is the preview "LocAI smoke test", starting at the next full hour after this one, 30 minutes long? (Optional: create it from Decision Lab → Native capabilities and check it appears in Calendar.)' }; },
+    async run() { const o = asCheck(smokeCalendarPreview()); return { ...o, ownerQuestion: 'Is the preview "LocAI smoke test", starting at the next full hour (for example 3:00 if it is now 2:20), 30 minutes long? (Optional: create it from Decision Lab → Native capabilities and check it appears in Calendar.)' }; },
   },
   {
     id: 'memory-store', capability: 'Memory store', loop: 'C', title: 'TAI remembers a test fact through Apple and Qwen, then forgets it',
@@ -297,13 +314,19 @@ export const ACCEPTANCE_CHECKS: AcceptanceCheck[] = [
       const s = await nativeStatus();
       const ledger = await nativeConsent();
       const log = ledger.log.filter(e => e.capability === 'ambient-listening');
-      const stats = s.apps.voice.state === 'ready' ? (await nativeInvoke<{ counters: Record<string, number> }>('voice', 'voice', 'ambientStats', {}, { deadlineMs: 3000 }).catch(() => null))?.result : null;
-      const c = stats?.counters ?? {};
+      // Gate C: LocAI Voice keeps these counts across arms (since it started), so a check run after disarming still sees them.
+      const stats = await speechRetainedStats().catch(() => null);
+      const c = stats?.ambient ?? {};
+      const reasons = Object.fromEntries(Object.entries(c).filter(([k]) => k.startsWith('reject.')).map(([k, v]) => [k.slice(7), v]));
       const metrics: Record<string, number | string | boolean | null> = { armedNow: ledger.capabilities.find(x => x.id === 'ambient-listening')?.armed ?? false, arms: log.filter(e => e.action === 'arm').length,
         disarms: log.filter(e => e.action === 'disarm' || e.action === 'expire').length, lastDisarmReason: String(log.filter(e => e.action === 'disarm' || e.action === 'expire').at(-1)?.reason ?? 'none'),
-        wakes: c.wakes ?? 0, addressedTurns: c.addressedTurns ?? 0, unaddressedDiscarded: c.unaddressedDiscarded ?? 0, musicGated: c.musicGated ?? 0, ignoredWhileSpeaking: c.ignoredWhileSpeaking ?? 0 };
+        wakes: c.wakes ?? 0, addressedTurns: c.addressedTurns ?? 0, unaddressedDiscarded: c.unaddressedDiscarded ?? 0, musicGated: c.musicGated ?? 0, ignoredWhileSpeaking: c.ignoredWhileSpeaking ?? 0,
+        voiceState: s.apps.voice.state, countsSince: stats?.since ? 'LocAI started' : 'not read',
+        ...Object.fromEntries(Object.entries(reasons).map(([k, v]) => [`rejected.${k}`, v])) };
       if (!metrics.arms) return { status: 'needs-owner', detail: 'Not checked yet: arm ambient listening in Test Lab (right rail → Ambient · always on), say "Hey TAI, what time is it?", play some music, then leave Test Lab and come back and run this check.', metrics };
-      return { status: 'needs-owner', detail: `Armed ${metrics.arms} time(s), ended ${metrics.disarms} time(s) (last: ${metrics.lastDisarmReason}). LocAI Voice: ${metrics.wakes} wake(s), ${metrics.addressedTurns} addressed turn(s), ${metrics.unaddressedDiscarded} unaddressed utterance(s) dropped, ${metrics.musicGated} during music.`, metrics,
+      const why = Object.entries(reasons).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${v} ${AMBIENT_REJECTION_WORDS[k] ?? k}`).join('; ');
+      const tyHint = (reasons['greeting-then-ty'] ?? 0) + (reasons['ty-first'] ?? 0) > 0 ? ' LocAI Voice heard your name "Ty" where a wake phrase was expected: the recognizer may be writing TAI as Ty. TAI keeps your name out of its wake phrases unless you add "Hey Ty" in the panel (then someone saying "Hey Ty" to you would wake TAI too).' : '';
+      return { status: 'needs-owner', detail: `Armed ${metrics.arms} time(s), ended ${metrics.disarms} time(s) (last: ${metrics.lastDisarmReason}). LocAI Voice since LocAI started: ${metrics.wakes} wake(s), ${metrics.addressedTurns} addressed turn(s), ${metrics.unaddressedDiscarded} unaddressed utterance(s) dropped, ${metrics.musicGated} during music.${why ? ` Why they did not wake TAI: ${why}.` : ''}${tyHint}`, metrics,
         ownerQuestion: 'While armed, did TAI show its ambient look (a slow calm halo), answer "Hey TAI…", ignore music and other talk, and turn ambient off when you left Test Lab?' };
     },
   },
@@ -327,7 +350,7 @@ export const ACCEPTANCE_CHECKS: AcceptanceCheck[] = [
     },
   },
   {
-    id: 'spotlight', capability: 'Spotlight', loop: 'C', title: 'Spotlight finds a file the smoke writes into .locai/native/smoke/',
+    id: 'spotlight', capability: 'Spotlight', loop: 'C', title: 'Spotlight finds a file the smoke writes into locai-spotlight-smoke/',
     passMeans: 'Found with its size and date; only LocAI\'s own smoke folder is searched',
     async run() { return asCheck(await smokeSpotlight()); },
   },

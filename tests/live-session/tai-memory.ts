@@ -5,6 +5,8 @@
 import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { createServer } from 'node:http';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { createTaiServices } from '../../scripts/locai-tai-services.mjs';
 import { setNativeTransportForTests, nativeConsentArm, nativeConsentDisarm } from '../../src/utils/tai/nativeClient';
 import { setMemoryTransportForTests, memoryList, memoryStatus, memorySearch, learnedLog, memoryRemove, memoryUpdate, memoryPut } from '../../src/utils/tai/memory/client';
@@ -40,9 +42,14 @@ const qwenFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   if (path.endsWith('/status')) return json({ state: 'ready', configured: { pythonExists: true, modelExists: true }, health: { identity } });
   if (path.endsWith('/launch') || path.endsWith('/stop') || path.endsWith('/cancel')) return json({ ok: true });
   qwenRequests.push(body);
+  // The real worker's message rule (scripts/locai-qwen-worker.py), applied here so a request it would refuse fails here too.
+  const bad = (body.messages ?? []).findIndex((m: { role: string }, i: number) => m.role === 'system' && i !== 0);
+  if (bad >= 0) return new Response(JSON.stringify({ error: 'Only one leading system instruction is allowed.' }), { status: 400, headers: { 'Content-Type': 'application/json' } });
   return new Response(new ReadableStream({ start(c) { const e = (p: Record<string, unknown>) => c.enqueue(new TextEncoder().encode(JSON.stringify({ ...p, requestId: body.requestId }) + '\n'));
     e({ type: 'started', identity }); e({ type: 'text', text: 'Pixel.' }); e({ type: 'metrics', outputTokens: 2, promptTokens: 40 }); e({ type: 'completed', metrics: { completionMs: 3 } }); c.close(); } }), { headers: { 'Content-Type': 'application/x-ndjson' } });
 }) as typeof fetch;
+// The mock's rule is the worker's rule: if the worker changes it, this fails.
+assert.match(readFileSync(join(process.cwd(), 'scripts/locai-qwen-worker.py'), 'utf8'), /m\["role"\] == "system" and i != 0\):\s*\n\s*raise WorkerError\("messages", "Only one leading system instruction is allowed\."\)/);
 const memoryIn = (msgs: Array<{ role: string; content: string }>) => msgs.find(m => m.role === 'system' && /What you remember about the owner/.test(m.content))?.content ?? '';
 
 try {
@@ -147,6 +154,10 @@ try {
     await control.respond('zzzz qqqq', { turnIndex: 2 });
     assert.equal(memoryIn(qwenRequests.at(-1)!.messages), '', 'nothing recalled: the control request is exactly as before M7');
     assert.equal(qwenRequests.at(-1)!.messages.filter(m => m.role === 'system').length, 1);
+    // Gate C: every request the worker would see has one system message, first; memory is inside it, after the persona.
+    for (const r of qwenRequests) { assert.equal(r.messages[0].role, 'system'); assert.equal(r.messages.filter(m => m.role === 'system').length, 1); }
+    const recalled = qwenRequests.find(r => /What you remember about the owner/.test(r.messages[0].content))!;
+    assert.ok(recalled.messages[0].content.indexOf('What you remember about the owner') > 0, 'the persona comes first, memory after it');
   });
 
   await provesAsync({ claim: ['v685.memory_store', 'v685.acceptance_report'], id: 'v685.m7.loop_c_memory_check', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'acceptance memory-store → memoryPut → recallFor → fixture appleModel → (Qwen not running) → memoryRemove' }, async () => {

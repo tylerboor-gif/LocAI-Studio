@@ -41,6 +41,7 @@ export function TaiAlwaysOnPanel({ ambient, modeLabel, canArm, onArm, onDisarm, 
           : <><p className="tai-fine">Ambient listening lets you call TAI by name while you work. You arm it each time; it turns off after its time, when you leave Test Lab, at the end of the day and when LocAI closes. It uses {modeLabel}.</p>
               {ambient.endedBy && <p className="tai-fine" role="status">Ambient listening ended: {ENDED[ambient.endedBy] ?? ambient.endedBy}.</p>}
               <label className="tn-row">Wake phrases<input aria-label="Wake phrases" value={phrases} onChange={e => setPhrases(e.target.value)} /></label>
+              <p className="tai-fine">Your name "Ty" is never a wake phrase unless you add one here (for example "Hey Ty", if Acceptance shows the recognizer writes TAI as Ty). Then anyone saying it to you would wake TAI too.</p>
               <label className="tn-row">Turn off after (minutes)<input aria-label="Ambient minutes" type="number" min={1} max={240} value={minutes} onChange={e => setMinutes(Math.max(1, Math.min(240, Number(e.target.value) || DEFAULT_AMBIENT_MINUTES)))} /></label>
               <button type="button" className="btn btn-ghost" disabled={!canArm} onClick={() => onArm({ wakePhrases: phrases.split(',').map(p => p.trim()).filter(Boolean), minutes })}>Arm ambient listening</button>
               {!canArm && <p className="tai-fine">Choose a local voice option (Qwen + Apple Intelligence, Apple Intelligence or the control) and stop any live session first.</p>}</>}

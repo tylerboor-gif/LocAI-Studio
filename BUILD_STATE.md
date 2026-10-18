@@ -1,10 +1,14 @@
-# v6.8.5 — TAI native nervous system · STOP: MAC LOOP C (owner) · Mac loop B PARTIAL / NOT FULLY ACCEPTED
+# v6.8.5 — TAI native nervous system · Mac loop C PARTIAL / NOT ACCEPTED · Gate C corrections · M10 in progress
 
 Branch `claude/gallant-volta-kh743c`, built on qualified v6.8.4.3 `main` at `de3a459fedb370fd32a548bbc31a0e2fc594ea8b` plus the owner inputs commit `4c5ed2c`. Version 6.8.5. Brief: `docs/build-contract/v6.8.5/BUILD_PLAN.md`; per-milestone record: `docs/build-contract/v6.8.5/HANDOFF.md`.
 
-M0–M9 complete against fixtures. Mac loop A PASSED (5/5). Mac loop B (Oct 17): PARTIAL / NOT FULLY ACCEPTED — 3 PASS / 1 FAIL; natural barge-in FAIL preserved (owner-observed in all local modes); legacy-helper comparison not performed. Gate B correction to LocAI Voice barge-in made; not yet verified on the Mac. M6 senses, M7 memory, M8 Apple Governor candidate and capabilities lab, M9 ambient listening and Always on built with focused tests. STOPPED for owner Mac loop C (`OWNER_ACCEPTANCE.md`, Loop C). M10 follows loop C.
+M0–M9 complete against fixtures. Mac loop A PASSED. Mac loop B PARTIAL / NOT FULLY ACCEPTED. Mac loop C (Oct 18) PARTIAL / NOT ACCEPTED, 4 PASS / 6 FAIL / 3 NEEDS OWNER; Logic Pro, Always on and the Apple audition NOT TESTED. Natural barge-in OPEN (fails in Apple Intelligence · on-device and the Qwen control; legacy helper fails). Gate C corrections C1–C5 made with focused tests (memory and the calendar preview reproduced and fixed; ambient, barge-in, screen OCR and Spotlight need the owner's targeted re-check). Touched suites: live-session 30/30, mounted-ui 62/62, bench-integrity 19/19, storage-integrity 11/11, planner-routing 8/8, provider-wire 50/50; typecheck and build PASS; lint 295/194 unchanged.
 
-OWNER ACCEPTANCE PENDING / INDEPENDENT QUALIFICATION NOT RUN / NOT RELEASED. No paid provider call, no LocAI GitHub write, no full grid.
+OWNER ACCEPTANCE PENDING / INDEPENDENT QUALIFICATION NOT RUN / NOT RELEASED. No paid provider call, no LocAI GitHub write beyond issue comments, no full grid.
+
+## Previous v6.8.5 checkpoint (STOP: MAC LOOP C at `a771631`) — superseded
+
+M0–M9 complete against fixtures; stopped for owner Mac loop C.
 
 ## Previous v6.8.5 checkpoint (M6–M9 in progress after Gate B) — superseded
 

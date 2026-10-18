@@ -1,6 +1,7 @@
 import {AuditionFairness} from '../components/AuditionFairness';
 import {EvidenceDisclosure} from '../components/EvidenceDisclosure';
 import { QwenReadinessCard } from "../components/QwenReadinessCard";
+import { AppleGovernorReadinessCard } from "../components/AppleGovernorReadinessCard";
 import { GovernorPreferences, PolicySpendInput, PolicySwitch } from "../components/GovernorPreferences";
 import { BatchOffer } from "../components/BatchOffer";
 import React, { useEffect, useState, useSyncExternalStore, useRef } from "react";
@@ -466,7 +467,8 @@ export function DecisionLab({
               </section>
             </div>
           )}
-          {mode === "Overview" && candidate.location === "local" && <QwenReadinessCard />}
+          {mode === "Overview" && candidate.id === APPLE.id && <AppleGovernorReadinessCard />}
+          {mode === "Overview" && candidate.location === "local" && candidate.id !== APPLE.id && <QwenReadinessCard />}
           {(mode === "Overview" || mode === "Cases") && (
             <section className="dl-surface dl-cases">
               <div className="dl-section-heading">
@@ -640,11 +642,13 @@ export function DecisionLab({
             <section className="dl-surface">
               <h2>Evidence preview</h2>
               <p>
-                {preview?.candidate.location === "local"
+                {preview?.candidate.id === APPLE.id
+                  ? "The exact request below goes only to Apple’s on-device model through LocAI Senses on your approval. Nothing leaves the machine; no provider is billed."
+                  : preview?.candidate.location === "local"
                   ? "The exact request below goes only to the local Governor worker on this Mac on your approval. Nothing leaves the machine; no provider is billed."
                   : "The exact request below goes to OpenAI on your explicit approval. It contains compact local facts, not full files, raw conversation history, credentials or owner grades."}
               </p>
-              {preview?.candidate.location === "local" && <QwenReadinessCard />}
+              {preview?.candidate.id === APPLE.id ? <AppleGovernorReadinessCard /> : preview?.candidate.location === "local" && <QwenReadinessCard />}
               {preview ? (
                 <>
                   <p>
@@ -663,7 +667,9 @@ export function DecisionLab({
                     )}
                   </p>
                   {preview.candidate.location === "local" ? (
-                    <p data-admission="local">Local worker on this Mac: $0 provider charge. It is still bounded by this Mac's memory and time; Qwen generation has a 90 s deadline; oversized evidence is refused.</p>
+                    preview.candidate.id === APPLE.id
+                      ? <p data-admission="local">Apple’s on-device model: $0 provider charge. 30 s per question; questions over Apple’s context budget are unsupported (counted above), never truncated.</p>
+                      : <p data-admission="local">Local worker on this Mac: $0 provider charge. It is still bounded by this Mac's memory and time; Qwen generation has a 90 s deadline; oversized evidence is refused.</p>
                   ) : (
                     <p data-admission="cloud">
                       Admission ceiling {money(preview.ceilingUsd)}. Output cannot be capped by this
@@ -738,7 +744,7 @@ export function DecisionLab({
               <h2>Governor candidates</h2>
               <p>
                 The protocol supports cloud/local candidates without granting execution authority.
-                Active: Luna (cloud, paid) and Qwen3.5-4B (local, generated structured judgments). Laya remains retired (NOT QUALIFIED); historical auditions stay readable. Local model quality is judged by owner auditions, never inferred from schema compatibility.
+                Active: Luna (cloud, paid), Qwen3.5-4B (local, generated structured judgments) and Apple Intelligence (on-device, typed choices with “unknown”; promotion needs your acceptance at each step). Laya remains retired (NOT QUALIFIED); historical auditions stay readable. Local model quality is judged by owner auditions, never inferred from schema compatibility.
               </p>
               {candidates.map((c) => { const retired = candidateRetirement(c); return (
                 <article className="gp-card dl-candidate-card" key={c.id} data-candidate-status={retired ? "retired" : "active"}>
@@ -749,6 +755,7 @@ export function DecisionLab({
                 </article>
               ); })}
               <QwenReadinessCard />
+              <AppleGovernorReadinessCard />
               <LayaReadinessCard />
               <p>Model prices come from the shared registry. No Lab-only pricing table.</p>
             </section>

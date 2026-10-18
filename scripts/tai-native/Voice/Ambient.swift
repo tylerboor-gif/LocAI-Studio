@@ -9,6 +9,12 @@
 // classifier, SoundGate in VoiceModule.swift) is discarded even if it contains the wake phrase. Never changes the audio
 // device's configuration.
 
+/// Counts kept for as long as LocAI Voice runs, across arms, so a check run after disarming still sees them.
+final class AmbientTotals {
+    var counts: [String: Int] = [:]
+    var turnSeq = 0
+}
+
 final class AmbientEngine {
     struct Tuning {
         var wakePhrases: [[String]] = [["hey", "tai"], ["tai"]]
@@ -23,26 +29,30 @@ final class AmbientEngine {
     static let taiSpellings: Set<String> = ["tai", "tie", "thai", "tye", "tay"]
 
     let tuning: Tuning
+    private let totals: AmbientTotals
     private let now: () -> Double
     private let schedule: (Int, @escaping () -> Void) -> VoiceTimer
     private let emit: (String, [String: Any]) -> Void
     /// True while TAI is speaking: ambient recognition is ignored then.
     var speaking: () -> Bool = { false }
 
-    init(tuning: Tuning = Tuning(), now: @escaping () -> Double, schedule: @escaping (Int, @escaping () -> Void) -> VoiceTimer, emit: @escaping (String, [String: Any]) -> Void) {
-        self.tuning = tuning; self.now = now; self.schedule = schedule; self.emit = emit
+    init(tuning: Tuning = Tuning(), totals: AmbientTotals = AmbientTotals(), now: @escaping () -> Double, schedule: @escaping (Int, @escaping () -> Void) -> VoiceTimer, emit: @escaping (String, [String: Any]) -> Void) {
+        var t = tuning
+        // Configured phrases are compared in the same normalized form as what is heard ("Hey Thai" means "hey tai").
+        t.wakePhrases = tuning.wakePhrases.map { $0.map { AmbientEngine.taiSpellings.contains($0) ? "tai" : $0 } }
+        self.tuning = t; self.totals = totals; self.now = now; self.schedule = schedule; self.emit = emit
     }
 
     private var finalized = "", volatile = ""
     private var addressed = false, wakeWords = 0
-    private var turnSeq = 0, turnId = ""
+    private var turnId = ""
     private var turnStartedAt: Double = 0
     private var addressedUntil: Double?
     private var turnTimer: VoiceTimer?
     private var lastMusicAt: Double?
     private var duringSpeech = false
     private(set) var counters: [String: Int] = [:]
-    private func bump(_ k: String) { counters[k, default: 0] += 1 }
+    private func bump(_ k: String) { counters[k, default: 0] += 1; totals.counts[k, default: 0] += 1 }
 
     private func normalized(_ s: String) -> [String] { words(s).map { AmbientEngine.taiSpellings.contains($0) ? "tai" : $0 } }
     /// Number of leading words that form a wake phrase, or 0. A one-word phrase must stand alone ("TAI, …" or just
@@ -68,7 +78,7 @@ final class AmbientEngine {
 
     func result(text: String, isFinal: Bool) {
         let t = now()
-        if finalized.isEmpty && volatile.isEmpty { turnSeq += 1; turnId = "ambient-u\(turnSeq)"; turnStartedAt = t; addressed = false; wakeWords = 0; duringSpeech = false }
+        if finalized.isEmpty && volatile.isEmpty { totals.turnSeq += 1; turnId = "ambient-u\(totals.turnSeq)"; turnStartedAt = t; addressed = false; wakeWords = 0; duringSpeech = false }
         if speaking() { duringSpeech = true }
         if isFinal { finalized = [finalized, text].filter { !$0.isEmpty }.joined(separator: " "); volatile = "" } else { volatile = text }
         let heard = [finalized, volatile].filter { !$0.isEmpty }.joined(separator: " ")
@@ -94,13 +104,35 @@ final class AmbientEngine {
         defer { addressed = false; wakeWords = 0 }
         if duringSpeech { bump("ignoredWhileSpeaking"); return }
         if musicDuringTurn() { bump("musicGated"); if addressed { emit("ambientDiscarded", ["reason": "music"]) }; return }
-        guard addressed else { bump("unaddressedDiscarded"); return }   // never emitted, never stored
+        guard addressed else {   // never emitted, never stored: only a count and why it did not wake
+            bump("unaddressedDiscarded"); bump("reject.\(rejectionReason(heard))")
+            bump("utteranceWords.\(bucket(words(heard).count))")
+            return
+        }
         addressedUntil = nil
         if rest.isEmpty { addressedUntil = now() + tuning.addressedWindowMs; bump("bareWakes"); return }
         bump("addressedTurns")
         emit("final", ["turnId": turnId, "text": rest, "ambient": true])
     }
 
+    /// Why an utterance did not wake TAI, as one category of the wake vocabulary only (never its words). Says, for
+    /// example, whether the recognizer wrote the owner's name "Ty" where a wake phrase was expected.
+    func rejectionReason(_ text: String) -> String {
+        let w = words(text)
+        guard let w0 = w.first else { return "empty" }
+        let greetings: Set<String> = ["hey", "hi", "hay", "hello", "okay", "ok", "a"]
+        let greeted = greetings.contains(w0)
+        let head = greeted ? Array(w.dropFirst()) : w
+        let first = head.first ?? ""
+        if first == "ty" { return greeted ? "greeting-then-ty" : "ty-first" }
+        if AmbientEngine.taiSpellings.contains(first) { return greeted ? "greeting-then-tai-unmatched" : "tai-not-standalone" }
+        if head.count >= 3 && head[0] == "t" && head[1] == "a" && head[2] == "i" { return "spelled-letters" }
+        if ["haiti", "heytai", "heytie"].contains(w0) { return "fused-greeting" }
+        if w.dropFirst().contains(where: { AmbientEngine.taiSpellings.contains($0) || $0 == "ty" }) { return "tai-or-ty-later" }
+        return greeted ? "greeting-then-other" : "no-wake-word"
+    }
+    private func bucket(_ n: Int) -> String { n <= 3 ? "1-3" : n <= 10 ? "4-10" : n <= 30 ? "11-30" : "31+" }
+
     func reset() { turnTimer?.cancel(); turnTimer = nil; finalized = ""; volatile = ""; addressed = false; addressedUntil = nil; lastMusicAt = nil }
-    func stats() -> [String: Any] { ["counters": counters, "basis": "scalar counts from LocAI Voice ambient listening; no words or audio"] }
+    func stats() -> [String: Any] { ["counters": counters, "sinceVoiceStarted": totals.counts, "armed": true, "basis": "scalar counts from LocAI Voice ambient listening; no words or audio"] }
 }

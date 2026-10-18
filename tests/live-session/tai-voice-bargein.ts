@@ -88,6 +88,12 @@ try {
     assert.equal(rec.status, 'needs-owner'); assert.equal(rec.metrics?.speechPath, 'broker'); assert.ok(Number(rec.metrics?.bargeIns) >= 1);
     assert.match(rec.ownerQuestion!, /Qwen \+ Apple voice \(control\)/);
     await c.stop();
+    // Gate C: the session's end stopped LocAI Voice; the launcher kept its counts, attributed to the option that held the capture.
+    assert.ok(commands.some(x => x.cmd === 'start' && x.mode === 'qwen-local'), 'the browser labels the capture');
+    const ended = await runCheck(check);
+    assert.equal(ended.metrics?.voiceState, 'stopped');
+    assert.equal(ended.status, 'needs-owner'); assert.ok(Number(ended.metrics?.bargeIns) >= 1, 'counts survive LocAI Voice stopping');
+    assert.ok(Number(ended.metrics?.['qwen-local.bargeIns']) >= 1); assert.match(ended.detail, /Qwen \+ Apple voice \(control\): \d+ replies, [1-9]\d* barge-ins/);
   });
 } finally { await L.close(); }
 

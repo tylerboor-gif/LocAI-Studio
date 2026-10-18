@@ -14,7 +14,7 @@
 //   POST /tai/native/consent/disarm  {capability}
 //   POST /tai/native/consent/grant   {capability, purpose?, bind?}     one call, two minutes, bound to what was approved
 //   POST /tai/native/exchange        {dataUri} → {path}: a dropped image into the 0700 exchange directory (read once)
-//   POST /tai/native/smoke-file      writes one file into .locai/native/smoke/ for the Spotlight smoke → {dir, name}
+//   POST /tai/native/smoke-file      writes one file into locai-spotlight-smoke/ for the Spotlight smoke → {dir, name}
 //
 // Same guard as every /tai route (loopback Host and Origin, X-LocAI-Client). The browser never reaches native
 // code any other way. `policy()` is the single gate later milestones extend (consent ledger, camera policy).

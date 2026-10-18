@@ -56,6 +56,9 @@ export async function speechPath(): Promise<'broker' | 'legacy' | 'Unknown'> {
   const s = await getJson<{ path?: string }>('/tai/speech/status').catch(() => ({} as { path?: string }));
   return s.path === 'broker' || s.path === 'legacy' ? s.path : 'Unknown';
 }
+/** v6.8.5 Gate C: LocAI Voice's barge-in and ambient counters summed since LocAI started (kept by the launcher). */
+export interface RetainedVoiceStats { since: number | null; voiceRunning: boolean; bargeIn: Record<string, number>; ambient: Record<string, number>; bargeInByMode?: Record<string, Record<string, number>>; path?: 'legacy'; basis: string }
+export const speechRetainedStats = () => getJson<RetainedVoiceStats>('/tai/speech/retained-stats');
 async function postJson<T>(path: string, body: unknown): Promise<T> {
   const r = await fetchImpl(`/launcher${path}`, { method: 'POST', headers: { ...HEADERS, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const out = await r.json().catch(() => ({}));
@@ -80,7 +83,7 @@ export const nativeConsentDisarm = (capability: string) => postJson<{ ok: true; 
 export const nativeConsentGrant = (capability: string, opts: { purpose?: string; bind?: Record<string, unknown> } = {}) => postJson<{ ok: true; consentRef: string; expiresAt: number }>('/tai/native/consent/grant', { capability, ...opts });
 /** A dropped image into the launcher's 0700 exchange directory; LocAI Senses reads it once and deletes it. */
 export const nativeExchangeImage = (dataUri: string) => postJson<{ path: string; bytes: number }>('/tai/native/exchange', { dataUri });
-/** One file in LocAI's own `.locai/native/smoke/` folder for the Spotlight smoke (no owner content). */
+/** One file in LocAI's own visible `locai-spotlight-smoke/` folder for the Spotlight smoke (no owner content). */
 export const nativeSmokeFile = () => postJson<{ dir: string; name: string }>('/tai/native/smoke-file', {});
 export const nativeSmokeRestart = (app: NativeApp) => postJson<{ ok: boolean; restartedInMs: number; oldPid: number; newPid: number; restarts: number }>('/tai/native/smoke-restart', { app });
 

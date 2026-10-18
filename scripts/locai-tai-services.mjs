@@ -169,6 +169,29 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     ambientTimer?.unref?.();
   }
   native.consent.onChange((e) => { if (e.capability === 'ambient-listening' && (e.action === 'disarm' || e.action === 'expire')) void stopAmbient(e.reason ?? 'disarmed'); });
+  /* v6.8.5 Gate C — LocAI Voice's scalar counters end with its process (a session's end stops it) and its barge-in
+     counters reset at each capture, so loop C's checks read zeros after the fact. The launcher keeps the sums since
+     LocAI started: barge-in counts just before each new capture, both sets just before LocAI Voice stops. Counts only. */
+  const retained = { since: now(), bargeIn: {}, ambient: {}, bargeInByMode: {} };
+  const CAPTURE_MODES = new Set(['qwen-apple', 'apple-intelligence', 'qwen-local', 'apple-local']);
+  let captureMode = null;   // which local option held the capture these counts belong to (browser-supplied label only)
+  const addInto = (t, c) => { for (const [k, v] of Object.entries(c ?? {})) if (typeof v === 'number' && Number.isFinite(v)) t[k] = (t[k] ?? 0) + v; };
+  const liveStats = async () => {
+    if (native.status().apps.voice.state !== 'ready') return null;
+    const [b, a] = await Promise.all(['bargeInStats', 'ambientStats'].map(op => native.supervisor.invoke('voice', 'voice', op, {}, { deadlineMs: 2000 }).then(r => r.result).catch(() => null)));
+    return { bargeIn: b?.counters ?? {}, ambient: a?.sinceVoiceStarted ?? {} };
+  };
+  async function retain({ ambient }) {
+    const l = await liveStats(); if (!l) return;
+    addInto(retained.bargeIn, l.bargeIn); if (ambient) addInto(retained.ambient, l.ambient);
+    addInto(retained.bargeInByMode[captureMode ?? 'unlabelled'] ??= {}, l.bargeIn);
+  }
+  async function retainedStats() {
+    const l = await liveStats(), out = { since: retained.since, voiceRunning: !!l, bargeIn: { ...retained.bargeIn }, ambient: { ...retained.ambient },
+      bargeInByMode: Object.fromEntries(Object.entries(retained.bargeInByMode).map(([m, c]) => [m, { ...c }])), basis: 'scalar counts from LocAI Voice since LocAI started; no words or audio' };
+    if (l) { addInto(out.bargeIn, l.bargeIn); addInto(out.ambient, l.ambient); addInto(out.bargeInByMode[captureMode ?? 'unlabelled'] ??= {}, l.bargeIn); }
+    return out;
+  }
   const broker = {
     status() {
       const n = native.status(), v = n.apps.voice, fresh = n.build.voice.freshness;
@@ -202,6 +225,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
       // v6.8.5 M9: ambient capture only while the owner's ambient-listening consent is armed; its end stops the capture.
       const ambientStart = verb === 'start' && !!fields.ambient;
       if (verb === 'start' && !ambientStart) clearAmbient();   // a live session's capture is never stopped by an ambient consent ending
+      if (verb === 'start') { await retain({ ambient: false }); captureMode = CAPTURE_MODES.has(body?.mode) ? body.mode : null; }   // LocAI Voice resets its barge-in counters at each capture
       if (ambientStart) {
         const a = native.consent.authorize('voice', 'start', fields, null);
         if (!a.ok) return { code: 403, body: { error: a.error, code: a.code } };
@@ -218,6 +242,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     },
     async stop() {
       if (native.status().apps.voice.state !== 'ready') return { code: 200, body: { ok: true, stopped: false, note: 'LocAI Voice is not running.' } };
+      await retain({ ambient: true }); captureMode = null;
       voiceWasReady = false;
       await native.supervisor.stop('voice');
       return { code: 200, body: { ok: true, stopped: true, note: 'LocAI Voice stopped; the microphone is released.' } };
@@ -326,10 +351,11 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     if (url.pathname.startsWith('/tai/background/')) return background.handle(url, req, json, res);
     if (url.pathname.startsWith('/tai/memory/')) { try { return await memoryStore().handle(url, req, json, res); } catch (e) { json(503, { error: `TAI memory unavailable: ${e.message}`, code: e.code ?? 'memory-unavailable' }); return true; } }
     if (url.pathname.startsWith('/tai/telemetry/')) { try { return await telemetryStore().handle(url, req, json, res); } catch (e) { json(503, { error: `Telemetry store unavailable: ${e.message}`, code: e.code ?? 'telemetry-unavailable' }); return true; } }
-    const isGet = url.pathname === '/tai/speech/status' || url.pathname === '/tai/speech/events' || url.pathname === '/tai/xai/broker-status';
+    const isGet = url.pathname === '/tai/speech/status' || url.pathname === '/tai/speech/events' || url.pathname === '/tai/speech/retained-stats' || url.pathname === '/tai/xai/broker-status';
     const g = guardRequest(req, { mutating: !isGet });
     if (!g.ok) { json(g.code, { error: g.error }); return true; }
     if (url.pathname === '/tai/speech/status') { json(200, status()); return true; }
+    if (url.pathname === '/tai/speech/retained-stats') { json(200, voicePath === 'broker' ? await retainedStats() : { since: null, voiceRunning: false, bargeIn: {}, ambient: {}, path: 'legacy', basis: 'the legacy helper keeps no counters' }); return true; }
     if (url.pathname === '/tai/xai/broker-status') { json(200, brokerStatus(url.searchParams.get('browserKey') === '1')); return true; }
     if (url.pathname === '/tai/speech/launch') { const r = launch(); json(r.code, r.body); return true; }
     if (url.pathname === '/tai/speech/stop') { const r = await stop(); json(r.code, r.body); return true; }

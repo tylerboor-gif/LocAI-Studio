@@ -54,7 +54,9 @@ final class SpotlightModule: BrokerModule {
         MetadataSearch().run(name: name, scopes: scopes, limit: limit, timeout: timeout) { rows, complete in
             // Results are kept inside the chosen folders even if the index reports more.
             let inside = rows.filter { r in let p = (r["path"] as? String) ?? ""; return scopes.contains { p == $0.path || p.hasPrefix($0.path + "/") } }
-            call.finish(["results": inside, "complete": complete], receiptExtra: ["count": inside.count, "scopes": scopes.count])
+            // Gate C: Spotlight does not index inside folders whose names begin with a dot; say so instead of "not found".
+            let hidden = scopes.filter { $0.pathComponents.contains { $0.hasPrefix(".") && $0 != "." && $0 != ".." } }.count
+            call.finish(["results": inside, "complete": complete, "hiddenScopes": hidden], receiptExtra: ["count": inside.count, "scopes": scopes.count])
         }
     }
     func shutdown() {}
