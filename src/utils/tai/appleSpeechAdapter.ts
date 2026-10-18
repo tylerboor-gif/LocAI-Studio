@@ -176,7 +176,10 @@ export function createAppleSpeechAdapter(opts: { bridge?: SpeechBridge; responde
       // present the transcript; only the helper's energy/echo-qualified signal cancels.
       case 'speechStarted': void responder.prewarm?.().catch(() => undefined); break; // v6.8.5: warm Apple's model while the owner is still speaking
       case 'bargeIn': emit({ type: 'user.speech-started', at }); break; // the controller decides interruption
-      case 'partial': emit({ type: 'user.partial', at, turnId: String(e.turnId), text: String(e.text), source: 'apple-transcribed', cumulative: true }); break;
+      // v6.8.5 voice closure: words heard while TAI talks that are not (yet) an authorized interruption are `held` by
+      // LocAI Voice. They are not shown as something the owner said; if the interruption is confirmed, LocAI Voice sends
+      // them again unheld, and if it never is, the turn is dropped there and nothing of it reached the conversation.
+      case 'partial': if (e.held === true) break; emit({ type: 'user.partial', at, turnId: String(e.turnId), text: String(e.text), source: 'apple-transcribed', cumulative: true }); break;
       case 'final':
         if (finals.has(String(e.turnId))) break;
         finals.add(String(e.turnId)); if (finals.size > 200) finals.delete(finals.values().next().value!);

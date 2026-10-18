@@ -66,6 +66,30 @@ async function postJson<T>(path: string, body: unknown): Promise<T> {
   return out as T;
 }
 
+/* v6.8.5 voice closure — TAI Tuning. Reading never starts LocAI Voice or opens the microphone; a change is validated by
+   the launcher and by LocAI Voice, applied at a safe boundary, and never restarts capture. */
+export type VoiceTuningValues = Record<string, number>;
+export interface VoiceTuningParameterSpec { key: string; min: number; max: number; default: number; integer: boolean }
+export interface VoiceTuningNativeState { effective: VoiceTuningValues; pending?: VoiceTuningValues; pendingReason?: string; revision: number; appliedRevision: number; appliedAgoMs?: number; fixture?: boolean }
+export interface VoiceTuningState {
+  path: 'broker' | 'legacy'; voiceRunning: boolean; parameters: VoiceTuningParameterSpec[]; defaults: VoiceTuningValues; note?: string;
+  active?: VoiceTuningValues; activeHash?: string; source?: 'defaults' | 'saved' | 'applied'; changedAt?: number | null;
+  previous?: VoiceTuningValues | null; previousSource?: 'defaults' | 'saved' | 'applied' | null;
+  saved?: { source: 'defaults' | 'saved' | 'unreadable'; savedAt: number | null; hash: string | null; values: VoiceTuningValues | null; note: string | null };
+  activeIsSaved?: boolean; activeIsDefault?: boolean; native?: VoiceTuningNativeState | null; nativeError?: string | null; pushed?: boolean;
+}
+export interface VoiceLevels {
+  path: 'broker' | 'legacy'; voiceRunning: boolean; capturing: boolean; ambient?: boolean; note?: string; error?: string;
+  levelMilli?: number; levelPeakMilli?: number; channelsMilli?: number[]; channelPeaksMilli?: number[]; channelDcMilli?: number[];
+  noiseFloorMilli?: number; thresholdMilli?: number; ownerLevelMilli?: number; ownerSamples?: number; ownerLevelKnown?: boolean;
+  holdMs?: number; holdNeededMs?: number; playback?: boolean; ownerSpeaking?: boolean; turnHeld?: boolean; energyQualifiedAgoMs?: number; lastStopLatencyMs?: number;
+  device?: { sampleRate: number; channels: number; interleaved: boolean; sampleFormat: string }; analyzer?: { sampleRate: number; channels: number; interleaved: boolean; sampleFormat: string };
+  tuningRevision?: number; fixture?: boolean;
+}
+export const voiceTuning = () => getJson<VoiceTuningState>('/tai/speech/tuning');
+export const voiceTuningChange = (action: 'apply' | 'revert' | 'defaults' | 'save', values?: VoiceTuningValues) => postJson<VoiceTuningState>('/tai/speech/tuning', { action, ...(values ? { values } : {}) });
+export const voiceLevels = () => getJson<VoiceLevels>('/tai/speech/levels');
+
 export const nativeStatus = () => getJson<NativeStatus>('/tai/native/status');
 export const nativeCapabilities = (ensure = false, fresh = false) => getJson<{ apps: Record<NativeApp, { state: string; lastError: string | null; modules: NativeModuleManifest[] }> }>(`/tai/native/capabilities${ensure || fresh ? `?${[ensure ? 'ensure=1' : '', fresh ? 'fresh=1' : ''].filter(Boolean).join('&')}` : ''}`);
 export const nativeReceipts = () => getJson<{ receipts: NativeReceipt[] }>('/tai/native/receipts');

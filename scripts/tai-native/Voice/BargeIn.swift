@@ -15,6 +15,12 @@
 //      same words: duplicate turns, and the second cancels the first reply before it plays.
 // The R2 policy functions (isStopCommand, looksLikeEcho, interruptionDecision) are unchanged and still shared with the
 // legacy helper. This engine changes what they are given: one reply (a "playback episode") instead of one sentence.
+//
+// v6.8.5 voice closure (owner loop C round 3): the level it is given is now the recognizer's own input (SignalMeter.swift);
+// a bounded allowlist of its timing and threshold values can be changed while LocAI Voice runs (TAI Tuning), and a
+// change waits for a safe boundary so it never alters a decision halfway through the owner's utterance.
+
+import Foundation
 
 /// A pending timer the engine can cancel.
 protocol VoiceTimer: AnyObject { func cancel() }
@@ -43,7 +49,8 @@ final class VoiceTurnEngine {
         var diagnosticWindowMs: Double = 1500   // levels kept (scalars, during playback) to explain a refused decision
     }
 
-    let tuning: Tuning
+    /// The values in use. Changed only by `proposeTuning` (validated, allowlisted), and only at a safe boundary.
+    private(set) var tuning: Tuning
     private let now: () -> Double
     private let schedule: (Int, @escaping () -> Void) -> VoiceTimer
     private let emit: (String, [String: Any]) -> Void
@@ -55,6 +62,86 @@ final class VoiceTurnEngine {
 
     init(tuning: Tuning = Tuning(), now: @escaping () -> Double, schedule: @escaping (Int, @escaping () -> Void) -> VoiceTimer, emit: @escaping (String, [String: Any]) -> Void) {
         self.tuning = tuning; self.now = now; self.schedule = schedule; self.emit = emit
+    }
+
+    // ── runtime tuning (TAI Tuning) ──────────────────────────────────────────────────────────────────
+    /// One owner-adjustable value: its broker key, safe range and default. Nothing else in Tuning can be changed at
+    /// run time; the echo, two-word and stop-command rules, the 1.5 s recognition window and the room-floor minimum are
+    /// not in this list. scripts/tai-native/voice-tuning.mjs and src/utils/tai/tuning/voiceTuning.ts mirror it (tested).
+    struct Parameter {
+        let key: String
+        let min: Double, max: Double, defaultValue: Double
+        let integer: Bool
+        let read: (Tuning) -> Double
+        let write: (inout Tuning, Double) -> Void
+    }
+    static let parameters: [Parameter] = [
+        Parameter(key: "speechHoldMs", min: 80, max: 600, defaultValue: 200, integer: true, read: { $0.energyHoldMs }, write: { $0.energyHoldMs = $1 }),
+        Parameter(key: "dipToleranceMs", min: 0, max: 400, defaultValue: 180, integer: true, read: { $0.dipToleranceMs }, write: { $0.dipToleranceMs = $1 }),
+        Parameter(key: "relativeThreshold", min: 0.2, max: 0.9, defaultValue: 0.5, integer: false, read: { Double($0.ownerRelativeFraction) }, write: { $0.ownerRelativeFraction = Float($1) }),
+        Parameter(key: "noiseFloorMultiplier", min: 1.5, max: 6, defaultValue: 3, integer: false, read: { Double($0.thresholdMultiplier) }, write: { $0.thresholdMultiplier = Float($1) }),
+        // The threshold used until the owner's level has been measured (6 voiced buffers), in thousandths RMS.
+        Parameter(key: "startThresholdMilli", min: 4, max: 40, defaultValue: 20, integer: false, read: { (Double($0.thresholdMinimum) * 10000).rounded() / 10 }, write: { $0.thresholdMinimum = Float($1 / 1000) }),
+        // The lowest the owner-relative threshold may go, in thousandths RMS (0.006 = 6). A quiet microphone may need it
+        // lower; the noise-floor multiplier, the two-word rule and echo rejection still apply whatever it is.
+        Parameter(key: "minimumThresholdMilli", min: 2, max: 20, defaultValue: 6, integer: false, read: { (Double($0.absoluteMinimum) * 10000).rounded() / 10 }, write: { $0.absoluteMinimum = Float($1 / 1000) }),
+        Parameter(key: "partialTurnDelayMs", min: 800, max: 4000, defaultValue: 1600, integer: true, read: { Double($0.partialCloseMs) }, write: { $0.partialCloseMs = Int($1) }),
+        Parameter(key: "finalTurnDelayMs", min: 400, max: 3000, defaultValue: 900, integer: true, read: { Double($0.finalCloseMs) }, write: { $0.finalCloseMs = Int($1) }),
+        Parameter(key: "sentenceGraceMs", min: 200, max: 1500, defaultValue: 600, integer: true, read: { $0.segmentGapGraceMs }, write: { $0.segmentGapGraceMs = $1 }),
+    ]
+    static func values(of t: Tuning) -> [String: Double] { Dictionary(uniqueKeysWithValues: parameters.map { ($0.key, $0.read(t)) }) }
+
+    /// Checks proposed values against the allowlist. Unknown keys, non-numbers and out-of-range values are refused; the
+    /// whole proposal is refused if any value is (nothing is half-applied). Returns the merged Tuning or the reasons.
+    static func validate(_ proposed: [String: Any], onto base: Tuning) -> (tuning: Tuning?, errors: [String]) {
+        var t = base, errors: [String] = []
+        for key in proposed.keys.sorted() where !parameters.contains(where: { $0.key == key }) { errors.append("\(key): not an adjustable value") }
+        for p in parameters {
+            guard let raw = proposed[p.key] else { continue }
+            guard let n = (raw as? Double) ?? (raw as? Int).map(Double.init) ?? (raw as? NSNumber)?.doubleValue, n.isFinite else { errors.append("\(p.key): must be a number"); continue }
+            guard n >= p.min, n <= p.max else { errors.append("\(p.key): must be between \(p.min) and \(p.max)"); continue }
+            p.write(&t, p.integer ? n.rounded() : (n * 100).rounded() / 100)
+        }
+        if errors.isEmpty, t.dipToleranceMs > t.energyHoldMs { errors.append("dipToleranceMs: must not exceed speechHoldMs") }
+        if errors.isEmpty, t.absoluteMinimum > t.thresholdMinimum + 0.00001 { errors.append("minimumThresholdMilli: must not exceed startThresholdMilli") }
+        return errors.isEmpty ? (t, []) : (nil, errors)
+    }
+
+    private(set) var pendingTuning: Tuning?
+    private(set) var tuningRevision = 0          // last accepted proposal
+    private(set) var appliedRevision = 0         // last proposal in use
+    private var appliedAt: Double?
+
+    /// Accepts validated values; they take effect at the next safe boundary (often at once). Never restarts capture.
+    func proposeTuning(_ proposed: [String: Any]) -> [String] {
+        let (t, errors) = VoiceTurnEngine.validate(proposed, onto: pendingTuning ?? tuning)
+        guard let t else { bump("tuning.refused"); return errors }
+        pendingTuning = t; tuningRevision += 1; bump("tuning.accepted")
+        applyPendingTuningIfSafe(at: now())
+        return []
+    }
+
+    /// Safe boundary: the owner is not mid-utterance, no interruption evidence is waiting for recognition, and no
+    /// energy hold is running. A playback episode may be active (the owner can retune while TAI talks, then talk over it).
+    func safeToRetune(at t: Double) -> Bool {
+        !turnHeard && finalized.isEmpty && volatile.isEmpty && loudSince == nil
+            && t - lastResultAt > interruptionRecognitionWindowMs
+            && (qualifiedEnergyAt.map { t - $0 > interruptionRecognitionWindowMs } ?? true)
+    }
+    private func applyPendingTuningIfSafe(at t: Double) {
+        guard let next = pendingTuning, safeToRetune(at: t) else { return }
+        tuning = next; pendingTuning = nil; appliedRevision = tuningRevision; appliedAt = t
+        bump("tuning.applied")
+        emit("tuningApplied", ["revision": appliedRevision, "values": VoiceTurnEngine.values(of: next)])
+    }
+    func tuningState() -> [String: Any] {
+        var out: [String: Any] = ["effective": VoiceTurnEngine.values(of: tuning), "revision": tuningRevision, "appliedRevision": appliedRevision,
+                                  "defaults": VoiceTurnEngine.values(of: Tuning()),
+                                  "spec": VoiceTurnEngine.parameters.map { ["key": $0.key, "min": $0.min, "max": $0.max, "default": $0.defaultValue, "integer": $0.integer] },
+                                  "basis": "LocAI Voice turn engine values in use; scalars only"]
+        if let p = pendingTuning { out["pending"] = VoiceTurnEngine.values(of: p); out["pendingReason"] = "waiting for a safe boundary (you are speaking or an interruption is being decided)" }
+        if let a = appliedAt { out["appliedAgoMs"] = Int(max(0, now() - a)) }
+        return out
     }
 
     // ── playback episode: one reply, possibly many sentences ────────────────────────────────────────
@@ -128,7 +215,20 @@ final class VoiceTurnEngine {
     private var ownerSamples = 0
     private var turnLevelSum: Float = 0, turnLevelN = 0
     /// Recent playback buffers (time, RMS) for the scalar explanation of an "energy-not-qualified" decision.
-    private var recentPlayback: [(t: Double, rms: Float)] = []
+    private var recentPlayback: [(t: Double, rms: Float, channels: [Float])] = []
+    /// Live meter (TAI Tuning): the last buffers' levels, scalars only, about one second.
+    private var recentLevels: [(t: Double, rms: Float, channels: [Float])] = []
+    private(set) var lastLevel: Float = 0
+    private(set) var lastChannels: [Float] = []
+    private(set) var lastChannelDc: [Float] = []
+    /// The rates in Tuning are per buffer of 4,096 frames at 48 kHz (≈ 85.3 ms). A device at another rate or buffer size
+    /// delivers buffers of another duration; the rates are rescaled so the floor and the owner level move at the same
+    /// speed in time whatever the hardware (a 192 kHz device gives ≈ 21 ms buffers).
+    static let referenceBufferMs: Double = 4096.0 / 48.0
+    private func perBuffer(_ rate: Float, _ durationMs: Double?) -> Float {
+        guard let d = durationMs, d > 0, d.isFinite else { return rate }
+        return 1 - Float(pow(Double(1 - rate), d / VoiceTurnEngine.referenceBufferMs))
+    }
 
     /// The threshold in use: 3 × room floor, and a minimum that is 0.02 until the owner's level is known, then half the
     /// owner's level (bounded to 0.006…0.02).
@@ -141,23 +241,38 @@ final class VoiceTurnEngine {
     /// The owner is mid-utterance: recognition is reporting words now or very recently.
     private func speechInProgress(_ t: Double) -> Bool { turnHeard || t - lastResultAt <= interruptionRecognitionWindowMs }
 
-    func energy(_ rms: Float) {
+    /// One buffer. `rms` is the level of the signal the recognizer hears (DC removed); `durationMs` the buffer's length;
+    /// `channels`/`channelDc` the device channels' levels, kept as scalar diagnostics only (they never open the gate).
+    func energy(_ rms: Float, durationMs: Double? = nil, channels: [Float] = [], channelDc: [Float] = []) {
         let t = now()
+        applyPendingTuningIfSafe(at: t)
+        lastLevel = rms; lastChannels = channels; lastChannelDc = channelDc
+        recentLevels.append((t, rms, channels)); recentLevels.removeAll { t - $0.t > 1000 }
+        // Learn the room, not the owner. The floor may always FALL toward a quieter buffer: the room between the owner's
+        // words, or while TAI talks into headphones. Voice closure RCA: it used to move only outside both playback and
+        // the owner's speech, a moment a fast reply never leaves, so it stayed at its 0.005 start; a voice under 0.010
+        // then never counted as the owner's level and the threshold stayed at 0.02 (round 3: no owner level, 87/87 well
+        // under the threshold). It still RISES only in quiet outside speech and playback, slowly.
+        if rms < noiseFloor { noiseFloor = max(0.0005, noiseFloor + (rms - noiseFloor) * perBuffer(tuning.floorFall, durationMs)) }
         guard playbackActive(at: t), let episode = episodeId else {
             loudSince = nil
-            // Learn the room, not the owner: frozen while recognition hears speech, slow to rise, quick to fall.
             if !speechInProgress(t) {
-                let rate = rms > noiseFloor ? tuning.floorRise : tuning.floorFall
-                noiseFloor = max(0.0005, noiseFloor + (rms - noiseFloor) * rate)
-            } else if rms > noiseFloor * 2 {
-                // The owner talking to TAI: their voiced buffers set the owner level (an average; no audio is kept).
-                ownerLevel = ownerSamples == 0 ? rms : ownerLevel + (rms - ownerLevel) * tuning.ownerLevelRate
-                ownerSamples += 1; turnLevelSum += rms; turnLevelN += 1
+                if rms > noiseFloor { noiseFloor += (rms - noiseFloor) * perBuffer(tuning.floorRise, durationMs) }
+            } else {
+                // The owner talking to TAI. Diagnostics: each level the gate and each device channel saw while the owner
+                // spoke, in 0.001 RMS buckets (no audio), so one Mac run shows which signal carries the owner's voice.
+                bump("input.speechMilli.asr.\(levelBucket(rms))")
+                for (i, c) in channels.enumerated() { bump("input.speechMilli.ch\(i).\(levelBucket(c))") }
+                if rms > noiseFloor * 2 {
+                    // Their voiced buffers set the owner level (an average; no audio is kept).
+                    ownerLevel = ownerSamples == 0 ? rms : ownerLevel + (rms - ownerLevel) * perBuffer(tuning.ownerLevelRate, durationMs)
+                    ownerSamples += 1; turnLevelSum += rms; turnLevelN += 1
+                } else { bump("input.speechNotAboveFloor") }
             }
             return
         }
         peakPlaybackRms = max(peakPlaybackRms, rms)
-        recentPlayback.append((t, rms)); recentPlayback.removeAll { t - $0.t > tuning.diagnosticWindowMs }
+        recentPlayback.append((t, rms, channels)); recentPlayback.removeAll { t - $0.t > tuning.diagnosticWindowMs }
         let threshold = currentThreshold()
         lastThreshold = threshold
         guard rms > threshold else {   // qualified evidence is kept; ASR is asynchronous
@@ -175,7 +290,11 @@ final class VoiceTurnEngine {
         // Recognition may have arrived before the energy window qualified: join both facts for this reply.
         let candidate = cumulative()
         if turnEpisodeId == episode, !candidate.isEmpty, t - lastResultAt <= interruptionRecognitionWindowMs {
-            maybeBargeIn(text: candidate, echo: !isStopCommand(candidate) && looksLikeEcho(candidate, spoken: turnPlaybackText))
+            let decision = maybeBargeIn(text: candidate, echo: !isStopCommand(candidate) && looksLikeEcho(candidate, spoken: turnPlaybackText))
+            if decision == "interrupt-speech" || decision == "interrupt-stop" {
+                bump("align.recognitionFirst")
+                emit("partial", ["turnId": turnId, "text": candidate, "cumulative": true])   // now a confirmed interruption: show it
+            }
         }
     }
 
@@ -191,6 +310,7 @@ final class VoiceTurnEngine {
         if decision == "energy-not-qualified" { explainNotQualified(at: t) }
         trace(decision, playback, true, count, echo, age, interrupt)
         if interrupt {
+            if let a = age { bump("align.energyAgeMs.\(msBucket(a))") }
             turnBargeConfirmed = true
             bargedReplyId = episodeId
             let cause = keyword ? "keyword" : "speech", gap = segmentId == nil
@@ -198,7 +318,8 @@ final class VoiceTurnEngine {
             // ended (AVSpeechSynthesizer may report the cancel synchronously; VERIFY on the Mac).
             emit("bargeIn", ["cause": cause, "detectedAt": Int(t), "utteranceId": segmentId ?? lastSegmentId ?? "",
                              "replyId": episodeId ?? "", "betweenSentences": gap])
-            _ = stopSpeech(cause)
+            stopAskedAt = t                                        // set first: the synthesizer may report the stop synchronously
+            if stopSpeech(cause) { bump("stop.requested") } else if stopAskedAt == t { stopAskedAt = nil }
             bump(gap ? "bargeInBetweenSentences" : "bargeIn")
             qualifiedEnergyAt = nil
             if gap { closeEpisode() }
@@ -214,7 +335,24 @@ final class VoiceTurnEngine {
         bump("nq.\(peak <= threshold * 0.5 ? "below-half-threshold" : peak <= threshold ? "below-threshold" : "loud-not-sustained")")
         bump("nq.peakMilli.\(levelBucket(peak))")
         bump("nq.thresholdMilli.\(levelBucket(threshold))")
+        // Each device channel's loudest buffer in the same window: if one channel is loud while the recognizer's signal is
+        // not, the counts say so (scalars only).
+        let width = window.map { $0.channels.count }.max() ?? 0
+        for c in 0..<width { bump("nq.ch\(c).peakMilli.\(levelBucket(window.compactMap { c < $0.channels.count ? $0.channels[c] : nil }.max() ?? 0))") }
     }
+    func msBucket(_ ms: Double) -> String { ms < 100 ? "0-100" : ms < 300 ? "100-300" : ms < 600 ? "300-600" : ms < 1000 ? "600-1000" : "1000+" }
+
+    // ── stop acknowledgement (scalar receipt of the audible stop after a barge-in) ───────────────────────────
+    private var stopAskedAt: Double?
+    /// The synthesizer reported the stop of a sentence. Counted only for stops this engine asked for.
+    func stopAcknowledged(cause: String?) {
+        guard let asked = stopAskedAt else { return }
+        stopAskedAt = nil
+        let ms = now() - asked
+        bump("stop.acknowledged"); bump("stop.latencyMs.\(msBucket(ms))")
+        lastStopLatencyMs = Int(max(0, ms))
+    }
+    private(set) var lastStopLatencyMs: Int?
     func levelBucket(_ rms: Float) -> String {
         let m = rms * 1000
         return m < 5 ? "0-5" : m < 10 ? "5-10" : m < 15 ? "10-15" : m < 20 ? "15-20" : m < 30 ? "20-30" : m < 50 ? "30-50" : "50+"
@@ -258,7 +396,13 @@ final class VoiceTurnEngine {
         maybeBargeIn(text: heard, echo: echo)
         if echo { bump("echoSuppressed"); emit("echoSuppressed", ["turnId": turnId, "chars": heard.count]); return }
         if !turnHeard { turnHeard = true; emit("speechStarted", ["turnId": turnId]) }
-        emit("partial", ["turnId": turnId, "text": heard, "cumulative": true])
+        if turnDuringPlayback && !turnBargeConfirmed {
+            // Heard while TAI talks, not (yet) an authorized interruption: provisional words are held back from the
+            // conversation. They appear once the interruption is confirmed; if it never is, the turn is dropped below
+            // (closeTurn) and nothing of it was ever shown as something the owner said.
+            bump("partialsHeldDuringPlayback")
+            emit("partial", ["turnId": turnId, "text": heard, "cumulative": true, "held": true])
+        } else { emit("partial", ["turnId": turnId, "text": heard, "cumulative": true]) }
         turnTimer?.cancel()
         turnTimer = schedule(isFinal ? tuning.finalCloseMs : tuning.partialCloseMs) { [weak self] in self?.closeTurn() }
     }
@@ -296,10 +440,41 @@ final class VoiceTurnEngine {
         newTurn()
     }
 
+    /// A capture started: its device and recognizer layouts, as counts (kept by the launcher across captures).
+    func noteCapture(device: InputLayout, analyzer: InputLayout) {
+        bump("input.capture.channels.\(device.channels)")
+        bump("input.capture.rateHz.\(Int(device.sampleRate))")
+        bump("input.capture.\(device.interleaved ? "interleaved" : "deinterleaved").\(device.sampleFormat)")
+        bump("input.analyzer.channels.\(analyzer.channels)")
+        bump("input.analyzer.\(analyzer.sampleFormat).\(Int(analyzer.sampleRate))")
+    }
+
+    /// Live meter (TAI Tuning): what the gate sees now. Scalars only; no words, no audio.
+    func levels() -> [String: Any] {
+        let t = now()
+        let peak = recentLevels.map { $0.rms }.max() ?? 0
+        let width = recentLevels.map { $0.channels.count }.max() ?? 0
+        let channelPeaks = (0..<width).map { c in recentLevels.compactMap { c < $0.channels.count ? $0.channels[c] : nil }.max() ?? 0 }
+        let milli = { (x: Float) in (Double(x) * 10000).rounded() / 10 }   // thousandths, one decimal
+        var out: [String: Any] = [
+            "levelMilli": milli(lastLevel), "levelPeakMilli": milli(peak),
+            "channelsMilli": lastChannels.map(milli), "channelPeaksMilli": channelPeaks.map(milli), "channelDcMilli": lastChannelDc.map(milli),
+            "noiseFloorMilli": milli(noiseFloor), "thresholdMilli": milli(currentThreshold()), "ownerLevelMilli": milli(ownerLevel), "ownerSamples": ownerSamples,
+            "ownerLevelKnown": ownerSamples >= tuning.ownerSamplesNeeded,
+            "holdMs": loudSince.map { Int(max(0, t - $0)) } ?? 0, "holdNeededMs": Int(tuning.energyHoldMs),
+            "playback": playbackActive(at: t), "ownerSpeaking": speechInProgress(t), "turnHeld": turnDuringPlayback && !turnBargeConfirmed && turnHeard,
+            "energyQualifiedAgoMs": qualifiedEnergyAt.map { Int(max(0, t - $0)) } ?? -1,
+            "basis": "levels LocAI Voice measured in the last second; scalars only, nothing recorded",
+        ]
+        if let ms = lastStopLatencyMs { out["lastStopLatencyMs"] = ms }
+        return out
+    }
+
     /// Microphone stopped: flush the turn, forget the energy evidence.
     func reset() {
         turnTimer?.cancel(); turnTimer = nil
-        loudSince = nil; lastLoudAt = nil; qualifiedEnergyAt = nil; closedOnVolatile = nil; recentPlayback = []
+        loudSince = nil; lastLoudAt = nil; qualifiedEnergyAt = nil; closedOnVolatile = nil; recentPlayback = []; recentLevels = []
+        lastLevel = 0; lastChannels = []; lastChannelDc = []
     }
 
     // ── counters (scalars only: no words, no audio) ─────────────────────────────────────────────────────
@@ -309,6 +484,6 @@ final class VoiceTurnEngine {
     func stats() -> [String: Any] {
         ["counters": counters, "noiseFloorMilli": Int((noiseFloor * 1000).rounded()), "lastThresholdMilli": Int((lastThreshold * 1000).rounded()),
          "peakPlaybackRmsMilli": Int((peakPlaybackRms * 1000).rounded()), "ownerLevelMilli": Int((ownerLevel * 1000).rounded()), "ownerSamples": ownerSamples,
-         "thresholdInUseMilli": Int((currentThreshold() * 1000).rounded()), "basis": "scalar counts from LocAI Voice; no words or audio"]
+         "thresholdInUseMilli": Int((currentThreshold() * 1000).rounded()), "tuningRevision": appliedRevision, "basis": "scalar counts from LocAI Voice; no words or audio"]
     }
 }

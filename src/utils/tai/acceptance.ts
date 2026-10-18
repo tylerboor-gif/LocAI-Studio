@@ -204,6 +204,10 @@ export const ACCEPTANCE_CHECKS: AcceptanceCheck[] = [
       const sum = (prefix: string) => Object.entries(c).filter(([k]) => k.startsWith(prefix)).map(([k, v]) => [k.slice(prefix.length), v] as const).sort((a, b) => b[1] - a[1]);
       const why = sum('nq.').filter(([k]) => !k.includes('.')), peaks = sum('nq.peakMilli.'), owner = sum('owner.levelMilli.');
       for (const [k, v] of [...why.map(([k, v]) => [`nq.${k}`, v] as const), ...peaks.map(([k, v]) => [`nq.peakMilli.${k}`, v] as const), ...owner.map(([k, v]) => [`owner.levelMilli.${k}`, v] as const)]) metrics[k] = v;
+      // Voice closure: the capture layout, the level of every device channel and of the recognizer's signal while the
+      // owner spoke, per-channel peaks behind each refusal, the threshold in use, energy/recognition alignment, the
+      // audible stop and the TAI Tuning changes. Counts only.
+      for (const [k, v] of Object.entries(c)) if (/^(input\.|stop\.|align\.|tuning\.|nq\.thresholdMilli\.|nq\.ch\d)/.test(k) || k === 'partialsHeldDuringPlayback') metrics[k] = v;
       const WHY: Record<string, string> = { 'below-half-threshold': 'well under the threshold', 'below-threshold': 'just under the threshold', 'loud-not-sustained': 'loud enough but not for 200 ms' };
       const levels = why.length ? ` Energy refusals: ${why.map(([k, v]) => `${v} ${WHY[k] ?? k}`).join(', ')}; loudest level then (thousandths RMS): ${peaks.map(([k, v]) => `${k}: ${v}`).join(', ')}.` : '';
       const ownerLevel = owner.length ? ` Your speaking level when talking to TAI (thousandths RMS, per turn): ${owner.map(([k, v]) => `${k}: ${v}`).join(', ')}.` : '';

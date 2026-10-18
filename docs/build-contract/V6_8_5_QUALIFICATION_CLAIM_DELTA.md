@@ -123,6 +123,21 @@ claims:
   - id: v685.perf_harness
     required: true
     evidence: [production-behavior]
+  - id: v685.voice_closure_aligned_gate
+    required: true
+    evidence: [production-behavior]
+  - id: v685.voice_closure_live_tuning
+    required: true
+    evidence: [production-behavior]
+  - id: v685.voice_closure_transcript_semantics
+    required: true
+    evidence: [production-behavior]
+  - id: v685.voice_calibration_persistence
+    required: true
+    evidence: [production-behavior]
+  - id: v685.tai_tuning_workspace
+    required: true
+    evidence: [production-mount]
 ```
 
 `v685.voice_bargein_reply_scope` (Gate B correction): the browser names the reply and its last sentence for every spoken sentence on both speech paths; LocAI Voice's twin refuses later sentences of an interrupted reply and reports scalar counters; the scripted reproduction (when a Swift toolchain is present) compares the v6.8.3 Listener with the new engine. It does not establish that natural barge-in works on the owner's Mac: that is Mac loop C.

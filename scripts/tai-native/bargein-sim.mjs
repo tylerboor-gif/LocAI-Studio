@@ -7,7 +7,8 @@
  *   2. the v6.8.3 Listener's turn and barge-in members, extracted at run time from scripts/tai-speech/TaiSpeechHelper.swift
  *      (the LOCAI_TAI_VOICE_PATH=legacy helper) with only the substitutions listed in LEGACY_SUBSTITUTIONS,
  *   3. LocAI Voice's VoiceTurnEngine (scripts/tai-native/Voice/BargeIn.swift),
- *   4. tests/support/voice-bargein/{harness,scenarios}.swift,
+ *   4. LocAI Voice's level meter (scripts/tai-native/Voice/SignalMeter.swift; v6.8.5 voice closure),
+ *   5. tests/support/voice-bargein/{harness,scenarios}.swift,
  * then prints one JSON line per scenario and listener. Scripted inputs only: not acoustic evidence and not the owner's
  * Mac comparison of the two speech paths.
  */
@@ -53,6 +54,7 @@ export function assembleSim(root = ROOT) {
   return {
     'main.swift': ['import Foundation', policy, harness, readFileSync(join(root, 'tests/support/voice-bargein/scenarios.swift'), 'utf8')].join('\n'),
     'BargeIn.swift': 'import Foundation\n' + readFileSync(join(root, 'scripts/tai-native/Voice/BargeIn.swift'), 'utf8'),
+    'SignalMeter.swift': readFileSync(join(root, 'scripts/tai-native/Voice/SignalMeter.swift'), 'utf8'),
   };
 }
 
@@ -71,11 +73,12 @@ export function runSim({ root = ROOT, env = process.env } = {}) {
     const files = assembleSim(root);
     for (const [name, text] of Object.entries(files)) writeFileSync(join(dir, name), text);
     const exe = join(dir, 'bargein-sim');
-    const c = spawnSync(tool.swiftc, ['-swift-version', '5', '-O', '-module-name', 'BargeInSim', '-o', exe, join(dir, 'main.swift'), join(dir, 'BargeIn.swift')], { encoding: 'utf8', timeout: 600000 });
+    const c = spawnSync(tool.swiftc, ['-swift-version', '5', '-O', '-module-name', 'BargeInSim', '-o', exe, join(dir, 'main.swift'), join(dir, 'BargeIn.swift'), join(dir, 'SignalMeter.swift')], { encoding: 'utf8', timeout: 600000 });
     if (c.status !== 0) return { ran: false, compiled: false, reason: 'Swift compile failed', compiler: tool.version, output: `${c.stdout}${c.stderr}`.slice(-4000) };
     const r = spawnSync(exe, [], { encoding: 'utf8', timeout: 120000 });
     if (r.status !== 0) return { ran: false, compiled: true, reason: `simulation exited ${r.status}`, compiler: tool.version, output: `${r.stdout}${r.stderr}`.slice(-4000) };
-    return { ran: true, compiler: tool.version, rows: r.stdout.trim().split('\n').filter(Boolean).map(l => JSON.parse(l)) };
+    const lines = r.stdout.trim().split('\n').filter(Boolean).map(l => JSON.parse(l));
+    return { ran: true, compiler: tool.version, rows: lines.filter(l => !l.spec && !l.meter), spec: lines.find(l => l.spec) ?? null, meter: lines.find(l => l.meter)?.meter ?? null };
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 
@@ -84,9 +87,9 @@ if (/bargein-sim\.mjs$/.test(process.argv[1] ?? '')) {
   if (!out.ran) { console.log(`NOT RUN — ${out.reason}${out.output ? `\n${out.output}` : ''}`); process.exit(out.compiled === false ? 1 : 0); }
   console.log(`Scripted barge-in reproduction (${out.compiler}). Not acoustic evidence; not the owner's Mac comparison.\n`);
   const pad = (s, n) => String(s).padEnd(n);
-  console.log(`${pad('scenario', 44)} ${pad('legacy v6.8.3 listener', 26)} LocAI Voice turn engine`);
+  console.log(`${pad('scenario', 44)} ${pad('legacy v6.8.3 listener', 26)} ${pad('engine, channel-0 gate', 26)} LocAI Voice turn engine (aligned gate)`);
   const by = new Map();
   for (const row of out.rows) by.set(row.scenario, { ...(by.get(row.scenario) ?? {}), [row.listener]: row });
-  const cell = (r) => `${r.correct ? 'correct' : 'WRONG  '} barge ${r.bargeIns} finals ${r.finals}`;
-  for (const [id, r] of by) console.log(`${pad(id, 44)} ${pad(cell(r['legacy-v6.8.3-listener']), 26)} ${cell(r['voice-turn-engine'])}${r['voice-turn-engine'].knownLimit ? '  (known limit)' : ''}`);
+  const cell = (r) => (r ? `${r.correct ? 'correct' : 'WRONG  '} barge ${r.bargeIns} finals ${r.finals}` : 'n/a (no tuning)');
+  for (const [id, r] of by) console.log(`${pad(id, 44)} ${pad(cell(r['legacy-v6.8.3-listener']), 26)} ${pad(cell(r['engine-channel0-measurement']), 26)} ${cell(r['voice-turn-engine'])}${r['voice-turn-engine'].knownLimit ? '  (known limit)' : ''}`);
 }

@@ -7,6 +7,9 @@
  *   GET  /tai/speech/events       NDJSON stream of helper events (one subscriber; a new one replaces it)
  *   POST /tai/speech/stop         shut down the helper this LocAI session started
  *   POST /tai/xai/client-secret   mint a short-lived xAI Realtime client secret (≤ 300 s)
+ *   GET  /tai/speech/tuning       v6.8.5 voice closure: TAI Tuning values (active, previous, saved, LocAI Voice's own)
+ *   POST /tai/speech/tuning       {action: apply|revert|defaults|save, values?}: validated, never restarts capture
+ *   GET  /tai/speech/levels       live scalar levels from LocAI Voice while it runs (never starts it)
  *   /tai/native/*                 v6.8.5 native broker (scripts/tai-native/services.mjs)
  *
  * v6.8.5 M1 — speech path. By default the /tai/speech/* routes are served by LocAI Voice.app through the native
@@ -32,6 +35,8 @@ import { bundlePath } from './tai-native/build.mjs';
 import { createTelemetryStore, telemetryDirFor } from './tai-store/telemetry.mjs';
 import { createMemoryStore, memoryDirFor } from './tai-store/memory.mjs';
 import { createBackgroundLayer, backgroundDirFor } from './tai-native/background.mjs';
+import { createCalibrationStore, calibrationDirFor } from './tai-store/calibration.mjs';
+import { VOICE_TUNING_DEFAULTS, VOICE_TUNING_PARAMETERS, sameVoiceTuning, validateVoiceTuning, voiceTuningHash } from './tai-native/voice-tuning.mjs';
 
 const VERBS = {
   hello: () => ({}),
@@ -196,6 +201,62 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     if (l) { addInto(out.bargeIn, l.bargeIn); addInto(out.ambient, l.ambient); addInto(out.bargeInByMode[captureMode ?? 'unlabelled'] ??= {}, l.bargeIn); }
     return out;
   }
+  /* v6.8.5 voice closure — TAI Tuning. The launcher holds the owner's values: ACTIVE (what LocAI Voice should use now),
+     PREVIOUS (what Revert returns to) and SAVED (the calibration file, loaded at start and used until the owner applies
+     something else). LocAI Voice receives the active set before every capture (so a restarted LocAI Voice gets it back)
+     and on each Apply; it applies them at its own safe boundary and reports what it uses. Nothing here starts LocAI
+     Voice, opens the microphone, changes the device or touches consent; values outside the allowlist are refused. */
+  let calibration = null, tuning = null;
+  const calibrationStore = () => (calibration ??= createCalibrationStore({ dir: envValue('LOCAI_TAI_CALIBRATION_DIR') || (native.mode === 'fixture' ? mkdtempSync(join(tmpdir(), 'locai-tai-calibration-')) : calibrationDirFor(selfRoot)) }));
+  const tuningState = () => (tuning ??= (() => { const saved = calibrationStore().load(); return { saved, active: { ...saved.values }, source: saved.source === 'saved' ? 'saved' : 'defaults', previous: null, previousSource: null, changedAt: null }; })());
+  const voiceReady = () => voicePath === 'broker' && native.status().apps.voice.state === 'ready';
+  async function pushTuning() {
+    if (!voiceReady()) return { pushed: false, native: null };
+    try { return { pushed: true, native: (await native.supervisor.invoke('voice', 'voice', 'tuning', { values: tuningState().active }, { deadlineMs: 3000 })).result }; }
+    catch (e) { return { pushed: false, native: null, nativeError: String(e?.message ?? e).slice(0, 300) }; }
+  }
+  async function readTuning(extra = {}) {
+    const t = tuningState();
+    let nativeState = extra.native ?? null, nativeError = extra.nativeError ?? null;
+    if (!nativeState && !nativeError && voiceReady()) {
+      try { nativeState = (await native.supervisor.invoke('voice', 'voice', 'tuning', {}, { deadlineMs: 2000 })).result; } catch (e) { nativeError = String(e?.message ?? e).slice(0, 300); }
+    }
+    return { path: voicePath, voiceRunning: voiceReady(), active: { ...t.active }, activeHash: voiceTuningHash(t.active), source: t.source, changedAt: t.changedAt,
+      previous: t.previous ? { ...t.previous } : null, previousSource: t.previousSource,
+      saved: { source: t.saved.source, savedAt: t.saved.savedAt ?? null, hash: t.saved.source === 'saved' ? t.saved.hash : null, values: t.saved.source === 'saved' ? { ...t.saved.values } : null, note: t.saved.note ?? null },
+      activeIsSaved: t.saved.source === 'saved' && sameVoiceTuning(t.active, t.saved.values), activeIsDefault: sameVoiceTuning(t.active, VOICE_TUNING_DEFAULTS),
+      defaults: { ...VOICE_TUNING_DEFAULTS }, parameters: VOICE_TUNING_PARAMETERS, native: nativeState, nativeError, ...(extra.pushed != null ? { pushed: extra.pushed } : {}),
+      basis: 'TAI Tuning values for LocAI Voice; scalars only. Changing them never restarts capture or changes the microphone.' };
+  }
+  async function changeTuning(body) {
+    if (voicePath !== 'broker') return { code: 409, body: { error: 'TAI Tuning needs LocAI Voice; the legacy speech helper (LOCAI_TAI_VOICE_PATH=legacy) keeps its fixed v6.8.3 values for comparison.' } };
+    const t = tuningState(), action = String(body?.action ?? '');
+    const set = (values, source) => { t.previous = { ...t.active }; t.previousSource = t.source; t.active = { ...values }; t.source = source; t.changedAt = now(); };
+    if (action === 'apply') {
+      const v = validateVoiceTuning(body?.values ?? null, t.active);
+      if (!v.ok) return { code: 422, body: { error: v.errors.join('; '), errors: v.errors } };
+      if (!sameVoiceTuning(v.values, t.active)) set(v.values, t.saved.source === 'saved' && sameVoiceTuning(v.values, t.saved.values) ? 'saved' : sameVoiceTuning(v.values, VOICE_TUNING_DEFAULTS) ? 'defaults' : 'applied');
+    } else if (action === 'revert') {
+      if (!t.previous) return { code: 409, body: { error: 'Nothing to revert: no change was applied in this LocAI session.' } };
+      const back = t.previous, backSource = t.previousSource;
+      t.previous = null; t.previousSource = null; t.active = { ...back }; t.source = backSource ?? 'applied'; t.changedAt = now();
+    } else if (action === 'defaults') {
+      if (!sameVoiceTuning(t.active, VOICE_TUNING_DEFAULTS)) set(VOICE_TUNING_DEFAULTS, 'defaults');
+    } else if (action === 'save') {
+      const r = calibrationStore().save(t.active, { voiceBuild: native.status().apps?.voice?.hello?.build ?? null, note: typeof body?.note === 'string' ? body.note : '' });
+      if (!r.ok) return { code: 422, body: { error: r.errors.join('; ') } };
+      t.saved = r; t.source = 'saved';
+      return { code: 200, body: await readTuning() };
+    } else return { code: 422, body: { error: 'action must be apply, revert, defaults or save.' } };
+    return { code: 200, body: await readTuning(await pushTuning()) };
+  }
+  async function readLevels() {
+    if (voicePath !== 'broker') return { path: 'legacy', voiceRunning: false, capturing: false, note: 'The legacy speech helper reports no levels.' };
+    if (!voiceReady()) return { path: 'broker', voiceRunning: false, capturing: false, note: 'LocAI Voice is not running. Start a local voice session to see live levels.' };
+    try { return { path: 'broker', voiceRunning: true, ...(await native.supervisor.invoke('voice', 'voice', 'levels', {}, { deadlineMs: 1500 })).result }; }
+    catch (e) { return { path: 'broker', voiceRunning: true, capturing: false, error: String(e?.message ?? e).slice(0, 300) }; }
+  }
+
   const broker = {
     status() {
       const n = native.status(), v = n.apps.voice, fresh = n.build.voice.freshness;
@@ -230,6 +291,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
       const ambientStart = verb === 'start' && !!fields.ambient;
       if (verb === 'start' && !ambientStart) clearAmbient();   // a live session's capture is never stopped by an ambient consent ending
       if (verb === 'start') { await retain({ ambient: false }); captureMode = CAPTURE_MODES.has(body?.mode) ? body.mode : null; }   // LocAI Voice resets its barge-in counters at each capture
+      if (verb === 'start' && !ambientStart) await pushTuning();   // TAI Tuning: the owner's active values, also after LocAI Voice restarted
       if (ambientStart) {
         const a = native.consent.authorize('voice', 'start', fields, null);
         if (!a.ok) return { code: 403, body: { error: a.error, code: a.code } };
@@ -355,11 +417,14 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     if (url.pathname.startsWith('/tai/background/')) return background.handle(url, req, json, res);
     if (url.pathname.startsWith('/tai/memory/')) { try { return await memoryStore().handle(url, req, json, res); } catch (e) { json(503, { error: `TAI memory unavailable: ${e.message}`, code: e.code ?? 'memory-unavailable' }); return true; } }
     if (url.pathname.startsWith('/tai/telemetry/')) { try { return await telemetryStore().handle(url, req, json, res); } catch (e) { json(503, { error: `Telemetry store unavailable: ${e.message}`, code: e.code ?? 'telemetry-unavailable' }); return true; } }
-    const isGet = url.pathname === '/tai/speech/status' || url.pathname === '/tai/speech/events' || url.pathname === '/tai/speech/retained-stats' || url.pathname === '/tai/xai/broker-status';
+    const isGet = url.pathname === '/tai/speech/status' || url.pathname === '/tai/speech/events' || url.pathname === '/tai/speech/retained-stats' || url.pathname === '/tai/xai/broker-status'
+      || url.pathname === '/tai/speech/levels' || (url.pathname === '/tai/speech/tuning' && req.method === 'GET');
     const g = guardRequest(req, { mutating: !isGet });
     if (!g.ok) { json(g.code, { error: g.error }); return true; }
     if (url.pathname === '/tai/speech/status') { json(200, status()); return true; }
     if (url.pathname === '/tai/speech/retained-stats') { json(200, voicePath === 'broker' ? await retainedStats() : { since: null, voiceRunning: false, bargeIn: {}, ambient: {}, path: 'legacy', basis: 'the legacy helper keeps no counters' }); return true; }
+    if (url.pathname === '/tai/speech/levels') { json(200, await readLevels()); return true; }
+    if (url.pathname === '/tai/speech/tuning' && req.method === 'GET') { json(200, voicePath === 'broker' ? await readTuning() : { path: 'legacy', voiceRunning: false, parameters: VOICE_TUNING_PARAMETERS, defaults: { ...VOICE_TUNING_DEFAULTS }, note: 'TAI Tuning needs LocAI Voice; the legacy helper keeps its fixed values.' }); return true; }
     if (url.pathname === '/tai/xai/broker-status') { json(200, brokerStatus(url.searchParams.get('browserKey') === '1')); return true; }
     if (url.pathname === '/tai/speech/launch') { const r = launch(); json(r.code, r.body); return true; }
     if (url.pathname === '/tai/speech/stop') { const r = await stop(); json(r.code, r.body); return true; }
@@ -378,6 +443,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     const { body, error } = await readBoundedJson(req, 32 * 1024);
     if (error) { json(400, { error: 'Bad or oversized request.' }); return true; }
     if (url.pathname === '/tai/speech/command') { const r = await command(body); json(r.code, r.body); return true; }
+    if (url.pathname === '/tai/speech/tuning') { const r = await changeTuning(body); json(r.code, r.body); return true; }
     if (url.pathname === '/tai/xai/client-secret') { const r = await mintSecret(body); json(r.code, r.body); return true; }
     json(404, { error: 'unknown TAI route' }); return true;
   }

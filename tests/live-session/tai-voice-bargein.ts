@@ -16,6 +16,8 @@ import { checksForLoop, runCheck } from '../../src/utils/tai/acceptance';
 import type { TaiAssistantTurnV1 } from '../../src/utils/tai/sessionProtocol';
 import type { TaiResponder } from '../../src/utils/tai/responder';
 import { provesAsync, proves, finishEvidenceSuite } from '../support/evidence';
+import { VOICE_TUNING_PARAMETERS } from '../../scripts/tai-native/voice-tuning.mjs';
+import { VOICE_TUNING_CONTROLS } from '../../src/utils/tai/tuning/voiceTuning';
 
 const realFetch = globalThis.fetch;
 async function launcher(env: Record<string, string>) {
@@ -155,6 +157,50 @@ else {
     }
     // The lower threshold never lets TAI's own voice or wordless noise interrupt.
     for (const id of ['Q3-quiet-owner-speakers-own-voice', 'Q4-quiet-owner-cough-no-words']) assert.equal(get(id, 'voice-turn-engine').correct, true, id);
+  });
+
+  // v6.8.5 voice closure (owner loop C round 3: Blue Yeti Pro over USB, headphones, 87/87 refusals well under the
+  // threshold, no owner level ever measured). Scenarios model device channels → converter → recognizer.
+  proves({ claim: ['v685.voice_closure_aligned_gate'], id: 'v685.closure.aligned_gate_capture_paths', evidence: 'artifact', sourceRef: `bargein-sim (${sim.compiler}): SignalMeter levels of the recognizer's buffer → VoiceTurnEngine.energy; Y1–Y11 capture-path scenarios`, detail: 'scripted capture paths; which one the owner\'s Mac has is measured only there' }, () => {
+    const rows = sim.rows as Array<{ scenario: string; listener: string; correct: boolean; knownLimit: boolean; unconfirmedShown: number; heldPartials: number; tuningAppliedAtMs: number; interruptionEndMs: number }>;
+    const get = (id: string, who: string) => { const r = rows.find(x => x.scenario === id && x.listener === who); assert.ok(r, `${id} / ${who}`); return r!; };
+    const engine = (id: string) => get(id, 'voice-turn-engine'), channel0 = (id: string) => get(id, 'engine-channel0-measurement');
+    // Mono, stereo either channel, DC offset, 192 kHz buffers, quiet voice with a fast reply: the aligned gate handles them.
+    for (const id of ['Y1-mono-normal', 'Y2-stereo-equal-channels', 'Y3-stereo-voice-on-channel-1', 'Y3-stereo-voice-on-channel-0', 'Y4-dc-offset-quiet-speech', 'Y9-192kHz-device', 'Y11-quiet-voice-fast-reply'])
+      assert.equal(engine(id).correct, true, `aligned gate: ${id}`);
+    // Measuring device channel 0 (DC included) — what f9167c6 did — fails when the voice is not on channel 0 or a DC offset dominates.
+    for (const id of ['Y3-stereo-voice-on-channel-1', 'Y4-dc-offset-quiet-speech']) assert.equal(channel0(id).correct, false, `channel-0 gate reproduces: ${id}`);
+    // Safeguards hold with no words, loud room noise, and TAI's own voice on speakers, also under a calibrated low threshold.
+    for (const id of ['Y6-loud-room-noise-no-words', 'Y7-stereo-speakers-echo-calibrated', 'Y8-calibrated-cough-no-words']) assert.equal(engine(id).correct, true, `safeguard: ${id}`);
+    // A genuinely very quiet microphone is a calibration matter, not hidden: wrong at recommended values, right once calibrated.
+    assert.equal(engine('Y5-very-quiet-mic-defaults').knownLimit, true); assert.equal(engine('Y5-very-quiet-mic-defaults').correct, false);
+    assert.equal(engine('Y5-very-quiet-mic-calibrated').correct, true);
+  });
+  proves({ claim: ['v685.voice_closure_aligned_gate'], id: 'v685.closure.level_meter_layouts', evidence: 'artifact', sourceRef: 'SignalMeter.swift allChannelLevels / int16Level / floatLevel / combinedLevel with known sine answers' }, () => {
+    const m = sim.meter as Record<string, boolean> | null;
+    assert.ok(m, 'the sim printed the meter checks');
+    for (const k of ['interleaved-left', 'interleaved-right', 'deinterleaved-left', 'int16-scaled', 'dc-removed', 'combined-by-power', 'bounded-channels', 'non-finite-ignored']) assert.equal(m![k], true, k);
+  });
+  proves({ claim: ['v685.voice_closure_live_tuning'], id: 'v685.closure.retune_waits_for_boundary', evidence: 'artifact', sourceRef: 'VoiceTurnEngine.proposeTuning → applyPendingTuningIfSafe (safeToRetune)' }, () => {
+    const r = (sim.rows as Array<{ scenario: string; listener: string; correct: boolean; tuningAppliedAtMs: number; interruptionEndMs: number }>).find(x => x.scenario === 'Y10-retune-mid-utterance-waits' && x.listener === 'voice-turn-engine')!;
+    assert.equal(r.correct, true, 'the interruption in progress was decided with the values it started with (a 600 ms hold would have refused it)');
+    assert.ok(r.tuningAppliedAtMs > r.interruptionEndMs, `applied only after the utterance (${r.tuningAppliedAtMs} > ${r.interruptionEndMs})`);
+  });
+  proves({ claim: ['v685.voice_closure_transcript_semantics'], id: 'v685.closure.unconfirmed_words_are_held', evidence: 'artifact', sourceRef: 'VoiceTurnEngine.result: partial {held:true} while TAI talks without a confirmed interruption' }, () => {
+    const rows = sim.rows as Array<{ scenario: string; listener: string; unconfirmedShown: number; heldPartials: number }>;
+    for (const id of ['S3-speakers-own-voice-across-sentences-echo90', 'Q3-quiet-owner-speakers-own-voice', 'Y7-stereo-speakers-echo-calibrated', 'Y5-very-quiet-mic-defaults']) {
+      const r = rows.find(x => x.scenario === id && x.listener === 'voice-turn-engine')!;
+      assert.equal(r.unconfirmedShown, 0, `${id}: nothing shown as the owner's words that never became a turn`);
+    }
+    assert.ok(rows.find(x => x.scenario === 'Y5-very-quiet-mic-defaults' && x.listener === 'voice-turn-engine')!.heldPartials > 0, 'refused interruption words were held, not dropped silently');
+  });
+  proves({ claim: ['v685.voice_closure_live_tuning'], id: 'v685.closure.tuning_allowlist_matches_swift', evidence: 'artifact', sourceRef: 'VoiceTurnEngine.parameters (BargeIn.swift) = voice-tuning.mjs = voiceTuning.ts' }, () => {
+    const swift = (sim.spec as { spec: Array<{ key: string; min: number; max: number; default: number; integer: boolean }>; defaults: Record<string, number> } | null);
+    assert.ok(swift, 'the sim printed the Swift allowlist');
+    const norm = (xs: Array<{ key: string; min: number; max: number; default: number; integer: boolean }>) => xs.map(p => ({ key: p.key, min: p.min, max: p.max, default: p.default, integer: p.integer }));
+    assert.deepEqual(norm(swift!.spec), norm(VOICE_TUNING_PARAMETERS as never), 'launcher allowlist = LocAI Voice allowlist');
+    assert.deepEqual(norm(swift!.spec), norm(VOICE_TUNING_CONTROLS as never), 'owner-facing controls = LocAI Voice allowlist');
+    for (const p of swift!.spec) assert.equal(swift!.defaults[p.key], p.default, `the engine's own default for ${p.key} is the declared default`);
   });
 }
 

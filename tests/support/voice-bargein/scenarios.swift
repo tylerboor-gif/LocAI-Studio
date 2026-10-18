@@ -154,6 +154,63 @@ do {
     scenarios.append((s, false))
 }
 
+// ── v6.8.5 voice closure (owner loop C round 3: Blue Yeti Pro over USB, headphones; 87/87 refusals "well under the
+// threshold", no owner level ever learned) — the capture path modelled: device channels → converter → recognizer.
+// Which of these is the owner's Mac is NOT known off the Mac; each is a case the gate must handle.
+func yeti(_ id: String, _ summary: String, level: Float, device: DeviceModel, ambient: Float = 0.001, echo: Float = 0, interrupt: Bool = true,
+          tuning: [String: Double] = [:], words: Bool = true) -> Scenario {
+    var s = Scenario(id: id, summary: summary, expectBargeIn: interrupt && words, expectFinals: interrupt && words ? 2 : 1)
+    s.ambient = ambient; s.echoRms = echo; s.device = device; s.tuning = tuning
+    s.owner = [Burst(from: 0, to: 2500, rms: level, syllabic: true)]; s.heard = questionHeard; s.replyAt = questionClosed + 800; s.sentences = tips
+    let at = s.replyAt + 1200
+    if interrupt {
+        s.owner.append(Burst(from: at, to: at + 1300, rms: level, syllabic: true))
+        if words { s.heard += [Heard(at: at + 600, text: "wait", final: false), Heard(at: at + 900, text: "wait hold on", final: false), Heard(at: at + 1400, text: "wait hold on a second", final: true)] }
+    }
+    s.endAt = at + 4000
+    return s
+}
+let stereo = DeviceModel(channels: 2, voiceGain: [1, 1], dc: [0, 0])
+scenarios.append((yeti("Y1-mono-normal", "Mono device, normal speech (0.03 RMS, syllabic).", level: 0.03, device: DeviceModel()), false))
+scenarios.append((yeti("Y2-stereo-equal-channels", "Stereo device, the voice equal on both channels; the converter keeps channel 0.", level: 0.03, device: stereo), false))
+scenarios.append((yeti("Y3-stereo-voice-on-channel-1", "Stereo device, the voice on channel 1 only (channel 0 carries room noise); the converter mixes, so the recognizer hears the voice.", level: 0.03,
+                       device: DeviceModel(channels: 2, voiceGain: [0, 1], noise: [0.002, 0.001], dc: [0, 0], mix: .mixesChannels)), false))
+scenarios.append((yeti("Y3-stereo-voice-on-channel-0", "Stereo device, the voice on channel 0 only; the converter keeps channel 0.", level: 0.03,
+                       device: DeviceModel(channels: 2, voiceGain: [1, 0], noise: [0.001, 0.002], dc: [0, 0])), false))
+scenarios.append((yeti("Y4-dc-offset-quiet-speech", "Stereo device with a 0.004 DC offset on both channels and quiet speech (0.008 RMS): the offset dominates a raw RMS.", level: 0.008,
+                       device: DeviceModel(channels: 2, voiceGain: [1, 1], noise: [0.0008, 0.0008], dc: [0.004, 0.004]), ambient: 0.0008), false))
+scenarios.append((yeti("Y5-very-quiet-mic-defaults", "Mono, very quiet microphone (0.005 RMS at the recognizer), recommended values: under the 0.006 lowest threshold. Needs calibration (TAI Tuning).", level: 0.005,
+                       device: DeviceModel(), ambient: 0.0006), true))
+scenarios.append((yeti("Y5-very-quiet-mic-calibrated", "Same very quiet microphone, calibrated in TAI Tuning: starting threshold 5, lowest threshold 3 thousandths.", level: 0.005,
+                       device: DeviceModel(), ambient: 0.0006, tuning: ["startThresholdMilli": 5, "minimumThresholdMilli": 3]), false))
+scenarios.append((yeti("Y6-loud-room-noise-no-words", "Stereo, loud steady room noise (0.03), owner silent during the reply, nothing recognised.", level: 0.03,
+                       device: stereo, ambient: 0.03, interrupt: false), false))
+do {   // TAI's own voice on speakers, transcribed, owner silent: rejected as echo even with a calibrated low threshold
+    var s = yeti("Y7-stereo-speakers-echo-calibrated", "Stereo, speakers: TAI's voice reaches both channels at 0.03 and is transcribed; owner silent; calibrated low thresholds (start 5, lowest 3).", level: 0.016,
+                 device: stereo, ambient: 0.001, echo: 0.03, interrupt: false, tuning: ["startThresholdMilli": 5, "minimumThresholdMilli": 3])
+    s.heard += [Heard(at: s.replyAt + 900, text: "here are ten", final: false), Heard(at: s.replyAt + 1900, text: "here are ten tips for recording", final: false),
+                Heard(at: s.replyAt + 2700, text: "here are ten tips for recording vocals at home", final: true)]
+    scenarios.append((s, false))
+}
+scenarios.append((yeti("Y8-calibrated-cough-no-words", "Very quiet microphone calibrated low (start 5, lowest 3); a noise with no words during the reply.", level: 0.005,
+                       device: DeviceModel(), ambient: 0.0006, tuning: ["startThresholdMilli": 5, "minimumThresholdMilli": 3], words: false), false))
+do {   // the floor alone: mono, voice on channel 0, no DC, a quiet voice and a fast (Apple fast-lane) reply
+    var s = yeti("Y11-quiet-voice-fast-reply", "Mono, no DC offset, quiet voice (0.008 RMS); TAI answers 300 ms after the turn closes, so there is no quiet moment outside speech and playback.", level: 0.008,
+                 device: DeviceModel(), ambient: 0.0008)
+    let shift = 500.0   // replyAt questionClosed + 300 instead of + 800
+    s.replyAt -= shift; s.owner[1] = Burst(from: s.owner[1].from - shift, to: s.owner[1].to - shift, rms: 0.008, syllabic: true)
+    s.heard = s.heard.map { $0.at > questionClosed ? Heard(at: $0.at - shift, text: $0.text, final: $0.final) : $0 }
+    scenarios.append((s, false))
+}
+scenarios.append((yeti("Y9-192kHz-device", "Stereo device at 192 kHz: 4,096-frame buffers last 21 ms instead of 85 ms.", level: 0.03,
+                       device: DeviceModel(channels: 2, voiceGain: [1, 1], dc: [0, 0], bufferMs: 21.33)), false))
+do {   // a retune while the owner is mid-interruption waits; the decision in progress uses the values it started with
+    var s = yeti("Y10-retune-mid-utterance-waits", "Owner interrupts; 150 ms into it the speech hold is retuned to 600 ms (it would refuse this interruption). The change waits for the boundary.", level: 0.03, device: DeviceModel())
+    s.owner[1] = Burst(from: s.owner[1].from, to: s.owner[1].from + 500, rms: 0.03)   // a 0.5 s interruption
+    s.retuneAt = s.owner[1].from + 150; s.retune = ["speechHoldMs": 600]
+    scenarios.append((s, false))
+}
+
 // S8 — known limit: steady music in the room at half the owner's speaking level, playing for 5 s and for 60 s before
 // the question. Neither listener separates speech from music in this gate (M9's sound classifier serves ambient
 // listening); with long-running music both thresholds converge on the music level.
@@ -172,12 +229,58 @@ for preRoll in [5000.0, 60000] {
 
 func json(_ v: Any) -> String { String(data: try! JSONSerialization.data(withJSONObject: v, options: [.sortedKeys]), encoding: .utf8)! }
 for (s, knownLimit) in scenarios {
-    for (name, make) in [("legacy-v6.8.3-listener", { LegacyTarget() as Target }), ("voice-turn-engine", { EngineTarget() as Target })] {
+    for (name, make) in [("legacy-v6.8.3-listener", { LegacyTarget() as Target }), ("engine-channel0-measurement", { EngineTarget(aligned: false) as Target }), ("voice-turn-engine", { EngineTarget() as Target })] {
+        if name == "legacy-v6.8.3-listener" && (!s.tuning.isEmpty || s.retuneAt != nil) { continue }   // the legacy helper has no tuning
         let o = run(s, make())
         let bargeOk = (o.bargeIns > 0) == s.expectBargeIn
         let finalsOk = o.finals.count == s.expectFinals
         print(json(["scenario": s.id, "summary": s.summary, "listener": name, "knownLimit": knownLimit, "expectBargeIn": s.expectBargeIn, "expectFinals": s.expectFinals,
                     "bargeIns": o.bargeIns, "stoppedAtMs": o.stoppedAt.map { Int($0) } ?? -1, "finals": o.finals.count, "echoSuppressed": o.echoSuppressed,
-                    "lateResultsAbsorbed": o.lateAbsorbed, "sentencesSpoken": o.sentencesSpoken, "correct": bargeOk && finalsOk]))
+                    "lateResultsAbsorbed": o.lateAbsorbed, "sentencesSpoken": o.sentencesSpoken, "heldPartials": o.heldPartials, "unconfirmedShown": o.unconfirmedShown,
+                    "tuningAppliedAtMs": o.tuningAppliedAt.map { Int($0) } ?? -1, "interruptionEndMs": s.retuneAt != nil ? Int(s.owner.last!.to) : -1, "correct": bargeOk && finalsOk]))
     }
+}
+// The TAI Tuning allowlist as LocAI Voice defines it (compared with voice-tuning.mjs and voiceTuning.ts by the tests).
+print(json(["spec": VoiceTurnEngine.parameters.map { ["key": $0.key, "min": $0.min, "max": $0.max, "default": $0.defaultValue, "integer": $0.integer] },
+            "defaults": VoiceTurnEngine.values(of: VoiceTurnEngine.Tuning())]))
+// The level meter itself (SignalMeter.swift): layouts and sample formats LocAI Voice may be handed, with known answers.
+do {
+    let frames = 4800, amp: Float = 0.1
+    let sine = (0..<frames).map { amp * Float(sin(2 * Double.pi * 440 * Double($0) / 48000)) }
+    let expected = amp / Float(2).squareRoot()                                   // RMS of a sine
+    let close = { (a: Float, b: Float) in abs(a - b) <= max(0.0005, b * 0.02) }
+    var checks: [String: Bool] = [:]
+    // Stereo, interleaved: voice on the left only, then on the right only.
+    for (name, voiceOn) in [("interleaved-left", 0), ("interleaved-right", 1)] {
+        var inter = [Float](repeating: 0, count: frames * 2)
+        for i in 0..<frames { inter[i * 2 + voiceOn] = sine[i] }
+        let lv = inter.withUnsafeBufferPointer { p in allChannelLevels(channels: 2, interleaved: true, frames: frames, channel: { _ in p.baseAddress }, toFloat: { $0 }) }
+        checks[name] = lv.count == 2 && close(lv[voiceOn].rms, expected) && lv[1 - voiceOn].rms < 0.0001
+    }
+    // Stereo, non-interleaved (AVAudioEngine's usual Float32 layout).
+    do {
+        let left = sine, right = [Float](repeating: 0, count: frames)
+        let lv = left.withUnsafeBufferPointer { l in right.withUnsafeBufferPointer { r in allChannelLevels(channels: 2, interleaved: false, frames: frames, channel: { $0 == 0 ? l.baseAddress : r.baseAddress }, toFloat: { $0 }) } }
+        checks["deinterleaved-left"] = close(lv[0].rms, expected) && lv[1].rms < 0.0001
+    }
+    // Int16 mono (a typical recognizer format), scaled to full scale.
+    do {
+        let ints = sine.map { Int16(($0 * 32767).rounded()) }
+        let lv = ints.withUnsafeBufferPointer { int16Level($0.baseAddress!, frames: frames) }
+        checks["int16-scaled"] = close(lv.rms, expected)
+    }
+    // A DC offset is reported, and does not count as loudness.
+    do {
+        let offset = sine.map { $0 * 0.1 + 0.3 }
+        let lv = offset.withUnsafeBufferPointer { floatLevel($0.baseAddress!, frames: frames) }
+        checks["dc-removed"] = close(lv.rms, expected * 0.1) && abs(lv.dc - 0.3) < 0.001
+    }
+    // Two channels into one level by power, never the loudest channel alone.
+    checks["combined-by-power"] = close(combinedLevel([ChannelLevel(rms: 0.02, dc: 0, peak: 0), ChannelLevel(rms: 0, dc: 0, peak: 0)]), 0.02 / Float(2).squareRoot())
+    do {   // a 12-channel interface: at most 8 channels are measured (bounded diagnostics)
+        let many = [Float](repeating: 0.01, count: 12 * 10)
+        checks["bounded-channels"] = many.withUnsafeBufferPointer { p in allChannelLevels(channels: 12, interleaved: true, frames: 10, channel: { _ in p.baseAddress }, toFloat: { $0 }) }.count == meterMaxChannels
+    }
+    checks["non-finite-ignored"] = [Float.nan, 0.1, -0.1, Float.infinity].withUnsafeBufferPointer { floatLevel($0.baseAddress!, frames: 4) }.rms.isFinite
+    print(json(["meter": checks]))
 }

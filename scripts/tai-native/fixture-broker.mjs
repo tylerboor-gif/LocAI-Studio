@@ -13,6 +13,7 @@
 import { connect } from 'node:net';
 import { readFileSync } from 'node:fs';
 import { createSensesTwins } from './fixture-senses.mjs';
+import { VOICE_TUNING_DEFAULTS, VOICE_TUNING_PARAMETERS, validateVoiceTuning } from './voice-tuning.mjs';
 
 const argv = process.argv.slice(2);
 const arg = (k) => { const i = argv.indexOf(`--${k}`); return i === -1 ? null : argv[i + 1]; };
@@ -94,6 +95,12 @@ const ambientBucket = (n) => (n <= 3 ? '1-3' : n <= 10 ? '4-10' : n <= 30 ? '11-
 const bargeCounters = {};
 const bump = (k) => { bargeCounters[k] = (bargeCounters[k] ?? 0) + 1; };
 const wordMs = Number(process.env.LOCAI_TAI_FIXTURE_WORD_MS || 40);
+/* v6.8.5 voice closure — twin of VoiceTurnEngine's runtime tuning (same allowlist and validation, voice-tuning.mjs).
+   The twin has no utterance in progress between invokes, so an accepted proposal is always at a safe boundary. */
+const voiceTuning = { values: { ...VOICE_TUNING_DEFAULTS }, revision: 0, appliedRevision: 0, appliedAt: null };
+const tuningStateTwin = () => ({ effective: { ...voiceTuning.values }, revision: voiceTuning.revision, appliedRevision: voiceTuning.appliedRevision, defaults: { ...VOICE_TUNING_DEFAULTS },
+  spec: VOICE_TUNING_PARAMETERS.map(p => ({ key: p.key, min: p.min, max: p.max, default: p.default, integer: p.integer })), ...(voiceTuning.appliedAt ? { appliedAgoMs: now() - voiceTuning.appliedAt } : {}),
+  basis: 'LocAI Voice turn engine values in use; scalars only', fixture: true });
 function stopSpeaking(cause) {
   if (!speaking) return false;
   const s = speaking; speaking = null; clearTimeout(s.timer);
@@ -108,7 +115,7 @@ function step() {
   else s.timer = setTimeout(step, wordMs);
 }
 const voice = {
-  manifest: () => ({ id: 'voice', version: '1', protocol: 'locai-tai-speech/1', operations: ['hello', 'voices', 'start', 'stop', 'speak', 'replyEnd', 'interrupt', 'bargeIn', 'bargeInStats', 'ambientStats', 'interruptionDiagnostics', 'simulate'], readiness: 'ready', readinessReason: '', permission: { microphone: 'granted' }, osGating: { minimum: '26.0' }, fixture: true }),
+  manifest: () => ({ id: 'voice', version: '1', protocol: 'locai-tai-speech/1', operations: ['hello', 'voices', 'start', 'stop', 'speak', 'replyEnd', 'interrupt', 'bargeIn', 'bargeInStats', 'ambientStats', 'interruptionDiagnostics', 'tuning', 'levels', 'simulate'], readiness: 'ready', readinessReason: '', permission: { microphone: 'granted' }, osGating: { minimum: '26.0' }, fixture: true }),
   invoke(call) {
     const c = call.args;
     switch (call.op) {
@@ -128,8 +135,23 @@ const voice = {
           bump('segments'); speaking = { id: c.utteranceId, reply, words: String(c.text).split(/\s+/), i: 0, started: now(), timer: null }; }
         voiceEvent('ttsStarted', { utteranceId: c.utteranceId }); speaking.timer = setTimeout(step, wordMs); break;
       case 'replyEnd': break;
-      case 'bargeInStats': { const stats = { counters: { ...bargeCounters }, noiseFloorMilli: 5, lastThresholdMilli: 20, peakPlaybackRmsMilli: 0, basis: 'scalar counts from LocAI Voice; no words or audio', fixture: true }; voiceEvent('bargeInStats', stats); return call.finish(stats); }
+      case 'bargeInStats': { const stats = { counters: { ...bargeCounters }, noiseFloorMilli: 5, lastThresholdMilli: 20, peakPlaybackRmsMilli: 0, tuningRevision: voiceTuning.appliedRevision, basis: 'scalar counts from LocAI Voice; no words or audio', fixture: true }; voiceEvent('bargeInStats', stats); return call.finish(stats); }
       case 'interruptionDiagnostics': voiceEvent('interruptionDiagnostics', { enabled: c.enabled === true, maxEvents: 128 }); break;
+      case 'tuning': {
+        if (c.values !== undefined) {
+          const v = validateVoiceTuning(c.values, voiceTuning.values);
+          if (!v.ok) { bump('tuning.refused'); return call.fail('bad-tuning', v.errors.join('; '), 'invalid'); }
+          voiceTuning.values = v.values; voiceTuning.revision++; voiceTuning.appliedRevision = voiceTuning.revision; voiceTuning.appliedAt = now();
+          bump('tuning.accepted'); bump('tuning.applied');
+          voiceEvent('tuningApplied', { revision: voiceTuning.appliedRevision, values: { ...v.values } });
+        }
+        return call.finish(tuningStateTwin());
+      }
+      case 'levels': return call.finish({ levelMilli: 0, levelPeakMilli: 0, channelsMilli: capturing ? [0] : [], channelPeaksMilli: capturing ? [0] : [], channelDcMilli: capturing ? [0] : [],
+        noiseFloorMilli: 5, thresholdMilli: voiceTuning.values.startThresholdMilli, ownerLevelMilli: 0, ownerSamples: 0, ownerLevelKnown: false, holdMs: 0, holdNeededMs: voiceTuning.values.speechHoldMs,
+        playback: !!speaking, ownerSpeaking: false, turnHeld: false, energyQualifiedAgoMs: -1, capturing: capturing && !ambient, ambient: !!ambient,
+        ...(capturing ? { device: { sampleRate: 44100, channels: 1, interleaved: false, sampleFormat: 'float32' }, analyzer: { sampleRate: 16000, channels: 1, interleaved: true, sampleFormat: 'int16' } } : {}),
+        tuningRevision: voiceTuning.appliedRevision, basis: 'levels LocAI Voice measured in the last second; scalars only, nothing recorded', fixture: true });
       case 'interrupt': { const had = stopSpeaking(c.cause || 'interrupt'); voiceEvent('interruptAck', { wasSpeaking: had }); return call.finish({ accepted: true, wasSpeaking: had }); }
       case 'bargeIn': break;
       case 'simulate': {
@@ -150,7 +172,7 @@ const voice = {
         const id = `apple-u${++turn}`, words = String(c.text ?? '').split(/\s+/).filter(Boolean);
         voiceEvent('speechStarted', { turnId: id });
         // Gate D twin: {quiet:true} is speech the energy gate refuses (too quiet); outside playback the owner's level is counted.
-        if (speaking && c.quiet === true) { bump('decision.energy-not-qualified'); bump('nq.below-threshold'); bump('nq.peakMilli.15-20'); bump('nq.thresholdMilli.20-30'); bump('playbackTurnsSuppressed'); break; }   // like the engine: no turn
+        if (speaking && c.quiet === true) { bump('partialsHeldDuringPlayback'); voiceEvent('partial', { turnId: id, text: words.join(' '), cumulative: true, held: true }); bump('decision.energy-not-qualified'); bump('nq.below-threshold'); bump('nq.peakMilli.15-20'); bump('nq.thresholdMilli.20-30'); bump('playbackTurnsSuppressed'); break; }   // like the engine: no turn
         if (speaking && words.length >= 2) { const u = speaking.id, reply = speaking.reply; bargedReply = reply; bump('bargeIn'); voiceEvent('bargeIn', { cause: 'speech', detectedAt: now(), utteranceId: u, replyId: reply, betweenSentences: false }); stopSpeaking('speech'); }
         if (!speaking) bump('owner.levelMilli.15-20');
         for (let i = 1; i <= words.length; i++) voiceEvent('partial', { turnId: id, text: words.slice(0, i).join(' '), cumulative: true });

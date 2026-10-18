@@ -5,6 +5,11 @@
 // the AV fields substituted; the driver lists each substitution), and LocAI Voice's VoiceTurnEngine (BargeIn.swift).
 // Both are driven by the same scripted microphone energy, recognizer results and sentence playback.
 //
+// v6.8.5 voice closure: each buffer is modelled along the real capture path. The device delivers 1…n channels (each with
+// its own voice gain, noise and DC offset); AVAudioConverter makes the one-channel buffer SpeechAnalyzer hears (either
+// keeping channel 0 or mixing the channels). The v6.8.3 Listener and the f9167c6 engine measured channel 0 of the device
+// buffer, DC included; the corrected engine measures the recognizer's buffer, DC removed (SignalMeter.swift).
+//
 // What this is: a source-level reproduction with scripted inputs. What it is not: acoustic evidence, a measurement of
 // SpeechTranscriber latency, or the owner's legacy-versus-Voice comparison on the Mac (not performed).
 
@@ -66,6 +71,19 @@ final class SimSpeaker {
 
 // ── scenario description ────────────────────────────────────────────────────────────────────────────
 struct Burst { let from: Double; let to: Double; let rms: Float; var syllabic = false }   // syllabic: level varies buffer to buffer like speech
+/// How AVAudioConverter turns the device channels into the recognizer's one channel (not known for the owner's Mac:
+/// both are modelled; the recognizer transcribing the owner means the voice is in whichever it is).
+enum AnalyzerMix { case keepsChannel0, mixesChannels }
+struct DeviceModel {
+    var channels = 1
+    var voiceGain: [Float] = [1]          // the owner's (and TAI's echoed) voice reaching each channel
+    var noise: [Float]? = nil             // per-channel independent noise; nil = the scenario's ambient on every channel
+    var dc: [Float] = [0]                 // per-channel DC offset
+    var mix: AnalyzerMix = .keepsChannel0
+    var bufferMs: Double = 85.33          // 4,096 frames at 48 kHz; 21.33 at 192 kHz
+}
+/// One microphone buffer as each measurement sees it.
+struct SimBuffer { let ch0Raw: Float; let analyzer: Float; let channels: [Float]; let dc: [Float]; let durationMs: Double }
 struct Heard { let at: Double; let text: String; let final: Bool; var audioStart: Double? = nil; var audioEnd: Double? = nil }
 struct Scenario {
     let id: String
@@ -81,13 +99,18 @@ struct Scenario {
     var endAt: Double = 0
     var expectBargeIn: Bool                // what correct behaviour is
     var expectFinals: Int                  // owner turns that should reach the brain
+    var device = DeviceModel()
+    var tuning: [String: Double] = [:]     // TAI Tuning values proposed before the scenario starts (engine only)
+    var retuneAt: Double? = nil            // propose `retune` at this time (engine only)
+    var retune: [String: Double] = [:]
 }
 
-struct Outcome { var bargeIns = 0; var firstBargeInAt: Double?; var stoppedAt: Double?; var finals: [String] = []; var echoSuppressed = 0; var lateAbsorbed = 0; var sentencesSpoken = 0 }
+struct Outcome { var heldPartials = 0; var unconfirmedShown = 0; var tuningAppliedAt: Double? = nil; var bargeIns = 0; var firstBargeInAt: Double?; var stoppedAt: Double?; var finals: [String] = []; var echoSuppressed = 0; var lateAbsorbed = 0; var sentencesSpoken = 0 }
 
 protocol Target {
     var speaker: SimSpeaker { get }
-    func energy(_ rms: Float)
+    func buffer(_ b: SimBuffer)
+    func propose(_ values: [String: Double])
     func result(_ h: Heard)
     func speak(id: String, reply: String, text: String, final: Bool) -> Bool
     func replyEnd(_ reply: String)
@@ -97,7 +120,8 @@ final class LegacyTarget: Target {
     let speaker = SimSpeaker()
     let l = LegacyListener()
     init() { l.speaker = speaker; l.newTurn() }
-    func energy(_ rms: Float) { l.onEnergy(rms) }
+    func buffer(_ b: SimBuffer) { l.onEnergy(b.ch0Raw) }                                // the helper reads floatChannelData[0]
+    func propose(_ values: [String: Double]) {}
     func result(_ h: Heard) { l.onResult(text: h.text, isFinal: h.final) }
     func speak(id: String, reply: String, text: String, final: Bool) -> Bool { true }   // the helper ignores replyId/final
     func replyEnd(_ reply: String) {}                                                   // the launcher does not forward it
@@ -106,14 +130,20 @@ final class LegacyTarget: Target {
 final class EngineTarget: Target {
     let speaker = SimSpeaker()
     let e: VoiceTurnEngine
-    init() {
+    /// false: the f9167c6 measurement (device channel 0, DC included); true: the recognizer's buffer, DC removed.
+    let aligned: Bool
+    init(aligned: Bool = true) {
+        self.aligned = aligned
         e = VoiceTurnEngine(now: { simClock }, schedule: { ms, body in let w = SimWork(body); simAfter(ms, w); return w }, emit: { emit($0, $1) })
         let sp = speaker
         e.stopSpeech = { cause in sp.stop(cause: cause) }
-        speaker.onEnded = { [weak self] id, completed in self?.e.segmentEnded(utteranceId: id, completed: completed) }
+        speaker.onEnded = { [weak self] id, completed in if !completed { self?.e.stopAcknowledged(cause: nil) }; self?.e.segmentEnded(utteranceId: id, completed: completed) }
         e.newTurn()
     }
-    func energy(_ rms: Float) { e.energy(rms) }
+    func buffer(_ b: SimBuffer) {
+        if aligned { e.energy(b.analyzer, durationMs: b.durationMs, channels: b.channels, channelDc: b.dc) } else { e.energy(b.ch0Raw) }
+    }
+    func propose(_ values: [String: Double]) { let errors = e.proposeTuning(values); precondition(errors.isEmpty, "\(errors)") }
     func result(_ h: Heard) { e.result(text: h.text, isFinal: h.final, audioStart: h.audioStart, audioEnd: h.audioEnd) }
     func speak(id: String, reply: String, text: String, final: Bool) -> Bool { e.segmentStarted(utteranceId: id, replyId: reply, text: text, final: final) }
     func replyEnd(_ reply: String) { e.replyEnded(replyId: reply) }
@@ -146,28 +176,49 @@ func run(_ s: Scenario, _ target: Target) -> Outcome {
         aborted = true
         simAfter(30, SimWork { _ = target.speaker.stop(cause: "interrupt") })
     }
+    if !s.tuning.isEmpty { target.propose(s.tuning) }
+    if let at = s.retuneAt { let values = s.retune; simAt(at, SimWork { target.propose(values) }) }
     if !s.sentences.isEmpty { simAt(s.replyAt, SimWork { speakSentence(0) }) }
     for h in s.heard { simAt(h.at, SimWork { target.result(h) }) }
-    // microphone buffers: 4,096 frames at 48 kHz ≈ 85 ms
+    // microphone buffers along the capture path (see DeviceModel)
+    let d = s.device, n = max(1, d.channels)
     var t = 0.0
     while t <= s.endAt {
         let at = t
         simAt(at, SimWork {
-            var power = s.ambient * s.ambient
+            var voicePower: Float = 0
             for b in s.owner where at >= b.from && at < b.to {
                 var level = b.rms
                 if b.syllabic { let k = Int(at / 85.33) % 3; level *= k == 2 ? 0.45 : k == 1 ? 0.85 : 1.15 }   // a quieter buffer between syllables
-                power += level * level
+                voicePower += level * level
             }
-            if target.speaker.speaking { power += s.echoRms * s.echoRms }
-            target.energy(power.squareRoot())
+            if target.speaker.speaking { voicePower += s.echoRms * s.echoRms }
+            let voice = voicePower.squareRoot()
+            let gain = (0..<n).map { $0 < d.voiceGain.count ? d.voiceGain[$0] : d.voiceGain.last ?? 1 }
+            let noise = (0..<n).map { c in d.noise.map { c < $0.count ? $0[c] : $0.last ?? 0 } ?? s.ambient }
+            let dc = (0..<n).map { $0 < d.dc.count ? d.dc[$0] : d.dc.last ?? 0 }
+            let channels = (0..<n).map { c in (voice * gain[c] * voice * gain[c] + noise[c] * noise[c]).squareRoot() }   // AC level per channel
+            let analyzer: Float
+            switch d.mix {
+            case .keepsChannel0: analyzer = channels[0]
+            case .mixesChannels:   // the voice is the same source on every channel (adds in amplitude); noise is independent
+                let v = voice * gain.reduce(0, +) / Float(n), nz = noise.reduce(Float(0)) { $0 + $1 * $1 }.squareRoot() / Float(n)
+                analyzer = (v * v + nz * nz).squareRoot()
+            }
+            let raw0 = (channels[0] * channels[0] + dc[0] * dc[0]).squareRoot()                                    // RMS of channel 0 with its DC
+            target.buffer(SimBuffer(ch0Raw: raw0, analyzer: analyzer, channels: channels, dc: dc, durationMs: d.bufferMs))
         })
-        t += 85.33
+        t += d.bufferMs
     }
     simRun(until: s.endAt)
     simOnEmit = nil
+    let finalTurnIds = Set(simEvents.filter { $0.type == "final" }.compactMap { $0.fields["turnId"] as? String })
     for e in simEvents {
         switch e.type {
+        case "partial":
+            if e.fields["held"] as? Bool == true { out.heldPartials += 1 }
+            else if let id = e.fields["turnId"] as? String, !finalTurnIds.contains(id) { out.unconfirmedShown += 1 }   // shown, never became a turn
+        case "tuningApplied": if out.tuningAppliedAt == nil, s.retuneAt != nil, e.at >= (s.retuneAt ?? 0) { out.tuningAppliedAt = e.at }
         case "bargeIn": out.bargeIns += 1; if out.firstBargeInAt == nil { out.firstBargeInAt = e.at }
         case "final": out.finals.append(e.fields["text"] as? String ?? "")
         case "echoSuppressed": out.echoSuppressed += 1

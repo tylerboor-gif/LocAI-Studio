@@ -142,6 +142,7 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable 
                                      "heardMs": Int(nowMs() - startedAt), "basis": "synthesizer-range"]
         if let asked = stopRequestedAt { fields["stopLatencyMs"] = Int(nowMs() - asked); fields["cause"] = stopCause ?? "stop" }
         utteranceId = nil
+        if !completed { engine?.stopAcknowledged(cause: stopCause) }   // the audible stop, timed from the barge-in decision
         engine?.segmentEnded(utteranceId: id, completed: completed)
         emit("ttsEnded", fields)
     }
@@ -172,6 +173,9 @@ final class Listener: @unchecked Sendable {
     var captureDeadline: DispatchWorkItem?
     var diagnosticsEnabled = false
     var diagnosticCount = 0
+    /// v6.8.5 voice closure: the capture's device layout and the recognizer's, as scalars (TAI Tuning, levels op).
+    var deviceLayout: InputLayout?
+    var analyzerLayout: InputLayout?
     /// v6.8.5 M9: when set, this capture is ambient listening (AmbientEngine), not a live session (VoiceTurnEngine).
     var ambient: AmbientEngine?
     let ambientTotals = AmbientTotals()
@@ -245,6 +249,9 @@ final class Listener: @unchecked Sendable {
         let inFormat = node.outputFormat(forBus: 0)
         converter = AVAudioConverter(from: inFormat, to: target)
         turns.newTurn(); turns.resetCounters()
+        let device = layout(inFormat), heard = layout(target)
+        deviceLayout = device; analyzerLayout = heard
+        turns.noteCapture(device: device, analyzer: heard)
         if let phrases = ambientWake {
             var tuning = AmbientEngine.Tuning()
             if !phrases.isEmpty { tuning.wakePhrases = phrases }
@@ -264,21 +271,19 @@ final class Listener: @unchecked Sendable {
         }
         running = true
         emit("micStarted", ["sampleRate": inFormat.sampleRate, "channels": Int(inFormat.channelCount),
-                            "analyzerSampleRate": target.sampleRate, "locale": locale.identifier(.bcp47)])
+                            "analyzerSampleRate": target.sampleRate, "locale": locale.identifier(.bcp47),
+                            "interleaved": device.interleaved, "sampleFormat": device.sampleFormat,
+                            "analyzerChannels": heard.channels, "analyzerSampleFormat": heard.sampleFormat])
         let deadline = DispatchWorkItem { [weak self] in Task { await self?.stop(reason: "timeout") } }
         captureDeadline = deadline
         DispatchQueue.main.asyncAfter(deadline: .now() + .seconds(max(10, min(maxSeconds, 1800))), execute: deadline)
     }
 
     func onBuffer(_ buffer: AVAudioPCMBuffer, target: AVAudioFormat) {
-        // energy gate for barge-in (computed on the device buffer before conversion)
-        if let ch = buffer.floatChannelData?[0] {
-            var sum: Float = 0
-            for i in 0..<Int(buffer.frameLength) { sum += ch[i] * ch[i] }
-            let rms = (sum / Float(max(1, buffer.frameLength))).squareRoot()
-            DispatchQueue.main.async { [weak self] in if self?.ambient == nil { self?.turns.energy(rms) } }
-            soundGate?.analyze(buffer)
-        }
+        // v6.8.5 voice closure: every device channel is measured (DC removed, any layout) for diagnostics only…
+        let device = levels(of: buffer)
+        let durationMs = buffer.format.sampleRate > 0 ? Double(buffer.frameLength) / buffer.format.sampleRate * 1000 : nil
+        if buffer.floatChannelData != nil { soundGate?.analyze(buffer) }   // ambient sound classifier: unchanged input
         guard let converter else { return }
         let ratio = target.sampleRate / buffer.format.sampleRate
         guard let out = AVAudioPCMBuffer(pcmFormat: target, frameCapacity: AVAudioFrameCount(Double(buffer.frameLength) * ratio) + 32) else { return }
@@ -287,7 +292,35 @@ final class Listener: @unchecked Sendable {
             if supplied { status.pointee = .noDataNow; return nil }
             supplied = true; status.pointee = .haveData; return buffer
         }
-        if err == nil, out.frameLength > 0 { input?.yield(AnalyzerInput(buffer: out)) }
+        guard err == nil, out.frameLength > 0 else { return }
+        // …and the barge-in gate measures the very buffer handed to SpeechAnalyzer, so the gate and the recognizer hear
+        // one signal (before this, the gate read channel 0 of the device buffer).
+        let heard = combinedLevel(levels(of: out))
+        let channels = device.map { $0.rms }, dc = device.map { $0.dc }
+        DispatchQueue.main.async { [weak self] in if self?.ambient == nil { self?.turns.energy(heard, durationMs: durationMs, channels: channels, channelDc: dc) } }
+        input?.yield(AnalyzerInput(buffer: out))
+    }
+
+    /// Every channel's level of one buffer, whatever its sample format and layout (scalars; the samples are not kept).
+    func levels(of b: AVAudioPCMBuffer) -> [ChannelLevel] {
+        let n = Int(b.format.channelCount), frames = Int(b.frameLength), inter = b.format.isInterleaved
+        switch b.format.commonFormat {
+        case .pcmFormatFloat32:
+            guard let d = b.floatChannelData else { return [] }
+            return allChannelLevels(channels: n, interleaved: inter, frames: frames, channel: { UnsafePointer(d[$0]) }, toFloat: { $0 })
+        case .pcmFormatInt16:
+            guard let d = b.int16ChannelData else { return [] }
+            return allChannelLevels(channels: n, interleaved: inter, frames: frames, channel: { UnsafePointer(d[$0]) }, toFloat: { Float($0) / 32768 })
+        case .pcmFormatInt32:
+            guard let d = b.int32ChannelData else { return [] }
+            return allChannelLevels(channels: n, interleaved: inter, frames: frames, channel: { UnsafePointer(d[$0]) }, toFloat: { Float(Double($0) / 2147483648) })
+        default: return []
+        }
+    }
+    func layout(_ f: AVAudioFormat) -> InputLayout {
+        let name: String
+        switch f.commonFormat { case .pcmFormatFloat32: name = "float32"; case .pcmFormatInt16: name = "int16"; case .pcmFormatInt32: name = "int32"; case .pcmFormatFloat64: name = "float64"; default: name = "other" }
+        return InputLayout(sampleRate: f.sampleRate, channels: Int(f.channelCount), interleaved: f.isInterleaved, sampleFormat: name)
     }
 
     func stop(reason: String) async {
@@ -337,7 +370,7 @@ final class VoiceModule: BrokerModule, @unchecked Sendable {
 
     func manifest() -> [String: Any] {
         ["id": id, "version": version, "protocol": PROTOCOL,
-         "operations": ["hello", "voices", "start", "stop", "speak", "replyEnd", "interrupt", "bargeIn", "bargeInStats", "ambientStats", "interruptionDiagnostics"],
+         "operations": ["hello", "voices", "start", "stop", "speak", "replyEnd", "interrupt", "bargeIn", "bargeInStats", "ambientStats", "interruptionDiagnostics", "tuning", "levels"],
          "readiness": SpeechTranscriber.isAvailable ? "ready" : "unavailable",
          "readinessReason": SpeechTranscriber.isAvailable ? "" : "SpeechTranscriber is not available on this Mac",
          "permission": ["microphone": microphoneState()], "osGating": ["minimum": "26.0"]]
@@ -384,6 +417,23 @@ final class VoiceModule: BrokerModule, @unchecked Sendable {
             let stats = listener.turns.stats()
             emit("bargeInStats", stats)
             call.finish(stats); return
+        // v6.8.5 voice closure — TAI Tuning. Read or propose the allowlisted turn-engine values (validated in
+        // VoiceTurnEngine.validate; applied at a safe boundary; never restarts capture or changes the device).
+        case "tuning":
+            if let values = cmd["values"] as? [String: Any] {
+                let errors = listener.turns.proposeTuning(values)
+                if !errors.isEmpty { call.fail("bad-tuning", errors.joined(separator: "; "), .invalid); return }
+            } else if cmd["values"] != nil { call.fail("bad-tuning", "values must be an object", .invalid); return }
+            call.finish(listener.turns.tuningState()); return
+        // Live meter: what the gate and each device channel measured in the last second. Scalars only.
+        case "levels":
+            var out = listener.turns.levels()
+            out["capturing"] = listener.running && listener.ambient == nil
+            out["ambient"] = listener.ambient != nil
+            if let d = listener.deviceLayout { out["device"] = d.dictionary }
+            if let a = listener.analyzerLayout { out["analyzer"] = a.dictionary }
+            out["tuningRevision"] = listener.turns.appliedRevision
+            call.finish(out); return
         case "interrupt":
             let had = speaker.stop(cause: (cmd["cause"] as? String) == "stop-control" ? "stop-control" : "interrupt")
             emit("interruptAck", ["wasSpeaking": had])
