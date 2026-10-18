@@ -42,6 +42,13 @@ import { createTaiTelemetry } from "../utils/tai/telemetry/session";
 import { createTypedRouter } from "../utils/tai/router/router";
 import { loadVoicePrefs, saveVoicePrefs, loadTaiTransportPreference, saveTaiTransportPreference, type VoicePrefs } from "../utils/tai/voicePrefs";
 import type { TaiReadiness, TaiSessionMode } from "../utils/tai/sessionProtocol";
+import { TaiTuningWorkspace } from "../components/TaiTuningWorkspace";
+import { createTuningSession } from "../utils/tai/tuning/tuningSession";
+
+/** v6.8.5 voice closure (#60) — a second view of the SAME TAI, beside TAI Companion in the Test Lab header. It is a view,
+ *  not an experiment: it has no lifecycle record (the experiments store is unchanged, so earlier builds still read it). */
+const TAI_TUNING_VIEW = { id: "tai-tuning", name: "TAI Tuning", description: "Live voice calibration for the same TAI: levels, thresholds and turn-taking, applied without restarting him." } as const;
+const TEST_LAB_TABS = [...EXPERIMENTS, TAI_TUNING_VIEW];
 
 /** v6.8.5 M9 — local voice options that can listen ambiently (LocAI Voice). */
 const AMBIENT_MODES: ReadonlySet<TaiSessionMode> = new Set(["qwen-apple", "apple-intelligence", "qwen-local"]);
@@ -84,7 +91,8 @@ export function TestLab({
   const [testLabObserverRef]=useState(()=>testLabObserver());
   const [memoryObserver] = useState(() => createMemoryObserver());   // v6.8.5 M7: TAI learns what the owner asks him to remember
   const [telemetry] = useState(() => createTaiTelemetry());
-  const [controller] = useState(() => createTaiController({ observe: (event,session)=>{testLabObserverRef(event,session);recorder.observe(event,session);telemetry.observe(event,session);memoryObserver.observe(event,session);}, getXaiApiKey: () => xaiApiKeyRef.key, getEvidenceContext: () => evidenceContextRef.current, onHybridEvent: e => telemetry.onHybridEvent(e), route: createTypedRouter() }));
+  const [tuningSession] = useState(() => createTuningSession());   // TAI Tuning drafts, answers and evidence survive tab switches
+  const [controller] = useState(() => createTaiController({ observe: (event,session)=>{testLabObserverRef(event,session);recorder.observe(event,session);telemetry.observe(event,session);memoryObserver.observe(event,session);tuningSession.observe(event,session);}, getXaiApiKey: () => xaiApiKeyRef.key, getEvidenceContext: () => evidenceContextRef.current, onHybridEvent: e => telemetry.onHybridEvent(e), route: createTypedRouter() }));
   xaiApiKeyRef.key = xaiApiKey || undefined;
   const profileVersion = useSyncExternalStore(subscribeGeminiLiveProfiles,geminiLiveProfilesVersion);
   const session = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
@@ -109,6 +117,7 @@ export function TestLab({
   const taiRecord = records?.find((r) => r.id === "tai-companion") ?? null;
   const taiMounted = !!taiRecord && taiRecord.status !== "archived";
   const experiment = EXPERIMENTS.find((e) => e.id === selected) ?? EXPERIMENTS[0];
+  const tuningView = selected === TAI_TUNING_VIEW.id;
   const setRecord = (next: ExperimentRecord) =>
     setRecords((list) => (list ?? []).map((r) => (r.id === next.id ? next : r)));
 
@@ -300,20 +309,20 @@ export function TestLab({
   return (
     <TestLabShell
       active={active}
-      experiments={EXPERIMENTS}
+      experiments={TEST_LAB_TABS}
       selected={selected}
       status={record?.status ?? "Loading…"}
-      immersive={stageMode}
+      immersive={stageMode || tuningView}
       onSelect={(id) => {
         if (id === selected) return;
         setSelected(id);
         setNotice("");
-        const next = EXPERIMENTS.find((e) => e.id === id);
+        const next = TEST_LAB_TABS.find((e) => e.id === id);
         if (next) emitTestLabEvent({ type: "experiment.changed", experimentId: next.id, name: next.name });
       }}
     >
       <TestPlans open={planSheet} onClose={() => setPlanSheet(false)} currentExperimentId={selected} onCount={setPlanCount} />
-      {!stageMode && <><div className="tl-title">
+      {!stageMode && !tuningView && <><div className="tl-title">
         <h2>{experiment.name}</h2>
         <span className="tl-status">Prototype</span>
       </div>
@@ -327,7 +336,7 @@ export function TestLab({
           {error}
         </div>
       )}
-      {!record ? (
+      {tuningView ? null : !record ? (
         <div>
           <p role="status">Experiment controls unavailable until local storage loads.</p>
           {error && (
@@ -392,6 +401,8 @@ export function TestLab({
           }}
         />
       )}
+      {/* v6.8.5 voice closure — TAI Tuning: the same session and controller; TAI docks while this view is open. */}
+      {tuningView && active && <TaiTuningWorkspace session={session} tuningSession={tuningSession} />}
       {notice && <p role="status">{notice}</p>}
     </TestLabShell>
   );

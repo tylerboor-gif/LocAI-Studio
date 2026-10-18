@@ -68,3 +68,101 @@
 @keyframes tai-ambient-breath { 0%, 100% { opacity: .45; transform: scale(.985); } 50% { opacity: .9; transform: scale(1.015); } }
 @media (prefers-reduced-motion: reduce) { .tai-host[data-tai-ambient="on"]::after { animation: none; opacity: .7; } }
 .tn-ambient-until { font-variant-numeric: tabular-nums; }
+
+/* v6.8.5 voice closure — TAI Tuning · Voice calibration (#60). A full-width workspace in Test Lab's main area (no rail).
+   Tokens only, so light and dark follow the theme; it scrolls inside the stage host and never sideways. The large bottom
+   padding lets any card scroll clear of TAI's docked orb, which floats over the corner while this view is open. */
+.ttune{--tt-gap:16px;height:100%;min-height:0;overflow-y:auto;overflow-x:hidden;box-sizing:border-box;padding:4px 4px 180px;display:flex;flex-direction:column;gap:var(--tt-gap);min-width:0}
+.ttune *,.ttune *::before,.ttune *::after{box-sizing:border-box}
+.ttune :is(p,dd,dt,li,legend,label,summary,span){overflow-wrap:anywhere}
+.ttune-head{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:12px 24px;align-items:start;padding:18px 20px;border:1px solid var(--border);border-radius:var(--radius-lg);background:var(--bg-panel)}
+.ttune-title h2{margin:2px 0 6px;font-size:22px;letter-spacing:-.01em}
+.ttune-eyebrow{margin:0;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--text-dimmer)}
+.ttune-lede{margin:0;max-width:62ch;font-size:13px;line-height:1.55;color:var(--text-dim)}
+.ttune-areas{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;align-self:start}
+.ttune-area{display:inline-flex;align-items:baseline;gap:6px;padding:5px 11px;border-radius:999px;font-size:12px;border:1px solid var(--border);color:var(--text-dimmer)}
+.ttune-area.is-current{color:var(--accent-contrast);background:var(--accent);border-color:var(--accent);font-weight:600}
+.ttune-area small{font-size:10px;text-transform:uppercase;letter-spacing:.04em;opacity:.8}
+.ttune .ttune-status{grid-column:1 / -1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:4px 0 0}
+.ttune-status>div{min-width:0;padding:10px 12px;border-radius:var(--radius);background:var(--bg2);border:1px solid var(--border)}
+.ttune-status dt{font-size:11px;color:var(--text-dimmer);margin-bottom:3px}
+.ttune-status dd{margin:0;font-size:13px;font-weight:600;display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.ttune-badge{display:inline-block;padding:2px 9px;border-radius:999px;font-size:11px;font-weight:600;border:1px solid var(--border)}
+.ttune-badge.is-saved{color:var(--green);border-color:color-mix(in srgb,var(--green) 45%,var(--border));background:color-mix(in srgb,var(--green) 10%,transparent)}
+.ttune-badge.is-applied,.ttune-badge.is-draft{color:var(--amber);border-color:color-mix(in srgb,var(--amber) 45%,var(--border));background:color-mix(in srgb,var(--amber) 10%,transparent)}
+.ttune-badge.is-off{color:var(--text-dimmer)}
+.ttune-hash{font-family:var(--font-mono);font-size:11px;font-weight:400;color:var(--text-dimmer)}
+.ttune-banner{margin:0;padding:10px 14px;border-radius:var(--radius);border:1px solid var(--border);background:var(--bg2);font-size:13px}
+.ttune-banner.is-error{border-color:color-mix(in srgb,var(--red) 50%,var(--border));background:var(--red-bg);color:var(--red)}
+.ttune-banner.is-warn{border-color:color-mix(in srgb,var(--amber) 50%,var(--border))}
+.ttune-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:var(--tt-gap);align-items:start}
+.ttune-card{min-width:0;padding:18px 20px;border:1px solid var(--border);border-radius:var(--radius-lg);background:var(--bg-panel);display:flex;flex-direction:column;gap:14px}
+.ttune-card-head h3{margin:0 0 4px;font-size:15px}
+.ttune-card-head p{margin:0;font-size:12px;line-height:1.5;color:var(--text-dimmer)}
+.ttune-sub{margin:0 0 6px;font-size:12px;font-weight:600;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline}
+.ttune-sub span{font-weight:400;color:var(--text-dimmer)}
+.ttune-fine{margin:4px 0 0;font-size:11px;color:var(--text-dimmer)}
+/* the meter: one track, fill = what the recognizer hears; thin marks = floor, threshold, owner level, peak */
+.ttune-meter-label{display:flex;justify-content:space-between;gap:8px;font-size:12px;margin-bottom:6px}
+.ttune-meter-label strong{font-variant-numeric:tabular-nums}
+.ttune-track{position:relative;height:18px;border-radius:6px;background:var(--bg3);overflow:hidden}
+.ttune-track.is-thin{height:8px;border-radius:4px}
+.ttune-fill{position:absolute;inset:0 auto 0 0;background:linear-gradient(90deg,color-mix(in srgb,var(--green) 70%,transparent),var(--green));transition:width 110ms linear}
+.ttune-fill.is-hold{background:var(--accent)}
+.ttune-mark{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px}
+.ttune-mark.is-threshold{background:var(--accent);width:3px}
+.ttune-mark.is-floor{background:repeating-linear-gradient(to bottom,var(--text-dimmer) 0 3px,transparent 3px 6px)}
+.ttune-mark.is-owner{background:var(--amber)}
+.ttune-mark.is-peak{background:color-mix(in srgb,var(--text) 55%,transparent)}
+.ttune-scale-row{display:flex;justify-content:space-between;font-size:10px;color:var(--text-dimmer);margin-top:3px;font-variant-numeric:tabular-nums}
+.ttune-legend{list-style:none;margin:8px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:4px 12px;font-size:11px;color:var(--text-dim)}
+.ttune-legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px;background:var(--bg3)}
+.ttune-legend i.is-threshold{background:var(--accent)}.ttune-legend i.is-floor{background:var(--text-dimmer)}.ttune-legend i.is-owner{background:var(--amber)}.ttune-legend i.is-peak{background:color-mix(in srgb,var(--text) 55%,transparent)}
+.ttune-channel{display:grid;grid-template-columns:44px minmax(0,1fr) minmax(0,auto);gap:10px;align-items:center;font-size:11px;margin-top:4px}
+.ttune-num{font-variant-numeric:tabular-nums;color:var(--text-dim);white-space:nowrap}
+.ttune .ttune-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 16px;margin:0}
+.ttune-facts dt{font-size:11px;color:var(--text-dimmer)}.ttune-facts dd{margin:2px 0 0;font-size:12px}
+.ttune .ttune-count-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:0}
+.ttune-count-grid>div{padding:8px 10px;border-radius:var(--radius);background:var(--bg2);min-width:0}
+.ttune-count-grid dt{font-size:11px;color:var(--text-dimmer)}
+.ttune-count-grid dd{margin:2px 0 0;font-size:16px;font-weight:600;font-variant-numeric:tabular-nums}
+/* controls */
+.ttune-group{border:0;margin:0;padding:0;display:grid;gap:12px;min-width:0}
+.ttune-group+.ttune-group{padding-top:14px;border-top:1px solid var(--border)}
+.ttune-group legend{padding:0;margin-bottom:2px;font-size:13px;font-weight:600;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline}
+.ttune-group legend span{font-weight:400;font-size:12px;color:var(--text-dimmer)}
+.ttune-group[disabled]{opacity:.55}
+.ttune-control{display:grid;gap:4px;padding:10px 12px;border-radius:var(--radius);border:1px solid transparent;min-width:0}
+.ttune-control.is-changed{border-color:color-mix(in srgb,var(--amber) 45%,var(--border));background:color-mix(in srgb,var(--amber) 6%,transparent)}
+.ttune-control-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.ttune-control-head label{font-size:13px;font-weight:600}
+.ttune-control-head output{font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ttune-control input[type=range]{width:100%;margin:2px 0;accent-color:var(--accent)}
+.ttune-control-foot{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:center;font-size:10px;color:var(--text-dimmer)}
+.ttune-tags{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 8px}
+.ttune-tag{padding:1px 7px;border-radius:999px;background:var(--bg2);font-size:10px}
+.ttune-tag.is-experimental{color:var(--amber);background:color-mix(in srgb,var(--amber) 14%,transparent)}
+.ttune-link{border:0;background:none;padding:0;font:inherit;font-size:10px;color:var(--text-dim);text-decoration:underline;cursor:pointer}
+.ttune-help{margin:2px 0 0;font-size:11px;line-height:1.5;color:var(--text-dim)}
+.ttune-help span{color:var(--text-dimmer)}
+.ttune-problems{margin:0;padding:8px 12px 8px 28px;border-radius:var(--radius);background:var(--red-bg);color:var(--red);font-size:12px}
+.ttune-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.ttune-toolbar{position:sticky;top:-4px;z-index:2;display:grid;gap:6px;margin:0 -20px;padding:10px 20px;background:var(--bg-panel-strong);border-top:1px solid var(--border);border-bottom:1px solid var(--border)}
+.ttune-toolbar .btn{padding:6px 12px;font-size:13px}
+.ttune-applied{margin:0;font-size:12px;min-height:1.5em}
+.ttune-applied .is-ok{color:var(--green)}.ttune-applied .is-error{color:var(--red)}
+.ttune-fold summary{cursor:pointer;font-size:12px;font-weight:600}
+.ttune-fold ul{margin:8px 0 0;padding-left:18px;font-size:12px;line-height:1.5;color:var(--text-dim);display:grid;gap:4px}
+.ttune-questions{margin:0;padding:0;list-style:none;display:grid;gap:8px;counter-reset:q}
+.ttune-questions li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 16px;align-items:center;padding:8px 12px;border-radius:var(--radius);background:var(--bg2);font-size:13px}
+.ttune-answer{display:inline-flex;gap:4px}
+.ttune-chip{font:inherit;font-size:12px;padding:4px 10px;border-radius:999px;border:1px solid var(--border);background:transparent;color:var(--text);cursor:pointer;white-space:nowrap}
+.ttune-chip.is-on{background:var(--accent);color:var(--accent-contrast);border-color:var(--accent)}
+.ttune-chip:focus-visible,.ttune-link:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media (max-width:1100px){.ttune-grid{grid-template-columns:minmax(0,1fr)}.ttune-head{grid-template-columns:minmax(0,1fr)}.ttune-areas{justify-content:flex-start}}
+@media (max-width:760px){
+  .ttune .ttune-status{grid-template-columns:minmax(0,1fr)}.ttune .ttune-facts{grid-template-columns:minmax(0,1fr)}
+  .ttune .ttune-count-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .ttune-questions li{grid-template-columns:minmax(0,1fr)}
+}
+@media (prefers-reduced-motion:reduce){.ttune-fill{transition:none}}

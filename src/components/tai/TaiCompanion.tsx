@@ -199,8 +199,13 @@ export function TaiCompanion({ active, selected, createRenderer, webgl, lifecycl
   const stopSession = conversation?.onStop;
   useEffect(() => { if (mode === 'closed' && liveSession) stopSession?.(); }, [mode, liveSession, stopSession]);
 
-  // Leaving the experiment while it is full-size docks the companion rather than dropping it.
-  useEffect(() => { if (!selected && mode === 'full') setMode('minimized'); }, [selected, mode, setMode]);
+  // Leaving the experiment while it is full-size docks the companion rather than dropping it. v6.8.5 (TAI Tuning):
+  // coming back restores it to full size if it was docked only because the owner switched views (same canvas, moved).
+  const autoDocked = useRef(false);
+  useEffect(() => {
+    if (!selected && mode === 'full') { autoDocked.current = true; setMode('minimized'); }
+    else if (selected && autoDocked.current) { autoDocked.current = false; if (mode === 'minimized') setMode('full'); }
+  }, [selected, mode, setMode]);
 
   // Background throttling: pause when the tab is hidden.
   useEffect(() => {
@@ -505,8 +510,10 @@ export function TaiCompanion({ active, selected, createRenderer, webgl, lifecycl
 
   return (
     <>
-      {selected && conversation && (
-        <TaiStage conversation={conversation} mode={mode} stageFrame={imageDraft ? <TaiImageDrop {...imageDraft} enabled={active && selected && mode === 'full'}>{stageFrame}</TaiImageDrop> : stageFrame} liveness={liveness} controls={controlsNode} reactions={reactionsNode} rehearse={rehearseNode}
+      {/* v6.8.5 (TAI Tuning): the stage stays mounted, hidden, while another Test Lab view is open, so the live session
+          controls in the rail, an unsaved behavior prompt and the chosen transport survive the switch (#54, #60). */}
+      {conversation && (
+        <TaiStage hidden={!selected} conversation={conversation} mode={mode} stageFrame={imageDraft ? <TaiImageDrop {...imageDraft} enabled={active && selected && mode === 'full'}>{stageFrame}</TaiImageDrop> : stageFrame} liveness={liveness} controls={controlsNode} reactions={reactionsNode} rehearse={rehearseNode}
           hud={mode === 'full' && !fallback ? hud : null} honesty={honesty} lifecycle={lifecycle} context={context} renderSettings={renderSettings} />
       )}
       {selected && !conversation && (
@@ -561,8 +568,8 @@ function greetingFor(d: Date): string {
   const h = d.getHours();
   return h < 5 ? 'Good night' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
 }
-function TaiStage({ conversation, mode, stageFrame, liveness, controls, reactions, rehearse, hud, honesty, lifecycle, context, renderSettings }: {
-  conversation: TaiConversationProps; mode: string; stageFrame: ReactNode; liveness: ReactNode; controls: ReactNode; reactions: ReactNode; rehearse: ReactNode;
+function TaiStage({ hidden = false, conversation, mode, stageFrame, liveness, controls, reactions, rehearse, hud, honesty, lifecycle, context, renderSettings }: {
+  hidden?: boolean; conversation: TaiConversationProps; mode: string; stageFrame: ReactNode; liveness: ReactNode; controls: ReactNode; reactions: ReactNode; rehearse: ReactNode;
   hud?: ReactNode; honesty: ReactNode; lifecycle?: ReactNode; context?: ReactNode; renderSettings?: (content:ReactNode)=>ReactNode;
 }) {
   const parts = useTaiConversationParts(conversation);
@@ -573,7 +580,7 @@ function TaiStage({ conversation, mode, stageFrame, liveness, controls, reaction
     <p className="tai-fine">These controls reuse the Studio settings rail. Session diagnostics report source facts, not model quality or a settled invoice.</p>
   </section>;
   return (
-    <section className="tai-panel" aria-label="TAI Companion experiment" data-tai-mode={mode} data-taui data-taui-settings={renderSettings?'contextual':'inline'} data-taui-live={parts.live ? 'live' : 'idle'}>
+    <section className="tai-panel" aria-label="TAI Companion experiment" data-tai-mode={mode} data-taui hidden={hidden} style={hidden ? { display: 'none' } : undefined} data-taui-settings={renderSettings?'contextual':'inline'} data-taui-live={parts.live ? 'live' : 'idle'}>
       <aside className="taui-rail taui-rail-context" aria-label="About this experiment">
         {context}
         <details className="taui-fold taui-readout" data-taui-readout data-taui-visual-controls open><summary>Visualization &amp; advanced graphics</summary><p className="tai-fine">Temporary Test Lab placement · the same session graphics controls.</p>{controls}</details>

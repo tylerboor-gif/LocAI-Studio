@@ -1,4 +1,22 @@
-# v6.8.5 CANDIDATE / NOT RELEASED — final bounded corrective pass (Gate D) done · STOP for owner review · next builder: see CROSS_MODEL_HANDOFF.md
+# v6.8.5 CANDIDATE / NOT RELEASED — voice closure + TAI Tuning MVP built · STOP for the owner's "Voice closure check" · next builder: CROSS_MODEL_HANDOFF.md
+
+**Build branch:** `claude/gallant-volta-kh743c` (push only here) · **Baseline (`origin/main`):** `de3a459fedb370fd32a548bbc31a0e2fc594ea8b` (v6.8.4.3; never pushed to, merged into or changed) · **Previous checkpoint:** `f9167c6` (Gate D).
+
+Status: ENGINEERING CANDIDATE / OWNER ACCEPTANCE INCOMPLETE / NOT QUALIFIED / NOT RELEASED. Version 6.8.5 (no version bump).
+
+- **Latest owner evidence: loop C round 3 = 8 PASS / 1 FAIL / 4 NEEDS OWNER** (supersedes the 7/3/3 re-check as the latest; both records stand). The FAIL is natural barge-in in all three local modes (0 of 87 energy-qualified, 87/87 below half the threshold, no owner level measured). Owner-observed beside the JSON: Qwen recall of a native memory, one confirmed real calendar write, "Hey Ty" → spoken answer. NOT TESTED: Logic Pro, Always on, the M10 speed pass, Final.
+- **Separately authorized follow-on (Oct 18, #60), HANDOFF → "Voice closure + TAI Tuning MVP":**
+  - Gate A (`c97f40b`): the barge-in gate measures the buffer SpeechAnalyzer hears (DC removed, any layout); the noise floor can fall during conversation; time-normalized rates; held provisional words; allowlisted live tuning applied at a safe boundary; launcher tuning/levels routes; versioned calibration file.
+  - Gate B: **TAI Tuning** pill beside TAI Companion in Test Lab, a full-width Voice Calibration workspace on the same TAI (one controller, session and companion), with live readings, Apply / Revert / Restore defaults / Save calibration, and an exportable calibration report.
+  - Gate C: regressions, docs and issue updates.
+- **Now: STOP for the owner's "Voice closure check"** (`OWNER_ACCEPTANCE.md`, about 15–20 minutes): native check, microphone in TAI Tuning, talk over TAI in each local option, live Apply/Revert, Companion ↔ Tuning continuity, Save and restore, export.
+- **Owner constraints (binding):** never clear Chrome/site data; no destructive migration tests, unapproved calendar writes, paid calls, full grid, merge, version bump or RELEASE without authorization.
+
+Owner toolchain (Oct 17, 2026): macOS 26.5.2 (25F84), Command Line Tools only, Swift 6.3.3, macOS SDK 26.5, Apple model probe `available`, Node 24.14.0 with `node:sqlite`, signing identity `LocAI Local Code Signing`. Microphone: Blue Yeti Pro, direct USB.
+
+---
+
+# (superseded) v6.8.5 CANDIDATE / NOT RELEASED — final bounded corrective pass (Gate D) done · STOP for owner review · next builder: see CROSS_MODEL_HANDOFF.md
 
 **Build branch:** `claude/gallant-volta-kh743c`  
 **Starting baseline (`origin/main`):** `de3a459fedb370fd32a548bbc31a0e2fc594ea8b` (v6.8.4.3; never pushed to, merged into or changed)  

@@ -1,4 +1,14 @@
-# v6.8.5 CANDIDATE / NOT RELEASED — TAI native nervous system · final bounded corrective pass · STOP for owner review
+# v6.8.5 CANDIDATE / NOT RELEASED — voice closure + TAI Tuning MVP · STOP for the owner's voice closure check
+
+Branch `claude/gallant-volta-kh743c` on qualified v6.8.4.3 `main` (`de3a459fedb370fd32a548bbc31a0e2fc594ea8b`) plus inputs `4c5ed2c`. Version 6.8.5 candidate (unchanged). Record: `docs/build-contract/v6.8.5/HANDOFF.md`; next builder: `CROSS_MODEL_HANDOFF.md`.
+
+Loop C round 3 (owner, Oct 18): **8 PASS / 1 FAIL / 4 NEEDS OWNER**; the FAIL is natural barge-in (all local modes). Separately authorized follow-on built: barge-in gate aligned with the recognizer's signal and a floor that can settle (Gate A `c97f40b`); TAI Tuning workspace with live, allowlisted, non-restarting calibration and explicit Save (Gate B); docs and issues (Gate C). Fixture, Linux-Swift and real-browser evidence only: LocAI Voice must compile and the owner must verify on the Mac. NOT TESTED: Logic Pro, Always on, the speed pass, Final.
+
+OWNER ACCEPTANCE PENDING / INDEPENDENT QUALIFICATION NOT RUN / NOT RELEASED. No paid provider call, no merge, no full grid, no version bump.
+
+## Previous v6.8.5 checkpoint (Gate D at `f9167c6`) — superseded
+
+v6.8.5 CANDIDATE / NOT RELEASED — TAI native nervous system · final bounded corrective pass · STOP for owner review
 
 Branch `claude/gallant-volta-kh743c`, built on qualified v6.8.4.3 `main` at `de3a459fedb370fd32a548bbc31a0e2fc594ea8b` plus the owner inputs commit `4c5ed2c`. Version 6.8.5 candidate. Brief: `docs/build-contract/v6.8.5/BUILD_PLAN.md`; record: `HANDOFF.md`; next builder: `CROSS_MODEL_HANDOFF.md`.
 

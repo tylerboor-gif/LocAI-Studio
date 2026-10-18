@@ -165,3 +165,19 @@ M10 claim: `v685.perf_harness` (the speed pass times whole turns per local optio
 - `v685.apple_governor`: owner audition PARTIAL (1 failed, 2 not run). Measured: 19 of 25 seed cases exceed the 8,601-character budget with LocAI's priced catalogs; admission decided at preview with measurements; limits and projection unchanged. Audition on fitting cases: owner pending.
 - `v685.memory_store`, `v685.memory_recall_all_brains`: owner evidence of Apple and Qwen recall; preserved unchanged.
 - `v685.always_on_background`, `v685.perf_harness` (on the Mac): NOT TESTED.
+
+**Loop C round 3 (owner, October 18, 2026: 8 PASS / 1 FAIL / 4 NEEDS OWNER) — claim status.** Recorded, not converted.
+- `v685.vision_sources`: ordinary-text screen capture **owner PASS** (202 lines, 10 tiles). The rail overflow of long OCR output is UI debt (#54).
+- `v685.calendar`: preview **owner PASS**; a real confirmed create was owner-observed outside the JSON (the JSON's `written:false` stands beside it).
+- `v685.apple_governor`: one completed Apple audition on 25F84, **owner PASS**.
+- `v685.ambient_listening`: "Hey Ty" → spoken answer owner-observed once; the full ambient check (music, disarm) **NEEDS OWNER**; Logic Pro **NOT TESTED**.
+- `v685.memory_store`, `v685.memory_recall_all_brains`: Apple recall in the check; Qwen recall owner-observed; the check's Qwen step not run (Qwen inactive).
+- `v685.always_on_background`, `v685.perf_harness` (Mac): **NOT TESTED**.
+- `v685.voice_bargein_reply_scope`: **owner FAIL in all three local modes** (0/87 energy-qualified). Superseded in source by the voice-closure claims below; OPEN until the owner's voice closure check.
+
+**Voice closure + TAI Tuning MVP (separately authorized follow-on, #60).** Fixture, Linux-Swift and real-browser evidence only; none of these claims is owner-accepted, Mac-compiled or qualified by it.
+- `v685.voice_closure_aligned_gate`: the barge-in gate measures the converted buffer SpeechAnalyzer receives (DC removed; interleaved or not; Float32/Int16/Int32); device channels are diagnostics; the floor may fall during conversation; rates are time-normalized. Evidence: meter checks with known answers and the Y1–Y11 capture-path scenarios (`tai-voice-bargein.ts`, Swift toolchain present). Not established: the owner's real signal, the LocAI Voice compile on the Mac.
+- `v685.voice_closure_live_tuning`: an allowlist of nine turn-engine values (Swift = launcher = UI, compared by test), validated on both sides, applied at a safe boundary (Y10), through launcher routes that never start LocAI Voice; Apply sends no capture start/stop and keeps LocAI Voice's process; Revert and Restore defaults; the legacy path refuses. Evidence: `tai-voice-tuning.ts` (twin) and the sim.
+- `v685.voice_closure_transcript_semantics`: words heard during playback are held until an interruption is authorized; a refused interruption never appears as the owner's speech; an authorized one still interrupts. Evidence: sim (`unconfirmedShown` 0) and the adapter proof, which fails without the change.
+- `v685.voice_calibration_persistence`: Save writes one versioned file atomically (previous kept), only on request; LocAI restarts load it; LocAI Voice restarts receive it at the next capture; unreadable files fall back to recommended values without being overwritten.
+- `v685.tai_tuning_workspace`: Test Lab offers TAI Companion | TAI Tuning; one TAI across both (host element created once, same session and transcript while TAI speaks); unsaved changes survive switches; Apply/Revert/Save only on click; export of scalars and owner answers; no rail additions; leaving Test Lab still stops the session. Evidence: `tai-tuning-workspace.tsx` (jsdom) and a Chromium render at 1440/1000 px, light/dark, with no horizontal overflow. Owner visual acceptance pending.

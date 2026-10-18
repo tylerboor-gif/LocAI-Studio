@@ -307,13 +307,13 @@ final class Listener: @unchecked Sendable {
         switch b.format.commonFormat {
         case .pcmFormatFloat32:
             guard let d = b.floatChannelData else { return [] }
-            return allChannelLevels(channels: n, interleaved: inter, frames: frames, channel: { UnsafePointer(d[$0]) }, toFloat: { $0 })
+            return allChannelLevels(channels: n, interleaved: inter, frames: frames, channel: { (c: Int) -> UnsafePointer<Float>? in UnsafePointer(d[c]) }, toFloat: { (x: Float) -> Float in x })
         case .pcmFormatInt16:
             guard let d = b.int16ChannelData else { return [] }
-            return allChannelLevels(channels: n, interleaved: inter, frames: frames, channel: { UnsafePointer(d[$0]) }, toFloat: { Float($0) / 32768 })
+            return allChannelLevels(channels: n, interleaved: inter, frames: frames, channel: { (c: Int) -> UnsafePointer<Int16>? in UnsafePointer(d[c]) }, toFloat: { (x: Int16) -> Float in Float(x) / 32768 })
         case .pcmFormatInt32:
             guard let d = b.int32ChannelData else { return [] }
-            return allChannelLevels(channels: n, interleaved: inter, frames: frames, channel: { UnsafePointer(d[$0]) }, toFloat: { Float(Double($0) / 2147483648) })
+            return allChannelLevels(channels: n, interleaved: inter, frames: frames, channel: { (c: Int) -> UnsafePointer<Int32>? in UnsafePointer(d[c]) }, toFloat: { (x: Int32) -> Float in Float(Double(x) / 2147483648) })
         default: return []
         }
     }

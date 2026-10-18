@@ -577,3 +577,84 @@ Pre-correction reproductions were run once and are recorded here, not kept as te
 **Gate D whole touched suites (Swift toolchain set):** `live-session` 31/31, `mounted-ui` 63/63, `bench-integrity` 19/19, `storage-integrity` 11/11, `planner-routing` 8/8, `provider-wire` 50/50. Typecheck and production build PASS. Whole-source lint 295 / 194 (unchanged; one new fast-refresh warning was fixed by moving `armedPhrases` into `ambient/ambient.ts`). Every Swift file of LocAI Voice, LocAI Senses, the shared core and the legacy helper passes `swiftc -parse`; the Foundation-only parts (barge-in engine, ambient engine, ISO dates, vision tiles) compile and pass their scripted checks on Linux Swift 6.2.1. This is the **v6.8.5 candidate checkpoint**: not released, not qualified.
 
 **Next builder:** `docs/build-contract/v6.8.5/CROSS_MODEL_HANDOFF.md`.
+
+## Mac loop C round 3 — owner result (October 18, 2026): 8 PASS / 1 FAIL / 4 NEEDS OWNER (still PARTIAL)
+
+Owner export `locai-native-acceptance-2026-10-18_GATE_C_ROUND_3.json` (generated 16:46:04Z; macOS 26.5.2 25F84; native; broker builds `6.8.5-m1`; signing `LocAI Local Code Signing`; candidate `f9167c6`). Kept as a session upload, not committed (evidence rule). **This supersedes the re-check summary above (7 PASS / 3 FAIL / 3 NEEDS OWNER) as the latest export; both records stand.**
+
+| Check | Recorded | Notes |
+| --- | --- | --- |
+| vision-text | PASS | "LOCAI VISION SMOKE" in 223 ms. |
+| natural-language | PASS | Similar 0.78 vs far 0.09; language fr; 2 names. |
+| calendar-read | PASS (owner yes) | 3 events, 7 ms. |
+| calendar-create | PASS (owner yes) | Preview only (`written: false`), next full hour. **Separately, the owner confirmed one real, explicitly authorized event was created after the D4 ISO fix.** Both kept, separately. |
+| apple-governor-audition | PASS | 1 completed Apple audition on 25F84. |
+| spotlight | PASS | Found with metadata (3 searches, 3,336 ms). |
+| screen-capture | PASS (owner yes) | **Ordinary text now reads:** 202 lines, 6880×2880, whole image plus 10 full-resolution tiles (D3 works on the Mac). Long OCR output overflows the right rail horizontally: tracked in #54, not changed here. |
+| camera-source | PASS (owner yes) | One 1920×1080 still, discarded; TAI-side and non-smoke requests refused. |
+| memory-store | NEEDS OWNER | Apple recalled; Qwen step `not-running` (Qwen was not active at that moment). **Owner separately saw Qwen recall a fact entered manually into native memory.** |
+| ambient-listening | NEEDS OWNER | 1 `wake.hey-ty`, 1 addressed turn, 1 bare wake, 1 unaddressed discarded. **Owner heard TAI answer aloud after "Hey Ty"**: wake → spoken response shown on one real attempt. The full ambient suite (music, disarm, leave Test Lab) is **not** shown. |
+| ambient-logic-dropouts | NEEDS OWNER = **NOT TESTED** | Owner deferred the Logic Pro recording; no dropout evidence either way. |
+| always-on | NEEDS OWNER = **NOT TESTED** | Off-state readings are not failure evidence. |
+| natural-barge-in-c | **FAIL (owner no)** | All three local modes, headphones. 8 replies, **0 barge-ins, 0 energy-qualified, 87 energy-not-qualified, 87/87 `nq.below-half-threshold`**, peaks 84 × 0–5 ‰ and 3 × 5–10 ‰, 0 echo, 12 playback turns suppressed, 19 late results absorbed, 10 too few words. Per option: Apple-only 2 replies / 20 too quiet; control 1 / 18; hybrid 5 / 49. The earlier single hybrid pass is not repeatable and is not resolution. |
+
+Also from the owner: `npm run tai:native-check` passed all native checks; microphone authorized, broker path active; **Blue Yeti Pro over direct USB**, Logic Pro not running during any voice test; pickup pattern not established. M10 speed pass and Final: NOT TESTED / NOT RUN (owner deferral). Qualification: NOT RUN, NOT AUTHORIZED.
+
+## Voice closure + TAI Tuning MVP (after `f9167c6`) — separately authorized follow-on
+
+Owner instruction of October 18, 2026 ("v6.8.5 voice closure + TAI Tuning MVP"; GitHub #60). This is a bounded follow-on to the v6.8.5 contract, **not** backdated into `BUILD_PLAN.md`'s original scope (see the addendum note there). Gate A `c97f40b`, Gate B and Gate C below.
+
+### RCA — natural barge-in, round 3 (source-level; confirmed facts separated from hypotheses)
+
+**Confirmed from source and the round 3 export:**
+1. **The gate and the recognizer measured different signals.** At `f9167c6`, `VoiceModule.swift onBuffer` computed barge-in RMS from `buffer.floatChannelData[0]` of the *device* buffer: channel 0 only, read as non-interleaved Float32, DC offset included. SpeechAnalyzer received the `AVAudioConverter` output. Nothing guaranteed these were the same signal or level.
+2. **The owner's own speaking level was never measured.** `owner.levelMilli.*` is bumped once per finalized owner turn whenever any buffer during recognized speech (outside playback) exceeded 2 × the noise floor. The round 3 export contains **no `owner.levelMilli` key at all** across at least seven owner turns that produced replies. So the gate's own measurement of the owner's voice never rose above twice its floor, while the recognizer transcribed every one of those turns. Consequence: the threshold stayed at its starting 0.02 (it falls only once the owner level is known), and every refusal was under 0.01 ("below half").
+3. **The noise floor could not fall in a normal conversation.** The floor starts at 0.005 and was updated only outside playback *and* outside the owner's speech (1.5 s after the last recognition result). A reply that starts within that window (Apple fast lane; typical local replies) leaves no such moment, so the floor stayed at 0.005 and "2 × floor" stayed at 0.010: a voice under 0.010 RMS (−40 dBFS, ordinary for a desk condenser at conservative gain) could never set the owner level. Reproduced: scenario `Y11-quiet-voice-fast-reply` (mono, voice on channel 0, no DC, 0.008 RMS): the unmodified `f9167c6` engine fails; the corrected engine passes with either measurement.
+4. **Floor and owner-level rates were per buffer, not per time.** A device at another rate (the Yeti Pro supports up to 192 kHz) changes buffer duration and so the speed of both.
+5. **Provisional words were shown before any interruption was authorized.** `BargeIn.swift result()` emitted `partial` for words heard during playback; the adapter showed them as the owner's speech; `closeTurn` later dropped the turn (`playbackTurnsSuppressed` 12). This matches "provisional user speech appearing while TAI keeps talking".
+
+**Hypotheses (consistent with the export; which one holds is measured by the next Mac run, not here):**
+- H1 the owner's voice is weaker on device channel 0 than in the converter's output (stereo routing) — scenario Y3;
+- H2 a DC offset dominates a raw RMS at low gain — Y4;
+- H3 the Yeti's gain is genuinely low (≈ −46 dBFS or lower) — Y5;
+- H4 "TAI answers before I finish" is the 900 ms final-turn delay after a mid-utterance recognizer final (now tunable; default unchanged).
+
+The corrections below remove 1–5 regardless of which hypothesis holds; the new diagnostics (`input.speechMilli.asr.*` vs `input.speechMilli.ch<N>.*`, live levels in TAI Tuning) settle H1–H3 on the Mac. If the voice is genuinely quiet (H3), the starting and lowest thresholds are now calibratable live.
+
+### Gate A — audio correction and native contract (`c97f40b`)
+
+| Area | Change |
+| --- | --- |
+| `Voice/SignalMeter.swift` (new, Foundation only) | Per-channel level of any buffer layout (interleaved or not; Float32, Int16, Int32), DC removed (variance, not raw mean square), non-finite samples ignored, at most 8 channels; recognizer channels combined by power, never "loudest channel". |
+| `Voice/VoiceModule.swift` | The gate now measures **the converted buffer handed to SpeechAnalyzer** (one signal for both). Device channels are measured too, as diagnostics only. No second capture stream, no device change, SoundGate input unchanged. `micStarted` reports interleaving and sample formats. New ops `tuning` and `levels`. Speaker reports the audible stop of a barge-in to the engine. |
+| `Voice/BargeIn.swift` | Floor may always **fall** toward a quieter buffer (between words, or while TAI speaks into headphones); it still **rises** only in quiet outside speech and playback. Floor and owner-level rates normalized to an 85.3 ms reference buffer. Runtime tuning: allowlist `VoiceTurnEngine.parameters` (9 values), validation with ranges and cross-rules, applied only at a safe boundary (`safeToRetune`: owner not mid-utterance, no pending interruption evidence, no energy hold running). Held partials. Counters: `input.capture.*`, `input.analyzer.*`, `input.speechMilli.{asr,ch<N>}.*`, `input.speechNotAboveFloor`, `nq.ch<N>.peakMilli.*`, `align.*`, `stop.requested/acknowledged/latencyMs.*`, `tuning.accepted/refused/applied`, `partialsHeldDuringPlayback`. |
+| Launcher `locai-tai-services.mjs` | `GET/POST /tai/speech/tuning` (apply · revert · defaults · save) and `GET /tai/speech/levels`; neither ever starts LocAI Voice. Active values are re-sent before **every** capture start, so a restarted LocAI Voice gets them back. Legacy path refuses tuning (comparison path unchanged). |
+| `tai-store/calibration.mjs` (new) | One versioned file `.locai/tai/calibration/voice-calibration.json` (`locai-tai-voice-calibration/1`), written only on Save, atomically, previous kept as `.previous.json`; unreadable or out-of-range → recommended values, file left untouched; unknown later-build keys ignored. Not a general settings system. |
+| `voice-tuning.mjs` (new), fixture twin | Shared allowlist/validation for launcher and twin; twin answers `tuning`/`levels` and emits held partials. |
+| `appleSpeechAdapter.ts` | `partial` with `held: true` is not shown. |
+| `acceptance.ts` | The loop C barge-in check exports the new counters. |
+| **Unchanged** | `sessionController.ts` (interruption authority), the R2 policy block (byte-identical), echo rejection, two-word and stop rules, the 1.5 s recognition window, duplicate/late-final handling, playback episodes, consent and microphone authorization, the legacy helper, ambient engine and wake rules, all Senses code. |
+
+**Tunable values** (key · range · default): speech energy hold `speechHoldMs` 80–600 · 200; quiet-gap tolerance `dipToleranceMs` 0–400 · 180 (≤ hold); relative threshold `relativeThreshold` 0.2–0.9 · 0.5; noise-floor multiplier `noiseFloorMultiplier` 1.5–6 · 3; starting threshold `startThresholdMilli` 4–40 · 20; lowest threshold `minimumThresholdMilli` 2–20 · 6 (≤ starting); partial-turn delay `partialTurnDelayMs` 800–4000 · 1600; final-turn delay `finalTurnDelayMs` 400–3000 · 900; between-sentence grace `sentenceGraceMs` 200–1500 · 600. Defaults equal the `f9167c6` values. Requires a capture restart, therefore **not** adjustable live: input device, sample rate/format, buffer size.
+
+**Scripted reproduction (Linux Swift 6.2.1; scripted inputs, not acoustic evidence).** Harness now models device channels → converter → recognizer. New scenarios Y1–Y11, columns: v6.8.3 Listener · engine measuring device channel 0 · corrected engine:
+- Y1 mono / Y2 stereo equal / Y3 voice on ch 0 / Y9 192 kHz: corrected ✓ (ch-0 engine ✓, legacy ✗ from syllable dips).
+- **Y3 voice on ch 1 (converter mixes): ch-0 measurement ✗, corrected ✓.**
+- **Y4 DC offset 0.004 + quiet speech 0.008: ch-0 measurement ✗, corrected ✓.**
+- **Y11 quiet voice + fast reply (floor only): `f9167c6` engine ✗, corrected ✓.**
+- Y5 very quiet mic 0.005: ✗ at recommended values (reported known limit, calibration case); ✓ calibrated (start 5, lowest 3).
+- Y6 loud room noise, no words; Y7 stereo speakers echo transcribed, calibrated low thresholds; Y8 calibrated cough with no words: no barge-in ✓ (safeguards hold).
+- Y10 retune to a 600 ms hold 150 ms into an interruption: the interruption is decided with the values it started with; the new value applies after the utterance ✓.
+- All Gate B/D scenarios keep their results; S8-60 s music stays a reported known limit.
+- One-off (recorded here, not kept as a test): the unmodified `f9167c6` `BargeIn.swift` run against the new scenarios fails Y3-ch1, Y4, Y5-defaults and Y11 and passes the rest.
+- Meter checks with known sine answers: interleaved left/right, non-interleaved, Int16 scaling, DC removal, power combination, 8-channel bound, non-finite samples.
+- The AVFoundation-side functions (`levels(of:)`, `layout`) were type-checked on Linux against a shim with AVFoundation's signatures; **they compile for real only on the Mac.**
+
+### Gate B — TAI Tuning MVP (#60)
+
+- **Navigation:** Test Lab header (LocalSurfaceHeader) now shows `TAI Companion | TAI Tuning`. TAI Tuning is a *view*, not an experiment: no lifecycle record, the experiments store is unchanged (earlier builds still read it).
+- **One TAI:** same `TaiSessionController`, same `TaiCompanion` instance (its host element is created once; the mounted test counts it), same session, transcript, model context and visual settings. Opening TAI Tuning docks TAI (still live; speaking continues); returning restores him to full size if he was docked only by the switch. Leaving Test Lab still stops live capture (privacy authority unchanged; tested).
+- **Workspace** (`TaiTuningWorkspace.tsx`, styles in `68-tai-native.css`): status strip (session · LocAI Voice · calibration source with hash); *Live readings* (recognizer-signal meter on a −70…−10 dBFS scale with floor, threshold, owner level and peak marks; device channels as diagnostics; interruption hold progress; input and recognizer formats; LocAI Voice counts since LocAI started; this session's interruptions from the controller's own events; "while you spoke, the recognizer's signal was mostly X ‰; channel 1 …"); *Calibration* (three groups, nine sliders with units, descriptions, recommended band and "Experimental" tag, sticky Apply · Discard · Revert · Restore defaults · Save calibration, applied-revision readback, "waiting for a pause" when pending); *Mac acceptance* (seven yes/no/not-tested answers) and **Export calibration report** (`locai-tai-voice-calibration-report/1`: scalars and answers only).
+- Unsaved slider changes live in Test Lab (`createTuningSession`) and survive tab switches. Apply never saves; Save stores only the applied values. Reads happen only while the view is open (4 Hz levels while LocAI Voice runs), never start LocAI Voice, and stop while Test Lab is hidden.
+- Future areas (Personality, Senses, Intelligence, Appearance) appear only as "planned" labels. Nothing was added to the right settings rail (#54).
+- **Real-browser check** (Chromium via Playwright, Vite dev build, scripted launcher answers): 1440×900 and 1000×800, light and dark: no horizontal overflow of the page or the workspace, no clipped labels, no page errors. It found and fixed a StrictMode defect (tuning reads were dropped after React's dev double-mount) and three layout defects (a broader Test Lab `dl` rule collapsing the grids, a bottom-sticky action bar overlapping its heading, area pills stacking at 1000 px). Screenshots are session artifacts, not committed. TAI's docked orb floats over the lower-left of the workspace; the workspace has bottom room to scroll content clear of it.

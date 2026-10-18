@@ -278,3 +278,35 @@ Do this together with the loop C re-check above (same session, no extra rebuild)
 
 What "pass" means here: baselines are recorded and you have reviewed the handoff. It is **not** a release, and it does not turn any earlier failure into a pass.
 
+
+### Loop C round 3 result — 8 PASS / 1 FAIL / 4 NEEDS OWNER (October 18, 2026)
+
+Recorded as you reported it (full table in HANDOFF, "Mac loop C round 3"). Passing: reading the bundled image, sentence meaning, calendar read, calendar preview, the Apple audition, Spotlight, **screen capture of ordinary text (202 lines)**, and the camera safeguards. You also saw: Qwen recall a memory you typed in; a real calendar event created after you confirmed it; and TAI **answer aloud after "Hey Ty"**. Still failing: talking over TAI, in all three local options, with headphones. Not tested (your choice, not failures): Logic Pro, Always on, the speed pass and the Final checks.
+
+What the build session found about talking over TAI, in plain words: LocAI Voice judged your loudness on a different copy of the microphone signal than the one Apple's recognizer hears, and the "room noise" baseline it compares you against could never settle during a normal back-and-forth. Together, that meant your normal voice never counted as loud enough, even though Apple heard every word. Both are fixed. Your Yeti's real levels now show live in **TAI Tuning**, and you can adjust the sensitivity there without rebuilding anything.
+
+## Voice closure check — one focused session (about 15–20 minutes)
+
+Never clear Chrome's data. Don't run the speed pass or the Final checks. Calendar, memory, senses and the Apple audition already passed: no need to repeat them.
+
+**A. Get the code and check the apps (2 min).** GitHub Desktop: **Fetch origin**, **Pull origin** on `claude/gallant-volta-kh743c`. Restart LocAI. In Terminal paste `npm run tai:native-check`. LocAI Voice rebuilds. Pass: **PASS**. If the Voice build fails, copy the error into your report; nothing else is affected.
+
+**B. Look at your microphone in TAI Tuning (3 min).** Blue Yeti Pro on direct USB, headphones on. In **Test Lab** start **Qwen + Apple Intelligence** from TAI Companion as usual and ask TAI one ordinary question. Then click the **TAI Tuning** pill next to TAI Companion (TAI keeps running; he moves to the corner). Under **Live readings**:
+- **Input format** shows your Yeti's real layout (for example "48 kHz · 2 ch · float32 · non-interleaved").
+- Talk normally: the green **Recognizer signal** bar should move with your voice. This is now the exact signal Apple's recognizer hears and the one the interruption gate measures.
+- **Your level** should appear (the amber mark) after you've talked a little. **Threshold** (the solid line) should sit to the left of where your speaking voice peaks.
+- The **Device channels** bars are for diagnosis only. Note whether one channel is much quieter than the other.
+
+**C. Talk over TAI in each local option (5 min).** With headphones, in each of **Apple Intelligence · on-device**, **Qwen + Apple voice (control)** and **Qwen + Apple Intelligence**: ask "Give me ten tips for recording vocals at home" and talk normally while TAI speaks ("wait, hold on a second"). Pass: TAI **stops speaking** and the transcript says "interrupted when you spoke". In TAI Tuning, **Barge-ins** and **Reached TAI / Interrupted / Replies stopped** go up. You can switch to TAI Tuning while TAI is talking and watch the meter as you interrupt.
+- If TAI doesn't stop: look at **Live readings** while you talk over him. If your voice stays left of the threshold, lower **Starting threshold** (before your level is measured) or **Relative microphone threshold** a step or two and click **Apply**. If the hold bar fills only part way, raise **Quiet-gap tolerance** or lower **Speech energy hold**. Try again; no restart needed.
+- If TAI ever stops by himself while you're silent: click **Restore defaults** (or raise **Noise-floor multiplier**) and note it in the report.
+
+**D. Live tuning without restarts (2 min).** During a session, move one slider (for example **Final-turn completion delay** to 1200 ms), click **Apply**. Check: the line under the buttons says LocAI Voice uses the new revision; the page did not reload; TAI did not restart, re-greet or lose the conversation; the microphone did not reconnect. Click **Revert**: the previous value returns.
+
+**E. Navigation continuity (1 min).** Switch **TAI Companion → TAI Tuning → TAI Companion** a few times, also while TAI is talking. The same conversation, the same TAI visual and settings, and the same session should remain. (Leaving Test Lab entirely still stops the microphone, on purpose.)
+
+**F. Save and restore (2 min, when you're done testing continuity).** With values you're happy with applied, click **Save calibration** (the badge turns to "Saved calibration"). Restart LocAI when convenient, open TAI Tuning: it should say **Saved calibration** with the same fingerprint, and LocAI Voice gets those values when the next voice session starts.
+
+**G. Answer and export (2 min).** In TAI Tuning → **Mac acceptance · voice closure**, answer each line Yes / No / Not tested, then **Export calibration report**. Also run **TAI native → Acceptance → Run this loop's checks** and **Export report** as before (the barge-in check now carries the channel and level counts). Upload both files.
+
+What this does **not** do: it is not a release or a qualification, and it doesn't change any earlier result. Logic Pro, Always on, the speed pass and the Final checks stay **not tested** until you choose to run them.

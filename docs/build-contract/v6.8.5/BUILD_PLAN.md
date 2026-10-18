@@ -621,3 +621,9 @@ What this means for Opus: build both app bundles with `swiftc` and a script (no 
 **Info.plist keys the bundles need.** `LSUIElement`, `NSMicrophoneUsageDescription`, `NSSpeechRecognitionUsageDescription`, `NSCalendarsFullAccessUsageDescription`, `NSCalendarsWriteOnlyAccessUsageDescription`, `NSDesktopFolderUsageDescription`, `NSDocumentsFolderUsageDescription`, `NSDownloadsFolderUsageDescription`. NSCameraUsageDescription is required, because the owner's camera smoke requests access. Screen recording has no usage key; macOS shows its own prompt.
 
 Write every usage description in plain words that name TAI and the exact purpose.
+
+---
+
+## Addendum (October 18, 2026) — separately authorized follow-on: voice closure + TAI Tuning MVP
+
+Not part of the original M0–M10 scope above and not backdated into it. The owner authorized one bounded follow-on on the same branch: close natural barge-in (aligned audio measurement, safe live calibration) and a first TAI Tuning workspace (Voice Calibration; GitHub #60) that reuses the one TAI. Its contract, results and limits are recorded in `HANDOFF.md` ("Mac loop C round 3", "Voice closure + TAI Tuning MVP"), its owner steps in `OWNER_ACCEPTANCE.md` ("Voice closure check"), its claims in `V6_8_5_QUALIFICATION_CLAIM_DELTA.md`. Every constraint above still applies (frozen session controller, unchanged legacy helper, consent, no paid calls, no merge, no RELEASE, no version bump).

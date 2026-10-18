@@ -298,7 +298,8 @@ await provesAsync({ claim: 'plan.35.18', id: "v681.tai.test_lab_integration", ev
   await act(async () => { r = TestRenderer.create(page()); });
   await settle(80);
   const select = r.root.findByType(TestLab).findAll(n => typeof n.type === 'function' && n.type.name === 'TestLabShell')[0];
-  assert.deepEqual(select.props.experiments.map((e: {id:string}) => e.id), EXPERIMENTS.map(e=>e.id));
+  /* v6.8.5 voice closure (owner-authorized, #60): the header also offers TAI Tuning, a second view of the same TAI (not an experiment record). */
+  assert.deepEqual(select.props.experiments.map((e: {id:string}) => e.id), [...EXPERIMENTS.map(e=>e.id), 'tai-tuning']);
   /* v6.8.3 (owner-approved): the Composer merged into TAI, so TAI is the default experiment and hosts the composer. */
   assert.ok(!EXPERIMENTS.some((e) => e.id === "universal-composer"), "no duplicate Composer tab");
   const panel = r.root.findAll((n) => n.props?.className === "tai-panel");
