@@ -6,6 +6,7 @@ import { nativeBuild, nativeReceipts, nativeStatus, type NativeReceipt, type Nat
 import { getAppleActivity, subscribeAppleActivity } from '../utils/tai/telemetry/appleActivity';
 import { TaiActivityPanel } from './TaiActivityPanel';
 import { TaiMemoryPanel } from './TaiMemoryPanel';
+import { TaiPerfPanel } from './TaiPerfPanel';
 import { AppleProbePanel, BenchmarksPanel } from './TaiBenchPanels';
 import { telemetrySummary, downloadTelemetryExport, clearTelemetry, telemetryRetention, setTelemetryRetention, type IntelligenceSummary } from '../utils/tai/telemetry/client';
 import { acceptanceFileName, applyOwnerAnswer, buildAcceptanceReport, checksForLoop, runCheck, type CheckRecord, type MacLoop } from '../utils/tai/acceptance';
@@ -209,7 +210,7 @@ function LazyDetails({ summary, children }: { summary: string; children: React.R
 }
 
 /** The rail section mounted in Test Lab. Starts the stall monitor while Test Lab is open. */
-export function TaiNativeRail({ onRate }: { onRate?: (turnId: string, rating: number) => boolean } = {}) {
+export function TaiNativeRail({ onRate, sessionLive = false }: { onRate?: (turnId: string, rating: number) => boolean; sessionLive?: boolean } = {}) {
   useEffect(() => { startStallMonitor(); }, []);
   return (
     <section className="tn-rail" data-tai-native-rail aria-label="TAI native and speed">
@@ -223,6 +224,7 @@ export function TaiNativeRail({ onRate }: { onRate?: (turnId: string, rating: nu
       <LazyDetails summary="Benchmarks"><BenchmarksPanel /></LazyDetails>
       <LazyDetails summary="Native apps"><NativeAppsPanel /></LazyDetails>
       <LazyDetails summary="Telemetry data"><TelemetryDataPanel /></LazyDetails>
+      <LazyDetails summary="Speed pass · whole turns"><TaiPerfPanel sessionLive={sessionLive} /></LazyDetails>
       <LazyDetails summary="Acceptance"><AcceptancePanel /></LazyDetails>
     </section>
   );

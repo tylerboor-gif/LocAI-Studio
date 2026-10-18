@@ -467,3 +467,34 @@ Each RCA reads the source first; each correction is the smallest change the caus
 **What still needs the Mac (and why it genuinely does):** natural barge-in in Apple Intelligence and the control (acoustic; the per-option counts will say which gate held it); ambient wake (real recognizer spelling); a screen capture after the text-height change; the Spotlight smoke (real index); the Apple audition (owner-deferred, now with the right card); Always on and Logic Pro (never run). Memory and the calendar preview are fixed and reproduced off the Mac; a one-click re-run of their checks confirms them.
 
 **Owner safety constraint (October 18, binding):** never clear Chrome or site data; no destructive migration tests, unapproved calendar writes, paid calls or unnecessary repeat testing. Loop C step 7 (memory surviving a Chrome site-data clear) is withdrawn in `OWNER_ACCEPTANCE.md`. That BUILD_PLAN loop C criterion is **not tested on the Mac**. It rests on the launcher store being canonical (`tests/live-session/tai-memory.ts`, memory surviving the browser copy being cleared in the test environment), which is engineering evidence, not owner acceptance.
+
+## M10 — Speed pass, acceptance and handoff
+
+**What changed**
+
+| Area | Files |
+| --- | --- |
+| Speed pass | `src/utils/tai/perf/harness.ts` runs each local option (Qwen + Apple Intelligence, Apple Intelligence · on-device, the Qwen control) through `createTaiController`: the same adapters, brains, memory and LocAI Voice as Test Lab. It asks four fixed, typed questions and reads the session's own events: start (connect), time to first words, time to first audio, time to the end of the spoken reply. The first turn is "cold" (whether Qwen was already loaded is recorded, never assumed); the others are "warm". Medians with n, p90. Interrupted or cancelled turns are left out and counted in a note. The fingerprint is taken after the session connects, so the macOS build is known. A failed option is stored as failed with its reason. |
+| Baselines and flags | `perf/baselines.ts` (pure). Runs are stored in the launcher's benchmark store as kind `perf` (`scripts/tai-store/telemetry.mjs` accepts it). The baseline per option and macOS build is the one the owner marked most recently, else the first complete run. A metric is flagged when it is both 25 % and 150 ms slower; it reads as improved when 20 % faster. Runs with different questions are never compared. |
+| Test Lab | `TaiPerfPanel.tsx` under TAI native → **Speed pass · whole turns**: choose options, Run (refused while a live session holds LocAI Voice), Stop after this turn, per-option table baseline / latest / Slower-Faster-Same, Use latest as baseline. Reads when opened, no polling. |
+| Acceptance (Final) | `perf-baselines` (passes when all three options have a baseline on this macOS build and no latest run is flagged; never starts a run) and `handoff-review` (owner question). The Acceptance panel with per-capability smokes and the exportable report already existed (M1 onward). |
+
+**Focused tests (all PASS)** — `tests/live-session/tai-perf.ts` (4): whole turns through the real controller, speech adapter, launcher routes and LocAI Voice twin with fixed-delay fixture brains (text before audio before the end; 1 cold, 3 warm; stored with the fingerprint); first run is the baseline, a 600 ms brain is flagged slower, the owner's mark moves the baseline, another macOS build has none; a failed option is stored as failed; the Final check goes not-yet → pass → fail on a slower latest. `tests/mounted-ui/tai-perf-panel.tsx` (1): flags, refusal while live, Use latest as baseline, no polling. Claim: `v685.perf_harness`.
+
+**Found and fixed while testing:** the fingerprint was first taken before the session started, so the first run on a cold launcher recorded macOS "Unknown" and fell into a different baseline group. Re-marking an older run as baseline had no effect, because the most recent *run* won rather than the most recent *mark*.
+
+**Whole touched suites at the M10 stop (Swift toolchain set):** `live-session` 31/31, `mounted-ui` 63/63 (the first run had 62/63: the M1 rail test clicks the first "Refresh", which became the Speed pass panel's; the section moved below Telemetry data, and the earlier test is unchanged), `bench-integrity` 19/19, `storage-integrity` 11/11, `planner-routing` 8/8, `provider-wire` 50/50. Typecheck and production build PASS. Whole-source lint 295 / 194 (unchanged).
+
+**Not measured here:** real timings. The fixture delays prove the harness, not any model. Baselines for macOS 26.5.2 (25F84) come from the owner's first speed pass.
+
+## Engineering status at the M10 stop
+
+Engineering for M0–M10 is complete against fixtures. **Owner acceptance is not complete:** loop A PASSED; loop B PARTIAL; loop C PARTIAL / NOT ACCEPTED, with C1–C5 corrections awaiting the targeted re-check; the final acceptance is not started. Open findings carried forward:
+- Natural barge-in in Apple Intelligence · on-device and the Qwen control (OPEN).
+- Ambient wake recognition (diagnostics in place).
+- The Event Horizon resting stutter (Gate B, pre-existing, unchanged).
+- Router accuracy 56.7 % and fast-lane agreement 73.3 % (measured baselines, no redesign authorized).
+- 2 guardrail-suite timeouts (unconfirmed).
+- Whole-source lint 295 / 194 (inherited, issue #56).
+
+Not released; `main` unchanged; no full qualification grid run.

@@ -120,6 +120,9 @@ claims:
   - id: v685.ambient_expression
     required: true
     evidence: [production-behavior]
+  - id: v685.perf_harness
+    required: true
+    evidence: [production-behavior]
 ```
 
 `v685.voice_bargein_reply_scope` (Gate B correction): the browser names the reply and its last sentence for every spoken sentence on both speech paths; LocAI Voice's twin refuses later sentences of an interrupted reply and reports scalar counters; the scripted reproduction (when a Swift toolchain is present) compares the v6.8.3 Listener with the new engine. It does not establish that natural barge-in works on the owner's Mac: that is Mac loop C.
@@ -136,3 +139,5 @@ M9 claims: `v685.ambient_listening` (ambient capture needs the owner's ambient-l
 - `v685.apple_governor`: registration works (owner); audition NOT TESTED (owner deferred: Qwen readiness was shown for Apple) → Apple's own readiness card. Owner audition pending.
 - `v685.voice_bargein_reply_scope`: owner PASS in Qwen + Apple Intelligence with headphones; FAIL in Apple Intelligence · on-device and the Qwen control; legacy helper FAIL (comparison now performed). No mode branch in source; per-option retained counts added; interruption authority unchanged. OPEN.
 - `v685.memory_store` survival of a Chrome site-data clear: owner step withdrawn (never clear Chrome data); NOT TESTED on the Mac.
+
+M10 claim: `v685.perf_harness` (the speed pass times whole turns per local option through the real session controller, speech adapter and launcher speech routes; cold and warm medians with n; stored in the benchmark store with the environment fingerprint; the first complete run per option and macOS build is the baseline unless the owner marks another; a metric 25 % and 150 ms slower is flagged; the Final check reads baselines and never starts a run). Evidence: fixture brains with fixed delays and the LocAI Voice twin. The timings themselves are not evidence about any model or the owner's Mac until the owner runs it.

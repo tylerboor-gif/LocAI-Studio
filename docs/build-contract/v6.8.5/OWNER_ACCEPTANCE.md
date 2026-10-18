@@ -241,10 +241,17 @@ Never clear Chrome's data. No calendar event is created unless you confirm one y
 2. **Talk over TAI in the two options that failed.** In Test Lab, with **headphones** (the same as when hybrid passed), do this once in **Apple Intelligence · on-device** and once in **Qwen + Apple voice (control)**: ask "Give me ten tips for recording vocals at home" and start talking normally while TAI speaks. Note whether TAI stopped each time. If you can, repeat both once with speakers.
 3. **Say "Hey TAI" three times.** Choose **Qwen + Apple Intelligence**, click **Arm ambient listening**, then say "Hey TAI, what time is it?" three times, pausing between them. Click **Disarm**.
 4. **Run the loop's checks.** In **TAI native → Acceptance** (Mac loop C is selected) click **Run this loop's checks**. Click **Capture my main display** once, with a window full of text open. Answer the questions. The barge-in and ambient checks now show what LocAI Voice counted, even after the sessions ended.
-5. **Export and upload.** Click **Export report** and upload `locai-native-acceptance-<date>.json` with a line on step 2 (stopped or not, in each option, headphones or speakers).
+5. **Export and upload.** Click **Export report** and upload `locai-native-acceptance-<date>.json` with a line on step 2 (stopped or not, in each option, headphones or speakers). Then continue with **Final acceptance** below before uploading, if you have the time; it uses the same rebuild.
 
 Optional, only if you want to, and still **not tested** until you do: the Apple audition in Decision Lab (Apple now shows its own card), Always on, and a Logic Pro recording while ambient listening is armed.
 
 ## Final acceptance (after M10)
 
-Written when M10 is built.
+Do this together with the loop C re-check above (same session, no extra rebuild). About 15 minutes more. TAI speaks aloud during the speed pass.
+
+1. **Run the speed pass once.** Stop any live session. In **TAI native → Speed pass · whole turns**, leave all three options ticked and click **Run speed pass**. TAI starts each option, answers four short questions aloud, and stops (about a minute per option; keep LocAI's Qwen running). This first run becomes the macOS 26.5.2 baseline for each option.
+2. **Run the Final checks.** In **Acceptance**, choose **Final** and click **Run this loop's checks**. **Speed pass** should pass. For **Handoff**, read `docs/build-contract/v6.8.5/HANDOFF.md` first (it lists every result as recorded, what was fixed, what was not tested and what is still open), then answer Yes or No.
+3. **Export and upload** the Final report with the loop C one.
+
+What "pass" means here: baselines are recorded and you have reviewed the handoff. It is **not** a release, and it does not turn any earlier failure into a pass.
+

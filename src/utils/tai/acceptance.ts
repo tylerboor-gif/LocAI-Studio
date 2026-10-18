@@ -15,6 +15,7 @@ import { loadLab } from '../governor/store';
 import { APPLE_CANDIDATE_ID, appleBuildOf, appleRunNeedsRegrade } from '../governor/protocol';
 import { currentAppleBuild } from './appleBuild';
 import { backgroundStatus } from './ambient/background';
+import { PERF_MODES, baselineFor, comparePerf, perfRuns } from './perf/baselines';
 /** Plain words for LocAI Voice's ambient rejection categories (Ambient.swift rejectionReason). */
 const AMBIENT_REJECTION_WORDS: Record<string, string> = {
   'no-wake-word': 'had no wake phrase', 'greeting-then-other': 'began with a greeting and another word', 'greeting-then-ty': 'began "Hey Ty" (your name)', 'ty-first': 'began with your name "Ty"',
@@ -353,6 +354,38 @@ export const ACCEPTANCE_CHECKS: AcceptanceCheck[] = [
     id: 'spotlight', capability: 'Spotlight', loop: 'C', title: 'Spotlight finds a file the smoke writes into locai-spotlight-smoke/',
     passMeans: 'Found with its size and date; only LocAI\'s own smoke folder is searched',
     async run() { return asCheck(await smokeSpotlight()); },
+  },
+  // ── M10 final acceptance ──
+  {
+    id: 'perf-baselines', capability: 'Speed pass', loop: 'Final', title: 'Each local option has a speed baseline on this macOS build, and the latest run shows no regression',
+    passMeans: 'Qwen + Apple Intelligence, Apple Intelligence · on-device and the Qwen control each have a complete speed-pass baseline on this macOS build; no latest run is flagged slower',
+    async run() {
+      // Reads the launcher's benchmark store (kind "perf"); never starts a run (that speaks aloud, so only the owner starts it).
+      const [runs, current] = await Promise.all([perfRuns(), currentAppleBuild().catch(() => null)]);
+      const build = (current && current !== 'unknown' ? current : null) ?? runs.map(r => r.fingerprint?.macOS.build).find(Boolean) ?? null;
+      const metrics: Record<string, number | string | boolean | null> = { macOSBuild: build };
+      const missing: string[] = [], slower: string[] = [];
+      for (const mode of PERF_MODES) {
+        const mine = runs.filter(r => r.suiteId === `perf-${mode}` && (r.fingerprint?.macOS.build ?? null) === build).sort((a, b) => b.at - a.at);
+        const base = baselineFor(runs, mode, build), latest = mine[0];
+        metrics[`${mode}.baseline`] = !!base; metrics[`${mode}.runs`] = mine.length;
+        if (!base) { missing.push(mode); continue; }
+        const flagged = latest ? comparePerf(latest, base).filter(f => f.verdict === 'regressed').map(f => f.metric) : [];
+        metrics[`${mode}.regressed`] = flagged.length;
+        if (flagged.length) slower.push(`${mode} (${flagged.join(', ')})`);
+      }
+      if (missing.length) return { status: 'needs-owner', detail: `Not yet: no speed baseline on macOS ${build ?? 'Unknown'} for ${missing.join(', ')}. Run TAI native → Speed pass (TAI speaks aloud).`, metrics };
+      if (slower.length) return { status: 'fail', detail: `Slower than its baseline: ${slower.join('; ')}.`, metrics };
+      return { status: 'pass', detail: `Baselines recorded for all three local options on macOS ${build}; the latest runs are not slower.`, metrics };
+    },
+  },
+  {
+    id: 'handoff-review', capability: 'Handoff', loop: 'Final', title: 'You have reviewed the v6.8.5 handoff, including what is still open',
+    passMeans: 'You read docs/build-contract/v6.8.5/HANDOFF.md (open findings, deviations, what was not tested) and accept or reject it',
+    async run() {
+      return { status: 'needs-owner', detail: 'The handoff lists every loop result as recorded, each correction, each plan deviation and what was not tested.', metrics: {},
+        ownerQuestion: 'Have you read docs/build-contract/v6.8.5/HANDOFF.md, including the open findings, and do you accept v6.8.5 as handed off? (Your answer is recorded; it is not a release.)' };
+    },
   },
 ];
 

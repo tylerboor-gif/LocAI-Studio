@@ -122,7 +122,7 @@ export function createTelemetryStore({ dir, selfRoot = process.cwd(), now = () =
     return { id };
   }
   function putBench(run) {
-    if (!run || typeof run !== 'object' || typeof run.id !== 'string' || typeof run.suiteId !== 'string' || !['benchmark', 'probe', 'micro-bench'].includes(run.kind)) throw Object.assign(new Error('run needs id, kind and suiteId'), { code: 'invalid' });
+    if (!run || typeof run !== 'object' || typeof run.id !== 'string' || typeof run.suiteId !== 'string' || !['benchmark', 'probe', 'micro-bench', 'perf'].includes(run.kind)) throw Object.assign(new Error('run needs id, kind and suiteId'), { code: 'invalid' });
     if (Buffer.byteLength(JSON.stringify(run)) > 4 * 1024 * 1024) throw Object.assign(new Error('run exceeds 4 MiB'), { code: 'invalid' });
     db.prepare('INSERT INTO bench(id,kind,suite_id,suite_hash,at,fingerprint_id,json) VALUES(?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET json=excluded.json').run(run.id, run.kind, run.suiteId, run.suiteHash ?? null, Number(run.at) || now(), run.fingerprintId ?? null, JSON.stringify(run));
     return { stored: run.id };
