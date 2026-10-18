@@ -65,7 +65,7 @@ final class SimSpeaker {
 // LEGACY-LISTENER (inserted by the driver)
 
 // ── scenario description ────────────────────────────────────────────────────────────────────────────
-struct Burst { let from: Double; let to: Double; let rms: Float }
+struct Burst { let from: Double; let to: Double; let rms: Float; var syllabic = false }   // syllabic: level varies buffer to buffer like speech
 struct Heard { let at: Double; let text: String; let final: Bool; var audioStart: Double? = nil; var audioEnd: Double? = nil }
 struct Scenario {
     let id: String
@@ -154,7 +154,11 @@ func run(_ s: Scenario, _ target: Target) -> Outcome {
         let at = t
         simAt(at, SimWork {
             var power = s.ambient * s.ambient
-            for b in s.owner where at >= b.from && at < b.to { power += b.rms * b.rms }
+            for b in s.owner where at >= b.from && at < b.to {
+                var level = b.rms
+                if b.syllabic { let k = Int(at / 85.33) % 3; level *= k == 2 ? 0.45 : k == 1 ? 0.85 : 1.15 }   // a quieter buffer between syllables
+                power += level * level
+            }
             if target.speaker.speaking { power += s.echoRms * s.echoRms }
             target.energy(power.squareRoot())
         })

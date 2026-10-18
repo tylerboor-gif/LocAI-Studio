@@ -200,7 +200,14 @@ export const ACCEPTANCE_CHECKS: AcceptanceCheck[] = [
         for (const [k, v] of Object.entries({ replies: m.episodes ?? 0, bargeIns: b, tooQuiet: m['decision.energy-not-qualified'] ?? 0, tooFewWords: m['decision.too-few-words'] ?? 0, echo: m.echoSuppressed ?? 0 })) metrics[`${mode}.${k}`] = v;
         return `${MODE_WORDS[mode] ?? mode}: ${m.episodes ?? 0} replies, ${b} barge-ins, ${m['decision.energy-not-qualified'] ?? 0} too quiet, ${m['decision.too-few-words'] ?? 0} too few words, ${m.echoSuppressed ?? 0} echo rejections`;
       });
-      const detail = `LocAI Voice since LocAI started: ${metrics.replies} replies, ${metrics.bargeIns} barge-ins, ${metrics.energyNotQualified} interruptions too quiet for the energy gate, ${metrics.echoSuppressed} echo rejections.${perMode.length ? ` By option — ${perMode.join('; ')}.` : ''}`;
+      // Gate D: why the energy gate refused (levels as counts in 0.001 RMS buckets; no audio) and the owner's own level.
+      const sum = (prefix: string) => Object.entries(c).filter(([k]) => k.startsWith(prefix)).map(([k, v]) => [k.slice(prefix.length), v] as const).sort((a, b) => b[1] - a[1]);
+      const why = sum('nq.').filter(([k]) => !k.includes('.')), peaks = sum('nq.peakMilli.'), owner = sum('owner.levelMilli.');
+      for (const [k, v] of [...why.map(([k, v]) => [`nq.${k}`, v] as const), ...peaks.map(([k, v]) => [`nq.peakMilli.${k}`, v] as const), ...owner.map(([k, v]) => [`owner.levelMilli.${k}`, v] as const)]) metrics[k] = v;
+      const WHY: Record<string, string> = { 'below-half-threshold': 'well under the threshold', 'below-threshold': 'just under the threshold', 'loud-not-sustained': 'loud enough but not for 200 ms' };
+      const levels = why.length ? ` Energy refusals: ${why.map(([k, v]) => `${v} ${WHY[k] ?? k}`).join(', ')}; loudest level then (thousandths RMS): ${peaks.map(([k, v]) => `${k}: ${v}`).join(', ')}.` : '';
+      const ownerLevel = owner.length ? ` Your speaking level when talking to TAI (thousandths RMS, per turn): ${owner.map(([k, v]) => `${k}: ${v}`).join(', ')}.` : '';
+      const detail = `LocAI Voice since LocAI started: ${metrics.replies} replies, ${metrics.bargeIns} barge-ins, ${metrics.energyNotQualified} interruptions too quiet for the energy gate, ${metrics.echoSuppressed} echo rejections.${perMode.length ? ` By option — ${perMode.join('; ')}.` : ''}${levels}${ownerLevel}`;
       return { status: 'needs-owner', detail, metrics, ownerQuestion: 'In each of "Qwen + Apple Intelligence", "Apple Intelligence · on-device" and "Qwen + Apple voice (control)", ask for a long answer and talk over TAI. Did TAI stop every time, with the note "interrupted when you spoke"?' };
     },
   },
@@ -323,12 +330,17 @@ export const ACCEPTANCE_CHECKS: AcceptanceCheck[] = [
         disarms: log.filter(e => e.action === 'disarm' || e.action === 'expire').length, lastDisarmReason: String(log.filter(e => e.action === 'disarm' || e.action === 'expire').at(-1)?.reason ?? 'none'),
         wakes: c.wakes ?? 0, addressedTurns: c.addressedTurns ?? 0, unaddressedDiscarded: c.unaddressedDiscarded ?? 0, musicGated: c.musicGated ?? 0, ignoredWhileSpeaking: c.ignoredWhileSpeaking ?? 0,
         voiceState: s.apps.voice.state, countsSince: stats?.since ? 'LocAI started' : 'not read',
+        bareWakes: c.bareWakes ?? 0, armedWithHeyTy: c.armedWithHeyTy ?? 0, 'wake.hey-tai': c['wake.hey-tai'] ?? 0, 'wake.tai': c['wake.tai'] ?? 0, 'wake.hey-ty': c['wake.hey-ty'] ?? 0, 'wake.custom': c['wake.custom'] ?? 0,
         ...Object.fromEntries(Object.entries(reasons).map(([k, v]) => [`rejected.${k}`, v])) };
       if (!metrics.arms) return { status: 'needs-owner', detail: 'Not checked yet: arm ambient listening in Test Lab (right rail → Ambient · always on), say "Hey TAI, what time is it?", play some music, then leave Test Lab and come back and run this check.', metrics };
       const why = Object.entries(reasons).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${v} ${AMBIENT_REJECTION_WORDS[k] ?? k}`).join('; ');
-      const tyHint = (reasons['greeting-then-ty'] ?? 0) + (reasons['ty-first'] ?? 0) > 0 ? ' LocAI Voice heard your name "Ty" where a wake phrase was expected: the recognizer may be writing TAI as Ty. TAI keeps your name out of its wake phrases unless you add "Hey Ty" in the panel (then someone saying "Hey Ty" to you would wake TAI too).' : '';
-      return { status: 'needs-owner', detail: `Armed ${metrics.arms} time(s), ended ${metrics.disarms} time(s) (last: ${metrics.lastDisarmReason}). LocAI Voice since LocAI started: ${metrics.wakes} wake(s), ${metrics.addressedTurns} addressed turn(s), ${metrics.unaddressedDiscarded} unaddressed utterance(s) dropped, ${metrics.musicGated} during music.${why ? ` Why they did not wake TAI: ${why}.` : ''}${tyHint}`, metrics,
-        ownerQuestion: 'While armed, did TAI show its ambient look (a slow calm halo), answer "Hey TAI…", ignore music and other talk, and turn ambient off when you left Test Lab?' };
+      const tyHint = (reasons['greeting-then-ty'] ?? 0) + (reasons['ty-first'] ?? 0) > 0 ? ' LocAI Voice heard your name "Ty" where a wake phrase was expected: the recognizer may be writing TAI as Ty. TAI keeps your name out of its wake phrases unless you switch on "Also answer to Hey Ty" in the panel (then someone saying "Hey Ty" to you would wake TAI too; "Ty" alone never does).' : '';
+      // Gate D: a recognized wake is not yet an answer. "Addressed turns" are wakes that carried a question to TAI.
+      const byPhrase = (['hey-tai', 'tai', 'hey-ty', 'custom'] as const).filter(k => Number(metrics[`wake.${k}`])).map(k => `${metrics[`wake.${k}`]} by "${k.replace('-', ' ')}"`).join(', ');
+      const heyTyNote = Number(metrics.armedWithHeyTy) ? ` "Hey Ty" was switched on for ${metrics.armedWithHeyTy} arm(s).` : '';
+      const tyHintNow = Number(metrics.armedWithHeyTy) ? '' : tyHint;
+      return { status: 'needs-owner', detail: `Armed ${metrics.arms} time(s), ended ${metrics.disarms} time(s) (last: ${metrics.lastDisarmReason}). LocAI Voice since LocAI started: ${metrics.wakes} wake(s) recognized${byPhrase ? ` (${byPhrase})` : ''}, ${metrics.bareWakes} with nothing after them, ${metrics.addressedTurns} addressed turn(s) sent to TAI, ${metrics.unaddressedDiscarded} unaddressed utterance(s) dropped, ${metrics.musicGated} during music.${heyTyNote}${why ? ` Why they did not wake TAI: ${why}.` : ''}${tyHintNow}`, metrics,
+        ownerQuestion: 'While armed, did TAI show its ambient look (a slow calm halo), answer your wake phrase ("Hey TAI…", or "Hey Ty…" if you switched it on) out loud, ignore music and other talk, and turn ambient off when you left Test Lab?' };
     },
   },
   {

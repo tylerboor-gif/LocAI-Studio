@@ -31,6 +31,16 @@ final class VoiceTurnEngine {
         var partialCloseMs = 1600               // unchanged
         var finalCloseMs = 900                  // unchanged
         var echoReferenceMaxChars = 8000        // the policy reads at most its last 1,024 words
+        // v6.8.5 Gate D (owner loop C re-check: 0 of 70 decisions energy-qualified, headphones). Speech is not a
+        // continuous tone: a single quieter ~85 ms buffer between syllables reset the 200 ms hold, and the fixed 0.02
+        // minimum can sit above a studio interface's normal speaking level. The hold, the 3 × floor rule and every
+        // recognition check (two words, echo text) are unchanged.
+        var dipToleranceMs: Double = 180        // up to two quieter buffers inside the hold do not restart it
+        var ownerRelativeFraction: Float = 0.5  // the minimum may fall to half the owner's own measured speaking level…
+        var absoluteMinimum: Float = 0.006      // …never below this (about −44 dBFS)…
+        var ownerSamplesNeeded = 6              // …and only after that level was measured from the owner's own speech
+        var ownerLevelRate: Float = 0.05
+        var diagnosticWindowMs: Double = 1500   // levels kept (scalars, during playback) to explain a refused decision
     }
 
     let tuning: Tuning
@@ -103,7 +113,7 @@ final class VoiceTurnEngine {
     private func closeEpisode() {
         graceTimer?.cancel(); graceTimer = nil
         episodeId = nil; segmentId = nil; segmentEndedAt = nil; episodeComplete = false
-        loudSince = nil; qualifiedEnergyAt = nil
+        loudSince = nil; lastLoudAt = nil; qualifiedEnergyAt = nil; recentPlayback = []
     }
 
     // ── energy gate ───────────────────────────────────────────────────────────────────────────────────
@@ -112,6 +122,21 @@ final class VoiceTurnEngine {
     private var loudSince: Double?
     private var qualifiedEnergyAt: Double?
     private var peakPlaybackRms: Float = 0
+    private var lastLoudAt: Double?
+    /// The owner's own speaking level, learned while recognition hears them outside playback (not TAI, not the room).
+    private(set) var ownerLevel: Float = 0
+    private var ownerSamples = 0
+    private var turnLevelSum: Float = 0, turnLevelN = 0
+    /// Recent playback buffers (time, RMS) for the scalar explanation of an "energy-not-qualified" decision.
+    private var recentPlayback: [(t: Double, rms: Float)] = []
+
+    /// The threshold in use: 3 × room floor, and a minimum that is 0.02 until the owner's level is known, then half the
+    /// owner's level (bounded to 0.006…0.02).
+    func currentThreshold() -> Float {
+        var minimum = tuning.thresholdMinimum
+        if ownerSamples >= tuning.ownerSamplesNeeded { minimum = max(tuning.absoluteMinimum, min(tuning.thresholdMinimum, ownerLevel * tuning.ownerRelativeFraction)) }
+        return max(noiseFloor * tuning.thresholdMultiplier, minimum)
+    }
 
     /// The owner is mid-utterance: recognition is reporting words now or very recently.
     private func speechInProgress(_ t: Double) -> Bool { turnHeard || t - lastResultAt <= interruptionRecognitionWindowMs }
@@ -124,13 +149,22 @@ final class VoiceTurnEngine {
             if !speechInProgress(t) {
                 let rate = rms > noiseFloor ? tuning.floorRise : tuning.floorFall
                 noiseFloor = max(0.0005, noiseFloor + (rms - noiseFloor) * rate)
+            } else if rms > noiseFloor * 2 {
+                // The owner talking to TAI: their voiced buffers set the owner level (an average; no audio is kept).
+                ownerLevel = ownerSamples == 0 ? rms : ownerLevel + (rms - ownerLevel) * tuning.ownerLevelRate
+                ownerSamples += 1; turnLevelSum += rms; turnLevelN += 1
             }
             return
         }
         peakPlaybackRms = max(peakPlaybackRms, rms)
-        let threshold = max(noiseFloor * tuning.thresholdMultiplier, tuning.thresholdMinimum)
+        recentPlayback.append((t, rms)); recentPlayback.removeAll { t - $0.t > tuning.diagnosticWindowMs }
+        let threshold = currentThreshold()
         lastThreshold = threshold
-        guard rms > threshold else { loudSince = nil; return } // qualified evidence is kept; ASR is asynchronous
+        guard rms > threshold else {   // qualified evidence is kept; ASR is asynchronous
+            if let last = lastLoudAt, t - last <= tuning.dipToleranceMs { return }   // a dip between syllables
+            loudSince = nil; return
+        }
+        lastLoudAt = t
         if loudSince == nil { loudSince = t }
         guard let since = loudSince, t - since >= tuning.energyHoldMs else { return }
         let first = (qualifiedEnergyAt ?? -1) < since
@@ -154,6 +188,7 @@ final class VoiceTurnEngine {
             : interruptionDecision(enabled: bargeEnabled, playback: playback, wordCount: count, stopCommand: keyword, echo: echo, energyAgeMs: age)
         let interrupt = decision == "interrupt-stop" || decision == "interrupt-speech"
         if playback || turnDuringPlayback { bump("decision.\(decision)") }
+        if decision == "energy-not-qualified" { explainNotQualified(at: t) }
         trace(decision, playback, true, count, echo, age, interrupt)
         if interrupt {
             turnBargeConfirmed = true
@@ -169,6 +204,20 @@ final class VoiceTurnEngine {
             if gap { closeEpisode() }
         }
         return decision
+    }
+
+    /// Why the energy gate refused, as counts only: how loud the last 1.5 s of playback got compared with the threshold
+    /// (below half, below, or loud but never held for the hold time), and that peak in 0.001 RMS buckets.
+    private func explainNotQualified(at t: Double) {
+        let window = recentPlayback.filter { t - $0.t <= tuning.diagnosticWindowMs }
+        let peak = window.map { $0.rms }.max() ?? 0, threshold = lastThreshold > 0 ? lastThreshold : currentThreshold()
+        bump("nq.\(peak <= threshold * 0.5 ? "below-half-threshold" : peak <= threshold ? "below-threshold" : "loud-not-sustained")")
+        bump("nq.peakMilli.\(levelBucket(peak))")
+        bump("nq.thresholdMilli.\(levelBucket(threshold))")
+    }
+    func levelBucket(_ rms: Float) -> String {
+        let m = rms * 1000
+        return m < 5 ? "0-5" : m < 10 ? "5-10" : m < 15 ? "10-15" : m < 20 ? "15-20" : m < 30 ? "20-30" : m < 50 ? "30-50" : "50+"
     }
 
     // ── turn assembly ────────────────────────────────────────────────────────────────────────────────
@@ -190,6 +239,7 @@ final class VoiceTurnEngine {
     private func cumulative() -> String { [finalized, volatile].filter { !$0.isEmpty }.joined(separator: " ") }
 
     func newTurn() {
+        turnLevelSum = 0; turnLevelN = 0
         turnSeq += 1; turnId = "apple-u\(turnSeq)"; finalized = ""; volatile = ""; turnHeard = false
         turnDuringPlayback = false; turnBargeConfirmed = false; turnPlaybackText = ""; turnEpisodeId = nil; turnAudioEnd = nil
     }
@@ -241,6 +291,7 @@ final class VoiceTurnEngine {
         }
         emit("final", ["turnId": turnId, "text": text])
         bump("finals")
+        if turnLevelN > 0 { bump("owner.levelMilli.\(levelBucket(turnLevelSum / Float(turnLevelN)))") }   // the owner's speaking level, per turn
         closedOnVolatile = volatile.isEmpty ? nil : (text, turnId, now(), turnAudioEnd)
         newTurn()
     }
@@ -248,7 +299,7 @@ final class VoiceTurnEngine {
     /// Microphone stopped: flush the turn, forget the energy evidence.
     func reset() {
         turnTimer?.cancel(); turnTimer = nil
-        loudSince = nil; qualifiedEnergyAt = nil; closedOnVolatile = nil
+        loudSince = nil; lastLoudAt = nil; qualifiedEnergyAt = nil; closedOnVolatile = nil; recentPlayback = []
     }
 
     // ── counters (scalars only: no words, no audio) ─────────────────────────────────────────────────────
@@ -257,6 +308,7 @@ final class VoiceTurnEngine {
     func resetCounters() { counters = [:]; peakPlaybackRms = 0 }
     func stats() -> [String: Any] {
         ["counters": counters, "noiseFloorMilli": Int((noiseFloor * 1000).rounded()), "lastThresholdMilli": Int((lastThreshold * 1000).rounded()),
-         "peakPlaybackRmsMilli": Int((peakPlaybackRms * 1000).rounded()), "basis": "scalar counts from LocAI Voice; no words or audio"]
+         "peakPlaybackRmsMilli": Int((peakPlaybackRms * 1000).rounded()), "ownerLevelMilli": Int((ownerLevel * 1000).rounded()), "ownerSamples": ownerSamples,
+         "thresholdInUseMilli": Int((currentThreshold() * 1000).rounded()), "basis": "scalar counts from LocAI Voice; no words or audio"]
     }
 }

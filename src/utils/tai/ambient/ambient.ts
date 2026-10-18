@@ -23,6 +23,14 @@ export function ambientCapture(now = Date.now()): { wakePhrases: string[]; maxSe
   return { wakePhrases: state.wakePhrases, maxSeconds: Math.max(10, Math.min(1800, Math.ceil((state.until - now) / 1000))) };
 }
 
+// v6.8.5 Gate D: Apple's recognizer writes "TAI" as the owner's name "Ty"; "Hey Ty" is the owner's explicit opt-in.
+/** The phrases sent when arming: the owner's list, plus "Hey Ty" only when opted in; "Ty" alone is dropped. */
+export function armedPhrases(list: string, heyTy: boolean): string[] {
+  const out = list.split(',').map(p => p.trim()).filter(p => p && p.toLowerCase().replace(/[^a-z0-9' ]/g, '').trim() !== 'ty');
+  if (heyTy && !out.some(p => p.toLowerCase().replace(/[^a-z ]/g, '').trim() === 'hey ty')) out.push('Hey Ty');
+  return out;
+}
+
 export async function armAmbient(opts: { wakePhrases?: string[]; minutes?: number } = {}): Promise<AmbientState> {
   const wakePhrases = (opts.wakePhrases ?? [...DEFAULT_WAKE_PHRASES]).map(w => w.trim()).filter(w => w && w.length <= 40).slice(0, 5);
   const r = await nativeConsentArm('ambient-listening', { minutes: opts.minutes ?? DEFAULT_AMBIENT_MINUTES });

@@ -47,7 +47,7 @@ final class CalendarModule: BrokerModule {
             guard calendarPermission() == "granted" || calendarPermission() == "write-only" else { call.fail("permission", "Calendar access is \(calendarPermission()) for LocAI Senses.", .denied); return }
             guard call.args["consentRef"] is String else { call.fail("consent", "Creating an event needs the owner's confirmation.", .refused); return }
             guard let title = call.args["title"] as? String, !title.isEmpty, title.count <= 200,
-                  let s = (call.args["start"] as? String).flatMap({ iso.date(from: $0) }), let e = (call.args["end"] as? String).flatMap({ iso.date(from: $0) }), e > s else {
+                  let s = (call.args["start"] as? String).flatMap(parseISODate), let e = (call.args["end"] as? String).flatMap(parseISODate), e > s else {   // Gate D: milliseconds accepted
                 call.fail("invalid", "create needs a title and a start before its end (ISO 8601).", .invalid); return
             }
             let event = EKEvent(eventStore: store)

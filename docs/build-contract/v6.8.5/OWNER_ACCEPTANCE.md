@@ -245,6 +245,29 @@ Never clear Chrome's data. No calendar event is created unless you confirm one y
 
 Optional, only if you want to, and still **not tested** until you do: the Apple audition in Decision Lab (Apple now shows its own card), Always on, and a Logic Pro recording while ambient listening is armed.
 
+### Loop C re-check result — still PARTIAL (October 18, 2026)
+
+Acceptance: **7 PASS / 3 FAIL / 3 NEEDS OWNER.** Now passing: reading the bundled image, sentence meaning, calendar read, the calendar preview, Spotlight, screen capture of large text, and the camera safeguards. Memory works: Apple recalled the test fact, and you saw Qwen recall one too. Still failing: talking over TAI (Apple Intelligence on its own and the control), and ambient listening (this export was taken before your "Hey Ty" experiment, which worked). Logic Pro and Always on remain **not tested**.
+
+What was found and changed, in plain words:
+
+- **Talking over TAI:** LocAI Voice only counts you as interrupting when your voice stays above a loudness line for a fifth of a second. Two things stopped that ever happening. Any short dip between syllables restarted the count. And the line was fixed at a level that a studio interface at normal gain may never reach. Now short dips don't restart it, and the line adapts to *your* measured speaking level (never below a safe minimum). The checks that stop TAI's own voice from interrupting it are unchanged. LocAI Voice now also reports how loud you were when it refused, as numbers only, so if this still fails your next export will say why.
+- **"Hey TAI":** Apple's recognizer hears "TAI" as your name. There is now a switch, **Also answer to "Hey Ty"**, off until you turn it on; "Ty" on its own still never wakes TAI.
+- **Screen text:** Apple's text reader looks at a very large screen at reduced detail, so small text disappears. LocAI now also reads the screen in overlapping sections at full detail, and still reads it whole, which is how your large-text test passed.
+- **Calendar create:** LocAI sent the time with milliseconds, and LocAI Senses only accepted whole seconds. Fixed. No event was created.
+- **Apple audition:** with all your providers connected, most seed cases list so many models that the evidence alone is larger than Apple's on-device limit. Decision Lab now tells you *before* running which cases Apple can take and why the others can't; it never shortens the evidence.
+
+### Loop C re-check 2 — only what needs your Mac (about 20 minutes)
+
+Never clear Chrome's data. No calendar event is created unless you separately choose to create one. Don't run the speed pass or the Final checks yet.
+
+1. **Get the code and rebuild.** GitHub Desktop: **Fetch origin**, **Pull origin** on `claude/gallant-volta-kh743c`. Restart LocAI. Paste `npm run tai:native-check`. Both apps rebuild. Pass: **PASS**.
+2. **Talk over TAI, with headphones,** once in **Apple Intelligence · on-device** and once in **Qwen + Apple voice (control)**: ask "Give me ten tips for recording vocals at home" and talk normally while TAI speaks. Before that, in each session, ask TAI one ordinary question first, so LocAI Voice can measure your speaking level.
+3. **Wake TAI with "Hey Ty".** In Test Lab → **Ambient · always on**, switch on **Also answer to "Hey Ty"**, choose **Qwen + Apple Intelligence**, click **Arm ambient listening** and say "Hey Ty, what time is it?". Note whether TAI **answered out loud**. Click **Disarm**.
+4. **Capture ordinary screen text.** Open a normal window with ordinary-size text (for example this document). In **TAI native → Acceptance**, click **Capture my main display** and compare the text shown.
+5. **Apple audition (optional).** In **Decision Lab**, choose **Apple Intelligence (on-device)**, tick a few seed cases (image cases fit best), click **Preview selected cases**. The preview lists any case Apple can't take and why. Then **Approve evidence and run**.
+6. **Run the loop's checks and export.** **Run this loop's checks**, answer the questions, **Export report**, and upload it with a line each for steps 2–4.
+
 ## Final acceptance (after M10)
 
 Do this together with the loop C re-check above (same session, no extra rebuild). About 15 minutes more. TAI speaks aloud during the speed pass.

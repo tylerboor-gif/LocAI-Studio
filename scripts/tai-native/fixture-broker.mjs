@@ -116,7 +116,7 @@ const voice = {
       case 'voices': voiceEvent('voices', { voices: [{ id: 'fixture.voice.ava', label: 'Ava (fixture)', locale: 'en-US', quality: 'enhanced' }] }); break;
       case 'start':
         capturing = true; voiceEvent('permission', { microphone: 'granted' }); voiceEvent('micStarted', { sampleRate: 44100, channels: 1, analyzerSampleRate: 16000, locale: c.locale || 'en-US' });
-        if (c.ambient) { const phrases = (c.ambient.wakePhrases ?? []).map(ambientWords).filter(p => p.length); ambient = { phrases: phrases.length ? phrases : [['hey', 'tai'], ['tai']], until: null, counters: {} }; voiceEvent('ambientArmed', { wakePhrases: ambient.phrases.map(p => p.join(' ')), soundGate: true }); }
+        if (c.ambient) { const phrases = (c.ambient.wakePhrases ?? []).map(ambientWords).filter(p => p.length); ambient = { phrases: phrases.length ? phrases : [['hey', 'tai'], ['tai']], until: null, counters: {} }; if (ambient.phrases.some(p => p.join(' ') === 'hey ty')) ambientTotals.armedWithHeyTy = (ambientTotals.armedWithHeyTy ?? 0) + 1; voiceEvent('ambientArmed', { wakePhrases: ambient.phrases.map(p => p.join(' ')), soundGate: true }); }
         break;
       case 'stop': if (capturing) { capturing = false; const was = !!ambient; ambient = null; voiceEvent('micStopped', { reason: 'stop', ambient: was }); } break;
       case 'ambientStats': return call.finish({ counters: ambient ? { ...ambient.counters } : {}, sinceVoiceStarted: { ...ambientTotals }, armed: !!ambient, basis: 'scalar counts from LocAI Voice ambient listening; no words or audio', fixture: true });
@@ -138,7 +138,7 @@ const voice = {
           const a = ambient, bump = (k) => { a.counters[k] = (a.counters[k] ?? 0) + 1; ambientTotals[k] = (ambientTotals[k] ?? 0) + 1; }, t = now(), text = String(c.text ?? '');
           const n = ambientWake(text, a.phrases), windowed = !n && a.until != null && t <= a.until;
           if (speaking) { bump('ignoredWhileSpeaking'); break; }
-          if (n) { bump('wakes'); voiceEvent('ambientWake', { turnId: `ambient-u${turn + 1}` }); }
+          if (n) { bump('wakes'); const label = ambientWords(text).slice(0, n).join('-'); bump(`wake.${['hey-tai', 'tai', 'hey-ty'].includes(label) ? label : 'custom'}`); voiceEvent('ambientWake', { turnId: `ambient-u${turn + 1}` }); }
           if (c.music === true) { bump('musicGated'); if (n || windowed) voiceEvent('ambientDiscarded', { reason: 'music' }); break; }
           if (!n && !windowed) { bump('unaddressedDiscarded'); bump(`reject.${ambientRejection(text)}`); bump(`utteranceWords.${ambientBucket(text.split(/\s+/).filter(Boolean).length)}`); break; }
           a.until = null;
@@ -149,7 +149,10 @@ const voice = {
         }
         const id = `apple-u${++turn}`, words = String(c.text ?? '').split(/\s+/).filter(Boolean);
         voiceEvent('speechStarted', { turnId: id });
+        // Gate D twin: {quiet:true} is speech the energy gate refuses (too quiet); outside playback the owner's level is counted.
+        if (speaking && c.quiet === true) { bump('decision.energy-not-qualified'); bump('nq.below-threshold'); bump('nq.peakMilli.15-20'); bump('nq.thresholdMilli.20-30'); bump('playbackTurnsSuppressed'); break; }   // like the engine: no turn
         if (speaking && words.length >= 2) { const u = speaking.id, reply = speaking.reply; bargedReply = reply; bump('bargeIn'); voiceEvent('bargeIn', { cause: 'speech', detectedAt: now(), utteranceId: u, replyId: reply, betweenSentences: false }); stopSpeaking('speech'); }
+        if (!speaking) bump('owner.levelMilli.15-20');
         for (let i = 1; i <= words.length; i++) voiceEvent('partial', { turnId: id, text: words.slice(0, i).join(' '), cumulative: true });
         voiceEvent('final', { turnId: id, text: words.join(' ') }); break;
       }

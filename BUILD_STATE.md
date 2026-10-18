@@ -1,10 +1,14 @@
-# v6.8.5 — TAI native nervous system · STOP: owner loop C re-check + final acceptance · M0–M10 engineered
+# v6.8.5 CANDIDATE / NOT RELEASED — TAI native nervous system · final bounded corrective pass · STOP for owner review
 
-Branch `claude/gallant-volta-kh743c`, built on qualified v6.8.4.3 `main` at `de3a459fedb370fd32a548bbc31a0e2fc594ea8b` plus the owner inputs commit `4c5ed2c`. Version 6.8.5. Brief: `docs/build-contract/v6.8.5/BUILD_PLAN.md`; per-milestone record: `docs/build-contract/v6.8.5/HANDOFF.md`.
+Branch `claude/gallant-volta-kh743c`, built on qualified v6.8.4.3 `main` at `de3a459fedb370fd32a548bbc31a0e2fc594ea8b` plus the owner inputs commit `4c5ed2c`. Version 6.8.5 candidate. Brief: `docs/build-contract/v6.8.5/BUILD_PLAN.md`; record: `HANDOFF.md`; next builder: `CROSS_MODEL_HANDOFF.md`.
 
-M0–M9 complete against fixtures. Mac loop A PASSED. Mac loop B PARTIAL / NOT FULLY ACCEPTED. Mac loop C (Oct 18) PARTIAL / NOT ACCEPTED, 4 PASS / 6 FAIL / 3 NEEDS OWNER; Logic Pro, Always on and the Apple audition NOT TESTED. Natural barge-in OPEN (fails in Apple Intelligence · on-device and the Qwen control; legacy helper fails). Gate C corrections C1–C5 made with focused tests (memory and the calendar preview reproduced and fixed; ambient, barge-in, screen OCR and Spotlight need the owner's targeted re-check). M10 (speed pass, baselines, regression flags, Final checks) engineered with focused tests. STOPPED for the owner's targeted loop C re-check and final acceptance. Engineering completion is not owner acceptance. Gate C touched suites: live-session 30/30, mounted-ui 62/62, bench-integrity 19/19, storage-integrity 11/11, planner-routing 8/8, provider-wire 50/50; typecheck and build PASS; lint 295/194 unchanged.
+M0–M10 engineered against fixtures. Loop A PASSED; loop B PARTIAL; loop C re-check (Oct 18) 7 PASS / 3 FAIL / 3 NEEDS OWNER; Final not started. Gate D corrections D1–D5 (barge-in energy gate, "Hey Ty" opt-in, tiled screen OCR, calendar ISO dates, Apple audition admission) made with focused tests, Linux-Swift reproductions and scalar diagnostics; each awaits the owner's targeted Mac re-check. NOT TESTED: Logic Pro, Always on, the speed pass on the Mac.
 
-OWNER ACCEPTANCE PENDING / INDEPENDENT QUALIFICATION NOT RUN / NOT RELEASED. No paid provider call, no LocAI GitHub write beyond issue comments, no full grid.
+OWNER ACCEPTANCE PENDING / INDEPENDENT QUALIFICATION NOT RUN / NOT RELEASED. No paid provider call, no merge, no full grid.
+
+## Previous v6.8.5 checkpoint (STOP for owner loop C re-check at `924a15b`) — superseded
+
+M0–M10 engineered; stopped for the owner's loop C re-check and final acceptance.
 
 ## Previous v6.8.5 checkpoint (STOP: MAC LOOP C at `a771631`) — superseded
 

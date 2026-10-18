@@ -498,3 +498,82 @@ Engineering for M0–M10 is complete against fixtures. **Owner acceptance is not
 - Whole-source lint 295 / 194 (inherited, issue #56).
 
 Not released; `main` unchanged; no full qualification grid run.
+
+## Mac loop C re-check — owner result (October 18, 2026): 7 PASS / 3 FAIL / 3 NEEDS OWNER (still PARTIAL)
+
+Owner report `locai-native-acceptance-2026-10-18.json` (14:50 UTC, macOS 26.5.2 25F84, native, broker builds `6.8.5-m1`), plus two deliberately isolated owner experiments. Recorded as is; earlier loop C results stand beside it.
+
+| Check | Recorded | Notes |
+| --- | --- | --- |
+| vision-text | PASS | Bundled image, 240 ms. |
+| natural-language | PASS | Unchanged from loop C. |
+| calendar-read | PASS (owner yes) | 2 events, 13 ms. |
+| calendar-create | PASS (owner yes) | **Preview** now correct (next full hour). The owner's confirmed **write** then failed: `create needs a title and a start before its end (ISO 8601)` (see D4). |
+| spotlight | PASS | Found after 4 searches, 4,949 ms, `hiddenScopes` 0. |
+| screen-capture | PASS (owner yes) | Owner experiment: 6880×2880 display of oversized `LOCAI VISION TEST`, 2 lines, capture 51 ms, recognize 377 ms, kept false. Ordinary interface text still read 0 lines (see D3). |
+| camera-source | PASS (owner yes) | Safeguards intact. |
+| memory-store | NEEDS OWNER | Apple recalled the test fact; packed for both; deleted and gone; Qwen step skipped (Qwen not running). Separately the owner saw Qwen recall a manually added memory. **Memory works; preserved.** Qwen cannot save memories from conversation by itself; that is later governed tool-access work, not a store defect. |
+| apple-governor-audition | NEEDS OWNER | Owner ran one Apple audition: PARTIAL, 1 case failed ("no question fits Apple's on-device context budget"), 2 cases not run, 0 completed (see D5). |
+| always-on | NEEDS OWNER = NOT TESTED | |
+| natural-barge-in-c | FAIL (owner no) | Headphones: Apple Intelligence · on-device FAIL, Qwen control FAIL (hybrid passed once in loop C; not universally qualified). LocAI Voice over 10 replies: **0 barge-ins, 0 energy-qualified, 70 energy-not-qualified, 9 too few words, 7 echo rejections** (see D1). |
+| ambient-listening | FAIL (owner no) | This export **predates** the owner's successful experiment. It counted 5 `greeting-then-ty`, 1 `ty-first`, 1 wake, 0 addressed turns. **Owner experiment: configuring "Hey Ty" as the wake phrase worked** (see D2). |
+| ambient-logic-dropouts | FAIL as recorded = **NOT TESTED** | The owner skipped the Logic Pro recording; the "No" is not evidence of dropouts. |
+
+## Gate D corrections — final bounded pass (after `924a15b`)
+
+**D1 — Natural barge-in: the energy gate never qualified (RCA; corrected; reproduced off the Mac).** Path: microphone buffer (4,096 frames, ~85 ms) → `VoiceTurnEngine.energy(rms)` → during playback, `threshold = max(noiseFloor × 3, 0.02)`; the 200 ms hold starts at the first loud buffer and **reset on any single buffer below the threshold**; recognition results then call `interruptionDecision`, which needs energy evidence no older than 1.5 s. With headphones the floor stays near its start (0.005), so the threshold is the **0.02 minimum** (3 × floor = 0.015). Source-level causes, each reproduced with scripted levels (`tests/support/voice-bargein/scenarios.swift`, Q1–Q4; the speech model now dips between syllables like real speech, which the Gate B scenarios did not):
+1. *Syllable dips reset the hold.* Speech is not a steady tone. A quieter buffer between syllables (about every third) restarted the 200 ms window, so even an owner at **0.03 RMS (1.5 × the minimum) never qualified** (Q2). The pre-correction engine fails Q2.
+2. *The fixed 0.02 minimum can sit above the owner's speaking level.* A studio interface at conservative gain gives roughly 0.01–0.02 RMS for normal speech. Q1 (0.016) fails on the pre-correction engine, steady or syllabic.
+
+Correction (`Voice/BargeIn.swift`): dips of up to 180 ms (two buffers) inside the hold no longer restart it. The 0.02 minimum may fall to half the owner's *own measured speaking level*, learned from the owner's voiced buffers while recognition hears them **outside** playback. It is bounded to 0.006–0.02, applies only after 6 such buffers, and never undercuts 3 × the room floor. **Unchanged:** the 200 ms hold, the 3 × floor rule, the two-word rule, echo-text rejection, stop-command handling, `interruptionDecision` (R2 policy, shared with the legacy helper) and the session controller's interruption authority. Q3 (speakers, quiet owner, TAI's own voice transcribed: no barge-in) and Q4 (a cough with no words: no barge-in) pass. All Gate B scenarios keep their results; the 60 s music known limit stays reported.
+Scalar diagnostics for the next Mac run (no audio, no words), retained by the launcher across LocAI Voice restarts and shown by the loop C check:
+- `nq.below-half-threshold`, `nq.below-threshold`, `nq.loud-not-sustained`: why each refusal happened, from the loudest buffer in the last 1.5 s of playback;
+- `nq.peakMilli.<bucket>` and `nq.thresholdMilli.<bucket>`: that peak and the threshold, in 0.001 RMS buckets;
+- `owner.levelMilli.<bucket>`: the owner's speaking level, per turn;
+- live only: `ownerLevelMilli`, `thresholdInUseMilli`.
+
+These answer, on one Mac run, whether ordinary speech is too quiet or not sustained, and at what level. *Not established off the Mac:* the owner's real microphone level, and whether the correction is enough. The 0.006 floor and the 0.5 fraction are engineering choices to confirm with those counts.
+
+**D2 — Ambient wake: "TAI" is transcribed as the owner's name "Ty" (explicit opt-in added; no vocabulary widened).** Evidence: 5 of 6 rejected utterances began "Hey Ty" and 1 began "Ty"; configuring "Hey Ty" woke TAI. Correction:
+- Test Lab → Ambient · always on gets **"Also answer to 'Hey Ty'"**: off by default, remembered per browser, with the trade-off stated (anyone saying "Hey Ty" to the owner also wakes TAI).
+- **"Ty" alone is refused** in three places: the panel, the launcher (`isOwnerNameAlone`) and LocAI Voice.
+- LocAI Voice counts which phrase woke it (`wake.hey-tai`, `wake.tai`, `wake.hey-ty`, `wake.custom`) and whether "Hey Ty" was armed (`armedWithHeyTy`).
+- The loop C check now separates **wakes recognized** from **addressed turns sent to TAI**, and asks whether TAI answered aloud.
+- Music gating, ignoring speech while TAI talks, disarm rules and the privacy boundary are unchanged (Swift scenarios D1–D5; twin tests).
+
+*Remaining owner verification:* with "Hey Ty" on, say "Hey Ty, what time is it?". `wake.hey-ty` and `addressedTurns` should each rise by one, and **TAI must answer aloud**. The export recorded 1 wake with 0 addressed turns, so the downstream answer is not yet shown on the Mac. *Alternative not taken:* biasing SpeechAnalyzer toward "TAI" (contextual strings). It is unverified on SDK 26.5, and a compile failure would break LocAI Voice.
+
+**D3 — Screen capture: oversized text reads, ordinary interface text does not (corrected; Mac verification pending).** The 6880×2880 capture took 377 ms of recognition, very short for about 20 megapixels at "accurate". Vision analyses a large image at reduced internal resolution: large glyphs survive, interface-size text does not. Gate C's lower `minimumTextHeight` alone could not help. Correction:
+- `Senses/VisionTiles.swift`: a whole-image pass (unchanged; keeps the large-text case) plus, for captures over 2,700 px on a side, overlapping 1,800 px tiles read at full resolution (480 px overlap, so any line up to about 480 px wide is whole in at least one tile).
+- Merge: overlapping lines whose text matches or is contained are deduplicated; the longer, then the more confident, is kept.
+- Tiles are cropped in memory and never written; capture consent and discard are unchanged; the result reports `tiles`.
+- The owner's 6880×2880 display → 10 tiles. The plan and merge compile and pass on Linux Swift (`tests/support/vision-tiles/main.swift`): coverage, whole-line containment, and the large-text line kept as a regression fixture.
+
+*Not runnable off the Mac:* Vision itself, and the timing (about 11 passes; the 30 s call deadline applies).
+
+**D4 — Calendar write: browser timestamps refused by LocAI Senses (fixed; reproduced).** `CalendarModule.swift` parsed `start`/`end` with a default `ISO8601DateFormatter` (whole seconds only). The browser's preview sends `Date.toISOString()` (`…T11:00:00.000Z`). Reproduced with Linux Swift: the default formatter returns nil for the millisecond form. `Senses/ISODate.swift` `parseISODate` accepts fractional seconds, whole seconds and offsets, and still refuses garbage. Compiled and tested on Linux with timestamps produced by the production preview code. Owner confirmation, the grant's field binding and Calendar permission are unchanged. **No event was created.** *Remaining owner verification:* one confirmed "LocAI smoke test" create, only if the owner separately chooses to.
+
+**D5 — Apple Governor audition: evidence over budget before any question (admission made explicit; limits unchanged).** Measured with LocAI's own catalogs (59 text models with qualified prices across 7 providers, all connected): **19 of 25 seed cases** project evidence of about 8,900–10,200 characters, against Apple's 8,601-character budget (4,096 tokens − 512 output, × 3 characters per token × 0.8; VERIFY on Tahoe). So no question fits. `sendApple` then fails the case, and `runAudition` stops at the first failure by design, so later cases are skipped. That is the owner's 1 failed / 2 not run.
+
+Correction: Decision Lab decides Apple's admission at preview, per case (`withoutUnanswerableCases`). Cases with no answerable question are left out and listed with their measured evidence size and reason. If none fits, nothing is prepared and the screen says why. The budget, the projection (shared by every candidate, for parity) and the questions are unchanged; nothing is shortened. The 6 cases that fit are mostly image cases (few eligible models). Mounted test with LocAI's priced catalogs.
+
+*Open owner decision (not taken):* an on-device-specific evidence projection would let Apple audition chat and coding cases, but it changes evidence parity between candidates.
+
+**Preserved and not changed:** native memory, and every PASS above.
+
+**UI debt recorded for immediate post-v6.8.5 cleanup** (owner screenshots; no redesign in this pass):
+- the TAI Test Lab settings rail compresses its controls into a narrow column;
+- Acceptance results are lost when navigating away from Test Lab (the panel state is not persisted).
+
+**Focused tests:**
+- `tai-voice-bargein.ts`: Q1–Q4, pre-correction Q1/Q2 failure recorded here, twin `quiet` refusals, and the check's level wording;
+- `tai-ambient.ts`: Hey Ty opt-in end to end, "Ty" alone dropped, wake vs addressed turn; Swift D1–D5;
+- `tai-senses.ts`: ISO parsing on Linux Swift, preview timestamp format, vision tiles;
+- `decision-lab-apple-candidate.tsx`: admission before execution;
+- `tai-always-on-panel.tsx`: the opt-in switch.
+
+Pre-correction reproductions were run once and are recorded here, not kept as tests: Q1/Q2 against the Gate C `BargeIn.swift`, and the default `ISO8601DateFormatter` on milliseconds.
+
+**Gate D whole touched suites (Swift toolchain set):** `live-session` 31/31, `mounted-ui` 63/63, `bench-integrity` 19/19, `storage-integrity` 11/11, `planner-routing` 8/8, `provider-wire` 50/50. Typecheck and production build PASS. Whole-source lint 295 / 194 (unchanged; one new fast-refresh warning was fixed by moving `armedPhrases` into `ambient/ambient.ts`). Every Swift file of LocAI Voice, LocAI Senses, the shared core and the legacy helper passes `swiftc -parse`; the Foundation-only parts (barge-in engine, ambient engine, ISO dates, vision tiles) compile and pass their scripted checks on Linux Swift 6.2.1. This is the **v6.8.5 candidate checkpoint**: not released, not qualified.
+
+**Next builder:** `docs/build-contract/v6.8.5/CROSS_MODEL_HANDOFF.md`.

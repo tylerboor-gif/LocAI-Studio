@@ -80,7 +80,7 @@ export async function smokeScreen(target?: string): Promise<SmokeOutcome> {
   // (usually until LocAI Senses restarts after Screen Recording is granted); otherwise it is a recognition problem.
   const blank = typeof r.luminanceSpread === 'number' && r.luminanceSpread < 4;
   const hint = !r.lines.length ? (blank ? ' The capture was almost uniform: macOS may not yet let LocAI Senses see other apps. Restart LocAI Senses (TAI native → Restart) and capture again.' : ' The capture had content but no text was recognised.') : '';
-  return { status: !r.lines.length && !blank ? 'fail' : 'needs-owner', detail: `Captured one ${chosen.startsWith('window') ? 'window' : 'display'} (${r.width}×${r.height}) and read ${r.lines.length} line(s) in ${r.captureMs + r.recognizeMs} ms; nothing was kept.${hint}`,
+  return { status: !r.lines.length && !blank ? 'fail' : 'needs-owner', detail: `Captured one ${chosen.startsWith('window') ? 'window' : 'display'} (${r.width}×${r.height}) and read ${r.lines.length} line(s) in ${r.captureMs + r.recognizeMs} ms${r.tiles ? ` (whole image plus ${r.tiles} full-resolution tiles)` : ''}; nothing was kept.${hint}`,
     metrics: { lines: r.lines.length, captureMs: r.captureMs, recognizeMs: r.recognizeMs, kept: r.kept, permission, width: r.width ?? null, height: r.height ?? null,
-      minimumTextHeight: r.minimumTextHeight ?? null, meanLuminance: r.meanLuminance ?? null, luminanceSpread: r.luminanceSpread ?? null }, view: { text: r.text.slice(0, 2000) } };
+      minimumTextHeight: r.minimumTextHeight ?? null, meanLuminance: r.meanLuminance ?? null, luminanceSpread: r.luminanceSpread ?? null, tiles: r.tiles ?? null }, view: { text: r.text.slice(0, 2000) } };
 }

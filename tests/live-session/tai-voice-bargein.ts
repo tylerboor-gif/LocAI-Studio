@@ -70,6 +70,8 @@ try {
     const said = c.say('Talk for a while.'); // resolves only when the reply ends
     await until(() => c.getSnapshot().turns.some(t => t.role === 'assistant' && (t as TaiAssistantTurnV1).delivery === 'playing'), 'playing');
     const reply = c.getSnapshot().turns.find(t => t.role === 'assistant') as TaiAssistantTurnV1;
+    assert.equal((await bridge.post('/tai/speech/command', { cmd: 'simulate', text: 'wait a moment', quiet: true })).ok, true);   // refused by the energy gate
+    assert.equal((c.getSnapshot().turns.find(t => t.role === 'assistant') as TaiAssistantTurnV1).delivery, 'playing', 'a refused interruption leaves TAI speaking');
     assert.equal((await bridge.post('/tai/speech/command', { cmd: 'simulate', text: 'wait hold on' })).ok, true);
     await until(() => (c.getSnapshot().turns.find(t => t.role === 'assistant') as TaiAssistantTurnV1).endedBy === 'barge-in', 'interrupted when the owner spoke');
     go(); // the brain finishes writing after the interruption; nothing more may be spoken
@@ -93,7 +95,10 @@ try {
     const ended = await runCheck(check);
     assert.equal(ended.metrics?.voiceState, 'stopped');
     assert.equal(ended.status, 'needs-owner'); assert.ok(Number(ended.metrics?.bargeIns) >= 1, 'counts survive LocAI Voice stopping');
-    assert.ok(Number(ended.metrics?.['qwen-local.bargeIns']) >= 1); assert.match(ended.detail, /Qwen \+ Apple voice \(control\): \d+ replies, [1-9]\d* barge-ins/);
+    assert.ok(Number(ended.metrics?.['qwen-local.bargeIns']) >= 1);
+    // Gate D: the check names why the energy gate refused and the owner's own speaking level (counts, no audio).
+    assert.match(ended.detail, /Energy refusals: 1 just under the threshold; loudest level then \(thousandths RMS\): 15-20: 1/);
+    assert.match(ended.detail, /Your speaking level when talking to TAI \(thousandths RMS, per turn\): 15-20: \d+/); assert.match(ended.detail, /Qwen \+ Apple voice \(control\): \d+ replies, [1-9]\d* barge-ins/);
   });
 } finally { await L.close(); }
 
@@ -134,7 +139,7 @@ else {
     const rows = sim.rows as Array<{ scenario: string; listener: string; correct: boolean; knownLimit: boolean }>;
     const get = (id: string, who: string) => rows.find(r => r.scenario === id && r.listener === who)!;
     const ids = [...new Set(rows.map(r => r.scenario))];
-    assert.ok(ids.length >= 19);
+    assert.ok(ids.length >= 24);
     for (const id of ids) if (!get(id, 'voice-turn-engine').knownLimit) assert.equal(get(id, 'voice-turn-engine').correct, true, `engine: ${id}`);
     // The defects reproduce on the v6.8.3 Listener (preserved, not fixed there).
     for (const id of ['S1-midsentence-brain300-level100', 'S2-across-sentence-boundary', 'S3-speakers-own-voice-across-sentences-echo90', 'S4-late-final', 'S4-late-final-with-audio-ranges'])
@@ -143,6 +148,13 @@ else {
     for (const id of ['S5-genuine-repeat', 'S5-genuine-repeat-after-provisional-close', 'S6-reply-after-tai-finishes', 'S7-speakers-owner-interrupts'])
       assert.equal(get(id, 'legacy-v6.8.3-listener').correct && get(id, 'voice-turn-engine').correct, true, id);
     assert.equal(get('S8-music-in-room-60s', 'voice-turn-engine').correct, false, 'known limit stays reported, not hidden');
+    // Gate D (owner: 0 of 70 decisions energy-qualified, headphones): a quiet interface level and syllable dips.
+    // The pre-correction engine failed Q1 and Q2 too (recorded in HANDOFF); the v6.8.3 Listener still does.
+    for (const id of ['Q1-quiet-interface-syllabic', 'Q1-quiet-interface-steady', 'Q2-normal-level-syllabic']) {
+      assert.equal(get(id, 'voice-turn-engine').correct, true, `engine: ${id}`); assert.equal(get(id, 'legacy-v6.8.3-listener').correct, false, `legacy: ${id}`);
+    }
+    // The lower threshold never lets TAI's own voice or wordless noise interrupt.
+    for (const id of ['Q3-quiet-owner-speakers-own-voice', 'Q4-quiet-owner-cough-no-words']) assert.equal(get(id, 'voice-turn-engine').correct, true, id);
   });
 }
 

@@ -15,12 +15,35 @@ import Vision
 /// ordinary interface text (about 1/100 of the height) is skipped: loop C read 0 lines from a screen capture. Screen
 /// captures pass a much smaller floor.
 func recognizeTextLines(_ image: CGImage, fast: Bool, minimumTextHeight: Float? = nil) throws -> [(text: String, confidence: Float)] {
+    try recognizeTextBoxes(image, fast: fast, minimumTextHeight: minimumTextHeight).map { ($0.text, $0.confidence) }
+}
+/// Lines with their boxes in image pixels (origin top-left), offset by `origin` when the image is a tile of a larger one.
+func recognizeTextBoxes(_ image: CGImage, fast: Bool, minimumTextHeight: Float? = nil, origin: (x: Int, y: Int) = (0, 0)) throws -> [TileLine] {
     let request = VNRecognizeTextRequest()
     request.recognitionLevel = fast ? .fast : .accurate
     request.usesLanguageCorrection = !fast
     if let m = minimumTextHeight { request.minimumTextHeight = m }
     try VNImageRequestHandler(cgImage: image, options: [:]).perform([request])
-    return (request.results ?? []).compactMap { obs in obs.topCandidates(1).first.map { ($0.string, $0.confidence) } }
+    let w = Double(image.width), h = Double(image.height)
+    return (request.results ?? []).compactMap { obs in
+        guard let top = obs.topCandidates(1).first else { return nil }
+        let b = obs.boundingBox   // normalized, origin bottom-left
+        return TileLine(text: top.string, confidence: top.confidence, x: Double(origin.x) + Double(b.minX) * w, y: Double(origin.y) + (1 - Double(b.maxY)) * h, w: Double(b.width) * w, h: Double(b.height) * h)
+    }
+}
+/// v6.8.5 Gate D: a large screen capture is read whole (large text) and in overlapping full-resolution tiles (ordinary
+/// interface text), then merged (VisionTiles.swift). Tiles are cropped in memory and never written.
+let TILE_MINIMUM_TEXT_HEIGHT: Float = 1.0 / 150.0   // about 12 px on an 1,800 px tile
+func recognizeScreenText(_ image: CGImage) throws -> (lines: [TileLine], tiles: Int) {
+    let whole = try recognizeTextBoxes(image, fast: false, minimumTextHeight: SCREEN_MINIMUM_TEXT_HEIGHT)
+    let plan = planTiles(width: image.width, height: image.height)
+    guard !plan.isEmpty else { return (whole, 0) }
+    var all = whole
+    for t in plan {
+        guard let crop = image.cropping(to: CGRect(x: t.x, y: t.y, width: t.w, height: t.h)) else { continue }
+        all += try recognizeTextBoxes(crop, fast: false, minimumTextHeight: TILE_MINIMUM_TEXT_HEIGHT, origin: (t.x, t.y))
+    }
+    return (mergeTileLines(all), plan.count)
 }
 
 /// Two scalars describing how blank an image is (mean grey level and spread, 0–255, of a 64×36 grey thumbnail). No
@@ -80,13 +103,16 @@ final class VisionModule: BrokerModule {
                 }
                 let captureMs = Int(Date().timeIntervalSince(started) * 1000)
                 let minHeight: Float? = sourceId == "screen" ? SCREEN_MINIMUM_TEXT_HEIGHT : nil
-                let lines = try recognizeTextLines(image, fast: fast && sourceId != "screen", minimumTextHeight: minHeight)
+                var tiles = 0
+                let lines: [(text: String, confidence: Float)]
+                if sourceId == "screen" { let r = try recognizeScreenText(image); tiles = r.tiles; lines = r.lines.map { ($0.text, $0.confidence) } }
+                else { lines = try recognizeTextLines(image, fast: fast, minimumTextHeight: minHeight) }
                 let text = lines.map { $0.text }.joined(separator: "\n")
                 var out: [String: Any] = ["lines": lines.map { ["text": $0.text, "confidence": Double($0.confidence)] }, "text": String(text.prefix(20000)),
                              "source": sourceId, "width": image.width, "height": image.height, "captureMs": captureMs,
                              "recognizeMs": Int(Date().timeIntervalSince(started) * 1000) - captureMs, "kept": false]
                 if let m = minHeight { out["minimumTextHeight"] = Double(m) }
-                if sourceId == "screen" { for (k, v) in imageBlankness(image) { out[k] = v } }
+                if sourceId == "screen" { for (k, v) in imageBlankness(image) { out[k] = v }; out["tiles"] = tiles }
                 call.finish(out,
                             receiptExtra: ["lineCount": lines.count, "source": sourceId])
             } catch ImageSourceError.refused(let why) { call.fail("refused", why, .refused)

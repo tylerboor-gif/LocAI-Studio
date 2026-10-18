@@ -6,6 +6,8 @@
 import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { createServer } from 'node:http';
+import { spawnSync } from 'node:child_process';
+import { findSwiftc } from '../../scripts/tai-native/bargein-sim.mjs';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -125,6 +127,46 @@ try {
     const p = smokeCalendarPreview(at(22, 20)).view!.preview!;
     assert.equal(Date.parse(p.start), at(23, 0)); assert.equal(Date.parse(p.end) - Date.parse(p.start), 30 * 60000);
   });
+
+  // Gate D: confirmed creates failed on the Mac ("create needs a title and a start before its end (ISO 8601)"): the
+  // browser sends Date.toISOString() (milliseconds) and LocAI Senses parsed with a whole-seconds ISO8601DateFormatter.
+  {
+    const preview = previewEvent({ title: 'LocAI smoke test', start: nextFullHour(Date.now()), end: new Date(nextFullHour(Date.now()).getTime() + 30 * 60000) });
+    const samples = [preview.start, preview.end, new Date(2026, 9, 18, 11).toISOString(), '2026-10-18T11:00:00Z', '2026-10-18T11:00:00-05:00', '2026-10-18T11:00:00.5+01:00', 'not a date', '2026-13-40T99:00:00Z'];
+    proves({ claim: ['v685.calendar'], id: 'v685.gate_d.preview_sends_milliseconds', evidence: 'production-behavior', sourceRef: 'senses/calendar.ts previewEvent → start/end as Date.toISOString()' }, () => {
+      assert.match(preview.start, /\.\d{3}Z$/, 'what the owner\'s confirmed create sends'); assert.match(preview.end, /\.\d{3}Z$/);
+    });
+    const tool = findSwiftc();
+    if (!tool) console.log('NOT RUN v685.gate_d.senses_parses_browser_iso_dates — No Swift toolchain (set LOCAI_SWIFTC or put swiftc on PATH).');
+    else {
+      const dir = mkdtempSync(join(tmpdir(), 'locai-isodate-'));
+      writeFileSync(join(dir, 'main.swift'), `import Foundation\nfor s in ${JSON.stringify(samples)} { if let d = parseISODate(s) { print(Int(d.timeIntervalSince1970 * 1000)) } else { print("nil") } }\n`);
+      writeFileSync(join(dir, 'ISODate.swift'), readFileSync(join(process.cwd(), 'scripts/tai-native/Senses/ISODate.swift'), 'utf8'));
+      const c = spawnSync(tool.swiftc, ['-swift-version', '5', '-o', join(dir, 'isodate'), join(dir, 'main.swift'), join(dir, 'ISODate.swift')], { encoding: 'utf8', timeout: 600000 });
+      proves({ claim: ['v685.calendar'], id: 'v685.gate_d.senses_parses_browser_iso_dates', evidence: 'artifact', sourceRef: `Senses/ISODate.swift parseISODate compiled with ${tool.version}`, detail: 'the parser LocAI Senses uses for calendar create; EventKit not involved' }, () => {
+        assert.equal(c.status, 0, `${c.stdout}${c.stderr}`);
+        const out = spawnSync(join(dir, 'isodate'), [], { encoding: 'utf8' }).stdout.trim().split('\n');
+        assert.deepEqual(out.slice(0, 6).map(Number), samples.slice(0, 6).map(x => Date.parse(x)), 'milliseconds, whole seconds and offsets all parse to the same instant as the browser');
+        assert.deepEqual(out.slice(6), ['nil', 'nil'], 'garbage is still refused');
+      });
+    }
+  }
+
+  // Gate D: ordinary interface text on a 6880×2880 capture read 0 lines (oversized text read 2): whole-image pass kept,
+  // plus overlapping full-resolution tiles, merged. The tile plan and the merge are Foundation-only and run here.
+  {
+    const tool = findSwiftc();
+    if (!tool) console.log('NOT RUN v685.gate_d.vision_tiles_plan_and_merge — No Swift toolchain (set LOCAI_SWIFTC or put swiftc on PATH).');
+    else {
+      const dir = mkdtempSync(join(tmpdir(), 'locai-vision-tiles-'));
+      const c = spawnSync(tool.swiftc, ['-swift-version', '5', '-o', join(dir, 'vt'), join(process.cwd(), 'tests/support/vision-tiles/main.swift'), join(process.cwd(), 'scripts/tai-native/Senses/VisionTiles.swift')], { encoding: 'utf8', timeout: 600000 });
+      proves({ claim: ['v685.vision_sources'], id: 'v685.gate_d.vision_tiles_plan_and_merge', evidence: 'artifact', sourceRef: `Senses/VisionTiles.swift planTiles/mergeTileLines compiled with ${tool.version}`, detail: 'tile geometry and merge rules; Vision itself runs only on the Mac' }, () => {
+        assert.equal(c.status, 0, `${c.stdout}${c.stderr}`);
+        const out = spawnSync(join(dir, 'vt'), [], { encoding: 'utf8' }).stdout.trim();
+        assert.match(out, /^OK 10 tiles$/, out);   // 6880×2880 → 10 tiles; full coverage; every 300 px line whole in a tile; the large-text line kept
+      });
+    }
+  }
 
   await provesAsync({ claim: ['v685.senses_consent', 'v685.vision_sources'], id: 'v685.m6.screen_capture_needs_consent_each_time', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'captureScreenText → consent.grant(screen-capture) → authorize → vision.recognizeText(source screen); grant consumed on use' }, async () => {
     const r = await captureScreenText('window-42');

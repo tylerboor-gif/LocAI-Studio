@@ -41,6 +41,8 @@ final class AmbientEngine {
         // Configured phrases are compared in the same normalized form as what is heard ("Hey Thai" means "hey tai").
         t.wakePhrases = tuning.wakePhrases.map { $0.map { AmbientEngine.taiSpellings.contains($0) ? "tai" : $0 } }
         self.tuning = t; self.totals = totals; self.now = now; self.schedule = schedule; self.emit = emit
+        // Gate D: whether the owner opted in to "Hey Ty" for this arm (how Apple's recognizer writes TAI in their voice).
+        if t.wakePhrases.contains(["hey", "ty"]) { totals.counts["armedWithHeyTy", default: 0] += 1 }
     }
 
     private var finalized = "", volatile = ""
@@ -55,6 +57,11 @@ final class AmbientEngine {
     private func bump(_ k: String) { counters[k, default: 0] += 1; totals.counts[k, default: 0] += 1 }
 
     private func normalized(_ s: String) -> [String] { words(s).map { AmbientEngine.taiSpellings.contains($0) ? "tai" : $0 } }
+    /// Which configured phrase matched, as a label (known phrases only; anything else is "custom").
+    private func phraseLabel(_ n: Int, _ text: String) -> String {
+        let w = normalized(text).prefix(n).joined(separator: "-")
+        return ["hey-tai", "tai", "hey-ty"].contains(w) ? w : "custom"
+    }
     /// Number of leading words that form a wake phrase, or 0. A one-word phrase must stand alone ("TAI, …" or just
     /// "TAI"), so "Thai food is great" or "Tai chi tomorrow" never wake TAI.
     func wakeLength(_ text: String) -> Int {
@@ -84,7 +91,7 @@ final class AmbientEngine {
         let heard = [finalized, volatile].filter { !$0.isEmpty }.joined(separator: " ")
         if !addressed && !duringSpeech {
             let n = wakeLength(heard)
-            if n > 0 { addressed = true; wakeWords = n; bump("wakes"); emit("ambientWake", ["turnId": turnId]) }
+            if n > 0 { addressed = true; wakeWords = n; bump("wakes"); bump("wake.\(phraseLabel(n, heard))"); emit("ambientWake", ["turnId": turnId]) }
             else if let until = addressedUntil, t <= until { addressed = true; wakeWords = 0 }
         }
         if addressed && !duringSpeech && !musicDuringTurn() {

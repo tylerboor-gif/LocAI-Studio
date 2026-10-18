@@ -7,13 +7,18 @@
 // No polling.
 import { useCallback, useEffect, useState } from 'react';
 import type { AmbientState } from '../utils/tai/ambient/ambient';
-import { DEFAULT_AMBIENT_MINUTES, DEFAULT_WAKE_PHRASES } from '../utils/tai/ambient/ambient';
+import { DEFAULT_AMBIENT_MINUTES, DEFAULT_WAKE_PHRASES, armedPhrases } from '../utils/tai/ambient/ambient';
 import { backgroundStatus, markReminderRaised, pendingReminders, setAlwaysOn, type BackgroundStatus, type TaiReminder } from '../utils/tai/ambient/background';
 
 const ENDED: Record<string, string> = { owner: 'you disarmed it', 'test-lab-hidden': 'Test Lab was hidden', timeout: 'its time ran out', 'end-of-day': 'the day ended', 'launcher-closed': 'LocAI closed', 'session-ended': 'the session ended', disarmed: 'it was turned off' };
 const HINT = 'locai.tai.alwaysOn';
 const alwaysOnHint = () => { try { return localStorage.getItem(HINT) === '1'; } catch { return false; } };
 const rememberAlwaysOn = (on: boolean) => { try { if (on) localStorage.setItem(HINT, '1'); else localStorage.removeItem(HINT); } catch { /* a convenience only */ } };
+// v6.8.5 Gate D: Apple's recognizer writes "TAI" as "Ty" in the owner's voice (loop C re-check: 5 of 6 rejected
+// utterances began "Hey Ty"; configuring "Hey Ty" woke TAI). The owner opts in per browser; "Ty" alone never wakes TAI.
+const HEY_TY = 'locai.tai.ambientHeyTy';
+const heyTyHint = () => { try { return localStorage.getItem(HEY_TY) === '1'; } catch { return false; } };
+const rememberHeyTy = (on: boolean) => { try { if (on) localStorage.setItem(HEY_TY, '1'); else localStorage.removeItem(HEY_TY); } catch { /* a convenience only */ } };
 const time = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 
 export function TaiAlwaysOnPanel({ ambient, modeLabel, canArm, onArm, onDisarm, onWarm, error }: {
@@ -21,6 +26,7 @@ export function TaiAlwaysOnPanel({ ambient, modeLabel, canArm, onArm, onDisarm, 
   onArm: (o: { wakePhrases: string[]; minutes: number }) => void; onDisarm: () => void; onWarm: () => void;
 }) {
   const [phrases, setPhrases] = useState(DEFAULT_WAKE_PHRASES.join(', ')), [minutes, setMinutes] = useState(DEFAULT_AMBIENT_MINUTES);
+  const [heyTy, setHeyTy] = useState(heyTyHint);
   const [status, setStatus] = useState<BackgroundStatus | null>(null), [reminders, setReminders] = useState<TaiReminder[]>([]), [bgError, setBgError] = useState('');
   const refresh = useCallback(async () => {
     try { const [s, r] = await Promise.all([backgroundStatus(), pendingReminders()]); setStatus(s); setReminders(r); rememberAlwaysOn(s.alwaysOn); setBgError(''); }
@@ -41,9 +47,9 @@ export function TaiAlwaysOnPanel({ ambient, modeLabel, canArm, onArm, onDisarm, 
           : <><p className="tai-fine">Ambient listening lets you call TAI by name while you work. You arm it each time; it turns off after its time, when you leave Test Lab, at the end of the day and when LocAI closes. It uses {modeLabel}.</p>
               {ambient.endedBy && <p className="tai-fine" role="status">Ambient listening ended: {ENDED[ambient.endedBy] ?? ambient.endedBy}.</p>}
               <label className="tn-row">Wake phrases<input aria-label="Wake phrases" value={phrases} onChange={e => setPhrases(e.target.value)} /></label>
-              <p className="tai-fine">Your name "Ty" is never a wake phrase unless you add one here (for example "Hey Ty", if Acceptance shows the recognizer writes TAI as Ty). Then anyone saying it to you would wake TAI too.</p>
+              <label className="gp-switch"><input type="checkbox" role="switch" aria-label="Also wake on Hey Ty" checked={heyTy} onChange={e => { setHeyTy(e.target.checked); rememberHeyTy(e.target.checked); }} /><span><strong>Also answer to “Hey Ty”</strong><small>Apple’s recognizer writes “TAI” as your name in your voice. With this on, anyone saying “Hey Ty” to you also wakes TAI. “Ty” on its own never does.</small></span></label>
               <label className="tn-row">Turn off after (minutes)<input aria-label="Ambient minutes" type="number" min={1} max={240} value={minutes} onChange={e => setMinutes(Math.max(1, Math.min(240, Number(e.target.value) || DEFAULT_AMBIENT_MINUTES)))} /></label>
-              <button type="button" className="btn btn-ghost" disabled={!canArm} onClick={() => onArm({ wakePhrases: phrases.split(',').map(p => p.trim()).filter(Boolean), minutes })}>Arm ambient listening</button>
+              <button type="button" className="btn btn-ghost" disabled={!canArm} onClick={() => onArm({ wakePhrases: armedPhrases(phrases, heyTy), minutes })}>Arm ambient listening</button>
               {!canArm && <p className="tai-fine">Choose a local voice option (Qwen + Apple Intelligence, Apple Intelligence or the control) and stop any live session first.</p>}</>}
         {error && <p className="tn-error" role="alert">{error}</p>}
       </div>

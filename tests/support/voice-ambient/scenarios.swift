@@ -18,11 +18,12 @@ func run(until end: Double) {
 enum Step { case partial(String), final(String), music(Double, Double), wait(Double), speaking(Bool) }
 struct Expect { var finals: [String] = []; var wakes = 0; var discardedMusic = 0; var counters: [String: Int] = [:] }
 
-func scenario(_ id: String, _ steps: [Step], _ expect: Expect) {
+func scenario(_ id: String, _ steps: [Step], _ expect: Expect, phrases: [[String]]? = nil) {
     clock = 0; queue = []; seq = 0
     var events: [(String, [String: Any])] = []
     var speaking = false
-    let a = AmbientEngine(now: { clock }, schedule: { ms, body in seq += 1; let w = Work(body); queue.append((clock + Double(ms), seq, w)); return w }, emit: { t, f in events.append((t, f)) })
+    var tuning = AmbientEngine.Tuning(); if let p = phrases { tuning.wakePhrases = p }
+    let a = AmbientEngine(tuning: tuning, now: { clock }, schedule: { ms, body in seq += 1; let w = Work(body); queue.append((clock + Double(ms), seq, w)); return w }, emit: { t, f in events.append((t, f)) })
     a.speaking = { speaking }
     for s in steps {
         switch s {
@@ -85,3 +86,12 @@ do {
     let data = try! JSONSerialization.data(withJSONObject: ["scenario": "C8-totals-across-arms", "correct": ok, "finals": ids, "wakes": totals.counts["wakes"] ?? 0, "musicDiscarded": 0, "counters": totals.counts, "leaked": [String]()], options: [.sortedKeys])
     print(String(data: data, encoding: .utf8)!)
 }
+
+// Gate D: the owner opted in to "Hey Ty" (Apple's recognizer writes TAI as their name). Two words only: "Ty" alone,
+// and "Ty" at the start without "Hey", still never wake TAI.
+let optedIn: [[String]] = [["hey", "tai"], ["tai"], ["hey", "ty"]]
+scenario("D1-hey-ty-opted-in-wakes", [.final("Hey Ty, what time is it?")], Expect(finals: ["what time is it?"], wakes: 1, counters: ["wake.hey-ty": 1, "addressedTurns": 1]), phrases: optedIn)
+scenario("D2-ty-alone-never-wakes", [.final("Ty, can you pass the cable?")], Expect(counters: ["unaddressedDiscarded": 1, "reject.ty-first": 1]), phrases: optedIn)
+scenario("D3-hey-ty-not-opted-in", [.final("Hey Ty, what time is it?")], Expect(counters: ["reject.greeting-then-ty": 1]))
+scenario("D4-hey-tai-still-wakes-when-opted-in", [.final("Hey Tai, what time is it?")], Expect(finals: ["what time is it?"], wakes: 1, counters: ["wake.hey-tai": 1]), phrases: optedIn)
+scenario("D5-hey-ty-music-still-gated", [.music(0.9, 0.1), .final("Hey Ty, turn it up.")], Expect(wakes: 1, discardedMusic: 1, counters: ["musicGated": 1]), phrases: optedIn)

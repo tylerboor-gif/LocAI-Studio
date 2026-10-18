@@ -33,6 +33,8 @@ export interface RecognizedText {
   minimumTextHeight?: number;
   meanLuminance?: number;
   luminanceSpread?: number;
+  /** Gate D: tiles read at full resolution besides the whole image (large captures only). */
+  tiles?: number;
 }
 
 /** The operations every source offers, as LocAI Senses implements them. */

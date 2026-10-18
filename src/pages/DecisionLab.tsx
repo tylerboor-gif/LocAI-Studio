@@ -32,7 +32,7 @@ import {
   syncAppleCandidate,
 } from "../utils/governor/store";
 import { telemetryCases, whatIfCase, type EvidenceContext } from "../utils/governor/evidence";
-import { previewAudition, runAudition, requireProjection } from "../utils/governor/audition";
+import { previewAudition, runAudition, requireProjection, withoutUnanswerableCases, type ExcludedCase } from "../utils/governor/audition";
 import { adapterFor } from "../utils/governor/adapter";
 import { LayaReadinessCard, PairedComparison } from "../components/GovernorLocalPanel";
 import {
@@ -110,6 +110,7 @@ export function DecisionLab({
   const lab = useSyncExternalStore(subscribeLab, getLabState),
     [ready, setReady] = useState(false),
     [candidateId, setCandidateId] = useState(LUNA.id),
+    [excluded, setExcluded] = useState<ExcludedCase[]>([]),
     [error, setError] = useState(""),
     [mode, setMode] = useState<Mode>("Overview");
   const [source, setSource] = useState<"seed" | "telemetry" | "what-if">("seed"),
@@ -213,9 +214,12 @@ export function DecisionLab({
       if (!picked.length) throw new Error("Select cases in the workspace first");
       // v6.8.5 M8 — an Apple preview names the macOS build that will run it.
       if (candidate.id === APPLE.id) await syncAppleCandidate(await currentAppleBuild());
-      setPreview(
-        previewAudition(picked, { ...evidenceContext, policy: prefs.policy }, candidate.id),
-      );
+      const full = previewAudition(picked, { ...evidenceContext, policy: prefs.policy }, candidate.id);
+      // v6.8.5 Gate D: Apple's admission is decided here, per case, with the measurement; nothing is shortened to fit.
+      const { preview: eligible, excluded } = candidate.id === APPLE.id ? withoutUnanswerableCases(full) : { preview: full, excluded: [] };
+      setExcluded(excluded);
+      if (!eligible) throw new Error(`None of the ${picked.length} selected case(s) fits Apple's on-device context budget, so nothing was prepared. ${excluded[0]?.reason ?? ""} Choose cases with fewer eligible models (for example image cases) or another candidate.`);
+      setPreview(eligible);
       setMode("Run");
       setError("");
     } catch (e) {
@@ -649,6 +653,12 @@ export function DecisionLab({
                   : "The exact request below goes to OpenAI on your explicit approval. It contains compact local facts, not full files, raw conversation history, credentials or owner grades."}
               </p>
               {preview?.candidate.id === APPLE.id ? <AppleGovernorReadinessCard /> : preview?.candidate.location === "local" && <QwenReadinessCard />}
+              {preview?.candidate.id === APPLE.id && excluded.length > 0 && (
+                <div className="dl-surface" data-apple-excluded={excluded.length} role="status">
+                  <p><strong>{excluded.length} selected case(s) will not be sent to Apple</strong>: they do not fit its on-device context budget. Nothing was shortened to fit.</p>
+                  <ul>{excluded.map((x) => <li key={x.caseId}>{allCases.find((c) => c.id === x.caseId)?.title ?? x.caseId} · evidence {x.evidenceChars.toLocaleString()} characters · {x.reason}</li>)}</ul>
+                </div>
+              )}
               {preview ? (
                 <>
                   <p>

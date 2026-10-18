@@ -79,6 +79,22 @@ export function previewAudition(
     }),
   );
 }
+/** v6.8.5 Gate D — before execution, which cases this candidate can answer at all. A case with no answerable question
+ *  (for Apple: its evidence and questions exceed the on-device context budget) is left out of the preview with its
+ *  measurement, instead of failing at dispatch and stopping every later case. Evidence is never shortened to fit. */
+export interface ExcludedCase { caseId: string; evidenceChars: number; questions: number; reason: string }
+export function withoutUnanswerableCases(preview: AuditionRun): { preview: AuditionRun | null; excluded: ExcludedCase[] } {
+  const adapter = adapterFor(preview.candidate), excluded: ExcludedCase[] = [];
+  const kept = preview.results.filter((r) => {
+    const projection = requireProjection(r), a = adapter.answerable(projection, r.questions);
+    if (a.answerable.length) return true;
+    excluded.push({ caseId: r.caseId, evidenceChars: JSON.stringify(projection.payload).length, questions: r.questions.questions.length,
+      reason: Object.values(a.unsupported)[0] ?? "No question can be answered by this candidate." });
+    return false;
+  });
+  return { preview: kept.length ? { ...preview, results: kept } : null, excluded };
+}
+
 export async function runAudition(
   preview: AuditionRun,
   opts: {

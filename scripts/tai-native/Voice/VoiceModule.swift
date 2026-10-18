@@ -359,7 +359,7 @@ final class VoiceModule: BrokerModule, @unchecked Sendable {
             let maxSeconds = cmd["maxSeconds"] as? Int ?? 300
             // v6.8.5 M9: {ambient: {wakePhrases: ["hey tai", "tai"]}} — the launcher allows it only while the owner armed it.
             let wake: [[String]]? = (cmd["ambient"] as? [String: Any]).map { a in
-                ((a["wakePhrases"] as? [String]) ?? []).prefix(5).map { words(String($0.prefix(40))) }.filter { !$0.isEmpty }
+                ((a["wakePhrases"] as? [String]) ?? []).prefix(5).map { words(String($0.prefix(40))) }.filter { !$0.isEmpty && $0 != ["ty"] }   // the owner's name alone never wakes TAI (Gate D)
             }
             let l = listener
             Task { @MainActor in await l.start(localeId: locale, maxSeconds: maxSeconds, ambientWake: wake) }

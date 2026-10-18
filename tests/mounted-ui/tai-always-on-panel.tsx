@@ -53,6 +53,16 @@ try {
     const arm = () => r.root.findAll(n => n.type === 'button' && text(n) === 'Arm ambient listening')[0];
     await act(async () => { arm().props.onClick(); });
     assert.deepEqual(armed, [{ wakePhrases: ['Hey TAI', 'Computer'], minutes: 240 }], 'phrases trimmed; minutes capped at 240');
+    // Gate D: "Hey Ty" is the owner's explicit, remembered choice (off by default); "Ty" alone is always dropped.
+    const heyTy = () => r.root.findAll(n => n.type === 'input' && n.props['aria-label'] === 'Also wake on Hey Ty')[0];
+    assert.equal(heyTy().props.checked, false, 'off by default');
+    assert.match(text(r.root), /anyone saying “Hey Ty” to you also wakes TAI. “Ty” on its own never does/);
+    await act(async () => { heyTy().props.onChange({ target: { checked: true } }); input('Wake phrases').props.onChange({ target: { value: 'Hey TAI, Ty' } }); });
+    await act(async () => { arm().props.onClick(); });
+    assert.deepEqual(armed.at(-1)!.wakePhrases, ['Hey TAI', 'Hey Ty']);
+    assert.equal(localStorage.getItem('locai.tai.ambientHeyTy'), '1', 'remembered in this browser');
+    await act(async () => { heyTy().props.onChange({ target: { checked: false } }); });
+    assert.equal(localStorage.getItem('locai.tai.ambientHeyTy'), null);
     // Not armable while a live session runs or a non-local option is chosen.
     await act(async () => { r.update(<TaiAlwaysOnPanel {...props(off, false)} />); });
     assert.equal(arm().props.disabled, true); assert.match(text(r.root), /stop any live session first/);

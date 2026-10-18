@@ -117,6 +117,43 @@ do {
     scenarios.append((s, false))
 }
 
+// Gate D — owner loop C re-check: with headphones, 0 of 70 decisions energy-qualified. A studio interface at
+// conservative gain: the owner's voice averages ~0.016 RMS (below the 0.02 minimum) and dips between syllables.
+for (id, level, syllabic) in [("Q1-quiet-interface-syllabic", Float(0.016), true), ("Q1-quiet-interface-steady", Float(0.016), false), ("Q2-normal-level-syllabic", Float(0.03), true)] {
+    var s = Scenario(id: id, summary: "Headphones. Owner speaks at \(Int(level * 1000))/1000 RMS\(syllabic ? " with dips between syllables" : ""), both the question and the interruption.",
+                     expectBargeIn: true, expectFinals: 2)
+    s.ambient = 0.002
+    s.owner = [Burst(from: 0, to: 2500, rms: level, syllabic: syllabic)]; s.heard = questionHeard; s.replyAt = questionClosed + 800; s.sentences = tips
+    let at = s.replyAt + 1200
+    s.owner.append(Burst(from: at, to: at + 1300, rms: level, syllabic: syllabic))
+    s.heard += [Heard(at: at + 600, text: "wait", final: false), Heard(at: at + 900, text: "wait hold on", final: false),
+                Heard(at: at + 1400, text: "wait hold on a second", final: true)]
+    s.endAt = at + 4000
+    scenarios.append((s, false))
+}
+// Q3 — the lower threshold must not let TAI's own voice through: speakers, quiet owner, owner silent during the reply.
+do {
+    var s = Scenario(id: "Q3-quiet-owner-speakers-own-voice", summary: "Speakers, owner silent. Quiet owner (0.016 RMS question); TAI's voice reaches the microphone at 0.03 and is transcribed.",
+                     expectBargeIn: false, expectFinals: 1)
+    s.ambient = 0.002; s.echoRms = 0.03
+    s.owner = [Burst(from: 0, to: 2500, rms: 0.016, syllabic: true)]; s.heard = questionHeard; s.replyAt = questionClosed + 800; s.sentences = tips
+    let s1 = s.replyAt
+    s.heard += [Heard(at: s1 + 900, text: "here are ten", final: false), Heard(at: s1 + 1900, text: "here are ten tips for recording", final: false),
+                Heard(at: s1 + 2700, text: "here are ten tips for recording vocals at home", final: true)]
+    s.endAt = s1 + 6000
+    scenarios.append((s, false))
+}
+// Q4 — energy with no words (a cough, a chair) never interrupts, however low the threshold.
+do {
+    var s = Scenario(id: "Q4-quiet-owner-cough-no-words", summary: "Headphones. Quiet owner; a 0.4 s noise at 0.05 RMS during the reply, nothing recognised.",
+                     expectBargeIn: false, expectFinals: 1)
+    s.ambient = 0.002
+    s.owner = [Burst(from: 0, to: 2500, rms: 0.016, syllabic: true)]; s.heard = questionHeard; s.replyAt = questionClosed + 800; s.sentences = tips
+    s.owner.append(Burst(from: s.replyAt + 1500, to: s.replyAt + 1900, rms: 0.05))
+    s.endAt = s.replyAt + 5000
+    scenarios.append((s, false))
+}
+
 // S8 — known limit: steady music in the room at half the owner's speaking level, playing for 5 s and for 60 s before
 // the question. Neither listener separates speech from music in this gate (M9's sound classifier serves ambient
 // listening); with long-running music both thresholds converge on the music level.

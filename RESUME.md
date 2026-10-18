@@ -1,4 +1,33 @@
-# v6.8.5 — STOP: owner loop C re-check + final acceptance · M0–M10 engineered · loops B and C PARTIAL
+# v6.8.5 CANDIDATE / NOT RELEASED — final bounded corrective pass (Gate D) done · STOP for owner review · next builder: see CROSS_MODEL_HANDOFF.md
+
+**Build branch:** `claude/gallant-volta-kh743c`  
+**Starting baseline (`origin/main`):** `de3a459fedb370fd32a548bbc31a0e2fc594ea8b` (v6.8.4.3; never pushed to, merged into or changed)  
+**Inputs commit:** `4c5ed2c`. **Brief:** `docs/build-contract/v6.8.5/BUILD_PLAN.md`. **Start here:** `docs/build-contract/v6.8.5/CROSS_MODEL_HANDOFF.md` (independent resume guide for the next builder). Per-gate detail: `HANDOFF.md`.
+
+Status: ENGINEERING COMPLETE FOR M0–M10 AGAINST FIXTURES / OWNER ACCEPTANCE INCOMPLETE / NOT RELEASED. Version 6.8.5 candidate.
+
+- Loop A PASSED. Loop B PARTIAL. Loop C re-check (Oct 18): **7 PASS / 3 FAIL / 3 NEEDS OWNER** (PARTIAL). Final not started (owner deferred the speed pass and Final checks).
+- **Gate D corrections (after `924a15b`), HANDOFF D1–D5:**
+  - D1 barge-in energy gate: syllable-dip tolerance and an owner-relative minimum, with scalar level diagnostics;
+  - D2 explicit "Hey Ty" wake opt-in ("Ty" alone refused);
+  - D3 tiled screen OCR for large displays;
+  - D4 calendar create accepts millisecond timestamps;
+  - D5 Apple audition admission decided at preview, with measurements.
+- **Open:**
+  - natural barge-in (Apple-only and control);
+  - ambient spoken answer after the wake;
+  - ordinary screen text;
+  - Apple audition on fitting cases.
+
+  Each needs the owner's "Loop C re-check 2" (OWNER_ACCEPTANCE). NOT TESTED: Logic Pro, Always on, the speed pass on the Mac.
+- **Owner constraints (binding):** never clear Chrome/site data; no destructive migration tests, unapproved calendar writes, paid calls, full grid, merge or RELEASE without authorization.
+- The next development session uses a different model (GPT-Sol/Luna): resume from the committed tree with `CROSS_MODEL_HANDOFF.md`; do not repeat owner-passed checks.
+
+Owner toolchain (Oct 17, 2026): macOS 26.5.2 (25F84), Command Line Tools only, Swift 6.3.3, macOS SDK 26.5, Apple model probe `available`, Node 24.14.0 with `node:sqlite`, signing identity `LocAI Local Code Signing` created.
+
+---
+
+# (superseded) v6.8.5 — STOP: owner loop C re-check + final acceptance · M0–M10 engineered · loops B and C PARTIAL
 
 **Build branch:** `claude/gallant-volta-kh743c`  
 **Starting baseline (`origin/main`):** `de3a459fedb370fd32a548bbc31a0e2fc594ea8b` (v6.8.4.3; never pushed to, merged into or changed)  
@@ -16,8 +45,6 @@ Status: ENGINEERING IN PROGRESS / OWNER ACCEPTANCE PENDING / NOT RELEASED. Versi
 - Cloud session note: a Linux Swift 6.2.1 toolchain can be downloaded into the scratchpad (swift.org, `ubuntu24.04`); with it every Swift file passes `swiftc -parse` and Foundation-only code (the barge-in and ambient engines) compiles and runs. Set `LOCAI_SWIFTC` to its `swiftc`.
 
 Owner toolchain (Oct 17, 2026): macOS 26.5.2 (25F84), Command Line Tools only, Swift 6.3.3, macOS SDK 26.5, Apple model probe `available`, Node 24.14.0 with `node:sqlite`, signing identity `LocAI Local Code Signing` created.
-
----
 
 # (superseded) v6.8.5 — STOP: MAC LOOP C (owner) · M0–M9 built · Mac loop B PARTIAL / NOT FULLY ACCEPTED
 

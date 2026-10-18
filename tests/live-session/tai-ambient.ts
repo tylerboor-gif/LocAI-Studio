@@ -23,6 +23,8 @@ import { armAmbient, disarmAmbient, getAmbient, ambientCapture, resetAmbientForT
 import { requestCalendarAccess } from '../../src/utils/tai/senses/calendar';
 import { backgroundStatus, setAlwaysOn, setBackgroundTransportForTests } from '../../src/utils/tai/ambient/background';
 import { horizonStateFor } from '../../src/components/tai/horizon/useTaiHorizon';
+import { armedPhrases } from '../../src/utils/tai/ambient/ambient';
+import { isOwnerNameAlone } from '../../scripts/locai-tai-services.mjs';
 import { checksForLoop, runCheck } from '../../src/utils/tai/acceptance';
 import type { TaiResponder } from '../../src/utils/tai/responder';
 import { provesAsync, proves, finishEvidenceSuite } from '../support/evidence';
@@ -218,9 +220,37 @@ try {
     assert.ok(!JSON.stringify(after).match(/what time|finish this mix/i), 'categories only, never the words');
     const rec = await runCheck(checksForLoop('C').find(x => x.id === 'ambient-listening')!);
     assert.equal(rec.status, 'needs-owner');
-    assert.match(rec.detail, /began "Hey Ty" \(your name\)/); assert.match(rec.detail, /may be writing TAI as Ty/); assert.match(rec.detail, /unless you add "Hey Ty"/);
+    assert.match(rec.detail, /began "Hey Ty" \(your name\)/); assert.match(rec.detail, /may be writing TAI as Ty/); assert.match(rec.detail, /unless you switch on "Also answer to Hey Ty"/);
     assert.ok(Number(rec.metrics?.['rejected.greeting-then-ty']) >= 1);
     assert.ok(!/what time is it|finish this mix/.test(JSON.stringify(rec)));
+  });
+
+  await provesAsync({ claim: ['v685.ambient_listening'], id: 'v685.gate_d.hey_ty_is_an_explicit_opt_in', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'TaiAlwaysOnPanel armedPhrases → armAmbient → appleSpeechAdapter start{ambient} → VERBS.start (isOwnerNameAlone dropped) → fixture AmbientEngine twin → final(ambient) → brain; acceptance ambient-listening' }, async () => {
+    // "Ty" alone is refused wherever it comes from: the panel drops it and the launcher drops it again.
+    assert.deepEqual(armedPhrases('Hey TAI, Ty, TAI', false), ['Hey TAI', 'TAI']);
+    assert.deepEqual(armedPhrases('Hey TAI, TAI', true), ['Hey TAI', 'TAI', 'Hey Ty']);
+    assert.equal(isOwnerNameAlone('Ty'), true); assert.equal(isOwnerNameAlone(' ty! '), true); assert.equal(isOwnerNameAlone('Hey Ty'), false);
+    resetAmbientForTests(); said.length = 0;
+    const before = (await speechRetainedStats()).ambient;
+    await armAmbient({ minutes: 30, wakePhrases: ['Ty', ...armedPhrases('Hey TAI, TAI', true)] });   // even if "Ty" reached the launcher
+    const events: Array<Record<string, unknown>> = [];
+    const c = new TaiSessionController({ adapters: { 'qwen-local': () => createAppleSpeechAdapter({ mode: 'qwen-local', allowFixtureSpeech: true, bridge: spyBridge(L.localFetch, [], events), responder: echoBrain, speechTimeoutMs: 8000 }) } });
+    await c.start('qwen-local');
+    await until(() => events.some(e => e.type === 'ambientArmed'), 'armed');
+    assert.deepEqual((events.find(e => e.type === 'ambientArmed')!.wakePhrases as string[]).sort(), ['hey tai', 'hey ty', 'tai'], 'the launcher dropped "Ty" alone');
+    const bridge = launcherSpeechBridge(L.localFetch);
+    await bridge.post('/tai/speech/command', { cmd: 'simulate', text: 'Ty, can you pass the cable?' });   // someone talking to the owner
+    await bridge.post('/tai/speech/command', { cmd: 'simulate', text: 'Hey Ty, what time is it?' });
+    await until(() => said.length === 1, 'the opted-in wake reached the brain');
+    assert.equal(said[0], 'what time is it?');
+    await until(() => events.some(e => e.type === 'ttsEnded' && e.completed === true), 'TAI answered aloud');   // the downstream reply, not just the wake
+    await c.stop(); await disarmAmbient('owner');
+    const after = (await speechRetainedStats()).ambient;
+    const d = (k: string) => (after[k] ?? 0) - (before[k] ?? 0);
+    const dump = JSON.stringify({ before, after }); for (const [k, v] of [['wake.hey-ty', 1], ['addressedTurns', 1], ['armedWithHeyTy', 1], ['reject.ty-first', 1]] as const) assert.equal(d(k), v, `${k}: ${dump}`);
+    const rec = await runCheck(checksForLoop('C').find(x => x.id === 'ambient-listening')!);
+    assert.match(rec.detail, /wake\(s\) recognized \(.*by "hey ty"/); assert.match(rec.detail, /addressed turn\(s\) sent to TAI/); assert.match(rec.detail, /"Hey Ty" was switched on for \d+ arm/);
+    assert.match(rec.ownerQuestion!, /"Hey Ty…" if you switched it on\) out loud/);
   });
 
   await provesAsync({ claim: ['v685.ambient_listening'], id: 'v685.m9.unaddressed_words_reach_no_store', evidence: ['production-behavior'], sourceRef: 'telemetry, memory and background stores (LOCAI_TAI_*_DIR) and the consent ledger after the ambient scenarios' }, async () => {

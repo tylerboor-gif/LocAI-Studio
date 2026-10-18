@@ -72,7 +72,7 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
       try { img = id === 'fixture' ? { text: 'LOCAI VISION SMOKE', width: 640, height: 160 } : still(id, call.args); }
       catch (e) { return call.fail(e.code ?? 'vision-error', e.message ?? String(e), e.cls ?? 'error'); }
       const lines = img.text.split('\n').map(text => ({ text, confidence: 0.98 }));
-      call.finish({ lines, text: img.text, source: id, width: img.width, height: img.height, captureMs: 3, recognizeMs: 7, kept: false, ...(id === 'screen' ? { minimumTextHeight: 1 / 240, meanLuminance: 182, luminanceSpread: 41 } : {}), fixture: true });
+      call.finish({ lines, text: img.text, source: id, width: img.width, height: img.height, captureMs: 3, recognizeMs: 7, kept: false, ...(id === 'screen' ? { minimumTextHeight: 1 / 240, meanLuminance: 182, luminanceSpread: 41, tiles: 0 } : {}), fixture: true });
     },
     shutdown() {},
   };
