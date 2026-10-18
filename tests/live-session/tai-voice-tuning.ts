@@ -148,6 +148,10 @@ try {
       assert.equal((await twinTuning()).effective.startThresholdMilli, 12);
       const lv = await voiceLevels();
       assert.equal(lv.voiceRunning, true); assert.equal(lv.capturing, true); assert.equal(lv.device?.channels, 1); assert.equal(lv.holdNeededMs, 240);
+      // The 4 Hz meter poll and tuning reads are not operations: they never push real receipts out of the 200-receipt ring.
+      const receiptsBefore = (await nativeStatus()).receipts;
+      for (let i = 0; i < 12; i++) { await voiceLevels(); await voiceTuning(); }
+      assert.equal((await nativeStatus()).receipts, receiptsBefore, 'meter reads are not recorded as native receipts');
       await c.stop();
       await until(async () => (await nativeStatus()).apps.voice.state !== 'ready', 'LocAI Voice stopped with the session');
     }

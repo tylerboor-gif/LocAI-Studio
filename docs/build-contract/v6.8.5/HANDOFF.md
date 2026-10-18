@@ -602,7 +602,7 @@ Also from the owner: `npm run tai:native-check` passed all native checks; microp
 
 ## Voice closure + TAI Tuning MVP (after `f9167c6`) — separately authorized follow-on
 
-Owner instruction of October 18, 2026 ("v6.8.5 voice closure + TAI Tuning MVP"; GitHub #60). This is a bounded follow-on to the v6.8.5 contract, **not** backdated into `BUILD_PLAN.md`'s original scope (see the addendum note there). Gate A `c97f40b`, Gate B and Gate C below.
+Owner instruction of October 18, 2026 ("v6.8.5 voice closure + TAI Tuning MVP"; GitHub #60). This is a bounded follow-on to the v6.8.5 contract, **not** backdated into `BUILD_PLAN.md`'s original scope (see the addendum note there). Checkpoints: Gate A `c97f40b`, Gate B `e1caabb`, Gate C (final candidate; its SHA is in the GitHub status comments and `git log`).
 
 ### RCA — natural barge-in, round 3 (source-level; confirmed facts separated from hypotheses)
 
@@ -629,6 +629,7 @@ The corrections below remove 1–5 regardless of which hypothesis holds; the new
 | `Voice/VoiceModule.swift` | The gate now measures **the converted buffer handed to SpeechAnalyzer** (one signal for both). Device channels are measured too, as diagnostics only. No second capture stream, no device change, SoundGate input unchanged. `micStarted` reports interleaving and sample formats. New ops `tuning` and `levels`. Speaker reports the audible stop of a barge-in to the engine. |
 | `Voice/BargeIn.swift` | Floor may always **fall** toward a quieter buffer (between words, or while TAI speaks into headphones); it still **rises** only in quiet outside speech and playback. Floor and owner-level rates normalized to an 85.3 ms reference buffer. Runtime tuning: allowlist `VoiceTurnEngine.parameters` (9 values), validation with ranges and cross-rules, applied only at a safe boundary (`safeToRetune`: owner not mid-utterance, no pending interruption evidence, no energy hold running). Held partials. Counters: `input.capture.*`, `input.analyzer.*`, `input.speechMilli.{asr,ch<N>}.*`, `input.speechNotAboveFloor`, `nq.ch<N>.peakMilli.*`, `align.*`, `stop.requested/acknowledged/latencyMs.*`, `tuning.accepted/refused/applied`, `partialsHeldDuringPlayback`. |
 | Launcher `locai-tai-services.mjs` | `GET/POST /tai/speech/tuning` (apply · revert · defaults · save) and `GET /tai/speech/levels`; neither ever starts LocAI Voice. Active values are re-sent before **every** capture start, so a restarted LocAI Voice gets them back. Legacy path refuses tuning (comparison path unchanged). |
+| `tai-native/supervisor.mjs` (Gate C) | `invoke(…, { launch: false, record: false })`: TAI Tuning's reads (levels at 4 Hz, tuning state, retained counts) never start a stopped LocAI Voice (closes a check-then-invoke race) and are not recorded in the 200-entry receipt ring, so a meter poll cannot push real receipts out. Every operation (Apply, capture start, calls through `/tai/native/invoke`) is recorded as before. |
 | `tai-store/calibration.mjs` (new) | One versioned file `.locai/tai/calibration/voice-calibration.json` (`locai-tai-voice-calibration/1`), written only on Save, atomically, previous kept as `.previous.json`; unreadable or out-of-range → recommended values, file left untouched; unknown later-build keys ignored. Not a general settings system. |
 | `voice-tuning.mjs` (new), fixture twin | Shared allowlist/validation for launcher and twin; twin answers `tuning`/`levels` and emits held partials. |
 | `appleSpeechAdapter.ts` | `partial` with `held: true` is not shown. |
@@ -650,7 +651,7 @@ The corrections below remove 1–5 regardless of which hypothesis holds; the new
 - Meter checks with known sine answers: interleaved left/right, non-interleaved, Int16 scaling, DC removal, power combination, 8-channel bound, non-finite samples.
 - The AVFoundation-side functions (`levels(of:)`, `layout`) were type-checked on Linux against a shim with AVFoundation's signatures; **they compile for real only on the Mac.**
 
-### Gate B — TAI Tuning MVP (#60)
+### Gate B — TAI Tuning MVP (#60) (`e1caabb`)
 
 - **Navigation:** Test Lab header (LocalSurfaceHeader) now shows `TAI Companion | TAI Tuning`. TAI Tuning is a *view*, not an experiment: no lifecycle record, the experiments store is unchanged (earlier builds still read it).
 - **One TAI:** same `TaiSessionController`, same `TaiCompanion` instance (its host element is created once; the mounted test counts it), same session, transcript, model context and visual settings. Opening TAI Tuning docks TAI (still live; speaking continues); returning restores him to full size if he was docked only by the switch. Leaving Test Lab still stops live capture (privacy authority unchanged; tested).
@@ -658,3 +659,34 @@ The corrections below remove 1–5 regardless of which hypothesis holds; the new
 - Unsaved slider changes live in Test Lab (`createTuningSession`) and survive tab switches. Apply never saves; Save stores only the applied values. Reads happen only while the view is open (4 Hz levels while LocAI Voice runs), never start LocAI Voice, and stop while Test Lab is hidden.
 - Future areas (Personality, Senses, Intelligence, Appearance) appear only as "planned" labels. Nothing was added to the right settings rail (#54).
 - **Real-browser check** (Chromium via Playwright, Vite dev build, scripted launcher answers): 1440×900 and 1000×800, light and dark: no horizontal overflow of the page or the workspace, no clipped labels, no page errors. It found and fixed a StrictMode defect (tuning reads were dropped after React's dev double-mount) and three layout defects (a broader Test Lab `dl` rule collapsing the grids, a bottom-sticky action bar overlapping its heading, area pills stacking at 1000 px). Screenshots are session artifacts, not committed. TAI's docked orb floats over the lower-left of the workspace; the workspace has bottom room to scroll content clear of it.
+
+### Gate C — stabilization and delivery
+
+**Focused regression (this cloud container; fixture twins; not owner Mac evidence):**
+- `live-session` **32/32** (Swift toolchain unset for the whole-suite run, so the Swift proofs of `tai-voice-bargein.ts` and `tai-senses.ts` print NOT RUN there); with the toolchain, `tai-voice-bargein.ts` passes all its proofs, including the Y1–Y11 capture paths, meter checks, the retune boundary and Swift = launcher = UI allowlist parity. After the Gate C supervisor change: `tai-voice-tuning.ts`, `tai-native-broker.ts`, `tai-native-build-stall.ts`, `tai-native-launcher.ts` re-run, all PASS.
+- `mounted-ui` **64/64**, `bench-integrity` **19/19**, `storage-integrity` **11/11**, `planner-routing` **8/8**, `provider-wire` 49/50 in the whole-suite run: `runtime-ii-network-edge.tsx` (Hub artifact runtime replay, untouched by this build) failed one run and passed the next, failing different cases each time while a production build and a lint run loaded the machine; it passed once on `f9167c6`. Recorded as an unconfirmed load flake, not a pass.
+- Typecheck PASS; production build: pending at this commit (recorded in the next commit).
+- Lint: no new findings in modified files (line-for-line comparison with `f9167c6`); new files clean; whole-source count not re-measured (a full `eslint src` timed out at 15 minutes in this container); inherited 295/194 per `f9167c6`.
+- Proof sensitivity checked by reverting each fix once: the held-words proof fails without the adapter change; the receipt-ring proof fails without `record: false`.
+- Real-browser render (Chromium, Vite dev, scripted launcher): 1440×900 and 1000×800, light and dark, no horizontal overflow or clipped labels, no page errors.
+
+**Pre-existing environment issues (reproduced on the untouched `f9167c6` worktree; not caused by this build; suggested as separate tasks):**
+- `tai-senses.ts` with `LOCAI_SWIFTC` set: three unrelated proofs fail ("fetch failed") because the file's synchronous `swiftc` compile blocks the in-process launcher. Without the toolchain it passes.
+- `tai-ambient.ts` `consent_end_stops_capture_and_says_why`: a 600 ms consent races session start. Runs: candidate fail, fail, pass, pass; baseline pass, fail, pass.
+- `gallery-radial-preview.tsx` `git show`s a historical commit, which a shallow clone lacks; after fetching that object it passes.
+
+**VERIFY on the Mac (owner's voice closure check):**
+- [ ] `npm run tai:native-check` builds LocAI Voice with `SignalMeter.swift` and the new `VoiceModule.swift` code (shim-type-checked only).
+- [ ] TAI Tuning shows the Yeti Pro's real layout, and the recognizer-signal meter moves with the owner's voice.
+- [ ] Natural barge-in stops TAI audibly in Apple-only, the Qwen control and hybrid (headphones), with `bargeIn`, `stop.acknowledged` and the controller's interruption counted.
+- [ ] Apply / Revert during a session without reload, restart or microphone reconnection; Companion ↔ Tuning continuity.
+- [ ] Save calibration survives a LocAI restart.
+- [ ] No self-interruption while silent (`echoSuppressed`, `playbackTurnsSuppressed` meaningful, no barge-in).
+
+**Remaining defects and owner decisions:**
+- Natural barge-in stays OPEN (FAIL in round 3) until the owner's run.
+- If the voice is genuinely quiet (H3), the owner chooses calibration values in TAI Tuning; recommended values are unchanged.
+- Whether to raise the 900 ms final-turn default if early answers persist (H4).
+- Rail rehome, OCR overflow and the Hey Ty switch legibility stay with #54. The other TAI Tuning areas stay with #60, the evidence artifact with #65, conversations in Gallery with #66.
+- Not tested: Logic Pro, Always on, the M10 speed pass, Final.
+- Qualification and release are not authorized.

@@ -187,7 +187,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   const addInto = (t, c) => { for (const [k, v] of Object.entries(c ?? {})) if (typeof v === 'number' && Number.isFinite(v)) t[k] = (t[k] ?? 0) + v; };
   const liveStats = async () => {
     if (native.status().apps.voice.state !== 'ready') return null;
-    const [b, a] = await Promise.all(['bargeInStats', 'ambientStats'].map(op => native.supervisor.invoke('voice', 'voice', op, {}, { deadlineMs: 2000 }).then(r => r.result).catch(() => null)));
+    const [b, a] = await Promise.all(['bargeInStats', 'ambientStats'].map(op => native.supervisor.invoke('voice', 'voice', op, {}, { deadlineMs: 2000, launch: false, record: false }).then(r => r.result).catch(() => null)));   // reads (TAI Tuning polls them)
     return { bargeIn: b?.counters ?? {}, ambient: a?.sinceVoiceStarted ?? {} };
   };
   async function retain({ ambient }) {
@@ -212,14 +212,14 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   const voiceReady = () => voicePath === 'broker' && native.status().apps.voice.state === 'ready';
   async function pushTuning() {
     if (!voiceReady()) return { pushed: false, native: null };
-    try { return { pushed: true, native: (await native.supervisor.invoke('voice', 'voice', 'tuning', { values: tuningState().active }, { deadlineMs: 3000 })).result }; }
+    try { return { pushed: true, native: (await native.supervisor.invoke('voice', 'voice', 'tuning', { values: tuningState().active }, { deadlineMs: 3000, launch: false })).result }; }
     catch (e) { return { pushed: false, native: null, nativeError: String(e?.message ?? e).slice(0, 300) }; }
   }
   async function readTuning(extra = {}) {
     const t = tuningState();
     let nativeState = extra.native ?? null, nativeError = extra.nativeError ?? null;
     if (!nativeState && !nativeError && voiceReady()) {
-      try { nativeState = (await native.supervisor.invoke('voice', 'voice', 'tuning', {}, { deadlineMs: 2000 })).result; } catch (e) { nativeError = String(e?.message ?? e).slice(0, 300); }
+      try { nativeState = (await native.supervisor.invoke('voice', 'voice', 'tuning', {}, { deadlineMs: 2000, launch: false, record: false })).result; } catch (e) { nativeError = String(e?.message ?? e).slice(0, 300); }
     }
     return { path: voicePath, voiceRunning: voiceReady(), active: { ...t.active }, activeHash: voiceTuningHash(t.active), source: t.source, changedAt: t.changedAt,
       previous: t.previous ? { ...t.previous } : null, previousSource: t.previousSource,
@@ -253,7 +253,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   async function readLevels() {
     if (voicePath !== 'broker') return { path: 'legacy', voiceRunning: false, capturing: false, note: 'The legacy speech helper reports no levels.' };
     if (!voiceReady()) return { path: 'broker', voiceRunning: false, capturing: false, note: 'LocAI Voice is not running. Start a local voice session to see live levels.' };
-    try { return { path: 'broker', voiceRunning: true, ...(await native.supervisor.invoke('voice', 'voice', 'levels', {}, { deadlineMs: 1500 })).result }; }
+    try { return { path: 'broker', voiceRunning: true, ...(await native.supervisor.invoke('voice', 'voice', 'levels', {}, { deadlineMs: 1500, launch: false, record: false })).result }; }
     catch (e) { return { path: 'broker', voiceRunning: true, capturing: false, error: String(e?.message ?? e).slice(0, 300) }; }
   }
 

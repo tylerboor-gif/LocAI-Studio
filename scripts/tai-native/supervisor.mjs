@@ -185,7 +185,7 @@ export function createNativeSupervisor({
   function finish(c, err, value) {
     if (!calls.has(c.id)) return;
     calls.delete(c.id); clearTimeout(c.timer); c.signal?.removeEventListener?.('abort', c.onAbort);
-    record(err ? err.receipt : value.receipt);
+    if (c.keep !== false) record(err ? err.receipt : value.receipt);
     if (err) c.reject(err); else c.resolve(value);
   }
 
@@ -293,19 +293,22 @@ export function createNativeSupervisor({
    * One native call. Resolves { result, receipt }; rejects NativeError(code) with a receipt. Bounded: in-flight
    * cap, argument size cap, deadline (default 15 s, max 120 s) and an abort path that cancels in the app.
    */
-  async function invoke(app, module, op, args = {}, { deadlineMs = DEFAULT_DEADLINE_MS, onChunk = null, signal = null, consentRef = null } = {}) {
+  /* v6.8.5 voice closure: `launch: false` never starts a stopped app (TAI Tuning's reads must not open LocAI Voice);
+     `record: false` keeps a read-only meter poll out of the 200-receipt ring so it cannot push real receipts out. */
+  async function invoke(app, module, op, args = {}, { deadlineMs = DEFAULT_DEADLINE_MS, onChunk = null, signal = null, consentRef = null, launch = true, record: keep = true } = {}) {
     if (typeof module !== 'string' || !/^[a-z][a-zA-Z0-9-]{0,40}$/.test(module) || typeof op !== 'string' || !/^[a-zA-Z][a-zA-Z0-9-]{0,40}$/.test(op)) throw new NativeError('invalid', 'module and op must be short identifiers.');
     const body = JSON.stringify(args ?? {});
     if (Buffer.byteLength(body) > MAX_ARGS_BYTES) throw new NativeError('args-too-large', 'Arguments exceed 256 KiB; large data goes through the exchange directory.');
     if (signal?.aborted) throw new NativeError('cancelled', 'Cancelled before it started.');
     const s = appState(app);
+    if (s.state !== 'ready' && !launch) throw new NativeError('not-running', `LocAI ${app} is not running.`);
     if (s.state !== 'ready') await ensure(app);
     if ([...calls.values()].filter(c => c.app === app).length >= MAX_IN_FLIGHT) throw new NativeError('busy', `LocAI ${app} already has ${MAX_IN_FLIGHT} calls in flight.`);
     const budget = Math.max(1, Math.min(MAX_DEADLINE_MS, Number(deadlineMs) || DEFAULT_DEADLINE_MS));
     const id = `n${++seq}-${randomBytes(4).toString('hex')}`;
     const startedAt = now();
     return new Promise((resolve, reject) => {
-      const c = { id, app, module, op, startedAt, consentRef, onChunk, signal, resolve, reject, timer: null, onAbort: null };
+      const c = { id, app, module, op, startedAt, consentRef, onChunk, signal, resolve, reject, timer: null, onAbort: null, keep };
       calls.set(id, c);
       c.timer = setTimeout(() => {
         try { s.conn?.write(encodeFrame({ t: 'cancel', id, reason: 'deadline' })); } catch { /* closed */ }
