@@ -4,7 +4,9 @@
 
 Status: ENGINEERING CANDIDATE / OWNER ACCEPTANCE PENDING / INDEPENDENT QUALIFICATION NOT RUN / NOT RELEASED. Lineage: v6.8.4.3 → v6.8.5 (qualified baseline) → v6.8.5.1 candidate. Gates A–F in order, each a pushed checkpoint; the build stops at GATE F REVIEW HOLD for the owner. Commit and push at every gate. No full grid, merge, release, paid call or native/provider-live test without authorization.
 
-- Gate A (source and capability audit): `docs/build-contract/v6.8.5.1/GATE_A_AUDIT.md`.
+- Gate A (source and capability audit): `docs/build-contract/v6.8.5.1/GATE_A_AUDIT.md` (`e1d03c0`).
+- Gate B: work in progress, **paused** at `056091a` by the owner's corrective directive (focused file 10 of 11 PASS; one proof FAILS).
+- Gate A delta (existing-infrastructure reconciliation): `docs/build-contract/v6.8.5.1/GATE_A_DELTA.md`. **STOPPED for owner review**: three decisions in its §6 before any further production implementation.
 
 ---
 
