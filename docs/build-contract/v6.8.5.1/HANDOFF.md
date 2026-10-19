@@ -124,3 +124,42 @@ Contract: `BUILD_PLAN.md` (verbatim). Branch `claude/modest-heisenberg-7qgcqn`. 
   | `npm run build` | exit 0 |
 
 - **NEEDS OWNER-MAC EVIDENCE:** a real Spotlight search of the owner's folders from conversation.
+
+## Gate E — product cleanup (in progress)
+
+### #61 Conversation export — fixed (`f33f862`)
+
+- **Root cause:** the shared `ExportButton` menu is portaled to `document.body`, but its outside-press check only looked at the trigger's host. A press on a menu item was treated as outside, so `mousedown` unmounted the menu before the item's `click`, and no file was produced.
+  - Reproduced by `tests/mounted-ui/export-button-portal.tsx`, which fails without the fix.
+  - The portal is kept, so the menu is still not clipped by scrolling columns.
+- **Fix:**
+  - the outside-press check includes the menu;
+  - focus goes to the first format on open and back to the trigger afterwards; arrow keys move between formats;
+  - the trigger is named "Export transcript";
+  - a visible "Download started: <file>" or "Export failed: <reason>" after each press;
+  - Markdown and text say when a seat failed, was skipped or stopped early (JSON evidence unchanged).
+- **Claim** `v6851.export_menu`. 3/3 PASS. Regression: `conversation-presentation-parity` PASS.
+- **NEEDS OWNER-MAC EVIDENCE:** a real Chrome download from the Roundtable icon. The test DOM records the anchor click; it does not save a file.
+
+### #62 / #45 Roundtable seat receipts and failed continuations (`e625108`)
+
+- **DeepSeek receipt — source-confirmed and fixed.**
+  - Every DeepSeek round already settled through the inference broker, but the turn never returned the settled receipt, so the seat had a cost and no receipt.
+  - The sender now returns the broker-settled receipt objects: one request as is (with its economic request ID); several through the existing `combineBillingReceipts`.
+  - No second price engine. The seat figure equals the wallet's settlement, and unknown usage stays unknown.
+  - This covers Roundtable, Hub, Projects and Interact (they share the sender).
+  - Tests: `tests/provider-wire/roundtable-seat-receipts.ts`, 3/3 PASS; it failed before the fix.
+- **GPT `No tool call found for function call output with call_id …` — a mechanism reproduced and fixed. It is NOT proven to be the owner's cause.**
+  - One `pendingToolCalls` ref was shared by Interact, Projects and every Roundtable and Hub seat.
+  - The Roundtable keeps file tools attached on its last continuation (deliberately, so a seat can finish). A seat that asked again at the ceiling therefore left that call ID in the shared list.
+  - The next Responses seat answered it under its own `previous_response_id`, which produces the exact provider message.
+  - At the replayed provider edge (emulating the documented validation), a GPT-6.1 Sol seat that made no tool call failed with that message after a Grok seat hit its ceiling.
+  - Fix: a turn-local call list. The leftover call is shown as "unavailable (tool ceiling)".
+- **Qwen "answered without finishing its thought" — one candidate mechanism found; the cause is not established.**
+  - The Roundtable's tool-continuation requests did not report their stop reason, so a continuation cut off at its output cap (`response.incomplete`) read as completed.
+  - Continuations now report it, so such a seat is marked truncated. The existing single "continue from where you stopped" recovery then applies, broker-admitted under the Dollar Ceiling. **This is a behaviour change for owner review:** that recovery is a paid request the old code skipped in this case.
+  - Qwen3.8-Max is on the same Responses path, so a Qwen seat at its ceiling would also have left a call behind.
+  - The tool loop is bounded by the seat's tool-round setting (default 6); no unbounded loop was found.
+- Tests: `tests/provider-wire/roundtable-tool-call-isolation.ts`, 3/3 PASS. The call_id and stop-reason proofs failed before the fix.
+- Regression: 30 provider-wire, Hub-execution, Roundtable-mounted and surface-parity files that drive these senders, all PASS. No paid call was made.
+- **Still needed (owner):** the sprint's JSON export (now possible with #61) or a trace, to confirm or rule out these mechanisms for the observed run. Cross-provider parity for Grok, Claude and Gemini was not re-qualified beyond the existing suites.
