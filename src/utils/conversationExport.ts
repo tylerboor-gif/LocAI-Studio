@@ -70,6 +70,16 @@ function who(m: ExportMessage): string {
   return m.role === 'user' ? 'You' : m.role === 'assistant' ? 'Assistant' : m.role;
 }
 
+/** v6.8.5.1 #61 — a seat that failed, was skipped or stopped early is said so in the readable formats
+ *  too; an empty failed seat used to read as a bare "(empty)". Full detail stays in JSON. */
+function seatNotes(m: ExportMessage): string[] {
+  const notes: string[] = [];
+  if (m.participation && m.participation.status !== 'completed') notes.push(`Seat ${m.participation.status}${m.participation.reason ? ` — ${m.participation.reason}` : ''}`);
+  if (m.failure) notes.push(`Failure: ${m.failure.title}${m.failure.safeMessage ? ` — ${m.failure.safeMessage}` : ''}`);
+  if (m.deliveryWarning) notes.push(`Delivery warning: ${m.deliveryWarning}`);
+  return notes;
+}
+
 function toMarkdown(b: ExportBundle): string {
   const head = [
     `# ${b.title}`,
@@ -95,6 +105,8 @@ function toMarkdown(b: ExportBundle): string {
     }
     if (m.imageDataUri) parts.push('*[image attached — see the Gallery]*', '');
     parts.push(m.content || '*(empty)*', '');
+    const notes = seatNotes(m);
+    if (notes.length) parts.push(...notes.map(n => `> ${n}`), '');
     for (const t of m.toolEvents ?? []) {
       parts.push(`<details><summary>${t.tool} — ${t.title}</summary>`, '');
       if (t.code) parts.push('```', t.code, '```', '');
@@ -122,7 +134,8 @@ function toText(b: ExportBundle): string {
       lines.push(...m.attachments.map(a => `  [file] ${a.name} — ${a.chars.toLocaleString()} chars, ${a.state}`));
     }
     if (m.imageDataUri) lines.push('  [image attached]');
-    lines.push(m.content || '(empty)', '');
+    lines.push(m.content || '(empty)');
+    lines.push(...seatNotes(m).map(n => `  [${n}]`), '');
   }
   return lines.join('\n');
 }
@@ -155,19 +168,22 @@ export function exportFilename(b: ExportBundle, format: ExportFormat): string {
   return `${safe}_${day}.${ext}`;
 }
 
-export function downloadConversation(b: ExportBundle, format: ExportFormat): void {
+/** Hands the file to the browser and returns its name; throws if the file could not be made. */
+export function downloadConversation(b: ExportBundle, format: ExportFormat): string {
   const text = renderExport(b, format);
+  const name = exportFilename(b, format);
   const mime = format === 'json' ? 'application/json' : 'text/plain';
   const url = URL.createObjectURL(new Blob([text], { type: `${mime};charset=utf-8` }));
   const a = document.createElement('a');
   a.href = url;
-  a.download = exportFilename(b, format);
+  a.download = name;
   document.body.appendChild(a);
   a.click();
   a.remove();
   // Revoked on the next tick: revoking synchronously can cancel the download
   // in Safari before it has read the blob.
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return name;
 }
 
 /** v6.7.9.2 §14 (CP-08) — the raw "tool details" dump is compatibility for transcripts saved before

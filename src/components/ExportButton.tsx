@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import {
   type ExportBundle, type ExportFormat, downloadConversation,
@@ -22,27 +22,60 @@ export function ExportButton({ bundle, disabled, compact }: {
   compact?: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  // v6.8.5.1 #61 — the outcome of the last press, shown beside the trigger. "Download started" is
+  // the honest claim: the file was handed to the browser; whether it was saved is the browser's.
+  const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
   const hostRef = useRef<HTMLDivElement | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
     if (!open) return;
-    const onDown = (e: MouseEvent) => {
-      if (hostRef.current && !hostRef.current.contains(e.target as Node)) setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    // ⚠️ v6.8.5.1 #61 — the menu is portaled (below), so it is NOT inside hostRef. Checking only
+    // the host made a press on a menu item count as "outside": mousedown closed and unmounted the
+    // menu before the item's click could fire, and no file was ever produced.
+    const inside = (t: EventTarget | null) => !!t && [hostRef.current, menuRef.current].some(el => el?.contains(t as Node));
+    const onDown = (e: MouseEvent) => { if (!inside(e.target)) setOpen(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { setOpen(false); triggerRef.current?.focus(); } };
     document.addEventListener('mousedown', onDown);
     document.addEventListener('keydown', onKey);
+    menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
     return () => {
       document.removeEventListener('mousedown', onDown);
       document.removeEventListener('keydown', onKey);
     };
   }, [open]);
 
+  useEffect(() => {
+    if (!status?.ok) return;
+    const t = setTimeout(() => setStatus(null), 6000);
+    return () => clearTimeout(t);
+  }, [status]);
+
+  const exportAs = (format: ExportFormat) => {
+    try {
+      setStatus({ ok: true, text: `Download started: ${downloadConversation(bundle(), format)}` });
+    } catch (e) {
+      setStatus({ ok: false, text: `Export failed: ${(e as Error)?.message || String(e)}` });
+    }
+    setOpen(false);
+    triggerRef.current?.focus();
+  };
+
+  const onMenuKey = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    e.preventDefault();
+    const items = [...(menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])];
+    const at = items.indexOf(document.activeElement as HTMLElement);
+    items[(at + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length]?.focus();
+  };
+
   const [menuPos, setMenuPos] = useState({ top: 0, left: 0 });
 
   return (
     <div ref={hostRef} style={{ position: 'relative', display: 'inline-block' }}>
       <button
+        ref={triggerRef}
         type="button"
         onClick={(e) => {
           // Measured at click time from the trigger, so the menu lands beside
@@ -54,7 +87,8 @@ export function ExportButton({ bundle, disabled, compact }: {
         disabled={disabled}
         aria-expanded={open}
         aria-haspopup="menu"
-        title={disabled ? 'Nothing to export yet' : 'Download this conversation'}
+        aria-label="Export transcript"
+        title={disabled ? 'Nothing to export yet' : 'Export transcript — Markdown, plain text or JSON'}
         className={compact ? 'btn btn-ghost btn-icon' : undefined}
         style={compact ? { fontSize: 13 } : {
           fontSize: 11, padding: '4px 9px', borderRadius: 999,
@@ -74,9 +108,24 @@ export function ExportButton({ bundle, disabled, compact }: {
           lightbox took in v5.1.4: anything that must leave its parent's box is
           portaled to `document.body` and positioned from the trigger's
           `getBoundingClientRect()`. */}
+      {status && (
+        <span
+          role={status.ok ? 'status' : 'alert'}
+          style={{
+            position: 'absolute', top: '100%', right: 0, marginTop: 4, zIndex: 5,
+            whiteSpace: 'nowrap', fontSize: 10, padding: '2px 7px', borderRadius: 6,
+            background: 'var(--bg2)', border: '1px solid var(--border)',
+            color: status.ok ? 'var(--text-dim)' : 'var(--danger, #e5484d)',
+          }}
+        >{status.text}</span>
+      )}
+
       {open && createPortal((
         <div
+          ref={menuRef}
           role="menu"
+          aria-label="Export format"
+          onKeyDown={onMenuKey}
           style={{
             position: 'fixed',
             // Anchored to the trigger, opening upward, and clamped so it can
@@ -92,8 +141,9 @@ export function ExportButton({ bundle, disabled, compact }: {
           {FORMATS.map(f => (
             <button
               key={f.id}
+              type="button"
               role="menuitem"
-              onClick={() => { downloadConversation(bundle(), f.id); setOpen(false); }}
+              onClick={() => exportAs(f.id)}
               style={{
                 display: 'block', width: '100%', textAlign: 'left',
                 padding: '7px 9px', borderRadius: 8, marginBottom: 2,

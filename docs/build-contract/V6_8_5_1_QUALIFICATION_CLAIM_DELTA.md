@@ -39,6 +39,9 @@ claims:
   - id: v6851.spotlight_conversation
     required: true
     evidence: [production-behavior]
+  - id: v6851.export_menu
+    required: true
+    evidence: [production-mount]
 ```
 
 **Gate B (one owner-approved image reaches local Qwen).** Evidence: `tests/live-session/tai-qwen-vision.ts`.
@@ -87,3 +90,13 @@ Owner-Mac only: the two real vision tests (camera "what am I holding?", screen "
 - weather, Governor advice, LocAI source and Spotlight already run through `qwenConductor`;
 - memory recall is automatic;
 - the calendar is read by the hybrid when armed.
+
+**Gate E (product cleanup).** Evidence: `tests/mounted-ui/export-button-portal.tsx`.
+
+- `v6851.export_menu` (#61): the shared export menu stays portaled to `document.body`, and its outside-press check now includes the menu.
+  - Pressing a menu item (mousedown, then click) produces exactly one file and then closes the menu. Before the fix, mousedown unmounted the item first and no file was produced.
+  - Escape and an outside press still dismiss it without a download. Focus goes to the first format on open and back to the trigger afterwards. Arrow keys move between formats.
+  - The trigger is named "Export transcript" even in its compact icon form.
+  - Every press shows its outcome: "Download started: <file>" (the file was handed to the browser) or "Export failed: <reason>". A failure no longer looks like success.
+  - A multi-seat Roundtable keeps every participant in all three formats. JSON keeps the receipts, failures and warnings. Markdown and text now say when a seat failed, was skipped or stopped early, instead of showing a bare "(empty)".
+  - Not established: a real Chrome download on the owner's Mac. The test DOM records the anchor click.
