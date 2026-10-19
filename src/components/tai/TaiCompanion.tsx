@@ -18,24 +18,39 @@ import { CapabilitySwitch } from '../CapabilitySwitch';
  * loop is paused. It subscribes to Test Lab-local events and can only change its
  * own presentation; it has no navigation, send, spend or selection authority.
  */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type * as THREE from 'three';
 import { subscribeTestLabEvents, recentTestLabEvents, type StampedTestLabEvent, type TestLabEvent } from '../../utils/testLab/events';
 import { TAI_CLUSTERS, buildTaiGraph, clusterForDestination, taiRuntimeVisual, type TaiQuality, type TaiReaction } from './taiModel';
 import type { TaiScene, TaiStats, TaiHover } from './taiScene';
 import { TaiImageDrop, type TaiImageDropProps } from './TaiImageDrop';
 import { useTaiConversationParts, type TaiConversationProps } from './TaiConversation';
-import { horizon, HORIZON_DEFAULTS, type HorizonSettings, type HorizonVisionKind, type HorizonVisionStage } from './horizon/horizonBus';
+import { horizon, HORIZON_DEFAULTS, sameAppearance, sanitizeTaiAppearance, type HorizonSettings, type HorizonVisionKind, type HorizonVisionStage, type TaiAppearance, type TaiQualityChoice } from './horizon/horizonBus';
 import { useTaiHorizon } from './horizon/useTaiHorizon';
 import { useTaiDock } from './useTaiDock';
 
 export type TaiMode = 'full' | 'expanded' | 'minimized' | 'closed';
-export type TaiQualityChoice = 'auto' | TaiQuality;
+export type { TaiQualityChoice, TaiAppearance } from './horizon/horizonBus';
 
 /** Session-scoped presentation memory so leaving and re-entering Test Lab keeps the owner's mode. */
 const session: { mode: TaiMode; quality: TaiQualityChoice; volatility: number; calm: boolean; horizon: HorizonSettings } = { mode: 'full', quality: 'auto', volatility: 0.55, calm: false, horizon: { ...HORIZON_DEFAULTS } };
+/** v6.8.5.1 #57 — the saved look already applied in this page load (keyed by its save time), so a remount keeps the
+ *  owner's unsaved live adjustments instead of snapping back to the file. */
+let restoredFrom: string | null = null;
+/* v6.8.5.1 #57 — the look (quality choice, volatility, Calm motion, horizon) is one small external store over `session`:
+   the owner's controls and a restored save both write it, and the one companion (mini or full) reads one snapshot. */
+const lookListeners = new Set<() => void>();
+let lookSnapshot: TaiAppearance = { quality: session.quality, volatility: session.volatility, calm: session.calm, horizon: session.horizon };
+function setSessionLook(p: Partial<TaiAppearance>): void {
+  Object.assign(session, p);
+  lookSnapshot = { quality: session.quality, volatility: session.volatility, calm: session.calm, horizon: session.horizon };
+  for (const f of lookListeners) f();
+}
+const subscribeLook = (f: () => void) => { lookListeners.add(f); return () => { lookListeners.delete(f); }; };
+const getLook = () => lookSnapshot;
 /** Tests only. */
-export function __resetTaiSessionForTests(): void { Object.assign(session, { mode: 'full', quality: 'auto', volatility: 0.55, calm: false, horizon: { ...HORIZON_DEFAULTS } }); }
+export function __resetTaiSessionForTests(): void { session.mode = 'full'; setSessionLook({ quality: 'auto', volatility: 0.55, calm: false, horizon: { ...HORIZON_DEFAULTS } }); restoredFrom = null; }
+
 
 interface ReactionLogEntry { id: number; at: number; cause: string; effect: string; source: 'event' | 'rehearsal' | 'missed' }
 
@@ -160,15 +175,19 @@ export interface TaiCompanionProps {
   imageDraft?: Pick<TaiImageDropProps, 'context' | 'onOpenDraft' | 'onReadText' | 'onAskTai'>;
   /** v6.8.5.1 (#59) — the current look as the host reports it; drives TAI's aperture/scan only. */
   vision?: { kind: HorizonVisionKind; stage: HorizonVisionStage; note: string | null };
+  /** v6.8.5.1 (#57) — the owner's saved look (host-read) and how to save one. The host owns storage; this view only
+   *  restores a newly seen save once per page load and asks the host to save. */
+  appearance?: {
+    saved: { appearance: Record<string, unknown>; savedAt: number | null } | null;
+    onSave: (look: TaiAppearance) => Promise<{ ok: boolean; message: string }>;
+  };
 }
 
-export function TaiCompanion({ active, selected, createRenderer, webgl, lifecycle, conversation, context, imageDraft, renderSettings, ambient, vision }: TaiCompanionProps) {
+export function TaiCompanion({ active, selected, createRenderer, webgl, lifecycle, conversation, context, imageDraft, renderSettings, ambient, vision, appearance }: TaiCompanionProps) {
   const prefersReduced = usePrefersReducedMotion();
   const [mode, setModeState] = useState<TaiMode>(session.mode);
-  const [quality, setQualityState] = useState<TaiQualityChoice>(session.quality);
-  const [volatility, setVolatilityState] = useState(session.volatility);
-  const [calm, setCalmState] = useState(session.calm);
-  const [hz, setHzState] = useState<HorizonSettings>(session.horizon);
+  const look = useSyncExternalStore(subscribeLook, getLook, getLook);
+  const { quality, volatility, calm, horizon: hz } = look;
   const [stats, setStats] = useState<TaiStats | null>(null);
   const [hover, setHover] = useState<(TaiHover & { boxW?: number; boxH?: number }) | null>(null);
   const [log, setLog] = useState<ReactionLogEntry[]>([]);
@@ -191,10 +210,27 @@ export function TaiCompanion({ active, selected, createRenderer, webgl, lifecycl
 
   const setMode = useCallback((m: TaiMode) => { prevRect.current = host.isConnected ? host.getBoundingClientRect() : null; session.mode = m; setModeState(m); }, [host]);
   /* v6.8.2.1 §tai.quality_log_copy — a manual change is logged as manual; only adaptive step-downs are "slow frames". */
-  const setQuality = (q: TaiQualityChoice) => { session.quality = q; setQualityState(q); appendLog({ at: Date.now(), cause: 'Quality set manually', effect: `Quality ${q === 'auto' ? 'returned to Auto' : `set to ${q}`}`, source: 'event' }); };
-  const setVolatility = (v: number) => { session.volatility = v; setVolatilityState(v); };
-  const setCalm = (c: boolean) => { session.calm = c; setCalmState(c); };
-  const setHz = (p: Partial<HorizonSettings>) => { const next = { ...session.horizon, ...p }; session.horizon = next; setHzState(next); };
+  const setQuality = (q: TaiQualityChoice) => { setSessionLook({ quality: q }); appendLog({ at: Date.now(), cause: 'Quality set manually', effect: `Quality ${q === 'auto' ? 'returned to Auto' : `set to ${q}`}`, source: 'event' }); };
+  const setVolatility = (v: number) => setSessionLook({ volatility: v });
+  const setCalm = (c: boolean) => setSessionLook({ calm: c });
+  const setHz = (p: Partial<HorizonSettings>) => setSessionLook({ horizon: { ...session.horizon, ...p } });
+  /* v6.8.5.1 #57 — restore a save not yet applied in this page load (launch, or the host restored a previous save). */
+  const savedLook = appearance?.saved ?? null;
+  const savedKey = savedLook ? String(savedLook.savedAt ?? 'saved') : null;
+  useEffect(() => {
+    if (!savedLook || savedKey === restoredFrom) return;
+    restoredFrom = savedKey;
+    setSessionLook(sanitizeTaiAppearance(savedLook.appearance, getLook()));
+  }, [savedLook, savedKey]);
+  const [saveState, setSaveState] = useState<{ kind: 'idle' | 'saving' | 'error'; text?: string }>({ kind: 'idle' });
+  const currentLook: TaiAppearance = look;
+  const savedNormalized = savedLook ? sanitizeTaiAppearance(savedLook.appearance, currentLook) : null;
+  const saveLook = async () => {
+    if (!appearance) return;
+    setSaveState({ kind: 'saving' });
+    try { const r = await appearance.onSave(currentLook); setSaveState(r.ok ? { kind: 'idle' } : { kind: 'error', text: r.message }); }
+    catch (e) { setSaveState({ kind: 'error', text: e instanceof Error ? e.message : String(e) }); }
+  };
 
   // v6.8.3 — closing TAI ends any live conversation: a closed companion never keeps a microphone or a paid session.
   const liveSession = !!conversation && conversation.session.mode !== 'text' && !['idle', 'stopped', 'error'].includes(conversation.session.state);
@@ -448,6 +484,15 @@ export function TaiCompanion({ active, selected, createRenderer, webgl, lifecycl
                   <button type="button" className="btn btn-ghost" onClick={() => setHz({ ...HORIZON_DEFAULTS })}>Reset horizon</button>
                 </details>
               </fieldset>
+              {appearance && <div className="tai-appearance-save" data-tai-appearance-save>
+                <button type="button" className="btn btn-primary" disabled={saveState.kind === 'saving'} onClick={() => void saveLook()}>{saveState.kind === 'saving' ? 'Saving…' : 'Save appearance'}</button>
+                {saveState.kind === 'error'
+                  ? <p className="tai-fine" role="alert" data-appearance-state="error">Not saved: {saveState.text}</p>
+                  : <p className="tai-fine" role="status" data-appearance-state={!savedNormalized ? 'none' : sameAppearance(savedNormalized, currentLook) ? 'saved' : 'unsaved'}>
+                    {!savedNormalized ? 'Not saved yet: after a restart TAI starts with the default look.' : sameAppearance(savedNormalized, currentLook) ? 'Saved. TAI comes back looking like this, mini and full.' : 'Unsaved changes. Save to keep them after a restart.'}
+                  </p>}
+                <p className="tai-fine">Saves render quality, volatility, Calm motion and the Event Horizon. Automatic slow-frame step-downs and your system's reduced-motion setting are never saved.</p>
+              </div>}
             </div>
   );
   const reactionsNode = (

@@ -54,6 +54,9 @@ claims:
   - id: v6851.rail_rehome
     required: true
     evidence: [production-mount]
+  - id: v6851.saved_appearance
+    required: true
+    evidence: [production-behavior]
 ```
 
 **Gate B (one owner-approved image reaches local Qwen).** Evidence: `tests/live-session/tai-qwen-vision.ts`.
@@ -103,7 +106,7 @@ Owner-Mac only: the two real vision tests (camera "what am I holding?", screen "
 - memory recall is automatic;
 - the calendar is read by the hybrid when armed.
 
-**Gate E (product cleanup).** Evidence: `tests/mounted-ui/export-button-portal.tsx`, `tests/provider-wire/roundtable-seat-receipts.ts`, `tests/provider-wire/roundtable-tool-call-isolation.ts`, `tests/storage-integrity/tai-session-evidence.ts`, `tests/mounted-ui/tai-rail-rehome.tsx`.
+**Gate E (product cleanup).** Evidence: `tests/mounted-ui/export-button-portal.tsx`, `tests/provider-wire/roundtable-seat-receipts.ts`, `tests/provider-wire/roundtable-tool-call-isolation.ts`, `tests/storage-integrity/tai-session-evidence.ts`, `tests/mounted-ui/tai-rail-rehome.tsx`, `tests/storage-integrity/tai-appearance-store.ts`, `tests/mounted-ui/tai-appearance-save.tsx`.
 
 - `v6851.export_menu` (#61): the shared export menu stays portaled to `document.body`, and its outside-press check now includes the menu.
   - Pressing a menu item (mousedown, then click) produces exactly one file and then closes the menu. Before the fix, mousedown unmounted the item first and no file was produced.
@@ -138,3 +141,11 @@ Owner-Mac only: the two real vision tests (camera "what am I holding?", screen "
   - Only the open Tuning area is mounted, and folds read only when opened. The chosen area survives Companion ↔ Tuning switching.
   - The "Hey Ty" and "Always on" switches now draw their track and show an On/Off word. Before, the checkbox was invisible over the label text.
   - Not established: the owner's Mac layout in light/dark, pinned/unpinned and narrow/wide.
+- `v6851.saved_appearance` (#57): **Save appearance** sits beside TAI's visual controls, with a visible saved / unsaved / not-saved-yet state and an explicit failure ("Not saved: …").
+  - **What is saved:** the render quality choice, volatility, Calm motion and every Event Horizon setting. Nothing else: no mode, session, adaptive step-down, canvas fallback or reduced-motion system setting.
+  - **Where:** the launcher's versioned file `.locai/tai/preferences/appearance.json` (`locai-tai-appearance/1`). It follows the calibration pattern: atomic write, previous save kept, one step back.
+  - **Reading is forgiving:** unknown or wrong-typed fields are dropped and named, numbers are clamped, the rest is kept, and an unknown schema leaves the file untouched. The launcher's ranges equal the companion's control ranges (test).
+  - **Restore on launch:** this browser's copy of the saved file is applied, so rendering Test Lab still contacts nothing.
+  - **TAI Tuning → Appearance** reads the file, brings the copy up to date (restoring after cleared site data or a port change) and restores the previous save.
+  - Mini and full TAI share one look store.
+  - Not established: a real restart and upgrade on the owner's Mac, or the look on the owner's display.

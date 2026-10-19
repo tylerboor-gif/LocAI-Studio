@@ -1,6 +1,9 @@
 import { createPortal } from "react-dom";
 import { createTaiTranscriptRecorder } from "../utils/tai/transcriptStore";
 import { createSessionEvidence } from "../utils/tai/sessionEvidence";
+import { cachedAppearance, cacheAppearance, saveAppearance, type SavedAppearanceDoc } from "../utils/tai/appearancePrefs";
+import { TaiAppearancePanel } from "../components/TaiAppearancePanel";
+import { APP_VERSION } from "../types";
 import { TaiSessionUsage } from "../components/TaiSessionUsage";
 import { TaiTranscriptHistory } from "../components/TaiTranscriptHistory";
 import { subscribeGeminiLiveProfiles, geminiLiveProfilesVersion, readGeminiLiveProfiles } from "../utils/tai/geminiLiveProfiles";
@@ -125,6 +128,16 @@ export function TestLab({
   const taiMounted = !!taiRecord && taiRecord.status !== "archived";
   const experiment = EXPERIMENTS.find((e) => e.id === selected) ?? EXPERIMENTS[0];
   const tuningView = selected === TAI_TUNING_VIEW.id;
+  /* v6.8.5.1 #57 — TAI's saved look: this browser's copy of the saved file restores it on launch without any request;
+     Save writes the launcher's file first and only then updates the copy. */
+  const [savedLook, setSavedLook] = useState<SavedAppearanceDoc | null>(() => cachedAppearance());
+  const appearance = useMemo(() => ({
+    saved: savedLook?.source === "saved" && savedLook.appearance ? { appearance: savedLook.appearance, savedAt: savedLook.savedAt ?? null } : null,
+    onSave: async (look: import("../components/tai/TaiCompanion").TaiAppearance) => {
+      try { const doc = await saveAppearance(look as unknown as Record<string, unknown>, APP_VERSION); cacheAppearance(doc); setSavedLook(doc); return { ok: true, message: "Saved" }; }
+      catch (e) { return { ok: false, message: e instanceof Error ? e.message : String(e) }; }
+    },
+  }), [savedLook]);
   /* v6.8.5.1 #54/#60 — the diagnostics moved from the rail into TAI Tuning; the chosen Tuning area survives tab switches. */
   const [tuningArea, setTuningArea] = useState<TuningArea>("voice");
   const openDiagnostics = useCallback(() => {
@@ -399,6 +412,7 @@ export function TestLab({
           selected={selected === "tai-companion"}
           ambient={{ armed: ambient.armed, wakePhrase: ambient.wakePhrases[0] ?? "Hey TAI" }}
           vision={vision}
+          appearance={appearance}
           lifecycle={selected === "tai-companion" ? <>{lifecycleBlock}{legacyPanel}</> : undefined}
           context={stageMode ? (
             <div className="taui-context" data-taui-context>
@@ -425,7 +439,8 @@ export function TestLab({
       )}
       {/* v6.8.5 voice closure — TAI Tuning: the same session and controller; TAI docks while this view is open. */}
       {tuningView && active && <TaiTuningWorkspace session={session} tuningSession={tuningSession} area={tuningArea} onArea={setTuningArea}
-        diagnostics={<TaiNativeRail onRate={telemetry.rate} sessionLive={live}/>} />}
+        diagnostics={<TaiNativeRail onRate={telemetry.rate} sessionLive={live}/>}
+        appearance={<TaiAppearancePanel current={savedLook} onDoc={setSavedLook}/>} />}
       {notice && <p role="status">{notice}</p>}
     </TestLabShell>
   );

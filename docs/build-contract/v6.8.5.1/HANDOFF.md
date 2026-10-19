@@ -203,3 +203,20 @@ Contract: `BUILD_PLAN.md` (verbatim). Branch `claude/modest-heisenberg-7qgcqn`. 
 - **Regressions:** 17 rail, Tuning, Decision Lab, Test Lab and ambient files PASS (`tai-native-rail`, `tai-tuning-workspace`, `tai-always-on-panel`, `app-root` and others).
 - **Not done (out of the .1 cut, per the owner):** Gallery conversations library (#66); retiring duplicated readouts.
 - **NEEDS OWNER-MAC EVIDENCE:** the rail and the Tuning Diagnostics layout in light/dark, pinned/unpinned and narrow/wide, and keyboard focus.
+
+### #57 Save appearance
+
+- **Control:** "Save appearance" sits beside TAI's existing visual controls (TAI Companion → Visualization & advanced graphics), with a visible state: not saved yet, saved, unsaved changes, or "Not saved: …".
+- **What is saved:** render quality choice, volatility, Calm motion and every Event Horizon setting.
+- **Never saved:** mode, session, adaptive slow-frame step-downs (scene-only, as before), the canvas guard or the system reduced-motion setting.
+- **Store:** `scripts/tai-store/appearance.mjs` follows the calibration pattern.
+  - One versioned file, `.locai/tai/preferences/appearance.json` (`locai-tai-appearance/1`), written atomically, with the previous save kept.
+  - Routes: `GET` and `POST /tai/preferences/appearance` (`save`, `restore-previous`), guarded like the tuning route.
+  - Reading tolerates other versions: unknown or wrong-typed fields are dropped and named, numbers clamped, and an unknown schema leaves the file untouched.
+- **Restore without render-time requests:** `tai-composer` requires that opening Test Lab contacts nothing, so launch applies this browser's copy of the saved file (written only after the launcher confirmed a save). TAI Tuning → Appearance reads the file itself, refreshes the copy (after cleared site data or a port change), and offers "Restore previous save".
+- **Containment:** the companion gained a pure schema in `horizon/horizonBus.ts` and a small look store (one snapshot for mini and full). Storage stays in the host (Test Lab); `taiScene.ts` is unchanged.
+- **Claim** `v6851.saved_appearance`:
+  - `tests/storage-integrity/tai-appearance-store.ts`: 3/3 PASS (store, launcher/companion range parity, routes).
+  - `tests/mounted-ui/tai-appearance-save.tsx`: 2/2 PASS (save → restart → restored with no request; failed save; Tuning restore and step back).
+- **Regressions:** 19 companion, horizon, stage, Test Lab, launcher and handoff files PASS.
+- **NEEDS OWNER-MAC EVIDENCE:** the issue's acceptance steps 1–4 on the Mac, including a real LocAI restart and a later upgrade.

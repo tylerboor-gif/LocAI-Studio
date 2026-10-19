@@ -36,6 +36,7 @@ import { createTelemetryStore, telemetryDirFor } from './tai-store/telemetry.mjs
 import { createMemoryStore, memoryDirFor } from './tai-store/memory.mjs';
 import { createBackgroundLayer, backgroundDirFor } from './tai-native/background.mjs';
 import { createCalibrationStore, calibrationDirFor } from './tai-store/calibration.mjs';
+import { createAppearanceStore, appearanceDirFor } from './tai-store/appearance.mjs';
 import { VOICE_TUNING_DEFAULTS, VOICE_TUNING_PARAMETERS, sameVoiceTuning, validateVoiceTuning, voiceTuningHash } from './tai-native/voice-tuning.mjs';
 
 const VERBS = {
@@ -207,6 +208,16 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
      and on each Apply; it applies them at its own safe boundary and reports what it uses. Nothing here starts LocAI
      Voice, opens the microphone, changes the device or touches consent; values outside the allowlist are refused. */
   let calibration = null, tuning = null;
+  /* v6.8.5.1 #57 — the owner's saved look for TAI, beside the calibration (same pattern: one versioned file, written only on
+     "Save appearance", previous save kept). Presentation only; reading it starts nothing. */
+  let appearance = null;
+  const appearanceStore = () => (appearance ??= createAppearanceStore({ dir: envValue('LOCAI_TAI_PREFERENCES_DIR') || (native.mode === 'fixture' ? mkdtempSync(join(tmpdir(), 'locai-tai-preferences-')) : appearanceDirFor(selfRoot)) }));
+  function changeAppearance(body) {
+    const store = appearanceStore();
+    if (body?.action === 'save') { const r = store.save(body.appearance, { appVersion: typeof body.appVersion === 'string' ? body.appVersion.slice(0, 40) : null }); return r.ok ? { code: 200, body: r } : { code: 422, body: { error: r.error } }; }
+    if (body?.action === 'restore-previous') { const r = store.restorePrevious(); return r.ok ? { code: 200, body: r } : { code: 409, body: { error: r.error } }; }
+    return { code: 400, body: { error: 'Unknown appearance action.' } };
+  }
   const calibrationStore = () => (calibration ??= createCalibrationStore({ dir: envValue('LOCAI_TAI_CALIBRATION_DIR') || (native.mode === 'fixture' ? mkdtempSync(join(tmpdir(), 'locai-tai-calibration-')) : calibrationDirFor(selfRoot)) }));
   const tuningState = () => (tuning ??= (() => { const saved = calibrationStore().load(); return { saved, active: { ...saved.values }, source: saved.source === 'saved' ? 'saved' : 'defaults', previous: null, previousSource: null, changedAt: null }; })());
   const voiceReady = () => voicePath === 'broker' && native.status().apps.voice.state === 'ready';
@@ -418,7 +429,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     if (url.pathname.startsWith('/tai/memory/')) { try { return await memoryStore().handle(url, req, json, res); } catch (e) { json(503, { error: `TAI memory unavailable: ${e.message}`, code: e.code ?? 'memory-unavailable' }); return true; } }
     if (url.pathname.startsWith('/tai/telemetry/')) { try { return await telemetryStore().handle(url, req, json, res); } catch (e) { json(503, { error: `Telemetry store unavailable: ${e.message}`, code: e.code ?? 'telemetry-unavailable' }); return true; } }
     const isGet = url.pathname === '/tai/speech/status' || url.pathname === '/tai/speech/events' || url.pathname === '/tai/speech/retained-stats' || url.pathname === '/tai/xai/broker-status'
-      || url.pathname === '/tai/speech/levels' || (url.pathname === '/tai/speech/tuning' && req.method === 'GET');
+      || url.pathname === '/tai/speech/levels' || (url.pathname === '/tai/speech/tuning' && req.method === 'GET') || (url.pathname === '/tai/preferences/appearance' && req.method === 'GET');
     const g = guardRequest(req, { mutating: !isGet });
     if (!g.ok) { json(g.code, { error: g.error }); return true; }
     if (url.pathname === '/tai/speech/status') { json(200, status()); return true; }
@@ -426,6 +437,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     if (url.pathname === '/tai/speech/levels') { json(200, await readLevels()); return true; }
     if (url.pathname === '/tai/speech/tuning' && req.method === 'GET') { json(200, voicePath === 'broker' ? await readTuning() : { path: 'legacy', voiceRunning: false, parameters: VOICE_TUNING_PARAMETERS, defaults: { ...VOICE_TUNING_DEFAULTS }, note: 'TAI Tuning needs LocAI Voice; the legacy helper keeps its fixed values.' }); return true; }
     if (url.pathname === '/tai/xai/broker-status') { json(200, brokerStatus(url.searchParams.get('browserKey') === '1')); return true; }
+    if (url.pathname === '/tai/preferences/appearance' && req.method === 'GET') { json(200, appearanceStore().load()); return true; }
     if (url.pathname === '/tai/speech/launch') { const r = launch(); json(r.code, r.body); return true; }
     if (url.pathname === '/tai/speech/stop') { const r = await stop(); json(r.code, r.body); return true; }
     if (url.pathname === '/tai/speech/events') {
@@ -444,6 +456,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     if (error) { json(400, { error: 'Bad or oversized request.' }); return true; }
     if (url.pathname === '/tai/speech/command') { const r = await command(body); json(r.code, r.body); return true; }
     if (url.pathname === '/tai/speech/tuning') { const r = await changeTuning(body); json(r.code, r.body); return true; }
+    if (url.pathname === '/tai/preferences/appearance') { const r = changeAppearance(body); json(r.code, r.body); return true; }
     if (url.pathname === '/tai/xai/client-secret') { const r = await mintSecret(body); json(r.code, r.body); return true; }
     json(404, { error: 'unknown TAI route' }); return true;
   }

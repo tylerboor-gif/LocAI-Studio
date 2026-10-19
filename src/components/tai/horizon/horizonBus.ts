@@ -343,3 +343,32 @@ export function __resetHorizonForTests(): void {
     px: NaN, py: NaN, vx: 0, vy: 0, moving: false, peak: 0, ripples: [], level: 0, flash: 0, breathT0: 0, breathMs: STATE_PROFILES.rest.breathMs,
     aperture: 0, open: 1, frame: 0, sweep: 0, sweepRate: 0, focus: 0, shutter: 0, lastVisionStage: 'none' });
 }
+
+/* ── v6.8.5.1 #57 — the companion's saved-appearance schema (pure; the host owns storage) ── */
+export type TaiQualityChoice = 'auto' | 'high' | 'balanced' | 'low';
+/** v6.8.5.1 #57 — the owner's chosen look, shared by mini and full TAI. Not adaptive quality, mode, session or authority. */
+export interface TaiAppearance { quality: TaiQualityChoice; volatility: number; calm: boolean; horizon: HorizonSettings }
+/** The ranges of this component's own controls (the launcher store keeps the same table; a test compares them). */
+export const TAI_APPEARANCE_LIMITS = Object.freeze({
+  volatility: [0, 1] as const,
+  horizon: Object.freeze({ intensity: [0, 1.5], opacity: [0, 1], depth: [0, 1], blackPoint: [0, 1], speechRipples: [0, 1], warp: [0, 1], hexBreath: [0, 1], bend: [0, 1.6], size: [0.85, 1.3], drag: [0, 1.2], ring: [0, 1.5] } as const),
+});
+const QUALITY_CHOICES: readonly TaiQualityChoice[] = ['auto', 'high', 'balanced', 'low'];
+/** A saved look made safe to apply: known, well-typed values clamped to the controls' ranges; anything else keeps the
+ *  current value. Tolerates fields added or removed by other versions. */
+export function sanitizeTaiAppearance(raw: unknown, base: TaiAppearance): TaiAppearance {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>, h = (r.horizon && typeof r.horizon === 'object' ? r.horizon : {}) as Record<string, unknown>;
+  const fin = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+  const clamp = (v: number, [lo, hi]: readonly [number, number]) => Math.min(hi, Math.max(lo, v));
+  const horizon = { ...base.horizon };
+  if (typeof h.enabled === 'boolean') horizon.enabled = h.enabled;
+  if (h.restFps === 30 || h.restFps === 60) horizon.restFps = h.restFps;
+  for (const [k, range] of Object.entries(TAI_APPEARANCE_LIMITS.horizon) as Array<[keyof typeof TAI_APPEARANCE_LIMITS.horizon, readonly [number, number]]>) { const v = h[k]; if (fin(v)) horizon[k] = clamp(v, range); }
+  return {
+    quality: QUALITY_CHOICES.includes(r.quality as TaiQualityChoice) ? r.quality as TaiQualityChoice : base.quality,
+    volatility: fin(r.volatility) ? clamp(r.volatility, TAI_APPEARANCE_LIMITS.volatility) : base.volatility,
+    calm: typeof r.calm === 'boolean' ? r.calm : base.calm,
+    horizon,
+  };
+}
+export const sameAppearance = (a: TaiAppearance, b: TaiAppearance) => JSON.stringify(a) === JSON.stringify(b);
