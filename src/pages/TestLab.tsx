@@ -1,5 +1,6 @@
 import { createPortal } from "react-dom";
 import { createTaiTranscriptRecorder } from "../utils/tai/transcriptStore";
+import { createSessionEvidence } from "../utils/tai/sessionEvidence";
 import { TaiSessionUsage } from "../components/TaiSessionUsage";
 import { TaiTranscriptHistory } from "../components/TaiTranscriptHistory";
 import { subscribeGeminiLiveProfiles, geminiLiveProfilesVersion, readGeminiLiveProfiles } from "../utils/tai/geminiLiveProfiles";
@@ -86,13 +87,17 @@ export function TestLab({
     [notice, setNotice] = useState("");
   /* ── TAI Live Session: one reusable controller per Test Lab mount ── */
   const [transcriptStatus,setTranscriptStatus]=useState('');
-  const [recorder]=useState(()=>createTaiTranscriptRecorder(setTranscriptStatus));
+
   const [xaiApiKeyRef] = useState(() => ({ key: undefined as string | undefined }));
   const [evidenceContextRef] = useState(() => ({ current: radialContext }));
   evidenceContextRef.current = radialContext;
   const [testLabObserverRef]=useState(()=>testLabObserver());
   const [memoryObserver] = useState(() => createMemoryObserver());   // v6.8.5 M7: TAI learns what the owner asks him to remember
   const [telemetry] = useState(() => createTaiTelemetry());
+  /* v6.8.5.1 #65 — each retained conversation carries its own evidence (lifecycle, turn telemetry references, window-scoped
+     LocAI Voice counters, calibration, consent, looks) inside the existing transcript record. */
+  const [sessionEvidence] = useState(() => createSessionEvidence({ telemetryRecords: () => telemetry.records() }));
+  const [recorder]=useState(()=>createTaiTranscriptRecorder(setTranscriptStatus,{evidence:sessionEvidence}));
   const [tuningSession] = useState(() => createTuningSession());   // TAI Tuning drafts, answers and evidence survive tab switches
   const [controller] = useState(() => createTaiController({ observe: (event,session)=>{testLabObserverRef(event,session);recorder.observe(event,session);telemetry.observe(event,session);memoryObserver.observe(event,session);tuningSession.observe(event,session);}, getXaiApiKey: () => xaiApiKeyRef.key, getEvidenceContext: () => evidenceContextRef.current, onHybridEvent: e => telemetry.onHybridEvent(e), route: createTypedRouter() }));
   xaiApiKeyRef.key = xaiApiKey || undefined;
@@ -400,7 +405,7 @@ export function TestLab({
           conversation={{
             session, transports, voices, voiceDiscovery, voiceIds, preferredMode, onSelectMode:mode=>{setPreferredMode(mode);saveTaiTransportPreference(mode);}, busy: sessionBusy,
             usagePanel:!usageRailEl?<TaiSessionUsage session={session}/>:undefined,
-            historyPanel:<TaiTranscriptHistory session={session} saveStatus={transcriptStatus} flush={recorder.flush}/>,
+            historyPanel:<TaiTranscriptHistory session={session} saveStatus={transcriptStatus} flush={recorder.flush} current={recorder.current}/>,
             behaviorEditor: <TaiBehaviorEditor saved={behavior} appliedHash={session.behaviorHash} live={!["idle","stopped","error"].includes(session.state)} onSave={text=>setBehavior(saveTaiBehavior(text))}/>,
             onVoice: chooseVoice, onLoadVoices: loadVoices, onProbe: (mode) => void probe(mode),
             onStart: (mode, consent) => void (getAmbient().armed ? endAmbient("owner").then(() => startSession(mode, consent)) : startSession(mode, consent)),   // a live session ends ambient first

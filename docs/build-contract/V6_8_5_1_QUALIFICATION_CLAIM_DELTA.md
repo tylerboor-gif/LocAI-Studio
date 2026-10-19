@@ -48,6 +48,9 @@ claims:
   - id: v6851.tool_call_isolation
     required: true
     evidence: [production-behavior]
+  - id: v6851.session_evidence
+    required: true
+    evidence: [production-behavior]
 ```
 
 **Gate B (one owner-approved image reaches local Qwen).** Evidence: `tests/live-session/tai-qwen-vision.ts`.
@@ -97,7 +100,7 @@ Owner-Mac only: the two real vision tests (camera "what am I holding?", screen "
 - memory recall is automatic;
 - the calendar is read by the hybrid when armed.
 
-**Gate E (product cleanup).** Evidence: `tests/mounted-ui/export-button-portal.tsx`, `tests/provider-wire/roundtable-seat-receipts.ts`, `tests/provider-wire/roundtable-tool-call-isolation.ts`.
+**Gate E (product cleanup).** Evidence: `tests/mounted-ui/export-button-portal.tsx`, `tests/provider-wire/roundtable-seat-receipts.ts`, `tests/provider-wire/roundtable-tool-call-isolation.ts`, `tests/storage-integrity/tai-session-evidence.ts`.
 
 - `v6851.export_menu` (#61): the shared export menu stays portaled to `document.body`, and its outside-press check now includes the menu.
   - Pressing a menu item (mousedown, then click) produces exactly one file and then closes the menu. Before the fix, mousedown unmounted the item first and no file was produced.
@@ -118,3 +121,11 @@ Owner-Mac only: the two real vision tests (camera "what am I holding?", screen "
   - The leftover call is now shown as "unavailable (tool ceiling)" and dropped.
   - A tool continuation now reports its own stop reason. A continuation cut off at its output cap reads as truncated, not completed, so the existing single "continue" recovery applies under the Dollar Ceiling.
   - Not established: that these mechanisms are what happened in the owner's sprint. That needs the run's export or trace, now that #61 is fixed. No paid call was made.
+- `v6851.session_evidence` (#65): each retained TAI conversation carries a versioned `evidence` section (`locai-tai-session-evidence/1`) inside the existing transcript record. There is no new store. The Markdown export gains a "What happened / Diagnostics" section, and the JSON export carries the evidence as-is.
+  - **OBSERVED** (this session's own facts): the lifecycle timeline (requested, permission, connected with formats, mic, interruptions, cancellations, errors, recovery, stop with its reason; bounded to 200 events), turn tallies, looks, and references to this session's turn telemetry. Telemetry is joined on `turnId`, with its text referenced rather than copied.
+  - **ATTRIBUTION UNKNOWN** (window-scoped diagnostics): LocAI Voice's launcher-wide barge-in and wake counters, differenced from session start to collection, and consent-ledger rows inside the window. They are never presented as this session's own wake, rejection or interruption history.
+  - **NOT RUN / UNSUPPORTED / UNAVAILABLE**: said explicitly when there was no start reading, the mode is unsupported, the legacy helper is in use, the launcher restarted or a read failed. A missing value never becomes zero.
+  - **WITHHELD**: raw audio, pixels, handles and duplicated text.
+  - Rehearsal and typing-only sessions make no launcher reads.
+  - Records retained before v6.8.5.1 load unchanged, and their exports say evidence was not recorded.
+  - Not established: a live voice session on the owner's Mac (the issue's qualification script). Launcher reads are injected in the test.

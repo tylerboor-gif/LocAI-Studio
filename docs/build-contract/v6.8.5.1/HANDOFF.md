@@ -163,3 +163,24 @@ Contract: `BUILD_PLAN.md` (verbatim). Branch `claude/modest-heisenberg-7qgcqn`. 
 - Tests: `tests/provider-wire/roundtable-tool-call-isolation.ts`, 3/3 PASS. The call_id and stop-reason proofs failed before the fix.
 - Regression: 30 provider-wire, Hub-execution, Roundtable-mounted and surface-parity files that drive these senders, all PASS. No paid call was made.
 - **Still needed (owner):** the sprint's JSON export (now possible with #61) or a trace, to confirm or rule out these mechanisms for the observed run. Cross-provider parity for Grok, Claude and Gemini was not re-qualified beyond the existing suites.
+
+### #65 TAI session evidence in every retained conversation
+
+- **What it extends:** the existing `TaiTranscriptRecord` (version 1) gains an optional `evidence` section (`locai-tai-session-evidence/1`). It is built by `src/utils/tai/sessionEvidence.ts` and attached by the existing recorder and history export. There is no new store, and the 8 MB / 32 MB caps, retention and deletion are unchanged.
+- **Statuses, per the owner's attribution correction:**
+  - **OBSERVED:** this session's own lifecycle events, its turns, its looks, and references to its turn telemetry (joined on `turnId` = reply `responseId`).
+  - **ATTRIBUTION UNKNOWN:** LocAI Voice's launcher-wide barge-in and wake counters (end minus start of the session window), and consent-ledger rows inside the window. Both are labelled window-scoped diagnostics and never presented as per-session history.
+  - **NOT RUN / UNSUPPORTED / UNAVAILABLE:** stated explicitly, never shown as zero.
+  - **WITHHELD:** raw audio, pixels, handles and duplicated text.
+- **When readings are taken:**
+  - Streaming checkpoints carry local facts only and say the launcher readings are pending.
+  - Stop, error and export collect the launcher readings, each with a 3-second ceiling.
+  - Rehearsal (`fixture`) and typing-only (`text`) sessions read nothing from the launcher.
+- **Old records:** load unchanged. Their Markdown says "Not recorded: … retained before session evidence existed (v6.8.5.1). Nothing here means zero."
+- **Gaps found and covered:**
+  - The session reducer drops `session.stopped.reason`; the evidence timeline keeps it.
+  - Sessions with no turns are still not retained (existing rule), so their lifecycle is not archived.
+- **Claim** `v6851.session_evidence`. `tests/storage-integrity/tai-session-evidence.ts` 4/4 PASS.
+- **Regressions:** `v684-tai-transcripts`, `v684-r1-transcript-integrity` and 12 Test Lab mounted files PASS.
+  - `tai-composer` first failed: my collection read the launcher in a rehearsal session. Fixed by making launcher reads mode-aware, then PASS.
+- **NEEDS OWNER-MAC EVIDENCE:** the issue's qualification session on the Mac. It needs spoken replies, a false wake, an accepted wake, a rejected and a qualified barge-in, a cancellation, a tuning change and a sense check. Then compare the exported Markdown/JSON with the TAI Tuning live counters, after navigation and a restart.

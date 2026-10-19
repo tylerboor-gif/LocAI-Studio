@@ -1,7 +1,9 @@
 import type { TaiTranscriptRecord } from './transcriptStore';
+import { evidenceMarkdown } from './sessionEvidence';
 export function taiTranscriptJson(r:TaiTranscriptRecord):string {
   return JSON.stringify({format:'locai-tai-transcript',version:1,exportedAt:Date.now(),record:r,
-    interpretation:'Retained text/event snapshot, not proof of a still-live connection or invoice. Generated and reported heard text remain separate. Raw microphone audio and ephemeral credentials/handles are not included.'},null,2);
+    interpretation:'Retained text/event snapshot, not proof of a still-live connection or invoice. Generated and reported heard text remain separate. Raw microphone audio and ephemeral credentials/handles are not included.',
+    evidence:r.evidence?'record.evidence (locai-tai-session-evidence/1): each section carries its status — OBSERVED for this session, ATTRIBUTION UNKNOWN for launcher-wide facts limited to this session\'s window, NOT RUN / UNSUPPORTED / UNAVAILABLE / WITHHELD otherwise. A missing value is never a zero.':'Not recorded: retained before session evidence existed (v6.8.5.1).'},null,2);
 }
 export function taiTranscriptMarkdown(r:TaiTranscriptRecord):string {
   const s=r.session;
@@ -14,6 +16,7 @@ export function taiTranscriptMarkdown(r:TaiTranscriptRecord):string {
       '### Generated text (may not have been heard)',t.generatedText||'(No generated transcript recorded)', '### Reported heard/shown text',t.heardText||'(Nothing reported heard/shown)',...(t.evidenceReceipts??[]).map(x=>`Evidence: ${x}`),'');}
   }
   if(s.providerUsage?.length)head.push('## Provider usage observations','These are provider-reported observations; per-observation estimates are not a settled session invoice.',JSON.stringify(s.providerUsage,null,2));
+  head.push(...evidenceMarkdown(r.evidence));
   return head.join('\n\n');
 }
 export function downloadTaiTranscript(r:TaiTranscriptRecord,format:'json'|'md') {

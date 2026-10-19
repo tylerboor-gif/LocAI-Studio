@@ -395,7 +395,7 @@ export const SUITE_INTENT: Readonly<Record<string, readonly string[]>> = {
     "source.surface_composition",
     "ui.corrective_controls"
   ],
-  "storage-integrity": ["v685.memory_store", "v685.memory_embeddings", "v6842.r1.wallet_hydration", "v6842.ledger_history", "v6842.ledger_projection", "v684.b03", "v684.e03", "v684.e04",
+  "storage-integrity": ["v6851.session_evidence", "v685.memory_store", "v685.memory_embeddings", "v6842.r1.wallet_hydration", "v6842.ledger_history", "v6842.ledger_projection", "v684.b03", "v684.e03", "v684.e04",
     "v682.governor.v681_integrity_preserved",
 
     "governor.production_authority.none",

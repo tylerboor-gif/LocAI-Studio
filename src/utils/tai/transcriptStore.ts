@@ -1,12 +1,14 @@
 /** TAI text records in LocAI's existing strict IndexedDB KV substrate. No new database, audio or money authority. */
 import { idbGetStrict, idbAtomicUpdate } from '../idb';
 import type { TaiSessionV1, TaiSessionEvent, TaiTurnV1 } from './sessionProtocol';
+import { projectEvidence, type SessionEvidence, type TaiSessionEvidenceV1 } from './sessionEvidence';
 const INDEX='tai:transcripts:index:v1',key=(id:string)=>`tai:transcript:${id}`;
 const MAX_RECORD_BYTES=8*1024*1024,MAX_ARCHIVE_BYTES=32*1024*1024;
 export interface TaiHistoryPreferences { enabled:boolean;maxSessions:10|20|50;maxAgeDays:0|7|30|90 }
 export interface TaiHistoryEntry { id:string;title:string;mode:string;startedAt:number;updatedAt:number;bytes:number;state:string }
 export interface TaiHistoryIndex { version:1;preferences:TaiHistoryPreferences;entries:TaiHistoryEntry[];deletedIds:string[] }
-export interface TaiTranscriptRecord { version:1;retainedAt:number;session:TaiSessionV1;rawAudioPersisted:false }
+/** v6.8.5.1 #65 — `evidence` is optional and versioned on its own: records retained before it load unchanged. */
+export interface TaiTranscriptRecord { version:1;retainedAt:number;session:TaiSessionV1;rawAudioPersisted:false;evidence?:TaiSessionEvidenceV1 }
 const initial=():TaiHistoryIndex=>({version:1,preferences:{enabled:true,maxSessions:20,maxAgeDays:30},entries:[],deletedIds:[]});
 const listeners=new Set<()=>void>();let version=0;
 const changed=()=>{version++;for(const f of listeners)f();};
@@ -31,7 +33,7 @@ function prune(index:TaiHistoryIndex,at:number,writes:Record<string,string|null>
   });
 }
 /** Explicit projection. Future adapter audio/secret/opaque handle fields cannot enter the archive accidentally. */
-export function taiTranscriptRecord(s:TaiSessionV1,at=Date.now()):TaiTranscriptRecord {
+export function taiTranscriptRecord(s:TaiSessionV1,at=Date.now(),evidence?:TaiSessionEvidenceV1):TaiTranscriptRecord {
   if(!validId(s.sessionId))throw new Error('Invalid TAI session identity');
   const turns:TaiTurnV1[]=s.turns.map(t=>t.role==='user'?{
     id:t.id,role:'user',source:t.source,recognizedOn:t.recognizedOn,text:t.text,status:t.status,startedAt:t.startedAt,updatedAt:t.updatedAt,revisions:t.revisions,transcriptionReceipt:t.transcriptionReceipt,
@@ -41,12 +43,12 @@ export function taiTranscriptRecord(s:TaiSessionV1,at=Date.now()):TaiTranscriptR
   return structuredClone({version:1,retainedAt:at,rawAudioPersisted:false,session:{version:s.version,sessionId:s.sessionId,mode:s.mode,voice:s.voice,state:s.state,epoch:s.epoch,
     startedAt:s.startedAt,endedAt:s.endedAt,inputFormat:s.inputFormat,outputFormat:s.outputFormat,turns,activeResponseId:s.activeResponseId,
     captureActive:s.captureActive,playbackResponseId:s.playbackResponseId,model:s.model,behaviorHash:s.behaviorHash,privacy:{...s.privacy,rawAudioPersisted:false},spend:s.spend,
-    error:s.error,billing:s.billing,providerUsage:s.providerUsage,economicRequestId:s.economicRequestId}});
+    error:s.error,billing:s.billing,providerUsage:s.providerUsage,economicRequestId:s.economicRequestId},...(evidence?{evidence:projectEvidence(evidence)}:{})});
 }
 export async function taiHistoryIndex():Promise<TaiHistoryIndex>{return decode(await idbGetStrict(INDEX));}
-export async function saveTaiTranscript(s:TaiSessionV1,at=Date.now()) {
+export async function saveTaiTranscript(s:TaiSessionV1,at=Date.now(),evidence?:TaiSessionEvidenceV1) {
   if(!s.turns.length)return;
-  const record=taiTranscriptRecord(s,at),encoded=JSON.stringify(record),bytes=new TextEncoder().encode(encoded).byteLength;
+  const record=taiTranscriptRecord(s,at,evidence),encoded=JSON.stringify(record),bytes=new TextEncoder().encode(encoded).byteLength;
   if(bytes>MAX_RECORD_BYTES)throw new Error('TAI transcript exceeds the 8 MB record limit; current text is available for export, no partial save was claimed');
   let saved=false;
   await idbAtomicUpdate([INDEX],values=>{
@@ -83,15 +85,22 @@ export function reviewTaiTranscript(record:TaiTranscriptRecord):TaiSessionV1 {
     s.turns=s.turns.map(t=>t.role==='assistant'&&['generated','queued','playing'].includes(t.delivery)?{...t,delivery:t.delivery==='playing'?'interrupted':'cancelled'}:t);}
   return s;
 }
-/** Host observer: coalesces streamed facts, flushes terminal events/switches, reports strict storage failure. */
-export function createTaiTranscriptRecorder(onStatus?:(message:string)=>void) {
-  const pending=new Map<string,TaiSessionV1>();let timer:ReturnType<typeof setTimeout>|null=null,queue=Promise.resolve();
+/** Host observer: coalesces streamed facts, flushes terminal events/switches, reports strict storage failure.
+ *  v6.8.5.1 #65 — with `evidence`, every checkpoint carries the session's evidence: local facts on a streaming
+ *  checkpoint, and the launcher readings once the session stops or errors. */
+export function createTaiTranscriptRecorder(onStatus?:(message:string)=>void,opts:{evidence?:SessionEvidence}={}) {
+  const pending=new Map<string,{s:TaiSessionV1;terminal:boolean}>();let timer:ReturnType<typeof setTimeout>|null=null,queue=Promise.resolve();
+  const evidenceFor=async(s:TaiSessionV1,terminal:boolean)=>!opts.evidence?undefined:terminal?await opts.evidence.collect(s).catch(()=>opts.evidence!.snapshot(s)):opts.evidence.snapshot(s);
   const flush=()=>{if(timer)clearTimeout(timer);timer=null;const records=[...pending.values()];pending.clear();
-    const task=queue.then(async()=>{let saved=false;for(const s of records)saved=!!(await saveTaiTranscript(s))||saved;if(records.length)onStatus?.(saved?'Text transcript checkpoint saved locally.':'Retention is disabled or this session was deleted; no new transcript was saved.');});
+    const task=queue.then(async()=>{let saved=false;for(const r of records)saved=!!(await saveTaiTranscript(r.s,Date.now(),await evidenceFor(r.s,r.terminal)))||saved;if(records.length)onStatus?.(saved?'Text transcript checkpoint saved locally.':'Retention is disabled or this session was deleted; no new transcript was saved.');});
     queue=task.catch(e=>{onStatus?.(`Transcript not saved: ${e instanceof Error?e.message:String(e)}`);});return task;
   };
-  return{observe(e:TaiSessionEvent,s:TaiSessionV1){if(!s.turns.length||['spend.updated','recovering','session.recovery'].includes(e.type))return;pending.set(s.sessionId,s);
-      if(e.type==='session.stopped'||e.type==='error'||e.type==='playback.ended')void flush().catch(()=>undefined);
+  return{observe(e:TaiSessionEvent,s:TaiSessionV1){opts.evidence?.observe(e,s);if(!s.turns.length||['spend.updated','recovering','session.recovery'].includes(e.type))return;
+      const terminal=e.type==='session.stopped'||e.type==='error';pending.set(s.sessionId,{s,terminal:terminal||!!pending.get(s.sessionId)?.terminal});
+      if(terminal||e.type==='playback.ended')void flush().catch(()=>undefined);
       else if(!timer){timer=setTimeout(()=>void flush().catch(()=>undefined),250);}
-    },flush,dispose(){if(timer)clearTimeout(timer);timer=null;void flush().catch(()=>undefined);}};
+    },flush,
+    /** The current conversation as an export would retain it, with complete evidence when available. */
+    async current(s:TaiSessionV1){return taiTranscriptRecord(s,Date.now(),await evidenceFor(s,true));},
+    dispose(){if(timer)clearTimeout(timer);timer=null;void flush().catch(()=>undefined);}};
 }
