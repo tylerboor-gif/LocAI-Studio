@@ -266,3 +266,17 @@ Contract: `BUILD_PLAN.md` (verbatim). Branch `claude/modest-heisenberg-7qgcqn`. 
 | 17-suite grid | NOT RUN (contract) |
 
 **STOP.** This is the frozen engineering candidate for owner acceptance and separate independent qualification. Not merged, not released, and v6.8.5.2 not started.
+
+**Gate F commit:** `5caa29fc275d885444852cf9421609e1de9ed1f8` (remote-verified). `main` is unchanged at `0a557f3`.
+
+**Issue updates (2026-10-19), each with SHAs, deterministic evidence and what still needs the owner's Mac:**
+- #59 (vision)
+- #61 (export)
+- #62 (seats)
+- #45 (receipt parity)
+- #65 (session evidence)
+- #54 (rail)
+- #60 (Tuning areas)
+- #57 (Save appearance)
+
+None was closed.
