@@ -1,0 +1,18 @@
+
+══ suite provider-wire — Provider wire contracts (3 files) ══
+
+━━ tests/provider-wire/canonical-cost-authority.ts ━━
+  PASS    tests/provider-wire/canonical-cost-authority.ts · compile 155 ms · run 143 ms
+
+━━ tests/provider-wire/roundtable-seat-receipts.ts ━━
+  PASS    tests/provider-wire/roundtable-seat-receipts.ts · compile 165 ms · run 141 ms
+
+━━ tests/provider-wire/roundtable-tool-call-isolation.ts ━━
+  PASS    tests/provider-wire/roundtable-tool-call-isolation.ts · compile 279 ms · run 167 ms
+
+Environment: nested Node ok · free disk 15262 MB · free memory 30017 MB
+
+EXECUTED 3 (PASS 3) · REUSED 0 · SKIPPED (not claimed) 0 · FAILED 0 · UNKNOWN 0 · NOT RUN 0 · wall 1 s
+
+Bench suites: all 3 files in 1 suites passed.
+Report: /workspace/artifacts/LocAI-v6.8.5.1-owner-smoke-reissue/gate-4/preserved-provider-wire/summary.json

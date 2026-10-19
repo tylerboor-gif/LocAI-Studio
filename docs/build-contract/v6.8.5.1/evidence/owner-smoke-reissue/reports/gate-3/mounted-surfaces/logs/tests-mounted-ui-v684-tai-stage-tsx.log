@@ -1,0 +1,8 @@
+
+── stderr ──
+FAIL v684.stage.real_host_contextual_portal_history_mode_containment — v6842.r1.rail_transcripts, v6842.tai_controls, v6842.transcript_actions, v684.e01, v684.e02, v684.e03, v684.e04, v684.e05: The expression evaluated to a falsy value:
+
+  assert.ok(rail.querySelector('select[aria-label="Export TAI conversation"]'))
+
+
+v6.8.4 contextual rail/local transcript history; actual mounted host/portal, no WebGL pixels, mic or provider-live claim: 1 production assertion failed.

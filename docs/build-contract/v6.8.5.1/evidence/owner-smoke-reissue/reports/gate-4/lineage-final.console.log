@@ -1,0 +1,12 @@
+
+══ suite bench-integrity — Bench integrity (1 file) ══
+
+━━ tests/bench-integrity/v6842-engineering-handoff.ts ━━
+  PASS    tests/bench-integrity/v6842-engineering-handoff.ts · compile 57 ms · run 76 ms
+
+Environment: nested Node ok · free disk 15277 MB · free memory 30399 MB
+
+EXECUTED 1 (PASS 1) · REUSED 0 · SKIPPED (not claimed) 0 · FAILED 0 · UNKNOWN 0 · NOT RUN 0 · wall 0 s
+
+Bench suites: all 1 files in 1 suites passed.
+Report: /workspace/artifacts/LocAI-v6.8.5.1-owner-smoke-reissue/gate-4/lineage-final/summary.json

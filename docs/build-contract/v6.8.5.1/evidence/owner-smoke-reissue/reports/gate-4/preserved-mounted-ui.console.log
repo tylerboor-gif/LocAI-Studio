@@ -1,0 +1,27 @@
+
+══ suite mounted-ui — Mounted UI behavior (6 files) ══
+
+━━ tests/mounted-ui/app-root.tsx ━━
+  FAILED  tests/mounted-ui/app-root.tsx · compile 725 ms · run 13116 ms
+
+━━ tests/mounted-ui/tai-appearance-save.tsx ━━
+  PASS    tests/mounted-ui/tai-appearance-save.tsx · compile 378 ms · run 2078 ms
+
+━━ tests/mounted-ui/tai-companion.tsx ━━
+  PASS    tests/mounted-ui/tai-companion.tsx · compile 306 ms · run 7562 ms
+
+━━ tests/mounted-ui/tai-retrieval-approvals.tsx ━━
+  PASS    tests/mounted-ui/tai-retrieval-approvals.tsx · compile 73 ms · run 133 ms
+
+━━ tests/mounted-ui/tai-stabilization.tsx ━━
+  PASS    tests/mounted-ui/tai-stabilization.tsx · compile 150 ms · run 215 ms
+
+━━ tests/mounted-ui/tai-tuning-workspace.tsx ━━
+  PASS    tests/mounted-ui/tai-tuning-workspace.tsx · compile 308 ms · run 4843 ms
+
+Environment: nested Node ok · free disk 15278 MB · free memory 30372 MB
+
+EXECUTED 6 (PASS 5) · REUSED 0 · SKIPPED (not claimed) 0 · FAILED 1 · UNKNOWN 0 · NOT RUN 0 · wall 30 s
+
+Bench suites: FAILED tests/mounted-ui/app-root.tsx
+Report: /workspace/artifacts/LocAI-v6.8.5.1-owner-smoke-reissue/gate-4/preserved-mounted-ui/summary.json

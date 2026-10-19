@@ -1,0 +1,468 @@
+{
+  "browser": "154.0.8037.57",
+  "checks": [
+    {
+      "case": "composer geometry",
+      "width": 1440,
+      "text": "h",
+      "baseline": {
+        "composer": {
+          "x": 553,
+          "y": 717,
+          "width": 550,
+          "height": 108
+        },
+        "stage": {
+          "x": 536,
+          "y": 327.0625,
+          "width": 584,
+          "height": 355.9375
+        }
+      },
+      "current": {
+        "composer": {
+          "x": 553,
+          "y": 717,
+          "width": 550,
+          "height": 108
+        },
+        "stage": {
+          "x": 536,
+          "y": 327.0625,
+          "width": 584,
+          "height": 355.9375
+        }
+      }
+    },
+    {
+      "case": "composer geometry",
+      "width": 1440,
+      "text": "he",
+      "baseline": {
+        "composer": {
+          "x": 553,
+          "y": 717,
+          "width": 550,
+          "height": 108
+        },
+        "stage": {
+          "x": 536,
+          "y": 327.0625,
+          "width": 584,
+          "height": 355.9375
+        }
+      },
+      "current": {
+        "composer": {
+          "x": 553,
+          "y": 717,
+          "width": 550,
+          "height": 108
+        },
+        "stage": {
+          "x": 536,
+          "y": 327.0625,
+          "width": 584,
+          "height": 355.9375
+        }
+      }
+    },
+    {
+      "case": "composer geometry",
+      "width": 1440,
+      "text": "",
+      "baseline": {
+        "composer": {
+          "x": 553,
+          "y": 717,
+          "width": 550,
+          "height": 108
+        },
+        "stage": {
+          "x": 536,
+          "y": 327.0625,
+          "width": 584,
+          "height": 355.9375
+        }
+      },
+      "current": {
+        "composer": {
+          "x": 553,
+          "y": 717,
+          "width": 550,
+          "height": 108
+        },
+        "stage": {
+          "x": 536,
+          "y": 327.0625,
+          "width": 584,
+          "height": 355.9375
+        }
+      }
+    },
+    {
+      "case": "bounded multiline",
+      "width": 1440,
+      "bounds": {
+        "x": 553,
+        "y": 623,
+        "width": 550,
+        "height": 148
+      }
+    },
+    {
+      "case": "composer geometry",
+      "width": 1000,
+      "text": "h",
+      "baseline": {
+        "composer": {
+          "x": 295,
+          "y": 758.0625,
+          "width": 362,
+          "height": 140
+        },
+        "stage": {
+          "x": 282,
+          "y": 262.0625,
+          "width": 388,
+          "height": 464
+        }
+      },
+      "current": {
+        "composer": {
+          "x": 295,
+          "y": 758.0625,
+          "width": 362,
+          "height": 140
+        },
+        "stage": {
+          "x": 282,
+          "y": 262.0625,
+          "width": 388,
+          "height": 464
+        }
+      }
+    },
+    {
+      "case": "composer geometry",
+      "width": 1000,
+      "text": "he",
+      "baseline": {
+        "composer": {
+          "x": 295,
+          "y": 758.0625,
+          "width": 362,
+          "height": 140
+        },
+        "stage": {
+          "x": 282,
+          "y": 262.0625,
+          "width": 388,
+          "height": 464
+        }
+      },
+      "current": {
+        "composer": {
+          "x": 295,
+          "y": 758.0625,
+          "width": 362,
+          "height": 140
+        },
+        "stage": {
+          "x": 282,
+          "y": 262.0625,
+          "width": 388,
+          "height": 464
+        }
+      }
+    },
+    {
+      "case": "composer geometry",
+      "width": 1000,
+      "text": "",
+      "baseline": {
+        "composer": {
+          "x": 295,
+          "y": 758.0625,
+          "width": 362,
+          "height": 140
+        },
+        "stage": {
+          "x": 282,
+          "y": 262.0625,
+          "width": 388,
+          "height": 464
+        }
+      },
+      "current": {
+        "composer": {
+          "x": 295,
+          "y": 758.0625,
+          "width": 362,
+          "height": 140
+        },
+        "stage": {
+          "x": 282,
+          "y": 262.0625,
+          "width": 388,
+          "height": 464
+        }
+      }
+    },
+    {
+      "case": "bounded multiline",
+      "width": 1000,
+      "bounds": {
+        "x": 295,
+        "y": 764.0625,
+        "width": 362,
+        "height": 148
+      }
+    },
+    {
+      "case": "composer geometry",
+      "width": 760,
+      "text": "h",
+      "baseline": {
+        "composer": {
+          "x": 295,
+          "y": 773.390625,
+          "width": 152,
+          "height": 172
+        },
+        "stage": {
+          "x": 282,
+          "y": 350.390625,
+          "width": 148,
+          "height": 391
+        }
+      },
+      "current": {
+        "composer": {
+          "x": 295,
+          "y": 773.390625,
+          "width": 152,
+          "height": 172
+        },
+        "stage": {
+          "x": 282,
+          "y": 350.390625,
+          "width": 148,
+          "height": 391
+        }
+      }
+    },
+    {
+      "case": "composer geometry",
+      "width": 760,
+      "text": "he",
+      "baseline": {
+        "composer": {
+          "x": 295,
+          "y": 773.390625,
+          "width": 152,
+          "height": 172
+        },
+        "stage": {
+          "x": 282,
+          "y": 350.390625,
+          "width": 148,
+          "height": 391
+        }
+      },
+      "current": {
+        "composer": {
+          "x": 295,
+          "y": 773.390625,
+          "width": 152,
+          "height": 172
+        },
+        "stage": {
+          "x": 282,
+          "y": 350.390625,
+          "width": 148,
+          "height": 391
+        }
+      }
+    },
+    {
+      "case": "composer geometry",
+      "width": 760,
+      "text": "",
+      "baseline": {
+        "composer": {
+          "x": 295,
+          "y": 773.390625,
+          "width": 152,
+          "height": 172
+        },
+        "stage": {
+          "x": 282,
+          "y": 350.390625,
+          "width": 148,
+          "height": 391
+        }
+      },
+      "current": {
+        "composer": {
+          "x": 295,
+          "y": 773.390625,
+          "width": 152,
+          "height": 172
+        },
+        "stage": {
+          "x": 282,
+          "y": 350.390625,
+          "width": 148,
+          "height": 391
+        }
+      }
+    },
+    {
+      "case": "bounded multiline",
+      "width": 760,
+      "bounds": {
+        "x": 295,
+        "y": 791.390625,
+        "width": 152,
+        "height": 148
+      }
+    },
+    {
+      "case": "diagnostic widths",
+      "width": 1440,
+      "metrics": {
+        "client": 840,
+        "scroll": 840,
+        "cards": [
+          260.65625,
+          260.671875,
+          260.65625,
+          260.65625,
+          260.671875,
+          260.65625,
+          260.65625,
+          397,
+          397
+        ],
+        "reason": 806
+      }
+    },
+    {
+      "case": "diagnostic widths",
+      "width": 1000,
+      "metrics": {
+        "client": 388,
+        "scroll": 388,
+        "cards": [
+          354,
+          354,
+          354,
+          354,
+          354,
+          354,
+          354,
+          354,
+          354
+        ],
+        "reason": 354
+      }
+    },
+    {
+      "case": "inherited shell constraint",
+      "note": "At 760px both pinned global rails leave 148px for the workspace. Use the existing Unpin control for the narrow diagnostic inspection; no global shell redesign in this reissue."
+    },
+    {
+      "case": "diagnostic widths",
+      "width": 760,
+      "metrics": {
+        "client": 420,
+        "scroll": 420,
+        "cards": [
+          386,
+          386,
+          386,
+          386,
+          386,
+          386,
+          386,
+          386,
+          386
+        ],
+        "reason": 386
+      }
+    }
+  ],
+  "calls": [
+    {
+      "path": "/bench/runs",
+      "body": {}
+    },
+    {
+      "path": "/repo/status",
+      "body": {}
+    },
+    {
+      "path": "/bench/runs",
+      "body": {}
+    },
+    {
+      "path": "/repo/status",
+      "body": {}
+    },
+    {
+      "path": "/tai/speech/levels",
+      "body": {}
+    },
+    {
+      "path": "/tai/speech/tuning",
+      "body": {}
+    },
+    {
+      "path": "/tai/speech/retained-stats",
+      "body": {}
+    },
+    {
+      "path": "/tai/speech/levels",
+      "body": {}
+    },
+    {
+      "path": "/tai/speech/tuning",
+      "body": {}
+    },
+    {
+      "path": "/tai/speech/retained-stats",
+      "body": {}
+    },
+    {
+      "path": "/tai/telemetry/summary",
+      "body": {}
+    },
+    {
+      "path": "/tai/telemetry/decisions",
+      "body": {}
+    },
+    {
+      "path": "/tai/telemetry/rules",
+      "body": {}
+    },
+    {
+      "path": "/tai/telemetry/turns",
+      "body": {}
+    },
+    {
+      "path": "/tai/native/status",
+      "body": {}
+    },
+    {
+      "path": "/tai/native/receipts",
+      "body": {}
+    }
+  ],
+  "blocked": [
+    "https://fonts.googleapis.com/css2",
+    "https://grok.com/grok-app-builder/extensions.js"
+  ],
+  "errors": [],
+  "scope": "Isolated production UI with scripted diagnostics. No Mac performance or live-provider claims."
+}

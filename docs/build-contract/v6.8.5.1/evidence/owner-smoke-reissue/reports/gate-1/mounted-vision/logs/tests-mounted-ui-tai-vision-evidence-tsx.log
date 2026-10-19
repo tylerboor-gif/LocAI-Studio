@@ -1,0 +1,7 @@
+PASS v6851.c.event_horizon_vision_follows_the_real_lifecycle — production-behavior @ horizonBus VISION_PROFILES + horizonFrame aperture/scan uniforms; horizonShader u_aperture/u_scan inside the photon ring
+
+── stderr ──
+`NaN` is an invalid value for the `right` css style property.
+FAIL v6851.c.one_camera_look_inspected_confirmed_answered_and_graded — v6851.vision_evidence, v6851.owner_preview, v6851.vision_states: no capture without eligible Qwen session
+
+v6.8.5.1 Gate C — Vision Evidence and TAI vision states, mounted (scripted launcher; no camera, MLX or GPU claim): 1 production assertion failed.

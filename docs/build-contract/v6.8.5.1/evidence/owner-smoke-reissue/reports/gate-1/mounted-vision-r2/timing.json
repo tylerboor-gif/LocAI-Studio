@@ -1,0 +1,24 @@
+[
+ {
+  "suite": "mounted-ui",
+  "file": "tests/mounted-ui/tai-vision-evidence.tsx",
+  "kind": "mounted/tsx",
+  "status": "FAILED",
+  "exitCode": 1,
+  "signal": null,
+  "timedOut": false,
+  "compileMs": 367,
+  "runMs": 1450,
+  "totalMs": 1818,
+  "compileCache": "off",
+  "heapLimitMb": null,
+  "scope": "tree",
+  "inputs": 326,
+  "userCpuMs": 927,
+  "systemCpuMs": 64,
+  "maxRssKb": 125500,
+  "failureClass": "assertion",
+  "log": "/workspace/artifacts/LocAI-v6.8.5.1-owner-smoke-reissue/gate-1/mounted-vision-r2/logs/tests-mounted-ui-tai-vision-evidence-tsx.log",
+  "failureExcerpt": "FAIL v6851.c.one_camera_look_inspected_confirmed_answered_and_graded — v6851.vision_evidence, v6851.owner_preview, v6851.vision_states: The input did not match the regular expression /Run the vision readiness check first/. Input:\nv6.8.5.1 Gate C — Vision Evidence and TAI vision states, mounted (scripted launcher; no camera, MLX or GPU claim): 1 production assertion failed."
+ }
+]

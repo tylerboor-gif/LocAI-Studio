@@ -1,0 +1,12 @@
+
+══ suite mounted-ui — Mounted UI behavior (1 file) ══
+
+━━ tests/mounted-ui/tai-vision-evidence.tsx ━━
+  FAILED  tests/mounted-ui/tai-vision-evidence.tsx · compile 367 ms · run 1450 ms
+
+Environment: nested Node ok · free disk 15297 MB · free memory 31212 MB
+
+EXECUTED 1 (PASS 0) · REUSED 0 · SKIPPED (not claimed) 0 · FAILED 1 · UNKNOWN 0 · NOT RUN 0 · wall 2 s
+
+Bench suites: FAILED tests/mounted-ui/tai-vision-evidence.tsx
+Report: /workspace/artifacts/LocAI-v6.8.5.1-owner-smoke-reissue/gate-1/mounted-vision-r2/summary.json

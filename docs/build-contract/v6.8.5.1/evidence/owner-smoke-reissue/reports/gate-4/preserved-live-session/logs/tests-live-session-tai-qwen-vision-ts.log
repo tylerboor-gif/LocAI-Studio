@@ -1,0 +1,20 @@
+PASS v6851.b.worker_validates_one_bounded_image — production-behavior @ locai-qwen-worker.py validate_request/validate_image/decode_image/image_tokens/score_vision_probe (real Pillow decode)
+PASS v6851.b.no_capture_until_the_model_passed_its_vision_check — production-callsite+production-behavior @ look.ts captureLook → /tai/native/look → lookSink.ready() (Qwen service visionReady) before any consent use or capture
+PASS v6851.b.looks_need_their_own_per_use_grant — production-callsite+production-behavior @ consent.mjs camera-look/screen-look (purpose from grant) ← services.mjs /tai/native/look; generic invoke of imageSource.look refused
+PASS v6851.b.one_camera_still_reaches_the_slot_and_the_exact_preview — production-callsite+production-behavior @ look.ts captureLook → nativeLook → services.mjs look route → Senses twin imageSource.look → exchange file read+deleted → qwen.vision.holdImage (sha256) → preview of the same bytes
+PASS v6851.b.nothing_reaches_qwen_without_the_owners_confirmed_hash — production-behavior @ Qwen service confirmImage/takeImage: unconfirmed, mismatched, replaced and malformed references fail closed and discard the capture
+PASS v6851.b.the_reference_carries_the_pixels_once_and_text_is_unchanged — production-behavior @ Qwen service /tai/local/generate image.{ref,sha256} → takeImage (single use, confirmed) → worker validate/decode_image → runtime.generate(image=…) → imageDiscarded; text request identical
+PASS v6851.b.discard_and_stop_drop_the_capture — production-behavior @ Qwen service /tai/local/vision/discard and stop() → discardImage (bytes zeroed); later reference refused
+PASS v6851.b.a_failed_vision_check_refuses_every_look — production-behavior @ fixture runtime *novision* → worker /vision-check passed:false → service visionReady → look route 409 and worker refuses images itself
+PASS v6851.b.a_blank_capture_is_never_shown_to_the_model_and_captures_expire — production-behavior @ Senses twin --behave blank-look → look route (Senses started before the ledger decides) → slot → confirm → worker decode_image blank-image (422) before any inference; slot clock expiry
+PASS v6851.b.denied_permission_or_no_camera_captures_nothing — production-behavior @ Senses twin --behave screen-denied,no-camera → look route → 503 unavailable; the Qwen slot stays empty
+PASS v6851.b.responder_sends_the_reference_once_with_the_look_instruction — production-behavior @ qwenResponder.respond → takeLook → generate {image:{ref}} + lookInstruction; receipt.image scalars only; look phases captured→looking→answered
+PASS v6851.b.a_refused_look_is_said_truthfully_and_never_throws — production-behavior @ qwenResponder: generate 422 blank-image / 410 image-expired / 409 vision-not-ready → lookRefusalText (host sentence), receipt outcome, look phase refused
+PASS v6851.b.a_preview_that_does_not_match_fails_closed — production-behavior @ look.ts confirmLook: previewSha256(shown bytes) ≠ capture.sha256 → discard, no confirm call, nothing armed; a missing preview likewise
+PASS v6851.b.hybrid_sends_a_look_turn_to_qwen — production-behavior @ hybridBrain.respond: lookFor(text) → Qwen with a recorded reason; Apple brain never consulted for pixels
+PASS v6851.b.looks_are_offered_only_where_a_local_model_can_see — production-behavior @ look.ts LOOK_MODES / lookUnsupportedReason over host TRANSPORT_ORDER
+PASS v6851.r1.cancel_expire_replace_reject_late_callbacks — production-behavior @ look operation ownership, capture/confirmation expiry, progress/finish guards
+PASS v6851.r1.readiness_reuses_worker_evidence_and_revalidates_after_restart — production-behavior @ ensureVisionReady consults canonical current-worker status, deduplicates concurrent checks, fails closed
+PASS v6851.r1.cancelled_inference_cannot_publish_late_answer — production-behavior @ Qwen responder combines session and look cancellation; stale stream never reaches owner or new look
+
+v6.8.5.1 Gate B — one owner-approved image reaches local Qwen; text turns unchanged (fixture runtime; no Metal inference claim): all production assertions passed. $0 — no provider, no network.

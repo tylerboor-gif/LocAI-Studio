@@ -1,0 +1,683 @@
+{
+  "kind": "Focused engineering checks, NOT full qualification; latest result per selected file, original attempts preserved",
+  "uniqueFiles": 29,
+  "passed": 29,
+  "files": [
+    {
+      "file": "tests/bench-integrity/owner-plan-authority.ts",
+      "status": "PASS",
+      "exitCode": 0,
+      "report": "gate-4/authority-final/summary.json",
+      "startedAt": "2026-10-19T21:02:29.408Z",
+      "commit": "190418035cf6e7cb5d41daa7e583b2134007a405",
+      "dirty": true,
+      "log": "gate-4/authority-final/logs/tests-bench-integrity-owner-plan-authority-ts.log"
+    },
+    {
+      "file": "tests/bench-integrity/permanent-suites.ts",
+      "status": "PASS",
+      "exitCode": 0,
+      "report": "gate-4/integrity/summary.json",
+      "startedAt": "2026-10-19T21:01:59.210Z",
+      "commit": "190418035cf6e7cb5d41daa7e583b2134007a405",
+      "dirty": true,
+      "log": "gate-4/integrity/logs/tests-bench-integrity-permanent-suites-ts.log"
+    },
+    {
+      "file": "tests/bench-integrity/plan-intent.ts",
+      "status": "PASS",
+      "exitCode": 0,
+      "report": "gate-4/final-source/claims/summary.json",
+      "startedAt": "2026-10-19T21:07:57.383Z",
+      "commit": "d5bb8803d86953ac4b2d50d59f66793643d4e0a8",
+      "dirty": false,
+      "log": "gate-4/final-source/claims/logs/tests-bench-integrity-plan-intent-ts.log"
+    },
+    {
+      "file": "tests/bench-integrity/v6842-engineering-handoff.ts",
+      "status": "PASS",
+      "exitCode": 0,
+      "report": "gate-4/lineage-final/summary.json",
+      "startedAt": "2026-10-19T21:05:24.493Z",
+      "commit": "1d4c4fc34a32e7f3375829de50f79fda71e96a3b",
+      "dirty": true,
+      "log": "gate-4/lineage-final/logs/tests-bench-integrity-v6842-engineering-handoff-ts.log"
+    },
+    {
+      "file": "tests/live-session/tai-apple-brain.ts",
+      "status": "PASS",
+      "exitCode": 0,
+      "report": "gate-4/preserved-live-session/summary.json",
+      "startedAt": "2026-10-19T20:59:30.229Z",
+      "commit": "190418035cf6e7cb5d41daa7e583b2134007a405",
+      "dirty": true,
+      "log": "gate-4/preserved-live-session/logs/tests-live-session-tai-apple-brain-ts.log"
+    },
+    {
+      "file": "tests/live-session/tai-native-broker.ts",
+      "status": "PASS",
+      "exitCode": 0,
+      "report": "gate-4/preserved-live-session/summary.json",
+      "startedAt": "2026-10-19T20:59:30.229Z",
+      "commit": "190418035cf6e7cb5d41daa7e583b2134007a405",
+      "dirty": true,
+      "log": "gate-4/preserved-live-session/logs/tests-live-session-tai-native-broker-ts.log"
+    },
+    {
+      "file": "tests/live-session/tai-native-launcher.ts",
+      "status": "PASS",
+      "exitCode": 0,
+      "report": "gate-4/preserved-live-session/summary.json",
+      "startedAt": "2026-10-19T20:59:30.229Z",
+      "commit": "190418035cf6e7cb5d41daa7e583b2134007a405",
+      "dirty": true,
+      "log": "gate-4/preserved-live-session/logs/tests-live-session-tai-native-launcher-ts.log"
+    },
+    {
+      "file": "tests/live-session/tai-qwen-vision.ts",
+      "status": "PASS",
+      "exitCode": 0,
+      "report": "gate-4/preserved-live-session/summary.json",
+      "startedAt": "2026-10-19T20:59:30.229Z",
+      "commit": "190418035cf6e7cb5d41daa7e583b2134007a405",
+      "dirty": true,
+      "log": "gate-4/preserved-live-session/logs/tests-live-session-tai-qwen-vision-ts.log"
+    },
+    {
+      "file": "tests/live-session/tai-senses.ts",
+      "status": "PASS",
+      "exitCode": 0,
+      "report": "gate-4/preserved-live-session/summary.json",
+      "startedAt": "2026-10-19T20:59:30.229Z",
+      "commit": "190418035cf6e7cb5d41daa7e583b2134007a405",
+      "dirty": true,
+      "log": "gate-4/preserved-live-session/logs/tests-live-session-tai-senses-ts.log"
+    },
+    {
+      "file": "tests/live-session/tai-spotlight-conductor.ts",
+      "status": "PASS",
+      "exitCode": 0,
+      "report": "gate-4/preserved-live-session/summary.json",
+      "startedAt": "2026-10-19T20:59:30.229Z",
+      "commit": "190418035cf6e7cb5d41daa7e583b2134007a405",
+      "dirty": true,
+      "log": "gate-4/preserved-live-session/logs/tests-live-session-tai-spotlight-conductor-ts.log"
+    },
+    {
+      "file": "tests/live-session/v684-qwen-conversation.ts",
+      "status": "PASS",
+      "exitCode": 0,
+      "report": "gate-4/text-look-cancel-final/summary.json",
+      "startedAt": "2026-10-19T21:07:03.620Z",
+      "commit": "1d4c4fc34a32e7f3375829de50f79fda71e96a3b",
+      "dirty": true,
+      "log": "gate-4/text-look-cancel-final/logs/tests-live-session-v684-qwen-conversation-ts.log"
+    },
+    {
+      "file": "tests/mounted-ui/app-root.tsx",
+      "status": "PASS",
+      "exitCode": 0,
+      "report": "gate-4/release-notes-final/summary.json",
+      "startedAt": "2026-10-19T21:00:38.575Z",
+      "commit": "190418035cf6e7cb5d41daa7e583b2134007a405",
+      "dirty": true,
+      "log": "gate-4/release-notes-final/logs/tests-mounted-ui-app-root-tsx.log"
+    },
+    {
+      "file": "tests/mounted-ui/export-button-portal.tsx",
+      "status": "PASS",
+      "exitCode": 0,
+      "report": "gate-3/mounted-surfaces/summary.json",
+      "startedAt": "2026-10-19T20:51:51.120Z",
+      "commit": "44ba4f6005f7ea986e7f1069cde845a7bc30f95a",
+      "dirty": true,
+      "log": "gate-3/mounted-surfaces/logs/tests-mounted-ui-export-button-portal-tsx.log"
+    },
+    {
+      "file": "tests/mounted-ui/tai-appearance-save.tsx",
+      "status": "PASS",
+      "exitCode": 0,
+      "report": "gate-4/preserved-mounted-ui/summary.json",
+      "startedAt": "2026-10-19T20:59:43.327Z",
+      "commit": "190418035cf6e7cb5d41daa7e583b2134007a405",
+      "dirty": true,
+      "log": "gate-4/preserved-mounted-ui/logs/tests-mounted-ui-tai-appearance-save-tsx.log"
+    },
+    {
+      "file": "tests/mounted-ui/tai-companion.tsx",
+      "status": "PASS",
+      "exitCode": 0,
+      "report": "gate-4/frozen/mounted/summary.json",
+      "startedAt": "2026-10-19T21:04:25.990Z",
+      "commit": "1d4c4fc34a32e7f3375829de50f79fda71e96a3b",
+      "dirty": false,
+      "log": "gate-4/frozen/mounted/logs/tests-mounted-ui-tai-companion-tsx.log"
+    },
+    {
+      "file": "tests/mounted-ui/tai-composer.tsx",
+      "status": "PASS",
+      "exitCode": 0,
+      "report": "gate-4/vision-stop-composer/summary.json",
+      "startedAt": "2026-10-19T20:57:52.088Z",
+      "commit": "44ba4f6005f7ea986e7f1069cde845a7bc30f95a",
+      "dirty": true,
+      "log": "gate-4/vision-stop-composer/logs/tests-mounted-ui-tai-composer-tsx.log"
+    },
+    {
+      "file": "tests/mounted-ui/tai-rail-rehome.tsx",
+      "status": "PASS",
+      "exitCode": 0,
+      "report": "gate-3/mounted-surfaces/summary.json",
+      "startedAt": "2026-10-19T20:51:51.120Z",
+      "commit": "44ba4f6005f7ea986e7f1069cde845a7bc30f95a",
+      "dirty": true,
+      "log": "gate-3/mounted-surfaces/logs/tests-mounted-ui-tai-rail-rehome-tsx.log"
+    },
+    {
+      "file": "tests/mounted-ui/tai-retrieval-approvals.tsx",
+      "status": "PASS",
+      "exitCode": 0,
+      "report": "gate-4/preserved-mounted-ui/summary.json",
+      "startedAt": "2026-10-19T20:59:43.327Z",
+      "commit": "190418035cf6e7cb5d41daa7e583b2134007a405",
+      "dirty": true,
+      "log": "gate-4/preserved-mounted-ui/logs/tests-mounted-ui-tai-retrieval-approvals-tsx.log"
+    },
+    {
+      "file": "tests/mounted-ui/tai-stabilization.tsx",
+      "status": "PASS",
+      "exitCode": 0,
+      "report": "gate-4/preserved-mounted-ui/summary.json",
+      "startedAt": "2026-10-19T20:59:43.327Z",
+      "commit": "190418035cf6e7cb5d41daa7e583b2134007a405",
+      "dirty": true,
+      "log": "gate-4/preserved-mounted-ui/logs/tests-mounted-ui-tai-stabilization-tsx.log"
+    },
+    {
+      "file": "tests/mounted-ui/tai-tuning-workspace.tsx",
+      "status": "PASS",
+      "exitCode": 0,
+      "report": "gate-4/preserved-mounted-ui/summary.json",
+      "startedAt": "2026-10-19T20:59:43.327Z",
+      "commit": "190418035cf6e7cb5d41daa7e583b2134007a405",
+      "dirty": true,
+      "log": "gate-4/preserved-mounted-ui/logs/tests-mounted-ui-tai-tuning-workspace-tsx.log"
+    },
+    {
+      "file": "tests/mounted-ui/tai-vision-evidence.tsx",
+      "status": "PASS",
+      "exitCode": 0,
+      "report": "gate-4/frozen/mounted/summary.json",
+      "startedAt": "2026-10-19T21:04:25.990Z",
+      "commit": "1d4c4fc34a32e7f3375829de50f79fda71e96a3b",
+      "dirty": false,
+      "log": "gate-4/frozen/mounted/logs/tests-mounted-ui-tai-vision-evidence-tsx.log"
+    },
+    {
+      "file": "tests/mounted-ui/v684-r1-settings.tsx",
+      "status": "PASS",
+      "exitCode": 0,
+      "report": "gate-3/mounted-surfaces/summary.json",
+      "startedAt": "2026-10-19T20:51:51.120Z",
+      "commit": "44ba4f6005f7ea986e7f1069cde845a7bc30f95a",
+      "dirty": true,
+      "log": "gate-3/mounted-surfaces/logs/tests-mounted-ui-v684-r1-settings-tsx.log"
+    },
+    {
+      "file": "tests/mounted-ui/v684-tai-stage.tsx",
+      "status": "PASS",
+      "exitCode": 0,
+      "report": "gate-3/stage-export-r2/summary.json",
+      "startedAt": "2026-10-19T20:53:12.716Z",
+      "commit": "44ba4f6005f7ea986e7f1069cde845a7bc30f95a",
+      "dirty": true,
+      "log": "gate-3/stage-export-r2/logs/tests-mounted-ui-v684-tai-stage-tsx.log"
+    },
+    {
+      "file": "tests/provider-wire/canonical-cost-authority.ts",
+      "status": "PASS",
+      "exitCode": 0,
+      "report": "gate-4/preserved-provider-wire/summary.json",
+      "startedAt": "2026-10-19T21:00:39.872Z",
+      "commit": "190418035cf6e7cb5d41daa7e583b2134007a405",
+      "dirty": true,
+      "log": "gate-4/preserved-provider-wire/logs/tests-provider-wire-canonical-cost-authority-ts.log"
+    },
+    {
+      "file": "tests/provider-wire/roundtable-seat-receipts.ts",
+      "status": "PASS",
+      "exitCode": 0,
+      "report": "gate-4/preserved-provider-wire/summary.json",
+      "startedAt": "2026-10-19T21:00:39.872Z",
+      "commit": "190418035cf6e7cb5d41daa7e583b2134007a405",
+      "dirty": true,
+      "log": "gate-4/preserved-provider-wire/logs/tests-provider-wire-roundtable-seat-receipts-ts.log"
+    },
+    {
+      "file": "tests/provider-wire/roundtable-tool-call-isolation.ts",
+      "status": "PASS",
+      "exitCode": 0,
+      "report": "gate-4/preserved-provider-wire/summary.json",
+      "startedAt": "2026-10-19T21:00:39.872Z",
+      "commit": "190418035cf6e7cb5d41daa7e583b2134007a405",
+      "dirty": true,
+      "log": "gate-4/preserved-provider-wire/logs/tests-provider-wire-roundtable-tool-call-isolation-ts.log"
+    },
+    {
+      "file": "tests/storage-integrity/tai-appearance-store.ts",
+      "status": "PASS",
+      "exitCode": 0,
+      "report": "gate-4/preserved-storage-integrity/summary.json",
+      "startedAt": "2026-10-19T20:59:41.833Z",
+      "commit": "190418035cf6e7cb5d41daa7e583b2134007a405",
+      "dirty": true,
+      "log": "gate-4/preserved-storage-integrity/logs/tests-storage-integrity-tai-appearance-store-ts.log"
+    },
+    {
+      "file": "tests/storage-integrity/tai-session-evidence.ts",
+      "status": "PASS",
+      "exitCode": 0,
+      "report": "gate-4/preserved-storage-integrity/summary.json",
+      "startedAt": "2026-10-19T20:59:41.833Z",
+      "commit": "190418035cf6e7cb5d41daa7e583b2134007a405",
+      "dirty": true,
+      "log": "gate-4/preserved-storage-integrity/logs/tests-storage-integrity-tai-session-evidence-ts.log"
+    },
+    {
+      "file": "tests/storage-integrity/v684-tai-transcripts.ts",
+      "status": "PASS",
+      "exitCode": 0,
+      "report": "gate-4/preserved-storage-integrity/summary.json",
+      "startedAt": "2026-10-19T20:59:41.833Z",
+      "commit": "190418035cf6e7cb5d41daa7e583b2134007a405",
+      "dirty": true,
+      "log": "gate-4/preserved-storage-integrity/logs/tests-storage-integrity-v684-tai-transcripts-ts.log"
+    }
+  ],
+  "attempts": [
+    {
+      "report": "gate-1/qwen-vision/summary.json",
+      "startedAt": "2026-10-19T20:35:15.861Z",
+      "commit": "fa4c713296b41776590af3feb6bfb255c3cefd07",
+      "dirty": true,
+      "counts": {
+        "EXECUTED": 1,
+        "PASSED": 1,
+        "REUSED": 0,
+        "SKIPPED": 0,
+        "FAILED": 0,
+        "UNKNOWN": 0,
+        "NOT_RUN": 0,
+        "ANALYZED": 0
+      }
+    },
+    {
+      "report": "gate-1/lifecycle-voice/summary.json",
+      "startedAt": "2026-10-19T20:37:09.618Z",
+      "commit": "fa4c713296b41776590af3feb6bfb255c3cefd07",
+      "dirty": true,
+      "counts": {
+        "EXECUTED": 2,
+        "PASSED": 2,
+        "REUSED": 0,
+        "SKIPPED": 0,
+        "FAILED": 0,
+        "UNKNOWN": 0,
+        "NOT_RUN": 0,
+        "ANALYZED": 0
+      }
+    },
+    {
+      "report": "gate-1/mounted-vision/summary.json",
+      "startedAt": "2026-10-19T20:37:19.981Z",
+      "commit": "fa4c713296b41776590af3feb6bfb255c3cefd07",
+      "dirty": true,
+      "counts": {
+        "EXECUTED": 1,
+        "PASSED": 0,
+        "REUSED": 0,
+        "SKIPPED": 0,
+        "FAILED": 1,
+        "UNKNOWN": 0,
+        "NOT_RUN": 0,
+        "ANALYZED": 0
+      }
+    },
+    {
+      "report": "gate-1/mounted-vision-r2/summary.json",
+      "startedAt": "2026-10-19T20:38:07.322Z",
+      "commit": "fa4c713296b41776590af3feb6bfb255c3cefd07",
+      "dirty": true,
+      "counts": {
+        "EXECUTED": 1,
+        "PASSED": 0,
+        "REUSED": 0,
+        "SKIPPED": 0,
+        "FAILED": 1,
+        "UNKNOWN": 0,
+        "NOT_RUN": 0,
+        "ANALYZED": 0
+      }
+    },
+    {
+      "report": "gate-1/mounted-vision-r3/summary.json",
+      "startedAt": "2026-10-19T20:38:43.132Z",
+      "commit": "fa4c713296b41776590af3feb6bfb255c3cefd07",
+      "dirty": true,
+      "counts": {
+        "EXECUTED": 1,
+        "PASSED": 1,
+        "REUSED": 0,
+        "SKIPPED": 0,
+        "FAILED": 0,
+        "UNKNOWN": 0,
+        "NOT_RUN": 0,
+        "ANALYZED": 0
+      }
+    },
+    {
+      "report": "gate-2/mounted-vision/summary.json",
+      "startedAt": "2026-10-19T20:41:33.025Z",
+      "commit": "18eb54605b2a99d8630e76cad51718be21f291a7",
+      "dirty": true,
+      "counts": {
+        "EXECUTED": 1,
+        "PASSED": 0,
+        "REUSED": 0,
+        "SKIPPED": 0,
+        "FAILED": 1,
+        "UNKNOWN": 0,
+        "NOT_RUN": 0,
+        "ANALYZED": 0
+      }
+    },
+    {
+      "report": "gate-2/mounted-vision-r2/summary.json",
+      "startedAt": "2026-10-19T20:44:55.259Z",
+      "commit": "18eb54605b2a99d8630e76cad51718be21f291a7",
+      "dirty": true,
+      "counts": {
+        "EXECUTED": 1,
+        "PASSED": 1,
+        "REUSED": 0,
+        "SKIPPED": 0,
+        "FAILED": 0,
+        "UNKNOWN": 0,
+        "NOT_RUN": 0,
+        "ANALYZED": 0
+      }
+    },
+    {
+      "report": "gate-2/mounted-vision-final/summary.json",
+      "startedAt": "2026-10-19T20:48:07.462Z",
+      "commit": "18eb54605b2a99d8630e76cad51718be21f291a7",
+      "dirty": true,
+      "counts": {
+        "EXECUTED": 1,
+        "PASSED": 1,
+        "REUSED": 0,
+        "SKIPPED": 0,
+        "FAILED": 0,
+        "UNKNOWN": 0,
+        "NOT_RUN": 0,
+        "ANALYZED": 0
+      }
+    },
+    {
+      "report": "gate-3/mounted-surfaces/summary.json",
+      "startedAt": "2026-10-19T20:51:51.120Z",
+      "commit": "44ba4f6005f7ea986e7f1069cde845a7bc30f95a",
+      "dirty": true,
+      "counts": {
+        "EXECUTED": 5,
+        "PASSED": 4,
+        "REUSED": 0,
+        "SKIPPED": 0,
+        "FAILED": 1,
+        "UNKNOWN": 0,
+        "NOT_RUN": 0,
+        "ANALYZED": 0
+      }
+    },
+    {
+      "report": "gate-3/stage-export-r2/summary.json",
+      "startedAt": "2026-10-19T20:53:12.716Z",
+      "commit": "44ba4f6005f7ea986e7f1069cde845a7bc30f95a",
+      "dirty": true,
+      "counts": {
+        "EXECUTED": 1,
+        "PASSED": 1,
+        "REUSED": 0,
+        "SKIPPED": 0,
+        "FAILED": 0,
+        "UNKNOWN": 0,
+        "NOT_RUN": 0,
+        "ANALYZED": 0
+      }
+    },
+    {
+      "report": "gate-4/vision-stop-composer/summary.json",
+      "startedAt": "2026-10-19T20:57:52.088Z",
+      "commit": "44ba4f6005f7ea986e7f1069cde845a7bc30f95a",
+      "dirty": true,
+      "counts": {
+        "EXECUTED": 2,
+        "PASSED": 2,
+        "REUSED": 0,
+        "SKIPPED": 0,
+        "FAILED": 0,
+        "UNKNOWN": 0,
+        "NOT_RUN": 0,
+        "ANALYZED": 0
+      }
+    },
+    {
+      "report": "gate-4/preserved-live-session/summary.json",
+      "startedAt": "2026-10-19T20:59:30.229Z",
+      "commit": "190418035cf6e7cb5d41daa7e583b2134007a405",
+      "dirty": true,
+      "counts": {
+        "EXECUTED": 7,
+        "PASSED": 7,
+        "REUSED": 0,
+        "SKIPPED": 0,
+        "FAILED": 0,
+        "UNKNOWN": 0,
+        "NOT_RUN": 0,
+        "ANALYZED": 0
+      }
+    },
+    {
+      "report": "gate-4/preserved-storage-integrity/summary.json",
+      "startedAt": "2026-10-19T20:59:41.833Z",
+      "commit": "190418035cf6e7cb5d41daa7e583b2134007a405",
+      "dirty": true,
+      "counts": {
+        "EXECUTED": 3,
+        "PASSED": 3,
+        "REUSED": 0,
+        "SKIPPED": 0,
+        "FAILED": 0,
+        "UNKNOWN": 0,
+        "NOT_RUN": 0,
+        "ANALYZED": 0
+      }
+    },
+    {
+      "report": "gate-4/preserved-mounted-ui/summary.json",
+      "startedAt": "2026-10-19T20:59:43.327Z",
+      "commit": "190418035cf6e7cb5d41daa7e583b2134007a405",
+      "dirty": true,
+      "counts": {
+        "EXECUTED": 6,
+        "PASSED": 5,
+        "REUSED": 0,
+        "SKIPPED": 0,
+        "FAILED": 1,
+        "UNKNOWN": 0,
+        "NOT_RUN": 0,
+        "ANALYZED": 0
+      }
+    },
+    {
+      "report": "gate-4/release-notes-final/summary.json",
+      "startedAt": "2026-10-19T21:00:38.575Z",
+      "commit": "190418035cf6e7cb5d41daa7e583b2134007a405",
+      "dirty": true,
+      "counts": {
+        "EXECUTED": 1,
+        "PASSED": 1,
+        "REUSED": 0,
+        "SKIPPED": 0,
+        "FAILED": 0,
+        "UNKNOWN": 0,
+        "NOT_RUN": 0,
+        "ANALYZED": 0
+      }
+    },
+    {
+      "report": "gate-4/preserved-provider-wire/summary.json",
+      "startedAt": "2026-10-19T21:00:39.872Z",
+      "commit": "190418035cf6e7cb5d41daa7e583b2134007a405",
+      "dirty": true,
+      "counts": {
+        "EXECUTED": 3,
+        "PASSED": 3,
+        "REUSED": 0,
+        "SKIPPED": 0,
+        "FAILED": 0,
+        "UNKNOWN": 0,
+        "NOT_RUN": 0,
+        "ANALYZED": 0
+      }
+    },
+    {
+      "report": "gate-4/integrity/summary.json",
+      "startedAt": "2026-10-19T21:01:59.210Z",
+      "commit": "190418035cf6e7cb5d41daa7e583b2134007a405",
+      "dirty": true,
+      "counts": {
+        "EXECUTED": 3,
+        "PASSED": 2,
+        "REUSED": 0,
+        "SKIPPED": 0,
+        "FAILED": 1,
+        "UNKNOWN": 0,
+        "NOT_RUN": 0,
+        "ANALYZED": 0
+      }
+    },
+    {
+      "report": "gate-4/authority-final/summary.json",
+      "startedAt": "2026-10-19T21:02:29.408Z",
+      "commit": "190418035cf6e7cb5d41daa7e583b2134007a405",
+      "dirty": true,
+      "counts": {
+        "EXECUTED": 1,
+        "PASSED": 1,
+        "REUSED": 0,
+        "SKIPPED": 0,
+        "FAILED": 0,
+        "UNKNOWN": 0,
+        "NOT_RUN": 0,
+        "ANALYZED": 0
+      }
+    },
+    {
+      "report": "gate-4/frozen/mounted/summary.json",
+      "startedAt": "2026-10-19T21:04:25.990Z",
+      "commit": "1d4c4fc34a32e7f3375829de50f79fda71e96a3b",
+      "dirty": false,
+      "counts": {
+        "EXECUTED": 2,
+        "PASSED": 2,
+        "REUSED": 0,
+        "SKIPPED": 0,
+        "FAILED": 0,
+        "UNKNOWN": 0,
+        "NOT_RUN": 0,
+        "ANALYZED": 0
+      }
+    },
+    {
+      "report": "gate-4/frozen/authority/summary.json",
+      "startedAt": "2026-10-19T21:04:38.944Z",
+      "commit": "1d4c4fc34a32e7f3375829de50f79fda71e96a3b",
+      "dirty": false,
+      "counts": {
+        "EXECUTED": 1,
+        "PASSED": 0,
+        "REUSED": 0,
+        "SKIPPED": 0,
+        "FAILED": 1,
+        "UNKNOWN": 0,
+        "NOT_RUN": 0,
+        "ANALYZED": 0
+      }
+    },
+    {
+      "report": "gate-4/lineage-final/summary.json",
+      "startedAt": "2026-10-19T21:05:24.493Z",
+      "commit": "1d4c4fc34a32e7f3375829de50f79fda71e96a3b",
+      "dirty": true,
+      "counts": {
+        "EXECUTED": 1,
+        "PASSED": 1,
+        "REUSED": 0,
+        "SKIPPED": 0,
+        "FAILED": 0,
+        "UNKNOWN": 0,
+        "NOT_RUN": 0,
+        "ANALYZED": 0
+      }
+    },
+    {
+      "report": "gate-4/text-look-cancel/summary.json",
+      "startedAt": "2026-10-19T21:06:33.167Z",
+      "commit": "1d4c4fc34a32e7f3375829de50f79fda71e96a3b",
+      "dirty": true,
+      "counts": {
+        "EXECUTED": 1,
+        "PASSED": 0,
+        "REUSED": 0,
+        "SKIPPED": 0,
+        "FAILED": 1,
+        "UNKNOWN": 0,
+        "NOT_RUN": 0,
+        "ANALYZED": 0
+      }
+    },
+    {
+      "report": "gate-4/text-look-cancel-final/summary.json",
+      "startedAt": "2026-10-19T21:07:03.620Z",
+      "commit": "1d4c4fc34a32e7f3375829de50f79fda71e96a3b",
+      "dirty": true,
+      "counts": {
+        "EXECUTED": 1,
+        "PASSED": 1,
+        "REUSED": 0,
+        "SKIPPED": 0,
+        "FAILED": 0,
+        "UNKNOWN": 0,
+        "NOT_RUN": 0,
+        "ANALYZED": 0
+      }
+    },
+    {
+      "report": "gate-4/final-source/claims/summary.json",
+      "startedAt": "2026-10-19T21:07:57.383Z",
+      "commit": "d5bb8803d86953ac4b2d50d59f66793643d4e0a8",
+      "dirty": false,
+      "counts": {
+        "EXECUTED": 1,
+        "PASSED": 1,
+        "REUSED": 0,
+        "SKIPPED": 0,
+        "FAILED": 0,
+        "UNKNOWN": 0,
+        "NOT_RUN": 0,
+        "ANALYZED": 0
+      }
+    }
+  ]
+}

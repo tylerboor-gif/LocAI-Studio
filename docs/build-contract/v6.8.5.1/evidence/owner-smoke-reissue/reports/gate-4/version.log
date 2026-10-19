@@ -1,0 +1,5 @@
+
+> locai-studio@6.8.5.1 check:version
+> node scripts/check-version.mjs
+
+check-version: 6.8.5.1 ✓

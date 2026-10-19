@@ -1,0 +1,15 @@
+
+══ suite live-session — TAI live session / voice / local Governor (2 files) ══
+
+━━ tests/live-session/tai-qwen-vision.ts ━━
+  PASS    tests/live-session/tai-qwen-vision.ts · compile 180 ms · run 2060 ms
+
+━━ tests/live-session/v684-qwen-conversation.ts ━━
+  PASS    tests/live-session/v684-qwen-conversation.ts · compile 96 ms · run 2431 ms
+
+Environment: nested Node ok · free disk 15297 MB · free memory 30019 MB
+
+EXECUTED 2 (PASS 2) · REUSED 0 · SKIPPED (not claimed) 0 · FAILED 0 · UNKNOWN 0 · NOT RUN 0 · wall 5 s
+
+Bench suites: all 2 files in 1 suites passed.
+Report: /workspace/artifacts/LocAI-v6.8.5.1-owner-smoke-reissue/gate-1/lifecycle-voice/summary.json

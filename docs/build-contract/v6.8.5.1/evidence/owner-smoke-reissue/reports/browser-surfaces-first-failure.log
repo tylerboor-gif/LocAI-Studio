@@ -1,0 +1,8 @@
+file:///workspace/artifacts/LocAI-v6.8.5.1-owner-smoke-reissue/browser-surfaces.mjs:43
+   if(Math.abs(current.composer.height-baseline.composer.height)>1||Math.abs(current.stage.height-baseline.stage.height)>1)throw Error('single-character layout shifted '+JSON.stringify({width,text,baseline,current}));
+                                                                                                                                 ^
+
+Error: single-character layout shifted {"width":760,"text":"h","baseline":{"composer":{"x":295,"y":773.390625,"width":152,"height":207},"stage":{"x":282,"y":350.390625,"width":148,"height":391}},"current":{"composer":{"x":295,"y":773.390625,"width":152,"height":172},"stage":{"x":282,"y":350.390625,"width":148,"height":391}}}
+    at file:///workspace/artifacts/LocAI-v6.8.5.1-owner-smoke-reissue/browser-surfaces.mjs:43:130
+
+Node.js v24.19.0
