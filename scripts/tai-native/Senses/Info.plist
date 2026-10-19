@@ -17,6 +17,6 @@
   <key>NSDesktopFolderUsageDescription</key><string>TAI searches file names and details in Desktop folders you chose in LocAI. He reads a file's contents only if you allow that separately.</string>
   <key>NSDocumentsFolderUsageDescription</key><string>TAI searches file names and details in Documents folders you chose in LocAI. He reads a file's contents only if you allow that separately.</string>
   <key>NSDownloadsFolderUsageDescription</key><string>TAI searches file names and details in Downloads folders you chose in LocAI. He reads a file's contents only if you allow that separately.</string>
-  <key>NSCameraUsageDescription</key><string>Used only when you click Camera smoke in LocAI's Test Lab: one still is taken, read for text on this Mac and discarded. TAI cannot use the camera in this version.</string>
+  <key>NSCameraUsageDescription</key><string>Used only when you ask in LocAI's Test Lab: Camera smoke, or showing TAI one camera frame from Vision Evidence. One still is taken on this Mac, you see it before TAI does, and it is discarded after one answer. Never in the background.</string>
 </dict>
 </plist>

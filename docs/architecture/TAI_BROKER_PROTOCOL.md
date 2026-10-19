@@ -92,6 +92,12 @@ Browser `AbortSignal` → `fetch` closes the `/tai/native/invoke` request → la
 
 `GET /tai/native/status`, `POST /tai/native/build`, `POST /tai/native/ensure`, `GET /tai/native/capabilities[?ensure=1]`, `POST /tai/native/invoke` (NDJSON response: `stream`… then one `result` or `error`), `GET /tai/native/receipts`, `POST /tai/native/stop`, `POST /tai/native/smoke-restart`. All behind the launcher guard (loopback Host and Origin, `X-LocAI-Client: locai-app`). `services.mjs policy()` is the single gate for browser-originated calls; later milestones add the consent ledger and the camera policy there.
 
+**v6.8.5.1:** `POST /tai/native/look {source: camera|screen, deviceId?, target?, consentRef?}` is the only route that can take an image for TAI.
+- It starts LocAI Senses first, checks the per-use `camera-look` (purpose `owner-look`) or `screen-look` grant, and invokes `imageSource.look`.
+- It reads and deletes the exchange file, then hands the bytes to the Qwen service's single-use slot. It returns `{imageRef, sha256, preview, facts…, receipt}`.
+- The generic `/tai/native/invoke` refuses `imageSource.look`.
+- Adding the operation is not a breaking change (protocol stays `locai-broker/1`).
+
 The speech routes `/tai/speech/*` keep their v6.8.3 API. On the Mac they are served by LocAI Voice.app through this broker; `LOCAI_TAI_VOICE_PATH=legacy` in `.env` returns to the v6.8.3 spawned helper until Mac loop A passes.
 
 ## Versioning

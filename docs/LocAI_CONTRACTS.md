@@ -6,6 +6,25 @@ Remote-verified jobs cannot execute locally. Source egress is explicitly approve
 
 Local Self-Heal guard is unchanged and is not OS isolation; local unattended publishing remains denied. Mutex/quiet time is coordination only. Publisher spend metadata is not a billing ceiling: existing canonical economic authority/Unknown consent remains decisive. Financial/historical receipt authority, previous owner dispositions and all 17 blockers remain intact. Earlier contracts below are historical context.
 
+## v6.8.5.1 contracts (engineering candidate)
+
+- **Image exchange:**
+  - The worker accepts at most one image per request, as `{format: jpeg|png, data: base64, source: camera|screen, sha256}`, never a path or URL. It refuses images until the running model passes its vision readiness check.
+  - The page confirms the exact bytes it showed (`/tai/local/vision/confirm {ref, sha256}`), and generate sends only `{ref, sha256}`. A different, expired or unconfirmed image is refused, and the slot is discarded on stop, exit or mismatch.
+  - Receipts (`TaiImageReceipt`) hold scalars only. A screen receipt names only `window` or `display`.
+- **Consent:** per-use `camera-look` (purpose `owner-look`, taken from the grant) and `screen-look`. The generic native invoke cannot take a look. `TAI_CAMERA_USE` stays false.
+- **Spotlight route:** proposal → owner card (editable name; folders are not editable) → launcher ledger supplies the armed scopes → names and details only. No model-native tools are offered.
+- **Seat receipts:** a DeepSeek turn's receipt is the broker-settled receipt (one request) or `combineBillingReceipts` of them (several). It is never re-priced, and unknown usage stays unknown. Tool calls belong to the turn that received them.
+- **Session evidence `locai-tai-session-evidence/1`:** every section carries `{status, scope, note}`:
+  - status is OBSERVED, ATTRIBUTION UNKNOWN, NOT RUN, UNSUPPORTED, UNAVAILABLE or WITHHELD;
+  - launcher-wide counters are window-scoped (ATTRIBUTION UNKNOWN);
+  - rehearsal and typing-only sessions read nothing from the launcher;
+  - records without evidence load unchanged.
+- **Appearance `locai-tai-appearance/1`** (`.locai/tai/preferences/appearance.json`):
+  - It holds quality choice, volatility, Calm motion and horizon only. Writes are atomic, the previous save is kept, and `restore-previous` is reversible.
+  - Unknown or wrong-typed values are dropped and named on read, refused on save, and numbers are clamped to the companion's control ranges.
+  - Rendering Test Lab requests nothing: launch restore uses the browser's copy.
+
 ## v6.8.4 Gate A–B contracts
 
 Qwen conversation uses only the configured local Qwen3.5-4B four-bit directory and MLX-VLM 0.7.8 interpreter. No weight download, arbitrary file enumeration, shell/tool execution, provider credential or automatic cloud fallback. Loopback host/origin/client guards and per-spawn worker authentication remain required. Readiness is actual load plus a token self-check; fixture runtime/native audio cannot be reported as a real local session. Context is bounded to 16,384 prompt-plus-output tokens, concurrency to one request and generation to at most 768 tokens; omissions are explicit and the current turn/system authority is never silently sliced.

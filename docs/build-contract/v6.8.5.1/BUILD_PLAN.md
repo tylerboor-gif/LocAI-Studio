@@ -247,3 +247,21 @@ next release.
 
 BEGIN CHUNK 1 ONLY.
 ```
+
+---
+
+## Builder addendum — execution status (2026-10-19; the contract above is unchanged)
+
+Chunk 1 (Gates A–F) is complete as an engineering candidate on `claude/modest-heisenberg-7qgcqn` and stops at GATE F REVIEW HOLD. Chunk 2 was not started.
+
+- **Owner corrective directive and resume authorization:**
+  - Gate A delta: `GATE_A_DELTA.md`, decisions in §7.
+  - Gate B was approved with the Vision Evidence surface (not TaiImageDrop or Radial Send-To).
+  - Gate D was approved as D1 (Spotlight through `qwenConductor`; no model-native function calling).
+  - Dropped images are held by the owner and recorded as a recommendation only.
+  - #65 follows the attribution correction (window-scoped counters are ATTRIBUTION UNKNOWN).
+- **Gate SHAs:**
+  - A `e1d03c0` · delta `ebb8e78` · B `d8297d0` · C `bbab56d` · D `e54a9cf`.
+  - E: `f33f862`, `e625108`, `bd0a8ed`, `f87766b`, `9aaa8ac`.
+  - F: see `HANDOFF.md`.
+- **Not done, by contract:** merge into `main`, release, the 17-suite grid, paid provider calls, native/provider-live tests, v6.8.5.2.

@@ -48,9 +48,16 @@ This document **is** the product/architecture decision register and standing fut
 
 **For builders:** state the outcome, constraints and acceptance evidence first; document reasonable options. Prefer targeted tests and measured tradeoffs. If a literal build-plan step becomes technically counterproductive, explain and propose a specific replacement. Amend this single decision register and the existing issue with the **approved** exception. Avoid spawning a new plan/handoff file or another version just to reconcile prose.
 
-## 1. Short operational checkpoint — 2026-10-17 (dated, not perpetual)
+## 1. Short operational checkpoint — 2026-10-19 (dated, not perpetual)
 
 The following is a **snapshot**, not guaranteed live state. Verify GitHub branch SHAs and actual Mac version before planning implementation.
+
+- **Baseline:** `main` holds v6.8.5 at `0a557f3` (owner-reported qualified 291/291).
+- **v6.8.5.1 (TAI sees one owner-approved image, and product cleanup):** an engineering candidate on `claude/modest-heisenberg-7qgcqn` per `docs/build-contract/v6.8.5.1/BUILD_PLAN.md`.
+  - It stops at GATE F REVIEW HOLD for owner acceptance and separate qualification.
+  - The owner's decisions for it are in that folder's `GATE_A_DELTA.md` §7: Vision Evidence surface, D1 Spotlight route, dropped images held, #65 attribution. The camera direction changed (D24 below).
+
+### Earlier snapshot — 2026-10-17 (historical)
 
 - **Baseline:** `main` holds the v6.8.4.3 baseline the owner designated as qualified for v6.8.5 work, at `de3a459fedb370fd32a548bbc31a0e2fc594ea8b`, including the remote-verified Gate D lane (imported at `bd8cd93`). Its D5 live publisher run is **not authorized**; local-lane publishing stays denied.
 - **v6.8.5 (TAI native nervous system):** owner-authorized build per `docs/build-contract/v6.8.5/BUILD_PLAN.md`, builder Opus 5.5, on its own `claude/…` branch named in that branch's `RESUME.md`. ENGINEERING IN PROGRESS; owner Mac loops A/B/C and final acceptance, then separate qualification. Owner decisions for it are D14–D24 in §7.
@@ -170,7 +177,7 @@ TAI responds conversationally with traceable outcome and any uncertainty
 | **D21 · consent ladder** | The owner uses Chrome's "allow once" microphone posture; a macOS permission is not consent, LocAI's consent ledger is, and it is part of the trust ladder. | **DECIDED 2026-10-17.** |
 | **D22 · telemetry privacy** | Telemetry keeps full prompt and response text locally only, with export and clear controls. Raw ambient audio is never stored. | **DECIDED 2026-10-17.** v6.8.5 M4/M9. |
 | **D23 · selector** | Apple Intelligence standalone; Qwen + Apple Intelligence hybrid is the default local option; Qwen + Apple voice kept as the control. | **DECIDED 2026-10-17.** v6.8.5 M3. Refines D03: Apple's model is OS-managed, its cost is measured (benchmark suite 7). |
-| **D24 · camera** | Camera built behind a swappable image-source layer and smoke-testable by the owner, but not usable by TAI in v6.8.5. | **DECIDED 2026-10-17.** `taiCameraUse = false` in Swift and TypeScript. |
+| **D24 · camera** | Camera built behind a swappable image-source layer and smoke-testable by the owner, but not usable by TAI in v6.8.5. | **DECIDED 2026-10-17.** `taiCameraUse = false` in Swift and TypeScript. **AMENDED 2026-10-19 (v6.8.5.1 Gate B, owner-approved):** TAI may see one camera frame or window/display capture that the owner asked for, previewed and confirmed. It is SHA-256-bound, single use, discarded after one answer, and the receipt holds scalars only. TAI's own camera use stays off (`TAI_CAMERA_USE = false`). |
 | **D25 · one TAI, governed brains and senses** | **Revisable architecture direction:** TAI owns one conversation/persona/memory/evidence thread; AFM and Qwen are complementary, replaceable intelligence routes; LocAI Voice/Senses provide consented native observations. Qwen may interpret eligible Apple-produced facts and, once proved for the exact checkpoint/runtime, authorized image pixels; AFM only receives supported compatible evidence. Model-proposed tool operations do not grant themselves authority: the existing LocAI Governor/broker and deterministic consent, privacy, financial and execution gates remain in charge. No second TAI, shadow tool substrate, ambient surveillance or implicit cloud egress. | **OWNER-APPROVED DIRECTION 2026-10-19, NOT IMMUTABLE OR IMPLEMENTED.** Exact model/runtime and owner-Mac evidence required; [#59](https://github.com/tylerboor-gif/LocAI-Studio/issues/59), [#65](https://github.com/tylerboor-gif/LocAI-Studio/issues/65), [#58](https://github.com/tylerboor-gif/LocAI-Studio/issues/58). |
 
 ## 8. Next milestones — precedence only; details live in issues and plans

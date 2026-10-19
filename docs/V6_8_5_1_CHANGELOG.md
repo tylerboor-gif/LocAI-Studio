@@ -52,3 +52,23 @@ Version 6.8.5.1 continues from the v6.8.5 candidate (`0a557f3`) on `claude/modes
   - DeepSeek seats now carry the receipt the broker settled, aggregated across continuations without re-pricing.
   - Each turn holds its own tool calls, so a seat can no longer answer another seat's leftover call. That is one way to get "No tool call found for function call output with call_id …".
   - A tool continuation cut off at its output cap now reads as truncated.
+- **#65 Session evidence** (`bd0a8ed`): every retained TAI conversation carries what happened, inside the existing transcript record and its exports ("What happened / Diagnostics" in Markdown).
+  - The session's own lifecycle, turns, looks and turn-telemetry references are marked observed.
+  - LocAI Voice's launcher-wide counters and consent rows are marked window-scoped (ATTRIBUTION UNKNOWN) and never presented as the session's own history.
+  - Missing facts are said, never zero; audio and pixels are withheld.
+  - Older conversations still open and say evidence was not recorded.
+- **#54 / #60 The rail beside TAI** (`f87766b`):
+  - The rail keeps what you use while talking to him.
+  - The diagnostic panels moved to **TAI Tuning → Diagnostics**; Apple probe and benchmarks moved to **Decision Lab → Native capabilities**.
+  - The "Hey Ty" and "Always on" switches now show their track and On/Off.
+- **#57 Save appearance** (`9aaa8ac`):
+  - Save TAI's look beside the visual controls. It is kept in `.locai/tai/preferences/appearance.json` and comes back after a restart, mini and full.
+  - **TAI Tuning → Appearance** shows the save and can step back to the previous one.
+  - A failed save says so.
+
+## Gate F — closeout
+
+- Version 6.8.5.1 (package, lockfile, `APP_VERSION`); a 6.8.5.1 release manifest blocking on all 17 permanent suites.
+- LocAI Senses' camera permission text now tells the truth about owner-initiated looks.
+- Owner smoke guide, issue register, cross-model handoff and the project documents updated.
+- Stops at GATE F REVIEW HOLD for owner acceptance and independent qualification.

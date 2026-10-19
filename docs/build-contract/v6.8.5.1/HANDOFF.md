@@ -125,7 +125,7 @@ Contract: `BUILD_PLAN.md` (verbatim). Branch `claude/modest-heisenberg-7qgcqn`. 
 
 - **NEEDS OWNER-MAC EVIDENCE:** a real Spotlight search of the owner's folders from conversation.
 
-## Gate E — product cleanup (in progress)
+## Gate E — product cleanup
 
 ### #61 Conversation export — fixed (`f33f862`)
 
@@ -220,3 +220,49 @@ Contract: `BUILD_PLAN.md` (verbatim). Branch `claude/modest-heisenberg-7qgcqn`. 
   - `tests/mounted-ui/tai-appearance-save.tsx`: 2/2 PASS (save → restart → restored with no request; failed save; Tuning restore and step back).
 - **Regressions:** 19 companion, horizon, stage, Test Lab, launcher and handoff files PASS.
 - **NEEDS OWNER-MAC EVIDENCE:** the issue's acceptance steps 1–4 on the Mac, including a real LocAI restart and a later upgrade.
+
+## Gate F — closeout: version 6.8.5.1, documents, receipts (GATE F REVIEW HOLD)
+
+- **Version:** `package.json`, `package-lock.json` and `APP_VERSION` are 6.8.5.1 (`check-version` ✓).
+  - A 6.8.5.1 release manifest blocks on all 17 permanent suites and lists the 11 new regression files.
+  - The two bench handoff checks that pin the current version now say 6.8.5.1.
+- **Camera permission text corrected:** LocAI Senses' `NSCameraUsageDescription` still said "TAI cannot use the camera in this version". After the owner-approved Gate B it now says the camera is used only when the owner asks (smoke or Vision Evidence), the owner sees the still before TAI does, it is discarded after one answer, and never in the background. `tai-native-build-stall` asserts the new wording.
+  - Bundle versions stay `6.8.5` (Apple's three-integer format); the build report records LocAI 6.8.5.1.
+- **Documents:**
+  - `docs/V6_8_5_1_CHANGELOG.md`, `docs/V6_8_5_1_ISSUE_STATUS.md`, `docs/V6_8_5_1_OWNER_SMOKE.md` (plain-language Mac smoke).
+  - `CROSS_MODEL_HANDOFF.md` (implementation and qualification handoff).
+  - `BUILD_PLAN.md` builder addendum, `docs/LocAI_START_HERE.md`, BUILD_STATE/RESUME top sections, constitution §1 checkpoint and the D24 amendment.
+  - Architecture, contracts and codemap entries.
+- **Recommendation recorded, not built (owner hold):** "Ask TAI about this image" for dropped images (`GATE_A_DELTA.md` §7).
+
+### Capability matrix at the candidate
+
+| Capability | Built | Deterministic evidence | Owner Mac |
+| --- | --- | --- | --- |
+| Qwen sees one owner-approved camera frame | Yes | `tai-qwen-vision` 15/15, `tai-vision-evidence` 2/2 | NEEDS OWNER MAC |
+| Qwen sees one owner-approved window or display | Yes | same | NEEDS OWNER MAC |
+| Vision readiness check before any image | Yes | `tai-qwen-vision` | NEEDS OWNER MAC (real model) |
+| Event Horizon aperture and scan states | Yes | `tai-vision-evidence`; headless WebGL2 compile and render | NEEDS OWNER MAC (display) |
+| Spotlight from conversation (D1) | Yes | `tai-spotlight-conductor` 5/5, `tai-retrieval-approvals` 1/1 | NEEDS OWNER MAC |
+| Model-native tool calling | No (D1) | n/a | n/a |
+| Dropped-image questions | No (owner hold) | n/a | n/a |
+| Export menu downloads (#61) | Fixed | `export-button-portal` 3/3 | NEEDS OWNER MAC (Chrome) |
+| DeepSeek seat receipts (#62/#45) | Fixed | `roundtable-seat-receipts` 3/3 | provider-live NOT RUN |
+| Per-turn tool calls; truncation reported (#62) | Fixed (mechanisms) | `roundtable-tool-call-isolation` 3/3 | owner's sprint cause NOT CONFIRMED |
+| Session evidence in transcripts (#65) | Yes | `tai-session-evidence` 4/4 | NEEDS OWNER MAC (qualification session) |
+| Rail rehome, legible switches (#54/#60) | Yes | `tai-rail-rehome` 2/2 | NEEDS OWNER MAC (layout) |
+| Save appearance (#57) | Yes | `tai-appearance-store` 3/3, `tai-appearance-save` 2/2 | NEEDS OWNER MAC (restart and upgrade) |
+
+### Final focused receipts (on 6.8.5.1)
+
+| Check | Result |
+| --- | --- |
+| 11 new files | 43/43 proofs PASS, 11/11 files PASS |
+| Version and handoff checks: `check-version`, `v6842-engineering-handoff`, `v6842-r1-engineering-handoff`, `owner-plan-authority`, `plan-intent`, `permanent-suites` | PASS |
+| `tai-native-build-stall`, `tai-native-launcher` | PASS |
+| `bench-integrity` suite run on its own (one suite, not the grid) | 19/19 files PASS |
+| Typecheck · `npm run build` | exit 0 · exit 0 |
+| Whole-source lint | inherited FAIL; no new findings in the files this build touched |
+| 17-suite grid | NOT RUN (contract) |
+
+**STOP.** This is the frozen engineering candidate for owner acceptance and separate independent qualification. Not merged, not released, and v6.8.5.2 not started.

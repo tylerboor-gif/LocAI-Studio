@@ -96,7 +96,8 @@ await provesAsync({ claim: ['v685.native_build_signing'], id: 'v685.m1.bundle_id
   for (const xml of [voice, senses]) { assert.equal(val(xml, 'LSUIElement'), 'true'); assert.equal(val(xml, 'CFBundleShortVersionString'), '6.8.5'); }
   for (const key of ['NSMicrophoneUsageDescription', 'NSSpeechRecognitionUsageDescription']) assert.match(val(voice, key) ?? '', /TAI/);
   for (const key of ['NSCalendarsFullAccessUsageDescription', 'NSCalendarsWriteOnlyAccessUsageDescription', 'NSDesktopFolderUsageDescription', 'NSDocumentsFolderUsageDescription', 'NSDownloadsFolderUsageDescription', 'NSCameraUsageDescription']) assert.ok((val(senses, key) ?? '').length > 20, `${key} is written out`);
-  assert.match(val(senses, 'NSCameraUsageDescription') ?? '', /TAI cannot use the camera/);
+  // v6.8.5.1 Gate B (owner-approved): TAI may see one camera frame the owner chose and previewed; never in the background.
+  assert.match(val(senses, 'NSCameraUsageDescription') ?? '', /Used only when you ask/); assert.match(val(senses, 'NSCameraUsageDescription') ?? '', /you see it before TAI does/); assert.match(val(senses, 'NSCameraUsageDescription') ?? '', /Never in the background/);
   assert.equal(val(senses, 'NSMicrophoneUsageDescription'), null, 'Senses never asks for the microphone');
 });
 

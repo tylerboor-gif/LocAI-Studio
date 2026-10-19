@@ -6,6 +6,22 @@ Hub dispatch/checks: hub.ts → remoteCodeJob.ts → healClient.ts → githubCli
 
 GitHub Issues remains canonical ticket truth, with explicit local unsent drafts/orphans. TAI review/export and read-only Decision Lab interface/quality interpretation retain prior ownership. Qualification writers remain external; historical tree unchanged. Prior local publisher blocker and earlier gate receipts remain in GATE_D.md and the handoff.
 
+## v6.8.5.1 map (engineering candidate)
+
+- **Vision:**
+  - `scripts/locai-qwen-worker.py` (`validate_image`, `decode_image`, `vision_check`)
+  - `scripts/locai-qwen-service.mjs` (`holdImage`/`confirmImage`/`takeImage`)
+  - `scripts/tai-native/services.mjs` (`/tai/native/look`), `scripts/tai-native/consent.mjs` (`camera-look`, `screen-look`)
+  - `scripts/tai-native/Senses/ImageSources.swift` (`look`), `scripts/tai-native/fixture-senses.mjs` (`look` twin)
+  - `src/utils/tai/senses/look.ts`, `src/utils/tai/qwenResponder.ts` (image turn), `src/components/TaiVisionEvidence.tsx`, `src/components/tai/horizon/{horizonBus,horizonShader,horizonCanvas}.ts`
+- **Spotlight route:** `src/utils/tai/qwenConductor.ts`, `src/utils/tai/senses/spotlight.ts`, `src/components/TaiRetrievalApprovals.tsx`, `src/utils/tai/brains/hybridBrain.ts`.
+- **Export menu:** `src/components/ExportButton.tsx`, `src/utils/conversationExport.ts`.
+- **Seats:** `src/utils/senders.ts` (`deepSeekTurnReceipt`, turn-local `turnCalls`, continuation `onFinishReason`).
+- **Session evidence:** `src/utils/tai/sessionEvidence.ts`, `transcriptStore.ts` (`evidence`, `recorder.current`), `transcriptExport.ts`.
+- **Rail and Tuning:** `src/components/TaiNativeRail.tsx` (`TaiRailStatus`, `TaiNativeRail`, `LazyDetails`), `src/components/TaiTuningWorkspace.tsx` (areas), `src/components/TaiAlwaysOnPanel.tsx`, `src/pages/DecisionLab.tsx`.
+- **Appearance:** `scripts/tai-store/appearance.mjs`, `scripts/locai-tai-services.mjs` (`/tai/preferences/appearance`), `src/utils/tai/appearancePrefs.ts`, `src/components/TaiAppearancePanel.tsx`, `src/components/tai/TaiCompanion.tsx`.
+- **Tests:** the 11 files in the 6.8.5.1 release manifest (`src/utils/bench/suites.ts`).
+
 ## v6.8.4.1 scoped Hub composition
 
 `HubWorkspace.tsx` reuses its existing result-card actions for collapsed output and the selected viewer summary. `ArtifactViewer.tsx` exposes that summary slot, preserves detailed revision evidence and measures the existing job toolbar for artifact-local expanded placement. `HubWorkerInspector.tsx` uses incumbent `useEscape` / red `hub-inspector-close` styling with focus return. CSS stays in `62-v684-tai-context.css`; no global Hub viewport or execution authority change. Permanent interaction regression: `tests/mounted-ui/hub-artifact-presentation.tsx`.

@@ -1,6 +1,10 @@
-# Current: v6.8.5 TAI native nervous system — engineering in progress
+# Current: v6.8.5.1 — TAI sees one owner-approved image, and product cleanup — engineering candidate
 
-ENGINEERING CANDIDATE IN PROGRESS / OWNER ACCEPTANCE PENDING / NOT RELEASED. Read [the v6.8.5 build plan](build-contract/v6.8.5/BUILD_PLAN.md), [handoff](build-contract/v6.8.5/HANDOFF.md) and [changelog](V6_8_5_CHANGELOG.md). Everything below is historical.
+ENGINEERING CANDIDATE / GATE F REVIEW HOLD / OWNER ACCEPTANCE PENDING / INDEPENDENT QUALIFICATION NOT RUN / NOT RELEASED. Read the [v6.8.5.1 build plan](build-contract/v6.8.5.1/BUILD_PLAN.md), [handoff](build-contract/v6.8.5.1/HANDOFF.md), [cross-model handoff](build-contract/v6.8.5.1/CROSS_MODEL_HANDOFF.md), [changelog](V6_8_5_1_CHANGELOG.md), [issue status](V6_8_5_1_ISSUE_STATUS.md) and [owner smoke](V6_8_5_1_OWNER_SMOKE.md). Branch `claude/modest-heisenberg-7qgcqn`; `main` stays at v6.8.5 (`0a557f3`). Everything below is historical.
+
+# v6.8.5 TAI native nervous system (baseline for v6.8.5.1)
+
+The owner reported v6.8.5 qualified (291/291) at `0a557f3`. Read [the v6.8.5 build plan](build-contract/v6.8.5/BUILD_PLAN.md), [handoff](build-contract/v6.8.5/HANDOFF.md) and [changelog](V6_8_5_CHANGELOG.md).
 
 # Current v6.8.4.3 surgical qualification corrections
 

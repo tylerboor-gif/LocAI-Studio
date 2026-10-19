@@ -1,15 +1,18 @@
-# v6.8.5.1 ENGINEERING CANDIDATE IN PROGRESS — surface integrity, conversation evidence, native multimodal · NOT RELEASED
+# v6.8.5.1 ENGINEERING CANDIDATE — GATE F REVIEW HOLD · TAI sees one owner-approved image, and product cleanup · NOT RELEASED
 
-**Build branch:** `claude/modest-heisenberg-7qgcqn` (push only here) · **Baseline (`origin/main`):** `0a557f3108c9a535645a1ad70fd67cb7c952b0c9` (v6.8.5, owner-reported qualified 291/291; never pushed to, merged into or changed) · **D25 docs commit:** `328affe` (fast-forwarded). **Contract:** `docs/build-contract/v6.8.5.1/BUILD_PLAN.md`. **Record:** `docs/build-contract/v6.8.5.1/HANDOFF.md`.
+**Build branch:** `claude/modest-heisenberg-7qgcqn` (push only here) · **Baseline (`origin/main`):** `0a557f3108c9a535645a1ad70fd67cb7c952b0c9` (v6.8.5, owner-reported qualified 291/291; never pushed to, merged into or changed) · **D25 docs commit:** `328affe` (fast-forwarded). **Contract:** `docs/build-contract/v6.8.5.1/BUILD_PLAN.md`. **Record:** `docs/build-contract/v6.8.5.1/HANDOFF.md` · **Next model / qualifier:** `docs/build-contract/v6.8.5.1/CROSS_MODEL_HANDOFF.md` · **Owner smoke:** `docs/V6_8_5_1_OWNER_SMOKE.md`.
 
-Status: ENGINEERING CANDIDATE / OWNER ACCEPTANCE PENDING / INDEPENDENT QUALIFICATION NOT RUN / NOT RELEASED. Lineage: v6.8.4.3 → v6.8.5 (qualified baseline) → v6.8.5.1 candidate. Gates A–F in order, each a pushed checkpoint; the build stops at GATE F REVIEW HOLD for the owner. Commit and push at every gate. No full grid, merge, release, paid call or native/provider-live test without authorization.
+Status: ENGINEERING CANDIDATE / GATE F REVIEW HOLD / OWNER ACCEPTANCE PENDING / INDEPENDENT QUALIFICATION NOT RUN / NOT RELEASED. Version 6.8.5.1. Lineage: v6.8.4.3 → v6.8.5 (qualified baseline) → v6.8.5.1 candidate. No full grid, merge, release, paid call, native/provider-live test or v6.8.5.2 work was done; the three deferred v6.8.5 native checks stay tracked on GitHub, not passed.
 
-- Gate A (source and capability audit): `docs/build-contract/v6.8.5.1/GATE_A_AUDIT.md` (`e1d03c0`).
-- Gate B: work in progress, **paused** at `056091a` by the owner's corrective directive (focused file 10 of 11 PASS; one proof FAILS).
-- Gate A delta (existing-infrastructure reconciliation): `docs/build-contract/v6.8.5.1/GATE_A_DELTA.md`. **STOPPED for owner review**: three decisions in its §6 before any further production implementation.
+- Gate A — source and capability audit: `GATE_A_AUDIT.md` (`e1d03c0`). Delta audit and owner decisions: `GATE_A_DELTA.md` (`ebb8e78`, §7).
+- Gate B — one owner-approved image reaches local Qwen (exact preview, SHA-256 binding, single use): `d8297d0`.
+- Gate C — Vision Evidence and TAI's Event Horizon vision states (#59): `bbab56d`.
+- Gate D — Spotlight as an app-directed conversation route (D1; no model-native tools): `e54a9cf`.
+- Gate E — #61 export `f33f862` · #62/#45 seat receipts, per-turn tool calls `e625108` · #65 session evidence `bd0a8ed` · #54/#60 rail rehome `f87766b` · #57 Save appearance `9aaa8ac`.
+- Gate F — version 6.8.5.1, documents, focused receipts (11 new files, 43/43 proofs PASS; typecheck and build exit 0). **STOP for owner acceptance and independent qualification.**
+- Held by the owner, recorded only: "Ask TAI about this image" for dropped images.
 
 ---
-
 # v6.8.5 CANDIDATE / NOT RELEASED — voice closure + TAI Tuning MVP · STOP for the owner's voice closure check
 
 Branch `claude/gallant-volta-kh743c` on qualified v6.8.4.3 `main` (`de3a459fedb370fd32a548bbc31a0e2fc594ea8b`) plus inputs `4c5ed2c`. Version 6.8.5 candidate (unchanged). Record: `docs/build-contract/v6.8.5/HANDOFF.md`; next builder: `CROSS_MODEL_HANDOFF.md`.

@@ -1,5 +1,16 @@
 > **Architectural scope:** This file tracks **implemented code structure and owning seams**, not product-direction authority. The one maintained [LocAI / TAI Constitution and Owner Decision Register](architecture/LOCAI_PROJECT_STATE_AND_DIRECTION.md) records lasting owner decisions; [Issue #1](https://github.com/tylerboor-gif/LocAI-Studio/issues/1) and linked tickets track actionable work. Historical architecture paragraphs below are not the current release qualification.
 
+## v6.8.5.1 engineering candidate — owning seams added or changed
+
+- **One owner-approved image to local Qwen.** `scripts/tai-native/Senses/ImageSources.swift` (`look` op) captures into the launcher's 0700 exchange folder, and `scripts/tai-native/services.mjs` (`POST /tai/native/look`) reads and deletes it.
+  - `scripts/locai-qwen-service.mjs` holds it in a single-use, SHA-256-bound slot (`/tai/local/vision/confirm|discard`, `/tai/local/vision-check`). `scripts/locai-qwen-worker.py` validates, decodes once and passes `image=[PIL]` to the same resident model.
+  - Browser side: `src/utils/tai/senses/look.ts` (store and flow), `src/components/TaiVisionEvidence.tsx` (Test Lab fold), and TAI's aperture and scan states in `src/components/tai/horizon/*` (`taiScene.ts` untouched).
+- **Spotlight in conversation (D1):** a `qwenConductor` branch using `senses/spotlight.ts` `fileSearchRequest` and the existing approval card.
+- **Roundtable/Hub seats** (`src/utils/senders.ts`): DeepSeek turns return broker-settled receipts; tool calls are per turn; continuations report their stop reason.
+- **Session evidence:** `src/utils/tai/sessionEvidence.ts` adds an optional section to the existing transcript record (`transcriptStore.ts`, `transcriptExport.ts`).
+- **Rail and Tuning:** `TaiRailStatus` (rail) and `TaiNativeRail` (TAI Tuning → Diagnostics); `TaiTuningWorkspace` areas; Apple probe and benchmarks in Decision Lab → Native capabilities.
+- **Appearance:** `scripts/tai-store/appearance.mjs` (launcher file) and `src/utils/tai/appearancePrefs.ts` (client and browser copy). The schema lives in `horizonBus.ts` and the one look store in `TaiCompanion.tsx`.
+
 ## v6.8.4 Gate A–B implemented structure
 
 `createLocalServices` mounts one `createQwenService` inside the existing launcher. It reuses the loopback guard, bounded JSON and path resolver, chooses an OS port, authenticates with a per-spawn worker token and owns one locally loaded MLX-VLM process. `locai-qwen-worker.py` is text-only, offline, non-tool-executing and serialized; real tokenizer budgets and local telemetry precede further qualification. TAI's existing `TaiResponder` injection gains abort/current-session/stream callbacks. `appleSpeechAdapter` queues safe segments through the unchanged native helper and aggregates factual delivery. `sessionController` retains epoch/audio/stop authority, and the existing session reducer retains per-response model and generation receipts. No new renderer, autonomous agent or financial subsystem.
