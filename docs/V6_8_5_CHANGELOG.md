@@ -1,8 +1,8 @@
 # LocAI v6.8.5 changelog — TAI native nervous system
 
-Status: ENGINEERING CANDIDATE IN PROGRESS / OWNER ACCEPTANCE PENDING / INDEPENDENT QUALIFICATION NOT RUN / NOT RELEASED.
+Status: INDEPENDENTLY QUALIFIED DEVELOPMENT BASELINE / OWNER-ACCEPTED WITH DOCUMENTED MAC-NATIVE EXCEPTIONS / NOT AN OFFICIAL PACKAGED RELEASE.
 
-Version 6.8.5 is built on qualified v6.8.4.3 (`main` at `de3a459`). Entries are added per milestone; `docs/build-contract/v6.8.5/HANDOFF.md` holds the detail and test results.
+Version 6.8.5 source `0a557f3108c9a535645a1ad70fd67cb7c952b0c9` is the owner-authorized development baseline. It builds on qualified v6.8.4.3 (`de3a459`); `docs/build-contract/v6.8.5/HANDOFF.md` holds the detail and test results.
 
 ## M0 — Gate D and owner decisions
 
@@ -41,3 +41,16 @@ Version 6.8.5 is built on qualified v6.8.4.3 (`main` at `de3a459`). Entries are 
 - Every decision is recorded. When Apple-answered turns about an intent are re-asked, corrected or rated low too often, that intent moves to Qwen and the change is logged with its evidence. You can pin any intent.
 - Decision Lab gains a **Routing** view: rule changes, thresholds, pins, decision history and dry-run replay.
 - Acceptance panel: Mac loop B checks (Apple model, telemetry, benchmark baseline, natural barge-in). `npm run tai:native-check` reports Apple model readiness.
+
+## Completed native capabilities and voice closure (M6–M10)
+
+- LocAI Senses provides consent-bound camera smoke, screen/OCR, Spotlight and eligible calendar capabilities through the existing broker; tool approval and consent remain explicit. Native memory persists on this Mac and supports automatic recall through the existing retrieval conductor.
+- Ambient listening has an explicit Hey Ty opt-in, privacy-preserving rejection diagnostics and bounded consent. Always on/background presence is implemented under the existing host lifecycle. Neither capability's implementation alone establishes Mac-native acceptance.
+- The shared native turn engine handles reply-scoped barge-in, signal levels and noise-floor adaptation. TAI Tuning adds live voice calibration, Apply/Revert/Restore defaults and saved calibration at safe turn boundaries, without changing consent or financial authority.
+- M10 speed baselines completed; some warm-run measurements are unavailable. Natural barge-in works in all three local modes, with imperfect first-attempt reliability. Qwen memory recall was owner-observed, but the automated recall check did not complete.
+
+## Qualification and baseline disposition (owner-authorized)
+
+- Exact qualified source: `0a557f3108c9a535645a1ad70fd67cb7c952b0c9`. Independent uncached result: **291/291 executable tests PASS, 17/17 blocking suites**, zero failed/unknown/skipped/reused/unrun. Version, typecheck and build PASS. This is historical qualification of v6.8.5, not qualification of a later corrective source.
+- **OWNER-ACCEPTED DEFERRED VERIFICATION — NOT PASSED, NOT FAILED:** (1) full ambient music rejection, unaddressed speech, consent expiry/disarm and lifecycle (Hey Ty did elicit a spoken response); (2) Logic Pro coexistence on the studio setup; (3) Always on in actual background operation. Keep evidence requirements tracked in #1/#48 and relevant #18/#60; no Mac audio stability or absence-of-dropouts claim.
+- Prior BLOCKED environment reports and qualification receipts remain historical records, unchanged. No official release/tag or packaged desktop release is implied.

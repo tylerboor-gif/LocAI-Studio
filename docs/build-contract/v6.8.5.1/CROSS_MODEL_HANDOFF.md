@@ -1,6 +1,6 @@
 # LocAI v6.8.5.1 — cross-model implementation and qualification handoff
 
-Status: ENGINEERING CANDIDATE / GATE F REVIEW HOLD / OWNER ACCEPTANCE PENDING / INDEPENDENT QUALIFICATION NOT RUN / NOT RELEASED.
+Status: CORRECTIVE ENGINEERING CANDIDATE / OWNER-SMOKE HOLD / OWNER ACCEPTANCE PENDING / INDEPENDENT QUALIFICATION NOT RUN / NOT RELEASED.
 
 This is for the next builder or the independent qualifier: what exists, how to check it, and what is still unknown. The gate-by-gate record with results is `HANDOFF.md`, and the owner's plain-language checks are `docs/V6_8_5_1_OWNER_SMOKE.md`.
 
@@ -13,7 +13,7 @@ This is for the next builder or the independent qualifier: what exists, how to c
 | Gate record and focused receipts | `HANDOFF.md` |
 | Claims (17, all required) | `docs/build-contract/V6_8_5_1_QUALIFICATION_CLAIM_DELTA.md`, declared in `src/utils/bench/planIntent.ts` |
 | Release manifest (17 permanent suites block; 11 new regression files) | `src/utils/bench/suites.ts`, version `6.8.5.1` |
-| Branch · baseline | `claude/modest-heisenberg-7qgcqn` · `main` = `0a557f3` (v6.8.5), never changed |
+| Branch · baseline | `codex/v6.8.5.1-owner-smoke-reissue` (from exact Opus `5caa29f`) · `main` = `0a557f3` (v6.8.5), never changed |
 
 ## 2. Architecture in one page (decisions already taken)
 
@@ -24,7 +24,7 @@ This is for the next builder or the independent qualifier: what exists, how to c
   3. The page shows the exact bytes, and SHA-256 binds the confirmation to them.
   4. Generate sends `{ref, sha256}`; the worker gets bytes, validates them and decodes them once.
   - Receipts are scalars only. A text turn is byte-for-byte unchanged.
-- **Vision Evidence** is a Test Lab fold beside the conversation. It is not TaiImageDrop or Radial Send-To, and not over TAI's eye. TAI's aperture and scan states are drawn in the horizon shader; `taiScene.ts` is frozen and untouched.
+- **Vision Evidence / Look Results** opens the existing bounded HubSheet beside the conversation, with fixed confirmation/discard actions; opening it does not change stage geometry. Local Qwen voice requests enter that same workflow, and current-worker readiness runs automatically. Every operation has cancellation/expiry ownership, so stale callbacks cannot re-arm or publish. It is not TaiImageDrop or Radial Send-To, and not over TAI's eye. TAI's aperture and scan states are drawn in the horizon shader; `taiScene.ts` is frozen and untouched.
 - **Spotlight (D1)** is an app-directed `qwenConductor` route. The host notices, the existing approval card asks, and the launcher's consent ledger supplies the armed folders. There is no model-native function calling, and model output is never parsed as an instruction.
 - **Roundtable/Hub seats:**
   - DeepSeek turns hand back the broker-settled receipts.
@@ -40,7 +40,7 @@ This is for the next builder or the independent qualifier: what exists, how to c
 ## 3. How to verify the tree (cheap; green at this checkpoint)
 
 ```
-npm ci --ignore-scripts        # onnxruntime-node's install script needs network
+npm ci                        # normal install with native scripts and TLS verification; no skips
 node scripts/check-version.mjs # 6.8.5.1
 npm run typecheck
 npm run build
@@ -53,13 +53,13 @@ The 11 new files are listed in the 6.8.5.1 release manifest. `HANDOFF.md` lists 
 
 ## 4. Acceptance state (as recorded; never converted)
 
-- **Owner:** nothing accepted yet for v6.8.5.1. The smoke steps are in `docs/V6_8_5_1_OWNER_SMOKE.md`.
+- **Owner:** real Qwen readiness (~3.8GB observed peak), native camera still and exact preview PASS; Roundtable JSON download PASS. Webcam/screen grounded semantic answers and the corrective visuals/UI still require owner acceptance. The smoke steps are in `docs/V6_8_5_1_OWNER_SMOKE.md`.
 - **Independent qualification:** NOT RUN. The 17-suite grid was deliberately not run (contract).
 - **v6.8.5's three deferred native checks:** still tracked on GitHub, not declared passed.
 
 ## 5. Known unknowns and unfinished items
 
-1. **Real vision on the owner's Mac:** MLX image inference, latency and memory on the M2 Pro / 16 GB, answer quality, and the Swift compile on macOS 26.5.2. The fixture proves the plumbing, not the model.
+1. **Real vision on the owner's Mac:** readiness/camera/preview already passed. Grounded webcam and screen answers after explicit approval, semantic latency/memory, and the revised voice/visual workflow remain REQUIRED OWNER ACCEPTANCE. Fixtures do not establish these passes.
 2. **#62 causes:** the GPT call_id leak and the Qwen truncation were reproduced as mechanisms and fixed, but they are not confirmed as the owner's causes. That needs the sprint's JSON export.
    - **Behaviour change:** a seat truncated on a tool continuation now gets the existing single "continue" recovery. It is paid and admitted under the Dollar Ceiling.
 3. **#65 limits:**
@@ -83,4 +83,13 @@ The 11 new files are listed in the 6.8.5.1 release manifest. `HANDOFF.md` lists 
 
 - Run the 17-suite grid only when the owner separately authorizes it.
 - Treat the 11 new files and the regressions listed per gate in `HANDOFF.md` as the focused baseline.
-- A qualifier should also render the Vision Evidence fold, the TAI Tuning Diagnostics and Appearance areas, and the rail in a real browser at narrow and wide widths. Only the horizon shader was rendered headless in this build.
+- A qualifier should also inspect the bounded Vision Evidence sheet, the TAI Tuning Diagnostics and Appearance areas, and the rail in a real browser at narrow and wide widths. Only the horizon shader was rendered headless in this build.
+
+## Corrective reissue delivery / Luna boundary
+
+- Gates 0–3 are pushed: `fa4c713` (source), `18eb546` (voice/lifecycle), `44ba4f6` (inspection/sight), `1904180` (surfaces). Gate 4 freezes the completed notes, focused regressions and evidence; see HANDOFF and its checked-in corrective receipts for final source identity.
+- Read `OWNER_SMOKE_REISSUE.md` and the appended corrective HANDOFF sections. Original Opus receipts remain historical/source-specific; they do not qualify the corrective commit. No independent 17-suite grid was run by Cloud-Sol.
+- Browser evidence uses actual product React/CSS/WebGL in isolated Chromium with scripted launcher responses. No production browser data, physical camera, MLX/Metal, native audio or provider-live claim. At 760px both global rails leave 148px: use existing Unpin for readable Diagnostics. No global shell redesign is included.
+- Existing dependencies were retained and native ONNX loaded with no install skip. A fresh environment must complete normal native dependency installation; never cite browser/WASM results as native ONNX/MLX proof. No environment/network changes are included.
+- `LOCAI_DESIGN_SYSTEM.md` and `LOCAI_UI_UX_SKILL.md` were absent at the authorized candidate. Existing LocAI HubSheet/Overlay, CapabilitySwitch, export controls and tokens were followed. The attached HTML is design reference only, adapted to one still per approval.
+- Owner next: the short corrective smoke guide. Luna next only after owner acceptance and separate qualification authorization; independently check release-note parity before a separately authorized grid. Do not merge/tag/release from this handoff.

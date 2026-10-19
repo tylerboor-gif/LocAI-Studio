@@ -1,8 +1,12 @@
-# v6.8.5.1 owner-smoke corrective reissue — Gate 3
+# v6.8.5.1 owner-smoke corrective reissue — Gate 4 / GATE F REVIEW HOLD
 
-ENGINEERING IN PROGRESS / OWNER ACCEPTANCE PENDING / INDEPENDENT QUALIFICATION NOT RUN / NOT RELEASED.
+ENGINEERING CANDIDATE / OWNER ACCEPTANCE PENDING / INDEPENDENT QUALIFICATION NOT RUN / NOT RELEASED.
 
-Branch `codex/v6.8.5.1-owner-smoke-reissue`, exact starting candidate `5caa29fc275d885444852cf9421609e1de9ed1f8`; qualified baseline `0a557f3108c9a535645a1ad70fd67cb7c952b0c9` untouched. Environment/source verified; native ONNX loads. Gates 1–3 lifecycle/voice, bounded inspection, sight visuals and targeted surface corrections are implemented; continue Gate 4 regression/release-note closure from the owner authorization in `docs/build-contract/v6.8.5.1/OWNER_SMOKE_REISSUE.md`; gate receipts append to existing HANDOFF. No full grid by the implementation engineer. Preserve all historical evidence below.
+Branch `codex/v6.8.5.1-owner-smoke-reissue`, exact starting candidate `5caa29fc275d885444852cf9421609e1de9ed1f8`; qualified baseline/main `0a557f3108c9a535645a1ad70fd67cb7c952b0c9` untouched. Gates 0–3 pushed: `fa4c713`, `18eb546`, `44ba4f6`, `1904180`. Gate 4 completes narrowly focused regressions, accurate v6.8.5/6.8.5.1 in-app notes, source/evidence freeze and the owner/Luna handoff. See `docs/build-contract/v6.8.5.1/HANDOFF.md`, corrective evidence, and `docs/V6_8_5_1_OWNER_SMOKE.md`.
+
+Owner PASS retained: real local Qwen vision readiness (~3.8 GB observed peak), native camera still/exact preview, Roundtable JSON download. Required owner-Mac acceptance: approved webcam and screen → grounded spoken answers, corrected sight motion and UI. Deterministic/Chromium evidence is not Mac-native acceptance. Full 17-suite grid NOT RUN by Cloud-Sol. No financial authority/version/dependency changes, paid calls, main merge or tag. Stop for owner acceptance; Luna qualifies only with separate authorization.
+
+v6.8.5 baseline remains owner-accepted with documented deferred verification (NOT PASSED, NOT FAILED): full ambient lifecycle, Logic Pro coexistence, Always on. Qwen recall owner-observed/automated check incomplete; some M10 warm measurements absent; barge-in first-attempt reliability imperfect. Historical source and evidence below are preserved.
 
 ---
 

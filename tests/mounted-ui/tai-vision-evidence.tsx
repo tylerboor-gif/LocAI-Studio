@@ -27,6 +27,7 @@ const preview = `data:image/jpeg;base64,${jpeg.toString('base64')}`, sha256 = cr
 const identity = { id: 'mlx-community/Qwen3.5-4B-MLX-4bit', runtime: 'mlx-vlm', runtimeVersion: '0.7.8', contextTokens: 16384, fixture: false, configSha256: 'c'.repeat(64) };
 const calls: Array<{ path: string; method: string; body?: Record<string, any> }> = [];
 let qwenState = 'stopped', captures = 0, held: string | null = null;
+let delayedCapture: Promise<void> | null = null;
 const stages: string[] = [];
 horizon.publish({});   // the bus exists before Test Lab mounts
 const ndjson = (lines: object[]) => new Response(lines.map(l => JSON.stringify(l) + '\n').join(''), { status: 200, headers: { 'Content-Type': 'application/x-ndjson' } });
@@ -41,7 +42,8 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   if (path === '/tai/local/vision-check') return Response.json({ passed: true, cases: [{ id: 'shapes', answer: 'circle=red, square=blue', passed: true, ms: 900, imageTokens: 192 }, { id: 'blank-control', answer: 'No', passed: true, ms: 700, imageTokens: 192 }], mlxPeakMemoryGb: 3.9, fixture: false, at: Date.now(), ms: 1650 });
   if (path === '/tai/native/consent/grant') return Response.json({ ok: true, consentRef: `consent-${body.capability}-0001`, expiresAt: Date.now() + 120_000 });
   if (path === '/tai/native/invoke' && body.op === 'cameras') return ndjson([{ t: 'result', result: { cameras: [{ id: 'cam-1', label: 'Studio Display Camera', kind: 'external' }], permission: 'granted', taiCameraUse: false }, receipt: { callId: 'c1', module: 'imageSource', op: 'cameras', resultClass: 'ok', ms: 2 } }]);
-  if (path === '/tai/native/look') { captures++; held = `img-${String(captures).padStart(18, '0')}`; return Response.json({ imageRef: held, expiresAt: Date.now() + 120_000, sha256, preview, source: 'camera', width: 320, height: 240, bytes: jpeg.length, captureMs: 41, cameraStopped: true, meanLuminance: 120, luminanceSpread: 40, kept: false, fixture: false }); }
+  if (path === '/tai/native/invoke' && body.op === 'targets') return ndjson([{ t: 'result', result: { targets: [{ id: 'window-1', label: 'LocAI window', kind: 'window' }], permission: 'granted' }, receipt: { callId: 'screen-1', module: 'screen', op: 'targets', resultClass: 'ok', ms: 2 } }]);
+  if (path === '/tai/native/look') { if (delayedCapture) await delayedCapture; captures++; held = `img-${String(captures).padStart(18, '0')}`; return Response.json({ imageRef: held, expiresAt: Date.now() + 120_000, sha256, preview, source: 'camera', width: 320, height: 240, bytes: jpeg.length, captureMs: 41, cameraStopped: true, meanLuminance: 120, luminanceSpread: 40, kept: false, fixture: false }); }
   if (path === '/tai/local/vision/confirm') { assert.equal(body.imageRef, held); assert.equal(body.sha256, sha256, 'the page confirmed the hash of the frame it showed'); return Response.json({ ok: true, confirmed: true, expiresAt: Date.now() + 100_000 }); }
   if (path === '/tai/local/vision/discard') { const was = body.imageRef === held; held = null; return Response.json({ ok: true, discarded: was }); }
   if (path === '/tai/local/generate') {
@@ -145,6 +147,29 @@ await provesAsync({ claim: ['v6851.vision_evidence', 'v6851.owner_preview', 'v68
     await click(byText(fold, /Discard image/));
     assert.equal(fold.querySelector('[data-tai-vision-frame]'), null, 'the frame left the page');
     assert.equal(lookState().evidence, null);
+
+    // Stop owns selection and a pending capture, not just an already visible preview.
+    await click(byText(fold, /^Window \/ display$/));
+    await click(byText(fold, /Choose window or display/));
+    assert.match(fold.querySelector('select[aria-label="Window or display"]')?.textContent ?? '', /LocAI window/);
+    assert.equal(lookState().phase, 'selecting');
+    await click(document.querySelector('[data-tai-session="stop"]'));
+    assert.equal(lookState().source, null); assert.equal(horizon.state.visionKind, null, 'Stop releases an uncompleted screen selection');
+    await click(rail.querySelector('[data-tai-session="start"]')); await settle(120);
+    await click(byText(fold, /^Camera$/));
+    let releaseCapture!: () => void;
+    delayedCapture = new Promise<void>(resolve => { releaseCapture = resolve; });
+    const previousCaptureCalls = calls.filter(c => c.path === '/tai/native/look').length;
+    await click(byText(fold, /Take one camera still/));
+    await until(() => calls.filter(c => c.path === '/tai/native/look').length > previousCaptureCalls, 'native capture is pending');
+    assert.equal(lookState().phase, 'capturing');
+    await click(document.querySelector('[data-tai-session="stop"]'));
+    const stoppedOperation = lookState().operationId;
+    assert.equal(lookState().source, null); assert.equal(horizon.state.visionKind, null);
+    releaseCapture(); delayedCapture = null; await settle(120);
+    assert.equal(lookState().operationId, stoppedOperation); assert.equal(lookState().evidence, null, 'late native response after Stop cannot recreate the preview');
+    assert.equal(fold.querySelector('[data-tai-vision-frame]'), null);
+    await click(rail.querySelector('[data-tai-session="start"]')); await settle(120);
 
     // An unsent capture is discarded when the owner leaves Test Lab.
     await click(byText(fold, /Take one camera still/));

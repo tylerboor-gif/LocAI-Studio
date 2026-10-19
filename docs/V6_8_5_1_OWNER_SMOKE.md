@@ -1,36 +1,53 @@
-# LocAI v6.8.5.1 owner smoke — what to try on your Mac
+# LocAI v6.8.5.1 corrective owner smoke — your Mac
 
-Status: ENGINEERING CANDIDATE / OWNER ACCEPTANCE PENDING / NOT RELEASED. Branch `claude/modest-heisenberg-7qgcqn`. Nothing here spends money. Nothing here needs Chrome data cleared.
+Status: CORRECTIVE ENGINEERING CANDIDATE / OWNER ACCEPTANCE PENDING / INDEPENDENT QUALIFICATION NOT RUN / NOT RELEASED.
+Branch: `codex/v6.8.5.1-owner-smoke-reissue`. No paid call or Chrome/site-data clearing is needed.
 
-## Before you start
+Already passed on your Mac: real local Qwen vision readiness (~3.8 GB observed peak), native single-frame camera capture and exact preview; Roundtable JSON download. Preserve those passes. The first black camera frame was intentionally lens-covered. The remaining vision acceptance is the approved still reaching Qwen and producing a grounded answer through the normal voice conversation.
 
-1. Pull the branch and start LocAI the usual way.
-2. In Test Lab, open the TAI rail and build the native apps. LocAI Senses changed in this build (camera and screen looks), so it has to be rebuilt. Use "Build if changed" (now under TAI Tuning → Diagnostics → Native apps).
-3. Start the local Qwen model as usual. The vision tests use the same Qwen model, with no download and no new model.
+## Start this candidate
 
-## 1. Show TAI one image from the camera
+In your existing LocAI repository (save any unrelated local work before switching):
 
-1. Start a **Qwen + Apple Intelligence** (or Qwen) session.
-2. Open the **Vision Evidence · show TAI one image** fold beside TAI's conversation.
-3. Click **Run vision readiness check**. It runs a two-image check (no camera).
-4. Choose **Camera**, click **Choose camera**, type a question (for example "What is on my desk?") and click **Take one camera still**.
-   - You see the exact frame and its size. Nothing has gone to TAI yet.
-   - TAI's eye shows an aperture while the camera is capturing and holding.
-5. Click **Show TAI this image**. TAI answers about that frame, and the image is discarded after that one answer.
-6. Grade the answer **Yes** or **No**. That records the Vision loop check in Acceptance.
-7. **Please note:**
-   - Did the camera light come on only during the capture?
-   - Was the answer about what was really in front of the camera?
-   - How long did it take?
-   - Did the iris look right on your display?
+```bash
+git fetch origin
+git switch codex/v6.8.5.1-owner-smoke-reissue
+git pull --ff-only origin codex/v6.8.5.1-owner-smoke-reissue
+npm ci
+npm run dev
+```
 
-## 2. Show TAI one window or screen
+Use your normal local startup/environment if already configured. Do not skip native install scripts or clear application data. The version remains **6.8.5.1**. The existing launcher and model paths are retained; no new weights are needed.
 
-1. Same fold: choose **Screen**, click **Choose window or display**, then **Capture this window or display once**.
-2. Check the preview, then **Show TAI this image**.
-   - TAI's eye shows a frame and a scan line.
-3. **Please note:** the answer quality, the time taken, and whether the right window was captured.
-4. Try **Discard** once instead of showing it. TAI should get nothing.
+1. Test Lab → **TAI Tuning → Diagnostics → Native apps → Build if changed** if the native build is stale. Observe Building → Build finished, or the genuine failure/retry state; one click must not start repeated builds.
+2. Return to **TAI Companion**. Start **Qwen + Apple voice (control)** or **Qwen + Apple Intelligence** using the existing session controls. You do not need to switch to Qwen text or prime it there. The Look pane also offers an explicit Start local Qwen + Apple voice button when no eligible session is active; merely opening the pane does not start the mic.
+
+## 1. Spoken camera Look (required)
+
+1. During the voice conversation say **“TAI, what am I holding?”**
+2. **Vision Evidence / Look Results** should open, keeping the full-size Event Horizon in place. Choose Camera / your camera, then **Take one camera still**. Readiness is checked automatically and a valid current-worker check is reused.
+3. Inspect the exact still. Nothing reaches Qwen before **Show TAI this image**. The camera-access cue is for the one capture only; a held preview is not a live feed.
+4. Click **Show TAI this image**. The original question should receive a spoken, grounded answer in the same conversation. Compare the answer with the actual still; record uncertainty honestly. The pane retains the answer, model/runtime and scalar receipt for inspection/grading, without saving pixels.
+5. Note latency, peak memory, camera-light behavior, iris/focus/release appearance, and whether Show/Discard remain reachable in a smaller window. Grade Yes/No only from the real result.
+
+Optional: **Ask out loud after approval** holds the approved image for your next question, expiring after two minutes. Default approval submits the question already shown in the pane.
+
+## 2. Spoken screen Look and cancellation (required)
+
+1. Say **“TAI, look at this screen. What’s wrong?”** Choose **Window / display → Choose window or display**, select the intended target and capture once.
+2. Inspect the frame, then **Show TAI this image**. Confirm a grounded spoken answer, explicit source/model provenance, and screen examination motion only after approved pixels reach Qwen.
+3. Repeat a camera Look, Discard it, then immediately try again. Try camera → cancel → screen → cancel → camera. No two-minute wait or residual aperture/frame.
+4. Press **Stop session** during source selection or pending capture; no late preview/answer should appear. Close/Escape must cancel the current Look and return focus. Backend cancellation is requested; its completion is not falsely asserted.
+5. Inspect the pane with a large image/long answer: content scrolls inside, confirmation/discard stay reachable, TAI keeps its allocated stage. Check light/dark and system reduced motion, then mini/full transitions without restarting the session.
+
+## 3. Corrective surface checks (short)
+
+- Type **h**, **he**, clear, then a normal question: composer/stage must not jump. A long multiline draft can grow only to the bounded input height. Switch Companion ↔ Tuning and verify the draft remains; slash destinations still prepare unsent drafts.
+- Diagnostics → Intelligence / TAI activity / Native apps: readable labels, values and reasons, with real finished/failed build status. At very narrow widths unpin the existing global rail; both pinned rails at760px leave only148px for the workspace (an inherited shell limitation outside this reissue).
+- Current conversation, saved-row and transcript review: one **Export conversation** button, with Markdown/JSON inside its menu. Check session identity and existing diagnostics in both files. No replay or reconnect.
+- Release Notes: current **v6.8.5.1** describes this candidate and pending Mac acceptance; **v6.8.5** history describes its qualified baseline and the three deferred native checks. No release claim.
+
+## Preserved original capability checks (optional; do not repeat accepted work)
 
 ## 3. Find a file by asking
 
@@ -39,15 +56,17 @@ Status: ENGINEERING CANDIDATE / OWNER ACCEPTANCE PENDING / NOT RELEASED. Branch 
 3. Approve. TAI answers from names and details only; file contents are never read.
 4. Also try: decline the card, and ask with Spotlight off. TAI should say it searched nothing.
 
-## 4. Export a Roundtable transcript (#61)
+## 4. Preserved Roundtable PASS (#61)
 
-1. In a Roundtable session, click the small ⭳ icon and choose **JSON**, then **Markdown**.
+Roundtable JSON download already passed on the owner’s Mac. Do not start another paid session merely to repeat it. If inspecting an existing retained session, the same shared export menu remains available.
+
+1. Optional existing-transcript inspection: click ⭳ and choose Markdown.
 2. **Please note:**
    - Did a file arrive in Downloads each time?
    - Did "Download started: …" appear beside the icon?
 3. If you can, send the JSON of a multi-seat run that showed the GPT "call_id" error or the Qwen cut-off. It is the evidence needed to confirm or rule out the fixes in #62.
 
-## 5. TAI's rail and TAI Tuning (#54/#60)
+## 5. TAI’s rail and TAI Tuning (#54/#60/#68)
 
 1. Look at the rail beside TAI. It should hold the session controls, session usage, ambient listening, Always on, and a short "TAI native" line.
 2. The "Hey Ty" and "Always on" switches should clearly show **On** or **Off**.

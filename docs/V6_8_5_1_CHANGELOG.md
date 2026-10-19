@@ -2,7 +2,7 @@
 
 Status: ENGINEERING CANDIDATE / OWNER ACCEPTANCE PENDING / INDEPENDENT QUALIFICATION NOT RUN / NOT RELEASED.
 
-Version 6.8.5.1 continues from the v6.8.5 candidate (`0a557f3`) on `claude/modest-heisenberg-7qgcqn`. Scope is Chunk 1 (Gates A–F) of `docs/build-contract/v6.8.5.1/BUILD_PLAN.md`. Detail and test results for each gate are in `docs/build-contract/v6.8.5.1/HANDOFF.md`.
+Version 6.8.5.1 continues from qualified v6.8.5 (`0a557f3`). The corrective branch `codex/v6.8.5.1-owner-smoke-reissue` starts at exact Opus candidate `5caa29fc275d885444852cf9421609e1de9ed1f8`; Opus history is preserved. Scope is Chunk 1 (Gates A–F) of `docs/build-contract/v6.8.5.1/BUILD_PLAN.md`. Detail and test results for each gate are in `docs/build-contract/v6.8.5.1/HANDOFF.md`.
 
 ## Gate A — source and capability audit (`e1d03c0`), and the delta audit (`ebb8e78`)
 
@@ -26,7 +26,7 @@ Version 6.8.5.1 continues from the v6.8.5 candidate (`0a557f3`) on `claude/modes
 
 ## Gate C — the two owner vision tests (#59) (`bbab56d`)
 
-- **Vision Evidence** is a fold in Test Lab beside TAI's conversation: readiness, source, camera or window choice, question, exact frame, facts, Show/Discard, the answer and Yes/No grading into the acceptance record.
+- **Vision Evidence** was originally a fold in Test Lab beside TAI's conversation (replaced by the bounded inspection sheet in this corrective reissue): readiness, source, camera or window choice, question, exact frame, facts, Show/Discard, the answer and Yes/No grading into the acceptance record.
   - It is separate from the image drop and Radial Send-To, and is never placed over TAI's eye.
 - **TAI's Event Horizon vision states** follow the real lifecycle: requested → capturing → holding → examining → responding → done/failed.
   - Camera looks show a seven-blade aperture; screen looks show a frame and scan line.
@@ -72,3 +72,18 @@ Version 6.8.5.1 continues from the v6.8.5 candidate (`0a557f3`) on `claude/modes
 - LocAI Senses' camera permission text now tells the truth about owner-initiated looks.
 - Owner smoke guide, issue register, cross-model handoff and the project documents updated.
 - Stops at GATE F REVIEW HOLD for owner acceptance and independent qualification.
+
+## Owner-smoke corrective reissue (2026-10-19)
+
+- **Voice-first Look:** an ordinary supported Qwen/Apple voice request opens the existing one-still owner workflow. Current-worker readiness is checked/reused automatically, without switching to Qwen text or manually priming a model. After exact-preview SHA-256 approval, the original question goes through the same Qwen responder/controller and speech pipeline. Apple Intelligence receives no pixels. Opening the pane never opens a microphone.
+- **Owned lifecycle:** request identity, abort signals and expiry guards reject late capture, confirmation and inference callbacks; repeated confirmation cannot double-submit. Stop, mode change, navigation, close and Discard clear source/preview and release the visual. Every capture still gets fresh bounded consent. Backend cancellation is requested, not falsely claimed complete.
+- **Contained Vision Evidence / Look Results:** shared HubSheet/Overlay, fixed critical footer, independently scrolling large image/long-answer content, keyboard containment, Escape and focus return. TAI's allocated stage geometry is unchanged.
+- **Sight choreography:** existing horizon shader gains a seven-blade iris, barrel/focus detail and capture-confirmed lock; screen circle-to-frame progression, schematic regions and attention appear only during approved-pixel examination. One-shot camera cue ends after capture. Reduced motion and mini/full state consistency are preserved; no extra renderer/animation loop or continuous recording. `taiScene.ts` is untouched.
+- **#67 composer:** compact accessible help replaces the inserted status card; stable control slots and empty-placeholder sizing prevent ordinary typing from changing its structure. Multiline textarea remains bounded at 148px; drafts, dispatch, slash navigation and IME semantics remain existing authority.
+- **#68 Diagnostics:** scoped readable metric cards and full-width reasons; real 202→building→finished/failed observation with one build POST, terminal/unmount cleanup and honest retry. No permanent build polling.
+- **Conversation exports:** current, saved and reviewed TAI conversations share the existing Export conversation menu (Markdown/JSON) and existing download engine. Roundtable's owner-passed export path remains intact.
+- **Actual in-app notes:** `src/pages/Releases.tsx` now covers v6.8.5 completion/qualification with Mac-native deferments and v6.8.5.1 implemented versus pending acceptance. Markdown and in-app status agree.
+
+### Acceptance boundary
+
+Owner-confirmed: real local Qwen vision readiness (~3.8 GB observed peak), native camera one-shot, exact preview; #61 Roundtable JSON download. The initial black frame was an intentionally covered lens. Required owner-Mac acceptance remains: webcam and screen approved inference → grounded answer in the supported voice conversation; corrected motion, containment and UI review. Linux deterministic/Chromium fixtures prove plumbing and geometry only. Independent qualification of this corrective source is **NOT RUN**; no full grid, paid call, baseline merge or release tag.
