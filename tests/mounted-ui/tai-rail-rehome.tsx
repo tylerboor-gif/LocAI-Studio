@@ -1,0 +1,83 @@
+// v6.8.5.1 #54/#60 — the rail beside TAI keeps what is used while talking to him (session settings from the companion,
+// session usage, ambient listening with a legible "Hey Ty" switch, a short native status line). The engineering
+// diagnostics moved, unchanged, to TAI Tuning → Diagnostics; model judgement (Apple probe, benchmarks) to Decision Lab →
+// Native capabilities. Nothing reads until its fold is opened; the chosen Tuning area survives tab switches; one TAI.
+// Launcher answers are scripted; no microphone, WebGL pixels or Mac layout is claimed.
+import '../support/setup';
+import { strict as assert } from 'node:assert';
+import { readFileSync } from 'node:fs';
+import { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { TestLab } from '../../src/pages/TestLab';
+import { BannerSlot } from '../../src/components/TipsSlot';
+import { idbPutStrict } from '../../src/utils/idb';
+import { provesAsync, provesStatic, finishEvidenceSuite } from '../support/evidence';
+
+const calls: string[] = [];
+globalThis.fetch = (async (input: RequestInfo | URL) => {
+  const url = String(input); assert.ok(url.startsWith('/launcher/'), `no provider endpoint: ${url}`);
+  const path = url.replace(/^\/launcher/, '').split('?')[0]; calls.push(path);
+  if (path === '/tai/native/status') return Response.json({ mode: 'fixture', apps: { voice: { state: 'stopped', lastError: null }, senses: { state: 'stopped', lastError: null } } });
+  if (path === '/tai/speech/tuning') return Response.json({ path: 'broker', voiceRunning: false, parameters: [], defaults: {}, active: {}, activeHash: 'abcd1234', source: 'defaults' });
+  if (path === '/tai/speech/levels') return Response.json({ path: 'broker', voiceRunning: false, capturing: false });
+  if (path === '/tai/speech/retained-stats') return Response.json({ since: 1, voiceRunning: false, bargeIn: {}, ambient: {}, basis: 'counts' });
+  return Response.json({ state: 'stopped', configured: { pythonExists: true, modelExists: true } });
+}) as typeof fetch;
+const g = globalThis as { getComputedStyle?: (el: Element) => unknown };
+if (typeof g.getComputedStyle !== 'function') g.getComputedStyle = (el: Element) => ({ display: (el as HTMLElement).closest?.('[hidden]') ? 'none' : 'block', visibility: 'visible', getPropertyValue: () => '' });
+const settle = async (ms = 60) => { await act(async () => { await new Promise(r => setTimeout(r, ms)); }); };
+const click = async (el: Element | null | undefined) => { assert.ok(el, 'element to click'); await act(async () => { (el as HTMLElement).click(); }); await settle(); };
+const props = (el: Element) => (el as unknown as Record<string, { onChange?: (e: unknown) => void }>)[Object.keys(el).find(k => k.startsWith('__reactProps'))!];
+const toggle = async (el: Element, checked: boolean) => { await act(async () => props(el).onChange!({ target: { checked } })); await settle(); };
+const summaries = (el: Element) => [...el.querySelectorAll('summary')].map(s => s.textContent);
+const DIAGNOSTICS = ['Intelligence · last 50 turns', 'TAI activity', 'TAI memory', 'Native apps', 'Telemetry data', 'Speed pass · whole turns', 'Acceptance'];
+
+await provesAsync({ claim: ['v6851.rail_rehome'], id: 'v6851.e.rail_keeps_live_controls_diagnostics_in_tuning', evidence: ['production-mount'], sourceRef: 'TestLab usage-rail portal (TaiSessionUsage, TaiAlwaysOnPanel, TaiRailStatus) · TaiTuningWorkspace areas (Voice calibration | Diagnostics → TaiNativeRail)' }, async () => {
+  await idbPutStrict('test-lab:experiments:v1', JSON.stringify([{ id: 'tai-companion', status: 'experiment', note: '', updatedAt: 0 }]));
+  const host = document.createElement('div'), rail = document.createElement('div'), usage = document.createElement('div'); document.body.append(host, rail, usage);
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<><BannerSlot /><TestLab active settingsRailEl={rail} usageRailEl={usage} onNavigate={async () => { throw Error('No automatic navigation'); }} /></>)); await settle();
+    // The rail: live controls and a status line, no diagnostics stack.
+    assert.ok(rail.querySelector('[data-tai-contextual-settings]'), "TAI's session settings stay in the rail");
+    assert.ok(usage.querySelector('[data-tai-always-on]'), 'ambient listening and Always on stay beside TAI');
+    assert.ok(usage.querySelector('[data-tai-rail-status]'), 'a short native status line');
+    assert.equal(usage.querySelector('[data-tai-native-rail]'), null, 'the diagnostics stack left the rail');
+    for (const s of [...DIAGNOSTICS, 'Apple probe', 'Benchmarks']) assert.ok(!summaries(usage).includes(s), `${s} is not in the rail`);
+    assert.equal(calls.filter(c => /telemetry|receipts|perf|acceptance/.test(c)).length, 0, 'rendering reads no diagnostics');
+    // "Hey Ty": a visible track and an On/Off word, not prose with an invisible checkbox over it.
+    const heyTy = usage.querySelector('input[aria-label="Also wake on Hey Ty"]') as HTMLInputElement;
+    const label = heyTy.closest('label')!;
+    assert.ok(label.querySelector('.gp-switch-track'), 'the switch is drawn');
+    assert.equal(label.querySelector('[data-switch-state]')!.textContent, 'Off', 'never silently on');
+    await toggle(heyTy, true);
+    assert.equal(label.querySelector('[data-switch-state]')!.textContent, 'On');
+    assert.equal(label.getAttribute('data-switch-on'), 'true');
+    await toggle(heyTy, false);
+    // The status line opens TAI Tuning on Diagnostics: the same panels, unchanged.
+    await click(usage.querySelector('[data-open-diagnostics]'));
+    const tuning = host.querySelector('[data-tai-tuning]')!;
+    assert.equal(tuning.getAttribute('data-ttune-view'), 'diagnostics');
+    const diag = tuning.querySelector('[data-tai-native-rail]')!;
+    assert.ok(diag, 'diagnostics are in TAI Tuning');
+    assert.deepEqual(summaries(diag), ['Speed · main-thread stalls', ...DIAGNOSTICS]);
+    assert.ok(!summaries(diag).includes('Apple probe'), 'model judgement is in Decision Lab, not duplicated here');
+    // Areas: Voice calibration ↔ Diagnostics; the choice survives Companion ↔ Tuning.
+    await click(tuning.querySelector('button[data-ttune-area="voice"]'));
+    assert.equal(host.querySelector('[data-tai-tuning] [data-tai-native-rail]'), null, 'only the open area is mounted');
+    await click(host.querySelector('button[data-ttune-area="diagnostics"]'));
+    await click(host.querySelector('[data-tl-experiment="tai-companion"]'));
+    assert.equal(host.querySelector('[data-tai-tuning]'), null);
+    await click(host.querySelector('[data-tl-experiment="tai-tuning"]'));
+    assert.equal(host.querySelector('[data-tai-tuning]')!.getAttribute('data-ttune-view'), 'diagnostics', 'the area is remembered');
+    assert.ok(rail.querySelector('[data-tai-contextual-settings]'), 'and the rail still holds the session settings');
+  } finally { await act(async () => root.unmount()); host.remove(); rail.remove(); usage.remove(); }
+});
+
+provesStatic({ claim: ['v6851.rail_rehome'], id: 'v6851.e.model_judgement_lives_in_decision_lab', sourceRef: 'src/pages/DecisionLab.tsx (Native capabilities view) · src/components/TaiNativeRail.tsx' }, () => {
+  const lab = readFileSync('src/pages/DecisionLab.tsx', 'utf8'), rail = readFileSync('src/components/TaiNativeRail.tsx', 'utf8');
+  assert.match(lab, /mode === "Native capabilities" && <><NativeCapabilitiesLab \/>[\s\S]{0,400}data-dl-apple-bench[\s\S]{0,300}<LazyDetails summary="Apple probe"><AppleProbePanel \/><\/LazyDetails>\s*<LazyDetails summary="Benchmarks"><BenchmarksPanel \/><\/LazyDetails>/);
+  assert.doesNotMatch(rail, /AppleProbePanel|BenchmarksPanel/, 'one home, not two');
+});
+
+finishEvidenceSuite('v6.8.5.1 #54/#60 — rail keeps live controls; diagnostics in TAI Tuning; model judgement in Decision Lab (mounted; no Mac layout claimed)');

@@ -45,6 +45,8 @@ import { ollamaTextReadiness } from "../utils/ollama";
 import { decisionsRates } from "../utils/governor/luna";
 import { RoutingLab } from "../components/RoutingLab";
 import { NativeCapabilitiesLab } from "../components/NativeCapabilitiesLab";
+import { AppleProbePanel, BenchmarksPanel } from "../components/TaiBenchPanels";
+import { LazyDetails } from "../components/TaiNativeRail";
 import { APPLE } from "../utils/governor/protocol";
 import { currentAppleBuild } from "../utils/tai/appleBuild";
 const MODES = [
@@ -745,7 +747,12 @@ export function DecisionLab({
             </section>
           )}
           {mode === "Routing" && <RoutingLab />}
-          {mode === "Native capabilities" && <NativeCapabilitiesLab />}
+          {mode === "Native capabilities" && <><NativeCapabilitiesLab />
+            {/* v6.8.5.1 #54 — model judgement moved here from Test Lab's rail: same panels, opened on demand. */}
+            <section className="dl-surface tn-rail" data-dl-apple-bench aria-label="Apple probe and benchmarks"><div className="dl-section-heading"><h2>Apple probe and benchmarks</h2></div>
+              <LazyDetails summary="Apple probe"><AppleProbePanel /></LazyDetails>
+              <LazyDetails summary="Benchmarks"><BenchmarksPanel /></LazyDetails>
+            </section></>}
           {mode === "Results" && <section className="dl-surface"><div className="dl-section-heading"><h2>Audition results</h2>{current && <Download run={current}/>}</div>{current ? <><p>{current.candidate.label} · adapter v{current.candidate.adapterVersion} · protocol v{current.protocolVersion} · {current.status}</p>{current.status === "running" && !busy && <p>Unfinished saved audition. Reload never dispatches remaining cases; create a new preview.</p>}<AuditionFairness run={current} evaluations={lab.evaluations}/>{current.results.map((result,index)=><ResultCase key={result.snapshot.id} run={current} result={result} index={index} evaluations={lab.evaluations} onError={setError}/>)}</> : <p>No auditions yet. Preview evidence from Cases to begin.</p>}</section>}
           {mode === "Compare" && <><PairedComparison runs={lab.runs} evaluations={lab.evaluations} localCandidate={QWEN}/><PairedComparison runs={lab.runs} evaluations={lab.evaluations}/></>}
           {mode === "Evaluations" && <EvaluationDashboard runs={lab.runs} evaluations={lab.evaluations} cases={allCases}/>}

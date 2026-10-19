@@ -51,6 +51,9 @@ claims:
   - id: v6851.session_evidence
     required: true
     evidence: [production-behavior]
+  - id: v6851.rail_rehome
+    required: true
+    evidence: [production-mount]
 ```
 
 **Gate B (one owner-approved image reaches local Qwen).** Evidence: `tests/live-session/tai-qwen-vision.ts`.
@@ -100,7 +103,7 @@ Owner-Mac only: the two real vision tests (camera "what am I holding?", screen "
 - memory recall is automatic;
 - the calendar is read by the hybrid when armed.
 
-**Gate E (product cleanup).** Evidence: `tests/mounted-ui/export-button-portal.tsx`, `tests/provider-wire/roundtable-seat-receipts.ts`, `tests/provider-wire/roundtable-tool-call-isolation.ts`, `tests/storage-integrity/tai-session-evidence.ts`.
+**Gate E (product cleanup).** Evidence: `tests/mounted-ui/export-button-portal.tsx`, `tests/provider-wire/roundtable-seat-receipts.ts`, `tests/provider-wire/roundtable-tool-call-isolation.ts`, `tests/storage-integrity/tai-session-evidence.ts`, `tests/mounted-ui/tai-rail-rehome.tsx`.
 
 - `v6851.export_menu` (#61): the shared export menu stays portaled to `document.body`, and its outside-press check now includes the menu.
   - Pressing a menu item (mousedown, then click) produces exactly one file and then closes the menu. Before the fix, mousedown unmounted the item first and no file was produced.
@@ -129,3 +132,9 @@ Owner-Mac only: the two real vision tests (camera "what am I holding?", screen "
   - Rehearsal and typing-only sessions make no launcher reads.
   - Records retained before v6.8.5.1 load unchanged, and their exports say evidence was not recorded.
   - Not established: a live voice session on the owner's Mac (the issue's qualification script). Launcher reads are injected in the test.
+- `v6851.rail_rehome` (#54/#60): the rail beside TAI keeps what is used while talking to him. TAI Companion's session settings (transport, prompts, behaviour, Start/Stop) are unchanged, and the usage rail keeps session usage, ambient listening and Always on, plus a short native status line (stall badge, Apple activity, links).
+  - The diagnostics stack moved unchanged into a real **Diagnostics** area of the existing TAI Tuning workspace: stalls, intelligence, activity, memory, native apps, telemetry data, speed pass and acceptance. Acceptance results already survive navigation (Gate C).
+  - Apple probe and benchmarks (model judgement) moved to Decision Lab → Native capabilities. They have one home, not two.
+  - Only the open Tuning area is mounted, and folds read only when opened. The chosen area survives Companion ↔ Tuning switching.
+  - The "Hey Ty" and "Always on" switches now draw their track and show an On/Off word. Before, the checkbox was invisible over the label text.
+  - Not established: the owner's Mac layout in light/dark, pinned/unpinned and narrow/wide.

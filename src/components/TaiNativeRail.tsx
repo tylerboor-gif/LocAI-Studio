@@ -7,7 +7,6 @@ import { getAppleActivity, subscribeAppleActivity } from '../utils/tai/telemetry
 import { TaiActivityPanel } from './TaiActivityPanel';
 import { TaiMemoryPanel } from './TaiMemoryPanel';
 import { TaiPerfPanel } from './TaiPerfPanel';
-import { AppleProbePanel, BenchmarksPanel } from './TaiBenchPanels';
 import { telemetrySummary, downloadTelemetryExport, clearTelemetry, telemetryRetention, setTelemetryRetention, type IntelligenceSummary } from '../utils/tai/telemetry/client';
 import { acceptanceFileName, applyOwnerAnswer, buildAcceptanceReport, checksForLoop, runCheck, type MacLoop } from '../utils/tai/acceptance';
 import { acceptanceSnapshot, setAcceptanceLoop, setAcceptanceRecord, subscribeAcceptance, updateAcceptanceRecord } from '../utils/tai/acceptanceStore';
@@ -205,28 +204,44 @@ export function TelemetryDataPanel() {
 }
 
 /** Mounts its content only once opened, so rendering Test Lab contacts nothing. */
-function LazyDetails({ summary, children }: { summary: string; children: React.ReactNode }) {
+export function LazyDetails({ summary, children }: { summary: string; children: React.ReactNode }) {
   const [opened, setOpened] = useState(false);
   return <details onToggle={e => { if ((e.currentTarget as HTMLDetailsElement).open) setOpened(true); }}><summary>{summary}</summary>{opened && children}</details>;
 }
 
-/** The rail section mounted in Test Lab. Starts the stall monitor while Test Lab is open. */
+/** v6.8.5.1 #54/#60 — what stays in Test Lab's rail beside TAI: the live indicators only. The diagnostics stack below
+ *  moved to TAI Tuning → Diagnostics, and model judgement (Apple probe, benchmarks) to Decision Lab → Native
+ *  capabilities. Starts the stall monitor while Test Lab is open, as the rail always did. */
+export function TaiRailStatus({ onOpenDiagnostics }: { onOpenDiagnostics?: () => void }) {
+  useEffect(() => { startStallMonitor(); }, []);
+  return (
+    <section className="tn-rail tn-rail-status" data-tai-rail-status aria-label="TAI native status">
+      <header className="tn-head"><h3>TAI native</h3><StallBadge /></header>
+      <AppleAssistIndicator />
+      <p className="tai-fine tn-moved">
+        Speed, intelligence, activity, memory, native apps, telemetry, speed pass and acceptance are in{' '}
+        {onOpenDiagnostics ? <button type="button" className="tn-link" data-open-diagnostics onClick={onOpenDiagnostics}>TAI Tuning · Diagnostics</button> : 'TAI Tuning · Diagnostics'}.
+        {' '}Apple probe and benchmarks are in Decision Lab · Native capabilities.
+      </p>
+    </section>
+  );
+}
+
+/** The diagnostics stack: TAI Tuning → Diagnostics (v6.8.5.1; it was the Test Lab rail). Starts the stall monitor. */
 export function TaiNativeRail({ onRate, sessionLive = false }: { onRate?: (turnId: string, rating: number) => boolean; sessionLive?: boolean } = {}) {
   useEffect(() => { startStallMonitor(); }, []);
   return (
-    <section className="tn-rail" data-tai-native-rail aria-label="TAI native and speed">
-      <header className="tn-head"><h3>TAI native</h3><StallBadge /></header>
-      <AppleAssistIndicator />
+    <section className="tn-rail tn-diagnostics" data-tai-native-rail aria-label="TAI diagnostics">
+      <header className="tn-head"><h3>TAI diagnostics</h3><StallBadge /></header>
       <details open><summary>Speed · main-thread stalls</summary><StallPanel /></details>
       <LazyDetails summary="Intelligence · last 50 turns"><IntelligencePanel /></LazyDetails>
       <LazyDetails summary="TAI activity"><TaiActivityPanel onRate={onRate} /></LazyDetails>
       <LazyDetails summary="TAI memory"><TaiMemoryPanel /></LazyDetails>
-      <LazyDetails summary="Apple probe"><AppleProbePanel /></LazyDetails>
-      <LazyDetails summary="Benchmarks"><BenchmarksPanel /></LazyDetails>
       <LazyDetails summary="Native apps"><NativeAppsPanel /></LazyDetails>
       <LazyDetails summary="Telemetry data"><TelemetryDataPanel /></LazyDetails>
       <LazyDetails summary="Speed pass · whole turns"><TaiPerfPanel sessionLive={sessionLive} /></LazyDetails>
       <LazyDetails summary="Acceptance"><AcceptancePanel /></LazyDetails>
+      <p className="tai-fine">Apple probe and benchmarks compare models, so they live in Decision Lab · Native capabilities.</p>
     </section>
   );
 }

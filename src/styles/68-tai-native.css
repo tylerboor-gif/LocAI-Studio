@@ -169,3 +169,18 @@
   .ttune-questions li{grid-template-columns:minmax(0,1fr)}
 }
 @media (prefers-reduced-motion:reduce){.ttune-fill{transition:none}}
+/* v6.8.5.1 #54 — rail switches show a real track and an On/Off word: the hit area no longer sits invisibly over the label,
+   and the state is legible in a narrow rail. Diagnostics moved to TAI Tuning; the rail keeps a status line. */
+.tn-rail .tn-switch{grid-template-columns:34px minmax(0,1fr);align-items:start;font-size:12.5px}
+.tn-rail .tn-switch>input{top:0;left:0}
+.tn-rail .tn-switch strong{display:flex;flex-wrap:wrap;align-items:center;gap:6px;color:var(--text);font-size:12.5px}
+.tn-switch-state{font-size:10.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:1px 7px;border-radius:999px;border:1px solid var(--border);color:var(--text-dim)}
+.tn-switch[data-switch-on="true"] .tn-switch-state{border-color:var(--accent);color:var(--accent)}
+.tn-rail .tn-switch small{color:var(--text-dim);font-size:11.5px;line-height:1.45;overflow-wrap:break-word}
+.tn-moved{margin:0}
+.tn-link{background:none;border:0;padding:0;font:inherit;color:var(--accent);text-decoration:underline;cursor:pointer}
+.ttune-area.is-available{background:none;font:inherit;cursor:pointer;color:var(--text-dim)}
+.ttune-area.is-available:hover,.ttune-area.is-available:focus-visible{border-color:var(--accent);color:var(--text)}
+.ttune-diagnostics,.ttune-appearance{min-width:0;max-width:100%}
+.ttune-diagnostics>.tn-rail{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,420px),1fr));align-items:start;gap:10px}
+.ttune-diagnostics>.tn-rail>:is(header,p){grid-column:1/-1}

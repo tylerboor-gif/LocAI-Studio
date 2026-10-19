@@ -10,7 +10,7 @@
  * echo rejection or TAI's authority. Reads happen only while this view is open. It lives beside TaiNativeRail, outside
  * TAI's own component folder: those components never import launcher transports (tests/mounted-ui/tai-companion.tsx).
  */
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { APP_VERSION } from '../types';
 import { nativeStatus, speechRetainedStats, voiceLevels, voiceTuning, voiceTuningChange, type RetainedVoiceStats, type VoiceLevels, type VoiceTuningState } from '../utils/tai/nativeClient';
 import type { TaiSessionV1 } from '../utils/tai/sessionProtocol';
@@ -20,7 +20,48 @@ import { CLOSURE_QUESTIONS, buildCalibrationReport, type OwnerAnswer, type Tunin
 const LIVE_MS = 250, IDLE_MS = 2000, STATE_MS = 2500, COUNTS_MS = 3000;
 const LOCAL_MODES = new Set(['qwen-apple', 'apple-intelligence', 'qwen-local', 'apple-local']);
 const MODE_LABEL: Record<string, string> = { 'qwen-apple': 'Qwen + Apple Intelligence', 'apple-intelligence': 'Apple Intelligence · on-device', 'qwen-local': 'Qwen + Apple voice (control)', 'apple-local': 'Local Apple voice' };
-const FUTURE_AREAS = ['Personality', 'Senses', 'Intelligence', 'Appearance'] as const;
+const FUTURE_AREAS = ['Personality', 'Senses', 'Intelligence'] as const;
+/** v6.8.5.1 — the areas that exist. Each mounts only while it is open, so only the open area reads anything. */
+export type TuningArea = 'voice' | 'diagnostics' | 'appearance';
+const AREAS: Array<{ id: TuningArea; label: string; title: string; lede: string }> = [
+  { id: 'voice', label: 'Voice calibration', title: 'Voice calibration', lede: '' },
+  { id: 'diagnostics', label: 'Diagnostics', title: 'Diagnostics', lede: 'Speed, intelligence, activity, memory, native apps, telemetry, speed pass and Mac acceptance. These panels used to fill the rail beside TAI; the rail now keeps only what you use while talking to him. Each fold reads only when you open it.' },
+  { id: 'appearance', label: 'Appearance', title: 'Appearance', lede: 'How TAI looks, saved on this Mac. Save Appearance keeps your choices for the full and mini companion; nothing is saved until you press it.' },
+];
+
+/** v6.8.5.1 #54/#60 — TAI Tuning's areas: Voice calibration (v6.8.5), Diagnostics (moved from the rail) and, when the
+ *  host provides it, Appearance (#57). The host keeps the chosen area so it survives Companion ↔ Tuning switching. */
+export function TaiTuningWorkspace({ session, tuningSession, diagnostics, appearance, area: controlled, onArea }: {
+  session: TaiSessionV1; tuningSession: TuningSession; diagnostics?: ReactNode; appearance?: ReactNode; area?: TuningArea; onArea?: (area: TuningArea) => void;
+}) {
+  const [own, setOwn] = useState<TuningArea>('voice');
+  const available = AREAS.filter(a => a.id === 'voice' || (a.id === 'diagnostics' ? diagnostics : appearance));
+  const area = available.some(a => a.id === (controlled ?? own)) ? (controlled ?? own) : 'voice';
+  const choose = (a: TuningArea) => { setOwn(a); onArea?.(a); };
+  const nav = (
+    <nav className="ttune-areas" aria-label="Tuning areas">
+      {available.map(a => a.id === area
+        ? <span key={a.id} className="ttune-area is-current" aria-current="page" data-ttune-area={a.id}>{a.label}</span>
+        : <button key={a.id} type="button" className="ttune-area is-available" data-ttune-area={a.id} onClick={() => choose(a.id)}>{a.label}</button>)}
+      {FUTURE_AREAS.map(a => <span key={a} className="ttune-area is-planned" title="Planned for a later build">{a}<small>planned</small></span>)}
+    </nav>
+  );
+  if (area === 'voice') return <VoiceCalibration session={session} tuningSession={tuningSession} nav={nav} />;
+  const meta = AREAS.find(a => a.id === area)!;
+  return (
+    <section className="ttune" aria-label="TAI Tuning" data-tai-tuning data-ttune-view={area}>
+      <header className="ttune-head">
+        <div className="ttune-title">
+          <p className="ttune-eyebrow">Test Lab · TAI Tuning</p>
+          <h2>{meta.title}</h2>
+          <p className="ttune-lede">{meta.lede}</p>
+        </div>
+        {nav}
+      </header>
+      <div className={`ttune-${area}`}>{area === 'diagnostics' ? diagnostics : appearance}</div>
+    </section>
+  );
+}
 
 const sameValues = (a: VoiceTuningValues, b: VoiceTuningValues) => VOICE_TUNING_CONTROLS.every(c => Number(a[c.key]) === Number(b[c.key]));
 const asValues = (v: Record<string, number> | null | undefined): VoiceTuningValues => ({ ...VOICE_TUNING_DEFAULTS, ...(v ?? {}) } as VoiceTuningValues);
@@ -41,7 +82,7 @@ function modalBucket(counts: Record<string, number>, prefix: string): { bucket: 
   return best && total ? { bucket: best.bucket, n: total } : null;
 }
 
-export function TaiTuningWorkspace({ session, tuningSession }: { session: TaiSessionV1; tuningSession: TuningSession }) {
+function VoiceCalibration({ session, tuningSession, nav }: { session: TaiSessionV1; tuningSession: TuningSession; nav: ReactNode }) {
   useSyncExternalStore(tuningSession.subscribe, tuningSession.version);
   const [tuning, setTuning] = useState<VoiceTuningState | null>(null);
   const [levels, setLevels] = useState<VoiceLevels | null>(null);
@@ -121,10 +162,7 @@ export function TaiTuningWorkspace({ session, tuningSession }: { session: TaiSes
           <h2>Voice calibration</h2>
           <p className="ttune-lede">See what LocAI Voice hears and adjust how readily you can talk over TAI. Changes apply while TAI runs: no reload, no restart, no microphone reconnection. On this Mac only, no cost.</p>
         </div>
-        <nav className="ttune-areas" aria-label="Tuning areas">
-          <span className="ttune-area is-current" aria-current="page">Voice calibration</span>
-          {FUTURE_AREAS.map(a => <span key={a} className="ttune-area is-planned" title="Planned for a later build">{a}<small>planned</small></span>)}
-        </nav>
+        {nav}
         <dl className="ttune-status" aria-label="Status">
           <div><dt>TAI session</dt><dd data-ttune-session>{sessionLive ? `${MODE_LABEL[session.mode] ?? session.mode} · ${session.state}` : 'Not running'}</dd></div>
           <div><dt>LocAI Voice</dt><dd data-ttune-voice>{legacy ? 'Legacy helper (comparison path)' : voiceRunning ? (levels?.capturing ? 'Running · microphone on' : levels?.ambient ? 'Running · ambient listening' : 'Running · microphone off') : 'Not running'}</dd></div>

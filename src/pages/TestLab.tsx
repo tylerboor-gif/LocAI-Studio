@@ -35,7 +35,7 @@ import { useAmbientLifecycle } from "../utils/tai/ambient/useAmbientLifecycle";
 import { TaiAlwaysOnPanel } from "../components/TaiAlwaysOnPanel";
 import { createQwenResponder } from "../utils/tai/qwenResponder";
 import { nativeEnsure } from "../utils/tai/nativeClient";
-import { TaiNativeRail } from "../components/TaiNativeRail";
+import { TaiNativeRail, TaiRailStatus } from "../components/TaiNativeRail";
 import { TaiVisionEvidence } from "../components/TaiVisionEvidence";
 import { discardLook, lookState, lookVision, subscribeLook } from "../utils/tai/senses/look";
 import type { TaiTransportOption } from "../components/tai/TaiConversation";
@@ -45,7 +45,7 @@ import { createTaiTelemetry } from "../utils/tai/telemetry/session";
 import { createTypedRouter } from "../utils/tai/router/router";
 import { loadVoicePrefs, saveVoicePrefs, loadTaiTransportPreference, saveTaiTransportPreference, type VoicePrefs } from "../utils/tai/voicePrefs";
 import type { TaiReadiness, TaiSessionMode } from "../utils/tai/sessionProtocol";
-import { TaiTuningWorkspace } from "../components/TaiTuningWorkspace";
+import { TaiTuningWorkspace, type TuningArea } from "../components/TaiTuningWorkspace";
 import { createTuningSession } from "../utils/tai/tuning/tuningSession";
 
 /** v6.8.5 voice closure (#60) — a second view of the SAME TAI, beside TAI Companion in the Test Lab header. It is a view,
@@ -125,6 +125,12 @@ export function TestLab({
   const taiMounted = !!taiRecord && taiRecord.status !== "archived";
   const experiment = EXPERIMENTS.find((e) => e.id === selected) ?? EXPERIMENTS[0];
   const tuningView = selected === TAI_TUNING_VIEW.id;
+  /* v6.8.5.1 #54/#60 — the diagnostics moved from the rail into TAI Tuning; the chosen Tuning area survives tab switches. */
+  const [tuningArea, setTuningArea] = useState<TuningArea>("voice");
+  const openDiagnostics = useCallback(() => {
+    setTuningArea("diagnostics");
+    if (selected !== TAI_TUNING_VIEW.id) { setSelected(TAI_TUNING_VIEW.id); emitTestLabEvent({ type: "experiment.changed", experimentId: TAI_TUNING_VIEW.id, name: TAI_TUNING_VIEW.name }); }
+  }, [selected]);
   const setRecord = (next: ExperimentRecord) =>
     setRecords((list) => (list ?? []).map((r) => (r.id === next.id ? next : r)));
 
@@ -384,7 +390,7 @@ export function TestLab({
       ) : null}
       {/* One TaiCompanion instance at one stable tree position, mounted for as long as Test Lab is, so its single
           canvas survives experiment switches and can live docked. It now hosts the conversation surface. */}
-      {usageRailEl&&active&&taiMounted&&createPortal(<><p className="tai-fine" data-tai-usage-provenance>Retained session facts · {session.mode}{session.billing ? ` · ${session.billing.profileId} · ${session.billing.tier}` : ''}. Separate from the next selected transport.</p><TaiSessionUsage session={session}/><TaiAlwaysOnPanel ambient={ambient} modeLabel={TRANSPORT_LABEL[preferredMode] ?? preferredMode} canArm={canArm} error={ambientError} onArm={o => void armAmbientListening(o)} onDisarm={() => void endAmbient("owner")} onWarm={warmBrain}/><TaiNativeRail onRate={telemetry.rate} sessionLive={live}/></>,usageRailEl)}
+      {usageRailEl&&active&&taiMounted&&createPortal(<><p className="tai-fine" data-tai-usage-provenance>Retained session facts · {session.mode}{session.billing ? ` · ${session.billing.profileId} · ${session.billing.tier}` : ''}. Separate from the next selected transport.</p><TaiSessionUsage session={session}/><TaiAlwaysOnPanel ambient={ambient} modeLabel={TRANSPORT_LABEL[preferredMode] ?? preferredMode} canArm={canArm} error={ambientError} onArm={o => void armAmbientListening(o)} onDisarm={() => void endAmbient("owner")} onWarm={warmBrain}/><TaiRailStatus onOpenDiagnostics={openDiagnostics}/></>,usageRailEl)}
       {taiMounted && (
         <TaiCompanion
           active={active}
@@ -418,7 +424,8 @@ export function TestLab({
         />
       )}
       {/* v6.8.5 voice closure — TAI Tuning: the same session and controller; TAI docks while this view is open. */}
-      {tuningView && active && <TaiTuningWorkspace session={session} tuningSession={tuningSession} />}
+      {tuningView && active && <TaiTuningWorkspace session={session} tuningSession={tuningSession} area={tuningArea} onArea={setTuningArea}
+        diagnostics={<TaiNativeRail onRate={telemetry.rate} sessionLive={live}/>} />}
       {notice && <p role="status">{notice}</p>}
     </TestLabShell>
   );

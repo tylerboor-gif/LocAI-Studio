@@ -184,3 +184,22 @@ Contract: `BUILD_PLAN.md` (verbatim). Branch `claude/modest-heisenberg-7qgcqn`. 
 - **Regressions:** `v684-tai-transcripts`, `v684-r1-transcript-integrity` and 12 Test Lab mounted files PASS.
   - `tai-composer` first failed: my collection read the launcher in a rehearsal session. Fixed by making launcher reads mode-aware, then PASS.
 - **NEEDS OWNER-MAC EVIDENCE:** the issue's qualification session on the Mac. It needs spoken replies, a false wake, an accepted wake, a rejected and a qualified barge-in, a cancellation, a tuning change and a sense check. Then compare the exported Markdown/JSON with the TAI Tuning live counters, after navigation and a restart.
+
+### #54 / #60 Rail rehome, "Hey Ty" switch
+
+- **Followed the owner's binding comment (2026-10-18 18:58Z):** live session controls stay beside TAI; experimental and historical panels move.
+  - **Rail, unchanged:** TAI Companion's session settings (transport, prompts, behaviour, Start/Stop).
+  - **Usage rail:** session usage, ambient listening and Always on, and a new short status line (`TaiRailStatus`: stall badge, Apple activity, a button to TAI Tuning · Diagnostics).
+  - **TAI Tuning → Diagnostics (new, real area):** the whole previous rail stack, unchanged component by component:
+    - stalls, Intelligence, TAI activity (turn rating), TAI memory;
+    - Native apps, Telemetry data, Speed pass, Acceptance.
+  - **Decision Lab → Native capabilities:** Apple probe and Benchmarks (model judgement). They have one home, not two.
+  - The Tuning area nav is real now (Voice calibration · Diagnostics, with Appearance added for #57). Only the open area is mounted, and the chosen area survives Companion ↔ Tuning switching.
+- **Already done earlier in this build:** acceptance results survive navigation and the OCR overflow is fixed (Gate C).
+- **"Hey Ty" switch:** the checkbox had no visible track (`gp-switch-track` missing), so on/off never showed, and its invisible hit area sat over the label.
+  - Both rail switches now draw the track and show an On/Off word; "Off" is the default.
+  - The accessible name and hint text are unchanged.
+- **Claim** `v6851.rail_rehome`: `tests/mounted-ui/tai-rail-rehome.tsx` 2/2 PASS.
+- **Regressions:** 17 rail, Tuning, Decision Lab, Test Lab and ambient files PASS (`tai-native-rail`, `tai-tuning-workspace`, `tai-always-on-panel`, `app-root` and others).
+- **Not done (out of the .1 cut, per the owner):** Gallery conversations library (#66); retiring duplicated readouts.
+- **NEEDS OWNER-MAC EVIDENCE:** the rail and the Tuning Diagnostics layout in light/dark, pinned/unpinned and narrow/wide, and keyboard focus.
