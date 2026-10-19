@@ -1,9 +1,15 @@
 /** v6.8.4 — one owned Qwen process inside the established local-services launcher.
  * Uses its loopback guard, bounded bodies and path resolver; exposes no shell/tools.
  * The OS chooses an unused port by default. Only this service's child can be stopped.
+ *
+ * v6.8.5.1 — one image at a time. LocAI Senses' look capture (tai-native/services.mjs) hands its still to
+ * holdImage(); the browser receives only an opaque, single-use reference that expires after two minutes. A generate
+ * request may name that reference, and only then do the bytes travel, over loopback with the worker token, to the
+ * worker that decodes them in memory. Taking the slot removes it; the bytes are zeroed once sent, on expiry, on
+ * replacement, on discard and when the worker stops. No path or URL is ever accepted from the browser.
  */
 import { spawn } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -11,6 +17,10 @@ import { guardRequest, readBoundedJson, resolvePath, portAnswers } from './locai
 
 export const QWEN_PROTOCOL = 'locai-qwen-text/1';
 export const QWEN_MODEL = 'mlx-community/Qwen3.5-4B-MLX-4bit';
+export const IMAGE_SLOT_TTL_MS = 120_000;
+export const IMAGE_MAX_BYTES = 6 * 1024 * 1024;
+const IMAGE_MAGIC = { jpeg: [0xff, 0xd8, 0xff], png: [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a] };
+const IMAGE_REF = /^img-[0-9a-f]{18}$/;
 
 export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetchImpl = fetch, now = () => Date.now(), loadTimeoutMs = 120_000, cancelGraceMs = 2000 }) {
   const python = resolvePath(envValue('LOCAI_QWEN_PYTHON') || '~/locai-qwen/.venv/bin/python', selfRoot);
@@ -20,6 +30,41 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
   const streams = new Set();
   const cancelledRequests = new Set();
   let activeRequest = null;
+  /* v6.8.5.1 — the single image slot (see header). `lastDiscard` keeps facts about the last image, never its bytes. */
+  let slot = null, lastDiscard = null;
+  function discardImage(reason) {
+    if (!slot) return false;
+    clearTimeout(slot.timer); slot.bytes.fill(0);
+    lastDiscard = { reason, at: now(), source: slot.source, bytes: slot.bytes.length };
+    slot = null; return true;
+  }
+  function holdImage({ bytes, format, source, meta = {} }) {
+    if (!Buffer.isBuffer(bytes) || !bytes.length || bytes.length > IMAGE_MAX_BYTES) throw new Error('The capture must be 1 byte to 6 MB.');
+    if (!IMAGE_MAGIC[format] || !IMAGE_MAGIC[format].every((b, i) => bytes[i] === b)) throw new Error('The capture is not a JPEG or PNG image.');
+    if (source !== 'camera' && source !== 'screen') throw new Error('Only camera and screen captures can be shown to TAI.');
+    discardImage('replaced');
+    const ref = `img-${randomBytes(9).toString('hex')}`, at = now();
+    const timer = setTimeout(() => { if (slot?.ref === ref) discardImage('expired'); }, IMAGE_SLOT_TTL_MS); timer.unref?.();
+    slot = { ref, bytes, format, source, meta, at, expiresAt: at + IMAGE_SLOT_TTL_MS, timer };
+    return { imageRef: ref, expiresAt: slot.expiresAt };
+  }
+  /** Single use: the slot is gone whether or not the request that took it succeeds. */
+  function takeImage(ref) {
+    if (!slot || slot.ref !== ref) return null;
+    const mine = slot; clearTimeout(mine.timer); slot = null;
+    if (now() > mine.expiresAt) { mine.bytes.fill(0); lastDiscard = { reason: 'expired', at: now(), source: mine.source, bytes: mine.bytes.length }; return null; }
+    lastDiscard = { reason: 'sent-to-model', at: now(), source: mine.source, bytes: mine.bytes.length };
+    return mine;
+  }
+  /** Looks are offered only while a real (or, in tests, labelled fixture) worker has passed its vision check in this process. */
+  async function visionReady() {
+    const s = await status();
+    const check = s.health?.visionCheck ?? null;
+    if (s.state !== 'ready') return { ready: false, reason: 'Start Qwen first; nothing was captured.' };
+    if (!check) return { ready: false, reason: 'Run the vision readiness check first; nothing was captured.' };
+    if (!check.passed) return { ready: false, reason: 'Qwen did not pass its vision readiness check, so TAI cannot look; nothing was captured.' };
+    return { ready: true, fixture: check.fixture === true || s.health?.identity?.fixture === true };
+  }
 
   const workerCall = async (path, body, signal, timeoutMs = 4000) => {
     if (!child || !port) throw new Error('Qwen worker is not listening.');
@@ -43,7 +88,9 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
       configured: { python, pythonExists: existsSync(python), modelPath, modelExists: existsSync(join(modelPath, 'config.json')), modelId: QWEN_MODEL,
         contextTokens: 16384, runtime: 'mlx-vlm', runtimeVersion: '0.7.8', configuredPort },
       port, launchedAt, readyObservedAt, coldStartMs: readyObservedAt !== null ? readyObservedAt - launchedAt : null, health,
-      lastError: health?.error ?? lastError };
+      lastError: health?.error ?? lastError,
+      vision: { check: health?.visionCheck ?? null, limits: health?.image ?? null,
+        pending: slot ? { source: slot.source, expiresAt: slot.expiresAt, width: slot.meta.width ?? null, height: slot.meta.height ?? null } : null, lastDiscard } };
   }
   async function launchOnce() {
     if (child) return { code: 202, body: { ok: true, already: true } };
@@ -73,6 +120,7 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
       lines.close();
       if (child !== mine) return;
       child = null; port = null; clearTimeout(readinessTimer); readinessTimer = null;
+      discardImage('worker-exited');
       if (code !== 0 && signal !== 'SIGTERM') lastError = { code: 'crash', message: `Qwen process exited (${signal ?? code}); restart explicitly. No fallback occurred.` };
       for (const ctl of streams) ctl.abort();
     });
@@ -93,6 +141,7 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
       const mine = child;
       clearTimeout(readinessTimer); readinessTimer = null;
       for (const ctl of streams) ctl.abort();
+      discardImage('worker-stopped');
       if (!mine) return { code: 200, body: { ok: true, stopped: false } };
       try { await workerCall('/shutdown', {}, undefined, 1000); } catch { /* owned signal fallback */ }
       if (mine.exitCode === null && mine.signalCode === null) {
@@ -138,10 +187,31 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
     if (url.pathname === '/tai/local/launch') { const r = await launch(); json(r.code, r.body); return true; }
     if (url.pathname === '/tai/local/stop') { const r = await stop(); json(r.code, r.body); return true; }
     if (url.pathname === '/tai/local/cancel') { const r = await cancel(body?.requestId); json(r.code, r.body); return true; }
+    if (url.pathname === '/tai/local/vision/discard') {
+      const ref = typeof body?.imageRef === 'string' && slot?.ref === body.imageRef;
+      json(200, { ok: true, discarded: ref ? discardImage('owner-discarded') : false }); return true;
+    }
+    if (url.pathname === '/tai/local/vision-check') {
+      if (!child || !port) { json(503, { error: 'Qwen is not ready; start it first.' }); return true; }
+      if (activeRequest) { json(409, { error: 'Qwen is answering; try the check when it is idle.' }); return true; }
+      try { const r = await workerCall('/vision-check', {}, undefined, 180_000); json(r.status, await r.json().catch(() => ({ error: 'The vision check returned no result.' }))); }
+      catch { json(503, { error: 'The vision check did not finish; nothing fell back to a provider.' }); }
+      return true;
+    }
     if (url.pathname !== '/tai/local/generate') { json(404, { error: 'Unknown local intelligence route.' }); return true; }
     if (!res || !child || !port) { json(503, { error: 'Qwen is not ready; explicitly start the local session.' }); return true; }
     if (activeRequest) { json(409, { error: 'One Qwen request at a time; no unbounded queue.' }); return true; }
     if (typeof body?.requestId !== 'string' || !/^[a-zA-Z0-9_:-]{1,100}$/.test(body.requestId)) { json(422, { error: 'A bounded request identity is required.' }); return true; }
+    let image = null;
+    if (body.image !== undefined) {
+      // Only an opaque reference to the launcher's own capture slot; never bytes, paths or URLs from the browser.
+      const ref = body.image?.ref;
+      if (!body.image || typeof body.image !== 'object' || Object.keys(body.image).join() !== 'ref' || typeof ref !== 'string' || !IMAGE_REF.test(ref)) { json(422, { error: 'An image is named only by its capture reference.' }); return true; }
+      const ready = await visionReady();
+      if (!ready.ready) { if (slot?.ref === ref) discardImage('vision-not-ready'); json(409, { error: ready.reason, code: 'vision-not-ready' }); return true; }
+      image = takeImage(ref);
+      if (!image) { json(410, { error: 'That capture expired or was already used; nothing was shown to TAI. Capture again.', code: 'image-expired' }); return true; }
+    }
     const requestId = body.requestId;
     activeRequest = requestId;
     const ctl = new AbortController(); streams.add(ctl);
@@ -151,7 +221,14 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
     const socketError = () => { void cancel(requestId); ctl.abort(); };
     res.on('error', socketError);
     try {
-      const r = await workerCall('/generate', body, ctl.signal);
+      let payload = body;
+      if (image) {
+        payload = { requestId, messages: body.messages, maxTokens: body.maxTokens,
+          image: { format: image.format, data: image.bytes.toString('base64'), source: image.source, sha256: createHash('sha256').update(image.bytes).digest('hex') } };
+        image.bytes.fill(0); image = null;
+      }
+      const r = await workerCall('/generate', payload, ctl.signal);
+      payload = null;
       if (!r.ok || !r.body) { json(r.status, await r.json().catch(() => ({ error: 'Local worker refused the request.' }))); return true; }
       res.writeHead(200, { 'Content-Type': 'application/x-ndjson', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' }); res.flushHeaders?.();
       const reader = r.body.getReader();
@@ -174,6 +251,7 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
       if (!res.headersSent) json(503, { error: 'The owned local worker disconnected. Nothing fell back to a provider.' });
       else if (!res.destroyed && !res.writableEnded) res.end(JSON.stringify({ type: 'error', requestId, code: 'transport', message: 'Local worker stream interrupted; no fallback.' }) + '\n');
     } finally {
+      if (image) { image.bytes.fill(0); image = null; }
       clearTimeout(deadline); streams.delete(ctl); res.off('close', disconnected); res.off('error', socketError);
       // A cancelled prefill can still be running after the client goes away. Its grace timer owns cleanup.
       if (!cancelledRequests.has(requestId)) activeRequest = null;
@@ -184,8 +262,9 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
     }
     return true;
   }
-  return { handle, status, launch, stop, cancel, shutdown() {
+  return { handle, status, launch, stop, cancel, vision: { holdImage, discard: (reason = 'discarded') => discardImage(reason), ready: visionReady }, shutdown() {
     clearTimeout(readinessTimer);
+    discardImage('launcher-closed');
     for (const ctl of streams) ctl.abort();
     if (child) { const mine = child;
       // Launcher signal handlers exit synchronously: an unref'ed delayed kill would

@@ -5,14 +5,21 @@
 // SpotlightModule.swift. Deterministic: no camera, screen, Vision, NaturalLanguage, EventKit or Spotlight runs.
 // The fixture camera feeds the same Vision path as every other source, so that path is testable off the Mac.
 //
-// --behave (tests only): no-camera · calendar-denied · screen-denied
-import { readFileSync, rmSync, readdirSync, statSync } from 'node:fs';
+// v6.8.5.1: imageSource.look writes one fixture JPEG (fixture-look/*.jpg, no owner content) into the exchange
+// directory the way LocAI Senses writes a real capture, and returns its handle.
+//
+// --behave (tests only): no-camera · calendar-denied · screen-denied · blank-look
+import { readFileSync, rmSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve, basename } from 'node:path';
-import { createHash } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import { createHash, randomBytes } from 'node:crypto';
 
 /** Mirrors TAI_CAMERA_USE in ImageSources.swift and src/utils/tai/cameraPolicy.ts (a test asserts all three agree). */
 export const FIXTURE_TAI_CAMERA_USE = false;
 const CAMERA_SMOKE_PURPOSE = 'owner-smoke';
+/** v6.8.5.1 — the owner's Look click (Test Lab). Mirrors CAMERA_LOOK_PURPOSE in ImageSources.swift. */
+const CAMERA_LOOK_PURPOSE = 'owner-look';
+const LOOK_FIXTURES = join(dirname(fileURLToPath(import.meta.url)), 'fixture-look');
 
 export function createSensesTwins({ behave = new Set(), socketPath = '', now = () => Date.now() } = {}) {
   const exchangeDir = socketPath ? join(dirname(socketPath), 'x') : '';
@@ -20,10 +27,10 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
   const sources = () => [
     { id: 'drop', kind: 'drop', consent: 'owner-provided', readiness: exchangeDir ? 'ready' : 'unavailable', detail: '' },
     { id: 'screen', kind: 'screen', consent: 'each-capture', readiness: 'ready', detail: '' },
-    { id: 'camera', kind: 'camera', consent: 'owner-smoke-only', readiness: camera.length ? 'built-not-enabled' : 'not-applicable', detail: camera.length ? 'Built; TAI cannot use the camera in this version.' : 'No camera is connected.' },
+    { id: 'camera', kind: 'camera', consent: 'owner-initiated-only', readiness: camera.length ? 'built-not-enabled' : 'not-applicable', detail: camera.length ? 'Built; TAI cannot use the camera on his own. Only your camera smoke or Look click takes one still.' : 'No camera is connected.' },
   ];
   const screenPermission = behave.has('screen-denied') ? 'not-granted' : 'granted';
-  const counters = { cameraStills: 0, cameraFrames: 0 };
+  const counters = { cameraStills: 0, cameraFrames: 0, cameraLooks: 0, screenLooks: 0 };
 
   /** One still, in memory, from a source. Throws { code, message, cls } like the Swift ImageSourceError. */
   function still(id, args) {
@@ -43,7 +50,7 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
       return { text: target.startsWith('window') ? 'Fixture window: Build succeeded' : 'Fixture display text', width: 1920, height: 1080 };
     }
     if (id === 'camera') {
-      if (!(FIXTURE_TAI_CAMERA_USE || args.purpose === CAMERA_SMOKE_PURPOSE)) throw { code: 'refused', message: 'TAI cannot use the camera in this version. Only the owner\'s camera smoke can take one still.', cls: 'refused' };
+      if (!(FIXTURE_TAI_CAMERA_USE || args.purpose === CAMERA_SMOKE_PURPOSE || args.purpose === CAMERA_LOOK_PURPOSE)) throw { code: 'refused', message: 'TAI cannot use the camera on his own. Only the owner\'s camera smoke or Look click can take one still.', cls: 'refused' };
       if (!camera.length) throw { code: 'unavailable', message: 'No camera is connected.', cls: 'unavailable' };
       counters.cameraStills++;
       return { text: 'Fixture camera still: LOCAI', width: 1280, height: 720 };
@@ -52,12 +59,25 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
   }
 
   const imageSource = {
-    manifest: () => ({ id: 'imageSource', version: '1', contract: 'image-source/1', operations: ['list', 'targets', 'cameras'], readiness: 'ready', readinessReason: '',
+    manifest: () => ({ id: 'imageSource', version: '1', contract: 'image-source/1', operations: ['list', 'targets', 'cameras', 'look'], readiness: 'ready', readinessReason: '',
       permission: { screen: screenPermission, camera: camera.length ? 'not-requested' : 'not-requested' }, taiCameraUse: FIXTURE_TAI_CAMERA_USE, osGating: { minimum: '26.0' }, sources: sources(), fixture: true }),
     invoke(call) {
       if (call.op === 'list') return call.finish({ sources: sources(), taiCameraUse: FIXTURE_TAI_CAMERA_USE, fixture: true });
       if (call.op === 'targets') return call.finish({ targets: [{ kind: 'display', id: 'display-1', label: 'Display 1', width: 1920, height: 1080 }, { kind: 'window', id: 'window-42', label: 'Logic Pro — Untitled' }], permission: screenPermission, fixture: true });
       if (call.op === 'cameras') return call.finish({ cameras: camera, permission: 'not-requested', taiCameraUse: FIXTURE_TAI_CAMERA_USE, counters: { ...counters }, fixture: true });
+      if (call.op === 'look') {
+        const id = String(call.args.source ?? '');
+        if (id !== 'camera' && id !== 'screen') return call.fail('invalid', 'A look comes from the camera or a screen capture.', 'invalid');
+        let img;
+        try { img = still(id, call.args); } catch (e) { return call.fail(e.code ?? 'look-error', e.message ?? String(e), e.cls ?? 'error'); }
+        if (!exchangeDir) return call.fail('unavailable', 'No exchange directory.', 'unavailable');
+        const bytes = readFileSync(join(LOOK_FIXTURES, behave.has('blank-look') ? 'blank.jpg' : `${id}.jpg`));
+        const handle = `look-${randomBytes(9).toString('hex')}.jpg`;
+        writeFileSync(join(exchangeDir, handle), bytes, { mode: 0o600 });
+        counters[id === 'camera' ? 'cameraLooks' : 'screenLooks']++;
+        return call.finish({ handle, source: id, width: id === 'camera' ? 320 : 400, height: id === 'camera' ? 240 : 300, bytes: bytes.length, captureMs: 4,
+          ...(id === 'camera' ? { cameraStopped: true } : {}), meanLuminance: behave.has('blank-look') ? 12 : 140, luminanceSpread: behave.has('blank-look') ? 0 : 52, kept: false, fixture: true });
+      }
       call.fail('unknown-op', `imageSource has no operation ${call.op}.`, 'invalid');
     },
     shutdown() {},

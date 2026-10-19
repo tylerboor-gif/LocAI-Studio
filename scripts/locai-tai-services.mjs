@@ -63,11 +63,11 @@ const VERBS = {
  *  (two words) is allowed only because the owner opts in to it in Test Lab. */
 export const isOwnerNameAlone = (phrase) => String(phrase).toLowerCase().split(/[^a-z0-9']+/).filter(Boolean).join(' ') === 'ty';
 
-export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImpl = spawn, fetchImpl = fetch, now = () => Date.now(), platform = process.platform }) {
+export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImpl = spawn, fetchImpl = fetch, now = () => Date.now(), platform = process.platform, qwen = null }) {
   const fixture = envValue('LOCAI_TAI_SPEECH_FIXTURE') === '1';
   const pathSetting = envValue('LOCAI_TAI_VOICE_PATH');
   const voicePath = pathSetting === 'legacy' ? 'legacy' : pathSetting === 'broker' ? 'broker' : fixture || platform !== 'darwin' ? 'legacy' : 'broker';
-  const native = createNativeServices({ selfRoot, envValue, log, platform });
+  const native = createNativeServices({ selfRoot, envValue, log, platform, lookSink: qwen?.vision ?? null });
   /* v6.8.5 M4 — TAI telemetry store, opened on first use (node:sqlite). */
   let telemetry = null;
   const telemetryDir = () => envValue('LOCAI_TAI_TELEMETRY_DIR') || (native.mode === 'fixture' ? mkdtempSync(join(tmpdir(), 'locai-tai-telemetry-')) : telemetryDirFor(selfRoot));

@@ -15,18 +15,26 @@
 //   POST /tai/native/consent/grant   {capability, purpose?, bind?}     one call, two minutes, bound to what was approved
 //   POST /tai/native/exchange        {dataUri} → {path}: a dropped image into the 0700 exchange directory (read once)
 //   POST /tai/native/smoke-file      writes one file into locai-spotlight-smoke/ for the Spotlight smoke → {dir, name}
+//   POST /tai/native/look            v6.8.5.1 {source: camera|screen, deviceId?|target?, consentRef} → one still for
+//                                    Qwen: LocAI Senses writes it to the exchange directory, the launcher reads and
+//                                    deletes it at once and holds it in the Qwen service's single-use slot. The browser
+//                                    gets an opaque reference and scalar facts, never pixels.
 //
 // Same guard as every /tai route (loopback Host and Origin, X-LocAI-Client). The browser never reaches native
 // code any other way. `policy()` is the single gate later milestones extend (consent ledger, camera policy).
 import { guardRequest, readBoundedJson } from '../locai-local-services.mjs';
 import { createNativeSupervisor, NativeError, APP_NAMES } from './supervisor.mjs';
-import { readFileSync, writeFileSync, readdirSync, statSync, rmSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, readdirSync, statSync, lstatSync, rmSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { createConsentLedger, smokeDirFor } from './consent.mjs';
 import { buildNative, freshness, APPS, outDirFor } from './build.mjs';
 
-export function createNativeServices({ selfRoot, envValue = () => '', log = () => {}, platform = process.platform, supervisorOptions = {} } = {}) {
+/** A look capture's exchange file name, as LocAI Senses (and its twin) writes it. Nothing else is ever read back. */
+export const LOOK_HANDLE = /^look-[0-9a-f]{18}\.jpg$/;
+export const LOOK_MAX_BYTES = 6 * 1024 * 1024;
+
+export function createNativeServices({ selfRoot, envValue = () => '', log = () => {}, platform = process.platform, supervisorOptions = {}, lookSink = null } = {}) {
   const fixture = envValue('LOCAI_TAI_NATIVE_FIXTURE') === '1' || envValue('LOCAI_TAI_SPEECH_FIXTURE') === '1';
   const mode = fixture ? 'fixture' : 'native';
   const supervisor = createNativeSupervisor({ selfRoot, mode, log, platform, ...supervisorOptions });
@@ -155,6 +163,8 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
       const module = String(body?.module ?? ''), op = String(body?.op ?? '');
       const refused = policy(app, module);
       if (refused) { json(403, { error: refused, code: 'policy' }); return true; }
+      // A look capture leaves LocAI Senses only through /tai/native/look, which hands it straight to Qwen.
+      if (module === 'imageSource' && op === 'look') { json(403, { error: 'A look is taken only through Test Lab → Look.', code: 'policy' }); return true; }
       try { await ready(app); } catch (e) { fail(e); return true; }
       const consentRef = typeof body?.consentRef === 'string' ? body.consentRef.slice(0, 120) : null;
       const allowed = consent.authorize(module, op, body?.args ?? {}, consentRef, { taiCameraUse: taiCameraUse() });
@@ -171,6 +181,45 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
         line({ t: 'result', result: out.result, receipt: out.receipt });
       } catch (e) { line({ t: 'error', code: e?.code ?? 'error', message: String(e?.message ?? e), receipt: e?.receipt ?? null }); }
       res.end();
+      return true;
+    }
+    if (url.pathname === '/tai/native/look') {
+      if (app !== 'senses') { json(422, { error: 'Looks come from LocAI Senses.' }); return true; }
+      if (!lookSink) { json(424, { error: 'This launcher has no local vision model; nothing was captured.', code: 'unsupported-model' }); return true; }
+      const source = String(body?.source ?? '');
+      if (source !== 'camera' && source !== 'screen') { json(422, { error: 'Choose the camera or a screen capture.' }); return true; }
+      const vision = await lookSink.ready();
+      if (!vision.ready) { json(409, { error: vision.reason, code: 'vision-not-ready' }); return true; }
+      const args = source === 'camera'
+        ? { source, ...(typeof body?.deviceId === 'string' && body.deviceId.length <= 200 ? { deviceId: body.deviceId } : {}) }
+        : { source, target: String(body?.target ?? '').slice(0, 40) };
+      const consentRef = typeof body?.consentRef === 'string' ? body.consentRef.slice(0, 120) : null;
+      const allowed = consent.authorize('imageSource', 'look', args, consentRef, { taiCameraUse: taiCameraUse() });
+      if (!allowed.ok) { json(403, { error: allowed.error, code: allowed.code }); return true; }
+      try { await ready(app); } catch (e) { fail(e); return true; }
+      allowed.consume();
+      const ac = new AbortController();
+      res.on('close', () => { if (!res.writableFinished) ac.abort(); });
+      let out, path = null;
+      try {
+        out = await supervisor.invoke(app, 'imageSource', 'look', allowed.args, { deadlineMs: 20000, consentRef, signal: ac.signal });
+        const handle = String(out.result?.handle ?? '');
+        if (!LOOK_HANDLE.test(handle)) throw Object.assign(new Error('LocAI Senses returned no usable capture.'), { code: 'invalid' });
+        path = join(await supervisor.exchangeDir(), handle);
+        const st = lstatSync(path);
+        if (!st.isFile() || st.size < 1 || st.size > LOOK_MAX_BYTES) throw Object.assign(new Error('The capture was not a bounded image file.'), { code: 'invalid' });
+        const bytes = readFileSync(path);
+        rmSync(path, { force: true }); path = null;
+        const held = lookSink.holdImage({ bytes, format: 'jpeg', source, meta: { width: out.result.width, height: out.result.height } });
+        const r = out.result;
+        json(200, { ...held, source, width: r.width, height: r.height, bytes: bytes.length, captureMs: r.captureMs ?? null,
+          ...(source === 'camera' ? { cameraStopped: r.cameraStopped === true } : { target: args.target }),
+          meanLuminance: r.meanLuminance ?? null, luminanceSpread: r.luminanceSpread ?? null, kept: false, fixture: vision.fixture === true, receipt: out.receipt });
+      } catch (e) {
+        // App refusals and denials (permission off, policy) are 403; a bad capture 422; everything else is unavailable.
+        const code = String(e?.code ?? 'error');
+        json(code === 'refused' || code === 'permission' || code === 'denied' ? 403 : code === 'invalid' ? 422 : 503, { error: String(e?.message ?? e), code, receipt: e?.receipt ?? null });
+      } finally { if (path) rmSync(path, { force: true }); }
       return true;
     }
     json(404, { error: 'unknown native route' }); return true;

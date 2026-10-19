@@ -9,12 +9,15 @@ import { currentAppleBuild } from './appleBuild';
 import { previewAudition, runAudition } from '../governor/audition';
 import { APPLE, QWEN, firstPassCandidate, governorFirstPass } from '../governor/protocol';
 import type { EvidenceContext } from '../governor/evidence';
+import { lookFor } from './senses/look';
 
 export function createQwenConductor(opts: { getEvidenceContext: () => EvidenceContext; fetchImpl?: typeof fetch; brain?: import('./contracts').BrainManifest }): TaiResponder {
   const base = createQwenResponder({ fetchImpl: opts.fetchImpl, brain: opts.brain });
   const ask = (name: string, args: Record<string, unknown>, context: TaiResponderContext) => requestToolApproval({ name, args,
     provider: 'tai-local', providerLabel: 'TAI · local Qwen · read only / $0 model charge', signal: context.signal });
   return { ...base, get model() { return base.model; }, async respond(text, context) {
+    // v6.8.5.1: a look turn is about the one image the owner shared; no keyword retrieval or Governor advice rides on it.
+    if (lookFor(text)) return base.respond(text, context);
     const signal = context.signal ?? new AbortController().signal;
     const scope = `Test Lab / turn ${context.currentTurnId ?? context.turnIndex}`;
     let evidence = ''; const receipts: string[] = [];

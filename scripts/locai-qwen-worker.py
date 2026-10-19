@@ -1,29 +1,57 @@
 #!/usr/bin/env python3
-"""Owned text-only MLX-VLM 0.7.8 worker. Local paths only; never downloads weights.
+"""Owned MLX-VLM 0.7.8 worker. Local paths only; never downloads weights.
 
-The launcher owns lifecycle/token/port. No tools, shell, provider credentials or
-filesystem browsing are exposed. Tests inject an explicit fixture Runtime into
-serve(); the executable production entry point always constructs MlxRuntime.
+Text conversation, plus (v6.8.5.1) at most one still image per request. The image
+arrives inside the request as validated bytes from the launcher's single-use
+capture slot, never as a path or URL, and is decoded here into an in-memory PIL
+image: mlx-vlm opens path strings and fetches http(s) strings, so a string is
+never passed to it. The launcher owns lifecycle/token/port. No tools, shell,
+provider credentials or filesystem browsing are exposed. Tests inject an
+explicit fixture Runtime into serve(); the executable production entry point
+always constructs MlxRuntime.
 """
 from __future__ import annotations
 
+import base64
+import binascii
+import gc
 import hashlib
 import importlib.metadata
+import io
 import json
+import math
 import os
 from pathlib import Path
+import re
 import resource
 import signal
 import sys
 import threading
 import time
+import warnings
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PROTOCOL = "locai-qwen-text/1"
+IMAGE_PROTOCOL = "locai-qwen-image/1"
 MODEL = "mlx-community/Qwen3.5-4B-MLX-4bit"
 CONTEXT_TOKENS = 16384
 MAX_BODY = 256 * 1024
 MAX_OUTPUT_TOKENS = 768
+
+# v6.8.5.1 — one still image. Bounds are checked before decoding, while decoding and after.
+IMAGE_FORMATS = {"jpeg": (b"\xff\xd8\xff", "JPEG"), "png": (b"\x89PNG\r\n\x1a\n", "PNG")}
+IMAGE_SOURCES = ("camera", "screen")
+IMAGE_MAX_BYTES = 6 * 1024 * 1024
+IMAGE_MAX_BODY = MAX_BODY + (IMAGE_MAX_BYTES * 4) // 3 + 4096   # a text request plus one base64 image
+IMAGE_MIN_SIDE = 32                    # the processor's resize factor (patch 16 x merge 2)
+IMAGE_MAX_SIDE = 8192
+IMAGE_MAX_DECODED_PIXELS = 40_000_000  # decompression-bomb guard, enforced while decoding
+IMAGE_MAX_PIXELS = 1_003_520           # the Qwen3-VL processor's own default ceiling: about 980 image tokens
+IMAGE_TOKEN_SIDE = 32
+IMAGE_MIN_PROCESSOR_PIXELS = 65_536    # Qwen3.5's published processor floor (256 x 256); larger than mlx-vlm's default
+IMAGE_BLANK_SPREAD = 2.0               # grey-level spread (0-255) of a 64x36 thumbnail below which an image is blank
+IMAGE_MEMORY_HEADROOM_GB = 1.5         # transient budget for one image; replace with the owner-Mac measurement
+B64 = re.compile(r"^[A-Za-z0-9+/]*={0,2}$")
 
 
 class WorkerError(Exception):
@@ -48,6 +76,93 @@ def validate_config(path):
     return p.resolve(), c, hashlib.sha256(raw).hexdigest()
 
 
+def validate_image(raw):
+    """The request's optional image: exact keys, known format and source, bounded base64, matching bytes and hash."""
+    if raw is None:
+        return None
+    if not isinstance(raw, dict) or set(raw) != {"format", "data", "source", "sha256"}:
+        raise WorkerError("image", "An image is exactly {format, data, source, sha256}; paths and URLs are refused.")
+    fmt, data, source, digest = raw["format"], raw["data"], raw["source"], raw["sha256"]
+    if fmt not in IMAGE_FORMATS:
+        raise WorkerError("image-format", "Only JPEG or PNG images are accepted.")
+    if source not in IMAGE_SOURCES:
+        raise WorkerError("image-source", "The image must come from an owner-approved camera or screen capture.")
+    if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
+        raise WorkerError("image", "The image needs its SHA-256.")
+    if not isinstance(data, str) or not (4 <= len(data) <= (IMAGE_MAX_BYTES * 4) // 3 + 4) or len(data) % 4 or not B64.match(data):
+        raise WorkerError("image-size", "The image must be bounded base64 (6 MB at most).", 413)
+    try:
+        raw_bytes = base64.b64decode(data, validate=True)
+    except (binascii.Error, ValueError) as e:
+        raise WorkerError("image", "The image is not valid base64.") from e
+    if not 1 <= len(raw_bytes) <= IMAGE_MAX_BYTES:
+        raise WorkerError("image-size", "The image must be 6 MB or smaller.", 413)
+    if not raw_bytes.startswith(IMAGE_FORMATS[fmt][0]):
+        raise WorkerError("image-format", "The image bytes do not match their declared format.")
+    if hashlib.sha256(raw_bytes).hexdigest() != digest:
+        raise WorkerError("image-integrity", "The image bytes do not match their hash.")
+    return {"format": fmt, "bytes": raw_bytes, "source": source}
+
+
+def image_tokens(width, height):
+    """Language-model tokens one image costs: the Qwen3-VL processor's own resize arithmetic (multiples of 32 px, one
+    token per 32 x 32), with this worker's pixel ceiling and the larger known pixel floor, so small images are not
+    under-budgeted."""
+    f = IMAGE_TOKEN_SIDE
+    h, w = max(f, round(height / f) * f), max(f, round(width / f) * f)
+    if h * w > IMAGE_MAX_PIXELS:
+        beta = math.sqrt(height * width / IMAGE_MAX_PIXELS)
+        h, w = max(f, math.floor(height / beta / f) * f), max(f, math.floor(width / beta / f) * f)
+    elif h * w < IMAGE_MIN_PROCESSOR_PIXELS:
+        beta = math.sqrt(IMAGE_MIN_PROCESSOR_PIXELS / (height * width))
+        h, w = math.ceil(height * beta / f) * f, math.ceil(width * beta / f) * f
+    return (h // f) * (w // f)
+
+
+def decode_image(spec):
+    """Validated bytes -> an in-memory RGB PIL image within the pixel budget, plus scalar facts (no pixels leave)."""
+    from PIL import Image, ImageOps, ImageStat
+    began = time.perf_counter()
+    Image.MAX_IMAGE_PIXELS = IMAGE_MAX_DECODED_PIXELS
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", Image.DecompressionBombWarning)
+            img = Image.open(io.BytesIO(spec["bytes"]))
+            if img.format != IMAGE_FORMATS[spec["format"]][1]:
+                raise WorkerError("image-format", "The image bytes do not match their declared format.")
+            w0, h0 = img.size
+            if not (IMAGE_MIN_SIDE <= w0 <= IMAGE_MAX_SIDE and IMAGE_MIN_SIDE <= h0 <= IMAGE_MAX_SIDE) or w0 * h0 > IMAGE_MAX_DECODED_PIXELS:
+                raise WorkerError("image-dimensions", "The image must be 32-8,192 pixels per side and at most 40 megapixels.")
+            img.load()
+    except WorkerError:
+        raise
+    except (Image.DecompressionBombError, Image.DecompressionBombWarning) as e:
+        raise WorkerError("image-dimensions", "The image is too large to decode safely.") from e
+    except Exception as e:
+        raise WorkerError("image-decode", "The image could not be decoded.") from e
+    img = ImageOps.exif_transpose(img).convert("RGB")
+    w, h = img.size
+    if w * h > IMAGE_MAX_PIXELS:
+        scale = math.sqrt(IMAGE_MAX_PIXELS / (w * h))
+        img = img.resize((max(IMAGE_MIN_SIDE, int(w * scale)), max(IMAGE_MIN_SIDE, int(h * scale))), Image.Resampling.BICUBIC)
+    thumb = img.convert("L").resize((64, 36), Image.Resampling.BILINEAR)
+    stat = ImageStat.Stat(thumb)
+    facts = {"source": spec["source"], "format": spec["format"], "bytes": len(spec["bytes"]), "sourceWidth": w0, "sourceHeight": h0,
+             "width": img.size[0], "height": img.size[1], "tokens": image_tokens(*img.size),
+             "meanLuminance": round(stat.mean[0]), "luminanceSpread": round(stat.stddev[0], 1),
+             "prepMs": (time.perf_counter() - began) * 1000}
+    if stat.stddev[0] < IMAGE_BLANK_SPREAD:
+        raise WorkerError("blank-image", "The capture is blank (one flat colour); it was not shown to the model.")
+    return img, facts
+
+
+def physical_memory_gb():
+    try:
+        return os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 1e9
+    except (ValueError, OSError, AttributeError):
+        return None
+
+
 def validate_request(body):
     request_id = body.get("requestId")
     messages = body.get("messages")
@@ -67,7 +182,7 @@ def validate_request(body):
         raise WorkerError("messages", "A conversation request must end with the current user turn.")
     if not isinstance(n, int) or isinstance(n, bool) or not (1 <= n <= MAX_OUTPUT_TOKENS):
         raise WorkerError("output-limit", "Output is bounded to 1–768 tokens.")
-    return request_id, messages, n
+    return request_id, messages, n, validate_image(body.get("image"))
 
 
 class VisibleText:
@@ -116,6 +231,31 @@ class VisibleText:
         return out
 
 
+def vision_probe_images():
+    """Two synthetic, in-memory images for the vision readiness check (no owner content, nothing written)."""
+    from PIL import Image, ImageDraw
+    shapes = Image.new("RGB", (512, 384), (255, 255, 255))
+    d = ImageDraw.Draw(shapes)
+    d.ellipse((48, 112, 208, 272), fill=(220, 20, 20))
+    d.rectangle((304, 112, 464, 272), fill=(20, 60, 220))
+    blank = Image.new("RGB", (512, 384), (128, 128, 128))
+    return [
+        {"id": "shapes", "image": shapes, "expect": {"circle": "red", "square": "blue"},
+         "question": "There is one circle and one square in this image. Reply exactly in the form: circle=<colour>, square=<colour>"},
+        {"id": "blank-control", "image": blank, "expect": "no",
+         "question": "Is there any object, person, text or shape in this image? Answer only yes or no."},
+    ]
+
+
+def score_vision_probe(case, answer):
+    """True only for the known answer: the right colour bound to each shape, or a plain "no" on the blank control."""
+    a = answer.strip().lower()
+    if case["id"] == "blank-control":
+        return re.match(r"^\W*no\b", a) is not None
+    got = {k: (re.search(rf"{k}\W+(?:is\W+)?(\w+)", a) or [None, None])[1] for k in ("circle", "square")}
+    return got == case["expect"]
+
+
 class MlxRuntime:
     def __init__(self, model_path):
         if sys.platform != "darwin":
@@ -133,13 +273,14 @@ class MlxRuntime:
         self.tokenizer = getattr(self.processor, "tokenizer", self.processor)
         self.identity = {"id": MODEL, "runtime": "mlx-vlm", "runtimeVersion": "0.7.8", "configSha256": self.config_hash, "contextTokens": CONTEXT_TOKENS, "fixture": False}
 
-    def prompt(self, messages, max_tokens):
+    def prompt(self, messages, max_tokens, image_tokens=0):
         selected = list(messages)
         dropped = 0
         while True:
-            prompt = self.template(self.processor, self.config, selected, num_images=0, num_audios=0, enable_thinking=False)
+            # An image's placeholder belongs to the current (last user) turn; its expanded tokens are budgeted here.
+            prompt = self.template(self.processor, self.config, selected, num_images=1 if image_tokens else 0, num_audios=0, enable_thinking=False)
             count = len(self.tokenizer.encode(prompt))
-            if count + max_tokens <= CONTEXT_TOKENS:
+            if count + image_tokens + max_tokens <= CONTEXT_TOKENS:
                 return prompt, count, dropped
             first = 1 if selected[0]["role"] == "system" else 0
             if len(selected) - first <= 1:
@@ -151,30 +292,55 @@ class MlxRuntime:
                 del selected[first]
                 dropped += 1
 
-    def generate(self, messages, max_tokens, cancelled):
-        prompt, count, dropped = self.prompt(messages, max_tokens)
-        yield {"type": "context", "promptTokens": count, "droppedMessages": dropped, "contextTokens": CONTEXT_TOKENS}
+    def memory_budget(self):
+        """One image adds transient activations on top of the resident model. Refuse rather than risk memory pressure."""
+        active = self.mx.get_active_memory() / 1e9
+        total = physical_memory_gb()
+        if total is None:
+            raise WorkerError("memory-budget", "This Mac's memory size could not be read, so no image was processed.", 507)
+        ceiling = total * 0.70
+        if active + IMAGE_MEMORY_HEADROOM_GB > ceiling:
+            raise WorkerError("memory-budget", f"Not enough free model memory for an image ({active:.1f} GB in use, {ceiling:.1f} GB ceiling); nothing was processed.", 507)
+        return {"activeGb": round(active, 2), "ceilingGb": round(ceiling, 2), "headroomGb": IMAGE_MEMORY_HEADROOM_GB, "physicalGb": round(total, 1)}
+
+    def generate(self, messages, max_tokens, cancelled, image=None):
+        pil, facts = image if image is not None else (None, None)
+        budget = self.memory_budget() if pil is not None else None
+        prompt, count, dropped = self.prompt(messages, max_tokens, facts["tokens"] if facts else 0)
+        context = {"type": "context", "promptTokens": count, "droppedMessages": dropped, "contextTokens": CONTEXT_TOKENS}
+        if facts:
+            context.update(modality="image", image={**facts, "memoryBudget": budget})
+            reset = getattr(self.mx, "reset_peak_memory", None)
+            if reset: reset()
+        yield context
         filt = VisibleText()
         last = None
         begun, first_token = time.perf_counter(), None
-        for packet in self.stream(self.model, self.processor, prompt=prompt, max_tokens=max_tokens,
-                                  temperature=0.6, top_p=0.95, max_kv_size=CONTEXT_TOKENS,
-                                  prefill_step_size=512, enable_thinking=False, skip_special_tokens=True):
-            if cancelled.is_set():
-                break
-            if first_token is None and packet.generation_tokens > 0:
-                first_token = time.perf_counter()
-            last = packet
-            text = filt.feed(packet.text, packet.finish_reason is not None)
-            if text:
-                yield {"type": "text", "text": text}
+        media = {"image": [pil]} if pil is not None else {}
+        try:
+            for packet in self.stream(self.model, self.processor, prompt=prompt, max_tokens=max_tokens,
+                                      temperature=0.6, top_p=0.95, max_kv_size=CONTEXT_TOKENS,
+                                      prefill_step_size=512, enable_thinking=False, skip_special_tokens=True, **media):
+                if cancelled.is_set():
+                    break
+                if first_token is None and packet.generation_tokens > 0:
+                    first_token = time.perf_counter()
+                last = packet
+                text = filt.feed(packet.text, packet.finish_reason is not None)
+                if text:
+                    yield {"type": "text", "text": text}
+        finally:
+            media.clear(); pil = image = None
+            if facts: gc.collect()
         if last is not None:
-            yield {"type": "metrics", "promptTokens": last.prompt_tokens, "outputTokens": last.generation_tokens,
-                   "promptTokensPerSecond": last.prompt_tps, "outputTokensPerSecond": last.generation_tps,
-                   "mlxPeakMemoryGb": last.peak_memory, "mlxActiveMemoryGb": self.mx.get_active_memory() / 1e9,
-                   "firstGeneratedTokenMs": None if first_token is None else (first_token - begun) * 1000,
-                   "promptProcessingMs": 1000 * last.prompt_tokens / last.prompt_tps if last.prompt_tps else None,
-                   "finishReason": last.finish_reason}
+            metrics = {"type": "metrics", "promptTokens": last.prompt_tokens, "outputTokens": last.generation_tokens,
+                       "promptTokensPerSecond": last.prompt_tps, "outputTokensPerSecond": last.generation_tps,
+                       "mlxPeakMemoryGb": last.peak_memory, "mlxActiveMemoryGb": self.mx.get_active_memory() / 1e9,
+                       "firstGeneratedTokenMs": None if first_token is None else (first_token - begun) * 1000,
+                       "promptProcessingMs": 1000 * last.prompt_tokens / last.prompt_tps if last.prompt_tps else None,
+                       "finishReason": last.finish_reason}
+            if facts: metrics["imageDiscarded"] = True
+            yield metrics
         self.mx.clear_cache()  # release temporary allocator cache, not the resident model weights
 
     def self_check(self):
@@ -182,13 +348,35 @@ class MlxRuntime:
         if not any(x["type"] == "metrics" and x.get("outputTokens", 0) >= 1 for x in result):
             raise WorkerError("self-check", "The loaded runtime did not produce a real token.", 424)
 
+    def vision_check(self, cancelled):
+        """The real loaded model on two synthetic images: a known answer and a blank-image hallucination control."""
+        cases, peak = [], 0.0
+        for case in vision_probe_images():
+            began = time.perf_counter()
+            img = case.pop("image")
+            facts = {"source": "probe", "format": "synthetic", "bytes": 0, "sourceWidth": img.size[0], "sourceHeight": img.size[1],
+                     "width": img.size[0], "height": img.size[1], "tokens": image_tokens(*img.size)}
+            text = ""
+            for packet in self.generate([{"role": "user", "content": case["question"]}], 24, cancelled, (img, facts)):
+                if packet["type"] == "text": text += packet["text"]
+                if packet["type"] == "metrics": peak = max(peak, packet.get("mlxPeakMemoryGb") or 0.0)
+            img = None
+            if cancelled.is_set():
+                raise WorkerError("cancelled", "The vision check was cancelled.", 409)
+            cases.append({"id": case["id"], "answer": text.strip()[:120], "passed": score_vision_probe(case, text),
+                          "ms": round((time.perf_counter() - began) * 1000), "imageTokens": facts["tokens"]})
+        return {"passed": all(c["passed"] for c in cases), "cases": cases, "mlxPeakMemoryGb": peak, "fixture": False}
+
 
 def serve(token, model_path, port=0, runtime_factory=MlxRuntime):
     if not token:
         raise WorkerError("auth", "Missing per-spawn worker token.", 403)
     started = time.perf_counter()
     state = {"state": "starting", "protocol": PROTOCOL, "identity": None, "loadMs": None,
-             "selfCheckMs": None, "activeRequestId": None, "requests": 0, "lastMetrics": None, "error": None}
+             "selfCheckMs": None, "activeRequestId": None, "requests": 0, "lastMetrics": None, "error": None,
+             "image": {"protocol": IMAGE_PROTOCOL, "perRequest": 1, "formats": sorted(IMAGE_FORMATS), "sources": list(IMAGE_SOURCES),
+                       "maxBytes": IMAGE_MAX_BYTES, "maxPixels": IMAGE_MAX_PIXELS},
+             "visionCheck": None}
     runtime = None
     inference_lock = threading.Lock()
     cancel = threading.Event()
@@ -224,10 +412,13 @@ def serve(token, model_path, port=0, runtime_factory=MlxRuntime):
             if not self.auth(): return
             try:
                 size = int(self.headers.get("Content-Length", "-1"))
-                if not 0 <= size <= MAX_BODY:
+                if not 0 <= size <= IMAGE_MAX_BODY:
                     raise WorkerError("body-limit", "A bounded Content-Length is required.", 413)
                 body = json.loads(self.rfile.read(size) or b"{}")
                 if not isinstance(body, dict): raise WorkerError("body", "Object request required.")
+                # Only a request carrying one image may exceed the text bound.
+                if size > MAX_BODY and not (self.path == "/generate" and body.get("image") is not None):
+                    raise WorkerError("body-limit", "A bounded Content-Length is required.", 413)
                 if self.path == "/shutdown":
                     cancel.set(); self.send_json(200, {"ok": True})
                     threading.Thread(target=server.shutdown, daemon=True).start(); return
@@ -236,10 +427,19 @@ def serve(token, model_path, port=0, runtime_factory=MlxRuntime):
                     if matching:
                         cancel_at = time.perf_counter(); cancel.set()
                     self.send_json(200, {"ok": True, "matched": matching}); return
+                if self.path == "/vision-check":
+                    self.vision_check(); return
                 if self.path != "/generate":
                     self.send_json(404, {"error": "unknown route"}); return
-                request_id, messages, maximum = validate_request(body)
+                request_id, messages, maximum, image_spec = validate_request(body)
+                body = None
                 if state["state"] != "ready": raise WorkerError("not-ready", "Model readiness has not been established.", 503)
+                prepared = None
+                if image_spec is not None:
+                    if not (state["visionCheck"] or {}).get("passed"):
+                        raise WorkerError("vision-not-ready", "Images are refused until this model passes its vision readiness check.", 409)
+                    prepared = decode_image(image_spec)
+                    image_spec = None
                 if not inference_lock.acquire(blocking=False): raise WorkerError("busy", "One generation at a time; no unbounded queue.", 409)
             except WorkerError as e:
                 self.send_json(e.status, {"error": {"code": e.code, "message": str(e)}}); return
@@ -253,9 +453,11 @@ def serve(token, model_path, port=0, runtime_factory=MlxRuntime):
             self.send_response(200); self.send_header("Content-Type", "application/x-ndjson"); self.send_header("Cache-Control", "no-store"); self.end_headers()
             def emit(packet):
                 self.wfile.write((json.dumps({**packet, "requestId": request_id}) + "\n").encode()); self.wfile.flush()
+            stream = None
             try:
                 emit({"type": "started", "identity": state["identity"]})
-                for packet in runtime.generate(messages, maximum, cancel):
+                stream = runtime.generate(messages, maximum, cancel, **({"image": prepared} if prepared is not None else {}))
+                for packet in stream:
                     if cancel.is_set(): break
                     if packet["type"] == "text":
                         shown += len(packet["text"])
@@ -276,8 +478,30 @@ def serve(token, model_path, port=0, runtime_factory=MlxRuntime):
                 try: emit({"type": "error", "code": getattr(e, "code", "inference"), "message": str(e)[:300]})
                 except (BrokenPipeError, ConnectionResetError): pass
             finally:
+                if prepared is not None and stream is not None:
+                    stream.close()   # a cancelled image turn releases its image now, not at garbage collection
+                prepared = stream = None   # the decoded image is discarded with this request
                 state["activeRequestId"] = None
                 inference_lock.release()
+
+        def vision_check(self):
+            """Run the model's vision readiness check (synthetic images only) and remember the result for this process."""
+            if state["state"] != "ready":
+                self.send_json(503, {"error": {"code": "not-ready", "message": "Model readiness has not been established."}}); return
+            if not hasattr(runtime, "vision_check"):
+                self.send_json(501, {"error": {"code": "vision-unsupported", "message": "This runtime has no image path."}}); return
+            if not inference_lock.acquire(blocking=False):
+                self.send_json(409, {"error": {"code": "busy", "message": "One generation at a time; no unbounded queue."}}); return
+            cancel.clear()
+            began = time.perf_counter()
+            try:
+                result = runtime.vision_check(cancel)
+            except Exception as e:
+                result = {"passed": False, "cases": [], "error": {"code": getattr(e, "code", "vision-check"), "message": str(e)[:300]}}
+            finally:
+                inference_lock.release()
+            state["visionCheck"] = {**result, "at": time.time() * 1000, "ms": round((time.perf_counter() - began) * 1000)}
+            self.send_json(200, state["visionCheck"])
 
     server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     server.daemon_threads = True

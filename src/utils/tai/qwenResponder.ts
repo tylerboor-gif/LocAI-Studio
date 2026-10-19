@@ -2,7 +2,8 @@ import type { TaiResponder, TaiResponderContext } from './responder';
 import { personaFor } from './persona';
 import { BRAIN_MANIFESTS } from './brains/manifests';
 import type { BrainManifest } from './contracts';
-import type { TaiLocalGenerationReceipt, TaiTurnV1 } from './sessionProtocol';
+import type { TaiImageReceipt, TaiLocalGenerationReceipt, TaiTurnV1 } from './sessionProtocol';
+import { finishLook, lookInstruction, lookRefusalText, takeLook, type ArmedLook } from './senses/look';
 
 export const QWEN_LOCAL_MODEL = 'mlx-community/Qwen3.5-4B-MLX-4bit';
 type Message = { role: 'system' | 'user' | 'assistant'; content: string };
@@ -86,9 +87,12 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       const signal = context.signal ?? new AbortController().signal;
       if (signal.aborted) throw abortError();
       const requestId = `qwen-${globalThis.crypto.randomUUID()}`;
+      // v6.8.5.1 — an armed look (Test Lab → Look) is taken by this turn only: one image, by reference, then gone.
+      const look: ArmedLook | null = takeLook(userText);
       // The local worker accepts exactly one system message, and only first (locai-qwen-worker.py): recalled memory
       // joins it rather than following it (v6.8.5 Gate C: a second system message refused every recalled turn).
-      const system = opts.systemPrompt ?? personaFor(opts.brain ?? BRAIN_MANIFESTS.qwen, context.behaviorText, context.capabilities).text;
+      const persona = opts.systemPrompt ?? personaFor(opts.brain ?? BRAIN_MANIFESTS.qwen, context.behaviorText, context.capabilities).text;
+      const system = look ? `${persona}\n\n${lookInstruction(look)}` : persona;
       const messages: Message[] = [{ role: 'system', content: context.memory?.full.text ? `${system}\n\n${context.memory.full.text}` : system },
         ...historyMessages(context.history ?? [], context.currentTurnId), { role: 'user', content: userText }];
       let clientDroppedMessages = 0;
@@ -100,12 +104,27 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       let text = '', finished = false, firstText: number | undefined;
       const began = now();
       let receipt: TaiLocalGenerationReceipt = { requestId, modelId: identity.id, runtime: 'mlx-vlm', runtimeVersion: '0.7.8', configSha256: identity.configSha256, contextTokens: identity.contextTokens, clientDroppedMessages };
+      let image: TaiImageReceipt | null = look ? { source: look.capture.source, consent: look.capture.source === 'camera' ? 'camera-look' : 'screen-look', captureMs: look.capture.captureMs,
+        outcome: 'failed', discarded: false, ...(look.targetLabel ? { target: look.targetLabel } : {}) } : null;
+      const withImage = () => { if (image) receipt = { ...receipt, image: { ...image } }; };
       const cancel = () => { void call('cancel', { requestId }).catch(() => undefined); };
       signal.addEventListener('abort', cancel, { once: true });
       let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
       try {
-        const r = await call('generate', { requestId, messages, maxTokens: opts.maxTokens ?? 512 }, signal);
-        if (!r.ok || !r.body) { const b = await r.json().catch(() => ({})); throw new Error(typeof b.error === 'string' ? b.error : b.error?.message ?? `Local generation refused (HTTP ${r.status}).`); }
+        const r = await call('generate', { requestId, messages, maxTokens: opts.maxTokens ?? 512, ...(look ? { image: { ref: look.capture.imageRef } } : {}) }, signal);
+        if (!r.ok || !r.body) {
+          const b = await r.json().catch(() => ({}));
+          const message = typeof b.error === 'string' ? b.error : b.error?.message ?? `Local generation refused (HTTP ${r.status}).`;
+          if (look && image) {
+            // The capture was refused before the model saw it (blank, expired, not ready, memory): say so truthfully.
+            const code = String(b.code ?? b.error?.code ?? '');
+            const refusal = lookRefusalText(code, message);
+            image = { ...image, outcome: refusal.outcome, discarded: true }; withImage();
+            finished = true; context.onReceipt?.(receipt); finishLook(refusal.outcome, image, message);
+            context.onText?.(refusal.text); return refusal.text;
+          }
+          throw new Error(message);
+        }
         reader = r.body.getReader();
         const dec = new TextDecoder(); let buffer = '';
         const packet = (line: string) => {
@@ -122,6 +141,16 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
             if (text.length + e.text.length > 16000) throw new Error('Local answer exceeded its output bound.');
             firstText ??= now() - began; text += e.text; context.onText?.(e.text);
           }
+          if (image && e.type === 'context' && e.modality === 'image' && e.image && typeof e.image === 'object') {
+            // Scalars the worker measured after decoding; nothing here can carry pixels.
+            const f = e.image as Record<string, unknown>;
+            for (const k of ['format', 'bytes', 'sourceWidth', 'sourceHeight', 'width', 'height', 'tokens', 'meanLuminance', 'luminanceSpread', 'prepMs'] as const)
+              if ((k === 'format' ? typeof f[k] === 'string' : typeof f[k] === 'number' && Number.isFinite(f[k]))) (image as unknown as Record<string, unknown>)[k] = k === 'format' ? String(f[k]).slice(0, 8) : f[k];
+            const mb = f.memoryBudget as TaiImageReceipt['memoryBudget'];
+            if (mb && typeof mb === 'object') image.memoryBudget = { activeGb: Number(mb.activeGb), ceilingGb: Number(mb.ceilingGb), headroomGb: Number(mb.headroomGb), physicalGb: Number(mb.physicalGb) };
+            withImage();
+          }
+          if (image && e.type === 'metrics' && e.imageDiscarded === true) { image.discarded = true; withImage(); }
           if (e.type === 'context' || e.type === 'metrics' || e.type === 'completed') {
             const m = e.type === 'completed' ? e.metrics : e;
             for (const k of ['promptTokens','outputTokens','droppedMessages','firstGeneratedTokenMs','firstVisibleTextMs','promptProcessingMs','completionMs','outputTokensPerSecond','mlxPeakMemoryGb','mlxActiveMemoryGb','cancelLatencyMs'] as const)
@@ -141,7 +170,16 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
           let i; while ((i = buffer.indexOf('\n')) >= 0) { const line = buffer.slice(0, i); buffer = buffer.slice(i + 1); if (line.trim()) packet(line); }
         }
         if (!finished || !text.trim()) throw new Error('Local response ended without a complete safe answer.');
+        if (image) { image = { ...image, outcome: 'answered' }; withImage(); context.onReceipt?.(receipt); finishLook('answered', image); }
         return text;
+      } catch (e) {
+        if (image && image.outcome !== 'answered' && !finished) {
+          const cancelled = signal.aborted || (e as Error)?.name === 'AbortError';
+          // The launcher slot was taken by this request; the worker drops the decoded image when its request ends.
+          image = { ...image, outcome: cancelled ? 'cancelled' : 'failed', discarded: true }; withImage(); context.onReceipt?.(receipt);
+          finishLook(image.outcome, image, cancelled ? null : String((e as Error)?.message ?? e).slice(0, 200));
+        }
+        throw e;
       } finally {
         signal.removeEventListener('abort', cancel);
         await reader?.cancel().catch(() => undefined);

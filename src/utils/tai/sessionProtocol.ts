@@ -66,6 +66,26 @@ export interface TaiLocalGenerationReceipt {
   mlxActiveMemoryGb?: number;
   cancelLatencyMs?: number;
   finishReason?: string;
+  /** v6.8.5.1 — present only on a look turn: scalar facts about the one image Qwen received, never its pixels. */
+  image?: TaiImageReceipt;
+}
+
+/** v6.8.5.1 (#59) — provenance of one owner-approved look. Counts, sizes and outcomes only. */
+export interface TaiImageReceipt {
+  source: 'camera' | 'screen';
+  consent: 'camera-look' | 'screen-look';
+  /** The worker's own facts after decoding: original and model-input sizes, image tokens, blankness scalars. */
+  format?: string; bytes?: number; sourceWidth?: number; sourceHeight?: number; width?: number; height?: number; tokens?: number;
+  meanLuminance?: number; luminanceSpread?: number; prepMs?: number; captureMs?: number | null;
+  memoryBudget?: { activeGb: number; ceilingGb: number; headroomGb: number; physicalGb: number } | null;
+  /** When this process last passed its vision readiness check (ms since epoch). */
+  visionCheckAt?: number | null;
+  /** answered · blank-image · refused · expired · failed · cancelled */
+  outcome: 'answered' | 'blank-image' | 'refused' | 'expired' | 'failed' | 'cancelled';
+  /** True once the worker reports the decoded image released (or the slot was dropped before it was sent). */
+  discarded: boolean;
+  /** A window/display label the owner chose (screen looks only). */
+  target?: string;
 }
 
 /** Audible delivery of an assistant turn. `heard` is only ever set from a playback receipt. */

@@ -8,6 +8,7 @@ import type { TaiTurnV1 } from '../sessionProtocol';
 import { BRAIN_MANIFESTS } from './manifests';
 import { AppleGuardrailRefusal, AppleUnavailable, type AppleBrain } from './appleBrain';
 import type { HybridSenses, SenseTurn } from '../senses/senseContext';
+import { lookFor } from '../senses/look';
 
 export type AnsweredBy = 'apple' | 'qwen' | 'apple-then-qwen' | 'cloud' | 'none';
 export type RouteTier = 'rules' | 'apple-model' | 'keyword-fallback';
@@ -64,7 +65,10 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
     async prewarm() { if (appleReady) await apple.prewarm(); },
     async close() { await Promise.allSettled([qwen.close?.(), apple.close?.()]); appleReady = false; },
     async respond(text: string, context: TaiResponderContext) {
-      const decision = await route(text, context, { appleReady });
+      // v6.8.5.1: a turn carrying an owner-approved look goes to Qwen. Apple's model cannot see pixels (D25).
+      const decision = lookFor(text)
+        ? { decisionId: `look-${Date.now().toString(36)}`, answer: 'qwen' as const, tier: 'rules' as const, intent: 'look', reason: 'You shared one image: only Qwen can see it; Apple Intelligence cannot.' }
+        : await route(text, context, { appleReady });
       brain.onEvent?.({ type: 'routed', decision });
       const { answer: _answer, ...facts } = decision;
       context.onRoute?.({ ...facts, answeredBy: decision.answer });

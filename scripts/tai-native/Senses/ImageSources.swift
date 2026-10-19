@@ -7,8 +7,13 @@
 // deleted at once; screen and camera images are never written to disk.
 //
 // TAI's camera policy is defined here once for Swift (TAI_CAMERA_USE) and once in src/utils/tai/cameraPolicy.ts; a test
-// asserts they agree. In v6.8.5 TAI cannot use the camera: the only camera capture this app performs is the owner's
-// Acceptance smoke (purpose "owner-smoke"), one still, discarded after analysis. frames() is built but refused.
+// asserts they agree. TAI cannot use the camera on his own: the only camera captures this app performs are the owner's
+// Acceptance smoke (purpose "owner-smoke") and, from v6.8.5.1, the owner's Look click in Test Lab (purpose "owner-look").
+// Each is one still; the purpose comes from the launcher's consent grant, never from the caller. frames() is refused.
+//
+// v6.8.5.1 — `look` (#59): one still from the camera or an owner-chosen window/display, encoded as JPEG (longest side
+// at most 2,048 px) and written 0600 into the exchange directory for the launcher, which reads and deletes it at once
+// and hands it to the local Qwen worker. This app keeps nothing.
 //
 // Every API marked VERIFY sits in one adapter function, so a compile error is a one-function fix.
 
@@ -19,10 +24,12 @@ import Foundation
 import ImageIO
 import ScreenCaptureKit
 
-/// TAI may not use the camera in v6.8.5. Only the owner's Acceptance camera smoke may capture one still.
+/// TAI may not use the camera on his own. Only the owner's Acceptance camera smoke or Look click may capture one still.
 let TAI_CAMERA_USE = false
 let CAMERA_SMOKE_PURPOSE = "owner-smoke"
+let CAMERA_LOOK_PURPOSE = "owner-look"
 let CAMERA_MAX_FPS = 2.0
+let LOOK_MAX_SIDE = 2048
 
 /// Set by main.swift: `<socket dir>/x`, created 0700 by the launcher. Dropped images arrive here.
 var sensesExchangeDir = ""
@@ -32,7 +39,7 @@ enum ImageSourceError: Error { case refused(String), unavailable(String), invali
 protocol ImageSource: AnyObject {
     var id: String { get }
     var kind: String { get }          // "drop" | "screen" | "camera"
-    var consent: String { get }       // "owner-provided" | "each-capture" | "owner-smoke-only"
+    var consent: String { get }       // "owner-provided" | "each-capture" | "owner-initiated-only"
     func readiness() -> (state: String, detail: String)
     /// One image, in memory.
     func still(_ args: [String: Any]) async throws -> CGImage
@@ -98,7 +105,7 @@ final class ScreenSource: ImageSource {
     func frames(_ args: [String: Any], maxFrames: Int, onFrame: @escaping (CGImage) -> Void) async throws { throw ImageSourceError.refused("Continuous screen capture is not part of LocAI.") }
 }
 
-// ── camera: built, not enabled for TAI ───────────────────────────────────────────────────────────
+// ── camera: built, not enabled for TAI on his own ────────────────────────────────────────────────
 /// VERIFY (macOS 26): device type names for built-in, external (USB) and Continuity Camera devices.
 func cameraDeviceTypes() -> [AVCaptureDevice.DeviceType] { [.builtInWideAngleCamera, .external, .continuityCamera] }
 func cameraDevices() -> [AVCaptureDevice] {
@@ -171,9 +178,9 @@ final class CIContextHolder {
 }
 
 final class CameraSource: ImageSource {
-    let id = "camera", kind = "camera", consent = "owner-smoke-only"
+    let id = "camera", kind = "camera", consent = "owner-initiated-only"
     func readiness() -> (state: String, detail: String) {
-        cameraDevices().isEmpty ? ("not-applicable", "No camera is connected.") : ("built-not-enabled", "Built; TAI cannot use the camera in this version.")
+        cameraDevices().isEmpty ? ("not-applicable", "No camera is connected.") : ("built-not-enabled", "Built; TAI cannot use the camera on his own. Only your camera smoke or Look click takes one still.")
     }
     private func device(_ args: [String: Any]) throws -> AVCaptureDevice {
         let all = cameraDevices()
@@ -182,9 +189,11 @@ final class CameraSource: ImageSource {
         return all[0]
     }
     func still(_ args: [String: Any]) async throws -> CGImage {
-        // The single exception to TAI_CAMERA_USE == false: the owner's Acceptance camera smoke.
-        guard TAI_CAMERA_USE || (args["purpose"] as? String) == CAMERA_SMOKE_PURPOSE else {
-            throw ImageSourceError.refused("TAI cannot use the camera in this version. Only the owner's camera smoke can take one still.")
+        // The two exceptions to TAI_CAMERA_USE == false, both one still on an owner action: the Acceptance camera smoke
+        // and the Look click. The launcher sets the purpose from its consent grant.
+        let purpose = args["purpose"] as? String
+        guard TAI_CAMERA_USE || purpose == CAMERA_SMOKE_PURPOSE || purpose == CAMERA_LOOK_PURPOSE else {
+            throw ImageSourceError.refused("TAI cannot use the camera on his own. Only the owner's camera smoke or Look click can take one still.")
         }
         let d = try device(args)
         if cameraPermission() == "not-requested" { guard await AVCaptureDevice.requestAccess(for: .video) else { throw ImageSourceError.refused("Camera permission was not given.") } }
@@ -200,6 +209,33 @@ final class CameraSource: ImageSource {
     }
 }
 
+// ── look: one still handed to LocAI for the local Qwen model (v6.8.5.1) ─────────────────────────
+/// VERIFY (SDK 26.5): CGContext redraw (drops alpha, device RGB) and ImageIO JPEG encoding in memory.
+func encodeLookJPEG(_ image: CGImage, maxSide: Int = LOOK_MAX_SIDE, quality: Double = 0.88) -> (data: Data, width: Int, height: Int)? {
+    let scale = min(1.0, Double(maxSide) / Double(max(image.width, image.height)))
+    let w = max(32, Int(Double(image.width) * scale)), h = max(32, Int(Double(image.height) * scale))
+    guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
+    ctx.interpolationQuality = .high
+    ctx.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+    guard let scaled = ctx.makeImage() else { return nil }
+    let out = NSMutableData()
+    guard let dest = CGImageDestinationCreateWithData(out as CFMutableData, "public.jpeg" as CFString, 1, nil) else { return nil }
+    CGImageDestinationAddImage(dest, scaled, [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)
+    guard CGImageDestinationFinalize(dest) else { return nil }
+    return (out as Data, w, h)
+}
+
+/// Writes the encoded still 0600 into the exchange directory under a random name; the launcher deletes it on read.
+func writeLookFile(_ data: Data) throws -> String {
+    guard !sensesExchangeDir.isEmpty else { throw ImageSourceError.unavailable("No exchange directory.") }
+    let name = "look-" + (0..<9).map { _ in String(format: "%02x", UInt8.random(in: 0...255)) }.joined() + ".jpg"
+    let path = URL(fileURLWithPath: sensesExchangeDir).appendingPathComponent(name).path
+    guard FileManager.default.createFile(atPath: path, contents: data, attributes: [.posixPermissions: 0o600]) else {
+        throw ImageSourceError.unavailable("The capture could not be handed to LocAI.")
+    }
+    return name
+}
+
 // ── registry and module ──────────────────────────────────────────────────────────────────────────
 let IMAGE_SOURCES: [ImageSource] = [DropSource(), ScreenSource(), CameraSource()]
 func imageSource(_ id: String) -> ImageSource? { IMAGE_SOURCES.first { $0.id == id } }
@@ -208,7 +244,7 @@ final class ImageSourceModule: BrokerModule {
     let id = "imageSource"
     let version = "1"
     func manifest() -> [String: Any] {
-        ["id": id, "version": version, "contract": "image-source/1", "operations": ["list", "targets", "cameras"],
+        ["id": id, "version": version, "contract": "image-source/1", "operations": ["list", "targets", "cameras", "look"],
          "readiness": "ready", "readinessReason": "",
          "permission": ["screen": screenPermission(), "camera": cameraPermission()],
          "taiCameraUse": TAI_CAMERA_USE, "osGating": ["minimum": "26.0"],
@@ -225,6 +261,29 @@ final class ImageSourceModule: BrokerModule {
             }
         case "cameras":
             call.finish(["cameras": cameraDevices().map { ["id": $0.uniqueID, "label": $0.localizedName, "kind": cameraKind($0)] }, "permission": cameraPermission(), "taiCameraUse": TAI_CAMERA_USE])
+        case "look":
+            let sourceId = call.args["source"] as? String ?? ""
+            guard sourceId == "camera" || sourceId == "screen", let source = imageSource(sourceId) else {
+                call.fail("invalid", "A look comes from the camera or a screen capture.", .invalid); return
+            }
+            Task { @MainActor in
+                let started = Date()
+                do {
+                    let still = try await source.still(call.args)   // the camera session has stopped when this returns
+                    let captureMs = Int(Date().timeIntervalSince(started) * 1000)
+                    guard let jpeg = encodeLookJPEG(still) else { call.fail("encode", "The capture could not be prepared.", .error); return }
+                    let blank = imageBlankness(still)
+                    let handle = try writeLookFile(jpeg.data)
+                    var out: [String: Any] = ["handle": handle, "source": sourceId, "width": jpeg.width, "height": jpeg.height,
+                                              "bytes": jpeg.data.count, "captureMs": captureMs, "kept": false]
+                    if sourceId == "camera" { out["cameraStopped"] = true }
+                    for (k, v) in blank { out[k] = v }
+                    call.finish(out, receiptExtra: ["source": sourceId, "bytes": jpeg.data.count])
+                } catch ImageSourceError.refused(let why) { call.fail("refused", why, .refused)
+                } catch ImageSourceError.unavailable(let why) { call.fail("unavailable", why, .unavailable)
+                } catch ImageSourceError.invalid(let why) { call.fail("invalid", why, .invalid)
+                } catch { call.fail("look-error", "The capture failed: \(error)", .error) }
+            }
         default: call.fail("unknown-op", "imageSource has no operation \(call.op).", .invalid)
         }
     }

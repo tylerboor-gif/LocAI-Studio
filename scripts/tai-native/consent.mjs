@@ -22,6 +22,9 @@ export const CONSENT_CAPABILITIES = Object.freeze({
   'vision-text':     { kind: 'per-use',  label: 'Read text in an image you give TAI', how: 'Each image you drop or choose' },
   'screen-capture':  { kind: 'per-use',  label: 'Capture one window or display and read its text', how: 'Asked every time' },
   'camera-smoke':    { kind: 'per-use',  label: 'Camera smoke (owner only)', how: 'Only the Acceptance camera smoke; TAI cannot use the camera', purposes: ['owner-smoke'] },
+  // v6.8.5.1 (#59): the owner shows TAI one image from Test Lab → Look. TAI still cannot use the camera on his own.
+  'camera-look':     { kind: 'per-use',  label: 'Show TAI one camera still you asked for', how: 'Only when you click Look in Test Lab: one still, the camera stops, and the still is discarded after TAI answers', purposes: ['owner-look'] },
+  'screen-look':     { kind: 'per-use',  label: 'Show TAI one window or display you chose', how: 'Asked every time: one capture, discarded after TAI answers' },
   'language':        { kind: 'standing', label: 'Recognise language and names in text TAI already has', how: 'On until you turn it off', defaultArmed: true },
   'calendar-read':   { kind: 'standing', label: 'Read upcoming calendar events', how: 'You turn it on; it turns off at the end of the day' },
   'calendar-create': { kind: 'per-use',  label: 'Create one calendar event you confirmed', how: 'Only after you confirm a preview card' },
@@ -48,6 +51,11 @@ export function capabilityFor(module, op, args = {}, { smokeDir = null } = {}) {
       if (source === 'screen') return 'screen-capture';
       if (source === 'camera') return 'camera-smoke';
       return { refuse: `Unknown image source ${source.slice(0, 20)}.` };
+    }
+    case 'imageSource': {
+      if (op !== 'look') return null;   // list, targets and cameras describe sources; they capture nothing
+      const source = String(args?.source ?? '');
+      return source === 'camera' ? 'camera-look' : source === 'screen' ? 'screen-look' : { refuse: `TAI can look only through the camera or a screen capture, not ${source.slice(0, 20)}.` };
     }
     case 'language': return 'language';
     case 'calendar': return op === 'requestAccess' ? null : op === 'upcoming' ? 'calendar-read' : op === 'create' ? 'calendar-create' : { refuse: `calendar has no governed operation ${op}.` };
@@ -138,7 +146,7 @@ export function createConsentLedger({ selfRoot, now = () => Date.now(), write = 
       if (need === null) return { ok: true, args, capability: null, consume: () => {} };
       if (typeof need === 'object') { log({ action: 'refuse', module, op, reason: 'unknown-operation' }); return { ok: false, code: 'policy', error: need.refuse }; }
       const def = CONSENT_CAPABILITIES[need];
-      if (need === 'camera-smoke' && taiCameraUse !== false && taiCameraUse !== true) { log({ action: 'refuse', capability: need, reason: 'camera-policy-unknown' }); return { ok: false, code: 'policy', error: 'LocAI Senses has not reported its camera policy; the camera stays off.' }; }
+      if ((need === 'camera-smoke' || need === 'camera-look') && taiCameraUse !== false && taiCameraUse !== true) { log({ action: 'refuse', capability: need, reason: 'camera-policy-unknown' }); return { ok: false, code: 'policy', error: 'LocAI Senses has not reported its camera policy; the camera stays off.' }; }
       if (def.kind === 'standing') {
         const s = expireStanding(need);
         if (!s) { log({ action: 'refuse', capability: need, reason: 'not-armed' }); return { ok: false, code: 'consent', error: `${def.label} is off. Turn it on in Decision Lab → Native capabilities.` }; }
@@ -152,11 +160,11 @@ export function createConsentLedger({ selfRoot, now = () => Date.now(), write = 
         return { ok: true, args: out, capability: need, consume: () => log({ action: 'use', capability: need, op }) };
       }
       const g = typeof consentRef === 'string' ? grants.get(consentRef) : null;
-      if (!g || g.capability !== need) { log({ action: 'refuse', capability: need, reason: 'no-grant' }); return { ok: false, code: 'consent', error: need === 'camera-smoke' ? 'TAI cannot use the camera in this version. Only the owner\'s camera smoke can take one still.' : `${def.label} needs your go-ahead each time.` }; }
+      if (!g || g.capability !== need) { log({ action: 'refuse', capability: need, reason: 'no-grant' }); return { ok: false, code: 'consent', error: need === 'camera-smoke' ? 'TAI cannot use the camera in this version. Only the owner\'s camera smoke can take one still.' : need === 'camera-look' ? 'TAI cannot use the camera on his own. Only your Look click in Test Lab can take one still.' : `${def.label} needs your go-ahead each time.` }; }
       if (now() > g.expiresAt) { grants.delete(consentRef); log({ action: 'expire', capability: need, consentRef }); return { ok: false, code: 'consent', error: 'That approval expired. Try again.' }; }
       if (need === 'calendar-create' && g.binding !== calendarBinding(args)) { log({ action: 'refuse', capability: need, reason: 'not-what-was-confirmed' }); return { ok: false, code: 'consent', error: 'The event differs from the preview you confirmed; nothing was created.' }; }
       // The purpose comes from the grant, never from the caller: a call cannot claim to be the owner's smoke.
-      const out = need === 'camera-smoke' ? { ...args, purpose: g.purpose } : args;
+      const out = need === 'camera-smoke' || need === 'camera-look' ? { ...args, purpose: g.purpose } : args;
       return { ok: true, args: out, capability: need, consume: () => { grants.delete(consentRef); log({ action: 'use', capability: need, op, consentRef }); } };
     },
     state() {

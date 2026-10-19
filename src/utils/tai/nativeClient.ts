@@ -107,6 +107,12 @@ export const nativeConsentDisarm = (capability: string) => postJson<{ ok: true; 
 export const nativeConsentGrant = (capability: string, opts: { purpose?: string; bind?: Record<string, unknown> } = {}) => postJson<{ ok: true; consentRef: string; expiresAt: number }>('/tai/native/consent/grant', { capability, ...opts });
 /** A dropped image into the launcher's 0700 exchange directory; LocAI Senses reads it once and deletes it. */
 export const nativeExchangeImage = (dataUri: string) => postJson<{ path: string; bytes: number }>('/tai/native/exchange', { dataUri });
+/** v6.8.5.1 — one look (Test Lab → Look): LocAI Senses captures once, the launcher hands the still to the local Qwen
+ *  model's single-use slot and answers with an opaque reference and scalar facts. Pixels never reach the browser. */
+export const nativeLook = <T>(body: { source: 'camera' | 'screen'; deviceId?: string; target?: string; consentRef: string }) => postJson<T>('/tai/native/look', { app: 'senses', ...body });
+/** v6.8.5.1 — the same launcher transport for the local Qwen model's vision routes (status, readiness check, discard). */
+export const launcherGet = <T>(path: string) => getJson<T>(path);
+export const launcherPost = <T>(path: string, body: unknown) => postJson<T>(path, body);
 /** One file in LocAI's own visible `locai-spotlight-smoke/` folder for the Spotlight smoke (no owner content). */
 export const nativeSmokeFile = () => postJson<{ dir: string; name: string }>('/tai/native/smoke-file', {});
 export const nativeSmokeRestart = (app: NativeApp) => postJson<{ ok: boolean; restartedInMs: number; oldPid: number; newPid: number; restarts: number }>('/tai/native/smoke-restart', { app });

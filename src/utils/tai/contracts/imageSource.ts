@@ -6,7 +6,7 @@
 export const IMAGE_SOURCE_CONTRACT_VERSION = 1 as const;
 
 export type ImageSourceKind = 'drop' | 'screen' | 'camera';
-export type ImageSourceConsent = 'owner-provided' | 'each-capture' | 'owner-smoke-only';
+export type ImageSourceConsent = 'owner-provided' | 'each-capture' | 'owner-initiated-only';
 
 export interface ImageSourceManifest {
   contract: typeof IMAGE_SOURCE_CONTRACT_VERSION;
