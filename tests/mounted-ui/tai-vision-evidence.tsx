@@ -60,6 +60,7 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
 }) as typeof fetch;
 const visionCalls = () => calls.filter(c => /\/tai\/local\/(vision|status)|\/tai\/native\/(look|consent\/grant|invoke)/.test(c.path));
 
+Object.assign(globalThis, { innerWidth: 1440, innerHeight: 900 });
 const g = globalThis as { getComputedStyle?: (el: Element) => unknown };
 if (typeof g.getComputedStyle !== 'function') g.getComputedStyle = (el: Element) => ({ display: (el as HTMLElement).closest?.('[hidden]') ? 'none' : 'block', visibility: 'visible', getPropertyValue: () => '' });
 const settle = async (ms = 60) => { await act(async () => { await new Promise(r => setTimeout(r, ms)); }); };
@@ -75,18 +76,19 @@ await provesAsync({ claim: ['v6851.vision_evidence', 'v6851.owner_preview', 'v68
   const page = () => <><BannerSlot /><TestLab active={isActive} settingsRailEl={rail} usageRailEl={usage} onNavigate={async () => { throw Error('No automatic navigation'); }} /></>;
   try {
     await act(async () => root.render(page())); await settle();
-    const fold = host.querySelector('[data-tai-vision]') as HTMLDetailsElement;
-    assert.ok(fold, 'Vision Evidence is part of the TAI Companion view');
-    assert.ok(fold.closest('.taui-conversation'), 'beside the conversation');
-    assert.equal(fold.closest('.taui-stage'), null, 'never on TAI\'s stage or over the Event Horizon');
-    assert.ok(!rail.contains(fold) && !usage.contains(fold), 'not in either rail');
+    const entry = host.querySelector('[data-tai-vision]')!;
+    assert.ok(entry, 'Vision Evidence entry is part of the TAI Companion view');
+    assert.ok(entry.closest('.taui-conversation'), 'entry beside the conversation');
+    assert.equal(entry.closest('.taui-stage'), null, 'never displaces the Event Horizon');
+    assert.ok(!rail.contains(entry) && !usage.contains(entry), 'not in either rail');
     assert.deepEqual(visionCalls(), [], 'rendering Test Lab reads nothing for vision');
     assert.equal(horizon.state.visionStage, 'none');
-
-    fold.open = true; await act(async () => props(fold).onToggle!({ currentTarget: fold })); await settle();
-    assert.ok(visionCalls().some(c => c.path === '/tai/local/status'), 'opening the fold is the first read');
-    assert.match(fold.textContent!, /Start a Qwen option/);
-    assert.ok((byText(fold, /Take one camera still/) as HTMLButtonElement).disabled, 'no capture without a Qwen session');
+    await click(entry.querySelector('button'));
+    const fold = document.querySelector('[role="dialog"][aria-label="Vision Evidence / Look Results"]')!;
+    assert.ok(fold, 'shared bounded inspection sheet is portaled out of stage layout');
+    assert.ok(visionCalls().some(c => c.path === '/tai/local/status'), 'opening inspection is the first read');
+    assert.match(fold.textContent!, /Start a local Qwen voice session/);
+    assert.ok((byText(fold, /Take one camera still/) as HTMLButtonElement).closest('fieldset')?.hasAttribute('disabled'), 'no capture without eligible Qwen session');
 
     // Unsupported option: rehearsal has no model that can see.
     await act(async () => props(rail.querySelector('[data-tai-mode-selector]')!).onChange!({ target: { value: 'fixture' } })); await settle();
@@ -100,13 +102,13 @@ await provesAsync({ claim: ['v6851.vision_evidence', 'v6851.owner_preview', 'v68
     await until(() => !(rail.querySelector('[data-tai-session="start"]') as HTMLButtonElement)?.disabled, 'Qwen text can start');
     await click(rail.querySelector('[data-tai-session="start"]'));
     await until(() => !/Start a Qwen option/.test(fold.textContent!), 'session live');
-    assert.match(fold.textContent!, /Run the vision readiness check first/);
-    await click(byText(fold, /Run vision readiness check/));
-    await until(() => /Vision readiness: passed/.test(fold.textContent!), 'readiness shown');
+    assert.match(fold.textContent!, /Readiness is checked automatically before capture/);
+    assert.equal(calls.filter(c => c.path === '/tai/local/vision-check').length, 0, 'no synthetic probe just for opening the pane');
     await click(byText(fold, /Choose camera/));
     assert.match(fold.querySelector('select[aria-label="Camera"]')?.textContent ?? '', /Studio Display Camera/);
     await click(byText(fold, /Take one camera still/));
     await until(() => !!fold.querySelector('[data-tai-vision-frame] img'), 'frame shown');
+    assert.match(fold.textContent!, /Vision readiness: passed/, 'capture checked readiness without manual priming');
     const grant = calls.find(c => c.path === '/tai/native/consent/grant')!;
     assert.deepEqual(grant.body, { capability: 'camera-look', purpose: 'owner-look' }, 'a per-use camera-look grant, purpose owner-look');
     assert.deepEqual(calls.find(c => c.path === '/tai/native/look')!.body, { app: 'senses', source: 'camera', deviceId: 'cam-1', consentRef: 'consent-camera-look-0001' });

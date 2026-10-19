@@ -18,3 +18,18 @@
 .tai-vision-facts code{font-size:10px}
 .tai-vision-answer{margin:0;padding:8px 10px;border-left:3px solid var(--accent);background:var(--accent-bg);border-radius:6px;font-size:13px;white-space:pre-wrap;max-height:260px;overflow:auto}
 .tai-vision .btn{max-width:100%;white-space:normal}
+
+/* R1: a compact entry and the existing shared sheet, never a growing stage row. */
+.tai-vision{display:flex;align-items:center;gap:10px;margin:0;padding:4px 0;border:0;background:transparent;font-size:11px}
+.tai-vision>.tai-fine{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tai-vision-sheet.drawer{left:auto;right:16px;transform:none;top:64px;width:min(460px,calc(100vw - 32px));max-height:calc(100dvh - 88px)}
+.tai-vision-sheet .hub-sheet-head,.tai-vision-sheet .hub-sheet-foot{flex:none}
+.tai-vision-sheet .hub-sheet-body{overscroll-behavior:contain;overflow-x:hidden}
+.tai-vision-sheet .hub-sheet-foot{flex-wrap:wrap;justify-content:space-between}
+.tai-vision-sheet .btn{max-width:100%;white-space:normal}
+.tai-vision-frame img{width:100%;max-height:min(30dvh,260px);justify-self:center}
+.tai-vision-facts{grid-template-columns:90px minmax(0,1fr);line-height:1.5}
+.tai-vision-privacy{color:var(--green,#26a866);font-size:12px}
+.tai-vision-body h3{font-size:13px;margin:4px 0}
+.tai-vision-source select{min-width:0;width:100%}
+@media(max-width:600px){.tai-vision>.tai-fine{display:none}.tai-vision-sheet.drawer{right:10px;width:calc(100vw - 20px);top:58px;max-height:calc(100dvh - 74px)}}

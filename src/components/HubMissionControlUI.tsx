@@ -19,11 +19,11 @@ import { artifactPackage,executionArtifactPackage } from '../utils/artifactPacka
 import type { ExecutionFile } from '../utils/executionFiles';
 import { projectInteractiveArtifacts, type InteractiveArtifactRecord } from '../utils/interactiveArtifact';
 
-export function HubSheet({ title, subtitle, onClose, children, footer, wide, anchor }: {
+export function HubSheet({ title, subtitle, onClose, children, footer, wide, anchor, className }: {
   title: string; subtitle?: string; onClose: () => void; children: ReactNode; footer?: ReactNode; wide?: boolean;
   /** v6.6.4 §23 — 'topbar' drops a compact drawer under the topbar trigger
       instead of taking the viewport with a centred modal. */
-  anchor?: 'topbar';
+  anchor?: 'topbar'; className?: string;
 }) {
   useEscape(onClose);
   const box = useRef<HTMLDivElement>(null);
@@ -37,7 +37,7 @@ export function HubSheet({ title, subtitle, onClose, children, footer, wide, anc
   return (
     <Overlay>
     <div className={`hub-sheet-backdrop ${anchor === 'topbar' ? 'anchored' : ''}`} style={bounds} onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
-      <div ref={box} tabIndex={-1} className={`hub-sheet ${wide ? 'wide' : ''} ${anchor === 'topbar' ? 'drawer' : ''}`} role="dialog" aria-modal="true" aria-label={title}>
+      <div ref={box} tabIndex={-1} className={`hub-sheet ${wide ? 'wide' : ''} ${anchor === 'topbar' ? 'drawer' : ''} ${className ?? ''}`} role="dialog" aria-modal="true" aria-label={title}>
         <header className="hub-sheet-head">
           <div><strong>{title}</strong>{subtitle && <div className="hub-fine">{subtitle}</div>}</div>
           <button className="btn btn-ghost hub-sheet-x" onClick={onClose} aria-label="Close">✕</button>

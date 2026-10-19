@@ -55,13 +55,33 @@ export async function qwenVisionStatus(): Promise<QwenVisionStatus> {
 }
 /** Runs the loaded model on two synthetic images (a known answer and a blank-image control). No owner content. */
 export const runVisionCheck = () => launcherPost<VisionCheck>('/tai/local/vision-check', {});
+let readiness: Promise<VisionCheck> | null = null;
+/** Reuse the running worker's own evidence; a restart/model change drops it in the canonical worker status. */
+export async function ensureVisionReady(): Promise<VisionCheck> {
+  if (readiness) return readiness;
+  readiness = (async () => {
+    const s = await qwenVisionStatus();
+    if (s.state !== 'ready') throw new Error('Start a local Qwen voice session first. Nothing was captured.');
+    const check = s.check ?? await runVisionCheck();
+    if (!check.passed) throw new Error(check.error?.message ?? 'Qwen did not pass vision readiness. Nothing was captured; inspect readiness before retrying.');
+    return check;
+  })().finally(() => { readiness = null; });
+  return readiness;
+}
+/** App-directed owner intent, not model-generated authority. Source remains an explicit owner choice in the pane. */
+export function lookRequest(text: string): LookSource | null {
+  if (/\b(?:look at|inspect|see|show|capture)\b.*\b(?:screen|window|display)\b|\bwhat(?:'s| is) (?:on|wrong with) (?:this |my |the )?screen\b/i.test(text)) return 'screen';
+  if (/\bwhat am i holding\b|\blook at (?:me|this)\b|\b(?:look|see|show)\b.*\b(?:camera|webcam)\b/i.test(text)) return 'camera';
+  return null;
+}
 export async function lookCameras(): Promise<Array<{ id: string; label: string; kind: string }>> {
   return (await nativeInvoke<{ cameras: Array<{ id: string; label: string; kind: string }> }>('senses', 'imageSource', 'cameras', {}, { deadlineMs: 8000 })).result.cameras;
 }
 /** One capture on the owner's click: its own grant (purpose from the grant for the camera), then the launcher's look route. */
-export async function captureLook(opts: { source: LookSource; deviceId?: string; target?: string }): Promise<LookCapture> {
+export async function captureLook(opts: { source: LookSource; deviceId?: string; target?: string; signal?: AbortSignal }): Promise<LookCapture> {
   const grant = opts.source === 'camera' ? await nativeConsentGrant('camera-look', { purpose: CAMERA_LOOK_PURPOSE }) : await nativeConsentGrant('screen-look');
-  return nativeLook<LookCapture>({ source: opts.source, ...(opts.deviceId ? { deviceId: opts.deviceId } : {}), ...(opts.target ? { target: opts.target } : {}), consentRef: grant.consentRef });
+  if (opts.signal?.aborted) throw new DOMException('Look cancelled before capture', 'AbortError');
+  return nativeLook<LookCapture>({ source: opts.source, ...(opts.deviceId ? { deviceId: opts.deviceId } : {}), ...(opts.target ? { target: opts.target } : {}), consentRef: grant.consentRef }, opts.signal);
 }
 export const discardCapture = (imageRef: string) => launcherPost<{ ok: true; discarded: boolean }>('/tai/local/vision/discard', { imageRef });
 
@@ -76,21 +96,35 @@ export async function previewSha256(dataUri: string): Promise<string> {
 }
 
 // ── the one look state ───────────────────────────────────────────────────────────────────────────
-export type LookPhase = 'idle' | 'selecting' | 'capturing' | 'confirming' | 'armed' | 'sending' | 'examining' | 'responding'
+export type LookPhase = 'idle' | 'requested' | 'selecting' | 'capturing' | 'confirming' | 'armed' | 'sending' | 'examining' | 'responding'
   | 'answered' | 'refused' | 'failed' | 'cancelled' | 'discarded';
-export interface ArmedLook { capture: LookCapture; question: string | null; targetLabel?: string; armedAt: number; expiresAt: number }
+export interface ArmedLook { capture: LookCapture; question: string | null; targetLabel?: string; armedAt: number; expiresAt: number; operationId: number }
 /** Transient Vision Evidence for the current test: the exact frame, what happened and TAI's answer. Never persisted. */
 export interface LookEvidence {
   capture: LookCapture; targetLabel?: string; question: string | null; confirmedAt: number | null;
   answer: string | null; receipt: TaiImageReceipt | null; generation: Pick<TaiLocalGenerationReceipt, 'modelId' | 'runtime' | 'runtimeVersion' | 'configSha256' | 'requestId'> | null;
 }
-export interface LookState { phase: LookPhase; source: LookSource | null; armed: ArmedLook | null; evidence: LookEvidence | null; detail: string | null; at: number; receipt: TaiImageReceipt | null }
+export interface LookState { phase: LookPhase; source: LookSource | null; armed: ArmedLook | null; evidence: LookEvidence | null; detail: string | null; at: number; receipt: TaiImageReceipt | null; operationId: number; question: string | null }
 
 let now: () => number = () => Date.now();
-const idle = (): LookState => ({ phase: 'idle', source: null, armed: null, evidence: null, detail: null, at: now(), receipt: null });
+const idle = (): LookState => ({ phase: 'idle', source: null, armed: null, evidence: null, detail: null, at: now(), receipt: null, operationId: 0, question: null });
 let state: LookState = idle();
 const listeners = new Set<(s: LookState) => void>();
 let expiry: ReturnType<typeof setTimeout> | null = null;
+let operation = new AbortController();
+let confirming: number | null = null;
+export const lookOperationCurrent = (id: number) => id === state.operationId && !operation.signal.aborted;
+export const lookOperationSignal = () => operation.signal;
+function replaceOperation() {
+  dropEvidence(); operation.abort(); operation = new AbortController(); confirming = null;
+  if (expiry) { clearTimeout(expiry); expiry = null; }
+  return state.operationId + 1;
+}
+export function requestLook(source: LookSource, question: string | null = null): number {
+  const operationId = replaceOperation();
+  set({ ...idle(), operationId, source, question, phase: 'requested' });
+  return operationId;
+}
 const emit = () => { for (const fn of listeners) { try { fn(state); } catch { /* a listener never breaks the look */ } } };
 function set(patch: Partial<LookState>) { state = { ...state, ...patch, at: now() }; emit(); }
 function schedule(at: number, fn: () => void) {
@@ -102,16 +136,22 @@ function schedule(at: number, fn: () => void) {
 export const lookState = () => state;
 export function subscribeLook(fn: (s: LookState) => void): () => void { listeners.add(fn); return () => { listeners.delete(fn); }; }
 /** Phases before a capture exists: the owner is choosing a source; the capture call is in flight; or it failed. */
-export function setLookPhase(phase: 'idle' | 'selecting' | 'capturing' | 'refused' | 'failed', patch: { source?: LookSource | null; detail?: string | null } = {}) {
+export function setLookPhase(phase: 'idle' | 'selecting' | 'capturing' | 'refused' | 'failed', patch: { source?: LookSource | null; detail?: string | null } = {}, operationId?: number) {
+  if (operationId !== undefined && !lookOperationCurrent(operationId)) return;
   if (phase === 'selecting' || phase === 'capturing') dropEvidence();
   set({ phase, ...('source' in patch ? { source: patch.source ?? null } : {}), detail: patch.detail ?? null, ...(phase === 'selecting' || phase === 'capturing' ? { receipt: null } : {}) });
 }
 /** A capture came back: the owner inspects the exact frame before anything else happens. */
-export function showCapture(capture: LookCapture, opts: { targetLabel?: string } = {}) {
+export function showCapture(capture: LookCapture, opts: { targetLabel?: string; operationId?: number } = {}) {
+  if ((opts.operationId !== undefined && !lookOperationCurrent(opts.operationId)) || capture.expiresAt <= now()) {
+    void discardCapture(capture.imageRef).catch(() => undefined); return false;
+  }
+  const operationId = opts.operationId ?? replaceOperation();
   dropEvidence();
-  set({ phase: 'confirming', source: capture.source, armed: null, receipt: null, detail: null,
+  set({ operationId, phase: 'confirming', source: capture.source, armed: null, receipt: null, detail: null,
     evidence: { capture, targetLabel: opts.targetLabel, question: null, confirmedAt: null, answer: null, receipt: null, generation: null } });
   schedule(capture.expiresAt, () => { if (state.phase === 'confirming' && state.evidence?.capture === capture) discardLook('expired'); });
+  return true;
 }
 
 const norm = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
@@ -123,14 +163,19 @@ const norm = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 export async function confirmLook(opts: { question?: string } = {}, confirm = (imageRef: string, sha256: string) => launcherPost<{ ok: true; confirmed: true }>('/tai/local/vision/confirm', { imageRef, sha256 })): Promise<ArmedLook> {
   const ev = state.evidence;
   if (state.phase !== 'confirming' || !ev) throw new Error('There is no capture waiting for your confirmation.');
+  const operationId = state.operationId;
+  if (confirming === operationId) throw new Error('That confirmation is already in progress. You can still discard it.');
+  confirming = operationId;
   const capture = ev.capture;
+  const current = () => lookOperationCurrent(operationId) && state.evidence?.capture === capture && state.phase === 'confirming' && now() < capture.expiresAt;
   let shown: string;
-  try { shown = await previewSha256(capture.preview); } catch (e) { discardLook('preview-missing'); throw e; }
+  try { shown = await previewSha256(capture.preview); } catch (e) { if (current()) discardLook('preview-missing'); throw e; }
+  if (!current()) throw new Error('That capture expired or was cancelled; nothing was shown to TAI.');
   if (shown !== capture.sha256) { discardLook('preview-mismatch'); throw new Error('The image shown here does not match the capture; it was discarded and nothing was shown to TAI.'); }
   try { await confirm(capture.imageRef, shown); }
-  catch (e) { if (state.evidence?.capture === capture) set({ phase: 'refused', armed: null, detail: String((e as Error)?.message ?? e) }); throw e; }
-  if (state.evidence?.capture !== capture) throw new Error('That capture was replaced or discarded while you confirmed it; nothing was shown to TAI.');
-  const armed: ArmedLook = { capture, question: opts.question?.trim() || null, targetLabel: ev.targetLabel, armedAt: now(), expiresAt: Math.min(capture.expiresAt, now() + LOOK_TTL_MS) };
+  catch (e) { if (current()) { dropEvidence(); set({ phase: 'refused', armed: null, detail: String((e as Error)?.message ?? e) }); } throw e; }
+  if (!current()) { void discardCapture(capture.imageRef).catch(() => undefined); throw new Error('That capture was replaced, expired or discarded while you confirmed it; nothing was shown to TAI.'); }
+  const armed: ArmedLook = { operationId, capture, question: opts.question?.trim() || null, targetLabel: ev.targetLabel, armedAt: now(), expiresAt: Math.min(capture.expiresAt, now() + LOOK_TTL_MS) };
   schedule(armed.expiresAt, () => { if (state.armed === armed) discardLook('expired'); });
   set({ phase: 'armed', armed, evidence: { ...ev, question: armed.question, confirmedAt: now() } });
   return armed;
@@ -138,7 +183,7 @@ export async function confirmLook(opts: { question?: string } = {}, confirm = (i
 /** Whether this owner turn would take the armed look (no side effects). */
 export function lookFor(userText: string): ArmedLook | null {
   const a = state.armed;
-  if (!a || now() > a.expiresAt) return null;
+  if (!a || !lookOperationCurrent(a.operationId) || now() >= a.expiresAt) return null;
   return a.question && norm(a.question) !== norm(userText) ? null : a;
 }
 /** Take the armed look for this turn: single use, so the next turn has no image. */
@@ -150,7 +195,7 @@ export function takeLook(userText: string): ArmedLook | null {
   return a;
 }
 /** The worker reported the decoded image in its context (examining), then the first visible text (responding). */
-export function lookProgress(phase: 'examining' | 'responding') { if (state.phase === 'sending' || (state.phase === 'examining' && phase === 'responding')) set({ phase }); }
+export function lookProgress(phase: 'examining' | 'responding', operationId = state.operationId) { if (lookOperationCurrent(operationId) && (state.phase === 'sending' || (state.phase === 'examining' && phase === 'responding'))) set({ phase }); }
 /** Scalars about the latest finished look per source, for the Acceptance checks (no pixels, no answer text). */
 export interface LookSummary {
   at: number; source: LookSource; outcome: TaiImageReceipt['outcome']; discarded: boolean; fixture: boolean;
@@ -161,7 +206,8 @@ const lastLooks: Partial<Record<LookSource, LookSummary>> = {};
 export const lastLookSummary = (source: LookSource): LookSummary | null => lastLooks[source] ?? null;
 
 /** Qwen's answer (or refusal) for the look it took. The answer and receipt join the transient Vision Evidence. */
-export function finishLook(outcome: TaiImageReceipt['outcome'], receipt: TaiImageReceipt, detail: string | null = null, extra: { answer?: string; generation?: LookEvidence['generation'] } = {}) {
+export function finishLook(outcome: TaiImageReceipt['outcome'], receipt: TaiImageReceipt, detail: string | null = null, extra: { answer?: string; generation?: LookEvidence['generation']; operationId?: number } = {}) {
+  if (extra.operationId !== undefined && !lookOperationCurrent(extra.operationId)) return;
   const evidence = state.evidence ? { ...state.evidence, receipt, answer: extra.answer ?? state.evidence.answer, generation: extra.generation ?? state.evidence.generation } : null;
   const g = evidence?.generation ?? null;
   lastLooks[receipt.source] = { at: now(), source: receipt.source, outcome, discarded: receipt.discarded, fixture: evidence?.capture.fixture === true,
@@ -180,15 +226,16 @@ function dropEvidence() {
  */
 export function discardLook(reason: 'owner' | 'expired' | 'session-ended' | 'mode-changed' | 'left-test-lab' | 'preview-mismatch' | 'preview-missing' = 'owner') {
   if (expiry) { clearTimeout(expiry); expiry = null; }
-  const had = !!state.evidence || !!state.armed;
-  dropEvidence();
-  set({ phase: had ? 'discarded' : 'idle', armed: null, evidence: null, detail: had ? `Image discarded (${reason.replace(/-/g, ' ')}).` : null });
+  const pending = ['capturing', 'sending', 'examining', 'responding'].includes(state.phase);
+  const had = state.phase !== 'idle';
+  const operationId = replaceOperation();
+  set({ ...idle(), operationId, phase: had ? 'discarded' : 'idle', detail: had ? (pending ? 'Look cancelled; late results will be ignored. Backend cancellation requested; completion is not yet verified.' : `Image discarded (${reason.replace(/-/g, ' ')}).`) : null });
 }
 /** TAI's vision stage for a look phase (the host passes it to the companion; same strings as the Event Horizon's).
  *  Sending is still "holding": Qwen has not received the frame yet. */
 export type LookVisionStage = 'none' | 'requested' | 'capturing' | 'holding' | 'examining' | 'responding' | 'done' | 'failed';
 const VISION_STAGE: Readonly<Record<LookPhase, LookVisionStage>> = {
-  idle: 'none', selecting: 'requested', capturing: 'capturing', confirming: 'holding', armed: 'holding', sending: 'holding',
+  idle: 'none', requested: 'requested', selecting: 'requested', capturing: 'capturing', confirming: 'holding', armed: 'holding', sending: 'holding',
   examining: 'examining', responding: 'responding', answered: 'done', refused: 'failed', failed: 'failed', cancelled: 'failed', discarded: 'failed',
 };
 const VISION_NOTE: Partial<Record<LookPhase, string>> = {
@@ -205,6 +252,7 @@ export function lookVision(s: Pick<LookState, 'source' | 'phase'>): { kind: Look
 export function resetLookForTests(clock?: () => number) {
   if (expiry) clearTimeout(expiry);
   expiry = null; now = clock ?? (() => Date.now()); listeners.clear();
+  operation.abort(); operation = new AbortController(); confirming = null; readiness = null;
   delete lastLooks.camera; delete lastLooks.screen;
   state = idle();
 }

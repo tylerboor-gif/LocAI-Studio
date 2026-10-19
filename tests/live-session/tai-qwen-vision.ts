@@ -16,7 +16,7 @@ import { createQwenService } from '../../scripts/locai-qwen-service.mjs';
 import { createNativeServices } from '../../scripts/tai-native/services.mjs';
 import { createConsentLedger, capabilityFor } from '../../scripts/tai-native/consent.mjs';
 import { setNativeTransportForTests, nativeConsentGrant, nativeInvoke, NativeCallError } from '../../src/utils/tai/nativeClient';
-import { captureLook, qwenVisionStatus, runVisionCheck, showCapture, confirmLook, discardLook, lookState, resetLookForTests, lookFor, previewSha256, lookUnsupportedReason, LOOK_MODES, type LookCapture } from '../../src/utils/tai/senses/look';
+import { captureLook, qwenVisionStatus, runVisionCheck, showCapture, confirmLook, discardLook, lookState, resetLookForTests, lookFor, previewSha256, lookUnsupportedReason, LOOK_MODES, type LookCapture, requestLook, lookOperationSignal, lookOperationCurrent, lookProgress, finishLook, lookVision, ensureVisionReady, setLookPhase } from '../../src/utils/tai/senses/look';
 import { TRANSPORT_ORDER } from '../../src/utils/tai/host';
 import { createQwenResponder } from '../../src/utils/tai/qwenResponder';
 import { createHybridBrain } from '../../src/utils/tai/brains/hybridBrain';
@@ -298,7 +298,7 @@ try {
 // ── 3. The browser responder and hybrid brain on a look turn (production modules, scripted launcher) ───────────────
 const identity = { id: 'mlx-community/Qwen3.5-4B-MLX-4bit', runtime: 'mlx-vlm', runtimeVersion: '0.7.8', contextTokens: 16384, fixture: false, configSha256: 'a'.repeat(64) };
 const sent: Array<Record<string, any>> = [];
-let generateReply: (body: Record<string, any>) => Response;
+let generateReply: (body: Record<string, any>) => Response | Promise<Response>;
 const ndjson = (requestId: string, packets: object[]) => new Response(packets.map(p => JSON.stringify({ ...p, requestId }) + '\n').join(''), { status: 200, headers: { 'Content-Type': 'application/x-ndjson' } });
 const imageAnswer = (b: Record<string, any>) => ndjson(b.requestId, [{ type: 'started', identity }, { type: 'context', promptTokens: 120, modality: 'image', image: { source: 'camera', format: 'jpeg', bytes: 4204, sourceWidth: 320, sourceHeight: 240, width: 320, height: 240, tokens: 80, meanLuminance: 140, luminanceSpread: 52, prepMs: 3, memoryBudget: { activeGb: 3.1, ceilingGb: 11.2, headroomGb: 1.5, physicalGb: 16 }, pixels: 'should-be-dropped' } },
   { type: 'text', text: 'You appear to be holding a red mug.' }, { type: 'metrics', outputTokens: 9, imageDiscarded: true }, { type: 'completed', metrics: { completionMs: 900 } }]);
@@ -393,6 +393,62 @@ proves({ claim: ['v6851.look_routing'], id: 'v6851.b.looks_are_offered_only_wher
   assert.match(lookUnsupportedReason('apple-intelligence')!, /can't see images/);
   assert.match(lookUnsupportedReason('xai-realtime')!, /never receive images/);
   assert.deepEqual([...LOOK_MODES].sort(), ['qwen-apple', 'qwen-local', 'qwen-text']);
+});
+
+await provesAsync({ claim: ['v6851.owner_preview', 'v6851.look_routing'], id: 'v6851.r1.cancel_expire_replace_reject_late_callbacks', evidence: ['production-behavior'], sourceRef: 'look operation ownership, capture/confirmation expiry, progress/finish guards' }, async () => {
+  resetLookForTests();
+  const a = requestLook('camera'); const signal = lookOperationSignal();
+  setLookPhase('capturing', { source: 'camera' }, a);
+  discardLook('session-ended');
+  assert.equal(signal.aborted, true); assert.equal(lookOperationCurrent(a), false);
+  assert.equal(showCapture(fakeCapture(), { operationId: a }), false, 'late capture is discarded, not displayed');
+  assert.equal(lookState().evidence, null); assert.equal(lookVision(lookState()).kind, null);
+  for (const phase of ['requested', 'selecting', 'capturing'] as const) {
+    const id = requestLook('screen'); if (phase !== 'requested') setLookPhase(phase, { source: 'screen' }, id);
+    discardLook('session-ended'); assert.equal(lookVision(lookState()).kind, null, phase);
+  }
+  showCapture(fakeCapture());
+  let resolve!: () => void; let entered = false;
+  const confirmation = confirmLook({}, async () => { entered = true; await new Promise<void>(r => resolve = r); return { ok: true, confirmed: true }; });
+  while (!entered) await delay(1);
+  await assert.rejects(confirmLook(), /already in progress/, 'repeat click cannot issue a second confirm');
+  discardLook('owner'); const fresh = requestLook('screen'); resolve();
+  await assert.rejects(confirmation, /replaced|discarded/);
+  assert.equal(lookState().operationId, fresh); assert.equal(lookState().phase, 'requested');
+  const receipt = { source: 'camera' as const, consent: 'camera-look' as const, captureMs: 1, outcome: 'answered' as const, discarded: true };
+  lookProgress('responding', a); finishLook('answered', receipt, null, { operationId: a, answer: 'stale' });
+  assert.equal(lookState().operationId, fresh); assert.equal(lookState().evidence, null);
+  let clock = 100; resetLookForTests(() => clock); showCapture(fakeCapture({ expiresAt: 200 }));
+  clock = 201; let confirms = 0;
+  await assert.rejects(confirmLook({}, async () => { confirms++; return { ok: true, confirmed: true }; }), /expired|cancelled/);
+  assert.equal(confirms, 0, 'expired frame never confirmed'); assert.equal(lookFor('anything'), null);
+  resetLookForTests();
+});
+
+await provesAsync({ claim: ['v6851.vision_readiness'], id: 'v6851.r1.readiness_reuses_worker_evidence_and_revalidates_after_restart', evidence: ['production-behavior'], sourceRef: 'ensureVisionReady consults canonical current-worker status, deduplicates concurrent checks, fails closed' }, async () => {
+  resetLookForTests(); let runs = 0; let check: unknown = null; let worker = 'ready';
+  setNativeTransportForTests((async (input: RequestInfo | URL) => {
+    if (String(input).endsWith('/status')) return Response.json({ state: worker, vision: { check } });
+    runs++; check = { passed: true, cases: [], fixture: true, at: Date.now(), ms: 3 }; return Response.json(check);
+  }) as typeof fetch);
+  try {
+    await Promise.all([ensureVisionReady(), ensureVisionReady()]); assert.equal(runs, 1);
+    await ensureVisionReady(); assert.equal(runs, 1, 'valid running-worker evidence reused');
+    check = null; await ensureVisionReady(); assert.equal(runs, 2, 'new worker has no stale browser proof');
+    worker = 'stopped'; await assert.rejects(ensureVisionReady(), /Start a local Qwen voice/); assert.equal(runs, 2);
+  } finally { setNativeTransportForTests(null); resetLookForTests(); }
+});
+
+await provesAsync({ claim: ['v6851.owner_preview', 'v6851.look_provenance'], id: 'v6851.r1.cancelled_inference_cannot_publish_late_answer', evidence: ['production-behavior'], sourceRef: 'Qwen responder combines session and look cancellation; stale stream never reaches owner or new look' }, async () => {
+  resetLookForTests(); const qwen = createQwenResponder({ fetchImpl: scripted, pollMs: 1 }); await qwen.prepare!(new AbortController().signal);
+  await arm(fakeCapture()); let release!: (r: Response) => void; let started = false;
+  generateReply = () => { started = true; return new Promise<Response>(r => release = r); };
+  const text: string[] = []; const pending = qwen.respond('Describe the image', { turnIndex: 1, onText: t => text.push(t) });
+  while (!started) await delay(1);
+  discardLook('owner'); const fresh = requestLook('screen'); release(imageAnswer(sent.at(-1)!));
+  await assert.rejects(pending, /cancelled/i); assert.deepEqual(text, []);
+  assert.equal(lookState().operationId, fresh); assert.equal(lookState().phase, 'requested'); assert.equal(lookState().evidence, null);
+  resetLookForTests();
 });
 
 finishEvidenceSuite('v6.8.5.1 Gate B — one owner-approved image reaches local Qwen; text turns unchanged (fixture runtime; no Metal inference claim)');

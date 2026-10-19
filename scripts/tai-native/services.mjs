@@ -185,11 +185,14 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
       return true;
     }
     if (url.pathname === '/tai/native/look') {
+      const ac = new AbortController();
+      res.on('close', () => { if (!res.writableFinished) ac.abort(); });
       if (app !== 'senses') { json(422, { error: 'Looks come from LocAI Senses.' }); return true; }
       if (!lookSink) { json(424, { error: 'This launcher has no local vision model; nothing was captured.', code: 'unsupported-model' }); return true; }
       const source = String(body?.source ?? '');
       if (source !== 'camera' && source !== 'screen') { json(422, { error: 'Choose the camera or a screen capture.' }); return true; }
       const vision = await lookSink.ready();
+      if (ac.signal.aborted) return true;
       if (!vision.ready) { json(409, { error: vision.reason, code: 'vision-not-ready' }); return true; }
       const args = source === 'camera'
         ? { source, ...(typeof body?.deviceId === 'string' && body.deviceId.length <= 200 ? { deviceId: body.deviceId } : {}) }
@@ -197,11 +200,10 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
       const consentRef = typeof body?.consentRef === 'string' ? body.consentRef.slice(0, 120) : null;
       // As /invoke does: start LocAI Senses first, so its camera policy is known before the ledger decides.
       try { await ready(app); } catch (e) { fail(e); return true; }
+      if (ac.signal.aborted) return true;
       const allowed = consent.authorize('imageSource', 'look', args, consentRef, { taiCameraUse: taiCameraUse() });
       if (!allowed.ok) { json(403, { error: allowed.error, code: allowed.code }); return true; }
       allowed.consume();
-      const ac = new AbortController();
-      res.on('close', () => { if (!res.writableFinished) ac.abort(); });
       let out, path = null;
       try {
         out = await supervisor.invoke(app, 'imageSource', 'look', allowed.args, { deadlineMs: 20000, consentRef, signal: ac.signal });
@@ -212,6 +214,7 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
         if (!st.isFile() || st.size < 1 || st.size > LOOK_MAX_BYTES) throw Object.assign(new Error('The capture was not a bounded image file.'), { code: 'invalid' });
         const bytes = readFileSync(path);
         rmSync(path, { force: true }); path = null;
+        if (ac.signal.aborted) { bytes.fill(0); return true; }
         const held = lookSink.holdImage({ bytes, format: 'jpeg', source, meta: { width: out.result.width, height: out.result.height } });
         const r = out.result;
         json(200, { ...held, preview: `data:image/jpeg;base64,${bytes.toString('base64')}`, source, width: r.width, height: r.height, bytes: bytes.length, captureMs: r.captureMs ?? null,

@@ -153,7 +153,12 @@ export function TestLab({
   const lookSessionLive = !["idle", "stopped", "error"].includes(session.state);
   const look = useSyncExternalStore(subscribeLook, lookState);
   const vision = useMemo(() => lookVision(look), [look]);
-  useEffect(() => { const p = lookState().phase; if (!lookSessionLive && (p === "confirming" || p === "armed")) discardLook("session-ended"); }, [lookSessionLive, session.mode]);
+  const lookOwner = useRef({ epoch: session.epoch, mode: session.mode });
+  useEffect(() => {
+    const changed = lookOwner.current.epoch !== session.epoch || lookOwner.current.mode !== session.mode;
+    lookOwner.current = { epoch: session.epoch, mode: session.mode };
+    if (!lookSessionLive || changed) discardLook(changed ? "mode-changed" : "session-ended");
+  }, [lookSessionLive, session.mode, session.epoch]);
   /* No idle background listening: leaving Test Lab, archiving TAI or unmounting ends any live session. */
   useEffect(() => { if (!active || !taiMounted) void controller.stop(!active ? "Test Lab closed" : "TAI unavailable"); }, [active, taiMounted, controller]);
   useEffect(() => () => { void controller.stop("Test Lab unmounted").finally(()=>recorder.dispose()); }, [controller,recorder]);
@@ -429,11 +434,11 @@ export function TestLab({
             behaviorEditor: <TaiBehaviorEditor saved={behavior} appliedHash={session.behaviorHash} live={!["idle","stopped","error"].includes(session.state)} onSave={text=>setBehavior(saveTaiBehavior(text))}/>,
             onVoice: chooseVoice, onLoadVoices: loadVoices, onProbe: (mode) => void probe(mode),
             onStart: (mode, consent) => void (getAmbient().armed ? endAmbient("owner").then(() => startSession(mode, consent)) : startSession(mode, consent)),   // a live session ends ambient first
-            onStop: () => void controller.stop("stopped by owner"),
+            onStop: () => { discardLook("session-ended"); void controller.stop("stopped by owner"); },
             onInterrupt: () => void controller.interrupt("stop-control"),
             composer: <LabComposer m={composer} quick conversationHint={session.mode === "text" ? "Notes mode records text without a model. Select and start Local Qwen text/Apple voice, Grok or Gemini Live for replies." : "Enter sends this to TAI in the current session."} />,
             approvals:<TaiRetrievalApprovals/>,tools: <LabComposerHelp m={composer}/>,
-            vision:<TaiVisionEvidence session={session} onAsk={text=>controller.say(text)}/>,
+            vision:<TaiVisionEvidence session={session} onAsk={text=>controller.say(text)} onStartLocal={()=>startSession("qwen-local")}/>,
           }}
         />
       )}

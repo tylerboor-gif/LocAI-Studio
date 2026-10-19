@@ -2,6 +2,9 @@
 // No MLX inference, microphone, Apple framework or provider-live acceptance is claimed.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
+import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { resetLookForTests, lookState, showCapture, confirmLook, discardLook } from '../../src/utils/tai/senses/look';
 import { createServer } from 'node:http';
 import { createLocalServices } from '../../scripts/locai-local-services.mjs';
 import { createQwenResponder } from '../../src/utils/tai/qwenResponder';
@@ -41,8 +44,8 @@ const localFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const held = block, prefix = first, suffix = second;
   return new Response(new ReadableStream({ start(controller) {
     const emit = (p: Record<string, unknown>) => controller.enqueue(new TextEncoder().encode(JSON.stringify({ ...p, requestId: id }) + '\n'));
-    emit({ type: 'started', identity }); emit({ type: 'context', promptTokens: 40, droppedMessages: 0 }); emit({ type: 'text', text: prefix });
-    const finish = () => { emit({ type: 'text', text: suffix }); emit({ type: 'metrics', outputTokens: 7, promptTokens: 40, firstGeneratedTokenMs: 4, mlxPeakMemoryGb: 3.1 }); emit({ type: 'completed', metrics: { completionMs: 10, firstVisibleTextMs: 5 } }); controller.close(); };
+    emit({ type: 'started', identity }); emit({ type: 'context', promptTokens: 40, droppedMessages: 0, ...(body.image ? { modality: 'image', image: { tokens: 80, width: 320, height: 240 } } : {}) }); emit({ type: 'text', text: prefix });
+    const finish = () => { emit({ type: 'text', text: suffix }); emit({ type: 'metrics', outputTokens: 7, promptTokens: 40, firstGeneratedTokenMs: 4, mlxPeakMemoryGb: 3.1, ...(body.image ? { imageDiscarded: true } : {}) }); emit({ type: 'completed', metrics: { completionMs: 10, firstVisibleTextMs: 5 } }); controller.close(); };
     release = finish;
     if (!held) finish();
   } }), { headers: { 'Content-Type': 'application/x-ndjson' } });
@@ -81,6 +84,29 @@ try {
     await until(() => c.getSnapshot().turns.filter(t => t.role === 'assistant').length === 3, 'spoken turn');
     assert.ok(c.getSnapshot().turns.some(t => t.role === 'user' && t.source === 'apple-transcribed' && t.text === 'a distinct spoken request'));
     await c.stop();
+  });
+  await provesAsync({ claim: ['v6851.look_routing', 'v6851.owner_preview', 'v6851.look_provenance'], id: 'v6851.r1.voice_look_without_text_priming_uses_shared_speech_and_turn', evidence: ['production-behavior', 'production-callsite'], sourceRef: 'Real controller → Apple speech fixture → spoken final → Qwen responder host Look request → approved image → same adapter speaks answer' }, async () => {
+    resetLookForTests(); block = false; first = 'You appear to be holding a red mug. '; second = 'I am fairly sure.';
+    const c = create(); controllers.push(c); await c.start('qwen-local');
+    const before = requests.filter(x => x.path.endsWith('/generate')).length;
+    const question = 'TAI, what am I holding?';
+    await bridge.post('/tai/speech/command', { cmd: 'simulate', text: question });
+    await until(() => lookState().phase === 'requested' && c.getSnapshot().turns.some(t => t.role === 'assistant' && t.delivery === 'heard'), 'spoken request opens Look, spoken host guidance delivered');
+    assert.equal(requests.filter(x => x.path.endsWith('/generate')).length, before, 'request alone performs no model inference or capture');
+    assert.ok(c.getSnapshot().turns.some(t => t.role === 'user' && t.source === 'apple-transcribed' && t.text === question));
+    const image = readFileSync('scripts/tai-native/fixture-look/camera.jpg');
+    showCapture({ imageRef: 'img-0123456789abcdef01', expiresAt: Date.now()+120000, sha256: createHash('sha256').update(image).digest('hex'), preview: `data:image/jpeg;base64,${image.toString('base64')}`, source: 'camera', width: 320, height: 240, bytes: image.length, captureMs: 1, cameraStopped: true, meanLuminance: 100, luminanceSpread: 40, kept: false, fixture: true });
+    await confirmLook({ question }, async () => ({ ok: true, confirmed: true }));
+    await c.say(question);
+    const answer = c.getSnapshot().turns.find(t => t.role === 'assistant' && t.generationReceipt?.image) as TaiAssistantTurnV1;
+    assert.ok(answer, 'same live conversation owns image response'); assert.equal(answer.delivery, 'heard');
+    assert.match(answer.heardText, /red mug/); assert.equal(answer.generationReceipt?.modelId, identity.id);
+    assert.equal(answer.generationReceipt?.image?.outcome, 'answered'); assert.equal(answer.generationReceipt?.image?.discarded, true);
+    assert.equal(c.getSnapshot().mode, 'qwen-local'); assert.equal(c.getSnapshot().privacy.egress, 'none');
+    const latest = requests.filter(x => x.path.endsWith('/generate')).at(-1)!.body;
+    assert.deepEqual(latest.image, { ref: 'img-0123456789abcdef01', sha256: createHash('sha256').update(image).digest('hex') });
+    assert.ok(commands.some(x => x.cmd === 'speak' && String(x.text).includes('red mug')), 'existing speech pipeline, not a separate vision voice');
+    discardLook('session-ended'); await c.stop(); resetLookForTests();
   });
   await provesAsync({ claim: ['v684.b03', 'v684.b04', 'v684.b05'], id: 'v684.conversation.cancel_and_switch_reject_stale', evidence: 'production-behavior', sourceRef: 'Responder abort → local cancel; queued segments and controller epoch reject late output' }, async () => {
     block = true; first = 'An incomplete generated thought'; second = ' should never be spoken.';
