@@ -105,7 +105,9 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       const began = now();
       let receipt: TaiLocalGenerationReceipt = { requestId, modelId: identity.id, runtime: 'mlx-vlm', runtimeVersion: '0.7.8', configSha256: identity.configSha256, contextTokens: identity.contextTokens, clientDroppedMessages };
       let image: TaiImageReceipt | null = look ? { source: look.capture.source, consent: look.capture.source === 'camera' ? 'camera-look' : 'screen-look', captureMs: look.capture.captureMs,
-        outcome: 'failed', discarded: false, ...(look.targetLabel ? { target: look.targetLabel } : {}) } : null;
+        outcome: 'failed', discarded: false,
+        // A camera's device name is kept; a window title can hold private text, so a screen look keeps only its kind.
+        ...(look.capture.source === 'camera' ? (look.targetLabel ? { target: look.targetLabel.slice(0, 80) } : {}) : { target: String(look.capture.target ?? '').startsWith('window-') ? 'window' : 'display' }) } : null;
       const withImage = () => { if (image) receipt = { ...receipt, image: { ...image } }; };
       const cancel = () => { void call('cancel', { requestId }).catch(() => undefined); };
       signal.addEventListener('abort', cancel, { once: true });

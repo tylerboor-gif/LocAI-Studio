@@ -16,7 +16,10 @@
 .tn-error{color:var(--red)}.tn-modules{color:var(--text-dimmer)}
 .tn-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;font-size:12px}
 .tn-checks{list-style:none;margin:0;padding:0;display:grid;gap:8px}
-.tn-checks>li{display:grid;gap:4px;padding:8px;border:1px solid var(--border);border-radius:10px}
+.tn-checks>li{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;padding:8px;border:1px solid var(--border);border-radius:10px}
+/* v6.8.5.1 (#54): a grid item's implicit column grew to the longest unwrapped OCR line and pushed the rail sideways.
+   The column is bounded and the text wraps (still selectable) inside its own scroll box. */
+.tn-checks>li>pre{min-width:0;max-width:100%}
 .tn-checks>li.is-pass{border-color:color-mix(in srgb,var(--green) 55%,var(--border))}.tn-checks>li.is-fail{border-color:color-mix(in srgb,var(--red) 55%,var(--border))}
 .tn-result{margin:0;font-size:11px}
 .tn-pill{display:inline-block;padding:1px 7px;border-radius:999px;font-size:10px;text-transform:uppercase;letter-spacing:.03em;background:var(--accent-bg)}

@@ -28,9 +28,10 @@ import { validateTypedRoute } from './router/intents';
 import { personaFor } from './persona';
 import { BRAIN_MANIFESTS } from './brains/manifests';
 import { telemetryTurns, fetchTelemetryExport, flushTelemetry, benchRuns } from './telemetry/client';
+import { lastLookSummary, qwenVisionStatus, runVisionCheck, type LookSource } from './senses/look';
 
 export type CheckStatus = 'not-run' | 'running' | 'pass' | 'fail' | 'needs-owner' | 'not-applicable';
-export type MacLoop = 'A' | 'B' | 'C' | 'Final';
+export type MacLoop = 'A' | 'B' | 'C' | 'Final' | 'Vision';
 export interface CheckOutcome { status: Exclude<CheckStatus, 'not-run' | 'running'>; detail: string; metrics?: Record<string, number | string | boolean | null>; ownerQuestion?: string; view?: SmokeOutcome['view'] }
 /** `manual`: runs only from its own button (it captures something), never from "Run this loop's checks". */
 export interface AcceptanceCheck { id: string; capability: string; loop: MacLoop; title: string; passMeans: string; manual?: string; run: () => Promise<CheckOutcome> }
@@ -403,7 +404,44 @@ export const ACCEPTANCE_CHECKS: AcceptanceCheck[] = [
         ownerQuestion: 'Have you read docs/build-contract/v6.8.5/HANDOFF.md, including the open findings, and do you accept v6.8.5 as handed off? (Your answer is recorded; it is not a release.)' };
     },
   },
+  /* v6.8.5.1 (#59) — TAI looks. The readiness check uses two synthetic images (no owner content). The two look checks
+     capture nothing themselves: they read the latest finished look from Vision Evidence (scalars only, never the image
+     or TAI's words) and ask the owner, who saw both the frame and the answer. */
+  {
+    id: 'vision-readiness', capability: 'Qwen vision', loop: 'Vision', title: 'Local Qwen passes its vision readiness check on this Mac',
+    passMeans: 'The running local model names the colour of a circle and a square in a synthetic image and says a blank image is empty',
+    async run() {
+      const s = await qwenVisionStatus();
+      if (s.state !== 'ready') return { status: 'not-applicable', detail: 'Not checked: start a Qwen option first so the local model is loaded. Nothing was shown to it.', metrics: { qwenState: s.state } };
+      const r = await runVisionCheck();
+      const metrics: Record<string, number | string | boolean | null> = { passed: r.passed, ms: r.ms ?? null, mlxPeakMemoryGb: r.mlxPeakMemoryGb ?? null, fixture: r.fixture };
+      for (const c of r.cases ?? []) { metrics[`${c.id}.passed`] = c.passed; metrics[`${c.id}.ms`] = c.ms; metrics[`${c.id}.imageTokens`] = c.imageTokens; }
+      if (r.fixture) return { status: 'not-applicable', detail: 'A fixture runtime answered: this is not real image inference.', metrics };
+      if (r.error) return { status: 'fail', detail: `The check could not run: ${r.error.message}`, metrics };
+      return { status: r.passed ? 'pass' : 'fail', detail: r.passed ? `Both synthetic cases answered correctly in ${r.ms} ms.` : `Expected circle=red, square=blue and "no" for the blank image; got ${(r.cases ?? []).map(c => `${c.id}: "${c.answer}"`).join('; ')}.`, metrics };
+    },
+  },
+  visionLookCheck('camera', 'vision-camera-look', 'TAI, look at me: what am I holding? (one camera still)',
+    'TAI names the object you hold, or says honestly it is not sure; the camera light turns off right after the still; nothing is kept',
+    'Looking at the frame shown in Vision Evidence: did TAI name what you were holding correctly, or honestly say it was not sure, without inventing anything? Did the camera light turn off right after the still?'),
+  visionLookCheck('screen', 'vision-screen-look', "TAI, inspect this LocAI screen: what's wrong? (one window or display)",
+    'TAI points to real, visible layout problems (clipping, overflow, alignment, spacing) and keeps guesses apart from what it can see',
+    'Looking at the frame shown in Vision Evidence: did TAI point to problems that are really visible there, and label its guesses as guesses, without describing things that are not on the screen?'),
 ];
+
+function visionLookCheck(source: LookSource, id: string, title: string, passMeans: string, ownerQuestion: string): AcceptanceCheck {
+  return { id, capability: 'Qwen vision', loop: 'Vision', title, passMeans, manual: 'Record my latest look',
+    async run() {
+      const l = lastLookSummary(source);
+      if (!l) return { status: 'not-applicable', detail: `No ${source} look yet: use Vision Evidence → Look in TAI Companion, then record it here.` };
+      const metrics: Record<string, number | string | boolean | null> = { outcome: l.outcome, discarded: l.discarded, fixture: l.fixture, width: l.width, height: l.height,
+        sourceWidth: l.sourceWidth, sourceHeight: l.sourceHeight, imageTokens: l.tokens, captureMs: l.captureMs, prepMs: l.prepMs, modelId: l.modelId,
+        runtimeVersion: l.runtimeVersion, configSha256: l.configSha256 ? l.configSha256.slice(0, 12) : null, answerChars: l.answerChars };
+      if (l.fixture) return { status: 'not-applicable', detail: 'That look used fixture captures and a fixture runtime: not real vision.', metrics };
+      if (l.outcome !== 'answered') return { status: 'fail', detail: `The latest ${source} look did not reach an answer (${l.outcome}).`, metrics };
+      return { status: 'needs-owner', detail: `TAI answered one ${source} look at ${new Date(l.at).toLocaleTimeString()}; the image was ${l.discarded ? 'discarded' : 'not reported discarded'}.`, metrics, ownerQuestion };
+    } };
+}
 
 export const MEMORY_SMOKE = Object.freeze({ text: 'LocAI memory smoke: the studio cat is named Pixel.', question: 'What is the name of the studio cat?', answer: /pixel/i });
 

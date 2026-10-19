@@ -30,6 +30,12 @@ claims:
   - id: v6851.text_compat
     required: true
     evidence: [production-behavior]
+  - id: v6851.vision_evidence
+    required: true
+    evidence: [production-mount]
+  - id: v6851.vision_states
+    required: true
+    evidence: [production-behavior]
 ```
 
 **Gate B (one owner-approved image reaches local Qwen).** Evidence: `tests/live-session/tai-qwen-vision.ts`.
@@ -44,3 +50,22 @@ claims:
 - `v6851.text_compat`: text turns produce the same request and event sequence as v6.8.5, before and after a look.
 
 Not established by any of the above: real image inference on the owner's M2 Pro / 16 GB, its latency and memory, the answer quality for the two owner tests, or the LocAI Senses compile on macOS 26.5.2. All of these are **NEEDS OWNER-MAC EVIDENCE**.
+
+**Gate C (the two owner vision tests, Vision Evidence and TAI's vision states).** Evidence: `tests/mounted-ui/tai-vision-evidence.tsx`, plus a headless-Chromium WebGL2 compile and render of the Event Horizon shader (`docs/build-contract/v6.8.5.1/evidence/event-horizon-vision-states.png`, SwiftShader, not the owner's GPU).
+
+- `v6851.vision_evidence`: Vision Evidence is its own fold beside TAI's conversation. It is never on the stage or over the Event Horizon, and is separate from the image drop and Radial Send-To.
+  - Rendering Test Lab reads nothing for vision; opening the fold is the first read.
+  - It says why a look is unavailable (no session, an option that cannot see, readiness not run or failed).
+  - It takes one capture under a per-use grant and shows the exact frame.
+  - Only "Show TAI this image" confirms the hash and sends the question through the real session controller.
+  - It shows TAI's answer, the model and runtime, image tokens and the outcome.
+  - Grading writes a Vision acceptance record with scalars only.
+  - The transcript keeps the answer and the scalar receipt, never pixels. Discard, an ended session and leaving Test Lab drop an unsent capture.
+- `v6851.vision_states`: TAI's Event Horizon shows a camera aperture/iris or a screen frame and scan inside the photon ring, driven only by the look lifecycle:
+  - requested → capturing → holding (owner deciding) → examining (only once Qwen has the frame) → responding → done/failed;
+  - the shutter fires only when a capture has come back;
+  - reduced motion draws the frame without a sweep;
+  - zero presence draws nothing, so every other state is unchanged;
+  - `taiScene.ts` is untouched.
+
+Owner-Mac only: the two real vision tests (camera "what am I holding?", screen "what's wrong?"), the camera light, the look of the iris and scan on the owner's display, and TAI's answer quality.

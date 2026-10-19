@@ -63,3 +63,39 @@ Contract: `BUILD_PLAN.md` (verbatim). Branch `claude/modest-heisenberg-7qgcqn`. 
 
 - **Native:** all 17 Swift files pass `swiftc -parse` with a Linux Swift 6.2.1 toolchain (scratch directory, not committed). CoreGraphics/ImageIO/AVFoundation type-checking and the app build are **NEEDS OWNER-MAC EVIDENCE** (`npm run tai:native-check`).
 - **NEEDS OWNER-MAC EVIDENCE:** real MLX image inference on the M2 Pro / 16 GB (the vision readiness check's real result, latency, peak memory), camera and screen permissions, the camera indicator turning off.
+
+## Gate C — the two owner vision tests: Vision Evidence and TAI's vision states
+
+- **Vision Evidence** (`src/components/TaiVisionEvidence.tsx`): a distinct fold in TAI Companion's conversation column, under the composer.
+  - It is never on the stage or over the Event Horizon, and is separate from `TaiImageDrop` / Radial Send-To.
+  - It makes no launcher call until the owner opens it.
+  - It explains why a look is unavailable: no session, Apple-only or cloud options, readiness not run or failed.
+  - It runs the vision readiness check, lists cameras or windows/displays (existing `imageSource.cameras/targets`), and takes one capture.
+  - It shows the exact frame with source, size, capture time, camera-stopped and SHA-256 prefix, then **Show TAI this image** or **Discard**.
+  - The typed question goes through the real `controller.say`. "I'll ask out loud instead" arms the look for the next owner turn within two minutes.
+  - After the answer it shows TAI's words, model and runtime, image tokens, memory budget and outcome. Owner Yes/No grading goes through the existing Acceptance checks.
+  - A capture is discarded on Discard, a new capture, an ended session (if unsent) or leaving Test Lab.
+- **Event Horizon** (`horizon/horizonBus.ts`, `horizonShader.ts`, `horizonCanvas.ts`): new `visionKind/visionStage` with `VISION_PROFILES`.
+  - A seven-blade aperture/iris for the camera; corner brackets and a scan line for the screen. Both are drawn inside the photon ring and under it.
+  - Stages: requested → capturing → holding → examining → responding → done/failed. The shutter fires only on capturing → holding.
+  - Reduced motion: static, no sweep. Zero presence draws nothing.
+  - `taiScene.ts` is untouched.
+  - The host (Test Lab) reads `senses/look.ts` and passes TAI a pure `{kind, stage, note}` prop. `components/tai` stays free of transports (containment test `v681.tai.contained_no_authority`). The note also feeds "What TAI reacted to".
+- **Acceptance:**
+  - `src/utils/tai/acceptanceStore.ts` holds results for as long as LocAI is open. This is also the #54 "results lost on navigation" fix; the panel uses it.
+  - New loop **Vision**: `vision-readiness` (synthetic images), `vision-camera-look` and `vision-screen-look` (read the latest finished look's scalars and ask the owner).
+  - The OCR `pre` overflow (#54) is fixed at its cause: the grid column is bounded and the existing wrapping `tn-pre` class is reused.
+- **Privacy correction found by the test:** a screen look's persisted receipt keeps only `window` or `display`, never the window title. The title stays transient in Vision Evidence and in Qwen's one-turn instruction.
+- **Claims** `v6851.vision_evidence`, `v6851.vision_states` (mounted-ui). `v6851.owner_preview` is also proven there.
+- **Focused results:**
+
+  | Check | Result |
+  | --- | --- |
+  | `tests/mounted-ui/tai-vision-evidence.tsx` | 2/2 PASS |
+  | `tai-qwen-vision` | 15/15 PASS |
+  | Regression guards: `tai-native-rail`, `tai-tuning-workspace`, `v684-tai-stage`, `tai-companion` (after the containment correction), `v6835-horizon-lifecycle`, `tai-stabilization`, `v684-r1-usage-pacing`, `v684-r1-settings`, `native-capabilities-lab`, `plan-intent` | all PASS |
+  | Typecheck | exit 0 |
+  | `npm run build` | exit 0 |
+
+- **Real-browser evidence:** the Event Horizon shader compiles and links in headless Chromium WebGL2 (SwiftShader). Nine states are rendered in `evidence/event-horizon-vision-states.png`. This is not the owner's GPU and not owner visual acceptance.
+- **NEEDS OWNER-MAC EVIDENCE:** both real vision tests, the camera light, the look of the iris and scan on the owner's display, and Vision Evidence's layout on the owner's screen.

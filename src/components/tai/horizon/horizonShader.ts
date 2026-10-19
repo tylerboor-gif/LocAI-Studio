@@ -14,6 +14,10 @@
  *   inside    V2's look: crisp lines, V2 contrast, lens, disc, ring.
  *
  * Output is premultiplied RGBA; transparent outside the window.
+ *
+ * v6.8.5.1 (#59) — TAI's vision response, inside the photon ring only: a seven-blade aperture/iris for a camera look
+ * (opening per look stage, one shutter flash when a capture has really come back) and frame corner brackets with a
+ * scan line for a screen look. Zero presence draws nothing, so every other state is pixel-identical.
  */
 
 export const HZ_VERT = `#version 300 es
@@ -45,6 +49,8 @@ uniform float u_breath;    // hex breath amount
 uniform float u_breathV;   // breath level 0..1 (shared with the dock ring)
 uniform vec3  u_ringTint;
 uniform vec3  u_stage;     // x = stage left edge, y = right edge (CSS px), z = taper width (px). Distortion fades to 0 at the edges.
+uniform vec3  u_aperture;  // camera look: presence, opening (0.2–1), shutter flash
+uniform vec3  u_scan;      // screen look: frame presence, sweep position (0–1), sweep strength
 
 // Living Surface lattice + palette (read from LocAI's own tokens, never changed)
 uniform float u_cell;      // --sf-cell
@@ -163,6 +169,36 @@ void main() {
   float va = clamp(u_depth * mix(0.45, 1.0, u_blackPoint) * u_on * (1.0 - smoothstep(0.94, 1.0, vr)), 0.0, 1.0);
   acc = over(vec4(mix(mix(vL, vD, u_dark), vec3(0.0), u_blackPoint), 1.0) * va, acc);
   acc = over(vec4(0.0, 0.0, 0.0, clamp(0.14 * ringOn * (1.0 - u_dark) * exp(-sq((vr - 0.985) / 0.008)), 0.0, 1.0)), acc);
+  // ── v6.8.5.1 vision response, inside the ring and under it (presence 0 draws nothing)
+  vec3 visCol = mix(vec3(0.62, 0.76, 1.0), vec3(0.86, 0.89, 1.0), u_dark) * u_ringTint;
+  float pxu = 1.0 / max(u_rh, 1.0);                  // one CSS px in horizon units
+  if (u_aperture.x > 0.001) {
+    float sector = 6.2831853 / 7.0;
+    float ta = atan(v.y, v.x) + (1.0 - u_aperture.y) * 1.1;
+    float m = mod(ta, sector) - sector * 0.5;
+    float apo = u_aperture.y * cos(sector * 0.5) * 0.94;   // the opening's apothem
+    float pd = vr * cos(m);
+    float blade = smoothstep(apo - pxu, apo + pxu, pd) * (1.0 - smoothstep(0.93, 0.985, vr));
+    float sp = mod(ta + vr * 1.6, sector);
+    float seam = exp(-sq(min(sp, sector - sp) * vr / (1.1 * pxu))) * blade;
+    vec3 bladeCol = mix(vec3(0.05, 0.06, 0.10), vec3(0.02, 0.025, 0.05), u_dark);
+    acc = over(vec4(bladeCol, 1.0) * blade * 0.86 * u_aperture.x, acc);
+    acc = over(vec4(visCol, 1.0) * seam * 0.5 * u_aperture.x, acc);
+    float rim = exp(-sq((pd - apo) / (1.4 * pxu))) * (1.0 - smoothstep(0.9, 0.98, vr));
+    acc = over(vec4(visCol, 1.0) * rim * 0.55 * u_aperture.x, acc);
+    acc = over(vec4(1.0, 0.98, 0.94, 1.0) * clamp(u_aperture.z * 0.35 * (1.0 - smoothstep(0.0, 1.0, vr)), 0.0, 1.0), acc);
+  }
+  if (u_scan.x > 0.001) {
+    vec2 qv = v / u_rh;
+    float fs = 0.6, mx = max(abs(qv.x), abs(qv.y));
+    float bracket = exp(-sq((mx - fs) / (1.6 * pxu))) * smoothstep(fs * 0.52, fs * 0.6, min(abs(qv.x), abs(qv.y)));
+    float inside = 1.0 - smoothstep(fs - pxu, fs + pxu, mx);
+    float sy = mix(-fs, fs, u_scan.y);
+    float scanLine = exp(-sq((qv.y - sy) / (1.4 * pxu))) * inside;
+    float trail = smoothstep(sy - 0.18, sy, qv.y) * (1.0 - step(sy, qv.y)) * inside * 0.16;
+    acc = over(vec4(visCol, 1.0) * clamp(bracket * 0.85 * u_scan.x, 0.0, 1.0), acc);
+    acc = over(vec4(visCol, 1.0) * clamp((scanLine * 0.6 + trail) * u_scan.z, 0.0, 1.0), acc);
+  }
   float beam = 0.55 + 0.45 * cos(atan(v.y, v.x) - u_time * u_beam + 0.6);
   float rw = (0.0085 + 0.006 * u_energy) * u_ringW;
   float prof = exp(-sq((vr - 1.0) / rw)) + 0.4 * exp(-sq((vr - 1.022) / (rw * 0.6))) + 0.22 * exp(-sq((vr - 1.0) / (rw * 5.0)));

@@ -35,6 +35,8 @@ import { TaiAlwaysOnPanel } from "../components/TaiAlwaysOnPanel";
 import { createQwenResponder } from "../utils/tai/qwenResponder";
 import { nativeEnsure } from "../utils/tai/nativeClient";
 import { TaiNativeRail } from "../components/TaiNativeRail";
+import { TaiVisionEvidence } from "../components/TaiVisionEvidence";
+import { discardLook, lookState, lookVision, subscribeLook } from "../utils/tai/senses/look";
 import type { TaiTransportOption } from "../components/tai/TaiConversation";
 import { createTaiController, TRANSPORT_ORDER, TRANSPORT_LABEL } from "../utils/tai/host";
 import { testLabObserver } from "../utils/tai/testLabBridge";
@@ -121,6 +123,13 @@ export function TestLab({
   const setRecord = (next: ExperimentRecord) =>
     setRecords((list) => (list ?? []).map((r) => (r.id === next.id ? next : r)));
 
+  /* v6.8.5.1 (#59) — a look's image lives only while Test Lab is open; an unused capture ends with the session. */
+  useEffect(() => { if (!active) discardLook("left-test-lab"); }, [active]);
+  useEffect(() => () => discardLook("left-test-lab"), []);
+  const lookSessionLive = !["idle", "stopped", "error"].includes(session.state);
+  const look = useSyncExternalStore(subscribeLook, lookState);
+  const vision = useMemo(() => lookVision(look), [look]);
+  useEffect(() => { const p = lookState().phase; if (!lookSessionLive && (p === "confirming" || p === "armed")) discardLook("session-ended"); }, [lookSessionLive, session.mode]);
   /* No idle background listening: leaving Test Lab, archiving TAI or unmounting ends any live session. */
   useEffect(() => { if (!active || !taiMounted) void controller.stop(!active ? "Test Lab closed" : "TAI unavailable"); }, [active, taiMounted, controller]);
   useEffect(() => () => { void controller.stop("Test Lab unmounted").finally(()=>recorder.dispose()); }, [controller,recorder]);
@@ -378,6 +387,7 @@ export function TestLab({
           imageDraft={onTaiImageDraft ? { context: radialContext, onOpenDraft: onTaiImageDraft, onReadText: readImageText, onAskTai: text => { void controller.say(`Here is text read from an image I gave you:\n\n${text.slice(0, 4000)}`); } } : undefined}
           selected={selected === "tai-companion"}
           ambient={{ armed: ambient.armed, wakePhrase: ambient.wakePhrases[0] ?? "Hey TAI" }}
+          vision={vision}
           lifecycle={selected === "tai-companion" ? <>{lifecycleBlock}{legacyPanel}</> : undefined}
           context={stageMode ? (
             <div className="taui-context" data-taui-context>
@@ -398,6 +408,7 @@ export function TestLab({
             onInterrupt: () => void controller.interrupt("stop-control"),
             composer: <LabComposer m={composer} quick conversationHint={session.mode === "text" ? "Notes mode records text without a model. Select and start Local Qwen text/Apple voice, Grok or Gemini Live for replies." : "Enter sends this to TAI in the current session."} />,
             approvals:<TaiRetrievalApprovals/>,tools: <LabComposerHelp m={composer}/>,
+            vision:<TaiVisionEvidence session={session} onAsk={text=>controller.say(text)}/>,
           }}
         />
       )}

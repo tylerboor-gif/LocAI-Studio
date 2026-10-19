@@ -23,7 +23,7 @@ import { getTier, subscribeTier } from '../../../surface/tier';
 
 const UNIFORMS = ['u_res', 'u_dpr', 'u_view', 'u_c', 'u_rh', 'u_win', 'u_on', 'u_lens', 'u_depth', 'u_blackPoint', 'u_restExterior', 'u_ring', 'u_ringW', 'u_drag',
   'u_osc', 'u_beam', 'u_inflow', 'u_time', 'u_energy', 'u_dark', 'u_opacity', 'u_stretch', 'u_dir', 'u_rip', 'u_ripGain',
-  'u_breath', 'u_breathV', 'u_ringTint', 'u_cell', 'u_offY', 'u_crisp', 'u_edgeA', 'u_ink', 'u_t1', 'u_t2', 'u_t3', 'u_stage'] as const;
+  'u_breath', 'u_breathV', 'u_ringTint', 'u_cell', 'u_offY', 'u_crisp', 'u_edgeA', 'u_ink', 'u_t1', 'u_t2', 'u_t3', 'u_stage', 'u_aperture', 'u_scan'] as const;
 
 /** Render-scale steps the quality guard walks down (CSS px → device px). */
 const SCALES = [1.5, 1.25, 1.0, 0.85];
@@ -178,6 +178,7 @@ export function mountHorizonCanvas(onFault: (reason: string | null) => void = ()
     gl.uniform4fv(loc.u_rip, U.rip); gl.uniform2f(loc.u_ripGain, U.ripGain[0], U.ripGain[1]);
     gl.uniform3fv(loc.u_ringTint, U.ringTint);
     gl.uniform3f(loc.u_stage, U.stage[0], U.stage[1], U.stage[2]);
+    gl.uniform3f(loc.u_aperture, U.aperture[0], U.aperture[1], U.aperture[2]); gl.uniform3f(loc.u_scan, U.scan[0], U.scan[1], U.scan[2]);
     gl.uniform1f(loc.u_cell, pal.cell); gl.uniform1f(loc.u_offY, ed.offY); gl.uniform1f(loc.u_crisp, ed.crisp); gl.uniform1f(loc.u_edgeA, ed.a);
     gl.uniform3fv(loc.u_ink, pal.ink); gl.uniform3fv(loc.u_t1, pal.t1); gl.uniform3fv(loc.u_t2, pal.t2); gl.uniform3fv(loc.u_t3, pal.t3);
     gl.drawArrays(gl.TRIANGLES, 0, 3);

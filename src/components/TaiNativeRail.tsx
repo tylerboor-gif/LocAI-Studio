@@ -9,7 +9,8 @@ import { TaiMemoryPanel } from './TaiMemoryPanel';
 import { TaiPerfPanel } from './TaiPerfPanel';
 import { AppleProbePanel, BenchmarksPanel } from './TaiBenchPanels';
 import { telemetrySummary, downloadTelemetryExport, clearTelemetry, telemetryRetention, setTelemetryRetention, type IntelligenceSummary } from '../utils/tai/telemetry/client';
-import { acceptanceFileName, applyOwnerAnswer, buildAcceptanceReport, checksForLoop, runCheck, type CheckRecord, type MacLoop } from '../utils/tai/acceptance';
+import { acceptanceFileName, applyOwnerAnswer, buildAcceptanceReport, checksForLoop, runCheck, type MacLoop } from '../utils/tai/acceptance';
+import { acceptanceSnapshot, setAcceptanceLoop, setAcceptanceRecord, subscribeAcceptance, updateAcceptanceRecord } from '../utils/tai/acceptanceStore';
 
 const STATE_LABEL: Record<string, string> = { ready: 'Running', launching: 'Starting…', restarting: 'Restarting…', failed: 'Failed', stopped: 'Not running' };
 
@@ -80,17 +81,17 @@ export function NativeAppsPanel() {
 }
 
 export function AcceptancePanel() {
-  const [loop, setLoop] = useState<MacLoop | 'all'>('C');
-  const [records, setRecords] = useState<Record<string, CheckRecord>>({});
+  // v6.8.5.1 (#54): results live in the shared acceptance store, so leaving Test Lab or folding this panel keeps them.
+  const { records, loop } = useSyncExternalStore(subscribeAcceptance, acceptanceSnapshot);
   const [running, setRunning] = useState('');
   const checks = checksForLoop(loop);
   const run = async (id: string) => {
     const check = checks.find(c => c.id === id); if (!check) return;
-    setRunning(id); setRecords(r => ({ ...r, [id]: { id, capability: check.capability, loop: check.loop, status: 'running', detail: '' } }));
-    const rec = await runCheck(check); setRecords(r => ({ ...r, [id]: rec })); setRunning('');
+    setRunning(id); setAcceptanceRecord({ id, capability: check.capability, loop: check.loop, status: 'running', detail: '' });
+    const rec = await runCheck(check); setAcceptanceRecord(rec); setRunning('');
   };
   const runAll = async () => { for (const c of checks) if (!c.manual) await run(c.id); };   // a check that captures runs only from its own button
-  const answer = (id: string, a: 'yes' | 'no') => setRecords(r => ({ ...r, [id]: applyOwnerAnswer(r[id], a) }));
+  const answer = (id: string, a: 'yes' | 'no') => updateAcceptanceRecord(id, r => applyOwnerAnswer(r, a));
   const exportReport = async () => {
     const status = await nativeStatus().catch(() => null);
     const report = buildAcceptanceReport(Object.values(records).filter(r => r.status !== 'running'), status);
@@ -100,8 +101,8 @@ export function AcceptancePanel() {
   return (
     <div className="tn-panel" data-acceptance>
       <label className="tn-row">Mac loop{' '}
-        <select value={loop} onChange={e => setLoop(e.target.value as MacLoop | 'all')}>
-          <option value="A">A — native spine</option><option value="B">B — Apple Intelligence</option><option value="C">C — senses</option><option value="Final">Final</option><option value="all">All checks</option>
+        <select value={loop} onChange={e => setAcceptanceLoop(e.target.value as MacLoop | 'all')}>
+          <option value="A">A — native spine</option><option value="B">B — Apple Intelligence</option><option value="C">C — senses</option><option value="Final">Final</option><option value="Vision">Vision — TAI looks (v6.8.5.1)</option><option value="all">All checks</option>
         </select>
       </label>
       {checks.length === 0 && <p className="tai-fine">No checks for this loop in this build yet.</p>}
@@ -115,7 +116,7 @@ export function AcceptancePanel() {
               {r && r.status !== 'running' && <p className="tn-result"><span className={`tn-pill is-${r.status}`}>{r.status === 'needs-owner' ? 'Your answer needed' : r.status}</span> {r.detail}</p>}
               {r?.view?.events && <ul className="tai-fine" data-check-view="events">{r.view.events.map((e, i) => <li key={i}>{new Date(e.start).toLocaleString()} · {e.title}</li>)}</ul>}
               {r?.view?.preview && <p className="tai-fine" data-check-view="preview">{r.view.preview.summary}</p>}
-              {r?.view?.text && <pre className="tai-fine" data-check-view="text">{r.view.text}</pre>}
+              {r?.view?.text && <pre className="tai-fine tn-pre" data-check-view="text">{r.view.text}</pre>}
               {r?.status === 'needs-owner' && r.ownerQuestion && <CheckQuestion check={c.id} question={r.ownerQuestion} onAnswer={answer} />}
               {r?.ownerAnswer && <p className="tai-fine">Your answer: {r.ownerAnswer}</p>}
             </li>

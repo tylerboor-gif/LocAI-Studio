@@ -10,6 +10,10 @@
  */
 
 export type HorizonState = 'rest' | 'listening' | 'transcribing' | 'processing' | 'speaking' | 'interrupted' | 'error' | 'ambient';
+/** v6.8.5.1 (#59) — TAI's own vision response, drawn inside the photon ring: a camera aperture/iris or a screen frame
+ *  and scan. It follows the real look lifecycle (senses/look.ts) and nothing else: no stage means no vision drawn. */
+export type HorizonVisionKind = 'camera' | 'screen' | null;
+export type HorizonVisionStage = 'none' | 'requested' | 'capturing' | 'holding' | 'examining' | 'responding' | 'done' | 'failed';
 export type HorizonMode = 'full' | 'expanded' | 'minimized' | 'closed';
 export interface HorizonAnchor { x: number; y: number; radius: number }
 export interface HorizonRect { x: number; y: number; w: number; h: number }
@@ -83,11 +87,25 @@ export function ringTint(state: HorizonState, micOn: boolean): [number, number, 
   return [0.85 + rc[0] * 0.15, 0.85 + rc[1] * 0.15, 0.85 + rc[2] * 0.15];
 }
 
+/** Per vision stage: aperture presence and opening (camera), frame presence and sweep speed (screen). The shutter
+ *  flash is not here: it fires only when a capture has actually come back (capturing → holding). */
+export const VISION_PROFILES: Readonly<Record<HorizonVisionStage, { aperture: number; open: number; frame: number; sweep: number; focus: number }>> = Object.freeze({
+  none:       { aperture: 0,    open: 1,    frame: 0,    sweep: 0,    focus: 0 },
+  requested:  { aperture: 0.45, open: 0.85, frame: 0.4,  sweep: 0,    focus: 0 },
+  capturing:  { aperture: 1,    open: 0.22, frame: 1,    sweep: 1.6,  focus: 0 },
+  holding:    { aperture: 0.8,  open: 0.55, frame: 0.7,  sweep: 0,    focus: 0 },
+  examining:  { aperture: 1,    open: 0.4,  frame: 1,    sweep: 0.45, focus: 1 },
+  responding: { aperture: 0.55, open: 0.8,  frame: 0.5,  sweep: 0,    focus: 0 },
+  done:       { aperture: 0,    open: 1,    frame: 0,    sweep: 0,    focus: 0 },
+  failed:     { aperture: 0,    open: 1,    frame: 0,    sweep: 0,    focus: 0 },
+});
+
 interface Published {
   mode: HorizonMode; state: HorizonState; micOn: boolean; energy: number;
   reduced: boolean; dark: boolean; settings: HorizonSettings;
+  visionKind: HorizonVisionKind; visionStage: HorizonVisionStage;
 }
-const pub: Published = { mode: 'closed', state: 'rest', micOn: false, energy: 0, reduced: false, dark: false, settings: { ...HORIZON_DEFAULTS } };
+const pub: Published = { mode: 'closed', state: 'rest', micOn: false, energy: 0, reduced: false, dark: false, settings: { ...HORIZON_DEFAULTS }, visionKind: null, visionStage: 'none' };
 let source: HorizonSource | null = null;
 let transitioning = false;
 let tracked: Animation | null = null;
@@ -110,6 +128,7 @@ const sim = {
   anchor: null as HorizonAnchor | null, stage: null as HorizonRect | null,
   px: NaN, py: NaN, vx: 0, vy: 0, moving: false, peak: 0, ripples: [] as Ripple[], level: 0, flash: 0,
   breathT0: 0, breathMs: STATE_PROFILES.rest.breathMs,
+  aperture: 0, open: 1, frame: 0, sweep: 0, sweepRate: 0, focus: 0, shutter: 0, lastVisionStage: 'none' as HorizonVisionStage,
 };
 
 export const horizon = {
@@ -186,6 +205,9 @@ export interface HorizonUniforms {
   rip: Float32Array; ripGain: [number, number]; breath: number; breathV: number; ringTint: [number, number, number];
   /** Stage left/right edges and taper width; ±1e6 in transit (V2's full warp). */
   stage: [number, number, number];
+  /** v6.8.5.1 vision: [presence, opening 0.2–1, shutter flash] (camera) and [presence, sweep position 0–1, sweep strength] (screen). */
+  aperture: [number, number, number];
+  scan: [number, number, number];
 }
 export interface HorizonFrame {
   u: HorizonUniforms;
@@ -246,6 +268,21 @@ export function horizonFrame(now: number): HorizonFrame {
   sim.ripples = sim.ripples.filter(r => sim.time - r.t0 < 2.2);
   sim.ringF = ease(sim.ringF, S.enabled ? 1 : 0, 5, dt);
 
+  // v6.8.5.1 vision: ease toward the stage's profile; the shutter flashes only once a capture has come back.
+  const vk = pub.visionKind, vs = vk ? pub.visionStage : 'none', vp = VISION_PROFILES[vs];
+  if (sim.lastVisionStage === 'capturing' && vs === 'holding' && vk === 'camera' && !rm) sim.shutter = 1;
+  sim.lastVisionStage = vs;
+  const apT = vk === 'camera' ? vp.aperture : 0, frT = vk === 'screen' ? vp.frame : 0;
+  const vease = (c: number, t: number, r: number) => { const n = rm ? t : ease(c, t, r, dt); return Math.abs(n - t) < 0.003 ? t : n; };
+  sim.aperture = vease(sim.aperture, apT, vs === 'capturing' ? 9 : 4);
+  sim.open = vease(sim.open, vk === 'camera' ? vp.open : 1, vs === 'capturing' ? 10 : 3);
+  sim.frame = vease(sim.frame, frT, 4);
+  sim.focus = vease(sim.focus, vk ? vp.focus : 0, 3);
+  sim.sweepRate = rm || vk !== 'screen' ? 0 : vp.sweep;
+  sim.sweep = sim.sweepRate > 0 ? (sim.sweep + dt * sim.sweepRate * 0.6) % 1 : sim.sweep;
+  sim.shutter = Math.max(0, sim.shutter - dt * 3.2);
+  const focusBreath = rm ? 0 : sim.focus * 0.06 * Math.sin(sim.time * 2.4);
+
   const I = Math.max(0, S.intensity), E = Math.min(1, Math.max(0, pub.energy));
   const shell = a?.radius ?? 0;
   const rh = shell * GEOMETRY.horizonToShell * S.size * sim.prof.size * (1 + 0.03 * E + 0.012 * sim.level);
@@ -279,10 +316,13 @@ export function horizonFrame(now: number): HorizonFrame {
     time: sim.time, energy: E, dark: sim.dark, opacity: Math.min(1, Math.max(0, S.opacity)),
     dir, stretch, rip, ripGain: [18, 0.6], breath: S.hexBreath, breathV: breathLevel(now),
     ringTint: ringTint(pub.state, pub.micOn), stage,
+    aperture: [sim.aperture * sim.on, Math.min(1, Math.max(0.2, sim.open + focusBreath)), sim.shutter * sim.on],
+    scan: [sim.frame * sim.on, sim.sweep, sim.sweepRate > 0 ? sim.frame * sim.on : 0],
   };
 
   const visible = sim.on > 0.002 || onT === 1;
-  const settled = sim.on === onT && sim.dark === darkT && profDelta < 0.002 && speed < 5 && sim.ripples.length === 0 && !transitioning;
+  const visionSettled = sim.aperture === apT && sim.frame === frT && sim.sweepRate === 0 && sim.shutter === 0 && (sim.focus === 0 || rm);
+  const settled = sim.on === onT && sim.dark === darkT && profDelta < 0.002 && speed < 5 && sim.ripples.length === 0 && !transitioning && visionSettled;
   // R1: compare 30/60 resting draw cadence with identical continuous simulation/shader sampling. Adaptive/reduced caps stay authoritative.
   const targetFps = !visible ? 0 : rm ? (settled ? 0 : 60) : settled && pub.state === 'rest' && sim.level < 0.01 ? (S.restFps===30?30:60) : 60;
   const pad = Math.max(wx, wy) + Math.abs(lag);
@@ -298,7 +338,8 @@ export function horizonDebug() {
 }
 export function __resetHorizonForTests(): void {
   source = null; clearTransition(); dirty = true;
-  Object.assign(pub, { mode: 'closed', state: 'rest', micOn: false, energy: 0, reduced: false, dark: false, settings: { ...HORIZON_DEFAULTS } });
+  Object.assign(pub, { mode: 'closed', state: 'rest', micOn: false, energy: 0, reduced: false, dark: false, settings: { ...HORIZON_DEFAULTS }, visionKind: null, visionStage: 'none' });
   Object.assign(sim, { on: 0, lastMs: -1, time: 0, prof: { ...STATE_PROFILES.rest }, dark: 0, ringF: 1, anchor: null, stage: null,
-    px: NaN, py: NaN, vx: 0, vy: 0, moving: false, peak: 0, ripples: [], level: 0, flash: 0, breathT0: 0, breathMs: STATE_PROFILES.rest.breathMs });
+    px: NaN, py: NaN, vx: 0, vy: 0, moving: false, peak: 0, ripples: [], level: 0, flash: 0, breathT0: 0, breathMs: STATE_PROFILES.rest.breathMs,
+    aperture: 0, open: 1, frame: 0, sweep: 0, sweepRate: 0, focus: 0, shutter: 0, lastVisionStage: 'none' });
 }

@@ -151,9 +151,23 @@ export function takeLook(userText: string): ArmedLook | null {
 }
 /** The worker reported the decoded image in its context (examining), then the first visible text (responding). */
 export function lookProgress(phase: 'examining' | 'responding') { if (state.phase === 'sending' || (state.phase === 'examining' && phase === 'responding')) set({ phase }); }
+/** Scalars about the latest finished look per source, for the Acceptance checks (no pixels, no answer text). */
+export interface LookSummary {
+  at: number; source: LookSource; outcome: TaiImageReceipt['outcome']; discarded: boolean; fixture: boolean;
+  width: number | null; height: number | null; sourceWidth: number | null; sourceHeight: number | null; tokens: number | null;
+  captureMs: number | null; prepMs: number | null; modelId: string | null; runtimeVersion: string | null; configSha256: string | null; answerChars: number;
+}
+const lastLooks: Partial<Record<LookSource, LookSummary>> = {};
+export const lastLookSummary = (source: LookSource): LookSummary | null => lastLooks[source] ?? null;
+
 /** Qwen's answer (or refusal) for the look it took. The answer and receipt join the transient Vision Evidence. */
 export function finishLook(outcome: TaiImageReceipt['outcome'], receipt: TaiImageReceipt, detail: string | null = null, extra: { answer?: string; generation?: LookEvidence['generation'] } = {}) {
   const evidence = state.evidence ? { ...state.evidence, receipt, answer: extra.answer ?? state.evidence.answer, generation: extra.generation ?? state.evidence.generation } : null;
+  const g = evidence?.generation ?? null;
+  lastLooks[receipt.source] = { at: now(), source: receipt.source, outcome, discarded: receipt.discarded, fixture: evidence?.capture.fixture === true,
+    width: receipt.width ?? null, height: receipt.height ?? null, sourceWidth: receipt.sourceWidth ?? null, sourceHeight: receipt.sourceHeight ?? null, tokens: receipt.tokens ?? null,
+    captureMs: receipt.captureMs ?? null, prepMs: receipt.prepMs ?? null, modelId: g?.modelId ?? null, runtimeVersion: g?.runtimeVersion ?? null,
+    configSha256: g?.configSha256 ?? null, answerChars: (extra.answer ?? evidence?.answer ?? '').length };
   set({ phase: outcome === 'answered' ? 'answered' : outcome === 'cancelled' ? 'cancelled' : outcome === 'failed' ? 'failed' : 'refused', receipt, detail, evidence });
 }
 function dropEvidence() {
@@ -170,10 +184,28 @@ export function discardLook(reason: 'owner' | 'expired' | 'session-ended' | 'mod
   dropEvidence();
   set({ phase: had ? 'discarded' : 'idle', armed: null, evidence: null, detail: had ? `Image discarded (${reason.replace(/-/g, ' ')}).` : null });
 }
+/** TAI's vision stage for a look phase (the host passes it to the companion; same strings as the Event Horizon's).
+ *  Sending is still "holding": Qwen has not received the frame yet. */
+export type LookVisionStage = 'none' | 'requested' | 'capturing' | 'holding' | 'examining' | 'responding' | 'done' | 'failed';
+const VISION_STAGE: Readonly<Record<LookPhase, LookVisionStage>> = {
+  idle: 'none', selecting: 'requested', capturing: 'capturing', confirming: 'holding', armed: 'holding', sending: 'holding',
+  examining: 'examining', responding: 'responding', answered: 'done', refused: 'failed', failed: 'failed', cancelled: 'failed', discarded: 'failed',
+};
+const VISION_NOTE: Partial<Record<LookPhase, string>> = {
+  confirming: 'One capture came back; waiting for you to show it to TAI or discard it', examining: 'Local Qwen received the approved image',
+  answered: 'TAI answered; the image is discarded', refused: 'The look was refused; nothing was shown to the model', failed: 'The look failed; nothing was kept',
+  cancelled: 'The look was cancelled', discarded: 'The capture was discarded unseen',
+};
+/** What TAI's companion shows for the current look: kind, stage and a reaction-log note. Pure. */
+export function lookVision(s: Pick<LookState, 'source' | 'phase'>): { kind: LookSource | null; stage: LookVisionStage; note: string | null } {
+  return { kind: s.source, stage: VISION_STAGE[s.phase], note: VISION_NOTE[s.phase] ?? null };
+}
+
 /** Tests only. */
 export function resetLookForTests(clock?: () => number) {
   if (expiry) clearTimeout(expiry);
   expiry = null; now = clock ?? (() => Date.now()); listeners.clear();
+  delete lastLooks.camera; delete lastLooks.screen;
   state = idle();
 }
 

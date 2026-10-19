@@ -84,7 +84,7 @@ export interface TaiImageReceipt {
   outcome: 'answered' | 'blank-image' | 'refused' | 'expired' | 'failed' | 'cancelled';
   /** True once the worker reports the decoded image released (or the slot was dropped before it was sent). */
   discarded: boolean;
-  /** A window/display label the owner chose (screen looks only). */
+  /** The camera's device name, or for a screen look only "window" or "display" (a window title can hold private text). */
   target?: string;
 }
 

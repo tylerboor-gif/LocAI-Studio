@@ -25,7 +25,7 @@ import { TAI_CLUSTERS, buildTaiGraph, clusterForDestination, taiRuntimeVisual, t
 import type { TaiScene, TaiStats, TaiHover } from './taiScene';
 import { TaiImageDrop, type TaiImageDropProps } from './TaiImageDrop';
 import { useTaiConversationParts, type TaiConversationProps } from './TaiConversation';
-import { horizon, HORIZON_DEFAULTS, type HorizonSettings } from './horizon/horizonBus';
+import { horizon, HORIZON_DEFAULTS, type HorizonSettings, type HorizonVisionKind, type HorizonVisionStage } from './horizon/horizonBus';
 import { useTaiHorizon } from './horizon/useTaiHorizon';
 import { useTaiDock } from './useTaiDock';
 
@@ -158,9 +158,11 @@ export interface TaiCompanionProps {
   ambient?: { armed: boolean; wakePhrase: string };
   renderSettings?: (content:ReactNode)=>ReactNode;
   imageDraft?: Pick<TaiImageDropProps, 'context' | 'onOpenDraft' | 'onReadText' | 'onAskTai'>;
+  /** v6.8.5.1 (#59) — the current look as the host reports it; drives TAI's aperture/scan only. */
+  vision?: { kind: HorizonVisionKind; stage: HorizonVisionStage; note: string | null };
 }
 
-export function TaiCompanion({ active, selected, createRenderer, webgl, lifecycle, conversation, context, imageDraft, renderSettings, ambient }: TaiCompanionProps) {
+export function TaiCompanion({ active, selected, createRenderer, webgl, lifecycle, conversation, context, imageDraft, renderSettings, ambient, vision }: TaiCompanionProps) {
   const prefersReduced = usePrefersReducedMotion();
   const [mode, setModeState] = useState<TaiMode>(session.mode);
   const [quality, setQualityState] = useState<TaiQualityChoice>(session.quality);
@@ -219,6 +221,16 @@ export function TaiCompanion({ active, selected, createRenderer, webgl, lifecycl
   const appendLog = useCallback((entry: Omit<ReactionLogEntry, 'id'>) => {
     setLog(l => [{ ...entry, id: Date.now() + Math.random() }, ...l].slice(0, 6));
   }, []);
+
+  // v6.8.5.1 (#59) — TAI's own vision response follows the real look lifecycle, which the host reports (Test Lab reads
+  // senses/look.ts; this component stays free of transports): the aperture or scan appears when the owner starts a look,
+  // the shutter only once a capture has come back, "examining" only once the local model has decoded the approved
+  // frame, and it closes on the answer, a refusal or a discard.
+  const visionKind = vision?.kind ?? null, visionStage = vision?.stage ?? 'none', visionNote = vision?.note ?? null;
+  useEffect(() => { horizon.publish({ visionKind, visionStage }); }, [visionKind, visionStage]);
+  useEffect(() => {
+    if (visionNote) appendLog({ at: Date.now(), cause: `Look · ${visionKind === 'camera' ? 'camera' : 'screen'}`, effect: visionNote, source: 'event' });
+  }, [visionNote, visionKind, appendLog]);
 
   // Lazily create the scene the first time it is needed; dispose on close/unmount.
   const wantScene = mode !== 'closed' && canWebgl && !failed;
@@ -602,7 +614,7 @@ function TaiStage({ hidden = false, conversation, mode, stageFrame, liveness, co
         </header>
         <div className="taui-stage">{stageFrame}{parts.streamer}</div>
         <div className="taui-conversation" aria-label="TAI conversation">
-          <div className="taui-composer">{conversation.composer}</div>{conversation.approvals}
+          <div className="taui-composer">{conversation.composer}</div>{conversation.approvals}{conversation.vision}
         </div>
       </div>
       {renderSettings ? renderSettings(settings) : <aside className="taui-rail taui-rail-session" aria-label="Voice and session">{settings}</aside>}

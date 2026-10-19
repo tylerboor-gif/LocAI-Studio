@@ -52,6 +52,8 @@ export interface TaiConversationProps {
   composer: ReactNode;
   tools?: ReactNode;
   approvals?:ReactNode;
+  /** v6.8.5.1 (#59) — Vision Evidence: inspect, confirm and grade one TAI look. Beside the conversation, never over TAI. */
+  vision?: ReactNode;
   behaviorEditor?: ReactNode;
   historyPanel?: ReactNode;
   usagePanel?:ReactNode;
@@ -312,6 +314,7 @@ export function TaiConversation(p: TaiConversationProps) {
       {parts.transcript}
       {p.composer}
       {p.approvals}
+      {p.vision}
       {parts.tools()}
     </section>
   );
