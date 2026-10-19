@@ -18,7 +18,7 @@ export function createLocalTextAdapter(responder:TaiResponder):TaiVoiceAdapter {
         onReceipt:receipt=>{if(!signal.aborted&&job===mine)emit({type:'response.local-receipt',at:Date.now(),responseId:id,receipt});},
         onEvidence:(receipts,recommendation)=>{if(!signal.aborted&&job===mine)emit({type:'response.evidence',at:Date.now(),responseId:id,receipts,recommendation});},
       });if(signal.aborted||job!==mine)return;if(!responder.streaming)emit({type:'response.generated',at:Date.now(),responseId:id,text:answer,cumulative:true});emit({type:'response.completed',at:Date.now(),responseId:id,audible:false});}
-      catch(e){if(signal.aborted)emit({type:'response.cancelled',at:Date.now(),responseId:id,remote:false});else emit({type:'error',at:Date.now(),reason:e instanceof Error?e.message:String(e),retryable:true});}
+      catch(e){if(signal.aborted||(e as Error)?.name==='AbortError')emit({type:'response.cancelled',at:Date.now(),responseId:id,remote:false});else emit({type:'error',at:Date.now(),reason:e instanceof Error?e.message:String(e),retryable:true});}
       finally{if(job===mine){job=null;active=null;}}
     },
     async interrupt(id){job?.abort();if(id??active)emit({type:'response.cancelled',at:Date.now(),responseId:(id??active)!,remote:false});},

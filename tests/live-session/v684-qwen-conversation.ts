@@ -9,6 +9,7 @@ import { createServer } from 'node:http';
 import { createLocalServices } from '../../scripts/locai-local-services.mjs';
 import { createQwenResponder } from '../../src/utils/tai/qwenResponder';
 import { createAppleSpeechAdapter, launcherSpeechBridge } from '../../src/utils/tai/appleSpeechAdapter';
+import { createLocalTextAdapter } from '../../src/utils/tai/localTextAdapter';
 import { TaiSessionController } from '../../src/utils/tai/sessionController';
 import { testLabFactFor } from '../../src/utils/tai/testLabBridge';
 import { type TaiAssistantTurnV1, transcriptLines } from '../../src/utils/tai/sessionProtocol';
@@ -121,6 +122,25 @@ try {
     assert.equal(c.getSnapshot().turns.length, 0); assert.equal(commands.filter(x => x.cmd === 'speak').length, before);
     assert.ok(requests.some(x => x.path.endsWith('/cancel'))); assert.ok(requests.some(x => x.path.endsWith('/stop')));
     assert.equal(c.audio.holder('microphone'), undefined);
+  });
+  await provesAsync({ claim: ['v6851.owner_preview', 'v6851.text_compat'], id: 'v6851.reissue.discarded_text_look_is_cancelled_not_session_error', evidence: 'production-behavior', sourceRef: 'Real localTextAdapter/controller/Qwen responder: Look AbortError stays a cancelled response; next turn still works' }, async () => {
+    resetLookForTests(); fixture = false; block = true; first = 'Partial image observation'; second = ' must not arrive after Discard.';
+    const c = new TaiSessionController({ adapters: { 'qwen-text': () => createLocalTextAdapter(createQwenResponder({ fetchImpl: localFetch })) } });
+    controllers.push(c); await c.start('qwen-text');
+    const image = readFileSync('scripts/tai-native/fixture-look/camera.jpg');
+    showCapture({ imageRef: 'img-0123456789abcdef01', expiresAt: Date.now()+120000, sha256: createHash('sha256').update(image).digest('hex'), preview: `data:image/jpeg;base64,${image.toString('base64')}`, source: 'camera', width: 320, height: 240, bytes: image.length, captureMs: 1, cameraStopped: true, meanLuminance: 100, luminanceSpread: 40, kept: false, fixture: true });
+    await confirmLook({ question: 'Describe this still' }, async () => ({ ok: true, confirmed: true }));
+    const pending = c.say('Describe this still');
+    await until(() => lookState().phase === 'responding', 'partial Look response');
+    discardLook('owner'); release(); await pending;
+    const cancelled = c.getSnapshot().turns.find(t => t.role === 'assistant') as TaiAssistantTurnV1;
+    assert.equal(cancelled.delivery, 'cancelled'); assert.equal(c.getSnapshot().error, undefined);
+    assert.ok(!cancelled.generatedText.includes('must not arrive')); assert.equal(lookState().evidence, null);
+    block = false; first = 'Still here. '; second = 'The next turn works.';
+    await c.say('Continue our conversation');
+    const next = c.getSnapshot().turns.filter(t => t.role === 'assistant').at(-1) as TaiAssistantTurnV1;
+    assert.match(next.generatedText, /next turn works/); assert.equal(next.generationReceipt?.image, undefined);
+    assert.equal(c.getSnapshot().error, undefined); await c.stop(); resetLookForTests();
   });
   await provesAsync({ claim: ['v684.a01', 'v684.a06', 'v684.a07', 'v684.b07'], id: 'v684.conversation.fixture_runtime_is_not_qwen', evidence: 'production-behavior', sourceRef: 'Qwen readiness identity guard; incompatible/fixture runtime refuses before speech capture' }, async () => {
     fixture = true;
