@@ -8,6 +8,7 @@ import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
+import { NativeAppsPanel } from '../../src/components/TaiNativeRail';
 import { TestLab } from '../../src/pages/TestLab';
 import { BannerSlot } from '../../src/components/TipsSlot';
 import { idbPutStrict } from '../../src/utils/idb';
@@ -78,6 +79,38 @@ provesStatic({ claim: ['v6851.rail_rehome'], id: 'v6851.e.model_judgement_lives_
   const lab = readFileSync('src/pages/DecisionLab.tsx', 'utf8'), rail = readFileSync('src/components/TaiNativeRail.tsx', 'utf8');
   assert.match(lab, /mode === "Native capabilities" && <><NativeCapabilitiesLab \/>[\s\S]{0,400}data-dl-apple-bench[\s\S]{0,300}<LazyDetails summary="Apple probe"><AppleProbePanel \/><\/LazyDetails>\s*<LazyDetails summary="Benchmarks"><BenchmarksPanel \/><\/LazyDetails>/);
   assert.doesNotMatch(rail, /AppleProbePanel|BenchmarksPanel/, 'one home, not two');
+});
+
+await provesAsync({ claim: ['v6851.rail_rehome'], id: 'v6851.r1.native_build_202_observed_until_finished_or_failed', evidence: ['production-mount'], sourceRef: 'NativeAppsPanel → one POST → status-only observation → terminal status, no polling after done/unmount' }, async () => {
+  const oldFetch = globalThis.fetch;
+  for (const ok of [true, false]) {
+    let phase = 'idle', reads = 0, afterPost = 0, posts = 0; const states: boolean[] = [];
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const path = String(input);
+      if (path.endsWith('/build')) { posts++; phase = 'building'; return Response.json({ ok: true, building: true }, { status: 202 }); }
+      if (path.endsWith('/receipts')) return Response.json({ receipts: [] });
+      assert.ok(path.endsWith('/status'), path); reads++;
+      if (phase === 'building' && ++afterPost >= 2) phase = 'finished';
+      states.push(phase === 'building');
+      return Response.json({ mode: 'native', platform: 'darwin', building: phase === 'building', apps: { voice: { state: 'stopped', restarts: 0 }, senses: { state: 'stopped', restarts: 0 } }, build: { voice: { bundle: 'LocAI Voice.app', freshness: 'fresh' }, senses: { bundle: 'LocAI Senses.app', freshness: 'fresh' } }, lastBuild: phase === 'finished' ? { ok, reason: ok ? null : 'Swift fixture compile failure', apps: {} } : null });
+    }) as typeof fetch;
+    const host = document.createElement('div'); document.body.append(host); const root = createRoot(host);
+    const until = async (test: () => boolean) => { const end = Date.now() + 5000; while (!test() && Date.now() < end) await settle(30); assert.ok(test(), 'bounded native build transition completed'); };
+    try {
+      await act(async () => root.render(<NativeAppsPanel/>)); await until(() => !!host.querySelector('[data-native-apps]'));
+      const build = [...host.querySelectorAll('button')].find(b => /Build if changed/.test(b.textContent!))!;
+      await click(build); await click(build);
+      assert.equal(posts, 1, '202 does not cause repeated build POSTs');
+      assert.ok(host.textContent?.includes('Building…'), 'build initiation is not reported as completion');
+      await until(() => !!host.querySelector(`[data-native-build-result="${ok ? 'finished' : 'failed'}"]`));
+      assert.ok(states.includes(true) && states.at(-1) === false, 'building → terminal actually read');
+      assert.equal(build.disabled, false, 'retry available after terminal failure/success');
+      if (!ok) assert.match(host.textContent!, /Swift fixture compile failure/);
+      const doneReads = reads; await settle(1700); assert.equal(reads, doneReads, 'no background polling after terminal result');
+      phase = 'building'; afterPost = -100; await click([...host.querySelectorAll('button')].find(b => b.textContent === 'Refresh')!);
+      await act(async () => root.unmount()); const unmountedReads = reads; await settle(1700); assert.equal(reads, unmountedReads, 'unmount cancels build observation');
+    } finally { if (host.querySelector('[data-native-apps]')) await act(async () => root.unmount()); host.remove(); globalThis.fetch = oldFetch; }
+  }
 });
 
 finishEvidenceSuite('v6.8.5.1 #54/#60 — rail keeps live controls; diagnostics in TAI Tuning; model judgement in Decision Lab (mounted; no Mac layout claimed)');

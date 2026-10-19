@@ -1,6 +1,6 @@
 // ── TaiNativeRail.tsx (v6.8.5 M1) — Test Lab rail: speed, native apps, acceptance ──
 // Plain-language status for the owner. Everything here reads the launcher; nothing calls native code directly.
-import React, { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { clearStallBadge, getStallSnapshot, startStallMonitor, subscribeStalls } from '../utils/perf/stallMonitor';
 import { nativeBuild, nativeReceipts, nativeStatus, type NativeReceipt, type NativeStatus } from '../utils/tai/nativeClient';
 import { getAppleActivity, subscribeAppleActivity } from '../utils/tai/telemetry/appleActivity';
@@ -42,16 +42,36 @@ export function NativeAppsPanel() {
   const [status, setStatus] = useState<NativeStatus | null>(null);
   const [receipts, setReceipts] = useState<NativeReceipt[]>([]);
   const [error, setError] = useState('');
+  const mounted = useRef(false), sequence = useRef(0), buildPending = useRef(false);
+  const [requesting, setRequesting] = useState(false);
   const refresh = useCallback(async () => {
-    try { setStatus(await nativeStatus()); setReceipts((await nativeReceipts()).receipts.slice(-6).reverse()); setError(''); }
-    catch (e) { setError(String((e as Error).message ?? e)); }
+    const mine = ++sequence.current;
+    try {
+      const next = await nativeStatus();
+      if (!mounted.current || sequence.current !== mine) return;
+      setStatus(next); setError('');
+      void nativeReceipts().then(r => { if (mounted.current && sequence.current === mine) setReceipts(r.receipts.slice(-6).reverse()); }).catch(() => undefined);
+    } catch (e) { if (mounted.current && sequence.current === mine) setError(`Native status unverified: ${String((e as Error).message ?? e)}. Refresh to retry.`); }
   }, []);
-  // Event-driven: read once when the section opens, then on Refresh. No background polling.
-  useEffect(() => { const first = setTimeout(() => void refresh(), 0); return () => clearTimeout(first); }, [refresh]);
-  if (error) return <p className="tai-fine" role="status">{error}</p>;
-  if (!status) return <p className="tai-fine">Reading native status…</p>;
+  useEffect(() => { mounted.current = true; const first = setTimeout(() => void refresh(), 0); return () => { mounted.current = false; sequence.current++; clearTimeout(first); }; }, [refresh]);
+  // HTTP 202 acknowledges a START, not completion. Observe only while the launcher reports a real build in progress.
+  useEffect(() => { if (!status?.building) return; const t = setTimeout(() => void refresh(), 1500); return () => clearTimeout(t); }, [status, refresh]);
+  const build = async () => {
+    if (buildPending.current || status?.building) return;
+    buildPending.current = true; setRequesting(true); setError('');
+    try {
+      const accepted = await nativeBuild(false);
+      if (!mounted.current) return;
+      setStatus(s => s ? { ...s, building: accepted.building } : s);
+      await refresh();
+    } catch (e) { if (mounted.current) setError(`Build request failed: ${String((e as Error).message ?? e)}`); }
+    finally { buildPending.current = false; if (mounted.current) setRequesting(false); }
+  };
+  if (!status) return <div><p className="tai-fine" role="status">{error || 'Reading native status…'}</p>{error && <button type="button" className="btn btn-ghost" onClick={() => void refresh()}>Retry status</button>}</div>;
   return (
     <div className="tn-panel" data-native-apps>
+      {error && <p className="tn-error" role="alert">{error}</p>}
+      {!status.building && status.lastBuild && <p className={status.lastBuild.ok ? 'tai-fine' : 'tn-error'} role="status" data-native-build-result={status.lastBuild.ok ? 'finished' : 'failed'}>{status.lastBuild.ok ? 'Build finished' : 'Build failed'}{status.lastBuild.reason ? ` · ${status.lastBuild.reason}` : ''}{Object.values(status.lastBuild.apps).filter(a => a.error).map(a => ` · ${a.error}`).join('')}</p>}
       {status.hint && <p className="tai-fine">{status.hint}</p>}
       <dl className="tn-apps">
         {(['voice', 'senses'] as const).map(a => {
@@ -72,7 +92,7 @@ export function NativeAppsPanel() {
         })}
       </dl>
       {status.lastBuild?.signing && <p className="tai-fine">Signed with {status.lastBuild.signing.identity}. {status.lastBuild.signing.note}</p>}
-      {status.platform === 'darwin' && status.mode === 'native' && <button type="button" className="btn btn-ghost" disabled={status.building} onClick={() => void nativeBuild(false).then(refresh)}>{status.building ? 'Building…' : 'Build if changed'}</button>}
+      {status.platform === 'darwin' && status.mode === 'native' && <button type="button" className="btn btn-ghost" disabled={status.building || requesting} onClick={() => void build()}>{status.building || requesting ? 'Building…' : 'Build if changed'}</button>}
       <button type="button" className="btn btn-ghost" onClick={() => void refresh()}>Refresh</button>
       {receipts.length > 0 && <details><summary>Recent receipts (not metered)</summary><ol className="tn-list">{receipts.map(r => <li key={r.callId}><strong>{r.module}.{r.op}</strong> {r.resultClass} · {r.ms} ms</li>)}</ol></details>}
     </div>

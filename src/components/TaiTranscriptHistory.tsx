@@ -1,3 +1,4 @@
+import {ExportButton} from './ExportButton';
 import {CapabilitySwitch} from './CapabilitySwitch';
 import {HubSheet} from './HubMissionControlUI';
 import {useEffect,useState,useSyncExternalStore} from 'react';
@@ -14,7 +15,7 @@ export function TaiTranscriptHistory({session,saveStatus,flush,current}:{session
   const selected=async(id:string)=>{const saved=await loadTaiTranscript(id);if(!saved)throw new Error('Transcript no longer retained');return saved;};
   const exportRecord=async(format:'md'|'json',saved:TaiTranscriptRecord|null=record)=>{if(!saved)await flush().catch(()=>undefined);downloadTaiTranscript(saved??(current?await current(session):taiTranscriptRecord(session)),format);};
   const target=record?.session??session,reviewed=record?reviewTaiTranscript(record):session;
-  const exportChoice=<label className="tai-export-choice">Export {record?'selected':'current'} conversation<select className="locai-select" aria-label="Export TAI conversation" value="" disabled={!target.turns.length} onChange={e=>{const f=e.target.value;if(f==='md'||f==='json')void act(()=>exportRecord(f));}}><option value="">Choose Markdown / JSON…</option><option value="md">Markdown</option><option value="json">JSON diagnostics</option></select></label>;
+  const exportChoice=<ExportButton label="Export conversation" formats={['markdown','json']} disabled={!target.turns.length} onExport={format=>exportRecord(format==='json'?'json':'md')} note="Retained text, delivery and diagnostics. No raw audio or captured images. Exporting never replays or reconnects."/>;
   return <section className="tai-history" aria-label="Locally retained TAI transcripts" data-tai-history>
     <header className="tai-history-heading"><strong>Conversations</strong><small>{index?.entries.length??'…'} retained locally</small></header>
     <button type="button" className="locai-pill" onClick={()=>{setRecord(null);setReviewOpen(true);}}>View current conversation</button>
@@ -22,7 +23,7 @@ export function TaiTranscriptHistory({session,saveStatus,flush,current}:{session
     {error&&<p role="alert">{error}</p>}
     <ol className="tai-history-list" aria-label="Retained conversations">{index?.entries.map(e=><li key={e.id}>
       <button type="button" className="locai-pill tai-history-view" aria-label={`View ${e.title||'TAI session'}`} onClick={()=>void act(async()=>{setRecord(await selected(e.id));setReviewOpen(true);})}><strong>View · {e.title||'TAI session'}</strong><small>{TRANSPORT_LABEL[e.mode as TaiSessionMode]??e.mode} · {new Date(e.updatedAt).toLocaleString()}</small></button>
-      <div className="tai-row-export tai-history-actions" role="group" aria-label={`Export ${e.title||'TAI session'}`}><span className="tai-fine">Export</span><button type="button" className="locai-pill" onClick={()=>void act(async()=>exportRecord('md',await selected(e.id)))}>Markdown</button><button type="button" className="locai-pill" onClick={()=>void act(async()=>exportRecord('json',await selected(e.id)))}>JSON</button></div>
+      <div className="tai-row-export tai-history-actions" role="group" aria-label={`Export ${e.title||'TAI session'}`}><ExportButton label="Export conversation" formats={['markdown','json']} onExport={async format=>exportRecord(format==='json'?'json':'md',await selected(e.id))} note="Saved conversation snapshot with its original evidence and provenance. No replay or connection."/></div>
     </li>)}</ol>
     {reviewOpen&&<HubSheet title="TAI transcript" subtitle={`${record?"Retained conversation":"Current conversation"} · read-only · no connection or replay`} wide onClose={()=>setReviewOpen(false)}><div className="tai-history-review" data-tai-export-session={target.sessionId}>
       <header className="tai-review-heading"><strong>{record?'Retained conversation':'Current conversation'}</strong><small>{TRANSPORT_LABEL[target.mode]??target.mode} · {new Date(target.startedAt).toLocaleString()}</small></header>

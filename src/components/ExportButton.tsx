@@ -16,8 +16,13 @@ const FORMATS: Array<{ id: ExportFormat; label: string; hint: string }> = [
   { id: 'json', label: 'JSON', hint: 'Everything, for processing' },
 ];
 
-export function ExportButton({ bundle, disabled, compact }: {
-  bundle: () => ExportBundle;
+export function ExportButton({ bundle, disabled, compact, formats, onExport, label = 'Export transcript', note }: {
+  bundle?: () => ExportBundle;
+  /** Other existing transcript engines can reuse this menu without converting or losing their evidence schema. */
+  onExport?: (format: ExportFormat) => void | string | Promise<void | string>;
+  formats?: readonly ExportFormat[];
+  label?: string;
+  note?: string;
   disabled?: boolean;
   compact?: boolean;
 }) {
@@ -52,9 +57,12 @@ export function ExportButton({ bundle, disabled, compact }: {
     return () => clearTimeout(t);
   }, [status]);
 
-  const exportAs = (format: ExportFormat) => {
+  const exportAs = async (format: ExportFormat) => {
+    setOpen(false);
+    triggerRef.current?.focus();
     try {
-      setStatus({ ok: true, text: `Download started: ${downloadConversation(bundle(), format)}` });
+      const filename = onExport ? await onExport(format) : downloadConversation(bundle!(), format);
+      setStatus({ ok: true, text: `Download started${filename ? `: ${filename}` : ''}` });
     } catch (e) {
       setStatus({ ok: false, text: `Export failed: ${(e as Error)?.message || String(e)}` });
     }
@@ -87,8 +95,8 @@ export function ExportButton({ bundle, disabled, compact }: {
         disabled={disabled}
         aria-expanded={open}
         aria-haspopup="menu"
-        aria-label="Export transcript"
-        title={disabled ? 'Nothing to export yet' : 'Export transcript — Markdown, plain text or JSON'}
+        aria-label={label}
+        title={disabled ? 'Nothing to export yet' : `${label} — ${FORMATS.filter(f => !formats || formats.includes(f.id)).map(f => f.label).join(', ')}`}
         className={compact ? 'btn btn-ghost btn-icon' : undefined}
         style={compact ? { fontSize: 13 } : {
           fontSize: 11, padding: '4px 9px', borderRadius: 999,
@@ -96,7 +104,7 @@ export function ExportButton({ bundle, disabled, compact }: {
           color: 'var(--text-dim)', cursor: disabled ? 'not-allowed' : 'pointer',
           opacity: disabled ? 0.5 : 1,
         }}
-      >{compact ? '⭳' : '⭳ Export'}</button>
+      >{compact ? '⭳' : label === 'Export transcript' ? '⭳ Export' : `⭳ ${label}`}</button>
 
       {/* ⚠️ v5.1.8 — PORTALED, because this menu opens inside scroll regions.
           In the Roundtable's session list it was rendered `position: absolute`
@@ -138,12 +146,12 @@ export function ExportButton({ bundle, disabled, compact }: {
             boxShadow: '0 18px 44px -16px rgba(0,0,0,.55)',
           }}
         >
-          {FORMATS.map(f => (
+          {FORMATS.filter(f => !formats || formats.includes(f.id)).map(f => (
             <button
               key={f.id}
               type="button"
               role="menuitem"
-              onClick={() => exportAs(f.id)}
+              onClick={() => void exportAs(f.id)}
               style={{
                 display: 'block', width: '100%', textAlign: 'left',
                 padding: '7px 9px', borderRadius: 8, marginBottom: 2,
@@ -160,8 +168,7 @@ export function ExportButton({ bundle, disabled, compact }: {
             fontSize: 10, color: 'var(--text-dimmer)', padding: '6px 7px 2px',
             borderTop: '1px solid var(--border)', marginTop: 4, lineHeight: 1.45,
           }}>
-            Images are left out — they are already in the Gallery, and inlining them
-            would make a file no editor opens comfortably. Attachments are listed by name.
+            {note ?? 'Images are left out — they are already in the Gallery, and inlining them would make a file no editor opens comfortably. Attachments are listed by name.'}
           </div>
         </div>
       ), document.body)}

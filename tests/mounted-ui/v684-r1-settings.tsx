@@ -42,11 +42,11 @@ await provesAsync({claim:['v684.e03','v684.e04'],id:'v684.r1.history_export_sele
  const current=reduceTaiSession(newTaiSession({sessionId:'r1-current-free',mode:'gemini-live-free',at}),{type:'user.typed',epoch:0,at,turnId:'u',text:'Current Gemini specific text'});
  let blob:Blob|undefined;const oldCreate=URL.createObjectURL,oldRevoke=URL.revokeObjectURL;URL.createObjectURL=b=>{blob=b as Blob;return'blob:r1-test';};URL.revokeObjectURL=()=>{};
  const host=document.createElement('div');document.body.append(host);const root=createRoot(host);const flush=async()=>{};
- const change=async(value:string)=>{const el=document.querySelector('select[aria-label="Export TAI conversation"]')!;const prop=Object.keys(el).find(k=>k.startsWith('__reactProps'))!;await act(async()=>{(el as any)[prop].onChange({target:{value}});});};
+ const change=async(value:string)=>{const scope=document.querySelector('[data-tai-export-session]')??host;const trigger=scope.querySelector('button[aria-label="Export conversation"]')!;await act(async()=>trigger.click());const menu=document.querySelector('[role="menu"]')!;assert.ok(menu,'format selection inside shared export menu');const items=[...menu.querySelectorAll('button[role="menuitem"]')];assert.equal(items.length,2,'TAI retains Markdown and JSON, no unsupported plain-text option');await act(async()=>(items.find(b=>b.textContent?.startsWith(value==='md'?'Markdown':'JSON')) as HTMLElement).click());};
  try{
   await act(async()=>root.render(<TaiTranscriptHistory session={current} flush={flush} saveStatus="Fixture saved"/>));
   await act(async()=>{await new Promise(resolve=>setTimeout(resolve,30));});
-  assert.equal(document.querySelectorAll('select[aria-label="Export TAI conversation"]').length,1);
+  assert.equal(document.querySelectorAll('select[aria-label="Export TAI conversation"]').length,0);assert.ok(host.querySelector('button[aria-label="Export conversation"]'));assert.equal(host.querySelectorAll('.tai-row-export button[aria-label="Export conversation"]').length,1,'saved and current share the same entry');
   await change('md');assert.match(await blob!.text(),/Current Gemini specific text/);assert.doesNotMatch(await blob!.text(),/Historical Qwen specific text/);
   const historical=[...host.querySelectorAll('button')].find(b=>b.textContent?.includes('Historical Qwen specific text'))!;assert.ok(historical);await act(async()=>historical.click());
   await act(async()=>{await new Promise(resolve=>setTimeout(resolve,30));});

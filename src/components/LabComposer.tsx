@@ -14,6 +14,7 @@ const QUICK = COMMANDS.filter((c) => c.resolver === "destination");
 export function LabComposer({ m, conversationHint, quick = false }: { m: LabComposerModel; conversationHint: string; quick?: boolean }) {
   useLayoutEffect(()=>{
     const input=m.input.current;if(!quick||!input?.style||!Number.isFinite(input.scrollHeight)||input.scrollHeight===0)return;
+    if(!m.command){input.style.height='36px';input.style.overflowY='hidden';return;}
     input.style.height='auto';const height=Math.min(148,Math.max(36,input.scrollHeight));input.style.height=`${height}px`;input.style.overflowY=input.scrollHeight>148?'auto':'hidden';
   },[quick,m.command,m.input]);
   const quickCommands = quick ? QUICK : [];
@@ -28,6 +29,7 @@ export function LabComposer({ m, conversationHint, quick = false }: { m: LabComp
         value={m.command}
         rows={quick ? 1 : 2}
         placeholder="Ask TAI something · or /generate-xAI a quiet forest"
+        aria-description={conversationHint}
         role="combobox"
         aria-controls="tl-commands"
         aria-expanded={menu && suggestions.length > 0}
@@ -49,9 +51,9 @@ export function LabComposer({ m, conversationHint, quick = false }: { m: LabComp
       )}
     </div>
   );
-  const status = m.conversational ? (
+  const status = m.conversational ? (quick ? null : (
     <p className="tai-composer-mode" data-composer-mode="conversation">{conversationHint}</p>
-  ) : plan ? (
+  )) : plan ? (
     <dl data-composer-mode="destination">
       <dt>Destination</dt><dd>{plan.entityName ?? plan.provider ?? plan.destination}{plan.page ? ` · ${plan.page}` : ""}</dd>
       <dt>Draft</dt><dd>{plan.prompt ? <pre>{plan.prompt}</pre> : "None — destination home"}</dd>
@@ -66,11 +68,11 @@ export function LabComposer({ m, conversationHint, quick = false }: { m: LabComp
     </div>
   );
   const primary = m.conversational && m.canSay
-    ? <button className="btn btn-primary" disabled={m.busy} data-composer-send onClick={() => void m.say()}>Send to TAI</button>
-    : <button className="btn btn-primary" disabled={!plan || m.busy || !m.ready || !m.namesReady} onClick={() => void m.navigate()}>Open destination{plan?.prompt ? " with draft" : ""}</button>;
+    ? <button className="btn btn-primary" disabled={m.busy} data-composer-send data-composer-primary title={conversationHint} onClick={() => void m.say()}>Send to TAI</button>
+    : <button className="btn btn-primary" data-composer-primary disabled={!plan || m.busy || !m.ready || !m.namesReady} onClick={() => void m.navigate()}>Open destination{plan?.prompt ? " with draft" : ""}</button>;
   const refresh = <button className="btn btn-ghost" disabled={m.busy} onClick={() => void m.refresh()}>Refresh names</button>;
-  const destinations = quickCommands.length > 0 && !m.command && (
-    <select className="locai-select taui-destinations" aria-label="Destinations (fills composer)" data-taui-destinations value="" disabled={m.busy || !m.namesReady} onChange={e => { if (e.target.value) m.select(e.target.value); }}>
+  const destinations = quickCommands.length > 0 && (
+    <select className="locai-select taui-destinations" aria-label="Destinations (fills composer)" data-taui-destinations value="" style={{visibility:m.command ? 'hidden' : undefined}} aria-hidden={!!m.command} tabIndex={m.command ? -1 : undefined} disabled={m.busy || !m.namesReady || !!m.command} onChange={e => { if (e.target.value) m.select(e.target.value); }}>
       <option value="">Destinations</option>
       {quickCommands.map(c => <option key={c.command} value={c.command}>{c.description}</option>)}
     </select>
@@ -81,7 +83,7 @@ export function LabComposer({ m, conversationHint, quick = false }: { m: LabComp
     /* v6.8.3.2 reissue — TAI's universal composer: one floating surface in the shared composer language. The input
        leads; a single row of compact pills carries destination choice, name refresh and the one primary action. */
     return (
-      <div className="tai-composer taui-universal" data-tai-composer data-composer-layout="universal">
+      <div className="tai-composer taui-universal" data-tai-composer data-composer-layout="universal" data-composer-mode={m.conversational ? 'conversation' : undefined}>
         {input}
         <div className="tl-preview tai-composer-preview" aria-live="polite">{status}{choices}{messages}</div>
         <div className="tai-composer-actions taui-composer-bar">
