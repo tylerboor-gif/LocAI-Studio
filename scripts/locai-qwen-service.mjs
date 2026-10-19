@@ -3,9 +3,12 @@
  * The OS chooses an unused port by default. Only this service's child can be stopped.
  *
  * v6.8.5.1 — one image at a time. LocAI Senses' look capture (tai-native/services.mjs) hands its still to
- * holdImage(); the browser receives only an opaque, single-use reference that expires after two minutes. A generate
- * request may name that reference, and only then do the bytes travel, over loopback with the worker token, to the
- * worker that decodes them in memory. Taking the slot removes it; the bytes are zeroed once sent, on expiry, on
+ * holdImage(); the browser receives an opaque, single-use reference that expires after two minutes, the SHA-256 of
+ * the held bytes and those exact bytes as the owner's preview (Vision Evidence). Nothing reaches Qwen until the owner
+ * confirms that preview: /vision/confirm binds the slot to the hash the browser computed from what it showed. A
+ * generate request may then name the reference and the same hash, and only then do the bytes travel, over loopback
+ * with the worker token, to the worker that decodes them in memory. A missing confirmation, a different hash, a
+ * replaced or expired capture fails closed. Taking the slot removes it; the bytes are zeroed once sent, on expiry, on
  * replacement, on discard and when the worker stops. No path or URL is ever accepted from the browser.
  */
 import { spawn } from 'node:child_process';
@@ -21,6 +24,7 @@ export const IMAGE_SLOT_TTL_MS = 120_000;
 export const IMAGE_MAX_BYTES = 6 * 1024 * 1024;
 const IMAGE_MAGIC = { jpeg: [0xff, 0xd8, 0xff], png: [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a] };
 const IMAGE_REF = /^img-[0-9a-f]{18}$/;
+const SHA256 = /^[0-9a-f]{64}$/;
 
 export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetchImpl = fetch, now = () => Date.now(), loadTimeoutMs = 120_000, cancelGraceMs = 2000 }) {
   const python = resolvePath(envValue('LOCAI_QWEN_PYTHON') || '~/locai-qwen/.venv/bin/python', selfRoot);
@@ -45,16 +49,28 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
     discardImage('replaced');
     const ref = `img-${randomBytes(9).toString('hex')}`, at = now();
     const timer = setTimeout(() => { if (slot?.ref === ref) discardImage('expired'); }, IMAGE_SLOT_TTL_MS); timer.unref?.();
-    slot = { ref, bytes, format, source, meta, at, expiresAt: at + IMAGE_SLOT_TTL_MS, timer };
-    return { imageRef: ref, expiresAt: slot.expiresAt };
+    const sha256 = createHash('sha256').update(bytes).digest('hex');
+    slot = { ref, bytes, format, source, meta, at, expiresAt: at + IMAGE_SLOT_TTL_MS, timer, sha256, confirmed: false };
+    return { imageRef: ref, expiresAt: slot.expiresAt, sha256 };
   }
-  /** Single use: the slot is gone whether or not the request that took it succeeds. */
-  function takeImage(ref) {
-    if (!slot || slot.ref !== ref) return null;
+  /** The owner's "Show TAI this image": binds the slot to the hash of the preview the owner saw. Fails closed. */
+  function confirmImage(ref, sha256) {
+    if (!slot || slot.ref !== ref) return { code: 410, body: { error: 'That capture expired, was replaced or was discarded; nothing was shown to TAI.', code: 'image-expired' } };
+    if (now() > slot.expiresAt) { discardImage('expired'); return { code: 410, body: { error: 'That capture expired; nothing was shown to TAI.', code: 'image-expired' } }; }
+    if (typeof sha256 !== 'string' || !SHA256.test(sha256) || sha256 !== slot.sha256) { discardImage('preview-mismatch'); return { code: 409, body: { error: 'The image you saw does not match the capture; it was discarded and nothing was shown to TAI.', code: 'image-mismatch' } }; }
+    slot.confirmed = true;
+    return { code: 200, body: { ok: true, confirmed: true, expiresAt: slot.expiresAt } };
+  }
+  /** Single use: the slot is gone whether or not the request that took it succeeds. Only a confirmed slot, same hash. */
+  function takeImage(ref, sha256) {
+    if (!slot || slot.ref !== ref) return { error: 'image-expired' };
     const mine = slot; clearTimeout(mine.timer); slot = null;
-    if (now() > mine.expiresAt) { mine.bytes.fill(0); lastDiscard = { reason: 'expired', at: now(), source: mine.source, bytes: mine.bytes.length }; return null; }
+    const drop = (reason) => { mine.bytes.fill(0); lastDiscard = { reason, at: now(), source: mine.source, bytes: mine.bytes.length }; };
+    if (now() > mine.expiresAt) { drop('expired'); return { error: 'image-expired' }; }
+    if (!mine.confirmed) { drop('not-confirmed'); return { error: 'image-not-confirmed' }; }
+    if (sha256 !== mine.sha256) { drop('preview-mismatch'); return { error: 'image-mismatch' }; }
     lastDiscard = { reason: 'sent-to-model', at: now(), source: mine.source, bytes: mine.bytes.length };
-    return mine;
+    return { image: mine };
   }
   /** Looks are offered only while a real (or, in tests, labelled fixture) worker has passed its vision check in this process. */
   async function visionReady() {
@@ -90,7 +106,7 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
       port, launchedAt, readyObservedAt, coldStartMs: readyObservedAt !== null ? readyObservedAt - launchedAt : null, health,
       lastError: health?.error ?? lastError,
       vision: { check: health?.visionCheck ?? null, limits: health?.image ?? null,
-        pending: slot ? { source: slot.source, expiresAt: slot.expiresAt, width: slot.meta.width ?? null, height: slot.meta.height ?? null } : null, lastDiscard } };
+        pending: slot ? { source: slot.source, expiresAt: slot.expiresAt, width: slot.meta.width ?? null, height: slot.meta.height ?? null, confirmed: slot.confirmed } : null, lastDiscard } };
   }
   async function launchOnce() {
     if (child) return { code: 202, body: { ok: true, already: true } };
@@ -187,6 +203,11 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
     if (url.pathname === '/tai/local/launch') { const r = await launch(); json(r.code, r.body); return true; }
     if (url.pathname === '/tai/local/stop') { const r = await stop(); json(r.code, r.body); return true; }
     if (url.pathname === '/tai/local/cancel') { const r = await cancel(body?.requestId); json(r.code, r.body); return true; }
+    if (url.pathname === '/tai/local/vision/confirm') {
+      const ref = body?.imageRef;
+      if (typeof ref !== 'string' || !IMAGE_REF.test(ref)) { json(422, { error: 'A capture reference is required.' }); return true; }
+      const r = confirmImage(ref, body?.sha256); json(r.code, r.body); return true;
+    }
     if (url.pathname === '/tai/local/vision/discard') {
       const ref = typeof body?.imageRef === 'string' && slot?.ref === body.imageRef;
       json(200, { ok: true, discarded: ref ? discardImage('owner-discarded') : false }); return true;
@@ -204,13 +225,18 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
     if (typeof body?.requestId !== 'string' || !/^[a-zA-Z0-9_:-]{1,100}$/.test(body.requestId)) { json(422, { error: 'A bounded request identity is required.' }); return true; }
     let image = null;
     if (body.image !== undefined) {
-      // Only an opaque reference to the launcher's own capture slot; never bytes, paths or URLs from the browser.
-      const ref = body.image?.ref;
-      if (!body.image || typeof body.image !== 'object' || Object.keys(body.image).join() !== 'ref' || typeof ref !== 'string' || !IMAGE_REF.test(ref)) { json(422, { error: 'An image is named only by its capture reference.' }); return true; }
+      // Only an opaque reference to the launcher's own capture slot plus the hash the owner confirmed; never bytes,
+      // paths or URLs from the browser.
+      const ref = body.image?.ref, sha = body.image?.sha256;
+      if (!body.image || typeof body.image !== 'object' || Object.keys(body.image).sort().join() !== 'ref,sha256' || typeof ref !== 'string' || !IMAGE_REF.test(ref) || typeof sha !== 'string' || !SHA256.test(sha)) { json(422, { error: 'An image is named only by its capture reference and the hash you confirmed.' }); return true; }
       const ready = await visionReady();
       if (!ready.ready) { if (slot?.ref === ref) discardImage('vision-not-ready'); json(409, { error: ready.reason, code: 'vision-not-ready' }); return true; }
-      image = takeImage(ref);
-      if (!image) { json(410, { error: 'That capture expired or was already used; nothing was shown to TAI. Capture again.', code: 'image-expired' }); return true; }
+      const taken = takeImage(ref, sha);
+      if (!taken.image) {
+        const why = { 'image-expired': [410, 'That capture expired, was replaced or was already used; nothing was shown to TAI. Capture again.'], 'image-not-confirmed': [409, 'You have not confirmed this image, so it was discarded and nothing was shown to TAI.'], 'image-mismatch': [409, 'The image differs from the one you confirmed; it was discarded and nothing was shown to TAI.'] }[taken.error];
+        json(why[0], { error: why[1], code: taken.error }); return true;
+      }
+      image = taken.image;
     }
     const requestId = body.requestId;
     activeRequest = requestId;
@@ -224,7 +250,7 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
       let payload = body;
       if (image) {
         payload = { requestId, messages: body.messages, maxTokens: body.maxTokens,
-          image: { format: image.format, data: image.bytes.toString('base64'), source: image.source, sha256: createHash('sha256').update(image.bytes).digest('hex') } };
+          image: { format: image.format, data: image.bytes.toString('base64'), source: image.source, sha256: image.sha256 } };
         image.bytes.fill(0); image = null;
       }
       const r = await workerCall('/generate', payload, ctl.signal);

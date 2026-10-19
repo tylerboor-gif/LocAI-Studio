@@ -1,24 +1,32 @@
-// ── senses/look.ts (v6.8.5.1, #59) — show TAI one image: an owner-approved camera still or window/display capture ──
+// ── senses/look.ts (v6.8.5.1, #59) — TAI native vision: show TAI one owner-approved camera still or window/display ──
 //
-// The owner starts every look (Test Lab → Look). One per-use consent grant → one capture in LocAI Senses → the
-// launcher holds the still in the local Qwen service's single-use slot (two minutes) and answers with an opaque
-// reference and scalar facts. Pixels never reach the browser. The look is then ARMED for one turn: the next owner turn
-// (or exactly the question typed with it) carries the reference to Qwen, which receives the pixels once; the slot is
-// gone after that, and the worker discards the decoded image when the answer ends.
+// The owner starts every look (Test Lab → Vision Evidence → Look). One per-use consent grant → one capture in LocAI
+// Senses → the launcher holds the still in the local Qwen service's single-use slot (two minutes) and returns an
+// opaque reference, the SHA-256 of the held bytes and those exact bytes as the owner's preview. Nothing reaches Qwen
+// until the owner inspects that preview and clicks "Show TAI this image": the page recomputes the hash of what it
+// showed, the launcher binds the slot to it, and only then is the look ARMED for one turn. The next owner turn (or
+// exactly the question typed with it) carries the reference and hash to Qwen, which receives the pixels once; the
+// worker discards the decoded image when the answer ends. A missing preview, a different hash, a replaced or expired
+// capture fails closed.
 //
-// This module also keeps the one look state the UI and TAI's ring follow, so nothing visual runs ahead of what
-// actually happened: choosing → capturing → captured (armed) → looking (Qwen has the pixels) → answered / refused /
-// failed / cancelled → discarded. Apple Intelligence cannot see pixels; looks are offered only with a Qwen option.
+// The preview stays in this module's memory while the owner reviews and grades the test (Vision Evidence), and is
+// dropped on Discard, on the next capture or when Test Lab closes. It is never saved, exported or put in telemetry;
+// transcripts and telemetry keep only the scalar receipt.
+//
+// The one look state below is what Vision Evidence and TAI's Event Horizon follow, so nothing visual runs ahead of
+// what actually happened: selecting → capturing → confirming (owner inspects) → armed → sending → examining (Qwen has
+// the pixels) → responding → answered / refused / failed / cancelled, or discarded. Apple Intelligence cannot see
+// pixels; looks are offered only with a Qwen option.
 import { nativeConsentGrant, nativeLook, launcherGet, launcherPost, nativeInvoke, type NativeReceipt } from '../nativeClient';
 import { CAMERA_LOOK_PURPOSE } from '../cameraPolicy';
-import type { TaiImageReceipt, TaiSessionMode } from '../sessionProtocol';
+import type { TaiImageReceipt, TaiLocalGenerationReceipt, TaiSessionMode } from '../sessionProtocol';
 
 export type LookSource = 'camera' | 'screen';
 export const LOOK_TTL_MS = 120_000;
 
-/** What the launcher returns for one capture (no pixels). */
+/** What the launcher returns for one capture: a reference, the hash and the exact bytes as a preview. */
 export interface LookCapture {
-  imageRef: string; expiresAt: number; source: LookSource; width: number; height: number; bytes: number; captureMs: number | null;
+  imageRef: string; expiresAt: number; sha256: string; preview: string; source: LookSource; width: number; height: number; bytes: number; captureMs: number | null;
   cameraStopped?: boolean; target?: string; meanLuminance: number | null; luminanceSpread: number | null; kept: false; fixture: boolean;
   receipt?: NativeReceipt;
 }
@@ -27,7 +35,7 @@ export interface VisionCheck { passed: boolean; cases: VisionCheckCase[]; mlxPea
 export interface QwenVisionStatus {
   state: string; fixture: boolean; check: VisionCheck | null;
   limits: { protocol: string; perRequest: number; formats: string[]; sources: string[]; maxBytes: number; maxPixels: number } | null;
-  pending: { source: LookSource; expiresAt: number; width: number | null; height: number | null } | null;
+  pending: { source: LookSource; expiresAt: number; width: number | null; height: number | null; confirmed: boolean } | null;
   lastDiscard: { reason: string; at: number; source: LookSource; bytes: number } | null;
 }
 
@@ -57,34 +65,74 @@ export async function captureLook(opts: { source: LookSource; deviceId?: string;
 }
 export const discardCapture = (imageRef: string) => launcherPost<{ ok: true; discarded: boolean }>('/tai/local/vision/discard', { imageRef });
 
+/** SHA-256 (hex) of the bytes a data URI carries: what the page actually shows. */
+export async function previewSha256(dataUri: string): Promise<string> {
+  const m = /^data:image\/(?:jpeg|png);base64,([A-Za-z0-9+/=]+)$/.exec(dataUri);
+  if (!m) throw new Error('The preview is not an image this page can show.');
+  const bin = atob(m[1]); const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  const digest = new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', bytes));
+  return Array.from(digest, b => b.toString(16).padStart(2, '0')).join('');
+}
+
 // ── the one look state ───────────────────────────────────────────────────────────────────────────
-export type LookPhase = 'idle' | 'choosing' | 'capturing' | 'captured' | 'looking' | 'answered' | 'refused' | 'failed' | 'cancelled' | 'discarded';
+export type LookPhase = 'idle' | 'selecting' | 'capturing' | 'confirming' | 'armed' | 'sending' | 'examining' | 'responding'
+  | 'answered' | 'refused' | 'failed' | 'cancelled' | 'discarded';
 export interface ArmedLook { capture: LookCapture; question: string | null; targetLabel?: string; armedAt: number; expiresAt: number }
-export interface LookState { phase: LookPhase; source: LookSource | null; armed: ArmedLook | null; detail: string | null; at: number; receipt: TaiImageReceipt | null }
+/** Transient Vision Evidence for the current test: the exact frame, what happened and TAI's answer. Never persisted. */
+export interface LookEvidence {
+  capture: LookCapture; targetLabel?: string; question: string | null; confirmedAt: number | null;
+  answer: string | null; receipt: TaiImageReceipt | null; generation: Pick<TaiLocalGenerationReceipt, 'modelId' | 'runtime' | 'runtimeVersion' | 'configSha256' | 'requestId'> | null;
+}
+export interface LookState { phase: LookPhase; source: LookSource | null; armed: ArmedLook | null; evidence: LookEvidence | null; detail: string | null; at: number; receipt: TaiImageReceipt | null }
 
 let now: () => number = () => Date.now();
-let state: LookState = { phase: 'idle', source: null, armed: null, detail: null, at: now(), receipt: null };
+const idle = (): LookState => ({ phase: 'idle', source: null, armed: null, evidence: null, detail: null, at: now(), receipt: null });
+let state: LookState = idle();
 const listeners = new Set<(s: LookState) => void>();
 let expiry: ReturnType<typeof setTimeout> | null = null;
 const emit = () => { for (const fn of listeners) { try { fn(state); } catch { /* a listener never breaks the look */ } } };
 function set(patch: Partial<LookState>) { state = { ...state, ...patch, at: now() }; emit(); }
+function schedule(at: number, fn: () => void) {
+  if (expiry) clearTimeout(expiry);
+  expiry = setTimeout(fn, Math.max(0, at - now()));
+  (expiry as { unref?: () => void }).unref?.();
+}
 
 export const lookState = () => state;
 export function subscribeLook(fn: (s: LookState) => void): () => void { listeners.add(fn); return () => { listeners.delete(fn); }; }
-/** UI-driven phases before a capture exists (the owner is choosing; the capture call is in flight). */
-export function setLookPhase(phase: 'idle' | 'choosing' | 'capturing' | 'refused' | 'failed', patch: { source?: LookSource | null; detail?: string | null } = {}) {
-  set({ phase, ...('source' in patch ? { source: patch.source ?? null } : {}), detail: patch.detail ?? null, ...(phase === 'choosing' || phase === 'capturing' ? { receipt: null } : {}) });
+/** Phases before a capture exists: the owner is choosing a source; the capture call is in flight; or it failed. */
+export function setLookPhase(phase: 'idle' | 'selecting' | 'capturing' | 'refused' | 'failed', patch: { source?: LookSource | null; detail?: string | null } = {}) {
+  if (phase === 'selecting' || phase === 'capturing') dropEvidence();
+  set({ phase, ...('source' in patch ? { source: patch.source ?? null } : {}), detail: patch.detail ?? null, ...(phase === 'selecting' || phase === 'capturing' ? { receipt: null } : {}) });
+}
+/** A capture came back: the owner inspects the exact frame before anything else happens. */
+export function showCapture(capture: LookCapture, opts: { targetLabel?: string } = {}) {
+  dropEvidence();
+  set({ phase: 'confirming', source: capture.source, armed: null, receipt: null, detail: null,
+    evidence: { capture, targetLabel: opts.targetLabel, question: null, confirmedAt: null, answer: null, receipt: null, generation: null } });
+  schedule(capture.expiresAt, () => { if (state.phase === 'confirming' && state.evidence?.capture === capture) discardLook('expired'); });
 }
 
 const norm = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-/** Arm a capture for one turn. With a question, only that exact question takes it; without, the next owner turn does. */
-export function armLook(capture: LookCapture, opts: { question?: string; targetLabel?: string } = {}): ArmedLook {
-  if (state.armed && state.armed.capture.imageRef !== capture.imageRef) void discardCapture(state.armed.capture.imageRef).catch(() => undefined);
-  const armed: ArmedLook = { capture, question: opts.question?.trim() || null, targetLabel: opts.targetLabel, armedAt: now(), expiresAt: Math.min(capture.expiresAt, now() + LOOK_TTL_MS) };
-  if (expiry) clearTimeout(expiry);
-  expiry = setTimeout(() => { if (state.armed === armed) clearLook('expired'); }, Math.max(0, armed.expiresAt - now()));
-  (expiry as { unref?: () => void }).unref?.();
-  set({ phase: 'captured', source: capture.source, armed, detail: null, receipt: null });
+/**
+ * "Show TAI this image": verify that the preview the page holds hashes to what the launcher holds, bind the slot to that
+ * hash, then arm the look for one turn. With a question, only that exact question takes it; without, the next owner
+ * turn (typed or spoken) does. Fails closed: a mismatch or expiry discards the capture.
+ */
+export async function confirmLook(opts: { question?: string } = {}, confirm = (imageRef: string, sha256: string) => launcherPost<{ ok: true; confirmed: true }>('/tai/local/vision/confirm', { imageRef, sha256 })): Promise<ArmedLook> {
+  const ev = state.evidence;
+  if (state.phase !== 'confirming' || !ev) throw new Error('There is no capture waiting for your confirmation.');
+  const capture = ev.capture;
+  let shown: string;
+  try { shown = await previewSha256(capture.preview); } catch (e) { discardLook('preview-missing'); throw e; }
+  if (shown !== capture.sha256) { discardLook('preview-mismatch'); throw new Error('The image shown here does not match the capture; it was discarded and nothing was shown to TAI.'); }
+  try { await confirm(capture.imageRef, shown); }
+  catch (e) { if (state.evidence?.capture === capture) set({ phase: 'refused', armed: null, detail: String((e as Error)?.message ?? e) }); throw e; }
+  if (state.evidence?.capture !== capture) throw new Error('That capture was replaced or discarded while you confirmed it; nothing was shown to TAI.');
+  const armed: ArmedLook = { capture, question: opts.question?.trim() || null, targetLabel: ev.targetLabel, armedAt: now(), expiresAt: Math.min(capture.expiresAt, now() + LOOK_TTL_MS) };
+  schedule(armed.expiresAt, () => { if (state.armed === armed) discardLook('expired'); });
+  set({ phase: 'armed', armed, evidence: { ...ev, question: armed.question, confirmedAt: now() } });
   return armed;
 }
 /** Whether this owner turn would take the armed look (no side effects). */
@@ -98,25 +146,35 @@ export function takeLook(userText: string): ArmedLook | null {
   const a = lookFor(userText);
   if (!a) return null;
   if (expiry) { clearTimeout(expiry); expiry = null; }
-  set({ phase: 'looking', armed: null, detail: null });
+  set({ phase: 'sending', armed: null, detail: null });
   return a;
 }
-/** Qwen's answer (or refusal) for the look it took. */
-export function finishLook(outcome: TaiImageReceipt['outcome'], receipt: TaiImageReceipt, detail: string | null = null) {
-  set({ phase: outcome === 'answered' ? 'answered' : outcome === 'cancelled' ? 'cancelled' : outcome === 'failed' ? 'failed' : 'refused', receipt, detail });
+/** The worker reported the decoded image in its context (examining), then the first visible text (responding). */
+export function lookProgress(phase: 'examining' | 'responding') { if (state.phase === 'sending' || (state.phase === 'examining' && phase === 'responding')) set({ phase }); }
+/** Qwen's answer (or refusal) for the look it took. The answer and receipt join the transient Vision Evidence. */
+export function finishLook(outcome: TaiImageReceipt['outcome'], receipt: TaiImageReceipt, detail: string | null = null, extra: { answer?: string; generation?: LookEvidence['generation'] } = {}) {
+  const evidence = state.evidence ? { ...state.evidence, receipt, answer: extra.answer ?? state.evidence.answer, generation: extra.generation ?? state.evidence.generation } : null;
+  set({ phase: outcome === 'answered' ? 'answered' : outcome === 'cancelled' ? 'cancelled' : outcome === 'failed' ? 'failed' : 'refused', receipt, detail, evidence });
 }
-/** Drop an armed capture (owner, session stop, expiry or option change). The launcher zeroes the slot. */
-export function clearLook(reason: 'owner' | 'expired' | 'session-ended' | 'mode-changed' = 'owner') {
+function dropEvidence() {
+  const ev = state.evidence;
+  if (ev && (state.phase === 'confirming' || state.phase === 'armed')) void discardCapture(ev.capture.imageRef).catch(() => undefined);
+}
+/**
+ * Discard: the launcher zeroes an unused slot; the preview leaves memory. Used by the owner, on expiry, when the
+ * session ends, when the option changes, when Test Lab closes, and whenever the preview cannot be trusted.
+ */
+export function discardLook(reason: 'owner' | 'expired' | 'session-ended' | 'mode-changed' | 'left-test-lab' | 'preview-mismatch' | 'preview-missing' = 'owner') {
   if (expiry) { clearTimeout(expiry); expiry = null; }
-  const a = state.armed;
-  if (a) void discardCapture(a.capture.imageRef).catch(() => undefined);
-  set({ phase: a ? 'discarded' : state.phase === 'choosing' || state.phase === 'capturing' ? 'idle' : state.phase, armed: null, detail: a ? `Capture discarded (${reason.replace('-', ' ')}).` : state.detail });
+  const had = !!state.evidence || !!state.armed;
+  dropEvidence();
+  set({ phase: had ? 'discarded' : 'idle', armed: null, evidence: null, detail: had ? `Image discarded (${reason.replace(/-/g, ' ')}).` : null });
 }
 /** Tests only. */
 export function resetLookForTests(clock?: () => number) {
   if (expiry) clearTimeout(expiry);
   expiry = null; now = clock ?? (() => Date.now()); listeners.clear();
-  state = { phase: 'idle', source: null, armed: null, detail: null, at: now(), receipt: null };
+  state = idle();
 }
 
 /** The instruction Qwen receives on a look turn only (appended to its one system message). */
@@ -135,6 +193,7 @@ export function lookInstruction(look: ArmedLook): string {
 export function lookRefusalText(code: string, message: string): { outcome: TaiImageReceipt['outcome']; text: string } {
   if (code === 'blank-image') return { outcome: 'blank-image', text: "I couldn't see anything: the capture came back blank, so it wasn't shown to me. Check the camera or the window you chose and try Look again." };
   if (code === 'image-expired') return { outcome: 'expired', text: 'That capture expired before I could look at it, so it was discarded unseen. Take a new one with Look.' };
+  if (code === 'image-not-confirmed' || code === 'image-mismatch') return { outcome: 'refused', text: "I didn't look: that image wasn't the one you confirmed, so it was discarded unseen. Take a new one with Look." };
   if (code === 'vision-not-ready') return { outcome: 'refused', text: "I can't look yet: my local model hasn't passed its vision readiness check. Nothing was shown to me." };
   if (code === 'memory-budget') return { outcome: 'refused', text: "I couldn't look: there wasn't enough free memory for the image, so it wasn't processed. Try again with fewer apps open." };
   return { outcome: 'failed', text: `I couldn't look at that capture (${message.slice(0, 140)}). Nothing was kept.` };

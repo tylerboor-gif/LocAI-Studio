@@ -39,6 +39,7 @@ for(const c of parseBuildPlanClaims(readFileSync('docs/build-contract/V6_8_4_1_Q
 for(const c of parseBuildPlanClaims(readFileSync('docs/build-contract/V6_8_4_2_QUALIFICATION_CLAIM_DELTA.md','utf8')).claims) PLAN_IDS.add(c.id);
 for(const c of parseBuildPlanClaims(readFileSync('docs/build-contract/V6_8_4_2_R1_QUALIFICATION_CLAIM_DELTA.md','utf8')).claims) PLAN_IDS.add(c.id);
 for(const c of parseBuildPlanClaims(readFileSync('docs/build-contract/V6_8_5_QUALIFICATION_CLAIM_DELTA.md','utf8')).claims) PLAN_IDS.add(c.id);
+for(const c of parseBuildPlanClaims(readFileSync('docs/build-contract/V6_8_5_1_QUALIFICATION_CLAIM_DELTA.md','utf8')).claims) PLAN_IDS.add(c.id);
 const OWNER_SMOKE = new Set([...PLAN_IDS].filter(id => id.startsWith('smoke.')));   // Errata 1: pending owner resolutions; the suite hosts prerequisites only
 
 function claimsNamedBy(dir: string): Set<string> {

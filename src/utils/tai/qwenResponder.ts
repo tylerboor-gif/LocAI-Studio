@@ -3,7 +3,7 @@ import { personaFor } from './persona';
 import { BRAIN_MANIFESTS } from './brains/manifests';
 import type { BrainManifest } from './contracts';
 import type { TaiImageReceipt, TaiLocalGenerationReceipt, TaiTurnV1 } from './sessionProtocol';
-import { finishLook, lookInstruction, lookRefusalText, takeLook, type ArmedLook } from './senses/look';
+import { finishLook, lookInstruction, lookProgress, lookRefusalText, takeLook, type ArmedLook } from './senses/look';
 
 export const QWEN_LOCAL_MODEL = 'mlx-community/Qwen3.5-4B-MLX-4bit';
 type Message = { role: 'system' | 'user' | 'assistant'; content: string };
@@ -111,7 +111,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       signal.addEventListener('abort', cancel, { once: true });
       let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
       try {
-        const r = await call('generate', { requestId, messages, maxTokens: opts.maxTokens ?? 512, ...(look ? { image: { ref: look.capture.imageRef } } : {}) }, signal);
+        const r = await call('generate', { requestId, messages, maxTokens: opts.maxTokens ?? 512, ...(look ? { image: { ref: look.capture.imageRef, sha256: look.capture.sha256 } } : {}) }, signal);
         if (!r.ok || !r.body) {
           const b = await r.json().catch(() => ({}));
           const message = typeof b.error === 'string' ? b.error : b.error?.message ?? `Local generation refused (HTTP ${r.status}).`;
@@ -120,7 +120,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
             const code = String(b.code ?? b.error?.code ?? '');
             const refusal = lookRefusalText(code, message);
             image = { ...image, outcome: refusal.outcome, discarded: true }; withImage();
-            finished = true; context.onReceipt?.(receipt); finishLook(refusal.outcome, image, message);
+            finished = true; context.onReceipt?.(receipt); finishLook(refusal.outcome, image, message, { answer: refusal.text });
             context.onText?.(refusal.text); return refusal.text;
           }
           throw new Error(message);
@@ -139,6 +139,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
           if (e.type === 'text') {
             if (typeof e.text !== 'string' || /<\/?(?:think|tool_call|function|parameter)|<\|/.test(e.text)) throw new Error('Local worker returned unsafe control markup instead of conversational text.');
             if (text.length + e.text.length > 16000) throw new Error('Local answer exceeded its output bound.');
+            if (image && firstText === undefined) lookProgress('responding');
             firstText ??= now() - began; text += e.text; context.onText?.(e.text);
           }
           if (image && e.type === 'context' && e.modality === 'image' && e.image && typeof e.image === 'object') {
@@ -148,7 +149,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
               if ((k === 'format' ? typeof f[k] === 'string' : typeof f[k] === 'number' && Number.isFinite(f[k]))) (image as unknown as Record<string, unknown>)[k] = k === 'format' ? String(f[k]).slice(0, 8) : f[k];
             const mb = f.memoryBudget as TaiImageReceipt['memoryBudget'];
             if (mb && typeof mb === 'object') image.memoryBudget = { activeGb: Number(mb.activeGb), ceilingGb: Number(mb.ceilingGb), headroomGb: Number(mb.headroomGb), physicalGb: Number(mb.physicalGb) };
-            withImage();
+            withImage(); lookProgress('examining');   // the worker decoded the approved frame: Qwen has it now
           }
           if (image && e.type === 'metrics' && e.imageDiscarded === true) { image.discarded = true; withImage(); }
           if (e.type === 'context' || e.type === 'metrics' || e.type === 'completed') {
@@ -170,7 +171,10 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
           let i; while ((i = buffer.indexOf('\n')) >= 0) { const line = buffer.slice(0, i); buffer = buffer.slice(i + 1); if (line.trim()) packet(line); }
         }
         if (!finished || !text.trim()) throw new Error('Local response ended without a complete safe answer.');
-        if (image) { image = { ...image, outcome: 'answered' }; withImage(); context.onReceipt?.(receipt); finishLook('answered', image); }
+        if (image) {
+          image = { ...image, outcome: 'answered' }; withImage(); context.onReceipt?.(receipt);
+          finishLook('answered', image, null, { answer: text, generation: { requestId, modelId: receipt.modelId, runtime: receipt.runtime, runtimeVersion: receipt.runtimeVersion, configSha256: receipt.configSha256 } });
+        }
         return text;
       } catch (e) {
         if (image && image.outcome !== 'answered' && !finished) {

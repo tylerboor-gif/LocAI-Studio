@@ -263,12 +263,13 @@ final class ImageSourceModule: BrokerModule {
             call.finish(["cameras": cameraDevices().map { ["id": $0.uniqueID, "label": $0.localizedName, "kind": cameraKind($0)] }, "permission": cameraPermission(), "taiCameraUse": TAI_CAMERA_USE])
         case "look":
             let sourceId = call.args["source"] as? String ?? ""
-            guard sourceId == "camera" || sourceId == "screen", let source = imageSource(sourceId) else {
+            guard sourceId == "camera" || sourceId == "screen" else {
                 call.fail("invalid", "A look comes from the camera or a screen capture.", .invalid); return
             }
             Task { @MainActor in
                 let started = Date()
                 do {
+                    guard let source = imageSource(sourceId) else { call.fail("unknown-source", "No image source \(sourceId).", .invalid); return }
                     let still = try await source.still(call.args)   // the camera session has stopped when this returns
                     let captureMs = Int(Date().timeIntervalSince(started) * 1000)
                     guard let jpeg = encodeLookJPEG(still) else { call.fail("encode", "The capture could not be prepared.", .error); return }

@@ -182,7 +182,8 @@ try {
   await provesAsync({ claim: ['v685.vision_sources'], id: 'v685.m6.image_sources_share_one_contract', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'imageSources() → imageSource.list; readDroppedImageText → /tai/native/exchange (0700) → vision.recognizeText(source drop) → file deleted; fixture image; camera via the same op' }, async () => {
     const { sources, taiCameraUse } = await imageSources();
     assert.equal(taiCameraUse, false);
-    assert.deepEqual(sources.map(s => [s.id, s.kind, s.consent]), [['drop', 'drop', 'owner-provided'], ['screen', 'screen', 'each-capture'], ['camera', 'camera', 'owner-smoke-only']]);
+    // v6.8.5.1: the camera's consent became owner-initiated-only (the smoke or the owner's Look click; still never TAI).
+    assert.deepEqual(sources.map(s => [s.id, s.kind, s.consent]), [['drop', 'drop', 'owner-provided'], ['screen', 'screen', 'each-capture'], ['camera', 'camera', 'owner-initiated-only']]);
     assert.ok(sources.every(s => s.contract === IMAGE_SOURCE_CONTRACT_VERSION && typeof s.readiness === 'string'));
     assert.equal(sources.find(s => s.id === 'camera')!.readiness, 'built-not-enabled');
     const dropped = await readDroppedImageText(pngWithText('Session at 7pm'));
@@ -232,12 +233,14 @@ try {
     assert.equal(cams.counters.cameraStills, 1, 'exactly one still, from the smoke');
   });
 
-  proves({ claim: ['v685.camera_policy'], id: 'v685.m6.camera_policy_agrees_in_swift_typescript_and_twin', evidence: 'artifact', sourceRef: 'TAI_CAMERA_USE in ImageSources.swift, cameraPolicy.ts and fixture-senses.mjs; camera reachable from src/ only in acceptance.ts' }, () => {
+  proves({ claim: ['v685.camera_policy'], id: 'v685.m6.camera_policy_agrees_in_swift_typescript_and_twin', evidence: 'artifact', sourceRef: 'TAI_CAMERA_USE in ImageSources.swift, cameraPolicy.ts and fixture-senses.mjs; camera requested from src/ only by acceptance.ts (smoke) and, from v6.8.5.1, senses/look.ts (owner Look)' }, () => {
     const swift = readFileSync('scripts/tai-native/Senses/ImageSources.swift', 'utf8');
     assert.equal(/^let TAI_CAMERA_USE = (true|false)$/m.exec(swift)?.[1], String(TAI_CAMERA_USE));
     assert.match(swift, /guard TAI_CAMERA_USE else \{ throw ImageSourceError\.refused/, 'frames() refuses');
-    const reach = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap(d => d.isDirectory() ? reach(join(dir, d.name)) : /\.(ts|tsx)$/.test(d.name) && /source: 'camera'|nativeConsentGrant\('camera-smoke'/.test(readFileSync(join(dir, d.name), 'utf8')) ? [join(dir, d.name)] : []);
-    assert.deepEqual(reach('src'), ['src/utils/tai/acceptance.ts'], 'only the Acceptance smoke requests a camera capture');
+    // A camera request is a `source: 'camera'` value (not a type) or a camera grant. v6.8.5.1 adds exactly one requester.
+    const reach = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap(d => d.isDirectory() ? reach(join(dir, d.name)) : /\.(ts|tsx)$/.test(d.name) && /source: 'camera'(?!\s*\|)|nativeConsentGrant\('camera-(?:smoke|look)'/.test(readFileSync(join(dir, d.name), 'utf8')) ? [join(dir, d.name)] : []);
+    assert.deepEqual(reach('src').sort(), ['src/utils/tai/acceptance.ts', 'src/utils/tai/senses/look.ts'], 'only the Acceptance smoke and the owner\'s Look request a camera capture');
+    assert.match(swift, /let CAMERA_LOOK_PURPOSE = "owner-look"/); assert.match(swift, /purpose == CAMERA_SMOKE_PURPOSE \|\| purpose == CAMERA_LOOK_PURPOSE/);
   });
 
   await provesAsync({ claim: ['v685.calendar', 'v685.persona_single'], id: 'v685.m6.hybrid_reads_calendar_only_when_armed', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'hybridBrain.senseTurn → senseContext (nativeConsent, nativeCapabilities, upcomingEvents) → Qwen context and persona facts; route record counts' }, async () => {

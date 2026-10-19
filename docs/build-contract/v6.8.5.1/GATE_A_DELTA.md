@@ -200,3 +200,29 @@ Status: **SCOPE RECONCILIATION FOR OWNER REVIEW.** No production change is made 
 1. Approve the Gate B correction (exact-bytes preview + hash-bound confirmation).
 2. Gate D: **D1** (Spotlight as one more app-directed conductor route) or **D0** (document only)?
 3. Optional: should a **dropped** image also offer "Ask TAI about this image" (Qwen pixels), beside the existing OCR action? It reuses the same preview and slot; it is off unless approved.
+
+## 7. Owner decision addendum (2026-10-19, "Final delta review & resume authorization")
+
+The delta was **accepted with clarifications**. Sections 1–6 above stand as written. Where they differ, the decisions below supersede them.
+
+- **Gate B confirmation: approved,** with one UX correction.
+  - The exact captured bytes are previewed, the owner confirms, and the send is bound to the SHA-256. References are single use; a missing preview, a mismatched hash, a replaced, cancelled or expired capture fails closed.
+  - **Correction:** `TaiImageDrop` / Radial Send-To is **not** the native-vision surface. §3's "show the capture in the existing `TaiImageDrop` surface" is withdrawn.
+  - Three responsibilities stay separate:
+    1. **TAI native vision**: camera/screen capture and Qwen interpretation;
+    2. **Vision Evidence**: a lightweight, distinct inspection surface inside the existing Test Lab workspace, where the owner inspects the frame, chooses Show TAI or Discard, sees provenance and TAI's answer, and grades the test;
+    3. **Radial Send-To**: owner-directed image routing, unchanged.
+  - They may share image-handling infrastructure, not the presentation flow.
+  - The frame stays in memory only while the owner reviews and grades. It is never saved, attached to a transcript, logged or sent to a cloud service.
+- **Event Horizon:** TAI's own vision states.
+  - Camera: an aperture/iris response. Screen: a distinct frame/scan response.
+  - They follow the real lifecycle: requested → selecting source → capturing → awaiting owner confirmation → examining → responding → complete / refused / cancelled / failed.
+  - No radial wheel over TAI's eye; `taiScene.ts` stays frozen.
+- **Gate D: option D1 approved.** Spotlight metadata search becomes one more `qwenConductor` app-directed route, reusing the approval card, the Spotlight sense, its scoped standing consent, the broker and the receipts. No model-native function-call expansion in v6.8.5.1.
+- **Dropped images ("Ask TAI about this image"): HELD OFF by the owner's direct instruction.** The pasted directive's §6 marked it approved, but the owner wrote: "On 3: hold off for now, but I like the idea." The owner's own words govern, so it is **not built** in v6.8.5.1.
+  - It is recorded as a recommended follow-up: a distinct owner action on an explicitly dropped image, reusing the same confirmation, slot and worker path.
+  - It would not touch Radial Send-To routes, the OCR action or "Ask TAI about this text", and would have no automatic sending.
+- **#65 attribution correction:** launcher-wide voice counters do not prove that an event belonged to a session.
+  - Use real session/turn correlation where it exists.
+  - Label counter differences as window-scoped diagnostics.
+  - Use the explicit statuses OBSERVED / NOT RUN / UNSUPPORTED / WITHHELD / ATTRIBUTION UNKNOWN.

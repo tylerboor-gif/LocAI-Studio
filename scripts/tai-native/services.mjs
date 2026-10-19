@@ -18,7 +18,8 @@
 //   POST /tai/native/look            v6.8.5.1 {source: camera|screen, deviceId?|target?, consentRef} → one still for
 //                                    Qwen: LocAI Senses writes it to the exchange directory, the launcher reads and
 //                                    deletes it at once and holds it in the Qwen service's single-use slot. The browser
-//                                    gets an opaque reference and scalar facts, never pixels.
+//                                    gets an opaque reference, the SHA-256 and those exact bytes as the owner's preview
+//                                    (Vision Evidence, in memory only); Qwen gets nothing until the owner confirms.
 //
 // Same guard as every /tai route (loopback Host and Origin, X-LocAI-Client). The browser never reaches native
 // code any other way. `policy()` is the single gate later milestones extend (consent ledger, camera policy).
@@ -194,9 +195,10 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
         ? { source, ...(typeof body?.deviceId === 'string' && body.deviceId.length <= 200 ? { deviceId: body.deviceId } : {}) }
         : { source, target: String(body?.target ?? '').slice(0, 40) };
       const consentRef = typeof body?.consentRef === 'string' ? body.consentRef.slice(0, 120) : null;
+      // As /invoke does: start LocAI Senses first, so its camera policy is known before the ledger decides.
+      try { await ready(app); } catch (e) { fail(e); return true; }
       const allowed = consent.authorize('imageSource', 'look', args, consentRef, { taiCameraUse: taiCameraUse() });
       if (!allowed.ok) { json(403, { error: allowed.error, code: allowed.code }); return true; }
-      try { await ready(app); } catch (e) { fail(e); return true; }
       allowed.consume();
       const ac = new AbortController();
       res.on('close', () => { if (!res.writableFinished) ac.abort(); });
@@ -212,7 +214,7 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
         rmSync(path, { force: true }); path = null;
         const held = lookSink.holdImage({ bytes, format: 'jpeg', source, meta: { width: out.result.width, height: out.result.height } });
         const r = out.result;
-        json(200, { ...held, source, width: r.width, height: r.height, bytes: bytes.length, captureMs: r.captureMs ?? null,
+        json(200, { ...held, preview: `data:image/jpeg;base64,${bytes.toString('base64')}`, source, width: r.width, height: r.height, bytes: bytes.length, captureMs: r.captureMs ?? null,
           ...(source === 'camera' ? { cameraStopped: r.cameraStopped === true } : { target: args.target }),
           meanLuminance: r.meanLuminance ?? null, luminanceSpread: r.luminanceSpread ?? null, kept: false, fixture: vision.fixture === true, receipt: out.receipt });
       } catch (e) {

@@ -1,0 +1,46 @@
+# v6.8.5.1 permanent qualification claim mapping
+
+Engineering claims for the v6.8.5.1 candidate (surface integrity, conversation evidence and native multimodal intelligence), added gate by gate. Deterministic evidence runs against fixture twins: the LocAI Senses twin, the production Qwen worker HTTP server with its explicit fixture runtime, and the production browser modules. It does not settle anything only the owner's Mac can show: the native Swift compile, real MLX image inference on the M2 Pro / 16 GB, camera and screen permissions, visual presentation or owner acceptance. Prior release declarations and historical receipts are unchanged.
+
+```yaml
+release: "6.8.5.1"
+schema: "locai-build-claims-v1"
+claims:
+  - id: v6851.qwen_image_input
+    required: true
+    evidence: [production-behavior]
+  - id: v6851.image_exchange
+    required: true
+    evidence: [production-behavior]
+  - id: v6851.vision_readiness
+    required: true
+    evidence: [production-behavior]
+  - id: v6851.look_consent
+    required: true
+    evidence: [production-behavior]
+  - id: v6851.owner_preview
+    required: true
+    evidence: [production-behavior]
+  - id: v6851.look_provenance
+    required: true
+    evidence: [production-behavior]
+  - id: v6851.look_routing
+    required: true
+    evidence: [production-behavior]
+  - id: v6851.text_compat
+    required: true
+    evidence: [production-behavior]
+```
+
+**Gate B (one owner-approved image reaches local Qwen).** Evidence: `tests/live-session/tai-qwen-vision.ts`.
+
+- `v6851.qwen_image_input`: the worker accepts at most one image per request, as bytes with a declared format, source and SHA-256. It never accepts a path or URL. It decodes with Pillow under a decompression guard, caps the image at 1,003,520 pixels (about 980 image tokens within the 16K budget), refuses a blank capture before inference and checks memory headroom. Only a decoded `PIL.Image` reaches mlx-vlm; the decoded image is released when the answer ends.
+- `v6851.image_exchange`: LocAI Senses writes the capture into the 0700 exchange directory, and the launcher reads and deletes it at once. It is held in the Qwen service's single-use, two-minute slot and zeroed when sent, expired, replaced, discarded or when the worker stops.
+- `v6851.vision_readiness`: no capture is taken and no image is accepted until the running model has passed its vision readiness check. The check uses two synthetic images: a known answer and a blank-image hallucination control.
+- `v6851.look_consent`: camera and screen looks need their own per-use grants (`camera-look` with purpose `owner-look` taken from the grant; `screen-look`). The generic invoke route cannot take a look. `TAI_CAMERA_USE` stays false, and denied permission or a missing camera captures nothing.
+- `v6851.owner_preview`: the owner sees the exact captured bytes. Qwen receives them only after "Show TAI this image", which binds the slot to the SHA-256 the page computed from what it showed. An unconfirmed, mismatched, replaced or expired capture fails closed and is discarded.
+- `v6851.look_provenance`: each look turn's receipt carries scalars only (source, consent, sizes, image tokens, blankness, memory budget, outcome, discard); refusals are said truthfully by the host and never as a model answer.
+- `v6851.look_routing`: a look turn goes to Qwen in the hybrid option (Apple's model cannot see pixels). Looks are offered only in the Qwen options, never in Apple Intelligence or the cloud voices.
+- `v6851.text_compat`: text turns produce the same request and event sequence as v6.8.5, before and after a look.
+
+Not established by any of the above: real image inference on the owner's M2 Pro / 16 GB, its latency and memory, the answer quality for the two owner tests, or the LocAI Senses compile on macOS 26.5.2. All of these are **NEEDS OWNER-MAC EVIDENCE**.
