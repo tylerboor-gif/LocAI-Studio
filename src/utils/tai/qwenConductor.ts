@@ -10,6 +10,8 @@ import { previewAudition, runAudition } from '../governor/audition';
 import { APPLE, QWEN, firstPassCandidate, governorFirstPass } from '../governor/protocol';
 import type { EvidenceContext } from '../governor/evidence';
 import { lookFor } from './senses/look';
+import { fileSearchRequest, spotlightSearch, SPOTLIGHT_TOOL_ID } from './senses/spotlight';
+import { nativeConsent } from './nativeClient';
 
 export function createQwenConductor(opts: { getEvidenceContext: () => EvidenceContext; fetchImpl?: typeof fetch; brain?: import('./contracts').BrainManifest }): TaiResponder {
   const base = createQwenResponder({ fetchImpl: opts.fetchImpl, brain: opts.brain });
@@ -75,6 +77,36 @@ export function createQwenConductor(opts: { getEvidenceContext: () => EvidenceCo
         context.onText?.(answer); return answer;
       }
       evidence = 'Owner declined the Governor evidence preview. Do not invent available models or pricing; ask for clarification or an approved audition.';
+    } else if (fileSearchRequest(text)) {
+      // v6.8.5.1 (D1): Spotlight, app-directed like the routes above. It runs only on the owner's approval card, only in
+      // the folders the owner armed (the launcher's consent ledger fills and enforces them) and reads names and details,
+      // never contents. Off, nothing runs and TAI says how to turn it on.
+      const proposed = fileSearchRequest(text)!;
+      const consent = await nativeConsent().catch(() => null);
+      const sp = consent?.capabilities.find(c => c.id === 'spotlight');
+      if (!sp?.armed || !sp.scopes?.length) {
+        evidence = 'File search is off: the owner has not chosen folders for TAI to search. Nothing was searched. Explain that the owner can turn it on in Decision Lab → Native capabilities → Spotlight by choosing folders; do not guess file names or locations.';
+        receipts.push(`${scope} · Spotlight · not run: no folders armed`);
+      } else {
+        const approval = await ask(SPOTLIGHT_TOOL_ID, { query: proposed.query, folders: sp.scopes, limit: 20 }, context);
+        if (signal.aborted) throw new DOMException('Cancelled', 'AbortError');
+        const query = typeof approval.args.query === 'string' ? approval.args.query.trim().slice(0, 100) : '';
+        if (!approval.approved) evidence = 'The owner declined this file search. Nothing was searched; do not guess file names or locations.';
+        else if (query.length < 2) evidence = 'The approved search had no name to look for. Nothing was searched; ask the owner which file name to look for.';
+        else {
+          try {
+            // Folders are not taken from the card: the launcher uses exactly the armed scopes.
+            const r = await spotlightSearch(query, { limit: 20, signal });
+            const rows = r.results.slice(0, 20).map(x => ({ name: x.name, path: x.path, modified: x.modified ?? null, sizeBytes: x.size ?? null, kind: x.contentType ?? null }));
+            evidence = JSON.stringify({ source: 'Spotlight on this Mac (file names and details only; contents never read)', query, folders: sp.scopes.length, results: rows, complete: r.complete });
+            receipts.push(`${scope} · Spotlight · "${query}" · ${rows.length} result(s) in ${sp.scopes.length} chosen folder(s) · ${r.ms} ms · names and details only · $0 local`);
+          } catch (e) {
+            if (signal.aborted) throw e;
+            evidence = `File search unavailable: ${String((e as Error)?.message ?? e).slice(0, 200)}. Nothing was found; do not guess file names or locations.`;
+            receipts.push(`${scope} · Spotlight · failed`);
+          }
+        }
+      }
     } else {
       const source = createLocaiSourceAuthority(text, 'auto', (receipt) => { receipts.push(`${scope} · ${receipt}`); });
       if (source.enabled) {

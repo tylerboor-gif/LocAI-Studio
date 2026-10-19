@@ -99,3 +99,28 @@ Contract: `BUILD_PLAN.md` (verbatim). Branch `claude/modest-heisenberg-7qgcqn`. 
 
 - **Real-browser evidence:** the Event Horizon shader compiles and links in headless Chromium WebGL2 (SwiftShader). Nine states are rendered in `evidence/event-horizon-vision-states.png`. This is not the owner's GPU and not owner visual acceptance.
 - **NEEDS OWNER-MAC EVIDENCE:** both real vision tests, the camera light, the look of the iris and scan on the owner's display, and Vision Evidence's layout on the owner's screen.
+
+## Gate D — governed model capabilities (option D1, owner-approved)
+
+- **Spotlight file search in conversation, app-directed:** one more `qwenConductor` branch, beside weather, Governor advice and LocAI source.
+  - `senses/spotlight.ts` `fileSearchRequest()` notices a file-finding turn and proposes a name fragment. It is a proposal for the owner's card, never an execution.
+  - The existing approval card (`TaiRetrievalApprovals`) shows the editable name and the armed folders, which are read-only there. Approve is disabled for an empty name.
+  - The existing Spotlight sense runs through the launcher with no scopes from the browser: the consent ledger supplies and enforces the armed folders.
+  - Evidence: names, paths, modified dates, sizes and kinds; contents are never read.
+  - Off: no card, nothing searched, TAI says how to turn it on. Declined or empty: nothing searched.
+  - The hybrid sends file-finding turns to Qwen, because the router has no file intent and its fast lane could otherwise keep them on Apple.
+- **Not implemented, deliberately (owner decision D1 + delta audit):**
+  - model-native Qwen function calling, a tool-call parser or an execution loop;
+  - new Calendar, OCR, NaturalLanguage or memory tool calls (already reachable or automatic: see `GATE_A_DELTA.md` §2).
+  - No model-native tools are offered to Qwen; the test asserts the request carries none.
+- **Claim** `v6851.spotlight_conversation` (live-session + mounted-ui).
+- **Focused results:**
+
+  | Check | Result |
+  | --- | --- |
+  | `tai-spotlight-conductor.ts` | 5/5 PASS |
+  | `tai-retrieval-approvals.tsx` | 1/1 PASS |
+  | Regression guards: `v684-qwen-governor-tools`, `tai-telemetry-router`, `tai-apple-brain`, `tai-senses`, `v684-qwen-conversation`, `plan-intent` | PASS |
+  | `npm run build` | exit 0 |
+
+- **NEEDS OWNER-MAC EVIDENCE:** a real Spotlight search of the owner's folders from conversation.

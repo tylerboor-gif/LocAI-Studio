@@ -9,6 +9,7 @@ import { BRAIN_MANIFESTS } from './manifests';
 import { AppleGuardrailRefusal, AppleUnavailable, type AppleBrain } from './appleBrain';
 import type { HybridSenses, SenseTurn } from '../senses/senseContext';
 import { lookFor } from '../senses/look';
+import { fileSearchRequest } from '../senses/spotlight';
 
 export type AnsweredBy = 'apple' | 'qwen' | 'apple-then-qwen' | 'cloud' | 'none';
 export type RouteTier = 'rules' | 'apple-model' | 'keyword-fallback';
@@ -66,9 +67,12 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
     async close() { await Promise.allSettled([qwen.close?.(), apple.close?.()]); appleReady = false; },
     async respond(text: string, context: TaiResponderContext) {
       // v6.8.5.1: a turn carrying an owner-approved look goes to Qwen. Apple's model cannot see pixels (D25).
+      // v6.8.5.1 (D1): finding files runs LocAI's Spotlight route, which only the Qwen conductor offers.
       const decision = lookFor(text)
         ? { decisionId: `look-${Date.now().toString(36)}`, answer: 'qwen' as const, tier: 'rules' as const, intent: 'look', reason: 'You shared one image: only Qwen can see it; Apple Intelligence cannot.' }
-        : await route(text, context, { appleReady });
+        : fileSearchRequest(text)
+          ? { decisionId: `files-${Date.now().toString(36)}`, answer: 'qwen' as const, tier: 'rules' as const, intent: 'file-search', reason: "Finding files uses LocAI's Spotlight route with your approval, which Qwen runs." }
+          : await route(text, context, { appleReady });
       brain.onEvent?.({ type: 'routed', decision });
       const { answer: _answer, ...facts } = decision;
       context.onRoute?.({ ...facts, answeredBy: decision.answer });

@@ -36,6 +36,9 @@ claims:
   - id: v6851.vision_states
     required: true
     evidence: [production-behavior]
+  - id: v6851.spotlight_conversation
+    required: true
+    evidence: [production-behavior]
 ```
 
 **Gate B (one owner-approved image reaches local Qwen).** Evidence: `tests/live-session/tai-qwen-vision.ts`.
@@ -69,3 +72,18 @@ Not established by any of the above: real image inference on the owner's M2 Pro 
   - `taiScene.ts` is untouched.
 
 Owner-Mac only: the two real vision tests (camera "what am I holding?", screen "what's wrong?"), the camera light, the look of the iris and scan on the owner's display, and TAI's answer quality.
+
+**Gate D (option D1, owner-approved): Spotlight in conversation, app-directed.** Evidence: `tests/live-session/tai-spotlight-conductor.ts`.
+
+- `v6851.spotlight_conversation`: a file-finding turn is noticed by the host (`fileSearchRequest`) and handled like the existing `qwenConductor` routes.
+  - The shared approval card shows the proposed name (editable) and the armed folders (not editable).
+  - On approval the existing Spotlight sense runs through the launcher, and the consent ledger supplies and enforces exactly the armed folders. A card edit cannot widen them.
+  - Qwen receives names and details as labelled evidence with a receipt.
+  - Off (no folders armed), declined or an empty name: nothing runs and TAI is told not to guess. No card is raised when nothing could run.
+  - The hybrid sends file-finding turns to Qwen.
+  - No model-native tools are offered to Qwen, and no model output is parsed as an instruction.
+
+**Not implemented (decision with evidence):** model-native Qwen function calling. The template and runtime support it, but its reliability on the four-bit checkpoint is unmeasured, and the delta audit found no user capability it would add beyond the app-directed routes:
+- weather, Governor advice, LocAI source and Spotlight already run through `qwenConductor`;
+- memory recall is automatic;
+- the calendar is read by the hybrid when armed.
