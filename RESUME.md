@@ -1,3 +1,13 @@
+# v6.8.5.1 ENGINEERING CANDIDATE IN PROGRESS — surface integrity, conversation evidence, native multimodal · NOT RELEASED
+
+**Build branch:** `claude/modest-heisenberg-7qgcqn` (push only here) · **Baseline (`origin/main`):** `0a557f3108c9a535645a1ad70fd67cb7c952b0c9` (v6.8.5, owner-reported qualified 291/291; never pushed to, merged into or changed) · **D25 docs commit:** `328affe` (fast-forwarded). **Contract:** `docs/build-contract/v6.8.5.1/BUILD_PLAN.md`. **Record:** `docs/build-contract/v6.8.5.1/HANDOFF.md`.
+
+Status: ENGINEERING CANDIDATE / OWNER ACCEPTANCE PENDING / INDEPENDENT QUALIFICATION NOT RUN / NOT RELEASED. Lineage: v6.8.4.3 → v6.8.5 (qualified baseline) → v6.8.5.1 candidate. Gates A–F in order, each a pushed checkpoint; the build stops at GATE F REVIEW HOLD for the owner. Commit and push at every gate. No full grid, merge, release, paid call or native/provider-live test without authorization.
+
+- Gate A (source and capability audit): `docs/build-contract/v6.8.5.1/GATE_A_AUDIT.md`.
+
+---
+
 # v6.8.5 CANDIDATE / NOT RELEASED — voice closure + TAI Tuning MVP built · STOP for the owner's "Voice closure check" · next builder: CROSS_MODEL_HANDOFF.md
 
 **Build branch:** `claude/gallant-volta-kh743c` (push only here) · **Baseline (`origin/main`):** `de3a459fedb370fd32a548bbc31a0e2fc594ea8b` (v6.8.4.3; never pushed to, merged into or changed) · **Previous checkpoint:** `f9167c6` (Gate D).
