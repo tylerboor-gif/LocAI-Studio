@@ -2,7 +2,8 @@ import { ROUNDTABLE_OUTPUT_ALLOWANCE } from './roundtable';
 import {qwenUsesResponses} from './alibaba';
 import { inferenceFetch, settleInferenceResponse } from './inferenceBroker';
 import { canonicalTextRates, deepSeekSettlementPrice } from './exactPricing';
-import { newActionId } from './requestTrace';
+import { newActionId, type UsageReceipt } from './requestTrace';
+import { combineBillingReceipts } from './billingReceipt';
 import { executionAllowance } from './executionAllowance';
 import { executeBinding } from './executionBinding';
 import React from 'react';
@@ -315,11 +316,12 @@ export function makeClaudeSender(deps: ClaudeSenderDeps): typeof sendChatMessage
 
 export interface OpenAiCompatSenderFactoryDeps {
   mcpServers: McpServer[];
-  pendingToolCalls: React.MutableRefObject<Array<{ callId: string; name: string; argsJson: string }>>;
+  /** No longer read (v6.8.5.1 #62): tool calls are held per turn. Kept so existing callers still type-check. */
+  pendingToolCalls?: React.MutableRefObject<Array<{ callId: string; name: string; argsJson: string }>>;
 }
 
 export function makeOpenAiCompatSenderFactory(deps: OpenAiCompatSenderFactoryDeps) {
-  const { mcpServers, pendingToolCalls } = deps;
+  const { mcpServers } = deps;
   return (
   (key: string, apiBase: string) => async (a: SendArgs) => {
     // v4.3.5: price the turn so Projects meter like Chat.
@@ -336,6 +338,8 @@ export function makeOpenAiCompatSenderFactory(deps: OpenAiCompatSenderFactoryDep
     const req = productionWire(providerKey, a, 'projects');
     if (await executeBinding(a.execution, { provider: providerKey, model: a.model, key, surface: 'projects', actionId: projectTrace(a).actionId, budget: projectTrace(a).budget, system: a.system, messages: a.messages, signal: a.signal, onChunk: a.onChunk, onStatus: (a as { onNotice?: (status: string) => void }).onNotice, onReceipt: u => a.onUsage?.({ inputTokens: u.inputTokens ?? 0, outputTokens: u.outputTokens ?? 0, cost: u.usd ?? 0, receipt: u }) })) return;
     let responseId = '';
+    /** v6.8.5.1 #62 — this turn's tool calls only; never shared with another turn or surface. */
+    const turnCalls: Array<{ callId: string; name: string; argsJson: string }> = [];
     await sendChatMessage(
       key,
       a.messages,
@@ -376,7 +380,7 @@ export function makeOpenAiCompatSenderFactory(deps: OpenAiCompatSenderFactoryDep
            "No tool output found for function call …", on a turn already paid
            for. `toolLoop` was fixed for this in v5.4.1.1 and this third
            transport — the one GPT and Kimi Projects use — was missed. */
-        onToolCall: (c) => { pendingToolCalls.current.push(c); },
+        onToolCall: (c) => { turnCalls.push(c); },
         onResponseId: (id) => { if (id) responseId = id; },
         onToolEvent: a.onToolEvent,
         costPer1M,
@@ -404,8 +408,7 @@ export function makeOpenAiCompatSenderFactory(deps: OpenAiCompatSenderFactoryDep
        rail, and the message a model gets names the control that governs it. */
     const MAX_READ_ROUNDS = Math.max(1, (a as { toolRounds?: number }).toolRounds ?? 4);
     for (let round = 0; round < MAX_READ_ROUNDS; round++) {
-      const calls = pendingToolCalls.current;
-      pendingToolCalls.current = [];
+      const calls = turnCalls.splice(0);
       if (!calls.length || a.signal.aborted) break;
       const last = round === MAX_READ_ROUNDS - 1;
       /* Every call gets an output, errors included — an error is an answer the
@@ -451,7 +454,7 @@ export function makeOpenAiCompatSenderFactory(deps: OpenAiCompatSenderFactoryDep
           appTools: last ? undefined : (a.fileTools as never),
           onClientTool: a.onFileTool,
           maxToolRounds: Math.max(0, MAX_READ_ROUNDS - round - 1),
-          onToolCall: (c) => { pendingToolCalls.current.push(c); },
+          onToolCall: (c) => { turnCalls.push(c); },
           onResponseId: (id) => { if (id) responseId = id; },
           previousResponseId: continuing ? responseId : undefined,
           toolResults: continuing ? answered : undefined,
@@ -482,8 +485,9 @@ export interface RunRoundtableSpeakerDeps {
   kimiKey: string;
   mcpServers: McpServer[];
   openaiKey: string;
-  /** v6.1.1 — an ARRAY, like every other transport. See the loop below. */
-  pendingToolCalls: React.MutableRefObject<Array<{ callId: string; name: string; argsJson: string }>>;
+  /** No longer read (v6.8.5.1 #62): a shared ref let one seat's leftover call reach the next seat. Calls are held
+   *  per turn; kept so existing callers still type-check. */
+  pendingToolCalls?: React.MutableRefObject<Array<{ callId: string; name: string; argsJson: string }>>;
   xaiPriceFor: (id: string) => [number, number] | null;
   /** Deterministic fixture seams; production uses the real senders. */
   sendCompatible?: typeof sendChatMessage;
@@ -518,7 +522,7 @@ export function roundtableTransportFor(speaker: Speaker, deps: Pick<RunRoundtabl
 }
 
 export function makeRunRoundtableSpeaker(deps: RunRoundtableSpeakerDeps) {
-  const { claudeKey, geminiKey, mcpServers, pendingToolCalls, xaiPriceFor } = deps;
+  const { claudeKey, geminiKey, mcpServers, xaiPriceFor } = deps;
   const sendCompatible = deps.sendCompatible ?? sendChatMessage;
   const sendDeepSeek = deps.sendDeepSeek ?? makeDeepSeekSender();
   return (
@@ -689,6 +693,8 @@ async (a: SpeakerRunArgs) => {
   /* v6.1.1 — the id of the response that asked for the tools, so the
      continuation answers THAT response instead of replaying a fake transcript. */
   let responseId = '';
+  /** v6.8.5.1 #62 — this turn's tool calls only; never shared with another seat or surface. */
+  const turnCalls: Array<{ callId: string; name: string; argsJson: string }> = [];
   await sendCompatible(
     key,
     a.messages,
@@ -724,7 +730,7 @@ async (a: SpeakerRunArgs) => {
       appTools: a.fileTools as never,
         onClientTool: a.onFileTool,
         maxToolRounds: a.maxToolRounds ?? 6,
-      onToolCall: (c) => { pendingToolCalls.current.push(c); },
+      onToolCall: (c) => { turnCalls.push(c); },
       onToolEvent: ev => a.onToolEvent?.(ev),
       onResponseId: (id: string) => { if (id) responseId = id; },
       // v4.3.5.1: per-speaker tools from Roundtable panel
@@ -780,8 +786,7 @@ async (a: SpeakerRunArgs) => {
 
   const MAX_TOOL_ROUNDS = Math.max(1, a.maxToolRounds ?? 6);
   for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
-    const calls = pendingToolCalls.current;
-    pendingToolCalls.current = [];
+    const calls = turnCalls.splice(0);
     if (!calls.length || a.signal.aborted) break;
     const last = round === MAX_TOOL_ROUNDS - 1;
 
@@ -832,7 +837,7 @@ async (a: SpeakerRunArgs) => {
         appTools: a.fileTools as never,
         onClientTool: a.onFileTool,
         maxToolRounds: a.maxToolRounds ?? 6,
-        onToolCall: (c) => { pendingToolCalls.current.push(c); },
+        onToolCall: (c) => { turnCalls.push(c); },
         onResponseId: (id: string) => { if (id) responseId = id; },
         previousResponseId: continuing ? responseId : undefined,
         toolResults: continuing ? answered : undefined,
@@ -842,6 +847,9 @@ async (a: SpeakerRunArgs) => {
         nativeMaxTurns:a.execution&&providerKey==='xai'?Math.min(executionAllowance(a.execution.config.allowance).maxToolRounds,executionAllowance(a.execution.config.allowance).maxToolCalls,executionAllowance(a.execution.config.allowance).maxSearchQueries):undefined,
         trace: speakerTrace(a, 'tool-continuation'),
         usageEstimate: a.usageEstimate,
+        /* v6.8.5.1 #62 — the hop that writes the answer reports how it stopped; a continuation cut off at its output cap
+           was read as finished because only the first hop reported a reason. */
+        onFinishReason: finish,
       },
       a.onChunk,
       () => { /* status is shown in Roundtable UI */ },
@@ -849,6 +857,11 @@ async (a: SpeakerRunArgs) => {
       a.signal,
     );
   }
+  /* v6.8.5.1 #62 — file tools stay attached on the last continuation, so a seat may ask again past its ceiling. That
+     call is shown as unavailable and dropped here; before, it stayed in a ref shared with every seat and surface, and
+     the next Responses seat answered it under its own previous_response_id ("No tool call found for function call
+     output with call_id=…"). */
+  for (const c of turnCalls.splice(0)) a.onToolEvent?.({ id: c.callId, tool: 'function_call', title: `${c.name} unavailable (tool ceiling)`, status: 'unavailable' });
 }
   );
 }
@@ -1018,18 +1031,35 @@ function deepSeekBrokeredRound(
   }, { signal, onRetry: () => onRetry?.() });
 }
 
-/** Canonical receipt for one settled DeepSeek round (usage × dated DeepSeek pricing). */
-function settleDeepSeekRound(res: Response, model: string, usage: { inputTokens: number; outputTokens: number; cachedInputTokens: number }, usd: number): void {
+/** Canonical receipt for one settled DeepSeek round (usage × dated DeepSeek pricing). Returns the receipt object the
+ *  broker settled (it stamps request identity, provenance and billing onto it) so the turn can report it. */
+function settleDeepSeekRound(res: Response, model: string, usage: { inputTokens: number; outputTokens: number; cachedInputTokens: number }, usd: number): UsageReceipt {
   const reported = usage.inputTokens > 0 || usage.outputTokens > 0;
   const price = deepSeekSettlementPrice(model);
-  settleInferenceResponse(res, {
+  const receipt: UsageReceipt = {
     inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, cachedInputTokens: usage.cachedInputTokens,
     freshInputTokens: Math.max(0, usage.inputTokens - usage.cachedInputTokens),
     usd: reported && usd > 0 ? usd : undefined,
     confidence: reported && usd > 0 ? 'derived' : 'unknown',
     source: reported ? (usd > 0 ? `DeepSeek usage × ${price?.source ?? 'canonical DeepSeek pricing'} (reservation used the peak-tier bound)` : 'DeepSeek usage reported; price not available') : 'DeepSeek response carried no usage — unresolved exposure',
     pricingAsOf: price?.pricingAsOf,
-  }, { status: 'ok', model });
+  };
+  settleInferenceResponse(res, receipt, { status: 'ok', model });
+  return receipt;
+}
+
+/** v6.8.5.1 #62 — the turn's receipt for the seat/message: one round is that round's settled receipt; several are the
+ *  shared combineBillingReceipts aggregate of the broker-settled rounds (summed once, never re-priced). */
+function deepSeekTurnReceipt(receipts: UsageReceipt[]): UsageReceipt | undefined {
+  if (receipts.length <= 1) return receipts[0];
+  const combined = combineBillingReceipts(receipts)!;
+  const continuations = receipts.length - 1;
+  return {
+    ...combined,
+    freshInputTokens: receipts.reduce((n, r) => n + (r.freshInputTokens ?? 0), 0),
+    pricingAsOf: receipts.at(-1)?.pricingAsOf,
+    source: `${receipts.length} settled DeepSeek requests (${continuations} continuation${continuations === 1 ? '' : 's'}) · ${receipts.at(-1)?.source ?? 'canonical DeepSeek pricing'}`,
+  };
 }
 
 export function makeDeepSeekSender(): typeof sendChatMessage {
@@ -1060,6 +1090,8 @@ export function makeDeepSeekSender(): typeof sendChatMessage {
     const input = [...body.input];
     let totals = { inputTokens: 0, outputTokens: 0, cachedInputTokens: 0 };
     let cost = 0;
+    /** v6.8.5.1 #62 — each round's broker-settled receipt, reported with the turn. */
+    const roundReceipts: UsageReceipt[] = [];
     let finalText = '';
     let rounds = 0;
     /** §5/E7 — surfaced on the receipt so Lessons Learned can see a capped turn. */
@@ -1095,7 +1127,7 @@ export function makeDeepSeekSender(): typeof sendChatMessage {
       };
       const roundUsd = deepSeekRoundCost(opts.model, usage);
       cost += roundUsd;
-      settleDeepSeekRound(res, opts.model, usage, roundUsd);
+      roundReceipts.push(settleDeepSeekRound(res, opts.model, usage, roundUsd));
 
       const calls = deepSeekFunctionCalls(payload);
       const normalized = deepSeekNormalizedOutput(payload);
@@ -1170,7 +1202,7 @@ export function makeDeepSeekSender(): typeof sendChatMessage {
           };
           const terminalUsd = deepSeekRoundCost(opts.model, u);
           cost += terminalUsd;
-          settleDeepSeekRound(settle, opts.model, u, terminalUsd);
+          roundReceipts.push(settleDeepSeekRound(settle, opts.model, u, terminalUsd));
           const normalized = deepSeekNormalizedOutput(settled);
           finalText = normalized.text;
           for (const raw of normalized.diagnostics) logWork({ kind: 'failed', provider: 'deepseek', model: opts.model, tool: 'dsml', title: 'Unparsed provider tool envelope · no tool executed', detail: raw.slice(0, 1500), ok: false });
@@ -1205,6 +1237,7 @@ export function makeDeepSeekSender(): typeof sendChatMessage {
       outputTokens: totals.outputTokens,
       cost: Math.round(cost * 1e9) / 1e9,
       missing: totals.inputTokens === 0 && totals.outputTokens === 0 && !!finalText,
+      receipt: deepSeekTurnReceipt(roundReceipts),
       /* Telemetry sees the whole turn: how many provider calls it actually took,
          and whether it ended because the model ran out of tool rounds rather
          than because it was finished. A capped turn that reads as a clean one

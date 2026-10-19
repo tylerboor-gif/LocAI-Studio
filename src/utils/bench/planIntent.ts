@@ -79,7 +79,7 @@ export const SUITE_INTENT: Readonly<Record<string, readonly string[]>> = {
     "owner.05.04",
     "owner.05.06"
   ],
-  "provider-wire": ["v6842.r1.creative_attribution", "v6841.argon_contract", "v6841.argon_economics", "gemini.surface.projects",
+  "provider-wire": ["v6851.seat_receipts", "v6851.tool_call_isolation", "v6842.r1.creative_attribution", "v6841.argon_contract", "v6841.argon_economics", "gemini.surface.projects",
     "v6822.spend.accounting_always_on",
     "v6822.spend.bounded_uncertainty",
     "v6822.spend.hard_admission_truth",

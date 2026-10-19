@@ -42,6 +42,12 @@ claims:
   - id: v6851.export_menu
     required: true
     evidence: [production-mount]
+  - id: v6851.seat_receipts
+    required: true
+    evidence: [production-behavior]
+  - id: v6851.tool_call_isolation
+    required: true
+    evidence: [production-behavior]
 ```
 
 **Gate B (one owner-approved image reaches local Qwen).** Evidence: `tests/live-session/tai-qwen-vision.ts`.
@@ -91,7 +97,7 @@ Owner-Mac only: the two real vision tests (camera "what am I holding?", screen "
 - memory recall is automatic;
 - the calendar is read by the hybrid when armed.
 
-**Gate E (product cleanup).** Evidence: `tests/mounted-ui/export-button-portal.tsx`.
+**Gate E (product cleanup).** Evidence: `tests/mounted-ui/export-button-portal.tsx`, `tests/provider-wire/roundtable-seat-receipts.ts`, `tests/provider-wire/roundtable-tool-call-isolation.ts`.
 
 - `v6851.export_menu` (#61): the shared export menu stays portaled to `document.body`, and its outside-press check now includes the menu.
   - Pressing a menu item (mousedown, then click) produces exactly one file and then closes the menu. Before the fix, mousedown unmounted the item first and no file was produced.
@@ -100,3 +106,15 @@ Owner-Mac only: the two real vision tests (camera "what am I holding?", screen "
   - Every press shows its outcome: "Download started: <file>" (the file was handed to the browser) or "Export failed: <reason>". A failure no longer looks like success.
   - A multi-seat Roundtable keeps every participant in all three formats. JSON keeps the receipts, failures and warnings. Markdown and text now say when a seat failed, was skipped or stopped early, instead of showing a bare "(empty)".
   - Not established: a real Chrome download on the owner's Mac. The test DOM records the anchor click.
+- `v6851.seat_receipts` (#62/#45): a DeepSeek seat (Roundtable, Hub, Projects, Interact) now carries the receipt the broker already settled for it.
+  - One request: that request's own receipt, with its economic request identity.
+  - Several requests (tool continuations and the forced terminal answer): the shared `combineBillingReceipts` aggregate. Fresh and cached input are kept, and the source names the request and continuation count.
+  - Nothing is priced twice. The seat's figure equals what the broker settled in the wallet.
+  - A round with no usage keeps the aggregate unknown, with no dollar figure (not $0).
+  - Before the fix, the seat received a cost and no receipt, so the transcript had no expandable receipt.
+- `v6851.tool_call_isolation` (#62): each turn holds its own tool calls.
+  - Interact, Projects and every Roundtable and Hub seat used to share one call list.
+  - The Roundtable keeps file tools on its last continuation, so a seat that asked again at its ceiling left that call in the shared list. The next Responses seat then answered it under its own `previous_response_id`, which is the exact provider error "No tool call found for function call output with call_id …". Reproduced with the replayed provider edge before the fix: a GPT seat that made no tool call failed with that message.
+  - The leftover call is now shown as "unavailable (tool ceiling)" and dropped.
+  - A tool continuation now reports its own stop reason. A continuation cut off at its output cap reads as truncated, not completed, so the existing single "continue" recovery applies under the Dollar Ceiling.
+  - Not established: that these mechanisms are what happened in the owner's sprint. That needs the run's export or trace, now that #61 is fixed. No paid call was made.
