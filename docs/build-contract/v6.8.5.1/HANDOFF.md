@@ -266,3 +266,14 @@ Contract: `BUILD_PLAN.md` (verbatim). Branch `claude/modest-heisenberg-7qgcqn`. 
 | 17-suite grid | NOT RUN (contract) |
 
 **STOP.** This is the frozen engineering candidate for owner acceptance and separate independent qualification. Not merged, not released, and v6.8.5.2 not started.
+
+
+## Owner-smoke corrective reissue — Gate 0 (2026-10-19)
+
+- Corrective branch: `codex/v6.8.5.1-owner-smoke-reissue`, created from the exact owner-authorized Opus candidate `5caa29fc275d885444852cf9421609e1de9ed1f8`. It descends from qualified v6.8.5 `0a557f3108c9a535645a1ad70fd67cb7c952b0c9`. Original history, `main`, and Opus's branch are preserved.
+- Origin GitHub access verified. The original builder branch now has one later documentation-only commit (`4165d0198047a91b77802f16bcf6032ac5f7ccbc`, HANDOFF only); the corrective source deliberately starts at the requested immutable SHA.
+- Clean source before branch creation. Node v24.19.0, npm 11.9.0. Existing normal npm-ci dependencies retained: the candidate lockfile changes only the application version metadata versus the installed qualified baseline, not dependency versions or resolution. Native `onnxruntime-node` API loads; `ONNXRUNTIME_NODE_INSTALL` is unset. Browser/fixture evidence will remain distinct from Mac MLX/native acceptance. Version check passes (6.8.5.1).
+- Owner authorization: `OWNER_SMOKE_REISSUE.md` (verbatim). Attached motion study preserved as **DESIGN REFERENCE ONLY** in `references/TAI_SIGHT_STATES.html`; never embedded as product runtime. Its two-canvas continuous-view implementation is not product authority: this build adapts its seven-blade iris/focus and frame/region choreography to the existing one-shot consent and horizon renderer.
+- The named `LOCAI_DESIGN_SYSTEM.md` and `LOCAI_UI_UX_SKILL.md` are absent from the candidate and accessible checkout files. Existing LocAI controls, HubSheet/Overlay, export menus and CSS tokens provide the applicable source patterns; no replacement design system is introduced.
+- Source-confirmed starting defects: Look cleanup is phase-limited; async capture/confirm/inference callbacks have no operation identity guard; source selection publishes a persistent visual; confirmation is below an unbounded inline preview; voice can consume an approved look but natural vision requests are not routed to that flow; readiness UI requires manual checking; diagnostic build refresh does not follow HTTP 202 through completion; conversational composer status changes its geometry.
+- Engineering only. No full-grid qualification, native/provider-live calls, model download, paid calls, baseline merge or tag. Next: Gate 1 lifecycle/voice correction.

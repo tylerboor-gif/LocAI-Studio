@@ -1,3 +1,11 @@
+# v6.8.5.1 owner-smoke corrective reissue — Gate 0
+
+ENGINEERING IN PROGRESS / OWNER ACCEPTANCE PENDING / INDEPENDENT QUALIFICATION NOT RUN / NOT RELEASED.
+
+Branch `codex/v6.8.5.1-owner-smoke-reissue`, exact starting candidate `5caa29fc275d885444852cf9421609e1de9ed1f8`; qualified baseline `0a557f3108c9a535645a1ad70fd67cb7c952b0c9` untouched. Environment/source verified; native ONNX loads. Continue Gate 1 from the owner authorization in `docs/build-contract/v6.8.5.1/OWNER_SMOKE_REISSUE.md`; gate receipts append to existing HANDOFF. No full grid by the implementation engineer. Preserve all historical evidence below.
+
+---
+
 # v6.8.5.1 ENGINEERING CANDIDATE — GATE F REVIEW HOLD · TAI sees one owner-approved image, and product cleanup · NOT RELEASED
 
 **Build branch:** `claude/modest-heisenberg-7qgcqn` (push only here) · **Baseline (`origin/main`):** `0a557f3108c9a535645a1ad70fd67cb7c952b0c9` (v6.8.5, owner-reported qualified 291/291; never pushed to, merged into or changed) · **D25 docs commit:** `328affe` (fast-forwarded). **Contract:** `docs/build-contract/v6.8.5.1/BUILD_PLAN.md`. **Record:** `docs/build-contract/v6.8.5.1/HANDOFF.md` · **Next model / qualifier:** `docs/build-contract/v6.8.5.1/CROSS_MODEL_HANDOFF.md` · **Owner smoke:** `docs/V6_8_5_1_OWNER_SMOKE.md`.
