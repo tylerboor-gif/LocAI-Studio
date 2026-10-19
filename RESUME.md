@@ -1,8 +1,8 @@
-# v6.8.5.1 owner-smoke corrective reissue — Gate 1
+# v6.8.5.1 owner-smoke corrective reissue — Gate 2
 
 ENGINEERING IN PROGRESS / OWNER ACCEPTANCE PENDING / INDEPENDENT QUALIFICATION NOT RUN / NOT RELEASED.
 
-Branch `codex/v6.8.5.1-owner-smoke-reissue`, exact starting candidate `5caa29fc275d885444852cf9421609e1de9ed1f8`; qualified baseline `0a557f3108c9a535645a1ad70fd67cb7c952b0c9` untouched. Environment/source verified; native ONNX loads. Gate 1 lifecycle/voice integration and bounded inspection are implemented; continue Gate 2 visuals from the owner authorization in `docs/build-contract/v6.8.5.1/OWNER_SMOKE_REISSUE.md`; gate receipts append to existing HANDOFF. No full grid by the implementation engineer. Preserve all historical evidence below.
+Branch `codex/v6.8.5.1-owner-smoke-reissue`, exact starting candidate `5caa29fc275d885444852cf9421609e1de9ed1f8`; qualified baseline `0a557f3108c9a535645a1ad70fd67cb7c952b0c9` untouched. Environment/source verified; native ONNX loads. Gates 1–2 lifecycle/voice, bounded inspection and sight visuals are implemented; continue Gate 3 surface corrections from the owner authorization in `docs/build-contract/v6.8.5.1/OWNER_SMOKE_REISSUE.md`; gate receipts append to existing HANDOFF. No full grid by the implementation engineer. Preserve all historical evidence below.
 
 ---
 

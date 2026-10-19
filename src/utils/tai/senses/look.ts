@@ -233,10 +233,10 @@ export function discardLook(reason: 'owner' | 'expired' | 'session-ended' | 'mod
 }
 /** TAI's vision stage for a look phase (the host passes it to the companion; same strings as the Event Horizon's).
  *  Sending is still "holding": Qwen has not received the frame yet. */
-export type LookVisionStage = 'none' | 'requested' | 'capturing' | 'holding' | 'examining' | 'responding' | 'done' | 'failed';
+export type LookVisionStage = 'none' | 'requested' | 'selecting' | 'capturing' | 'holding' | 'armed' | 'sending' | 'examining' | 'responding' | 'done' | 'refused' | 'cancelled' | 'failed';
 const VISION_STAGE: Readonly<Record<LookPhase, LookVisionStage>> = {
-  idle: 'none', requested: 'requested', selecting: 'requested', capturing: 'capturing', confirming: 'holding', armed: 'holding', sending: 'holding',
-  examining: 'examining', responding: 'responding', answered: 'done', refused: 'failed', failed: 'failed', cancelled: 'failed', discarded: 'failed',
+  idle: 'none', requested: 'requested', selecting: 'selecting', capturing: 'capturing', confirming: 'holding', armed: 'armed', sending: 'sending',
+  examining: 'examining', responding: 'responding', answered: 'done', refused: 'refused', failed: 'failed', cancelled: 'cancelled', discarded: 'cancelled',
 };
 const VISION_NOTE: Partial<Record<LookPhase, string>> = {
   confirming: 'One capture came back; waiting for you to show it to TAI or discard it', examining: 'Local Qwen received the approved image',
@@ -245,7 +245,7 @@ const VISION_NOTE: Partial<Record<LookPhase, string>> = {
 };
 /** What TAI's companion shows for the current look: kind, stage and a reaction-log note. Pure. */
 export function lookVision(s: Pick<LookState, 'source' | 'phase'>): { kind: LookSource | null; stage: LookVisionStage; note: string | null } {
-  return { kind: s.source, stage: VISION_STAGE[s.phase], note: VISION_NOTE[s.phase] ?? null };
+  return { kind: s.source, stage: s.source ? VISION_STAGE[s.phase] : 'none', note: VISION_NOTE[s.phase] ?? null };
 }
 
 /** Tests only. */

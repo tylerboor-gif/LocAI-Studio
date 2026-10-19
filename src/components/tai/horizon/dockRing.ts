@@ -7,7 +7,7 @@
  * Animation on opacity, and which flashes on real playback marks. It never
  * lenses anything.
  */
-import { horizon, subscribeHorizon, subscribeMarks, ringTint, GEOMETRY, STATE_PROFILES } from './horizonBus';
+import { horizon, subscribeHorizon, subscribeMarks, ringTint, GEOMETRY, STATE_PROFILES, VISION_PROFILES } from './horizonBus';
 
 export class DockRing {
   private wrap = document.createElement('div');
@@ -60,7 +60,7 @@ export class DockRing {
     const size = Math.ceil(Rh * 2.4);
     Object.assign(this.wrap.style, { left: `${a.x - box.left - size / 2}px`, top: `${a.y - box.top - size / 2}px`, width: `${size}px`, height: `${size}px` });
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const key = [size, dpr, st.dark, st.state, st.micOn, st.settings.ring, st.settings.depth, st.settings.blackPoint, st.settings.opacity, st.settings.intensity].join('|');
+    const key = [size, dpr, st.dark, st.state, st.micOn, st.visionKind, st.visionStage, st.settings.ring, st.settings.depth, st.settings.blackPoint, st.settings.opacity, st.settings.intensity].join('|');
     if (key !== this.key) { this.draw(size, dpr, Rh); this.key = key; }
     const ak = `${st.state}|${st.reduced}`;
     if (ak !== this.animKey) {
@@ -100,6 +100,34 @@ export class DockRing {
         img.data[o + 3] = alpha * 255;
       }
       ctx.putImageData(img, 0, 0);
+      // Same sight state, drawn once into the EXISTING sprite on a state change. No extra canvas or animation loop.
+      const vp = VISION_PROFILES[st.visionStage];
+      if (cv === this.base && st.visionKind && (vp.aperture || vp.frame)) {
+        ctx.save(); ctx.globalAlpha = st.settings.opacity;
+        ctx.strokeStyle = st.visionKind === 'camera' ? '#62bd9a' : '#ce7bce';
+        ctx.lineWidth = Math.max(1, dpr);
+        if (st.visionKind === 'camera') {
+          ctx.globalAlpha *= vp.aperture;
+          const aperture = vp.open * rh * .9;
+          for (let i = 0; i < 7; i++) {
+            const a = i * Math.PI * 2 / 7, next = a + Math.PI * 2 / 7;
+            ctx.beginPath(); ctx.moveTo(c + Math.cos(a) * aperture, c + Math.sin(a) * aperture);
+            ctx.quadraticCurveTo(c + Math.cos(a + .3) * aperture * 1.08, c + Math.sin(a + .3) * aperture * 1.08, c + Math.cos(next) * aperture, c + Math.sin(next) * aperture);
+            ctx.lineTo(c + Math.cos(next + .48) * rh * .9, c + Math.sin(next + .48) * rh * .9); ctx.stroke();
+          }
+          if (st.visionStage === 'capturing') { ctx.fillStyle = '#40de84'; ctx.beginPath(); ctx.arc(c, c - rh * .94, 2 * dpr, 0, Math.PI * 2); ctx.fill(); }
+        } else {
+          ctx.globalAlpha *= vp.frame;
+          ctx.beginPath(); ctx.roundRect(c - rh * .88, c - rh * .56, rh * 1.76, rh * 1.12, rh * .10); ctx.stroke();
+          if (st.visionStage === 'examining' || st.visionStage === 'responding') {
+            ctx.globalAlpha *= .55;
+            ctx.strokeRect(c - rh * .74, c - rh * .40, rh * .26, rh * .76);
+            ctx.strokeRect(c - rh * .36, c - rh * .40, rh * .95, rh * .30);
+            ctx.strokeRect(c - rh * .36, c, rh * .95, rh * .36);
+          }
+        }
+        ctx.restore();
+      }
     }
   }
 

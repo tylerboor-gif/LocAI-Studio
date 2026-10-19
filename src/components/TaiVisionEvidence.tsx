@@ -103,10 +103,10 @@ function VisionBody({ session, onAsk, onStartLocal, onClose }: Props & { onClose
       {ev?.capture.source === 'camera' && <p className="tai-fine">Camera stopped: {ev.capture.cameraStopped ? 'confirmed by LocAI Senses' : 'not yet verified'} · preview is a still.</p>}
       {why && <div className="tai-vision-why"><p data-tai-vision-why>{why}</p>{onStartLocal && <button type="button" className="btn btn-primary" onClick={() => void onStartLocal()}>Start local Qwen + Apple voice</button>}</div>}
       <section className="tai-vision-ready" aria-label="Vision readiness"><p className="tai-fine">{check ? <>Vision readiness: <strong>{check.passed ? 'passed' : 'failed'}</strong>{check.fixture && ' · fixture, not real inference'} · {fmt(check.ms, ' ms')} · peak {fmt(check.mlxPeakMemoryGb, ' GB')}</> : 'Readiness is checked automatically before capture; a valid check in this running model is reused.'}</p>
-        <button type="button" className="btn btn-ghost" disabled={checking || !!why || inFlight} onClick={() => { setChecking(true); void runVisionCheck().then(setCheck).catch(e => setError(message(e))).finally(() => setChecking(false)); }}>{checking ? 'Checking…' : 'Run vision readiness check'}</button>
+        {!ev && <button type="button" className="btn btn-ghost" disabled={checking || !!why || inFlight} onClick={() => { setChecking(true); void runVisionCheck().then(setCheck).catch(e => setError(message(e))).finally(() => setChecking(false)); }}>{checking ? 'Checking…' : 'Run vision readiness check'}</button>}
         {check?.error && <p className="tn-error">{check.error.message}</p>}
       </section>
-      <fieldset className="tai-vision-source" disabled={inFlight || !!why}>
+      {!ev && look.phase !== 'capturing' && <fieldset className="tai-vision-source" disabled={inFlight || !!why}>
         <legend>Source · one still per approval</legend>
         <div className="locai-pill-group" aria-label="Image source">{(['camera', 'screen'] as const).map(s => <button type="button" key={s} className={`locai-pill${source === s ? ' on' : ''}`} aria-pressed={source === s} onClick={() => choose(s)}>{s === 'camera' ? 'Camera' : 'Window / display'}</button>)}</div>
         <div className="tn-row"><button type="button" className="btn btn-ghost" onClick={() => void loadSources()}>{source === 'camera' ? 'Choose camera' : 'Choose window or display'}</button>
@@ -116,7 +116,8 @@ function VisionBody({ session, onAsk, onStartLocal, onClose }: Props & { onClose
         <label className="tai-vision-question">Question for TAI<input type="text" value={question} disabled={byVoice} onChange={e => setQuestion(e.target.value)} /></label>
         <CapabilitySwitch glyph="◉" label="Ask out loud after approval" blurb="Use the next spoken or typed turn" hint="The image expires after two minutes. The existing session keeps ownership of speech." on={byVoice} onToggle={setByVoice} />
         <button type="button" className="btn btn-primary" disabled={source === 'screen' && !target} onClick={() => void take()}>{source === 'camera' ? 'Take one camera still' : 'Capture this window or display once'}</button>
-      </fieldset>
+      </fieldset>}
+      {ev && <p className="tai-vision-question-summary"><strong>Question</strong> · {byVoice ? 'Waiting for your next spoken question' : question}</p>}
       {ev && <figure className="tai-vision-frame" data-tai-vision-frame>
         <img src={ev.capture.preview} alt={`Exact ${ev.capture.source} still ${look.phase === 'confirming' ? 'awaiting your approval' : 'offered to TAI'}`} draggable={false} />
         <figcaption><dl className="tai-vision-facts">

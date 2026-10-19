@@ -50,6 +50,8 @@ uniform float u_breathV;   // breath level 0..1 (shared with the dock ring)
 uniform vec3  u_ringTint;
 uniform vec3  u_stage;     // x = stage left edge, y = right edge (CSS px), z = taper width (px). Distortion fades to 0 at the edges.
 uniform vec3  u_aperture;  // camera look: presence, opening (0.2–1), shutter flash
+uniform vec4 u_sight;     // damped focus, confirmed lock pulse, one-shot camera request, kind
+uniform vec4 u_scanDetail; // frame morph, schematic regions, attention phase, actual model examination
 uniform vec3  u_scan;      // screen look: frame presence, sweep position (0–1), sweep strength
 
 // Living Surface lattice + palette (read from LocAI's own tokens, never changed)
@@ -88,6 +90,12 @@ void main() {
   vec2 ve = v - u_dir * par + u_dir * par / (1.0 + u_stretch);
   float r = length(ve) + 1e-3;
   float vr = r / u_rh;
+  // The same horizon, transitioning from its circle toward the reference's spatial frame. No second scene.
+  if (u_scanDetail.x > 0.001) {
+    vec2 box = abs(ve / u_rh) - vec2(0.97, 0.58);
+    float boxDistance = length(max(box, 0.0)) + min(max(box.x, box.y), 0.0) - 0.12;
+    vr = 1.0 + mix(vr - 1.0, boxDistance, u_scanDetail.x);
+  }
 
   // ── V2 lens, windowed so displacement is exactly zero from e = 0.78 outward
   float Rc = 0.78 * rt / max(e, 1e-3);               // distance to the e = 0.78 contour along this ray
@@ -169,35 +177,91 @@ void main() {
   float va = clamp(u_depth * mix(0.45, 1.0, u_blackPoint) * u_on * (1.0 - smoothstep(0.94, 1.0, vr)), 0.0, 1.0);
   acc = over(vec4(mix(mix(vL, vD, u_dark), vec3(0.0), u_blackPoint), 1.0) * va, acc);
   acc = over(vec4(0.0, 0.0, 0.0, clamp(0.14 * ringOn * (1.0 - u_dark) * exp(-sq((vr - 0.985) / 0.008)), 0.0, 1.0)), acc);
-  // ── v6.8.5.1 vision response, inside the ring and under it (presence 0 draws nothing)
-  vec3 visCol = mix(vec3(0.62, 0.76, 1.0), vec3(0.86, 0.89, 1.0), u_dark) * u_ringTint;
-  float pxu = 1.0 / max(u_rh, 1.0);                  // one CSS px in horizon units
+  // ── Owner sight reference, adapted to one still. Presence zero preserves the resting horizon.
+  vec3 cameraCol = mix(vec3(0.30, 0.70, 0.60), vec3(0.25, 0.88, 0.52), u_sight.z);
+  vec3 screenCol = mix(vec3(0.62, 0.32, 0.75), vec3(1.0, 0.42, 0.83), u_dark);
+  vec3 visCol = u_sight.w < 1.5 ? cameraCol : screenCol;
+  float pxu = 1.0 / max(u_rh, 1.0);
+  float circleVr = r / u_rh;
   if (u_aperture.x > 0.001) {
     float sector = 6.2831853 / 7.0;
-    float ta = atan(v.y, v.x) + (1.0 - u_aperture.y) * 1.1;
-    float m = mod(ta, sector) - sector * 0.5;
-    float apo = u_aperture.y * cos(sector * 0.5) * 0.94;   // the opening's apothem
-    float pd = vr * cos(m);
-    float blade = smoothstep(apo - pxu, apo + pxu, pd) * (1.0 - smoothstep(0.93, 0.985, vr));
-    float sp = mod(ta + vr * 1.6, sector);
-    float seam = exp(-sq(min(sp, sector - sp) * vr / (1.1 * pxu))) * blade;
-    vec3 bladeCol = mix(vec3(0.05, 0.06, 0.10), vec3(0.02, 0.025, 0.05), u_dark);
-    acc = over(vec4(bladeCol, 1.0) * blade * 0.86 * u_aperture.x, acc);
-    acc = over(vec4(visCol, 1.0) * seam * 0.5 * u_aperture.x, acc);
-    float rim = exp(-sq((pd - apo) / (1.4 * pxu))) * (1.0 - smoothstep(0.9, 0.98, vr));
-    acc = over(vec4(visCol, 1.0) * rim * 0.55 * u_aperture.x, acc);
-    acc = over(vec4(1.0, 0.98, 0.94, 1.0) * clamp(u_aperture.z * 0.35 * (1.0 - smoothstep(0.0, 1.0, vr)), 0.0, 1.0), acc);
+    float rotation = -.35 + (1.0 - u_aperture.y) * 1.1 + u_sight.x;
+    float ta = atan(v.y, v.x) - rotation;
+    float m = mod(ta + sector * .5, sector) - sector * .5;
+    float bladeIndex = floor((ta + sector * .5) / sector);
+    float apo = u_aperture.y * cos(sector * .5) * .90;
+    // Curved lip and seven overlapping, individually lit metal planes.
+    float pd = circleVr * cos(m) - .025 * sin(m * 7.0) * sin(m * 7.0);
+    float blade = smoothstep(apo - pxu, apo + pxu, pd) * (1.0 - smoothstep(.90, .925, circleVr));
+    float lighting = .5 + .5 * cos(bladeIndex * sector + rotation + 2.2);
+    vec3 bladeCol = mix(vec3(.035,.042,.065), vec3(.18,.20,.25), lighting * .8);
+    bladeCol *= .85 + .2 * circleVr;
+    acc = over(vec4(bladeCol, 1.0) * blade * .94 * u_aperture.x, acc);
+    float seamAngle = mod(ta + (circleVr - u_aperture.y) * .72, sector);
+    float seamDist = min(seamAngle, sector - seamAngle) * circleVr;
+    float shadow = exp(-sq(seamDist / (3.5 * pxu))) * blade;
+    float seam = exp(-sq((seamDist - .8 * pxu) / (.6 * pxu))) * blade;
+    acc = over(vec4(0.,0.,0.,shadow * .5 * u_aperture.x), acc);
+    acc = over(vec4(.80,.86,1.,1.) * seam * .23 * u_aperture.x, acc);
+    float lip = exp(-sq((pd - apo) / (1.15 * pxu))) * (1.0 - smoothstep(.87,.93,circleVr));
+    acc = over(vec4(.84,.90,1.,1.) * lip * .5 * u_aperture.x, acc);
+    // Machined barrel, etched focus ticks and glass reflection, all on the existing shader surface.
+    float barrel = smoothstep(.904,.910,circleVr) * (1.0 - smoothstep(.955,.96,circleVr));
+    acc = over(vec4(.025,.032,.050,1.) * barrel * u_aperture.x, acc);
+    float tick = 1.0 - smoothstep(.045,.09,abs(sin((atan(v.y,v.x) + u_sight.x * 2.4) * 60.0)));
+    float scale = smoothstep(.931,.934,circleVr) * (1.0 - smoothstep(.947,.95,circleVr));
+    acc = over(vec4(.76,.82,.94,1.) * tick * scale * .45 * u_aperture.x, acc);
+    float glass = exp(-sq((circleVr - .79) / .018)) * smoothstep(.58,.98,-n.y) * smoothstep(.05,.4,-n.x);
+    acc = over(vec4(.72,.82,1.,1.) * glass * .08 * u_aperture.x, acc);
+    // Green tally exists ONLY during the native one-shot request, never during preview/review/inference.
+    float tally = (1.0 - smoothstep(.012,.025,abs(v.x/u_rh))) * (1.0 - smoothstep(.008,.018,abs(v.y/u_rh + .94)));
+    acc = over(vec4(.24,.92,.52,1.) * tally * u_sight.z * u_aperture.x, acc);
+    float lock = exp(-sq((circleVr - .69) / .015)) * u_sight.y;
+    acc = over(vec4(cameraCol,1.) * lock * .45, acc);
+    acc = over(vec4(1.,.98,.94,1.) * clamp(u_aperture.z * .18 * (1.0 - smoothstep(0.,1.,circleVr)),0.,1.), acc);
   }
-  if (u_scan.x > 0.001) {
+  if (u_scan.x > .001) {
     vec2 qv = v / u_rh;
-    float fs = 0.6, mx = max(abs(qv.x), abs(qv.y));
-    float bracket = exp(-sq((mx - fs) / (1.6 * pxu))) * smoothstep(fs * 0.52, fs * 0.6, min(abs(qv.x), abs(qv.y)));
-    float inside = 1.0 - smoothstep(fs - pxu, fs + pxu, mx);
-    float sy = mix(-fs, fs, u_scan.y);
-    float scanLine = exp(-sq((qv.y - sy) / (1.4 * pxu))) * inside;
-    float trail = smoothstep(sy - 0.18, sy, qv.y) * (1.0 - step(sy, qv.y)) * inside * 0.16;
-    acc = over(vec4(visCol, 1.0) * clamp(bracket * 0.85 * u_scan.x, 0.0, 1.0), acc);
-    acc = over(vec4(visCol, 1.0) * clamp((scanLine * 0.6 + trail) * u_scan.z, 0.0, 1.0), acc);
+    // Perspective schematic surface, not detected bounding boxes. Draw only after approved pixels reach Qwen.
+    vec2 surface = vec2(qv.x * (1.0 - qv.y * .08), qv.y / .64);
+    float frameD = max(abs(surface.x),abs(surface.y));
+    float frameInside = 1.0 - smoothstep(.86,.89,frameD);
+    float bracket = exp(-sq((frameD - .91)/(1.4*pxu))) * smoothstep(.52,.70,min(abs(surface.x),abs(surface.y)));
+    acc = over(vec4(visCol,1.) * bracket * .85 * u_scan.x,acc);
+    if (u_scanDetail.y > .001) {
+      vec2 gridUv = surface * vec2(6.,5.);
+      vec2 gridD = abs(fract(gridUv+.5)-.5);
+      float gridLine = 1.0 - smoothstep(.008,.02,min(gridD.x,gridD.y));
+      float reveal = 1.0 - smoothstep(mix(-1.,1.,u_scanDetail.y), mix(-1.,1.,u_scanDetail.y)+.18,surface.y);
+      float grid = gridLine * frameInside * reveal;
+      acc = over(vec4(visCol,1.) * grid * .13 * u_scan.x,acc);
+      // A bounded set of schematic attention regions mirrors the reference, without claiming object detection.
+      for(int i=0;i<7;i++) {
+        vec2 center; vec2 halfSize;
+        if(i==0){center=vec2(0.,-.74);halfSize=vec2(.80,.07);}
+        else if(i==1){center=vec2(-.68,.10);halfSize=vec2(.12,.65);}
+        else if(i==2){center=vec2(-.28,-.35);halfSize=vec2(.20,.19);}
+        else if(i==3){center=vec2(.20,-.35);halfSize=vec2(.20,.19);}
+        else if(i==4){center=vec2(.66,-.35);halfSize=vec2(.17,.19);}
+        else if(i==5){center=vec2(-.04,.36);halfSize=vec2(.44,.36);}
+        else{center=vec2(.66,.36);halfSize=vec2(.17,.36);}
+        vec2 box=abs(surface-center)-halfSize;
+        float d=length(max(box,0.))+min(max(box.x,box.y),0.);
+        float outline=exp(-sq(d/(1.0*pxu)));
+        float lit=smoothstep(float(i)/9.,float(i)/9.+.2,u_scanDetail.y);
+        acc=over(vec4(visCol,1.) * (outline*.30 + (1.-smoothstep(-.01,0.,d))*.024) * lit * u_scan.x,acc);
+      }
+      // Attention moves only during actual examination; reduced motion fixes it at the first focus point.
+      vec2 focus = u_scanDetail.z < 1. ? vec2(-.04,.36) : mod(floor(u_scanDetail.z),4.)<1. ? vec2(.20,-.35) : mod(floor(u_scanDetail.z),4.)<2. ? vec2(-.68,.1) : mod(floor(u_scanDetail.z),4.)<3. ? vec2(.66,.36) : vec2(-.04,.36);
+      float fd=length(surface-focus);
+      float point=exp(-sq(fd/.022)) + .3*exp(-sq((fd-.075)/(.008+pxu)));
+      acc=over(vec4(visCol,1.)*point*.65*u_scan.x,acc);
+    }
+    // A scan represents model examination, never source selection or capture success.
+    float sy=mix(-.88,.88,u_scan.y);
+    float scanLine=exp(-sq((surface.y-sy)/(1.5*pxu)))*frameInside;
+    float trail=smoothstep(sy-.20,sy,surface.y)*(1.0-step(sy,surface.y))*frameInside*.16;
+    acc=over(vec4(visCol,1.)*clamp((scanLine*.6+trail)*u_scan.z,0.,1.),acc);
   }
   float beam = 0.55 + 0.45 * cos(atan(v.y, v.x) - u_time * u_beam + 0.6);
   float rw = (0.0085 + 0.006 * u_energy) * u_ringW;
@@ -205,6 +269,7 @@ void main() {
   float breathRing = 0.9 + 0.1 * u_breathV;          // the ring breathes, very lightly
   float ra = clamp(prof * ringOn * breathRing * (0.45 + 0.55 * beam), 0.0, 1.0);
   vec3 rc = mix(vec3(0.62, 0.76, 1.0), vec3(0.86, 0.89, 1.0), u_dark) * u_ringTint;
+  rc = mix(rc, visCol, max(u_aperture.x, u_scan.x) * .65);
   acc = over(vec4(rc, 1.0) * ra, acc);
   float ha = clamp(u_dark * ringOn * exp(-sq((vr - 1.06) / 0.10)) * beam * 0.35, 0.0, 1.0);
   acc = over(vec4(0.36, 0.40, 0.82, 1.0) * ha, acc);

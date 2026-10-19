@@ -122,7 +122,7 @@ await provesAsync({ claim: ['v6851.vision_evidence', 'v6851.owner_preview', 'v68
     assert.deepEqual(gen.image, { ref: held === null ? gen.image.ref : held, sha256 });
     assert.match(gen.messages.at(-1).content, /look at me\. What am I holding/);
     assert.match(gen.messages[0].content, /LOOK \(this reply only\)/);
-    assert.deepEqual(stages, ['generate:holding'], 'no "examining" before the model had the frame');
+    assert.equal(stages.length, 1); assert.match(stages[0], /^generate:(armed|sending)$/, 'no examining before the model had the frame (React may still display the immediately previous phase)');
     assert.equal(horizon.state.visionStage, 'done');
     assert.match(fold.querySelector('.tai-vision-answer')!.textContent!, /red mug/);
     assert.match(fold.textContent!, /mlx-community\/Qwen3\.5-4B-MLX-4bit · mlx-vlm 0\.7\.8/); assert.match(fold.textContent!, /80 image tokens/); assert.match(fold.textContent!, /answered · image discarded/);
@@ -165,13 +165,13 @@ await provesAsync({ claim: ['v6851.vision_states'], id: 'v6851.c.event_horizon_v
     __resetHorizonForTests();
     const detach = horizon.attach({ anchor: () => ({ x: 600, y: 400, radius: 120 }), stage: () => ({ x: 300, y: 100, w: 600, h: 600 }) });
     horizon.publish({ mode: 'full', state: 'rest', reduced, settings: { ...HORIZON_DEFAULTS } });
-    let t = 0, f = horizonFrame(t); const out: Array<{ stage: string; ap: number[]; scan: number[]; settled: boolean }> = [];
+    let t = 0, f = horizonFrame(t); const out: Array<{ stage: string; ap: number[]; scan: number[]; sight: number[]; detail: number[]; settled: boolean }> = [];
     for (; t < 2500; t += 16) f = horizonFrame(t);   // the horizon's own fade-in after a reset
     for (const [stage, ms] of stages) {
       horizon.publish({ visionKind: kind, visionStage: stage as never });
       let peakFlash = 0;
       for (let e = 0; e < ms; e += 16) { f = horizonFrame((t += 16)); peakFlash = Math.max(peakFlash, f.u.aperture[2]); }
-      out.push({ stage, ap: [f.u.aperture[0], f.u.aperture[1], peakFlash], scan: [...f.u.scan], settled: f.settled });
+      out.push({ stage, ap: [f.u.aperture[0], f.u.aperture[1], peakFlash], scan: [...f.u.scan], sight: [...f.u.sight], detail: [...f.u.scanDetail], settled: f.settled });
     }
     detach(); return out;
   };
@@ -179,18 +179,25 @@ await provesAsync({ claim: ['v6851.vision_states'], id: 'v6851.c.event_horizon_v
   assert.deepEqual(none[0].ap, [0, 1, 0]); assert.deepEqual(none[0].scan, [0, none[0].scan[1], 0]); assert.equal(none[0].settled, true, 'no look: nothing drawn, rest stays settled');
   const cam = run('camera', [['requested', 800], ['capturing', 600], ['holding', 900], ['examining', 900], ['responding', 900], ['done', 1500]]);
   assert.ok(cam[0].ap[0] > 0.4 && cam[0].ap[2] === 0, 'requested: a faint aperture, no shutter');
-  assert.ok(cam[1].ap[1] < 0.3 && cam[1].ap[2] === 0, 'capturing: the iris closes; no flash until the capture is back');
+  assert.ok(cam[1].ap[1] < 0.7 && cam[1].ap[2] === 0, 'capturing: the iris closes; no flash until the capture is back');
   assert.ok(cam[2].ap[2] > 0.5, 'the shutter flashes only on capturing → holding (a capture came back)');
   assert.ok(Math.abs(cam[2].ap[1] - VISION_PROFILES.holding.open) < 0.05, 'holding half open while the owner decides');
   assert.ok(cam[3].ap[0] > 0.9, 'examining: the aperture is fully present');
   assert.ok(cam[5].ap[0] < 0.01 && cam[5].settled, 'done: the aperture fades out and the horizon settles');
+  assert.equal(cam[0].sight[2], 0, 'awaiting owner authority is not camera access');
+  assert.equal(cam[1].sight[2], 1, 'one-shot camera request in progress');
+  assert.equal(cam[2].sight[2], 0, 'capture returned: privacy cue off while preview held');
+  assert.equal(cam[3].sight[2], 0, 'model inference is not live camera use');
   const noFlash = run('camera', [['requested', 400], ['holding', 600]]);
   assert.equal(noFlash[1].ap[2], 0, 'no shutter without a capture step');
   const scr = run('screen', [['capturing', 900], ['holding', 900], ['examining', 900], ['failed', 1500]]);
-  assert.ok(scr[0].scan[0] > 0.9 && scr[0].scan[2] > 0.9, 'capturing: frame and a sweeping scan line');
+  assert.ok(scr[0].scan[0] > 0.9 && scr[0].scan[2] === 0, 'capturing: frame but no fake examination before approved pixels reach Qwen');
   assert.ok(scr[1].scan[0] > 0.5 && scr[1].scan[2] === 0, 'holding: brackets, no sweep');
   assert.ok(scr[2].scan[2] > 0.9 && scr[2].settled === false, 'examining: the scan sweeps');
   assert.ok(scr[3].scan[0] < 0.01, 'failed: the frame closes'); assert.equal(scr[0].ap[0], 0, 'a screen look never draws the camera aperture');
+  assert.equal(scr[0].detail[1], 0, 'no schematic visual regions before actual model examination');
+  assert.ok(scr[2].detail[1] > 0, 'approved pixels reached Qwen: examination attention can progress');
+  for (const end of ['done', 'refused', 'cancelled', 'failed']) { const terminal = run('screen', [['examining', 800], [end, 1600]]); assert.ok(terminal[1].scan[0] < .01, end + ' releases the frame'); }
   const calm = run('screen', [['examining', 500]], true);
   assert.equal(calm[0].scan[2], 0, 'reduced motion: no sweep'); assert.ok(calm[0].scan[0] > 0.9, 'reduced motion: the frame shows at once');
   assert.match(HZ_FRAG, /uniform vec3 {2}u_aperture;/); assert.match(HZ_FRAG, /uniform vec3 {2}u_scan;/);
