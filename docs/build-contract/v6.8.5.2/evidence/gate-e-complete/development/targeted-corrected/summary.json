@@ -1,0 +1,72 @@
+{
+ "runner": "tqe-1",
+ "startedAt": "2026-10-20T16:32:52.775Z",
+ "commit": "d35280c56939edff5de46103570498c4f0fd14d6",
+ "dirty": true,
+ "treeHash": "b85ee8d91fcfe7c44cd7471e74a91c30b876e8cc216e9025005f2a03c8cbf65d",
+ "env": {
+  "node": "v24.19.0",
+  "platform": "linux",
+  "arch": "x64",
+  "esbuild": "0.28.2",
+  "runner": "tqe-1",
+  "vars": [
+   "LANG=C.UTF-8",
+   "LC_ALL=C.UTF-8"
+  ]
+ },
+ "argv": [
+  "--suite",
+  "mounted-ui",
+  "tai-void-composer",
+  "tai-model-cards",
+  "tai-composer",
+  "--no-cache",
+  "--report-dir",
+  "/workspace/artifacts/LocAI-v6852-gate-e/targeted-corrected"
+ ],
+ "mode": {
+  "impacted": false,
+  "since": null,
+  "reusePasses": false,
+  "compileCache": false,
+  "analyzeOnly": false,
+  "noCache": true,
+  "timeoutMs": 0
+ },
+ "knownNondeterministic": [
+  {
+   "file": "tests/hub-execution/502-complete-job.tsx",
+   "issue": "HX-502 — root cause found 2026-10-11 (fixed 50 ms sleep raced a delayed successful model reply); replaced by a bounded condition wait. OPEN until the final full grid confirms; never reused until then."
+  }
+ ],
+ "wallMs": 10730,
+ "finishedAt": "2026-10-20T16:33:04.078Z",
+ "complete": true,
+ "counts": {
+  "EXECUTED": 3,
+  "PASSED": 3,
+  "REUSED": 0,
+  "SKIPPED": 0,
+  "FAILED": 0,
+  "UNKNOWN": 0,
+  "NOT_RUN": 0,
+  "ANALYZED": 0
+ },
+ "unqualified": [],
+ "totals": {
+  "compileMs": 2184,
+  "runMs": 8499,
+  "totalMs": 10684
+ },
+ "environment": {
+  "at": "2026-10-20T16:32:53.308Z",
+  "node": "v24.19.0",
+  "execPath": "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+  "nestedNode": "ok",
+  "freeDiskMb": 28714,
+  "freeMemMb": 28160
+ },
+ "stopReason": null,
+ "failureClasses": {}
+}

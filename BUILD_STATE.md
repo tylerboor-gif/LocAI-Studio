@@ -1,3 +1,15 @@
+# v6.8.5.2 — GATE E COMPLETE / OWNER VISUAL ACCEPTANCE PENDING
+
+ENGINEERING CANDIDATE / NOT INDEPENDENTLY QUALIFIED / NOT RELEASED.
+
+Branch `fix/v6.8.5.2-e1-owner-corrections`; frozen product/test source `95ba22fd9e90abeb8f153c816d1394e52393c76b`, tree `f5b9f724f54e5c28763ad4bec98c22fe5586779e`. E1/E2/E3 are complete under the owner's latest authorization: equal one-row controls in Full/Mini, no phantom slot, 740px roomy-desktop composer bounded by the central stage, fixed inline feedback, visible neutral Lit aperture and intact shared draft/routing/session authority. Four directly affected files PASS uncached; version, forced typecheck and build PASS. Browser evidence includes owner-size 3440×1440 measurements, responsive windows, Full/Mini Lit light/dark ON/OFF and close-ups, reduced motion, menu/Escape/focus, a live Horizon stability check and truthful unsent destination navigation.
+
+[Gate E report, screenshots, receipts, source provenance and remaining limitations](docs/build-contract/v6.8.5.2/evidence/gate-e-complete/README.md). Non-documentation fingerprint `cf8c8e15d7ac2340eac3b5874f1c97c19451dea9735f528a713ef3f4b16d5c0a` (1,248 entries). Prior failed/partial evidence is preserved; no exact-pixel or Mac graphics/performance PASS is manufactured. The owner reports native rebuild/readiness GREEN; visual acceptance remains pending.
+
+**STOP for owner review.** The [final Gate E authorization](docs/build-contract/v6.8.5.2/OWNER_FINAL_GATE_E_AUTHORIZATION_2026_10_20.md) supersedes the older E1-only hold below. **Luna owns Gate F after owner acceptance:** final 6.8.5.2 version/lockfile/source constant, release notes, claim/manifest registration, new source freeze and independently authorized qualification. Application/package remain consistently 6.8.5.1 at this engineering hold. No full grid, paid call, native-Mac data access, main merge or tag. Main remains `369e2685ccb26a1496aad0306d8410f8ff8d94cd`; all Gates A–D, history and original qualification evidence remain.
+
+---
+
 # v6.8.5.2 E1 round 2 — OWNER VISUAL HOLD
 
 ENGINEERING CHECKPOINT / E1 NOT OWNER ACCEPTED / NOT QUALIFIED / NOT RELEASED.

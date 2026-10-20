@@ -1,0 +1,18 @@
+
+══ suite mounted-ui — Mounted UI behavior (3 files) ══
+
+━━ tests/mounted-ui/tai-composer.tsx ━━
+  PASS    tests/mounted-ui/tai-composer.tsx · compile 728 ms · run 2232 ms
+
+━━ tests/mounted-ui/tai-model-cards.tsx ━━
+  PASS    tests/mounted-ui/tai-model-cards.tsx · compile 328 ms · run 2229 ms
+
+━━ tests/mounted-ui/tai-void-composer.tsx ━━
+  PASS    tests/mounted-ui/tai-void-composer.tsx · compile 322 ms · run 2206 ms
+
+Environment: nested Node ok · free disk 28694 MB · free memory 26544 MB
+
+EXECUTED 3 (PASS 3) · REUSED 0 · SKIPPED (not claimed) 0 · FAILED 0 · UNKNOWN 0 · NOT RUN 0 · wall 8 s
+
+Bench suites: all 3 files in 1 suites passed.
+Report: /workspace/artifacts/LocAI-v6852-gate-e/targeted-final/summary.json

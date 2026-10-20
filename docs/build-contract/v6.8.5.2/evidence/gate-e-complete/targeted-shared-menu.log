@@ -1,0 +1,12 @@
+
+══ suite mounted-ui — Mounted UI behavior (1 file) ══
+
+━━ tests/mounted-ui/tai-stabilization.tsx ━━
+  PASS    tests/mounted-ui/tai-stabilization.tsx · compile 338 ms · run 429 ms
+
+Environment: nested Node ok · free disk 28667 MB · free memory 26734 MB
+
+EXECUTED 1 (PASS 1) · REUSED 0 · SKIPPED (not claimed) 0 · FAILED 0 · UNKNOWN 0 · NOT RUN 0 · wall 1 s
+
+Bench suites: all 1 files in 1 suites passed.
+Report: /workspace/artifacts/LocAI-v6852-gate-e/targeted-shared-menu/summary.json
