@@ -58,6 +58,8 @@ const VERBS = {
   interrupt: (c) => ({ cause: c.cause === 'stop-control' ? 'stop-control' : 'interrupt' }),
   bargeIn: (c) => ({ enabled: c.enabled !== false }),
   interruptionDiagnostics: (c) => { if (typeof c.enabled !== 'boolean') throw new Error('diagnostics needs an explicit boolean'); return { enabled: c.enabled }; },
+  /* v6.8.5.2 Gate D: the owner's local interruption policy. The legacy helper has no such verb; it is answered there without forwarding. */
+  interruptionPolicy: (c) => { if (c.policy !== 'conversational' && c.policy !== 'immediate') throw new Error('policy must be conversational or immediate'); return { policy: c.policy }; },
 };
 
 /** v6.8.5 Gate D: the owner's name alone ("Ty") is never a wake phrase, so anyone saying it cannot wake TAI. "Hey Ty"
@@ -68,7 +70,9 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   const fixture = envValue('LOCAI_TAI_SPEECH_FIXTURE') === '1';
   const pathSetting = envValue('LOCAI_TAI_VOICE_PATH');
   const voicePath = pathSetting === 'legacy' ? 'legacy' : pathSetting === 'broker' ? 'broker' : fixture || platform !== 'darwin' ? 'legacy' : 'broker';
-  const native = createNativeServices({ selfRoot, envValue, log, platform, lookSink: qwen?.vision ?? null });
+  // Tests only: fixture-twin behaviours (the supervisor passes them to the fixture broker alone, never to a native app).
+  const fixtureBehave = String(envValue('LOCAI_TAI_NATIVE_FIXTURE_BEHAVE') ?? '').replace(/[^a-z0-9,-]/g, '');
+  const native = createNativeServices({ selfRoot, envValue, log, platform, lookSink: qwen?.vision ?? null, ...(fixtureBehave ? { supervisorOptions: { fixtureArgs: ['--behave', fixtureBehave] } } : {}) });
   /* v6.8.5 M4 — TAI telemetry store, opened on first use (node:sqlite). */
   let telemetry = null;
   const telemetryDir = () => envValue('LOCAI_TAI_TELEMETRY_DIR') || (native.mode === 'fixture' ? mkdtempSync(join(tmpdir(), 'locai-tai-telemetry-')) : telemetryDirFor(selfRoot));
@@ -292,7 +296,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     },
     async command(body) {
       const verb = String(body?.cmd ?? '');
-      const buildFields = VERBS[verb] ?? (native.mode === 'fixture' && verb === 'simulate' ? (c) => ({ text: String(c.text ?? '').slice(0, 400), ...(c.music === true ? { music: true } : {}), ...(c.quiet === true ? { quiet: true } : {}) }) : null);
+      const buildFields = VERBS[verb] ?? (native.mode === 'fixture' && verb === 'simulate' ? (c) => ({ text: String(c.text ?? '').slice(0, 400), ...(c.music === true ? { music: true } : {}), ...(c.quiet === true ? { quiet: true } : {}), ...(Number.isFinite(c.holdMs) ? { holdMs: Math.max(0, Math.min(20000, Number(c.holdMs))) } : {}) }) : null);
       if (!buildFields) return { code: 422, body: { error: `Unsupported speech verb "${verb.slice(0, 40)}".` } };
       let fields;
       try { fields = buildFields(body); } catch (e) { return { code: 422, body: { error: e.message } }; }
@@ -373,7 +377,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     if (!build) return { code: 422, body: { error: `Unsupported speech verb "${verb.slice(0, 40)}".` } };
     let fields;
     try { fields = build(body); } catch (e) { return { code: 422, body: { error: e.message } }; }
-    if (verb === 'replyEnd') return { code: 202, body: { ok: true, forwarded: false } };   // v6.8.3 helper: unchanged comparison path
+    if (verb === 'replyEnd' || verb === 'interruptionPolicy') return { code: 202, body: { ok: true, forwarded: false } };   // v6.8.3 helper: unchanged comparison path
     if (verb === 'start' && fields.ambient) return { code: 409, body: { error: 'Ambient listening needs LocAI Voice; the legacy speech helper (LOCAI_TAI_VOICE_PATH=legacy) does not have it.' } };
     if (!safeWrite(helper.stdin, JSON.stringify({ cmd: verb, ...fields }) + '\n', 'helper-stdin'))
       return { code: 409, body: { error: 'The speech helper is no longer accepting commands (it exited or closed its input). Start the session again.' } };

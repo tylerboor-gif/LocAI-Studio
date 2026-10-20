@@ -466,6 +466,7 @@ export function TestLab({
       )}
       {/* v6.8.5 voice closure — TAI Tuning: the same session and controller; TAI docks while this view is open. */}
       {tuningView && active && <TaiTuningWorkspace session={session} tuningSession={tuningSession} area={tuningArea} onArea={setTuningArea}
+        onInterruptionPolicy={() => void (controller.currentAdapter as { setInterruptionPolicy?: () => Promise<void> } | null)?.setInterruptionPolicy?.().catch(() => undefined)}
         diagnostics={<TaiNativeRail onRate={telemetry.rate} sessionLive={live}/>}
         appearance={<TaiAppearancePanel current={savedLook} onDoc={setSavedLook}/>} />}
       {notice && <p role="status">{notice}</p>}

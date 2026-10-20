@@ -10,6 +10,7 @@
 // --behave (tests only): old-protocol · bad-token · no-pong · huge-frame-on-echo · exit-after-hello · slow-hello ·
 //   apple-off (Apple Intelligence turned off) · apple-slow (Apple model streams slowly) · no-camera · calendar-denied ·
 //   screen-denied (M6 senses, fixture-senses.mjs)
+import { addressedToTai, MAX_YIELD_MS as DEFAULT_MAX_YIELD_MS } from './interruption-words.mjs';
 import { connect } from 'node:net';
 import { readFileSync } from 'node:fs';
 import { createSensesTwins } from './fixture-senses.mjs';
@@ -19,6 +20,7 @@ const argv = process.argv.slice(2);
 const arg = (k) => { const i = argv.indexOf(`--${k}`); return i === -1 ? null : argv[i + 1]; };
 const socketPath = arg('socket'), tokenFile = arg('token-file'), app = arg('app');
 const behave = new Set(String(arg('behave') ?? '').split(',').filter(Boolean));
+const MAX_YIELD_MS = behave.has('yield-fast') ? 900 : DEFAULT_MAX_YIELD_MS;   // tests may shorten the conversational-yield bound
 if (!socketPath || !tokenFile || !app) { process.stderr.write('fixture broker needs --socket, --token-file and --app\n'); process.exit(64); }
 
 const PROTOCOL = behave.has('old-protocol') ? 'locai-broker/0' : 'locai-broker/1';
@@ -65,6 +67,15 @@ const system = {
 // ── module: voice (Voice.app) — same verbs and event vocabulary as the v6.8.3 speech fixture ────────
 const voiceEvent = (type, f = {}) => send({ t: 'event', module: 'voice', event: { type, at: now(), fixture: true, ...f } });
 let capturing = false, speaking = null, turn = 0, bargedReply = null;
+/* v6.8.5.2 Gate D — twin of VoiceTurnEngine's conversational interruption (BargeIn.swift): same address words, same
+   sentence-boundary hold, same bounded yield. `simulate {holdMs}` says how long the scripted aside lasts. */
+let interruptionPolicy = 'immediate', yielding = null, held = null;
+function dropHeld(cause) { if (!held) return false; const h = held; held = null; voiceEvent('ttsEnded', { utteranceId: h.utteranceId, completed: false, heardText: '', heardMs: 0, basis: 'synthesizer-range', cause }); return true; }
+function endYield(outcome) {
+  if (!yielding) return; const y = yielding; yielding = null; clearTimeout(y.timer);
+  bump(`yield.${outcome}`); voiceEvent('yieldEnded', { replyId: y.reply, outcome, heldMs: now() - y.started, heldSegments: y.heldSegments });
+  if (outcome === 'resumed') { const h = held; held = null; if (h) voice.invoke({ op: 'speak', args: h, finish() {}, fail() {} }); } else dropHeld(outcome);
+}
 /* v6.8.5 M9 — twin of AmbientEngine (Ambient.swift): only addressed words leave; everything else is a count. */
 let ambient = null;
 const ambientTotals = {};   // LocAI Voice keeps these across arms (AmbientTotals)
@@ -115,7 +126,7 @@ function step() {
   else s.timer = setTimeout(step, wordMs);
 }
 const voice = {
-  manifest: () => ({ id: 'voice', version: '1', protocol: 'locai-tai-speech/1', operations: ['hello', 'voices', 'start', 'stop', 'speak', 'replyEnd', 'interrupt', 'bargeIn', 'bargeInStats', 'ambientStats', 'interruptionDiagnostics', 'tuning', 'levels', 'simulate'], readiness: 'ready', readinessReason: '', permission: { microphone: 'granted' }, osGating: { minimum: '26.0' }, fixture: true }),
+  manifest: () => ({ id: 'voice', version: '1', protocol: 'locai-tai-speech/1', operations: ['hello', 'voices', 'start', 'stop', 'speak', 'replyEnd', 'interrupt', 'bargeIn', 'bargeInStats', 'ambientStats', 'interruptionDiagnostics', 'tuning', 'levels', 'interruptionPolicy', 'simulate'], readiness: 'ready', readinessReason: '', permission: { microphone: 'granted' }, osGating: { minimum: '26.0' }, fixture: true }),
   invoke(call) {
     const c = call.args;
     switch (call.op) {
@@ -125,11 +136,12 @@ const voice = {
         capturing = true; voiceEvent('permission', { microphone: 'granted' }); voiceEvent('micStarted', { sampleRate: 44100, channels: 1, analyzerSampleRate: 16000, locale: c.locale || 'en-US' });
         if (c.ambient) { const phrases = (c.ambient.wakePhrases ?? []).map(ambientWords).filter(p => p.length); ambient = { phrases: phrases.length ? phrases : [['hey', 'tai'], ['tai']], until: null, counters: {} }; if (ambient.phrases.some(p => p.join(' ') === 'hey ty')) ambientTotals.armedWithHeyTy = (ambientTotals.armedWithHeyTy ?? 0) + 1; voiceEvent('ambientArmed', { wakePhrases: ambient.phrases.map(p => p.join(' ')), soundGate: true }); }
         break;
-      case 'stop': if (capturing) { capturing = false; const was = !!ambient; ambient = null; voiceEvent('micStopped', { reason: 'stop', ambient: was }); } break;
+      case 'stop': if (yielding) endYield('stopped'); if (capturing) { capturing = false; const was = !!ambient; ambient = null; voiceEvent('micStopped', { reason: 'stop', ambient: was }); } break;
       case 'ambientStats': return call.finish({ counters: ambient ? { ...ambient.counters } : {}, sinceVoiceStarted: { ...ambientTotals }, armed: !!ambient, basis: 'scalar counts from LocAI Voice ambient listening; no words or audio', fixture: true });
       case 'speak':
         if (typeof c.utteranceId !== 'string' || typeof c.text !== 'string' || !c.text) return call.fail('bad-speak', 'speak needs utteranceId and 1–4000 characters', 'invalid');
         stopSpeaking('superseded');
+        if (yielding && (c.replyId ?? c.utteranceId) === yielding.reply) { dropHeld('superseded'); held = { ...c }; yielding.heldSegments++; bump('yield.heldSegments'); voiceEvent('yieldHolding', { utteranceId: c.utteranceId, replyId: yielding.reply }); break; }
         { const reply = typeof c.replyId === 'string' ? c.replyId : c.utteranceId;
           if (reply === bargedReply) { bump('segmentsRefusedAfterBargeIn'); voiceEvent('ttsEnded', { utteranceId: c.utteranceId, completed: false, heardText: '', heardMs: 0, basis: 'synthesizer-range', cause: 'barge-in' }); break; }
           bump('segments'); speaking = { id: c.utteranceId, reply, words: String(c.text).split(/\s+/), i: 0, started: now(), timer: null }; }
@@ -152,7 +164,8 @@ const voice = {
         playback: !!speaking, ownerSpeaking: false, turnHeld: false, energyQualifiedAgoMs: -1, capturing: capturing && !ambient, ambient: !!ambient,
         ...(capturing ? { device: { sampleRate: 44100, channels: 1, interleaved: false, sampleFormat: 'float32' }, analyzer: { sampleRate: 16000, channels: 1, interleaved: true, sampleFormat: 'int16' } } : {}),
         tuningRevision: voiceTuning.appliedRevision, basis: 'levels LocAI Voice measured in the last second; scalars only, nothing recorded', fixture: true });
-      case 'interrupt': { const had = stopSpeaking(c.cause || 'interrupt'); voiceEvent('interruptAck', { wasSpeaking: had }); return call.finish({ accepted: true, wasSpeaking: had }); }
+      case 'interrupt': { if (yielding) endYield('stopped'); const dropped = dropHeld(c.cause || 'interrupt'); const had = stopSpeaking(c.cause || 'interrupt') || dropped; voiceEvent('interruptAck', { wasSpeaking: had }); return call.finish({ accepted: true, wasSpeaking: had }); }
+      case 'interruptionPolicy': if (!['conversational', 'immediate'].includes(c.policy)) return call.fail('invalid', 'policy must be conversational or immediate', 'invalid'); interruptionPolicy = c.policy; return call.finish({ accepted: true, policy: c.policy, maxYieldMs: MAX_YIELD_MS });
       case 'bargeIn': break;
       case 'simulate': {
         if (!capturing) { voiceEvent('error', { code: 'not-capturing', message: 'start capture first' }); break; }
@@ -173,7 +186,35 @@ const voice = {
         voiceEvent('speechStarted', { turnId: id });
         // Gate D twin: {quiet:true} is speech the energy gate refuses (too quiet); outside playback the owner's level is counted.
         if (speaking && c.quiet === true) { bump('partialsHeldDuringPlayback'); voiceEvent('partial', { turnId: id, text: words.join(' '), cumulative: true, held: true }); bump('decision.energy-not-qualified'); bump('nq.below-threshold'); bump('nq.peakMilli.15-20'); bump('nq.thresholdMilli.20-30'); bump('playbackTurnsSuppressed'); break; }   // like the engine: no turn
-        if (speaking && words.length >= 2) { const u = speaking.id, reply = speaking.reply; bargedReply = reply; bump('bargeIn'); voiceEvent('bargeIn', { cause: 'speech', detectedAt: now(), utteranceId: u, replyId: reply, betweenSentences: false }); stopSpeaking('speech'); }
+        const stopWord = /^\W*(stop|stop please|please stop)\W*$/i.test(words.join(' '));
+        if ((speaking || yielding) && words.length >= 2 && interruptionPolicy === 'conversational' && !stopWord && !addressedToTai(words.join(' '))) {
+          // Speech TAI cannot attribute: finish the sentence, hold the next; the aside lasts `holdMs`, then TAI resumes.
+          const reply = speaking?.reply ?? yielding.reply;
+          if (!yielding) {
+            yielding = { reply, started: now(), heldSegments: 0, timer: null }; bump('yield.started');
+            voiceEvent('interruptionCandidate', { replyId: reply, attribution: 'unknown', detectedAt: now() });
+            voiceEvent('yield', { replyId: reply, utteranceId: speaking?.id ?? '', betweenSentences: !speaking, maxMs: MAX_YIELD_MS });
+          }
+          const y = yielding, lasts = Math.max(0, Math.min(Number(c.holdMs ?? 300), 20000));
+          bump('partialsHeldDuringPlayback'); voiceEvent('partial', { turnId: id, text: words.join(' '), cumulative: true, held: true });
+          clearTimeout(y.timer);
+          const remaining = Math.max(0, MAX_YIELD_MS - (now() - y.started)), expires = lasts >= remaining;
+          y.timer = setTimeout(() => {
+            if (yielding !== y) return;
+            if (expires) {   // bounded: the reply stops; the aside never becomes a turn
+              bargedReply = y.reply; bump('bargeIn');
+              voiceEvent('bargeIn', { cause: 'yield-expired', detectedAt: now(), utteranceId: speaking?.id ?? held?.utteranceId ?? '', replyId: y.reply, betweenSentences: !speaking, afterYield: true });
+              endYield('expired'); stopSpeaking('yield-expired');
+            } else { bump('playbackTurnsSuppressed'); voiceEvent('echoSuppressed', { turnId: id, chars: words.join(' ').length, reason: 'playback-turn-without-confirmed-interruption' }); endYield('resumed'); }
+          }, Math.min(lasts, remaining));
+          break;
+        }
+        if ((speaking || yielding) && words.length >= 1 && (words.length >= 2 || stopWord)) {
+          const reply = speaking?.reply ?? yielding.reply, u = speaking?.id ?? held?.utteranceId ?? '', afterYield = !!yielding;
+          bargedReply = reply; bump('bargeIn'); voiceEvent('bargeIn', { cause: stopWord ? 'keyword' : 'speech', detectedAt: now(), utteranceId: u, replyId: reply, betweenSentences: !speaking, afterYield });
+          if (yielding) endYield('barge-in');
+          stopSpeaking('speech');
+        }
         if (!speaking) bump('owner.levelMilli.15-20');
         for (let i = 1; i <= words.length; i++) voiceEvent('partial', { turnId: id, text: words.slice(0, i).join(' '), cumulative: true });
         voiceEvent('final', { turnId: id, text: words.join(' ') }); break;
@@ -182,7 +223,7 @@ const voice = {
     }
     call.finish({ accepted: true });
   },
-  shutdown() { stopSpeaking('shutdown'); if (capturing) { capturing = false; voiceEvent('micStopped', { reason: 'shutdown' }); } },
+  shutdown() { if (yielding) endYield('stopped'); stopSpeaking('shutdown'); if (capturing) { capturing = false; voiceEvent('micStopped', { reason: 'shutdown' }); } },
 };
 
 // ── module: appleModel (Senses.app) — twin of AppleModelModule.swift ─────────────────────────────

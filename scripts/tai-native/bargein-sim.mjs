@@ -78,7 +78,7 @@ export function runSim({ root = ROOT, env = process.env } = {}) {
     const r = spawnSync(exe, [], { encoding: 'utf8', timeout: 120000 });
     if (r.status !== 0) return { ran: false, compiled: true, reason: `simulation exited ${r.status}`, compiler: tool.version, output: `${r.stdout}${r.stderr}`.slice(-4000) };
     const lines = r.stdout.trim().split('\n').filter(Boolean).map(l => JSON.parse(l));
-    return { ran: true, compiler: tool.version, rows: lines.filter(l => !l.spec && !l.meter), spec: lines.find(l => l.spec) ?? null, meter: lines.find(l => l.meter)?.meter ?? null };
+    return { ran: true, compiler: tool.version, rows: lines.filter(l => !l.spec && !l.meter && !l.yieldScenario && !l.interruptionWords), spec: lines.find(l => l.spec) ?? null, meter: lines.find(l => l.meter)?.meter ?? null, yields: lines.filter(l => l.yieldScenario), interruptionWords: lines.find(l => l.interruptionWords)?.interruptionWords ?? null };
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 
@@ -92,4 +92,6 @@ if (/bargein-sim\.mjs$/.test(process.argv[1] ?? '')) {
   for (const row of out.rows) by.set(row.scenario, { ...(by.get(row.scenario) ?? {}), [row.listener]: row });
   const cell = (r) => (r ? `${r.correct ? 'correct' : 'WRONG  '} barge ${r.bargeIns} finals ${r.finals}` : 'n/a (no tuning)');
   for (const [id, r] of by) console.log(`${pad(id, 44)} ${pad(cell(r['legacy-v6.8.3-listener']), 26)} ${pad(cell(r['engine-channel0-measurement']), 26)} ${cell(r['voice-turn-engine'])}${r['voice-turn-engine'].knownLimit ? '  (known limit)' : ''}`);
+  console.log('\nv6.8.5.2 conversational interruption (LocAI Voice turn engine only):');
+  for (const y of out.yields) console.log(`${pad(y.yieldScenario, 44)} ${y.correct ? 'correct' : 'WRONG  '} policy ${y.policy} · yields ${y.yields} ${JSON.stringify(y.yieldOutcomes)} · barge ${y.bargeIns} · finals ${y.finals} · sentences ${y.sentencesSpoken}/${y.sentences}`);
 }

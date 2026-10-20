@@ -103,9 +103,10 @@ struct Scenario {
     var tuning: [String: Double] = [:]     // TAI Tuning values proposed before the scenario starts (engine only)
     var retuneAt: Double? = nil            // propose `retune` at this time (engine only)
     var retune: [String: Double] = [:]
+    var policy = "immediate"                // v6.8.5.2: VoiceTurnEngine.InterruptionPolicy (engine only)
 }
 
-struct Outcome { var heldPartials = 0; var unconfirmedShown = 0; var tuningAppliedAt: Double? = nil; var bargeIns = 0; var firstBargeInAt: Double?; var stoppedAt: Double?; var finals: [String] = []; var echoSuppressed = 0; var lateAbsorbed = 0; var sentencesSpoken = 0 }
+struct Outcome { var yields = 0; var yieldOutcomes: [String] = []; var heldSentences = 0; var heldPartials = 0; var unconfirmedShown = 0; var tuningAppliedAt: Double? = nil; var bargeIns = 0; var firstBargeInAt: Double?; var stoppedAt: Double?; var finals: [String] = []; var echoSuppressed = 0; var lateAbsorbed = 0; var sentencesSpoken = 0 }
 
 protocol Target {
     var speaker: SimSpeaker { get }
@@ -155,12 +156,20 @@ func run(_ s: Scenario, _ target: Target) -> Outcome {
     var aborted = false
     let reply = "apple-r1"
     // the browser: speak sentences one after another; stop when a sentence ends uncompleted or a barge-in arrives
+    var heldIndex: Int? = nil
     func speakSentence(_ i: Int) {
         guard !aborted, i < s.sentences.count else { if !aborted { target.replyEnd(reply) }; return }
         let id = "\(reply)-s\(i + 1)", last = i == s.sentences.count - 1
+        // v6.8.5.2: the speaker holds the next sentence while the engine yields (VoiceModule Speaker.speak).
+        if let e = target as? EngineTarget, e.e.shouldHold(replyId: reply) { heldIndex = i; e.e.segmentHeld(utteranceId: id); return }
         guard target.speak(id: id, reply: reply, text: s.sentences[i].text, final: last && s.markFinalSentence) else { aborted = true; return }
         out.sentencesSpoken += 1
         target.speaker.begin(id, s.sentences[i].text, durationMs: s.sentences[i].ms)
+    }
+    if let e = target as? EngineTarget {
+        e.e.policy = VoiceTurnEngine.InterruptionPolicy(rawValue: s.policy) ?? .immediate
+        e.e.resumeHeld = { if let i = heldIndex { heldIndex = nil; speakSentence(i) } }
+        e.e.dropHeld = { _ in if heldIndex != nil { heldIndex = nil; aborted = true } }
     }
     let previous = target.speaker.onEnded
     var index = 0
@@ -223,6 +232,9 @@ func run(_ s: Scenario, _ target: Target) -> Outcome {
         case "final": out.finals.append(e.fields["text"] as? String ?? "")
         case "echoSuppressed": out.echoSuppressed += 1
         case "lateResultAbsorbed": out.lateAbsorbed += 1
+        case "yield": out.yields += 1
+        case "yieldEnded": out.yieldOutcomes.append(e.fields["outcome"] as? String ?? "")
+        case "yieldHolding": out.heldSentences += 1
         default: break
         }
     }

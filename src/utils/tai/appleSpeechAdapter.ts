@@ -13,6 +13,8 @@ import type { TaiAudioFormat, TaiSessionMode } from './sessionProtocol';
 import type { TaiAdapterConnectContext, TaiVoice, TaiVoiceAdapter } from './voiceAdapter';
 import { createFixtureResponder, type TaiResponder } from './responder';
 import { SpeechSegments } from './speechSegments';
+import { loadInterruptionPolicy, type LocalInterruptionPolicy } from './interruptionPolicy';
+import type { TaiInterruptionMark } from './sessionProtocol';
 
 export interface HelperEvent { type: string; [k: string]: unknown }
 export interface SpeechBridge {
@@ -51,7 +53,7 @@ export function launcherSpeechBridge(fetchImpl: typeof fetch = (...a) => fetch(.
 const READY_TIMEOUT_MS = 8000;
 const BUILD_TIMEOUT_MS = 240_000;
 
-export function createAppleSpeechAdapter(opts: { bridge?: SpeechBridge; responder?: TaiResponder; mode?: Extract<TaiSessionMode, 'apple-local' | 'qwen-local' | 'apple-intelligence' | 'qwen-apple'>; allowFixtureSpeech?: boolean; locale?: string; maxCaptureSeconds?: number; now?: () => number; buildPollMs?: number; speechTimeoutMs?: number } = {}): TaiVoiceAdapter & { readonly helperRuntime: string | null } {
+export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => LocalInterruptionPolicy; bridge?: SpeechBridge; responder?: TaiResponder; mode?: Extract<TaiSessionMode, 'apple-local' | 'qwen-local' | 'apple-intelligence' | 'qwen-apple'>; allowFixtureSpeech?: boolean; locale?: string; maxCaptureSeconds?: number; now?: () => number; buildPollMs?: number; speechTimeoutMs?: number } = {}): TaiVoiceAdapter & { readonly helperRuntime: string | null; setInterruptionPolicy(): Promise<void> } {
   const bridge = opts.bridge ?? launcherSpeechBridge();
   const responder = opts.responder ?? createFixtureResponder();
   const now = opts.now ?? (() => Date.now());
@@ -82,6 +84,16 @@ export function createAppleSpeechAdapter(opts: { bridge?: SpeechBridge; responde
   };
 
   const current = (j: Reply) => reply === j && ctx === j.context && !j.abort.signal.aborted && !j.context.signal.aborted;
+  /** v6.8.5.2 Gate D — tell LocAI Voice the owner's interruption policy and record what it confirmed. A build without the
+   *  verb (or the legacy helper, which answers without forwarding) is `unavailable`: it behaves as Immediate cutoff. */
+  async function applyInterruptionPolicy() {
+    const policy = (opts.interruptionPolicy ?? loadInterruptionPolicy)();
+    const r = await bridge.post('/tai/speech/command', { cmd: 'interruptionPolicy', policy }).catch(() => null);
+    emit({ type: 'voice.policy', at: now(), policy: r?.ok && r.body?.forwarded !== false ? policy : 'unavailable' });
+  }
+  const markReply = (kind: TaiInterruptionMark['kind'], extra: { ms?: number; cause?: string } = {}) => {
+    if (reply && current(reply)) emit({ type: 'interruption.mark', at: now(), responseId: reply.id, mark: { kind, at: now(), attribution: 'unknown', ...extra } });
+  };
   async function speakSegment(j: Reply, text: string, final = false) {
     if (!current(j)) return;
     const utteranceId = `${j.id}-s${++j.sequence}`;
@@ -175,7 +187,19 @@ export function createAppleSpeechAdapter(opts: { bridge?: SpeechBridge; responde
       // Provisional recognition is not confirmed barge-in. Partial events still
       // present the transcript; only the helper's energy/echo-qualified signal cancels.
       case 'speechStarted': void responder.prewarm?.().catch(() => undefined); break; // v6.8.5: warm Apple's model while the owner is still speaking
-      case 'bargeIn': emit({ type: 'user.speech-started', at }); break; // the controller decides interruption
+      case 'bargeIn':
+        if (e.cause === 'yield-expired') markReply('hard-stop', { cause: 'yield-expired' });
+        emit({ type: 'user.speech-started', at }); break; // the controller decides interruption
+      // v6.8.5.2 Gate D: LocAI Voice yielded to speech it could not attribute (conversational policy). Receipts only;
+      // nothing here stops, resumes or sends: LocAI Voice holds and resumes the sentence itself.
+      case 'interruptionCandidate': markReply('candidate'); break;
+      case 'yield': markReply('soft-pause'); break;
+      case 'yieldEnded': {
+        const outcome = String(e.outcome ?? ''), ms = Number(e.heldMs);
+        const kind = outcome === 'resumed' ? 'resumed' : outcome === 'barge-in' ? 'new-turn' : outcome === 'reply-ended' ? 'reply-ended' : outcome === 'stopped' ? 'stopped' : null;   // expired: the hard-stop mark comes with its bargeIn
+        if (kind) markReply(kind, Number.isFinite(ms) ? { ms } : {});
+        break;
+      }
       // v6.8.5 voice closure: words heard while TAI talks that are not (yet) an authorized interruption are `held` by
       // LocAI Voice. They are not shown as something the owner said; if the interruption is confirmed, LocAI Voice sends
       // them again unheld, and if it never is, the turn is dropped there and nothing of it reached the conversation.
@@ -287,7 +311,10 @@ export function createAppleSpeechAdapter(opts: { bridge?: SpeechBridge; responde
       const ambient = ambientCapture();   // v6.8.5 M9: armed by the owner → LocAI Voice passes on only addressed words
       // mode: a label the launcher keeps beside LocAI Voice's barge-in counts (Gate C); never forwarded to LocAI Voice.
       await command({ cmd: 'start', locale: opts.locale ?? 'en-US', maxSeconds: ambient?.maxSeconds ?? opts.maxCaptureSeconds ?? 300, ...(ambient ? { ambient: { wakePhrases: ambient.wakePhrases } } : {}), ...(opts.mode ? { mode: opts.mode } : {}) });
+      await applyInterruptionPolicy();
     },
+    /** v6.8.5.2 Gate D — send the owner's choice again (it applies from LocAI Voice's next decision). */
+    async setInterruptionPolicy() { await applyInterruptionPolicy(); },
     async stopCapture() { await command({ cmd: 'stop' }); },
     async sendText(turnId, text) { await speakReply(text, turnId); },
     interrupt: interruptReply,

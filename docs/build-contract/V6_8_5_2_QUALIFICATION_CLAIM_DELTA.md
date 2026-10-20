@@ -49,4 +49,7 @@ claims:
   - id: v6852.tool_truth
     required: true
     evidence: [production-mount]
+  - id: v6852.local_interruption_yield
+    required: true
+    evidence: [production-behavior]
 ```

@@ -105,3 +105,50 @@ Regression: live-session, provider-wire (52), storage-integrity (15), bench-inte
 3. Qwen card: lower temperature, start Qwen, ask something twice; Local response metrics and the receipt show the
    sampling. Restore defaults.
 4. Start a session, pick another card: it shows "Next session"; the active card stays; nothing reconnects.
+
+## Gate D — local conversational interruption
+
+Bounded sentence-boundary **yield**, local LocAI Voice only (Grok and Gemini Live keep their providers' turn-taking).
+Not speaker identification and not lossless resumption: only the recognized words decide whether TAI is addressed, and
+"resume" means the exact held sentence is spoken next.
+
+- `Voice/BargeIn.swift` `VoiceTurnEngine.InterruptionPolicy`: `immediate` (v6.8.5; LocAI Voice's own default, so an
+  older browser sees no change) or `conversational` (the owner default, sent by the browser at each capture start).
+  Under conversational, qualified non-echo speech over TAI that is **not addressed** emits `interruptionCandidate` and
+  `yield`: the current sentence finishes, the next one is **held** (`Speaker.held`). When that speech closes as a turn
+  still unaddressed, TAI resumes at the held sentence (`yieldEnded resumed`) and the speech never becomes an owner turn.
+  Addressed speech — "TAI" (recognizer spellings) in the first three words, a correction first word (wait, no, stop,
+  actually, hold, hang, pause, listen, sorry…) or pair (hold on, never mind, excuse me…) — or Stop interrupts at once,
+  also mid-yield (the owner's turn is served). A yield longer than **8 s** ends the reply (`bargeIn cause yield-expired`).
+  Stop control, capture stop and session stop drop a held sentence; nothing resumes afterwards. Echo and music filtering
+  are unchanged and run before any yield.
+- The browser (`appleSpeechAdapter`) sends `interruptionPolicy`, records what LocAI Voice confirmed on the session
+  (`interruptionPolicy`: conversational / immediate / unavailable — the legacy helper or an older Voice build), and turns
+  yield events into per-reply receipts `interruptions[]`: candidate, soft-pause, resumed (held ms), new-turn, hard-stop
+  (cause), reply-ended, stopped — all `attribution: unknown`, no words or audio. They are in the retained transcript and
+  the transcript note ("paused 1.2 s for other speech, then resumed"). TAI Tuning → Voice calibration has **Talking over
+  TAI: Conversational / Immediate cutoff** (applies to a running local session at once).
+- The address words live in one place per side (`interruption-words.mjs` for the twin; the Swift sets) and the test
+  compares them. The launcher accepts the verb (`VERBS.interruptionPolicy`); the legacy helper answers it without forwarding.
+
+Proofs (PASS here; the Swift parts with a downloaded Linux Swift 6.2.1 toolchain): `tests/live-session/tai-voice-yield.ts`
+(7): the real `VoiceTurnEngine` in the scripted simulator — D1 aside resumes (no reply lost, one sentence held), D2
+Immediate keeps v6.8.5, D3 addressed, D4 ambiguous→addressed, D5 Stop, D6 long conversation expires, D7 speaker echo — and
+every v6.8.5 scenario unchanged under the Immediate default; and the browser path through the LocAI Voice twin (receipts,
+Stop during a hold never resumes, bound, Immediate, legacy `unavailable`). Live-session 37/37 PASS. `VoiceModule.swift` and
+`BargeIn.swift` pass `swiftc -parse`; `BargeIn.swift` compiles and runs in the simulator.
+
+### Owner-Mac discrimination test (about 10 minutes; headphones, then speakers)
+
+`npm run tai:native-check -- --rebuild` first (LocAI Voice must rebuild). TAI Tuning → Talking over TAI = Conversational.
+Ask Qwen + Apple Intelligence for a long answer (e.g. "give me ten tips for recording vocals"), then:
+1. Have someone else (or you, without naming TAI) say a short aside — "can I have a snack?" — mid-answer. Expected: TAI
+   finishes its sentence, waits, then continues with the next tip. Transcript note: "paused … then resumed".
+2. Say "TAI, wait — skip to the last tip." Expected: TAI stops at once and answers the new request.
+3. Say "stop". Expected: immediate stop (unchanged latency).
+4. Let two people talk nearby for 10+ seconds. Expected: TAI holds, then stops that answer at about 8 s ("stopped when
+   it went on too long"); their talk is not a turn.
+5. Play music near the microphone: no yield (existing gate). Repeat 1 on speakers: TAI's own voice is not a yield.
+6. Switch to Immediate cutoff and repeat 1: the aside stops TAI (v6.8.5 behaviour).
+Record which steps matched, plus `bargeInStats` counters `yield.*` from Diagnostics. Not expected to work: telling two
+people apart, or an aside that starts with a correction word ("no, …") — that counts as addressed.

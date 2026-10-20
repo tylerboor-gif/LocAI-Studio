@@ -60,6 +60,74 @@ final class VoiceTurnEngine {
     var trace: (_ reason: String, _ playback: Bool, _ recognized: Bool, _ count: Int, _ echo: Bool, _ energyAge: Double?, _ emitted: Bool) -> Void = { _, _, _, _, _, _, _ in }
     var bargeEnabled = true
 
+    // ── v6.8.5.2 Gate D: conversational interruption (local LocAI Voice only) ────────────────────────────
+    /// immediate: v6.8.5 behaviour, any qualified speech over TAI stops the reply. conversational: speech that is clearly
+    /// addressed to TAI (or a correction, or Stop) still stops it at once; other qualified speech over TAI (a bystander,
+    /// an aside, attribution unknown) makes TAI finish its current sentence and HOLD the next one. When that speech ends
+    /// without becoming addressed, TAI resumes at the held sentence; if it becomes addressed, it is a normal barge-in and
+    /// the owner's turn is served; if it runs past `maxYieldMs`, the reply is stopped. Explicit Stop is never delayed.
+    /// LocAI Voice starts in `immediate` (protocol compatibility); the browser sends the owner's choice each session.
+    enum InterruptionPolicy: String { case immediate, conversational }
+    var policy: InterruptionPolicy = .immediate
+    static let maxYieldMs = 8000
+    /// The speaker holds a sentence while yielding; these resume or drop it (main queue; set by the owner of the speaker).
+    var resumeHeld: () -> Void = {}
+    var dropHeld: (String) -> Void = { _ in }
+    private(set) var yieldReplyId: String?
+    private var yieldStartedAt: Double?
+    private var yieldTimer: VoiceTimer?
+    private var heldSegments = 0
+
+    /// Clearly addressed to TAI, or a correction of what it is saying: words that interrupt at once under either policy.
+    /// Recognizer spellings of "TAI" count in the first three words; correction words count as the first word or two.
+    static let addressNames: Set<String> = ["tai", "tie", "tye", "thai", "taiy"]
+    static let correctionFirst: Set<String> = ["wait", "stop", "no", "nope", "actually", "pause", "listen", "sorry", "cancel", "quiet", "enough", "nevermind", "hold", "hang"]
+    static let correctionPairs: Set<String> = ["never mind", "one sec", "one second", "hold on", "hang on", "excuse me", "hey stop", "shut up", "be quiet"]
+    static func addressed(_ text: String) -> Bool {
+        let w = words(text)
+        guard let first = w.first else { return false }
+        if w.prefix(3).contains(where: { addressNames.contains($0) }) { return true }
+        if correctionFirst.contains(first) { return true }
+        return w.count >= 2 && correctionPairs.contains("\(w[0]) \(w[1])")
+    }
+    /// Whether a sentence of this reply must wait (TAI is yielding to speech it could not attribute).
+    func shouldHold(replyId: String?) -> Bool { yieldReplyId != nil && (replyId ?? "") == yieldReplyId }
+    /// The speaker is holding this sentence.
+    func segmentHeld(utteranceId: String) {
+        heldSegments += 1; bump("yield.heldSegments")
+        emit("yieldHolding", ["utteranceId": utteranceId, "replyId": yieldReplyId ?? ""])
+    }
+    private func startYield(at t: Double) {
+        guard let reply = episodeId else { return }
+        yieldReplyId = reply; yieldStartedAt = t; heldSegments = 0
+        bump("yield.started")
+        emit("interruptionCandidate", ["replyId": reply, "attribution": "unknown", "detectedAt": Int(t)])
+        emit("yield", ["replyId": reply, "utteranceId": segmentId ?? lastSegmentId ?? "", "betweenSentences": segmentId == nil, "maxMs": VoiceTurnEngine.maxYieldMs])
+        yieldTimer?.cancel()
+        yieldTimer = schedule(VoiceTurnEngine.maxYieldMs) { [weak self] in self?.expireYield() }
+    }
+    /// End a yield. `resumed`: TAI continues at the held sentence. Anything else: the held sentence is dropped.
+    private func endYield(_ outcome: String) {
+        guard let reply = yieldReplyId else { return }
+        let heldMs = yieldStartedAt.map { Int(max(0, now() - $0)) } ?? 0
+        yieldReplyId = nil; yieldStartedAt = nil; yieldTimer?.cancel(); yieldTimer = nil
+        bump("yield.\(outcome)")
+        emit("yieldEnded", ["replyId": reply, "outcome": outcome, "heldMs": heldMs, "heldSegments": heldSegments])
+        if outcome == "resumed" { resumeHeld() } else { dropHeld(outcome) }
+    }
+    /// The competing speech ran past the bound: the reply is stopped (recorded as such, not as the owner's command).
+    private func expireYield() {
+        guard yieldReplyId != nil, let reply = episodeId, reply == yieldReplyId else { return }
+        let t = now()
+        bargedReplyId = reply
+        // Why first, then the held sentence is reported unspoken (the browser must learn the cause before the end).
+        emit("bargeIn", ["cause": "yield-expired", "detectedAt": Int(t), "utteranceId": segmentId ?? lastSegmentId ?? "", "replyId": reply, "betweenSentences": segmentId == nil, "afterYield": true])
+        endYield("expired")
+        stopAskedAt = t
+        if stopSpeech("yield-expired") { bump("stop.requested") } else if stopAskedAt == t { stopAskedAt = nil }
+        if segmentId == nil { closeEpisode() }
+    }
+
     init(tuning: Tuning = Tuning(), now: @escaping () -> Double, schedule: @escaping (Int, @escaping () -> Void) -> VoiceTimer, emit: @escaping (String, [String: Any]) -> Void) {
         self.tuning = tuning; self.now = now; self.schedule = schedule; self.emit = emit
     }
@@ -157,6 +225,7 @@ final class VoiceTurnEngine {
     /// Whether the owner speaking now would be talking over TAI.
     func playbackActive(at t: Double) -> Bool {
         guard episodeId != nil else { return false }
+        if yieldReplyId != nil && yieldReplyId == episodeId { return true }   // TAI is mid-reply, holding its next sentence
         if segmentId != nil { return true }
         if let ended = segmentEndedAt { return t - ended <= tuning.segmentGapGraceMs }
         return false
@@ -186,7 +255,7 @@ final class VoiceTurnEngine {
         if !completed || episodeComplete { closeEpisode(); return }
         segmentEndedAt = now()
         graceTimer = schedule(Int(tuning.segmentGapGraceMs)) { [weak self] in
-            guard let self, self.segmentId == nil else { return }
+            guard let self, self.segmentId == nil, self.yieldReplyId == nil else { return }   // a held reply is not over
             self.closeEpisode()
         }
     }
@@ -198,6 +267,7 @@ final class VoiceTurnEngine {
     }
 
     private func closeEpisode() {
+        if yieldReplyId != nil { endYield("reply-ended") }
         graceTimer?.cancel(); graceTimer = nil
         episodeId = nil; segmentId = nil; segmentEndedAt = nil; episodeComplete = false
         loudSince = nil; lastLoudAt = nil; qualifiedEnergyAt = nil; recentPlayback = []
@@ -305,26 +375,41 @@ final class VoiceTurnEngine {
         let keyword = isStopCommand(text), count = words(text).count
         let decision = episodeId != nil && bargedReplyId == episodeId ? "stop-already-requested"
             : interruptionDecision(enabled: bargeEnabled, playback: playback, wordCount: count, stopCommand: keyword, echo: echo, energyAgeMs: age)
-        let interrupt = decision == "interrupt-stop" || decision == "interrupt-speech"
+        var interrupt = decision == "interrupt-stop" || decision == "interrupt-speech"
+        // Conversational: speech TAI cannot attribute yields at the sentence boundary instead of stopping the reply.
+        if interrupt && policy == .conversational && decision == "interrupt-speech" && !VoiceTurnEngine.addressed(text) {
+            if yieldReplyId == nil || yieldReplyId != episodeId { startYield(at: t) }
+            bump("decision.yield"); trace("yield", playback, true, count, echo, age, false)
+            interrupt = false
+            return "yield"
+        }
         if playback || turnDuringPlayback { bump("decision.\(decision)") }
         if decision == "energy-not-qualified" { explainNotQualified(at: t) }
         trace(decision, playback, true, count, echo, age, interrupt)
         if interrupt {
             if let a = age { bump("align.energyAgeMs.\(msBucket(a))") }
-            turnBargeConfirmed = true
-            bargedReplyId = episodeId
-            let cause = keyword ? "keyword" : "speech", gap = segmentId == nil
-            // bargeIn goes out before the stop, so the browser learns why the sentence ended before it learns that it
-            // ended (AVSpeechSynthesizer may report the cancel synchronously; VERIFY on the Mac).
-            emit("bargeIn", ["cause": cause, "detectedAt": Int(t), "utteranceId": segmentId ?? lastSegmentId ?? "",
-                             "replyId": episodeId ?? "", "betweenSentences": gap])
-            stopAskedAt = t                                        // set first: the synthesizer may report the stop synchronously
-            if stopSpeech(cause) { bump("stop.requested") } else if stopAskedAt == t { stopAskedAt = nil }
-            bump(gap ? "bargeInBetweenSentences" : "bargeIn")
-            qualifiedEnergyAt = nil
-            if gap { closeEpisode() }
+            confirmBargeIn(cause: keyword ? "keyword" : "speech", at: t)
         }
         return decision
+    }
+
+    /// The owner's interruption is confirmed: their turn will reach the conversation, the rest of this reply is refused and
+    /// the audible sentence (or a held one) stops.
+    private func confirmBargeIn(cause: String, at t: Double) {
+        turnBargeConfirmed = true
+        bargedReplyId = episodeId
+        let gap = segmentId == nil
+        let afterYield = yieldReplyId != nil
+        // bargeIn goes out before the stop, so the browser learns why the sentence ended before it learns that it
+        // ended (AVSpeechSynthesizer may report the cancel synchronously; VERIFY on the Mac).
+        emit("bargeIn", ["cause": cause, "detectedAt": Int(t), "utteranceId": segmentId ?? lastSegmentId ?? "",
+                         "replyId": episodeId ?? "", "betweenSentences": gap, "afterYield": afterYield])
+        if afterYield { endYield("barge-in") }   // then the held sentence is dropped: the owner is redirecting TAI
+        stopAskedAt = t                                        // set first: the synthesizer may report the stop synchronously
+        if stopSpeech(cause) { bump("stop.requested") } else if stopAskedAt == t { stopAskedAt = nil }
+        bump(gap ? "bargeInBetweenSentences" : "bargeIn")
+        qualifiedEnergyAt = nil
+        if gap { closeEpisode() }
     }
 
     /// Why the energy gate refused, as counts only: how loud the last 1.5 s of playback got compared with the threshold
@@ -429,9 +514,18 @@ final class VoiceTurnEngine {
         // A delayed recognition final must not bypass the confirmed barge-in boundary merely
         // because synthesis finished between the partial and this timer callback.
         if turnDuringPlayback && !turnBargeConfirmed {
-            bump("playbackTurnsSuppressed")
-            emit("echoSuppressed", ["turnId": turnId, "chars": text.count, "reason": "playback-turn-without-confirmed-interruption"])
-            newTurn(); return
+            // v6.8.5.2: an aside TAI yielded to has ended. Addressed after all (the last words named TAI or corrected it)?
+            // Then it is a barge-in and the owner's turn is served. Otherwise TAI resumes at its held sentence.
+            if yieldReplyId != nil && turnEpisodeId == yieldReplyId && VoiceTurnEngine.addressed(text) {
+                bump("yield.addressedAtEnd")
+                confirmBargeIn(cause: "speech", at: now())   // energy already qualified when the yield began
+            }
+            if !turnBargeConfirmed {
+                if yieldReplyId != nil && turnEpisodeId == yieldReplyId { endYield("resumed") }
+                bump("playbackTurnsSuppressed")
+                emit("echoSuppressed", ["turnId": turnId, "chars": text.count, "reason": "playback-turn-without-confirmed-interruption"])
+                newTurn(); return
+            }
         }
         emit("final", ["turnId": turnId, "text": text])
         bump("finals")
@@ -472,6 +566,7 @@ final class VoiceTurnEngine {
 
     /// Microphone stopped: flush the turn, forget the energy evidence.
     func reset() {
+        if yieldReplyId != nil { endYield("stopped") }   // capture stopped: never resume a held sentence afterwards
         turnTimer?.cancel(); turnTimer = nil
         loudSince = nil; lastLoudAt = nil; qualifiedEnergyAt = nil; closedOnVolatile = nil; recentPlayback = []; recentLevels = []
         lastLevel = 0; lastChannels = []; lastChannelDc = []

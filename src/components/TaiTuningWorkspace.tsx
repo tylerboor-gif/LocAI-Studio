@@ -16,6 +16,7 @@ import { nativeStatus, speechRetainedStats, voiceLevels, voiceTuning, voiceTunin
 import type { TaiSessionV1 } from '../utils/tai/sessionProtocol';
 import { VOICE_TUNING_CONTROLS, VOICE_TUNING_DEFAULTS, VOICE_TUNING_GROUPS, clampTuning, formatTuning, isExperimental, milliToDbfs, tuningProblems, type VoiceTuningControl, type VoiceTuningValues } from '../utils/tai/tuning/voiceTuning';
 import { CLOSURE_QUESTIONS, buildCalibrationReport, type OwnerAnswer, type TuningSession } from '../utils/tai/tuning/tuningSession';
+import { loadInterruptionPolicy, saveInterruptionPolicy, subscribeInterruptionPolicy, interruptionPolicyVersion, type LocalInterruptionPolicy } from '../utils/tai/interruptionPolicy';
 
 const LIVE_MS = 250, IDLE_MS = 2000, STATE_MS = 2500, COUNTS_MS = 3000;
 const LOCAL_MODES = new Set(['qwen-apple', 'apple-intelligence', 'qwen-local', 'apple-local']);
@@ -31,8 +32,10 @@ const AREAS: Array<{ id: TuningArea; label: string; title: string; lede: string 
 
 /** v6.8.5.1 #54/#60 — TAI Tuning's areas: Voice calibration (v6.8.5), Diagnostics (moved from the rail) and, when the
  *  host provides it, Appearance (#57). The host keeps the chosen area so it survives Companion ↔ Tuning switching. */
-export function TaiTuningWorkspace({ session, tuningSession, diagnostics, appearance, area: controlled, onArea }: {
+export function TaiTuningWorkspace({ session, tuningSession, diagnostics, appearance, area: controlled, onArea, onInterruptionPolicy }: {
   session: TaiSessionV1; tuningSession: TuningSession; diagnostics?: ReactNode; appearance?: ReactNode; area?: TuningArea; onArea?: (area: TuningArea) => void;
+  /** v6.8.5.2 Gate D — the host re-sends the owner's interruption policy to a live local session. */
+  onInterruptionPolicy?: () => void;
 }) {
   const [own, setOwn] = useState<TuningArea>('voice');
   const available = AREAS.filter(a => a.id === 'voice' || (a.id === 'diagnostics' ? diagnostics : appearance));
@@ -46,7 +49,7 @@ export function TaiTuningWorkspace({ session, tuningSession, diagnostics, appear
       {FUTURE_AREAS.map(a => <span key={a} className="ttune-area is-planned" title="Planned for a later build">{a}<small>planned</small></span>)}
     </nav>
   );
-  if (area === 'voice') return <VoiceCalibration session={session} tuningSession={tuningSession} nav={nav} />;
+  if (area === 'voice') return <VoiceCalibration session={session} tuningSession={tuningSession} nav={nav} onInterruptionPolicy={onInterruptionPolicy} />;
   const meta = AREAS.find(a => a.id === area)!;
   return (
     <section className="ttune" aria-label="TAI Tuning" data-tai-tuning data-ttune-view={area}>
@@ -82,7 +85,7 @@ function modalBucket(counts: Record<string, number>, prefix: string): { bucket: 
   return best && total ? { bucket: best.bucket, n: total } : null;
 }
 
-function VoiceCalibration({ session, tuningSession, nav }: { session: TaiSessionV1; tuningSession: TuningSession; nav: ReactNode }) {
+function VoiceCalibration({ session, tuningSession, nav, onInterruptionPolicy }: { session: TaiSessionV1; tuningSession: TuningSession; nav: ReactNode; onInterruptionPolicy?: () => void }) {
   useSyncExternalStore(tuningSession.subscribe, tuningSession.version);
   const [tuning, setTuning] = useState<VoiceTuningState | null>(null);
   const [levels, setLevels] = useState<VoiceLevels | null>(null);
@@ -177,6 +180,7 @@ function VoiceCalibration({ session, tuningSession, nav }: { session: TaiSession
 
       <div className="ttune-grid">
         <LiveReadings levels={levels} retained={retained} running={voiceRunning} tuningSession={tuningSession} />
+        <InterruptionPolicyCard session={session} live={sessionLive && localSession} onChange={onInterruptionPolicy} />
 
         <section className="ttune-card ttune-controls" aria-labelledby="ttune-controls-title">
           <div className="ttune-card-head">
@@ -353,4 +357,24 @@ function LiveReadings({ levels, retained, running, tuningSession }: { levels: Vo
       </div>
     </section>
   );
+}
+
+/** v6.8.5.2 Gate D — how TAI treats speech over it in the local voice options. Not speaker identification: only the
+ *  words decide whether TAI is being addressed. Explicit Stop is immediate under both choices. */
+function InterruptionPolicyCard({ session, live, onChange }: { session: TaiSessionV1; live: boolean; onChange?: () => void }) {
+  useSyncExternalStore(subscribeInterruptionPolicy, interruptionPolicyVersion);
+  const policy = loadInterruptionPolicy();
+  const choose = (p: LocalInterruptionPolicy) => { saveInterruptionPolicy(p); if (live) onChange?.(); };
+  const confirmed = session.interruptionPolicy;
+  return <section className="ttune-card ttune-policy" aria-labelledby="ttune-policy-title" data-ttune-interruption={policy}>
+    <div className="ttune-card-head"><h3 id="ttune-policy-title">Talking over TAI</h3>
+      <p>Local voice options only. Grok and Gemini Live keep their own turn-taking.</p></div>
+    <div className="locai-pill-group" role="radiogroup" aria-label="Talking over TAI">
+      {(['conversational', 'immediate'] as const).map(p => <button key={p} type="button" role="radio" aria-checked={policy === p} data-ttune-policy={p} className={`locai-pill${policy === p ? ' on' : ''}`} onClick={() => choose(p)}>{p === 'conversational' ? 'Conversational' : 'Immediate cutoff'}</button>)}
+    </div>
+    <p className="ttune-fine">{policy === 'conversational'
+      ? 'Speech TAI cannot tell is for it (someone nearby, an aside) makes TAI finish its sentence and wait, then continue where it paused. Saying "TAI…", "wait", "no", "hold on", "actually…" or "stop" interrupts at once. If the other speech goes on for more than 8 seconds, TAI stops that answer.'
+      : 'Any clear speech over TAI stops its answer, as in v6.8.5.'}</p>
+    <p className="ttune-fine" data-ttune-policy-confirmed={confirmed ?? 'none'}>{live ? confirmed === 'unavailable' ? 'This LocAI Voice build has no conversational pause; it behaves as Immediate cutoff until rebuilt.' : confirmed ? `LocAI Voice confirmed: ${confirmed === 'conversational' ? 'Conversational' : 'Immediate cutoff'}.` : 'Sent when the session starts.' : 'Applies when a local voice session starts, and right away to one that is running.'}</p>
+  </section>;
 }

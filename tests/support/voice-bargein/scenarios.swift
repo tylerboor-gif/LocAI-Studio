@@ -284,3 +284,84 @@ do {
     checks["non-finite-ignored"] = [Float.nan, 0.1, -0.1, Float.infinity].withUnsafeBufferPointer { floatLevel($0.baseAddress!, frames: 4) }.rms.isFinite
     print(json(["meter": checks]))
 }
+
+// ── v6.8.5.2 Gate D — conversational interruption (LocAI Voice turn engine only; scripted, not acoustic evidence) ──
+// Headphones unless stated. A "bystander" speaks at the owner's level: the engine cannot tell who is speaking, so
+// attribution stays unknown; only the words decide whether TAI is being addressed.
+struct YieldCase { var s: Scenario; var expectYields: Int; var expectOutcomes: [String]; var expectSentences: Int; var expectHeld: Int? = nil }
+func yieldBase(_ id: String, _ summary: String, policy: String = "conversational", bargeIn: Bool, finals: Int) -> Scenario {
+    var s = Scenario(id: id, summary: summary, expectBargeIn: bargeIn, expectFinals: finals)
+    s.owner = [question]; s.heard = questionHeard; s.replyAt = questionClosed + 800; s.sentences = tips; s.policy = policy
+    return s
+}
+var yieldCases: [YieldCase] = []
+do {   // an aside near the end of sentence 2: sentence 3 is held while it lasts, then TAI resumes exactly there
+    var s = yieldBase("D1-bystander-aside-resumes", "Someone nearby asks a question near the end of a sentence; TAI finishes it, holds the next, resumes.", bargeIn: false, finals: 1)
+    let at = sentenceStart(s, 1) + 2200
+    s.owner.append(Burst(from: at, to: at + 1300, rms: 0.06, syllabic: true))
+    s.heard += [Heard(at: at + 500, text: "can I", final: false), Heard(at: at + 900, text: "can I have a snack", final: false), Heard(at: at + 1300, text: "can I have a snack please", final: true)]
+    s.endAt = sentenceStart(s, 3) + 6000
+    yieldCases.append(YieldCase(s: s, expectYields: 1, expectOutcomes: ["resumed"], expectSentences: 4, expectHeld: 1))
+}
+do {   // the same aside under Immediate cutoff: the v6.8.5 behaviour (the reply is lost and the aside becomes a turn)
+    var s = yieldBase("D2-same-aside-immediate-policy", "The same aside with Immediate cutoff selected.", policy: "immediate", bargeIn: true, finals: 2)
+    let at = sentenceStart(s, 1) + 2200
+    s.owner.append(Burst(from: at, to: at + 1300, rms: 0.06, syllabic: true))
+    s.heard += [Heard(at: at + 500, text: "can I", final: false), Heard(at: at + 900, text: "can I have a snack", final: false), Heard(at: at + 1300, text: "can I have a snack please", final: true)]
+    s.endAt = sentenceStart(s, 3) + 6000
+    yieldCases.append(YieldCase(s: s, expectYields: 0, expectOutcomes: [], expectSentences: 2))
+}
+do {   // addressed from its first words: an immediate barge-in, no yield
+    var s = yieldBase("D3-addressed-tai-wait", "The owner says \"TAI, wait, skip that\" over a sentence.", bargeIn: true, finals: 2)
+    let at = sentenceStart(s, 1) + 900
+    s.owner.append(Burst(from: at, to: at + 1300, rms: 0.06, syllabic: true))
+    s.heard += [Heard(at: at + 500, text: "TAI wait", final: false), Heard(at: at + 1300, text: "TAI wait skip that", final: true)]
+    s.endAt = at + 5000
+    yieldCases.append(YieldCase(s: s, expectYields: 0, expectOutcomes: [], expectSentences: 2))
+}
+do {   // starts ambiguous, becomes addressed: the yield turns into a barge-in and the owner's turn is served
+    var s = yieldBase("D4-ambiguous-then-addressed", "\"Um so… TAI, stop that\": TAI yields first, then the owner names it.", bargeIn: true, finals: 2)
+    let at = sentenceStart(s, 1) + 900
+    s.owner.append(Burst(from: at, to: at + 1800, rms: 0.06, syllabic: true))
+    s.heard += [Heard(at: at + 500, text: "um so", final: false), Heard(at: at + 1200, text: "um so TAI", final: false), Heard(at: at + 1800, text: "um so TAI stop that", final: true)]
+    s.endAt = at + 5000
+    yieldCases.append(YieldCase(s: s, expectYields: 1, expectOutcomes: ["barge-in"], expectSentences: 2))
+}
+do {   // explicit Stop is never delayed
+    var s = yieldBase("D5-explicit-stop", "The owner says \"stop\" over a sentence.", bargeIn: true, finals: 2)
+    let at = sentenceStart(s, 1) + 900
+    s.owner.append(Burst(from: at, to: at + 500, rms: 0.08))
+    s.heard += [Heard(at: at + 450, text: "stop", final: false), Heard(at: at + 700, text: "stop", final: true)]
+    s.endAt = at + 5000
+    yieldCases.append(YieldCase(s: s, expectYields: 0, expectOutcomes: [], expectSentences: 2))
+}
+do {   // a long conversation nearby: the yield is bounded; the reply is stopped and the aside never becomes a turn
+    var s = yieldBase("D6-long-nearby-conversation-expires", "People talk nearby for 11 s starting mid-sentence; the yield ends at its bound.", bargeIn: true, finals: 1)
+    let at = sentenceStart(s, 1) + 500
+    s.owner.append(Burst(from: at, to: at + 11000, rms: 0.06, syllabic: true))
+    var chat: [String] = []
+    for (i, w) in "and then we went to the store and she said that the bus was late again so we walked home through the park".split(separator: " ").enumerated() where i < 24 {
+        chat.append(String(w)); s.heard.append(Heard(at: at + 400 + Double(i) * 450, text: chat.joined(separator: " "), final: false))
+    }
+    s.endAt = at + 14000
+    yieldCases.append(YieldCase(s: s, expectYields: 1, expectOutcomes: ["expired"], expectSentences: 2))
+}
+do {   // TAI's own voice from speakers is echo: no yield, no barge-in
+    var s = yieldBase("D7-speaker-echo-no-yield", "Speakers: the recognizer hears TAI's own sentence.", bargeIn: false, finals: 1)
+    s.echoRms = 0.05
+    let at = sentenceStart(s, 1) + 600
+    s.heard += [Heard(at: at + 400, text: "first pick a", final: false), Heard(at: at + 1200, text: "first pick a quiet room", final: false)]
+    s.endAt = sentenceStart(s, 3) + 3000
+    yieldCases.append(YieldCase(s: s, expectYields: 0, expectOutcomes: [], expectSentences: 4))
+}
+for c in yieldCases {
+    let o = run(c.s, EngineTarget())
+    let ok = (o.bargeIns > 0) == c.s.expectBargeIn && o.finals.count == c.s.expectFinals && o.yields == c.expectYields && o.yieldOutcomes == c.expectOutcomes
+        && o.sentencesSpoken == c.expectSentences && (c.expectHeld.map { o.heldSentences == $0 } ?? true)
+    print(json(["yieldScenario": c.s.id, "summary": c.s.summary, "policy": c.s.policy, "bargeIns": o.bargeIns, "finals": o.finals.count, "yields": o.yields, "yieldOutcomes": o.yieldOutcomes,
+                "heldSentences": o.heldSentences, "sentencesSpoken": o.sentencesSpoken, "sentences": c.s.sentences.count, "expectBargeIn": c.s.expectBargeIn, "expectFinals": c.s.expectFinals,
+                "expectYields": c.expectYields, "expectOutcomes": c.expectOutcomes, "expectSentences": c.expectSentences, "correct": ok]))
+}
+// The address words as LocAI Voice defines them (compared with scripts/tai-native/interruption-words.mjs by the tests).
+print(json(["interruptionWords": ["names": VoiceTurnEngine.addressNames.sorted(), "first": VoiceTurnEngine.correctionFirst.sorted(), "pairs": VoiceTurnEngine.correctionPairs.sorted(), "maxYieldMs": VoiceTurnEngine.maxYieldMs,
+            "probes": ["TAI wait", "um so TAI stop", "can I have a snack", "hold on a second", "no that is wrong", "the stop sign", "excuse me sir", "tell me more", "Thai food tonight"].map { ["text": $0, "addressed": VoiceTurnEngine.addressed($0)] }]]))

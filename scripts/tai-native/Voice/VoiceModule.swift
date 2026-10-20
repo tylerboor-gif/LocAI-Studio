@@ -82,6 +82,8 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable 
     var stopCause: String?
     var speaking: Bool { utteranceId != nil }
     weak var engine: VoiceTurnEngine?
+    /// v6.8.5.2 Gate D: the next sentence of a reply, held (not spoken) while TAI yields to speech it could not attribute.
+    var held: (id: String, text: String, voiceId: String?, rate: Float?, replyId: String?, final: Bool)?
 
     override init() { super.init(); synth.delegate = self }
 
@@ -101,6 +103,13 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable 
             selectedVoice = voice
         }
         if speaking { stop(cause: "superseded") }
+        // v6.8.5.2: while TAI yields, the next sentence waits; it is spoken on resume or reported unspoken when dropped.
+        if let engine, engine.shouldHold(replyId: replyId ?? id) {
+            if let previous = held { emit("ttsEnded", ["utteranceId": previous.id, "completed": false, "heardText": "", "heardMs": 0, "basis": "synthesizer-range", "cause": "superseded"]) }
+            held = (id, text, voiceId, rate, replyId, final)
+            engine.segmentHeld(utteranceId: id)
+            return
+        }
         // A later sentence of a reply the owner already talked over is not spoken.
         if let engine, !engine.segmentStarted(utteranceId: id, replyId: replyId, text: text, final: final) {
             emit("ttsEnded", ["utteranceId": id, "completed": false, "heardText": "", "heardMs": 0, "basis": "synthesizer-range", "cause": "barge-in"])
@@ -113,10 +122,26 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable 
         synth.speak(u)
     }
 
-    /// Idempotent immediate stop. Returns whether anything was audible.
+    /// Speak the held sentence (the yield ended without the owner redirecting TAI). Exactly the sentence that was held.
+    func resumeHeld() {
+        guard let h = held else { return }
+        held = nil
+        speak(id: h.id, text: h.text, voiceId: h.voiceId, rate: h.rate, replyId: h.replyId, final: h.final)
+    }
+    /// Report the held sentence as never spoken (Stop, a barge-in, an expired yield or the end of capture).
+    @discardableResult
+    func dropHeld(cause: String) -> Bool {
+        guard let h = held else { return false }
+        held = nil
+        emit("ttsEnded", ["utteranceId": h.id, "completed": false, "heardText": "", "heardMs": 0, "basis": "synthesizer-range", "cause": cause])
+        return true
+    }
+
+    /// Idempotent immediate stop. Returns whether anything was audible. A held sentence is dropped too.
     @discardableResult
     func stop(cause: String) -> Bool {
-        guard speaking else { return false }
+        let droppedHeld = dropHeld(cause: cause)
+        guard speaking else { return droppedHeld }
         stopRequestedAt = nowMs(); stopCause = cause
         return synth.stopSpeaking(at: .immediate)
     }
@@ -201,6 +226,9 @@ final class Listener: @unchecked Sendable {
         didSet {
             speaker?.engine = turns
             turns.stopSpeech = { [weak self] cause in self?.speaker?.stop(cause: cause) ?? false }
+            // v6.8.5.2 Gate D: a sentence held while TAI yields is spoken on resume, or reported unspoken when dropped.
+            turns.resumeHeld = { [weak self] in self?.speaker?.resumeHeld() }
+            turns.dropHeld = { [weak self] cause in self?.speaker?.dropHeld(cause: cause) }
         }
     }
 
@@ -370,7 +398,7 @@ final class VoiceModule: BrokerModule, @unchecked Sendable {
 
     func manifest() -> [String: Any] {
         ["id": id, "version": version, "protocol": PROTOCOL,
-         "operations": ["hello", "voices", "start", "stop", "speak", "replyEnd", "interrupt", "bargeIn", "bargeInStats", "ambientStats", "interruptionDiagnostics", "tuning", "levels"],
+         "operations": ["hello", "voices", "start", "stop", "speak", "replyEnd", "interrupt", "bargeIn", "bargeInStats", "ambientStats", "interruptionDiagnostics", "tuning", "levels", "interruptionPolicy"],
          "readiness": SpeechTranscriber.isAvailable ? "ready" : "unavailable",
          "readinessReason": SpeechTranscriber.isAvailable ? "" : "SpeechTranscriber is not available on this Mac",
          "permission": ["microphone": microphoneState()], "osGating": ["minimum": "26.0"]]
@@ -443,6 +471,13 @@ final class VoiceModule: BrokerModule, @unchecked Sendable {
             listener.diagnosticCount = 0
             emit("interruptionDiagnostics", ["enabled": listener.diagnosticsEnabled, "maxEvents": 128])
         case "bargeIn": listener.turns.bargeEnabled = (cmd["enabled"] as? Bool) ?? true
+        // v6.8.5.2 Gate D: the owner's interruption policy for local voice (see VoiceTurnEngine.InterruptionPolicy).
+        case "interruptionPolicy":
+            guard let raw = cmd["policy"] as? String, let p = VoiceTurnEngine.InterruptionPolicy(rawValue: raw) else {
+                call.fail("invalid", "policy must be conversational or immediate", .invalid); return
+            }
+            listener.turns.policy = p
+            call.finish(["accepted": true, "policy": p.rawValue, "maxYieldMs": VoiceTurnEngine.maxYieldMs]); return
         default:
             emit("error", ["code": "unknown-command", "message": "Unsupported verb"])
             call.fail("unknown-op", "voice has no operation \(call.op).", .invalid); return

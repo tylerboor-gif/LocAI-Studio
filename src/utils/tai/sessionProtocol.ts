@@ -143,7 +143,17 @@ export interface TaiAssistantTurnV1 {
   endedBy?: TaiEndedBy;
   /** v6.8.5 — who answered and how the turn was routed (Apple Intelligence modes); recorded, never narrated aloud. */
   route?: TaiTurnRoute;
+  /** v6.8.5.2 Gate D — what other speech did to this reply (local voice only), in order: scalars, no words or audio.
+   *  Who spoke is never known here (`attribution: unknown`). */
+  interruptions?: TaiInterruptionMark[];
 }
+/** candidate: qualified speech over TAI it could not attribute · soft-pause: TAI finished its sentence and held the next ·
+ *  resumed: the speech ended unaddressed and TAI continued at the held sentence (`ms` held) · new-turn: the speech
+ *  became addressed and was served as the owner's turn · hard-stop: the yield ran past its bound (`cause`) and the reply
+ *  stopped · reply-ended: the reply had no further sentence when the speech ended · stopped: Stop or the session ended. */
+export interface TaiInterruptionMark { kind: 'candidate' | 'soft-pause' | 'resumed' | 'new-turn' | 'hard-stop' | 'reply-ended' | 'stopped'; at: number; ms?: number; cause?: string; attribution: 'unknown' }
+/** The local interruption policy LocAI Voice confirmed for a session (`unavailable`: that build has no conversational yield). */
+export type TaiInterruptionPolicy = 'conversational' | 'immediate' | 'unavailable'
 
 /** v6.8.5.2 — the TAI model-card settings a turn or session actually used (modelConfig.ts `configReceipt`). */
 export interface TaiConfigReceiptV1 { schema: 'locai.tai.modelConfig/1'; section: 'apple' | 'qwen' | 'geminiFree' | 'geminiPaid'; configId: string; values: Record<string, string | number | null>; defaults: boolean;
@@ -230,6 +240,8 @@ export interface TaiSessionV1 {
   playbackResponseId?: string | null;
   /** Local preference provenance only; raw owner text is never in session/telemetry. */
   behaviorHash?: string;
+  /** v6.8.5.2 Gate D — the interruption policy LocAI Voice confirmed for this session (local voice options only). */
+  interruptionPolicy?: TaiInterruptionPolicy;
   billing?: { provider:string;profileId:string;tier:'free'|'paid'|'unknown';costClass:'local-zero'|'paid'|'conditional-free'|'unknown';modality:'tokens'|'minute'|'none';entitlement:'unverified';pricingAsOf:string|null };
   economicRequestId?:string|null;
   providerUsage?: Array<{ at:number; responseId:string|null; raw:Record<string,unknown>; estimatedUsd:number|null; provenance:string }>;
@@ -255,6 +267,8 @@ export interface TaiSessionV1 {
 export type TaiSessionEvent =
   | { type: 'session.requested'; epoch: number; mode: TaiSessionMode; at: number; egress: TaiPrivacyV1['egress'] }
   | { type: 'permission.result'; epoch: number; microphone: TaiPrivacyV1['microphone']; at: number }
+  | { type: 'interruption.mark'; epoch: number; at: number; responseId: string; mark: TaiInterruptionMark }
+  | { type: 'voice.policy'; epoch: number; at: number; policy: TaiInterruptionPolicy }
   | { type: 'session.connected'; epoch: number; at: number; inputFormat?: TaiAudioFormat; outputFormat?: TaiAudioFormat; model?: { requested: string; resolved: string | null; config?: TaiConfigReceiptV1 } }
   | { type:'voice.resolved'; epoch:number; at:number; requestedId:string|null; resolvedId:string|null; label:string|null }
   | { type: 'mic.started'; epoch: number; at: number }
@@ -427,6 +441,12 @@ export function reduceTaiSession(s: TaiSessionV1, e: TaiSessionEvent): TaiSessio
         activeResponseId: s.activeResponseId === e.responseId ? null : s.activeResponseId,
         turns: upsertAssistant(s, e.responseId, t => ({ ...t, delivery: interrupted ? 'interrupted' : 'heard', heardText: e.heardText, heardMs: Math.max(t.heardMs, e.heardMs), heardBasis: e.basis ?? t.heardBasis, ...(e.stopLatencyMs != null ? { stopLatencyMs: e.stopLatencyMs } : {}), updatedAt: e.at })) };
     }
+    case 'interruption.mark': {
+      const a = assistant(s, e.responseId);
+      if (!a) return s;
+      return { ...s, turns: upsertAssistant(s, e.responseId, t => ({ ...t, interruptions: [...(t.interruptions ?? []), { ...e.mark }].slice(-12), updatedAt: e.at })) };
+    }
+    case 'voice.policy': return s.interruptionPolicy === e.policy ? s : { ...s, interruptionPolicy: e.policy };
     case 'interruption.detected': {
       const id = s.activeResponseId;
       if (!id) return s; // nothing playing: idempotent no-op
@@ -504,7 +524,17 @@ export function transcriptLines(s: TaiSessionV1): Array<{ id: string; who: 'You'
   return s.turns.map(t => t.role === 'user'
     ? { id: t.id, who: 'You' as const, text: t.text, note: `${t.source === 'typed' ? 'typed' : t.recognizedOn === 'on-device' ? 'heard on this Mac' : t.source === 'gemini-transcribed' ? 'transcribed by Google' : 'transcribed by xAI'}${t.status === 'partial' ? s.state === 'stopped' || s.state === 'error' ? ' · partial recognition, not confirmed' : ' · listening…' : ''}` }
     : { id: t.id, who: 'TAI' as const, text: t.delivery === 'interrupted' || t.delivery === 'cancelled' ? t.heardText : t.heardText || t.generatedText,
-        note: `${t.delivery === 'interrupted' ? `${ENDED_BY_LABEL[t.endedBy ?? 'unknown']} · ${t.heardText ? 'only the reported-heard part is shown' : 'nothing reported heard'}` : t.delivery === 'cancelled' ? 'cancelled before playback' : t.delivery === 'playing' ? 'speaking…' : t.delivery === 'heard' ? 'spoken' : t.delivery === 'text-only' ? 'shown' : 'generated, not yet played'}${t.source === 'gemini-live' ? ` · ${t.model?.resolved ?? t.model?.requested ?? 'Gemini Live'} · Google native speech` : t.source === 'fixture' ? ' · fixture dialogue' : t.source === 'qwen-local' ? ` · Qwen3.5-4B on this Mac · ${t.speechSource==='none'?'text only':'Apple speech'}` : t.source === 'apple-intelligence' ? " · Apple Intelligence on this Mac · Apple speech" : t.source === 'qwen-apple' ? ' · Qwen + Apple Intelligence on this Mac · Apple speech' : ''}${t.heardBasis && t.heardBasis !== 'text-shown' ? ` · ${HEARD_BASIS_LABEL[t.heardBasis]}` : ''}${routeChip(t.route) ? ` · ${routeChip(t.route)}` : ''}` });
+        note: `${t.delivery === 'interrupted' ? `${ENDED_BY_LABEL[t.endedBy ?? 'unknown']} · ${t.heardText ? 'only the reported-heard part is shown' : 'nothing reported heard'}` : t.delivery === 'cancelled' ? 'cancelled before playback' : t.delivery === 'playing' ? 'speaking…' : t.delivery === 'heard' ? 'spoken' : t.delivery === 'text-only' ? 'shown' : 'generated, not yet played'}${t.source === 'gemini-live' ? ` · ${t.model?.resolved ?? t.model?.requested ?? 'Gemini Live'} · Google native speech` : t.source === 'fixture' ? ' · fixture dialogue' : t.source === 'qwen-local' ? ` · Qwen3.5-4B on this Mac · ${t.speechSource==='none'?'text only':'Apple speech'}` : t.source === 'apple-intelligence' ? " · Apple Intelligence on this Mac · Apple speech" : t.source === 'qwen-apple' ? ' · Qwen + Apple Intelligence on this Mac · Apple speech' : ''}${t.heardBasis && t.heardBasis !== 'text-shown' ? ` · ${HEARD_BASIS_LABEL[t.heardBasis]}` : ''}${routeChip(t.route) ? ` · ${routeChip(t.route)}` : ''}${interruptionChip(t.interruptions)}` });
+}
+
+/** v6.8.5.2 Gate D — one short note for what other speech did to a reply (nothing when none happened). */
+function interruptionChip(marks: TaiInterruptionMark[] | undefined): string {
+  if (!marks?.length) return '';
+  const last = [...marks].reverse().find(m => m.kind !== 'candidate' && m.kind !== 'soft-pause');
+  const held = last?.ms != null ? ` ${(last.ms / 1000).toFixed(1)} s` : '';
+  return last?.kind === 'resumed' ? ` · paused${held} for other speech, then resumed` : last?.kind === 'new-turn' ? ' · paused for speech that turned out to be for TAI'
+    : last?.kind === 'hard-stop' ? ' · paused for other speech; stopped when it went on too long' : last?.kind === 'reply-ended' ? ' · paused for other speech at the end of the reply'
+    : last?.kind === 'stopped' ? ' · paused for other speech, then stopped' : ' · pausing for other speech';
 }
 
 /** Voice discovery status is presentation evidence, never session/capture authority. */
