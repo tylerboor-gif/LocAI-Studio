@@ -1,0 +1,47 @@
+{
+  "report": [
+    {
+      "push": 0,
+      "hash": "a2ef5ce8",
+      "changed": 0,
+      "maxDelta": 0,
+      "outside": 0,
+      "outsideMax": 0
+    },
+    {
+      "push": 0,
+      "hash": "47b39103",
+      "changed": 6399,
+      "maxDelta": 1,
+      "outside": 5120,
+      "outsideMax": 1
+    },
+    {
+      "push": 0,
+      "hash": "47b39103",
+      "changed": 0,
+      "maxDelta": 0,
+      "outside": 0,
+      "outsideMax": 0
+    },
+    {
+      "push": 18,
+      "hash": "870be36a",
+      "changed": 207329,
+      "maxDelta": 223,
+      "outside": 39318,
+      "outsideMax": 127
+    },
+    {
+      "push": 0,
+      "hash": "fef26d78",
+      "changed": 168078,
+      "maxDelta": 223,
+      "outside": 0,
+      "outsideMax": 0
+    }
+  ],
+  "warnings": [
+    "Canvas2D: Multiple readback operations using getImageData are faster with the willReadFrequently attribute set to true. See: https://html.spec.whatwg.org/multipage/canvas.html#concept-canvas-will-read-frequently"
+  ]
+}

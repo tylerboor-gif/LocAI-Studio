@@ -1,4 +1,12 @@
-# v6.8.5.1 owner-smoke corrective reissue — Gate 4 / GATE F REVIEW HOLD
+# Resume v6.8.5.2 — corrective E1 OWNER VISUAL REVIEW HOLD
+
+Continue branch `fix/v6.8.5.2-e1-owner-corrections`; pushed corrective product/test source `9eb449397b53b9f6c4f36bfcd6053d303bb8bbad`, based on exact Opus `41d5ad8379d17c76444c8b0107b07d4116a1f603`. [Current handoff](docs/build-contract/v6.8.5.2/HANDOFF.md) and [visual evidence/RCA/receipts/open limits](docs/build-contract/v6.8.5.2/evidence/owner-corrective-e1/README.md) are authoritative for continuation; preserve all original A–D/E1 work.
+
+**STOP for owner visual acceptance per owner continuation §9.** Then resume remaining E2/E3/F; do not rebuild completed gates. Four selected engineering tests, version, forced typecheck and build passed; an extra strict pixel diagnostic is unresolved and narrow dual-pinned global chrome is documented. No independent qualification. Version remains 6.8.5.1 consistently until the required Gate F bump/manifest/release notes to 6.8.5.2. Source fingerprint `b680ac44b8c922474fe9340ef6d10f76f2d18c33c97571f10d2eb635bf0e3adf` / 1,248 entries. Main is qualified v6.8.5.1 `369e2685ccb26a1496aad0306d8410f8ff8d94cd`, untouched. No full grid or RELEASE/stable integration is authorized here.
+
+---
+
+# Preserved v6.8.5.1 owner-smoke corrective reissue — Gate 4 / GATE F REVIEW HOLD
 
 ENGINEERING CANDIDATE / OWNER ACCEPTANCE PENDING / INDEPENDENT QUALIFICATION NOT RUN / NOT RELEASED.
 

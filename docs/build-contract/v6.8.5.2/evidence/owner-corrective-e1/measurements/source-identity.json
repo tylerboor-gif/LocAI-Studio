@@ -1,0 +1,22 @@
+{
+  "source": "9eb449397b53b9f6c4f36bfcd6053d303bb8bbad",
+  "tree": "09e8dd63a2c72f67a68cf88348918182001cff30",
+  "parentCheckpoint": "41d5ad8379d17c76444c8b0107b07d4116a1f603",
+  "qualifiedPredecessor": "369e2685ccb26a1496aad0306d8410f8ff8d94cd",
+  "fingerprint": "b680ac44b8c922474fe9340ef6d10f76f2d18c33c97571f10d2eb635bf0e3adf",
+  "entries": 1248,
+  "algorithm": "SHA-256 of sorted UTF-8 lines <file SHA-256><two spaces><Git path><LF>; tracked paths except docs/, artifacts/ and *.md",
+  "preservedComparedWithOpus": {
+    "src/components/tai/taiScene.ts": true,
+    "src/utils/tai/sessionController.ts": true,
+    "scripts/tai-native/consent.mjs": true,
+    "src/utils/tai/modelConfig.ts": true,
+    "package.json": true,
+    "package-lock.json": true,
+    "src/utils/durableBudget.ts": true,
+    "src/utils/bench/suites.ts": true,
+    "src/types.ts": true
+  },
+  "historicalQualificationAndArtifactsDiff": "",
+  "testReceiptProvenance": "Final 4-file engineering run was on uncommitted source based at 41d5ad8; working-tree hash a25cfbe8df79da26efb8b7ff19ae15127a32c86c8a76a2b60f386eafb17bd951 matched immediately after this source commit. The original dirty:true/commit fields are not changed. Documentation/harness edits are separate. Not independent qualification."
+}

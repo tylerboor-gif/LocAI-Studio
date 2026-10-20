@@ -6,6 +6,11 @@ does not settle anything only the owner's Mac can show: native Swift compiles, r
 permission prompts, real speech, visible WebGL deformation, or owner acceptance. Prior release declarations and historical
 receipts are unchanged.
 
+Corrective E1 continuation retains all 17 claim identifiers. Existing `tai-void-composer.tsx` now also proves bounded Lit
+geometry/cache behavior and host Voice/Check Readiness wiring; `tai-model-cards.tsx` proves the composer follows the active
+session rather than a next-session card. Browser evidence and its unresolved diagnostics are linked from the current
+v6.8.5.2 HANDOFF. This remains an engineering visual-review checkpoint; final release registration belongs to Gate F.
+
 ```yaml
 release: "6.8.5.2"
 schema: "locai-build-claims-v1"

@@ -1,0 +1,22 @@
+[
+ {
+  "suite": "mounted-ui",
+  "file": "tests/mounted-ui/tai-void-composer.tsx",
+  "kind": "mounted/tsx",
+  "status": "PASS",
+  "exitCode": 0,
+  "signal": null,
+  "timedOut": false,
+  "compileMs": 417,
+  "runMs": 1791,
+  "totalMs": 2210,
+  "compileCache": "off",
+  "heapLimitMb": null,
+  "scope": "tree",
+  "inputs": 340,
+  "userCpuMs": 1014,
+  "systemCpuMs": 87,
+  "maxRssKb": 120856,
+  "log": "/workspace/artifacts/LocAI-v6.8.5.2-e1-corrective/lit-pixel-correction/logs/tests-mounted-ui-tai-void-composer-tsx.log"
+ }
+]

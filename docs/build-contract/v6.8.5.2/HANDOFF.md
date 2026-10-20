@@ -1,4 +1,18 @@
-# v6.8.5.2 engineering handoff (Cloud-Opus)
+# v6.8.5.2 corrective continuation — E1 OWNER VISUAL REVIEW HOLD
+
+**ENGINEERING CHECKPOINT / OWNER VISUAL ACCEPTANCE PENDING / NOT INDEPENDENTLY QUALIFIED / NOT RELEASED.**
+
+Cloud-Sol resumed exact Opus checkpoint `41d5ad8379d17c76444c8b0107b07d4116a1f603` on isolated branch `fix/v6.8.5.2-e1-owner-corrections`. Pushed corrective source: `9eb449397b53b9f6c4f36bfcd6053d303bb8bbad` (tree `09e8dd63a2c72f67a68cf88348918182001cff30`). [Owner continuation](OWNER_CORRECTIVE_CONTINUATION_2026_10_20.md) §9 explicitly stops for visual acceptance before remaining E2/E3/F. [Corrective RCA, screenshots, measurements, receipts and limitations](evidence/owner-corrective-e1/README.md).
+
+Lit now uses cached displaced honeycomb paths in the existing Canvas2D renderer; Living shader and Calm/GPU/reduced-motion protections remain. Composer Voice/Check Readiness reuse the host's state and authority. Wider/lower composer is decoupled from stage sizing, with bounded editor scrolling; Qwen facts are stacked. Four directly affected files passed uncached, with version/forced typecheck/build PASS. Non-documentation fingerprint `b680ac44b8c922474fe9340ef6d10f76f2d18c33c97571f10d2eb635bf0e3adf` (1,248 entries).
+
+Requested light/dark full/Mini, control/rail, long-draft, reduced-motion and 1280/900 px views are recorded. 640 px fits after the existing Unpin action; both global rails pinned leave only a 28 px stage. An additional strict raw-pixel diagnostic remains unresolved and is explicitly not counted as PASS; its A/A control and an unretained compositing experiment are preserved. Do not confuse these limitations or fixture browser screenshots with owner acceptance or independent qualification.
+
+**Resume:** obtain owner visual acceptance/redirection, then finish remaining E2/E3/F in this branch using the existing implementation. Source/package are still consistently 6.8.5.1 until the authorized Gate F version bump/registration/release-note closeout to 6.8.5.2. Main remains the qualified v6.8.5.1 `369e2685ccb26a1496aad0306d8410f8ff8d94cd`. No full grid, paid call, stable merge, history rewrite or tag. The Opus record below and all original evidence remain historical and unchanged.
+
+---
+
+# Preserved v6.8.5.2 engineering handoff (Cloud-Opus)
 
 Status: **ENGINEERING IN PROGRESS / NOT QUALIFIED / NOT RELEASED.** Branch `claude/inspiring-shannon-zuwzac` (the
 session's designated branch; the suggested `feat/v6.8.5.2-…` name was not used because this session may push only

@@ -1,0 +1,18 @@
+node:internal/modules/run_main:107
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: no pixel outside the bounded replacement patch changes
+
+5880 !== 0
+
+    at file:///workspace/LocAI-v6852-corrective/docs/build-contract/v6.8.5.2/evidence/harness/void-lit-pixels.mjs:35:87 {
+  generatedMessage: false,
+  code: 'ERR_ASSERTION',
+  actual: 5880,
+  expected: 0,
+  operator: 'strictEqual',
+  diff: 'simple'
+}
+
+Node.js v24.19.0

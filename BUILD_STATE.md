@@ -1,4 +1,14 @@
-# v6.8.5.1 owner-smoke corrective reissue — Gate 4 / GATE F REVIEW HOLD
+# v6.8.5.2 corrective continuation — E1 OWNER VISUAL REVIEW HOLD
+
+ENGINEERING CHECKPOINT / OWNER VISUAL ACCEPTANCE PENDING / NOT INDEPENDENTLY QUALIFIED / NOT RELEASED.
+
+Branch `fix/v6.8.5.2-e1-owner-corrections`, resumed exact Opus `41d5ad8379d17c76444c8b0107b07d4116a1f603`; corrective source `9eb449397b53b9f6c4f36bfcd6053d303bb8bbad`, tree `09e8dd63a2c72f67a68cf88348918182001cff30`. Lit's existing Canvas2D field now caches local displaced lattice geometry; shared Voice/Check Readiness composer controls, stable wider/lower layout, neutral rim and stacked model facts are implemented. Four targeted files PASS uncached; version, forced typecheck and production build PASS. [Current handoff](docs/build-contract/v6.8.5.2/HANDOFF.md), [screenshots/receipts/limitations](docs/build-contract/v6.8.5.2/evidence/owner-corrective-e1/README.md). Exact-pixel diagnostic remains unresolved; 640 px dual-pinned global chrome leaves insufficient stage width. These are disclosed, not passing claims.
+
+Owner continuation §9 requires STOP for visual acceptance before remaining E2/E3/F. Package/source remain 6.8.5.1 consistently until Gate F bumps/registers 6.8.5.2; this is not the final engineering candidate. Non-documentation fingerprint `b680ac44b8c922474fe9340ef6d10f76f2d18c33c97571f10d2eb635bf0e3adf` (1,248 entries). Qualified main `369e2685ccb26a1496aad0306d8410f8ff8d94cd` and Opus history/evidence preserved. No full grid, financial/provider/dependency change, Mac-data access, merge, tag or RELEASE claim.
+
+---
+
+# Preserved v6.8.5.1 owner-smoke corrective reissue — Gate 4 / GATE F REVIEW HOLD
 
 ENGINEERING CANDIDATE / OWNER ACCEPTANCE PENDING / INDEPENDENT QUALIFICATION NOT RUN / NOT RELEASED.
 
