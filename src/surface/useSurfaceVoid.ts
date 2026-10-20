@@ -4,7 +4,7 @@
  * (voidField.ts). Measurement happens on real layout change only: the element's ResizeObserver (open, close, dock, a
  * multiline draft that grows the box), its entrance animation ending, window resize and scroll, and a host's explicit SURFACE_LAYOUT_EVENT
  * when it repositions the opening. A typed character that does not change the box does
- * not reach the field. Returns what the field can do for it: 'live' deformation, or 'static' (reduced motion, Canvas2D,
+ * not reach the field. Returns 'live' shader warp, cached Lit 'geometry', or 'static' (reduced motion,
  * GPU busy, no field), so the element can say which it is (data-void-deform) and never claim deformation it lacks.
  */
 import { useEffect, useRef, useSyncExternalStore, type RefObject } from 'react';

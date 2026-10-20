@@ -1,9 +1,9 @@
 /* ── Canvas2D field renderer (v5.0) ───────────────────────────────────────────
  *
  * Tiers B (Lit) and C (Calm). The same visual language, coarser: a real hex
- * lattice and a cursor pool, but no domain warp — no swirl, no subdivision, no
- * ripple. Those are per-pixel operations and a 2D context cannot do them
- * without touching every pixel in JavaScript.
+ * lattice and a cursor pool, without the Living tier's per-pixel animation.
+ * Lit's composer void caches a bounded patch of displaced lattice paths on
+ * layout changes; the rest stays an inexpensive tiled fill.
  *
  * WHAT MAKES THIS CHEAP. The lattice is stroked ONCE into an offscreen canvas
  * and reused as a `createPattern` fill. Per frame the work is a `fillRect` of
@@ -21,6 +21,8 @@
 import { pointer } from './pointerBus';
 import { createProbe, readPalette, mixPalette, type FieldPalette, type RGB } from './palette';
 import { type FieldRenderer, normaliseSpeed } from './renderer';
+import { currentVoid, subscribeVoid, setVoidRenderMode } from './voidField';
+import { buildVoidLattice } from './voidLattice';
 
 const SQRT3 = 1.7320508075688772;
 
@@ -45,7 +47,8 @@ function buildTile(r: number, dpr: number, ink: RGB, alpha: number): HTMLCanvasE
   const g = tile.getContext('2d');
   if (!g) return tile;
 
-  g.scale(dpr, dpr);
+  // Exact CSS period despite rounded backing dimensions; local paths must meet this same lattice without a seam.
+  g.scale(tile.width / w, tile.height / h);
   g.strokeStyle = css(ink, alpha);
   g.lineWidth = 1.1;
   g.lineJoin = 'round';
@@ -94,6 +97,34 @@ export function createCanvasRenderer(
    *  flight cannot paint into a torn-down canvas. */
   let fadeTimer = 0;
   let lastX = -1, lastY = -1;
+  let geometryDirty = true;
+  let patch: { canvas: HTMLCanvasElement; bounds: { x: number; y: number; w: number; h: number } } | null = null;
+  const offVoid = subscribeVoid(() => { geometryDirty = true; paintedOnce = false; });
+
+  function rebuildVoid() {
+    geometryDirty = false; patch = null;
+    if (!opts.animated) return; // Calm/GPU-busy retains a static carved opening.
+    const v = currentVoid();
+    const lattice = v ? buildVoidLattice(v, palette.cell, cssW, cssH) : null;
+    if (lattice && lattice.bounds.w * lattice.bounds.h * dpr * dpr <= 2_000_000) {
+      // Bounded local bitmap, never another full-screen renderer. Stroke geometry only on a real layout/palette change.
+      const local = document.createElement('canvas'), b = lattice.bounds;
+      local.width = Math.ceil(b.w * dpr); local.height = Math.ceil(b.h * dpr);
+      const g = local.getContext('2d');
+      if (g) {
+        g.scale(local.width / b.w, local.height / b.h); g.translate(-b.x, -b.y);
+        g.strokeStyle = css(palette.ink, Math.min(1, palette.strength * 0.85)); g.lineWidth = 1.1; g.lineJoin = 'round';
+        for (const points of lattice.hexagons) {
+          g.beginPath(); points.forEach(([x, y], i) => { if (i === 0) g.moveTo(x, y); else g.lineTo(x, y); });
+          g.closePath(); g.stroke();
+        }
+        patch = { canvas: local, bounds: b };
+      }
+    }
+    setVoidRenderMode(!v || v.push === 0 || v.band === 0 || patch ? 'geometry' : 'static');
+    // A capability notification is not a geometry change.
+    geometryDirty = false;
+  }
 
   function rebuildPattern() {
     // The shader's `u_cell` is the lattice spacing; a hexagon's circumradius is
@@ -104,7 +135,8 @@ export function createCanvasRenderer(
     pattern = ctx!.createPattern(tile, 'repeat');
     // The tile is drawn at device resolution, so the pattern must be scaled
     // back down or the lattice renders at 1/dpr of its intended size.
-    pattern?.setTransform?.(new DOMMatrix([1 / dpr, 0, 0, 1 / dpr, 0, 0]));
+    pattern?.setTransform?.(new DOMMatrix([palette.cell / tile.width, 0, 0, (3 * r) / tile.height, 0, 0]));
+    geometryDirty = true;
   }
 
   return {
@@ -161,11 +193,18 @@ export function createCanvasRenderer(
       if (paintedOnce && active && pointer.x === lastX && pointer.y === lastY) return 0;
 
       const t0 = performance.now();
+      if (geometryDirty) rebuildVoid();
       ctx.clearRect(0, 0, cssW, cssH);
 
       ctx.globalAlpha = 0.34 * palette.strength;
       ctx.fillStyle = pattern;
-      ctx.fillRect(0, 0, cssW, cssH);
+      if (patch) {
+        const b = patch.bounds;
+        // Cut the original lattice out COMPLETELY before compositing its deformed replacement.
+        ctx.save(); ctx.beginPath(); ctx.rect(0, 0, cssW, cssH); ctx.rect(b.x, b.y, b.w, b.h); ctx.clip('evenodd');
+        ctx.fillRect(0, 0, cssW, cssH); ctx.restore();
+        ctx.drawImage(patch.canvas, 0, 0, patch.canvas.width, patch.canvas.height, b.x, b.y, b.w, b.h);
+      } else ctx.fillRect(0, 0, cssW, cssH);
       ctx.globalAlpha = 1;
 
       if (active) {
@@ -199,6 +238,7 @@ export function createCanvasRenderer(
       // A fade in flight would otherwise keep painting into a torn-down canvas.
       if (fadeTimer) { window.clearInterval(fadeTimer); fadeTimer = 0; }
       probe.remove();
+      offVoid(); patch = null;
       pattern = null;
     },
   };

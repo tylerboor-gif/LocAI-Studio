@@ -51,6 +51,8 @@ import { createTaiTelemetry } from "../utils/tai/telemetry/session";
 import { createTypedRouter } from "../utils/tai/router/router";
 import { loadVoicePrefs, saveVoicePrefs, loadTaiTransportPreference, saveTaiTransportPreference, type VoicePrefs } from "../utils/tai/voicePrefs";
 import type { TaiReadiness, TaiSessionMode } from "../utils/tai/sessionProtocol";
+import { READINESS_COPY } from "../utils/tai/sessionProtocol";
+import { VoicePill } from '../components/tai/TaiConversation';
 import { TaiTuningWorkspace, type TuningArea } from "../components/TaiTuningWorkspace";
 import { createTuningSession } from "../utils/tai/tuning/tuningSession";
 
@@ -253,6 +255,22 @@ export function TestLab({
     if (preferredMode === "qwen-apple" || preferredMode === "apple-intelligence") void nativeEnsure("senses").catch(() => undefined);
   };
   const chooseVoice = (mode: TaiSessionMode, id: string) => { const next = { ...voiceIds, [mode]: id || undefined }; setVoiceIds(next); saveVoicePrefs(next); };
+  // A running session owns its transport and voice. Menu choices update the existing next-session preference only.
+  const composerLive = !['idle', 'stopped', 'error'].includes(session.state) && session.mode !== 'text';
+  const composerMode = composerLive ? session.mode : preferredMode;
+  const composerReadiness = transportState[composerMode];
+  const composerHasVoice = ['apple-local', 'qwen-local', 'apple-intelligence', 'qwen-apple', 'xai-realtime', 'gemini-live-free', 'gemini-live-paid'].includes(composerMode);
+  const composerControls = <>
+    {composerHasVoice ? <VoicePill key={composerMode} compact label="Voice" mode={composerMode} value={voiceIds[composerMode]} voices={voices[composerMode]} discovery={voiceDiscovery[composerMode]}
+      onOpen={() => loadVoices(composerMode)} onRefresh={() => loadVoices(composerMode, true)} onPick={id => chooseVoice(composerMode, id)}
+      sessionNote={composerLive ? `Active voice: ${session.voice.label ?? session.voice.id ?? 'default'}. Changes apply when you start a new session.` : undefined} />
+      : <button className="btn btn-ghost" disabled title="This transport has no spoken voice.">Voice · text only</button>}
+    <button className="btn btn-ghost" data-composer-readiness disabled={composerReadiness?.readiness === 'checking' || ['text', 'fixture'].includes(composerMode)}
+      title="Checks readiness for the selected transport. Never starts a session, recording, or consent." onClick={() => void probe(composerMode)}>Check Readiness</button>
+    {composerReadiness?.readiness && <span className="taui-composer-readiness" role="status" data-composer-readiness-state={composerReadiness.readiness}>
+      {READINESS_COPY[composerReadiness.readiness]}{composerReadiness.reason ? ` — ${composerReadiness.reason}` : ''}
+    </span>}
+  </>;
 
   const lifecycle = async (status: ExperimentStatus) => {
     if (!record) return;
@@ -458,8 +476,8 @@ export function TestLab({
             onStart: (mode, consent) => void (getAmbient().armed ? endAmbient("owner").then(() => startSession(mode, consent)) : startSession(mode, consent)),   // a live session ends ambient first
             onStop: () => { discardLook("session-ended"); void controller.stop("stopped by owner"); },
             onInterrupt: () => void controller.interrupt("stop-control"),
-            composer: <LabComposer m={composer} quick conversationHint={composerHint} />,
-            renderComposer: (presentation, o) => <LabComposer m={composer} quick presentation={presentation} autoFocus={o?.autoFocus} conversationHint={composerHint} />,
+            composer: <LabComposer m={composer} quick controls={composerControls} conversationHint={composerHint} />,
+            renderComposer: (presentation, o) => <LabComposer m={composer} quick controls={composerControls} presentation={presentation} autoFocus={o?.autoFocus} conversationHint={composerHint} />,
             approvals:<TaiRetrievalApprovals/>,tools: <LabComposerHelp m={composer}/>,
             vision:<TaiVisionEvidence session={session} onAsk={text=>controller.say(text)} onStartLocal={()=>startSession("qwen-local")}/>,
             renderVisionEvidence:(s,responseId,onClose)=><TaiVisionInspect session={s} responseId={responseId} onClose={onClose}/>,

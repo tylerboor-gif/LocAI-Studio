@@ -3,7 +3,7 @@
  * layer (not components/tai) because it carries navigation authority via useLabComposer → onNavigate.
  * Ids, labels and ARIA wiring are unchanged from the v6.8.x Composer.
  */
-import {useEffect, useLayoutEffect, useRef} from 'react';
+import {useEffect, useLayoutEffect, useRef, type ReactNode} from 'react';
 import { useSurfaceVoid } from '../surface/useSurfaceVoid';
 import { COMMANDS } from "../utils/testLab/commands";
 import type { LabComposerModel } from "../utils/testLab/useLabComposer";
@@ -18,14 +18,14 @@ const QUICK = COMMANDS.filter((c) => c.resolver === "destination");
  * TAI on the stage; `mini` is the summoned Whisper Dock beside the docked orb. Both are this one component on the same
  * LabComposerModel (one draft, one route parser, one send authority); only one is mounted at a time.
  */
-export function LabComposer({ m, conversationHint, quick = false, presentation, autoFocus = false }: { m: LabComposerModel; conversationHint: string; quick?: boolean; presentation?: 'full' | 'mini'; autoFocus?: boolean }) {
+export function LabComposer({ m, conversationHint, quick = false, presentation, autoFocus = false, controls }: { m: LabComposerModel; conversationHint: string; quick?: boolean; presentation?: 'full' | 'mini'; autoFocus?: boolean; controls?: ReactNode }) {
   const root = useRef<HTMLDivElement>(null);
   const deform = useSurfaceVoid(root, !!presentation);
   useEffect(() => { if (autoFocus) m.input.current?.focus({ preventScroll: true }); }, [autoFocus, m.input]);
   useLayoutEffect(()=>{
     const input=m.input.current;if(!quick||!input?.style||!Number.isFinite(input.scrollHeight)||input.scrollHeight===0)return;
     if(!m.command){input.style.height='36px';input.style.overflowY='hidden';return;}
-    input.style.height='auto';const height=Math.min(148,Math.max(36,input.scrollHeight));input.style.height=`${height}px`;input.style.overflowY=input.scrollHeight>148?'auto':'hidden';
+    input.style.height='auto';const height=Math.min(148,Math.max(36,input.scrollHeight));input.style.height=`${height}px`;input.style.overflowY='auto';
   },[quick,m.command,m.input]);
   const quickCommands = quick ? QUICK : [];
   const { plan, parsed, suggestions, menu, index } = m;
@@ -100,7 +100,7 @@ export function LabComposer({ m, conversationHint, quick = false, presentation, 
         <div className="tai-composer-actions taui-composer-bar">
           {destinations}
           <span className="taui-bar-spacer" />
-          {refresh}
+          {controls ?? refresh}
           {primary}
         </div>
       </div>
@@ -125,6 +125,7 @@ export function LabComposerHelp({ m }: { m: LabComposerModel }) {
   return (
     <section className="tl-command-help" aria-label="Composer commands">
       <h3>Commands &amp; examples</h3>
+      <button className="btn btn-ghost" disabled={m.busy} onClick={() => void m.refresh()}>Refresh destination names</button>
       <p>Plain text talks to TAI. “/” opens a destination and prefills an unsent draft — it never sends. Enter acts, Shift+Enter adds a line, arrows choose, Tab completes.</p>
       <p>Provider aliases: GPT → OpenAI; Qwen → Alibaba. Provider Generate commands appear only for real creative destinations. Names use brackets; missing or duplicate matches require your choice.</p>
       <div>

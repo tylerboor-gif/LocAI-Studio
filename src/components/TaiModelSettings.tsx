@@ -41,7 +41,7 @@ export function TaiModelSettings({ mode, live, startedWith }: { mode: TaiSession
 }
 
 function Fact({ f }: { f: TaiFact }) {
-  return <><dt>{f.label}</dt><dd data-tai-fact-state={f.state}><span className={`taui-state is-${f.state}`}>{STATE_LABEL[f.state]}</span> {f.value} <small className="tai-fine">{f.basis}</small></dd></>;
+  return <div className="taui-model-fact"><dt>{f.label} <span className={`taui-state is-${f.state}`}>{STATE_LABEL[f.state]}</span></dt><dd data-tai-fact-state={f.state}>{f.value}<small className="tai-fine">{f.basis}</small></dd></div>;
 }
 
 function SectionControls({ section, values, live, startedWith, onSet, onRestore, multiple }: { section: TaiConfigSection; values: TaiConfigValues; live: boolean; startedWith: TaiConfigValues | null; onSet: (key: string, v: unknown) => void; onRestore: () => void; multiple: boolean }) {

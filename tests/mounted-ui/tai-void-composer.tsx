@@ -15,9 +15,33 @@ import { BannerSlot } from '../../src/components/TipsSlot';
 import { idbPutStrict } from '../../src/utils/idb';
 import { claimVoid, releaseVoid, voidFrame, voidVersion, currentVoid, setVoidRenderMode, voidRenderMode, subscribeVoid, VOID_ENVELOPE, __resetVoidForTests } from '../../src/surface/voidField';
 import { SURFACE_LAYOUT_EVENT } from '../../src/surface/useSurfaceVoid';
+import { buildVoidLattice, displaceLatticePoint, voidDistance } from '../../src/surface/voidLattice';
+import { createCanvasRenderer } from '../../src/surface/renderer.canvas';
+import { pointer } from '../../src/surface/pointerBus';
+import { loadVoicePrefs } from '../../src/utils/tai/voicePrefs';
 import { proves, provesAsync, provesStatic, finishEvidenceSuite } from '../support/evidence';
 
 const src = (p: string) => readFileSync(p, 'utf8');
+
+proves({ claim: 'v6852.void_geometry', id: 'v6852.e1.lit_paths_have_bounded_continuous_displacement', evidence: 'production-behavior', sourceRef: 'voidLattice.ts buildVoidLattice / displaceLatticePoint (actual Canvas2D geometry)' }, () => {
+  const v = { geom: { x: 200, y: 500, w: 640, h: 160, r: 22 }, band: 96, push: 18 };
+  const lattice = buildVoidLattice(v, 34, 1440, 900)!;
+  assert.deepEqual(lattice.bounds, { x: 104, y: 404, w: 832, h: 352 });
+  assert.ok(lattice.hexagons.length > 20 && lattice.hexagons.length < 4096);
+  for (let x = 0; x < 1200; x += 7) for (let y = 300; y < 850; y += 7) {
+    const p = displaceLatticePoint(x, y, v);
+    assert.ok(p.every(Number.isFinite));
+    assert.ok(Math.hypot(p[0] - x, p[1] - y) <= v.push + 1e-8, 'bounded by the existing push envelope');
+    if (voidDistance(x, y, v.geom) >= v.band) assert.deepEqual(p, [x, y], 'outside the band is the untouched lattice');
+  }
+  assert.deepEqual(displaceLatticePoint(520, 404, v), [520, 404]);
+  const edge = displaceLatticePoint(520, 404.01, v);
+  assert.ok(Math.hypot(edge[0] - 520, edge[1] - 404.01) < 1e-8, 'zero displacement and slope meet the tiled perimeter');
+  assert.deepEqual(displaceLatticePoint(520, 500, v), [520, 518], 'the actual edge moves towards the opening');
+  assert.equal(buildVoidLattice({ ...v, push: 0 }, 34, 1440, 900), null, 'disabled uses the original tile only');
+  assert.equal(buildVoidLattice(v, 0, 1440, 900), null, 'invalid lattice size fails quiet');
+  assert.equal(buildVoidLattice({ ...v, geom: { ...v.geom, w: 100000, h: 100000 } }, 12, 100000, 100000), null, 'path allocation is bounded');
+});
 
 proves({ claim: ['v6852.void_geometry'], id: 'v6852.e1.void_geometry_is_bounded_eased_and_single', evidence: 'production-behavior', sourceRef: 'src/surface/voidField.ts claimVoid / releaseVoid / voidFrame' }, () => {
   __resetVoidForTests();
@@ -76,7 +100,7 @@ provesStatic({ claim: ['v6852.void_geometry', 'v6852.void_composer'], id: 'v6852
   }
   assert.match(src('src/components/tai/TaiCompanion.tsx'), /if \(whisperPos\) window\.dispatchEvent\(new Event\('locai:surface-layout'\)\)/, 'the dock announces each placement of the Mini');
   assert.match(hook, /ResizeObserver/); assert.match(hook, /requestAnimationFrame\(measure\)/, 'layout changes are batched per frame');
-  assert.match(field, /setVoidRenderMode\(tier === 'living' && renderer\.kind === 'webgl' \? 'live' : 'static'\)/, 'only the WebGL living tier claims deformation');
+  assert.match(field, /setVoidRenderMode\(tier === 'living' && renderer\.kind === 'webgl' \? 'live' : tier !== 'calm' \? 'geometry' : 'static'\)/, 'Living uses shader warp, Lit cached geometry, Calm the static opening');
   assert.match(field, /removeAttribute\('data-ready'\);\s*setVoidRenderMode\('static'\)/, 'reduced motion: no field, static opening');
   assert.match(field, /key=\{tier === 'living' \? 'webgl' : 'canvas2d'\}/, 'a fresh canvas per renderer kind: Canvas2D from the first (pre-init) tier can no longer block WebGL');
   assert.match(gl, /BUDGET|feedFrameCost|voidChanged/, 'the void only forces a draw while it changes; the 12 ms watchdog is untouched');
@@ -128,6 +152,37 @@ const props = (el: Element) => (el as unknown as Record<string, Record<string, (
 const click = async (el: Element | null | undefined, what = 'element') => { assert.ok(el, what); await act(async () => { (el as HTMLElement).click(); }); await settle(); };
 const key = async (target: EventTarget, init: Record<string, unknown>) => { await act(async () => { target.dispatchEvent(Object.assign(new Event('keydown', { cancelable: true }), init)); }); await settle(); };
 
+proves({ claim: 'v6852.void_geometry', id: 'v6852.e1.lit_cache_replaces_original_lines_and_stops_when_idle', evidence: 'production-behavior', sourceRef: 'renderer.canvas.ts frame/rebuildVoid: local bitmap + evenodd clip; real geometry, mocked drawing primitives' }, () => {
+  __resetVoidForTests();
+  const create = document.createElement.bind(document), savedCreate = document.createElement, savedStyle = g.getComputedStyle;
+  const savedPointer = { ...pointer }; let allocations = 0, strokes = 0, draws = 0;
+  const clips: string[] = [];
+  const context = () => ({ scale() {}, translate() {}, setTransform() {}, clearRect() {}, fillRect() {}, save() {}, restore() {}, beginPath() {}, rect() {}, moveTo() {}, lineTo() {}, closePath() {},
+    createPattern: () => ({}), createRadialGradient: () => ({ addColorStop() {} }), stroke: () => { strokes++; }, clip: (rule: string) => clips.push(rule), drawImage: () => { draws++; } });
+  document.createElement = ((tag: string) => { const el = create(tag); if (tag === 'canvas') { allocations++; const ctx = context(); Object.defineProperty(el, 'getContext', { value: () => ctx }); } return el; }) as typeof document.createElement;
+  g.getComputedStyle = () => ({ color: 'rgb(128, 128, 128)', getPropertyValue: () => '' });
+  const shell = create('div'); document.body.append(shell);
+  let renderer: ReturnType<typeof createCanvasRenderer> = null;
+  try {
+    Object.assign(pointer, { inside: false, reduced: false });
+    const owner = Symbol('lit-test'); claimVoid(owner, { x: 200, y: 500, w: 640, h: 160, r: 22 });
+    renderer = createCanvasRenderer(document.createElement('canvas'), shell, { animated: true })!;
+    renderer.resize(1440, 900, 1); renderer.frame(performance.now());
+    const cached = { allocations, strokes };
+    assert.ok(strokes > 20 && draws === 1, 'real displaced paths are stroked into one bounded local cache');
+    assert.deepEqual(clips, ['evenodd'], 'original pattern is cut out before its deformed replacement is drawn');
+    assert.equal(voidRenderMode(), 'geometry');
+    assert.equal(renderer.frame(performance.now()), 0, 'an idle Lit void schedules no paint');
+    Object.assign(pointer, { inside: true, x: 700, y: 450 }); renderer.frame(performance.now());
+    assert.deepEqual({ allocations, strokes }, cached, 'pointer lighting reuses the cache: no new geometry or paths');
+    assert.equal(draws, 2);
+    releaseVoid(owner); renderer.frame(performance.now());
+    assert.equal(draws, 2, 'dismissed opening leaves the ordinary lattice only');
+  } finally {
+    renderer?.destroy(); shell.remove(); document.createElement = savedCreate; g.getComputedStyle = savedStyle; Object.assign(pointer, savedPointer); __resetVoidForTests();
+  }
+});
+
 await provesAsync({ claim: ['v6852.void_composer', 'v6852.mini_composer'], id: 'v6852.e1.one_composer_full_void_and_summoned_mini', evidence: ['production-mount', 'production-callsite'], sourceRef: 'TestLab → TaiCompanion TaiStage renderComposer(full) / dock summon → .tai-whisper renderComposer(mini) → LabComposer presentation + useSurfaceVoid' }, async () => {
   __resetVoidForTests(); localStorage.clear();
   await idbPutStrict('test-lab:experiments:v1', JSON.stringify([{ id: 'tai-companion', status: 'experiment', note: '', updatedAt: 0 }]));
@@ -142,6 +197,25 @@ await provesAsync({ claim: ['v6852.void_composer', 'v6852.mini_composer'], id: '
     assert.match(full.className, /tai-void tai-void-full/);
     assert.equal(full.getAttribute('data-void-deform'), 'static', 'no WebGL field here, so the composer says static and claims no deformation');
     assert.deepEqual(currentVoid()?.geom, { x: 540, y: 731, w: 576, h: 129, r: 22 }, 'the composer box is the void');
+
+    const beforeControls = calls.filter(c => c.method !== 'GET').length;
+    await click(document.querySelector('[data-tai-mode-option="xai-realtime"]'));
+    const bar = full.querySelector('.taui-composer-bar')!;
+    assert.doesNotMatch(bar.textContent!, /Refresh names/);
+    await click(bar.querySelector('[data-taui-voice="xai-realtime"] button'));
+    const options = document.querySelectorAll('[data-tai-voice-popup] button[role="option"]');
+    assert.ok(options.length > 3, 'the composer uses the existing qualified roster, not a second list');
+    await click(options[2]);
+    assert.ok(loadVoicePrefs()['xai-realtime'], 'composer selection uses the persisted host preference');
+    const sharedLabels = [...document.querySelectorAll('[data-taui-voice="xai-realtime"] button')].map(b => b.textContent!);
+    assert.equal(sharedLabels.length, 2, 'rail and composer share the same voice state');
+    assert.ok(sharedLabels[1].includes(sharedLabels[0].replace(/ ▾$/, '')) || sharedLabels[0].includes(sharedLabels[1].replace(/ ▾$/, '')));
+    await click(bar.querySelector('[data-composer-readiness]'));
+    assert.ok(bar.querySelector('[data-composer-readiness-state]'), 'the existing readiness result reaches the composer');
+    assert.notEqual(bar.querySelector('[data-composer-readiness-state]')!.getAttribute('data-composer-readiness-state'), 'checking');
+    assert.equal(document.querySelector('[data-tai-session="stop"]'), null, 'menus/readiness never start a session');
+    assert.equal(calls.filter(c => c.method !== 'GET').length, beforeControls, 'menus/readiness send no provider or consent mutation');
+    await click(document.querySelector('[data-tai-mode-option="text"]'));
 
     // Typing changes the draft, never the field geometry.
     const v0 = voidVersion(), textarea = full.querySelector('textarea')!;

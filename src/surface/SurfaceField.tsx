@@ -92,8 +92,8 @@ export function SurfaceField() {
     }
 
     const r = renderer;
-    // v6.8.5.2: only the WebGL field can bend around the composer void; every other tier shows a static opening.
-    setVoidRenderMode(tier === 'living' && renderer.kind === 'webgl' ? 'live' : 'static');
+    // Living warps samples in its existing shader; Lit caches local Canvas2D paths. Calm remains static.
+    setVoidRenderMode(tier === 'living' && renderer.kind === 'webgl' ? 'live' : tier !== 'calm' ? 'geometry' : 'static');
 
     const sync = () => {
       const w = window.innerWidth;

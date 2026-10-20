@@ -9,13 +9,13 @@
  *
  * Bounds are design envelopes from the owner's brief, not measured optima: the deformation reaches ~96 CSS px beyond the
  * edge (band) and moves the lattice at most ~18 CSS px (push), fading to zero with zero slope at the band's outer edge.
- * Reduced motion, Canvas2D and GPU-busy tiers draw no deformation; the composer is then a static carved opening and the
- * renderer reports `static` so nothing claims real-time deformation.
+ * Living uses the shader's eased warp. Lit caches bounded displaced Canvas2D paths on layout changes, without a moving
+ * field. Calm, reduced motion and GPU-busy use the static carved opening, reported honestly as `static`.
  */
 
 export interface VoidGeometry { x: number; y: number; w: number; h: number; r: number }
 export const VOID_ENVELOPE = Object.freeze({ bandPx: 96, pushPx: 18, maxBandPx: 140, maxPushPx: 28, emergeMs: 420 });
-export type VoidRenderMode = 'live' | 'static';
+export type VoidRenderMode = 'live' | 'geometry' | 'static';
 
 interface Claim { owner: symbol; geom: VoidGeometry; band: number; push: number }
 let claim: Claim | null = null;       // the active composer (last claimant wins: the one the owner is using now)
@@ -58,7 +58,7 @@ export function voidFrame(t = now()): { geom: VoidGeometry | null; band: number;
 }
 export const voidVersion = () => version;
 export const subscribeVoid = (f: () => void) => { listeners.add(f); return () => { listeners.delete(f); }; };
-/** What the field can honestly do for the void right now: real-time deformation (WebGL) or nothing (a static opening). */
+/** Actual capability: WebGL live warp, cached Lit geometry, or a static carved opening. */
 export function setVoidRenderMode(mode: VoidRenderMode) { if (mode !== renderMode) { renderMode = mode; notify(); } }
 export const voidRenderMode = () => renderMode;
 /** Diagnostics and tests: the current claim, without its owner token. */

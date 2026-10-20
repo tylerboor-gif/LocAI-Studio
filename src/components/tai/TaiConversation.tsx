@@ -95,12 +95,12 @@ export function taiVoiceMenuRect(anchor: {left:number;top:number;bottom:number;w
 }
 
 /** Compact voice chooser: a pill that opens a short list; a single reported voice is stated, not offered as a menu. */
-function VoicePill({ label, mode, value, voices, discovery, onOpen, onRefresh, onPick }: { label: string; mode: TaiSessionMode; value?: string; voices?: Array<{ id: string; label: string; locale?: string; quality?: string }>; discovery?: VoiceDiscovery; onOpen: () => void; onRefresh: () => void; onPick: (id: string) => void }) {
+export function VoicePill({ label, mode, value, voices, discovery, onOpen, onRefresh, onPick, compact = false, sessionNote }: { label: string; mode: TaiSessionMode; value?: string; voices?: Array<{ id: string; label: string; locale?: string; quality?: string }>; discovery?: VoiceDiscovery; onOpen: () => void; onRefresh: () => void; onPick: (id: string) => void; compact?: boolean; sessionNote?: string }) {
   const [open,setOpen]=useState(false),[placement,setPlacement]=useState<ReturnType<typeof taiVoiceMenuRect>>({left:8,top:8,width:220,maxHeight:260});
   const button=useRef<HTMLButtonElement>(null),box=useRef<HTMLDivElement>(null),list=useRef<HTMLDivElement>(null),listId=useId();
   const local=mode==='apple-local'||mode==='qwen-local'||mode==='apple-intelligence'||mode==='qwen-apple',google=mode.startsWith('gemini-live-');
   const fallback=local?'System default':google?'Provider default':'Eve (default)';
-  const current=voices?.find(v=>v.id===value)?.label??(value?'Unavailable selection':fallback);
+  const current=voices?.find(v=>v.id===value)?.label??(value?(voices===undefined?value:'Unavailable selection'):fallback);
   const close=(focus=false)=>{setOpen(false);if(focus)button.current?.focus();};
   useEffect(()=>{
     if(!open)return;
@@ -124,14 +124,15 @@ function VoicePill({ label, mode, value, voices, discovery, onOpen, onRefresh, o
     return()=>{ro?.disconnect();window.removeEventListener('resize',position);window.removeEventListener('scroll',position,true);window.visualViewport?.removeEventListener('resize',position);window.visualViewport?.removeEventListener('scroll',position);};
   },[open]);
   return <div className="taui-voice" data-taui-voice={mode} ref={box}>
-    <span className="taui-voice-label">{label}</span>
+    {!compact && <span className="taui-voice-label">{label}</span>}
     <button ref={button} type="button" className="btn btn-ghost taui-voice-pill" aria-haspopup="listbox" aria-expanded={open} aria-controls={listId} aria-label={`${label} voice: ${current}`}
       onKeyDown={e=>{if(e.key==='Escape')close(true);}}
-      onClick={()=>{if(open){close(true);return;}onOpen();setOpen(true);}}>{current} ▾</button>
+      onClick={()=>{if(open){close(true);return;}onOpen();setOpen(true);}}>{compact ? `${label} · ` : ''}{current} ▾</button>
     {open&&createPortal(<div ref={list} className="taui-voice-list" data-tai-voice-popup style={placement}
       onKeyDown={e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();close(true);}else if(e.key==='Tab')close(true);else if(['ArrowDown','ArrowUp','Home','End'].includes(e.key)){
         e.preventDefault();const options=Array.from(list.current?.querySelectorAll<HTMLButtonElement>('button[role="option"]')??[]),i=options.indexOf(document.activeElement as HTMLButtonElement);
         options[e.key==='Home'?0:e.key==='End'?options.length-1:(i+(e.key==='ArrowDown'?1:-1)+options.length)%options.length]?.focus();}}}>
+      {sessionNote && <p className="tai-fine" role="status">{sessionNote}</p>}
       <div id={listId} role="listbox" aria-label={`${label} voices`}>
       <button type="button" role="option" aria-selected={!value} onClick={()=>{onPick('');close(true);}}>{fallback}</button>
       {discovery?.state==='error'?<p className="tai-fine" role="alert">Voice discovery failed: {discovery.reason}. This is not an empty installed roster.</p>:discovery?.state==='loading'||voices===undefined?<p className="tai-fine" role="status">Asking the {local?'Mac':'provider list'} for voices…</p>:voices.length===0?<p className="tai-fine">{local?'This Mac reported no other installed voices. Add voices in System Settings › Accessibility › Spoken Content.':'No other voices listed.'}</p>:voices.map(v=><button key={v.id} type="button" role="option" aria-selected={v.id===value} onClick={()=>{onPick(v.id);close(true);}}>{v.label}{v.locale?` · ${v.locale}`:''}{v.quality&&v.quality!=='default'?` · ${v.quality}`:''}</button>)}
