@@ -1,0 +1,21 @@
+{
+  "head": "e8a28e8d176d1c3959788537c71b4aabb7525e02",
+  "tree": "d590257071b7216f2be2c23b1231d450a62f71ff",
+  "branch": "fix/v6.8.5.2-e1-owner-corrections",
+  "parentCheckpoint": "9d3e64c5526260c3de4597915b90cb84fd537369",
+  "changedFiles": [
+    "src/components/LabComposer.tsx",
+    "src/components/tai/TaiConversation.tsx",
+    "src/pages/TestLab.tsx",
+    "src/styles/71-v6852-void.css",
+    "src/surface/voidField.ts",
+    "tests/mounted-ui/tai-model-cards.tsx",
+    "tests/mounted-ui/tai-void-composer.tsx"
+  ],
+  "trackedStatus": "",
+  "status": "?? docs/build-contract/v6.8.5.2/evidence/harness/void-round2-capture.mjs",
+  "fingerprint": "adf35f79a31681298df47ec903bfcaf3d6cf28cacc28552f38c9280b6ac2b711",
+  "entries": 1248,
+  "algorithm": "sha256(sorted UTF-8 lines: SHA256(file) + two spaces + path + newline); excludes docs/, artifacts/, *.md",
+  "version": "6.8.5.1"
+}

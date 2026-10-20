@@ -1,0 +1,968 @@
+{
+  "at": "2026-10-20T15:49:12.533Z",
+  "environment": "Linux Chromium, Lit Canvas2D, software neural WebGL; isolated profile; launcher fixtures; $0",
+  "runs": {
+    "dark": {
+      "initial": {
+        "tier": {
+          "tier": "lit",
+          "reason": "user-choice",
+          "ceiling": "living",
+          "p95": -1
+        },
+        "deform": "geometry",
+        "claim": {
+          "geom": {
+            "x": 548,
+            "y": 727,
+            "w": 560,
+            "h": 141,
+            "r": 22
+          },
+          "band": 44,
+          "push": 22
+        },
+        "black": "rgb(0, 0, 0)",
+        "stage": {
+          "x": 536,
+          "y": 327.0625,
+          "w": 584,
+          "h": 560.9375
+        },
+        "neural": {
+          "x": 536,
+          "y": 327.0625,
+          "w": 584,
+          "h": 410.9375
+        },
+        "void": {
+          "x": 548,
+          "y": 727,
+          "w": 560,
+          "h": 141
+        },
+        "horizon": {
+          "--tai-hx": "",
+          "--tai-hy": "",
+          "--tai-hrx": "",
+          "--tai-hry": ""
+        },
+        "input": {
+          "rect": {
+            "x": 562,
+            "y": 757,
+            "w": 532,
+            "h": 36
+          },
+          "length": 0,
+          "scrollHeight": 36,
+          "clientHeight": 36,
+          "overflow": "hidden"
+        },
+        "surfaceCanvases": 1,
+        "composerCount": 1,
+        "neuralLiveness": "First frame rendered · local visualization",
+        "neuralFallback": null
+      },
+      "layout": {
+        "composer": {
+          "x": 548,
+          "y": 727,
+          "w": 560,
+          "h": 141
+        },
+        "rail": {
+          "x": 272,
+          "y": 190,
+          "w": 250,
+          "h": 698
+        },
+        "railFont": "12.5px",
+        "grid": "250px 584px"
+      },
+      "readiness": {
+        "tier": {
+          "tier": "lit",
+          "reason": "user-choice",
+          "ceiling": "living",
+          "p95": -1
+        },
+        "deform": "geometry",
+        "claim": {
+          "geom": {
+            "x": 548,
+            "y": 727,
+            "w": 560,
+            "h": 141,
+            "r": 22
+          },
+          "band": 44,
+          "push": 22
+        },
+        "black": "rgb(0, 0, 0)",
+        "stage": {
+          "x": 536,
+          "y": 327.0625,
+          "w": 584,
+          "h": 560.9375
+        },
+        "neural": {
+          "x": 536,
+          "y": 327.0625,
+          "w": 584,
+          "h": 410.9375
+        },
+        "void": {
+          "x": 548,
+          "y": 727,
+          "w": 560,
+          "h": 141
+        },
+        "horizon": {
+          "--tai-hx": "828px",
+          "--tai-hy": "532.53125px",
+          "--tai-hrx": "495.9220181500001px",
+          "--tai-hry": "495.9220181500001px"
+        },
+        "input": {
+          "rect": {
+            "x": 562,
+            "y": 757,
+            "w": 532,
+            "h": 36
+          },
+          "length": 0,
+          "scrollHeight": 36,
+          "clientHeight": 36,
+          "overflow": "hidden"
+        },
+        "surfaceCanvases": 1,
+        "composerCount": 1,
+        "neuralLiveness": "First frame rendered · local visualization",
+        "neuralFallback": null
+      },
+      "models": [
+        {
+          "mode": "xai-realtime",
+          "tier": {
+            "tier": "lit",
+            "reason": "user-choice",
+            "ceiling": "living",
+            "p95": -1
+          },
+          "deform": "geometry",
+          "claim": {
+            "geom": {
+              "x": 548,
+              "y": 727,
+              "w": 560,
+              "h": 141,
+              "r": 22
+            },
+            "band": 44,
+            "push": 22
+          },
+          "black": "rgb(0, 0, 0)",
+          "stage": {
+            "x": 536,
+            "y": 327.0625,
+            "w": 584,
+            "h": 560.9375
+          },
+          "neural": {
+            "x": 536,
+            "y": 327.0625,
+            "w": 584,
+            "h": 410.9375
+          },
+          "void": {
+            "x": 548,
+            "y": 727,
+            "w": 560,
+            "h": 141
+          },
+          "horizon": {
+            "--tai-hx": "828px",
+            "--tai-hy": "532.53125px",
+            "--tai-hrx": "495.9220181500001px",
+            "--tai-hry": "495.9220181500001px"
+          },
+          "input": {
+            "rect": {
+              "x": 562,
+              "y": 757,
+              "w": 532,
+              "h": 36
+            },
+            "length": 0,
+            "scrollHeight": 36,
+            "clientHeight": 36,
+            "overflow": "hidden"
+          },
+          "surfaceCanvases": 1,
+          "composerCount": 1,
+          "neuralLiveness": "First frame rendered · local visualization",
+          "neuralFallback": null
+        },
+        {
+          "mode": "gemini-live-free",
+          "tier": {
+            "tier": "lit",
+            "reason": "user-choice",
+            "ceiling": "living",
+            "p95": -1
+          },
+          "deform": "geometry",
+          "claim": {
+            "geom": {
+              "x": 548,
+              "y": 727,
+              "w": 560,
+              "h": 141,
+              "r": 22
+            },
+            "band": 44,
+            "push": 22
+          },
+          "black": "rgb(0, 0, 0)",
+          "stage": {
+            "x": 536,
+            "y": 327.0625,
+            "w": 584,
+            "h": 560.9375
+          },
+          "neural": {
+            "x": 536,
+            "y": 327.0625,
+            "w": 584,
+            "h": 410.9375
+          },
+          "void": {
+            "x": 548,
+            "y": 727,
+            "w": 560,
+            "h": 141
+          },
+          "horizon": {
+            "--tai-hx": "828px",
+            "--tai-hy": "532.53125px",
+            "--tai-hrx": "495.9220181500001px",
+            "--tai-hry": "495.9220181500001px"
+          },
+          "input": {
+            "rect": {
+              "x": 562,
+              "y": 757,
+              "w": 532,
+              "h": 36
+            },
+            "length": 0,
+            "scrollHeight": 36,
+            "clientHeight": 36,
+            "overflow": "hidden"
+          },
+          "surfaceCanvases": 1,
+          "composerCount": 1,
+          "neuralLiveness": "First frame rendered · local visualization",
+          "neuralFallback": null
+        },
+        {
+          "mode": "qwen-local",
+          "tier": {
+            "tier": "lit",
+            "reason": "user-choice",
+            "ceiling": "living",
+            "p95": -1
+          },
+          "deform": "geometry",
+          "claim": {
+            "geom": {
+              "x": 548,
+              "y": 727,
+              "w": 560,
+              "h": 141,
+              "r": 22
+            },
+            "band": 44,
+            "push": 22
+          },
+          "black": "rgb(0, 0, 0)",
+          "stage": {
+            "x": 536,
+            "y": 327.0625,
+            "w": 584,
+            "h": 560.9375
+          },
+          "neural": {
+            "x": 536,
+            "y": 327.0625,
+            "w": 584,
+            "h": 410.9375
+          },
+          "void": {
+            "x": 548,
+            "y": 727,
+            "w": 560,
+            "h": 141
+          },
+          "horizon": {
+            "--tai-hx": "828px",
+            "--tai-hy": "532.53125px",
+            "--tai-hrx": "495.9220181500001px",
+            "--tai-hry": "495.9220181500001px"
+          },
+          "input": {
+            "rect": {
+              "x": 562,
+              "y": 757,
+              "w": 532,
+              "h": 36
+            },
+            "length": 0,
+            "scrollHeight": 36,
+            "clientHeight": 36,
+            "overflow": "hidden"
+          },
+          "surfaceCanvases": 1,
+          "composerCount": 1,
+          "neuralLiveness": "First frame rendered · local visualization",
+          "neuralFallback": null
+        }
+      ],
+      "prompts": [
+        {
+          "tier": {
+            "tier": "lit",
+            "reason": "user-choice",
+            "ceiling": "living",
+            "p95": -1
+          },
+          "deform": "geometry",
+          "claim": {
+            "geom": {
+              "x": 548,
+              "y": 727,
+              "w": 560,
+              "h": 141,
+              "r": 22
+            },
+            "band": 44,
+            "push": 22
+          },
+          "black": "rgb(0, 0, 0)",
+          "stage": {
+            "x": 536,
+            "y": 327.0625,
+            "w": 584,
+            "h": 560.9375
+          },
+          "neural": {
+            "x": 536,
+            "y": 327.0625,
+            "w": 584,
+            "h": 410.9375
+          },
+          "void": {
+            "x": 548,
+            "y": 727,
+            "w": 560,
+            "h": 141
+          },
+          "horizon": {
+            "--tai-hx": "828px",
+            "--tai-hy": "532.53125px",
+            "--tai-hrx": "495.9220181500001px",
+            "--tai-hry": "495.9220181500001px"
+          },
+          "input": {
+            "rect": {
+              "x": 562,
+              "y": 757,
+              "w": 532,
+              "h": 36
+            },
+            "length": 42,
+            "scrollHeight": 36,
+            "clientHeight": 36,
+            "overflow": "auto"
+          },
+          "surfaceCanvases": 1,
+          "composerCount": 1,
+          "neuralLiveness": "First frame rendered · local visualization",
+          "neuralFallback": null
+        },
+        {
+          "tier": {
+            "tier": "lit",
+            "reason": "user-choice",
+            "ceiling": "living",
+            "p95": -1
+          },
+          "deform": "geometry",
+          "claim": {
+            "geom": {
+              "x": 548,
+              "y": 652,
+              "w": 560,
+              "h": 216,
+              "r": 22
+            },
+            "band": 44,
+            "push": 22
+          },
+          "black": "rgb(0, 0, 0)",
+          "stage": {
+            "x": 536,
+            "y": 327.0625,
+            "w": 584,
+            "h": 560.9375
+          },
+          "neural": {
+            "x": 536,
+            "y": 327.0625,
+            "w": 584,
+            "h": 410.9375
+          },
+          "void": {
+            "x": 548,
+            "y": 652,
+            "w": 560,
+            "h": 216
+          },
+          "horizon": {
+            "--tai-hx": "828px",
+            "--tai-hy": "532.53125px",
+            "--tai-hrx": "495.9220181500001px",
+            "--tai-hry": "495.9220181500001px"
+          },
+          "input": {
+            "rect": {
+              "x": 562,
+              "y": 682,
+              "w": 532,
+              "h": 111
+            },
+            "length": 300,
+            "scrollHeight": 111,
+            "clientHeight": 111,
+            "overflow": "auto"
+          },
+          "surfaceCanvases": 1,
+          "composerCount": 1,
+          "neuralLiveness": "First frame rendered · local visualization",
+          "neuralFallback": null
+        },
+        {
+          "tier": {
+            "tier": "lit",
+            "reason": "user-choice",
+            "ceiling": "living",
+            "p95": -1
+          },
+          "deform": "geometry",
+          "claim": {
+            "geom": {
+              "x": 548,
+              "y": 615,
+              "w": 560,
+              "h": 253,
+              "r": 22
+            },
+            "band": 44,
+            "push": 22
+          },
+          "black": "rgb(0, 0, 0)",
+          "stage": {
+            "x": 536,
+            "y": 327.0625,
+            "w": 584,
+            "h": 560.9375
+          },
+          "neural": {
+            "x": 536,
+            "y": 327.0625,
+            "w": 584,
+            "h": 410.9375
+          },
+          "void": {
+            "x": 548,
+            "y": 615,
+            "w": 560,
+            "h": 253
+          },
+          "horizon": {
+            "--tai-hx": "828px",
+            "--tai-hy": "532.53125px",
+            "--tai-hrx": "495.9220181500001px",
+            "--tai-hry": "495.9220181500001px"
+          },
+          "input": {
+            "rect": {
+              "x": 562,
+              "y": 645,
+              "w": 532,
+              "h": 148
+            },
+            "length": 1000,
+            "scrollHeight": 335,
+            "clientHeight": 148,
+            "overflow": "auto"
+          },
+          "surfaceCanvases": 1,
+          "composerCount": 1,
+          "neuralLiveness": "First frame rendered · local visualization",
+          "neuralFallback": null
+        }
+      ],
+      "destination": {
+        "tier": {
+          "tier": "lit",
+          "reason": "user-choice",
+          "ceiling": "living",
+          "p95": -1
+        },
+        "deform": "geometry",
+        "claim": {
+          "geom": {
+            "x": 548,
+            "y": 727,
+            "w": 560,
+            "h": 141,
+            "r": 22
+          },
+          "band": 44,
+          "push": 22
+        },
+        "black": "rgb(0, 0, 0)",
+        "stage": {
+          "x": 536,
+          "y": 327.0625,
+          "w": 584,
+          "h": 560.9375
+        },
+        "neural": {
+          "x": 536,
+          "y": 327.0625,
+          "w": 584,
+          "h": 410.9375
+        },
+        "void": {
+          "x": 548,
+          "y": 727,
+          "w": 560,
+          "h": 141
+        },
+        "horizon": {
+          "--tai-hx": "828px",
+          "--tai-hy": "532.53125px",
+          "--tai-hrx": "495.9220181500001px",
+          "--tai-hry": "495.9220181500001px"
+        },
+        "input": {
+          "rect": {
+            "x": 562,
+            "y": 757,
+            "w": 532,
+            "h": 36
+          },
+          "length": 28,
+          "scrollHeight": 36,
+          "clientHeight": 36,
+          "overflow": "auto"
+        },
+        "surfaceCanvases": 1,
+        "composerCount": 1,
+        "neuralLiveness": "First frame rendered · local visualization",
+        "neuralFallback": null
+      },
+      "fullAB": [
+        {
+          "tier": {
+            "tier": "lit",
+            "reason": "user-choice",
+            "ceiling": "living",
+            "p95": -1
+          },
+          "deform": "geometry",
+          "claim": {
+            "geom": {
+              "x": 548,
+              "y": 727,
+              "w": 560,
+              "h": 141,
+              "r": 22
+            },
+            "band": 44,
+            "push": 0
+          },
+          "black": "rgb(0, 0, 0)",
+          "stage": {
+            "x": 536,
+            "y": 327.0625,
+            "w": 584,
+            "h": 560.9375
+          },
+          "neural": {
+            "x": 536,
+            "y": 327.0625,
+            "w": 584,
+            "h": 410.9375
+          },
+          "void": {
+            "x": 548,
+            "y": 727,
+            "w": 560,
+            "h": 141
+          },
+          "horizon": {
+            "--tai-hx": "828px",
+            "--tai-hy": "532.53125px",
+            "--tai-hrx": "496.81360787499995px",
+            "--tai-hry": "496.81360787499995px"
+          },
+          "input": {
+            "rect": {
+              "x": 562,
+              "y": 757,
+              "w": 532,
+              "h": 36
+            },
+            "length": 0,
+            "scrollHeight": 36,
+            "clientHeight": 36,
+            "overflow": "hidden"
+          },
+          "surfaceCanvases": 1,
+          "composerCount": 1,
+          "neuralLiveness": "First frame rendered · local visualization",
+          "neuralFallback": null
+        },
+        {
+          "tier": {
+            "tier": "lit",
+            "reason": "user-choice",
+            "ceiling": "living",
+            "p95": -1
+          },
+          "deform": "geometry",
+          "claim": {
+            "geom": {
+              "x": 548,
+              "y": 727,
+              "w": 560,
+              "h": 141,
+              "r": 22
+            },
+            "band": 44,
+            "push": 22
+          },
+          "black": "rgb(0, 0, 0)",
+          "stage": {
+            "x": 536,
+            "y": 327.0625,
+            "w": 584,
+            "h": 560.9375
+          },
+          "neural": {
+            "x": 536,
+            "y": 327.0625,
+            "w": 584,
+            "h": 410.9375
+          },
+          "void": {
+            "x": 548,
+            "y": 727,
+            "w": 560,
+            "h": 141
+          },
+          "horizon": {
+            "--tai-hx": "828px",
+            "--tai-hy": "532.53125px",
+            "--tai-hrx": "496.21921472500003px",
+            "--tai-hry": "496.21921472500003px"
+          },
+          "input": {
+            "rect": {
+              "x": 562,
+              "y": 757,
+              "w": 532,
+              "h": 36
+            },
+            "length": 0,
+            "scrollHeight": 36,
+            "clientHeight": 36,
+            "overflow": "hidden"
+          },
+          "surfaceCanvases": 1,
+          "composerCount": 1,
+          "neuralLiveness": "First frame rendered · local visualization",
+          "neuralFallback": null
+        }
+      ],
+      "voiceLoading": {
+        "tier": {
+          "tier": "lit",
+          "reason": "user-choice",
+          "ceiling": "living",
+          "p95": -1
+        },
+        "deform": "geometry",
+        "claim": {
+          "geom": {
+            "x": 548,
+            "y": 727,
+            "w": 560,
+            "h": 141,
+            "r": 22
+          },
+          "band": 44,
+          "push": 22
+        },
+        "black": "rgb(0, 0, 0)",
+        "stage": {
+          "x": 536,
+          "y": 327.0625,
+          "w": 584,
+          "h": 560.9375
+        },
+        "neural": {
+          "x": 536,
+          "y": 327.0625,
+          "w": 584,
+          "h": 410.9375
+        },
+        "void": {
+          "x": 548,
+          "y": 727,
+          "w": 560,
+          "h": 141
+        },
+        "horizon": {
+          "--tai-hx": "828px",
+          "--tai-hy": "532.53125px",
+          "--tai-hrx": "495.9220181500001px",
+          "--tai-hry": "495.9220181500001px"
+        },
+        "input": {
+          "rect": {
+            "x": 562,
+            "y": 757,
+            "w": 532,
+            "h": 36
+          },
+          "length": 0,
+          "scrollHeight": 36,
+          "clientHeight": 36,
+          "overflow": "hidden"
+        },
+        "surfaceCanvases": 1,
+        "composerCount": 1,
+        "neuralLiveness": "First frame rendered · local visualization",
+        "neuralFallback": null
+      },
+      "voiceLoaded": {
+        "tier": {
+          "tier": "lit",
+          "reason": "user-choice",
+          "ceiling": "living",
+          "p95": -1
+        },
+        "deform": "geometry",
+        "claim": {
+          "geom": {
+            "x": 548,
+            "y": 727,
+            "w": 560,
+            "h": 141,
+            "r": 22
+          },
+          "band": 44,
+          "push": 22
+        },
+        "black": "rgb(0, 0, 0)",
+        "stage": {
+          "x": 536,
+          "y": 327.0625,
+          "w": 584,
+          "h": 560.9375
+        },
+        "neural": {
+          "x": 536,
+          "y": 327.0625,
+          "w": 584,
+          "h": 410.9375
+        },
+        "void": {
+          "x": 548,
+          "y": 727,
+          "w": 560,
+          "h": 141
+        },
+        "horizon": {
+          "--tai-hx": "828px",
+          "--tai-hy": "532.53125px",
+          "--tai-hrx": "495.9220181500001px",
+          "--tai-hry": "495.9220181500001px"
+        },
+        "input": {
+          "rect": {
+            "x": 562,
+            "y": 757,
+            "w": 532,
+            "h": 36
+          },
+          "length": 0,
+          "scrollHeight": 36,
+          "clientHeight": 36,
+          "overflow": "hidden"
+        },
+        "surfaceCanvases": 1,
+        "composerCount": 1,
+        "neuralLiveness": "First frame rendered · local visualization",
+        "neuralFallback": null
+      },
+      "voiceUnavailable": {
+        "tier": {
+          "tier": "lit",
+          "reason": "user-choice",
+          "ceiling": "living",
+          "p95": -1
+        },
+        "deform": "geometry",
+        "claim": {
+          "geom": {
+            "x": 548,
+            "y": 727,
+            "w": 560,
+            "h": 141,
+            "r": 22
+          },
+          "band": 44,
+          "push": 22
+        },
+        "black": "rgb(0, 0, 0)",
+        "stage": {
+          "x": 536,
+          "y": 327.0625,
+          "w": 584,
+          "h": 560.9375
+        },
+        "neural": {
+          "x": 536,
+          "y": 327.0625,
+          "w": 584,
+          "h": 410.9375
+        },
+        "void": {
+          "x": 548,
+          "y": 727,
+          "w": 560,
+          "h": 141
+        },
+        "horizon": {
+          "--tai-hx": "828px",
+          "--tai-hy": "532.53125px",
+          "--tai-hrx": "495.9220181500001px",
+          "--tai-hry": "495.9220181500001px"
+        },
+        "input": {
+          "rect": {
+            "x": 562,
+            "y": 757,
+            "w": 532,
+            "h": 36
+          },
+          "length": 0,
+          "scrollHeight": 36,
+          "clientHeight": 36,
+          "overflow": "hidden"
+        },
+        "surfaceCanvases": 1,
+        "composerCount": 1,
+        "neuralLiveness": "First frame rendered · local visualization",
+        "neuralFallback": null
+      },
+      "voiceCalls": [
+        {
+          "path": "/launcher/tai/speech/launch"
+        },
+        {
+          "path": "/launcher/tai/speech/events",
+          "cmd": null
+        },
+        {
+          "path": "/launcher/tai/speech/command",
+          "cmd": "hello"
+        },
+        {
+          "path": "/launcher/tai/speech/command",
+          "cmd": "voices"
+        },
+        {
+          "path": "/launcher/tai/speech/launch"
+        }
+      ],
+      "mini": {
+        "tier": {
+          "tier": "lit",
+          "reason": "user-choice",
+          "ceiling": "living",
+          "p95": -1
+        },
+        "deform": "geometry",
+        "claim": {
+          "geom": {
+            "x": 102.82810974121094,
+            "y": 680.15625,
+            "w": 440,
+            "h": 170,
+            "r": 18
+          },
+          "band": 44,
+          "push": 22
+        },
+        "black": "rgb(0, 0, 0)",
+        "stage": {
+          "x": 536,
+          "y": 275.875,
+          "w": 584,
+          "h": 612.125
+        },
+        "neural": {
+          "x": 536,
+          "y": 275.875,
+          "w": 584,
+          "h": 462.125
+        },
+        "void": {
+          "x": 105.90812683105469,
+          "y": 681.3462524414062,
+          "w": 433.8399658203125,
+          "h": 167.6199951171875
+        },
+        "horizon": {
+          "--tai-hx": "658.2991739491042px",
+          "--tai-hy": "725.0653638996952px",
+          "--tai-hrx": "218.749544832px",
+          "--tai-hry": "218.749544832px"
+        },
+        "input": {
+          "rect": {
+            "x": 116.7541275024414,
+            "y": 707.96826171875,
+            "w": 412.1479797363281,
+            "h": 35.4959716796875
+          },
+          "length": 0,
+          "scrollHeight": 36,
+          "clientHeight": 36,
+          "overflow": "hidden"
+        },
+        "surfaceCanvases": 1,
+        "composerCount": 1,
+        "neuralLiveness": "First frame rendered · local visualization",
+        "neuralFallback": null
+      }
+    }
+  }
+}

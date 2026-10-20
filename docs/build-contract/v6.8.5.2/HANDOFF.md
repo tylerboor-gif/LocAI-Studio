@@ -1,3 +1,13 @@
+# v6.8.5.2 E1 round 2 — OWNER VISUAL HOLD
+
+ENGINEERING CHECKPOINT / E1 NOT OWNER ACCEPTED / NOT QUALIFIED / NOT RELEASED.
+
+Corrective branch `fix/v6.8.5.2-e1-owner-corrections`; product/test source `e8a28e8d176d1c3959788537c71b4aabb7525e02` (tree `d590257071b7216f2be2c23b1231d450a62f71ff`). Restored qualified experiment-pane width/typography, balanced lower composer, fixed control slots with anchored readiness/destination details, human-readable Voice states, single action ownership and a local 44px/22px void envelope. Three directly affected files PASS uncached; version, forced typecheck and production build PASS. Full/Mini light/dark Lit ON/OFF, voice states, model/readiness stability and reduced-motion captures are saved. Prior raw-pixel limitation and software-WebGL fallback captures remain disclosed. No financial/native/renderer lifecycle/dependency authority change.
+
+[Round-two source/RCA, screenshots, receipts and limitations](evidence/owner-review-round2/README.md). Fingerprint `adf35f79a31681298df47ec903bfcaf3d6cf28cacc28552f38c9280b6ac2b711` (1,248 non-documentation entries). Main remains `369e2685ccb26a1496aad0306d8410f8ff8d94cd`; previous checkpoints and evidence are preserved. **STOP for E1 owner visual review. No E2/E3/F, version bump or Luna qualification yet.** Package/source remain consistently 6.8.5.1 pending Gate F; no full grid, paid call, merge or tag.
+
+---
+
 # v6.8.5.2 corrective continuation — E1 OWNER VISUAL REVIEW HOLD
 
 **ENGINEERING CHECKPOINT / OWNER VISUAL ACCEPTANCE PENDING / NOT INDEPENDENTLY QUALIFIED / NOT RELEASED.**
