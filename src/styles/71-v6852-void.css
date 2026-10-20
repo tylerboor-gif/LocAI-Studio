@@ -77,6 +77,11 @@
   :is(.tai-panel[data-taui], .tai-whisper) .tai-void .taui-composer-bar { justify-content: flex-start; height: 46px; min-height: 46px; padding: 4px 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; }
   .taui-composer-bar .taui-voice { flex: 0 0 112px; }
 }
+/* Full's contextual action has a longer label than Mini's Open/Send. Reserve the deliberate scrolling treatment
+   before that fourth pill could overflow an intermediate-width window; the toolbar still remains one row. */
+@container composer-opening (max-width: 430px) {
+  .tai-panel[data-taui] .tai-void-full .taui-composer-bar { justify-content: flex-start; height: 46px; min-height: 46px; padding: 4px 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; }
+}
 @media (max-width: 1000px) { .tai-panel[data-taui] .taui-center { min-height: 640px; } }
 :is(.tai-panel[data-taui], .tai-whisper) .tai-void-mini { border-radius: 18px; padding: 10px 12px 8px; }
 .tai-whisper { position: fixed; z-index: 56; max-width: calc(100vw - 32px); }
