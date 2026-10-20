@@ -207,6 +207,53 @@ export function TaiCompanion({ active, selected, createRenderer, webgl, lifecycl
   const flipRef = useRef<Animation | null>(null);
   const [pageVisible, setPageVisible] = useState(() => typeof document === 'undefined' || !document.hidden);
   useTaiDock(active && mode === 'minimized', reduced, dockRef);
+  /* v6.8.5.2 Gate E3 — the summoned Mini composer (Whisper Dock). The docked TAI rests as the orb alone; a click on the orb,
+     Enter/Space on it, or Ctrl+Shift+Space opens the same composer beside it as a smaller void, and Escape or the orb
+     closes it and returns focus. Never opened by hover; opening sends, spends and starts nothing. While it is open the
+     stage keeps its composer space (no geometry change) and the composer is mounted only here. Until the first placement
+     the dock is transparent rather than visibility:hidden, so the composer's autofocus lands in it. */
+  const [whisper, setWhisper] = useState(false), [heldHeight, setHeldHeight] = useState(0);
+  const [whisperPos, setWhisperPos] = useState<{ left: number; top: number; width: number } | null>(null);
+  const summonRef = useRef<HTMLButtonElement | null>(null), whisperRef = useRef<HTMLDivElement | null>(null);
+  const canWhisper = active && mode === 'minimized' && !!conversation;
+  const whisperOpen = whisper && canWhisper;
+  const openWhisper = useCallback(() => {
+    const box = host.ownerDocument?.querySelector<HTMLElement>('.tai-panel[data-taui] .taui-composer');
+    setHeldHeight(box?.offsetHeight ?? 0); setWhisper(true);
+  }, [host]);
+  const closeWhisper = useCallback(() => { setWhisper(false); requestAnimationFrame(() => summonRef.current?.focus({ preventScroll: true })); }, []);
+  useEffect(() => {
+    if (!canWhisper) return;
+    const onKey = (e: KeyboardEvent) => { if (e.code === 'Space' && e.ctrlKey && e.shiftKey && !e.altKey && !e.metaKey) { e.preventDefault(); if (whisper) closeWhisper(); else openWhisper(); } };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [canWhisper, whisper, openWhisper, closeWhisper]);
+  useLayoutEffect(() => {
+    if (!whisperOpen) return;
+    const place = () => {
+      const dock = dockRef.current?.closest<HTMLElement>('.tai-dock'), pop = whisperRef.current;
+      if (!dock || !pop) return;
+      const d = dock.getBoundingClientRect(), vw = window.innerWidth, vh = window.innerHeight, m = 16, gap = 14;
+      const width = Math.min(440, vw - m * 2), h = pop.offsetHeight || 120;
+      const clampX = (x: number) => Math.max(m, Math.min(x, vw - width - m)), clampY = (y: number) => Math.max(m, Math.min(y, vh - h - m));
+      // Beside the orb when there is room, else above it, else below: always inside the viewport.
+      const next = d.left - gap - width >= m ? { left: d.left - gap - width, top: clampY(d.top + d.height / 2 - h / 2) }
+        : d.right + gap + width <= vw - m ? { left: d.right + gap, top: clampY(d.top + d.height / 2 - h / 2) }
+        : d.top - gap - h >= m ? { left: clampX(d.left + d.width / 2 - width / 2), top: d.top - gap - h }
+        : { left: clampX(d.left + d.width / 2 - width / 2), top: clampY(d.bottom + gap) };
+      setWhisperPos(p => p && p.left === next.left && p.top === next.top && p.width === width ? p : { ...next, width });
+    };
+    place();
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(place);
+    if (whisperRef.current) ro?.observe(whisperRef.current);
+    const dock = dockRef.current?.closest<HTMLElement>('.tai-dock'); if (dock) ro?.observe(dock);
+    window.addEventListener('resize', place);
+    return () => { ro?.disconnect(); window.removeEventListener('resize', place); };
+  }, [whisperOpen]);
+
+  // Placing the Mini moves the composer without resizing it, which ResizeObserver cannot see: tell the Surface Field's void
+  // (surface/useSurfaceVoid SURFACE_LAYOUT_EVENT) so the deformation follows the opening, not where it was first mounted.
+  useEffect(() => { if (whisperPos) window.dispatchEvent(new Event('locai:surface-layout')); }, [whisperPos]);
 
   const setMode = useCallback((m: TaiMode) => { prevRect.current = host.isConnected ? host.getBoundingClientRect() : null; session.mode = m; setModeState(m); }, [host]);
   /* v6.8.2.1 §tai.quality_log_copy — a manual change is logged as manual; only adaptive step-downs are "slow frames". */
@@ -570,7 +617,7 @@ export function TaiCompanion({ active, selected, createRenderer, webgl, lifecycl
       {/* v6.8.5 (TAI Tuning): the stage stays mounted, hidden, while another Test Lab view is open, so the live session
           controls in the rail, an unsaved behavior prompt and the chosen transport survive the switch (#54, #60). */}
       {conversation && (
-        <TaiStage hidden={!selected} conversation={conversation} mode={mode} stageFrame={imageDraft ? <TaiImageDrop {...imageDraft} enabled={active && selected && mode === 'full'}>{stageFrame}</TaiImageDrop> : stageFrame} liveness={liveness} controls={controlsNode} reactions={reactionsNode} rehearse={rehearseNode}
+        <TaiStage hidden={!selected} conversation={conversation} composerHeld={whisperOpen ? heldHeight : null} mode={mode} stageFrame={imageDraft ? <TaiImageDrop {...imageDraft} enabled={active && selected && mode === 'full'}>{stageFrame}</TaiImageDrop> : stageFrame} liveness={liveness} controls={controlsNode} reactions={reactionsNode} rehearse={rehearseNode}
           hud={mode === 'full' && !fallback ? hud : null} honesty={honesty} lifecycle={lifecycle} context={context} renderSettings={renderSettings} />
       )}
       {selected && !conversation && (
@@ -600,6 +647,16 @@ export function TaiCompanion({ active, selected, createRenderer, webgl, lifecycl
       {mode === 'minimized' && (
         <div className="tai-dock" aria-label="TAI docked" data-tai-dock>
           <div className="tai-dock-orb" ref={dockRef}>{fallback && <StaticNet size={132} />}</div>
+          {conversation && <button ref={summonRef} type="button" className="tai-dock-summon" data-tai-summon aria-haspopup="dialog" aria-expanded={whisperOpen}
+            aria-label={whisperOpen ? 'Close the TAI composer' : 'Talk to TAI (Ctrl+Shift+Space)'} title={whisperOpen ? 'Close (Esc)' : 'Talk to TAI · Ctrl+Shift+Space'}
+            onClick={() => (whisperOpen ? closeWhisper() : openWhisper())} />}
+          {whisperOpen && conversation && (
+            <div ref={whisperRef} className="tai-whisper" role="dialog" aria-label="Talk to TAI" data-tai-whisper
+              style={whisperPos ? { left: whisperPos.left, top: whisperPos.top, width: whisperPos.width } : { opacity: 0, pointerEvents: 'none' }}
+              onKeyDownCapture={e => { if (e.key === 'Escape' && !e.currentTarget.querySelector('#tl-commands')) { e.preventDefault(); e.stopPropagation(); closeWhisper(); } }}>
+              {conversation.renderComposer ? conversation.renderComposer('mini', { autoFocus: true }) : conversation.composer}
+            </div>
+          )}
           {fallback && <span className="tai-dock-status" role="status">Still network · 3D unavailable</span>}
           {conversation && !['idle', 'stopped', 'error'].includes(conversation.session.state) && conversation.session.mode !== 'text' && (
             <span className="tai-dock-live" role="status" data-tai-dock-live>
@@ -625,8 +682,8 @@ function greetingFor(d: Date): string {
   const h = d.getHours();
   return h < 5 ? 'Good night' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
 }
-function TaiStage({ hidden = false, conversation, mode, stageFrame, liveness, controls, reactions, rehearse, hud, honesty, lifecycle, context, renderSettings }: {
-  hidden?: boolean; conversation: TaiConversationProps; mode: string; stageFrame: ReactNode; liveness: ReactNode; controls: ReactNode; reactions: ReactNode; rehearse: ReactNode;
+function TaiStage({ hidden = false, conversation, composerHeld = null, mode, stageFrame, liveness, controls, reactions, rehearse, hud, honesty, lifecycle, context, renderSettings }: {
+  hidden?: boolean; conversation: TaiConversationProps; composerHeld?: number | null; mode: string; stageFrame: ReactNode; liveness: ReactNode; controls: ReactNode; reactions: ReactNode; rehearse: ReactNode;
   hud?: ReactNode; honesty: ReactNode; lifecycle?: ReactNode; context?: ReactNode; renderSettings?: (content:ReactNode)=>ReactNode;
 }) {
   const parts = useTaiConversationParts(conversation);
@@ -659,7 +716,10 @@ function TaiStage({ hidden = false, conversation, mode, stageFrame, liveness, co
         </header>
         <div className="taui-stage">{stageFrame}{parts.streamer}</div>
         <div className="taui-conversation" aria-label="TAI conversation">
-          <div className="taui-composer">{conversation.composer}</div>{conversation.approvals}{conversation.vision}{parts.inspector}
+          {/* v6.8.5.2: while the Mini composer holds the one composer, this space keeps its height (the stage never moves). */}
+          <div className="taui-composer" data-taui-composer-held={composerHeld != null ? '' : undefined} style={composerHeld != null ? { minHeight: composerHeld } : undefined}>
+            {composerHeld != null ? <p className="tai-fine taui-composer-away">The composer is open beside the docked TAI.</p> : conversation.renderComposer ? conversation.renderComposer('full') : conversation.composer}
+          </div>{conversation.approvals}{conversation.vision}{parts.inspector}
         </div>
       </div>
       {renderSettings ? renderSettings(settings) : <aside className="taui-rail taui-rail-session" aria-label="Voice and session">{settings}</aside>}

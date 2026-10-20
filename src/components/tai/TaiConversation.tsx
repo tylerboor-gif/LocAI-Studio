@@ -61,6 +61,9 @@ export interface TaiConversationProps {
   onInterrupt: () => void;
   busy?: boolean;
   composer: ReactNode;
+  /** v6.8.5.2 Gate E — the same composer in either presentation (the stage's Void, or the summoned Mini Whisper Dock).
+   *  The host renders it; only one presentation is mounted at a time. Absent → `composer` is used as is. */
+  renderComposer?: (presentation: 'full' | 'mini', opts?: { autoFocus?: boolean }) => ReactNode;
   tools?: ReactNode;
   approvals?:ReactNode;
   /** v6.8.5.1 (#59) — Vision Evidence: inspect, confirm and grade one TAI look. Beside the conversation, never over TAI. */

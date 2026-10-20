@@ -1,0 +1,60 @@
+/* v6.8.5.2 Gate E — THE VOID COMPOSER. The universal composer is an opening in LocAI's surface: an opaque BLACK interior
+   in light AND dark themes (never white, never glass, never a provider colour), with the honeycomb bent around it by the
+   existing Surface Field shader (field.glsl.ts). Depth comes from an inner shadow falling from the upper lip, a hairline
+   neutral rim light and a soft outer recess; there is no bloom, blur or painted honeycomb. The same rules dress the
+   full stage composer and the summoned Mini (Whisper Dock); only the size differs. */
+.tai-panel[data-taui] .taui-composer,
+.tai-panel[data-taui] .taui-composer:focus-within {
+  background: transparent; border: 0; padding: 0; box-shadow: none;
+  backdrop-filter: none; -webkit-backdrop-filter: none;
+}
+:is(.tai-panel[data-taui], .tai-whisper) .tai-void {
+  --void-ink: #f2f2f3; --void-dim: rgba(242, 242, 243, .5); --void-rule: rgba(255, 255, 255, .09);
+  position: relative; isolation: isolate; color: var(--void-ink);
+  background: #000;
+  border-radius: 22px; padding: 12px 14px 9px;
+  box-shadow:
+    inset 0 16px 26px -14px #000,                      /* the lip's shadow falling into the opening */
+    inset 0 1px 0 rgba(255, 255, 255, .11),             /* lit upper lip */
+    inset 0 0 0 1px rgba(255, 255, 255, .065),          /* hairline rim */
+    0 0 0 1px rgba(0, 0, 0, .5),                        /* the cut edge */
+    0 10px 34px -6px rgba(0, 0, 0, .45);                /* the recess darkens the surface just beyond the edge */
+  animation: tai-void-open .42s cubic-bezier(.2, .8, .2, 1) both;
+}
+:is(.tai-panel[data-taui], .tai-whisper) .tai-void:focus-within { box-shadow: inset 0 16px 26px -14px #000, inset 0 1px 0 rgba(255, 255, 255, .16), inset 0 0 0 1px rgba(255, 255, 255, .12), 0 0 0 1px rgba(0, 0, 0, .55), 0 10px 34px -6px rgba(0, 0, 0, .5); }
+@keyframes tai-void-open { from { opacity: 0; transform: scale(.986); } to { opacity: 1; transform: none; } }
+:is(.tai-panel[data-taui], .tai-whisper) .tai-void .tl-composer textarea { color: var(--void-ink); caret-color: #fff; background: transparent; }
+:is(.tai-panel[data-taui], .tai-whisper) .tai-void .tl-composer textarea::placeholder { color: var(--void-dim); }
+:is(.tai-panel[data-taui], .tai-whisper) .tai-void .tai-composer-preview, :is(.tai-panel[data-taui], .tai-whisper) .tai-void .tai-composer-preview :is(p, dt, dd, pre) { color: var(--void-dim); }
+:is(.tai-panel[data-taui], .tai-whisper) .tai-void .tai-composer-preview strong, :is(.tai-panel[data-taui], .tai-whisper) .tai-void .tai-composer-preview dd { color: var(--void-ink); }
+:is(.tai-panel[data-taui], .tai-whisper) .tai-void .taui-composer-bar { border-top-color: var(--void-rule); }
+/* Controls inside the opening are neutral: legible on black, never tinted by the provider space. */
+:is(.tai-panel[data-taui], .tai-whisper) .tai-void .taui-composer-bar .btn { color: var(--void-ink); border: 0.5px solid rgba(255, 255, 255, .16); background: rgba(255, 255, 255, .04); }
+:is(.tai-panel[data-taui], .tai-whisper) .tai-void .taui-composer-bar .btn:hover:not(:disabled) { background: rgba(255, 255, 255, .1); }
+:is(.tai-panel[data-taui], .tai-whisper) .tai-void .taui-composer-bar .btn-primary { background: #f2f2f3; color: #000; border-color: #f2f2f3; }
+:is(.tai-panel[data-taui], .tai-whisper) .tai-void .taui-composer-bar .btn-primary:disabled { background: rgba(255, 255, 255, .12); color: rgba(255, 255, 255, .45); border-color: transparent; }
+.test-lab :is(.tai-panel[data-taui], .tai-whisper) .tai-void .taui-composer-bar .taui-destinations { background: rgba(255, 255, 255, .05); border: 0.5px solid rgba(255, 255, 255, .16); color: var(--void-ink); }
+:is(.tai-panel[data-taui], .tai-whisper) .tai-void .tl-error { color: #ff9b9b; }
+:is(.tai-panel[data-taui], .tai-whisper) .tai-void :focus-visible:not(textarea) { outline: 2px solid rgba(255, 255, 255, .7); outline-offset: 2px; }
+/* The text field IS the opening: its focus is the brighter rim (:focus-within above), not a box drawn inside the void. */
+:is(.tai-panel[data-taui], .tai-whisper) .tai-void .tl-composer textarea, :is(.tai-panel[data-taui], .tai-whisper) .tai-void .tl-composer textarea:focus { outline: none; border-color: transparent; box-shadow: none; }
+/* Where the field cannot bend (reduced motion, Canvas2D, GPU busy) the opening is carved statically: a deeper lip and a
+   bevelled edge, and nothing claims a real-time deformation (data-void-deform="static"). */
+:is(.tai-panel[data-taui], .tai-whisper) .tai-void[data-void-deform="static"] {
+  box-shadow: inset 0 18px 30px -12px #000, inset 0 1px 0 rgba(255, 255, 255, .12), inset 0 0 0 1px rgba(255, 255, 255, .07),
+    0 0 0 1px rgba(0, 0, 0, .55), 0 0 0 5px color-mix(in srgb, var(--bg) 70%, #000 30%), 0 12px 36px -6px rgba(0, 0, 0, .5);
+}
+/* The Mini presentation: the same opening, smaller. */
+:is(.tai-panel[data-taui], .tai-whisper) .tai-void-mini { border-radius: 18px; padding: 9px 11px 7px; }
+:is(.tai-panel[data-taui], .tai-whisper) .tai-void-mini .tl-composer textarea { font-size: 14px; max-height: 22vh; }
+:is(.tai-panel[data-taui], .tai-whisper) .tai-void-mini .taui-composer-bar { padding-top: 5px; }
+:is(.tai-panel[data-taui], .tai-whisper) .tai-void-mini .taui-composer-bar .btn, .test-lab :is(.tai-panel[data-taui], .tai-whisper) .tai-void-mini .taui-composer-bar .taui-destinations { min-height: 26px; padding: 3px 11px; font-size: 12px; }
+.tai-whisper { position: fixed; z-index: 56; max-width: calc(100vw - 32px); }
+.taui-composer-away { margin: 0; padding: 12px 4px; text-align: center; }
+/* The docked orb is the summon control: no hover opening, a clear focus ring, neutral colour. */
+.tai-dock { isolation: isolate; }
+.tai-dock-summon { position: absolute; top: 0; left: 0; width: 100%; aspect-ratio: 1; border-radius: 50%; border: 0; padding: 0; background: transparent; cursor: pointer; z-index: 1; }
+.tai-dock-summon:focus-visible { outline: 2px solid color-mix(in srgb, var(--text) 70%, transparent); outline-offset: 4px; }
+.tai-dock-summon[aria-expanded="true"] { box-shadow: 0 0 0 1px color-mix(in srgb, var(--text) 25%, transparent); }
+@media (prefers-reduced-motion: reduce) { :is(.tai-panel[data-taui], .tai-whisper) .tai-void { animation: none; } }
+@media (max-width: 640px) { :is(.tai-panel[data-taui], .tai-whisper) .tai-void { border-radius: 18px; padding: 10px 11px 8px; } }

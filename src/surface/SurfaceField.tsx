@@ -29,6 +29,7 @@ import { createCanvasRenderer } from './renderer.canvas';
 import { type FieldRenderer, effectiveDpr } from './renderer';
 import { getTier, subscribeTier, feedFrameCost, setUserTier, type Tier } from './tier';
 import { clearImpulses } from './impulses';
+import { setVoidRenderMode } from './voidField';
 
 export function SurfaceField() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -49,6 +50,7 @@ export function SurfaceField() {
     if (tier === 'calm' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
       // Nothing at all under reduced motion. Not a slower field — no field.
       canvas.removeAttribute('data-ready');
+      setVoidRenderMode('static');
       return;
     }
 
@@ -90,6 +92,8 @@ export function SurfaceField() {
     }
 
     const r = renderer;
+    // v6.8.5.2: only the WebGL field can bend around the composer void; every other tier shows a static opening.
+    setVoidRenderMode(tier === 'living' && renderer.kind === 'webgl' ? 'live' : 'static');
 
     const sync = () => {
       const w = window.innerWidth;
@@ -151,9 +155,13 @@ export function SurfaceField() {
       spaceObserver.disconnect();
       themeMq?.removeEventListener('change', onTheme);
       r.destroy();
+      setVoidRenderMode('static');
       canvas.removeAttribute('data-ready');
     };
   }, [tier]);
 
-  return <canvas ref={canvasRef} className="surface-field" aria-hidden="true" />;
+  // A canvas holds one kind of context for life: once Canvas2D has drawn on it, getContext('webgl2') returns null. The tier
+  // starts at 'calm' and App's initTier() runs after this child's first effect, so without a fresh element per renderer
+  // kind the living tier silently fell back to Canvas2D (v6.8.5.2 Gate E: the void needs the real WebGL field).
+  return <canvas key={tier === 'living' ? 'webgl' : 'canvas2d'} ref={canvasRef} className="surface-field" aria-hidden="true" />;
 }

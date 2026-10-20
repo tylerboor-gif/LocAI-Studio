@@ -3,7 +3,8 @@
  * layer (not components/tai) because it carries navigation authority via useLabComposer → onNavigate.
  * Ids, labels and ARIA wiring are unchanged from the v6.8.x Composer.
  */
-import {useLayoutEffect} from 'react';
+import {useEffect, useLayoutEffect, useRef} from 'react';
+import { useSurfaceVoid } from '../surface/useSurfaceVoid';
 import { COMMANDS } from "../utils/testLab/commands";
 import type { LabComposerModel } from "../utils/testLab/useLabComposer";
 
@@ -11,7 +12,16 @@ import type { LabComposerModel } from "../utils/testLab/useLabComposer";
  *  They only FILL the composer with a real command; Enter or the button acts. */
 const QUICK = COMMANDS.filter((c) => c.resolver === "destination");
 
-export function LabComposer({ m, conversationHint, quick = false }: { m: LabComposerModel; conversationHint: string; quick?: boolean }) {
+/**
+ * v6.8.5.2 Gate E — `presentation` makes the universal composer the VOID: an opaque black opening in the Surface Field
+ * (black in light and dark themes), with the honeycomb bent around it by the existing field shader. `full` sits under
+ * TAI on the stage; `mini` is the summoned Whisper Dock beside the docked orb. Both are this one component on the same
+ * LabComposerModel (one draft, one route parser, one send authority); only one is mounted at a time.
+ */
+export function LabComposer({ m, conversationHint, quick = false, presentation, autoFocus = false }: { m: LabComposerModel; conversationHint: string; quick?: boolean; presentation?: 'full' | 'mini'; autoFocus?: boolean }) {
+  const root = useRef<HTMLDivElement>(null);
+  const deform = useSurfaceVoid(root, !!presentation);
+  useEffect(() => { if (autoFocus) m.input.current?.focus({ preventScroll: true }); }, [autoFocus, m.input]);
   useLayoutEffect(()=>{
     const input=m.input.current;if(!quick||!input?.style||!Number.isFinite(input.scrollHeight)||input.scrollHeight===0)return;
     if(!m.command){input.style.height='36px';input.style.overflowY='hidden';return;}
@@ -83,7 +93,8 @@ export function LabComposer({ m, conversationHint, quick = false }: { m: LabComp
     /* v6.8.3.2 reissue — TAI's universal composer: one floating surface in the shared composer language. The input
        leads; a single row of compact pills carries destination choice, name refresh and the one primary action. */
     return (
-      <div className="tai-composer taui-universal" data-tai-composer data-composer-layout="universal" data-composer-mode={m.conversational ? 'conversation' : undefined}>
+      <div ref={root} className={`tai-composer taui-universal${presentation ? ` tai-void tai-void-${presentation}` : ''}`} data-tai-composer data-composer-layout="universal" data-composer-mode={m.conversational ? 'conversation' : undefined}
+        {...(presentation ? { 'data-void-presentation': presentation, 'data-void-deform': deform } : {})}>
         {input}
         <div className="tl-preview tai-composer-preview" aria-live="polite">{status}{choices}{messages}</div>
         <div className="tai-composer-actions taui-composer-bar">

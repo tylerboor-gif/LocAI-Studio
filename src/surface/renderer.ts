@@ -7,6 +7,8 @@
  */
 
 export interface FieldRenderer {
+  /** v6.8.5.2 — which implementation this is (only 'webgl' can deform the field around the composer void). */
+  readonly kind?: 'webgl' | 'canvas';
   /** Size in CSS px and the device-pixel ratio actually being used. */
   resize(cssW: number, cssH: number, dpr: number): void;
   /**

@@ -1,0 +1,514 @@
+{
+  "capturedAt": "2026-10-20T03:35:16.531Z",
+  "renderer": "Chromium headless, WebGL2 via ANGLE/SwiftShader (CPU)",
+  "runs": {
+    "dark": {
+      "full": {
+        "tier": {
+          "tier": "living",
+          "reason": "best-available",
+          "ceiling": "living",
+          "p95": -1
+        },
+        "surface": "living",
+        "canvasContext": "webgl2",
+        "composers": [
+          {
+            "presentation": "full",
+            "deform": "live",
+            "background": "rgb(0, 0, 0)",
+            "rect": {
+              "x": 542,
+              "y": 731,
+              "w": 573,
+              "h": 128
+            },
+            "radius": "22px"
+          }
+        ],
+        "claim": {
+          "geom": {
+            "x": 540,
+            "y": 731,
+            "w": 576,
+            "h": 129,
+            "r": 22
+          },
+          "band": 96,
+          "push": 18
+        },
+        "renderMode": "live",
+        "stage": {
+          "x": 536,
+          "y": 327,
+          "w": 584,
+          "h": 378
+        },
+        "panel": {
+          "x": 272,
+          "y": 190,
+          "w": 848,
+          "h": 698
+        },
+        "composerSlot": {
+          "x": 540,
+          "y": 731,
+          "w": 576,
+          "h": 129
+        }
+      },
+      "deformClip": {
+        "x": 402,
+        "y": 601,
+        "width": 853,
+        "height": 299
+      },
+      "typing": {
+        "stageBefore": {
+          "x": 536,
+          "y": 276,
+          "w": 584,
+          "h": 429
+        },
+        "stageAfter": {
+          "x": 536,
+          "y": 276,
+          "w": 584,
+          "h": 429
+        },
+        "voidBefore": {
+          "x": 540,
+          "y": 731,
+          "w": 576,
+          "h": 129
+        },
+        "voidAfter": {
+          "x": 540,
+          "y": 731,
+          "w": 576,
+          "h": 129
+        }
+      },
+      "shaderCost": {
+        "msPerFullScreenPassWithVoid": [
+          117,
+          108.1,
+          108.1
+        ],
+        "msPerFullScreenPassWithoutVoid": [
+          100.6,
+          114.3,
+          99.4
+        ],
+        "medianWith": 108.1,
+        "medianWithout": 100.6,
+        "ratio": 1.075,
+        "drawingBuffer": [
+          1440,
+          900
+        ],
+        "tierAfter": {
+          "tier": "living",
+          "reason": "best-available",
+          "ceiling": "living",
+          "p95": -1
+        }
+      },
+      "mini": {
+        "tier": {
+          "tier": "living",
+          "reason": "best-available",
+          "ceiling": "living",
+          "p95": -1
+        },
+        "surface": "living",
+        "canvasContext": "webgl2",
+        "composers": [
+          {
+            "presentation": "mini",
+            "deform": "live",
+            "background": "rgb(0, 0, 0)",
+            "rect": {
+              "x": 103,
+              "y": 729,
+              "w": 440,
+              "h": 124
+            },
+            "radius": "18px"
+          }
+        ],
+        "claim": {
+          "geom": {
+            "x": 102.82810974121094,
+            "y": 728.75,
+            "w": 440,
+            "h": 124,
+            "r": 18
+          },
+          "band": 96,
+          "push": 18
+        },
+        "renderMode": "live",
+        "stage": {
+          "x": 536,
+          "y": 276,
+          "w": 584,
+          "h": 429
+        },
+        "panel": {
+          "x": 272,
+          "y": 190,
+          "w": 848,
+          "h": 698
+        },
+        "composerSlot": {
+          "x": 540,
+          "y": 731,
+          "w": 576,
+          "h": 129
+        },
+        "msToMatch": 0,
+        "stageBeforeSummon": {
+          "x": 536,
+          "y": 276,
+          "w": 584,
+          "h": 429
+        },
+        "composerSlotBeforeSummon": {
+          "x": 540,
+          "y": 731,
+          "w": 576,
+          "h": 129
+        },
+        "focused": true,
+        "claimMatchesRect": true
+      },
+      "afterEscape": {
+        "whisperOpen": 0,
+        "focusOnSummon": true,
+        "claim": {
+          "geom": {
+            "x": 540,
+            "y": 731,
+            "w": 576,
+            "h": 129,
+            "r": 22
+          },
+          "band": 96,
+          "push": 18
+        }
+      },
+      "errors": [],
+      "blockedRequests": 2
+    },
+    "light": {
+      "full": {
+        "tier": {
+          "tier": "living",
+          "reason": "best-available",
+          "ceiling": "living",
+          "p95": -1
+        },
+        "surface": "living",
+        "canvasContext": "webgl2",
+        "composers": [
+          {
+            "presentation": "full",
+            "deform": "live",
+            "background": "rgb(0, 0, 0)",
+            "rect": {
+              "x": 540,
+              "y": 731,
+              "w": 576,
+              "h": 129
+            },
+            "radius": "22px"
+          }
+        ],
+        "claim": {
+          "geom": {
+            "x": 540,
+            "y": 731,
+            "w": 576,
+            "h": 129,
+            "r": 22
+          },
+          "band": 96,
+          "push": 18
+        },
+        "renderMode": "live",
+        "stage": {
+          "x": 536,
+          "y": 327,
+          "w": 584,
+          "h": 378
+        },
+        "panel": {
+          "x": 272,
+          "y": 190,
+          "w": 848,
+          "h": 698
+        },
+        "composerSlot": {
+          "x": 540,
+          "y": 731,
+          "w": 576,
+          "h": 129
+        }
+      },
+      "deformClip": {
+        "x": 400,
+        "y": 601,
+        "width": 856,
+        "height": 299
+      },
+      "typing": {
+        "stageBefore": {
+          "x": 536,
+          "y": 327,
+          "w": 584,
+          "h": 378
+        },
+        "stageAfter": {
+          "x": 536,
+          "y": 327,
+          "w": 584,
+          "h": 378
+        },
+        "voidBefore": {
+          "x": 540,
+          "y": 731,
+          "w": 576,
+          "h": 129
+        },
+        "voidAfter": {
+          "x": 540,
+          "y": 731,
+          "w": 576,
+          "h": 129
+        }
+      },
+      "shaderCost": {
+        "msPerFullScreenPassWithVoid": [
+          244.8,
+          223.7,
+          221.9
+        ],
+        "msPerFullScreenPassWithoutVoid": [
+          228.8,
+          225.3,
+          234.6
+        ],
+        "medianWith": 223.7,
+        "medianWithout": 228.8,
+        "ratio": 0.978,
+        "drawingBuffer": [
+          1440,
+          900
+        ],
+        "tierAfter": {
+          "tier": "living",
+          "reason": "best-available",
+          "ceiling": "living",
+          "p95": -1
+        }
+      },
+      "mini": {
+        "tier": {
+          "tier": "living",
+          "reason": "best-available",
+          "ceiling": "living",
+          "p95": -1
+        },
+        "surface": "living",
+        "canvasContext": "webgl2",
+        "composers": [
+          {
+            "presentation": "mini",
+            "deform": "live",
+            "background": "rgb(0, 0, 0)",
+            "rect": {
+              "x": 103,
+              "y": 703,
+              "w": 440,
+              "h": 124
+            },
+            "radius": "18px"
+          }
+        ],
+        "claim": {
+          "geom": {
+            "x": 102.82810974121094,
+            "y": 703.15625,
+            "w": 440,
+            "h": 124,
+            "r": 18
+          },
+          "band": 96,
+          "push": 18
+        },
+        "renderMode": "live",
+        "stage": {
+          "x": 536,
+          "y": 276,
+          "w": 584,
+          "h": 429
+        },
+        "panel": {
+          "x": 272,
+          "y": 190,
+          "w": 848,
+          "h": 698
+        },
+        "composerSlot": {
+          "x": 540,
+          "y": 731,
+          "w": 576,
+          "h": 129
+        },
+        "msToMatch": 2695,
+        "stageBeforeSummon": {
+          "x": 536,
+          "y": 276,
+          "w": 584,
+          "h": 429
+        },
+        "composerSlotBeforeSummon": {
+          "x": 540,
+          "y": 731,
+          "w": 576,
+          "h": 129
+        },
+        "focused": true,
+        "claimMatchesRect": true
+      },
+      "afterEscape": {
+        "whisperOpen": 0,
+        "focusOnSummon": true,
+        "claim": {
+          "geom": {
+            "x": 540,
+            "y": 731,
+            "w": 576,
+            "h": 129,
+            "r": 22
+          },
+          "band": 96,
+          "push": 18
+        }
+      },
+      "errors": [],
+      "blockedRequests": 2
+    },
+    "reduced-dark": {
+      "tier": {
+        "tier": "calm",
+        "reason": "reduced-motion",
+        "ceiling": "living",
+        "p95": -1
+      },
+      "surface": "calm",
+      "canvasContext": "webgl2",
+      "composers": [
+        {
+          "presentation": "full",
+          "deform": "static",
+          "background": "rgb(0, 0, 0)",
+          "rect": {
+            "x": 540,
+            "y": 731,
+            "w": 576,
+            "h": 129
+          },
+          "radius": "22px"
+        }
+      ],
+      "claim": {
+        "geom": {
+          "x": 540,
+          "y": 731,
+          "w": 576,
+          "h": 129,
+          "r": 22
+        },
+        "band": 96,
+        "push": 18
+      },
+      "renderMode": "static",
+      "stage": {
+        "x": 536,
+        "y": 327,
+        "w": 584,
+        "h": 378
+      },
+      "panel": {
+        "x": 272,
+        "y": 190,
+        "w": 848,
+        "h": 698
+      },
+      "composerSlot": {
+        "x": 540,
+        "y": 731,
+        "w": 576,
+        "h": 129
+      },
+      "errors": []
+    },
+    "reduced-light": {
+      "tier": {
+        "tier": "calm",
+        "reason": "reduced-motion",
+        "ceiling": "living",
+        "p95": -1
+      },
+      "surface": "calm",
+      "canvasContext": "webgl2",
+      "composers": [
+        {
+          "presentation": "full",
+          "deform": "static",
+          "background": "rgb(0, 0, 0)",
+          "rect": {
+            "x": 540,
+            "y": 731,
+            "w": 576,
+            "h": 129
+          },
+          "radius": "22px"
+        }
+      ],
+      "claim": {
+        "geom": {
+          "x": 540,
+          "y": 731,
+          "w": 576,
+          "h": 129,
+          "r": 22
+        },
+        "band": 96,
+        "push": 18
+      },
+      "renderMode": "static",
+      "stage": {
+        "x": 536,
+        "y": 327,
+        "w": 584,
+        "h": 378
+      },
+      "panel": {
+        "x": 272,
+        "y": 190,
+        "w": 848,
+        "h": 698
+      },
+      "composerSlot": {
+        "x": 540,
+        "y": 731,
+        "w": 576,
+        "h": 129
+      },
+      "errors": []
+    }
+  }
+}

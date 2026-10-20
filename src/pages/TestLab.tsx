@@ -132,6 +132,7 @@ export function TestLab({
   const configVersion = useSyncExternalStore(subscribeModelConfig, modelConfigVersion);
   const [startedWith, setStartedWith] = useState<TaiConfigValues | null>(null);
   const composer = useLabComposer({ active, onNavigate, onSay: async (text) => { await controller.say(text); } });
+  const composerHint = session.mode === "text" ? "Notes mode records text without a model. Select and start Local Qwen text/Apple voice, Grok or Gemini Live for replies." : "Enter sends this to TAI in the current session.";
 
   useEffect(() => {
     if (!active) return;
@@ -457,7 +458,8 @@ export function TestLab({
             onStart: (mode, consent) => void (getAmbient().armed ? endAmbient("owner").then(() => startSession(mode, consent)) : startSession(mode, consent)),   // a live session ends ambient first
             onStop: () => { discardLook("session-ended"); void controller.stop("stopped by owner"); },
             onInterrupt: () => void controller.interrupt("stop-control"),
-            composer: <LabComposer m={composer} quick conversationHint={session.mode === "text" ? "Notes mode records text without a model. Select and start Local Qwen text/Apple voice, Grok or Gemini Live for replies." : "Enter sends this to TAI in the current session."} />,
+            composer: <LabComposer m={composer} quick conversationHint={composerHint} />,
+            renderComposer: (presentation, o) => <LabComposer m={composer} quick presentation={presentation} autoFocus={o?.autoFocus} conversationHint={composerHint} />,
             approvals:<TaiRetrievalApprovals/>,tools: <LabComposerHelp m={composer}/>,
             vision:<TaiVisionEvidence session={session} onAsk={text=>controller.say(text)} onStartLocal={()=>startSession("qwen-local")}/>,
             renderVisionEvidence:(s,responseId,onClose)=><TaiVisionInspect session={s} responseId={responseId} onClose={onClose}/>,

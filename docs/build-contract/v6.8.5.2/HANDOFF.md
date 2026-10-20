@@ -152,3 +152,84 @@ Ask Qwen + Apple Intelligence for a long answer (e.g. "give me ten tips for reco
 6. Switch to Immediate cutoff and repeat 1: the aside stops TAI (v6.8.5 behaviour).
 Record which steps matched, plus `bargeInStats` counters `yield.*` from Diagnostics. Not expected to work: telling two
 people apart, or an aside that starts with a correction word ("no, …") — that counts as addressed.
+
+## Gate E1 — Void Composer visual proof (STOP: owner visual review)
+
+**Status: checkpoint for owner visual review. E2/E3 styling cycles and Gate F have not started and will not start before
+the owner approves (or redirects) this proof.**
+
+The universal composer is an opening in LocAI's surface. One composer, one field, one program:
+
+- `src/surface/voidField.ts` holds ONE active opening as viewport rounded-rectangle geometry (last claimant wins: the
+  composer the owner is using now). Envelope: band **96 CSS px**, push **18 CSS px** (clamped to 140/28 for tuning),
+  emergence 420 ms ease-out (no bounce), symmetric ease-back on close.
+- `src/surface/useSurfaceVoid.ts` measures the element only on real layout change: ResizeObserver (open, close, dock, a
+  draft that grows the box), its entrance animation ending, window resize/scroll, and an explicit
+  `locai:surface-layout` event from a host that moves it without resizing it (the dock placing the Mini). Batched per
+  frame; an unchanged box (≤0.5 px) is not a change. **No keystroke or pointer move reaches the field.**
+- `field.glsl.ts` `warpAndPulse`: within the band beyond the edge, the hex **sample coordinate** is pushed outward along
+  the edge normal, so cells near the rim are drawn from farther out and the honeycomb bends down into the opening. Falloff
+  is a squared smoothstep: full push at the edge, zero value and zero slope at the band edge (no seam). The direction
+  field turns around a softer corner (≥ half the band) than the drawn 22 px corner, so the lattice is not sheared through
+  90° in 22 px. Bent cells get a small rim light (`voidRim`). Fragments outside the box grown by the band pay one compare;
+  no composer → the block is skipped. Same program, same context, same pass; no per-pixel JS.
+- `SurfaceField.tsx` reports what the field can do: `live` only for the living tier on the WebGL renderer; Canvas2D, GPU
+  busy and reduced motion report `static`, and the composer shows a carved static opening with
+  `data-void-deform="static"` — it never claims deformation it lacks. The 12 ms p95 watchdog, GPU-tier demotion and model
+  priority are unchanged; the void only forces a draw while it changes.
+- **Pre-existing bug fixed (surfaced by this gate):** the field's tier starts at `calm` and App's `initTier()` runs after
+  SurfaceField's first effect, so the first effect drew Canvas2D on the canvas and the living tier's
+  `getContext('webgl2')` then returned null on that same element — the app has been running the **Canvas2D** field even
+  on WebGL machines. The canvas now gets a fresh element per renderer kind (`key`), the minimal change; tier semantics
+  are untouched. Owner: the honeycomb on your Mac should now be the WebGL field (Diagnostics → Surface shows the tier).
+- Styling (`src/styles/71-v6852-void.css`): **pure black `#000` in both themes** (verified `rgb(0, 0, 0)` light and dark),
+  never white, glass or provider-coloured. Depth from an inner lip shadow, a hairline neutral rim and a soft outer recess;
+  neutral controls (white primary on black).
+- **Mini (E3 mechanics, unstyled beyond the void):** with TAI docked (Minimize), the orb is a button: click, Enter/Space
+  or **Ctrl+Shift+Space** opens the SAME composer beside the orb as a smaller void (`data-tai-whisper`, a dialog); Escape,
+  the orb or the shortcut closes it and focus returns to the orb. **Never opened by hover** (the orb has only a click
+  handler). Opening sends, spends and starts nothing. Only one composer is ever mounted; while the Mini holds it, the
+  stage keeps the composer's height ("The composer is open beside the docked TAI.") so nothing on the stage moves.
+
+### Evidence (genuine browser, `evidence/browser/e1/`)
+
+Produced by `evidence/harness/void-e1-capture.mjs` against the real product (Vite dev server) in headless Chromium,
+WebGL2 through ANGLE/SwiftShader (a CPU rasteriser), scripted launcher, 1440×900, no provider, no network beyond loopback.
+
+| File | What it shows |
+|---|---|
+| `full-dark.png`, `full-light.png` (+ `-zoom`) | Full composer under TAI, live WebGL field, both themes |
+| `deform-push0-*.png` vs `deform-push18-*.png` | Same layout, same geometry: push 0 vs the shipped 18 px — the only difference is the bent lattice |
+| `mini-dark.png`, `mini-light.png` (+ `-zoom`) | TAI docked, Mini summoned beside the orb; stage keeps its space |
+| `reduced-motion-*.png` (+ `-zoom`) | Reduced motion: no field, static carved opening, `data-void-deform="static"` |
+| `measurements.json` | Rects, claims, render mode, typing geometry, focus/Escape, shader cost A/B |
+
+Styling note: the Mini's text field has no inner focus box; the void's brighter rim is its focus cue (buttons keep
+a visible focus ring).
+
+Measured (both themes): canvas context `webgl2`, render mode `live`; void claim `{540,731,576×129,r22}` (the layout box:
+size from offsetWidth/Height, centre from the painted box, so the entrance animation's 0.986 scale never shrinks it);
+background `rgb(0,0,0)`; typing a 42-character sentence leaves the stage (Event Horizon) and the void rect **identical**;
+the stage rect is identical before and after summoning the Mini; the Mini claim matches its rect `{103,703–729,440×124,r18}`
+within 2 px (it converged 0–2.7 s after opening at SwiftShader's ~4–9 fps — a handful of frames; the position depends on
+where the dock sits); focus lands in the Mini; Escape closes it and returns focus to the orb; reduced motion → tier
+`calm (reduced-motion)`, `static`, still black. Shader cost, ms per full-screen 1440×900 pass, median of 3 alternated:
+dark 108.1 with the void vs 100.6 released (×1.075), light 223.7 vs 228.8 (×0.978) — within this rasteriser's run-to-run
+noise; the tier stayed `living`. These are **SwiftShader CPU** timings (the ratio is the evidence, not the milliseconds)
+and not a GPU or Mac claim; the watchdog p95 cannot be read here (a CPU rasteriser never reaches 45 frames in its 2 s
+window), so step 5 below is the owner-Mac performance check.
+
+Proofs: `tests/mounted-ui/tai-void-composer.tsx` (4): geometry contract (bounds, easing, last claimant, jitter, no
+keystroke updates); shader/renderer wiring in the one program and context, falloff zero-slope, static fallback, canvas
+key; black-in-both-themes CSS; and the mounted Test Lab: full void → minimise → summon (click, shortcut; no hover/focus
+opening) → one composer, focus, stage space kept, nothing sent → a re-placement reaches the field → Escape → focus back.
+
+### Owner visual review (about 5 minutes) — please approve or redirect before E2/E3
+
+1. Open Test Lab → TAI Companion in dark, then light. The composer is a black opening; the honeycomb around it bends
+   into it (move the pointer near it to wake the field). Compare with `deform-push0` vs `deform-push18`.
+2. Type a long sentence: TAI and the Event Horizon must not move or resize.
+3. Minimise TAI; click the orb (or Ctrl+Shift+Space): the Mini opens beside it, focused. Escape closes it.
+4. macOS Reduce Motion on: the composer is a static carved opening, no deformation.
+5. Diagnostics → Surface: tier `living`, p95 under 12 ms with the composer open.
+Tuning knobs if the look needs to change: band/push (`VOID_ENVELOPE`), rim light (`voidRim * 0.42` / `* 0.35`), the CSS lip.

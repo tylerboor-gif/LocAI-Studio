@@ -108,6 +108,7 @@ export function createCanvasRenderer(
   }
 
   return {
+    kind: 'canvas' as const,
     resize(w, h, d) {
       cssW = w; cssH = h; dpr = d;
       const bw = Math.max(1, Math.round(w * d));

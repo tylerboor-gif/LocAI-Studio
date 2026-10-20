@@ -52,4 +52,13 @@ claims:
   - id: v6852.local_interruption_yield
     required: true
     evidence: [production-behavior]
+  - id: v6852.void_geometry
+    required: true
+    evidence: [production-behavior]
+  - id: v6852.void_composer
+    required: true
+    evidence: [production-mount]
+  - id: v6852.mini_composer
+    required: true
+    evidence: [production-mount]
 ```
