@@ -1,0 +1,31 @@
+# v6.8.5.2 permanent qualification claim mapping
+
+Engineering claims for the v6.8.5.2 candidate (TAI companion intelligence, conversational vision and the Void Composer),
+added gate by gate. Deterministic evidence runs against production modules with fixture twins and scripted launchers. It
+does not settle anything only the owner's Mac can show: native Swift compiles, real MLX inference, camera/screen
+permission prompts, real speech, visible WebGL deformation, or owner acceptance. Prior release declarations and historical
+receipts are unchanged.
+
+```yaml
+release: "6.8.5.2"
+schema: "locai-build-claims-v1"
+claims:
+  - id: v6852.look_intents
+    required: true
+    evidence: [production-behavior]
+  - id: v6852.look_clarification
+    required: true
+    evidence: [production-behavior]
+  - id: v6852.vision_turn_evidence
+    required: true
+    evidence: [production-mount]
+  - id: v6852.look_media_retention
+    required: true
+    evidence: [production-behavior]
+  - id: v6852.look_media_quota
+    required: true
+    evidence: [production-behavior]
+  - id: v6852.iris_refinement
+    required: true
+    evidence: [production-behavior]
+```

@@ -8,6 +8,7 @@ import { loadTaiBehavior } from '../behaviorPrefs';
 import { BRAIN_MANIFESTS, APPLE_COMPACTION_INSTRUCTIONS } from './manifests';
 import type { Brain, BrainManifest } from '../contracts';
 import type { TaiResponderContext } from '../responder';
+import { lookRequest, lookUnsupportedReason } from '../senses/look';
 
 export interface AppleReplyMetrics {
   ttftMs: number | null; totalMs: number; chars: number; estTokens: number; prewarmed: boolean; turn: number;
@@ -74,6 +75,13 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
     },
     async respond(userText: string, context: TaiResponderContext) {
       const signal = context.signal ?? new AbortController().signal;
+      // v6.8.5.2: standing alone, Apple Intelligence cannot see pixels; a look request gets the truthful host sentence
+      // (nothing captured) instead of a model guess. In Qwen + Apple the hybrid sends looks to Qwen before this.
+      if (refusalAsReply && lookRequest(userText)) {
+        const reply = lookUnsupportedReason('apple-intelligence')!;
+        context.onRoute?.({ answeredBy: 'none', tier: 'rules', reason: 'Look requested in Apple Intelligence: no local model here can see images. Nothing captured.' });
+        context.onText?.(reply); return reply;
+      }
       await open(context.behaviorText ?? loadTaiBehavior().text, signal);
       try {
         const { result, receipt } = await invoke<{ text: string; ttftMs: number | null; totalMs: number; chars: number; estTokens: number; prewarmed: boolean; turn: number; compacted: boolean; overflowEvents: number }>(

@@ -90,17 +90,22 @@ export function ringTint(state: HorizonState, micOn: boolean): [number, number, 
 }
 
 /** Per vision stage: aperture presence and opening (camera), frame presence and sweep speed (screen). The shutter
- *  flash is not here: it fires only when a capture has actually come back (capturing → holding). */
+ *  flash is not here: it fires only when a capture has actually come back (capturing → holding).
+ *  v6.8.5.2 (#59 owner refinement): the camera iris stays WIDE (0.82–0.92) instead of closing into a clover; it makes
+ *  small damped focus corrections, and closes briefly only for the real shutter (see `SHUTTER_CLOSE`). The screen
+ *  frame and sweep values are the owner-accepted v6.8.5.1 ones, unchanged. */
+/** How far the iris closes, at the instant of the real shutter, before it reopens as the flash decays (~300 ms). */
+export const SHUTTER_CLOSE = 0.5;
 export const VISION_PROFILES: Readonly<Record<HorizonVisionStage, { aperture: number; open: number; frame: number; sweep: number; focus: number }>> = Object.freeze({
   none:       { aperture: 0,    open: 1,    frame: 0,    sweep: 0,    focus: 0 },
-  requested:  { aperture: 0.45, open: 0.85, frame: 0.4,  sweep: 0,    focus: 0 },
-  selecting:  { aperture: 0.6,  open: 0.72, frame: 0.6,  sweep: 0,    focus: 0 },
-  capturing:  { aperture: 1,    open: 0.5,  frame: 1,    sweep: 0,    focus: 1 },
-  holding:    { aperture: 0.8,  open: 0.55, frame: 0.7,  sweep: 0,    focus: 0 },
-  armed:      { aperture: 0.8,  open: 0.55, frame: 0.8,  sweep: 0,    focus: 0 },
-  sending:    { aperture: 0.8,  open: 0.55, frame: 0.8,  sweep: 0,    focus: 0 },
-  examining:  { aperture: 1,    open: 0.4,  frame: 1,    sweep: 0.45, focus: 1 },
-  responding: { aperture: 0.55, open: 0.8,  frame: 0.5,  sweep: 0,    focus: 0 },
+  requested:  { aperture: 0.45, open: 0.92, frame: 0.4,  sweep: 0,    focus: 0 },
+  selecting:  { aperture: 0.6,  open: 0.90, frame: 0.6,  sweep: 0,    focus: 0 },
+  capturing:  { aperture: 1,    open: 0.84, frame: 1,    sweep: 0,    focus: 1 },
+  holding:    { aperture: 0.8,  open: 0.86, frame: 0.7,  sweep: 0,    focus: 0 },
+  armed:      { aperture: 0.8,  open: 0.86, frame: 0.8,  sweep: 0,    focus: 0 },
+  sending:    { aperture: 0.8,  open: 0.86, frame: 0.8,  sweep: 0,    focus: 0 },
+  examining:  { aperture: 1,    open: 0.82, frame: 1,    sweep: 0.45, focus: 1 },
+  responding: { aperture: 0.55, open: 0.9,  frame: 0.5,  sweep: 0,    focus: 0 },
   done:       { aperture: 0,    open: 1,    frame: 0,    sweep: 0,    focus: 0 },
   refused:    { aperture: 0,    open: 1,    frame: 0,    sweep: 0,    focus: 0 },
   cancelled:  { aperture: 0,    open: 1,    frame: 0,    sweep: 0,    focus: 0 },
@@ -286,7 +291,9 @@ export function horizonFrame(now: number): HorizonFrame {
   sim.lastVisionStage = vs; if (pub.visionKind) sim.lastVisionKind = pub.visionKind;
   const visionAge = Math.max(0, (now - sim.visionAt) / 1000);
   // Reference's bounded, damped lens correction: no invented focus-lock before the capture returns.
-  const focusHunt = !rm && vs === 'capturing' ? 0.075 * Math.exp(-visionAge * 1.7) * Math.sin(visionAge * 8) : 0;
+  // v6.8.5.2: smaller, smoother corrections (was ±0.075 at 8 rad/s), and a slow ±0.012 refocus while Qwen examines.
+  const focusHunt = rm || vk !== 'camera' ? 0 : vs === 'capturing' ? 0.035 * Math.exp(-visionAge * 1.4) * Math.sin(visionAge * 5)
+    : vs === 'examining' ? 0.012 * Math.sin(visionAge * 1.6) : 0;
   const apT = vk === 'camera' ? vp.aperture : 0, frT = vk === 'screen' ? vp.frame : 0;
   const vease = (c: number, t: number, r: number) => { const n = rm ? t : ease(c, t, r, dt); return Math.abs(n - t) < 0.003 ? t : n; };
   sim.aperture = vease(sim.aperture, apT, vs === 'capturing' ? 9 : 4);
@@ -331,7 +338,7 @@ export function horizonFrame(now: number): HorizonFrame {
     time: sim.time, energy: E, dark: sim.dark, opacity: Math.min(1, Math.max(0, S.opacity)),
     dir, stretch, rip, ripGain: [18, 0.6], breath: S.hexBreath, breathV: breathLevel(now),
     ringTint: ringTint(pub.state, pub.micOn), stage,
-    aperture: [sim.aperture * sim.on, Math.min(1, Math.max(0.2, sim.open + focusBreath)), sim.shutter * sim.on],
+    aperture: [sim.aperture * sim.on, Math.min(1, Math.max(0.2, sim.open + focusBreath - SHUTTER_CLOSE * sim.shutter)), sim.shutter * sim.on],
     scan: [sim.frame * sim.on, sim.sweep, sim.sweepRate > 0 ? sim.frame * sim.on : 0],
     sight: [focusHunt, rm ? 0 : sim.shutter, vk === 'camera' && vs === 'capturing' ? 1 : 0, sim.lastVisionKind === 'camera' ? 1 : sim.lastVisionKind === 'screen' ? 2 : 0],
     scanDetail: [sim.frame, vs === 'examining' ? (rm ? 1 : Math.min(1, visionAge / 2.2)) : vs === 'responding' ? 1 : 0, rm ? 0 : visionAge, vs === 'examining' ? 1 : 0],
@@ -339,7 +346,8 @@ export function horizonFrame(now: number): HorizonFrame {
   source?.iris?.(u.aperture[1], u.aperture[0]);
 
   const visible = sim.on > 0.002 || onT === 1;
-  const visionSettled = sim.aperture === apT && sim.frame === frT && sim.sweepRate === 0 && sim.shutter === 0 && (vs !== 'capturing' || visionAge > 3 || rm);
+  const visionSettled = sim.aperture === apT && sim.frame === frT && sim.sweepRate === 0 && sim.shutter === 0 && (vs !== 'capturing' || visionAge > 3 || rm)
+    && (rm || vk !== 'camera' || vs !== 'examining');   // the slow refocus needs frames while Qwen examines
   const settled = sim.on === onT && sim.dark === darkT && profDelta < 0.002 && speed < 5 && sim.ripples.length === 0 && !transitioning && visionSettled;
   // R1: compare 30/60 resting draw cadence with identical continuous simulation/shader sampling. Adaptive/reduced caps stay authoritative.
   const targetFps = !visible ? 0 : rm ? (settled ? 0 : 60) : settled && pub.state === 'rest' && sim.level < 0.01 ? (S.restFps===30?30:60) : 60;

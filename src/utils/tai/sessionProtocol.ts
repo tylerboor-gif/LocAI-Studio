@@ -52,6 +52,9 @@ export interface TaiLocalGenerationReceipt {
   runtimeVersion: '0.7.8';
   configSha256: string;
   contextTokens: number;
+  /** v6.8.5.2 (Gate C) — the sampling this request actually used, as the worker echoed it, and the TAI model
+   *  configuration it came from (`configHash` of the validated owner settings; absent = baseline defaults). */
+  sampling?: { temperature: number; topP: number; maxTokens: number; configHash?: string };
   promptTokens?: number;
   outputTokens?: number;
   droppedMessages?: number;
@@ -84,6 +87,10 @@ export interface TaiImageReceipt {
   outcome: 'answered' | 'blank-image' | 'refused' | 'expired' | 'failed' | 'cancelled';
   /** True once the worker reports the decoded image released (or the slot was dropped before it was sent). */
   discarded: boolean;
+  /** v6.8.5.2 — identity of the exact owner-approved bytes (SHA-256 of the preview the owner confirmed), when the frame
+   *  came back and was confirmed, and whether the owner asked to keep it locally with this conversation. The bytes are
+   *  never in this receipt; a retained original lives in its own bounded local media store (lookMedia.ts). */
+  sha256?: string; capturedAt?: number; confirmedAt?: number; retainRequested?: boolean;
   /** The camera's device name, or for a screen look only "window" or "display" (a window title can hold private text). */
   target?: string;
 }

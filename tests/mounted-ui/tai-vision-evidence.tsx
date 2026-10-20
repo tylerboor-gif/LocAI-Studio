@@ -85,25 +85,33 @@ await provesAsync({ claim: ['v6851.vision_evidence', 'v6851.owner_preview', 'v68
     assert.ok(!rail.contains(entry) && !usage.contains(entry), 'not in either rail');
     assert.deepEqual(visionCalls(), [], 'rendering Test Lab reads nothing for vision');
     assert.equal(horizon.state.visionStage, 'none');
-    await click(entry.querySelector('button'));
-    const fold = document.querySelector('[role="dialog"][aria-label="Vision Evidence / Look Results"]')!;
-    assert.ok(fold, 'shared bounded inspection sheet is portaled out of stage layout');
-    assert.ok(visionCalls().some(c => c.path === '/tai/local/status'), 'opening inspection is the first read');
-    assert.match(fold.textContent!, /Start a local Qwen voice session/);
-    assert.ok((byText(fold, /Take one camera still/) as HTMLButtonElement).closest('fieldset')?.hasAttribute('disabled'), 'no capture without eligible Qwen session');
+    // v6.8.5.2 (#69 binding UX): no permanent stage entry. A look starts in conversation.
+    assert.equal(entry.querySelector('button'), null, 'no permanent Vision Evidence / Look Results entry on the stage');
+    const sheet = () => document.querySelector('[role="dialog"][aria-label="Vision Evidence / Look Results"]');
+    assert.equal(sheet(), null);
+    const say = async (text: string) => { const box = host.querySelector('#tl-command')!; await act(async () => props(box).onChange!({ target: { value: text } })); await settle(10); await act(async () => props(box).onKeyDown!({ key: 'Enter', preventDefault() {} })); await settle(120); };
 
-    // Unsupported option: rehearsal has no model that can see.
+    // Rehearsal has no model that can see: a camera request there opens nothing and captures nothing.
     await act(async () => props(rail.querySelector('[data-tai-mode-selector]')!).onChange!({ target: { value: 'fixture' } })); await settle();
     await click(rail.querySelector('[data-tai-session="start"]'), 'start rehearsal'); await settle(120);
-    assert.match(fold.textContent!, /no model that can see images/);
-    assert.equal(calls.filter(c => c.path === '/tai/native/look').length, 0);
+    await say('TAI, camera analysis');
+    assert.equal(sheet(), null); assert.equal(calls.filter(c => c.path === '/tai/native/look' || c.path === '/tai/native/consent/grant').length, 0);
     await click(document.querySelector('[data-tai-session="stop"]'), 'stop the rehearsal'); await settle(120);
 
-    // Local Qwen text: ready, readiness check, one camera still.
+    // Local Qwen text: "TAI, visual analysis" → "Screen or camera?" (nothing selected or captured) → "camera" → the pane.
     await act(async () => props(rail.querySelector('[data-tai-mode-selector]')!).onChange!({ target: { value: 'qwen-text' } })); await settle(120);
     await until(() => !(rail.querySelector('[data-tai-session="start"]') as HTMLButtonElement)?.disabled, 'Qwen text can start');
     await click(rail.querySelector('[data-tai-session="start"]'));
-    await until(() => !/Start a Qwen option/.test(fold.textContent!), 'session live');
+    await until(() => !!rail.querySelector('[data-tai-session="stop"]') || !!document.querySelector('[data-tai-session="stop"]'), 'session live');
+    await say('TAI, visual analysis');
+    await until(() => /Screen or camera\?/.test(host.textContent ?? ''), 'TAI asked which source');
+    assert.equal(lookState().phase, 'clarifying'); assert.equal(sheet(), null, 'the question opens nothing');
+    assert.equal(calls.filter(c => /\/tai\/native\/(look|consent\/grant|invoke)/.test(c.path)).length, 0, 'the clarification captures nothing');
+    assert.equal(horizon.state.visionStage, 'none');
+    await say('camera');
+    await until(() => !!sheet(), 'the camera answer opened the Look pane');
+    const fold = sheet()!;
+    assert.ok(visionCalls().some(c => c.path === '/tai/local/status'), 'opening the pane is the first vision read');
     assert.match(fold.textContent!, /Readiness is checked automatically before capture/);
     assert.equal(calls.filter(c => c.path === '/tai/local/vision-check').length, 0, 'no synthetic probe just for opening the pane');
     await click(byText(fold, /Choose camera/));
@@ -122,7 +130,7 @@ await provesAsync({ claim: ['v6851.vision_evidence', 'v6851.owner_preview', 'v68
     await until(() => lookState().phase === 'answered', 'TAI answered the look');
     const gen = calls.filter(c => c.path === '/tai/local/generate').at(-1)!.body!;
     assert.deepEqual(gen.image, { ref: held === null ? gen.image.ref : held, sha256 });
-    assert.match(gen.messages.at(-1).content, /look at me\. What am I holding/);
+    assert.match(gen.messages.at(-1).content, /Describe what you can see in this camera still/, 'a source-only alias carries a neutral question');
     assert.match(gen.messages[0].content, /LOOK \(this reply only\)/);
     assert.equal(stages.length, 1); assert.match(stages[0], /^generate:(armed|sending)$/, 'no examining before the model had the frame (React may still display the immediately previous phase)');
     assert.equal(horizon.state.visionStage, 'done');
@@ -142,7 +150,9 @@ await provesAsync({ claim: ['v6851.vision_evidence', 'v6851.owner_preview', 'v68
     const rec2 = retained!, json = taiTranscriptJson(rec2), md = taiTranscriptMarkdown(rec2);
     assert.ok(!json.includes(jpeg.toString('base64').slice(0, 32)) && !md.includes('data:image'), 'no pixels in transcript exports');
     const reply = rec2.session.turns.find(t => t.role === 'assistant' && t.generationReceipt?.image)!;
-    assert.deepEqual({ ...reply.generationReceipt!.image!, memoryBudget: undefined }, { source: 'camera', consent: 'camera-look', target: 'Studio Display Camera', captureMs: 41, outcome: 'answered', discarded: true, format: 'jpeg', bytes: jpeg.length, sourceWidth: 320, sourceHeight: 240, width: 320, height: 240, tokens: 80, meanLuminance: 120, luminanceSpread: 40, prepMs: 4, memoryBudget: undefined });
+    const img = reply.generationReceipt!.image!;
+    assert.ok(Number.isFinite(img.capturedAt) && Number.isFinite(img.confirmedAt) && img.confirmedAt! >= img.capturedAt!, 'v6.8.5.2: capture and confirmation times');
+    assert.deepEqual({ ...img, memoryBudget: undefined, capturedAt: undefined, confirmedAt: undefined }, { source: 'camera', consent: 'camera-look', target: 'Studio Display Camera', captureMs: 41, outcome: 'answered', discarded: true, format: 'jpeg', bytes: jpeg.length, sourceWidth: 320, sourceHeight: 240, width: 320, height: 240, tokens: 80, meanLuminance: 120, luminanceSpread: 40, prepMs: 4, memoryBudget: undefined, sha256, retainRequested: false, capturedAt: undefined, confirmedAt: undefined });
 
     await click(byText(fold, /Discard image/));
     assert.equal(fold.querySelector('[data-tai-vision-frame]'), null, 'the frame left the page');
@@ -184,19 +194,19 @@ await provesAsync({ claim: ['v6851.vision_evidence', 'v6851.owner_preview', 'v68
   }
 });
 
-await provesAsync({ claim: ['v6851.vision_states'], id: 'v6851.c.event_horizon_vision_follows_the_real_lifecycle', evidence: ['production-behavior'], sourceRef: 'horizonBus VISION_PROFILES + horizonFrame aperture/scan uniforms; horizonShader u_aperture/u_scan inside the photon ring' }, async () => {
+await provesAsync({ claim: ['v6851.vision_states', 'v6852.iris_refinement'], id: 'v6851.c.event_horizon_vision_follows_the_real_lifecycle', evidence: ['production-behavior'], sourceRef: 'horizonBus VISION_PROFILES + horizonFrame aperture/scan uniforms; horizonShader u_aperture/u_scan inside the photon ring' }, async () => {
   (globalThis as { innerHeight?: number }).innerHeight ??= 900;
   const run = (kind: 'camera' | 'screen' | null, stages: Array<[string, number]>, reduced = false) => {
     __resetHorizonForTests();
     const detach = horizon.attach({ anchor: () => ({ x: 600, y: 400, radius: 120 }), stage: () => ({ x: 300, y: 100, w: 600, h: 600 }) });
     horizon.publish({ mode: 'full', state: 'rest', reduced, settings: { ...HORIZON_DEFAULTS } });
-    let t = 0, f = horizonFrame(t); const out: Array<{ stage: string; ap: number[]; scan: number[]; sight: number[]; detail: number[]; settled: boolean }> = [];
+    let t = 0, f = horizonFrame(t); const out: Array<{ stage: string; ap: number[]; scan: number[]; sight: number[]; detail: number[]; settled: boolean; minOpen: number }> = [];
     for (; t < 2500; t += 16) f = horizonFrame(t);   // the horizon's own fade-in after a reset
     for (const [stage, ms] of stages) {
       horizon.publish({ visionKind: kind, visionStage: stage as never });
-      let peakFlash = 0;
-      for (let e = 0; e < ms; e += 16) { f = horizonFrame((t += 16)); peakFlash = Math.max(peakFlash, f.u.aperture[2]); }
-      out.push({ stage, ap: [f.u.aperture[0], f.u.aperture[1], peakFlash], scan: [...f.u.scan], sight: [...f.u.sight], detail: [...f.u.scanDetail], settled: f.settled });
+      let peakFlash = 0, minOpen = 1;
+      for (let e = 0; e < ms; e += 16) { f = horizonFrame((t += 16)); peakFlash = Math.max(peakFlash, f.u.aperture[2]); if (f.u.aperture[0] > 0.3) minOpen = Math.min(minOpen, f.u.aperture[1]); }
+      out.push({ stage, ap: [f.u.aperture[0], f.u.aperture[1], peakFlash], scan: [...f.u.scan], sight: [...f.u.sight], detail: [...f.u.scanDetail], settled: f.settled, minOpen });
     }
     detach(); return out;
   };
@@ -204,9 +214,12 @@ await provesAsync({ claim: ['v6851.vision_states'], id: 'v6851.c.event_horizon_v
   assert.deepEqual(none[0].ap, [0, 1, 0]); assert.deepEqual(none[0].scan, [0, none[0].scan[1], 0]); assert.equal(none[0].settled, true, 'no look: nothing drawn, rest stays settled');
   const cam = run('camera', [['requested', 800], ['capturing', 600], ['holding', 900], ['examining', 900], ['responding', 900], ['done', 1500]]);
   assert.ok(cam[0].ap[0] > 0.4 && cam[0].ap[2] === 0, 'requested: a faint aperture, no shutter');
-  assert.ok(cam[1].ap[1] < 0.7 && cam[1].ap[2] === 0, 'capturing: the iris closes; no flash until the capture is back');
+  // v6.8.5.2 (#59 owner refinement): the iris stays wide with small corrections and closes briefly only on the real shutter.
+  assert.ok(cam[1].ap[1] > 0.75 && cam[1].minOpen > 0.74 && cam[1].ap[2] === 0, 'capturing: the iris stays wide (small focus corrections only); no flash until the capture is back');
   assert.ok(cam[2].ap[2] > 0.5, 'the shutter flashes only on capturing → holding (a capture came back)');
-  assert.ok(Math.abs(cam[2].ap[1] - VISION_PROFILES.holding.open) < 0.05, 'holding half open while the owner decides');
+  assert.ok(cam[2].minOpen < 0.6, 'the iris closes briefly for the actual shutter');
+  assert.ok(Math.abs(cam[2].ap[1] - VISION_PROFILES.holding.open) < 0.05 && cam[2].ap[1] > 0.8, 'then reopens wide while the owner decides');
+  assert.ok(cam[3].minOpen > 0.75, 'examining: no clover closure, only slow refocus');
   assert.ok(cam[3].ap[0] > 0.9, 'examining: the aperture is fully present');
   assert.ok(cam[5].ap[0] < 0.01 && cam[5].settled, 'done: the aperture fades out and the horizon settles');
   assert.equal(cam[0].sight[2], 0, 'awaiting owner authority is not camera access');

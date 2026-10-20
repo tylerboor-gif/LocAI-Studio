@@ -1,7 +1,8 @@
 /** TAI text records in LocAI's existing strict IndexedDB KV substrate. No new database, audio or money authority. */
-import { idbGetStrict, idbAtomicUpdate } from '../idb';
+import { idbGetStrict, idbAtomicUpdate, type IdbValue } from '../idb';
 import type { TaiSessionV1, TaiSessionEvent, TaiTurnV1 } from './sessionProtocol';
 import { projectEvidence, type SessionEvidence, type TaiSessionEvidenceV1 } from './sessionEvidence';
+import { LOOK_MEDIA_INDEX, decodeLookMediaIndex, pruneLookMedia, saveLookImage, notifyLookMediaChanged, type LookMediaSaveRequest } from './lookMedia';
 const INDEX='tai:transcripts:index:v1',key=(id:string)=>`tai:transcript:${id}`;
 const MAX_RECORD_BYTES=8*1024*1024,MAX_ARCHIVE_BYTES=32*1024*1024;
 export interface TaiHistoryPreferences { enabled:boolean;maxSessions:10|20|50;maxAgeDays:0|7|30|90 }
@@ -25,7 +26,18 @@ function decode(raw:unknown):TaiHistoryIndex {
     throw new Error('Invalid TAI transcript index; no replacement or deletion performed');
   return v;
 }
-function prune(index:TaiHistoryIndex,at:number,writes:Record<string,string|null>) {
+/** v6.8.5.2 — retained look images follow the same conversations, in the same transaction. An unreadable media index is
+ *  left untouched (and never blocks a transcript write). Returns whether any image was removed. */
+function pruneMedia(raw:IdbValue|undefined,index:TaiHistoryIndex,at:number,writes:Record<string,IdbValue|null>):boolean {
+  let media;try{media=decodeLookMediaIndex(raw);}catch{return false;}
+  const before=media.entries.length;pruneLookMedia(media,index,at,writes);
+  if(media.entries.length===before&&raw!==undefined)return false;
+  if(raw!==undefined||media.tombstones.length)writes[LOOK_MEDIA_INDEX]=JSON.stringify(media);
+  return media.entries.length!==before;
+}
+/** Save one look's exact approved bytes with its conversation (owner opt-in). See lookMedia.ts for the policy. */
+export const saveTaiLookImage=(req:LookMediaSaveRequest,at=Date.now())=>saveLookImage(req,INDEX,decode,at);
+function prune(index:TaiHistoryIndex,at:number,writes:Record<string,IdbValue|null>) {
   index.entries.sort((a,b)=>b.updatedAt-a.updatedAt);let total=0;
   index.entries=index.entries.filter((e,i)=>{
     const keep=i<index.preferences.maxSessions&&(!index.preferences.maxAgeDays||e.updatedAt>=at-index.preferences.maxAgeDays*86400000)&&total+e.bytes<=MAX_ARCHIVE_BYTES;
@@ -50,14 +62,14 @@ export async function saveTaiTranscript(s:TaiSessionV1,at=Date.now(),evidence?:T
   if(!s.turns.length)return;
   const record=taiTranscriptRecord(s,at,evidence),encoded=JSON.stringify(record),bytes=new TextEncoder().encode(encoded).byteLength;
   if(bytes>MAX_RECORD_BYTES)throw new Error('TAI transcript exceeds the 8 MB record limit; current text is available for export, no partial save was claimed');
-  let saved=false;
-  await idbAtomicUpdate([INDEX],values=>{
+  let saved=false,media=false;
+  await idbAtomicUpdate([INDEX,LOOK_MEDIA_INDEX],values=>{
     const index=decode(values[INDEX]);if(!index.preferences.enabled||index.deletedIds.includes(s.sessionId))return{};
     const first=s.turns.find(t=>t.role==='user');
     const entry:TaiHistoryEntry={id:s.sessionId,title:first?.role==='user'?first.text.slice(0,96):'TAI conversation',mode:s.mode,startedAt:s.startedAt,updatedAt:at,bytes,state:s.state};
     index.entries=[entry,...index.entries.filter(e=>e.id!==s.sessionId)];
-    const writes:Record<string,string|null>={[key(s.sessionId)]:encoded};prune(index,at,writes);saved=index.entries.some(e=>e.id===s.sessionId);writes[INDEX]=JSON.stringify(index);return writes;
-  });if(saved)changed();return saved;
+    const writes:Record<string,IdbValue|null>={[key(s.sessionId)]:encoded};prune(index,at,writes);media=pruneMedia(values[LOOK_MEDIA_INDEX],index,at,writes);saved=index.entries.some(e=>e.id===s.sessionId);writes[INDEX]=JSON.stringify(index);return writes;
+  });if(saved)changed();if(media)notifyLookMediaChanged();return saved;
 }
 export async function loadTaiTranscript(id:string):Promise<TaiTranscriptRecord|null> {
   if(!validId(id))throw new Error('Invalid transcript identity');const raw=await idbGetStrict(key(id));if(raw===undefined)return null;
@@ -68,15 +80,18 @@ export async function loadTaiTranscript(id:string):Promise<TaiTranscriptRecord|n
 export async function setTaiHistoryPreferences(change:Partial<TaiHistoryPreferences>,at=Date.now()) {
   if(Object.keys(change).some(k=>!['enabled','maxSessions','maxAgeDays'].includes(k))||change.enabled!==undefined&&typeof change.enabled!=='boolean'
     ||change.maxSessions!==undefined&&![10,20,50].includes(change.maxSessions)||change.maxAgeDays!==undefined&&![0,7,30,90].includes(change.maxAgeDays))throw new Error('Invalid retention preferences');
-  await idbAtomicUpdate([INDEX],values=>{const index=decode(values[INDEX]);index.preferences={...index.preferences,...change};const writes:Record<string,string|null>={};prune(index,at,writes);writes[INDEX]=JSON.stringify(index);return writes;});changed();
+  let media=false;
+  await idbAtomicUpdate([INDEX,LOOK_MEDIA_INDEX],values=>{const index=decode(values[INDEX]);index.preferences={...index.preferences,...change};const writes:Record<string,IdbValue|null>={};prune(index,at,writes);media=pruneMedia(values[LOOK_MEDIA_INDEX],index,at,writes);writes[INDEX]=JSON.stringify(index);return writes;});changed();if(media)notifyLookMediaChanged();
 }
 export async function deleteTaiTranscripts(ids:string[],currentSessionId?:string) {
   if(ids.some(id=>!validId(id))||currentSessionId&&!validId(currentSessionId))throw new Error('Invalid transcript deletion scope');
-  await idbAtomicUpdate([INDEX],values=>{const index=decode(values[INDEX]),remove=new Set(ids),writes:Record<string,string|null>={};
+  let media=false;
+  await idbAtomicUpdate([INDEX,LOOK_MEDIA_INDEX],values=>{const index=decode(values[INDEX]),remove=new Set(ids),writes:Record<string,IdbValue|null>={};
     for(const id of remove)writes[key(id)]=null;
     index.entries=index.entries.filter(e=>!remove.has(e.id));index.deletedIds=[...new Set([...index.deletedIds,...ids,...(currentSessionId?[currentSessionId]:[])])].slice(-500);
+    media=pruneMedia(values[LOOK_MEDIA_INDEX],index,Date.now(),writes);   // deleting a conversation removes its images
     writes[INDEX]=JSON.stringify(index);return writes;
-  });changed();
+  });changed();if(media)notifyLookMediaChanged();
 }
 /** Display a historical active snapshot as interrupted, never as an active transport or completed unheard reply. */
 export function reviewTaiTranscript(record:TaiTranscriptRecord):TaiSessionV1 {

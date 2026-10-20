@@ -659,7 +659,7 @@ function TaiStage({ hidden = false, conversation, mode, stageFrame, liveness, co
         </header>
         <div className="taui-stage">{stageFrame}{parts.streamer}</div>
         <div className="taui-conversation" aria-label="TAI conversation">
-          <div className="taui-composer">{conversation.composer}</div>{conversation.approvals}{conversation.vision}
+          <div className="taui-composer">{conversation.composer}</div>{conversation.approvals}{conversation.vision}{parts.inspector}
         </div>
       </div>
       {renderSettings ? renderSettings(settings) : <aside className="taui-rail taui-rail-session" aria-label="Voice and session">{settings}</aside>}

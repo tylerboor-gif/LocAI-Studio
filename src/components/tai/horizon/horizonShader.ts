@@ -191,7 +191,8 @@ void main() {
     float bladeIndex = floor((ta + sector * .5) / sector);
     float apo = u_aperture.y * cos(sector * .5) * .90;
     // Curved lip and seven overlapping, individually lit metal planes.
-    float pd = circleVr * cos(m) - .025 * sin(m * 7.0) * sin(m * 7.0);
+    // v6.8.5.2: a gentle lip curve (was .025) so a wide iris reads as an optical aperture, not a clover.
+    float pd = circleVr * cos(m) - .008 * sin(m * 7.0) * sin(m * 7.0);
     float blade = smoothstep(apo - pxu, apo + pxu, pd) * (1.0 - smoothstep(.90, .925, circleVr));
     float lighting = .5 + .5 * cos(bladeIndex * sector + rotation + 2.2);
     vec3 bladeCol = mix(vec3(.035,.042,.065), vec3(.18,.20,.25), lighting * .8);

@@ -7,11 +7,13 @@ import { screenTargets } from '../utils/tai/senses/vision';
 import { NativeCallError } from '../utils/tai/nativeClient';
 import { applyOwnerAnswer, checksForLoop, runCheck } from '../utils/tai/acceptance';
 import { setAcceptanceRecord } from '../utils/tai/acceptanceStore';
+import { LOOK_MEDIA_LIMITS, lookMediaUsage, lookImageStatus, loadLookImage, deleteLookImages, subscribeLookMedia, lookMediaVersion, type LookImageStatus } from '../utils/tai/lookMedia';
+import type { TaiAssistantTurnV1 } from '../utils/tai/sessionProtocol';
 import type { TaiSessionV1 } from '../utils/tai/sessionProtocol';
 
 const QUESTION: Record<LookSource, string> = { camera: 'TAI, look at me. What am I holding?', screen: "TAI, inspect this LocAI screen. What's wrong?" };
 const PHASE_LABEL: Record<LookPhase, string> = {
-  idle: 'Ready for one Look', requested: 'Choose and approve a source', selecting: 'Choosing a source', capturing: 'One-shot capture in progress…',
+  idle: 'Ready for one Look', clarifying: 'Waiting for you to say screen or camera', requested: 'Choose and approve a source', selecting: 'Choosing a source', capturing: 'One-shot capture in progress…',
   confirming: 'Inspect this exact image, then Show TAI or Discard', armed: 'Confirmed: waiting for your question', sending: 'Sending the approved image to local Qwen…',
   examining: 'Local Qwen is examining the image', responding: 'TAI is answering', answered: 'TAI answered; the model discarded its image',
   refused: 'The Look was refused', failed: 'The Look failed', cancelled: 'Cancelled', discarded: 'Look ended',
@@ -19,17 +21,24 @@ const PHASE_LABEL: Record<LookPhase, string> = {
 const BUSY: ReadonlySet<LookPhase> = new Set(['capturing', 'confirming', 'armed', 'sending', 'examining', 'responding']);
 const REFUSED_CODES = new Set(['consent', 'policy', 'refused', 'permission', 'denied', 'vision-not-ready', 'unsupported-model']);
 const message = (e: unknown) => String((e as Error)?.message ?? e).slice(0, 300);
+const fmtMiB = (n: number) => `${(n / 1048576).toFixed(n < 1048576 ? 2 : 1)} MiB`;
 const fmt = (v: number | null | undefined, unit = '') => typeof v === 'number' && Number.isFinite(v) ? `${Math.round(v * 10) / 10}${unit}` : 'Unknown';
 type Props = { session: TaiSessionV1; onAsk: (text: string) => Promise<unknown> | void; onStartLocal?: () => Promise<unknown> | void };
 
+/**
+ * v6.8.5.2 (#69 binding UX): there is no permanent Vision Evidence entry on TAI's stage any more. A look starts in
+ * conversation ("TAI, visual analysis" → "Screen or camera?", or a direct camera/screen request), which opens this pane
+ * for source selection, the one capture and the owner's confirmation. Afterwards the evidence lives on its own turn
+ * ("View vision evidence", TaiVisionInspect). The status line appears only while a look is in progress.
+ */
 export function TaiVisionEvidence(props: Props) {
   const [opened, setOpened] = useState(false);
   const look = useSyncExternalStore(subscribeLook, lookState);
   useEffect(() => { if (look.phase === 'requested') setOpened(true); }, [look.operationId, look.phase]);
   const close = () => { discardLook('owner'); setOpened(false); };
-  return <div className="tai-vision" data-tai-vision>
-    <button type="button" className="locai-pill" aria-haspopup="dialog" aria-expanded={opened} onClick={() => setOpened(true)}>◉ Vision Evidence / Look Results</button>
-    <span className="tai-fine" role="status">{look.phase === 'idle' ? 'One still · local Qwen' : PHASE_LABEL[look.phase]}</span>
+  const active = look.phase !== 'idle' && look.phase !== 'discarded';
+  return <div className="tai-vision" data-tai-vision data-tai-vision-phase={look.phase}>
+    {active && <span className="tai-fine" role="status" data-tai-vision-status>{look.phase === 'clarifying' ? 'TAI asked: screen or camera? Nothing is selected or captured.' : PHASE_LABEL[look.phase]}</span>}
     {opened && <VisionBody {...props} onClose={close} />}
   </div>;
 }
@@ -44,6 +53,10 @@ function VisionBody({ session, onAsk, onStartLocal, onClose }: Props & { onClose
   const [deviceId, setDeviceId] = useState(''), [target, setTarget] = useState('');
   const [question, setQuestion] = useState(look.question ?? QUESTION[look.source ?? 'camera']);
   const [byVoice, setByVoice] = useState(false), [busyOp, setBusyOp] = useState<number | null>(null);
+  // The choice belongs to this capture: a new capture starts with it off again.
+  const [retainFor, setRetainFor] = useState<number | null>(null), [usage, setUsage] = useState<{ images: number; bytes: number } | null>(null);
+  const retain = retainFor === look.operationId, setRetain = (on: boolean) => setRetainFor(on ? look.operationId : null);
+  useEffect(() => { if (look.phase !== 'confirming') return; let on = true; void lookMediaUsage().then(u => { if (on) setUsage(u); }).catch(() => { if (on) setUsage(null); }); return () => { on = false; }; }, [look.phase, look.operationId]);
   const [error, setError] = useState<string | null>(null), [graded, setGraded] = useState<string | null>(null);
   useEffect(() => { let mounted = true; void qwenVisionStatus().then(s => { if (mounted) setCheck(s.check); }).catch(() => undefined); return () => { mounted = false; }; }, []);
   useEffect(() => { if (look.phase === 'requested') { setSource(look.source ?? 'camera'); setQuestion(look.question ?? QUESTION[look.source ?? 'camera']); setError(null); } }, [look.operationId, look.phase, look.question, look.source]);
@@ -84,7 +97,7 @@ function VisionBody({ session, onAsk, onStartLocal, onClose }: Props & { onClose
   };
   const show = async () => {
     const id = look.operationId; setBusyOp(id); setError(null);
-    try { await confirmLook({ question: byVoice ? undefined : question }); if (!byVoice && lookOperationCurrent(id)) await onAsk(question); }
+    try { await confirmLook({ question: byVoice ? undefined : question, retain }); if (!byVoice && lookOperationCurrent(id)) await onAsk(question); }
     catch (e) { if (lookOperationCurrent(id)) setError(message(e)); }
     finally { setBusyOp(v => v === id ? null : v); }
   };
@@ -130,10 +143,74 @@ function VisionBody({ session, onAsk, onStartLocal, onClose }: Props & { onClose
           {r?.memoryBudget && <><dt>Memory</dt><dd>{fmt(r.memoryBudget.activeGb, ' GB')} of {fmt(r.memoryBudget.ceilingGb, ' GB')} ceiling</dd></>}
         </dl></figcaption>
       </figure>}
+      {look.phase === 'confirming' && ev && <section className="tai-vision-retain" data-tai-vision-retain>
+        <CapabilitySwitch glyph="◫" label="Save image with conversation" blurb="This exact frame, on this Mac only" hint="Off unless you turn it on. Kept in LocAI's local browser storage with this conversation turn, within the image limits; deleting the conversation deletes it. Never exported, synced or sent anywhere." on={retain} onToggle={setRetain} />
+        <p className="tai-fine" data-tai-vision-usage>{usage ? `Saved images: ${usage.images} of ${LOOK_MEDIA_LIMITS.maxImages} · ${fmtMiB(usage.bytes)} of ${fmtMiB(LOOK_MEDIA_LIMITS.maxTotalBytes)}` : 'Saved image usage unavailable.'} · up to {LOOK_MEDIA_LIMITS.maxPerConversation} per conversation · this frame {fmtMiB(ev.capture.bytes)}{ev.capture.bytes > LOOK_MEDIA_LIMITS.maxImageBytes ? ' · over the 32 MiB archival limit, so it would not be kept' : ''}</p>
+      </section>}
+      {ev?.retain && <p className="tai-fine" role="status" data-tai-vision-retention={ev.retention?.state ?? 'pending'}>{!ev.retention ? 'Save image with conversation: on · saved when TAI has answered.' : ev.retention.state === 'saving' ? 'Saving this frame with the conversation…' : ev.retention.state === 'retained' ? `Saved with this conversation on this Mac (${fmtMiB(ev.retention.bytes)}).` : ev.retention.reason ?? 'Not retained.'}</p>}
       {ev?.answer && <section aria-label="TAI response"><h3>Response</h3><blockquote className="tai-vision-answer" aria-label="TAI's answer">{ev.answer}</blockquote></section>}
       {look.phase === 'answered' && ev && !ev.capture.fixture && <section className="tn-question"><h3>Owner acceptance</h3><p>Did TAI describe what is really in this frame, or honestly admit uncertainty, without inventing details?</p><div className="locai-pill-group"><button type="button" className="locai-pill" onClick={() => void grade('yes')}>Yes</button><button type="button" className="locai-pill" onClick={() => void grade('no')}>No</button></div></section>}
       {graded && <p className="tai-fine" role="status">{graded}</p>}{error && <p className="tn-error" role="alert">{error}</p>}
-      <p className="tai-fine">The preview stays in memory only while reviewed. Discard, close, session Stop or leaving Test Lab removes it. It is never saved, exported, put in telemetry or sent to a cloud model. Apple Intelligence does not receive pixels.</p>
+      <p className="tai-fine">The preview stays in memory only while reviewed. Discard, close, session Stop or leaving Test Lab removes it. It is saved only if you turn on "Save image with conversation" (local, bounded); it is never exported, put in telemetry or sent to a cloud model. Apple Intelligence does not receive pixels.</p>
+    </div>
+  </HubSheet>;
+}
+
+
+/**
+ * v6.8.5.2 — "View vision evidence" for ONE look turn, from the live conversation or a retained one. Read-only: the
+ * turn's own receipts (source, times, question and answer, model, approval hash, local generation and memory facts),
+ * and the exact original frame only if the owner chose to keep it and it is still retained; otherwise it says so.
+ */
+export function TaiVisionInspect({ session, responseId, onClose }: { session: TaiSessionV1; responseId: string; onClose: () => void }) {
+  const index = session.turns.findIndex(t => t.role === 'assistant' && t.responseId === responseId);
+  const turn = session.turns[index] as TaiAssistantTurnV1 | undefined;
+  const question = [...session.turns.slice(0, Math.max(0, index))].reverse().find(t => t.role === 'user');
+  const g = turn?.generationReceipt, r = g?.image;
+  const media = useSyncExternalStore(subscribeLookMedia, lookMediaVersion);
+  // Per turn: a frame the owner did not ask to keep is "not retained" for this turn, even if identical bytes were kept for another.
+  const kept = !!r?.sha256 && r.retainRequested === true, loadKey = kept ? `${session.sessionId}:${r!.sha256}:${media}` : '';
+  const [loaded, setLoaded] = useState<{ key: string; status: LookImageStatus; url: string | null } | null>(null), [error, setError] = useState('');
+  useEffect(() => {
+    if (!kept) return;
+    let on = true, made: string | null = null;
+    const sha = r!.sha256!;
+    void (async () => {
+      const s = await lookImageStatus(session.sessionId, sha);
+      if (!on) return;
+      const blob = s.state === 'retained' ? await loadLookImage(session.sessionId, sha) : null;   // lazy: read only when inspected
+      if (!on) return;
+      if (s.state === 'retained' && !blob) { setLoaded({ key: loadKey, status: { state: 'evicted', reason: 'Image removed under retention policy.', at: Date.now() }, url: null }); return; }
+      made = blob ? URL.createObjectURL(blob) : null; setLoaded({ key: loadKey, status: s, url: made });
+    })().catch(e => { if (on) setError(message(e)); });
+    return () => { on = false; if (made) URL.revokeObjectURL(made); };
+  }, [kept, loadKey, session.sessionId, r]);
+  const current = kept && loaded?.key === loadKey ? loaded : null;
+  const status: LookImageStatus | null = kept ? current?.status ?? null : { state: 'never-saved' }, url = current?.url ?? null;
+  const when = (t?: number | null) => typeof t === 'number' ? new Date(t).toLocaleString() : 'Unknown';
+  const gone = status && status.state !== 'retained' ? (status.state === 'never-saved' ? (r?.retainRequested ? 'Original image not retained (the save did not complete).' : 'Original image not retained. You did not choose to save it.') : status.reason) : null;
+  return <HubSheet title="Vision evidence" subtitle="One look · read-only · local evidence" anchor="topbar" className="tai-vision-sheet" onClose={onClose}
+    footer={status?.state === 'retained' ? <button type="button" className="btn btn-ghost danger" onClick={() => { if (window.confirm('Delete this saved image? The conversation and its receipts are kept.')) void deleteLookImages({ sessionId: session.sessionId, sha256: r!.sha256! }).catch(e => setError(message(e))); }}>Delete saved image</button> : undefined}>
+    <div className="tai-vision-body" data-tai-vision-inspect={responseId}>
+      {!turn || !r ? <p>This turn has no vision evidence.</p> : <>
+        {url ? <figure className="tai-vision-frame" data-tai-vision-original><img src={url} alt={`The exact ${r.source} still TAI was shown`} draggable={false} /><figcaption className="tai-fine">Original approved bytes · retained locally · SHA-256 matches the receipt</figcaption></figure>
+          : <p className="tai-vision-gone" role="status" data-tai-vision-original-state={status?.state ?? 'loading'}>{status ? gone : 'Checking for a retained original…'}</p>}
+        <dl className="tai-vision-facts">
+          <dt>Source</dt><dd>{r.source === 'camera' ? `Camera${r.target ? ` · ${r.target}` : ''}` : `Screen · ${r.target ?? 'display'}`}</dd>
+          <dt>Captured</dt><dd>{when(r.capturedAt)}{r.captureMs != null ? ` · ${fmt(r.captureMs, ' ms')} capture` : ''}</dd>
+          <dt>Approval</dt><dd>{r.confirmedAt ? `You confirmed the exact preview at ${when(r.confirmedAt)}` : 'Confirmation time not recorded'} · {r.consent}</dd>
+          <dt>Image identity</dt><dd>{r.sha256 ? <><code>{r.sha256}</code> · SHA-256 of the approved frame</> : 'Not recorded (earlier version)'}</dd>
+          <dt>Model input</dt><dd>{fmt(r.width)}×{fmt(r.height)} px of {fmt(r.sourceWidth)}×{fmt(r.sourceHeight)} · {fmt(r.tokens)} image tokens · {r.format ?? 'Unknown'} · {r.bytes != null ? `${r.bytes.toLocaleString()} bytes` : 'size Unknown'}</dd>
+          <dt>Outcome</dt><dd>{r.outcome} · model copy {r.discarded ? 'discarded' : 'discard not verified'}</dd>
+          {g && <><dt>Model</dt><dd>{g.modelId} · {g.runtime} {g.runtimeVersion} · config <code>{g.configSha256.slice(0, 12)}</code>{g.sampling ? ` · temperature ${g.sampling.temperature} · top-P ${g.sampling.topP} · ≤${g.sampling.maxTokens} tokens` : ''}</dd>
+            <dt>Local generation</dt><dd>{g.promptTokens ?? 'Unknown'} prompt / {g.outputTokens ?? 'Unknown'} output tokens · first text {g.firstUserVisibleTextMs != null ? `${Math.round(g.firstUserVisibleTextMs)} ms` : 'Unknown'} · {g.completionMs != null ? `${Math.round(g.completionMs)} ms total` : 'total Unknown'} · request <code>{g.requestId}</code></dd></>}
+          {r.memoryBudget && <><dt>Memory</dt><dd>{fmt(r.memoryBudget.activeGb, ' GB')} active of {fmt(r.memoryBudget.ceilingGb, ' GB')} ceiling · {fmt(r.memoryBudget.physicalGb, ' GB')} physical{g?.mlxPeakMemoryGb != null ? ` · MLX peak ${fmt(g.mlxPeakMemoryGb, ' GB')}` : ''}</dd></>}
+        </dl>
+        <section aria-label="Question"><h3>Your question</h3><blockquote className="tai-vision-answer">{question?.role === 'user' ? question.text : 'Not recorded'}</blockquote></section>
+        <section aria-label="TAI response"><h3>TAI's answer</h3><blockquote className="tai-vision-answer" aria-label="TAI's answer">{turn.generatedText || '(No answer text)'}</blockquote></section>
+      </>}
+      {error && <p className="tn-error" role="alert">{error}</p>}
+      <p className="tai-fine">On this Mac only. Pixels were never sent to a cloud model. Receipts stay with the conversation even when an image is removed.</p>
     </div>
   </HubSheet>;
 }

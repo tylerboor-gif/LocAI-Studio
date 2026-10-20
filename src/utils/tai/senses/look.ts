@@ -68,11 +68,35 @@ export async function ensureVisionReady(): Promise<VisionCheck> {
   })().finally(() => { readiness = null; });
   return readiness;
 }
-/** App-directed owner intent, not model-generated authority. Source remains an explicit owner choice in the pane. */
-export function lookRequest(text: string): LookSource | null {
-  if (/\b(?:look at|inspect|see|show|capture)\b.*\b(?:screen|window|display)\b|\bwhat(?:'s| is) (?:on|wrong with) (?:this |my |the )?screen\b/i.test(text)) return 'screen';
-  if (/\bwhat am i holding\b|\blook at (?:me|this)\b|\b(?:look|see|show)\b.*\b(?:camera|webcam)\b/i.test(text)) return 'camera';
+/**
+ * App-directed owner intent, not model-generated authority. Source remains an explicit owner choice in the pane.
+ * v6.8.5.2 (#69): "TAI, visual analysis" (or "vision analysis") names no source, so it returns `ask`: TAI asks
+ * "Screen or camera?" and nothing is captured. "Screen analysis" / "camera analysis" and the natural forms below name
+ * one and go straight to that source's selection. A leading "TAI," or "hey TAI" is optional; nothing here is a wake word.
+ */
+export function lookRequest(text: string): LookSource | 'ask' | null {
+  const t = text.replace(/^\s*(?:hey\s+|ok(?:ay)?\s+)?tai\b[\s,.:!-]*/i, '');
+  if (/\b(?:screen|screenshot|display|window)\s+(?:analysis|check|inspection)\b|\banaly[sz]e (?:my |the |this )?(?:screen|display|window)\b/i.test(t)) return 'screen';
+  if (/\b(?:camera|webcam)\s+(?:analysis|check|inspection)\b|\banaly[sz]e (?:what'?s on )?(?:my |the )?(?:camera|webcam)\b/i.test(t)) return 'camera';
+  if (/\b(?:look at|inspect|see|show|capture)\b.*\b(?:screen|window|display)\b|\bwhat(?:'s| is) (?:on|wrong with) (?:this |my |the )?screen\b/i.test(t)) return 'screen';
+  if (/\bwhat am i holding\b|\bwhat(?:'s| is) in my hands?\b|\blook at (?:me|this)\b|\b(?:look|see|show)\b.*\b(?:camera|webcam)\b/i.test(t)) return 'camera';
+  if (/^\W*(?:a\s+)?(?:visual|vision|image|sight)\s+(?:analysis|check|inspection)\W*$|\b(?:do|run|start) (?:a |an )?(?:visual|vision) (?:analysis|check)\b/i.test(t)) return 'ask';
   return null;
+}
+/** The question a source-only alias ("camera analysis") carries into the pane; natural requests keep the owner's words. */
+export function lookQuestionFor(text: string, source: LookSource): string | null {
+  const t = text.replace(/^\s*(?:hey\s+|ok(?:ay)?\s+)?tai\b[\s,.:!-]*/i, '').trim();
+  if (/^\W*(?:a\s+)?(?:screen|screenshot|display|window|camera|webcam|visual|vision|image|sight)\s+(?:analysis|check|inspection)\W*$/i.test(t) || /^\W*(?:screen|camera|webcam|display|the screen|the camera|my screen|my camera)\W*$/i.test(t))
+    return source === 'camera' ? 'Describe what you can see in this camera still.' : 'Describe this screen and point out anything that looks wrong.';
+  return text.trim() || null;
+}
+/** The owner's answer to "Screen or camera?": a source, a cancellation, or null (not an answer; the turn is ordinary). */
+export function lookClarificationAnswer(text: string): LookSource | 'cancel' | null {
+  const t = text.toLowerCase().replace(/^\s*(?:hey\s+)?tai\b[\s,.:!-]*/, '').trim();
+  if (/^\W*(?:never ?mind|cancel|neither|no(?:pe| thanks)?|not now|forget it|stop)\W*$/.test(t)) return 'cancel';
+  const screen = /\b(?:screen|display|window|monitor|desktop|screenshot)\b/.test(t), camera = /\b(?:camera|webcam|cam|holding|in my hands?)\b|^\W*me\W*$/.test(t);
+  if (screen === camera) return null;
+  return t.split(/\s+/).length <= 8 ? (screen ? 'screen' : 'camera') : null;
 }
 export async function lookCameras(): Promise<Array<{ id: string; label: string; kind: string }>> {
   return (await nativeInvoke<{ cameras: Array<{ id: string; label: string; kind: string }> }>('senses', 'imageSource', 'cameras', {}, { deadlineMs: 8000 })).result.cameras;
@@ -96,15 +120,20 @@ export async function previewSha256(dataUri: string): Promise<string> {
 }
 
 // ── the one look state ───────────────────────────────────────────────────────────────────────────
-export type LookPhase = 'idle' | 'requested' | 'selecting' | 'capturing' | 'confirming' | 'armed' | 'sending' | 'examining' | 'responding'
+export type LookPhase = 'idle' | 'clarifying' | 'requested' | 'selecting' | 'capturing' | 'confirming' | 'armed' | 'sending' | 'examining' | 'responding'
   | 'answered' | 'refused' | 'failed' | 'cancelled' | 'discarded';
-export interface ArmedLook { capture: LookCapture; question: string | null; targetLabel?: string; armedAt: number; expiresAt: number; operationId: number }
+export interface ArmedLook { capture: LookCapture; question: string | null; targetLabel?: string; armedAt: number; expiresAt: number; operationId: number; capturedAt: number; retain: boolean }
 /** Transient Vision Evidence for the current test: the exact frame, what happened and TAI's answer. Never persisted. */
 export interface LookEvidence {
   capture: LookCapture; targetLabel?: string; question: string | null; confirmedAt: number | null;
+  /** v6.8.5.2: when the capture came back, the owner's "Save image with conversation" choice, and what happened to it. */
+  capturedAt: number; retain: boolean; retention: LookRetention | null;
   answer: string | null; receipt: TaiImageReceipt | null; generation: Pick<TaiLocalGenerationReceipt, 'modelId' | 'runtime' | 'runtimeVersion' | 'configSha256' | 'requestId'> | null;
 }
 export interface LookState { phase: LookPhase; source: LookSource | null; armed: ArmedLook | null; evidence: LookEvidence | null; detail: string | null; at: number; receipt: TaiImageReceipt | null; operationId: number; question: string | null }
+
+/** The outcome of the owner's "Save image with conversation" choice for this frame (local IndexedDB only). */
+export interface LookRetention { state: 'saving' | 'retained' | 'not-retained'; reason: string | null; bytes: number }
 
 let now: () => number = () => Date.now();
 const idle = (): LookState => ({ phase: 'idle', source: null, armed: null, evidence: null, detail: null, at: now(), receipt: null, operationId: 0, question: null });
@@ -125,6 +154,26 @@ export function requestLook(source: LookSource, question: string | null = null):
   set({ ...idle(), operationId, source, question, phase: 'requested' });
   return operationId;
 }
+/** "Screen or camera?": TAI asked; nothing is selected or captured. The owner's next turn answers it (or not) within a minute. */
+export const LOOK_CLARIFY_TTL_MS = 60_000;
+let clarifyUntil = 0;
+export function askLookSource(): number {
+  const operationId = replaceOperation();
+  clarifyUntil = now() + LOOK_CLARIFY_TTL_MS;
+  set({ ...idle(), operationId, phase: 'clarifying' });
+  schedule(now() + LOOK_CLARIFY_TTL_MS, () => { if (state.phase === 'clarifying' && state.operationId === operationId) set({ ...idle(), operationId }); });
+  return operationId;
+}
+/** Whether TAI is waiting for "screen" or "camera" (no side effects). */
+export const lookClarifying = () => state.phase === 'clarifying' && lookOperationCurrent(state.operationId) && now() < clarifyUntil;
+/** The owner answered (or moved on): leave the clarification without capturing anything. */
+export function endLookClarification() { if (state.phase === 'clarifying') { if (expiry) { clearTimeout(expiry); expiry = null; } set({ ...idle(), operationId: state.operationId }); } }
+/** The retention observer reports what happened to the owner's "Save image with conversation" choice for this frame. */
+export function setLookRetention(sha256: string, retention: LookRetention) {
+  const ev = state.evidence;
+  if (ev && ev.capture.sha256 === sha256) set({ evidence: { ...ev, retention } });
+}
+
 const emit = () => { for (const fn of listeners) { try { fn(state); } catch { /* a listener never breaks the look */ } } };
 function set(patch: Partial<LookState>) { state = { ...state, ...patch, at: now() }; emit(); }
 function schedule(at: number, fn: () => void) {
@@ -149,7 +198,7 @@ export function showCapture(capture: LookCapture, opts: { targetLabel?: string; 
   const operationId = opts.operationId ?? replaceOperation();
   dropEvidence();
   set({ operationId, phase: 'confirming', source: capture.source, armed: null, receipt: null, detail: null,
-    evidence: { capture, targetLabel: opts.targetLabel, question: null, confirmedAt: null, answer: null, receipt: null, generation: null } });
+    evidence: { capture, targetLabel: opts.targetLabel, question: null, confirmedAt: null, answer: null, receipt: null, generation: null, capturedAt: now(), retain: false, retention: null } });
   schedule(capture.expiresAt, () => { if (state.phase === 'confirming' && state.evidence?.capture === capture) discardLook('expired'); });
   return true;
 }
@@ -160,7 +209,7 @@ const norm = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
  * hash, then arm the look for one turn. With a question, only that exact question takes it; without, the next owner
  * turn (typed or spoken) does. Fails closed: a mismatch or expiry discards the capture.
  */
-export async function confirmLook(opts: { question?: string } = {}, confirm = (imageRef: string, sha256: string) => launcherPost<{ ok: true; confirmed: true }>('/tai/local/vision/confirm', { imageRef, sha256 })): Promise<ArmedLook> {
+export async function confirmLook(opts: { question?: string; retain?: boolean } = {}, confirm = (imageRef: string, sha256: string) => launcherPost<{ ok: true; confirmed: true }>('/tai/local/vision/confirm', { imageRef, sha256 })): Promise<ArmedLook> {
   const ev = state.evidence;
   if (state.phase !== 'confirming' || !ev) throw new Error('There is no capture waiting for your confirmation.');
   const operationId = state.operationId;
@@ -175,9 +224,9 @@ export async function confirmLook(opts: { question?: string } = {}, confirm = (i
   try { await confirm(capture.imageRef, shown); }
   catch (e) { if (current()) { dropEvidence(); set({ phase: 'refused', armed: null, detail: String((e as Error)?.message ?? e) }); } throw e; }
   if (!current()) { void discardCapture(capture.imageRef).catch(() => undefined); throw new Error('That capture was replaced, expired or discarded while you confirmed it; nothing was shown to TAI.'); }
-  const armed: ArmedLook = { operationId, capture, question: opts.question?.trim() || null, targetLabel: ev.targetLabel, armedAt: now(), expiresAt: Math.min(capture.expiresAt, now() + LOOK_TTL_MS) };
+  const armed: ArmedLook = { operationId, capture, question: opts.question?.trim() || null, targetLabel: ev.targetLabel, armedAt: now(), expiresAt: Math.min(capture.expiresAt, now() + LOOK_TTL_MS), capturedAt: ev.capturedAt, retain: opts.retain === true };
   schedule(armed.expiresAt, () => { if (state.armed === armed) discardLook('expired'); });
-  set({ phase: 'armed', armed, evidence: { ...ev, question: armed.question, confirmedAt: now() } });
+  set({ phase: 'armed', armed, evidence: { ...ev, question: armed.question, confirmedAt: now(), retain: armed.retain } });
   return armed;
 }
 /** Whether this owner turn would take the armed look (no side effects). */
@@ -227,7 +276,7 @@ function dropEvidence() {
 export function discardLook(reason: 'owner' | 'expired' | 'session-ended' | 'mode-changed' | 'left-test-lab' | 'preview-mismatch' | 'preview-missing' = 'owner') {
   if (expiry) { clearTimeout(expiry); expiry = null; }
   const pending = ['capturing', 'sending', 'examining', 'responding'].includes(state.phase);
-  const had = state.phase !== 'idle';
+  const had = state.phase !== 'idle' && state.phase !== 'clarifying';   // a question with nothing selected discards nothing
   const operationId = replaceOperation();
   set({ ...idle(), operationId, phase: had ? 'discarded' : 'idle', detail: had ? (pending ? 'Look cancelled; late results will be ignored. Backend cancellation requested; completion is not yet verified.' : `Image discarded (${reason.replace(/-/g, ' ')}).`) : null });
 }
@@ -235,7 +284,7 @@ export function discardLook(reason: 'owner' | 'expired' | 'session-ended' | 'mod
  *  Sending is still "holding": Qwen has not received the frame yet. */
 export type LookVisionStage = 'none' | 'requested' | 'selecting' | 'capturing' | 'holding' | 'armed' | 'sending' | 'examining' | 'responding' | 'done' | 'refused' | 'cancelled' | 'failed';
 const VISION_STAGE: Readonly<Record<LookPhase, LookVisionStage>> = {
-  idle: 'none', requested: 'requested', selecting: 'selecting', capturing: 'capturing', confirming: 'holding', armed: 'armed', sending: 'sending',
+  idle: 'none', clarifying: 'none', requested: 'requested', selecting: 'selecting', capturing: 'capturing', confirming: 'holding', armed: 'armed', sending: 'sending',
   examining: 'examining', responding: 'responding', answered: 'done', refused: 'refused', failed: 'failed', cancelled: 'cancelled', discarded: 'cancelled',
 };
 const VISION_NOTE: Partial<Record<LookPhase, string>> = {

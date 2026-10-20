@@ -54,6 +54,8 @@ export interface TaiConversationProps {
   approvals?:ReactNode;
   /** v6.8.5.1 (#59) — Vision Evidence: inspect, confirm and grade one TAI look. Beside the conversation, never over TAI. */
   vision?: ReactNode;
+  /** v6.8.5.2 — the host's read-only evidence panel for one look turn (the conversation holds no evidence UI of its own). */
+  renderVisionEvidence?: (session: TaiSessionV1, responseId: string, onClose: () => void) => ReactNode;
   behaviorEditor?: ReactNode;
   historyPanel?: ReactNode;
   usagePanel?:ReactNode;
@@ -135,6 +137,7 @@ export function useTaiConversationParts(p: TaiConversationProps) {
   const [approval,setApproval]=useState<{key:string;google?:TaiPaidConsentInput}|null>(null);
   const clearApproval=()=>setApproval(null);
   const [budgetUsd,setBudgetUsd]=useState(0.25),[resume,setResume]=useState(false);
+  const [inspect, setInspect] = useState<string | null>(null);
   const [,expiryTick]=useState(0);
   const consentHelp = useId();
   const transport = p.transports.find((t) => t.mode === picked);
@@ -285,12 +288,18 @@ export function useTaiConversationParts(p: TaiConversationProps) {
   );
 
   const lines = transcriptLines(s);
-  const streamer = <ol className="tai-streamer" aria-live="polite" aria-label="Live conversation" data-tai-streamer>{lines.map(l => <li key={l.id} data-who={l.who}><strong>{l.who}</strong> <span>{l.text || '…'}</span> <small>{l.note}</small>{(() => { const turn = s.turns.find(t => t.id === l.id); return turn?.role === 'assistant' && turn.evidenceReceipts?.length ? <details><summary>Retrieval evidence</summary>{turn.evidenceReceipts.map((r,i) => <p key={i}>{r}</p>)}{turn.governorRecommendation && <pre>{JSON.stringify(turn.governorRecommendation,null,2)}</pre>}</details> : null; })()}</li>)}</ol>;
+  /* v6.8.5.2 — a look's evidence belongs to its own turn: "View vision evidence" opens the read-only panel for it. */
+  const turnExtras = (id: string) => { const turn = s.turns.find(t => t.id === id); if (turn?.role !== 'assistant') return null; return <>
+    {turn.generationReceipt?.image && p.renderVisionEvidence && <button type="button" className="locai-pill tai-vision-turn" data-tai-vision-turn={turn.responseId} aria-haspopup="dialog" onClick={() => setInspect(turn.responseId)}>◉ View vision evidence</button>}
+    {turn.evidenceReceipts?.length ? <details><summary>Retrieval evidence</summary>{turn.evidenceReceipts.map((r,i) => <p key={i}>{r}</p>)}{turn.governorRecommendation && <pre>{JSON.stringify(turn.governorRecommendation,null,2)}</pre>}</details> : null}
+  </>; };
+  const inspector = inspect && p.renderVisionEvidence ? p.renderVisionEvidence(s, inspect, () => setInspect(null)) : null;
+  const streamer = <ol className="tai-streamer" aria-live="polite" aria-label="Live conversation" data-tai-streamer>{lines.map(l => <li key={l.id} data-who={l.who}><strong>{l.who}</strong> <span>{l.text || '…'}</span> <small>{l.note}</small>{turnExtras(l.id)}</li>)}</ol>;
   const transcript = (
     <ol className="tai-transcript" aria-live="polite" aria-label="Conversation transcript">
       {lines.length === 0
         ? <li className="tai-empty">Type below or start a voice session. Plain text talks to TAI; “/” opens a destination.</li>
-        : lines.map((l) => <li key={l.id} data-who={l.who}><strong>{l.who}</strong> <span>{l.text || '…'}</span> <small>{l.note}</small>{(() => { const turn = s.turns.find(t => t.id === l.id); return turn?.role === 'assistant' && turn.evidenceReceipts?.length ? <details><summary>Retrieval evidence</summary>{turn.evidenceReceipts.map((r,i) => <p key={i}>{r}</p>)}{turn.governorRecommendation && <pre>{JSON.stringify(turn.governorRecommendation,null,2)}</pre>}</details> : null; })()}</li>)}
+        : lines.map((l) => <li key={l.id} data-who={l.who}><strong>{l.who}</strong> <span>{l.text || '…'}</span> <small>{l.note}</small>{turnExtras(l.id)}</li>)}
     </ol>
   );
 
@@ -301,7 +310,7 @@ export function useTaiConversationParts(p: TaiConversationProps) {
     </details>
   );
 
-  return { status, sessionPanel, transcript, streamer, tools, live, posture };
+  return { status, sessionPanel, transcript, streamer, tools, live, posture, inspector };
 }
 
 /** Stacked composition (used when TAI is not hosted on its stage layout). */
@@ -315,6 +324,7 @@ export function TaiConversation(p: TaiConversationProps) {
       {p.composer}
       {p.approvals}
       {p.vision}
+      {parts.inspector}
       {parts.tools()}
     </section>
   );

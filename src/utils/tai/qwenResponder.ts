@@ -3,7 +3,7 @@ import { personaFor } from './persona';
 import { BRAIN_MANIFESTS } from './brains/manifests';
 import type { BrainManifest } from './contracts';
 import type { TaiImageReceipt, TaiLocalGenerationReceipt, TaiTurnV1 } from './sessionProtocol';
-import { finishLook, lookInstruction, lookProgress, lookRefusalText, takeLook, lookFor, lookRequest, requestLook, lookOperationSignal, type ArmedLook } from './senses/look';
+import { finishLook, lookInstruction, lookProgress, lookRefusalText, takeLook, lookFor, lookRequest, requestLook, lookOperationSignal, askLookSource, lookClarifying, lookClarificationAnswer, endLookClarification, lookQuestionFor, type ArmedLook, type LookSource } from './senses/look';
 
 export const QWEN_LOCAL_MODEL = 'mlx-community/Qwen3.5-4B-MLX-4bit';
 type Message = { role: 'system' | 'user' | 'assistant'; content: string };
@@ -86,12 +86,22 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       if (!identity) throw new Error('The local model has not passed readiness. Explicitly start Qwen first.');
       let signal = context.signal ?? new AbortController().signal;
       if (signal.aborted) throw abortError();
+      // v6.8.5.2 — conversational looks. A request naming no source asks "Screen or camera?" and captures nothing; the
+      // owner's next turn answers it. A named source opens that source's selection. Host sentences, never model output.
+      const hostReply = (reply: string, reason: string) => { context.onRoute?.({ answeredBy: 'none', tier: 'rules', reason }); context.onText?.(reply); return reply; };
+      if (!lookFor(userText) && lookClarifying()) {
+        const answer = lookClarificationAnswer(userText);
+        if (answer && answer !== 'cancel') return openLook(answer, lookQuestionFor(userText, answer));   // replaces the question
+        endLookClarification();
+        if (answer === 'cancel') return hostReply("Okay, I won't look. Nothing was captured.", 'Owner declined the look; nothing selected or captured.');
+      }
       const requested = !lookFor(userText) && lookRequest(userText);
-      if (requested) {
-        requestLook(requested, userText);
-        const reply = `Choose the ${requested === 'camera' ? 'camera' : 'window or display'} in Look Results, then approve one still. I'll only see the exact image you confirm, on this Mac.`;
-        context.onRoute?.({ answeredBy: 'none', tier: 'rules', reason: 'Host request for one owner-approved Look; no model inference or capture yet.' });
-        context.onText?.(reply); return reply;
+      if (requested === 'ask') { askLookSource(); return hostReply('Screen or camera?', 'Look requested without a source: asked which one. Nothing selected or captured.'); }
+      if (requested) return openLook(requested, lookQuestionFor(userText, requested));
+      function openLook(source: LookSource, question: string | null) {
+        requestLook(source, question);
+        return hostReply(`Choose the ${source === 'camera' ? 'camera' : 'window or display'} I've opened for you, then approve one still. I'll only see the exact image you confirm, on this Mac.`,
+          'Host request for one owner-approved Look; no model inference or capture yet.');
       }
       const requestId = `qwen-${globalThis.crypto.randomUUID()}`;
       // v6.8.5.1 — an armed look (Test Lab → Look) is taken by this turn only: one image, by reference, then gone.
@@ -113,7 +123,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       const began = now();
       let receipt: TaiLocalGenerationReceipt = { requestId, modelId: identity.id, runtime: 'mlx-vlm', runtimeVersion: '0.7.8', configSha256: identity.configSha256, contextTokens: identity.contextTokens, clientDroppedMessages };
       let image: TaiImageReceipt | null = look ? { source: look.capture.source, consent: look.capture.source === 'camera' ? 'camera-look' : 'screen-look', captureMs: look.capture.captureMs,
-        outcome: 'failed', discarded: false,
+        outcome: 'failed', discarded: false, sha256: look.capture.sha256, capturedAt: look.capturedAt, confirmedAt: look.armedAt, retainRequested: look.retain,
         // A camera's device name is kept; a window title can hold private text, so a screen look keeps only its kind.
         ...(look.capture.source === 'camera' ? (look.targetLabel ? { target: look.targetLabel.slice(0, 80) } : {}) : { target: String(look.capture.target ?? '').startsWith('window-') ? 'window' : 'display' }) } : null;
       const withImage = () => { if (image) receipt = { ...receipt, image: { ...image } }; };

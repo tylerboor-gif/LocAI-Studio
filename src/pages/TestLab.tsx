@@ -1,6 +1,7 @@
 import { createPortal } from "react-dom";
 import { createTaiTranscriptRecorder } from "../utils/tai/transcriptStore";
 import { createSessionEvidence } from "../utils/tai/sessionEvidence";
+import { createLookRetention } from "../utils/tai/lookRetention";
 import { cachedAppearance, cacheAppearance, saveAppearance, type SavedAppearanceDoc } from "../utils/tai/appearancePrefs";
 import { TaiAppearancePanel } from "../components/TaiAppearancePanel";
 import { APP_VERSION } from "../types";
@@ -39,7 +40,7 @@ import { TaiAlwaysOnPanel } from "../components/TaiAlwaysOnPanel";
 import { createQwenResponder } from "../utils/tai/qwenResponder";
 import { nativeEnsure } from "../utils/tai/nativeClient";
 import { TaiNativeRail, TaiRailStatus } from "../components/TaiNativeRail";
-import { TaiVisionEvidence } from "../components/TaiVisionEvidence";
+import { TaiVisionEvidence, TaiVisionInspect } from "../components/TaiVisionEvidence";
 import { discardLook, lookState, lookVision, subscribeLook } from "../utils/tai/senses/look";
 import type { TaiTransportOption } from "../components/tai/TaiConversation";
 import { createTaiController, TRANSPORT_ORDER, TRANSPORT_LABEL } from "../utils/tai/host";
@@ -101,8 +102,9 @@ export function TestLab({
      LocAI Voice counters, calibration, consent, looks) inside the existing transcript record. */
   const [sessionEvidence] = useState(() => createSessionEvidence({ telemetryRecords: () => telemetry.records() }));
   const [recorder]=useState(()=>createTaiTranscriptRecorder(setTranscriptStatus,{evidence:sessionEvidence}));
+  const [lookRetention] = useState(() => createLookRetention());   // v6.8.5.2: the owner's per-frame Save image with conversation
   const [tuningSession] = useState(() => createTuningSession());   // TAI Tuning drafts, answers and evidence survive tab switches
-  const [controller] = useState(() => createTaiController({ observe: (event,session)=>{testLabObserverRef(event,session);recorder.observe(event,session);telemetry.observe(event,session);memoryObserver.observe(event,session);tuningSession.observe(event,session);}, getXaiApiKey: () => xaiApiKeyRef.key, getEvidenceContext: () => evidenceContextRef.current, onHybridEvent: e => telemetry.onHybridEvent(e), route: createTypedRouter() }));
+  const [controller] = useState(() => createTaiController({ observe: (event,session)=>{testLabObserverRef(event,session);recorder.observe(event,session);lookRetention.observe(event,session);telemetry.observe(event,session);memoryObserver.observe(event,session);tuningSession.observe(event,session);}, getXaiApiKey: () => xaiApiKeyRef.key, getEvidenceContext: () => evidenceContextRef.current, onHybridEvent: e => telemetry.onHybridEvent(e), route: createTypedRouter() }));
   xaiApiKeyRef.key = xaiApiKey || undefined;
   const profileVersion = useSyncExternalStore(subscribeGeminiLiveProfiles,geminiLiveProfilesVersion);
   const session = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
@@ -439,6 +441,7 @@ export function TestLab({
             composer: <LabComposer m={composer} quick conversationHint={session.mode === "text" ? "Notes mode records text without a model. Select and start Local Qwen text/Apple voice, Grok or Gemini Live for replies." : "Enter sends this to TAI in the current session."} />,
             approvals:<TaiRetrievalApprovals/>,tools: <LabComposerHelp m={composer}/>,
             vision:<TaiVisionEvidence session={session} onAsk={text=>controller.say(text)} onStartLocal={()=>startSession("qwen-local")}/>,
+            renderVisionEvidence:(s,responseId,onClose)=><TaiVisionInspect session={s} responseId={responseId} onClose={onClose}/>,
           }}
         />
       )}
