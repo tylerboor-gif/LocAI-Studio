@@ -3,7 +3,7 @@
  * layer (not components/tai) because it carries navigation authority via useLabComposer → onNavigate.
  * Ids, labels and ARIA wiring are unchanged from the v6.8.x Composer.
  */
-import {useEffect, useLayoutEffect, useRef, type ReactNode} from 'react';
+import {useEffect, useLayoutEffect, useRef, useState, type ReactNode} from 'react';
 import { useSurfaceVoid } from '../surface/useSurfaceVoid';
 import { COMMANDS } from "../utils/testLab/commands";
 import type { LabComposerModel } from "../utils/testLab/useLabComposer";
@@ -20,6 +20,13 @@ const QUICK = COMMANDS.filter((c) => c.resolver === "destination");
  */
 export function LabComposer({ m, conversationHint, quick = false, presentation, autoFocus = false, controls }: { m: LabComposerModel; conversationHint: string; quick?: boolean; presentation?: 'full' | 'mini'; autoFocus?: boolean; controls?: ReactNode }) {
   const root = useRef<HTMLDivElement>(null);
+  const [destinationsOpen,setDestinationsOpen]=useState(false);
+  const destinationBox=useRef<HTMLDetailsElement>(null);
+  useEffect(()=>{
+    if(!destinationsOpen)return;
+    const outside=(e:PointerEvent)=>{if(e.target instanceof Node&&!destinationBox.current?.contains(e.target))setDestinationsOpen(false);};
+    document.addEventListener('pointerdown',outside);return()=>document.removeEventListener('pointerdown',outside);
+  },[destinationsOpen]);
   const deform = useSurfaceVoid(root, !!presentation);
   useEffect(() => { if (autoFocus) m.input.current?.focus({ preventScroll: true }); }, [autoFocus, m.input]);
   useLayoutEffect(()=>{
@@ -79,10 +86,10 @@ export function LabComposer({ m, conversationHint, quick = false, presentation, 
   );
   const primary = m.conversational && m.canSay
     ? <button className="btn btn-primary" disabled={m.busy} data-composer-send data-composer-primary title={conversationHint} onClick={() => void m.say()}>Send to TAI</button>
-    : <button className="btn btn-primary" data-composer-primary disabled={!plan || m.busy || !m.ready || !m.namesReady} onClick={() => void m.navigate()}>Open destination{plan?.prompt ? " with draft" : ""}</button>;
+    : <button className="btn btn-primary" data-composer-primary disabled={!plan || m.busy || !m.ready || !m.namesReady} onClick={() => void m.navigate()}>Open destination{!quick&&plan?.prompt ? " with draft" : ""}</button>;
   const refresh = <button className="btn btn-ghost" disabled={m.busy} onClick={() => void m.refresh()}>Refresh names</button>;
   const destinations = quickCommands.length > 0 && (
-    <select className="locai-select taui-destinations" aria-label="Destinations (fills composer)" data-taui-destinations value="" style={{visibility:m.command ? 'hidden' : undefined}} aria-hidden={!!m.command} tabIndex={m.command ? -1 : undefined} disabled={m.busy || !m.namesReady || !!m.command} onChange={e => { if (e.target.value) m.select(e.target.value); }}>
+    <select className="locai-select taui-destinations" aria-label="Destinations (fills composer)" data-taui-destinations value="" disabled={m.busy || !m.namesReady} onChange={e => { if (e.target.value) {m.select(e.target.value);setDestinationsOpen(false);} }}>
       <option value="">Destinations</option>
       {quickCommands.map(c => <option key={c.command} value={c.command}>{c.description}</option>)}
     </select>
@@ -96,13 +103,15 @@ export function LabComposer({ m, conversationHint, quick = false, presentation, 
       <div ref={root} className={`tai-composer taui-universal${presentation ? ` tai-void tai-void-${presentation}` : ''}`} data-tai-composer data-composer-layout="universal" data-composer-mode={m.conversational ? 'conversation' : undefined}
         {...(presentation ? { 'data-void-presentation': presentation, 'data-void-deform': deform } : {})}>
         {input}
-        <div className="tl-preview tai-composer-preview" aria-live="polite">{status}{choices}{messages}</div>
         <div className="tai-composer-actions taui-composer-bar">
-          {destinations}
-          <span className="taui-bar-spacer" />
+          <details className="taui-destination-menu" ref={destinationBox} open={destinationsOpen} onToggle={e=>setDestinationsOpen(e.currentTarget.open)} onKeyDown={e=>{if(e.key==='Escape'){e.stopPropagation();setDestinationsOpen(false);destinationBox.current?.querySelector('summary')?.focus();}}}>
+            <summary className="btn btn-ghost">Destinations</summary>
+            <div className="taui-composer-popover tl-preview tai-composer-preview">{destinations}{status}{choices}{messages}</div>
+          </details>
           {controls ?? refresh}
-          {primary}
+          <span className="taui-composer-primary-slot">{(m.conversational&&m.canSay)||(!m.conversational&&plan&&m.ready&&m.namesReady) ? primary : null}</span>
         </div>
+        {(m.error||m.notice)&&<div className="taui-composer-feedback" aria-live="polite">{messages}</div>}
       </div>
     );
   }

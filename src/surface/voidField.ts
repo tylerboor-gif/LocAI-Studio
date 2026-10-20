@@ -7,14 +7,14 @@
  * Geometry changes only when the composer opens, closes, resizes, docks or moves (ResizeObserver, window resize/scroll):
  * never per keystroke or pointer move. The amount eases in when a composer claims the void and out when it releases it.
  *
- * Bounds are design envelopes from the owner's brief, not measured optima: the deformation reaches ~96 CSS px beyond the
- * edge (band) and moves the lattice at most ~18 CSS px (push), fading to zero with zero slope at the band's outer edge.
+ * The local event horizon reaches only 44 CSS px beyond the edge (about one or two 34px hex rows), with up to 22px
+ * inward displacement. It fades to zero with zero slope at the outer edge; no broad gravitational ripple.
  * Living uses the shader's eased warp. Lit caches bounded displaced Canvas2D paths on layout changes, without a moving
  * field. Calm, reduced motion and GPU-busy use the static carved opening, reported honestly as `static`.
  */
 
 export interface VoidGeometry { x: number; y: number; w: number; h: number; r: number }
-export const VOID_ENVELOPE = Object.freeze({ bandPx: 96, pushPx: 18, maxBandPx: 140, maxPushPx: 28, emergeMs: 420 });
+export const VOID_ENVELOPE = Object.freeze({ bandPx: 44, pushPx: 22, maxBandPx: 64, maxPushPx: 24, emergeMs: 420 });
 export type VoidRenderMode = 'live' | 'geometry' | 'static';
 
 interface Claim { owner: symbol; geom: VoidGeometry; band: number; push: number }

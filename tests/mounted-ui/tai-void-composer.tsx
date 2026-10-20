@@ -11,6 +11,7 @@ import { readFileSync } from 'node:fs';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { TestLab } from '../../src/pages/TestLab';
+import { VoicePill } from '../../src/components/tai/TaiConversation';
 import { BannerSlot } from '../../src/components/TipsSlot';
 import { idbPutStrict } from '../../src/utils/idb';
 import { claimVoid, releaseVoid, voidFrame, voidVersion, currentVoid, setVoidRenderMode, voidRenderMode, subscribeVoid, VOID_ENVELOPE, __resetVoidForTests } from '../../src/surface/voidField';
@@ -49,8 +50,9 @@ proves({ claim: ['v6852.void_geometry'], id: 'v6852.e1.void_geometry_is_bounded_
   let heard = 0; const off = subscribeVoid(() => heard++);
   assert.equal(claimVoid(a, geom), true);
   const t0 = performance.now();
-  assert.deepEqual(currentVoid(), { geom, band: VOID_ENVELOPE.bandPx, push: VOID_ENVELOPE.pushPx }, 'defaults: ~96 px band, 18 px push');
-  assert.deepEqual([VOID_ENVELOPE.bandPx, VOID_ENVELOPE.pushPx], [96, 18]);
+  assert.deepEqual(currentVoid(), { geom, band: VOID_ENVELOPE.bandPx, push: VOID_ENVELOPE.pushPx }, 'local perimeter defaults');
+  assert.deepEqual([VOID_ENVELOPE.bandPx, VOID_ENVELOPE.pushPx], [44, 22]);
+  for(const d of [44,45,68,96,140]) assert.deepEqual(displaceLatticePoint(380,600-d,currentVoid()!),[380,600-d], 'ordinary geometry beyond the nearest one or two hex rows');
   const v = voidVersion();
   assert.equal(claimVoid(a, { ...geom, x: 100.2 }), false, 'sub-pixel jitter is not a change');
   assert.equal(voidVersion(), v, 'an unchanged box (a typed character that does not resize it) never reaches the field');
@@ -207,12 +209,15 @@ await provesAsync({ claim: ['v6852.void_composer', 'v6852.mini_composer'], id: '
     assert.ok(options.length > 3, 'the composer uses the existing qualified roster, not a second list');
     await click(options[2]);
     assert.ok(loadVoicePrefs()['xai-realtime'], 'composer selection uses the persisted host preference');
-    const sharedLabels = [...document.querySelectorAll('[data-taui-voice="xai-realtime"] button')].map(b => b.textContent!);
-    assert.equal(sharedLabels.length, 2, 'rail and composer share the same voice state');
-    assert.ok(sharedLabels[1].includes(sharedLabels[0].replace(/ ▾$/, '')) || sharedLabels[0].includes(sharedLabels[1].replace(/ ▾$/, '')));
+    assert.equal(document.querySelectorAll('[data-taui-voice="xai-realtime"] button').length, 1, 'the composer owns the single voice action');
+    assert.equal(rail.querySelector('[data-taui-voice]'), null, 'no duplicate sidebar voice selection');
+    assert.equal(rail.querySelector('[data-tai-probe]'), null, 'no duplicate sidebar readiness action');
     await click(bar.querySelector('[data-composer-readiness]'));
-    assert.ok(bar.querySelector('[data-composer-readiness-state]'), 'the existing readiness result reaches the composer');
-    assert.notEqual(bar.querySelector('[data-composer-readiness-state]')!.getAttribute('data-composer-readiness-state'), 'checking');
+    const feedback=document.querySelector('[data-composer-readiness-popup]')!;
+    assert.ok(feedback, 'existing readiness result reaches an anchored portal');
+    assert.ok(!full.contains(feedback), 'feedback cannot participate in composer sizing');
+    assert.notEqual(feedback.querySelector('[data-composer-readiness-state]')!.getAttribute('data-composer-readiness-state'), 'checking');
+    await click(feedback.querySelector('button'));
     assert.equal(document.querySelector('[data-tai-session="stop"]'), null, 'menus/readiness never start a session');
     assert.equal(calls.filter(c => c.method !== 'GET').length, beforeControls, 'menus/readiness send no provider or consent mutation');
     await click(document.querySelector('[data-tai-mode-option="text"]'));
@@ -273,6 +278,22 @@ await provesAsync({ claim: ['v6852.void_composer', 'v6852.mini_composer'], id: '
   }
   assert.equal(currentVoid(), null, 'unmounting the composer releases the void');
   __resetVoidForTests();
+});
+
+await provesAsync({claim:'v6852.void_composer',id:'v6852.e1.compact_voice_discovery_is_human_readable',evidence:'production-mount',sourceRef:'TaiConversation VoicePill used by TestLab composer; scripted discovery states'},async()=>{
+  const host=document.createElement('div');document.body.append(host);const root=createRoot(host);
+  const id='com.apple.voice.enhanced.en-US.Lee.very-long-technical-identifier';let opened=0,picked='';
+  const base={compact:true,label:'Voice',mode:'qwen-local' as const,value:id,onOpen:()=>{opened++;},onRefresh:()=>{},onPick:(id:string)=>{picked=id;}};
+  try{
+    await act(async()=>root.render(<VoicePill {...base} discovery={{state:'loading'}}/>));
+    const pill=()=>host.querySelector('button')!;
+    assert.match(pill().textContent!,/^Voice · Loading…/);assert.ok(!pill().textContent!.includes(id));assert.ok(pill().title.includes(id),'technical identity remains in details');
+    await act(async()=>root.render(<VoicePill {...base} voices={[{id,label:'Lee',locale:'en-US'}]} discovery={{state:'ready'}}/>));
+    assert.match(pill().textContent!,/^Voice · Lee/);await click(pill());assert.equal(opened,1);
+    await click(document.querySelector('[data-tai-voice-popup] [aria-selected="true"]'));assert.equal(picked,id,'the label does not replace the real persisted identity');
+    await act(async()=>root.render(<VoicePill {...base} discovery={{state:'error',reason:'Fixture helper offline'}}/>));
+    assert.match(pill().textContent!,/^Voice unavailable/);assert.ok(!pill().textContent!.includes(id));
+  }finally{await act(async()=>root.unmount());host.remove();}
 });
 
 finishEvidenceSuite('v6.8.5.2 Gate E1 — Void Composer geometry, shader wiring and Mini, mounted (no WebGL here; deformation is browser evidence)');

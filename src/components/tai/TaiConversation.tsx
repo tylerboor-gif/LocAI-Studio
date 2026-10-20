@@ -56,6 +56,8 @@ export interface TaiConversationProps {
   onLoadVoices: (mode: TaiSessionMode, refresh?: boolean) => void;
   /** Owner picked a transport: the host may check readiness (never opens a microphone or a paid connection). */
   onProbe?: (mode: TaiSessionMode) => void;
+  /** Universal Composer owns these action controls; other hosts retain their existing session controls. */
+  composerOwnsControls?: boolean;
   onStart: (mode: TaiSessionMode, consent?: TaiPaidConsentInput) => void;
   onStop: () => void;
   onInterrupt: () => void;
@@ -100,7 +102,9 @@ export function VoicePill({ label, mode, value, voices, discovery, onOpen, onRef
   const button=useRef<HTMLButtonElement>(null),box=useRef<HTMLDivElement>(null),list=useRef<HTMLDivElement>(null),listId=useId();
   const local=mode==='apple-local'||mode==='qwen-local'||mode==='apple-intelligence'||mode==='qwen-apple',google=mode.startsWith('gemini-live-');
   const fallback=local?'System default':google?'Provider default':'Eve (default)';
-  const current=voices?.find(v=>v.id===value)?.label??(value?(voices===undefined?value:'Unavailable selection'):fallback);
+  const selected=voices?.find(v=>v.id===value);
+  const current=compact ? discovery?.state==='error' ? 'Voice unavailable' : discovery?.state==='loading' ? 'Voice · Loading…' : voices===undefined ? 'Voice · Choose…' : value&&!selected ? 'Voice unavailable' : `Voice · ${selected?.label??fallback}`
+    : selected?.label??(value?'Unavailable selection':fallback);
   const close=(focus=false)=>{setOpen(false);if(focus)button.current?.focus();};
   useEffect(()=>{
     if(!open)return;
@@ -125,9 +129,9 @@ export function VoicePill({ label, mode, value, voices, discovery, onOpen, onRef
   },[open]);
   return <div className="taui-voice" data-taui-voice={mode} ref={box}>
     {!compact && <span className="taui-voice-label">{label}</span>}
-    <button ref={button} type="button" className="btn btn-ghost taui-voice-pill" aria-haspopup="listbox" aria-expanded={open} aria-controls={listId} aria-label={`${label} voice: ${current}`}
+    <button ref={button} type="button" className="btn btn-ghost taui-voice-pill" aria-haspopup="listbox" aria-expanded={open} aria-controls={listId} aria-label={`${label} voice: ${current}`} title={value ? `${selected?.label??'Selected voice'} · ${value}` : current}
       onKeyDown={e=>{if(e.key==='Escape')close(true);}}
-      onClick={()=>{if(open){close(true);return;}onOpen();setOpen(true);}}>{compact ? `${label} · ` : ''}{current} ▾</button>
+      onClick={()=>{if(open){close(true);return;}onOpen();setOpen(true);}}>{current} ▾</button>
     {open&&createPortal(<div ref={list} className="taui-voice-list" data-tai-voice-popup style={placement}
       onKeyDown={e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();close(true);}else if(e.key==='Tab')close(true);else if(['ArrowDown','ArrowUp','Home','End'].includes(e.key)){
         e.preventDefault();const options=Array.from(list.current?.querySelectorAll<HTMLButtonElement>('button[role="option"]')??[]),i=options.indexOf(document.activeElement as HTMLButtonElement);
@@ -140,6 +144,30 @@ export function VoicePill({ label, mode, value, voices, discovery, onOpen, onRef
       <button type="button" className="btn btn-ghost" disabled={discovery?.state==='loading'} onClick={onRefresh}>{discovery?.state==='error'?'Retry voice discovery':'Refresh voices'}</button>
     </div>,document.body)}
   </div>;
+}
+
+/** Read-only readiness feedback in the same bounded portal geometry as the voice menu. Never sizes the composer. */
+export function ComposerReadiness({ mode, readiness, reason, onProbe }: { mode: TaiSessionMode; readiness?: TaiReadiness; reason?: string; onProbe: () => void }) {
+  const [open,setOpen]=useState(false),[placement,setPlacement]=useState<ReturnType<typeof taiVoiceMenuRect>>({left:8,top:8,width:220,maxHeight:260});
+  const button=useRef<HTMLButtonElement>(null),box=useRef<HTMLDivElement>(null),id=useId();
+  useEffect(()=>{setOpen(false);},[mode]);
+  useLayoutEffect(()=>{
+    if(!open)return;
+    const position=()=>{const r=button.current?.getBoundingClientRect();if(r)setPlacement(taiVoiceMenuRect(r,{left:0,top:0,width:window.innerWidth,height:window.innerHeight},220));};
+    position();window.addEventListener('resize',position);window.addEventListener('scroll',position,true);
+    const outside=(e:PointerEvent)=>{if(e.target instanceof Node&&!button.current?.contains(e.target)&&!box.current?.contains(e.target))setOpen(false);};
+    const escape=(e:KeyboardEvent)=>{if(e.key==='Escape'){e.stopPropagation();setOpen(false);button.current?.focus();}};
+    document.addEventListener('pointerdown',outside);document.addEventListener('keydown',escape,true);
+    return()=>{window.removeEventListener('resize',position);window.removeEventListener('scroll',position,true);document.removeEventListener('pointerdown',outside);document.removeEventListener('keydown',escape,true);};
+  },[open]);
+  return <>
+    <button ref={button} type="button" className="btn btn-ghost" data-composer-readiness aria-expanded={open} aria-controls={id} disabled={['text','fixture'].includes(mode)}
+      title="Checks the selected transport. Never starts a session, recording, or consent." onClick={()=>{setOpen(true);if(readiness!=='checking')onProbe();}}>Check Readiness</button>
+    {open&&createPortal(<div ref={box} id={id} className="taui-composer-popover" style={{position:'fixed',...placement}} data-composer-readiness-popup>
+      <p role="status" data-composer-readiness-state={readiness??'unchecked'}>{readiness?READINESS_COPY[readiness]:'Not checked'}{reason?` — ${reason}`:''}</p>
+      <button type="button" className="btn btn-ghost" onClick={()=>{setOpen(false);button.current?.focus();}}>Close</button>
+    </div>,document.body)}
+  </>;
 }
 
 export function useTaiConversationParts(p: TaiConversationProps) {
@@ -250,15 +278,15 @@ export function useTaiConversationParts(p: TaiConversationProps) {
       </div>
       {live&&<p className="tai-fine" data-tai-active-profile data-tai-voice-applies>Active: {cards.find(c=>c.modes.some(m=>m.mode===s.mode))?.title ?? s.mode}{s.billing ? ` · ${s.billing.tier}` : ''} · voice {s.voice.label??s.voice.id??'provider default'}.{nextPick!==s.mode?` Next session: ${cards.find(c=>c.modes.some(m=>m.mode===nextPick))?.title ?? nextPick} — stop this session to switch; nothing switches on its own.`:' Session settings apply to your next session.'}</p>}
       {p.modelSettings?.(live ? s.mode : picked, live)}
-      <div className="taui-voices">
+      {!p.composerOwnsControls&&<div className="taui-voices">
         {p.transports.filter(t => t.mode===(live?s.mode:picked) && ['apple-local','qwen-local','apple-intelligence','qwen-apple','xai-realtime','gemini-live-free','gemini-live-paid'].includes(t.mode)).map(t => (
           <VoicePill key={t.mode} label={t.mode==='qwen-local'?'Qwen speech · Apple':['qwen-apple','apple-intelligence'].includes(t.mode)?'Apple voice':t.mode==='apple-local'?'Apple fixture speech':t.mode.startsWith('gemini-live-')?'Gemini native voice':'Grok voice'} mode={t.mode} value={p.voiceIds[t.mode]} voices={p.voices[t.mode]} discovery={p.voiceDiscovery?.[t.mode]}
             onOpen={()=>p.onLoadVoices(t.mode)} onRefresh={()=>p.onLoadVoices(t.mode,true)} onPick={id=>p.onVoice(t.mode,id)}/>
         ))}
-      </div>
+      </div>}
       {p.historyPanel&&<div data-tai-history-fold>{p.historyPanel}</div>}
       {!live&&google&&<div className="locai-pill-group taui-caps" role="radiogroup" aria-label="Google session duration" data-google-duration>{CAPS.map(c=><button key={c} type="button" role="radio" aria-checked={capMin===c} className={`btn ${capMin===c?'btn-primary':'btn-ghost'}`} style={{flex:1,padding:'4px 0',fontSize:9}} onClick={()=>{setCapMin(c);clearApproval();}}>{c} min</button>)}</div>}
-      {!live&&transport&&!['text','fixture'].includes(picked)&&<button className="btn btn-ghost taui-probe" data-tai-probe title="Checks the launcher and credential. Never starts recording or a provider session." onClick={()=>p.onProbe?.(picked)}>Check readiness</button>}
+      {!p.composerOwnsControls&&!live&&transport&&!['text','fixture'].includes(picked)&&<button className="btn btn-ghost taui-probe" data-tai-probe title="Checks the launcher and credential. Never starts recording or a provider session." onClick={()=>p.onProbe?.(picked)}>Check readiness</button>}
       {!live && transport && transport.mode !== 'text' && (
         <div className={`tai-disclosure${paid ? ' paid' : ''}`} data-tai-disclosure={transport.mode}>
           {!google && <p><strong>{paid ? 'Paid session.' : 'No cost.'}</strong> {transport.billing}</p>}

@@ -123,7 +123,7 @@ await provesAsync({ claim: ['v6852.model_cards'], id: 'v6852.c1.live_session_kee
     const composerBar = host.querySelector('.taui-composer-bar')!;
     assert.match(composerBar.textContent!, /Voice · text only/, 'the composer stays with the ACTIVE Qwen text transport, not the next Gemini card');
     await click(composerBar.querySelector('[data-composer-readiness]'));
-    assert.ok(composerBar.querySelector('[data-composer-readiness-state]'), 'active transport readiness reaches the same composer');
+    assert.ok(document.querySelector('[data-composer-readiness-popup] [data-composer-readiness-state]'), 'active transport readiness reaches the anchored composer feedback');
     assert.equal(rail.querySelector('[data-tai-session="start"]'), null, 'no start while live');
     assert.ok(!calls.slice(before).some(c => /gemini/.test(c)), 'choosing a cloud card while live contacts nothing');
     await click(document.querySelector('[data-tai-session="stop"]'));

@@ -51,8 +51,7 @@ import { createTaiTelemetry } from "../utils/tai/telemetry/session";
 import { createTypedRouter } from "../utils/tai/router/router";
 import { loadVoicePrefs, saveVoicePrefs, loadTaiTransportPreference, saveTaiTransportPreference, type VoicePrefs } from "../utils/tai/voicePrefs";
 import type { TaiReadiness, TaiSessionMode } from "../utils/tai/sessionProtocol";
-import { READINESS_COPY } from "../utils/tai/sessionProtocol";
-import { VoicePill } from '../components/tai/TaiConversation';
+import { VoicePill, ComposerReadiness } from '../components/tai/TaiConversation';
 import { TaiTuningWorkspace, type TuningArea } from "../components/TaiTuningWorkspace";
 import { createTuningSession } from "../utils/tai/tuning/tuningSession";
 
@@ -264,12 +263,8 @@ export function TestLab({
     {composerHasVoice ? <VoicePill key={composerMode} compact label="Voice" mode={composerMode} value={voiceIds[composerMode]} voices={voices[composerMode]} discovery={voiceDiscovery[composerMode]}
       onOpen={() => loadVoices(composerMode)} onRefresh={() => loadVoices(composerMode, true)} onPick={id => chooseVoice(composerMode, id)}
       sessionNote={composerLive ? `Active voice: ${session.voice.label ?? session.voice.id ?? 'default'}. Changes apply when you start a new session.` : undefined} />
-      : <button className="btn btn-ghost" disabled title="This transport has no spoken voice.">Voice · text only</button>}
-    <button className="btn btn-ghost" data-composer-readiness disabled={composerReadiness?.readiness === 'checking' || ['text', 'fixture'].includes(composerMode)}
-      title="Checks readiness for the selected transport. Never starts a session, recording, or consent." onClick={() => void probe(composerMode)}>Check Readiness</button>
-    {composerReadiness?.readiness && <span className="taui-composer-readiness" role="status" data-composer-readiness-state={composerReadiness.readiness}>
-      {READINESS_COPY[composerReadiness.readiness]}{composerReadiness.reason ? ` — ${composerReadiness.reason}` : ''}
-    </span>}
+      : <button className="btn btn-ghost taui-voice-pill" disabled title="This transport has no spoken voice.">Voice · text only</button>}
+    <ComposerReadiness mode={composerMode} readiness={composerReadiness?.readiness} reason={composerReadiness?.reason} onProbe={() => void probe(composerMode)} />
   </>;
 
   const lifecycle = async (status: ExperimentStatus) => {
@@ -472,7 +467,7 @@ export function TestLab({
             usagePanel:!usageRailEl?<TaiSessionUsage session={session}/>:undefined,
             historyPanel:<TaiTranscriptHistory session={session} saveStatus={transcriptStatus} flush={recorder.flush} current={recorder.current}/>,
             behaviorEditor: <TaiBehaviorEditor saved={behavior} appliedHash={session.behaviorHash} live={!["idle","stopped","error"].includes(session.state)} onSave={text=>setBehavior(saveTaiBehavior(text))}/>,
-            onVoice: chooseVoice, onLoadVoices: loadVoices, onProbe: (mode) => void probe(mode),
+            onVoice: chooseVoice, onLoadVoices: loadVoices, onProbe: (mode) => void probe(mode), composerOwnsControls: true,
             onStart: (mode, consent) => void (getAmbient().armed ? endAmbient("owner").then(() => startSession(mode, consent)) : startSession(mode, consent)),   // a live session ends ambient first
             onStop: () => { discardLook("session-ended"); void controller.stop("stopped by owner"); },
             onInterrupt: () => void controller.interrupt("stop-control"),

@@ -13,13 +13,13 @@
   position: relative; isolation: isolate; color: var(--void-ink);
   background: #000;
   border-radius: 22px; padding: 12px 14px 9px;
-  --void-lip: rgba(255, 255, 255, .46); --void-edge: rgba(255, 255, 255, .18);
+  --void-lip: rgba(255, 255, 255, .64); --void-edge: rgba(255, 255, 255, .28);
   box-shadow: inset 0 1px 0 var(--void-lip), inset 0 -1px 0 rgba(255, 255, 255, .08),
     inset 0 0 0 1px var(--void-edge), 0 -1px 0 rgba(255, 255, 255, .4),
     0 0 0 1px rgba(0, 0, 0, .7), 0 3px 10px -4px rgba(0, 0, 0, .5);
   animation: tai-void-open .42s cubic-bezier(.2, .8, .2, 1) both;
 }
-:is(.tai-panel[data-taui], .tai-whisper) .tai-void:focus-within { --void-lip: rgba(255, 255, 255, .62); --void-edge: rgba(255, 255, 255, .24); }
+:is(.tai-panel[data-taui], .tai-whisper) .tai-void:focus-within { --void-lip: rgba(255, 255, 255, .78); --void-edge: rgba(255, 255, 255, .36); }
 @media (prefers-color-scheme: dark) {
   :is(.tai-panel[data-taui], .tai-whisper) .tai-void { --void-lip: rgba(255, 255, 255, .34); --void-edge: rgba(255, 255, 255, .17); }
   :is(.tai-panel[data-taui], .tai-whisper) .tai-void:focus-within { --void-lip: rgba(255, 255, 255, .5); --void-edge: rgba(255, 255, 255, .24); }
@@ -51,15 +51,29 @@
 .tai-panel[data-taui] .taui-center { grid-template-rows: auto auto minmax(0, 1fr); }
 .tai-panel[data-taui] .taui-stage { padding-bottom: 150px; box-sizing: border-box; z-index: 0; }
 .tai-panel[data-taui] .taui-conversation {
-  position: absolute; grid-row: auto; left: 0; right: 0; bottom: -8px; width: 100%; margin: 0;
-  max-height: min(60%, 420px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
+  position: absolute; grid-row: auto; left: 50%; right: auto; bottom: -8px; width: min(600px, calc(100% - 24px)); margin: 0; transform: translateX(-50%);
+  max-height: none; overflow: visible;
 }
 .tai-panel[data-taui] .taui-composer { min-width: 0; }
 .taui-composer-bar .taui-voice { display: block; min-width: 0; max-width: 100%; }
-.taui-composer-bar .taui-voice-pill { max-width: 18em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.taui-composer-readiness { flex-basis: 100%; font-size: 11px; line-height: 1.4; color: var(--void-dim); overflow-wrap: break-word; }
-@media (min-width: 1001px) {
-  .tai-panel[data-taui][data-taui-settings="contextual"] { grid-template-columns: minmax(180px, 210px) minmax(0, 1fr); gap: 12px; }
+.taui-composer-bar .taui-voice-pill { width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Fixed slots keep readiness, roster discovery and the contextual action from reflowing the shell. The experiment
+   rail inherits the qualified 210–250px track and its typography; the composer never participates in that sizing. */
+:is(.tai-panel[data-taui], .tai-whisper) .taui-composer-bar { display: grid; grid-template-columns: 96px minmax(0, 1fr) 112px 116px; gap: 6px; min-height: 36px; }
+.taui-composer-bar > *, .taui-composer-primary-slot { min-width: 0; }
+.taui-composer-bar .btn { white-space: nowrap; }
+.taui-composer-primary-slot { display: flex; min-height: 28px; }
+.taui-composer-primary-slot > .btn { width: 100%; }
+.taui-destination-menu { position: relative; }
+.taui-destination-menu > summary { display: flex; justify-content: center; list-style: none; cursor: pointer; box-sizing: border-box; }
+.taui-destination-menu > summary::-webkit-details-marker { display: none; }
+.taui-composer-popover { z-index: 120; box-sizing: border-box; padding: 12px; border: 1px solid #777; border-radius: 12px; background: #080808; color: #f2f2f3; overflow: auto; font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; box-shadow: 0 4px 16px #0005; }
+.taui-destination-menu > .taui-composer-popover { position: absolute; bottom: calc(100% + 12px); left: 0; width: min(340px, calc(100vw - 48px)); max-height: 260px; padding: 12px; }
+.taui-composer-popover :is(p,dl) { margin: 4px 0; }
+.taui-composer-popover .btn { color: #f2f2f3; border-color: #777; }
+.taui-composer-feedback { position: absolute; bottom: calc(100% + 8px); left: 0; right: 0; padding: 8px 12px; border-radius: 10px; background: #080808; color: #f2f2f3; font-size: 12px; max-height: 120px; overflow: auto; }
+@container taui-center (max-width: 540px) {
+  .tai-panel[data-taui] .taui-composer-bar { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 }
 @media (max-width: 1000px) {
   .tai-panel[data-taui] .taui-center { min-height: 640px; }
@@ -70,6 +84,7 @@
 :is(.tai-panel[data-taui], .tai-whisper) .tai-void-mini .taui-composer-bar { padding-top: 5px; }
 :is(.tai-panel[data-taui], .tai-whisper) .tai-void-mini .taui-composer-bar .btn, .test-lab :is(.tai-panel[data-taui], .tai-whisper) .tai-void-mini .taui-composer-bar .taui-destinations { min-height: 26px; padding: 3px 11px; font-size: 12px; }
 .tai-whisper { position: fixed; z-index: 56; max-width: calc(100vw - 32px); }
+:is(.tai-panel[data-taui], .tai-whisper) .tai-void-mini .taui-composer-bar { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .taui-composer-away { margin: 0; padding: 12px 4px; text-align: center; }
 /* The docked orb is the summon control: no hover opening, a clear focus ring, neutral colour. */
 .tai-dock { isolation: isolate; }
