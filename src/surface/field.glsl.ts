@@ -104,6 +104,7 @@ float hexEdge(vec2 uv, out vec2 id) {
  * produce two halves of one effect.
  */
 float voidRim = 0.0;   // set by warpAndPulse: 1 at the opening's edge, 0 beyond the band (lights the bent cells)
+float voidFade = 1.0;  // nearest bent cells lose intensity as they disappear behind the opaque lip
 
 vec2 warpAndPulse(vec2 p, out float pulse) {
   vec2 q = p;
@@ -132,6 +133,8 @@ vec2 warpAndPulse(vec2 p, out float pulse) {
     fall *= fall;
     q += n * (u_voidShape.z * fall * u_voidShape.w);
     voidRim = fall * u_voidShape.w;
+    float enter = clamp(d / 10.0, 0.0, 1.0);
+    voidFade = mix(1.0, enter * enter * (3.0 - 2.0 * enter), u_voidShape.w);
   }
 
   if (u_pointerActive > 0.5) {
@@ -266,7 +269,8 @@ void main() {
   // Ink at rest, the space's own colour where it is excited. Weighted toward
   // ink at rest so the quiet lattice stays neutral and does not haze the page
   // with a tint.
-  vec3 col = mix(u_ink, wash, clamp(0.12 + u_ambient * 0.24 + pool * 0.95 + pulse * 1.1 + voidRim * 0.35, 0.0, 1.0));
+  vec3 col = mix(u_ink, wash, clamp(0.12 + u_ambient * 0.24 + pool * 0.95 + pulse * 1.1, 0.0, 1.0));
+  col = mix(col, u_ink, voidRim * 0.6); // aperture light stays neutral, independent of the provider wash
 
   /* ⚠️ THE RESTING VALUE IS THE WHOLE DESIGN, and the first v5.0 build got it
      badly wrong at 0.34. A constant third of full intensity everywhere is not
@@ -287,7 +291,7 @@ void main() {
   float amb = u_ambient * (0.22 + 0.14 * sin(u_time * 0.55 + (px.x + px.y) * 0.0016));
   // The bent cells around the void catch a little light, so the deformation reads at rest (whisper-quiet elsewhere).
   float intensity = 0.055 + amb + pool * 1.55 + pulse * 2.4 + voidRim * 0.42;
-  float a = clamp(line * intensity, 0.0, 1.0) * u_strength * u_reveal;
+  float a = clamp(line * intensity, 0.0, 1.0) * u_strength * u_reveal * voidFade;
 
   // Premultiplied: the context is created with the default
   // 'premultipliedAlpha: true', and straight alpha there produces dark fringes

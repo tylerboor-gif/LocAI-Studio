@@ -22,7 +22,7 @@ import { pointer } from './pointerBus';
 import { createProbe, readPalette, mixPalette, type FieldPalette, type RGB } from './palette';
 import { type FieldRenderer, normaliseSpeed } from './renderer';
 import { currentVoid, subscribeVoid, setVoidRenderMode } from './voidField';
-import { buildVoidLattice } from './voidLattice';
+import { buildVoidLattice, voidDistance, voidLineIntensity } from './voidLattice';
 
 const SQRT3 = 1.7320508075688772;
 
@@ -113,10 +113,22 @@ export function createCanvasRenderer(
       const g = local.getContext('2d');
       if (g) {
         g.scale(local.width / b.w, local.height / b.h); g.translate(-b.x, -b.y);
-        g.strokeStyle = css(palette.ink, Math.min(1, palette.strength * 0.85)); g.lineWidth = 1.1; g.lineJoin = 'round';
+        g.lineWidth = 1.1; g.lineJoin = 'round';
         for (const points of lattice.hexagons) {
-          g.beginPath(); points.forEach(([x, y], i) => { if (i === 0) g.moveTo(x, y); else g.lineTo(x, y); });
-          g.closePath(); g.stroke();
+          // At most nine opacity groups per hex, only when the local cache changes. Keep shared edges in separate
+          // hex strokes as in buildTile; ordinary opacity outside the shoulder meets the original tile unchanged.
+          const groups = new Map<number, Array<readonly [typeof points[number], typeof points[number]]>>();
+          for (let i = 0; i < points.length; i++) {
+            const a = points[i], b = points[(i + 1) % points.length];
+            const intensity = voidLineIntensity(voidDistance((a[0]+b[0])/2, (a[1]+b[1])/2, v!.geom), v!.band);
+            const bucket = intensity === 0.34 ? 8 : Math.round(intensity * 8);
+            if (!bucket) continue;
+            const group = groups.get(bucket) ?? []; group.push([a,b]); groups.set(bucket,group);
+          }
+          for (const [bucket, segments] of groups) {
+            g.strokeStyle = css(palette.ink, Math.min(1, 0.85 * palette.strength * palette.strength * (bucket===8?0.34:bucket/8)));
+            g.beginPath(); for (const [a,b] of segments) { g.moveTo(a[0],a[1]); g.lineTo(b[0],b[1]); } g.stroke();
+          }
         }
         patch = { canvas: local, bounds: b };
       }
@@ -203,6 +215,7 @@ export function createCanvasRenderer(
         // Cut the original lattice out COMPLETELY before compositing its deformed replacement.
         ctx.save(); ctx.beginPath(); ctx.rect(0, 0, cssW, cssH); ctx.rect(b.x, b.y, b.w, b.h); ctx.clip('evenodd');
         ctx.fillRect(0, 0, cssW, cssH); ctx.restore();
+        ctx.globalAlpha = 1; // The cache already includes ordinary opacity, the local shoulder and edge extinction.
         ctx.drawImage(patch.canvas, 0, 0, patch.canvas.width, patch.canvas.height, b.x, b.y, b.w, b.h);
       } else ctx.fillRect(0, 0, cssW, cssH);
       ctx.globalAlpha = 1;

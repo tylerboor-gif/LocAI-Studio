@@ -51,6 +51,7 @@ import { createTaiTelemetry } from "../utils/tai/telemetry/session";
 import { createTypedRouter } from "../utils/tai/router/router";
 import { loadVoicePrefs, saveVoicePrefs, loadTaiTransportPreference, saveTaiTransportPreference, type VoicePrefs } from "../utils/tai/voicePrefs";
 import type { TaiReadiness, TaiSessionMode } from "../utils/tai/sessionProtocol";
+import { READINESS_COPY } from '../utils/tai/sessionProtocol';
 import { VoicePill, ComposerReadiness } from '../components/tai/TaiConversation';
 import { TaiTuningWorkspace, type TuningArea } from "../components/TaiTuningWorkspace";
 import { createTuningSession } from "../utils/tai/tuning/tuningSession";
@@ -259,6 +260,12 @@ export function TestLab({
   const composerMode = composerLive ? session.mode : preferredMode;
   const composerReadiness = transportState[composerMode];
   const composerHasVoice = ['apple-local', 'qwen-local', 'apple-intelligence', 'qwen-apple', 'xai-realtime', 'gemini-live-free', 'gemini-live-paid'].includes(composerMode);
+  const composerStatus = composerReadiness?.readiness
+    ? `${READINESS_COPY[composerReadiness.readiness]}${composerReadiness.reason ? ` · ${composerReadiness.reason}` : ''}`
+    : ['text','fixture'].includes(composerMode) ? 'No provider call · Notes and rehearsal only'
+    : ['qwen-local','qwen-text','qwen-apple','apple-intelligence','apple-local'].includes(composerMode) ? 'Loads locally on Start · No provider call'
+    : 'Readiness not checked · No session started';
+  const composerFeedback = <span data-composer-readiness-state={composerReadiness?.readiness??'unchecked'}>{composerStatus}</span>;
   const composerControls = <>
     {composerHasVoice ? <VoicePill key={composerMode} compact label="Voice" mode={composerMode} value={voiceIds[composerMode]} voices={voices[composerMode]} discovery={voiceDiscovery[composerMode]}
       onOpen={() => loadVoices(composerMode)} onRefresh={() => loadVoices(composerMode, true)} onPick={id => chooseVoice(composerMode, id)}
@@ -471,8 +478,8 @@ export function TestLab({
             onStart: (mode, consent) => void (getAmbient().armed ? endAmbient("owner").then(() => startSession(mode, consent)) : startSession(mode, consent)),   // a live session ends ambient first
             onStop: () => { discardLook("session-ended"); void controller.stop("stopped by owner"); },
             onInterrupt: () => void controller.interrupt("stop-control"),
-            composer: <LabComposer m={composer} quick controls={composerControls} conversationHint={composerHint} />,
-            renderComposer: (presentation, o) => <LabComposer m={composer} quick controls={composerControls} presentation={presentation} autoFocus={o?.autoFocus} conversationHint={composerHint} />,
+            composer: <LabComposer m={composer} quick controls={composerControls} feedback={composerFeedback} conversationHint={composerHint} />,
+            renderComposer: (presentation, o) => <LabComposer m={composer} quick controls={composerControls} feedback={composerFeedback} presentation={presentation} autoFocus={o?.autoFocus} conversationHint={composerHint} />,
             approvals:<TaiRetrievalApprovals/>,tools: <LabComposerHelp m={composer}/>,
             vision:<TaiVisionEvidence session={session} onAsk={text=>controller.say(text)} onStartLocal={()=>startSession("qwen-local")}/>,
             renderVisionEvidence:(s,responseId,onClose)=><TaiVisionInspect session={s} responseId={responseId} onClose={onClose}/>,

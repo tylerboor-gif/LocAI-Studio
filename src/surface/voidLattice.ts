@@ -11,6 +11,16 @@ export function voidDistance(x: number, y: number, g: VoidGeometry): number {
   return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - g.r;
 }
 
+/** Cached edge lighting: neutral lattice catches light just outside the lip, then disappears into the aperture.
+ * Outside the local band it is exactly the ordinary Lit opacity. No extra lattice, animation or pixel readback. */
+export function voidLineIntensity(distance: number, band: number): number {
+  if (band <= 0 || distance >= band) return 0.34;
+  if (distance <= 0) return 0;
+  const enter = Math.min(1, distance / Math.min(10, band)), fade = enter * enter * (3 - 2 * enter);
+  const shoulder = Math.max(0, Math.min(1, (Math.min(38, band) - distance) / Math.min(26, band)));
+  return (0.34 + 0.5 * shoulder) * fade;
+}
+
 export function displaceLatticePoint(x: number, y: number, v: LatticeVoid): LatticePoint {
   if (v.band <= 0 || v.push <= 0) return [x, y];
   const d = voidDistance(x, y, v.geom);

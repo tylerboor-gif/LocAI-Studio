@@ -237,8 +237,8 @@ export function TaiCompanion({ active, selected, createRenderer, webgl, lifecycl
       const width = Math.min(440, vw - m * 2), h = pop.offsetHeight || 120;
       const clampX = (x: number) => Math.max(m, Math.min(x, vw - width - m)), clampY = (y: number) => Math.max(m, Math.min(y, vh - h - m));
       // Beside the orb when there is room, else above it, else below: always inside the viewport.
-      const next = d.left - gap - width >= m ? { left: d.left - gap - width, top: clampY(d.top + d.height / 2 - h / 2) }
-        : d.right + gap + width <= vw - m ? { left: d.right + gap, top: clampY(d.top + d.height / 2 - h / 2) }
+      const next = d.left - gap - width >= m ? { left: d.left - gap - width, top: clampY(d.bottom - h) }
+        : d.right + gap + width <= vw - m ? { left: d.right + gap, top: clampY(d.bottom - h) }
         : d.top - gap - h >= m ? { left: clampX(d.left + d.width / 2 - width / 2), top: d.top - gap - h }
         : { left: clampX(d.left + d.width / 2 - width / 2), top: clampY(d.bottom + gap) };
       setWhisperPos(p => p && p.left === next.left && p.top === next.top && p.width === width ? p : { ...next, width });
@@ -653,7 +653,12 @@ export function TaiCompanion({ active, selected, createRenderer, webgl, lifecycl
           {whisperOpen && conversation && (
             <div ref={whisperRef} className="tai-whisper" role="dialog" aria-label="Talk to TAI" data-tai-whisper
               style={whisperPos ? { left: whisperPos.left, top: whisperPos.top, width: whisperPos.width } : { opacity: 0, pointerEvents: 'none' }}
-              onKeyDownCapture={e => { if (e.key === 'Escape' && !e.currentTarget.querySelector('#tl-commands')) { e.preventDefault(); e.stopPropagation(); closeWhisper(); } }}>
+              onKeyDownCapture={e => {
+                // React portals keep their logical parent. Let the deliberate menu consume its own Escape first.
+                const target=e.target as HTMLElement;
+                if(typeof target?.closest==='function'&&target.closest('[data-tai-voice-popup], [data-composer-destination-popup]'))return;
+                if (e.key === 'Escape' && !e.currentTarget.querySelector('#tl-commands')) { e.preventDefault(); e.stopPropagation(); closeWhisper(); }
+              }}>
               {conversation.renderComposer ? conversation.renderComposer('mini', { autoFocus: true }) : conversation.composer}
             </div>
           )}

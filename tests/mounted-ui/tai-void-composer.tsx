@@ -16,7 +16,7 @@ import { BannerSlot } from '../../src/components/TipsSlot';
 import { idbPutStrict } from '../../src/utils/idb';
 import { claimVoid, releaseVoid, voidFrame, voidVersion, currentVoid, setVoidRenderMode, voidRenderMode, subscribeVoid, VOID_ENVELOPE, __resetVoidForTests } from '../../src/surface/voidField';
 import { SURFACE_LAYOUT_EVENT } from '../../src/surface/useSurfaceVoid';
-import { buildVoidLattice, displaceLatticePoint, voidDistance } from '../../src/surface/voidLattice';
+import { buildVoidLattice, displaceLatticePoint, voidDistance, voidLineIntensity } from '../../src/surface/voidLattice';
 import { createCanvasRenderer } from '../../src/surface/renderer.canvas';
 import { pointer } from '../../src/surface/pointerBus';
 import { loadVoicePrefs } from '../../src/utils/tai/voicePrefs';
@@ -42,6 +42,11 @@ proves({ claim: 'v6852.void_geometry', id: 'v6852.e1.lit_paths_have_bounded_cont
   assert.equal(buildVoidLattice({ ...v, push: 0 }, 34, 1440, 900), null, 'disabled uses the original tile only');
   assert.equal(buildVoidLattice(v, 0, 1440, 900), null, 'invalid lattice size fails quiet');
   assert.equal(buildVoidLattice({ ...v, geom: { ...v.geom, w: 100000, h: 100000 } }, 12, 100000, 100000), null, 'path allocation is bounded');
+  assert.equal(voidLineIntensity(0,44),0,'cells disappear behind the lip');
+  assert.ok(voidLineIntensity(5,44)<voidLineIntensity(14,44),'entry fades towards the black opening');
+  assert.ok(voidLineIntensity(14,44)>0.7,'the immediately adjacent lattice catches visible light');
+  assert.equal(voidLineIntensity(44,44),0.34,'ordinary lighting beyond the bounded local shoulder');
+  assert.equal(voidLineIntensity(100,44),0.34);
 });
 
 proves({ claim: ['v6852.void_geometry'], id: 'v6852.e1.void_geometry_is_bounded_eased_and_single', evidence: 'production-behavior', sourceRef: 'src/surface/voidField.ts claimVoid / releaseVoid / voidFrame' }, () => {
@@ -213,11 +218,10 @@ await provesAsync({ claim: ['v6852.void_composer', 'v6852.mini_composer'], id: '
     assert.equal(rail.querySelector('[data-taui-voice]'), null, 'no duplicate sidebar voice selection');
     assert.equal(rail.querySelector('[data-tai-probe]'), null, 'no duplicate sidebar readiness action');
     await click(bar.querySelector('[data-composer-readiness]'));
-    const feedback=document.querySelector('[data-composer-readiness-popup]')!;
-    assert.ok(feedback, 'existing readiness result reaches an anchored portal');
-    assert.ok(!full.contains(feedback), 'feedback cannot participate in composer sizing');
+    const feedback=full.querySelector('.taui-composer-status')!;
+    assert.ok(feedback, 'existing readiness result reaches the reserved inline status area');
+    assert.equal(document.querySelector('[data-composer-readiness-popup]'),null,'no passive overlay covers TAI');
     assert.notEqual(feedback.querySelector('[data-composer-readiness-state]')!.getAttribute('data-composer-readiness-state'), 'checking');
-    await click(feedback.querySelector('button'));
     assert.equal(document.querySelector('[data-tai-session="stop"]'), null, 'menus/readiness never start a session');
     assert.equal(calls.filter(c => c.method !== 'GET').length, beforeControls, 'menus/readiness send no provider or consent mutation');
     await click(document.querySelector('[data-tai-mode-option="text"]'));
@@ -227,6 +231,9 @@ await provesAsync({ claim: ['v6852.void_composer', 'v6852.mini_composer'], id: '
     for (const value of ['w', 'wh', 'what is on the moon']) { await act(async () => props(textarea).onChange!({ target: { value }, currentTarget: { value } })); await settle(10); }
     assert.equal(voidVersion(), v0, 'ordinary typing does not touch the void or the Event Horizon');
     await act(async () => props(textarea).onChange!({ target: { value: '' }, currentTarget: { value: '' } })); await settle();
+    assert.equal(bar.querySelector('.taui-composer-primary-slot'),null,'no phantom action slot');
+    const retained='A canonical draft\nkept while moving between Full and Mini.';
+    await act(async()=>props(textarea).onChange!({target:{value:retained}}));await settle();
 
     // Minimise: the TAI docks; the composer stays on the stage until summoned.
     await click(document.querySelector('[data-tai-action="minimize"]'), 'minimize');
@@ -246,6 +253,18 @@ await provesAsync({ claim: ['v6852.void_composer', 'v6852.mini_composer'], id: '
     const mini = composers()[0];
     assert.ok(whisper.contains(mini), 'the Mini holds it'); assert.equal(mini.getAttribute('data-void-presentation'), 'mini');
     focused(mini.querySelector('textarea'), 'focus lands in the Mini composer');
+    assert.equal((mini.querySelector('textarea') as HTMLTextAreaElement).value,retained,'the exact canonical multiline draft moves with the one composer');
+    await click(mini.querySelector('[data-composer-destinations]'));
+    const destinationMenu=document.querySelector('[data-composer-destination-popup]')!;
+    assert.ok(destinationMenu,'the same real destination chooser is available in Mini');
+    // setup.ts uses Node's Event for the window bus; linkedom cannot dispatch that object through a portal.
+    // Exercise both real React handlers in capture/bubble order; real-browser coverage uses keyboard.press('Escape').
+    await act(async()=>{
+      const e={key:'Escape',target:destinationMenu,currentTarget:whisper,preventDefault(){},stopPropagation(){}};
+      props(whisper).onKeyDownCapture!(e);props(destinationMenu).onKeyDown!(e);
+    });await settle();
+    assert.ok(document.querySelector('[data-tai-whisper]'),'Escape closes the portal menu before the Mini');
+    assert.equal(document.querySelector('[data-composer-destination-popup]'),null);
     const slot = document.querySelector('.tai-panel[data-taui] .taui-composer, .taui-composer[data-taui-composer-held]')!;
     assert.ok(slot.hasAttribute('data-taui-composer-held'), 'the stage keeps the composer space');
     assert.match(slot.textContent!, /The composer is open beside the docked TAI/);
@@ -263,6 +282,11 @@ await provesAsync({ claim: ['v6852.void_composer', 'v6852.mini_composer'], id: '
     await settle(40);
     focused(summon, 'focus returns to the orb');
     assert.equal(composers().length, 1); assert.equal(composers()[0].getAttribute('data-void-presentation'), 'full', 'the composer is back on the stage');
+    const restored=composers()[0].querySelector('textarea') as HTMLTextAreaElement;
+    // linkedom exposes a remounted React textarea's initial text through defaultValue; its .value stays empty until
+    // a subsequent update. Assert both the canonical React value and initial DOM text. Browser proof checks .inputValue().
+    assert.equal(props(restored).value,retained,'dismiss preserves the canonical draft');
+    assert.equal(restored.defaultValue,retained,'the remounted input receives that exact draft');
 
     await key(window, { key: ' ', code: 'Space', ctrlKey: true, shiftKey: true });
     assert.ok(document.querySelector('[data-tai-whisper]'), 'Ctrl+Shift+Space summons it');

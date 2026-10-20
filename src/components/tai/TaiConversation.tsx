@@ -87,13 +87,24 @@ const fmtClock = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.floor(
 const isLive = (s: TaiSessionV1) => !['idle', 'stopped', 'error'].includes(s.state) && s.mode !== 'text';
 
 /** Bound a floating voice list to the actual visible viewport, independent of rail scroll clipping. */
-export function taiVoiceMenuRect(anchor: {left:number;top:number;bottom:number;width:number}, viewport: {left:number;top:number;width:number;height:number}, desiredHeight=260) {
+export function taiVoiceMenuRect(anchor: {left:number;top:number;bottom:number;width:number}, viewport: {left:number;top:number;width:number;height:number}, desiredHeight=260, avoid?: {left:number;right:number;top:number;bottom:number}) {
   const pad=8, availableWidth=Math.max(0,viewport.width-pad*2), width=Math.min(320,Math.max(220,anchor.width),availableWidth);
   const left=Math.max(viewport.left+pad,Math.min(anchor.left,viewport.left+viewport.width-pad-width));
   const below=Math.max(0,viewport.top+viewport.height-pad-anchor.bottom-4), above=Math.max(0,anchor.top-viewport.top-pad-4);
   const up=below<Math.min(desiredHeight,170)&&above>below, maxHeight=Math.max(0,Math.min(desiredHeight,up?above:below));
   const top=Math.max(viewport.top+pad,Math.min(up?anchor.top-4-maxHeight:anchor.bottom+4,viewport.top+viewport.height-pad-maxHeight));
+  // Deliberate composer menus prefer a side of the neural host, rather than covering its center.
+  if(avoid){
+    const right=avoid.right+pad,leftSide=avoid.left-pad-width;
+    const side=right+width<=viewport.left+viewport.width-pad?right:leftSide>=viewport.left+pad?leftSide:null;
+    if(side!==null)return {left:side,top:Math.max(viewport.top+pad,Math.min(anchor.bottom-desiredHeight,viewport.top+viewport.height-pad-desiredHeight)),width,maxHeight:Math.max(0,Math.min(desiredHeight,viewport.height-pad*2))};
+  }
   return {left,top,width,maxHeight};
+}
+
+export function composerMenuAvoid(anchor: HTMLElement) {
+  const host=anchor.closest('[data-tai-whisper]')?document.querySelector('.tai-dock'):anchor.closest('[data-taui]')?.querySelector('.tai-stage-frame');
+  return host?.getBoundingClientRect();
 }
 
 /** Compact voice chooser: a pill that opens a short list; a single reported voice is stated, not offered as a menu. */
@@ -118,7 +129,7 @@ export function VoicePill({ label, mode, value, voices, discovery, onOpen, onRef
       const anchor=button.current?.getBoundingClientRect();if(!anchor)return;
       const v=window.visualViewport, viewport={left:v?.offsetLeft??0,top:v?.offsetTop??0,width:v?.width??window.innerWidth,height:v?.height??window.innerHeight};
       if(anchor.bottom<viewport.top||anchor.top>viewport.top+viewport.height){close();return;}
-      const next=taiVoiceMenuRect(anchor,viewport,Math.min(260,list.current?.scrollHeight||260));
+      const next=taiVoiceMenuRect(anchor,viewport,Math.min(260,list.current?.scrollHeight||260),compact&&button.current?composerMenuAvoid(button.current):undefined);
       setPlacement(previous=>Object.keys(next).every(key=>next[key as keyof typeof next]===previous[key as keyof typeof previous])?previous:next);
     };
     position();
@@ -146,28 +157,10 @@ export function VoicePill({ label, mode, value, voices, discovery, onOpen, onRef
   </div>;
 }
 
-/** Read-only readiness feedback in the same bounded portal geometry as the voice menu. Never sizes the composer. */
+/** Its passive result lives in the composer's reserved inline status area. No readiness overlay or session authority. */
 export function ComposerReadiness({ mode, readiness, reason, onProbe }: { mode: TaiSessionMode; readiness?: TaiReadiness; reason?: string; onProbe: () => void }) {
-  const [open,setOpen]=useState(false),[placement,setPlacement]=useState<ReturnType<typeof taiVoiceMenuRect>>({left:8,top:8,width:220,maxHeight:260});
-  const button=useRef<HTMLButtonElement>(null),box=useRef<HTMLDivElement>(null),id=useId();
-  useEffect(()=>{setOpen(false);},[mode]);
-  useLayoutEffect(()=>{
-    if(!open)return;
-    const position=()=>{const r=button.current?.getBoundingClientRect();if(r)setPlacement(taiVoiceMenuRect(r,{left:0,top:0,width:window.innerWidth,height:window.innerHeight},220));};
-    position();window.addEventListener('resize',position);window.addEventListener('scroll',position,true);
-    const outside=(e:PointerEvent)=>{if(e.target instanceof Node&&!button.current?.contains(e.target)&&!box.current?.contains(e.target))setOpen(false);};
-    const escape=(e:KeyboardEvent)=>{if(e.key==='Escape'){e.stopPropagation();setOpen(false);button.current?.focus();}};
-    document.addEventListener('pointerdown',outside);document.addEventListener('keydown',escape,true);
-    return()=>{window.removeEventListener('resize',position);window.removeEventListener('scroll',position,true);document.removeEventListener('pointerdown',outside);document.removeEventListener('keydown',escape,true);};
-  },[open]);
-  return <>
-    <button ref={button} type="button" className="btn btn-ghost" data-composer-readiness aria-expanded={open} aria-controls={id} disabled={['text','fixture'].includes(mode)}
-      title="Checks the selected transport. Never starts a session, recording, or consent." onClick={()=>{setOpen(true);if(readiness!=='checking')onProbe();}}>Check Readiness</button>
-    {open&&createPortal(<div ref={box} id={id} className="taui-composer-popover" style={{position:'fixed',...placement}} data-composer-readiness-popup>
-      <p role="status" data-composer-readiness-state={readiness??'unchecked'}>{readiness?READINESS_COPY[readiness]:'Not checked'}{reason?` — ${reason}`:''}</p>
-      <button type="button" className="btn btn-ghost" onClick={()=>{setOpen(false);button.current?.focus();}}>Close</button>
-    </div>,document.body)}
-  </>;
+  return <button type="button" className="btn btn-ghost" data-composer-readiness disabled={readiness==='checking'||['text','fixture'].includes(mode)}
+    title={reason??'Checks the selected transport. Never starts a session, recording, or consent.'} onClick={onProbe}>Check Readiness</button>;
 }
 
 export function useTaiConversationParts(p: TaiConversationProps) {

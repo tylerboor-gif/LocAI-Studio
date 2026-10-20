@@ -4,6 +4,8 @@
  * Ids, labels and ARIA wiring are unchanged from the v6.8.x Composer.
  */
 import {useEffect, useLayoutEffect, useRef, useState, type ReactNode} from 'react';
+import { createPortal } from 'react-dom';
+import { composerMenuAvoid, taiVoiceMenuRect } from './tai/TaiConversation';
 import { useSurfaceVoid } from '../surface/useSurfaceVoid';
 import { COMMANDS } from "../utils/testLab/commands";
 import type { LabComposerModel } from "../utils/testLab/useLabComposer";
@@ -18,14 +20,22 @@ const QUICK = COMMANDS.filter((c) => c.resolver === "destination");
  * TAI on the stage; `mini` is the summoned Whisper Dock beside the docked orb. Both are this one component on the same
  * LabComposerModel (one draft, one route parser, one send authority); only one is mounted at a time.
  */
-export function LabComposer({ m, conversationHint, quick = false, presentation, autoFocus = false, controls }: { m: LabComposerModel; conversationHint: string; quick?: boolean; presentation?: 'full' | 'mini'; autoFocus?: boolean; controls?: ReactNode }) {
+export function LabComposer({ m, conversationHint, quick = false, presentation, autoFocus = false, controls, feedback }: { m: LabComposerModel; conversationHint: string; quick?: boolean; presentation?: 'full' | 'mini'; autoFocus?: boolean; controls?: ReactNode; feedback?: ReactNode }) {
   const root = useRef<HTMLDivElement>(null);
   const [destinationsOpen,setDestinationsOpen]=useState(false);
-  const destinationBox=useRef<HTMLDetailsElement>(null);
+  const destinationButton=useRef<HTMLButtonElement>(null),destinationBox=useRef<HTMLDivElement>(null);
+  const [menuRect,setMenuRect]=useState<ReturnType<typeof taiVoiceMenuRect>>({left:8,top:8,width:220,maxHeight:260});
   useEffect(()=>{
     if(!destinationsOpen)return;
-    const outside=(e:PointerEvent)=>{if(e.target instanceof Node&&!destinationBox.current?.contains(e.target))setDestinationsOpen(false);};
+    const outside=(e:PointerEvent)=>{if(e.target instanceof Node&&!destinationBox.current?.contains(e.target)&&!destinationButton.current?.contains(e.target))setDestinationsOpen(false);};
     document.addEventListener('pointerdown',outside);return()=>document.removeEventListener('pointerdown',outside);
+  },[destinationsOpen]);
+  useLayoutEffect(()=>{
+    if(!destinationsOpen)return;
+    const place=()=>{const b=destinationButton.current;if(!b)return;const v=window.visualViewport;
+      setMenuRect(taiVoiceMenuRect(b.getBoundingClientRect(),{left:v?.offsetLeft??0,top:v?.offsetTop??0,width:v?.width??window.innerWidth,height:v?.height??window.innerHeight},260,composerMenuAvoid(b)));};
+    place();destinationBox.current?.querySelector('select')?.focus();window.addEventListener('resize',place);window.addEventListener('scroll',place,true);
+    return()=>{window.removeEventListener('resize',place);window.removeEventListener('scroll',place,true);};
   },[destinationsOpen]);
   const deform = useSurfaceVoid(root, !!presentation);
   useEffect(() => { if (autoFocus) m.input.current?.focus({ preventScroll: true }); }, [autoFocus, m.input]);
@@ -85,8 +95,8 @@ export function LabComposer({ m, conversationHint, quick = false, presentation, 
     </div>
   );
   const primary = m.conversational && m.canSay
-    ? <button className="btn btn-primary" disabled={m.busy} data-composer-send data-composer-primary title={conversationHint} onClick={() => void m.say()}>Send to TAI</button>
-    : <button className="btn btn-primary" data-composer-primary disabled={!plan || m.busy || !m.ready || !m.namesReady} onClick={() => void m.navigate()}>Open destination{!quick&&plan?.prompt ? " with draft" : ""}</button>;
+    ? <button className="btn btn-primary" disabled={m.busy} data-composer-send data-composer-primary title={conversationHint} aria-label="Send to TAI" onClick={() => void m.say()}>{presentation==='mini'?'Send':'Send to TAI'}</button>
+    : <button className="btn btn-primary" data-composer-primary aria-label="Open destination" disabled={!plan || m.busy || !m.ready || !m.namesReady} onClick={() => void m.navigate()}>{presentation==='mini'?'Open':'Open destination'}{!quick&&plan?.prompt ? " with draft" : ""}</button>;
   const refresh = <button className="btn btn-ghost" disabled={m.busy} onClick={() => void m.refresh()}>Refresh names</button>;
   const destinations = quickCommands.length > 0 && (
     <select className="locai-select taui-destinations" aria-label="Destinations (fills composer)" data-taui-destinations value="" disabled={m.busy || !m.namesReady} onChange={e => { if (e.target.value) {m.select(e.target.value);setDestinationsOpen(false);} }}>
@@ -103,15 +113,16 @@ export function LabComposer({ m, conversationHint, quick = false, presentation, 
       <div ref={root} className={`tai-composer taui-universal${presentation ? ` tai-void tai-void-${presentation}` : ''}`} data-tai-composer data-composer-layout="universal" data-composer-mode={m.conversational ? 'conversation' : undefined}
         {...(presentation ? { 'data-void-presentation': presentation, 'data-void-deform': deform } : {})}>
         {input}
-        <div className="tai-composer-actions taui-composer-bar">
-          <details className="taui-destination-menu" ref={destinationBox} open={destinationsOpen} onToggle={e=>setDestinationsOpen(e.currentTarget.open)} onKeyDown={e=>{if(e.key==='Escape'){e.stopPropagation();setDestinationsOpen(false);destinationBox.current?.querySelector('summary')?.focus();}}}>
-            <summary className="btn btn-ghost">Destinations</summary>
-            <div className="taui-composer-popover tl-preview tai-composer-preview">{destinations}{status}{choices}{messages}</div>
-          </details>
+        <div className="tai-composer-actions taui-composer-bar" role="group" aria-label="Composer actions">
+          <button ref={destinationButton} type="button" className="btn btn-ghost" data-composer-destinations aria-haspopup="dialog" aria-expanded={destinationsOpen} onClick={()=>setDestinationsOpen(!destinationsOpen)}>Destinations</button>
+          {destinationsOpen&&createPortal(<div ref={destinationBox} role="dialog" aria-label="Destinations and route details" className="taui-composer-popover" data-composer-destination-popup style={{position:'fixed',...menuRect}}
+            onKeyDown={e=>{if(e.key==='Escape'){e.stopPropagation();setDestinationsOpen(false);destinationButton.current?.focus();}}}>{destinations}{status}{choices}{messages}</div>,document.body)}
           {controls ?? refresh}
-          <span className="taui-composer-primary-slot">{(m.conversational&&m.canSay)||(!m.conversational&&plan&&m.ready&&m.namesReady) ? primary : null}</span>
+          {(m.conversational&&m.canSay)||(!m.conversational&&plan&&m.ready&&m.namesReady) ? primary : null}
         </div>
-        {(m.error||m.notice)&&<div className="taui-composer-feedback" aria-live="polite">{messages}</div>}
+        <div className="taui-composer-status" aria-live="polite"><details><summary title="Expand status detail within the composer">
+          {m.error?<span role="alert" className="tl-error">{m.error}</span>:m.notice?m.notice:plan?`Draft ready · ${m.planLabel} · Not sent`:feedback??'No provider call'}
+        </summary></details></div>
       </div>
     );
   }
