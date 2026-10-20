@@ -18,10 +18,10 @@ await provesAsync({claim:['v684.d04','v684.d05','v684.d08','v684.e02'],id:'v684.
  let r!:TestRenderer.ReactTestRenderer;
  const render=()=> <TaiConversation session={session} transports={transports} voices={{}} voiceIds={{}} composer={<div/>} onVoice={()=>{}} onLoadVoices={()=>{}} onProbe={()=>{probes++;}} onStart={(...args)=>starts.push(args)} onStop={()=>{}} onInterrupt={()=>{}}/>;
  const el=(prop:string)=>r.root.findAll(n=>typeof n.type==='string'&&n.props[prop]!==undefined)[0];
- const pick=async(mode:string)=>act(async()=>el('data-tai-mode-selector').props.onChange({target:{value:mode}}));
+ const pick=async(mode:string)=>act(async()=>r.root.findAll(n=>typeof n.type==='string'&&n.props['data-tai-mode-option']===mode)[0].props.onClick());
  const consent=async()=>act(async()=>el('data-google-live-consent').props.onChange({target:{checked:true}}));
  try{
-  await act(async()=>{r=TestRenderer.create(render());});assert.equal(r.root.findAll(n=>n.type==='select'&&n.props['data-tai-mode-selector']).length,1);
+  await act(async()=>{r=TestRenderer.create(render());});assert.equal(r.root.findAll(n=>typeof n.type==='string'&&n.props['data-tai-mode-selector']).length,1);assert.equal(r.root.findAll(n=>n.type==='select'&&n.props['data-tai-mode-selector']).length,0,'v6.8.5.2: cards, not a dropdown');
   for(const [from,to] of [['gemini-live-paid','gemini-live-free'],['gemini-live-free','gemini-live-paid']]){
    await pick(from);if(from==='gemini-live-paid')await act(async()=>el('data-google-live-resume').props.onChange({target:{checked:true}}));await consent();
    await pick(to);assert.equal(el('data-google-live-consent').props.checked,false);assert.equal(el('data-tai-session').props.disabled,true);assert.equal(el('data-google-live-resume')?.props.checked??false,false);

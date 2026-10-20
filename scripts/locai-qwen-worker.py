@@ -37,6 +37,9 @@ MODEL = "mlx-community/Qwen3.5-4B-MLX-4bit"
 CONTEXT_TOKENS = 16384
 MAX_BODY = 256 * 1024
 MAX_OUTPUT_TOKENS = 768
+# v6.8.5.2 — owner-adjustable sampling (TAI model card), validated here whatever the caller sends. Defaults unchanged.
+DEFAULT_TEMPERATURE, DEFAULT_TOP_P = 0.6, 0.95
+TEMPERATURE_RANGE, TOP_P_RANGE = (0.0, 1.2), (0.5, 1.0)
 
 # v6.8.5.1 — one still image. Bounds are checked before decoding, while decoding and after.
 IMAGE_FORMATS = {"jpeg": (b"\xff\xd8\xff", "JPEG"), "png": (b"\x89PNG\r\n\x1a\n", "PNG")}
@@ -182,7 +185,17 @@ def validate_request(body):
         raise WorkerError("messages", "A conversation request must end with the current user turn.")
     if not isinstance(n, int) or isinstance(n, bool) or not (1 <= n <= MAX_OUTPUT_TOKENS):
         raise WorkerError("output-limit", "Output is bounded to 1–768 tokens.")
-    return request_id, messages, n, validate_image(body.get("image"))
+    return request_id, messages, n, validate_image(body.get("image")), validate_sampling(body)
+
+
+def validate_sampling(body):
+    """Temperature and top-P for this request only; absent means the unchanged defaults. Never clamped: refused."""
+    def number(key, default, bounds):
+        v = body.get(key, default)
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or not (bounds[0] <= v <= bounds[1]):
+            raise WorkerError("sampling", f"{key} must be a number from {bounds[0]} to {bounds[1]}.")
+        return float(v)
+    return {"temperature": number("temperature", DEFAULT_TEMPERATURE, TEMPERATURE_RANGE), "topP": number("topP", DEFAULT_TOP_P, TOP_P_RANGE)}
 
 
 class VisibleText:
@@ -303,7 +316,8 @@ class MlxRuntime:
             raise WorkerError("memory-budget", f"Not enough free model memory for an image ({active:.1f} GB in use, {ceiling:.1f} GB ceiling); nothing was processed.", 507)
         return {"activeGb": round(active, 2), "ceilingGb": round(ceiling, 2), "headroomGb": IMAGE_MEMORY_HEADROOM_GB, "physicalGb": round(total, 1)}
 
-    def generate(self, messages, max_tokens, cancelled, image=None):
+    def generate(self, messages, max_tokens, cancelled, image=None, sampling=None):
+        sampling = sampling or {"temperature": DEFAULT_TEMPERATURE, "topP": DEFAULT_TOP_P}
         pil, facts = image if image is not None else (None, None)
         budget = self.memory_budget() if pil is not None else None
         prompt, count, dropped = self.prompt(messages, max_tokens, facts["tokens"] if facts else 0)
@@ -319,7 +333,7 @@ class MlxRuntime:
         media = {"image": [pil]} if pil is not None else {}
         try:
             for packet in self.stream(self.model, self.processor, prompt=prompt, max_tokens=max_tokens,
-                                      temperature=0.6, top_p=0.95, max_kv_size=CONTEXT_TOKENS,
+                                      temperature=sampling["temperature"], top_p=sampling["topP"], max_kv_size=CONTEXT_TOKENS,
                                       prefill_step_size=512, enable_thinking=False, skip_special_tokens=True, **media):
                 if cancelled.is_set():
                     break
@@ -431,7 +445,7 @@ def serve(token, model_path, port=0, runtime_factory=MlxRuntime):
                     self.vision_check(); return
                 if self.path != "/generate":
                     self.send_json(404, {"error": "unknown route"}); return
-                request_id, messages, maximum, image_spec = validate_request(body)
+                request_id, messages, maximum, image_spec, sampling = validate_request(body)
                 body = None
                 if state["state"] != "ready": raise WorkerError("not-ready", "Model readiness has not been established.", 503)
                 prepared = None
@@ -455,8 +469,9 @@ def serve(token, model_path, port=0, runtime_factory=MlxRuntime):
                 self.wfile.write((json.dumps({**packet, "requestId": request_id}) + "\n").encode()); self.wfile.flush()
             stream = None
             try:
-                emit({"type": "started", "identity": state["identity"]})
-                stream = runtime.generate(messages, maximum, cancel, **({"image": prepared} if prepared is not None else {}))
+                # The sampling this request actually runs with, echoed for the browser's receipt.
+                emit({"type": "started", "identity": state["identity"], "sampling": {**sampling, "maxTokens": maximum}})
+                stream = runtime.generate(messages, maximum, cancel, sampling=sampling, **({"image": prepared} if prepared is not None else {}))
                 for packet in stream:
                     if cancel.is_set(): break
                     if packet["type"] == "text":

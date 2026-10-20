@@ -79,7 +79,7 @@ await provesAsync({ claim: ['v6852.vision_turn_evidence', 'v6852.look_media_rete
     await act(async () => root.render(page())); await settle();
     assert.equal(host.querySelector('[data-tai-vision] button'), null, 'no permanent Vision Evidence entry');
     assert.equal(byText(host, /Vision Evidence/), undefined);
-    await act(async () => props(rail.querySelector('[data-tai-mode-selector]')!).onChange!({ target: { value: 'qwen-text' } })); await settle(120);
+    await act(async () => { (rail.querySelector('[data-tai-mode-option="qwen-text"]') as HTMLElement).click(); }); await settle(120);
     await until(() => !(rail.querySelector('[data-tai-session="start"]') as HTMLButtonElement)?.disabled, 'Qwen text can start');
     await click(rail.querySelector('[data-tai-session="start"]'));
     await until(() => !!document.querySelector('[data-tai-session="stop"]'), 'session live');

@@ -9,6 +9,7 @@ import { BRAIN_MANIFESTS, APPLE_COMPACTION_INSTRUCTIONS } from './manifests';
 import type { Brain, BrainManifest } from '../contracts';
 import type { TaiResponderContext } from '../responder';
 import { lookRequest, lookUnsupportedReason } from '../senses/look';
+import { noteAppleGuardrailModes, configReceipt, type TaiConfigValues } from '../modelConfig';
 
 export interface AppleReplyMetrics {
   ttftMs: number | null; totalMs: number; chars: number; estTokens: number; prewarmed: boolean; turn: number;
@@ -32,11 +33,15 @@ type Invoke = typeof defaultInvoke;
 /** Spoken when Apple's guardrails decline in the standalone mode (the hybrid escalates to Qwen instead). */
 export const APPLE_REFUSAL_REPLY = 'Apple Intelligence declined to answer that. You can ask it another way, or switch to Qwen.';
 
-export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManifest; sessionPrefix?: string; refusalAsReply?: boolean } = {}): AppleBrain {
+/** v6.8.5.2 — Apple's model-card settings. `config` is read at each turn (temperature, maximum tokens apply from the next
+ *  turn); the guardrail mode in it is read once, when this brain first opens its session (a session-bound choice). */
+export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManifest; sessionPrefix?: string; refusalAsReply?: boolean; config?: () => TaiConfigValues['apple'] } = {}): AppleBrain {
   const refusalAsReply = opts.refusalAsReply ?? true;
   const invoke = opts.invoke ?? defaultInvoke;
   const manifest = opts.manifest ?? BRAIN_MANIFESTS['apple-intelligence'];
   let sessionId: string | null = null, openedHash = '', readiness: AppleReadiness | null = null, osBuild = 'Unknown', lastMetrics: AppleReplyMetrics | null = null;
+  const sessionGuardrails = opts.config?.().guardrails ?? 'default';
+  let openedGuardrails: string | null = null;
   const brain: AppleBrain = {
     manifest, source: 'apple-intelligence', label: "Apple Intelligence · Apple's on-device model", streaming: true,
     get model() { return { requested: 'apple-on-device', resolved: osBuild === 'Unknown' ? null : `apple-on-device · macOS ${osBuild}` }; },
@@ -44,8 +49,9 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
     get readiness() { return readiness; },
     async availability() {
       try {
-        const { result } = await invoke<{ state: AppleReadiness; detail: string; osBuild: string }>('senses', 'appleModel', 'availability', {}, { deadlineMs: 15000, trace: false });
+        const { result } = await invoke<{ state: AppleReadiness; detail: string; osBuild: string; guardrailModes?: string[] }>('senses', 'appleModel', 'availability', {}, { deadlineMs: 15000, trace: false });
         readiness = result.state; osBuild = result.osBuild ?? osBuild;
+        noteAppleGuardrailModes(result.guardrailModes ?? null);   // a build that predates v6.8.5.2 reports none
         return result.state === 'available' ? { available: true, state: 'ready' as const } : { available: false, state: 'unavailable' as const, reason: result.detail };
       } catch (e) {
         readiness = 'broker-unavailable';
@@ -84,18 +90,21 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
       }
       await open(context.behaviorText ?? loadTaiBehavior().text, signal);
       try {
+        const gen = opts.config?.();
         const { result, receipt } = await invoke<{ text: string; ttftMs: number | null; totalMs: number; chars: number; estTokens: number; prewarmed: boolean; turn: number; compacted: boolean; overflowEvents: number }>(
-          'senses', 'appleModel', 'respond', { sessionId, prompt: context.memory?.compact.text ? `${context.memory.compact.text}\n\nThe owner says: ${userText}` : userText, stream: !!context.onText },
+          'senses', 'appleModel', 'respond', { sessionId, prompt: context.memory?.compact.text ? `${context.memory.compact.text}\n\nThe owner says: ${userText}` : userText, stream: !!context.onText,
+            ...(gen?.temperature != null ? { temperature: gen.temperature } : {}), ...(gen?.maxTokens != null ? { maxTokens: gen.maxTokens } : {}) },
           { signal, deadlineMs: 60000, onChunk: (c) => { const d = (c as { delta?: string }).delta; if (d) context.onText?.(d); } });
         lastMetrics = { ttftMs: result.ttftMs, totalMs: result.totalMs, chars: result.chars, estTokens: result.estTokens, prewarmed: result.prewarmed, turn: result.turn, compacted: result.compacted, overflowEvents: result.overflowEvents, resultClass: receipt.resultClass, osBuild: receipt.osBuild, personaHash: openedHash };
         brain.onMetrics?.(lastMetrics);
-        context.onRoute?.({ answeredBy: 'apple', apple: routeApple(lastMetrics) });
+        context.onRoute?.({ answeredBy: 'apple', apple: routeApple(lastMetrics), ...appleConfig(gen) });
         return result.text;
       } catch (e) {
         if (e instanceof NativeCallError && e.code === 'guardrail-refusal') {
           lastMetrics = { ttftMs: null, totalMs: e.receipt?.ms ?? 0, chars: 0, estTokens: 0, prewarmed: false, turn: 0, compacted: false, overflowEvents: 0, resultClass: 'guardrail-refusal', osBuild: e.receipt?.osBuild ?? osBuild, personaHash: openedHash };
           brain.onMetrics?.(lastMetrics);
-          context.onRoute?.({ answeredBy: refusalAsReply ? 'apple' : 'none', refusal: true, apple: routeApple(lastMetrics) });
+          // A real guardrail refusal from Apple's filter (resultClass guardrail-refusal), not a model's own decline and not LocAI.
+          context.onRoute?.({ answeredBy: refusalAsReply ? 'apple' : 'none', refusal: true, apple: routeApple(lastMetrics), ...appleConfig(opts.config?.()) });
           if (refusalAsReply) { context.onText?.(APPLE_REFUSAL_REPLY); return APPLE_REFUSAL_REPLY; }
           throw new AppleGuardrailRefusal();
         }
@@ -105,13 +114,21 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
     },
   };
   const routeApple = (m: AppleReplyMetrics) => ({ ttftMs: m.ttftMs, totalMs: m.totalMs, chars: m.chars, estTokens: m.estTokens, prewarmed: m.prewarmed, compacted: m.compacted, overflowEvents: m.overflowEvents, resultClass: m.resultClass, osBuild: m.osBuild });
+  const appleConfig = (gen?: TaiConfigValues['apple']) => gen ? { appleConfig: { ...configReceipt('apple', gen), ...(openedGuardrails ? { effectiveGuardrails: openedGuardrails } : {}) } } : {};
   async function open(behaviorText: string, signal: AbortSignal) {
     const persona = personaFor(manifest, behaviorText);
     if (sessionId && openedHash === persona.hash) return;
     if (sessionId) await brain.close!();
     const id = `${opts.sessionPrefix ?? 'tai'}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-    await invoke('senses', 'appleModel', 'open', { sessionId: id, instructions: persona.text }, { signal, deadlineMs: 15000, trace: false });
-    sessionId = id; openedHash = persona.hash;
+    const permissive = sessionGuardrails !== 'default';
+    const { result } = await invoke<{ guardrails?: string }>('senses', 'appleModel', 'open', { sessionId: id, instructions: persona.text, ...(permissive ? { guardrails: sessionGuardrails } : {}) }, { signal, deadlineMs: 15000, trace: false });
+    // The mode is what LocAI Senses says it opened, never what was asked. Asking for Permissive from a build that cannot
+    // do it fails closed rather than quietly running Default.
+    if (permissive && result?.guardrails !== sessionGuardrails) {
+      await invoke('senses', 'appleModel', 'close', { sessionId: id }, { deadlineMs: 5000, trace: false }).catch(() => undefined);
+      throw new AppleUnavailable('unknown', 'Your Apple setting asks for Permissive content transformations, but this LocAI Senses build did not open with them. Choose Default in the Apple card, or rebuild LocAI Senses on this Mac. Nothing else changed.');
+    }
+    sessionId = id; openedHash = persona.hash; openedGuardrails = result?.guardrails ?? (permissive ? null : 'default');
   }
   return brain;
 }

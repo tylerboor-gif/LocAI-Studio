@@ -14,7 +14,7 @@ export function createGeminiLiveBroker({ fetchImpl = fetch, now = () => Date.now
     const {body,error} = await readBoundedJson(req,32*1024);
     if (error || !body || body.purpose !== 'tai-gemini-live' || !['gemini-live-free','gemini-existing-paid'].includes(body.profileId)
       || body.tier !== (body.profileId === 'gemini-live-free' ? 'free' : 'paid') || body.audioEgressConsent !== true
-      || Object.keys(body).some(k=>!['purpose','profileId','tier','apiKey','audioEgressConsent','persona','resumeHandle','capMs','voiceName'].includes(k))
+      || Object.keys(body).some(k=>!['purpose','profileId','tier','apiKey','audioEgressConsent','persona','resumeHandle','capMs','voiceName','activity'].includes(k))
       || typeof body.persona !== 'string' || !body.persona.trim()
       || typeof body.apiKey !== 'string' || !body.apiKey.trim() || body.apiKey.length > 4096 || /[\r\n]/.test(body.apiKey)
       || !Number.isFinite(body.capMs) || body.capMs <= 0 || body.capMs > 5*60000) {
@@ -22,7 +22,7 @@ export function createGeminiLiveBroker({ fetchImpl = fetch, now = () => Date.now
     }
     if (now()-(lastMint.get(body.profileId)??-Infinity)<3000) { json(429,{kind:'broker',error:'One token per selected profile per 3 seconds.'}); return true; }
     let setup;
-    try { setup=geminiLiveSetup({persona:body.persona,resumeHandle:body.resumeHandle??'',voiceName:body.voiceName??''}); }
+    try { setup=geminiLiveSetup({persona:body.persona,resumeHandle:body.resumeHandle??'',voiceName:body.voiceName??'',activity:body.activity??{}}); }
     catch { json(422,{kind:'broker',error:'Invalid Live setup'}); return true; }
     const expiresAt=now()+body.capMs+60000,newSessionExpiresAt=now()+60000;
     lastMint.set(body.profileId,now());

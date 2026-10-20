@@ -1,0 +1,49 @@
+/* v6.8.5.2 Gate C (#69) — TAI model cards and their settings, in the settings rail only. Same language as the Studio
+   sidebar's model list (stacked cards, filled when selected). A provider accent appears ONLY here, on the selected card
+   and its controls; it never reaches TAI, the Event Horizon, the backdrop, the mini orb or either composer. */
+.taui-models{display:grid;gap:5px;min-width:0}
+.taui-models-label{margin:0 0 2px}
+.taui-model-card{--card-accent:var(--accent);border-radius:10px;min-width:0}
+.taui-model-card[data-provider="apple"]{--card-accent:#d97757}
+.taui-model-card[data-provider="qwen"]{--card-accent:#7c5cff}
+.taui-model-card[data-provider="hybrid"]{--card-accent:#0e9384}
+.taui-model-card[data-provider="xai"]{--card-accent:#6b7280}
+.taui-model-card[data-provider="gemini"]{--card-accent:#3b82f6}
+@media (prefers-color-scheme: dark){.taui-model-card[data-provider="xai"]{--card-accent:#9ca3af}.taui-model-card[data-provider="gemini"]{--card-accent:#60a5fa}}
+.taui-model-pick{display:grid;gap:2px;width:100%;text-align:left;padding:8px 10px;border-radius:10px;border:1px solid var(--border);background:var(--bg2);color:var(--text);cursor:pointer;font:inherit;min-width:0}
+.taui-model-pick:hover{border-color:color-mix(in srgb,var(--card-accent) 55%,var(--border))}
+.taui-model-pick:focus-visible{outline:2px solid var(--card-accent);outline-offset:2px}
+.taui-model-card.on>.taui-model-pick{background:var(--card-accent);border-color:var(--card-accent);color:#fff}
+.taui-model-title{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;min-width:0}
+.taui-model-sub{font-size:10px;color:var(--text-dimmer);overflow-wrap:anywhere}
+.taui-model-card.on .taui-model-sub{color:rgba(255,255,255,.86)}
+.taui-model-badge{font-size:9px;font-weight:700;padding:1px 6px;border-radius:999px;background:rgba(255,255,255,.22);letter-spacing:.02em}
+.taui-model-card:not(.on) .taui-model-badge{background:color-mix(in srgb,var(--card-accent) 18%,transparent);color:var(--text)}
+.taui-model-card.active:not(.on)>.taui-model-pick{border-color:var(--card-accent);border-style:dashed}
+.taui-model-modes{margin:4px 0 2px 8px}
+.taui-model-other{margin-top:4px}
+.taui-model-settings{display:grid;gap:8px;min-width:0;margin-top:8px;padding-top:8px;border-top:1px solid var(--border)}
+.taui-model-settings{--card-accent:var(--accent)}
+.taui-model-settings[data-provider="apple"]{--card-accent:#d97757}.taui-model-settings[data-provider="qwen"]{--card-accent:#7c5cff}
+.taui-model-settings[data-provider="hybrid"]{--card-accent:#0e9384}.taui-model-settings[data-provider="xai"]{--card-accent:#6b7280}.taui-model-settings[data-provider="gemini"]{--card-accent:#3b82f6}
+.taui-model-facts{margin:0}
+.taui-model-section{display:grid;gap:8px;min-width:0}
+.taui-model-section .field-label{margin:0}
+.taui-control{display:grid;gap:4px;min-width:0}
+.taui-control-head{display:flex;justify-content:space-between;gap:8px;font-size:11px;color:var(--text-dim)}
+.taui-control-head strong{color:var(--text);font-weight:600}
+.taui-control-row{display:flex;align-items:center;gap:8px;min-width:0}
+.taui-control-row input[type=range]{flex:1;min-width:0;accent-color:var(--card-accent)}
+.taui-control-default{display:flex;align-items:center;gap:4px;font-size:10px;white-space:nowrap}
+.taui-control .locai-pill.on{background:var(--card-accent);border-color:var(--card-accent);color:#fff}
+.taui-control-note{margin:0}
+.taui-control-note strong{color:var(--amber,#b45309);font-weight:600}
+.taui-control-foot{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.taui-control-foot code{font-size:10px}
+.taui-model-truth{display:grid;grid-template-columns:minmax(0,max-content) minmax(0,1fr);gap:4px 8px;margin:0;font-size:11px}
+.taui-model-truth dt{color:var(--text-dim)}.taui-model-truth dd{margin:0;min-width:0}
+.taui-model-truth small{display:block}
+.taui-state{display:inline-block;font-size:9px;font-weight:700;padding:0 5px;border-radius:4px;border:1px solid var(--border);color:var(--text-dim)}
+.taui-state.is-unsupported{opacity:.8}
+.taui-model-tools .field-label{margin:0 0 4px}
+@media (max-width:600px){.taui-model-truth{grid-template-columns:minmax(0,1fr)}}

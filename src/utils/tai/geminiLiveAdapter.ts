@@ -19,6 +19,8 @@ export function createGeminiLiveAdapter(opts:{profile:GeminiLiveProfile;hasCrede
   mint:(ctx:TaiAdapterConnectContext,resumeHandle:string)=>Promise<GeminiLiveToken>;
   socket:(url:string)=>MinimalSocket;audio:RealtimeAudioIO;now?:()=>number;connectTimeoutMs?:number;
   getResumption?:()=>GeminiLiveResumption|null;setResumption?:(r:GeminiLiveResumption|null)=>void;
+  /** v6.8.5.2 — this session's activity-detection settings (fixed at session start) and their receipt for the session record. */
+  activity?:Record<string,string|number>;config?:import('./sessionProtocol').TaiConfigReceiptV1;
 }):TaiVoiceAdapter {
   const now=opts.now??Date.now,p=opts.profile,terms=geminiLiveTerms(p.tier);
   let ctx:TaiAdapterConnectContext|null=null,ws:MinimalSocket|null=null,token:GeminiLiveToken|null=null;
@@ -37,7 +39,7 @@ export function createGeminiLiveAdapter(opts:{profile:GeminiLiveProfile;hasCrede
     if(responses.size>=200)throw new Error('Google response count bound reached');
     const id=`google-${++seq}`;outputTurn=id;active=id;
     responses.set(id,{text:'',receivedMs:0,cancelled:false,generatedDone:false,playing:false});
-    emit({type:'response.started',at:now(),responseId:id,source:'gemini-live',model:{requested:GEMINI_LIVE_MODEL,resolved:GEMINI_LIVE_MODEL}});return id;
+    emit({type:'response.started',at:now(),responseId:id,source:'gemini-live',model:{requested:GEMINI_LIVE_MODEL,resolved:GEMINI_LIVE_MODEL,...(opts.config?{config:opts.config}:{})}});return id;
   };
   const clearResponse=(id:string,remote:boolean)=>{
     const r=responses.get(id);if(!r||r.cancelled)return;
@@ -84,7 +86,7 @@ export function createGeminiLiveAdapter(opts:{profile:GeminiLiveProfile;hasCrede
       try{
         let resume='';
         if(approval!.resume){const r=opts.getResumption?.();if(!compatibleGeminiResumption(r,p,now(),c.voiceId))throw new Error('No compatible current resumption handle; start a fresh approved session.');resume=r.handle;}
-        const expected=geminiLiveSetup({persona:personaFor(BRAIN_MANIFESTS['gemini-live'],c.behavior?.text).text,resumeHandle:resume,voiceName:c.voiceId??''});
+        const expected=geminiLiveSetup({persona:personaFor(BRAIN_MANIFESTS['gemini-live'],c.behavior?.text).text,resumeHandle:resume,voiceName:c.voiceId??'',activity:opts.activity??{}});
         token=await opts.mint(c,resume);
         if(c.signal.aborted||closing){await settleGeminiLiveToken(token,p,0,true);token=null;throw new DOMException('Cancelled','AbortError');}
         if(token.newSessionExpiresAt<=now()||token.expiresAt<=now())throw new Error('Ephemeral token expired before connection; deliberate new Start required');
@@ -110,7 +112,7 @@ export function createGeminiLiveAdapter(opts:{profile:GeminiLiveProfile;hasCrede
             const message=JSON.parse(raw);
             if(message.error){finish(new Error('Google Live provider error'));fail('Google Live provider error; no fallback.');return;}
             if(message.setupComplete){if(setupAccepted)return;setupAccepted=true;recordGeminiLiveValidation(p.id,p.revision);
-              emit({type:'session.connected',at:now(),inputFormat:{channels:1,sampleRateHz:16000,encoding:'pcm16'},outputFormat:{channels:1,sampleRateHz:24000,encoding:'pcm16'},model:{requested:GEMINI_LIVE_MODEL,resolved:GEMINI_LIVE_MODEL}});
+              emit({type:'session.connected',at:now(),inputFormat:{channels:1,sampleRateHz:16000,encoding:'pcm16'},outputFormat:{channels:1,sampleRateHz:24000,encoding:'pcm16'},model:{requested:GEMINI_LIVE_MODEL,resolved:GEMINI_LIVE_MODEL,...(opts.config?{config:opts.config}:{})}});
               lifetime=setTimeout(()=>fail('Google ephemeral token connection lifetime reached'),Math.max(1,token!.expiresAt-now()));finish();}
             if(!setupAccepted)return;
             if(message.sessionResumptionUpdate){const r=message.sessionResumptionUpdate;

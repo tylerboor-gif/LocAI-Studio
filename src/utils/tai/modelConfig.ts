@@ -1,0 +1,214 @@
+/**
+ * v6.8.5.2 Gate C (#60/#69) — TAI model cards and their genuine, model-specific settings.
+ *
+ * One versioned, validated record (`locai.tai.modelConfig/1`, this browser's preferences, like the voice choice). Every
+ * control here corresponds to a parameter the exact model, runtime and transport in use actually accept
+ * (docs/build-contract/v6.8.5.2/GATE_A_MATRIX.md). Anything else is listed with its true state — FIXED, UNWIRED (documented
+ * upstream but not wired or authorized here), UNSUPPORTED or SDK-DEPENDENT — and never as a switch.
+ *
+ * These are GENERATION settings. They are not TAI's personality (one identity, edited in Conversation style), and they
+ * carry no LocAI authority: permissions, tools, data egress and spending are decided elsewhere and are unchanged here.
+ * Turn-bound settings take effect at the next owner turn; session-bound ones apply only when a new session starts.
+ */
+import type { TaiSessionMode, TaiConfigReceiptV1 } from './sessionProtocol';
+
+export const MODEL_CONFIG_SCHEMA = 'locai.tai.modelConfig/1';
+const STORAGE_KEY = 'locai.tai.modelConfig.v1';
+
+export type TaiModelCardId = 'apple-intelligence' | 'qwen' | 'qwen-apple' | 'xai-realtime' | 'gemini-live-free' | 'gemini-live-paid';
+export type TaiConfigSection = 'apple' | 'qwen' | 'geminiFree' | 'geminiPaid';
+export type ControlState = 'wired' | 'fixed' | 'unwired' | 'unsupported' | 'sdk-dependent';
+export type ControlBinding = 'turn' | 'session';
+
+/** One adjustable control. `null` means "the model's own default" where the model has one we must not guess. */
+export interface NumberControl { key: string; label: string; kind: 'number'; min: number; max: number; step: number; defaultValue: number | null; unit?: string; binding: ControlBinding; nullLabel?: string; basis: string }
+export interface ChoiceControl { key: string; label: string; kind: 'choice'; options: ReadonlyArray<{ value: string; label: string }>; defaultValue: string; binding: ControlBinding; basis: string; sdk?: 'apple-guardrails' }
+export type TaiControl = NumberControl | ChoiceControl;
+/** A setting shown for truth, not adjustment. */
+export interface TaiFact { label: string; state: Exclude<ControlState, 'wired'>; value: string; basis: string }
+
+export interface TaiConfigValues {
+  apple: { temperature: number | null; maxTokens: number | null; guardrails: 'default' | 'permissive-content-transformations' };
+  qwen: { temperature: number; topP: number; maxTokens: number };
+  geminiFree: GeminiVad; geminiPaid: GeminiVad;
+}
+export interface GeminiVad { startSensitivity: 'default' | 'high' | 'low'; endSensitivity: 'default' | 'high' | 'low'; silenceMs: number | null; prefixPaddingMs: number | null }
+export interface TaiModelConfigV1 { schema: typeof MODEL_CONFIG_SCHEMA; values: TaiConfigValues; savedAt: number | null }
+
+const vad = (): GeminiVad => ({ startSensitivity: 'default', endSensitivity: 'default', silenceMs: null, prefixPaddingMs: null });
+export const DEFAULT_VALUES: Readonly<TaiConfigValues> = Object.freeze({
+  apple: { temperature: null, maxTokens: null, guardrails: 'default' },
+  // The qualified v6.8.5.1 worker values: the low-latency defaults stay the defaults.
+  qwen: { temperature: 0.6, topP: 0.95, maxTokens: 512 },
+  geminiFree: vad(), geminiPaid: vad(),
+}) as TaiConfigValues;
+
+const SENSITIVITY = [{ value: 'default', label: 'Provider default' }, { value: 'high', label: 'High' }, { value: 'low', label: 'Low' }] as const;
+const geminiControls = (): TaiControl[] => [
+  { key: 'startSensitivity', label: 'Start-of-speech sensitivity', kind: 'choice', options: SENSITIVITY, defaultValue: 'default', binding: 'session', basis: 'realtimeInputConfig.automaticActivityDetection.startOfSpeechSensitivity (Live API reference). High notices you sooner; Low ignores more background sound.' },
+  { key: 'endSensitivity', label: 'End-of-speech sensitivity', kind: 'choice', options: SENSITIVITY, defaultValue: 'default', binding: 'session', basis: '…endOfSpeechSensitivity. High ends your turn sooner; Low waits through pauses.' },
+  { key: 'silenceMs', label: 'Silence before your turn ends', kind: 'number', min: 100, max: 2000, step: 50, defaultValue: null, unit: 'ms', binding: 'session', nullLabel: 'Provider default', basis: '…silenceDurationMs.' },
+  { key: 'prefixPaddingMs', label: 'Speech start padding', kind: 'number', min: 0, max: 1000, step: 20, defaultValue: null, unit: 'ms', binding: 'session', nullLabel: 'Provider default', basis: '…prefixPaddingMs. Lower is quicker but more prone to false starts.' },
+];
+const appleControls: TaiControl[] = [
+  { key: 'temperature', label: 'Temperature', kind: 'number', min: 0, max: 1, step: 0.05, defaultValue: null, binding: 'turn', nullLabel: 'Apple default', basis: 'GenerationOptions.temperature. Lower is steadier; higher varies more. Not a personality setting.' },
+  { key: 'maxTokens', label: 'Maximum response tokens', kind: 'number', min: 64, max: 1024, step: 32, defaultValue: null, binding: 'turn', nullLabel: 'Apple default', basis: 'GenerationOptions.maximumResponseTokens. A ceiling, not a target; the on-device context window is small.' },
+  { key: 'guardrails', label: 'Content guardrails', kind: 'choice', sdk: 'apple-guardrails', binding: 'session',
+    options: [{ value: 'default', label: 'Default' }, { value: 'permissive-content-transformations', label: 'Permissive content transformations' }], defaultValue: 'default',
+    basis: "SystemLanguageModel(guardrails:). Permissive relaxes Apple's filter for ordinary text conversation (for example harmless profanity). Typed decisions always keep Default; the model can still decline; LocAI's own permissions are unchanged. Chosen when a session starts." },
+];
+const qwenControls: TaiControl[] = [
+  { key: 'temperature', label: 'Temperature', kind: 'number', min: 0, max: 1.2, step: 0.05, defaultValue: 0.6, binding: 'turn', basis: 'mlx-vlm stream_generate temperature (worker default 0.6).' },
+  { key: 'topP', label: 'Top-P', kind: 'number', min: 0.5, max: 1, step: 0.01, defaultValue: 0.95, binding: 'turn', basis: 'mlx-vlm stream_generate top_p (worker default 0.95).' },
+  { key: 'maxTokens', label: 'Maximum output tokens', kind: 'number', min: 64, max: 768, step: 32, defaultValue: 512, binding: 'turn', basis: 'The worker\'s bounded output (default 512, ceiling 768, unchanged). Longer answers take longer to speak.' },
+];
+
+const SECTION_CONTROLS: Record<TaiConfigSection, TaiControl[]> = { apple: appleControls, qwen: qwenControls, geminiFree: geminiControls(), geminiPaid: geminiControls() };
+
+export interface TaiModelCard {
+  id: TaiModelCardId; title: string; family: 'local' | 'hybrid' | 'cloud'; residency: string; egress: string; voice: string; model: string;
+  /** The settings section(s) the card edits; the hybrid route uses both local sections. */
+  sections: TaiConfigSection[]; facts: TaiFact[]; tools: TaiFact[]; note: string;
+}
+export const MODEL_CARDS: readonly TaiModelCard[] = [
+  { id: 'apple-intelligence', title: 'Apple Intelligence', family: 'local', residency: 'On this Mac', egress: 'Nothing leaves this Mac', voice: 'Apple voice', model: "Apple's on-device model (macOS build)",
+    sections: ['apple'], note: "Answers quickly on this Mac. It can't see images.",
+    facts: [{ label: 'Sampling mode', state: 'unwired', value: 'Not offered', basis: 'GenerationOptions(sampling:) exists in the SDK but is not tested on the owner Mac.' }],
+    tools: [{ label: 'Model tools', state: 'unsupported', value: 'None', basis: 'TAI does not give Apple model tools; LocAI actions are app-directed and need your approval.' }] },
+  { id: 'qwen', title: 'Qwen3.5-4B', family: 'local', residency: 'On this Mac', egress: 'Nothing leaves this Mac', voice: 'Apple voice, or text only', model: 'mlx-community/Qwen3.5-4B-MLX-4bit · mlx-vlm 0.7.8',
+    sections: ['qwen'], note: 'Local model that can look at one image you approve.',
+    facts: [{ label: 'Thinking', state: 'fixed', value: 'Off', basis: 'Disabled in the template and stream; no separate thinking budget is demonstrated within the 768-token ceiling.' },
+      { label: 'Context window', state: 'fixed', value: '16,384 tokens', basis: 'Runtime contract; not a casual slider.' },
+      { label: 'Top-K, min-P, repetition penalty', state: 'unwired', value: 'Not offered', basis: 'Not verified against the pinned mlx-vlm 0.7.8 stream.' }],
+    tools: [{ label: 'LocAI tools', state: 'fixed', value: 'App-directed, with approval', basis: 'Read-only retrieval and Spotlight run through LocAI approvals, never model-native tools.' }] },
+  { id: 'qwen-apple', title: 'Qwen + Apple', family: 'hybrid', residency: 'On this Mac', egress: 'Nothing leaves this Mac', voice: 'Apple voice', model: 'Route: Apple answers quick turns, Qwen the rest',
+    sections: ['apple', 'qwen'], note: 'A route between the two local models, not a third model. Each turn records which one answered.',
+    facts: [{ label: 'Routing', state: 'fixed', value: 'LocAI typed router', basis: 'Looks and file search always go to Qwen.' }], tools: [] },
+  { id: 'xai-realtime', title: 'Grok Realtime', family: 'cloud', residency: 'xAI cloud', egress: 'Your voice is sent to xAI', voice: 'Grok voices', model: 'grok-voice-think-fast-2.0 (pinned in the connection)',
+    sections: [], note: 'Paid per minute. Each session needs your approval; nothing reconnects or switches on its own.',
+    facts: [{ label: 'Turn detection', state: 'fixed', value: 'Server VAD', basis: 'Manual turn detection needs client commits this connection does not send.' },
+      { label: 'Reasoning effort (high / none)', state: 'unwired', value: 'Provider default', basis: 'Documented for the Voice API, but its wire placement for the pinned model needs a separately approved paid check. Not offered.' },
+      { label: 'Speech-detection tuning', state: 'unwired', value: 'Provider default', basis: 'Not confirmed in the official reference reachable for this endpoint.' },
+      { label: 'Images and video', state: 'unsupported', value: 'Never', basis: "LocAI Senses stay on this Mac." }],
+    tools: [{ label: 'Web/X search, collections, MCP, functions', state: 'unwired', value: 'Off', basis: 'Supported upstream; not authorized in TAI Live sessions.' }] },
+  { id: 'gemini-live-free', title: 'Gemini Live · Free profile', family: 'cloud', residency: 'Google cloud', egress: 'Your voice is sent to Google under the Free terms', voice: 'Gemini voices', model: 'gemini-3.8-live',
+    sections: ['geminiFree'], note: 'Free is a credential profile, not a guaranteed entitlement or a $0 receipt.',
+    facts: [{ label: 'Thinking level', state: 'unsupported', value: 'None', basis: 'Standard gemini-3.8-live has no thinking level.' }, { label: 'Images and video', state: 'unsupported', value: 'Never', basis: 'LocAI Senses stay on this Mac.' }],
+    tools: [{ label: 'Search, function calling', state: 'unwired', value: 'Off', basis: 'Supported upstream; not authorized in TAI Live sessions. An unexpected tool call ends the session.' }] },
+  { id: 'gemini-live-paid', title: 'Gemini Live · Paid profile', family: 'cloud', residency: 'Google cloud', egress: 'Your voice is sent to Google under the Paid terms', voice: 'Gemini voices', model: 'gemini-3.8-live',
+    sections: ['geminiPaid'], note: 'Token billing, Unknown until Google reports usage. Each session needs your approval.',
+    facts: [{ label: 'Thinking level', state: 'unsupported', value: 'None', basis: 'Standard gemini-3.8-live has no thinking level.' }, { label: 'Images and video', state: 'unsupported', value: 'Never', basis: 'LocAI Senses stay on this Mac.' }],
+    tools: [{ label: 'Search, function calling', state: 'unwired', value: 'Off', basis: 'Supported upstream; not authorized in TAI Live sessions. An unexpected tool call ends the session.' }] },
+];
+export const controlsFor = (section: TaiConfigSection): readonly TaiControl[] => SECTION_CONTROLS[section];
+export const SECTION_LABEL: Record<TaiConfigSection, string> = { apple: 'Apple Intelligence', qwen: 'Qwen3.5-4B', geminiFree: 'Gemini Live · Free', geminiPaid: 'Gemini Live · Paid' };
+
+/** The card a session mode belongs to (rehearsal and notes have none). */
+export function cardForMode(mode: TaiSessionMode): TaiModelCardId | null {
+  if (mode === 'qwen-local' || mode === 'qwen-text') return 'qwen';
+  return (['apple-intelligence', 'qwen-apple', 'xai-realtime', 'gemini-live-free', 'gemini-live-paid'] as const).find(m => m === mode) ?? null;
+}
+
+// ── validation ──────────────────────────────────────────────────────────────────────────────────────
+/** Problems with one section's values, against its controls. Nothing is clamped: an invalid value is refused. */
+export function sectionProblems(section: TaiConfigSection, values: Record<string, unknown>): string[] {
+  const controls = SECTION_CONTROLS[section], out: string[] = [];
+  for (const k of Object.keys(values)) if (!controls.some(c => c.key === k)) out.push(`${section}.${k}: not an adjustable setting`);
+  for (const c of controls) {
+    const v = values[c.key];
+    if (c.kind === 'choice') { if (!c.options.some(o => o.value === v)) out.push(`${section}.${c.key}: must be one of ${c.options.map(o => o.value).join(', ')}`); continue; }
+    if (v === null && c.defaultValue === null) continue;
+    if (typeof v !== 'number' || !Number.isFinite(v)) { out.push(`${section}.${c.key}: must be a number${c.defaultValue === null ? ' or the model default' : ''}`); continue; }
+    if (v < c.min || v > c.max) out.push(`${section}.${c.key}: must be between ${c.min} and ${c.max}`);
+    else if (Math.abs(Math.round((v - c.min) / c.step) * c.step + c.min - v) > 1e-9) out.push(`${section}.${c.key}: must be in steps of ${c.step}`);
+  }
+  return out;
+}
+export function configProblems(values: TaiConfigValues): string[] {
+  return (Object.keys(SECTION_CONTROLS) as TaiConfigSection[]).flatMap(s => values?.[s] && typeof values[s] === 'object' ? sectionProblems(s, values[s] as unknown as Record<string, unknown>) : [`${s}: missing`]);
+}
+
+// ── storage ─────────────────────────────────────────────────────────────────────────────────────────
+const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v));
+let cached: { config: TaiModelConfigV1; restored: string[] } | null = null;
+const listeners = new Set<() => void>(); let version = 0;
+export const subscribeModelConfig = (f: () => void) => { listeners.add(f); return () => { listeners.delete(f); }; };
+export const modelConfigVersion = () => version;
+const emit = () => { version++; cached = null; for (const f of listeners) f(); };
+
+/** The saved record. A section that fails validation (edited by hand, or from a later schema) falls back to its defaults
+ *  and is reported in `restored`; it is never partially used. */
+export function loadModelConfig(): { config: TaiModelConfigV1; restored: string[] } {
+  if (cached) return cached;
+  const values = clone(DEFAULT_VALUES) as TaiConfigValues, restored: string[] = [];
+  let savedAt: number | null = null;
+  try {
+    const raw = globalThis.localStorage?.getItem(STORAGE_KEY);
+    if (raw) {
+      const doc = JSON.parse(raw) as Partial<TaiModelConfigV1>;
+      if (doc.schema !== MODEL_CONFIG_SCHEMA || !doc.values) restored.push('all: unsupported record');
+      else {
+        savedAt = typeof doc.savedAt === 'number' ? doc.savedAt : null;
+        for (const s of Object.keys(SECTION_CONTROLS) as TaiConfigSection[]) {
+          const v = (doc.values as unknown as Record<string, unknown>)[s];
+          if (v === undefined) continue;
+          if (v && typeof v === 'object' && !sectionProblems(s, v as Record<string, unknown>).length) (values as unknown as Record<string, unknown>)[s] = v;
+          else restored.push(s);
+        }
+      }
+    }
+  } catch { restored.push('all: unreadable record'); }
+  cached = { config: { schema: MODEL_CONFIG_SCHEMA, values, savedAt }, restored };
+  return cached;
+}
+export const modelConfigValues = () => loadModelConfig().config.values;
+
+/** Save one section. Refuses (throws) instead of clamping; on success every listener sees the new values. */
+export function saveModelSection<S extends TaiConfigSection>(section: S, next: TaiConfigValues[S], at = Date.now()) {
+  const problems = sectionProblems(section, next as unknown as Record<string, unknown>);
+  if (problems.length) throw new Error(`Not saved: ${problems.join('; ')}`);
+  const values = { ...clone(modelConfigValues()), [section]: clone(next) } as TaiConfigValues;
+  globalThis.localStorage?.setItem(STORAGE_KEY, JSON.stringify({ schema: MODEL_CONFIG_SCHEMA, values, savedAt: at } satisfies TaiModelConfigV1));
+  emit();
+}
+export const restoreSectionDefaults = (section: TaiConfigSection, at = Date.now()) => saveModelSection(section, clone(DEFAULT_VALUES[section]), at);
+
+// ── identity and receipts ───────────────────────────────────────────────────────────────────────────
+/** FNV-1a 64-bit of the canonical JSON: an identity for receipts (not a security hash). */
+export function configId(section: TaiConfigSection, values: unknown): string {
+  const text = `${MODEL_CONFIG_SCHEMA}|${section}|${JSON.stringify(values, Object.keys(values as object).sort())}`;
+  let h = 0xcbf29ce484222325n; const p = 0x100000001b3n;
+  for (let i = 0; i < text.length; i++) { h ^= BigInt(text.charCodeAt(i)); h = (h * p) & 0xffffffffffffffffn; }
+  return `tcfg-${h.toString(16).padStart(16, '0')}`;
+}
+export type TaiConfigReceipt = TaiConfigReceiptV1;
+export function configReceipt<S extends TaiConfigSection>(section: S, values: TaiConfigValues[S] = modelConfigValues()[section]): TaiConfigReceipt {
+  const v = clone(values) as unknown as Record<string, string | number | null>;
+  return { schema: MODEL_CONFIG_SCHEMA, section, configId: configId(section, v), values: v, defaults: JSON.stringify(v) === JSON.stringify(DEFAULT_VALUES[section]) };
+}
+
+// ── what the installed native build reports (Apple guardrails are SDK-dependent) ────────────────────────
+let appleGuardrailModes: string[] | null = null;
+const capListeners = new Set<() => void>(); let capVersion = 0;
+/** Recorded from LocAI Senses' availability answer; `null` = not yet reported by this build. */
+export function noteAppleGuardrailModes(modes: unknown) {
+  const next = Array.isArray(modes) ? modes.filter((m): m is string => typeof m === 'string') : null;
+  if (JSON.stringify(next) === JSON.stringify(appleGuardrailModes)) return;
+  appleGuardrailModes = next; capVersion++; for (const f of capListeners) f();
+}
+export const appleGuardrailSupport = () => appleGuardrailModes;
+export const subscribeModelCapabilities = (f: () => void) => { capListeners.add(f); return () => { capListeners.delete(f); }; };
+export const modelCapabilitiesVersion = () => capVersion;
+
+/** Gemini's activity-detection block for the Live setup, from one profile's values (empty = provider defaults). */
+export function geminiActivityDetection(v: GeminiVad): Record<string, string | number> {
+  return {
+    ...(v.startSensitivity !== 'default' ? { startOfSpeechSensitivity: v.startSensitivity === 'high' ? 'START_SENSITIVITY_HIGH' : 'START_SENSITIVITY_LOW' } : {}),
+    ...(v.endSensitivity !== 'default' ? { endOfSpeechSensitivity: v.endSensitivity === 'high' ? 'END_SENSITIVITY_HIGH' : 'END_SENSITIVITY_LOW' } : {}),
+    ...(v.prefixPaddingMs != null ? { prefixPaddingMs: v.prefixPaddingMs } : {}),
+    ...(v.silenceMs != null ? { silenceDurationMs: v.silenceMs } : {}),
+  };
+}
+
+/** Tests only. */
+export function resetModelConfigForTests() { cached = null; appleGuardrailModes = null; try { globalThis.localStorage?.removeItem(STORAGE_KEY); } catch { /* no storage */ } }

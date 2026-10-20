@@ -58,7 +58,7 @@ await provesAsync({ claim: ["v683.composer.rehearsal_conversation", "v683.compos
   const off = subscribeTestLabEvents((e) => facts.push(e.event as never));
   await act(async () => { r = TestRenderer.create(<TestLab onNavigate={async () => {}} />); });
   await settle(80);
-  await act(async () => byData("data-tai-mode-selector").props.onChange({ target: { value: "fixture" } })); await settle(10);
+  await act(async () => byData("data-tai-mode-option", "fixture").props.onClick()); await settle(10);
   assert.match(txt(byData("data-tai-disclosure", "fixture")), /No cost/);
   await act(async () => byData("data-tai-session", "start").props.onClick()); await settle(60);
   assert.ok(byData("data-tai-session", "stop"), "a live session always shows Stop");
@@ -75,7 +75,7 @@ await provesAsync({ claim: ["v683.composer.rehearsal_conversation", "v683.compos
 await provesAsync({ claim: ["v683.composer.paid_consent_ui", "v683.composer.no_speculative_paid_connection"], id: "v683.c.grok_consent", evidence: ["production-mount", "production-behavior"], sourceRef: "TaiConversation paid disclosure ← xAI adapter disclosure ← canonical service price" }, async () => {
   await act(async () => { r = TestRenderer.create(<TestLab onNavigate={async () => {}} />); });
   await settle(80);
-  await act(async () => byData("data-tai-mode-selector").props.onChange({ target: { value: "xai-realtime" } })); await settle(60);
+  await act(async () => byData("data-tai-mode-option", "xai-realtime").props.onClick()); await settle(60);
   const disclosure = txt(byData("data-tai-disclosure", "xai-realtime"));
   assert.match(disclosure, /Paid session/); assert.match(disclosure, /\$0\.08 per session minute/); assert.match(disclosure, /tools are OFF/i);
   assert.equal(byData("data-tai-session", "start").props.disabled, true, "no paid start without explicit consent");
@@ -104,7 +104,7 @@ await provesAsync({ claim: "v683.composer.leaving_ends_session", id: "v683.c.lea
   const el = () => <TestLab active={active} onNavigate={async () => {}} />;
   await act(async () => { r = TestRenderer.create(el()); });
   await settle(80);
-  await act(async () => byData("data-tai-mode-selector").props.onChange({ target: { value: "fixture" } })); await settle(10);
+  await act(async () => byData("data-tai-mode-option", "fixture").props.onClick()); await settle(10);
   await act(async () => byData("data-tai-session", "start").props.onClick()); await settle(60);
   assert.ok(byData("data-tai-session", "stop"));
   active = false; await act(async () => r.update(el())); await settle(60);

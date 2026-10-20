@@ -24,6 +24,7 @@ import type { EvidenceContext } from '../governor/evidence';
 import { createGeminiLiveAdapter, type GeminiLiveResumption } from './geminiLiveAdapter';
 import { readGeminiLiveProfiles, geminiLiveCredential } from './geminiLiveProfiles';
 import { geminiLiveBrokerStatus, mintGeminiLiveToken } from './geminiLiveBroker';
+import { modelConfigValues, configReceipt, configId, geminiActivityDetection, type TaiConfigValues } from './modelConfig';
 
 /* v6.8.5 M3 — Apple Intelligence takes the local place of the old fixture-dialogue option, which stays reachable
    under Rehearsal. Qwen + Apple Intelligence is the default (first) local option; Qwen + Apple voice is kept
@@ -32,13 +33,20 @@ export const TRANSPORT_ORDER: TaiSessionMode[] = ['text', 'qwen-apple', 'apple-i
 export const DEFAULT_LOCAL_MODE: TaiSessionMode = 'qwen-apple';
 export const TRANSPORT_LABEL: Record<TaiSessionMode, string> = { text: 'Notes only · no model', 'qwen-text':'Local Qwen · text only', fixture: 'Rehearsal (no audio)', 'apple-local': 'Rehearsal · Apple voice, fixture dialogue', 'qwen-local': 'Qwen + Apple voice (control)', 'apple-intelligence': 'Apple Intelligence · on-device', 'qwen-apple': 'Qwen + Apple Intelligence', 'xai-realtime': 'Grok voice · paid', 'gemini-live-free':'Gemini Live · Free profile', 'gemini-live-paid':'Gemini Live · Paid profile' };
 
-export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: TaiSessionV1) => void; getXaiApiKey?: () => string | undefined; getEvidenceContext?: () => EvidenceContext; route?: TurnRouter; onHybridEvent?: (e: HybridEvent) => void; senses?: HybridSenses }) {
+export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: TaiSessionV1) => void; getXaiApiKey?: () => string | undefined; getEvidenceContext?: () => EvidenceContext; route?: TurnRouter; onHybridEvent?: (e: HybridEvent) => void; senses?: HybridSenses;
+  /** v6.8.5.2 — the TAI model-card settings (defaults to the saved ones). Per-turn values are read at each turn; session-bound
+   *  ones (Apple guardrails, Gemini activity detection) are read when a session's adapter is created, i.e. at Start. */
+  getModelConfig?: () => TaiConfigValues }) {
+  const cfg = opts.getModelConfig ?? modelConfigValues;
+  const sampling = () => { const q = cfg().qwen; return { ...q, configId: configId('qwen', q) }; };
+  const apple = () => cfg().apple;
   // Opaque provider handles remain memory-only, bound to the exact profile revision and credential.
   const resumptions=new Map<string,{state:GeminiLiveResumption;credential:string}>();
   const google=(tier:'free'|'paid')=>{
     const profile=readGeminiLiveProfiles().find(p=>p.tier===tier)!, credential=geminiLiveCredential(profile.id);
-    return createGeminiLiveAdapter({profile,hasCredential:()=>!!credential&&geminiLiveCredential(profile.id)===credential,
-      readiness:()=>geminiLiveBrokerStatus(!!credential),mint:(ctx,handle)=>{if(!credential||geminiLiveCredential(profile.id)!==credential)throw new Error('Selected Live credential changed; reselect and review consent.');return mintGeminiLiveToken(profile,credential,ctx,handle);},
+    const section=tier==='free'?'geminiFree' as const:'geminiPaid' as const, vad=cfg()[section], activity=geminiActivityDetection(vad);
+    return createGeminiLiveAdapter({profile,hasCredential:()=>!!credential&&geminiLiveCredential(profile.id)===credential,activity,config:configReceipt(section,vad),
+      readiness:()=>geminiLiveBrokerStatus(!!credential),mint:(ctx,handle)=>{if(!credential||geminiLiveCredential(profile.id)!==credential)throw new Error('Selected Live credential changed; reselect and review consent.');return mintGeminiLiveToken(profile,credential,ctx,handle,undefined,activity);},
       socket:url=>new WebSocket(url) as unknown as import('./xaiRealtimeAdapter').MinimalSocket,
       audio:createBrowserAudio({inputSampleRateHz:16000,outputSampleRateHz:24000,precisePlayback:true}),
       getResumption:()=>{const r=resumptions.get(profile.id);return r&&r.credential===credential&&r.state.revision===profile.revision?r.state:null;},
@@ -48,13 +56,13 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
   const factories: Partial<Record<TaiSessionMode, () => TaiVoiceAdapter>> = {
     fixture: () => createFixtureAdapter(),
     'apple-local': () => createAppleSpeechAdapter(),
-    'qwen-text':()=>createLocalTextAdapter(withMemory(opts.getEvidenceContext ? createQwenConductor({getEvidenceContext:opts.getEvidenceContext,brain:brainForMode('qwen-text')}) : createQwenResponder({brain:brainForMode('qwen-text')}))),
+    'qwen-text':()=>createLocalTextAdapter(withMemory(opts.getEvidenceContext ? createQwenConductor({getEvidenceContext:opts.getEvidenceContext,brain:brainForMode('qwen-text'),getSampling:sampling}) : createQwenResponder({brain:brainForMode('qwen-text'),getSampling:sampling}))),
     // v6.8.5 M7: every local option recalls from TAI's one memory (the control keeps its pipeline; its memory is the shared one).
-    'qwen-local': () => createAppleSpeechAdapter({ mode: 'qwen-local', responder: withMemory(opts.getEvidenceContext ? createQwenConductor({ getEvidenceContext: opts.getEvidenceContext }) : createQwenResponder()) }),
-    'apple-intelligence': () => createAppleSpeechAdapter({ mode: 'apple-intelligence', responder: withMemory(createAppleBrain()) }),
+    'qwen-local': () => createAppleSpeechAdapter({ mode: 'qwen-local', responder: withMemory(opts.getEvidenceContext ? createQwenConductor({ getEvidenceContext: opts.getEvidenceContext, getSampling: sampling }) : createQwenResponder({ getSampling: sampling })) }),
+    'apple-intelligence': () => createAppleSpeechAdapter({ mode: 'apple-intelligence', responder: withMemory(createAppleBrain({ config: apple })) }),
     'qwen-apple': () => {
-      const qwen = asQwenBrain(opts.getEvidenceContext ? createQwenConductor({ getEvidenceContext: opts.getEvidenceContext }) : createQwenResponder());
-      const hybrid = createHybridBrain({ qwen, apple: createAppleBrain({ sessionPrefix: 'hybrid', refusalAsReply: false }), route: opts.route, senses: opts.senses ?? createSenseContext() });
+      const qwen = asQwenBrain(opts.getEvidenceContext ? createQwenConductor({ getEvidenceContext: opts.getEvidenceContext, getSampling: sampling }) : createQwenResponder({ getSampling: sampling }));
+      const hybrid = createHybridBrain({ qwen, apple: createAppleBrain({ sessionPrefix: 'hybrid', refusalAsReply: false, config: apple }), route: opts.route, senses: opts.senses ?? createSenseContext() });
       hybrid.onEvent = opts.onHybridEvent;
       return createAppleSpeechAdapter({ mode: 'qwen-apple', responder: withMemory(hybrid) });
     },

@@ -23,7 +23,7 @@ await provesAsync({ claim: 'v6841.gemini_tier_consent', id: 'v6841r3.rail_free_p
   let r!: TestRenderer.ReactTestRenderer;
   const render = () => <TaiConversation session={session} transports={transports} voices={{}} voiceIds={{}} composer={<div />} onVoice={() => {}} onLoadVoices={() => {}} onProbe={() => {}} onStart={(...a) => starts.push(a)} onStop={() => {}} onInterrupt={() => {}} />;
   const el = (prop: string) => r.root.findAll(n => typeof n.type === 'string' && n.props[prop] !== undefined)[0];
-  const pick = async (mode: string) => act(async () => el('data-tai-mode-selector').props.onChange({ target: { value: mode } }));
+  const pick = async (mode: string) => act(async () => r.root.findAll(n => typeof n.type === 'string' && n.props['data-tai-mode-option'] === mode)[0].props.onClick());
   const card = () => r.root.find(n => n.type === 'fieldset' && n.props['aria-label'] === 'Google Live session consent');
   const start = () => r.root.findByProps({ 'data-tai-session': 'start' });
   try {

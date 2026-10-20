@@ -31,6 +31,17 @@ export interface TaiTransportOption {
   rateSource: string | null;
   rateAsOf: string | null;
   bargeIn: 'natural' | 'keyword' | 'stop-control-only';
+  /** v6.8.5.2 — identity of the model-card settings this option would start with; an approval is bound to it. */
+  configId?: string;
+}
+/** v6.8.5.2 (#69) — one curated model card, as plain data from the host. A card may own several session modes
+ *  (Qwen: Apple voice or text only); the hybrid is a route, and Free/Paid are separate credential profiles. */
+export interface TaiModelCardView {
+  id: string; title: string; family: 'local' | 'hybrid' | 'cloud';
+  modes: Array<{ mode: TaiSessionMode; label: string }>;
+  residency: string; egress: string; voice: string; model: string; note: string;
+  /** Provider accent, used only inside the settings rail (never on TAI, the horizon, the backdrop or a composer). */
+  accent: 'apple' | 'qwen' | 'hybrid' | 'xai' | 'gemini';
 }
 export type TaiPaidConsentInput = import("../../utils/tai/sessionController").TaiPaidConsent;
 export interface TaiConversationProps {
@@ -57,6 +68,9 @@ export interface TaiConversationProps {
   /** v6.8.5.2 — the host's read-only evidence panel for one look turn (the conversation holds no evidence UI of its own). */
   renderVisionEvidence?: (session: TaiSessionV1, responseId: string, onClose: () => void) => ReactNode;
   behaviorEditor?: ReactNode;
+  /** v6.8.5.2 — curated model cards (replaces the session dropdown) and the host's settings panel for one mode. */
+  cards?: TaiModelCardView[];
+  modelSettings?: (mode: TaiSessionMode, live: boolean) => ReactNode;
   historyPanel?: ReactNode;
   usagePanel?:ReactNode;
 }
@@ -133,6 +147,8 @@ export function useTaiConversationParts(p: TaiConversationProps) {
   });
   // Host selection stays authoritative across rail remounts; active sessions retain their actual mode.
   const picked = live ? s.mode : p.preferredMode ?? localPicked;
+  /** The owner's choice for the next session (equals `picked` when nothing is live). */
+  const nextPick = p.preferredMode ?? localPicked;
   const [capMin, setCapMin] = useState<(typeof CAPS)[number]>(2);
   const [approval,setApproval]=useState<{key:string;google?:TaiPaidConsentInput}|null>(null);
   const clearApproval=()=>setApproval(null);
@@ -149,7 +165,7 @@ export function useTaiConversationParts(p: TaiConversationProps) {
   useEffect(()=>{if(!transport?.resumeExpiresAt)return;const timer=setTimeout(()=>{setResume(false);clearApproval();expiryTick(n=>n+1);},Math.max(0,transport.resumeExpiresAt-Date.now()));return()=>clearTimeout(timer);},[transport?.resumeExpiresAt]);
   const paid = transport?.egress === 'xai-realtime';
   const showSessionFacts = live || s.mode === picked;
-  const approvalKey=JSON.stringify([picked,transport?.egress,transport?.costClass,transport?.profileId,transport?.profileRevision,transport?.privacy,transport?.ratePerMinuteUsd,transport?.rateAsOf,transport?.tokenRatesLabel,transport?.available,transport?.tier,s.sessionId,s.epoch,capMin,budgetUsd,p.voiceIds[picked]??null,resume&&compatibleResume]);
+  const approvalKey=JSON.stringify([picked,transport?.egress,transport?.costClass,transport?.profileId,transport?.profileRevision,transport?.privacy,transport?.ratePerMinuteUsd,transport?.rateAsOf,transport?.tokenRatesLabel,transport?.available,transport?.tier,s.sessionId,s.epoch,capMin,budgetUsd,p.voiceIds[picked]??null,resume&&compatibleResume,transport?.configId??null]);
   const approved=approval?.key===approvalKey;
   const approve=(value:boolean)=>{
     if(!value){clearApproval();return;}
@@ -161,7 +177,18 @@ export function useTaiConversationParts(p: TaiConversationProps) {
         ...(googlePaid?{allowUnknownExposure:true,budgetUsd,budgetMode:'advisory' as const}:{})}});
     }else setApproval({key:approvalKey});
   };
-  useEffect(() => { clearApproval(); }, [transport?.ratePerMinuteUsd, transport?.rateAsOf, transport?.egress, transport?.available,transport?.privacy,transport?.profileId,transport?.profileRevision,transport?.tokenRatesLabel,picked,capMin,p.voiceIds[picked],budgetUsd,resume,s.sessionId,s.epoch,transport?.tier]);
+  useEffect(() => { clearApproval(); }, [transport?.ratePerMinuteUsd, transport?.rateAsOf, transport?.egress, transport?.available,transport?.privacy,transport?.profileId,transport?.profileRevision,transport?.tokenRatesLabel,picked,capMin,p.voiceIds[picked],budgetUsd,resume,s.sessionId,s.epoch,transport?.tier,transport?.configId]);
+  /* Without host card data (a host that predates v6.8.5.2), each model transport is its own plain card. */
+  const cards: TaiModelCardView[] = p.cards ?? p.transports.filter(t => !['text', 'fixture', 'apple-local'].includes(t.mode)).map(t => ({
+    id: t.mode, title: t.label, family: t.egress === 'none' ? 'local' : 'cloud', modes: [{ mode: t.mode, label: t.label }],
+    residency: t.egress === 'none' ? 'On this Mac' : 'Cloud', egress: t.privacy, voice: '', model: '', note: '', accent: t.egress === 'xai-realtime' ? 'xai' : t.egress === 'google-live' ? 'gemini' : 'qwen' }));
+  /** Each selectable mode carries its readiness, as the old option did (tests and diagnostics read it). */
+  const optionAttrs = (mode: TaiSessionMode) => ({ 'data-tai-mode-option': mode, 'data-tai-transport': mode, 'data-tai-readiness': p.transports.find(t => t.mode === mode)?.readiness ?? 'unchecked' });
+  const choose = (mode: TaiSessionMode) => {
+    if (!p.transports.some(t => t.mode === mode)) return;
+    setPicked(mode); p.onSelectMode?.(mode); setResume(false); clearApproval();
+    if (!live) p.onProbe?.(mode);   // readiness is checked for the next session only when nothing is live
+  };
   const posture = postureFor(s.state);
   const runtime=taiRuntimeVisual(s);
   const micOn = runtime.micOn;
@@ -199,14 +226,26 @@ export function useTaiConversationParts(p: TaiConversationProps) {
       </div>}
 
 
-      {!live&&<div className="tai-transport">
-        <label className="tai-mode-label field-label">Intelligence &amp; Voice
-          <select className="locai-select" aria-label="Intelligence & Voice" data-tai-mode-selector value={picked} onChange={e=>{const mode=e.target.value as TaiSessionMode;if(!p.transports.some(t=>t.mode===mode))return;setPicked(mode);p.onSelectMode?.(mode);setResume(false);clearApproval();p.onProbe?.(mode);}}>
-            {(['LOCAL','CLOUD','REHEARSAL'] as const).map(group=><optgroup label={group} key={group}>{p.transports.filter(t=>(['qwen-apple','apple-intelligence','qwen-local','qwen-text'].includes(t.mode)?'LOCAL':['xai-realtime','gemini-live-free','gemini-live-paid'].includes(t.mode)?'CLOUD':'REHEARSAL')===group).map(t=><option key={t.mode} value={t.mode} data-tai-transport={t.mode} data-tai-readiness={t.readiness??'unchecked'}>{t.label}{t.readiness&&t.readiness!=='ready'?` · ${READINESS_COPY[t.readiness]}`:''}</option>)}</optgroup>)}
-          </select>
-        </label>
-      </div>}
-      {live&&<p className="tai-fine" data-tai-active-profile data-tai-voice-applies>Active transport: {s.mode}{s.billing ? ` · ${s.billing.tier}` : ''} · Active session voice: {s.voice.label??s.voice.id??'provider default'}. Changes apply to your next session.</p>}
+      {/* v6.8.5.2 (#69) — curated model cards replace the dropdown. Choosing never starts, reconnects or switches a live session:
+          while live the ACTIVE card stays marked and another choice is shown as the NEXT session. */}
+      <div className="taui-models" role="radiogroup" aria-label="Intelligence & Voice" data-tai-mode-selector data-tai-picked={picked} data-tai-next={nextPick}>
+        <p className="field-label taui-models-label">Model</p>
+        {cards.map(card=>{
+          const owns=(m:TaiSessionMode)=>card.modes.some(x=>x.mode===m), active=live&&owns(s.mode), chosen=owns(live?nextPick:picked);
+          const target=chosen?(live?nextPick:picked):card.modes[0].mode, t=p.transports.find(x=>x.mode===target);
+          return <div key={card.id} className={`taui-model-card${chosen?' on':''}${active?' active':''}`} data-provider={card.accent} data-tai-model-card={card.id}>
+            <button type="button" role="radio" aria-checked={chosen} {...(card.modes.length===1?optionAttrs(card.modes[0].mode):{'data-tai-card-pick':card.id})} className="taui-model-pick" onClick={()=>choose(owns(live?nextPick:picked)?(live?nextPick:picked):card.modes[0].mode)}>
+              <span className="taui-model-title">{card.title}{active&&<span className="taui-model-badge" data-tai-model-active>Active</span>}{live&&chosen&&!active&&<span className="taui-model-badge next" data-tai-model-next>Next session</span>}</span>
+              <span className="taui-model-sub">{card.residency} · {card.voice}{t?.readiness&&t.readiness!=='ready'?` · ${READINESS_COPY[t.readiness]}`:''}</span>
+              {chosen&&<span className="taui-model-sub taui-model-id">{card.model}</span>}
+            </button>
+            {card.modes.length>1&&<div className="locai-pill-group taui-model-modes" role="radiogroup" aria-label={`${card.title} speech`}>{card.modes.map(m=><button key={m.mode} type="button" role="radio" aria-checked={(live?nextPick:picked)===m.mode} {...optionAttrs(m.mode)} className={`locai-pill${(live?nextPick:picked)===m.mode?' on':''}`} onClick={()=>choose(m.mode)}>{m.label}</button>)}</div>}
+          </div>;
+        })}
+        <div className="locai-pill-group taui-model-other" role="radiogroup" aria-label="Without a model">{(['text','fixture','apple-local'] as const).filter(m=>p.transports.some(t=>t.mode===m)).map(m=><button key={m} type="button" role="radio" aria-checked={(live?nextPick:picked)===m} {...optionAttrs(m)} className={`locai-pill${(live?nextPick:picked)===m?' on':''}`} onClick={()=>choose(m)}>{m==='text'?'Notes only':m==='fixture'?'Rehearsal':'Rehearsal · Apple voice'}</button>)}</div>
+      </div>
+      {live&&<p className="tai-fine" data-tai-active-profile data-tai-voice-applies>Active: {cards.find(c=>c.modes.some(m=>m.mode===s.mode))?.title ?? s.mode}{s.billing ? ` · ${s.billing.tier}` : ''} · voice {s.voice.label??s.voice.id??'provider default'}.{nextPick!==s.mode?` Next session: ${cards.find(c=>c.modes.some(m=>m.mode===nextPick))?.title ?? nextPick} — stop this session to switch; nothing switches on its own.`:' Session settings apply to your next session.'}</p>}
+      {p.modelSettings?.(live ? s.mode : picked, live)}
       <div className="taui-voices">
         {p.transports.filter(t => t.mode===(live?s.mode:picked) && ['apple-local','qwen-local','apple-intelligence','qwen-apple','xai-realtime','gemini-live-free','gemini-live-paid'].includes(t.mode)).map(t => (
           <VoicePill key={t.mode} label={t.mode==='qwen-local'?'Qwen speech · Apple':['qwen-apple','apple-intelligence'].includes(t.mode)?'Apple voice':t.mode==='apple-local'?'Apple fixture speech':t.mode.startsWith('gemini-live-')?'Gemini native voice':'Grok voice'} mode={t.mode} value={p.voiceIds[t.mode]} voices={p.voices[t.mode]} discovery={p.voiceDiscovery?.[t.mode]}

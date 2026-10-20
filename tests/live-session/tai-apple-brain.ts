@@ -139,7 +139,11 @@ proves({ claim: ['v685.selector'], id: 'v685.m3.qwen_control_unchanged', evidenc
   // control's responder is wrapped in withMemory(…). Everything else must still equal the baseline exactly.
   const current = line(readFileSync('src/utils/tai/host.ts', 'utf8'))!;
   assert.match(current, /responder: withMemory\(/, 'the control recalls from the one shared memory');
-  assert.equal(current.replace(/responder: withMemory\((.*)\) \}\),$/, 'responder: $1 }),'), line(baseline), 'the control keeps its exact pipeline: Qwen (conductor) + Apple voice, no Apple Intelligence routing or assist');
+  // v6.8.5.2 (recorded decision): the Qwen model card's sampling reaches the control too (its defaults are the baseline
+  // worker values, so an untouched card leaves the control exactly as it was). Nothing else may differ.
+  assert.match(current, /getSampling: sampling/, 'the Qwen card applies to the control');
+  const withoutCard = current.replace(', getSampling: sampling })', ' })').replace('createQwenResponder({ getSampling: sampling })', 'createQwenResponder()');
+  assert.equal(withoutCard.replace(/responder: withMemory\((.*)\) \}\),$/, 'responder: $1 }),'), line(baseline), 'the control keeps its exact pipeline: Qwen (conductor) + Apple voice, no Apple Intelligence routing or assist');
 });
 
 finishEvidenceSuite('v6.8.5 M3 Apple Intelligence brain, hybrid and selector (fixture broker)');

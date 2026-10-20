@@ -250,6 +250,7 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
       let payload = body;
       if (image) {
         payload = { requestId, messages: body.messages, maxTokens: body.maxTokens,
+          ...(body.temperature !== undefined ? { temperature: body.temperature } : {}), ...(body.topP !== undefined ? { topP: body.topP } : {}),
           image: { format: image.format, data: image.bytes.toString('base64'), source: image.source, sha256: image.sha256 } };
         image.bytes.fill(0); image = null;
       }

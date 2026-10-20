@@ -1,0 +1,83 @@
+// v6.8.5.2 Gate C2 — the TAI model configuration contract (`locai.tai.modelConfig/1`). Production modelConfig.ts against a
+// real localStorage shim. Proves: defaults equal the qualified baseline (Qwen 0.6 / 0.95 / 512; Apple and Gemini provider
+// defaults), every write is validated (out of range, off-step, unknown keys and wrong types are REFUSED, never clamped),
+// a damaged section falls back to its defaults and says so, Restore Defaults, a stable settings identity that changes with
+// the values, and Gemini activity detection maps only to the Live API's own fields. No network, provider or Mac claim.
+import '../support/setup';
+import { strict as assert } from 'node:assert';
+import { proves, finishEvidenceSuite } from '../support/evidence';
+import {
+  DEFAULT_VALUES, MODEL_CARDS, controlsFor, loadModelConfig, modelConfigValues, saveModelSection, restoreSectionDefaults, configReceipt, configId,
+  geminiActivityDetection, resetModelConfigForTests, sectionProblems, cardForMode, MODEL_CONFIG_SCHEMA,
+} from '../../src/utils/tai/modelConfig';
+import { geminiLiveSetup, geminiActivityProblem } from '../../scripts/gemini-live-wire.mjs';
+
+proves({ claim: ['v6852.model_config_contract'], id: 'v6852.c2.defaults_are_the_qualified_baseline_and_writes_are_validated', evidence: 'production-behavior', sourceRef: 'modelConfig.ts DEFAULT_VALUES / sectionProblems / saveModelSection / loadModelConfig' }, () => {
+  resetModelConfigForTests();
+  assert.deepEqual(modelConfigValues().qwen, { temperature: 0.6, topP: 0.95, maxTokens: 512 }, 'the worker\'s qualified values stay the defaults');
+  assert.deepEqual(modelConfigValues().apple, { temperature: null, maxTokens: null, guardrails: 'default' }, 'Apple\'s own defaults (nothing sent)');
+  assert.deepEqual(modelConfigValues().geminiFree, { startSensitivity: 'default', endSensitivity: 'default', silenceMs: null, prefixPaddingMs: null });
+  // Bounds come from the Gate A matrix; none exceeds a runtime ceiling.
+  const q = Object.fromEntries(controlsFor('qwen').map(c => [c.key, c]));
+  assert.equal((q.maxTokens as { max: number }).max, 768, 'Qwen output ceiling unchanged');
+  for (const [section, bad, why] of [
+    ['qwen', { temperature: 1.3, topP: 0.95, maxTokens: 512 }, /between 0 and 1.2/], ['qwen', { temperature: 0.6, topP: 0.95, maxTokens: 800 }, /between 64 and 768/],
+    ['qwen', { temperature: 0.61, topP: 0.95, maxTokens: 512 }, /steps of 0.05/], ['qwen', { temperature: '0.6', topP: 0.95, maxTokens: 512 }, /must be a number/],
+    ['qwen', { temperature: 0.6, topP: 0.95, maxTokens: 512, topK: 40 }, /not an adjustable setting/], ['apple', { temperature: 1.5, maxTokens: null, guardrails: 'default' }, /between 0 and 1/],
+    ['apple', { temperature: null, maxTokens: null, guardrails: 'unrestricted' }, /must be one of/], ['geminiPaid', { startSensitivity: 'default', endSensitivity: 'default', silenceMs: 50, prefixPaddingMs: null }, /between 100 and 2000/],
+    ['geminiFree', { startSensitivity: 'default', endSensitivity: 'default', silenceMs: null, prefixPaddingMs: null, thinkingLevel: 'high' }, /not an adjustable setting/],
+  ] as const) {
+    assert.match(sectionProblems(section, bad as never).join(' '), why, JSON.stringify(bad));
+    assert.throws(() => saveModelSection(section, bad as never), /Not saved/, 'refused, not clamped');
+  }
+  assert.deepEqual(modelConfigValues(), DEFAULT_VALUES, 'refused writes changed nothing');
+  saveModelSection('apple', { temperature: 0.4, maxTokens: 320, guardrails: 'permissive-content-transformations' }, 1001);
+  assert.deepEqual(modelConfigValues().apple, { temperature: 0.4, maxTokens: 320, guardrails: 'permissive-content-transformations' }, 'a valid write is used as written');
+  resetModelConfigForTests();
+});
+
+proves({ claim: ['v6852.model_config_contract'], id: 'v6852.c2.persisted_versioned_restorable_and_honest_about_damage', evidence: 'production-behavior', sourceRef: 'modelConfig.ts localStorage record locai.tai.modelConfig.v1; restoreSectionDefaults; configReceipt/configId' }, () => {
+  resetModelConfigForTests();
+  saveModelSection('qwen', { temperature: 0.3, topP: 0.9, maxTokens: 256 }, 1000);
+  saveModelSection('geminiPaid', { startSensitivity: 'low', endSensitivity: 'high', silenceMs: 700, prefixPaddingMs: 100 }, 1001);
+  const raw = JSON.parse(localStorage.getItem('locai.tai.modelConfig.v1')!);
+  assert.equal(raw.schema, MODEL_CONFIG_SCHEMA); assert.equal(raw.savedAt, 1001);
+  const before = configReceipt('qwen');
+  assert.match(before.configId, /^tcfg-[0-9a-f]{16}$/); assert.equal(before.defaults, false);
+  assert.equal(configId('qwen', { temperature: 0.3, topP: 0.9, maxTokens: 256 }), before.configId, 'stable for the same values');
+  assert.notEqual(configId('qwen', DEFAULT_VALUES.qwen), before.configId, 'changes with the values');
+  assert.equal(configReceipt('qwen', DEFAULT_VALUES.qwen).defaults, true);
+  // A damaged section (edited by hand) falls back to defaults and is reported; the others are kept.
+  raw.values.qwen.temperature = 9; localStorage.setItem('locai.tai.modelConfig.v1', JSON.stringify(raw));
+  resetCacheOnly();
+  const { config, restored } = loadModelConfig();
+  assert.deepEqual(restored, ['qwen']); assert.deepEqual(config.values.qwen, DEFAULT_VALUES.qwen);
+  assert.equal(config.values.geminiPaid.silenceMs, 700, 'valid sections survive');
+  restoreSectionDefaults('geminiPaid', 1003);
+  assert.deepEqual(modelConfigValues().geminiPaid, DEFAULT_VALUES.geminiPaid);
+  localStorage.setItem('locai.tai.modelConfig.v1', JSON.stringify({ schema: 'locai.tai.modelConfig/9', values: {} })); resetCacheOnly();
+  assert.deepEqual(loadModelConfig().restored, ['all: unsupported record']); assert.deepEqual(modelConfigValues(), DEFAULT_VALUES);
+  resetModelConfigForTests();
+});
+
+proves({ claim: ['v6852.model_config_contract', 'v6852.live_settings'], id: 'v6852.c2.cards_and_gemini_activity_fields_are_exact', evidence: 'production-behavior', sourceRef: 'modelConfig MODEL_CARDS / cardForMode / geminiActivityDetection; gemini-live-wire geminiLiveSetup/geminiActivityProblem' }, () => {
+  assert.deepEqual(MODEL_CARDS.map(c => c.id), ['apple-intelligence', 'qwen', 'qwen-apple', 'xai-realtime', 'gemini-live-free', 'gemini-live-paid']);
+  assert.equal(cardForMode('qwen-text'), 'qwen'); assert.equal(cardForMode('qwen-local'), 'qwen'); assert.equal(cardForMode('fixture'), null); assert.equal(cardForMode('text'), null);
+  const grok = MODEL_CARDS.find(c => c.id === 'xai-realtime')!;
+  assert.deepEqual(grok.sections, [], 'no adjustable Grok generation control is invented');
+  assert.equal(grok.facts.find(f => /Reasoning/.test(f.label))?.state, 'unwired', 'reasoning high/none is stated, not offered');
+  for (const g of MODEL_CARDS.filter(c => c.id.startsWith('gemini'))) assert.equal(g.facts.find(f => /Thinking/.test(f.label))?.state, 'unsupported', 'no thinking slider on standard Live');
+  assert.equal(MODEL_CARDS.find(c => c.id === 'qwen-apple')!.family, 'hybrid');
+  assert.deepEqual(geminiActivityDetection(DEFAULT_VALUES.geminiFree), {}, 'defaults send nothing new');
+  const a = geminiActivityDetection({ startSensitivity: 'low', endSensitivity: 'high', silenceMs: 700, prefixPaddingMs: 100 });
+  assert.deepEqual(a, { startOfSpeechSensitivity: 'START_SENSITIVITY_LOW', endOfSpeechSensitivity: 'END_SENSITIVITY_HIGH', prefixPaddingMs: 100, silenceDurationMs: 700 });
+  assert.deepEqual((geminiLiveSetup({ persona: 'x', activity: a }) as { realtimeInputConfig: unknown }).realtimeInputConfig, { automaticActivityDetection: a });
+  assert.deepEqual((geminiLiveSetup({ persona: 'x' }) as { realtimeInputConfig: unknown }).realtimeInputConfig, { automaticActivityDetection: {} }, 'unchanged when nothing was chosen');
+  assert.match(String(geminiActivityProblem({ silenceDurationMs: 99 })), /out of range/); assert.match(String(geminiActivityProblem({ thinkingLevel: 'high' })), /not a supported/);
+  assert.throws(() => geminiLiveSetup({ persona: 'x', activity: { disabled: true } as never }), /Unsupported Gemini Live activity detection/);
+});
+
+/** Drop the module cache without clearing storage (the next read parses the stored record). */
+function resetCacheOnly() { const v = localStorage.getItem('locai.tai.modelConfig.v1'); resetModelConfigForTests(); if (v !== null) localStorage.setItem('locai.tai.modelConfig.v1', v); }
+
+finishEvidenceSuite('v6.8.5.2 Gate C2 — TAI model configuration contract (production module; no network, provider or Mac claim)');

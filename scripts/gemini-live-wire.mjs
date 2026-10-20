@@ -124,15 +124,28 @@ export const GEMINI_LIVE_VOICES = Object.freeze([
 ]);
 /* v6.8.5 M2 — `persona` is TAI's single persona rendered by the browser (src/utils/tai/persona.ts, realtime-voice).
    The launcher still appends its own non-negotiable line below, whatever text arrives. */
-export function geminiLiveSetup({ persona = '', resumeHandle = '', voiceName = '' } = {}) {
+/* v6.8.5.2 — the owner's validated automatic activity detection settings (TAI model card), part of the setup the broker
+   locks into the single-use token, so a change needs a new approved session. Empty = provider defaults (unchanged). */
+const ACTIVITY = { startOfSpeechSensitivity: ['START_SENSITIVITY_HIGH', 'START_SENSITIVITY_LOW'], endOfSpeechSensitivity: ['END_SENSITIVITY_HIGH', 'END_SENSITIVITY_LOW'], prefixPaddingMs: [0, 1000], silenceDurationMs: [100, 2000] };
+export function geminiActivityProblem(activity) {
+  if (!activity || typeof activity !== 'object' || Array.isArray(activity)) return 'activity must be an object';
+  for (const [k, v] of Object.entries(activity)) {
+    const rule = ACTIVITY[k];
+    if (!rule) return `${k} is not a supported activity-detection setting`;
+    if (typeof rule[0] === 'string' ? !rule.includes(v) : !(Number.isInteger(v) && v >= rule[0] && v <= rule[1])) return `${k} is out of range`;
+  }
+  return null;
+}
+export function geminiLiveSetup({ persona = '', resumeHandle = '', voiceName = '', activity = {} } = {}) {
   if (typeof persona !== 'string' || persona.length > 12000 || typeof resumeHandle !== 'string' || resumeHandle.length > 4096) throw new Error('Invalid bounded Live configuration');
   if(typeof voiceName!=='string'||voiceName&&!GEMINI_LIVE_VOICES.some(v=>v.id===voiceName))throw new Error('Unsupported Gemini Live prebuilt voice');
+  if (geminiActivityProblem(activity)) throw new Error(`Unsupported Gemini Live activity detection: ${geminiActivityProblem(activity)}`);
   return {
     model: `models/${GEMINI_LIVE_MODEL}`,
     generationConfig: { responseModalities: ['AUDIO'], ...(voiceName ? {speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName}}}} : {}) },
     systemInstruction: { parts: [{ text: `${persona}\nTools and unauthorized actions remain disabled.` }] },
     inputAudioTranscription: {}, outputAudioTranscription: {},
-    realtimeInputConfig: { automaticActivityDetection: {} },
+    realtimeInputConfig: { automaticActivityDetection: { ...activity } },
     contextWindowCompression: { slidingWindow: {} },
     sessionResumption: resumeHandle ? { handle: resumeHandle } : {},
     // No thinking configuration, tool definitions, search/grounding, video or alternative model.

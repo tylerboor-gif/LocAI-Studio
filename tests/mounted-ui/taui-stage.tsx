@@ -84,7 +84,7 @@ await provesAsync({ claim: ["v6831.tai.readiness_truthful", "v6831.tai.launcher_
   await act(async () => { r = TestRenderer.create(el()); }); await settle(80);
   // Dead launcher → "Launcher offline", never "unsupported", Start disabled with the reason.
   launcher = () => Promise.reject(new TypeError("Failed to fetch"));
-  await act(async () => one("data-tai-mode-selector").props.onChange({ target: { value: "apple-local" } })); await settle(40);
+  await act(async () => one("data-tai-mode-option", "apple-local").props.onClick()); await settle(40);
   assert.equal(one("data-tai-transport", "apple-local").props["data-tai-readiness"], "launcher-offline");
   assert.match(txt(one("data-readiness")), /Launcher offline.*npm run dev/);
   assert.equal(one("data-tai-session", "start").props.disabled, true);
@@ -92,15 +92,15 @@ await provesAsync({ claim: ["v6831.tai.readiness_truthful", "v6831.tai.launcher_
   // Epoch guard: a slow "ready" from an earlier check cannot overwrite a newer "offline".
   let releaseSlow!: () => void;
   launcher = () => new Promise((res) => { releaseSlow = () => res(new Response(JSON.stringify({ built: true, state: "stopped" }), { status: 200 })); });
-  await act(async () => one("data-tai-mode-selector").props.onChange({ target: { value: "apple-local" } })); await settle(5);
+  await act(async () => one("data-tai-mode-option", "apple-local").props.onClick()); await settle(5);
   assert.equal(one("data-tai-transport", "apple-local").props["data-tai-readiness"], "checking", "a probe shows Checking first");
   launcher = () => Promise.reject(new TypeError("Failed to fetch"));
-  await act(async () => one("data-tai-mode-selector").props.onChange({ target: { value: "apple-local" } })); await settle(20);
+  await act(async () => one("data-tai-mode-option", "apple-local").props.onClick()); await settle(20);
   await act(async () => releaseSlow()); await settle(20);
   assert.equal(one("data-tai-transport", "apple-local").props["data-tai-readiness"], "launcher-offline", "the stale earlier answer was discarded");
   // Recovered launcher → Ready, Start enabled.
   launcher = async () => new Response(JSON.stringify({ built: true, state: "stopped", freshness: "fresh" }), { status: 200 });
-  await act(async () => one("data-tai-mode-selector").props.onChange({ target: { value: "apple-local" } })); await settle(30);
+  await act(async () => one("data-tai-mode-option", "apple-local").props.onClick()); await settle(30);
   assert.equal(one("data-tai-transport", "apple-local").props["data-tai-readiness"], "ready");
   assert.equal(one("data-tai-session", "start").props.disabled, false);
   // Leaving Test Lab forgets readiness; it is re-checked on return, never assumed.
@@ -115,7 +115,7 @@ await provesAsync({ claim: ["v6831.tai.paid_consent_explicit", "v6831.tai.limit_
   /* Healthy broker preflight (loopback, read-only); the speech helper stays unreachable. */
   launcher = (u) => u.startsWith("/launcher/tai/xai/broker-status") ? Promise.resolve(new Response(JSON.stringify({ ok: true, kind: "broker", keySource: "loopback-request", rateLimitedForMs: 0 }), { status: 200 })) : Promise.reject(new TypeError("Failed to fetch"));
   await mount();
-  await act(async () => one("data-tai-mode-selector").props.onChange({ target: { value: "xai-realtime" } })); await settle(30);
+  await act(async () => one("data-tai-mode-option", "xai-realtime").props.onClick()); await settle(30);
   assert.equal(one("data-tai-session", "start").props.disabled, true);
   assert.match(txt(one("data-tai-start-why")), /Approve the selected provider session above to enable Start/);
   const row = r.root.find((n) => typeof n.props?.className === "string" && n.props.className.startsWith("taui-consent-row"));
@@ -126,7 +126,7 @@ await provesAsync({ claim: ["v6831.tai.paid_consent_explicit", "v6831.tai.limit_
   assert.equal(one("data-tai-consent").props.checked, false, "changing the limit is not consent; approval clears");
   assert.equal(one("data-tai-session", "start").props.disabled, true);
   // Voice: inspect the selected Apple transport; unrelated voice menus do not crowd another mode.
-  await act(async () => one("data-tai-mode-selector").props.onChange({ target: { value: "apple-local" } })); await settle(30);
+  await act(async () => one("data-tai-mode-option", "apple-local").props.onClick()); await settle(30);
   // Compact pill remains truthful when the Mac reports nothing more.
   const pill = r.root.findAll((n) => n.props?.["data-taui-voice"] === "apple-local")[0].find((n) => n.type === "button");
   assert.match(pill.props["aria-label"], /System default/);

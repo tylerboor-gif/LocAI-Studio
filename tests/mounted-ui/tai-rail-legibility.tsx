@@ -27,7 +27,7 @@ await ensureProjectsLoaded(); setProjects([]);
 await provesAsync({ claim: ["v6833.tai.grok_terms_legible", "v6831.tai.paid_consent_explicit", "v6831.tai.limit_change_clears_consent"], id: "v6833.d.grok_rail_terms_visible", evidence: ["production-mount", "production-behavior"], sourceRef: "TaiConversation session panel (Voice & Session rail)" }, async () => {
   await act(async () => { r = TestRenderer.create(<TestLab onNavigate={async () => {}} />); });
   await settle(80);
-  await act(async () => byData("data-tai-mode-selector").props.onChange({ target: { value: "xai-realtime" } })); await settle(60);
+  await act(async () => byData("data-tai-mode-option", "xai-realtime").props.onClick()); await settle(60);
   const panel = byData("data-tai-disclosure", "xai-realtime");
   const shown = visibleText(panel);
   for (const must of [/Paid session/, /\$0\.08 per session minute/, /tools are OFF/i, /sent to xAI/, /xAI's invoice is not capped by LocAI/, /Approve one Grok voice session · up to 2 min · \$0\.08\/min · about \$0\.16 base · tools off/])

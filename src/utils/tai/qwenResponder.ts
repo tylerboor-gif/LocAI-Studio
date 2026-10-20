@@ -30,7 +30,9 @@ function historyMessages(turns: readonly TaiTurnV1[], currentTurnId?: string): M
   return messages;
 }
 
-export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: number; readyTimeoutMs?: number; now?: () => number; systemPrompt?: string; maxTokens?: number; stopOnClose?: boolean; brain?: BrainManifest } = {}): TaiResponder {
+/** v6.8.5.2 — the owner's Qwen card values for one turn (read each turn: a change applies at the next owner turn). */
+export interface QwenSampling { temperature: number; topP: number; maxTokens: number; configId: string }
+export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: number; readyTimeoutMs?: number; now?: () => number; systemPrompt?: string; maxTokens?: number; stopOnClose?: boolean; brain?: BrainManifest; getSampling?: () => QwenSampling } = {}): TaiResponder {
   const fetchImpl = opts.fetchImpl ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
   const now = opts.now ?? (() => Date.now());
   let identity: Identity | null = null, prepared = false;
@@ -131,7 +133,9 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       signal.addEventListener('abort', cancel, { once: true });
       let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
       try {
-        const r = await call('generate', { requestId, messages, maxTokens: opts.maxTokens ?? 512, ...(look ? { image: { ref: look.capture.imageRef, sha256: look.capture.sha256 } } : {}) }, signal);
+        const sampling = opts.getSampling?.();
+        const r = await call('generate', { requestId, messages, maxTokens: sampling?.maxTokens ?? opts.maxTokens ?? 512, ...(sampling ? { temperature: sampling.temperature, topP: sampling.topP } : {}),
+          ...(look ? { image: { ref: look.capture.imageRef, sha256: look.capture.sha256 } } : {}) }, signal);
         if (!r.ok || !r.body) {
           const b = await r.json().catch(() => ({}));
           const message = typeof b.error === 'string' ? b.error : b.error?.message ?? `Local generation refused (HTTP ${r.status}).`;
@@ -155,6 +159,11 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
           if (finished || !['started','context','text','metrics','completed','error','cancelled'].includes(e.type)) throw new Error('Unexpected local stream state.');
           if (e.type === 'started' && (e.identity?.id !== identity?.id || e.identity?.configSha256 !== identity?.configSha256 || e.identity?.runtime !== 'mlx-vlm' || e.identity?.runtimeVersion !== '0.7.8' || e.identity?.fixture !== false))
             throw new Error('Local generation identity changed after readiness.');
+          if (e.type === 'started' && e.sampling && typeof e.sampling === 'object') {
+            // What the worker actually runs with (it validates; nothing is assumed from what was asked).
+            const t = Number(e.sampling.temperature), p = Number(e.sampling.topP), n = Number(e.sampling.maxTokens);
+            if ([t, p, n].every(Number.isFinite)) receipt = { ...receipt, sampling: { temperature: t, topP: p, maxTokens: n, ...(sampling ? { configHash: sampling.configId } : {}) } };
+          }
           if (e.type === 'error') throw new Error(String(e.message ?? 'Local inference failed.'));
           if (e.type === 'cancelled') throw abortError();
           if (e.type === 'text') {

@@ -42,7 +42,9 @@ import { nativeEnsure } from "../utils/tai/nativeClient";
 import { TaiNativeRail, TaiRailStatus } from "../components/TaiNativeRail";
 import { TaiVisionEvidence, TaiVisionInspect } from "../components/TaiVisionEvidence";
 import { discardLook, lookState, lookVision, subscribeLook } from "../utils/tai/senses/look";
-import type { TaiTransportOption } from "../components/tai/TaiConversation";
+import type { TaiTransportOption, TaiModelCardView } from "../components/tai/TaiConversation";
+import { TaiModelSettings } from "../components/TaiModelSettings";
+import { MODEL_CARDS, cardForMode, configId, modelConfigValues, subscribeModelConfig, modelConfigVersion, type TaiConfigValues } from "../utils/tai/modelConfig";
 import { createTaiController, TRANSPORT_ORDER, TRANSPORT_LABEL } from "../utils/tai/host";
 import { testLabObserver } from "../utils/tai/testLabBridge";
 import { createTaiTelemetry } from "../utils/tai/telemetry/session";
@@ -56,6 +58,17 @@ import { createTuningSession } from "../utils/tai/tuning/tuningSession";
  *  not an experiment: it has no lifecycle record (the experiments store is unchanged, so earlier builds still read it). */
 const TAI_TUNING_VIEW = { id: "tai-tuning", name: "TAI Tuning", description: "Live voice calibration for the same TAI: levels, thresholds and turn-taking, applied without restarting him." } as const;
 const TEST_LAB_TABS = [...EXPERIMENTS, TAI_TUNING_VIEW];
+
+/** v6.8.5.2 (#69) — the curated model cards as plain data for TAI's conversation view. Provider accents stay in the rail. */
+const CARD_MODES: Record<string, TaiModelCardView["modes"]> = {
+  "apple-intelligence": [{ mode: "apple-intelligence", label: "Apple voice" }], qwen: [{ mode: "qwen-local", label: "Apple voice" }, { mode: "qwen-text", label: "Text only" }],
+  "qwen-apple": [{ mode: "qwen-apple", label: "Apple voice" }], "xai-realtime": [{ mode: "xai-realtime", label: "Grok voice" }],
+  "gemini-live-free": [{ mode: "gemini-live-free", label: "Gemini voice" }], "gemini-live-paid": [{ mode: "gemini-live-paid", label: "Gemini voice" }],
+};
+const ACCENT: Record<string, TaiModelCardView["accent"]> = { "apple-intelligence": "apple", qwen: "qwen", "qwen-apple": "hybrid", "xai-realtime": "xai", "gemini-live-free": "gemini", "gemini-live-paid": "gemini" };
+const TAI_CARDS: TaiModelCardView[] = MODEL_CARDS.map(c => ({ id: c.id, title: c.title, family: c.family, modes: CARD_MODES[c.id], residency: c.residency, egress: c.egress, voice: c.voice, model: c.model, note: c.note, accent: ACCENT[c.id] }));
+/** Identity of the settings a mode would start with (an approval for a paid or Live session is bound to it). */
+const startConfigId = (mode: TaiSessionMode, v: TaiConfigValues) => { const card = MODEL_CARDS.find(c => c.id === cardForMode(mode)); return card?.sections.length ? card.sections.map(s => configId(s, v[s])).join("+") : undefined; };
 
 /** v6.8.5 M9 — local voice options that can listen ambiently (LocAI Voice). */
 const AMBIENT_MODES: ReadonlySet<TaiSessionMode> = new Set(["qwen-apple", "apple-intelligence", "qwen-local"]);
@@ -115,6 +128,9 @@ export function TestLab({
   const [preferredMode, setPreferredMode] = useState(loadTaiTransportPreference);
   const [behavior,setBehavior]=useState(()=>loadTaiBehavior());
   const [sessionBusy, setSessionBusy] = useState(false);
+  /* v6.8.5.2 — the model-card settings, and what the live session started with (session-bound settings stay as started). */
+  const configVersion = useSyncExternalStore(subscribeModelConfig, modelConfigVersion);
+  const [startedWith, setStartedWith] = useState<TaiConfigValues | null>(null);
   const composer = useLabComposer({ active, onNavigate, onSay: async (text) => { await controller.say(text); } });
 
   useEffect(() => {
@@ -202,8 +218,9 @@ export function TestLab({
       egress: d?.egress ?? "none", billing: d?.billing ?? "Nothing is sent anywhere.", privacy: d?.privacy ?? "Typed text stays in this session.",
       ratePerMinuteUsd: d?.ratePerMinuteUsd ?? null, rateSource: d?.rateSource ?? null, rateAsOf: d?.rateAsOf ?? null,
       bargeIn: a?.capabilities.bargeIn ?? "stop-control-only",
+      configId: startConfigId(mode, modelConfigValues()),
     };
-  }), [controller, transportState, profileVersion, session.recovery, session.sessionId, voiceIds]);
+  }), [controller, transportState, profileVersion, session.recovery, session.sessionId, voiceIds, configVersion]);
 
   // Successful validation metadata is not a credential replacement.
   const profileRevisions = useMemo(() => readGeminiLiveProfiles().map(p=>`${p.id}:${p.revision}`).join('|'), [profileVersion]);
@@ -211,6 +228,7 @@ export function TestLab({
     setTransportState(x=>({...x,'gemini-live-free':undefined,'gemini-live-paid':undefined})); },[profileRevisions,probeSeq]);
   const startSession = async (mode: TaiSessionMode, consent?: import("../utils/tai/sessionController").TaiPaidConsent) => {
     setSessionBusy(true); setError("");
+    setStartedWith(modelConfigValues());
     try { await controller.start(mode, { voiceId: voiceIds[mode] ?? null, consent, behavior }); }
     catch (e) { setError(String(e instanceof Error ? e.message : e)); }
     finally { setSessionBusy(false); }
@@ -431,6 +449,7 @@ export function TestLab({
           ) : undefined}
           conversation={{
             session, transports, voices, voiceDiscovery, voiceIds, preferredMode, onSelectMode:mode=>{setPreferredMode(mode);saveTaiTransportPreference(mode);}, busy: sessionBusy,
+            cards: TAI_CARDS, modelSettings: (mode, isLive) => <TaiModelSettings mode={mode} live={isLive} startedWith={isLive ? startedWith : null} />,
             usagePanel:!usageRailEl?<TaiSessionUsage session={session}/>:undefined,
             historyPanel:<TaiTranscriptHistory session={session} saveStatus={transcriptStatus} flush={recorder.flush} current={recorder.current}/>,
             behaviorEditor: <TaiBehaviorEditor saved={behavior} appliedHash={session.behaviorHash} live={!["idle","stopped","error"].includes(session.state)} onSave={text=>setBehavior(saveTaiBehavior(text))}/>,

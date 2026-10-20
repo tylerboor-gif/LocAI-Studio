@@ -26,8 +26,29 @@ func appleModelReadiness() -> (state: String, detail: String) {
     }
 }
 
-func appleMakeSession(instructions: String) -> LanguageModelSession {
-    LanguageModelSession(instructions: instructions)
+/// v6.8.5.2 — the guardrail modes this build can open a conversation with (reported in the manifest and availability, and
+/// echoed by `open`, so the TAI model card never offers or records a mode the installed build did not really use).
+/// Permissive content transformations apply to free-text string generation only; typed decisions always use Default.
+let appleGuardrailModes = ["default", "permissive-content-transformations"]
+
+/// VERIFY on the owner's SDK 26.5: `SystemLanguageModel(guardrails: .permissiveContentTransformations)`
+/// (Apple, "Improving the safety of generative model output").
+func appleMakeSession(instructions: String, permissive: Bool = false) -> LanguageModelSession {
+    if permissive {
+        return LanguageModelSession(model: SystemLanguageModel(guardrails: .permissiveContentTransformations), instructions: instructions)
+    }
+    return LanguageModelSession(instructions: instructions)
+}
+
+/// v6.8.5.2 — bounds for the owner's generation settings; anything else is refused, never clamped.
+func appleOptionsProblem(temperature: Any?, maxTokens: Any?) -> String? {
+    if let t = temperature, !(t is NSNull) {
+        guard let v = t as? Double, v.isFinite, v >= 0, v <= 1 else { return "temperature must be a number from 0 to 1." }
+    }
+    if let n = maxTokens, !(n is NSNull) {
+        guard let v = n as? Int, v >= 16, v <= 4096 else { return "maxTokens must be an integer from 16 to 4,096." }
+    }
+    return nil
 }
 
 func appleOptions(temperature: Double?, maxTokens: Int?) -> GenerationOptions {
@@ -105,12 +126,13 @@ final class AppleStreamState { var firstAt: Double? = nil; var sent = 0 }
 final class AppleConversation {
     var session: LanguageModelSession
     let instructions: String
+    let permissive: Bool
     var turns: [(role: String, text: String)] = []
     var turnCount = 0
     var overflowEvents = 0
     var summary: String?
     var prewarmed = false
-    init(instructions: String) { self.instructions = instructions; self.session = appleMakeSession(instructions: instructions) }
+    init(instructions: String, permissive: Bool = false) { self.instructions = instructions; self.permissive = permissive; self.session = appleMakeSession(instructions: instructions, permissive: permissive) }
 }
 
 final class AppleModelModule: BrokerModule, @unchecked Sendable {
@@ -127,7 +149,7 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
         return ["id": id, "version": version,
                 "operations": ["availability", "open", "prewarm", "respond", "decide", "close"],
                 "readiness": r.state == "available" ? "ready" : r.state, "readinessReason": r.detail,
-                "permission": "not-required", "osGating": ["minimum": "26.0"],
+                "permission": "not-required", "osGating": ["minimum": "26.0"], "guardrailModes": appleGuardrailModes,
                 "model": ["identity": "apple-on-device", "version": "macos-\(brokerOSBuild())",
                           "contextTokens": NSNull(), "contextBasis": "verify-on-mac", "tokenCount": "estimate-chars-div-4"]]
     }
@@ -144,7 +166,7 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
         switch call.op {
         case "availability":
             let r = appleModelReadiness()
-            call.finish(["state": r.state, "detail": r.detail, "osBuild": brokerOSBuild()])
+            call.finish(["state": r.state, "detail": r.detail, "osBuild": brokerOSBuild(), "guardrailModes": appleGuardrailModes])
         case "open":
             if refuseUnlessReady(call) { return }
             guard let sid = a["sessionId"] as? String, sid.count <= 80, let instr = a["instructions"] as? String, instr.count <= AppleModelModule.maxInstructionChars else {
@@ -153,8 +175,10 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
             if conversations[sid] == nil && conversations.count >= AppleModelModule.maxConversations {
                 call.fail("busy", "Too many open Apple model sessions.", .refused); return
             }
-            conversations[sid] = AppleConversation(instructions: instr)
-            call.finish(["opened": true, "sessionId": sid])
+            let mode = (a["guardrails"] as? String) ?? "default"
+            guard appleGuardrailModes.contains(mode) else { call.fail("invalid", "Unknown guardrail mode \(mode).", .invalid); return }
+            conversations[sid] = AppleConversation(instructions: instr, permissive: mode == "permissive-content-transformations")
+            call.finish(["opened": true, "sessionId": sid, "guardrails": mode])
         case "prewarm":
             if refuseUnlessReady(call) { return }
             if let sid = a["sessionId"] as? String, let conv = conversations[sid] {
@@ -171,6 +195,7 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
             guard let sid = a["sessionId"] as? String, let conv = conversations[sid], let prompt = a["prompt"] as? String, !prompt.isEmpty, prompt.count <= AppleModelModule.maxPromptChars else {
                 call.fail("invalid", "respond needs an open sessionId and a prompt (≤ 24,000 characters).", .invalid); return
             }
+            if let problem = appleOptionsProblem(temperature: a["temperature"], maxTokens: a["maxTokens"]) { call.fail("invalid", problem, .invalid); return }
             let options = appleOptions(temperature: a["temperature"] as? Double, maxTokens: a["maxTokens"] as? Int)
             let stream = (a["stream"] as? Bool) ?? true
             let started = brokerNowMs()
@@ -207,7 +232,8 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
                     if let f = state.firstAt { ttft = Int(f - started) }
                     call.finish(["text": text, "chars": text.count, "estTokens": (text.count + 3) / 4, "estimate": "characters / 4 (no public token count on Tahoe)",
                                  "ttftMs": ttft, "totalMs": Int(end - started),
-                                 "prewarmed": conv.prewarmed, "turn": conv.turnCount, "compacted": compacted, "overflowEvents": conv.overflowEvents],
+                                 "prewarmed": conv.prewarmed, "turn": conv.turnCount, "compacted": compacted, "overflowEvents": conv.overflowEvents,
+                                 "guardrails": conv.permissive ? "permissive-content-transformations" : "default"],
                                 receiptExtra: ["compacted": compacted, "overflowEvents": conv.overflowEvents])
                 } catch {
                     let cls = appleErrorClass(error)
@@ -264,7 +290,7 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
         let summarizer = appleMakeSession(instructions: "Summarize conversations faithfully and briefly. Keep facts the owner stated, open questions and decisions. No commentary.")
         let summary = try await appleRespondOnce(summarizer, prompt: "Summarize this conversation in under 120 words:\n\n\(transcript)", options: appleOptions(temperature: 0, maxTokens: 220))
         conv.summary = summary
-        conv.session = appleMakeSession(instructions: "\(conv.instructions)\n\nEarlier in this conversation (summary): \(summary)")
+        conv.session = appleMakeSession(instructions: "\(conv.instructions)\n\nEarlier in this conversation (summary): \(summary)", permissive: conv.permissive)
         conv.turns = []
     }
 

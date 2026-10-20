@@ -28,4 +28,25 @@ claims:
   - id: v6852.iris_refinement
     required: true
     evidence: [production-behavior]
+  - id: v6852.model_cards
+    required: true
+    evidence: [production-mount]
+  - id: v6852.model_config_contract
+    required: true
+    evidence: [production-behavior]
+  - id: v6852.qwen_sampling
+    required: true
+    evidence: [production-behavior]
+  - id: v6852.apple_settings
+    required: true
+    evidence: [production-behavior]
+  - id: v6852.live_settings
+    required: true
+    evidence: [production-behavior]
+  - id: v6852.profanity_differential
+    required: true
+    evidence: [production-behavior]
+  - id: v6852.tool_truth
+    required: true
+    evidence: [production-mount]
 ```

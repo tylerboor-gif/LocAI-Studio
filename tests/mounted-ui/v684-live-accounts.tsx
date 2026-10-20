@@ -29,7 +29,7 @@ await provesAsync({claim:['v684.d04','v684.d05','v684.d06','v684.d10','v684.d12'
   let starts:any[]=[];let probes=0;
   let r!:TestRenderer.ReactTestRenderer;
   await act(async()=>{r=TestRenderer.create(<TaiConversation session={newTaiSession({sessionId:'ui-google',mode:'text',at:1})} transports={[{mode:'text',label:'Type only',available:true,egress:'none',billing:'none',privacy:'none',ratePerMinuteUsd:null,rateSource:null,rateAsOf:null,bargeIn:'stop-control-only'},...modes]} voices={{}} voiceIds={{}} composer={<div/>} onVoice={()=>{}} onLoadVoices={()=>{}} onProbe={()=>{probes++;}} onStart={(...args)=>{starts.push(args);}} onStop={()=>{}} onInterrupt={()=>{}}/>);});
-  const pick=(mode:string)=>({props:{onClick:()=>r.root.findByProps({'data-tai-mode-selector':true}).props.onChange({target:{value:mode}})}});
+  const pick=(mode:string)=>({props:{onClick:()=>r.root.findAll(n=>typeof n.type==='string'&&n.props['data-tai-mode-option']===mode)[0].props.onClick()}});
   await act(async()=>pick('gemini-live-free').props.onClick());assert.equal(probes,1);assert.equal(starts.length,0);assert.equal(network,0);
   let start=r.root.findAll(n=>n.type==='button'&&n.props['data-tai-session']==='start')[0];assert.equal(start.props.disabled,true,'Free still requires explicit audio-egress approval');
   assert.match(text(r.root),/Eligible Free.*unverified/);assert.match(text(r.root),/audio and content to improve/);

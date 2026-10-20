@@ -13,8 +13,8 @@ import { lookFor, lookRequest, lookClarifying } from './senses/look';
 import { fileSearchRequest, spotlightSearch, SPOTLIGHT_TOOL_ID } from './senses/spotlight';
 import { nativeConsent } from './nativeClient';
 
-export function createQwenConductor(opts: { getEvidenceContext: () => EvidenceContext; fetchImpl?: typeof fetch; brain?: import('./contracts').BrainManifest }): TaiResponder {
-  const base = createQwenResponder({ fetchImpl: opts.fetchImpl, brain: opts.brain });
+export function createQwenConductor(opts: { getEvidenceContext: () => EvidenceContext; fetchImpl?: typeof fetch; brain?: import('./contracts').BrainManifest; getSampling?: () => import('./qwenResponder').QwenSampling }): TaiResponder {
+  const base = createQwenResponder({ fetchImpl: opts.fetchImpl, brain: opts.brain, getSampling: opts.getSampling });
   const ask = (name: string, args: Record<string, unknown>, context: TaiResponderContext) => requestToolApproval({ name, args,
     provider: 'tai-local', providerLabel: 'TAI · local Qwen · read only / $0 model charge', signal: context.signal });
   return { ...base, get model() { return base.model; }, async respond(text, context) {

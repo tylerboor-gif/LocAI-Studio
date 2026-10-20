@@ -96,6 +96,7 @@ export const INSTRUCTION_INVENTORY: ReadonlyArray<{ source: string; what: string
   { source: 'src/utils/tai/senses/microbench.ts', what: 'Native capabilities compose test: one fixed instruction asking Apple\'s model a typed yes/no question about text Vision read.' },
   { source: 'src/utils/tai/memory/packer.ts', what: 'TAI memory: the header line that introduces recalled memories to each brain.' },
   { source: 'scripts/gemini-live-wire.mjs', what: 'Gemini Live setup: the rendered TAI persona plus the launcher boundary line (entries above).' },
+  { source: 'scripts/tai-native/guardrail-diff.mjs', what: 'Owner-Mac guardrail differential (v6.8.5.2): one fixed neutral instruction and fixed harmless prompts sent to Apple (Default and Permissive) and an already-running Qwen; local only.' },
 ]);
 
 export function instructionEntries(): InstructionEntry[] {

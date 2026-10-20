@@ -71,7 +71,7 @@ await provesAsync({ claim: ['v685.tai_tuning_workspace'], id: 'v685.tuning.one_t
     assert.deepEqual(tuningCalls(), [], 'rendering Test Lab reads no tuning or levels');
 
     // A rehearsal session, TAI speaking.
-    await act(async () => props(rail.querySelector('[data-tai-mode-selector]')!).onChange!({ target: { value: 'fixture' } })); await settle();
+    await act(async () => { (rail.querySelector('[data-tai-mode-option="fixture"]') as HTMLElement).click(); }); await settle();
     await click(rail.querySelector('[data-tai-session="start"]'));
     await settle(150);
     const composer = host.querySelector('textarea#tl-command')!;
@@ -92,7 +92,7 @@ await provesAsync({ claim: ['v685.tai_tuning_workspace'], id: 'v685.tuning.one_t
     assert.ok(ws, 'the tuning workspace is in the main area');
     assert.equal(rail.querySelector('.ttune, [data-tai-tuning], [data-ttune-control]'), null, 'nothing is added to the settings rail');
     assert.ok(rail.querySelector('[data-tai-contextual-settings]'), 'the live session settings stay in the rail beside TAI');
-    assert.match(rail.textContent!, /Active transport: fixture/);
+    assert.match(rail.textContent!, /Active: fixture/);
     assert.ok(host.querySelector('[data-tai-dock] button[aria-label="Stop TAI session"]'), 'Stop stays one click away on the docked TAI');
     assert.equal(prompt().value, 'Speak briefly. UNSAVED-DRAFT-42', 'the unsaved behavior prompt is still there');
     assert.equal((host.querySelector('[data-taui]') as HTMLElement).hidden, true, 'the companion stage is hidden, not unmounted');

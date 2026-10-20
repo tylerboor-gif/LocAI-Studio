@@ -56,3 +56,52 @@ TAI mounted UI PASS (a shallow clone first failed three history-reading files; a
    receipts stay. Retention & local storage shows the image usage and "Delete all saved images".
 5. Watch the camera iris: it stays wide, makes small focus corrections, and closes only briefly at the shutter. The
    screen scan animation is unchanged.
+
+## Gate C — TAI model cards and intelligence configuration
+
+- **C1** The session dropdown is replaced by curated model cards in the settings rail (`TaiConversation` renders host-
+  supplied card data; `components/tai` still imports no host modules): Apple Intelligence, Qwen3.5-4B (speech: Apple voice
+  or text only), Qwen + Apple (a route), Grok Realtime, Gemini Live Free, Gemini Live Paid, plus Notes only and Rehearsal.
+  Each card shows residency, egress, voice and model identity. During a live session the active card stays visible and
+  marked **Active**; another choice is marked **Next session** ("stop this session to switch; nothing switches on its
+  own"). No reconnect, upgrade or financial change happens on selection. Provider accents are scoped to the rail's cards
+  and settings (`70-v6852-tai-models.css`), never TAI, the horizon, the backdrop, the orb or a composer.
+- **C2** `modelConfig.ts` — one versioned record `locai.tai.modelConfig/1`, validated on read and write (refused, never
+  clamped; a damaged section falls back to defaults and says so), Restore Defaults per section, a settings identity
+  (`tcfg-…`, FNV-1a of the canonical values; an identity, not a security hash) recorded with each turn/session:
+  - Apple: temperature 0–1, maximum response tokens 64–1,024 (per turn; nothing sent while "Apple default"), guardrails
+    Default / Permissive content transformations chosen when a session starts. LocAI Senses now reports its guardrail
+    modes, opens a conversation with the requested mode, echoes it, and refuses out-of-range options. Permissive asked of
+    a build that does not echo it **fails closed** (no quiet Default). Compaction keeps the mode; typed decisions always
+    use Default. `AppleModelModule.swift` passes `swiftc -parse` here (type-checking needs the owner's SDK: VERIFY on Mac).
+  - Qwen: temperature 0–1.2, top-P 0.5–1.0, maximum output 64–768 (defaults 0.6 / 0.95 / 512, unchanged). The worker
+    validates them itself and echoes the sampling it runs in `started`; the receipt records the echo plus the settings id.
+    Thinking stays off; context, prefill, KV and image limits are not sliders. The Qwen + Apple-voice control's pinned
+    pipeline test now allows exactly the sampling getter (recorded decision; defaults leave it byte-identical in effect).
+  - Gemini Live (Free and Paid separately): start/end-of-speech sensitivity, silence duration, prefix padding — part of
+    the setup the launcher broker locks into the single-use token; validated on both sides; an approval is bound to the
+    settings it was given for. No thinking control; tools and image/video stay off.
+  - Grok: no adjustable generation control is invented. Voice (existing); server VAD fixed; reasoning high/none and VAD
+    tuning **not wired** (needs a separately approved paid check); tools stated as not wired.
+- **C3** Generation settings are separate from TAI's one persona and from LocAI authority. `refusalKinds.ts` tells apart
+  an Apple guardrail refusal, a model-written decline (labelled heuristic), a LocAI "not available here" and a LocAI
+  authority refusal. Fixture differential (stand-in, not Apple's model): harmless profanity is a guardrail refusal under
+  Default and answered under Permissive; Qwen answers it as an ordinary turn (no moderation layer exists). The real
+  differential runs on the Mac with `npm run tai:guardrail-diff` (local, $0; Qwen only if already running).
+- **C4** Each card lists its tools truthfully: app-directed and approved, supported upstream but not wired here, or
+  unsupported. No decorative switches.
+
+Focused proofs (PASS here): `tests/storage-integrity/tai-model-config.ts` (3), `tests/live-session/tai-model-config-wire.ts`
+(5), `tests/mounted-ui/tai-model-cards.tsx` (4); nine existing mounted tests updated from the dropdown to the cards.
+Regression: live-session, provider-wire (52), storage-integrity (15), bench-integrity and TAI mounted UI PASS
+(`package-hygiene` and one roundtable mounted test failed only while suites ran in parallel and PASS alone).
+
+### Owner-Mac smoke for Gate C (about 10 minutes)
+
+1. `npm run tai:native-check -- --rebuild` (LocAI Senses must rebuild for the guardrail modes), then Check readiness on
+   the Apple card: "Permissive content transformations" becomes selectable.
+2. `npm run tai:guardrail-diff` and look at `.locai/native/guardrail-diff.json` (Default vs Permissive vs Qwen on the same
+   harmless profanity prompts). Then talk to TAI in Apple Intelligence with each mode (a new session each time).
+3. Qwen card: lower temperature, start Qwen, ask something twice; Local response metrics and the receipt show the
+   sampling. Restore defaults.
+4. Start a session, pick another card: it shows "Next session"; the active card stays; nothing reconnects.

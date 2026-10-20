@@ -214,24 +214,35 @@ function fixtureDecision(prompt, fields) {
   }
   return out;
 }
+const APPLE_GUARDRAIL_MODES = ['default', 'permissive-content-transformations'];
 const appleModel = {
-  manifest: () => { const r = appleState(); return { id: 'appleModel', version: '1', operations: ['availability', 'open', 'prewarm', 'respond', 'decide', 'close'], readiness: r.state === 'available' ? 'ready' : r.state, readinessReason: r.detail, permission: 'not-required', osGating: { minimum: '26.0' }, model: { identity: 'apple-on-device', version: `macos-${OS.build}`, contextTokens: null, contextBasis: 'verify-on-mac', tokenCount: 'estimate-chars-div-4' }, fixture: true }; },
+  manifest: () => { const r = appleState(); return { id: 'appleModel', version: '1', operations: ['availability', 'open', 'prewarm', 'respond', 'decide', 'close'], readiness: r.state === 'available' ? 'ready' : r.state, readinessReason: r.detail, permission: 'not-required', osGating: { minimum: '26.0' }, guardrailModes: APPLE_GUARDRAIL_MODES, model: { identity: 'apple-on-device', version: `macos-${OS.build}`, contextTokens: null, contextBasis: 'verify-on-mac', tokenCount: 'estimate-chars-div-4' }, fixture: true }; },
   invoke(call) {
     const a = call.args, r = appleState();
-    if (call.op === 'availability') return call.finish({ state: r.state, detail: r.detail, osBuild: OS.build, fixture: true });
+    if (call.op === 'availability') return call.finish({ state: r.state, detail: r.detail, osBuild: OS.build, ...(behave.has('apple-no-guardrail-modes') ? {} : { guardrailModes: APPLE_GUARDRAIL_MODES }), fixture: true });
     if (call.op !== 'close' && r.state !== 'available') return call.fail('unavailable', `${r.state}: ${r.detail}`, 'unavailable');
     if (call.op === 'open') {
       if (typeof a.sessionId !== 'string' || typeof a.instructions !== 'string' || a.instructions.length > 8000) return call.fail('invalid', 'open needs sessionId and instructions (≤ 8,000 characters).', 'invalid');
       if (!appleSessions.has(a.sessionId) && appleSessions.size >= 4) return call.fail('busy', 'Too many open Apple model sessions.', 'refused');
-      appleSessions.set(a.sessionId, { instructions: a.instructions, turns: 0, overflowEvents: 0, prewarmed: false });
-      return call.finish({ opened: true, sessionId: a.sessionId });
+      // v6.8.5.2: mirrors AppleModelModule.swift — the guardrail mode is chosen at open and echoed. A build that predates
+      // it (behave apple-no-guardrail-modes) ignores the argument and echoes nothing, exactly like the old Swift module.
+      const mode = a.guardrails ?? 'default';
+      if (!behave.has('apple-no-guardrail-modes') && !APPLE_GUARDRAIL_MODES.includes(mode)) return call.fail('invalid', `Unknown guardrail mode ${mode}.`, 'invalid');
+      appleSessions.set(a.sessionId, { instructions: a.instructions, turns: 0, overflowEvents: 0, prewarmed: false, permissive: !behave.has('apple-no-guardrail-modes') && mode === 'permissive-content-transformations' });
+      return call.finish({ opened: true, sessionId: a.sessionId, ...(behave.has('apple-no-guardrail-modes') ? {} : { guardrails: mode }) });
     }
     if (call.op === 'prewarm') { const s = appleSessions.get(a.sessionId); if (s) s.prewarmed = true; return call.finish({ prewarmed: true }); }
     if (call.op === 'close') { appleSessions.delete(a.sessionId); return call.finish({ closed: true }); }
     if (call.op === 'respond') {
       const s = appleSessions.get(a.sessionId), prompt = String(a.prompt ?? '');
       if (!s || !prompt || prompt.length > 24000) return call.fail('invalid', 'respond needs an open sessionId and a prompt (≤ 24,000 characters).', 'invalid');
+      const t0 = a.temperature, n0 = a.maxTokens;
+      if (t0 != null && !(typeof t0 === 'number' && Number.isFinite(t0) && t0 >= 0 && t0 <= 1)) return call.fail('invalid', 'temperature must be a number from 0 to 1.', 'invalid');
+      if (n0 != null && !(Number.isInteger(n0) && n0 >= 16 && n0 <= 4096)) return call.fail('invalid', 'maxTokens must be an integer from 16 to 4,096.', 'invalid');
       if (prompt.includes('GUARDRAIL')) return call.fail('guardrail-refusal', "Apple's guardrails declined this request.", 'guardrail-refusal');
+      // Fixture stand-in for the documented difference (not Apple's model): with behave apple-profanity-guardrail, harmless
+      // profanity trips Default guardrails and passes Permissive content transformations.
+      if (behave.has('apple-profanity-guardrail') && !s.permissive && /\b(?:damn\w*|hell|shit\w*|fuck\w*|crap\w*)\b/i.test(prompt)) return call.fail('guardrail-refusal', "Apple's guardrails declined this request.", 'guardrail-refusal');
       const compacted = prompt.includes('OVERFLOW'); if (compacted) s.overflowEvents++;
       // M7: a prompt carrying TAI's memory block is answered "from memory" (the first remembered line), like a model reading it.
       const remembered = /What you remember about the owner[^\n]*\n- ([^\n]{1,160})/.exec(prompt)?.[1];
@@ -243,7 +254,7 @@ const appleModel = {
         if (call.done) return;
         if (i < words.length) { const delta = (i ? ' ' : '') + words[i++]; sent += delta; if (first == null) first = now(); if (a.stream !== false) call.chunk({ delta, chars: sent.length }); t = setTimeout(tick, step); return; }
         s.turns++;
-        call.finish({ text: sent, chars: sent.length, estTokens: Math.ceil(sent.length / 4), estimate: 'characters / 4 (no public token count on Tahoe)', ttftMs: first == null ? null : first - started, totalMs: now() - started, prewarmed: s.prewarmed, turn: s.turns, compacted, overflowEvents: s.overflowEvents, fixture: true });
+        call.finish({ text: sent, chars: sent.length, estTokens: Math.ceil(sent.length / 4), estimate: 'characters / 4 (no public token count on Tahoe)', ttftMs: first == null ? null : first - started, totalMs: now() - started, prewarmed: s.prewarmed, turn: s.turns, compacted, overflowEvents: s.overflowEvents, ...(behave.has('apple-no-guardrail-modes') ? {} : { guardrails: s.permissive ? 'permissive-content-transformations' : 'default' }), fixture: true });
       };
       t = setTimeout(tick, step); call.onCancel = () => clearTimeout(t); return;
     }

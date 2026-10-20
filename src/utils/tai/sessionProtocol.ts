@@ -145,6 +145,10 @@ export interface TaiAssistantTurnV1 {
   route?: TaiTurnRoute;
 }
 
+/** v6.8.5.2 — the TAI model-card settings a turn or session actually used (modelConfig.ts `configReceipt`). */
+export interface TaiConfigReceiptV1 { schema: 'locai.tai.modelConfig/1'; section: 'apple' | 'qwen' | 'geminiFree' | 'geminiPaid'; configId: string; values: Record<string, string | number | null>; defaults: boolean;
+  /** Apple only: the guardrail mode LocAI Senses confirmed it opened the session with (never assumed from the request). */
+  effectiveGuardrails?: string }
 /** v6.8.5 M3–M5 — routing facts for one turn. Apple's model reports no confidence; none is invented here. */
 export interface TaiTurnRoute {
   answeredBy: 'apple' | 'qwen' | 'apple-then-qwen' | 'cloud' | 'none';
@@ -167,6 +171,8 @@ export interface TaiTurnRoute {
   /** v6.8.5 M7 — memories recalled for this turn (count only) and how they were found. */
   memory?: { recalled: number; basis: 'embedding' | 'keyword'; ms: number };
   apple?: { ttftMs: number | null; totalMs: number; chars: number; estTokens: number; prewarmed: boolean; compacted: boolean; overflowEvents: number; resultClass: string; osBuild: string };
+  /** v6.8.5.2 — Apple's generation settings for this turn (Qwen's are on its generation receipt). */
+  appleConfig?: TaiConfigReceiptV1;
 }
 
 export type TaiEndedBy = 'barge-in' | 'interrupt-control' | 'session-stopped' | 'error';
@@ -240,15 +246,16 @@ export interface TaiSessionV1 {
   spend: TaiSpendBasisV1;
   privacy: TaiPrivacyV1;
   error?: TaiSessionErrorV1;
-  /** Requested vs resolved provider model (Grok); null for local. */
-  model?: { requested: string; resolved: string | null };
+  /** Requested vs resolved provider model (Grok); null for local. v6.8.5.2: Gemini Live also records the session's
+   *  model-card settings (`config`), fixed for the whole session. */
+  model?: { requested: string; resolved: string | null; config?: TaiConfigReceiptV1 };
 }
 
 /* ── Events: facts reported by adapters/controller. Every event carries the epoch it belongs to. ── */
 export type TaiSessionEvent =
   | { type: 'session.requested'; epoch: number; mode: TaiSessionMode; at: number; egress: TaiPrivacyV1['egress'] }
   | { type: 'permission.result'; epoch: number; microphone: TaiPrivacyV1['microphone']; at: number }
-  | { type: 'session.connected'; epoch: number; at: number; inputFormat?: TaiAudioFormat; outputFormat?: TaiAudioFormat; model?: { requested: string; resolved: string | null } }
+  | { type: 'session.connected'; epoch: number; at: number; inputFormat?: TaiAudioFormat; outputFormat?: TaiAudioFormat; model?: { requested: string; resolved: string | null; config?: TaiConfigReceiptV1 } }
   | { type:'voice.resolved'; epoch:number; at:number; requestedId:string|null; resolvedId:string|null; label:string|null }
   | { type: 'mic.started'; epoch: number; at: number }
   | { type: 'mic.stopped'; epoch: number; at: number; reason: 'stop' | 'timeout' | 'device-lost' | 'permission-revoked' | 'switch' | 'error' }

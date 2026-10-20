@@ -1,0 +1,75 @@
+/**
+ * v6.8.5.2 Gate C (#60/#69) — the selected TAI model card's settings, in the settings rail. Only controls the exact model,
+ * runtime and transport accept are adjustable (modelConfig.ts); everything else is stated with its true state. Generation
+ * settings are not TAI's personality and carry no LocAI authority. Turn settings apply from the next owner turn; session
+ * settings show as pending while a session runs and apply only when a new session is started by the owner.
+ */
+import { useState, useSyncExternalStore } from 'react';
+import {
+  MODEL_CARDS, SECTION_LABEL, DEFAULT_VALUES, cardForMode, controlsFor, configReceipt, saveModelSection, restoreSectionDefaults,
+  modelConfigValues, loadModelConfig, subscribeModelConfig, modelConfigVersion, appleGuardrailSupport, subscribeModelCapabilities, modelCapabilitiesVersion,
+  type TaiConfigSection, type TaiConfigValues, type TaiControl, type TaiFact,
+} from '../utils/tai/modelConfig';
+import type { TaiSessionMode } from '../utils/tai/sessionProtocol';
+
+/** The nearest allowed step (the store refuses anything off-step rather than rounding it silently). */
+const snap = (c: { min: number; step: number }, x: number) => Number((Math.round((x - c.min) / c.step) * c.step + c.min).toFixed(4));
+const STATE_LABEL: Record<TaiFact['state'], string> = { fixed: 'Fixed', unwired: 'Not wired here', unsupported: 'Unsupported', 'sdk-dependent': 'Depends on this Mac' };
+const fmt = (c: TaiControl, v: unknown) => v === null ? ('nullLabel' in c && c.nullLabel) || 'Default' : c.kind === 'choice' ? c.options.find(o => o.value === v)?.label ?? String(v) : `${v}${c.kind === 'number' && c.unit ? ` ${c.unit}` : ''}`;
+
+export function TaiModelSettings({ mode, live, startedWith }: { mode: TaiSessionMode; live: boolean; startedWith?: TaiConfigValues | null }) {
+  useSyncExternalStore(subscribeModelConfig, modelConfigVersion);
+  useSyncExternalStore(subscribeModelCapabilities, modelCapabilitiesVersion);
+  const cardId = cardForMode(mode), card = MODEL_CARDS.find(c => c.id === cardId);
+  const [error, setError] = useState('');
+  if (!card) return <section className="taui-model-settings" data-tai-model-settings="none"><p className="tai-fine">{mode === 'text' ? 'Notes only: no model, nothing to configure.' : 'Rehearsal: fixture dialogue, nothing to configure.'}</p></section>;
+  const values = modelConfigValues(), restored = loadModelConfig().restored;
+  const set = <S extends TaiConfigSection>(section: S, key: string, value: unknown) => {
+    try { saveModelSection(section, { ...values[section], [key]: value } as TaiConfigValues[S]); setError(''); } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+  };
+  return <section className="taui-model-settings" data-tai-model-settings={card.id} data-provider={card.id === 'xai-realtime' ? 'xai' : card.id.startsWith('gemini') ? 'gemini' : card.id === 'qwen-apple' ? 'hybrid' : card.id === 'qwen' ? 'qwen' : 'apple'} aria-label={`${card.title} settings`}>
+    <p className="tai-fine taui-model-facts"><strong>{card.residency}</strong> · {card.egress} · {card.model}. {card.note}</p>
+    {card.sections.map(section => <SectionControls key={section} section={section} values={values} live={live} startedWith={startedWith ?? null} onSet={(k, v) => set(section, k, v)} onRestore={() => { try { restoreSectionDefaults(section); setError(''); } catch (e) { setError(String(e)); } }} multiple={card.sections.length > 1} />)}
+    {!card.sections.length && <p className="tai-fine" data-tai-model-no-controls>No generation settings are adjustable for this model here. The voice is chosen below.</p>}
+    {card.facts.length > 0 && <dl className="taui-model-truth" aria-label="Other settings">{card.facts.map(f => <Fact key={f.label} f={f} />)}</dl>}
+    <div className="taui-model-tools" data-tai-model-tools><p className="field-label">Tools</p>
+      {card.tools.length ? <dl className="taui-model-truth">{card.tools.map(f => <Fact key={f.label} f={f} />)}</dl> : <p className="tai-fine">Same as Qwen and Apple: LocAI actions are app-directed and need your approval.</p>}
+    </div>
+    {restored.length > 0 && <p className="tai-fine" role="status">Saved settings for {restored.join(', ')} were not valid and the defaults are in use.</p>}
+    {error && <p className="tn-error" role="alert">{error}</p>}
+  </section>;
+}
+
+function Fact({ f }: { f: TaiFact }) {
+  return <><dt>{f.label}</dt><dd data-tai-fact-state={f.state}><span className={`taui-state is-${f.state}`}>{STATE_LABEL[f.state]}</span> {f.value} <small className="tai-fine">{f.basis}</small></dd></>;
+}
+
+function SectionControls({ section, values, live, startedWith, onSet, onRestore, multiple }: { section: TaiConfigSection; values: TaiConfigValues; live: boolean; startedWith: TaiConfigValues | null; onSet: (key: string, v: unknown) => void; onRestore: () => void; multiple: boolean }) {
+  const current = values[section] as unknown as Record<string, unknown>, started = startedWith?.[section] as unknown as Record<string, unknown> | undefined;
+  const receipt = configReceipt(section, values[section]);
+  const guardrailModes = appleGuardrailSupport();
+  const isDefault = JSON.stringify(values[section]) === JSON.stringify(DEFAULT_VALUES[section]);
+  return <div className="taui-model-section" data-tai-config-section={section} data-tai-config-id={receipt.configId}>
+    <p className="field-label">{multiple ? `Parameters · ${SECTION_LABEL[section]}` : 'Parameters'}</p>
+    {controlsFor(section).map(c => {
+      const v = current[c.key], pending = live && c.binding === 'session' && started !== undefined && JSON.stringify(started[c.key]) !== JSON.stringify(v);
+      const sdkBlocked = c.kind === 'choice' && c.sdk === 'apple-guardrails' && !guardrailModes?.includes('permissive-content-transformations');
+      return <div key={c.key} className="taui-control" data-tai-control={`${section}.${c.key}`} data-binding={c.binding}>
+        <div className="taui-control-head"><span title={c.basis}>{c.label}</span><strong data-tai-control-value>{fmt(c, v)}</strong></div>
+        {c.kind === 'choice'
+          ? <div className="locai-pill-group" role="radiogroup" aria-label={c.label}>{c.options.map(o => {
+              const off = sdkBlocked && o.value !== 'default';
+              return <button key={o.value} type="button" role="radio" aria-checked={v === o.value} disabled={off} className={`locai-pill${v === o.value ? ' on' : ''}`} title={off ? 'This LocAI Senses build has not reported this mode. Rebuild LocAI Senses on this Mac, then check readiness.' : undefined} onClick={() => onSet(c.key, o.value)}>{o.label}</button>;
+            })}</div>
+          : <div className="taui-control-row">
+              {c.defaultValue === null && <label className="taui-control-default"><input type="checkbox" checked={v === null} onChange={e => onSet(c.key, e.target.checked ? null : snap(c, (c.min + c.max) / 2))} />{c.nullLabel}</label>}
+              <input type="range" aria-label={c.label} min={c.min} max={c.max} step={c.step} disabled={v === null} value={typeof v === 'number' ? v : c.min} onChange={e => onSet(c.key, snap(c, Number(e.target.value)))} />
+            </div>}
+        <p className="tai-fine taui-control-note">{c.binding === 'turn' ? (live ? 'Applies from your next turn.' : 'Applies to each turn.') : pending ? <strong data-tai-control-pending>Pending · this session started with {fmt(c, started![c.key])}; applies when you start a new session.</strong> : 'Chosen when a session starts.'}{sdkBlocked ? ' Permissive needs a LocAI Senses build that reports it (checked when you check readiness).' : ''}</p>
+        {c.kind === 'choice' && c.sdk && <p className="tai-fine taui-control-note" data-tai-control-basis>{c.basis}</p>}
+      </div>;
+    })}
+    <div className="taui-control-foot"><button type="button" className="btn btn-ghost" data-tai-restore-defaults={section} disabled={isDefault} onClick={onRestore}>Restore defaults</button>
+      <small className="tai-fine">Settings <code>{receipt.configId}</code>{isDefault ? ' · defaults' : ''} · recorded with each {section.startsWith('gemini') ? 'session' : 'turn'}.</small></div>
+  </div>;
+}
