@@ -1,6 +1,18 @@
-# Current: v6.8.5.2 — Gate F qualification recovery — engineering candidate
+# Current: LocAI v6.8.5.2 — Gate F bounded qualification recovery (not released)
 
-OWNER ACCEPTED WITH DOCUMENTED EXCEPTIONS / QUALIFICATION BLOCKED / NOT RELEASED. Candidate branch `fix/v6.8.5.2-gate-f-qualification`; the preserved initial candidate is `d61b70e96509eb5b3db65d2374e4650d2d2e8ea2`. The original bounded campaign recorded 99 PASS / 3 FAIL / 206 NOT RUN; it remains incomplete and no full qualification is claimed. A separate bounded correction and recovery campaign is authorized, with no production changes. Stable `main` remains qualified v6.8.5.1 at `369e2685ccb26a1496aad0306d8410f8ff8d94cd`. See [Gate F recovery record](qualification/v6.8.5.2/gate-f/RECOVERY-THREE-FAILURES.md), [recovery inventory](qualification/v6.8.5.2/gate-f/RECOVERY_INVENTORY.json), [original selection](qualification/v6.8.5.2/gate-f/TEST_SELECTION_INVENTORY.json), [BUILD_STATE](../BUILD_STATE.md), [RESUME](../RESUME.md). Everything below is historical.
+**OWNER ACCEPTED WITH DOCUMENTED EXCEPTIONS / QUALIFICATION BLOCKED / NOT RELEASED.** October 22, 2026.
+
+**Active candidate:** `fix/v6.8.5.2-gate-f-qualification`. Frozen starting candidate: [`d61b70e`](https://github.com/tylerboor-gif/LocAI-Studio/commit/d61b70e96509eb5b3db65d2374e4650d2d2e8ea2), tree `6c59570052f806bd2565edc28523afe63cda1e01`. A qualification-maintenance checkpoint is being prepared from that exact source. Version remains **6.8.5.2**. Stable `main` remains the independently qualified **v6.8.5.1** baseline `369e2685ccb26a1496aad0306d8410f8ff8d94cd`.
+
+**Original Gate F result:** 102/308 current files executed = **99 PASS / 3 FAIL / 206 NOT RUN**; zero reused, skipped, or unknown. The two archived handoff checks remain **HISTORICAL CLOSED / NOT EXECUTED FOR 6.8.5.2**, not fresh passes. Five suites passed, two failed, ten were not dispatched. The original report, logs, receipts and checksum archive are preserved unchanged.
+
+**Recovery findings:** only the current accepted-disposition matcher, historical qualification-tree integrity assertion, and current documentation/status text are being corrected. The Hub contained-build test passed once in isolation; its candidate fingerprint was identical before and after, with no changed manifest paths. Since Hub and Bench Integrity overlapped in the original run, parallel interference is **suspected, not proven**. The focused results currently available were produced before a clean correction checkpoint and are diagnostic only; committed-source retests and remaining inventory are still required. No complete qualification is claimed.
+
+**Current working links:** [Gate F recovery record](qualification/v6.8.5.2/gate-f/RECOVERY-THREE-FAILURES.md) · [recovery inventory](qualification/v6.8.5.2/gate-f/RECOVERY_INVENTORY.json) · [original selection inventory](qualification/v6.8.5.2/gate-f/TEST_SELECTION_INVENTORY.json) · [engineering handoff](build-contract/v6.8.5.2/HANDOFF.md) · [17-claim contract](build-contract/V6_8_5_2_QUALIFICATION_CLAIM_DELTA.md) · [changelog](V6_8_5_2_CHANGELOG.md) · [issue status](V6_8_5_2_ISSUE_STATUS.md) · [BUILD_STATE](../BUILD_STATE.md) · [RESUME](../RESUME.md) · [GitHub tracking issue #69](https://github.com/tylerboor-gif/LocAI-Studio/issues/69). The external campaign reports and receipts are under `/workspace/artifacts/LocAI-v6852-gate-f/`.
+
+**Accepted exceptions / future tuning:** Full/Mini composer remains visually short of the approved recessed black-void reference (local hex deformation, edge illumination, proportions). Owner-only Mac/GPU, ambient-listening lifecycle, Logic Pro coexistence, Always On and certain voice/vision smokes remain deferred/unverified, not passed. No paid provider calls, test bypass, main promotion, release tag, or packaged desktop RELEASE is authorized.
+
+**Historical snapshots follow verbatim.** Their old “Current” headings are snapshots of their original dates, not present instructions.
 
 # v6.8.5 TAI native nervous system (baseline for v6.8.5.1)
 
