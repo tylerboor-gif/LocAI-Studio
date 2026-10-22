@@ -22,7 +22,7 @@ import { pointer } from './pointerBus';
 import { createProbe, readPalette, mixPalette, type FieldPalette, type RGB } from './palette';
 import { type FieldRenderer, normaliseSpeed } from './renderer';
 import { currentVoid, subscribeVoid, setVoidRenderMode } from './voidField';
-import { buildVoidLattice, voidDistance, voidLineIntensity } from './voidLattice';
+import { buildVoidLattice, voidDistance, voidLineIntensity, cellRelativeVoid } from './voidLattice';
 
 const SQRT3 = 1.7320508075688772;
 
@@ -98,13 +98,14 @@ export function createCanvasRenderer(
   let fadeTimer = 0;
   let lastX = -1, lastY = -1;
   let geometryDirty = true;
-  let patch: { canvas: HTMLCanvasElement; bounds: { x: number; y: number; w: number; h: number } } | null = null;
+  let patch: { canvas: HTMLCanvasElement; bounds: { x: number; y: number; w: number; h: number }; aperture: NonNullable<ReturnType<typeof currentVoid>> } | null = null;
   const offVoid = subscribeVoid(() => { geometryDirty = true; paintedOnce = false; });
 
   function rebuildVoid() {
     geometryDirty = false; patch = null;
     if (!opts.animated) return; // Calm/GPU-busy retains a static carved opening.
-    const v = currentVoid();
+    const claim = currentVoid();
+    const v = claim ? cellRelativeVoid(claim, palette.cell) : null;
     const lattice = v ? buildVoidLattice(v, palette.cell, cssW, cssH) : null;
     if (lattice && lattice.bounds.w * lattice.bounds.h * dpr * dpr <= 2_000_000) {
       // Bounded local bitmap, never another full-screen renderer. Stroke geometry only on a real layout/palette change.
@@ -115,22 +116,28 @@ export function createCanvasRenderer(
         g.scale(local.width / b.w, local.height / b.h); g.translate(-b.x, -b.y);
         g.lineWidth = 1.1; g.lineJoin = 'round';
         for (const points of lattice.hexagons) {
-          // At most nine opacity groups per hex, only when the local cache changes. Keep shared edges in separate
+          // At most seventeen opacity groups per hex, only when the local cache changes. Keep shared edges in separate
           // hex strokes as in buildTile; ordinary opacity outside the shoulder meets the original tile unchanged.
           const groups = new Map<number, Array<readonly [typeof points[number], typeof points[number]]>>();
           for (let i = 0; i < points.length; i++) {
             const a = points[i], b = points[(i + 1) % points.length];
             const intensity = voidLineIntensity(voidDistance((a[0]+b[0])/2, (a[1]+b[1])/2, v!.geom), v!.band);
-            const bucket = intensity === 0.34 ? 8 : Math.round(intensity * 8);
+            const bucket = intensity === 0.34 ? -1 : Math.round(intensity * 16);
             if (!bucket) continue;
             const group = groups.get(bucket) ?? []; group.push([a,b]); groups.set(bucket,group);
           }
           for (const [bucket, segments] of groups) {
-            g.strokeStyle = css(palette.ink, Math.min(1, 0.85 * palette.strength * palette.strength * (bucket===8?0.34:bucket/8)));
+            const intensity = bucket===-1 ? 0.34 : bucket/16;
+            // A neutral cool reflection catches the actual bent edges. It is not a second drawn lattice or provider tint.
+            const light = Math.max(0, (intensity-0.34)/0.66) * 0.8;
+            const ink = palette.ink.map((c,i) => c + ([0.78,0.85,0.96][i]-c)*light) as RGB;
+            g.strokeStyle = css(ink, Math.min(1, 0.85 * palette.strength * palette.strength * intensity));
+            g.lineWidth = 1.1 + light * 0.5;
+            g.shadowColor = 'rgba(201,220,251,0.65)'; g.shadowBlur = light * 2 * dpr;
             g.beginPath(); for (const [a,b] of segments) { g.moveTo(a[0],a[1]); g.lineTo(b[0],b[1]); } g.stroke();
           }
         }
-        patch = { canvas: local, bounds: b };
+        patch = { canvas: local, bounds: b, aperture: v! };
       }
     }
     setVoidRenderMode(!v || v.push === 0 || v.band === 0 || patch ? 'geometry' : 'static');
@@ -211,12 +218,16 @@ export function createCanvasRenderer(
       ctx.globalAlpha = 0.34 * palette.strength;
       ctx.fillStyle = pattern;
       if (patch) {
-        const b = patch.bounds;
-        // Cut the original lattice out COMPLETELY before compositing its deformed replacement.
-        ctx.save(); ctx.beginPath(); ctx.rect(0, 0, cssW, cssH); ctx.rect(b.x, b.y, b.w, b.h); ctx.clip('evenodd');
+        const b = patch.bounds, { geom: g, band } = patch.aperture;
+        // Replace only the rounded, cell-relative strip. Every pixel beyond it uses the unchanged original pattern,
+        // including the corners of the cache rectangle; no rectangular patch of re-rasterized ordinary hexagons.
+        const outline = () => ctx.roundRect(g.x-band, g.y-band, g.w+band*2, g.h+band*2, g.r+band);
+        ctx.save(); ctx.beginPath(); ctx.rect(0, 0, cssW, cssH); outline(); ctx.clip('evenodd');
         ctx.fillRect(0, 0, cssW, cssH); ctx.restore();
-        ctx.globalAlpha = 1; // The cache already includes ordinary opacity, the local shoulder and edge extinction.
+        ctx.save(); ctx.beginPath(); outline(); ctx.clip();
+        ctx.globalAlpha = 1; // The cache includes ordinary opacity, the reflected shoulder and edge extinction.
         ctx.drawImage(patch.canvas, 0, 0, patch.canvas.width, patch.canvas.height, b.x, b.y, b.w, b.h);
+        ctx.restore();
       } else ctx.fillRect(0, 0, cssW, cssH);
       ctx.globalAlpha = 1;
 

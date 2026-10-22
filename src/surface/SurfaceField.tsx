@@ -29,7 +29,8 @@ import { createCanvasRenderer } from './renderer.canvas';
 import { type FieldRenderer, effectiveDpr } from './renderer';
 import { getTier, subscribeTier, feedFrameCost, setUserTier, type Tier } from './tier';
 import { clearImpulses } from './impulses';
-import { setVoidRenderMode } from './voidField';
+import { setVoidRenderMode, currentVoid, subscribeVoid, voidRenderMode } from './voidField';
+import { cellRelativeVoid, voidHandoffMasks } from './voidLattice';
 
 export function SurfaceField() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -40,6 +41,25 @@ export function SurfaceField() {
   // it inside the effect keeps every resource on one lifecycle and makes leaks
   // structurally hard rather than a thing to remember.
   useEffect(() => subscribeTier(() => setTier(getTier())), []);
+
+  // The composer's own tiny strip must survive the Horizon's broad mask. Geometry/capability changes only;
+  // never a per-frame or pointer-driven mask. Both existing renderers keep their lifecycle and authority.
+  useEffect(() => {
+    const sync = () => {
+      const root=document.documentElement, claim=currentVoid();
+      if (!claim || voidRenderMode()==='static') {
+        root.style.removeProperty('--tai-composer-surface-mask'); root.style.removeProperty('--tai-composer-horizon-mask'); return;
+      }
+      const shell=canvasRef.current?.parentElement;
+      const cell=shell ? parseFloat(getComputedStyle(shell).getPropertyValue('--sf-cell')) || 34 : 34;
+      const masks=voidHandoffMasks(cellRelativeVoid(claim,cell),window.innerWidth,window.innerHeight);
+      root.style.setProperty('--tai-composer-surface-mask',masks.surface);
+      root.style.setProperty('--tai-composer-horizon-mask',masks.horizon);
+    };
+    const off=subscribeVoid(sync); sync(); window.addEventListener('resize',sync);
+    return () => { off(); window.removeEventListener('resize',sync);
+      document.documentElement.style.removeProperty('--tai-composer-surface-mask'); document.documentElement.style.removeProperty('--tai-composer-horizon-mask'); };
+  }, []);
 
   useEffect(() => {
     const canvas = canvasRef.current;

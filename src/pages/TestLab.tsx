@@ -265,7 +265,10 @@ export function TestLab({
     : ['text','fixture'].includes(composerMode) ? 'No provider call · Notes and rehearsal only'
     : ['qwen-local','qwen-text','qwen-apple','apple-intelligence','apple-local'].includes(composerMode) ? 'Loads locally on Start · No provider call'
     : 'Readiness not checked · No session started';
-  const composerFeedback = <span data-composer-readiness-state={composerReadiness?.readiness??'unchecked'}>{composerStatus}</span>;
+  const composerCompactStatus = composerReadiness?.readiness ? READINESS_COPY[composerReadiness.readiness]
+    : ['text','fixture'].includes(composerMode) ? 'No provider call'
+    : ['qwen-local','qwen-text','qwen-apple','apple-intelligence','apple-local'].includes(composerMode) ? 'Local · Not started' : 'Not checked';
+  const composerFeedback = <span title={composerStatus} data-composer-readiness-state={composerReadiness?.readiness??'unchecked'}>{composerCompactStatus}</span>;
   const composerControls = <>
     {composerHasVoice ? <VoicePill key={composerMode} compact label="Voice" mode={composerMode} value={voiceIds[composerMode]} voices={voices[composerMode]} discovery={voiceDiscovery[composerMode]}
       onOpen={() => loadVoices(composerMode)} onRefresh={() => loadVoices(composerMode, true)} onPick={id => chooseVoice(composerMode, id)}

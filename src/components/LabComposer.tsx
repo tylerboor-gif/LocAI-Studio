@@ -95,8 +95,8 @@ export function LabComposer({ m, conversationHint, quick = false, presentation, 
     </div>
   );
   const primary = m.conversational && m.canSay
-    ? <button className="btn btn-primary" disabled={m.busy} data-composer-send data-composer-primary title={conversationHint} aria-label="Send to TAI" onClick={() => void m.say()}>{presentation==='mini'?'Send':'Send to TAI'}</button>
-    : <button className="btn btn-primary" data-composer-primary aria-label="Open destination" disabled={!plan || m.busy || !m.ready || !m.namesReady} onClick={() => void m.navigate()}>{presentation==='mini'?'Open':'Open destination'}{!quick&&plan?.prompt ? " with draft" : ""}</button>;
+    ? <button className="btn btn-primary" disabled={m.busy} data-composer-send data-composer-primary title={conversationHint} aria-label="Send to TAI" onClick={() => void m.say()}>{presentation ? <span aria-hidden="true">↑</span> : 'Send to TAI'}</button>
+    : <button className="btn btn-primary" data-composer-primary aria-label="Open destination" disabled={!plan || m.busy || !m.ready || !m.namesReady} onClick={() => void m.navigate()}>{presentation ? <span aria-hidden="true">↗</span> : 'Open destination'}{!quick&&plan?.prompt ? " with draft" : ""}</button>;
   const refresh = <button className="btn btn-ghost" disabled={m.busy} onClick={() => void m.refresh()}>Refresh names</button>;
   const destinations = quickCommands.length > 0 && (
     <select className="locai-select taui-destinations" aria-label="Destinations (fills composer)" data-taui-destinations value="" disabled={m.busy || !m.namesReady} onChange={e => { if (e.target.value) {m.select(e.target.value);setDestinationsOpen(false);} }}>
@@ -114,15 +114,15 @@ export function LabComposer({ m, conversationHint, quick = false, presentation, 
         {...(presentation ? { 'data-void-presentation': presentation, 'data-void-deform': deform } : {})}>
         {input}
         <div className="tai-composer-actions taui-composer-bar" role="group" aria-label="Composer actions">
-          <button ref={destinationButton} type="button" className="btn btn-ghost" data-composer-destinations aria-haspopup="dialog" aria-expanded={destinationsOpen} onClick={()=>setDestinationsOpen(!destinationsOpen)}>Destinations</button>
+          <button ref={destinationButton} type="button" className="btn btn-ghost" data-composer-destinations aria-haspopup="dialog" aria-expanded={destinationsOpen} onClick={()=>setDestinationsOpen(!destinationsOpen)} aria-label="Destinations"><span className="taui-label-roomy">Destinations</span><span className="taui-label-compact" aria-hidden="true">Routes</span></button>
           {destinationsOpen&&createPortal(<div ref={destinationBox} role="dialog" aria-label="Destinations and route details" className="taui-composer-popover" data-composer-destination-popup style={{position:'fixed',...menuRect}}
             onKeyDown={e=>{if(e.key==='Escape'){e.stopPropagation();setDestinationsOpen(false);destinationButton.current?.focus();}}}>{destinations}{status}{choices}{messages}</div>,document.body)}
           {controls ?? refresh}
+          <div className="taui-composer-status" role="status" aria-live="polite" aria-atomic="true">
+            {m.error?<span role="alert" className="tl-error" title={m.error}>{m.error}</span>:m.notice?<span title={m.notice}>{m.notice}</span>:plan?<span title={`Draft ready · ${m.planLabel} · Not sent`}>Draft ready · Not sent</span>:feedback??'No provider call'}
+          </div>
           {(m.conversational&&m.canSay)||(!m.conversational&&plan&&m.ready&&m.namesReady) ? primary : null}
         </div>
-        <div className="taui-composer-status" aria-live="polite"><details><summary title="Expand status detail within the composer">
-          {m.error?<span role="alert" className="tl-error">{m.error}</span>:m.notice?m.notice:plan?`Draft ready · ${m.planLabel} · Not sent`:feedback??'No provider call'}
-        </summary></details></div>
       </div>
     );
   }

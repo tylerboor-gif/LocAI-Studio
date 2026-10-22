@@ -157,10 +157,10 @@ export function VoicePill({ label, mode, value, voices, discovery, onOpen, onRef
   </div>;
 }
 
-/** Its passive result lives in the composer's reserved inline status area. No readiness overlay or session authority. */
+/** Its passive result lives in the composer's shared horizontal footer. No readiness overlay or session authority. */
 export function ComposerReadiness({ mode, readiness, reason, onProbe }: { mode: TaiSessionMode; readiness?: TaiReadiness; reason?: string; onProbe: () => void }) {
   return <button type="button" className="btn btn-ghost" data-composer-readiness disabled={readiness==='checking'||['text','fixture'].includes(mode)}
-    title={reason??'Checks the selected transport. Never starts a session, recording, or consent.'} onClick={onProbe}>Check Readiness</button>;
+    title={reason??'Checks the selected transport. Never starts a session, recording, or consent.'} onClick={onProbe} aria-label="Check Readiness"><span className="taui-label-roomy">Check Readiness</span><span className="taui-label-compact" aria-hidden="true">Check</span></button>;
 }
 
 export function useTaiConversationParts(p: TaiConversationProps) {

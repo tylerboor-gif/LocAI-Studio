@@ -133,7 +133,7 @@ vec2 warpAndPulse(vec2 p, out float pulse) {
     fall *= fall;
     q += n * (u_voidShape.z * fall * u_voidShape.w);
     voidRim = fall * u_voidShape.w;
-    float enter = clamp(d / 10.0, 0.0, 1.0);
+    float enter = clamp(d / 3.0, 0.0, 1.0);
     voidFade = mix(1.0, enter * enter * (3.0 - 2.0 * enter), u_voidShape.w);
   }
 
@@ -270,7 +270,7 @@ void main() {
   // ink at rest so the quiet lattice stays neutral and does not haze the page
   // with a tint.
   vec3 col = mix(u_ink, wash, clamp(0.12 + u_ambient * 0.24 + pool * 0.95 + pulse * 1.1, 0.0, 1.0));
-  col = mix(col, u_ink, voidRim * 0.6); // aperture light stays neutral, independent of the provider wash
+  col = mix(col, vec3(0.78, 0.85, 0.96), voidRim * 0.7); // narrow neutral/cool reflection, independent of provider wash
 
   /* ⚠️ THE RESTING VALUE IS THE WHOLE DESIGN, and the first v5.0 build got it
      badly wrong at 0.34. A constant third of full intensity everywhere is not

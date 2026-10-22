@@ -22,6 +22,7 @@ import { pointer, dwellSeconds } from './pointerBus';
 import { createProbe, readPalette, mixPalette, type FieldPalette } from './palette';
 import { type FieldRenderer, normaliseSpeed, normaliseDwell } from './renderer';
 import { voidFrame, voidVersion } from './voidField';
+import { cellRelativeVoid } from './voidLattice';
 
 type Uniforms = Record<string, WebGLUniformLocation | null>;
 
@@ -235,7 +236,8 @@ export function createWebglRenderer(
       gl.uniform1f(u.u_ambient, palette.ambient);
       if (vd.geom && vd.amount > 0) {
         gl.uniform4f(u.u_void, vd.geom.x + vd.geom.w / 2, vd.geom.y + vd.geom.h / 2, vd.geom.w / 2, vd.geom.h / 2);
-        gl.uniform4f(u.u_voidShape, vd.geom.r, vd.band, vd.push, vd.amount);
+        const local = cellRelativeVoid({ geom: vd.geom, band: vd.band, push: vd.push }, palette.cell);
+        gl.uniform4f(u.u_voidShape, vd.geom.r, local.band, local.push, vd.amount);
       } else gl.uniform4f(u.u_voidShape, 0, 0, 0, 0);
 
       gl.clear(gl.COLOR_BUFFER_BIT);

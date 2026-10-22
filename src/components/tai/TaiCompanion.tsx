@@ -214,6 +214,7 @@ export function TaiCompanion({ active, selected, createRenderer, webgl, lifecycl
      the dock is transparent rather than visibility:hidden, so the composer's autofocus lands in it. */
   const [whisper, setWhisper] = useState(false), [heldHeight, setHeldHeight] = useState(0);
   const [whisperPos, setWhisperPos] = useState<{ left: number; top: number; width: number } | null>(null);
+  const summonPointer = useRef<{ x: number; y: number; moved: number; cancelled: boolean } | null>(null);
   const summonRef = useRef<HTMLButtonElement | null>(null), whisperRef = useRef<HTMLDivElement | null>(null);
   const canWhisper = active && mode === 'minimized' && !!conversation;
   const whisperOpen = whisper && canWhisper;
@@ -362,6 +363,9 @@ export function TaiCompanion({ active, selected, createRenderer, webgl, lifecycl
     const first = prevRect.current;
     flipRef.current?.cancel(); flipRef.current = null;
     if (host.parentElement !== container) container.prepend(host);
+    // Mini's native button contains the one scene host instead of covering it. Only the button owns keyboard focus.
+    host.tabIndex = mode === 'minimized' && conversation ? -1 : 0;
+    host.setAttribute('role', mode === 'minimized' && conversation ? 'presentation' : 'application');
     prevRect.current = null;
     sceneRef.current?.setCompact(mode === 'minimized');
     sceneRef.current?.resize();
@@ -377,7 +381,7 @@ export function TaiCompanion({ active, selected, createRenderer, webgl, lifecycl
       flipRef.current = flip;
     }
     return () => { flipRef.current?.cancel(); flipRef.current = null; };
-  }, [active, mode, host, reduced]);
+  }, [active, mode, host, reduced, !!conversation]);
 
   // Keep the canvas sized to its container.
   useEffect(() => {
@@ -646,10 +650,19 @@ export function TaiCompanion({ active, selected, createRenderer, webgl, lifecycl
 
       {mode === 'minimized' && (
         <div className="tai-dock" aria-label="TAI docked" data-tai-dock>
-          <div className="tai-dock-orb" ref={dockRef}>{fallback && <StaticNet size={132} />}</div>
-          {conversation && <button ref={summonRef} type="button" className="tai-dock-summon" data-tai-summon aria-haspopup="dialog" aria-expanded={whisperOpen}
+          {conversation ? <button ref={summonRef} type="button" className="tai-dock-summon" data-tai-summon aria-haspopup="dialog" aria-expanded={whisperOpen}
             aria-label={whisperOpen ? 'Close the TAI composer' : 'Talk to TAI (Ctrl+Shift+Space)'} title={whisperOpen ? 'Close (Esc)' : 'Talk to TAI · Ctrl+Shift+Space'}
-            onClick={() => (whisperOpen ? closeWhisper() : openWhisper())} />}
+            onPointerDownCapture={e => { summonPointer.current = { x: e.clientX, y: e.clientY, moved: 0, cancelled: false }; }}
+            onPointerMoveCapture={e => { const p = summonPointer.current; if (p) { p.moved += Math.abs(e.clientX-p.x)+Math.abs(e.clientY-p.y); p.x=e.clientX; p.y=e.clientY; } }}
+            onPointerCancelCapture={() => { if (summonPointer.current) summonPointer.current.cancelled = true; }}
+            onClick={e => {
+              // taiScene receives the original pointer sequence first and owns its visual response. Match its drag
+              // threshold; keyboard/native button activation (detail 0) stays intentional and needs no pointer forwarding.
+              const p = summonPointer.current; summonPointer.current = null;
+              if (e.detail && p && (p.cancelled || p.moved >= 5)) return;
+              if (whisperOpen) closeWhisper(); else openWhisper();
+            }}><div className="tai-dock-orb" ref={dockRef}>{fallback && <StaticNet size={132} />}</div></button>
+            : <div className="tai-dock-orb" ref={dockRef}>{fallback && <StaticNet size={132} />}</div>}
           {whisperOpen && conversation && (
             <div ref={whisperRef} className="tai-whisper" role="dialog" aria-label="Talk to TAI" data-tai-whisper
               style={whisperPos ? { left: whisperPos.left, top: whisperPos.top, width: whisperPos.width } : { opacity: 0, pointerEvents: 'none' }}

@@ -16,7 +16,7 @@ import { BannerSlot } from '../../src/components/TipsSlot';
 import { idbPutStrict } from '../../src/utils/idb';
 import { claimVoid, releaseVoid, voidFrame, voidVersion, currentVoid, setVoidRenderMode, voidRenderMode, subscribeVoid, VOID_ENVELOPE, __resetVoidForTests } from '../../src/surface/voidField';
 import { SURFACE_LAYOUT_EVENT } from '../../src/surface/useSurfaceVoid';
-import { buildVoidLattice, displaceLatticePoint, voidDistance, voidLineIntensity } from '../../src/surface/voidLattice';
+import { buildVoidLattice, displaceLatticePoint, voidDistance, voidLineIntensity, cellRelativeVoid, voidHandoffMasks } from '../../src/surface/voidLattice';
 import { createCanvasRenderer } from '../../src/surface/renderer.canvas';
 import { pointer } from '../../src/surface/pointerBus';
 import { loadVoicePrefs } from '../../src/utils/tai/voicePrefs';
@@ -40,13 +40,27 @@ proves({ claim: 'v6852.void_geometry', id: 'v6852.e1.lit_paths_have_bounded_cont
   assert.ok(Math.hypot(edge[0] - 520, edge[1] - 404.01) < 1e-8, 'zero displacement and slope meet the tiled perimeter');
   assert.deepEqual(displaceLatticePoint(520, 500, v), [520, 518], 'the actual edge moves towards the opening');
   assert.equal(buildVoidLattice({ ...v, push: 0 }, 34, 1440, 900), null, 'disabled uses the original tile only');
+  for (const cell of [16, 24, 34, 48]) {
+    const scaled=cellRelativeVoid({...v,band:22,push:16},cell);
+    assert.ok(scaled.band<=22 && scaled.band<=cell*0.65, 'at most the first adjacent cell row');
+    assert.ok(scaled.push<=16 && scaled.push<=scaled.band*0.73);
+    for (const d of [scaled.band,scaled.band+1,cell,cell*2]) {
+      assert.deepEqual(displaceLatticePoint(520,500-d,scaled),[520,500-d]);
+      assert.equal(voidLineIntensity(d,scaled.band),0.34,'ordinary brightness outside the narrow band');
+    }
+  }
+  const local=cellRelativeVoid({...v,band:22,push:16},34), masks=voidHandoffMasks(local,1440,900);
+  const surface=decodeURIComponent(masks.surface), horizon=decodeURIComponent(masks.horizon);
+  assert.ok(surface.includes('x="178" y="478" width="684" height="204" rx="44"'),'handoff stops exactly at the first-row strip');
+  assert.ok(horizon.includes('fill-rule="evenodd"'),'the old Horizon yields with an actual transparent hole, not an opaque black alpha mask');
+  assert.ok(horizon.includes('M0 0H1440V900H0Z'),'all Horizon pixels outside the composer strip remain visible');
   assert.equal(buildVoidLattice(v, 0, 1440, 900), null, 'invalid lattice size fails quiet');
   assert.equal(buildVoidLattice({ ...v, geom: { ...v.geom, w: 100000, h: 100000 } }, 12, 100000, 100000), null, 'path allocation is bounded');
-  assert.equal(voidLineIntensity(0,44),0,'cells disappear behind the lip');
-  assert.ok(voidLineIntensity(5,44)<voidLineIntensity(14,44),'entry fades towards the black opening');
-  assert.ok(voidLineIntensity(14,44)>0.7,'the immediately adjacent lattice catches visible light');
-  assert.equal(voidLineIntensity(44,44),0.34,'ordinary lighting beyond the bounded local shoulder');
-  assert.equal(voidLineIntensity(100,44),0.34);
+  assert.equal(voidLineIntensity(0,22),0,'cells disappear behind the lip');
+  assert.ok(voidLineIntensity(1,22)<voidLineIntensity(5,22),'entry fades towards the black opening');
+  assert.ok(voidLineIntensity(5,22)>0.7,'the immediately adjacent lattice catches visible light');
+  assert.equal(voidLineIntensity(22,22),0.34,'ordinary lighting beyond the bounded local shoulder');
+  assert.equal(voidLineIntensity(100,22),0.34);
 });
 
 proves({ claim: ['v6852.void_geometry'], id: 'v6852.e1.void_geometry_is_bounded_eased_and_single', evidence: 'production-behavior', sourceRef: 'src/surface/voidField.ts claimVoid / releaseVoid / voidFrame' }, () => {
@@ -56,8 +70,8 @@ proves({ claim: ['v6852.void_geometry'], id: 'v6852.e1.void_geometry_is_bounded_
   assert.equal(claimVoid(a, geom), true);
   const t0 = performance.now();
   assert.deepEqual(currentVoid(), { geom, band: VOID_ENVELOPE.bandPx, push: VOID_ENVELOPE.pushPx }, 'local perimeter defaults');
-  assert.deepEqual([VOID_ENVELOPE.bandPx, VOID_ENVELOPE.pushPx], [44, 22]);
-  for(const d of [44,45,68,96,140]) assert.deepEqual(displaceLatticePoint(380,600-d,currentVoid()!),[380,600-d], 'ordinary geometry beyond the nearest one or two hex rows');
+  assert.deepEqual([VOID_ENVELOPE.bandPx, VOID_ENVELOPE.pushPx], [22, 16]);
+  for(const d of [22,23,34,68,96]) assert.deepEqual(displaceLatticePoint(380,600-d,currentVoid()!),[380,600-d], 'ordinary geometry beyond the first adjacent hex row');
   const v = voidVersion();
   assert.equal(claimVoid(a, { ...geom, x: 100.2 }), false, 'sub-pixel jitter is not a change');
   assert.equal(voidVersion(), v, 'an unchanged box (a typed character that does not resize it) never reaches the field');
@@ -97,7 +111,7 @@ provesStatic({ claim: ['v6852.void_geometry', 'v6852.void_composer'], id: 'v6852
   assert.equal(fall(0, 96), 1); assert.equal(fall(96, 96), 0); assert.equal(fall(140, 96), 0);
   assert.ok(Math.abs(fall(95.99, 96) - fall(96, 96)) < 1e-8, 'zero slope at the perimeter');
   for (let d = 0; d < 96; d += 4) assert.ok(fall(d, 96) >= fall(d + 4, 96), 'monotone: no ring or overshoot');
-  assert.ok(18 * fall(0, 96) <= VOID_ENVELOPE.pushPx, 'max displacement is the push');
+  assert.ok(VOID_ENVELOPE.pushPx * fall(0, 96) <= VOID_ENVELOPE.pushPx, 'max displacement is the push');
   assert.equal((gl.match(/getContext\(/g) ?? []).length, 1, 'still one WebGL context');
   assert.equal((gl.match(/createProgram\(/g) ?? []).length, 1, 'still one program, no second pass');
   assert.match(gl, /gl\.uniform4f\(u\.u_voidShape, 0, 0, 0, 0\)/, 'no composer → amount 0 → the block is skipped');
@@ -164,8 +178,8 @@ proves({ claim: 'v6852.void_geometry', id: 'v6852.e1.lit_cache_replaces_original
   const create = document.createElement.bind(document), savedCreate = document.createElement, savedStyle = g.getComputedStyle;
   const savedPointer = { ...pointer }; let allocations = 0, strokes = 0, draws = 0;
   const clips: string[] = [];
-  const context = () => ({ scale() {}, translate() {}, setTransform() {}, clearRect() {}, fillRect() {}, save() {}, restore() {}, beginPath() {}, rect() {}, moveTo() {}, lineTo() {}, closePath() {},
-    createPattern: () => ({}), createRadialGradient: () => ({ addColorStop() {} }), stroke: () => { strokes++; }, clip: (rule: string) => clips.push(rule), drawImage: () => { draws++; } });
+  const context = () => ({ scale() {}, translate() {}, setTransform() {}, clearRect() {}, fillRect() {}, save() {}, restore() {}, beginPath() {}, rect() {}, roundRect() {}, moveTo() {}, lineTo() {}, closePath() {},
+    createPattern: () => ({}), createRadialGradient: () => ({ addColorStop() {} }), stroke: () => { strokes++; }, clip: (rule?: string) => clips.push(rule??'nonzero'), drawImage: () => { draws++; } });
   document.createElement = ((tag: string) => { const el = create(tag); if (tag === 'canvas') { allocations++; const ctx = context(); Object.defineProperty(el, 'getContext', { value: () => ctx }); } return el; }) as typeof document.createElement;
   g.getComputedStyle = () => ({ color: 'rgb(128, 128, 128)', getPropertyValue: () => '' });
   const shell = create('div'); document.body.append(shell);
@@ -177,7 +191,7 @@ proves({ claim: 'v6852.void_geometry', id: 'v6852.e1.lit_cache_replaces_original
     renderer.resize(1440, 900, 1); renderer.frame(performance.now());
     const cached = { allocations, strokes };
     assert.ok(strokes > 20 && draws === 1, 'real displaced paths are stroked into one bounded local cache');
-    assert.deepEqual(clips, ['evenodd'], 'original pattern is cut out before its deformed replacement is drawn');
+    assert.deepEqual(clips, ['evenodd','nonzero'], 'original pattern is cut out before its deformed replacement is drawn');
     assert.equal(voidRenderMode(), 'geometry');
     assert.equal(renderer.frame(performance.now()), 0, 'an idle Lit void schedules no paint');
     Object.assign(pointer, { inside: true, x: 700, y: 450 }); renderer.frame(performance.now());
@@ -219,7 +233,10 @@ await provesAsync({ claim: ['v6852.void_composer', 'v6852.mini_composer'], id: '
     assert.equal(rail.querySelector('[data-tai-probe]'), null, 'no duplicate sidebar readiness action');
     await click(bar.querySelector('[data-composer-readiness]'));
     const feedback=full.querySelector('.taui-composer-status')!;
-    assert.ok(feedback, 'existing readiness result reaches the reserved inline status area');
+    assert.ok(feedback && feedback.parentElement===bar, 'buttons and passive status are direct children of one footer');
+    assert.equal(feedback.querySelector('details,summary'),null,'no empty disclosure or misleading caret');
+    assert.equal(full.querySelectorAll('.taui-composer-status').length,1);
+    assert.equal(feedback.getAttribute('role'),'status');
     assert.equal(document.querySelector('[data-composer-readiness-popup]'),null,'no passive overlay covers TAI');
     assert.notEqual(feedback.querySelector('[data-composer-readiness-state]')!.getAttribute('data-composer-readiness-state'), 'checking');
     assert.equal(document.querySelector('[data-tai-session="stop"]'), null, 'menus/readiness never start a session');
@@ -241,7 +258,19 @@ await provesAsync({ claim: ['v6852.void_composer', 'v6852.mini_composer'], id: '
     assert.ok(summon, 'the docked orb can summon the composer');
     assert.equal(summon.getAttribute('aria-expanded'), 'false');
     const handlers = Object.keys(props(summon)).filter(k => /^on[A-Z]/.test(k));
-    assert.deepEqual(handlers, ['onClick'], 'the orb opens the Mini on click (or Enter/Space, which click a button) only: no hover, pointer-enter or focus handler');
+    assert.ok(!handlers.some(k=>/Hover|Enter|Over|Focus/.test(k)), 'hover and focus never summon the composer');
+    assert.ok(summon.contains(document.querySelector('.tai-dock-orb .tai-host')), 'the native summon button CONTAINS the real scene host; no sibling overlay intercepts it');
+    assert.equal(document.querySelector('.tai-dock-orb .tai-host')?.getAttribute('tabindex'),'-1','Mini has one keyboard target');
+    // The original pointer stream reaches taiScene first. React only guards summon after a real drag/cancel.
+    await act(async()=>{
+      props(summon).onPointerDownCapture!({clientX:100,clientY:100});
+      props(summon).onPointerMoveCapture!({clientX:106,clientY:100});
+      props(summon).onPointerMoveCapture!({clientX:100,clientY:100});
+      props(summon).onClick!({detail:1});
+    });await settle();
+    assert.equal(document.querySelector('[data-tai-whisper]'),null,'even a drag that returns to its start cannot summon');
+    await act(async()=>{props(summon).onPointerDownCapture!({clientX:100,clientY:100});props(summon).onPointerCancelCapture!();props(summon).onClick!({detail:1});});await settle();
+    assert.equal(document.querySelector('[data-tai-whisper]'),null,'cancelled pointer cannot summon');
     assert.equal(document.querySelector('[data-tai-whisper]'), null);
 
     const before = calls.filter(c => c.method !== 'GET').length;
@@ -251,7 +280,9 @@ await provesAsync({ claim: ['v6852.void_composer', 'v6852.mini_composer'], id: '
     assert.equal(whisper.getAttribute('role'), 'dialog'); assert.equal(summon.getAttribute('aria-expanded'), 'true');
     assert.equal(composers().length, 1, 'still ONE composer: the stage gives it up while the Mini holds it');
     const mini = composers()[0];
-    assert.ok(whisper.contains(mini), 'the Mini holds it'); assert.equal(mini.getAttribute('data-void-presentation'), 'mini');
+    assert.ok(whisper.contains(mini), 'the Mini holds it');
+    assert.ok(mini.querySelector('.taui-composer-bar')?.contains(mini.querySelector('.taui-composer-status')), 'Mini uses the same unified footer');
+    assert.equal(mini.querySelector('.taui-composer-status summary'),null); assert.equal(mini.getAttribute('data-void-presentation'), 'mini');
     focused(mini.querySelector('textarea'), 'focus lands in the Mini composer');
     assert.equal((mini.querySelector('textarea') as HTMLTextAreaElement).value,retained,'the exact canonical multiline draft moves with the one composer');
     await click(mini.querySelector('[data-composer-destinations]'));

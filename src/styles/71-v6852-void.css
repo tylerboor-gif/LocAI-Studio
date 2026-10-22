@@ -7,23 +7,29 @@
 }
 .tai-panel[data-taui] .tai-composer.tai-void,
 .tai-whisper .tai-composer.tai-void {
-  --void-ink: #f2f2f3; --void-dim: #a9a9af; --void-rule: rgba(255,255,255,.12);
-  --void-lip: rgba(255,255,255,.76); --void-edge: rgba(255,255,255,.38);
-  position: relative; isolation: isolate; display: grid; gap: 6px; align-content: start; min-width: 0; box-sizing: border-box;
-  color: var(--void-ink); background: #000; border: 0; border-radius: 22px; padding: 12px 14px 10px;
+  --void-ink: #f2f2f3; --void-dim: #a9a9af;
+  --void-edge: rgba(224,235,255,.64); --void-bounce: rgba(137,169,220,.28);
+  position: relative; isolation: isolate; display: grid; gap: 10px; align-content: start; min-width: 0; box-sizing: border-box;
+  color: var(--void-ink); background: #000; border: 0; border-radius: 44px; padding: 16px 24px 14px;
   backdrop-filter: none; -webkit-backdrop-filter: none;
-  box-shadow: inset 0 1px 0 var(--void-lip), inset 0 -1px 0 rgba(255,255,255,.12),
-    0 0 0 1px rgba(0,0,0,.95), 0 2px 4px 1px rgba(0,0,0,.6), 0 8px 14px -8px rgba(0,0,0,.75);
+  /* A dark cut under the surface, then a narrow reflected lip. No elevated card's downcast shadow. */
+  box-shadow: 0 0 0 1px #030509, 0 0 0 2px rgba(5,8,15,.72),
+    0 -2px 5px 1px rgba(11,17,30,.5), 0 0 4px 1px rgba(219,231,255,.56), 0 0 12px 2px var(--void-bounce);
   animation: tai-void-open .42s cubic-bezier(.2,.8,.2,1) both;
 }
 :is(.tai-panel[data-taui], .tai-whisper) .tai-void::before {
-  content: ''; position: absolute; inset: -1.5px; border-radius: inherit; pointer-events: none;
-  border: 1px solid var(--void-edge); box-shadow: 0 -1px 2px rgba(255,255,255,.28), inset 0 1px 1px var(--void-lip);
+  content: ''; position: absolute; inset: -2px; border-radius: inherit; pointer-events: none;
+  padding: 1.5px;
+  /* Broken reflections in the page's cut edge, not a continuous photon ring. */
+  background: linear-gradient(112deg, #f3e3dc 0%, #eaf1ff 8%, #75879b55 24%, #b0c7e999 43%,
+    #f3f6ff 56%, #52678444 72%, #f4e8e0cc 91%, #daeaff 100%);
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor; mask-composite: exclude;
+  box-shadow: 0 -1px 3px var(--void-edge), 0 1px 4px rgba(152,186,240,.2);
 }
-:is(.tai-panel[data-taui], .tai-whisper) .tai-void:focus-within { --void-lip: rgba(255,255,255,.88); --void-edge: rgba(255,255,255,.52); }
+:is(.tai-panel[data-taui], .tai-whisper) .tai-void:focus-within { --void-bounce: rgba(154,184,234,.34); }
 @media (prefers-color-scheme: dark) {
-  :is(.tai-panel[data-taui], .tai-whisper) .tai-void { --void-lip: rgba(255,255,255,.60); --void-edge: rgba(255,255,255,.32); }
-  :is(.tai-panel[data-taui], .tai-whisper) .tai-void:focus-within { --void-lip: rgba(255,255,255,.76); --void-edge: rgba(255,255,255,.46); }
+  :is(.tai-panel[data-taui], .tai-whisper) .tai-void { --void-edge: rgba(204,223,255,.76); --void-bounce: rgba(141,176,239,.34); }
 }
 @keyframes tai-void-open { from { opacity: 0; transform: scale(.986); } to { opacity: 1; transform: none; } }
 :is(.tai-panel[data-taui], .tai-whisper) .tai-void .tl-composer { padding: 0; margin: 0; min-width: 0; }
@@ -36,8 +42,8 @@
 /* Equal pill boxes; only real actions are mounted. Constrained windows get an explicit scrollable toolbar, never an
    accidental orphaned second row. The voice slot stays the same size while its human-readable discovery label changes. */
 :is(.tai-panel[data-taui], .tai-whisper) .tai-void .taui-composer-bar {
-  display: flex; flex-wrap: nowrap; align-items: center; justify-content: center; gap: 8px;
-  height: 38px; min-height: 38px; box-sizing: border-box; padding: 7px 0 0; margin: 0; border-top: 1px solid var(--void-rule);
+  display: flex; flex-wrap: nowrap; align-items: center; justify-content: flex-start; gap: 8px;
+  height: 30px; min-height: 30px; box-sizing: border-box; padding: 0; margin: 0; border: 0;
 }
 :is(.tai-panel[data-taui], .tai-whisper) .tai-void .taui-composer-bar .btn {
   display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; box-sizing: border-box;
@@ -47,13 +53,23 @@
 }
 :is(.tai-panel[data-taui], .tai-whisper) .tai-void .taui-composer-bar .btn:hover:not(:disabled) { background: rgba(255,255,255,.11); }
 :is(.tai-panel[data-taui], .tai-whisper) .tai-void .taui-composer-bar .btn-primary { background: #f2f2f3; color: #000; border-color: #f2f2f3; }
-.taui-composer-bar .taui-voice { display: block; flex: 0 1 152px; min-width: 88px; height: 30px; }
+.taui-composer-bar .taui-voice { display: block; flex: 0 0 142px; min-width: 0; height: 30px; }
 :is(.tai-panel[data-taui], .tai-whisper) .tai-void .taui-composer-bar .taui-voice .taui-voice-pill { width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-:is(.tai-panel[data-taui], .tai-whisper) .tai-void .taui-composer-bar > .taui-voice-pill { flex: 0 1 152px; overflow: hidden; text-overflow: ellipsis; }
-.taui-composer-status { height: 34px; min-height: 34px; overflow: hidden; color: var(--void-dim); font-size: 11px; line-height: 16px; }
-.taui-composer-status details { height: 100%; }
-:is(.tai-panel[data-taui], .tai-whisper) .tai-void .taui-composer-status summary { color: var(--void-dim); opacity: 1; font: inherit; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; list-style-position: inside; }
-.taui-composer-status details[open] summary { height: 100%; white-space: normal; overflow: auto; scrollbar-width: thin; }
+:is(.tai-panel[data-taui], .tai-whisper) .tai-void .taui-composer-bar > .taui-voice-pill { flex: 0 0 142px; overflow: hidden; text-overflow: ellipsis; }
+.taui-composer-bar .taui-composer-status {
+  flex: 1 1 120px; min-width: 0; margin-left: auto; overflow: hidden; white-space: nowrap;
+  color: var(--void-dim); font: 400 11px/30px var(--font-sans); text-align: right;
+}
+.taui-composer-status > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.taui-composer-status [data-composer-readiness-state]::before {
+  content: ''; display: inline-block; width: 5px; height: 5px; border-radius: 50%; margin-right: 6px;
+  background: #8e99a9; vertical-align: 1px;
+}
+.taui-composer-status [data-composer-readiness-state="ready"]::before { background: #73d2b5; }
+.taui-label-compact { display: none; }
+:is(.tai-panel[data-taui], .tai-whisper) .tai-void .taui-composer-bar [data-composer-primary] {
+  flex: 0 0 30px; width: 30px; min-width: 30px; padding: 0; font-size: 17px; background: #25272c; color: #f2f2f3; border-color: #7779;
+}
 .taui-composer-popover { z-index: 120; box-sizing: border-box; padding: 12px; border: 1px solid #777; border-radius: 12px;
   background: #080808; color: #f2f2f3; overflow: auto; font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; box-shadow: 0 4px 16px #0005; }
 .taui-composer-popover :is(p,dl) { margin: 4px 0; }
@@ -63,32 +79,55 @@
 :is(.tai-panel[data-taui], .tai-whisper) .tai-void .tl-error { color: #ff9b9b; }
 :is(.tai-panel[data-taui], .tai-whisper) .tai-void :focus-visible:not(textarea) { outline: 2px solid rgba(255,255,255,.7); outline-offset: 2px; }
 /* Static does not pretend to bend geometry; the same illuminated lip and black recess survive the fallback. */
-:is(.tai-panel[data-taui], .tai-whisper) .tai-void[data-void-deform="static"]::before { border-color: var(--void-lip); }
+:is(.tai-panel[data-taui], .tai-whisper) .tai-void[data-void-deform="static"]::before { opacity: .9; }
 /* Neither the composer nor its contents participate in experiment-track or neural-stage sizing. */
 .tai-panel[data-taui] .taui-center { grid-template-rows: auto auto minmax(0,1fr); }
 .tai-panel[data-taui] .taui-stage { padding-bottom: 150px; box-sizing: border-box; z-index: 0; }
 .tai-panel[data-taui] .taui-conversation {
-  position: absolute; grid-row: auto; left: 50%; right: auto; bottom: -8px; width: min(740px, calc(100% - 24px));
+  position: absolute; grid-row: auto; left: 50%; right: auto; bottom: -8px; width: min(840px, calc(100% - 24px));
   margin: 0; transform: translateX(-50%); max-height: none; min-width: 0; overflow: visible;
 }
 .tai-panel[data-taui] .taui-composer { min-width: 0; }
 .tai-void { container: composer-opening / inline-size; }
-@container composer-opening (max-width: 380px) {
-  :is(.tai-panel[data-taui], .tai-whisper) .tai-void .taui-composer-bar { justify-content: flex-start; height: 46px; min-height: 46px; padding: 4px 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; }
-  .taui-composer-bar .taui-voice { flex: 0 0 112px; }
+/* Compact the same footer before it can orphan controls. Status stays passive and inline; full detail remains
+   in its accessible text/title and the existing transport diagnostics and destination dialog. */
+@container composer-opening (max-width: 620px) {
+  .taui-composer-bar .taui-label-roomy { display: none; }
+  .taui-composer-bar .taui-label-compact { display: inline; }
+  .taui-composer-bar .taui-voice { flex-basis: 112px; }
+  :is(.tai-panel[data-taui], .tai-whisper) .tai-void .taui-composer-bar > .taui-voice-pill { flex-basis: 112px; }
+  :is(.tai-panel[data-taui], .tai-whisper) .tai-void .taui-composer-bar { gap: 6px; }
+  :is(.tai-panel[data-taui], .tai-whisper) .tai-void .taui-composer-bar .btn { padding: 0 9px; }
+  .taui-composer-bar .taui-composer-status { font-size: 10px; flex-basis: 64px; }
 }
-/* Full's contextual action has a longer label than Mini's Open/Send. Reserve the deliberate scrolling treatment
-   before that fourth pill could overflow an intermediate-width window; the toolbar still remains one row. */
-@container composer-opening (max-width: 430px) {
-  .tai-panel[data-taui] .tai-void-full .taui-composer-bar { justify-content: flex-start; height: 46px; min-height: 46px; padding: 4px 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; }
+@container composer-opening (max-width: 350px) {
+  .taui-composer-bar .taui-voice { flex-basis: 92px; }
+  :is(.tai-panel[data-taui], .tai-whisper) .tai-void .taui-composer-bar > .taui-voice-pill { flex-basis: 92px; }
+  .taui-composer-bar .taui-composer-status { flex-basis: 20px; }
+}
+@container composer-opening (max-width: 290px) {
+  :is(.tai-panel[data-taui], .tai-whisper) .tai-void .taui-composer-bar { overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; }
+  .taui-composer-bar .taui-composer-status { flex: 0 0 56px; }
 }
 @media (max-width: 1000px) { .tai-panel[data-taui] .taui-center { min-height: 640px; } }
-:is(.tai-panel[data-taui], .tai-whisper) .tai-void-mini { border-radius: 18px; padding: 10px 12px 8px; }
+:is(.tai-panel[data-taui], .tai-whisper) .tai-void-mini { border-radius: 34px; padding: 12px 16px 10px; gap: 8px; }
 .tai-whisper { position: fixed; z-index: 56; max-width: calc(100vw - 32px); }
 .taui-composer-away { margin: 0; padding: 12px 4px; text-align: center; }
 .tai-dock { isolation: isolate; }
 .tai-dock-orb > .tai-static { pointer-events: none; } /* Decorative fallback must not intercept the adjacent Restore action. */
-.tai-dock-summon { position: absolute; top: 0; left: 0; width: 100%; aspect-ratio: 1; border-radius: 50%; border: 0; padding: 0; background: transparent; cursor: pointer; z-index: 1; }
+.tai-dock-summon { display: block; position: relative; width: 100%; border-radius: 50%; border: 0; padding: 0; background: transparent; color: inherit; cursor: pointer; line-height: 0; }
 .tai-dock-summon:focus-visible { outline: 2px solid color-mix(in srgb,var(--text) 70%,transparent); outline-offset: 4px; }
 .tai-dock-summon[aria-expanded="true"] { box-shadow: 0 0 0 1px color-mix(in srgb,var(--text) 25%,transparent); }
 @media (prefers-reduced-motion: reduce) { :is(.tai-panel[data-taui], .tai-whisper) .tai-void { animation: none; } }
+
+/* The Horizon ordinarily masks this field. Hand back ONLY the composer's narrow strip to the same Surface Field,
+   and make the existing Horizon yield there so no undeformed lattice can shine through it. No second renderer. */
+:root[data-tai-horizon="on"] .surface-field {
+  -webkit-mask-image: var(--tai-horizon-surface-mask), var(--tai-composer-surface-mask, linear-gradient(transparent,transparent));
+  mask-image: var(--tai-horizon-surface-mask), var(--tai-composer-surface-mask, linear-gradient(transparent,transparent));
+  -webkit-mask-composite: source-over; mask-composite: add;
+}
+.tai-horizon-canvas {
+  -webkit-mask-image: var(--tai-composer-horizon-mask, linear-gradient(#fff,#fff));
+  mask-image: var(--tai-composer-horizon-mask, linear-gradient(#fff,#fff));
+}
