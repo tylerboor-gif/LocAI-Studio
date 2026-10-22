@@ -1,3 +1,13 @@
+# LocAI v6.8.5.2 Gate F — source preparation / qualification authorized
+
+**CURRENT: Gate F impact-scoped qualification in progress.** The owner accepted Gate E with documented visual exceptions and authorized Luna to bump to 6.8.5.2, reconcile the 17 existing claims, freeze a dedicated candidate, and qualify all current-impact tests across all 17 permanent suite identities using the prior bounded-parallel campaign. Stable `main` remains the qualified v6.8.5.1 baseline `369e2685ccb26a1496aad0306d8410f8ff8d94cd`.
+
+Gate F is being prepared on `fix/v6.8.5.2-gate-f-qualification` from exact delivery `ec13ce12d7c06d41850c7f082cf1aae0d87a2a9f`; frozen product/test source is `80d6da717fc70f8084eb1d24a10b16806e078bc2`. Package, lockfile root fields, and `APP_VERSION` are updated to 6.8.5.2 without dependency changes. The current manifest retains all 17 permanent blocking suites and the claim delta's 17 required IDs. The owner-authorized impact inventory contains 310 executable files: 308 current selections and two archived historical handoff checks classified HISTORICAL CLOSED / NOT EXECUTED FOR 6.8.5.2. Their exact source bytes and prior v6.8.5.1 per-file PASS receipts are preserved; those receipts do not count as fresh 6.8.5.2 results or qualify the historical v6.8.4.2 release. See `docs/qualification/v6.8.5.2/gate-f/TEST_SELECTION_INVENTORY.json`. Qualification has not started at this checkpoint; version/type/build and claim/manifest receipts are recorded with the candidate before the campaign.
+
+Owner visual exceptions remain open: recessed-under-page appearance, localized honeycomb deformation/edge illumination, final proportions, and the existing software-fallback Retry pointer interception. The owner accepts the composer as the current implementation, not as a complete reference match. No new owner-Mac, GPU, or provider-live acceptance is claimed. Ambient listening, Logic Pro coexistence, and Always on remain owner-accepted deferred verification, NOT PASSED / NOT FAILED.
+
+The authorized single full qualification must preserve all prior Gate A–E and v6.8.5.1 evidence. On any failure, stop and report; no independent repairs. No paid calls, stable merge, tag, packaged release, or official RELEASE is authorized. Final candidate SHA, complete results, archive checksum/location, and GitHub #69 update are appended after the frozen run.
+
 # v6.8.5.2 — COMPOSER VISUAL RECOVERY / OWNER REVIEW HOLD
 
 **ENGINEERING CANDIDATE / OWNER VISUAL ACCEPTANCE PENDING / NOT INDEPENDENTLY QUALIFIED / NOT RELEASED.** October 22, 2026.

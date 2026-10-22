@@ -1,3 +1,13 @@
+# Resume — v6.8.5.2 Gate F qualification
+
+The owner accepted Gate E with documented visual exceptions and authorized Gate F plus impact-scoped uncached qualification across all 17 permanent suites. Work from `fix/v6.8.5.2-gate-f-qualification`, based on delivery `ec13ce12d7c06d41850c7f082cf1aae0d87a2a9f` and frozen product/test source `80d6da717fc70f8084eb1d24a10b16806e078bc2`. Target version is 6.8.5.2. Stable `main` stays `369e2685ccb26a1496aad0306d8410f8ff8d94cd`.
+
+Gate F updates only LocAI's own version authorities, current release notes, and the 6.8.5.2 manifest/claim registration. The existing 17 blocking suites and 17 required claim IDs remain authoritative. `docs/qualification/v6.8.5.2/gate-f/TEST_SELECTION_INVENTORY.json` accounts for all 310 executable files: 308 are required for current impact and two historical handoff tests remain byte-identical, archived, and not executed for 6.8.5.2. The existing runner's positional file selection excludes only those two in `bench-integrity`; no runner or historical receipt is changed. Run version/type/build and the directly relevant claim/manifest checks, commit and push the exact candidate, then use the previously successful three-suite-at-a-time campaign. Preserve each report and log. On any failure or uncertainty, stop and return exact evidence; do not repair.
+
+Known visual follow-up: recessed-under-page effect, localized hex deformation/edge lighting, final proportions, and software-renderer Retry pointer interception. These remain open despite owner acceptance of the current implementation. The three v6.8.5 native checks (ambient listening lifecycle, Logic Pro coexistence, Always on) remain OWNER-ACCEPTED DEFERRED VERIFICATION — NOT PASSED, NOT FAILED. Preserve all other owner-observed versus incomplete checks. No paid calls, merge, tag, packaging, or official RELEASE.
+
+The exact frozen candidate SHA, actual qualification counts, checked archive SHA/location, full report and updated GitHub #69 state must be recorded here after the one authorized run.
+
 # v6.8.5.2 — COMPOSER VISUAL RECOVERY / OWNER REVIEW HOLD
 
 **ENGINEERING CANDIDATE / OWNER VISUAL ACCEPTANCE PENDING / NOT INDEPENDENTLY QUALIFIED / NOT RELEASED.** October 22, 2026.

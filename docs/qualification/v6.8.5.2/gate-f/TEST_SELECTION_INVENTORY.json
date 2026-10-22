@@ -1,0 +1,1945 @@
+{
+  "schema": "locai-impact-scoped-selection-v1",
+  "release": "6.8.5.2",
+  "policy": "OWNER-AUTHORIZED IMPACT-SCOPED QUALIFICATION",
+  "baseline": {
+    "version": "6.8.5.1",
+    "commit": "369e2685ccb26a1496aad0306d8410f8ff8d94cd",
+    "grid": {
+      "suites": 17,
+      "executed": 302,
+      "passed": 302,
+      "failed": 0,
+      "reused": 0,
+      "skipped": 0,
+      "unknown": 0,
+      "notRun": 0,
+      "aggregate": "/workspace/artifacts/LocAI-v6.8.5.1-independent-qualification-recovery-2/grid-20261020T001934Z/aggregate.json",
+      "aggregateSha256": "e334818bfffb6ea29df3399267f29dc12458dd83401ec7dee38ab8352ad6de18",
+      "benchIntegritySummary": "/workspace/artifacts/LocAI-v6.8.5.1-independent-qualification-recovery-2/grid-20261020T001934Z/reports/bench-integrity/summary.json",
+      "benchIntegritySummarySha256": "6410a68afb3daa7b5a824fa5cedaaa8fe866ead4a527930961fa013355b98c95"
+    }
+  },
+  "impactRationale": {
+    "broadTriggers": [
+      "package.json",
+      "package-lock.json",
+      "src/utils/bench/suites.ts"
+    ],
+    "effect": "The repository test-impact policy treats these as broad triggers; all current executable files remain selected except the two explicitly historical-closed checks.",
+    "suiteIdentityPreserved": true,
+    "requiredSuiteDirectories": [
+      "artifact-contracts",
+      "artifact-runtime",
+      "bench-integrity",
+      "benchmark-canaries",
+      "exact-models",
+      "hub-execution",
+      "live-session",
+      "model-discovery",
+      "mounted-ui",
+      "planner-routing",
+      "pricing",
+      "provider-wire",
+      "recovery-review",
+      "storage-integrity",
+      "surface-parity",
+      "ui-honesty",
+      "work-queue"
+    ]
+  },
+  "inventory": {
+    "executableCurrentFiles": 308,
+    "requiredCurrentFiles": 308,
+    "historicalClosedFiles": 2,
+    "files": [
+      {
+        "file": "tests/artifact-contracts/causal-repair.ts",
+        "suite": "artifact-contracts",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/artifact-contracts/deliverables.ts",
+        "suite": "artifact-contracts",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/artifact-contracts/execution-binary-roundtrip.ts",
+        "suite": "artifact-contracts",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/artifact-contracts/owner-exception-eligibility.tsx",
+        "suite": "artifact-contracts",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/artifact-contracts/owner-verification-exceptions.ts",
+        "suite": "artifact-contracts",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/artifact-contracts/repair-bookkeeping.ts",
+        "suite": "artifact-contracts",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/artifact-contracts/stabilization-baseline.ts",
+        "suite": "artifact-contracts",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/artifact-contracts/tablature-handoff.ts",
+        "suite": "artifact-contracts",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/artifact-contracts/tablature-obligations.ts",
+        "suite": "artifact-contracts",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/artifact-contracts/v6821-canary-closeout.ts",
+        "suite": "artifact-contracts",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/artifact-contracts/verification-evidence-compat.tsx",
+        "suite": "artifact-contracts",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/artifact-contracts/verification-truth.ts",
+        "suite": "artifact-contracts",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/artifact-runtime/acceptance-condition-wait.ts",
+        "suite": "artifact-runtime",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/artifact-runtime/blind-acceptance.ts",
+        "suite": "artifact-runtime",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/artifact-runtime/capability-substrate.ts",
+        "suite": "artifact-runtime",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/artifact-runtime/package-export.ts",
+        "suite": "artifact-runtime",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/artifact-runtime/runtime-ii-host.ts",
+        "suite": "artifact-runtime",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/artifact-runtime/runtime-ii-live-wiring.tsx",
+        "suite": "artifact-runtime",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/artifact-runtime/runtime-ii-reissue.ts",
+        "suite": "artifact-runtime",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/artifact-runtime/viewer-stage.tsx",
+        "suite": "artifact-runtime",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/artifact-runtime/website-preview.tsx",
+        "suite": "artifact-runtime",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/bench-integrity/amended-authoring-claims.ts",
+        "suite": "bench-integrity",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/bench-integrity/build-contract.ts",
+        "suite": "bench-integrity",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/bench-integrity/candidate-download.tsx",
+        "suite": "bench-integrity",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/bench-integrity/evidence-integrity.ts",
+        "suite": "bench-integrity",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/bench-integrity/full-release-execution.ts",
+        "suite": "bench-integrity",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/bench-integrity/owner-plan-authority.ts",
+        "suite": "bench-integrity",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/bench-integrity/package-hygiene.ts",
+        "suite": "bench-integrity",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/bench-integrity/permanent-suites.ts",
+        "suite": "bench-integrity",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/bench-integrity/plan-intent.ts",
+        "suite": "bench-integrity",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/bench-integrity/qualification-efficiency.ts",
+        "suite": "bench-integrity",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/bench-integrity/reissue-flow.ts",
+        "suite": "bench-integrity",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/bench-integrity/self-build-manifest.tsx",
+        "suite": "bench-integrity",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/bench-integrity/v681-claim-traceability.ts",
+        "suite": "bench-integrity",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/bench-integrity/v6821-claim-traceability.ts",
+        "suite": "bench-integrity",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/bench-integrity/v684-engineering-handoff.ts",
+        "suite": "bench-integrity",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/bench-integrity/v6842-evidence-packaging.ts",
+        "suite": "bench-integrity",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/bench-integrity/v6843-evidence-hygiene.ts",
+        "suite": "bench-integrity",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/benchmark-canaries/behold-svg.ts",
+        "suite": "benchmark-canaries",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/benchmark-canaries/chess-owner-path.ts",
+        "suite": "benchmark-canaries",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/benchmark-canaries/chess-vs-grok.ts",
+        "suite": "benchmark-canaries",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/benchmark-canaries/runtime-verifier-truth.tsx",
+        "suite": "benchmark-canaries",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/benchmark-canaries/tablature.ts",
+        "suite": "benchmark-canaries",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/benchmark-canaries/website.tsx",
+        "suite": "benchmark-canaries",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/exact-models/frontier-contracts.ts",
+        "suite": "exact-models",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/exact-models/gemini-capability-authority.tsx",
+        "suite": "exact-models",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/exact-models/gemini-profile-authority.ts",
+        "suite": "exact-models",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/exact-models/model-census.ts",
+        "suite": "exact-models",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/exact-models/sonnet-5-5-contract.ts",
+        "suite": "exact-models",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/hub-execution/502-complete-job.tsx",
+        "suite": "hub-execution",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/hub-execution/composed-recovery.tsx",
+        "suite": "hub-execution",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/hub-execution/durable-ownership.ts",
+        "suite": "hub-execution",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/hub-execution/gate-b-lifecycle.tsx",
+        "suite": "hub-execution",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/hub-execution/hosted-shell-export.tsx",
+        "suite": "hub-execution",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/hub-execution/job-level-live.tsx",
+        "suite": "hub-execution",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/hub-execution/output-coverage.tsx",
+        "suite": "hub-execution",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/hub-execution/owner-revision-reconciliation.tsx",
+        "suite": "hub-execution",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/hub-execution/parallel-attempts.tsx",
+        "suite": "hub-execution",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/hub-execution/recovery-bounds.ts",
+        "suite": "hub-execution",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/hub-execution/retained-handoff.tsx",
+        "suite": "hub-execution",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/hub-execution/structured-protocol-boundary.tsx",
+        "suite": "hub-execution",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/hub-execution/typed-estimates.tsx",
+        "suite": "hub-execution",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/hub-execution/v6821-contained-large-build.ts",
+        "suite": "hub-execution",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/hub-execution/v6821-contained-profile.ts",
+        "suite": "hub-execution",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/hub-execution/v6842-cold-hydration.ts",
+        "suite": "hub-execution",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/live-session/apple-bridge.ts",
+        "suite": "live-session",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/live-session/apple-interruption-boundary.ts",
+        "suite": "live-session",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/live-session/grok-broker-taxonomy.ts",
+        "suite": "live-session",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/live-session/launcher-resilience.ts",
+        "suite": "live-session",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/live-session/laya-governor.ts",
+        "suite": "live-session",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/live-session/laya-result-truth.tsx",
+        "suite": "live-session",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/live-session/local-model-retirement.tsx",
+        "suite": "live-session",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/live-session/session-contract.ts",
+        "suite": "live-session",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/live-session/tai-acceptance-loop-b.ts",
+        "suite": "live-session",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/live-session/tai-ambient.ts",
+        "suite": "live-session",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/live-session/tai-apple-brain.ts",
+        "suite": "live-session",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/live-session/tai-apple-governor.ts",
+        "suite": "live-session",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/live-session/tai-ended-by.ts",
+        "suite": "live-session",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/live-session/tai-look-intents.ts",
+        "suite": "live-session",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/live-session/tai-memory.ts",
+        "suite": "live-session",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/live-session/tai-model-config-wire.ts",
+        "suite": "live-session",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/live-session/tai-native-broker.ts",
+        "suite": "live-session",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/live-session/tai-native-build-stall.ts",
+        "suite": "live-session",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/live-session/tai-native-launcher.ts",
+        "suite": "live-session",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/live-session/tai-perf.ts",
+        "suite": "live-session",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/live-session/tai-persona-registry.tsx",
+        "suite": "live-session",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/live-session/tai-qwen-vision.ts",
+        "suite": "live-session",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/live-session/tai-senses.ts",
+        "suite": "live-session",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/live-session/tai-spotlight-conductor.ts",
+        "suite": "live-session",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/live-session/tai-telemetry-router.tsx",
+        "suite": "live-session",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/live-session/tai-voice-bargein.ts",
+        "suite": "live-session",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/live-session/tai-voice-tuning.ts",
+        "suite": "live-session",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/live-session/tai-voice-yield.ts",
+        "suite": "live-session",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/live-session/v6834-behavior-runtime.tsx",
+        "suite": "live-session",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/live-session/v684-gemini-live.ts",
+        "suite": "live-session",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/live-session/v684-local-text.ts",
+        "suite": "live-session",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/live-session/v684-qwen-conversation.ts",
+        "suite": "live-session",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/live-session/v684-qwen-governor-tools.ts",
+        "suite": "live-session",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/live-session/v684-qwen-runtime.ts",
+        "suite": "live-session",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/live-session/v684-r1-lifecycle.ts",
+        "suite": "live-session",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/live-session/v6841-r3-gemini-start-freeze.ts",
+        "suite": "live-session",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/live-session/xai-realtime.ts",
+        "suite": "live-session",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/model-discovery/discovery-qualification.tsx",
+        "suite": "model-discovery",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/model-discovery/lifecycle-registry.tsx",
+        "suite": "model-discovery",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/model-discovery/qualification-drafts.tsx",
+        "suite": "model-discovery",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/model-discovery/supported-catalog-reconciliation.ts",
+        "suite": "model-discovery",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/model-discovery/v67-discovery-truth.tsx",
+        "suite": "model-discovery",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/mounted-ui/about-locai.tsx",
+        "suite": "mounted-ui",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/mounted-ui/app-root.tsx",
+        "suite": "mounted-ui",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/mounted-ui/batch-offer.tsx",
+        "suite": "mounted-ui",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/mounted-ui/code-setup.tsx",
+        "suite": "mounted-ui",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/mounted-ui/cohesion-polish.tsx",
+        "suite": "mounted-ui",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/mounted-ui/conversation-navigation.tsx",
+        "suite": "mounted-ui",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/mounted-ui/decision-lab-apple-candidate.tsx",
+        "suite": "mounted-ui",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/mounted-ui/decision-lab.tsx",
+        "suite": "mounted-ui",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/mounted-ui/dependency-readiness.tsx",
+        "suite": "mounted-ui",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/mounted-ui/draft-header-pill.tsx",
+        "suite": "mounted-ui",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/mounted-ui/economics-readouts.tsx",
+        "suite": "mounted-ui",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/mounted-ui/export-button-portal.tsx",
+        "suite": "mounted-ui",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/mounted-ui/gallery-radial-preview.tsx",
+        "suite": "mounted-ui",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/mounted-ui/global-ledger.tsx",
+        "suite": "mounted-ui",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/mounted-ui/governor-apple-preferences.tsx",
+        "suite": "mounted-ui",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/mounted-ui/hub-artifact-presentation.tsx",
+        "suite": "mounted-ui",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/mounted-ui/hub-batch-work.tsx",
+        "suite": "mounted-ui",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/mounted-ui/hub-product-truth.tsx",
+        "suite": "mounted-ui",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/mounted-ui/hub-toolbar-consolidation.tsx",
+        "suite": "mounted-ui",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/mounted-ui/ledger-containment.tsx",
+        "suite": "mounted-ui",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/mounted-ui/ledger-visuals.tsx",
+        "suite": "mounted-ui",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/mounted-ui/mission-control-composition.tsx",
+        "suite": "mounted-ui",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/mounted-ui/mission-control-polish.tsx",
+        "suite": "mounted-ui",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/mounted-ui/mission-crew-waveform.tsx",
+        "suite": "mounted-ui",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/mounted-ui/native-capabilities-lab.tsx",
+        "suite": "mounted-ui",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/mounted-ui/product-truth.tsx",
+        "suite": "mounted-ui",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/mounted-ui/provider-store-popover.tsx",
+        "suite": "mounted-ui",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/mounted-ui/radial-slot-closure.tsx",
+        "suite": "mounted-ui",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/mounted-ui/radial-wheel.tsx",
+        "suite": "mounted-ui",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/mounted-ui/roundtable-notes.tsx",
+        "suite": "mounted-ui",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/mounted-ui/roundtable-presentation-scope.tsx",
+        "suite": "mounted-ui",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/mounted-ui/stabilization-controls.tsx",
+        "suite": "mounted-ui",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/mounted-ui/tai-always-on-panel.tsx",
+        "suite": "mounted-ui",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/mounted-ui/tai-appearance-save.tsx",
+        "suite": "mounted-ui",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/mounted-ui/tai-companion.tsx",
+        "suite": "mounted-ui",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/mounted-ui/tai-composer.tsx",
+        "suite": "mounted-ui",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/mounted-ui/tai-memory-panel.tsx",
+        "suite": "mounted-ui",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/mounted-ui/tai-model-cards.tsx",
+        "suite": "mounted-ui",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/mounted-ui/tai-native-rail.tsx",
+        "suite": "mounted-ui",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/mounted-ui/tai-perf-panel.tsx",
+        "suite": "mounted-ui",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/mounted-ui/tai-provider-lifecycle.tsx",
+        "suite": "mounted-ui",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/mounted-ui/tai-rail-legibility.tsx",
+        "suite": "mounted-ui",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/mounted-ui/tai-rail-rehome.tsx",
+        "suite": "mounted-ui",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/mounted-ui/tai-retrieval-approvals.tsx",
+        "suite": "mounted-ui",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/mounted-ui/tai-stabilization.tsx",
+        "suite": "mounted-ui",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/mounted-ui/tai-tuning-workspace.tsx",
+        "suite": "mounted-ui",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/mounted-ui/tai-vision-evidence.tsx",
+        "suite": "mounted-ui",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/mounted-ui/tai-vision-turn-evidence.tsx",
+        "suite": "mounted-ui",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/mounted-ui/tai-void-composer.tsx",
+        "suite": "mounted-ui",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/mounted-ui/taui-stage.tsx",
+        "suite": "mounted-ui",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/mounted-ui/test-lab.tsx",
+        "suite": "mounted-ui",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/mounted-ui/v6821-guided-draft.tsx",
+        "suite": "mounted-ui",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/mounted-ui/v6821-preview-quality.tsx",
+        "suite": "mounted-ui",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/mounted-ui/v6821-roundtable-conversation.tsx",
+        "suite": "mounted-ui",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/mounted-ui/v6821-roundtable-kimi-web.tsx",
+        "suite": "mounted-ui",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/mounted-ui/v6821-spending-posture.tsx",
+        "suite": "mounted-ui",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/mounted-ui/v6822-roundtable-continuity.tsx",
+        "suite": "mounted-ui",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/mounted-ui/v6822-spend-controls.tsx",
+        "suite": "mounted-ui",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/mounted-ui/v6831-controls.tsx",
+        "suite": "mounted-ui",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/mounted-ui/v6834-gallery-production.tsx",
+        "suite": "mounted-ui",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/mounted-ui/v6834-inspector-ownership.tsx",
+        "suite": "mounted-ui",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/mounted-ui/v6835-horizon-lifecycle.tsx",
+        "suite": "mounted-ui",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/mounted-ui/v6835-r11-presentation.tsx",
+        "suite": "mounted-ui",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/mounted-ui/v6835-tai-image-drop.tsx",
+        "suite": "mounted-ui",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/mounted-ui/v684-live-accounts.tsx",
+        "suite": "mounted-ui",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/mounted-ui/v684-r1-settings.tsx",
+        "suite": "mounted-ui",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/mounted-ui/v684-r1-usage-pacing.tsx",
+        "suite": "mounted-ui",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/mounted-ui/v684-tai-stage.tsx",
+        "suite": "mounted-ui",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/mounted-ui/v6841-r3-gemini-rail.tsx",
+        "suite": "mounted-ui",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/mounted-ui/v6842-financial-observatory.tsx",
+        "suite": "mounted-ui",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/mounted-ui/v6842-r1-transaction-rows.tsx",
+        "suite": "mounted-ui",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/mounted-ui/workspace-recovery.tsx",
+        "suite": "mounted-ui",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/planner-routing/benchmark-isolation.ts",
+        "suite": "planner-routing",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/planner-routing/capability-validation.ts",
+        "suite": "planner-routing",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/planner-routing/corrective-lifecycle.ts",
+        "suite": "planner-routing",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/planner-routing/decisioning-provenance.tsx",
+        "suite": "planner-routing",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/planner-routing/decisioning.ts",
+        "suite": "planner-routing",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/planner-routing/native-json-and-recovery.ts",
+        "suite": "planner-routing",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/planner-routing/tool-recommendations.ts",
+        "suite": "planner-routing",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/planner-routing/v6843-interface-quality.ts",
+        "suite": "planner-routing",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/pricing/canonical-registry.ts",
+        "suite": "pricing",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/pricing/frontier-pricing.ts",
+        "suite": "pricing",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/pricing/gemini-argon.ts",
+        "suite": "pricing",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/pricing/gemini-pricing.tsx",
+        "suite": "pricing",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/pricing/published-exact-667.ts",
+        "suite": "pricing",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/pricing/published-pricing.tsx",
+        "suite": "pricing",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/pricing/service-prices.ts",
+        "suite": "pricing",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/pricing/v6834-model-intake.ts",
+        "suite": "pricing",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/provider-wire/account-balances.tsx",
+        "suite": "provider-wire",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/provider-wire/alibaba-request-contracts.tsx",
+        "suite": "provider-wire",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/provider-wire/anthropic-cache-wire.ts",
+        "suite": "provider-wire",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/provider-wire/batch-lifecycle.ts",
+        "suite": "provider-wire",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/provider-wire/billing-allowance.ts",
+        "suite": "provider-wire",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/provider-wire/blind-acceptance-hub.ts",
+        "suite": "provider-wire",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/provider-wire/cache-production-paths.ts",
+        "suite": "provider-wire",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/provider-wire/canonical-cost-authority.ts",
+        "suite": "provider-wire",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/provider-wire/contained-source-acceptance.ts",
+        "suite": "provider-wire",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/provider-wire/current-native-tools.ts",
+        "suite": "provider-wire",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/provider-wire/deepseek-control-normalization.ts",
+        "suite": "provider-wire",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/provider-wire/durable-hub-economics.ts",
+        "suite": "provider-wire",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/provider-wire/economics-optimization-off.ts",
+        "suite": "provider-wire",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/provider-wire/execution-cost-composition.ts",
+        "suite": "provider-wire",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/provider-wire/execution-delivery.ts",
+        "suite": "provider-wire",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/provider-wire/execution-environments.ts",
+        "suite": "provider-wire",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/provider-wire/execution-recovery.tsx",
+        "suite": "provider-wire",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/provider-wire/gemini-argon-contract.ts",
+        "suite": "provider-wire",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/provider-wire/gemini-estimate-budget.ts",
+        "suite": "provider-wire",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/provider-wire/gemini-interactions-engine.ts",
+        "suite": "provider-wire",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/provider-wire/gemini-planning-json.ts",
+        "suite": "provider-wire",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/provider-wire/gemini-transport-resolver.ts",
+        "suite": "provider-wire",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/provider-wire/github-service.ts",
+        "suite": "provider-wire",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/provider-wire/governor-decisions.ts",
+        "suite": "provider-wire",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/provider-wire/hub-adapter-recovery.ts",
+        "suite": "provider-wire",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/provider-wire/hub-spend-authority.tsx",
+        "suite": "provider-wire",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/provider-wire/hub-spend-truth.tsx",
+        "suite": "provider-wire",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/provider-wire/interrupted-hub-economics.ts",
+        "suite": "provider-wire",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/provider-wire/kimi-native-search.ts",
+        "suite": "provider-wire",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/provider-wire/managed-provisioning-recovery.ts",
+        "suite": "provider-wire",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/provider-wire/moonshot-standalone-tools.ts",
+        "suite": "provider-wire",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/provider-wire/openai-settlement.ts",
+        "suite": "provider-wire",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/provider-wire/opus-fast-mode.ts",
+        "suite": "provider-wire",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/provider-wire/remote-lane-hosted.ts",
+        "suite": "provider-wire",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/provider-wire/role-params.tsx",
+        "suite": "provider-wire",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/provider-wire/roundtable-seat-receipts.ts",
+        "suite": "provider-wire",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/provider-wire/roundtable-tool-call-isolation.ts",
+        "suite": "provider-wire",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/provider-wire/runtime-ii-network-edge.tsx",
+        "suite": "provider-wire",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/provider-wire/shared-spend-admission.tsx",
+        "suite": "provider-wire",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/provider-wire/task-scoped-execution.tsx",
+        "suite": "provider-wire",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/provider-wire/v682-pricing-economics.tsx",
+        "suite": "provider-wire",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/provider-wire/v6821-authority-lifecycle.tsx",
+        "suite": "provider-wire",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/provider-wire/v6821-canary-lifecycle.tsx",
+        "suite": "provider-wire",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/provider-wire/v6821-execution-provenance.ts",
+        "suite": "provider-wire",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/provider-wire/v6821-full-send.tsx",
+        "suite": "provider-wire",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/provider-wire/v6821-workflow-rehearsals.ts",
+        "suite": "provider-wire",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/provider-wire/v6821c2-retry-vs-continuation.ts",
+        "suite": "provider-wire",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/provider-wire/v6822-spend-posture.ts",
+        "suite": "provider-wire",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/provider-wire/v6834-haiku55.ts",
+        "suite": "provider-wire",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/provider-wire/v6834-lite-basic.ts",
+        "suite": "provider-wire",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/provider-wire/v6842-r1-creative-receipts.ts",
+        "suite": "provider-wire",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/provider-wire/xai-discovery-auth.ts",
+        "suite": "provider-wire",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/recovery-review/clear-draft.tsx",
+        "suite": "recovery-review",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/recovery-review/closing-review.ts",
+        "suite": "recovery-review",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/recovery-review/cost-aware-failover.ts",
+        "suite": "recovery-review",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/recovery-review/creative-closing-review.ts",
+        "suite": "recovery-review",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/recovery-review/discard-draft.tsx",
+        "suite": "recovery-review",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/recovery-review/execution-seats.ts",
+        "suite": "recovery-review",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/recovery-review/owner-decision.tsx",
+        "suite": "recovery-review",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/recovery-review/return-to-plan-owner.ts",
+        "suite": "recovery-review",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/storage-integrity/governor-evidence-integrity.tsx",
+        "suite": "storage-integrity",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/storage-integrity/governor-evidence.ts",
+        "suite": "storage-integrity",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/storage-integrity/memory-provenance.ts",
+        "suite": "storage-integrity",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/storage-integrity/package-fingerprint.ts",
+        "suite": "storage-integrity",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/storage-integrity/repository-intelligence.ts",
+        "suite": "storage-integrity",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/storage-integrity/source-production-contract.ts",
+        "suite": "storage-integrity",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/storage-integrity/tai-appearance-store.ts",
+        "suite": "storage-integrity",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/storage-integrity/tai-look-media.ts",
+        "suite": "storage-integrity",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/storage-integrity/tai-memory-store.ts",
+        "suite": "storage-integrity",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/storage-integrity/tai-model-config.ts",
+        "suite": "storage-integrity",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/storage-integrity/tai-session-evidence.ts",
+        "suite": "storage-integrity",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/storage-integrity/v684-r1-transcript-integrity.ts",
+        "suite": "storage-integrity",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/storage-integrity/v684-tai-transcripts.ts",
+        "suite": "storage-integrity",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/storage-integrity/v6842-ledger-history.ts",
+        "suite": "storage-integrity",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/storage-integrity/v6842-r1-wallet-hydration.ts",
+        "suite": "storage-integrity",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/surface-parity/control-coherence.tsx",
+        "suite": "surface-parity",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/surface-parity/conversation-presentation-parity.tsx",
+        "suite": "surface-parity",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/surface-parity/conversation-workspace-lifecycle.tsx",
+        "suite": "surface-parity",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/surface-parity/exact-contract-parity.ts",
+        "suite": "surface-parity",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/surface-parity/gemini-argon-surfaces.tsx",
+        "suite": "surface-parity",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/surface-parity/gemini-creative-closure.tsx",
+        "suite": "surface-parity",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/surface-parity/gemini-creative.tsx",
+        "suite": "surface-parity",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/surface-parity/gemini-defaults.ts",
+        "suite": "surface-parity",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/surface-parity/gemini-evidence-in-turn.tsx",
+        "suite": "surface-parity",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/surface-parity/gemini-image-ui.tsx",
+        "suite": "surface-parity",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/surface-parity/gemini-plan-closure.ts",
+        "suite": "surface-parity",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/surface-parity/gemini-projects-roundtable-integration.ts",
+        "suite": "surface-parity",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/surface-parity/gemini-search-widget.tsx",
+        "suite": "surface-parity",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/surface-parity/gemini-surfaces-projects-ledger.tsx",
+        "suite": "surface-parity",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/surface-parity/gemini-surfaces-transport.ts",
+        "suite": "surface-parity",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/surface-parity/gemini-turn-identity.ts",
+        "suite": "surface-parity",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/surface-parity/locai-source-surfaces.tsx",
+        "suite": "surface-parity",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/surface-parity/moonshot-surface-integration.tsx",
+        "suite": "surface-parity",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/surface-parity/provider-evidence-v6832.tsx",
+        "suite": "surface-parity",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/surface-parity/roundtable-stances.ts",
+        "suite": "surface-parity",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/surface-parity/source-iterative-authority.tsx",
+        "suite": "surface-parity",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/surface-parity/v6834-model-intake.tsx",
+        "suite": "surface-parity",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/ui-honesty/approval-resolvers.tsx",
+        "suite": "ui-honesty",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/ui-honesty/layer-contract.ts",
+        "suite": "ui-honesty",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/ui-honesty/lifecycle-actions.tsx",
+        "suite": "ui-honesty",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/ui-honesty/mission-surfaces.tsx",
+        "suite": "ui-honesty",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/ui-honesty/new-models-containment.ts",
+        "suite": "ui-honesty",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/ui-honesty/test-bench-lifecycle.tsx",
+        "suite": "ui-honesty",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/ui-honesty/test-bench-ux.tsx",
+        "suite": "ui-honesty",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/work-queue/actions-and-resolution.tsx",
+        "suite": "work-queue",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/work-queue/gate-d4-adversarial.ts",
+        "suite": "work-queue",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/work-queue/github-mutations.ts",
+        "suite": "work-queue",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/work-queue/github-publisher.ts",
+        "suite": "work-queue",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/work-queue/github-workqueue.tsx",
+        "suite": "work-queue",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/work-queue/owner-smoke-ticket.tsx",
+        "suite": "work-queue",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/work-queue/remote-lane-ui.tsx",
+        "suite": "work-queue",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/work-queue/remote-lane.ts",
+        "suite": "work-queue",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      },
+      {
+        "file": "tests/work-queue/surface-handoffs.ts",
+        "suite": "work-queue",
+        "classification": "REQUIRED_CURRENT_IMPACTED",
+        "execution": "PENDING"
+      }
+    ],
+    "archived": [
+      {
+        "file": "tests/bench-integrity/v6842-engineering-handoff.ts",
+        "classification": "HISTORICAL CLOSED / NOT EXECUTED FOR 6.8.5.2",
+        "currentExecution": "NOT RUN; not counted as fresh PASS",
+        "sourceSha256": "49c76e5c20f7b12f1fb823948e8fdf6e20cb28b334d1391afca7c4de893b20ac",
+        "previousQualifiedSourceSha": "369e2685ccb26a1496aad0306d8410f8ff8d94cd",
+        "previousResult": {
+          "suite": "bench-integrity",
+          "status": "PASS",
+          "exitCode": 0,
+          "compileCache": "off",
+          "sourceScope": "tree",
+          "report": "/workspace/artifacts/LocAI-v6.8.5.1-independent-qualification-recovery-2/grid-20261020T001934Z/reports/bench-integrity/results.ndjson",
+          "log": "/workspace/artifacts/LocAI-v6.8.5.1-independent-qualification-recovery-2/grid-20261020T001934Z/reports/bench-integrity/logs/tests-bench-integrity-v6842-engineering-handoff-ts.log",
+          "logSha256": "5cc613b38e85cddfcbe7747d3362f0c62b2e57c1d5fca31ad8417029098879ec"
+        },
+        "coverageLimit": "This per-file PASS is evidence from the qualified v6.8.5.1 grid; it does not qualify the v6.8.4.2 release or count as current v6.8.5.2 coverage."
+      },
+      {
+        "file": "tests/bench-integrity/v6842-r1-engineering-handoff.ts",
+        "classification": "HISTORICAL CLOSED / NOT EXECUTED FOR 6.8.5.2",
+        "currentExecution": "NOT RUN; not counted as fresh PASS",
+        "sourceSha256": "f05d3c6ccb11b171ad279aedbaadcc52311b317a60bfbc0fa3f44209aee797e2",
+        "previousQualifiedSourceSha": "369e2685ccb26a1496aad0306d8410f8ff8d94cd",
+        "previousResult": {
+          "suite": "bench-integrity",
+          "status": "PASS",
+          "exitCode": 0,
+          "compileCache": "off",
+          "sourceScope": "tree",
+          "report": "/workspace/artifacts/LocAI-v6.8.5.1-independent-qualification-recovery-2/grid-20261020T001934Z/reports/bench-integrity/results.ndjson",
+          "log": "/workspace/artifacts/LocAI-v6.8.5.1-independent-qualification-recovery-2/grid-20261020T001934Z/reports/bench-integrity/logs/tests-bench-integrity-v6842-r1-engineering-handoff-ts.log",
+          "logSha256": "5be7e2f451da72194de4220c516169bd1951839baa573a76a2b00730bdee31f1"
+        },
+        "coverageLimit": "This per-file PASS is evidence from the qualified v6.8.5.1 grid; it does not qualify the v6.8.4.2 release or count as current v6.8.5.2 coverage."
+      }
+    ]
+  },
+  "preQualificationStatus": "INVENTORY VERIFIED; execution pending. Any required selection not represented in per-file runner receipts must be reported NOT RUN or UNKNOWN, never passed."
+}

@@ -1,3 +1,20 @@
+# Gate F — version-bumped candidate and independent qualification
+
+Owner authorization: `docs/build-contract/v6.8.5.2/OWNER_COMPOSER_VOID_VISUAL_RECOVERY_2026_10_22.md`, as supplemented by the historical-test retirement and existing-runner selection authorization. The owner accepted Gate E with documented visual exceptions and authorized Gate F preparation followed by impact-scoped uncached qualification across all 17 permanent suites. This section records the resulting 6.8.5.2 candidate; the sections below are preserved Gate A–E history.
+
+- Source branch: `fix/v6.8.5.2-gate-f-qualification`, based on delivery `ec13ce12d7c06d41850c7f082cf1aae0d87a2a9f`; frozen product/test source `80d6da717fc70f8084eb1d24a10b16806e078bc2`.
+- Previous qualified development baseline: `369e2685ccb26a1496aad0306d8410f8ff8d94cd`; `main` remains unchanged.
+- Candidate version: 6.8.5.2. The lockfile changes only its two LocAI root version fields; dependency versions and resolution are unchanged.
+- Required claim authority: the 17 IDs in `docs/build-contract/V6_8_5_2_QUALIFICATION_CLAIM_DELTA.md`. Existing per-suite declarations and executable claim assertions are reconciled by `tests/bench-integrity/plan-intent.ts`.
+- Release manifest: all 17 permanent suites block. New regression paths cover the TAI voice/local vision, settings, retention, interruption, model-card, and Full/Mini composer contracts. The owner-authorized [Gate F file inventory](../../qualification/v6.8.5.2/gate-f/TEST_SELECTION_INVENTORY.json) covers all 310 current executable tests: 308 current-impact selections and two historical handoff checks classified `HISTORICAL CLOSED / NOT EXECUTED FOR 6.8.5.2`. Their exact source bytes and per-file PASS receipts at qualified v6.8.5.1 SHA `369e2685ccb26a1496aad0306d8410f8ff8d94cd` are recorded as historical evidence only; they are not fresh passes for v6.8.5.2 or a qualification of v6.8.4.2.
+- Owner acceptance: current Full/Mini composer accepted with remaining visual exceptions. The recessed appearance, localized hex deformation/edge lighting, final proportions, and software-fallback Retry pointer collision remain open.
+- Owner-native limits: the v6.8.5 ambient lifecycle, Logic Pro coexistence and Always on checks remain owner-accepted deferred verification, not passed and not failed. No new owner-Mac, GPU or provider-live result is inferred.
+- Preflight, frozen source SHA/tree, full-grid per-suite results, checksummed raw archive, and GitHub #69 status are recorded in the Gate F closeout appended below.
+
+Qualification method: reuse the preserved v6.8.5.1 campaign's bounded shell orchestration, with disjoint permanent-suite ownership, three concurrent suite runners, a unique report directory and stdout/stderr/exit/timing metadata per suite. Every suite is invoked using `node scripts/run-suites.mjs --release 6.8.5.2 --suite <suite> --full --no-cache --report --report-dir <isolated path>`. For `bench-integrity`, pass the explicitly inventoried list of every direct executable file except the two archived handoff checks as positional filename filters. All other suites receive every file in their directory. No runner change or serialized `npm test` run is used. The broad triggers `package.json`, `package-lock.json`, and `src/utils/bench/suites.ts` make the remaining files current-impact-required under `scripts/test-impact.mjs`.
+
+---
+
 # v6.8.5.2 — COMPOSER VISUAL RECOVERY / OWNER REVIEW HOLD
 
 **ENGINEERING CANDIDATE / OWNER VISUAL ACCEPTANCE PENDING / NOT INDEPENDENTLY QUALIFIED / NOT RELEASED.** October 22, 2026.
