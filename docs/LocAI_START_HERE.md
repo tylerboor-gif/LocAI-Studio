@@ -1,3 +1,19 @@
+# Current: LocAI v6.8.5.2 — Gate F independent qualification BLOCKED (not released)
+
+**OWNER ACCEPTED WITH DOCUMENTED VISUAL EXCEPTIONS / ENGINEERING CANDIDATE / INDEPENDENT QUALIFICATION BLOCKED / NOT OFFICIALLY RELEASED.** October 22, 2026.
+
+**Active candidate:** `fix/v6.8.5.2-gate-f-qualification`, qualification-source checkpoint [`d61b70e`](https://github.com/tylerboor-gif/LocAI-Studio/commit/d61b70e96509eb5b3db65d2374e4650d2d2e8ea2). The version-bumped candidate is **6.8.5.2**. The source was prepared from Sol's Gate E delivery `ec13ce1`; it has **not** been merged or promoted. `main` remains the independently qualified **v6.8.5.1** baseline at `369e2685ccb26a1496aad0306d8410f8ff8d94cd` (17/17 suites, 302/302 tests at its original qualified identity).
+
+**Gate F status:** Version consistency, forced typecheck, production build and focused manifest/claim checks passed. The independent bounded-parallel campaign **stopped on three genuine recorded test failures**: **102 executed = 99 PASS / 3 FAIL; 206 required current files NOT RUN; two historical handoff tests classified HISTORICAL CLOSED / NOT EXECUTED**, not fresh passes. Five suites passed, two failed and ten were not dispatched. The campaign and candidate remain **BLOCKED**, not qualified; original receipts, logs and source fingerprints must be preserved. The three open failure investigations are `tests/bench-integrity/owner-plan-authority.ts`, `tests/bench-integrity/v6843-evidence-hygiene.ts` and `tests/hub-execution/v6821-contained-profile.ts`. Historical carry-forward does not count as a fresh current-release PASS.
+
+**Current working links:** [v6.8.5.2 engineering handoff](build-contract/v6.8.5.2/HANDOFF.md) · [17-claim contract](build-contract/V6_8_5_2_QUALIFICATION_CLAIM_DELTA.md) · [changelog](V6_8_5_2_CHANGELOG.md) · [issue status](V6_8_5_2_ISSUE_STATUS.md) · [Gate F selection inventory](qualification/v6.8.5.2/gate-f/TEST_SELECTION_INVENTORY.json) · [BUILD_STATE](../BUILD_STATE.md) · [RESUME](../RESUME.md) · [GitHub tracking issue #69](https://github.com/tylerboor-gif/LocAI-Studio/issues/69). The raw stopped-campaign report/archive is retained in Luna's qualification artifacts and must be linked in final qualification closeout; a GitHub path for that external report is not assumed.
+
+**Accepted exceptions / future tuning:** Full/Mini composer currently works but remains visually short of the approved recessed black-void reference (local hex deformation, edge illumination, proportions). Owner-only Mac/GPU, ambient-listening lifecycle, Logic Pro coexistence, Always On and certain voice/vision smokes remain separately deferred/unverified, not falsely marked passed. Preserve the v6.8.5.1 qualified baseline and all historical receipts. No paid provider calls, test bypass, main promotion, release tag, or packaged desktop RELEASE is authorized.
+
+**Historical snapshots follow verbatim.** Their old “Current” headings represent their original dates and are **not** current instructions; use the v6.8.5.2 section above for today's status.
+
+---
+
 # Current: v6.8.5.1 — TAI sees one owner-approved image, and product cleanup — engineering candidate
 
 ENGINEERING CANDIDATE / GATE F REVIEW HOLD / OWNER ACCEPTANCE PENDING / INDEPENDENT QUALIFICATION NOT RUN / NOT RELEASED. Read the [v6.8.5.1 build plan](build-contract/v6.8.5.1/BUILD_PLAN.md), [handoff](build-contract/v6.8.5.1/HANDOFF.md), [cross-model handoff](build-contract/v6.8.5.1/CROSS_MODEL_HANDOFF.md), [changelog](V6_8_5_1_CHANGELOG.md), [issue status](V6_8_5_1_ISSUE_STATUS.md) and [owner smoke](V6_8_5_1_OWNER_SMOKE.md). Branch `claude/modest-heisenberg-7qgcqn`; `main` stays at v6.8.5 (`0a557f3`). Everything below is historical.
