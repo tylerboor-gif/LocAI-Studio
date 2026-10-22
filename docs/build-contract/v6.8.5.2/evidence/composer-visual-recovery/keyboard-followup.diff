@@ -1,0 +1,19 @@
+diff --git a/src/components/tai/TaiCompanion.tsx b/src/components/tai/TaiCompanion.tsx
+index e65e70b..122dbe6 100644
+--- a/src/components/tai/TaiCompanion.tsx
++++ b/src/components/tai/TaiCompanion.tsx
+@@ -450,9 +450,11 @@ export function TaiCompanion({ active, selected, createRenderer, webgl, lifecycl
+       const m = ({ ArrowLeft: [-16, 0], ArrowRight: [16, 0], ArrowUp: [0, -16], ArrowDown: [0, 16] } as Record<string, [number, number]>)[e.key];
+       if (m) { e.preventDefault(); sceneRef.current?.rotateBy(m[0], m[1]); }
+     };
+-    host.addEventListener('keydown', onKey);
+-    return () => host.removeEventListener('keydown', onKey);
+-  }, [host]);
++    // Mini has one native keyboard target; keep its existing visual rotation on that target, without replaying keys.
++    const keyboardTarget: HTMLElement = mode === 'minimized' && conversation ? summonRef.current ?? host : host;
++    keyboardTarget.addEventListener('keydown', onKey);
++    return () => keyboardTarget.removeEventListener('keydown', onKey);
++  }, [host, mode, !!conversation]);
+ 
+   const rehearse = (label: string, reaction: TaiReaction) => {
+     sceneRef.current?.react(reaction);

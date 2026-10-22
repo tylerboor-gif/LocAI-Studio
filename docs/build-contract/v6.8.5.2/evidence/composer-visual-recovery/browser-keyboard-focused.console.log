@@ -1,0 +1,1 @@
+PASS focused Mini arrows use the real existing rotation handler exactly once per key; Enter/Space, Escape and focus remain intact.

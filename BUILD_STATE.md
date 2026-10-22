@@ -1,3 +1,15 @@
+# v6.8.5.2 — COMPOSER VISUAL RECOVERY / OWNER REVIEW HOLD
+
+**ENGINEERING CANDIDATE / OWNER VISUAL ACCEPTANCE PENDING / NOT INDEPENDENTLY QUALIFIED / NOT RELEASED.** October 22, 2026.
+
+Branch `fix/v6.8.5.2-e1-owner-corrections`; final product/test source `80d6da717fc70f8084eb1d24a10b16806e078bc2`, tree `24b71f3d1958d86877e736073cfafaeaa6c67977`. Replaces the earlier unaccepted presentation with one inline footer (no empty disclosure/status row), 840px Full target, 22px cell-relative pinch, illuminated black aperture, composer-only handoff through the existing Horizon mask, and real Mini scene hover/click/drag/keyboard input. Existing scene, routing, draft, native Senses, session and financial authority remain. Six affected files passed uncached at aperture checkpoint `ac94759`; the two input files passed again at final source. Final forced typecheck/build (including current-version verification) pass. Full/Mini Lit light/dark at 3440×1440, responsive/reduced motion and real live-scene receipts are preserved.
+
+[Source RCA, screenshots, receipts, limits, Mac startup and complete Luna Gate F inventory](docs/build-contract/v6.8.5.2/evidence/composer-visual-recovery/README.md). Fingerprint `1b318414bbb2dcc69863865d8b71947ac3e07c70ef18a4ea10bee7107c239dfe` (1,248 non-documentation entries). Previous “Gate E complete” sections below are retained history; the owner had not accepted their appearance. Original qualification and external evidence remain unchanged. Exact reference PNG bytes are unavailable; no original-image hash/parity claim. Software fallback Retry pointer interception remains documented; no unrelated correction is included.
+
+**STOP for owner visual acceptance.** Luna's Gate F starts only after acceptance: mechanical version/lockfile/constants bump, accurate release records, claim/manifest reconciliation, new source freeze and separately authorized bounded independent qualification. Source/package remain consistently **6.8.5.1** at this Gate E hold. Main remains `369e2685ccb26a1496aad0306d8410f8ff8d94cd`. No full grid, paid provider calls, native-Mac data access, baseline promotion or tag.
+
+---
+
 # v6.8.5.2 — GATE E COMPLETE / OWNER VISUAL ACCEPTANCE PENDING
 
 ENGINEERING CANDIDATE / NOT INDEPENDENTLY QUALIFIED / NOT RELEASED.

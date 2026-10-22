@@ -1,0 +1,2445 @@
+{
+  "at": "2026-10-22T20:45:28.891Z",
+  "environment": "Linux Chromium, software WebGL, 100% zoom, DPR 1; not owner-Mac acceptance",
+  "runs": {
+    "light": {
+      "initial": {
+        "tier": {
+          "tier": "lit",
+          "reason": "user-choice",
+          "ceiling": "living",
+          "p95": -1
+        },
+        "deform": "geometry",
+        "claim": {
+          "geom": {
+            "x": 1408.0000610351562,
+            "y": 1302,
+            "w": 840,
+            "h": 106,
+            "r": 44
+          },
+          "band": 22,
+          "push": 16
+        },
+        "black": "rgb(0, 0, 0)",
+        "stage": {
+          "x": 536,
+          "y": 275.875,
+          "w": 2584,
+          "h": 1152.125
+        },
+        "neural": {
+          "x": 536,
+          "y": 275.875,
+          "w": 2584,
+          "h": 1002.125
+        },
+        "void": {
+          "x": 1408,
+          "y": 1302,
+          "w": 840,
+          "h": 106
+        },
+        "horizon": {
+          "--tai-hx": "",
+          "--tai-hy": "",
+          "--tai-hrx": "",
+          "--tai-hry": ""
+        },
+        "input": {
+          "rect": {
+            "x": 1432,
+            "y": 1318,
+            "w": 792,
+            "h": 36
+          },
+          "length": 0,
+          "scrollHeight": 36,
+          "clientHeight": 36,
+          "overflow": "hidden"
+        },
+        "surfaceCanvases": 1,
+        "composerCount": 1,
+        "neuralLiveness": "Still network · 3D unavailable",
+        "neuralFallback": "The 3D visualization stopped (No first frame within 4 seconds. Retry the renderer or use the still network.). Reactions are still recorded below."
+      },
+      "full": {
+        "root": {
+          "x": 1408,
+          "y": 1302,
+          "w": 840,
+          "h": 106,
+          "right": 2248,
+          "bottom": 1408
+        },
+        "bar": {
+          "x": 1432,
+          "y": 1364,
+          "w": 792,
+          "h": 30,
+          "right": 2224,
+          "bottom": 1394
+        },
+        "status": {
+          "x": 1793.78125,
+          "y": 1364,
+          "w": 430.21875,
+          "h": 30,
+          "right": 2224,
+          "bottom": 1394,
+          "text": "Local · Not started",
+          "inside": true
+        },
+        "buttons": [
+          {
+            "x": 1432,
+            "y": 1364,
+            "w": 85.21875,
+            "h": 30,
+            "right": 1517.21875,
+            "bottom": 1394,
+            "label": "Destinations"
+          },
+          {
+            "x": 1525.21875,
+            "y": 1364,
+            "w": 142,
+            "h": 30,
+            "right": 1667.21875,
+            "bottom": 1394,
+            "label": "Voice voice: Voice · Choose…"
+          },
+          {
+            "x": 1675.21875,
+            "y": 1364,
+            "w": 110.5625,
+            "h": 30,
+            "right": 1785.78125,
+            "bottom": 1394,
+            "label": "Check Readiness"
+          }
+        ],
+        "details": 0,
+        "black": "rgb(0, 0, 0)",
+        "overflow": false,
+        "rail": {
+          "x": 272,
+          "y": 190,
+          "w": 250,
+          "h": 1238,
+          "right": 522,
+          "bottom": 1428
+        },
+        "surfaceMask": "none",
+        "horizonMask": null
+      },
+      "models": [
+        {
+          "mode": "xai-realtime",
+          "measurement": {
+            "tier": {
+              "tier": "lit",
+              "reason": "user-choice",
+              "ceiling": "living",
+              "p95": -1
+            },
+            "deform": "geometry",
+            "claim": {
+              "geom": {
+                "x": 1408.0000610351562,
+                "y": 1302,
+                "w": 840,
+                "h": 106,
+                "r": 44
+              },
+              "band": 22,
+              "push": 16
+            },
+            "black": "rgb(0, 0, 0)",
+            "stage": {
+              "x": 536,
+              "y": 275.875,
+              "w": 2584,
+              "h": 1152.125
+            },
+            "neural": {
+              "x": 536,
+              "y": 275.875,
+              "w": 2584,
+              "h": 1002.125
+            },
+            "void": {
+              "x": 1408,
+              "y": 1302,
+              "w": 840,
+              "h": 106
+            },
+            "horizon": {
+              "--tai-hx": "",
+              "--tai-hy": "",
+              "--tai-hrx": "",
+              "--tai-hry": ""
+            },
+            "input": {
+              "rect": {
+                "x": 1432,
+                "y": 1318,
+                "w": 792,
+                "h": 36
+              },
+              "length": 0,
+              "scrollHeight": 36,
+              "clientHeight": 36,
+              "overflow": "hidden"
+            },
+            "surfaceCanvases": 1,
+            "composerCount": 1,
+            "neuralLiveness": "Still network · 3D unavailable",
+            "neuralFallback": "The 3D visualization stopped (No first frame within 4 seconds. Retry the renderer or use the still network.). Reactions are still recorded below."
+          }
+        },
+        {
+          "mode": "gemini-live-free",
+          "measurement": {
+            "tier": {
+              "tier": "lit",
+              "reason": "user-choice",
+              "ceiling": "living",
+              "p95": -1
+            },
+            "deform": "geometry",
+            "claim": {
+              "geom": {
+                "x": 1408.0000610351562,
+                "y": 1302,
+                "w": 840,
+                "h": 106,
+                "r": 44
+              },
+              "band": 22,
+              "push": 16
+            },
+            "black": "rgb(0, 0, 0)",
+            "stage": {
+              "x": 536,
+              "y": 275.875,
+              "w": 2584,
+              "h": 1152.125
+            },
+            "neural": {
+              "x": 536,
+              "y": 275.875,
+              "w": 2584,
+              "h": 1002.125
+            },
+            "void": {
+              "x": 1408,
+              "y": 1302,
+              "w": 840,
+              "h": 106
+            },
+            "horizon": {
+              "--tai-hx": "",
+              "--tai-hy": "",
+              "--tai-hrx": "",
+              "--tai-hry": ""
+            },
+            "input": {
+              "rect": {
+                "x": 1432,
+                "y": 1318,
+                "w": 792,
+                "h": 36
+              },
+              "length": 0,
+              "scrollHeight": 36,
+              "clientHeight": 36,
+              "overflow": "hidden"
+            },
+            "surfaceCanvases": 1,
+            "composerCount": 1,
+            "neuralLiveness": "Still network · 3D unavailable",
+            "neuralFallback": "The 3D visualization stopped (No first frame within 4 seconds. Retry the renderer or use the still network.). Reactions are still recorded below."
+          }
+        },
+        {
+          "mode": "qwen-text",
+          "measurement": {
+            "tier": {
+              "tier": "lit",
+              "reason": "user-choice",
+              "ceiling": "living",
+              "p95": -1
+            },
+            "deform": "geometry",
+            "claim": {
+              "geom": {
+                "x": 1408.0000610351562,
+                "y": 1302,
+                "w": 840,
+                "h": 106,
+                "r": 44
+              },
+              "band": 22,
+              "push": 16
+            },
+            "black": "rgb(0, 0, 0)",
+            "stage": {
+              "x": 536,
+              "y": 275.875,
+              "w": 2584,
+              "h": 1152.125
+            },
+            "neural": {
+              "x": 536,
+              "y": 275.875,
+              "w": 2584,
+              "h": 1002.125
+            },
+            "void": {
+              "x": 1408,
+              "y": 1302,
+              "w": 840,
+              "h": 106
+            },
+            "horizon": {
+              "--tai-hx": "",
+              "--tai-hy": "",
+              "--tai-hrx": "",
+              "--tai-hry": ""
+            },
+            "input": {
+              "rect": {
+                "x": 1432,
+                "y": 1318,
+                "w": 792,
+                "h": 36
+              },
+              "length": 0,
+              "scrollHeight": 36,
+              "clientHeight": 36,
+              "overflow": "hidden"
+            },
+            "surfaceCanvases": 1,
+            "composerCount": 1,
+            "neuralLiveness": "Still network · 3D unavailable",
+            "neuralFallback": "The 3D visualization stopped (No first frame within 4 seconds. Retry the renderer or use the still network.). Reactions are still recorded below."
+          }
+        },
+        {
+          "mode": "qwen-local",
+          "measurement": {
+            "tier": {
+              "tier": "lit",
+              "reason": "user-choice",
+              "ceiling": "living",
+              "p95": -1
+            },
+            "deform": "geometry",
+            "claim": {
+              "geom": {
+                "x": 1408.0000610351562,
+                "y": 1302,
+                "w": 840,
+                "h": 106,
+                "r": 44
+              },
+              "band": 22,
+              "push": 16
+            },
+            "black": "rgb(0, 0, 0)",
+            "stage": {
+              "x": 536,
+              "y": 275.875,
+              "w": 2584,
+              "h": 1152.125
+            },
+            "neural": {
+              "x": 536,
+              "y": 275.875,
+              "w": 2584,
+              "h": 1002.125
+            },
+            "void": {
+              "x": 1408,
+              "y": 1302,
+              "w": 840,
+              "h": 106
+            },
+            "horizon": {
+              "--tai-hx": "",
+              "--tai-hy": "",
+              "--tai-hrx": "",
+              "--tai-hry": ""
+            },
+            "input": {
+              "rect": {
+                "x": 1432,
+                "y": 1318,
+                "w": 792,
+                "h": 36
+              },
+              "length": 0,
+              "scrollHeight": 36,
+              "clientHeight": 36,
+              "overflow": "hidden"
+            },
+            "surfaceCanvases": 1,
+            "composerCount": 1,
+            "neuralLiveness": "Still network · 3D unavailable",
+            "neuralFallback": "The 3D visualization stopped (No first frame within 4 seconds. Retry the renderer or use the still network.). Reactions are still recorded below."
+          }
+        }
+      ],
+      "readiness": {
+        "tier": {
+          "tier": "lit",
+          "reason": "user-choice",
+          "ceiling": "living",
+          "p95": -1
+        },
+        "deform": "geometry",
+        "claim": {
+          "geom": {
+            "x": 1408.0000610351562,
+            "y": 1302,
+            "w": 840,
+            "h": 106,
+            "r": 44
+          },
+          "band": 22,
+          "push": 16
+        },
+        "black": "rgb(0, 0, 0)",
+        "stage": {
+          "x": 536,
+          "y": 275.875,
+          "w": 2584,
+          "h": 1152.125
+        },
+        "neural": {
+          "x": 536,
+          "y": 275.875,
+          "w": 2584,
+          "h": 1002.125
+        },
+        "void": {
+          "x": 1408,
+          "y": 1302,
+          "w": 840,
+          "h": 106
+        },
+        "horizon": {
+          "--tai-hx": "",
+          "--tai-hy": "",
+          "--tai-hrx": "",
+          "--tai-hry": ""
+        },
+        "input": {
+          "rect": {
+            "x": 1432,
+            "y": 1318,
+            "w": 792,
+            "h": 36
+          },
+          "length": 0,
+          "scrollHeight": 36,
+          "clientHeight": 36,
+          "overflow": "hidden"
+        },
+        "surfaceCanvases": 1,
+        "composerCount": 1,
+        "neuralLiveness": "Still network · 3D unavailable",
+        "neuralFallback": "The 3D visualization stopped (No first frame within 4 seconds. Retry the renderer or use the still network.). Reactions are still recorded below."
+      },
+      "voiceLoading": {
+        "root": {
+          "x": 1408,
+          "y": 1302,
+          "w": 840,
+          "h": 106,
+          "right": 2248,
+          "bottom": 1408
+        },
+        "bar": {
+          "x": 1432,
+          "y": 1364,
+          "w": 792,
+          "h": 30,
+          "right": 2224,
+          "bottom": 1394
+        },
+        "status": {
+          "x": 1793.78125,
+          "y": 1364,
+          "w": 430.21875,
+          "h": 30,
+          "right": 2224,
+          "bottom": 1394,
+          "text": "Helper unavailable",
+          "inside": true
+        },
+        "buttons": [
+          {
+            "x": 1432,
+            "y": 1364,
+            "w": 85.21875,
+            "h": 30,
+            "right": 1517.21875,
+            "bottom": 1394,
+            "label": "Destinations"
+          },
+          {
+            "x": 1525.21875,
+            "y": 1364,
+            "w": 142,
+            "h": 30,
+            "right": 1667.21875,
+            "bottom": 1394,
+            "label": "Voice voice: Voice · Loading…"
+          },
+          {
+            "x": 1675.21875,
+            "y": 1364,
+            "w": 110.5625,
+            "h": 30,
+            "right": 1785.78125,
+            "bottom": 1394,
+            "label": "Check Readiness"
+          }
+        ],
+        "details": 0,
+        "black": "rgb(0, 0, 0)",
+        "overflow": false,
+        "rail": {
+          "x": 272,
+          "y": 190,
+          "w": 250,
+          "h": 1238,
+          "right": 522,
+          "bottom": 1428
+        },
+        "surfaceMask": "none",
+        "horizonMask": null
+      },
+      "voiceLoaded": {
+        "root": {
+          "x": 1408,
+          "y": 1302,
+          "w": 840,
+          "h": 106,
+          "right": 2248,
+          "bottom": 1408
+        },
+        "bar": {
+          "x": 1432,
+          "y": 1364,
+          "w": 792,
+          "h": 30,
+          "right": 2224,
+          "bottom": 1394
+        },
+        "status": {
+          "x": 1793.78125,
+          "y": 1364,
+          "w": 430.21875,
+          "h": 30,
+          "right": 2224,
+          "bottom": 1394,
+          "text": "Helper unavailable",
+          "inside": true
+        },
+        "buttons": [
+          {
+            "x": 1432,
+            "y": 1364,
+            "w": 85.21875,
+            "h": 30,
+            "right": 1517.21875,
+            "bottom": 1394,
+            "label": "Destinations"
+          },
+          {
+            "x": 1525.21875,
+            "y": 1364,
+            "w": 142,
+            "h": 30,
+            "right": 1667.21875,
+            "bottom": 1394,
+            "label": "Voice voice: Voice · Lee"
+          },
+          {
+            "x": 1675.21875,
+            "y": 1364,
+            "w": 110.5625,
+            "h": 30,
+            "right": 1785.78125,
+            "bottom": 1394,
+            "label": "Check Readiness"
+          }
+        ],
+        "details": 0,
+        "black": "rgb(0, 0, 0)",
+        "overflow": false,
+        "rail": {
+          "x": 272,
+          "y": 190,
+          "w": 250,
+          "h": 1238,
+          "right": 522,
+          "bottom": 1428
+        },
+        "surfaceMask": "none",
+        "horizonMask": null
+      },
+      "prompts": [
+        {
+          "tier": {
+            "tier": "lit",
+            "reason": "user-choice",
+            "ceiling": "living",
+            "p95": -1
+          },
+          "deform": "geometry",
+          "claim": {
+            "geom": {
+              "x": 1408,
+              "y": 1287,
+              "w": 840,
+              "h": 121,
+              "r": 44
+            },
+            "band": 22,
+            "push": 16
+          },
+          "black": "rgb(0, 0, 0)",
+          "stage": {
+            "x": 536,
+            "y": 275.875,
+            "w": 2584,
+            "h": 1152.125
+          },
+          "neural": {
+            "x": 536,
+            "y": 275.875,
+            "w": 2584,
+            "h": 1002.125
+          },
+          "void": {
+            "x": 1408,
+            "y": 1287,
+            "w": 840,
+            "h": 121
+          },
+          "horizon": {
+            "--tai-hx": "",
+            "--tai-hy": "",
+            "--tai-hrx": "",
+            "--tai-hry": ""
+          },
+          "input": {
+            "rect": {
+              "x": 1432,
+              "y": 1303,
+              "w": 792,
+              "h": 51
+            },
+            "length": 42,
+            "scrollHeight": 51,
+            "clientHeight": 51,
+            "overflow": "auto"
+          },
+          "surfaceCanvases": 1,
+          "composerCount": 1,
+          "neuralLiveness": "Still network · 3D unavailable",
+          "neuralFallback": "The 3D visualization stopped (No first frame within 4 seconds. Retry the renderer or use the still network.). Reactions are still recorded below."
+        },
+        {
+          "tier": {
+            "tier": "lit",
+            "reason": "user-choice",
+            "ceiling": "living",
+            "p95": -1
+          },
+          "deform": "geometry",
+          "claim": {
+            "geom": {
+              "x": 1408,
+              "y": 1190,
+              "w": 840,
+              "h": 218,
+              "r": 44
+            },
+            "band": 22,
+            "push": 16
+          },
+          "black": "rgb(0, 0, 0)",
+          "stage": {
+            "x": 536,
+            "y": 275.875,
+            "w": 2584,
+            "h": 1152.125
+          },
+          "neural": {
+            "x": 536,
+            "y": 275.875,
+            "w": 2584,
+            "h": 1002.125
+          },
+          "void": {
+            "x": 1408,
+            "y": 1190,
+            "w": 840,
+            "h": 218
+          },
+          "horizon": {
+            "--tai-hx": "",
+            "--tai-hy": "",
+            "--tai-hrx": "",
+            "--tai-hry": ""
+          },
+          "input": {
+            "rect": {
+              "x": 1432,
+              "y": 1206,
+              "w": 792,
+              "h": 148
+            },
+            "length": 300,
+            "scrollHeight": 213,
+            "clientHeight": 148,
+            "overflow": "auto"
+          },
+          "surfaceCanvases": 1,
+          "composerCount": 1,
+          "neuralLiveness": "Still network · 3D unavailable",
+          "neuralFallback": "The 3D visualization stopped (No first frame within 4 seconds. Retry the renderer or use the still network.). Reactions are still recorded below."
+        },
+        {
+          "tier": {
+            "tier": "lit",
+            "reason": "user-choice",
+            "ceiling": "living",
+            "p95": -1
+          },
+          "deform": "geometry",
+          "claim": {
+            "geom": {
+              "x": 1408,
+              "y": 1190,
+              "w": 840,
+              "h": 218,
+              "r": 44
+            },
+            "band": 22,
+            "push": 16
+          },
+          "black": "rgb(0, 0, 0)",
+          "stage": {
+            "x": 536,
+            "y": 275.875,
+            "w": 2584,
+            "h": 1152.125
+          },
+          "neural": {
+            "x": 536,
+            "y": 275.875,
+            "w": 2584,
+            "h": 1002.125
+          },
+          "void": {
+            "x": 1408,
+            "y": 1190,
+            "w": 840,
+            "h": 218
+          },
+          "horizon": {
+            "--tai-hx": "",
+            "--tai-hy": "",
+            "--tai-hrx": "",
+            "--tai-hry": ""
+          },
+          "input": {
+            "rect": {
+              "x": 1432,
+              "y": 1206,
+              "w": 792,
+              "h": 148
+            },
+            "length": 1000,
+            "scrollHeight": 639,
+            "clientHeight": 148,
+            "overflow": "auto"
+          },
+          "surfaceCanvases": 1,
+          "composerCount": 1,
+          "neuralLiveness": "Still network · 3D unavailable",
+          "neuralFallback": "The 3D visualization stopped (No first frame within 4 seconds. Retry the renderer or use the still network.). Reactions are still recorded below."
+        }
+      ],
+      "desktop": {
+        "tier": {
+          "tier": "lit",
+          "reason": "user-choice",
+          "ceiling": "living",
+          "p95": -1
+        },
+        "deform": "geometry",
+        "claim": {
+          "geom": {
+            "x": 548,
+            "y": 862,
+            "w": 840,
+            "h": 106,
+            "r": 44
+          },
+          "band": 22,
+          "push": 16
+        },
+        "black": "rgb(0, 0, 0)",
+        "stage": {
+          "x": 536,
+          "y": 275.875,
+          "w": 864,
+          "h": 712.125
+        },
+        "neural": {
+          "x": 536,
+          "y": 275.875,
+          "w": 864,
+          "h": 562.125
+        },
+        "void": {
+          "x": 548,
+          "y": 862,
+          "w": 840,
+          "h": 106
+        },
+        "horizon": {
+          "--tai-hx": "",
+          "--tai-hy": "",
+          "--tai-hrx": "",
+          "--tai-hry": ""
+        },
+        "input": {
+          "rect": {
+            "x": 572,
+            "y": 878,
+            "w": 792,
+            "h": 36
+          },
+          "length": 0,
+          "scrollHeight": 36,
+          "clientHeight": 36,
+          "overflow": "hidden"
+        },
+        "surfaceCanvases": 1,
+        "composerCount": 1,
+        "neuralLiveness": "Still network · 3D unavailable",
+        "neuralFallback": "The 3D visualization stopped (No first frame within 4 seconds. Retry the renderer or use the still network.). Reactions are still recorded below."
+      },
+      "mini": {
+        "root": {
+          "x": 102.828125,
+          "y": 888,
+          "w": 440,
+          "h": 96,
+          "right": 542.828125,
+          "bottom": 984
+        },
+        "bar": {
+          "x": 118.828125,
+          "y": 944,
+          "w": 408,
+          "h": 30,
+          "right": 526.828125,
+          "bottom": 974
+        },
+        "status": {
+          "x": 353.671875,
+          "y": 944,
+          "w": 173.15625,
+          "h": 30,
+          "right": 526.828125,
+          "bottom": 974,
+          "text": "Helper unavailable",
+          "inside": true
+        },
+        "buttons": [
+          {
+            "x": 118.828125,
+            "y": 944,
+            "w": 54.203125,
+            "h": 30,
+            "right": 173.03125,
+            "bottom": 974,
+            "label": "Destinations"
+          },
+          {
+            "x": 179.03125,
+            "y": 944,
+            "w": 112,
+            "h": 30,
+            "right": 291.03125,
+            "bottom": 974,
+            "label": "Voice voice: Voice · Lee"
+          },
+          {
+            "x": 297.03125,
+            "y": 944,
+            "w": 50.640625,
+            "h": 30,
+            "right": 347.671875,
+            "bottom": 974,
+            "label": "Check Readiness"
+          }
+        ],
+        "details": 0,
+        "black": "rgb(0, 0, 0)",
+        "overflow": false,
+        "rail": {
+          "x": 272,
+          "y": 190,
+          "w": 250,
+          "h": 798,
+          "right": 522,
+          "bottom": 988
+        },
+        "surfaceMask": "none",
+        "horizonMask": null
+      },
+      "clicks": [],
+      "livePointerProof": "Separate visual-recovery-live.mjs; no live-VFX PASS inferred from this profile",
+      "responsive": [],
+      "voiceCalls": [
+        {
+          "path": "/launcher/tai/speech/launch"
+        },
+        {
+          "path": "/launcher/tai/speech/events",
+          "cmd": null
+        },
+        {
+          "path": "/launcher/tai/speech/command",
+          "cmd": "hello"
+        },
+        {
+          "path": "/launcher/tai/speech/command",
+          "cmd": "voices"
+        },
+        {
+          "path": "/launcher/tai/speech/status",
+          "cmd": null
+        },
+        {
+          "path": "/launcher/tai/speech/launch"
+        }
+      ],
+      "result": "PASS",
+      "calls": [
+        {
+          "path": "/bench/runs",
+          "method": "GET"
+        },
+        {
+          "path": "/repo/status",
+          "method": "GET"
+        },
+        {
+          "path": "/bench/runs",
+          "method": "GET"
+        },
+        {
+          "path": "/repo/status",
+          "method": "GET"
+        },
+        {
+          "path": "/tai/xai/broker-status",
+          "method": "GET"
+        },
+        {
+          "path": "/tai/local/status",
+          "method": "GET"
+        },
+        {
+          "path": "/tai/local/status",
+          "method": "GET"
+        },
+        {
+          "path": "/tai/speech/status",
+          "method": "GET"
+        },
+        {
+          "path": "/tai/local/status",
+          "method": "GET"
+        },
+        {
+          "path": "/tai/speech/status",
+          "method": "GET"
+        },
+        {
+          "path": "/tai/local/status",
+          "method": "GET"
+        },
+        {
+          "path": "/tai/speech/status",
+          "method": "GET"
+        }
+      ],
+      "blocked": [
+        "https://fonts.googleapis.com/css2",
+        "https://grok.com/grok-app-builder/extensions.js"
+      ],
+      "errors": []
+    },
+    "dark": {
+      "initial": {
+        "tier": {
+          "tier": "lit",
+          "reason": "user-choice",
+          "ceiling": "living",
+          "p95": -1
+        },
+        "deform": "geometry",
+        "claim": {
+          "geom": {
+            "x": 1408.0000610351562,
+            "y": 1302,
+            "w": 840,
+            "h": 106,
+            "r": 44
+          },
+          "band": 22,
+          "push": 16
+        },
+        "black": "rgb(0, 0, 0)",
+        "stage": {
+          "x": 536,
+          "y": 275.875,
+          "w": 2584,
+          "h": 1152.125
+        },
+        "neural": {
+          "x": 536,
+          "y": 275.875,
+          "w": 2584,
+          "h": 1002.125
+        },
+        "void": {
+          "x": 1408,
+          "y": 1302,
+          "w": 840,
+          "h": 106
+        },
+        "horizon": {
+          "--tai-hx": "",
+          "--tai-hy": "",
+          "--tai-hrx": "",
+          "--tai-hry": ""
+        },
+        "input": {
+          "rect": {
+            "x": 1432,
+            "y": 1318,
+            "w": 792,
+            "h": 36
+          },
+          "length": 0,
+          "scrollHeight": 36,
+          "clientHeight": 36,
+          "overflow": "hidden"
+        },
+        "surfaceCanvases": 1,
+        "composerCount": 1,
+        "neuralLiveness": "Still network · 3D unavailable",
+        "neuralFallback": "The 3D visualization stopped (No first frame within 4 seconds. Retry the renderer or use the still network.). Reactions are still recorded below."
+      },
+      "full": {
+        "root": {
+          "x": 1408,
+          "y": 1302,
+          "w": 840,
+          "h": 106,
+          "right": 2248,
+          "bottom": 1408
+        },
+        "bar": {
+          "x": 1432,
+          "y": 1364,
+          "w": 792,
+          "h": 30,
+          "right": 2224,
+          "bottom": 1394
+        },
+        "status": {
+          "x": 1793.78125,
+          "y": 1364,
+          "w": 430.21875,
+          "h": 30,
+          "right": 2224,
+          "bottom": 1394,
+          "text": "Local · Not started",
+          "inside": true
+        },
+        "buttons": [
+          {
+            "x": 1432,
+            "y": 1364,
+            "w": 85.21875,
+            "h": 30,
+            "right": 1517.21875,
+            "bottom": 1394,
+            "label": "Destinations"
+          },
+          {
+            "x": 1525.21875,
+            "y": 1364,
+            "w": 142,
+            "h": 30,
+            "right": 1667.21875,
+            "bottom": 1394,
+            "label": "Voice voice: Voice · Choose…"
+          },
+          {
+            "x": 1675.21875,
+            "y": 1364,
+            "w": 110.5625,
+            "h": 30,
+            "right": 1785.78125,
+            "bottom": 1394,
+            "label": "Check Readiness"
+          }
+        ],
+        "details": 0,
+        "black": "rgb(0, 0, 0)",
+        "overflow": false,
+        "rail": {
+          "x": 272,
+          "y": 190,
+          "w": 250,
+          "h": 1238,
+          "right": 522,
+          "bottom": 1428
+        },
+        "surfaceMask": "none",
+        "horizonMask": null
+      },
+      "models": [
+        {
+          "mode": "xai-realtime",
+          "measurement": {
+            "tier": {
+              "tier": "lit",
+              "reason": "user-choice",
+              "ceiling": "living",
+              "p95": -1
+            },
+            "deform": "geometry",
+            "claim": {
+              "geom": {
+                "x": 1408.0000610351562,
+                "y": 1302,
+                "w": 840,
+                "h": 106,
+                "r": 44
+              },
+              "band": 22,
+              "push": 16
+            },
+            "black": "rgb(0, 0, 0)",
+            "stage": {
+              "x": 536,
+              "y": 275.875,
+              "w": 2584,
+              "h": 1152.125
+            },
+            "neural": {
+              "x": 536,
+              "y": 275.875,
+              "w": 2584,
+              "h": 1002.125
+            },
+            "void": {
+              "x": 1408,
+              "y": 1302,
+              "w": 840,
+              "h": 106
+            },
+            "horizon": {
+              "--tai-hx": "",
+              "--tai-hy": "",
+              "--tai-hrx": "",
+              "--tai-hry": ""
+            },
+            "input": {
+              "rect": {
+                "x": 1432,
+                "y": 1318,
+                "w": 792,
+                "h": 36
+              },
+              "length": 0,
+              "scrollHeight": 36,
+              "clientHeight": 36,
+              "overflow": "hidden"
+            },
+            "surfaceCanvases": 1,
+            "composerCount": 1,
+            "neuralLiveness": "Still network · 3D unavailable",
+            "neuralFallback": "The 3D visualization stopped (No first frame within 4 seconds. Retry the renderer or use the still network.). Reactions are still recorded below."
+          }
+        },
+        {
+          "mode": "gemini-live-free",
+          "measurement": {
+            "tier": {
+              "tier": "lit",
+              "reason": "user-choice",
+              "ceiling": "living",
+              "p95": -1
+            },
+            "deform": "geometry",
+            "claim": {
+              "geom": {
+                "x": 1408.0000610351562,
+                "y": 1302,
+                "w": 840,
+                "h": 106,
+                "r": 44
+              },
+              "band": 22,
+              "push": 16
+            },
+            "black": "rgb(0, 0, 0)",
+            "stage": {
+              "x": 536,
+              "y": 275.875,
+              "w": 2584,
+              "h": 1152.125
+            },
+            "neural": {
+              "x": 536,
+              "y": 275.875,
+              "w": 2584,
+              "h": 1002.125
+            },
+            "void": {
+              "x": 1408,
+              "y": 1302,
+              "w": 840,
+              "h": 106
+            },
+            "horizon": {
+              "--tai-hx": "",
+              "--tai-hy": "",
+              "--tai-hrx": "",
+              "--tai-hry": ""
+            },
+            "input": {
+              "rect": {
+                "x": 1432,
+                "y": 1318,
+                "w": 792,
+                "h": 36
+              },
+              "length": 0,
+              "scrollHeight": 36,
+              "clientHeight": 36,
+              "overflow": "hidden"
+            },
+            "surfaceCanvases": 1,
+            "composerCount": 1,
+            "neuralLiveness": "Still network · 3D unavailable",
+            "neuralFallback": "The 3D visualization stopped (No first frame within 4 seconds. Retry the renderer or use the still network.). Reactions are still recorded below."
+          }
+        },
+        {
+          "mode": "qwen-text",
+          "measurement": {
+            "tier": {
+              "tier": "lit",
+              "reason": "user-choice",
+              "ceiling": "living",
+              "p95": -1
+            },
+            "deform": "geometry",
+            "claim": {
+              "geom": {
+                "x": 1408.0000610351562,
+                "y": 1302,
+                "w": 840,
+                "h": 106,
+                "r": 44
+              },
+              "band": 22,
+              "push": 16
+            },
+            "black": "rgb(0, 0, 0)",
+            "stage": {
+              "x": 536,
+              "y": 275.875,
+              "w": 2584,
+              "h": 1152.125
+            },
+            "neural": {
+              "x": 536,
+              "y": 275.875,
+              "w": 2584,
+              "h": 1002.125
+            },
+            "void": {
+              "x": 1408,
+              "y": 1302,
+              "w": 840,
+              "h": 106
+            },
+            "horizon": {
+              "--tai-hx": "",
+              "--tai-hy": "",
+              "--tai-hrx": "",
+              "--tai-hry": ""
+            },
+            "input": {
+              "rect": {
+                "x": 1432,
+                "y": 1318,
+                "w": 792,
+                "h": 36
+              },
+              "length": 0,
+              "scrollHeight": 36,
+              "clientHeight": 36,
+              "overflow": "hidden"
+            },
+            "surfaceCanvases": 1,
+            "composerCount": 1,
+            "neuralLiveness": "Still network · 3D unavailable",
+            "neuralFallback": "The 3D visualization stopped (No first frame within 4 seconds. Retry the renderer or use the still network.). Reactions are still recorded below."
+          }
+        },
+        {
+          "mode": "qwen-local",
+          "measurement": {
+            "tier": {
+              "tier": "lit",
+              "reason": "user-choice",
+              "ceiling": "living",
+              "p95": -1
+            },
+            "deform": "geometry",
+            "claim": {
+              "geom": {
+                "x": 1408.0000610351562,
+                "y": 1302,
+                "w": 840,
+                "h": 106,
+                "r": 44
+              },
+              "band": 22,
+              "push": 16
+            },
+            "black": "rgb(0, 0, 0)",
+            "stage": {
+              "x": 536,
+              "y": 275.875,
+              "w": 2584,
+              "h": 1152.125
+            },
+            "neural": {
+              "x": 536,
+              "y": 275.875,
+              "w": 2584,
+              "h": 1002.125
+            },
+            "void": {
+              "x": 1408,
+              "y": 1302,
+              "w": 840,
+              "h": 106
+            },
+            "horizon": {
+              "--tai-hx": "",
+              "--tai-hy": "",
+              "--tai-hrx": "",
+              "--tai-hry": ""
+            },
+            "input": {
+              "rect": {
+                "x": 1432,
+                "y": 1318,
+                "w": 792,
+                "h": 36
+              },
+              "length": 0,
+              "scrollHeight": 36,
+              "clientHeight": 36,
+              "overflow": "hidden"
+            },
+            "surfaceCanvases": 1,
+            "composerCount": 1,
+            "neuralLiveness": "Still network · 3D unavailable",
+            "neuralFallback": "The 3D visualization stopped (No first frame within 4 seconds. Retry the renderer or use the still network.). Reactions are still recorded below."
+          }
+        }
+      ],
+      "readiness": {
+        "tier": {
+          "tier": "lit",
+          "reason": "user-choice",
+          "ceiling": "living",
+          "p95": -1
+        },
+        "deform": "geometry",
+        "claim": {
+          "geom": {
+            "x": 1408.0000610351562,
+            "y": 1302,
+            "w": 840,
+            "h": 106,
+            "r": 44
+          },
+          "band": 22,
+          "push": 16
+        },
+        "black": "rgb(0, 0, 0)",
+        "stage": {
+          "x": 536,
+          "y": 275.875,
+          "w": 2584,
+          "h": 1152.125
+        },
+        "neural": {
+          "x": 536,
+          "y": 275.875,
+          "w": 2584,
+          "h": 1002.125
+        },
+        "void": {
+          "x": 1408,
+          "y": 1302,
+          "w": 840,
+          "h": 106
+        },
+        "horizon": {
+          "--tai-hx": "",
+          "--tai-hy": "",
+          "--tai-hrx": "",
+          "--tai-hry": ""
+        },
+        "input": {
+          "rect": {
+            "x": 1432,
+            "y": 1318,
+            "w": 792,
+            "h": 36
+          },
+          "length": 0,
+          "scrollHeight": 36,
+          "clientHeight": 36,
+          "overflow": "hidden"
+        },
+        "surfaceCanvases": 1,
+        "composerCount": 1,
+        "neuralLiveness": "Still network · 3D unavailable",
+        "neuralFallback": "The 3D visualization stopped (No first frame within 4 seconds. Retry the renderer or use the still network.). Reactions are still recorded below."
+      },
+      "voiceLoading": {
+        "root": {
+          "x": 1408,
+          "y": 1302,
+          "w": 840,
+          "h": 106,
+          "right": 2248,
+          "bottom": 1408
+        },
+        "bar": {
+          "x": 1432,
+          "y": 1364,
+          "w": 792,
+          "h": 30,
+          "right": 2224,
+          "bottom": 1394
+        },
+        "status": {
+          "x": 1793.78125,
+          "y": 1364,
+          "w": 430.21875,
+          "h": 30,
+          "right": 2224,
+          "bottom": 1394,
+          "text": "Helper unavailable",
+          "inside": true
+        },
+        "buttons": [
+          {
+            "x": 1432,
+            "y": 1364,
+            "w": 85.21875,
+            "h": 30,
+            "right": 1517.21875,
+            "bottom": 1394,
+            "label": "Destinations"
+          },
+          {
+            "x": 1525.21875,
+            "y": 1364,
+            "w": 142,
+            "h": 30,
+            "right": 1667.21875,
+            "bottom": 1394,
+            "label": "Voice voice: Voice · Loading…"
+          },
+          {
+            "x": 1675.21875,
+            "y": 1364,
+            "w": 110.5625,
+            "h": 30,
+            "right": 1785.78125,
+            "bottom": 1394,
+            "label": "Check Readiness"
+          }
+        ],
+        "details": 0,
+        "black": "rgb(0, 0, 0)",
+        "overflow": false,
+        "rail": {
+          "x": 272,
+          "y": 190,
+          "w": 250,
+          "h": 1238,
+          "right": 522,
+          "bottom": 1428
+        },
+        "surfaceMask": "none",
+        "horizonMask": null
+      },
+      "voiceLoaded": {
+        "root": {
+          "x": 1408,
+          "y": 1302,
+          "w": 840,
+          "h": 106,
+          "right": 2248,
+          "bottom": 1408
+        },
+        "bar": {
+          "x": 1432,
+          "y": 1364,
+          "w": 792,
+          "h": 30,
+          "right": 2224,
+          "bottom": 1394
+        },
+        "status": {
+          "x": 1793.78125,
+          "y": 1364,
+          "w": 430.21875,
+          "h": 30,
+          "right": 2224,
+          "bottom": 1394,
+          "text": "Helper unavailable",
+          "inside": true
+        },
+        "buttons": [
+          {
+            "x": 1432,
+            "y": 1364,
+            "w": 85.21875,
+            "h": 30,
+            "right": 1517.21875,
+            "bottom": 1394,
+            "label": "Destinations"
+          },
+          {
+            "x": 1525.21875,
+            "y": 1364,
+            "w": 142,
+            "h": 30,
+            "right": 1667.21875,
+            "bottom": 1394,
+            "label": "Voice voice: Voice · Lee"
+          },
+          {
+            "x": 1675.21875,
+            "y": 1364,
+            "w": 110.5625,
+            "h": 30,
+            "right": 1785.78125,
+            "bottom": 1394,
+            "label": "Check Readiness"
+          }
+        ],
+        "details": 0,
+        "black": "rgb(0, 0, 0)",
+        "overflow": false,
+        "rail": {
+          "x": 272,
+          "y": 190,
+          "w": 250,
+          "h": 1238,
+          "right": 522,
+          "bottom": 1428
+        },
+        "surfaceMask": "none",
+        "horizonMask": null
+      },
+      "prompts": [
+        {
+          "tier": {
+            "tier": "lit",
+            "reason": "user-choice",
+            "ceiling": "living",
+            "p95": -1
+          },
+          "deform": "geometry",
+          "claim": {
+            "geom": {
+              "x": 1408,
+              "y": 1287,
+              "w": 840,
+              "h": 121,
+              "r": 44
+            },
+            "band": 22,
+            "push": 16
+          },
+          "black": "rgb(0, 0, 0)",
+          "stage": {
+            "x": 536,
+            "y": 275.875,
+            "w": 2584,
+            "h": 1152.125
+          },
+          "neural": {
+            "x": 536,
+            "y": 275.875,
+            "w": 2584,
+            "h": 1002.125
+          },
+          "void": {
+            "x": 1408,
+            "y": 1287,
+            "w": 840,
+            "h": 121
+          },
+          "horizon": {
+            "--tai-hx": "",
+            "--tai-hy": "",
+            "--tai-hrx": "",
+            "--tai-hry": ""
+          },
+          "input": {
+            "rect": {
+              "x": 1432,
+              "y": 1303,
+              "w": 792,
+              "h": 51
+            },
+            "length": 42,
+            "scrollHeight": 51,
+            "clientHeight": 51,
+            "overflow": "auto"
+          },
+          "surfaceCanvases": 1,
+          "composerCount": 1,
+          "neuralLiveness": "Still network · 3D unavailable",
+          "neuralFallback": "The 3D visualization stopped (No first frame within 4 seconds. Retry the renderer or use the still network.). Reactions are still recorded below."
+        },
+        {
+          "tier": {
+            "tier": "lit",
+            "reason": "user-choice",
+            "ceiling": "living",
+            "p95": -1
+          },
+          "deform": "geometry",
+          "claim": {
+            "geom": {
+              "x": 1408,
+              "y": 1190,
+              "w": 840,
+              "h": 218,
+              "r": 44
+            },
+            "band": 22,
+            "push": 16
+          },
+          "black": "rgb(0, 0, 0)",
+          "stage": {
+            "x": 536,
+            "y": 275.875,
+            "w": 2584,
+            "h": 1152.125
+          },
+          "neural": {
+            "x": 536,
+            "y": 275.875,
+            "w": 2584,
+            "h": 1002.125
+          },
+          "void": {
+            "x": 1408,
+            "y": 1190,
+            "w": 840,
+            "h": 218
+          },
+          "horizon": {
+            "--tai-hx": "",
+            "--tai-hy": "",
+            "--tai-hrx": "",
+            "--tai-hry": ""
+          },
+          "input": {
+            "rect": {
+              "x": 1432,
+              "y": 1206,
+              "w": 792,
+              "h": 148
+            },
+            "length": 300,
+            "scrollHeight": 213,
+            "clientHeight": 148,
+            "overflow": "auto"
+          },
+          "surfaceCanvases": 1,
+          "composerCount": 1,
+          "neuralLiveness": "Still network · 3D unavailable",
+          "neuralFallback": "The 3D visualization stopped (No first frame within 4 seconds. Retry the renderer or use the still network.). Reactions are still recorded below."
+        },
+        {
+          "tier": {
+            "tier": "lit",
+            "reason": "user-choice",
+            "ceiling": "living",
+            "p95": -1
+          },
+          "deform": "geometry",
+          "claim": {
+            "geom": {
+              "x": 1408,
+              "y": 1190,
+              "w": 840,
+              "h": 218,
+              "r": 44
+            },
+            "band": 22,
+            "push": 16
+          },
+          "black": "rgb(0, 0, 0)",
+          "stage": {
+            "x": 536,
+            "y": 275.875,
+            "w": 2584,
+            "h": 1152.125
+          },
+          "neural": {
+            "x": 536,
+            "y": 275.875,
+            "w": 2584,
+            "h": 1002.125
+          },
+          "void": {
+            "x": 1408,
+            "y": 1190,
+            "w": 840,
+            "h": 218
+          },
+          "horizon": {
+            "--tai-hx": "",
+            "--tai-hy": "",
+            "--tai-hrx": "",
+            "--tai-hry": ""
+          },
+          "input": {
+            "rect": {
+              "x": 1432,
+              "y": 1206,
+              "w": 792,
+              "h": 148
+            },
+            "length": 1000,
+            "scrollHeight": 639,
+            "clientHeight": 148,
+            "overflow": "auto"
+          },
+          "surfaceCanvases": 1,
+          "composerCount": 1,
+          "neuralLiveness": "Still network · 3D unavailable",
+          "neuralFallback": "The 3D visualization stopped (No first frame within 4 seconds. Retry the renderer or use the still network.). Reactions are still recorded below."
+        }
+      ],
+      "desktop": {
+        "tier": {
+          "tier": "lit",
+          "reason": "user-choice",
+          "ceiling": "living",
+          "p95": -1
+        },
+        "deform": "geometry",
+        "claim": {
+          "geom": {
+            "x": 548,
+            "y": 862,
+            "w": 840,
+            "h": 106,
+            "r": 44
+          },
+          "band": 22,
+          "push": 16
+        },
+        "black": "rgb(0, 0, 0)",
+        "stage": {
+          "x": 536,
+          "y": 275.875,
+          "w": 864,
+          "h": 712.125
+        },
+        "neural": {
+          "x": 536,
+          "y": 275.875,
+          "w": 864,
+          "h": 562.125
+        },
+        "void": {
+          "x": 548,
+          "y": 862,
+          "w": 840,
+          "h": 106
+        },
+        "horizon": {
+          "--tai-hx": "",
+          "--tai-hy": "",
+          "--tai-hrx": "",
+          "--tai-hry": ""
+        },
+        "input": {
+          "rect": {
+            "x": 572,
+            "y": 878,
+            "w": 792,
+            "h": 36
+          },
+          "length": 0,
+          "scrollHeight": 36,
+          "clientHeight": 36,
+          "overflow": "hidden"
+        },
+        "surfaceCanvases": 1,
+        "composerCount": 1,
+        "neuralLiveness": "Still network · 3D unavailable",
+        "neuralFallback": "The 3D visualization stopped (No first frame within 4 seconds. Retry the renderer or use the still network.). Reactions are still recorded below."
+      },
+      "mini": {
+        "root": {
+          "x": 102.828125,
+          "y": 888,
+          "w": 440,
+          "h": 96,
+          "right": 542.828125,
+          "bottom": 984
+        },
+        "bar": {
+          "x": 118.828125,
+          "y": 944,
+          "w": 408,
+          "h": 30,
+          "right": 526.828125,
+          "bottom": 974
+        },
+        "status": {
+          "x": 353.671875,
+          "y": 944,
+          "w": 173.15625,
+          "h": 30,
+          "right": 526.828125,
+          "bottom": 974,
+          "text": "Helper unavailable",
+          "inside": true
+        },
+        "buttons": [
+          {
+            "x": 118.828125,
+            "y": 944,
+            "w": 54.203125,
+            "h": 30,
+            "right": 173.03125,
+            "bottom": 974,
+            "label": "Destinations"
+          },
+          {
+            "x": 179.03125,
+            "y": 944,
+            "w": 112,
+            "h": 30,
+            "right": 291.03125,
+            "bottom": 974,
+            "label": "Voice voice: Voice · Lee"
+          },
+          {
+            "x": 297.03125,
+            "y": 944,
+            "w": 50.640625,
+            "h": 30,
+            "right": 347.671875,
+            "bottom": 974,
+            "label": "Check Readiness"
+          }
+        ],
+        "details": 0,
+        "black": "rgb(0, 0, 0)",
+        "overflow": false,
+        "rail": {
+          "x": 272,
+          "y": 190,
+          "w": 250,
+          "h": 798,
+          "right": 522,
+          "bottom": 988
+        },
+        "surfaceMask": "none",
+        "horizonMask": null
+      },
+      "clicks": [],
+      "livePointerProof": "Separate visual-recovery-live.mjs; no live-VFX PASS inferred from this profile",
+      "responsive": [
+        {
+          "width": 1440,
+          "boxes": {
+            "root": {
+              "x": 102.828125,
+              "y": 888,
+              "w": 440,
+              "h": 96,
+              "right": 542.828125,
+              "bottom": 984
+            },
+            "bar": {
+              "x": 118.828125,
+              "y": 944,
+              "w": 408,
+              "h": 30,
+              "right": 526.828125,
+              "bottom": 974
+            },
+            "status": {
+              "x": 353.671875,
+              "y": 944,
+              "w": 137.15625,
+              "h": 30,
+              "right": 490.828125,
+              "bottom": 974,
+              "text": "Helper unavailable",
+              "inside": true
+            },
+            "buttons": [
+              {
+                "x": 118.828125,
+                "y": 944,
+                "w": 54.203125,
+                "h": 30,
+                "right": 173.03125,
+                "bottom": 974,
+                "label": "Destinations"
+              },
+              {
+                "x": 179.03125,
+                "y": 944,
+                "w": 112,
+                "h": 30,
+                "right": 291.03125,
+                "bottom": 974,
+                "label": "Voice voice: Voice unavailable"
+              },
+              {
+                "x": 297.03125,
+                "y": 944,
+                "w": 50.640625,
+                "h": 30,
+                "right": 347.671875,
+                "bottom": 974,
+                "label": "Check Readiness"
+              },
+              {
+                "x": 496.828125,
+                "y": 944,
+                "w": 30,
+                "h": 30,
+                "right": 526.828125,
+                "bottom": 974,
+                "label": "Send to TAI"
+              }
+            ],
+            "details": 0,
+            "black": "rgb(0, 0, 0)",
+            "overflow": false,
+            "rail": {
+              "x": 272,
+              "y": 190,
+              "w": 250,
+              "h": 798,
+              "right": 522,
+              "bottom": 988
+            },
+            "surfaceMask": "none",
+            "horizonMask": null
+          }
+        },
+        {
+          "width": 1280,
+          "boxes": {
+            "root": {
+              "x": 102.828125,
+              "y": 888,
+              "w": 440,
+              "h": 96,
+              "right": 542.828125,
+              "bottom": 984
+            },
+            "bar": {
+              "x": 118.828125,
+              "y": 944,
+              "w": 408,
+              "h": 30,
+              "right": 526.828125,
+              "bottom": 974
+            },
+            "status": {
+              "x": 353.671875,
+              "y": 944,
+              "w": 137.15625,
+              "h": 30,
+              "right": 490.828125,
+              "bottom": 974,
+              "text": "Helper unavailable",
+              "inside": true
+            },
+            "buttons": [
+              {
+                "x": 118.828125,
+                "y": 944,
+                "w": 54.203125,
+                "h": 30,
+                "right": 173.03125,
+                "bottom": 974,
+                "label": "Destinations"
+              },
+              {
+                "x": 179.03125,
+                "y": 944,
+                "w": 112,
+                "h": 30,
+                "right": 291.03125,
+                "bottom": 974,
+                "label": "Voice voice: Voice unavailable"
+              },
+              {
+                "x": 297.03125,
+                "y": 944,
+                "w": 50.640625,
+                "h": 30,
+                "right": 347.671875,
+                "bottom": 974,
+                "label": "Check Readiness"
+              },
+              {
+                "x": 496.828125,
+                "y": 944,
+                "w": 30,
+                "h": 30,
+                "right": 526.828125,
+                "bottom": 974,
+                "label": "Send to TAI"
+              }
+            ],
+            "details": 0,
+            "black": "rgb(0, 0, 0)",
+            "overflow": false,
+            "rail": {
+              "x": 272,
+              "y": 190,
+              "w": 250,
+              "h": 798,
+              "right": 522,
+              "bottom": 988
+            },
+            "surfaceMask": "none",
+            "horizonMask": null
+          }
+        },
+        {
+          "width": 1100,
+          "boxes": {
+            "root": {
+              "x": 102.828125,
+              "y": 888,
+              "w": 440,
+              "h": 96,
+              "right": 542.828125,
+              "bottom": 984
+            },
+            "bar": {
+              "x": 118.828125,
+              "y": 944,
+              "w": 408,
+              "h": 30,
+              "right": 526.828125,
+              "bottom": 974
+            },
+            "status": {
+              "x": 353.671875,
+              "y": 944,
+              "w": 137.15625,
+              "h": 30,
+              "right": 490.828125,
+              "bottom": 974,
+              "text": "Helper unavailable",
+              "inside": true
+            },
+            "buttons": [
+              {
+                "x": 118.828125,
+                "y": 944,
+                "w": 54.203125,
+                "h": 30,
+                "right": 173.03125,
+                "bottom": 974,
+                "label": "Destinations"
+              },
+              {
+                "x": 179.03125,
+                "y": 944,
+                "w": 112,
+                "h": 30,
+                "right": 291.03125,
+                "bottom": 974,
+                "label": "Voice voice: Voice unavailable"
+              },
+              {
+                "x": 297.03125,
+                "y": 944,
+                "w": 50.640625,
+                "h": 30,
+                "right": 347.671875,
+                "bottom": 974,
+                "label": "Check Readiness"
+              },
+              {
+                "x": 496.828125,
+                "y": 944,
+                "w": 30,
+                "h": 30,
+                "right": 526.828125,
+                "bottom": 974,
+                "label": "Send to TAI"
+              }
+            ],
+            "details": 0,
+            "black": "rgb(0, 0, 0)",
+            "overflow": false,
+            "rail": {
+              "x": 282,
+              "y": 1045.875,
+              "w": 250,
+              "h": 1464.828125,
+              "right": 532,
+              "bottom": 2510.703125
+            },
+            "surfaceMask": "none",
+            "horizonMask": null
+          }
+        },
+        {
+          "width": 900,
+          "boxes": {
+            "root": {
+              "x": 436.828125,
+              "y": 888,
+              "w": 440,
+              "h": 96,
+              "right": 876.828125,
+              "bottom": 984
+            },
+            "bar": {
+              "x": 452.828125,
+              "y": 944,
+              "w": 408,
+              "h": 30,
+              "right": 860.828125,
+              "bottom": 974
+            },
+            "status": {
+              "x": 687.671875,
+              "y": 944,
+              "w": 137.15625,
+              "h": 30,
+              "right": 824.828125,
+              "bottom": 974,
+              "text": "Helper unavailable",
+              "inside": true
+            },
+            "buttons": [
+              {
+                "x": 452.828125,
+                "y": 944,
+                "w": 54.203125,
+                "h": 30,
+                "right": 507.03125,
+                "bottom": 974,
+                "label": "Destinations"
+              },
+              {
+                "x": 513.03125,
+                "y": 944,
+                "w": 112,
+                "h": 30,
+                "right": 625.03125,
+                "bottom": 974,
+                "label": "Voice voice: Voice unavailable"
+              },
+              {
+                "x": 631.03125,
+                "y": 944,
+                "w": 50.640625,
+                "h": 30,
+                "right": 681.671875,
+                "bottom": 974,
+                "label": "Check Readiness"
+              },
+              {
+                "x": 830.828125,
+                "y": 944,
+                "w": 30,
+                "h": 30,
+                "right": 860.828125,
+                "bottom": 974,
+                "label": "Send to TAI"
+              }
+            ],
+            "details": 0,
+            "black": "rgb(0, 0, 0)",
+            "overflow": false,
+            "rail": {
+              "x": 282,
+              "y": 1045.875,
+              "w": 288,
+              "h": 1391.09375,
+              "right": 570,
+              "bottom": 2436.96875
+            },
+            "surfaceMask": "none",
+            "horizonMask": null
+          }
+        }
+      ],
+      "voiceCalls": [
+        {
+          "path": "/launcher/tai/speech/launch"
+        },
+        {
+          "path": "/launcher/tai/speech/events",
+          "cmd": null
+        },
+        {
+          "path": "/launcher/tai/speech/command",
+          "cmd": "hello"
+        },
+        {
+          "path": "/launcher/tai/speech/command",
+          "cmd": "voices"
+        },
+        {
+          "path": "/launcher/tai/speech/status",
+          "cmd": null
+        },
+        {
+          "path": "/launcher/tai/speech/launch"
+        }
+      ],
+      "result": "PASS",
+      "calls": [
+        {
+          "path": "/bench/runs",
+          "method": "GET"
+        },
+        {
+          "path": "/repo/status",
+          "method": "GET"
+        },
+        {
+          "path": "/bench/runs",
+          "method": "GET"
+        },
+        {
+          "path": "/repo/status",
+          "method": "GET"
+        },
+        {
+          "path": "/tai/xai/broker-status",
+          "method": "GET"
+        },
+        {
+          "path": "/tai/local/status",
+          "method": "GET"
+        },
+        {
+          "path": "/tai/local/status",
+          "method": "GET"
+        },
+        {
+          "path": "/tai/speech/status",
+          "method": "GET"
+        },
+        {
+          "path": "/tai/local/status",
+          "method": "GET"
+        },
+        {
+          "path": "/tai/speech/status",
+          "method": "GET"
+        },
+        {
+          "path": "/tai/local/status",
+          "method": "GET"
+        },
+        {
+          "path": "/tai/speech/status",
+          "method": "GET"
+        }
+      ],
+      "blocked": [
+        "https://fonts.googleapis.com/css2",
+        "https://grok.com/grok-app-builder/extensions.js"
+      ],
+      "errors": []
+    },
+    "reduced-light": {
+      "result": "PASS",
+      "measurement": {
+        "tier": {
+          "tier": "calm",
+          "reason": "reduced-motion",
+          "ceiling": "living",
+          "p95": -1
+        },
+        "deform": "static",
+        "claim": {
+          "geom": {
+            "x": 548,
+            "y": 862,
+            "w": 840,
+            "h": 106,
+            "r": 44
+          },
+          "band": 22,
+          "push": 16
+        },
+        "black": "rgb(0, 0, 0)",
+        "stage": {
+          "x": 536,
+          "y": 327.0625,
+          "w": 864,
+          "h": 660.9375
+        },
+        "neural": {
+          "x": 536,
+          "y": 327.0625,
+          "w": 864,
+          "h": 510.9375
+        },
+        "void": {
+          "x": 548,
+          "y": 862,
+          "w": 840,
+          "h": 106
+        },
+        "horizon": {
+          "--tai-hx": "968px",
+          "--tai-hy": "582.53125px",
+          "--tai-hrx": "616.6026613500001px",
+          "--tai-hry": "582.53125px"
+        },
+        "input": {
+          "rect": {
+            "x": 572,
+            "y": 878,
+            "w": 792,
+            "h": 36
+          },
+          "length": 0,
+          "scrollHeight": 36,
+          "clientHeight": 36,
+          "overflow": "hidden"
+        },
+        "surfaceCanvases": 1,
+        "composerCount": 1,
+        "neuralLiveness": "First frame rendered · local visualization",
+        "neuralFallback": null
+      }
+    },
+    "reduced-dark": {
+      "result": "PASS",
+      "measurement": {
+        "tier": {
+          "tier": "calm",
+          "reason": "reduced-motion",
+          "ceiling": "living",
+          "p95": -1
+        },
+        "deform": "static",
+        "claim": {
+          "geom": {
+            "x": 548,
+            "y": 862,
+            "w": 840,
+            "h": 106,
+            "r": 44
+          },
+          "band": 22,
+          "push": 16
+        },
+        "black": "rgb(0, 0, 0)",
+        "stage": {
+          "x": 536,
+          "y": 327.0625,
+          "w": 864,
+          "h": 660.9375
+        },
+        "neural": {
+          "x": 536,
+          "y": 327.0625,
+          "w": 864,
+          "h": 510.9375
+        },
+        "void": {
+          "x": 548,
+          "y": 862,
+          "w": 840,
+          "h": 106
+        },
+        "horizon": {
+          "--tai-hx": "968px",
+          "--tai-hy": "582.53125px",
+          "--tai-hrx": "616.6026613500001px",
+          "--tai-hry": "582.53125px"
+        },
+        "input": {
+          "rect": {
+            "x": 572,
+            "y": 878,
+            "w": 792,
+            "h": 36
+          },
+          "length": 0,
+          "scrollHeight": 36,
+          "clientHeight": 36,
+          "overflow": "hidden"
+        },
+        "surfaceCanvases": 1,
+        "composerCount": 1,
+        "neuralLiveness": "First frame rendered · local visualization",
+        "neuralFallback": null
+      }
+    }
+  }
+}

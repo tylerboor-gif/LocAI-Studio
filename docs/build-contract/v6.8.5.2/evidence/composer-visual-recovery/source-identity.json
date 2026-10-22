@@ -1,0 +1,16 @@
+{
+  "source": "80d6da717fc70f8084eb1d24a10b16806e078bc2",
+  "tree": "24b71f3d1958d86877e736073cfafaeaa6c67977",
+  "predecessor_product": "95ba22fd9e90abeb8f153c816d1394e52393c76b",
+  "predecessor_delivery": "edd42cdbc6ced3955c98bacaded23b4a493a3e72",
+  "branch": "fix/v6.8.5.2-e1-owner-corrections",
+  "nonDocumentationEntries": 1248,
+  "fingerprint": "1b318414bbb2dcc69863865d8b71947ac3e07c70ef18a4ea10bee7107c239dfe",
+  "algorithm": "SHA256 sorted UTF-8 SHA256(file) + two spaces + git path + newline; exclude docs/, artifacts/, *.md",
+  "packageVersion": "6.8.5.1",
+  "trackedStatus": "",
+  "qualification": "NOT RUN / NOT AUTHORIZED",
+  "ownerVisualAcceptance": "PENDING",
+  "apertureVisualCheckpoint": "ac9475963adc520ce87f888230baca841c284846",
+  "followup": "Only the focused keyboard target for the existing rotation handler changed after aperture capture; no visual/renderer/provider changes."
+}

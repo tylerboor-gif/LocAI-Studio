@@ -1,0 +1,21 @@
+[
+  {
+    "path": "/workspace/artifacts/LocAI-v6.8.5.2-e1-corrective-evidence.tar.gz",
+    "sha256": "66f00e2cce3325943e61caaffa64427cd4cfaee2ebd19806d0a4213eebeca986",
+    "unchanged": true
+  },
+  {
+    "path": "/workspace/artifacts/LocAI-v6852-e1-round2-evidence.tar.gz",
+    "sha256": "0800510b57172e119f038f01cd34d09d24fa5b4e06e5329a158eab253c7f8e0a",
+    "unchanged": true
+  },
+  {
+    "path": "/workspace/artifacts/LocAI-v6852-gate-e-evidence.tar.gz",
+    "sha256": "81dc2ab1177281b457e1b6664647c1ccf912610491956e7ce20a4d907b86030f",
+    "unchanged": true
+  },
+  {
+    "historicalQualificationDiff": "",
+    "historicalEngineeringEvidenceDiff": ""
+  }
+]

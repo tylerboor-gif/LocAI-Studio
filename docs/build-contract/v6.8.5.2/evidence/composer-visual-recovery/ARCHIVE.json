@@ -1,0 +1,10 @@
+{
+  "archive": "/workspace/artifacts/LocAI-v6852-composer-visual-recovery-evidence.tar.gz",
+  "sha256": "316424a08cdf62f885df053ed71b32b5b9729b9ab414d086a98807df116edc17",
+  "bytes": 72698350,
+  "checksummedFilesVerified": 213,
+  "verification": "PASS: every archived file matched the preserved complete manifest",
+  "qualified": false,
+  "ownerVisualAcceptance": "PENDING",
+  "source": "80d6da717fc70f8084eb1d24a10b16806e078bc2"
+}

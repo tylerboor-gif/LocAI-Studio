@@ -1,0 +1,42 @@
+[
+ {
+  "suite": "mounted-ui",
+  "file": "tests/mounted-ui/tai-companion.tsx",
+  "kind": "mounted/tsx",
+  "status": "PASS",
+  "exitCode": 0,
+  "signal": null,
+  "timedOut": false,
+  "compileMs": 840,
+  "runMs": 7692,
+  "totalMs": 8534,
+  "compileCache": "off",
+  "heapLimitMb": null,
+  "scope": "tree",
+  "inputs": 335,
+  "userCpuMs": 1703,
+  "systemCpuMs": 133,
+  "maxRssKb": 211736,
+  "log": "/workspace/artifacts/LocAI-v6852-visual-recovery/targeted-delivery/logs/tests-mounted-ui-tai-companion-tsx.log"
+ },
+ {
+  "suite": "mounted-ui",
+  "file": "tests/mounted-ui/tai-void-composer.tsx",
+  "kind": "mounted/tsx",
+  "status": "PASS",
+  "exitCode": 0,
+  "signal": null,
+  "timedOut": false,
+  "compileMs": 281,
+  "runMs": 2177,
+  "totalMs": 2459,
+  "compileCache": "off",
+  "heapLimitMb": null,
+  "scope": "tree",
+  "inputs": 340,
+  "userCpuMs": 988,
+  "systemCpuMs": 50,
+  "maxRssKb": 122580,
+  "log": "/workspace/artifacts/LocAI-v6852-visual-recovery/targeted-delivery/logs/tests-mounted-ui-tai-void-composer-tsx.log"
+ }
+]
