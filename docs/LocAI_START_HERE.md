@@ -2,7 +2,7 @@
 
 **OWNER ACCEPTED WITH DOCUMENTED EXCEPTIONS / QUALIFICATION BLOCKED / NOT RELEASED.** October 22, 2026.
 
-**Active candidate:** `fix/v6.8.5.2-gate-f-qualification`. Frozen starting candidate: [`d61b70e`](https://github.com/tylerboor-gif/LocAI-Studio/commit/d61b70e96509eb5b3db65d2374e4650d2d2e8ea2), tree `6c59570052f806bd2565edc28523afe63cda1e01`. A qualification-maintenance checkpoint is being prepared from that exact source. Version remains **6.8.5.2**. Stable `main` remains the independently qualified **v6.8.5.1** baseline `369e2685ccb26a1496aad0306d8410f8ff8d94cd`.
+**Active candidate:** `fix/v6.8.5.2-gate-f-qualification`. Frozen starting candidate: [`d61b70e`](https://github.com/tylerboor-gif/LocAI-Studio/commit/d61b70e96509eb5b3db65d2374e4650d2d2e8ea2), tree `6c59570052f806bd2565edc28523afe63cda1e01`. The authorized test/documentation correction is committed and pushed on this branch; clean committed-source retests remain pending. Version remains **6.8.5.2**. Stable `main` remains the independently qualified **v6.8.5.1** baseline `369e2685ccb26a1496aad0306d8410f8ff8d94cd`.
 
 **Original Gate F result:** 102/308 current files executed = **99 PASS / 3 FAIL / 206 NOT RUN**; zero reused, skipped, or unknown. The two archived handoff checks remain **HISTORICAL CLOSED / NOT EXECUTED FOR 6.8.5.2**, not fresh passes. Five suites passed, two failed, ten were not dispatched. The original report, logs, receipts and checksum archive are preserved unchanged.
 
