@@ -1,14 +1,14 @@
 import {tmpdir} from 'node:os';
 import {strict as assert} from 'node:assert';
 import {execFileSync} from 'node:child_process';
-import {readFileSync,writeFileSync,mkdtempSync,rmSync} from 'node:fs';
+import {existsSync,readFileSync,writeFileSync,mkdtempSync,rmSync} from 'node:fs';
 import {relative,isAbsolute,join,resolve} from 'node:path';
 import {qualificationArtifactPath} from '../support/qualificationArtifactPath';
 import {proves,finishEvidenceSuite} from '../support/evidence';
 proves({claim:undefined as never,id:'v6843.qualification.history_immutable_and_new_output_external',evidence:'production-behavior',sourceRef:'exact two JSON writer callsites → unique external artifact helper; complete historical tree byte identity'},()=>{
  const path=qualificationArtifactPath('hygiene-fixture.json'),rel=relative(process.cwd(),path);assert.ok(isAbsolute(path)&&rel.startsWith('..'));writeFileSync(path,'new generation only');assert.equal(readFileSync(path,'utf8'),'new generation only');assert.throws(()=>qualificationArtifactPath('../escape.json'));
  for(const file of ['tests/exact-models/model-census.ts','tests/pricing/canonical-registry.ts'])assert.match(readFileSync(file,'utf8'),/qualificationArtifactPath\(/);
- const git=(args:string[])=>execFileSync('git',args,{encoding:'utf8'}).trim();assert.equal(git(['rev-parse','HEAD:docs/qualification']),git(['rev-parse','3eabef2ffdb08d1f19dcefb2d210961e829a6ead:docs/qualification']),'historical evidence tree unchanged');assert.equal(git(['status','--porcelain','--','docs/qualification']),'','working historical evidence clean');
+ const git=(args:string[])=>execFileSync('git',args,{encoding:'utf8'}).trim();const historicalTree=execFileSync('git',['ls-tree','-rz','--full-tree','3eabef2ffdb08d1f19dcefb2d210961e829a6ead','docs/qualification'],{encoding:'utf8'});const historicalEntries=historicalTree.split('\0').filter(Boolean).map(entry=>{const [metadata,path]=entry.split('\t');const [,type,blob]=metadata.split(' ');return{path, type, blob};});assert.ok(historicalEntries.length>0,'historical qualification tree is present');for(const entry of historicalEntries){assert.equal(entry.type,'blob',`${entry.path} remains a historical file`);assert.ok(existsSync(entry.path),`historical evidence file retained: ${entry.path}`);assert.equal(execFileSync('git',['hash-object','--no-filters','--',entry.path],{encoding:'utf8'}).trim(),entry.blob,`historical evidence blob unchanged: ${entry.path}`);}assert.equal(git(['status','--porcelain','--','docs/qualification']),'','working historical evidence clean');
  const files=git(['ls-files']).split('\n');for(const required of ['package.json','package-lock.json','tests/mounted-ui/product-truth.tsx','tests/support/qualificationArtifactPath.ts','docs/architecture/LOCAI_PROJECT_STATE_AND_DIRECTION.md'])assert.ok(files.includes(required));
 });
 proves({claim:undefined as never,id:'v6843.qualification.default_outputs_unique_between_processes',evidence:'production-behavior',sourceRef:'unconfigured developer writer uses unique external process directory, never historical docs'},()=>{

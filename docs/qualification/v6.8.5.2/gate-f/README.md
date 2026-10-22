@@ -2,6 +2,10 @@
 
 This directory records the exact current-release execution inventory and Gate F receipts. The 6.8.5.2 release manifest continues to require all 17 permanent suite identities.
 
+## Recovery status
+
+The initial bounded campaign is preserved as incomplete: 102/308 current files executed, 99 PASS / 3 FAIL / 206 NOT RUN, zero reused/skipped/unknown. Its two archived historical checks remain closed and are not current PASS results. The owner authorized a narrow correction to the current-disposition assertion and historical-evidence identity assertion, plus one isolated diagnosis of the Hub contained-build failure. See [the recovery record](RECOVERY-THREE-FAILURES.md) and the separate [recovery inventory](RECOVERY_INVENTORY.json). New receipts are stored externally and do not overwrite the first report.
+
 ## Historical handoff checks
 
 The two `v6842-*-engineering-handoff.ts` files are closed for this release under the owner's policy for previously qualified historical checks. The exact files are unchanged from qualified v6.8.5.1 source `369e2685ccb26a1496aad0306d8410f8ff8d94cd`; that release's 17-suite report recorded both as PASS with uncached execution. Their original log hashes and the full-grid aggregate checksum are in `TEST_SELECTION_INVENTORY.json`.

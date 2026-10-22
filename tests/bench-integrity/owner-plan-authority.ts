@@ -54,7 +54,7 @@ await provesAsync({claim:['owner.10.09','owner.10.10','release.build_state_truth
  const v6833Plan=readFileSync('docs/build-contract/LocAI_v6.8.3.3_GITHUB_NATIVE_DEBT_CLOSURE_GOVERNOR_RESET_RADIAL_PREVIEW_SOURCE_AUDITED_BUILD_PLAN_2026-10-12.md');assert.equal(createHash('sha256').update(v6833Plan).digest('hex'),'5daa2cc347ae74ed89d0df8aa18c372487aa2309b20823a0f70d8348e43bc829');
  const state=currentReleaseDocs.find(d=>d.path==='BUILD_STATE.md')!.text;const nextHeading=state.indexOf('\n# ',1);const currentState=nextHeading<0?state:state.slice(0,nextHeading);const historicalState=nextHeading<0?'':state.slice(nextHeading);
  assert.ok(currentState.includes(APP_VERSION),'current BUILD_STATE section names the source version');
- assert.match(currentState,/(?:GATE [A-F] REVIEW HOLD|SOURCE READY FOR QUALIFICATION|SOURCE QUALIFIED|READY FOR BASELINE INTEGRATION|INTEGRATED DEVELOPMENT BASELINE|QUALIFICATION FAILED)/i,'current BUILD_STATE records the explicit candidate/qualification disposition');
+ assert.match(currentState,/(?:GATE [A-F] REVIEW HOLD|SOURCE READY FOR QUALIFICATION|SOURCE QUALIFIED|READY FOR BASELINE INTEGRATION|INTEGRATED DEVELOPMENT BASELINE|QUALIFICATION FAILED|QUALIFICATION IN PROGRESS|QUALIFICATION BLOCKED)/i,'current BUILD_STATE records the explicit candidate/qualification disposition');
  if(/SOURCE QUALIFIED|FULL DETERMINISTIC QUALIFICATION PASS/i.test(currentState))assert.match(currentState,/OWNER ACCEPTED/i,'qualified source requires explicit owner acceptance');
  else assert.match(currentState,/OWNER.*(?:PENDING|ACCEPTED)/i,'pre-qualification owner state remains explicit');
  assert.match(currentState,/NOT (?:OFFICIALLY )?RELEASED/i,'current source is not described as an official release');

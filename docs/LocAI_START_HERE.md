@@ -1,6 +1,6 @@
-# Current: v6.8.5.1 — TAI sees one owner-approved image, and product cleanup — engineering candidate
+# Current: v6.8.5.2 — Gate F qualification recovery — engineering candidate
 
-ENGINEERING CANDIDATE / GATE F REVIEW HOLD / OWNER ACCEPTANCE PENDING / INDEPENDENT QUALIFICATION NOT RUN / NOT RELEASED. Read the [v6.8.5.1 build plan](build-contract/v6.8.5.1/BUILD_PLAN.md), [handoff](build-contract/v6.8.5.1/HANDOFF.md), [cross-model handoff](build-contract/v6.8.5.1/CROSS_MODEL_HANDOFF.md), [changelog](V6_8_5_1_CHANGELOG.md), [issue status](V6_8_5_1_ISSUE_STATUS.md) and [owner smoke](V6_8_5_1_OWNER_SMOKE.md). Branch `claude/modest-heisenberg-7qgcqn`; `main` stays at v6.8.5 (`0a557f3`). Everything below is historical.
+OWNER ACCEPTED WITH DOCUMENTED EXCEPTIONS / QUALIFICATION BLOCKED / NOT RELEASED. Candidate branch `fix/v6.8.5.2-gate-f-qualification`; the preserved initial candidate is `d61b70e96509eb5b3db65d2374e4650d2d2e8ea2`. The original bounded campaign recorded 99 PASS / 3 FAIL / 206 NOT RUN; it remains incomplete and no full qualification is claimed. A separate bounded correction and recovery campaign is authorized, with no production changes. Stable `main` remains qualified v6.8.5.1 at `369e2685ccb26a1496aad0306d8410f8ff8d94cd`. See [Gate F recovery record](qualification/v6.8.5.2/gate-f/RECOVERY-THREE-FAILURES.md), [recovery inventory](qualification/v6.8.5.2/gate-f/RECOVERY_INVENTORY.json), [original selection](qualification/v6.8.5.2/gate-f/TEST_SELECTION_INVENTORY.json), [BUILD_STATE](../BUILD_STATE.md), [RESUME](../RESUME.md). Everything below is historical.
 
 # v6.8.5 TAI native nervous system (baseline for v6.8.5.1)
 
