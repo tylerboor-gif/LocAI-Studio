@@ -40,7 +40,10 @@
           "scope": "bundle",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/artifact-contracts/logs/tests-artifact-contracts-causal-repair-ts.log",
           "logSha256": "14a5461a042c487f605a1a7840badbbd7abf6bed4512e82f048cb9632c983d15"
-        }
+        },
+        "latestExecution": "CARRIED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/artifact-contracts/deliverables.ts",
@@ -53,7 +56,10 @@
           "scope": "bundle",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/artifact-contracts/logs/tests-artifact-contracts-deliverables-ts.log",
           "logSha256": "4cd044a949cd7d39fbccf300a922dcc04cf922d97dfd77742269ef284cae4567"
-        }
+        },
+        "latestExecution": "CARRIED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/artifact-contracts/execution-binary-roundtrip.ts",
@@ -66,7 +72,10 @@
           "scope": "bundle",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/artifact-contracts/logs/tests-artifact-contracts-execution-binary-roundtrip-ts.log",
           "logSha256": "4823f01d6f9f5558573ac3f4fed4718e68c07ae59e8f6d268bccfbc0bc6c605d"
-        }
+        },
+        "latestExecution": "CARRIED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/artifact-contracts/owner-exception-eligibility.tsx",
@@ -79,7 +88,10 @@
           "scope": "tree",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/artifact-contracts/logs/tests-artifact-contracts-owner-exception-eligibility-tsx.log",
           "logSha256": "7be6e446abd580ebf7039c80cf70aefd4feeb8d7697ae344ab6efd9e1d198fc4"
-        }
+        },
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/artifact-contracts/owner-verification-exceptions.ts",
@@ -92,7 +104,10 @@
           "scope": "tree",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/artifact-contracts/logs/tests-artifact-contracts-owner-verification-exceptions-ts.log",
           "logSha256": "79df159666f1f703fd73c2939744e784abc38c6b98234f21823f4a466e79178a"
-        }
+        },
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/artifact-contracts/repair-bookkeeping.ts",
@@ -105,7 +120,10 @@
           "scope": "bundle",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/artifact-contracts/logs/tests-artifact-contracts-repair-bookkeeping-ts.log",
           "logSha256": "0602f538135f6c7575c6afbce36e86518184325dee4edb4c690e3d648f665d27"
-        }
+        },
+        "latestExecution": "CARRIED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/artifact-contracts/stabilization-baseline.ts",
@@ -118,7 +136,10 @@
           "scope": "tree",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/artifact-contracts/logs/tests-artifact-contracts-stabilization-baseline-ts.log",
           "logSha256": "441a61378ea29eb51038e522fadf45eeee8c9a6760bff0dbc93474fd375470a7"
-        }
+        },
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/artifact-contracts/tablature-handoff.ts",
@@ -131,7 +152,10 @@
           "scope": "bundle",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/artifact-contracts/logs/tests-artifact-contracts-tablature-handoff-ts.log",
           "logSha256": "c257ae18978f6cedd27d1857e385a808deaa632c3b50aed2216fa76e90d20aed"
-        }
+        },
+        "latestExecution": "CARRIED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/artifact-contracts/tablature-obligations.ts",
@@ -144,7 +168,10 @@
           "scope": "bundle",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/artifact-contracts/logs/tests-artifact-contracts-tablature-obligations-ts.log",
           "logSha256": "6daae0441b4319b6f1f732fdb7531f75805f433530b75815262b08c9a79b27a6"
-        }
+        },
+        "latestExecution": "CARRIED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/artifact-contracts/v6821-canary-closeout.ts",
@@ -157,7 +184,10 @@
           "scope": "bundle",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/artifact-contracts/logs/tests-artifact-contracts-v6821-canary-closeout-ts.log",
           "logSha256": "b7d0a3a9215c5c9904e3e6b013c58cab42cf793ae2941c9d3cdcfa2721b2fb69"
-        }
+        },
+        "latestExecution": "CARRIED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/artifact-contracts/verification-evidence-compat.tsx",
@@ -170,7 +200,10 @@
           "scope": "bundle",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/artifact-contracts/logs/tests-artifact-contracts-verification-evidence-compat-tsx.log",
           "logSha256": "7522062d088a4449d7a15cb0b4ae65e50e94e0f1b317477bb5a6f091b15f0f12"
-        }
+        },
+        "latestExecution": "CARRIED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/artifact-contracts/verification-truth.ts",
@@ -183,7 +216,10 @@
           "scope": "tree",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/artifact-contracts/logs/tests-artifact-contracts-verification-truth-ts.log",
           "logSha256": "2a1faf7c2ceeb913ef7b3652dc0aa3e9e270baf838b30d29a30ed92d302f9207"
-        }
+        },
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/artifact-runtime/acceptance-condition-wait.ts",
@@ -196,7 +232,10 @@
           "scope": "bundle",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/artifact-runtime/logs/tests-artifact-runtime-acceptance-condition-wait-ts.log",
           "logSha256": "e2ec46cc0dd9d10aa26e6361c4eccd45eb27e45e8834d4ebb73203cbb204113e"
-        }
+        },
+        "latestExecution": "CARRIED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/artifact-runtime/blind-acceptance.ts",
@@ -209,7 +248,10 @@
           "scope": "bundle",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/artifact-runtime/logs/tests-artifact-runtime-blind-acceptance-ts.log",
           "logSha256": "1f3efa89030d8567ded0cf07dc308074f77ab79fc3a11aa396515d13ec25b922"
-        }
+        },
+        "latestExecution": "CARRIED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/artifact-runtime/capability-substrate.ts",
@@ -222,7 +264,10 @@
           "scope": "bundle",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/artifact-runtime/logs/tests-artifact-runtime-capability-substrate-ts.log",
           "logSha256": "af7a3c03be55764010f9c8c3cd1bee0e1dc96d8bc28ac9b52ca7378a6bfc3a7d"
-        }
+        },
+        "latestExecution": "CARRIED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/artifact-runtime/package-export.ts",
@@ -235,7 +280,10 @@
           "scope": "bundle",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/artifact-runtime/logs/tests-artifact-runtime-package-export-ts.log",
           "logSha256": "6093d052721fd6a84a0b21b69ace996fb78874a1e3f74256f947687e7199a9ff"
-        }
+        },
+        "latestExecution": "CARRIED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/artifact-runtime/runtime-ii-host.ts",
@@ -248,7 +296,10 @@
           "scope": "bundle",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/artifact-runtime/logs/tests-artifact-runtime-runtime-ii-host-ts.log",
           "logSha256": "f81df674283d4ef525a99784e8074b919985cc975b02e786b2be70bc402c5cf1"
-        }
+        },
+        "latestExecution": "CARRIED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/artifact-runtime/runtime-ii-live-wiring.tsx",
@@ -261,7 +312,10 @@
           "scope": "bundle",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/artifact-runtime/logs/tests-artifact-runtime-runtime-ii-live-wiring-tsx.log",
           "logSha256": "7339bfe6012357af3d43ee589b6bb8066353405131cc8ed6beb9e043ebc70afb"
-        }
+        },
+        "latestExecution": "CARRIED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/artifact-runtime/runtime-ii-reissue.ts",
@@ -274,7 +328,10 @@
           "scope": "bundle",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/artifact-runtime/logs/tests-artifact-runtime-runtime-ii-reissue-ts.log",
           "logSha256": "90892dacfbd97431025d4436c31a6f4775da3895de3e0c90b3e96927686b2eb2"
-        }
+        },
+        "latestExecution": "CARRIED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/artifact-runtime/viewer-stage.tsx",
@@ -287,7 +344,10 @@
           "scope": "tree",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/artifact-runtime/logs/tests-artifact-runtime-viewer-stage-tsx.log",
           "logSha256": "5ea15134cfdee3d4f0d4ecc44786aa9dae967eff72100b2e5b4a8b18c05d5cc8"
-        }
+        },
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/artifact-runtime/website-preview.tsx",
@@ -300,7 +360,10 @@
           "scope": "bundle",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/artifact-runtime/logs/tests-artifact-runtime-website-preview-tsx.log",
           "logSha256": "eac9154dab38d292b157770fcd414d303d92840a7bc4aee5fdabeafb89bb9458"
-        }
+        },
+        "latestExecution": "CARRIED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/bench-integrity/amended-authoring-claims.ts",
@@ -313,7 +376,10 @@
           "scope": "tree",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/bench-integrity/logs/tests-bench-integrity-amended-authoring-claims-ts.log",
           "logSha256": "752cd5620fa0bd3037317c83caa294dc25e7340443d11a1cb4423148fb818215"
-        }
+        },
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/bench-integrity/build-contract.ts",
@@ -326,7 +392,10 @@
           "scope": "tree",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/bench-integrity/logs/tests-bench-integrity-build-contract-ts.log",
           "logSha256": "6cee4fd8e1042341cdd0bef6bb7f42319fb49ba1e384ea1082c520ccbfa66478"
-        }
+        },
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/bench-integrity/candidate-download.tsx",
@@ -339,7 +408,10 @@
           "scope": "bundle",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/bench-integrity/logs/tests-bench-integrity-candidate-download-tsx.log",
           "logSha256": "83e2ec8d8a1152768dc8ef14be0a8d873bf4dc5ac16ef14b2722ec0eff2e148b"
-        }
+        },
+        "latestExecution": "CARRIED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/bench-integrity/evidence-integrity.ts",
@@ -352,7 +424,10 @@
           "scope": "tree",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/bench-integrity/logs/tests-bench-integrity-evidence-integrity-ts.log",
           "logSha256": "b66f767a949b427b3aecc3c5459d0dc6256cc6eb4ed073e12c84585bc3fca97b"
-        }
+        },
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/bench-integrity/full-release-execution.ts",
@@ -365,7 +440,10 @@
           "scope": "tree",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/bench-integrity/logs/tests-bench-integrity-full-release-execution-ts.log",
           "logSha256": "43dee3dc8b632c6063203f79be90d0d48f5a164eca4f91fcb6c2c1452de4553f"
-        }
+        },
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/bench-integrity/owner-plan-authority.ts",
@@ -378,7 +456,10 @@
           "scope": "tree",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/bench-integrity/logs/tests-bench-integrity-owner-plan-authority-ts.log",
           "logSha256": "309ea3be3892f12840022e7ba03b4da9961b33a3d10f6385fc7ad734e12e51a3"
-        }
+        },
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/bench-integrity/package-hygiene.ts",
@@ -391,7 +472,10 @@
           "scope": "tree",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/bench-integrity/logs/tests-bench-integrity-package-hygiene-ts.log",
           "logSha256": "c3bc53953f5dbaa1f412dfff408056ad4b6018b2f020f7a532908ef3a586d7ca"
-        }
+        },
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/bench-integrity/permanent-suites.ts",
@@ -404,7 +488,10 @@
           "scope": "tree",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/bench-integrity/logs/tests-bench-integrity-permanent-suites-ts.log",
           "logSha256": "297f56048859073041bdf67793a02d543d6d6b3afd855c8b2b5f3a4500e5765b"
-        }
+        },
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/bench-integrity/plan-intent.ts",
@@ -417,7 +504,10 @@
           "scope": "tree",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/bench-integrity/logs/tests-bench-integrity-plan-intent-ts.log",
           "logSha256": "99cc859911e2c5ac7b75421905c15d63262ce187728f9d06097de393dbcc0729"
-        }
+        },
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/bench-integrity/qualification-efficiency.ts",
@@ -430,7 +520,10 @@
           "scope": "tree",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/bench-integrity/logs/tests-bench-integrity-qualification-efficiency-ts.log",
           "logSha256": "7a2e5bb7d22a0c42bcad64951d447c1727cc60221f2790926345422b860d44d8"
-        }
+        },
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/bench-integrity/reissue-flow.ts",
@@ -443,7 +536,10 @@
           "scope": "tree",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/bench-integrity/logs/tests-bench-integrity-reissue-flow-ts.log",
           "logSha256": "595f261009ec3a647ef386a786488475c16b64c96668e26ddef9506f79fb270e"
-        }
+        },
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/bench-integrity/self-build-manifest.tsx",
@@ -456,7 +552,10 @@
           "scope": "tree",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/bench-integrity/logs/tests-bench-integrity-self-build-manifest-tsx.log",
           "logSha256": "9285e2bb9d8e733b8b208e025e84d52a2907c43d99565c16458585a7cd3e730a"
-        }
+        },
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/bench-integrity/v681-claim-traceability.ts",
@@ -469,7 +568,10 @@
           "scope": "tree",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/bench-integrity/logs/tests-bench-integrity-v681-claim-traceability-ts.log",
           "logSha256": "2a6d416718c4a7b4a640f75735f53f79204ce459c2fb6b17c3c060976dd15479"
-        }
+        },
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/bench-integrity/v6821-claim-traceability.ts",
@@ -482,7 +584,10 @@
           "scope": "tree",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/bench-integrity/logs/tests-bench-integrity-v6821-claim-traceability-ts.log",
           "logSha256": "4c801f7b067b8ee66c429c4c13a88757aa50573adaf21173d2fd670a0a9ba11a"
-        }
+        },
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/bench-integrity/v684-engineering-handoff.ts",
@@ -495,7 +600,10 @@
           "scope": "tree",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/bench-integrity/logs/tests-bench-integrity-v684-engineering-handoff-ts.log",
           "logSha256": "48d326409252f6076f1ed2d93c362d46762fb81dc1ef5329a6b9538df09c2d94"
-        }
+        },
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/bench-integrity/v6842-evidence-packaging.ts",
@@ -508,7 +616,10 @@
           "scope": "tree",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/bench-integrity/logs/tests-bench-integrity-v6842-evidence-packaging-ts.log",
           "logSha256": "64d48cad39083f6929cafbb2eed0d258aaa5041f17e915966d196ddec5d6c547"
-        }
+        },
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/bench-integrity/v6843-evidence-hygiene.ts",
@@ -521,7 +632,10 @@
           "scope": "tree",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/bench-integrity/logs/tests-bench-integrity-v6843-evidence-hygiene-ts.log",
           "logSha256": "df51595287e46746e403540dc451fd3d690c30c221a54c6d91ac99ee591c7ef5"
-        }
+        },
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/benchmark-canaries/behold-svg.ts",
@@ -534,7 +648,10 @@
           "scope": "bundle",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/benchmark-canaries/logs/tests-benchmark-canaries-behold-svg-ts.log",
           "logSha256": "09e330365e4d8d991d756780190258334e2a84d12bc787760640702b9622e627"
-        }
+        },
+        "latestExecution": "CARRIED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/benchmark-canaries/chess-owner-path.ts",
@@ -547,7 +664,10 @@
           "scope": "bundle",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/benchmark-canaries/logs/tests-benchmark-canaries-chess-owner-path-ts.log",
           "logSha256": "8f68c308d7500cd1306693918fad1621dea3b6916f58e308f8d24a6c72c12405"
-        }
+        },
+        "latestExecution": "CARRIED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/benchmark-canaries/chess-vs-grok.ts",
@@ -560,7 +680,10 @@
           "scope": "bundle",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/benchmark-canaries/logs/tests-benchmark-canaries-chess-vs-grok-ts.log",
           "logSha256": "7054f64461a45cc2f3785cb896d5b350a099ff001e32b2108519fedb4c1c9d93"
-        }
+        },
+        "latestExecution": "CARRIED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/benchmark-canaries/runtime-verifier-truth.tsx",
@@ -573,7 +696,10 @@
           "scope": "bundle",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/benchmark-canaries/logs/tests-benchmark-canaries-runtime-verifier-truth-tsx.log",
           "logSha256": "62febb57a4230aca836777f84b8434ed342f63272431bbf952e076f7920a9304"
-        }
+        },
+        "latestExecution": "CARRIED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/benchmark-canaries/tablature.ts",
@@ -586,7 +712,10 @@
           "scope": "bundle",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/benchmark-canaries/logs/tests-benchmark-canaries-tablature-ts.log",
           "logSha256": "5ecf0fcc62de0e363bd227b5f9b51478e69f433dc7a09e2817d46747f71ddc8e"
-        }
+        },
+        "latestExecution": "CARRIED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/benchmark-canaries/website.tsx",
@@ -599,7 +728,10 @@
           "scope": "bundle",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/benchmark-canaries/logs/tests-benchmark-canaries-website-tsx.log",
           "logSha256": "1abb89ab7d6b982964f3792bdf0b6f3c2f97735629fb21150e61b3c02ae3b0fa"
-        }
+        },
+        "latestExecution": "CARRIED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/exact-models/frontier-contracts.ts",
@@ -612,7 +744,10 @@
           "scope": "bundle",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/exact-models/logs/tests-exact-models-frontier-contracts-ts.log",
           "logSha256": "cd2b19d80e1b8a5cd7ec877e3a8e65ba58b615b3f88bf130b88a4c8e6d073e1c"
-        }
+        },
+        "latestExecution": "CARRIED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/exact-models/gemini-capability-authority.tsx",
@@ -625,7 +760,10 @@
           "scope": "bundle",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/exact-models/logs/tests-exact-models-gemini-capability-authority-tsx.log",
           "logSha256": "224a3f978614d18a8cf4d55607ba6d350b377bcebd5a1358b8c1a2b9a93f5783"
-        }
+        },
+        "latestExecution": "CARRIED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/exact-models/gemini-profile-authority.ts",
@@ -638,7 +776,10 @@
           "scope": "bundle",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/exact-models/logs/tests-exact-models-gemini-profile-authority-ts.log",
           "logSha256": "4b1b0f12d46673f2cdc5da70248e50ae00b7ab50d38acce5f3f48b9f1c69f914"
-        }
+        },
+        "latestExecution": "CARRIED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/exact-models/model-census.ts",
@@ -651,7 +792,10 @@
           "scope": "tree",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/exact-models/logs/tests-exact-models-model-census-ts.log",
           "logSha256": "6d9aa37fc1b3eff1ae9f4c36468733385760a42b754148d9d9fc832fed9fa3c2"
-        }
+        },
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/exact-models/sonnet-5-5-contract.ts",
@@ -664,7 +808,10 @@
           "scope": "bundle",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/exact-models/logs/tests-exact-models-sonnet-5-5-contract-ts.log",
           "logSha256": "e6fbccb95fdfb1c06c5efe7f0367ecb9589f7016392d686e4ef8ca2409fa69a0"
-        }
+        },
+        "latestExecution": "CARRIED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/hub-execution/502-complete-job.tsx",
@@ -677,7 +824,10 @@
           "scope": "bundle",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/hub-execution/logs/tests-hub-execution-502-complete-job-tsx.log",
           "logSha256": "c73b5a4defb02be06830045fadc3c9b61ed4eab2f53456587f0e1ef13443dc57"
-        }
+        },
+        "latestExecution": "CARRIED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/hub-execution/composed-recovery.tsx",
@@ -690,7 +840,10 @@
           "scope": "bundle",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/hub-execution/logs/tests-hub-execution-composed-recovery-tsx.log",
           "logSha256": "feb92448a0c35ac5b0d11a275c47cd1e4094f4f12f7f58bb9e6b1c2beda7bd20"
-        }
+        },
+        "latestExecution": "CARRIED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/hub-execution/durable-ownership.ts",
@@ -703,7 +856,10 @@
           "scope": "bundle",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/hub-execution/logs/tests-hub-execution-durable-ownership-ts.log",
           "logSha256": "06b8cc5439740db8d7280d28a67e4bfefd5a8611ad00355b8163923d19188a19"
-        }
+        },
+        "latestExecution": "CARRIED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/hub-execution/gate-b-lifecycle.tsx",
@@ -716,7 +872,10 @@
           "scope": "tree",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/hub-execution/logs/tests-hub-execution-gate-b-lifecycle-tsx.log",
           "logSha256": "1d165870c66c8dc6b2732730ded90778a014cd4a19364d3a7cfbfcbe017234ea"
-        }
+        },
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/hub-execution/hosted-shell-export.tsx",
@@ -729,7 +888,10 @@
           "scope": "bundle",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/hub-execution/logs/tests-hub-execution-hosted-shell-export-tsx.log",
           "logSha256": "24a6b5cc28d390f53195f3c1be903eaf73b87dc07234109c8579d4e292039bd7"
-        }
+        },
+        "latestExecution": "CARRIED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/hub-execution/job-level-live.tsx",
@@ -742,7 +904,10 @@
           "scope": "bundle",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/hub-execution/logs/tests-hub-execution-job-level-live-tsx.log",
           "logSha256": "b87b5c3584de90c77faed8db5e1eba75d6c3052a3ae59fe38ed091e6761de2d0"
-        }
+        },
+        "latestExecution": "CARRIED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/hub-execution/output-coverage.tsx",
@@ -755,7 +920,10 @@
           "scope": "bundle",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/hub-execution/logs/tests-hub-execution-output-coverage-tsx.log",
           "logSha256": "b08208becaba949ae9e98865b54d1ca49c6973a4655cddf0a1d6aec3861ada64"
-        }
+        },
+        "latestExecution": "CARRIED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/hub-execution/owner-revision-reconciliation.tsx",
@@ -768,7 +936,10 @@
           "scope": "bundle",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/hub-execution/logs/tests-hub-execution-owner-revision-reconciliation-tsx.log",
           "logSha256": "caa0a9c81390037fddf1ebd4f5ef491cb34eb306d917621b40be1434627ac5e6"
-        }
+        },
+        "latestExecution": "CARRIED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/hub-execution/parallel-attempts.tsx",
@@ -781,7 +952,10 @@
           "scope": "bundle",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/hub-execution/logs/tests-hub-execution-parallel-attempts-tsx.log",
           "logSha256": "309b39cb816c5e60b708e47c46291e0a79ddf364b5c283f4d84dc03c8bfd3ae2"
-        }
+        },
+        "latestExecution": "CARRIED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/hub-execution/recovery-bounds.ts",
@@ -794,7 +968,10 @@
           "scope": "bundle",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/hub-execution/logs/tests-hub-execution-recovery-bounds-ts.log",
           "logSha256": "283e4226722cc2ad81c0ab9cff97a4faf136e65c271f35e476114087c3716da1"
-        }
+        },
+        "latestExecution": "CARRIED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/hub-execution/retained-handoff.tsx",
@@ -807,7 +984,10 @@
           "scope": "bundle",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/hub-execution/logs/tests-hub-execution-retained-handoff-tsx.log",
           "logSha256": "8c9bf062d58a99072b4cc8818f6217036242b0ae9795afcae8f95b5f44df6953"
-        }
+        },
+        "latestExecution": "CARRIED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/hub-execution/structured-protocol-boundary.tsx",
@@ -820,7 +1000,10 @@
           "scope": "bundle",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/hub-execution/logs/tests-hub-execution-structured-protocol-boundary-tsx.log",
           "logSha256": "efbb11182595d74be734317897f27b07015d6606cefddc2d5b78c9e1675df197"
-        }
+        },
+        "latestExecution": "CARRIED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/hub-execution/typed-estimates.tsx",
@@ -833,7 +1016,10 @@
           "scope": "bundle",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/hub-execution/logs/tests-hub-execution-typed-estimates-tsx.log",
           "logSha256": "312be4c5f2cb1ecad748266e9d677eb56079323a8fe09598cce42932bcaf64e0"
-        }
+        },
+        "latestExecution": "CARRIED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/hub-execution/v6821-contained-large-build.ts",
@@ -846,7 +1032,10 @@
           "scope": "tree",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/hub-execution/logs/tests-hub-execution-v6821-contained-large-build-ts.log",
           "logSha256": "e648df772ba6dba4b2926fd0cdb8628f1251ac00af83a69be9e73f8a355e8c02"
-        }
+        },
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/hub-execution/v6821-contained-profile.ts",
@@ -859,7 +1048,10 @@
           "scope": "tree",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/hub-execution/logs/tests-hub-execution-v6821-contained-profile-ts.log",
           "logSha256": "ab707646788e5026d159827ee168d9413b37a1f9847798e31a3b1f02d8fb8745"
-        }
+        },
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/hub-execution/v6842-cold-hydration.ts",
@@ -872,7 +1064,10 @@
           "scope": "bundle",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/hub-execution/logs/tests-hub-execution-v6842-cold-hydration-ts.log",
           "logSha256": "e03c17e5c7a5d333e9f0b19c7fda3788fa54cb25e22c7bea5c14bcbd2303db68"
-        }
+        },
+        "latestExecution": "CARRIED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/live-session/apple-bridge.ts",
@@ -885,7 +1080,10 @@
           "scope": "tree",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/live-session/logs/tests-live-session-apple-bridge-ts.log",
           "logSha256": "71bc33ff1db76393ed1986b4122fdece92c2435f1157837bb389eb15a394304e"
-        }
+        },
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/live-session/apple-interruption-boundary.ts",
@@ -898,7 +1096,10 @@
           "scope": "bundle",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/live-session/logs/tests-live-session-apple-interruption-boundary-ts.log",
           "logSha256": "d3a1be62260184faeaa823d64e707fb2728c598679d52f0e1017255a02d536a6"
-        }
+        },
+        "latestExecution": "CARRIED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/live-session/grok-broker-taxonomy.ts",
@@ -911,7 +1112,10 @@
           "scope": "tree",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/live-session/logs/tests-live-session-grok-broker-taxonomy-ts.log",
           "logSha256": "d24a1e540b96a1c3c063a4e3f1a3663ddcd28ec01d32e875cb17b7db3b73e8ed"
-        }
+        },
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/live-session/launcher-resilience.ts",
@@ -924,7 +1128,10 @@
           "scope": "tree",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/live-session/logs/tests-live-session-launcher-resilience-ts.log",
           "logSha256": "2f59f087e3d5a639c5fe5c04937ddeeae8c58bbd3d22cc31aa4cf5c3078de57b"
-        }
+        },
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/live-session/laya-governor.ts",
@@ -937,7 +1144,10 @@
           "scope": "tree",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/live-session/logs/tests-live-session-laya-governor-ts.log",
           "logSha256": "71d6bc16ff3e76c4c4381e6f52684759e464251ecc6a7f7c5d5fff10e7cff1ac"
-        }
+        },
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/live-session/laya-result-truth.tsx",
@@ -950,7 +1160,10 @@
           "scope": "tree",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/live-session/logs/tests-live-session-laya-result-truth-tsx.log",
           "logSha256": "8a77e4f76848f8d5388f3a63263d5a21daaf31f4b3a5e3c272e5376aa835f1a7"
-        }
+        },
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/live-session/local-model-retirement.tsx",
@@ -963,7 +1176,10 @@
           "scope": "bundle",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/live-session/logs/tests-live-session-local-model-retirement-tsx.log",
           "logSha256": "a0f67edc6354a33eb2516ab928342e2bcc027d9953ceb9f73f9a7a6a7552ab6f"
-        }
+        },
+        "latestExecution": "CARRIED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/live-session/session-contract.ts",
@@ -976,7 +1192,10 @@
           "scope": "tree",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/live-session/logs/tests-live-session-session-contract-ts.log",
           "logSha256": "147532c6d658eb0101d2a77d866deafe54f989c3ca95337ffcf3cce40c79c468"
-        }
+        },
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/live-session/tai-acceptance-loop-b.ts",
@@ -989,7 +1208,10 @@
           "scope": "tree",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/live-session/logs/tests-live-session-tai-acceptance-loop-b-ts.log",
           "logSha256": "14c9fc6a1d34e60acf67b5f77612b39133e374eabf70639a83c1519b9f4e9df8"
-        }
+        },
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/live-session/tai-ambient.ts",
@@ -1002,7 +1224,10 @@
           "scope": "tree",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/live-session/logs/tests-live-session-tai-ambient-ts.log",
           "logSha256": "2680fb7a53a1d7c72bb13950679c3bd1b3fc31c14c6f949cecd63adac1ec7ce7"
-        }
+        },
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/live-session/tai-apple-brain.ts",
@@ -1015,7 +1240,10 @@
           "scope": "tree",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/live-session/logs/tests-live-session-tai-apple-brain-ts.log",
           "logSha256": "c2c3d10be2f463a67f63427b2dd672ee933cf4121b9d0def32cba0d6ad954b91"
-        }
+        },
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/live-session/tai-apple-governor.ts",
@@ -1028,7 +1256,10 @@
           "scope": "tree",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/live-session/logs/tests-live-session-tai-apple-governor-ts.log",
           "logSha256": "1b99a93858511b1f39bb82f579f5b9ffea195910f6c445fa93f7acdbddaa3e90"
-        }
+        },
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/live-session/tai-ended-by.ts",
@@ -1041,7 +1272,10 @@
           "scope": "bundle",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/live-session/logs/tests-live-session-tai-ended-by-ts.log",
           "logSha256": "d24decd0020624f8e68ba0a7bd5ae6c457172e7261eadf0f82464d994c3dcd4c"
-        }
+        },
+        "latestExecution": "CARRIED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/live-session/tai-look-intents.ts",
@@ -1054,7 +1288,10 @@
           "scope": "bundle",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/live-session/logs/tests-live-session-tai-look-intents-ts.log",
           "logSha256": "e6e72f74c2c0893935d76d2aec94aad3a3536ef8ff3f56505424ef817992553a"
-        }
+        },
+        "latestExecution": "CARRIED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/live-session/tai-memory.ts",
@@ -1067,7 +1304,10 @@
           "scope": "tree",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/live-session/logs/tests-live-session-tai-memory-ts.log",
           "logSha256": "defddb0ec5678cb241d18fac9e3aef62f945d411e9274d53df07caa02722e3aa"
-        }
+        },
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/live-session/tai-model-config-wire.ts",
@@ -1080,7 +1320,10 @@
           "scope": "tree",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/live-session/logs/tests-live-session-tai-model-config-wire-ts.log",
           "logSha256": "3da4ebc3ec3e8d8867f235a06e2f797c94dc2d5b2950309d09221cc6908ff525"
-        }
+        },
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/live-session/tai-native-broker.ts",
@@ -1093,7 +1336,10 @@
           "scope": "tree",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/live-session/logs/tests-live-session-tai-native-broker-ts.log",
           "logSha256": "9f38b3a273140fa82e395e6c8fb15f589c3da277517438b4389a9279836da703"
-        }
+        },
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/live-session/tai-native-build-stall.ts",
@@ -1106,7 +1352,10 @@
           "scope": "tree",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/live-session/logs/tests-live-session-tai-native-build-stall-ts.log",
           "logSha256": "597ed097dacdf410a1385ab282140e0a0323ff1a9de8ac358696a07b6ed25093"
-        }
+        },
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/live-session/tai-native-launcher.ts",
@@ -1119,7 +1368,10 @@
           "scope": "tree",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/live-session/logs/tests-live-session-tai-native-launcher-ts.log",
           "logSha256": "07f98edb73981a02a5e17e1fb45144870018680ac67bc445adcec18b1327469d"
-        }
+        },
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/live-session/tai-perf.ts",
@@ -1132,7 +1384,10 @@
           "scope": "tree",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/live-session/logs/tests-live-session-tai-perf-ts.log",
           "logSha256": "f00f1eb37d3793470034fe27e5a8388f52f7158c46d5341671df719bcd0f3f6d"
-        }
+        },
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/live-session/tai-persona-registry.tsx",
@@ -1145,7 +1400,10 @@
           "scope": "tree",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/live-session/logs/tests-live-session-tai-persona-registry-tsx.log",
           "logSha256": "25d997e3cc1500cf5e679db1bcbb68b7ef2736bb21ed5df912482d902462b84b"
-        }
+        },
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/live-session/tai-qwen-vision.ts",
@@ -1158,7 +1416,10 @@
           "scope": "tree",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/live-session/logs/tests-live-session-tai-qwen-vision-ts.log",
           "logSha256": "d5cf334acd3d6f2d35a53b43ec26370e6171a3d124e88f4dc645e036c0761e7d"
-        }
+        },
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/live-session/tai-senses.ts",
@@ -1171,7 +1432,10 @@
           "scope": "tree",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/live-session/logs/tests-live-session-tai-senses-ts.log",
           "logSha256": "4cec3235b73ef629894c934cab8d59fbdb7a08bc94aa8808600f5e8612e4b593"
-        }
+        },
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/live-session/tai-spotlight-conductor.ts",
@@ -1184,7 +1448,10 @@
           "scope": "tree",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/live-session/logs/tests-live-session-tai-spotlight-conductor-ts.log",
           "logSha256": "b6742621042a76b3d8a1a4eec89950d2efd791fb9830abbc8f8f6a399e3f2470"
-        }
+        },
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/live-session/tai-telemetry-router.tsx",
@@ -1197,7 +1464,10 @@
           "scope": "tree",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/live-session/logs/tests-live-session-tai-telemetry-router-tsx.log",
           "logSha256": "108b7ff941cc1f61fe04688522f1b42be462cfa9f0102ffc0ec3aabce1d3b0b3"
-        }
+        },
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/live-session/tai-voice-bargein.ts",
@@ -1210,7 +1480,10 @@
           "scope": "tree",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/live-session/logs/tests-live-session-tai-voice-bargein-ts.log",
           "logSha256": "3dadc4623256e6ee77ca0162f51b0899e212f11a27dcc56a029f1aa9124dff4d"
-        }
+        },
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/live-session/tai-voice-tuning.ts",
@@ -1223,7 +1496,10 @@
           "scope": "tree",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/live-session/logs/tests-live-session-tai-voice-tuning-ts.log",
           "logSha256": "e69f921d1acf80f879bb5fa59fa32d4386b96c8d27b8dfdece4027a08afd0440"
-        }
+        },
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/live-session/tai-voice-yield.ts",
@@ -1236,7 +1512,10 @@
           "scope": "tree",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/live-session/logs/tests-live-session-tai-voice-yield-ts.log",
           "logSha256": "1c9006e4864a526d1a25dedfa7d0780440f8ca935076cc1721e98f680bb4e3c7"
-        }
+        },
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/live-session/v6834-behavior-runtime.tsx",
@@ -1249,7 +1528,10 @@
           "scope": "bundle",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/live-session/logs/tests-live-session-v6834-behavior-runtime-tsx.log",
           "logSha256": "111418030cfecf39f2eb3e8441c5625b454989353097da9717646ec84d91bb12"
-        }
+        },
+        "latestExecution": "CARRIED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/live-session/v684-gemini-live.ts",
@@ -1262,7 +1544,10 @@
           "scope": "tree",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/live-session/logs/tests-live-session-v684-gemini-live-ts.log",
           "logSha256": "3e66a4e84e6156b53aad84ab06d93caff9474f2a756ff6c6e4bee829f65f3b8a"
-        }
+        },
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/live-session/v684-local-text.ts",
@@ -1275,7 +1560,10 @@
           "scope": "bundle",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/live-session/logs/tests-live-session-v684-local-text-ts.log",
           "logSha256": "5e2f7eb17b432d8e7803cada606ab9d95d9c7db29b73787c1592bd27bb7fc0c4"
-        }
+        },
+        "latestExecution": "CARRIED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/live-session/v684-qwen-conversation.ts",
@@ -1288,7 +1576,10 @@
           "scope": "tree",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/live-session/logs/tests-live-session-v684-qwen-conversation-ts.log",
           "logSha256": "7f2b39adaef07a6e8231305410c7304a9fd39e6545e061f38b9c919c7b1c9684"
-        }
+        },
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/live-session/v684-qwen-governor-tools.ts",
@@ -1301,7 +1592,10 @@
           "scope": "bundle",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/live-session/logs/tests-live-session-v684-qwen-governor-tools-ts.log",
           "logSha256": "e70e14a24e3038fcf95f091ba214444b2dee73ec36a7bcdc982417a2381700b5"
-        }
+        },
+        "latestExecution": "CARRIED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/live-session/v684-qwen-runtime.ts",
@@ -1314,7 +1608,10 @@
           "scope": "tree",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/live-session/logs/tests-live-session-v684-qwen-runtime-ts.log",
           "logSha256": "299d6d63f7458b34c1f5d427ecfc987f9cea63e3402653ea9710619bec6e76e7"
-        }
+        },
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/live-session/v684-r1-lifecycle.ts",
@@ -1327,7 +1624,10 @@
           "scope": "tree",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/live-session/logs/tests-live-session-v684-r1-lifecycle-ts.log",
           "logSha256": "76f4fb7317cccbe314ff63c817887e5674b2906eb780611e08478575992bba70"
-        }
+        },
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/live-session/v6841-r3-gemini-start-freeze.ts",
@@ -1340,7 +1640,10 @@
           "scope": "bundle",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/live-session/logs/tests-live-session-v6841-r3-gemini-start-freeze-ts.log",
           "logSha256": "4b53d4c1f30b3bedaa7f42806a2036f6fee2980e63112dda302e05c29bd8e5d8"
-        }
+        },
+        "latestExecution": "CARRIED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/live-session/xai-realtime.ts",
@@ -1353,7 +1656,10 @@
           "scope": "tree",
           "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/live-session/logs/tests-live-session-xai-realtime-ts.log",
           "logSha256": "cd1c45279d415df8249ffbc63f41e425a040165ff6fff2a9227fa4e33574ed63"
-        }
+        },
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/model-discovery/discovery-qualification.tsx",
@@ -1361,7 +1667,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/model-discovery/lifecycle-registry.tsx",
@@ -1369,7 +1678,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/model-discovery/qualification-drafts.tsx",
@@ -1377,7 +1689,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/model-discovery/supported-catalog-reconciliation.ts",
@@ -1385,7 +1700,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/model-discovery/v67-discovery-truth.tsx",
@@ -1393,7 +1711,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/mounted-ui/about-locai.tsx",
@@ -1401,7 +1722,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/mounted-ui/app-root.tsx",
@@ -1409,7 +1733,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "FAILED",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/mounted-ui/batch-offer.tsx",
@@ -1417,7 +1744,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/mounted-ui/code-setup.tsx",
@@ -1425,7 +1755,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/mounted-ui/cohesion-polish.tsx",
@@ -1433,7 +1766,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/mounted-ui/conversation-navigation.tsx",
@@ -1441,7 +1777,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/mounted-ui/decision-lab-apple-candidate.tsx",
@@ -1449,7 +1788,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/mounted-ui/decision-lab.tsx",
@@ -1457,7 +1799,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/mounted-ui/dependency-readiness.tsx",
@@ -1465,7 +1810,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/mounted-ui/draft-header-pill.tsx",
@@ -1473,7 +1821,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/mounted-ui/economics-readouts.tsx",
@@ -1481,7 +1832,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/mounted-ui/export-button-portal.tsx",
@@ -1489,7 +1843,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/mounted-ui/gallery-radial-preview.tsx",
@@ -1497,7 +1854,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/mounted-ui/global-ledger.tsx",
@@ -1505,7 +1865,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/mounted-ui/governor-apple-preferences.tsx",
@@ -1513,7 +1876,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/mounted-ui/hub-artifact-presentation.tsx",
@@ -1521,7 +1887,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/mounted-ui/hub-batch-work.tsx",
@@ -1529,7 +1898,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/mounted-ui/hub-product-truth.tsx",
@@ -1537,7 +1909,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/mounted-ui/hub-toolbar-consolidation.tsx",
@@ -1545,7 +1920,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/mounted-ui/ledger-containment.tsx",
@@ -1553,7 +1931,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/mounted-ui/ledger-visuals.tsx",
@@ -1561,7 +1942,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/mounted-ui/mission-control-composition.tsx",
@@ -1569,7 +1953,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/mounted-ui/mission-control-polish.tsx",
@@ -1577,7 +1964,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/mounted-ui/mission-crew-waveform.tsx",
@@ -1585,7 +1975,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/mounted-ui/native-capabilities-lab.tsx",
@@ -1593,7 +1986,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/mounted-ui/product-truth.tsx",
@@ -1601,7 +1997,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/mounted-ui/provider-store-popover.tsx",
@@ -1609,7 +2008,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/mounted-ui/radial-slot-closure.tsx",
@@ -1617,7 +2019,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/mounted-ui/radial-wheel.tsx",
@@ -1625,7 +2030,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/mounted-ui/roundtable-notes.tsx",
@@ -1633,7 +2041,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/mounted-ui/roundtable-presentation-scope.tsx",
@@ -1641,7 +2052,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/mounted-ui/stabilization-controls.tsx",
@@ -1649,7 +2063,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/mounted-ui/tai-always-on-panel.tsx",
@@ -1657,7 +2074,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/mounted-ui/tai-appearance-save.tsx",
@@ -1665,7 +2085,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/mounted-ui/tai-companion.tsx",
@@ -1673,7 +2096,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/mounted-ui/tai-composer.tsx",
@@ -1681,7 +2107,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/mounted-ui/tai-memory-panel.tsx",
@@ -1689,7 +2118,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/mounted-ui/tai-model-cards.tsx",
@@ -1697,7 +2129,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/mounted-ui/tai-native-rail.tsx",
@@ -1705,7 +2140,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/mounted-ui/tai-perf-panel.tsx",
@@ -1713,7 +2151,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/mounted-ui/tai-provider-lifecycle.tsx",
@@ -1721,7 +2162,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/mounted-ui/tai-rail-legibility.tsx",
@@ -1729,7 +2173,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/mounted-ui/tai-rail-rehome.tsx",
@@ -1737,7 +2184,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/mounted-ui/tai-retrieval-approvals.tsx",
@@ -1745,7 +2195,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/mounted-ui/tai-stabilization.tsx",
@@ -1753,7 +2206,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/mounted-ui/tai-tuning-workspace.tsx",
@@ -1761,7 +2217,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/mounted-ui/tai-vision-evidence.tsx",
@@ -1769,7 +2228,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/mounted-ui/tai-vision-turn-evidence.tsx",
@@ -1777,7 +2239,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/mounted-ui/tai-void-composer.tsx",
@@ -1785,7 +2250,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/mounted-ui/taui-stage.tsx",
@@ -1793,7 +2261,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "FAILED",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/mounted-ui/test-lab.tsx",
@@ -1801,7 +2272,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "FAILED",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/mounted-ui/v6821-guided-draft.tsx",
@@ -1809,7 +2283,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/mounted-ui/v6821-preview-quality.tsx",
@@ -1817,7 +2294,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/mounted-ui/v6821-roundtable-conversation.tsx",
@@ -1825,7 +2305,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/mounted-ui/v6821-roundtable-kimi-web.tsx",
@@ -1833,7 +2316,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/mounted-ui/v6821-spending-posture.tsx",
@@ -1841,7 +2327,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/mounted-ui/v6822-roundtable-continuity.tsx",
@@ -1849,7 +2338,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/mounted-ui/v6822-spend-controls.tsx",
@@ -1857,7 +2349,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/mounted-ui/v6831-controls.tsx",
@@ -1865,7 +2360,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/mounted-ui/v6834-gallery-production.tsx",
@@ -1873,7 +2371,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/mounted-ui/v6834-inspector-ownership.tsx",
@@ -1881,7 +2382,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/mounted-ui/v6835-horizon-lifecycle.tsx",
@@ -1889,7 +2393,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/mounted-ui/v6835-r11-presentation.tsx",
@@ -1897,7 +2404,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/mounted-ui/v6835-tai-image-drop.tsx",
@@ -1905,7 +2415,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/mounted-ui/v684-live-accounts.tsx",
@@ -1913,7 +2426,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/mounted-ui/v684-r1-settings.tsx",
@@ -1921,7 +2437,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/mounted-ui/v684-r1-usage-pacing.tsx",
@@ -1929,7 +2448,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/mounted-ui/v684-tai-stage.tsx",
@@ -1937,7 +2459,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/mounted-ui/v6841-r3-gemini-rail.tsx",
@@ -1945,7 +2470,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/mounted-ui/v6842-financial-observatory.tsx",
@@ -1953,7 +2481,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/mounted-ui/v6842-r1-transaction-rows.tsx",
@@ -1961,7 +2492,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/mounted-ui/workspace-recovery.tsx",
@@ -1969,7 +2503,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/planner-routing/benchmark-isolation.ts",
@@ -1977,7 +2514,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/planner-routing/capability-validation.ts",
@@ -1985,7 +2525,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/planner-routing/corrective-lifecycle.ts",
@@ -1993,7 +2536,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/planner-routing/decisioning-provenance.tsx",
@@ -2001,7 +2547,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/planner-routing/decisioning.ts",
@@ -2009,7 +2558,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/planner-routing/native-json-and-recovery.ts",
@@ -2017,7 +2569,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/planner-routing/tool-recommendations.ts",
@@ -2025,7 +2580,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/planner-routing/v6843-interface-quality.ts",
@@ -2033,7 +2591,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/pricing/canonical-registry.ts",
@@ -2041,7 +2602,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/pricing/frontier-pricing.ts",
@@ -2049,7 +2613,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/pricing/gemini-argon.ts",
@@ -2057,7 +2624,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/pricing/gemini-pricing.tsx",
@@ -2065,7 +2635,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/pricing/published-exact-667.ts",
@@ -2073,7 +2646,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/pricing/published-pricing.tsx",
@@ -2081,7 +2657,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/pricing/service-prices.ts",
@@ -2089,7 +2668,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/pricing/v6834-model-intake.ts",
@@ -2097,7 +2679,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/provider-wire/account-balances.tsx",
@@ -2105,7 +2690,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/provider-wire/alibaba-request-contracts.tsx",
@@ -2113,7 +2701,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/provider-wire/anthropic-cache-wire.ts",
@@ -2121,7 +2712,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/provider-wire/batch-lifecycle.ts",
@@ -2129,7 +2723,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/provider-wire/billing-allowance.ts",
@@ -2137,7 +2734,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/provider-wire/blind-acceptance-hub.ts",
@@ -2145,7 +2745,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/provider-wire/cache-production-paths.ts",
@@ -2153,7 +2756,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/provider-wire/canonical-cost-authority.ts",
@@ -2161,7 +2767,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/provider-wire/contained-source-acceptance.ts",
@@ -2169,7 +2778,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/provider-wire/current-native-tools.ts",
@@ -2177,7 +2789,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/provider-wire/deepseek-control-normalization.ts",
@@ -2185,7 +2800,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/provider-wire/durable-hub-economics.ts",
@@ -2193,7 +2811,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/provider-wire/economics-optimization-off.ts",
@@ -2201,7 +2822,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/provider-wire/execution-cost-composition.ts",
@@ -2209,7 +2833,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/provider-wire/execution-delivery.ts",
@@ -2217,7 +2844,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/provider-wire/execution-environments.ts",
@@ -2225,7 +2855,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/provider-wire/execution-recovery.tsx",
@@ -2233,7 +2866,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/provider-wire/gemini-argon-contract.ts",
@@ -2241,7 +2877,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/provider-wire/gemini-estimate-budget.ts",
@@ -2249,7 +2888,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/provider-wire/gemini-interactions-engine.ts",
@@ -2257,7 +2899,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/provider-wire/gemini-planning-json.ts",
@@ -2265,7 +2910,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/provider-wire/gemini-transport-resolver.ts",
@@ -2273,7 +2921,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/provider-wire/github-service.ts",
@@ -2281,7 +2932,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/provider-wire/governor-decisions.ts",
@@ -2289,7 +2943,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/provider-wire/hub-adapter-recovery.ts",
@@ -2297,7 +2954,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/provider-wire/hub-spend-authority.tsx",
@@ -2305,7 +2965,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/provider-wire/hub-spend-truth.tsx",
@@ -2313,7 +2976,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/provider-wire/interrupted-hub-economics.ts",
@@ -2321,7 +2987,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/provider-wire/kimi-native-search.ts",
@@ -2329,7 +2998,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/provider-wire/managed-provisioning-recovery.ts",
@@ -2337,7 +3009,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/provider-wire/moonshot-standalone-tools.ts",
@@ -2345,7 +3020,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/provider-wire/openai-settlement.ts",
@@ -2353,7 +3031,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/provider-wire/opus-fast-mode.ts",
@@ -2361,7 +3042,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/provider-wire/remote-lane-hosted.ts",
@@ -2369,7 +3053,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/provider-wire/role-params.tsx",
@@ -2377,7 +3064,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/provider-wire/roundtable-seat-receipts.ts",
@@ -2385,7 +3075,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/provider-wire/roundtable-tool-call-isolation.ts",
@@ -2393,7 +3086,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/provider-wire/runtime-ii-network-edge.tsx",
@@ -2401,7 +3097,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/provider-wire/shared-spend-admission.tsx",
@@ -2409,7 +3108,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/provider-wire/task-scoped-execution.tsx",
@@ -2417,7 +3119,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/provider-wire/v682-pricing-economics.tsx",
@@ -2425,7 +3130,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/provider-wire/v6821-authority-lifecycle.tsx",
@@ -2433,7 +3141,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/provider-wire/v6821-canary-lifecycle.tsx",
@@ -2441,7 +3152,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/provider-wire/v6821-execution-provenance.ts",
@@ -2449,7 +3163,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/provider-wire/v6821-full-send.tsx",
@@ -2457,7 +3174,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/provider-wire/v6821-workflow-rehearsals.ts",
@@ -2465,7 +3185,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/provider-wire/v6821c2-retry-vs-continuation.ts",
@@ -2473,7 +3196,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/provider-wire/v6822-spend-posture.ts",
@@ -2481,7 +3207,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/provider-wire/v6834-haiku55.ts",
@@ -2489,7 +3218,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/provider-wire/v6834-lite-basic.ts",
@@ -2497,7 +3229,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/provider-wire/v6842-r1-creative-receipts.ts",
@@ -2505,7 +3240,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/provider-wire/xai-discovery-auth.ts",
@@ -2513,7 +3251,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/recovery-review/clear-draft.tsx",
@@ -2521,7 +3262,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/recovery-review/closing-review.ts",
@@ -2529,7 +3273,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/recovery-review/cost-aware-failover.ts",
@@ -2537,7 +3284,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/recovery-review/creative-closing-review.ts",
@@ -2545,7 +3295,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/recovery-review/discard-draft.tsx",
@@ -2553,7 +3306,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/recovery-review/execution-seats.ts",
@@ -2561,7 +3317,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/recovery-review/owner-decision.tsx",
@@ -2569,7 +3328,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/recovery-review/return-to-plan-owner.ts",
@@ -2577,7 +3339,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/storage-integrity/governor-evidence-integrity.tsx",
@@ -2585,7 +3350,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/storage-integrity/governor-evidence.ts",
@@ -2593,7 +3361,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/storage-integrity/memory-provenance.ts",
@@ -2601,7 +3372,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/storage-integrity/package-fingerprint.ts",
@@ -2609,7 +3383,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/storage-integrity/repository-intelligence.ts",
@@ -2617,7 +3394,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/storage-integrity/source-production-contract.ts",
@@ -2625,7 +3405,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/storage-integrity/tai-appearance-store.ts",
@@ -2633,7 +3416,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/storage-integrity/tai-look-media.ts",
@@ -2641,7 +3427,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/storage-integrity/tai-memory-store.ts",
@@ -2649,7 +3438,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/storage-integrity/tai-model-config.ts",
@@ -2657,7 +3449,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/storage-integrity/tai-session-evidence.ts",
@@ -2665,7 +3460,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/storage-integrity/v684-r1-transcript-integrity.ts",
@@ -2673,7 +3471,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/storage-integrity/v684-tai-transcripts.ts",
@@ -2681,7 +3482,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/storage-integrity/v6842-ledger-history.ts",
@@ -2689,7 +3493,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/storage-integrity/v6842-r1-wallet-hydration.ts",
@@ -2697,7 +3504,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/surface-parity/control-coherence.tsx",
@@ -2705,7 +3515,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/surface-parity/conversation-presentation-parity.tsx",
@@ -2713,7 +3526,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/surface-parity/conversation-workspace-lifecycle.tsx",
@@ -2721,7 +3537,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/surface-parity/exact-contract-parity.ts",
@@ -2729,7 +3548,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/surface-parity/gemini-argon-surfaces.tsx",
@@ -2737,7 +3559,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/surface-parity/gemini-creative-closure.tsx",
@@ -2745,7 +3570,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/surface-parity/gemini-creative.tsx",
@@ -2753,7 +3581,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/surface-parity/gemini-defaults.ts",
@@ -2761,7 +3592,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/surface-parity/gemini-evidence-in-turn.tsx",
@@ -2769,7 +3603,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/surface-parity/gemini-image-ui.tsx",
@@ -2777,7 +3614,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/surface-parity/gemini-plan-closure.ts",
@@ -2785,7 +3625,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/surface-parity/gemini-projects-roundtable-integration.ts",
@@ -2793,7 +3636,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/surface-parity/gemini-search-widget.tsx",
@@ -2801,7 +3647,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/surface-parity/gemini-surfaces-projects-ledger.tsx",
@@ -2809,7 +3658,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/surface-parity/gemini-surfaces-transport.ts",
@@ -2817,7 +3669,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/surface-parity/gemini-turn-identity.ts",
@@ -2825,7 +3680,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/surface-parity/locai-source-surfaces.tsx",
@@ -2833,7 +3691,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/surface-parity/moonshot-surface-integration.tsx",
@@ -2841,7 +3702,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/surface-parity/provider-evidence-v6832.tsx",
@@ -2849,7 +3713,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/surface-parity/roundtable-stances.ts",
@@ -2857,7 +3724,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/surface-parity/source-iterative-authority.tsx",
@@ -2865,7 +3735,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/surface-parity/v6834-model-intake.tsx",
@@ -2873,7 +3746,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/ui-honesty/approval-resolvers.tsx",
@@ -2881,7 +3757,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/ui-honesty/layer-contract.ts",
@@ -2889,7 +3768,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/ui-honesty/lifecycle-actions.tsx",
@@ -2897,7 +3779,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/ui-honesty/mission-surfaces.tsx",
@@ -2905,7 +3790,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/ui-honesty/new-models-containment.ts",
@@ -2913,7 +3801,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/ui-honesty/test-bench-lifecycle.tsx",
@@ -2921,7 +3812,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/ui-honesty/test-bench-ux.tsx",
@@ -2929,7 +3823,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/work-queue/actions-and-resolution.tsx",
@@ -2937,7 +3834,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/work-queue/gate-d4-adversarial.ts",
@@ -2945,7 +3845,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/work-queue/github-mutations.ts",
@@ -2953,7 +3856,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/work-queue/github-publisher.ts",
@@ -2961,7 +3867,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/work-queue/github-workqueue.tsx",
@@ -2969,7 +3878,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/work-queue/owner-smoke-ticket.tsx",
@@ -2977,7 +3889,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/work-queue/remote-lane-ui.tsx",
@@ -2985,7 +3900,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/work-queue/remote-lane.ts",
@@ -2993,7 +3911,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       },
       {
         "file": "tests/work-queue/surface-handoffs.ts",
@@ -3001,7 +3922,10 @@
         "classification": "REQUIRED_CURRENT_IMPACTED",
         "execution": "PENDING",
         "recovery": "NOT RUN",
-        "originalRun": null
+        "originalRun": null,
+        "latestExecution": "EXECUTED PASS",
+        "latestSourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+        "latestReport": null
       }
     ],
     "historicalClosed": [
@@ -3041,13 +3965,279 @@
         },
         "coverageLimit": "This per-file PASS is evidence from the qualified v6.8.5.1 grid; it does not qualify the v6.8.4.2 release or count as current v6.8.5.2 coverage."
       }
-    ]
+    ],
+    "executionSummary": {
+      "sourceSha": "0f30007b7482228a7ee3a0916aa02438073c6853",
+      "tree": "f46ec777eb658b8786cdd0d2faae004ca0b9108b",
+      "nonDocumentationFingerprint": "a4718d2f7dded977fe0fb3e9bbaf45ad6eca2f376faed54ecec14795ef1f5d66",
+      "nonDocumentationFileCount": 1260,
+      "freshExecuted": 260,
+      "freshPassed": 257,
+      "freshFailed": 3,
+      "carriedForwardPasses": 48,
+      "unknown": 0,
+      "notRun": 0,
+      "reused": 0,
+      "skipped": 0,
+      "effectivePasses": 305,
+      "blockingSuites": 17,
+      "suiteDisposition": [
+        {
+          "suite": "artifact-contracts",
+          "disposition": "PASS",
+          "exitCode": 0,
+          "counts": {
+            "EXECUTED": 4,
+            "PASSED": 4,
+            "REUSED": 0,
+            "SKIPPED": 0,
+            "FAILED": 0,
+            "UNKNOWN": 0,
+            "NOT_RUN": 0,
+            "ANALYZED": 0
+          }
+        },
+        {
+          "suite": "artifact-runtime",
+          "disposition": "PASS",
+          "exitCode": 0,
+          "counts": {
+            "EXECUTED": 1,
+            "PASSED": 1,
+            "REUSED": 0,
+            "SKIPPED": 0,
+            "FAILED": 0,
+            "UNKNOWN": 0,
+            "NOT_RUN": 0,
+            "ANALYZED": 0
+          }
+        },
+        {
+          "suite": "bench-integrity",
+          "disposition": "PASS",
+          "exitCode": 0,
+          "counts": {
+            "EXECUTED": 16,
+            "PASSED": 16,
+            "REUSED": 0,
+            "SKIPPED": 0,
+            "FAILED": 0,
+            "UNKNOWN": 0,
+            "NOT_RUN": 0,
+            "ANALYZED": 0
+          }
+        },
+        {
+          "suite": "benchmark-canaries",
+          "disposition": "PASS CARRIED FORWARD",
+          "carriedFiles": 6
+        },
+        {
+          "suite": "exact-models",
+          "disposition": "PASS",
+          "exitCode": 0,
+          "counts": {
+            "EXECUTED": 1,
+            "PASSED": 1,
+            "REUSED": 0,
+            "SKIPPED": 0,
+            "FAILED": 0,
+            "UNKNOWN": 0,
+            "NOT_RUN": 0,
+            "ANALYZED": 0
+          }
+        },
+        {
+          "suite": "hub-execution",
+          "disposition": "PASS",
+          "exitCode": 0,
+          "counts": {
+            "EXECUTED": 3,
+            "PASSED": 3,
+            "REUSED": 0,
+            "SKIPPED": 0,
+            "FAILED": 0,
+            "UNKNOWN": 0,
+            "NOT_RUN": 0,
+            "ANALYZED": 0
+          }
+        },
+        {
+          "suite": "live-session",
+          "disposition": "PASS",
+          "exitCode": 0,
+          "counts": {
+            "EXECUTED": 29,
+            "PASSED": 29,
+            "REUSED": 0,
+            "SKIPPED": 0,
+            "FAILED": 0,
+            "UNKNOWN": 0,
+            "NOT_RUN": 0,
+            "ANALYZED": 0
+          }
+        },
+        {
+          "suite": "model-discovery",
+          "disposition": "PASS",
+          "exitCode": 0,
+          "counts": {
+            "EXECUTED": 5,
+            "PASSED": 5,
+            "REUSED": 0,
+            "SKIPPED": 0,
+            "FAILED": 0,
+            "UNKNOWN": 0,
+            "NOT_RUN": 0,
+            "ANALYZED": 0
+          }
+        },
+        {
+          "suite": "mounted-ui",
+          "disposition": "FAIL",
+          "exitCode": 1,
+          "counts": {
+            "EXECUTED": 72,
+            "PASSED": 69,
+            "REUSED": 0,
+            "SKIPPED": 0,
+            "FAILED": 3,
+            "UNKNOWN": 0,
+            "NOT_RUN": 0,
+            "ANALYZED": 0
+          }
+        },
+        {
+          "suite": "planner-routing",
+          "disposition": "PASS",
+          "exitCode": 0,
+          "counts": {
+            "EXECUTED": 8,
+            "PASSED": 8,
+            "REUSED": 0,
+            "SKIPPED": 0,
+            "FAILED": 0,
+            "UNKNOWN": 0,
+            "NOT_RUN": 0,
+            "ANALYZED": 0
+          }
+        },
+        {
+          "suite": "pricing",
+          "disposition": "PASS",
+          "exitCode": 0,
+          "counts": {
+            "EXECUTED": 8,
+            "PASSED": 8,
+            "REUSED": 0,
+            "SKIPPED": 0,
+            "FAILED": 0,
+            "UNKNOWN": 0,
+            "NOT_RUN": 0,
+            "ANALYZED": 0
+          }
+        },
+        {
+          "suite": "provider-wire",
+          "disposition": "PASS",
+          "exitCode": 0,
+          "counts": {
+            "EXECUTED": 52,
+            "PASSED": 52,
+            "REUSED": 0,
+            "SKIPPED": 0,
+            "FAILED": 0,
+            "UNKNOWN": 0,
+            "NOT_RUN": 0,
+            "ANALYZED": 0
+          }
+        },
+        {
+          "suite": "recovery-review",
+          "disposition": "PASS",
+          "exitCode": 0,
+          "counts": {
+            "EXECUTED": 8,
+            "PASSED": 8,
+            "REUSED": 0,
+            "SKIPPED": 0,
+            "FAILED": 0,
+            "UNKNOWN": 0,
+            "NOT_RUN": 0,
+            "ANALYZED": 0
+          }
+        },
+        {
+          "suite": "storage-integrity",
+          "disposition": "PASS",
+          "exitCode": 0,
+          "counts": {
+            "EXECUTED": 15,
+            "PASSED": 15,
+            "REUSED": 0,
+            "SKIPPED": 0,
+            "FAILED": 0,
+            "UNKNOWN": 0,
+            "NOT_RUN": 0,
+            "ANALYZED": 0
+          }
+        },
+        {
+          "suite": "surface-parity",
+          "disposition": "PASS",
+          "exitCode": 0,
+          "counts": {
+            "EXECUTED": 22,
+            "PASSED": 22,
+            "REUSED": 0,
+            "SKIPPED": 0,
+            "FAILED": 0,
+            "UNKNOWN": 0,
+            "NOT_RUN": 0,
+            "ANALYZED": 0
+          }
+        },
+        {
+          "suite": "ui-honesty",
+          "disposition": "PASS",
+          "exitCode": 0,
+          "counts": {
+            "EXECUTED": 7,
+            "PASSED": 7,
+            "REUSED": 0,
+            "SKIPPED": 0,
+            "FAILED": 0,
+            "UNKNOWN": 0,
+            "NOT_RUN": 0,
+            "ANALYZED": 0
+          }
+        },
+        {
+          "suite": "work-queue",
+          "disposition": "PASS",
+          "exitCode": 0,
+          "counts": {
+            "EXECUTED": 9,
+            "PASSED": 9,
+            "REUSED": 0,
+            "SKIPPED": 0,
+            "FAILED": 0,
+            "UNKNOWN": 0,
+            "NOT_RUN": 0,
+            "ANALYZED": 0
+          }
+        }
+      ],
+      "reportDirectory": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z",
+      "result": "BLOCKED — 3 new failures; no qualification claim"
+    }
   },
   "notes": [
     "Original campaign receipts remain immutable and are not retroactively changed.",
     "Bundle-scoped PASS rows are candidates for carry-forward because the authorized changes are documentation and two unrelated Bench Integrity tests; this is provisional until the corrected checkpoint is committed and input applicability is reconciled.",
     "Every tree-scoped PASS and all three original FAIL rows require a fresh run on the committed correction checkpoint.",
     "All current focused receipts so far were emitted while the four authorized changes were uncommitted (dirty:true), so they are diagnostic only and do not satisfy committed-source qualification.",
-    "The two archived checks remain HISTORICAL CLOSED / NOT EXECUTED FOR 6.8.5.2."
+    "The two archived checks remain HISTORICAL CLOSED / NOT EXECUTED FOR 6.8.5.2.",
+    "Recovery attempt on committed source 0f30007b7482228a7ee3a0916aa02438073c6853 executed 260 files: 257 PASS, 3 FAIL; the 48 bundle-scoped passes remain carried from immutable prior receipts. There were no reused, skipped, unknown, or not-run files among the 260 selected executions. The current inventory therefore classifies 305/308 files as PASS (257 fresh plus 48 carried) and 3 as FAIL. This is not a qualification pass."
   ]
 }

@@ -4,7 +4,7 @@ This directory records the exact current-release execution inventory and Gate F 
 
 ## Recovery status
 
-The initial bounded campaign is preserved as incomplete: 102/308 current files executed, 99 PASS / 3 FAIL / 206 NOT RUN, zero reused/skipped/unknown. Its two archived historical checks remain closed and are not current PASS results. The owner authorized a narrow correction to the current-disposition assertion and historical-evidence identity assertion, plus one isolated diagnosis of the Hub contained-build failure. See [the recovery record](RECOVERY-THREE-FAILURES.md) and the separate [recovery inventory](RECOVERY_INVENTORY.json). New receipts are stored externally and do not overwrite the first report.
+The initial bounded campaign is preserved as incomplete: 102/308 current files executed, 99 PASS / 3 FAIL / 206 NOT RUN, zero reused/skipped/unknown. A recovery campaign on `0f30007b7482228a7ee3a0916aa02438073c6853` then executed 260 files (257 PASS / 3 FAIL), with 48 applicable bundle-scoped PASS receipts carried forward. The three original failures passed their corrected checks, but the campaign found three new mounted-UI failures; the candidate remains blocked and unqualified. The two historical checks remain closed and are not current PASS results. See the [three-failure RCA](RECOVERY-THREE-FAILURES.md), [resumed-run report](RECOVERY-RUN-20261023.md), and reconciled [recovery inventory](RECOVERY_INVENTORY.json). Full reports, logs and checksums are preserved externally and do not overwrite the original attempt.
 
 ## Historical handoff checks
 
