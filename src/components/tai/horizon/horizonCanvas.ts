@@ -25,7 +25,7 @@ import { cellRelativeVoid } from '../../../surface/voidLattice';
 
 const UNIFORMS = ['u_res', 'u_dpr', 'u_view', 'u_c', 'u_rh', 'u_win', 'u_on', 'u_lens', 'u_depth', 'u_blackPoint', 'u_restExterior', 'u_ring', 'u_ringW', 'u_drag',
   'u_oscPhase', 'u_beamPhase', 'u_inflow', 'u_time', 'u_energy', 'u_dark', 'u_opacity', 'u_stretch', 'u_dir', 'u_rip', 'u_ripGain',
-  'u_breath', 'u_breathV', 'u_ringTint', 'u_cell', 'u_offY', 'u_crisp', 'u_edgeA', 'u_ink', 'u_t1', 'u_t2', 'u_t3', 'u_stage', 'u_aperture', 'u_scan', 'u_sight', 'u_scanDetail', 'u_void', 'u_voidShape'] as const;
+  'u_breath', 'u_breathV', 'u_ringTint', 'u_cell', 'u_offY', 'u_crisp', 'u_edgeA', 'u_ink', 'u_t1', 'u_t2', 'u_t3', 'u_stage', 'u_aperture', 'u_scan', 'u_sight', 'u_scanDetail', 'u_void', 'u_voidShape', 'u_tunnel'] as const;
 
 /** Render-scale steps the quality guard walks down (CSS px → device px). */
 const SCALES = [1.5, 1.25, 1.0, 0.85];
@@ -188,7 +188,7 @@ export function mountHorizonCanvas(onFault: (reason: string | null) => void = ()
     gl.uniform3fv(loc.u_ringTint, U.ringTint);
     gl.uniform3f(loc.u_stage, U.stage[0], U.stage[1], U.stage[2]);
     gl.uniform3f(loc.u_aperture, U.aperture[0], U.aperture[1], U.aperture[2]); gl.uniform3f(loc.u_scan, U.scan[0], U.scan[1], U.scan[2]);
-    gl.uniform4fv(loc.u_sight, U.sight); gl.uniform4fv(loc.u_scanDetail, U.scanDetail);
+    gl.uniform4fv(loc.u_sight, U.sight); gl.uniform4fv(loc.u_scanDetail, U.scanDetail); gl.uniform4fv(loc.u_tunnel, U.tunnel);
     gl.uniform1f(loc.u_cell, pal.cell); gl.uniform1f(loc.u_offY, ed.offY); gl.uniform1f(loc.u_crisp, ed.crisp); gl.uniform1f(loc.u_edgeA, ed.a);
     // Gate P: the composer void with the Surface Field's own envelope, so the two lattices bend identically.
     const vd = voidFrame();

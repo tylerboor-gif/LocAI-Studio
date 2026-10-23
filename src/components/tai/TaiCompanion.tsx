@@ -196,6 +196,7 @@ export function TaiCompanion({ active, stageVisible = true, stageHost, selected,
   const look = useSyncExternalStore(subscribeLook, getLook, getLook);
   const { quality, volatility, calm, horizon: hz } = look;
   const [stats, setStats] = useState<TaiStats | null>(null);
+  const [tunnelPreviewKind, setTunnelPreviewKind] = useState<'quick' | 'ask'>('quick');
   const [hover, setHover] = useState<(TaiHover & { boxW?: number; boxH?: number }) | null>(null);
   const [log, setLog] = useState<ReactionLogEntry[]>([]);
   const [failed, setFailed] = useState<string | null>(null);
@@ -516,6 +517,14 @@ export function TaiCompanion({ active, stageVisible = true, stageHost, selected,
     </div>
   );
 
+  type PctKey = 'opacity' | 'depth' | 'speechRipples' | 'warp' | 'hexBreath' | 'bend' | 'size' | 'drag' | 'ring' | 'tunnelDepth' | 'tunnelAccel' | 'tunnelShear' | 'tunnelGlow';
+  const pctRange = (k: PctKey, label: string, min: number, max: number) => (
+    <label className="tai-range" key={k}>
+      <span>{label}</span>
+      <input type="range" min={min} max={max} step={1} value={Math.round(hz[k] * 100)} disabled={!hz.enabled} onChange={e => setHz({ [k]: Number(e.target.value) / 100 })} aria-valuetext={`${Math.round(hz[k] * 100)} percent`} />
+      <output>{Math.round(hz[k] * 100)}%</output>
+    </label>
+  );
   const hud = stats && (
     <dl className="tai-hud" aria-label="Renderer readout">
       <div><dt>Quality</dt><dd>{stats.quality}{quality === 'auto' ? ' · auto' : ''}</dd></div>
@@ -568,13 +577,26 @@ export function TaiCompanion({ active, stageVisible = true, stageHost, selected,
                   <label className="tai-cadence">Resting cadence<select className="locai-select" aria-label="Resting horizon cadence" value={hz.restFps} onChange={e=>setHz({restFps:e.target.value==='30'?30:60})}><option value="60">60 FPS · smooth rest</option><option value="30">30 FPS · comparison</option></select></label>
                   <p className="tai-fine">Same geometry and animation clock; adaptive performance and Calm/reduced-motion rules still apply. Compare on this Mac; cloud rendering is not GPU acceptance.</p>
                   {horizonFault && <p role="status" data-horizon-fallback>{horizonFault}</p>}
-                  {([['opacity', 'Opacity', 0, 100], ['depth', 'Depth', 0, 100], ['speechRipples', 'Speech light ripples', 0, 100], ['warp', 'Minimize warp', 0, 100], ['hexBreath', 'External hex breath', 0, 100], ['bend', 'Bend', 0, 160], ['size', 'Horizon size', 85, 130], ['drag', 'Frame drag', 0, 120], ['ring', 'Photon ring', 0, 150]] as const).map(([k, label, min, max]) => (
-                    <label className="tai-range" key={k}>
-                      <span>{label}</span>
-                      <input type="range" min={min} max={max} step={1} value={Math.round(hz[k] * 100)} disabled={!hz.enabled} onChange={e => setHz({ [k]: Number(e.target.value) / 100 })} aria-valuetext={`${Math.round(hz[k] * 100)} percent`} />
-                    <output>{Math.round(hz[k] * 100)}%</output>
-                    </label>
-                  ))}
+                  {([['opacity', 'Opacity', 0, 100], ['depth', 'Depth', 0, 100], ['speechRipples', 'Speech light ripples', 0, 100]] as const).map(([k, label, min, max]) => pctRange(k, label, min, max))}
+                  {/* v6.8.5.3 Gate D — the Hex Tunnel, tuned live: the running tunnel reads these every frame. */}
+                  <div className="tai-tunnel-settings" data-tai-tunnel-settings role="group" aria-label="Hex Tunnel">
+                    {([['tunnelQuickMs', 'Tunnel duration (menu)', 300, 900], ['tunnelAskMs', 'Tunnel duration (TAI asks)', 400, 1400]] as const).map(([k, label, min, max]) => (
+                      <label className="tai-range" key={k}>
+                        <span>{label}</span>
+                        <input type="range" min={min} max={max} step={10} value={Math.round(hz[k])} disabled={!hz.enabled} onChange={e => setHz({ [k]: Number(e.target.value) })} aria-valuetext={`${Math.round(hz[k])} milliseconds`} />
+                        <output>{Math.round(hz[k])} ms</output>
+                      </label>
+                    ))}
+                    {([['tunnelDepth', 'Tunnel depth', 0, 150], ['tunnelAccel', 'Tunnel acceleration', 0, 150], ['tunnelShear', 'Tunnel rotation', 0, 150], ['tunnelGlow', 'Tunnel brightness', 0, 150]] as const).map(([k, label, min, max]) => pctRange(k, label, min, max))}
+                    <div className="tai-tunnel-preview">
+                      <button type="button" className="btn btn-ghost" data-tai-action="play-tunnel" disabled={!hz.enabled || reduced} onClick={() => horizon.tunnel(tunnelPreviewKind, { preview: true })}
+                        title={reduced ? 'Reduced motion: navigation uses a short crossfade, no tunnel.' : 'Preview only: no navigation, nothing sent, spent or captured.'}>Play tunnel</button>
+                      <select className="locai-select" aria-label="Preview as" value={tunnelPreviewKind} onChange={e => setTunnelPreviewKind(e.target.value === 'ask' ? 'ask' : 'quick')}>
+                        <option value="quick">as menu navigation</option><option value="ask">as TAI-requested</option>
+                      </select>
+                    </div>
+                  </div>
+                  {([['warp', 'Minimize warp', 0, 100], ['hexBreath', 'External hex breath', 0, 100], ['bend', 'Bend', 0, 160], ['size', 'Horizon size', 85, 130], ['drag', 'Frame drag', 0, 120], ['ring', 'Photon ring', 0, 150]] as const).map(([k, label, min, max]) => pctRange(k, label, min, max))}
                   <button type="button" className="btn btn-ghost" onClick={() => setHz({ ...HORIZON_DEFAULTS })}>Reset horizon</button>
                 </details>
               </fieldset>
