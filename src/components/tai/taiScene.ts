@@ -214,16 +214,17 @@ export class TaiScene {
         this.composer.addPass(this.bloom);
         this.composer.addPass(new OutputPass());
         // Bloom's blur alpha includes empty field; derive coverage from emitted light instead.
-        // Only mini mode converts that output and fades the framebuffer edge, never a spherical bezel.
+        // Only mini mode converts that output. v6.8.5.3 (Gate P sign-off): its energy is bounded by the event horizon —
+        // a RADIAL fade inside the photon ring (dock ring radius ≈ the host's half side) — never by the square framebuffer.
         this.compactComposite = new ShaderPass({
           uniforms: { tDiffuse: { value: null } },
           vertexShader: 'varying vec2 vUv; void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
           fragmentShader: `uniform sampler2D tDiffuse; varying vec2 vUv;
             void main(){vec4 c=texture2D(tDiffuse,vUv);
-              float edge=min(min(vUv.x,1.0-vUv.x),min(vUv.y,1.0-vUv.y));
+              float r=length(vUv-0.5)*2.0;
               vec3 color=clamp(c.rgb,0.0,1.0);
               float light=max(color.r,max(color.g,color.b));
-              float a=smoothstep(0.08,0.65,pow(light,2.2))*smoothstep(0.0,0.12,edge);
+              float a=smoothstep(0.08,0.65,pow(light,2.2))*(1.0-smoothstep(0.80,0.96,r));
               gl_FragColor=vec4(color*(a/max(light,0.0001)),a);}`,
         });
         this.compactComposite.enabled = this.opts.compact;

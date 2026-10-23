@@ -5,13 +5,12 @@
  * envelope (voidLattice.ts cellRelativeVoid), so the bend, rim and fade are identical across the 0.78–1 handoff band:
  * no seam, no second canvas, context, pass or per-pixel JS.
  *
- * The bend: the sample point moves INWARD along the edge normal (toward the opening) by push × fall(d), with
- * fall = (1 − d / band)³. The sampled distance s(d) = d − push·fall(d) has slope 1 + push·|fall′| ≥ 1, strongest AT the
- * lip (1 + 3·push/band) and exactly 1, with zero curvature, at the band's edge: cells COMPRESS as they near the lip on
- * every side of the opening — top and bottom runs as well as the ends — and the mapping never folds.
- * (Gate P review: was (1 − smoothstep)², which peaked mid-band and left the straight runs looking cut, not tilted.)
- * (v6.8.5.2 sampled outward: slope < 1, cells stretched into rectangles at the edge.)
- *
+ * The bend (Gate P sign-off: the hexes FALL INWARD): the sample point moves OUTWARD along the edge normal by
+ * push × pull(t), t = d / band, pull(t) = (1 − t)²(1 + 4t). The ring of lattice nearest the lip has already slipped over
+ * the edge into the opening (pull(0) = 1), the cells just outside it are drawn toward the hole and compress against the
+ * lip (s′ = 1 + push·pull′/band > 1 near the lip), and the pull eases to nothing — zero value and zero slope — at the
+ * band's edge. Push is kept to ≈ 0.4 cell so the outer slope stays mild (s′ ≥ 0.66): no stretched rectangles, no fold.
+ * (Gate P review used an inward sample, s = d − push·fall, which compressed the cells but pushed them AWAY from the hole.)
  * Lighting (Gate P review — a hole under a surface lit from above): the top inner wall is in shadow, so the TOP cells stay
  * plain; light lands on the bottom lip and the rounded ends, cool-white at the centre and warm (peach in light, amber-pink
  * in dark) at the ends. Lines fade to zero over the last third of the band, so the lattice descends into the opening.
@@ -41,7 +40,8 @@ vec2 voidSample(vec2 p, vec4 V, vec4 S, out float bend, out float rim, out float
   rim = bend * lit;
   float enter = smoothstep(0.0, 0.33, t);
   fade = mix(1.0, enter, S.w);
-  return -n * (S.z * fall * S.w);
+  float pull = (1.0 - t) * (1.0 - t) * (1.0 + 4.0 * t);
+  return n * (S.z * pull * S.w);
 }
 // Reference rim colours. dark 0..1.
 vec3 voidRimColor(float warm, float dark) {

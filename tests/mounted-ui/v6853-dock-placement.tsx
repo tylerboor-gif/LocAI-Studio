@@ -15,7 +15,7 @@ const softArea = (soft: R[], l: number, t: number, w: number, h: number) => soft
 /* A chat space at 1920×1080: left nav, right rail, a bottom composer spanning the column, messages above it. */
 const sidebar = { left: 0, top: 52, right: 224, bottom: 1080 }, rail = { left: 1648, top: 52, right: 1920, bottom: 1080 };
 const composer = { left: 240, top: 920, right: 1630, bottom: 1060 }, topbar = { left: 0, top: 0, right: 1920, bottom: 52 };
-const messages: R[] = Array.from({ length: 8 }, (_, i) => ({ left: i % 2 ? 900 : 260, top: 80 + i * 100, right: i % 2 ? 1620 : 980, bottom: 160 + i * 100 }));
+const messages: R[] = Array.from({ length: 8 }, (_, i) => ({ left: i % 2 ? 900 : 440, top: 80 + i * 100, right: i % 2 ? 1620 : 980, bottom: 160 + i * 100 }));
 
 proves({ claim: undefined as never, id: 'v6853.p2.composers_first_then_least_crowded', evidence: 'production-behavior', sourceRef: 'useTaiDock.taiDockPlan' }, () => {
   const hard = [sidebar, rail, composer, topbar];
@@ -35,13 +35,13 @@ proves({ claim: undefined as never, id: 'v6853.p2.composers_first_then_least_cro
 
 proves({ claim: undefined as never, id: 'v6853.p2.shrink_before_covering_and_fallback', evidence: 'production-behavior', sourceRef: 'useTaiDock.taiDockPlan size ladder' }, () => {
   // Content everywhere except a 120 px pocket: a smaller orb that covers nothing beats a large one that covers text.
-  const W = 900, H = 700, pocket = { left: 16, top: 520, w: 120, h: 160 };
+  const W = 900, H = 700, pocket = { left: 16, top: 470, w: 150, h: 214 };
   const soft: R[] = [{ left: 0, top: 0, right: W, bottom: pocket.top }, { left: pocket.left + pocket.w + 4, top: pocket.top, right: W, bottom: H }];
   const p = taiDockPlan({ width: W, height: H, hard: [], soft, footprint })!;
-  assert.equal(p.clean, true); assert.ok(p.size < 164, `shrank to ${p.size} instead of covering content`);
-  // Fully crowded: the least-crowded spot at a legible size (64), never below unless nothing else is hard-free.
+  assert.equal(p.clean, true); assert.ok(p.size < 164 && p.size >= 128, `shrank to ${p.size} (never below 128) instead of covering content`);
+  // Fully crowded: the least-crowded spot at his smallest allowed size (128 px).
   const crowded = taiDockPlan({ width: W, height: H, hard: [], soft: [{ left: 0, top: 0, right: W, bottom: H }], footprint })!;
-  assert.equal(crowded.clean, false); assert.equal(crowded.size, 64);
+  assert.equal(crowded.clean, false); assert.equal(crowded.size, 128, 'the floor is 128 px: smaller would diminish him (owner)');
   // A viewport-covering dialog: no safe region (the host keeps the last placement; dialogs paint above TAI).
   assert.equal(taiDockPlan({ width: W, height: H, hard: [{ left: 0, top: 0, right: W, bottom: H }], soft: [], footprint }), null);
 });

@@ -7,7 +7,7 @@
  * Geometry changes only when the composer opens, closes, resizes, docks or moves (ResizeObserver, window resize/scroll):
  * never per keystroke or pointer move. The amount eases in when a composer claims the void and out when it releases it.
  *
- * v6.8.5.3 Gate P: the bend reaches about 2.5 cells beyond the edge with about one cell of displacement (cell-relative,
+ * v6.8.5.3 Gate P: the bend reaches about 2.5 cells beyond the edge with about 0.4 cell of inward pull (cell-relative,
  * voidLattice.ts cellRelativeVoid), so the honeycomb visibly rolls over 2–3 rows into the opening; it fades to zero with
  * zero slope at the outer edge. The TAI horizon and the Surface Field draw it with one shared envelope (voidGlsl.ts).
  * Living uses the shader's eased warp. Lit caches bounded displaced Canvas2D paths on layout changes, without a moving
@@ -15,7 +15,7 @@
  */
 
 export interface VoidGeometry { x: number; y: number; w: number; h: number; r: number }
-export const VOID_ENVELOPE = Object.freeze({ bandPx: 85, pushPx: 34, maxBandPx: 96, maxPushPx: 40, emergeMs: 420 });
+export const VOID_ENVELOPE = Object.freeze({ bandPx: 85, pushPx: 14, maxBandPx: 96, maxPushPx: 18, emergeMs: 420 });
 export type VoidRenderMode = 'live' | 'geometry' | 'static';
 
 interface Claim { owner: symbol; geom: VoidGeometry; band: number; push: number }

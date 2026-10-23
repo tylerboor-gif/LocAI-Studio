@@ -23,8 +23,10 @@ export function taiDockRegion(width: number, height: number, size: { width: numb
  * every composer ([data-tai-avoid]) and, as a guard for future composers, the container of ANY visible text-entry control
  * plus toolbars and the top bar. SOFT obstacles (messages, cards, tables, images, text blocks, [data-tai-soft]) are a
  * penalty, not an exclusion. Among hard-free candidates the lowest score wins (soft overlap + distance from the last
- * position, a hysteresis term, + a small edge/corner bias); a smaller orb beats covering content, never below 64 px unless
- * nothing else is hard-free. Gathered on layout settle only (existing observers), never per frame, scroll or keystroke.
+ * position, a hysteresis term, + a small edge/corner bias). Size reacts to the space but never diminishes him: 164 → 144 →
+ * 128 px (owner, Gate P sign-off); a slightly smaller orb beats covering content. The owner can also MOVE him (Move →
+ * preview sphere → warp); a placed spot is kept until a hard obstacle (a composer) claims it.
+ * Gathered on layout settle only (existing observers), never per frame, scroll or keystroke.
  */
 const PANES = '.sidebar, .srail-zone .srail, .preview-zone, .hub-worker-inspector, .hub-stage, .taui-rail-context, [role="dialog"], [role="alertdialog"], [aria-modal="true"], .locai-popover';
 export const TAI_HARD = `${PANES}, [data-tai-avoid], [role="toolbar"], .topbar, .floating-command-bar`;
@@ -33,7 +35,7 @@ const ENTRY_CONTAINER = '[data-tai-avoid], .chat-composer-shell, .chat-composer-
 const SOFT = '[data-tai-soft], img, video, canvas, table, pre, p, li, h1, h2, h3, h4, [class*="card"], [class*="bubble"], [class*="message"]';
 const SOFT_CAP = 400;
 /** The dock's own layer: above page content, below composers, rails, popovers and dialogs (see 51-v681-tai.css). */
-export const TAI_DOCK_SIZES = [164, 96, 64, 48] as const;
+export const TAI_DOCK_SIZES = [164, 144, 128] as const;
 /** Orb + photon ring. The wider glow may pass beneath composers and rails: they paint above the dock. */
 export const TAI_RING_SCALE = 1.1;
 /** A relocation must beat the current spot by this share of its own footprint area (no wandering, no oscillation). */
@@ -84,8 +86,8 @@ export function taiDockPlan({ width, height, hard, soft, footprint, last = null,
     if (pick?.clean) break;                                   // largest size that covers nothing wins
   }
   if (!best.length) return null;
-  // Clean at the largest size; else the least crowded spot at the smallest still-legible size (64); 48 only as a last resort.
-  const choice = best.find(p => p.clean) ?? best.find(p => p.size === 64) ?? best.filter(p => p.size > 64).pop() ?? best[0];
+  // Clean at the largest size; else the least crowded spot at the smallest size he is allowed (128 px).
+  const choice = best.find(p => p.clean) ?? best[best.length - 1];
   // Hysteresis: stay where we are while it is still hard-free and the new spot is not clearly better.
   if (last) {
     const f = footprint(last.size);
@@ -102,7 +104,7 @@ const visible = (el: Element) => { const r = el.getBoundingClientRect(); if (r.w
 const rectOf = (r: DOMRect | Rect, pad = 0): Rect => ({ left: r.left - pad, top: r.top - pad, right: r.right + pad, bottom: r.bottom + pad });
 /** Hard and soft obstacles in the current layout (the dock and its own whisper composer excluded). */
 export function gatherDockObstacles(doc: Document, dock: Element): { hard: Rect[]; soft: Rect[]; hardEls: HTMLElement[] } {
-  const mine = (el: Element) => dock.contains(el) || el.contains(dock) || !!el.closest('.tai-whisper, .tai-horizon-canvas');
+  const mine = (el: Element) => dock.contains(el) || el.contains(dock) || !!el.closest('.tai-whisper, .tai-horizon-canvas, [data-tai-move]');
   const hardEls = new Set<HTMLElement>();
   for (const el of doc.querySelectorAll<HTMLElement>(TAI_HARD)) if (!mine(el)) hardEls.add(el);
   for (const el of doc.querySelectorAll<HTMLElement>(ENTRY)) {
@@ -125,12 +127,22 @@ export function gatherDockObstacles(doc: Document, dock: Element): { hard: Rect[
  *  through the change and re-measures once the destination's real layout has settled; it never assumes a layout. */
 export const TAI_ROUTE_EVENT = 'locai:route-committed';
 
-export function useTaiDock(active: boolean, reduced: boolean, ref: RefObject<HTMLDivElement | null>): void {
+/** v6.8.5.3 Gate P sign-off — the owner's Move control. `hard()` is what the preview sphere may not land on; `placeAt`
+ *  warps the Mini (the minimize/restore FLIP warp) so his orb centres on the chosen point. False: not a valid spot. */
+export interface TaiDockMover { orbSize(): number; canPlace(cx: number, cy: number): boolean; placeAt(cx: number, cy: number): boolean }
+/** The placement warp: the same 560 ms curve as TaiCompanion's minimize/restore FLIP, carried by the horizon. */
+export const TAI_MOVE_WARP = { duration: 560, easing: 'cubic-bezier(.2,.8,.2,1)' } as const;
+/** A spot the owner chose, kept across routes until a hard obstacle claims it (module state: the dock is one per app). */
+let ownerSpot: { left: number; top: number; size: number } | null = null;
+export function __resetTaiDockForTests(): void { ownerSpot = null; }
+
+export function useTaiDock(active: boolean, reduced: boolean, ref: RefObject<HTMLDivElement | null>, mover?: { current: TaiDockMover | null }): void {
   useLayoutEffect(() => {
     const orb = ref.current, dock = orb?.closest<HTMLElement>('.tai-dock');
     if (!active || !dock || !orb) return;
     let animation: Animation | null = null, placed = false, scheduled: number | null = null;
-    let last: { left: number; top: number; size: number } | null = null;
+    let last: { left: number; top: number; size: number } | null = null, moving = false;
+    let lastHard: Rect[] = [], lastFootprint: (size: number) => { width: number; height: number } = size => ({ width: size, height: size });
     const observed = new Set<HTMLElement>();
     const queue = () => { if (scheduled == null) scheduled = requestAnimationFrame(() => { scheduled = null; place(); }); };
     const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(queue);
@@ -145,9 +157,14 @@ export function useTaiDock(active: boolean, reduced: boolean, ref: RefObject<HTM
       const oldWidth = dock.style.width, oldOrbWidth = orb.style.width, oldOrbHeight = orb.style.height;
       const below = Math.max(36, dock.offsetHeight - orb.offsetHeight);   // status + actions stacked under the orb
       const footprint = (size: number) => ({ width: Math.max(size * ring, Math.min(260, dock.querySelector<HTMLElement>('.tai-dock-actions')?.offsetWidth ?? 0)), height: size * ring + below });
-      const plan = taiDockPlan({ width: window.innerWidth, height: window.innerHeight, hard, soft, footprint, last });
+      // The owner's chosen spot wins while it is still inside the viewport and clear of every hard obstacle.
+      const own = ownerSpot && ((f: { width: number; height: number }) => ownerSpot!.left >= 0 && ownerSpot!.top >= 0 && ownerSpot!.left + f.width <= window.innerWidth && ownerSpot!.top + f.height <= window.innerHeight
+        && !hard.some(r => !(ownerSpot!.left + f.width <= r.left || ownerSpot!.left >= r.right || ownerSpot!.top + f.height <= r.top || ownerSpot!.top >= r.bottom)))(footprint(ownerSpot.size));
+      if (ownerSpot && !own) ownerSpot = null;
+      const plan = own && ownerSpot ? { ...ownerSpot, soft: 0, score: 0, clean: true } : taiDockPlan({ width: window.innerWidth, height: window.innerHeight, hard, soft, footprint, last });
       dock.dataset.taiDockCostMs = (performance.now() - t0).toFixed(2);
-      dock.dataset.taiDockPlacement = !plan ? 'no-safe-region' : plan.clean ? 'clear' : 'least-crowded';
+      dock.dataset.taiDockPlacement = !plan ? 'no-safe-region' : own ? 'owner' : plan.clean ? 'clear' : 'least-crowded';
+      lastHard = hard; lastFootprint = footprint;
       // No hard-free region (a viewport-covering modal): keep the last placement; composers and dialogs paint above.
       if (!plan) { dock.style.width = oldWidth; orb.style.width = oldOrbWidth; orb.style.height = oldOrbHeight; return; }
       last = { left: plan.left, top: plan.top, size: plan.size };
@@ -160,12 +177,29 @@ export function useTaiDock(active: boolean, reduced: boolean, ref: RefObject<HTM
       dock.style.right = dock.style.bottom = 'auto'; dock.style.left = left; dock.style.top = top;
       const next = dock.getBoundingClientRect();
       if (placed && !reduced && dock.animate && (first.left !== next.left || first.top !== next.top)) {
-        animation = dock.animate([{ transform: `translate(${first.left-next.left}px, ${first.top-next.top}px)` }, { transform: 'none' }], { duration: 280, easing: 'ease-out' });
+        const warp = moving ? TAI_MOVE_WARP : { duration: 280, easing: 'ease-out' };
+        animation = dock.animate([{ transform: `translate(${first.left-next.left}px, ${first.top-next.top}px)` }, { transform: 'none' }], warp);
         horizon.trackTransition(animation);
       }
       placed = true;
     };
     place();
+    const spotFor = (cx: number, cy: number) => {
+      const size = last?.size ?? TAI_DOCK_SIZES[0], f = lastFootprint(size), ringPx = size * TAI_RING_SCALE * Math.max(1, horizon.state.settings.size);
+      const left = Math.round(cx - f.width / 2), top = Math.round(cy - ringPx / 2);
+      const ok = left >= 0 && top >= 0 && left + f.width <= window.innerWidth && top + f.height <= window.innerHeight
+        && !lastHard.some(r => !(left + f.width <= r.left || left >= r.right || top + f.height <= r.top || top >= r.bottom));
+      return ok ? { left, top, size } : null;
+    };
+    if (mover) mover.current = {
+      orbSize: () => (last?.size ?? TAI_DOCK_SIZES[0]) * TAI_RING_SCALE * Math.max(1, horizon.state.settings.size),
+      canPlace: (cx, cy) => !!spotFor(cx, cy),
+      placeAt: (cx, cy) => {
+        const spot = spotFor(cx, cy); if (!spot) return false;
+        ownerSpot = spot; moving = true; place(); moving = false;
+        return true;
+      },
+    };
     let ringSize = horizon.state.settings.size;
     const unsubscribe = subscribeHorizon(() => { if (ringSize !== horizon.state.settings.size) { ringSize = horizon.state.settings.size; queue(); } });
     const mo = typeof MutationObserver === 'undefined' ? null : new MutationObserver(records => {
@@ -180,6 +214,6 @@ export function useTaiDock(active: boolean, reduced: boolean, ref: RefObject<HTM
     let settle: number | null = null;
     const routed = () => { if (settle != null) cancelAnimationFrame(settle); settle = requestAnimationFrame(() => { settle = null; queue(); }); };
     window.addEventListener(TAI_ROUTE_EVENT, routed);
-    return () => { window.removeEventListener(TAI_ROUTE_EVENT, routed); if (settle != null) cancelAnimationFrame(settle); unsubscribe(); ro?.disconnect(); mo?.disconnect(); window.removeEventListener('resize', queue); document.removeEventListener('transitionend', transition); if (scheduled != null) cancelAnimationFrame(scheduled); animation?.cancel(); };
+    return () => { if (mover) mover.current = null; window.removeEventListener(TAI_ROUTE_EVENT, routed); if (settle != null) cancelAnimationFrame(settle); unsubscribe(); ro?.disconnect(); mo?.disconnect(); window.removeEventListener('resize', queue); document.removeEventListener('transitionend', transition); if (scheduled != null) cancelAnimationFrame(scheduled); animation?.cancel(); };
   }, [active, reduced, ref]);
 }

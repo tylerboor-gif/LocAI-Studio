@@ -39,7 +39,7 @@ provesStatic({ claim: undefined as never, id: 'v6853.p.one_envelope_both_rendere
   assert.doesNotMatch(src('src/styles/71-v6852-void.css') + src('src/surface/SurfaceField.tsx'), /--tai-composer-(surface|horizon)-mask/);
   // Same cell-relative values at the default cell: ~2.5 cells of bend, ~1 cell of push.
   const v = cellRelativeVoid({ geom: { x: 0, y: 0, w: 1260, h: 112, r: 44 }, band: 85, push: 34 }, 34);
-  assert.deepEqual([v.band, v.push], [85, Math.min(34, 85 * 0.45)]);
+  assert.deepEqual([v.band, v.push], [85, Math.min(34, 34 * 0.4, 85 * 0.2)]);
 });
 
 provesStatic({ claim: undefined as never, id: 'v6853.p.composer_width_one_and_a_half', sourceRef: 'src/styles/71-v6852-void.css .taui-conversation' }, () => {

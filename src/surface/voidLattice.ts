@@ -21,19 +21,19 @@ export function voidLineIntensity(distance: number, band: number): number {
   return (0.34 + 0.62 * shoulder * shoulder) * fade;
 }
 
-/** v6.8.5.3 Gate P — the one envelope both renderers use: about 2.5 cells of bend and one cell of push, whatever the
+/** v6.8.5.3 Gate P — the one envelope both renderers use: about 2.5 cells of bend and 0.4 cell of inward pull, whatever the
  *  owner's surface-cell setting (bounded by VOID_ENVELOPE's caps through the claim). */
-export const VOID_CELLS = Object.freeze({ band: 2.5, push: 1.0 });
+export const VOID_CELLS = Object.freeze({ band: 2.5, push: 0.4 });
 export function cellRelativeVoid(v: LatticeVoid, cell: number): LatticeVoid {
   const band = Math.min(v.band, Math.max(1, cell * VOID_CELLS.band));
-  return { geom: v.geom, band, push: Math.min(v.push, cell * VOID_CELLS.push, band * 0.45) };
+  return { geom: v.geom, band, push: Math.min(v.push, cell * VOID_CELLS.push, band * 0.2) };
 }
 
 export function displaceLatticePoint(x: number, y: number, v: LatticeVoid): LatticePoint {
   if (v.band <= 0 || v.push <= 0) return [x, y];
   const d = voidDistance(x, y, v.geom);
   if (d >= v.band) return [x, y];
-  const t = Math.max(0, d / v.band), amount = v.push * (1 - t) ** 3;   // voidGlsl.ts fall, mirrored
+  const t = Math.max(0, d / v.band), amount = v.push * (1 - t) ** 2 * (1 + 4 * t);   // voidGlsl.ts pull, mirrored
   const dx = x - v.geom.x - v.geom.w / 2, dy = y - v.geom.y - v.geom.h / 2;
   const radius = Math.max(v.geom.r, v.band / 2);
   const qx = Math.abs(dx) - Math.max(v.geom.w / 2 - radius, 0);
@@ -41,8 +41,8 @@ export function displaceLatticePoint(x: number, y: number, v: LatticeVoid): Latt
   const len = Math.hypot(qx, qy);
   const nx = qx > 0 && qy > 0 ? qx / len : qx > qy ? 1 : 0;
   const ny = qx > 0 && qy > 0 ? qy / len : qx > qy ? 0 : 1;
-  // The shader samples INWARD (voidGlsl.ts); drawing lattice positions moves them OUTWARD, compressing toward the lip.
-  return [x + (dx < 0 ? -nx : nx) * amount, y + (dy < 0 ? -ny : ny) * amount];
+  // The shader samples OUTWARD (voidGlsl.ts); drawn lattice positions fall INWARD, toward and over the lip.
+  return [x - (dx < 0 ? -nx : nx) * amount, y - (dy < 0 ? -ny : ny) * amount];
 }
 
 /** Only the local band is rebuilt. The ordinary tiled lattice is still used everywhere outside these bounds. */

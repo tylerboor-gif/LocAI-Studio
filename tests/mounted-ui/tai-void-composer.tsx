@@ -33,24 +33,27 @@ proves({ claim: 'v6852.void_geometry', id: 'v6852.e1.lit_paths_have_bounded_cont
   for (let x = 0; x < 1200; x += 7) for (let y = 300; y < 850; y += 7) {
     const p = displaceLatticePoint(x, y, v);
     assert.ok(p.every(Number.isFinite));
-    assert.ok(Math.hypot(p[0] - x, p[1] - y) <= v.push + 1e-8, 'bounded by the existing push envelope');
+    assert.ok(Math.hypot(p[0] - x, p[1] - y) <= v.push * 1.16 + 1e-8, 'bounded by the push envelope (pull peaks at 1.157 × push)');
     if (voidDistance(x, y, v.geom) >= v.band) assert.deepEqual(p, [x, y], 'outside the band is the untouched lattice');
   }
   assert.deepEqual(displaceLatticePoint(520, 404, v), [520, 404]);
   const edge = displaceLatticePoint(520, 404.01, v);
-  assert.ok(Math.hypot(edge[0] - 520, edge[1] - 404.01) < 1e-8, 'zero displacement and slope meet the tiled perimeter');
-  // v6.8.5.3 Gate P (owner plan §4.2): the shader samples INWARD, so drawn lattice moves OUTWARD from the lip — cells
-  // compress against the edge and roll into the opening instead of stretching.
-  assert.deepEqual(displaceLatticePoint(520, 500, v), [520, 482], 'the actual edge compresses away from the opening');
+  assert.ok(Math.hypot(edge[0] - 520, edge[1] - 404.01) < 1e-5, 'zero displacement and slope meet the tiled perimeter (second-order contact)');
+  // v6.8.5.3 Gate P sign-off (owner): the hexes FALL INWARD — the shader samples outward, so drawn lattice moves toward
+  // and over the lip into the opening.
+  assert.deepEqual(displaceLatticePoint(520, 500, v), [520, 518], 'the lattice at the lip has fallen into the opening');
+  assert.ok(displaceLatticePoint(520, 470, v)[1] > 470, 'cells just outside the lip are drawn toward the hole');
   assert.equal(buildVoidLattice({ ...v, push: 0 }, 34, 1440, 900), null, 'disabled uses the original tile only');
   for (const cell of [16, 24, 34, 48]) {
     const scaled=cellRelativeVoid({...v,band:VOID_ENVELOPE.bandPx,push:VOID_ENVELOPE.pushPx},cell);
     assert.ok(scaled.band<=VOID_ENVELOPE.bandPx && scaled.band<=cell*VOID_CELLS.band+1e-9, 'about 2.5 cells of bend (2–3 rows), never past the envelope');
-    assert.ok(scaled.push<=VOID_ENVELOPE.pushPx && scaled.push<=cell*VOID_CELLS.push+1e-9 && scaled.push<=scaled.band*0.45);
+    assert.ok(scaled.push<=VOID_ENVELOPE.pushPx && scaled.push<=cell*VOID_CELLS.push+1e-9 && scaled.push<=scaled.band*0.2);
     for (const d of [scaled.band,scaled.band+1,scaled.band+cell]) assert.deepEqual(displaceLatticePoint(520,500-d,scaled),[520,500-d]);
-    // Monotone sampling (the shader's s(d) = d − push·fall(d)): slope ≥ 1 everywhere → compression, never a fold.
-    const fall=(d:number)=>{const t=Math.min(1,Math.max(0,d/scaled.band));return (1-t)**3;};
-    for (let d=0; d<scaled.band; d+=0.5) assert.ok((d+0.5-scaled.push*fall(d+0.5))-(d-scaled.push*fall(d))>=0.5-1e-9,'cells compress near the lip');
+    // The shader's s(d) = d + push·pull(d/band): compression at the lip (s′ > 1), a mild outer slope (s′ ≥ 0.66), never a fold.
+    const pull=(d:number)=>{const t=Math.min(1,Math.max(0,d/scaled.band));return (1-t)**2*(1+4*t);};
+    const s=(d:number)=>d+scaled.push*pull(d);
+    assert.ok(s(0.5)-s(0)>0.5,'cells compress against the lip');
+    for (let d=0; d<scaled.band; d+=0.5) assert.ok((s(d+0.5)-s(d))/0.5>=0.65,'no stretched rectangles, never a fold');
   }
   assert.equal(buildVoidLattice(v, 0, 1440, 900), null, 'invalid lattice size fails quiet');
   assert.equal(buildVoidLattice({ ...v, geom: { ...v.geom, w: 100000, h: 100000 } }, 12, 100000, 100000), null, 'path allocation is bounded');
@@ -69,7 +72,7 @@ proves({ claim: ['v6852.void_geometry'], id: 'v6852.e1.void_geometry_is_bounded_
   const t0 = performance.now();
   assert.deepEqual(currentVoid(), { geom, band: VOID_ENVELOPE.bandPx, push: VOID_ENVELOPE.pushPx }, 'local perimeter defaults');
   // v6.8.5.3 Gate P: deliberately raised from 22/16 (max 24/18) to about 2.5 cells / 1 cell at the 34 px default.
-  assert.deepEqual([VOID_ENVELOPE.bandPx, VOID_ENVELOPE.pushPx, VOID_ENVELOPE.maxBandPx, VOID_ENVELOPE.maxPushPx], [85, 34, 96, 40]);
+  assert.deepEqual([VOID_ENVELOPE.bandPx, VOID_ENVELOPE.pushPx, VOID_ENVELOPE.maxBandPx, VOID_ENVELOPE.maxPushPx], [85, 14, 96, 18]);
   for(const d of [85,86,96,120]) assert.deepEqual(displaceLatticePoint(380,600-d,currentVoid()!),[380,600-d], 'ordinary geometry beyond the band');
   const v = voidVersion();
   assert.equal(claimVoid(a, { ...geom, x: 100.2 }), false, 'sub-pixel jitter is not a change');
@@ -106,7 +109,7 @@ provesStatic({ claim: ['v6852.void_geometry', 'v6852.void_composer'], id: 'v6852
   assert.ok(glsl.indexOf('q += voidSample(p, u_void, u_voidShape') > 0 && glsl.indexOf('q += voidSample(') < glsl.indexOf('if (u_pointerActive'), 'the void warps the sample before the pointer warp');
   const block = VOID_GLSL;
   assert.match(block, /S\.w <= 0\.001 \|\| any\(greaterThanEqual\(abs\(dp\), V\.zw \+ S\.y\)\)/, 'only fragments within the band do any work');
-  assert.match(block, /return -n \* \(S\.z \* fall \* S\.w\);/, 'the hex SAMPLE coordinate is displaced inward: the lattice itself bends and compresses');
+  assert.match(block, /float pull = \(1\.0 - t\) \* \(1\.0 - t\) \* \(1\.0 \+ 4\.0 \* t\);\s*return n \* \(S\.z \* pull \* S\.w\);/, 'the hex SAMPLE coordinate is displaced outward: the lattice falls into the opening');
   assert.match(block, /float fall = \(1\.0 - t\) \* \(1\.0 - t\) \* \(1\.0 - t\);/, 'cubic falloff: strongest compression at the lip (Gate P review)');
   // The falloff as written: full push at the edge, zero value and zero slope at the band's outer edge (no seam).
   const fall = (d: number, band: number) => { const t = Math.min(1, Math.max(0, d / band)); return (1 - t) ** 3; };

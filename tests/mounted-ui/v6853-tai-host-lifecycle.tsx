@@ -14,7 +14,7 @@ import { TestLab } from '../../src/pages/TestLab';
 import { idbPutStrict } from '../../src/utils/idb';
 import { armAmbient, getAmbient, resetAmbientForTests } from '../../src/utils/tai/ambient/ambient';
 import { __resetTaiSessionForTests } from '../../src/components/tai/TaiCompanion';
-import { TAI_ROUTE_EVENT } from '../../src/components/tai/useTaiDock';
+import { TAI_ROUTE_EVENT, __resetTaiDockForTests } from '../../src/components/tai/useTaiDock';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
 
 const calls: string[] = [];
@@ -68,7 +68,7 @@ function Shell({ page, visited }: { page: string; visited: boolean }) {
 }
 
 await provesAsync({ claim: undefined as never, id: 'v6853.a.persistent_host_across_routes', evidence: ['production-mount', 'production-behavior'], sourceRef: 'App shell → TaiAppHost (controller, composer, one TaiCompanion) ⇄ TestLab hostedTai via hostBridge' }, async () => {
-  __resetTaiSessionForTests(); resetAmbientForTests();
+  __resetTaiSessionForTests(); resetAmbientForTests(); __resetTaiDockForTests();
   await idbPutStrict('test-lab:experiments:v1', JSON.stringify([{ id: 'tai-companion', status: 'experiment', note: '', updatedAt: 0 }]));
   const el = createElement('div'); document.body.append(el);
   const root = createRoot(el);
@@ -110,6 +110,24 @@ await provesAsync({ claim: undefined as never, id: 'v6853.a.persistent_host_acro
     await act(async () => { escape({ key: 'Escape', target: whisper, currentTarget: whisper, preventDefault() {}, stopPropagation() {} }); }); await settle(40);
     assert.equal(q('[data-tai-whisper]'), null, 'Escape dismissed the Whisper Dock'); assert.ok(q('[data-tai-dock-live]'), 'dismissing never stops the session');
     assert.ok(document.activeElement === q('[data-tai-summon]'), 'focus returned to the orb');
+
+    // Gate P sign-off — Move: Restore · Move · Close; the preview sphere refuses hard obstacles, Esc cancels, a valid
+    // click warps the Mini there and the owner's spot is kept.
+    const actions = [...document.querySelectorAll('.tai-dock-actions [data-tai-action]')].map(b => b.getAttribute('data-tai-action'));
+    assert.deepEqual(actions, ['restore', 'move', 'close']);
+    await click(q('[data-tai-action="move"]')); assert.ok(q('[data-tai-move]'), 'Move opens the preview sphere; TAI has not moved');
+    const layer = q('[data-tai-move]')!, layerProps = () => (layer as unknown as Record<string, Record<string, (e: unknown) => void>>)[Object.keys(layer).find(k => k.startsWith('__reactProps'))!];
+    const before = (q('.tai-dock') as HTMLElement).style.left;
+    await act(async () => layerProps().onClick({ clientX: 300, clientY: 200 })); await settle(20);
+    assert.ok(q('[data-tai-move]') && q('.tai-move-ghost')!.getAttribute('data-valid') === 'false', 'cannot rest over a hard obstacle (the Hub stage)');
+    assert.equal((q('.tai-dock') as HTMLElement).style.left, before);
+    await act(async () => layerProps().onKeyDown({ key: 'Escape', shiftKey: false, preventDefault() {}, stopPropagation() {} })); await settle(20);
+    assert.equal(q('[data-tai-move]'), null, 'Escape cancels without moving'); assert.equal((q('.tai-dock') as HTMLElement).style.left, before);
+    await click(q('[data-tai-action="move"]'));
+    await act(async () => (q('[data-tai-move]') as unknown as Record<string, Record<string, (e: unknown) => void>>)[Object.keys(q('[data-tai-move]')!).find(k => k.startsWith('__reactProps'))!].onClick({ clientX: 1000, clientY: 600 })); await settle(40);
+    assert.equal(q('[data-tai-move]'), null); assert.equal((q('.tai-dock') as HTMLElement).dataset.taiDockPlacement, 'owner', 'the owner-chosen spot');
+    assert.notEqual((q('.tai-dock') as HTMLElement).style.left, before, 'TAI moved to the chosen spot');
+    assert.ok(q('[data-tai-dock-live]'), 'moving never touches the session');
 
     // Back to Test Lab: same session, same draft, same companion. Listener tallies equal the first visit's.
     await go('hub-test-lab');

@@ -29,7 +29,7 @@ import { TaiImageDrop, type TaiImageDropProps } from './TaiImageDrop';
 import { useTaiConversationParts, type TaiConversationProps } from './TaiConversation';
 import { horizon, HORIZON_DEFAULTS, sameAppearance, sanitizeTaiAppearance, type HorizonSettings, type HorizonVisionKind, type HorizonVisionStage, type TaiAppearance, type TaiQualityChoice } from './horizon/horizonBus';
 import { useTaiHorizon } from './horizon/useTaiHorizon';
-import { useTaiDock } from './useTaiDock';
+import { useTaiDock, type TaiDockMover } from './useTaiDock';
 
 export type TaiMode = 'full' | 'expanded' | 'minimized' | 'closed';
 export type { TaiQualityChoice, TaiAppearance } from './horizon/horizonBus';
@@ -213,7 +213,27 @@ export function TaiCompanion({ active, stageVisible = true, stageHost, selected,
   const prevRect = useRef<DOMRect | null>(null);
   const flipRef = useRef<Animation | null>(null);
   const [pageVisible, setPageVisible] = useState(() => typeof document === 'undefined' || !document.hidden);
-  useTaiDock(active && mode === 'minimized', reduced, dockRef);
+  const moverRef = useRef<TaiDockMover | null>(null);
+  useTaiDock(active && mode === 'minimized', reduced, dockRef, moverRef);
+  /* v6.8.5.3 Gate P sign-off — Move: a light preview sphere follows the pointer (or arrow keys); placing it warps the Mini
+     there with the same minimize/restore warp. It never lands on a composer, rail or dialog, and it changes nothing else. */
+  const [moving, setMoving] = useState<{ x: number; y: number; ok: boolean } | null>(null);
+  const moveButton = useRef<HTMLButtonElement | null>(null), moveLayer = useRef<HTMLDivElement | null>(null);
+  const startMove = useCallback(() => {
+    const r = dockRef.current?.getBoundingClientRect(); if (!r) return;
+    const x = r.left + r.width / 2, y = r.top + r.height / 2;
+    setMoving({ x, y, ok: moverRef.current?.canPlace(x, y) ?? false });
+  }, []);
+  const aimMove = useCallback((x: number, y: number) => setMoving({ x, y, ok: moverRef.current?.canPlace(x, y) ?? false }), []);
+  const endMove = useCallback((place: boolean, at?: { x: number; y: number }) => {
+    const p = at ?? moving;
+    if (place && (!p || !moverRef.current?.canPlace(p.x, p.y))) { if (at) aimMove(at.x, at.y); return; }   // stay until a valid spot
+    if (place && p) moverRef.current?.placeAt(p.x, p.y);
+    setMoving(null);
+    requestAnimationFrame(() => moveButton.current?.focus({ preventScroll: true }));
+  }, [moving, aimMove]);
+  useEffect(() => { if (moving) moveLayer.current?.focus({ preventScroll: true }); }, [!!moving]);
+  useEffect(() => { if (mode !== 'minimized' || !active) setMoving(null); }, [mode, active]);
   /* v6.8.5.2 Gate E3 — the summoned Mini composer (Whisper Dock). The docked TAI rests as the orb alone; a click on the orb,
      Enter/Space on it, or Ctrl+Shift+Space opens the same composer beside it as a smaller void, and Escape or the orb
      closes it and returns focus. Never opened by hover; opening sends, spends and starts nothing. While it is open the
@@ -698,8 +718,25 @@ export function TaiCompanion({ active, stageVisible = true, stageHost, selected,
           )}
           <div className="tai-dock-actions">
             <button type="button" className="btn btn-ghost" data-tai-action="restore" onClick={restore} aria-label={selected ? 'Restore TAI to the experiment panel' : 'Expand TAI'}>Restore</button>
+            <button ref={moveButton} type="button" className="btn btn-ghost" data-tai-action="move" onClick={startMove} aria-label="Move TAI: choose where he rests" aria-haspopup="dialog" aria-expanded={!!moving}>Move</button>
             <button type="button" className="btn btn-ghost" data-tai-action="close" onClick={() => setMode('closed')} aria-label="Close TAI">Close</button>
           </div>
+        </div>
+      )}
+      {moving && (
+        <div ref={moveLayer} className="tai-move-layer" role="dialog" aria-modal="true" aria-label="Choose where TAI rests" tabIndex={-1} data-tai-move
+          onPointerMove={e => aimMove(e.clientX, e.clientY)}
+          onClick={e => endMove(true, { x: e.clientX, y: e.clientY })}
+          onContextMenu={e => { e.preventDefault(); endMove(false); }}
+          onKeyDown={e => {
+            const step = e.shiftKey ? 96 : 24, d = ({ ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] } as Record<string, [number, number]>)[e.key];
+            if (d) { e.preventDefault(); aimMove(moving.x + d[0], moving.y + d[1]); }
+            else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); endMove(true); }
+            else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); endMove(false); }
+          }}>
+          <div className="tai-move-ghost" data-valid={moving.ok ? 'true' : 'false'} aria-hidden
+            style={{ left: moving.x, top: moving.y, width: moverRef.current?.orbSize() ?? 180, height: moverRef.current?.orbSize() ?? 180 }} />
+          <p className="tai-move-hint" role="status">{moving.ok ? 'Click to place TAI here' : 'TAI can’t rest over a composer, rail or dialog'} · Arrow keys + Enter · Esc cancels</p>
         </div>
       )}
     </>
