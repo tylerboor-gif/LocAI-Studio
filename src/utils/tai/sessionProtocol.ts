@@ -124,6 +124,8 @@ export interface TaiAssistantTurnV1 {
   responseId: string;
   source: TaiResponderSource;
   model?: { requested: string; resolved: string | null };
+  /** v6.8.5.3 Gate C — the communication style (behavior hash) in effect when this reply was asked for. */
+  behaviorHash?: string;
   generationReceipt?: TaiLocalGenerationReceipt;
   evidenceReceipts?: string[];
   governorRecommendation?: import('../governor/protocol').AuditionResult;
@@ -242,6 +244,9 @@ export interface TaiSessionV1 {
   playbackResponseId?: string | null;
   /** Local preference provenance only; raw owner text is never in session/telemetry. */
   behaviorHash?: string;
+  /** v6.8.5.3 Gate C — a style chosen during a paid realtime session that cannot update instructions safely: it is
+   *  PENDING for the next explicitly approved session (no silent reconnect, no bill, never reported as applied). */
+  behaviorPendingHash?: string;
   /** v6.8.5.2 Gate D — the interruption policy LocAI Voice confirmed for this session (local voice options only). */
   interruptionPolicy?: TaiInterruptionPolicy;
   billing?: { provider:string;profileId:string;tier:'free'|'paid'|'unknown';costClass:'local-zero'|'paid'|'conditional-free'|'unknown';modality:'tokens'|'minute'|'none';entitlement:'unverified';pricingAsOf:string|null };
@@ -392,7 +397,8 @@ export function reduceTaiSession(s: TaiSessionV1, e: TaiSessionEvent): TaiSessio
     }
     case 'response.started': {
       if (assistant(s, e.responseId)) return s;
-      const turn: TaiAssistantTurnV1 = { id: `a-${e.responseId}`, role: 'assistant', responseId: e.responseId, source: e.source, model: e.model, speechSource:e.speechSource, generatedText: '', heardText: '', heardMs: 0, delivery: 'generated', startedAt: e.at, updatedAt: e.at };
+      const turn: TaiAssistantTurnV1 = { id: `a-${e.responseId}`, role: 'assistant', responseId: e.responseId, source: e.source, model: e.model, speechSource:e.speechSource, generatedText: '', heardText: '', heardMs: 0, delivery: 'generated', startedAt: e.at, updatedAt: e.at,
+        ...(s.behaviorHash ? { behaviorHash: s.behaviorHash } : {}) };   // v6.8.5.3 Gate C: the style this reply was asked with
       return { ...s, state: 'responding', activeResponseId: e.responseId, turns: bounded([...s.turns, turn]) };
     }
     case 'response.local-receipt': {

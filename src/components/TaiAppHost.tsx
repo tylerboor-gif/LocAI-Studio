@@ -24,8 +24,8 @@ import { TaiSessionUsage } from './TaiSessionUsage';
 import { TaiTranscriptHistory } from './TaiTranscriptHistory';
 import { subscribeGeminiLiveProfiles, geminiLiveProfilesVersion, readGeminiLiveProfiles } from '../utils/tai/geminiLiveProfiles';
 import { TaiRetrievalApprovals } from './TaiRetrievalApprovals';
-import { loadTaiBehavior, saveTaiBehavior } from '../utils/tai/behaviorPrefs';
-import { TaiBehaviorEditor } from './tai/TaiBehaviorEditor';
+import { loadTaiBehavior, subscribeTaiBehavior, taiBehaviorVersion } from '../utils/tai/behaviorPrefs';
+import { TaiPersonalityPanel } from './TaiPersonalityPanel';
 import { useTaiVoices } from '../utils/tai/useVoiceDiscovery';
 import type { NavigationPlan } from '../utils/testLab/commands';
 import { loadExperiments } from '../utils/testLab/experiments';
@@ -126,7 +126,11 @@ export default function TaiAppHost({ route, onNavigate, xaiApiKey, radialContext
   const { voices, discovery: voiceDiscovery, load: loadVoices } = useTaiVoices(voiceAdapterFor);
   const [voiceIds, setVoiceIds] = useState<VoicePrefs>(() => loadVoicePrefs());
   const [preferredMode, setPreferredMode] = useState(loadTaiTransportPreference);
-  const [behavior, setBehavior] = useState(() => loadTaiBehavior());
+  /* v6.8.5.3 Gate C — the selected communication style; a change reaches a live local session from its next turn. */
+  const behaviorVersion = useSyncExternalStore(subscribeTaiBehavior, taiBehaviorVersion, taiBehaviorVersion);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const behavior = useMemo(() => loadTaiBehavior(), [behaviorVersion]);
+  useEffect(() => { controller.applyBehavior(behavior); }, [behavior, controller]);
   const [sessionBusy, setSessionBusy] = useState(false);
   /* v6.8.5.2 — the model-card settings, and what the live session started with (session-bound settings stay as started). */
   const configVersion = useSyncExternalStore(subscribeModelConfig, modelConfigVersion);
@@ -301,7 +305,7 @@ export default function TaiAppHost({ route, onNavigate, xaiApiKey, radialContext
           cards: TAI_CARDS, modelSettings: (mode, isLive) => <TaiModelSettings mode={mode} live={isLive} startedWith={isLive ? startedWith : null} />,
           usagePanel: !facts.usageRailEl ? <TaiSessionUsage session={session} /> : undefined,
           historyPanel: <TaiTranscriptHistory session={session} saveStatus={transcriptStatus} flush={recorder.flush} current={recorder.current} />,
-          behaviorEditor: <TaiBehaviorEditor saved={behavior} appliedHash={session.behaviorHash} live={!ENDED.includes(session.state)} onSave={text => setBehavior(saveTaiBehavior(text))} />,
+          behaviorEditor: <TaiPersonalityPanel session={session} compact />,
           onVoice: chooseVoice, onLoadVoices: loadVoices, onProbe: (mode) => void probe(mode), composerOwnsControls: true,
           onStart: (mode, consent) => void (getAmbient().armed ? endAmbient('owner').then(() => startSession(mode, consent)) : startSession(mode, consent)),   // a live session ends ambient first
           onStop: () => { discardLook('session-ended'); void controller.stop('stopped by owner'); },
@@ -315,6 +319,7 @@ export default function TaiAppHost({ route, onNavigate, xaiApiKey, radialContext
       />
       {/* v6.8.5 voice closure — TAI Tuning: the same session and controller; TAI docks while this view is open. */}
       {facts.tuningView && labActive && portal(<TaiTuningWorkspace session={session} tuningSession={tuningSession} area={tuningArea} onArea={setTuningArea}
+        personality={<TaiPersonalityPanel session={session} />}
         onInterruptionPolicy={() => void (controller.currentAdapter as { setInterruptionPolicy?: () => Promise<void> } | null)?.setInterruptionPolicy?.().catch(() => undefined)}
         diagnostics={<><TaiNativeRail onRate={telemetry.rate} sessionLive={live} /><TaiVisionEvidence diagnostics session={session} onAsk={text => controller.say(text)} onStartLocal={() => startSession('qwen-local')} /></>}
         appearance={<TaiAppearancePanel current={savedLook} onDoc={setSavedLook} />} />, facts.tuningEl)}

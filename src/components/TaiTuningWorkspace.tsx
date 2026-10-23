@@ -21,24 +21,25 @@ import { loadInterruptionPolicy, saveInterruptionPolicy, subscribeInterruptionPo
 const LIVE_MS = 250, IDLE_MS = 2000, STATE_MS = 2500, COUNTS_MS = 3000;
 const LOCAL_MODES = new Set(['qwen-apple', 'apple-intelligence', 'qwen-local', 'apple-local']);
 const MODE_LABEL: Record<string, string> = { 'qwen-apple': 'Qwen + Apple Intelligence', 'apple-intelligence': 'Apple Intelligence · on-device', 'qwen-local': 'Qwen + Apple voice (control)', 'apple-local': 'Local Apple voice' };
-const FUTURE_AREAS = ['Personality', 'Senses', 'Intelligence'] as const;
+const FUTURE_AREAS = ['Senses', 'Intelligence'] as const;
 /** v6.8.5.1 — the areas that exist. Each mounts only while it is open, so only the open area reads anything. */
-export type TuningArea = 'voice' | 'diagnostics' | 'appearance';
+export type TuningArea = 'voice' | 'personality' | 'diagnostics' | 'appearance';
 const AREAS: Array<{ id: TuningArea; label: string; title: string; lede: string }> = [
   { id: 'voice', label: 'Voice calibration', title: 'Voice calibration', lede: '' },
+  { id: 'personality', label: 'Personality', title: 'Personality', lede: 'How TAI talks with you: Casual, Professional, Family or your own Custom style. One TAI; his abilities and boundaries never change with the style.' },
   { id: 'diagnostics', label: 'Diagnostics', title: 'Diagnostics', lede: 'Speed, intelligence, activity, memory, native apps, telemetry, speed pass and Mac acceptance. These panels used to fill the rail beside TAI; the rail now keeps only what you use while talking to him. Each fold reads only when you open it.' },
   { id: 'appearance', label: 'Appearance', title: 'Appearance', lede: 'How TAI looks, saved on this Mac. Save Appearance keeps your choices for the full and mini companion; nothing is saved until you press it.' },
 ];
 
 /** v6.8.5.1 #54/#60 — TAI Tuning's areas: Voice calibration (v6.8.5), Diagnostics (moved from the rail) and, when the
  *  host provides it, Appearance (#57). The host keeps the chosen area so it survives Companion ↔ Tuning switching. */
-export function TaiTuningWorkspace({ session, tuningSession, diagnostics, appearance, area: controlled, onArea, onInterruptionPolicy }: {
-  session: TaiSessionV1; tuningSession: TuningSession; diagnostics?: ReactNode; appearance?: ReactNode; area?: TuningArea; onArea?: (area: TuningArea) => void;
+export function TaiTuningWorkspace({ session, tuningSession, diagnostics, appearance, personality, area: controlled, onArea, onInterruptionPolicy }: {
+  session: TaiSessionV1; tuningSession: TuningSession; diagnostics?: ReactNode; appearance?: ReactNode; personality?: ReactNode; area?: TuningArea; onArea?: (area: TuningArea) => void;
   /** v6.8.5.2 Gate D — the host re-sends the owner's interruption policy to a live local session. */
   onInterruptionPolicy?: () => void;
 }) {
   const [own, setOwn] = useState<TuningArea>('voice');
-  const available = AREAS.filter(a => a.id === 'voice' || (a.id === 'diagnostics' ? diagnostics : appearance));
+  const available = AREAS.filter(a => a.id === 'voice' || (a.id === 'diagnostics' ? diagnostics : a.id === 'personality' ? personality : appearance));
   const area = available.some(a => a.id === (controlled ?? own)) ? (controlled ?? own) : 'voice';
   const choose = (a: TuningArea) => { setOwn(a); onArea?.(a); };
   const nav = (
@@ -61,7 +62,7 @@ export function TaiTuningWorkspace({ session, tuningSession, diagnostics, appear
         </div>
         {nav}
       </header>
-      <div className={`ttune-${area}`}>{area === 'diagnostics' ? diagnostics : appearance}</div>
+      <div className={`ttune-${area}`}>{area === 'diagnostics' ? diagnostics : area === 'personality' ? personality : appearance}</div>
     </section>
   );
 }

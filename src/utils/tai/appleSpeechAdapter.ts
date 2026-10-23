@@ -134,7 +134,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
       segments.forEach((segment, i) => { queued = queued.then(() => speakSegment(j, segment, last && i === segments.length - 1)).catch(err => { j.error ??= err; j.abort.abort(); }); });
     };
     try {
-      const text = await responder.respond(userText, { turnIndex, origin, signal: j.abort.signal, currentTurnId: turnId, history: c.getConversation?.(), behaviorText: c.behavior?.text,
+      const text = await responder.respond(userText, { turnIndex, origin, signal: j.abort.signal, currentTurnId: turnId, history: c.getConversation?.(), behaviorText: (c.getBehavior?.() ?? c.behavior)?.text,
         ...(responder.streaming ? { onText: (delta: string) => { if (!current(j)) return; emit({ type: 'response.generated', at: now(), responseId: j.id, text: delta, cumulative: false }); enqueue(buffer.push(delta)); } } : {}),
         onReceipt: receipt => { if (current(j)) emit({ type: 'response.local-receipt', at: now(), responseId: j.id, receipt }); },
         onEvidence: (receipts, recommendation) => { if (current(j)) emit({ type: 'response.evidence', at: now(), responseId: j.id, receipts, recommendation }); },

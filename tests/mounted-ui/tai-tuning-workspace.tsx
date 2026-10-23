@@ -82,6 +82,8 @@ await provesAsync({ claim: ['v685.tai_tuning_workspace'], id: 'v685.tuning.one_t
 
     // An unsaved behavior prompt in the rail (owner, #54: no lost prompt draft when toggling views).
     const prompt = () => rail.querySelector('textarea[aria-label="TAI owner behavior"]') as HTMLTextAreaElement;
+    // v6.8.5.3 Gate C: the owner's own prompt is the Custom communication style (Casual is the default).
+    await click(rail.querySelector('[data-tai-profile="custom"]'));
     assert.ok(prompt(), 'the behavior prompt is in the rail');
     await act(async () => props(prompt()).onChange!({ target: { value: 'Speak briefly. UNSAVED-DRAFT-42' } })); await settle();
 
