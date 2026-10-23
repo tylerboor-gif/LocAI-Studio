@@ -76,6 +76,8 @@ export interface TaiLocalGenerationReceipt {
 /** v6.8.5.1 (#59) — provenance of one owner-approved look. Counts, sizes and outcomes only. */
 export interface TaiImageReceipt {
   source: 'camera' | 'screen';
+  /** v6.8.5.3 Gate B — the transport-set origin of the owner turn that authorized this look. */
+  origin?: 'typed' | 'active-speech' | 'ambient-wake';
   consent: 'camera-look' | 'screen-look';
   /** The worker's own facts after decoding: original and model-input sizes, image tokens, blankness scalars. */
   format?: string; bytes?: number; sourceWidth?: number; sourceHeight?: number; width?: number; height?: number; tokens?: number;

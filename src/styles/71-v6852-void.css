@@ -159,3 +159,9 @@
 @media (prefers-reduced-motion: reduce) { .tai-move-ghost { transition: none; } }
 /* Mini energy is bounded by his horizon, not his square canvas (also without bloom: Low quality, fallback tiers). */
 .tai-dock-orb .tai-host canvas { -webkit-mask-image: radial-gradient(circle closest-side, #000 82%, transparent 98%); mask-image: radial-gradient(circle closest-side, #000 82%, transparent 98%); }
+/* v6.8.5.3 Gate B — ambient look confirmation: compact, above the workspace, never covering a dialog. */
+.tai-look-consent { position: fixed; left: 50%; top: 64px; transform: translateX(-50%); z-index: 125; display: grid; gap: 8px;
+  max-width: min(440px, calc(100vw - 32px)); padding: 12px 16px; border-radius: 16px; border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--bg2) 94%, transparent); color: var(--text); box-shadow: 0 8px 28px -10px rgba(0,0,0,.45); font-size: 13px; }
+.tai-look-consent p { margin: 0; }
+.tai-look-consent-actions { display: flex; gap: 8px; align-items: center; }

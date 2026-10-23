@@ -4,6 +4,7 @@ import { HubSheet } from './HubMissionControlUI';
 import { CapabilitySwitch } from './CapabilitySwitch';
 import { captureLook, confirmLook, discardLook, ensureVisionReady, lookCameras, lookOperationCurrent, lookOperationSignal, lookState, lookUnsupportedReason, qwenVisionStatus, requestLook, runVisionCheck, setLookPhase, showCapture, subscribeLook, type LookPhase, type LookSource, type VisionCheck } from '../utils/tai/senses/look';
 import { screenTargets } from '../utils/tai/senses/vision';
+import { lookRetainPreference, setLookRetainPreference, subscribeLookRetain } from '../utils/tai/senses/lookDirect';
 import { NativeCallError } from '../utils/tai/nativeClient';
 import { applyOwnerAnswer, checksForLoop, runCheck } from '../utils/tai/acceptance';
 import { setAcceptanceRecord } from '../utils/tai/acceptanceStore';
@@ -23,7 +24,9 @@ const REFUSED_CODES = new Set(['consent', 'policy', 'refused', 'permission', 'de
 const message = (e: unknown) => String((e as Error)?.message ?? e).slice(0, 300);
 const fmtMiB = (n: number) => `${(n / 1048576).toFixed(n < 1048576 ? 2 : 1)} MiB`;
 const fmt = (v: number | null | undefined, unit = '') => typeof v === 'number' && Number.isFinite(v) ? `${Math.round(v * 10) / 10}${unit}` : 'Unknown';
-type Props = { session: TaiSessionV1; onAsk: (text: string) => Promise<unknown> | void; onStartLocal?: () => Promise<unknown> | void };
+type Props = { session: TaiSessionV1; onAsk: (text: string) => Promise<unknown> | void; onStartLocal?: () => Promise<unknown> | void;
+  /** v6.8.5.3 Gate B — TAI Tuning › Diagnostics: the manual one-still pane (readiness check, explicit source, preview). */
+  diagnostics?: boolean };
 
 /**
  * v6.8.5.2 (#69 binding UX): there is no permanent Vision Evidence entry on TAI's stage any more. A look starts in
@@ -34,9 +37,17 @@ type Props = { session: TaiSessionV1; onAsk: (text: string) => Promise<unknown> 
 export function TaiVisionEvidence(props: Props) {
   const [opened, setOpened] = useState(false);
   const look = useSyncExternalStore(subscribeLook, lookState);
-  useEffect(() => { if (look.phase === 'requested') setOpened(true); }, [look.operationId, look.phase]);
+  // v6.8.5.3 Gate B: a conversational look runs directly (no selection pane, no approval card); this pane is diagnostics.
+  useEffect(() => { if (look.phase === 'requested' && !look.direct) setOpened(true); }, [look.operationId, look.phase, look.direct]);
   const close = () => { discardLook('owner'); setOpened(false); };
   const active = look.phase !== 'idle' && look.phase !== 'discarded';
+  const retainPref = useSyncExternalStore(subscribeLookRetain, lookRetainPreference, lookRetainPreference);
+  if (props.diagnostics) return <div className="tai-vision" data-tai-vision-diagnostics>
+    <CapabilitySwitch glyph="◉" label="Save look images with the conversation" blurb="On this Mac only, within the saved-image quota" hint="Applies to looks you ask for in conversation. Off by default." on={retainPref} onToggle={setLookRetainPreference} />
+    <button type="button" className="btn btn-ghost" onClick={() => setOpened(true)} disabled={opened}>Open manual Look diagnostics</button>
+    <p className="tai-fine">Conversation is the normal control (“look at my screen…”). This pane is for readiness checks and explicit source tests.</p>
+    {opened && <VisionBody {...props} onClose={close} />}
+  </div>;
   return <div className="tai-vision" data-tai-vision data-tai-vision-phase={look.phase}>
     {active && <span className="tai-fine" role="status" data-tai-vision-status>{look.phase === 'clarifying' ? 'TAI asked: screen or camera? Nothing is selected or captured.' : PHASE_LABEL[look.phase]}</span>}
     {opened && <VisionBody {...props} onClose={close} />}
@@ -198,7 +209,8 @@ export function TaiVisionInspect({ session, responseId, onClose }: { session: Ta
         <dl className="tai-vision-facts">
           <dt>Source</dt><dd>{r.source === 'camera' ? `Camera${r.target ? ` · ${r.target}` : ''}` : `Screen · ${r.target ?? 'display'}`}</dd>
           <dt>Captured</dt><dd>{when(r.capturedAt)}{r.captureMs != null ? ` · ${fmt(r.captureMs, ' ms')} capture` : ''}</dd>
-          <dt>Approval</dt><dd>{r.confirmedAt ? `You confirmed the exact preview at ${when(r.confirmedAt)}` : 'Confirmation time not recorded'} · {r.consent}</dd>
+          <dt>Approval</dt><dd>{r.origin ? `Your ${r.origin === 'typed' ? 'typed' : r.origin === 'active-speech' ? 'spoken' : 'ambient (confirmed)'} request authorized one look; the exact captured bytes were verified automatically at ${r.confirmedAt ? when(r.confirmedAt) : 'an unrecorded time'}`
+            : r.confirmedAt ? `You confirmed the exact preview at ${when(r.confirmedAt)}` : 'Confirmation time not recorded'} · {r.consent}</dd>
           <dt>Image identity</dt><dd>{r.sha256 ? <><code>{r.sha256}</code> · SHA-256 of the approved frame</> : 'Not recorded (earlier version)'}</dd>
           <dt>Model input</dt><dd>{fmt(r.width)}×{fmt(r.height)} px of {fmt(r.sourceWidth)}×{fmt(r.sourceHeight)} · {fmt(r.tokens)} image tokens · {r.format ?? 'Unknown'} · {r.bytes != null ? `${r.bytes.toLocaleString()} bytes` : 'size Unknown'}</dd>
           <dt>Outcome</dt><dd>{r.outcome} · model copy {r.discarded ? 'discarded' : 'discard not verified'}</dd>

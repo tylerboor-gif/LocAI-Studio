@@ -75,13 +75,18 @@ export async function ensureVisionReady(): Promise<VisionCheck> {
  * one and go straight to that source's selection. A leading "TAI," or "hey TAI" is optional; nothing here is a wake word.
  */
 export function lookRequest(text: string): LookSource | 'ask' | null {
-  const t = text.replace(/^\s*(?:hey\s+|ok(?:ay)?\s+)?tai\b[\s,.:!-]*/i, '');
+  // v6.8.5.3 Gate B: words the owner QUOTES ("my friend wrote 'look at my screen'") are content, never an instruction.
+  const t = unquoted(text).replace(/^\s*(?:hey\s+|ok(?:ay)?\s+)?tai\b[\s,.:!-]*/i, '');
   if (/\b(?:screen|screenshot|display|window)\s+(?:analysis|check|inspection)\b|\banaly[sz]e (?:my |the |this )?(?:screen|display|window)\b/i.test(t)) return 'screen';
   if (/\b(?:camera|webcam)\s+(?:analysis|check|inspection)\b|\banaly[sz]e (?:what'?s on )?(?:my |the )?(?:camera|webcam)\b/i.test(t)) return 'camera';
   if (/\b(?:look at|inspect|see|show|capture)\b.*\b(?:screen|window|display)\b|\bwhat(?:'s| is) (?:on|wrong with) (?:this |my |the )?screen\b/i.test(t)) return 'screen';
   if (/\bwhat am i holding\b|\bwhat(?:'s| is) in my hands?\b|\blook at (?:me|this)\b|\b(?:look|see|show)\b.*\b(?:camera|webcam)\b/i.test(t)) return 'camera';
   if (/^\W*(?:a\s+)?(?:visual|vision|image|sight)\s+(?:analysis|check|inspection)\W*$|\b(?:do|run|start) (?:a |an )?(?:visual|vision) (?:analysis|check)\b/i.test(t)) return 'ask';
   return null;
+}
+/** The text with quoted passages removed ("…", “…”, ‘…’, '…' of two words or more, `…`). */
+export function unquoted(text: string): string {
+  return text.replace(/"[^"]*"|“[^”]*”|‘[^’]*’|`[^`]*`|(^|[\s(])'[^']*\s[^']*'(?=[\s).,!?;:]|$)/g, ' ');
 }
 /** The question a source-only alias ("camera analysis") carries into the pane; natural requests keep the owner's words. */
 export function lookQuestionFor(text: string, source: LookSource): string | null {
@@ -130,13 +135,19 @@ export interface LookEvidence {
   capturedAt: number; retain: boolean; retention: LookRetention | null;
   answer: string | null; receipt: TaiImageReceipt | null; generation: Pick<TaiLocalGenerationReceipt, 'modelId' | 'runtime' | 'runtimeVersion' | 'configSha256' | 'requestId'> | null;
 }
-export interface LookState { phase: LookPhase; source: LookSource | null; armed: ArmedLook | null; evidence: LookEvidence | null; detail: string | null; at: number; receipt: TaiImageReceipt | null; operationId: number; question: string | null }
+export interface LookState { phase: LookPhase; source: LookSource | null; armed: ArmedLook | null; evidence: LookEvidence | null; detail: string | null; at: number; receipt: TaiImageReceipt | null; operationId: number; question: string | null;
+  /** v6.8.5.3 Gate B — a conversational look run by the host on the owner's request (no selection pane, no approval card). */
+  direct: boolean;
+  /** The workspace (route) the look was requested on; a change before the capture cancels it. */
+  surface: string | null }
 
 /** The outcome of the owner's "Save image with conversation" choice for this frame (local IndexedDB only). */
 export interface LookRetention { state: 'saving' | 'retained' | 'not-retained'; reason: string | null; bytes: number }
 
 let now: () => number = () => Date.now();
-const idle = (): LookState => ({ phase: 'idle', source: null, armed: null, evidence: null, detail: null, at: now(), receipt: null, operationId: 0, question: null });
+const idle = (): LookState => ({ phase: 'idle', source: null, armed: null, evidence: null, detail: null, at: now(), receipt: null, operationId: 0, question: null, direct: false, surface: null });
+/** v6.8.5.3 Gate B — the workspace on screen now (the persistent host reports each committed route). */
+let surface: string | null = null;
 let state: LookState = idle();
 const listeners = new Set<(s: LookState) => void>();
 let expiry: ReturnType<typeof setTimeout> | null = null;
@@ -149,10 +160,25 @@ function replaceOperation() {
   if (expiry) { clearTimeout(expiry); expiry = null; }
   return state.operationId + 1;
 }
-export function requestLook(source: LookSource, question: string | null = null): number {
+export function requestLook(source: LookSource, question: string | null = null, opts: { direct?: boolean } = {}): number {
   const operationId = replaceOperation();
-  set({ ...idle(), operationId, source, question, phase: 'requested' });
+  set({ ...idle(), operationId, source, question, phase: 'requested', direct: opts.direct === true, surface });
   return operationId;
+}
+/** v6.8.5.3 Gate B — the workspace changed. A look bound to the previous one that has not reached the model yet is
+ *  cancelled: TAI never looks at a surface other than the one the owner asked about. */
+export function noteLookSurface(next: string | null) {
+  const prev = surface; surface = next;
+  if (prev === next) return;
+  if (['requested', 'selecting', 'capturing', 'confirming', 'armed'].includes(state.phase) && state.surface !== next) discardLook('surface-changed');
+}
+/** v6.8.5.3 Gate B — the host takes the look it just armed for THIS turn: single use, by operation, never by text. */
+export function takeArmedLook(operationId: number): ArmedLook | null {
+  const a = state.armed;
+  if (!a || a.operationId !== operationId || !lookOperationCurrent(operationId) || now() >= a.expiresAt) return null;
+  if (expiry) { clearTimeout(expiry); expiry = null; }
+  set({ phase: 'sending', armed: null, detail: null });
+  return a;
 }
 /** "Screen or camera?": TAI asked; nothing is selected or captured. The owner's next turn answers it (or not) within a minute. */
 export const LOOK_CLARIFY_TTL_MS = 60_000;
@@ -273,7 +299,7 @@ function dropEvidence() {
  * Discard: the launcher zeroes an unused slot; the preview leaves memory. Used by the owner, on expiry, when the
  * session ends, when the option changes, when Test Lab closes, and whenever the preview cannot be trusted.
  */
-export function discardLook(reason: 'owner' | 'expired' | 'session-ended' | 'mode-changed' | 'left-test-lab' | 'preview-mismatch' | 'preview-missing' = 'owner') {
+export function discardLook(reason: 'owner' | 'expired' | 'session-ended' | 'mode-changed' | 'left-test-lab' | 'surface-changed' | 'preview-mismatch' | 'preview-missing' = 'owner') {
   if (expiry) { clearTimeout(expiry); expiry = null; }
   const pending = ['capturing', 'sending', 'examining', 'responding'].includes(state.phase);
   const had = state.phase !== 'idle' && state.phase !== 'clarifying';   // a question with nothing selected discards nothing
@@ -301,7 +327,7 @@ export function lookVision(s: Pick<LookState, 'source' | 'phase'>): { kind: Look
 export function resetLookForTests(clock?: () => number) {
   if (expiry) clearTimeout(expiry);
   expiry = null; now = clock ?? (() => Date.now()); listeners.clear();
-  operation.abort(); operation = new AbortController(); confirming = null; readiness = null;
+  operation.abort(); operation = new AbortController(); confirming = null; readiness = null; surface = null;
   delete lastLooks.camera; delete lastLooks.screen;
   state = idle();
 }

@@ -108,40 +108,24 @@ await provesAsync({ claim: ['v6851.vision_evidence', 'v6851.owner_preview', 'v68
     assert.equal(lookState().phase, 'clarifying'); assert.equal(sheet(), null, 'the question opens nothing');
     assert.equal(calls.filter(c => /\/tai\/native\/(look|consent\/grant|invoke)/.test(c.path)).length, 0, 'the clarification captures nothing');
     assert.equal(horizon.state.visionStage, 'none');
+    // v6.8.5.3 Gate B: the typed answer IS the authorization — one grant, one capture, the automatic SHA binding and one
+    // local analysis on this turn. No selection pane and no "Show TAI this image" card.
     await say('camera');
-    await until(() => !!sheet(), 'the camera answer opened the Look pane');
-    const fold = sheet()!;
-    assert.ok(visionCalls().some(c => c.path === '/tai/local/status'), 'opening the pane is the first vision read');
-    assert.match(fold.textContent!, /Readiness is checked automatically before capture/);
-    assert.equal(calls.filter(c => c.path === '/tai/local/vision-check').length, 0, 'no synthetic probe just for opening the pane');
-    await click(byText(fold, /Choose camera/));
-    assert.match(fold.querySelector('select[aria-label="Camera"]')?.textContent ?? '', /Studio Display Camera/);
-    await click(byText(fold, /Take one camera still/));
-    await until(() => !!fold.querySelector('[data-tai-vision-frame] img'), 'frame shown');
-    assert.match(fold.textContent!, /Vision readiness: passed/, 'capture checked readiness without manual priming');
+    await until(() => lookState().phase === 'answered', 'the camera answer ran one look and TAI answered');
+    assert.equal(sheet(), null, 'no pane and no approval card for a direct owner turn');
+    assert.ok(visionCalls().some(c => c.path === '/tai/local/status'), 'readiness was checked before capture');
     const grant = calls.find(c => c.path === '/tai/native/consent/grant')!;
     assert.deepEqual(grant.body, { capability: 'camera-look', purpose: 'owner-look' }, 'a per-use camera-look grant, purpose owner-look');
-    assert.deepEqual(calls.find(c => c.path === '/tai/native/look')!.body, { app: 'senses', source: 'camera', deviceId: 'cam-1', consentRef: 'consent-camera-look-0001' });
-    assert.equal((fold.querySelector('[data-tai-vision-frame] img') as HTMLImageElement).getAttribute('src'), preview, 'the owner sees the exact captured bytes');
-    assert.equal(lookState().phase, 'confirming'); assert.deepEqual([horizon.state.visionKind, horizon.state.visionStage], ['camera', 'holding'], 'TAI holds his aperture while the owner decides');
-    assert.equal(calls.filter(c => c.path === '/tai/local/generate').length, 0, 'nothing reached the model before confirmation');
-
-    await click(byText(fold, /Show TAI this image/));
-    await until(() => lookState().phase === 'answered', 'TAI answered the look');
+    assert.deepEqual(calls.find(c => c.path === '/tai/native/look')!.body, { app: 'senses', source: 'camera', deviceId: 'cam-1', consentRef: 'consent-camera-look-0001' }, 'the one camera is the safe default');
+    assert.equal(calls.filter(c => c.path === '/tai/native/look').length, 1, 'exactly one capture');
+    assert.equal(calls.filter(c => c.path === '/tai/local/vision/confirm').length, 1, 'the exact bytes were hash-bound automatically');
     const gen = calls.filter(c => c.path === '/tai/local/generate').at(-1)!.body!;
-    assert.deepEqual(gen.image, { ref: held === null ? gen.image.ref : held, sha256 });
+    assert.deepEqual(gen.image, { ref: gen.image.ref, sha256 });
     assert.match(gen.messages.at(-1).content, /Describe what you can see in this camera still/, 'a source-only alias carries a neutral question');
     assert.match(gen.messages[0].content, /LOOK \(this reply only\)/);
-    assert.equal(stages.length, 1); assert.match(stages[0], /^generate:(armed|sending)$/, 'no examining before the model had the frame (React may still display the immediately previous phase)');
+    assert.equal(stages.length, 1); assert.match(stages[0], /^generate:(armed|sending|holding)$/, 'no examining before the model had the frame');
     assert.equal(horizon.state.visionStage, 'done');
-    assert.match(fold.querySelector('.tai-vision-answer')!.textContent!, /red mug/);
-    assert.match(fold.textContent!, /mlx-community\/Qwen3\.5-4B-MLX-4bit · mlx-vlm 0\.7\.8/); assert.match(fold.textContent!, /80 image tokens/); assert.match(fold.textContent!, /answered · image discarded/);
-
-    // Grading reuses the Acceptance checks; the record holds scalars only.
-    await click(byText(fold, /^Yes$/));
-    const rec = acceptanceSnapshot().records['vision-camera-look'];
-    assert.equal(rec.status, 'pass'); assert.equal(rec.ownerAnswer, 'yes'); assert.equal(rec.loop, 'Vision');
-    assert.ok(!JSON.stringify(rec).includes(jpeg.toString('base64').slice(0, 32)) && !JSON.stringify(rec).includes('red mug'), 'no pixels or answer text in the acceptance record');
+    await until(() => /red mug/.test(host.textContent ?? ''), 'the answer is on the conversation');
 
     // The transcript keeps the answer and the scalar receipt, never the image.
     await settle(400);   // the transcript recorder checkpoints the live session locally
@@ -152,8 +136,28 @@ await provesAsync({ claim: ['v6851.vision_evidence', 'v6851.owner_preview', 'v68
     const reply = rec2.session.turns.find(t => t.role === 'assistant' && t.generationReceipt?.image)!;
     const img = reply.generationReceipt!.image!;
     assert.ok(Number.isFinite(img.capturedAt) && Number.isFinite(img.confirmedAt) && img.confirmedAt! >= img.capturedAt!, 'v6.8.5.2: capture and confirmation times');
-    assert.deepEqual({ ...img, memoryBudget: undefined, capturedAt: undefined, confirmedAt: undefined }, { source: 'camera', consent: 'camera-look', target: 'Studio Display Camera', captureMs: 41, outcome: 'answered', discarded: true, format: 'jpeg', bytes: jpeg.length, sourceWidth: 320, sourceHeight: 240, width: 320, height: 240, tokens: 80, meanLuminance: 120, luminanceSpread: 40, prepMs: 4, memoryBudget: undefined, sha256, retainRequested: false, capturedAt: undefined, confirmedAt: undefined });
+    assert.deepEqual({ ...img, memoryBudget: undefined, capturedAt: undefined, confirmedAt: undefined }, { source: 'camera', consent: 'camera-look', target: 'Studio Display Camera', captureMs: 41, outcome: 'answered', discarded: true, format: 'jpeg', bytes: jpeg.length, sourceWidth: 320, sourceHeight: 240, width: 320, height: 240, tokens: 80, meanLuminance: 120, luminanceSpread: 40, prepMs: 4, memoryBudget: undefined, sha256, retainRequested: false, origin: 'typed', capturedAt: undefined, confirmedAt: undefined });
 
+    // The manual pane survives as diagnostics (TAI Tuning › Diagnostics), never on the mainstage.
+    await click(usage.querySelector('[data-open-diagnostics]'));
+    await until(() => !!document.querySelector('[data-tai-vision-diagnostics] button'), 'diagnostics entry');
+    await click(byText(document.querySelector('[data-tai-vision-diagnostics]')!, /Open manual Look diagnostics/));
+    await until(() => !!sheet(), 'diagnostics opened the manual pane');
+    const fold = sheet()!;
+    // The pane shows the direct look's transient evidence: the exact frame, the answer, the local model identity.
+    assert.equal((fold.querySelector('[data-tai-vision-frame] img') as HTMLImageElement)?.getAttribute('src'), preview);
+    assert.match(fold.querySelector('.tai-vision-answer')!.textContent!, /red mug/);
+    assert.match(fold.textContent!, /mlx-community\/Qwen3\.5-4B-MLX-4bit · mlx-vlm 0\.7\.8/); assert.match(fold.textContent!, /80 image tokens/); assert.match(fold.textContent!, /answered · image discarded/);
+    // Grading reuses the Acceptance checks; the record holds scalars only.
+    await click(byText(fold, /^Yes$/));
+    const rec = acceptanceSnapshot().records['vision-camera-look'];
+    assert.equal(rec.status, 'pass'); assert.equal(rec.ownerAnswer, 'yes'); assert.equal(rec.loop, 'Vision');
+    assert.ok(!JSON.stringify(rec).includes(jpeg.toString('base64').slice(0, 32)) && !JSON.stringify(rec).includes('red mug'), 'no pixels or answer text in the acceptance record');
+    await click(byText(fold, /Discard image/));
+    await click(byText(fold, /Choose camera/));
+    await click(byText(fold, /Take one camera still/));
+    await until(() => lookState().phase === 'confirming', 'manual capture shown for inspection');
+    assert.equal((fold.querySelector('[data-tai-vision-frame] img') as HTMLImageElement).getAttribute('src'), preview, 'the owner sees the exact captured bytes');
     await click(byText(fold, /Discard image/));
     assert.equal(fold.querySelector('[data-tai-vision-frame]'), null, 'the frame left the page');
     assert.equal(lookState().evidence, null);
@@ -181,11 +185,11 @@ await provesAsync({ claim: ['v6851.vision_evidence', 'v6851.owner_preview', 'v68
     assert.equal(fold.querySelector('[data-tai-vision-frame]'), null);
     await click(rail.querySelector('[data-tai-session="start"]')); await settle(120);
 
-    // An unsent capture is discarded when the owner leaves Test Lab.
+    // An unsent capture is discarded when the session ends.
     await click(byText(fold, /Take one camera still/));
     await until(() => lookState().phase === 'confirming', 'second capture waiting');
     const pending = held;
-    isActive = false; await act(async () => root.render(page())); await settle(120);
+    await click(document.querySelector('[data-tai-session="stop"]')); await settle(120);
     assert.ok(calls.some(c => c.path === '/tai/local/vision/discard' && c.body?.imageRef === pending), 'the launcher slot was discarded');
     assert.equal(lookState().evidence, null);
   } finally {

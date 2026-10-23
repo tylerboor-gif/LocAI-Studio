@@ -9,6 +9,7 @@
  * A failure here never falls back to Grok.
  */
 import { ambientCapture, noteAmbientEnded } from './ambient/ambient';
+import type { TaiTurnOrigin } from './senses/lookDirect';
 import type { TaiAudioFormat, TaiSessionMode } from './sessionProtocol';
 import type { TaiAdapterConnectContext, TaiVoice, TaiVoiceAdapter } from './voiceAdapter';
 import { createFixtureResponder, type TaiResponder } from './responder';
@@ -60,7 +61,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
   const buildPollMs = opts.buildPollMs ?? 1500;
   let ctx: TaiAdapterConnectContext | null = null, stream: AbortController | null = null, voiceId: string | null = null;
   let replies = 0, activeUtterance: string | null = null, runtime: string | null = null;
-  let transcriberReady = false;
+  let transcriberReady = false, captureAmbient = false;   // v6.8.5.3 Gate B: the current capture runs in ambient mode
   type Reply = { id: string; abort: AbortController; context: TaiAdapterConnectContext; heard: string; heardMs: number; started: boolean; sequence: number; error?: unknown };
   let reply: Reply | null = null;
   const speech = new Map<string, { reply: Reply; finish: (event: HelperEvent) => void; cancel: () => void }>();
@@ -119,7 +120,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
     });
   }
 
-  async function speakReply(userText: string, turnId: string) {
+  async function speakReply(userText: string, turnId: string, origin: TaiTurnOrigin) {
     if (!ctx || ctx.signal.aborted) return;
     if (reply) await interruptReply(reply.id);
     const c = ctx, turnIndex = ++replies;
@@ -133,7 +134,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
       segments.forEach((segment, i) => { queued = queued.then(() => speakSegment(j, segment, last && i === segments.length - 1)).catch(err => { j.error ??= err; j.abort.abort(); }); });
     };
     try {
-      const text = await responder.respond(userText, { turnIndex, signal: j.abort.signal, currentTurnId: turnId, history: c.getConversation?.(), behaviorText: c.behavior?.text,
+      const text = await responder.respond(userText, { turnIndex, origin, signal: j.abort.signal, currentTurnId: turnId, history: c.getConversation?.(), behaviorText: c.behavior?.text,
         ...(responder.streaming ? { onText: (delta: string) => { if (!current(j)) return; emit({ type: 'response.generated', at: now(), responseId: j.id, text: delta, cumulative: false }); enqueue(buffer.push(delta)); } } : {}),
         onReceipt: receipt => { if (current(j)) emit({ type: 'response.local-receipt', at: now(), responseId: j.id, receipt }); },
         onEvidence: (receipts, recommendation) => { if (current(j)) emit({ type: 'response.evidence', at: now(), responseId: j.id, receipts, recommendation }); },
@@ -208,7 +209,8 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
         if (finals.has(String(e.turnId))) break;
         finals.add(String(e.turnId)); if (finals.size > 200) finals.delete(finals.values().next().value!);
         emit({ type: 'user.final', at, turnId: String(e.turnId), text: String(e.text), source: 'apple-transcribed' });
-        void speakReply(String(e.text), String(e.turnId));
+        // v6.8.5.3 Gate B: the transport sets the origin — a turn heard while ambient listening was armed is ambient.
+        void speakReply(String(e.text), String(e.turnId), captureAmbient ? 'ambient-wake' : 'active-speech');
         break;
       case 'ttsStarted': {
         if(typeof e.voiceId==='string')emit({type:'voice.resolved',at,requestedId:voiceId,resolvedId:e.voiceId||null,label:typeof e.voiceLabel==='string'?e.voiceLabel:null});
@@ -308,7 +310,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
     },
     async startCapture() {
       if (ctx?.signal.aborted) return;
-      const ambient = ambientCapture();   // v6.8.5 M9: armed by the owner → LocAI Voice passes on only addressed words
+      const ambient = ambientCapture(); captureAmbient = !!ambient;   // v6.8.5 M9: armed by the owner → LocAI Voice passes on only addressed words
       // mode: a label the launcher keeps beside LocAI Voice's barge-in counts (Gate C); never forwarded to LocAI Voice.
       await command({ cmd: 'start', locale: opts.locale ?? 'en-US', maxSeconds: ambient?.maxSeconds ?? opts.maxCaptureSeconds ?? 300, ...(ambient ? { ambient: { wakePhrases: ambient.wakePhrases } } : {}), ...(opts.mode ? { mode: opts.mode } : {}) });
       await applyInterruptionPolicy();
@@ -316,7 +318,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
     /** v6.8.5.2 Gate D — send the owner's choice again (it applies from LocAI Voice's next decision). */
     async setInterruptionPolicy() { await applyInterruptionPolicy(); },
     async stopCapture() { await command({ cmd: 'stop' }); },
-    async sendText(turnId, text) { await speakReply(text, turnId); },
+    async sendText(turnId, text) { await speakReply(text, turnId, 'typed'); },
     interrupt: interruptReply,
     async stop() {
       reply?.abort.abort();

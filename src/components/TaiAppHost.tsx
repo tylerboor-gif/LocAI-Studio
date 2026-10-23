@@ -42,7 +42,8 @@ import { createQwenResponder } from '../utils/tai/qwenResponder';
 import { nativeEnsure } from '../utils/tai/nativeClient';
 import { TaiNativeRail, TaiRailStatus } from './TaiNativeRail';
 import { TaiVisionEvidence, TaiVisionInspect } from './TaiVisionEvidence';
-import { discardLook, lookState, lookVision, subscribeLook } from '../utils/tai/senses/look';
+import { discardLook, lookState, lookVision, noteLookSurface, subscribeLook } from '../utils/tai/senses/look';
+import { TaiLookConsent } from './TaiLookConsent';
 import { VoicePill, ComposerReadiness, type TaiTransportOption, type TaiModelCardView } from './tai/TaiConversation';
 import { TaiModelSettings } from './TaiModelSettings';
 import { MODEL_CARDS, cardForMode, configId, modelConfigValues, subscribeModelConfig, modelConfigVersion, type TaiConfigValues } from '../utils/tai/modelConfig';
@@ -147,9 +148,10 @@ export default function TaiAppHost({ route, onNavigate, xaiApiKey, radialContext
   const [tuningArea, setTuningArea] = useState<TuningArea>('voice');
   const openDiagnostics = useCallback(() => { setTuningArea('diagnostics'); facts.requestView?.('tai-tuning'); }, [facts]);
 
-  /* v6.8.5.1 (#59) — a look's image lives only while Test Lab is open; an unused capture ends with the session. */
-  useEffect(() => { if (!labActive) discardLook('left-test-lab'); }, [labActive]);
-  useEffect(() => () => discardLook('left-test-lab'), []);
+  /* v6.8.5.3 Gate B — looks work from Mini TAI on any workspace. A look is bound to the workspace it was asked on: a
+     route change before its capture cancels it (noteLookSurface). An unused capture still ends with the session. */
+  useEffect(() => { noteLookSurface(route ?? null); }, [route]);
+  useEffect(() => () => discardLook('session-ended'), []);
   const lookSessionLive = !ENDED.includes(session.state);
   const look = useSyncExternalStore(subscribeLook, lookState);
   const vision = useMemo(() => lookVision(look), [look]);
@@ -279,6 +281,8 @@ export default function TaiAppHost({ route, onNavigate, xaiApiKey, radialContext
   return (
     <>
       {labActive && facts.usageRailEl && createPortal(<><p className="tai-fine" data-tai-usage-provenance>Retained session facts · {session.mode}{session.billing ? ` · ${session.billing.profileId} · ${session.billing.tier}` : ''}. Separate from the next selected transport.</p><TaiSessionUsage session={session} /><TaiAlwaysOnPanel ambient={ambient} modeLabel={TRANSPORT_LABEL[preferredMode] ?? preferredMode} canArm={canArm} error={ambientError} onArm={o => void armAmbientListening(o)} onDisarm={() => void endAmbient('owner')} onWarm={warmBrain} /><TaiRailStatus onOpenDiagnostics={openDiagnostics} /></>, facts.usageRailEl)}
+      {/* v6.8.5.3 Gate B — the one retained approval: an ambient-originated look request (fail-closed in 8 s). */}
+      <TaiLookConsent />
       <TaiCompanion
         {...companion}
         active
@@ -312,7 +316,7 @@ export default function TaiAppHost({ route, onNavigate, xaiApiKey, radialContext
       {/* v6.8.5 voice closure — TAI Tuning: the same session and controller; TAI docks while this view is open. */}
       {facts.tuningView && labActive && portal(<TaiTuningWorkspace session={session} tuningSession={tuningSession} area={tuningArea} onArea={setTuningArea}
         onInterruptionPolicy={() => void (controller.currentAdapter as { setInterruptionPolicy?: () => Promise<void> } | null)?.setInterruptionPolicy?.().catch(() => undefined)}
-        diagnostics={<TaiNativeRail onRate={telemetry.rate} sessionLive={live} />}
+        diagnostics={<><TaiNativeRail onRate={telemetry.rate} sessionLive={live} /><TaiVisionEvidence diagnostics session={session} onAsk={text => controller.say(text)} onStartLocal={() => startSession('qwen-local')} /></>}
         appearance={<TaiAppearancePanel current={savedLook} onDoc={setSavedLook} />} />, facts.tuningEl)}
     </>
   );

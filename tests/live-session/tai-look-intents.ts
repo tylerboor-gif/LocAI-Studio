@@ -11,6 +11,21 @@ import { createAppleBrain } from '../../src/utils/tai/brains/appleBrain';
 import type { TaiResponder } from '../../src/utils/tai/responder';
 import type { TaiTurnRoute } from '../../src/utils/tai/sessionProtocol';
 import { provesAsync, proves, finishEvidenceSuite } from '../support/evidence';
+import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import type { DirectLookDeps } from '../../src/utils/tai/senses/lookDirect';
+
+// v6.8.5.3 Gate B — the native look seam (one fixture still; the launcher's slot binding answers yes).
+const still = readFileSync('scripts/tai-native/fixture-look/camera.jpg');
+const captured: Array<{ source: string }> = [];
+let refN = 0;
+const lookDeps: DirectLookDeps = {
+  cameras: async () => [{ id: 'cam-1', label: 'FaceTime HD Camera', kind: 'builtIn' }],
+  displays: async () => [{ id: 'display-1', label: 'Built-in Retina Display' }],
+  ready: async () => ({ passed: true }),
+  capture: async o => { captured.push({ source: o.source }); return { imageRef: `img-${String(++refN).padStart(18, '0')}`, expiresAt: Date.now() + 120_000, sha256: createHash('sha256').update(still).digest('hex'), preview: `data:image/jpeg;base64,${still.toString('base64')}`, source: o.source, width: 320, height: 240, bytes: still.length, captureMs: 1, cameraStopped: true, meanLuminance: 100, luminanceSpread: 40, kept: false, fixture: true }; },
+  bind: async () => ({ ok: true, confirmed: true }),
+};
 
 proves({ claim: ['v6852.look_intents'], id: 'v6852.b1.owner_phrases_map_to_the_right_look', evidence: 'production-behavior', sourceRef: 'look.ts lookRequest / lookQuestionFor' }, () => {
   const cases: Array<[string, ReturnType<typeof lookRequest>]> = [
@@ -41,7 +56,7 @@ const scripted = (async (input: RequestInfo | URL, init?: RequestInit) => {
 
 await provesAsync({ claim: ['v6852.look_clarification', 'v6852.look_intents'], id: 'v6852.b1.visual_analysis_asks_screen_or_camera_and_captures_nothing', evidence: ['production-behavior'], sourceRef: 'qwenResponder.respond → lookRequest ask → askLookSource (clarifying, host sentence) → next turn lookClarificationAnswer → requestLook(source, question)' }, async () => {
   resetLookForTests(); calls.length = 0;
-  const qwen = createQwenResponder({ fetchImpl: scripted, pollMs: 1 });
+  const qwen = createQwenResponder({ fetchImpl: scripted, pollMs: 1, lookDeps });
   await qwen.prepare!(new AbortController().signal);
   const before = calls.length, phases: string[] = []; subscribeLook(s => { if (phases.at(-1) !== s.phase) phases.push(s.phase); });
   const routes: TaiTurnRoute[] = [];
@@ -49,26 +64,28 @@ await provesAsync({ claim: ['v6852.look_clarification', 'v6852.look_intents'], i
   assert.equal(routes.at(-1)!.answeredBy, 'none'); assert.match(routes.at(-1)!.reason ?? '', /Nothing selected or captured/);
   assert.equal(lookState().phase, 'clarifying'); assert.equal(lookState().source, null); assert.equal(lookClarifying(), true);
   assert.deepEqual(calls.slice(before), [], 'the question made no launcher call: no capture, consent or generation');
-  const said = await qwen.respond('camera', { turnIndex: 2 });
-  assert.match(said, /Choose the camera/); assert.match(said, /only see the exact image you confirm/);
-  assert.equal(lookState().phase, 'requested'); assert.equal(lookState().source, 'camera');
-  assert.equal(lookState().question, 'Describe what you can see in this camera still.');
-  assert.deepEqual(calls.slice(before), [], 'opening the selection captures nothing either');
-  assert.deepEqual(phases, ['clarifying', 'requested']);
-  // A direct request skips the question.
-  resetLookForTests();
-  await qwen.respond("TAI, what's wrong with my screen?", { turnIndex: 3 });
-  assert.equal(lookState().phase, 'requested'); assert.equal(lookState().source, 'screen'); assert.equal(lookState().question, "TAI, what's wrong with my screen?");
+  // v6.8.5.3 Gate B: the answer IS the authorization (typed owner turn): one capture and one local analysis, no pane.
+  const said = await qwen.respond('camera', { turnIndex: 2, origin: 'typed' });
+  assert.equal(said, 'Hi.'); assert.equal(captured.length, 1); assert.equal(captured[0].source, 'camera');
+  assert.equal(lookState().evidence?.question, 'Describe what you can see in this camera still.');
+  const gen = calls.filter(c => c.endsWith('/generate')).length;
+  assert.equal(gen, 1, 'one local analysis with the image');
+  assert.deepEqual(phases.slice(0, 2), ['clarifying', 'idle']);
+  assert.ok(!phases.includes('confirming') || phases.indexOf('confirming') < phases.indexOf('sending'), 'the integrity check ran automatically; no card waited');
+  // A direct request skips the question (and still captures exactly once).
+  resetLookForTests(); captured.length = 0;
+  await qwen.respond("TAI, what's wrong with my screen?", { turnIndex: 3, origin: 'typed' });
+  assert.equal(captured.length, 1); assert.equal(captured[0].source, 'screen'); assert.equal(lookState().evidence?.question, "TAI, what's wrong with my screen?");
   // "Never mind" ends it with nothing captured; an unrelated reply ends the question and is answered normally.
   resetLookForTests();
   await qwen.respond('TAI, vision analysis', { turnIndex: 4 });
   assert.match(await qwen.respond('never mind', { turnIndex: 5 }), /won't look\. Nothing was captured/);
   assert.equal(lookState().phase, 'idle');
   await qwen.respond('visual analysis', { turnIndex: 6 });
-  const generated = calls.filter(c => c.endsWith('/generate')).length;
+  const generated = calls.filter(c => c.endsWith('/generate')).length, capturedBefore = captured.length;
   assert.equal(await qwen.respond('what time is it in Tokyo right now please tell me', { turnIndex: 7 }), 'Hi.', 'an unrelated turn is an ordinary model turn');
   assert.equal(calls.filter(c => c.endsWith('/generate')).length, generated + 1); assert.equal(lookState().phase, 'idle');
-  assert.equal(calls.filter(c => /look|consent|vision/.test(c)).length, 0, 'no look route was ever called by conversation alone');
+  assert.equal(captured.length, capturedBefore, 'an unrelated reply to the question captures nothing');
 });
 
 await provesAsync({ claim: ['v6852.look_clarification'], id: 'v6852.b1.the_question_expires_unanswered', evidence: ['production-behavior'], sourceRef: 'look.ts askLookSource expiry (LOOK_CLARIFY_TTL_MS)' }, async () => {

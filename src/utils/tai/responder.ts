@@ -23,6 +23,9 @@ export interface TaiResponderContext {
   capabilities?: readonly import('./contracts').CapabilityFact[];
   /** v6.8.5 M7 — what TAI recalled for this turn from his one memory: Apple reads `compact`, Qwen reads `full`. */
   memory?: import('./memory/withMemory').TurnMemory;
+  /** v6.8.5.3 Gate B — where this owner turn came from, set by the transport (never inferred from text). A look request
+   *  from `ambient-wake` (or with no origin) needs the owner's visible confirmation; typed and active speech do not. */
+  origin?: import('./senses/lookDirect').TaiTurnOrigin;
 }
 
 export interface TaiResponder {

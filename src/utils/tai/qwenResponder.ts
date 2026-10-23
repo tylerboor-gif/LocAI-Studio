@@ -3,7 +3,8 @@ import { personaFor } from './persona';
 import { BRAIN_MANIFESTS } from './brains/manifests';
 import type { BrainManifest } from './contracts';
 import type { TaiImageReceipt, TaiLocalGenerationReceipt, TaiTurnV1 } from './sessionProtocol';
-import { finishLook, lookInstruction, lookProgress, lookRefusalText, takeLook, lookFor, lookRequest, requestLook, lookOperationSignal, askLookSource, lookClarifying, lookClarificationAnswer, endLookClarification, lookQuestionFor, type ArmedLook, type LookSource } from './senses/look';
+import { finishLook, lookInstruction, lookProgress, lookRefusalText, takeLook, lookFor, lookRequest, lookOperationSignal, askLookSource, lookClarifying, lookClarificationAnswer, endLookClarification, lookQuestionFor, type ArmedLook, type LookSource } from './senses/look';
+import { directLook, lookChoiceAnswer, lookChoicePending, clearLookChoice, type DirectLookDeps, type LookTargetOption } from './senses/lookDirect';
 
 export const QWEN_LOCAL_MODEL = 'mlx-community/Qwen3.5-4B-MLX-4bit';
 type Message = { role: 'system' | 'user' | 'assistant'; content: string };
@@ -32,7 +33,9 @@ function historyMessages(turns: readonly TaiTurnV1[], currentTurnId?: string): M
 
 /** v6.8.5.2 — the owner's Qwen card values for one turn (read each turn: a change applies at the next owner turn). */
 export interface QwenSampling { temperature: number; topP: number; maxTokens: number; configId: string }
-export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: number; readyTimeoutMs?: number; now?: () => number; systemPrompt?: string; maxTokens?: number; stopOnClose?: boolean; brain?: BrainManifest; getSampling?: () => QwenSampling } = {}): TaiResponder {
+export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: number; readyTimeoutMs?: number; now?: () => number; systemPrompt?: string; maxTokens?: number; stopOnClose?: boolean; brain?: BrainManifest; getSampling?: () => QwenSampling;
+  /** v6.8.5.3 Gate B — the native look seam (tests inject; production uses LocAI Senses). */
+  lookDeps?: DirectLookDeps } = {}): TaiResponder {
   const fetchImpl = opts.fetchImpl ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
   const now = opts.now ?? (() => Date.now());
   let identity: Identity | null = null, prepared = false;
@@ -91,30 +94,39 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       // v6.8.5.2 — conversational looks. A request naming no source asks "Screen or camera?" and captures nothing; the
       // owner's next turn answers it. A named source opens that source's selection. Host sentences, never model output.
       const hostReply = (reply: string, reason: string) => { context.onRoute?.({ answeredBy: 'none', tier: 'rules', reason }); context.onText?.(reply); return reply; };
-      if (!lookFor(userText) && lookClarifying()) {
+      // v6.8.5.3 Gate B — conversation is the control: a direct owner request runs ONE look end to end on this turn
+      // (lookDirect.ts). "Visual analysis" still asks "Screen or camera?"; several cameras/displays → "Which one?".
+      let look: ArmedLook | null = null, lookText = userText;
+      const runLook = async (source: LookSource, question: string | null, target?: LookTargetOption) => {
+        const r = await directLook({ source, question, origin: context.origin, heard: userText, signal, deps: opts.lookDeps, ...(target ? { target } : {}) });
+        if (r.kind === 'reply') return hostReply(r.text, r.reason);
+        look = r.look; lookText = question ?? userText; return null;
+      };
+      if (lookChoicePending()) {
+        const picked = lookChoiceAnswer(userText);
+        if (picked === 'cancel') return hostReply("Okay, I won't look. Nothing was captured.", 'Owner declined the look; nothing captured.');
+        if (picked) { const said = await runLook(picked.source, picked.question, picked.option); if (said !== null) return said; }
+        else clearLookChoice();
+      }
+      if (!look && !lookFor(userText) && lookClarifying()) {
         const answer = lookClarificationAnswer(userText);
-        if (answer && answer !== 'cancel') return openLook(answer, lookQuestionFor(userText, answer));   // replaces the question
         endLookClarification();
         if (answer === 'cancel') return hostReply("Okay, I won't look. Nothing was captured.", 'Owner declined the look; nothing selected or captured.');
+        if (answer) { const said = await runLook(answer, lookQuestionFor(userText, answer)); if (said !== null) return said; }
       }
-      const requested = !lookFor(userText) && lookRequest(userText);
+      const requested = !look && !lookFor(userText) && lookRequest(userText);
       if (requested === 'ask') { askLookSource(); return hostReply('Screen or camera?', 'Look requested without a source: asked which one. Nothing selected or captured.'); }
-      if (requested) return openLook(requested, lookQuestionFor(userText, requested));
-      function openLook(source: LookSource, question: string | null) {
-        requestLook(source, question);
-        return hostReply(`Choose the ${source === 'camera' ? 'camera' : 'window or display'} I've opened for you, then approve one still. I'll only see the exact image you confirm, on this Mac.`,
-          'Host request for one owner-approved Look; no model inference or capture yet.');
-      }
+      if (requested) { const said = await runLook(requested, lookQuestionFor(userText, requested)); if (said !== null) return said; }
       const requestId = `qwen-${globalThis.crypto.randomUUID()}`;
-      // v6.8.5.1 — an armed look (Test Lab → Look) is taken by this turn only: one image, by reference, then gone.
-      const look: ArmedLook | null = takeLook(userText);
+      // v6.8.5.1 — an armed look (diagnostics pane → Look) is taken by this turn only: one image, by reference, then gone.
+      look ??= takeLook(userText);
       if (look) signal = AbortSignal.any([signal, lookOperationSignal()]);
       // The local worker accepts exactly one system message, and only first (locai-qwen-worker.py): recalled memory
       // joins it rather than following it (v6.8.5 Gate C: a second system message refused every recalled turn).
       const persona = opts.systemPrompt ?? personaFor(opts.brain ?? BRAIN_MANIFESTS.qwen, context.behaviorText, context.capabilities).text;
       const system = look ? `${persona}\n\n${lookInstruction(look)}` : persona;
       const messages: Message[] = [{ role: 'system', content: context.memory?.full.text ? `${system}\n\n${context.memory.full.text}` : system },
-        ...historyMessages(context.history ?? [], context.currentTurnId), { role: 'user', content: userText }];
+        ...historyMessages(context.history ?? [], context.currentTurnId), { role: 'user', content: look ? lookText : userText }];
       let clientDroppedMessages = 0;
       while (messages.length > 64 || new TextEncoder().encode(JSON.stringify(messages)).length > 230 * 1024) {
         if (messages.length <= 2) throw new Error('The current turn and mandatory instructions exceed the local request bound. Shorten the request.');
@@ -124,7 +136,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       let text = '', finished = false, firstText: number | undefined;
       const began = now();
       let receipt: TaiLocalGenerationReceipt = { requestId, modelId: identity.id, runtime: 'mlx-vlm', runtimeVersion: '0.7.8', configSha256: identity.configSha256, contextTokens: identity.contextTokens, clientDroppedMessages };
-      let image: TaiImageReceipt | null = look ? { source: look.capture.source, consent: look.capture.source === 'camera' ? 'camera-look' : 'screen-look', captureMs: look.capture.captureMs,
+      let image: TaiImageReceipt | null = look ? { source: look.capture.source, ...(context.origin ? { origin: context.origin } : {}), consent: look.capture.source === 'camera' ? 'camera-look' : 'screen-look', captureMs: look.capture.captureMs,
         outcome: 'failed', discarded: false, sha256: look.capture.sha256, capturedAt: look.capturedAt, confirmedAt: look.armedAt, retainRequested: look.retain,
         // A camera's device name is kept; a window title can hold private text, so a screen look keeps only its kind.
         ...(look.capture.source === 'camera' ? (look.targetLabel ? { target: look.targetLabel.slice(0, 80) } : {}) : { target: String(look.capture.target ?? '').startsWith('window-') ? 'window' : 'display' }) } : null;

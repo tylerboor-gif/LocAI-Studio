@@ -88,24 +88,28 @@ try {
   });
   await provesAsync({ claim: ['v6851.look_routing', 'v6851.owner_preview', 'v6851.look_provenance'], id: 'v6851.r1.voice_look_without_text_priming_uses_shared_speech_and_turn', evidence: ['production-behavior', 'production-callsite'], sourceRef: 'Real controller → Apple speech fixture → spoken final → Qwen responder host Look request → approved image → same adapter speaks answer' }, async () => {
     resetLookForTests(); block = false; first = 'You appear to be holding a red mug. '; second = 'I am fairly sure.';
-    const c = create(); controllers.push(c); await c.start('qwen-local');
-    const before = requests.filter(x => x.path.endsWith('/generate')).length;
+    // v6.8.5.3 Gate B: the owner's spoken request (mic the owner started) IS the authorization — one capture, the
+    // automatic SHA binding, and one local analysis on that same turn. No pane, no "Show TAI this image" card.
+    const image = readFileSync('scripts/tai-native/fixture-look/camera.jpg'), sha = createHash('sha256').update(image).digest('hex');
+    const captures: string[] = [], bound: string[] = [];
+    const lookDeps = { cameras: async () => [{ id: 'cam', label: 'FaceTime HD Camera', kind: 'builtIn' }], displays: async () => [], ready: async () => ({}),
+      capture: async () => { captures.push('camera'); return { imageRef: 'img-0123456789abcdef01', expiresAt: Date.now()+120000, sha256: sha, preview: `data:image/jpeg;base64,${image.toString('base64')}`, source: 'camera' as const, width: 320, height: 240, bytes: image.length, captureMs: 1, cameraStopped: true, meanLuminance: 100, luminanceSpread: 40, kept: false as const, fixture: true }; },
+      bind: async (ref: string, h: string) => { bound.push(`${ref}:${h}`); return { ok: true as const, confirmed: true as const }; } };
+    const c = new TaiSessionController({ adapters: { 'qwen-local': () => createAppleSpeechAdapter({ mode: 'qwen-local', allowFixtureSpeech: true, bridge, responder: createQwenResponder({ fetchImpl: localFetch, lookDeps }), speechTimeoutMs: 5000 }) } });
+    controllers.push(c); await c.start('qwen-local');
     const question = 'TAI, what am I holding?';
     await bridge.post('/tai/speech/command', { cmd: 'simulate', text: question });
-    await until(() => lookState().phase === 'requested' && c.getSnapshot().turns.some(t => t.role === 'assistant' && t.delivery === 'heard'), 'spoken request opens Look, spoken host guidance delivered');
-    assert.equal(requests.filter(x => x.path.endsWith('/generate')).length, before, 'request alone performs no model inference or capture');
+    await until(() => c.getSnapshot().turns.some(t => t.role === 'assistant' && t.generationReceipt?.image && t.delivery === 'heard'), 'spoken request → one look → spoken answer');
+    assert.deepEqual(captures, ['camera'], 'exactly one capture'); assert.deepEqual(bound, [`img-0123456789abcdef01:${sha}`], 'the exact bytes were hash-bound automatically');
     assert.ok(c.getSnapshot().turns.some(t => t.role === 'user' && t.source === 'apple-transcribed' && t.text === question));
-    const image = readFileSync('scripts/tai-native/fixture-look/camera.jpg');
-    showCapture({ imageRef: 'img-0123456789abcdef01', expiresAt: Date.now()+120000, sha256: createHash('sha256').update(image).digest('hex'), preview: `data:image/jpeg;base64,${image.toString('base64')}`, source: 'camera', width: 320, height: 240, bytes: image.length, captureMs: 1, cameraStopped: true, meanLuminance: 100, luminanceSpread: 40, kept: false, fixture: true });
-    await confirmLook({ question }, async () => ({ ok: true, confirmed: true }));
-    await c.say(question);
     const answer = c.getSnapshot().turns.find(t => t.role === 'assistant' && t.generationReceipt?.image) as TaiAssistantTurnV1;
     assert.ok(answer, 'same live conversation owns image response'); assert.equal(answer.delivery, 'heard');
     assert.match(answer.heardText, /red mug/); assert.equal(answer.generationReceipt?.modelId, identity.id);
     assert.equal(answer.generationReceipt?.image?.outcome, 'answered'); assert.equal(answer.generationReceipt?.image?.discarded, true);
+    assert.equal(answer.generationReceipt?.image?.origin, 'active-speech', 'origin set by the transport, not the text');
     assert.equal(c.getSnapshot().mode, 'qwen-local'); assert.equal(c.getSnapshot().privacy.egress, 'none');
     const latest = requests.filter(x => x.path.endsWith('/generate')).at(-1)!.body;
-    assert.deepEqual(latest.image, { ref: 'img-0123456789abcdef01', sha256: createHash('sha256').update(image).digest('hex') });
+    assert.deepEqual(latest.image, { ref: 'img-0123456789abcdef01', sha256: sha });
     assert.ok(commands.some(x => x.cmd === 'speak' && String(x.text).includes('red mug')), 'existing speech pipeline, not a separate vision voice');
     discardLook('session-ended'); await c.stop(); resetLookForTests();
   });
