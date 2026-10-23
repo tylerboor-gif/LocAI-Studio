@@ -258,6 +258,8 @@ export class TaiScene {
   setReducedMotion(r: boolean): void { this.opts.reducedMotion = r; this.dirty = true; if (r) { this.vx = this.vy = 0; this.handoff = null; this.charge = 0; this.pulses = []; this.arcs = []; this.fl.fill(0); } }
   setAdaptive(adaptive: boolean): void { this.opts.adaptive = adaptive; }
   setQuality(q: TaiQuality, cause: 'manual'|'adaptive' = 'manual'): void { if (q === this.quality) return; this.quality = q; this.guard(() => { this.build(q); this.resize(); this.opts.onQualityChange?.(q,cause); }); }
+  /** v6.8.5.3 Gate S — raw energy for the horizon's per-frame read; allocation-free, unlike stats(). */
+  energyLevel(): number { return this.energy; }
   stats(): TaiStats { return { frames: this.frames, firstFrame: this.frames > 0, focus: this.focus < 0 ? null : TAI_CLUSTERS[this.focus].id, volatility: this.opts.volatility, reducedMotion: this.opts.reducedMotion, fps: Math.round(this.fps), quality: this.quality, energy: +this.energy.toFixed(2), arcs: this.arcs.length, pulses: this.pulses.length, bloom: !!this.composer, nodes: this.g.n }; }
 
   resize(): void { this.guard(() => this.resizeUnsafe()); }

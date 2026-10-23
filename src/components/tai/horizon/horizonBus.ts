@@ -25,6 +25,8 @@ export interface HorizonSource {
   stage(): HorizonRect | null;
   /** Presentation-only aperture clip on the existing neural host; called by the same frame, never a new loop. */
   iris?(open: number, presence: number): void;
+  /** v6.8.5.3 Gate S — TaiScene's live energy, 0..1, read once per frame (continuous; no publish, no re-measure). */
+  energy?(): number;
 }
 
 export interface HorizonSettings {
@@ -141,6 +143,9 @@ const sim = {
   px: NaN, py: NaN, vx: 0, vy: 0, moving: false, peak: 0, ripples: [] as Ripple[], level: 0, flash: 0,
   breathT0: 0, breathMs: STATE_PROFILES.rest.breathMs,
   aperture: 0, open: 1, frame: 0, sweep: 0, sweepRate: 0, focus: 0, shutter: 0, lastVisionStage: 'none' as HorizonVisionStage, visionAt: 0, lastVisionKind: null as HorizonVisionKind,
+  /* v6.8.5.3 Gate S — smoothed energy and CPU-integrated phases. `sin(time * speed)` with a changing speed jumps the
+     phase by elapsed × Δspeed (worse with uptime); integrating dt × speed keeps every frame-to-frame step small. */
+  E: 0, oscPhase: 0, beamPhase: 0,
 };
 
 export const horizon = {
@@ -153,7 +158,8 @@ export const horizon = {
     const rec = pub as unknown as Record<string, unknown>;
     for (const [k, v] of Object.entries(p)) {
       if (k === 'settings') continue;
-      if (rec[k] !== v) { rec[k] = v; changed = true; }
+      // Energy is sampled per frame; it changes no geometry, so it never re-measures the anchor or wakes listeners.
+      if (rec[k] !== v) { rec[k] = v; if (k !== 'energy') changed = true; }
     }
     if (p.settings) for (const [k, v] of Object.entries(p.settings)) {
       const s = pub.settings as unknown as Record<string, unknown>;
@@ -213,6 +219,8 @@ export function breathClock(): { t0: number; periodMs: number } { return { t0: s
 export interface HorizonUniforms {
   c: [number, number]; rh: number; win: [number, number]; on: number; lens: number; depth: number; blackPoint: number; restExterior: number;
   ring: number; ringW: number; drag: number; osc: number; beam: number; inflow: number; time: number;
+  /** v6.8.5.3 Gate S — integrated swirl/beam phases (radians, wrapped); the shader reads these, not time × speed. */
+  oscPhase: number; beamPhase: number;
   energy: number; dark: number; opacity: number; dir: [number, number]; stretch: number;
   rip: Float32Array; ripGain: [number, number]; breath: number; breathV: number; ringTint: [number, number, number];
   /** Stage left/right edges and taper width; ±1e6 in transit (V2's full warp). */
@@ -237,6 +245,7 @@ export interface HorizonFrame {
 }
 
 const ease = (c: number, t: number, r: number, dt: number) => c + (t - c) * (1 - Math.exp(-r * dt));
+const TAU = Math.PI * 2;
 const KEYS: (keyof StateProfile)[] = ['lens', 'size', 'drag', 'osc', 'ring', 'ringWidth', 'beam', 'inflow'];
 
 export function horizonFrame(now: number): HorizonFrame {
@@ -305,7 +314,11 @@ export function horizonFrame(now: number): HorizonFrame {
   sim.shutter = Math.max(0, sim.shutter - dt * 3.2);
   const focusBreath = focusHunt;
 
-  const I = Math.max(0, S.intensity), E = Math.min(1, Math.max(0, pub.energy));
+  const rawE = Math.min(1, Math.max(0, source?.energy?.() ?? pub.energy));
+  sim.E = rm ? rawE : ease(sim.E, rawE, 10, dt);
+  const I = Math.max(0, S.intensity), E = sim.E;
+  const osc = sim.prof.osc + E * S.hexBreath * 0.8, beam = sim.prof.beam;
+  if (!rm) { sim.oscPhase = (sim.oscPhase + dt * osc) % TAU; sim.beamPhase = (sim.beamPhase + dt * beam) % TAU; }
   const shell = a?.radius ?? 0;
   const rh = shell * GEOMETRY.horizonToShell * S.size * sim.prof.size * (1 + 0.03 * E + 0.012 * sim.level);
   const stretch = rm ? 0 : Math.min(0.45, speed / 2500);
@@ -334,7 +347,7 @@ export function horizonFrame(now: number): HorizonFrame {
     ring: sim.ringF * sim.prof.ring * (0.85 + 0.4 * E) * Math.min(1, I * 1.2) * S.ring + 0.6 * sim.level,
     ringW: sim.prof.ringWidth * (1 + 0.5 * sim.level),
     drag: S.drag * I * sim.prof.drag + Math.min(speed / 1500, 1) * 0.6 * S.warp,
-    osc: sim.prof.osc + E * S.hexBreath * 0.8, beam: sim.prof.beam, inflow: sim.prof.inflow,
+    osc, beam, inflow: sim.prof.inflow, oscPhase: sim.oscPhase, beamPhase: sim.beamPhase,
     time: sim.time, energy: E, dark: sim.dark, opacity: Math.min(1, Math.max(0, S.opacity)),
     dir, stretch, rip, ripGain: [18, 0.6], breath: S.hexBreath, breathV: breathLevel(now),
     ringTint: ringTint(pub.state, pub.micOn), stage,
@@ -367,8 +380,11 @@ export function __resetHorizonForTests(): void {
   Object.assign(pub, { mode: 'closed', state: 'rest', micOn: false, energy: 0, reduced: false, dark: false, settings: { ...HORIZON_DEFAULTS }, visionKind: null, visionStage: 'none' });
   Object.assign(sim, { on: 0, lastMs: -1, time: 0, prof: { ...STATE_PROFILES.rest }, dark: 0, ringF: 1, anchor: null, stage: null,
     px: NaN, py: NaN, vx: 0, vy: 0, moving: false, peak: 0, ripples: [], level: 0, flash: 0, breathT0: 0, breathMs: STATE_PROFILES.rest.breathMs,
-    aperture: 0, open: 1, frame: 0, sweep: 0, sweepRate: 0, focus: 0, shutter: 0, lastVisionStage: 'none', visionAt: 0, lastVisionKind: null });
+    aperture: 0, open: 1, frame: 0, sweep: 0, sweepRate: 0, focus: 0, shutter: 0, lastVisionStage: 'none', visionAt: 0, lastVisionKind: null,
+    E: 0, oscPhase: 0, beamPhase: 0 });
 }
+/** Test hook: start the horizon clock at an arbitrary uptime (phase continuity must not depend on it). */
+export function __setHorizonTimeForTests(seconds: number): void { sim.time = seconds; }
 
 /* ── v6.8.5.1 #57 — the companion's saved-appearance schema (pure; the host owns storage) ── */
 export type TaiQualityChoice = 'auto' | 'high' | 'balanced' | 'low';

@@ -40,7 +40,8 @@ uniform float u_rh;        // horizon radius
 uniform vec2  u_win;       // window ellipse radii
 uniform float u_on;        // lattice/lens presence
 uniform float u_blackPoint, u_restExterior;
-uniform float u_lens, u_depth, u_ring, u_ringW, u_drag, u_osc, u_beam, u_inflow;
+uniform float u_lens, u_depth, u_ring, u_ringW, u_drag, u_inflow;
+uniform float u_oscPhase, u_beamPhase; // integrated on the CPU (v6.8.5.3 Gate S): never time × a changing speed
 uniform float u_time, u_energy, u_dark, u_opacity, u_stretch;
 uniform vec2  u_dir;
 uniform vec4  u_rip[4];    // xy, age, kind + strength (0 warp displacement, 1 speech light)
@@ -105,7 +106,7 @@ void main() {
   vec2 sv = v - n * defl * stg;
   sv += n * u_inflow * u_rh * 0.035 * (0.5 + 0.5 * sin(u_time * 1.3)) * inner / max(vr, 1.0);
   float q = 1.0 / max(vr, 0.6);
-  float ang = u_drag * u_lens * q * q * (1.0 + 0.18 * sin(u_time * u_osc)) * inner;
+  float ang = u_drag * u_lens * q * q * (1.0 + 0.18 * sin(u_oscPhase)) * inner;
   float cs = cos(ang), sn = sin(ang);
   sv = vec2(cs * sv.x - sn * sv.y, sn * sv.x + cs * sv.y);
 
@@ -264,7 +265,7 @@ void main() {
     float trail=smoothstep(sy-.20,sy,surface.y)*(1.0-step(sy,surface.y))*frameInside*.16;
     acc=over(vec4(visCol,1.)*clamp((scanLine*.6+trail)*u_scan.z,0.,1.),acc);
   }
-  float beam = 0.55 + 0.45 * cos(atan(v.y, v.x) - u_time * u_beam + 0.6);
+  float beam = 0.55 + 0.45 * cos(atan(v.y, v.x) - u_beamPhase + 0.6);
   float rw = (0.0085 + 0.006 * u_energy) * u_ringW;
   float prof = exp(-sq((vr - 1.0) / rw)) + 0.4 * exp(-sq((vr - 1.022) / (rw * 0.6))) + 0.22 * exp(-sq((vr - 1.0) / (rw * 5.0)));
   float breathRing = 0.9 + 0.1 * u_breathV;          // the ring breathes, very lightly

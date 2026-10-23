@@ -34,6 +34,7 @@ export function useTaiHorizon(o: UseTaiHorizonOptions): string | null {
   const [fault, setFault] = useState<string | null>(null);
   const present = o.active && o.visualReady && o.settings.enabled && o.mode !== 'closed';
   const modeRef = useRef(o.mode); modeRef.current = o.mode;
+  const runningRef = useRef(o.running); runningRef.current = o.running;
 
   useEffect(() => {
     if (!present) return;
@@ -64,6 +65,8 @@ export function useTaiHorizon(o: UseTaiHorizonOptions): string | null {
         const f = modeRef.current === 'minimized' ? SHELL.compact : SHELL.full;
         return { x: r.left + r.width / 2, y: r.top + r.height / 2, radius: f * Math.min(r.width, r.height) };
       },
+      // Gate S: continuous energy, read by the horizon's own frame (replaces a 250 ms rounded publish = 4 Hz staircase).
+      energy: () => { const sc = runningRef.current ? o.sceneRef.current : null; return sc ? Math.min(1, sc.energyLevel() / ENERGY_MAX) : 0; },
       stage: () => {
         const el = o.frameRef.current;
         if (!el?.isConnected) return null;
@@ -92,15 +95,6 @@ export function useTaiHorizon(o: UseTaiHorizonOptions): string | null {
   useEffect(() => {
     horizon.publish({ mode: o.active ? o.mode : 'closed', state: horizonStateFor(o.runtime.state, o.ambient), micOn: o.runtime.micOn, reduced: o.reduced, settings: o.settings });
   }, [present, o.selected, o.active, o.mode, o.runtime.state, o.runtime.micOn, o.reduced, o.settings, o.ambient]);
-
-  useEffect(() => {
-    if (!o.running) return;
-    const id = window.setInterval(() => {
-      const s = o.sceneRef.current?.stats();
-      if (s) horizon.publish({ energy: Math.round(Math.min(1, s.energy / ENERGY_MAX) * 50) / 50 });
-    }, 250);
-    return () => window.clearInterval(id);
-  }, [o.running, o.sceneRef]);
 
   useEffect(() => {
     const el = o.dockRef.current;
