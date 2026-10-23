@@ -42,6 +42,14 @@ const txt = (n: TestRenderer.ReactTestInstance | string): string =>
   typeof n === "string" ? n : n.children.map(txt).join("");
 let r!: TestRenderer.ReactTestRenderer;
 const button = (s: string) => r.root.findAll((n) => n.type === "button" && txt(n) === s)[0];
+const destinationAction = () => r.root.findAll((n) => n.type === "button" && n.props["aria-label"] === "Open destination")[0];
+const openDestination = async () => {
+  const action = destinationAction();
+  assert.ok(action, "a valid ready route exposes the accessible Open destination action");
+  assert.equal(action.props.disabled, false, "the valid route action is enabled");
+  await act(async () => action.props.onClick());
+  await settle();
+};
 const click = async (s: string) => {
   assert.ok(button(s), s);
   await act(async () => button(s).props.onClick());
@@ -235,34 +243,36 @@ await provesAsync(
     assert.equal(paid, 0);
     await click("Back to Test Lab");
     await type("/project-[Antigravity test] project draft");
-    await click("Open destination with draft");
+    await openDestination();
     assert.ok(
       r.root.findAll((n) => n.type === "textarea").some((n) => n.props.value === "project draft"),
     );
     assert.equal(paid, 0);
     await click("Back to Test Lab");
     await type("/roundtable-[LocAI Roadmap] table draft");
-    await click("Open destination with draft");
+    await openDestination();
     assert.ok(
       r.root.findAll((n) => n.type === "textarea").some((n) => n.props.value === "table draft"),
     );
     assert.equal(paid, 0);
     await click("Back to Test Lab");
     await type("/projects");
-    await click("Open destination");
+    await openDestination();
     assert.match(txt(r.root), /Choose a Project in the sidebar/);
     assert.equal(r.root.findAll((n) => n.type === "textarea").length, 0);
     await click("Back to Test Lab");
     await type("/roundtable");
-    await click("Open destination");
+    await openDestination();
     assert.match(txt(r.root), /Choose a Roundtable in the sidebar/);
     await click("Back to Test Lab");
     await type("/project-[does not exist] draft");
-    assert.equal(button("Open destination").props.disabled, true);
-    assert.ok(r.root.findByProps({ "aria-label": "Destination chooser" }));
-    await click(`Antigravity test · ${project.id}`);
-    await click("Open destination with draft");
-    assert.ok(r.root.findAll((n) => n.type === "textarea").some((n) => n.props.value === "draft"));
+    const invalidAction = destinationAction();
+    assert.equal(invalidAction, undefined, "an unknown project route exposes no actionable destination control");
+    assert.equal(r.root.findByProps({ id: "tl-command" }).props.value, "/project-[does not exist] draft", "invalid route text remains an unsent draft");
+    assert.equal(paid, 0, "invalid routing cannot dispatch or call a provider");
+    await type("/project-[Antigravity test] draft");
+    await openDestination();
+    assert.ok(r.root.findAll((n) => n.type === "textarea").some((n) => n.props.value === "draft"), "a corrected valid route opens the existing Project with its real draft");
     assert.equal(paid, 0);
     await act(async () => r.unmount());
   },
@@ -458,7 +468,9 @@ await provesAsync(
         .findByProps({ id: "tl-command" })
         .props.onChange({ target: { value: "/generate-xai retry draft" } }),
     );
-    assert.equal(button("Open destination with draft").props.disabled, false);
+    const retryAction = destinationAction();
+    assert.ok(retryAction, "retry restores the valid destination action");
+    assert.equal(retryAction.props.disabled, false);
     assert.equal(paid, 0);
     await act(async () => r.unmount());
   },

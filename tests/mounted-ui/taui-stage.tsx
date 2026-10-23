@@ -4,8 +4,10 @@ import "../support/setup";
 import { strict as assert } from "node:assert";
 import React, { act } from "react";
 import TestRenderer from "react-test-renderer";
+import { createRoot } from "react-dom/client";
 import { TestLab } from "../../src/pages/TestLab";
 import { TaiCompanion } from "../../src/components/tai/TaiCompanion";
+import { VoicePill } from "../../src/components/tai/TaiConversation";
 import { BannerSlot } from "../../src/components/TipsSlot";
 import { ensureProjectsLoaded, setProjects } from "../../src/utils/projectStore";
 import { COMMANDS, type NavigationPlan } from "../../src/utils/testLab/commands";
@@ -43,14 +45,6 @@ await provesAsync({ claim: ["v6831.taui.unboxed_stage", "v6831.taui.home_prototy
   assert.ok(centre.find((n) => n.props?.className === "taui-composer").find((n) => n.props?.id === "tl-command"), "one composer floats under the orb");
   const session = panel.find((n) => n.props?.["aria-label"] === "Voice and session");
   assert.ok(session.find((n) => n.props?.["aria-label"] === "Intelligence & Voice"), "transport choice lives in the session rail");
-  // Quick destinations come from the real registry and only fill the composer.
-  const dropdown = one("data-taui-destinations");
-  const options = dropdown.findAllByType('option').filter(o => o.props.value);
-  assert.deepEqual(options.map(o => o.props.value), COMMANDS.filter(c => c.resolver === 'destination').map(c => c.command));
-  const chosen = options[0].props.value;
-  await act(async () => dropdown.props.onChange({target:{value:chosen}})); await settle(10);
-  assert.equal(r.root.find((n) => n.props?.id === "tl-command").props.value, chosen);
-  assert.equal(nav.length, 0, "a destination choice only fills the composer");
   assert.equal(ctx.findAll(n => n.props['data-tai-tools'] !== undefined && typeof n.type === 'string').length,1);
   assert.equal(session.findAll(n => n.props['data-tai-tools'] !== undefined && typeof n.type === 'string').length,0);
   assert.equal(one('data-tai-streamer').props['aria-live'],'polite','central streamer is now the accessible live presentation');
@@ -76,6 +70,40 @@ await provesAsync({ claim: ["v6831.taui.unboxed_stage", "v6831.taui.home_prototy
   await act(async () => r.root.findAllByType('button').find(n => txt(n) === 'Restore experiment')!.props.onClick()); await settle(40);
   assert.ok(one("data-tl-immersive")); assert.equal(foreign, 0);
   await act(async () => r.unmount());
+
+  // The Destinations menu is a real DOM portal; exercise it with the same DOM root used by the browser.
+  const host = document.createElement("div"); document.body.append(host);
+  const domRoot = createRoot(host);
+  const priorWidth = Object.getOwnPropertyDescriptor(window, "innerWidth"), priorHeight = Object.getOwnPropertyDescriptor(window, "innerHeight");
+  Object.defineProperty(window, "innerWidth", { configurable: true, value: 1280 });
+  Object.defineProperty(window, "innerHeight", { configurable: true, value: 800 });
+  try {
+    await act(async () => domRoot.render(<TestLab onNavigate={async p => { nav.push(p); }} />)); await settle();
+    const destinationsPill = host.querySelector<HTMLButtonElement>('button[data-composer-destinations]');
+    assert.ok(destinationsPill, "the accessible Destinations pill is mounted");
+    assert.equal(destinationsPill.getAttribute("aria-label"), "Destinations");
+    assert.equal(destinationsPill.getAttribute("aria-expanded"), "false");
+    destinationsPill.getBoundingClientRect = () => ({ left: 24, right: 132, top: 640, bottom: 680, width: 108, height: 40, x: 24, y: 640, toJSON() { return {}; } } as DOMRect);
+    await act(async () => destinationsPill.click()); await settle();
+    const menu = document.querySelector<HTMLElement>('[data-composer-destination-popup]');
+    assert.ok(menu, "the Destinations pill opens its actual route menu");
+    const dropdown = menu.querySelector<HTMLSelectElement>('select[data-taui-destinations]');
+    assert.ok(dropdown, "the real accessible route selector is inside the menu");
+    const options = Array.from(dropdown.options).filter(o => o.value);
+    assert.deepEqual(options.map(o => o.value), COMMANDS.filter(c => c.resolver === 'destination').map(c => c.command));
+    const chosen = options[0].value;
+    await act(async () => {
+      options[0].selected = true;
+      dropdown.dispatchEvent(new (document.defaultView as any).Event("change", { bubbles: true }));
+    }); await settle();
+    assert.equal(host.querySelector<HTMLTextAreaElement>("#tl-command")?.value, chosen, "route selection fills the unsent composer draft");
+    assert.equal(nav.length, 0, "route selection does not navigate");
+    assert.equal(foreign, 0, "route selection makes no provider or network call");
+  } finally {
+    await act(async () => domRoot.unmount()); host.remove();
+    if (priorWidth) Object.defineProperty(window, "innerWidth", priorWidth); else delete (window as any).innerWidth;
+    if (priorHeight) Object.defineProperty(window, "innerHeight", priorHeight); else delete (window as any).innerHeight;
+  }
 });
 
 await provesAsync({ claim: ["v6831.tai.readiness_truthful", "v6831.tai.launcher_offline_not_unsupported", "v6831.tai.readiness_epoch_guard", "v6831.tai.readiness_reset_on_leave"], id: "v6831.g.readiness", evidence: ["production-mount", "production-behavior"], sourceRef: "TestLab.probe (seq guard) → appleSpeechAdapter.availability → READINESS_COPY" }, async () => {
@@ -129,11 +157,16 @@ await provesAsync({ claim: ["v6831.tai.paid_consent_explicit", "v6831.tai.limit_
   await act(async () => one("data-tai-mode-option", "apple-local").props.onClick()); await settle(30);
   // Compact pill remains truthful when the Mac reports nothing more.
   const pill = r.root.findAll((n) => n.props?.["data-taui-voice"] === "apple-local")[0].find((n) => n.type === "button");
-  assert.match(pill.props["aria-label"], /System default/);
-  assert.equal(pill.props["aria-expanded"], false, "the compact pill presents the native fallback before its menu opens");
+  assert.match(pill.props["aria-label"], /Voice · Choose…/, "an undiscovered roster does not imply a native default");
+  assert.equal(pill.props["aria-expanded"], false, "the undiscovered voice pill is closed until explicitly opened");
   // The actual DOM portal, empty-roster copy, retry and keyboard lifecycle are exercised by tai-stabilization.tsx.
   assert.equal(foreign, 0, "nothing paid or remote was contacted");
   await act(async () => r.unmount());
+  let defaults!: TestRenderer.ReactTestRenderer;
+  await act(async () => { defaults = TestRenderer.create(<VoicePill label="Voice" mode="apple-local" voices={[]} onOpen={() => {}} onRefresh={() => {}} onPick={() => {}} compact />); });
+  const verifiedDefault = defaults.root.findByType("button");
+  assert.match(verifiedDefault.props["aria-label"], /Voice · System default/, "a discovered empty native roster truthfully exposes the system default");
+  await act(async () => defaults.unmount());
 });
 
 finishEvidenceSuite("v6.8.3.1 Gate G — TAI stage (owner visual acceptance pending)");

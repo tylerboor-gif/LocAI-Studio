@@ -141,7 +141,12 @@ await provesAsync({claim:'owner.10.09',id:'release.current_ui_notes_render',evid
  assert.equal(current[2],undefined,'the current v6.8.5 candidate does not inherit the historical v6.8.4.2 R1 suffix');
  assert.equal(versions[0].children[0],`v${APP_VERSION}`,'the actual current heading is selected before historical releases');
  assert.ok(versions[0].parent!.parent!.findAllByType('li').length>0,'the current release renders its actual changes');
- assert.ok(versions[0].parent!.children.some(n=>typeof n!=='string'&&n.children.includes('Engineering candidate — OWNER SMOKE / INDEPENDENT QUALIFICATION PENDING')),'the current engineering candidate description is on the current heading');
+ const currentRow=versions[0].parent!.parent!;
+ const currentStatus=currentRow.findAll(n=>n.type==='span'&&n.children.length===1&&typeof n.children[0]==='string').map(n=>String(n.children[0])).find(s=>/owner accepted/i.test(s));
+ assert.ok(currentStatus,'the current release heading exposes its owner-acceptance status');
+ assert.match(currentStatus!,/owner accepted with documented visual exceptions/i);
+ assert.match(currentStatus!,/independent qualification candidate/i,'qualification remains pending rather than claimed as passed');
+ assert.doesNotMatch(currentStatus!,/\b(?:qualified|released)\b/i,'the current row does not claim qualification or release');
  const history=root.root.findAll(n=>n.type==='button'&&n.children.includes('6')&&n.children.includes(' line'))[0];assert.ok(history,'v6 history remains accessible');await act(async()=>history.props.onClick());text=JSON.stringify(root.toJSON());
  // Historical rows render version/date/changes, not their former current-release badge.
  const historicalR1=root.root.findAll(n=>n.type==='span'&&n.children.length===1&&n.children[0]==='v6.8.4.2 R1');assert.equal(historicalR1.length,1,'the historical R1 suffix remains intact');assert.ok(historicalR1[0].parent!.parent!.findAllByType('li').length>0,'historical R1 changes remain accessible');
