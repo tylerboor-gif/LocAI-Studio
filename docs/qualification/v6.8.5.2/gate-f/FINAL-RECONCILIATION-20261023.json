@@ -1,0 +1,2909 @@
+{
+  "version": "6.8.5.2",
+  "disposition": "OWNER REVIEW REQUIRED — FINAL IMPACT-SCOPED RECONCILIATION COMPLETE; NOT RELEASED",
+  "candidate": {
+    "branch": "fix/v6.8.5.2-gate-f-qualification",
+    "commit": "267345c947a91d51a068212f29f6060e07316d97",
+    "gitTree": "387c0e4caf9698ca8f87c533f52b3025d23ded46",
+    "clean": true,
+    "workingTreeHash": "03300a55b045e5503db21275726109bfb794ecc545c9fb23ffc05190e735b894",
+    "packageVersion": "6.8.5.2",
+    "packageSourceIdentity": {
+      "fileCount": 2714,
+      "sha256": "215f99e28cf2bccbe07289f387f7ee41d5dfa77e1ac73913cae09abdf997276c"
+    }
+  },
+  "changes": {
+    "only": [
+      "tests/mounted-ui/app-root.tsx",
+      "tests/mounted-ui/taui-stage.tsx",
+      "tests/mounted-ui/test-lab.tsx"
+    ],
+    "applicationSourceChanged": false,
+    "dependencyOrLockfileChanged": false,
+    "files": [
+      {
+        "file": "tests/mounted-ui/app-root.tsx",
+        "gitBlob": "3fb3a697e2bbbdaad14041552c5202dc44a77499",
+        "sha256": "e893481c2192cff5fa0a1f8d5e1e6124768e76fe0dc65624988506005dd2cef8"
+      },
+      {
+        "file": "tests/mounted-ui/taui-stage.tsx",
+        "gitBlob": "49c83a8c3b164700973ea43a5a9978fc1863f0d5",
+        "sha256": "212deabdb555b71081390bf72b18060e32df4017612321da8ac7f4032b75d764"
+      },
+      {
+        "file": "tests/mounted-ui/test-lab.tsx",
+        "gitBlob": "d107c1698e1a953ce37b303e3d514caa18a32bc6",
+        "sha256": "dfc8b2b33c50aafe11b58d88230a59a0d71838e71b0dcd0e7cd9a75d1cfc8001"
+      }
+    ]
+  },
+  "qualification": {
+    "mode": "impact-scoped receipt reconciliation; no full-grid restart",
+    "blockingSuites": 17,
+    "currentExecutableFiles": 308,
+    "freshOnCandidate": 114,
+    "carriedForwardBundlePasses": 194,
+    "effectivePass": 308,
+    "failed": 0,
+    "unknown": 0,
+    "skipped": 0,
+    "reusedDuringFinalRevalidation": 0,
+    "notRun": 0,
+    "historicalClosed": 2,
+    "historicalClosedCountedAsPass": 0,
+    "suites": [
+      {
+        "suite": "artifact-contracts",
+        "fresh": 4,
+        "carried": 8,
+        "total": 12,
+        "disposition": "PASS — all current files covered by fresh or valid bundle-scoped receipts"
+      },
+      {
+        "suite": "artifact-runtime",
+        "fresh": 1,
+        "carried": 8,
+        "total": 9,
+        "disposition": "PASS — all current files covered by fresh or valid bundle-scoped receipts"
+      },
+      {
+        "suite": "bench-integrity",
+        "fresh": 16,
+        "carried": 1,
+        "total": 17,
+        "disposition": "PASS — all current files covered by fresh or valid bundle-scoped receipts"
+      },
+      {
+        "suite": "benchmark-canaries",
+        "fresh": 0,
+        "carried": 6,
+        "total": 6,
+        "disposition": "PASS — all current files covered by fresh or valid bundle-scoped receipts"
+      },
+      {
+        "suite": "exact-models",
+        "fresh": 1,
+        "carried": 4,
+        "total": 5,
+        "disposition": "PASS — all current files covered by fresh or valid bundle-scoped receipts"
+      },
+      {
+        "suite": "hub-execution",
+        "fresh": 3,
+        "carried": 13,
+        "total": 16,
+        "disposition": "PASS — all current files covered by fresh or valid bundle-scoped receipts"
+      },
+      {
+        "suite": "live-session",
+        "fresh": 29,
+        "carried": 8,
+        "total": 37,
+        "disposition": "PASS — all current files covered by fresh or valid bundle-scoped receipts"
+      },
+      {
+        "suite": "model-discovery",
+        "fresh": 0,
+        "carried": 5,
+        "total": 5,
+        "disposition": "PASS — all current files covered by fresh or valid bundle-scoped receipts"
+      },
+      {
+        "suite": "mounted-ui",
+        "fresh": 29,
+        "carried": 43,
+        "total": 72,
+        "disposition": "PASS — all current files covered by fresh or valid bundle-scoped receipts"
+      },
+      {
+        "suite": "planner-routing",
+        "fresh": 1,
+        "carried": 7,
+        "total": 8,
+        "disposition": "PASS — all current files covered by fresh or valid bundle-scoped receipts"
+      },
+      {
+        "suite": "pricing",
+        "fresh": 2,
+        "carried": 6,
+        "total": 8,
+        "disposition": "PASS — all current files covered by fresh or valid bundle-scoped receipts"
+      },
+      {
+        "suite": "provider-wire",
+        "fresh": 6,
+        "carried": 46,
+        "total": 52,
+        "disposition": "PASS — all current files covered by fresh or valid bundle-scoped receipts"
+      },
+      {
+        "suite": "recovery-review",
+        "fresh": 0,
+        "carried": 8,
+        "total": 8,
+        "disposition": "PASS — all current files covered by fresh or valid bundle-scoped receipts"
+      },
+      {
+        "suite": "storage-integrity",
+        "fresh": 8,
+        "carried": 7,
+        "total": 15,
+        "disposition": "PASS — all current files covered by fresh or valid bundle-scoped receipts"
+      },
+      {
+        "suite": "surface-parity",
+        "fresh": 5,
+        "carried": 17,
+        "total": 22,
+        "disposition": "PASS — all current files covered by fresh or valid bundle-scoped receipts"
+      },
+      {
+        "suite": "ui-honesty",
+        "fresh": 3,
+        "carried": 4,
+        "total": 7,
+        "disposition": "PASS — all current files covered by fresh or valid bundle-scoped receipts"
+      },
+      {
+        "suite": "work-queue",
+        "fresh": 6,
+        "carried": 3,
+        "total": 9,
+        "disposition": "PASS — all current files covered by fresh or valid bundle-scoped receipts"
+      }
+    ],
+    "files": [
+      {
+        "file": "tests/artifact-contracts/causal-repair.ts",
+        "suite": "artifact-contracts",
+        "disposition": "CARRIED FORWARD — ORIGINAL BUNDLE PASS",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/artifact-contracts/logs/tests-artifact-contracts-causal-repair-ts.log",
+        "receiptSha256": "14a5461a042c487f605a1a7840badbbd7abf6bed4512e82f048cb9632c983d15"
+      },
+      {
+        "file": "tests/artifact-contracts/deliverables.ts",
+        "suite": "artifact-contracts",
+        "disposition": "CARRIED FORWARD — ORIGINAL BUNDLE PASS",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/artifact-contracts/logs/tests-artifact-contracts-deliverables-ts.log",
+        "receiptSha256": "4cd044a949cd7d39fbccf300a922dcc04cf922d97dfd77742269ef284cae4567"
+      },
+      {
+        "file": "tests/artifact-contracts/execution-binary-roundtrip.ts",
+        "suite": "artifact-contracts",
+        "disposition": "CARRIED FORWARD — ORIGINAL BUNDLE PASS",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/artifact-contracts/logs/tests-artifact-contracts-execution-binary-roundtrip-ts.log",
+        "receiptSha256": "4823f01d6f9f5558573ac3f4fed4718e68c07ae59e8f6d268bccfbc0bc6c605d"
+      },
+      {
+        "file": "tests/artifact-contracts/owner-exception-eligibility.tsx",
+        "suite": "artifact-contracts",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/artifact-contracts/logs/tests-artifact-contracts-owner-exception-eligibility-tsx.log",
+        "receiptSha256": "7be6e446abd580ebf7039c80cf70aefd4feeb8d7697ae344ab6efd9e1d198fc4"
+      },
+      {
+        "file": "tests/artifact-contracts/owner-verification-exceptions.ts",
+        "suite": "artifact-contracts",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/artifact-contracts/logs/tests-artifact-contracts-owner-verification-exceptions-ts.log",
+        "receiptSha256": "79df159666f1f703fd73c2939744e784abc38c6b98234f21823f4a466e79178a"
+      },
+      {
+        "file": "tests/artifact-contracts/repair-bookkeeping.ts",
+        "suite": "artifact-contracts",
+        "disposition": "CARRIED FORWARD — ORIGINAL BUNDLE PASS",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/artifact-contracts/logs/tests-artifact-contracts-repair-bookkeeping-ts.log",
+        "receiptSha256": "0602f538135f6c7575c6afbce36e86518184325dee4edb4c690e3d648f665d27"
+      },
+      {
+        "file": "tests/artifact-contracts/stabilization-baseline.ts",
+        "suite": "artifact-contracts",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/artifact-contracts/logs/tests-artifact-contracts-stabilization-baseline-ts.log",
+        "receiptSha256": "441a61378ea29eb51038e522fadf45eeee8c9a6760bff0dbc93474fd375470a7"
+      },
+      {
+        "file": "tests/artifact-contracts/tablature-handoff.ts",
+        "suite": "artifact-contracts",
+        "disposition": "CARRIED FORWARD — ORIGINAL BUNDLE PASS",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/artifact-contracts/logs/tests-artifact-contracts-tablature-handoff-ts.log",
+        "receiptSha256": "c257ae18978f6cedd27d1857e385a808deaa632c3b50aed2216fa76e90d20aed"
+      },
+      {
+        "file": "tests/artifact-contracts/tablature-obligations.ts",
+        "suite": "artifact-contracts",
+        "disposition": "CARRIED FORWARD — ORIGINAL BUNDLE PASS",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/artifact-contracts/logs/tests-artifact-contracts-tablature-obligations-ts.log",
+        "receiptSha256": "6daae0441b4319b6f1f732fdb7531f75805f433530b75815262b08c9a79b27a6"
+      },
+      {
+        "file": "tests/artifact-contracts/v6821-canary-closeout.ts",
+        "suite": "artifact-contracts",
+        "disposition": "CARRIED FORWARD — ORIGINAL BUNDLE PASS",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/artifact-contracts/logs/tests-artifact-contracts-v6821-canary-closeout-ts.log",
+        "receiptSha256": "b7d0a3a9215c5c9904e3e6b013c58cab42cf793ae2941c9d3cdcfa2721b2fb69"
+      },
+      {
+        "file": "tests/artifact-contracts/verification-evidence-compat.tsx",
+        "suite": "artifact-contracts",
+        "disposition": "CARRIED FORWARD — ORIGINAL BUNDLE PASS",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/artifact-contracts/logs/tests-artifact-contracts-verification-evidence-compat-tsx.log",
+        "receiptSha256": "7522062d088a4449d7a15cb0b4ae65e50e94e0f1b317477bb5a6f091b15f0f12"
+      },
+      {
+        "file": "tests/artifact-contracts/verification-truth.ts",
+        "suite": "artifact-contracts",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/artifact-contracts/logs/tests-artifact-contracts-verification-truth-ts.log",
+        "receiptSha256": "2a1faf7c2ceeb913ef7b3652dc0aa3e9e270baf838b30d29a30ed92d302f9207"
+      },
+      {
+        "file": "tests/artifact-runtime/acceptance-condition-wait.ts",
+        "suite": "artifact-runtime",
+        "disposition": "CARRIED FORWARD — ORIGINAL BUNDLE PASS",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/artifact-runtime/logs/tests-artifact-runtime-acceptance-condition-wait-ts.log",
+        "receiptSha256": "e2ec46cc0dd9d10aa26e6361c4eccd45eb27e45e8834d4ebb73203cbb204113e"
+      },
+      {
+        "file": "tests/artifact-runtime/blind-acceptance.ts",
+        "suite": "artifact-runtime",
+        "disposition": "CARRIED FORWARD — ORIGINAL BUNDLE PASS",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/artifact-runtime/logs/tests-artifact-runtime-blind-acceptance-ts.log",
+        "receiptSha256": "1f3efa89030d8567ded0cf07dc308074f77ab79fc3a11aa396515d13ec25b922"
+      },
+      {
+        "file": "tests/artifact-runtime/capability-substrate.ts",
+        "suite": "artifact-runtime",
+        "disposition": "CARRIED FORWARD — ORIGINAL BUNDLE PASS",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/artifact-runtime/logs/tests-artifact-runtime-capability-substrate-ts.log",
+        "receiptSha256": "af7a3c03be55764010f9c8c3cd1bee0e1dc96d8bc28ac9b52ca7378a6bfc3a7d"
+      },
+      {
+        "file": "tests/artifact-runtime/package-export.ts",
+        "suite": "artifact-runtime",
+        "disposition": "CARRIED FORWARD — ORIGINAL BUNDLE PASS",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/artifact-runtime/logs/tests-artifact-runtime-package-export-ts.log",
+        "receiptSha256": "6093d052721fd6a84a0b21b69ace996fb78874a1e3f74256f947687e7199a9ff"
+      },
+      {
+        "file": "tests/artifact-runtime/runtime-ii-host.ts",
+        "suite": "artifact-runtime",
+        "disposition": "CARRIED FORWARD — ORIGINAL BUNDLE PASS",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/artifact-runtime/logs/tests-artifact-runtime-runtime-ii-host-ts.log",
+        "receiptSha256": "f81df674283d4ef525a99784e8074b919985cc975b02e786b2be70bc402c5cf1"
+      },
+      {
+        "file": "tests/artifact-runtime/runtime-ii-live-wiring.tsx",
+        "suite": "artifact-runtime",
+        "disposition": "CARRIED FORWARD — ORIGINAL BUNDLE PASS",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/artifact-runtime/logs/tests-artifact-runtime-runtime-ii-live-wiring-tsx.log",
+        "receiptSha256": "7339bfe6012357af3d43ee589b6bb8066353405131cc8ed6beb9e043ebc70afb"
+      },
+      {
+        "file": "tests/artifact-runtime/runtime-ii-reissue.ts",
+        "suite": "artifact-runtime",
+        "disposition": "CARRIED FORWARD — ORIGINAL BUNDLE PASS",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/artifact-runtime/logs/tests-artifact-runtime-runtime-ii-reissue-ts.log",
+        "receiptSha256": "90892dacfbd97431025d4436c31a6f4775da3895de3e0c90b3e96927686b2eb2"
+      },
+      {
+        "file": "tests/artifact-runtime/viewer-stage.tsx",
+        "suite": "artifact-runtime",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/artifact-runtime/logs/tests-artifact-runtime-viewer-stage-tsx.log",
+        "receiptSha256": "5ea15134cfdee3d4f0d4ecc44786aa9dae967eff72100b2e5b4a8b18c05d5cc8"
+      },
+      {
+        "file": "tests/artifact-runtime/website-preview.tsx",
+        "suite": "artifact-runtime",
+        "disposition": "CARRIED FORWARD — ORIGINAL BUNDLE PASS",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/artifact-runtime/logs/tests-artifact-runtime-website-preview-tsx.log",
+        "receiptSha256": "eac9154dab38d292b157770fcd414d303d92840a7bc4aee5fdabeafb89bb9458"
+      },
+      {
+        "file": "tests/bench-integrity/amended-authoring-claims.ts",
+        "suite": "bench-integrity",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/bench-integrity/logs/tests-bench-integrity-amended-authoring-claims-ts.log",
+        "receiptSha256": "752cd5620fa0bd3037317c83caa294dc25e7340443d11a1cb4423148fb818215"
+      },
+      {
+        "file": "tests/bench-integrity/build-contract.ts",
+        "suite": "bench-integrity",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/bench-integrity/logs/tests-bench-integrity-build-contract-ts.log",
+        "receiptSha256": "6cee4fd8e1042341cdd0bef6bb7f42319fb49ba1e384ea1082c520ccbfa66478"
+      },
+      {
+        "file": "tests/bench-integrity/candidate-download.tsx",
+        "suite": "bench-integrity",
+        "disposition": "CARRIED FORWARD — ORIGINAL BUNDLE PASS",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/bench-integrity/logs/tests-bench-integrity-candidate-download-tsx.log",
+        "receiptSha256": "83e2ec8d8a1152768dc8ef14be0a8d873bf4dc5ac16ef14b2722ec0eff2e148b"
+      },
+      {
+        "file": "tests/bench-integrity/evidence-integrity.ts",
+        "suite": "bench-integrity",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/bench-integrity/logs/tests-bench-integrity-evidence-integrity-ts.log",
+        "receiptSha256": "b66f767a949b427b3aecc3c5459d0dc6256cc6eb4ed073e12c84585bc3fca97b"
+      },
+      {
+        "file": "tests/bench-integrity/full-release-execution.ts",
+        "suite": "bench-integrity",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/bench-integrity/logs/tests-bench-integrity-full-release-execution-ts.log",
+        "receiptSha256": "43dee3dc8b632c6063203f79be90d0d48f5a164eca4f91fcb6c2c1452de4553f"
+      },
+      {
+        "file": "tests/bench-integrity/owner-plan-authority.ts",
+        "suite": "bench-integrity",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/bench-integrity/logs/tests-bench-integrity-owner-plan-authority-ts.log",
+        "receiptSha256": "b8530625f7979113f0e2251c8029f8fff712839ef7df19bb016471a3338c7724"
+      },
+      {
+        "file": "tests/bench-integrity/package-hygiene.ts",
+        "suite": "bench-integrity",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/bench-integrity/logs/tests-bench-integrity-package-hygiene-ts.log",
+        "receiptSha256": "c3bc53953f5dbaa1f412dfff408056ad4b6018b2f020f7a532908ef3a586d7ca"
+      },
+      {
+        "file": "tests/bench-integrity/permanent-suites.ts",
+        "suite": "bench-integrity",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/bench-integrity/logs/tests-bench-integrity-permanent-suites-ts.log",
+        "receiptSha256": "297f56048859073041bdf67793a02d543d6d6b3afd855c8b2b5f3a4500e5765b"
+      },
+      {
+        "file": "tests/bench-integrity/plan-intent.ts",
+        "suite": "bench-integrity",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/bench-integrity/logs/tests-bench-integrity-plan-intent-ts.log",
+        "receiptSha256": "99cc859911e2c5ac7b75421905c15d63262ce187728f9d06097de393dbcc0729"
+      },
+      {
+        "file": "tests/bench-integrity/qualification-efficiency.ts",
+        "suite": "bench-integrity",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/bench-integrity/logs/tests-bench-integrity-qualification-efficiency-ts.log",
+        "receiptSha256": "7a2e5bb7d22a0c42bcad64951d447c1727cc60221f2790926345422b860d44d8"
+      },
+      {
+        "file": "tests/bench-integrity/reissue-flow.ts",
+        "suite": "bench-integrity",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/bench-integrity/logs/tests-bench-integrity-reissue-flow-ts.log",
+        "receiptSha256": "595f261009ec3a647ef386a786488475c16b64c96668e26ddef9506f79fb270e"
+      },
+      {
+        "file": "tests/bench-integrity/self-build-manifest.tsx",
+        "suite": "bench-integrity",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/bench-integrity/logs/tests-bench-integrity-self-build-manifest-tsx.log",
+        "receiptSha256": "9285e2bb9d8e733b8b208e025e84d52a2907c43d99565c16458585a7cd3e730a"
+      },
+      {
+        "file": "tests/bench-integrity/v681-claim-traceability.ts",
+        "suite": "bench-integrity",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/bench-integrity/logs/tests-bench-integrity-v681-claim-traceability-ts.log",
+        "receiptSha256": "2a6d416718c4a7b4a640f75735f53f79204ce459c2fb6b17c3c060976dd15479"
+      },
+      {
+        "file": "tests/bench-integrity/v6821-claim-traceability.ts",
+        "suite": "bench-integrity",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/bench-integrity/logs/tests-bench-integrity-v6821-claim-traceability-ts.log",
+        "receiptSha256": "4c801f7b067b8ee66c429c4c13a88757aa50573adaf21173d2fd670a0a9ba11a"
+      },
+      {
+        "file": "tests/bench-integrity/v684-engineering-handoff.ts",
+        "suite": "bench-integrity",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/bench-integrity/logs/tests-bench-integrity-v684-engineering-handoff-ts.log",
+        "receiptSha256": "48d326409252f6076f1ed2d93c362d46762fb81dc1ef5329a6b9538df09c2d94"
+      },
+      {
+        "file": "tests/bench-integrity/v6842-evidence-packaging.ts",
+        "suite": "bench-integrity",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/bench-integrity/logs/tests-bench-integrity-v6842-evidence-packaging-ts.log",
+        "receiptSha256": "64d48cad39083f6929cafbb2eed0d258aaa5041f17e915966d196ddec5d6c547"
+      },
+      {
+        "file": "tests/bench-integrity/v6843-evidence-hygiene.ts",
+        "suite": "bench-integrity",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/bench-integrity/logs/tests-bench-integrity-v6843-evidence-hygiene-ts.log",
+        "receiptSha256": "b0a8974836964a986065d86b3da68d6a305ca7b59767fe440133166b8eee8636"
+      },
+      {
+        "file": "tests/benchmark-canaries/behold-svg.ts",
+        "suite": "benchmark-canaries",
+        "disposition": "CARRIED FORWARD — ORIGINAL BUNDLE PASS",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/benchmark-canaries/logs/tests-benchmark-canaries-behold-svg-ts.log",
+        "receiptSha256": "09e330365e4d8d991d756780190258334e2a84d12bc787760640702b9622e627"
+      },
+      {
+        "file": "tests/benchmark-canaries/chess-owner-path.ts",
+        "suite": "benchmark-canaries",
+        "disposition": "CARRIED FORWARD — ORIGINAL BUNDLE PASS",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/benchmark-canaries/logs/tests-benchmark-canaries-chess-owner-path-ts.log",
+        "receiptSha256": "8f68c308d7500cd1306693918fad1621dea3b6916f58e308f8d24a6c72c12405"
+      },
+      {
+        "file": "tests/benchmark-canaries/chess-vs-grok.ts",
+        "suite": "benchmark-canaries",
+        "disposition": "CARRIED FORWARD — ORIGINAL BUNDLE PASS",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/benchmark-canaries/logs/tests-benchmark-canaries-chess-vs-grok-ts.log",
+        "receiptSha256": "7054f64461a45cc2f3785cb896d5b350a099ff001e32b2108519fedb4c1c9d93"
+      },
+      {
+        "file": "tests/benchmark-canaries/runtime-verifier-truth.tsx",
+        "suite": "benchmark-canaries",
+        "disposition": "CARRIED FORWARD — ORIGINAL BUNDLE PASS",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/benchmark-canaries/logs/tests-benchmark-canaries-runtime-verifier-truth-tsx.log",
+        "receiptSha256": "62febb57a4230aca836777f84b8434ed342f63272431bbf952e076f7920a9304"
+      },
+      {
+        "file": "tests/benchmark-canaries/tablature.ts",
+        "suite": "benchmark-canaries",
+        "disposition": "CARRIED FORWARD — ORIGINAL BUNDLE PASS",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/benchmark-canaries/logs/tests-benchmark-canaries-tablature-ts.log",
+        "receiptSha256": "5ecf0fcc62de0e363bd227b5f9b51478e69f433dc7a09e2817d46747f71ddc8e"
+      },
+      {
+        "file": "tests/benchmark-canaries/website.tsx",
+        "suite": "benchmark-canaries",
+        "disposition": "CARRIED FORWARD — ORIGINAL BUNDLE PASS",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/benchmark-canaries/logs/tests-benchmark-canaries-website-tsx.log",
+        "receiptSha256": "1abb89ab7d6b982964f3792bdf0b6f3c2f97735629fb21150e61b3c02ae3b0fa"
+      },
+      {
+        "file": "tests/exact-models/frontier-contracts.ts",
+        "suite": "exact-models",
+        "disposition": "CARRIED FORWARD — ORIGINAL BUNDLE PASS",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/exact-models/logs/tests-exact-models-frontier-contracts-ts.log",
+        "receiptSha256": "cd2b19d80e1b8a5cd7ec877e3a8e65ba58b615b3f88bf130b88a4c8e6d073e1c"
+      },
+      {
+        "file": "tests/exact-models/gemini-capability-authority.tsx",
+        "suite": "exact-models",
+        "disposition": "CARRIED FORWARD — ORIGINAL BUNDLE PASS",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/exact-models/logs/tests-exact-models-gemini-capability-authority-tsx.log",
+        "receiptSha256": "224a3f978614d18a8cf4d55607ba6d350b377bcebd5a1358b8c1a2b9a93f5783"
+      },
+      {
+        "file": "tests/exact-models/gemini-profile-authority.ts",
+        "suite": "exact-models",
+        "disposition": "CARRIED FORWARD — ORIGINAL BUNDLE PASS",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/exact-models/logs/tests-exact-models-gemini-profile-authority-ts.log",
+        "receiptSha256": "4b1b0f12d46673f2cdc5da70248e50ae00b7ab50d38acce5f3f48b9f1c69f914"
+      },
+      {
+        "file": "tests/exact-models/model-census.ts",
+        "suite": "exact-models",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/exact-models/logs/tests-exact-models-model-census-ts.log",
+        "receiptSha256": "6d9aa37fc1b3eff1ae9f4c36468733385760a42b754148d9d9fc832fed9fa3c2"
+      },
+      {
+        "file": "tests/exact-models/sonnet-5-5-contract.ts",
+        "suite": "exact-models",
+        "disposition": "CARRIED FORWARD — ORIGINAL BUNDLE PASS",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/exact-models/logs/tests-exact-models-sonnet-5-5-contract-ts.log",
+        "receiptSha256": "e6fbccb95fdfb1c06c5efe7f0367ecb9589f7016392d686e4ef8ca2409fa69a0"
+      },
+      {
+        "file": "tests/hub-execution/502-complete-job.tsx",
+        "suite": "hub-execution",
+        "disposition": "CARRIED FORWARD — ORIGINAL BUNDLE PASS",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/hub-execution/logs/tests-hub-execution-502-complete-job-tsx.log",
+        "receiptSha256": "c73b5a4defb02be06830045fadc3c9b61ed4eab2f53456587f0e1ef13443dc57"
+      },
+      {
+        "file": "tests/hub-execution/composed-recovery.tsx",
+        "suite": "hub-execution",
+        "disposition": "CARRIED FORWARD — ORIGINAL BUNDLE PASS",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/hub-execution/logs/tests-hub-execution-composed-recovery-tsx.log",
+        "receiptSha256": "feb92448a0c35ac5b0d11a275c47cd1e4094f4f12f7f58bb9e6b1c2beda7bd20"
+      },
+      {
+        "file": "tests/hub-execution/durable-ownership.ts",
+        "suite": "hub-execution",
+        "disposition": "CARRIED FORWARD — ORIGINAL BUNDLE PASS",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/hub-execution/logs/tests-hub-execution-durable-ownership-ts.log",
+        "receiptSha256": "06b8cc5439740db8d7280d28a67e4bfefd5a8611ad00355b8163923d19188a19"
+      },
+      {
+        "file": "tests/hub-execution/gate-b-lifecycle.tsx",
+        "suite": "hub-execution",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/hub-execution/logs/tests-hub-execution-gate-b-lifecycle-tsx.log",
+        "receiptSha256": "1d165870c66c8dc6b2732730ded90778a014cd4a19364d3a7cfbfcbe017234ea"
+      },
+      {
+        "file": "tests/hub-execution/hosted-shell-export.tsx",
+        "suite": "hub-execution",
+        "disposition": "CARRIED FORWARD — ORIGINAL BUNDLE PASS",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/hub-execution/logs/tests-hub-execution-hosted-shell-export-tsx.log",
+        "receiptSha256": "24a6b5cc28d390f53195f3c1be903eaf73b87dc07234109c8579d4e292039bd7"
+      },
+      {
+        "file": "tests/hub-execution/job-level-live.tsx",
+        "suite": "hub-execution",
+        "disposition": "CARRIED FORWARD — ORIGINAL BUNDLE PASS",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/hub-execution/logs/tests-hub-execution-job-level-live-tsx.log",
+        "receiptSha256": "b87b5c3584de90c77faed8db5e1eba75d6c3052a3ae59fe38ed091e6761de2d0"
+      },
+      {
+        "file": "tests/hub-execution/output-coverage.tsx",
+        "suite": "hub-execution",
+        "disposition": "CARRIED FORWARD — ORIGINAL BUNDLE PASS",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/hub-execution/logs/tests-hub-execution-output-coverage-tsx.log",
+        "receiptSha256": "b08208becaba949ae9e98865b54d1ca49c6973a4655cddf0a1d6aec3861ada64"
+      },
+      {
+        "file": "tests/hub-execution/owner-revision-reconciliation.tsx",
+        "suite": "hub-execution",
+        "disposition": "CARRIED FORWARD — ORIGINAL BUNDLE PASS",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/hub-execution/logs/tests-hub-execution-owner-revision-reconciliation-tsx.log",
+        "receiptSha256": "caa0a9c81390037fddf1ebd4f5ef491cb34eb306d917621b40be1434627ac5e6"
+      },
+      {
+        "file": "tests/hub-execution/parallel-attempts.tsx",
+        "suite": "hub-execution",
+        "disposition": "CARRIED FORWARD — ORIGINAL BUNDLE PASS",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/hub-execution/logs/tests-hub-execution-parallel-attempts-tsx.log",
+        "receiptSha256": "309b39cb816c5e60b708e47c46291e0a79ddf364b5c283f4d84dc03c8bfd3ae2"
+      },
+      {
+        "file": "tests/hub-execution/recovery-bounds.ts",
+        "suite": "hub-execution",
+        "disposition": "CARRIED FORWARD — ORIGINAL BUNDLE PASS",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/hub-execution/logs/tests-hub-execution-recovery-bounds-ts.log",
+        "receiptSha256": "283e4226722cc2ad81c0ab9cff97a4faf136e65c271f35e476114087c3716da1"
+      },
+      {
+        "file": "tests/hub-execution/retained-handoff.tsx",
+        "suite": "hub-execution",
+        "disposition": "CARRIED FORWARD — ORIGINAL BUNDLE PASS",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/hub-execution/logs/tests-hub-execution-retained-handoff-tsx.log",
+        "receiptSha256": "8c9bf062d58a99072b4cc8818f6217036242b0ae9795afcae8f95b5f44df6953"
+      },
+      {
+        "file": "tests/hub-execution/structured-protocol-boundary.tsx",
+        "suite": "hub-execution",
+        "disposition": "CARRIED FORWARD — ORIGINAL BUNDLE PASS",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/hub-execution/logs/tests-hub-execution-structured-protocol-boundary-tsx.log",
+        "receiptSha256": "efbb11182595d74be734317897f27b07015d6606cefddc2d5b78c9e1675df197"
+      },
+      {
+        "file": "tests/hub-execution/typed-estimates.tsx",
+        "suite": "hub-execution",
+        "disposition": "CARRIED FORWARD — ORIGINAL BUNDLE PASS",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/hub-execution/logs/tests-hub-execution-typed-estimates-tsx.log",
+        "receiptSha256": "312be4c5f2cb1ecad748266e9d677eb56079323a8fe09598cce42932bcaf64e0"
+      },
+      {
+        "file": "tests/hub-execution/v6821-contained-large-build.ts",
+        "suite": "hub-execution",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/hub-execution/logs/tests-hub-execution-v6821-contained-large-build-ts.log",
+        "receiptSha256": "093d3479f732eb37a5e87bf7bf35843018ee6eb88a7c65c3b05c9d6804d26d73"
+      },
+      {
+        "file": "tests/hub-execution/v6821-contained-profile.ts",
+        "suite": "hub-execution",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/hub-execution/logs/tests-hub-execution-v6821-contained-profile-ts.log",
+        "receiptSha256": "b552276be7e064c45f252b7fc05def930e724241df4d0fdd856c4e1b7a9fe6a6"
+      },
+      {
+        "file": "tests/hub-execution/v6842-cold-hydration.ts",
+        "suite": "hub-execution",
+        "disposition": "CARRIED FORWARD — ORIGINAL BUNDLE PASS",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/hub-execution/logs/tests-hub-execution-v6842-cold-hydration-ts.log",
+        "receiptSha256": "e03c17e5c7a5d333e9f0b19c7fda3788fa54cb25e22c7bea5c14bcbd2303db68"
+      },
+      {
+        "file": "tests/live-session/apple-bridge.ts",
+        "suite": "live-session",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/live-session/logs/tests-live-session-apple-bridge-ts.log",
+        "receiptSha256": "71bc33ff1db76393ed1986b4122fdece92c2435f1157837bb389eb15a394304e"
+      },
+      {
+        "file": "tests/live-session/apple-interruption-boundary.ts",
+        "suite": "live-session",
+        "disposition": "CARRIED FORWARD — ORIGINAL BUNDLE PASS",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/live-session/logs/tests-live-session-apple-interruption-boundary-ts.log",
+        "receiptSha256": "d3a1be62260184faeaa823d64e707fb2728c598679d52f0e1017255a02d536a6"
+      },
+      {
+        "file": "tests/live-session/grok-broker-taxonomy.ts",
+        "suite": "live-session",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/live-session/logs/tests-live-session-grok-broker-taxonomy-ts.log",
+        "receiptSha256": "d24a1e540b96a1c3c063a4e3f1a3663ddcd28ec01d32e875cb17b7db3b73e8ed"
+      },
+      {
+        "file": "tests/live-session/launcher-resilience.ts",
+        "suite": "live-session",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/live-session/logs/tests-live-session-launcher-resilience-ts.log",
+        "receiptSha256": "2f59f087e3d5a639c5fe5c04937ddeeae8c58bbd3d22cc31aa4cf5c3078de57b"
+      },
+      {
+        "file": "tests/live-session/laya-governor.ts",
+        "suite": "live-session",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/live-session/logs/tests-live-session-laya-governor-ts.log",
+        "receiptSha256": "71d6bc16ff3e76c4c4381e6f52684759e464251ecc6a7f7c5d5fff10e7cff1ac"
+      },
+      {
+        "file": "tests/live-session/laya-result-truth.tsx",
+        "suite": "live-session",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/live-session/logs/tests-live-session-laya-result-truth-tsx.log",
+        "receiptSha256": "8a77e4f76848f8d5388f3a63263d5a21daaf31f4b3a5e3c272e5376aa835f1a7"
+      },
+      {
+        "file": "tests/live-session/local-model-retirement.tsx",
+        "suite": "live-session",
+        "disposition": "CARRIED FORWARD — ORIGINAL BUNDLE PASS",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/live-session/logs/tests-live-session-local-model-retirement-tsx.log",
+        "receiptSha256": "a0f67edc6354a33eb2516ab928342e2bcc027d9953ceb9f73f9a7a6a7552ab6f"
+      },
+      {
+        "file": "tests/live-session/session-contract.ts",
+        "suite": "live-session",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/live-session/logs/tests-live-session-session-contract-ts.log",
+        "receiptSha256": "147532c6d658eb0101d2a77d866deafe54f989c3ca95337ffcf3cce40c79c468"
+      },
+      {
+        "file": "tests/live-session/tai-acceptance-loop-b.ts",
+        "suite": "live-session",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/live-session/logs/tests-live-session-tai-acceptance-loop-b-ts.log",
+        "receiptSha256": "14c9fc6a1d34e60acf67b5f77612b39133e374eabf70639a83c1519b9f4e9df8"
+      },
+      {
+        "file": "tests/live-session/tai-ambient.ts",
+        "suite": "live-session",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/live-session/logs/tests-live-session-tai-ambient-ts.log",
+        "receiptSha256": "2680fb7a53a1d7c72bb13950679c3bd1b3fc31c14c6f949cecd63adac1ec7ce7"
+      },
+      {
+        "file": "tests/live-session/tai-apple-brain.ts",
+        "suite": "live-session",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/live-session/logs/tests-live-session-tai-apple-brain-ts.log",
+        "receiptSha256": "c2c3d10be2f463a67f63427b2dd672ee933cf4121b9d0def32cba0d6ad954b91"
+      },
+      {
+        "file": "tests/live-session/tai-apple-governor.ts",
+        "suite": "live-session",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/live-session/logs/tests-live-session-tai-apple-governor-ts.log",
+        "receiptSha256": "1b99a93858511b1f39bb82f579f5b9ffea195910f6c445fa93f7acdbddaa3e90"
+      },
+      {
+        "file": "tests/live-session/tai-ended-by.ts",
+        "suite": "live-session",
+        "disposition": "CARRIED FORWARD — ORIGINAL BUNDLE PASS",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/live-session/logs/tests-live-session-tai-ended-by-ts.log",
+        "receiptSha256": "d24decd0020624f8e68ba0a7bd5ae6c457172e7261eadf0f82464d994c3dcd4c"
+      },
+      {
+        "file": "tests/live-session/tai-look-intents.ts",
+        "suite": "live-session",
+        "disposition": "CARRIED FORWARD — ORIGINAL BUNDLE PASS",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/live-session/logs/tests-live-session-tai-look-intents-ts.log",
+        "receiptSha256": "e6e72f74c2c0893935d76d2aec94aad3a3536ef8ff3f56505424ef817992553a"
+      },
+      {
+        "file": "tests/live-session/tai-memory.ts",
+        "suite": "live-session",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/live-session/logs/tests-live-session-tai-memory-ts.log",
+        "receiptSha256": "defddb0ec5678cb241d18fac9e3aef62f945d411e9274d53df07caa02722e3aa"
+      },
+      {
+        "file": "tests/live-session/tai-model-config-wire.ts",
+        "suite": "live-session",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/live-session/logs/tests-live-session-tai-model-config-wire-ts.log",
+        "receiptSha256": "3da4ebc3ec3e8d8867f235a06e2f797c94dc2d5b2950309d09221cc6908ff525"
+      },
+      {
+        "file": "tests/live-session/tai-native-broker.ts",
+        "suite": "live-session",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/live-session/logs/tests-live-session-tai-native-broker-ts.log",
+        "receiptSha256": "9f38b3a273140fa82e395e6c8fb15f589c3da277517438b4389a9279836da703"
+      },
+      {
+        "file": "tests/live-session/tai-native-build-stall.ts",
+        "suite": "live-session",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/live-session/logs/tests-live-session-tai-native-build-stall-ts.log",
+        "receiptSha256": "597ed097dacdf410a1385ab282140e0a0323ff1a9de8ac358696a07b6ed25093"
+      },
+      {
+        "file": "tests/live-session/tai-native-launcher.ts",
+        "suite": "live-session",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/live-session/logs/tests-live-session-tai-native-launcher-ts.log",
+        "receiptSha256": "07f98edb73981a02a5e17e1fb45144870018680ac67bc445adcec18b1327469d"
+      },
+      {
+        "file": "tests/live-session/tai-perf.ts",
+        "suite": "live-session",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/live-session/logs/tests-live-session-tai-perf-ts.log",
+        "receiptSha256": "f00f1eb37d3793470034fe27e5a8388f52f7158c46d5341671df719bcd0f3f6d"
+      },
+      {
+        "file": "tests/live-session/tai-persona-registry.tsx",
+        "suite": "live-session",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/live-session/logs/tests-live-session-tai-persona-registry-tsx.log",
+        "receiptSha256": "25d997e3cc1500cf5e679db1bcbb68b7ef2736bb21ed5df912482d902462b84b"
+      },
+      {
+        "file": "tests/live-session/tai-qwen-vision.ts",
+        "suite": "live-session",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/live-session/logs/tests-live-session-tai-qwen-vision-ts.log",
+        "receiptSha256": "d5cf334acd3d6f2d35a53b43ec26370e6171a3d124e88f4dc645e036c0761e7d"
+      },
+      {
+        "file": "tests/live-session/tai-senses.ts",
+        "suite": "live-session",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/live-session/logs/tests-live-session-tai-senses-ts.log",
+        "receiptSha256": "4cec3235b73ef629894c934cab8d59fbdb7a08bc94aa8808600f5e8612e4b593"
+      },
+      {
+        "file": "tests/live-session/tai-spotlight-conductor.ts",
+        "suite": "live-session",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/live-session/logs/tests-live-session-tai-spotlight-conductor-ts.log",
+        "receiptSha256": "b6742621042a76b3d8a1a4eec89950d2efd791fb9830abbc8f8f6a399e3f2470"
+      },
+      {
+        "file": "tests/live-session/tai-telemetry-router.tsx",
+        "suite": "live-session",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/live-session/logs/tests-live-session-tai-telemetry-router-tsx.log",
+        "receiptSha256": "108b7ff941cc1f61fe04688522f1b42be462cfa9f0102ffc0ec3aabce1d3b0b3"
+      },
+      {
+        "file": "tests/live-session/tai-voice-bargein.ts",
+        "suite": "live-session",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/live-session/logs/tests-live-session-tai-voice-bargein-ts.log",
+        "receiptSha256": "3dadc4623256e6ee77ca0162f51b0899e212f11a27dcc56a029f1aa9124dff4d"
+      },
+      {
+        "file": "tests/live-session/tai-voice-tuning.ts",
+        "suite": "live-session",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/live-session/logs/tests-live-session-tai-voice-tuning-ts.log",
+        "receiptSha256": "e69f921d1acf80f879bb5fa59fa32d4386b96c8d27b8dfdece4027a08afd0440"
+      },
+      {
+        "file": "tests/live-session/tai-voice-yield.ts",
+        "suite": "live-session",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/live-session/logs/tests-live-session-tai-voice-yield-ts.log",
+        "receiptSha256": "1c9006e4864a526d1a25dedfa7d0780440f8ca935076cc1721e98f680bb4e3c7"
+      },
+      {
+        "file": "tests/live-session/v6834-behavior-runtime.tsx",
+        "suite": "live-session",
+        "disposition": "CARRIED FORWARD — ORIGINAL BUNDLE PASS",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/live-session/logs/tests-live-session-v6834-behavior-runtime-tsx.log",
+        "receiptSha256": "111418030cfecf39f2eb3e8441c5625b454989353097da9717646ec84d91bb12"
+      },
+      {
+        "file": "tests/live-session/v684-gemini-live.ts",
+        "suite": "live-session",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/live-session/logs/tests-live-session-v684-gemini-live-ts.log",
+        "receiptSha256": "3e66a4e84e6156b53aad84ab06d93caff9474f2a756ff6c6e4bee829f65f3b8a"
+      },
+      {
+        "file": "tests/live-session/v684-local-text.ts",
+        "suite": "live-session",
+        "disposition": "CARRIED FORWARD — ORIGINAL BUNDLE PASS",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/live-session/logs/tests-live-session-v684-local-text-ts.log",
+        "receiptSha256": "5e2f7eb17b432d8e7803cada606ab9d95d9c7db29b73787c1592bd27bb7fc0c4"
+      },
+      {
+        "file": "tests/live-session/v684-qwen-conversation.ts",
+        "suite": "live-session",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/live-session/logs/tests-live-session-v684-qwen-conversation-ts.log",
+        "receiptSha256": "7f2b39adaef07a6e8231305410c7304a9fd39e6545e061f38b9c919c7b1c9684"
+      },
+      {
+        "file": "tests/live-session/v684-qwen-governor-tools.ts",
+        "suite": "live-session",
+        "disposition": "CARRIED FORWARD — ORIGINAL BUNDLE PASS",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/live-session/logs/tests-live-session-v684-qwen-governor-tools-ts.log",
+        "receiptSha256": "e70e14a24e3038fcf95f091ba214444b2dee73ec36a7bcdc982417a2381700b5"
+      },
+      {
+        "file": "tests/live-session/v684-qwen-runtime.ts",
+        "suite": "live-session",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/live-session/logs/tests-live-session-v684-qwen-runtime-ts.log",
+        "receiptSha256": "299d6d63f7458b34c1f5d427ecfc987f9cea63e3402653ea9710619bec6e76e7"
+      },
+      {
+        "file": "tests/live-session/v684-r1-lifecycle.ts",
+        "suite": "live-session",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/live-session/logs/tests-live-session-v684-r1-lifecycle-ts.log",
+        "receiptSha256": "76f4fb7317cccbe314ff63c817887e5674b2906eb780611e08478575992bba70"
+      },
+      {
+        "file": "tests/live-session/v6841-r3-gemini-start-freeze.ts",
+        "suite": "live-session",
+        "disposition": "CARRIED FORWARD — ORIGINAL BUNDLE PASS",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/qualification-impact-20261022T2245Z/reports/live-session/logs/tests-live-session-v6841-r3-gemini-start-freeze-ts.log",
+        "receiptSha256": "4b53d4c1f30b3bedaa7f42806a2036f6fee2980e63112dda302e05c29bd8e5d8"
+      },
+      {
+        "file": "tests/live-session/xai-realtime.ts",
+        "suite": "live-session",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/live-session/logs/tests-live-session-xai-realtime-ts.log",
+        "receiptSha256": "cd1c45279d415df8249ffbc63f41e425a040165ff6fff2a9227fa4e33574ed63"
+      },
+      {
+        "file": "tests/model-discovery/discovery-qualification.tsx",
+        "suite": "model-discovery",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/model-discovery/logs/tests-model-discovery-discovery-qualification-tsx.log",
+        "receiptSha256": "c86ac279ff3312032db0d0e8c1402ea2f2488c1afd4550e9ced52cdd784e51cf"
+      },
+      {
+        "file": "tests/model-discovery/lifecycle-registry.tsx",
+        "suite": "model-discovery",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/model-discovery/logs/tests-model-discovery-lifecycle-registry-tsx.log",
+        "receiptSha256": "28ae5b71494e0d071b7dc53166cb17188fb4660eb5268f0f185c59289f88365b"
+      },
+      {
+        "file": "tests/model-discovery/qualification-drafts.tsx",
+        "suite": "model-discovery",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/model-discovery/logs/tests-model-discovery-qualification-drafts-tsx.log",
+        "receiptSha256": "88bac1d3fd6b46b7132c7f45a94fc322c3bbdf06c58719efb22a0a180bfb653a"
+      },
+      {
+        "file": "tests/model-discovery/supported-catalog-reconciliation.ts",
+        "suite": "model-discovery",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/model-discovery/logs/tests-model-discovery-supported-catalog-reconciliation-ts.log",
+        "receiptSha256": "ae3b4e4b2123cf8e0cf77ab706e51c9a13a9310843fc492a478461fc1af6bbc6"
+      },
+      {
+        "file": "tests/model-discovery/v67-discovery-truth.tsx",
+        "suite": "model-discovery",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/model-discovery/logs/tests-model-discovery-v67-discovery-truth-tsx.log",
+        "receiptSha256": "b4d504a247f1f5d4457fdf9830fb59f4adf405307b9a638ef16d28d3e7c77a58"
+      },
+      {
+        "file": "tests/mounted-ui/about-locai.tsx",
+        "suite": "mounted-ui",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/mounted-ui/logs/tests-mounted-ui-about-locai-tsx.log",
+        "receiptSha256": "3a89014ca475ea2b3829ba05a052e58cf634144e18654dc59c05dd2c7532bf03"
+      },
+      {
+        "file": "tests/mounted-ui/app-root.tsx",
+        "suite": "mounted-ui",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/mounted-ui/logs/tests-mounted-ui-app-root-tsx.log",
+        "receiptSha256": "55155fb0f8e43bb45538a515fe5be2ecc4642ea51d62685d459dc7c63753a846"
+      },
+      {
+        "file": "tests/mounted-ui/batch-offer.tsx",
+        "suite": "mounted-ui",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/mounted-ui/logs/tests-mounted-ui-batch-offer-tsx.log",
+        "receiptSha256": "42c96b02d89b7f9e1e21165a599d644d8a3d9f2c3e8f40d5a405e39b10b3b558"
+      },
+      {
+        "file": "tests/mounted-ui/code-setup.tsx",
+        "suite": "mounted-ui",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/mounted-ui/logs/tests-mounted-ui-code-setup-tsx.log",
+        "receiptSha256": "ffd2fb864884d8f11f2c90cf7ca8a79604dbc823ba0a82785effeff2aec1b2c8"
+      },
+      {
+        "file": "tests/mounted-ui/cohesion-polish.tsx",
+        "suite": "mounted-ui",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/mounted-ui/logs/tests-mounted-ui-cohesion-polish-tsx.log",
+        "receiptSha256": "77387f53621bee8c62634340971ac0c9fe582f1398a1731be32f3923aff38c87"
+      },
+      {
+        "file": "tests/mounted-ui/conversation-navigation.tsx",
+        "suite": "mounted-ui",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/mounted-ui/logs/tests-mounted-ui-conversation-navigation-tsx.log",
+        "receiptSha256": "5ef091ed03a470401260a29d304890c0d1a4704a2bf1fd5f1b28170b64aaa409"
+      },
+      {
+        "file": "tests/mounted-ui/decision-lab-apple-candidate.tsx",
+        "suite": "mounted-ui",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/mounted-ui/logs/tests-mounted-ui-decision-lab-apple-candidate-tsx.log",
+        "receiptSha256": "c6956c604aae4876336cb25237f82a3f20e6dcf351b28880a3d7e2a56aeb2c15"
+      },
+      {
+        "file": "tests/mounted-ui/decision-lab.tsx",
+        "suite": "mounted-ui",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/mounted-ui/logs/tests-mounted-ui-decision-lab-tsx.log",
+        "receiptSha256": "ef1e9b3401ce157eb84d7c6743e583607d6f849099b0d65dd1576ab0b83f41af"
+      },
+      {
+        "file": "tests/mounted-ui/dependency-readiness.tsx",
+        "suite": "mounted-ui",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/mounted-ui/logs/tests-mounted-ui-dependency-readiness-tsx.log",
+        "receiptSha256": "be51587ff0e586044b2a9162d2fb02ff3b72a12d456aeef7e4b8469a34a937ec"
+      },
+      {
+        "file": "tests/mounted-ui/draft-header-pill.tsx",
+        "suite": "mounted-ui",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/mounted-ui/logs/tests-mounted-ui-draft-header-pill-tsx.log",
+        "receiptSha256": "d77c0ab8bc8cdd2dc10c1c4fd7933bfe039f544bd07f511a7e1496174d262a07"
+      },
+      {
+        "file": "tests/mounted-ui/economics-readouts.tsx",
+        "suite": "mounted-ui",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/mounted-ui/logs/tests-mounted-ui-economics-readouts-tsx.log",
+        "receiptSha256": "c2ccd0ec11e2fc4da6d7e7cefe16a2780f2b6b29813a5c0cfc30607f72e2263e"
+      },
+      {
+        "file": "tests/mounted-ui/export-button-portal.tsx",
+        "suite": "mounted-ui",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/mounted-ui/logs/tests-mounted-ui-export-button-portal-tsx.log",
+        "receiptSha256": "2cd61ceeeff51a7d2c306b5bb0c7bbe7ffe3c7d799c6517f7b7ca67cca8a1dc9"
+      },
+      {
+        "file": "tests/mounted-ui/gallery-radial-preview.tsx",
+        "suite": "mounted-ui",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/mounted-ui/logs/tests-mounted-ui-gallery-radial-preview-tsx.log",
+        "receiptSha256": "b1208b36766163e808df21d21bc30a0cad17d1ad4a88d614df7963edb389bbe9"
+      },
+      {
+        "file": "tests/mounted-ui/global-ledger.tsx",
+        "suite": "mounted-ui",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/mounted-ui/logs/tests-mounted-ui-global-ledger-tsx.log",
+        "receiptSha256": "e5f474e9d7e37a684632339d0e315c8e728e29fd4624dcf74a07645f1d174f70"
+      },
+      {
+        "file": "tests/mounted-ui/governor-apple-preferences.tsx",
+        "suite": "mounted-ui",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/mounted-ui/logs/tests-mounted-ui-governor-apple-preferences-tsx.log",
+        "receiptSha256": "d1de621a2119339f96719c140a815151e2d0775ed812ded3f730adeeb56cce3d"
+      },
+      {
+        "file": "tests/mounted-ui/hub-artifact-presentation.tsx",
+        "suite": "mounted-ui",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/mounted-ui/logs/tests-mounted-ui-hub-artifact-presentation-tsx.log",
+        "receiptSha256": "604cab369764470a6963209699df52a2308d3417f069a34fd86cbfe0793ad001"
+      },
+      {
+        "file": "tests/mounted-ui/hub-batch-work.tsx",
+        "suite": "mounted-ui",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/mounted-ui/logs/tests-mounted-ui-hub-batch-work-tsx.log",
+        "receiptSha256": "afa72f977d895ff0851f4be4df14c098208467d32aa4ee5bc63f24f005e47a96"
+      },
+      {
+        "file": "tests/mounted-ui/hub-product-truth.tsx",
+        "suite": "mounted-ui",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/mounted-ui/logs/tests-mounted-ui-hub-product-truth-tsx.log",
+        "receiptSha256": "c37f182dc2c4fc190c1bbe341b2eb8b473ea493bf1b35d568d36058c40fe4558"
+      },
+      {
+        "file": "tests/mounted-ui/hub-toolbar-consolidation.tsx",
+        "suite": "mounted-ui",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/mounted-ui/logs/tests-mounted-ui-hub-toolbar-consolidation-tsx.log",
+        "receiptSha256": "7ee1943fcacf51b325ee0092995adfb7e9d96546b7a875ddfda4e048a0945e1f"
+      },
+      {
+        "file": "tests/mounted-ui/ledger-containment.tsx",
+        "suite": "mounted-ui",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/mounted-ui/logs/tests-mounted-ui-ledger-containment-tsx.log",
+        "receiptSha256": "1f70ed6925e6748d69cd26be115987692e9b475eaf7b7a7e705367ccc6829ce7"
+      },
+      {
+        "file": "tests/mounted-ui/ledger-visuals.tsx",
+        "suite": "mounted-ui",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/mounted-ui/logs/tests-mounted-ui-ledger-visuals-tsx.log",
+        "receiptSha256": "5692c0d45a2365892d96f81ff06005b7d75f4ed39fdeb7a5d84fd051e52de91d"
+      },
+      {
+        "file": "tests/mounted-ui/mission-control-composition.tsx",
+        "suite": "mounted-ui",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/mounted-ui/logs/tests-mounted-ui-mission-control-composition-tsx.log",
+        "receiptSha256": "7cf3261b5f72a52d1f4d0214d4eb9086e4c34288097693a26899441751114122"
+      },
+      {
+        "file": "tests/mounted-ui/mission-control-polish.tsx",
+        "suite": "mounted-ui",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/mounted-ui/logs/tests-mounted-ui-mission-control-polish-tsx.log",
+        "receiptSha256": "4c129abaa5979e408c239a015c30e9eb99f5ffed5c15d8d1b4435305c53bd5e2"
+      },
+      {
+        "file": "tests/mounted-ui/mission-crew-waveform.tsx",
+        "suite": "mounted-ui",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/mounted-ui/logs/tests-mounted-ui-mission-crew-waveform-tsx.log",
+        "receiptSha256": "58e9c2b836b952a4f0bab3b2ba498286da1d297f4d5dea2b68dae526c67b9116"
+      },
+      {
+        "file": "tests/mounted-ui/native-capabilities-lab.tsx",
+        "suite": "mounted-ui",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/mounted-ui/logs/tests-mounted-ui-native-capabilities-lab-tsx.log",
+        "receiptSha256": "ece5c31f115f72645dc4ebb052f24dd357c0a789f1f0a7946a1b83851bdf9769"
+      },
+      {
+        "file": "tests/mounted-ui/product-truth.tsx",
+        "suite": "mounted-ui",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/mounted-ui/logs/tests-mounted-ui-product-truth-tsx.log",
+        "receiptSha256": "3a81d977c3f33cc5d1253bb56071e97d21815b65fcb55135d248e57e20e73e08"
+      },
+      {
+        "file": "tests/mounted-ui/provider-store-popover.tsx",
+        "suite": "mounted-ui",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/mounted-ui/logs/tests-mounted-ui-provider-store-popover-tsx.log",
+        "receiptSha256": "204416e57119940276b8521bad4d855bbb307537f2743bb7cee70824eeda307e"
+      },
+      {
+        "file": "tests/mounted-ui/radial-slot-closure.tsx",
+        "suite": "mounted-ui",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/mounted-ui/logs/tests-mounted-ui-radial-slot-closure-tsx.log",
+        "receiptSha256": "31b1ae7be7d9e6f7b32d25f9ac5440a3657bc177bf342a8a1f2c5b9949af86c7"
+      },
+      {
+        "file": "tests/mounted-ui/radial-wheel.tsx",
+        "suite": "mounted-ui",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/mounted-ui/logs/tests-mounted-ui-radial-wheel-tsx.log",
+        "receiptSha256": "c20e4a9e9b4914bb148a4e5564ebaa488a17b4d3311e2571405f0d4f8e10ef66"
+      },
+      {
+        "file": "tests/mounted-ui/roundtable-notes.tsx",
+        "suite": "mounted-ui",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/mounted-ui/logs/tests-mounted-ui-roundtable-notes-tsx.log",
+        "receiptSha256": "82a79850949273039d8a6df7adbf49b61289e74eb3385be902d873f951ce40f5"
+      },
+      {
+        "file": "tests/mounted-ui/roundtable-presentation-scope.tsx",
+        "suite": "mounted-ui",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/mounted-ui/logs/tests-mounted-ui-roundtable-presentation-scope-tsx.log",
+        "receiptSha256": "c7a4802fff2165e762583f283791192105b3d5bc4cb103528d98cd2034bab1ea"
+      },
+      {
+        "file": "tests/mounted-ui/stabilization-controls.tsx",
+        "suite": "mounted-ui",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/mounted-ui/logs/tests-mounted-ui-stabilization-controls-tsx.log",
+        "receiptSha256": "819de2510ca11f6047185969ee1cca80a88c259f321c670e3b4d7a0ca3a08cc7"
+      },
+      {
+        "file": "tests/mounted-ui/tai-always-on-panel.tsx",
+        "suite": "mounted-ui",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/mounted-ui/logs/tests-mounted-ui-tai-always-on-panel-tsx.log",
+        "receiptSha256": "d6208e16a2c30eee9dcead396c174b9bf754db7595c49fae01a34f148ef393b7"
+      },
+      {
+        "file": "tests/mounted-ui/tai-appearance-save.tsx",
+        "suite": "mounted-ui",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/mounted-ui/logs/tests-mounted-ui-tai-appearance-save-tsx.log",
+        "receiptSha256": "e5b09cbbbdb835bfd1392ffefeafaa4416e39356e066995e4edd1ec4648349a6"
+      },
+      {
+        "file": "tests/mounted-ui/tai-companion.tsx",
+        "suite": "mounted-ui",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/mounted-ui/logs/tests-mounted-ui-tai-companion-tsx.log",
+        "receiptSha256": "d71bc1f190e5e7d594dc6e7d14c557bf4796c84288e12d93ca53708f09cac6e3"
+      },
+      {
+        "file": "tests/mounted-ui/tai-composer.tsx",
+        "suite": "mounted-ui",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/mounted-ui/logs/tests-mounted-ui-tai-composer-tsx.log",
+        "receiptSha256": "c66a62f5af38e9effc03be4da367771024b025d655920c09b23f5d267784c52d"
+      },
+      {
+        "file": "tests/mounted-ui/tai-memory-panel.tsx",
+        "suite": "mounted-ui",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/mounted-ui/logs/tests-mounted-ui-tai-memory-panel-tsx.log",
+        "receiptSha256": "9d0c60762f2d288753f9626d6a9f00b74f24ee8637fe9beddfab7e039023d70e"
+      },
+      {
+        "file": "tests/mounted-ui/tai-model-cards.tsx",
+        "suite": "mounted-ui",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/mounted-ui/logs/tests-mounted-ui-tai-model-cards-tsx.log",
+        "receiptSha256": "ffffe01a7c6ce3590586ff61173054ee69c08448afc22fc37e30cedd5d5bb999"
+      },
+      {
+        "file": "tests/mounted-ui/tai-native-rail.tsx",
+        "suite": "mounted-ui",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/mounted-ui/logs/tests-mounted-ui-tai-native-rail-tsx.log",
+        "receiptSha256": "d1b6c559b8799b81f93fc0207e58817d93c043611fb5d09eab7df3527d22d7b0"
+      },
+      {
+        "file": "tests/mounted-ui/tai-perf-panel.tsx",
+        "suite": "mounted-ui",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/mounted-ui/logs/tests-mounted-ui-tai-perf-panel-tsx.log",
+        "receiptSha256": "bb9aabb547af6495632ad801ac9f1052ca9eaed1de22470ee3918727e76f7a6b"
+      },
+      {
+        "file": "tests/mounted-ui/tai-provider-lifecycle.tsx",
+        "suite": "mounted-ui",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/mounted-ui/logs/tests-mounted-ui-tai-provider-lifecycle-tsx.log",
+        "receiptSha256": "c404f3a81bbc7d2899819abaa85e6e77912e32d9d6326fee6a66de540f43b760"
+      },
+      {
+        "file": "tests/mounted-ui/tai-rail-legibility.tsx",
+        "suite": "mounted-ui",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/mounted-ui/logs/tests-mounted-ui-tai-rail-legibility-tsx.log",
+        "receiptSha256": "15d8810066e2a8f951aa3e004b2b6364af9266888a498e838134bb1985f6a88b"
+      },
+      {
+        "file": "tests/mounted-ui/tai-rail-rehome.tsx",
+        "suite": "mounted-ui",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/mounted-ui/logs/tests-mounted-ui-tai-rail-rehome-tsx.log",
+        "receiptSha256": "012b2a51348e019b71e06a53c878d5aee7bf6d0c3474b33d23b767863c835659"
+      },
+      {
+        "file": "tests/mounted-ui/tai-retrieval-approvals.tsx",
+        "suite": "mounted-ui",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/mounted-ui/logs/tests-mounted-ui-tai-retrieval-approvals-tsx.log",
+        "receiptSha256": "b1791d1bb5d582ee29e72516ddf11a75b75c14e62b787026777a5139aef48e8f"
+      },
+      {
+        "file": "tests/mounted-ui/tai-stabilization.tsx",
+        "suite": "mounted-ui",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/mounted-ui/logs/tests-mounted-ui-tai-stabilization-tsx.log",
+        "receiptSha256": "6b05e426920c736ebedb9c3be43b406d358a685d0701c7198a4de3b3c5383ddd"
+      },
+      {
+        "file": "tests/mounted-ui/tai-tuning-workspace.tsx",
+        "suite": "mounted-ui",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/mounted-ui/logs/tests-mounted-ui-tai-tuning-workspace-tsx.log",
+        "receiptSha256": "c59fe6149ea2859b5460d0e30cd08dc1d72c1fdaf08fd73dfb07ffc9b8659bbf"
+      },
+      {
+        "file": "tests/mounted-ui/tai-vision-evidence.tsx",
+        "suite": "mounted-ui",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/mounted-ui/logs/tests-mounted-ui-tai-vision-evidence-tsx.log",
+        "receiptSha256": "66172e41ed17789b2832c8f4aaef151ba1f82e150b8c274de6030f4f6c4bcfff"
+      },
+      {
+        "file": "tests/mounted-ui/tai-vision-turn-evidence.tsx",
+        "suite": "mounted-ui",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/mounted-ui/logs/tests-mounted-ui-tai-vision-turn-evidence-tsx.log",
+        "receiptSha256": "d8fefd657b7df31a47829ffd43110a8b079027538a47097a52fe72bc519c103d"
+      },
+      {
+        "file": "tests/mounted-ui/tai-void-composer.tsx",
+        "suite": "mounted-ui",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/mounted-ui/logs/tests-mounted-ui-tai-void-composer-tsx.log",
+        "receiptSha256": "1a27d90f1cce0b05d7a6e908cadf8388fa9369ba777f27f2fd77a91ca37333f2"
+      },
+      {
+        "file": "tests/mounted-ui/taui-stage.tsx",
+        "suite": "mounted-ui",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/mounted-ui/logs/tests-mounted-ui-taui-stage-tsx.log",
+        "receiptSha256": "dd759a16c6ee0a404e1ec774e254df59b4e97b078312aa0f3dea08c5e6a7d6a2"
+      },
+      {
+        "file": "tests/mounted-ui/test-lab.tsx",
+        "suite": "mounted-ui",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/mounted-ui/logs/tests-mounted-ui-test-lab-tsx.log",
+        "receiptSha256": "5e716cdd2adbeb1281524505dc2d1b656f640a012c9de6611d80dcf71089f571"
+      },
+      {
+        "file": "tests/mounted-ui/v6821-guided-draft.tsx",
+        "suite": "mounted-ui",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/mounted-ui/logs/tests-mounted-ui-v6821-guided-draft-tsx.log",
+        "receiptSha256": "a591f2533690fa9b52e9611514f54b28faeb89c473591a41d5c10d6658cbad62"
+      },
+      {
+        "file": "tests/mounted-ui/v6821-preview-quality.tsx",
+        "suite": "mounted-ui",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/mounted-ui/logs/tests-mounted-ui-v6821-preview-quality-tsx.log",
+        "receiptSha256": "5fb2a6a0bc83783a25405a70bc9a576b579eafaefdbecca7e418a7c0ebd6e158"
+      },
+      {
+        "file": "tests/mounted-ui/v6821-roundtable-conversation.tsx",
+        "suite": "mounted-ui",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/mounted-ui/logs/tests-mounted-ui-v6821-roundtable-conversation-tsx.log",
+        "receiptSha256": "28c3a0ab8e03b95705d4db7e761729545f1fa6736fbafe031886f8f02e720cd3"
+      },
+      {
+        "file": "tests/mounted-ui/v6821-roundtable-kimi-web.tsx",
+        "suite": "mounted-ui",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/mounted-ui/logs/tests-mounted-ui-v6821-roundtable-kimi-web-tsx.log",
+        "receiptSha256": "dca1322fb89b149fb4f38b1614c6a4e968c49d44a8b4866034812497f35cc3c3"
+      },
+      {
+        "file": "tests/mounted-ui/v6821-spending-posture.tsx",
+        "suite": "mounted-ui",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/mounted-ui/logs/tests-mounted-ui-v6821-spending-posture-tsx.log",
+        "receiptSha256": "73d1e3e303e42729f3c9783ad7d82f1467f215e1b7ebda11e0ea63df99e1d55c"
+      },
+      {
+        "file": "tests/mounted-ui/v6822-roundtable-continuity.tsx",
+        "suite": "mounted-ui",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/mounted-ui/logs/tests-mounted-ui-v6822-roundtable-continuity-tsx.log",
+        "receiptSha256": "8a23ed7d5e42fa1e498cab5ccaf9f0fa906bd31bf3ef46c93cd27d8d8ee4ce4d"
+      },
+      {
+        "file": "tests/mounted-ui/v6822-spend-controls.tsx",
+        "suite": "mounted-ui",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/mounted-ui/logs/tests-mounted-ui-v6822-spend-controls-tsx.log",
+        "receiptSha256": "5bd46d44865649960ab75ccc155560decbb0955d193c29536779bdd26de51f19"
+      },
+      {
+        "file": "tests/mounted-ui/v6831-controls.tsx",
+        "suite": "mounted-ui",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/mounted-ui/logs/tests-mounted-ui-v6831-controls-tsx.log",
+        "receiptSha256": "2566c98e0a3ef1da48b20f2f61c251d162e53325109764c20de0e93530b5e65e"
+      },
+      {
+        "file": "tests/mounted-ui/v6834-gallery-production.tsx",
+        "suite": "mounted-ui",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/mounted-ui/logs/tests-mounted-ui-v6834-gallery-production-tsx.log",
+        "receiptSha256": "83e5f7345b87be5582d6b64614533ae35a823ceb375e54773d2fc5aa1c7cc83c"
+      },
+      {
+        "file": "tests/mounted-ui/v6834-inspector-ownership.tsx",
+        "suite": "mounted-ui",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/mounted-ui/logs/tests-mounted-ui-v6834-inspector-ownership-tsx.log",
+        "receiptSha256": "1aecc10491d4c395e80f82eee20f6a70677ae4cce8dd65b99523d9c3595047a3"
+      },
+      {
+        "file": "tests/mounted-ui/v6835-horizon-lifecycle.tsx",
+        "suite": "mounted-ui",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/mounted-ui/logs/tests-mounted-ui-v6835-horizon-lifecycle-tsx.log",
+        "receiptSha256": "c78aeacc5501291321d87cb6956efb8e66acb35bbf907fb2cd6d9625a099bb31"
+      },
+      {
+        "file": "tests/mounted-ui/v6835-r11-presentation.tsx",
+        "suite": "mounted-ui",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/mounted-ui/logs/tests-mounted-ui-v6835-r11-presentation-tsx.log",
+        "receiptSha256": "054993ffd7dfacba03c532440579f37584c81bfb4da46926f4e93673d19bfa11"
+      },
+      {
+        "file": "tests/mounted-ui/v6835-tai-image-drop.tsx",
+        "suite": "mounted-ui",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/mounted-ui/logs/tests-mounted-ui-v6835-tai-image-drop-tsx.log",
+        "receiptSha256": "a82c5163bb191fe81c95fab4f501a60867c7706cf560bdf7724774daf1697cc1"
+      },
+      {
+        "file": "tests/mounted-ui/v684-live-accounts.tsx",
+        "suite": "mounted-ui",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/mounted-ui/logs/tests-mounted-ui-v684-live-accounts-tsx.log",
+        "receiptSha256": "19f8519feaf91c157b53d67b63813b6ede88a40fba51b569ab33cc826eb128ee"
+      },
+      {
+        "file": "tests/mounted-ui/v684-r1-settings.tsx",
+        "suite": "mounted-ui",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/mounted-ui/logs/tests-mounted-ui-v684-r1-settings-tsx.log",
+        "receiptSha256": "53abe4fef8cac1c39df4923e622cd119497aacc1a5c6e290c7eaf0786fc7428e"
+      },
+      {
+        "file": "tests/mounted-ui/v684-r1-usage-pacing.tsx",
+        "suite": "mounted-ui",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/mounted-ui/logs/tests-mounted-ui-v684-r1-usage-pacing-tsx.log",
+        "receiptSha256": "572e6babe16e18cce004934e18a14f85df1a4225f565a80b8d9d1568456b4310"
+      },
+      {
+        "file": "tests/mounted-ui/v684-tai-stage.tsx",
+        "suite": "mounted-ui",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/mounted-ui/logs/tests-mounted-ui-v684-tai-stage-tsx.log",
+        "receiptSha256": "e054b3c3401732570c946a0ad1418492bc74c920f9e6bc5757743bd237fae202"
+      },
+      {
+        "file": "tests/mounted-ui/v6841-r3-gemini-rail.tsx",
+        "suite": "mounted-ui",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/mounted-ui/logs/tests-mounted-ui-v6841-r3-gemini-rail-tsx.log",
+        "receiptSha256": "7b1d3d5f4a1430febd42b4f4888dd9c0b2efca8a161d4b88d9ec1b5288968497"
+      },
+      {
+        "file": "tests/mounted-ui/v6842-financial-observatory.tsx",
+        "suite": "mounted-ui",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/mounted-ui/logs/tests-mounted-ui-v6842-financial-observatory-tsx.log",
+        "receiptSha256": "29a89f5f9a258233071a7af7b1a8a789990bdf98c07007cc58f2b0d8a32fc13b"
+      },
+      {
+        "file": "tests/mounted-ui/v6842-r1-transaction-rows.tsx",
+        "suite": "mounted-ui",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/mounted-ui/logs/tests-mounted-ui-v6842-r1-transaction-rows-tsx.log",
+        "receiptSha256": "be9701be03157170acb2934efe7e3fd107b7f3f2291c2817a73c566d345d468f"
+      },
+      {
+        "file": "tests/mounted-ui/workspace-recovery.tsx",
+        "suite": "mounted-ui",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/mounted-ui/logs/tests-mounted-ui-workspace-recovery-tsx.log",
+        "receiptSha256": "5ff1cb6eb67c2a5eb72c43255f5001c7a228c8f7bfe2715f9d1215f8f47bf518"
+      },
+      {
+        "file": "tests/planner-routing/benchmark-isolation.ts",
+        "suite": "planner-routing",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/planner-routing/logs/tests-planner-routing-benchmark-isolation-ts.log",
+        "receiptSha256": "ee0356d0acd5adc7fc857633edfb397de9b3b3575750f4060e3840d437fff61d"
+      },
+      {
+        "file": "tests/planner-routing/capability-validation.ts",
+        "suite": "planner-routing",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/planner-routing/logs/tests-planner-routing-capability-validation-ts.log",
+        "receiptSha256": "183b60ee937b2406b896436d80328c7ed5ad4b5758cf54d0854e66fbce69f0e5"
+      },
+      {
+        "file": "tests/planner-routing/corrective-lifecycle.ts",
+        "suite": "planner-routing",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/planner-routing/logs/tests-planner-routing-corrective-lifecycle-ts.log",
+        "receiptSha256": "a36daf0eb40571fcdd7b792169fb3d7600de170707fc7f284225d10a0ad7d7cf"
+      },
+      {
+        "file": "tests/planner-routing/decisioning-provenance.tsx",
+        "suite": "planner-routing",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/planner-routing/logs/tests-planner-routing-decisioning-provenance-tsx.log",
+        "receiptSha256": "6316463d4a22350222fad4e775567631d74dc208121dcddb157ce92236923c42"
+      },
+      {
+        "file": "tests/planner-routing/decisioning.ts",
+        "suite": "planner-routing",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/planner-routing/logs/tests-planner-routing-decisioning-ts.log",
+        "receiptSha256": "bafdeb107ee247ce7e7342e48892035c21c147474a0637d759f02653b9968971"
+      },
+      {
+        "file": "tests/planner-routing/native-json-and-recovery.ts",
+        "suite": "planner-routing",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/planner-routing/logs/tests-planner-routing-native-json-and-recovery-ts.log",
+        "receiptSha256": "5675fcf9d103cf2f6eda6a2a21ab747a00e45e8f38d36b85c54abef26575aa18"
+      },
+      {
+        "file": "tests/planner-routing/tool-recommendations.ts",
+        "suite": "planner-routing",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/planner-routing/logs/tests-planner-routing-tool-recommendations-ts.log",
+        "receiptSha256": "87ccfce18bfab3d10e30f7083c3845c95bcbf2926b97caa2cc131541a9d216ad"
+      },
+      {
+        "file": "tests/planner-routing/v6843-interface-quality.ts",
+        "suite": "planner-routing",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/planner-routing/logs/tests-planner-routing-v6843-interface-quality-ts.log",
+        "receiptSha256": "3077833929beb7b6ce8f87c73f93ce005eb12bd738ddb5ee5eeaae9e7b814fe0"
+      },
+      {
+        "file": "tests/pricing/canonical-registry.ts",
+        "suite": "pricing",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/pricing/logs/tests-pricing-canonical-registry-ts.log",
+        "receiptSha256": "c16be5eac4c47ed0eeb3df5b7ff642281e66b95bbb1eda5709c342978152528e"
+      },
+      {
+        "file": "tests/pricing/frontier-pricing.ts",
+        "suite": "pricing",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/pricing/logs/tests-pricing-frontier-pricing-ts.log",
+        "receiptSha256": "ad412e7f69d952342cd6e837f89b9913dbd1a35a155dd67fc86417e6d4ba19cc"
+      },
+      {
+        "file": "tests/pricing/gemini-argon.ts",
+        "suite": "pricing",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/pricing/logs/tests-pricing-gemini-argon-ts.log",
+        "receiptSha256": "08ef0b75b54739c72c4c4dce90ce7630a5bfc7a29a46273dd4c07cce96ad54fe"
+      },
+      {
+        "file": "tests/pricing/gemini-pricing.tsx",
+        "suite": "pricing",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/pricing/logs/tests-pricing-gemini-pricing-tsx.log",
+        "receiptSha256": "eb6bd5a5c7b3d6eda69723ce2c491a35db3debd2775a9fc0eab61696c54b9fe7"
+      },
+      {
+        "file": "tests/pricing/published-exact-667.ts",
+        "suite": "pricing",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/pricing/logs/tests-pricing-published-exact-667-ts.log",
+        "receiptSha256": "8d8463f28b6322f37eeee9785cbcfff26b2ced4855571a527d6b1dcc45fd5481"
+      },
+      {
+        "file": "tests/pricing/published-pricing.tsx",
+        "suite": "pricing",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/pricing/logs/tests-pricing-published-pricing-tsx.log",
+        "receiptSha256": "1a686f14508bc749a811a80235ef0d221af12c90d68de391608c75f0309d5379"
+      },
+      {
+        "file": "tests/pricing/service-prices.ts",
+        "suite": "pricing",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/pricing/logs/tests-pricing-service-prices-ts.log",
+        "receiptSha256": "4d14195ca692befa9faac690cf93674706564e4e0e9497e0525f7331951b3224"
+      },
+      {
+        "file": "tests/pricing/v6834-model-intake.ts",
+        "suite": "pricing",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/pricing/logs/tests-pricing-v6834-model-intake-ts.log",
+        "receiptSha256": "0cf431fabd034993ca40fb9f7af95c3a06375a92523f9f7bfa75d4d94c516ee0"
+      },
+      {
+        "file": "tests/provider-wire/account-balances.tsx",
+        "suite": "provider-wire",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/provider-wire/logs/tests-provider-wire-account-balances-tsx.log",
+        "receiptSha256": "18f3d826881bf9154b0add3a0fc572dad25b1626c37a1812706d5dcafcf4f171"
+      },
+      {
+        "file": "tests/provider-wire/alibaba-request-contracts.tsx",
+        "suite": "provider-wire",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/provider-wire/logs/tests-provider-wire-alibaba-request-contracts-tsx.log",
+        "receiptSha256": "a5fc2c87dc9214bbd834e83dd99e837e36f0ffa336c0de0b0ea2886af4d0fe1e"
+      },
+      {
+        "file": "tests/provider-wire/anthropic-cache-wire.ts",
+        "suite": "provider-wire",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/provider-wire/logs/tests-provider-wire-anthropic-cache-wire-ts.log",
+        "receiptSha256": "88b0d4d4812787537d4df8da06484662ab32fc1faf2fac15e8ac7a478fec11f7"
+      },
+      {
+        "file": "tests/provider-wire/batch-lifecycle.ts",
+        "suite": "provider-wire",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/provider-wire/logs/tests-provider-wire-batch-lifecycle-ts.log",
+        "receiptSha256": "cb2cf42cf09926981be2d95d2abb817620bfd055312146448478e79e9cad1d0e"
+      },
+      {
+        "file": "tests/provider-wire/billing-allowance.ts",
+        "suite": "provider-wire",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/provider-wire/logs/tests-provider-wire-billing-allowance-ts.log",
+        "receiptSha256": "1d3e165038d41a0ea057edd2983b60d48b91b17bd4230689c77e868bbff010fe"
+      },
+      {
+        "file": "tests/provider-wire/blind-acceptance-hub.ts",
+        "suite": "provider-wire",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/provider-wire/logs/tests-provider-wire-blind-acceptance-hub-ts.log",
+        "receiptSha256": "41d32b2d5f58af8c0a88100188a33c1880a03333ed54d591fc6920ab7c164ad5"
+      },
+      {
+        "file": "tests/provider-wire/cache-production-paths.ts",
+        "suite": "provider-wire",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/provider-wire/logs/tests-provider-wire-cache-production-paths-ts.log",
+        "receiptSha256": "0ba83613e3f2664606d032ab341da7c8305877031f2493ea11631ee39969c655"
+      },
+      {
+        "file": "tests/provider-wire/canonical-cost-authority.ts",
+        "suite": "provider-wire",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/provider-wire/logs/tests-provider-wire-canonical-cost-authority-ts.log",
+        "receiptSha256": "507c6a45f27fb3235d85e8e6788a32c8c93a853e6a472bcf24b4af3fb145b7a2"
+      },
+      {
+        "file": "tests/provider-wire/contained-source-acceptance.ts",
+        "suite": "provider-wire",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/provider-wire/logs/tests-provider-wire-contained-source-acceptance-ts.log",
+        "receiptSha256": "4d3a83630398fe8663caa0bb442a34028fb1efee0e35338651f87c3a213fa206"
+      },
+      {
+        "file": "tests/provider-wire/current-native-tools.ts",
+        "suite": "provider-wire",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/provider-wire/logs/tests-provider-wire-current-native-tools-ts.log",
+        "receiptSha256": "db5c3dd62b4e91bc7f216fba0756ab1790db8fe6420e3233a9e2c455dd1a88bd"
+      },
+      {
+        "file": "tests/provider-wire/deepseek-control-normalization.ts",
+        "suite": "provider-wire",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/provider-wire/logs/tests-provider-wire-deepseek-control-normalization-ts.log",
+        "receiptSha256": "501120537dd04c4bf388e2bf4851bac5f163ac9e63f659191e6c9e883519ce6a"
+      },
+      {
+        "file": "tests/provider-wire/durable-hub-economics.ts",
+        "suite": "provider-wire",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/provider-wire/logs/tests-provider-wire-durable-hub-economics-ts.log",
+        "receiptSha256": "66256652506cdc8d458754823b841ddefc5006ff9d30f4ef2cf511058167dfd3"
+      },
+      {
+        "file": "tests/provider-wire/economics-optimization-off.ts",
+        "suite": "provider-wire",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/provider-wire/logs/tests-provider-wire-economics-optimization-off-ts.log",
+        "receiptSha256": "a1dd28a14deb3ffa13a5b218d39804534158ec34662d4bb789b9d98c83d8d80a"
+      },
+      {
+        "file": "tests/provider-wire/execution-cost-composition.ts",
+        "suite": "provider-wire",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/provider-wire/logs/tests-provider-wire-execution-cost-composition-ts.log",
+        "receiptSha256": "40e1e7738f829002c19e433f91664ac2adf288b949ee8843fdbbee45e1aa7f84"
+      },
+      {
+        "file": "tests/provider-wire/execution-delivery.ts",
+        "suite": "provider-wire",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/provider-wire/logs/tests-provider-wire-execution-delivery-ts.log",
+        "receiptSha256": "746113427ac0af8f9dbfda3046c04bc12a15fff1b92529cbe97d481383266bbd"
+      },
+      {
+        "file": "tests/provider-wire/execution-environments.ts",
+        "suite": "provider-wire",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/provider-wire/logs/tests-provider-wire-execution-environments-ts.log",
+        "receiptSha256": "d28310fb2a861c10ddf48c97c5936e8b0fde3b8528bf3e8c449c4903ba87bc42"
+      },
+      {
+        "file": "tests/provider-wire/execution-recovery.tsx",
+        "suite": "provider-wire",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/provider-wire/logs/tests-provider-wire-execution-recovery-tsx.log",
+        "receiptSha256": "4d7cebd416931c381fb1ace6e42ba46f4c0269029f919a5a12060dd72228ea6a"
+      },
+      {
+        "file": "tests/provider-wire/gemini-argon-contract.ts",
+        "suite": "provider-wire",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/provider-wire/logs/tests-provider-wire-gemini-argon-contract-ts.log",
+        "receiptSha256": "f8a0a3c924ddd0516593d3d99a5ed99542bb229a0d07ae65f6afe7bd7e938f93"
+      },
+      {
+        "file": "tests/provider-wire/gemini-estimate-budget.ts",
+        "suite": "provider-wire",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/provider-wire/logs/tests-provider-wire-gemini-estimate-budget-ts.log",
+        "receiptSha256": "98eced74bcd9368bc82646b5a7d6595f0845465b280d5d5a6f793a5008f0fe86"
+      },
+      {
+        "file": "tests/provider-wire/gemini-interactions-engine.ts",
+        "suite": "provider-wire",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/provider-wire/logs/tests-provider-wire-gemini-interactions-engine-ts.log",
+        "receiptSha256": "f958a6f6ded06ed51a7104e36b8e0800e9c68c67000173269483b472cbde550d"
+      },
+      {
+        "file": "tests/provider-wire/gemini-planning-json.ts",
+        "suite": "provider-wire",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/provider-wire/logs/tests-provider-wire-gemini-planning-json-ts.log",
+        "receiptSha256": "92e394f29e29bf992603ddaa7d5d1a2e25549deb93945de4b3dfc3aded979a74"
+      },
+      {
+        "file": "tests/provider-wire/gemini-transport-resolver.ts",
+        "suite": "provider-wire",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/provider-wire/logs/tests-provider-wire-gemini-transport-resolver-ts.log",
+        "receiptSha256": "618559924e34063817ac8bcd9eec2cdc30af17bc14e8dfe864f83a676db9e78c"
+      },
+      {
+        "file": "tests/provider-wire/github-service.ts",
+        "suite": "provider-wire",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/provider-wire/logs/tests-provider-wire-github-service-ts.log",
+        "receiptSha256": "8fd0b0e3d26f6d642f2d869d9b97e21dbb37cb7407eade26ae3ee3c4a839ae9e"
+      },
+      {
+        "file": "tests/provider-wire/governor-decisions.ts",
+        "suite": "provider-wire",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/provider-wire/logs/tests-provider-wire-governor-decisions-ts.log",
+        "receiptSha256": "2d9e27445bc4c856578f926609a07c2c41232cadd446eb1d21a266ff6a2220da"
+      },
+      {
+        "file": "tests/provider-wire/hub-adapter-recovery.ts",
+        "suite": "provider-wire",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/provider-wire/logs/tests-provider-wire-hub-adapter-recovery-ts.log",
+        "receiptSha256": "7923c5b6b1d63a3585f3ae0d266757f4abea4036634a1917125ac6aeceddba64"
+      },
+      {
+        "file": "tests/provider-wire/hub-spend-authority.tsx",
+        "suite": "provider-wire",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/provider-wire/logs/tests-provider-wire-hub-spend-authority-tsx.log",
+        "receiptSha256": "66dd92baaaa61c08ec127e0320993067a6d4731b18805f819998716d3858e270"
+      },
+      {
+        "file": "tests/provider-wire/hub-spend-truth.tsx",
+        "suite": "provider-wire",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/provider-wire/logs/tests-provider-wire-hub-spend-truth-tsx.log",
+        "receiptSha256": "2a442644384effc40ddc75c1e2e707a8c26239856697b71d553d2589291cefe5"
+      },
+      {
+        "file": "tests/provider-wire/interrupted-hub-economics.ts",
+        "suite": "provider-wire",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/provider-wire/logs/tests-provider-wire-interrupted-hub-economics-ts.log",
+        "receiptSha256": "655832bd62a21b91f3f49bb3a549e4c3e500e3f142cad11f1e56153f81975cb4"
+      },
+      {
+        "file": "tests/provider-wire/kimi-native-search.ts",
+        "suite": "provider-wire",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/provider-wire/logs/tests-provider-wire-kimi-native-search-ts.log",
+        "receiptSha256": "f9479b94595f3115962d49335a98a75485741cb8f278163554c9bacad6d69de9"
+      },
+      {
+        "file": "tests/provider-wire/managed-provisioning-recovery.ts",
+        "suite": "provider-wire",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/provider-wire/logs/tests-provider-wire-managed-provisioning-recovery-ts.log",
+        "receiptSha256": "8c60fa5bbf318888742b975917ad061f4873f779bcc352180cbd1e01a394813a"
+      },
+      {
+        "file": "tests/provider-wire/moonshot-standalone-tools.ts",
+        "suite": "provider-wire",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/provider-wire/logs/tests-provider-wire-moonshot-standalone-tools-ts.log",
+        "receiptSha256": "260d5e574481908968ff4fb7fdfeb0926201277a96d0292c204dba6638e9560e"
+      },
+      {
+        "file": "tests/provider-wire/openai-settlement.ts",
+        "suite": "provider-wire",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/provider-wire/logs/tests-provider-wire-openai-settlement-ts.log",
+        "receiptSha256": "3bc1be37315c6504114b2785c70e8a55d9ce94d6a17efdfffd48bcaeef9b9c1a"
+      },
+      {
+        "file": "tests/provider-wire/opus-fast-mode.ts",
+        "suite": "provider-wire",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/provider-wire/logs/tests-provider-wire-opus-fast-mode-ts.log",
+        "receiptSha256": "b1f48492e0338d83b7969b887c3b6b6fd6b70ee68724b1e6c27c6c99587f4285"
+      },
+      {
+        "file": "tests/provider-wire/remote-lane-hosted.ts",
+        "suite": "provider-wire",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/provider-wire/logs/tests-provider-wire-remote-lane-hosted-ts.log",
+        "receiptSha256": "1ae59bf21d275d2fea1b2faa7f766630bb8040e1bcc5035d1c607ddb239c9831"
+      },
+      {
+        "file": "tests/provider-wire/role-params.tsx",
+        "suite": "provider-wire",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/provider-wire/logs/tests-provider-wire-role-params-tsx.log",
+        "receiptSha256": "27c38e9be8669170f1de4b1a6341401d8b32ade8b7644977ec766ad342bf2703"
+      },
+      {
+        "file": "tests/provider-wire/roundtable-seat-receipts.ts",
+        "suite": "provider-wire",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/provider-wire/logs/tests-provider-wire-roundtable-seat-receipts-ts.log",
+        "receiptSha256": "2540822fcaca745e63490b68c0616f66e33cfe500d6bd9752252962403c3bc03"
+      },
+      {
+        "file": "tests/provider-wire/roundtable-tool-call-isolation.ts",
+        "suite": "provider-wire",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/provider-wire/logs/tests-provider-wire-roundtable-tool-call-isolation-ts.log",
+        "receiptSha256": "6312cfd03704dfb6df215d19f2ea6e4bcc0d76293b37a16d3a565d5433dc26ab"
+      },
+      {
+        "file": "tests/provider-wire/runtime-ii-network-edge.tsx",
+        "suite": "provider-wire",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/provider-wire/logs/tests-provider-wire-runtime-ii-network-edge-tsx.log",
+        "receiptSha256": "3f2e6dadbf279eb877e88b788770f6f7bf8f507052f380fc844f7fd4e2a936af"
+      },
+      {
+        "file": "tests/provider-wire/shared-spend-admission.tsx",
+        "suite": "provider-wire",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/provider-wire/logs/tests-provider-wire-shared-spend-admission-tsx.log",
+        "receiptSha256": "530ffbc0fbbf89dcf0e4e4f27efeb3c4c40394a3c40e049a652afbecfe59c5fb"
+      },
+      {
+        "file": "tests/provider-wire/task-scoped-execution.tsx",
+        "suite": "provider-wire",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/provider-wire/logs/tests-provider-wire-task-scoped-execution-tsx.log",
+        "receiptSha256": "4c58e47f595dbdd2774f11f1f713355fe5b93a6f4d777a8ef1ed3ef638b95989"
+      },
+      {
+        "file": "tests/provider-wire/v682-pricing-economics.tsx",
+        "suite": "provider-wire",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/provider-wire/logs/tests-provider-wire-v682-pricing-economics-tsx.log",
+        "receiptSha256": "41f9422830793e88d06a11d5704f2dd5cfa0607470d389382143d505688bc03b"
+      },
+      {
+        "file": "tests/provider-wire/v6821-authority-lifecycle.tsx",
+        "suite": "provider-wire",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/provider-wire/logs/tests-provider-wire-v6821-authority-lifecycle-tsx.log",
+        "receiptSha256": "9b33c27a624ec707564ef8330efcedcc88e3414206f0754a2af38dfed975f013"
+      },
+      {
+        "file": "tests/provider-wire/v6821-canary-lifecycle.tsx",
+        "suite": "provider-wire",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/provider-wire/logs/tests-provider-wire-v6821-canary-lifecycle-tsx.log",
+        "receiptSha256": "5bf21ef082b3d0cb5f94751810bb016cbae8f936f1eee4554221f7606e8aa3fa"
+      },
+      {
+        "file": "tests/provider-wire/v6821-execution-provenance.ts",
+        "suite": "provider-wire",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/provider-wire/logs/tests-provider-wire-v6821-execution-provenance-ts.log",
+        "receiptSha256": "375c6404a75f500fd8e8fd93ded710731d98275b33e3751816a50ad69c9d89e1"
+      },
+      {
+        "file": "tests/provider-wire/v6821-full-send.tsx",
+        "suite": "provider-wire",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/provider-wire/logs/tests-provider-wire-v6821-full-send-tsx.log",
+        "receiptSha256": "1940e427497919177733731f67179d7977e0ddbdfd44f840f4b6a34164f1d087"
+      },
+      {
+        "file": "tests/provider-wire/v6821-workflow-rehearsals.ts",
+        "suite": "provider-wire",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/provider-wire/logs/tests-provider-wire-v6821-workflow-rehearsals-ts.log",
+        "receiptSha256": "32f030e82c7ba98a9b88fbd6a7399052940589553562faee73bb1e789c4c004e"
+      },
+      {
+        "file": "tests/provider-wire/v6821c2-retry-vs-continuation.ts",
+        "suite": "provider-wire",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/provider-wire/logs/tests-provider-wire-v6821c2-retry-vs-continuation-ts.log",
+        "receiptSha256": "d26bb6b6cabf4eb1ed047de8edb2b4319667a03a98ff04bccdf8e8626ac45e9d"
+      },
+      {
+        "file": "tests/provider-wire/v6822-spend-posture.ts",
+        "suite": "provider-wire",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/provider-wire/logs/tests-provider-wire-v6822-spend-posture-ts.log",
+        "receiptSha256": "321f423dd4fb11deb07c7ab8a32f1cc5e1e8b9b46885296226bed6b7fe48fa39"
+      },
+      {
+        "file": "tests/provider-wire/v6834-haiku55.ts",
+        "suite": "provider-wire",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/provider-wire/logs/tests-provider-wire-v6834-haiku55-ts.log",
+        "receiptSha256": "76a160424e36c89167b3d11655924274cb44e4a59c605ea805aba20bf89ba5c7"
+      },
+      {
+        "file": "tests/provider-wire/v6834-lite-basic.ts",
+        "suite": "provider-wire",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/provider-wire/logs/tests-provider-wire-v6834-lite-basic-ts.log",
+        "receiptSha256": "a39a8b5cedb0526920538f05d6c1ce33449a087c9fe632e811272ee3f7644981"
+      },
+      {
+        "file": "tests/provider-wire/v6842-r1-creative-receipts.ts",
+        "suite": "provider-wire",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/provider-wire/logs/tests-provider-wire-v6842-r1-creative-receipts-ts.log",
+        "receiptSha256": "5599507e243953643a286a1b86180dc0726742542cc7e25ffe197f9e23c1de1f"
+      },
+      {
+        "file": "tests/provider-wire/xai-discovery-auth.ts",
+        "suite": "provider-wire",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/provider-wire/logs/tests-provider-wire-xai-discovery-auth-ts.log",
+        "receiptSha256": "fff24ff740c0bbf0d74c3d14b55e69dc9fd4d6810dec293bcbf7bf4f2fdb34d8"
+      },
+      {
+        "file": "tests/recovery-review/clear-draft.tsx",
+        "suite": "recovery-review",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/recovery-review/logs/tests-recovery-review-clear-draft-tsx.log",
+        "receiptSha256": "7320f9b7713e34a204f8a878c87f22694e2d66580cf41a28c94d06396e41806a"
+      },
+      {
+        "file": "tests/recovery-review/closing-review.ts",
+        "suite": "recovery-review",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/recovery-review/logs/tests-recovery-review-closing-review-ts.log",
+        "receiptSha256": "669edff3940279e8509cba81357964086545273d87517c794f8bd040a221d441"
+      },
+      {
+        "file": "tests/recovery-review/cost-aware-failover.ts",
+        "suite": "recovery-review",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/recovery-review/logs/tests-recovery-review-cost-aware-failover-ts.log",
+        "receiptSha256": "40bb16a6b624bee3abbb025cf65eee9f068f5c2e83737519142cfeace45b2f68"
+      },
+      {
+        "file": "tests/recovery-review/creative-closing-review.ts",
+        "suite": "recovery-review",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/recovery-review/logs/tests-recovery-review-creative-closing-review-ts.log",
+        "receiptSha256": "1733484fd9c7032331d0f39618040f3346383b52014c9c2bb75d6abe6f97d579"
+      },
+      {
+        "file": "tests/recovery-review/discard-draft.tsx",
+        "suite": "recovery-review",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/recovery-review/logs/tests-recovery-review-discard-draft-tsx.log",
+        "receiptSha256": "fea4cee366c490340a3efcaf48b19938e2ba4380f227dc171b7bd4d3fbd71628"
+      },
+      {
+        "file": "tests/recovery-review/execution-seats.ts",
+        "suite": "recovery-review",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/recovery-review/logs/tests-recovery-review-execution-seats-ts.log",
+        "receiptSha256": "0dca31ac3a27105e340909f91c0c9a432321130e83ddb7096097030689598c29"
+      },
+      {
+        "file": "tests/recovery-review/owner-decision.tsx",
+        "suite": "recovery-review",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/recovery-review/logs/tests-recovery-review-owner-decision-tsx.log",
+        "receiptSha256": "f29873d6b0b8910dc3a730939b135373cc389896ed3a55ec9005228f11d9c9bc"
+      },
+      {
+        "file": "tests/recovery-review/return-to-plan-owner.ts",
+        "suite": "recovery-review",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/recovery-review/logs/tests-recovery-review-return-to-plan-owner-ts.log",
+        "receiptSha256": "3b5cbdd05e9b5763cfdef3136fd409de2e62fbed961e48345eb8febb98076b58"
+      },
+      {
+        "file": "tests/storage-integrity/governor-evidence-integrity.tsx",
+        "suite": "storage-integrity",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/storage-integrity/logs/tests-storage-integrity-governor-evidence-integrity-tsx.log",
+        "receiptSha256": "cfaa08502b4bead6d01448ed15ba8d09643ecaee30679c66cb28754c8a395378"
+      },
+      {
+        "file": "tests/storage-integrity/governor-evidence.ts",
+        "suite": "storage-integrity",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/storage-integrity/logs/tests-storage-integrity-governor-evidence-ts.log",
+        "receiptSha256": "3e1bee32ededdacbb587ae0c99ce77867bca38040464db9a5f69fc2a41da7a36"
+      },
+      {
+        "file": "tests/storage-integrity/memory-provenance.ts",
+        "suite": "storage-integrity",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/storage-integrity/logs/tests-storage-integrity-memory-provenance-ts.log",
+        "receiptSha256": "c43c56d83082625d4dd3a9575d57549ecc0009e7857932d2f08511b0c865c042"
+      },
+      {
+        "file": "tests/storage-integrity/package-fingerprint.ts",
+        "suite": "storage-integrity",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/storage-integrity/logs/tests-storage-integrity-package-fingerprint-ts.log",
+        "receiptSha256": "b0b80b7d42b30eb304f4b5838b6548ae49a07c531560c7e042c784f39286f69a"
+      },
+      {
+        "file": "tests/storage-integrity/repository-intelligence.ts",
+        "suite": "storage-integrity",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/storage-integrity/logs/tests-storage-integrity-repository-intelligence-ts.log",
+        "receiptSha256": "ea1d3b90afee7eaf29b45a030b59d0e56e0d82b8bed2d263e43a9136fd8895da"
+      },
+      {
+        "file": "tests/storage-integrity/source-production-contract.ts",
+        "suite": "storage-integrity",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/storage-integrity/logs/tests-storage-integrity-source-production-contract-ts.log",
+        "receiptSha256": "c9a7dd3b187be2bc822a1ba688a2e01c6d14a52f340cf84af705b8e3fcedb752"
+      },
+      {
+        "file": "tests/storage-integrity/tai-appearance-store.ts",
+        "suite": "storage-integrity",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/storage-integrity/logs/tests-storage-integrity-tai-appearance-store-ts.log",
+        "receiptSha256": "8cc03d61ce2c12cb03f16e257b3c367fb0ce7b481c70aabee4116638df12c8ea"
+      },
+      {
+        "file": "tests/storage-integrity/tai-look-media.ts",
+        "suite": "storage-integrity",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/storage-integrity/logs/tests-storage-integrity-tai-look-media-ts.log",
+        "receiptSha256": "705d2c994124c089d5e64cb4421328d8757b6162862504335bd6f25e4208fd52"
+      },
+      {
+        "file": "tests/storage-integrity/tai-memory-store.ts",
+        "suite": "storage-integrity",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/storage-integrity/logs/tests-storage-integrity-tai-memory-store-ts.log",
+        "receiptSha256": "ff6677a48a33fd7e2f33f92c6b6f674cb37e5097c79309c07613233a76715685"
+      },
+      {
+        "file": "tests/storage-integrity/tai-model-config.ts",
+        "suite": "storage-integrity",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/storage-integrity/logs/tests-storage-integrity-tai-model-config-ts.log",
+        "receiptSha256": "c912bfdef29f2ff32241c891766d0f49d4202948839494d0174ebd7300b91644"
+      },
+      {
+        "file": "tests/storage-integrity/tai-session-evidence.ts",
+        "suite": "storage-integrity",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/storage-integrity/logs/tests-storage-integrity-tai-session-evidence-ts.log",
+        "receiptSha256": "40119cd946c39762189964a86f5124f88bbb81a3ca69723faff7c86c99aaec5d"
+      },
+      {
+        "file": "tests/storage-integrity/v684-r1-transcript-integrity.ts",
+        "suite": "storage-integrity",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/storage-integrity/logs/tests-storage-integrity-v684-r1-transcript-integrity-ts.log",
+        "receiptSha256": "80a04fdba09e0308c606fbe88f0c1eb764539c2b7c1e210966e807f1059e4ebc"
+      },
+      {
+        "file": "tests/storage-integrity/v684-tai-transcripts.ts",
+        "suite": "storage-integrity",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/storage-integrity/logs/tests-storage-integrity-v684-tai-transcripts-ts.log",
+        "receiptSha256": "a7cc078f3f88a3a8b2b0a6bdadac1d5ff77d139431f3ec04fb1a4832a08e99af"
+      },
+      {
+        "file": "tests/storage-integrity/v6842-ledger-history.ts",
+        "suite": "storage-integrity",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/storage-integrity/logs/tests-storage-integrity-v6842-ledger-history-ts.log",
+        "receiptSha256": "8c6f205f6ea410159b49856e06ea878e3291eca72aee0a06b8b3d804cb055f0a"
+      },
+      {
+        "file": "tests/storage-integrity/v6842-r1-wallet-hydration.ts",
+        "suite": "storage-integrity",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/storage-integrity/logs/tests-storage-integrity-v6842-r1-wallet-hydration-ts.log",
+        "receiptSha256": "fbdfc5e3784c542429c6fb11ba43a5504507f08289d06854bc5821fa4a4d15dc"
+      },
+      {
+        "file": "tests/surface-parity/control-coherence.tsx",
+        "suite": "surface-parity",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/surface-parity/logs/tests-surface-parity-control-coherence-tsx.log",
+        "receiptSha256": "190b3aeb9c31889f4750a9539d7db6439f8fa5075a88d844c1512892bd8ca04a"
+      },
+      {
+        "file": "tests/surface-parity/conversation-presentation-parity.tsx",
+        "suite": "surface-parity",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/surface-parity/logs/tests-surface-parity-conversation-presentation-parity-tsx.log",
+        "receiptSha256": "09a2daa0ba032adda8cb3271f5711ef3dcb1f7e02532f6080cbfa008d79e1c11"
+      },
+      {
+        "file": "tests/surface-parity/conversation-workspace-lifecycle.tsx",
+        "suite": "surface-parity",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/surface-parity/logs/tests-surface-parity-conversation-workspace-lifecycle-tsx.log",
+        "receiptSha256": "c78f4389c816a43af3d754a68ae9c9895d400ce98d17aa8da8c352c8394bd2f5"
+      },
+      {
+        "file": "tests/surface-parity/exact-contract-parity.ts",
+        "suite": "surface-parity",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/surface-parity/logs/tests-surface-parity-exact-contract-parity-ts.log",
+        "receiptSha256": "f467d2d6f64aec5362e1b98229fb62809b0619470ee0129588e0f8aa0794d346"
+      },
+      {
+        "file": "tests/surface-parity/gemini-argon-surfaces.tsx",
+        "suite": "surface-parity",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/surface-parity/logs/tests-surface-parity-gemini-argon-surfaces-tsx.log",
+        "receiptSha256": "1c8d59b3eb332dc69b6a2b2b8bb275b09e7f5691c83a7ee673caf15385730044"
+      },
+      {
+        "file": "tests/surface-parity/gemini-creative-closure.tsx",
+        "suite": "surface-parity",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/surface-parity/logs/tests-surface-parity-gemini-creative-closure-tsx.log",
+        "receiptSha256": "7abd0b0b008aba2af361d6a0432956b8c10c14a1bc8b63bba8029bf96a6eaf75"
+      },
+      {
+        "file": "tests/surface-parity/gemini-creative.tsx",
+        "suite": "surface-parity",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/surface-parity/logs/tests-surface-parity-gemini-creative-tsx.log",
+        "receiptSha256": "799dcc5cc7b40d2a6ef5cff57bd81da69cdb3bf1c981d86a10f5ddda24d33c22"
+      },
+      {
+        "file": "tests/surface-parity/gemini-defaults.ts",
+        "suite": "surface-parity",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/surface-parity/logs/tests-surface-parity-gemini-defaults-ts.log",
+        "receiptSha256": "97616706352f3fe6b03146f858bef3bdae72cec993cf9f38278a18aaa415df3a"
+      },
+      {
+        "file": "tests/surface-parity/gemini-evidence-in-turn.tsx",
+        "suite": "surface-parity",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/surface-parity/logs/tests-surface-parity-gemini-evidence-in-turn-tsx.log",
+        "receiptSha256": "db30f4063aa270ab3da1c218664052f623d4b56e9d1c77f644ffaebf92e761e3"
+      },
+      {
+        "file": "tests/surface-parity/gemini-image-ui.tsx",
+        "suite": "surface-parity",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/surface-parity/logs/tests-surface-parity-gemini-image-ui-tsx.log",
+        "receiptSha256": "db5eb4e171ced92fd6170bc82e6ca1cf31038c9a32c28db833e3715be8dcad1a"
+      },
+      {
+        "file": "tests/surface-parity/gemini-plan-closure.ts",
+        "suite": "surface-parity",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/surface-parity/logs/tests-surface-parity-gemini-plan-closure-ts.log",
+        "receiptSha256": "24f070870eb6c351ae67aee9fce9fbc0ba375bbd6fc5f722cb91ede463f5f4be"
+      },
+      {
+        "file": "tests/surface-parity/gemini-projects-roundtable-integration.ts",
+        "suite": "surface-parity",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/surface-parity/logs/tests-surface-parity-gemini-projects-roundtable-integration-ts.log",
+        "receiptSha256": "3aeeeaef4aae7ca38073332613c64bfe6cddc2e67627732e01eae31312877588"
+      },
+      {
+        "file": "tests/surface-parity/gemini-search-widget.tsx",
+        "suite": "surface-parity",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/surface-parity/logs/tests-surface-parity-gemini-search-widget-tsx.log",
+        "receiptSha256": "f9af04dfb95a6a72f1c046aade01c9ad2967418a653f3c2dbeda217dd355d418"
+      },
+      {
+        "file": "tests/surface-parity/gemini-surfaces-projects-ledger.tsx",
+        "suite": "surface-parity",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/surface-parity/logs/tests-surface-parity-gemini-surfaces-projects-ledger-tsx.log",
+        "receiptSha256": "2e51dc26bdcdb77c9bc3e7c97c56ccebcf8a6629970024cd835b2eddb8f3a5c7"
+      },
+      {
+        "file": "tests/surface-parity/gemini-surfaces-transport.ts",
+        "suite": "surface-parity",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/surface-parity/logs/tests-surface-parity-gemini-surfaces-transport-ts.log",
+        "receiptSha256": "07ad2fa0b511e40680d3c80e7f1ef620ef1f5d60986475a7e4654185bb6f6cd4"
+      },
+      {
+        "file": "tests/surface-parity/gemini-turn-identity.ts",
+        "suite": "surface-parity",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/surface-parity/logs/tests-surface-parity-gemini-turn-identity-ts.log",
+        "receiptSha256": "cef3e0b4b7d2ee7223f6199175748e1396fa3d204f8ec2ebc5f0a5832dd2d69e"
+      },
+      {
+        "file": "tests/surface-parity/locai-source-surfaces.tsx",
+        "suite": "surface-parity",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/surface-parity/logs/tests-surface-parity-locai-source-surfaces-tsx.log",
+        "receiptSha256": "8230aed6f7f3596eeac2c972da675bdc6925b635fbb33e23ef61271dca9effdb"
+      },
+      {
+        "file": "tests/surface-parity/moonshot-surface-integration.tsx",
+        "suite": "surface-parity",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/surface-parity/logs/tests-surface-parity-moonshot-surface-integration-tsx.log",
+        "receiptSha256": "4305c6b8a3f0d65d4f3ead14ddd6f69a93f373a1dfbcefde2f434c0573a15dbe"
+      },
+      {
+        "file": "tests/surface-parity/provider-evidence-v6832.tsx",
+        "suite": "surface-parity",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/surface-parity/logs/tests-surface-parity-provider-evidence-v6832-tsx.log",
+        "receiptSha256": "00da5e6534f4ea8557aa723a56c51389a3e0470d466ae88206ed0b1b8bc6128e"
+      },
+      {
+        "file": "tests/surface-parity/roundtable-stances.ts",
+        "suite": "surface-parity",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/surface-parity/logs/tests-surface-parity-roundtable-stances-ts.log",
+        "receiptSha256": "00f1ebddd48ac0b1cbb4afb5baa934eecb9318db565c9ec1cb9a5b702a14d3f4"
+      },
+      {
+        "file": "tests/surface-parity/source-iterative-authority.tsx",
+        "suite": "surface-parity",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/surface-parity/logs/tests-surface-parity-source-iterative-authority-tsx.log",
+        "receiptSha256": "ae9d7a01279f4cefc99422f4b73913ee945849e7bdfc44402f60d3724b7fcaae"
+      },
+      {
+        "file": "tests/surface-parity/v6834-model-intake.tsx",
+        "suite": "surface-parity",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/surface-parity/logs/tests-surface-parity-v6834-model-intake-tsx.log",
+        "receiptSha256": "164e16745b39eafcade34d65e7f55aadc867ce77859a7d257259c1f4f0aa7092"
+      },
+      {
+        "file": "tests/ui-honesty/approval-resolvers.tsx",
+        "suite": "ui-honesty",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/ui-honesty/logs/tests-ui-honesty-approval-resolvers-tsx.log",
+        "receiptSha256": "cd809fc5b1937f66ab8b391457a64e36b86a3a8a122d5f4a9fae8062dfae699c"
+      },
+      {
+        "file": "tests/ui-honesty/layer-contract.ts",
+        "suite": "ui-honesty",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/ui-honesty/logs/tests-ui-honesty-layer-contract-ts.log",
+        "receiptSha256": "81437f8d3888955438e51eeebb64ce961bf3d0174d553f7e50c855b5582df325"
+      },
+      {
+        "file": "tests/ui-honesty/lifecycle-actions.tsx",
+        "suite": "ui-honesty",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/ui-honesty/logs/tests-ui-honesty-lifecycle-actions-tsx.log",
+        "receiptSha256": "89b41874443bb43513a36c068c40d7e3b7827a49717503825200c3b5600c4102"
+      },
+      {
+        "file": "tests/ui-honesty/mission-surfaces.tsx",
+        "suite": "ui-honesty",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/ui-honesty/logs/tests-ui-honesty-mission-surfaces-tsx.log",
+        "receiptSha256": "e688db42fa23383336543a27cc44d4a7188b47c760539cdcda41727a5e8b4732"
+      },
+      {
+        "file": "tests/ui-honesty/new-models-containment.ts",
+        "suite": "ui-honesty",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/ui-honesty/logs/tests-ui-honesty-new-models-containment-ts.log",
+        "receiptSha256": "84f64d893584438d1109132ba56bfd6a41401cb844ee048eb3889ec4266bc297"
+      },
+      {
+        "file": "tests/ui-honesty/test-bench-lifecycle.tsx",
+        "suite": "ui-honesty",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/ui-honesty/logs/tests-ui-honesty-test-bench-lifecycle-tsx.log",
+        "receiptSha256": "f6a0e5e47cb5b3638f44a193ce0a1044c87e479dd9abee9203067ee4966359c7"
+      },
+      {
+        "file": "tests/ui-honesty/test-bench-ux.tsx",
+        "suite": "ui-honesty",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/ui-honesty/logs/tests-ui-honesty-test-bench-ux-tsx.log",
+        "receiptSha256": "4ee6dcad22c10be9cff484c7105f0c0ace1e84c8181e3cf28b7da88e74861d1d"
+      },
+      {
+        "file": "tests/work-queue/actions-and-resolution.tsx",
+        "suite": "work-queue",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/work-queue/logs/tests-work-queue-actions-and-resolution-tsx.log",
+        "receiptSha256": "b82de2ac84f93e60a7ba36e9699340681d8bce6e94f76d04190234a759c1666e"
+      },
+      {
+        "file": "tests/work-queue/gate-d4-adversarial.ts",
+        "suite": "work-queue",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/work-queue/logs/tests-work-queue-gate-d4-adversarial-ts.log",
+        "receiptSha256": "38d16a2e922e6c0ddb3eff0f07308a01c175dbcc0faf0cc127a63ff6a7ebb3a5"
+      },
+      {
+        "file": "tests/work-queue/github-mutations.ts",
+        "suite": "work-queue",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/work-queue/logs/tests-work-queue-github-mutations-ts.log",
+        "receiptSha256": "67a5dead900c68f4b96d16f668755e598e8e634eb0bdb05386449b454c426f8e"
+      },
+      {
+        "file": "tests/work-queue/github-publisher.ts",
+        "suite": "work-queue",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/work-queue/logs/tests-work-queue-github-publisher-ts.log",
+        "receiptSha256": "6d5f36312814d98587391f9a3dc7bb9c7500b314043a8ec26631c441664e6f0c"
+      },
+      {
+        "file": "tests/work-queue/github-workqueue.tsx",
+        "suite": "work-queue",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/work-queue/logs/tests-work-queue-github-workqueue-tsx.log",
+        "receiptSha256": "f86929535f5ae8d0257ed41a73580c7412079eadbda285745dbfa5a04779936c"
+      },
+      {
+        "file": "tests/work-queue/owner-smoke-ticket.tsx",
+        "suite": "work-queue",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/work-queue/logs/tests-work-queue-owner-smoke-ticket-tsx.log",
+        "receiptSha256": "bf2993f149e902ea70c5a7bbb0caec44956a8fec158f3913b9ebffbf591ba432"
+      },
+      {
+        "file": "tests/work-queue/remote-lane-ui.tsx",
+        "suite": "work-queue",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/work-queue/logs/tests-work-queue-remote-lane-ui-tsx.log",
+        "receiptSha256": "35f2fe03b015d49acedd56ffa42d754733a877d46e9dc401e768487127926cb7"
+      },
+      {
+        "file": "tests/work-queue/remote-lane.ts",
+        "suite": "work-queue",
+        "disposition": "FRESH PASS ON 267345c",
+        "scope": "tree",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/work-queue/logs/tests-work-queue-remote-lane-ts.log",
+        "receiptSha256": "4ceb00c6e5428e87df6e53adc1f6f7ea297944c5001b70d1aad486e92a341251"
+      },
+      {
+        "file": "tests/work-queue/surface-handoffs.ts",
+        "suite": "work-queue",
+        "disposition": "CARRIED FORWARD — BUNDLE INPUTS UNCHANGED",
+        "scope": "bundle",
+        "receipt": "/workspace/artifacts/LocAI-v6852-gate-f/resumed-grid-20261023T0000Z/reports/work-queue/logs/tests-work-queue-surface-handoffs-ts.log",
+        "receiptSha256": "93dd960722503705486565234efa7cbbe0c6d12f1127553887d24eb6c8e06565"
+      }
+    ]
+  },
+  "historical": {
+    "originalRun": {
+      "executed": 102,
+      "passed": 99,
+      "failed": 3,
+      "notRun": 206
+    },
+    "resume": {
+      "executed": 260,
+      "passed": 257,
+      "failed": 3,
+      "carriedForward": 48
+    },
+    "previousFinalEvidenceArchiveSha256": "5c96a0b274639d9487792dabf03082c03578de0a0cd03c6d7f7d823f0a529264"
+  },
+  "finalRevalidation": {
+    "files": 114,
+    "previousTreeScopedPassesRerun": 111,
+    "correctedMountedUiFiles": 3,
+    "suites": [
+      {
+        "suite": "artifact-contracts",
+        "files": 4,
+        "exitCode": 0,
+        "signal": null,
+        "counts": {
+          "EXECUTED": 4,
+          "PASSED": 4,
+          "REUSED": 0,
+          "SKIPPED": 0,
+          "FAILED": 0,
+          "UNKNOWN": 0,
+          "NOT_RUN": 0,
+          "ANALYZED": 0
+        },
+        "report": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/artifact-contracts"
+      },
+      {
+        "suite": "artifact-runtime",
+        "files": 1,
+        "exitCode": 0,
+        "signal": null,
+        "counts": {
+          "EXECUTED": 1,
+          "PASSED": 1,
+          "REUSED": 0,
+          "SKIPPED": 0,
+          "FAILED": 0,
+          "UNKNOWN": 0,
+          "NOT_RUN": 0,
+          "ANALYZED": 0
+        },
+        "report": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/artifact-runtime"
+      },
+      {
+        "suite": "bench-integrity",
+        "files": 16,
+        "exitCode": 0,
+        "signal": null,
+        "counts": {
+          "EXECUTED": 16,
+          "PASSED": 16,
+          "REUSED": 0,
+          "SKIPPED": 0,
+          "FAILED": 0,
+          "UNKNOWN": 0,
+          "NOT_RUN": 0,
+          "ANALYZED": 0
+        },
+        "report": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/bench-integrity"
+      },
+      {
+        "suite": "exact-models",
+        "files": 1,
+        "exitCode": 0,
+        "signal": null,
+        "counts": {
+          "EXECUTED": 1,
+          "PASSED": 1,
+          "REUSED": 0,
+          "SKIPPED": 0,
+          "FAILED": 0,
+          "UNKNOWN": 0,
+          "NOT_RUN": 0,
+          "ANALYZED": 0
+        },
+        "report": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/exact-models"
+      },
+      {
+        "suite": "hub-execution",
+        "files": 3,
+        "exitCode": 0,
+        "signal": null,
+        "counts": {
+          "EXECUTED": 3,
+          "PASSED": 3,
+          "REUSED": 0,
+          "SKIPPED": 0,
+          "FAILED": 0,
+          "UNKNOWN": 0,
+          "NOT_RUN": 0,
+          "ANALYZED": 0
+        },
+        "report": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/hub-execution"
+      },
+      {
+        "suite": "live-session",
+        "files": 29,
+        "exitCode": 0,
+        "signal": null,
+        "counts": {
+          "EXECUTED": 29,
+          "PASSED": 29,
+          "REUSED": 0,
+          "SKIPPED": 0,
+          "FAILED": 0,
+          "UNKNOWN": 0,
+          "NOT_RUN": 0,
+          "ANALYZED": 0
+        },
+        "report": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/live-session"
+      },
+      {
+        "suite": "mounted-ui",
+        "files": 29,
+        "exitCode": 0,
+        "signal": null,
+        "counts": {
+          "EXECUTED": 29,
+          "PASSED": 29,
+          "REUSED": 0,
+          "SKIPPED": 0,
+          "FAILED": 0,
+          "UNKNOWN": 0,
+          "NOT_RUN": 0,
+          "ANALYZED": 0
+        },
+        "report": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/mounted-ui"
+      },
+      {
+        "suite": "planner-routing",
+        "files": 1,
+        "exitCode": 0,
+        "signal": null,
+        "counts": {
+          "EXECUTED": 1,
+          "PASSED": 1,
+          "REUSED": 0,
+          "SKIPPED": 0,
+          "FAILED": 0,
+          "UNKNOWN": 0,
+          "NOT_RUN": 0,
+          "ANALYZED": 0
+        },
+        "report": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/planner-routing"
+      },
+      {
+        "suite": "pricing",
+        "files": 2,
+        "exitCode": 0,
+        "signal": null,
+        "counts": {
+          "EXECUTED": 2,
+          "PASSED": 2,
+          "REUSED": 0,
+          "SKIPPED": 0,
+          "FAILED": 0,
+          "UNKNOWN": 0,
+          "NOT_RUN": 0,
+          "ANALYZED": 0
+        },
+        "report": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/pricing"
+      },
+      {
+        "suite": "provider-wire",
+        "files": 6,
+        "exitCode": 0,
+        "signal": null,
+        "counts": {
+          "EXECUTED": 6,
+          "PASSED": 6,
+          "REUSED": 0,
+          "SKIPPED": 0,
+          "FAILED": 0,
+          "UNKNOWN": 0,
+          "NOT_RUN": 0,
+          "ANALYZED": 0
+        },
+        "report": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/provider-wire"
+      },
+      {
+        "suite": "storage-integrity",
+        "files": 8,
+        "exitCode": 0,
+        "signal": null,
+        "counts": {
+          "EXECUTED": 8,
+          "PASSED": 8,
+          "REUSED": 0,
+          "SKIPPED": 0,
+          "FAILED": 0,
+          "UNKNOWN": 0,
+          "NOT_RUN": 0,
+          "ANALYZED": 0
+        },
+        "report": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/storage-integrity"
+      },
+      {
+        "suite": "surface-parity",
+        "files": 5,
+        "exitCode": 0,
+        "signal": null,
+        "counts": {
+          "EXECUTED": 5,
+          "PASSED": 5,
+          "REUSED": 0,
+          "SKIPPED": 0,
+          "FAILED": 0,
+          "UNKNOWN": 0,
+          "NOT_RUN": 0,
+          "ANALYZED": 0
+        },
+        "report": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/surface-parity"
+      },
+      {
+        "suite": "ui-honesty",
+        "files": 3,
+        "exitCode": 0,
+        "signal": null,
+        "counts": {
+          "EXECUTED": 3,
+          "PASSED": 3,
+          "REUSED": 0,
+          "SKIPPED": 0,
+          "FAILED": 0,
+          "UNKNOWN": 0,
+          "NOT_RUN": 0,
+          "ANALYZED": 0
+        },
+        "report": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/ui-honesty"
+      },
+      {
+        "suite": "work-queue",
+        "files": 6,
+        "exitCode": 0,
+        "signal": null,
+        "counts": {
+          "EXECUTED": 6,
+          "PASSED": 6,
+          "REUSED": 0,
+          "SKIPPED": 0,
+          "FAILED": 0,
+          "UNKNOWN": 0,
+          "NOT_RUN": 0,
+          "ANALYZED": 0
+        },
+        "report": "/workspace/artifacts/LocAI-v6852-gate-f/tree-revalidation-20261023T004327Z/reports/work-queue"
+      }
+    ]
+  },
+  "limits": [
+    "This is not a single uncached 308-file grid. It reconciles 114 fresh executions with 194 unchanged bundle-scoped PASS receipts.",
+    "No main promotion, release tag, official RELEASE claim, provider call, or production-source change.",
+    "Owner-accepted composer visual exceptions and outstanding Mac-native checks remain open."
+  ]
+}

@@ -1,5 +1,7 @@
 # LocAI v6.8.5.2 issue status
 
+Latest Gate F disposition: **FINAL IMPACT-SCOPED RECONCILIATION PASS / OWNER REVIEW REQUIRED / NOT RELEASED.** Candidate test-source commit `267345c947a91d51a068212f29f6060e07316d97`, tree `387c0e4caf9698ca8f87c533f52b3025d23ded46`. All 308 current test selections across 17 blocking suites reconcile PASS: 114 fresh uncached executions plus 194 still-valid bundle-scoped receipts; 0 failed, unknown, skipped, reused, or outstanding files. This was not a single full-grid run. See [`FINAL-MOUNTED-UI-RECONCILIATION-20261023.md`](qualification/v6.8.5.2/gate-f/FINAL-MOUNTED-UI-RECONCILIATION-20261023.md), the [file inventory](qualification/v6.8.5.2/gate-f/FINAL-RECONCILIATION-20261023.json), and external checksummed archive `/workspace/artifacts/LocAI-v6852-gate-f/final-mounted-ui-reconciliation-20261023.tar.gz` (SHA-256 `fb98beef55e5743e81a048f0ab3aa80b475a261922132a4a21c0ecc84abf43d2`). Production application, financial authority, dependencies and lockfile are unchanged. No main promotion, tag or official release is authorized.
+
 Status at source freeze: **OWNER ACCEPTED WITH DOCUMENTED VISUAL EXCEPTIONS / INDEPENDENT QUALIFICATION CANDIDATE / NOT RELEASED.**
 
 Branch: `fix/v6.8.5.2-gate-f-qualification`. Base delivery: `ec13ce12d7c06d41850c7f082cf1aae0d87a2a9f`; frozen product/test source: `80d6da717fc70f8084eb1d24a10b16806e078bc2`. The new version-bumped source SHA, full-grid result, and evidence checksums are added after qualification without rewriting earlier Gate A–E receipts.
@@ -19,4 +21,4 @@ Branch: `fix/v6.8.5.2-gate-f-qualification`. Base delivery: `ec13ce12d7c06d41850
 | M10 speed baselines | Partial evidence retained | Baselines completed; some warm-run measurements are unavailable. |
 | Local barge-in | Implemented; reliability limitation retained | Natural interruption works in all three local modes; first-attempt reliability remains imperfect. |
 
-No issue is closed by this document. GitHub #69 remains the v6.8.5.2 status thread; related owner follow-up stays discoverable on the existing TAI voice/tuning issues. Qualification results and archive location are recorded in the Gate F completion section after the authorized full run.
+No issue is closed by this document. GitHub #69 remains the v6.8.5.2 status thread; related owner follow-up stays discoverable on the existing TAI voice/tuning issues. The original failures and prior blocked state above are historical records; the latest bounded reconciliation is recorded in the linked Gate F closeout. No complete full-grid run or official release is claimed.

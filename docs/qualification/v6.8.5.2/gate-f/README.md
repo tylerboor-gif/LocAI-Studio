@@ -2,7 +2,13 @@
 
 This directory records the exact current-release execution inventory and Gate F receipts. The 6.8.5.2 release manifest continues to require all 17 permanent suite identities.
 
-## Recovery status
+## Latest checkpoint — mounted-UI recovery complete; owner review required
+
+Candidate `267345c947a91d51a068212f29f6060e07316d97` (tree `387c0e4caf9698ca8f87c533f52b3025d23ded46`) contains only the three authorized mounted-UI test corrections. On that clean committed source, all three corrected files passed uncached. The 111 previously tree-scoped PASS files invalidated by the new source tree were re-executed and passed; 194 bundle-scoped PASS receipts remain valid because their inputs, lockfile, environment and runner were unchanged. The reconciled 17-suite inventory is **308/308 PASS** (114 fresh executions + 194 input-valid carried receipts), with 0 unresolved current files. This is an impact-scoped reconciliation, **not a single complete full-grid run**. No main promotion, release tag, or RELEASE disposition is claimed; stop for owner review.
+
+The [final mounted-UI recovery report](FINAL-MOUNTED-UI-RECONCILIATION-20261023.md) and [file-level inventory](FINAL-RECONCILIATION-20261023.json) preserve suite and per-file provenance. External archive: `/workspace/artifacts/LocAI-v6852-gate-f/final-mounted-ui-reconciliation-20261023.tar.gz`, SHA-256 `fb98beef55e5743e81a048f0ab3aa80b475a261922132a4a21c0ecc84abf43d2`; its internal `SHA256SUMS` and sidecar are verified. The previous archive and failures remain unchanged.
+
+## Previous recovery status (preserved before mounted-UI corrections)
 
 The initial bounded campaign is preserved as incomplete: 102/308 current files executed, 99 PASS / 3 FAIL / 206 NOT RUN, zero reused/skipped/unknown. A recovery campaign on `0f30007b7482228a7ee3a0916aa02438073c6853` then executed 260 files (257 PASS / 3 FAIL), with 48 applicable bundle-scoped PASS receipts carried forward. The three original failures passed their corrected checks, but the campaign found three new mounted-UI failures; the candidate remains blocked and unqualified. The two historical checks remain closed and are not current PASS results. See the [three-failure RCA](RECOVERY-THREE-FAILURES.md), [resumed-run report](RECOVERY-RUN-20261023.md), and reconciled [recovery inventory](RECOVERY_INVENTORY.json). Full reports, logs and checksums are preserved externally and do not overwrite the original attempt.
 

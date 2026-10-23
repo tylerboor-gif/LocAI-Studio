@@ -42,6 +42,10 @@ Corrective branch `fix/v6.8.5.2-e1-owner-corrections`; product/test source `e8a2
 
 ---
 
+# Resume v6.8.5.2 — Gate F mounted-UI recovery owner review
+
+Current checkpoint: candidate source/test SHA `267345c947a91d51a068212f29f6060e07316d97` (tree `387c0e4caf9698ca8f87c533f52b3025d23ded46`), version 6.8.5.2. All 308 current test files reconcile PASS across 17 blocking suites using 114 fresh uncached executions plus 194 valid bundle-scoped carry-forward receipts. This was impact-scoped; no full-grid restart occurred. See `docs/qualification/v6.8.5.2/gate-f/FINAL-MOUNTED-UI-RECONCILIATION-20261023.md` and `.json`; the external archive SHA-256 is `fb98beef55e5743e81a048f0ab3aa80b475a261922132a4a21c0ecc84abf43d2`. The test-only correction is pushed to `fix/v6.8.5.2-gate-f-qualification`. Preserve prior failed receipts, outstanding composer visual exceptions and owner-deferred Mac checks. Await owner evidence review before any baseline promotion. No release/tag.
+
 # Resume v6.8.5.2 — corrective E1 OWNER VISUAL REVIEW HOLD
 
 Continue branch `fix/v6.8.5.2-e1-owner-corrections`; pushed corrective product/test source `9eb449397b53b9f6c4f36bfcd6053d303bb8bbad`, based on exact Opus `41d5ad8379d17c76444c8b0107b07d4116a1f603`. [Current handoff](docs/build-contract/v6.8.5.2/HANDOFF.md) and [visual evidence/RCA/receipts/open limits](docs/build-contract/v6.8.5.2/evidence/owner-corrective-e1/README.md) are authoritative for continuation; preserve all original A–D/E1 work.
