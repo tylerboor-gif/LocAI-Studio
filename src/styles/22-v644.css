@@ -52,8 +52,7 @@
    The transition veil belongs to entering a provider, not to moving between
    that provider's own pages. Suppressed when the shell marks the navigation
    as intra-provider. */
-.app-shell[data-nav="intra-provider"] .space-transition,
-.app-shell[data-nav="intra-provider"] .space-veil { display: none !important; }
+.app-shell[data-nav="intra-provider"] .space-transition { display: none !important; }
 
 /* ── §5.3 · generation settings in the pinned rail ───────────────────────────
    The composer lays its chips in a row; the rail is a narrow column, so the

@@ -89,6 +89,25 @@ proves({ claim: undefined as never, id: 'v6853.p2.every_text_entry_is_hard', evi
   } finally { root.remove(); g.getComputedStyle = old; }
 });
 
+proves({ claim: undefined as never, id: 'v6853.d2.sidebar_bottom_is_an_owner_spot', evidence: 'production-behavior', sourceRef: 'useTaiDock.gatherDockObstacles ownerHard (owner note: Mini may rest at the sidebar bottom)' }, () => {
+  const g = globalThis as { getComputedStyle?: unknown }, old = g.getComputedStyle;
+  g.getComputedStyle = () => ({ display: 'block', visibility: 'visible' });
+  Object.assign(globalThis, { innerWidth: 1440, innerHeight: 900 });
+  const box = (el: Element, r: R) => { (el as HTMLElement).getBoundingClientRect = () => ({ ...r, x: r.left, y: r.top, width: r.right - r.left, height: r.bottom - r.top, toJSON() {} }) as DOMRect; };
+  const shell = document.createElement('div'); document.body.append(shell);
+  try {
+    shell.innerHTML = '<aside class="sidebar"><button>Mission Control</button><button>Squad</button></aside><div class="tai-dock"></div>';
+    const side = shell.querySelector('.sidebar')!, [a, b] = [...side.querySelectorAll('button')];
+    box(side, { left: 0, top: 52, right: 224, bottom: 900 }); box(a, { left: 12, top: 94, right: 218, bottom: 134 }); box(b, { left: 12, top: 526, right: 218, bottom: 566 });
+    const dock = shell.querySelector('.tai-dock')!; box(dock, { left: 1200, top: 600, right: 1364, bottom: 834 });
+    const o = gatherDockObstacles(document, dock);
+    assert.ok(o.hard.some(h => h.left === 0 && h.bottom === 900), 'automatic placement keeps the whole sidebar hard (the open field is preferred)');
+    const own = o.ownerHard.find(h => h.left === 0 && h.top === 52)!;
+    assert.equal(own.bottom, 566 + 12, 'an owner-chosen spot may use the sidebar below its last tab, never over a tab');
+    assert.ok(taiDockPlan({ width: 1440, height: 900, hard: [own], soft: [], footprint: s => ({ width: s * TAI_RING_SCALE, height: s * TAI_RING_SCALE + 50 }), last: null }), 'the trimmed sidebar still leaves a plan');
+  } finally { shell.remove(); g.getComputedStyle = old; }
+});
+
 provesStatic({ claim: undefined as never, id: 'v6853.p2.one_layer_rule_and_tagged_composers', sourceRef: 'src/styles/71-v6852-void.css; data-tai-avoid in every space composer' }, () => {
   const css = readFileSync('src/styles/71-v6852-void.css', 'utf8');
   assert.match(css, /\.tai-dock \{ z-index: var\(--tai-dock-layer\); \}/); assert.match(css, /\[data-tai-avoid\] \{ z-index: var\(--tai-composer-layer\); \}/);

@@ -956,23 +956,9 @@ input[type="range"] {
 }
 [data-space="claude"] .topbar { border-bottom: 1px solid rgba(217, 119, 87, 0.38); }
 
-/* Transition veil: a quick fade through the page background masks the retheme,
-   so the switch reads as "traveling", not "flickering". */
-.space-veil {
-  position: fixed;
-  inset: 0;
-  z-index: 400;
-  background: var(--bg);
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.18s ease;
-}
-.space-veil.on {
-  opacity: 1;
-  pointer-events: auto;
-}
+/* v6.8.5.3 Gate D2 — the space-change veil (an opaque full-app fade) is retired: TAI's Hex Tunnel, or a ~120 ms
+   workspace crossfade without it, carries the change and nothing blanks. */
 @media (prefers-reduced-motion: reduce) {
-  .space-veil { transition: none; }
   .space-tab { transition: none; }
 }
 

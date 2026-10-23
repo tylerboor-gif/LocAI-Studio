@@ -106,7 +106,8 @@ provesStatic({ claim: ['v6852.void_geometry', 'v6852.void_composer'], id: 'v6852
   assert.match(glsl, /uniform vec4\s+u_void;/); assert.match(glsl, /uniform vec4\s+u_voidShape;/);
   // v6.8.5.3 Gate P: ONE void function spliced into both lattice shaders (Surface Field and TAI horizon).
   assert.match(glsl, /\$\{VOID_GLSL\}/); assert.match(src('src/components/tai/horizon/horizonShader.ts'), /\$\{VOID_GLSL\}/);
-  assert.ok(glsl.indexOf('q += voidSample(p, u_void, u_voidShape') > 0 && glsl.indexOf('q += voidSample(') < glsl.indexOf('if (u_pointerActive'), 'the void warps the sample before the pointer warp');
+  // v6.8.5.3 D2: the same shared function samples both openings (the composer's and the Mini orb's).
+  assert.ok(glsl.indexOf('q += voidSample2(p, u_void, u_voidShape') > 0 && glsl.indexOf('q += voidSample2(') < glsl.indexOf('if (u_pointerActive'), 'the void warps the sample before the pointer warp');
   const block = VOID_GLSL;
   assert.match(block, /S\.w <= 0\.001 \|\| any\(greaterThanEqual\(abs\(dp\), V\.zw \+ S\.y\)\)/, 'only fragments within the band do any work');
   assert.match(block, /float pull = \(1\.0 - t\) \* \(1\.0 - t\) \* \(1\.0 \+ 4\.0 \* t\);\s*return n \* \(S\.z \* pull \* S\.w\);/, 'the hex SAMPLE coordinate is displaced outward: the lattice falls into the opening');
@@ -120,7 +121,8 @@ provesStatic({ claim: ['v6852.void_geometry', 'v6852.void_composer'], id: 'v6852
   assert.ok(VOID_ENVELOPE.pushPx * fall(0, 96) <= VOID_ENVELOPE.pushPx, 'max displacement is the push');
   assert.equal((gl.match(/getContext\(/g) ?? []).length, 1, 'still one WebGL context');
   assert.equal((gl.match(/createProgram\(/g) ?? []).length, 1, 'still one program, no second pass');
-  assert.match(gl, /gl\.uniform4f\(u\.u_voidShape, 0, 0, 0, 0\)/, 'no composer → amount 0 → the block is skipped');
+  // v6.8.5.3 D2: both openings go through voidLattice.voidUniforms, which packs amount 0 when nothing claims the void.
+  assert.match(gl, /voidUniforms\(g, palette\.cell\)/); assert.match(src('src/surface/voidLattice.ts'), /if \(!vd\.geom \|\| vd\.amount <= 0\) return \{ V: \[0, 0, 0, 0\], S: \[0, 0, 0, 0\] \};/, 'no composer → amount 0 → the block is skipped');
   for (const s of [hook, vf]) {
     assert.doesNotMatch(s, /getContext|createElement\(['"]canvas|getImageData|<canvas/, 'no new canvas, context or per-pixel JS');
     assert.doesNotMatch(s, /\b(keydown|input|onChange|pointermove|mousemove)\b/, 'geometry is never driven by typing or the pointer');

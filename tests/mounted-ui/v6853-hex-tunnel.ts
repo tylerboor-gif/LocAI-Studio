@@ -1,5 +1,6 @@
 // v6.8.5.3 Gate D1 — the Hex Tunnel in the existing horizon canvas: one run at a time, live-tunable from the settings,
-// window grown to the viewport (Surface Field hole follows) with the stage taper off, lit in Mini through the in-transit
+// window grown to the viewport (Surface Field hole follows) while lens and line style keep the resting window; the mouth
+// opens from the photon ring outward and the destination emerges from the ring outward (continuity), lit in Mini through the in-transit
 // path at the Mini's real position, reduced motion never tunnels, at most +250 ms hold, one arrival reaction only after a
 // real success, and it settles cleanly. Pure bus projection + shader/source contract; pixels are browser evidence.
 import '../support/setup';
@@ -26,12 +27,15 @@ proves({ claim: undefined as never, id: 'v6853.d1.full_tunnel_owns_the_viewport_
   const peak = frames.reduce((m, f) => Math.max(m, f.u.tunnel[0]), 0);
   assert.ok(peak > 0.9, `tunnel presence peaks (${peak.toFixed(2)})`);
   const mid = frames[Math.floor(frames.length / 2)];
-  assert.deepEqual(mid.u.stage.slice(0, 2), [-1e6, 1e6], 'taper off while the tunnel owns the viewport');
+  assert.deepEqual(mid.u.win0, rest.u.win, 'lens and line style keep the resting window (no pop when the window grows)');
+  const mouths = frames.map(f => f.u.tunnelB[0]), exits = frames.map(f => f.u.tunnelB[1]);
+  assert.ok(mouths[0] <= rest.u.rh * 1.05 && mouths.filter(m => m > 0).every((m, i, a) => i === 0 || m >= a[i - 1] - 1e-6), 'the mouth opens from the photon ring outward');
+  assert.ok(exits[3] === 0 && Math.max(...exits) > 1100, 'the destination emerges from the ring outward until it covers the screen');
   assert.ok(mid.u.win[0] > 1100 && mid.bounds.w >= 1920, 'window and scissor cover the viewport');
   assert.ok(mid.u.c[0] === 960 && mid.u.c[1] === 420, 'TAI stays anchored: the vanishing point is his real centre');
   const flows = frames.map(f => f.u.tunnel[1]);
   const steps = flows.slice(1).map((f, i) => f - flows[i]);
-  assert.ok(steps.every(s => s >= -1e-9), 'inward travel only');
+  assert.ok(steps.every(s => s >= -1e-9), 'travel only forward');
   assert.ok(Math.max(...steps.slice(5, 14)) > steps[1] * 2, 'it accelerates');
   assert.ok(steps.at(-3)! < Math.max(...steps), 'and decelerates into the destination');
   assert.equal(horizon.tunnelActive, false, 'the run ended by itself (~500 ms)');
@@ -82,8 +86,10 @@ proves({ claim: undefined as never, id: 'v6853.d1.slider_ranges_and_saved_looks'
 });
 
 provesStatic({ claim: undefined as never, id: 'v6853.d1.one_canvas_ported_corridor', sourceRef: 'horizonShader.ts u_tunnel; TaiCompanion slider placement' }, () => {
-  assert.match(HZ_FRAG, /uniform vec4  u_tunnel;/); assert.match(HZ_FRAG, /float z = log\(max\(rt, u_rh\) \/ u_rh\);/, 'log-polar corridor around the horizon');
-  assert.match(HZ_FRAG, /line = mix\(line, max\(tl, tunnelStreak \* 0\.6\), tunnelT\);/, 'crossfades the same honeycomb into the corridor');
+  assert.match(HZ_FRAG, /uniform vec4  u_tunnel;/); assert.match(HZ_FRAG, /float dpt = pow\(r0 \/ rr, pa\);/, 'perspective corridor around the horizon (screen radius ∝ 1 / depth)');
+  assert.match(HZ_FRAG, /float inner = \(1\.0 - smoothstep\(0\.42, 0\.78, e0\)\)/, 'style follows the resting window');
+  assert.match(HZ_FRAG, /vec3 hc = hexCell\(tuv\);/, 'the corridor is the same honeycomb (hexEdge geometry)');
+  assert.match(HZ_FRAG, /acc = mix\(acc, tc \* W \* vFade, tunIn\);/, 'bounded by the mouth and the exit: it begins and ends on the flat lattice');
   const tc = readFileSync('src/components/tai/TaiCompanion.tsx', 'utf8');
   const i = (t: string) => tc.indexOf(t);
   assert.ok(i("'Speech light ripples'") < i('data-tai-tunnel-settings') && i('data-tai-tunnel-settings') < i("'Minimize warp'"), 'sliders sit after Speech light ripples, before Minimize warp');

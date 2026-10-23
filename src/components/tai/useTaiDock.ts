@@ -1,5 +1,6 @@
 import { useLayoutEffect, type RefObject } from 'react';
 import { horizon, subscribeHorizon } from './horizon/horizonBus';
+import { claimOrbVoid, releaseOrbVoid } from '../../surface/voidField';
 
 /** Dock destination; only measured occupied chrome contributes (every route; v6.8.5.3 Gate A). */
 export function taiDockLeft(viewport: number, dockWidth: number, occupiedLeft: number, occupiedRight = viewport, margin = 16): number {
@@ -100,10 +101,19 @@ export function taiDockPlan({ width, height, hard, soft, footprint, last = null,
   return choice;
 }
 
+const SIDEBAR = '.sidebar';
+const SIDEBAR_ITEMS = 'button, a[href], [role="button"], [role="tab"], [role="link"], input, select, label, h1, h2, h3, h4, h5, h6, p, [class*="label"], [class*="title"]';
+/** The bottom of the sidebar's real content (+12 px), or its full height when its content scrolls. */
+function sidebarContentBottom(el: HTMLElement, r: DOMRect): number {
+  if (el.scrollHeight > el.clientHeight + 1) return r.bottom;
+  let bottom = r.top;
+  for (const item of el.querySelectorAll(SIDEBAR_ITEMS)) { const b = visible(item); if (b && b.bottom > bottom) bottom = b.bottom; }
+  return Math.min(r.bottom, bottom + 12);
+}
 const visible = (el: Element) => { const r = el.getBoundingClientRect(); if (r.width < 1 || r.height < 1) return null; const s = typeof getComputedStyle === 'function' ? getComputedStyle(el) : null; return s?.visibility === 'hidden' || s?.display === 'none' || (el as HTMLElement).closest?.('[hidden]') ? null : r; };
 const rectOf = (r: DOMRect | Rect, pad = 0): Rect => ({ left: r.left - pad, top: r.top - pad, right: r.right + pad, bottom: r.bottom + pad });
 /** Hard and soft obstacles in the current layout (the dock and its own whisper composer excluded). */
-export function gatherDockObstacles(doc: Document, dock: Element): { hard: Rect[]; soft: Rect[]; hardEls: HTMLElement[] } {
+export function gatherDockObstacles(doc: Document, dock: Element): { hard: Rect[]; ownerHard: Rect[]; soft: Rect[]; hardEls: HTMLElement[] } {
   const mine = (el: Element) => dock.contains(el) || el.contains(dock) || !!el.closest('.tai-whisper, .tai-horizon-canvas, [data-tai-move]');
   const hardEls = new Set<HTMLElement>();
   for (const el of doc.querySelectorAll<HTMLElement>(TAI_HARD)) if (!mine(el)) hardEls.add(el);
@@ -112,8 +122,16 @@ export function gatherDockObstacles(doc: Document, dock: Element): { hard: Rect[
     hardEls.add(el);                                        // the control itself, always
     const box = el.closest<HTMLElement>(ENTRY_CONTAINER); if (box) hardEls.add(box);   // and its composer, when recognisable
   }
-  const hard: Rect[] = [];
-  for (const el of hardEls) { const r = visible(el); if (r) hard.push(rectOf(r, el.matches(ENTRY_CONTAINER) || el.matches(ENTRY) ? 4 : 0)); }
+  // `ownerHard` is what an owner-chosen spot (Move) must clear. v6.8.5.3 D2 (owner): there the left navigation sidebar is
+  // hard only down to its last tab, so the owner may rest the Mini in the empty space at its bottom (never over a tab; a
+  // scrolled sidebar stays hard). Automatic placement keeps the whole sidebar hard and prefers the open field.
+  const hard: Rect[] = [], ownerHard: Rect[] = [];
+  for (const el of hardEls) {
+    const r = visible(el); if (!r) continue;
+    const rect = rectOf(r, el.matches(ENTRY_CONTAINER) || el.matches(ENTRY) ? 4 : 0);
+    hard.push(rect);
+    ownerHard.push(el.matches(SIDEBAR) ? { ...rect, bottom: sidebarContentBottom(el, r) } : rect);
+  }
   const soft: Rect[] = [];
   const root = doc.querySelector('.main-content') ?? doc.body;
   for (const el of root.querySelectorAll(SOFT)) {
@@ -121,7 +139,7 @@ export function gatherDockObstacles(doc: Document, dock: Element): { hard: Rect[
     if (mine(el) || hardEls.has(el as HTMLElement)) continue;
     const r = visible(el); if (r && r.width * r.height < 0.5 * window.innerWidth * window.innerHeight) soft.push(rectOf(r));
   }
-  return { hard, soft, hardEls: [...hardEls] };
+  return { hard, ownerHard, soft, hardEls: [...hardEls] };
 }
 /** v6.8.5.3 Gate A — fired by the persistent TAI host after the app shell commits a route. The Mini stays where it is
  *  through the change and re-measures once the destination's real layout has settled; it never assumes a layout. */
@@ -145,10 +163,19 @@ export function useTaiDock(active: boolean, reduced: boolean, ref: RefObject<HTM
     let lastHard: Rect[] = [], lastFootprint: (size: number) => { width: number; height: number } = size => ({ width: size, height: size });
     const observed = new Set<HTMLElement>();
     const queue = () => { if (scheduled == null) scheduled = requestAnimationFrame(() => { scheduled = null; place(); }); };
+    /* v6.8.5.3 D2 (owner) — the honeycomb around the resting Mini falls inward into his photon ring, exactly as it falls
+       into a composer (the Surface Field's second void, voidField.ts `orb`). Claimed where he settles: after a placement
+       warp lands, never mid-flight; released when he leaves the dock. */
+    const voidOwner = Symbol('tai-mini-orb');
+    const claimOrb = () => {
+      const r = orb.getBoundingClientRect(); if (r.width < 1) { releaseOrbVoid(voidOwner); return; }
+      const R = r.width / 2 * TAI_RING_SCALE * Math.max(1, horizon.state.settings.size), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+      claimOrbVoid(voidOwner, { x: cx - R, y: cy - R, w: 2 * R, h: 2 * R, r: R });
+    };
     const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(queue);
     const place = () => {
       const t0 = performance.now();
-      const { hard, soft, hardEls } = gatherDockObstacles(document, dock);
+      const { hard, ownerHard, soft, hardEls } = gatherDockObstacles(document, dock);
       // A composer that grows (multi-line draft) resizes: observed, so TAI moves only if it now overlaps him.
       for (const el of observed) if (!hardEls.includes(el)) { ro?.unobserve(el); observed.delete(el); }
       for (const el of hardEls) if (!observed.has(el)) { ro?.observe(el); observed.add(el); }
@@ -159,12 +186,12 @@ export function useTaiDock(active: boolean, reduced: boolean, ref: RefObject<HTM
       const footprint = (size: number) => ({ width: Math.max(size * ring, Math.min(260, dock.querySelector<HTMLElement>('.tai-dock-actions')?.offsetWidth ?? 0)), height: size * ring + below });
       // The owner's chosen spot wins while it is still inside the viewport and clear of every hard obstacle.
       const own = ownerSpot && ((f: { width: number; height: number }) => ownerSpot!.left >= 0 && ownerSpot!.top >= 0 && ownerSpot!.left + f.width <= window.innerWidth && ownerSpot!.top + f.height <= window.innerHeight
-        && !hard.some(r => !(ownerSpot!.left + f.width <= r.left || ownerSpot!.left >= r.right || ownerSpot!.top + f.height <= r.top || ownerSpot!.top >= r.bottom)))(footprint(ownerSpot.size));
+        && !ownerHard.some(r => !(ownerSpot!.left + f.width <= r.left || ownerSpot!.left >= r.right || ownerSpot!.top + f.height <= r.top || ownerSpot!.top >= r.bottom)))(footprint(ownerSpot.size));
       if (ownerSpot && !own) ownerSpot = null;
       const plan = own && ownerSpot ? { ...ownerSpot, soft: 0, score: 0, clean: true } : taiDockPlan({ width: window.innerWidth, height: window.innerHeight, hard, soft, footprint, last });
       dock.dataset.taiDockCostMs = (performance.now() - t0).toFixed(2);
       dock.dataset.taiDockPlacement = !plan ? 'no-safe-region' : own ? 'owner' : plan.clean ? 'clear' : 'least-crowded';
-      lastHard = hard; lastFootprint = footprint;
+      lastHard = ownerHard; lastFootprint = footprint;
       // No hard-free region (a viewport-covering modal): keep the last placement; composers and dialogs paint above.
       if (!plan) { dock.style.width = oldWidth; orb.style.width = oldOrbWidth; orb.style.height = oldOrbHeight; return; }
       last = { left: plan.left, top: plan.top, size: plan.size };
@@ -173,14 +200,16 @@ export function useTaiDock(active: boolean, reduced: boolean, ref: RefObject<HTM
       dock.style.width = `${size}px`; orb.style.width = orb.style.height = `${size}px`;
       dock.dataset.taiDockSize = String(size);
       const left = `${plan.left + overhang}px`, top = `${plan.top + (size * ring - size) / 2}px`;
-      if (dock.style.left === left && dock.style.top === top) return;
+      if (dock.style.left === left && dock.style.top === top) { if (!animation || animation.playState !== 'running') claimOrb(); return; }
       dock.style.right = dock.style.bottom = 'auto'; dock.style.left = left; dock.style.top = top;
       const next = dock.getBoundingClientRect();
       if (placed && !reduced && dock.animate && (first.left !== next.left || first.top !== next.top)) {
         const warp = moving ? TAI_MOVE_WARP : { duration: 280, easing: 'ease-out' };
         animation = dock.animate([{ transform: `translate(${first.left-next.left}px, ${first.top-next.top}px)` }, { transform: 'none' }], warp);
         horizon.trackTransition(animation);
-      }
+        releaseOrbVoid(voidOwner);
+        const landing = animation; landing.addEventListener('finish', () => { if (animation === landing) claimOrb(); }, { once: true });
+      } else claimOrb();
       placed = true;
     };
     place();
@@ -214,6 +243,6 @@ export function useTaiDock(active: boolean, reduced: boolean, ref: RefObject<HTM
     let settle: number | null = null;
     const routed = () => { if (settle != null) cancelAnimationFrame(settle); settle = requestAnimationFrame(() => { settle = null; queue(); }); };
     window.addEventListener(TAI_ROUTE_EVENT, routed);
-    return () => { if (mover) mover.current = null; window.removeEventListener(TAI_ROUTE_EVENT, routed); if (settle != null) cancelAnimationFrame(settle); unsubscribe(); ro?.disconnect(); mo?.disconnect(); window.removeEventListener('resize', queue); document.removeEventListener('transitionend', transition); if (scheduled != null) cancelAnimationFrame(scheduled); animation?.cancel(); };
+    return () => { releaseOrbVoid(voidOwner); if (mover) mover.current = null; window.removeEventListener(TAI_ROUTE_EVENT, routed); if (settle != null) cancelAnimationFrame(settle); unsubscribe(); ro?.disconnect(); mo?.disconnect(); window.removeEventListener('resize', queue); document.removeEventListener('transitionend', transition); if (scheduled != null) cancelAnimationFrame(scheduled); animation?.cancel(); };
   }, [active, reduced, ref]);
 }

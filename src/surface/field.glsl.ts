@@ -71,6 +71,7 @@ uniform float u_dpr;          // device pixels per CSS pixel
 uniform float u_ambient;      // 0 = still until touched, 1 = alive on its own
 uniform vec4  u_void;         // v6.8.5.2: the composer opening — centre xy, half size zw (CSS px)
 uniform vec4  u_voidShape;    // corner radius, band (px beyond the edge), push (max px), amount 0..1
+uniform vec4  u_void2, u_voidShape2; // v6.8.5.3 D2: the Mini orb's opening, same layout
 
 const float SQRT3 = 1.7320508075688772;
 
@@ -118,7 +119,7 @@ vec2 warpAndPulse(vec2 p, out float pulse) {
      with the TAI horizon so the two renderers bend it identically). Measured on the UNWARPED pixel so the opening never
      moves with the cursor; the rest of the screen pays one compare. */
   float voidBend;
-  q += voidSample(p, u_void, u_voidShape, voidBend, voidRim, voidFade, voidWarm);
+  q += voidSample2(p, u_void, u_voidShape, u_void2, u_voidShape2, voidBend, voidRim, voidFade, voidWarm);
 
   if (u_pointerActive > 0.5) {
     vec2 d = q - u_pointer;

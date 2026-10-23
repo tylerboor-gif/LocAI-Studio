@@ -1,5 +1,6 @@
 import {createCreativeSpendSink,type CreativeSpendMeta} from './utils/creativeSpend';
 import { prepareTaiImageDraft } from './utils/tai/imageDraft';
+import { taiPassageAvailable } from './utils/tai/hostBridge';
 import {QualificationDraftPanel,type QualificationInsertion} from "./components/QualificationDraftPanel";
 import { navigateLabPlan } from './utils/testLab/navigation';
 import type { NavigationPlan, WorkspaceNavigationRequest } from './utils/testLab/commands';
@@ -935,7 +936,6 @@ export default function App() {
   const [showKeyModal, setShowKeyModal] = useState(false);
   const [pendingSpace, setPendingSpace] = useState<'gpt' | 'compare'>('gpt');
   const [keyDraft, setKeyDraft] = useState('');
-  const [spaceTransitioning, setSpaceTransitioning] = useState(false);
   const [gptModels, setGptModels] = useState<{ chat: OpenAIModelInfo[]; image: OpenAIModelInfo[]; code: OpenAIModelInfo[] }>({ chat: OPENAI_CHAT_FALLBACK, image: OPENAI_IMAGE_FALLBACK, code: OPENAI_CODE_FALLBACK });
   const gptModelsLoadedRef = React.useRef(false);
   const gptModelsFetchedAtRef = React.useRef(0);   // v5.3.2.2 — see the re-check below
@@ -1676,6 +1676,12 @@ export default function App() {
     claimLocal(target);
   }, [activeLocal, claimLocal]);
 
+  /** v6.8.5.3 Gate D2 — without TAI's tunnel, a space change crossfades the workspace for ~120 ms (never blanks it). */
+  function spaceCrossfade() {
+    if (taiPassageAvailable()) return;
+    const main = document.querySelector<HTMLElement>('.main-content');
+    if (main && typeof main.animate === 'function') main.animate([{ opacity: 0.55 }, { opacity: 1 }], { duration: 120, easing: 'ease-out' });
+  }
   function runSpaceTransition(target: SpaceId, landing?: Page) {
     if (SPACES[target].retired) { setActiveSpace('hub'); navigate('retired-local'); return; }
     /* ── ⚠️ v6.4.4 (§6.2) — THE VEIL BELONGS TO CHANGING PROVIDER, NOT PAGE ───
@@ -1695,8 +1701,12 @@ export default function App() {
       navigate(landing);                                  // sibling: immediate
       return;
     }
-    setSpaceTransitioning(true);
-    setTimeout(() => {
+    /* v6.8.5.3 Gate D2 (owner decision) — the Hex Tunnel REPLACES the veil. The old transition blanked the whole app with
+       an opaque fade for ~430 ms and committed the route at 170 ms. The route now commits at once (never delayed by an
+       animation); the persistent TAI host opens the tunnel for the committed route. When there is no tunnel (TAI closed,
+       reduced motion, the horizon off or its graphics lost), a ~120 ms crossfade of the workspace stands in; nothing blanks. */
+    spaceCrossfade();
+    {
       setActiveSpace(target);
       // v3.8.1: the landing page now comes from the registry, NOT from an
       // if/else chain whose final `else` was GPT. That fallback is what made the
@@ -1749,8 +1759,7 @@ export default function App() {
       } else if (target === 'kimi') {
         if (kimiKey) void fetchKimiCatalog(kimiKey).then(cat => setKimiModels(cat.models));
       }
-    }, 170);
-    setTimeout(() => setSpaceTransitioning(false), 430);
+    }
   }
 
   /**
@@ -2997,10 +3006,9 @@ export default function App() {
     }
     // Redoing an xAI generation from inside another space returns home first.
     if (activeSpace !== 'xai') {
-      setSpaceTransitioning(true);
+      spaceCrossfade();
       setActiveSpace('xai');
       setShowWelcome(false);
-      setTimeout(() => setSpaceTransitioning(false), 430);
     }
     if (entry.mode === 'video-extend') {
       navigate('video-continue');
@@ -5544,7 +5552,6 @@ export default function App() {
       )}
       </StudioRailHost>
       {/* Space transition veil — persists for key-entry and every switch */}
-      <div className={`space-veil ${spaceTransitioning ? 'on' : ''}`} aria-hidden />
 
       {/* First-visit GPT key modal (only when no key is stored) */}
       {showKeyModal && (
@@ -5604,7 +5611,7 @@ export default function App() {
       <PreviewPane />
       {/* v6.8.5.3 Gate A — the persistent TAI host. Last for the same positional reason; everything it draws outside
           Test Lab is position:fixed, and the full stage is portaled into Test Lab's slot. */}
-      <Suspense fallback={null}><TaiAppHost route={page} onNavigate={routeLabCommand} xaiApiKey={apiKey} radialContext={radialContext} onTaiImageDraft={onTaiImageDraft} /></Suspense>
+      <Suspense fallback={null}><TaiAppHost route={page} space={activeSpace} onNavigate={routeLabCommand} xaiApiKey={apiKey} radialContext={radialContext} onTaiImageDraft={onTaiImageDraft} /></Suspense>
     </div>
     </CollectionProvider>
     </PromptDrawerProvider>

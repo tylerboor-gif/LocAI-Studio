@@ -23,14 +23,15 @@ provesStatic({ claim: undefined as never, id: 'v6853.p.one_envelope_both_rendere
   const field = src('src/surface/field.glsl.ts'), hz = src('src/components/tai/horizon/horizonShader.ts');
   const fieldGl = src('src/surface/renderer.webgl.ts'), hzGl = src('src/components/tai/horizon/horizonCanvas.ts');
   for (const s of [field, hz]) { assert.match(s, /\$\{VOID_GLSL\}/, 'the one void function is spliced verbatim'); assert.doesNotMatch(s.replace(VOID_GLSL, ''), /vec2 voidSample\(/, 'no private copy'); }
-  // Same uniform packing (centre, half size | radius, cell-relative band and push, amount) from the same claim.
-  const pack = /uniform4f\((?:u|loc)\.u_void, vd\.geom\.x \+ vd\.geom\.w \/ 2, vd\.geom\.y \+ vd\.geom\.h \/ 2, vd\.geom\.w \/ 2, vd\.geom\.h \/ 2\)/;
-  assert.match(fieldGl, pack); assert.match(hzGl, pack);
-  assert.match(fieldGl, /cellRelativeVoid\(\{ geom: vd\.geom, band: vd\.band, push: vd\.push \}, palette\.cell\)/);
-  assert.match(hzGl, /cellRelativeVoid\(\{ geom: vd\.geom, band: vd\.band, push: vd\.push \}, pal\.cell\)/);
-  assert.match(hzGl, /u_voidShape, vd\.geom\.r, local\.band, local\.push, vd\.amount\)/); assert.match(fieldGl, /u_voidShape, vd\.geom\.r, local\.band, local\.push, vd\.amount\)/);
+  // Same uniform packing (centre, half size | radius, cell-relative band and push, amount) from the same claim — one helper
+  // (voidLattice.voidUniforms) for both renderers, for the composer's opening and (v6.8.5.3 D2) the Mini orb's.
+  const lattice = src('src/surface/voidLattice.ts');
+  assert.match(lattice, /V: \[vd\.geom\.x \+ vd\.geom\.w \/ 2, vd\.geom\.y \+ vd\.geom\.h \/ 2, vd\.geom\.w \/ 2, vd\.geom\.h \/ 2\], S: \[vd\.geom\.r, local\.band, local\.push, vd\.amount\]/);
+  assert.match(lattice, /const local = cellRelativeVoid\(\{ geom: vd\.geom, band: vd\.band, push: vd\.push \}, cell\);/);
+  assert.match(fieldGl, /\[vd, u\.u_void, u\.u_voidShape\], \[vo, u\.u_void2, u\.u_voidShape2\]/); assert.match(fieldGl, /voidUniforms\(g, palette\.cell\)/);
+  assert.match(hzGl, /\[voidFrame\(\), loc\.u_void, loc\.u_voidShape\], \[orbVoidFrame\(\), loc\.u_void2, loc\.u_voidShape2\]/); assert.match(hzGl, /voidUniforms\(g, pal\.cell\)/);
   // The horizon yields its own lens inside the band (no stretched rectangles) and fades cells into the opening.
-  assert.match(hz, /sv = mix\(sv, v, clamp\(vBend \* 1\.6, 0\.0, 1\.0\)\);\s*vec2 src = u_c \+ sv \+ vOff;/);
+  assert.match(hz, /sv = mix\(sv, v, clamp\(vBend \* 1\.6, 0\.0, 1\.0\)\);[\s\S]{0,700}vec2 src = u_c \+ sv \+ vOff;/);
   assert.match(hz, /\* W \* vFade;/);
   // Reference lighting: cool run, warm ends, in both themes, in both renderers.
   assert.match(VOID_GLSL, /vec3 voidRimColor\(float warm, float dark\)/);

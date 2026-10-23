@@ -20,12 +20,12 @@ import { HZ_VERT, HZ_FRAG } from './horizonShader';
 import { horizon, horizonFrame, subscribeHorizon, type HorizonFrame } from './horizonBus';
 import { createProbe, readPalette, type FieldPalette } from '../../../surface/palette';
 import { getTier, subscribeTier } from '../../../surface/tier';
-import { subscribeVoid, voidFrame } from '../../../surface/voidField';
-import { cellRelativeVoid } from '../../../surface/voidLattice';
+import { orbVoidFrame, subscribeVoid, voidFrame } from '../../../surface/voidField';
+import { voidUniforms } from '../../../surface/voidLattice';
 
 const UNIFORMS = ['u_res', 'u_dpr', 'u_view', 'u_c', 'u_rh', 'u_win', 'u_on', 'u_lens', 'u_depth', 'u_blackPoint', 'u_restExterior', 'u_ring', 'u_ringW', 'u_drag',
   'u_oscPhase', 'u_beamPhase', 'u_inflow', 'u_time', 'u_energy', 'u_dark', 'u_opacity', 'u_stretch', 'u_dir', 'u_rip', 'u_ripGain',
-  'u_breath', 'u_breathV', 'u_ringTint', 'u_cell', 'u_offY', 'u_crisp', 'u_edgeA', 'u_ink', 'u_t1', 'u_t2', 'u_t3', 'u_stage', 'u_aperture', 'u_scan', 'u_sight', 'u_scanDetail', 'u_void', 'u_voidShape', 'u_tunnel'] as const;
+  'u_breath', 'u_breathV', 'u_ringTint', 'u_cell', 'u_offY', 'u_crisp', 'u_edgeA', 'u_ink', 'u_t1', 'u_t2', 'u_t3', 'u_stage', 'u_aperture', 'u_scan', 'u_sight', 'u_scanDetail', 'u_void', 'u_voidShape', 'u_void2', 'u_voidShape2', 'u_tunnel', 'u_tunnelB', 'u_win0'] as const;
 
 /** Render-scale steps the quality guard walks down (CSS px → device px). */
 const SCALES = [1.5, 1.25, 1.0, 0.85];
@@ -100,7 +100,23 @@ export function mountHorizonCanvas(onFault: (reason: string | null) => void = ()
   // ── CSS hole in the backdrop (TAI's stylesheet consumes these) ──
   const root = document.documentElement;
   let holeKey = '';
+  // v6.8.5.3 Gate D2 — the workspace reveal during a tunnel: a bounded radial mask on the existing workspace (no copy, no
+  // screenshot, no GL). The workspace dims where the passage is open (between TAI's disc / the emerging destination and
+  // the mouth) and re-forms from TAI outward as the destination emerges. Pointer input, focus and scroll are untouched.
+  let passageEl: HTMLElement | null = null, passageKey = '';
+  const setPassage = (p: HorizonFrame['passage']) => {
+    const el = p ? document.querySelector<HTMLElement>('.main-content') : null;
+    if (passageEl && passageEl !== el) { passageEl.style.removeProperty('mask-image'); passageEl.style.removeProperty('-webkit-mask-image'); delete passageEl.dataset.taiPassage; passageEl = null; passageKey = ''; }
+    if (!p || !el || p.mouth <= p.inner + 2) { if (passageEl) { passageEl.style.removeProperty('mask-image'); passageEl.style.removeProperty('-webkit-mask-image'); delete passageEl.dataset.taiPassage; passageEl = null; passageKey = ''; } return; }
+    const r = el.getBoundingClientRect(), x = p.x - r.left, y = p.y - r.top;
+    const inner = p.inner, soft = Math.min(inner + 80, p.mouth), mouth = Math.max(p.mouth, soft);
+    const mask = `radial-gradient(circle at ${x.toFixed(1)}px ${y.toFixed(1)}px, #000 ${inner.toFixed(1)}px, rgba(0,0,0,.14) ${soft.toFixed(1)}px, rgba(0,0,0,.14) ${mouth.toFixed(1)}px, #000 ${(mouth + 40).toFixed(1)}px)`;
+    if (mask === passageKey) return;
+    passageKey = mask; passageEl = el; el.dataset.taiPassage = 'on';
+    el.style.setProperty('-webkit-mask-image', mask); el.style.setProperty('mask-image', mask);
+  };
   const setHole = (f: HorizonFrame | null) => {
+    setPassage(f && f.lattice && !lost && !document.hidden ? f.passage : null);
     if (!f || !f.lattice || lost || document.hidden || f.u.on * f.u.opacity <= 0.002) {
       if (holeKey) { delete root.dataset.taiHorizon; for (const key of ['--tai-hx','--tai-hy','--tai-hrx','--tai-hry','--tai-horizon-alpha']) root.style.removeProperty(key); holeKey = ''; }
       return;
@@ -139,7 +155,7 @@ export function mountHorizonCanvas(onFault: (reason: string | null) => void = ()
       if (f.settled && !horizon.transitioning) { sleeping = true; cancelAnimationFrame(raf); raf = 0; }
       return;
     }
-    const voidMoving = voidFrame(now).animating;
+    const voidMoving = voidFrame(now).animating || orbVoidFrame(now).animating;
     const target = Math.min(voidMoving ? 60 : f.targetFps, fpsCap);
     if (target === 0 && wasActive && f.settled) return;      // reduced motion, nothing changed
     if (target > 0 && now - lastDraw < 1000 / target - 3 && wasActive) return;
@@ -148,7 +164,7 @@ export function mountHorizonCanvas(onFault: (reason: string | null) => void = ()
     }
     lastDraw = now; drawN++;
     try { const painted = draw(f); const error = gl.getError(); if (error !== gl.NO_ERROR) throw new Error(`GL ${error}`); setHole(painted ? f : null); }
-    catch (error) { canvas.style.visibility = 'hidden'; lost = true; cancelAnimationFrame(raf); raf = 0; setHole(null); onFault(`Horizon drawing stopped (${error instanceof Error ? error.message : 'graphics fault'}); original backdrop preserved.`); return; }
+    catch (error) { canvas.style.visibility = 'hidden'; lost = true; horizon.setDrawable(false); cancelAnimationFrame(raf); raf = 0; setHole(null); onFault(`Horizon drawing stopped (${error instanceof Error ? error.message : 'graphics fault'}); original backdrop preserved.`); return; }
     wasActive = true;
     // Guard: sustained p95 between OUR frames above 1.6× the target interval → step down.
     guardT += raw;
@@ -188,15 +204,12 @@ export function mountHorizonCanvas(onFault: (reason: string | null) => void = ()
     gl.uniform3fv(loc.u_ringTint, U.ringTint);
     gl.uniform3f(loc.u_stage, U.stage[0], U.stage[1], U.stage[2]);
     gl.uniform3f(loc.u_aperture, U.aperture[0], U.aperture[1], U.aperture[2]); gl.uniform3f(loc.u_scan, U.scan[0], U.scan[1], U.scan[2]);
-    gl.uniform4fv(loc.u_sight, U.sight); gl.uniform4fv(loc.u_scanDetail, U.scanDetail); gl.uniform4fv(loc.u_tunnel, U.tunnel);
+    gl.uniform4fv(loc.u_sight, U.sight); gl.uniform4fv(loc.u_scanDetail, U.scanDetail); gl.uniform4fv(loc.u_tunnel, U.tunnel); gl.uniform4fv(loc.u_tunnelB, U.tunnelB); gl.uniform2f(loc.u_win0, U.win0[0], U.win0[1]);
     gl.uniform1f(loc.u_cell, pal.cell); gl.uniform1f(loc.u_offY, ed.offY); gl.uniform1f(loc.u_crisp, ed.crisp); gl.uniform1f(loc.u_edgeA, ed.a);
-    // Gate P: the composer void with the Surface Field's own envelope, so the two lattices bend identically.
-    const vd = voidFrame();
-    if (vd.geom && vd.amount > 0) {
-      const local = cellRelativeVoid({ geom: vd.geom, band: vd.band, push: vd.push }, pal.cell);
-      gl.uniform4f(loc.u_void, vd.geom.x + vd.geom.w / 2, vd.geom.y + vd.geom.h / 2, vd.geom.w / 2, vd.geom.h / 2);
-      gl.uniform4f(loc.u_voidShape, vd.geom.r, local.band, local.push, vd.amount);
-    } else gl.uniform4f(loc.u_voidShape, 0, 0, 0, 0);
+    // Gate P: the composer void (and, D2, the Mini orb's) with the Surface Field's own envelope: both lattices bend identically.
+    for (const [g, V, S] of [[voidFrame(), loc.u_void, loc.u_voidShape], [orbVoidFrame(), loc.u_void2, loc.u_voidShape2]] as const) {
+      const w = voidUniforms(g, pal.cell); gl.uniform4fv(V, w.V); gl.uniform4fv(S, w.S);
+    }
     gl.uniform3fv(loc.u_ink, pal.ink); gl.uniform3fv(loc.u_t1, pal.t1); gl.uniform3fv(loc.u_t2, pal.t2); gl.uniform3fv(loc.u_t3, pal.t3);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.disable(gl.SCISSOR_TEST);
@@ -205,8 +218,8 @@ export function mountHorizonCanvas(onFault: (reason: string | null) => void = ()
   };
 
   let restores = 0, restoreTimer = 0;
-  const onLost = (e: Event) => { e.preventDefault(); canvas.style.visibility = 'hidden'; prog = null; vao = null; loc = {}; lost = true; cancelAnimationFrame(raf); raf = 0; setHole(null); onFault('Horizon context lost; original backdrop preserved.'); };
-  const onRestored = () => { if (disposed) return; lost = ++restores > 2 || !build(); wasActive = false; if (lost) { setHole(null); onFault('Horizon restore failed; original backdrop preserved. Toggle horizon to retry.'); } else { canvas.style.visibility = ''; onFault(null); sleeping = false; last = performance.now(); if (!document.hidden) raf = requestAnimationFrame(frame); } };
+  const onLost = (e: Event) => { e.preventDefault(); canvas.style.visibility = 'hidden'; prog = null; vao = null; loc = {}; lost = true; horizon.setDrawable(false); cancelAnimationFrame(raf); raf = 0; setHole(null); onFault('Horizon context lost; original backdrop preserved.'); };
+  const onRestored = () => { if (disposed) return; lost = ++restores > 2 || !build(); wasActive = false; horizon.setDrawable(!lost); if (lost) { setHole(null); onFault('Horizon restore failed; original backdrop preserved. Toggle horizon to retry.'); } else { canvas.style.visibility = ''; onFault(null); sleeping = false; last = performance.now(); if (!document.hidden) raf = requestAnimationFrame(frame); } };
   const visibility = () => { cancelAnimationFrame(raf); raf = 0; sleeping = false; setHole(null); wasActive = false; if (document.hidden) { if (!lost) { gl.disable(gl.SCISSOR_TEST); gl.clear(gl.COLOR_BUFFER_BIT); } } else if (!disposed && !lost) { last = performance.now(); raf = requestAnimationFrame(frame); } };
   const wake = () => { if (!sleeping || disposed || lost || document.hidden || raf) return; sleeping = false; last = performance.now(); raf = requestAnimationFrame(frame); };
   const unWake = subscribeHorizon(wake), unVoid = subscribeVoid(() => { lastDraw = -1e9; wake(); });
@@ -214,13 +227,14 @@ export function mountHorizonCanvas(onFault: (reason: string | null) => void = ()
   canvas.addEventListener('webglcontextlost', onLost);
   canvas.addEventListener('webglcontextrestored', onRestored);
   raf = requestAnimationFrame(frame);
+  horizon.setDrawable(true);
 
   return {
     stats: () => ({ fps, drawsPerSec: dps, scale: Math.min(window.devicePixelRatio || 1, SCALES[scaleIdx]), shadedMpx: shaded / 1e6,
       p95, lost, tier: edge().tier, hole: !!root.dataset.taiHorizon }),
     simulateLoss: () => { const ext = gl.getExtension('WEBGL_lose_context'); if (ext) { ext.loseContext(); restoreTimer = window.setTimeout(() => { if (!disposed) ext.restoreContext(); }, 1500); } },
     dispose: () => {
-      disposed = true; cancelAnimationFrame(raf); unWake(); unVoid(); window.clearTimeout(restoreTimer); setHole(null); document.removeEventListener('visibilitychange', visibility);
+      disposed = true; horizon.setDrawable(false); cancelAnimationFrame(raf); unWake(); unVoid(); window.clearTimeout(restoreTimer); setHole(null); document.removeEventListener('visibilitychange', visibility);
       mq?.removeEventListener('change', repalette); mo?.disconnect(); unTier(); probe?.remove();
       canvas.removeEventListener('webglcontextlost', onLost); canvas.removeEventListener('webglcontextrestored', onRestored);
       releaseObjects(); gl.getExtension('WEBGL_lose_context')?.loseContext();

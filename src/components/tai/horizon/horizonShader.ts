@@ -56,9 +56,12 @@ uniform vec3  u_aperture;  // camera look: presence, opening (0.2–1), shutter 
 uniform vec4 u_sight;     // damped focus, confirmed lock pulse, one-shot camera request, kind
 uniform vec4 u_scanDetail; // frame morph, schematic regions, attention phase, actual model examination
 uniform vec3  u_scan;      // screen look: frame presence, sweep position (0–1), sweep strength
-uniform vec4  u_tunnel;    // v6.8.5.3 Gate D: Hex Tunnel presence, inward travel (cells), rotational shear, glow
+uniform vec4  u_tunnel;    // v6.8.5.3 Gate D: Hex Tunnel presence, travel (cells), rotational shear, glow
+uniform vec4  u_tunnelB;   // mouth radius, exit radius (CSS px), perspective exponent, isotropic radius r0 (CSS px)
+uniform vec2  u_win0;      // the resting window: lens and line style never follow the tunnel's grown window
 uniform vec4  u_void;      // v6.8.5.3 Gate P: the composer opening (centre xy, half size zw) — same data as the Surface Field
 uniform vec4  u_voidShape; // radius, band, push, amount — the one cell-relative envelope (voidLattice cellRelativeVoid)
+uniform vec4  u_void2, u_voidShape2; // v6.8.5.3 D2: the Mini orb's opening (same layout; the Surface Field draws it too)
 
 // Living Surface lattice + palette (read from LocAI's own tokens, never changed)
 uniform float u_cell;      // --sf-cell
@@ -80,6 +83,14 @@ float hexEdge(vec2 uv) {
 }
 vec4 over(vec4 top, vec4 bot) { return top + bot * (1.0 - top.a); }
 float tHash(float n) { return fract(sin(n) * 43758.5453); }
+// hexEdge plus the cell's centre (for per-cell shading in the tunnel walls).
+vec3 hexCell(vec2 uv) {
+  vec2 r = vec2(1.0, SQRT3), h = r * 0.5;
+  vec2 a = mod(uv, r) - h, b = mod(uv - h, r) - h;
+  vec2 g = dot(a, a) < dot(b, b) ? a : b;
+  vec2 c = uv - g; g = abs(g);
+  return vec3(0.5 - max(dot(g, vec2(0.5, SQRT3 * 0.5)), g.x), c);
+}
 ${VOID_GLSL}
 
 void main() {
@@ -88,9 +99,12 @@ void main() {
   float e = length(v / u_win);                       // window ellipse coordinate
   if (e >= 1.0) { fragColor = vec4(0.0); return; }
   float W = 1.0 - smoothstep(0.78, 1.0, e);          // handoff weight (CSS hole = 1 - W)
+  // Lens and line style follow the RESTING window, so growing the window for a tunnel changes no resting pixel: outside
+  // it the horizon simply draws the backdrop's own lattice where the CSS hole has taken the backdrop away.
+  float e0 = length(v / u_win0);
   // Stage taper: full V2 distortion near TAI, none over the rails (they show the backdrop's own lattice).
   float stg = smoothstep(0.0, u_stage.z, min(p.x - u_stage.x, u_stage.y - p.x));
-  float inner = (1.0 - smoothstep(0.42, 0.78, e)) * stg;  // V2 style inside, backdrop style at the edges
+  float inner = (1.0 - smoothstep(0.42, 0.78, e0)) * stg;  // V2 style inside, backdrop style at the edges
 
   float rt = length(v) + 1e-3;
   vec2 n = v / rt;
@@ -106,10 +120,10 @@ void main() {
   }
 
   // ── V2 lens, windowed so displacement is exactly zero from e = 0.78 outward
-  float Rc = 0.78 * rt / max(e, 1e-3);               // distance to the e = 0.78 contour along this ray
+  float Rc = 0.78 * rt / max(e0, 1e-3);               // distance to the e = 0.78 contour along this ray
   float k = 0.81 / max(1.0 - u_rh / Rc, 0.25);
   float defl = u_lens * k * u_rh * u_rh * max(1.0 / max(r, u_rh * 0.36) - 1.0 / Rc, 0.0);
-  defl *= 1.0 - smoothstep(0.6, 0.78, e);
+  defl *= 1.0 - smoothstep(0.6, 0.78, e0);
   vec2 sv = v - n * defl * stg;
   sv += n * u_inflow * u_rh * 0.035 * (0.5 + 0.5 * sin(u_time * 1.3)) * inner / max(vr, 1.0);
   float q = 1.0 / max(vr, 0.6);
@@ -139,8 +153,12 @@ void main() {
   // v6.8.5.3 Gate P — the composer void, exactly as the Surface Field draws it (shared GLSL + envelope). TAI's own lens
   // and swirl yield inside the void band, so the cells compress and roll over the lip instead of stretching.
   float vBend, vRim, vFade, vWarm;
-  vec2 vOff = voidSample(p, u_void, u_voidShape, vBend, vRim, vFade, vWarm);
+  vec2 vOff = voidSample2(p, u_void, u_voidShape, u_void2, u_voidShape2, vBend, vRim, vFade, vWarm);
   sv = mix(sv, v, clamp(vBend * 1.6, 0.0, 1.0));
+  // Gate D: while the passage opens, the flat honeycomb outside its mouth is drawn toward it (space falling in).
+  float tunM = u_tunnelB.x, tunX = u_tunnelB.y, tunFe = max(6.0, tunM * 0.035), tunXe = max(10.0, tunX * 0.10);
+  float tunOpen = u_tunnel.x * smoothstep(tunX - tunXe, tunX + tunXe, rt);
+  if (tunOpen > 0.001) sv -= n * tunOpen * u_cell * 0.85 * exp(-max(rt - tunM, 0.0) / max(0.22 * min(u_view.x, u_view.y), 60.0));
   vec2 src = u_c + sv + vOff;
 
   // ── lattice, on the backdrop's own geometry
@@ -161,32 +179,6 @@ void main() {
   float restLine = 1.0 - smoothstep(0.35, 1.35, abs(he) / fw);
   line = mix(line, restLine, restExterior);
 
-  // ── v6.8.5.3 Gate D — the Hex Tunnel ("TAI opens a passage"), ported from the reference hex corridor
-  // (docs/reference/TAI_Wormhole wormholeShader.ts). The SAME honeycomb, re-mapped to log-polar space around TAI's
-  // anchored horizon: rings of cells recede toward the photon ring (perspective depth), travel inward with the CPU-
-  // integrated flow (acceleration), shear a little around him (rotation), and catch light where space falls in. It
-  // crossfades in from the flat lattice and back out; TAI's disc and ring stay where they are.
-  float tunnelT = 0.0, tunnelGlowA = 0.0, tunnelStreak = 0.0;
-  if (u_tunnel.x > 0.001 && vr > 1.0) {
-    float TAU_ = 6.28318530718;
-    // Cells around the corridor: sized so the ring of cells a third of the screen out matches LocAI's own cell (Full and
-    // Mini alike); a tiny Mini horizon would otherwise grow cells exponentially into screen-sized hexes.
-    float N = max(12.0, floor(TAU_ * max(u_rh * 1.5, 0.28 * min(u_view.x, u_view.y)) / max(u_cell, 8.0) + 0.5));
-    float K = N / TAU_;
-    float z = log(max(rt, u_rh) / u_rh);
-    float tang = atan(v.y, v.x);
-    vec2 tuv = vec2(tang / TAU_ * N + u_tunnel.z * (2.5 - min(z, 2.5)) * 1.6, z * K * SQRT3 + u_tunnel.y);
-    float te = hexEdge(tuv);
-    float tfw = max(fwidth(te), 1e-4);
-    float tl = 1.0 - smoothstep(tfw * 0.4, tfw * 1.8, te - 0.012);
-    tl = mix(tl, 0.25, smoothstep(0.08, 0.28, tfw));              // cells crushed at the ring resolve to glow
-    tunnelT = u_tunnel.x * smoothstep(1.0, 1.06, vr);
-    tunnelGlowA = exp(-(rt - u_rh) / (u_rh * 0.45));               // light gathers where space falls in
-    float col = floor(tang / TAU_ * 140.0);
-    tunnelStreak = step(0.93, tHash(col)) * smoothstep(0.0, 0.25, fract(tuv.y * 0.35 + tHash(col + 3.1))) * u_tunnel.w;
-    line = mix(line, max(tl, tunnelStreak * 0.6), tunnelT);
-  }
-
   // colours: backdrop ink/wash at the edge, V2 line colours inside
   vec2 nv = p / u_view;
   vec3 wash = mix(u_t1, u_t2, smoothstep(0.0, 1.0, nv.x));
@@ -205,14 +197,60 @@ void main() {
   float la = mix(u_edgeA, innerA, inner * u_on) * hide;
   vec3 lc = mix(edgeCol, innerCol, inner * u_on);
   la += vRim * (0.30 + 0.25 * vWarm);
-  // Tunnel lines: V2 contrast, brighter toward the ring with the glow slider, tinted toward the photon ring's colour.
-  la = mix(la, mix(0.26, 0.18, u_dark) * (0.6 + (0.45 + 1.1 * tunnelGlowA) * u_tunnel.w), tunnelT);
-  lc = mix(lc, mix(innerCol, mix(vec3(0.62, 0.76, 1.0), vec3(0.86, 0.89, 1.0), u_dark) * u_ringTint, clamp(tunnelGlowA * u_tunnel.w, 0.0, 1.0)), tunnelT);
   lc = mix(lc, voidRimColor(vWarm, u_dark), vRim * 0.75);
   vec4 acc = vec4(lc, 1.0) * clamp(line * la, 0.0, 1.0) * W * vFade;
 
-  // The corridor's walls darken toward the far end (the ring), so the passage reads as depth, not a flat pulse.
-  acc = over(vec4(0.0, 0.0, 0.0, clamp(tunnelT * mix(0.10, 0.22, u_dark) * (1.0 - exp(-max(vr - 1.0, 0.0) * 0.8)) * tunnelGlowA * 2.0, 0.0, 0.35)), acc);
+
+  // ── v6.8.5.3 Gate D — the Hex Tunnel ("TAI opens a passage"). The SAME honeycomb, rolled into a cylinder whose far end
+  // is TAI's photon ring and viewed down its axis: a wall cell at depth d lands at screen radius ∝ 1/d, so cells keep a
+  // constant count around the passage and foreshorten toward him (perspective), while those near the viewer stretch past.
+  // u_tunnelB.z blends conformal log-polar (0, flat) to full perspective (1+). The passage OPENS from the photon ring
+  // outward (mouth) and the destination emerges from the ring outward (exit), so it begins and ends on the flat lattice.
+  // Walls are shaded per cell (directional key light, edge occlusion, depth fog), lines brighten toward the viewer, a
+  // few cells carry light, and light gathers where the corridor meets the ring. TAI's disc and ring are drawn after.
+  float tunIn = u_tunnel.x * smoothstep(tunX - tunXe, tunX + tunXe, rt) * (1.0 - smoothstep(tunM - tunFe, tunM + tunFe, rt)) * smoothstep(1.0, 1.015, vr);
+  vec3 tunRc = mix(vec3(0.62, 0.76, 1.0), vec3(0.86, 0.89, 1.0), u_dark) * u_ringTint;
+  if (tunIn > 0.001) {
+    float TAU_ = 6.28318530718;
+    float pa = max(u_tunnelB.z, 0.12), r0 = max(u_tunnelB.w, u_rh * 1.2);
+    float N = max(12.0, floor(TAU_ * r0 / (max(u_cell, 8.0) * 1.35) + 0.5));   // cells around: LocAI's cell, a little closer
+    float K = N / TAU_;
+    float rr = max(rt, u_rh);
+    float dpt = pow(r0 / rr, pa);                                  // depth term: 1 at r0, growing toward TAI
+    vec2 tuv = vec2(atan(v.y, v.x) * K + u_tunnel.z * min(dpt, 6.0) * 0.9, -K / pa * dpt - u_tunnel.y);
+    vec3 hc = hexCell(tuv);
+    float te = hc.x;
+    float tfw = max(fwidth(te), 1e-4);
+    float tl = 1.0 - smoothstep(0.0, tfw * 1.4, te - tfw * 0.55 - 0.004);   // ~1 px lines at every depth
+    float crush = smoothstep(0.06, 0.24, tfw);                     // far cells resolve to a soft glow, never moiré
+    tl = mix(tl, 0.22, crush);
+    float id = fract(sin(dot(floor(hc.yz * vec2(2.0, 1.1547) + 0.5), vec2(12.9898, 78.233))) * 43758.5453);
+    float fog = clamp(1.0 - exp(-0.55 * dpt), 0.0, 1.0);           // 0 near the viewer … 1 at the far end
+    float key = 0.5 + 0.5 * dot(n, normalize(vec2(-0.55, -0.83))); // walls facing the key light catch it
+    float occl = mix(0.72, 1.0, smoothstep(0.0, 0.16, te));        // cells read as tiles, not a drawn grid
+    float glow = u_tunnel.w;
+    vec3 deep = mix(vec3(0.075, 0.085, 0.20), vec3(0.006, 0.008, 0.024), u_dark);
+    vec3 wallC = (deep + tunRc * (0.05 + 0.10 * key) * (0.7 + 0.6 * id) * (1.0 - fog)) * occl;
+    float wallA = mix(0.08, 0.16, u_dark) + fog * mix(0.46, 0.52, u_dark);
+    vec4 tc = vec4(wallC, 1.0) * wallA;
+    vec3 lineC = mix(innerCol, mix(tunRc, vec3(1.0), 0.25), clamp(u_dark + smoothstep(0.10, 0.45, fog), 0.0, 1.0));
+    // Lines are crispest at mid depth; cells rushing past the viewer stay quiet, the far end resolves into light.
+    float mid = smoothstep(0.04, 0.32, fog) * (1.0 - 0.55 * smoothstep(0.62, 0.95, fog));
+    float lineA = glow * (0.10 + 0.52 * mid) * (0.55 + 0.7 * key) * (1.0 - 0.5 * crush);
+    tc = over(vec4(lineC, 1.0) * clamp(tl * lineA, 0.0, 1.0), tc);
+    float lit = step(0.955, id) * (0.55 + 0.45 * sin(id * 91.0 + u_tunnel.y * 2.4)) * smoothstep(0.02, 0.12, te) * (1.0 - crush);
+    tc = over(vec4(tunRc, 1.0) * clamp(lit * glow * (0.12 + 0.30 * (1.0 - fog)), 0.0, 1.0), tc);
+    float accretion = exp(-(rt - u_rh) / (u_rh * 0.38 + 6.0));
+    tc = over(vec4(mix(tunRc, vec3(1.0), 0.3), 1.0) * clamp(accretion * mix(0.28, 0.45, u_dark) * glow, 0.0, 1.0), tc);
+    acc = mix(acc, tc * W * vFade, tunIn);
+  }
+  // The passage's two edges: a fine rim where the mouth meets the page and where the destination emerges.
+  if (u_tunnel.x > 0.001) {
+    float rimM = (exp(-sq((rt - tunM) / (1.4 + tunM * 0.003))) + 0.22 * exp(-sq((rt - tunM) / (8.0 + tunM * 0.02)))) * (1.0 - smoothstep(0.96, 1.0, tunM / max(length(u_win), 1.0) * 1.414));
+    // The destination's edge is a soft glow, not a drawn circle: the corridor's far end arriving, not an expanding ring.
+    float rimX = exp(-sq((rt - tunX) / (6.0 + tunX * 0.05))) * step(u_rh * 1.03, tunX) * (1.0 - smoothstep(0.7, 1.0, tunX / max(length(u_win), 1.0) * 1.414));
+    acc = over(vec4(mix(tunRc, vec3(1.0), 0.35), 1.0) * clamp((rimM * 0.45 + rimX * 0.16) * u_tunnel.x * u_tunnel.w * W * vFade, 0.0, 1.0), acc);
+  }
   // ── V2: lensing shadow, depth disc, inner edge, photon ring, dark haze
   float ringOn = clamp(u_ring, 0.0, 1.8) * u_on;
   float sh = u_on * u_depth * exp(-max(vr - 1.0, 0.0) * 2.4) * smoothstep(0.95, 1.05, vr) * (1.0 - u_dark);

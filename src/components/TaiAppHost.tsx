@@ -27,7 +27,11 @@ import { TaiRetrievalApprovals } from './TaiRetrievalApprovals';
 import { loadTaiBehavior, subscribeTaiBehavior, taiBehaviorVersion } from '../utils/tai/behaviorPrefs';
 import { TaiPersonalityPanel } from './TaiPersonalityPanel';
 import { useTaiVoices } from '../utils/tai/useVoiceDiscovery';
-import type { NavigationPlan } from '../utils/testLab/commands';
+import { parseCommand, type NavigationPlan } from '../utils/testLab/commands';
+import { horizon } from './tai/horizon/horizonBus';
+import { setTaiNavigator, type NavOutcome } from '../utils/tai/navIntent';
+import { destinationFor, type GlobalDestinationId } from '../globalNavigation';
+import type { SpaceId } from '../spaces';
 import { loadExperiments } from '../utils/testLab/experiments';
 import { useLabComposer } from '../utils/testLab/useLabComposer';
 import { LabComposer, LabComposerHelp } from './LabComposer';
@@ -56,7 +60,7 @@ import { READINESS_COPY, type TaiReadiness, type TaiSessionMode } from '../utils
 import type { TaiPaidConsent } from '../utils/tai/sessionController';
 import { TaiTuningWorkspace, type TuningArea } from './TaiTuningWorkspace';
 import { createTuningSession } from '../utils/tai/tuning/tuningSession';
-import { hostFacts, testLabFacts, type TaiTestLabFacts } from '../utils/tai/hostBridge';
+import { hostFacts, setTaiPassageProbe, testLabFacts, type TaiTestLabFacts } from '../utils/tai/hostBridge';
 
 /** v6.8.5.2 (#69) — the curated model cards as plain data for TAI's conversation view. Provider accents stay in the rail. */
 const CARD_MODES: Record<string, TaiModelCardView['modes']> = {
@@ -77,6 +81,8 @@ const ENDED = ['idle', 'stopped', 'error'];
 export interface TaiAppHostProps {
   /** The app's current page id (route identity). */
   route?: string;
+  /** The app's current space (with `route`, which destination the owner is in). */
+  space?: string;
   onNavigate: (plan: NavigationPlan) => Promise<void>;
   /** Used only for the loopback xAI client-secret request when the launcher has no server-side key. */
   xaiApiKey?: string;
@@ -88,7 +94,15 @@ export interface TaiAppHostProps {
   companion?: Pick<TaiCompanionProps, 'createRenderer' | 'webgl'>;
 }
 
-export default function TaiAppHost({ route, onNavigate, xaiApiKey, radialContext = { catalogs: {}, connections: [] }, onTaiImageDraft, embedded, companion }: TaiAppHostProps) {
+/** Is the workspace that just committed drawn yet (not an empty lazy mount or a loading placeholder)? */
+const destinationReady = () => {
+  const main = document.querySelector<HTMLElement>('.main-content');
+  if (!main) return true;
+  const shown = [...main.children].filter(c => (c as HTMLElement).offsetHeight > 0) as HTMLElement[];
+  return shown.some(c => c.offsetHeight >= 48 && !/^\s*Loading\b/.test(c.textContent ?? ''));
+};
+
+export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radialContext = { catalogs: {}, connections: [] }, onTaiImageDraft, embedded, companion }: TaiAppHostProps) {
   const published = useSyncExternalStore(testLabFacts.subscribe, testLabFacts.get, testLabFacts.get);
   const facts = embedded?.facts ?? published;
   const labActive = facts.active;
@@ -136,7 +150,34 @@ export default function TaiAppHost({ route, onNavigate, xaiApiKey, radialContext
   const configVersion = useSyncExternalStore(subscribeModelConfig, modelConfigVersion);
   const [startedWith, setStartedWith] = useState<TaiConfigValues | null>(null);
   /* One Universal Composer state for the full stage and the Mini whisper: a draft survives every route change. */
-  const composer = useLabComposer({ active: taiMounted, onNavigate, onSay: async (text) => { await controller.say(text); } });
+  /* v6.8.5.3 Gate D2 — navigation TAI asks for (a composer destination, a conversational "take me to Projects") plays
+     the longer "ask" passage, and resolves only once the route has actually committed: TAI never says it opened a
+     destination before it did. Manual navigation plays the "quick" one. The route authority stays App's. */
+  const passageKind = useRef<'quick' | 'ask'>('quick');
+  const routeNow = useRef({ route, space }); routeNow.current = { route, space };
+  const commitWaiters = useRef(new Set<() => void>());
+  const navigateAsked = useCallback(async (plan: NavigationPlan): Promise<NavOutcome> => {
+    const before = routeNow.current.route;
+    passageKind.current = 'ask';
+    const committed = new Promise<boolean>(resolve => {
+      const done = () => { commitWaiters.current.delete(done); clearTimeout(timer); resolve(routeNow.current.route !== before); };
+      const timer = setTimeout(done, 1500);
+      commitWaiters.current.add(done);
+    });
+    try { await onNavigate(plan); } catch { passageKind.current = 'quick'; return 'failed'; }
+    const ok = await committed;
+    if (!ok) passageKind.current = 'quick';
+    return ok ? 'committed' : 'failed';
+  }, [onNavigate]);
+  useEffect(() => setTaiPassageProbe(() => horizon.passageAvailable), []);
+  const composerNavigate = useCallback(async (plan: NavigationPlan) => { await navigateAsked(plan); }, [navigateAsked]);
+  useEffect(() => setTaiNavigator(async (destination: GlobalDestinationId) => {
+    const { route: r, space: sp } = routeNow.current;
+    if (r && sp && destinationFor(r, sp as SpaceId) === destination) return 'already';
+    const parsed = parseCommand(`/${destination}`, { projects: [], roundtables: [] });
+    return parsed.status === 'ready' ? navigateAsked(parsed.plan) : 'failed';
+  }), [navigateAsked]);
+  const composer = useLabComposer({ active: taiMounted, onNavigate: composerNavigate, onSay: async (text) => { await controller.say(text); } });
   const composerHint = session.mode === 'text' ? 'Notes mode records text without a model. Select and start Local Qwen text/Apple voice, Grok or Gemini Live for replies.' : 'Enter sends this to TAI in the current session.';
 
   /* v6.8.5.1 #57 — TAI's saved look: this browser's copy of the saved file restores it on launch without any request. */
@@ -270,12 +311,24 @@ export default function TaiAppHost({ route, onNavigate, xaiApiKey, radialContext
   useLayoutEffect(() => { hostFacts.set({ error, contextEl, lifecycleEl, refreshComposer }); }, [error, contextEl, lifecycleEl, refreshComposer]);
   useLayoutEffect(() => () => hostFacts.set({ error: '', contextEl: null, lifecycleEl: null, refreshComposer: null }), []);
 
-  /* Route identity: once the destination has committed, the Mini dock re-measures (it never assumes a layout). */
+  /* Route identity: once the destination has committed, the Mini dock re-measures (it never assumes a layout).
+     v6.8.5.3 Gate D2 — and TAI opens the Hex Tunnel for it. The route has ALREADY committed (navigation is never delayed
+     by the animation, and a navigation that does not commit plays nothing), so its arrival reaction is earned; it lands
+     as the destination emerges. A rapid second navigation replaces the run (no stacking). If the destination is still
+     an empty lazy mount at 60 % of the run, the passage holds once, at most +250 ms, then shows it as it is. */
   const lastRoute = useRef(route);
   useEffect(() => {
     if (lastRoute.current === route) return;
     lastRoute.current = route;
     window.dispatchEvent(new CustomEvent(TAI_ROUTE_EVENT, { detail: { route } }));
+    for (const done of [...commitWaiters.current]) done();
+    const kind = passageKind.current; passageKind.current = 'quick';
+    if (!horizon.passageAvailable) return;
+    const id = horizon.tunnel(kind);
+    horizon.tunnelArrive(id, true);
+    const S = horizon.state.settings;
+    const check = setTimeout(() => { if (!destinationReady()) horizon.tunnelHold(id, 250); }, (kind === 'ask' ? S.tunnelAskMs : S.tunnelQuickMs) * 0.6);
+    return () => clearTimeout(check);
   }, [route]);
 
   if (!taiMounted) return null;

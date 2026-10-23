@@ -53,3 +53,9 @@ export const hostFacts = store<TaiHostFacts>({ ...HOST_DEFAULTS });
 
 /** Tests only. */
 export function __resetTaiHostBridgeForTests(): void { testLabFacts.reset({ ...TEST_LAB_DEFAULTS }); hostFacts.reset({ ...HOST_DEFAULTS }); }
+
+/* v6.8.5.3 Gate D2 — the shell asks whether a navigation will play TAI's Hex Tunnel (the host answers from the horizon
+   bus) so it can use the short crossfade instead. The shell never imports TAI's renderer. */
+let passageProbe: (() => boolean) | null = null;
+export function setTaiPassageProbe(fn: (() => boolean) | null): () => void { passageProbe = fn; return () => { if (passageProbe === fn) passageProbe = null; }; }
+export const taiPassageAvailable = (): boolean => { try { return !!passageProbe?.(); } catch { return false; } };

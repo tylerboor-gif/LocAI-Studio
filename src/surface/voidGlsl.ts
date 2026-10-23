@@ -43,6 +43,15 @@ vec2 voidSample(vec2 p, vec4 V, vec4 S, out float bend, out float rim, out float
   float pull = (1.0 - t) * (1.0 - t) * (1.0 + 4.0 * t);
   return n * (S.z * pull * S.w);
 }
+// v6.8.5.3 D2 (owner) — both openings: the composer and the Mini orb (a circle at its photon ring). They never overlap
+// (the Mini treats composers as hard obstacles), so offsets add and the strongest bend/rim/fade wins.
+vec2 voidSample2(vec2 p, vec4 V, vec4 S, vec4 V2, vec4 S2, out float bend, out float rim, out float fade, out float warm) {
+  float b2, r2, f2, w2;
+  vec2 o = voidSample(p, V, S, bend, rim, fade, warm) + voidSample(p, V2, S2, b2, r2, f2, w2);
+  if (b2 > bend) { warm = w2; }
+  bend = max(bend, b2); rim = max(rim, r2); fade = min(fade, f2);
+  return o;
+}
 // Reference rim colours. dark 0..1.
 vec3 voidRimColor(float warm, float dark) {
   vec3 cool = mix(vec3(0.70, 0.79, 0.99), vec3(0.47, 0.62, 0.95), dark);

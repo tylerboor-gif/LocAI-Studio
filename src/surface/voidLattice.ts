@@ -73,3 +73,11 @@ export function buildVoidLattice(v: LatticeVoid, cell: number, width: number, he
   }
   return { bounds: { x: left, y: top, w: right - left, h: bottom - top }, hexagons };
 }
+
+/** One opening as the shaders' two vec4s (voidGlsl.ts): centre + half size, then radius, band, push, amount. Shared by
+ *  the Surface Field and the TAI horizon so both receive the same cell-relative envelope. */
+export function voidUniforms(vd: { geom: VoidGeometry | null; band: number; push: number; amount: number }, cell: number): { V: [number, number, number, number]; S: [number, number, number, number] } {
+  if (!vd.geom || vd.amount <= 0) return { V: [0, 0, 0, 0], S: [0, 0, 0, 0] };
+  const local = cellRelativeVoid({ geom: vd.geom, band: vd.band, push: vd.push }, cell);
+  return { V: [vd.geom.x + vd.geom.w / 2, vd.geom.y + vd.geom.h / 2, vd.geom.w / 2, vd.geom.h / 2], S: [vd.geom.r, local.band, local.push, vd.amount] };
+}

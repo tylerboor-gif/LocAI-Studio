@@ -145,9 +145,10 @@ function clearTransition(): void {
 /* v6.8.5.3 Gate D — the Hex Tunnel. One run at a time: a new one replaces the old (no stacked effects). Duration and
    shape are read from the settings every frame; `hold` may extend it by at most 250 ms while a destination settles. */
 export type TunnelKind = 'quick' | 'ask';
-interface TunnelRun { id: number; kind: TunnelKind; startedAt: number | null; holdMs: number; preview: boolean }
+interface TunnelRun { id: number; kind: TunnelKind; startedAt: number | null; holdMs: number; preview: boolean; arrive: boolean }
 let tunnelRun: TunnelRun | null = null, tunnelSeq = 0;
 export const TUNNEL_MAX_HOLD_MS = 250;
+let drawable = false;
 let dirty = true;
 const listeners = new Set<() => void>();
 const markListeners = new Set<(s: number) => void>();
@@ -167,7 +168,7 @@ const sim = {
      phase by elapsed × Δspeed (worse with uptime); integrating dt × speed keeps every frame-to-frame step small. */
   E: 0, oscPhase: 0, beamPhase: 0,
   /* v6.8.5.3 Gate D — tunnel envelope, CPU-integrated inward travel, and the one arrival reaction. */
-  tunnelA: 0, tunnelFlow: 0, tunnelT: 0, arrival: 0,
+  tunnelA: 0, tunnelFlow: 0, tunnelT: 0, arrival: 0, tunnelMouth: 0, tunnelExit: 0, miniHold: 0,
 };
 
 export const horizon = {
@@ -214,15 +215,30 @@ export const horizon = {
    *  Visual only: it routes, spends and captures nothing. Reduced motion: no tunnel (the host crossfades). Returns its id. */
   tunnel(kind: TunnelKind = 'quick', opts: { preview?: boolean } = {}): number {
     const id = ++tunnelSeq;
-    tunnelRun = pub.reduced ? null : { id, kind, startedAt: null, holdMs: 0, preview: !!opts.preview };
+    if (!tunnelRun) sim.tunnelFlow = 0;            // a fresh passage; a replacing run continues the same travel
+    tunnelRun = pub.reduced ? null : { id, kind, startedAt: null, holdMs: 0, preview: !!opts.preview, arrive: false };
     dirty = true; notify(); return id;
   },
   /** The destination is not ready yet: extend this run, at most TUNNEL_MAX_HOLD_MS in total. */
   tunnelHold(id: number, ms: number): void { if (tunnelRun?.id === id) tunnelRun.holdMs = Math.min(TUNNEL_MAX_HOLD_MS, tunnelRun.holdMs + Math.max(0, ms)); },
-  /** Navigation really committed: one restrained arrival reaction. A failed or superseded one gets none. */
-  tunnelArrive(id: number, ok: boolean): void { if (ok && id === tunnelSeq && !pub.reduced) { sim.arrival = 1; dirty = true; notify(); } },
+  /** Navigation really committed: one restrained arrival reaction, as the destination emerges (the end of this run, or
+   *  now if it already ended). A failed or superseded one gets none. */
+  tunnelArrive(id: number, ok: boolean): void {
+    if (!ok || id !== tunnelSeq || pub.reduced) return;
+    if (tunnelRun?.id === id) tunnelRun.arrive = true; else { sim.arrival = 1; dirty = true; notify(); }
+  },
   tunnelCancel(id?: number): void { if (tunnelRun && (id === undefined || tunnelRun.id === id)) { tunnelRun = null; dirty = true; notify(); } },
   get tunnelActive(): boolean { return !!tunnelRun; },
+  /** The running tunnel's kind ('quick' menu/manual, 'ask' TAI-requested), or null. */
+  get tunnelKind(): TunnelKind | null { return tunnelRun?.kind ?? null; },
+  /** The horizon canvas reports whether it can draw (mounted, shader built, context not lost). */
+  setDrawable(ok: boolean): void { if (drawable !== ok) { drawable = ok; if (!ok) tunnelRun = null; dirty = true; notify(); } },
+  /** v6.8.5.3 Gate D2 — can a navigation play the Hex Tunnel right now? TAI open (Full or Mini), the horizon enabled and
+   *  drawable, motion allowed. Otherwise the host uses the short accessible crossfade. */
+  get passageAvailable(): boolean {
+    const S = pub.settings;
+    return !!source && drawable && !pub.reduced && S.enabled && S.opacity > 0 && S.intensity > 0 && (pub.mode === 'full' || pub.mode === 'minimized');
+  },
   get state(): Readonly<Published> { return pub; },
   get transitioning(): boolean { return transitioning; },
   get attached(): boolean { return !!source; },
@@ -267,8 +283,12 @@ export interface HorizonUniforms {
   sight: [number, number, number, number];
   /** Frame morph, schematic region reveal, attention phase, actual examination activity. */
   scanDetail: [number, number, number, number];
-  /** v6.8.5.3 Gate D — Hex Tunnel: presence, inward travel (cells), rotational shear, glow. */
+  /** v6.8.5.3 Gate D — Hex Tunnel: presence, travel (cells), rotational shear, glow. */
   tunnel: [number, number, number, number];
+  /** Mouth radius and exit radius (CSS px), perspective exponent, isotropic radius r0 (CSS px). */
+  tunnelB: [number, number, number, number];
+  /** The resting window radii (lens and line style), unchanged by the tunnel's grown window. */
+  win0: [number, number];
 }
 export interface HorizonFrame {
   u: HorizonUniforms;
@@ -279,6 +299,9 @@ export interface HorizonFrame {
   targetFps: number;
   bounds: { x: number; y: number; w: number; h: number };
   settled: boolean;
+  /** v6.8.5.3 Gate D2 — while a tunnel runs: its centre, the radius inside which the workspace is fully shown (TAI's
+   *  disc, then the emerging destination) and the mouth radius. The host dims the workspace between the two. */
+  passage: { x: number; y: number; inner: number; mouth: number } | null;
 }
 
 const ease = (c: number, t: number, r: number, dt: number) => c + (t - c) * (1 - Math.exp(-r * dt));
@@ -296,28 +319,38 @@ export function horizonFrame(now: number): HorizonFrame {
   sim.time += dt * (rm ? 0 : 1);
 
   // Lattice presence: full mode, or carried along while a FLIP is genuinely running.
-  // v6.8.5.3 Gate D — the Hex Tunnel. Envelope and inward travel advance here, from the LIVE settings (sliders apply to a
-  // running tunnel). Opening 0–22 %, a held corridor that accelerates then decelerates, closing from 62 %. The run ends by
-  // itself; a newer run replaced it already. Reduced motion never starts one.
-  let tunnelOn = false, tunnelTwist = 0, tunnelGlow = 0;
+  // v6.8.5.3 Gate D — the Hex Tunnel. Shape and travel advance here from the LIVE settings (sliders apply to a running
+  // tunnel). The passage's mouth opens from the photon ring outward over the first third; travel accelerates (the
+  // acceleration slider sets how late and how hard), then eases; from 56 % the destination emerges from the ring outward
+  // until it covers the screen, so the run ends on the flat lattice. A newer run replaces this one; reduced motion never
+  // starts one.
+  let tunnelOn = false, tunnelTwist = 0, tunnelGlow = 0, mouthP = 0, exitP = 0;
   if (tunnelRun && rm) tunnelRun = null;
   if (tunnelRun) {
     if (tunnelRun.startedAt === null) tunnelRun.startedAt = now;
     const total = (tunnelRun.kind === 'ask' ? S.tunnelAskMs : S.tunnelQuickMs) + tunnelRun.holdMs;
     const t = Math.min(1, (now - tunnelRun.startedAt) / Math.max(120, total));
-    const open = 1 - Math.pow(1 - Math.min(1, t / 0.22), 3), close = 1 - smooth01((t - 0.62) / 0.38);
-    sim.tunnelA = open * close; sim.tunnelT = t;
+    sim.tunnelA = smooth01(t / 0.05); sim.tunnelT = t;
+    mouthP = 1 - Math.pow(1 - Math.min(1, t / 0.4), 2.2);
+    exitP = smooth01((t - 0.56) / 0.44);
     const accel = Math.max(0, S.tunnelAccel);
-    const speed = Math.max(0, S.tunnelDepth) * 7 * Math.pow(smooth01(t / 0.5), 1 + accel) * (1 - smooth01((t - 0.55) / 0.45) * 0.85);
-    sim.tunnelFlow += dt * speed;
-    tunnelTwist = Math.max(0, S.tunnelShear) * 0.55 * Math.sin(Math.PI * t);
+    const speed = (8 + 10 * accel) * Math.pow(smooth01(t / 0.62), 1 + 2 * accel) * (1 - 0.8 * smooth01((t - 0.62) / 0.38));
+    sim.tunnelFlow += dt * speed * (1000 / Math.max(120, total)) * 0.5;   // same travel whatever the duration
+    tunnelTwist = Math.max(0, S.tunnelShear) * 0.6 * Math.sin(Math.PI * t);
     tunnelGlow = Math.max(0, S.tunnelGlow);
     tunnelOn = true;
-    if (t >= 1) { tunnelRun = null; sim.tunnelA = 0; }
+    if (t >= 1) { if (tunnelRun.arrive) sim.arrival = 1; tunnelRun = null; sim.tunnelA = 0; tunnelOn = false; }
   } else sim.tunnelA = 0;
   sim.arrival = Math.max(0, sim.arrival - dt * 2.2);
   const onT = source && S.enabled && S.opacity > 0 && S.intensity > 0 && a && (pub.mode === 'full' || ((transitioning || tunnelOn) && pub.mode === 'minimized')) ? 1 : 0;
-  sim.on = rm || pub.mode === 'expanded' || pub.mode === 'closed' ? onT : ease(sim.on, onT, onT ? 4 : 2.6, dt);
+  // A tunnel in Mini lights the lattice at once (it is the passage, not a fade-in); the minimize/restore FLIP keeps its ease.
+  // v6.8.5.3 (D2 finding 2) — in Mini the horizon's own disc, ring and lens exist only while a real FLIP flies the orb
+  // (miniHold), easing off just after it lands. A mode change WITHOUT a FLIP (leaving Test Lab docks TAI) used to fade the
+  // full horizon out around the dock for ~1.5 s — a delayed second "arrival", tinted by the ring colour (red-pink with the
+  // mic on). Now nothing of the full horizon is drawn at the dock, and the remaining flat lattice fades in ~250 ms.
+  sim.miniHold = transitioning ? 1 : rm ? 0 : Math.max(0, sim.miniHold - dt * 4);
+  const miniFast = pub.mode === 'minimized' && !transitioning;
+  sim.on = rm || pub.mode === 'expanded' || pub.mode === 'closed' ? onT : ease(sim.on, onT, onT ? (tunnelOn ? 30 : 4) : miniFast ? 12 : 2.6, dt);
   if (Math.abs(sim.on - onT) < 0.003) sim.on = onT;
   const darkT = pub.dark ? 1 : 0;
   sim.dark = ease(sim.dark, darkT, 5, dt); if (Math.abs(sim.dark - darkT) < 0.003) sim.dark = darkT;
@@ -394,20 +427,26 @@ export function horizonFrame(now: number): HorizonFrame {
   const reach = Math.hypot(Math.max(cx, innerWidth - cx), Math.max(cy, innerHeight - cy)) * 1.08;
   const wx0 = rh * GEOMETRY.windowToHorizon;
   const wy0 = Math.max(rh * 1.3, Math.min(wx0, Math.max(cy, innerHeight - cy)));
-  const grow = smooth01(sim.tunnelA * 1.6);
+  // The resting window keeps the lens and line style (u_win0), so growing it changes no resting pixel.
+  const grow = tunnelOn ? 1 : 0;
   const wx = wx0 + (Math.max(reach, wx0) - wx0) * grow, wy = wy0 + (Math.max(reach, wy0) - wy0) * grow;
-  const stage: [number, number, number] = st && !transitioning && !tunnelOn && pub.mode === 'full'
+  sim.tunnelMouth = tunnelOn ? rh + (reach - rh) * mouthP : 0;
+  sim.tunnelExit = tunnelOn && exitP > 0 ? rh + (reach * 1.04 - rh) * exitP : 0;
+  const stage: [number, number, number] = st && !transitioning && pub.mode === 'full'
     ? [st.x, st.x + st.w, Math.max(40, rh * 0.45)] : [-1e6, 1e6, 1];
 
+  // Mini not flying (resting, docking without a FLIP, or in a tunnel): the orb keeps its own ring and core, so the horizon
+  // draws only the lattice/passage around it — no second disc, ring or lens under the Mini orb.
+  const miniKeep = pub.mode === 'minimized' ? sim.miniHold : 1;
   const rip = new Float32Array(16);
   sim.ripples.forEach((r, i) => rip.set([r.x, r.y, sim.time - r.t0, r.kind + Math.min(0.999, r.s)], i * 4));
 
   const u: HorizonUniforms = {
     c: [cx, cy], rh, win: [wx, wy], on: sim.on,
-    lens: S.bend * I * sim.prof.lens * (1 + 0.1 * E) * sim.on,
-    depth: Math.min(1, S.depth * Math.min(I, 1.25)),
+    lens: S.bend * I * sim.prof.lens * (1 + 0.1 * E) * sim.on * miniKeep,
+    depth: Math.min(1, S.depth * Math.min(I, 1.25)) * miniKeep,
     blackPoint: Math.min(1,Math.max(0,S.blackPoint)), restExterior: pub.state === 'rest' && !transitioning ? 1 : 0,
-    ring: sim.ringF * sim.prof.ring * (0.85 + 0.4 * E) * Math.min(1, I * 1.2) * S.ring + 0.6 * sim.level + 0.45 * sim.arrival,
+    ring: miniKeep * sim.ringF * sim.prof.ring * (0.85 + 0.4 * E) * Math.min(1, I * 1.2) * S.ring + 0.6 * sim.level + 0.45 * sim.arrival,
     ringW: sim.prof.ringWidth * (1 + 0.5 * sim.level),
     drag: S.drag * I * sim.prof.drag + Math.min(speed / 1500, 1) * 0.6 * S.warp,
     osc, beam, inflow: sim.prof.inflow, oscPhase: sim.oscPhase, beamPhase: sim.beamPhase,
@@ -418,6 +457,8 @@ export function horizonFrame(now: number): HorizonFrame {
     scan: [sim.frame * sim.on, sim.sweep, sim.sweepRate > 0 ? sim.frame * sim.on : 0],
     sight: [focusHunt, rm ? 0 : sim.shutter, vk === 'camera' && vs === 'capturing' ? 1 : 0, sim.lastVisionKind === 'camera' ? 1 : sim.lastVisionKind === 'screen' ? 2 : 0],
     tunnel: [sim.tunnelA * sim.on, sim.tunnelFlow % (Math.sqrt(3) * 200), tunnelTwist, tunnelGlow],
+    tunnelB: [sim.tunnelMouth, sim.tunnelExit, 0.12 + 0.78 * Math.max(0, S.tunnelDepth), Math.max(rh * 1.2, 0.42 * Math.min(innerWidth, innerHeight), 0.4 * reach)],
+    win0: [wx0, wy0],
     scanDetail: [sim.frame, vs === 'examining' ? (rm ? 1 : Math.min(1, visionAge / 2.2)) : vs === 'responding' ? 1 : 0, rm ? 0 : visionAge, vs === 'examining' ? 1 : 0],
   };
   source?.iris?.(u.aperture[1], u.aperture[0]);
@@ -425,13 +466,14 @@ export function horizonFrame(now: number): HorizonFrame {
   const visible = sim.on > 0.002 || onT === 1;
   const visionSettled = sim.aperture === apT && sim.frame === frT && sim.sweepRate === 0 && sim.shutter === 0 && (vs !== 'capturing' || visionAge > 3 || rm)
     && (rm || vk !== 'camera' || vs !== 'examining');   // the slow refocus needs frames while Qwen examines
-  const settled = sim.on === onT && sim.dark === darkT && profDelta < 0.002 && speed < 5 && sim.ripples.length === 0 && !transitioning && visionSettled && !tunnelOn && sim.arrival === 0;
+  const settled = sim.on === onT && sim.dark === darkT && profDelta < 0.002 && speed < 5 && sim.ripples.length === 0 && !transitioning && visionSettled && !tunnelOn && sim.arrival === 0 && sim.miniHold === 0;
   // R1: compare 30/60 resting draw cadence with identical continuous simulation/shader sampling. Adaptive/reduced caps stay authoritative.
   const targetFps = !visible ? 0 : rm ? (settled ? 0 : 60) : settled && pub.state === 'rest' && sim.level < 0.01 ? (S.restFps===30?30:60) : 60;
   const pad = Math.max(wx, wy) + Math.abs(lag);
   return {
     u, active: visible, lattice: visible, targetFps,
     bounds: { x: cx - pad, y: cy - pad, w: pad * 2, h: pad * 2 }, settled,
+    passage: tunnelOn && sim.on > 0.01 ? { x: cx, y: cy, inner: Math.max(sim.tunnelExit, rh * 1.12), mouth: sim.tunnelMouth } : null,
   };
 }
 
@@ -445,7 +487,7 @@ export function __resetHorizonForTests(): void {
   Object.assign(sim, { on: 0, lastMs: -1, time: 0, prof: { ...STATE_PROFILES.rest }, dark: 0, ringF: 1, anchor: null, stage: null,
     px: NaN, py: NaN, vx: 0, vy: 0, moving: false, peak: 0, ripples: [], level: 0, flash: 0, breathT0: 0, breathMs: STATE_PROFILES.rest.breathMs,
     aperture: 0, open: 1, frame: 0, sweep: 0, sweepRate: 0, focus: 0, shutter: 0, lastVisionStage: 'none', visionAt: 0, lastVisionKind: null,
-    E: 0, oscPhase: 0, beamPhase: 0, tunnelA: 0, tunnelFlow: 0, tunnelT: 0, arrival: 0 });
+    E: 0, oscPhase: 0, beamPhase: 0, tunnelA: 0, tunnelFlow: 0, tunnelT: 0, arrival: 0, tunnelMouth: 0, tunnelExit: 0, miniHold: 0 });
   tunnelRun = null; tunnelSeq = 0;
 }
 /** Test hook: start the horizon clock at an arbitrary uptime (phase continuity must not depend on it). */
