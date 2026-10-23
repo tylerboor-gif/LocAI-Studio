@@ -113,14 +113,15 @@ export function LabComposer({ m, conversationHint, quick = false, presentation, 
     /* v6.8.3.2 reissue — TAI's universal composer: one floating surface in the shared composer language. The input
        leads; a single row of compact pills carries destination choice, name refresh and the one primary action. */
     return (
-      <div ref={root} className={`tai-composer taui-universal${presentation ? ` tai-void tai-void-${presentation}` : ''}`} data-tai-composer data-composer-layout="universal" data-composer-mode={m.conversational ? 'conversation' : undefined}
+      <div ref={root} className={`tai-composer taui-universal${presentation ? ` tai-void tai-void-${presentation}` : ''}`} data-tai-composer data-tai-avoid data-composer-layout="universal" data-composer-mode={m.conversational ? 'conversation' : undefined}
         {...(presentation ? { 'data-void-presentation': presentation, 'data-void-deform': deform } : {})}>
         {input}
         <div className="tai-composer-actions taui-composer-bar" role="group" aria-label="Composer actions">
+          {/* Gate P review: the attachment "+" leads the row, left of Destinations. */}
+          {presentation&&<button type="button" className="btn btn-ghost taui-attach" data-composer-attach aria-label="Attach image" title="Attach image" disabled={!canAttach||m.busy} onClick={()=>requestTaiAttach()}><span aria-hidden="true">+</span></button>}
           <button ref={destinationButton} type="button" className="btn btn-ghost" data-composer-destinations aria-haspopup="dialog" aria-expanded={destinationsOpen} onClick={()=>setDestinationsOpen(!destinationsOpen)} aria-label="Destinations"><span className="taui-label-roomy">Destinations</span><span className="taui-label-compact" aria-hidden="true">Routes</span></button>
           {destinationsOpen&&createPortal(<div ref={destinationBox} role="dialog" aria-label="Destinations and route details" className="taui-composer-popover" data-composer-destination-popup style={{position:'fixed',...menuRect}}
             onKeyDown={e=>{if(e.key==='Escape'){e.stopPropagation();setDestinationsOpen(false);destinationButton.current?.focus();}}}>{destinations}{status}{choices}{messages}</div>,document.body)}
-          {presentation&&<button type="button" className="btn btn-ghost taui-attach" data-composer-attach aria-label="Attach image" title="Attach image" disabled={!canAttach||m.busy} onClick={()=>requestTaiAttach()}><span aria-hidden="true">+</span></button>}
           {controls ?? refresh}
           <div className="taui-composer-status" role="status" aria-live="polite" aria-atomic="true">
             {m.error?<span role="alert" className="tl-error" title={m.error}>{m.error}</span>:m.notice?<span title={m.notice}>{m.notice}</span>:plan?<span title={`Draft ready · ${m.planLabel} · Not sent`}>Draft ready · Not sent</span>:feedback??'No provider call'}

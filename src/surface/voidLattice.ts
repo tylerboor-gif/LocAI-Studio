@@ -33,8 +33,7 @@ export function displaceLatticePoint(x: number, y: number, v: LatticeVoid): Latt
   if (v.band <= 0 || v.push <= 0) return [x, y];
   const d = voidDistance(x, y, v.geom);
   if (d >= v.band) return [x, y];
-  const t = Math.max(0, d / v.band), smooth = 1 - t * t * (3 - 2 * t);
-  const amount = v.push * smooth * smooth;
+  const t = Math.max(0, d / v.band), amount = v.push * (1 - t) ** 3;   // voidGlsl.ts fall, mirrored
   const dx = x - v.geom.x - v.geom.w / 2, dy = y - v.geom.y - v.geom.h / 2;
   const radius = Math.max(v.geom.r, v.band / 2);
   const qx = Math.abs(dx) - Math.max(v.geom.w / 2 - radius, 0);

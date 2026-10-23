@@ -117,7 +117,8 @@ vec2 warpAndPulse(vec2 p, out float pulse) {
   /* THE VOID — the composer is an opening in the surface and the lattice rolls into it (voidGlsl.ts, shared verbatim
      with the TAI horizon so the two renderers bend it identically). Measured on the UNWARPED pixel so the opening never
      moves with the cursor; the rest of the screen pays one compare. */
-  q += voidSample(p, u_void, u_voidShape, voidRim, voidFade, voidWarm);
+  float voidBend;
+  q += voidSample(p, u_void, u_voidShape, voidBend, voidRim, voidFade, voidWarm);
 
   if (u_pointerActive > 0.5) {
     vec2 d = q - u_pointer;

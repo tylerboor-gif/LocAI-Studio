@@ -1525,7 +1525,7 @@ export function ComparePage({ apiKey, openaiKey, geminiKey = '', onGenerated, on
           </div>
 
           {/* Floating glass pill */}
-          <div className="chat-composer-shell floating-command-bar">
+          <div className="chat-composer-shell floating-command-bar" data-tai-avoid>
             <div className="chat-composer-pill" style={{ padding: 12 }}>
               {/* v4.8.4 B8 — the system prompt is the OPTIONAL field and was the
                   tallest thing on the pill. It is now a single quiet line that
@@ -1741,7 +1741,7 @@ export function ComparePage({ apiKey, openaiKey, geminiKey = '', onGenerated, on
       </div>
 
       {/* Floating glass pill */}
-      <div className="chat-composer-shell floating-command-bar">
+      <div className="chat-composer-shell floating-command-bar" data-tai-avoid>
         <div className="chat-composer-pill" style={{ padding: 12 }}>
           <ComposerReadout
             touched={genRailTouched}

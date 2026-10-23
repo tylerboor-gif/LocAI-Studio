@@ -30,7 +30,7 @@ provesStatic({ claim: undefined as never, id: 'v6853.p.one_envelope_both_rendere
   assert.match(hzGl, /cellRelativeVoid\(\{ geom: vd\.geom, band: vd\.band, push: vd\.push \}, pal\.cell\)/);
   assert.match(hzGl, /u_voidShape, vd\.geom\.r, local\.band, local\.push, vd\.amount\)/); assert.match(fieldGl, /u_voidShape, vd\.geom\.r, local\.band, local\.push, vd\.amount\)/);
   // The horizon yields its own lens inside the band (no stretched rectangles) and fades cells into the opening.
-  assert.match(hz, /sv = mix\(sv, v, clamp\(vRim \* 1\.2, 0\.0, 1\.0\)\);\s*vec2 src = u_c \+ sv \+ vOff;/);
+  assert.match(hz, /sv = mix\(sv, v, clamp\(vBend \* 1\.6, 0\.0, 1\.0\)\);\s*vec2 src = u_c \+ sv \+ vOff;/);
   assert.match(hz, /\* W \* vFade;/);
   // Reference lighting: cool run, warm ends, in both themes, in both renderers.
   assert.match(VOID_GLSL, /vec3 voidRimColor\(float warm, float dark\)/);
@@ -109,6 +109,21 @@ await provesAsync({ claim: undefined as never, id: 'v6853.p.attach_plus_reaches_
     await act(async () => onDragOver({ dataTransfer: { types: ['Files'], dropEffect: '' }, preventDefault() {} }));
     assert.match(el.textContent!, /Drop image to choose a destination/);
   } finally { await act(async () => root.unmount()); el.remove(); }
+});
+
+provesStatic({ claim: undefined as never, id: 'v6853.p2.void_under_the_backdrop', sourceRef: 'voidGlsl.ts lighting; 71-v6852-void.css .tai-void / ::before; LabComposer row order' }, () => {
+  const css = src('src/styles/71-v6852-void.css'), comp = src('src/components/LabComposer.tsx');
+  // Lit from above: rim light only on the bottom half and the ends; the bend itself acts on the whole perimeter.
+  assert.match(VOID_GLSL, /float lit = max\(smoothstep\(-0\.25, 0\.65, dp\.y \/ max\(V\.w, 1\.0\)\), warm\);\s*rim = bend \* lit;/);
+  assert.match(VOID_GLSL, /bend = fall \* S\.w;/); assert.match(VOID_GLSL, /fade = mix\(1\.0, enter, S\.w\);/);
+  // No outer halo or decorative ring; inner wall shadow; bottom-only lip; depth interior with a deep lattice.
+  assert.doesNotMatch(css, /0 0 4px 1px rgba\(219,231,255|0 0 12px 2px var\(--void-bounce\)|--void-bounce/);
+  assert.match(css, /--void-wall-shadow: inset 0 10px 14px -6px rgba\(0,0,0,\.95\)/);
+  assert.match(css, /linear-gradient\(to top, #fff 0%, #fff calc\(var\(--void-lip-reach\) - 20%\), transparent var\(--void-lip-reach\)\), linear-gradient\(#fff 0 0\) content-box;\s*mask-composite: subtract;/, 'the lip is masked to the bottom of the perimeter');
+  assert.match(css, /--void-top: #000; --void-floor: #05071a;/); assert.match(css, /--void-deep-cell: 20px;/);
+  assert.match(css, /--void-pill-border: rgba\(255,255,255,\.08\); --void-pill-border-active: rgba\(255,255,255,\.22\);/);
+  // The attachment "+" leads the row, left of Destinations.
+  assert.ok(comp.indexOf('data-composer-attach') < comp.indexOf('data-composer-destinations'));
 });
 
 finishEvidenceSuite('v6.8.5.3 Gate P — composer fidelity contracts (no pixels or Mac layout claimed here)');

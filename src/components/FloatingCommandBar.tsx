@@ -153,7 +153,7 @@ export function FloatingCommandBar({
         ))}
       </div>
     )}
-    <div ref={hostRef} className="chat-composer-pill" onMouseDown={focusComposer} style={{
+    <div ref={hostRef} className="chat-composer-pill" data-tai-avoid onMouseDown={focusComposer} style={{
       padding: 12,
     }}>
       {/* Prominent error banner — stands out from the quiet chip row so API

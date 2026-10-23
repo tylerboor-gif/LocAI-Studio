@@ -2118,7 +2118,7 @@ interface PendingBatch {
         </div>
       )}
       {/* v4.0.3 — fixed floating glass pill (same language as FloatingCommandBar) */}
-      <div className="chat-composer-shell floating-command-bar">
+      <div className="chat-composer-shell floating-command-bar" data-tai-avoid>
         <div className="chat-composer-pill" onMouseDown={focusComposer} style={{ padding: 12 }}>
           {/* §23 — stated, not inferred. A non-streaming adapter otherwise looks
               like a slow one, and the difference matters when deciding whether

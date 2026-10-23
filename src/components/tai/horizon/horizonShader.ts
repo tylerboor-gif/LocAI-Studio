@@ -136,9 +136,9 @@ void main() {
   sv = mix(sv, resting, restExterior);
   // v6.8.5.3 Gate P — the composer void, exactly as the Surface Field draws it (shared GLSL + envelope). TAI's own lens
   // and swirl yield inside the void band, so the cells compress and roll over the lip instead of stretching.
-  float vRim, vFade, vWarm;
-  vec2 vOff = voidSample(p, u_void, u_voidShape, vRim, vFade, vWarm);
-  sv = mix(sv, v, clamp(vRim * 1.2, 0.0, 1.0));
+  float vBend, vRim, vFade, vWarm;
+  vec2 vOff = voidSample(p, u_void, u_voidShape, vBend, vRim, vFade, vWarm);
+  sv = mix(sv, v, clamp(vBend * 1.6, 0.0, 1.0));
   vec2 src = u_c + sv + vOff;
 
   // ── lattice, on the backdrop's own geometry

@@ -1297,7 +1297,7 @@ export function RoundtableWorkspace({
         )}
 
         {/* v4.3.5.1: glass pill + transcript mode + live estimate */}
-        <div hidden={view==='home'} ref={composerRef} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, zIndex: 5 }}>
+        <div hidden={view==='home'} ref={composerRef} data-tai-avoid style={{ position: 'absolute', left: 0, right: 0, bottom: 0, zIndex: 5 }}>
           <div className="chat-composer-pill" onMouseDown={focusComposer} style={{ padding: 12 }}>
             <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
               <textarea ref={composerTextRef} value={input} onChange={e => setInput(e.target.value)}

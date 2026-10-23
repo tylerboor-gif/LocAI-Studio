@@ -7,31 +7,47 @@
 }
 .tai-panel[data-taui] .tai-composer.tai-void,
 .tai-whisper .tai-composer.tai-void {
+  /* v6.8.5.3 Gate P review — a VOID UNDER THE BACKDROP, not an object on it. Lit from above: the top inner wall is in
+     shadow, the light lands on the bottom lip (warm at the ends), a faint deep lattice sits far below, and nothing glows
+     around the outside. Every knob is a custom property so tuning needs no code. */
   --void-ink: #f2f2f3; --void-dim: #a9a9af;
-  --void-edge: rgba(224,235,255,.64); --void-bounce: rgba(137,169,220,.28);
-  --void-warm: #ffc6b4; --void-warm-soft: #f8ddd2cc;
+  --void-top: #000; --void-floor: #05071a;                         /* interior depth gradient */
+  --void-deep-cell: 20px;                                          /* deep lattice (surface is 34 px: reads farther away) */
+  --void-deep-reach: 62%;                                          /* how far up from the bottom centre it shows */
+  --void-wall-shadow: inset 0 10px 14px -6px rgba(0,0,0,.95);      /* the page lip's shadow into the opening */
+  --void-lip-cool: rgba(226,236,255,.78); --void-lip-warm: #ffc6b4; /* bottom-lip highlight: centre / ends */
+  --void-lip-width: 1.5px; --void-lip-alpha: .85;                  /* faint at rest; brighter with focus/typing */
+  --void-lip-reach: 55%;                                           /* share of the perimeter (from the bottom) that is lit */
+  --void-underlight: rgba(150,182,240,.20);                        /* the only exterior light: a leak just below the lip */
+  --void-pill-border: rgba(255,255,255,.08); --void-pill-border-active: rgba(255,255,255,.22);
   position: relative; isolation: isolate; display: grid; gap: 10px; align-content: start; min-width: 0; box-sizing: border-box;
-  color: var(--void-ink); background: #000; border: 0; border-radius: 44px; padding: 16px 24px 14px;
+  color: var(--void-ink); border: 0; border-radius: 44px; padding: 16px 24px 14px;
+  background-color: #000;
+  background-image:
+    radial-gradient(ellipse 58% var(--void-deep-reach) at 50% 108%, transparent 0%, transparent 35%, var(--void-top) 100%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='34.64' viewBox='0 0 20 34.64'%3E%3Cpath d='M10 0L20 5.77V17.32L10 23.09L0 17.32V5.77Z M10 23.09V34.64 M0 0V5.77 M20 0V5.77' fill='none' stroke='%238caae6' stroke-opacity='.10' stroke-width='1'/%3E%3C/svg%3E"),
+    linear-gradient(180deg, var(--void-top) 0%, var(--void-floor) 100%);
+  background-size: 100% 100%, var(--void-deep-cell) calc(var(--void-deep-cell) * 1.732), 100% 100%;
+  background-position: center, center bottom, center;
   backdrop-filter: none; -webkit-backdrop-filter: none;
-  /* A dark cut under the surface, then a narrow reflected lip. No elevated card's downcast shadow. */
-  box-shadow: 0 0 0 1px #030509, 0 0 0 2px rgba(5,8,15,.72),
-    0 -2px 5px 1px rgba(11,17,30,.5), 0 0 4px 1px rgba(219,231,255,.56), 0 0 12px 2px var(--void-bounce);
+  /* Inner wall shadow and a hairline of page thickness at the cut; no halo, no bloom beyond ~6 px. */
+  box-shadow: var(--void-wall-shadow), 0 0 0 1px rgba(3,5,9,.85), 0 4px 6px -3px var(--void-underlight);
   animation: tai-void-open .42s cubic-bezier(.2,.8,.2,1) both;
 }
+/* The lit BOTTOM lip only: cool-white at the centre, warm at the ends, fading up the sides; nothing along the top. */
 :is(.tai-panel[data-taui], .tai-whisper) .tai-void::before {
-  content: ''; position: absolute; inset: -2px; border-radius: inherit; pointer-events: none;
-  padding: 1.5px;
-  /* Broken reflections in the page's cut edge, not a continuous photon ring. */
-  /* v6.8.5.3 Gate P — the reference render's lip: cool/neutral along the run, warm at the rounded ends. */
-  background: linear-gradient(90deg, var(--void-warm) 0%, var(--void-warm-soft) 5%, #e4edff 14%, #9fb6dc99 32%,
-    #f3f6ff 50%, #9fb6dc99 68%, #e4edff 86%, var(--void-warm-soft) 95%, var(--void-warm) 100%);
-  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-  -webkit-mask-composite: xor; mask-composite: exclude;
-  box-shadow: 0 -1px 3px var(--void-edge), 0 1px 4px rgba(152,186,240,.2);
+  content: ''; position: absolute; inset: calc(var(--void-lip-width) * -1); border-radius: inherit; pointer-events: none;
+  padding: var(--void-lip-width); opacity: var(--void-lip-alpha); transition: opacity .2s ease;
+  background: linear-gradient(90deg, var(--void-lip-warm) 0%, var(--void-lip-cool) 22%, var(--void-lip-cool) 78%, var(--void-lip-warm) 100%);
+  -webkit-mask: linear-gradient(to top, #fff 0%, #fff calc(var(--void-lip-reach) - 20%), transparent var(--void-lip-reach)), linear-gradient(#fff 0 0) content-box;
+  -webkit-mask-composite: source-out;
+  mask: linear-gradient(to top, #fff 0%, #fff calc(var(--void-lip-reach) - 20%), transparent var(--void-lip-reach)), linear-gradient(#fff 0 0) content-box;
+  mask-composite: subtract;
 }
-:is(.tai-panel[data-taui], .tai-whisper) .tai-void:focus-within { --void-bounce: rgba(154,184,234,.34); }
+/* Real state only: the lip brightens while the owner is in the composer; no idle shimmer. */
+:is(.tai-panel[data-taui], .tai-whisper) .tai-void:focus-within { --void-lip-alpha: .95; }
 @media (prefers-color-scheme: dark) {
-  :is(.tai-panel[data-taui], .tai-whisper) .tai-void { --void-edge: rgba(204,223,255,.76); --void-bounce: rgba(141,176,239,.34); --void-warm: #f6a3a3; --void-warm-soft: #e9b39dcc; }
+  :is(.tai-panel[data-taui], .tai-whisper) .tai-void { --void-lip-warm: #f6a3a3; --void-lip-cool: rgba(196,214,255,.82); --void-underlight: rgba(120,156,236,.26); }
 }
 @keyframes tai-void-open { from { opacity: 0; transform: scale(.986); } to { opacity: 1; transform: none; } }
 :is(.tai-panel[data-taui], .tai-whisper) .tai-void .tl-composer { padding: 0; margin: 0; min-width: 0; }
@@ -51,8 +67,10 @@
   display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; box-sizing: border-box;
   height: 30px; min-height: 30px; max-height: 30px; padding: 0 12px; margin: 0; border-radius: 999px;
   font: 500 11px/1.2 var(--font-sans); white-space: nowrap; color: var(--void-ink);
-  border: 1px solid rgba(255,255,255,.22); background: rgba(255,255,255,.045);
+  border: 1px solid var(--void-pill-border); background: rgba(255,255,255,.03);
 }
+/* Etched into the dark, not stickers: borders rise only with hover or focus. */
+:is(.tai-panel[data-taui], .tai-whisper) .tai-void .taui-composer-bar .btn:is(:hover, :focus-visible):not(:disabled) { border-color: var(--void-pill-border-active); }
 :is(.tai-panel[data-taui], .tai-whisper) .tai-void .taui-composer-bar .btn:hover:not(:disabled) { background: rgba(255,255,255,.11); }
 :is(.tai-panel[data-taui], .tai-whisper) .tai-void .taui-composer-bar .btn-primary { background: #f2f2f3; color: #000; border-color: #f2f2f3; }
 .taui-composer-bar .taui-voice { display: block; flex: 0 0 142px; min-width: 0; height: 30px; }
@@ -81,7 +99,7 @@
 :is(.tai-panel[data-taui], .tai-whisper) .tai-void .tl-error { color: #ff9b9b; }
 :is(.tai-panel[data-taui], .tai-whisper) .tai-void :focus-visible:not(textarea) { outline: 2px solid rgba(255,255,255,.7); outline-offset: 2px; }
 /* Static does not pretend to bend geometry; the same illuminated lip and black recess survive the fallback. */
-:is(.tai-panel[data-taui], .tai-whisper) .tai-void[data-void-deform="static"]::before { opacity: .9; }
+:is(.tai-panel[data-taui], .tai-whisper) .tai-void[data-void-deform="static"]::before { opacity: calc(var(--void-lip-alpha) * .9); }
 /* Neither the composer nor its contents participate in experiment-track or neural-stage sizing. */
 .tai-panel[data-taui] .taui-center { grid-template-rows: auto auto minmax(0,1fr); }
 .tai-panel[data-taui] .taui-stage { padding-bottom: 150px; box-sizing: border-box; z-index: 0; }
@@ -125,3 +143,8 @@
 /* v6.8.5.3 Gate P: the composer-strip mask handoff is retired; the horizon bends the void itself (voidGlsl.ts). */
 /* v6.8.5.3 Gate P — compact attachment "+" in the composer's control row (same size as the round send control). */
 :is(.tai-panel[data-taui], .tai-whisper) .tai-void .taui-composer-bar .taui-attach { flex: 0 0 30px; width: 30px; min-width: 30px; padding: 0; font-size: 17px; line-height: 1; }
+/* v6.8.5.3 Gate P review (placement v2, rule D) — ONE layer rule for the Mini everywhere: above page content, below
+   composers, rails, popovers and dialogs. Placement keeps him off composers; this decides only the forced fallback. */
+:root { --tai-dock-layer: 48; --tai-composer-layer: 58; }  /* fixed command bars sit at 50 */
+.tai-dock { z-index: var(--tai-dock-layer); }
+[data-tai-avoid] { z-index: var(--tai-composer-layer); }

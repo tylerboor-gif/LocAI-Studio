@@ -49,7 +49,7 @@ proves({ claim: 'v6852.void_geometry', id: 'v6852.e1.lit_paths_have_bounded_cont
     assert.ok(scaled.push<=VOID_ENVELOPE.pushPx && scaled.push<=cell*VOID_CELLS.push+1e-9 && scaled.push<=scaled.band*0.45);
     for (const d of [scaled.band,scaled.band+1,scaled.band+cell]) assert.deepEqual(displaceLatticePoint(520,500-d,scaled),[520,500-d]);
     // Monotone sampling (the shader's s(d) = d − push·fall(d)): slope ≥ 1 everywhere → compression, never a fold.
-    const fall=(d:number)=>{const t=Math.min(1,Math.max(0,d/scaled.band));const q=1-t*t*(3-2*t);return q*q;};
+    const fall=(d:number)=>{const t=Math.min(1,Math.max(0,d/scaled.band));return (1-t)**3;};
     for (let d=0; d<scaled.band; d+=0.5) assert.ok((d+0.5-scaled.push*fall(d+0.5))-(d-scaled.push*fall(d))>=0.5-1e-9,'cells compress near the lip');
   }
   assert.equal(buildVoidLattice(v, 0, 1440, 900), null, 'invalid lattice size fails quiet');
@@ -107,11 +107,12 @@ provesStatic({ claim: ['v6852.void_geometry', 'v6852.void_composer'], id: 'v6852
   const block = VOID_GLSL;
   assert.match(block, /S\.w <= 0\.001 \|\| any\(greaterThanEqual\(abs\(dp\), V\.zw \+ S\.y\)\)/, 'only fragments within the band do any work');
   assert.match(block, /return -n \* \(S\.z \* fall \* S\.w\);/, 'the hex SAMPLE coordinate is displaced inward: the lattice itself bends and compresses');
-  assert.match(block, /float fall = 1\.0 - t \* t \* \(3\.0 - 2\.0 \* t\);\s*fall \*= fall;/, 'squared smoothstep falloff');
+  assert.match(block, /float fall = \(1\.0 - t\) \* \(1\.0 - t\) \* \(1\.0 - t\);/, 'cubic falloff: strongest compression at the lip (Gate P review)');
   // The falloff as written: full push at the edge, zero value and zero slope at the band's outer edge (no seam).
-  const fall = (d: number, band: number) => { const t = Math.min(1, Math.max(0, d / band)); const s = 1 - t * t * (3 - 2 * t); return s * s; };
+  const fall = (d: number, band: number) => { const t = Math.min(1, Math.max(0, d / band)); return (1 - t) ** 3; };
   assert.equal(fall(0, 96), 1); assert.equal(fall(96, 96), 0); assert.equal(fall(140, 96), 0);
   assert.ok(Math.abs(fall(95.99, 96) - fall(96, 96)) < 1e-8, 'zero slope at the perimeter');
+  assert.ok(fall(0, 96) - fall(4, 96) > fall(40, 96) - fall(44, 96), 'compression is strongest at the lip');
   for (let d = 0; d < 96; d += 4) assert.ok(fall(d, 96) >= fall(d + 4, 96), 'monotone: no ring or overshoot');
   assert.ok(VOID_ENVELOPE.pushPx * fall(0, 96) <= VOID_ENVELOPE.pushPx, 'max displacement is the push');
   assert.equal((gl.match(/getContext\(/g) ?? []).length, 1, 'still one WebGL context');
@@ -133,7 +134,7 @@ provesStatic({ claim: ['v6852.void_geometry', 'v6852.void_composer'], id: 'v6852
 provesStatic({ claim: ['v6852.void_composer'], id: 'v6852.e1.void_is_black_in_both_themes_never_provider_coloured', sourceRef: 'src/styles/71-v6852-void.css' }, () => {
   const css = src('src/styles/71-v6852-void.css');
   assert.match(src('src/index.css'), /71-v6852-void\.css/);
-  assert.match(css, /\.tai-void\s*\{[^}]*background:\s*#000(000)?\b/s, 'the void is pure black');
+  assert.match(css, /\.tai-void\s*\{[^}]*background(-color)?:\s*#000(000)?\b/s, 'the void is black (its depth gradient starts and ends near black)');
   assert.doesNotMatch(css, /--provider|--accent|data-space|backdrop-filter:\s*blur/, 'no provider colour, no glass on the void');
   assert.doesNotMatch(css, /prefers-color-scheme:\s*light[^}]*\.tai-void[^}]*background:\s*(#fff|white|rgba\(255)/s, 'never white in light theme');
   assert.match(css, /\[data-void-deform="static"\]/, 'the static fallback is its own carved look');
