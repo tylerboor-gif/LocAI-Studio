@@ -1,7 +1,7 @@
 /* ── TAI event horizon V4 — dedicated canvas ────────────────────────────────
  *
- * One WebGL2 context, alive only while the TAI experiment is on screen in Test
- * Lab (like TaiScene's own). It does not touch the Living Surface's code, its
+ * One WebGL2 context for TAI's lifetime (v6.8.5.3: app-wide, owned by the
+ * persistent TAI host; it sleeps while nothing is drawn). It does not touch the Living Surface's code, its
  * frame loop or its watchdog. It reads the backdrop's tokens and tier only to
  * match its lattice at the handoff edge, and it asks for a soft hole in the
  * backdrop through a CSS attribute + four custom properties that TAI's own
@@ -17,7 +17,7 @@
  * to the Living Surface watchdog.
  */
 import { HZ_VERT, HZ_FRAG } from './horizonShader';
-import { horizonFrame, type HorizonFrame } from './horizonBus';
+import { horizon, horizonFrame, subscribeHorizon, type HorizonFrame } from './horizonBus';
 import { createProbe, readPalette, type FieldPalette } from '../../../surface/palette';
 import { getTier, subscribeTier } from '../../../surface/tier';
 
@@ -120,7 +120,7 @@ export function mountHorizonCanvas(onFault: (reason: string | null) => void = ()
   let p95 = 0;
 
   // ── loop ──
-  let raf = 0, last = performance.now(), lastDraw = -1e9, wasActive = false, disposed = false;
+  let raf = 0, last = performance.now(), lastDraw = -1e9, wasActive = false, disposed = false, sleeping = false;
   let fpsN = 0, fpsT = 0, drawN = 0, fps = 0, dps = 0, shaded = 0;
   const frame = (now: number) => {
     if (disposed || document.hidden || lost) { raf = 0; setHole(null); return; }
@@ -130,7 +130,13 @@ export function mountHorizonCanvas(onFault: (reason: string | null) => void = ()
     fpsN++; fpsT += raw;
     if (fpsT >= 1000) { fps = (fpsN * 1000) / fpsT; dps = (drawN * 1000) / fpsT; fpsN = drawN = 0; fpsT = 0; }
     if (lost) { setHole(null); return; }
-    if (!f.active) { setHole(null); if (wasActive) { gl.disable(gl.SCISSOR_TEST); gl.clear(gl.COLOR_BUFFER_BIT); wasActive = false; prevBox = null; } return; }
+    if (!f.active) {
+      setHole(null); if (wasActive) { gl.disable(gl.SCISSOR_TEST); gl.clear(gl.COLOR_BUFFER_BIT); wasActive = false; prevBox = null; }
+      // v6.8.5.3 Gate A: the canvas lives app-wide; with nothing to draw it sleeps until the bus changes (mode, state,
+      // a FLIP/dock move, theme, settings), instead of sampling the bus every frame on every route.
+      if (f.settled && !horizon.transitioning) { sleeping = true; cancelAnimationFrame(raf); raf = 0; }
+      return;
+    }
     const target = Math.min(f.targetFps, fpsCap);
     if (target === 0 && wasActive && f.settled) return;      // reduced motion, nothing changed
     if (target > 0 && now - lastDraw < 1000 / target - 3 && wasActive) return;
@@ -190,8 +196,10 @@ export function mountHorizonCanvas(onFault: (reason: string | null) => void = ()
 
   let restores = 0, restoreTimer = 0;
   const onLost = (e: Event) => { e.preventDefault(); canvas.style.visibility = 'hidden'; prog = null; vao = null; loc = {}; lost = true; cancelAnimationFrame(raf); raf = 0; setHole(null); onFault('Horizon context lost; original backdrop preserved.'); };
-  const onRestored = () => { if (disposed) return; lost = ++restores > 2 || !build(); wasActive = false; if (lost) { setHole(null); onFault('Horizon restore failed; original backdrop preserved. Toggle horizon to retry.'); } else { canvas.style.visibility = ''; onFault(null); last = performance.now(); if (!document.hidden) raf = requestAnimationFrame(frame); } };
-  const visibility = () => { cancelAnimationFrame(raf); raf = 0; setHole(null); wasActive = false; if (document.hidden) { if (!lost) { gl.disable(gl.SCISSOR_TEST); gl.clear(gl.COLOR_BUFFER_BIT); } } else if (!disposed && !lost) { last = performance.now(); raf = requestAnimationFrame(frame); } };
+  const onRestored = () => { if (disposed) return; lost = ++restores > 2 || !build(); wasActive = false; if (lost) { setHole(null); onFault('Horizon restore failed; original backdrop preserved. Toggle horizon to retry.'); } else { canvas.style.visibility = ''; onFault(null); sleeping = false; last = performance.now(); if (!document.hidden) raf = requestAnimationFrame(frame); } };
+  const visibility = () => { cancelAnimationFrame(raf); raf = 0; sleeping = false; setHole(null); wasActive = false; if (document.hidden) { if (!lost) { gl.disable(gl.SCISSOR_TEST); gl.clear(gl.COLOR_BUFFER_BIT); } } else if (!disposed && !lost) { last = performance.now(); raf = requestAnimationFrame(frame); } };
+  const wake = () => { if (!sleeping || disposed || lost || document.hidden || raf) return; sleeping = false; last = performance.now(); raf = requestAnimationFrame(frame); };
+  const unWake = subscribeHorizon(wake);
   document.addEventListener('visibilitychange', visibility);
   canvas.addEventListener('webglcontextlost', onLost);
   canvas.addEventListener('webglcontextrestored', onRestored);
@@ -202,7 +210,7 @@ export function mountHorizonCanvas(onFault: (reason: string | null) => void = ()
       p95, lost, tier: edge().tier, hole: !!root.dataset.taiHorizon }),
     simulateLoss: () => { const ext = gl.getExtension('WEBGL_lose_context'); if (ext) { ext.loseContext(); restoreTimer = window.setTimeout(() => { if (!disposed) ext.restoreContext(); }, 1500); } },
     dispose: () => {
-      disposed = true; cancelAnimationFrame(raf); window.clearTimeout(restoreTimer); setHole(null); document.removeEventListener('visibilitychange', visibility);
+      disposed = true; cancelAnimationFrame(raf); unWake(); window.clearTimeout(restoreTimer); setHole(null); document.removeEventListener('visibilitychange', visibility);
       mq?.removeEventListener('change', repalette); mo?.disconnect(); unTier(); probe?.remove();
       canvas.removeEventListener('webglcontextlost', onLost); canvas.removeEventListener('webglcontextrestored', onRestored);
       releaseObjects(); gl.getExtension('WEBGL_lose_context')?.loseContext();

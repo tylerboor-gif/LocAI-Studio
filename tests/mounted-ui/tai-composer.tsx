@@ -99,7 +99,10 @@ await provesAsync({ claim: ["v683.composer.legacy_notes_preserved", "v683.compos
   await act(async () => r.unmount());
 });
 
-await provesAsync({ claim: "v683.composer.leaving_ends_session", id: "v683.c.leave_stops", evidence: ["production-mount", "production-behavior"], sourceRef: "TestLab active=false effect → controller.stop" }, async () => {
+/* v6.8.5.3 Gate A (owner plan §5.4) supersedes the v6.8.3 rule: navigation no longer ends an approved session. TAI
+   persists app-wide with his visible mic/egress state and Stop; Close/Stop still end it, and leaving Test Lab still
+   disarms ambient listening (tests/mounted-ui/v6853-tai-host-lifecycle.tsx). */
+await provesAsync({ claim: "v683.composer.leaving_ends_session", id: "v683.c.leave_keeps_session_visible", evidence: ["production-mount", "production-behavior"], sourceRef: "TaiAppHost owns the controller; TestLab active=false → Mini dock with live state + Stop" }, async () => {
   let active = true;
   const el = () => <TestLab active={active} onNavigate={async () => {}} />;
   await act(async () => { r = TestRenderer.create(el()); });
@@ -108,8 +111,13 @@ await provesAsync({ claim: "v683.composer.leaving_ends_session", id: "v683.c.lea
   await act(async () => byData("data-tai-session", "start").props.onClick()); await settle(60);
   assert.ok(byData("data-tai-session", "stop"));
   active = false; await act(async () => r.update(el())); await settle(60);
+  const live = r.root.findAll(n => n.props?.["data-tai-dock-live"] !== undefined && typeof n.type === "string");
+  assert.equal(live.length, 1, "away from Test Lab the session stays visible on the Mini");
+  assert.ok(live[0].find(n => n.type === "button" && n.props["aria-label"] === "Stop TAI session"), "with its Stop control");
   active = true; await act(async () => r.update(el())); await settle(80);
-  assert.ok(!byData("data-tai-session", "stop"), "leaving Test Lab ended the session; nothing listens in the background");
+  assert.ok(byData("data-tai-session", "stop"), "returning finds the same session, not a new one");
+  await act(async () => byData("data-tai-session", "stop").props.onClick()); await settle(60);
+  assert.ok(!byData("data-tai-session", "stop"), "Stop still ends it");
   await act(async () => r.unmount());
 });
 

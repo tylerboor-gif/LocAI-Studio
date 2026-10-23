@@ -40,6 +40,8 @@ proves({claim:undefined as never,id:'v6835.horizon.failed_context_mask_loss_rest
   const el=document.querySelector('.tai-horizon-canvas')!;generation++;el.dispatchEvent(new DomEvent('webglcontextlost',{cancelable:true}));assert.equal(document.documentElement.dataset.taiHorizon,undefined);assert.equal(pending.size,0);
   el.dispatchEvent(new DomEvent('webglcontextrestored'));tick(1000);assert.equal(canvas.stats().lost,false);assert.equal(document.documentElement.dataset.taiHorizon,'on');
   hidden(true);assert.equal(document.documentElement.dataset.taiHorizon,undefined);assert.equal(pending.size,0);hidden(false);tick(1100);assert.equal(document.documentElement.dataset.taiHorizon,'on');
+  // v6.8.5.3 Gate A: the canvas lives app-wide, so with nothing to draw it sleeps until the bus changes.
+  horizon.publish({mode:'expanded'});tick(1150);tick(1160);assert.equal(pending.size,0,'nothing to draw: the canvas sleeps');horizon.publish({mode:'full'});assert.equal(pending.size,1,'a bus change wakes it');tick(1165);tick(1180);assert.equal(document.documentElement.dataset.taiHorizon,'on');
   throws=true;tick(1200);assert.equal(document.documentElement.dataset.taiHorizon,undefined);assert.equal((el as HTMLElement).style.visibility,'hidden');assert.equal(pending.size,0);
   canvas.dispose();detach();assert.equal(document.querySelectorAll('.tai-horizon-canvas').length,0);assert.equal(document.documentElement.dataset.taiHorizon,undefined);assert.ok(calls.deleteProgram>0&&calls.deleteVertexArray>0);assert.equal(pending.size,0);
  }finally{canvas?.dispose();hidden(false);(document as any).createElement=create;g.requestAnimationFrame=raf;g.cancelAnimationFrame=cancel;g.getComputedStyle=css;__resetHorizonForTests();}

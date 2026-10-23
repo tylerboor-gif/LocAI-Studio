@@ -1,6 +1,6 @@
 /* ── TAI event horizon V4 — state bus + controller ───────────────────────────
  *
- * Test Lab only. Owned by the TAI experiment; nothing under src/surface/ is
+ * Owned by the persistent TAI host (app-wide since v6.8.5.3); nothing under src/surface/ is
  * changed. TaiCompanion WRITES facts it already has (mode, the existing runtime
  * projection, energy, Calm/reduced, theme, owner settings, its own FLIP
  * animation, real playback marks). The horizon canvas READS. Nothing here can

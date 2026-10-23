@@ -1,7 +1,7 @@
 import { useLayoutEffect, type RefObject } from 'react';
 import { horizon, GEOMETRY, subscribeHorizon } from './horizon/horizonBus';
 
-/** Test Lab-local destination; only measured occupied chrome contributes. */
+/** Dock destination; only measured occupied chrome contributes (every route; v6.8.5.3 Gate A). */
 export function taiDockLeft(viewport: number, dockWidth: number, occupiedLeft: number, occupiedRight = viewport, margin = 16): number {
   return Math.max(margin, Math.min(occupiedLeft + margin, occupiedRight - dockWidth - margin, viewport - dockWidth - margin));
 }
@@ -18,7 +18,10 @@ export function taiDockRegion(width: number, height: number, size: { width: numb
   }
   return null;
 }
-const PANES = '.sidebar, .srail-zone .srail, .preview-zone, .hub-worker-inspector, .hub-stage, .taui-rail-context, [role="dialog"], .locai-popover';
+const PANES = '.sidebar, .srail-zone .srail, .preview-zone, .hub-worker-inspector, .hub-stage, .taui-rail-context, [role="dialog"], [role="alertdialog"], [aria-modal="true"], .locai-popover';
+/** v6.8.5.3 Gate A — fired by the persistent TAI host after the app shell commits a route. The Mini stays where it is
+ *  through the change and re-measures once the destination's real layout has settled; it never assumes a layout. */
+export const TAI_ROUTE_EVENT = 'locai:route-committed';
 
 export function useTaiDock(active: boolean, reduced: boolean, ref: RefObject<HTMLDivElement | null>): void {
   useLayoutEffect(() => {
@@ -76,6 +79,10 @@ export function useTaiDock(active: boolean, reduced: boolean, ref: RefObject<HTM
     const transition = (e: TransitionEvent) => { if (e.target instanceof Element && e.target.matches(PANES)) queue(); };
     document.addEventListener('transitionend', transition);
     window.addEventListener('resize', queue);
-    return () => { unsubscribe(); ro?.disconnect(); mo?.disconnect(); window.removeEventListener('resize', queue); document.removeEventListener('transitionend', transition); if (scheduled != null) cancelAnimationFrame(scheduled); animation?.cancel(); };
+    // A route commit: wait one frame for the destination to lay out, then measure on the next (bounded, one move).
+    let settle: number | null = null;
+    const routed = () => { if (settle != null) cancelAnimationFrame(settle); settle = requestAnimationFrame(() => { settle = null; queue(); }); };
+    window.addEventListener(TAI_ROUTE_EVENT, routed);
+    return () => { window.removeEventListener(TAI_ROUTE_EVENT, routed); if (settle != null) cancelAnimationFrame(settle); unsubscribe(); ro?.disconnect(); mo?.disconnect(); window.removeEventListener('resize', queue); document.removeEventListener('transitionend', transition); if (scheduled != null) cancelAnimationFrame(scheduled); animation?.cancel(); };
   }, [active, reduced, ref]);
 }

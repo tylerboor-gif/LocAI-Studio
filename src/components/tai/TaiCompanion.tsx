@@ -13,11 +13,13 @@ import { CapabilitySwitch } from '../CapabilitySwitch';
  * WebGL is never re-initialised between modes — the Opus "single canvas, layout
  * states" principle.
  *
- * Containment (§25): this component is mounted only by Test Lab. It renders
- * nothing — no orb, no overlay — while Test Lab is not the active page, and its
- * loop is paused. It subscribes to Test Lab-local events and can only change its
- * own presentation; it has no navigation, send, spend or selection authority.
+ * v6.8.5.3 Gate A: the one instance is mounted by the app-shell TAI host
+ * (TaiAppHost), so it persists across every route. The full stage renders into
+ * Test Lab (`stageHost`) only while Test Lab is visible; everywhere else TAI is
+ * the Mini. It can only change its own presentation; it has no navigation,
+ * send, spend or selection authority.
  */
+import { createPortal } from 'react-dom';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type * as THREE from 'three';
 import { subscribeTestLabEvents, recentTestLabEvents, type StampedTestLabEvent, type TestLabEvent } from '../../utils/testLab/events';
@@ -155,8 +157,13 @@ function StaticNet({ size = 260 }: { size?: number }) {
 }
 
 export interface TaiCompanionProps {
-  /** Test Lab is the active page. When false the companion renders nothing and its loop is paused. */
+  /** TAI is present (the app-shell host is mounted and TAI is not archived). When false the companion renders nothing
+   *  and its loop is paused. */
   active: boolean;
+  /** v6.8.5.3 Gate A — the page that presents the full stage (Test Lab) is visible. Default true. */
+  stageVisible?: boolean;
+  /** v6.8.5.3 Gate A — where the full stage renders. Undefined: inline (standalone); null: nowhere yet. */
+  stageHost?: HTMLElement | null;
   /** The TAI experiment is the selected Test Lab experiment (its panel is on screen). */
   selected: boolean;
   /** Test seam: inject a renderer (jsdom has no WebGL). */
@@ -183,7 +190,7 @@ export interface TaiCompanionProps {
   };
 }
 
-export function TaiCompanion({ active, selected, createRenderer, webgl, lifecycle, conversation, context, imageDraft, renderSettings, ambient, vision, appearance }: TaiCompanionProps) {
+export function TaiCompanion({ active, stageVisible = true, stageHost, selected, createRenderer, webgl, lifecycle, conversation, context, imageDraft, renderSettings, ambient, vision, appearance }: TaiCompanionProps) {
   const prefersReduced = usePrefersReducedMotion();
   const [mode, setModeState] = useState<TaiMode>(session.mode);
   const look = useSyncExternalStore(subscribeLook, getLook, getLook);
@@ -461,6 +468,8 @@ export function TaiCompanion({ active, selected, createRenderer, webgl, lifecycl
     appendLog({ at: Date.now(), cause: `Rehearsal: ${label}`, effect: 'Owner-triggered preview of a reaction', source: 'rehearsal' });
   };
   const restore = () => setMode(selected ? 'full' : 'expanded');
+  const spend = conversation?.session.spend;
+  const metered = !!spend && spend.kind !== 'none' && spend.kind !== 'local-zero';
   const fallback = !canWebgl || failed;
 
   if (!active) return null;
@@ -622,11 +631,10 @@ export function TaiCompanion({ active, selected, createRenderer, webgl, lifecycl
     <>
       {/* v6.8.5 (TAI Tuning): the stage stays mounted, hidden, while another Test Lab view is open, so the live session
           controls in the rail, an unsaved behavior prompt and the chosen transport survive the switch (#54, #60). */}
-      {conversation && (
+      {conversation && stageVisible && stageHost !== null && portalTo(stageHost,
         <TaiStage hidden={!selected} conversation={conversation} composerHeld={whisperOpen ? heldHeight : null} mode={mode} stageFrame={imageDraft ? <TaiImageDrop {...imageDraft} enabled={active && selected && mode === 'full'}>{stageFrame}</TaiImageDrop> : stageFrame} liveness={liveness} controls={controlsNode} reactions={reactionsNode} rehearse={rehearseNode}
-          hud={mode === 'full' && !fallback ? hud : null} honesty={honesty} lifecycle={lifecycle} context={context} renderSettings={renderSettings} />
-      )}
-      {selected && !conversation && (
+          hud={mode === 'full' && !fallback ? hud : null} honesty={honesty} lifecycle={lifecycle} context={context} renderSettings={renderSettings} />)}
+      {selected && stageVisible && !conversation && (
         <section className="tai-panel" aria-label="TAI Companion experiment" data-tai-mode={mode}>
           {stageFrame}
           {liveness}
@@ -681,6 +689,8 @@ export function TaiCompanion({ active, selected, createRenderer, webgl, lifecycl
           {conversation && !['idle', 'stopped', 'error'].includes(conversation.session.state) && conversation.session.mode !== 'text' && (
             <span className="tai-dock-live" role="status" data-tai-dock-live>
               {ambient?.armed ? `◌ Ambient · listening for "${ambient.wakePhrase}"` : runtime.micOn ? `● Mic on${conversation.session.privacy.egress === 'none' ? '' : ' · xAI'}` : runtime.fixture ? 'Rehearsal · no audio' : 'Mic off'} · {ambient?.armed && (runtime.state === 'listening' || runtime.state === 'rest') ? 'ambient' : runtime.state}
+              {/* v6.8.5.3 Gate A — a session that continues across routes keeps its spend state visible too. */}
+              {metered ? <span data-tai-dock-spend> · {spend.estimateUsd != null ? `~$${spend.estimateUsd.toFixed(2)} est.` : 'spend unknown'}</span> : null}
               <button type="button" className="btn btn-ghost" onClick={conversation.onStop} aria-label="Stop TAI session">Stop</button>
             </span>
           )}
@@ -693,6 +703,8 @@ export function TaiCompanion({ active, selected, createRenderer, webgl, lifecycl
     </>
   );
 }
+
+const portalTo = (el: HTMLElement | undefined, node: ReactNode) => el ? createPortal(node, el) : node;
 
 /* ── v6.8.3.1 G-01 — TAI STAGE: the Test Lab prototype of LocAI's future home screen ─────────────────────────────
    TAI is the unboxed centre. Around it, panes sit where a home screen would put them: what this experiment is

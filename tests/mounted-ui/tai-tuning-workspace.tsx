@@ -1,8 +1,8 @@
 // v6.8.5 voice closure — TAI Tuning (#60) mounted in the real Test Lab page. One TAI: the same controller, session,
 // transcript and companion (its host element is created once and never again) while the owner switches TAI Companion ↔
 // TAI Tuning, also while TAI is speaking. Unsaved slider changes survive the switch; Apply/Revert/Save go to the
-// launcher's tuning route only when clicked; nothing is added to the settings rail; leaving Test Lab still ends the
-// session (privacy authority unchanged). Launcher answers are scripted here; LocAI Voice's side is tested in
+// launcher's tuning route only when clicked; nothing is added to the settings rail; since v6.8.5.3 leaving Test Lab keeps the
+// session (TAI persists app-wide with visible state and Stop). Launcher answers are scripted here; LocAI Voice's side is tested in
 // tests/live-session/tai-voice-tuning.ts. No WebGL pixels, microphone, audio or Mac layout is claimed.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
@@ -161,13 +161,14 @@ await provesAsync({ claim: ['v685.tai_tuning_workspace'], id: 'v685.tuning.one_t
     assert.equal(report.calibration.active.finalTurnDelayMs, 1200); assert.equal(report.levels.device.channels, 2);
     assert.ok(!/"text"|transcript|audio"/.test(JSON.stringify(report.levels)), 'no words or audio in the report');
 
-    // Leaving Test Lab still ends the live session (privacy authority unchanged); coming back finds it stopped.
+    // v6.8.5.3 Gate A: leaving Test Lab no longer ends the session (TAI persists app-wide with visible state and Stop);
+    // the hidden Tuning view still reads nothing and polls nothing.
     isActive = false; await act(async () => root.render(page())); await settle(150);
     assert.equal(host.querySelector('[data-tai-tuning]'), null, 'the hidden page reads nothing');
     const readsWhileHidden = tuningCalls().length; await settle(600);
     assert.equal(tuningCalls().length, readsWhileHidden, 'no polling while Test Lab is not shown');
     isActive = true; await act(async () => root.render(page())); await settle(300);
-    assert.match(host.querySelector('[data-ttune-session]')!.textContent!, /Not running/, 'leaving Test Lab stopped the session, as before');
+    assert.doesNotMatch(host.querySelector('[data-ttune-session]')!.textContent!, /Not running/, 'the same session continued across the round trip');
     assert.equal(companionHosts(), 1);
   } finally { await act(async () => root.unmount()); host.remove(); rail.remove(); usage.remove(); document.createElement = createElement as typeof document.createElement; }
 });

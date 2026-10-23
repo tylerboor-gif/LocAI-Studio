@@ -55,7 +55,8 @@ await provesAsync({ claim: ["v6831.taui.unboxed_stage", "v6831.taui.home_prototy
   const instance = r.root.findByType(TaiCompanion);
   await act(async () => r.update(<><BannerSlot /><TestLab active={false} onNavigate={async p => { nav.push(p); }} /></>)); await settle(40);
   assert.equal(r.root.findByType(TaiCompanion), instance);
-  assert.equal(instance.props.active, false);
+  assert.equal(instance.props.active, true, "v6.8.5.3 Gate A: TAI persists outside Test Lab (as the Mini)");
+  assert.equal(instance.props.stageVisible, false);
   assert.equal(r.root.findAll(n => n.props?.className === "tai-panel").length, 0);
   assert.equal(r.root.findAll(n => n.props?.id === "tl-command").length, 0);
   await act(async () => r.update(<><BannerSlot /><TestLab active onNavigate={async p => { nav.push(p); }} /></>)); await settle(40);

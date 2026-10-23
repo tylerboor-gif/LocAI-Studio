@@ -1,6 +1,6 @@
 /* ── useTaiHorizon (V4) ──────────────────────────────────────────────────────
  * The only touch point in TaiCompanion. Publishes facts TAI already has, mounts
- * the dedicated horizon canvas while the experiment is active, places the mini
+ * the dedicated horizon canvas while TAI is present (app-wide since v6.8.5.3), places the mini
  * ring in the dock, and turns real playback receipts into ring marks. Owns no
  * authority: nothing here starts, stops, routes, speaks or spends.
  */
@@ -75,7 +75,8 @@ export function useTaiHorizon(o: UseTaiHorizonOptions): string | null {
       },
     });
     let canvas: HorizonCanvas | null = null;
-    try { canvas = o.selected ? mountHorizonCanvas(setFault) : null; } catch { setFault('Horizon unavailable; original backdrop preserved.'); }
+    // v6.8.5.3 Gate A: one canvas for TAI's whole lifetime (full and Mini, every route); it idles while nothing shows.
+    try { canvas = mountHorizonCanvas(setFault); } catch { setFault('Horizon unavailable; original backdrop preserved.'); }
     horizonCanvasRef.current = canvas;
     const inv = () => horizon.invalidate();
     window.addEventListener('resize', inv);
@@ -83,7 +84,7 @@ export function useTaiHorizon(o: UseTaiHorizonOptions): string | null {
     ro?.observe(o.host);
     if (o.frameRef.current) ro?.observe(o.frameRef.current);
     return () => { window.removeEventListener('resize', inv); ro?.disconnect(); canvas?.dispose(); horizonCanvasRef.current = null; o.host.style.clipPath = ''; detach(); };
-  }, [present, o.selected, o.host, o.frameRef]);
+  }, [present, o.host, o.frameRef]);
 
   useEffect(() => {
     const mq = window.matchMedia?.('(prefers-color-scheme: dark)');
