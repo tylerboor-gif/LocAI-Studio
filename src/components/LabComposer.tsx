@@ -3,9 +3,10 @@
  * layer (not components/tai) because it carries navigation authority via useLabComposer → onNavigate.
  * Ids, labels and ARIA wiring are unchanged from the v6.8.x Composer.
  */
-import {useEffect, useLayoutEffect, useRef, useState, type ReactNode} from 'react';
+import {useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode} from 'react';
 import { createPortal } from 'react-dom';
-import { composerMenuAvoid, taiVoiceMenuRect } from './tai/TaiConversation';
+import { composerOpening, taiComposerMenuRect } from './tai/TaiConversation';
+import { requestTaiAttach, subscribeTaiAttach, taiAttachAvailable } from './tai/taiAttach';
 import { useSurfaceVoid } from '../surface/useSurfaceVoid';
 import { COMMANDS } from "../utils/testLab/commands";
 import type { LabComposerModel } from "../utils/testLab/useLabComposer";
@@ -24,7 +25,7 @@ export function LabComposer({ m, conversationHint, quick = false, presentation, 
   const root = useRef<HTMLDivElement>(null);
   const [destinationsOpen,setDestinationsOpen]=useState(false);
   const destinationButton=useRef<HTMLButtonElement>(null),destinationBox=useRef<HTMLDivElement>(null);
-  const [menuRect,setMenuRect]=useState<ReturnType<typeof taiVoiceMenuRect>>({left:8,top:8,width:220,maxHeight:260});
+  const [menuRect,setMenuRect]=useState<ReturnType<typeof taiComposerMenuRect>>({left:8,top:8,width:220,maxHeight:260});
   useEffect(()=>{
     if(!destinationsOpen)return;
     const outside=(e:PointerEvent)=>{if(e.target instanceof Node&&!destinationBox.current?.contains(e.target)&&!destinationButton.current?.contains(e.target))setDestinationsOpen(false);};
@@ -33,11 +34,13 @@ export function LabComposer({ m, conversationHint, quick = false, presentation, 
   useLayoutEffect(()=>{
     if(!destinationsOpen)return;
     const place=()=>{const b=destinationButton.current;if(!b)return;const v=window.visualViewport;
-      setMenuRect(taiVoiceMenuRect(b.getBoundingClientRect(),{left:v?.offsetLeft??0,top:v?.offsetTop??0,width:v?.width??window.innerWidth,height:v?.height??window.innerHeight},260,composerMenuAvoid(b)));};
+      setMenuRect(taiComposerMenuRect(b.getBoundingClientRect(),{left:v?.offsetLeft??0,top:v?.offsetTop??0,width:v?.width??window.innerWidth,height:v?.height??window.innerHeight},260,composerOpening(b)));};
     place();destinationBox.current?.querySelector('select')?.focus();window.addEventListener('resize',place);window.addEventListener('scroll',place,true);
     return()=>{window.removeEventListener('resize',place);window.removeEventListener('scroll',place,true);};
   },[destinationsOpen]);
   const deform = useSurfaceVoid(root, !!presentation);
+  /* v6.8.5.3 Gate P — "+" reaches TAI's one image hand-off (TaiImageDrop's picker → shared Radial Send-To). */
+  const canAttach = useSyncExternalStore(subscribeTaiAttach, taiAttachAvailable, taiAttachAvailable);
   useEffect(() => { if (autoFocus) m.input.current?.focus({ preventScroll: true }); }, [autoFocus, m.input]);
   useLayoutEffect(()=>{
     const input=m.input.current;if(!quick||!input?.style||!Number.isFinite(input.scrollHeight)||input.scrollHeight===0)return;
@@ -117,6 +120,7 @@ export function LabComposer({ m, conversationHint, quick = false, presentation, 
           <button ref={destinationButton} type="button" className="btn btn-ghost" data-composer-destinations aria-haspopup="dialog" aria-expanded={destinationsOpen} onClick={()=>setDestinationsOpen(!destinationsOpen)} aria-label="Destinations"><span className="taui-label-roomy">Destinations</span><span className="taui-label-compact" aria-hidden="true">Routes</span></button>
           {destinationsOpen&&createPortal(<div ref={destinationBox} role="dialog" aria-label="Destinations and route details" className="taui-composer-popover" data-composer-destination-popup style={{position:'fixed',...menuRect}}
             onKeyDown={e=>{if(e.key==='Escape'){e.stopPropagation();setDestinationsOpen(false);destinationButton.current?.focus();}}}>{destinations}{status}{choices}{messages}</div>,document.body)}
+          {presentation&&<button type="button" className="btn btn-ghost taui-attach" data-composer-attach aria-label="Attach image" title="Attach image" disabled={!canAttach||m.busy} onClick={()=>requestTaiAttach()}><span aria-hidden="true">+</span></button>}
           {controls ?? refresh}
           <div className="taui-composer-status" role="status" aria-live="polite" aria-atomic="true">
             {m.error?<span role="alert" className="tl-error" title={m.error}>{m.error}</span>:m.notice?<span title={m.notice}>{m.notice}</span>:plan?<span title={`Draft ready · ${m.planLabel} · Not sent`}>Draft ready · Not sent</span>:feedback??'No provider call'}

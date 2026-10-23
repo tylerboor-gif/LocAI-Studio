@@ -27,6 +27,8 @@ void main() {
 }
 `;
 
+import { VOID_GLSL } from '../../../surface/voidGlsl';
+
 export const HZ_FRAG = `#version 300 es
 precision highp float;
 out vec4 fragColor;
@@ -54,6 +56,8 @@ uniform vec3  u_aperture;  // camera look: presence, opening (0.2–1), shutter 
 uniform vec4 u_sight;     // damped focus, confirmed lock pulse, one-shot camera request, kind
 uniform vec4 u_scanDetail; // frame morph, schematic regions, attention phase, actual model examination
 uniform vec3  u_scan;      // screen look: frame presence, sweep position (0–1), sweep strength
+uniform vec4  u_void;      // v6.8.5.3 Gate P: the composer opening (centre xy, half size zw) — same data as the Surface Field
+uniform vec4  u_voidShape; // radius, band, push, amount — the one cell-relative envelope (voidLattice cellRelativeVoid)
 
 // Living Surface lattice + palette (read from LocAI's own tokens, never changed)
 uniform float u_cell;      // --sf-cell
@@ -74,6 +78,7 @@ float hexEdge(vec2 uv) {
   return 0.5 - max(dot(g, vec2(0.5, SQRT3 * 0.5)), g.x);
 }
 vec4 over(vec4 top, vec4 bot) { return top + bot * (1.0 - top.a); }
+${VOID_GLSL}
 
 void main() {
   vec2 p = vec2(gl_FragCoord.x, u_res.y - gl_FragCoord.y) / u_dpr;
@@ -129,7 +134,12 @@ void main() {
   vec2 resting = v - n * defl * stg;
   resting -= n * (u_breathV - 0.5) * u_breath * u_rh * 0.04 * inner;
   sv = mix(sv, resting, restExterior);
-  vec2 src = u_c + sv;
+  // v6.8.5.3 Gate P — the composer void, exactly as the Surface Field draws it (shared GLSL + envelope). TAI's own lens
+  // and swirl yield inside the void band, so the cells compress and roll over the lip instead of stretching.
+  float vRim, vFade, vWarm;
+  vec2 vOff = voidSample(p, u_void, u_voidShape, vRim, vFade, vWarm);
+  sv = mix(sv, v, clamp(vRim * 1.2, 0.0, 1.0));
+  vec2 src = u_c + sv + vOff;
 
   // ── lattice, on the backdrop's own geometry
   vec2 uv = src / u_cell + vec2(0.0, u_offY);
@@ -166,7 +176,9 @@ void main() {
   float hide = mix(1.0, smoothstep(0.995, 1.04, vr), u_on);
   float la = mix(u_edgeA, innerA, inner * u_on) * hide;
   vec3 lc = mix(edgeCol, innerCol, inner * u_on);
-  vec4 acc = vec4(lc, 1.0) * clamp(line * la, 0.0, 1.0) * W;
+  la += vRim * (0.30 + 0.25 * vWarm);
+  lc = mix(lc, voidRimColor(vWarm, u_dark), vRim * 0.75);
+  vec4 acc = vec4(lc, 1.0) * clamp(line * la, 0.0, 1.0) * W * vFade;
 
   // ── V2: lensing shadow, depth disc, inner edge, photon ring, dark haze
   float ringOn = clamp(u_ring, 0.0, 1.8) * u_on;

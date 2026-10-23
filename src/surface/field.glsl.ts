@@ -35,6 +35,8 @@
  * image of the pointer, which is a very confusing bug to look at.
  */
 
+import { VOID_GLSL } from './voidGlsl';
+
 export const VERT = `#version 300 es
 // Full-screen triangle from gl_VertexID. No buffers, no attributes, no VBO to
 // allocate or bind — three vertices generated arithmetically. A quad would
@@ -103,39 +105,19 @@ float hexEdge(vec2 uv, out vec2 id) {
  * decay envelope. Splitting them into two loops would double the cost to
  * produce two halves of one effect.
  */
+${VOID_GLSL}
 float voidRim = 0.0;   // set by warpAndPulse: 1 at the opening's edge, 0 beyond the band (lights the bent cells)
 float voidFade = 1.0;  // nearest bent cells lose intensity as they disappear behind the opaque lip
+float voidWarm = 0.0;  // the pill's rounded ends take the reference's warm light
 
 vec2 warpAndPulse(vec2 p, out float pulse) {
   vec2 q = p;
   pulse = 0.0;
 
-  /* THE VOID (v6.8.5.2) — the composer is an opening in the surface, and the lattice bends into it.
-     Signed distance to the composer's rounded rectangle, measured on the UNWARPED pixel so the opening never moves with
-     the cursor. Within the band beyond its edge the sample point is pushed OUTWARD along the edge normal: cells near the
-     rim are drawn from farther out, so the honeycomb appears pulled down into the opening. The falloff is a squared
-     smoothstep: full push at the edge, zero push WITH ZERO SLOPE at the band's outer edge, so there is no seam. Inside
-     the opening (d < 0) the push stays at its edge value and the opaque composer covers it: no singularity is visible.
-     One distance evaluation per fragment near the opening, skipped entirely when no composer is open. */
-  vec2 dp = p - u_void.xy;
-  // Only fragments inside the opening's box grown by the band do any of this: the rest of the screen pays one compare.
-  if (u_voidShape.w > 0.001 && all(lessThan(abs(dp), u_void.zw + u_voidShape.y))) {
-    vec2 qv = abs(dp) - (u_void.zw - u_voidShape.x);
-    float d = length(max(qv, 0.0)) + min(max(qv.x, qv.y), 0.0) - u_voidShape.x;
-    // The push DIRECTION turns around a softer corner (at least half the band) than the drawn one, so the lattice is
-    // not sheared through a 90 degree turn inside a 22 px radius. Continuous everywhere outside the opening.
-    float rn = max(u_voidShape.x, u_voidShape.y * 0.5);
-    vec2 qn = abs(dp) - max(u_void.zw - rn, vec2(0.0));
-    vec2 n = (qn.x > 0.0 && qn.y > 0.0) ? normalize(qn) : (qn.x > qn.y ? vec2(1.0, 0.0) : vec2(0.0, 1.0));
-    n *= vec2(dp.x < 0.0 ? -1.0 : 1.0, dp.y < 0.0 ? -1.0 : 1.0);
-    float t = clamp(d / max(u_voidShape.y, 1.0), 0.0, 1.0);
-    float fall = 1.0 - t * t * (3.0 - 2.0 * t);
-    fall *= fall;
-    q += n * (u_voidShape.z * fall * u_voidShape.w);
-    voidRim = fall * u_voidShape.w;
-    float enter = clamp(d / 3.0, 0.0, 1.0);
-    voidFade = mix(1.0, enter * enter * (3.0 - 2.0 * enter), u_voidShape.w);
-  }
+  /* THE VOID — the composer is an opening in the surface and the lattice rolls into it (voidGlsl.ts, shared verbatim
+     with the TAI horizon so the two renderers bend it identically). Measured on the UNWARPED pixel so the opening never
+     moves with the cursor; the rest of the screen pays one compare. */
+  q += voidSample(p, u_void, u_voidShape, voidRim, voidFade, voidWarm);
 
   if (u_pointerActive > 0.5) {
     vec2 d = q - u_pointer;
@@ -270,7 +252,8 @@ void main() {
   // ink at rest so the quiet lattice stays neutral and does not haze the page
   // with a tint.
   vec3 col = mix(u_ink, wash, clamp(0.12 + u_ambient * 0.24 + pool * 0.95 + pulse * 1.1, 0.0, 1.0));
-  col = mix(col, vec3(0.78, 0.85, 0.96), voidRim * 0.7); // narrow neutral/cool reflection, independent of provider wash
+  // Reference lighting: cool rim along the run, warm at the ends; independent of the provider wash. Theme from the ink.
+  col = mix(col, voidRimColor(voidWarm, step(0.5, dot(u_ink, vec3(0.299, 0.587, 0.114)))), voidRim * 0.75);
 
   /* ⚠️ THE RESTING VALUE IS THE WHOLE DESIGN, and the first v5.0 build got it
      badly wrong at 0.34. A constant third of full intensity everywhere is not
@@ -290,7 +273,7 @@ void main() {
   // the light appears to move THROUGH the field rather than pulse in place.
   float amb = u_ambient * (0.22 + 0.14 * sin(u_time * 0.55 + (px.x + px.y) * 0.0016));
   // The bent cells around the void catch a little light, so the deformation reads at rest (whisper-quiet elsewhere).
-  float intensity = 0.055 + amb + pool * 1.55 + pulse * 2.4 + voidRim * 0.42;
+  float intensity = 0.055 + amb + pool * 1.55 + pulse * 2.4 + voidRim * (0.42 + 0.28 * voidWarm);
   float a = clamp(line * intensity, 0.0, 1.0) * u_strength * u_reveal * voidFade;
 
   // Premultiplied: the context is created with the default

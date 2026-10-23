@@ -7,14 +7,15 @@
  * Geometry changes only when the composer opens, closes, resizes, docks or moves (ResizeObserver, window resize/scroll):
  * never per keystroke or pointer move. The amount eases in when a composer claims the void and out when it releases it.
  *
- * The local event horizon reaches only 22 CSS px beyond the edge (less than one 34px hex row), with up to 16px
- * inward displacement. It fades to zero with zero slope at the outer edge; no broad gravitational ripple.
+ * v6.8.5.3 Gate P: the bend reaches about 2.5 cells beyond the edge with about one cell of displacement (cell-relative,
+ * voidLattice.ts cellRelativeVoid), so the honeycomb visibly rolls over 2–3 rows into the opening; it fades to zero with
+ * zero slope at the outer edge. The TAI horizon and the Surface Field draw it with one shared envelope (voidGlsl.ts).
  * Living uses the shader's eased warp. Lit caches bounded displaced Canvas2D paths on layout changes, without a moving
  * field. Calm, reduced motion and GPU-busy use the static carved opening, reported honestly as `static`.
  */
 
 export interface VoidGeometry { x: number; y: number; w: number; h: number; r: number }
-export const VOID_ENVELOPE = Object.freeze({ bandPx: 22, pushPx: 16, maxBandPx: 24, maxPushPx: 18, emergeMs: 420 });
+export const VOID_ENVELOPE = Object.freeze({ bandPx: 85, pushPx: 34, maxBandPx: 96, maxPushPx: 40, emergeMs: 420 });
 export type VoidRenderMode = 'live' | 'geometry' | 'static';
 
 interface Claim { owner: symbol; geom: VoidGeometry; band: number; push: number }

@@ -468,9 +468,21 @@ export function TaiCompanion({ active, stageVisible = true, stageHost, selected,
     appendLog({ at: Date.now(), cause: `Rehearsal: ${label}`, effect: 'Owner-triggered preview of a reaction', source: 'rehearsal' });
   };
   const restore = () => setMode(selected ? 'full' : 'expanded');
+  const fallback = !canWebgl || failed;
+  const summon = <button ref={summonRef} type="button" className="tai-dock-summon" data-tai-summon aria-haspopup="dialog" aria-expanded={whisperOpen}
+            aria-label={whisperOpen ? 'Close the TAI composer' : 'Talk to TAI (Ctrl+Shift+Space)'} title={whisperOpen ? 'Close (Esc)' : 'Talk to TAI · Ctrl+Shift+Space'}
+            onPointerDownCapture={e => { summonPointer.current = { x: e.clientX, y: e.clientY, moved: 0, cancelled: false }; }}
+            onPointerMoveCapture={e => { const p = summonPointer.current; if (p) { p.moved += Math.abs(e.clientX-p.x)+Math.abs(e.clientY-p.y); p.x=e.clientX; p.y=e.clientY; } }}
+            onPointerCancelCapture={() => { if (summonPointer.current) summonPointer.current.cancelled = true; }}
+            onClick={e => {
+              // taiScene receives the original pointer sequence first and owns its visual response. Match its drag
+              // threshold; keyboard/native button activation (detail 0) stays intentional and needs no pointer forwarding.
+              const p = summonPointer.current; summonPointer.current = null;
+              if (e.detail && p && (p.cancelled || p.moved >= 5)) return;
+              if (whisperOpen) closeWhisper(); else openWhisper();
+            }}><div className="tai-dock-orb" ref={dockRef}>{fallback && <StaticNet size={132} />}</div></button>;
   const spend = conversation?.session.spend;
   const metered = !!spend && spend.kind !== 'none' && spend.kind !== 'local-zero';
-  const fallback = !canWebgl || failed;
 
   if (!active) return null;
 
@@ -660,18 +672,8 @@ export function TaiCompanion({ active, stageVisible = true, stageHost, selected,
 
       {mode === 'minimized' && (
         <div className="tai-dock" aria-label="TAI docked" data-tai-dock>
-          {conversation ? <button ref={summonRef} type="button" className="tai-dock-summon" data-tai-summon aria-haspopup="dialog" aria-expanded={whisperOpen}
-            aria-label={whisperOpen ? 'Close the TAI composer' : 'Talk to TAI (Ctrl+Shift+Space)'} title={whisperOpen ? 'Close (Esc)' : 'Talk to TAI · Ctrl+Shift+Space'}
-            onPointerDownCapture={e => { summonPointer.current = { x: e.clientX, y: e.clientY, moved: 0, cancelled: false }; }}
-            onPointerMoveCapture={e => { const p = summonPointer.current; if (p) { p.moved += Math.abs(e.clientX-p.x)+Math.abs(e.clientY-p.y); p.x=e.clientX; p.y=e.clientY; } }}
-            onPointerCancelCapture={() => { if (summonPointer.current) summonPointer.current.cancelled = true; }}
-            onClick={e => {
-              // taiScene receives the original pointer sequence first and owns its visual response. Match its drag
-              // threshold; keyboard/native button activation (detail 0) stays intentional and needs no pointer forwarding.
-              const p = summonPointer.current; summonPointer.current = null;
-              if (e.detail && p && (p.cancelled || p.moved >= 5)) return;
-              if (whisperOpen) closeWhisper(); else openWhisper();
-            }}><div className="tai-dock-orb" ref={dockRef}>{fallback && <StaticNet size={132} />}</div></button>
+          {/* v6.8.5.3 Gate P — the Mini is a drop target too, and its composer's "+" reaches this same picker. */}
+          {conversation ? (imageDraft ? <TaiImageDrop {...imageDraft} enabled={active && mode === 'minimized'}>{summon}</TaiImageDrop> : summon)
             : <div className="tai-dock-orb" ref={dockRef}>{fallback && <StaticNet size={132} />}</div>}
           {whisperOpen && conversation && (
             <div ref={whisperRef} className="tai-whisper" role="dialog" aria-label="Talk to TAI" data-tai-whisper

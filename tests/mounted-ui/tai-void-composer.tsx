@@ -16,7 +16,8 @@ import { BannerSlot } from '../../src/components/TipsSlot';
 import { idbPutStrict } from '../../src/utils/idb';
 import { claimVoid, releaseVoid, voidFrame, voidVersion, currentVoid, setVoidRenderMode, voidRenderMode, subscribeVoid, VOID_ENVELOPE, __resetVoidForTests } from '../../src/surface/voidField';
 import { SURFACE_LAYOUT_EVENT } from '../../src/surface/useSurfaceVoid';
-import { buildVoidLattice, displaceLatticePoint, voidDistance, voidLineIntensity, cellRelativeVoid, voidHandoffMasks } from '../../src/surface/voidLattice';
+import { buildVoidLattice, displaceLatticePoint, voidDistance, voidLineIntensity, cellRelativeVoid, VOID_CELLS } from '../../src/surface/voidLattice';
+import { VOID_GLSL } from '../../src/surface/voidGlsl';
 import { createCanvasRenderer } from '../../src/surface/renderer.canvas';
 import { pointer } from '../../src/surface/pointerBus';
 import { loadVoicePrefs } from '../../src/utils/tai/voicePrefs';
@@ -38,22 +39,19 @@ proves({ claim: 'v6852.void_geometry', id: 'v6852.e1.lit_paths_have_bounded_cont
   assert.deepEqual(displaceLatticePoint(520, 404, v), [520, 404]);
   const edge = displaceLatticePoint(520, 404.01, v);
   assert.ok(Math.hypot(edge[0] - 520, edge[1] - 404.01) < 1e-8, 'zero displacement and slope meet the tiled perimeter');
-  assert.deepEqual(displaceLatticePoint(520, 500, v), [520, 518], 'the actual edge moves towards the opening');
+  // v6.8.5.3 Gate P (owner plan §4.2): the shader samples INWARD, so drawn lattice moves OUTWARD from the lip — cells
+  // compress against the edge and roll into the opening instead of stretching.
+  assert.deepEqual(displaceLatticePoint(520, 500, v), [520, 482], 'the actual edge compresses away from the opening');
   assert.equal(buildVoidLattice({ ...v, push: 0 }, 34, 1440, 900), null, 'disabled uses the original tile only');
   for (const cell of [16, 24, 34, 48]) {
-    const scaled=cellRelativeVoid({...v,band:22,push:16},cell);
-    assert.ok(scaled.band<=22 && scaled.band<=cell*0.65, 'at most the first adjacent cell row');
-    assert.ok(scaled.push<=16 && scaled.push<=scaled.band*0.73);
-    for (const d of [scaled.band,scaled.band+1,cell,cell*2]) {
-      assert.deepEqual(displaceLatticePoint(520,500-d,scaled),[520,500-d]);
-      assert.equal(voidLineIntensity(d,scaled.band),0.34,'ordinary brightness outside the narrow band');
-    }
+    const scaled=cellRelativeVoid({...v,band:VOID_ENVELOPE.bandPx,push:VOID_ENVELOPE.pushPx},cell);
+    assert.ok(scaled.band<=VOID_ENVELOPE.bandPx && scaled.band<=cell*VOID_CELLS.band+1e-9, 'about 2.5 cells of bend (2–3 rows), never past the envelope');
+    assert.ok(scaled.push<=VOID_ENVELOPE.pushPx && scaled.push<=cell*VOID_CELLS.push+1e-9 && scaled.push<=scaled.band*0.45);
+    for (const d of [scaled.band,scaled.band+1,scaled.band+cell]) assert.deepEqual(displaceLatticePoint(520,500-d,scaled),[520,500-d]);
+    // Monotone sampling (the shader's s(d) = d − push·fall(d)): slope ≥ 1 everywhere → compression, never a fold.
+    const fall=(d:number)=>{const t=Math.min(1,Math.max(0,d/scaled.band));const q=1-t*t*(3-2*t);return q*q;};
+    for (let d=0; d<scaled.band; d+=0.5) assert.ok((d+0.5-scaled.push*fall(d+0.5))-(d-scaled.push*fall(d))>=0.5-1e-9,'cells compress near the lip');
   }
-  const local=cellRelativeVoid({...v,band:22,push:16},34), masks=voidHandoffMasks(local,1440,900);
-  const surface=decodeURIComponent(masks.surface), horizon=decodeURIComponent(masks.horizon);
-  assert.ok(surface.includes('x="178" y="478" width="684" height="204" rx="44"'),'handoff stops exactly at the first-row strip');
-  assert.ok(horizon.includes('fill-rule="evenodd"'),'the old Horizon yields with an actual transparent hole, not an opaque black alpha mask');
-  assert.ok(horizon.includes('M0 0H1440V900H0Z'),'all Horizon pixels outside the composer strip remain visible');
   assert.equal(buildVoidLattice(v, 0, 1440, 900), null, 'invalid lattice size fails quiet');
   assert.equal(buildVoidLattice({ ...v, geom: { ...v.geom, w: 100000, h: 100000 } }, 12, 100000, 100000), null, 'path allocation is bounded');
   assert.equal(voidLineIntensity(0,22),0,'cells disappear behind the lip');
@@ -70,8 +68,9 @@ proves({ claim: ['v6852.void_geometry'], id: 'v6852.e1.void_geometry_is_bounded_
   assert.equal(claimVoid(a, geom), true);
   const t0 = performance.now();
   assert.deepEqual(currentVoid(), { geom, band: VOID_ENVELOPE.bandPx, push: VOID_ENVELOPE.pushPx }, 'local perimeter defaults');
-  assert.deepEqual([VOID_ENVELOPE.bandPx, VOID_ENVELOPE.pushPx], [22, 16]);
-  for(const d of [22,23,34,68,96]) assert.deepEqual(displaceLatticePoint(380,600-d,currentVoid()!),[380,600-d], 'ordinary geometry beyond the first adjacent hex row');
+  // v6.8.5.3 Gate P: deliberately raised from 22/16 (max 24/18) to about 2.5 cells / 1 cell at the 34 px default.
+  assert.deepEqual([VOID_ENVELOPE.bandPx, VOID_ENVELOPE.pushPx, VOID_ENVELOPE.maxBandPx, VOID_ENVELOPE.maxPushPx], [85, 34, 96, 40]);
+  for(const d of [85,86,96,120]) assert.deepEqual(displaceLatticePoint(380,600-d,currentVoid()!),[380,600-d], 'ordinary geometry beyond the band');
   const v = voidVersion();
   assert.equal(claimVoid(a, { ...geom, x: 100.2 }), false, 'sub-pixel jitter is not a change');
   assert.equal(voidVersion(), v, 'an unchanged box (a typed character that does not resize it) never reaches the field');
@@ -102,9 +101,12 @@ provesStatic({ claim: ['v6852.void_geometry', 'v6852.void_composer'], id: 'v6852
   const glsl = src('src/surface/field.glsl.ts'), gl = src('src/surface/renderer.webgl.ts'), field = src('src/surface/SurfaceField.tsx');
   const hook = src('src/surface/useSurfaceVoid.ts'), vf = src('src/surface/voidField.ts');
   assert.match(glsl, /uniform vec4\s+u_void;/); assert.match(glsl, /uniform vec4\s+u_voidShape;/);
-  const block = glsl.slice(glsl.indexOf('if (u_voidShape.w > 0.001 && all(lessThan(abs(dp), u_void.zw + u_voidShape.y)))'), glsl.indexOf('if (u_pointerActive'));
-  assert.ok(glsl.indexOf('if (u_voidShape.w > 0.001 && all(') > 0 && block.length > 100, 'the void block lives in warpAndPulse, before the pointer warp, and only runs within the band');
-  assert.match(block, /q \+= n \* \(u_voidShape\.z \* fall \* u_voidShape\.w\)/, 'the hex SAMPLE coordinate is displaced: the lattice itself bends');
+  // v6.8.5.3 Gate P: ONE void function spliced into both lattice shaders (Surface Field and TAI horizon).
+  assert.match(glsl, /\$\{VOID_GLSL\}/); assert.match(src('src/components/tai/horizon/horizonShader.ts'), /\$\{VOID_GLSL\}/);
+  assert.ok(glsl.indexOf('q += voidSample(p, u_void, u_voidShape') > 0 && glsl.indexOf('q += voidSample(') < glsl.indexOf('if (u_pointerActive'), 'the void warps the sample before the pointer warp');
+  const block = VOID_GLSL;
+  assert.match(block, /S\.w <= 0\.001 \|\| any\(greaterThanEqual\(abs\(dp\), V\.zw \+ S\.y\)\)/, 'only fragments within the band do any work');
+  assert.match(block, /return -n \* \(S\.z \* fall \* S\.w\);/, 'the hex SAMPLE coordinate is displaced inward: the lattice itself bends and compresses');
   assert.match(block, /float fall = 1\.0 - t \* t \* \(3\.0 - 2\.0 \* t\);\s*fall \*= fall;/, 'squared smoothstep falloff');
   // The falloff as written: full push at the edge, zero value and zero slope at the band's outer edge (no seam).
   const fall = (d: number, band: number) => { const t = Math.min(1, Math.max(0, d / band)); const s = 1 - t * t * (3 - 2 * t); return s * s; };

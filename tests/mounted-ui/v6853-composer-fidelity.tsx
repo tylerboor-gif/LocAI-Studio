@@ -1,0 +1,114 @@
+// v6.8.5.3 Gate P — composer fidelity. Shared void envelope parity (Surface Field ⇄ TAI horizon), the 1.5× composer
+// width and its clamp, composer menus anchored to their pill (never the settings rail), the retired floating "Choose
+// image", and the composer's "+" reaching TaiImageDrop's own picker (same validation, same Radial Send-To). Real layout
+// and pixels are browser/owner-Mac evidence (docs/build-contract/v6.8.5.3/GATE-P.md); none are claimed here.
+import '../support/setup';
+import { strict as assert } from 'node:assert';
+import { readFileSync } from 'node:fs';
+import { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { LabComposer } from '../../src/components/LabComposer';
+import { TaiImageDrop } from '../../src/components/tai/TaiImageDrop';
+import { taiComposerMenuRect } from '../../src/components/tai/TaiConversation';
+import { registerTaiAttach, requestTaiAttach, taiAttachAvailable } from '../../src/components/tai/taiAttach';
+import { useLabComposer } from '../../src/utils/testLab/useLabComposer';
+import { VOID_GLSL } from '../../src/surface/voidGlsl';
+import { cellRelativeVoid } from '../../src/surface/voidLattice';
+import { proves, provesAsync, provesStatic, finishEvidenceSuite } from '../support/evidence';
+
+const src = (p: string) => readFileSync(p, 'utf8');
+const settle = async (ms = 30) => { await act(async () => { await new Promise(r => setTimeout(r, ms)); }); };
+
+provesStatic({ claim: undefined as never, id: 'v6853.p.one_envelope_both_renderers', sourceRef: 'voidGlsl.ts VOID_GLSL → field.glsl.ts + horizonShader.ts; cellRelativeVoid → renderer.webgl.ts + horizonCanvas.ts' }, () => {
+  const field = src('src/surface/field.glsl.ts'), hz = src('src/components/tai/horizon/horizonShader.ts');
+  const fieldGl = src('src/surface/renderer.webgl.ts'), hzGl = src('src/components/tai/horizon/horizonCanvas.ts');
+  for (const s of [field, hz]) { assert.match(s, /\$\{VOID_GLSL\}/, 'the one void function is spliced verbatim'); assert.doesNotMatch(s.replace(VOID_GLSL, ''), /vec2 voidSample\(/, 'no private copy'); }
+  // Same uniform packing (centre, half size | radius, cell-relative band and push, amount) from the same claim.
+  const pack = /uniform4f\((?:u|loc)\.u_void, vd\.geom\.x \+ vd\.geom\.w \/ 2, vd\.geom\.y \+ vd\.geom\.h \/ 2, vd\.geom\.w \/ 2, vd\.geom\.h \/ 2\)/;
+  assert.match(fieldGl, pack); assert.match(hzGl, pack);
+  assert.match(fieldGl, /cellRelativeVoid\(\{ geom: vd\.geom, band: vd\.band, push: vd\.push \}, palette\.cell\)/);
+  assert.match(hzGl, /cellRelativeVoid\(\{ geom: vd\.geom, band: vd\.band, push: vd\.push \}, pal\.cell\)/);
+  assert.match(hzGl, /u_voidShape, vd\.geom\.r, local\.band, local\.push, vd\.amount\)/); assert.match(fieldGl, /u_voidShape, vd\.geom\.r, local\.band, local\.push, vd\.amount\)/);
+  // The horizon yields its own lens inside the band (no stretched rectangles) and fades cells into the opening.
+  assert.match(hz, /sv = mix\(sv, v, clamp\(vRim \* 1\.2, 0\.0, 1\.0\)\);\s*vec2 src = u_c \+ sv \+ vOff;/);
+  assert.match(hz, /\* W \* vFade;/);
+  // Reference lighting: cool run, warm ends, in both themes, in both renderers.
+  assert.match(VOID_GLSL, /vec3 voidRimColor\(float warm, float dark\)/);
+  assert.match(field, /voidRimColor\(voidWarm,/); assert.match(hz, /voidRimColor\(vWarm, u_dark\)/);
+  // The retired composer-strip mask handoff is gone from CSS and the Surface Field.
+  assert.doesNotMatch(src('src/styles/71-v6852-void.css') + src('src/surface/SurfaceField.tsx'), /--tai-composer-(surface|horizon)-mask/);
+  // Same cell-relative values at the default cell: ~2.5 cells of bend, ~1 cell of push.
+  const v = cellRelativeVoid({ geom: { x: 0, y: 0, w: 1260, h: 112, r: 44 }, band: 85, push: 34 }, 34);
+  assert.deepEqual([v.band, v.push], [85, Math.min(34, 85 * 0.45)]);
+});
+
+provesStatic({ claim: undefined as never, id: 'v6853.p.composer_width_one_and_a_half', sourceRef: 'src/styles/71-v6852-void.css .taui-conversation' }, () => {
+  const css = src('src/styles/71-v6852-void.css');
+  assert.match(css, /\.tai-panel\[data-taui\] \.taui-conversation \{[^}]*width: min\(1260px, calc\(100% - 24px\)\)/s, '1.5 × the accepted 840 px, clamped to the stage centre');
+  assert.doesNotMatch(css, /840px/);
+  // The composer is positioned inside the centre column (absolute): it can never resize the left experiment pane.
+  assert.match(css, /\.taui-conversation \{\s*position: absolute;/);
+});
+
+proves({ claim: undefined as never, id: 'v6853.p.menus_attach_to_their_pill', evidence: 'production-behavior', sourceRef: 'TaiConversation.taiComposerMenuRect (Voice pill, Destinations)' }, () => {
+  const wide = { left: 0, top: 0, width: 3440, height: 1440 };
+  const composer = { top: 1180, bottom: 1290 }, pill = { left: 1580, top: 1246, bottom: 1276, width: 142 };
+  const r = taiComposerMenuRect(pill, wide, 260, composer);
+  assert.equal(r.left, pill.left, 'horizontally aligned with the trigger, not beside the stage');
+  assert.ok(r.top + r.maxHeight <= composer.top - 6 + 1e-9, 'opens above the composer, never over it');
+  assert.equal(r.maxHeight, 260);
+  assert.ok(r.left + r.width < 3440 - 400, 'nowhere near a right settings rail');
+  // Narrow window, trigger at the right edge: clamped inside the viewport; a long roster scrolls internally.
+  const narrow = { left: 0, top: 0, width: 1024, height: 700 };
+  const n = taiComposerMenuRect({ left: 980, top: 640, bottom: 670, width: 112 }, narrow, 900, { top: 590, bottom: 690 });
+  assert.ok(n.left >= 8 && n.left + n.width <= 1024 - 8, 'clamped to the viewport');
+  assert.ok(n.top >= 8 && n.maxHeight === 590 - 6 - 8, 'bounded height above the composer (internal scroll)');
+  // No room above (composer at the top): below, still clamped.
+  const b = taiComposerMenuRect({ left: 100, top: 40, bottom: 70, width: 140 }, narrow, 260, { top: 20, bottom: 110 });
+  assert.equal(b.top, 116); assert.ok(b.maxHeight <= 700 - 8 - 116);
+});
+
+provesStatic({ claim: undefined as never, id: 'v6853.p.menus_use_the_anchor_policy', sourceRef: 'TaiConversation VoicePill + LabComposer Destinations' }, () => {
+  // Voice pill and Destinations both use it, with the composer opening as the anchor bound.
+  assert.match(src('src/components/tai/TaiConversation.tsx'), /taiComposerMenuRect\(anchor,viewport,desired,composerOpening\(button\.current\)\)/);
+  assert.match(src('src/components/LabComposer.tsx'), /taiComposerMenuRect\(b\.getBoundingClientRect\(\),.*composerOpening\(b\)\)/);
+  assert.doesNotMatch(src('src/components/tai/TaiConversation.tsx') + src('src/components/LabComposer.tsx'), /composerMenuAvoid|tai-stage-frame/, 'the old stage-avoidance policy is gone');
+});
+
+await provesAsync({ claim: undefined as never, id: 'v6853.p.attach_plus_reaches_the_one_picker', evidence: ['production-mount', 'production-behavior'], sourceRef: 'LabComposer "+" → taiAttach → TaiImageDrop hidden picker; no floating Choose image' }, async () => {
+  const el = document.createElement('div'); document.body.append(el);
+  const root = createRoot(el);
+  let picks = 0;
+  function Harness({ enabled }: { enabled: boolean }) {
+    const m = useLabComposer({ active: true, onNavigate: async () => {}, onSay: async () => {} });
+    return <>
+      <TaiImageDrop enabled={enabled} context={{ catalogs: {}, connections: [] }} onOpenDraft={() => {}}><div className="tai-stage-frame" /></TaiImageDrop>
+      <LabComposer m={m} quick presentation="full" conversationHint="hint" />
+    </>;
+  }
+  try {
+    await act(async () => root.render(<Harness enabled />)); await settle();
+    const input = el.querySelector('input[type=file]') as HTMLInputElement; assert.ok(input, 'the drop target keeps its hidden picker');
+    input.click = () => { picks++; };
+    assert.doesNotMatch(el.textContent!, /Choose image|Drop an image onto TAI/, 'nothing floats between TAI and the composer');
+    const plus = el.querySelector('[data-composer-attach]') as HTMLButtonElement;
+    assert.ok(plus && plus.getAttribute('aria-label') === 'Attach image' && plus.title === 'Attach image');
+    assert.equal(plus.disabled, false);
+    await act(async () => plus.click()); assert.equal(picks, 1, '"+" opens the same picker (same validation and radial hand-off)');
+    // Disabled target: the "+" says so instead of opening anything.
+    await act(async () => root.render(<Harness enabled={false} />)); await settle();
+    assert.equal(taiAttachAvailable(), false); assert.equal((el.querySelector('[data-composer-attach]') as HTMLButtonElement).disabled, true);
+    assert.equal(requestTaiAttach(), false);
+    // Registry: the last enabled target wins and unregistering restores the previous one.
+    const calls: string[] = []; const offA = registerTaiAttach(() => calls.push('a')); const offB = registerTaiAttach(() => calls.push('b'));
+    requestTaiAttach(); offB(); requestTaiAttach(); offA(); assert.deepEqual(calls, ['b', 'a']); assert.equal(taiAttachAvailable(), false);
+    // Drag-over shows only a transient hint.
+    await act(async () => root.render(<Harness enabled />)); await settle();
+    const drop = el.querySelector('[data-tai-image-drop]')!;
+    const onDragOver = (drop as unknown as Record<string, { onDragOver: (e: unknown) => void }>)[Object.keys(drop).find(k => k.startsWith('__reactProps'))!].onDragOver;
+    await act(async () => onDragOver({ dataTransfer: { types: ['Files'], dropEffect: '' }, preventDefault() {} }));
+    assert.match(el.textContent!, /Drop image to choose a destination/);
+  } finally { await act(async () => root.unmount()); el.remove(); }
+});
+
+finishEvidenceSuite('v6.8.5.3 Gate P — composer fidelity contracts (no pixels or Mac layout claimed here)');
