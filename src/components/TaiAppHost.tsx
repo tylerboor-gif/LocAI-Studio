@@ -55,7 +55,8 @@ import { createTaiController, TRANSPORT_ORDER, TRANSPORT_LABEL } from '../utils/
 import { testLabObserver } from '../utils/tai/testLabBridge';
 import { createTaiTelemetry } from '../utils/tai/telemetry/session';
 import { createTypedRouter } from '../utils/tai/router/router';
-import { loadVoicePrefs, saveVoicePrefs, loadTaiTransportPreference, saveTaiTransportPreference, type VoicePrefs } from '../utils/tai/voicePrefs';
+import { loadVoicePrefs, saveVoicePrefs, loadTaiTransportPreference, saveTaiTransportPreference, FIXTURE_TRANSPORTS, fixtureTransportsEnabled, setFixtureTransports, subscribeFixtureTransports, type VoicePrefs } from '../utils/tai/voicePrefs';
+import { CapabilitySwitch } from './CapabilitySwitch';
 import { READINESS_COPY, type TaiReadiness, type TaiSessionMode } from '../utils/tai/sessionProtocol';
 import type { TaiPaidConsent } from '../utils/tai/sessionController';
 import { TaiTuningWorkspace, type TuningArea } from './TaiTuningWorkspace';
@@ -140,6 +141,9 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   const { voices, discovery: voiceDiscovery, load: loadVoices } = useTaiVoices(voiceAdapterFor);
   const [voiceIds, setVoiceIds] = useState<VoicePrefs>(() => loadVoicePrefs());
   const [preferredMode, setPreferredMode] = useState(loadTaiTransportPreference);
+  /* v6.8.5.3 Gate E — rehearsal transports are diagnostics only (TAI Tuning › Diagnostics); hiding them never ends a session. */
+  const fixtures = useSyncExternalStore(subscribeFixtureTransports, fixtureTransportsEnabled, fixtureTransportsEnabled);
+  useEffect(() => { if (!fixtures && FIXTURE_TRANSPORTS.has(preferredMode)) setPreferredMode('text'); }, [fixtures, preferredMode]);
   /* v6.8.5.3 Gate C — the selected communication style; a change reaches a live local session from its next turn. */
   const behaviorVersion = useSyncExternalStore(subscribeTaiBehavior, taiBehaviorVersion, taiBehaviorVersion);
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -233,7 +237,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   }, [session.state, session.mode, probe, labActive, taiMounted]);
   useEffect(() => { if (!labActive) { probeSeq.latest = {}; setTransportState({}); } }, [labActive, probeSeq]);
 
-  const transports = useMemo<TaiTransportOption[]>(() => TRANSPORT_ORDER.map((mode) => {
+  const transports = useMemo<TaiTransportOption[]>(() => TRANSPORT_ORDER.filter(mode => fixtures || !FIXTURE_TRANSPORTS.has(mode)).map((mode) => {
     const a = mode === 'text' ? null : controller.adapterFor(mode);
     const d = a?.disclosure;
     a?.dispose();
@@ -248,7 +252,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
       configId: startConfigId(mode, modelConfigValues()),
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [controller, transportState, profileVersion, session.recovery, session.sessionId, voiceIds, configVersion]);
+  }), [controller, transportState, profileVersion, session.recovery, session.sessionId, voiceIds, configVersion, fixtures]);
 
   // Successful validation metadata is not a credential replacement.
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -289,7 +293,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   const localModes = ['qwen-local', 'qwen-text', 'qwen-apple', 'apple-intelligence', 'apple-local'];
   const composerStatus = composerReadiness?.readiness
     ? `${READINESS_COPY[composerReadiness.readiness]}${composerReadiness.reason ? ` · ${composerReadiness.reason}` : ''}`
-    : ['text', 'fixture'].includes(composerMode) ? 'No provider call · Notes and rehearsal only'
+    : ['text', 'fixture'].includes(composerMode) ? composerMode === 'fixture' ? 'No provider call · Fixture (diagnostics)' : 'No provider call · Notes only'
     : localModes.includes(composerMode) ? 'Loads locally on Start · No provider call'
     : 'Readiness not checked · No session started';
   const composerCompactStatus = composerReadiness?.readiness ? READINESS_COPY[composerReadiness.readiness]
@@ -374,7 +378,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
       {facts.tuningView && labActive && portal(<TaiTuningWorkspace session={session} tuningSession={tuningSession} area={tuningArea} onArea={setTuningArea}
         personality={<TaiPersonalityPanel session={session} />}
         onInterruptionPolicy={() => void (controller.currentAdapter as { setInterruptionPolicy?: () => Promise<void> } | null)?.setInterruptionPolicy?.().catch(() => undefined)}
-        diagnostics={<><TaiNativeRail onRate={telemetry.rate} sessionLive={live} /><TaiVisionEvidence diagnostics session={session} onAsk={text => controller.say(text)} onStartLocal={() => startSession('qwen-local')} /></>}
+        diagnostics={<><CapabilitySwitch glyph="◇" label="Deterministic fixture sessions" blurb="Rehearsal transports for diagnostics" hint="Shows the fixture transports (no model; scripted dialogue) in TAI's session rail. Off by default; real conversations never need them." on={fixtures} onToggle={setFixtureTransports} /><TaiNativeRail onRate={telemetry.rate} sessionLive={live} /><TaiVisionEvidence diagnostics session={session} onAsk={text => controller.say(text)} onStartLocal={() => startSession('qwen-local')} /></>}
         appearance={<TaiAppearancePanel current={savedLook} onDoc={setSavedLook} />} />, facts.tuningEl)}
     </>
   );

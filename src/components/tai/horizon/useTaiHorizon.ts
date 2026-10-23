@@ -8,7 +8,7 @@ import { useEffect, useRef, useState, type RefObject } from 'react';
 import { ENERGY_MAX, type TaiRuntimeVisual } from '../taiModel';
 import type { TaiScene } from '../taiScene';
 import type { TaiSessionV1 } from '../../../utils/tai/sessionProtocol';
-import { horizon, GEOMETRY, type HorizonMode, type HorizonSettings, type HorizonState } from './horizonBus';
+import { horizon, type HorizonMode, type HorizonSettings, type HorizonState } from './horizonBus';
 import { mountHorizonCanvas, type HorizonCanvas } from './horizonCanvas';
 import { DockRing } from './dockRing';
 
@@ -40,24 +40,7 @@ export function useTaiHorizon(o: UseTaiHorizonOptions): string | null {
     if (!present) return;
     horizon.publish({ mode: o.mode, state: horizonStateFor(o.runtime.state, o.ambient), micOn: o.runtime.micOn, reduced: o.reduced, settings: o.settings });
     const detach = horizon.attach({
-      iris: (open, presence) => {
-        if (modeRef.current !== 'full' || presence < .003) { o.host.style.clipPath = ''; return; }
-        // The reference's iris reveals the existing neural core through its opening. Clip the host, not TaiScene:
-        // the blades remain on the existing background horizon canvas, with no foreground renderer or extra RAF.
-        const strength = Math.min(1, presence * 2);
-        // TaiScene and the horizon use the shorter host side. Percentage radii on both axes would turn the
-        // opening into an ellipse on a rectangular stage; express the same pixel radius in each axis instead.
-        const w = o.host.clientWidth, h = o.host.clientHeight; if (w < 2 || h < 2) return;
-        const aperture = .38 * Math.min(w, h) * GEOMETRY.horizonToShell * horizon.state.settings.size * open * .90;
-        const cover = Math.hypot(w, h);
-        const radius = cover + (aperture - cover) * strength;
-        const rotation = -.35 + (1 - open) * 1.1;
-        const points = Array.from({ length: 7 }, (_, i) => {
-          const a = rotation + i * Math.PI * 2 / 7;
-          return `${(50 + Math.cos(a) * radius / w * 100).toFixed(2)}% ${(50 + Math.sin(a) * radius / h * 100).toFixed(2)}%`;
-        }).join(',');
-        const clip = `polygon(${points})`; if (o.host.style.clipPath !== clip) o.host.style.clipPath = clip;
-      },
+      // v6.8.5.3 Gate E: no presentation clip on the neural core (the camera iris is retired; TAI himself is the lens).
       anchor: () => {
         if (!o.host.isConnected) return null;
         const r = o.host.getBoundingClientRect();

@@ -6,6 +6,7 @@
 // card stays visible and another choice is only the NEXT session (nothing reconnects). Provider accents live only in the
 // settings rail. Scripted launcher; no provider, microphone, Mac or visual-quality claim.
 import '../support/setup';
+import { setFixtureTransports } from '../../src/utils/tai/voicePrefs';
 import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { act } from 'react';
@@ -53,7 +54,13 @@ await provesAsync({ claim: ['v6852.model_cards', 'v6852.model_config_contract', 
     assert.equal(rail.querySelector('select[data-tai-mode-selector]'), null, 'no dropdown');
     assert.deepEqual([...rail.querySelectorAll('[data-tai-model-card]')].map(c => c.getAttribute('data-tai-model-card')), ['apple-intelligence', 'qwen', 'qwen-apple', 'xai-realtime', 'gemini-live-free', 'gemini-live-paid']);
     assert.match(rail.querySelector('[data-tai-model-card="qwen-apple"]')!.textContent!, /Qwen \+ Apple/);
-    assert.ok(rail.querySelector('[data-tai-mode-option="text"]') && rail.querySelector('[data-tai-mode-option="fixture"]'), 'notes and rehearsal remain');
+    // v6.8.5.3 Gate E: Notes stays; the rehearsal transports left the rail and return only through the diagnostics switch.
+    assert.ok(rail.querySelector('[data-tai-mode-option="text"]'), 'notes remain');
+    assert.equal(rail.querySelector('[data-tai-mode-option="fixture"], [data-tai-mode-option="apple-local"]'), null, 'no rehearsal transports in the settings rail');
+    await act(async () => setFixtureTransports(true)); await settle();
+    assert.match(rail.querySelector('[data-tai-mode-option="fixture"]')!.textContent!, /Fixture \(diagnostics\)/, 'diagnostics can show the deterministic fixture');
+    await act(async () => setFixtureTransports(false)); await settle();
+    assert.equal(rail.querySelector('[data-tai-mode-option="fixture"]'), null);
     assert.equal(host.querySelector('[data-tai-model-card], [data-tai-model-settings]'), null, 'cards and their accents live only in the rail, never on TAI\'s stage');
 
     // Apple: real controls; Permissive is offered only once this LocAI Senses build reports it.

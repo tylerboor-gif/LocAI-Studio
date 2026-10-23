@@ -47,18 +47,20 @@ try {
     await act(async () => { r = TestRenderer.create(<TaiAlwaysOnPanel {...props(off)} />); }); await settle();
     assert.deepEqual(calls.map(c => c.path).sort(), ['reminders', 'status'], 'one read when shown');
     // Disarmed: explains itself and the arming controls.
-    assert.match(text(r.root), /You arm it each time; it turns off after its time, when you leave Test Lab, at the end of the day and when LocAI closes\. It uses Qwen \+ Apple Intelligence/);
+    assert.match(text(r.root), /You switch it on each time; it turns off after its time, when you leave Test Lab, at the end of the day and when LocAI closes\. It uses Qwen \+ Apple Intelligence/);
     const input = (label: string) => r.root.findAll(n => n.type === 'input' && n.props['aria-label'] === label)[0];
     await act(async () => { input('Wake phrases').props.onChange({ target: { value: 'Hey TAI, Computer ,  ' } }); input('Ambient minutes').props.onChange({ target: { value: '999' } }); });
-    const arm = () => r.root.findAll(n => n.type === 'button' && text(n) === 'Arm ambient listening')[0];
-    await act(async () => { arm().props.onClick(); });
+    // v6.8.5.3 Gate E: ambient listening is a switch in the same style as background presence (on = arm, off = disarm).
+    const arm = () => r.root.findAll(n => n.type === 'input' && n.props['aria-label'] === 'Ambient listening')[0];
+    assert.equal(arm().props.role, 'switch'); assert.equal(arm().props.checked, false);
+    await act(async () => { arm().props.onChange({ target: { checked: true } }); });
     assert.deepEqual(armed, [{ wakePhrases: ['Hey TAI', 'Computer'], minutes: 240 }], 'phrases trimmed; minutes capped at 240');
     // Gate D: "Hey Ty" is the owner's explicit, remembered choice (off by default); "Ty" alone is always dropped.
     const heyTy = () => r.root.findAll(n => n.type === 'input' && n.props['aria-label'] === 'Also wake on Hey Ty')[0];
     assert.equal(heyTy().props.checked, false, 'off by default');
     assert.match(text(r.root), /anyone saying “Hey Ty” to you also wakes TAI. “Ty” on its own never does/);
     await act(async () => { heyTy().props.onChange({ target: { checked: true } }); input('Wake phrases').props.onChange({ target: { value: 'Hey TAI, Ty' } }); });
-    await act(async () => { arm().props.onClick(); });
+    await act(async () => { arm().props.onChange({ target: { checked: true } }); });
     assert.deepEqual(armed.at(-1)!.wakePhrases, ['Hey TAI', 'Hey Ty']);
     assert.equal(localStorage.getItem('locai.tai.ambientHeyTy'), '1', 'remembered in this browser');
     await act(async () => { heyTy().props.onChange({ target: { checked: false } }); });
@@ -71,8 +73,9 @@ try {
     await act(async () => { r.update(<TaiAlwaysOnPanel {...props({ armed: true, wakePhrases: ['Hey TAI'], until, endedBy: null })} />); });
     assert.equal(r.root.findAll(n => n.props['data-ambient'])[0].props['data-ambient'], 'armed');
     assert.match(text(r.root), /TAI answers only when you start with “Hey TAI”\. Anything else is dropped inside LocAI Voice as you finish speaking: never sent, stored or recorded\./);
-    await act(async () => { r.root.findAll(n => n.type === 'button' && text(n) === 'Disarm')[0].props.onClick(); });
-    assert.equal(disarmed, 1);
+    assert.equal(arm().props.checked, true, 'the switch shows it armed');
+    await act(async () => { arm().props.onChange({ target: { checked: false } }); });
+    assert.equal(disarmed, 1, 'switching it off disarms');
     // Why it ended.
     await act(async () => { r.update(<TaiAlwaysOnPanel {...props({ ...off, endedBy: 'test-lab-hidden' })} />); });
     assert.match(text(r.root), /Ambient listening ended: Test Lab was hidden\./);
@@ -81,8 +84,10 @@ try {
     await act(async () => { r.root.findAll(n => n.type === 'button' && text(n) === 'Got it')[0].props.onClick(); }); await settle();
     assert.deepEqual(calls.find(c => c.path === 'raised')?.body, { id: 'r1' });
     assert.equal(r.root.findAll(n => n.props['data-tai-reminder']).length, 0);
-    // Always on: switches the layer and warms the brain.
-    const sw = () => r.root.findAll(n => n.type === 'input' && n.props['aria-label'] === 'Always on')[0];
+    // Background presence (shown as "Always on" before v6.8.5.3): switches the layer and warms the brain; it does not listen.
+    const sw = () => r.root.findAll(n => n.type === 'input' && n.props['aria-label'] === 'Background presence')[0];
+    assert.match(text(r.root), /Background presence.*Does not listen: ambient listening is the switch above\./);
+    assert.equal(r.root.findAll(n => n.type === 'input' && n.props['aria-label'] === 'Always on').length, 0, 'no "Always on" label to confuse with listening');
     assert.equal(sw().props.checked, false);
     await act(async () => { sw().props.onChange({ target: { checked: true } }); }); await settle();
     assert.equal(sw().props.checked, true); assert.equal(warmed, 1);

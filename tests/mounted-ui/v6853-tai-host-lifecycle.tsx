@@ -5,6 +5,7 @@
 // Whisper Dock summon/Escape with focus return; nothing started by Mini appearing; ambient listening still disarms when
 // Test Lab is left even though the host persists. Stub GL (jsdom has no WebGL); no provider, microphone or pixels claimed.
 import '../support/setup';
+import { setFixtureTransports } from '../../src/utils/tai/voicePrefs';
 import { strict as assert } from 'node:assert';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -86,6 +87,7 @@ await provesAsync({ claim: undefined as never, id: 'v6853.a.persistent_host_acro
     await go('hub-test-lab');
     assert.ok(q('[data-tai-stage-slot] .tai-panel[data-taui]'), 'full stage inside Test Lab'); assert.equal(q('[data-tai-dock]'), null);
     await act(async () => props(q('#tl-command')!).onChange!({ target: { value: 'UNSENT-DRAFT-7' } })); await settle(20);
+    await act(async () => setFixtureTransports(true)); await settle();   // Gate E: fixture sessions are a diagnostics switch
     await click(q('[data-tai-mode-option="fixture"]')); await click(q('[data-tai-session="start"]'));
     assert.ok(q('[data-tai-session="stop"]'), 'owner-started session');
     const listenersAfterLab = new Map(net);

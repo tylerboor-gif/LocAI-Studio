@@ -7,7 +7,7 @@
  * Animation on opacity, and which flashes on real playback marks. It never
  * lenses anything.
  */
-import { horizon, subscribeHorizon, subscribeMarks, ringTint, GEOMETRY, STATE_PROFILES, VISION_PROFILES } from './horizonBus';
+import { horizon, subscribeHorizon, subscribeMarks, ringTint, GEOMETRY, STATE_PROFILES, VISION_PROFILES, LENS_TIGHTEN } from './horizonBus';
 
 export class DockRing {
   private wrap = document.createElement('div');
@@ -107,14 +107,10 @@ export class DockRing {
         ctx.strokeStyle = st.visionKind === 'camera' ? '#62bd9a' : '#ce7bce';
         ctx.lineWidth = Math.max(1, dpr);
         if (st.visionKind === 'camera') {
+          // v6.8.5.3 Gate E: TAI is the lens — a tightened, crisp ring, never blades over the core. The small sensor
+          // tally shows only during the native one-shot request.
           ctx.globalAlpha *= vp.aperture;
-          const aperture = vp.open * rh * .9;
-          for (let i = 0; i < 7; i++) {
-            const a = i * Math.PI * 2 / 7, next = a + Math.PI * 2 / 7;
-            ctx.beginPath(); ctx.moveTo(c + Math.cos(a) * aperture, c + Math.sin(a) * aperture);
-            ctx.quadraticCurveTo(c + Math.cos(a + .3) * aperture * 1.08, c + Math.sin(a + .3) * aperture * 1.08, c + Math.cos(next) * aperture, c + Math.sin(next) * aperture);
-            ctx.lineTo(c + Math.cos(next + .48) * rh * .9, c + Math.sin(next + .48) * rh * .9); ctx.stroke();
-          }
+          ctx.beginPath(); ctx.arc(c, c, rh * (1 - LENS_TIGHTEN), 0, Math.PI * 2); ctx.stroke();
           if (st.visionStage === 'capturing') { ctx.fillStyle = '#40de84'; ctx.beginPath(); ctx.arc(c, c - rh * .94, 2 * dpr, 0, Math.PI * 2); ctx.fill(); }
         } else {
           ctx.globalAlpha *= vp.frame;

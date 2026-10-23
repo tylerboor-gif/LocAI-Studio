@@ -10,7 +10,7 @@
  */
 
 export type HorizonState = 'rest' | 'listening' | 'transcribing' | 'processing' | 'speaking' | 'interrupted' | 'error' | 'ambient';
-/** v6.8.5.1 (#59) — TAI's own vision response, drawn inside the photon ring: a camera aperture/iris or a screen frame
+/** v6.8.5.1 (#59) — TAI's own vision response at his photon ring: the camera lens (v6.8.5.3: TAI is the lens) or a screen frame
  *  and scan. It follows the real look lifecycle (senses/look.ts) and nothing else: no stage means no vision drawn. */
 export type HorizonVisionKind = 'camera' | 'screen' | null;
 export type HorizonVisionStage = 'none' | 'requested' | 'selecting' | 'capturing' | 'holding' | 'armed' | 'sending' | 'examining' | 'responding' | 'done' | 'refused' | 'cancelled' | 'failed';
@@ -23,8 +23,6 @@ export interface HorizonSource {
   anchor(): HorizonAnchor | null;
   /** The stage frame. Its left/right edges bound the lensing so it fades before the rails. */
   stage(): HorizonRect | null;
-  /** Presentation-only aperture clip on the existing neural host; called by the same frame, never a new loop. */
-  iris?(open: number, presence: number): void;
   /** v6.8.5.3 Gate S — TaiScene's live energy, 0..1, read once per frame (continuous; no publish, no re-measure). */
   energy?(): number;
 }
@@ -105,27 +103,30 @@ export function ringTint(state: HorizonState, micOn: boolean): [number, number, 
   return [0.85 + rc[0] * 0.15, 0.85 + rc[1] * 0.15, 0.85 + rc[2] * 0.15];
 }
 
-/** Per vision stage: aperture presence and opening (camera), frame presence and sweep speed (screen). The shutter
- *  flash is not here: it fires only when a capture has actually come back (capturing → holding).
- *  v6.8.5.2 (#59 owner refinement): the camera iris stays WIDE (0.82–0.92) instead of closing into a clover; it makes
- *  small damped focus corrections, and closes briefly only for the real shutter (see `SHUTTER_CLOSE`). The screen
- *  frame and sweep values are the owner-accepted v6.8.5.1 ones, unchanged. */
-/** How far the iris closes, at the instant of the real shutter, before it reopens as the flash decays (~300 ms). */
-export const SHUTTER_CLOSE = 0.5;
-export const VISION_PROFILES: Readonly<Record<HorizonVisionStage, { aperture: number; open: number; frame: number; sweep: number; focus: number }>> = Object.freeze({
-  none:       { aperture: 0,    open: 1,    frame: 0,    sweep: 0,    focus: 0 },
-  requested:  { aperture: 0.45, open: 0.92, frame: 0.4,  sweep: 0,    focus: 0 },
-  selecting:  { aperture: 0.6,  open: 0.90, frame: 0.6,  sweep: 0,    focus: 0 },
-  capturing:  { aperture: 1,    open: 0.84, frame: 1,    sweep: 0,    focus: 1 },
-  holding:    { aperture: 0.8,  open: 0.86, frame: 0.7,  sweep: 0,    focus: 0 },
-  armed:      { aperture: 0.8,  open: 0.86, frame: 0.8,  sweep: 0,    focus: 0 },
-  sending:    { aperture: 0.8,  open: 0.86, frame: 0.8,  sweep: 0,    focus: 0 },
-  examining:  { aperture: 1,    open: 0.82, frame: 1,    sweep: 0.45, focus: 1 },
-  responding: { aperture: 0.55, open: 0.9,  frame: 0.5,  sweep: 0,    focus: 0 },
-  done:       { aperture: 0,    open: 1,    frame: 0,    sweep: 0,    focus: 0 },
-  refused:    { aperture: 0,    open: 1,    frame: 0,    sweep: 0,    focus: 0 },
-  cancelled:  { aperture: 0,    open: 1,    frame: 0,    sweep: 0,    focus: 0 },
-  failed:     { aperture: 0,    open: 1,    frame: 0,    sweep: 0,    focus: 0 },
+/** Per vision stage: lens presence and rack-focus error (camera), frame presence and sweep speed (screen). The shutter
+ *  is not here: it fires only when a capture has actually come back (capturing → holding).
+ *  v6.8.5.3 Gate E (owner direction): TAI himself is the lens. No hardware is drawn over his core: the photon ring tightens
+ *  and goes crisp, the honeycomb around him is soft while he is still finding the subject (`defocus`) and snaps sharp on
+ *  the real shutter, and while Qwen examines the still he makes only tiny, slow focus corrections. The screen frame and
+ *  sweep values are the owner-accepted v6.8.5.1 ones, unchanged. */
+/** The ring tightens this much while a camera look is present, and contracts this much more for the real shutter. */
+export const LENS_TIGHTEN = 0.03, SHUTTER_CONTRACT = 0.05;
+/** Shutter timing: the ring contracts over ~90 ms, then releases; the flash decays with it. */
+export const SHUTTER_IN_MS = 90, SHUTTER_OUT_MS = 160;
+export const VISION_PROFILES: Readonly<Record<HorizonVisionStage, { aperture: number; defocus: number; frame: number; sweep: number; focus: number }>> = Object.freeze({
+  none:       { aperture: 0,    defocus: 0,    frame: 0,    sweep: 0,    focus: 0 },
+  requested:  { aperture: 0.45, defocus: 0.6,  frame: 0.4,  sweep: 0,    focus: 0 },
+  selecting:  { aperture: 0.6,  defocus: 0.75, frame: 0.6,  sweep: 0,    focus: 0 },
+  capturing:  { aperture: 1,    defocus: 0.85, frame: 1,    sweep: 0,    focus: 1 },
+  holding:    { aperture: 0.8,  defocus: 0,    frame: 0.7,  sweep: 0,    focus: 0 },
+  armed:      { aperture: 0.8,  defocus: 0,    frame: 0.8,  sweep: 0,    focus: 0 },
+  sending:    { aperture: 0.8,  defocus: 0,    frame: 0.8,  sweep: 0,    focus: 0 },
+  examining:  { aperture: 1,    defocus: 0.04, frame: 1,    sweep: 0.45, focus: 1 },
+  responding: { aperture: 0.55, defocus: 0,    frame: 0.5,  sweep: 0,    focus: 0 },
+  done:       { aperture: 0,    defocus: 0,    frame: 0,    sweep: 0,    focus: 0 },
+  refused:    { aperture: 0,    defocus: 0,    frame: 0,    sweep: 0,    focus: 0 },
+  cancelled:  { aperture: 0,    defocus: 0,    frame: 0,    sweep: 0,    focus: 0 },
+  failed:     { aperture: 0,    defocus: 0,    frame: 0,    sweep: 0,    focus: 0 },
 });
 
 interface Published {
@@ -163,7 +164,7 @@ const sim = {
   anchor: null as HorizonAnchor | null, stage: null as HorizonRect | null,
   px: NaN, py: NaN, vx: 0, vy: 0, moving: false, peak: 0, ripples: [] as Ripple[], level: 0, flash: 0,
   breathT0: 0, breathMs: STATE_PROFILES.rest.breathMs,
-  aperture: 0, open: 1, frame: 0, sweep: 0, sweepRate: 0, focus: 0, shutter: 0, lastVisionStage: 'none' as HorizonVisionStage, visionAt: 0, lastVisionKind: null as HorizonVisionKind,
+  aperture: 0, defocus: 0, shutterAt: -1e9, frame: 0, sweep: 0, sweepRate: 0, focus: 0, shutter: 0, lastVisionStage: 'none' as HorizonVisionStage, visionAt: 0, lastVisionKind: null as HorizonVisionKind,
   /* v6.8.5.3 Gate S — smoothed energy and CPU-integrated phases. `sin(time * speed)` with a changing speed jumps the
      phase by elapsed × Δspeed (worse with uptime); integrating dt × speed keeps every frame-to-frame step small. */
   E: 0, oscPhase: 0, beamPhase: 0,
@@ -276,10 +277,11 @@ export interface HorizonUniforms {
   rip: Float32Array; ripGain: [number, number]; breath: number; breathV: number; ringTint: [number, number, number];
   /** Stage left/right edges and taper width; ±1e6 in transit (V2's full warp). */
   stage: [number, number, number];
-  /** v6.8.5.1 vision: [presence, opening 0.2–1, shutter flash] (camera) and [presence, sweep position 0–1, sweep strength] (screen). */
+  /** Camera look (v6.8.5.3 Gate E — TAI is the lens): [presence, photon-ring scale (1 = resting; tightens, contracts for the
+   *  real shutter), shutter flash]; screen look: [presence, sweep position 0–1, sweep strength]. */
   aperture: [number, number, number];
   scan: [number, number, number];
-  /** Focus correction, confirmed lock, one-shot camera request, kind (camera=1/screen=2). */
+  /** Rack-focus error 0..1 (camera), shutter pulse, one-shot camera request (the sensor tally), kind (camera=1/screen=2). */
   sight: [number, number, number, number];
   /** Frame morph, schematic region reveal, attention phase, actual examination activity. */
   scanDetail: [number, number, number, number];
@@ -386,24 +388,28 @@ export function horizonFrame(now: number): HorizonFrame {
 
   // v6.8.5.1 vision: ease toward the stage's profile; the shutter flashes only once a capture has come back.
   const vk = pub.visionKind, vs = vk ? pub.visionStage : 'none', vp = VISION_PROFILES[vs];
-  if (sim.lastVisionStage === 'capturing' && vs === 'holding' && vk === 'camera' && !rm) sim.shutter = 1;
+  if (sim.lastVisionStage === 'capturing' && vs === 'holding' && vk === 'camera' && !rm) { sim.shutter = 1; sim.shutterAt = now; }
   if (sim.lastVisionStage !== vs || pub.visionKind && pub.visionKind !== sim.lastVisionKind) sim.visionAt = now;
   sim.lastVisionStage = vs; if (pub.visionKind) sim.lastVisionKind = pub.visionKind;
   const visionAge = Math.max(0, (now - sim.visionAt) / 1000);
-  // Reference's bounded, damped lens correction: no invented focus-lock before the capture returns.
-  // v6.8.5.2: smaller, smoother corrections (was ±0.075 at 8 rad/s), and a slow ±0.012 refocus while Qwen examines.
-  const focusHunt = rm || vk !== 'camera' ? 0 : vs === 'capturing' ? 0.035 * Math.exp(-visionAge * 1.4) * Math.sin(visionAge * 5)
-    : vs === 'examining' ? 0.012 * Math.sin(visionAge * 1.6) : 0;
+  // Bounded, damped focus hunting while the subject is found (no invented lock before the capture returns), and tiny,
+  // slow, infrequent corrections while Qwen examines the still. Never a large or continuous open/close cycle.
+  const focusHunt = rm || vk !== 'camera' ? 0 : vs === 'capturing' ? 0.12 * Math.exp(-visionAge * 1.4) * Math.sin(visionAge * 5)
+    : vs === 'examining' ? 0.05 * Math.max(0, Math.sin(visionAge * 0.9)) ** 3 : 0;
   const apT = vk === 'camera' ? vp.aperture : 0, frT = vk === 'screen' ? vp.frame : 0;
   const vease = (c: number, t: number, r: number) => { const n = rm ? t : ease(c, t, r, dt); return Math.abs(n - t) < 0.003 ? t : n; };
   sim.aperture = vease(sim.aperture, apT, vs === 'capturing' ? 9 : 4);
-  sim.open = vease(sim.open, vk === 'camera' ? vp.open : 1, vs === 'capturing' ? 10 : 3);
+  // Rack focus: soften while hunting, SNAP sharp on the real shutter (holding), ease otherwise. Reduced motion: always sharp.
+  const dfT = rm || vk !== 'camera' ? 0 : Math.min(1, Math.max(0, vp.defocus + focusHunt));
+  sim.defocus = vease(sim.defocus, dfT, vs === 'holding' ? 22 : dfT > sim.defocus ? 5 : 8);
   sim.frame = vease(sim.frame, frT, 4);
   sim.focus = vease(sim.focus, vk ? vp.focus : 0, 3);
   sim.sweepRate = rm || vk !== 'screen' ? 0 : vp.sweep;
   sim.sweep = sim.sweepRate > 0 ? (sim.sweep + dt * sim.sweepRate * 0.6) % 1 : sim.sweep;
-  sim.shutter = Math.max(0, sim.shutter - dt * 3.2);
-  const focusBreath = focusHunt;
+  sim.shutter = Math.max(0, sim.shutter - dt * 9);   // a short flash (~110 ms)
+  // The real shutter: one brief contraction of the photon ring (SHUTTER_CONTRACT over ~90 ms), then release.
+  const sAge = now - sim.shutterAt;
+  const shutterPulse = rm ? 0 : sAge < 0 ? 0 : sAge < SHUTTER_IN_MS ? smooth01(sAge / SHUTTER_IN_MS) : 1 - smooth01((sAge - SHUTTER_IN_MS) / SHUTTER_OUT_MS);
 
   const rawE = Math.min(1, Math.max(0, source?.energy?.() ?? pub.energy));
   sim.E = rm ? rawE : ease(sim.E, rawE, 10, dt);
@@ -453,18 +459,17 @@ export function horizonFrame(now: number): HorizonFrame {
     time: sim.time, energy: E, dark: sim.dark, opacity: Math.min(1, Math.max(0, S.opacity)),
     dir, stretch, rip, ripGain: [18, 0.6], breath: S.hexBreath, breathV: breathLevel(now),
     ringTint: ringTint(pub.state, pub.micOn), stage,
-    aperture: [sim.aperture * sim.on, Math.min(1, Math.max(0.2, sim.open + focusBreath - SHUTTER_CLOSE * sim.shutter)), sim.shutter * sim.on],
+    aperture: [sim.aperture * sim.on, 1 - LENS_TIGHTEN * sim.aperture - SHUTTER_CONTRACT * shutterPulse, sim.shutter * sim.on],
     scan: [sim.frame * sim.on, sim.sweep, sim.sweepRate > 0 ? sim.frame * sim.on : 0],
-    sight: [focusHunt, rm ? 0 : sim.shutter, vk === 'camera' && vs === 'capturing' ? 1 : 0, sim.lastVisionKind === 'camera' ? 1 : sim.lastVisionKind === 'screen' ? 2 : 0],
+    sight: [sim.defocus * sim.aperture, shutterPulse, vk === 'camera' && vs === 'capturing' ? 1 : 0, sim.lastVisionKind === 'camera' ? 1 : sim.lastVisionKind === 'screen' ? 2 : 0],
     tunnel: [sim.tunnelA * sim.on, sim.tunnelFlow % (Math.sqrt(3) * 200), tunnelTwist, tunnelGlow],
     tunnelB: [sim.tunnelMouth, sim.tunnelExit, 0.12 + 0.78 * Math.max(0, S.tunnelDepth), Math.max(rh * 1.2, 0.42 * Math.min(innerWidth, innerHeight), 0.4 * reach)],
     win0: [wx0, wy0],
     scanDetail: [sim.frame, vs === 'examining' ? (rm ? 1 : Math.min(1, visionAge / 2.2)) : vs === 'responding' ? 1 : 0, rm ? 0 : visionAge, vs === 'examining' ? 1 : 0],
   };
-  source?.iris?.(u.aperture[1], u.aperture[0]);
 
   const visible = sim.on > 0.002 || onT === 1;
-  const visionSettled = sim.aperture === apT && sim.frame === frT && sim.sweepRate === 0 && sim.shutter === 0 && (vs !== 'capturing' || visionAge > 3 || rm)
+  const visionSettled = sim.aperture === apT && sim.frame === frT && sim.sweepRate === 0 && sim.shutter === 0 && shutterPulse <= 0 && sim.defocus === dfT && (vs !== 'capturing' || visionAge > 3 || rm)
     && (rm || vk !== 'camera' || vs !== 'examining');   // the slow refocus needs frames while Qwen examines
   const settled = sim.on === onT && sim.dark === darkT && profDelta < 0.002 && speed < 5 && sim.ripples.length === 0 && !transitioning && visionSettled && !tunnelOn && sim.arrival === 0 && sim.miniHold === 0;
   // R1: compare 30/60 resting draw cadence with identical continuous simulation/shader sampling. Adaptive/reduced caps stay authoritative.
@@ -486,7 +491,7 @@ export function __resetHorizonForTests(): void {
   Object.assign(pub, { mode: 'closed', state: 'rest', micOn: false, energy: 0, reduced: false, dark: false, settings: { ...HORIZON_DEFAULTS }, visionKind: null, visionStage: 'none' });
   Object.assign(sim, { on: 0, lastMs: -1, time: 0, prof: { ...STATE_PROFILES.rest }, dark: 0, ringF: 1, anchor: null, stage: null,
     px: NaN, py: NaN, vx: 0, vy: 0, moving: false, peak: 0, ripples: [], level: 0, flash: 0, breathT0: 0, breathMs: STATE_PROFILES.rest.breathMs,
-    aperture: 0, open: 1, frame: 0, sweep: 0, sweepRate: 0, focus: 0, shutter: 0, lastVisionStage: 'none', visionAt: 0, lastVisionKind: null,
+    aperture: 0, defocus: 0, shutterAt: -1e9, frame: 0, sweep: 0, sweepRate: 0, focus: 0, shutter: 0, lastVisionStage: 'none', visionAt: 0, lastVisionKind: null,
     E: 0, oscPhase: 0, beamPhase: 0, tunnelA: 0, tunnelFlow: 0, tunnelT: 0, arrival: 0, tunnelMouth: 0, tunnelExit: 0, miniHold: 0 });
   tunnelRun = null; tunnelSeq = 0;
 }

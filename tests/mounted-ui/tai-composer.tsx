@@ -1,5 +1,6 @@
 // v6.8.3 Gate C — Universal Composer inside the TAI Companion. $0: no provider, no network, no microphone.
 import "../support/setup";
+import { setFixtureTransports } from "../../src/utils/tai/voicePrefs";
 import { strict as assert } from "node:assert";
 import React, { act } from "react";
 import TestRenderer from "react-test-renderer";
@@ -58,6 +59,7 @@ await provesAsync({ claim: ["v683.composer.rehearsal_conversation", "v683.compos
   const off = subscribeTestLabEvents((e) => facts.push(e.event as never));
   await act(async () => { r = TestRenderer.create(<TestLab onNavigate={async () => {}} />); });
   await settle(80);
+  await act(async () => setFixtureTransports(true)); await settle(10);   // v6.8.5.3 Gate E: fixtures are a diagnostics switch
   await act(async () => byData("data-tai-mode-option", "fixture").props.onClick()); await settle(10);
   assert.match(txt(byData("data-tai-disclosure", "fixture")), /No cost/);
   await act(async () => byData("data-tai-session", "start").props.onClick()); await settle(60);
@@ -107,6 +109,7 @@ await provesAsync({ claim: "v683.composer.leaving_ends_session", id: "v683.c.lea
   const el = () => <TestLab active={active} onNavigate={async () => {}} />;
   await act(async () => { r = TestRenderer.create(el()); });
   await settle(80);
+  await act(async () => setFixtureTransports(true)); await settle(10);   // v6.8.5.3 Gate E: fixtures are a diagnostics switch
   await act(async () => byData("data-tai-mode-option", "fixture").props.onClick()); await settle(10);
   await act(async () => byData("data-tai-session", "start").props.onClick()); await settle(60);
   assert.ok(byData("data-tai-session", "stop"));

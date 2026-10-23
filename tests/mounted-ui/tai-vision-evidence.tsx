@@ -6,6 +6,7 @@
 // pixels. Leaving Test Lab discards an unsent capture. Launcher answers are scripted (their real behaviour is proven in
 // tests/live-session/tai-qwen-vision.ts). No WebGL pixels, camera, MLX inference or Mac layout is claimed.
 import '../support/setup';
+import { setFixtureTransports } from '../../src/utils/tai/voicePrefs';
 import { strict as assert } from 'node:assert';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -14,7 +15,7 @@ import { createRoot } from 'react-dom/client';
 import { TestLab } from '../../src/pages/TestLab';
 import { BannerSlot } from '../../src/components/TipsSlot';
 import { idbPutStrict } from '../../src/utils/idb';
-import { horizon, horizonFrame, __resetHorizonForTests, HORIZON_DEFAULTS, VISION_PROFILES } from '../../src/components/tai/horizon/horizonBus';
+import { horizon, horizonFrame, __resetHorizonForTests, HORIZON_DEFAULTS } from '../../src/components/tai/horizon/horizonBus';
 import { HZ_FRAG } from '../../src/components/tai/horizon/horizonShader';
 import { lookState } from '../../src/utils/tai/senses/look';
 import { acceptanceSnapshot } from '../../src/utils/tai/acceptanceStore';
@@ -92,6 +93,8 @@ await provesAsync({ claim: ['v6851.vision_evidence', 'v6851.owner_preview', 'v68
     const say = async (text: string) => { const box = host.querySelector('#tl-command')!; await act(async () => props(box).onChange!({ target: { value: text } })); await settle(10); await act(async () => props(box).onKeyDown!({ key: 'Enter', preventDefault() {} })); await settle(120); };
 
     // Rehearsal has no model that can see: a camera request there opens nothing and captures nothing.
+    // v6.8.5.3 Gate E: the fixture transport is a diagnostics fixture now (TAI Tuning › Diagnostics switch).
+    await act(async () => setFixtureTransports(true)); await settle();
     await act(async () => { (rail.querySelector('[data-tai-mode-option="fixture"]') as HTMLElement).click(); }); await settle();
     await click(rail.querySelector('[data-tai-session="start"]'), 'start rehearsal'); await settle(120);
     await say('TAI, camera analysis');
@@ -204,13 +207,13 @@ await provesAsync({ claim: ['v6851.vision_states', 'v6852.iris_refinement'], id:
     __resetHorizonForTests();
     const detach = horizon.attach({ anchor: () => ({ x: 600, y: 400, radius: 120 }), stage: () => ({ x: 300, y: 100, w: 600, h: 600 }) });
     horizon.publish({ mode: 'full', state: 'rest', reduced, settings: { ...HORIZON_DEFAULTS } });
-    let t = 0, f = horizonFrame(t); const out: Array<{ stage: string; ap: number[]; scan: number[]; sight: number[]; detail: number[]; settled: boolean; minOpen: number }> = [];
+    let t = 0, f = horizonFrame(t); const out: Array<{ stage: string; ap: number[]; scan: number[]; sight: number[]; detail: number[]; settled: boolean; minOpen: number; minAt: number; maxDefocus: number }> = [];
     for (; t < 2500; t += 16) f = horizonFrame(t);   // the horizon's own fade-in after a reset
     for (const [stage, ms] of stages) {
       horizon.publish({ visionKind: kind, visionStage: stage as never });
-      let peakFlash = 0, minOpen = 1;
-      for (let e = 0; e < ms; e += 16) { f = horizonFrame((t += 16)); peakFlash = Math.max(peakFlash, f.u.aperture[2]); if (f.u.aperture[0] > 0.3) minOpen = Math.min(minOpen, f.u.aperture[1]); }
-      out.push({ stage, ap: [f.u.aperture[0], f.u.aperture[1], peakFlash], scan: [...f.u.scan], sight: [...f.u.sight], detail: [...f.u.scanDetail], settled: f.settled, minOpen });
+      let peakFlash = 0, minOpen = 1, minAt = 0, maxDefocus = 0;
+      for (let e = 0; e < ms; e += 16) { f = horizonFrame((t += 16)); peakFlash = Math.max(peakFlash, f.u.aperture[2]); maxDefocus = Math.max(maxDefocus, f.u.sight[0]); if (f.u.aperture[0] > 0.3 && f.u.aperture[1] < minOpen) { minOpen = f.u.aperture[1]; minAt = e; } }
+      out.push({ stage, ap: [f.u.aperture[0], f.u.aperture[1], peakFlash], scan: [...f.u.scan], sight: [...f.u.sight], detail: [...f.u.scanDetail], settled: f.settled, minOpen, minAt, maxDefocus });
     }
     detach(); return out;
   };
@@ -218,13 +221,18 @@ await provesAsync({ claim: ['v6851.vision_states', 'v6852.iris_refinement'], id:
   assert.deepEqual(none[0].ap, [0, 1, 0]); assert.deepEqual(none[0].scan, [0, none[0].scan[1], 0]); assert.equal(none[0].settled, true, 'no look: nothing drawn, rest stays settled');
   const cam = run('camera', [['requested', 800], ['capturing', 600], ['holding', 900], ['examining', 900], ['responding', 900], ['done', 1500]]);
   assert.ok(cam[0].ap[0] > 0.4 && cam[0].ap[2] === 0, 'requested: a faint aperture, no shutter');
-  // v6.8.5.2 (#59 owner refinement): the iris stays wide with small corrections and closes briefly only on the real shutter.
-  assert.ok(cam[1].ap[1] > 0.75 && cam[1].minOpen > 0.74 && cam[1].ap[2] === 0, 'capturing: the iris stays wide (small focus corrections only); no flash until the capture is back');
+  // v6.8.5.3 Gate E (owner direction): TAI himself is the lens. aperture = [presence, photon-ring scale, shutter flash];
+  // sight[0] = rack-focus error. No iris: the ring tightens ~3 %, the honeycomb is soft while he finds the subject.
+  assert.ok(cam[1].ap[1] > 0.96 && cam[1].ap[1] < 0.98 && cam[1].minOpen > 0.965 && cam[1].ap[2] === 0, 'capturing: the ring is tightened, no shutter until the capture is back');
+  assert.ok(cam[1].maxDefocus > 0.5, 'capturing: rack focus — the honeycomb around him is soft while he finds the subject');
   assert.ok(cam[2].ap[2] > 0.5, 'the shutter flashes only on capturing → holding (a capture came back)');
-  assert.ok(cam[2].minOpen < 0.6, 'the iris closes briefly for the actual shutter');
-  assert.ok(Math.abs(cam[2].ap[1] - VISION_PROFILES.holding.open) < 0.05 && cam[2].ap[1] > 0.8, 'then reopens wide while the owner decides');
-  assert.ok(cam[3].minOpen > 0.75, 'examining: no clover closure, only slow refocus');
-  assert.ok(cam[3].ap[0] > 0.9, 'examining: the aperture is fully present');
+  assert.ok(cam[2].minOpen < 0.94 && cam[2].minOpen > 0.9, 'the real shutter: one brief ring contraction of about 4–6 %');
+  assert.ok(cam[2].minAt >= 64 && cam[2].minAt <= 128, `it contracts over ~90 ms (${cam[2].minAt} ms)`);
+  assert.ok(cam[2].ap[1] > 0.97 && cam[2].sight[0] < 0.01, 'then releases, and the honeycomb has snapped sharp');
+  assert.ok(cam[3].minOpen > 0.965 && cam[3].maxDefocus < 0.1, 'examining: no open/close cycle, only tiny slow focus corrections');
+  assert.ok(cam[3].ap[0] > 0.9, 'examining: the lens is fully present');
+  const calmCam = run('camera', [['capturing', 600], ['holding', 600]], true);
+  assert.ok(calmCam[0].maxDefocus === 0 && calmCam[1].ap[2] === 0 && calmCam[1].minOpen > 0.965 && calmCam[1].ap[1] < 0.98, 'reduced motion: a static tightened, crisp ring; no rack focus, contraction or flash');
   assert.ok(cam[5].ap[0] < 0.01 && cam[5].settled, 'done: the aperture fades out and the horizon settles');
   assert.equal(cam[0].sight[2], 0, 'awaiting owner authority is not camera access');
   assert.equal(cam[1].sight[2], 1, 'one-shot camera request in progress');
@@ -244,6 +252,11 @@ await provesAsync({ claim: ['v6851.vision_states', 'v6852.iris_refinement'], id:
   assert.equal(calm[0].scan[2], 0, 'reduced motion: no sweep'); assert.ok(calm[0].scan[0] > 0.9, 'reduced motion: the frame shows at once');
   assert.match(HZ_FRAG, /uniform vec3 {2}u_aperture;/); assert.match(HZ_FRAG, /uniform vec3 {2}u_scan;/);
   assert.match(HZ_FRAG, /u_aperture\.x > 0\.001/, 'zero presence draws nothing');
+  // v6.8.5.3 Gate E: nothing drawn over the core — the blades, barrel, etched ticks, glass and inner lock ring are gone,
+  // and the presentation clip on the neural host (iris) is retired.
+  for (const gone of [/bladeCol/, /float barrel/, /float glass/, /float tick/, /float lock = /]) assert.doesNotMatch(HZ_FRAG, gone);
+  assert.match(HZ_FRAG, /float lensK = u_aperture\.x, vrR = vr \/ max\(u_aperture\.y, 0\.5\);/, 'the photon ring itself tightens');
+  assert.doesNotMatch(readFileSync('src/components/tai/horizon/useTaiHorizon.ts', 'utf8'), /clipPath = clip|polygon\(/, 'no clip on the neural core');
   __resetHorizonForTests();
 });
 

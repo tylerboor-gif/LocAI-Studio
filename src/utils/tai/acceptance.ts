@@ -337,7 +337,7 @@ export const ACCEPTANCE_CHECKS: AcceptanceCheck[] = [
         voiceState: s.apps.voice.state, countsSince: stats?.since ? 'LocAI started' : 'not read',
         bareWakes: c.bareWakes ?? 0, armedWithHeyTy: c.armedWithHeyTy ?? 0, 'wake.hey-tai': c['wake.hey-tai'] ?? 0, 'wake.tai': c['wake.tai'] ?? 0, 'wake.hey-ty': c['wake.hey-ty'] ?? 0, 'wake.custom': c['wake.custom'] ?? 0,
         ...Object.fromEntries(Object.entries(reasons).map(([k, v]) => [`rejected.${k}`, v])) };
-      if (!metrics.arms) return { status: 'needs-owner', detail: 'Not checked yet: arm ambient listening in Test Lab (right rail → Ambient · always on), say "Hey TAI, what time is it?", play some music, then leave Test Lab and come back and run this check.', metrics };
+      if (!metrics.arms) return { status: 'needs-owner', detail: 'Not checked yet: switch on Ambient listening in Test Lab (right rail → Ambient listening · background presence), say "Hey TAI, what time is it?", play some music, then leave Test Lab and come back and run this check.', metrics };
       const why = Object.entries(reasons).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${v} ${AMBIENT_REJECTION_WORDS[k] ?? k}`).join('; ');
       const tyHint = (reasons['greeting-then-ty'] ?? 0) + (reasons['ty-first'] ?? 0) > 0 ? ' LocAI Voice heard your name "Ty" where a wake phrase was expected: the recognizer may be writing TAI as Ty. TAI keeps your name out of its wake phrases unless you switch on "Also answer to Hey Ty" in the panel (then someone saying "Hey Ty" to you would wake TAI too; "Ty" alone never does).' : '';
       // Gate D: a recognized wake is not yet an answer. "Addressed turns" are wakes that carried a question to TAI.
@@ -357,12 +357,12 @@ export const ACCEPTANCE_CHECKS: AcceptanceCheck[] = [
     },
   },
   {
-    id: 'always-on', capability: 'Always on', loop: 'C', title: 'Always on keeps the background layer running and queues calendar reminders',
-    passMeans: 'With Always on and Calendar read on, the background layer is watching and reminders appear in Test Lab before your events',
+    id: 'always-on', capability: 'Background presence', loop: 'C', title: 'Background presence keeps the background layer running and queues calendar reminders',
+    passMeans: 'With Background presence and Calendar read on, the background layer is watching and reminders appear in Test Lab before your events',
     async run() {
       const b = await backgroundStatus();
       const metrics = { alwaysOn: b.alwaysOn, watch: b.watch, upcoming: b.upcoming, pending: b.pending, leadMinutes: b.leadMinutes };
-      if (!b.alwaysOn) return { status: 'needs-owner', detail: 'Not checked: switch on Always on (Test Lab → Ambient · always on) and Calendar read (Decision Lab → Native capabilities), then run this check again.', metrics };
+      if (!b.alwaysOn) return { status: 'needs-owner', detail: 'Not checked: switch on Background presence (Test Lab → Ambient listening · background presence) and Calendar read (Decision Lab → Native capabilities), then run this check again.', metrics };
       if (b.watch !== 'watching') return { status: 'needs-owner', detail: `Not checked: ${b.reason}`, metrics };
       return { status: 'needs-owner', detail: `Watching your calendar; ${b.upcoming} reminder(s) queued, ${b.pending} due now. ${b.reason}`, metrics, ownerQuestion: `Did a "TAI: … starts at …" reminder appear in Test Lab about ${b.leadMinutes} minutes before an event?` };
     },
