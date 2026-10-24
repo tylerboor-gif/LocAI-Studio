@@ -15,9 +15,10 @@
  *
  * Output is premultiplied RGBA; transparent outside the window.
  *
- * v6.8.5.1 (#59) — TAI's vision response, inside the photon ring only: a seven-blade aperture/iris for a camera look
- * (opening per look stage, one shutter flash when a capture has really come back) and frame corner brackets with a
- * scan line for a screen look. Zero presence draws nothing, so every other state is pixel-identical.
+ * v6.8.5.1 (#59) — TAI's vision response at the photon ring: frame corner brackets with a scan line for a screen look; for
+ * a camera look (v6.8.5.3 Gate E) TAI himself is the lens — the ring tightens and goes crisp, the honeycomb racks focus,
+ * a faint chromatic edge settles out, and the real shutter is one brief ring contraction with a flash. Nothing is drawn
+ * over his core. Zero presence draws nothing, so every other state is pixel-identical.
  */
 
 export const HZ_VERT = `#version 300 es
@@ -26,6 +27,8 @@ void main() {
   gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
 }
 `;
+
+import { VOID_GLSL } from '../../../surface/voidGlsl';
 
 export const HZ_FRAG = `#version 300 es
 precision highp float;
@@ -40,7 +43,8 @@ uniform float u_rh;        // horizon radius
 uniform vec2  u_win;       // window ellipse radii
 uniform float u_on;        // lattice/lens presence
 uniform float u_blackPoint, u_restExterior;
-uniform float u_lens, u_depth, u_ring, u_ringW, u_drag, u_osc, u_beam, u_inflow;
+uniform float u_lens, u_depth, u_ring, u_ringW, u_drag, u_inflow;
+uniform float u_oscPhase, u_beamPhase; // integrated on the CPU (v6.8.5.3 Gate S): never time × a changing speed
 uniform float u_time, u_energy, u_dark, u_opacity, u_stretch;
 uniform vec2  u_dir;
 uniform vec4  u_rip[4];    // xy, age, kind + strength (0 warp displacement, 1 speech light)
@@ -50,9 +54,16 @@ uniform float u_breathV;   // breath level 0..1 (shared with the dock ring)
 uniform vec3  u_ringTint;
 uniform vec3  u_stage;     // x = stage left edge, y = right edge (CSS px), z = taper width (px). Distortion fades to 0 at the edges.
 uniform vec3  u_aperture;  // camera look: presence, opening (0.2–1), shutter flash
+uniform float u_hot;       // v6.8.5.3 Gate E reissue: ambient microphone actually capturing (red ring + 12 o'clock dot)
 uniform vec4 u_sight;     // damped focus, confirmed lock pulse, one-shot camera request, kind
 uniform vec4 u_scanDetail; // frame morph, schematic regions, attention phase, actual model examination
 uniform vec3  u_scan;      // screen look: frame presence, sweep position (0–1), sweep strength
+uniform vec4  u_tunnel;    // v6.8.5.3 Gate D: Hex Tunnel presence, travel (cells), rotational shear, glow
+uniform vec4  u_tunnelB;   // mouth radius, exit radius (CSS px), perspective exponent, isotropic radius r0 (CSS px)
+uniform vec2  u_win0;      // the resting window: lens and line style never follow the tunnel's grown window
+uniform vec4  u_void;      // v6.8.5.3 Gate P: the composer opening (centre xy, half size zw) — same data as the Surface Field
+uniform vec4  u_voidShape; // radius, band, push, amount — the one cell-relative envelope (voidLattice cellRelativeVoid)
+uniform vec4  u_void2, u_voidShape2; // v6.8.5.3 D2: the Mini orb's opening (same layout; the Surface Field draws it too)
 
 // Living Surface lattice + palette (read from LocAI's own tokens, never changed)
 uniform float u_cell;      // --sf-cell
@@ -73,16 +84,29 @@ float hexEdge(vec2 uv) {
   return 0.5 - max(dot(g, vec2(0.5, SQRT3 * 0.5)), g.x);
 }
 vec4 over(vec4 top, vec4 bot) { return top + bot * (1.0 - top.a); }
+float tHash(float n) { return fract(sin(n) * 43758.5453); }
+// hexEdge plus the cell's centre (for per-cell shading in the tunnel walls).
+vec3 hexCell(vec2 uv) {
+  vec2 r = vec2(1.0, SQRT3), h = r * 0.5;
+  vec2 a = mod(uv, r) - h, b = mod(uv - h, r) - h;
+  vec2 g = dot(a, a) < dot(b, b) ? a : b;
+  vec2 c = uv - g; g = abs(g);
+  return vec3(0.5 - max(dot(g, vec2(0.5, SQRT3 * 0.5)), g.x), c);
+}
+${VOID_GLSL}
 
 void main() {
   vec2 p = vec2(gl_FragCoord.x, u_res.y - gl_FragCoord.y) / u_dpr;
   vec2 v = p - u_c;
-  float e = length(v / u_win);                       // window ellipse coordinate
+  float e = length(v / u_win);                       // window ellipse coordinate (grown to the viewport during a tunnel)
   if (e >= 1.0) { fragColor = vec4(0.0); return; }
   float W = 1.0 - smoothstep(0.78, 1.0, e);          // handoff weight (CSS hole = 1 - W)
+  // Lens and line style follow the RESTING window, so growing the window for a tunnel changes no resting pixel: outside
+  // it the horizon simply draws the backdrop's own lattice where the CSS hole has taken the backdrop away.
+  float e0 = length(v / u_win0);
   // Stage taper: full V2 distortion near TAI, none over the rails (they show the backdrop's own lattice).
   float stg = smoothstep(0.0, u_stage.z, min(p.x - u_stage.x, u_stage.y - p.x));
-  float inner = (1.0 - smoothstep(0.42, 0.78, e)) * stg;  // V2 style inside, backdrop style at the edges
+  float inner = (1.0 - smoothstep(0.42, 0.78, e0)) * stg;  // V2 style inside, backdrop style at the edges
 
   float rt = length(v) + 1e-3;
   vec2 n = v / rt;
@@ -98,14 +122,14 @@ void main() {
   }
 
   // ── V2 lens, windowed so displacement is exactly zero from e = 0.78 outward
-  float Rc = 0.78 * rt / max(e, 1e-3);               // distance to the e = 0.78 contour along this ray
+  float Rc = 0.78 * rt / max(e0, 1e-3);               // distance to the e = 0.78 contour along this ray
   float k = 0.81 / max(1.0 - u_rh / Rc, 0.25);
   float defl = u_lens * k * u_rh * u_rh * max(1.0 / max(r, u_rh * 0.36) - 1.0 / Rc, 0.0);
-  defl *= 1.0 - smoothstep(0.6, 0.78, e);
+  defl *= 1.0 - smoothstep(0.6, 0.78, e0);
   vec2 sv = v - n * defl * stg;
   sv += n * u_inflow * u_rh * 0.035 * (0.5 + 0.5 * sin(u_time * 1.3)) * inner / max(vr, 1.0);
   float q = 1.0 / max(vr, 0.6);
-  float ang = u_drag * u_lens * q * q * (1.0 + 0.18 * sin(u_time * u_osc)) * inner;
+  float ang = u_drag * u_lens * q * q * (1.0 + 0.18 * sin(u_oscPhase)) * inner;
   float cs = cos(ang), sn = sin(ang);
   sv = vec2(cs * sv.x - sn * sv.y, sn * sv.x + cs * sv.y);
 
@@ -128,7 +152,16 @@ void main() {
   vec2 resting = v - n * defl * stg;
   resting -= n * (u_breathV - 0.5) * u_breath * u_rh * 0.04 * inner;
   sv = mix(sv, resting, restExterior);
-  vec2 src = u_c + sv;
+  // v6.8.5.3 Gate P — the composer void, exactly as the Surface Field draws it (shared GLSL + envelope). TAI's own lens
+  // and swirl yield inside the void band, so the cells compress and roll over the lip instead of stretching.
+  float vBend, vRim, vFade, vWarm;
+  vec2 vOff = voidSample2(p, u_void, u_voidShape, u_void2, u_voidShape2, vBend, vRim, vFade, vWarm);
+  sv = mix(sv, v, clamp(vBend * 1.6, 0.0, 1.0));
+  // Gate D: while the passage opens, the flat honeycomb outside its mouth is drawn toward it (space falling in).
+  float tunM = u_tunnelB.x, tunX = u_tunnelB.y, tunFe = max(6.0, tunM * 0.035), tunXe = max(10.0, tunX * 0.10);
+  float tunOpen = u_tunnel.x * smoothstep(tunX - tunXe, tunX + tunXe, rt);
+  if (tunOpen > 0.001) sv -= n * tunOpen * u_cell * 0.85 * exp(-max(rt - tunM, 0.0) / max(0.22 * min(u_view.x, u_view.y), 60.0));
+  vec2 src = u_c + sv + vOff;
 
   // ── lattice, on the backdrop's own geometry
   vec2 uv = src / u_cell + vec2(0.0, u_offY);
@@ -147,6 +180,10 @@ void main() {
   // Pixel-distance antialiasing keeps resting exterior segments continuous under lensing.
   float restLine = 1.0 - smoothstep(0.35, 1.35, abs(he) / fw);
   line = mix(line, restLine, restExterior);
+  // v6.8.5.3 Gate E — rack focus (TAI is the lens): while he finds the subject the honeycomb just around him is soft
+  // (wider, lower-contrast lines), and it snaps sharp on the real shutter. Line width and alpha only, no blur pass.
+  float defocus = u_sight.x * u_aperture.x * smoothstep(0.98, 1.06, vr) * (1.0 - smoothstep(1.3, 2.7, vr));
+  line = mix(line, (1.0 - smoothstep(0.0, 0.17, he)) * 0.55, defocus);
 
   // colours: backdrop ink/wash at the edge, V2 line colours inside
   vec2 nv = p / u_view;
@@ -165,8 +202,62 @@ void main() {
   float hide = mix(1.0, smoothstep(0.995, 1.04, vr), u_on);
   float la = mix(u_edgeA, innerA, inner * u_on) * hide;
   vec3 lc = mix(edgeCol, innerCol, inner * u_on);
-  vec4 acc = vec4(lc, 1.0) * clamp(line * la, 0.0, 1.0) * W;
+  la += vRim * (0.30 + 0.25 * vWarm);
+  la *= 1.0 - 0.35 * defocus;
+  lc = mix(lc, voidRimColor(vWarm, u_dark), vRim * 0.75);
+  vec4 acc = vec4(lc, 1.0) * clamp(line * la, 0.0, 1.0) * W * vFade;
 
+
+  // ── v6.8.5.3 Gate D — the Hex Tunnel ("TAI opens a passage"). The SAME honeycomb, rolled into a cylinder whose far end
+  // is TAI's photon ring and viewed down its axis: a wall cell at depth d lands at screen radius ∝ 1/d, so cells keep a
+  // constant count around the passage and foreshorten toward him (perspective), while those near the viewer stretch past.
+  // u_tunnelB.z blends conformal log-polar (0, flat) to full perspective (1+). The passage OPENS from the photon ring
+  // outward (mouth) and the destination emerges from the ring outward (exit), so it begins and ends on the flat lattice.
+  // Walls are shaded per cell (directional key light, edge occlusion, depth fog), lines brighten toward the viewer, a
+  // few cells carry light, and light gathers where the corridor meets the ring. TAI's disc and ring are drawn after.
+  float tunIn = u_tunnel.x * smoothstep(tunX - tunXe, tunX + tunXe, rt) * (1.0 - smoothstep(tunM - tunFe, tunM + tunFe, rt)) * smoothstep(1.0, 1.015, vr);
+  vec3 tunRc = mix(vec3(0.62, 0.76, 1.0), vec3(0.86, 0.89, 1.0), u_dark) * u_ringTint;
+  if (tunIn > 0.001) {
+    float TAU_ = 6.28318530718;
+    float pa = max(u_tunnelB.z, 0.12), r0 = max(u_tunnelB.w, u_rh * 1.2);
+    float N = max(12.0, floor(TAU_ * r0 / (max(u_cell, 8.0) * 1.35) + 0.5));   // cells around: LocAI's cell, a little closer
+    float K = N / TAU_;
+    float rr = max(rt, u_rh);
+    float dpt = pow(r0 / rr, pa);                                  // depth term: 1 at r0, growing toward TAI
+    vec2 tuv = vec2(atan(v.y, v.x) * K + u_tunnel.z * min(dpt, 6.0) * 0.9, -K / pa * dpt - u_tunnel.y);
+    vec3 hc = hexCell(tuv);
+    float te = hc.x;
+    float tfw = max(fwidth(te), 1e-4);
+    float tl = 1.0 - smoothstep(0.0, tfw * 1.4, te - tfw * 0.55 - 0.004);   // ~1 px lines at every depth
+    float crush = smoothstep(0.06, 0.24, tfw);                     // far cells resolve to a soft glow, never moiré
+    tl = mix(tl, 0.22, crush);
+    float id = fract(sin(dot(floor(hc.yz * vec2(2.0, 1.1547) + 0.5), vec2(12.9898, 78.233))) * 43758.5453);
+    float fog = clamp(1.0 - exp(-0.55 * dpt), 0.0, 1.0);           // 0 near the viewer … 1 at the far end
+    float key = 0.5 + 0.5 * dot(n, normalize(vec2(-0.55, -0.83))); // walls facing the key light catch it
+    float occl = mix(0.72, 1.0, smoothstep(0.0, 0.16, te));        // cells read as tiles, not a drawn grid
+    float glow = u_tunnel.w;
+    vec3 deep = mix(vec3(0.075, 0.085, 0.20), vec3(0.006, 0.008, 0.024), u_dark);
+    vec3 wallC = (deep + tunRc * (0.05 + 0.10 * key) * (0.7 + 0.6 * id) * (1.0 - fog)) * occl;
+    float wallA = mix(0.08, 0.16, u_dark) + fog * mix(0.46, 0.52, u_dark);
+    vec4 tc = vec4(wallC, 1.0) * wallA;
+    vec3 lineC = mix(innerCol, mix(tunRc, vec3(1.0), 0.25), clamp(u_dark + smoothstep(0.10, 0.45, fog), 0.0, 1.0));
+    // Lines are crispest at mid depth; cells rushing past the viewer stay quiet, the far end resolves into light.
+    float mid = smoothstep(0.04, 0.32, fog) * (1.0 - 0.55 * smoothstep(0.62, 0.95, fog));
+    float lineA = glow * (0.10 + 0.52 * mid) * (0.55 + 0.7 * key) * (1.0 - 0.5 * crush);
+    tc = over(vec4(lineC, 1.0) * clamp(tl * lineA, 0.0, 1.0), tc);
+    float lit = step(0.955, id) * (0.55 + 0.45 * sin(id * 91.0 + u_tunnel.y * 2.4)) * smoothstep(0.02, 0.12, te) * (1.0 - crush);
+    tc = over(vec4(tunRc, 1.0) * clamp(lit * glow * (0.12 + 0.30 * (1.0 - fog)), 0.0, 1.0), tc);
+    float accretion = exp(-(rt - u_rh) / (u_rh * 0.38 + 6.0));
+    tc = over(vec4(mix(tunRc, vec3(1.0), 0.3), 1.0) * clamp(accretion * mix(0.28, 0.45, u_dark) * glow, 0.0, 1.0), tc);
+    acc = mix(acc, tc * W * vFade, tunIn);
+  }
+  // The passage's two edges: a fine rim where the mouth meets the page and where the destination emerges.
+  if (u_tunnel.x > 0.001) {
+    float rimM = (exp(-sq((rt - tunM) / (1.4 + tunM * 0.003))) + 0.22 * exp(-sq((rt - tunM) / (8.0 + tunM * 0.02)))) * (1.0 - smoothstep(0.96, 1.0, tunM / max(length(u_win), 1.0) * 1.414));
+    // The destination's edge is a soft glow, not a drawn circle: the corridor's far end arriving, not an expanding ring.
+    float rimX = exp(-sq((rt - tunX) / (6.0 + tunX * 0.05))) * step(u_rh * 1.03, tunX) * (1.0 - smoothstep(0.7, 1.0, tunX / max(length(u_win), 1.0) * 1.414));
+    acc = over(vec4(mix(tunRc, vec3(1.0), 0.35), 1.0) * clamp((rimM * 0.45 + rimX * 0.16) * u_tunnel.x * u_tunnel.w * W * vFade, 0.0, 1.0), acc);
+  }
   // ── V2: lensing shadow, depth disc, inner edge, photon ring, dark haze
   float ringOn = clamp(u_ring, 0.0, 1.8) * u_on;
   float sh = u_on * u_depth * exp(-max(vr - 1.0, 0.0) * 2.4) * smoothstep(0.95, 1.05, vr) * (1.0 - u_dark);
@@ -182,44 +273,44 @@ void main() {
   vec3 screenCol = mix(vec3(0.62, 0.32, 0.75), vec3(1.0, 0.42, 0.83), u_dark);
   vec3 visCol = u_sight.w < 1.5 ? cameraCol : screenCol;
   float pxu = 1.0 / max(u_rh, 1.0);
-  float circleVr = r / u_rh;
   if (u_aperture.x > 0.001) {
-    float sector = 6.2831853 / 7.0;
-    float rotation = -.35 + (1.0 - u_aperture.y) * 1.1 + u_sight.x;
-    float ta = atan(v.y, v.x) - rotation;
-    float m = mod(ta + sector * .5, sector) - sector * .5;
-    float bladeIndex = floor((ta + sector * .5) / sector);
-    float apo = u_aperture.y * cos(sector * .5) * .90;
-    // Curved lip and seven overlapping, individually lit metal planes.
-    // v6.8.5.2: a gentle lip curve (was .025) so a wide iris reads as an optical aperture, not a clover.
-    float pd = circleVr * cos(m) - .008 * sin(m * 7.0) * sin(m * 7.0);
-    float blade = smoothstep(apo - pxu, apo + pxu, pd) * (1.0 - smoothstep(.90, .925, circleVr));
-    float lighting = .5 + .5 * cos(bladeIndex * sector + rotation + 2.2);
-    vec3 bladeCol = mix(vec3(.035,.042,.065), vec3(.18,.20,.25), lighting * .8);
-    bladeCol *= .85 + .2 * circleVr;
-    acc = over(vec4(bladeCol, 1.0) * blade * .94 * u_aperture.x, acc);
-    float seamAngle = mod(ta + (circleVr - u_aperture.y) * .72, sector);
-    float seamDist = min(seamAngle, sector - seamAngle) * circleVr;
-    float shadow = exp(-sq(seamDist / (3.5 * pxu))) * blade;
-    float seam = exp(-sq((seamDist - .8 * pxu) / (.6 * pxu))) * blade;
-    acc = over(vec4(0.,0.,0.,shadow * .5 * u_aperture.x), acc);
-    acc = over(vec4(.80,.86,1.,1.) * seam * .23 * u_aperture.x, acc);
-    float lip = exp(-sq((pd - apo) / (1.15 * pxu))) * (1.0 - smoothstep(.87,.93,circleVr));
-    acc = over(vec4(.84,.90,1.,1.) * lip * .5 * u_aperture.x, acc);
-    // Machined barrel, etched focus ticks and glass reflection, all on the existing shader surface.
-    float barrel = smoothstep(.904,.910,circleVr) * (1.0 - smoothstep(.955,.96,circleVr));
-    acc = over(vec4(.025,.032,.050,1.) * barrel * u_aperture.x, acc);
-    float tick = 1.0 - smoothstep(.045,.09,abs(sin((atan(v.y,v.x) + u_sight.x * 2.4) * 60.0)));
-    float scale = smoothstep(.931,.934,circleVr) * (1.0 - smoothstep(.947,.95,circleVr));
-    acc = over(vec4(.76,.82,.94,1.) * tick * scale * .45 * u_aperture.x, acc);
-    float glass = exp(-sq((circleVr - .79) / .018)) * smoothstep(.58,.98,-n.y) * smoothstep(.05,.4,-n.x);
-    acc = over(vec4(.72,.82,1.,1.) * glass * .08 * u_aperture.x, acc);
-    // Green tally exists ONLY during the native one-shot request, never during preview/review/inference.
-    float tally = (1.0 - smoothstep(.012,.025,abs(v.x/u_rh))) * (1.0 - smoothstep(.008,.018,abs(v.y/u_rh + .94)));
+    // v6.8.5.3 Gate E — TAI himself is the lens: no blades, barrel or glass OVER his core.
+    // v6.8.5.3 Gate E reissue (owner: bold, universally recognizable, never blocking the core) — a camera's optics drawn
+    // INTO the photon ring's inner edge, nothing inside ~0.8 Rh:
+    //   · a lens focus scale: 60 fine ticks on the inner circumference, every 5th long and brighter;
+    //   · a fixed focus index (a notch at 12 o'clock). While TAI finds the subject the scale is racked off the index by the
+    //     real focus error (u_sight.x, damped hunting); on the real shutter it registers on the index;
+    //   · six iris-blade EDGES in the rim band only (lines, no fill), closing briefly with the real shutter (u_sight.y).
+    // Presence follows the real look stages; reduced motion gets them static.
+    float TAU_A = 6.28318530718, k = u_aperture.x;
+    vec2 q = v / u_rh; float qr = vr / max(u_aperture.y, 0.5);
+    float ang = atan(q.x, -q.y);                                   // 0 at 12 o'clock, clockwise
+    float rack = u_sight.x * 0.11;                                 // the focus error, as rotation of the scale
+    float tk = (ang - rack) / TAU_A * 60.0;
+    float tickD = abs(fract(tk + 0.5) - 0.5) * (TAU_A / 60.0) * qr; // arc distance to the nearest tick (Rh units)
+    float major = 1.0 - step(0.5, abs(mod(floor(tk + 0.5), 5.0)));
+    float tIn = mix(0.915, 0.865, major);
+    float tickA = (1.0 - smoothstep(0.55 * pxu, 1.35 * pxu + 0.0015, tickD)) * smoothstep(tIn - 0.006, tIn, qr) * (1.0 - smoothstep(0.958, 0.966, qr));
+    vec3 optic = mix(visCol * vec3(0.42, 0.62, 0.55), mix(visCol, vec3(1.0), 0.35), u_dark);   // dark ink on light, light ink on dark
+    acc = over(vec4(optic, 1.0) * clamp(tickA * k * mix(0.62, 0.95, major), 0.0, 1.0), acc);
+    // The fixed focus index: a small triangle just inside the ring at 12 o'clock, pointing out to the scale.
+    float iy = -q.y, ix = abs(q.x);
+    float notch = step(0.835, iy) * (1.0 - step(0.872, iy)) * (1.0 - smoothstep(0.0, 1.2 * pxu, ix - (0.872 - iy) * 0.55));
+    acc = over(vec4(mix(vec3(0.08, 0.22, 0.18), vec3(1.0), u_dark), 1.0) * notch * k * 0.95, acc);
+    // Iris-blade edges: six tangent lines of an aperture of radius rA, visible only between rA and the ring.
+    float rA = mix(0.80, 0.745, u_sight.y);
+    float blades = 0.0;
+    for (int i = 0; i < 6; i++) {
+      float th = float(i) * TAU_A / 6.0 + 0.32 + rack * 0.5;
+      vec2 n = vec2(cos(th), sin(th)), t = vec2(-n.y, n.x);
+      float d = abs(dot(q, n) - rA), along = dot(q, t);
+      blades = max(blades, (1.0 - smoothstep(0.5 * pxu, 1.3 * pxu + 0.001, d)) * step(0.0, along));
+    }
+    blades *= smoothstep(rA, rA + 0.02, qr) * (1.0 - smoothstep(0.84, 0.86, qr));
+    acc = over(vec4(optic, 1.0) * clamp(blades * k * 0.75, 0.0, 1.0), acc);
+    // The small, honest sensor tally ON the ring while the native one-shot request is in progress (privacy indicator).
+    float tally = (1.0 - smoothstep(.012,.025,abs(v.x/u_rh))) * (1.0 - smoothstep(.008,.018,abs(v.y/u_rh + u_aperture.y)));
     acc = over(vec4(.24,.92,.52,1.) * tally * u_sight.z * u_aperture.x, acc);
-    float lock = exp(-sq((circleVr - .69) / .015)) * u_sight.y;
-    acc = over(vec4(cameraCol,1.) * lock * .45, acc);
-    acc = over(vec4(1.,.98,.94,1.) * clamp(u_aperture.z * .18 * (1.0 - smoothstep(0.,1.,circleVr)),0.,1.), acc);
   }
   if (u_scan.x > .001) {
     vec2 qv = v / u_rh;
@@ -264,14 +355,34 @@ void main() {
     float trail=smoothstep(sy-.20,sy,surface.y)*(1.0-step(sy,surface.y))*frameInside*.16;
     acc=over(vec4(visCol,1.)*clamp((scanLine*.6+trail)*u_scan.z,0.,1.),acc);
   }
-  float beam = 0.55 + 0.45 * cos(atan(v.y, v.x) - u_time * u_beam + 0.6);
-  float rw = (0.0085 + 0.006 * u_energy) * u_ringW;
-  float prof = exp(-sq((vr - 1.0) / rw)) + 0.4 * exp(-sq((vr - 1.022) / (rw * 0.6))) + 0.22 * exp(-sq((vr - 1.0) / (rw * 5.0)));
+  float beam = 0.55 + 0.45 * cos(atan(v.y, v.x) - u_beamPhase + 0.6);
+  // Camera look: the ring tightens (u_aperture.y < 1; one brief extra contraction for the real shutter) and goes crisp.
+  float lensK = u_aperture.x, vrR = vr / max(u_aperture.y, 0.5);
+  float rw = (0.0085 + 0.006 * u_energy) * u_ringW * mix(1.0, 0.55, lensK);
+  float prof = exp(-sq((vrR - 1.0) / rw)) + 0.4 * exp(-sq((vrR - 1.022) / (rw * 0.6))) + 0.22 * exp(-sq((vrR - 1.0) / (rw * 5.0)));
   float breathRing = 0.9 + 0.1 * u_breathV;          // the ring breathes, very lightly
   float ra = clamp(prof * ringOn * breathRing * (0.45 + 0.55 * beam), 0.0, 1.0);
   vec3 rc = mix(vec3(0.62, 0.76, 1.0), vec3(0.86, 0.89, 1.0), u_dark) * u_ringTint;
   rc = mix(rc, visCol, max(u_aperture.x, u_scan.x) * .65);
+  // Ambient microphone hot: a restrained red ring (the core stays calm; live listening's red core is not reproduced).
+  vec3 hotCol = mix(vec3(0.86, 0.16, 0.20), vec3(1.0, 0.30, 0.32), u_dark);
+  rc = mix(rc, hotCol, 0.82 * u_hot);
   acc = over(vec4(rc, 1.0) * ra, acc);
+  if (u_hot > 0.001) {
+    // …and one clear red indicator dot ON the ring at 12 o'clock, for as long as the ambient microphone is capturing.
+    float hd = length(v / u_rh - vec2(0.0, -1.0));
+    float dot12 = 1.0 - smoothstep(0.034, 0.034 + 1.5 * pxu, hd);
+    acc = over(vec4(hotCol, 1.0) * dot12 * u_hot, acc);
+    acc = over(vec4(1.0, 0.9, 0.9, 1.0) * (1.0 - smoothstep(0.0, 0.016, hd)) * 0.35 * u_hot, acc);
+  }
+  if (lensK > 0.001) {
+    // A faint chromatic edge, scaled by the focus error and settling to zero as he finds focus.
+    float ce = u_sight.x * lensK * 0.012, cw = rw * 0.8;
+    acc = over(vec4(1.0, 0.25, 0.30, 1.0) * clamp(exp(-sq((vrR - 1.0 - ce) / cw)) * ringOn * 0.35 * u_sight.x, 0.0, 1.0), acc);
+    acc = over(vec4(0.25, 0.45, 1.0, 1.0) * clamp(exp(-sq((vrR - 1.0 + ce) / cw)) * ringOn * 0.35 * u_sight.x, 0.0, 1.0), acc);
+    // The real shutter's short light flash, on the ring and just outside it (never over the core).
+    acc = over(vec4(1.0, 0.98, 0.94, 1.0) * clamp(u_aperture.z * (prof * 0.6 + 0.22 * exp(-sq((vrR - 1.04) / 0.05))), 0.0, 1.0), acc);
+  }
   float ha = clamp(u_dark * ringOn * exp(-sq((vr - 1.06) / 0.10)) * beam * 0.35, 0.0, 1.0);
   acc = over(vec4(0.36, 0.40, 0.82, 1.0) * ha, acc);
 

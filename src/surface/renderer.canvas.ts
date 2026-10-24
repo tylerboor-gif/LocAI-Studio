@@ -21,7 +21,7 @@
 import { pointer } from './pointerBus';
 import { createProbe, readPalette, mixPalette, type FieldPalette, type RGB } from './palette';
 import { type FieldRenderer, normaliseSpeed } from './renderer';
-import { currentVoid, subscribeVoid, setVoidRenderMode } from './voidField';
+import { currentOrbVoid, currentVoid, subscribeVoid, setVoidRenderMode } from './voidField';
 import { buildVoidLattice, voidDistance, voidLineIntensity, cellRelativeVoid } from './voidLattice';
 
 const SQRT3 = 1.7320508075688772;
@@ -98,15 +98,23 @@ export function createCanvasRenderer(
   let fadeTimer = 0;
   let lastX = -1, lastY = -1;
   let geometryDirty = true;
-  let patch: { canvas: HTMLCanvasElement; bounds: { x: number; y: number; w: number; h: number }; aperture: NonNullable<ReturnType<typeof currentVoid>> } | null = null;
+  // The composer's opening and (v6.8.5.3 D2) the Mini orb's: one bounded cached patch each.
+  let patches: Array<{ canvas: HTMLCanvasElement; bounds: { x: number; y: number; w: number; h: number }; aperture: NonNullable<ReturnType<typeof currentVoid>> }> = [];
   const offVoid = subscribeVoid(() => { geometryDirty = true; paintedOnce = false; });
 
   function rebuildVoid() {
-    geometryDirty = false; patch = null;
+    geometryDirty = false; patches = [];
     if (!opts.animated) return; // Calm/GPU-busy retains a static carved opening.
     const claim = currentVoid();
     const v = claim ? cellRelativeVoid(claim, palette.cell) : null;
-    const lattice = v ? buildVoidLattice(v, palette.cell, cssW, cssH) : null;
+    const orbClaim = currentOrbVoid();
+    for (const aperture of [v, orbClaim && cellRelativeVoid(orbClaim, palette.cell)]) if (aperture) buildPatch(aperture);
+    setVoidRenderMode(!v || v.push === 0 || v.band === 0 || patches.length ? 'geometry' : 'static');
+    // A capability notification is not a geometry change.
+    geometryDirty = false;
+  }
+  function buildPatch(v: NonNullable<ReturnType<typeof currentVoid>>) {
+    const lattice = buildVoidLattice(v, palette.cell, cssW, cssH);
     if (lattice && lattice.bounds.w * lattice.bounds.h * dpr * dpr <= 2_000_000) {
       // Bounded local bitmap, never another full-screen renderer. Stroke geometry only on a real layout/palette change.
       const local = document.createElement('canvas'), b = lattice.bounds;
@@ -121,7 +129,7 @@ export function createCanvasRenderer(
           const groups = new Map<number, Array<readonly [typeof points[number], typeof points[number]]>>();
           for (let i = 0; i < points.length; i++) {
             const a = points[i], b = points[(i + 1) % points.length];
-            const intensity = voidLineIntensity(voidDistance((a[0]+b[0])/2, (a[1]+b[1])/2, v!.geom), v!.band);
+            const intensity = voidLineIntensity(voidDistance((a[0]+b[0])/2, (a[1]+b[1])/2, v.geom), v.band);
             const bucket = intensity === 0.34 ? -1 : Math.round(intensity * 16);
             if (!bucket) continue;
             const group = groups.get(bucket) ?? []; group.push([a,b]); groups.set(bucket,group);
@@ -137,12 +145,9 @@ export function createCanvasRenderer(
             g.beginPath(); for (const [a,b] of segments) { g.moveTo(a[0],a[1]); g.lineTo(b[0],b[1]); } g.stroke();
           }
         }
-        patch = { canvas: local, bounds: b, aperture: v! };
+        patches.push({ canvas: local, bounds: b, aperture: v });
       }
     }
-    setVoidRenderMode(!v || v.push === 0 || v.band === 0 || patch ? 'geometry' : 'static');
-    // A capability notification is not a geometry change.
-    geometryDirty = false;
   }
 
   function rebuildPattern() {
@@ -217,17 +222,19 @@ export function createCanvasRenderer(
 
       ctx.globalAlpha = 0.34 * palette.strength;
       ctx.fillStyle = pattern;
-      if (patch) {
-        const b = patch.bounds, { geom: g, band } = patch.aperture;
-        // Replace only the rounded, cell-relative strip. Every pixel beyond it uses the unchanged original pattern,
-        // including the corners of the cache rectangle; no rectangular patch of re-rasterized ordinary hexagons.
-        const outline = () => ctx.roundRect(g.x-band, g.y-band, g.w+band*2, g.h+band*2, g.r+band);
-        ctx.save(); ctx.beginPath(); ctx.rect(0, 0, cssW, cssH); outline(); ctx.clip('evenodd');
+      if (patches.length) {
+        // Replace only the rounded, cell-relative strips. Every pixel beyond them uses the unchanged original pattern,
+        // including the corners of each cache rectangle; no rectangular patch of re-rasterized ordinary hexagons.
+        const outline = (p: typeof patches[number]) => { const { geom: g, band } = p.aperture; ctx.roundRect(g.x-band, g.y-band, g.w+band*2, g.h+band*2, g.r+band); };
+        ctx.save(); ctx.beginPath(); ctx.rect(0, 0, cssW, cssH); for (const p of patches) outline(p); ctx.clip('evenodd');
         ctx.fillRect(0, 0, cssW, cssH); ctx.restore();
-        ctx.save(); ctx.beginPath(); outline(); ctx.clip();
-        ctx.globalAlpha = 1; // The cache includes ordinary opacity, the reflected shoulder and edge extinction.
-        ctx.drawImage(patch.canvas, 0, 0, patch.canvas.width, patch.canvas.height, b.x, b.y, b.w, b.h);
-        ctx.restore();
+        for (const p of patches) {
+          const b = p.bounds;
+          ctx.save(); ctx.beginPath(); outline(p); ctx.clip();
+          ctx.globalAlpha = 1; // The cache includes ordinary opacity, the reflected shoulder and edge extinction.
+          ctx.drawImage(p.canvas, 0, 0, p.canvas.width, p.canvas.height, b.x, b.y, b.w, b.h);
+          ctx.restore();
+        }
       } else ctx.fillRect(0, 0, cssW, cssH);
       ctx.globalAlpha = 1;
 
@@ -262,7 +269,7 @@ export function createCanvasRenderer(
       // A fade in flight would otherwise keep painting into a torn-down canvas.
       if (fadeTimer) { window.clearInterval(fadeTimer); fadeTimer = 0; }
       probe.remove();
-      offVoid(); patch = null;
+      offVoid(); patches = [];
       pattern = null;
     },
   };

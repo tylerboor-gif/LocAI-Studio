@@ -13,11 +13,13 @@ import { CapabilitySwitch } from '../CapabilitySwitch';
  * WebGL is never re-initialised between modes — the Opus "single canvas, layout
  * states" principle.
  *
- * Containment (§25): this component is mounted only by Test Lab. It renders
- * nothing — no orb, no overlay — while Test Lab is not the active page, and its
- * loop is paused. It subscribes to Test Lab-local events and can only change its
- * own presentation; it has no navigation, send, spend or selection authority.
+ * v6.8.5.3 Gate A: the one instance is mounted by the app-shell TAI host
+ * (TaiAppHost), so it persists across every route. The full stage renders into
+ * Test Lab (`stageHost`) only while Test Lab is visible; everywhere else TAI is
+ * the Mini. It can only change its own presentation; it has no navigation,
+ * send, spend or selection authority.
  */
+import { createPortal } from 'react-dom';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type * as THREE from 'three';
 import { subscribeTestLabEvents, recentTestLabEvents, type StampedTestLabEvent, type TestLabEvent } from '../../utils/testLab/events';
@@ -27,7 +29,7 @@ import { TaiImageDrop, type TaiImageDropProps } from './TaiImageDrop';
 import { useTaiConversationParts, type TaiConversationProps } from './TaiConversation';
 import { horizon, HORIZON_DEFAULTS, sameAppearance, sanitizeTaiAppearance, type HorizonSettings, type HorizonVisionKind, type HorizonVisionStage, type TaiAppearance, type TaiQualityChoice } from './horizon/horizonBus';
 import { useTaiHorizon } from './horizon/useTaiHorizon';
-import { useTaiDock } from './useTaiDock';
+import { useTaiDock, type TaiDockMover } from './useTaiDock';
 
 export type TaiMode = 'full' | 'expanded' | 'minimized' | 'closed';
 export type { TaiQualityChoice, TaiAppearance } from './horizon/horizonBus';
@@ -155,8 +157,13 @@ function StaticNet({ size = 260 }: { size?: number }) {
 }
 
 export interface TaiCompanionProps {
-  /** Test Lab is the active page. When false the companion renders nothing and its loop is paused. */
+  /** TAI is present (the app-shell host is mounted and TAI is not archived). When false the companion renders nothing
+   *  and its loop is paused. */
   active: boolean;
+  /** v6.8.5.3 Gate A — the page that presents the full stage (Test Lab) is visible. Default true. */
+  stageVisible?: boolean;
+  /** v6.8.5.3 Gate A — where the full stage renders. Undefined: inline (standalone); null: nowhere yet. */
+  stageHost?: HTMLElement | null;
   /** The TAI experiment is the selected Test Lab experiment (its panel is on screen). */
   selected: boolean;
   /** Test seam: inject a renderer (jsdom has no WebGL). */
@@ -183,12 +190,13 @@ export interface TaiCompanionProps {
   };
 }
 
-export function TaiCompanion({ active, selected, createRenderer, webgl, lifecycle, conversation, context, imageDraft, renderSettings, ambient, vision, appearance }: TaiCompanionProps) {
+export function TaiCompanion({ active, stageVisible = true, stageHost, selected, createRenderer, webgl, lifecycle, conversation, context, imageDraft, renderSettings, ambient, vision, appearance }: TaiCompanionProps) {
   const prefersReduced = usePrefersReducedMotion();
   const [mode, setModeState] = useState<TaiMode>(session.mode);
   const look = useSyncExternalStore(subscribeLook, getLook, getLook);
   const { quality, volatility, calm, horizon: hz } = look;
   const [stats, setStats] = useState<TaiStats | null>(null);
+  const [tunnelPreviewKind, setTunnelPreviewKind] = useState<'quick' | 'ask'>('quick');
   const [hover, setHover] = useState<(TaiHover & { boxW?: number; boxH?: number }) | null>(null);
   const [log, setLog] = useState<ReactionLogEntry[]>([]);
   const [failed, setFailed] = useState<string | null>(null);
@@ -206,7 +214,27 @@ export function TaiCompanion({ active, selected, createRenderer, webgl, lifecycl
   const prevRect = useRef<DOMRect | null>(null);
   const flipRef = useRef<Animation | null>(null);
   const [pageVisible, setPageVisible] = useState(() => typeof document === 'undefined' || !document.hidden);
-  useTaiDock(active && mode === 'minimized', reduced, dockRef);
+  const moverRef = useRef<TaiDockMover | null>(null);
+  useTaiDock(active && mode === 'minimized', reduced, dockRef, moverRef);
+  /* v6.8.5.3 Gate P sign-off — Move: a light preview sphere follows the pointer (or arrow keys); placing it warps the Mini
+     there with the same minimize/restore warp. It never lands on a composer, rail or dialog, and it changes nothing else. */
+  const [moving, setMoving] = useState<{ x: number; y: number; ok: boolean } | null>(null);
+  const moveButton = useRef<HTMLButtonElement | null>(null), moveLayer = useRef<HTMLDivElement | null>(null);
+  const startMove = useCallback(() => {
+    const r = dockRef.current?.getBoundingClientRect(); if (!r) return;
+    const x = r.left + r.width / 2, y = r.top + r.height / 2;
+    setMoving({ x, y, ok: moverRef.current?.canPlace(x, y) ?? false });
+  }, []);
+  const aimMove = useCallback((x: number, y: number) => setMoving({ x, y, ok: moverRef.current?.canPlace(x, y) ?? false }), []);
+  const endMove = useCallback((place: boolean, at?: { x: number; y: number }) => {
+    const p = at ?? moving;
+    if (place && (!p || !moverRef.current?.canPlace(p.x, p.y))) { if (at) aimMove(at.x, at.y); return; }   // stay until a valid spot
+    if (place && p) moverRef.current?.placeAt(p.x, p.y);
+    setMoving(null);
+    requestAnimationFrame(() => moveButton.current?.focus({ preventScroll: true }));
+  }, [moving, aimMove]);
+  useEffect(() => { if (moving) moveLayer.current?.focus({ preventScroll: true }); }, [!!moving]);
+  useEffect(() => { if (mode !== 'minimized' || !active) setMoving(null); }, [mode, active]);
   /* v6.8.5.2 Gate E3 — the summoned Mini composer (Whisper Dock). The docked TAI rests as the orb alone; a click on the orb,
      Enter/Space on it, or Ctrl+Shift+Space opens the same composer beside it as a smaller void, and Escape or the orb
      closes it and returns focus. Never opened by hover; opening sends, spends and starts nothing. While it is open the
@@ -394,11 +422,16 @@ export function TaiCompanion({ active, selected, createRenderer, webgl, lifecycl
   // Loop runs only when Test Lab is active, the tab is visible and TAI is open.
   const running = active && pageVisible && mode !== 'closed';
   const runtime=taiRuntimeVisual(conversation?.session);
+  /* v6.8.5.3 Gate E reissue (E) — ambient listening whose microphone is really capturing is "hot": the photon ring shows
+     it (restrained red + a 12 o'clock dot; horizon/dock ring), while his core stays calm — the strong red live-listening
+     core is NOT reproduced. Armed with the microphone off is not hot. Text says the same thing (stage and Mini). */
+  const ambientMic: 'hot' | 'armed' | null = ambient?.armed ? (runtime.micOn && ['listening', 'rest', 'transcribing'].includes(runtime.state) ? 'hot' : 'armed') : null;
+  const stageConversation = useMemo(() => conversation && { ...conversation, ambientMic }, [conversation, ambientMic]);
   useEffect(()=>{
-    sceneRef.current?.setRuntime(runtime);
+    sceneRef.current?.setRuntime(ambientMic==='hot'?{...runtime,micOn:false,state:'rest'}:runtime);
     host.dataset.taiRuntime=runtime.state;host.dataset.taiMic=runtime.micOn?'on':'off';
-    host.dataset.taiAmbient=ambient?.armed?'on':'off';
-  },[conversation?.session,stats,host,ambient?.armed]);
+    host.dataset.taiAmbient=ambientMic==='hot'?'hot':ambient?.armed?'on':'off';
+  },[conversation?.session,stats,host,ambient?.armed,ambientMic]);
   useEffect(() => { sceneRef.current?.setActive(running); }, [running, stats]);
   // v6.8.3.5 — event horizon V4: publishes TAI's existing facts; owns no authority.
   const horizonFault = useTaiHorizon({ active, selected, running, visualReady: canWebgl && !failed && firstFrame, host, mode, runtime, reduced, settings: hz, sceneRef, frameRef, dockRef, session: conversation?.session, ambient: !!ambient?.armed });
@@ -462,6 +495,20 @@ export function TaiCompanion({ active, selected, createRenderer, webgl, lifecycl
   };
   const restore = () => setMode(selected ? 'full' : 'expanded');
   const fallback = !canWebgl || failed;
+  const summon = <button ref={summonRef} type="button" className="tai-dock-summon" data-tai-summon aria-haspopup="dialog" aria-expanded={whisperOpen}
+            aria-label={whisperOpen ? 'Close the TAI composer' : 'Talk to TAI (Ctrl+Shift+Space)'} title={whisperOpen ? 'Close (Esc)' : 'Talk to TAI · Ctrl+Shift+Space'}
+            onPointerDownCapture={e => { summonPointer.current = { x: e.clientX, y: e.clientY, moved: 0, cancelled: false }; }}
+            onPointerMoveCapture={e => { const p = summonPointer.current; if (p) { p.moved += Math.abs(e.clientX-p.x)+Math.abs(e.clientY-p.y); p.x=e.clientX; p.y=e.clientY; } }}
+            onPointerCancelCapture={() => { if (summonPointer.current) summonPointer.current.cancelled = true; }}
+            onClick={e => {
+              // taiScene receives the original pointer sequence first and owns its visual response. Match its drag
+              // threshold; keyboard/native button activation (detail 0) stays intentional and needs no pointer forwarding.
+              const p = summonPointer.current; summonPointer.current = null;
+              if (e.detail && p && (p.cancelled || p.moved >= 5)) return;
+              if (whisperOpen) closeWhisper(); else openWhisper();
+            }}><div className="tai-dock-orb" ref={dockRef}>{fallback && <StaticNet size={132} />}</div></button>;
+  const spend = conversation?.session.spend;
+  const metered = !!spend && spend.kind !== 'none' && spend.kind !== 'local-zero';
 
   if (!active) return null;
 
@@ -475,6 +522,14 @@ export function TaiCompanion({ active, selected, createRenderer, webgl, lifecycl
     </div>
   );
 
+  type PctKey = 'opacity' | 'depth' | 'speechRipples' | 'warp' | 'hexBreath' | 'bend' | 'size' | 'drag' | 'ring' | 'tunnelDepth' | 'tunnelAccel' | 'tunnelShear' | 'tunnelGlow';
+  const pctRange = (k: PctKey, label: string, min: number, max: number) => (
+    <label className="tai-range" key={k}>
+      <span>{label}</span>
+      <input type="range" min={min} max={max} step={1} value={Math.round(hz[k] * 100)} disabled={!hz.enabled} onChange={e => setHz({ [k]: Number(e.target.value) / 100 })} aria-valuetext={`${Math.round(hz[k] * 100)} percent`} />
+      <output>{Math.round(hz[k] * 100)}%</output>
+    </label>
+  );
   const hud = stats && (
     <dl className="tai-hud" aria-label="Renderer readout">
       <div><dt>Quality</dt><dd>{stats.quality}{quality === 'auto' ? ' · auto' : ''}</dd></div>
@@ -527,13 +582,26 @@ export function TaiCompanion({ active, selected, createRenderer, webgl, lifecycl
                   <label className="tai-cadence">Resting cadence<select className="locai-select" aria-label="Resting horizon cadence" value={hz.restFps} onChange={e=>setHz({restFps:e.target.value==='30'?30:60})}><option value="60">60 FPS · smooth rest</option><option value="30">30 FPS · comparison</option></select></label>
                   <p className="tai-fine">Same geometry and animation clock; adaptive performance and Calm/reduced-motion rules still apply. Compare on this Mac; cloud rendering is not GPU acceptance.</p>
                   {horizonFault && <p role="status" data-horizon-fallback>{horizonFault}</p>}
-                  {([['opacity', 'Opacity', 0, 100], ['depth', 'Depth', 0, 100], ['speechRipples', 'Speech light ripples', 0, 100], ['warp', 'Minimize warp', 0, 100], ['hexBreath', 'External hex breath', 0, 100], ['bend', 'Bend', 0, 160], ['size', 'Horizon size', 85, 130], ['drag', 'Frame drag', 0, 120], ['ring', 'Photon ring', 0, 150]] as const).map(([k, label, min, max]) => (
-                    <label className="tai-range" key={k}>
-                      <span>{label}</span>
-                      <input type="range" min={min} max={max} step={1} value={Math.round(hz[k] * 100)} disabled={!hz.enabled} onChange={e => setHz({ [k]: Number(e.target.value) / 100 })} aria-valuetext={`${Math.round(hz[k] * 100)} percent`} />
-                    <output>{Math.round(hz[k] * 100)}%</output>
-                    </label>
-                  ))}
+                  {([['opacity', 'Opacity', 0, 100], ['depth', 'Depth', 0, 100], ['speechRipples', 'Speech light ripples', 0, 100]] as const).map(([k, label, min, max]) => pctRange(k, label, min, max))}
+                  {/* v6.8.5.3 Gate D — the Hex Tunnel, tuned live: the running tunnel reads these every frame. */}
+                  <div className="tai-tunnel-settings" data-tai-tunnel-settings role="group" aria-label="Hex Tunnel">
+                    {([['tunnelQuickMs', 'Tunnel duration (menu)', 300, 900], ['tunnelAskMs', 'Tunnel duration (TAI asks)', 400, 1400]] as const).map(([k, label, min, max]) => (
+                      <label className="tai-range" key={k}>
+                        <span>{label}</span>
+                        <input type="range" min={min} max={max} step={10} value={Math.round(hz[k])} disabled={!hz.enabled} onChange={e => setHz({ [k]: Number(e.target.value) })} aria-valuetext={`${Math.round(hz[k])} milliseconds`} />
+                        <output>{Math.round(hz[k])} ms</output>
+                      </label>
+                    ))}
+                    {([['tunnelDepth', 'Tunnel depth', 0, 150], ['tunnelAccel', 'Tunnel acceleration', 0, 150], ['tunnelShear', 'Tunnel rotation', 0, 150], ['tunnelGlow', 'Tunnel brightness', 0, 150]] as const).map(([k, label, min, max]) => pctRange(k, label, min, max))}
+                    <div className="tai-tunnel-preview">
+                      <button type="button" className="btn btn-ghost" data-tai-action="play-tunnel" disabled={!hz.enabled || reduced} onClick={() => horizon.tunnel(tunnelPreviewKind, { preview: true })}
+                        title={reduced ? 'Reduced motion: navigation uses a short crossfade, no tunnel.' : 'Preview only: no navigation, nothing sent, spent or captured.'}>Play tunnel</button>
+                      <select className="locai-select" aria-label="Preview as" value={tunnelPreviewKind} onChange={e => setTunnelPreviewKind(e.target.value === 'ask' ? 'ask' : 'quick')}>
+                        <option value="quick">as menu navigation</option><option value="ask">as TAI-requested</option>
+                      </select>
+                    </div>
+                  </div>
+                  {([['warp', 'Minimize warp', 0, 100], ['hexBreath', 'External hex breath', 0, 100], ['bend', 'Bend', 0, 160], ['size', 'Horizon size', 85, 130], ['drag', 'Frame drag', 0, 120], ['ring', 'Photon ring', 0, 150]] as const).map(([k, label, min, max]) => pctRange(k, label, min, max))}
                   <button type="button" className="btn btn-ghost" onClick={() => setHz({ ...HORIZON_DEFAULTS })}>Reset horizon</button>
                 </details>
               </fieldset>
@@ -622,11 +690,10 @@ export function TaiCompanion({ active, selected, createRenderer, webgl, lifecycl
     <>
       {/* v6.8.5 (TAI Tuning): the stage stays mounted, hidden, while another Test Lab view is open, so the live session
           controls in the rail, an unsaved behavior prompt and the chosen transport survive the switch (#54, #60). */}
-      {conversation && (
-        <TaiStage hidden={!selected} conversation={conversation} composerHeld={whisperOpen ? heldHeight : null} mode={mode} stageFrame={imageDraft ? <TaiImageDrop {...imageDraft} enabled={active && selected && mode === 'full'}>{stageFrame}</TaiImageDrop> : stageFrame} liveness={liveness} controls={controlsNode} reactions={reactionsNode} rehearse={rehearseNode}
-          hud={mode === 'full' && !fallback ? hud : null} honesty={honesty} lifecycle={lifecycle} context={context} renderSettings={renderSettings} />
-      )}
-      {selected && !conversation && (
+      {conversation && stageVisible && stageHost !== null && portalTo(stageHost,
+        <TaiStage hidden={!selected} conversation={stageConversation!} composerHeld={whisperOpen ? heldHeight : null} mode={mode} stageFrame={imageDraft ? <TaiImageDrop {...imageDraft} enabled={active && selected && mode === 'full'}>{stageFrame}</TaiImageDrop> : stageFrame} liveness={liveness} controls={controlsNode} reactions={reactionsNode} rehearse={rehearseNode}
+          hud={mode === 'full' && !fallback ? hud : null} honesty={honesty} lifecycle={lifecycle} context={context} renderSettings={renderSettings} />)}
+      {selected && stageVisible && !conversation && (
         <section className="tai-panel" aria-label="TAI Companion experiment" data-tai-mode={mode}>
           {stageFrame}
           {liveness}
@@ -652,18 +719,8 @@ export function TaiCompanion({ active, selected, createRenderer, webgl, lifecycl
 
       {mode === 'minimized' && (
         <div className="tai-dock" aria-label="TAI docked" data-tai-dock>
-          {conversation ? <button ref={summonRef} type="button" className="tai-dock-summon" data-tai-summon aria-haspopup="dialog" aria-expanded={whisperOpen}
-            aria-label={whisperOpen ? 'Close the TAI composer' : 'Talk to TAI (Ctrl+Shift+Space)'} title={whisperOpen ? 'Close (Esc)' : 'Talk to TAI · Ctrl+Shift+Space'}
-            onPointerDownCapture={e => { summonPointer.current = { x: e.clientX, y: e.clientY, moved: 0, cancelled: false }; }}
-            onPointerMoveCapture={e => { const p = summonPointer.current; if (p) { p.moved += Math.abs(e.clientX-p.x)+Math.abs(e.clientY-p.y); p.x=e.clientX; p.y=e.clientY; } }}
-            onPointerCancelCapture={() => { if (summonPointer.current) summonPointer.current.cancelled = true; }}
-            onClick={e => {
-              // taiScene receives the original pointer sequence first and owns its visual response. Match its drag
-              // threshold; keyboard/native button activation (detail 0) stays intentional and needs no pointer forwarding.
-              const p = summonPointer.current; summonPointer.current = null;
-              if (e.detail && p && (p.cancelled || p.moved >= 5)) return;
-              if (whisperOpen) closeWhisper(); else openWhisper();
-            }}><div className="tai-dock-orb" ref={dockRef}>{fallback && <StaticNet size={132} />}</div></button>
+          {/* v6.8.5.3 Gate P — the Mini is a drop target too, and its composer's "+" reaches this same picker. */}
+          {conversation ? (imageDraft ? <TaiImageDrop {...imageDraft} enabled={active && mode === 'minimized'}>{summon}</TaiImageDrop> : summon)
             : <div className="tai-dock-orb" ref={dockRef}>{fallback && <StaticNet size={132} />}</div>}
           {whisperOpen && conversation && (
             <div ref={whisperRef} className="tai-whisper" role="dialog" aria-label="Talk to TAI" data-tai-whisper
@@ -680,19 +737,40 @@ export function TaiCompanion({ active, selected, createRenderer, webgl, lifecycl
           {fallback && <span className="tai-dock-status" role="status">Still network · 3D unavailable</span>}
           {conversation && !['idle', 'stopped', 'error'].includes(conversation.session.state) && conversation.session.mode !== 'text' && (
             <span className="tai-dock-live" role="status" data-tai-dock-live>
-              {ambient?.armed ? `◌ Ambient · listening for "${ambient.wakePhrase}"` : runtime.micOn ? `● Mic on${conversation.session.privacy.egress === 'none' ? '' : ' · xAI'}` : runtime.fixture ? 'Rehearsal · no audio' : 'Mic off'} · {ambient?.armed && (runtime.state === 'listening' || runtime.state === 'rest') ? 'ambient' : runtime.state}
+              {ambientMic === 'hot' ? `● Ambient microphone on · listening for "${ambient!.wakePhrase}"` : ambientMic === 'armed' ? `◌ Ambient armed · microphone off` : runtime.micOn ? `● Mic on${conversation.session.privacy.egress === 'none' ? '' : ' · xAI'}` : runtime.fixture ? 'Rehearsal · no audio' : 'Mic off'} · {ambient?.armed && (runtime.state === 'listening' || runtime.state === 'rest') ? 'ambient' : runtime.state}
+              {/* v6.8.5.3 Gate A — a session that continues across routes keeps its spend state visible too. */}
+              {metered ? <span data-tai-dock-spend> · {spend.estimateUsd != null ? `~$${spend.estimateUsd.toFixed(2)} est.` : 'spend unknown'}</span> : null}
               <button type="button" className="btn btn-ghost" onClick={conversation.onStop} aria-label="Stop TAI session">Stop</button>
             </span>
           )}
           <div className="tai-dock-actions">
             <button type="button" className="btn btn-ghost" data-tai-action="restore" onClick={restore} aria-label={selected ? 'Restore TAI to the experiment panel' : 'Expand TAI'}>Restore</button>
+            <button ref={moveButton} type="button" className="btn btn-ghost" data-tai-action="move" onClick={startMove} aria-label="Move TAI: choose where he rests" aria-haspopup="dialog" aria-expanded={!!moving}>Move</button>
             <button type="button" className="btn btn-ghost" data-tai-action="close" onClick={() => setMode('closed')} aria-label="Close TAI">Close</button>
           </div>
+        </div>
+      )}
+      {moving && (
+        <div ref={moveLayer} className="tai-move-layer" role="dialog" aria-modal="true" aria-label="Choose where TAI rests" tabIndex={-1} data-tai-move
+          onPointerMove={e => aimMove(e.clientX, e.clientY)}
+          onClick={e => endMove(true, { x: e.clientX, y: e.clientY })}
+          onContextMenu={e => { e.preventDefault(); endMove(false); }}
+          onKeyDown={e => {
+            const step = e.shiftKey ? 96 : 24, d = ({ ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] } as Record<string, [number, number]>)[e.key];
+            if (d) { e.preventDefault(); aimMove(moving.x + d[0], moving.y + d[1]); }
+            else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); endMove(true); }
+            else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); endMove(false); }
+          }}>
+          <div className="tai-move-ghost" data-valid={moving.ok ? 'true' : 'false'} aria-hidden
+            style={{ left: moving.x, top: moving.y, width: moverRef.current?.orbSize() ?? 180, height: moverRef.current?.orbSize() ?? 180 }} />
+          <p className="tai-move-hint" role="status">{moving.ok ? 'Click to place TAI here' : 'TAI can’t rest over a composer, rail or dialog'} · Arrow keys + Enter · Esc cancels</p>
         </div>
       )}
     </>
   );
 }
+
+const portalTo = (el: HTMLElement | undefined, node: ReactNode) => el ? createPortal(node, el) : node;
 
 /* ── v6.8.3.1 G-01 — TAI STAGE: the Test Lab prototype of LocAI's future home screen ─────────────────────────────
    TAI is the unboxed centre. Around it, panes sit where a home screen would put them: what this experiment is

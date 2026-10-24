@@ -91,6 +91,54 @@ do {
     scenarios.append((v, false))
 }
 
+// S9 — v6.8.5.3 E reissue, owner-Mac session tai-tai-mvmf5gz7 (qwen-apple): one continuous spoken request with a
+// mid-sentence pause. The turn closed on provisional words ("…and tell"); the recognizer kept re-reporting the same,
+// still unfinalized audio with more words; its final for the whole sentence came 5.4 s after the close. The engine
+// absorbed the continuation for 4 s, then opened a second turn with the full sentence: two finals, two looks.
+let s9Words = [("can you look", 0.9), ("can you look at my screen", 1.6), ("can you look at my screen and tell", 2.1)]
+let s9Full = "can you look at my screen and tell me three navigational buttons"
+for withRanges in [true, false] {
+    var s = Scenario(id: withRanges ? "S9-owner-pause-mid-request-with-audio-ranges" : "S9-owner-pause-mid-request",
+                     summary: "No playback. One request with a 1.8 s pause mid-sentence; the recognizer revises the same audio and finalizes the whole sentence 5.4 s after the turn closed on provisional words\(withRanges ? " (results carry audio ranges)" : "").",
+                     expectBargeIn: false, expectFinals: 1)
+    s.expectTexts = [s9Full]
+    s.owner = [Burst(from: 0, to: 2200, rms: 0.06), Burst(from: 4000, to: 6200, rms: 0.06)]
+    s.heard = s9Words.enumerated().map { i, w in Heard(at: [700, 1400, 2100][i], text: w.0, final: false, audioStart: withRanges ? 0.1 : nil, audioEnd: withRanges ? w.1 : nil) }
+    // closes at 2100 + 1600 = 3700 on provisional words; the owner resumes at 4.0 s
+    s.heard += [Heard(at: 4700, text: "can you look at my screen and tell me", final: false, audioStart: withRanges ? 0.1 : nil, audioEnd: withRanges ? 4.6 : nil),
+                Heard(at: 5600, text: "can you look at my screen and tell me three navigational", final: false, audioStart: withRanges ? 0.1 : nil, audioEnd: withRanges ? 5.5 : nil),
+                Heard(at: 6300, text: s9Full, final: false, audioStart: withRanges ? 0.1 : nil, audioEnd: withRanges ? 6.2 : nil),
+                Heard(at: 9100, text: s9Full, final: true, audioStart: withRanges ? 0.1 : nil, audioEnd: withRanges ? 6.2 : nil)]
+    s.endAt = 13000
+    scenarios.append((s, false))
+}
+// S9 guards — the closed-on-provisional turn whose final simply arrives (one turn, one reply); a genuinely new request
+// after it (new audio) is still its own turn; a turn closed on a final whose audio the recognizer re-reports with more
+// words (the BargeIn.swift hypothesis: no late-result association when nothing was volatile) stays one turn.
+do {
+    var s = Scenario(id: "S9-provisional-close-final-confirms", summary: "No playback. Closes on provisional words; the final with the same words arrives 0.4 s later.", expectBargeIn: false, expectFinals: 1)
+    s.expectTexts = ["what is twelve times twelve"]
+    s.owner = [Burst(from: 0, to: 2400, rms: 0.06)]
+    s.heard = [Heard(at: 1400, text: "what is twelve", final: false, audioStart: 0.2, audioEnd: 1.2), Heard(at: 2300, text: "what is twelve times twelve", final: false, audioStart: 0.2, audioEnd: 2.2),
+               Heard(at: 4300, text: "what is twelve times twelve", final: true, audioStart: 0.2, audioEnd: 2.3)]
+    s.endAt = 9000
+    scenarios.append((s, false))
+    var n = Scenario(id: "S9-new-request-after-provisional-close", summary: "No playback. Closes on provisional words, never finalized; 2.5 s later the owner asks something new (new audio).", expectBargeIn: false, expectFinals: 2)
+    n.expectTexts = ["what is twelve times twelve", "and what about thirteen"]
+    n.owner = [Burst(from: 0, to: 2400, rms: 0.06), Burst(from: 6400, to: 8000, rms: 0.06)]
+    n.heard = [Heard(at: 2300, text: "what is twelve times twelve", final: false, audioStart: 0.2, audioEnd: 2.2),
+               Heard(at: 7000, text: "and what", final: false, audioStart: 6.4, audioEnd: 6.9), Heard(at: 8100, text: "and what about thirteen", final: true, audioStart: 6.4, audioEnd: 8.0)]
+    n.endAt = 12000
+    scenarios.append((n, false))
+    var r = Scenario(id: "S9-final-closed-then-same-audio-revised", summary: "No playback. A final closes the turn; the recognizer then re-reports that audio with more words.", expectBargeIn: false, expectFinals: 1)
+    r.expectTexts = ["show me the three biggest files in downloads"]
+    r.owner = [Burst(from: 0, to: 3000, rms: 0.06)]
+    r.heard = [Heard(at: 1600, text: "show me the three biggest files", final: true, audioStart: 0.1, audioEnd: 1.5),
+               Heard(at: 3000, text: "show me the three biggest files in downloads", final: true, audioStart: 0.1, audioEnd: 2.9)]
+    r.endAt = 8000
+    scenarios.append((r, false))
+}
+
 // S6 — ordinary turn-taking right after TAI finishes must not be treated as talking over it.
 for marked in [true, false] {
     var s = Scenario(id: marked ? "S6-reply-after-tai-finishes" : "S6-reply-after-tai-finishes-unmarked", summary: "Headphones. TAI finishes; 300 ms later the owner says one word\(marked ? "" : " (last sentence not marked final; the browser sends replyEnd)").",
@@ -233,10 +281,11 @@ for (s, knownLimit) in scenarios {
         if name == "legacy-v6.8.3-listener" && (!s.tuning.isEmpty || s.retuneAt != nil) { continue }   // the legacy helper has no tuning
         let o = run(s, make())
         let bargeOk = (o.bargeIns > 0) == s.expectBargeIn
-        let finalsOk = o.finals.count == s.expectFinals
+        // v6.8.5.3 E reissue: where a scenario names the words, each logical turn must end with them and be replied to once.
+        let finalsOk = o.finals.count == s.expectFinals && (s.expectTexts == nil || (o.finals == s.expectTexts! && o.responses.count == s.expectFinals))
         print(json(["scenario": s.id, "summary": s.summary, "listener": name, "knownLimit": knownLimit, "expectBargeIn": s.expectBargeIn, "expectFinals": s.expectFinals,
                     "bargeIns": o.bargeIns, "stoppedAtMs": o.stoppedAt.map { Int($0) } ?? -1, "finals": o.finals.count, "echoSuppressed": o.echoSuppressed,
-                    "lateResultsAbsorbed": o.lateAbsorbed, "sentencesSpoken": o.sentencesSpoken, "heldPartials": o.heldPartials, "unconfirmedShown": o.unconfirmedShown,
+                    "lateResultsAbsorbed": o.lateAbsorbed, "finalEvents": o.finalEvents, "provisionalFinals": o.provisionalFinals, "responses": o.responses.count, "responseTexts": o.responses, "turnTexts": o.finals, "sentencesSpoken": o.sentencesSpoken, "heldPartials": o.heldPartials, "unconfirmedShown": o.unconfirmedShown,
                     "tuningAppliedAtMs": o.tuningAppliedAt.map { Int($0) } ?? -1, "interruptionEndMs": s.retuneAt != nil ? Int(s.owner.last!.to) : -1, "correct": bargeOk && finalsOk]))
     }
 }

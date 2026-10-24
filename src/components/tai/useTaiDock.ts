@@ -1,7 +1,8 @@
 import { useLayoutEffect, type RefObject } from 'react';
-import { horizon, GEOMETRY, subscribeHorizon } from './horizon/horizonBus';
+import { horizon, subscribeHorizon } from './horizon/horizonBus';
+import { claimOrbVoid, releaseOrbVoid } from '../../surface/voidField';
 
-/** Test Lab-local destination; only measured occupied chrome contributes. */
+/** Dock destination; only measured occupied chrome contributes (every route; v6.8.5.3 Gate A). */
 export function taiDockLeft(viewport: number, dockWidth: number, occupiedLeft: number, occupiedRight = viewport, margin = 16): number {
   return Math.max(margin, Math.min(occupiedLeft + margin, occupiedRight - dockWidth - margin, viewport - dockWidth - margin));
 }
@@ -18,64 +19,230 @@ export function taiDockRegion(width: number, height: number, size: { width: numb
   }
   return null;
 }
-const PANES = '.sidebar, .srail-zone .srail, .preview-zone, .hub-worker-inspector, .hub-stage, .taui-rail-context, [role="dialog"], .locai-popover';
+/* ── v6.8.5.3 Gate P review (placement v2) — TAI respects composers first, then the least crowded spot ─────────────
+ * HARD obstacles are never overlapped by the orb + photon ring: rails, sidebars, dialogs, popovers, the Hub inspector,
+ * every composer ([data-tai-avoid]) and, as a guard for future composers, the container of ANY visible text-entry control
+ * plus toolbars and the top bar. SOFT obstacles (messages, cards, tables, images, text blocks, [data-tai-soft]) are a
+ * penalty, not an exclusion. Among hard-free candidates the lowest score wins (soft overlap + distance from the last
+ * position, a hysteresis term, + a small edge/corner bias). Size reacts to the space but never diminishes him: 164 → 144 →
+ * 128 px (owner, Gate P sign-off); a slightly smaller orb beats covering content. The owner can also MOVE him (Move →
+ * preview sphere → warp); a placed spot is kept until a hard obstacle (a composer) claims it.
+ * Gathered on layout settle only (existing observers), never per frame, scroll or keystroke.
+ */
+const PANES = '.sidebar, .srail-zone .srail, .preview-zone, .hub-worker-inspector, .hub-stage, .taui-rail-context, [role="dialog"], [role="alertdialog"], [aria-modal="true"], .locai-popover';
+export const TAI_HARD = `${PANES}, [data-tai-avoid], [role="toolbar"], .topbar, .floating-command-bar`;
+const ENTRY = 'textarea, input:not([type]), input[type="text"], input[type="search"], input[type="url"], input[type="email"], input[type="number"], [contenteditable=""], [contenteditable="true"]';
+const ENTRY_CONTAINER = '[data-tai-avoid], .chat-composer-shell, .chat-composer-pill, .floating-command-bar, form, [role="search"], [role="toolbar"]';
+const SOFT = '[data-tai-soft], img, video, canvas, table, pre, p, li, h1, h2, h3, h4, [class*="card"], [class*="bubble"], [class*="message"]';
+const SOFT_CAP = 400;
+/** The dock's own layer: above page content, below composers, rails, popovers and dialogs (see 51-v681-tai.css). */
+export const TAI_DOCK_SIZES = [164, 144, 128] as const;
+/** Orb + photon ring. The wider glow may pass beneath composers and rails: they paint above the dock. */
+export const TAI_RING_SCALE = 1.1;
+/** A relocation must beat the current spot by this share of its own footprint area (no wandering, no oscillation). */
+const HYSTERESIS = 0.25;
 
-export function useTaiDock(active: boolean, reduced: boolean, ref: RefObject<HTMLDivElement | null>): void {
+export interface DockPlanInput {
+  width: number; height: number; hard: Rect[]; soft: Rect[];
+  /** Footprint for an orb of `size`: the ring square plus anything stacked under it (status, actions). */
+  footprint: (size: number) => { width: number; height: number };
+  last?: { left: number; top: number; size: number } | null; margin?: number;
+}
+export interface DockPlan { left: number; top: number; size: number; soft: number; score: number; clean: boolean }
+const area = (a: Rect, l: number, t: number, w: number, h: number) => Math.max(0, Math.min(a.right, l + w) - Math.max(a.left, l)) * Math.max(0, Math.min(a.bottom, t + h) - Math.max(a.top, t));
+const hits = (r: Rect, l: number, t: number, w: number, h: number, m: number) => !(l + w + m <= r.left || l >= r.right + m || t + h + m <= r.top || t >= r.bottom + m);
+/** The least crowded hard-free placement (pure; see the block comment above). Null: no safe region at any size. */
+export function taiDockPlan({ width, height, hard, soft, footprint, last = null, margin = 16 }: DockPlanInput): DockPlan | null {
+  const best: DockPlan[] = [];
+  // Candidates per size: corners, edge midpoints, positions derived from every hard edge, the last spot, and every spot a
+  // larger orb could use (a smaller orb fits wherever a larger one did, so shrinking never loses a clean candidate).
+  const feasible: Array<[number, number]> = [];
+  for (const size of TAI_DOCK_SIZES) {
+    const f = footprint(size), maxX = width - f.width - margin, maxY = height - f.height - margin;
+    if (maxX < margin || maxY < margin) continue;
+    const xs = new Set([margin, Math.round(maxX), Math.round((margin + maxX) / 2)]), ys = new Set([Math.round(maxY), margin, Math.round((margin + maxY) / 2)]);
+    for (const r of hard) { xs.add(Math.round(r.right + margin)); xs.add(Math.round(r.left - f.width - margin)); ys.add(Math.round(r.top - f.height - margin)); ys.add(Math.round(r.bottom + margin)); }
+    if (last) { xs.add(Math.round(last.left)); ys.add(Math.round(last.top)); }
+    const points: Array<[number, number]> = [...feasible];
+    for (const top of ys) for (const left of xs) points.push([left, top]);
+    let pick: DockPlan | null = null;
+    for (const [left, top] of points) {
+      if (left < margin || left > maxX || top < margin || top > maxY) continue;
+      if (hard.some(r => hits(r, left, top, f.width, f.height, margin))) continue;
+      feasible.push([left, top]);
+      const overlap = soft.reduce((n, r) => n + area(r, left, top, f.width, f.height), 0);
+      const dist = last ? Math.hypot(left - last.left, top - last.top) : 0;
+      // Small placement bias: corners first, then along a viewport edge; the open middle of a workspace last.
+      // Walls are the viewport edges and the hard obstacles' edges (a spot beside a rail or under a composer is a "corner").
+      let dx = Math.min(left - margin, maxX - left), dy = Math.min(top - margin, maxY - top);
+      for (const r of hard) {
+        if (r.top < top + f.height + margin * 2 && r.bottom > top - margin * 2) dx = Math.min(dx, Math.abs(left - r.right - margin), Math.abs(r.left - f.width - margin - left));
+        if (r.left < left + f.width + margin * 2 && r.right > left - margin * 2) dy = Math.min(dy, Math.abs(top - r.bottom - margin), Math.abs(r.top - f.height - margin - top));
+      }
+      const corner = f.width * f.height * (dx < 2 && dy < 2 ? 0 : 0.02 + 0.1 * Math.min(1, Math.min(dx, dy) / 200));
+      const score = overlap + 0.5 * dist * size + corner;
+      if (!pick || score < pick.score || (score === pick.score && top > pick.top)) pick = { left, top, size, soft: overlap, score, clean: overlap === 0 };
+    }
+    if (pick) best.push(pick);
+    if (pick?.clean) break;                                   // largest size that covers nothing wins
+  }
+  if (!best.length) return null;
+  // Clean at the largest size; else the least crowded spot at the smallest size he is allowed (128 px).
+  const choice = best.find(p => p.clean) ?? best[best.length - 1];
+  // Hysteresis: stay where we are while it is still hard-free and the new spot is not clearly better.
+  if (last) {
+    const f = footprint(last.size);
+    const ok = last.left >= margin && last.top >= margin && last.left + f.width <= width - margin && last.top + f.height <= height - margin && !hard.some(r => hits(r, last.left, last.top, f.width, f.height, margin));
+    if (ok) {
+      const overlap = soft.reduce((n, r) => n + area(r, last.left, last.top, f.width, f.height), 0);
+      if (overlap - choice.soft <= HYSTERESIS * f.width * f.height && last.size >= choice.size) return { left: last.left, top: last.top, size: last.size, soft: overlap, score: overlap, clean: overlap === 0 };
+    }
+  }
+  return choice;
+}
+
+const SIDEBAR = '.sidebar';
+const SIDEBAR_ITEMS = 'button, a[href], [role="button"], [role="tab"], [role="link"], input, select, label, h1, h2, h3, h4, h5, h6, p, [class*="label"], [class*="title"]';
+/** The bottom of the sidebar's real content (+12 px), or its full height when its content scrolls. */
+function sidebarContentBottom(el: HTMLElement, r: DOMRect): number {
+  if (el.scrollHeight > el.clientHeight + 1) return r.bottom;
+  let bottom = r.top;
+  for (const item of el.querySelectorAll(SIDEBAR_ITEMS)) { const b = visible(item); if (b && b.bottom > bottom) bottom = b.bottom; }
+  return Math.min(r.bottom, bottom + 12);
+}
+const visible = (el: Element) => { const r = el.getBoundingClientRect(); if (r.width < 1 || r.height < 1) return null; const s = typeof getComputedStyle === 'function' ? getComputedStyle(el) : null; return s?.visibility === 'hidden' || s?.display === 'none' || (el as HTMLElement).closest?.('[hidden]') ? null : r; };
+const rectOf = (r: DOMRect | Rect, pad = 0): Rect => ({ left: r.left - pad, top: r.top - pad, right: r.right + pad, bottom: r.bottom + pad });
+/** Hard and soft obstacles in the current layout (the dock and its own whisper composer excluded). */
+export function gatherDockObstacles(doc: Document, dock: Element): { hard: Rect[]; ownerHard: Rect[]; soft: Rect[]; hardEls: HTMLElement[] } {
+  const mine = (el: Element) => dock.contains(el) || el.contains(dock) || !!el.closest('.tai-whisper, .tai-horizon-canvas, [data-tai-move]');
+  const hardEls = new Set<HTMLElement>();
+  for (const el of doc.querySelectorAll<HTMLElement>(TAI_HARD)) if (!mine(el)) hardEls.add(el);
+  for (const el of doc.querySelectorAll<HTMLElement>(ENTRY)) {
+    if (mine(el) || (el as HTMLInputElement).type === 'hidden') continue;
+    hardEls.add(el);                                        // the control itself, always
+    const box = el.closest<HTMLElement>(ENTRY_CONTAINER); if (box) hardEls.add(box);   // and its composer, when recognisable
+  }
+  // `ownerHard` is what an owner-chosen spot (Move) must clear. v6.8.5.3 D2 (owner): there the left navigation sidebar is
+  // hard only down to its last tab, so the owner may rest the Mini in the empty space at its bottom (never over a tab; a
+  // scrolled sidebar stays hard). Automatic placement keeps the whole sidebar hard and prefers the open field.
+  const hard: Rect[] = [], ownerHard: Rect[] = [];
+  for (const el of hardEls) {
+    const r = visible(el); if (!r) continue;
+    const rect = rectOf(r, el.matches(ENTRY_CONTAINER) || el.matches(ENTRY) ? 4 : 0);
+    hard.push(rect);
+    ownerHard.push(el.matches(SIDEBAR) ? { ...rect, bottom: sidebarContentBottom(el, r) } : rect);
+  }
+  const soft: Rect[] = [];
+  const root = doc.querySelector('.main-content') ?? doc.body;
+  for (const el of root.querySelectorAll(SOFT)) {
+    if (soft.length >= SOFT_CAP) break;
+    if (mine(el) || hardEls.has(el as HTMLElement)) continue;
+    const r = visible(el); if (r && r.width * r.height < 0.5 * window.innerWidth * window.innerHeight) soft.push(rectOf(r));
+  }
+  return { hard, ownerHard, soft, hardEls: [...hardEls] };
+}
+/** v6.8.5.3 Gate A — fired by the persistent TAI host after the app shell commits a route. The Mini stays where it is
+ *  through the change and re-measures once the destination's real layout has settled; it never assumes a layout. */
+export const TAI_ROUTE_EVENT = 'locai:route-committed';
+
+/** v6.8.5.3 Gate P sign-off — the owner's Move control. `hard()` is what the preview sphere may not land on; `placeAt`
+ *  warps the Mini (the minimize/restore FLIP warp) so his orb centres on the chosen point. False: not a valid spot. */
+export interface TaiDockMover { orbSize(): number; canPlace(cx: number, cy: number): boolean; placeAt(cx: number, cy: number): boolean }
+/** The placement warp: the same 560 ms curve as TaiCompanion's minimize/restore FLIP, carried by the horizon. */
+export const TAI_MOVE_WARP = { duration: 560, easing: 'cubic-bezier(.2,.8,.2,1)' } as const;
+/** A spot the owner chose, kept across routes until a hard obstacle claims it (module state: the dock is one per app). */
+let ownerSpot: { left: number; top: number; size: number } | null = null;
+export function __resetTaiDockForTests(): void { ownerSpot = null; }
+
+export function useTaiDock(active: boolean, reduced: boolean, ref: RefObject<HTMLDivElement | null>, mover?: { current: TaiDockMover | null }): void {
   useLayoutEffect(() => {
     const orb = ref.current, dock = orb?.closest<HTMLElement>('.tai-dock');
     if (!active || !dock || !orb) return;
     let animation: Animation | null = null, placed = false, scheduled: number | null = null;
+    let last: { left: number; top: number; size: number } | null = null, moving = false;
+    let lastHard: Rect[] = [], lastFootprint: (size: number) => { width: number; height: number } = size => ({ width: size, height: size });
     const observed = new Set<HTMLElement>();
     const queue = () => { if (scheduled == null) scheduled = requestAnimationFrame(() => { scheduled = null; place(); }); };
+    /* v6.8.5.3 D2 (owner) — the honeycomb around the resting Mini falls inward into his photon ring, exactly as it falls
+       into a composer (the Surface Field's second void, voidField.ts `orb`). Claimed where he settles: after a placement
+       warp lands, never mid-flight; released when he leaves the dock. */
+    const voidOwner = Symbol('tai-mini-orb');
+    const claimOrb = () => {
+      const r = orb.getBoundingClientRect(); if (r.width < 1) { releaseOrbVoid(voidOwner); return; }
+      const R = r.width / 2 * TAI_RING_SCALE * Math.max(1, horizon.state.settings.size), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+      claimOrbVoid(voidOwner, { x: cx - R, y: cy - R, w: 2 * R, h: 2 * R, r: R });
+    };
     const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(queue);
     const place = () => {
-      const panes = Array.from(document.querySelectorAll<HTMLElement>(PANES)).filter(el => !dock.contains(el) && !el.contains(dock));
-      for (const el of observed) if (!panes.includes(el)) { ro?.unobserve(el); observed.delete(el); }
-      const occupied = panes.flatMap(el => {
-        if (!observed.has(el)) { ro?.observe(el); observed.add(el); }
-        const r = el.getBoundingClientRect(), style = getComputedStyle(el);
-        return r.width > 0 && r.height > 0 && style.visibility !== 'hidden' && style.display !== 'none' ? [r] : [];
-      });
+      const t0 = performance.now();
+      const { hard, ownerHard, soft, hardEls } = gatherDockObstacles(document, dock);
+      // A composer that grows (multi-line draft) resizes: observed, so TAI moves only if it now overlaps him.
+      for (const el of observed) if (!hardEls.includes(el)) { ro?.unobserve(el); observed.delete(el); }
+      for (const el of hardEls) if (!observed.has(el)) { ro?.observe(el); observed.add(el); }
       const first = dock.getBoundingClientRect();
-      // Match dockRing.ts (2.4 × compact shell radius × horizon scale), independent of FLIP transforms.
-      const scale = Math.max(1, 2.4 * 0.42 * GEOMETRY.horizonToShell * horizon.state.settings.size), preferred = window.innerWidth <= 640 ? 132 : 164;
-      let region: ReturnType<typeof taiDockRegion> = null, size = preferred;
-      const actions = dock.querySelector<HTMLElement>('.tai-dock-actions');
+      const ring = TAI_RING_SCALE * Math.max(1, horizon.state.settings.size);
       const oldWidth = dock.style.width, oldOrbWidth = orb.style.width, oldOrbHeight = orb.style.height;
-      for (const candidate of [preferred, 96, 64, 48]) {
-        size = candidate;
-        dock.style.width = `${size}px`; orb.style.width = orb.style.height = `${size}px`;
-        const actionsHeight = (actions?.offsetHeight ?? 28) + 8;
-        region = taiDockRegion(window.innerWidth, window.innerHeight, { width: Math.max(size * scale, actions?.offsetWidth ?? 0), height: size * scale + actionsHeight }, occupied);
-        if (region) break;
-      }
-      dock.dataset.taiDockPlacement = region ? 'clear' : 'no-safe-region';
-      // A viewport-covering modal has no valid region. Keep the last placement rather than inventing a new overlay.
-      if (!region) { dock.style.width = oldWidth; orb.style.width = oldOrbWidth; orb.style.height = oldOrbHeight; return; }
-      const overhang = size * (scale - 1) / 2;
+      const below = Math.max(36, dock.offsetHeight - orb.offsetHeight);   // status + actions stacked under the orb
+      const footprint = (size: number) => ({ width: Math.max(size * ring, Math.min(260, dock.querySelector<HTMLElement>('.tai-dock-actions')?.offsetWidth ?? 0)), height: size * ring + below });
+      // The owner's chosen spot wins while it is still inside the viewport and clear of every hard obstacle.
+      const own = ownerSpot && ((f: { width: number; height: number }) => ownerSpot!.left >= 0 && ownerSpot!.top >= 0 && ownerSpot!.left + f.width <= window.innerWidth && ownerSpot!.top + f.height <= window.innerHeight
+        && !ownerHard.some(r => !(ownerSpot!.left + f.width <= r.left || ownerSpot!.left >= r.right || ownerSpot!.top + f.height <= r.top || ownerSpot!.top >= r.bottom)))(footprint(ownerSpot.size));
+      if (ownerSpot && !own) ownerSpot = null;
+      const plan = own && ownerSpot ? { ...ownerSpot, soft: 0, score: 0, clean: true } : taiDockPlan({ width: window.innerWidth, height: window.innerHeight, hard, soft, footprint, last });
+      dock.dataset.taiDockCostMs = (performance.now() - t0).toFixed(2);
+      dock.dataset.taiDockPlacement = !plan ? 'no-safe-region' : own ? 'owner' : plan.clean ? 'clear' : 'least-crowded';
+      lastHard = ownerHard; lastFootprint = footprint;
+      // No hard-free region (a viewport-covering modal): keep the last placement; composers and dialogs paint above.
+      if (!plan) { dock.style.width = oldWidth; orb.style.width = oldOrbWidth; orb.style.height = oldOrbHeight; return; }
+      last = { left: plan.left, top: plan.top, size: plan.size };
+      const size = plan.size, f = footprint(size), overhang = (f.width - size) / 2;
       animation?.cancel();
       dock.style.width = `${size}px`; orb.style.width = orb.style.height = `${size}px`;
-      const left = `${region.left + overhang}px`, top = `${region.top + overhang}px`;
-      if (dock.style.left === left && dock.style.top === top) return;
+      dock.dataset.taiDockSize = String(size);
+      const left = `${plan.left + overhang}px`, top = `${plan.top + (size * ring - size) / 2}px`;
+      if (dock.style.left === left && dock.style.top === top) { if (!animation || animation.playState !== 'running') claimOrb(); return; }
       dock.style.right = dock.style.bottom = 'auto'; dock.style.left = left; dock.style.top = top;
-      const last = dock.getBoundingClientRect();
-      if (placed && !reduced && dock.animate && (first.left !== last.left || first.top !== last.top)) {
-        animation = dock.animate([{ transform: `translate(${first.left-last.left}px, ${first.top-last.top}px)` }, { transform: 'none' }], { duration: 280, easing: 'ease-out' });
+      const next = dock.getBoundingClientRect();
+      if (placed && !reduced && dock.animate && (first.left !== next.left || first.top !== next.top)) {
+        const warp = moving ? TAI_MOVE_WARP : { duration: 280, easing: 'ease-out' };
+        animation = dock.animate([{ transform: `translate(${first.left-next.left}px, ${first.top-next.top}px)` }, { transform: 'none' }], warp);
         horizon.trackTransition(animation);
-      }
+        releaseOrbVoid(voidOwner);
+        const landing = animation; landing.addEventListener('finish', () => { if (animation === landing) claimOrb(); }, { once: true });
+      } else claimOrb();
       placed = true;
     };
     place();
+    const spotFor = (cx: number, cy: number) => {
+      const size = last?.size ?? TAI_DOCK_SIZES[0], f = lastFootprint(size), ringPx = size * TAI_RING_SCALE * Math.max(1, horizon.state.settings.size);
+      const left = Math.round(cx - f.width / 2), top = Math.round(cy - ringPx / 2);
+      const ok = left >= 0 && top >= 0 && left + f.width <= window.innerWidth && top + f.height <= window.innerHeight
+        && !lastHard.some(r => !(left + f.width <= r.left || left >= r.right || top + f.height <= r.top || top >= r.bottom));
+      return ok ? { left, top, size } : null;
+    };
+    if (mover) mover.current = {
+      orbSize: () => (last?.size ?? TAI_DOCK_SIZES[0]) * TAI_RING_SCALE * Math.max(1, horizon.state.settings.size),
+      canPlace: (cx, cy) => !!spotFor(cx, cy),
+      placeAt: (cx, cy) => {
+        const spot = spotFor(cx, cy); if (!spot) return false;
+        ownerSpot = spot; moving = true; place(); moving = false;
+        return true;
+      },
+    };
     let ringSize = horizon.state.settings.size;
     const unsubscribe = subscribeHorizon(() => { if (ringSize !== horizon.state.settings.size) { ringSize = horizon.state.settings.size; queue(); } });
     const mo = typeof MutationObserver === 'undefined' ? null : new MutationObserver(records => {
-      if (records.some(r => !dock.contains(r.target) && (r.type === 'attributes' ? r.target instanceof Element && r.target.matches(`${PANES}, .srail-zone, .app-shell`) : [...r.addedNodes, ...r.removedNodes].some(n => n instanceof Element && (n.matches(PANES) || n.querySelector(PANES)))))) queue();
+      if (records.some(r => !dock.contains(r.target) && (r.type === 'attributes' ? r.target instanceof Element && r.target.matches(`${TAI_HARD}, .srail-zone, .app-shell`) : [...r.addedNodes, ...r.removedNodes].some(n => n instanceof Element && (n.matches(`${TAI_HARD}, ${ENTRY}`) || n.querySelector(`${TAI_HARD}, ${ENTRY}`)))))) queue();
     });
     mo?.observe(document.body, { attributes: true, childList: true, subtree: true, attributeFilter: ['class', 'hidden', 'open', 'style', 'data-rail', 'data-space'] });
     // Overlay rails move by CSS transform without resizing. Re-measure their final footprint.
-    const transition = (e: TransitionEvent) => { if (e.target instanceof Element && e.target.matches(PANES)) queue(); };
+    const transition = (e: TransitionEvent) => { if (e.target instanceof Element && e.target.matches(TAI_HARD)) queue(); };
     document.addEventListener('transitionend', transition);
     window.addEventListener('resize', queue);
-    return () => { unsubscribe(); ro?.disconnect(); mo?.disconnect(); window.removeEventListener('resize', queue); document.removeEventListener('transitionend', transition); if (scheduled != null) cancelAnimationFrame(scheduled); animation?.cancel(); };
+    // A route commit: wait one frame for the destination to lay out, then measure on the next (bounded, one move).
+    let settle: number | null = null;
+    const routed = () => { if (settle != null) cancelAnimationFrame(settle); settle = requestAnimationFrame(() => { settle = null; queue(); }); };
+    window.addEventListener(TAI_ROUTE_EVENT, routed);
+    return () => { releaseOrbVoid(voidOwner); if (mover) mover.current = null; window.removeEventListener(TAI_ROUTE_EVENT, routed); if (settle != null) cancelAnimationFrame(settle); unsubscribe(); ro?.disconnect(); mo?.disconnect(); window.removeEventListener('resize', queue); document.removeEventListener('transitionend', transition); if (scheduled != null) cancelAnimationFrame(scheduled); animation?.cancel(); };
   }, [active, reduced, ref]);
 }

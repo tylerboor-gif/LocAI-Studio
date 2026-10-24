@@ -1,6 +1,6 @@
 /* ── TAI event horizon V4 — state bus + controller ───────────────────────────
  *
- * Test Lab only. Owned by the TAI experiment; nothing under src/surface/ is
+ * Owned by the persistent TAI host (app-wide since v6.8.5.3); nothing under src/surface/ is
  * changed. TaiCompanion WRITES facts it already has (mode, the existing runtime
  * projection, energy, Calm/reduced, theme, owner settings, its own FLIP
  * animation, real playback marks). The horizon canvas READS. Nothing here can
@@ -10,7 +10,7 @@
  */
 
 export type HorizonState = 'rest' | 'listening' | 'transcribing' | 'processing' | 'speaking' | 'interrupted' | 'error' | 'ambient';
-/** v6.8.5.1 (#59) — TAI's own vision response, drawn inside the photon ring: a camera aperture/iris or a screen frame
+/** v6.8.5.1 (#59) — TAI's own vision response at his photon ring: the camera lens (v6.8.5.3: TAI is the lens) or a screen frame
  *  and scan. It follows the real look lifecycle (senses/look.ts) and nothing else: no stage means no vision drawn. */
 export type HorizonVisionKind = 'camera' | 'screen' | null;
 export type HorizonVisionStage = 'none' | 'requested' | 'selecting' | 'capturing' | 'holding' | 'armed' | 'sending' | 'examining' | 'responding' | 'done' | 'refused' | 'cancelled' | 'failed';
@@ -23,8 +23,8 @@ export interface HorizonSource {
   anchor(): HorizonAnchor | null;
   /** The stage frame. Its left/right edges bound the lensing so it fades before the rails. */
   stage(): HorizonRect | null;
-  /** Presentation-only aperture clip on the existing neural host; called by the same frame, never a new loop. */
-  iris?(open: number, presence: number): void;
+  /** v6.8.5.3 Gate S — TaiScene's live energy, 0..1, read once per frame (continuous; no publish, no re-measure). */
+  energy?(): number;
 }
 
 export interface HorizonSettings {
@@ -46,11 +46,25 @@ export interface HorizonSettings {
   restFps:30|60;
   /* Advanced */
   bend: number; size: number; drag: number; ring: number;
+  /* v6.8.5.3 Gate D — the Hex Tunnel ("TAI opens a passage"). Read per frame, so a change applies to a running tunnel. */
+  /** Total duration for menu / manual navigation, ms. */
+  tunnelQuickMs: number;
+  /** Total duration when TAI was asked to navigate, ms. */
+  tunnelAskMs: number;
+  /** Depth of the corridor (inward travel). 0..1.5 */
+  tunnelDepth: number;
+  /** How hard it accelerates into the passage. 0..1.5 */
+  tunnelAccel: number;
+  /** Restrained rotational shear. 0..1.5 */
+  tunnelShear: number;
+  /** Directional highlights / brightness. 0..1.5 */
+  tunnelGlow: number;
 }
 
 export const HORIZON_DEFAULTS: Readonly<HorizonSettings> = Object.freeze({
   enabled: true, intensity: 1, opacity: 1, depth: 0.92, blackPoint: 0, speechRipples: 0, warp: 0.9, hexBreath: 0.04, restFps:60,
   bend: 1, size: 1, drag: 0.45, ring: 1,
+  tunnelQuickMs: 500, tunnelAskMs: 700, tunnelDepth: 1, tunnelAccel: 1, tunnelShear: 0.6, tunnelGlow: 0.8,
 });
 
 export const GEOMETRY = Object.freeze({
@@ -81,35 +95,42 @@ export const STATE_PROFILES: Readonly<Record<HorizonState, StateProfile>> = Obje
 });
 
 /** 15% toward the core colour TaiScene already uses for the state (taiScene.ts `rc`). */
+/** v6.8.5.3 Gate E reissue (E): ambient listening whose microphone is actually capturing ("hot"). Armed ambient with the
+ *  microphone off is not hot; live conversational listening (not ambient) is not ambient. Presentation only. */
+export const ambientHot = (state: HorizonState, micOn: boolean) => state === 'ambient' && micOn;
 export function ringTint(state: HorizonState, micOn: boolean): [number, number, number] {
-  // Ambient keeps its own calm teal even though the microphone is on: it is not live listening.
+  // Ambient armed with the microphone off keeps its calm teal. A HOT ambient microphone is shown by the ring itself (a
+  // restrained red ring and a 12 o'clock dot, shader `u_hot`); the core stays calm (TaiCompanion), unlike live listening.
   const rc: [number, number, number] = state === 'ambient' ? [0.25, 0.95, 0.72] : micOn ? [1, 0.04, 0.09] : state === 'speaking' ? [1, 0.72, 0.2]
     : state === 'processing' ? [0.75, 0.4, 1] : state === 'transcribing' ? [0.2, 1, 0.85]
     : state === 'interrupted' ? [1, 0.48, 0.15] : state === 'error' ? [0.4, 0.42, 0.48] : [0.42, 0.62, 1];
   return [0.85 + rc[0] * 0.15, 0.85 + rc[1] * 0.15, 0.85 + rc[2] * 0.15];
 }
 
-/** Per vision stage: aperture presence and opening (camera), frame presence and sweep speed (screen). The shutter
- *  flash is not here: it fires only when a capture has actually come back (capturing → holding).
- *  v6.8.5.2 (#59 owner refinement): the camera iris stays WIDE (0.82–0.92) instead of closing into a clover; it makes
- *  small damped focus corrections, and closes briefly only for the real shutter (see `SHUTTER_CLOSE`). The screen
- *  frame and sweep values are the owner-accepted v6.8.5.1 ones, unchanged. */
-/** How far the iris closes, at the instant of the real shutter, before it reopens as the flash decays (~300 ms). */
-export const SHUTTER_CLOSE = 0.5;
-export const VISION_PROFILES: Readonly<Record<HorizonVisionStage, { aperture: number; open: number; frame: number; sweep: number; focus: number }>> = Object.freeze({
-  none:       { aperture: 0,    open: 1,    frame: 0,    sweep: 0,    focus: 0 },
-  requested:  { aperture: 0.45, open: 0.92, frame: 0.4,  sweep: 0,    focus: 0 },
-  selecting:  { aperture: 0.6,  open: 0.90, frame: 0.6,  sweep: 0,    focus: 0 },
-  capturing:  { aperture: 1,    open: 0.84, frame: 1,    sweep: 0,    focus: 1 },
-  holding:    { aperture: 0.8,  open: 0.86, frame: 0.7,  sweep: 0,    focus: 0 },
-  armed:      { aperture: 0.8,  open: 0.86, frame: 0.8,  sweep: 0,    focus: 0 },
-  sending:    { aperture: 0.8,  open: 0.86, frame: 0.8,  sweep: 0,    focus: 0 },
-  examining:  { aperture: 1,    open: 0.82, frame: 1,    sweep: 0.45, focus: 1 },
-  responding: { aperture: 0.55, open: 0.9,  frame: 0.5,  sweep: 0,    focus: 0 },
-  done:       { aperture: 0,    open: 1,    frame: 0,    sweep: 0,    focus: 0 },
-  refused:    { aperture: 0,    open: 1,    frame: 0,    sweep: 0,    focus: 0 },
-  cancelled:  { aperture: 0,    open: 1,    frame: 0,    sweep: 0,    focus: 0 },
-  failed:     { aperture: 0,    open: 1,    frame: 0,    sweep: 0,    focus: 0 },
+/** Per vision stage: lens presence and rack-focus error (camera), frame presence and sweep speed (screen). The shutter
+ *  is not here: it fires only when a capture has actually come back (capturing → holding).
+ *  v6.8.5.3 Gate E (owner direction): TAI himself is the lens. No hardware is drawn over his core: the photon ring tightens
+ *  and goes crisp, the honeycomb around him is soft while he is still finding the subject (`defocus`) and snaps sharp on
+ *  the real shutter, and while Qwen examines the still he makes only tiny, slow focus corrections. The screen frame and
+ *  sweep values are the owner-accepted v6.8.5.1 ones, unchanged. */
+/** The ring tightens this much while a camera look is present, and contracts this much more for the real shutter. */
+export const LENS_TIGHTEN = 0.03, SHUTTER_CONTRACT = 0.05;
+/** Shutter timing: the ring contracts over ~90 ms, then releases; the flash decays with it. */
+export const SHUTTER_IN_MS = 90, SHUTTER_OUT_MS = 160;
+export const VISION_PROFILES: Readonly<Record<HorizonVisionStage, { aperture: number; defocus: number; frame: number; sweep: number; focus: number }>> = Object.freeze({
+  none:       { aperture: 0,    defocus: 0,    frame: 0,    sweep: 0,    focus: 0 },
+  requested:  { aperture: 0.45, defocus: 0.6,  frame: 0.4,  sweep: 0,    focus: 0 },
+  selecting:  { aperture: 0.6,  defocus: 0.75, frame: 0.6,  sweep: 0,    focus: 0 },
+  capturing:  { aperture: 1,    defocus: 0.85, frame: 1,    sweep: 0,    focus: 1 },
+  holding:    { aperture: 0.8,  defocus: 0,    frame: 0.7,  sweep: 0,    focus: 0 },
+  armed:      { aperture: 0.8,  defocus: 0,    frame: 0.8,  sweep: 0,    focus: 0 },
+  sending:    { aperture: 0.8,  defocus: 0,    frame: 0.8,  sweep: 0,    focus: 0 },
+  examining:  { aperture: 1,    defocus: 0.04, frame: 1,    sweep: 0.45, focus: 1 },
+  responding: { aperture: 0.55, defocus: 0,    frame: 0.5,  sweep: 0,    focus: 0 },
+  done:       { aperture: 0,    defocus: 0,    frame: 0,    sweep: 0,    focus: 0 },
+  refused:    { aperture: 0,    defocus: 0,    frame: 0,    sweep: 0,    focus: 0 },
+  cancelled:  { aperture: 0,    defocus: 0,    frame: 0,    sweep: 0,    focus: 0 },
+  failed:     { aperture: 0,    defocus: 0,    frame: 0,    sweep: 0,    focus: 0 },
 });
 
 interface Published {
@@ -126,6 +147,13 @@ function clearTransition(): void {
   if (tracked && endTransition) { tracked.removeEventListener('finish', endTransition); tracked.removeEventListener('cancel', endTransition); }
   tracked = null; endTransition = null; transitioning = false;
 }
+/* v6.8.5.3 Gate D — the Hex Tunnel. One run at a time: a new one replaces the old (no stacked effects). Duration and
+   shape are read from the settings every frame; `hold` may extend it by at most 250 ms while a destination settles. */
+export type TunnelKind = 'quick' | 'ask';
+interface TunnelRun { id: number; kind: TunnelKind; startedAt: number | null; holdMs: number; preview: boolean; arrive: boolean }
+let tunnelRun: TunnelRun | null = null, tunnelSeq = 0;
+export const TUNNEL_MAX_HOLD_MS = 250;
+let drawable = false;
 let dirty = true;
 const listeners = new Set<() => void>();
 const markListeners = new Set<(s: number) => void>();
@@ -140,7 +168,12 @@ const sim = {
   anchor: null as HorizonAnchor | null, stage: null as HorizonRect | null,
   px: NaN, py: NaN, vx: 0, vy: 0, moving: false, peak: 0, ripples: [] as Ripple[], level: 0, flash: 0,
   breathT0: 0, breathMs: STATE_PROFILES.rest.breathMs,
-  aperture: 0, open: 1, frame: 0, sweep: 0, sweepRate: 0, focus: 0, shutter: 0, lastVisionStage: 'none' as HorizonVisionStage, visionAt: 0, lastVisionKind: null as HorizonVisionKind,
+  aperture: 0, defocus: 0, shutterAt: -1e9, frame: 0, sweep: 0, sweepRate: 0, focus: 0, shutter: 0, lastVisionStage: 'none' as HorizonVisionStage, visionAt: 0, lastVisionKind: null as HorizonVisionKind, hot: 0,
+  /* v6.8.5.3 Gate S — smoothed energy and CPU-integrated phases. `sin(time * speed)` with a changing speed jumps the
+     phase by elapsed × Δspeed (worse with uptime); integrating dt × speed keeps every frame-to-frame step small. */
+  E: 0, oscPhase: 0, beamPhase: 0,
+  /* v6.8.5.3 Gate D — tunnel envelope, CPU-integrated inward travel, and the one arrival reaction. */
+  tunnelA: 0, tunnelFlow: 0, tunnelT: 0, arrival: 0, tunnelMouth: 0, tunnelExit: 0, miniHold: 0,
 };
 
 export const horizon = {
@@ -153,7 +186,8 @@ export const horizon = {
     const rec = pub as unknown as Record<string, unknown>;
     for (const [k, v] of Object.entries(p)) {
       if (k === 'settings') continue;
-      if (rec[k] !== v) { rec[k] = v; changed = true; }
+      // Energy is sampled per frame; it changes no geometry, so it never re-measures the anchor or wakes listeners.
+      if (rec[k] !== v) { rec[k] = v; if (k !== 'energy') changed = true; }
     }
     if (p.settings) for (const [k, v] of Object.entries(p.settings)) {
       const s = pub.settings as unknown as Record<string, unknown>;
@@ -181,6 +215,34 @@ export const horizon = {
     endTransition = done;
     anim.addEventListener('finish', done, { once: true });
     anim.addEventListener('cancel', done, { once: true });
+  },
+  /** v6.8.5.3 Gate D — open the Hex Tunnel around TAI's real position (`quick`: menu/manual, `ask`: TAI-requested).
+   *  Visual only: it routes, spends and captures nothing. Reduced motion: no tunnel (the host crossfades). Returns its id. */
+  tunnel(kind: TunnelKind = 'quick', opts: { preview?: boolean } = {}): number {
+    const id = ++tunnelSeq;
+    if (!tunnelRun) sim.tunnelFlow = 0;            // a fresh passage; a replacing run continues the same travel
+    tunnelRun = pub.reduced ? null : { id, kind, startedAt: null, holdMs: 0, preview: !!opts.preview, arrive: false };
+    dirty = true; notify(); return id;
+  },
+  /** The destination is not ready yet: extend this run, at most TUNNEL_MAX_HOLD_MS in total. */
+  tunnelHold(id: number, ms: number): void { if (tunnelRun?.id === id) tunnelRun.holdMs = Math.min(TUNNEL_MAX_HOLD_MS, tunnelRun.holdMs + Math.max(0, ms)); },
+  /** Navigation really committed: one restrained arrival reaction, as the destination emerges (the end of this run, or
+   *  now if it already ended). A failed or superseded one gets none. */
+  tunnelArrive(id: number, ok: boolean): void {
+    if (!ok || id !== tunnelSeq || pub.reduced) return;
+    if (tunnelRun?.id === id) tunnelRun.arrive = true; else { sim.arrival = 1; dirty = true; notify(); }
+  },
+  tunnelCancel(id?: number): void { if (tunnelRun && (id === undefined || tunnelRun.id === id)) { tunnelRun = null; dirty = true; notify(); } },
+  get tunnelActive(): boolean { return !!tunnelRun; },
+  /** The running tunnel's kind ('quick' menu/manual, 'ask' TAI-requested), or null. */
+  get tunnelKind(): TunnelKind | null { return tunnelRun?.kind ?? null; },
+  /** The horizon canvas reports whether it can draw (mounted, shader built, context not lost). */
+  setDrawable(ok: boolean): void { if (drawable !== ok) { drawable = ok; if (!ok) tunnelRun = null; dirty = true; notify(); } },
+  /** v6.8.5.3 Gate D2 — can a navigation play the Hex Tunnel right now? TAI open (Full or Mini), the horizon enabled and
+   *  drawable, motion allowed. Otherwise the host uses the short accessible crossfade. */
+  get passageAvailable(): boolean {
+    const S = pub.settings;
+    return !!source && drawable && !pub.reduced && S.enabled && S.opacity > 0 && S.intensity > 0 && (pub.mode === 'full' || pub.mode === 'minimized');
   },
   get state(): Readonly<Published> { return pub; },
   get transitioning(): boolean { return transitioning; },
@@ -213,17 +275,28 @@ export function breathClock(): { t0: number; periodMs: number } { return { t0: s
 export interface HorizonUniforms {
   c: [number, number]; rh: number; win: [number, number]; on: number; lens: number; depth: number; blackPoint: number; restExterior: number;
   ring: number; ringW: number; drag: number; osc: number; beam: number; inflow: number; time: number;
+  /** v6.8.5.3 Gate S — integrated swirl/beam phases (radians, wrapped); the shader reads these, not time × speed. */
+  oscPhase: number; beamPhase: number;
   energy: number; dark: number; opacity: number; dir: [number, number]; stretch: number;
   rip: Float32Array; ripGain: [number, number]; breath: number; breathV: number; ringTint: [number, number, number];
   /** Stage left/right edges and taper width; ±1e6 in transit (V2's full warp). */
   stage: [number, number, number];
-  /** v6.8.5.1 vision: [presence, opening 0.2–1, shutter flash] (camera) and [presence, sweep position 0–1, sweep strength] (screen). */
+  /** Camera look (v6.8.5.3 Gate E — TAI is the lens): [presence, photon-ring scale (1 = resting; tightens, contracts for the
+   *  real shutter), shutter flash]; screen look: [presence, sweep position 0–1, sweep strength]. */
   aperture: [number, number, number];
+  /** v6.8.5.3 Gate E reissue (E) — ambient microphone actually capturing: 0..1 (eased; immediate under reduced motion). */
+  hot: number;
   scan: [number, number, number];
-  /** Focus correction, confirmed lock, one-shot camera request, kind (camera=1/screen=2). */
+  /** Rack-focus error 0..1 (camera), shutter pulse, one-shot camera request (the sensor tally), kind (camera=1/screen=2). */
   sight: [number, number, number, number];
   /** Frame morph, schematic region reveal, attention phase, actual examination activity. */
   scanDetail: [number, number, number, number];
+  /** v6.8.5.3 Gate D — Hex Tunnel: presence, travel (cells), rotational shear, glow. */
+  tunnel: [number, number, number, number];
+  /** Mouth radius and exit radius (CSS px), perspective exponent, isotropic radius r0 (CSS px). */
+  tunnelB: [number, number, number, number];
+  /** The resting window radii (lens and line style), unchanged by the tunnel's grown window. */
+  win0: [number, number];
 }
 export interface HorizonFrame {
   u: HorizonUniforms;
@@ -234,9 +307,14 @@ export interface HorizonFrame {
   targetFps: number;
   bounds: { x: number; y: number; w: number; h: number };
   settled: boolean;
+  /** v6.8.5.3 Gate D2 — while a tunnel runs: its centre, the radius inside which the workspace is fully shown (TAI's
+   *  disc, then the emerging destination) and the mouth radius. The host dims the workspace between the two. */
+  passage: { x: number; y: number; inner: number; mouth: number } | null;
 }
 
 const ease = (c: number, t: number, r: number, dt: number) => c + (t - c) * (1 - Math.exp(-r * dt));
+const smooth01 = (x: number) => { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t); };
+const TAU = Math.PI * 2;
 const KEYS: (keyof StateProfile)[] = ['lens', 'size', 'drag', 'osc', 'ring', 'ringWidth', 'beam', 'inflow'];
 
 export function horizonFrame(now: number): HorizonFrame {
@@ -249,8 +327,38 @@ export function horizonFrame(now: number): HorizonFrame {
   sim.time += dt * (rm ? 0 : 1);
 
   // Lattice presence: full mode, or carried along while a FLIP is genuinely running.
-  const onT = source && S.enabled && S.opacity > 0 && S.intensity > 0 && a && (pub.mode === 'full' || (transitioning && pub.mode === 'minimized')) ? 1 : 0;
-  sim.on = rm || pub.mode === 'expanded' || pub.mode === 'closed' ? onT : ease(sim.on, onT, onT ? 4 : 2.6, dt);
+  // v6.8.5.3 Gate D — the Hex Tunnel. Shape and travel advance here from the LIVE settings (sliders apply to a running
+  // tunnel). The passage's mouth opens from the photon ring outward over the first third; travel accelerates (the
+  // acceleration slider sets how late and how hard), then eases; from 56 % the destination emerges from the ring outward
+  // until it covers the screen, so the run ends on the flat lattice. A newer run replaces this one; reduced motion never
+  // starts one.
+  let tunnelOn = false, tunnelTwist = 0, tunnelGlow = 0, mouthP = 0, exitP = 0;
+  if (tunnelRun && rm) tunnelRun = null;
+  if (tunnelRun) {
+    if (tunnelRun.startedAt === null) tunnelRun.startedAt = now;
+    const total = (tunnelRun.kind === 'ask' ? S.tunnelAskMs : S.tunnelQuickMs) + tunnelRun.holdMs;
+    const t = Math.min(1, (now - tunnelRun.startedAt) / Math.max(120, total));
+    sim.tunnelA = smooth01(t / 0.05); sim.tunnelT = t;
+    mouthP = 1 - Math.pow(1 - Math.min(1, t / 0.4), 2.2);
+    exitP = smooth01((t - 0.56) / 0.44);
+    const accel = Math.max(0, S.tunnelAccel);
+    const speed = (8 + 10 * accel) * Math.pow(smooth01(t / 0.62), 1 + 2 * accel) * (1 - 0.8 * smooth01((t - 0.62) / 0.38));
+    sim.tunnelFlow += dt * speed * (1000 / Math.max(120, total)) * 0.5;   // same travel whatever the duration
+    tunnelTwist = Math.max(0, S.tunnelShear) * 0.6 * Math.sin(Math.PI * t);
+    tunnelGlow = Math.max(0, S.tunnelGlow);
+    tunnelOn = true;
+    if (t >= 1) { if (tunnelRun.arrive) sim.arrival = 1; tunnelRun = null; sim.tunnelA = 0; tunnelOn = false; }
+  } else sim.tunnelA = 0;
+  sim.arrival = Math.max(0, sim.arrival - dt * 2.2);
+  const onT = source && S.enabled && S.opacity > 0 && S.intensity > 0 && a && (pub.mode === 'full' || ((transitioning || tunnelOn) && pub.mode === 'minimized')) ? 1 : 0;
+  // A tunnel in Mini lights the lattice at once (it is the passage, not a fade-in); the minimize/restore FLIP keeps its ease.
+  // v6.8.5.3 (D2 finding 2) — in Mini the horizon's own disc, ring and lens exist only while a real FLIP flies the orb
+  // (miniHold), easing off just after it lands. A mode change WITHOUT a FLIP (leaving Test Lab docks TAI) used to fade the
+  // full horizon out around the dock for ~1.5 s — a delayed second "arrival", tinted by the ring colour (red-pink with the
+  // mic on). Now nothing of the full horizon is drawn at the dock, and the remaining flat lattice fades in ~250 ms.
+  sim.miniHold = transitioning ? 1 : rm ? 0 : Math.max(0, sim.miniHold - dt * 4);
+  const miniFast = pub.mode === 'minimized' && !transitioning;
+  sim.on = rm || pub.mode === 'expanded' || pub.mode === 'closed' ? onT : ease(sim.on, onT, onT ? (tunnelOn ? 30 : 4) : miniFast ? 12 : 2.6, dt);
   if (Math.abs(sim.on - onT) < 0.003) sim.on = onT;
   const darkT = pub.dark ? 1 : 0;
   sim.dark = ease(sim.dark, darkT, 5, dt); if (Math.abs(sim.dark - darkT) < 0.003) sim.dark = darkT;
@@ -286,26 +394,37 @@ export function horizonFrame(now: number): HorizonFrame {
 
   // v6.8.5.1 vision: ease toward the stage's profile; the shutter flashes only once a capture has come back.
   const vk = pub.visionKind, vs = vk ? pub.visionStage : 'none', vp = VISION_PROFILES[vs];
-  if (sim.lastVisionStage === 'capturing' && vs === 'holding' && vk === 'camera' && !rm) sim.shutter = 1;
+  if (sim.lastVisionStage === 'capturing' && vs === 'holding' && vk === 'camera' && !rm) { sim.shutter = 1; sim.shutterAt = now; }
   if (sim.lastVisionStage !== vs || pub.visionKind && pub.visionKind !== sim.lastVisionKind) sim.visionAt = now;
   sim.lastVisionStage = vs; if (pub.visionKind) sim.lastVisionKind = pub.visionKind;
   const visionAge = Math.max(0, (now - sim.visionAt) / 1000);
-  // Reference's bounded, damped lens correction: no invented focus-lock before the capture returns.
-  // v6.8.5.2: smaller, smoother corrections (was ±0.075 at 8 rad/s), and a slow ±0.012 refocus while Qwen examines.
-  const focusHunt = rm || vk !== 'camera' ? 0 : vs === 'capturing' ? 0.035 * Math.exp(-visionAge * 1.4) * Math.sin(visionAge * 5)
-    : vs === 'examining' ? 0.012 * Math.sin(visionAge * 1.6) : 0;
+  // Bounded, damped focus hunting while the subject is found (no invented lock before the capture returns), and tiny,
+  // slow, infrequent corrections while Qwen examines the still. Never a large or continuous open/close cycle.
+  const focusHunt = rm || vk !== 'camera' ? 0 : vs === 'capturing' ? 0.12 * Math.exp(-visionAge * 1.4) * Math.sin(visionAge * 5)
+    : vs === 'examining' ? 0.05 * Math.max(0, Math.sin(visionAge * 0.9)) ** 3 : 0;
   const apT = vk === 'camera' ? vp.aperture : 0, frT = vk === 'screen' ? vp.frame : 0;
   const vease = (c: number, t: number, r: number) => { const n = rm ? t : ease(c, t, r, dt); return Math.abs(n - t) < 0.003 ? t : n; };
   sim.aperture = vease(sim.aperture, apT, vs === 'capturing' ? 9 : 4);
-  sim.open = vease(sim.open, vk === 'camera' ? vp.open : 1, vs === 'capturing' ? 10 : 3);
+  // Rack focus: soften while hunting, SNAP sharp on the real shutter (holding), ease otherwise. Reduced motion: always sharp.
+  const dfT = rm || vk !== 'camera' ? 0 : Math.min(1, Math.max(0, vp.defocus + focusHunt));
+  sim.defocus = vease(sim.defocus, dfT, vs === 'holding' ? 22 : dfT > sim.defocus ? 5 : 8);
   sim.frame = vease(sim.frame, frT, 4);
   sim.focus = vease(sim.focus, vk ? vp.focus : 0, 3);
   sim.sweepRate = rm || vk !== 'screen' ? 0 : vp.sweep;
   sim.sweep = sim.sweepRate > 0 ? (sim.sweep + dt * sim.sweepRate * 0.6) % 1 : sim.sweep;
-  sim.shutter = Math.max(0, sim.shutter - dt * 3.2);
-  const focusBreath = focusHunt;
+  sim.shutter = Math.max(0, sim.shutter - dt * 9);   // a short flash (~110 ms)
+  // The real shutter: one brief contraction of the photon ring (SHUTTER_CONTRACT over ~90 ms), then release.
+  const sAge = now - sim.shutterAt;
+  const shutterPulse = rm ? 0 : sAge < 0 ? 0 : sAge < SHUTTER_IN_MS ? smooth01(sAge / SHUTTER_IN_MS) : 1 - smooth01((sAge - SHUTTER_IN_MS) / SHUTTER_OUT_MS);
 
-  const I = Math.max(0, S.intensity), E = Math.min(1, Math.max(0, pub.energy));
+  // Ambient hot microphone: on quickly, and OFF promptly when capture stops (never lingers past the real microphone).
+  const hotT = ambientHot(pub.state, pub.micOn) ? 1 : 0;
+  sim.hot = rm ? hotT : Math.abs(sim.hot - hotT) < 0.01 ? hotT : ease(sim.hot, hotT, hotT > sim.hot ? 8 : 16, dt);
+  const rawE = Math.min(1, Math.max(0, source?.energy?.() ?? pub.energy));
+  sim.E = rm ? rawE : ease(sim.E, rawE, 10, dt);
+  const I = Math.max(0, S.intensity), E = sim.E;
+  const osc = sim.prof.osc + E * S.hexBreath * 0.8, beam = sim.prof.beam;
+  if (!rm) { sim.oscPhase = (sim.oscPhase + dt * osc) % TAU; sim.beamPhase = (sim.beamPhase + dt * beam) % TAU; }
   const shell = a?.radius ?? 0;
   const rh = shell * GEOMETRY.horizonToShell * S.size * sim.prof.size * (1 + 0.03 * E + 0.012 * sim.level);
   const stretch = rm ? 0 : Math.min(0.45, speed / 2500);
@@ -318,43 +437,58 @@ export function horizonFrame(now: number): HorizonFrame {
   // rails only ever show the backdrop's own undistorted lattice. In transit the taper is off: the
   // minimize/restore warp travels with TAI, as in V2.
   const st = sim.stage;
-  const wx = rh * GEOMETRY.windowToHorizon;
-  const wy = Math.max(rh * 1.3, Math.min(wx, Math.max(cy, innerHeight - cy)));
+  // During a tunnel the window grows with its envelope to cover the whole viewport (the Surface Field hole follows, so the
+  // passage owns the screen), the stage taper is off, and the scissor covers everything; all of it returns on settle.
+  const reach = Math.hypot(Math.max(cx, innerWidth - cx), Math.max(cy, innerHeight - cy)) * 1.08;
+  const wx0 = rh * GEOMETRY.windowToHorizon;
+  const wy0 = Math.max(rh * 1.3, Math.min(wx0, Math.max(cy, innerHeight - cy)));
+  // The resting window keeps the lens and line style (u_win0), so growing it changes no resting pixel.
+  const grow = tunnelOn ? 1 : 0;
+  const wx = wx0 + (Math.max(reach, wx0) - wx0) * grow, wy = wy0 + (Math.max(reach, wy0) - wy0) * grow;
+  sim.tunnelMouth = tunnelOn ? rh + (reach - rh) * mouthP : 0;
+  sim.tunnelExit = tunnelOn && exitP > 0 ? rh + (reach * 1.04 - rh) * exitP : 0;
   const stage: [number, number, number] = st && !transitioning && pub.mode === 'full'
     ? [st.x, st.x + st.w, Math.max(40, rh * 0.45)] : [-1e6, 1e6, 1];
 
+  // Mini not flying (resting, docking without a FLIP, or in a tunnel): the orb keeps its own ring and core, so the horizon
+  // draws only the lattice/passage around it — no second disc, ring or lens under the Mini orb.
+  const miniKeep = pub.mode === 'minimized' ? sim.miniHold : 1;
   const rip = new Float32Array(16);
   sim.ripples.forEach((r, i) => rip.set([r.x, r.y, sim.time - r.t0, r.kind + Math.min(0.999, r.s)], i * 4));
 
   const u: HorizonUniforms = {
     c: [cx, cy], rh, win: [wx, wy], on: sim.on,
-    lens: S.bend * I * sim.prof.lens * (1 + 0.1 * E) * sim.on,
-    depth: Math.min(1, S.depth * Math.min(I, 1.25)),
+    lens: S.bend * I * sim.prof.lens * (1 + 0.1 * E) * sim.on * miniKeep,
+    depth: Math.min(1, S.depth * Math.min(I, 1.25)) * miniKeep,
     blackPoint: Math.min(1,Math.max(0,S.blackPoint)), restExterior: pub.state === 'rest' && !transitioning ? 1 : 0,
-    ring: sim.ringF * sim.prof.ring * (0.85 + 0.4 * E) * Math.min(1, I * 1.2) * S.ring + 0.6 * sim.level,
+    ring: miniKeep * sim.ringF * sim.prof.ring * (0.85 + 0.4 * E) * Math.min(1, I * 1.2) * S.ring + 0.6 * sim.level + 0.45 * sim.arrival,
     ringW: sim.prof.ringWidth * (1 + 0.5 * sim.level),
     drag: S.drag * I * sim.prof.drag + Math.min(speed / 1500, 1) * 0.6 * S.warp,
-    osc: sim.prof.osc + E * S.hexBreath * 0.8, beam: sim.prof.beam, inflow: sim.prof.inflow,
+    osc, beam, inflow: sim.prof.inflow, oscPhase: sim.oscPhase, beamPhase: sim.beamPhase,
     time: sim.time, energy: E, dark: sim.dark, opacity: Math.min(1, Math.max(0, S.opacity)),
     dir, stretch, rip, ripGain: [18, 0.6], breath: S.hexBreath, breathV: breathLevel(now),
     ringTint: ringTint(pub.state, pub.micOn), stage,
-    aperture: [sim.aperture * sim.on, Math.min(1, Math.max(0.2, sim.open + focusBreath - SHUTTER_CLOSE * sim.shutter)), sim.shutter * sim.on],
+    aperture: [sim.aperture * sim.on, 1 - LENS_TIGHTEN * sim.aperture - SHUTTER_CONTRACT * shutterPulse, sim.shutter * sim.on],
+    hot: sim.hot * sim.on * miniKeep,
     scan: [sim.frame * sim.on, sim.sweep, sim.sweepRate > 0 ? sim.frame * sim.on : 0],
-    sight: [focusHunt, rm ? 0 : sim.shutter, vk === 'camera' && vs === 'capturing' ? 1 : 0, sim.lastVisionKind === 'camera' ? 1 : sim.lastVisionKind === 'screen' ? 2 : 0],
+    sight: [sim.defocus * sim.aperture, shutterPulse, vk === 'camera' && vs === 'capturing' ? 1 : 0, sim.lastVisionKind === 'camera' ? 1 : sim.lastVisionKind === 'screen' ? 2 : 0],
+    tunnel: [sim.tunnelA * sim.on, sim.tunnelFlow % (Math.sqrt(3) * 200), tunnelTwist, tunnelGlow],
+    tunnelB: [sim.tunnelMouth, sim.tunnelExit, 0.12 + 0.78 * Math.max(0, S.tunnelDepth), Math.max(rh * 1.2, 0.42 * Math.min(innerWidth, innerHeight), 0.4 * reach)],
+    win0: [wx0, wy0],
     scanDetail: [sim.frame, vs === 'examining' ? (rm ? 1 : Math.min(1, visionAge / 2.2)) : vs === 'responding' ? 1 : 0, rm ? 0 : visionAge, vs === 'examining' ? 1 : 0],
   };
-  source?.iris?.(u.aperture[1], u.aperture[0]);
 
   const visible = sim.on > 0.002 || onT === 1;
-  const visionSettled = sim.aperture === apT && sim.frame === frT && sim.sweepRate === 0 && sim.shutter === 0 && (vs !== 'capturing' || visionAge > 3 || rm)
+  const visionSettled = sim.aperture === apT && sim.frame === frT && sim.sweepRate === 0 && sim.shutter === 0 && shutterPulse <= 0 && sim.defocus === dfT && (vs !== 'capturing' || visionAge > 3 || rm)
     && (rm || vk !== 'camera' || vs !== 'examining');   // the slow refocus needs frames while Qwen examines
-  const settled = sim.on === onT && sim.dark === darkT && profDelta < 0.002 && speed < 5 && sim.ripples.length === 0 && !transitioning && visionSettled;
+  const settled = sim.on === onT && sim.dark === darkT && profDelta < 0.002 && speed < 5 && sim.ripples.length === 0 && !transitioning && visionSettled && sim.hot === hotT && !tunnelOn && sim.arrival === 0 && sim.miniHold === 0;
   // R1: compare 30/60 resting draw cadence with identical continuous simulation/shader sampling. Adaptive/reduced caps stay authoritative.
   const targetFps = !visible ? 0 : rm ? (settled ? 0 : 60) : settled && pub.state === 'rest' && sim.level < 0.01 ? (S.restFps===30?30:60) : 60;
   const pad = Math.max(wx, wy) + Math.abs(lag);
   return {
     u, active: visible, lattice: visible, targetFps,
     bounds: { x: cx - pad, y: cy - pad, w: pad * 2, h: pad * 2 }, settled,
+    passage: tunnelOn && sim.on > 0.01 ? { x: cx, y: cy, inner: Math.max(sim.tunnelExit, rh * 1.12), mouth: sim.tunnelMouth } : null,
   };
 }
 
@@ -367,8 +501,12 @@ export function __resetHorizonForTests(): void {
   Object.assign(pub, { mode: 'closed', state: 'rest', micOn: false, energy: 0, reduced: false, dark: false, settings: { ...HORIZON_DEFAULTS }, visionKind: null, visionStage: 'none' });
   Object.assign(sim, { on: 0, lastMs: -1, time: 0, prof: { ...STATE_PROFILES.rest }, dark: 0, ringF: 1, anchor: null, stage: null,
     px: NaN, py: NaN, vx: 0, vy: 0, moving: false, peak: 0, ripples: [], level: 0, flash: 0, breathT0: 0, breathMs: STATE_PROFILES.rest.breathMs,
-    aperture: 0, open: 1, frame: 0, sweep: 0, sweepRate: 0, focus: 0, shutter: 0, lastVisionStage: 'none', visionAt: 0, lastVisionKind: null });
+    aperture: 0, defocus: 0, shutterAt: -1e9, frame: 0, sweep: 0, sweepRate: 0, focus: 0, shutter: 0, lastVisionStage: 'none', visionAt: 0, lastVisionKind: null, hot: 0,
+    E: 0, oscPhase: 0, beamPhase: 0, tunnelA: 0, tunnelFlow: 0, tunnelT: 0, arrival: 0, tunnelMouth: 0, tunnelExit: 0, miniHold: 0 });
+  tunnelRun = null; tunnelSeq = 0;
 }
+/** Test hook: start the horizon clock at an arbitrary uptime (phase continuity must not depend on it). */
+export function __setHorizonTimeForTests(seconds: number): void { sim.time = seconds; }
 
 /* ── v6.8.5.1 #57 — the companion's saved-appearance schema (pure; the host owns storage) ── */
 export type TaiQualityChoice = 'auto' | 'high' | 'balanced' | 'low';
@@ -377,7 +515,8 @@ export interface TaiAppearance { quality: TaiQualityChoice; volatility: number; 
 /** The ranges of this component's own controls (the launcher store keeps the same table; a test compares them). */
 export const TAI_APPEARANCE_LIMITS = Object.freeze({
   volatility: [0, 1] as const,
-  horizon: Object.freeze({ intensity: [0, 1.5], opacity: [0, 1], depth: [0, 1], blackPoint: [0, 1], speechRipples: [0, 1], warp: [0, 1], hexBreath: [0, 1], bend: [0, 1.6], size: [0.85, 1.3], drag: [0, 1.2], ring: [0, 1.5] } as const),
+  horizon: Object.freeze({ intensity: [0, 1.5], opacity: [0, 1], depth: [0, 1], blackPoint: [0, 1], speechRipples: [0, 1], warp: [0, 1], hexBreath: [0, 1], bend: [0, 1.6], size: [0.85, 1.3], drag: [0, 1.2], ring: [0, 1.5],
+    tunnelQuickMs: [300, 900], tunnelAskMs: [400, 1400], tunnelDepth: [0, 1.5], tunnelAccel: [0, 1.5], tunnelShear: [0, 1.5], tunnelGlow: [0, 1.5] } as const),
 });
 const QUALITY_CHOICES: readonly TaiQualityChoice[] = ['auto', 'high', 'balanced', 'low'];
 /** A saved look made safe to apply: known, well-typed values clamped to the controls' ranges; anything else keeps the
@@ -398,3 +537,6 @@ export function sanitizeTaiAppearance(raw: unknown, base: TaiAppearance): TaiApp
   };
 }
 export const sameAppearance = (a: TaiAppearance, b: TaiAppearance) => JSON.stringify(a) === JSON.stringify(b);
+
+/* Dev builds only: the evidence harness (Playwright) previews the tunnel in Mini/Full contexts without navigation. */
+if ((import.meta as { env?: { DEV?: boolean } }).env?.DEV) (globalThis as { __taiHorizon?: typeof horizon }).__taiHorizon = horizon;

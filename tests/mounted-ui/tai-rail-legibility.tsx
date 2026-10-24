@@ -9,6 +9,8 @@ import TestRenderer from "react-test-renderer";
 import { TestLab } from "../../src/pages/TestLab";
 import { ensureProjectsLoaded, setProjects } from "../../src/utils/projectStore";
 import { provesAsync, provesStatic, finishEvidenceSuite } from "../support/evidence";
+/* v6.8.5.3 Gate E reissue (C): Start lives in the composer's mic (aria-disabled while blocked, so a click can explain); the rail keeps a disabled button only without a composer. */
+const startBlocked = (p: Record<string, unknown>) => p.disabled === true || p['aria-disabled'] === true;
 
 let network = 0;
 globalThis.fetch = (async (u: string) => { if (String(u).startsWith("/launcher/tai/xai/broker-status")) return new Response(JSON.stringify({ ok: true, kind: "broker", keySource: "loopback-request", rateLimitedForMs: 0 }), { status: 200 }); network++; throw new Error("no network"); }) as typeof fetch;
@@ -34,7 +36,7 @@ await provesAsync({ claim: ["v6833.tai.grok_terms_legible", "v6831.tai.paid_cons
     assert.match(shown, must, `visible without expanding: ${must}`);
   // Only the long citation is folded, and its text is still in the tree.
   const src = byData("data-tai-rate-source"); assert.ok(src, "rate source disclosure"); assert.match(txt(src), /Rate source/);
-  assert.equal(byData("data-tai-session", "start").props.disabled, true, "no paid start without explicit consent");
+  assert.equal(startBlocked(byData("data-tai-session", "start").props), true, "no paid start without explicit consent");
   await act(async () => byData("data-tai-consent").props.onChange({ target: { checked: true } })); await settle(10);
   await act(async () => byData("data-tai-cap", "5").props.onClick()); await settle(10);
   assert.equal(byData("data-tai-consent").props.checked, false, "changing the cap clears approval");

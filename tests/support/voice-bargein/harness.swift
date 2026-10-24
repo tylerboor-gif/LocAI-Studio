@@ -99,6 +99,7 @@ struct Scenario {
     var endAt: Double = 0
     var expectBargeIn: Bool                // what correct behaviour is
     var expectFinals: Int                  // owner turns that should reach the brain
+    var expectTexts: [String]? = nil       // v6.8.5.3 E reissue: the words each logical turn ends with (in order)
     var device = DeviceModel()
     var tuning: [String: Double] = [:]     // TAI Tuning values proposed before the scenario starts (engine only)
     var retuneAt: Double? = nil            // propose `retune` at this time (engine only)
@@ -106,7 +107,7 @@ struct Scenario {
     var policy = "immediate"                // v6.8.5.2: VoiceTurnEngine.InterruptionPolicy (engine only)
 }
 
-struct Outcome { var yields = 0; var yieldOutcomes: [String] = []; var heldSentences = 0; var heldPartials = 0; var unconfirmedShown = 0; var tuningAppliedAt: Double? = nil; var bargeIns = 0; var firstBargeInAt: Double?; var stoppedAt: Double?; var finals: [String] = []; var echoSuppressed = 0; var lateAbsorbed = 0; var sentencesSpoken = 0 }
+struct Outcome { var yields = 0; var yieldOutcomes: [String] = []; var heldSentences = 0; var heldPartials = 0; var unconfirmedShown = 0; var tuningAppliedAt: Double? = nil; var bargeIns = 0; var firstBargeInAt: Double?; var stoppedAt: Double?; var finals: [String] = []; var finalEvents = 0; var provisionalFinals = 0; var responses: [String] = []; var echoSuppressed = 0; var lateAbsorbed = 0; var sentencesSpoken = 0 }
 
 protocol Target {
     var speaker: SimSpeaker { get }
@@ -221,6 +222,7 @@ func run(_ s: Scenario, _ target: Target) -> Outcome {
     }
     simRun(until: s.endAt)
     simOnEmit = nil
+    var finalOrder: [String] = [], responded = Set<String>()
     let finalTurnIds = Set(simEvents.filter { $0.type == "final" }.compactMap { $0.fields["turnId"] as? String })
     for e in simEvents {
         switch e.type {
@@ -229,7 +231,14 @@ func run(_ s: Scenario, _ target: Target) -> Outcome {
             else if let id = e.fields["turnId"] as? String, !finalTurnIds.contains(id) { out.unconfirmedShown += 1 }   // shown, never became a turn
         case "tuningApplied": if out.tuningAppliedAt == nil, s.retuneAt != nil, e.at >= (s.retuneAt ?? 0) { out.tuningAppliedAt = e.at }
         case "bargeIn": out.bargeIns += 1; if out.firstBargeInAt == nil { out.firstBargeInAt = e.at }
-        case "final": out.finals.append(e.fields["text"] as? String ?? "")
+        // v6.8.5.3 E reissue: a turn is identified by its turnId; a later `final` for the same id revises it (the same
+        // audio, more words). `responses` is what the browser starts a reply for: the first non-provisional final per id.
+        case "final":
+            out.finalEvents += 1
+            let id = e.fields["turnId"] as? String ?? "", text = e.fields["text"] as? String ?? ""
+            if e.fields["provisional"] as? Bool == true { out.provisionalFinals += 1 }
+            if let i = finalOrder.firstIndex(of: id) { out.finals[i] = text } else { finalOrder.append(id); out.finals.append(text) }
+            if e.fields["provisional"] as? Bool != true && !responded.contains(id) { responded.insert(id); out.responses.append(text) }
         case "echoSuppressed": out.echoSuppressed += 1
         case "lateResultAbsorbed": out.lateAbsorbed += 1
         case "yield": out.yields += 1

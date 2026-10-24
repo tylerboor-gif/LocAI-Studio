@@ -4,6 +4,7 @@ import { HubSheet } from './HubMissionControlUI';
 import { CapabilitySwitch } from './CapabilitySwitch';
 import { captureLook, confirmLook, discardLook, ensureVisionReady, lookCameras, lookOperationCurrent, lookOperationSignal, lookState, lookUnsupportedReason, qwenVisionStatus, requestLook, runVisionCheck, setLookPhase, showCapture, subscribeLook, type LookPhase, type LookSource, type VisionCheck } from '../utils/tai/senses/look';
 import { screenTargets } from '../utils/tai/senses/vision';
+import { lookPreferredTarget, lookRetainPreference, setLookPreferredTarget, setLookRetainPreference, subscribeLookPreferred, subscribeLookRetain, type LookPreferredTarget } from '../utils/tai/senses/lookDirect';
 import { NativeCallError } from '../utils/tai/nativeClient';
 import { applyOwnerAnswer, checksForLoop, runCheck } from '../utils/tai/acceptance';
 import { setAcceptanceRecord } from '../utils/tai/acceptanceStore';
@@ -23,7 +24,9 @@ const REFUSED_CODES = new Set(['consent', 'policy', 'refused', 'permission', 'de
 const message = (e: unknown) => String((e as Error)?.message ?? e).slice(0, 300);
 const fmtMiB = (n: number) => `${(n / 1048576).toFixed(n < 1048576 ? 2 : 1)} MiB`;
 const fmt = (v: number | null | undefined, unit = '') => typeof v === 'number' && Number.isFinite(v) ? `${Math.round(v * 10) / 10}${unit}` : 'Unknown';
-type Props = { session: TaiSessionV1; onAsk: (text: string) => Promise<unknown> | void; onStartLocal?: () => Promise<unknown> | void };
+type Props = { session: TaiSessionV1; onAsk: (text: string) => Promise<unknown> | void; onStartLocal?: () => Promise<unknown> | void;
+  /** v6.8.5.3 Gate B — TAI Tuning › Diagnostics: the manual one-still pane (readiness check, explicit source, preview). */
+  diagnostics?: boolean };
 
 /**
  * v6.8.5.2 (#69 binding UX): there is no permanent Vision Evidence entry on TAI's stage any more. A look starts in
@@ -34,13 +37,69 @@ type Props = { session: TaiSessionV1; onAsk: (text: string) => Promise<unknown> 
 export function TaiVisionEvidence(props: Props) {
   const [opened, setOpened] = useState(false);
   const look = useSyncExternalStore(subscribeLook, lookState);
-  useEffect(() => { if (look.phase === 'requested') setOpened(true); }, [look.operationId, look.phase]);
+  // v6.8.5.3 Gate B: a conversational look runs directly (no selection pane, no approval card); this pane is diagnostics.
+  useEffect(() => { if (look.phase === 'requested' && !look.direct) setOpened(true); }, [look.operationId, look.phase, look.direct]);
   const close = () => { discardLook('owner'); setOpened(false); };
   const active = look.phase !== 'idle' && look.phase !== 'discarded';
+  const retainPref = useSyncExternalStore(subscribeLookRetain, lookRetainPreference, lookRetainPreference);
+  /* v6.8.5.3 Gate E reissue (F): two grouped cards in TAI Tuning › Diagnostics (no controls left on the background). */
+  if (props.diagnostics) return <>
+    <section className="ttune-card ttune-diag-card" aria-labelledby="ttune-vision-prefs" data-tai-vision-preferences>
+      <header className="ttune-card-head"><h3 id="ttune-vision-prefs">Vision Preferences</h3><p>How conversational looks behave. Images stay on this Mac; macOS permission and each look's capture grant always apply.</p></header>
+      <CapabilitySwitch glyph="◉" label="Save look images with the conversation" blurb="On this Mac only, within the saved-image quota" hint="Applies to looks you ask for in conversation. Off by default." on={retainPref} onToggle={setLookRetainPreference} />
+      <PreferredSources />
+    </section>
+    <section className="ttune-card ttune-diag-card" aria-labelledby="ttune-vision-diag" data-tai-vision-diagnostics>
+      <header className="ttune-card-head"><h3 id="ttune-vision-diag">Vision Diagnostics</h3><p>Readiness checks and explicit one-shot source tests. Conversation (“look at my screen…”) is the normal control.</p></header>
+      <button type="button" className="btn btn-ghost" onClick={() => setOpened(true)} disabled={opened}>Open manual Look diagnostics</button>
+      <p className="tai-fine">Local only: one still per test, shown to you before anything reaches local Qwen. Nothing is captured until you choose a source.</p>
+      {opened && <VisionBody {...props} onClose={close} />}
+    </section>
+  </>;
   return <div className="tai-vision" data-tai-vision data-tai-vision-phase={look.phase}>
     {active && <span className="tai-fine" role="status" data-tai-vision-status>{look.phase === 'clarifying' ? 'TAI asked: screen or camera? Nothing is selected or captured.' : PHASE_LABEL[look.phase]}</span>}
     {opened && <VisionBody {...props} onClose={close} />}
   </div>;
+}
+
+/**
+ * v6.8.5.3 Gate E corrective — the owner's preferred camera / display for conversational looks. Only an explicit choice
+ * here is a default (never list order or a device name); if it is not connected, TAI asks rather than switching. It is
+ * not a permission: macOS access and the per-look capture grant still apply.
+ */
+function PreferredSources() {
+  const camera = useSyncExternalStore(subscribeLookPreferred, () => lookPreferredTarget('camera'), () => null);
+  const display = useSyncExternalStore(subscribeLookPreferred, () => lookPreferredTarget('screen'), () => null);
+  const [found, setFound] = useState<{ camera: LookPreferredTarget[]; screen: LookPreferredTarget[] } | null>(null);
+  const [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null);
+  const load = async () => {
+    setBusy(true); setError(null);
+    try {
+      const [cams, targets] = await Promise.all([lookCameras(), screenTargets()]);
+      setFound({ camera: cams.map(c => ({ id: c.id, label: c.label })), screen: targets.targets.filter(t => t.kind === 'display').map(t => ({ id: t.id, label: t.label })) });
+    } catch (e) { setError(message(e)); }
+    finally { setBusy(false); }
+  };
+  const row = (source: LookSource, current: LookPreferredTarget | null) => {
+    const list = found?.[source];
+    const missing = !!current && !!list && !list.some(x => x.id === current.id);
+    const name = source === 'camera' ? 'camera' : 'display';
+    return <div className="tn-row" data-tai-look-preferred={source}>
+      <span className="tai-fine">Preferred {name}: <strong>{current ? current.label : 'Ask each time'}</strong>{missing && ' · not connected now (TAI will ask, not switch)'}</span>
+      {list && <select aria-label={`Preferred ${name}`} value={current && !missing ? current.id : ''} onChange={e => { const pick = list.find(x => x.id === e.target.value); setLookPreferredTarget(source, pick ?? null); }}>
+        <option value="">Ask each time</option>
+        {list.map(x => <option key={x.id} value={x.id}>{x.label}</option>)}
+      </select>}
+      {current && <button type="button" className="btn btn-ghost" onClick={() => setLookPreferredTarget(source, null)}>Clear</button>}
+    </div>;
+  };
+  return <section className="tai-vision-preferred" aria-label="Preferred look sources" data-tai-look-preferred-sources>
+    {row('camera', camera)}
+    {row('screen', display)}
+    {!found && <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => void load()}>{busy ? 'Listing devices…' : 'Choose preferred camera or display'}</button>}
+    {error && <p className="tn-error">{error}</p>}
+    <p className="tai-fine">Used when you ask TAI to look without naming a device. Listing devices captures nothing.</p>
+  </section>;
 }
 
 function VisionBody({ session, onAsk, onStartLocal, onClose }: Props & { onClose: () => void }) {
@@ -91,7 +150,9 @@ function VisionBody({ session, onAsk, onStartLocal, onClose }: Props & { onClose
       setLookPhase('capturing', { source }, id);
       const c = await captureLook({ source, signal, ...(source === 'camera' ? (deviceId ? { deviceId } : {}) : { target }) });
       const label = source === 'camera' ? cameras?.find(x => x.id === deviceId)?.label : targets?.find(x => x.id === target)?.label;
-      showCapture(c, { targetLabel: label, operationId: id });
+      // v6.8.5.3 Gate E reissue (2.5): a capture that returns after this look ended (session stopped, pane closed, a newer
+      // look) is discarded unseen — say so instead of leaving a silent, frameless pane after the capture sound.
+      if (!showCapture(c, { targetLabel: label, operationId: id })) setError('The capture finished after this look had ended (the session stopped or a newer look replaced it), so it was discarded unseen. Nothing was shown to TAI. Start a local session and take a new still.');
     } catch (e) { if (lookOperationCurrent(id)) setLookPhase(e instanceof NativeCallError && REFUSED_CODES.has(e.code) ? 'refused' : 'failed', { source, detail: message(e) }, id); }
     finally { setBusyOp(v => v === id ? null : v); }
   };
@@ -188,7 +249,14 @@ export function TaiVisionInspect({ session, responseId, onClose }: { session: Ta
   const current = kept && loaded?.key === loadKey ? loaded : null;
   const status: LookImageStatus | null = kept ? current?.status ?? null : { state: 'never-saved' }, url = current?.url ?? null;
   const when = (t?: number | null) => typeof t === 'number' ? new Date(t).toLocaleString() : 'Unknown';
-  const gone = status && status.state !== 'retained' ? (status.state === 'never-saved' ? (r?.retainRequested ? 'Original image not retained (the save did not complete).' : 'Original image not retained. You did not choose to save it.') : status.reason) : null;
+  // v6.8.5.3 Gate E reissue (2.3): say WHY truthfully. A look that never completed (failed / cancelled) is not kept by
+  // design — that is neither a failed save nor a full quota.
+  const incomplete = r?.outcome === 'failed' || r?.outcome === 'cancelled';
+  const gone = status && status.state !== 'retained' ? (status.state === 'never-saved'
+    ? (!r?.retainRequested ? 'Original image not retained. You did not choose to save it.'
+      : incomplete ? `Original image not retained: this look ${r!.outcome === 'cancelled' ? 'was cancelled' : 'did not complete'}, and only completed looks are saved. No storage limit was involved.`
+      : 'Original image not retained (the save did not complete).')
+    : status.reason) : null;
   return <HubSheet title="Vision evidence" subtitle="One look · read-only · local evidence" anchor="topbar" className="tai-vision-sheet" onClose={onClose}
     footer={status?.state === 'retained' ? <button type="button" className="btn btn-ghost danger" onClick={() => { if (window.confirm('Delete this saved image? The conversation and its receipts are kept.')) void deleteLookImages({ sessionId: session.sessionId, sha256: r!.sha256! }).catch(e => setError(message(e))); }}>Delete saved image</button> : undefined}>
     <div className="tai-vision-body" data-tai-vision-inspect={responseId}>
@@ -198,8 +266,12 @@ export function TaiVisionInspect({ session, responseId, onClose }: { session: Ta
         <dl className="tai-vision-facts">
           <dt>Source</dt><dd>{r.source === 'camera' ? `Camera${r.target ? ` · ${r.target}` : ''}` : `Screen · ${r.target ?? 'display'}`}</dd>
           <dt>Captured</dt><dd>{when(r.capturedAt)}{r.captureMs != null ? ` · ${fmt(r.captureMs, ' ms')} capture` : ''}</dd>
-          <dt>Approval</dt><dd>{r.confirmedAt ? `You confirmed the exact preview at ${when(r.confirmedAt)}` : 'Confirmation time not recorded'} · {r.consent}</dd>
+          <dt>Approval</dt><dd>{r.origin ? `Your ${r.origin === 'typed' ? 'typed' : r.origin === 'active-speech' ? 'spoken' : 'ambient (confirmed)'} request authorized one look; the exact captured bytes were verified automatically at ${r.confirmedAt ? when(r.confirmedAt) : 'an unrecorded time'}`
+            : r.confirmedAt ? `You confirmed the exact preview at ${when(r.confirmedAt)}` : 'Confirmation time not recorded'} · {r.consent}</dd>
           <dt>Image identity</dt><dd>{r.sha256 ? <><code>{r.sha256}</code> · SHA-256 of the approved frame</> : 'Not recorded (earlier version)'}</dd>
+          {r.captureGeometry && (() => { const c = r.captureGeometry; return <><dt>Capture framing</dt><dd data-tai-vision-geometry>
+            {c.contentWidthPt != null ? `${c.targetKind ?? r.source} ${fmt(c.contentWidthPt)}×${fmt(c.contentHeightPt)} pt at ${fmt(c.pointPixelScale)}× → ${fmt(c.imageWidth)}×${fmt(c.imageHeight)} px · ` : ''}
+            encoded {fmt(c.encodedWidth)}×{fmt(c.encodedHeight)} · content fills {c.contentX1 != null && c.contentX0 != null ? Math.round((c.contentX1 - c.contentX0) / 10) : '?'}% × {c.contentY1 != null && c.contentY0 != null ? Math.round((c.contentY1 - c.contentY0) / 10) : '?'}% of the frame</dd></>; })()}
           <dt>Model input</dt><dd>{fmt(r.width)}×{fmt(r.height)} px of {fmt(r.sourceWidth)}×{fmt(r.sourceHeight)} · {fmt(r.tokens)} image tokens · {r.format ?? 'Unknown'} · {r.bytes != null ? `${r.bytes.toLocaleString()} bytes` : 'size Unknown'}</dd>
           <dt>Outcome</dt><dd>{r.outcome} · model copy {r.discarded ? 'discarded' : 'discard not verified'}</dd>
           {g && <><dt>Model</dt><dd>{g.modelId} · {g.runtime} {g.runtimeVersion} · config <code>{g.configSha256.slice(0, 12)}</code>{g.sampling ? ` · temperature ${g.sampling.temperature} · top-P ${g.sampling.topP} · ≤${g.sampling.maxTokens} tokens` : ''}</dd>

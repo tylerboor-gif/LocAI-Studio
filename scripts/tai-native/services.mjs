@@ -35,6 +35,17 @@ import { buildNative, freshness, APPS, outDirFor } from './build.mjs';
 export const LOOK_HANDLE = /^look-[0-9a-f]{18}\.jpg$/;
 export const LOOK_MAX_BYTES = 6 * 1024 * 1024;
 
+/** v6.8.5.3 Gate E corrective — capture geometry from LocAI Senses: an allowlist of finite scalars (no titles, no pixels). */
+const LOOK_GEOMETRY_NUMBERS = ['contentWidthPt', 'contentHeightPt', 'pointPixelScale', 'outputWidth', 'outputHeight', 'imageWidth', 'imageHeight', 'encodedWidth', 'encodedHeight', 'contentX0', 'contentY0', 'contentX1', 'contentY1'];
+export function lookGeometry(g) {
+  if (!g || typeof g !== 'object') return null;
+  const out = {};
+  for (const k of LOOK_GEOMETRY_NUMBERS) if (typeof g[k] === 'number' && Number.isFinite(g[k]) && g[k] >= 0 && g[k] <= 100000) out[k] = g[k];
+  if (g.targetKind === 'display' || g.targetKind === 'window') out.targetKind = g.targetKind;
+  if (typeof g.reduced === 'boolean') out.reduced = g.reduced;
+  return Object.keys(out).length ? out : null;
+}
+
 export function createNativeServices({ selfRoot, envValue = () => '', log = () => {}, platform = process.platform, supervisorOptions = {}, lookSink = null } = {}) {
   const fixture = envValue('LOCAI_TAI_NATIVE_FIXTURE') === '1' || envValue('LOCAI_TAI_SPEECH_FIXTURE') === '1';
   const mode = fixture ? 'fixture' : 'native';
@@ -219,7 +230,7 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
         const r = out.result;
         json(200, { ...held, preview: `data:image/jpeg;base64,${bytes.toString('base64')}`, source, width: r.width, height: r.height, bytes: bytes.length, captureMs: r.captureMs ?? null,
           ...(source === 'camera' ? { cameraStopped: r.cameraStopped === true } : { target: args.target }),
-          meanLuminance: r.meanLuminance ?? null, luminanceSpread: r.luminanceSpread ?? null, kept: false, fixture: vision.fixture === true, receipt: out.receipt });
+          meanLuminance: r.meanLuminance ?? null, luminanceSpread: r.luminanceSpread ?? null, ...(lookGeometry(r.geometry) ? { geometry: lookGeometry(r.geometry) } : {}), kept: false, fixture: vision.fixture === true, receipt: out.receipt });
       } catch (e) {
         // App refusals and denials (permission off, policy) are 403; a bad capture 422; everything else is unavailable.
         const code = String(e?.code ?? 'error');

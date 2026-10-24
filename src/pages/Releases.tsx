@@ -25,6 +25,13 @@ interface Release {
 }
 
 const RELEASES: Release[] = [
+  {version:'v6.8.5.3',date:'Oct 24, 2026',label:'The First Walk · scoped owner-smoke acceptance · qualification blocked · candidate, not released',changes:[
+    {type:'✨',text:'One persistent TAI follows you through LocAI, with one conversation and shared Full/Mini composer. TAI can inspect a requested screen or camera through the existing local, request-bound vision path and retain inspectable turn evidence without adding cloud sensory routing or new authority.'},
+    {type:'✨',text:'The First Walk adds four communication profiles, Hex Tunnel navigation inside the existing horizon renderer, and app-wide Mini docking. Existing routing, drafts, sessions and visual preferences remain shared across workspaces.'},
+    {type:'🎨',text:'The composer uses a shared recessed-void treatment; TAI’s camera and ambient visuals reflect their actual states. The owner visually accepted the camera and ambient treatments and functionally smoked composer destination navigation. Destinations popup positioning was a partial visual pass.'},
+    {type:'🐛',text:'The Gate S/E corrections address horizon phase stutter, screen-capture framing, one-utterance/one-turn vision flow, composer route outcomes and truthful late/busy results. Deterministic coverage is being independently qualified; this entry does not claim native speech-turn reliability or broad owner-Mac acceptance.'},
+    {type:'⚠️',text:'Qualification is blocked by six deterministic test failures; the candidate is not qualified or released. Owner-smoke acceptance is limited to screen geometry/evidence review, camera and ambient visual states, and composer navigation. The redundant Destinations pill and other #71 cleanup are deferred; native-Mac, GPU, provider-live and remaining owner checks are not claimed passed.'},
+  ]},
   {version:'v6.8.5.2',date:'Oct 22, 2026',label:'Owner accepted with documented visual exceptions · independent qualification candidate',changes:[
     {type:'✨',text:'TAI supports conversational local vision: a supported Qwen voice turn can clarify camera or screen, show one exact owner-reviewed image, and answer on the same conversation after approval. Turn-linked evidence keeps the retained original separate from transcript text; bounded local retention follows existing history and deletion preferences.'},
     {type:'✨',text:'TAI model cards expose configurable Apple and Qwen settings with validation, persistence and session-bound approval. Apple guardrails remain subject to native SDK availability; Qwen sampling is validated by the local worker. Local interruption can yield briefly for nearby speech while addressed speech and Stop remain immediate.'},

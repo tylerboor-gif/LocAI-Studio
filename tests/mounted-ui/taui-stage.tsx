@@ -11,7 +11,11 @@ import { VoicePill } from "../../src/components/tai/TaiConversation";
 import { BannerSlot } from "../../src/components/TipsSlot";
 import { ensureProjectsLoaded, setProjects } from "../../src/utils/projectStore";
 import { COMMANDS, type NavigationPlan } from "../../src/utils/testLab/commands";
+import { fixtureTransportsEnabled, setFixtureTransports } from "../../src/utils/tai/voicePrefs";
 import { provesAsync, finishEvidenceSuite } from "../support/evidence";
+/* Gate E: one context-aware Start action lives in the composer mic; tests must exercise that published action. */
+const startBlocked = (p: Record<string, unknown>) => p.disabled === true || p['aria-disabled'] === true;
+const composerStart = () => r.root.findAll(n => n.props?.['data-composer-primary'] !== undefined && n.props?.['data-composer-action'] === 'start')[0];
 
 let foreign = 0;
 type Answer = (url: string) => Promise<Response>;
@@ -55,7 +59,8 @@ await provesAsync({ claim: ["v6831.taui.unboxed_stage", "v6831.taui.home_prototy
   const instance = r.root.findByType(TaiCompanion);
   await act(async () => r.update(<><BannerSlot /><TestLab active={false} onNavigate={async p => { nav.push(p); }} /></>)); await settle(40);
   assert.equal(r.root.findByType(TaiCompanion), instance);
-  assert.equal(instance.props.active, false);
+  assert.equal(instance.props.active, true, "v6.8.5.3 Gate A: TAI persists outside Test Lab (as the Mini)");
+  assert.equal(instance.props.stageVisible, false);
   assert.equal(r.root.findAll(n => n.props?.className === "tai-panel").length, 0);
   assert.equal(r.root.findAll(n => n.props?.id === "tl-command").length, 0);
   await act(async () => r.update(<><BannerSlot /><TestLab active onNavigate={async p => { nav.push(p); }} /></>)); await settle(40);
@@ -106,17 +111,23 @@ await provesAsync({ claim: ["v6831.taui.unboxed_stage", "v6831.taui.home_prototy
   }
 });
 
-await provesAsync({ claim: ["v6831.tai.readiness_truthful", "v6831.tai.launcher_offline_not_unsupported", "v6831.tai.readiness_epoch_guard", "v6831.tai.readiness_reset_on_leave"], id: "v6831.g.readiness", evidence: ["production-mount", "production-behavior"], sourceRef: "TestLab.probe (seq guard) → appleSpeechAdapter.availability → READINESS_COPY" }, async () => {
+await provesAsync({ claim: ["v6831.tai.readiness_truthful", "v6831.tai.launcher_offline_not_unsupported", "v6831.tai.readiness_epoch_guard", "v6831.tai.readiness_reset_on_leave"], id: "v6831.g.readiness", evidence: ["production-mount", "production-behavior"], sourceRef: "TAI Tuning diagnostic fixture opt-in → current transport/model control → composer Start action and readiness epoch guard" }, async () => {
+  const priorFixtures = fixtureTransportsEnabled();
+  setFixtureTransports(true); // apple-local is intentionally hidden in normal settings until Diagnostics enables it.
+  let mounted = false;
+  try {
   let active = true;
   const el = () => <TestLab active={active} onNavigate={async () => {}} />;
-  await act(async () => { r = TestRenderer.create(el()); }); await settle(80);
-  // Dead launcher → "Launcher offline", never "unsupported", Start disabled with the reason.
+  await act(async () => { r = TestRenderer.create(el()); }); mounted = true; await settle(80);
+  // Dead launcher → "Launcher offline", never "unsupported", and the current composer Start is blocked with the reason.
   launcher = () => Promise.reject(new TypeError("Failed to fetch"));
   await act(async () => one("data-tai-mode-option", "apple-local").props.onClick()); await settle(40);
   assert.equal(one("data-tai-transport", "apple-local").props["data-tai-readiness"], "launcher-offline");
   assert.match(txt(one("data-readiness")), /Launcher offline.*npm run dev/);
-  assert.equal(one("data-tai-session", "start").props.disabled, true);
-  assert.match(txt(one("data-tai-start-why")), /launcher is not reachable/);
+  assert.equal(startBlocked(composerStart().props), true);
+  await act(async () => composerStart().props.onClick()); await settle(5);
+  assert.match(txt(one("data-composer-start-note")), /launcher is not reachable/i, "the real composer Start explains the offline block");
+  assert.equal(one("data-tai-session-state").props["data-tai-session-state"], "idle", "a blocked Start does not create a session");
   // Epoch guard: a slow "ready" from an earlier check cannot overwrite a newer "offline".
   let releaseSlow!: () => void;
   launcher = () => new Promise((res) => { releaseSlow = () => res(new Response(JSON.stringify({ built: true, state: "stopped" }), { status: 200 })); });
@@ -130,29 +141,39 @@ await provesAsync({ claim: ["v6831.tai.readiness_truthful", "v6831.tai.launcher_
   launcher = async () => new Response(JSON.stringify({ built: true, state: "stopped", freshness: "fresh" }), { status: 200 });
   await act(async () => one("data-tai-mode-option", "apple-local").props.onClick()); await settle(30);
   assert.equal(one("data-tai-transport", "apple-local").props["data-tai-readiness"], "ready");
-  assert.equal(one("data-tai-session", "start").props.disabled, false);
+  assert.equal(startBlocked(composerStart().props), false, "the actual composer Start becomes available after readiness recovers");
   // Leaving Test Lab forgets readiness; it is re-checked on return, never assumed.
   active = false; await act(async () => r.update(el())); await settle(20);
   active = true; await act(async () => r.update(el())); await settle(40);
   assert.equal(one("data-tai-transport", "apple-local").props["data-tai-readiness"], "unchecked");
   assert.equal(foreign, 0);
-  await act(async () => r.unmount());
+  await act(async () => r.unmount()); mounted = false;
+  } finally {
+    if (mounted) await act(async () => r.unmount());
+    setFixtureTransports(priorFixtures);
+  }
 });
 
-await provesAsync({ claim: ["v6831.tai.paid_consent_explicit", "v6831.tai.limit_change_clears_consent", "v6831.tai.compact_voice_pill"], id: "v6831.g.consent_and_voice", evidence: ["production-mount", "production-behavior"], sourceRef: "useTaiConversationParts consent row / caps / VoicePill" }, async () => {
+await provesAsync({ claim: ["v6831.tai.paid_consent_explicit", "v6831.tai.limit_change_clears_consent", "v6831.tai.compact_voice_pill"], id: "v6831.g.consent_and_voice", evidence: ["production-mount", "production-behavior"], sourceRef: "TAI Tuning diagnostic fixture opt-in; paid consent/cap remains in real session rail; composer owns Start; VoicePill reports discovery truth" }, async () => {
+  const priorFixtures = fixtureTransportsEnabled();
+  setFixtureTransports(true);
+  let mounted = false;
+  let defaults: TestRenderer.ReactTestRenderer | undefined;
+  try {
   /* Healthy broker preflight (loopback, read-only); the speech helper stays unreachable. */
   launcher = (u) => u.startsWith("/launcher/tai/xai/broker-status") ? Promise.resolve(new Response(JSON.stringify({ ok: true, kind: "broker", keySource: "loopback-request", rateLimitedForMs: 0 }), { status: 200 })) : Promise.reject(new TypeError("Failed to fetch"));
   await mount();
+  mounted = true;
   await act(async () => one("data-tai-mode-option", "xai-realtime").props.onClick()); await settle(30);
-  assert.equal(one("data-tai-session", "start").props.disabled, true);
+  assert.equal(startBlocked(composerStart().props), true);
   assert.match(txt(one("data-tai-start-why")), /Approve the selected provider session above to enable Start/);
   const row = r.root.find((n) => typeof n.props?.className === "string" && n.props.className.startsWith("taui-consent-row"));
   assert.match(txt(row), /Approve one Grok voice session · up to 2 min · \$0\.08\/min · about \$0\.16 base · tools off/);
   await act(async () => one("data-tai-consent").props.onChange({ target: { checked: true } })); await settle(5);
-  assert.equal(one("data-tai-session", "start").props.disabled, false);
+  assert.equal(startBlocked(composerStart().props), false, "explicit approval enables the canonical composer Start action");
   await act(async () => r.root.findAll((n) => typeof n.type === "string" && n.props["data-tai-cap"] === 5)[0].props.onClick()); await settle(5);
   assert.equal(one("data-tai-consent").props.checked, false, "changing the limit is not consent; approval clears");
-  assert.equal(one("data-tai-session", "start").props.disabled, true);
+  assert.equal(startBlocked(one("data-tai-session", "start").props), true);
   // Voice: inspect the selected Apple transport; unrelated voice menus do not crowd another mode.
   await act(async () => one("data-tai-mode-option", "apple-local").props.onClick()); await settle(30);
   // Compact pill remains truthful when the Mac reports nothing more.
@@ -161,12 +182,18 @@ await provesAsync({ claim: ["v6831.tai.paid_consent_explicit", "v6831.tai.limit_
   assert.equal(pill.props["aria-expanded"], false, "the undiscovered voice pill is closed until explicitly opened");
   // The actual DOM portal, empty-roster copy, retry and keyboard lifecycle are exercised by tai-stabilization.tsx.
   assert.equal(foreign, 0, "nothing paid or remote was contacted");
-  await act(async () => r.unmount());
-  let defaults!: TestRenderer.ReactTestRenderer;
+  await act(async () => r.unmount()); mounted = false;
   await act(async () => { defaults = TestRenderer.create(<VoicePill label="Voice" mode="apple-local" voices={[]} onOpen={() => {}} onRefresh={() => {}} onPick={() => {}} compact />); });
-  const verifiedDefault = defaults.root.findByType("button");
+  const defaultRenderer = defaults!;
+  const verifiedDefault = defaultRenderer.root.findByType("button");
   assert.match(verifiedDefault.props["aria-label"], /Voice · System default/, "a discovered empty native roster truthfully exposes the system default");
-  await act(async () => defaults.unmount());
+  await act(async () => defaultRenderer.unmount());
+  defaults = undefined;
+  } finally {
+    if (mounted) await act(async () => r.unmount());
+    if (defaults) await act(async () => defaults!.unmount());
+    setFixtureTransports(priorFixtures);
+  }
 });
 
 finishEvidenceSuite("v6.8.3.1 Gate G — TAI stage (owner visual acceptance pending)");

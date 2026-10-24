@@ -9,12 +9,19 @@
  * A failure here never falls back to Grok.
  */
 import { ambientCapture, noteAmbientEnded } from './ambient/ambient';
+import type { TaiTurnOrigin } from './senses/lookDirect';
 import type { TaiAudioFormat, TaiSessionMode } from './sessionProtocol';
 import type { TaiAdapterConnectContext, TaiVoice, TaiVoiceAdapter } from './voiceAdapter';
 import { createFixtureResponder, type TaiResponder } from './responder';
 import { SpeechSegments } from './speechSegments';
 import { loadInterruptionPolicy, type LocalInterruptionPolicy } from './interruptionPolicy';
-import type { TaiInterruptionMark } from './sessionProtocol';
+import type { TaiInterruptionMark, TaiVoiceTiming } from './sessionProtocol';
+import { lookState } from './senses/look';
+
+/** v6.8.5.3 Gate E reissue — the browser's own bound on waiting for LocAI Voice to settle a turn it closed on provisional
+ *  words (LocAI Voice settles it itself within its 4 s late-final window; this only guards a helper that never does). */
+export const PROVISIONAL_SETTLE_CAP_MS = 6000;
+const SETTLED_BY = new Set(['final', 'window', 'next-turn', 'stopped']);
 
 export interface HelperEvent { type: string; [k: string]: unknown }
 export interface SpeechBridge {
@@ -60,11 +67,16 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
   const buildPollMs = opts.buildPollMs ?? 1500;
   let ctx: TaiAdapterConnectContext | null = null, stream: AbortController | null = null, voiceId: string | null = null;
   let replies = 0, activeUtterance: string | null = null, runtime: string | null = null;
-  let transcriberReady = false;
-  type Reply = { id: string; abort: AbortController; context: TaiAdapterConnectContext; heard: string; heardMs: number; started: boolean; sequence: number; error?: unknown };
+  let transcriberReady = false, captureAmbient = false;   // v6.8.5.3 Gate B: the current capture runs in ambient mode
+  type Reply = { id: string; abort: AbortController; context: TaiAdapterConnectContext; heard: string; heardMs: number; started: boolean; sequence: number; error?: unknown;
+    /** v6.8.5.3 Gate E reissue: the owner turn this reply answers, and the look operation in force when it began. */
+    turnId?: string; lookOp?: number; settled?: Promise<void> };
   let reply: Reply | null = null;
   const speech = new Map<string, { reply: Reply; finish: (event: HelperEvent) => void; cancel: () => void }>();
-  const finals = new Set<string>();
+  /** v6.8.5.3 Gate E reissue: one record per spoken turn. A turn is replied to ONCE, when settled; a later final for the
+   *  same id (same audio, more words) revises it instead of opening a second request. */
+  type SpokenTurn = { text: string; responded: boolean; origin: TaiTurnOrigin; closedAt: number; cap: ReturnType<typeof setTimeout> | null; revisions: number };
+  const finals = new Map<string, SpokenTurn>();
   const cancelledWaiters = new Set<() => void>();
   const waiters = new Map<string, Array<(e: HelperEvent) => void>>();
   const waitFor = (type: string, ms: number) => new Promise<HelperEvent>((resolve, reject) => {
@@ -119,12 +131,17 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
     });
   }
 
-  async function speakReply(userText: string, turnId: string) {
+  async function speakReply(userText: string, turnId: string, origin: TaiTurnOrigin) {
     if (!ctx || ctx.signal.aborted) return;
-    if (reply) await interruptReply(reply.id);
+    if (reply) { const prior = reply; await interruptReply(prior.id); await prior.settled; }   // the cancelled reply settles first
     const c = ctx, turnIndex = ++replies;
-    const j: Reply = { id: `apple-r${turnIndex}`, abort: new AbortController(), context: c, heard: '', heardMs: 0, started: false, sequence: 0 };
+    let done: () => void = () => {};
+    const j: Reply = { id: `apple-r${turnIndex}`, abort: new AbortController(), context: c, heard: '', heardMs: 0, started: false, sequence: 0, turnId, lookOp: lookState().operationId,
+      settled: new Promise<void>(r => { done = r; }) };
     reply = j;
+    try { await answer(j, c, userText, turnId, origin, turnIndex); } finally { done(); }
+  }
+  async function answer(j: Reply, c: TaiAdapterConnectContext, userText: string, turnId: string, origin: TaiTurnOrigin, turnIndex: number) {
     const abort = () => j.abort.abort(); c.signal.addEventListener('abort', abort, { once: true });
     emit({ type: 'response.started', at: now(), responseId: j.id, source: responder.source, model: responder.model, ...(opts.mode === 'apple-intelligence' || opts.mode === 'qwen-apple' ? { speechSource: 'apple-native' as const } : {}) });
     const buffer = new SpeechSegments();
@@ -133,7 +150,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
       segments.forEach((segment, i) => { queued = queued.then(() => speakSegment(j, segment, last && i === segments.length - 1)).catch(err => { j.error ??= err; j.abort.abort(); }); });
     };
     try {
-      const text = await responder.respond(userText, { turnIndex, signal: j.abort.signal, currentTurnId: turnId, history: c.getConversation?.(), behaviorText: c.behavior?.text,
+      const text = await responder.respond(userText, { turnIndex, origin, signal: j.abort.signal, currentTurnId: turnId, sessionId: c.sessionId, history: c.getConversation?.(), behaviorText: (c.getBehavior?.() ?? c.behavior)?.text,
         ...(responder.streaming ? { onText: (delta: string) => { if (!current(j)) return; emit({ type: 'response.generated', at: now(), responseId: j.id, text: delta, cumulative: false }); enqueue(buffer.push(delta)); } } : {}),
         onReceipt: receipt => { if (current(j)) emit({ type: 'response.local-receipt', at: now(), responseId: j.id, receipt }); },
         onEvidence: (receipts, recommendation) => { if (current(j)) emit({ type: 'response.evidence', at: now(), responseId: j.id, receipts, recommendation }); },
@@ -175,6 +192,50 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
     if (id) emit({ type: 'response.cancelled', at: now(), responseId: id, remote: false });
   }
 
+  /** v6.8.5.3 Gate E reissue — LocAI Voice's `final`: `provisional` (closed on volatile words; wait for it to settle),
+   *  a settling repeat (`provisional: false`, same id), or a revision of the same audio (same id, more words). */
+  function onFinal(e: HelperEvent, at: number) {
+    const id = String(e.turnId), text = String(e.text), provisional = e.provisional === true;
+    const t = e.timing && typeof e.timing === 'object' ? e.timing as Record<string, unknown> : {};
+    const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
+    const closedOn = t.closedOn === 'provisional' || t.closedOn === 'final' || t.closedOn === 'settled' ? t.closedOn : undefined;
+    const audio = Array.isArray(e.audioMs) && e.audioMs.length === 2 && e.audioMs.every(x => typeof x === 'number') ? e.audioMs as [number, number] : undefined;
+    const timing: TaiVoiceTiming | undefined = closedOn ? { closedOn, partialTurnDelayMs: num(t.partialTurnDelayMs), finalTurnDelayMs: num(t.finalTurnDelayMs), appliedRevision: num(t.appliedRevision), pending: t.pending === true,
+      ...(typeof e.settledBy === 'string' && SETTLED_BY.has(e.settledBy) ? { settledBy: e.settledBy as TaiVoiceTiming['settledBy'] } : {}), ...(audio ? { audioMs: audio } : {}) } : undefined;
+    let turn = finals.get(id), changed = false;
+    if (!turn) {
+      // v6.8.5.3 Gate B: the transport sets the origin — a turn heard while ambient listening was armed is ambient.
+      turn = { text, responded: false, origin: captureAmbient ? 'ambient-wake' : 'active-speech', closedAt: at, cap: null, revisions: 0 };
+      finals.set(id, turn); if (finals.size > 200) { const first = finals.keys().next().value!; const old = finals.get(first); if (old?.cap) clearTimeout(old.cap); finals.delete(first); }
+      emit({ type: 'user.final', at, turnId: id, text, source: 'apple-transcribed', ...(timing ? { voiceTiming: timing } : {}) });
+    } else if (text !== turn.text) {
+      turn.text = text; turn.revisions++; changed = true;
+      if (!turn.responded) emit({ type: 'user.final', at, turnId: id, text, source: 'apple-transcribed', revision: true, voiceTiming: { ...(timing ?? { closedOn: 'final' }), revisions: turn.revisions } });
+    } else if (timing?.settledBy) emit({ type: 'user.final', at, turnId: id, text, source: 'apple-transcribed', revision: true, voiceTiming: { ...timing, settleWaitMs: Math.max(0, at - turn.closedAt) } });
+    const t0 = turn;
+    if (!t0.responded) {
+      if (provisional) {
+        // Closed on provisional words: the same audio may still grow. Reply once it settles, never twice.
+        t0.cap ??= setTimeout(() => { if (!t0.responded) { emit({ type: 'user.final', at: now(), turnId: id, text: t0.text, source: 'apple-transcribed', revision: true, voiceTiming: { closedOn: 'settled', settledBy: 'browser-cap', settleWaitMs: PROVISIONAL_SETTLE_CAP_MS } }); respond(id, t0); } }, PROVISIONAL_SETTLE_CAP_MS);
+        return;
+      }
+      respond(id, t0); return;
+    }
+    if (!changed) return;
+    // A revision after TAI already began answering: restart the reply with the full words only while nothing was heard
+    // and no look ran for it (a second capture would be a second grant for one request). Otherwise keep the reply.
+    const j = reply;
+    const lookRan = !!j && j.turnId === id && lookState().operationId !== j.lookOp;
+    const outcome: TaiVoiceTiming['lateRevision'] = !j || j.turnId !== id ? 'kept-reply-audible' : j.started ? 'kept-reply-audible' : lookRan ? 'kept-look-in-progress' : 'restarted';
+    emit({ type: 'user.final', at, turnId: id, text, source: 'apple-transcribed', revision: true, voiceTiming: { ...(timing ?? { closedOn: 'final' }), revisions: turn.revisions, lateRevision: outcome } });
+    if (outcome === 'restarted') void speakReply(text, id, turn.origin);
+  }
+  function respond(id: string, turn: SpokenTurn) {
+    if (turn.responded) return;
+    turn.responded = true; if (turn.cap) { clearTimeout(turn.cap); turn.cap = null; }
+    void speakReply(turn.text, id, turn.origin);
+  }
+
   function onHelper(e: HelperEvent) {
     for (const w of waiters.get(e.type) ?? []) w(e);
     waiters.delete(e.type);
@@ -204,12 +265,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
       // LocAI Voice. They are not shown as something the owner said; if the interruption is confirmed, LocAI Voice sends
       // them again unheld, and if it never is, the turn is dropped there and nothing of it reached the conversation.
       case 'partial': if (e.held === true) break; emit({ type: 'user.partial', at, turnId: String(e.turnId), text: String(e.text), source: 'apple-transcribed', cumulative: true }); break;
-      case 'final':
-        if (finals.has(String(e.turnId))) break;
-        finals.add(String(e.turnId)); if (finals.size > 200) finals.delete(finals.values().next().value!);
-        emit({ type: 'user.final', at, turnId: String(e.turnId), text: String(e.text), source: 'apple-transcribed' });
-        void speakReply(String(e.text), String(e.turnId));
-        break;
+      case 'final': onFinal(e, at); break;
       case 'ttsStarted': {
         if(typeof e.voiceId==='string')emit({type:'voice.resolved',at,requestedId:voiceId,resolvedId:e.voiceId||null,label:typeof e.voiceLabel==='string'?e.voiceLabel:null});
         const segment = speech.get(String(e.utteranceId));
@@ -293,7 +349,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
       return received.voices as TaiVoice[];
     },
     async connect(c) {
-      ctx = c; voiceId = c.voiceId; finals.clear();
+      ctx = c; voiceId = c.voiceId; for (const f of finals.values()) if (f.cap) clearTimeout(f.cap); finals.clear();
       await responder.prepare?.(c.signal);
       if (c.signal.aborted) throw new DOMException('Local session setup cancelled', 'AbortError');
       await ensureHelper();
@@ -308,7 +364,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
     },
     async startCapture() {
       if (ctx?.signal.aborted) return;
-      const ambient = ambientCapture();   // v6.8.5 M9: armed by the owner → LocAI Voice passes on only addressed words
+      const ambient = ambientCapture(); captureAmbient = !!ambient;   // v6.8.5 M9: armed by the owner → LocAI Voice passes on only addressed words
       // mode: a label the launcher keeps beside LocAI Voice's barge-in counts (Gate C); never forwarded to LocAI Voice.
       await command({ cmd: 'start', locale: opts.locale ?? 'en-US', maxSeconds: ambient?.maxSeconds ?? opts.maxCaptureSeconds ?? 300, ...(ambient ? { ambient: { wakePhrases: ambient.wakePhrases } } : {}), ...(opts.mode ? { mode: opts.mode } : {}) });
       await applyInterruptionPolicy();
@@ -316,7 +372,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
     /** v6.8.5.2 Gate D — send the owner's choice again (it applies from LocAI Voice's next decision). */
     async setInterruptionPolicy() { await applyInterruptionPolicy(); },
     async stopCapture() { await command({ cmd: 'stop' }); },
-    async sendText(turnId, text) { await speakReply(text, turnId); },
+    async sendText(turnId, text) { await speakReply(text, turnId, 'typed'); },
     interrupt: interruptReply,
     async stop() {
       reply?.abort.abort();

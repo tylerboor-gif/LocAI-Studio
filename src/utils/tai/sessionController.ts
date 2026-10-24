@@ -89,6 +89,25 @@ export class TaiSessionController {
 
   /* ── observable store (useSyncExternalStore-compatible) ── */
   getSnapshot = (): TaiSessionV1 => this.session;
+  /** v6.8.5.3 Gate C — the style the live local session uses from its next turn. */
+  private liveBehavior: import('./behaviorPrefs').TaiBehaviorPrefs | undefined;
+  /**
+   * v6.8.5.3 Gate C — the owner changed TAI's communication style. A live LOCAL session (no egress) uses it from the
+   * next turn: same TAI, same session, no reconnect. A paid/Live realtime session cannot update its instructions safely,
+   * so the change is PENDING for the next explicitly approved session — never a silent reconnect, bill or "applied".
+   * With nothing live, the next explicit start uses it. Returns what happened.
+   */
+  applyBehavior(prefs: import('./behaviorPrefs').TaiBehaviorPrefs): 'next-turn' | 'pending-next-session' | 'next-start' {
+    const live = !['idle', 'stopped', 'error'].includes(this.session.state) && !!this.adapter;
+    if (!live) return 'next-start';
+    if (this.adapter!.disclosure.egress !== 'none') {
+      this.session = { ...this.session, behaviorPendingHash: prefs.hash === this.session.behaviorHash ? undefined : prefs.hash };
+      this.listeners.forEach(fn => fn()); return 'pending-next-session';
+    }
+    this.liveBehavior = prefs;
+    this.session = { ...this.session, behaviorHash: prefs.hash, behaviorPendingHash: undefined };
+    this.listeners.forEach(fn => fn()); return 'next-turn';
+  }
   subscribe = (fn: () => void): (() => void) => { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; };
   get currentAdapter(): TaiVoiceAdapter | null { return this.adapter; }
   modes(): TaiSessionMode[] { return Object.keys(this.opts.adapters) as TaiSessionMode[]; }
@@ -157,6 +176,7 @@ export class TaiSessionController {
       const epoch = ++this.epochSeq;
       this.session = newTaiSession({ sessionId: this.newId('tai'), mode, at: this.now(), epoch, voice: { adapter: mode, id: opts.voiceId ?? null, label: null } });
       this.session.behaviorHash = opts.behavior?.hash;
+      this.liveBehavior = opts.behavior;
       if (adapter?.disclosure.egress === 'google-live') this.session.billing = { provider:'gemini',profileId:adapter.disclosure.profileId!,tier:adapter.disclosure.tier ?? 'unknown',costClass:adapter.disclosure.costClass ?? 'unknown',modality:'tokens',entitlement:'unverified',pricingAsOf:adapter.disclosure.rateAsOf };
       this.consent = opts.consent ?? null;
       this.listeners.forEach(fn => fn());
@@ -169,6 +189,7 @@ export class TaiSessionController {
       try {
         if (adapter.capabilities.capture) this.mic = this.audio.acquire('microphone', mode, epoch);
         await abortable(adapter.connect({ sink: this.sinkFor(epoch, mode), voiceId: opts.voiceId ?? null, behavior: opts.behavior, signal,
+          getBehavior: () => epoch === this.session.epoch ? this.liveBehavior : opts.behavior,
           sessionId: this.session.sessionId, consent: this.consent ?? undefined,
           getConversation: () => epoch === this.session.epoch ? this.session.turns : [] }), signal);
         if (epoch !== this.session.epoch || this.abort?.signal.aborted) return this.session; // superseded/cancelled while connecting

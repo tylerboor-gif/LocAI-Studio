@@ -1910,7 +1910,7 @@ export function Composer({ projects, presets, rolePresets, catalogs, connections
   });
   useEffect(() => () => publishComposerActions(null), []);
   return (
-    <div className="hub-composer nj-composer">
+    <div className="hub-composer nj-composer" data-tai-avoid>
       {onCancel && <button type="button" className="btn btn-ghost nj-close" onClick={onCancel} title="Back to the current job">×</button>}
       <section className="nj-card" data-section="identity">
         <div className="nj-card-head">

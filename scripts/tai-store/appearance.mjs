@@ -16,7 +16,9 @@ export const APPEARANCE_QUALITY = ['auto', 'high', 'balanced', 'low'];
 /** Ranges of the companion's own controls (TaiCompanion.tsx); a parity test keeps the two tables equal. */
 export const APPEARANCE_LIMITS = Object.freeze({
   volatility: [0, 1],
-  horizon: Object.freeze({ intensity: [0, 1.5], opacity: [0, 1], depth: [0, 1], blackPoint: [0, 1], speechRipples: [0, 1], warp: [0, 1], hexBreath: [0, 1], bend: [0, 1.6], size: [0.85, 1.3], drag: [0, 1.2], ring: [0, 1.5] }),
+  horizon: Object.freeze({ intensity: [0, 1.5], opacity: [0, 1], depth: [0, 1], blackPoint: [0, 1], speechRipples: [0, 1], warp: [0, 1], hexBreath: [0, 1], bend: [0, 1.6], size: [0.85, 1.3], drag: [0, 1.2], ring: [0, 1.5],
+    // v6.8.5.3 Gate D — the Hex Tunnel (durations in ms; the rest as fractions).
+    tunnelQuickMs: [300, 900], tunnelAskMs: [400, 1400], tunnelDepth: [0, 1.5], tunnelAccel: [0, 1.5], tunnelShear: [0, 1.5], tunnelGlow: [0, 1.5] }),
 });
 const clamp = (n, [lo, hi]) => Math.min(hi, Math.max(lo, n));
 const num = (v) => typeof v === 'number' && Number.isFinite(v);

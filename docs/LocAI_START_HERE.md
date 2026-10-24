@@ -1,4 +1,10 @@
-# Current: LocAI v6.8.5.2 — owner-accepted integrated development baseline
+# Current development candidate: LocAI v6.8.5.3 — The First Walk
+
+**INDEPENDENTLY QUALIFIED DEVELOPMENT CANDIDATE / OWNER PROMOTION PENDING / NOT OFFICIALLY RELEASED.** The final uncached 17-suite grid passed 324/324 with no reuse, skips, unknowns or unrun files. The previous two failed campaigns and all recovery evidence remain preserved. Exact source identity and archive checksum are in the [v6.8.5.3 recovery report](qualification/v6.8.5.3/gate-f/RECOVERY-REPORT.md). Version/typecheck/build passed. Owner-smoke evidence remains limited to screen geometry/evidence, camera and ambient visuals, and composer navigation. Native speech-turn reliability and other owner-Mac/provider-live checks are not claimed. GitHub #71 is deferred. The integrated, owner-accepted v6.8.5.2 baseline remains preserved below.
+
+---
+
+# Historical integrated development baseline: LocAI v6.8.5.2
 
 **OWNER ACCEPTED WITH DOCUMENTED EXCEPTIONS / IMPACT-SCOPED QUALIFICATION RECONCILED / INTEGRATED DEVELOPMENT BASELINE / NOT OFFICIALLY RELEASED.** `main` contains validated checkpoint `1c9060c7d253ecbc308909da84efe94025ed9c2c` followed by documentation-only closeout commits; qualified source/test SHA is `267345c947a91d51a068212f29f6060e07316d97`. All 308 current test files reconcile PASS across 17 blocking suites (114 fresh uncached + 194 valid carry-forward); this is not one complete fresh-grid run. Two historical-closed tests remain outside the inventory. The [final reconciliation](qualification/v6.8.5.2/gate-f/FINAL-MOUNTED-UI-RECONCILIATION-20261023.md), [inventory](qualification/v6.8.5.2/gate-f/FINAL-RECONCILIATION-20261023.json), [BUILD_STATE](../BUILD_STATE.md), and [RESUME](../RESUME.md) retain provenance. Verified downloadable evidence archive SHA-256: `1846ed8eba19d42edb82e87cd6acc23b05c38c685238c7b007fff198b388e8cd`.
 

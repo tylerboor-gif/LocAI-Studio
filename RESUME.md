@@ -1,8 +1,14 @@
-# Resume — v6.8.5.2 integrated development baseline
+# Resume — LocAI v6.8.5.3 qualified candidate / owner promotion pending
 
-The owner accepted the final impact-scoped qualification reconciliation and authorized baseline promotion. Remote `main` contains validated checkpoint `1c9060c7d253ecbc308909da84efe94025ed9c2c` followed by documentation-only closeout commits (candidate `267345c947a91d51a068212f29f6060e07316d97` remains the qualified source/test identity). The 17-suite inventory reconciles 308/308 PASS: 114 fresh uncached executions and 194 input-valid carry-forward receipts; zero failed or outstanding current files, with two historical-closed tests excluded. This is not a single fresh full-grid run. Subsequent closeout edits are documentation-only and will be recorded separately from the qualified source/test identity.
+**INDEPENDENTLY QUALIFIED DEVELOPMENT CANDIDATE / OWNER PROMOTION PENDING / NOT OFFICIALLY RELEASED.** Final uncached grid on `b869676fd9caa50faacc36a2e95b322bba992f8d`: 17 suites, 324 executed, 324 passed, zero failed/reused/skipped/unknown/not-run. Earlier 318/324 and 322/324 failures remain archived unchanged.
 
-Final evidence archive SHA-256: `1846ed8eba19d42edb82e87cd6acc23b05c38c685238c7b007fff198b388e8cd`; outer archive and internal manifest verified. Read the [final report](docs/qualification/v6.8.5.2/gate-f/FINAL-MOUNTED-UI-RECONCILIATION-20261023.md), [file-level inventory](docs/qualification/v6.8.5.2/gate-f/FINAL-RECONCILIATION-20261023.json), and [GitHub issue #69](https://github.com/tylerboor-gif/LocAI-Studio/issues/69). No packaged desktop release, release tag or paid provider call is authorized.
+Scoped owner-smoke evidence is OWNER ACCEPTED only for the specifically reported screen-geometry/vision evidence, camera and ambient visuals, and composer navigation. Native speech-turn reliability is not blanket accepted; #71 is deferred.
+
+Version, forced typecheck and production build passed. Qualified tree is `4cffb0501e56d0e9419c5567b7d192c2c357164b`; source/test fingerprint `5fbce0aa009673f8bad75eaa075fa0ed132b929a48cf97998dd7e2234e3dc36e` (1,286 entries). Evidence archive SHA-256: `c6c9f7cc34a5afe393304862c1156e563d03e5b1c71beaddbfad7cc3a0297841`. See recovery report and original qualification report. Native owner checks remain bounded/pending; #71 is deferred. No merge, tag, paid call or official RELEASE.
+
+Owner-authorized focused correction of the two residual historical handoff contracts is committed at `f9c184f1d6a244b101c29d85ab86374e9684a716` (tree `0684f91a69268f0bb10d5e906041fe5c831c7d67`, fingerprint `5fbce0aa009673f8bad75eaa075fa0ed132b929a48cf97998dd7e2234e3dc36e`). Both affected files pass individually uncached; version, forced typecheck and build pass. The two full-grid outcomes remain unchanged and failed. No further grid is authorized.
+
+---
 
 # v6.8.5.2 — COMPOSER VISUAL RECOVERY / OWNER REVIEW HOLD
 

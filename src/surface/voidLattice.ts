@@ -21,28 +21,19 @@ export function voidLineIntensity(distance: number, band: number): number {
   return (0.34 + 0.62 * shoulder * shoulder) * fade;
 }
 
-/** Keep the pinch within the first row even if the owner's surface-cell setting changes. */
+/** v6.8.5.3 Gate P — the one envelope both renderers use: about 2.5 cells of bend and 0.4 cell of inward pull, whatever the
+ *  owner's surface-cell setting (bounded by VOID_ENVELOPE's caps through the claim). */
+export const VOID_CELLS = Object.freeze({ band: 2.5, push: 0.4 });
 export function cellRelativeVoid(v: LatticeVoid, cell: number): LatticeVoid {
-  const band = Math.min(v.band, Math.max(1, cell * 0.65));
-  return { geom: v.geom, band, push: Math.min(v.push, band * 0.73) };
-}
-
-/** Composer-only handoff between the two EXISTING fields. SVGs are alpha masks, never a drawn lattice/canvas.
- * The horizon stays unchanged outside the cell-relative band; the Surface Field owns the nearest bent row. */
-export function voidHandoffMasks(v: LatticeVoid, width: number, height: number): { surface: string; horizon: string } {
-  const {geom:g,band} = v, x=g.x-band, y=g.y-band, w=g.w+2*band, h=g.h+2*band, r=g.r+band;
-  const rect=`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}"`;
-  const svg=(body:string)=>`url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${body}</svg>`)}")`;
-  const hole=`M${x+r} ${y}H${x+w-r}A${r} ${r} 0 0 1 ${x+w} ${y+r}V${y+h-r}A${r} ${r} 0 0 1 ${x+w-r} ${y+h}H${x+r}A${r} ${r} 0 0 1 ${x} ${y+h-r}V${y+r}A${r} ${r} 0 0 1 ${x+r} ${y}Z`;
-  return {surface:svg(`${rect} fill="white"/>`),horizon:svg(`<path fill="white" fill-rule="evenodd" d="M0 0H${width}V${height}H0Z${hole}"/>`)};
+  const band = Math.min(v.band, Math.max(1, cell * VOID_CELLS.band));
+  return { geom: v.geom, band, push: Math.min(v.push, cell * VOID_CELLS.push, band * 0.2) };
 }
 
 export function displaceLatticePoint(x: number, y: number, v: LatticeVoid): LatticePoint {
   if (v.band <= 0 || v.push <= 0) return [x, y];
   const d = voidDistance(x, y, v.geom);
   if (d >= v.band) return [x, y];
-  const t = Math.max(0, d / v.band), smooth = 1 - t * t * (3 - 2 * t);
-  const amount = v.push * smooth * smooth;
+  const t = Math.max(0, d / v.band), amount = v.push * (1 - t) ** 2 * (1 + 4 * t);   // voidGlsl.ts pull, mirrored
   const dx = x - v.geom.x - v.geom.w / 2, dy = y - v.geom.y - v.geom.h / 2;
   const radius = Math.max(v.geom.r, v.band / 2);
   const qx = Math.abs(dx) - Math.max(v.geom.w / 2 - radius, 0);
@@ -50,7 +41,7 @@ export function displaceLatticePoint(x: number, y: number, v: LatticeVoid): Latt
   const len = Math.hypot(qx, qy);
   const nx = qx > 0 && qy > 0 ? qx / len : qx > qy ? 1 : 0;
   const ny = qx > 0 && qy > 0 ? qy / len : qx > qy ? 0 : 1;
-  // A shader samples OUTWARD; drawing lattice positions moves them INWARD, towards the opening.
+  // The shader samples OUTWARD (voidGlsl.ts); drawn lattice positions fall INWARD, toward and over the lip.
   return [x - (dx < 0 ? -nx : nx) * amount, y - (dy < 0 ? -ny : ny) * amount];
 }
 
@@ -81,4 +72,12 @@ export function buildVoidLattice(v: LatticeVoid, cell: number, width: number, he
     }
   }
   return { bounds: { x: left, y: top, w: right - left, h: bottom - top }, hexagons };
+}
+
+/** One opening as the shaders' two vec4s (voidGlsl.ts): centre + half size, then radius, band, push, amount. Shared by
+ *  the Surface Field and the TAI horizon so both receive the same cell-relative envelope. */
+export function voidUniforms(vd: { geom: VoidGeometry | null; band: number; push: number; amount: number }, cell: number): { V: [number, number, number, number]; S: [number, number, number, number] } {
+  if (!vd.geom || vd.amount <= 0) return { V: [0, 0, 0, 0], S: [0, 0, 0, 0] };
+  const local = cellRelativeVoid({ geom: vd.geom, band: vd.band, push: vd.push }, cell);
+  return { V: [vd.geom.x + vd.geom.w / 2, vd.geom.y + vd.geom.h / 2, vd.geom.w / 2, vd.geom.h / 2], S: [vd.geom.r, local.band, local.push, vd.amount] };
 }

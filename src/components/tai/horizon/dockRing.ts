@@ -7,7 +7,7 @@
  * Animation on opacity, and which flashes on real playback marks. It never
  * lenses anything.
  */
-import { horizon, subscribeHorizon, subscribeMarks, ringTint, GEOMETRY, STATE_PROFILES, VISION_PROFILES } from './horizonBus';
+import { horizon, subscribeHorizon, subscribeMarks, ringTint, ambientHot, GEOMETRY, STATE_PROFILES, VISION_PROFILES, LENS_TIGHTEN } from './horizonBus';
 
 export class DockRing {
   private wrap = document.createElement('div');
@@ -72,8 +72,9 @@ export class DockRing {
 
   private draw(size: number, dpr: number, Rh: number): void {
     const st = horizon.state, W = Math.round(size * dpr), c = W / 2, rh = Rh * dpr;
-    const tint = ringTint(st.state, st.micOn);
-    const col = st.dark ? [0.86 * tint[0], 0.89 * tint[1], tint[2]] : [0.62 * tint[0], 0.76 * tint[1], tint[2]];
+    const tint = ringTint(st.state, st.micOn), hot = ambientHot(st.state, st.micOn);
+    // v6.8.5.3 Gate E reissue (E): a hot ambient microphone turns the Mini's ring a restrained red (the core stays calm).
+    const col = hot ? (st.dark ? [1.0, 0.30, 0.32] : [0.86, 0.16, 0.20]) : st.dark ? [0.86 * tint[0], 0.89 * tint[1], tint[2]] : [0.62 * tint[0], 0.76 * tint[1], tint[2]];
     const w = 0.02 * STATE_PROFILES[st.state].ringWidth;
     for (const [cv, gain] of [[this.base, 0.8], [this.flash, 1.6]] as const) {
       cv.width = cv.height = W; cv.style.width = cv.style.height = `${size}px`;
@@ -100,6 +101,11 @@ export class DockRing {
         img.data[o + 3] = alpha * 255;
       }
       ctx.putImageData(img, 0, 0);
+      if (cv === this.base && hot) {
+        // …with one clear red dot ON the ring at 12 o'clock while the ambient microphone is capturing.
+        ctx.save(); ctx.globalAlpha = st.settings.opacity; ctx.fillStyle = st.dark ? '#ff4d52' : '#db2a33';
+        ctx.beginPath(); ctx.arc(c, c - rh, Math.max(3 * dpr, rh * 0.06), 0, Math.PI * 2); ctx.fill(); ctx.restore();
+      }
       // Same sight state, drawn once into the EXISTING sprite on a state change. No extra canvas or animation loop.
       const vp = VISION_PROFILES[st.visionStage];
       if (cv === this.base && st.visionKind && (vp.aperture || vp.frame)) {
@@ -107,14 +113,28 @@ export class DockRing {
         ctx.strokeStyle = st.visionKind === 'camera' ? '#62bd9a' : '#ce7bce';
         ctx.lineWidth = Math.max(1, dpr);
         if (st.visionKind === 'camera') {
+          // v6.8.5.3 Gate E: TAI is the lens — a tightened, crisp ring, never blades over the core. Reissue: the same bold
+          // optics as the full horizon, in the ring's inner edge only — a focus scale (every 5th tick long), a fixed index
+          // at 12 o'clock and six iris-blade edges in the rim band. The sensor tally shows only during the native request.
           ctx.globalAlpha *= vp.aperture;
-          const aperture = vp.open * rh * .9;
-          for (let i = 0; i < 7; i++) {
-            const a = i * Math.PI * 2 / 7, next = a + Math.PI * 2 / 7;
-            ctx.beginPath(); ctx.moveTo(c + Math.cos(a) * aperture, c + Math.sin(a) * aperture);
-            ctx.quadraticCurveTo(c + Math.cos(a + .3) * aperture * 1.08, c + Math.sin(a + .3) * aperture * 1.08, c + Math.cos(next) * aperture, c + Math.sin(next) * aperture);
-            ctx.lineTo(c + Math.cos(next + .48) * rh * .9, c + Math.sin(next + .48) * rh * .9); ctx.stroke();
+          const R = rh * (1 - LENS_TIGHTEN);
+          ctx.beginPath(); ctx.arc(c, c, R, 0, Math.PI * 2); ctx.stroke();
+          ctx.strokeStyle = st.dark ? '#d9f5ea' : '#1f5e4c';
+          const rack = st.visionStage === 'requested' || st.visionStage === 'selecting' ? 0.06 : 0;   // racked until the still is taken
+          for (let i = 0; i < 60; i++) {
+            const a = i / 60 * Math.PI * 2 + rack - Math.PI / 2, major = i % 5 === 0, r0 = R * (major ? 0.865 : 0.915), r1 = R * 0.962;
+            ctx.globalAlpha = st.settings.opacity * vp.aperture * (major ? 0.95 : 0.6); ctx.lineWidth = Math.max(1, dpr) * (major ? 1.3 : 0.9);
+            ctx.beginPath(); ctx.moveTo(c + Math.cos(a) * r0, c + Math.sin(a) * r0); ctx.lineTo(c + Math.cos(a) * r1, c + Math.sin(a) * r1); ctx.stroke();
           }
+          ctx.globalAlpha = st.settings.opacity * vp.aperture; ctx.fillStyle = st.dark ? '#ffffff' : '#123c31';
+          ctx.beginPath(); ctx.moveTo(c, c - R * 0.872); ctx.lineTo(c - R * 0.02, c - R * 0.835); ctx.lineTo(c + R * 0.02, c - R * 0.835); ctx.closePath(); ctx.fill();
+          ctx.globalAlpha = st.settings.opacity * vp.aperture * 0.55; ctx.lineWidth = Math.max(1, dpr);
+          const rA = R * 0.80, rOut = R * 0.85, len = Math.sqrt(rOut * rOut - rA * rA);
+          for (let i = 0; i < 6; i++) {
+            const th = i * Math.PI / 3 + 0.32, nx = Math.cos(th), ny = Math.sin(th), tx = -ny, ty = nx;
+            ctx.beginPath(); ctx.moveTo(c + nx * rA, c + ny * rA); ctx.lineTo(c + nx * rA + tx * len, c + ny * rA + ty * len); ctx.stroke();
+          }
+          ctx.globalAlpha = st.settings.opacity;
           if (st.visionStage === 'capturing') { ctx.fillStyle = '#40de84'; ctx.beginPath(); ctx.arc(c, c - rh * .94, 2 * dpr, 0, Math.PI * 2); ctx.fill(); }
         } else {
           ctx.globalAlpha *= vp.frame;

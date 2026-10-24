@@ -10,8 +10,17 @@ export function loadVoicePrefs(): VoicePrefs {
 export function saveVoicePrefs(p: VoicePrefs) { try { globalThis.localStorage?.setItem(KEY, JSON.stringify(p)); } catch { /* private mode: keep in memory */ } }
 
 const MODE_KEY = 'locai:tai:preferred-transport:v1';
+/* v6.8.5.3 Gate E — the rehearsal (fixture) transports leave TAI's settings rail. They stay as deterministic fixtures for
+   tests and owner diagnostics: TAI Tuning › Diagnostics can show them again ("Deterministic fixture sessions", off by
+   default). A saved preference for one is honoured only while that switch is on; otherwise it reads as Notes only. */
+export const FIXTURE_TRANSPORTS: ReadonlySet<TaiSessionMode> = new Set(['fixture', 'apple-local']);
+const FIXTURE_KEY = 'locai.tai.fixtureTransports';
+const fixtureListeners = new Set<() => void>();
+export const fixtureTransportsEnabled = (): boolean => { try { return globalThis.localStorage?.getItem(FIXTURE_KEY) === '1'; } catch { return false; } };
+export function setFixtureTransports(on: boolean) { try { if (on) localStorage.setItem(FIXTURE_KEY, '1'); else localStorage.removeItem(FIXTURE_KEY); } catch { /* a convenience */ } for (const f of fixtureListeners) f(); }
+export const subscribeFixtureTransports = (f: () => void) => { fixtureListeners.add(f); return () => { fixtureListeners.delete(f); }; };
 export function loadTaiTransportPreference(): TaiSessionMode {
-  try { const mode = globalThis.localStorage?.getItem(MODE_KEY); return ['text','fixture','apple-local','qwen-local','qwen-text','xai-realtime','gemini-live-free','gemini-live-paid','apple-intelligence','qwen-apple'].includes(mode ?? '') ? mode as TaiSessionMode : 'text'; }
+  try { const mode = globalThis.localStorage?.getItem(MODE_KEY); if (FIXTURE_TRANSPORTS.has(mode as TaiSessionMode) && !fixtureTransportsEnabled()) return 'text'; return ['text','fixture','apple-local','qwen-local','qwen-text','xai-realtime','gemini-live-free','gemini-live-paid','apple-intelligence','qwen-apple'].includes(mode ?? '') ? mode as TaiSessionMode : 'text'; }
   catch { return 'text'; }
 }
 /** An inert next-session preference. Never a persisted session or approval. */

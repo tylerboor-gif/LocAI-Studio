@@ -19,7 +19,10 @@ import { TaiSessionController } from '../../src/utils/tai/sessionController';
 import { TRANSPORT_ORDER, TRANSPORT_LABEL, DEFAULT_LOCAL_MODE } from '../../src/utils/tai/host';
 import { newTaiSession, reduceTaiSession, transcriptLines, type TaiAssistantTurnV1, type TaiSessionEvent } from '../../src/utils/tai/sessionProtocol';
 import { loadTaiTransportPreference } from '../../src/utils/tai/voicePrefs';
-import type { TaiResponder } from '../../src/utils/tai/responder';
+import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
+import type { MemoryHit } from '../../src/utils/tai/contracts/memory';
+import type { TaiTurnRoute } from '../../src/utils/tai/sessionProtocol';
+import { withMemory } from '../../src/utils/tai/memory/withMemory';
 import { provesAsync, proves, finishEvidenceSuite } from '../support/evidence';
 
 const realFetch = globalThis.fetch;
@@ -132,18 +135,47 @@ proves({ claim: ['v685.selector'], id: 'v685.m3.selector_order_labels_and_old_mo
   }
 });
 
-proves({ claim: ['v685.selector'], id: 'v685.m3.qwen_control_unchanged', evidence: 'source-static', sourceRef: 'host.ts qwen-local factory line equals the qualified v6.8.4.3 baseline (de3a459), apart from M7\'s shared-memory wrapper' }, () => {
+provesAsync({ claim: ['v685.selector'], id: 'v685.m3.qwen_control_unchanged', evidence: ['source-static', 'production-callsite', 'production-behavior'], sourceRef: 'host.ts qwen-local responder pipeline + canonical shared withMemory adapter + deterministic supplied-memory control' }, async () => {
   const line = (src: string) => src.split('\n').find(l => l.trim().startsWith("'qwen-local': () => createAppleSpeechAdapter("))?.trim();
   const baseline = execFileSync('git', ['show', 'de3a459fedb370fd32a548bbc31a0e2fc594ea8b:src/utils/tai/host.ts'], { encoding: 'utf8' });
-  // v6.8.5 M7 (recorded decision): "all three local options recall the same facts" from TAI's one memory, so the
-  // control's responder is wrapped in withMemory(…). Everything else must still equal the baseline exactly.
+  // M7 wraps the control's baseline Qwen responder in the same canonical memory adapter as the other local brains;
+  // D2 adds host-owned navigation outside that adapter and does not replace the responder or memory store.
   const current = line(readFileSync('src/utils/tai/host.ts', 'utf8'))!;
-  assert.match(current, /responder: withMemory\(/, 'the control recalls from the one shared memory');
-  // v6.8.5.2 (recorded decision): the Qwen model card's sampling reaches the control too (its defaults are the baseline
-  // worker values, so an untouched card leaves the control exactly as it was). Nothing else may differ.
+  const baselineControl = line(baseline)!;
+  assert.match(readFileSync('src/utils/tai/host.ts', 'utf8'), /import \{ withMemory \} from '\.\/memory\/withMemory'/, 'all local modes use the shared memory adapter');
+  assert.match(current, /responder: withNavigation\(withMemory\(/, 'the Qwen control composes navigation outside the shared-memory wrapper');
   assert.match(current, /getSampling: sampling/, 'the Qwen card applies to the control');
-  const withoutCard = current.replace(', getSampling: sampling })', ' })').replace('createQwenResponder({ getSampling: sampling })', 'createQwenResponder()');
-  assert.equal(withoutCard.replace(/responder: withMemory\((.*)\) \}\),$/, 'responder: $1 }),'), line(baseline), 'the control keeps its exact pipeline: Qwen (conductor) + Apple voice, no Apple Intelligence routing or assist');
+  const withoutCard = current.replaceAll(', getSampling: sampling', '').replace('createQwenResponder({ getSampling: sampling })', 'createQwenResponder()');
+  const baselineShape = withoutCard.replace('responder: withNavigation(withMemory(', 'responder: ').replace(/\)\)\) \}\),$/, ') }),');
+  assert.equal(baselineShape, baselineControl, 'the underlying control pipeline remains the qualified Qwen (conductor) + Apple voice responder, without Apple Intelligence routing or assist');
+
+  // The real wrapper delivers one supplied shared-memory result to its responder. Its routing record contains only
+  // the memory id/count, and the deterministic control performs no provider or other network egress.
+  const fact = 'The rehearsal control room is beside the north stairwell.';
+  const hit: MemoryHit = { memory: { id: 'shared-memory-control-room', text: fact, kind: 'fact', source: 'owner', createdAt: 1, updatedAt: 1, sourceRefs: [] }, score: 0.99, basis: 'keyword' };
+  let delivered: TaiResponderContext | undefined;
+  let egress = 0;
+  const routes: TaiTurnRoute[] = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async () => { egress++; throw new Error('unexpected provider/network egress'); }) as typeof fetch;
+  try {
+    const responder: TaiResponder = { source: 'qwen-local', label: 'Qwen control fixture', async respond(_text, context) {
+      delivered = context;
+      context.onRoute?.({ answeredBy: 'qwen', reason: 'deterministic memory-control fixture' });
+      return context.memory?.full.text ?? '';
+    } };
+    const control = withMemory(responder, { search: async query => { assert.match(query.text, /control room/i); return { hits: [hit], basis: 'keyword' }; } });
+    const answer = await control.respond('Where is the control room?', { turnIndex: 1, onRoute: route => routes.push(route) });
+    assert.ok(delivered?.memory, 'the responder receives recalled memory');
+    assert.match(answer, /north stairwell/, 'the Qwen control can use the shared memory in its response context');
+    assert.deepEqual(delivered!.memory!.full.ids, ['shared-memory-control-room']);
+    assert.equal(routes[0].memory?.recalled, 1);
+    assert.equal(routes[0].memory?.basis, 'keyword');
+    assert.deepEqual(routes[0].memory?.ids, ['shared-memory-control-room']);
+    assert.ok(Number.isFinite(routes[0].memory?.ms));
+    assert.doesNotMatch(JSON.stringify(routes), /north stairwell/, 'routing evidence records id/count, never memory text');
+    assert.equal(egress, 0, 'the injected memory and responder fixture made no provider/network call');
+  } finally { globalThis.fetch = originalFetch; }
 });
 
 finishEvidenceSuite('v6.8.5 M3 Apple Intelligence brain, hybrid and selector (fixture broker)');

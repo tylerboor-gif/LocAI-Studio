@@ -1,0 +1,444 @@
+{
+ "mini-hub-to-gallery-light": {
+  "events": [
+   [
+    "click",
+    0,
+    "Gallery",
+    true
+   ],
+   [
+    "route",
+    0,
+    "gallery"
+   ],
+   [
+    "tunnel",
+    0,
+    "\"quick\""
+   ]
+  ],
+  "samples": [
+   {
+    "t": 0,
+    "mode": "minimized",
+    "tunnel": true,
+    "kind": "quick",
+    "passage": null,
+    "route": "gallery"
+   },
+   {
+    "t": 48,
+    "mode": "minimized",
+    "tunnel": true,
+    "kind": "quick",
+    "passage": "on",
+    "route": "gallery"
+   },
+   {
+    "t": 496,
+    "mode": "minimized",
+    "tunnel": true,
+    "kind": "quick",
+    "passage": null,
+    "route": "gallery"
+   },
+   {
+    "t": 528,
+    "mode": "minimized",
+    "tunnel": false,
+    "kind": null,
+    "passage": null,
+    "route": "gallery"
+   }
+  ]
+ },
+ "mini-gallery-to-roundtable-dark": {
+  "events": [
+   [
+    "click",
+    0,
+    "Roundtable",
+    true
+   ],
+   [
+    "route",
+    0,
+    "roundtable"
+   ],
+   [
+    "tunnel",
+    0,
+    "\"quick\""
+   ]
+  ],
+  "samples": [
+   {
+    "t": 0,
+    "mode": "minimized",
+    "tunnel": true,
+    "kind": "quick",
+    "passage": null,
+    "route": "roundtable"
+   },
+   {
+    "t": 48,
+    "mode": "minimized",
+    "tunnel": true,
+    "kind": "quick",
+    "passage": "on",
+    "route": "roundtable"
+   },
+   {
+    "t": 496,
+    "mode": "minimized",
+    "tunnel": true,
+    "kind": "quick",
+    "passage": null,
+    "route": "roundtable"
+   },
+   {
+    "t": 528,
+    "mode": "minimized",
+    "tunnel": false,
+    "kind": null,
+    "passage": null,
+    "route": "roundtable"
+   }
+  ]
+ },
+ "ask-say-testlab-to-compare-dark": {
+  "events": [
+   [
+    "say",
+    0,
+    "TAI, take me to Compare"
+   ],
+   [
+    "route",
+    0,
+    "compare"
+   ],
+   [
+    "tunnel",
+    0,
+    "\"ask\""
+   ],
+   [
+    "publish",
+    0,
+    "{\"mode\":\"full\",\"state\":\"rest\",\"micOn\":false,\"reduc"
+   ],
+   [
+    "publish",
+    0,
+    "{\"mode\":\"minimized\",\"state\":\"rest\",\"micOn\":false,\""
+   ],
+   [
+    "tai-said",
+    0,
+    "Here's Compare."
+   ]
+  ],
+  "samples": [
+   {
+    "t": 0,
+    "mode": "minimized",
+    "tunnel": true,
+    "kind": "ask",
+    "passage": null,
+    "route": "compare"
+   },
+   {
+    "t": 48,
+    "mode": "minimized",
+    "tunnel": true,
+    "kind": "ask",
+    "passage": "on",
+    "route": "compare"
+   },
+   {
+    "t": 704,
+    "mode": "minimized",
+    "tunnel": true,
+    "kind": "ask",
+    "passage": null,
+    "route": "compare"
+   },
+   {
+    "t": 736,
+    "mode": "minimized",
+    "tunnel": false,
+    "kind": null,
+    "passage": null,
+    "route": "compare"
+   }
+  ]
+ },
+ "reduced-gallery-to-roundtable-light": {
+  "events": [
+   [
+    "click",
+    0,
+    "Roundtable",
+    true
+   ],
+   [
+    "route",
+    0,
+    "roundtable"
+   ]
+  ],
+  "samples": [
+   {
+    "t": 0,
+    "mode": "minimized",
+    "tunnel": false,
+    "kind": null,
+    "passage": null,
+    "route": "roundtable"
+   }
+  ]
+ },
+ "slider-depth150-shear150": {
+  "events": [
+   [
+    "tunnel",
+    0,
+    "\"quick\""
+   ]
+  ],
+  "samples": [
+   {
+    "t": 0,
+    "mode": "full",
+    "tunnel": true,
+    "kind": "quick",
+    "passage": null,
+    "route": "hub-test-lab"
+   },
+   {
+    "t": 112,
+    "mode": "full",
+    "tunnel": true,
+    "kind": "quick",
+    "passage": "on",
+    "route": "hub-test-lab"
+   },
+   {
+    "t": 512,
+    "mode": "full",
+    "tunnel": true,
+    "kind": "quick",
+    "passage": null,
+    "route": "hub-test-lab"
+   }
+  ]
+ },
+ "full-narrow-hub-ask-light": {
+  "events": [
+   [
+    "tunnel",
+    0,
+    "\"ask\""
+   ]
+  ],
+  "samples": [
+   {
+    "t": 0,
+    "mode": "full",
+    "tunnel": true,
+    "kind": "ask",
+    "passage": null,
+    "route": "hub-test-lab"
+   },
+   {
+    "t": 64,
+    "mode": "full",
+    "tunnel": true,
+    "kind": "ask",
+    "passage": "on",
+    "route": "hub-test-lab"
+   },
+   {
+    "t": 704,
+    "mode": "full",
+    "tunnel": true,
+    "kind": "ask",
+    "passage": null,
+    "route": "hub-test-lab"
+   },
+   {
+    "t": 752,
+    "mode": "full",
+    "tunnel": false,
+    "kind": null,
+    "passage": null,
+    "route": "hub-test-lab"
+   }
+  ]
+ },
+ "full-testlab-to-projects-dark": {
+  "events": [
+   [
+    "click",
+    0,
+    "Projects",
+    true
+   ],
+   [
+    "route",
+    0,
+    "projects"
+   ],
+   [
+    "tunnel",
+    0,
+    "\"quick\""
+   ],
+   [
+    "publish",
+    0,
+    "{\"mode\":\"full\",\"state\":\"rest\",\"micOn\":false,\"reduc"
+   ],
+   [
+    "publish",
+    0,
+    "{\"mode\":\"minimized\",\"state\":\"rest\",\"micOn\":false,\""
+   ]
+  ],
+  "samples": [
+   {
+    "t": 0,
+    "mode": "minimized",
+    "tunnel": true,
+    "kind": "quick",
+    "passage": null,
+    "route": "projects"
+   },
+   {
+    "t": 48,
+    "mode": "minimized",
+    "tunnel": true,
+    "kind": "quick",
+    "passage": "on",
+    "route": "projects"
+   },
+   {
+    "t": 496,
+    "mode": "minimized",
+    "tunnel": true,
+    "kind": "quick",
+    "passage": null,
+    "route": "projects"
+   },
+   {
+    "t": 528,
+    "mode": "minimized",
+    "tunnel": false,
+    "kind": null,
+    "passage": null,
+    "route": "projects"
+   }
+  ]
+ },
+ "finding2-testlab-to-missioncontrol-light": {
+  "events": [
+   [
+    "click",
+    0,
+    "Mission Control",
+    true
+   ],
+   [
+    "route",
+    0,
+    "hub"
+   ],
+   [
+    "tunnel",
+    0,
+    "\"quick\""
+   ],
+   [
+    "publish",
+    0,
+    "{\"mode\":\"full\",\"state\":\"rest\",\"micOn\":false,\"reduc"
+   ],
+   [
+    "publish",
+    0,
+    "{\"mode\":\"minimized\",\"state\":\"rest\",\"micOn\":false,\""
+   ]
+  ],
+  "samples": [
+   {
+    "t": 0,
+    "mode": "minimized",
+    "tunnel": true,
+    "kind": "quick",
+    "passage": null,
+    "route": "hub"
+   },
+   {
+    "t": 48,
+    "mode": "minimized",
+    "tunnel": true,
+    "kind": "quick",
+    "passage": "on",
+    "route": "hub"
+   },
+   {
+    "t": 496,
+    "mode": "minimized",
+    "tunnel": true,
+    "kind": "quick",
+    "passage": null,
+    "route": "hub"
+   },
+   {
+    "t": 528,
+    "mode": "minimized",
+    "tunnel": false,
+    "kind": null,
+    "passage": null,
+    "route": "hub"
+   }
+  ]
+ },
+ "slider-depth0-glow150": {
+  "events": [
+   [
+    "tunnel",
+    0,
+    "\"quick\""
+   ]
+  ],
+  "samples": [
+   {
+    "t": 0,
+    "mode": "full",
+    "tunnel": true,
+    "kind": "quick",
+    "passage": null,
+    "route": "hub-test-lab"
+   },
+   {
+    "t": 112,
+    "mode": "full",
+    "tunnel": true,
+    "kind": "quick",
+    "passage": "on",
+    "route": "hub-test-lab"
+   },
+   {
+    "t": 512,
+    "mode": "full",
+    "tunnel": true,
+    "kind": "quick",
+    "passage": null,
+    "route": "hub-test-lab"
+   }
+  ]
+ }
+}

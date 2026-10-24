@@ -185,6 +185,8 @@ try {
     assert.equal((await qwenVisionStatus()).lastDiscard?.reason, 'preview-mismatch');
     assert.equal((await gen('after-mismatch', { ref: second.imageRef, sha256: second.sha256 })).status, 410);
     const a = await captureLook({ source: 'screen', target: 'window-42' }), b = await captureLook({ source: 'screen', target: 'display-1' });
+    // v6.8.5.3 Gate E corrective: Senses' framing scalars cross the launcher (allowlisted; never titles or pixels).
+    assert.deepEqual(b.geometry, { contentWidthPt: 400, contentHeightPt: 300, pointPixelScale: 1, outputWidth: 400, outputHeight: 300, imageWidth: 400, imageHeight: 300, encodedWidth: 400, encodedHeight: 300, contentX0: 0, contentY0: 0, contentX1: 1000, contentY1: 1000, targetKind: 'display', reduced: false });
     const replaced = await qcall('vision/confirm', { imageRef: a.imageRef, sha256: a.sha256 });
     assert.equal(replaced.status, 410, 'a replaced capture cannot be confirmed'); assert.equal((await replaced.json()).code, 'image-expired');
     assert.equal((await qcall('vision/confirm', { imageRef: b.imageRef, sha256: b.sha256 })).status, 200);

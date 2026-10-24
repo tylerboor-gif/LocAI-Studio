@@ -456,8 +456,27 @@ final class VoiceTurnEngine {
     private var turnPlaybackText = ""
     private var turnEpisodeId: String?
     private var turnAudioEnd: Double?
-    /// The last turn closed while its words were still provisional, so its final result may still arrive.
-    private var closedOnVolatile: (text: String, turnId: String, at: Double, audioEnd: Double?)?
+    /// v6.8.5.3 Gate E reissue (owner-Mac session tai-tai-mvmf5gz7): the last turn closed, kept so that recognition which
+    /// re-reports ITS audio revises that turn instead of opening a duplicate. Before, only a turn closed on provisional
+    /// words was remembered, only for 4 s of wall clock, and only to absorb identical words: a request with a pause in the
+    /// middle closed on "…and tell", its continuation was swallowed for 4 s, and then the recognizer's whole-sentence
+    /// result opened a second turn — two finals, two looks, one cancelled and one refused Qwen request.
+    /// Identity now comes from the recognizer's audio range when it reports one (a result that starts inside the closed
+    /// turn's audio IS that turn), and otherwise from the words (the closed words followed by more, within the window).
+    private struct ClosedTurn {
+        var turnId: String; var text: String; var finalizedPart: String; var at: Double
+        var audioStart: Double?; var audioEnd: Double?
+        /// Closed on provisional words: the browser waits for it to be settled before replying.
+        var provisional: Bool
+        var revision: Int
+    }
+    private var lastClosed: ClosedTurn?
+    private var settleTimer: VoiceTimer?
+    /// A closed turn's audio stays attributable this long after its last result (bounds stale state; audio, not this clock,
+    /// decides identity when ranges exist).
+    let closedAudioMemoryMs: Double = 30_000
+    private var turnAudioStart: Double?
+    private var turnRevision = 0
 
     private func cumulative() -> String { [finalized, volatile].filter { !$0.isEmpty }.joined(separator: " ") }
 
@@ -465,15 +484,17 @@ final class VoiceTurnEngine {
         turnLevelSum = 0; turnLevelN = 0
         turnSeq += 1; turnId = "apple-u\(turnSeq)"; finalized = ""; volatile = ""; turnHeard = false
         turnDuringPlayback = false; turnBargeConfirmed = false; turnPlaybackText = ""; turnEpisodeId = nil; turnAudioEnd = nil
+        turnAudioStart = nil; turnRevision = 0
     }
 
     /// One recognizer result. `audioStart`/`audioEnd` are the result's audio range in seconds when the recognizer reports it.
     func result(text: String, isFinal: Bool, audioStart: Double? = nil, audioEnd: Double? = nil) {
         let t = now()
-        if absorbLateResult(text: text, isFinal: isFinal, audioStart: audioStart, at: t) { return }
+        if absorbLateResult(text: text, isFinal: isFinal, audioStart: audioStart, audioEnd: audioEnd, at: t) { return }
         lastResultAt = t
         if isFinal { finalized = [finalized, text].filter { !$0.isEmpty }.joined(separator: " "); volatile = "" } else { volatile = text }
         if let end = audioEnd { turnAudioEnd = max(turnAudioEnd ?? end, end) }
+        if let start = audioStart { turnAudioStart = min(turnAudioStart ?? start, start) }
         let heard = cumulative()
         guard !heard.isEmpty else { return }
         if playbackActive(at: t) { turnDuringPlayback = true; turnPlaybackText = episodeText; turnEpisodeId = episodeId }
@@ -492,20 +513,58 @@ final class VoiceTurnEngine {
         turnTimer = schedule(isFinal ? tuning.finalCloseMs : tuning.partialCloseMs) { [weak self] in self?.closeTurn() }
     }
 
-    /// A result that only re-reports the audio of a turn already closed is absorbed instead of opening a duplicate turn.
-    private func absorbLateResult(text: String, isFinal: Bool, audioStart: Double?, at t: Double) -> Bool {
-        guard let closed = closedOnVolatile else { return false }
-        guard t - closed.at <= tuning.lateFinalWindowMs, finalized.isEmpty, volatile.isEmpty else { closedOnVolatile = nil; return false }
+    /// A result that re-reports the audio of the last closed turn: identical words are absorbed (and settle a turn that
+    /// closed on provisional words); more or different words REOPEN that turn under its own id, so it closes again as a
+    /// revision of the same request. A result for new audio leaves it closed (a genuine repeat is never swallowed).
+    private func absorbLateResult(text: String, isFinal: Bool, audioStart: Double?, audioEnd: Double?, at t: Double) -> Bool {
+        guard let closed = lastClosed else { return false }
+        guard finalized.isEmpty, volatile.isEmpty, !turnHeard else { return false }   // a new turn is already under way
+        let heard = words(text), closedWords = words(closed.text)
+        let sameWords = !heard.isEmpty && (heard == closedWords || (isFinal && looksLikeEcho(text, spoken: closed.text) && heard.count >= closedWords.count - 1))
+        let extends = heard.count > closedWords.count && Array(heard.prefix(closedWords.count)) == closedWords
         let sameAudio: Bool
-        if let start = audioStart, let end = closed.audioEnd { sameAudio = start < end - 0.05 }   // overlaps the closed turn
-        // Without audio ranges only a final with the same words in the same order counts; any new provisional words
-        // mean the owner is speaking again (a genuine repeat is never swallowed).
-        else { sameAudio = isFinal && looksLikeEcho(text, spoken: closed.text) }
-        guard sameAudio else { closedOnVolatile = nil; return false }
-        if isFinal { closedOnVolatile = nil }
-        bump("lateResultsAbsorbed")
-        emit("lateResultAbsorbed", ["turnId": closed.turnId, "chars": text.count, "final": isFinal])
-        return true
+        if let start = audioStart, let end = closed.audioEnd {
+            sameAudio = t - closed.at <= closedAudioMemoryMs && start < end - 0.05          // starts inside the closed turn's audio
+        } else {
+            // Without audio ranges: within the window, a final with the same words, or the same words followed by more.
+            // Provisional words that only repeat the turn mean the owner is speaking again.
+            sameAudio = t - closed.at <= tuning.lateFinalWindowMs && ((isFinal && sameWords) || extends)
+        }
+        guard sameAudio else { settleClosed("next-turn"); lastClosed = nil; return false }
+        lastClosed?.at = t
+        if sameWords || (!extends && heard.count <= closedWords.count && looksLikeEcho(text, spoken: closed.text)) {
+            bump("lateResultsAbsorbed")
+            emit("lateResultAbsorbed", ["turnId": closed.turnId, "chars": text.count, "final": isFinal])
+            if isFinal { settleClosed("final") }
+            return true
+        }
+        // The same request, still being spoken or re-recognized: continue it under its own id.
+        settleTimer?.cancel(); settleTimer = nil
+        bump("turnsReopened")
+        emit("turnReopened", ["turnId": closed.turnId, "chars": text.count, "final": isFinal, "audioRanges": audioStart != nil])
+        turnId = closed.turnId; turnRevision = closed.revision + 1; turnHeard = true
+        // A result covering the turn from its start replaces all of it; otherwise it replaces the provisional tail only.
+        let fromStart = audioStart.map { s in closed.audioStart.map { s <= $0 + 0.05 } ?? true } ?? true
+        finalized = fromStart ? "" : closed.finalizedPart
+        turnAudioStart = closed.audioStart; turnAudioEnd = closed.audioEnd
+        lastClosed = nil
+        return false   // the caller assembles it into the reopened turn
+    }
+
+    /// The browser replies to a turn once it is settled. A turn closed on provisional words is settled by the
+    /// recognizer's final for it, by the next turn, by the microphone stopping, or after `lateFinalWindowMs` of silence.
+    private func settleClosed(_ reason: String) {
+        settleTimer?.cancel(); settleTimer = nil
+        guard let c = lastClosed, c.provisional else { return }
+        lastClosed?.provisional = false
+        bump("provisionalSettled.\(reason)")
+        emit("final", ["turnId": c.turnId, "text": c.text, "provisional": false, "settledBy": reason, "revision": c.revision, "timing": timingFacts(closedOn: "settled")])
+    }
+
+    /// The calibration a decision actually used (effective values and whether a newer proposal is still pending).
+    func timingFacts(closedOn: String) -> [String: Any] {
+        ["closedOn": closedOn, "partialTurnDelayMs": tuning.partialCloseMs, "finalTurnDelayMs": tuning.finalCloseMs,
+         "appliedRevision": appliedRevision, "pending": pendingTuning != nil]
     }
 
     func closeTurn() {
@@ -527,10 +586,24 @@ final class VoiceTurnEngine {
                 newTurn(); return
             }
         }
-        emit("final", ["turnId": turnId, "text": text])
-        bump("finals")
-        if turnLevelN > 0 { bump("owner.levelMilli.\(levelBucket(turnLevelSum / Float(turnLevelN)))") }   // the owner's speaking level, per turn
-        closedOnVolatile = volatile.isEmpty ? nil : (text, turnId, now(), turnAudioEnd)
+        let provisional = !volatile.isEmpty
+        var fields: [String: Any] = ["turnId": turnId, "text": text, "provisional": provisional, "revision": turnRevision,
+                                     "timing": timingFacts(closedOn: provisional ? "provisional" : "final")]
+        if let s = turnAudioStart, let e = turnAudioEnd { fields["audioMs"] = [Int(s * 1000), Int(e * 1000)] }
+        emit("final", fields)
+        bump(turnRevision > 0 ? "revisedFinals" : "finals")
+        if provisional { bump("provisionalCloses") }
+        if turnLevelN > 0 && turnRevision == 0 { bump("owner.levelMilli.\(levelBucket(turnLevelSum / Float(turnLevelN)))") }   // the owner's speaking level, per turn
+        settleTimer?.cancel(); settleTimer = nil
+        if let previous = lastClosed, previous.turnId != turnId { lastClosed = previous; settleClosed("next-turn") }
+        lastClosed = ClosedTurn(turnId: turnId, text: text, finalizedPart: finalized, at: now(), audioStart: turnAudioStart, audioEnd: turnAudioEnd, provisional: provisional, revision: turnRevision)
+        if provisional {
+            let id = turnId
+            settleTimer = schedule(Int(tuning.lateFinalWindowMs)) { [weak self] in
+                guard let self, self.lastClosed?.turnId == id, self.finalized.isEmpty, self.volatile.isEmpty, !self.turnHeard else { return }
+                self.settleClosed("window")
+            }
+        }
         newTurn()
     }
 
@@ -568,7 +641,8 @@ final class VoiceTurnEngine {
     func reset() {
         if yieldReplyId != nil { endYield("stopped") }   // capture stopped: never resume a held sentence afterwards
         turnTimer?.cancel(); turnTimer = nil
-        loudSince = nil; lastLoudAt = nil; qualifiedEnergyAt = nil; closedOnVolatile = nil; recentPlayback = []; recentLevels = []
+        settleClosed("stopped"); lastClosed = nil
+        loudSince = nil; lastLoudAt = nil; qualifiedEnergyAt = nil; recentPlayback = []; recentLevels = []
         lastLevel = 0; lastChannels = []; lastChannelDc = []
     }
 

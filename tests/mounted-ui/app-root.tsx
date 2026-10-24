@@ -142,11 +142,12 @@ await provesAsync({claim:'owner.10.09',id:'release.current_ui_notes_render',evid
  assert.equal(versions[0].children[0],`v${APP_VERSION}`,'the actual current heading is selected before historical releases');
  assert.ok(versions[0].parent!.parent!.findAllByType('li').length>0,'the current release renders its actual changes');
  const currentRow=versions[0].parent!.parent!;
- const currentStatus=currentRow.findAll(n=>n.type==='span'&&n.children.length===1&&typeof n.children[0]==='string').map(n=>String(n.children[0])).find(s=>/owner accepted/i.test(s));
- assert.ok(currentStatus,'the current release heading exposes its owner-acceptance status');
- assert.match(currentStatus!,/owner accepted with documented visual exceptions/i);
- assert.match(currentStatus!,/independent qualification candidate/i,'qualification remains pending rather than claimed as passed');
- assert.doesNotMatch(currentStatus!,/\b(?:qualified|released)\b/i,'the current row does not claim qualification or release');
+ const currentStatus=currentRow.findAll(n=>n.type==='span'&&n.children.length===1&&typeof n.children[0]==='string').map(n=>String(n.children[0])).find(s=>/owner-smoke acceptance/i.test(s));
+ assert.ok(currentStatus,'the current release heading exposes the scoped owner-smoke disposition');
+ assert.match(currentStatus!,/scoped owner-smoke acceptance/i,'only the specifically reported smoke outcomes are accepted');
+ assert.match(currentStatus!,/qualification blocked/i,'the current row reflects the completed failed qualification');
+ assert.match(currentStatus!,/candidate, not released/i,'the current row remains a candidate and is not released');
+ assert.doesNotMatch(currentStatus!,/\b(?:qualified|officially released)\b/i,'the current row does not claim qualification or official release');
  const history=root.root.findAll(n=>n.type==='button'&&n.children.includes('6')&&n.children.includes(' line'))[0];assert.ok(history,'v6 history remains accessible');await act(async()=>history.props.onClick());text=JSON.stringify(root.toJSON());
  // Historical rows render version/date/changes, not their former current-release badge.
  const historicalR1=root.root.findAll(n=>n.type==='span'&&n.children.length===1&&n.children[0]==='v6.8.4.2 R1');assert.equal(historicalR1.length,1,'the historical R1 suffix remains intact');assert.ok(historicalR1[0].parent!.parent!.findAllByType('li').length>0,'historical R1 changes remain accessible');

@@ -159,6 +159,25 @@ else {
     for (const id of ['Q3-quiet-owner-speakers-own-voice', 'Q4-quiet-owner-cough-no-words']) assert.equal(get(id, 'voice-turn-engine').correct, true, id);
   });
 
+  // v6.8.5.3 Gate E reissue (owner-Mac session tai-tai-mvmf5gz7): one spoken request with a pause mid-sentence became two
+  // turns. Reproduced on the pre-correction engine (recorded in GATE-E-REISSUE.md) and on the v6.8.3 Listener; corrected:
+  // one turn under one id, revised from the same audio, replied to once with the whole sentence.
+  proves({ claim: undefined as never, id: 'v6853.eb.engine_one_utterance_is_one_turn', evidence: 'artifact', sourceRef: `bargein-sim (${sim.compiler}): VoiceTurnEngine closeTurn/absorbLateResult/settleClosed; scenarios S9`, detail: 'scripted recognizer results; not the owner Mac' }, () => {
+    const rows = sim.rows as Array<{ scenario: string; listener: string; correct: boolean; turnTexts: string[]; responseTexts: string[]; provisionalFinals: number; lateResultsAbsorbed: number }>;
+    const get = (id: string, who = 'voice-turn-engine') => { const r = rows.find(x => x.scenario === id && x.listener === who); assert.ok(r, id); return r!; };
+    const full = 'can you look at my screen and tell me three navigational buttons';
+    for (const id of ['S9-owner-pause-mid-request-with-audio-ranges', 'S9-owner-pause-mid-request']) {
+      const r = get(id);
+      assert.equal(r.correct, true, id); assert.deepEqual(r.turnTexts, [full], `${id}: one turn, the whole sentence`); assert.deepEqual(r.responseTexts, [full], `${id}: one reply, to the whole sentence`);
+      assert.ok(r.provisionalFinals >= 1, `${id}: it did close on provisional words first (no timer was raised to hide it)`);
+      assert.equal(get(id, 'legacy-v6.8.3-listener').correct, false, `${id}: the v6.8.3 Listener still splits it`);
+    }
+    for (const id of ['S9-provisional-close-final-confirms', 'S9-new-request-after-provisional-close', 'S9-final-closed-then-same-audio-revised', 'S5-genuine-repeat', 'S5-genuine-repeat-after-provisional-close', 'S4-late-final', 'S4-late-final-with-audio-ranges'])
+      assert.equal(get(id).correct, true, id);
+    assert.deepEqual(get('S9-new-request-after-provisional-close').responseTexts, ['what is twelve times twelve', 'and what about thirteen'], 'new audio is a new turn');
+    assert.deepEqual(get('S9-final-closed-then-same-audio-revised').turnTexts, ['show me the three biggest files in downloads'], 'a final-closed turn re-reported with more words stays one turn');
+  });
+
   // v6.8.5 voice closure (owner loop C round 3: Blue Yeti Pro over USB, headphones, 87/87 refusals well under the
   // threshold, no owner level ever measured). Scenarios model device channels → converter → recognizer.
   proves({ claim: ['v685.voice_closure_aligned_gate'], id: 'v685.closure.aligned_gate_capture_paths', evidence: 'artifact', sourceRef: `bargein-sim (${sim.compiler}): SignalMeter levels of the recognizer's buffer → VoiceTurnEngine.energy; Y1–Y11 capture-path scenarios`, detail: 'scripted capture paths; which one the owner\'s Mac has is measured only there' }, () => {

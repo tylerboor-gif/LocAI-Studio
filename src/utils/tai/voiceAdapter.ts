@@ -56,6 +56,8 @@ export interface TaiAdapterConnectContext {
   voiceId: string | null;
   /** Snapshot for this explicit start; no live update/reconnect on preference edits. */
   behavior?: import('./behaviorPrefs').TaiBehaviorPrefs;
+  /** v6.8.5.3 Gate C — the style to use for the NEXT turn (local transports read it per turn; no reconnect, no spend). */
+  getBehavior?: () => import('./behaviorPrefs').TaiBehaviorPrefs | undefined;
   /** Aborted when the controller supersedes or stops this adapter. */
   signal: AbortSignal;
   /** Read-only snapshot of this connection's turns; never another session's state. */

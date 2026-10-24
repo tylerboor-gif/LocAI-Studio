@@ -3,6 +3,7 @@ import { RadialSendTo, radialLayout, type RadialContext, type RadialSource, type
 import { createPortal } from 'react-dom';
 import { readTaiLocalImage } from '../../utils/tai/localImage';
 import { taiImageDestinations } from '../../utils/tai/imageDraft';
+import { registerTaiAttach } from './taiAttach';
 
 /** Geometry is bounded by actual stage, composer and viewport, around the actual neural centre. */
 export function taiImageRadialPlacement(frame:DOMRect,neural:DOMRect,viewport:{width:number;height:number},providers:number,composerTop=viewport.height){
@@ -45,8 +46,8 @@ export function TaiImageDrop({enabled,context,children,onOpenDraft,readImage=rea
     return()=>{observer?.disconnect();window.removeEventListener('resize',measure);window.removeEventListener('scroll',measure,true);};
   },[measure]);
   useEffect(()=>{if(!source)return;let raf=0;const follow=()=>{measure();if(area.current?.querySelector('.tai-host')?.getAnimations?.().some(a=>a.playState==='running'))raf=requestAnimationFrame(follow);};follow();return()=>cancelAnimationFrame(raf);},[source,measure]);
-  const chooser=useRef<HTMLButtonElement>(null),picker=useRef<HTMLInputElement>(null),epoch=useRef(0),controller=useRef<AbortController|null>(null);
-  const cancel=(focus=false)=>{epoch.current++;controller.current?.abort();controller.current=null;setSource(null);setError('');setReading(false);setDrag(false);setOcr(null);if(focus)chooser.current?.focus({preventScroll:true});};
+  const picker=useRef<HTMLInputElement>(null),epoch=useRef(0),controller=useRef<AbortController|null>(null);
+  const cancel=(focus=false)=>{epoch.current++;controller.current?.abort();controller.current=null;setSource(null);setError('');setReading(false);setDrag(false);setOcr(null);if(focus)document.querySelector<HTMLButtonElement>('[data-composer-attach]')?.focus({preventScroll:true});};
   const readText=async()=>{
     if(!source||!onReadText)return;
     const token=epoch.current,abort=new AbortController();controller.current=abort;setOcr({state:'reading',text:'',lines:0});
@@ -54,6 +55,8 @@ export function TaiImageDrop({enabled,context,children,onOpenDraft,readImage=rea
     catch(e){if(token===epoch.current&&!abort.signal.aborted)setOcr({state:'failed',text:e instanceof Error?e.message:'Text could not be read.',lines:0});}
   };
   useEffect(()=>{if(!enabled)cancel();return()=>{epoch.current++;controller.current?.abort();};},[enabled]);
+  // v6.8.5.3 Gate P: the composer's attachment "+" opens this same picker (same validation, same radial hand-off).
+  useEffect(()=>enabled?registerTaiAttach(()=>picker.current?.click()):undefined,[enabled]);
   const take=async(file?:File)=>{
     if(!enabled||!file)return;
     cancel();const token=epoch.current,abort=new AbortController();controller.current=abort;setReading(true);
@@ -84,11 +87,11 @@ export function TaiImageDrop({enabled,context,children,onOpenDraft,readImage=rea
     onDrop={e=>{if(!enabled)return;e.preventDefault();setDrag(false);void take(e.dataTransfer.files[0]);}}
     onKeyDown={e=>{if(e.key==='Escape'&&(source||reading||drag)){e.preventDefault();e.stopPropagation();cancel(true);}}}>
     {children}
-    {enabled&&<div className="tai-image-actions"><input ref={picker} type="file" accept="image/png,image/jpeg,image/webp" aria-label="Choose an image for TAI Send To" hidden onChange={e=>{void take(e.target.files?.[0]);e.target.value='';}}/>
-      <button className="tai-pill" type="button" ref={chooser} onClick={()=>picker.current?.click()}>Choose image</button>
-      {!source&&<span>{reading?'Reading image locally…':drag?'Drop image to choose a destination':'Drop an image onto TAI'}</span>}
-      {(source||reading)&&<button type="button" className="tai-pill" onClick={()=>cancel(true)}>Cancel image</button>}
-    </div>}
+    {/* v6.8.5.3 Gate P: nothing floats between TAI and the composer. The picker is reached from the composer's "+";
+        the only text is transient (while dragging or reading). */}
+    {enabled&&<input ref={picker} type="file" accept="image/png,image/jpeg,image/webp" aria-label="Choose an image for TAI Send To" hidden onChange={e=>{void take(e.target.files?.[0]);e.target.value='';}}/>}
+    {enabled&&(drag||reading)&&!source&&<div className="tai-image-actions" role="status"><span>{reading?'Reading image locally…':'Drop image to choose a destination'}</span>
+      {reading&&<button type="button" className="tai-pill" onClick={()=>cancel(true)}>Cancel image</button>}</div>}
     {drag&&<div className="tai-image-target" aria-hidden>Drop image onto TAI<span>PNG · JPEG · WebP · up to 32 MB</span></div>}
     {error&&<p className="tai-image-error" role="alert">{error}</p>}
     {menu && (area.current?createPortal(menu,document.body):menu)}

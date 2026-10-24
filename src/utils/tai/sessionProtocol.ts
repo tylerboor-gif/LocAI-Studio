@@ -71,11 +71,16 @@ export interface TaiLocalGenerationReceipt {
   finishReason?: string;
   /** v6.8.5.1 — present only on a look turn: scalar facts about the one image Qwen received, never its pixels. */
   image?: TaiImageReceipt;
+  /** v6.8.5.3 Gate E corrective — the prior conversation this request actually carried (after client bounds): counts
+   *  and turn ids only, never text. Memory-recall or sense context turns appear by their synthetic ids. */
+  history?: { messages: number; userTurns: number; assistantTurns: number; turnIds: string[] };
 }
 
 /** v6.8.5.1 (#59) — provenance of one owner-approved look. Counts, sizes and outcomes only. */
 export interface TaiImageReceipt {
   source: 'camera' | 'screen';
+  /** v6.8.5.3 Gate B — the transport-set origin of the owner turn that authorized this look. */
+  origin?: 'typed' | 'active-speech' | 'ambient-wake';
   consent: 'camera-look' | 'screen-look';
   /** The worker's own facts after decoding: original and model-input sizes, image tokens, blankness scalars. */
   format?: string; bytes?: number; sourceWidth?: number; sourceHeight?: number; width?: number; height?: number; tokens?: number;
@@ -93,6 +98,16 @@ export interface TaiImageReceipt {
   sha256?: string; capturedAt?: number; confirmedAt?: number; retainRequested?: boolean;
   /** The camera's device name, or for a screen look only "window" or "display" (a window title can hold private text). */
   target?: string;
+  /** v6.8.5.3 Gate E corrective — how the native still was framed (scalars only; never titles or pixels). */
+  captureGeometry?: TaiCaptureGeometry;
+}
+
+/** Selected content size in points, its point-to-pixel scale, the buffer requested and produced, the encoded size, and
+ *  the box holding non-black content in per mille of the frame (0…1000). A correctly framed capture spans ~0…1000. */
+export interface TaiCaptureGeometry {
+  targetKind?: 'display' | 'window'; contentWidthPt?: number; contentHeightPt?: number; pointPixelScale?: number;
+  outputWidth?: number; outputHeight?: number; reduced?: boolean; imageWidth?: number; imageHeight?: number;
+  encodedWidth?: number; encodedHeight?: number; contentX0?: number; contentY0?: number; contentX1?: number; contentY1?: number;
 }
 
 /** Audible delivery of an assistant turn. `heard` is only ever set from a playback receipt. */
@@ -113,7 +128,19 @@ export interface TaiUserTurnV1 {
   /** Number of partial revisions received; a cumulative replace increments this. */
   revisions: number;
   /** Local content-redacted final-event facts (UTF-16 length counts). No partial text is retained or sent to telemetry. */
-  transcriptionReceipt?: { source: TaiUtteranceSource; partialChars: number; finalChars: number; partialRevisions: number; finalAt: number; shorterFinal: boolean };
+  transcriptionReceipt?: { source: TaiUtteranceSource; partialChars: number; finalChars: number; partialRevisions: number; finalAt: number; shorterFinal: boolean;
+    /** v6.8.5.3 Gate E reissue — how LocAI Voice closed this turn and the calibration it actually used (scalars only). */
+    voiceTiming?: TaiVoiceTiming };
+}
+
+/** LocAI Voice turn closure facts: provisional (closed on volatile words) or final, the effective partial/final turn
+ *  delays and applied tuning revision at that moment, whether a newer calibration was still pending, how a provisional
+ *  turn was settled, how many times the same audio revised it, and its audio range (ms, recognizer timeline). */
+export interface TaiVoiceTiming {
+  closedOn: 'provisional' | 'final' | 'settled'; partialTurnDelayMs?: number; finalTurnDelayMs?: number; appliedRevision?: number; pending?: boolean;
+  settledBy?: 'final' | 'window' | 'next-turn' | 'stopped' | 'browser-cap'; revisions?: number; audioMs?: [number, number]; settleWaitMs?: number;
+  /** A revision that arrived after TAI's reply had already begun and was applied by restarting it (or not, and why). */
+  lateRevision?: 'restarted' | 'kept-reply-audible' | 'kept-look-in-progress';
 }
 
 export interface TaiAssistantTurnV1 {
@@ -122,6 +149,8 @@ export interface TaiAssistantTurnV1 {
   responseId: string;
   source: TaiResponderSource;
   model?: { requested: string; resolved: string | null };
+  /** v6.8.5.3 Gate C — the communication style (behavior hash) in effect when this reply was asked for. */
+  behaviorHash?: string;
   generationReceipt?: TaiLocalGenerationReceipt;
   evidenceReceipts?: string[];
   governorRecommendation?: import('../governor/protocol').AuditionResult;
@@ -179,7 +208,10 @@ export interface TaiTurnRoute {
   /** v6.8.5 M6 — native senses read for this turn (counts only; the content went to the brain, not this record). */
   senses?: Array<{ kind: 'calendar'; count: number; ms: number }>;
   /** v6.8.5 M7 — memories recalled for this turn (count only) and how they were found. */
-  memory?: { recalled: number; basis: 'embedding' | 'keyword'; ms: number };
+  memory?: { recalled: number; basis: 'embedding' | 'keyword'; ms: number;
+    /** v6.8.5.3 Gate E reissue (2.4) — WHICH memories were recalled, by their store ids only (never text), so a look
+     *  answer can be checked against what memory was in its prompt. */
+    ids?: string[] };
   apple?: { ttftMs: number | null; totalMs: number; chars: number; estTokens: number; prewarmed: boolean; compacted: boolean; overflowEvents: number; resultClass: string; osBuild: string };
   /** v6.8.5.2 — Apple's generation settings for this turn (Qwen's are on its generation receipt). */
   appleConfig?: TaiConfigReceiptV1;
@@ -240,6 +272,9 @@ export interface TaiSessionV1 {
   playbackResponseId?: string | null;
   /** Local preference provenance only; raw owner text is never in session/telemetry. */
   behaviorHash?: string;
+  /** v6.8.5.3 Gate C — a style chosen during a paid realtime session that cannot update instructions safely: it is
+   *  PENDING for the next explicitly approved session (no silent reconnect, no bill, never reported as applied). */
+  behaviorPendingHash?: string;
   /** v6.8.5.2 Gate D — the interruption policy LocAI Voice confirmed for this session (local voice options only). */
   interruptionPolicy?: TaiInterruptionPolicy;
   billing?: { provider:string;profileId:string;tier:'free'|'paid'|'unknown';costClass:'local-zero'|'paid'|'conditional-free'|'unknown';modality:'tokens'|'minute'|'none';entitlement:'unverified';pricingAsOf:string|null };
@@ -275,7 +310,7 @@ export type TaiSessionEvent =
   | { type: 'mic.stopped'; epoch: number; at: number; reason: 'stop' | 'timeout' | 'device-lost' | 'permission-revoked' | 'switch' | 'error' }
   | { type: 'user.speech-started'; epoch: number; at: number }
   | { type: 'user.partial'; epoch: number; at: number; turnId: string; text: string; source: TaiUtteranceSource; cumulative: true }
-  | { type: 'user.final'; epoch: number; at: number; turnId: string; text: string; source: TaiUtteranceSource }
+  | { type: 'user.final'; epoch: number; at: number; turnId: string; text: string; source: TaiUtteranceSource; revision?: boolean; voiceTiming?: TaiVoiceTiming }
   | { type: 'user.typed'; epoch: number; at: number; turnId: string; text: string }
   | { type: 'response.started'; epoch: number; at: number; responseId: string; source: TaiResponderSource; speechSource?: TaiAssistantTurnV1['speechSource']; model?: { requested: string; resolved: string | null } }
   | { type: 'response.local-receipt'; epoch: number; at: number; responseId: string; receipt: TaiLocalGenerationReceipt }
@@ -376,8 +411,15 @@ export function reduceTaiSession(s: TaiSessionV1, e: TaiSessionEvent): TaiSessio
     }
     case 'user.final': {
       const existing = s.turns.find(t => t.role === 'user' && t.id === e.turnId) as TaiUserTurnV1 | undefined;
-      if (existing?.status === 'final') return s;
-      const turn: TaiUserTurnV1 = { ...(existing ?? { id: e.turnId, role: 'user', source: e.source, recognizedOn: recognizedOn(e.source), startedAt: e.at, revisions: 0 }), text: e.text, status: 'final', updatedAt: e.at, ...(e.source !== 'typed' ? {transcriptionReceipt:{source:e.source,partialChars:existing?.text.length??0,finalChars:e.text.length,partialRevisions:existing?.revisions??0,finalAt:e.at,shorterFinal:!!existing&&e.text.length<existing.text.length}} : {}) } as TaiUserTurnV1;
+      if (existing?.status === 'final') {
+        // v6.8.5.3 Gate E reissue: LocAI Voice revised this same turn from the same audio (more words). One turn, updated.
+        if (!e.revision) return s;
+        const r = existing.transcriptionReceipt;
+        const revised: TaiUserTurnV1 = { ...existing, text: e.text, updatedAt: e.at, revisions: existing.revisions + 1,
+          ...(r ? { transcriptionReceipt: { ...r, finalChars: e.text.length, ...(e.voiceTiming ? { voiceTiming: { ...r.voiceTiming, ...e.voiceTiming } } : {}) } } : {}) };
+        return { ...s, turns: s.turns.map(t => (t.id === e.turnId ? revised : t)) };
+      }
+      const turn: TaiUserTurnV1 = { ...(existing ?? { id: e.turnId, role: 'user', source: e.source, recognizedOn: recognizedOn(e.source), startedAt: e.at, revisions: 0 }), text: e.text, status: 'final', updatedAt: e.at, ...(e.source !== 'typed' ? {transcriptionReceipt:{source:e.source,partialChars:existing?.text.length??0,finalChars:e.text.length,partialRevisions:existing?.revisions??0,finalAt:e.at,shorterFinal:!!existing&&e.text.length<existing.text.length,...(e.voiceTiming?{voiceTiming:e.voiceTiming}:{})}} : {}) } as TaiUserTurnV1;
       return { ...s, state: 'deciding', turns: bounded(existing ? s.turns.map(t => (t.id === e.turnId ? turn : t)) : [...s.turns, turn]) };
     }
     case 'user.typed': {
@@ -390,7 +432,8 @@ export function reduceTaiSession(s: TaiSessionV1, e: TaiSessionEvent): TaiSessio
     }
     case 'response.started': {
       if (assistant(s, e.responseId)) return s;
-      const turn: TaiAssistantTurnV1 = { id: `a-${e.responseId}`, role: 'assistant', responseId: e.responseId, source: e.source, model: e.model, speechSource:e.speechSource, generatedText: '', heardText: '', heardMs: 0, delivery: 'generated', startedAt: e.at, updatedAt: e.at };
+      const turn: TaiAssistantTurnV1 = { id: `a-${e.responseId}`, role: 'assistant', responseId: e.responseId, source: e.source, model: e.model, speechSource:e.speechSource, generatedText: '', heardText: '', heardMs: 0, delivery: 'generated', startedAt: e.at, updatedAt: e.at,
+        ...(s.behaviorHash ? { behaviorHash: s.behaviorHash } : {}) };   // v6.8.5.3 Gate C: the style this reply was asked with
       return { ...s, state: 'responding', activeResponseId: e.responseId, turns: bounded([...s.turns, turn]) };
     }
     case 'response.local-receipt': {

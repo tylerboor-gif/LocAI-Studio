@@ -58,6 +58,12 @@ export interface TaiConversationProps {
   onProbe?: (mode: TaiSessionMode) => void;
   /** Universal Composer owns these action controls; other hosts retain their existing session controls. */
   composerOwnsControls?: boolean;
+  /** v6.8.5.3 Gate E reissue (C): the host relays this conversation's Start facts and its own start/stop to the Universal
+   *  Composer's primary slot. `composerMounted` false → the rail keeps its own Start button. */
+  onStartAction?: (state: TaiStartFacts, own: { start: () => void; stop: () => void }) => void;
+  composerMounted?: boolean;
+  /** v6.8.5.3 Gate E reissue (E): ambient listening's microphone, as TaiCompanion derives it (hot = really capturing). */
+  ambientMic?: 'hot' | 'armed' | null;
   onStart: (mode: TaiSessionMode, consent?: TaiPaidConsentInput) => void;
   onStop: () => void;
   onInterrupt: () => void;
@@ -84,27 +90,34 @@ const POSTURE_COPY = { rest: 'Resting', listening: 'Listening', thinking: 'Think
 const CAPS = [1, 2, 5] as const;
 const fmtUsd = (n: number | null | undefined) => (n == null ? 'Unknown' : `$${n.toFixed(n > 0 && n < 0.01 ? 4 : 2)}`);
 const fmtClock = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.floor((ms % 60000) / 1000)).padStart(2, '0')}`;
+/** What the composer's microphone shows and whether this conversation's own Start would proceed now. */
+export interface TaiStartFacts { startable: boolean; voice: boolean; canStart: boolean; blocker: string; needsApproval: boolean; live: boolean; liveMode: TaiSessionMode | null; busy: boolean; label: string }
 const isLive = (s: TaiSessionV1) => !['idle', 'stopped', 'error'].includes(s.state) && s.mode !== 'text';
 
 /** Bound a floating voice list to the actual visible viewport, independent of rail scroll clipping. */
-export function taiVoiceMenuRect(anchor: {left:number;top:number;bottom:number;width:number}, viewport: {left:number;top:number;width:number;height:number}, desiredHeight=260, avoid?: {left:number;right:number;top:number;bottom:number}) {
+export function taiVoiceMenuRect(anchor: {left:number;top:number;bottom:number;width:number}, viewport: {left:number;top:number;width:number;height:number}, desiredHeight=260) {
   const pad=8, availableWidth=Math.max(0,viewport.width-pad*2), width=Math.min(320,Math.max(220,anchor.width),availableWidth);
   const left=Math.max(viewport.left+pad,Math.min(anchor.left,viewport.left+viewport.width-pad-width));
   const below=Math.max(0,viewport.top+viewport.height-pad-anchor.bottom-4), above=Math.max(0,anchor.top-viewport.top-pad-4);
   const up=below<Math.min(desiredHeight,170)&&above>below, maxHeight=Math.max(0,Math.min(desiredHeight,up?above:below));
   const top=Math.max(viewport.top+pad,Math.min(up?anchor.top-4-maxHeight:anchor.bottom+4,viewport.top+viewport.height-pad-maxHeight));
-  // Deliberate composer menus prefer a side of the neural host, rather than covering its center.
-  if(avoid){
-    const right=avoid.right+pad,leftSide=avoid.left-pad-width;
-    const side=right+width<=viewport.left+viewport.width-pad?right:leftSide>=viewport.left+pad?leftSide:null;
-    if(side!==null)return {left:side,top:Math.max(viewport.top+pad,Math.min(anchor.bottom-desiredHeight,viewport.top+viewport.height-pad-desiredHeight)),width,maxHeight:Math.max(0,Math.min(desiredHeight,viewport.height-pad*2))};
-  }
   return {left,top,width,maxHeight};
 }
 
-export function composerMenuAvoid(anchor: HTMLElement) {
-  const host=anchor.closest('[data-tai-whisper]')?document.querySelector('.tai-dock'):anchor.closest('[data-taui]')?.querySelector('.tai-stage-frame');
-  return host?.getBoundingClientRect();
+/** v6.8.5.3 Gate P — a composer menu (Voice, Destinations) is anchored to its own pill: it opens ABOVE the composer
+ *  opening, left-aligned with the trigger, clamped to the viewport, and scrolls internally when long. It never chooses a
+ *  side of the stage, so it can no longer land on the settings rail. Below the composer only when there is more room. */
+export function taiComposerMenuRect(anchor: {left:number;top:number;bottom:number;width:number}, viewport: {left:number;top:number;width:number;height:number}, desiredHeight=260, composer?: {top:number;bottom:number}) {
+  const pad=8, gap=6, width=Math.min(320,Math.max(220,anchor.width),Math.max(0,viewport.width-pad*2));
+  const left=Math.max(viewport.left+pad,Math.min(anchor.left,viewport.left+viewport.width-pad-width));
+  const topEdge=composer?.top??anchor.top, bottomEdge=composer?.bottom??anchor.bottom;
+  const above=Math.max(0,topEdge-gap-viewport.top-pad), below=Math.max(0,viewport.top+viewport.height-pad-bottomEdge-gap);
+  const up=above>=Math.min(desiredHeight,160)||above>=below, maxHeight=Math.max(0,Math.min(desiredHeight,up?above:below));
+  return {left,top:up?topEdge-gap-maxHeight:bottomEdge+gap,width,maxHeight};
+}
+/** The composer opening a menu trigger sits in (full stage or Mini). */
+export function composerOpening(anchor: HTMLElement) {
+  return anchor.closest('.tai-void, [data-tai-composer]')?.getBoundingClientRect();
 }
 
 /** Compact voice chooser: a pill that opens a short list; a single reported voice is stated, not offered as a menu. */
@@ -129,7 +142,8 @@ export function VoicePill({ label, mode, value, voices, discovery, onOpen, onRef
       const anchor=button.current?.getBoundingClientRect();if(!anchor)return;
       const v=window.visualViewport, viewport={left:v?.offsetLeft??0,top:v?.offsetTop??0,width:v?.width??window.innerWidth,height:v?.height??window.innerHeight};
       if(anchor.bottom<viewport.top||anchor.top>viewport.top+viewport.height){close();return;}
-      const next=taiVoiceMenuRect(anchor,viewport,Math.min(260,list.current?.scrollHeight||260),compact&&button.current?composerMenuAvoid(button.current):undefined);
+      const desired=Math.min(260,list.current?.scrollHeight||260);
+      const next=compact&&button.current?taiComposerMenuRect(anchor,viewport,desired,composerOpening(button.current)):taiVoiceMenuRect(anchor,viewport,desired);
       setPlacement(previous=>Object.keys(next).every(key=>next[key as keyof typeof next]===previous[key as keyof typeof previous])?previous:next);
     };
     position();
@@ -227,6 +241,16 @@ export function useTaiConversationParts(p: TaiConversationProps) {
     p.onStart(picked, google ? approval!.google : paid ? { acknowledgedRatePerMinuteUsd: transport.ratePerMinuteUsd!, capMs, tools: [] } : undefined);
     clearApproval();
   };
+  /* v6.8.5.3 Gate E reissue (C) — Start lives in the Universal Composer's primary slot (a microphone). This publishes the
+     facts and THIS start/stop; the composer only invokes them. The rail keeps its Start only while no composer is mounted. */
+  const ownStart = useRef({ start, stop: p.onStop });
+  useLayoutEffect(() => { ownStart.current = { start, stop: p.onStop }; });
+  const [ownActions] = useState(() => ({ start: () => ownStart.current.start(), stop: () => ownStart.current.stop() }));
+  const VOICE_MODES = ['apple-local', 'qwen-local', 'apple-intelligence', 'qwen-apple', 'xai-realtime', 'gemini-live-free', 'gemini-live-paid'];
+  const startState: TaiStartFacts = { startable: !live && !!transport && transport.mode !== 'text', voice: VOICE_MODES.includes(picked), canStart, blocker: startBlocker,
+    needsApproval: (paid || google) && !approved, live, liveMode: live ? s.mode : null, busy: !!p.busy, label: transport?.label ?? '' };
+  useEffect(() => { p.onStartAction?.(startState, ownActions); });
+  const railStart = !p.composerOwnsControls || !p.composerMounted;
   const capturePending = live && s.mode.startsWith('gemini-live-') && !s.captureActive && !['error','stopped'].includes(s.state);
   const statusWord = capturePending ? s.privacy.microphone==='requested' ? 'Awaiting microphone permission' : s.connectedAt!=null ? 'Initializing microphone capture' : 'Connecting' : live && s.mode==='qwen-text' && s.state==='listening' ? 'Ready for typed conversation' : live ? POSTURE_COPY[posture] : transport && transport.mode !== 'text' && transport.readiness && transport.readiness !== 'ready' ? READINESS_COPY[transport.readiness] : POSTURE_COPY[posture];
 
@@ -235,7 +259,7 @@ export function useTaiConversationParts(p: TaiConversationProps) {
       <span className="tai-posture" role="status" data-posture={posture}>{statusWord}</span>
       <span className="tai-fine" data-tai-runtime-state={runtime.state}>{runtime.fixture ? 'Simulated session' : runtime.speaking ? 'Audio playback active' : runtime.state === 'processing' ? 'Processing · no playback yet' : runtime.state}</span>
       <span className={`tai-live${micOn ? ' on' : ''}`} data-tai-mic={micOn ? 'on' : 'off'}>
-        {micOn ? `● Microphone on · ${s.privacy.egress === 'none' ? 'audio stays on this Mac' : s.privacy.egress==='google-live' ? 'audio is sent to Google' : 'audio is sent to xAI'}` : s.mode === 'fixture' ? 'Rehearsal · simulated events · no audio' : live ? s.connectedAt!=null ? 'Transport connected · microphone off' : 'Connecting · microphone off' : s.mode === 'text' ? 'Typing only' : 'No live session'}
+        {micOn && p.ambientMic === 'hot' ? `● Ambient microphone on · waiting for your wake phrase · ${s.privacy.egress === 'none' ? 'audio stays on this Mac' : 'audio leaves this Mac'}` : micOn ? `● Microphone on · ${s.privacy.egress === 'none' ? 'audio stays on this Mac' : s.privacy.egress==='google-live' ? 'audio is sent to Google' : 'audio is sent to xAI'}` : s.mode === 'fixture' ? 'Rehearsal · simulated events · no audio' : live ? s.connectedAt!=null ? 'Transport connected · microphone off' : 'Connecting · microphone off' : s.mode === 'text' ? 'Typing only' : 'No live session'}
       </span>
       {live && <button type="button" className="btn btn-ghost danger" data-tai-session="stop" onClick={p.onStop}>Stop session</button>}
       {speaking && <button type="button" className="btn btn-ghost" data-tai-session="interrupt" title={s.mode.startsWith('gemini-live-') ? 'Ends the Google Live connection. You can also just talk over TAI.' : undefined} onClick={p.onInterrupt}>Stop speaking</button>}
@@ -267,7 +291,7 @@ export function useTaiConversationParts(p: TaiConversationProps) {
             {card.modes.length>1&&<div className="locai-pill-group taui-model-modes" role="radiogroup" aria-label={`${card.title} speech`}>{card.modes.map(m=><button key={m.mode} type="button" role="radio" aria-checked={(live?nextPick:picked)===m.mode} {...optionAttrs(m.mode)} className={`locai-pill${(live?nextPick:picked)===m.mode?' on':''}`} onClick={()=>choose(m.mode)}>{m.label}</button>)}</div>}
           </div>;
         })}
-        <div className="locai-pill-group taui-model-other" role="radiogroup" aria-label="Without a model">{(['text','fixture','apple-local'] as const).filter(m=>p.transports.some(t=>t.mode===m)).map(m=><button key={m} type="button" role="radio" aria-checked={(live?nextPick:picked)===m} {...optionAttrs(m)} className={`locai-pill${(live?nextPick:picked)===m?' on':''}`} onClick={()=>choose(m)}>{m==='text'?'Notes only':m==='fixture'?'Rehearsal':'Rehearsal · Apple voice'}</button>)}</div>
+        <div className="locai-pill-group taui-model-other" role="radiogroup" aria-label="Without a model">{(['text','fixture','apple-local'] as const).filter(m=>p.transports.some(t=>t.mode===m)).map(m=><button key={m} type="button" role="radio" aria-checked={(live?nextPick:picked)===m} {...optionAttrs(m)} className={`locai-pill${(live?nextPick:picked)===m?' on':''}`} onClick={()=>choose(m)}>{m==='text'?'Notes only':m==='fixture'?'Fixture (diagnostics)':'Fixture · Apple voice (diagnostics)'}</button>)}</div>
       </div>
       {live&&<p className="tai-fine" data-tai-active-profile data-tai-voice-applies>Active: {cards.find(c=>c.modes.some(m=>m.mode===s.mode))?.title ?? s.mode}{s.billing ? ` · ${s.billing.tier}` : ''} · voice {s.voice.label??s.voice.id??'provider default'}.{nextPick!==s.mode?` Next session: ${cards.find(c=>c.modes.some(m=>m.mode===nextPick))?.title ?? nextPick} — stop this session to switch; nothing switches on its own.`:' Session settings apply to your next session.'}</p>}
       {p.modelSettings?.(live ? s.mode : picked, live)}
@@ -319,9 +343,9 @@ export function useTaiConversationParts(p: TaiConversationProps) {
             <p className="tai-fine taui-profile-id">{transport.profileId} · rev {transport.profileRevision} · tools off · no automatic reconnect or {googlePaid ? 'fallback' : 'Paid fallback'}</p>
             {googlePaid && <details className="taui-rate-source"><summary>Pricing source · {transport.rateAsOf}</summary><p className="tai-fine">{transport.rateSource} Google's Tier 1 rolling limit is not your session ceiling.</p></details>}
           </fieldset>}
-          <button type="button" className="btn btn-primary" data-tai-session="start" disabled={!canStart} aria-describedby={startBlocker ? `${consentHelp}-why` : undefined} onClick={start}>
+          {railStart ? <button type="button" className="btn btn-primary" data-tai-session="start" disabled={!canStart} aria-describedby={startBlocker ? `${consentHelp}-why` : undefined} onClick={start}>
             {google ? resume&&compatibleResume ? 'Resume Google session' : googlePaid ? 'Start Paid session' : 'Start Free session' : paid ? 'Start paid session' : 'Start session'}
-          </button>
+          </button> : <p className="tai-fine" data-tai-start-in-composer>Start with the microphone in the composer{(paid || google) ? ' after approving above' : ''}.</p>}
           {startBlocker && <p id={`${consentHelp}-why`} className="tai-fine taui-start-why" data-tai-start-why>{startBlocker}</p>}
         </div>
       )}

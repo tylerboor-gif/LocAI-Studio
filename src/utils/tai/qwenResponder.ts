@@ -3,9 +3,14 @@ import { personaFor } from './persona';
 import { BRAIN_MANIFESTS } from './brains/manifests';
 import type { BrainManifest } from './contracts';
 import type { TaiImageReceipt, TaiLocalGenerationReceipt, TaiTurnV1 } from './sessionProtocol';
-import { finishLook, lookInstruction, lookProgress, lookRefusalText, takeLook, lookFor, lookRequest, requestLook, lookOperationSignal, askLookSource, lookClarifying, lookClarificationAnswer, endLookClarification, lookQuestionFor, type ArmedLook, type LookSource } from './senses/look';
+import { finishLook, lookInstruction, lookProgress, lookRefusalText, takeLook, lookFor, lookRequest, lookOperationSignal, askLookSource, lookClarifying, lookClarificationAnswer, endLookClarification, lookQuestionFor, type ArmedLook, type LookSource } from './senses/look';
+import { directLook, resolveLookChoice, lookChoiceClarification, lookChoiceLapsedText, LOOK_CHOICE_MAX_UNCLEAR, type DirectLookDeps, type LookTargetOption } from './senses/lookDirect';
 
 export const QWEN_LOCAL_MODEL = 'mlx-community/Qwen3.5-4B-MLX-4bit';
+/** v6.8.5.3 Gate E reissue — a new request waits (bounded) for this responder's previous request to end, then retries a
+ *  "busy" refusal while the launcher drains a cancelled request. One request at a time stays the worker's rule; this is
+ *  not a queue: one waiter, bounded, and it gives up with the launcher's own refusal. */
+export const QWEN_SETTLE_WAIT_MS = 4000, QWEN_BUSY_RETRY_MS = 300, QWEN_BUSY_RETRY_TOTAL_MS = 4500;
 type Message = { role: 'system' | 'user' | 'assistant'; content: string };
 type Identity = { id: string; runtime: string; runtimeVersion: string; configSha256: string; fixture: boolean; contextTokens: number };
 const HEADERS = { 'X-LocAI-Client': 'locai-app', 'Content-Type': 'application/json' };
@@ -17,25 +22,34 @@ function verifiedIdentity(value: unknown): value is Identity {
     && typeof i.configSha256 === 'string' && /^[a-f0-9]{64}$/.test(i.configSha256) && i.contextTokens === 16384;
 }
 
-function historyMessages(turns: readonly TaiTurnV1[], currentTurnId?: string): Message[] {
-  const messages: Message[] = [];
+function historyMessages(turns: readonly TaiTurnV1[], currentTurnId?: string): { messages: Message[]; ids: string[] } {
+  const messages: Message[] = [], ids: string[] = [];
   for (const t of turns) {
     if (t.id === currentTurnId) continue;
-    if (t.role === 'user' && t.status === 'final') messages.push({ role: 'user', content: t.text });
-    if (t.role === 'assistant' && t.generatedText) messages.push({ role: 'assistant', content:
+    if (t.role === 'user' && t.status === 'final') { messages.push({ role: 'user', content: t.text }); ids.push(t.id); }
+    if (t.role === 'assistant' && t.generatedText) { ids.push(t.id); messages.push({ role: 'assistant', content:
       t.delivery === 'cancelled' || t.delivery === 'interrupted'
         ? `[Previous response interrupted. Reported spoken text: ${t.heardText || '(none)'}. Generated text that may only have been shown: ${t.generatedText}]`
-        : t.generatedText });
+        : t.generatedText }); }
   }
-  return messages;
+  return { messages, ids };
 }
 
 /** v6.8.5.2 — the owner's Qwen card values for one turn (read each turn: a change applies at the next owner turn). */
 export interface QwenSampling { temperature: number; topP: number; maxTokens: number; configId: string }
-export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: number; readyTimeoutMs?: number; now?: () => number; systemPrompt?: string; maxTokens?: number; stopOnClose?: boolean; brain?: BrainManifest; getSampling?: () => QwenSampling } = {}): TaiResponder {
+export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: number; readyTimeoutMs?: number; now?: () => number; systemPrompt?: string; maxTokens?: number; stopOnClose?: boolean; brain?: BrainManifest; getSampling?: () => QwenSampling;
+  /** v6.8.5.3 Gate B — the native look seam (tests inject; production uses LocAI Senses). */
+  lookDeps?: DirectLookDeps } = {}): TaiResponder {
   const fetchImpl = opts.fetchImpl ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
   const now = opts.now ?? (() => Date.now());
   let identity: Identity | null = null, prepared = false;
+  let previousRequest: Promise<void> = Promise.resolve();
+  const pause = (ms: number, signal: AbortSignal) => new Promise<void>((resolve, reject) => {
+    const done = () => { clearTimeout(t); signal.removeEventListener('abort', stop); };
+    const stop = () => { done(); reject(abortError()); };
+    const t = setTimeout(() => { done(); resolve(); }, ms);
+    signal.addEventListener('abort', stop, { once: true }); if (signal.aborted) stop();
+  });
   const call = (path: string, body?: unknown, signal?: AbortSignal) => fetchImpl(`/launcher/tai/local/${path}`, {
     headers: HEADERS, method: body === undefined ? 'GET' : 'POST', ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal,
   });
@@ -91,51 +105,84 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       // v6.8.5.2 — conversational looks. A request naming no source asks "Screen or camera?" and captures nothing; the
       // owner's next turn answers it. A named source opens that source's selection. Host sentences, never model output.
       const hostReply = (reply: string, reason: string) => { context.onRoute?.({ answeredBy: 'none', tier: 'rules', reason }); context.onText?.(reply); return reply; };
-      if (!lookFor(userText) && lookClarifying()) {
+      // v6.8.5.3 Gate B — conversation is the control: a direct owner request runs ONE look end to end on this turn
+      // (lookDirect.ts). "Visual analysis" still asks "Screen or camera?"; several cameras/displays → "Which one?".
+      let look: ArmedLook | null = null, lookText = userText;
+      const runLook = async (source: LookSource, question: string | null, target?: LookTargetOption) => {
+        const r = await directLook({ source, question, origin: context.origin, heard: userText, signal, deps: opts.lookDeps, sessionId: context.sessionId, ...(target ? { target } : {}) });
+        if (r.kind === 'reply') return hostReply(r.text, r.reason);
+        look = r.look; lookText = question ?? userText; return null;
+      };
+      // v6.8.5.3 Gate E corrective — "Which camera?" is answered here, by the host, never by the model. An unclear answer
+      // ("60") keeps the original question pending and asks again; a valid one looks once FOR THE ORIGINAL QUESTION. This
+      // turn's own origin still decides authorization (an ambient answer gets the 8-second confirmation).
+      const pending = resolveLookChoice(userText, context.sessionId);
+      if (pending.kind === 'cancel') return hostReply("Okay, I won't look. Nothing was captured.", 'Look target choice: owner cancelled; nothing captured.');
+      if (pending.kind === 'lapsed') return hostReply(lookChoiceLapsedText(pending.why, pending.source), `Look target choice lapsed (${pending.why}) before an answer; nothing captured.`);
+      if (pending.kind === 'unclear') return hostReply(lookChoiceClarification(pending), pending.gaveUp
+        ? `Look target choice: ${pending.attempt} unclear answers; ended without capture.`
+        : `Look target choice: unclear answer (${pending.attempt}/${LOOK_CHOICE_MAX_UNCLEAR}); original question kept, asked again. Nothing captured.`);
+      if (pending.kind === 'chosen') { const said = await runLook(pending.source, pending.question, pending.option); if (said !== null) return said; }
+      if (pending.kind === 'new-intent') context.onRoute?.({ answeredBy: 'qwen', reason: 'Pending look target choice ended by a new request; nothing captured.' });
+      if (!look && !lookFor(userText) && lookClarifying()) {
         const answer = lookClarificationAnswer(userText);
-        if (answer && answer !== 'cancel') return openLook(answer, lookQuestionFor(userText, answer));   // replaces the question
         endLookClarification();
         if (answer === 'cancel') return hostReply("Okay, I won't look. Nothing was captured.", 'Owner declined the look; nothing selected or captured.');
+        if (answer) { const said = await runLook(answer, lookQuestionFor(userText, answer)); if (said !== null) return said; }
       }
-      const requested = !lookFor(userText) && lookRequest(userText);
+      const requested = !look && !lookFor(userText) && lookRequest(userText);
       if (requested === 'ask') { askLookSource(); return hostReply('Screen or camera?', 'Look requested without a source: asked which one. Nothing selected or captured.'); }
-      if (requested) return openLook(requested, lookQuestionFor(userText, requested));
-      function openLook(source: LookSource, question: string | null) {
-        requestLook(source, question);
-        return hostReply(`Choose the ${source === 'camera' ? 'camera' : 'window or display'} I've opened for you, then approve one still. I'll only see the exact image you confirm, on this Mac.`,
-          'Host request for one owner-approved Look; no model inference or capture yet.');
-      }
+      if (requested) { const said = await runLook(requested, lookQuestionFor(userText, requested)); if (said !== null) return said; }
       const requestId = `qwen-${globalThis.crypto.randomUUID()}`;
-      // v6.8.5.1 — an armed look (Test Lab → Look) is taken by this turn only: one image, by reference, then gone.
-      const look: ArmedLook | null = takeLook(userText);
+      // v6.8.5.1 — an armed look (diagnostics pane → Look) is taken by this turn only: one image, by reference, then gone.
+      look ??= takeLook(userText);
       if (look) signal = AbortSignal.any([signal, lookOperationSignal()]);
       // The local worker accepts exactly one system message, and only first (locai-qwen-worker.py): recalled memory
       // joins it rather than following it (v6.8.5 Gate C: a second system message refused every recalled turn).
       const persona = opts.systemPrompt ?? personaFor(opts.brain ?? BRAIN_MANIFESTS.qwen, context.behaviorText, context.capabilities).text;
       const system = look ? `${persona}\n\n${lookInstruction(look)}` : persona;
+      const prior = historyMessages(context.history ?? [], context.currentTurnId), historyIds = prior.ids;
       const messages: Message[] = [{ role: 'system', content: context.memory?.full.text ? `${system}\n\n${context.memory.full.text}` : system },
-        ...historyMessages(context.history ?? [], context.currentTurnId), { role: 'user', content: userText }];
+        ...prior.messages, { role: 'user', content: look ? lookText : userText }];
       let clientDroppedMessages = 0;
       while (messages.length > 64 || new TextEncoder().encode(JSON.stringify(messages)).length > 230 * 1024) {
         if (messages.length <= 2) throw new Error('The current turn and mandatory instructions exceed the local request bound. Shorten the request.');
-        messages.splice(1, 1); clientDroppedMessages++;
-        while (messages.length > 2 && messages[1].role === 'assistant') { messages.splice(1, 1); clientDroppedMessages++; }
+        messages.splice(1, 1); historyIds.splice(0, 1); clientDroppedMessages++;
+        while (messages.length > 2 && messages[1].role === 'assistant') { messages.splice(1, 1); historyIds.splice(0, 1); clientDroppedMessages++; }
       }
+      // Structured continuity evidence: how much prior conversation this request carried, by turn id (never its text).
+      const sent = messages.slice(1, -1);
+      const history = { messages: sent.length, userTurns: sent.filter(m => m.role === 'user').length, assistantTurns: sent.filter(m => m.role === 'assistant').length, turnIds: historyIds.slice(-64) };
       let text = '', finished = false, firstText: number | undefined;
       const began = now();
-      let receipt: TaiLocalGenerationReceipt = { requestId, modelId: identity.id, runtime: 'mlx-vlm', runtimeVersion: '0.7.8', configSha256: identity.configSha256, contextTokens: identity.contextTokens, clientDroppedMessages };
-      let image: TaiImageReceipt | null = look ? { source: look.capture.source, consent: look.capture.source === 'camera' ? 'camera-look' : 'screen-look', captureMs: look.capture.captureMs,
+      let receipt: TaiLocalGenerationReceipt = { requestId, modelId: identity.id, runtime: 'mlx-vlm', runtimeVersion: '0.7.8', configSha256: identity.configSha256, contextTokens: identity.contextTokens, clientDroppedMessages, history };
+      let image: TaiImageReceipt | null = look ? { source: look.capture.source, ...(context.origin ? { origin: context.origin } : {}), consent: look.capture.source === 'camera' ? 'camera-look' : 'screen-look', captureMs: look.capture.captureMs,
         outcome: 'failed', discarded: false, sha256: look.capture.sha256, capturedAt: look.capturedAt, confirmedAt: look.armedAt, retainRequested: look.retain,
+        ...(look.capture.geometry ? { captureGeometry: { ...look.capture.geometry } } : {}),
         // A camera's device name is kept; a window title can hold private text, so a screen look keeps only its kind.
         ...(look.capture.source === 'camera' ? (look.targetLabel ? { target: look.targetLabel.slice(0, 80) } : {}) : { target: String(look.capture.target ?? '').startsWith('window-') ? 'window' : 'display' }) } : null;
       const withImage = () => { if (image) receipt = { ...receipt, image: { ...image } }; };
       const cancel = () => { void call('cancel', { requestId }).catch(() => undefined); };
       signal.addEventListener('abort', cancel, { once: true });
       let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+      const earlier = previousRequest; let ended: () => void = () => {};
+      previousRequest = new Promise<void>(r => { ended = r; });
       try {
         const sampling = opts.getSampling?.();
-        const r = await call('generate', { requestId, messages, maxTokens: sampling?.maxTokens ?? opts.maxTokens ?? 512, ...(sampling ? { temperature: sampling.temperature, topP: sampling.topP } : {}),
-          ...(look ? { image: { ref: look.capture.imageRef, sha256: look.capture.sha256 } } : {}) }, signal);
+        // A cancelled reply's request may still be closing: let it end first (bounded), never overlap it.
+        await Promise.race([earlier, pause(QWEN_SETTLE_WAIT_MS, signal)]);
+        if (signal.aborted) throw abortError();
+        const body = { requestId, messages, maxTokens: sampling?.maxTokens ?? opts.maxTokens ?? 512, ...(sampling ? { temperature: sampling.temperature, topP: sampling.topP } : {}),
+          ...(look ? { image: { ref: look.capture.imageRef, sha256: look.capture.sha256 } } : {}) };
+        let r = await call('generate', body, signal);
+        // The launcher still owns a cancelled request until the worker confirms it stopped. Its "busy" refusal comes
+        // before any image slot is taken, so retrying the SAME request (same image reference, same grant) is safe.
+        for (const end = now() + QWEN_BUSY_RETRY_TOTAL_MS; r.status === 409 && now() < end;) {
+          const b = await r.clone().json().catch(() => ({}));
+          if (b.code !== 'busy') break;
+          await pause(QWEN_BUSY_RETRY_MS, signal);
+          r = await call('generate', body, signal);
+        }
         if (!r.ok || !r.body) {
           const b = await r.json().catch(() => ({}));
           const message = typeof b.error === 'string' ? b.error : b.error?.message ?? `Local generation refused (HTTP ${r.status}).`;
@@ -219,6 +266,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
         signal.removeEventListener('abort', cancel);
         await reader?.cancel().catch(() => undefined);
         if (!finished) cancel();
+        ended();
       }
     },
   };

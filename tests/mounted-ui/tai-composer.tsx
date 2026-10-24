@@ -1,5 +1,6 @@
 // v6.8.3 Gate C — Universal Composer inside the TAI Companion. $0: no provider, no network, no microphone.
 import "../support/setup";
+import { setFixtureTransports } from "../../src/utils/tai/voicePrefs";
 import { strict as assert } from "node:assert";
 import React, { act } from "react";
 import TestRenderer from "react-test-renderer";
@@ -10,6 +11,8 @@ import { loadExperiments, saveExperiment, EXPERIMENTS } from "../../src/utils/te
 import { subscribeTestLabEvents, __resetTestLabEventsForTests } from "../../src/utils/testLab/events";
 import type { NavigationPlan } from "../../src/utils/testLab/commands";
 import { provesAsync, finishEvidenceSuite } from "../support/evidence";
+/* v6.8.5.3 Gate E reissue (C): Start lives in the composer's mic (aria-disabled while blocked, so a click can explain); the rail keeps a disabled button only without a composer. */
+const startBlocked = (p: Record<string, unknown>) => p.disabled === true || p['aria-disabled'] === true;
 
 let network = 0;
 /* v6.8.3.1 A-02: picking Grok runs a read-only LOOPBACK broker preflight (never xAI); answer it as a healthy broker.
@@ -58,6 +61,7 @@ await provesAsync({ claim: ["v683.composer.rehearsal_conversation", "v683.compos
   const off = subscribeTestLabEvents((e) => facts.push(e.event as never));
   await act(async () => { r = TestRenderer.create(<TestLab onNavigate={async () => {}} />); });
   await settle(80);
+  await act(async () => setFixtureTransports(true)); await settle(10);   // v6.8.5.3 Gate E: fixtures are a diagnostics switch
   await act(async () => byData("data-tai-mode-option", "fixture").props.onClick()); await settle(10);
   assert.match(txt(byData("data-tai-disclosure", "fixture")), /No cost/);
   await act(async () => byData("data-tai-session", "start").props.onClick()); await settle(60);
@@ -78,9 +82,9 @@ await provesAsync({ claim: ["v683.composer.paid_consent_ui", "v683.composer.no_s
   await act(async () => byData("data-tai-mode-option", "xai-realtime").props.onClick()); await settle(60);
   const disclosure = txt(byData("data-tai-disclosure", "xai-realtime"));
   assert.match(disclosure, /Paid session/); assert.match(disclosure, /\$0\.08 per session minute/); assert.match(disclosure, /tools are OFF/i);
-  assert.equal(byData("data-tai-session", "start").props.disabled, true, "no paid start without explicit consent");
+  assert.equal(startBlocked(byData("data-tai-session", "start").props), true, "no paid start without explicit consent");
   await act(async () => byData("data-tai-consent").props.onChange({ target: { checked: true } })); await settle(10);
-  assert.equal(byData("data-tai-session", "start").props.disabled, false);
+  assert.equal(startBlocked(byData("data-tai-session", "start").props), false);
   assert.match(txt(r.root.findByProps({ "aria-label": "Paid session consent" })), /about \$0\.16 base/, "default 2-minute cap ≈ $0.16 base");
   assert.equal(network, 0, "choosing Grok and consenting opened nothing; only Start would");
   await act(async () => r.unmount());
@@ -99,17 +103,26 @@ await provesAsync({ claim: ["v683.composer.legacy_notes_preserved", "v683.compos
   await act(async () => r.unmount());
 });
 
-await provesAsync({ claim: "v683.composer.leaving_ends_session", id: "v683.c.leave_stops", evidence: ["production-mount", "production-behavior"], sourceRef: "TestLab active=false effect → controller.stop" }, async () => {
+/* v6.8.5.3 Gate A (owner plan §5.4) supersedes the v6.8.3 rule: navigation no longer ends an approved session. TAI
+   persists app-wide with his visible mic/egress state and Stop; Close/Stop still end it, and leaving Test Lab still
+   disarms ambient listening (tests/mounted-ui/v6853-tai-host-lifecycle.tsx). */
+await provesAsync({ claim: "v683.composer.leaving_ends_session", id: "v683.c.leave_keeps_session_visible", evidence: ["production-mount", "production-behavior"], sourceRef: "TaiAppHost owns the controller; TestLab active=false → Mini dock with live state + Stop" }, async () => {
   let active = true;
   const el = () => <TestLab active={active} onNavigate={async () => {}} />;
   await act(async () => { r = TestRenderer.create(el()); });
   await settle(80);
+  await act(async () => setFixtureTransports(true)); await settle(10);   // v6.8.5.3 Gate E: fixtures are a diagnostics switch
   await act(async () => byData("data-tai-mode-option", "fixture").props.onClick()); await settle(10);
   await act(async () => byData("data-tai-session", "start").props.onClick()); await settle(60);
   assert.ok(byData("data-tai-session", "stop"));
   active = false; await act(async () => r.update(el())); await settle(60);
+  const live = r.root.findAll(n => n.props?.["data-tai-dock-live"] !== undefined && typeof n.type === "string");
+  assert.equal(live.length, 1, "away from Test Lab the session stays visible on the Mini");
+  assert.ok(live[0].find(n => n.type === "button" && n.props["aria-label"] === "Stop TAI session"), "with its Stop control");
   active = true; await act(async () => r.update(el())); await settle(80);
-  assert.ok(!byData("data-tai-session", "stop"), "leaving Test Lab ended the session; nothing listens in the background");
+  assert.ok(byData("data-tai-session", "stop"), "returning finds the same session, not a new one");
+  await act(async () => byData("data-tai-session", "stop").props.onClick()); await settle(60);
+  assert.ok(!byData("data-tai-session", "stop"), "Stop still ends it");
   await act(async () => r.unmount());
 });
 

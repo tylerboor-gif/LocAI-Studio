@@ -21,15 +21,15 @@ import { MAX_IMPULSES, IMPULSE_STRIDE, packImpulses, hasLiveImpulses } from './i
 import { pointer, dwellSeconds } from './pointerBus';
 import { createProbe, readPalette, mixPalette, type FieldPalette } from './palette';
 import { type FieldRenderer, normaliseSpeed, normaliseDwell } from './renderer';
-import { voidFrame, voidVersion } from './voidField';
-import { cellRelativeVoid } from './voidLattice';
+import { orbVoidFrame, voidFrame, voidVersion } from './voidField';
+import { voidUniforms } from './voidLattice';
 
 type Uniforms = Record<string, WebGLUniformLocation | null>;
 
 const UNIFORM_NAMES = [
   'u_res', 'u_time', 'u_pointer', 'u_pointerActive', 'u_speed', 'u_dwell',
   'u_impulses', 'u_impulseCount', 'u_ink', 'u_tint1', 'u_tint2', 'u_tint3',
-  'u_strength', 'u_cell', 'u_reveal', 'u_dpr', 'u_ambient', 'u_void', 'u_voidShape',
+  'u_strength', 'u_cell', 'u_reveal', 'u_dpr', 'u_ambient', 'u_void', 'u_voidShape', 'u_void2', 'u_voidShape2',
 ] as const;
 
 function compile(gl: WebGL2RenderingContext, type: number, src: string): WebGLShader | null {
@@ -180,7 +180,7 @@ export function createWebglRenderer(
       const active = pointer.inside && !pointer.reduced;
       const live = hasLiveImpulses(now);
       // v6.8.5.2: the composer void. Its geometry or emergence changing is a reason to draw, like an impulse.
-      const vd = voidFrame(now), vv = voidVersion(), voidChanged = vv !== lastVoidVersion || vd.animating;
+      const vd = voidFrame(now), vo = orbVoidFrame(now), vv = voidVersion(), voidChanged = vv !== lastVoidVersion || vd.animating || vo.animating;
       lastVoidVersion = vv;
 
       /* STILL BY DEFAULT, ALIVE ON PROXIMITY.
@@ -234,11 +234,10 @@ export function createWebglRenderer(
       gl.uniform1f(u.u_reveal, reveal);
       gl.uniform1f(u.u_dpr, dprNow);
       gl.uniform1f(u.u_ambient, palette.ambient);
-      if (vd.geom && vd.amount > 0) {
-        gl.uniform4f(u.u_void, vd.geom.x + vd.geom.w / 2, vd.geom.y + vd.geom.h / 2, vd.geom.w / 2, vd.geom.h / 2);
-        const local = cellRelativeVoid({ geom: vd.geom, band: vd.band, push: vd.push }, palette.cell);
-        gl.uniform4f(u.u_voidShape, vd.geom.r, local.band, local.push, vd.amount);
-      } else gl.uniform4f(u.u_voidShape, 0, 0, 0, 0);
+      // The composer's opening and (v6.8.5.3 D2) the Mini orb's.
+      for (const [g, V, S] of [[vd, u.u_void, u.u_voidShape], [vo, u.u_void2, u.u_voidShape2]] as const) {
+        const w = voidUniforms(g, palette.cell); gl.uniform4fv(V, w.V); gl.uniform4fv(S, w.S);
+      }
 
       gl.clear(gl.COLOR_BUFFER_BIT);
       gl.drawArrays(gl.TRIANGLES, 0, 3);

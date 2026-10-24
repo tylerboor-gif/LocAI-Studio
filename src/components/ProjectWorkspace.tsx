@@ -1383,7 +1383,7 @@ export function ProjectWorkspace({ provider, accent, models, onSend, onRunAppToo
           );
         })() : null}
         {view === 'chat' && (
-        <div className="chat-composer-shell chat-composer-shell--inline">
+        <div className="chat-composer-shell chat-composer-shell--inline" data-tai-avoid>
           <div className="chat-composer-pill" onMouseDown={focusComposer} style={{ padding: 12, position: 'relative', ['--accent' as string]: turnAccent }}>
             {contextOpen && <ProjectContextInspector parts={contextParts} onClose={() => setContextOpen(false)} />}
             {pendingImage && (

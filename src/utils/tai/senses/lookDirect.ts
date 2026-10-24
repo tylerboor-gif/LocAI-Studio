@@ -1,0 +1,302 @@
+// ── senses/lookDirect.ts (v6.8.5.3 Gate B) — conversation is the control ─────────────────────────────────────────────
+//
+// A deliberate owner request to look ("look at my screen, what's wrong?", "TAI, camera analysis") is the app-level
+// authorization for ONE scoped capture and ONE local analysis on that same turn. The host runs it end to end; the
+// retired "Show TAI this image" card is not shown for direct owner turns. Every security property of the v6.8.5.1/2 look
+// survives, enforced here rather than by a click:
+//   · origin is set by the host from the real transport, never inferred from text: `typed` and `active-speech` are
+//     sufficient; `ambient-wake` (or an unknown origin) gets a short, visible, cancelable confirmation that expires
+//     FAIL-CLOSED after 8 s;
+//   · the source is explicit or clarified; several cameras / displays with no safe default → TAI asks which;
+//   · native permissions and the per-use consent grant still apply (captureLook); denied/unavailable fails closed;
+//   · one operation binds one source/target, one capture, its freshness, the exact bytes and this turn's inference:
+//     the page recomputes the preview's SHA-256 and the launcher binds the slot to it (confirmLook, automatic), and the
+//     armed look is taken by operation id for this turn only (takeArmedLook) — no replay, swap or later reuse;
+//   · the workspace the look was asked on is bound; a route change before capture cancels it (noteLookSurface).
+import type { TaiSessionMode } from '../sessionProtocol';
+import { NativeCallError } from '../nativeClient';
+import { screenTargets } from './vision';
+import {
+  captureLook, confirmLook, ensureVisionReady, lookCameras, lookOperationCurrent, lookOperationSignal, lookRequest, lookState, lookSurface, requestLook, setLookPhase, showCapture, takeArmedLook,
+  type ArmedLook, type LookCapture, type LookSource,
+} from './look';
+
+/** Where an owner turn came from, set by the transport that produced it. */
+export type TaiTurnOrigin = 'typed' | 'active-speech' | 'ambient-wake';
+export const AMBIENT_LOOK_CONFIRM_MS = 8000;
+
+// ── the one retained approval: ambient-originated look requests ───────────────────────────────────────────────────
+export interface LookConsentRequest { id: number; heard: string; source: LookSource; expiresAt: number }
+let pending: (LookConsentRequest & { resolve: (allowed: boolean) => void }) | null = null;
+let consentSeq = 0;
+const consentListeners = new Set<() => void>();
+const notifyConsent = () => { for (const f of consentListeners) f(); };
+export const lookConsentRequest = (): LookConsentRequest | null => pending && { id: pending.id, heard: pending.heard, source: pending.source, expiresAt: pending.expiresAt };
+export const subscribeLookConsent = (f: () => void) => { consentListeners.add(f); return () => { consentListeners.delete(f); }; };
+/** The owner's Allow / Cancel. Only the request currently shown can be answered. */
+export function answerLookConsent(id: number, allowed: boolean): boolean {
+  if (!pending || pending.id !== id) return false;
+  const p = pending; pending = null; notifyConsent(); p.resolve(allowed); return true;
+}
+/** Ask the owner to confirm an ambient look; resolves false on Cancel, timeout (fail-closed), abort or a newer request. */
+export function confirmAmbientLook(heard: string, source: LookSource, signal?: AbortSignal, ms = AMBIENT_LOOK_CONFIRM_MS): Promise<boolean> {
+  if (pending) answerLookConsent(pending.id, false);
+  return new Promise<boolean>(resolve => {
+    const id = ++consentSeq;
+    const done = (v: boolean) => { clearTimeout(timer); signal?.removeEventListener('abort', abort); resolve(v); };
+    const abort = () => answerLookConsent(id, false);
+    const timer = setTimeout(() => answerLookConsent(id, false), ms);
+    pending = { id, heard: heard.slice(0, 120), source, expiresAt: Date.now() + ms, resolve: done };
+    signal?.addEventListener('abort', abort, { once: true });
+    notifyConsent();
+    if (signal?.aborted) abort();
+  });
+}
+
+// ── the owner's standing choice: save direct-look images with the conversation (local, quota-bound; off by default) ──
+const RETAIN_KEY = 'locai.tai.lookRetain';
+const retainListeners = new Set<() => void>();
+export const lookRetainPreference = (): boolean => { try { return globalThis.localStorage?.getItem(RETAIN_KEY) === '1'; } catch { return false; } };
+export function setLookRetainPreference(on: boolean) { try { if (on) localStorage.setItem(RETAIN_KEY, '1'); else localStorage.removeItem(RETAIN_KEY); } catch { /* a convenience */ } for (const f of retainListeners) f(); }
+export const subscribeLookRetain = (f: () => void) => { retainListeners.add(f); return () => { retainListeners.delete(f); }; };
+
+// ── the owner's preferred sources (v6.8.5.3 Gate E corrective) ─────────────────────────────────────────────────────
+// An explicit owner choice in TAI Tuning › Diagnostics, never inferred from array order, a model or a device name. It only
+// picks WHICH device a direct look uses; native permission and the per-use capture grant are unchanged and still apply.
+// A preferred device that is not connected is never silently replaced: TAI asks.
+export interface LookPreferredTarget { id: string; label: string }
+const PREFERRED_KEY: Record<LookSource, string> = { camera: 'locai.tai.lookPreferredCamera', screen: 'locai.tai.lookPreferredDisplay' };
+const preferredListeners = new Set<() => void>();
+const preferredCache: Partial<Record<LookSource, { raw: string | null; value: LookPreferredTarget | null }>> = {};
+export function lookPreferredTarget(source: LookSource): LookPreferredTarget | null {
+  let raw: string | null;
+  try { raw = globalThis.localStorage?.getItem(PREFERRED_KEY[source]) ?? null; } catch { return null; }
+  const hit = preferredCache[source];
+  if (hit && hit.raw === raw) return hit.value;   // stable identity for useSyncExternalStore
+  let value: LookPreferredTarget | null = null;
+  try { const v = raw ? JSON.parse(raw) : null; if (v && typeof v.id === 'string' && v.id && typeof v.label === 'string') value = { id: v.id.slice(0, 200), label: v.label.slice(0, 80) }; } catch { value = null; }
+  preferredCache[source] = { raw, value };
+  return value;
+}
+export function setLookPreferredTarget(source: LookSource, target: LookPreferredTarget | null) {
+  try { if (target) localStorage.setItem(PREFERRED_KEY[source], JSON.stringify({ id: target.id, label: target.label })); else localStorage.removeItem(PREFERRED_KEY[source]); } catch { /* a convenience */ }
+  for (const f of preferredListeners) f();
+}
+export const subscribeLookPreferred = (f: () => void) => { preferredListeners.add(f); return () => { preferredListeners.delete(f); }; };
+
+// ── target choice: TAI asks when there is no safe default ─────────────────────────────────────────────────────────
+// v6.8.5.3 Gate E corrective: the pending choice keeps the ORIGINAL question bound to its request, session, workspace,
+// origin and expiry. An unclear answer ("60" for "C960") never clears it and never becomes a general model turn: the host
+// asks again. A valid answer runs exactly one look for the original question. A cancel, a new unrelated request, a stop,
+// a newer look, a workspace change, a different session or the expiry ends it with nothing captured.
+export interface LookTargetOption { id: string; label: string }
+interface PendingChoice { source: LookSource; question: string | null; options: LookTargetOption[]; until: number; operationId: number; sessionId: string | null; surface: string | null; origin: TaiTurnOrigin | undefined; unclear: number }
+let choice: PendingChoice | null = null;
+export const LOOK_CHOICE_TTL_MS = 60_000;
+/** Unclear answers TAI asks about before it gives up (nothing captured). */
+export const LOOK_CHOICE_MAX_UNCLEAR = 3;
+const ORDINAL = ['first', 'second', 'third', 'fourth'];
+type Lapse = 'expired' | 'cancelled' | 'moved';
+function lapseOf(c: PendingChoice): Lapse | null {
+  if (Date.now() >= c.until) return 'expired';
+  if (!lookOperationCurrent(c.operationId)) return 'cancelled';          // stop, session end, mode change, Discard, newer look
+  if (lookSurface() !== c.surface) return 'moved';
+  return null;
+}
+const sameSession = (c: PendingChoice, sessionId: string | undefined) => c.sessionId === (sessionId ?? null);
+/** Whether a choice is pending for this session (no side effects). */
+export const lookChoicePending = (sessionId?: string) => !!choice && sameSession(choice, sessionId) && !lapseOf(choice);
+export const clearLookChoice = () => { choice = null; };
+
+// Words that never identify one device on their own ("camera feed" must not guess the iPhone).
+const GENERIC = new Set(['camera', 'cameras', 'cam', 'webcam', 'screen', 'screens', 'display', 'displays', 'monitor', 'feed', 'video', 'hd', 'the', 'my', 'built', 'in', 'builtin', 'device', 'usb', 'external', 'this', 'that', 'default', 'main', 'phone', 'mac', 'studio', 'retina', 'continuity', 'smartcam', 'pro']);
+const FILLER = new Set(['the', 'a', 'an', 'please', 'use', 'pick', 'choose', 'take', 'go', 'with', 'i', 'mean', 'meant', 'want', 'it', 'its', 's', 'is', 'that', 'um', 'uh', 'umm', 'ok', 'okay', 'select', 'let', 'lets', 'try', 'number', 'option', 'tai', 'hey', 'say', 'said', 'thanks', 'thank', 'you']);
+const CARDINAL: Record<string, number> = { one: 0, two: 1, three: 2, four: 3, '1': 0, '2': 1, '3': 2, '4': 3 };
+const ORDINAL_INDEX: Record<string, number> = { first: 0, second: 1, third: 2, fourth: 3, '1st': 0, '2nd': 1, '3rd': 2, '4th': 3 };
+const tokensOf = (t: string) => t.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+/** Distinctive label words per option: not generic, not shared with another option, at least two characters. */
+function distinctive(options: readonly LookTargetOption[]): string[][] {
+  const words = options.map(o => [...new Set(tokensOf(o.label).filter(w => w.length >= 2 && !GENERIC.has(w)))]);
+  return words.map((ws, i) => ws.filter(w => !words.some((other, j) => j !== i && other.includes(w))));
+}
+/**
+ * Which option an answer names, if exactly one. Pure. Ordinals ("second", "number two", "2"), a distinctive label word
+ * ("the eMeet", "C960", "e meet", "iPhone") or, with one option, a yes. Partial words ("60") and generic words
+ * ("camera feed") identify nothing; an ordinal and a label that disagree identify nothing.
+ */
+export function parseLookTarget(text: string, options: readonly LookTargetOption[]): number | null {
+  const tokens = tokensOf(text);
+  if (!tokens.length || !options.length) return null;
+  const said = new Set(tokens);
+  for (let i = 0; i + 1 < tokens.length; i++) said.add(tokens[i] + tokens[i + 1]);   // "e meet" → emeet, "c 960" → c960
+  const picks = new Set<number>();
+  distinctive(options).forEach((ws, i) => { if (ws.some(w => said.has(w))) picks.add(i); });
+  const ordinals = tokens.filter(w => w in ORDINAL_INDEX).map(w => ORDINAL_INDEX[w]);
+  ordinals.forEach(i => picks.add(i));
+  tokens.forEach((w, i) => { if ((w === 'number' || w === 'option' || w === 'camera' || w === 'screen' || w === 'display') && tokens[i + 1] in CARDINAL) picks.add(CARDINAL[tokens[i + 1]]); });
+  let rest = tokens.filter(w => !FILLER.has(w) && !GENERIC.has(w));
+  if (ordinals.length) rest = rest.filter(w => w !== 'one');                       // "the second one"
+  if (rest.length === 1 && rest[0] in CARDINAL) picks.add(CARDINAL[rest[0]]);
+  if (options.length === 1 && /^\W*(?:yes|yeah|yep|yup|sure|ok(?:ay)?|go ahead|do it|use it|please)\b/i.test(text.trim())) picks.add(0);
+  if (picks.size !== 1) return null;
+  const [i] = picks;
+  return i < options.length ? i : null;
+}
+const CANCEL = /^\W*(?:never ?mind|cancel(?: that| it)?|neither(?: one)?|no(?:pe| thanks| thank you)?|not now|forget it|stop|don'?t(?: bother)?|skip it)\W*$/;
+/** A turn that is clearly not an answer to "Which camera?": a new look request, a long turn, or a new question. */
+function newIntent(text: string): boolean {
+  const n = tokensOf(text).length;
+  if (lookRequest(text)) return true;
+  if (n > 8) return true;
+  return n >= 3 && /^\W*(?:what|who|why|how|when|where|can|could|would|will|is|are|do|does|did|tell|explain|write|remind|play|set|open|search|find)\b/.test(text);
+}
+export type LookChoiceTurn =
+  | { kind: 'none' }
+  | { kind: 'new-intent' }
+  | { kind: 'cancel' }
+  | { kind: 'lapsed'; why: Lapse; source: LookSource }
+  | { kind: 'unclear'; heard: string; source: LookSource; options: LookTargetOption[]; attempt: number; gaveUp: boolean }
+  | { kind: 'chosen'; option: LookTargetOption; source: LookSource; question: string | null; origin: TaiTurnOrigin | undefined };
+const stripWake = (text: string) => text.replace(/^\s*(?:hey\s+|ok(?:ay)?\s+)?tai\b[\s,.:!-]*/i, '').trim();
+/**
+ * The owner's turn while TAI waits for "Which camera / screen?". Consumes the choice on a pick, cancel, lapse, give-up
+ * or new intent; keeps it (with the original question) on an unclear answer.
+ */
+export function resolveLookChoice(text: string, sessionId?: string): LookChoiceTurn {
+  const c = choice;
+  if (!c) return { kind: 'none' };
+  if (!sameSession(c, sessionId)) { choice = null; return { kind: 'none' }; }   // another session's question never carries over
+  const t = stripWake(text), lower = t.toLowerCase();
+  const lapse = lapseOf(c);
+  const picked = parseLookTarget(t, c.options);
+  if (lapse) { choice = null; return newIntent(t) && picked === null ? { kind: 'new-intent' } : { kind: 'lapsed', why: lapse, source: c.source }; }
+  if (CANCEL.test(lower)) { choice = null; return { kind: 'cancel' }; }
+  if (picked !== null) { choice = null; return { kind: 'chosen', option: c.options[picked], source: c.source, question: c.question, origin: c.origin }; }
+  if (newIntent(t)) { choice = null; return { kind: 'new-intent' }; }
+  c.unclear++;
+  const gaveUp = c.unclear >= LOOK_CHOICE_MAX_UNCLEAR;
+  if (gaveUp) choice = null;
+  return { kind: 'unclear', heard: t.replace(/\s+/g, ' ').slice(0, 60), source: c.source, options: c.options, attempt: c.unclear, gaveUp };
+}
+/**
+ * Routing (hybrid brain, conductor): does this turn belong to the pending choice? An answer, an unclear answer or a
+ * cancel does; a lapsed choice answered by a pick does (TAI says it lapsed). A new unrelated request ends the choice
+ * here, so it never resurfaces later, and is routed as an ordinary turn.
+ */
+export function lookChoiceOwnsTurn(text: string, sessionId?: string): boolean {
+  const c = choice;
+  if (!c) return false;
+  if (!sameSession(c, sessionId)) { choice = null; return false; }
+  const t = stripWake(text);
+  if (parseLookTarget(t, c.options) !== null || CANCEL.test(t.toLowerCase())) return true;
+  if (newIntent(t) || lapseOf(c)) { choice = null; return false; }
+  return true;
+}
+const optionList = (options: readonly LookTargetOption[]) => {
+  const names = options.map(o => `the ${o.label}`);
+  return names.length <= 2 ? names.join(' or ') : `${names.slice(0, -1).join(', ')}, or ${names.at(-1)}`;
+};
+/** The host's sentence for an unclear answer: what it heard, the original options, and how to answer. */
+export function lookChoiceClarification(r: Extract<LookChoiceTurn, { kind: 'unclear' }>): string {
+  const what = r.source === 'camera' ? 'camera' : 'screen';
+  if (r.gaveUp) return `I still couldn't tell which ${what} you meant, so I didn't look. Nothing was captured. Ask me again whenever you're ready.`;
+  const heard = r.heard ? `I heard “${r.heard.replace(/[.!?]+$/, '')}.”` : "I didn't catch that.";
+  const ords = r.options.length > 1 ? ` You can also say ${r.options.map((_, i) => `“${ORDINAL[i]}”`).join(', ')}, or “cancel”.` : ' Say “yes” or “cancel”.';
+  return r.options.length > 1 ? `${heard} Did you mean ${optionList(r.options)}?${ords}` : `${heard} Should I use ${optionList(r.options)}?${ords}`;
+}
+export function lookChoiceLapsedText(why: Lapse, source: LookSource): string {
+  const what = source === 'camera' ? 'camera' : 'screen';
+  const reason = why === 'expired' ? 'timed out' : why === 'moved' ? 'ended when the workspace changed' : 'was cancelled';
+  return `My question about which ${what} to use ${reason}, so I didn't look. Nothing was captured. Ask me again and I'll pick up from there.`;
+}
+
+// ── the direct look ───────────────────────────────────────────────────────────────────────────────────────────────
+export interface DirectLookDeps {
+  cameras(): Promise<Array<{ id: string; label: string; kind?: string }>>;
+  displays(): Promise<LookTargetOption[]>;
+  ready(): Promise<unknown>;
+  capture(o: { source: LookSource; deviceId?: string; target?: string; signal: AbortSignal }): Promise<LookCapture>;
+  /** The launcher's slot binding (tests inject; production posts /tai/local/vision/confirm). */
+  bind?: (imageRef: string, sha256: string) => Promise<{ ok: true; confirmed: true }>;
+}
+export const NATIVE_LOOK: DirectLookDeps = {
+  cameras: lookCameras,
+  displays: async () => (await screenTargets()).targets.filter(t => t.kind === 'display').map(t => ({ id: t.id, label: t.label })),
+  ready: ensureVisionReady,
+  capture: o => captureLook(o),
+};
+export type DirectLookResult = { kind: 'look'; look: ArmedLook } | { kind: 'reply'; text: string; reason: string };
+const REFUSED = new Set(['consent', 'policy', 'refused', 'permission', 'denied', 'vision-not-ready', 'unsupported-model']);
+const say = (text: string, reason: string): DirectLookResult => ({ kind: 'reply', text, reason });
+
+/**
+ * Run one owner-requested look and return it ARMED for this turn (or the truthful sentence TAI says instead).
+ * `target` is set when the owner already chose (an answer to "Which screen?"); it is revalidated before capture.
+ */
+export async function directLook(o: { source: LookSource; question: string | null; origin: TaiTurnOrigin | undefined; heard: string; mode?: TaiSessionMode; signal?: AbortSignal; deps?: DirectLookDeps; target?: LookTargetOption; sessionId?: string }): Promise<DirectLookResult> {
+  const deps = o.deps ?? NATIVE_LOOK;
+  const what = o.source === 'camera' ? 'camera' : 'screen';
+  if (o.origin !== 'typed' && o.origin !== 'active-speech') {
+    // Ambient audio can be the TV, another person or a mis-hearing: one visible, cancelable confirmation, fail-closed.
+    const allowed = await confirmAmbientLook(o.heard, o.source, o.signal);
+    if (!allowed) return say(`I didn't look at your ${what}. Nothing was captured.`, 'Ambient look request not confirmed (cancelled or expired); nothing captured.');
+  }
+  const operationId = requestLook(o.source, o.question, { direct: true });
+  const current = () => lookOperationCurrent(operationId);
+  const gone = () => say(`I stopped before looking: the ${what} I was asked about changed or the look was cancelled. Nothing was captured.`, 'Direct look cancelled before capture (surface change, cancel or newer request).');
+  setLookPhase('selecting', { source: o.source }, operationId);
+  let deviceId: string | undefined, target: string | undefined, targetLabel: string | undefined;
+  try {
+    // Every look lists what is connected now: an owner's earlier answer or preference is revalidated, never assumed.
+    const available: Array<LookTargetOption & { kind?: string }> = o.source === 'camera' ? await deps.cameras() : await deps.displays();
+    if (!current()) return gone();
+    if (!available.length) {
+      setLookPhase('refused', { source: o.source, detail: `No ${o.source === 'camera' ? 'camera' : 'display'} is available.` }, operationId);
+      return say(o.source === 'camera' ? "I can't look: this Mac reported no camera. Nothing was captured." : "I can't look: no screen is available to capture. Nothing was captured.", `No ${o.source === 'camera' ? 'camera' : 'display'} available.`);
+    }
+    const preferred = lookPreferredTarget(o.source);
+    let pick: LookTargetOption | null = null;
+    if (o.target) {
+      pick = available.find(x => x.id === o.target!.id) ?? null;
+      if (!pick) return ask(available, `The ${o.target.label} isn't available any more, so I didn't look.`, 'Chosen target disappeared before capture: asked again. Nothing captured.');
+    } else if (preferred) {
+      // The owner's explicit preference is the safe default; a missing one is never silently replaced.
+      pick = available.find(x => x.id === preferred.id) ?? null;
+      if (!pick) return ask(available, `Your preferred ${what}, ${preferred.label}, isn't available right now, so I didn't switch to another one.`, `Preferred ${what} unavailable: asked instead of substituting. Nothing captured.`);
+    } else if (available.length === 1) pick = available[0];
+    else if (o.source === 'camera') {
+      // Gate B's one safe default: exactly one camera the system reports as built in (device type, not its name).
+      const builtIn = available.filter(c => /^built.?in$/i.test(c.kind ?? ''));
+      pick = builtIn.length === 1 ? builtIn[0] : null;
+    }
+    if (!pick) return ask(available);
+    if (o.source === 'camera') deviceId = pick.id; else target = pick.id;
+    targetLabel = pick.label;
+    await deps.ready(); if (!current()) return gone();
+    setLookPhase('capturing', { source: o.source }, operationId);
+    const capture = await deps.capture({ source: o.source, signal: lookOperationSignal(), ...(deviceId ? { deviceId } : {}), ...(target ? { target } : {}) });
+    if (!current() || !showCapture(capture, { targetLabel, operationId })) return gone();
+    // The integrity check stays; only the manual click goes: hash of the exact bytes, bound by the launcher.
+    const opts = { question: o.question ?? undefined, retain: lookRetainPreference() };
+    await (deps.bind ? confirmLook(opts, deps.bind) : confirmLook(opts));
+    const look = takeArmedLook(operationId);
+    return look ? { kind: 'look', look } : gone();
+  } catch (e) {
+    const msg = String((e as Error)?.message ?? e).slice(0, 200);
+    if (current() && lookState().phase !== 'refused') setLookPhase(e instanceof NativeCallError && REFUSED.has(e.code) ? 'refused' : 'failed', { source: o.source, detail: msg }, operationId);
+    if (!current() && (e as Error)?.name === 'AbortError') return gone();   // cancelled; integrity failures say why
+    return say(`I couldn't look at your ${what}: ${msg} Nothing was shown to me.`, `Direct look failed before inference: ${msg}`);
+  }
+  function ask(all: LookTargetOption[], lead?: string, reason?: string): DirectLookResult {
+    const options = all.slice(0, 4).map(x => ({ id: x.id, label: x.label }));
+    // Bound to this look operation: a stop, session end, Discard or newer look replaces it and ends the choice.
+    choice = { source: o.source, question: o.question, options, until: Date.now() + LOOK_CHOICE_TTL_MS, operationId, sessionId: o.sessionId ?? null, surface: lookSurface(), origin: o.origin, unclear: 0 };
+    setLookPhase('idle', {}, operationId);
+    const names = options.map((x, i) => `${ORDINAL[i]}: ${x.label}`).join('; ');
+    const q = options.length === 1 ? `Should I use the ${options[0].label}? Say yes or cancel.` : `Which ${what} should I look at? ${names}.`;
+    return say(lead ? `${lead} ${q}` : q, reason ?? `Several ${o.source === 'camera' ? 'cameras' : 'displays'} and no owner preference: asked which. Nothing captured.`);
+  }
+}
+
+/** Tests only. */
+export function __resetDirectLookForTests() { if (pending) answerLookConsent(pending.id, false); pending = null; choice = null; consentListeners.clear(); for (const k of Object.keys(preferredCache)) delete preferredCache[k as LookSource]; }

@@ -310,21 +310,23 @@ await provesAsync({ claim: 'plan.35.18', id: "v681.tai.test_lab_integration", ev
   assert.ok(seen.includes("composer.route-resolved"), "resolving a command emits a Test Lab fact");
   assert.equal(r.root.findAllByProps({"data-tl-experiment":"radial-send-to"}).length, 0, "retired radial is not navigation");
   active = false; await act(async () => r.update(page())); await settle(80);
-  assert.equal(r.root.findAllByProps({className:"tai-panel"}).length, 0, "leaving pauses and hides the panel");
+  assert.equal(r.root.findAllByProps({className:"tai-panel"}).length, 0, "leaving hides the full stage (TAI continues as the Mini; v6.8.5.3 Gate A)");
   active = true; await act(async () => r.update(page())); await settle(80);
   panel.splice(0, panel.length, ...r.root.findAll((n) => n.props?.className === "tai-panel"));
   assert.equal(panel.length, 1, "TAI panel renders inside Test Lab");
   assert.ok(panel[0].findAll((n) => n.props?.className === "tl-lifecycle").length === 1, "TAI has its own owner-evaluation lifecycle");
   assert.equal(select.props.selected, "tai-companion", "canonical header selection follows the experiment");
   assert.equal(nav.length, 0, "TAI never navigates");
-  // Leaving and returning keeps ONE TaiCompanion instance mounted and pauses its scene.
+  // Leaving and returning keeps ONE TaiCompanion instance mounted; since v6.8.5.3 (Gate A) TAI stays present as the Mini.
   const instance = r.root.find((n) => n.type === TaiCompanion);
   const command=r.root.find(n=>n.type==='textarea'&&n.props.id==='tl-command');
   await act(async()=>command.props.onChange({target:{value:'/generate-xai'}}));await settle();
   active = false; await act(async () => r.update(page())); await settle();
   assert.equal(r.root.find((n) => n.type === TaiCompanion), instance, "the same TaiCompanion instance survives leaving");
-  assert.equal(r.root.find((n) => n.type === TaiCompanion).props.active, false);
-  assert.equal(r.root.findAll(n=>n.type==='textarea'&&n.props.id==='tl-command').length, 0, "the composer lives in the TAI panel only");
+  assert.equal(r.root.find((n) => n.type === TaiCompanion).props.active, true, "TAI persists outside Test Lab");
+  assert.equal(r.root.find((n) => n.type === TaiCompanion).props.stageVisible, false, "the full stage is Test Lab's presentation only");
+  assert.equal(r.root.findAll(n=>n.type==='textarea'&&n.props.id==='tl-command').length, 0, "the composer lives in the TAI panel (or the summoned Mini) only");
+  assert.equal(r.root.findAll(n=>n.props?.['data-tai-dock']!==undefined&&typeof n.type==='string').length, 1, "outside Test Lab TAI rests as the Mini");
   active = true; await act(async () => r.update(page())); await settle();
   assert.equal(r.root.find((n) => n.type === TaiCompanion), instance);
   assert.equal(r.root.findAll(n=>n.type==='textarea'&&n.props.id==='tl-command').length, 1);
@@ -339,13 +341,15 @@ await provesAsync({ claim: 'plan.35.18', id: "v681.tai.test_lab_integration", ev
   off(); await act(async () => r.unmount());
 });
 
-// ── Containment: TAI exists only in Test Lab and holds no authority ─────────
+// ── Containment: one persistent host mounts TAI; TAI itself holds no authority ─────────
 proves({ claim: 'plan.35.18', id: "v681.tai.contained_no_authority", evidence: "source-static", sourceRef: "src/** importers of components/tai; TAI module import surface" }, () => {
   const files: string[] = [];
   const walk = (d: string) => { for (const f of readdirSync(d)) { const p = join(d, f); if (statSync(p).isDirectory()) walk(p); else if (/\.(ts|tsx)$/.test(f)) files.push(p); } };
   walk("src");
-  const importers = files.filter((f) => !f.includes("components/tai/") && /components\/tai\//.test(readFileSync(f, "utf8")));
-  assert.deepEqual(importers.map((f) => f.replace(/\\/g, "/")), ["src/pages/TestLab.tsx"], "TAI is mounted by Test Lab and nowhere else");
+  // Who mounts the companion (imports TaiCompanion). Other shared views may import small TAI parts (LabComposer → VoicePill).
+  const importers = files.filter((f) => !f.includes("components/tai/") && /from\s+['"][^'"]*tai\/TaiCompanion['"]/.test(readFileSync(f, "utf8")));
+  /* v6.8.5.3 Gate A (owner plan §5.1): the app-shell host owns TAI's lifetime; Test Lab presents it through that host. */
+  assert.deepEqual(importers.map((f) => f.replace(/\\/g, "/")), ["src/components/TaiAppHost.tsx"], "TAI is mounted by the one persistent host and nowhere else");
   const taiSources = files.filter((f) => f.includes("components/tai/")).map((f) => readFileSync(f, "utf8")).join("\n");
   const imports = [...taiSources.matchAll(/from\s+['"]([^'"]+)['"]/g)].map((m) => m[1]);
   /* v6.8.3 (owner-approved layering): TAI visual components may also read the PURE session protocol and render
@@ -353,7 +357,11 @@ proves({ claim: 'plan.35.18', id: "v681.tai.contained_no_authority", evidence: "
   const allowed = /^(react|three|three\/examples\/jsm\/postprocessing\/[A-Za-z]+\.js|\.\/taiModel|\.\/taiScene|\.\/TaiConversation|\.\.\/\.\.\/utils\/testLab\/events|\.\.\/\.\.\/utils\/tai\/(sessionProtocol|behaviorContract))$/;
   // v6.8.3.5: approved shared radial host, local validation, and isolated read-only backdrop rendering.
   // Exact dependencies only; executable transports/financial/navigation modules remain forbidden.
-  const v635 = new Set(['../CapabilitySwitch','./useTaiDock', 'react-dom','./TaiImageDrop','../RadialSendTo','../../utils/tai/localImage','../../utils/tai/imageDraft','./horizon/horizonBus','./horizon/useTaiHorizon','./horizonBus','./horizonShader','./horizonCanvas','./dockRing','../taiModel','../taiScene','../../../surface/palette','../../../surface/tier','../../../utils/tai/sessionProtocol']);
+  const v635 = new Set(['../CapabilitySwitch','./useTaiDock', 'react-dom','./TaiImageDrop','../RadialSendTo','../../utils/tai/localImage','../../utils/tai/imageDraft','./horizon/horizonBus','./horizon/useTaiHorizon','./horizonBus','./horizonShader','./horizonCanvas','./dockRing','../taiModel','../taiScene','../../../surface/palette','../../../surface/tier','../../../utils/tai/sessionProtocol',
+    /* v6.8.5.3 Gate P: the horizon reads the composer void (pure geometry + shared GLSL); the drop target registers its own picker. */
+    '../../../surface/voidGlsl','../../../surface/voidField','../../../surface/voidLattice','./taiAttach',
+    /* v6.8.5.3 D2: the resting Mini claims its own void (the honeycomb falls into his photon ring). Pure geometry. */
+    '../../surface/voidField']);
   assert.deepEqual(imports.filter((i) => !allowed.test(i) && !v635.has(i)), [], "no navigation, sender, broker, ledger, Hub or Governor imports");
   assert.doesNotMatch(readFileSync('src/components/CapabilitySwitch.tsx','utf8'), /\bimport\b|fetch\(|inferenceFetch|recordLedger|onNavigate/, 'shared Interact switch remains a pure supplied-callback view');
   const imageAdapter = readFileSync('src/utils/tai/imageDraft.ts','utf8') + readFileSync('src/utils/tai/localImage.ts','utf8');

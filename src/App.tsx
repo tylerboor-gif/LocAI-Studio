@@ -1,5 +1,6 @@
 import {createCreativeSpendSink,type CreativeSpendMeta} from './utils/creativeSpend';
 import { prepareTaiImageDraft } from './utils/tai/imageDraft';
+import { taiPassageAvailable } from './utils/tai/hostBridge';
 import {QualificationDraftPanel,type QualificationInsertion} from "./components/QualificationDraftPanel";
 import { navigateLabPlan } from './utils/testLab/navigation';
 import type { NavigationPlan, WorkspaceNavigationRequest } from './utils/testLab/commands';
@@ -85,6 +86,8 @@ const ReleasesPage = lazy(() => import('./pages/Releases').then(m => ({ default:
 export const WORKSPACE_FILL_PAGES: ReadonlySet<string> = new Set(['hub', 'hub-queue', 'hub-decision-lab', 'hub-test-lab', 'about-locai']);
 const AboutLocaiPage = lazy(() => import('./pages/AboutLocai').then(m=>({default:m.AboutLocai})));
 const TestLabPage = lazy(() => import('./pages/TestLab').then(m => ({default:m.TestLab})));
+/* v6.8.5.3 Gate A — the one persistent TAI (Mini everywhere, the full stage inside Test Lab). Lazy: its own chunk. */
+const TaiAppHost = lazy(() => import('./components/TaiAppHost'));
 const DecisionLabPage = lazy(() => import('./pages/DecisionLab').then(m => ({default:m.DecisionLab})));
 const TestBenchPage = lazy(() => import('./pages/TestBench').then(m => ({ default: m.TestBench })));
 type LiveBenchRun = import('./pages/TestBench').LiveBenchRun;
@@ -217,7 +220,7 @@ import {
   readDestinationMemory, writeDestinationMemory, rememberVisit,
   resolveDestinationTarget, resolveProviderTarget, resolveDestinationProviders, isScopedDestination,
 } from './utils/destinationMemory';
-import { radialDestinationsWithVisionChat } from './components/RadialSendTo';
+import { radialDestinationsWithVisionChat, type RadialSource, type RehearsalReceipt } from './components/RadialSendTo';
 import { providerForPage, providerSurfacesFor } from './utils/providerSurfaces';
 import { StudioRailHost, StudioPageHeader } from './components/StudioRail';
 import { TipsSlotProvider } from './components/TipsSlot';
@@ -933,7 +936,6 @@ export default function App() {
   const [showKeyModal, setShowKeyModal] = useState(false);
   const [pendingSpace, setPendingSpace] = useState<'gpt' | 'compare'>('gpt');
   const [keyDraft, setKeyDraft] = useState('');
-  const [spaceTransitioning, setSpaceTransitioning] = useState(false);
   const [gptModels, setGptModels] = useState<{ chat: OpenAIModelInfo[]; image: OpenAIModelInfo[]; code: OpenAIModelInfo[] }>({ chat: OPENAI_CHAT_FALLBACK, image: OPENAI_IMAGE_FALLBACK, code: OPENAI_CODE_FALLBACK });
   const gptModelsLoadedRef = React.useRef(false);
   const gptModelsFetchedAtRef = React.useRef(0);   // v5.3.2.2 — see the re-check below
@@ -1674,6 +1676,12 @@ export default function App() {
     claimLocal(target);
   }, [activeLocal, claimLocal]);
 
+  /** v6.8.5.3 Gate D2 — without TAI's tunnel, a space change crossfades the workspace for ~120 ms (never blanks it). */
+  function spaceCrossfade() {
+    if (taiPassageAvailable()) return;
+    const main = document.querySelector<HTMLElement>('.main-content');
+    if (main && typeof main.animate === 'function') main.animate([{ opacity: 0.55 }, { opacity: 1 }], { duration: 120, easing: 'ease-out' });
+  }
   function runSpaceTransition(target: SpaceId, landing?: Page) {
     if (SPACES[target].retired) { setActiveSpace('hub'); navigate('retired-local'); return; }
     /* ── ⚠️ v6.4.4 (§6.2) — THE VEIL BELONGS TO CHANGING PROVIDER, NOT PAGE ───
@@ -1693,8 +1701,12 @@ export default function App() {
       navigate(landing);                                  // sibling: immediate
       return;
     }
-    setSpaceTransitioning(true);
-    setTimeout(() => {
+    /* v6.8.5.3 Gate D2 (owner decision) — the Hex Tunnel REPLACES the veil. The old transition blanked the whole app with
+       an opaque fade for ~430 ms and committed the route at 170 ms. The route now commits at once (never delayed by an
+       animation); the persistent TAI host opens the tunnel for the committed route. When there is no tunnel (TAI closed,
+       reduced motion, the horizon off or its graphics lost), a ~120 ms crossfade of the workspace stands in; nothing blanks. */
+    spaceCrossfade();
+    {
       setActiveSpace(target);
       // v3.8.1: the landing page now comes from the registry, NOT from an
       // if/else chain whose final `else` was GPT. That fallback is what made the
@@ -1747,8 +1759,7 @@ export default function App() {
       } else if (target === 'kimi') {
         if (kimiKey) void fetchKimiCatalog(kimiKey).then(cat => setKimiModels(cat.models));
       }
-    }, 170);
-    setTimeout(() => setSpaceTransitioning(false), 430);
+    }
   }
 
   /**
@@ -2354,6 +2365,22 @@ export default function App() {
      Projects consume `collaborationCatalogs` and never see Hub-only audio models. */
   const hubCatalogs = React.useMemo(() => withHubOnlyModels(collaborationCatalogs), [collaborationCatalogs]);
   const radialContext = {catalogs:{openai:[...hubCatalogs.gpt,...gptModels.image],xai:[...hubCatalogs.xai,...IMAGE_MODELS,...VIDEO_MODELS],gemini:[...hubCatalogs.gemini,...(geminiModels.image.length?geminiModels.image:FALLBACK_IMAGE)],kimi:hubCatalogs.kimi,anthropic:hubCatalogs.anthropic,deepseek:hubCatalogs.deepseek,zai:hubCatalogs.zai,alibaba:hubCatalogs.alibaba},connections:providerConnections};
+  /* v6.8.5.3 Gate A — image drops on TAI go through the shared Radial Send-To, from the persistent host or Test Lab alike. */
+  const onTaiImageDraft = (receipt: RehearsalReceipt, source: RadialSource) => prepareTaiImageDraft(radialContext,receipt,source,{
+      onSendToI2I:handleSendToI2I, onSendToI2V:handleSendToI2V,
+      onSendToMulti:handleSendToMulti, onSendToR2V:handleSendToR2V,
+      onSendToVideoComposer:handleSendToVideoComposer, onSendToVeo:handleSendToVeo,
+      onSendToGptEdit:handleSendToGptEdit, onSendToGeminiEdit:handleSendToGeminiEdit,
+      onSendToGenerate:(uri,route)=>{runSpaceTransition(route.startsWith('alibaba')?'alibaba':'zai',route);setInjectedImageUri(uri);},
+      onAttachToChat:(uri,provider,model)=>{
+        if(provider==='gpt')patchGptChatConfig({model});
+        else if(provider==='anthropic')patchClaudeChatConfig({model});
+        else if(provider==='gemini')setGeminiChatConfig(c=>({...c,model}));
+        else if(provider==='kimi')setKimiChatConfig(c=>({...c,model}));
+        else patchChatConfig({model});
+        attachToChat(uri,provider);
+      },
+    });
   const [benchRuns, setBenchRuns] = React.useState<Array<Record<string, unknown>>>(() => [...BENCH_RUNS] as Array<Record<string, unknown>>);
   const [benchBusy, setBenchBusy] = React.useState(false);
   const stageBenchInput = React.useCallback(async (role: 'baseline' | 'build-plan' | 'build-plan-addendum' | 'candidate', file: File) => {
@@ -2979,10 +3006,9 @@ export default function App() {
     }
     // Redoing an xAI generation from inside another space returns home first.
     if (activeSpace !== 'xai') {
-      setSpaceTransitioning(true);
+      spaceCrossfade();
       setActiveSpace('xai');
       setShowWelcome(false);
-      setTimeout(() => setSpaceTransitioning(false), 430);
     }
     if (entry.mode === 'video-extend') {
       navigate('video-continue');
@@ -4640,21 +4666,7 @@ export default function App() {
           <Suspense fallback={<div className="hub-fine">Loading Test Lab…</div>}>
             <TestLabPage usageRailEl={taiUsageRailEl} settingsRailEl={projectSettingsRailEl} active={page === 'hub-test-lab'} onNavigate={routeLabCommand} radialContext={radialContext} xaiApiKey={apiKey}
               loadGalleryImage={id=>loadFull(history.find(h=>h.id===id)??{id} as HistoryEntry,'output')}
-              onTaiImageDraft={(receipt,source)=>prepareTaiImageDraft(radialContext,receipt,source,{
-                onSendToI2I:handleSendToI2I, onSendToI2V:handleSendToI2V,
-                onSendToMulti:handleSendToMulti, onSendToR2V:handleSendToR2V,
-                onSendToVideoComposer:handleSendToVideoComposer, onSendToVeo:handleSendToVeo,
-                onSendToGptEdit:handleSendToGptEdit, onSendToGeminiEdit:handleSendToGeminiEdit,
-                onSendToGenerate:(uri,route)=>{runSpaceTransition(route.startsWith('alibaba')?'alibaba':'zai',route);setInjectedImageUri(uri);},
-                onAttachToChat:(uri,provider,model)=>{
-                  if(provider==='gpt')patchGptChatConfig({model});
-                  else if(provider==='anthropic')patchClaudeChatConfig({model});
-                  else if(provider==='gemini')setGeminiChatConfig(c=>({...c,model}));
-                  else if(provider==='kimi')setKimiChatConfig(c=>({...c,model}));
-                  else patchChatConfig({model});
-                  attachToChat(uri,provider);
-                },
-              })} />
+              onTaiImageDraft={onTaiImageDraft} hostedTai />
           </Suspense>
         </KeepAlive>
         <KeepAlive show={page === 'hub-decision-lab'} where="hub-decision-lab" fill>
@@ -5540,7 +5552,6 @@ export default function App() {
       )}
       </StudioRailHost>
       {/* Space transition veil — persists for key-entry and every switch */}
-      <div className={`space-veil ${spaceTransitioning ? 'on' : ''}`} aria-hidden />
 
       {/* First-visit GPT key modal (only when no key is stored) */}
       {showKeyModal && (
@@ -5598,6 +5609,9 @@ export default function App() {
           same reason the backdrop is. */}
       {recoveryError && <div role="alert" style={{ position: 'fixed', bottom: 16, left: 16, zIndex: 999, padding: 12, background: 'var(--bg2)', border: '1px solid var(--accent)', borderRadius: 10 }}>Session recovery could not be saved. Export any work you want to keep. <button onClick={() => setRecoveryError(false)}>Dismiss</button></div>}
       <PreviewPane />
+      {/* v6.8.5.3 Gate A — the persistent TAI host. Last for the same positional reason; everything it draws outside
+          Test Lab is position:fixed, and the full stage is portaled into Test Lab's slot. */}
+      <Suspense fallback={null}><TaiAppHost route={page} space={activeSpace} onNavigate={routeLabCommand} xaiApiKey={apiKey} radialContext={radialContext} onTaiImageDraft={onTaiImageDraft} /></Suspense>
     </div>
     </CollectionProvider>
     </PromptDrawerProvider>

@@ -16,7 +16,9 @@ import { idbPutStrict } from '../../src/utils/idb';
 import { horizon } from '../../src/components/tai/horizon/horizonBus';
 import { lookState } from '../../src/utils/tai/senses/look';
 import { lookImageStatus, loadLookImage } from '../../src/utils/tai/lookMedia';
+import { setLookRetainPreference } from '../../src/utils/tai/senses/lookDirect';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
+const domStartBlocked = (el: Element | null) => !el || (el as HTMLButtonElement).disabled || el.getAttribute('aria-disabled') === 'true';
 
 const jpeg = readFileSync('scripts/tai-native/fixture-look/camera.jpg');
 const preview = `data:image/jpeg;base64,${jpeg.toString('base64')}`, sha256 = createHash('sha256').update(jpeg).digest('hex');
@@ -80,27 +82,18 @@ await provesAsync({ claim: ['v6852.vision_turn_evidence', 'v6852.look_media_rete
     assert.equal(host.querySelector('[data-tai-vision] button'), null, 'no permanent Vision Evidence entry');
     assert.equal(byText(host, /Vision Evidence/), undefined);
     await act(async () => { (rail.querySelector('[data-tai-mode-option="qwen-text"]') as HTMLElement).click(); }); await settle(120);
-    await until(() => !(rail.querySelector('[data-tai-session="start"]') as HTMLButtonElement)?.disabled, 'Qwen text can start');
-    await click(rail.querySelector('[data-tai-session="start"]'));
+    await until(() => !domStartBlocked(document.querySelector('[data-tai-session="start"]')), 'Qwen text can start');
+    await click(document.querySelector('[data-tai-session="start"]'));
     await until(() => !!document.querySelector('[data-tai-session="stop"]'), 'session live');
 
     // Look 1: saved with the conversation.
+    // v6.8.5.3 Gate B: no confirmation card for a direct owner turn; the owner's standing "save look images" choice
+    // (TAI Tuning › Diagnostics, off by default) decides retention.
+    setLookRetainPreference(true);
     await say('TAI, camera analysis');
-    await until(() => !!sheet('Vision Evidence / Look Results'), 'the camera request opened the Look pane');
-    let fold = sheet('Vision Evidence / Look Results')!;
-    await click(byText(fold, /Take one camera still/));
-    await until(() => !!fold.querySelector('[data-tai-vision-frame] img'), 'frame shown');
-    const save = fold.querySelector('[data-tai-vision-retain] [role="switch"]') as HTMLButtonElement;
-    assert.ok(save, '"Save image with conversation" is offered at confirmation');
-    assert.equal(save.getAttribute('aria-checked'), 'false', 'off by default');
-    assert.match(fold.querySelector('[data-tai-vision-usage]')!.textContent!, /Saved images: 0 of 20 · 0\.00 MiB of 128\.0 MiB/);
-    await click(save); assert.equal(save.getAttribute('aria-checked'), 'true');
-    await click(byText(fold, /Show TAI this image/));
     await until(() => lookState().phase === 'answered', 'TAI answered the look');
-    await until(() => fold.querySelector('[data-tai-vision-retention]')?.getAttribute('data-tai-vision-retention') === 'retained', 'the pane says the frame was actually retained');
-    assert.match(fold.querySelector('[data-tai-vision-retention]')!.textContent!, /Saved with this conversation on this Mac/);
-    await click(fold.querySelector('.hub-sheet-x'), 'close the Look pane');
-    assert.equal(lookState().evidence, null, 'closing released the in-memory preview');
+    assert.equal(sheet('Vision Evidence / Look Results'), null, 'no pane, no approval card');
+    await until(() => lookState().evidence?.retention?.state === 'retained', 'the frame was actually retained');
 
     const turnButton = await (async () => { await until(() => !!host.querySelector('[data-tai-vision-turn]'), 'the look turn carries its evidence'); return host.querySelector('[data-tai-vision-turn]') as HTMLButtonElement; })();
     assert.match(turnButton.textContent!, /View vision evidence/);
@@ -111,8 +104,8 @@ await provesAsync({ claim: ['v6852.vision_turn_evidence', 'v6852.look_media_rete
     await until(() => !!panel.querySelector('[data-tai-vision-original] img'), 'the retained original loads lazily');
     const img = panel.querySelector('[data-tai-vision-original] img') as HTMLImageElement;
     assert.match(img.getAttribute('src') ?? '', /^blob:/, 'an object URL for the stored Blob, not a data URI');
-    assert.match(panel.textContent!, new RegExp(sha256), 'approval hash'); assert.match(panel.textContent!, /You confirmed the exact preview/);
-    assert.match(panel.textContent!, /Describe what you can see in this camera still/, 'the owner\'s actual question');
+    assert.match(panel.textContent!, new RegExp(sha256), 'approval hash'); assert.match(panel.textContent!, /Your typed request authorized one look; the exact captured bytes were verified automatically/);
+    assert.match(panel.textContent!, /TAI, camera analysis/, 'the owner\'s actual request (the turn that authorized the look)');
     assert.match(panel.textContent!, /red mug/, 'TAI\'s answer'); assert.match(panel.textContent!, /mlx-community\/Qwen3\.5-4B-MLX-4bit · mlx-vlm 0\.7\.8/);
     assert.match(panel.textContent!, /Source\s*Camera/); assert.match(panel.textContent!, /80 image tokens/);
     const sessionId = (await import('../../src/utils/tai/transcriptStore')).taiHistoryIndex;
@@ -126,14 +119,9 @@ await provesAsync({ claim: ['v6852.vision_turn_evidence', 'v6852.look_media_rete
     await click(panel.querySelector('.hub-sheet-x'), 'close evidence');
 
     // Look 2: not saved — the panel says so.
+    setLookRetainPreference(false);
     await say('TAI, camera analysis');
-    await until(() => !!sheet('Vision Evidence / Look Results'), 'Look pane again');
-    fold = sheet('Vision Evidence / Look Results')!;
-    await click(byText(fold, /Take one camera still/));
-    await until(() => lookState().phase === 'confirming', 'confirming');
-    await click(byText(fold, /Show TAI this image/));
     await until(() => lookState().phase === 'answered', 'answered again');
-    await click(fold.querySelector('.hub-sheet-x'));
     await until(() => host.querySelectorAll('[data-tai-vision-turn]').length >= 2, 'second look turn');
     // The first look's frame was deleted; the second was never saved. Both turns state it.
     const buttons = host.querySelectorAll('[data-tai-vision-turn]');

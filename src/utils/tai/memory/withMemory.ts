@@ -22,7 +22,8 @@ export function withMemory<T extends TaiResponder>(responder: T, opts: { search?
     const memory = await recallFor(text, context.signal, opts.search);
     if (!memory) return responder.respond(text, context);
     let noted = false;
-    const recalled = { recalled: memory.full.ids.length, basis: memory.full.basis === 'embedding' ? 'embedding' as const : 'keyword' as const, ms: memory.ms };
+    const recalled = { recalled: memory.full.ids.length, basis: memory.full.basis === 'embedding' ? 'embedding' as const : 'keyword' as const, ms: memory.ms,
+      ids: memory.full.ids.slice(0, 12).map(id => String(id).slice(0, 80)) };
     return responder.respond(text, { ...context, memory,
       onRoute: route => { context.onRoute?.(noted ? route : { ...route, memory: recalled }); noted = true; } });
   };
