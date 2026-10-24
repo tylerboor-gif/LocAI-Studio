@@ -11,6 +11,7 @@
  *
  * A standalone Test Lab (tests, harnesses) mounts this same host inline (`embedded`); there is never a second host.
  */
+import { clearTaiStartAction, composerMountedCount, publishTaiStartAction, subscribeTaiStartAction } from '../utils/tai/sessionStartAction';
 import { createPortal } from 'react-dom';
 import { TAI_ROUTE_EVENT } from './tai/useTaiDock';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
@@ -160,27 +161,35 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   const passageKind = useRef<'quick' | 'ask'>('quick');
   const routeNow = useRef({ route, space }); routeNow.current = { route, space };
   const commitWaiters = useRef(new Set<() => void>());
+  const embeddedRoute = route === undefined;
   const navigateAsked = useCallback(async (plan: NavigationPlan): Promise<NavOutcome> => {
-    const before = routeNow.current.route;
+    const before = routeNow.current;
+    // v6.8.5.3 Gate E reissue (C): asking for the place you are already in is "already", not a failure (nothing changes).
+    const alreadyThere = !!before.route && !!before.space && destinationFor(before.route, before.space as SpaceId) === plan.destination && !plan.entityId && !plan.page;
     passageKind.current = 'ask';
     const committed = new Promise<boolean>(resolve => {
-      const done = () => { commitWaiters.current.delete(done); clearTimeout(timer); resolve(routeNow.current.route !== before); };
+      const done = () => { commitWaiters.current.delete(done); clearTimeout(timer); resolve(routeNow.current.route !== before.route || routeNow.current.space !== before.space); };
       const timer = setTimeout(done, 1500);
       commitWaiters.current.add(done);
     });
-    try { await onNavigate(plan); } catch { passageKind.current = 'quick'; return 'failed'; }
+    try { await onNavigate(plan); } catch (e) { passageKind.current = 'quick'; for (const w of [...commitWaiters.current]) w(); if (e instanceof Error && /changed|unavailable/i.test(e.message)) throw e; return 'failed'; }
+    // Embedded (standalone Test Lab, no shell route to observe): the original contract — a resolved request opened it.
+    if (embeddedRoute) { for (const w of [...commitWaiters.current]) w(); passageKind.current = 'quick'; return 'committed'; }
     const ok = await committed;
     if (!ok) passageKind.current = 'quick';
-    return ok ? 'committed' : 'failed';
-  }, [onNavigate]);
+    return ok ? 'committed' : alreadyThere || (!!plan.prompt || !!plan.entityId) && destinationFor(routeNow.current.route ?? '', routeNow.current.space as SpaceId) === plan.destination ? 'already' : 'failed';
+  }, [onNavigate, embeddedRoute]);
   useEffect(() => setTaiPassageProbe(() => horizon.passageAvailable), []);
-  const composerNavigate = useCallback(async (plan: NavigationPlan) => { await navigateAsked(plan); }, [navigateAsked]);
+  const composerNavigate = useCallback((plan: NavigationPlan) => navigateAsked(plan), [navigateAsked]);
   useEffect(() => setTaiNavigator(async (destination: GlobalDestinationId) => {
     const { route: r, space: sp } = routeNow.current;
     if (r && sp && destinationFor(r, sp as SpaceId) === destination) return 'already';
     const parsed = parseCommand(`/${destination}`, { projects: [], roundtables: [] });
     return parsed.status === 'ready' ? navigateAsked(parsed.plan) : 'failed';
   }), [navigateAsked]);
+  /* v6.8.5.3 Gate E reissue (C): the composer's microphone relays the conversation's own Start (sessionStartAction). */
+  const composersMounted = useSyncExternalStore(subscribeTaiStartAction, composerMountedCount, composerMountedCount);
+  useEffect(() => () => clearTaiStartAction(), []);
   const composer = useLabComposer({ active: taiMounted, onNavigate: composerNavigate, onSay: async (text) => { await controller.say(text); } });
   const composerHint = session.mode === 'text' ? 'Notes mode records text without a model. Select and start Local Qwen text/Apple voice, Grok or Gemini Live for replies.' : 'Enter sends this to TAI in the current session.';
 
@@ -364,6 +373,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
           historyPanel: <TaiTranscriptHistory session={session} saveStatus={transcriptStatus} flush={recorder.flush} current={recorder.current} />,
           behaviorEditor: <TaiPersonalityPanel session={session} compact />,
           onVoice: chooseVoice, onLoadVoices: loadVoices, onProbe: (mode) => void probe(mode), composerOwnsControls: true,
+          onStartAction: publishTaiStartAction, composerMounted: composersMounted > 0,
           onStart: (mode, consent) => void (getAmbient().armed ? endAmbient('owner').then(() => startSession(mode, consent)) : startSession(mode, consent)),   // a live session ends ambient first
           onStop: () => { discardLook('session-ended'); void controller.stop('stopped by owner'); },
           onInterrupt: () => void controller.interrupt('stop-control'),

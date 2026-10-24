@@ -58,6 +58,10 @@ export interface TaiConversationProps {
   onProbe?: (mode: TaiSessionMode) => void;
   /** Universal Composer owns these action controls; other hosts retain their existing session controls. */
   composerOwnsControls?: boolean;
+  /** v6.8.5.3 Gate E reissue (C): the host relays this conversation's Start facts and its own start/stop to the Universal
+   *  Composer's primary slot. `composerMounted` false → the rail keeps its own Start button. */
+  onStartAction?: (state: TaiStartFacts, own: { start: () => void; stop: () => void }) => void;
+  composerMounted?: boolean;
   onStart: (mode: TaiSessionMode, consent?: TaiPaidConsentInput) => void;
   onStop: () => void;
   onInterrupt: () => void;
@@ -84,6 +88,8 @@ const POSTURE_COPY = { rest: 'Resting', listening: 'Listening', thinking: 'Think
 const CAPS = [1, 2, 5] as const;
 const fmtUsd = (n: number | null | undefined) => (n == null ? 'Unknown' : `$${n.toFixed(n > 0 && n < 0.01 ? 4 : 2)}`);
 const fmtClock = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.floor((ms % 60000) / 1000)).padStart(2, '0')}`;
+/** What the composer's microphone shows and whether this conversation's own Start would proceed now. */
+export interface TaiStartFacts { startable: boolean; voice: boolean; canStart: boolean; blocker: string; needsApproval: boolean; live: boolean; liveMode: TaiSessionMode | null; busy: boolean; label: string }
 const isLive = (s: TaiSessionV1) => !['idle', 'stopped', 'error'].includes(s.state) && s.mode !== 'text';
 
 /** Bound a floating voice list to the actual visible viewport, independent of rail scroll clipping. */
@@ -233,6 +239,16 @@ export function useTaiConversationParts(p: TaiConversationProps) {
     p.onStart(picked, google ? approval!.google : paid ? { acknowledgedRatePerMinuteUsd: transport.ratePerMinuteUsd!, capMs, tools: [] } : undefined);
     clearApproval();
   };
+  /* v6.8.5.3 Gate E reissue (C) — Start lives in the Universal Composer's primary slot (a microphone). This publishes the
+     facts and THIS start/stop; the composer only invokes them. The rail keeps its Start only while no composer is mounted. */
+  const ownStart = useRef({ start, stop: p.onStop });
+  useLayoutEffect(() => { ownStart.current = { start, stop: p.onStop }; });
+  const [ownActions] = useState(() => ({ start: () => ownStart.current.start(), stop: () => ownStart.current.stop() }));
+  const VOICE_MODES = ['apple-local', 'qwen-local', 'apple-intelligence', 'qwen-apple', 'xai-realtime', 'gemini-live-free', 'gemini-live-paid'];
+  const startState: TaiStartFacts = { startable: !live && !!transport && transport.mode !== 'text', voice: VOICE_MODES.includes(picked), canStart, blocker: startBlocker,
+    needsApproval: (paid || google) && !approved, live, liveMode: live ? s.mode : null, busy: !!p.busy, label: transport?.label ?? '' };
+  useEffect(() => { p.onStartAction?.(startState, ownActions); });
+  const railStart = !p.composerOwnsControls || !p.composerMounted;
   const capturePending = live && s.mode.startsWith('gemini-live-') && !s.captureActive && !['error','stopped'].includes(s.state);
   const statusWord = capturePending ? s.privacy.microphone==='requested' ? 'Awaiting microphone permission' : s.connectedAt!=null ? 'Initializing microphone capture' : 'Connecting' : live && s.mode==='qwen-text' && s.state==='listening' ? 'Ready for typed conversation' : live ? POSTURE_COPY[posture] : transport && transport.mode !== 'text' && transport.readiness && transport.readiness !== 'ready' ? READINESS_COPY[transport.readiness] : POSTURE_COPY[posture];
 
@@ -325,9 +341,9 @@ export function useTaiConversationParts(p: TaiConversationProps) {
             <p className="tai-fine taui-profile-id">{transport.profileId} · rev {transport.profileRevision} · tools off · no automatic reconnect or {googlePaid ? 'fallback' : 'Paid fallback'}</p>
             {googlePaid && <details className="taui-rate-source"><summary>Pricing source · {transport.rateAsOf}</summary><p className="tai-fine">{transport.rateSource} Google's Tier 1 rolling limit is not your session ceiling.</p></details>}
           </fieldset>}
-          <button type="button" className="btn btn-primary" data-tai-session="start" disabled={!canStart} aria-describedby={startBlocker ? `${consentHelp}-why` : undefined} onClick={start}>
+          {railStart ? <button type="button" className="btn btn-primary" data-tai-session="start" disabled={!canStart} aria-describedby={startBlocker ? `${consentHelp}-why` : undefined} onClick={start}>
             {google ? resume&&compatibleResume ? 'Resume Google session' : googlePaid ? 'Start Paid session' : 'Start Free session' : paid ? 'Start paid session' : 'Start session'}
-          </button>
+          </button> : <p className="tai-fine" data-tai-start-in-composer>Start with the microphone in the composer{(paid || google) ? ' after approving above' : ''}.</p>}
           {startBlocker && <p id={`${consentHelp}-why`} className="tai-fine taui-start-why" data-tai-start-why>{startBlocker}</p>}
         </div>
       )}

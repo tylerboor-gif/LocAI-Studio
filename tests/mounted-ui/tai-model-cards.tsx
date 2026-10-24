@@ -19,6 +19,7 @@ import { newTaiSession } from '../../src/utils/tai/sessionProtocol';
 import { idbPutStrict } from '../../src/utils/idb';
 import { modelConfigValues, resetModelConfigForTests, noteAppleGuardrailModes, saveModelSection, DEFAULT_VALUES } from '../../src/utils/tai/modelConfig';
 import { provesAsync, provesStatic, finishEvidenceSuite } from '../support/evidence';
+const domStartBlocked = (el: Element | null) => !el || (el as HTMLButtonElement).disabled || el.getAttribute('aria-disabled') === 'true';
 
 const identity = { id: 'mlx-community/Qwen3.5-4B-MLX-4bit', runtime: 'mlx-vlm', runtimeVersion: '0.7.8', contextTokens: 16384, fixture: false, configSha256: 'c'.repeat(64) };
 let qwenState = 'stopped';
@@ -117,8 +118,8 @@ await provesAsync({ claim: ['v6852.model_cards'], id: 'v6852.c1.live_session_kee
   try {
     await act(async () => root.render(<><BannerSlot /><TestLab active settingsRailEl={rail} usageRailEl={usage} onNavigate={async () => { throw Error('No automatic navigation'); }} /></>)); await settle();
     await click(rail.querySelector('[data-tai-mode-option="qwen-text"]'));
-    await until(() => !(rail.querySelector('[data-tai-session="start"]') as HTMLButtonElement)?.disabled, 'Qwen text can start');
-    await click(rail.querySelector('[data-tai-session="start"]'));
+    await until(() => !domStartBlocked(document.querySelector('[data-tai-session="start"]')), 'Qwen text can start');
+    await click(document.querySelector('[data-tai-session="start"]'));
     await until(() => !!document.querySelector('[data-tai-session="stop"]'), 'live');
     const card = () => rail.querySelector('[data-tai-model-card="qwen"]')!;
     assert.match(card().className, /active/); assert.ok(card().querySelector('[data-tai-model-active]'), 'the active model stays visible during the session');
@@ -131,7 +132,7 @@ await provesAsync({ claim: ['v6852.model_cards'], id: 'v6852.c1.live_session_kee
     assert.match(composerBar.textContent!, /Voice · text only/, 'the composer stays with the ACTIVE Qwen text transport, not the next Gemini card');
     await click(composerBar.querySelector('[data-composer-readiness]'));
     assert.ok(host.querySelector('.taui-composer-status [data-composer-readiness-state]'), 'active transport readiness reaches the reserved inline feedback');
-    assert.equal(rail.querySelector('[data-tai-session="start"]'), null, 'no start while live');
+    assert.equal(document.querySelector('[data-tai-session="start"]'), null, 'no start while live');
     assert.ok(!calls.slice(before).some(c => /gemini/.test(c)), 'choosing a cloud card while live contacts nothing');
     await click(document.querySelector('[data-tai-session="stop"]'));
   } finally {
@@ -156,9 +157,9 @@ await provesAsync({ claim: ['v6852.live_settings', 'v6852.model_cards'], id: 'v6
   await act(async () => r.render(view(base))); await settle();
   const consent = () => el.querySelector('[data-google-live-consent]') as HTMLInputElement;
   await act(async () => props(consent()).onChange!({ target: { checked: true } })); await settle();
-  assert.equal(consent().checked, true); assert.equal((el.querySelector('[data-tai-session="start"]') as HTMLButtonElement).disabled, false);
+  assert.equal(consent().checked, true); assert.equal(domStartBlocked(document.querySelector('[data-tai-session="start"]')), false);
   await act(async () => r.render(view({ ...base, configId: 'tcfg-bbbbbbbbbbbbbbbb' }))); await settle();
-  assert.equal(consent().checked, false, 'changing the session settings clears the approval'); assert.equal((el.querySelector('[data-tai-session="start"]') as HTMLButtonElement).disabled, true);
+  assert.equal(consent().checked, false, 'changing the session settings clears the approval'); assert.equal(domStartBlocked(document.querySelector('[data-tai-session="start"]')), true);
   assert.equal(starts.length, 0, 'nothing started');
   await act(async () => r.unmount()); el.remove();
 });

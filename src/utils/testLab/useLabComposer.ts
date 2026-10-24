@@ -14,10 +14,13 @@ import { useSharedProjects } from "../projectStore";
 import { loadProjects } from "../projectChat";
 import { commandSuggestions, parseCommand, chooseEntity, type NamedEntity, type NavigationPlan } from "./commands";
 import { emitTestLabEvent } from "./events";
+/** v6.8.5.3 Gate E reissue (C): what the host reports after asking for a route — it changed, it was already there, or it
+ *  did not commit. A host that returns nothing (the original Test Lab contract) is treated as committed. */
+export type ComposerNavOutcome = "committed" | "already" | "failed";
 
 export interface LabComposerOptions {
   active: boolean;
-  onNavigate: (plan: NavigationPlan) => Promise<void>;
+  onNavigate: (plan: NavigationPlan) => Promise<ComposerNavOutcome | void>;
   /** Plain text for TAI's conversation. Absent → plain text is inert (the original Composer behavior). */
   onSay?: (text: string) => Promise<void> | void;
 }
@@ -59,6 +62,8 @@ export function useLabComposer({ active, onNavigate, onSay }: LabComposerOptions
     parsed = parseCommand(command, context),
     suggestions = commandSuggestions(command, context);
   const plan = chosen ?? (parsed.status === "ready" ? parsed.plan : null);
+  /* A named Project/Roundtable needs the names list; a plain destination ("/hub", "/gallery") never waits for it. */
+  const executable = !!plan && (!plan.entityId || (ready && namesReady));
   const planLabel = plan ? `${plan.entityName ?? plan.provider ?? plan.destination}${plan.page ? ` · ${plan.page}` : ""}` : "";
   const conversational = !!command.trim() && !command.trimStart().startsWith("/");
 
@@ -83,11 +88,13 @@ export function useLabComposer({ active, onNavigate, onSay }: LabComposerOptions
     if (!plan) return;
     setBusy(true); setError("");
     try {
-      emitTestLabEvent({ type: "composer.route-opened", destination: plan.destination, label: planLabel });
-      await onNavigate(plan);
-      setNotice("Destination opened. Draft remains unsent.");
+      const outcome = (await onNavigate(plan)) ?? "committed";
       setMenu(false);
-    } catch (e) { setError(String(e)); } finally { setBusy(false); }
+      // Only a route that actually changed earns the success notice and TAI's handoff reaction.
+      if (outcome === "committed") { emitTestLabEvent({ type: "composer.route-opened", destination: plan.destination, label: planLabel }); setNotice(plan.prompt ? "Destination opened. Draft remains unsent." : "Destination opened."); }
+      else if (outcome === "already") setNotice(plan.prompt ? `Already in ${planLabel}. Draft remains unsent.` : `Already in ${planLabel}.`);
+      else setError(`Couldn't open ${planLabel}. You're still where you were; nothing was sent.`);
+    } catch (e) { setError(String(e instanceof Error ? e.message : e)); } finally { setBusy(false); }
   };
   const say = async () => {
     if (!conversational || !onSay || busy) return;
@@ -104,12 +111,12 @@ export function useLabComposer({ active, onNavigate, onSay }: LabComposerOptions
       return;
     }
     if (e.key === "Enter" && e.shiftKey) return;
-    if (e.key === "Enter" && plan && ready && namesReady && !busy) { e.preventDefault(); void navigate(); return; }
+    if (e.key === "Enter" && executable && !busy) { e.preventDefault(); void navigate(); return; }
     if (menu && suggestions.length && (e.key === "Enter" || e.key === "Tab")) { e.preventDefault(); select(suggestions[Math.min(index, suggestions.length - 1)].text); return; }
     if (e.key === "Enter" && conversational && onSay) { e.preventDefault(); void say(); }
   };
   const choose = (entity: NamedEntity) => { if ("choices" in parsed) { setChosen(chooseEntity(parsed, entity)); setMenu(false); } };
 
-  return { input, command, menu, setMenu, index, placement, suggestions, parsed, plan, planLabel, chosen, conversational, ready, namesReady, busy, notice, error, update, select, refresh, navigate, say, onKeyDown, choose, canSay: !!onSay };
+  return { input, command, menu, setMenu, index, placement, suggestions, parsed, plan, planLabel, chosen, conversational, ready, namesReady, executable, busy, notice, error, update, select, refresh, navigate, say, onKeyDown, choose, canSay: !!onSay };
 }
 export type LabComposerModel = ReturnType<typeof useLabComposer>;

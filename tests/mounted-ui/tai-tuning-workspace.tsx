@@ -75,7 +75,7 @@ await provesAsync({ claim: ['v685.tai_tuning_workspace'], id: 'v685.tuning.one_t
     // v6.8.5.3 Gate E: the fixture transport is a diagnostics fixture now (TAI Tuning › Diagnostics switch).
     await act(async () => setFixtureTransports(true)); await settle();
     await act(async () => { (rail.querySelector('[data-tai-mode-option="fixture"]') as HTMLElement).click(); }); await settle();
-    await click(rail.querySelector('[data-tai-session="start"]'));
+    await click(document.querySelector('[data-tai-session="start"]'));
     await settle(150);
     const composer = host.querySelector('textarea#tl-command')!;
     await act(async () => props(composer).onChange!({ target: { value: 'Tell me a long story please', selectionStart: 27 } })); await settle();

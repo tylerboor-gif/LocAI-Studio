@@ -72,7 +72,8 @@ proves({ claim: undefined as never, id: 'v6853.p.menus_attach_to_their_pill', ev
 provesStatic({ claim: undefined as never, id: 'v6853.p.menus_use_the_anchor_policy', sourceRef: 'TaiConversation VoicePill + LabComposer Destinations' }, () => {
   // Voice pill and Destinations both use it, with the composer opening as the anchor bound.
   assert.match(src('src/components/tai/TaiConversation.tsx'), /taiComposerMenuRect\(anchor,viewport,desired,composerOpening\(button\.current\)\)/);
-  assert.match(src('src/components/LabComposer.tsx'), /taiComposerMenuRect\(b\.getBoundingClientRect\(\),.*composerOpening\(b\)\)/);
+  // v6.8.5.3 Gate E reissue (C): Destinations now measures its own content like the Voice pill (same policy, same bound).
+  assert.match(src('src/components/LabComposer.tsx'), /taiComposerMenuRect\(anchor,viewport,desired,composerOpening\(b\)\)/);
   assert.doesNotMatch(src('src/components/tai/TaiConversation.tsx') + src('src/components/LabComposer.tsx'), /composerMenuAvoid|tai-stage-frame/, 'the old stage-avoidance policy is gone');
 });
 

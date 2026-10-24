@@ -12,6 +12,8 @@ import { BannerSlot } from "../../src/components/TipsSlot";
 import { ensureProjectsLoaded, setProjects } from "../../src/utils/projectStore";
 import { COMMANDS, type NavigationPlan } from "../../src/utils/testLab/commands";
 import { provesAsync, finishEvidenceSuite } from "../support/evidence";
+/* v6.8.5.3 Gate E reissue (C): Start lives in the composer's mic (aria-disabled while blocked, so a click can explain); the rail keeps a disabled button only without a composer. */
+const startBlocked = (p: Record<string, unknown>) => p.disabled === true || p['aria-disabled'] === true;
 
 let foreign = 0;
 type Answer = (url: string) => Promise<Response>;
@@ -116,7 +118,7 @@ await provesAsync({ claim: ["v6831.tai.readiness_truthful", "v6831.tai.launcher_
   await act(async () => one("data-tai-mode-option", "apple-local").props.onClick()); await settle(40);
   assert.equal(one("data-tai-transport", "apple-local").props["data-tai-readiness"], "launcher-offline");
   assert.match(txt(one("data-readiness")), /Launcher offline.*npm run dev/);
-  assert.equal(one("data-tai-session", "start").props.disabled, true);
+  assert.equal(startBlocked(one("data-tai-session", "start").props), true);
   assert.match(txt(one("data-tai-start-why")), /launcher is not reachable/);
   // Epoch guard: a slow "ready" from an earlier check cannot overwrite a newer "offline".
   let releaseSlow!: () => void;
@@ -131,7 +133,7 @@ await provesAsync({ claim: ["v6831.tai.readiness_truthful", "v6831.tai.launcher_
   launcher = async () => new Response(JSON.stringify({ built: true, state: "stopped", freshness: "fresh" }), { status: 200 });
   await act(async () => one("data-tai-mode-option", "apple-local").props.onClick()); await settle(30);
   assert.equal(one("data-tai-transport", "apple-local").props["data-tai-readiness"], "ready");
-  assert.equal(one("data-tai-session", "start").props.disabled, false);
+  assert.equal(startBlocked(one("data-tai-session", "start").props), false);
   // Leaving Test Lab forgets readiness; it is re-checked on return, never assumed.
   active = false; await act(async () => r.update(el())); await settle(20);
   active = true; await act(async () => r.update(el())); await settle(40);
@@ -145,15 +147,15 @@ await provesAsync({ claim: ["v6831.tai.paid_consent_explicit", "v6831.tai.limit_
   launcher = (u) => u.startsWith("/launcher/tai/xai/broker-status") ? Promise.resolve(new Response(JSON.stringify({ ok: true, kind: "broker", keySource: "loopback-request", rateLimitedForMs: 0 }), { status: 200 })) : Promise.reject(new TypeError("Failed to fetch"));
   await mount();
   await act(async () => one("data-tai-mode-option", "xai-realtime").props.onClick()); await settle(30);
-  assert.equal(one("data-tai-session", "start").props.disabled, true);
+  assert.equal(startBlocked(one("data-tai-session", "start").props), true);
   assert.match(txt(one("data-tai-start-why")), /Approve the selected provider session above to enable Start/);
   const row = r.root.find((n) => typeof n.props?.className === "string" && n.props.className.startsWith("taui-consent-row"));
   assert.match(txt(row), /Approve one Grok voice session · up to 2 min · \$0\.08\/min · about \$0\.16 base · tools off/);
   await act(async () => one("data-tai-consent").props.onChange({ target: { checked: true } })); await settle(5);
-  assert.equal(one("data-tai-session", "start").props.disabled, false);
+  assert.equal(startBlocked(one("data-tai-session", "start").props), false);
   await act(async () => r.root.findAll((n) => typeof n.type === "string" && n.props["data-tai-cap"] === 5)[0].props.onClick()); await settle(5);
   assert.equal(one("data-tai-consent").props.checked, false, "changing the limit is not consent; approval clears");
-  assert.equal(one("data-tai-session", "start").props.disabled, true);
+  assert.equal(startBlocked(one("data-tai-session", "start").props), true);
   // Voice: inspect the selected Apple transport; unrelated voice menus do not crowd another mode.
   await act(async () => one("data-tai-mode-option", "apple-local").props.onClick()); await settle(30);
   // Compact pill remains truthful when the Mac reports nothing more.

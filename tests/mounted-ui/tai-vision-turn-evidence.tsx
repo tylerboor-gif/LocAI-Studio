@@ -18,6 +18,7 @@ import { lookState } from '../../src/utils/tai/senses/look';
 import { lookImageStatus, loadLookImage } from '../../src/utils/tai/lookMedia';
 import { setLookRetainPreference } from '../../src/utils/tai/senses/lookDirect';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
+const domStartBlocked = (el: Element | null) => !el || (el as HTMLButtonElement).disabled || el.getAttribute('aria-disabled') === 'true';
 
 const jpeg = readFileSync('scripts/tai-native/fixture-look/camera.jpg');
 const preview = `data:image/jpeg;base64,${jpeg.toString('base64')}`, sha256 = createHash('sha256').update(jpeg).digest('hex');
@@ -81,8 +82,8 @@ await provesAsync({ claim: ['v6852.vision_turn_evidence', 'v6852.look_media_rete
     assert.equal(host.querySelector('[data-tai-vision] button'), null, 'no permanent Vision Evidence entry');
     assert.equal(byText(host, /Vision Evidence/), undefined);
     await act(async () => { (rail.querySelector('[data-tai-mode-option="qwen-text"]') as HTMLElement).click(); }); await settle(120);
-    await until(() => !(rail.querySelector('[data-tai-session="start"]') as HTMLButtonElement)?.disabled, 'Qwen text can start');
-    await click(rail.querySelector('[data-tai-session="start"]'));
+    await until(() => !domStartBlocked(document.querySelector('[data-tai-session="start"]')), 'Qwen text can start');
+    await click(document.querySelector('[data-tai-session="start"]'));
     await until(() => !!document.querySelector('[data-tai-session="stop"]'), 'session live');
 
     // Look 1: saved with the conversation.

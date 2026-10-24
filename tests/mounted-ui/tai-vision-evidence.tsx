@@ -23,6 +23,7 @@ import { acceptanceSnapshot } from '../../src/utils/tai/acceptanceStore';
 import { taiHistoryIndex, loadTaiTranscript } from '../../src/utils/tai/transcriptStore';
 import { taiTranscriptJson, taiTranscriptMarkdown } from '../../src/utils/tai/transcriptExport';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
+const domStartBlocked = (el: Element | null) => !el || (el as HTMLButtonElement).disabled || el.getAttribute('aria-disabled') === 'true';
 
 const jpeg = readFileSync('scripts/tai-native/fixture-look/camera.jpg');
 const preview = `data:image/jpeg;base64,${jpeg.toString('base64')}`, sha256 = createHash('sha256').update(jpeg).digest('hex');
@@ -97,15 +98,15 @@ await provesAsync({ claim: ['v6851.vision_evidence', 'v6851.owner_preview', 'v68
     // v6.8.5.3 Gate E: the fixture transport is a diagnostics fixture now (TAI Tuning › Diagnostics switch).
     await act(async () => setFixtureTransports(true)); await settle();
     await act(async () => { (rail.querySelector('[data-tai-mode-option="fixture"]') as HTMLElement).click(); }); await settle();
-    await click(rail.querySelector('[data-tai-session="start"]'), 'start rehearsal'); await settle(120);
+    await click(document.querySelector('[data-tai-session="start"]'), 'start rehearsal'); await settle(120);
     await say('TAI, camera analysis');
     assert.equal(sheet(), null); assert.equal(calls.filter(c => c.path === '/tai/native/look' || c.path === '/tai/native/consent/grant').length, 0);
     await click(document.querySelector('[data-tai-session="stop"]'), 'stop the rehearsal'); await settle(120);
 
     // Local Qwen text: "TAI, visual analysis" → "Screen or camera?" (nothing selected or captured) → "camera" → the pane.
     await act(async () => { (rail.querySelector('[data-tai-mode-option="qwen-text"]') as HTMLElement).click(); }); await settle(120);
-    await until(() => !(rail.querySelector('[data-tai-session="start"]') as HTMLButtonElement)?.disabled, 'Qwen text can start');
-    await click(rail.querySelector('[data-tai-session="start"]'));
+    await until(() => !domStartBlocked(document.querySelector('[data-tai-session="start"]')), 'Qwen text can start');
+    await click(document.querySelector('[data-tai-session="start"]'));
     await until(() => !!rail.querySelector('[data-tai-session="stop"]') || !!document.querySelector('[data-tai-session="stop"]'), 'session live');
     await say('TAI, visual analysis');
     await until(() => /Screen or camera\?/.test(host.textContent ?? ''), 'TAI asked which source');
@@ -186,7 +187,7 @@ await provesAsync({ claim: ['v6851.vision_evidence', 'v6851.owner_preview', 'v68
     assert.equal(lookState().phase, 'selecting');
     await click(document.querySelector('[data-tai-session="stop"]'));
     assert.equal(lookState().source, null); assert.equal(horizon.state.visionKind, null, 'Stop releases an uncompleted screen selection');
-    await click(rail.querySelector('[data-tai-session="start"]')); await settle(120);
+    await click(document.querySelector('[data-tai-session="start"]')); await settle(120);
     await click(byText(fold, /^Camera$/));
     let releaseCapture!: () => void;
     delayedCapture = new Promise<void>(resolve => { releaseCapture = resolve; });
@@ -200,7 +201,7 @@ await provesAsync({ claim: ['v6851.vision_evidence', 'v6851.owner_preview', 'v68
     releaseCapture(); delayedCapture = null; await settle(120);
     assert.equal(lookState().operationId, stoppedOperation); assert.equal(lookState().evidence, null, 'late native response after Stop cannot recreate the preview');
     assert.equal(fold.querySelector('[data-tai-vision-frame]'), null);
-    await click(rail.querySelector('[data-tai-session="start"]')); await settle(120);
+    await click(document.querySelector('[data-tai-session="start"]')); await settle(120);
 
     // An unsent capture is discarded when the session ends.
     await click(byText(fold, /Take one camera still/));

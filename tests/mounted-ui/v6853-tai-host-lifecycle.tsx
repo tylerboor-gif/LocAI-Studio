@@ -86,10 +86,11 @@ await provesAsync({ claim: undefined as never, id: 'v6853.a.persistent_host_acro
     // Test Lab: the full stage renders into Test Lab's slot; the Mini returns to full size.
     await go('hub-test-lab');
     assert.ok(q('[data-tai-stage-slot] .tai-panel[data-taui]'), 'full stage inside Test Lab'); assert.equal(q('[data-tai-dock]'), null);
-    await act(async () => props(q('#tl-command')!).onChange!({ target: { value: 'UNSENT-DRAFT-7' } })); await settle(20);
     await act(async () => setFixtureTransports(true)); await settle();   // Gate E: fixture sessions are a diagnostics switch
+    // v6.8.5.3 Gate E reissue (C): Start is the empty composer's microphone; the unsent draft is typed after it.
     await click(q('[data-tai-mode-option="fixture"]')); await click(q('[data-tai-session="start"]'));
     assert.ok(q('[data-tai-session="stop"]'), 'owner-started session');
+    await act(async () => props(q('#tl-command')!).onChange!({ target: { value: 'UNSENT-DRAFT-7' } })); await settle(20);
     const listenersAfterLab = new Map(net);
 
     // Five very different routes: one TAI, live state and Stop visible, no re-initialization.
