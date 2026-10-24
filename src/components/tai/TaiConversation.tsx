@@ -62,6 +62,8 @@ export interface TaiConversationProps {
    *  Composer's primary slot. `composerMounted` false → the rail keeps its own Start button. */
   onStartAction?: (state: TaiStartFacts, own: { start: () => void; stop: () => void }) => void;
   composerMounted?: boolean;
+  /** v6.8.5.3 Gate E reissue (E): ambient listening's microphone, as TaiCompanion derives it (hot = really capturing). */
+  ambientMic?: 'hot' | 'armed' | null;
   onStart: (mode: TaiSessionMode, consent?: TaiPaidConsentInput) => void;
   onStop: () => void;
   onInterrupt: () => void;
@@ -257,7 +259,7 @@ export function useTaiConversationParts(p: TaiConversationProps) {
       <span className="tai-posture" role="status" data-posture={posture}>{statusWord}</span>
       <span className="tai-fine" data-tai-runtime-state={runtime.state}>{runtime.fixture ? 'Simulated session' : runtime.speaking ? 'Audio playback active' : runtime.state === 'processing' ? 'Processing · no playback yet' : runtime.state}</span>
       <span className={`tai-live${micOn ? ' on' : ''}`} data-tai-mic={micOn ? 'on' : 'off'}>
-        {micOn ? `● Microphone on · ${s.privacy.egress === 'none' ? 'audio stays on this Mac' : s.privacy.egress==='google-live' ? 'audio is sent to Google' : 'audio is sent to xAI'}` : s.mode === 'fixture' ? 'Rehearsal · simulated events · no audio' : live ? s.connectedAt!=null ? 'Transport connected · microphone off' : 'Connecting · microphone off' : s.mode === 'text' ? 'Typing only' : 'No live session'}
+        {micOn && p.ambientMic === 'hot' ? `● Ambient microphone on · waiting for your wake phrase · ${s.privacy.egress === 'none' ? 'audio stays on this Mac' : 'audio leaves this Mac'}` : micOn ? `● Microphone on · ${s.privacy.egress === 'none' ? 'audio stays on this Mac' : s.privacy.egress==='google-live' ? 'audio is sent to Google' : 'audio is sent to xAI'}` : s.mode === 'fixture' ? 'Rehearsal · simulated events · no audio' : live ? s.connectedAt!=null ? 'Transport connected · microphone off' : 'Connecting · microphone off' : s.mode === 'text' ? 'Typing only' : 'No live session'}
       </span>
       {live && <button type="button" className="btn btn-ghost danger" data-tai-session="stop" onClick={p.onStop}>Stop session</button>}
       {speaking && <button type="button" className="btn btn-ghost" data-tai-session="interrupt" title={s.mode.startsWith('gemini-live-') ? 'Ends the Google Live connection. You can also just talk over TAI.' : undefined} onClick={p.onInterrupt}>Stop speaking</button>}

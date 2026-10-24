@@ -422,11 +422,16 @@ export function TaiCompanion({ active, stageVisible = true, stageHost, selected,
   // Loop runs only when Test Lab is active, the tab is visible and TAI is open.
   const running = active && pageVisible && mode !== 'closed';
   const runtime=taiRuntimeVisual(conversation?.session);
+  /* v6.8.5.3 Gate E reissue (E) — ambient listening whose microphone is really capturing is "hot": the photon ring shows
+     it (restrained red + a 12 o'clock dot; horizon/dock ring), while his core stays calm — the strong red live-listening
+     core is NOT reproduced. Armed with the microphone off is not hot. Text says the same thing (stage and Mini). */
+  const ambientMic: 'hot' | 'armed' | null = ambient?.armed ? (runtime.micOn && ['listening', 'rest', 'transcribing'].includes(runtime.state) ? 'hot' : 'armed') : null;
+  const stageConversation = useMemo(() => conversation && { ...conversation, ambientMic }, [conversation, ambientMic]);
   useEffect(()=>{
-    sceneRef.current?.setRuntime(runtime);
+    sceneRef.current?.setRuntime(ambientMic==='hot'?{...runtime,micOn:false,state:'rest'}:runtime);
     host.dataset.taiRuntime=runtime.state;host.dataset.taiMic=runtime.micOn?'on':'off';
-    host.dataset.taiAmbient=ambient?.armed?'on':'off';
-  },[conversation?.session,stats,host,ambient?.armed]);
+    host.dataset.taiAmbient=ambientMic==='hot'?'hot':ambient?.armed?'on':'off';
+  },[conversation?.session,stats,host,ambient?.armed,ambientMic]);
   useEffect(() => { sceneRef.current?.setActive(running); }, [running, stats]);
   // v6.8.3.5 — event horizon V4: publishes TAI's existing facts; owns no authority.
   const horizonFault = useTaiHorizon({ active, selected, running, visualReady: canWebgl && !failed && firstFrame, host, mode, runtime, reduced, settings: hz, sceneRef, frameRef, dockRef, session: conversation?.session, ambient: !!ambient?.armed });
@@ -686,7 +691,7 @@ export function TaiCompanion({ active, stageVisible = true, stageHost, selected,
       {/* v6.8.5 (TAI Tuning): the stage stays mounted, hidden, while another Test Lab view is open, so the live session
           controls in the rail, an unsaved behavior prompt and the chosen transport survive the switch (#54, #60). */}
       {conversation && stageVisible && stageHost !== null && portalTo(stageHost,
-        <TaiStage hidden={!selected} conversation={conversation} composerHeld={whisperOpen ? heldHeight : null} mode={mode} stageFrame={imageDraft ? <TaiImageDrop {...imageDraft} enabled={active && selected && mode === 'full'}>{stageFrame}</TaiImageDrop> : stageFrame} liveness={liveness} controls={controlsNode} reactions={reactionsNode} rehearse={rehearseNode}
+        <TaiStage hidden={!selected} conversation={stageConversation!} composerHeld={whisperOpen ? heldHeight : null} mode={mode} stageFrame={imageDraft ? <TaiImageDrop {...imageDraft} enabled={active && selected && mode === 'full'}>{stageFrame}</TaiImageDrop> : stageFrame} liveness={liveness} controls={controlsNode} reactions={reactionsNode} rehearse={rehearseNode}
           hud={mode === 'full' && !fallback ? hud : null} honesty={honesty} lifecycle={lifecycle} context={context} renderSettings={renderSettings} />)}
       {selected && stageVisible && !conversation && (
         <section className="tai-panel" aria-label="TAI Companion experiment" data-tai-mode={mode}>
@@ -732,7 +737,7 @@ export function TaiCompanion({ active, stageVisible = true, stageHost, selected,
           {fallback && <span className="tai-dock-status" role="status">Still network · 3D unavailable</span>}
           {conversation && !['idle', 'stopped', 'error'].includes(conversation.session.state) && conversation.session.mode !== 'text' && (
             <span className="tai-dock-live" role="status" data-tai-dock-live>
-              {ambient?.armed ? `◌ Ambient · listening for "${ambient.wakePhrase}"` : runtime.micOn ? `● Mic on${conversation.session.privacy.egress === 'none' ? '' : ' · xAI'}` : runtime.fixture ? 'Rehearsal · no audio' : 'Mic off'} · {ambient?.armed && (runtime.state === 'listening' || runtime.state === 'rest') ? 'ambient' : runtime.state}
+              {ambientMic === 'hot' ? `● Ambient microphone on · listening for "${ambient!.wakePhrase}"` : ambientMic === 'armed' ? `◌ Ambient armed · microphone off` : runtime.micOn ? `● Mic on${conversation.session.privacy.egress === 'none' ? '' : ' · xAI'}` : runtime.fixture ? 'Rehearsal · no audio' : 'Mic off'} · {ambient?.armed && (runtime.state === 'listening' || runtime.state === 'rest') ? 'ambient' : runtime.state}
               {/* v6.8.5.3 Gate A — a session that continues across routes keeps its spend state visible too. */}
               {metered ? <span data-tai-dock-spend> · {spend.estimateUsd != null ? `~$${spend.estimateUsd.toFixed(2)} est.` : 'spend unknown'}</span> : null}
               <button type="button" className="btn btn-ghost" onClick={conversation.onStop} aria-label="Stop TAI session">Stop</button>

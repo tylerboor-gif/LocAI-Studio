@@ -54,6 +54,7 @@ uniform float u_breathV;   // breath level 0..1 (shared with the dock ring)
 uniform vec3  u_ringTint;
 uniform vec3  u_stage;     // x = stage left edge, y = right edge (CSS px), z = taper width (px). Distortion fades to 0 at the edges.
 uniform vec3  u_aperture;  // camera look: presence, opening (0.2–1), shutter flash
+uniform float u_hot;       // v6.8.5.3 Gate E reissue: ambient microphone actually capturing (red ring + 12 o'clock dot)
 uniform vec4 u_sight;     // damped focus, confirmed lock pulse, one-shot camera request, kind
 uniform vec4 u_scanDetail; // frame morph, schematic regions, attention phase, actual model examination
 uniform vec3  u_scan;      // screen look: frame presence, sweep position (0–1), sweep strength
@@ -273,9 +274,41 @@ void main() {
   vec3 visCol = u_sight.w < 1.5 ? cameraCol : screenCol;
   float pxu = 1.0 / max(u_rh, 1.0);
   if (u_aperture.x > 0.001) {
-    // v6.8.5.3 Gate E — TAI himself is the lens: no blades, barrel, focus ticks or glass over his core. The only mark is the
-    // small, honest sensor tally ON the ring while the native one-shot request is in progress (the privacy indicator).
-    // The tightening, crispness, chromatic edge and the shutter are the photon ring's own, below.
+    // v6.8.5.3 Gate E — TAI himself is the lens: no blades, barrel or glass OVER his core.
+    // v6.8.5.3 Gate E reissue (owner: bold, universally recognizable, never blocking the core) — a camera's optics drawn
+    // INTO the photon ring's inner edge, nothing inside ~0.8 Rh:
+    //   · a lens focus scale: 60 fine ticks on the inner circumference, every 5th long and brighter;
+    //   · a fixed focus index (a notch at 12 o'clock). While TAI finds the subject the scale is racked off the index by the
+    //     real focus error (u_sight.x, damped hunting); on the real shutter it registers on the index;
+    //   · six iris-blade EDGES in the rim band only (lines, no fill), closing briefly with the real shutter (u_sight.y).
+    // Presence follows the real look stages; reduced motion gets them static.
+    float TAU_A = 6.28318530718, k = u_aperture.x;
+    vec2 q = v / u_rh; float qr = vr / max(u_aperture.y, 0.5);
+    float ang = atan(q.x, -q.y);                                   // 0 at 12 o'clock, clockwise
+    float rack = u_sight.x * 0.11;                                 // the focus error, as rotation of the scale
+    float tk = (ang - rack) / TAU_A * 60.0;
+    float tickD = abs(fract(tk + 0.5) - 0.5) * (TAU_A / 60.0) * qr; // arc distance to the nearest tick (Rh units)
+    float major = 1.0 - step(0.5, abs(mod(floor(tk + 0.5), 5.0)));
+    float tIn = mix(0.915, 0.865, major);
+    float tickA = (1.0 - smoothstep(0.55 * pxu, 1.35 * pxu + 0.0015, tickD)) * smoothstep(tIn - 0.006, tIn, qr) * (1.0 - smoothstep(0.958, 0.966, qr));
+    vec3 optic = mix(visCol * vec3(0.42, 0.62, 0.55), mix(visCol, vec3(1.0), 0.35), u_dark);   // dark ink on light, light ink on dark
+    acc = over(vec4(optic, 1.0) * clamp(tickA * k * mix(0.62, 0.95, major), 0.0, 1.0), acc);
+    // The fixed focus index: a small triangle just inside the ring at 12 o'clock, pointing out to the scale.
+    float iy = -q.y, ix = abs(q.x);
+    float notch = step(0.835, iy) * (1.0 - step(0.872, iy)) * (1.0 - smoothstep(0.0, 1.2 * pxu, ix - (0.872 - iy) * 0.55));
+    acc = over(vec4(mix(vec3(0.08, 0.22, 0.18), vec3(1.0), u_dark), 1.0) * notch * k * 0.95, acc);
+    // Iris-blade edges: six tangent lines of an aperture of radius rA, visible only between rA and the ring.
+    float rA = mix(0.80, 0.745, u_sight.y);
+    float blades = 0.0;
+    for (int i = 0; i < 6; i++) {
+      float th = float(i) * TAU_A / 6.0 + 0.32 + rack * 0.5;
+      vec2 n = vec2(cos(th), sin(th)), t = vec2(-n.y, n.x);
+      float d = abs(dot(q, n) - rA), along = dot(q, t);
+      blades = max(blades, (1.0 - smoothstep(0.5 * pxu, 1.3 * pxu + 0.001, d)) * step(0.0, along));
+    }
+    blades *= smoothstep(rA, rA + 0.02, qr) * (1.0 - smoothstep(0.84, 0.86, qr));
+    acc = over(vec4(optic, 1.0) * clamp(blades * k * 0.75, 0.0, 1.0), acc);
+    // The small, honest sensor tally ON the ring while the native one-shot request is in progress (privacy indicator).
     float tally = (1.0 - smoothstep(.012,.025,abs(v.x/u_rh))) * (1.0 - smoothstep(.008,.018,abs(v.y/u_rh + u_aperture.y)));
     acc = over(vec4(.24,.92,.52,1.) * tally * u_sight.z * u_aperture.x, acc);
   }
@@ -331,7 +364,17 @@ void main() {
   float ra = clamp(prof * ringOn * breathRing * (0.45 + 0.55 * beam), 0.0, 1.0);
   vec3 rc = mix(vec3(0.62, 0.76, 1.0), vec3(0.86, 0.89, 1.0), u_dark) * u_ringTint;
   rc = mix(rc, visCol, max(u_aperture.x, u_scan.x) * .65);
+  // Ambient microphone hot: a restrained red ring (the core stays calm; live listening's red core is not reproduced).
+  vec3 hotCol = mix(vec3(0.86, 0.16, 0.20), vec3(1.0, 0.30, 0.32), u_dark);
+  rc = mix(rc, hotCol, 0.82 * u_hot);
   acc = over(vec4(rc, 1.0) * ra, acc);
+  if (u_hot > 0.001) {
+    // …and one clear red indicator dot ON the ring at 12 o'clock, for as long as the ambient microphone is capturing.
+    float hd = length(v / u_rh - vec2(0.0, -1.0));
+    float dot12 = 1.0 - smoothstep(0.034, 0.034 + 1.5 * pxu, hd);
+    acc = over(vec4(hotCol, 1.0) * dot12 * u_hot, acc);
+    acc = over(vec4(1.0, 0.9, 0.9, 1.0) * (1.0 - smoothstep(0.0, 0.016, hd)) * 0.35 * u_hot, acc);
+  }
   if (lensK > 0.001) {
     // A faint chromatic edge, scaled by the focus error and settling to zero as he finds focus.
     float ce = u_sight.x * lensK * 0.012, cw = rw * 0.8;

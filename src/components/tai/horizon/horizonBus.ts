@@ -95,8 +95,12 @@ export const STATE_PROFILES: Readonly<Record<HorizonState, StateProfile>> = Obje
 });
 
 /** 15% toward the core colour TaiScene already uses for the state (taiScene.ts `rc`). */
+/** v6.8.5.3 Gate E reissue (E): ambient listening whose microphone is actually capturing ("hot"). Armed ambient with the
+ *  microphone off is not hot; live conversational listening (not ambient) is not ambient. Presentation only. */
+export const ambientHot = (state: HorizonState, micOn: boolean) => state === 'ambient' && micOn;
 export function ringTint(state: HorizonState, micOn: boolean): [number, number, number] {
-  // Ambient keeps its own calm teal even though the microphone is on: it is not live listening.
+  // Ambient armed with the microphone off keeps its calm teal. A HOT ambient microphone is shown by the ring itself (a
+  // restrained red ring and a 12 o'clock dot, shader `u_hot`); the core stays calm (TaiCompanion), unlike live listening.
   const rc: [number, number, number] = state === 'ambient' ? [0.25, 0.95, 0.72] : micOn ? [1, 0.04, 0.09] : state === 'speaking' ? [1, 0.72, 0.2]
     : state === 'processing' ? [0.75, 0.4, 1] : state === 'transcribing' ? [0.2, 1, 0.85]
     : state === 'interrupted' ? [1, 0.48, 0.15] : state === 'error' ? [0.4, 0.42, 0.48] : [0.42, 0.62, 1];
@@ -164,7 +168,7 @@ const sim = {
   anchor: null as HorizonAnchor | null, stage: null as HorizonRect | null,
   px: NaN, py: NaN, vx: 0, vy: 0, moving: false, peak: 0, ripples: [] as Ripple[], level: 0, flash: 0,
   breathT0: 0, breathMs: STATE_PROFILES.rest.breathMs,
-  aperture: 0, defocus: 0, shutterAt: -1e9, frame: 0, sweep: 0, sweepRate: 0, focus: 0, shutter: 0, lastVisionStage: 'none' as HorizonVisionStage, visionAt: 0, lastVisionKind: null as HorizonVisionKind,
+  aperture: 0, defocus: 0, shutterAt: -1e9, frame: 0, sweep: 0, sweepRate: 0, focus: 0, shutter: 0, lastVisionStage: 'none' as HorizonVisionStage, visionAt: 0, lastVisionKind: null as HorizonVisionKind, hot: 0,
   /* v6.8.5.3 Gate S — smoothed energy and CPU-integrated phases. `sin(time * speed)` with a changing speed jumps the
      phase by elapsed × Δspeed (worse with uptime); integrating dt × speed keeps every frame-to-frame step small. */
   E: 0, oscPhase: 0, beamPhase: 0,
@@ -280,6 +284,8 @@ export interface HorizonUniforms {
   /** Camera look (v6.8.5.3 Gate E — TAI is the lens): [presence, photon-ring scale (1 = resting; tightens, contracts for the
    *  real shutter), shutter flash]; screen look: [presence, sweep position 0–1, sweep strength]. */
   aperture: [number, number, number];
+  /** v6.8.5.3 Gate E reissue (E) — ambient microphone actually capturing: 0..1 (eased; immediate under reduced motion). */
+  hot: number;
   scan: [number, number, number];
   /** Rack-focus error 0..1 (camera), shutter pulse, one-shot camera request (the sensor tally), kind (camera=1/screen=2). */
   sight: [number, number, number, number];
@@ -411,6 +417,9 @@ export function horizonFrame(now: number): HorizonFrame {
   const sAge = now - sim.shutterAt;
   const shutterPulse = rm ? 0 : sAge < 0 ? 0 : sAge < SHUTTER_IN_MS ? smooth01(sAge / SHUTTER_IN_MS) : 1 - smooth01((sAge - SHUTTER_IN_MS) / SHUTTER_OUT_MS);
 
+  // Ambient hot microphone: on quickly, and OFF promptly when capture stops (never lingers past the real microphone).
+  const hotT = ambientHot(pub.state, pub.micOn) ? 1 : 0;
+  sim.hot = rm ? hotT : Math.abs(sim.hot - hotT) < 0.01 ? hotT : ease(sim.hot, hotT, hotT > sim.hot ? 8 : 16, dt);
   const rawE = Math.min(1, Math.max(0, source?.energy?.() ?? pub.energy));
   sim.E = rm ? rawE : ease(sim.E, rawE, 10, dt);
   const I = Math.max(0, S.intensity), E = sim.E;
@@ -460,6 +469,7 @@ export function horizonFrame(now: number): HorizonFrame {
     dir, stretch, rip, ripGain: [18, 0.6], breath: S.hexBreath, breathV: breathLevel(now),
     ringTint: ringTint(pub.state, pub.micOn), stage,
     aperture: [sim.aperture * sim.on, 1 - LENS_TIGHTEN * sim.aperture - SHUTTER_CONTRACT * shutterPulse, sim.shutter * sim.on],
+    hot: sim.hot * sim.on * miniKeep,
     scan: [sim.frame * sim.on, sim.sweep, sim.sweepRate > 0 ? sim.frame * sim.on : 0],
     sight: [sim.defocus * sim.aperture, shutterPulse, vk === 'camera' && vs === 'capturing' ? 1 : 0, sim.lastVisionKind === 'camera' ? 1 : sim.lastVisionKind === 'screen' ? 2 : 0],
     tunnel: [sim.tunnelA * sim.on, sim.tunnelFlow % (Math.sqrt(3) * 200), tunnelTwist, tunnelGlow],
@@ -471,7 +481,7 @@ export function horizonFrame(now: number): HorizonFrame {
   const visible = sim.on > 0.002 || onT === 1;
   const visionSettled = sim.aperture === apT && sim.frame === frT && sim.sweepRate === 0 && sim.shutter === 0 && shutterPulse <= 0 && sim.defocus === dfT && (vs !== 'capturing' || visionAge > 3 || rm)
     && (rm || vk !== 'camera' || vs !== 'examining');   // the slow refocus needs frames while Qwen examines
-  const settled = sim.on === onT && sim.dark === darkT && profDelta < 0.002 && speed < 5 && sim.ripples.length === 0 && !transitioning && visionSettled && !tunnelOn && sim.arrival === 0 && sim.miniHold === 0;
+  const settled = sim.on === onT && sim.dark === darkT && profDelta < 0.002 && speed < 5 && sim.ripples.length === 0 && !transitioning && visionSettled && sim.hot === hotT && !tunnelOn && sim.arrival === 0 && sim.miniHold === 0;
   // R1: compare 30/60 resting draw cadence with identical continuous simulation/shader sampling. Adaptive/reduced caps stay authoritative.
   const targetFps = !visible ? 0 : rm ? (settled ? 0 : 60) : settled && pub.state === 'rest' && sim.level < 0.01 ? (S.restFps===30?30:60) : 60;
   const pad = Math.max(wx, wy) + Math.abs(lag);
@@ -491,7 +501,7 @@ export function __resetHorizonForTests(): void {
   Object.assign(pub, { mode: 'closed', state: 'rest', micOn: false, energy: 0, reduced: false, dark: false, settings: { ...HORIZON_DEFAULTS }, visionKind: null, visionStage: 'none' });
   Object.assign(sim, { on: 0, lastMs: -1, time: 0, prof: { ...STATE_PROFILES.rest }, dark: 0, ringF: 1, anchor: null, stage: null,
     px: NaN, py: NaN, vx: 0, vy: 0, moving: false, peak: 0, ripples: [], level: 0, flash: 0, breathT0: 0, breathMs: STATE_PROFILES.rest.breathMs,
-    aperture: 0, defocus: 0, shutterAt: -1e9, frame: 0, sweep: 0, sweepRate: 0, focus: 0, shutter: 0, lastVisionStage: 'none', visionAt: 0, lastVisionKind: null,
+    aperture: 0, defocus: 0, shutterAt: -1e9, frame: 0, sweep: 0, sweepRate: 0, focus: 0, shutter: 0, lastVisionStage: 'none', visionAt: 0, lastVisionKind: null, hot: 0,
     E: 0, oscPhase: 0, beamPhase: 0, tunnelA: 0, tunnelFlow: 0, tunnelT: 0, arrival: 0, tunnelMouth: 0, tunnelExit: 0, miniHold: 0 });
   tunnelRun = null; tunnelSeq = 0;
 }

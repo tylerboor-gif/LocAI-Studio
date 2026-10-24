@@ -25,7 +25,7 @@ import { voidUniforms } from '../../../surface/voidLattice';
 
 const UNIFORMS = ['u_res', 'u_dpr', 'u_view', 'u_c', 'u_rh', 'u_win', 'u_on', 'u_lens', 'u_depth', 'u_blackPoint', 'u_restExterior', 'u_ring', 'u_ringW', 'u_drag',
   'u_oscPhase', 'u_beamPhase', 'u_inflow', 'u_time', 'u_energy', 'u_dark', 'u_opacity', 'u_stretch', 'u_dir', 'u_rip', 'u_ripGain',
-  'u_breath', 'u_breathV', 'u_ringTint', 'u_cell', 'u_offY', 'u_crisp', 'u_edgeA', 'u_ink', 'u_t1', 'u_t2', 'u_t3', 'u_stage', 'u_aperture', 'u_scan', 'u_sight', 'u_scanDetail', 'u_void', 'u_voidShape', 'u_void2', 'u_voidShape2', 'u_tunnel', 'u_tunnelB', 'u_win0'] as const;
+  'u_breath', 'u_breathV', 'u_ringTint', 'u_cell', 'u_offY', 'u_crisp', 'u_edgeA', 'u_ink', 'u_t1', 'u_t2', 'u_t3', 'u_stage', 'u_aperture', 'u_hot', 'u_scan', 'u_sight', 'u_scanDetail', 'u_void', 'u_voidShape', 'u_void2', 'u_voidShape2', 'u_tunnel', 'u_tunnelB', 'u_win0'] as const;
 
 /** Render-scale steps the quality guard walks down (CSS px → device px). */
 const SCALES = [1.5, 1.25, 1.0, 0.85];
@@ -197,7 +197,7 @@ export function mountHorizonCanvas(onFault: (reason: string | null) => void = ()
     const U = f.u, ed = edge();
     gl.uniform2f(loc.u_res, W, H); gl.uniform1f(loc.u_dpr, sx); gl.uniform2f(loc.u_view, vw, vh);
     gl.uniform2f(loc.u_c, U.c[0], U.c[1]); gl.uniform1f(loc.u_rh, U.rh); gl.uniform2f(loc.u_win, U.win[0], U.win[1]);
-    for (const k of ['on', 'lens', 'depth', 'blackPoint', 'restExterior', 'ring', 'ringW', 'drag', 'oscPhase', 'beamPhase', 'inflow', 'time', 'energy', 'dark', 'opacity', 'stretch', 'breath', 'breathV'] as const)
+    for (const k of ['on', 'lens', 'depth', 'blackPoint', 'restExterior', 'ring', 'ringW', 'drag', 'oscPhase', 'beamPhase', 'inflow', 'time', 'energy', 'dark', 'opacity', 'stretch', 'breath', 'breathV', 'hot'] as const)
       gl.uniform1f(loc[`u_${k}`], U[k]);
     gl.uniform2f(loc.u_dir, U.dir[0], U.dir[1]);
     gl.uniform4fv(loc.u_rip, U.rip); gl.uniform2f(loc.u_ripGain, U.ripGain[0], U.ripGain[1]);

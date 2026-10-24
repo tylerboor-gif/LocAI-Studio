@@ -269,7 +269,10 @@ await provesAsync({ claim: ['v6851.vision_states', 'v6852.iris_refinement'], id:
   assert.match(HZ_FRAG, /u_aperture\.x > 0\.001/, 'zero presence draws nothing');
   // v6.8.5.3 Gate E: nothing drawn over the core — the blades, barrel, etched ticks, glass and inner lock ring are gone,
   // and the presentation clip on the neural host (iris) is retired.
-  for (const gone of [/bladeCol/, /float barrel/, /float glass/, /float tick/, /float lock = /]) assert.doesNotMatch(HZ_FRAG, gone);
+  for (const gone of [/bladeCol/, /float barrel/, /float glass/, /float lock = /]) assert.doesNotMatch(HZ_FRAG, gone);
+  // v6.8.5.3 Gate E reissue (owner authorization, 2026-10-24): NEW focus-scale ticks are allowed only as part of the photon
+  // ring's inner edge (never the retired etched ticks over the core): every tick is gated to the rim band.
+  assert.match(HZ_FRAG, /float tickA = [^;]*smoothstep\(tIn - 0\.006, tIn, qr\) \* \(1\.0 - smoothstep\(0\.958, 0\.966, qr\)\);/, 'ticks live in the ring band only');
   assert.match(HZ_FRAG, /float lensK = u_aperture\.x, vrR = vr \/ max\(u_aperture\.y, 0\.5\);/, 'the photon ring itself tightens');
   assert.doesNotMatch(readFileSync('src/components/tai/horizon/useTaiHorizon.ts', 'utf8'), /clipPath = clip|polygon\(/, 'no clip on the neural core');
   __resetHorizonForTests();
