@@ -1,4 +1,10 @@
-# Current: LocAI v6.8.5.2 — owner-accepted integrated development baseline
+# Current development candidate: LocAI v6.8.5.3 — The First Walk
+
+**CANDIDATE / RECOVERY TARGETS PASS / FINAL QUALIFICATION PENDING / NOT RELEASED.** The original complete uncached Gate F run executed 324 files across 17 blocking suites: 318 passed and 6 failed; its archive remains immutable. All six affected files now pass individually uncached on the isolated recovery branch, with version/typecheck/build checks passing. No original PASS is transferred automatically to the new candidate. Read the [v6.8.5.3 recovery report](qualification/v6.8.5.3/gate-f/RECOVERY-REPORT.md), [recovery handoff](build-contract/v6.8.5.3/HANDOFF.md), [qualification report](qualification/v6.8.5.3/gate-f/QUALIFICATION-REPORT.md), [recovery status](../BUILD_STATE.md) and [resume record](../RESUME.md). Only the scoped screen-geometry/evidence, camera and ambient visual, and composer-navigation owner-smoke outcomes are accepted; native speech-turn reliability and other owner-Mac/provider-live checks are not claimed. GitHub #71 is deferred. The integrated, owner-accepted v6.8.5.2 baseline remains preserved below and is not displaced by this blocked candidate.
+
+---
+
+# Historical integrated development baseline: LocAI v6.8.5.2
 
 **OWNER ACCEPTED WITH DOCUMENTED EXCEPTIONS / IMPACT-SCOPED QUALIFICATION RECONCILED / INTEGRATED DEVELOPMENT BASELINE / NOT OFFICIALLY RELEASED.** `main` contains validated checkpoint `1c9060c7d253ecbc308909da84efe94025ed9c2c` followed by documentation-only closeout commits; qualified source/test SHA is `267345c947a91d51a068212f29f6060e07316d97`. All 308 current test files reconcile PASS across 17 blocking suites (114 fresh uncached + 194 valid carry-forward); this is not one complete fresh-grid run. Two historical-closed tests remain outside the inventory. The [final reconciliation](qualification/v6.8.5.2/gate-f/FINAL-MOUNTED-UI-RECONCILIATION-20261023.md), [inventory](qualification/v6.8.5.2/gate-f/FINAL-RECONCILIATION-20261023.json), [BUILD_STATE](../BUILD_STATE.md), and [RESUME](../RESUME.md) retain provenance. Verified downloadable evidence archive SHA-256: `1846ed8eba19d42edb82e87cd6acc23b05c38c685238c7b007fff198b388e8cd`.
 

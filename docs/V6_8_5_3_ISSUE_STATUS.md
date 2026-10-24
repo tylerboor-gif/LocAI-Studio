@@ -1,6 +1,6 @@
 # LocAI v6.8.5.3 issue and acceptance status
 
-**Candidate / qualification BLOCKED / not qualified / not released.** The single complete uncached grid ran 324 tests across all 17 suites: 318 passed and 6 failed (zero skipped/reused/unknown/not-run). See [`qualification report`](qualification/v6.8.5.3/gate-f/QUALIFICATION-REPORT.md) and the complete per-file inventory. Source branch `claude/sharp-hopper-0ryj1s` was inspected at `8d388777a6b4d28736494df71385f494ffa0dfdc` (tree `ce0a4c22007571066374efbabc9d5e34a0ea6145`). Gate F is based on that accepted source in isolated branch `fix/v6.8.5.3-gate-f-qualification`; the owner-authorized version bump is to 6.8.5.3. Final frozen SHA and qualification outcome are recorded in `docs/build-contract/v6.8.5.3/GATE-F.md` after the run.
+**Candidate / original qualification BLOCKED / recovery targets PASS / final qualification pending / not released.** The original complete uncached grid ran 324 tests across all 17 suites: 318 passed and 6 failed (zero skipped/reused/unknown/not-run). All six affected files now pass individually uncached on the isolated recovery candidate; no original PASS is carried forward. See the [original report](qualification/v6.8.5.3/gate-f/QUALIFICATION-REPORT.md), [recovery report](qualification/v6.8.5.3/gate-f/RECOVERY-REPORT.md), and per-file inventories. Source branch `claude/sharp-hopper-0ryj1s` was inspected at `8d388777a6b4d28736494df71385f494ffa0dfdc` (tree `ce0a4c22007571066374efbabc9d5e34a0ea6145`). Gate F is based on that accepted source in isolated branch `fix/v6.8.5.3-gate-f-qualification`; the owner-authorized version bump is to 6.8.5.3. Final frozen SHA and qualification outcome are recorded in `docs/build-contract/v6.8.5.3/GATE-F.md` after the run.
 
 | Area | Current disposition | Boundaries / follow-up |
 |---|---|---|
@@ -27,3 +27,7 @@ No issue is closed by this status. No production feature work, financial/Governo
 - `tests/bench-integrity/v6842-engineering-handoff.ts` and `v6842-r1-engineering-handoff.ts`: stale hard-coded expected APP_VERSION `6.8.5.1`.
 
 All results are preserved; the candidate is not qualified. No issue is closed by this report.
+
+## Bounded recovery status
+
+The original six failures are preserved. Test and documentation contract corrections pass focused uncached checks; version, forced typecheck and production build pass. One fresh complete 17-suite grid is authorized conditionally after recovery source freeze. No issue is closed; #71 remains deferred.

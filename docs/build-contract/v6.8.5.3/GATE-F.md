@@ -1,3 +1,9 @@
+# v6.8.5.3 Gate F — bounded recovery active
+
+**Original Gate F disposition remains failed; the recovery candidate has six focused targets passing and awaits the one authorized new full grid.** Original candidate and archive are unchanged. Recovery report: [`docs/qualification/v6.8.5.3/gate-f/RECOVERY-REPORT.md`](../../qualification/v6.8.5.3/gate-f/RECOVERY-REPORT.md). Details of the original run remain below as historical evidence.
+
+---
+
 # v6.8.5.3 Gate F — version, release closeout and independent qualification
 
 ## Starting point and scope

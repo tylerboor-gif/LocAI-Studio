@@ -1,6 +1,6 @@
 # LocAI v6.8.5.3 — The First Walk
 
-**Current disposition:** Gate F candidate / qualification blocked / not qualified / not released. The complete authorized grid executed 324 tests: 318 passed and 6 failed; see the report and checksummed archive. This is not a release.
+**Current disposition:** Original Gate F qualification blocked; recovery candidate with six focused targets passing; final independent qualification pending; not released. This is not a release.
 
 ## Delivered by the accepted Gate S–E source
 
@@ -26,3 +26,7 @@ Wake-phrase redesign, full ambient lifecycle acceptance, Logic Pro coexistence, 
 ## Qualification closeout
 
 The one fresh uncached campaign completed all 17 blocking suites and all 324 selected tests. Six blocking assertions remain; no failures were waived or repaired. The candidate is blocked. See [`Gate F qualification report`](qualification/v6.8.5.3/gate-f/QUALIFICATION-REPORT.md) for exact source identity, suite totals, failure register, owner evidence limits and archive checksum.
+
+## Bounded qualification recovery
+
+The six failure contracts were corrected only where source/history evidence established stale assumptions or documentation omissions. All six files pass fresh and individually; version, forced typecheck and production build pass. The original 324/318/6 attempt and archive remain unchanged. A new complete uncached 17-suite run is authorized only after the recovery candidate is frozen; no previous PASS is transferred. See the [recovery report](qualification/v6.8.5.3/gate-f/RECOVERY-REPORT.md).

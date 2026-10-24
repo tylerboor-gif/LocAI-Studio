@@ -1,10 +1,10 @@
-# Resume — LocAI v6.8.5.3 Gate F qualification blocked
+# Resume — LocAI v6.8.5.3 Gate F bounded recovery
 
-**Current status: CANDIDATE / BLOCKED / NOT QUALIFIED / NOT RELEASED.** The one authorized uncached full qualification completed: 17/17 blocking suites, 324 executed, 318 passed, 6 failed, zero reused/skipped/unknown/not-run. Exact tested commit `a1d346fd2ed0b07f3470f1eef7f2f00e88e6674a`, tree `3b47c06a63fabf1a5c784e754da170fc826a771a`, and non-documentation fingerprint `88eabd3fa9e7edabca4f5674d29e7199f525edcf486d60805e9475cd09def455` (1,286 entries). Do not rerun or make corrections without separate owner authorization.
+**CANDIDATE / SIX TARGETED FILES PASS / FINAL QUALIFICATION IN PROGRESS / NOT RELEASED.** Original full grid remains 324 executed / 318 pass / 6 fail / zero reuse, skip, unknown or not run. The original report and archive are immutable. Recovery branch `fix/v6.8.5.3-gate-f-recovery` is based on closeout `3d976d68a6c1e29d54f0cd417992d1bdc95c5c58`. The six affected files now pass one-by-one uncached; `check:version`, forced typecheck and production build pass. No original PASS receipt is transferred to the recovery candidate.
 
-The six failures are: `app-root.tsx` owner-acceptance heading assertion; `taui-stage.tsx` two missing legacy rendered nodes; `tai-apple-brain.ts` shared-memory Qwen control; `owner-plan-authority.ts` expected missing `docs/build-contract/v6.8.5.3/HANDOFF.md`; and two v6.8.4.2 handoff tests hard-coding APP_VERSION 6.8.5.1. See [`qualification report`](docs/qualification/v6.8.5.3/gate-f/QUALIFICATION-REPORT.md) and the 324-row [`test inventory`](docs/qualification/v6.8.5.3/gate-f/COMPLETE-TEST-INVENTORY.tsv). Archive SHA-256: `50428673dd35e0fc506b93e1e4db2cbff939047af72628dffba2647d0be508cb`; downloadable archive is linked from the report.
+Scoped owner-smoke evidence is OWNER ACCEPTED only for the specifically reported screen-geometry/vision evidence, camera and ambient visuals, and composer navigation. Native speech-turn reliability is not blanket accepted; #71 is deferred.
 
-Version check, forced typecheck, production build and native ONNX load passed. Qualification was complete but failed; no release, promotion or qualification claim. Owner evidence remains scoped, native speech-turn reliability is unverified, and #71 is deferred to the next build. No paid calls, main merge, tag, or official RELEASE.
+Next: commit/push and freeze the recovery candidate, record exact SHA/tree/non-documentation fingerprint, verify clean tree, then execute the one conditional full uncached 17-suite campaign. See the [recovery report and matrix](docs/qualification/v6.8.5.3/gate-f/RECOVERY-REPORT.md), [original report](docs/qualification/v6.8.5.3/gate-f/QUALIFICATION-REPORT.md), and [handoff](docs/build-contract/v6.8.5.3/HANDOFF.md). If the new full grid fails, preserve its evidence and stop. No main merge, tag, paid call or RELEASE.
 
 ---
 
