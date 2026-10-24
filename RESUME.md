@@ -1,6 +1,6 @@
 # Resume — LocAI v6.8.5.3 Gate F bounded recovery
 
-**CANDIDATE / SIX TARGETED FILES PASS / FINAL QUALIFICATION IN PROGRESS / NOT RELEASED.** Original full grid remains 324 executed / 318 pass / 6 fail / zero reuse, skip, unknown or not run. The original report and archive are immutable. Recovery branch `fix/v6.8.5.3-gate-f-recovery` is based on closeout `3d976d68a6c1e29d54f0cd417992d1bdc95c5c58`. The six affected files now pass one-by-one uncached; `check:version`, forced typecheck and production build pass. No original PASS receipt is transferred to the recovery candidate.
+**CANDIDATE / SIX TARGETED FILES PASS / FINAL QUALIFICATION IN PROGRESS / NOT RELEASED.** Original full grid remains 324 executed / 318 pass / 6 fail / zero reuse, skip, unknown or not run. The original report and archive are immutable. Recovery implementation/test checkpoint `634f3bf357d4c2d3bebc60244f9b875a7c374f33` (parent `3d976d68a6c1e29d54f0cd417992d1bdc95c5c58`, tree `cda9efc663d1161d7baf07701da457102aa943d1`) has non-documentation fingerprint `8d81f17dcd4038d5b5494912a401a49948a10f46452cc2b618d0da6f8c29c4be`. The six affected files now pass one-by-one uncached; `check:version`, forced typecheck and production build pass. No original PASS receipt is transferred to the recovery candidate.
 
 Scoped owner-smoke evidence is OWNER ACCEPTED only for the specifically reported screen-geometry/vision evidence, camera and ambient visuals, and composer navigation. Native speech-turn reliability is not blanket accepted; #71 is deferred.
 
