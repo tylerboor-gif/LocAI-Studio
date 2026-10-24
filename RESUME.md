@@ -1,3 +1,20 @@
+# v6.8.5.3 — GATE E REISSUE (OWNER-MAC CORRECTIVE) / OWNER CORRECTIVE ACCEPTANCE PENDING
+
+**CANDIDATE / NOT QUALIFIED / NOT RELEASED.** Branch `claude/sharp-hopper-0ryj1s`. Version unchanged until Gate F. [Corrective record, root causes, SHAs, results and the 8-step owner-Mac smoke](docs/build-contract/v6.8.5.3/GATE-E-REISSUE.md).
+
+Packages:
+- A — screen geometry: `6f1ed97`
+- B — speech turn integrity / Qwen lifecycle: `c683b92`
+- C — composer mic/↑/↗, route truth, Destinations: `f459211`
+- D/E + Mini ring bound — bold camera optic, ambient hot-mic ring, no Mini square: `9ec9daf`
+- F — Diagnostics cards: `b833165`
+
+Pre-existing failures, not caused by this pass: `tai-apple-brain` (`v685.m3`) and `taui-stage` (`v6831.g.readiness`, `v6831.g.consent_and_voice`).
+
+**STOP for the owner-Mac corrective smoke before Gate F.** No full grid, qualification, version bump, merge or tag.
+
+---
+
 # Resume — v6.8.5.2 integrated development baseline
 
 The owner accepted the final impact-scoped qualification reconciliation and authorized baseline promotion. Remote `main` contains validated checkpoint `1c9060c7d253ecbc308909da84efe94025ed9c2c` followed by documentation-only closeout commits (candidate `267345c947a91d51a068212f29f6060e07316d97` remains the qualified source/test identity). The 17-suite inventory reconciles 308/308 PASS: 114 fresh uncached executions and 194 input-valid carry-forward receipts; zero failed or outstanding current files, with two historical-closed tests excluded. This is not a single fresh full-grid run. Subsequent closeout edits are documentation-only and will be recorded separately from the qualified source/test identity.

@@ -150,7 +150,9 @@ function VisionBody({ session, onAsk, onStartLocal, onClose }: Props & { onClose
       setLookPhase('capturing', { source }, id);
       const c = await captureLook({ source, signal, ...(source === 'camera' ? (deviceId ? { deviceId } : {}) : { target }) });
       const label = source === 'camera' ? cameras?.find(x => x.id === deviceId)?.label : targets?.find(x => x.id === target)?.label;
-      showCapture(c, { targetLabel: label, operationId: id });
+      // v6.8.5.3 Gate E reissue (2.5): a capture that returns after this look ended (session stopped, pane closed, a newer
+      // look) is discarded unseen — say so instead of leaving a silent, frameless pane after the capture sound.
+      if (!showCapture(c, { targetLabel: label, operationId: id })) setError('The capture finished after this look had ended (the session stopped or a newer look replaced it), so it was discarded unseen. Nothing was shown to TAI. Start a local session and take a new still.');
     } catch (e) { if (lookOperationCurrent(id)) setLookPhase(e instanceof NativeCallError && REFUSED_CODES.has(e.code) ? 'refused' : 'failed', { source, detail: message(e) }, id); }
     finally { setBusyOp(v => v === id ? null : v); }
   };
@@ -247,7 +249,14 @@ export function TaiVisionInspect({ session, responseId, onClose }: { session: Ta
   const current = kept && loaded?.key === loadKey ? loaded : null;
   const status: LookImageStatus | null = kept ? current?.status ?? null : { state: 'never-saved' }, url = current?.url ?? null;
   const when = (t?: number | null) => typeof t === 'number' ? new Date(t).toLocaleString() : 'Unknown';
-  const gone = status && status.state !== 'retained' ? (status.state === 'never-saved' ? (r?.retainRequested ? 'Original image not retained (the save did not complete).' : 'Original image not retained. You did not choose to save it.') : status.reason) : null;
+  // v6.8.5.3 Gate E reissue (2.3): say WHY truthfully. A look that never completed (failed / cancelled) is not kept by
+  // design — that is neither a failed save nor a full quota.
+  const incomplete = r?.outcome === 'failed' || r?.outcome === 'cancelled';
+  const gone = status && status.state !== 'retained' ? (status.state === 'never-saved'
+    ? (!r?.retainRequested ? 'Original image not retained. You did not choose to save it.'
+      : incomplete ? `Original image not retained: this look ${r!.outcome === 'cancelled' ? 'was cancelled' : 'did not complete'}, and only completed looks are saved. No storage limit was involved.`
+      : 'Original image not retained (the save did not complete).')
+    : status.reason) : null;
   return <HubSheet title="Vision evidence" subtitle="One look · read-only · local evidence" anchor="topbar" className="tai-vision-sheet" onClose={onClose}
     footer={status?.state === 'retained' ? <button type="button" className="btn btn-ghost danger" onClick={() => { if (window.confirm('Delete this saved image? The conversation and its receipts are kept.')) void deleteLookImages({ sessionId: session.sessionId, sha256: r!.sha256! }).catch(e => setError(message(e))); }}>Delete saved image</button> : undefined}>
     <div className="tai-vision-body" data-tai-vision-inspect={responseId}>

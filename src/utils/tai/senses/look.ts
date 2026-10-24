@@ -354,6 +354,8 @@ export function lookRefusalText(code: string, message: string): { outcome: TaiIm
   if (code === 'image-expired') return { outcome: 'expired', text: 'That capture expired before I could look at it, so it was discarded unseen. Take a new one with Look.' };
   if (code === 'image-not-confirmed' || code === 'image-mismatch') return { outcome: 'refused', text: "I didn't look: that image wasn't the one you confirmed, so it was discarded unseen. Take a new one with Look." };
   if (code === 'vision-not-ready') return { outcome: 'refused', text: "I can't look yet: my local model hasn't passed its vision readiness check. Nothing was shown to me." };
+  // v6.8.5.3 Gate E reissue: still busy after the bounded wait for a previous request (never queued, never answered).
+  if (code === 'busy') return { outcome: 'failed', text: "I couldn't look yet: my local model was still finishing the previous request, so this image wasn't processed and nothing was kept. Ask me again in a moment." };
   if (code === 'memory-budget') return { outcome: 'refused', text: "I couldn't look: there wasn't enough free memory for the image, so it wasn't processed. Try again with fewer apps open." };
   return { outcome: 'failed', text: `I couldn't look at that capture (${message.slice(0, 140)}). Nothing was kept.` };
 }
