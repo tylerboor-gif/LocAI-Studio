@@ -1,6 +1,6 @@
 # LocAI v6.8.5.3 — The First Walk
 
-**Current disposition:** Original Gate F qualification failed 318/324; one recovery grid failed 322/324. Candidate is not qualified or released.
+**Current disposition:** Independently qualified development candidate; owner promotion pending; not officially released. Final grid: 324/324 across 17 suites.
 
 ## Delivered by the accepted Gate S–E source
 

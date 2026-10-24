@@ -52,7 +52,15 @@ These failures are retained as qualification failures. The recovery did not edit
 
 Complete raw evidence is stored externally at `/workspace/artifacts/LocAI-v6853-gate-f-recovery/final-grid-20261024T2246Z/`, including captured console, exit code, timestamps, source identity, full machine-readable summary/results/timing, all 324 per-file logs, and completion receipt. The downloadable recovery evidence archive is `/workspace/artifacts/LocAI-v6853-gate-f-recovery/LocAI-v6.8.5.3-Gate-F-recovery-evidence.tar.gz`, SHA-256 `5c1a866b6e49d7c68b52ff1ba67aaa406cbaa7cb54c7575a29657125b4532681`; its internal `SHA256SUMS` manifest and the archive checksum both verified. It includes the complete 324-row inventory, final run, all focused receipts, preflight evidence, both failed attempts, and a copy of the original immutable evidence archive. The original failed-grid archive remains SHA-256 `50428673dd35e0fc506b93e1e4db2cbff939047af72628dffba2647d0be508cb` and was not modified.
 
-**Final disposition: CANDIDATE / BLOCKED / NOT QUALIFIED / NOT RELEASED.** The original result remains 318/324 with six failures; this distinct recovery campaign remains 322/324 with two failures. There is no baseline promotion recommendation until the owner/planner reviews the two exact integrity failures and separately authorizes any next step.
+**Disposition at recovery attempt 2:** CANDIDATE / BLOCKED / NOT QUALIFIED / NOT RELEASED. The original result remains 318/324 with six failures; this distinct recovery campaign remains 322/324 with two failures. The later owner-authorized final attempt and current disposition are recorded below.
+
+## Final authorized qualification campaign — PASS
+
+After the focused lifecycle correction was committed, the owner authorized one final complete grid. Exact tested commit: `b869676fd9caa50faacc36a2e95b322bba992f8d`; tree `4cffb0501e56d0e9419c5567b7d192c2c357164b`; non-documentation fingerprint `5fbce0aa009673f8bad75eaa075fa0ed132b929a48cf97998dd7e2234e3dc36e` (1,286 entries). Version 6.8.5.3; package-lock SHA-256 `9bbf4480f4964509ff1272d20e91f0cdb3f62abd2aa6c47ef1a3abd51fba9493`. Runner summary records clean source, Node v24.19.0, nested Node available, full uncached mode, and all 17 blocking suites.
+
+Result: **324 executed / 324 passed / 0 failed / 0 reused / 0 skipped / 0 unknown / 0 not run**, exit 0, 705,384 ms. Version check, forced typecheck and production build passed on the same source/test content. The report, raw console, per-file logs, timing, completion receipt, 324-row inventory, source identity and checksums are archived at `/workspace/artifacts/LocAI-v6853-gate-f-recovery/LocAI-v6.8.5.3-final-qualified-evidence.tar.gz`; SHA-256 `c6c9f7cc34a5afe393304862c1156e563d03e5b1c71beaddbfad7cc3a0297841`. Both earlier failed campaigns and archives remain included/preserved unchanged.
+
+Disposition: **INDEPENDENTLY QUALIFIED DEVELOPMENT CANDIDATE / OWNER PROMOTION PENDING / NOT OFFICIALLY RELEASED.** The final doc-only qualification closeout is separate from the tested source/test identity. Owner acceptance remains limited to the recorded visual/function smoke evidence; native speech lifecycle, remaining Mac-native and provider-live checks remain pending, and #71 remains deferred.
 
 ## Owner-authorized focused lifecycle correction
 

@@ -1,6 +1,6 @@
 # v6.8.5.3 Gate F — bounded recovery active
 
-**Original Gate F result remains 318/324 with six failures. The one authorized recovery grid completed 322/324 with two failures; v6.8.5.3 remains unqualified.** Both new failures are current BUILD_STATE/RESUME heading assertions in historical v6.8.4.2 handoff tests. Original candidate and archive are unchanged. The recovery report and new archive are in [`docs/qualification/v6.8.5.3/gate-f/RECOVERY-REPORT.md`](../../qualification/v6.8.5.3/gate-f/RECOVERY-REPORT.md). Details of the original run remain below as historical evidence.
+**Final disposition: INDEPENDENTLY QUALIFIED DEVELOPMENT CANDIDATE / OWNER PROMOTION PENDING / NOT OFFICIALLY RELEASED.** Final uncached campaign passed 324/324 across all 17 suites. The earlier failed campaigns remain preserved and unchanged. Exact source identity and archive are in [`docs/qualification/v6.8.5.3/gate-f/RECOVERY-REPORT.md`](../../qualification/v6.8.5.3/gate-f/RECOVERY-REPORT.md). Details of the original run remain below as historical evidence.
 
 ---
 
