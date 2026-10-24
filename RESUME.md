@@ -1,25 +1,10 @@
-# v6.8.5.3 — GATE E REISSUE (OWNER-MAC CORRECTIVE) / OWNER CORRECTIVE ACCEPTANCE PENDING
+# Resume — v6.8.5.3 Gate F qualification
 
-**CANDIDATE / NOT QUALIFIED / NOT RELEASED.** Branch `claude/sharp-hopper-0ryj1s`. Version unchanged until Gate F. [Corrective record, root causes, SHAs, results and the 8-step owner-Mac smoke](docs/build-contract/v6.8.5.3/GATE-E-REISSUE.md).
+Current work is isolated on `fix/v6.8.5.3-gate-f-qualification`, based on accepted source `8d388777a6b4d28736494df71385f494ffa0dfdc` (tree `ce0a4c22007571066374efbabc9d5e34a0ea6145`) from `claude/sharp-hopper-0ryj1s`. Target application version: **6.8.5.3**. Gate S–E and their receipts remain unchanged. Current state is **CANDIDATE / QUALIFICATION PENDING / NOT RELEASED**.
 
-Packages:
-- A — screen geometry: `6f1ed97`
-- B — speech turn integrity / Qwen lifecycle: `c683b92`
-- C — composer mic/↑/↗, route truth, Destinations: `f459211`
-- D/E + Mini ring bound — bold camera optic, ambient hot-mic ring, no Mini square: `9ec9daf`
-- F — Diagnostics cards: `b833165`
+Next: finish exact version/manifest/release-doc preparation; run `check:version`, forced typecheck and build; commit/push and freeze the Gate F candidate; verify source fingerprint and clean tree; then run the one authorized uncached full grid over all 17 blocking suites. The three previously reported Gate E sweep assertions remain in the selection with no exclusions. Do not repair a blocking test failure; preserve it and stop after the single grid.
 
-Pre-existing failures, not caused by this pass: `tai-apple-brain` (`v685.m3`) and `taui-stage` (`v6831.g.readiness`, `v6831.g.consent_and_voice`).
-
-**STOP for the owner-Mac corrective smoke before Gate F.** No full grid, qualification, version bump, merge or tag.
-
----
-
-# Resume — v6.8.5.2 integrated development baseline
-
-The owner accepted the final impact-scoped qualification reconciliation and authorized baseline promotion. Remote `main` contains validated checkpoint `1c9060c7d253ecbc308909da84efe94025ed9c2c` followed by documentation-only closeout commits (candidate `267345c947a91d51a068212f29f6060e07316d97` remains the qualified source/test identity). The 17-suite inventory reconciles 308/308 PASS: 114 fresh uncached executions and 194 input-valid carry-forward receipts; zero failed or outstanding current files, with two historical-closed tests excluded. This is not a single fresh full-grid run. Subsequent closeout edits are documentation-only and will be recorded separately from the qualified source/test identity.
-
-Final evidence archive SHA-256: `1846ed8eba19d42edb82e87cd6acc23b05c38c685238c7b007fff198b388e8cd`; outer archive and internal manifest verified. Read the [final report](docs/qualification/v6.8.5.2/gate-f/FINAL-MOUNTED-UI-RECONCILIATION-20261023.md), [file-level inventory](docs/qualification/v6.8.5.2/gate-f/FINAL-RECONCILIATION-20261023.json), and [GitHub issue #69](https://github.com/tylerboor-gif/LocAI-Studio/issues/69). No packaged desktop release, release tag or paid provider call is authorized.
+The owner-reported screen geometry/evidence, camera/ambient visual and composer navigation smokes are recorded with their exact limited classifications in [issue status](docs/V6_8_5_3_ISSUE_STATUS.md). Conversational-flow improvement is not native turn reliability acceptance. #71 cleanup is deferred. No `main` merge, release tag, paid call or official RELEASE is authorized.
 
 # v6.8.5.2 — COMPOSER VISUAL RECOVERY / OWNER REVIEW HOLD
 
