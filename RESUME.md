@@ -1,10 +1,12 @@
-# Resume — v6.8.5.3 Gate F qualification
+# Resume — LocAI v6.8.5.3 Gate F qualification blocked
 
-Current work is isolated on `fix/v6.8.5.3-gate-f-qualification`, based on accepted source `8d388777a6b4d28736494df71385f494ffa0dfdc` (tree `ce0a4c22007571066374efbabc9d5e34a0ea6145`) from `claude/sharp-hopper-0ryj1s`. Target application version: **6.8.5.3**. Gate S–E and their receipts remain unchanged. Current state is **CANDIDATE / QUALIFICATION PENDING / NOT RELEASED**.
+**Current status: CANDIDATE / BLOCKED / NOT QUALIFIED / NOT RELEASED.** The one authorized uncached full qualification completed: 17/17 blocking suites, 324 executed, 318 passed, 6 failed, zero reused/skipped/unknown/not-run. Exact tested commit `a1d346fd2ed0b07f3470f1eef7f2f00e88e6674a`, tree `3b47c06a63fabf1a5c784e754da170fc826a771a`, and non-documentation fingerprint `88eabd3fa9e7edabca4f5674d29e7199f525edcf486d60805e9475cd09def455` (1,286 entries). Do not rerun or make corrections without separate owner authorization.
 
-Next: finish exact version/manifest/release-doc preparation; run `check:version`, forced typecheck and build; commit/push and freeze the Gate F candidate; verify source fingerprint and clean tree; then run the one authorized uncached full grid over all 17 blocking suites. The three previously reported Gate E sweep assertions remain in the selection with no exclusions. Do not repair a blocking test failure; preserve it and stop after the single grid.
+The six failures are: `app-root.tsx` owner-acceptance heading assertion; `taui-stage.tsx` two missing legacy rendered nodes; `tai-apple-brain.ts` shared-memory Qwen control; `owner-plan-authority.ts` expected missing `docs/build-contract/v6.8.5.3/HANDOFF.md`; and two v6.8.4.2 handoff tests hard-coding APP_VERSION 6.8.5.1. See [`qualification report`](docs/qualification/v6.8.5.3/gate-f/QUALIFICATION-REPORT.md) and the 324-row [`test inventory`](docs/qualification/v6.8.5.3/gate-f/COMPLETE-TEST-INVENTORY.tsv). Archive SHA-256: `50428673dd35e0fc506b93e1e4db2cbff939047af72628dffba2647d0be508cb`; downloadable archive is linked from the report.
 
-The owner-reported screen geometry/evidence, camera/ambient visual and composer navigation smokes are recorded with their exact limited classifications in [issue status](docs/V6_8_5_3_ISSUE_STATUS.md). Conversational-flow improvement is not native turn reliability acceptance. #71 cleanup is deferred. No `main` merge, release tag, paid call or official RELEASE is authorized.
+Version check, forced typecheck, production build and native ONNX load passed. Qualification was complete but failed; no release, promotion or qualification claim. Owner evidence remains scoped, native speech-turn reliability is unverified, and #71 is deferred to the next build. No paid calls, main merge, tag, or official RELEASE.
+
+---
 
 # v6.8.5.2 — COMPOSER VISUAL RECOVERY / OWNER REVIEW HOLD
 

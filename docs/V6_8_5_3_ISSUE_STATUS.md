@@ -1,6 +1,6 @@
 # LocAI v6.8.5.3 issue and acceptance status
 
-**Candidate / qualification pending / not released.** Source branch `claude/sharp-hopper-0ryj1s` was inspected at `8d388777a6b4d28736494df71385f494ffa0dfdc` (tree `ce0a4c22007571066374efbabc9d5e34a0ea6145`). Gate F is based on that accepted source in isolated branch `fix/v6.8.5.3-gate-f-qualification`; the owner-authorized version bump is to 6.8.5.3. Final frozen SHA and qualification outcome are recorded in `docs/build-contract/v6.8.5.3/GATE-F.md` after the run.
+**Candidate / qualification BLOCKED / not qualified / not released.** The single complete uncached grid ran 324 tests across all 17 suites: 318 passed and 6 failed (zero skipped/reused/unknown/not-run). See [`qualification report`](qualification/v6.8.5.3/gate-f/QUALIFICATION-REPORT.md) and the complete per-file inventory. Source branch `claude/sharp-hopper-0ryj1s` was inspected at `8d388777a6b4d28736494df71385f494ffa0dfdc` (tree `ce0a4c22007571066374efbabc9d5e34a0ea6145`). Gate F is based on that accepted source in isolated branch `fix/v6.8.5.3-gate-f-qualification`; the owner-authorized version bump is to 6.8.5.3. Final frozen SHA and qualification outcome are recorded in `docs/build-contract/v6.8.5.3/GATE-F.md` after the run.
 
 | Area | Current disposition | Boundaries / follow-up |
 |---|---|---|
@@ -17,3 +17,13 @@
 | Test assertions previously reported as pre-existing | Must execute in the authorized complete grid | `tai-apple-brain.ts` / `v685.m3.qwen_control_unchanged`; `taui-stage.tsx` / `v6831.g.readiness` and `v6831.g.consent_and_voice`. No exclusion or waiver. |
 
 No issue is closed by this status. No production feature work, financial/Governor authority changes, paid calls, stable merge, tag or official RELEASE is authorized.
+
+## Qualification blockers
+
+- `tests/mounted-ui/app-root.tsx`: current release-heading owner-status assertion.
+- `tests/mounted-ui/taui-stage.tsx`: two historical readiness/consent UI assertions cannot find their expected rendered nodes.
+- `tests/live-session/tai-apple-brain.ts`: `v685.m3.qwen_control_unchanged` did not establish shared-memory recall.
+- `tests/bench-integrity/owner-plan-authority.ts`: missing expected `docs/build-contract/v6.8.5.3/HANDOFF.md` path (the remaining checks in that file were not reached).
+- `tests/bench-integrity/v6842-engineering-handoff.ts` and `v6842-r1-engineering-handoff.ts`: stale hard-coded expected APP_VERSION `6.8.5.1`.
+
+All results are preserved; the candidate is not qualified. No issue is closed by this report.

@@ -40,6 +40,21 @@ The release manifest's `newRegressions` list is generated from all changed execu
 
 ## Frozen candidate and full-grid result
 
-**Candidate freeze and qualification pending.** The prepared change set contains the application version authorities, release manifest and user-facing release entry, plus the Gate F/changelog/status/checklist/build-state/resume/macOS seam documentation. The candidate SHA, Git tree, source/test fingerprint, lockfile hash and complete changed-file inventory will be recorded after commit and push, before starting the grid.
+**CANDIDATE / BLOCKED / NOT QUALIFIED / NOT RELEASED.** The exact version-bumped candidate was committed and pushed before the one authorized full campaign:
 
-The three Gate E sweep assertions (`tai-apple-brain.ts` / `v685.m3.qwen_control_unchanged`, and `taui-stage.tsx` / `v6831.g.readiness`, `v6831.g.consent_and_voice`) remain selected and blocking. No test rewrite or exclusion is authorized. The one authorized uncached grid will start only after the candidate is pushed, source identity is frozen, the worktree is clean, and the execution environment is checked. Upon completion, this section and the qualification archive will record actual file counts, suite results, stdout/stderr, exit codes and checksums. Do not claim qualification before a complete all-pass report.
+- Commit: `a1d346fd2ed0b07f3470f1eef7f2f00e88e6674a`; Git tree `3b47c06a63fabf1a5c784e754da170fc826a771a`.
+- Non-documentation source/test fingerprint: `88eabd3fa9e7edabca4f5674d29e7199f525edcf486d60805e9475cd09def455` (1,286 tracked entries); it was identical before and after the run.
+- `package-lock.json` SHA-256: `9bbf4480f4964509ff1272d20e91f0cdb3f62abd2aa6c47ef1a3abd51fba9493`.
+- The runner recorded `dirty:false`. The worktree was clean before and after qualification.
+
+`node scripts/run-suites.mjs --release 6.8.5.3 --full --no-cache --report --report-dir /workspace/artifacts/LocAI-v6853-gate-f/qualification-20261024T000000Z/grid` completed on Node 24.19.0/Linux x64 with exit code 1: **324 executed, 318 passed, 6 failed, zero reused/skipped/unknown/not-run** across all 17 permanent suites. All 17 suites had nonempty execution. See [`qualification report`](../../qualification/v6.8.5.3/gate-f/QUALIFICATION-REPORT.md) and the complete [`per-file inventory`](../../qualification/v6.8.5.3/gate-f/COMPLETE-TEST-INVENTORY.tsv).
+
+The six failures are preserved separately in the report: `app-root.tsx` release heading status assertion; two old `taui-stage.tsx` rendered-node assertions; `tai-apple-brain.ts` shared Qwen-memory recall assertion; `owner-plan-authority.ts` missing expected `HANDOFF.md`; and two historical v6.8.4.2 handoff tests hard-coding APP_VERSION 6.8.5.1. No assertions were waived, repaired, or rerun. The previously flagged three Gate E assertions reproduced. The full per-file stdout/stderr, timing, runner receipts, selected release inventory, source identity and preflight logs are preserved in the evidence archive.
+
+### Evidence archive
+
+- Archive: `/workspace/artifacts/LocAI-v6853-gate-f/LocAI-v6.8.5.3-Gate-F-qualification-evidence.tar.gz`
+- SHA-256: `50428673dd35e0fc506b93e1e4db2cbff939047af72628dffba2647d0be508cb`
+- The archive's root `SHA256SUMS` checksums 363 evidence files. The runner-output checksum list is also retained at `qualification-run/grid/SHA256SUMS`.
+
+**Decision:** qualification criteria are not met. No final grid repetition, additional corrective work, main promotion, tag, or official RELEASE is authorized by this Gate F result. Preserve the owner's narrow smoke classifications and all outstanding native-Mac/provider-live limitations; #71 remains deferred.

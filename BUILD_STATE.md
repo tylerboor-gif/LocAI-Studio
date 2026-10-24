@@ -1,12 +1,14 @@
-# v6.8.5.3 — Gate F source preparation / full qualification pending
+# LocAI v6.8.5.3 — Gate F candidate blocked after complete qualification
 
-**CANDIDATE / QUALIFICATION NOT YET RUN / NOT RELEASED.** Gate F is being prepared on isolated branch `fix/v6.8.5.3-gate-f-qualification`, based on the latest accepted source branch `claude/sharp-hopper-0ryj1s` at `8d388777a6b4d28736494df71385f494ffa0dfdc` (tree `ce0a4c22007571066374efbabc9d5e34a0ea6145`). The target version is **6.8.5.3**. Only the mechanical application version, release manifest, user-facing release entry and Gate F documentation are in scope; Gates S–E product behavior and historical evidence are preserved.
+**CANDIDATE / BLOCKED / NOT QUALIFIED / NOT RELEASED.** The single authorized uncached full campaign completed all 17 permanent blocking suites and 324 tests: **318 PASS, 6 FAIL, 0 reused, 0 skipped, 0 unknown, 0 not run**. The exact candidate tested was `a1d346fd2ed0b07f3470f1eef7f2f00e88e6674a` (Git tree `3b47c06a63fabf1a5c784e754da170fc826a771a`), with non-documentation fingerprint `88eabd3fa9e7edabca4f5674d29e7199f525edcf486d60805e9475cd09def455` across 1,286 tracked entries. The complete report, per-file inventory, six-failure register and checksummed evidence archive are in [`docs/qualification/v6.8.5.3/gate-f/QUALIFICATION-REPORT.md`](docs/qualification/v6.8.5.3/gate-f/QUALIFICATION-REPORT.md). No failures were repaired or waived.
 
-The owner reports a bounded real-Mac screen-geometry PASS, camera and ambient visual PASS, composer destination-navigation FUNCTIONAL PASS, and a partial Destinations-popup visual pass. These are not blanket product acceptance. Native speech-turn reliability is not accepted by the conversational-flow observation. #71 is explicitly deferred.
+Blockers: `mounted-ui` (`app-root.tsx`, `taui-stage.tsx`), `live-session` (`tai-apple-brain.ts`, shared-memory control assertion), and `bench-integrity` (`owner-plan-authority.ts` missing `HANDOFF.md`; two v6.8.4.2 historical handoff tests hard-code 6.8.5.1). Exact assertion evidence and classification are in the report. The candidate remains unqualified; do not promote or call it released.
 
-Gate F will run version verification, forced typecheck and production build, freeze/push the candidate, record the source/test fingerprint and changed-file inventory, then perform exactly one fresh uncached full release grid across all 17 permanent suites. The known `tai-apple-brain` and `taui-stage` assertions remain selected. No full qualification result exists yet. See [`GATE-F.md`](docs/build-contract/v6.8.5.3/GATE-F.md), [issue status](docs/V6_8_5_3_ISSUE_STATUS.md), [changelog](docs/V6_8_5_3_CHANGELOG.md), and [macOS 27 seam inventory](docs/architecture/macos27-seams.md).
+The version, forced typecheck, production build and ONNX native binding preflight passed before candidate freeze. The runner recorded `dirty:false`, all 324 files fresh, and complete coverage. Source fingerprint was unchanged after testing. Closeout additions are documentation-only. Owner smoke remains limited to the specifically reported screen-geometry/evidence, camera/ambient visuals, and composer-navigation outcomes. Native speech-turn reliability is not accepted. GitHub #71 remains deferred.
 
-No #71 cleanup, test waiver, production redesign, paid call, `main` promotion, release tag or official RELEASE claim.
+Candidate branch: `fix/v6.8.5.3-gate-f-qualification`; exact candidate commit is pushed. No `main` merge, tag, paid provider call, or official RELEASE. See [`RESUME.md`](RESUME.md) for the current handoff; prior release history follows below and remains preserved.
+
+---
 
 # LocAI v6.8.5.2 Gate F — source preparation / qualification authorized
 

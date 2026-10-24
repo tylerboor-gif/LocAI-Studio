@@ -1,6 +1,6 @@
 # LocAI v6.8.5.3 — The First Walk
 
-**Current disposition:** Gate F candidate; independent qualification has not started. This is not a release.
+**Current disposition:** Gate F candidate / qualification blocked / not qualified / not released. The complete authorized grid executed 324 tests: 318 passed and 6 failed; see the report and checksummed archive. This is not a release.
 
 ## Delivered by the accepted Gate S–E source
 
@@ -22,3 +22,7 @@ Other claims remain bounded by their existing evidence and the checklist. In par
 GitHub #71 is next-build work: move greeting/date to the canonical Test Lab header; rotate the Welcome phrase every seven seconds; evaluate retirement of the redundant Destinations pill; remove the duplicate above-stage Stop only after Stop parity is proven; preserve mic/listening status; and recover a small amount of stage height. None is implemented or claimed in this build.
 
 Wake-phrase redesign, full ambient lifecycle acceptance, Logic Pro coexistence, Always On operation, first-attempt barge-in reliability, macOS 27 compatibility implementation and all other items in Gate S–E carry-forward remain open or deferred as recorded in the issue register.
+
+## Qualification closeout
+
+The one fresh uncached campaign completed all 17 blocking suites and all 324 selected tests. Six blocking assertions remain; no failures were waived or repaired. The candidate is blocked. See [`Gate F qualification report`](qualification/v6.8.5.3/gate-f/QUALIFICATION-REPORT.md) for exact source identity, suite totals, failure register, owner evidence limits and archive checksum.
