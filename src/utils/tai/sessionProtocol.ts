@@ -128,7 +128,19 @@ export interface TaiUserTurnV1 {
   /** Number of partial revisions received; a cumulative replace increments this. */
   revisions: number;
   /** Local content-redacted final-event facts (UTF-16 length counts). No partial text is retained or sent to telemetry. */
-  transcriptionReceipt?: { source: TaiUtteranceSource; partialChars: number; finalChars: number; partialRevisions: number; finalAt: number; shorterFinal: boolean };
+  transcriptionReceipt?: { source: TaiUtteranceSource; partialChars: number; finalChars: number; partialRevisions: number; finalAt: number; shorterFinal: boolean;
+    /** v6.8.5.3 Gate E reissue — how LocAI Voice closed this turn and the calibration it actually used (scalars only). */
+    voiceTiming?: TaiVoiceTiming };
+}
+
+/** LocAI Voice turn closure facts: provisional (closed on volatile words) or final, the effective partial/final turn
+ *  delays and applied tuning revision at that moment, whether a newer calibration was still pending, how a provisional
+ *  turn was settled, how many times the same audio revised it, and its audio range (ms, recognizer timeline). */
+export interface TaiVoiceTiming {
+  closedOn: 'provisional' | 'final' | 'settled'; partialTurnDelayMs?: number; finalTurnDelayMs?: number; appliedRevision?: number; pending?: boolean;
+  settledBy?: 'final' | 'window' | 'next-turn' | 'stopped' | 'browser-cap'; revisions?: number; audioMs?: [number, number]; settleWaitMs?: number;
+  /** A revision that arrived after TAI's reply had already begun and was applied by restarting it (or not, and why). */
+  lateRevision?: 'restarted' | 'kept-reply-audible' | 'kept-look-in-progress';
 }
 
 export interface TaiAssistantTurnV1 {
@@ -295,7 +307,7 @@ export type TaiSessionEvent =
   | { type: 'mic.stopped'; epoch: number; at: number; reason: 'stop' | 'timeout' | 'device-lost' | 'permission-revoked' | 'switch' | 'error' }
   | { type: 'user.speech-started'; epoch: number; at: number }
   | { type: 'user.partial'; epoch: number; at: number; turnId: string; text: string; source: TaiUtteranceSource; cumulative: true }
-  | { type: 'user.final'; epoch: number; at: number; turnId: string; text: string; source: TaiUtteranceSource }
+  | { type: 'user.final'; epoch: number; at: number; turnId: string; text: string; source: TaiUtteranceSource; revision?: boolean; voiceTiming?: TaiVoiceTiming }
   | { type: 'user.typed'; epoch: number; at: number; turnId: string; text: string }
   | { type: 'response.started'; epoch: number; at: number; responseId: string; source: TaiResponderSource; speechSource?: TaiAssistantTurnV1['speechSource']; model?: { requested: string; resolved: string | null } }
   | { type: 'response.local-receipt'; epoch: number; at: number; responseId: string; receipt: TaiLocalGenerationReceipt }
@@ -396,8 +408,15 @@ export function reduceTaiSession(s: TaiSessionV1, e: TaiSessionEvent): TaiSessio
     }
     case 'user.final': {
       const existing = s.turns.find(t => t.role === 'user' && t.id === e.turnId) as TaiUserTurnV1 | undefined;
-      if (existing?.status === 'final') return s;
-      const turn: TaiUserTurnV1 = { ...(existing ?? { id: e.turnId, role: 'user', source: e.source, recognizedOn: recognizedOn(e.source), startedAt: e.at, revisions: 0 }), text: e.text, status: 'final', updatedAt: e.at, ...(e.source !== 'typed' ? {transcriptionReceipt:{source:e.source,partialChars:existing?.text.length??0,finalChars:e.text.length,partialRevisions:existing?.revisions??0,finalAt:e.at,shorterFinal:!!existing&&e.text.length<existing.text.length}} : {}) } as TaiUserTurnV1;
+      if (existing?.status === 'final') {
+        // v6.8.5.3 Gate E reissue: LocAI Voice revised this same turn from the same audio (more words). One turn, updated.
+        if (!e.revision) return s;
+        const r = existing.transcriptionReceipt;
+        const revised: TaiUserTurnV1 = { ...existing, text: e.text, updatedAt: e.at, revisions: existing.revisions + 1,
+          ...(r ? { transcriptionReceipt: { ...r, finalChars: e.text.length, ...(e.voiceTiming ? { voiceTiming: { ...r.voiceTiming, ...e.voiceTiming } } : {}) } } : {}) };
+        return { ...s, turns: s.turns.map(t => (t.id === e.turnId ? revised : t)) };
+      }
+      const turn: TaiUserTurnV1 = { ...(existing ?? { id: e.turnId, role: 'user', source: e.source, recognizedOn: recognizedOn(e.source), startedAt: e.at, revisions: 0 }), text: e.text, status: 'final', updatedAt: e.at, ...(e.source !== 'typed' ? {transcriptionReceipt:{source:e.source,partialChars:existing?.text.length??0,finalChars:e.text.length,partialRevisions:existing?.revisions??0,finalAt:e.at,shorterFinal:!!existing&&e.text.length<existing.text.length,...(e.voiceTiming?{voiceTiming:e.voiceTiming}:{})}} : {}) } as TaiUserTurnV1;
       return { ...s, state: 'deciding', turns: bounded(existing ? s.turns.map(t => (t.id === e.turnId ? turn : t)) : [...s.turns, turn]) };
     }
     case 'user.typed': {

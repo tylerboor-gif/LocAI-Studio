@@ -7,6 +7,10 @@ import { finishLook, lookInstruction, lookProgress, lookRefusalText, takeLook, l
 import { directLook, resolveLookChoice, lookChoiceClarification, lookChoiceLapsedText, LOOK_CHOICE_MAX_UNCLEAR, type DirectLookDeps, type LookTargetOption } from './senses/lookDirect';
 
 export const QWEN_LOCAL_MODEL = 'mlx-community/Qwen3.5-4B-MLX-4bit';
+/** v6.8.5.3 Gate E reissue — a new request waits (bounded) for this responder's previous request to end, then retries a
+ *  "busy" refusal while the launcher drains a cancelled request. One request at a time stays the worker's rule; this is
+ *  not a queue: one waiter, bounded, and it gives up with the launcher's own refusal. */
+export const QWEN_SETTLE_WAIT_MS = 4000, QWEN_BUSY_RETRY_MS = 300, QWEN_BUSY_RETRY_TOTAL_MS = 4500;
 type Message = { role: 'system' | 'user' | 'assistant'; content: string };
 type Identity = { id: string; runtime: string; runtimeVersion: string; configSha256: string; fixture: boolean; contextTokens: number };
 const HEADERS = { 'X-LocAI-Client': 'locai-app', 'Content-Type': 'application/json' };
@@ -39,6 +43,13 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
   const fetchImpl = opts.fetchImpl ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
   const now = opts.now ?? (() => Date.now());
   let identity: Identity | null = null, prepared = false;
+  let previousRequest: Promise<void> = Promise.resolve();
+  const pause = (ms: number, signal: AbortSignal) => new Promise<void>((resolve, reject) => {
+    const done = () => { clearTimeout(t); signal.removeEventListener('abort', stop); };
+    const stop = () => { done(); reject(abortError()); };
+    const t = setTimeout(() => { done(); resolve(); }, ms);
+    signal.addEventListener('abort', stop, { once: true }); if (signal.aborted) stop();
+  });
   const call = (path: string, body?: unknown, signal?: AbortSignal) => fetchImpl(`/launcher/tai/local/${path}`, {
     headers: HEADERS, method: body === undefined ? 'GET' : 'POST', ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal,
   });
@@ -154,10 +165,24 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       const cancel = () => { void call('cancel', { requestId }).catch(() => undefined); };
       signal.addEventListener('abort', cancel, { once: true });
       let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+      const earlier = previousRequest; let ended: () => void = () => {};
+      previousRequest = new Promise<void>(r => { ended = r; });
       try {
         const sampling = opts.getSampling?.();
-        const r = await call('generate', { requestId, messages, maxTokens: sampling?.maxTokens ?? opts.maxTokens ?? 512, ...(sampling ? { temperature: sampling.temperature, topP: sampling.topP } : {}),
-          ...(look ? { image: { ref: look.capture.imageRef, sha256: look.capture.sha256 } } : {}) }, signal);
+        // A cancelled reply's request may still be closing: let it end first (bounded), never overlap it.
+        await Promise.race([earlier, pause(QWEN_SETTLE_WAIT_MS, signal)]);
+        if (signal.aborted) throw abortError();
+        const body = { requestId, messages, maxTokens: sampling?.maxTokens ?? opts.maxTokens ?? 512, ...(sampling ? { temperature: sampling.temperature, topP: sampling.topP } : {}),
+          ...(look ? { image: { ref: look.capture.imageRef, sha256: look.capture.sha256 } } : {}) };
+        let r = await call('generate', body, signal);
+        // The launcher still owns a cancelled request until the worker confirms it stopped. Its "busy" refusal comes
+        // before any image slot is taken, so retrying the SAME request (same image reference, same grant) is safe.
+        for (const end = now() + QWEN_BUSY_RETRY_TOTAL_MS; r.status === 409 && now() < end;) {
+          const b = await r.clone().json().catch(() => ({}));
+          if (b.code !== 'busy') break;
+          await pause(QWEN_BUSY_RETRY_MS, signal);
+          r = await call('generate', body, signal);
+        }
         if (!r.ok || !r.body) {
           const b = await r.json().catch(() => ({}));
           const message = typeof b.error === 'string' ? b.error : b.error?.message ?? `Local generation refused (HTTP ${r.status}).`;
@@ -241,6 +266,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
         signal.removeEventListener('abort', cancel);
         await reader?.cancel().catch(() => undefined);
         if (!finished) cancel();
+        ended();
       }
     },
   };

@@ -221,7 +221,7 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
     }
     if (url.pathname !== '/tai/local/generate') { json(404, { error: 'Unknown local intelligence route.' }); return true; }
     if (!res || !child || !port) { json(503, { error: 'Qwen is not ready; explicitly start the local session.' }); return true; }
-    if (activeRequest) { json(409, { error: 'One Qwen request at a time; no unbounded queue.' }); return true; }
+    if (activeRequest) { json(409, { error: 'One Qwen request at a time; no unbounded queue.', code: 'busy', draining: cancelledRequests.has(activeRequest) }); return true; }
     if (typeof body?.requestId !== 'string' || !/^[a-zA-Z0-9_:-]{1,100}$/.test(body.requestId)) { json(422, { error: 'A bounded request identity is required.' }); return true; }
     let image = null;
     if (body.image !== undefined) {
