@@ -1,6 +1,11 @@
 # LocAI v6.8.5.3 Gate F — bounded qualification recovery
 
-**Recovery status: six targeted files PASS; conditional final uncached grid is authorized and pending. The original Gate F result remains FAILED and immutable. This recovery has not qualified the release.**
+**CURRENT DISPOSITION — INDEPENDENTLY QUALIFIED DEVELOPMENT CANDIDATE / OWNER PROMOTION PENDING / NOT OFFICIALLY RELEASED.** The final owner-authorized, uncached qualification campaign completed successfully against source/test commit `b869676fd9caa50faacc36a2e95b322bba992f8d`: **17/17 blocking suites; 324 executed / 324 PASS / 0 FAIL / 0 reused / 0 skipped / 0 unknown / 0 not run; exit 0**. Version verification, forced typecheck and production build passed. The qualified source/test fingerprint is `5fbce0aa009673f8bad75eaa075fa0ed132b929a48cf97998dd7e2234e3dc36e` (1,286 entries); final checksummed evidence archive SHA-256 is `c6c9f7cc34a5afe393304862c1156e563d03e5b1c71beaddbfad7cc3a0297841`. The final closeout is documentation-only and did not alter qualified application/test content. See [Final authorized qualification campaign — PASS](#final-authorized-qualification-campaign--pass) below for complete provenance.
+
+**HISTORICAL RECOVERY STATUS (superseded by the final PASS):** The original Gate F grid failed 318/324 and the first recovery grid failed 322/324; both attempts, all six targeted-file corrections, their original blocking findings and checksummed evidence remain preserved without retroactive reclassification. The earlier conditional-final-campaign and owner-review holds below describe the state **at those checkpoints**, not the current result.
+
+**OWNER ACCEPTANCE LIMITS:** Scoped owner smoke covers corrected screen capture/inspectable evidence, camera and ambient visual states, and Universal Composer destination navigation. Native speech-turn reliability, remaining Mac-native and provider-live checks have not been independently owner-accepted. GitHub #71 remains deferred. No merge to `main`, official RELEASE or release tag is claimed; PR #72 awaits owner promotion.
+
 
 ## Preserved original attempt
 
