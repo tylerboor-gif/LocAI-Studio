@@ -200,3 +200,14 @@
 .ttune-diagnostics .tn-table{table-layout:fixed;line-height:1.5}.ttune-diagnostics .tn-table td{padding:8px}.ttune-diagnostics .tn-table select{max-width:100%}
 .ttune-diagnostics .tn-panel>.btn{justify-self:start}
 @media(max-width:600px){.ttune-diagnostics .tn-panel{padding:10px}.ttune-diagnostics .tn-apps{grid-template-columns:minmax(0,1fr)}}
+
+/* v6.8.5.3 Gate E reissue (F) — TAI Tuning › Diagnostics: the fixture switch and the vision preferences/diagnostics are grouped
+   cards (the established .ttune-card), side by side when there is room, never full-width strips on the background. */
+.ttune-diagnostics>.ttune-diag-groups{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));align-items:start;gap:12px;margin:0 0 12px;max-width:1500px}
+.ttune-diag-card{gap:10px;max-width:560px}
+.ttune-diag-card>.ttune-card-head p{max-width:60ch}
+.ttune-diag-card .tai-fine{margin:0}
+.ttune-diag-card .tai-vision-preferred{display:grid;gap:8px}
+.ttune-diag-card .tai-vision-preferred .tn-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px}
+.ttune-diag-card .tai-vision-preferred select{max-width:100%}
+.ttune-diag-card>.btn{align-self:flex-start}

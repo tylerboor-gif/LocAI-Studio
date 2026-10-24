@@ -42,13 +42,20 @@ export function TaiVisionEvidence(props: Props) {
   const close = () => { discardLook('owner'); setOpened(false); };
   const active = look.phase !== 'idle' && look.phase !== 'discarded';
   const retainPref = useSyncExternalStore(subscribeLookRetain, lookRetainPreference, lookRetainPreference);
-  if (props.diagnostics) return <div className="tai-vision" data-tai-vision-diagnostics>
-    <CapabilitySwitch glyph="◉" label="Save look images with the conversation" blurb="On this Mac only, within the saved-image quota" hint="Applies to looks you ask for in conversation. Off by default." on={retainPref} onToggle={setLookRetainPreference} />
-    <PreferredSources />
-    <button type="button" className="btn btn-ghost" onClick={() => setOpened(true)} disabled={opened}>Open manual Look diagnostics</button>
-    <p className="tai-fine">Conversation is the normal control (“look at my screen…”). This pane is for readiness checks and explicit source tests.</p>
-    {opened && <VisionBody {...props} onClose={close} />}
-  </div>;
+  /* v6.8.5.3 Gate E reissue (F): two grouped cards in TAI Tuning › Diagnostics (no controls left on the background). */
+  if (props.diagnostics) return <>
+    <section className="ttune-card ttune-diag-card" aria-labelledby="ttune-vision-prefs" data-tai-vision-preferences>
+      <header className="ttune-card-head"><h3 id="ttune-vision-prefs">Vision Preferences</h3><p>How conversational looks behave. Images stay on this Mac; macOS permission and each look's capture grant always apply.</p></header>
+      <CapabilitySwitch glyph="◉" label="Save look images with the conversation" blurb="On this Mac only, within the saved-image quota" hint="Applies to looks you ask for in conversation. Off by default." on={retainPref} onToggle={setLookRetainPreference} />
+      <PreferredSources />
+    </section>
+    <section className="ttune-card ttune-diag-card" aria-labelledby="ttune-vision-diag" data-tai-vision-diagnostics>
+      <header className="ttune-card-head"><h3 id="ttune-vision-diag">Vision Diagnostics</h3><p>Readiness checks and explicit one-shot source tests. Conversation (“look at my screen…”) is the normal control.</p></header>
+      <button type="button" className="btn btn-ghost" onClick={() => setOpened(true)} disabled={opened}>Open manual Look diagnostics</button>
+      <p className="tai-fine">Local only: one still per test, shown to you before anything reaches local Qwen. Nothing is captured until you choose a source.</p>
+      {opened && <VisionBody {...props} onClose={close} />}
+    </section>
+  </>;
   return <div className="tai-vision" data-tai-vision data-tai-vision-phase={look.phase}>
     {active && <span className="tai-fine" role="status" data-tai-vision-status>{look.phase === 'clarifying' ? 'TAI asked: screen or camera? Nothing is selected or captured.' : PHASE_LABEL[look.phase]}</span>}
     {opened && <VisionBody {...props} onClose={close} />}
@@ -91,7 +98,7 @@ function PreferredSources() {
     {row('screen', display)}
     {!found && <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => void load()}>{busy ? 'Listing devices…' : 'Choose preferred camera or display'}</button>}
     {error && <p className="tn-error">{error}</p>}
-    <p className="tai-fine">Used when you ask TAI to look without naming a device. Listing devices captures nothing; macOS permission and each look's capture grant still apply.</p>
+    <p className="tai-fine">Used when you ask TAI to look without naming a device. Listing devices captures nothing.</p>
   </section>;
 }
 

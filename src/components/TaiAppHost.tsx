@@ -388,7 +388,18 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
       {facts.tuningView && labActive && portal(<TaiTuningWorkspace session={session} tuningSession={tuningSession} area={tuningArea} onArea={setTuningArea}
         personality={<TaiPersonalityPanel session={session} />}
         onInterruptionPolicy={() => void (controller.currentAdapter as { setInterruptionPolicy?: () => Promise<void> } | null)?.setInterruptionPolicy?.().catch(() => undefined)}
-        diagnostics={<><CapabilitySwitch glyph="◇" label="Deterministic fixture sessions" blurb="Rehearsal transports for diagnostics" hint="Shows the fixture transports (no model; scripted dialogue) in TAI's session rail. Off by default; real conversations never need them." on={fixtures} onToggle={setFixtureTransports} /><TaiNativeRail onRate={telemetry.rate} sessionLive={live} /><TaiVisionEvidence diagnostics session={session} onAsk={text => controller.say(text)} onStartLocal={() => startSession('qwen-local')} /></>}
+        diagnostics={<>
+          {/* v6.8.5.3 Gate E reissue (F): grouped cards in the established TAI Tuning card style; nothing on the background. */}
+          <div className="ttune-diag-groups" data-ttune-diag-groups>
+            <section className="ttune-card ttune-diag-card" aria-labelledby="ttune-fixtures" data-ttune-fixtures>
+              <header className="ttune-card-head"><h3 id="ttune-fixtures">Session &amp; Test Fixtures</h3><p>Diagnostic-only rehearsal transports: no model, scripted dialogue.</p></header>
+              <CapabilitySwitch glyph="◇" label="Deterministic fixture sessions" blurb="Rehearsal transports for diagnostics" hint="Shows the fixture transports in TAI's session rail. Real conversations never need them." on={fixtures} onToggle={setFixtureTransports} />
+              <p className="tai-fine" role="status" data-ttune-fixtures-state={fixtures ? 'on' : 'off'}>{fixtures ? 'On · fixture transports are listed in the session rail (diagnostics only).' : 'Off · only real transports are listed.'}</p>
+            </section>
+            <TaiVisionEvidence diagnostics session={session} onAsk={text => controller.say(text)} onStartLocal={() => startSession('qwen-local')} />
+          </div>
+          <TaiNativeRail onRate={telemetry.rate} sessionLive={live} />
+        </>}
         appearance={<TaiAppearancePanel current={savedLook} onDoc={setSavedLook} />} />, facts.tuningEl)}
     </>
   );
