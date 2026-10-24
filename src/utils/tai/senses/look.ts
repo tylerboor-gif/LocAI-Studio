@@ -28,6 +28,8 @@ export const LOOK_TTL_MS = 120_000;
 export interface LookCapture {
   imageRef: string; expiresAt: number; sha256: string; preview: string; source: LookSource; width: number; height: number; bytes: number; captureMs: number | null;
   cameraStopped?: boolean; target?: string; meanLuminance: number | null; luminanceSpread: number | null; kept: false; fixture: boolean;
+  /** v6.8.5.3 Gate E corrective — LocAI Senses' capture geometry (scalars only; see TaiImageReceipt.captureGeometry). */
+  geometry?: import('../sessionProtocol').TaiCaptureGeometry;
   receipt?: NativeReceipt;
 }
 export interface VisionCheckCase { id: string; answer: string; passed: boolean; ms: number; imageTokens: number }

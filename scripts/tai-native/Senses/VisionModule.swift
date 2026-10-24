@@ -63,6 +63,24 @@ func imageBlankness(_ image: CGImage) -> [String: Int] {
     let spread = (px.reduce(0.0) { $0 + (Double($1) - mean) * (Double($1) - mean) } / n).squareRoot()
     return ["meanLuminance": Int(mean.rounded()), "luminanceSpread": Int(spread.rounded())]
 }
+/// v6.8.5.3 Gate E corrective — the box holding non-black content, in per mille of the frame (x0, y0 top-left; x1, y1
+/// exclusive). A correctly framed capture spans ~0…1000 on both axes; the owner-Mac bug showed ~0…500. Scalars only.
+func imageContentBounds(_ image: CGImage, threshold: UInt8 = 10) -> [String: Int] {
+    let w = 128, h = 72
+    var px = [UInt8](repeating: 0, count: w * h)
+    let drawn: Bool = px.withUnsafeMutableBytes { buf in
+        guard let ctx = CGContext(data: buf.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return false }
+        ctx.interpolationQuality = .low
+        ctx.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+        return true
+    }
+    guard drawn else { return [:] }
+    var x0 = w, y0 = h, x1 = -1, y1 = -1
+    for y in 0..<h { for x in 0..<w where px[y * w + x] > threshold { x0 = min(x0, x); x1 = max(x1, x); y0 = min(y0, y); y1 = max(y1, y) } }
+    if x1 < 0 { return ["contentX0": 0, "contentY0": 0, "contentX1": 0, "contentY1": 0] }
+    // The bitmap context's row 0 is the image's top row (CGContext memory is top-down for this draw).
+    return ["contentX0": x0 * 1000 / w, "contentY0": y0 * 1000 / h, "contentX1": (x1 + 1) * 1000 / w, "contentY1": (y1 + 1) * 1000 / h]
+}
 let SCREEN_MINIMUM_TEXT_HEIGHT: Float = 1.0 / 240.0   // about 9 px on a 2160 px tall capture
 
 /// A small, deterministic test image drawn in memory: dark text on white.

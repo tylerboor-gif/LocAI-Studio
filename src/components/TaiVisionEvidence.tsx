@@ -253,6 +253,9 @@ export function TaiVisionInspect({ session, responseId, onClose }: { session: Ta
           <dt>Approval</dt><dd>{r.origin ? `Your ${r.origin === 'typed' ? 'typed' : r.origin === 'active-speech' ? 'spoken' : 'ambient (confirmed)'} request authorized one look; the exact captured bytes were verified automatically at ${r.confirmedAt ? when(r.confirmedAt) : 'an unrecorded time'}`
             : r.confirmedAt ? `You confirmed the exact preview at ${when(r.confirmedAt)}` : 'Confirmation time not recorded'} · {r.consent}</dd>
           <dt>Image identity</dt><dd>{r.sha256 ? <><code>{r.sha256}</code> · SHA-256 of the approved frame</> : 'Not recorded (earlier version)'}</dd>
+          {r.captureGeometry && (() => { const c = r.captureGeometry; return <><dt>Capture framing</dt><dd data-tai-vision-geometry>
+            {c.contentWidthPt != null ? `${c.targetKind ?? r.source} ${fmt(c.contentWidthPt)}×${fmt(c.contentHeightPt)} pt at ${fmt(c.pointPixelScale)}× → ${fmt(c.imageWidth)}×${fmt(c.imageHeight)} px · ` : ''}
+            encoded {fmt(c.encodedWidth)}×{fmt(c.encodedHeight)} · content fills {c.contentX1 != null && c.contentX0 != null ? Math.round((c.contentX1 - c.contentX0) / 10) : '?'}% × {c.contentY1 != null && c.contentY0 != null ? Math.round((c.contentY1 - c.contentY0) / 10) : '?'}% of the frame</dd></>; })()}
           <dt>Model input</dt><dd>{fmt(r.width)}×{fmt(r.height)} px of {fmt(r.sourceWidth)}×{fmt(r.sourceHeight)} · {fmt(r.tokens)} image tokens · {r.format ?? 'Unknown'} · {r.bytes != null ? `${r.bytes.toLocaleString()} bytes` : 'size Unknown'}</dd>
           <dt>Outcome</dt><dd>{r.outcome} · model copy {r.discarded ? 'discarded' : 'discard not verified'}</dd>
           {g && <><dt>Model</dt><dd>{g.modelId} · {g.runtime} {g.runtimeVersion} · config <code>{g.configSha256.slice(0, 12)}</code>{g.sampling ? ` · temperature ${g.sampling.temperature} · top-P ${g.sampling.topP} · ≤${g.sampling.maxTokens} tokens` : ''}</dd>

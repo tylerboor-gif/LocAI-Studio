@@ -79,28 +79,55 @@ func screenTargets() async throws -> [[String: Any]] {
     }
     return displays + windows
 }
-func screenCapture(target: String) async throws -> CGImage {
+/// v6.8.5.3 Gate E corrective (owner-Mac): the output buffer is the selected content's own size in PIXELS — its point
+/// rect times that display's point-to-pixel scale — never a fixed 2×. A fixed 2× on a 1× display (e.g. 3440×1440 points
+/// at scale 1) asked for a 6880×2880 buffer; ScreenCaptureKit drew the 3440×1440 content unscaled in its top-left corner
+/// and the rest stayed black, so Qwen saw a quarter-size screen. Very large content is reduced proportionally (scalesToFit,
+/// aspect preserved) so the buffer stays bounded; the encoder then caps the longest side at LOOK_MAX_SIDE as before.
+let SCREEN_CAPTURE_MAX_SIDE = 8192
+func screenCaptureSize(contentWidthPt: Double, contentHeightPt: Double, pointPixelScale: Double, maxSide: Int = SCREEN_CAPTURE_MAX_SIDE) -> (width: Int, height: Int, reduced: Bool) {
+    let scale = pointPixelScale.isFinite && pointPixelScale > 0 ? pointPixelScale : 1
+    let w = max(1.0, (contentWidthPt * scale).rounded()), h = max(1.0, (contentHeightPt * scale).rounded())
+    let fit = min(1.0, Double(maxSide) / max(w, h))
+    return (max(1, Int((w * fit).rounded())), max(1, Int((h * fit).rounded())), fit < 1)
+}
+
+/// VERIFY (SDK 26.5): SCContentFilter.contentRect / pointPixelScale, SCStreamConfiguration.scalesToFit /
+/// preservesAspectRatio (macOS 14+). Returns the image and privacy-safe geometry scalars (no titles, no pixels).
+func screenCapture(target: String) async throws -> (image: CGImage, geometry: [String: Any]) {
     let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
     let config = SCStreamConfiguration()
-    let filter: SCContentFilter
+    let filter: SCContentFilter, kind: String
     if target.hasPrefix("window-"), let id = UInt32(target.dropFirst(7)), let w = content.windows.first(where: { $0.windowID == id }) {
-        filter = SCContentFilter(desktopIndependentWindow: w)
-        config.width = Int(w.frame.width) * 2; config.height = Int(w.frame.height) * 2
+        filter = SCContentFilter(desktopIndependentWindow: w); kind = "window"
     } else if target.hasPrefix("display-"), let id = UInt32(target.dropFirst(8)), let d = content.displays.first(where: { $0.displayID == id }) {
-        filter = SCContentFilter(display: d, excludingWindows: [])
-        config.width = d.width * 2; config.height = d.height * 2
+        filter = SCContentFilter(display: d, excludingWindows: []); kind = "display"
     } else { throw ImageSourceError.invalid("Choose a display or window that is on screen now.") }
+    let rect = filter.contentRect, scale = Double(filter.pointPixelScale)
+    let size = screenCaptureSize(contentWidthPt: Double(rect.width), contentHeightPt: Double(rect.height), pointPixelScale: scale)
+    config.width = size.width; config.height = size.height
+    config.scalesToFit = size.reduced
+    config.preservesAspectRatio = true
     config.showsCursor = false
-    return try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
+    let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
+    let geometry: [String: Any] = ["targetKind": kind, "contentWidthPt": Int(rect.width.rounded()), "contentHeightPt": Int(rect.height.rounded()),
+                                   "pointPixelScale": scale, "outputWidth": size.width, "outputHeight": size.height, "reduced": size.reduced,
+                                   "imageWidth": image.width, "imageHeight": image.height]
+    return (image, geometry)
 }
 
 final class ScreenSource: ImageSource {
     let id = "screen", kind = "screen", consent = "each-capture"
+    /// Geometry of the last still, read once by the look operation on the same main-actor task.
+    var lastGeometry: [String: Any]? = nil
     func readiness() -> (state: String, detail: String) { ("ready", screenPermission() == "granted" ? "" : "macOS will ask for Screen Recording the first time.") }
     func still(_ args: [String: Any]) async throws -> CGImage {
         guard let target = args["target"] as? String, target.count <= 40 else { throw ImageSourceError.invalid("Choose a display or window to capture.") }
         if screenPermission() != "granted" { _ = CGRequestScreenCaptureAccess() }
-        return try await screenCapture(target: target)
+        lastGeometry = nil
+        let shot = try await screenCapture(target: target)
+        lastGeometry = shot.geometry
+        return shot.image
     }
     func frames(_ args: [String: Any], maxFrames: Int, onFrame: @escaping (CGImage) -> Void) async throws { throw ImageSourceError.refused("Continuous screen capture is not part of LocAI.") }
 }
@@ -279,6 +306,13 @@ final class ImageSourceModule: BrokerModule {
                                               "bytes": jpeg.data.count, "captureMs": captureMs, "kept": false]
                     if sourceId == "camera" { out["cameraStopped"] = true }
                     for (k, v) in blank { out[k] = v }
+                    // v6.8.5.3 Gate E corrective: scalars only — where the non-black content sits (per mille of the frame)
+                    // and, for a screen, the selected content's point size, pixel scale and the buffer actually produced.
+                    var geometry: [String: Any] = (source as? ScreenSource)?.lastGeometry ?? [:]
+                    (source as? ScreenSource)?.lastGeometry = nil
+                    for (k, v) in imageContentBounds(still) { geometry[k] = v }
+                    geometry["encodedWidth"] = jpeg.width; geometry["encodedHeight"] = jpeg.height
+                    out["geometry"] = geometry
                     call.finish(out, receiptExtra: ["source": sourceId, "bytes": jpeg.data.count])
                 } catch ImageSourceError.refused(let why) { call.fail("refused", why, .refused)
                 } catch ImageSourceError.unavailable(let why) { call.fail("unavailable", why, .unavailable)

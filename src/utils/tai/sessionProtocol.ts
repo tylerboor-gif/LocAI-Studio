@@ -98,6 +98,16 @@ export interface TaiImageReceipt {
   sha256?: string; capturedAt?: number; confirmedAt?: number; retainRequested?: boolean;
   /** The camera's device name, or for a screen look only "window" or "display" (a window title can hold private text). */
   target?: string;
+  /** v6.8.5.3 Gate E corrective — how the native still was framed (scalars only; never titles or pixels). */
+  captureGeometry?: TaiCaptureGeometry;
+}
+
+/** Selected content size in points, its point-to-pixel scale, the buffer requested and produced, the encoded size, and
+ *  the box holding non-black content in per mille of the frame (0…1000). A correctly framed capture spans ~0…1000. */
+export interface TaiCaptureGeometry {
+  targetKind?: 'display' | 'window'; contentWidthPt?: number; contentHeightPt?: number; pointPixelScale?: number;
+  outputWidth?: number; outputHeight?: number; reduced?: boolean; imageWidth?: number; imageHeight?: number;
+  encodedWidth?: number; encodedHeight?: number; contentX0?: number; contentY0?: number; contentX1?: number; contentY1?: number;
 }
 
 /** Audible delivery of an assistant turn. `heard` is only ever set from a playback receipt. */

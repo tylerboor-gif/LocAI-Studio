@@ -76,7 +76,11 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
         writeFileSync(join(exchangeDir, handle), bytes, { mode: 0o600 });
         counters[id === 'camera' ? 'cameraLooks' : 'screenLooks']++;
         return call.finish({ handle, source: id, width: id === 'camera' ? 320 : 400, height: id === 'camera' ? 240 : 300, bytes: bytes.length, captureMs: 4,
-          ...(id === 'camera' ? { cameraStopped: true } : {}), meanLuminance: behave.has('blank-look') ? 12 : 140, luminanceSpread: behave.has('blank-look') ? 0 : 52, kept: false, fixture: true });
+          ...(id === 'camera' ? { cameraStopped: true } : {}), meanLuminance: behave.has('blank-look') ? 12 : 140, luminanceSpread: behave.has('blank-look') ? 0 : 52,
+          // The Swift app's geometry scalars (a 1× 400×300 display, fully framed); the twin never claims real ScreenCaptureKit.
+          geometry: id === 'screen' ? { targetKind: 'display', contentWidthPt: 400, contentHeightPt: 300, pointPixelScale: 1, outputWidth: 400, outputHeight: 300, reduced: false, imageWidth: 400, imageHeight: 300, encodedWidth: 400, encodedHeight: 300, contentX0: 0, contentY0: 0, contentX1: 1000, contentY1: 1000 }
+            : { contentX0: 0, contentY0: 0, contentX1: 1000, contentY1: 1000, encodedWidth: 320, encodedHeight: 240 },
+          kept: false, fixture: true });
       }
       call.fail('unknown-op', `imageSource has no operation ${call.op}.`, 'invalid');
     },
