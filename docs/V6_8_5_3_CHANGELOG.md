@@ -1,6 +1,6 @@
 # LocAI v6.8.5.3 — The First Walk
 
-**Current disposition:** Original Gate F qualification blocked; recovery candidate with six focused targets passing; final independent qualification pending; not released. This is not a release.
+**Current disposition:** Original Gate F qualification failed 318/324; one recovery grid failed 322/324. Candidate is not qualified or released.
 
 ## Delivered by the accepted Gate S–E source
 
@@ -29,4 +29,4 @@ The one fresh uncached campaign completed all 17 blocking suites and all 324 sel
 
 ## Bounded qualification recovery
 
-The six failure contracts were corrected only where source/history evidence established stale assumptions or documentation omissions. All six files pass fresh and individually; version, forced typecheck and production build pass. The original 324/318/6 attempt and archive remain unchanged. A new complete uncached 17-suite run is authorized only after the recovery candidate is frozen; no previous PASS is transferred. See the [recovery report](qualification/v6.8.5.3/gate-f/RECOVERY-REPORT.md).
+The six original failure contracts were corrected only where source/history evidence established stale assumptions or documentation omissions. All six files pass fresh and individually; version, forced typecheck and production build pass. The original 324/318/6 attempt and archive remain unchanged. One new complete uncached 17-suite run then executed 324 tests: 322 passed and two historical handoff tests failed on current disposition wording. No prior PASS was transferred. The failed recovery campaign is preserved in the [recovery report](qualification/v6.8.5.3/gate-f/RECOVERY-REPORT.md); no further grid is authorized here.
