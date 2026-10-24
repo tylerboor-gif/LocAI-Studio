@@ -6,6 +6,8 @@ Scoped owner-smoke evidence is OWNER ACCEPTED only for the specifically reported
 
 The six original failing files passed focused, uncached checks; version, forced typecheck and production build passed. Their fixes did not carry over any original PASS receipts. The recovery source/test fingerprint is `8d81f17dcd4038d5b5494912a401a49948a10f46452cc2b618d0da6f8c29c4be` across 1,286 entries. See the [recovery report and matrix](docs/qualification/v6.8.5.3/gate-f/RECOVERY-REPORT.md), [original report](docs/qualification/v6.8.5.3/gate-f/QUALIFICATION-REPORT.md), and [handoff](docs/build-contract/v6.8.5.3/HANDOFF.md). Further qualification requires new owner authorization. No main merge, tag, paid call or RELEASE.
 
+Owner-authorized focused correction of the two residual historical handoff contracts is committed at `f9c184f1d6a244b101c29d85ab86374e9684a716` (tree `0684f91a69268f0bb10d5e906041fe5c831c7d67`, fingerprint `5fbce0aa009673f8bad75eaa075fa0ed132b929a48cf97998dd7e2234e3dc36e`). Both affected files pass individually uncached; version, forced typecheck and build pass. The two full-grid outcomes remain unchanged and failed. No further grid is authorized.
+
 ---
 
 # v6.8.5.2 — COMPOSER VISUAL RECOVERY / OWNER REVIEW HOLD
