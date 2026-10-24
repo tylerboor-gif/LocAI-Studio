@@ -13,6 +13,8 @@ export interface TaiResponderContext {
   /** Current-epoch turns only; no external file or dormant session context. */
   history?: readonly TaiTurnV1[];
   currentTurnId?: string;
+  /** v6.8.5.3 Gate E corrective — the session this turn belongs to (a pending look choice is bound to it). */
+  sessionId?: string;
   behaviorText?: string;
   onText?: (delta: string) => void;
   onReceipt?: (receipt: TaiLocalGenerationReceipt) => void;

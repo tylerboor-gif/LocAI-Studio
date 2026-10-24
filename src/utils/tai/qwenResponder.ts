@@ -4,7 +4,7 @@ import { BRAIN_MANIFESTS } from './brains/manifests';
 import type { BrainManifest } from './contracts';
 import type { TaiImageReceipt, TaiLocalGenerationReceipt, TaiTurnV1 } from './sessionProtocol';
 import { finishLook, lookInstruction, lookProgress, lookRefusalText, takeLook, lookFor, lookRequest, lookOperationSignal, askLookSource, lookClarifying, lookClarificationAnswer, endLookClarification, lookQuestionFor, type ArmedLook, type LookSource } from './senses/look';
-import { directLook, lookChoiceAnswer, lookChoicePending, clearLookChoice, type DirectLookDeps, type LookTargetOption } from './senses/lookDirect';
+import { directLook, resolveLookChoice, lookChoiceClarification, lookChoiceLapsedText, LOOK_CHOICE_MAX_UNCLEAR, type DirectLookDeps, type LookTargetOption } from './senses/lookDirect';
 
 export const QWEN_LOCAL_MODEL = 'mlx-community/Qwen3.5-4B-MLX-4bit';
 type Message = { role: 'system' | 'user' | 'assistant'; content: string };
@@ -18,17 +18,17 @@ function verifiedIdentity(value: unknown): value is Identity {
     && typeof i.configSha256 === 'string' && /^[a-f0-9]{64}$/.test(i.configSha256) && i.contextTokens === 16384;
 }
 
-function historyMessages(turns: readonly TaiTurnV1[], currentTurnId?: string): Message[] {
-  const messages: Message[] = [];
+function historyMessages(turns: readonly TaiTurnV1[], currentTurnId?: string): { messages: Message[]; ids: string[] } {
+  const messages: Message[] = [], ids: string[] = [];
   for (const t of turns) {
     if (t.id === currentTurnId) continue;
-    if (t.role === 'user' && t.status === 'final') messages.push({ role: 'user', content: t.text });
-    if (t.role === 'assistant' && t.generatedText) messages.push({ role: 'assistant', content:
+    if (t.role === 'user' && t.status === 'final') { messages.push({ role: 'user', content: t.text }); ids.push(t.id); }
+    if (t.role === 'assistant' && t.generatedText) { ids.push(t.id); messages.push({ role: 'assistant', content:
       t.delivery === 'cancelled' || t.delivery === 'interrupted'
         ? `[Previous response interrupted. Reported spoken text: ${t.heardText || '(none)'}. Generated text that may only have been shown: ${t.generatedText}]`
-        : t.generatedText });
+        : t.generatedText }); }
   }
-  return messages;
+  return { messages, ids };
 }
 
 /** v6.8.5.2 — the owner's Qwen card values for one turn (read each turn: a change applies at the next owner turn). */
@@ -98,16 +98,21 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       // (lookDirect.ts). "Visual analysis" still asks "Screen or camera?"; several cameras/displays → "Which one?".
       let look: ArmedLook | null = null, lookText = userText;
       const runLook = async (source: LookSource, question: string | null, target?: LookTargetOption) => {
-        const r = await directLook({ source, question, origin: context.origin, heard: userText, signal, deps: opts.lookDeps, ...(target ? { target } : {}) });
+        const r = await directLook({ source, question, origin: context.origin, heard: userText, signal, deps: opts.lookDeps, sessionId: context.sessionId, ...(target ? { target } : {}) });
         if (r.kind === 'reply') return hostReply(r.text, r.reason);
         look = r.look; lookText = question ?? userText; return null;
       };
-      if (lookChoicePending()) {
-        const picked = lookChoiceAnswer(userText);
-        if (picked === 'cancel') return hostReply("Okay, I won't look. Nothing was captured.", 'Owner declined the look; nothing captured.');
-        if (picked) { const said = await runLook(picked.source, picked.question, picked.option); if (said !== null) return said; }
-        else clearLookChoice();
-      }
+      // v6.8.5.3 Gate E corrective — "Which camera?" is answered here, by the host, never by the model. An unclear answer
+      // ("60") keeps the original question pending and asks again; a valid one looks once FOR THE ORIGINAL QUESTION. This
+      // turn's own origin still decides authorization (an ambient answer gets the 8-second confirmation).
+      const pending = resolveLookChoice(userText, context.sessionId);
+      if (pending.kind === 'cancel') return hostReply("Okay, I won't look. Nothing was captured.", 'Look target choice: owner cancelled; nothing captured.');
+      if (pending.kind === 'lapsed') return hostReply(lookChoiceLapsedText(pending.why, pending.source), `Look target choice lapsed (${pending.why}) before an answer; nothing captured.`);
+      if (pending.kind === 'unclear') return hostReply(lookChoiceClarification(pending), pending.gaveUp
+        ? `Look target choice: ${pending.attempt} unclear answers; ended without capture.`
+        : `Look target choice: unclear answer (${pending.attempt}/${LOOK_CHOICE_MAX_UNCLEAR}); original question kept, asked again. Nothing captured.`);
+      if (pending.kind === 'chosen') { const said = await runLook(pending.source, pending.question, pending.option); if (said !== null) return said; }
+      if (pending.kind === 'new-intent') context.onRoute?.({ answeredBy: 'qwen', reason: 'Pending look target choice ended by a new request; nothing captured.' });
       if (!look && !lookFor(userText) && lookClarifying()) {
         const answer = lookClarificationAnswer(userText);
         endLookClarification();
@@ -125,17 +130,21 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       // joins it rather than following it (v6.8.5 Gate C: a second system message refused every recalled turn).
       const persona = opts.systemPrompt ?? personaFor(opts.brain ?? BRAIN_MANIFESTS.qwen, context.behaviorText, context.capabilities).text;
       const system = look ? `${persona}\n\n${lookInstruction(look)}` : persona;
+      const prior = historyMessages(context.history ?? [], context.currentTurnId), historyIds = prior.ids;
       const messages: Message[] = [{ role: 'system', content: context.memory?.full.text ? `${system}\n\n${context.memory.full.text}` : system },
-        ...historyMessages(context.history ?? [], context.currentTurnId), { role: 'user', content: look ? lookText : userText }];
+        ...prior.messages, { role: 'user', content: look ? lookText : userText }];
       let clientDroppedMessages = 0;
       while (messages.length > 64 || new TextEncoder().encode(JSON.stringify(messages)).length > 230 * 1024) {
         if (messages.length <= 2) throw new Error('The current turn and mandatory instructions exceed the local request bound. Shorten the request.');
-        messages.splice(1, 1); clientDroppedMessages++;
-        while (messages.length > 2 && messages[1].role === 'assistant') { messages.splice(1, 1); clientDroppedMessages++; }
+        messages.splice(1, 1); historyIds.splice(0, 1); clientDroppedMessages++;
+        while (messages.length > 2 && messages[1].role === 'assistant') { messages.splice(1, 1); historyIds.splice(0, 1); clientDroppedMessages++; }
       }
+      // Structured continuity evidence: how much prior conversation this request carried, by turn id (never its text).
+      const sent = messages.slice(1, -1);
+      const history = { messages: sent.length, userTurns: sent.filter(m => m.role === 'user').length, assistantTurns: sent.filter(m => m.role === 'assistant').length, turnIds: historyIds.slice(-64) };
       let text = '', finished = false, firstText: number | undefined;
       const began = now();
-      let receipt: TaiLocalGenerationReceipt = { requestId, modelId: identity.id, runtime: 'mlx-vlm', runtimeVersion: '0.7.8', configSha256: identity.configSha256, contextTokens: identity.contextTokens, clientDroppedMessages };
+      let receipt: TaiLocalGenerationReceipt = { requestId, modelId: identity.id, runtime: 'mlx-vlm', runtimeVersion: '0.7.8', configSha256: identity.configSha256, contextTokens: identity.contextTokens, clientDroppedMessages, history };
       let image: TaiImageReceipt | null = look ? { source: look.capture.source, ...(context.origin ? { origin: context.origin } : {}), consent: look.capture.source === 'camera' ? 'camera-look' : 'screen-look', captureMs: look.capture.captureMs,
         outcome: 'failed', discarded: false, sha256: look.capture.sha256, capturedAt: look.capturedAt, confirmedAt: look.armedAt, retainRequested: look.retain,
         // A camera's device name is kept; a window title can hold private text, so a screen look keeps only its kind.

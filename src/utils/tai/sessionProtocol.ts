@@ -71,6 +71,9 @@ export interface TaiLocalGenerationReceipt {
   finishReason?: string;
   /** v6.8.5.1 — present only on a look turn: scalar facts about the one image Qwen received, never its pixels. */
   image?: TaiImageReceipt;
+  /** v6.8.5.3 Gate E corrective — the prior conversation this request actually carried (after client bounds): counts
+   *  and turn ids only, never text. Memory-recall or sense context turns appear by their synthetic ids. */
+  history?: { messages: number; userTurns: number; assistantTurns: number; turnIds: string[] };
 }
 
 /** v6.8.5.1 (#59) — provenance of one owner-approved look. Counts, sizes and outcomes only. */

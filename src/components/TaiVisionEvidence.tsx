@@ -4,7 +4,7 @@ import { HubSheet } from './HubMissionControlUI';
 import { CapabilitySwitch } from './CapabilitySwitch';
 import { captureLook, confirmLook, discardLook, ensureVisionReady, lookCameras, lookOperationCurrent, lookOperationSignal, lookState, lookUnsupportedReason, qwenVisionStatus, requestLook, runVisionCheck, setLookPhase, showCapture, subscribeLook, type LookPhase, type LookSource, type VisionCheck } from '../utils/tai/senses/look';
 import { screenTargets } from '../utils/tai/senses/vision';
-import { lookRetainPreference, setLookRetainPreference, subscribeLookRetain } from '../utils/tai/senses/lookDirect';
+import { lookPreferredTarget, lookRetainPreference, setLookPreferredTarget, setLookRetainPreference, subscribeLookPreferred, subscribeLookRetain, type LookPreferredTarget } from '../utils/tai/senses/lookDirect';
 import { NativeCallError } from '../utils/tai/nativeClient';
 import { applyOwnerAnswer, checksForLoop, runCheck } from '../utils/tai/acceptance';
 import { setAcceptanceRecord } from '../utils/tai/acceptanceStore';
@@ -44,6 +44,7 @@ export function TaiVisionEvidence(props: Props) {
   const retainPref = useSyncExternalStore(subscribeLookRetain, lookRetainPreference, lookRetainPreference);
   if (props.diagnostics) return <div className="tai-vision" data-tai-vision-diagnostics>
     <CapabilitySwitch glyph="◉" label="Save look images with the conversation" blurb="On this Mac only, within the saved-image quota" hint="Applies to looks you ask for in conversation. Off by default." on={retainPref} onToggle={setLookRetainPreference} />
+    <PreferredSources />
     <button type="button" className="btn btn-ghost" onClick={() => setOpened(true)} disabled={opened}>Open manual Look diagnostics</button>
     <p className="tai-fine">Conversation is the normal control (“look at my screen…”). This pane is for readiness checks and explicit source tests.</p>
     {opened && <VisionBody {...props} onClose={close} />}
@@ -52,6 +53,46 @@ export function TaiVisionEvidence(props: Props) {
     {active && <span className="tai-fine" role="status" data-tai-vision-status>{look.phase === 'clarifying' ? 'TAI asked: screen or camera? Nothing is selected or captured.' : PHASE_LABEL[look.phase]}</span>}
     {opened && <VisionBody {...props} onClose={close} />}
   </div>;
+}
+
+/**
+ * v6.8.5.3 Gate E corrective — the owner's preferred camera / display for conversational looks. Only an explicit choice
+ * here is a default (never list order or a device name); if it is not connected, TAI asks rather than switching. It is
+ * not a permission: macOS access and the per-look capture grant still apply.
+ */
+function PreferredSources() {
+  const camera = useSyncExternalStore(subscribeLookPreferred, () => lookPreferredTarget('camera'), () => null);
+  const display = useSyncExternalStore(subscribeLookPreferred, () => lookPreferredTarget('screen'), () => null);
+  const [found, setFound] = useState<{ camera: LookPreferredTarget[]; screen: LookPreferredTarget[] } | null>(null);
+  const [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null);
+  const load = async () => {
+    setBusy(true); setError(null);
+    try {
+      const [cams, targets] = await Promise.all([lookCameras(), screenTargets()]);
+      setFound({ camera: cams.map(c => ({ id: c.id, label: c.label })), screen: targets.targets.filter(t => t.kind === 'display').map(t => ({ id: t.id, label: t.label })) });
+    } catch (e) { setError(message(e)); }
+    finally { setBusy(false); }
+  };
+  const row = (source: LookSource, current: LookPreferredTarget | null) => {
+    const list = found?.[source];
+    const missing = !!current && !!list && !list.some(x => x.id === current.id);
+    const name = source === 'camera' ? 'camera' : 'display';
+    return <div className="tn-row" data-tai-look-preferred={source}>
+      <span className="tai-fine">Preferred {name}: <strong>{current ? current.label : 'Ask each time'}</strong>{missing && ' · not connected now (TAI will ask, not switch)'}</span>
+      {list && <select aria-label={`Preferred ${name}`} value={current && !missing ? current.id : ''} onChange={e => { const pick = list.find(x => x.id === e.target.value); setLookPreferredTarget(source, pick ?? null); }}>
+        <option value="">Ask each time</option>
+        {list.map(x => <option key={x.id} value={x.id}>{x.label}</option>)}
+      </select>}
+      {current && <button type="button" className="btn btn-ghost" onClick={() => setLookPreferredTarget(source, null)}>Clear</button>}
+    </div>;
+  };
+  return <section className="tai-vision-preferred" aria-label="Preferred look sources" data-tai-look-preferred-sources>
+    {row('camera', camera)}
+    {row('screen', display)}
+    {!found && <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => void load()}>{busy ? 'Listing devices…' : 'Choose preferred camera or display'}</button>}
+    {error && <p className="tn-error">{error}</p>}
+    <p className="tai-fine">Used when you ask TAI to look without naming a device. Listing devices captures nothing; macOS permission and each look's capture grant still apply.</p>
+  </section>;
 }
 
 function VisionBody({ session, onAsk, onStartLocal, onClose }: Props & { onClose: () => void }) {

@@ -13,7 +13,7 @@ export function createLocalTextAdapter(responder:TaiResponder):TaiVoiceAdapter {
     async sendText(turnId,text){const c=ctx;if(!c||stopped||c.signal.aborted)throw new Error('Start local text intelligence first');job?.abort();const mine=new AbortController();job=mine;
       const signal=AbortSignal.any([mine.signal,c.signal]),id=`local-text-${++turn}`;active=id;
       emit({type:'response.started',at:Date.now(),responseId:id,source:'qwen-local',model:responder.model,speechSource:'none'});
-      try{const answer=await responder.respond(text,{turnIndex:turn,origin:'typed',currentTurnId:turnId,history:c.getConversation?.(),behaviorText:(c.getBehavior?.()??c.behavior)?.text,signal,
+      try{const answer=await responder.respond(text,{turnIndex:turn,origin:'typed',currentTurnId:turnId,sessionId:c.sessionId,history:c.getConversation?.(),behaviorText:(c.getBehavior?.()??c.behavior)?.text,signal,
         onText:delta=>{if(!signal.aborted&&job===mine)emit({type:'response.generated',at:Date.now(),responseId:id,text:delta,cumulative:false});},
         onReceipt:receipt=>{if(!signal.aborted&&job===mine)emit({type:'response.local-receipt',at:Date.now(),responseId:id,receipt});},
         onEvidence:(receipts,recommendation)=>{if(!signal.aborted&&job===mine)emit({type:'response.evidence',at:Date.now(),responseId:id,receipts,recommendation});},

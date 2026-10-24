@@ -18,6 +18,7 @@ import { idbPutStrict } from '../../src/utils/idb';
 import { horizon, horizonFrame, __resetHorizonForTests, HORIZON_DEFAULTS } from '../../src/components/tai/horizon/horizonBus';
 import { HZ_FRAG } from '../../src/components/tai/horizon/horizonShader';
 import { lookState } from '../../src/utils/tai/senses/look';
+import { lookPreferredTarget } from '../../src/utils/tai/senses/lookDirect';
 import { acceptanceSnapshot } from '../../src/utils/tai/acceptanceStore';
 import { taiHistoryIndex, loadTaiTranscript } from '../../src/utils/tai/transcriptStore';
 import { taiTranscriptJson, taiTranscriptMarkdown } from '../../src/utils/tai/transcriptExport';
@@ -144,6 +145,19 @@ await provesAsync({ claim: ['v6851.vision_evidence', 'v6851.owner_preview', 'v68
     // The manual pane survives as diagnostics (TAI Tuning › Diagnostics), never on the mainstage.
     await click(usage.querySelector('[data-open-diagnostics]'));
     await until(() => !!document.querySelector('[data-tai-vision-diagnostics] button'), 'diagnostics entry');
+    // v6.8.5.3 Gate E corrective — the owner's explicit preferred camera (a default, never a permission); Clear restores asking.
+    const prefs = document.querySelector('[data-tai-look-preferred-sources]')!;
+    assert.match(prefs.textContent!, /Preferred camera: Ask each time/);
+    const nativeBefore = visionCalls().filter(c => c.path === '/tai/native/look' || c.path === '/tai/native/consent/grant').length;
+    await click(byText(prefs, /Choose preferred camera or display/));
+    const camSelect = prefs.querySelector('select[aria-label="Preferred camera"]')!;
+    assert.match(camSelect.textContent!, /Ask each time.*Studio Display Camera/);
+    await act(async () => { props(camSelect).onChange({ target: { value: 'cam-1' } }); }); await settle();
+    assert.deepEqual(lookPreferredTarget('camera'), { id: 'cam-1', label: 'Studio Display Camera' });
+    assert.match(prefs.textContent!, /Preferred camera: Studio Display Camera/);
+    assert.equal(visionCalls().filter(c => c.path === '/tai/native/look' || c.path === '/tai/native/consent/grant').length, nativeBefore, 'choosing a preference captures nothing and grants nothing');
+    await click(byText(prefs, /^Clear$/));
+    assert.equal(lookPreferredTarget('camera'), null);
     await click(byText(document.querySelector('[data-tai-vision-diagnostics]')!, /Open manual Look diagnostics/));
     await until(() => !!sheet(), 'diagnostics opened the manual pane');
     const fold = sheet()!;

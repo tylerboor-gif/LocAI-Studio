@@ -1,0 +1,80 @@
+{
+  "steps": [
+    {
+      "owner": "What am I holding?",
+      "expect": "Which camera should I look at\\? first: eMeet C960; second: iPhone Camera",
+      "captures": 0,
+      "generations": 0
+    },
+    {
+      "owner": "60",
+      "expect": "I heard “60\\.” Did you mean the eMeet C960 or the iPhone Camera\\?",
+      "captures": 0,
+      "generations": 0
+    },
+    {
+      "owner": "the eMeet",
+      "expect": "You are holding a red mug\\.",
+      "captures": 1,
+      "generations": 1
+    },
+    {
+      "owner": "Thanks. What colour was it?",
+      "expect": "Happy to help\\.",
+      "captures": 1,
+      "generations": 2
+    }
+  ],
+  "afterUnclear": {
+    "captures": 0,
+    "generations": 0
+  },
+  "looks": [
+    {
+      "app": "senses",
+      "source": "camera",
+      "deviceId": "emeet-uid",
+      "consentRef": "consent-camera-look-0001"
+    }
+  ],
+  "gens": [
+    {
+      "image": {
+        "ref": "img-000000000000000001",
+        "sha256": "eab81f946fa3d3345ef330469dca1b61957630a5a8c37b2e5b5292c3495d4f89"
+      },
+      "last": "What am I holding?",
+      "roles": [
+        "system",
+        "user",
+        "assistant",
+        "user",
+        "assistant",
+        "user"
+      ]
+    },
+    {
+      "image": null,
+      "last": "Thanks. What colour was it?",
+      "roles": [
+        "system",
+        "user",
+        "assistant",
+        "user",
+        "assistant",
+        "user",
+        "assistant",
+        "user"
+      ]
+    }
+  ],
+  "nativeLog": [
+    "/tai/native/invoke:cameras",
+    "/tai/native/invoke:cameras",
+    "/tai/native/consent/grant",
+    "/tai/native/look",
+    "/tai/local/generate",
+    "/tai/local/generate"
+  ],
+  "transcript": "\nYou What am I holding? typed\nTAI Which camera should I look at? first: eMeet C960; second: iPhone Camera. shown · Qwen3.5-4B on this Mac · text only\nYou 60 typed\nTAI I heard “60.” Did you mean the eMeet C960 or the iPhone Camera? You can also say “first”, “second”, or “cancel”. shown · Qwen3.5-4B on this Mac · text only\nYou the eMeet typed\nTAI You are holding a red mug. shown · Qwen3.5-4B on this Mac · text only◉ View vision evidence\nYou Thanks. What colour was it? typed\nTAI Happy to help. shown · Qwen3.5-4B on thi"
+}

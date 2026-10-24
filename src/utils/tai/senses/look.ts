@@ -172,6 +172,8 @@ export function noteLookSurface(next: string | null) {
   if (prev === next) return;
   if (['requested', 'selecting', 'capturing', 'confirming', 'armed'].includes(state.phase) && state.surface !== next) discardLook('surface-changed');
 }
+/** v6.8.5.3 Gate E corrective — the workspace on screen now (a pending "Which camera?" is bound to it). */
+export const lookSurface = () => surface;
 /** v6.8.5.3 Gate B — the host takes the look it just armed for THIS turn: single use, by operation, never by text. */
 export function takeArmedLook(operationId: number): ArmedLook | null {
   const a = state.armed;
