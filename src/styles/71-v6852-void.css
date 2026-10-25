@@ -172,3 +172,8 @@
   background: color-mix(in srgb, var(--bg2) 94%, transparent); color: var(--text); box-shadow: 0 8px 28px -10px rgba(0,0,0,.45); font-size: 13px; }
 .tai-look-consent p { margin: 0; }
 .tai-look-consent-actions { display: flex; gap: 8px; align-items: center; }
+
+/* One session Stop remains reachable beside send/route actions, independent of draft or busy state. */
+:is(.tai-panel[data-taui], .tai-whisper) .tai-void .taui-composer-bar .taui-stop { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 9px; border-color: #cf7777; color: #ffb5b5; }
+.tl-route-help { margin: 0; padding: 8px 12px; font-size: 11px; line-height: 1.4; color: var(--text-dim); border-bottom: 1px solid var(--border); }
+[data-tai-rehearsal] .tai-rehearse-grid { display: flex; flex-wrap: wrap; gap: 6px; }

@@ -12,7 +12,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useSharedProjects } from "../projectStore";
 import { loadProjects } from "../projectChat";
-import { commandSuggestions, parseCommand, chooseEntity, type NamedEntity, type NavigationPlan } from "./commands";
+import { commandSuggestions, parseCommand, chooseEntity, type CommandSuggestion, type NamedEntity, type NavigationPlan } from "./commands";
 import { emitTestLabEvent } from "./events";
 /** v6.8.5.3 Gate E reissue (C): what the host reports after asking for a route — it changed, it was already there, or it
  *  did not commit. A host that returns nothing (the original Test Lab contract) is treated as committed. */
@@ -59,8 +59,10 @@ export function useLabComposer({ active, onNavigate, onSay }: LabComposerOptions
   }, [active, menu, command]);
 
   const context = { projects, roundtables },
-    parsed = parseCommand(command, context),
-    suggestions = commandSuggestions(command, context);
+    parsed = parseCommand(command, context);
+  const suggestions: (CommandSuggestion & { entity?: NamedEntity })[] = !chosen && 'choices' in parsed && parsed.choices?.length
+    ? parsed.choices.map(entity => ({ text: command, description: entity.name, destination: `${parsed.command?.destination ?? 'Destination'} · ${entity.id}`, entity }))
+    : commandSuggestions(!command.trim() && menu ? '/' : command, context);
   const plan = chosen ?? (parsed.status === "ready" ? parsed.plan : null);
   /* A named Project/Roundtable needs the names list; a plain destination ("/hub", "/gallery") never waits for it. */
   const executable = !!plan && (!plan.entityId || (ready && namesReady));
@@ -105,18 +107,23 @@ export function useLabComposer({ active, onNavigate, onSay }: LabComposerOptions
   const onKeyDown = (e: { key: string; shiftKey?: boolean; nativeEvent?: { isComposing?: boolean }; preventDefault(): void }) => {
     if (e.nativeEvent?.isComposing) return;
     if (e.key === "Escape") { e.preventDefault(); setMenu(false); return; }
+    if (e.key === 'ArrowDown' && !menu && (!command.trim() || command.trimStart().startsWith('/'))) {
+      e.preventDefault(); setMenu(true); setIndex(0); return;
+    }
     if (menu && suggestions.length && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
       e.preventDefault();
       setIndex((i) => (i + (e.key === "ArrowDown" ? 1 : -1) + suggestions.length) % suggestions.length);
       return;
     }
+    if (e.key === "Tab" && !command.trim()) { setMenu(false); return; }
     if (e.key === "Enter" && e.shiftKey) return;
     if (e.key === "Enter" && executable && !busy) { e.preventDefault(); void navigate(); return; }
-    if (menu && suggestions.length && (e.key === "Enter" || e.key === "Tab")) { e.preventDefault(); select(suggestions[Math.min(index, suggestions.length - 1)].text); return; }
+    if (menu && suggestions.length && (e.key === "Enter" || e.key === "Tab")) { e.preventDefault(); selectSuggestion(Math.min(index, suggestions.length - 1)); return; }
     if (e.key === "Enter" && conversational && onSay) { e.preventDefault(); void say(); }
   };
-  const choose = (entity: NamedEntity) => { if ("choices" in parsed) { setChosen(chooseEntity(parsed, entity)); setMenu(false); } };
+  const choose = (entity: NamedEntity) => { if ("choices" in parsed) { setChosen(chooseEntity(parsed, entity)); setMenu(false); input.current?.focus(); } };
+  const selectSuggestion = (i: number) => { const s = suggestions[i]; if (!s) return; if (s.entity) choose(s.entity); else select(s.text); };
 
-  return { input, command, menu, setMenu, index, placement, suggestions, parsed, plan, planLabel, chosen, conversational, ready, namesReady, executable, busy, notice, error, update, select, refresh, navigate, say, onKeyDown, choose, canSay: !!onSay };
+  return { input, command, menu, setMenu, index, placement, suggestions, parsed, plan, planLabel, chosen, conversational, ready, namesReady, executable, busy, notice, error, update, select, refresh, navigate, say, onKeyDown, choose, selectSuggestion, canSay: !!onSay };
 }
 export type LabComposerModel = ReturnType<typeof useLabComposer>;

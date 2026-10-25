@@ -65,8 +65,8 @@ for (const presentation of ['full', 'mini'] as const) {
       assert.equal(action(el), 'busy'); assert.equal((el.querySelector('[data-composer-primary]') as HTMLButtonElement).disabled, true);
       // Live voice session: Stop, never a second Start.
       publishTaiStartAction({ ...BASE, live: true, liveMode: 'qwen-apple', voice: true }, own); await settle();
-      assert.equal(action(el), 'stop'); assert.equal(el.querySelector('[data-composer-session="start"]'), null);
-      await act(async () => (el.querySelector('[data-composer-primary]') as HTMLButtonElement).click()); assert.equal(stops, 1);
+      assert.equal(action(el), null, 'Stop has its own stable slot; no empty send action'); assert.equal(el.querySelector('[data-composer-session="start"]'), null);
+      await act(async () => (el.querySelector('[data-composer-session="stop"]') as HTMLButtonElement).click()); assert.equal(stops, 1);
       // Plain text → ↑ (send) even while live; resolved destination → ↗; unfinished "/" → nothing executable.
       await type(el, 'hello TAI');
       assert.equal(action(el), 'send'); assert.equal(el.querySelector('[data-composer-primary]')!.textContent, '↑');
@@ -104,34 +104,35 @@ await provesAsync({ claim: undefined as never, id: 'v6853.ec.route_outcome_is_tr
   } finally { off(); await act(async () => root.unmount()); el.remove(); }
 });
 
-await provesAsync({ claim: undefined as never, id: 'v6853.ec.destinations_popup_anchored', evidence: ['production-mount', 'production-behavior'], sourceRef: 'LabComposer Destinations: measured content height → taiComposerMenuRect at the composer opening; Escape returns focus' }, async () => {
-  const el = document.createElement('div'); document.body.append(el);
-  const root = createRoot(el);
-  const proto = Object.getPrototypeOf(document.createElement('div'));
-  const realRect = proto.getBoundingClientRect, realScroll = Object.getOwnPropertyDescriptor(proto, 'scrollHeight');
-  // The composer opening sits at y 700–760; the Destinations pill inside it; the popup's own content is 120 px tall.
-  proto.getBoundingClientRect = function (this: Element) {
-    if (this.matches?.('[data-composer-destinations]')) return { left: 500, top: 728, bottom: 756, right: 590, width: 90, height: 28, x: 500, y: 728, toJSON() {} };
-    if (this.matches?.('.tai-void, [data-tai-composer]')) return { left: 420, top: 700, bottom: 760, right: 1020, width: 600, height: 60, x: 420, y: 700, toJSON() {} };
-    return { left: 0, top: 0, bottom: 0, right: 0, width: 0, height: 0, x: 0, y: 0, toJSON() {} };
-  };
-  Object.defineProperty(proto, 'scrollHeight', { configurable: true, get(this: Element) { return this.matches?.('[data-composer-destination-popup]') ? 120 : 0; } });
+await provesAsync({ claim: undefined as never, id: 'v6854.c.slash_discovery_replaces_popup', evidence: ['production-mount', 'production-behavior'], sourceRef: 'LabComposer empty focus → canonical registry suggestions; selection fills draft, Escape preserves it' }, async () => {
+  const el = document.createElement('div'); document.body.append(el); const root = createRoot(el);
   try {
     await act(async () => root.render(<Harness presentation="full" />)); await settle(60);
-    const pill = el.querySelector('[data-composer-destinations]') as HTMLButtonElement;
-    let pillFocus = 0; pill.focus = () => { pillFocus++; };
-    await act(async () => pill.click()); await settle();
-    const pop = document.querySelector('[data-composer-destination-popup]') as HTMLElement;
-    assert.ok(pop); assert.equal(pop.style.position, 'fixed');
-    const top = parseFloat(pop.style.top), h = parseFloat(pop.style.maxHeight);
-    assert.equal(h, 120, 'sized to its content, not a fixed 260 px'); assert.equal(top + h, 700 - 6, 'its bottom edge sits on the composer opening (6 px gap), not floating above it');
-    assert.equal(parseFloat(pop.style.left), 500, 'aligned with its trigger');
-    await act(async () => props(pop).onKeyDown!({ key: 'Escape', stopPropagation() {} })); await settle();
-    assert.ok(!document.querySelector('[data-composer-destination-popup]'), 'Escape closes it'); assert.equal(pillFocus, 1, 'Escape returns focus to the pill');
-  } finally {
-    proto.getBoundingClientRect = realRect; if (realScroll) Object.defineProperty(proto, 'scrollHeight', realScroll); else delete proto.scrollHeight;
-    await act(async () => root.unmount()); el.remove();
-  }
+    const input = el.querySelector('#tl-command') as HTMLTextAreaElement;
+    assert.equal(el.querySelector('[data-composer-destinations]'), null);
+    const before = navigations;
+    await act(async () => props(input).onFocus!()); await settle();
+    const options = [...el.querySelectorAll('[role=option]')];
+    assert.ok(options.some(o => o.textContent?.includes('/gallery')));
+    assert.match(el.querySelector('.tl-route-help')!.textContent!, /draft stays unsent/);
+    await act(async () => (options.find(o => o.textContent?.includes('/gallery')) as HTMLButtonElement).click()); await settle();
+    assert.equal(input.value, '/gallery'); assert.equal(navigations,before,'mouse choice only fills an unsent route');
+    await act(async () => props(input).onFocus!()); await settle();
+    await act(async () => props(input).onKeyDown!({key:'Escape',preventDefault(){}})); await settle();
+    assert.equal(el.querySelector('[role=listbox]'),null); assert.equal(input.value,'/gallery','Escape keeps the draft');
+    await act(async()=>props(input).onKeyDown!({key:'ArrowDown',preventDefault(){}})); await settle();
+    assert.ok(el.querySelector('[role=listbox]'),'ArrowDown reopens suggestions without losing focus or draft');
+    await type(el,''); await act(async()=>props(input).onFocus!()); await settle();
+    let prevented=false;
+    await act(async()=>props(input).onKeyDown!({key:'Tab',preventDefault(){prevented=true;}})); await settle();
+    assert.equal(prevented,false,'Tab can reach Stop/other controls from empty discovery');
+    assert.equal(el.querySelector('[role=listbox]'),null);
+    await act(async()=>props(input).onFocus!()); await settle();
+    await act(async()=>props(input).onKeyDown!({key:'ArrowDown',preventDefault(){}})); await settle();
+    const selected = el.querySelector('[role=option][aria-selected=true] code')!.textContent;
+    await act(async()=>props(input).onKeyDown!({key:'Enter',preventDefault(){}})); await settle();
+    assert.equal(input.value,selected,'keyboard selection matches the highlighted choice'); assert.equal(navigations,before);
+  } finally { await act(async()=>root.unmount()); el.remove(); }
 });
 
 provesStatic({ claim: undefined as never, id: 'v6853.ec.one_start_authority', sourceRef: 'TaiConversation start → onStartAction; TaiAppHost composerNavigate = navigateAsked; components/tai imports' }, () => {

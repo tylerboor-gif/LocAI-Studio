@@ -261,7 +261,7 @@ export function useTaiConversationParts(p: TaiConversationProps) {
       <span className={`tai-live${micOn ? ' on' : ''}`} data-tai-mic={micOn ? 'on' : 'off'}>
         {micOn && p.ambientMic === 'hot' ? `● Ambient microphone on · waiting for your wake phrase · ${s.privacy.egress === 'none' ? 'audio stays on this Mac' : 'audio leaves this Mac'}` : micOn ? `● Microphone on · ${s.privacy.egress === 'none' ? 'audio stays on this Mac' : s.privacy.egress==='google-live' ? 'audio is sent to Google' : 'audio is sent to xAI'}` : s.mode === 'fixture' ? 'Rehearsal · simulated events · no audio' : live ? s.connectedAt!=null ? 'Transport connected · microphone off' : 'Connecting · microphone off' : s.mode === 'text' ? 'Typing only' : 'No live session'}
       </span>
-      {live && <button type="button" className="btn btn-ghost danger" data-tai-session="stop" onClick={p.onStop}>Stop session</button>}
+      {live && railStart && <button type="button" className="btn btn-ghost danger" data-tai-session="stop" onClick={p.onStop}>Stop session</button>}
       {speaking && <button type="button" className="btn btn-ghost" data-tai-session="interrupt" title={s.mode.startsWith('gemini-live-') ? 'Ends the Google Live connection. You can also just talk over TAI.' : undefined} onClick={p.onInterrupt}>Stop speaking</button>}
     </div>
   );

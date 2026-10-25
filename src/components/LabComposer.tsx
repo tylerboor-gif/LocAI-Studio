@@ -1,14 +1,12 @@
 /**
  * v6.8.3 Gate C — the Composer's view, rendered inside the TAI Companion through a slot. Lives in the Test Lab
  * layer (not components/tai) because it carries navigation authority via useLabComposer → onNavigate.
- * Ids, labels and ARIA wiring are unchanged from the v6.8.x Composer.
+ * The host retains navigation/session authority; this view keeps one shared draft and action row.
  */
 import {useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode} from 'react';
-import { createPortal } from 'react-dom';
-import { composerOpening, taiComposerMenuRect } from './tai/TaiConversation';
 import { requestTaiAttach, subscribeTaiAttach, taiAttachAvailable } from './tai/taiAttach';
+import { COMMANDS } from '../utils/testLab/commands';
 import { useSurfaceVoid } from '../surface/useSurfaceVoid';
-import { COMMANDS } from "../utils/testLab/commands";
 import type { LabComposerModel } from "../utils/testLab/useLabComposer";
 import { noteComposerMounted, requestTaiStart, requestTaiStop, subscribeTaiStartAction, taiStartAction } from "../utils/tai/sessionStartAction";
 
@@ -21,10 +19,6 @@ function revealApproval() {
   document.querySelector<HTMLInputElement>('[data-tai-consent], [data-google-live-consent]')?.focus({ preventScroll: true });
 }
 
-/** Home-screen quick destinations, derived from the production destination registry (never a hand-kept list).
- *  They only FILL the composer with a real command; Enter or the button acts. */
-const QUICK = COMMANDS.filter((c) => c.resolver === "destination");
-
 /**
  * v6.8.5.2 Gate E — `presentation` makes the universal composer the VOID: an opaque black opening in the Surface Field
  * (black in light and dark themes), with the honeycomb bent around it by the existing field shader. `full` sits under
@@ -33,30 +27,6 @@ const QUICK = COMMANDS.filter((c) => c.resolver === "destination");
  */
 export function LabComposer({ m, conversationHint, quick = false, presentation, autoFocus = false, controls, feedback }: { m: LabComposerModel; conversationHint: string; quick?: boolean; presentation?: 'full' | 'mini'; autoFocus?: boolean; controls?: ReactNode; feedback?: ReactNode }) {
   const root = useRef<HTMLDivElement>(null);
-  const [destinationsOpen,setDestinationsOpen]=useState(false);
-  const destinationButton=useRef<HTMLButtonElement>(null),destinationBox=useRef<HTMLDivElement>(null);
-  const [menuRect,setMenuRect]=useState<ReturnType<typeof taiComposerMenuRect>>({left:8,top:8,width:220,maxHeight:260});
-  useEffect(()=>{
-    if(!destinationsOpen)return;
-    const outside=(e:PointerEvent)=>{if(e.target instanceof Node&&!destinationBox.current?.contains(e.target)&&!destinationButton.current?.contains(e.target))setDestinationsOpen(false);};
-    document.addEventListener('pointerdown',outside);return()=>document.removeEventListener('pointerdown',outside);
-  },[destinationsOpen]);
-  useLayoutEffect(()=>{
-    if(!destinationsOpen)return;
-    /* v6.8.5.3 Gate E reissue (C): anchored like the Voice picker — measured to its own content (not a fixed 260 px that
-       left it floating above the opening), re-placed on resize, scroll, visual-viewport changes and content changes, and
-       closed if its trigger leaves the visible viewport. */
-    const place=()=>{const b=destinationButton.current;if(!b)return;const v=window.visualViewport,anchor=b.getBoundingClientRect();
-      const viewport={left:v?.offsetLeft??0,top:v?.offsetTop??0,width:v?.width??window.innerWidth,height:v?.height??window.innerHeight};
-      if(anchor.bottom<viewport.top||anchor.top>viewport.top+viewport.height){setDestinationsOpen(false);return;}
-      const desired=Math.min(320,Math.max(48,destinationBox.current?.scrollHeight||200));
-      const next=taiComposerMenuRect(anchor,viewport,desired,composerOpening(b));
-      setMenuRect(prev=>(Object.keys(next) as Array<keyof typeof next>).every(k=>next[k]===prev[k])?prev:next);};
-    place();destinationBox.current?.querySelector<HTMLElement>('select, button')?.focus();
-    const ro=typeof ResizeObserver==='undefined'?null:new ResizeObserver(place);if(destinationBox.current)ro?.observe(destinationBox.current);if(destinationButton.current)ro?.observe(destinationButton.current);
-    window.addEventListener('resize',place);window.addEventListener('scroll',place,true);window.visualViewport?.addEventListener('resize',place);window.visualViewport?.addEventListener('scroll',place);
-    return()=>{ro?.disconnect();window.removeEventListener('resize',place);window.removeEventListener('scroll',place,true);window.visualViewport?.removeEventListener('resize',place);window.visualViewport?.removeEventListener('scroll',place);};
-  },[destinationsOpen]);
   /* v6.8.5.3 Gate E reissue (C): the session Start the conversation publishes (this composer only displays and invokes it). */
   const sessionAction = useSyncExternalStore(subscribeTaiStartAction, taiStartAction, taiStartAction);
   const [startNote, setStartNote] = useState('');
@@ -71,8 +41,14 @@ export function LabComposer({ m, conversationHint, quick = false, presentation, 
     if(!m.command){input.style.height='36px';input.style.overflowY='hidden';return;}
     input.style.height='auto';const height=Math.min(148,Math.max(36,input.scrollHeight));input.style.height=`${height}px`;input.style.overflowY='auto';
   },[quick,m.command,m.input]);
-  const quickCommands = quick ? QUICK : [];
   const { plan, parsed, suggestions, menu, index } = m;
+  useEffect(() => {
+    if (!menu) return;
+    const outside = (e: PointerEvent) => { if (e.target && !root.current?.contains(e.target as Node)) m.setMenu(false); };
+    document.addEventListener('pointerdown', outside);
+    return () => document.removeEventListener('pointerdown', outside);
+  }, [menu, m.setMenu]);
+  useEffect(() => { if (menu) root.current?.querySelector(`#tl-option-${index}`)?.scrollIntoView?.({ block: 'nearest' }); }, [menu, index]);
   /* Shared pieces: identical ids, labels, ARIA and authority in both layouts. */
   const input = (
     <div className="tl-composer">
@@ -90,17 +66,22 @@ export function LabComposer({ m, conversationHint, quick = false, presentation, 
         aria-autocomplete="list"
         aria-activedescendant={menu && suggestions.length ? `tl-option-${Math.min(index, suggestions.length - 1)}` : undefined}
         onChange={(e) => m.update(e.target.value)}
-        onFocus={() => { if (m.command.startsWith("/")) m.setMenu(true); }}
+        onFocus={() => { if (!m.command.trim() || m.command.trimStart().startsWith("/")) m.setMenu(true); }}
+        onClick={() => { if (!m.command.trim() || m.command.trimStart().startsWith('/')) m.setMenu(true); }}
+        onBlur={() => m.setMenu(false)}
         onKeyDown={m.onKeyDown}
       />
       {menu && suggestions.length > 0 && (
-        <div id="tl-commands" className="tl-menu" data-placement={m.placement} role="listbox" aria-label="Slash commands">
+        <div className="tl-menu" data-placement={m.placement}>
+        <p id="tl-route-help" className="tl-route-help">Choose a destination · draft stays unsent. Arrows choose; Enter selects or opens a ready route; Esc closes.</p>
+        <div id="tl-commands" className="tl-route-options" role="listbox" aria-label="Slash commands" aria-describedby="tl-route-help">
           {suggestions.map((s, i) => (
-            <button key={`${s.text}-${i}`} id={`tl-option-${i}`} role="option" aria-selected={i === index} className={i === index ? "on" : ""}
-              onMouseDown={(e) => e.preventDefault()} onClick={() => m.select(s.text)}>
+            <button key={`${s.text}-${i}`} id={`tl-option-${i}`} role="option" tabIndex={-1} aria-selected={i === index} className={i === index ? "on" : ""}
+              onMouseDown={(e) => e.preventDefault()} onClick={() => m.selectSuggestion(i)}>
               <code>{s.text}</code><span>{s.description}</span><small>{s.destination}</small>
             </button>
           ))}
+        </div>
         </div>
       )}
     </div>
@@ -123,7 +104,7 @@ export function LabComposer({ m, conversationHint, quick = false, presentation, 
   );
   /* v6.8.5.3 Gate E reissue (C) — ONE context-aware primary action in the established slot:
        plain text → ↑ send · resolved destination → ↗ open (draft unsent) · unfinished "/" → nothing executable ·
-       empty + startable session → microphone (the conversation's own Start) · live session → Stop · starting → busy. */
+       empty + startable session → microphone (the conversation's own Start) · live session → separate always-reachable Stop · starting → busy. */
   const slash = m.command.trimStart().startsWith('/'), empty = !m.command.trim();
   const executable = m.executable;
   const startMic = () => { const r = requestTaiStart(); if (!r.started) { setStartNote(r.blocker); if (sessionAction.needsApproval) revealApproval(); } };
@@ -133,19 +114,13 @@ export function LabComposer({ m, conversationHint, quick = false, presentation, 
       ? <button className="btn btn-primary" data-composer-primary data-composer-action="navigate" aria-label="Open destination" disabled={!executable || m.busy} onClick={() => void m.navigate()}>{presentation ? <span aria-hidden="true">↗</span> : 'Open destination'}{!quick&&plan?.prompt ? " with draft" : ""}</button>
       : null;
   const sessionSlot = !quick || !empty ? null
-    : sessionAction.live ? <button type="button" className="btn btn-primary" data-composer-primary data-composer-action="stop" data-composer-session="stop" aria-label="Stop session" title="Stop the live session" onClick={() => requestTaiStop()}><span aria-hidden="true">■</span></button>
+    : sessionAction.live ? null
     : sessionAction.busy && sessionAction.startable ? <button type="button" className="btn btn-primary" data-composer-primary data-composer-action="busy" aria-busy="true" aria-label="Starting session" disabled><span aria-hidden="true" className="taui-busy">…</span></button>
     : sessionAction.startable ? <button type="button" className="btn btn-primary" data-composer-primary data-composer-action="start" data-composer-session="start" data-tai-session="start" aria-disabled={!sessionAction.canStart}
         aria-label={sessionAction.voice ? `Start ${sessionAction.label || 'voice session'}` : `Start ${sessionAction.label || 'session'} (text only)`} title={sessionAction.canStart ? `Start ${sessionAction.label}` : sessionAction.blocker}
         onClick={startMic}>{sessionAction.voice ? <MicIcon /> : <span aria-hidden="true">▸</span>}</button>
     : null;
   const refresh = <button className="btn btn-ghost" disabled={m.busy} onClick={() => void m.refresh()}>Refresh names</button>;
-  const destinations = quickCommands.length > 0 && (
-    <select className="locai-select taui-destinations" aria-label="Destinations (fills composer)" data-taui-destinations value="" disabled={m.busy || !m.namesReady} onChange={e => { if (e.target.value) {m.select(e.target.value);setDestinationsOpen(false);} }}>
-      <option value="">Destinations</option>
-      {quickCommands.map(c => <option key={c.command} value={c.command}>{c.description}</option>)}
-    </select>
-  );
   const messages = <>{m.error && <p role="alert" className="tl-error">{m.error}</p>}{m.notice && <p role="status">{m.notice}</p>}</>;
 
   if (quick) {
@@ -156,15 +131,13 @@ export function LabComposer({ m, conversationHint, quick = false, presentation, 
         {...(presentation ? { 'data-void-presentation': presentation, 'data-void-deform': deform } : {})}>
         {input}
         <div className="tai-composer-actions taui-composer-bar" role="group" aria-label="Composer actions">
-          {/* Gate P review: the attachment "+" leads the row, left of Destinations. */}
+          {/* Gate P review: the attachment "+" leads the row. */}
           {presentation&&<button type="button" className="btn btn-ghost taui-attach" data-composer-attach aria-label="Attach image" title="Attach image" disabled={!canAttach||m.busy} onClick={()=>requestTaiAttach()}><span aria-hidden="true">+</span></button>}
-          <button ref={destinationButton} type="button" className="btn btn-ghost" data-composer-destinations aria-haspopup="dialog" aria-expanded={destinationsOpen} onClick={()=>setDestinationsOpen(!destinationsOpen)} aria-label="Destinations"><span className="taui-label-roomy">Destinations</span><span className="taui-label-compact" aria-hidden="true">Routes</span></button>
-          {destinationsOpen&&createPortal(<div ref={destinationBox} role="dialog" aria-label="Destinations and route details" className="taui-composer-popover" data-composer-destination-popup style={{position:'fixed',...menuRect}}
-            onKeyDown={e=>{if(e.key==='Escape'){e.stopPropagation();setDestinationsOpen(false);destinationButton.current?.focus();}}}>{destinations}{status}{choices}{messages}</div>,document.body)}
           {controls ?? refresh}
           <div className="taui-composer-status" role="status" aria-live="polite" aria-atomic="true">
             {m.error?<span role="alert" className="tl-error" title={m.error}>{m.error}</span>:m.notice?<span title={m.notice}>{m.notice}</span>:startNote?<span data-composer-start-note title={startNote}>{startNote}</span>:plan?<span title={`Draft ready · ${m.planLabel} · Not sent`}>Draft ready · Not sent</span>:slash&&parsed.status!=='ready'?<span data-composer-slash-note title={parsed.message}>{parsed.message}</span>:feedback??'No provider call'}
           </div>
+          {sessionAction.live && <button type="button" className="btn btn-ghost taui-stop" data-composer-session="stop" data-tai-session="stop" aria-label="Stop session" aria-keyshortcuts="Control+Alt+." title="End the TAI session · Ctrl+Alt+." onClick={() => requestTaiStop()}><span aria-hidden="true">■</span><span>Stop</span></button>}
           {(m.conversational&&m.canSay)||executable ? primary : sessionSlot}
         </div>
       </div>
@@ -177,7 +150,6 @@ export function LabComposer({ m, conversationHint, quick = false, presentation, 
         {status}
         {choices}
         <div className="tai-composer-actions">{primary}{refresh}</div>
-        {destinations}
         {messages}
       </div>
     </div>

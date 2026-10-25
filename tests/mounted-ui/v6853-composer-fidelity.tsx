@@ -69,11 +69,12 @@ proves({ claim: undefined as never, id: 'v6853.p.menus_attach_to_their_pill', ev
   assert.equal(b.top, 116); assert.ok(b.maxHeight <= 700 - 8 - 116);
 });
 
-provesStatic({ claim: undefined as never, id: 'v6853.p.menus_use_the_anchor_policy', sourceRef: 'TaiConversation VoicePill + LabComposer Destinations' }, () => {
+provesStatic({ claim: undefined as never, id: 'v6853.p.menus_use_the_anchor_policy', sourceRef: 'TaiConversation VoicePill anchor policy; LabComposer canonical slash list' }, () => {
   // Voice pill and Destinations both use it, with the composer opening as the anchor bound.
   assert.match(src('src/components/tai/TaiConversation.tsx'), /taiComposerMenuRect\(anchor,viewport,desired,composerOpening\(button\.current\)\)/);
   // v6.8.5.3 Gate E reissue (C): Destinations now measures its own content like the Voice pill (same policy, same bound).
-  assert.match(src('src/components/LabComposer.tsx'), /taiComposerMenuRect\(anchor,viewport,desired,composerOpening\(b\)\)/);
+  assert.doesNotMatch(src('src/components/LabComposer.tsx'), /data-composer-destinations|data-composer-destination-popup/, 'the obsolete second route popover is retired');
+  assert.match(src('src/components/LabComposer.tsx'), /aria-label="Slash commands"/);
   assert.doesNotMatch(src('src/components/tai/TaiConversation.tsx') + src('src/components/LabComposer.tsx'), /composerMenuAvoid|tai-stage-frame/, 'the old stage-avoidance policy is gone');
 });
 
@@ -125,7 +126,8 @@ provesStatic({ claim: undefined as never, id: 'v6853.p2.void_under_the_backdrop'
   assert.match(css, /--void-top: #000; --void-floor: #05071a;/); assert.match(css, /--void-deep-cell: 20px;/);
   assert.match(css, /--void-pill-border: rgba\(255,255,255,\.08\); --void-pill-border-active: rgba\(255,255,255,\.22\);/);
   // The attachment "+" leads the row, left of Destinations.
-  assert.ok(comp.indexOf('data-composer-attach') < comp.indexOf('data-composer-destinations'));
+  assert.ok(comp.indexOf('data-composer-attach') < comp.indexOf('{controls ?? refresh}'));
+  assert.doesNotMatch(comp, /data-composer-destinations/,'slash discovery replaces the redundant permanent pill');
 });
 
 finishEvidenceSuite('v6.8.5.3 Gate P — composer fidelity contracts (no pixels or Mac layout claimed here)');

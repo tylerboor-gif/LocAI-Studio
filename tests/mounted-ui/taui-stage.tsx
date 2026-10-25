@@ -87,23 +87,14 @@ await provesAsync({ claim: ["v6831.taui.unboxed_stage", "v6831.taui.home_prototy
   Object.defineProperty(window, "innerHeight", { configurable: true, value: 800 });
   try {
     await act(async () => domRoot.render(<TestLab onNavigate={async p => { nav.push(p); }} />)); await settle();
-    const destinationsPill = host.querySelector<HTMLButtonElement>('button[data-composer-destinations]');
-    assert.ok(destinationsPill, "the accessible Destinations pill is mounted");
-    assert.equal(destinationsPill.getAttribute("aria-label"), "Destinations");
-    assert.equal(destinationsPill.getAttribute("aria-expanded"), "false");
-    destinationsPill.getBoundingClientRect = () => ({ left: 24, right: 132, top: 640, bottom: 680, width: 108, height: 40, x: 24, y: 640, toJSON() { return {}; } } as DOMRect);
-    await act(async () => destinationsPill.click()); await settle();
-    const menu = document.querySelector<HTMLElement>('[data-composer-destination-popup]');
-    assert.ok(menu, "the Destinations pill opens its actual route menu");
-    const dropdown = menu.querySelector<HTMLSelectElement>('select[data-taui-destinations]');
-    assert.ok(dropdown, "the real accessible route selector is inside the menu");
-    const options = Array.from(dropdown.options).filter(o => o.value);
-    assert.deepEqual(options.map(o => o.value), COMMANDS.filter(c => c.resolver === 'destination').map(c => c.command));
-    const chosen = options[0].value;
-    await act(async () => {
-      options[0].selected = true;
-      dropdown.dispatchEvent(new (document.defaultView as any).Event("change", { bubbles: true }));
-    }); await settle();
+    assert.equal(host.querySelector('[data-composer-destinations]'),null,'redundant destination pill is retired');
+    const input = host.querySelector<HTMLTextAreaElement>('#tl-command')!;
+    const props = (el: Element) => (el as unknown as Record<string, Record<string, (e?: unknown) => void>>)[Object.keys(el).find(k => k.startsWith('__reactProps'))!];
+    await act(async()=>props(input).onFocus()); await settle();
+    const options = [...host.querySelectorAll<HTMLButtonElement>('[role=option]')];
+    assert.ok(options.length, 'empty-input focus discovers real destination choices');
+    const chosen = options[0].querySelector('code')!.textContent;
+    await act(async()=>options[0].click()); await settle();
     assert.equal(host.querySelector<HTMLTextAreaElement>("#tl-command")?.value, chosen, "route selection fills the unsent composer draft");
     assert.equal(nav.length, 0, "route selection does not navigate");
     assert.equal(foreign, 0, "route selection makes no provider or network call");
