@@ -122,3 +122,6 @@ scenario("E12-revised-wake-rejected", [.partial("Hey Tai private"), .partial("He
 scenario("E13-provisional-pause-never-answers", [.partial("Hey Tai first"), .wait(5000), .partial("Hey Tai first question continued"), .wait(5000), .final("Hey Tai first question continued fully")], Expect(finals: ["first question continued fully"], wakes: 1, counters: ["addressedTurns": 1]))
 
 scenario("E14-delayed-own-echo-rejected", [.final("Hey Tai first question"), .wait(1200), .playbackStart, .playbackEnd(true), .replyEnd, .echo(true), .final("private echo")], Expect(finals: ["first question"], wakes: 1, counters: ["echoGated": 1]))
+
+scenario("E15-start-before-deadline-can-finish", [.final("Hey Tai first question"), .wait(1200), .playbackStart, .playbackEnd(true), .replyEnd, .wait(19000), .partial("second"), .wait(2000), .final("second question fully")], Expect(finals: ["first question", "second question fully"], wakes: 1, counters: ["engagedFollowUpTurns": 1]))
+scenario("E16-stalled-provisional-returns-ambient", [.final("Hey Tai first question"), .wait(1200), .playbackStart, .playbackEnd(true), .replyEnd, .partial("unrelated"), .wait(9000), .final("private words")], Expect(finals: ["first question"], wakes: 1, counters: ["unaddressedDiscarded": 1]))

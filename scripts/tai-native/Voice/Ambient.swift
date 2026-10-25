@@ -159,7 +159,11 @@ final class AmbientEngine {
         if !addressed && !duringSpeech {
             let n = wakeLength(heard)
             if n > 0 { addressed = true; wakeWords = n; bump("wakes"); bump("wake.\(phraseLabel(n, heard))"); emit("ambientWake", ["turnId": turnId]) }
-            else if let until = addressedUntil, t <= until { addressed = true; wakeWords = 0; followUp = engaged }
+            else if let until = addressedUntil, t <= until {
+                addressed = true; wakeWords = 0; followUp = engaged
+                // Speech arrived within the inactivity window. Let that utterance finish under the hard cap.
+                addressedUntil = nil; followUpTimer?.cancel()
+            }
         }
         // Ambient hypotheses stay native until closure: a revised wake must not leak unrelated provisional words.
         turnTimer?.cancel()
@@ -169,7 +173,17 @@ final class AmbientEngine {
     /// The utterance ended. Addressed words become a turn; everything else is dropped here and now.
     func closeTurn() {
         // Only settled recognition can authorize an ambient model turn. A provisional pause may still grow.
-        guard !finalized.isEmpty, volatile.isEmpty else { return }
+        guard !finalized.isEmpty, volatile.isEmpty else {
+            // A stalled provisional recognizer must not hold engagement open until the five-minute cap.
+            let e = epoch, id = turnId
+            turnTimer = schedule(6000) { [weak self] in
+                guard let self, self.enabled, self.epoch == e, self.turnId == id else { return }
+                self.finalized = ""; self.volatile = ""; self.addressed = false
+                if let end = self.audioEnd { self.lastAudioEnd = end }
+                self.endEngagement("recognition-timeout")
+            }
+            return
+        }
         let heard = [finalized, volatile].filter { !$0.isEmpty }.joined(separator: " ")
         finalized = ""; volatile = ""
         guard enabled, !heard.isEmpty else { return }
