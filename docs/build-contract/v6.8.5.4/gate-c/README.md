@@ -1,3 +1,5 @@
+> **Current status:** The owner explicitly accepted Gate C on October 25. The historical hold below is superseded. A newer B refinement centers the two-line readout on the actual stage/horizon, preserving the 15-second cadence; remaining D/E/F builder work and the pre-grid stop are in [the current handoff](../HANDOFF.md). Preserve the original receipts below.
+
 # v6.8.5.4 Gate C — composer consolidation and owner header amendment
 
 **IMPLEMENTED / OWNER FULL–MINI STOP & ROUTE SMOKE PENDING / NOT RELEASE QUALIFICATION.**

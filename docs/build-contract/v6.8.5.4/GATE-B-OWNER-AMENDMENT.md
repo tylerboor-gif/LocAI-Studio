@@ -1,3 +1,5 @@
+> **Superseded alignment only:** The later owner instruction centers the greeting/date group over Full TAI's actual Event Horizon rather than the entire header row. The 15-second cadence remains. See [the latest presentation refinement and screenshots](gate-b-refinement/README.md). The original direction below remains historical evidence.
+
 # Gate B owner acceptance and alignment/cadence amendment
 
 The owner verified Gate B working and authorized continuing Gate C. During Gate C, the owner requested a slower **15-second** Test Lab rotation and confirmed centering across the **entire canonical header row**, including title and navigation.

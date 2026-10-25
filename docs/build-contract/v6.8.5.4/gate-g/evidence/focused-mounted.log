@@ -1,0 +1,33 @@
+
+══ suite mounted-ui — Mounted UI behavior (8 files) ══
+
+━━ tests/mounted-ui/roundtable-presentation-scope.tsx ━━
+  PASS    tests/mounted-ui/roundtable-presentation-scope.tsx · compile 723 ms · run 1142 ms
+
+━━ tests/mounted-ui/v6835-horizon-lifecycle.tsx ━━
+  PASS    tests/mounted-ui/v6835-horizon-lifecycle.tsx · compile 103 ms · run 180 ms
+
+━━ tests/mounted-ui/v6853-d2-navigation.tsx ━━
+  PASS    tests/mounted-ui/v6853-d2-navigation.tsx · compile 546 ms · run 2671 ms
+
+━━ tests/mounted-ui/v6853-horizon-phase-continuity.ts ━━
+  PASS    tests/mounted-ui/v6853-horizon-phase-continuity.ts · compile 75 ms · run 293 ms
+
+━━ tests/mounted-ui/v6853-tai-host-lifecycle.tsx ━━
+  PASS    tests/mounted-ui/v6853-tai-host-lifecycle.tsx · compile 499 ms · run 2583 ms
+
+━━ tests/mounted-ui/v6854-composer-safety.tsx ━━
+  PASS    tests/mounted-ui/v6854-composer-safety.tsx · compile 426 ms · run 1947 ms
+
+━━ tests/mounted-ui/v6854-test-lab-header.tsx ━━
+  PASS    tests/mounted-ui/v6854-test-lab-header.tsx · compile 107 ms · run 167 ms
+
+━━ tests/mounted-ui/v6854-ticket-context.tsx ━━
+  PASS    tests/mounted-ui/v6854-ticket-context.tsx · compile 527 ms · run 482 ms
+
+Environment: nested Node denied: EPERM · free disk 28306 MB · free memory 31400 MB
+
+EXECUTED 8 (PASS 8) · REUSED 0 · SKIPPED (not claimed) 0 · FAILED 0 · UNKNOWN 0 · NOT RUN 0 · wall 13 s
+
+Bench suites: all 8 files in 1 suites passed.
+Report: /workspace/artifacts/LocAI-v6854/frozen-mounted/summary.json

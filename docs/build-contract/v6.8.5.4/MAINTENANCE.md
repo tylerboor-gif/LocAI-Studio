@@ -1,3 +1,9 @@
+# Current maintenance continuation — October 25
+
+Gate F1 is now implemented: current established-config lint **325 errors / 205 warnings → 321 / 205**, with four bounded repairs and focused evidence. [Inventory, rules, files and limits](gate-f/README.md). #56 remains open. The historical verification matrix/authorized closure receipts below remain valid; do not repeat closures. Gate C was owner-accepted. #71's newest stage-alignment amendment, #63 whole-room findings and #53 representative performance evidence remain open. See [the final builder handoff](HANDOFF.md). Additional issue comments were initially blocked by automatic approval review, then posted after the owner explicitly authorized GitHub notes. Exact comment receipts are linked from the handoff; all four remain OPEN.
+
+---
+
 # v6.8.5.4 verification-only maintenance matrix
 
 The owner explicitly reports these items user-verified and authorizes closing corresponding GitHub issues if source checks pass. This supersedes the pasted plan's default no-automatic-closure rule. These are existing fixes, not new UI acceptance or independent release qualification.

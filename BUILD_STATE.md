@@ -1,3 +1,19 @@
+# v6.8.5.4 — builder complete; STOP before grid/final qualification
+
+The owner explicitly accepted Gate C and requested completion of remaining builder work, then a stop before the test grid or final qualification. **That boundary is now reached.** Branch `feat/v6.8.5.4-refinement`; clean tested source `888bf8b76a53179fbc28caf633826f20a219b2fa`, tree `7f1b0194db2fe2f5caf00e6345cd6f1f1bd095e7`. Builder source/test digest `2b1fdc25d0f402f203024339bcab88a856f6cdd65f702ab2e669a9d74f24a6cc` (1,293 entries; exact algorithm/file list in handoff). Later closeout is documentation-only. Package/lock/type version stays **6.8.5.3** pending candidate acceptance and mechanical bump authorization; explicit 6.8.5.4 regression manifest is prepared with all 17 suites retained.
+
+Latest owner B amendment supersedes whole-header-row centering: greeting above date, centered on the real Full TAI stage/horizon; **15-second cadence retained**. Full frame rises 16–31 px while same-page comparison shows **0 px composer movement**, with dimensions unchanged. More opaque Mini controls; one-shot reduced-motion ring redraw fixes a reproduced stale painted center. Both themes, Companion/Tuning and 3440/1440/1100/800 screenshots provided. New visual review remains owner-pending.
+
+D compact ticket disclosure and truthful latest-reply result implemented; unsent pending seed survives Unlink. E source/empty-profile investigation documented; populated Mac profile unavailable and cause unproven, so **deferred without Hub patch**. F current lint **325/205 → 321/205**, not clean. Original #25/#61/#24/#54 closures retained. New B/D review, #63 whole-room findings, #53 performance evidence and #56 remaining debt stay open.
+
+On the exact clean source: **10 focused files executed / 10 PASS / no reuse, skips, failures, unknowns or not-run selections**; npm build PASS. No complete grid or final qualification. Swift unavailable; latest sandbox nested-Node environment probe says EPERM despite the ten selected executions passing. No new native/paid-provider acceptance inferred.
+
+[Full handoff, commands, source hashes, actual screenshots, limits and continuation](docs/build-contract/v6.8.5.4/HANDOFF.md). **Do not start the grid, qualifier, version bump, merge, tag or release without the later owner direction.** Four additional issue-status comments were initially blocked by automatic approval review, then **posted after the owner explicitly authorized GitHub notes**; URLs/IDs and OPEN read-back states are in the handoff. Branch pushes and earlier verification closures are complete. This notes authorization does not authorize the grid or qualification.
+
+Historical entries below remain preserved and are superseded by this current state.
+
+---
+
 # v6.8.5.4 — Gate C owner smoke hold; header amendment included
 
 Branch `feat/v6.8.5.4-refinement`, current source/test `f2e133789ebcfb0014890e3e4a5ee580c3f8f237`, tree `e1d86e309ac7f54c4044b4bf25c807e718e7ccd3`; product implementation `4de05cd`, owner header amendment `9ab34cf`. Version remains **6.8.5.3**. Owner verified the previous Gate A/B checkpoint and requested **15-second** greeting rotation and centring across the entire header row; those later directions supersede the historical seven-second layout/cadence receipts.
