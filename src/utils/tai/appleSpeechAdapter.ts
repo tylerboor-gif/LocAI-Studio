@@ -331,7 +331,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
       case 'ambientEngagement':
         if (ctx && captureAmbient) {
           noteAmbientEngagement(e.engaged === true);
-          if (e.engaged === true && e.reason === 'wake' && typeof e.epoch === 'number' && Number.isInteger(e.epoch) && e.epoch !== acknowledgedEpoch && ambientCapture()) {
+          if (e.engaged === true && e.reason === 'wake' && typeof e.epoch === 'number' && Number.isInteger(e.epoch) && e.epoch > 0 && (acknowledgedEpoch === null || e.epoch > acknowledgedEpoch) && ambientCapture()) {
             acknowledgedEpoch = e.epoch;
             const pending = acknowledgeWake(ctx);
             wakeAcknowledgment = pending;

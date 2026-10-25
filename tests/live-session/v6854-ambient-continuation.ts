@@ -71,7 +71,14 @@ await provesAsync({ claim: undefined as never, id: `v6854.ambient.native_playbac
     push({ type: 'ambientEngagement', engaged: false });
     assert.equal(horizonStateFor('listening', getAmbient().armed && !getAmbient().engaged), 'ambient');
     assert.equal(commands.filter(b => b.cmd === 'start').length, 1, 'visual transitions create no new capture');
+    push({ type: 'ambientEngagement', engaged: true, reason: 'wake', epoch: 3 });
+    await until(() => commands.filter(b => b.cmd === 'speak').length === 5);
+    push({ type: 'ambientEngagement', engaged: true, reason: 'wake', epoch: 1 });
+    push({ type: 'final', turnId: 'ambient-u4', text: 'Cancelled question', ambient: true });
     await c.stop();
+    await pause();
+    assert.equal(history.length, 3, 'Stop during acknowledgment prevents the queued model request');
+    assert.equal(commands.filter(b => b.cmd === 'speak').length, 5, 'older epochs cannot replay the cue');
     noteAmbientEngagement(false);
     push({ type: 'ambientEngagement', engaged: true });
     assert.equal(getAmbient().engaged, false, 'stale native stream cannot revive engagement after Stop');
