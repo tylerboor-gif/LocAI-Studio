@@ -1,0 +1,171 @@
+{
+  "scope": "Disposable empty Linux browser profile; NOT representative owner-Mac history. No performance patch or improvement claim.",
+  "samplesPerCondition": 5,
+  "sameProfileBeforeAfterPatch": "Not applicable: no patch justified or made",
+  "conditions": {
+    "cold": {
+      "committedArrival": {
+        "medianMs": 298.5,
+        "minMs": 110.20000000298023,
+        "maxMs": 431.3999999985099,
+        "samplesMs": [
+          431.3999999985099,
+          142.09999999403954,
+          316.8999999985099,
+          298.5,
+          110.20000000298023
+        ]
+      },
+      "firstListPublication": {
+        "medianMs": 352.1000000014901,
+        "minMs": 133.89999999850988,
+        "maxMs": 524.2000000029802,
+        "samplesMs": [
+          524.2000000029802,
+          218.0,
+          367.1000000014901,
+          352.1000000014901,
+          133.89999999850988
+        ]
+      },
+      "paintOpportunity": {
+        "medianMs": 1868.3999999985099,
+        "minMs": 1413.0,
+        "maxMs": 3777.7000000029802,
+        "samplesMs": [
+          3777.7000000029802,
+          1868.3999999985099,
+          1789.6000000014901,
+          1881.5,
+          1413.0
+        ]
+      },
+      "longTasks": [
+        {
+          "count": 5,
+          "maxMs": 2708
+        },
+        {
+          "count": 3,
+          "maxMs": 1612
+        },
+        {
+          "count": 1,
+          "maxMs": 321
+        },
+        {
+          "count": 2,
+          "maxMs": 304
+        },
+        {
+          "count": 5,
+          "maxMs": 1089
+        }
+      ],
+      "frameGaps": [
+        {
+          "count": 6,
+          "maxMs": 1816.6000000000004
+        },
+        {
+          "count": 3,
+          "maxMs": 1549.9000000000005
+        },
+        {
+          "count": 3,
+          "maxMs": 966.6999999999998
+        },
+        {
+          "count": 3,
+          "maxMs": 1050
+        },
+        {
+          "count": 6,
+          "maxMs": 683.3000000000002
+        }
+      ]
+    },
+    "warm": {
+      "committedArrival": {
+        "medianMs": 213.39999999850988,
+        "minMs": 167.5,
+        "maxMs": 285.19999999552965,
+        "samplesMs": [
+          232.60000000149012,
+          285.19999999552965,
+          167.5,
+          204.10000000149012,
+          213.39999999850988
+        ]
+      },
+      "firstListPublication": {
+        "medianMs": 213.39999999850988,
+        "minMs": 167.5,
+        "maxMs": 285.19999999552965,
+        "samplesMs": [
+          232.60000000149012,
+          285.19999999552965,
+          167.5,
+          204.10000000149012,
+          213.39999999850988
+        ]
+      },
+      "paintOpportunity": {
+        "medianMs": 316.1000000014901,
+        "minMs": 208.29999999701977,
+        "maxMs": 427.79999999701977,
+        "samplesMs": [
+          292.79999999701977,
+          427.79999999701977,
+          208.29999999701977,
+          338.69999999552965,
+          316.1000000014901
+        ]
+      },
+      "longTasks": [
+        {
+          "count": 1,
+          "maxMs": 237
+        },
+        {
+          "count": 1,
+          "maxMs": 288
+        },
+        {
+          "count": 1,
+          "maxMs": 169
+        },
+        {
+          "count": 1,
+          "maxMs": 208
+        },
+        {
+          "count": 1,
+          "maxMs": 216
+        }
+      ],
+      "frameGaps": [
+        {
+          "count": 1,
+          "maxMs": 299.90000000000146
+        },
+        {
+          "count": 3,
+          "maxMs": 150
+        },
+        {
+          "count": 1,
+          "maxMs": 183.29999999999927
+        },
+        {
+          "count": 2,
+          "maxMs": 183.39999999999964
+        },
+        {
+          "count": 2,
+          "maxMs": 216.59999999999945
+        }
+      ]
+    }
+  }
+}
