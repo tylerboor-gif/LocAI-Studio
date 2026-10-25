@@ -1,7 +1,7 @@
 /** Exact root-relative resolution shared by verification and viewer. */
 export function canonicalizeLocalRef(raw: string): { ok: true; name: string } | { ok: false; reason: string } {
   const value = (raw || '').trim().split(/[?#]/)[0].replace(/\\/g, '/');
-  if (!value || /[\x00-\x1f%]/.test(value) || /^[a-z][a-z\d+.-]*:/i.test(value) || value.startsWith('/')) return { ok: false, reason: 'not-local' };
+  if (!value || (value.includes('%') || [...value].some(char => char.codePointAt(0)! < 32)) || /^[a-z][a-z\d+.-]*:/i.test(value) || value.startsWith('/')) return { ok: false, reason: 'not-local' };
   const parts = value.split('/').filter(p => p && p !== '.');
   if (parts.includes('..')) return { ok: false, reason: 'traversal' };
   return parts.length ? { ok: true, name: parts.join('/') } : { ok: false, reason: 'empty' };
