@@ -3943,8 +3943,8 @@ export default function App() {
             onAppend={() => { if (link.pending) entry?.setInput(`${entry.input}\n\n${link.pending}`); setInteractLinks(prev => ({ ...prev, [page]: { ...link, pending: null } })); }}
             onDismissPending={() => setInteractLinks(prev => ({ ...prev, [page]: { ...link, pending: null } }))}
             latestReply={last ? { raw: last.content, provider: link.space, model: entry?.model } : null}
-            onAttach={() => { if (last) attachReplyAsDiagnosis({ ticketIds: link.ticketIds, raw: last.content, surface: 'interact', surfaceId: page, provider: link.space, model: entry?.model, dossier: link.dossier, independent: link.independent }); }}
-            onUnlink={() => setInteractLinks(prev => { const next = { ...prev }; delete next[page]; return next; })}
+            onAttach={() => last ? attachReplyAsDiagnosis({ ticketIds: link.ticketIds, raw: last.content, surface: 'interact', surfaceId: page, provider: link.space, model: entry?.model, dossier: link.dossier, independent: link.independent }) : 0}
+            onUnlink={() => setInteractLinks(prev => { const next = { ...prev }; if (link.pending) next[page] = { ...link, ticketIds: [] }; else delete next[page]; return next; })}
           />
         );
       })()}

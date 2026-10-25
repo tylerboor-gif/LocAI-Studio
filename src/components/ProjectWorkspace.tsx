@@ -1373,12 +1373,12 @@ export function ProjectWorkspace({ provider, accent, models, onSend, onRunAppToo
           const link = handoffLinks[chat.id] ?? { ticketIds: chat.ticketIds ?? [] };
           const last = [...chat.messages].reverse().find(m => m.role === 'assistant' && m.content.trim());
           return (
-            <HandoffBanner linked={link} pendingText={handoffPending}
+            <HandoffBanner key={chat.id} linked={link} pendingText={handoffPending}
               onReplace={() => { if (handoffPending) setInput(handoffPending); setHandoffPending(null); }}
               onAppend={() => { if (handoffPending) setInput(prev => `${prev}\n\n${handoffPending}`); setHandoffPending(null); }}
               onDismissPending={() => setHandoffPending(null)}
               latestReply={last ? { raw: last.content, provider: last.provider, model: last.model } : null}
-              onAttach={() => { if (last) attachReplyAsDiagnosis({ ticketIds: link.ticketIds, raw: last.content, surface: 'project', surfaceId: project?.id, provider: last.provider ?? provider, model: last.model, dossier: link.dossier, independent: link.independent }); }}
+              onAttach={() => last ? attachReplyAsDiagnosis({ ticketIds: link.ticketIds, raw: last.content, surface: 'project', surfaceId: project?.id, provider: last.provider ?? provider, model: last.model, dossier: link.dossier, independent: link.independent }) : 0}
             />
           );
         })() : null}

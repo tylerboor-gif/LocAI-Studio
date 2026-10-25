@@ -1146,16 +1146,20 @@ export function RoundtableWorkspace({
           </HubSheet>
         )}
         <LabDraftNotice prompt={labDraft} onAppend={() => { if (labDraft) setInput(prev => `${prev}\n\n${labDraft}`); setLabDraft(null); }} onDismiss={() => setLabDraft(null)} />
-        {chat && (handoffLinks[chat.id] || chat.ticketIds?.length) ? (() => {
+        {chat && (handoffLinks[chat.id] || chat.ticketIds?.length || handoffPending) ? (() => {
           const link = handoffLinks[chat.id] ?? { ticketIds: chat.ticketIds ?? [] };
           const last = [...transcript].reverse().find(m => m.speaker && m.content.trim());
           return (
-            <HandoffBanner linked={link} pendingText={handoffPending}
+            <HandoffBanner key={chat.id} linked={link} pendingText={handoffPending}
               onReplace={() => { if (handoffPending) setInput(handoffPending); setHandoffPending(null); }}
               onAppend={() => { if (handoffPending) setInput(prev => `${prev}\n\n${handoffPending}`); setHandoffPending(null); }}
               onDismissPending={() => setHandoffPending(null)}
               latestReply={last ? { raw: last.content, provider: last.speaker, model: last.model } : null}
-              onAttach={() => { if (last) attachReplyAsDiagnosis({ ticketIds: link.ticketIds, raw: last.content, surface: 'roundtable', surfaceId: project?.id, provider: last.speaker, model: last.model, dossier: link.dossier, independent: link.independent }); }}
+              onAttach={() => last ? attachReplyAsDiagnosis({ ticketIds: link.ticketIds, raw: last.content, surface: 'roundtable', surfaceId: project?.id, provider: last.speaker, model: last.model, dossier: link.dossier, independent: link.independent }) : 0}
+              onUnlink={() => {
+                setHandoffLinks(prev => { const next = { ...prev }; delete next[chat.id]; return next; });
+                setProjects(prev => prev.map(p => p.id !== project?.id ? p : { ...p, chats: p.chats.map(c => c.id !== chat.id ? c : { ...c, ticketIds: [] }), updatedAt: Date.now() }));
+              }}
             />
           );
         })() : null}
