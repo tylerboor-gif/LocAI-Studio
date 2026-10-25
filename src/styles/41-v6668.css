@@ -115,3 +115,10 @@
 .saved-prompt-row small { color:var(--text-dimmer); }
 
 .app-shell[data-destination="interact"] .topbar { border-bottom:0; background:var(--bg); box-shadow:none; }
+
+/* Test Lab's readout shares the existing publication; navigation remains its direct sibling. */
+.studio-banner:has(> .test-lab-greeting) { gap: 12px 24px; flex-wrap: wrap; }
+.test-lab-greeting { display: flex; flex: 1 1 180px; align-items: baseline; justify-content: flex-start; gap: 6px 16px; flex-wrap: wrap; min-width: 0; color: var(--text-dim); font-size: 12px; }
+.test-lab-hello { color: var(--text); font-weight: 500; overflow-wrap: anywhere; }
+.test-lab-greeting time { white-space: nowrap; font-size: 11px; }
+

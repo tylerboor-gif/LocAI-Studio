@@ -44,7 +44,10 @@ await provesAsync({ claim: ["v6831.taui.unboxed_stage", "v6831.taui.home_prototy
   const ctx = panel.find((n) => n.props?.["aria-label"] === "About this experiment");
   assert.match(txt(ctx), /home-screen prototype/i); assert.match(txt(ctx), /None · experiment only/); assert.match(txt(ctx), /not model internals/, "honesty note stays with the experiment context");
   const centre = panel.find((n) => n.props?.className === "taui-center");
-  assert.match(txt(centre), /Good (morning|afternoon|evening|night)/);
+  assert.doesNotMatch(txt(centre), /Good (morning|afternoon|evening|night)/, 'the floating greeting moved to the canonical header');
+  const greeting = r.root.find(n => n.type === 'div' && n.props['data-test-lab-greeting'] !== undefined);
+  assert.match(txt(greeting), /Good (morning|afternoon|evening|night)/);
+  assert.ok(centre.find(n => n.props?.className === 'taui-status'), 'real session status remains associated with the stage');
   assert.ok(centre.find((n) => n.props?.className === "tai-stage-frame"), "the stage sits in the centre column");
   assert.ok(centre.find((n) => n.props?.className === "taui-composer").find((n) => n.props?.id === "tl-command"), "one composer floats under the orb");
   const session = panel.find((n) => n.props?.["aria-label"] === "Voice and session");

@@ -776,17 +776,11 @@ const portalTo = (el: HTMLElement | undefined, node: ReactNode) => el ? createPo
    TAI is the unboxed centre. Around it, panes sit where a home screen would put them: what this experiment is
    (left), how TAI listens and speaks (right), and one floating composer under the orb. Presentation only: the
    session, composer and lifecycle are all owned by the host and arrive as nodes and callbacks. */
-function greetingFor(d: Date): string {
-  const h = d.getHours();
-  return h < 5 ? 'Good night' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
-}
 function TaiStage({ hidden = false, conversation, composerHeld = null, mode, stageFrame, liveness, controls, reactions, rehearse, hud, honesty, lifecycle, context, renderSettings }: {
   hidden?: boolean; conversation: TaiConversationProps; composerHeld?: number | null; mode: string; stageFrame: ReactNode; liveness: ReactNode; controls: ReactNode; reactions: ReactNode; rehearse: ReactNode;
   hud?: ReactNode; honesty: ReactNode; lifecycle?: ReactNode; context?: ReactNode; renderSettings?: (content:ReactNode)=>ReactNode;
 }) {
   const parts = useTaiConversationParts(conversation);
-  const [now, setNow] = useState(() => new Date());
-  useEffect(() => { const t = window.setInterval(() => setNow(new Date()), 60_000); return () => window.clearInterval(t); }, []);
   const settings=<section className="tai-contextual-settings" aria-label="TAI contextual settings" data-tai-contextual-settings>
     <h3>TAI · intelligence &amp; session</h3>{parts.sessionPanel}
     <p className="tai-fine">These controls reuse the Studio settings rail. Session diagnostics report source facts, not model quality or a settled invoice.</p>
@@ -807,11 +801,7 @@ function TaiStage({ hidden = false, conversation, composerHeld = null, mode, sta
       <div className="taui-center">
         {/* v6.8.3.2 reissue — the renderer readout sits in the stage's upper right, sized by its content. */}
         {hud && <div className="taui-hud-slot" data-taui-hud>{hud}</div>}
-        <header className="taui-greeting">
-          <p className="taui-hello">{greetingFor(now)}</p>
-          <p className="taui-date"><time dateTime={now.toISOString().slice(0, 10)}>{now.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</time></p>
-          {parts.status}
-        </header>
+        <header className="taui-status">{parts.status}</header>
         <div className="taui-stage">{stageFrame}{parts.streamer}</div>
         <div className="taui-conversation" aria-label="TAI conversation">
           {/* v6.8.5.2: while the Mini composer holds the one composer, this space keeps its height (the stage never moves). */}

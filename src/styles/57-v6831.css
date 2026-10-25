@@ -31,11 +31,9 @@
 
 /* Centre: greeting, live status, the unboxed stage, transcript, floating composer. */
 .taui-center { display: flex; flex-direction: column; align-items: center; gap: 10px; min-width: 0; }
-.taui-greeting { display: grid; justify-items: center; gap: 2px; text-align: center; }
-.taui-hello { margin: 0; font-size: clamp(22px, 2.3vw, 32px); font-weight: 600; letter-spacing: -.01em; }
-.taui-date { margin: 0 0 6px; font-size: 13px; color: var(--text-dim); }
-.taui-greeting .tai-conv-head { justify-content: center; }
-.taui-greeting .tai-live { margin-right: 0; }
+.taui-status { display: grid; justify-items: center; gap: 2px; text-align: center; }
+.taui-status .tai-conv-head { justify-content: center; }
+.taui-status .tai-live { margin-right: 0; }
 .taui-stage { width: 100%; }
 .tai-panel[data-taui] .tai-stage-frame {
   height: clamp(380px, 58vh, 720px); border: 0; border-radius: 0; box-shadow: none;
