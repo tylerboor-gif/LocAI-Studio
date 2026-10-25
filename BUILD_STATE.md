@@ -1,3 +1,13 @@
+# v6.8.5.4 — Gate A owner accepted; acknowledgement added; Gate B visual hold
+
+Branch `feat/v6.8.5.4-refinement`. Source `bc1adc2a786de95d7de5ed2363f8fae85f06cbb4` (tree `61a1b035298459c656ebfca6c925ff6b05708d83`); version **6.8.5.3**. Owner reports Gate A native conversation smoke successful and authorizes continuation. Added built-in local “What's up?” once per new native wake engagement; no model request, actual playback before the question's answer, same selected native voice. Follow-ups do not repeat it; Stop during the cue cancels the queued question. Cue's own native acoustic check remains pending.
+
+Gate B moves greeting/local date into the one canonical Test Lab header publication with Companion/Tuning navigation. Shared Welcome phrases rotate every 7 seconds there; Welcome remains 15 seconds. Native status stays above TAI. Six selected mounted files, three voice files and production build PASS; no full grid. [Gate B source, receipts, screenshots and limits](docs/build-contract/v6.8.5.4/gate-b/README.md). Existing accepted Gate A, historical evidence and issue closures are preserved.
+
+**STOP for the plan's Gate B owner visual review.** Check both views, actual header rotation/date, resulting Full placement/size and Mini/Full return. Linux browser receipts do not replace owner Mac GPU/native speech acceptance. On acceptance continue Gate C control consolidation, then D/E/F/G. Do not bump version or run independent qualification before their later explicit acceptance/authorization gates.
+
+---
+
 # v6.8.5.4 refinement — Gate A native smoke hold
 
 Branch `feat/v6.8.5.4-refinement`, from exact main `d0d916d83069d12d6ed760fd1b15cea0585031ba`. Source `1dff606ed1e06bde89d443fd1d959127643bf2f1` (native deadline follow-up to `4c38da5`): bounded ambient continuation, native playback-gated 20-second window, five-minute cap, same session/history, truthful engagement/origin and revocation. Focused 16/16 files and production build PASS at 4c38da5; the native-only deadline follow-up passes its two affected focused files. Swift scenarios remain unexecuted. Swift/native simulations NOT RUN (no compiler); no acoustic/Mac acceptance claimed. Version remains 6.8.5.3.
