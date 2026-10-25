@@ -1,0 +1,7 @@
+PASS v685.m1.native_routes_stream_guard_and_cancel — production-callsite+production-behavior @ createTaiServices → /tai/native/* (services.mjs) → supervisor → fixture broker; request close cancels the call in the app
+PASS v685.m1.speech_api_served_by_voice_app_path — production-callsite+production-behavior @ LOCAI_TAI_VOICE_PATH=broker: /tai/speech/launch|command|events|stop served by the Voice app through the broker with the v6.8.3 event vocabulary
+PASS v685.m1.browser_native_client_and_trace — production-callsite+production-behavior @ nativeClient.ts → launcher HTTP → broker; streamed NDJSON; abort cancels; receipts join request-trace as local-zero
+PASS v685.m1.native_check_report — production-behavior+artifact @ runNativeCheck (fixture) → .locai/native/report.json check section; no token in the report
+PASS v685.loopa.signing_read_from_saved_build — production-behavior @ services.mjs status() reads the build section written by npm run tai:native-check (loop A observation 3)
+
+v6.8.5 M1 native launcher routes, Voice.app speech path and browser client (fixture broker): all production assertions passed. $0 — no provider, no network.

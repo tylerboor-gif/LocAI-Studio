@@ -1,0 +1,5 @@
+
+> locai-studio@6.8.5.3 tai:ambient-sim
+> node scripts/tai-native/ambient-sim.mjs
+
+NOT RUN — No Swift toolchain (set LOCAI_SWIFTC or put swiftc on PATH).

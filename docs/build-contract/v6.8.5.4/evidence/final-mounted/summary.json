@@ -1,0 +1,75 @@
+{
+ "runner": "tqe-1",
+ "startedAt": "2026-10-25T00:39:02.253Z",
+ "commit": "4c38da57464949bcb59abad70e4d9e6f3c2cc6d2",
+ "dirty": false,
+ "treeHash": "a17d05541d556a584ecf4ef12200260d02e69723029cc955cd1cb1de7ebe1f61",
+ "env": {
+  "node": "v24.19.0",
+  "platform": "linux",
+  "arch": "x64",
+  "esbuild": "0.28.2",
+  "runner": "tqe-1",
+  "vars": [
+   "LANG=C.UTF-8",
+   "LC_ALL=C.UTF-8"
+  ]
+ },
+ "argv": [
+  "--suite",
+  "mounted-ui",
+  "decision-lab.tsx",
+  "export-button-portal",
+  "v6831-controls",
+  "roundtable-presentation-scope",
+  "tai-rail-rehome",
+  "v6853-tai-host-lifecycle",
+  "--no-cache",
+  "--report-dir",
+  "/workspace/artifacts/LocAI-v6854/final-mounted"
+ ],
+ "mode": {
+  "impacted": false,
+  "since": null,
+  "reusePasses": false,
+  "compileCache": false,
+  "analyzeOnly": false,
+  "noCache": true,
+  "timeoutMs": 0
+ },
+ "knownNondeterministic": [
+  {
+   "file": "tests/hub-execution/502-complete-job.tsx",
+   "issue": "HX-502 — root cause found 2026-10-11 (fixed 50 ms sleep raced a delayed successful model reply); replaced by a bounded condition wait. OPEN until the final full grid confirms; never reused until then."
+  }
+ ],
+ "wallMs": 17648,
+ "finishedAt": "2026-10-25T00:39:20.687Z",
+ "complete": true,
+ "counts": {
+  "EXECUTED": 6,
+  "PASSED": 6,
+  "REUSED": 0,
+  "SKIPPED": 0,
+  "FAILED": 0,
+  "UNKNOWN": 0,
+  "NOT_RUN": 0,
+  "ANALYZED": 0
+ },
+ "unqualified": [],
+ "totals": {
+  "compileMs": 2055,
+  "runMs": 15548,
+  "totalMs": 17608
+ },
+ "environment": {
+  "at": "2026-10-25T00:39:02.998Z",
+  "node": "v24.19.0",
+  "execPath": "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+  "nestedNode": "ok",
+  "freeDiskMb": 28892,
+  "freeMemMb": 32491
+ },
+ "stopReason": null,
+ "failureClasses": {}
+}

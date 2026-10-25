@@ -1,0 +1,4 @@
+PASS apple.discovery_independent_of_capture_not_malformed_empty — production-behavior @ Actual Apple adapter with helper protocol fixture
+PASS apple.provisional_vs_confirmed_interruption_and_heard_truth — production-behavior @ Actual helper → Apple adapter → shared session controller → retained generated/heard turns
+
+Native protocol deterministic boundary proof only; acoustic leakage and audible voice need owner Mac acceptance: all production assertions passed. $0 — no provider, no network.
