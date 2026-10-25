@@ -28,7 +28,7 @@ export function ResearchTargetPill({draft,target,editedPrompt,onRemove,result}:{
  const source=target??draft;if(!isResearchDraft(source))return null;const packet=source.packet;
  const close=()=>{setOpen(false);trigger.current?.focus();};
  const sources=result?researchSources(result.text,result.events):[];
- const findings=result&&target?researchFindings(target,result.text):[];
+ const findings=open&&result&&target?researchFindings(target,result.text):[];
  const populated=findings.filter(f=>f.value||f.evidence.length);
  return <span className="research-target" ref={root} data-research-target={packet.model} onKeyDown={event=>{if(open&&event.key==='Escape'){event.preventDefault();event.stopPropagation();close();}}}>
   <button type="button" ref={trigger} className="research-target-pill" aria-expanded={open} aria-controls={id} aria-haspopup="dialog" onClick={()=>setOpen(v=>!v)}>Research Target · {packet.model}</button>

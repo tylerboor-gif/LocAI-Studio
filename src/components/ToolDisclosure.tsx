@@ -87,7 +87,7 @@ function Row({ ev }: { ev: ChatToolEvent }) {
       >
         <span className="tool-disclosure-glyph" aria-hidden>{meta.glyph}</span>
         <span className="tool-disclosure-label">{meta.label}</span>
-        <span className="tool-disclosure-title">{ev.title}</span>{ev.tool==='web_search'&&<span className="tool-disclosure-count">{ev.links?.length??0} structured sources</span>}
+        <span className="tool-disclosure-title">{ev.title}</span>{ev.tool==='web_search'&&<span className="tool-disclosure-count">{ev.links?.length??0} structured {ev.links?.length===1?'source':'sources'}</span>}
         {hasBody && <span className="tool-disclosure-caret" aria-hidden>{open ? '▾' : '▸'}</span>}
       </button>
 
