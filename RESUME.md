@@ -1,3 +1,15 @@
+# v6.8.5.4 — Gate C owner smoke hold; header amendment included
+
+Branch `feat/v6.8.5.4-refinement`, current source/test `f2e133789ebcfb0014890e3e4a5ee580c3f8f237`, tree `e1d86e309ac7f54c4044b4bf25c807e718e7ccd3`; product implementation `4de05cd`, owner header amendment `9ab34cf`. Version remains **6.8.5.3**. Owner verified the previous Gate A/B checkpoint and requested **15-second** greeting rotation and centring across the entire header row; those later directions supersede the historical seven-second layout/cadence receipts.
+
+Implemented C: persistent one-row composer Stop alongside send/routes, existing controller teardown and emergency Control+Option+. on Mac; redundant Destinations/above-stage Stop retired only with safe replacements; empty-focus slash discovery and named-choice IDs; all six unique reaction previews rehomed to Tuning Diagnostics with labelled receipts. Reproduced pending-look confirmation snapshot loop corrected without changing consent/expiry/grants. Genuine Mini mic/status readout and fallback Stop remain.
+
+Focused results: 19 distinct files latest PASS, 20 executions (19 passing / 1 preserved stale-placement assertion failure corrected test-only), no reused/skipped/unknown selected files; version/typecheck/build PASS. Browser Full/Mini Stop/draft/route smoke passes in both themes with no native/generation calls. Entire-row header centre error ≤0.008 px at 3440/1440/1100/800, no document overflow. [Exact commands, reports, screenshots, failure provenance and Mac smoke](docs/build-contract/v6.8.5.4/gate-c/README.md).
+
+**STOP for the plan's Gate C owner Full/Mini visual and actual Stop/route smoke.** This review includes the requested 15-second/centred header amendment. On acceptance resume D Roundtable compact context, E representative Hub timing RCA, F bounded lint, G final handoff. Do not restart accepted A/B or the previous verification closures. #71 remains open pending C acceptance; #25/#61/#24/#54 remain closed. No full grid, version bump, main merge, tag or official release.
+
+---
+
 # v6.8.5.4 — Gate A owner accepted; acknowledgement added; Gate B visual hold
 
 Branch `feat/v6.8.5.4-refinement`. Source `bc1adc2a786de95d7de5ed2363f8fae85f06cbb4` (tree `61a1b035298459c656ebfca6c925ff6b05708d83`); version **6.8.5.3**. Owner reports Gate A native conversation smoke successful and authorizes continuation. Added built-in local “What's up?” once per new native wake engagement; no model request, actual playback before the question's answer, same selected native voice. Follow-ups do not repeat it; Stop during the cue cancels the queued question. Cue's own native acoustic check remains pending.

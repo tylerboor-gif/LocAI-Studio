@@ -1,0 +1,4 @@
+PASS v6851.c.one_camera_look_inspected_confirmed_answered_and_graded — production-mount+production-callsite @ TestLab → TaiCompanion stage → TaiVisionEvidence (captureLook → showCapture → confirmLook) → controller.say → local text adapter → Qwen responder; horizon visionStage; Acceptance store
+PASS v6851.c.event_horizon_vision_follows_the_real_lifecycle — source-static (downgraded: static check) @ horizonBus VISION_PROFILES + horizonFrame aperture/scan uniforms; horizonShader u_aperture/u_scan inside the photon ring
+
+v6.8.5.1 Gate C — Vision Evidence and TAI vision states, mounted (scripted launcher; no camera, MLX or GPU claim): all production assertions passed (1 behavioural label downgraded to static/helper evidence). $0 — no provider, no network.
