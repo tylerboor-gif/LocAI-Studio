@@ -1,8 +1,8 @@
 # v6.8.5.4 refinement — Gate A native smoke hold
 
-Branch `feat/v6.8.5.4-refinement`, from exact main `d0d916d83069d12d6ed760fd1b15cea0585031ba`. Source `4c38da57464949bcb59abad70e4d9e6f3c2cc6d2`: bounded ambient continuation, native playback-gated 20-second window, five-minute cap, same session/history, truthful engagement/origin and revocation. Final focused 16/16 files and production build PASS. Swift/native simulations NOT RUN (no compiler); no acoustic/Mac acceptance claimed. Version remains 6.8.5.3.
+Branch `feat/v6.8.5.4-refinement`, from exact main `d0d916d83069d12d6ed760fd1b15cea0585031ba`. Source `1dff606ed1e06bde89d443fd1d959127643bf2f1` (native deadline follow-up to `4c38da5`): bounded ambient continuation, native playback-gated 20-second window, five-minute cap, same session/history, truthful engagement/origin and revocation. Focused 16/16 files and production build PASS at 4c38da5; the native-only deadline follow-up passes its two affected focused files. Swift scenarios remain unexecuted. Swift/native simulations NOT RUN (no compiler); no acoustic/Mac acceptance claimed. Version remains 6.8.5.3.
 
-[Gate A report, exact commands, limits and native smoke](docs/build-contract/v6.8.5.4/GATE-A.md). [Verification-only maintenance matrix](docs/build-contract/v6.8.5.4/MAINTENANCE.md): #25/#61/#24/#54 code checks pass, owner reports user verification and authorizes closure. Other gates remain pending.
+[Gate A report, exact commands, limits and native smoke](docs/build-contract/v6.8.5.4/GATE-A.md). [Verification-only maintenance matrix](docs/build-contract/v6.8.5.4/MAINTENANCE.md): #25/#61/#24/#54 code checks pass and all four are CLOSED on GitHub under explicit owner verification/closure authority. Other gates remain pending.
 
 **STOP at the plan's Gate A for owner-Mac speech smoke.** Resume Gate B canonical header only after the native behavior review. Preserve source checkpoint and historical evidence; no version bump, full grid, merge, tag or release. Separate independent qualification requires later owner authorization.
 

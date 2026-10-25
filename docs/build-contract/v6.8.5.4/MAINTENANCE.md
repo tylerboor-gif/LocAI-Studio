@@ -10,3 +10,7 @@ The owner explicitly reports these items user-verified and authorizes closing co
 | #54 | VERIFIED ALREADY FIXED | TaiNativeRail text uses tn-pre wrapping/overflow containment in 68-tai-native.css; acceptanceStore retains results outside component lifetime. tai-rail-rehome.tsx PASS confirms On/Off, Diagnostics/Tuning ownership and retained session controls; v6853-tai-host-lifecycle.tsx PASS confirms one app-wide host. Owner rail verification supplied. #65/#66 remain separate. |
 
 Source: 4c38da57464949bcb59abad70e4d9e6f3c2cc6d2. Final 6/6 mounted receipts are in evidence/final-mounted. No speculative patches to these maintenance fixes. #63 remains open for whole-room findings; #53 needs representative measurement; #56 lint inventory/reduction remains pending. GitHub closure outcomes are recorded after push.
+
+## GitHub outcome
+
+After handoff 21ae2aa was pushed and remote-verified, #25, #61, #24 and #54 were closed as completed with issue-specific evidence comments. API responses confirm CLOSED / completed; exact comment links in evidence/issue-closures.json. No other issue was closed.
