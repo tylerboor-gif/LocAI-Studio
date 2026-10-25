@@ -1,0 +1,15 @@
+
+══ suite live-session — TAI live session / voice / local Governor (2 files) ══
+
+━━ tests/live-session/tai-voice-bargein.ts ━━
+  FAILED  tests/live-session/tai-voice-bargein.ts · compile 166 ms · run 8648 ms
+
+━━ tests/live-session/v6853-speech-turn-integrity.ts ━━
+  PASS    tests/live-session/v6853-speech-turn-integrity.ts · compile 59 ms · run 1442 ms
+
+Environment: nested Node ok · free disk 28196 MB · free memory 32154 MB
+
+EXECUTED 2 (PASS 1) · REUSED 0 · SKIPPED (not claimed) 0 · FAILED 1 · UNKNOWN 0 · NOT RUN 0 · wall 10 s
+
+Bench suites: FAILED tests/live-session/tai-voice-bargein.ts
+Report: /workspace/artifacts/LocAI-v6854/reissue-iii/voice-repro/summary.json

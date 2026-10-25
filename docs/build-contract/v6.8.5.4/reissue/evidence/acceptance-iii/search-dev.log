@@ -1,0 +1,18 @@
+
+══ suite surface-parity — Surface parity / capability matrix (3 files) ══
+
+━━ tests/surface-parity/conversation-presentation-parity.tsx ━━
+  PASS    tests/surface-parity/conversation-presentation-parity.tsx · compile 225 ms · run 300 ms
+
+━━ tests/surface-parity/gemini-evidence-in-turn.tsx ━━
+  PASS    tests/surface-parity/gemini-evidence-in-turn.tsx · compile 597 ms · run 595 ms
+
+━━ tests/surface-parity/gemini-search-widget.tsx ━━
+  PASS    tests/surface-parity/gemini-search-widget.tsx · compile 231 ms · run 325 ms
+
+Environment: nested Node ok · free disk 28196 MB · free memory 32147 MB
+
+EXECUTED 3 (PASS 3) · REUSED 0 · SKIPPED (not claimed) 0 · FAILED 0 · UNKNOWN 0 · NOT RUN 0 · wall 2 s
+
+Bench suites: all 3 files in 1 suites passed.
+Report: /workspace/artifacts/LocAI-v6854/reissue-iii/search-dev/summary.json

@@ -1,3 +1,11 @@
+# Corrective Reissue III — incomplete: native voice BLOCKED
+
+Source/tests **9d499199594421408841a03ef797defe8792c3b3**. Research summary/parser/full inspector and actual retained Google widget presentation implemented; targeted UI/adapter checks, typecheck and production build PASS. Native matching code remains unchanged pending the owner-required actual Swift reproducer. Swift is absent; the official download host returns proxy 403, the active runtime still has the previous allowlist, and no restart control is exposed. A minimal draft adds `download.swift.org`; runtime application/reconnection is required. Native verification is **BLOCKED**, not PASS; this is not a completed candidate.
+
+[Current report, screenshots and exact resume steps](docs/build-contract/v6.8.5.4/reissue/HANDOFF.md) · [Progress](docs/build-contract/v6.8.5.4/reissue/PROGRESS.md). Preserve completed UI work/evidence; resume native reproduction, correction and affected checks when official compiler access is available. Version 6.8.5.3; #53 deferred/open and #56 unresolved. No full grid, qualification, version bump, merge or release. Historical entries below are superseded where the new owner instruction applies.
+
+---
+
 # Owner-Visual Corrective Reissue II — complete; STOP for owner review
 
 Preserved baseline **c8dc830**; final source/tests **067cf23761e1d679b29ce37ba92a50aed89656c3**. Original Google suggestions now fit a compact activity group; returned Research Target inspectors lead with unverified candidate fields and retain canonical/raw evidence; Full TAI status reuses the existing composer footer, with the failed rim publisher retired. Native/session/provider and financial authority remain unchanged.

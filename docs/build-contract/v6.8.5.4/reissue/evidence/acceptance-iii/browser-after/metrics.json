@@ -1,0 +1,418 @@
+[
+  {
+    "theme": "light",
+    "width": 1440,
+    "sizes": [
+      {
+        "box": {
+          "x": 42,
+          "y": 795.453125,
+          "width": 310,
+          "height": 64
+        },
+        "inner": {
+          "background": "rgb(250, 250, 250)",
+          "container": {
+            "w": 294,
+            "h": 48
+          },
+          "links": 9,
+          "carousel": {
+            "w": 260,
+            "scrollWidth": 1966
+          },
+          "sandbox": "allow-same-origin allow-popups allow-popups-to-escape-sandbox",
+          "geometry": {
+            "left": 0,
+            "top": 0,
+            "width": 0,
+            "height": 0,
+            "transform": "none"
+          }
+        }
+      },
+      {
+        "box": {
+          "x": 340,
+          "y": 795.453125,
+          "width": 310,
+          "height": 64
+        },
+        "inner": {
+          "background": "rgb(250, 250, 250)",
+          "container": {
+            "w": 294,
+            "h": 48
+          },
+          "links": 9,
+          "carousel": {
+            "w": 260,
+            "scrollWidth": 1966
+          },
+          "sandbox": "allow-same-origin allow-popups allow-popups-to-escape-sandbox",
+          "geometry": {
+            "left": 0,
+            "top": 0,
+            "width": 0,
+            "height": 0,
+            "transform": "none"
+          }
+        }
+      },
+      {
+        "box": {
+          "x": 42,
+          "y": 871.453125,
+          "width": 310,
+          "height": 64
+        },
+        "inner": {
+          "background": "rgb(250, 250, 250)",
+          "container": {
+            "w": 294,
+            "h": 48
+          },
+          "links": 9,
+          "carousel": {
+            "w": 260,
+            "scrollWidth": 1966
+          },
+          "sandbox": "allow-same-origin allow-popups allow-popups-to-escape-sandbox",
+          "geometry": {
+            "left": 0,
+            "top": 0,
+            "width": 0,
+            "height": 0,
+            "transform": "none"
+          }
+        }
+      }
+    ],
+    "popupMetrics": {
+      "height": 409.078125,
+      "scrollHeight": 407,
+      "text": "kimi / kimi-k3.1-owner-format-fixture×unqualified · Candidate researchgemini / gemini-research-fixture7 candidate findings · 11 unresolved · 6 reported sourcesSend to HubView full research evidenceResearcher-reported findings · not independently verified.modalities.inputCandidate: Text and imagesCanonical: Unknown · Requires verificationModel claim: Verified (researcher claim) · 1 reported source(s)limits.contextCandidate: 1,048,576 tokensCanonical: Unknown · Requires verificationModel claim: Verified · 1 reported source(s)reasoning.effortLevelsCandidate: low, medium, highCanonical: Unknown · Requires verificationModel claim: Documentation finding · 1 reported source(s)All 8 findingstemperatureCandidate: 0–1 · Canonical: Unknown · Requires verificationModel claim: model proposaltools.functionCallingCandidate: Supported · Canonical: Unknown · Requires verificationModel claim: PASStransport.restrictionsCandidate: OpenAI-compatible chat; streaming · Canonical: Unknown · Requires verificationModel claim: Proposedpricing.inputCandidate: Unresolved · Canonical: Unknown · Requires verificationModel claim: Unresolvedlifecycle.deprecationCandidate: No deprecation notice found · Canonical: Unknown · Requires verificationModel claim: Unverified",
+      "fields": 8,
+      "raw": 0
+    },
+    "inspector": {
+      "x": 260,
+      "y": 68.90625,
+      "width": 920,
+      "height": 862.1875
+    },
+    "errors": []
+  },
+  {
+    "theme": "light",
+    "width": 390,
+    "sizes": [
+      {
+        "box": {
+          "x": 42,
+          "y": 742.609375,
+          "width": 215,
+          "height": 64
+        },
+        "inner": {
+          "background": "rgb(250, 250, 250)",
+          "container": {
+            "w": 199,
+            "h": 48
+          },
+          "links": 9,
+          "carousel": {
+            "w": 165,
+            "scrollWidth": 1966
+          },
+          "sandbox": "allow-same-origin allow-popups allow-popups-to-escape-sandbox",
+          "geometry": {
+            "left": 0,
+            "top": 0,
+            "width": 0,
+            "height": 0,
+            "transform": "none"
+          }
+        }
+      },
+      {
+        "box": {
+          "x": 42,
+          "y": 794.609375,
+          "width": 215,
+          "height": 64
+        },
+        "inner": {
+          "background": "rgb(250, 250, 250)",
+          "container": {
+            "w": 199,
+            "h": 48
+          },
+          "links": 9,
+          "carousel": {
+            "w": 165,
+            "scrollWidth": 1966
+          },
+          "sandbox": "allow-same-origin allow-popups allow-popups-to-escape-sandbox",
+          "geometry": {
+            "left": 0,
+            "top": 0,
+            "width": 0,
+            "height": 0,
+            "transform": "none"
+          }
+        }
+      },
+      {
+        "box": {
+          "x": 42,
+          "y": 870.609375,
+          "width": 215,
+          "height": 64
+        },
+        "inner": {
+          "background": "rgb(250, 250, 250)",
+          "container": {
+            "w": 199,
+            "h": 48
+          },
+          "links": 9,
+          "carousel": {
+            "w": 165,
+            "scrollWidth": 1966
+          },
+          "sandbox": "allow-same-origin allow-popups allow-popups-to-escape-sandbox",
+          "geometry": {
+            "left": 0,
+            "top": 0,
+            "width": 0,
+            "height": 0,
+            "transform": "none"
+          }
+        }
+      }
+    ],
+    "popupMetrics": {
+      "height": 409.078125,
+      "scrollHeight": 407,
+      "text": "kimi / kimi-k3.1-owner-format-fixture×unqualified · Candidate researchgemini / gemini-research-fixture7 candidate findings · 11 unresolved · 6 reported sourcesSend to HubView full research evidenceResearcher-reported findings · not independently verified.modalities.inputCandidate: Text and imagesCanonical: Unknown · Requires verificationModel claim: Verified (researcher claim) · 1 reported source(s)limits.contextCandidate: 1,048,576 tokensCanonical: Unknown · Requires verificationModel claim: Verified · 1 reported source(s)reasoning.effortLevelsCandidate: low, medium, highCanonical: Unknown · Requires verificationModel claim: Documentation finding · 1 reported source(s)All 8 findingstemperatureCandidate: 0–1 · Canonical: Unknown · Requires verificationModel claim: model proposaltools.functionCallingCandidate: Supported · Canonical: Unknown · Requires verificationModel claim: PASStransport.restrictionsCandidate: OpenAI-compatible chat; streaming · Canonical: Unknown · Requires verificationModel claim: Proposedpricing.inputCandidate: Unresolved · Canonical: Unknown · Requires verificationModel claim: Unresolvedlifecycle.deprecationCandidate: No deprecation notice found · Canonical: Unknown · Requires verificationModel claim: Unverified",
+      "fields": 8,
+      "raw": 0
+    },
+    "inspector": {
+      "x": 16,
+      "y": 48.375,
+      "width": 358,
+      "height": 903.234375
+    },
+    "errors": []
+  },
+  {
+    "theme": "dark",
+    "width": 1440,
+    "sizes": [
+      {
+        "box": {
+          "x": 42,
+          "y": 795.453125,
+          "width": 310,
+          "height": 64
+        },
+        "inner": {
+          "background": "rgb(31, 31, 31)",
+          "container": {
+            "w": 294,
+            "h": 48
+          },
+          "links": 9,
+          "carousel": {
+            "w": 260,
+            "scrollWidth": 1966
+          },
+          "sandbox": "allow-same-origin allow-popups allow-popups-to-escape-sandbox",
+          "geometry": {
+            "left": 0,
+            "top": 0,
+            "width": 0,
+            "height": 0,
+            "transform": "none"
+          }
+        }
+      },
+      {
+        "box": {
+          "x": 340,
+          "y": 795.453125,
+          "width": 310,
+          "height": 64
+        },
+        "inner": {
+          "background": "rgb(31, 31, 31)",
+          "container": {
+            "w": 294,
+            "h": 48
+          },
+          "links": 9,
+          "carousel": {
+            "w": 260,
+            "scrollWidth": 1966
+          },
+          "sandbox": "allow-same-origin allow-popups allow-popups-to-escape-sandbox",
+          "geometry": {
+            "left": 0,
+            "top": 0,
+            "width": 0,
+            "height": 0,
+            "transform": "none"
+          }
+        }
+      },
+      {
+        "box": {
+          "x": 42,
+          "y": 871.453125,
+          "width": 310,
+          "height": 64
+        },
+        "inner": {
+          "background": "rgb(31, 31, 31)",
+          "container": {
+            "w": 294,
+            "h": 48
+          },
+          "links": 9,
+          "carousel": {
+            "w": 260,
+            "scrollWidth": 1966
+          },
+          "sandbox": "allow-same-origin allow-popups allow-popups-to-escape-sandbox",
+          "geometry": {
+            "left": 0,
+            "top": 0,
+            "width": 0,
+            "height": 0,
+            "transform": "none"
+          }
+        }
+      }
+    ],
+    "popupMetrics": {
+      "height": 409.078125,
+      "scrollHeight": 407,
+      "text": "kimi / kimi-k3.1-owner-format-fixture×unqualified · Candidate researchgemini / gemini-research-fixture7 candidate findings · 11 unresolved · 6 reported sourcesSend to HubView full research evidenceResearcher-reported findings · not independently verified.modalities.inputCandidate: Text and imagesCanonical: Unknown · Requires verificationModel claim: Verified (researcher claim) · 1 reported source(s)limits.contextCandidate: 1,048,576 tokensCanonical: Unknown · Requires verificationModel claim: Verified · 1 reported source(s)reasoning.effortLevelsCandidate: low, medium, highCanonical: Unknown · Requires verificationModel claim: Documentation finding · 1 reported source(s)All 8 findingstemperatureCandidate: 0–1 · Canonical: Unknown · Requires verificationModel claim: model proposaltools.functionCallingCandidate: Supported · Canonical: Unknown · Requires verificationModel claim: PASStransport.restrictionsCandidate: OpenAI-compatible chat; streaming · Canonical: Unknown · Requires verificationModel claim: Proposedpricing.inputCandidate: Unresolved · Canonical: Unknown · Requires verificationModel claim: Unresolvedlifecycle.deprecationCandidate: No deprecation notice found · Canonical: Unknown · Requires verificationModel claim: Unverified",
+      "fields": 8,
+      "raw": 0
+    },
+    "inspector": {
+      "x": 260,
+      "y": 68.90625,
+      "width": 920,
+      "height": 862.1875
+    },
+    "errors": []
+  },
+  {
+    "theme": "dark",
+    "width": 390,
+    "sizes": [
+      {
+        "box": {
+          "x": 42,
+          "y": 742.609375,
+          "width": 215,
+          "height": 64
+        },
+        "inner": {
+          "background": "rgb(31, 31, 31)",
+          "container": {
+            "w": 199,
+            "h": 48
+          },
+          "links": 9,
+          "carousel": {
+            "w": 165,
+            "scrollWidth": 1966
+          },
+          "sandbox": "allow-same-origin allow-popups allow-popups-to-escape-sandbox",
+          "geometry": {
+            "left": 0,
+            "top": 0,
+            "width": 0,
+            "height": 0,
+            "transform": "none"
+          }
+        }
+      },
+      {
+        "box": {
+          "x": 42,
+          "y": 794.609375,
+          "width": 215,
+          "height": 64
+        },
+        "inner": {
+          "background": "rgb(31, 31, 31)",
+          "container": {
+            "w": 199,
+            "h": 48
+          },
+          "links": 9,
+          "carousel": {
+            "w": 165,
+            "scrollWidth": 1966
+          },
+          "sandbox": "allow-same-origin allow-popups allow-popups-to-escape-sandbox",
+          "geometry": {
+            "left": 0,
+            "top": 0,
+            "width": 0,
+            "height": 0,
+            "transform": "none"
+          }
+        }
+      },
+      {
+        "box": {
+          "x": 42,
+          "y": 870.609375,
+          "width": 215,
+          "height": 64
+        },
+        "inner": {
+          "background": "rgb(31, 31, 31)",
+          "container": {
+            "w": 199,
+            "h": 48
+          },
+          "links": 9,
+          "carousel": {
+            "w": 165,
+            "scrollWidth": 1966
+          },
+          "sandbox": "allow-same-origin allow-popups allow-popups-to-escape-sandbox",
+          "geometry": {
+            "left": 0,
+            "top": 0,
+            "width": 0,
+            "height": 0,
+            "transform": "none"
+          }
+        }
+      }
+    ],
+    "popupMetrics": {
+      "height": 409.078125,
+      "scrollHeight": 407,
+      "text": "kimi / kimi-k3.1-owner-format-fixture×unqualified · Candidate researchgemini / gemini-research-fixture7 candidate findings · 11 unresolved · 6 reported sourcesSend to HubView full research evidenceResearcher-reported findings · not independently verified.modalities.inputCandidate: Text and imagesCanonical: Unknown · Requires verificationModel claim: Verified (researcher claim) · 1 reported source(s)limits.contextCandidate: 1,048,576 tokensCanonical: Unknown · Requires verificationModel claim: Verified · 1 reported source(s)reasoning.effortLevelsCandidate: low, medium, highCanonical: Unknown · Requires verificationModel claim: Documentation finding · 1 reported source(s)All 8 findingstemperatureCandidate: 0–1 · Canonical: Unknown · Requires verificationModel claim: model proposaltools.functionCallingCandidate: Supported · Canonical: Unknown · Requires verificationModel claim: PASStransport.restrictionsCandidate: OpenAI-compatible chat; streaming · Canonical: Unknown · Requires verificationModel claim: Proposedpricing.inputCandidate: Unresolved · Canonical: Unknown · Requires verificationModel claim: Unresolvedlifecycle.deprecationCandidate: No deprecation notice found · Canonical: Unknown · Requires verificationModel claim: Unverified",
+      "fields": 8,
+      "raw": 0
+    },
+    "inspector": {
+      "x": 16,
+      "y": 48.375,
+      "width": 358,
+      "height": 903.234375
+    },
+    "errors": []
+  }
+]
