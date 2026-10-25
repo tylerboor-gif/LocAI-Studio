@@ -4,29 +4,38 @@ import { EYEBROW_LINES, greetingFor, localDateKey } from '../utils/welcomeLines'
 export const TEST_LAB_GREETING_MS = 15000;
 
 /** Lives inside the one visible header publication. Timers never rerender or remount TAI. */
-export function TestLabGreeting() {
+export function TestLabGreeting({ anchored = false }: { anchored?: boolean }) {
   const host = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const node = host.current, row = node?.closest<HTMLElement>('.studio-pagehead-row');
     const nav = row?.querySelector<HTMLElement>('[data-page-header-nav="test-lab"]');
-    const title = row?.querySelector<HTMLElement>('.studio-pagetitle');
-    if (!node || !row || !nav) return;
+    const anchor = document.querySelector<HTMLElement>('[data-tai-stage-anchor]');
+    if (!node || !row || !nav || !anchor) return;
     const place = () => {
-      const bounds = row.getBoundingClientRect(), left = nav.getBoundingClientRect();
-      if (bounds.width <= 0) return;
-      // Reserve the actual title + tab width on BOTH sides, so the readout centres on the entire row.
-      const available = bounds.width - 2 * (left.right - bounds.left + 12);
+      const bounds = row.getBoundingClientRect(), stage = anchor.getBoundingClientRect();
+      if (bounds.width <= 0 || stage.width <= 0) return;
+      const center = stage.left + stage.width / 2;
+      const gap = parseFloat(getComputedStyle(row).columnGap) || 0;
+      const leading = nav.getBoundingClientRect().right + gap;
+      const available = 2 * Math.min(center - leading, bounds.right - center);
       const wrap = available < 160;
-      const width = `${Math.max(160, Math.min(600, wrap ? bounds.width : available))}px`;
-      if (row.dataset.testLabHeaderWrap !== String(wrap)) row.dataset.testLabHeaderWrap = String(wrap);
-      if (node.style.getPropertyValue('--test-lab-greeting-width') !== width) node.style.setProperty('--test-lab-greeting-width', width);
+      const width = Math.max(0, Math.min(600, wrap ? 2 * Math.min(center - bounds.left, bounds.right - center) : available));
+      node.dataset.stageAligned = "true";
+      row.dataset.testLabHeaderWrap = String(wrap);
+      node.style.setProperty('--test-lab-greeting-width', `${width}px`);
+      node.style.setProperty('--test-lab-greeting-start', `${center - bounds.left - width / 2}px`);
+      // Wrapped headers can spend their existing row gap on the second line, keeping the stage/composer origin steady.
+      const rowStyle = getComputedStyle(row);
+      const singleLine = parseFloat(rowStyle.lineHeight) * parseFloat(getComputedStyle(node).fontSize) / parseFloat(rowStyle.fontSize);
+      const extraLine = Math.max(0, node.getBoundingClientRect().height - (singleLine || 0));
+      row.style.setProperty('--test-lab-header-row-gap', `${Math.max(0, gap - extraLine)}px`);
     };
     place();
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(place);
-    observer?.observe(row); observer?.observe(nav); if (title) observer?.observe(title);
+    observer?.observe(row); observer?.observe(nav); observer?.observe(anchor);
     window.addEventListener('resize', place);
-    return () => { observer?.disconnect(); window.removeEventListener('resize', place); delete row.dataset.testLabHeaderWrap; };
-  }, []);
+    return () => { observer?.disconnect(); window.removeEventListener('resize', place); row.style.removeProperty('--test-lab-header-row-gap'); delete row.dataset.testLabHeaderWrap; delete node.dataset.stageAligned; };
+  }, [anchored]);
   const [clock, setClock] = useState(() => ({ date: new Date(), index: 0 }));
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;

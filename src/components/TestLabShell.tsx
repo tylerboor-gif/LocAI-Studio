@@ -29,7 +29,7 @@ export function TestLabShell({
   const experiment = experiments.find((e) => e.id === selected);
   return (
     <section className="test-lab" aria-label="Test Lab" data-workspace-root="test-lab" data-workspace-scroll>
-      <LocalSurfaceHeader title="Test Lab" label="Test Lab experiments" surface="test-lab" active={active} readout={<TestLabGreeting/>}>
+      <LocalSurfaceHeader title="Test Lab" label="Test Lab experiments" surface="test-lab" active={active} readout={<TestLabGreeting anchored={immersive}/>}>
         {experiments.map((e) => (
           <button key={e.id} role="tab" aria-selected={selected === e.id} className={selected === e.id ? "on" : ""} data-tl-experiment={e.id} onClick={() => onSelect(e.id)}>
             {e.name}
@@ -53,7 +53,10 @@ export function TestLabShell({
             {actions}
           </aside>
         )}
-        <main className={immersive ? "tl-workspace tl-stage-host" : "pane-glass tl-workspace"}>{children}</main>
+        <main className={immersive ? "tl-workspace tl-stage-host" : "pane-glass tl-workspace"}>
+          {immersive && <div className="tai-layout-anchor" aria-hidden="true"><span data-tai-stage-anchor /></div>}
+          {children}
+        </main>
       </div>
     </section>
   );
