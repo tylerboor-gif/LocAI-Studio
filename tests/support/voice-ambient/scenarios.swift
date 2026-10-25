@@ -21,10 +21,11 @@ struct Expect { var finals: [String] = []; var wakes = 0; var discardedMusic = 0
 func scenario(_ id: String, _ steps: [Step], _ expect: Expect, phrases: [[String]]? = nil) {
     clock = 0; queue = []; seq = 0
     var events: [(String, [String: Any])] = []
-    var speaking = false
+    var speaking = false, echo = false
     var tuning = AmbientEngine.Tuning(); if let p = phrases { tuning.wakePhrases = p }
     let a = AmbientEngine(tuning: tuning, now: { clock }, schedule: { ms, body in seq += 1; let w = Work(body); queue.append((clock + Double(ms), seq, w)); return w }, emit: { t, f in events.append((t, f)) })
     a.speaking = { speaking }
+    a.echo = { _ in echo }
     for s in steps {
         switch s {
         case .partial(let t): a.result(text: t, isFinal: false); run(until: clock + 200)
@@ -32,6 +33,14 @@ func scenario(_ id: String, _ steps: [Step], _ expect: Expect, phrases: [[String
         case .music(let m, let sp): a.sound(music: m, speech: sp)
         case .wait(let ms): run(until: clock + ms)
         case .speaking(let on): speaking = on
+        case .playbackStart:
+            if let turn = events.last(where: { $0.0 == "final" })?.1["turnId"] as? String { a.playbackStarted(turnId: turn) }
+        case .playbackEnd(let completed):
+            if let turn = events.last(where: { $0.0 == "final" })?.1["turnId"] as? String { a.playbackFinished(turnId: turn, completed: completed) }
+        case .replyEnd:
+            if let turn = events.last(where: { $0.0 == "final" })?.1["turnId"] as? String { a.replyEnded(turnId: turn) }
+        case .reset: a.reset()
+        case .echo(let on): echo = on
         }
     }
     run(until: clock + 5000)
@@ -95,3 +104,21 @@ scenario("D2-ty-alone-never-wakes", [.final("Ty, can you pass the cable?")], Exp
 scenario("D3-hey-ty-not-opted-in", [.final("Hey Ty, what time is it?")], Expect(counters: ["reject.greeting-then-ty": 1]))
 scenario("D4-hey-tai-still-wakes-when-opted-in", [.final("Hey Tai, what time is it?")], Expect(finals: ["what time is it?"], wakes: 1, counters: ["wake.hey-tai": 1]), phrases: optedIn)
 scenario("D5-hey-ty-music-still-gated", [.music(0.9, 0.1), .final("Hey Ty, turn it up.")], Expect(wakes: 1, discardedMusic: 1, counters: ["musicGated": 1]), phrases: optedIn)
+
+// v6.8.5.4 — actual engine, virtual recognition/playback clock. No acoustic acceptance implied.
+scenario("E1-wake-answer-followups", [.final("Hey Tai, first question"), .wait(1200), .playbackStart, .speaking(true), .wait(25000), .speaking(false), .playbackEnd(true), .replyEnd, .wait(18000), .final("second question"), .wait(1200), .playbackStart, .playbackEnd(true), .replyEnd, .wait(18000), .final("third question")], Expect(finals: ["first question", "second question", "third question"], wakes: 1, counters: ["engagedFollowUpTurns": 2, "wakeQualifiedTurns": 1]))
+scenario("E2-generation-is-not-playback", [.final("Hey Tai, first question"), .wait(1200), .replyEnd, .final("unrelated words")], Expect(finals: ["first question"], wakes: 1, counters: ["unaddressedDiscarded": 1]))
+scenario("E3-expired-followup-discarded", [.final("Hey Tai, first question"), .wait(1200), .playbackStart, .playbackEnd(true), .replyEnd, .wait(21000), .final("unrelated words")], Expect(finals: ["first question"], wakes: 1, counters: ["unaddressedDiscarded": 1]))
+scenario("E4-five-minute-cap", [.final("Hey Tai, first question"), .wait(1200), .playbackStart, .speaking(true), .wait(301000), .speaking(false), .playbackEnd(true), .replyEnd, .final("unrelated words")], Expect(finals: ["first question"], wakes: 1, counters: ["unaddressedDiscarded": 1]))
+scenario("E5-reset-revokes-late-completion", [.final("Hey Tai, first question"), .wait(1200), .playbackStart, .reset, .playbackEnd(true), .replyEnd, .final("unrelated words")], Expect(finals: ["first question"], wakes: 1))
+scenario("E6-playback-cancel-fails-closed", [.final("Hey Tai, first question"), .wait(1200), .playbackStart, .playbackEnd(false), .replyEnd, .final("unrelated words")], Expect(finals: ["first question"], wakes: 1, counters: ["unaddressedDiscarded": 1]))
+scenario("E7-own-voice-in-engagement", [.final("Hey Tai, first question"), .wait(1200), .playbackStart, .speaking(true), .final("private echo"), .wait(1200), .speaking(false), .playbackEnd(true), .replyEnd], Expect(finals: ["first question"], wakes: 1, counters: ["ignoredWhileSpeaking": 1]))
+scenario("E8-music-in-engagement", [.final("Hey Tai, first question"), .wait(1200), .playbackStart, .playbackEnd(true), .replyEnd, .music(0.9, 0.1), .final("private music")], Expect(finals: ["first question"], wakes: 1, discardedMusic: 1, counters: ["musicGated": 1]))
+scenario("E9-thats-all-returns-ambient", [.final("Hey Tai, first question"), .wait(1200), .playbackStart, .playbackEnd(true), .replyEnd, .final("That's all"), .wait(1200), .final("unrelated words")], Expect(finals: ["first question"], wakes: 1, counters: ["unaddressedDiscarded": 1]))
+scenario("E10-stop-listening-ends", [.final("Hey Tai, first question"), .wait(1200), .playbackStart, .playbackEnd(true), .replyEnd, .final("Stop listening"), .wait(1200), .final("unrelated words")], Expect(finals: ["first question"], wakes: 1, counters: ["unaddressedDiscarded": 1]))
+scenario("E11-expired-rewake", [.final("Hey Tai, first question"), .wait(1200), .playbackStart, .playbackEnd(true), .replyEnd, .wait(21000), .final("Hey Tai, renewed question")], Expect(finals: ["first question", "renewed question"], wakes: 2))
+scenario("E12-revised-wake-rejected", [.partial("Hey Tai private"), .partial("Hey time private words"), .final("Hey time private words")], Expect(wakes: 1, counters: ["unaddressedDiscarded": 1]))
+
+scenario("E13-provisional-pause-never-answers", [.partial("Hey Tai first"), .wait(5000), .partial("Hey Tai first question continued"), .wait(5000), .final("Hey Tai first question continued fully")], Expect(finals: ["first question continued fully"], wakes: 1, counters: ["addressedTurns": 1]))
+
+scenario("E14-delayed-own-echo-rejected", [.final("Hey Tai first question"), .wait(1200), .playbackStart, .playbackEnd(true), .replyEnd, .echo(true), .final("private echo")], Expect(finals: ["first question"], wakes: 1, counters: ["echoGated": 1]))

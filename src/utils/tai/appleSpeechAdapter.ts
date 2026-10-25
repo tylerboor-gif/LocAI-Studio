@@ -8,7 +8,7 @@
  * by default) — never from Laya and never from a paid service unless the owner explicitly selects one.
  * A failure here never falls back to Grok.
  */
-import { ambientCapture, noteAmbientEnded } from './ambient/ambient';
+import { ambientCapture, disarmAmbient, noteAmbientEngagement, noteAmbientEnded } from './ambient/ambient';
 import type { TaiTurnOrigin } from './senses/lookDirect';
 import type { TaiAudioFormat, TaiSessionMode } from './sessionProtocol';
 import type { TaiAdapterConnectContext, TaiVoice, TaiVoiceAdapter } from './voiceAdapter';
@@ -127,7 +127,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
       speech.set(utteranceId, { reply: j, finish, cancel: () => { cleanup(); reject(new DOMException('Speech disposed', 'AbortError')); } });
       j.abort.signal.addEventListener('abort', aborted, { once: true });
       // v6.8.5 Gate B: LocAI Voice keys barge-in to the reply, not the sentence (replyId; final marks the last sentence).
-      void command({ cmd: 'speak', utteranceId, text, replyId: j.id, ...(final ? { final: true } : {}), ...(voiceId ? { voiceId } : {}) }).catch(err => { cleanup(); reject(err); });
+      void command({ cmd: 'speak', utteranceId, text, replyId: j.id, ...(captureAmbient ? { ambientTurnId: j.turnId } : {}), ...(final ? { final: true } : {}), ...(voiceId ? { voiceId } : {}) }).catch(err => { cleanup(); reject(err); });
     });
   }
 
@@ -160,6 +160,14 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
       if (!responder.streaming) {
         emit({ type: 'response.generated', at: now(), responseId: j.id, text, cumulative: true });
         emit({ type: 'response.completed', at: now(), responseId: j.id, audible: true });
+        if (captureAmbient) {
+          await speakSegment(j, text, true);
+          if (current(j)) {
+            await command({ cmd: 'replyEnd', replyId: j.id, ambientTurnId: j.turnId });
+            emit({ type: 'playback.ended', at: now(), responseId: j.id, heardText: j.heard, heardMs: j.heardMs, completed: true, basis: 'synthesizer-reported-range' });
+          }
+          return;
+        }
         activeUtterance = j.id;
         await command({ cmd: 'speak', utteranceId: j.id, text, replyId: j.id, final: true, ...(voiceId ? { voiceId } : {}) });
         return;
@@ -169,7 +177,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
       emit({ type: 'response.completed', at: now(), responseId: j.id, audible: true });
       await queued;
       if (j.error) throw j.error;
-      if (!tail.length && current(j)) await command({ cmd: 'replyEnd', replyId: j.id }).catch(() => undefined); // no sentence was marked final
+      if (current(j) && (captureAmbient || !tail.length)) await command({ cmd: 'replyEnd', replyId: j.id, ...(captureAmbient && j.started ? { ambientTurnId: j.turnId } : {}) }); // after every native segment actually finished
       if (current(j) && j.started) emit({ type: 'playback.ended', at: now(), responseId: j.id, heardText: j.heard, heardMs: j.heardMs, completed: true, basis: 'synthesizer-reported-range' });
     } catch (err) {
       const failure = j.error ?? err;
@@ -205,9 +213,9 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
     let turn = finals.get(id), changed = false;
     if (!turn) {
       // v6.8.5.3 Gate B: the transport sets the origin — a turn heard while ambient listening was armed is ambient.
-      turn = { text, responded: false, origin: captureAmbient ? 'ambient-wake' : 'active-speech', closedAt: at, cap: null, revisions: 0 };
+      turn = { text, responded: false, origin: captureAmbient ? (e.engagedFollowUp === true ? 'ambient-follow-up' : 'ambient-wake') : 'active-speech', closedAt: at, cap: null, revisions: 0 };
       finals.set(id, turn); if (finals.size > 200) { const first = finals.keys().next().value!; const old = finals.get(first); if (old?.cap) clearTimeout(old.cap); finals.delete(first); }
-      emit({ type: 'user.final', at, turnId: id, text, source: 'apple-transcribed', ...(timing ? { voiceTiming: timing } : {}) });
+      emit({ type: 'user.final', at, turnId: id, text, source: 'apple-transcribed', origin: turn.origin, ...(captureAmbient && e.ambient === true ? { nativeAmbientAuthorized: true } : {}), ...(timing ? { voiceTiming: timing } : {}) });
     } else if (text !== turn.text) {
       turn.text = text; turn.revisions++; changed = true;
       if (!turn.responded) emit({ type: 'user.final', at, turnId: id, text, source: 'apple-transcribed', revision: true, voiceTiming: { ...(timing ?? { closedOn: 'final' }), revisions: turn.revisions } });
@@ -237,6 +245,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
   }
 
   function onHelper(e: HelperEvent) {
+    if (ctx?.signal.aborted) return;
     for (const w of waiters.get(e.type) ?? []) w(e);
     waiters.delete(e.type);
     const at = now();
@@ -244,7 +253,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
       case 'ready': runtime = e.fixture ? 'fixture' : 'apple-speech'; transcriberReady = e.transcriberAvailable === true; break;
       case 'permission': emit({ type: 'permission.result', at, microphone: e.microphone === 'granted' ? 'granted' : e.microphone === 'requested' ? 'requested' : 'denied' }); break;
       case 'micStarted': emit({ type: 'mic.started', at }); break;
-      case 'micStopped': emit({ type: 'mic.stopped', at, reason: e.reason === 'device-lost' ? 'device-lost' : e.reason === 'timeout' ? 'timeout' : e.reason === 'error' ? 'error' : 'stop' }); break;
+      case 'micStopped': noteAmbientEngagement(false); emit({ type: 'mic.stopped', at, reason: e.reason === 'device-lost' ? 'device-lost' : e.reason === 'timeout' ? 'timeout' : e.reason === 'error' ? 'error' : 'stop' }); break;
       // Provisional recognition is not confirmed barge-in. Partial events still
       // present the transcript; only the helper's energy/echo-qualified signal cancels.
       case 'speechStarted': void responder.prewarm?.().catch(() => undefined); break; // v6.8.5: warm Apple's model while the owner is still speaking
@@ -290,6 +299,8 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
       case 'deviceChanged': break; // followed by micStopped(device-lost)
       case 'error': reply?.abort.abort(); emit({ type: 'error', at, reason: `Speech helper: ${String(e.message ?? e.code)}`, retryable: e.code !== 'transcriber-unavailable' && e.code !== 'locale-not-installed' }); break;
       case 'helperExited': emit({ type: 'error', at, reason: 'The speech helper exited', retryable: true, hint: 'Typed conversation still works.' }); break;
+      case 'ambientEngagement': if (ctx && captureAmbient) noteAmbientEngagement(e.engaged === true); break;
+      case 'ambientEndRequested': if (e.stopCapture === true) void disarmAmbient('owner'); break;
       case 'ambientDisarmed': noteAmbientEnded(e.reason === 'end-of-day' ? 'end-of-day' : e.reason === 'timeout' ? 'timeout' : e.reason === 'launcher-closed' ? 'launcher-closed' : 'disarmed'); break;
       default: break; // echoSuppressed, interruptAck, voices, ambientWake, ambientArmed: informational
     }
@@ -311,7 +322,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
     if (!launched.ok) throw new Error(String(launched.body.error ?? `Speech helper could not start (HTTP ${launched.status})`));
     stream = new AbortController();
     const s = stream;
-    void bridge.events(onHelper, s.signal).catch((err) => { if (!s.signal.aborted) emit({ type: 'error', at: now(), reason: `Speech events lost: ${String(err?.message ?? err)}`, retryable: true }); });
+    void bridge.events(e => { if (stream === s && !s.signal.aborted) onHelper(e); }, s.signal).catch((err) => { if (!s.signal.aborted) emit({ type: 'error', at: now(), reason: `Speech events lost: ${String(err?.message ?? err)}`, retryable: true }); });
     const ready = waitFor('ready', READY_TIMEOUT_MS);
     const [r] = await Promise.all([ready, command({ cmd: 'hello' })]);
     if (requireTranscriber && r.transcriberAvailable !== true) throw new Error('SpeechTranscriber is not available on this Mac');
@@ -381,6 +392,6 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
       stream?.abort(); stream = null;
       await responder.close?.();
     },
-    dispose() { reply?.abort.abort(); stream?.abort(); stream = null; ctx = null; for (const pending of speech.values()) pending.cancel(); for (const cancel of cancelledWaiters) cancel(); waiters.clear(); },
+    dispose() { noteAmbientEngagement(false); reply?.abort.abort(); stream?.abort(); stream = null; ctx = null; for (const pending of speech.values()) pending.cancel(); for (const cancel of cancelledWaiters) cancel(); waiters.clear(); },
   };
 }

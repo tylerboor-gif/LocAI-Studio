@@ -361,7 +361,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
         renderSettings={facts.settingsRailEl && labActive ? node => createPortal(node, facts.settingsRailEl!) : undefined}
         imageDraft={onTaiImageDraft ? { context: radialContext, onOpenDraft: onTaiImageDraft, onReadText: readImageText, onAskTai: text => { void controller.say(`Here is text read from an image I gave you:\n\n${text.slice(0, 4000)}`); } } : undefined}
         selected={selected}
-        ambient={{ armed: ambient.armed, wakePhrase: ambient.wakePhrases[0] ?? 'Hey TAI' }}
+        ambient={{ armed: ambient.armed, engaged: ambient.engaged, wakePhrase: ambient.wakePhrases[0] ?? 'Hey TAI' }}
         vision={vision}
         appearance={appearance}
         lifecycle={facts.selected ? (embedded ? embedded.lifecycle : slot(setLifecycleEl, 'lifecycle')) : undefined}

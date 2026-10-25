@@ -9,7 +9,7 @@ import { nativeConsentArm, nativeConsentDisarm } from '../nativeClient';
 export const DEFAULT_WAKE_PHRASES: readonly string[] = Object.freeze(['Hey TAI', 'TAI']);
 export const DEFAULT_AMBIENT_MINUTES = 30;
 export type AmbientEndReason = 'owner' | 'test-lab-hidden' | 'timeout' | 'end-of-day' | 'launcher-closed' | 'session-ended' | 'disarmed';
-export interface AmbientState { armed: boolean; wakePhrases: string[]; until: number | null; endedBy: AmbientEndReason | null }
+export interface AmbientState { armed: boolean; engaged?: boolean; wakePhrases: string[]; until: number | null; endedBy: AmbientEndReason | null }
 
 let state: AmbientState = { armed: false, wakePhrases: [...DEFAULT_WAKE_PHRASES], until: null, endedBy: null };
 const listeners = new Set<() => void>();
@@ -41,12 +41,17 @@ export async function armAmbient(opts: { wakePhrases?: string[]; minutes?: numbe
 /** Ends ambient listening locally and in LocAI's consent ledger (which stops LocAI Voice's capture). Idempotent. */
 export async function disarmAmbient(reason: AmbientEndReason): Promise<void> {
   const was = state.armed;
-  publish({ ...state, armed: false, until: null, endedBy: was ? reason : state.endedBy });
+  publish({ ...state, armed: false, engaged: false, until: null, endedBy: was ? reason : state.endedBy });
   if (was) await nativeConsentDisarm('ambient-listening').catch(() => undefined);
 }
 
 /** The launcher ended it (timeout, end of day): record why, without asking it again. */
 export function noteAmbientEnded(reason: AmbientEndReason): void {
-  if (state.armed) publish({ ...state, armed: false, until: null, endedBy: reason });
+  if (state.armed) publish({ ...state, armed: false, engaged: false, until: null, endedBy: reason });
 }
 export function resetAmbientForTests(): void { publish({ armed: false, wakePhrases: [...DEFAULT_WAKE_PHRASES], until: null, endedBy: null }); }
+
+/** Native recognition/playback state only; this store never grants capture or opens a session. */
+export function noteAmbientEngagement(engaged: boolean): void {
+  if (state.armed && state.engaged !== engaged) publish({ ...state, engaged });
+}

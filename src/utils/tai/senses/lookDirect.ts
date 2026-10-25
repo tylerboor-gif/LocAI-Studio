@@ -22,7 +22,7 @@ import {
 } from './look';
 
 /** Where an owner turn came from, set by the transport that produced it. */
-export type TaiTurnOrigin = 'typed' | 'active-speech' | 'ambient-wake';
+export type TaiTurnOrigin = 'typed' | 'active-speech' | 'ambient-wake' | 'ambient-follow-up';
 export const AMBIENT_LOOK_CONFIRM_MS = 8000;
 
 // ── the one retained approval: ambient-originated look requests ───────────────────────────────────────────────────
