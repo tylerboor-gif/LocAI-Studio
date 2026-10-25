@@ -1,13 +1,12 @@
 import {useEffect,useLayoutEffect,useId,useRef,useState} from 'react';
 import {researchFindings} from '../utils/researchFindings';
-import {PACKET_FIELDS} from '../utils/modelDiscovery';
 import {isResearchDraft,researchHubSeed,researchSources,type ResearchDraft,type ResearchTarget} from '../utils/researchTarget';
 import {requestHubJob} from '../utils/hubSeed';
-import type {ChatToolEvent} from '../types';
+import {ResearchEvidenceInspector,type ResearchResult} from './ResearchEvidenceInspector';
 
 /** One compact attachment for composers and persisted user/assistant turns. */
-export function ResearchTargetPill({draft,target,editedPrompt,onRemove,result}:{draft?:ResearchDraft;target?:ResearchTarget;editedPrompt?:string;onRemove?:()=>void;result?:{text:string;events?:ChatToolEvent[];provider?:string;model?:string;turnId?:string;incomplete?:boolean}}){
- const [open,setOpen]=useState(false),[notice,setNotice]=useState('');const dialog=useRef<HTMLSpanElement>(null);const root=useRef<HTMLSpanElement>(null),trigger=useRef<HTMLButtonElement>(null);const id=useId();
+export function ResearchTargetPill({draft,target,editedPrompt,onRemove,result}:{draft?:ResearchDraft;target?:ResearchTarget;editedPrompt?:string;onRemove?:()=>void;result?:ResearchResult}){
+ const [open,setOpen]=useState(false),[notice,setNotice]=useState(''),[fullOpen,setFullOpen]=useState(false);const dialog=useRef<HTMLSpanElement>(null);const root=useRef<HTMLSpanElement>(null),trigger=useRef<HTMLButtonElement>(null);const id=useId();
  useLayoutEffect(()=>{
   if(!open)return;
   const position=()=>{
@@ -34,30 +33,22 @@ export function ResearchTargetPill({draft,target,editedPrompt,onRemove,result}:{
   <button type="button" ref={trigger} className="research-target-pill" aria-expanded={open} aria-controls={id} aria-haspopup="dialog" onClick={()=>setOpen(v=>!v)}>Research Target · {packet.model}</button>
   {open&&<span popover="manual" ref={dialog} tabIndex={-1} id={id} className="research-target-popover" role="dialog" aria-label={`Research Target ${packet.model}`} onKeyDown={event=>{if(event.key==='Escape'){event.preventDefault();event.stopPropagation();close();}}}>
    <span className="research-target-actions"><strong>{packet.provider} / {packet.model}</strong><button type="button" onClick={close} aria-label="Close Research Target">×</button></span>
-   <p>{packet.state} · research does not grant support</p>
-   {result&&<section className="research-findings" aria-label="Research findings">
-    <h4>Research findings</h4><p>{result.provider??'Unknown provider'} / {result.model??'Unknown researcher'} · {result.incomplete?'Incomplete/interrupted research':'Candidate proposals · unverified'}</p>
-    {populated.length?<dl>{populated.map(f=><div key={f.field} data-research-field={f.field}>
-     <dt>{f.field}</dt><dd><strong>Candidate: {f.value??'Unresolved · conflicting or missing values'}</strong> · Canonical: {packet.facts[f.field].status==='known'?packet.facts[f.field].value:'Unknown'} · Requires verification
-      {f.claim&&<span className="research-finding-note">Model claim: {f.claim} · not a verification receipt</span>}
-      {f.issues.map(issue=><span className="research-finding-note" key={issue}>{issue}</span>)}
-      {f.sources.map((url,i)=><a className="research-finding-source" key={url} href={url} target="_blank" rel="noreferrer">Reported source {i+1}</a>)}
-     </dd></div>)}</dl>:<p>No unambiguous fields could be associated with this exact target. Inspect the original evidence.</p>}
-    {findings.some(f=>!f.value&&!f.evidence.length)&&<details><summary>{findings.filter(f=>!f.value&&!f.evidence.length).length} unresolved fields</summary><dl>{findings.filter(f=>!f.value&&!f.evidence.length).map(f=><div key={f.field}><dt>{f.field}</dt><dd>Unresolved · {f.issues.join(' ')}</dd></div>)}</dl></details>}
-    <p>Reported URLs and confidence claims have not been independently verified.</p>
-    <button type="button" onClick={()=>{try{if(!target)return;const accepted=requestHubJob(researchHubSeed(target,result));setNotice(accepted?'Model Integration draft opened. Nothing planned or run.':'Current Hub draft preserved. Research remains here for retry.');}catch(error){setNotice(error instanceof Error?error.message:String(error));}}}>Send to Hub</button>
+   <p>{packet.state} · {result?.incomplete?'Incomplete research':result?'Candidate research':'Research not started'}</p>
+   {result&&<p>{result.provider??'Unknown researcher'} / {result.model??'Unknown model'}</p>}
+   <p className="research-summary-counts">{result?`${findings.filter(f=>f.value).length} candidate findings · ${findings.filter(f=>!f.value).length} unresolved · ${sources.length} reported sources`:`${Object.values(packet.facts).filter(f=>f.status==='known').length} known · ${Object.values(packet.facts).filter(f=>f.status==='unknown').length} Unknown · research not started`}</p>
+   <div className="research-summary-actions">
+    {result&&target&&<button type="button" onClick={()=>{try{const accepted=requestHubJob(researchHubSeed(target,result));setNotice(accepted?'Model Integration draft opened. Nothing planned or run.':'Current Hub draft preserved. Research remains here for retry.');}catch(error){setNotice(error instanceof Error?error.message:String(error));}}}>Send to Hub</button>}
+    <button type="button" onClick={()=>{setOpen(false);setFullOpen(true);}}>View full research evidence</button>
+   </div>
+   <p>Researcher-reported findings · not independently verified.</p>
+   {result&&<section className="research-findings" aria-label="Research summary">
+    {populated.length?<dl>{populated.slice(0,3).map(f=><div key={f.field} data-research-field={f.field}>
+     <dt>{f.field}</dt><dd><strong title={f.value}>Candidate: {f.value??'Unresolved · conflicting proposals'}</strong><span className="research-finding-note">Canonical: {packet.facts[f.field].status==='known'?packet.facts[f.field].value:'Unknown'} · Requires verification</span><span className="research-finding-note">{f.claim?`Model claim: ${f.claim} · `:''}{f.sources.length?`${f.sources.length} reported source(s)`:'Source evidence missing'}{f.issues.some(i=>i.includes('Conflicting'))?' · Conflict':''}</span></dd>
+    </div>)}</dl>:<p>No recognizable candidate fields. View the full evidence for manual review.</p>}
+    {populated.length>3&&<details className="research-all-findings"><summary>All {populated.length} findings</summary><dl>{populated.slice(3).map(f=><div key={f.field} data-research-field={f.field}><dt>{f.field}</dt><dd>Candidate: {f.value??'Unresolved'} · Canonical: {packet.facts[f.field].status==='known'?packet.facts[f.field].value:'Unknown'} · Requires verification{f.claim&&<span className="research-finding-note">Model claim: {f.claim}</span>}</dd></div>)}</dl></details>}
    </section>}
-   <details className="research-canonical" open={!result}><summary>Canonical qualification state · {packet.state}</summary>
-    <dl>{PACKET_FIELDS.map(field=><div key={field}><dt>{field}</dt><dd>{packet.facts[field].status==='known'?`${packet.facts[field].value} · ${packet.facts[field].source??'Source Unknown'}`:'Unknown'}</dd></div>)}</dl>
-   </details>
-   <details className="research-original"><summary>Original evidence and provenance</summary>
-    <p>{packet.provider} / {packet.model} · {packet.id}</p><p>Discovered {new Date(packet.discovery.firstSeenAt).toLocaleDateString()} · {packet.discovery.account??'Unknown account'}</p>
-    <p>Recommended checks: {packet.recommendedTests.join('; ')}</p><p>Route history: {packet.routedTo.map(route=>`${route.surface} · ${new Date(route.at).toLocaleString()}`).join(' → ')||'No recorded routes'}</p>
-    <h4>Original packet</h4><pre>{JSON.stringify(packet,null,2)}</pre>
-    <h4>Original research brief</h4><pre>{target?.originalBrief??draft?.originalBrief}</pre><h4>{target?'Prompt sent with this turn':'Current editable composer prompt'}</h4><pre>{target?.submittedPrompt??editedPrompt}</pre>
-    {result&&<><h4>Complete raw reply</h4><pre>{result.text||'No findings returned.'}</pre><h4>Reported source URLs · verify official provenance</h4>{sources.length?<ul>{sources.map(url=><li key={url}><a href={url} target="_blank" rel="noreferrer">{url}</a></li>)}</ul>:<p>No source URLs returned. Source provenance remains Unknown.</p>}<h4>Original tool events</h4><pre>{JSON.stringify(result.events??[],null,2)}</pre></>}
-   </details>
    {onRemove&&<button type="button" onClick={()=>{const input=root.current?.parentElement?.querySelector<HTMLTextAreaElement>('textarea');onRemove();input?.focus();}}>Remove from draft</button>}{notice&&<p role="status">{notice}</p>}
   </span>}
+  {fullOpen&&<ResearchEvidenceInspector editedPrompt={editedPrompt} source={source} target={target} result={result} onClose={()=>{setFullOpen(false);trigger.current?.focus();}}/>}
  </span>;
 }

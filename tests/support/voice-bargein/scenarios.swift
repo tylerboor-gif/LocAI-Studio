@@ -414,3 +414,48 @@ for c in yieldCases {
 // The address words as LocAI Voice defines them (compared with scripts/tai-native/interruption-words.mjs by the tests).
 print(json(["interruptionWords": ["names": VoiceTurnEngine.addressNames.sorted(), "first": VoiceTurnEngine.correctionFirst.sorted(), "pairs": VoiceTurnEngine.correctionPairs.sorted(), "maxYieldMs": VoiceTurnEngine.maxYieldMs,
             "probes": ["TAI wait", "um so TAI stop", "can I have a snack", "hold on a second", "no that is wrong", "the stop sign", "excuse me sir", "tell me more", "Thai food tonight"].map { ["text": $0, "addressed": VoiceTurnEngine.addressed($0)] }]]))
+
+// Reissue III: continuous capture, cumulative recognizer ranges, completed replies between new questions.
+// Drives the real VoiceTurnEngine; no microphone, speech framework or paid responder.
+func consecutiveQuestions(_ id: String, questions: [String], repeatSameAudio: Bool = false) -> [String: Any] {
+    simClock = 0; simQueue = []; simSeq = 0; simEvents = []
+    let engine = EngineTarget()
+    var dispatched = Set<String>()
+    var responseCount = 0
+    simOnEmit = { type, fields in
+        guard type == "final", fields["provisional"] as? Bool != true,
+              let turn = fields["turnId"] as? String, !dispatched.contains(turn) else { return }
+        dispatched.insert(turn); responseCount += 1
+        let reply = "boundary-answer-\(responseCount)"
+        simAfter(100, SimWork {
+            _ = engine.e.segmentStarted(utteranceId: reply, replyId: reply, text: "Deterministic answer.", final: true)
+            emit("boundaryPlaybackStarted", ["turnId": turn, "replyId": reply])
+        })
+        simAfter(400, SimWork {
+            engine.e.segmentEnded(utteranceId: reply, completed: true); engine.e.replyEnded(replyId: reply)
+            emit("boundaryPlaybackCompleted", ["turnId": turn, "replyId": reply])
+        })
+    }
+    for (i, question) in questions.enumerated() {
+        simClock = Double(i * 4000)
+        let end = repeatSameAudio ? 1.0 : Double(i * 4 + 1)
+        emit("boundaryRecognition", ["audioMs": [0, Int(end * 1000)], "inputIndex": i, "final": true])
+        engine.e.result(text: question, isFinal: true, audioStart: 0, audioEnd: end)
+        simRun(until: simClock + 3000)
+    }
+    simOnEmit = nil
+    let relevant = Set(["boundaryRecognition", "final", "turnReopened", "lateResultAbsorbed", "boundaryPlaybackStarted", "boundaryPlaybackCompleted"])
+    let events = simEvents.filter { relevant.contains($0.type) }.map { e -> [String: Any] in
+        var f = e.fields; f.removeValue(forKey: "text"); f["atMs"] = Int(e.at); f["type"] = e.type; return f
+    }
+    let expected = repeatSameAudio ? 1 : questions.count
+    return ["turnBoundaryScenario": id, "responseDispatches": responseCount, "turnIds": dispatched.sorted(), "expected": expected,
+            "correct": responseCount == expected, "events": events]
+}
+for result in [
+    consecutiveQuestions("III-distinct-questions-cumulative-ranges", questions: ["what is twelve times twelve", "which day comes after Monday", "how many sides does a triangle have"]),
+    consecutiveQuestions("III-genuine-repeated-question-cumulative-ranges", questions: ["what is twelve times twelve", "what is twelve times twelve", "what is twelve times twelve"]),
+    consecutiveQuestions("III-delayed-correction-same-audio-after-answer", questions: ["which day comes after Monday", "which day follows Monday"], repeatSameAudio: true)
+] {
+    if let data = try? JSONSerialization.data(withJSONObject: result, options: [.sortedKeys]), let text = String(data: data, encoding: .utf8) { print(text) }
+}

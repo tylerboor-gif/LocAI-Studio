@@ -28,8 +28,8 @@ export function researchFindings(target:ResearchTarget,text:string):ResearchFind
   const cells=(line:string)=>line.trim().replace(/^\||\|$/g,'').split(/(?<!\\)\|/).map(clean);
   for(let i=0;i<lines.length-2;i++){
    if(!lines[i].includes('|')||!/^\s*\|?\s*:?-{3}/.test(lines[i+1]))continue;
-   const header=cells(lines[i]).map(s=>s.toLowerCase());
-   const f=header.findIndex(s=>/^(field|canonical field|capability|parameter|property|specification)$/.test(s)),v=header.findIndex(s=>/^(value|proposed value|candidate(?: value)?|finding|result|support)$/.test(s));
+   const header=cells(lines[i]).map(s=>s.toLowerCase().replace(/\s+/g,' ').replace(/\s*\/\s*/g,'/'));
+   const f=header.findIndex(s=>/^(field|field name|canonical field|capability|parameter|property|specification)$/.test(s)),v=header.findIndex(s=>/^(value|resolved value(?:\/documentation finding)?|proposed value|candidate(?: value)?|finding|result|support)$/.test(s));
    const model=header.findIndex(s=>/^(model|model id|target)$/.test(s)),claim=header.findIndex(s=>/confidence|verification|status|claim/.test(s)),source=header.findIndex(s=>/source|citation|evidence|url/.test(s));
    if(f<0||v<0)continue;
    for(let j=i+2;j<lines.length&&lines[j].includes('|')&&lines[j].trim();j++){

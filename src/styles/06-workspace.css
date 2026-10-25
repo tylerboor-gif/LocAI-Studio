@@ -332,3 +332,5 @@
 .search-suggestion-fragment { display:inline-flex;flex-direction:column;max-width:100%;min-width:0;gap:2px; }
 .tool-disclosure .search-suggestion-fragment iframe[data-search-suggestions] { display:block;max-width:100%;flex:none; }
 .tool-disclosure-count { font-size:10px;color:var(--text-dim);white-space:nowrap; }
+.tool-search-suggestions iframe[data-search-suggestions] { color-scheme:inherit;background:transparent; }
+.tool-search-suggestions { padding:2px 0;gap:4px; }

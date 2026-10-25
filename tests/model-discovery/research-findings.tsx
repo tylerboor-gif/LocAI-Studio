@@ -1,7 +1,9 @@
 import '../support/setup';
+import {GEMINI_RESEARCH_FORMAT,RESEARCH_TARGET_ID} from '../support/fixtures/reissue-iii/gemini-research-format';
 import {strict as assert} from 'node:assert';
 import {act} from 'react';
 import TestRenderer from 'react-test-renderer';
+import {ResearchEvidenceInspector} from '../../src/components/ResearchEvidenceInspector';
 import {ResearchTargetPill} from '../../src/components/ResearchTargetPill';
 import {learnAndIntegrate,packetFor} from '../../src/utils/modelDiscovery';
 import {researchDraft,snapshotResearch,researchHubSeed} from '../../src/utils/researchTarget';
@@ -43,8 +45,12 @@ proves({claim:'models.qualification_packet',id:'v6854.ii.research.ambiguous_and_
  assert.ok(researchFindings(known,response).find(r=>r.field==='limits.context')!.issues.some(s=>s.includes('Differs from the canonical')));assert.equal(known.packet.facts['limits.context'].value,'128K');
  assert.ok(researchFindings(target,'x'.repeat(170000)).every(r=>r.value===undefined));
 });
-await provesAsync({claim:'models.qualification_packet',id:'v6854.ii.research.real_inspector_findings_first_raw_collapsed',evidence:['production-mount','production-behavior'],sourceRef:'Production ResearchTargetPill renders proposals before separate canonical and collapsed full provenance sections'},async()=>{
+await provesAsync({claim:'models.qualification_packet',id:'v6854.ii.research.real_inspector_findings_first_raw_collapsed',evidence:['production-mount','production-behavior'],sourceRef:'Production compact ResearchTargetPill → separate full inspector; original raw reply and packet unchanged'},async()=>{
  let r!:TestRenderer.ReactTestRenderer;await act(async()=>{r=TestRenderer.create(<ResearchTargetPill target={target} result={{text:response,provider:'gemini',model:'gemini-research-fixture',incomplete:true}}/>);});
- try{await act(async()=>r.root.findByProps({className:'research-target-pill'}).props.onClick());const json=JSON.stringify(r.toJSON());assert.ok(json.indexOf('Research findings')<json.indexOf('Canonical qualification state'));assert.match(json,/256K/);assert.match(json,/Requires verification/);assert.match(json,/not a verification receipt/);assert.match(json,/Incomplete\/interrupted/);assert.equal(r.root.findByProps({className:'research-original'}).props.open,undefined);assert.equal(r.root.findByProps({className:'research-canonical'}).props.open,false);assert.ok(json.includes(JSON.stringify(response).slice(1,-1)));}finally{await act(async()=>r.unmount());}
+ try{await act(async()=>r.root.findByProps({className:'research-target-pill'}).props.onClick());const json=JSON.stringify(r.toJSON());assert.match(json,/candidate findings/);assert.equal(r.root.findAllByType('pre').length,0);assert.match(json,/256K/);assert.match(json,/Requires verification/);assert.match(json,/not independently verified/);assert.match(json,/Incomplete research/);assert.equal(r.root.findAllByType(ResearchEvidenceInspector).length,0);const view=r.root.findAllByType('button').find(n=>n.children.join('')==='View full research evidence')!;assert.ok(view);await act(async()=>view.props.onClick());const inspector=r.root.findByType(ResearchEvidenceInspector);assert.equal(inspector.props.result.text,response);assert.deepEqual(inspector.props.target,target);assert.equal(r.root.findAllByProps({className:'research-target-popover'}).length,0);const raw=r.root.findByProps({className:'research-raw-choice'}).findByType('input');await act(async()=>raw.props.onChange({target:{checked:true}}));assert.equal(r.root.findByProps({'data-research-raw-reply':true}).children.join(''),response);}finally{await act(async()=>r.unmount());}
+});
+proves({claim:'models.qualification_packet',id:'v6854.iii.research.owner_header_format',evidence:'production-behavior',sourceRef:'Reconstructed owner-described Gemini evidence table format; raw owner response unavailable'},()=>{
+ const p=learnAndIntegrate({provider:'kimi',model:RESEARCH_TARGET_ID,firstSeenAt:1}),t=snapshotResearch(researchDraft(p),'Research',{surface:'interact',conversation:'fixture'});
+ const findings=researchFindings(t,GEMINI_RESEARCH_FORMAT);assert.equal(findings.find(f=>f.field==='limits.context')!.value,'1,048,576 tokens');assert.equal(findings.find(f=>f.field==='tools.functionCalling')!.value,'Supported');assert.ok(findings.filter(f=>f.value).length>=6);assert.equal(t.packet.facts['limits.context'].status,'unknown');
 });
 finishEvidenceSuite('Returned Research Target candidate values and preserved canonical/raw evidence; no independent verification inferred');
