@@ -40,17 +40,18 @@ function Body({ target, revision }: { target: PreviewTarget; revision: number })
     case 'html':
     case 'svg': return <RenderedDocument text={text} title={target.title} />;
     case 'csv': {
-      try {
-        const { rows, truncated } = parseCsv(text);
-        return <><div className="preview-format-note">Table · first row used as headings{truncated ? ' · showing first 200 data rows; Raw retains the full file' : ''}</div>
-          <div className="preview-table-wrap"><table><thead><tr>{rows[0]?.slice(0, 50).map((v, i) => <th key={i}>{v}</th>)}</tr></thead>
-          <tbody>{rows.slice(1).map((r, i) => <tr key={i}>{r.slice(0, 50).map((v, j) => <td key={j}>{v}</td>)}</tr>)}</tbody></table></div>
-          {rows.some(r => r.length > 50) && <p>Showing first 50 columns. Open Raw for all columns.</p>}</>;
-      } catch (e) { return <p>{String(e)}</p>; }
+      let parsed:ReturnType<typeof parseCsv>;
+      try { parsed=parseCsv(text); } catch(error) { return <p>{String(error)}</p>; }
+      const {rows,truncated}=parsed;
+      return <><div className="preview-format-note">Table · first row used as headings{truncated ? ' · showing first 200 data rows; Raw retains the full file' : ''}</div>
+        <div className="preview-table-wrap"><table><thead><tr>{rows[0]?.slice(0,50).map((value,index)=><th key={index}>{value}</th>)}</tr></thead>
+        <tbody>{rows.slice(1).map((row,index)=><tr key={index}>{row.slice(0,50).map((value,column)=><td key={column}>{value}</td>)}</tr>)}</tbody></table></div>
+        {rows.some(row=>row.length>50)&&<p>Showing first 50 columns. Open Raw for all columns.</p>}</>;
     }
     case 'json': {
-      try { return <JsonTree value={JSON.parse(text)} />; }
-      catch { return <><p>Invalid JSON · source shown below</p><CodeLines text={text} /></>; }
+      let value:unknown;
+      try { value=JSON.parse(text); } catch { return <><p>Invalid JSON · source shown below</p><CodeLines text={text}/></>; }
+      return <JsonTree value={value}/>;
     }
     case 'code':
     case 'text': return <CodeLines text={text} />;

@@ -1,3 +1,5 @@
+import {useResearchComposer} from '../hooks/useResearchComposer';
+import {ResearchTargetPill} from './ResearchTargetPill';
 import type {QualificationInsertion} from "./QualificationDraftPanel";
 import { LabDraftNotice } from './LabDraftNotice';
 import type { WorkspaceNavigationRequest } from '../utils/testLab/commands';
@@ -482,14 +484,7 @@ export function ProjectWorkspace({ provider, accent, models, onSend, onRunAppToo
 
   const project = projects.find(p => p.id === activeProjectId) ?? null;
   const chat = project?.chats.find(c => c.id === activeChatId) ?? null;
-  const qualificationConsumed=useRef('');
-  useEffect(()=>{
-    if(!active||!loaded||!qualificationInsertion||qualificationConsumed.current===qualificationInsertion.id)return;
-    qualificationConsumed.current=qualificationInsertion.id;
-    if(!project||!chat||busy){onQualificationInserted?.('Choose a conversation and wait for its current turn to finish, then retry. Your research draft is retained.');return;}
-    setInput(prev=>prev.trim()?`${prev}\n\n${qualificationInsertion.text}`:qualificationInsertion.text);
-    setView('chat');onQualificationInserted?.();
-  },[active,loaded,qualificationInsertion,project?.id,chat?.id,busy,onQualificationInserted]);
+  const research=useResearchComposer({scope:`projects:${project?.id??'none'}:${chat?.id??'none'}`,surface:'projects',input,setInput,request:qualificationInsertion,onConsumed:onQualificationInserted,active:active&&loaded,available:!!project&&!!chat&&!busy});
 
   useEffect(() => { if (active) publishAppContext({ projectId: activeProjectId || undefined, provider }); }, [active, activeProjectId, provider]);
 
@@ -628,8 +623,9 @@ export function ProjectWorkspace({ provider, accent, models, onSend, onRunAppToo
     scrollToBottom();   // v5.4.1 — sending always returns you to the bottom
     setStreamingImages([]);
 
+    const researchTarget=research.take(text);
     const nextMessages = [...chat.messages, {
-      role: 'user' as const, content: text, ts: Date.now(),
+      role: 'user' as const, content: text, ts: Date.now(), researchTarget,
       ...(pendingImage ? { imageDataUri: pendingImage } : {}),
     }];
     setPendingImage('');
@@ -678,7 +674,7 @@ export function ProjectWorkspace({ provider, accent, models, onSend, onRunAppToo
       const workLog = persistedTurnActivity(turnId);
       patchChat(project.id, chat.id, {
         messages: [...nextMessages, {
-          role: 'assistant' as const, content, ts: Date.now(), turnId,
+          role: 'assistant' as const, content, ts: Date.now(), turnId, researchTarget,
           provider: turnProvider, model: turnModel, modelLabel: turnModelLabel,
           ...(workLog.length ? { workLog } : {}),
           ...(toolEvents.length ? { toolEvents: [...toolEvents] } : {}),
@@ -1246,6 +1242,7 @@ export function ProjectWorkspace({ provider, accent, models, onSend, onRunAppToo
               {/* v4.3.3.6: same rich-text path as Chat/Code — bold, headings, code
                   blocks, media. Raw whiteSpace:pre-wrap left **asterisks** and tool
                   markup looking broken. */}
+              {m.researchTarget&&<ResearchTargetPill target={m.researchTarget} result={m.role==='assistant'?{text:m.content,events:m.toolEvents,provider:m.provider,model:m.model,turnId:m.turnId,incomplete:!!m.failure}:undefined}/>}
               {m.role === 'assistant' ? (
                 <InterleavedTurn turn={m.turnId} content={m.content} activity={m.workLog} evidence={m.toolEvents} />
               ) : (
@@ -1394,6 +1391,7 @@ export function ProjectWorkspace({ provider, accent, models, onSend, onRunAppToo
               </div>
             )}
             <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
+              {research.controls}
               <textarea ref={composerRef} value={input} onChange={e => setInput(e.target.value)}
                 onPaste={e => { void imageFromClipboard(e).then(uri => { if (uri) setPendingImage(uri); }); }}
                 /* v5.3.2.1 — Enter sends, Shift+Enter newlines, ⌘/Ctrl+Enter kept.

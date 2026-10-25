@@ -143,3 +143,12 @@
   .studio-banner:has(> .test-lab-greeting) > .page-header-nav { margin-top: 18px; }
   .studio-pagehead-row:has(.test-lab-greeting) .test-lab-greeting { margin-top: var(--test-lab-header-row-gap, 18px); }
 }
+/* Research evidence is an attachment, never another page header or prompt editor. */
+.research-target { display:inline-block;position:relative;max-width:100%;font-size:11px;line-height:1.4; }
+.research-target-pill { max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border:1px solid color-mix(in srgb,var(--accent) 32%,var(--border));border-radius:999px;padding:3px 9px;font:inherit;color:var(--text);background:color-mix(in srgb,var(--accent) 8%,transparent);cursor:pointer; }
+.research-target-popover { display:block;position:fixed;inset:auto;margin:0;box-sizing:border-box;width:min(460px,calc(100vw - 24px));max-height:min(65vh,560px);font-size:11px;line-height:1.4;overflow:auto;overscroll-behavior:contain;padding:12px;border-radius:12px;border:1px solid var(--border);color:var(--text);background:var(--bg2);box-shadow:0 6px 24px #0003;z-index:var(--layer-app-popover,300);text-align:left; }
+.research-target-popover p { margin:5px 0; }.research-target-popover pre { white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;max-height:160px;overflow:auto;margin:5px 0; }.research-target-popover dl { margin:8px 0; }.research-target-popover dt { color:var(--text-dim); }.research-target-popover dd { margin:0 0 5px;overflow-wrap:anywhere; }.research-target-popover a { overflow-wrap:anywhere; }
+.research-target-actions { display:flex;align-items:center;justify-content:space-between;gap:8px; }
+.research-target button:focus-visible,.research-conflict button:focus-visible { outline:2px solid var(--accent);outline-offset:2px; }
+.research-conflict,.research-route-notice { display:flex;align-items:center;flex-wrap:wrap;gap:6px;font-size:11px;padding:4px 0;background:transparent; }
+.research-conflict button,.research-route-notice button,.research-target-popover button { font:inherit;cursor:pointer;border:1px solid var(--border);border-radius:999px;padding:3px 8px;background:transparent;color:var(--text); }

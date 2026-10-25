@@ -19,7 +19,8 @@ export interface HubSeedRequest {
   /** Which shared project the crew works in. */
   projectId: string;
   /** File names to put in scope, if the caller knows them. */
-  files?: string[];
+  files?: string[] | Array<{name:string;text:string}>;
+  researchTarget?: {packetId:string;requestId:string};
   /** A job preset id to start from. */
   presetId?: string;
   /** Work Queue Self-Heal authority. Prose is only a rendering of this packet. */
@@ -46,7 +47,7 @@ export interface HubSeedRequest {
 }
 
 let pending: HubSeedRequest | null = null;
-const listeners = new Set<(r: HubSeedRequest) => void>();
+const listeners = new Set<(r: HubSeedRequest) => void | boolean>();
 const PENDING_KEY = 'locai:hub:pending-handoff:v1';
 
 export function rememberPendingHubSeed(req: HubSeedRequest): void {
@@ -60,11 +61,17 @@ export function clearPendingHubSeed(): void {
 
 /** Ask for a Hub job. Nothing is created and nothing is charged: the composer
  *  opens with this filled in and waits for the user. */
-export function requestHubJob(req: HubSeedRequest): void {
+export function requestHubJob(req: HubSeedRequest): boolean {
+  if(req.researchTarget){
+    if(!listeners.size&&takePendingHubSeed())return false;
+    for(const fn of [...listeners]){try{if(fn(req)===false)return false;}catch{return false;}}
+    rememberPendingHubSeed(req);return true;
+  }
   rememberPendingHubSeed(req);
   for (const fn of [...listeners]) { try { fn(req); } catch { /* keep going */ } }
+  return true;
 }
-export function subscribeHubSeed(fn: (r: HubSeedRequest) => void): () => void {
+export function subscribeHubSeed(fn: (r: HubSeedRequest) => void | boolean): () => void {
   listeners.add(fn);
   return () => { listeners.delete(fn); };
 }

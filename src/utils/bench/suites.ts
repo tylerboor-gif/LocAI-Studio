@@ -133,6 +133,9 @@ export const RELEASE_MANIFESTS: ReleaseManifest[] = [
       'tests/mounted-ui/v6854-composer-safety.tsx',
       'tests/mounted-ui/v6854-ticket-context.tsx',
       'tests/storage-integrity/v6854-sanitizers.ts',
+      'tests/model-discovery/research-target-turns.tsx',
+      'tests/model-discovery/research-target-hub.tsx',
+      'tests/mounted-ui/v6854-lint-preservation.tsx',
     ],
   },
   {

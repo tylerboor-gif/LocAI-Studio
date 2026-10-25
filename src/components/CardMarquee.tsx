@@ -1,4 +1,4 @@
-import React, { useRef, useEffect, useState, type ReactNode } from 'react';
+import React, { useLayoutEffect, useRef, useEffect, useState, type ReactNode } from 'react';
 
 /**
  * CardMarquee — a self-contained, transform-driven horizontal card strip.
@@ -44,7 +44,7 @@ export function CardMarquee({ children, speed = 0.4, gap = 10, resumeAfterMs = 2
   const overflowingRef = useRef(false);
 
   // Keep a ref in sync so the rAF loop and listeners see the latest value.
-  overflowingRef.current = overflowing;
+  useLayoutEffect(()=>{ overflowingRef.current = overflowing; },[overflowing]);
 
   const wrap = (x: number) => {
     const L = loopWidthRef.current;

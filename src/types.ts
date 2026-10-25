@@ -538,6 +538,7 @@ export interface ChatToolEvent {
 }
 
 export interface ChatMessage {
+  researchTarget?: import('./utils/researchTarget').ResearchTarget;
   requestedModel?: string;
   effectiveModel?: string;
   servedModel?: string;

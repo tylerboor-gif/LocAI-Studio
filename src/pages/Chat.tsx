@@ -1,3 +1,6 @@
+import {useResearchComposer} from '../hooks/useResearchComposer';
+import {ResearchTargetPill} from '../components/ResearchTargetPill';
+import type {QualificationInsertion} from '../components/QualificationDraftPanel';
 import {getRequestTrace} from '../utils/requestTrace';
 import { exportMessageFrom } from '../utils/conversationExport';
 import {normalSurfacePriceGate} from '../utils/normalSurfacePricing';
@@ -118,6 +121,8 @@ function focusComposer(e: React.MouseEvent<HTMLDivElement>) {
 
 
 interface Props {
+  qualificationInsertion?:QualificationInsertion|null;
+  onQualificationInserted?:(error?:string)=>void;
   sessionKey: string;
   /**
    * v6.6.5 §15 — where this conversation's OWN transient state lives: staged
@@ -238,7 +243,7 @@ interface Props {
 // Held in a ref alongside state because the stream callback closes over the
 // render in which it was created, and a ref is the only thing it can read that
 // stays current.
-export function ChatPage({ sessionKey, apiKey, config, messages, setMessages, onSpend, onSavePrompt, input, setInput, apiBase, costPer1M, modelCatalog, introTips, onGenerated, onRunAppTool, providerLabel, savedPrompts: _savedPrompts, onLoadSchema, injectedImage, onInjectedImageConsumed, mcpServers, sendFn, tabPrompts, streams = true, transportNote, provider, scopeKey }: Props) {
+export function ChatPage({ qualificationInsertion,onQualificationInserted,sessionKey, apiKey, config, messages, setMessages, onSpend, onSavePrompt, input, setInput, apiBase, costPer1M, modelCatalog, introTips, onGenerated, onRunAppTool, providerLabel, savedPrompts: _savedPrompts, onLoadSchema, injectedImage, onInjectedImageConsumed, mcpServers, sendFn, tabPrompts, streams = true, transportNote, provider, scopeKey }: Props) {
   // v5.1.0 — see `sendFn` on Props. Defaults to the OpenAI-dialect transport.
   const send = sendFn ?? sendChatMessage;
   /* Per-conversation, not per-surface. See Props.scopeKey. */
@@ -1151,6 +1156,7 @@ interface PendingBatch {
   const [attachNote, setAttachNote] = useState('');
   const [isStreaming, setIsStreaming] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
+  const research=useResearchComposer({scope,surface:'interact',input,setInput,request:qualificationInsertion?.targetPage===sessionKey?qualificationInsertion:null,onConsumed:onQualificationInserted,available:!!conversationId&&!isStreaming});
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   // v4.8 — extracted to a shared hook; this was the second of what would have
   // been five copies.
@@ -1325,7 +1331,9 @@ interface PendingBatch {
       setAttachedFiles([]);
     }
 
+    const researchTarget=research.take(text);
     const userMsg: ChatMessage = {
+      researchTarget,
       id: crypto.randomUUID(),
       role: 'user',
       content: text,
@@ -1349,6 +1357,7 @@ interface PendingBatch {
     ceilingHitRef.current = false;   // v5.3.0 — a new turn starts under the ceiling
     clearBatch();                    // v5.3.0 — no batch survives into a new turn
     const assistantMsg: ChatMessage = {
+      researchTarget,
       id: assistantId,
       role: 'assistant',
       requestedModel: config.model,
@@ -2043,6 +2052,7 @@ interface PendingBatch {
                     >{savedNoteId === msg.id ? '✓ Saved to Gallery' : '⌸ Save to Gallery'}</button>
                   )}
                   {/* v6.8.3.1 GEM-01 — tool/search evidence belongs to THIS assistant turn: inside its bubble, never a sibling. */}
+                  {msg.researchTarget&&<ResearchTargetPill target={msg.researchTarget} result={msg.role==='assistant'?{text:msg.content,events:msg.toolEvents,provider:msg.responseProvider??speaker,model:msg.effectiveModel??msg.requestedModel,turnId:msg.id,incomplete:!!msg.failure||msg.isStreaming}:undefined}/>}
                   {msg.role === 'assistant' && <ConversationEvidence message={msg} live={msg.isStreaming}/>}
                 </div>
 
@@ -2192,6 +2202,7 @@ interface PendingBatch {
               </label>
             )}
 
+            {research.controls}
             <textarea
               ref={textareaRef}
               value={input}

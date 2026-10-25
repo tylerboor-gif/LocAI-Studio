@@ -1,6 +1,6 @@
 import {useEffect,useState} from 'react';
 import {packets,packetBrief,subscribeDiscoveries,editPacketDraft,hidePacketDraft,PACKET_FIELDS,type PacketSurface,type QualificationPacket} from '../utils/modelDiscovery';
-export interface QualificationInsertion {id:string;text:string}
+export interface QualificationInsertion {id:string;text:string;packet?:QualificationPacket;targetPage?:string;complete?:(error?:string)=>void}
 /** A research draft, never an inference action. The canonical packet retains route history and edits. */
 /** v6.8.3.1 NM-04 — once the prompt is IN the destination composer, the full duplicate editor collapses to a compact,
  *  lossless receipt (exact target, canonical facts, Send to Hub, edit, close). Insertion failure keeps the full panel. */

@@ -13,7 +13,7 @@
  * still renders).
  */
 
-import { memo, useRef, Component, type CSSProperties, type ErrorInfo, type ReactNode } from 'react';
+import { useState, memo, Component, type CSSProperties, type ErrorInfo, type ReactNode } from 'react';
 import { SurfaceContext } from './SurfaceContext';
 
 interface Props {
@@ -157,9 +157,9 @@ function KeepAliveMount({
   /** Roundtable / Compare-projects: fill leftover height of the main column. */
   fill?: boolean;
 }) {
-  const visited = useRef(false);
-  if (show) visited.current = true;
-  if (!visited.current) return null;
+  const [visited,setVisited] = useState(show);
+  if(show&&!visited)setVisited(true);
+  if(!visited&&!show)return null;
   const style: CSSProperties = fill
     ? {
         display: show ? 'flex' : 'none',
