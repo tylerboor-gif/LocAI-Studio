@@ -39,11 +39,11 @@ await provesAsync({ claim: undefined as never, id: 'v6854.header.canonical_publi
     assert.equal(greeting.getAttribute('aria-live'),'off');
     assert.equal(hello(),'Good morning');
     await advance(3000); assert.equal(hello(),'Good afternoon','daypart updates at noon without waiting for another cycle');
-    await advance(3999); assert.equal(hello(),'Good afternoon');
+    await advance(11999); assert.equal(hello(),'Good afternoon');
     await advance(1); assert.equal(hello(),EYEBROW_LINES[0]);
     await render('tai-tuning'); assert.equal(hello(),EYEBROW_LINES[0],'view switch does not restart rotation');
-    for (const line of EYEBROW_LINES.slice(1)) { await advance(7000); assert.equal(hello(),line); }
-    await advance(7000); assert.equal(hello(),'Good afternoon'); assert.equal(mounts,1);
+    for (const line of EYEBROW_LINES.slice(1)) { await advance(15000); assert.equal(hello(),line); }
+    await advance(15000); assert.equal(hello(),'Good afternoon'); assert.equal(mounts,1);
     assert.equal(timers.size,1,'one header-local timer');
     Object.defineProperty(document,'visibilityState',{value:'hidden',configurable:true});
     await act(async()=>document.dispatchEvent(new document.defaultView!.Event('visibilitychange'))); assert.equal(timers.size,0);
