@@ -1,4 +1,3 @@
-import {horizonStatusTop} from '../../src/components/tai/horizon/statusGeometry';
 import '../support/setup';
 import {strict as assert} from 'node:assert';
 import {act,useRef} from 'react';
@@ -90,12 +89,5 @@ proves({claim:undefined as never,id:'v6835.r11.black_point_independent_voice_and
  const project=(state:'rest'|'speaking'|'listening',blackPoint:number)=>{__resetHorizonForTests();const detach=horizon.attach({anchor:()=>({x:600,y:400,radius:120}),stage:()=>({x:400,y:100,w:400,h:600})});horizon.publish({mode:'full',state,settings:{...HORIZON_DEFAULTS,blackPoint}});let f=horizonFrame(0);for(let i=1;i<=50;i++)f=horizonFrame(i*40);detach();return f.u;};
  for(const state of ['rest','speaking','listening'] as const){const a=project(state,0),b=project(state,.9);assert.equal(a.restExterior,state==='rest'?1:0,'new mapping never applies to accepted voice');assert.equal(b.blackPoint,.9);const {blackPoint:_a,...restA}=a,{blackPoint:_b,...restB}=b;assert.deepEqual(restB,restA,'black point changes no animation, neural/state or depth authority');}
  __resetHorizonForTests();
-});
-proves({claim:undefined as never,id:'v6854.reissue.status_rim_geometry',evidence:'deterministic-behavior',sourceRef:'Actual horizon status geometry across owner sizes and state-size envelopes'},()=>{
- for(const scale of [.85,.95,1,1.1,1.3])for(const state of [1,1.04,1.03])for(const center of [480,760]){
-  const radius=260*scale*state, height=24, header=152;
-  const top=horizonStatusTop(center,radius,height,header);
-  assert.ok(top>=header+8);if(center-radius-height-8>=header+8)assert.equal(center-radius-top-height,8);
- }
 });
 finishEvidenceSuite('v6.8.3.5 isolated horizon lifecycle / mask safety / real state evidence');

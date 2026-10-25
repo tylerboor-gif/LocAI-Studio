@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import type { ChatToolEvent } from '../types';
 
 // ── Tool disclosure (v4.3.8) ─────────────────────────────────────────────────
@@ -24,19 +24,45 @@ function hostOf(url: string): string {
   try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return url; }
 }
 
-/** Original provider HTML stays untouched. Scripts remain disabled; same-origin permits read-only sizing. */
+/** Fit the outer viewport to painted text/widgets. Never edit provider DOM, styles or HTML. */
 function SearchSuggestions({html}: {html:string}) {
-  const [height,setHeight]=useState(64);
+  const [size,setSize]=useState({width:320,height:64,bounded:false});
   const observer=useRef<ResizeObserver|null>(null);
-  useEffect(()=>()=>observer.current?.disconnect(),[]);
-  return <iframe title="Google Search suggestions" data-search-suggestions
-    sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" srcDoc={html}
-    onLoad={event=>{
-      observer.current?.disconnect();
-      const body=event.currentTarget.contentDocument?.body;if(!body)return;
-      const measure=()=>{const next=Math.max(40,Math.min(320,Math.ceil(body.getBoundingClientRect().height)+16));setHeight(old=>old===next?old:next);};
-      measure();if(typeof ResizeObserver!=='undefined'){observer.current=new ResizeObserver(measure);observer.current.observe(body);}
-    }} style={{width:'100%',height,border:0,marginTop:4}} />;
+  const mounted=useCallback((frame:HTMLIFrameElement|null)=>{if(!frame)return;return()=>observer.current?.disconnect();},[]);
+  return <span className="search-suggestion-fragment">
+    <iframe ref={mounted} title="Google Search suggestions" data-search-suggestions
+      sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" srcDoc={html}
+      onLoad={event=>{
+        observer.current?.disconnect();
+        const frame=event.currentTarget,doc=frame.contentDocument,body=doc?.body,group=frame.closest('.tool-search-suggestions');if(!doc||!body||!group){setSize({width:320,height:160,bounded:true});return;}
+        const measure=()=>{
+          const maximum=Math.max(48,Math.min(640,group.getBoundingClientRect().width));
+          // Probe only the outer viewport, including after a hidden conversation becomes visible.
+          const previousWidth=frame.style.width;frame.style.width=`${maximum}px`;
+          const rects:DOMRect[]=[];
+          const walker=doc.createTreeWalker(body,4);let node:Node|null;let visited=0;
+          while((node=walker.nextNode())&&visited++<3000&&rects.length<4000){
+            if(!node.textContent?.trim()||node.parentElement?.closest('style,script,noscript'))continue;
+            const range=doc.createRange();range.selectNodeContents(node);for(const r of range.getClientRects()){if(r.width>0&&r.height>0)rects.push(r);if(rects.length>=4000)break;}
+          }
+          for(const element of Array.from(body.querySelectorAll('a,button,img,svg,input,canvas,[role="link"]')).slice(0,500)){
+            const r=element.getBoundingClientRect();if(r.width&&r.height)rects.push(r);
+          }
+          const style=frame.contentWindow?.getComputedStyle(body),px=(value?:string)=>parseFloat(value??'')||0;
+          const horizontal=px(style?.marginLeft)+px(style?.marginRight)+px(style?.paddingLeft)+px(style?.paddingRight)+8;
+          const natural=rects.length?Math.ceil(Math.max(...rects.map(r=>r.right))-Math.min(...rects.map(r=>r.left))+horizontal):320;
+          const unmeasured=!rects.length||visited>=3000||rects.length>=4000;
+          const fitted=Math.max(48,Math.min(maximum,unmeasured?320:natural));frame.style.width=`${fitted}px`;
+          const bottom=rects.length?Math.max(...rects.map(r=>r.bottom)):body.getBoundingClientRect().bottom;
+          const height=Math.ceil(Math.max(bottom,body.getBoundingClientRect().bottom)+px(style?.marginBottom)+4);
+          frame.style.width=previousWidth;
+          const next={width:fitted,height:Math.max(40,Math.min(320,height)),bounded:unmeasured||natural>maximum+2||height>320};
+          setSize(old=>Math.abs(old.width-next.width)<2&&Math.abs(old.height-next.height)<2&&old.bounded===next.bounded?old:next);
+        };
+        measure();void doc.fonts?.ready.then(()=>{if(frame.isConnected)measure();});if(typeof ResizeObserver!=='undefined'){observer.current=new ResizeObserver(measure);observer.current.observe(body);observer.current.observe(group);}
+      }} style={{width:size.width,height:size.height,border:0,maxWidth:'100%'}} />
+    {size.bounded&&<small className="tool-disclosure-sub">Scrollable provider content · original presentation retained</small>}
+  </span>;
 }
 
 function Row({ ev }: { ev: ChatToolEvent }) {
@@ -61,13 +87,13 @@ function Row({ ev }: { ev: ChatToolEvent }) {
       >
         <span className="tool-disclosure-glyph" aria-hidden>{meta.glyph}</span>
         <span className="tool-disclosure-label">{meta.label}</span>
-        <span className="tool-disclosure-title">{ev.title}</span>
+        <span className="tool-disclosure-title">{ev.title}</span>{ev.tool==='web_search'&&<span className="tool-disclosure-count">{ev.links?.length??0} structured sources</span>}
         {hasBody && <span className="tool-disclosure-caret" aria-hidden>{open ? '▾' : '▸'}</span>}
       </button>
 
       {open && hasBody && (
         <div className="tool-disclosure-body">
-          {ev.tool === 'web_search' && !ev.links?.length && <p className="tool-disclosure-sub">No citation URLs returned by the provider.</p>}
+          {ev.tool === 'web_search' && !ev.links?.length && <p className="tool-disclosure-sub">Search executed · no structured citation URLs returned by the provider.</p>}
           {ev.status && <div className="tool-disclosure-sub">Status · {ev.status}</div>}
           {ev.code && (
             <>
@@ -94,9 +120,9 @@ function Row({ ev }: { ev: ChatToolEvent }) {
           )}
         </div>
       )}
-      {suggestions.map((html, i) => (
-        <SearchSuggestions key={i} html={html} />
-      ))}
+      {!!suggestions.length&&<div className="tool-search-suggestions" role="group" aria-label="Google Search activity · provider suggestions">
+        {suggestions.map((html,i)=><SearchSuggestions key={i} html={html}/>)}
+      </div>}
     </div>
   );
 }

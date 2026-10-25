@@ -135,6 +135,8 @@ export const RELEASE_MANIFESTS: ReleaseManifest[] = [
       'tests/storage-integrity/v6854-sanitizers.ts',
       'tests/model-discovery/research-target-turns.tsx',
       'tests/model-discovery/research-target-hub.tsx',
+      'tests/model-discovery/research-findings.tsx',
+      'tests/mounted-ui/v6854-composer-status.tsx',
       'tests/mounted-ui/v6854-lint-preservation.tsx',
     ],
   },

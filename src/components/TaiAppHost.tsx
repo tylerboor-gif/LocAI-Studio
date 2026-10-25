@@ -1,3 +1,4 @@
+import {taiSessionPresentation} from './tai/sessionPresentation';
 /* ── TaiAppHost (v6.8.5.3 Gate A) — the one persistent TAI ─────────────────────────────────────────────────────────
  * Mounted once by the app shell, outside every keep-alive page, so TAI's lifetime is LocAI's rather than Test Lab's.
  * It owns the session controller, transcript recorder and evidence, memory, telemetry, look retention, the tuning
@@ -320,6 +321,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   const composerCompactStatus = composerReadiness?.readiness ? READINESS_COPY[composerReadiness.readiness]
     : ['text', 'fixture'].includes(composerMode) ? 'No provider call'
     : localModes.includes(composerMode) ? 'Local · Not started' : 'Not checked';
+  const composerLiveStatus=taiSessionPresentation(session,ambient.armed&&!ambient.engaged&&session.captureActive?'hot':null);
   const composerFeedback = <span title={composerStatus} data-composer-readiness-state={composerReadiness?.readiness ?? 'unchecked'}>{composerCompactStatus}</span>;
   const composerControls = <>
     {composerHasVoice ? <VoicePill key={composerMode} compact label="Voice" mode={composerMode} value={voiceIds[composerMode]} voices={voices[composerMode]} discovery={voiceDiscovery[composerMode]}
@@ -390,8 +392,8 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
           onStart: (mode, consent) => void (getAmbient().armed ? endAmbient('owner').then(() => startSession(mode, consent)) : startSession(mode, consent)),   // a live session ends ambient first
           onStop: ownerStop,
           onInterrupt: () => void controller.interrupt('stop-control'),
-          composer: <LabComposer m={composer} quick controls={composerControls} feedback={composerFeedback} conversationHint={composerHint} />,
-          renderComposer: (presentation, o) => <LabComposer m={composer} quick controls={composerControls} feedback={composerFeedback} presentation={presentation} autoFocus={o?.autoFocus} conversationHint={composerHint} />,
+          composer: <LabComposer m={composer} quick liveStatus={composerLiveStatus} controls={composerControls} feedback={composerFeedback} conversationHint={composerHint} />,
+          renderComposer: (presentation, o) => <LabComposer m={composer} quick liveStatus={presentation==='full'?composerLiveStatus:undefined} controls={composerControls} feedback={composerFeedback} presentation={presentation} autoFocus={o?.autoFocus} conversationHint={composerHint} />,
           approvals: <TaiRetrievalApprovals />, tools: <LabComposerHelp m={composer} />,
           vision: <TaiVisionEvidence session={session} onAsk={text => controller.say(text)} onStartLocal={() => startSession('qwen-local')} />,
           renderVisionEvidence: (s, responseId, onClose) => <TaiVisionInspect session={s} responseId={responseId} onClose={onClose} />,

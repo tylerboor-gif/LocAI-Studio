@@ -31,9 +31,6 @@
 
 /* Centre: greeting, live status, the unboxed stage, transcript, floating composer. */
 .taui-center { display: flex; flex-direction: column; align-items: center; gap: 10px; min-width: 0; }
-.taui-status { display: grid; justify-items: center; gap: 2px; text-align: center; }
-.taui-status .tai-conv-head { justify-content: center; }
-.taui-status .tai-live { margin-right: 0; }
 .taui-stage { width: 100%; }
 .tai-panel[data-taui] .tai-stage-frame {
   height: clamp(380px, 58vh, 720px); border: 0; border-radius: 0; box-shadow: none;

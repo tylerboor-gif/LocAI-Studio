@@ -741,7 +741,7 @@ export function TaiCompanion({ active, stageVisible = true, stageHost, selected,
           {fallback && <span className="tai-dock-status" role="status">Still network · 3D unavailable</span>}
           {conversation && !['idle', 'stopped', 'error'].includes(conversation.session.state) && conversation.session.mode !== 'text' && (
             <span className="tai-dock-live" role="status" data-tai-dock-live>
-              {ambientMic === 'hot' ? `● Ambient microphone on · listening for "${ambient!.wakePhrase}"` : ambientMic === 'armed' ? `◌ Ambient armed · microphone off` : runtime.micOn ? `● Mic on${conversation.session.privacy.egress === 'none' ? '' : ' · xAI'}` : runtime.fixture ? 'Rehearsal · no audio' : 'Mic off'} · {ambient?.armed && !ambient?.engaged && (runtime.state === 'listening' || runtime.state === 'rest') ? 'ambient' : runtime.state}
+              {ambientMic === 'hot' ? `● Ambient microphone on · listening for "${ambient!.wakePhrase}"` : ambientMic === 'armed' ? `◌ Ambient armed · microphone off` : runtime.micOn ? `● Mic on${conversation.session.privacy.egress === 'none' ? '' : conversation.session.privacy.egress === 'google-live' ? ' · Google' : ' · xAI'}` : runtime.fixture ? 'Rehearsal · no audio' : 'Mic off'} · {ambient?.armed && !ambient?.engaged && (runtime.state === 'listening' || runtime.state === 'rest') ? 'ambient' : runtime.state}
               {/* v6.8.5.3 Gate A — a session that continues across routes keeps its spend state visible too. */}
               {metered ? <span data-tai-dock-spend> · {spend.estimateUsd != null ? `~$${spend.estimateUsd.toFixed(2)} est.` : 'spend unknown'}</span> : null}
               {!whisperOpen && <button type="button" className="btn btn-ghost" onClick={conversation.onStop} aria-label="Stop TAI session" title="End session · Ctrl+Alt+.">Stop</button>}
@@ -786,7 +786,7 @@ function TaiStage({ hidden = false, conversation, composerHeld = null, mode, sta
 }) {
   const parts = useTaiConversationParts(conversation);
   const settings=<section className="tai-contextual-settings" aria-label="TAI contextual settings" data-tai-contextual-settings>
-    <h3>TAI · intelligence &amp; session</h3>{parts.sessionPanel}
+    <h3>TAI · intelligence &amp; session</h3>{parts.interrupt}{parts.sessionPanel}
     <p className="tai-fine">These controls reuse the Studio settings rail. Session diagnostics report source facts, not model quality or a settled invoice.</p>
   </section>;
   return (
@@ -804,7 +804,6 @@ function TaiStage({ hidden = false, conversation, composerHeld = null, mode, sta
       <div className="taui-center">
         {/* v6.8.3.2 reissue — the renderer readout sits in the stage's upper right, sized by its content. */}
         {hud && <div className="taui-hud-slot" data-taui-hud>{hud}</div>}
-        <header className="taui-status">{parts.status}</header>
         <div className="taui-stage">{stageFrame}{parts.streamer}</div>
         <div className="taui-conversation" aria-label="TAI conversation">
           {/* v6.8.5.2: while the Mini composer holds the one composer, this space keeps its height (the stage never moves). */}

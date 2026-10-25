@@ -327,3 +327,8 @@
 .tool-disclosure-links li { display: list-item; }
 .tool-disclosure-links a { display: inline; background: none; border: 0; padding: 0; text-decoration: underline; }
 .tool-disclosure iframe[data-search-suggestions] { display: block; max-width: 100%; }
+/* Required suggestions remain visible, within the same quiet search activity group. */
+.tool-search-suggestions { display:flex;flex-wrap:wrap;align-items:flex-start;gap:6px;max-width:100%;padding:4px 5px;box-sizing:border-box; }
+.search-suggestion-fragment { display:inline-flex;flex-direction:column;max-width:100%;min-width:0;gap:2px; }
+.tool-disclosure .search-suggestion-fragment iframe[data-search-suggestions] { display:block;max-width:100%;flex:none; }
+.tool-disclosure-count { font-size:10px;color:var(--text-dim);white-space:nowrap; }

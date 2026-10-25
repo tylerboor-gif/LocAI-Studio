@@ -100,8 +100,9 @@
 :is(.tai-panel[data-taui], .tai-whisper) .tai-void :focus-visible:not(textarea) { outline: 2px solid rgba(255,255,255,.7); outline-offset: 2px; }
 /* Static does not pretend to bend geometry; the same illuminated lip and black recess survive the fallback. */
 :is(.tai-panel[data-taui], .tai-whisper) .tai-void[data-void-deform="static"]::before { opacity: calc(var(--void-lip-alpha) * .9); }
-/* Neither the composer nor its contents participate in experiment-track or neural-stage sizing. */
-.tai-panel[data-taui] .taui-center { grid-template-rows: auto auto minmax(0,1fr); }
+/* Neither the composer nor its contents participate in experiment-track or neural-stage sizing.
+   Preserve the existing one-line first track when retiring its stage status publisher; no new track or DOM row. */
+.tai-panel[data-taui] .taui-center { grid-template-rows: 1.6rem auto minmax(0,1fr); }
 .tai-panel[data-taui] .taui-stage { padding-bottom: 150px; box-sizing: border-box; z-index: 0; }
 .tai-panel[data-taui] .taui-conversation {
   position: absolute; grid-row: auto; left: 50%; right: auto; bottom: -8px; width: min(1260px, calc(100% - 24px));
@@ -177,3 +178,24 @@
 :is(.tai-panel[data-taui], .tai-whisper) .tai-void .taui-composer-bar .taui-stop { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 9px; border-color: #cf7777; color: #ffb5b5; }
 .tl-route-help { margin: 0; padding: 8px 12px; font-size: 11px; line-height: 1.4; color: var(--text-dim); border-bottom: 1px solid var(--border); }
 [data-tai-rehearsal] .tai-rehearse-grid { display: flex; flex-wrap: wrap; gap: 6px; }
+/* One existing footer slot: capture is always explicit, readiness remains accessible. */
+.taui-composer-status[data-has-live-status] { min-width: 48px; }
+.taui-composer-status[data-has-live-status] > .taui-composer-live { display:flex;justify-content:flex-end;min-width:0; }
+.taui-composer-mic { flex:0 0 auto; }
+.taui-composer-live[data-tai-mic="on"] .taui-composer-mic { color:#a5eed8;font-weight:600; }
+.taui-composer-posture { overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
+.taui-composer-status[data-has-live-status] > .taui-composer-feedback { position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap; }
+.taui-composer-status[data-has-feedback] { display:flex;gap:6px;align-items:center; }
+.taui-composer-status[data-has-feedback] > .taui-composer-live { flex:0 0 auto; }
+.taui-composer-status[data-has-feedback] .taui-composer-posture { display:none; }
+.taui-composer-status[data-has-feedback] > .taui-composer-feedback { position:static;width:auto;height:auto;clip-path:none;min-width:0;flex:1; }
+.taui-composer-feedback > span { overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
+/* Minimize retains its established dock readout; the parked Full footer shows readiness, not a duplicate live label. */
+.tai-panel[data-taui]:not([data-tai-mode="full"]) .taui-composer-status > .taui-composer-live { display:none; }
+.tai-panel[data-taui]:not([data-tai-mode="full"]) .taui-composer-status > .taui-composer-feedback { position:static;width:auto;height:auto;clip-path:none; }
+
+/* The flex fallback retains the same one-line leading allowance and existing 10px gap.
+   Retiring the publisher must not pull the stage or bottom-anchored Void upward. */
+@media (max-width:1180px), (max-height:639px) {
+  .tai-panel[data-taui] .taui-center { padding-block-start:calc(1.6rem + 10px); }
+}

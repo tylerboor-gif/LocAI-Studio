@@ -16,7 +16,6 @@
  * own render scale under sustained slow frames. Never persisted, never reported
  * to the Living Surface watchdog.
  */
-import { horizonStatusTop } from './statusGeometry';
 import { HZ_VERT, HZ_FRAG } from './horizonShader';
 import { horizon, horizonFrame, subscribeHorizon, type HorizonFrame } from './horizonBus';
 import { createProbe, readPalette, type FieldPalette } from '../../../surface/palette';
@@ -116,24 +115,6 @@ export function mountHorizonCanvas(onFault: (reason: string | null) => void = ()
     passageKey = mask; passageEl = el; el.dataset.taiPassage = 'on';
     el.style.setProperty('-webkit-mask-image', mask); el.style.setProperty('mask-image', mask);
   };
-  let statusSampleAt = -Infinity;
-  let statusNode: HTMLElement | null = null;
-  const placeStatus = (f: HorizonFrame | null) => {
-    if (!f || horizon.state.mode !== 'full') {
-      statusNode?.style.removeProperty('top'); statusNode = null; return;
-    }
-    if (performance.now() - statusSampleAt < 120) return;
-    statusSampleAt = performance.now();
-    const node = document.querySelector<HTMLElement>('.tai-panel[data-tai-mode="full"]:not([hidden]) .taui-status');
-    if (!node) return;
-    statusNode = node;
-    const rect = node.getBoundingClientRect();
-    const header = document.querySelector('.studio-pagehead')?.getBoundingClientRect();
-    const previous = parseFloat(node.style.top) || 0;
-    const top = horizonStatusTop(f.u.c[1], f.u.rh, rect.height, header?.bottom ?? 0);
-    const offset = top - (rect.top - previous);
-    if (Math.abs(offset - previous) > 2) node.style.top = `${offset}px`;
-  };
   const setHole = (f: HorizonFrame | null) => {
     setPassage(f && f.lattice && !lost && !document.hidden ? f.passage : null);
     if (!f || !f.lattice || lost || document.hidden || f.u.on * f.u.opacity <= 0.002) {
@@ -168,7 +149,7 @@ export function mountHorizonCanvas(onFault: (reason: string | null) => void = ()
     if (fpsT >= 1000) { fps = (fpsN * 1000) / fpsT; dps = (drawN * 1000) / fpsT; fpsN = drawN = 0; fpsT = 0; }
     if (lost) { setHole(null); return; }
     if (!f.active) {
-      placeStatus(null); setHole(null); if (wasActive) { gl.disable(gl.SCISSOR_TEST); gl.clear(gl.COLOR_BUFFER_BIT); wasActive = false; prevBox = null; }
+      setHole(null); if (wasActive) { gl.disable(gl.SCISSOR_TEST); gl.clear(gl.COLOR_BUFFER_BIT); wasActive = false; prevBox = null; }
       // v6.8.5.3 Gate A: the canvas lives app-wide; with nothing to draw it sleeps until the bus changes (mode, state,
       // a FLIP/dock move, theme, settings), instead of sampling the bus every frame on every route.
       if (f.settled && !horizon.transitioning) { sleeping = true; cancelAnimationFrame(raf); raf = 0; }
@@ -182,7 +163,7 @@ export function mountHorizonCanvas(onFault: (reason: string | null) => void = ()
       intervals.push(now - lastDraw); if (intervals.length > 120) intervals.shift();
     }
     lastDraw = now; drawN++;
-    try { const painted = draw(f); const error = gl.getError(); if (error !== gl.NO_ERROR) throw new Error(`GL ${error}`); setHole(painted ? f : null); placeStatus(painted ? f : null); needsDraw = false; }
+    try { const painted = draw(f); const error = gl.getError(); if (error !== gl.NO_ERROR) throw new Error(`GL ${error}`); setHole(painted ? f : null); needsDraw = false; }
     catch (error) { canvas.style.visibility = 'hidden'; lost = true; horizon.setDrawable(false); cancelAnimationFrame(raf); raf = 0; setHole(null); onFault(`Horizon drawing stopped (${error instanceof Error ? error.message : 'graphics fault'}); original backdrop preserved.`); return; }
     wasActive = true;
     // Guard: sustained p95 between OUR frames above 1.6× the target interval → step down.
@@ -253,7 +234,7 @@ export function mountHorizonCanvas(onFault: (reason: string | null) => void = ()
       p95, lost, tier: edge().tier, hole: !!root.dataset.taiHorizon }),
     simulateLoss: () => { const ext = gl.getExtension('WEBGL_lose_context'); if (ext) { ext.loseContext(); restoreTimer = window.setTimeout(() => { if (!disposed) ext.restoreContext(); }, 1500); } },
     dispose: () => {
-      disposed = true; placeStatus(null); horizon.setDrawable(false); cancelAnimationFrame(raf); unWake(); unVoid(); window.clearTimeout(restoreTimer); setHole(null); document.removeEventListener('visibilitychange', visibility);
+      disposed = true; horizon.setDrawable(false); cancelAnimationFrame(raf); unWake(); unVoid(); window.clearTimeout(restoreTimer); setHole(null); document.removeEventListener('visibilitychange', visibility);
       mq?.removeEventListener('change', repalette); mo?.disconnect(); unTier(); probe?.remove();
       canvas.removeEventListener('webglcontextlost', onLost); canvas.removeEventListener('webglcontextrestored', onRestored);
       releaseObjects(); gl.getExtension('WEBGL_lose_context')?.loseContext();

@@ -1,3 +1,4 @@
+import type {TaiComposerStatus} from './tai/sessionPresentation';
 /**
  * v6.8.3 Gate C — the Composer's view, rendered inside the TAI Companion through a slot. Lives in the Test Lab
  * layer (not components/tai) because it carries navigation authority via useLabComposer → onNavigate.
@@ -32,7 +33,7 @@ function resizeComposerInput(input:HTMLTextAreaElement|null,quick:boolean,comman
  * TAI on the stage; `mini` is the summoned Whisper Dock beside the docked orb. Both are this one component on the same
  * LabComposerModel (one draft, one route parser, one send authority); only one is mounted at a time.
  */
-export function LabComposer({ m, conversationHint, quick = false, presentation, autoFocus = false, controls, feedback }: { m: LabComposerModel; conversationHint: string; quick?: boolean; presentation?: 'full' | 'mini'; autoFocus?: boolean; controls?: ReactNode; feedback?: ReactNode }) {
+export function LabComposer({ m, conversationHint, quick = false, presentation, autoFocus = false, controls, feedback, liveStatus }: { m: LabComposerModel; conversationHint: string; quick?: boolean; presentation?: 'full' | 'mini'; autoFocus?: boolean; controls?: ReactNode; feedback?: ReactNode; liveStatus?:TaiComposerStatus }) {
   const {input: composerInput, ...model} = m;
   const root = useRef<HTMLDivElement>(null);
   /* v6.8.5.3 Gate E reissue (C): the session Start the conversation publishes (this composer only displays and invokes it). */
@@ -141,8 +142,15 @@ export function LabComposer({ m, conversationHint, quick = false, presentation, 
           {/* Gate P review: the attachment "+" leads the row. */}
           {presentation&&<button type="button" className="btn btn-ghost taui-attach" data-composer-attach aria-label="Attach image" title="Attach image" disabled={!canAttach||model.busy} onClick={()=>requestTaiAttach()}><span aria-hidden="true">+</span></button>}
           {controls ?? refresh}
-          <div className="taui-composer-status" role="status" aria-live="polite" aria-atomic="true">
-            {model.error?<span role="alert" className="tl-error" title={model.error}>{model.error}</span>:model.notice?<span title={model.notice}>{model.notice}</span>:startNote?<span data-composer-start-note title={startNote}>{startNote}</span>:plan?<span title={`Draft ready · ${model.planLabel} · Not sent`}>Draft ready · Not sent</span>:slash&&parsed.status!=='ready'?<span data-composer-slash-note title={parsed.message}>{parsed.message}</span>:feedback??'No provider call'}
+          <div className="taui-composer-status" data-has-live-status={liveStatus?true:undefined} data-has-feedback={liveStatus&&(!!model.error||!!model.notice||!!startNote||!!plan||(slash&&parsed.status!=='ready'))?true:undefined} role="status" aria-live="polite" aria-atomic="true">
+            {liveStatus ? <span className="taui-composer-live" data-composer-live-status data-tai-mic={liveStatus.micOn?'on':'off'} title={liveStatus.description}>
+              <span className="taui-composer-mic">{liveStatus.micOn?'Mic on':'Mic off'}</span>
+              <span className="taui-composer-posture"> · {liveStatus.label}{liveStatus.destination?` · ${liveStatus.destination}`:''}</span>
+              <span className="taui-sr-only">{liveStatus.privacy}</span>
+            </span>:null}
+            <span className={liveStatus?'taui-composer-feedback':undefined} data-composer-feedback aria-label={liveStatus?'Composer readiness and feedback':undefined}>
+              {model.error?<span role="alert" className="tl-error" title={model.error}>{model.error}</span>:model.notice?<span title={model.notice}>{model.notice}</span>:startNote?<span data-composer-start-note title={startNote}>{startNote}</span>:plan?<span title={`Draft ready · ${model.planLabel} · Not sent`}>Draft ready · Not sent</span>:slash&&parsed.status!=='ready'?<span data-composer-slash-note title={parsed.message}>{parsed.message}</span>:feedback??'No provider call'}
+            </span>
           </div>
           {sessionAction.live && <button type="button" className="btn btn-ghost taui-stop" data-composer-session="stop" data-tai-session="stop" aria-label="Stop session" aria-keyshortcuts="Control+Alt+." title="End the TAI session · Ctrl+Alt+." onClick={() => requestTaiStop()}><span aria-hidden="true">■</span><span>Stop</span></button>}
           {(model.conversational&&model.canSay)||executable ? primary : sessionSlot}

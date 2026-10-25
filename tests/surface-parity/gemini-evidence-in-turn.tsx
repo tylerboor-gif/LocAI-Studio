@@ -73,4 +73,10 @@ await provesAsync({ claim: ['v6831.gem01.roundtable_in_turn', 'v6831.gem01.no_cr
   await act(async () => r.unmount());
 });
 
+await provesAsync({claim:'v6831.gem01.persisted_replay',id:'v6854.ii.gem.answer_urls_are_not_structured_citations',evidence:'production-mount',sourceRef:'Real ChatPage assistant bubble with answer URL and suggestion-only event; no inferred structured citation links'},async()=>{
+ const message=turn('unstructured-url','gemini','fixture',{content:'Model-reported URL https://example.com/narration-only',toolEvents:[{id:'suggestions',tool:'web_search',title:'Google Search',suggestionsHtml:['<a href="https://www.google.com/search?q=fixture">Google suggestion</a>']}]});let r!:TestRenderer.ReactTestRenderer;
+ await act(async()=>{r=TestRenderer.create(<ChatPage sessionKey="gemini-chat" provider="gemini" apiKey="fixture" apiBase="/gemini" config={{model:'gemini-3.8-flash',systemPrompt:'',temperature:.7,maxTokens:512,memory:false}} messages={[message] as never} setMessages={()=>{}} input="" setInput={()=>{}} onSpend={()=>{throw Error('No paid calls');}}/>);});
+ try{const head=r.root.findByProps({className:'tool-disclosure-head'});await act(async()=>head.props.onClick());assert.equal(r.root.findAllByProps({className:'tool-disclosure-links'}).length,0);assert.equal(r.root.findAllByType('iframe').length,1);assert.match(JSON.stringify(r.toJSON()),/no structured citation URLs/);}finally{await act(async()=>r.unmount());}
+});
+
 finishEvidenceSuite('v6.8.3.1 Gate C — GEM-01 Gemini evidence inside its turn (Compare deferred: GEM-01c; owner visual O-05 pending)');

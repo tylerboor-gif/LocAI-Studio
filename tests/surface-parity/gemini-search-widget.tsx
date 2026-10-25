@@ -176,6 +176,12 @@ await provesAsync({claim: 'search.widget.regression', id:'v6854.reissue.suggesti
  await act(async()=>{root=TestRenderer.create(<ToolDisclosure events={[{id:'only',tool:'web_search',title:'Search executed',suggestionsHtml:[WIDGET]}]}/>);});
  const head=root.root.findByProps({className:'tool-disclosure-head'});assert.equal(head.props.disabled,false);assert.equal(head.props['aria-expanded'],false);
  const frame=root.root.findByType('iframe');assert.equal(frame.props.srcDoc,WIDGET);assert.ok(frame.props.sandbox.includes('allow-same-origin'));assert.ok(!frame.props.sandbox.includes('allow-scripts'));assert.equal(frame.props.style.height,64);
- await act(async()=>head.props.onClick());assert.match(textOf(root.root),/No citation URLs returned/);assert.equal(root.root.findAllByType('iframe').length,1);await act(async()=>root.unmount());
+ await act(async()=>head.props.onClick());assert.match(textOf(root.root),/no structured citation URLs returned/);assert.equal(root.root.findAllByType('iframe').length,1);await act(async()=>root.unmount());
 });
+await provesAsync({claim:'search.widget.regression',id:'v6854.ii.search.multiple_fragments_one_visible_group',evidence:'production-mount',sourceRef:'Real shared ToolDisclosure retains five independent original fragments, source count and collapsed optional details'},async()=>{
+ const fragments=Array.from({length:5},(_,i)=>`<a href="https://www.google.com/search?q=${i}" style="display:inline-block;width:${100+i*45}px">Search ${i}</a>`);let r!:TestRenderer.ReactTestRenderer;
+ await act(async()=>{r=TestRenderer.create(<ToolDisclosure events={[{id:'multi',tool:'web_search',title:'Google Search',suggestionsHtml:fragments,status:'completed',links:['https://example.com/structured']} ]}/>);});
+ try{assert.equal(r.root.findAllByProps({className:'tool-search-suggestions'}).length,1);assert.deepEqual(r.root.findAllByType('iframe').map(f=>f.props.srcDoc),fragments);assert.ok(r.root.findAllByType('iframe').every(f=>f.props.style.width!=='100%'&&!f.props.sandbox.includes('allow-scripts')));assert.equal(r.root.findByProps({className:'tool-disclosure-head'}).props['aria-expanded'],false);assert.match(textOf(r.root),/1 structured sources/);await act(async()=>r.root.findByProps({className:'tool-disclosure-head'}).props.onClick());assert.deepEqual(r.root.findAllByType('a').map(n=>n.props.href),['https://example.com/structured']);assert.equal(r.root.findAllByType('iframe').length,5);}finally{await act(async()=>r.unmount());}
+});
+
 finishEvidenceSuite('v6.7 Phase E — Search widget preserved on Interactions; trace = settlement');

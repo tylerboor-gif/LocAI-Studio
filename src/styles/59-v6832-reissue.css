@@ -33,7 +33,6 @@
 
 /* ── centre column: explicit rows so the HUD can join or leave the flow ── */
 .tai-panel[data-taui] .taui-center { position: relative; container: taui-center / inline-size; grid-template-rows: auto auto minmax(0, 1fr) auto; }
-.taui-center > .taui-status { grid-row: 1; }
 .taui-center > .taui-hud-slot { grid-row: 2; justify-self: center; max-width: 100%; z-index: 5; }
 .taui-center > .taui-stage { grid-row: 3; }
 .taui-center > .taui-conversation { grid-row: 4; }
