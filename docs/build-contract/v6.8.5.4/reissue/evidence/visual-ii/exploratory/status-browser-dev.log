@@ -1,0 +1,11 @@
+baseline 500 http://127.0.0.1:5179/.locai/baseline-TaiCompanion.tsx
+baseline Failed to load resource: the server responded with a status of 500 (Internal Server Error)
+
+page.waitForSelector: Timeout 15000ms exceeded.
+Call log:
+[2m  - waiting for locator('#tl-command') to be visible[22m
+
+    at /workspace/artifacts/LocAI-v6854/reissue-ii/browser-review.cjs:36:55 {
+  log: [ "  - waiting for locator('#tl-command') to be visible" ],
+  name: 'TimeoutError'
+}

@@ -1,0 +1,70 @@
+{
+ "runner": "tqe-1",
+ "startedAt": "2026-10-25T19:21:11.167Z",
+ "commit": "25bf4b6c4401067027704c5cb397a99baf3fa771",
+ "dirty": false,
+ "treeHash": "636d0cb403cae597c57eac3770b9020bf21e9eb216619b796e479e68e6d2bb19",
+ "env": {
+  "node": "v24.19.0",
+  "platform": "linux",
+  "arch": "x64",
+  "esbuild": "0.28.2",
+  "runner": "tqe-1",
+  "vars": [
+   "LANG=C.UTF-8",
+   "LC_ALL=C.UTF-8"
+  ]
+ },
+ "argv": [
+  "--suite",
+  "bench-integrity",
+  "permanent-suites",
+  "--report",
+  "--report-dir",
+  "/workspace/artifacts/LocAI-v6854/reissue-ii/frozen-manifest"
+ ],
+ "mode": {
+  "impacted": false,
+  "since": null,
+  "reusePasses": false,
+  "compileCache": false,
+  "analyzeOnly": false,
+  "noCache": false,
+  "timeoutMs": 0
+ },
+ "knownNondeterministic": [
+  {
+   "file": "tests/hub-execution/502-complete-job.tsx",
+   "issue": "HX-502 — root cause found 2026-10-11 (fixed 50 ms sleep raced a delayed successful model reply); replaced by a bounded condition wait. OPEN until the final full grid confirms; never reused until then."
+  }
+ ],
+ "wallMs": 388,
+ "finishedAt": "2026-10-25T19:21:12.911Z",
+ "complete": true,
+ "counts": {
+  "EXECUTED": 1,
+  "PASSED": 1,
+  "REUSED": 0,
+  "SKIPPED": 0,
+  "FAILED": 0,
+  "UNKNOWN": 0,
+  "NOT_RUN": 0,
+  "ANALYZED": 0
+ },
+ "unqualified": [],
+ "totals": {
+  "compileMs": 203,
+  "runMs": 144,
+  "totalMs": 361
+ },
+ "environment": {
+  "at": "2026-10-25T19:21:12.446Z",
+  "node": "v24.19.0",
+  "execPath": "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+  "nestedNode": "ok",
+  "freeDiskMb": 28249,
+  "freeMemMb": 29980
+ },
+ "stopReason": null,
+ "failureClasses": {}
+}

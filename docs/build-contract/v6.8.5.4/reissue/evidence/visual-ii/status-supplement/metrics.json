@@ -1,0 +1,3504 @@
+[
+  {
+    "kind": "baseline-comparison",
+    "theme": "light",
+    "width": 1100,
+    "prompt": "",
+    "before": {
+      "void": {
+        "x": 36,
+        "y": 709.1875,
+        "w": 1028,
+        "h": 106,
+        "bottom": 815.1875
+      },
+      "input": {
+        "x": 60,
+        "y": 725.1875,
+        "w": 980,
+        "h": 36,
+        "bottom": 761.1875
+      },
+      "bar": {
+        "x": 60,
+        "y": 771.1875,
+        "w": 980,
+        "h": 30,
+        "bottom": 801.1875
+      },
+      "stage": {
+        "x": 24,
+        "y": 59.787498474121094,
+        "w": 1052,
+        "h": 580,
+        "bottom": 639.7874984741211
+      },
+      "host": {
+        "x": 24,
+        "y": 59.787498474121094,
+        "w": 1052,
+        "h": 580,
+        "bottom": 639.7874984741211
+      },
+      "status": {
+        "x": 366.5625,
+        "y": 771.1875,
+        "w": 635.4375,
+        "h": 30,
+        "bottom": 801.1875
+      },
+      "header": {
+        "x": 440.640625,
+        "y": 41.59375,
+        "w": 218.703125,
+        "h": 25.59375,
+        "bottom": 67.1875
+      },
+      "center": {
+        "x": 24,
+        "y": 41.59375,
+        "w": 1052,
+        "h": 765.59375,
+        "bottom": 807.1875
+      },
+      "computed": {
+        "font": "14px / 22.4px Inter, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+        "lineHeight": "22.4px",
+        "rows": "auto auto minmax(0px, 1fr)",
+        "rootFont": "16px"
+      },
+      "footerRows": 1,
+      "old": 1,
+      "buttons": [
+        {
+          "label": "Attach image",
+          "box": {
+            "x": 60,
+            "y": 771.1875,
+            "w": 30,
+            "h": 30
+          }
+        },
+        {
+          "label": "Voice voice: Voice · Local voice",
+          "box": {
+            "x": 98,
+            "y": 771.1875,
+            "w": 142,
+            "h": 30
+          }
+        },
+        {
+          "label": "Check Readiness",
+          "box": {
+            "x": 248,
+            "y": 771.1875,
+            "w": 110.5625,
+            "h": 30
+          }
+        },
+        {
+          "label": "Start Controlled fixture",
+          "box": {
+            "x": 1010,
+            "y": 771.1875,
+            "w": 30,
+            "h": 30
+          }
+        }
+      ],
+      "horizon": "on",
+      "renderedSize": 1,
+      "overflow": false
+    },
+    "after": {
+      "void": {
+        "x": 36,
+        "y": 709.1875,
+        "w": 1028,
+        "h": 106,
+        "bottom": 815.1875
+      },
+      "input": {
+        "x": 60,
+        "y": 725.1875,
+        "w": 980,
+        "h": 36,
+        "bottom": 761.1875
+      },
+      "bar": {
+        "x": 60,
+        "y": 771.1875,
+        "w": 980,
+        "h": 30,
+        "bottom": 801.1875
+      },
+      "stage": {
+        "x": 24,
+        "y": 59.787498474121094,
+        "w": 1052,
+        "h": 580,
+        "bottom": 639.7874984741211
+      },
+      "host": {
+        "x": 24,
+        "y": 59.787498474121094,
+        "w": 1052,
+        "h": 580,
+        "bottom": 639.7874984741211
+      },
+      "status": {
+        "x": 366.5625,
+        "y": 771.1875,
+        "w": 635.4375,
+        "h": 30,
+        "bottom": 801.1875
+      },
+      "header": null,
+      "center": {
+        "x": 24,
+        "y": 41.59375,
+        "w": 1052,
+        "h": 765.59375,
+        "bottom": 807.1875
+      },
+      "computed": {
+        "font": "14px / 22.4px Inter, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+        "lineHeight": "22.4px",
+        "rows": "25.6px auto minmax(0px, 1fr)",
+        "rootFont": "16px"
+      },
+      "text": "Mic off · RestingNo live session · microphone off",
+      "mic": "off",
+      "footerRows": 1,
+      "old": 0,
+      "buttons": [
+        {
+          "label": "Attach image",
+          "box": {
+            "x": 60,
+            "y": 771.1875,
+            "w": 30,
+            "h": 30
+          }
+        },
+        {
+          "label": "Voice voice: Voice · Local voice",
+          "box": {
+            "x": 98,
+            "y": 771.1875,
+            "w": 142,
+            "h": 30
+          }
+        },
+        {
+          "label": "Check Readiness",
+          "box": {
+            "x": 248,
+            "y": 771.1875,
+            "w": 110.5625,
+            "h": 30
+          }
+        },
+        {
+          "label": "Start Controlled fixture",
+          "box": {
+            "x": 1010,
+            "y": 771.1875,
+            "w": 30,
+            "h": 30
+          }
+        }
+      ],
+      "horizon": "on",
+      "renderedSize": 1,
+      "overflow": false
+    }
+  },
+  {
+    "kind": "baseline-comparison",
+    "theme": "light",
+    "width": 1100,
+    "prompt": "A long typed prompt with details. A",
+    "before": {
+      "void": {
+        "x": 36,
+        "y": 597.1875,
+        "w": 1028,
+        "h": 218,
+        "bottom": 815.1875
+      },
+      "input": {
+        "x": 60,
+        "y": 613.1875,
+        "w": 980,
+        "h": 148,
+        "bottom": 761.1875
+      },
+      "bar": {
+        "x": 60,
+        "y": 771.1875,
+        "w": 980,
+        "h": 30,
+        "bottom": 801.1875
+      },
+      "stage": {
+        "x": 24,
+        "y": 59.787498474121094,
+        "w": 1052,
+        "h": 580,
+        "bottom": 639.7874984741211
+      },
+      "host": {
+        "x": 24,
+        "y": 59.787498474121094,
+        "w": 1052,
+        "h": 580,
+        "bottom": 639.7874984741211
+      },
+      "status": {
+        "x": 366.5625,
+        "y": 771.1875,
+        "w": 635.4375,
+        "h": 30,
+        "bottom": 801.1875
+      },
+      "header": {
+        "x": 440.640625,
+        "y": 41.59375,
+        "w": 218.703125,
+        "h": 25.59375,
+        "bottom": 67.1875
+      },
+      "center": {
+        "x": 24,
+        "y": 41.59375,
+        "w": 1052,
+        "h": 765.59375,
+        "bottom": 807.1875
+      },
+      "computed": {
+        "font": "14px / 22.4px Inter, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+        "lineHeight": "22.4px",
+        "rows": "auto auto minmax(0px, 1fr)",
+        "rootFont": "16px"
+      },
+      "footerRows": 1,
+      "old": 1,
+      "buttons": [
+        {
+          "label": "Attach image",
+          "box": {
+            "x": 60,
+            "y": 771.1875,
+            "w": 30,
+            "h": 30
+          }
+        },
+        {
+          "label": "Voice voice: Voice · Local voice",
+          "box": {
+            "x": 98,
+            "y": 771.1875,
+            "w": 142,
+            "h": 30
+          }
+        },
+        {
+          "label": "Check Readiness",
+          "box": {
+            "x": 248,
+            "y": 771.1875,
+            "w": 110.5625,
+            "h": 30
+          }
+        },
+        {
+          "label": "Send to TAI",
+          "box": {
+            "x": 1010,
+            "y": 771.1875,
+            "w": 30,
+            "h": 30
+          }
+        }
+      ],
+      "horizon": "on",
+      "renderedSize": 1,
+      "overflow": false
+    },
+    "after": {
+      "void": {
+        "x": 36,
+        "y": 597.1875,
+        "w": 1028,
+        "h": 218,
+        "bottom": 815.1875
+      },
+      "input": {
+        "x": 60,
+        "y": 613.1875,
+        "w": 980,
+        "h": 148,
+        "bottom": 761.1875
+      },
+      "bar": {
+        "x": 60,
+        "y": 771.1875,
+        "w": 980,
+        "h": 30,
+        "bottom": 801.1875
+      },
+      "stage": {
+        "x": 24,
+        "y": 59.787498474121094,
+        "w": 1052,
+        "h": 580,
+        "bottom": 639.7874984741211
+      },
+      "host": {
+        "x": 24,
+        "y": 59.787498474121094,
+        "w": 1052,
+        "h": 580,
+        "bottom": 639.7874984741211
+      },
+      "status": {
+        "x": 366.5625,
+        "y": 771.1875,
+        "w": 635.4375,
+        "h": 30,
+        "bottom": 801.1875
+      },
+      "header": null,
+      "center": {
+        "x": 24,
+        "y": 41.59375,
+        "w": 1052,
+        "h": 765.59375,
+        "bottom": 807.1875
+      },
+      "computed": {
+        "font": "14px / 22.4px Inter, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+        "lineHeight": "22.4px",
+        "rows": "25.6px auto minmax(0px, 1fr)",
+        "rootFont": "16px"
+      },
+      "text": "Mic off · RestingNo live session · microphone off",
+      "mic": "off",
+      "footerRows": 1,
+      "old": 0,
+      "buttons": [
+        {
+          "label": "Attach image",
+          "box": {
+            "x": 60,
+            "y": 771.1875,
+            "w": 30,
+            "h": 30
+          }
+        },
+        {
+          "label": "Voice voice: Voice · Local voice",
+          "box": {
+            "x": 98,
+            "y": 771.1875,
+            "w": 142,
+            "h": 30
+          }
+        },
+        {
+          "label": "Check Readiness",
+          "box": {
+            "x": 248,
+            "y": 771.1875,
+            "w": 110.5625,
+            "h": 30
+          }
+        },
+        {
+          "label": "Send to TAI",
+          "box": {
+            "x": 1010,
+            "y": 771.1875,
+            "w": 30,
+            "h": 30
+          }
+        }
+      ],
+      "horizon": "on",
+      "renderedSize": 1,
+      "overflow": false
+    }
+  },
+  {
+    "kind": "baseline-comparison",
+    "theme": "light",
+    "width": 1100,
+    "prompt": "/not-a-route",
+    "before": {
+      "void": {
+        "x": 36,
+        "y": 709.1875,
+        "w": 1028,
+        "h": 106,
+        "bottom": 815.1875
+      },
+      "input": {
+        "x": 60,
+        "y": 725.1875,
+        "w": 980,
+        "h": 36,
+        "bottom": 761.1875
+      },
+      "bar": {
+        "x": 60,
+        "y": 771.1875,
+        "w": 980,
+        "h": 30,
+        "bottom": 801.1875
+      },
+      "stage": {
+        "x": 24,
+        "y": 59.787498474121094,
+        "w": 1052,
+        "h": 580,
+        "bottom": 639.7874984741211
+      },
+      "host": {
+        "x": 24,
+        "y": 59.787498474121094,
+        "w": 1052,
+        "h": 580,
+        "bottom": 639.7874984741211
+      },
+      "status": {
+        "x": 366.5625,
+        "y": 771.1875,
+        "w": 673.4375,
+        "h": 30,
+        "bottom": 801.1875
+      },
+      "header": {
+        "x": 440.640625,
+        "y": 41.59375,
+        "w": 218.703125,
+        "h": 25.59375,
+        "bottom": 67.1875
+      },
+      "center": {
+        "x": 24,
+        "y": 41.59375,
+        "w": 1052,
+        "h": 765.59375,
+        "bottom": 807.1875
+      },
+      "computed": {
+        "font": "14px / 22.4px Inter, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+        "lineHeight": "22.4px",
+        "rows": "auto auto minmax(0px, 1fr)",
+        "rootFont": "16px"
+      },
+      "footerRows": 1,
+      "old": 1,
+      "buttons": [
+        {
+          "label": "Attach image",
+          "box": {
+            "x": 60,
+            "y": 771.1875,
+            "w": 30,
+            "h": 30
+          }
+        },
+        {
+          "label": "Voice voice: Voice · Local voice",
+          "box": {
+            "x": 98,
+            "y": 771.1875,
+            "w": 142,
+            "h": 30
+          }
+        },
+        {
+          "label": "Check Readiness",
+          "box": {
+            "x": 248,
+            "y": 771.1875,
+            "w": 110.5625,
+            "h": 30
+          }
+        }
+      ],
+      "horizon": "on",
+      "renderedSize": 1,
+      "overflow": false
+    },
+    "after": {
+      "void": {
+        "x": 36,
+        "y": 709.1875,
+        "w": 1028,
+        "h": 106,
+        "bottom": 815.1875
+      },
+      "input": {
+        "x": 60,
+        "y": 725.1875,
+        "w": 980,
+        "h": 36,
+        "bottom": 761.1875
+      },
+      "bar": {
+        "x": 60,
+        "y": 771.1875,
+        "w": 980,
+        "h": 30,
+        "bottom": 801.1875
+      },
+      "stage": {
+        "x": 24,
+        "y": 59.787498474121094,
+        "w": 1052,
+        "h": 580,
+        "bottom": 639.7874984741211
+      },
+      "host": {
+        "x": 24,
+        "y": 59.787498474121094,
+        "w": 1052,
+        "h": 580,
+        "bottom": 639.7874984741211
+      },
+      "status": {
+        "x": 366.5625,
+        "y": 771.1875,
+        "w": 673.4375,
+        "h": 30,
+        "bottom": 801.1875
+      },
+      "header": null,
+      "center": {
+        "x": 24,
+        "y": 41.59375,
+        "w": 1052,
+        "h": 765.59375,
+        "bottom": 807.1875
+      },
+      "computed": {
+        "font": "14px / 22.4px Inter, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+        "lineHeight": "22.4px",
+        "rows": "25.6px auto minmax(0px, 1fr)",
+        "rootFont": "16px"
+      },
+      "text": "Mic off · RestingNo live session · microphone off",
+      "mic": "off",
+      "footerRows": 1,
+      "old": 0,
+      "buttons": [
+        {
+          "label": "Attach image",
+          "box": {
+            "x": 60,
+            "y": 771.1875,
+            "w": 30,
+            "h": 30
+          }
+        },
+        {
+          "label": "Voice voice: Voice · Local voice",
+          "box": {
+            "x": 98,
+            "y": 771.1875,
+            "w": 142,
+            "h": 30
+          }
+        },
+        {
+          "label": "Check Readiness",
+          "box": {
+            "x": 248,
+            "y": 771.1875,
+            "w": 110.5625,
+            "h": 30
+          }
+        }
+      ],
+      "horizon": "on",
+      "renderedSize": 1,
+      "overflow": false
+    }
+  },
+  {
+    "kind": "status-state",
+    "theme": "light",
+    "width": 1100,
+    "scale": 1.5,
+    "scenario": "rest",
+    "metrics": {
+      "void": {
+        "x": 36,
+        "y": 709.1875,
+        "w": 1028,
+        "h": 106,
+        "bottom": 815.1875
+      },
+      "input": {
+        "x": 60,
+        "y": 725.1875,
+        "w": 980,
+        "h": 36,
+        "bottom": 761.1875
+      },
+      "bar": {
+        "x": 60,
+        "y": 771.1875,
+        "w": 980,
+        "h": 30,
+        "bottom": 801.1875
+      },
+      "stage": {
+        "x": 24,
+        "y": 59.787498474121094,
+        "w": 1052,
+        "h": 580,
+        "bottom": 639.7874984741211
+      },
+      "host": {
+        "x": 24,
+        "y": 59.787498474121094,
+        "w": 1052,
+        "h": 580,
+        "bottom": 639.7874984741211
+      },
+      "status": {
+        "x": 366.5625,
+        "y": 771.1875,
+        "w": 635.4375,
+        "h": 30,
+        "bottom": 801.1875
+      },
+      "header": null,
+      "center": {
+        "x": 24,
+        "y": 41.59375,
+        "w": 1052,
+        "h": 765.59375,
+        "bottom": 807.1875
+      },
+      "computed": {
+        "font": "14px / 22.4px Inter, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+        "lineHeight": "22.4px",
+        "rows": "25.6px auto minmax(0px, 1fr)",
+        "rootFont": "16px"
+      },
+      "text": "Mic off · RestingNo live session · microphone off",
+      "mic": "off",
+      "footerRows": 1,
+      "old": 0,
+      "buttons": [
+        {
+          "label": "Attach image",
+          "box": {
+            "x": 60,
+            "y": 771.1875,
+            "w": 30,
+            "h": 30
+          }
+        },
+        {
+          "label": "Voice voice: Voice · Local voice",
+          "box": {
+            "x": 98,
+            "y": 771.1875,
+            "w": 142,
+            "h": 30
+          }
+        },
+        {
+          "label": "Check Readiness",
+          "box": {
+            "x": 248,
+            "y": 771.1875,
+            "w": 110.5625,
+            "h": 30
+          }
+        },
+        {
+          "label": "Start Controlled fixture",
+          "box": {
+            "x": 1010,
+            "y": 771.1875,
+            "w": 30,
+            "h": 30
+          }
+        }
+      ],
+      "horizon": "on",
+      "renderedSize": 1.5,
+      "overflow": false
+    }
+  },
+  {
+    "kind": "status-state",
+    "theme": "light",
+    "width": 1100,
+    "scale": 1.5,
+    "scenario": "thinking",
+    "metrics": {
+      "void": {
+        "x": 36,
+        "y": 709.1875,
+        "w": 1028,
+        "h": 106,
+        "bottom": 815.1875
+      },
+      "input": {
+        "x": 60,
+        "y": 725.1875,
+        "w": 980,
+        "h": 36,
+        "bottom": 761.1875
+      },
+      "bar": {
+        "x": 60,
+        "y": 771.1875,
+        "w": 980,
+        "h": 30,
+        "bottom": 801.1875
+      },
+      "stage": {
+        "x": 24,
+        "y": 59.787498474121094,
+        "w": 1052,
+        "h": 580,
+        "bottom": 639.7874984741211
+      },
+      "host": {
+        "x": 24,
+        "y": 59.787498474121094,
+        "w": 1052,
+        "h": 580,
+        "bottom": 639.7874984741211
+      },
+      "status": {
+        "x": 366.5625,
+        "y": 771.1875,
+        "w": 611.6875,
+        "h": 30,
+        "bottom": 801.1875
+      },
+      "header": null,
+      "center": {
+        "x": 24,
+        "y": 41.59375,
+        "w": 1052,
+        "h": 765.59375,
+        "bottom": 807.1875
+      },
+      "computed": {
+        "font": "14px / 22.4px Inter, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+        "lineHeight": "22.4px",
+        "rows": "25.6px auto minmax(0px, 1fr)",
+        "rootFont": "16px"
+      },
+      "text": "Mic off · ThinkingConnecting · microphone off",
+      "mic": "off",
+      "footerRows": 1,
+      "old": 0,
+      "buttons": [
+        {
+          "label": "Attach image",
+          "box": {
+            "x": 60,
+            "y": 771.1875,
+            "w": 30,
+            "h": 30
+          }
+        },
+        {
+          "label": "Voice voice: Voice · Local voice",
+          "box": {
+            "x": 98,
+            "y": 771.1875,
+            "w": 142,
+            "h": 30
+          }
+        },
+        {
+          "label": "Check Readiness",
+          "box": {
+            "x": 248,
+            "y": 771.1875,
+            "w": 110.5625,
+            "h": 30
+          }
+        },
+        {
+          "label": "Stop session",
+          "box": {
+            "x": 986.25,
+            "y": 771.1875,
+            "w": 53.75,
+            "h": 30
+          }
+        }
+      ],
+      "horizon": "on",
+      "renderedSize": 1.5,
+      "overflow": false
+    }
+  },
+  {
+    "kind": "status-state",
+    "theme": "light",
+    "width": 1100,
+    "scale": 1.5,
+    "scenario": "speaking",
+    "metrics": {
+      "void": {
+        "x": 36,
+        "y": 709.1875,
+        "w": 1028,
+        "h": 106,
+        "bottom": 815.1875
+      },
+      "input": {
+        "x": 60,
+        "y": 725.1875,
+        "w": 980,
+        "h": 36,
+        "bottom": 761.1875
+      },
+      "bar": {
+        "x": 60,
+        "y": 771.1875,
+        "w": 980,
+        "h": 30,
+        "bottom": 801.1875
+      },
+      "stage": {
+        "x": 24,
+        "y": 59.787498474121094,
+        "w": 1052,
+        "h": 580,
+        "bottom": 639.7874984741211
+      },
+      "host": {
+        "x": 24,
+        "y": 59.787498474121094,
+        "w": 1052,
+        "h": 580,
+        "bottom": 639.7874984741211
+      },
+      "status": {
+        "x": 366.5625,
+        "y": 771.1875,
+        "w": 611.6875,
+        "h": 30,
+        "bottom": 801.1875
+      },
+      "header": null,
+      "center": {
+        "x": 24,
+        "y": 41.59375,
+        "w": 1052,
+        "h": 765.59375,
+        "bottom": 807.1875
+      },
+      "computed": {
+        "font": "14px / 22.4px Inter, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+        "lineHeight": "22.4px",
+        "rows": "25.6px auto minmax(0px, 1fr)",
+        "rootFont": "16px"
+      },
+      "text": "Mic off · SpeakingConnecting · microphone off",
+      "mic": "off",
+      "footerRows": 1,
+      "old": 0,
+      "buttons": [
+        {
+          "label": "Attach image",
+          "box": {
+            "x": 60,
+            "y": 771.1875,
+            "w": 30,
+            "h": 30
+          }
+        },
+        {
+          "label": "Voice voice: Voice · Local voice",
+          "box": {
+            "x": 98,
+            "y": 771.1875,
+            "w": 142,
+            "h": 30
+          }
+        },
+        {
+          "label": "Check Readiness",
+          "box": {
+            "x": 248,
+            "y": 771.1875,
+            "w": 110.5625,
+            "h": 30
+          }
+        },
+        {
+          "label": "Stop session",
+          "box": {
+            "x": 986.25,
+            "y": 771.1875,
+            "w": 53.75,
+            "h": 30
+          }
+        }
+      ],
+      "horizon": "on",
+      "renderedSize": 1.5,
+      "overflow": false
+    }
+  },
+  {
+    "kind": "status-state",
+    "theme": "light",
+    "width": 1100,
+    "scale": 1.5,
+    "scenario": "permission",
+    "metrics": {
+      "void": {
+        "x": 36,
+        "y": 709.1875,
+        "w": 1028,
+        "h": 106,
+        "bottom": 815.1875
+      },
+      "input": {
+        "x": 60,
+        "y": 725.1875,
+        "w": 980,
+        "h": 36,
+        "bottom": 761.1875
+      },
+      "bar": {
+        "x": 60,
+        "y": 771.1875,
+        "w": 980,
+        "h": 30,
+        "bottom": 801.1875
+      },
+      "stage": {
+        "x": 24,
+        "y": 59.787498474121094,
+        "w": 1052,
+        "h": 580,
+        "bottom": 639.7874984741211
+      },
+      "host": {
+        "x": 24,
+        "y": 59.787498474121094,
+        "w": 1052,
+        "h": 580,
+        "bottom": 639.7874984741211
+      },
+      "status": {
+        "x": 366.5625,
+        "y": 771.1875,
+        "w": 611.6875,
+        "h": 30,
+        "bottom": 801.1875
+      },
+      "header": null,
+      "center": {
+        "x": 24,
+        "y": 41.59375,
+        "w": 1052,
+        "h": 765.59375,
+        "bottom": 807.1875
+      },
+      "computed": {
+        "font": "14px / 22.4px Inter, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+        "lineHeight": "22.4px",
+        "rows": "25.6px auto minmax(0px, 1fr)",
+        "rootFont": "16px"
+      },
+      "text": "Mic off · Permission pendingConnecting · microphone off",
+      "mic": "off",
+      "footerRows": 1,
+      "old": 0,
+      "buttons": [
+        {
+          "label": "Attach image",
+          "box": {
+            "x": 60,
+            "y": 771.1875,
+            "w": 30,
+            "h": 30
+          }
+        },
+        {
+          "label": "Voice voice: Voice · Local voice",
+          "box": {
+            "x": 98,
+            "y": 771.1875,
+            "w": 142,
+            "h": 30
+          }
+        },
+        {
+          "label": "Check Readiness",
+          "box": {
+            "x": 248,
+            "y": 771.1875,
+            "w": 110.5625,
+            "h": 30
+          }
+        },
+        {
+          "label": "Stop session",
+          "box": {
+            "x": 986.25,
+            "y": 771.1875,
+            "w": 53.75,
+            "h": 30
+          }
+        }
+      ],
+      "horizon": "on",
+      "renderedSize": 1.5,
+      "overflow": false
+    }
+  },
+  {
+    "kind": "status-state",
+    "theme": "light",
+    "width": 1100,
+    "scale": 1.5,
+    "scenario": "local-capture-facts",
+    "metrics": {
+      "void": {
+        "x": 36,
+        "y": 709.1875,
+        "w": 1028,
+        "h": 106,
+        "bottom": 815.1875
+      },
+      "input": {
+        "x": 60,
+        "y": 725.1875,
+        "w": 980,
+        "h": 36,
+        "bottom": 761.1875
+      },
+      "bar": {
+        "x": 60,
+        "y": 771.1875,
+        "w": 980,
+        "h": 30,
+        "bottom": 801.1875
+      },
+      "stage": {
+        "x": 24,
+        "y": 59.787498474121094,
+        "w": 1052,
+        "h": 580,
+        "bottom": 639.7874984741211
+      },
+      "host": {
+        "x": 24,
+        "y": 59.787498474121094,
+        "w": 1052,
+        "h": 580,
+        "bottom": 639.7874984741211
+      },
+      "status": {
+        "x": 366.5625,
+        "y": 771.1875,
+        "w": 611.6875,
+        "h": 30,
+        "bottom": 801.1875
+      },
+      "header": null,
+      "center": {
+        "x": 24,
+        "y": 41.59375,
+        "w": 1052,
+        "h": 765.59375,
+        "bottom": 807.1875
+      },
+      "computed": {
+        "font": "14px / 22.4px Inter, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+        "lineHeight": "22.4px",
+        "rows": "25.6px auto minmax(0px, 1fr)",
+        "rootFont": "16px"
+      },
+      "text": "Mic on · Listening · LocalMicrophone on · audio stays on this Mac",
+      "mic": "on",
+      "footerRows": 1,
+      "old": 0,
+      "buttons": [
+        {
+          "label": "Attach image",
+          "box": {
+            "x": 60,
+            "y": 771.1875,
+            "w": 30,
+            "h": 30
+          }
+        },
+        {
+          "label": "Voice voice: Voice · Local voice",
+          "box": {
+            "x": 98,
+            "y": 771.1875,
+            "w": 142,
+            "h": 30
+          }
+        },
+        {
+          "label": "Check Readiness",
+          "box": {
+            "x": 248,
+            "y": 771.1875,
+            "w": 110.5625,
+            "h": 30
+          }
+        },
+        {
+          "label": "Stop session",
+          "box": {
+            "x": 986.25,
+            "y": 771.1875,
+            "w": 53.75,
+            "h": 30
+          }
+        }
+      ],
+      "horizon": "on",
+      "renderedSize": 1.5,
+      "overflow": false
+    }
+  },
+  {
+    "kind": "status-state",
+    "theme": "light",
+    "width": 1100,
+    "scale": 1.5,
+    "scenario": "google-capture-facts",
+    "metrics": {
+      "void": {
+        "x": 36,
+        "y": 709.1875,
+        "w": 1028,
+        "h": 106,
+        "bottom": 815.1875
+      },
+      "input": {
+        "x": 60,
+        "y": 725.1875,
+        "w": 980,
+        "h": 36,
+        "bottom": 761.1875
+      },
+      "bar": {
+        "x": 60,
+        "y": 771.1875,
+        "w": 980,
+        "h": 30,
+        "bottom": 801.1875
+      },
+      "stage": {
+        "x": 24,
+        "y": 59.787498474121094,
+        "w": 1052,
+        "h": 580,
+        "bottom": 639.7874984741211
+      },
+      "host": {
+        "x": 24,
+        "y": 59.787498474121094,
+        "w": 1052,
+        "h": 580,
+        "bottom": 639.7874984741211
+      },
+      "status": {
+        "x": 366.5625,
+        "y": 771.1875,
+        "w": 611.6875,
+        "h": 30,
+        "bottom": 801.1875
+      },
+      "header": null,
+      "center": {
+        "x": 24,
+        "y": 41.59375,
+        "w": 1052,
+        "h": 765.59375,
+        "bottom": 807.1875
+      },
+      "computed": {
+        "font": "14px / 22.4px Inter, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+        "lineHeight": "22.4px",
+        "rows": "25.6px auto minmax(0px, 1fr)",
+        "rootFont": "16px"
+      },
+      "text": "Mic on · Listening · GoogleMicrophone on · audio is sent to Google",
+      "mic": "on",
+      "footerRows": 1,
+      "old": 0,
+      "buttons": [
+        {
+          "label": "Attach image",
+          "box": {
+            "x": 60,
+            "y": 771.1875,
+            "w": 30,
+            "h": 30
+          }
+        },
+        {
+          "label": "Voice voice: Voice · Local voice",
+          "box": {
+            "x": 98,
+            "y": 771.1875,
+            "w": 142,
+            "h": 30
+          }
+        },
+        {
+          "label": "Check Readiness",
+          "box": {
+            "x": 248,
+            "y": 771.1875,
+            "w": 110.5625,
+            "h": 30
+          }
+        },
+        {
+          "label": "Stop session",
+          "box": {
+            "x": 986.25,
+            "y": 771.1875,
+            "w": 53.75,
+            "h": 30
+          }
+        }
+      ],
+      "horizon": "on",
+      "renderedSize": 1.5,
+      "overflow": false
+    }
+  },
+  {
+    "kind": "status-state",
+    "theme": "light",
+    "width": 1100,
+    "scale": 1.5,
+    "scenario": "xai-capture-facts",
+    "metrics": {
+      "void": {
+        "x": 36,
+        "y": 709.1875,
+        "w": 1028,
+        "h": 106,
+        "bottom": 815.1875
+      },
+      "input": {
+        "x": 60,
+        "y": 725.1875,
+        "w": 980,
+        "h": 36,
+        "bottom": 761.1875
+      },
+      "bar": {
+        "x": 60,
+        "y": 771.1875,
+        "w": 980,
+        "h": 30,
+        "bottom": 801.1875
+      },
+      "stage": {
+        "x": 24,
+        "y": 59.787498474121094,
+        "w": 1052,
+        "h": 580,
+        "bottom": 639.7874984741211
+      },
+      "host": {
+        "x": 24,
+        "y": 59.787498474121094,
+        "w": 1052,
+        "h": 580,
+        "bottom": 639.7874984741211
+      },
+      "status": {
+        "x": 366.5625,
+        "y": 771.1875,
+        "w": 611.6875,
+        "h": 30,
+        "bottom": 801.1875
+      },
+      "header": null,
+      "center": {
+        "x": 24,
+        "y": 41.59375,
+        "w": 1052,
+        "h": 765.59375,
+        "bottom": 807.1875
+      },
+      "computed": {
+        "font": "14px / 22.4px Inter, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+        "lineHeight": "22.4px",
+        "rows": "25.6px auto minmax(0px, 1fr)",
+        "rootFont": "16px"
+      },
+      "text": "Mic on · Listening · xAIMicrophone on · audio is sent to xAI",
+      "mic": "on",
+      "footerRows": 1,
+      "old": 0,
+      "buttons": [
+        {
+          "label": "Attach image",
+          "box": {
+            "x": 60,
+            "y": 771.1875,
+            "w": 30,
+            "h": 30
+          }
+        },
+        {
+          "label": "Voice voice: Voice · Local voice",
+          "box": {
+            "x": 98,
+            "y": 771.1875,
+            "w": 142,
+            "h": 30
+          }
+        },
+        {
+          "label": "Check Readiness",
+          "box": {
+            "x": 248,
+            "y": 771.1875,
+            "w": 110.5625,
+            "h": 30
+          }
+        },
+        {
+          "label": "Stop session",
+          "box": {
+            "x": 986.25,
+            "y": 771.1875,
+            "w": 53.75,
+            "h": 30
+          }
+        }
+      ],
+      "horizon": "on",
+      "renderedSize": 1.5,
+      "overflow": false
+    }
+  },
+  {
+    "kind": "error-feedback",
+    "theme": "light",
+    "width": 1100,
+    "metrics": {
+      "void": {
+        "x": 36,
+        "y": 709.1875,
+        "w": 1028,
+        "h": 106,
+        "bottom": 815.1875
+      },
+      "input": {
+        "x": 60,
+        "y": 725.1875,
+        "w": 980,
+        "h": 36,
+        "bottom": 761.1875
+      },
+      "bar": {
+        "x": 60,
+        "y": 771.1875,
+        "w": 980,
+        "h": 30,
+        "bottom": 801.1875
+      },
+      "stage": {
+        "x": 24,
+        "y": 59.787498474121094,
+        "w": 1052,
+        "h": 580,
+        "bottom": 639.7874984741211
+      },
+      "host": {
+        "x": 24,
+        "y": 59.787498474121094,
+        "w": 1052,
+        "h": 580,
+        "bottom": 639.7874984741211
+      },
+      "status": {
+        "x": 366.5625,
+        "y": 771.1875,
+        "w": 573.6875,
+        "h": 30,
+        "bottom": 801.1875
+      },
+      "header": null,
+      "center": {
+        "x": 24,
+        "y": 41.59375,
+        "w": 1052,
+        "h": 765.59375,
+        "bottom": 807.1875
+      },
+      "computed": {
+        "font": "14px / 22.4px Inter, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+        "lineHeight": "22.4px",
+        "rows": "25.6px auto minmax(0px, 1fr)",
+        "rootFont": "16px"
+      },
+      "text": "Mic on · Listening · xAIMicrophone on · audio is sent to xAI",
+      "mic": "on",
+      "footerRows": 1,
+      "old": 0,
+      "buttons": [
+        {
+          "label": "Attach image",
+          "box": {
+            "x": 60,
+            "y": 771.1875,
+            "w": 30,
+            "h": 30
+          }
+        },
+        {
+          "label": "Voice voice: Voice · Local voice",
+          "box": {
+            "x": 98,
+            "y": 771.1875,
+            "w": 142,
+            "h": 30
+          }
+        },
+        {
+          "label": "Check Readiness",
+          "box": {
+            "x": 248,
+            "y": 771.1875,
+            "w": 110.5625,
+            "h": 30
+          }
+        },
+        {
+          "label": "Stop session",
+          "box": {
+            "x": 948.25,
+            "y": 771.1875,
+            "w": 53.75,
+            "h": 30
+          }
+        },
+        {
+          "label": "Send to TAI",
+          "box": {
+            "x": 1010,
+            "y": 771.1875,
+            "w": 30,
+            "h": 30
+          }
+        }
+      ],
+      "horizon": "on",
+      "renderedSize": 1.5,
+      "overflow": false
+    }
+  },
+  {
+    "kind": "route-notice",
+    "theme": "light",
+    "width": 1100,
+    "metrics": {
+      "void": {
+        "x": 36,
+        "y": 709.1875,
+        "w": 1028,
+        "h": 106,
+        "bottom": 815.1875
+      },
+      "input": {
+        "x": 60,
+        "y": 725.1875,
+        "w": 980,
+        "h": 36,
+        "bottom": 761.1875
+      },
+      "bar": {
+        "x": 60,
+        "y": 771.1875,
+        "w": 980,
+        "h": 30,
+        "bottom": 801.1875
+      },
+      "stage": {
+        "x": 24,
+        "y": 59.787498474121094,
+        "w": 1052,
+        "h": 580,
+        "bottom": 639.7874984741211
+      },
+      "host": {
+        "x": 24,
+        "y": 59.787498474121094,
+        "w": 1052,
+        "h": 580,
+        "bottom": 639.7874984741211
+      },
+      "status": {
+        "x": 366.5625,
+        "y": 771.1875,
+        "w": 573.6875,
+        "h": 30,
+        "bottom": 801.1875
+      },
+      "header": null,
+      "center": {
+        "x": 24,
+        "y": 41.59375,
+        "w": 1052,
+        "h": 765.59375,
+        "bottom": 807.1875
+      },
+      "computed": {
+        "font": "14px / 22.4px Inter, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+        "lineHeight": "22.4px",
+        "rows": "25.6px auto minmax(0px, 1fr)",
+        "rootFont": "16px"
+      },
+      "text": "Mic on · Listening · xAIMicrophone on · audio is sent to xAI",
+      "mic": "on",
+      "footerRows": 1,
+      "old": 0,
+      "buttons": [
+        {
+          "label": "Attach image",
+          "box": {
+            "x": 60,
+            "y": 771.1875,
+            "w": 30,
+            "h": 30
+          }
+        },
+        {
+          "label": "Voice voice: Voice · Local voice",
+          "box": {
+            "x": 98,
+            "y": 771.1875,
+            "w": 142,
+            "h": 30
+          }
+        },
+        {
+          "label": "Check Readiness",
+          "box": {
+            "x": 248,
+            "y": 771.1875,
+            "w": 110.5625,
+            "h": 30
+          }
+        },
+        {
+          "label": "Stop session",
+          "box": {
+            "x": 948.25,
+            "y": 771.1875,
+            "w": 53.75,
+            "h": 30
+          }
+        },
+        {
+          "label": "Open destination",
+          "box": {
+            "x": 1010,
+            "y": 771.1875,
+            "w": 30,
+            "h": 30
+          }
+        }
+      ],
+      "horizon": "on",
+      "renderedSize": 1.5,
+      "overflow": false
+    }
+  },
+  {
+    "kind": "mini",
+    "theme": "light",
+    "width": 1100,
+    "duplicateFullStatus": false,
+    "ambientPlaybackCaptureLabel": "● Mic on · speakingStop"
+  },
+  {
+    "kind": "mini-whisper",
+    "theme": "light",
+    "width": 1100,
+    "oneComposer": true,
+    "oneDockStatus": true,
+    "metrics": {
+      "void": {
+        "x": 202.1875,
+        "y": 486.78125,
+        "w": 440,
+        "h": 151,
+        "bottom": 637.78125
+      },
+      "input": {
+        "x": 218.1875,
+        "y": 498.78125,
+        "w": 408,
+        "h": 91,
+        "bottom": 589.78125
+      },
+      "bar": {
+        "x": 218.1875,
+        "y": 597.78125,
+        "w": 408,
+        "h": 30,
+        "bottom": 627.78125
+      },
+      "stage": {
+        "x": 24,
+        "y": 77.1875,
+        "w": 1052,
+        "h": 580,
+        "bottom": 657.1875
+      },
+      "host": null,
+      "status": {
+        "x": 428.828125,
+        "y": 597.78125,
+        "w": 101.609375,
+        "h": 30,
+        "bottom": 627.78125
+      },
+      "header": null,
+      "center": {
+        "x": 24,
+        "y": 41.59375,
+        "w": 1052,
+        "h": 765.59375,
+        "bottom": 807.1875
+      },
+      "computed": {
+        "font": "14px / 22.4px Inter, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+        "lineHeight": "22.4px",
+        "rows": "25.6px auto minmax(0px, 1fr)",
+        "rootFont": "16px"
+      },
+      "footerRows": 1,
+      "old": 0,
+      "buttons": [
+        {
+          "label": "Attach image",
+          "box": {
+            "x": 218.1875,
+            "y": 597.78125,
+            "w": 30,
+            "h": 30
+          }
+        },
+        {
+          "label": "Voice voice: Voice · Local voice",
+          "box": {
+            "x": 254.1875,
+            "y": 597.78125,
+            "w": 112,
+            "h": 30
+          }
+        },
+        {
+          "label": "Check Readiness",
+          "box": {
+            "x": 372.1875,
+            "y": 597.78125,
+            "w": 50.640625,
+            "h": 30
+          }
+        },
+        {
+          "label": "Stop session",
+          "box": {
+            "x": 536.4375,
+            "y": 597.78125,
+            "w": 53.75,
+            "h": 30
+          }
+        },
+        {
+          "label": "Open destination",
+          "box": {
+            "x": 596.1875,
+            "y": 597.78125,
+            "w": 30,
+            "h": 30
+          }
+        }
+      ],
+      "renderedSize": 1,
+      "overflow": false
+    }
+  },
+  {
+    "kind": "baseline-comparison",
+    "theme": "dark",
+    "width": 1100,
+    "prompt": "",
+    "before": {
+      "void": {
+        "x": 36,
+        "y": 709.1875,
+        "w": 1028,
+        "h": 106,
+        "bottom": 815.1875
+      },
+      "input": {
+        "x": 60,
+        "y": 725.1875,
+        "w": 980,
+        "h": 36,
+        "bottom": 761.1875
+      },
+      "bar": {
+        "x": 60,
+        "y": 771.1875,
+        "w": 980,
+        "h": 30,
+        "bottom": 801.1875
+      },
+      "stage": {
+        "x": 24,
+        "y": 59.787498474121094,
+        "w": 1052,
+        "h": 580,
+        "bottom": 639.7874984741211
+      },
+      "host": {
+        "x": 24,
+        "y": 59.787498474121094,
+        "w": 1052,
+        "h": 580,
+        "bottom": 639.7874984741211
+      },
+      "status": {
+        "x": 366.5625,
+        "y": 771.1875,
+        "w": 635.4375,
+        "h": 30,
+        "bottom": 801.1875
+      },
+      "header": {
+        "x": 440.640625,
+        "y": 41.59375,
+        "w": 218.703125,
+        "h": 25.59375,
+        "bottom": 67.1875
+      },
+      "center": {
+        "x": 24,
+        "y": 41.59375,
+        "w": 1052,
+        "h": 765.59375,
+        "bottom": 807.1875
+      },
+      "computed": {
+        "font": "14px / 22.4px Inter, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+        "lineHeight": "22.4px",
+        "rows": "auto auto minmax(0px, 1fr)",
+        "rootFont": "16px"
+      },
+      "footerRows": 1,
+      "old": 1,
+      "buttons": [
+        {
+          "label": "Attach image",
+          "box": {
+            "x": 60,
+            "y": 771.1875,
+            "w": 30,
+            "h": 30
+          }
+        },
+        {
+          "label": "Voice voice: Voice · Local voice",
+          "box": {
+            "x": 98,
+            "y": 771.1875,
+            "w": 142,
+            "h": 30
+          }
+        },
+        {
+          "label": "Check Readiness",
+          "box": {
+            "x": 248,
+            "y": 771.1875,
+            "w": 110.5625,
+            "h": 30
+          }
+        },
+        {
+          "label": "Start Controlled fixture",
+          "box": {
+            "x": 1010,
+            "y": 771.1875,
+            "w": 30,
+            "h": 30
+          }
+        }
+      ],
+      "horizon": "on",
+      "renderedSize": 1,
+      "overflow": false
+    },
+    "after": {
+      "void": {
+        "x": 36,
+        "y": 709.1875,
+        "w": 1028,
+        "h": 106,
+        "bottom": 815.1875
+      },
+      "input": {
+        "x": 60,
+        "y": 725.1875,
+        "w": 980,
+        "h": 36,
+        "bottom": 761.1875
+      },
+      "bar": {
+        "x": 60,
+        "y": 771.1875,
+        "w": 980,
+        "h": 30,
+        "bottom": 801.1875
+      },
+      "stage": {
+        "x": 24,
+        "y": 59.787498474121094,
+        "w": 1052,
+        "h": 580,
+        "bottom": 639.7874984741211
+      },
+      "host": {
+        "x": 24,
+        "y": 59.787498474121094,
+        "w": 1052,
+        "h": 580,
+        "bottom": 639.7874984741211
+      },
+      "status": {
+        "x": 366.5625,
+        "y": 771.1875,
+        "w": 635.4375,
+        "h": 30,
+        "bottom": 801.1875
+      },
+      "header": null,
+      "center": {
+        "x": 24,
+        "y": 41.59375,
+        "w": 1052,
+        "h": 765.59375,
+        "bottom": 807.1875
+      },
+      "computed": {
+        "font": "14px / 22.4px Inter, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+        "lineHeight": "22.4px",
+        "rows": "25.6px auto minmax(0px, 1fr)",
+        "rootFont": "16px"
+      },
+      "text": "Mic off · RestingNo live session · microphone off",
+      "mic": "off",
+      "footerRows": 1,
+      "old": 0,
+      "buttons": [
+        {
+          "label": "Attach image",
+          "box": {
+            "x": 60,
+            "y": 771.1875,
+            "w": 30,
+            "h": 30
+          }
+        },
+        {
+          "label": "Voice voice: Voice · Local voice",
+          "box": {
+            "x": 98,
+            "y": 771.1875,
+            "w": 142,
+            "h": 30
+          }
+        },
+        {
+          "label": "Check Readiness",
+          "box": {
+            "x": 248,
+            "y": 771.1875,
+            "w": 110.5625,
+            "h": 30
+          }
+        },
+        {
+          "label": "Start Controlled fixture",
+          "box": {
+            "x": 1010,
+            "y": 771.1875,
+            "w": 30,
+            "h": 30
+          }
+        }
+      ],
+      "horizon": "on",
+      "renderedSize": 1,
+      "overflow": false
+    }
+  },
+  {
+    "kind": "baseline-comparison",
+    "theme": "dark",
+    "width": 1100,
+    "prompt": "A long typed prompt with details. A",
+    "before": {
+      "void": {
+        "x": 36,
+        "y": 597.1875,
+        "w": 1028,
+        "h": 218,
+        "bottom": 815.1875
+      },
+      "input": {
+        "x": 60,
+        "y": 613.1875,
+        "w": 980,
+        "h": 148,
+        "bottom": 761.1875
+      },
+      "bar": {
+        "x": 60,
+        "y": 771.1875,
+        "w": 980,
+        "h": 30,
+        "bottom": 801.1875
+      },
+      "stage": {
+        "x": 24,
+        "y": 59.787498474121094,
+        "w": 1052,
+        "h": 580,
+        "bottom": 639.7874984741211
+      },
+      "host": {
+        "x": 24,
+        "y": 59.787498474121094,
+        "w": 1052,
+        "h": 580,
+        "bottom": 639.7874984741211
+      },
+      "status": {
+        "x": 366.5625,
+        "y": 771.1875,
+        "w": 635.4375,
+        "h": 30,
+        "bottom": 801.1875
+      },
+      "header": {
+        "x": 440.640625,
+        "y": 41.59375,
+        "w": 218.703125,
+        "h": 25.59375,
+        "bottom": 67.1875
+      },
+      "center": {
+        "x": 24,
+        "y": 41.59375,
+        "w": 1052,
+        "h": 765.59375,
+        "bottom": 807.1875
+      },
+      "computed": {
+        "font": "14px / 22.4px Inter, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+        "lineHeight": "22.4px",
+        "rows": "auto auto minmax(0px, 1fr)",
+        "rootFont": "16px"
+      },
+      "footerRows": 1,
+      "old": 1,
+      "buttons": [
+        {
+          "label": "Attach image",
+          "box": {
+            "x": 60,
+            "y": 771.1875,
+            "w": 30,
+            "h": 30
+          }
+        },
+        {
+          "label": "Voice voice: Voice · Local voice",
+          "box": {
+            "x": 98,
+            "y": 771.1875,
+            "w": 142,
+            "h": 30
+          }
+        },
+        {
+          "label": "Check Readiness",
+          "box": {
+            "x": 248,
+            "y": 771.1875,
+            "w": 110.5625,
+            "h": 30
+          }
+        },
+        {
+          "label": "Send to TAI",
+          "box": {
+            "x": 1010,
+            "y": 771.1875,
+            "w": 30,
+            "h": 30
+          }
+        }
+      ],
+      "horizon": "on",
+      "renderedSize": 1,
+      "overflow": false
+    },
+    "after": {
+      "void": {
+        "x": 36,
+        "y": 597.1875,
+        "w": 1028,
+        "h": 218,
+        "bottom": 815.1875
+      },
+      "input": {
+        "x": 60,
+        "y": 613.1875,
+        "w": 980,
+        "h": 148,
+        "bottom": 761.1875
+      },
+      "bar": {
+        "x": 60,
+        "y": 771.1875,
+        "w": 980,
+        "h": 30,
+        "bottom": 801.1875
+      },
+      "stage": {
+        "x": 24,
+        "y": 59.787498474121094,
+        "w": 1052,
+        "h": 580,
+        "bottom": 639.7874984741211
+      },
+      "host": {
+        "x": 24,
+        "y": 59.787498474121094,
+        "w": 1052,
+        "h": 580,
+        "bottom": 639.7874984741211
+      },
+      "status": {
+        "x": 366.5625,
+        "y": 771.1875,
+        "w": 635.4375,
+        "h": 30,
+        "bottom": 801.1875
+      },
+      "header": null,
+      "center": {
+        "x": 24,
+        "y": 41.59375,
+        "w": 1052,
+        "h": 765.59375,
+        "bottom": 807.1875
+      },
+      "computed": {
+        "font": "14px / 22.4px Inter, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+        "lineHeight": "22.4px",
+        "rows": "25.6px auto minmax(0px, 1fr)",
+        "rootFont": "16px"
+      },
+      "text": "Mic off · RestingNo live session · microphone off",
+      "mic": "off",
+      "footerRows": 1,
+      "old": 0,
+      "buttons": [
+        {
+          "label": "Attach image",
+          "box": {
+            "x": 60,
+            "y": 771.1875,
+            "w": 30,
+            "h": 30
+          }
+        },
+        {
+          "label": "Voice voice: Voice · Local voice",
+          "box": {
+            "x": 98,
+            "y": 771.1875,
+            "w": 142,
+            "h": 30
+          }
+        },
+        {
+          "label": "Check Readiness",
+          "box": {
+            "x": 248,
+            "y": 771.1875,
+            "w": 110.5625,
+            "h": 30
+          }
+        },
+        {
+          "label": "Send to TAI",
+          "box": {
+            "x": 1010,
+            "y": 771.1875,
+            "w": 30,
+            "h": 30
+          }
+        }
+      ],
+      "horizon": "on",
+      "renderedSize": 1,
+      "overflow": false
+    }
+  },
+  {
+    "kind": "baseline-comparison",
+    "theme": "dark",
+    "width": 1100,
+    "prompt": "/not-a-route",
+    "before": {
+      "void": {
+        "x": 36,
+        "y": 709.1875,
+        "w": 1028,
+        "h": 106,
+        "bottom": 815.1875
+      },
+      "input": {
+        "x": 60,
+        "y": 725.1875,
+        "w": 980,
+        "h": 36,
+        "bottom": 761.1875
+      },
+      "bar": {
+        "x": 60,
+        "y": 771.1875,
+        "w": 980,
+        "h": 30,
+        "bottom": 801.1875
+      },
+      "stage": {
+        "x": 24,
+        "y": 59.787498474121094,
+        "w": 1052,
+        "h": 580,
+        "bottom": 639.7874984741211
+      },
+      "host": {
+        "x": 24,
+        "y": 59.787498474121094,
+        "w": 1052,
+        "h": 580,
+        "bottom": 639.7874984741211
+      },
+      "status": {
+        "x": 366.5625,
+        "y": 771.1875,
+        "w": 673.4375,
+        "h": 30,
+        "bottom": 801.1875
+      },
+      "header": {
+        "x": 440.640625,
+        "y": 41.59375,
+        "w": 218.703125,
+        "h": 25.59375,
+        "bottom": 67.1875
+      },
+      "center": {
+        "x": 24,
+        "y": 41.59375,
+        "w": 1052,
+        "h": 765.59375,
+        "bottom": 807.1875
+      },
+      "computed": {
+        "font": "14px / 22.4px Inter, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+        "lineHeight": "22.4px",
+        "rows": "auto auto minmax(0px, 1fr)",
+        "rootFont": "16px"
+      },
+      "footerRows": 1,
+      "old": 1,
+      "buttons": [
+        {
+          "label": "Attach image",
+          "box": {
+            "x": 60,
+            "y": 771.1875,
+            "w": 30,
+            "h": 30
+          }
+        },
+        {
+          "label": "Voice voice: Voice · Local voice",
+          "box": {
+            "x": 98,
+            "y": 771.1875,
+            "w": 142,
+            "h": 30
+          }
+        },
+        {
+          "label": "Check Readiness",
+          "box": {
+            "x": 248,
+            "y": 771.1875,
+            "w": 110.5625,
+            "h": 30
+          }
+        }
+      ],
+      "horizon": "on",
+      "renderedSize": 1,
+      "overflow": false
+    },
+    "after": {
+      "void": {
+        "x": 36,
+        "y": 709.1875,
+        "w": 1028,
+        "h": 106,
+        "bottom": 815.1875
+      },
+      "input": {
+        "x": 60,
+        "y": 725.1875,
+        "w": 980,
+        "h": 36,
+        "bottom": 761.1875
+      },
+      "bar": {
+        "x": 60,
+        "y": 771.1875,
+        "w": 980,
+        "h": 30,
+        "bottom": 801.1875
+      },
+      "stage": {
+        "x": 24,
+        "y": 59.787498474121094,
+        "w": 1052,
+        "h": 580,
+        "bottom": 639.7874984741211
+      },
+      "host": {
+        "x": 24,
+        "y": 59.787498474121094,
+        "w": 1052,
+        "h": 580,
+        "bottom": 639.7874984741211
+      },
+      "status": {
+        "x": 366.5625,
+        "y": 771.1875,
+        "w": 673.4375,
+        "h": 30,
+        "bottom": 801.1875
+      },
+      "header": null,
+      "center": {
+        "x": 24,
+        "y": 41.59375,
+        "w": 1052,
+        "h": 765.59375,
+        "bottom": 807.1875
+      },
+      "computed": {
+        "font": "14px / 22.4px Inter, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+        "lineHeight": "22.4px",
+        "rows": "25.6px auto minmax(0px, 1fr)",
+        "rootFont": "16px"
+      },
+      "text": "Mic off · RestingNo live session · microphone off",
+      "mic": "off",
+      "footerRows": 1,
+      "old": 0,
+      "buttons": [
+        {
+          "label": "Attach image",
+          "box": {
+            "x": 60,
+            "y": 771.1875,
+            "w": 30,
+            "h": 30
+          }
+        },
+        {
+          "label": "Voice voice: Voice · Local voice",
+          "box": {
+            "x": 98,
+            "y": 771.1875,
+            "w": 142,
+            "h": 30
+          }
+        },
+        {
+          "label": "Check Readiness",
+          "box": {
+            "x": 248,
+            "y": 771.1875,
+            "w": 110.5625,
+            "h": 30
+          }
+        }
+      ],
+      "horizon": "on",
+      "renderedSize": 1,
+      "overflow": false
+    }
+  },
+  {
+    "kind": "status-state",
+    "theme": "dark",
+    "width": 1100,
+    "scale": 1.5,
+    "scenario": "rest",
+    "metrics": {
+      "void": {
+        "x": 36,
+        "y": 709.1875,
+        "w": 1028,
+        "h": 106,
+        "bottom": 815.1875
+      },
+      "input": {
+        "x": 60,
+        "y": 725.1875,
+        "w": 980,
+        "h": 36,
+        "bottom": 761.1875
+      },
+      "bar": {
+        "x": 60,
+        "y": 771.1875,
+        "w": 980,
+        "h": 30,
+        "bottom": 801.1875
+      },
+      "stage": {
+        "x": 24,
+        "y": 59.787498474121094,
+        "w": 1052,
+        "h": 580,
+        "bottom": 639.7874984741211
+      },
+      "host": {
+        "x": 24,
+        "y": 59.787498474121094,
+        "w": 1052,
+        "h": 580,
+        "bottom": 639.7874984741211
+      },
+      "status": {
+        "x": 366.5625,
+        "y": 771.1875,
+        "w": 635.4375,
+        "h": 30,
+        "bottom": 801.1875
+      },
+      "header": null,
+      "center": {
+        "x": 24,
+        "y": 41.59375,
+        "w": 1052,
+        "h": 765.59375,
+        "bottom": 807.1875
+      },
+      "computed": {
+        "font": "14px / 22.4px Inter, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+        "lineHeight": "22.4px",
+        "rows": "25.6px auto minmax(0px, 1fr)",
+        "rootFont": "16px"
+      },
+      "text": "Mic off · RestingNo live session · microphone off",
+      "mic": "off",
+      "footerRows": 1,
+      "old": 0,
+      "buttons": [
+        {
+          "label": "Attach image",
+          "box": {
+            "x": 60,
+            "y": 771.1875,
+            "w": 30,
+            "h": 30
+          }
+        },
+        {
+          "label": "Voice voice: Voice · Local voice",
+          "box": {
+            "x": 98,
+            "y": 771.1875,
+            "w": 142,
+            "h": 30
+          }
+        },
+        {
+          "label": "Check Readiness",
+          "box": {
+            "x": 248,
+            "y": 771.1875,
+            "w": 110.5625,
+            "h": 30
+          }
+        },
+        {
+          "label": "Start Controlled fixture",
+          "box": {
+            "x": 1010,
+            "y": 771.1875,
+            "w": 30,
+            "h": 30
+          }
+        }
+      ],
+      "horizon": "on",
+      "renderedSize": 1.5,
+      "overflow": false
+    }
+  },
+  {
+    "kind": "status-state",
+    "theme": "dark",
+    "width": 1100,
+    "scale": 1.5,
+    "scenario": "thinking",
+    "metrics": {
+      "void": {
+        "x": 36,
+        "y": 709.1875,
+        "w": 1028,
+        "h": 106,
+        "bottom": 815.1875
+      },
+      "input": {
+        "x": 60,
+        "y": 725.1875,
+        "w": 980,
+        "h": 36,
+        "bottom": 761.1875
+      },
+      "bar": {
+        "x": 60,
+        "y": 771.1875,
+        "w": 980,
+        "h": 30,
+        "bottom": 801.1875
+      },
+      "stage": {
+        "x": 24,
+        "y": 59.787498474121094,
+        "w": 1052,
+        "h": 580,
+        "bottom": 639.7874984741211
+      },
+      "host": {
+        "x": 24,
+        "y": 59.787498474121094,
+        "w": 1052,
+        "h": 580,
+        "bottom": 639.7874984741211
+      },
+      "status": {
+        "x": 366.5625,
+        "y": 771.1875,
+        "w": 611.6875,
+        "h": 30,
+        "bottom": 801.1875
+      },
+      "header": null,
+      "center": {
+        "x": 24,
+        "y": 41.59375,
+        "w": 1052,
+        "h": 765.59375,
+        "bottom": 807.1875
+      },
+      "computed": {
+        "font": "14px / 22.4px Inter, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+        "lineHeight": "22.4px",
+        "rows": "25.6px auto minmax(0px, 1fr)",
+        "rootFont": "16px"
+      },
+      "text": "Mic off · ThinkingConnecting · microphone off",
+      "mic": "off",
+      "footerRows": 1,
+      "old": 0,
+      "buttons": [
+        {
+          "label": "Attach image",
+          "box": {
+            "x": 60,
+            "y": 771.1875,
+            "w": 30,
+            "h": 30
+          }
+        },
+        {
+          "label": "Voice voice: Voice · Local voice",
+          "box": {
+            "x": 98,
+            "y": 771.1875,
+            "w": 142,
+            "h": 30
+          }
+        },
+        {
+          "label": "Check Readiness",
+          "box": {
+            "x": 248,
+            "y": 771.1875,
+            "w": 110.5625,
+            "h": 30
+          }
+        },
+        {
+          "label": "Stop session",
+          "box": {
+            "x": 986.25,
+            "y": 771.1875,
+            "w": 53.75,
+            "h": 30
+          }
+        }
+      ],
+      "horizon": "on",
+      "renderedSize": 1.5,
+      "overflow": false
+    }
+  },
+  {
+    "kind": "status-state",
+    "theme": "dark",
+    "width": 1100,
+    "scale": 1.5,
+    "scenario": "speaking",
+    "metrics": {
+      "void": {
+        "x": 36,
+        "y": 709.1875,
+        "w": 1028,
+        "h": 106,
+        "bottom": 815.1875
+      },
+      "input": {
+        "x": 60,
+        "y": 725.1875,
+        "w": 980,
+        "h": 36,
+        "bottom": 761.1875
+      },
+      "bar": {
+        "x": 60,
+        "y": 771.1875,
+        "w": 980,
+        "h": 30,
+        "bottom": 801.1875
+      },
+      "stage": {
+        "x": 24,
+        "y": 59.787498474121094,
+        "w": 1052,
+        "h": 580,
+        "bottom": 639.7874984741211
+      },
+      "host": {
+        "x": 24,
+        "y": 59.787498474121094,
+        "w": 1052,
+        "h": 580,
+        "bottom": 639.7874984741211
+      },
+      "status": {
+        "x": 366.5625,
+        "y": 771.1875,
+        "w": 611.6875,
+        "h": 30,
+        "bottom": 801.1875
+      },
+      "header": null,
+      "center": {
+        "x": 24,
+        "y": 41.59375,
+        "w": 1052,
+        "h": 765.59375,
+        "bottom": 807.1875
+      },
+      "computed": {
+        "font": "14px / 22.4px Inter, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+        "lineHeight": "22.4px",
+        "rows": "25.6px auto minmax(0px, 1fr)",
+        "rootFont": "16px"
+      },
+      "text": "Mic off · SpeakingConnecting · microphone off",
+      "mic": "off",
+      "footerRows": 1,
+      "old": 0,
+      "buttons": [
+        {
+          "label": "Attach image",
+          "box": {
+            "x": 60,
+            "y": 771.1875,
+            "w": 30,
+            "h": 30
+          }
+        },
+        {
+          "label": "Voice voice: Voice · Local voice",
+          "box": {
+            "x": 98,
+            "y": 771.1875,
+            "w": 142,
+            "h": 30
+          }
+        },
+        {
+          "label": "Check Readiness",
+          "box": {
+            "x": 248,
+            "y": 771.1875,
+            "w": 110.5625,
+            "h": 30
+          }
+        },
+        {
+          "label": "Stop session",
+          "box": {
+            "x": 986.25,
+            "y": 771.1875,
+            "w": 53.75,
+            "h": 30
+          }
+        }
+      ],
+      "horizon": "on",
+      "renderedSize": 1.5,
+      "overflow": false
+    }
+  },
+  {
+    "kind": "status-state",
+    "theme": "dark",
+    "width": 1100,
+    "scale": 1.5,
+    "scenario": "permission",
+    "metrics": {
+      "void": {
+        "x": 36,
+        "y": 709.1875,
+        "w": 1028,
+        "h": 106,
+        "bottom": 815.1875
+      },
+      "input": {
+        "x": 60,
+        "y": 725.1875,
+        "w": 980,
+        "h": 36,
+        "bottom": 761.1875
+      },
+      "bar": {
+        "x": 60,
+        "y": 771.1875,
+        "w": 980,
+        "h": 30,
+        "bottom": 801.1875
+      },
+      "stage": {
+        "x": 24,
+        "y": 59.787498474121094,
+        "w": 1052,
+        "h": 580,
+        "bottom": 639.7874984741211
+      },
+      "host": {
+        "x": 24,
+        "y": 59.787498474121094,
+        "w": 1052,
+        "h": 580,
+        "bottom": 639.7874984741211
+      },
+      "status": {
+        "x": 366.5625,
+        "y": 771.1875,
+        "w": 611.6875,
+        "h": 30,
+        "bottom": 801.1875
+      },
+      "header": null,
+      "center": {
+        "x": 24,
+        "y": 41.59375,
+        "w": 1052,
+        "h": 765.59375,
+        "bottom": 807.1875
+      },
+      "computed": {
+        "font": "14px / 22.4px Inter, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+        "lineHeight": "22.4px",
+        "rows": "25.6px auto minmax(0px, 1fr)",
+        "rootFont": "16px"
+      },
+      "text": "Mic off · Permission pendingConnecting · microphone off",
+      "mic": "off",
+      "footerRows": 1,
+      "old": 0,
+      "buttons": [
+        {
+          "label": "Attach image",
+          "box": {
+            "x": 60,
+            "y": 771.1875,
+            "w": 30,
+            "h": 30
+          }
+        },
+        {
+          "label": "Voice voice: Voice · Local voice",
+          "box": {
+            "x": 98,
+            "y": 771.1875,
+            "w": 142,
+            "h": 30
+          }
+        },
+        {
+          "label": "Check Readiness",
+          "box": {
+            "x": 248,
+            "y": 771.1875,
+            "w": 110.5625,
+            "h": 30
+          }
+        },
+        {
+          "label": "Stop session",
+          "box": {
+            "x": 986.25,
+            "y": 771.1875,
+            "w": 53.75,
+            "h": 30
+          }
+        }
+      ],
+      "horizon": "on",
+      "renderedSize": 1.5,
+      "overflow": false
+    }
+  },
+  {
+    "kind": "status-state",
+    "theme": "dark",
+    "width": 1100,
+    "scale": 1.5,
+    "scenario": "local-capture-facts",
+    "metrics": {
+      "void": {
+        "x": 36,
+        "y": 709.1875,
+        "w": 1028,
+        "h": 106,
+        "bottom": 815.1875
+      },
+      "input": {
+        "x": 60,
+        "y": 725.1875,
+        "w": 980,
+        "h": 36,
+        "bottom": 761.1875
+      },
+      "bar": {
+        "x": 60,
+        "y": 771.1875,
+        "w": 980,
+        "h": 30,
+        "bottom": 801.1875
+      },
+      "stage": {
+        "x": 24,
+        "y": 59.787498474121094,
+        "w": 1052,
+        "h": 580,
+        "bottom": 639.7874984741211
+      },
+      "host": {
+        "x": 24,
+        "y": 59.787498474121094,
+        "w": 1052,
+        "h": 580,
+        "bottom": 639.7874984741211
+      },
+      "status": {
+        "x": 366.5625,
+        "y": 771.1875,
+        "w": 611.6875,
+        "h": 30,
+        "bottom": 801.1875
+      },
+      "header": null,
+      "center": {
+        "x": 24,
+        "y": 41.59375,
+        "w": 1052,
+        "h": 765.59375,
+        "bottom": 807.1875
+      },
+      "computed": {
+        "font": "14px / 22.4px Inter, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+        "lineHeight": "22.4px",
+        "rows": "25.6px auto minmax(0px, 1fr)",
+        "rootFont": "16px"
+      },
+      "text": "Mic on · Listening · LocalMicrophone on · audio stays on this Mac",
+      "mic": "on",
+      "footerRows": 1,
+      "old": 0,
+      "buttons": [
+        {
+          "label": "Attach image",
+          "box": {
+            "x": 60,
+            "y": 771.1875,
+            "w": 30,
+            "h": 30
+          }
+        },
+        {
+          "label": "Voice voice: Voice · Local voice",
+          "box": {
+            "x": 98,
+            "y": 771.1875,
+            "w": 142,
+            "h": 30
+          }
+        },
+        {
+          "label": "Check Readiness",
+          "box": {
+            "x": 248,
+            "y": 771.1875,
+            "w": 110.5625,
+            "h": 30
+          }
+        },
+        {
+          "label": "Stop session",
+          "box": {
+            "x": 986.25,
+            "y": 771.1875,
+            "w": 53.75,
+            "h": 30
+          }
+        }
+      ],
+      "horizon": "on",
+      "renderedSize": 1.5,
+      "overflow": false
+    }
+  },
+  {
+    "kind": "status-state",
+    "theme": "dark",
+    "width": 1100,
+    "scale": 1.5,
+    "scenario": "google-capture-facts",
+    "metrics": {
+      "void": {
+        "x": 36,
+        "y": 709.1875,
+        "w": 1028,
+        "h": 106,
+        "bottom": 815.1875
+      },
+      "input": {
+        "x": 60,
+        "y": 725.1875,
+        "w": 980,
+        "h": 36,
+        "bottom": 761.1875
+      },
+      "bar": {
+        "x": 60,
+        "y": 771.1875,
+        "w": 980,
+        "h": 30,
+        "bottom": 801.1875
+      },
+      "stage": {
+        "x": 24,
+        "y": 59.787498474121094,
+        "w": 1052,
+        "h": 580,
+        "bottom": 639.7874984741211
+      },
+      "host": {
+        "x": 24,
+        "y": 59.787498474121094,
+        "w": 1052,
+        "h": 580,
+        "bottom": 639.7874984741211
+      },
+      "status": {
+        "x": 366.5625,
+        "y": 771.1875,
+        "w": 611.6875,
+        "h": 30,
+        "bottom": 801.1875
+      },
+      "header": null,
+      "center": {
+        "x": 24,
+        "y": 41.59375,
+        "w": 1052,
+        "h": 765.59375,
+        "bottom": 807.1875
+      },
+      "computed": {
+        "font": "14px / 22.4px Inter, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+        "lineHeight": "22.4px",
+        "rows": "25.6px auto minmax(0px, 1fr)",
+        "rootFont": "16px"
+      },
+      "text": "Mic on · Listening · GoogleMicrophone on · audio is sent to Google",
+      "mic": "on",
+      "footerRows": 1,
+      "old": 0,
+      "buttons": [
+        {
+          "label": "Attach image",
+          "box": {
+            "x": 60,
+            "y": 771.1875,
+            "w": 30,
+            "h": 30
+          }
+        },
+        {
+          "label": "Voice voice: Voice · Local voice",
+          "box": {
+            "x": 98,
+            "y": 771.1875,
+            "w": 142,
+            "h": 30
+          }
+        },
+        {
+          "label": "Check Readiness",
+          "box": {
+            "x": 248,
+            "y": 771.1875,
+            "w": 110.5625,
+            "h": 30
+          }
+        },
+        {
+          "label": "Stop session",
+          "box": {
+            "x": 986.25,
+            "y": 771.1875,
+            "w": 53.75,
+            "h": 30
+          }
+        }
+      ],
+      "horizon": "on",
+      "renderedSize": 1.5,
+      "overflow": false
+    }
+  },
+  {
+    "kind": "status-state",
+    "theme": "dark",
+    "width": 1100,
+    "scale": 1.5,
+    "scenario": "xai-capture-facts",
+    "metrics": {
+      "void": {
+        "x": 36,
+        "y": 709.1875,
+        "w": 1028,
+        "h": 106,
+        "bottom": 815.1875
+      },
+      "input": {
+        "x": 60,
+        "y": 725.1875,
+        "w": 980,
+        "h": 36,
+        "bottom": 761.1875
+      },
+      "bar": {
+        "x": 60,
+        "y": 771.1875,
+        "w": 980,
+        "h": 30,
+        "bottom": 801.1875
+      },
+      "stage": {
+        "x": 24,
+        "y": 59.787498474121094,
+        "w": 1052,
+        "h": 580,
+        "bottom": 639.7874984741211
+      },
+      "host": {
+        "x": 24,
+        "y": 59.787498474121094,
+        "w": 1052,
+        "h": 580,
+        "bottom": 639.7874984741211
+      },
+      "status": {
+        "x": 366.5625,
+        "y": 771.1875,
+        "w": 611.6875,
+        "h": 30,
+        "bottom": 801.1875
+      },
+      "header": null,
+      "center": {
+        "x": 24,
+        "y": 41.59375,
+        "w": 1052,
+        "h": 765.59375,
+        "bottom": 807.1875
+      },
+      "computed": {
+        "font": "14px / 22.4px Inter, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+        "lineHeight": "22.4px",
+        "rows": "25.6px auto minmax(0px, 1fr)",
+        "rootFont": "16px"
+      },
+      "text": "Mic on · Listening · xAIMicrophone on · audio is sent to xAI",
+      "mic": "on",
+      "footerRows": 1,
+      "old": 0,
+      "buttons": [
+        {
+          "label": "Attach image",
+          "box": {
+            "x": 60,
+            "y": 771.1875,
+            "w": 30,
+            "h": 30
+          }
+        },
+        {
+          "label": "Voice voice: Voice · Local voice",
+          "box": {
+            "x": 98,
+            "y": 771.1875,
+            "w": 142,
+            "h": 30
+          }
+        },
+        {
+          "label": "Check Readiness",
+          "box": {
+            "x": 248,
+            "y": 771.1875,
+            "w": 110.5625,
+            "h": 30
+          }
+        },
+        {
+          "label": "Stop session",
+          "box": {
+            "x": 986.25,
+            "y": 771.1875,
+            "w": 53.75,
+            "h": 30
+          }
+        }
+      ],
+      "horizon": "on",
+      "renderedSize": 1.5,
+      "overflow": false
+    }
+  },
+  {
+    "kind": "error-feedback",
+    "theme": "dark",
+    "width": 1100,
+    "metrics": {
+      "void": {
+        "x": 36,
+        "y": 709.1875,
+        "w": 1028,
+        "h": 106,
+        "bottom": 815.1875
+      },
+      "input": {
+        "x": 60,
+        "y": 725.1875,
+        "w": 980,
+        "h": 36,
+        "bottom": 761.1875
+      },
+      "bar": {
+        "x": 60,
+        "y": 771.1875,
+        "w": 980,
+        "h": 30,
+        "bottom": 801.1875
+      },
+      "stage": {
+        "x": 24,
+        "y": 59.787498474121094,
+        "w": 1052,
+        "h": 580,
+        "bottom": 639.7874984741211
+      },
+      "host": {
+        "x": 24,
+        "y": 59.787498474121094,
+        "w": 1052,
+        "h": 580,
+        "bottom": 639.7874984741211
+      },
+      "status": {
+        "x": 366.5625,
+        "y": 771.1875,
+        "w": 573.6875,
+        "h": 30,
+        "bottom": 801.1875
+      },
+      "header": null,
+      "center": {
+        "x": 24,
+        "y": 41.59375,
+        "w": 1052,
+        "h": 765.59375,
+        "bottom": 807.1875
+      },
+      "computed": {
+        "font": "14px / 22.4px Inter, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+        "lineHeight": "22.4px",
+        "rows": "25.6px auto minmax(0px, 1fr)",
+        "rootFont": "16px"
+      },
+      "text": "Mic on · Listening · xAIMicrophone on · audio is sent to xAI",
+      "mic": "on",
+      "footerRows": 1,
+      "old": 0,
+      "buttons": [
+        {
+          "label": "Attach image",
+          "box": {
+            "x": 60,
+            "y": 771.1875,
+            "w": 30,
+            "h": 30
+          }
+        },
+        {
+          "label": "Voice voice: Voice · Local voice",
+          "box": {
+            "x": 98,
+            "y": 771.1875,
+            "w": 142,
+            "h": 30
+          }
+        },
+        {
+          "label": "Check Readiness",
+          "box": {
+            "x": 248,
+            "y": 771.1875,
+            "w": 110.5625,
+            "h": 30
+          }
+        },
+        {
+          "label": "Stop session",
+          "box": {
+            "x": 948.25,
+            "y": 771.1875,
+            "w": 53.75,
+            "h": 30
+          }
+        },
+        {
+          "label": "Send to TAI",
+          "box": {
+            "x": 1010,
+            "y": 771.1875,
+            "w": 30,
+            "h": 30
+          }
+        }
+      ],
+      "horizon": "on",
+      "renderedSize": 1.5,
+      "overflow": false
+    }
+  },
+  {
+    "kind": "route-notice",
+    "theme": "dark",
+    "width": 1100,
+    "metrics": {
+      "void": {
+        "x": 36,
+        "y": 709.1875,
+        "w": 1028,
+        "h": 106,
+        "bottom": 815.1875
+      },
+      "input": {
+        "x": 60,
+        "y": 725.1875,
+        "w": 980,
+        "h": 36,
+        "bottom": 761.1875
+      },
+      "bar": {
+        "x": 60,
+        "y": 771.1875,
+        "w": 980,
+        "h": 30,
+        "bottom": 801.1875
+      },
+      "stage": {
+        "x": 24,
+        "y": 59.787498474121094,
+        "w": 1052,
+        "h": 580,
+        "bottom": 639.7874984741211
+      },
+      "host": {
+        "x": 24,
+        "y": 59.787498474121094,
+        "w": 1052,
+        "h": 580,
+        "bottom": 639.7874984741211
+      },
+      "status": {
+        "x": 366.5625,
+        "y": 771.1875,
+        "w": 573.6875,
+        "h": 30,
+        "bottom": 801.1875
+      },
+      "header": null,
+      "center": {
+        "x": 24,
+        "y": 41.59375,
+        "w": 1052,
+        "h": 765.59375,
+        "bottom": 807.1875
+      },
+      "computed": {
+        "font": "14px / 22.4px Inter, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+        "lineHeight": "22.4px",
+        "rows": "25.6px auto minmax(0px, 1fr)",
+        "rootFont": "16px"
+      },
+      "text": "Mic on · Listening · xAIMicrophone on · audio is sent to xAI",
+      "mic": "on",
+      "footerRows": 1,
+      "old": 0,
+      "buttons": [
+        {
+          "label": "Attach image",
+          "box": {
+            "x": 60,
+            "y": 771.1875,
+            "w": 30,
+            "h": 30
+          }
+        },
+        {
+          "label": "Voice voice: Voice · Local voice",
+          "box": {
+            "x": 98,
+            "y": 771.1875,
+            "w": 142,
+            "h": 30
+          }
+        },
+        {
+          "label": "Check Readiness",
+          "box": {
+            "x": 248,
+            "y": 771.1875,
+            "w": 110.5625,
+            "h": 30
+          }
+        },
+        {
+          "label": "Stop session",
+          "box": {
+            "x": 948.25,
+            "y": 771.1875,
+            "w": 53.75,
+            "h": 30
+          }
+        },
+        {
+          "label": "Open destination",
+          "box": {
+            "x": 1010,
+            "y": 771.1875,
+            "w": 30,
+            "h": 30
+          }
+        }
+      ],
+      "horizon": "on",
+      "renderedSize": 1.5,
+      "overflow": false
+    }
+  },
+  {
+    "kind": "mini",
+    "theme": "dark",
+    "width": 1100,
+    "duplicateFullStatus": false,
+    "ambientPlaybackCaptureLabel": "● Mic on · speakingStop"
+  },
+  {
+    "kind": "mini-whisper",
+    "theme": "dark",
+    "width": 1100,
+    "oneComposer": true,
+    "oneDockStatus": true,
+    "metrics": {
+      "void": {
+        "x": 202.1875,
+        "y": 486.78125,
+        "w": 440,
+        "h": 151,
+        "bottom": 637.78125
+      },
+      "input": {
+        "x": 218.1875,
+        "y": 498.78125,
+        "w": 408,
+        "h": 91,
+        "bottom": 589.78125
+      },
+      "bar": {
+        "x": 218.1875,
+        "y": 597.78125,
+        "w": 408,
+        "h": 30,
+        "bottom": 627.78125
+      },
+      "stage": {
+        "x": 24,
+        "y": 77.1875,
+        "w": 1052,
+        "h": 580,
+        "bottom": 657.1875
+      },
+      "host": null,
+      "status": {
+        "x": 428.828125,
+        "y": 597.78125,
+        "w": 101.609375,
+        "h": 30,
+        "bottom": 627.78125
+      },
+      "header": null,
+      "center": {
+        "x": 24,
+        "y": 41.59375,
+        "w": 1052,
+        "h": 765.59375,
+        "bottom": 807.1875
+      },
+      "computed": {
+        "font": "14px / 22.4px Inter, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+        "lineHeight": "22.4px",
+        "rows": "25.6px auto minmax(0px, 1fr)",
+        "rootFont": "16px"
+      },
+      "footerRows": 1,
+      "old": 0,
+      "buttons": [
+        {
+          "label": "Attach image",
+          "box": {
+            "x": 218.1875,
+            "y": 597.78125,
+            "w": 30,
+            "h": 30
+          }
+        },
+        {
+          "label": "Voice voice: Voice · Local voice",
+          "box": {
+            "x": 254.1875,
+            "y": 597.78125,
+            "w": 112,
+            "h": 30
+          }
+        },
+        {
+          "label": "Check Readiness",
+          "box": {
+            "x": 372.1875,
+            "y": 597.78125,
+            "w": 50.640625,
+            "h": 30
+          }
+        },
+        {
+          "label": "Stop session",
+          "box": {
+            "x": 536.4375,
+            "y": 597.78125,
+            "w": 53.75,
+            "h": 30
+          }
+        },
+        {
+          "label": "Open destination",
+          "box": {
+            "x": 596.1875,
+            "y": 597.78125,
+            "w": 30,
+            "h": 30
+          }
+        }
+      ],
+      "renderedSize": 1,
+      "overflow": false
+    }
+  }
+]

@@ -1,3 +1,13 @@
+# Owner-Visual Corrective Reissue II — complete; STOP for owner review
+
+Preserved baseline **c8dc830**; final source/tests **067cf23761e1d679b29ce37ba92a50aed89656c3**. Original Google suggestions now fit a compact activity group; returned Research Target inspectors lead with unverified candidate fields and retain canonical/raw evidence; Full TAI status reuses the existing composer footer, with the failed rim publisher retired. Native/session/provider and financial authority remain unchanged.
+
+**11 directly affected files / 11 PASS** on clean committed source, no reuse/skips/failures/unknowns. Typecheck/build exit **0**. Actual browser evidence includes five independent suggestions, 18 baseline rectangle comparisons, 168 status/size/theme snapshots, Mini Whisper and actual App idle screenshots. Void/stage/host/control rectangles show **0 px change**, one 30 px footer, unchanged 106/218 px composer heights. Fixture capture facts are not native microphone acceptance; shipped size range unchanged, with a controlled 150% stress input.
+
+[Current report and review screenshots](docs/build-contract/v6.8.5.4/reissue/HANDOFF.md) · [Progress](docs/build-contract/v6.8.5.4/reissue/PROGRESS.md). Prior whole-project lint **272/204 FAIL** remains documented, #56 OPEN; no broader lint project restarted. Hub Gate E/#53 remains **DEFERRED, OPEN and UNRESOLVED**, untouched. Version **6.8.5.3**. No paid provider calls, full grid, independent qualification, version bump, merge, tag or release. Next action is owner visual review. Entries below are historical and superseded where the latest owner instruction replaces them.
+
+---
+
 # Corrective reissue complete — STOP for owner visual review
 
 The premature b21ec06 WIP stop is superseded. Source/tests **2297384e4e91092635215d49670ad9e891c1a032** finish canonical Research Target composer/turn persistence, result inspectors and safe actual Model Integration Hub handoff, plus bounded lint repairs. Gate 1/2 implementation and passing evidence are preserved.

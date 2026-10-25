@@ -1,0 +1,58 @@
+[
+  {
+    "theme": "light",
+    "metrics": {
+      "void": {
+        "x": 548,
+        "y": 862,
+        "w": 560,
+        "h": 106
+      },
+      "input": {
+        "x": 572,
+        "y": 878,
+        "w": 512,
+        "h": 36
+      },
+      "footer": {
+        "x": 572,
+        "y": 924,
+        "w": 512,
+        "h": 30
+      },
+      "status": "Mic off · RestingTyping only · microphone off",
+      "oldStatus": 0,
+      "rows": 1
+    },
+    "errors": [],
+    "scope": "Actual App, real idle session; local launcher responses stubbed; no capture or provider calls"
+  },
+  {
+    "theme": "dark",
+    "metrics": {
+      "void": {
+        "x": 548,
+        "y": 862,
+        "w": 560,
+        "h": 106
+      },
+      "input": {
+        "x": 572,
+        "y": 878,
+        "w": 512,
+        "h": 36
+      },
+      "footer": {
+        "x": 572,
+        "y": 924,
+        "w": 512,
+        "h": 30
+      },
+      "status": "Mic off · RestingTyping only · microphone off",
+      "oldStatus": 0,
+      "rows": 1
+    },
+    "errors": [],
+    "scope": "Actual App, real idle session; local launcher responses stubbed; no capture or provider calls"
+  }
+]

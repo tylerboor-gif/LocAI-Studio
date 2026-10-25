@@ -1,0 +1,202 @@
+[
+  {
+    "kind": "search",
+    "theme": "light",
+    "width": 1440,
+    "sizes": [
+      {
+        "width": 134,
+        "height": 66,
+        "url": "https://www.google.com/search?q=fixture-0",
+        "sandbox": "allow-same-origin allow-popups allow-popups-to-escape-sandbox"
+      },
+      {
+        "width": 194,
+        "height": 51,
+        "url": "https://www.google.com/search?q=fixture-1",
+        "sandbox": "allow-same-origin allow-popups allow-popups-to-escape-sandbox"
+      },
+      {
+        "width": 269,
+        "height": 51,
+        "url": "https://www.google.com/search?q=fixture-2",
+        "sandbox": "allow-same-origin allow-popups allow-popups-to-escape-sandbox"
+      },
+      {
+        "width": 334,
+        "height": 51,
+        "url": "https://www.google.com/search?q=fixture-3",
+        "sandbox": "allow-same-origin allow-popups allow-popups-to-escape-sandbox"
+      },
+      {
+        "width": 414,
+        "height": 51,
+        "url": "https://www.google.com/search?q=fixture-4",
+        "sandbox": "allow-same-origin allow-popups allow-popups-to-escape-sandbox"
+      },
+      {
+        "width": 194,
+        "height": 51,
+        "url": "https://www.google.com/search?q=fixture-1",
+        "sandbox": "allow-same-origin allow-popups allow-popups-to-escape-sandbox"
+      }
+    ],
+    "errors": []
+  },
+  {
+    "kind": "research",
+    "theme": "light",
+    "width": 1440,
+    "errors": []
+  },
+  {
+    "kind": "search",
+    "theme": "light",
+    "width": 390,
+    "sizes": [
+      {
+        "width": 134,
+        "height": 66,
+        "url": "https://www.google.com/search?q=fixture-0",
+        "sandbox": "allow-same-origin allow-popups allow-popups-to-escape-sandbox"
+      },
+      {
+        "width": 194,
+        "height": 51,
+        "url": "https://www.google.com/search?q=fixture-1",
+        "sandbox": "allow-same-origin allow-popups allow-popups-to-escape-sandbox"
+      },
+      {
+        "width": 269,
+        "height": 51,
+        "url": "https://www.google.com/search?q=fixture-2",
+        "sandbox": "allow-same-origin allow-popups allow-popups-to-escape-sandbox"
+      },
+      {
+        "width": 334,
+        "height": 51,
+        "url": "https://www.google.com/search?q=fixture-3",
+        "sandbox": "allow-same-origin allow-popups allow-popups-to-escape-sandbox"
+      },
+      {
+        "width": 344,
+        "height": 51,
+        "url": "https://www.google.com/search?q=fixture-4",
+        "sandbox": "allow-same-origin allow-popups allow-popups-to-escape-sandbox"
+      },
+      {
+        "width": 194,
+        "height": 51,
+        "url": "https://www.google.com/search?q=fixture-1",
+        "sandbox": "allow-same-origin allow-popups allow-popups-to-escape-sandbox"
+      }
+    ],
+    "errors": []
+  },
+  {
+    "kind": "research",
+    "theme": "light",
+    "width": 390,
+    "errors": []
+  },
+  {
+    "kind": "search",
+    "theme": "dark",
+    "width": 1440,
+    "sizes": [
+      {
+        "width": 134,
+        "height": 66,
+        "url": "https://www.google.com/search?q=fixture-0",
+        "sandbox": "allow-same-origin allow-popups allow-popups-to-escape-sandbox"
+      },
+      {
+        "width": 194,
+        "height": 51,
+        "url": "https://www.google.com/search?q=fixture-1",
+        "sandbox": "allow-same-origin allow-popups allow-popups-to-escape-sandbox"
+      },
+      {
+        "width": 269,
+        "height": 51,
+        "url": "https://www.google.com/search?q=fixture-2",
+        "sandbox": "allow-same-origin allow-popups allow-popups-to-escape-sandbox"
+      },
+      {
+        "width": 334,
+        "height": 51,
+        "url": "https://www.google.com/search?q=fixture-3",
+        "sandbox": "allow-same-origin allow-popups allow-popups-to-escape-sandbox"
+      },
+      {
+        "width": 414,
+        "height": 51,
+        "url": "https://www.google.com/search?q=fixture-4",
+        "sandbox": "allow-same-origin allow-popups allow-popups-to-escape-sandbox"
+      },
+      {
+        "width": 194,
+        "height": 51,
+        "url": "https://www.google.com/search?q=fixture-1",
+        "sandbox": "allow-same-origin allow-popups allow-popups-to-escape-sandbox"
+      }
+    ],
+    "errors": []
+  },
+  {
+    "kind": "research",
+    "theme": "dark",
+    "width": 1440,
+    "errors": []
+  },
+  {
+    "kind": "search",
+    "theme": "dark",
+    "width": 390,
+    "sizes": [
+      {
+        "width": 134,
+        "height": 66,
+        "url": "https://www.google.com/search?q=fixture-0",
+        "sandbox": "allow-same-origin allow-popups allow-popups-to-escape-sandbox"
+      },
+      {
+        "width": 194,
+        "height": 51,
+        "url": "https://www.google.com/search?q=fixture-1",
+        "sandbox": "allow-same-origin allow-popups allow-popups-to-escape-sandbox"
+      },
+      {
+        "width": 269,
+        "height": 51,
+        "url": "https://www.google.com/search?q=fixture-2",
+        "sandbox": "allow-same-origin allow-popups allow-popups-to-escape-sandbox"
+      },
+      {
+        "width": 334,
+        "height": 51,
+        "url": "https://www.google.com/search?q=fixture-3",
+        "sandbox": "allow-same-origin allow-popups allow-popups-to-escape-sandbox"
+      },
+      {
+        "width": 344,
+        "height": 51,
+        "url": "https://www.google.com/search?q=fixture-4",
+        "sandbox": "allow-same-origin allow-popups allow-popups-to-escape-sandbox"
+      },
+      {
+        "width": 194,
+        "height": 51,
+        "url": "https://www.google.com/search?q=fixture-1",
+        "sandbox": "allow-same-origin allow-popups allow-popups-to-escape-sandbox"
+      }
+    ],
+    "errors": []
+  },
+  {
+    "kind": "research",
+    "theme": "dark",
+    "width": 390,
+    "errors": []
+  }
+]
