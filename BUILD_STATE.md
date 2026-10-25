@@ -1,3 +1,13 @@
+# Corrective reissue complete — STOP for owner visual review
+
+The premature b21ec06 WIP stop is superseded. Source/tests **2297384e4e91092635215d49670ad9e891c1a032** finish canonical Research Target composer/turn persistence, result inspectors and safe actual Model Integration Hub handoff, plus bounded lint repairs. Gate 1/2 implementation and passing evidence are preserved.
+
+On the clean committed source: **10 selected files / 10 PASS**, no reuse/skips/failures/unknowns; typecheck and production build PASS. Lint **321/205 → 272/204**, exit 1; 22 above the <=250 target, with a documented safe boundary and #56 OPEN. Browser inspectors verified in both themes at 1440/800/390 with production components and controlled fixture data; owner visual acceptance remains pending.
+
+[Current corrective report and screenshots](docs/build-contract/v6.8.5.4/reissue/HANDOFF.md) · [Current progress](docs/build-contract/v6.8.5.4/reissue/PROGRESS.md). No full grid or independent qualification. Version stays **6.8.5.3**. Gate E/#53 remains **OWNER-ACCEPTED DEFERRED, OPEN and UNRESOLVED**, with no startup/financial/ledger changes. No merge, tag or release. Earlier entries below are historical.
+
+---
+
 # v6.8.5.4 corrective reissue — implementation INCOMPLETE
 
 The owner attached a new limited corrective reissue and authorized execution without a visual-review pause. The prior builder-complete handoff below is historical and does not mean this corrective reissue is complete. Read [the new plan](docs/build-contract/v6.8.5.4/reissue/PLAN.md) and [current progress/remaining seams](docs/build-contract/v6.8.5.4/reissue/PROGRESS.md).

@@ -1,0 +1,7849 @@
+{
+  "before": {
+    "errors": 321,
+    "warnings": 205
+  },
+  "after": {
+    "errors": 272,
+    "warnings": 204
+  },
+  "exit": 1,
+  "target": 250,
+  "shortfall": 22,
+  "byRule": [
+    {
+      "rule": "@typescript-eslint/no-unused-expressions",
+      "before": {
+        "errors": 1,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 1,
+        "warnings": 0
+      }
+    },
+    {
+      "rule": "@typescript-eslint/no-unused-vars",
+      "before": {
+        "errors": 0,
+        "warnings": 1
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 1
+      }
+    },
+    {
+      "rule": "fatal",
+      "before": {
+        "errors": 0,
+        "warnings": 3
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 3
+      }
+    },
+    {
+      "rule": "no-case-declarations",
+      "before": {
+        "errors": 3,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 3,
+        "warnings": 0
+      }
+    },
+    {
+      "rule": "no-constant-binary-expression",
+      "before": {
+        "errors": 1,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 1,
+        "warnings": 0
+      }
+    },
+    {
+      "rule": "no-control-regex",
+      "before": {
+        "errors": 2,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 2,
+        "warnings": 0
+      }
+    },
+    {
+      "rule": "no-useless-assignment",
+      "before": {
+        "errors": 6,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 6,
+        "warnings": 0
+      }
+    },
+    {
+      "rule": "prefer-const",
+      "before": {
+        "errors": 3,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 3,
+        "warnings": 0
+      }
+    },
+    {
+      "rule": "preserve-caught-error",
+      "before": {
+        "errors": 4,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 4,
+        "warnings": 0
+      }
+    },
+    {
+      "rule": "react-hooks/error-boundaries",
+      "before": {
+        "errors": 9,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "rule": "react-hooks/exhaustive-deps",
+      "before": {
+        "errors": 0,
+        "warnings": 100
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 99
+      }
+    },
+    {
+      "rule": "react-hooks/immutability",
+      "before": {
+        "errors": 19,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 18,
+        "warnings": 0
+      }
+    },
+    {
+      "rule": "react-hooks/preserve-manual-memoization",
+      "before": {
+        "errors": 2,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 3,
+        "warnings": 0
+      }
+    },
+    {
+      "rule": "react-hooks/purity",
+      "before": {
+        "errors": 45,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 45,
+        "warnings": 0
+      }
+    },
+    {
+      "rule": "react-hooks/refs",
+      "before": {
+        "errors": 79,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 40,
+        "warnings": 0
+      }
+    },
+    {
+      "rule": "react-hooks/set-state-in-effect",
+      "before": {
+        "errors": 147,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 146,
+        "warnings": 0
+      }
+    },
+    {
+      "rule": "react-refresh/only-export-components",
+      "before": {
+        "errors": 0,
+        "warnings": 101
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 101
+      }
+    }
+  ],
+  "byFile": [
+    {
+      "file": "App.tsx",
+      "before": {
+        "errors": 9,
+        "warnings": 22
+      },
+      "after": {
+        "errors": 10,
+        "warnings": 23
+      }
+    },
+    {
+      "file": "components/AccountSection.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/AccountSurface.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/AlibabaProfileManager.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/ApiConsole.tsx",
+      "before": {
+        "errors": 1,
+        "warnings": 1
+      },
+      "after": {
+        "errors": 1,
+        "warnings": 1
+      }
+    },
+    {
+      "file": "components/AppBackdrop.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/AppleGovernorReadinessCard.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/ApprovalHost.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/ArchiveBackup.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/ArtifactViewer.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 3
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 3
+      }
+    },
+    {
+      "file": "components/AudioClipSource.tsx",
+      "before": {
+        "errors": 1,
+        "warnings": 1
+      },
+      "after": {
+        "errors": 1,
+        "warnings": 1
+      }
+    },
+    {
+      "file": "components/AuditionFairness.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/BatchOffer.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 1
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 1
+      }
+    },
+    {
+      "file": "components/CalendarPreviewCard.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/CapabilityLens.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/CapabilitySwitch.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/CardMarquee.tsx",
+      "before": {
+        "errors": 1,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/ChatConfigPanel.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/ChatMedia.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 3
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 3
+      }
+    },
+    {
+      "file": "components/ChatTips.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/Chip.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 1
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 1
+      }
+    },
+    {
+      "file": "components/CloudStudio.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 3
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 3
+      }
+    },
+    {
+      "file": "components/CollectionPicker.tsx",
+      "before": {
+        "errors": 1,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 1,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/CollectionSlot.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 1
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 1
+      }
+    },
+    {
+      "file": "components/ComfySettings.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/ComposerPromptShelf.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/ConversationEvidence.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/ConversationFailure.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 2
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 2
+      }
+    },
+    {
+      "file": "components/ConversationHeader.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/ConversationImagePanel.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/ConversationNavSiblings.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 5
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 5
+      }
+    },
+    {
+      "file": "components/ConversationRail.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/CrashGuard.tsx",
+      "before": {
+        "errors": 2,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/DiagnosticsPanel.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/DocxOriginalView.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/DurationControl.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 1
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 1
+      }
+    },
+    {
+      "file": "components/EconomicsReadouts.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 1
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 1
+      }
+    },
+    {
+      "file": "components/EditSessionWorkspace.tsx",
+      "before": {
+        "errors": 3,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 3,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/EvidenceDisclosure.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/ExecutionControl.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 1
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 1
+      }
+    },
+    {
+      "file": "components/ExportButton.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/FileCard.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/FileContextPanel.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 1
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 1
+      }
+    },
+    {
+      "file": "components/FinancialObservatory.tsx",
+      "before": {
+        "errors": 2,
+        "warnings": 2
+      },
+      "after": {
+        "errors": 2,
+        "warnings": 2
+      }
+    },
+    {
+      "file": "components/FloatingCommandBar.tsx",
+      "before": {
+        "errors": 1,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 1,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/ForgeSettings.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/GalleryRadialPreview.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 1
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 1
+      }
+    },
+    {
+      "file": "components/GeminiChatConfigPanel.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/GeminiLiveProfileManager.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/GenerationShell.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/GitHubIssueDetail.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/GitHubReview.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/GovernorLocalPanel.tsx",
+      "before": {
+        "errors": 1,
+        "warnings": 1
+      },
+      "after": {
+        "errors": 1,
+        "warnings": 1
+      }
+    },
+    {
+      "file": "components/GovernorPreferences.tsx",
+      "before": {
+        "errors": 1,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 1,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/GptTips.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/HandoffBanner.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/HistoryPanel.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/HubAccount.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 3
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 3
+      }
+    },
+    {
+      "file": "components/HubAttemptEvidence.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/HubBatchWork.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/HubBuildCrew.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 2
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 2
+      }
+    },
+    {
+      "file": "components/HubCodeJobUI.tsx",
+      "before": {
+        "errors": 1,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 1,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/HubGlobalLedger.tsx",
+      "before": {
+        "errors": 1,
+        "warnings": 2
+      },
+      "after": {
+        "errors": 1,
+        "warnings": 2
+      }
+    },
+    {
+      "file": "components/HubLedgerEvidence.tsx",
+      "before": {
+        "errors": 2,
+        "warnings": 6
+      },
+      "after": {
+        "errors": 2,
+        "warnings": 6
+      }
+    },
+    {
+      "file": "components/HubMissionControlUI.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 2
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 2
+      }
+    },
+    {
+      "file": "components/HubRoleControls.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/HubSpendDiagnostics.tsx",
+      "before": {
+        "errors": 1,
+        "warnings": 1
+      },
+      "after": {
+        "errors": 1,
+        "warnings": 1
+      }
+    },
+    {
+      "file": "components/HubSpendStatus.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/HubWorkerInspector.tsx",
+      "before": {
+        "errors": 1,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 1,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/HubWorkspace.tsx",
+      "before": {
+        "errors": 14,
+        "warnings": 21
+      },
+      "after": {
+        "errors": 14,
+        "warnings": 21
+      }
+    },
+    {
+      "file": "components/ImageOptions.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/InstructionRegistry.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/IssueJobPublishing.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/LabComposer.tsx",
+      "before": {
+        "errors": 38,
+        "warnings": 1
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/LabDraftNotice.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/LaunchBackendButton.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/LeaderboardEvidenceConstellation.tsx",
+      "before": {
+        "errors": 1,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 1,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/LedgerCharts.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 5
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 5
+      }
+    },
+    {
+      "file": "components/LoadingOverlay.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/LocaiSourceControl.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/LocalSurfaceHeader.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/MaskCanvas.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/McpPanel.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/MediaLightbox.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/MemoryManager.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/MessageContent.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 1
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 1
+      }
+    },
+    {
+      "file": "components/MissionHeader.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 5
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 5
+      }
+    },
+    {
+      "file": "components/ModelSelector.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/ModelSweepPanel.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/NativeCapabilitiesLab.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/NavRow.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/NewModelsIndicator.tsx",
+      "before": {
+        "errors": 1,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 1,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/OllamaDiagnostics.tsx",
+      "before": {
+        "errors": 1,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 1,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/Overlay.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/PdfOriginalView.tsx",
+      "before": {
+        "errors": 2,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 2,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/PreviewPane.tsx",
+      "before": {
+        "errors": 10,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 1,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/ProjectNavSiblings.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 4
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 4
+      }
+    },
+    {
+      "file": "components/ProjectPanels.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/ProjectWorkspace.tsx",
+      "before": {
+        "errors": 12,
+        "warnings": 5
+      },
+      "after": {
+        "errors": 12,
+        "warnings": 4
+      }
+    },
+    {
+      "file": "components/ProjectsAccount.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/PromptDrawer.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 6
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 6
+      }
+    },
+    {
+      "file": "components/PromptLibrary.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/ProviderBalance.tsx",
+      "before": {
+        "errors": 1,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 1,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/ProviderError.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 1
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 1
+      }
+    },
+    {
+      "file": "components/ProviderFinance.tsx",
+      "before": {
+        "errors": 6,
+        "warnings": 1
+      },
+      "after": {
+        "errors": 6,
+        "warnings": 1
+      }
+    },
+    {
+      "file": "components/ProviderOperatorWidgets.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 1
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 1
+      }
+    },
+    {
+      "file": "components/ProviderStoreTool.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 1
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 1
+      }
+    },
+    {
+      "file": "components/QualificationDraftPanel.tsx",
+      "before": {
+        "errors": 2,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 2,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/QuickAsk.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 1
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 1
+      }
+    },
+    {
+      "file": "components/QwenReadinessCard.tsx",
+      "before": {
+        "errors": 1,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 1,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/RadialSendTo.tsx",
+      "before": {
+        "errors": 5,
+        "warnings": 12
+      },
+      "after": {
+        "errors": 5,
+        "warnings": 12
+      }
+    },
+    {
+      "file": "components/RailSettings.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 2
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 2
+      }
+    },
+    {
+      "file": "components/ReferencePicker.tsx",
+      "before": {
+        "errors": 2,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 2,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/ReferenceSetPicker.tsx",
+      "before": {
+        "errors": 1,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 1,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/RepoBrowser.tsx",
+      "before": {
+        "errors": 2,
+        "warnings": 1
+      },
+      "after": {
+        "errors": 2,
+        "warnings": 1
+      }
+    },
+    {
+      "file": "components/RequestTracePanel.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/ResultAction.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/ResultPanel.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/ResultStage.tsx",
+      "before": {
+        "errors": 1,
+        "warnings": 1
+      },
+      "after": {
+        "errors": 1,
+        "warnings": 1
+      }
+    },
+    {
+      "file": "components/RoleIconPicker.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 2
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 2
+      }
+    },
+    {
+      "file": "components/RoundtableEconomicsPills.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/RoundtableRail.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/RoundtableWorkspace.tsx",
+      "before": {
+        "errors": 11,
+        "warnings": 2
+      },
+      "after": {
+        "errors": 10,
+        "warnings": 1
+      }
+    },
+    {
+      "file": "components/RoutingLab.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/RuntimePanel.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/SandboxTutorial.tsx",
+      "before": {
+        "errors": 2,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 2,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/SavedPromptControl.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/SavedPromptList.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/SchemaBuilder.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/SeedLab.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/SelfBuildFreeze.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/SettingsRail.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/SourceIntakeCard.tsx",
+      "before": {
+        "errors": 1,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 1,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/SourcePanel.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/SpendLedger.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/SpendTargetControl.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/SpendingPosture.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/StickyNote.tsx",
+      "before": {
+        "errors": 1,
+        "warnings": 1
+      },
+      "after": {
+        "errors": 1,
+        "warnings": 1
+      }
+    },
+    {
+      "file": "components/StudioRail.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/StudioSidebar.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 1
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 1
+      }
+    },
+    {
+      "file": "components/StudioTopBar.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 3
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 3
+      }
+    },
+    {
+      "file": "components/SurfaceContext.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/SystemPromptCard.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/TaiActivityPanel.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/TaiAlwaysOnPanel.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/TaiAppHost.tsx",
+      "before": {
+        "errors": 13,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 13,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/TaiAppearancePanel.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/TaiBenchPanels.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/TaiLookConsent.tsx",
+      "before": {
+        "errors": 1,
+        "warnings": 1
+      },
+      "after": {
+        "errors": 1,
+        "warnings": 1
+      }
+    },
+    {
+      "file": "components/TaiMemoryPanel.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/TaiModelSettings.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/TaiNativeRail.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 1
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 1
+      }
+    },
+    {
+      "file": "components/TaiPerfPanel.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/TaiPersonalityPanel.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/TaiRetrievalApprovals.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/TaiSessionUsage.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/TaiTranscriptHistory.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/TaiTuningWorkspace.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/TaiVisionEvidence.tsx",
+      "before": {
+        "errors": 2,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 2,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/TestLabGreeting.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/TestLabShell.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/TestPlans.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/TicketIntake.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/TipsPanel.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/TipsSlot.tsx",
+      "before": {
+        "errors": 3,
+        "warnings": 2
+      },
+      "after": {
+        "errors": 3,
+        "warnings": 2
+      }
+    },
+    {
+      "file": "components/ToolDisclosure.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 1
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 1
+      }
+    },
+    {
+      "file": "components/ToolProposalCard.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/TurnBody.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/TurnBudgetSection.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/UsageReceiptView.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/VoiceSlot.tsx",
+      "before": {
+        "errors": 1,
+        "warnings": 1
+      },
+      "after": {
+        "errors": 1,
+        "warnings": 1
+      }
+    },
+    {
+      "file": "components/WelcomeLauncher.tsx",
+      "before": {
+        "errors": 1,
+        "warnings": 2
+      },
+      "after": {
+        "errors": 1,
+        "warnings": 2
+      }
+    },
+    {
+      "file": "components/WidgetBoard.tsx",
+      "before": {
+        "errors": 2,
+        "warnings": 3
+      },
+      "after": {
+        "errors": 2,
+        "warnings": 3
+      }
+    },
+    {
+      "file": "components/WorkLogPanel.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 1
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 1
+      }
+    },
+    {
+      "file": "components/WorkQueue.tsx",
+      "before": {
+        "errors": 1,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 1,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/WorkQueueDevUtilities.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/WorkspaceParentNav.tsx",
+      "before": {
+        "errors": 1,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 1,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/preview-host-bridge.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/tai/TaiBehaviorEditor.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/tai/TaiCompanion.tsx",
+      "before": {
+        "errors": 18,
+        "warnings": 9
+      },
+      "after": {
+        "errors": 18,
+        "warnings": 9
+      }
+    },
+    {
+      "file": "components/tai/TaiConversation.tsx",
+      "before": {
+        "errors": 3,
+        "warnings": 7
+      },
+      "after": {
+        "errors": 3,
+        "warnings": 7
+      }
+    },
+    {
+      "file": "components/tai/TaiImageDrop.tsx",
+      "before": {
+        "errors": 3,
+        "warnings": 2
+      },
+      "after": {
+        "errors": 3,
+        "warnings": 2
+      }
+    },
+    {
+      "file": "components/tai/horizon/dockRing.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/tai/horizon/horizonBus.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/tai/horizon/horizonCanvas.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/tai/horizon/horizonShader.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/tai/horizon/useTaiHorizon.ts",
+      "before": {
+        "errors": 4,
+        "warnings": 1
+      },
+      "after": {
+        "errors": 4,
+        "warnings": 1
+      }
+    },
+    {
+      "file": "components/tai/taiAttach.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/tai/taiModel.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/tai/taiScene.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/tai/useTaiDock.ts",
+      "before": {
+        "errors": 2,
+        "warnings": 1
+      },
+      "after": {
+        "errors": 2,
+        "warnings": 1
+      }
+    },
+    {
+      "file": "data/alibabaContracts.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "data/artifactRuntimeFixture.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "data/benchmarks.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "data/chessArtifact.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "data/exactModelContracts.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "data/geminiArgonContract.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "data/geminiPricing.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "data/geminiProfiles.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "data/modelLifecycleRegistry.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "data/priceChangeLog.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "data/qualificationSummary.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "data/xaiVideoContracts.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "globalNavigation.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "heal-scripts.d.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "hooks/useAutoGrow.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "hooks/useChatSession.ts",
+      "before": {
+        "errors": 1,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 1,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "hooks/useInteractConversation.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 5
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 5
+      }
+    },
+    {
+      "file": "hooks/useRecoveredState.ts",
+      "before": {
+        "errors": 1,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 1,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "hooks/useSourceDrop.ts",
+      "before": {
+        "errors": 1,
+        "warnings": 1
+      },
+      "after": {
+        "errors": 1,
+        "warnings": 1
+      }
+    },
+    {
+      "file": "hooks/useStorage.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "main.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "nav.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "pages/AboutLocai.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "pages/Account.tsx",
+      "before": {
+        "errors": 1,
+        "warnings": 1
+      },
+      "after": {
+        "errors": 1,
+        "warnings": 1
+      }
+    },
+    {
+      "file": "pages/Chat.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 2
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 2
+      }
+    },
+    {
+      "file": "pages/ClaudeAccount.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "pages/ComfyBackend.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "pages/ComfyImage.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "pages/ComfySandbox.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "pages/ComfySeedLab.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "pages/Compare.tsx",
+      "before": {
+        "errors": 4,
+        "warnings": 1
+      },
+      "after": {
+        "errors": 4,
+        "warnings": 1
+      }
+    },
+    {
+      "file": "pages/CompareAccount.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 1
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 1
+      }
+    },
+    {
+      "file": "pages/CompareVideo.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "pages/Connections.tsx",
+      "before": {
+        "errors": 1,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 1,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "pages/DecisionLab.tsx",
+      "before": {
+        "errors": 2,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 2,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "pages/Files.tsx",
+      "before": {
+        "errors": 2,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 2,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "pages/ForgeBackend.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "pages/ForgeImage.tsx",
+      "before": {
+        "errors": 1,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 1,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "pages/ForgeSeedLab.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "pages/Gallery.tsx",
+      "before": {
+        "errors": 11,
+        "warnings": 4
+      },
+      "after": {
+        "errors": 11,
+        "warnings": 4
+      }
+    },
+    {
+      "file": "pages/GeminiAccount.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "pages/GeminiHome.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "pages/GeminiImage.tsx",
+      "before": {
+        "errors": 6,
+        "warnings": 3
+      },
+      "after": {
+        "errors": 6,
+        "warnings": 3
+      }
+    },
+    {
+      "file": "pages/GeminiOmni.tsx",
+      "before": {
+        "errors": 2,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 2,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "pages/GeminiVideo.tsx",
+      "before": {
+        "errors": 6,
+        "warnings": 2
+      },
+      "after": {
+        "errors": 6,
+        "warnings": 2
+      }
+    },
+    {
+      "file": "pages/GptAccount.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "pages/GptHome.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "pages/GptImage.tsx",
+      "before": {
+        "errors": 3,
+        "warnings": 1
+      },
+      "after": {
+        "errors": 3,
+        "warnings": 1
+      }
+    },
+    {
+      "file": "pages/GptVideo.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "pages/Home.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "pages/ImageToImage.tsx",
+      "before": {
+        "errors": 5,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 5,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "pages/ImageToVideo.tsx",
+      "before": {
+        "errors": 11,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 11,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "pages/KimiAccount.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "pages/KimiHome.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "pages/Login.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "pages/MatchThumbnail.tsx",
+      "before": {
+        "errors": 1,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 1,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "pages/MultiImageEdit.tsx",
+      "before": {
+        "errors": 1,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 1,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "pages/Projects.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "pages/ProviderAccount.tsx",
+      "before": {
+        "errors": 1,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 1,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "pages/ProviderImage.tsx",
+      "before": {
+        "errors": 4,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 4,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "pages/ProviderVideo.tsx",
+      "before": {
+        "errors": 3,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 3,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "pages/ReferenceBuilder.tsx",
+      "before": {
+        "errors": 9,
+        "warnings": 1
+      },
+      "after": {
+        "errors": 9,
+        "warnings": 1
+      }
+    },
+    {
+      "file": "pages/ReferenceToVideo.tsx",
+      "before": {
+        "errors": 4,
+        "warnings": 2
+      },
+      "after": {
+        "errors": 4,
+        "warnings": 2
+      }
+    },
+    {
+      "file": "pages/Releases.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "pages/RepairImage.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "pages/TestBench.tsx",
+      "before": {
+        "errors": 1,
+        "warnings": 2
+      },
+      "after": {
+        "errors": 1,
+        "warnings": 2
+      }
+    },
+    {
+      "file": "pages/TestLab.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "pages/TextToImage.tsx",
+      "before": {
+        "errors": 3,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 3,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "pages/TextToVideo.tsx",
+      "before": {
+        "errors": 10,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 10,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "pages/VideoComposer.tsx",
+      "before": {
+        "errors": 5,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 5,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "pages/VideoContinue.tsx",
+      "before": {
+        "errors": 1,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 1,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "pages/VideoEdit.tsx",
+      "before": {
+        "errors": 2,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 2,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "pages/VideoRepair.tsx",
+      "before": {
+        "errors": 1,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 1,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "pages/VideoToFrame.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "providerTints.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "spaces.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "surface/SurfaceField.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "surface/field.glsl.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "surface/impulses.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "surface/palette.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "surface/pointerBus.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "surface/renderer.canvas.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "surface/renderer.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "surface/renderer.webgl.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "surface/tier.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "surface/useImpulse.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "surface/useSurfaceVoid.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "surface/voidField.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "surface/voidGlsl.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "surface/voidLattice.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "types.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/alibaba.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/anthropic.ts",
+      "before": {
+        "errors": 3,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 3,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/api.ts",
+      "before": {
+        "errors": 4,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 4,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/appContext.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/appTools.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/archiveExport.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/archiveMaintenance.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/archiveThumb.ts",
+      "before": {
+        "errors": 1,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 1,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/artifactAcceptance.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/artifactCapabilities.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/artifactChecks.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/artifactPackage.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/artifactRuntimeGuest.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/artifactRuntimeHost.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/artifactRuntimeState.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/artifactShapes.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/artifactSnapshots.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/attention.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/audioCdaFallback.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/audioClip.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/audioMaterialize.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/audioWorker.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/autoDownload.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/batchLifecycle.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/bench/assertions.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/bench/buildContract.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/bench/buildManifest.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/bench/index.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/bench/judge.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/bench/lanes.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/bench/manifest.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/bench/ownerChecklist.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/bench/planClaims.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/bench/planCoverage.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/bench/planGrading.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/bench/planIntent.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/bench/profiles.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/bench/receipts.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/bench/report.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/bench/runHistory.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/bench/runner.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/bench/suites.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/bench/types.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/bench/verdicts.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/benchHandoff.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/benchmarkAdapters.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/benchmarkAdapters/index.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/benchmarkAdapters/oddMeter.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/benchmarkAdapters/tablature.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/billingEnvelope.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/billingReceipt.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/budgetErrors.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/buildCrew.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/buildLedger.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/cacheWire.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/candidatePackage.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/capabilityNotes.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/capabilityQuery.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/chatArchive.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/chatWire.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/chessValidator.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/closingReviewPolicy.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/codeChange.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/collections.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/comfy.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/compareGemini.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/compatHostedSearch.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/connectionAvailability.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/contactSheet.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/containedExecution.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/containedWorkspace.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/conversationExport.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/conversationStore.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/costEstimate.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/costs.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/creativeQuote.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/creativeSpend.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/deepseek.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/dependencyAccess.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/dependencyInputs.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/destinationMemory.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/diagnosisAttachmentLoad.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/diagnosisAttachments.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/diagnosisTurn.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/diagnostics.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/diffText.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/documentSources.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/download.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/durableBudget.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/editSessions.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/editorialLenses.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/embeddings.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/enrichment.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/exactPricing.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/executionAllowance.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/executionBinding.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/executionEconomics.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/executionEnvironment.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/executionExport.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/executionFiles.ts",
+      "before": {
+        "errors": 1,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 1,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/executionImport.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/executionProvenance.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/executionProvisioning.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/executionReadiness.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/executionReceipt.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/executionReservation.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/executionVerification.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/failoverCost.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/fakeProvider.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/files.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/forge.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/frontierBilling.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/fullSendAuthority.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/galleryIndex.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/gemini.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/geminiContent.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/geminiEnvelopeStore.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/geminiFiles.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/geminiInteractions.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/geminiInteractionsEngine.ts",
+      "before": {
+        "errors": 1,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 1,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/geminiSettlement.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/geminiTransport.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/geminiTurn.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/generativeCapabilities.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/githubClient.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/governor/adapter.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/governor/apple.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/governor/audition.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/governor/evidence.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/governor/fairness.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/governor/instructions.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/governor/laya.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/governor/layaWorker.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/governor/luna.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/governor/projection.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/governor/protocol.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/governor/qwen.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/governor/store.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/handoffEnvelope.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/healClient.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/historyRouting.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/hostedToolEvidence.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/hub.ts",
+      "before": {
+        "errors": 1,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 1,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/hubClaimCoverage.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/hubCodeJob.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/hubCost.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/hubDiagnostics.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/hubFailure.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/hubFixtures.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/hubJobActions.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/hubLifecycle.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/hubMissionControl.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/hubModelContract.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/hubModelPolicy.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/hubOutputRequirement.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/hubOwnership.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/hubPlanContract.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/hubPreflight.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/hubProjectScope.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/hubReconcile.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/hubRecovery.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/hubRecoveryBounds.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/hubRepair.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/hubRoster.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/hubSeed.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/hubSpendTruth.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/hubStartupMetrics.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/hubStructuredProtocol.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/hubToolPolicy.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/hubUiHelpers.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/idb.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/imageCapabilities.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/imageMask.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/incumbentProfiles.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/inferenceBroker.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/instructions/registry.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/instructions/store.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/interactCapabilities.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/interactCoding.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/interactCodingTools.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/interactImaging.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/interactPresets.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/interactiveArtifact.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/jobFiles.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/jobPromote.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/jobWorkspace.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/kimi.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/leaderboardScene.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/ledger.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/ledgerHistory.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/locaiSourceAuthority.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/locaiSourceContext.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/localArtifactRef.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/management.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/mcp.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/memoryNames.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/memorySourceRefs.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/memoryTool.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/metadata.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/modelCapabilities.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/modelContract.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/modelDefaults.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/modelDiscovery.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/modelLifecycle.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/modelProfile.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/newProviderChat.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/normalSurfacePricing.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/notes.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/ollama.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/openai.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/openaiConfiguration.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/openaiImageRequest.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/outcomeBridge.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/overlayRoot.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/perf/stallMonitor.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/popoverPlacement.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/practicalActions.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/preview.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/previewFormats.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/pricing.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/pricingProvenance.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/pricingRegistry.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/progressiveSources.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/projectChat.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/projectModel.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/projectStore.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/promptCache.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/promptScope.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/providerBalance.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/providerConnections.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/providerConsole.ts",
+      "before": {
+        "errors": 1,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 1,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/providerExecution.ts",
+      "before": {
+        "errors": 2,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 2,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/providerExecutionError.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/providerFinance.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/providerNames.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/providerOps.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/providerProfiles.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/providerResponseError.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/providerSurfaces.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/railFor.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/recommendations.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/redact.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/referenceComposition.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/referenceSpec.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/remoteAsset.ts",
+      "before": {
+        "errors": 2,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 2,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/remoteCodeJob.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/repoIntel.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/requestTrace.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/requestUsage.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/responseTools.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/resultAssetAuthority.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/retryGateway.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/roleProvenance.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/rosters.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/roundtable.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/roundtableAdmission.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/roundtableCoverage.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/roundtableSpend.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/runAppTool.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/runtimeAuthority.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/runtimeCapabilityUsage.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/runtimeContract.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/runtimeDeps.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/sampleRepo.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/scopedError.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/seedLab.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/selfBuildFreeze.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/selfHealLoop.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/senders.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/servicePricing.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/serviceToolExecution.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/sessionRecovery.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/smokeTest.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 1
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 1
+      }
+    },
+    {
+      "file": "utils/sourceCapture.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/sourceIntake.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/specialistEvidence.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/spendPosture.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/stars.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/starterPrompts.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/stopDiagnostics.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/streamWatchdog.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/structuredOutput.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/systemPrompts.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/abortable.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/acceptance.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/acceptanceStore.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/ambient/ambient.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/ambient/background.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/ambient/useAmbientLifecycle.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/appearancePrefs.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/appleBuild.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/appleSpeechAdapter.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/audioCoordinator.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/behaviorContract.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/behaviorPrefs.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/bench/runner.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/bench/suiteData.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/brains/appleBrain.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/brains/hybridBrain.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/brains/manifests.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/brains/qwenBrain.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/browserAudio.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/cameraPolicy.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/communicationProfile.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/contracts/brain.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/contracts/capability.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/contracts/imageSource.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/contracts/index.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/contracts/memory.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/contracts/persona.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/fixtureAdapter.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/freeWeather.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/geminiLiveAdapter.ts",
+      "before": {
+        "errors": 1,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 1,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/geminiLiveBroker.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/geminiLiveConsent.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/geminiLiveProfiles.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/geminiLiveProtocol.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/host.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/hostBridge.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/imageDraft.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/interruptionPolicy.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/localImage.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/localTextAdapter.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/lookMedia.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/lookRetention.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/memory/client.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/memory/importer.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/memory/learner.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/memory/observer.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/memory/packer.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/memory/withMemory.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/modelConfig.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/nativeClient.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/navIntent.ts",
+      "before": {
+        "errors": 1,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 1,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/pcmResampler.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/perf/baselines.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/perf/harness.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/persona.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/profileEval.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/qwenConductor.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/qwenResponder.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/refusalKinds.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/responder.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/router/intents.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/router/router.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/senses/calendar.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/senses/capabilities.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/senses/language.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/senses/look.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/senses/lookDirect.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/senses/microbench.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/senses/senseContext.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/senses/smoke.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/senses/spotlight.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/senses/vision.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/sessionController.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/sessionEvidence.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/sessionProtocol.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/sessionStartAction.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/speechSegments.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/telemetry/appleActivity.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/telemetry/client.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/telemetry/fingerprint.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/telemetry/session.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/telemetry/turnRecorder.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/telemetry/types.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/testLabBridge.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/transcriptExport.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/transcriptStore.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/tuning/tuningSession.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/tuning/voiceTuning.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/useVoiceDiscovery.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 1
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 1
+      }
+    },
+    {
+      "file": "utils/tai/voiceAdapter.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/voicePrefs.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/voiceReceipt.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/xaiRealtimeAdapter.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tai/xaiRealtimeProtocol.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/taskTypes.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/telemetry.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/testLab/commands.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/testLab/events.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/testLab/experiments.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/testLab/navigation.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/testLab/useLabComposer.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/ticketAttachments.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/ticketDraft.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/ticketEstimate.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/ticketResolution.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/tickets.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/toolApproval.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/toolBridge.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/toolCapabilities.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/toolLoop.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/useHubActivity.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/verificationEvidence.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/videoCapabilities.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/videoFrame.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/videoSource.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/welcomeLines.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/workHandoff.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/workLog.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/workplan.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/workspaceNavigation.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/writeGuard.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/xaiImagine.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/xaiVoices.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/zai.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "utils/zip.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "vite-env.d.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/ResearchTargetPill.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "components/tai/horizon/statusGeometry.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "file": "hooks/useResearchComposer.tsx",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 1,
+        "warnings": 1
+      }
+    },
+    {
+      "file": "utils/researchTarget.ts",
+      "before": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "after": {
+        "errors": 0,
+        "warnings": 0
+      }
+    }
+  ]
+}
