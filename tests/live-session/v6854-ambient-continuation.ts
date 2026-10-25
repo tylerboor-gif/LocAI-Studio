@@ -38,12 +38,23 @@ await provesAsync({ claim: undefined as never, id: `v6854.ambient.native_playbac
     await c.start('apple-local');
     assert.equal(commands.filter(b => b.cmd === 'start').length, 1);
     assert.ok(commands.find(b => b.cmd === 'start')?.ambient);
-    push({ type: 'ambientEngagement', engaged: true });
+    push({ type: 'ambientEngagement', engaged: true, reason: 'wake', epoch: 1 });
+    await until(() => commands.filter(b => b.cmd === 'speak').length === 1);
+    const acknowledgment = commands.find(b => b.cmd === 'speak')!;
+    assert.equal(acknowledgment.text, "What's up?");
+    assert.equal(acknowledgment.ambientTurnId, undefined, 'acknowledgment cannot complete the actual question');
+    assert.equal(history.length, 0, 'built-in acknowledgment makes no model call');
+    push({ type: 'ambientEngagement', engaged: true, reason: 'wake', epoch: 1 });
+    push({ type: 'final', turnId: 'ambient-u1', text: 'Question 1', ambient: true });
+    await pause();
+    assert.equal(history.length, 0, 'question waits for actual acknowledgment playback');
+    assert.equal(commands.filter(b => b.cmd === 'speak').length, 1, 'duplicate state cannot replay the acknowledgment');
+    push({ type: 'ttsEnded', utteranceId: acknowledgment.utteranceId, completed: true, heardText: "What's up?", heardMs: 200 });
     assert.equal(getAmbient().engaged, true);
     assert.equal(horizonStateFor('listening', getAmbient().armed && !getAmbient().engaged), 'listening');
     for (let i = 1; i <= 3; i++) {
       push({ type: 'final', turnId: `ambient-u${i}`, text: `Question ${i}`, ambient: true, engagedFollowUp: i > 1 });
-      await until(() => commands.filter(b => b.cmd === 'speak').length === i);
+      await until(() => commands.filter(b => b.cmd === 'speak').length === i + 1);
       const speech = commands.filter(b => b.cmd === 'speak').at(-1)!;
       assert.equal(speech.ambientTurnId, `ambient-u${i}`);
       assert.equal(commands.filter(b => b.cmd === 'replyEnd').length, i - 1, 'text completion and ttsStarted cannot open follow-up');

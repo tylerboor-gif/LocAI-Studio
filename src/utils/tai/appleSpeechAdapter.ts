@@ -72,6 +72,8 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
     /** v6.8.5.3 Gate E reissue: the owner turn this reply answers, and the look operation in force when it began. */
     turnId?: string; lookOp?: number; settled?: Promise<void> };
   let reply: Reply | null = null;
+  let wakeAcknowledgment: Promise<boolean> | null = null;
+  let acknowledgedEpoch: number | null = null;
   const speech = new Map<string, { reply: Reply; finish: (event: HelperEvent) => void; cancel: () => void }>();
   /** v6.8.5.3 Gate E reissue: one record per spoken turn. A turn is replied to ONCE, when settled; a later final for the
    *  same id (same audio, more words) revises it instead of opening a second request. */
@@ -131,8 +133,35 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
     });
   }
 
+  /** Built-in local speech, not a model response. Native engagement is the only trigger. */
+  async function acknowledgeWake(c: TaiAdapterConnectContext): Promise<boolean> {
+    const j: Reply = { id: `apple-wake${++replies}`, abort: new AbortController(), context: c, heard: '', heardMs: 0, started: false, sequence: 0 };
+    const abort = () => j.abort.abort(); c.signal.addEventListener('abort', abort, { once: true });
+    reply = j;
+    emit({ type: 'response.started', at: now(), responseId: j.id, source: 'local-echo', model: { requested: 'Built-in wake acknowledgement', resolved: 'local-wake-acknowledgement' } });
+    emit({ type: 'response.generated', at: now(), responseId: j.id, text: "What's up?", cumulative: true });
+    emit({ type: 'response.completed', at: now(), responseId: j.id, audible: true });
+    try {
+      await speakSegment(j, "What's up?", true);
+      if (!current(j)) return false;
+      emit({ type: 'playback.ended', at: now(), responseId: j.id, heardText: j.heard, heardMs: j.heardMs, completed: true, basis: 'synthesizer-reported-range' });
+      return true;
+    } catch (err) {
+      if (ctx === c && !c.signal.aborted) {
+        await command({ cmd: 'stop' }).catch(() => undefined);
+        emit({ type: 'error', at: now(), reason: `Wake acknowledgement: ${String((err as Error)?.message ?? err)}`, retryable: true });
+      }
+      return false;
+    } finally {
+      c.signal.removeEventListener('abort', abort);
+      if (reply === j) reply = null;
+    }
+  }
+
   async function speakReply(userText: string, turnId: string, origin: TaiTurnOrigin) {
-    if (!ctx || ctx.signal.aborted) return;
+    const waitingContext = ctx;
+    if (wakeAcknowledgment && !await wakeAcknowledgment) return;
+    if (!ctx || ctx !== waitingContext || ctx.signal.aborted) return;
     if (reply) { const prior = reply; await interruptReply(prior.id); await prior.settled; }   // the cancelled reply settles first
     const c = ctx, turnIndex = ++replies;
     let done: () => void = () => {};
@@ -299,7 +328,17 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
       case 'deviceChanged': break; // followed by micStopped(device-lost)
       case 'error': reply?.abort.abort(); emit({ type: 'error', at, reason: `Speech helper: ${String(e.message ?? e.code)}`, retryable: e.code !== 'transcriber-unavailable' && e.code !== 'locale-not-installed' }); break;
       case 'helperExited': emit({ type: 'error', at, reason: 'The speech helper exited', retryable: true, hint: 'Typed conversation still works.' }); break;
-      case 'ambientEngagement': if (ctx && captureAmbient) noteAmbientEngagement(e.engaged === true); break;
+      case 'ambientEngagement':
+        if (ctx && captureAmbient) {
+          noteAmbientEngagement(e.engaged === true);
+          if (e.engaged === true && e.reason === 'wake' && typeof e.epoch === 'number' && Number.isInteger(e.epoch) && e.epoch !== acknowledgedEpoch && ambientCapture()) {
+            acknowledgedEpoch = e.epoch;
+            const pending = acknowledgeWake(ctx);
+            wakeAcknowledgment = pending;
+            void pending.finally(() => { if (wakeAcknowledgment === pending) wakeAcknowledgment = null; });
+          }
+        }
+        break;
       case 'ambientEndRequested': if (e.stopCapture === true) void disarmAmbient('owner'); break;
       case 'ambientDisarmed': noteAmbientEnded(e.reason === 'end-of-day' ? 'end-of-day' : e.reason === 'timeout' ? 'timeout' : e.reason === 'launcher-closed' ? 'launcher-closed' : 'disarmed'); break;
       default: break; // echoSuppressed, interruptAck, voices, ambientWake, ambientArmed: informational
@@ -375,7 +414,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
     },
     async startCapture() {
       if (ctx?.signal.aborted) return;
-      const ambient = ambientCapture(); captureAmbient = !!ambient;   // v6.8.5 M9: armed by the owner → LocAI Voice passes on only addressed words
+      const ambient = ambientCapture(); captureAmbient = !!ambient; acknowledgedEpoch = null;   // v6.8.5 M9: armed by the owner → LocAI Voice passes on only addressed words
       // mode: a label the launcher keeps beside LocAI Voice's barge-in counts (Gate C); never forwarded to LocAI Voice.
       await command({ cmd: 'start', locale: opts.locale ?? 'en-US', maxSeconds: ambient?.maxSeconds ?? opts.maxCaptureSeconds ?? 300, ...(ambient ? { ambient: { wakePhrases: ambient.wakePhrases } } : {}), ...(opts.mode ? { mode: opts.mode } : {}) });
       await applyInterruptionPolicy();
