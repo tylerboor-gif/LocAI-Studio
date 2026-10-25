@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ChatToolEvent } from '../types';
 
 // ── Tool disclosure (v4.3.8) ─────────────────────────────────────────────────
@@ -24,10 +24,25 @@ function hostOf(url: string): string {
   try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return url; }
 }
 
+/** Original provider HTML stays untouched. Scripts remain disabled; same-origin permits read-only sizing. */
+function SearchSuggestions({html}: {html:string}) {
+  const [height,setHeight]=useState(64);
+  const observer=useRef<ResizeObserver|null>(null);
+  useEffect(()=>()=>observer.current?.disconnect(),[]);
+  return <iframe title="Google Search suggestions" data-search-suggestions
+    sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" srcDoc={html}
+    onLoad={event=>{
+      observer.current?.disconnect();
+      const body=event.currentTarget.contentDocument?.body;if(!body)return;
+      const measure=()=>{const next=Math.max(40,Math.min(320,Math.ceil(body.getBoundingClientRect().height)+16));setHeight(old=>old===next?old:next);};
+      measure();if(typeof ResizeObserver!=='undefined'){observer.current=new ResizeObserver(measure);observer.current.observe(body);}
+    }} style={{width:'100%',height,border:0,marginTop:4}} />;
+}
+
 function Row({ ev }: { ev: ChatToolEvent }) {
   const [open, setOpen] = useState(false);
   const meta = TOOL_META[ev.tool];
-  const hasBody = !!(ev.code || ev.output || ev.links?.length);
+  const hasBody = !!(ev.code || ev.output || ev.links?.length || ev.suggestionsHtml?.length || ev.status || ev.tool === 'web_search');
   const suggestions = ev.suggestionsHtml?.filter(Boolean) ?? [];
   const downloadEvidence = () => {
     const url = URL.createObjectURL(new Blob([JSON.stringify(ev, null, 2)], { type: 'application/json' }));
@@ -52,6 +67,7 @@ function Row({ ev }: { ev: ChatToolEvent }) {
 
       {open && hasBody && (
         <div className="tool-disclosure-body">
+          {ev.tool === 'web_search' && !ev.links?.length && <p className="tool-disclosure-sub">No citation URLs returned by the provider.</p>}
           {ev.status && <div className="tool-disclosure-sub">Status · {ev.status}</div>}
           {ev.code && (
             <>
@@ -79,9 +95,7 @@ function Row({ ev }: { ev: ChatToolEvent }) {
         </div>
       )}
       {suggestions.map((html, i) => (
-        <iframe key={i} title="Google Search suggestions" data-search-suggestions
-          sandbox="allow-popups allow-popups-to-escape-sandbox" srcDoc={html}
-          style={{ width: '100%', border: 0, minHeight: 56, marginTop: 4 }} />
+        <SearchSuggestions key={i} html={html} />
       ))}
     </div>
   );

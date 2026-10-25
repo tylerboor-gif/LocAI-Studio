@@ -1,3 +1,13 @@
+# v6.8.5.4 corrective reissue — implementation INCOMPLETE
+
+The owner attached a new limited corrective reissue and authorized execution without a visual-review pause. The prior builder-complete handoff below is historical and does not mean this corrective reissue is complete. Read [the new plan](docs/build-contract/v6.8.5.4/reissue/PLAN.md) and [current progress/remaining seams](docs/build-contract/v6.8.5.4/reissue/PROGRESS.md).
+
+Current checkpoint implements status-rim placement and shared Gemini evidence/sender corrections; five focused files and production build PASS. Browser matrix/Google sizing review, the entire durable Research Target journey (Gate 3), meaningful lint reduction (Gate 4), and final corrective delivery remain unfinished. Lint baseline reconfirmed 321/205. Continue those authorized tasks; do not pause for owner visual permission and do not claim this reissue ready for qualification.
+
+No version bump, full grid, qualification, merge or release. Hub startup/#53 stays explicitly deferred and untouched.
+
+---
+
 # v6.8.5.4 — builder complete; STOP before grid/final qualification
 
 The owner explicitly accepted Gate C and requested completion of remaining builder work, then a stop before the test grid or final qualification. **That boundary is now reached.** Branch `feat/v6.8.5.4-refinement`; clean tested source `888bf8b76a53179fbc28caf633826f20a219b2fa`, tree `7f1b0194db2fe2f5caf00e6345cd6f1f1bd095e7`. Builder source/test digest `2b1fdc25d0f402f203024339bcab88a856f6cdd65f702ab2e669a9d74f24a6cc` (1,293 entries; exact algorithm/file list in handoff). Later closeout is documentation-only. Package/lock/type version stays **6.8.5.3** pending candidate acceptance and mechanical bump authorization; explicit 6.8.5.4 regression manifest is prepared with all 17 suites retained.

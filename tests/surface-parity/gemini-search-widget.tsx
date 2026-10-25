@@ -171,4 +171,11 @@ await provesAsync({ claim: ['gemini.pricing.current_authority', 'gemini.usage.in
   } finally { s.restore(); }
 });
 
+await provesAsync({claim: 'search.widget.regression', id:'v6854.reissue.suggestion_only_compact_inspectable',evidence:'production-mount',sourceRef:'Real ToolDisclosure, original suggestion HTML visible independently of optional evidence'},async()=>{
+ let root!:TestRenderer.ReactTestRenderer;
+ await act(async()=>{root=TestRenderer.create(<ToolDisclosure events={[{id:'only',tool:'web_search',title:'Search executed',suggestionsHtml:[WIDGET]}]}/>);});
+ const head=root.root.findByProps({className:'tool-disclosure-head'});assert.equal(head.props.disabled,false);assert.equal(head.props['aria-expanded'],false);
+ const frame=root.root.findByType('iframe');assert.equal(frame.props.srcDoc,WIDGET);assert.ok(frame.props.sandbox.includes('allow-same-origin'));assert.ok(!frame.props.sandbox.includes('allow-scripts'));assert.equal(frame.props.style.height,64);
+ await act(async()=>head.props.onClick());assert.match(textOf(root.root),/No citation URLs returned/);assert.equal(root.root.findAllByType('iframe').length,1);await act(async()=>root.unmount());
+});
 finishEvidenceSuite('v6.7 Phase E — Search widget preserved on Interactions; trace = settlement');

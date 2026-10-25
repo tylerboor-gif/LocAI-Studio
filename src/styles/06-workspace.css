@@ -319,3 +319,11 @@
   .wl-go::after { transition: none; }
   .wl-card.open .wl-thumb { transform: none; }
 }
+
+/* Corrective reissue: evidence remains part of its response, with quiet shared chrome. */
+.tool-disclosure { border: 0; border-radius: 6px; background: transparent; }
+.tool-disclosure-head { width: auto; max-width: 100%; padding: 3px 5px; gap: 5px; }
+.tool-disclosure-body { border-top: 0; padding: 4px 8px; max-height: 300px; overflow: auto; }
+.tool-disclosure-links li { display: list-item; }
+.tool-disclosure-links a { display: inline; background: none; border: 0; padding: 0; text-decoration: underline; }
+.tool-disclosure iframe[data-search-suggestions] { display: block; max-width: 100%; }
