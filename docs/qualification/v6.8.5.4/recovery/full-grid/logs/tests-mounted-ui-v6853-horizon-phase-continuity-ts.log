@@ -1,0 +1,4 @@
+PASS v6853.horizon.phase_continuity_under_energy_staircase — deterministic-behavior @ horizonBus horizonFrame → integrated u_oscPhase/u_beamPhase; continuous eased energy
+PASS v6853.horizon.energy_never_remeasures_anchor — deterministic-behavior @ horizon.publish energy-only → no dirty/notify; reduced motion freezes phases
+
+v6.8.5.3 Gate S horizon phase continuity: all production assertions passed. $0 — no provider, no network.

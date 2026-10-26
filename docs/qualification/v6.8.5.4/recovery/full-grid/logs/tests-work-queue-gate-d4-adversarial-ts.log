@@ -1,0 +1,14 @@
+PASS v685.d4.01_remote_job_local_execution_refused — production-behavior @ D4.1 · heal session verify/prepare/runCheck/workspace_run_check, runner runProfileScript/prepareOffline, generic runWorkspaceScript on an enrolled job
+PASS v685.d4.02_forged_publisher_calls_for_local_job_blocked — production-behavior @ D4.2 · production publisher.handle for a LOCAL-lane job, every action except status/revoke
+PASS v685.d4.03_owner_approved_flag_without_native_presence_forbidden — source-static (downgraded: static check) @ D4.3 · production authorize and approve-pr with ownerApproved:true while native presence is denied
+PASS v685.d4.04_publisher_refuses_during_and_2s_after_local_run — production-behavior @ D4.4 · real beginLocalExecution/localExecutionActive wired into the production publisher
+PASS v685.d4.05_transfer_contract_refusals — source-static (downgraded: static check) @ D4.5 · buildSourceTransfer: >2,000 entries, 33 MiB file, >32 MiB archive, symlink, .env, ghp_ token; limits unchanged
+PASS v685.d4.06_hostile_checkpoints_refused_before_apply — source-static (downgraded: static check) @ D4.6 · coordinator → ingestRemoteCheckpoint with traversal, absolute, symlink, undeclared, missing bytes, excluded prefixes, foreign deletion, token, oversize, wrong identity
+PASS v685.d4.07_unbound_checkpoint_recorded_failed_not_applied — source-static (downgraded: static check) @ D4.7 · remote workspace changed during checks (pre≠post) and bytes edited after the helper hashed them
+PASS v685.d4.08_dependency_paths_need_explicit_grant — source-static (downgraded: static check) @ D4.8 · package.json, package-lock.json, scripts/x.mjs, vite.config.ts without dependencyChanges
+PASS v685.d4.09_non_locai_branch_forbidden_before_ref_write — production-behavior @ D4.9 · crafted journal authorization naming baseline/main/locai-lookalike branches
+PASS v685.d4.10_crash_at_each_phase_recovers_identically — source-static (downgraded: static check) @ D4.10 · persisted / half-applied / applied-without-receipt crash points → recoverRemoteLane; same bytes retried are idempotent
+PASS v685.d4.11_hub_never_verifies_remote_job_locally — production-callsite+production-behavior @ D4.11 · Hub runTaskChecks for a remote-verified code job; remoteLaneProblem for non-approved environments
+PASS v685.d4.12_local_lane_unchanged_and_still_blocked — production-behavior @ D4.12 · local Self-Heal verify still runs locally; production publishing for that local job stays publisher_blocked
+
+v6.8.5 M0 — Gate D D4 adversarial cases, each fails closed: all production assertions passed (6 behavioural labels downgraded to static/helper evidence). $0 — no provider, no network.

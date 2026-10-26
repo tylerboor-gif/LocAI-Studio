@@ -1,0 +1,10 @@
+PASS v683.d.geometry_fixtures — production-behavior @ RadialSendTo.radialLayout (3/6/10/22 routes × 4 stage sizes)
+PASS v683.d.slot_truth — production-behavior @ radialDestinations eligibility (validateVeo) + sourceSlotsFor + destinationHandler
+PASS v683.d.mounted_wheel — production-mount+production-behavior @ RadialSendTo drop → donut → route ring → slot sectors → rehearsal receipt
+PASS v683.d.narrow_list — production-mount @ RadialSendTo ResizeObserver(section) → radialLayout.fits=false → linear list
+
+v6.8.3 Gate D — Radial wheel (Test Lab rehearsal; owner visual approval pending; no Gallery promotion): all production assertions passed. $0 — no provider, no network.
+
+── stderr ──
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer

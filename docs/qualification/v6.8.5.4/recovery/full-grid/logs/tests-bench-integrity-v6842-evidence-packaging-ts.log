@@ -1,0 +1,12 @@
+PASS packaging.committed_bytes_reproducible_preserved_evidence — production-behavior @ scripts/engineering-package.py → committed fixture Git tree / independent ZIP checks
+
+Engineering archive identity/recovery only; no history migration, qualification or release promotion: all production assertions passed. $0 — no provider, no network.
+
+── stderr ──
+Traceback (most recent call last):
+  File "/workspace/LocAI-v6854/scripts/engineering-package.py", line 85, in <module>
+    a=p.parse_args();package(a.repo,a.commit,a.baseline,a.out,a.inventory_only)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/LocAI-v6854/scripts/engineering-package.py", line 62, in package
+    raise ValueError('New duplicated heavy binaries found; see binary-evidence-guard.json')
+ValueError: New duplicated heavy binaries found; see binary-evidence-guard.json

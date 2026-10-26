@@ -1,0 +1,72 @@
+{
+ "runner": "tqe-1",
+ "startedAt": "2026-10-26T14:22:05.104Z",
+ "commit": "3ed53d2da99f3e3b1bd11c941a0d93ca153b2e24",
+ "dirty": false,
+ "treeHash": "4f7cfe333d12ed830ec7239f250b1e68eb25df7936d480952e4c99aa087054ca",
+ "env": {
+  "node": "v24.19.0",
+  "platform": "linux",
+  "arch": "x64",
+  "esbuild": "0.28.2",
+  "runner": "tqe-1",
+  "vars": [
+   "LANG=C.UTF-8",
+   "LC_ALL=C.UTF-8",
+   "LOCAI_SWIFTC=/workspace/.locai-swift/swift-6.2-RELEASE-ubuntu24.04/usr/bin/swiftc"
+  ]
+ },
+ "argv": [
+  "--release",
+  "6.8.5.4",
+  "--full",
+  "--no-cache",
+  "--report",
+  "--report-dir",
+  "/workspace/artifacts/LocAI-v6854/qualification-6854/recovery-full-grid"
+ ],
+ "mode": {
+  "impacted": false,
+  "since": null,
+  "reusePasses": false,
+  "compileCache": false,
+  "analyzeOnly": false,
+  "noCache": true,
+  "timeoutMs": 0
+ },
+ "knownNondeterministic": [
+  {
+   "file": "tests/hub-execution/502-complete-job.tsx",
+   "issue": "HX-502 — root cause found 2026-10-11 (fixed 50 ms sleep raced a delayed successful model reply); replaced by a bounded condition wait. OPEN until the final full grid confirms; never reused until then."
+  }
+ ],
+ "wallMs": 853982,
+ "finishedAt": "2026-10-26T14:36:19.930Z",
+ "complete": true,
+ "counts": {
+  "EXECUTED": 334,
+  "PASSED": 334,
+  "REUSED": 0,
+  "SKIPPED": 0,
+  "FAILED": 0,
+  "UNKNOWN": 0,
+  "NOT_RUN": 0,
+  "ANALYZED": 0
+ },
+ "unqualified": [],
+ "totals": {
+  "compileMs": 56901,
+  "runMs": 795969,
+  "totalMs": 852994
+ },
+ "environment": {
+  "at": "2026-10-26T14:22:05.916Z",
+  "node": "v24.19.0",
+  "execPath": "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+  "nestedNode": "ok",
+  "freeDiskMb": 25884,
+  "freeMemMb": 32882
+ },
+ "stopReason": null,
+ "failureClasses": {}
+}

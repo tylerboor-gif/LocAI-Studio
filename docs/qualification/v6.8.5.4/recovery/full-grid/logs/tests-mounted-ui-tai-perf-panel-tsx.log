@@ -1,0 +1,6 @@
+PASS v685.m10.speed_pass_panel_mounted — production-mount+production-behavior @ TaiPerfPanel → perfRuns/baselineFor/comparePerf/markPerfBaseline → telemetry client (recorded stub)
+
+v6.8.5 M10 Speed pass panel, mounted: all production assertions passed. $0 — no provider, no network.
+
+── stderr ──
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer

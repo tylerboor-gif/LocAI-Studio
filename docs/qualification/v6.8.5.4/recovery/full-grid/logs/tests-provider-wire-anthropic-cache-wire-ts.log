@@ -1,0 +1,7 @@
+PASS v6832.c1.off_advisory_wire_identical_to_baseline — wire-request+production-callsite @ sendClaudeMessage → planAnthropicCache (mode off/advisory) → inferenceFetch body
+PASS v6832.c1.apply_marks_only_when_reuse_expected — wire-request+production-callsite @ sendClaudeMessage → planAnthropicCache (apply)
+PASS v6832.c1.break_even_from_exact_model_rates — production-behavior @ cacheWire.anthropicBreakEven ← canonicalTextRates (exact contracts)
+PASS v6832.c1.receipts_and_admission_truth — production-behavior+wire-request @ Claude usage parser → settleInferenceResponse economics; broker admission bound
+PASS v6832.c1.hard_stop_reserves_no_discount — production-behavior+wire-request @ inferenceFetch textAdmissionEnvelope on the TRANSMITTED (cache-marked) body; durable reservation
+
+v6.8.3.2 Gate C1 — explicit Anthropic cache wire, break-even and receipts · $0: all production assertions passed. $0 — no provider, no network.

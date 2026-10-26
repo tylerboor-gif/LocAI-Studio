@@ -1,0 +1,6 @@
+PASS v6831.a.broker_classes — production-behavior+provider-request-shape @ locai-tai-services.mintSecret kinds
+PASS v6831.a.client_mapping — production-behavior @ xaiRealtimeAdapter.launcherSecretMinter → TaiBrokerError
+PASS v6831.a.preflight — production-behavior @ HTTP /tai/xai/broker-status (guarded) → launcherBrokerStatus → adapter.availability
+PASS v6831.a.session_mint_failure — production-behavior @ TaiSessionController.start → adapter.connect → launcherSecretMinter failure
+
+v6.8.3.1 Gate A — Grok credential taxonomy (no paid call; O-08 owner-live pending): all production assertions passed. $0 — no provider, no network.

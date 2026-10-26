@@ -1,0 +1,6 @@
+PASS v685.m1.test_lab_native_rail_mounted — production-mount+production-callsite+production-behavior @ TaiNativeRail → nativeClient → launcher /tai/native/* → supervisor → fixture broker; stallMonitor badge; acceptance loop A
+
+v6.8.5 M1 Test Lab native rail mounted against the fixture broker: all production assertions passed. $0 — no provider, no network.
+
+── stderr ──
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer

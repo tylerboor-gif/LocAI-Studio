@@ -1,6 +1,6 @@
-# LocAI 6.8.5.4 independent final qualification — FAIL
+# LocAI 6.8.5.4 independent final qualification — QUALIFIED
 
-**Decision:** FAIL. The authorized full release grid finished; 9 release-blocking assertions failed. Do not promote or release this candidate. The source is version-bumped and the typecheck/build pass, but the complete qualification does not.
+**Decision: QUALIFIED — PENDING OWNER RELEASE AUTHORIZATION.** The original frozen grid below remains permanent evidence (325/334, 9 failed). After the authorized recovery of those nine contracts, a new complete uncached grid on corrective commit `3ed53d2da99f3e3b1bd11c941a0d93ca153b2e24` passed **334/334** across all 17 suites. The candidate is qualified; owner release authorization is still pending.
 
 ## Frozen candidate
 
@@ -10,7 +10,7 @@ Repository `tylerboor-gif/LocAI-Studio`, branch `feat/v6.8.5.4-refinement`.
 - This commit changes only `package.json`, `package-lock.json`, and `src/types.ts` from the accepted Reissue III documentation tip `bf7daa09a9ae5e4f8d8c8ac0bd695dcdad52e8f0`.
 - Package, lockfile and `APP_VERSION` agree at 6.8.5.4. `node scripts/check-version.mjs` passes. npm’s `version` command rejects this four-component product version, so only the three version authorities were updated directly; the lockfile dependency graph was not regenerated.
 - Source/test tree: `6d46ff1ffbdd99445a8083a26917597ae1c26080`; builder digest **`7da2501b5b7f51ff62a7e07f4bf909613409c712c4f43ead3297aea512d47f9a`**, 1,307 entries. Algorithm and complete path/hash listing: [frozen-source-identity.json](frozen-source-identity.json).
-- The complete v6.8.5.4 manifest validates: **17 permanent suites / 17 release-blocking**, all 10 declared regressions resolve, **334 executable test files**. [Registration and per-suite counts](manifest-audit.json).
+- The corrective candidate’s complete v6.8.5.4 manifest validates: **17 permanent suites / 17 release-blocking**, all 10 declared regressions resolve, **334 executable test files**. [Registration and per-suite counts](manifest-audit.json).
 
 ## Full uncached grid
 
@@ -64,3 +64,9 @@ These are not all established production regressions. Several assertions refer t
 - No paid provider calls, owner Mac access, financial-authority changes, merge, tag or release occurred.
 
 **Release recommendation:** not technically ready for owner-authorized release promotion. Resolve the nine blockers through owner-authorized, evidence-supported work, then qualify the resulting frozen source with a complete fresh grid. No corrective implementation is started under this authorization after observing the failures.
+
+## Corrective candidate qualification
+
+Recovery source/test candidate: `3ed53d2da99f3e3b1bd11c941a0d93ca153b2e24`; clean source tree hash `4f7cfe333d12ed830ec7239f250b1e68eb25df7936d480952e4c99aa087054ca`. Fresh uncached run completed 2026-10-26 14:36:19 UTC using the same official Swift 6.2 toolchain and runner environment. **334 executed, 334 passed, 0 failed, 0 reused, 0 skipped, 0 unknown, 0 not run; all 17 suites passed.** Original exit and per-file logs are retained under [recovery/full-grid](recovery/full-grid/) with [runner output](recovery/full-grid.log) and [machine summary](recovery/full-grid/summary.json). Final version check, typecheck and production build passed before the frozen run.
+
+The focused recovery matrix and source/test digest are in [recovery/RECOVERY.md](recovery/RECOVERY.md). Current status is **QUALIFIED — PENDING OWNER RELEASE AUTHORIZATION**. No merge, tag or release was performed.

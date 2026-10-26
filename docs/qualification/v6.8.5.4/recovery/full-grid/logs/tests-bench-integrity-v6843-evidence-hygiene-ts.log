@@ -1,0 +1,4 @@
+PASS v6843.qualification.history_immutable_and_new_output_external — source-static (downgraded: static check) @ exact two JSON writer callsites → unique external artifact helper; complete historical tree byte identity
+PASS v6843.qualification.default_outputs_unique_between_processes — production-behavior @ unconfigured developer writer uses unique external process directory, never historical docs
+
+v6.8.4.3 qualification output and historical evidence hygiene: all production assertions passed (1 behavioural label downgraded to static/helper evidence). $0 — no provider, no network.
