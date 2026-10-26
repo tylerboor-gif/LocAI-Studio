@@ -138,7 +138,7 @@ const sim = runSim();
 proves({claim:undefined as never,id:'v6854.iii.native_consecutive_cumulative_range_turns',evidence:'artifact',sourceRef:'Actual Swift VoiceTurnEngine simulation, completed playback between three normal questions; cumulative and same-audio controls'},()=>{
  assert.ok(sim.ran,`Required Swift turn-boundary simulation BLOCKED: ${sim.reason??''}`);
  const rows=sim.turnBoundaries as Array<{turnBoundaryScenario:string;correct:boolean;responseDispatches:number;turnIds:string[];expected:number}>;
- assert.equal(rows.length,3);for(const row of rows){assert.equal(row.correct,true,row.turnBoundaryScenario);assert.equal(row.responseDispatches,row.expected);assert.equal(row.turnIds.length,row.expected);}
+ assert.equal(rows.length,4);for(const row of rows){assert.equal(row.correct,true,row.turnBoundaryScenario);assert.equal(row.responseDispatches,row.expected);assert.equal(row.turnIds.length,row.expected);}
 });
 
 if (!sim.ran) console.log(`NOT RUN v685.gate_b.scripted_reproduction — ${sim.reason}${sim.output ? `\n${sim.output}` : ''}`);
