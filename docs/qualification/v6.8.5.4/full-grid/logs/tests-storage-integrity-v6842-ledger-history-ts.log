@@ -1,0 +1,5 @@
+PASS v6842.history.bounded_chronological_paging_and_complete_scope — production-behavior @ idbVisitPrefixStrict → queryLedgerHistory / readLedgerHotTail; real fake-indexeddb transactions, mixed key order and equal timestamps
+PASS v6842.history.evicted_receipt_noop_and_causal_late_actual — production-behavior @ projectLedgerReceipt strict atomic compare; original revision retained; telemetry and hot-window no-op
+PASS v6842.history.signed_legacy_amounts_are_not_zeroed — production-behavior @ Persisted legacy signed Ledger row → bounded historical query
+
+v6.8.4.2 bounded historical Ledger read and replay identity · no owner data/provider calls: all production assertions passed. $0 — no provider, no network.

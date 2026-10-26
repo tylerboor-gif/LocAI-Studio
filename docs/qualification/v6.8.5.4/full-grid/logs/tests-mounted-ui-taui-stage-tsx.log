@@ -1,0 +1,41 @@
+PASS v6831.g.consent_and_voice — production-mount+production-behavior @ TAI Tuning diagnostic fixture opt-in; paid consent/cap remains in real session rail; composer owns Start; VoicePill reports discovery truth
+
+── stderr ──
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+FAIL v6831.g.stage_layout — v6831.taui.unboxed_stage, v6831.taui.home_prototype_panes, v6831.taui.stable_single_instance: No instances found matching custom predicate: (n) => n.props?.className === "taui-status"
+An update to TaiAppHost inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+An update to TaiAppHost inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+FAIL v6831.g.readiness — v6831.tai.readiness_truthful, v6831.tai.launcher_offline_not_unsupported, v6831.tai.readiness_epoch_guard, v6831.tai.readiness_reset_on_leave: Cannot read properties of undefined (reading 'props')
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+An update to TaiAppHost inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+
+v6.8.3.1 Gate G — TAI stage (owner visual acceptance pending): 2 production assertions failed.

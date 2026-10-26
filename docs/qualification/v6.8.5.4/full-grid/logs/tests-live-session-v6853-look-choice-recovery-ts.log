@@ -1,0 +1,9 @@
+PASS v6853.e.target_parsing_is_recognizable_and_fail_closed — production-behavior @ lookDirect.parseLookTarget
+PASS v6853.e.owner_repro_unclear_answer_stays_pending_then_one_look_for_original_question — production-behavior @ qwenResponder → resolveLookChoice → lookChoiceClarification / directLook(original question)
+PASS v6853.e.preferred_camera_is_explicit_and_never_substituted — production-behavior @ lookDirect.lookPreferredTarget → directLook (no implicit default)
+PASS v6853.e.cancel_new_intent_stop_expiry_session_navigation_and_disappearance_clean_up — production-behavior @ resolveLookChoice lapse/cancel/new-intent; choice bound to look operation, session and surface; directLook revalidation
+PASS v6853.e.live_controller_apple_voice_reproduction_recovers — production-behavior+production-callsite @ TaiSessionController → Apple speech (spoken finals) → Qwen responder → resolveLookChoice → directLook → /generate
+PASS v6853.e.qwen_apple_voice_multi_turn_continuity — production-behavior+production-callsite @ TaiSessionController.getConversation → Apple speech / local text → qwenResponder historyMessages → receipt.history (counts + turn ids)
+PASS v6853.e.local_only — production-behavior @ lookDirect deps + qwenResponder local routes
+
+v6.8.5.3 Gate E corrective — conversational vision: pending camera choice survives an unclear answer, explicit preferred camera, fail-closed parsing, lifecycle cleanup, Qwen + Apple voice continuity (scripted; no camera, MLX or Mac claim): all production assertions passed. $0 — no provider, no network.

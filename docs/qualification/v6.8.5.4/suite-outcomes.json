@@ -1,0 +1,161 @@
+{
+  "commit": "2acaf2125a67203e7f00c151e1536d01a35278cc",
+  "complete": true,
+  "release": "6.8.5.4",
+  "totals": {
+    "files": 334,
+    "passed": 325,
+    "failed": 9
+  },
+  "suites": {
+    "artifact-contracts": {
+      "files": 12,
+      "passed": 12,
+      "failed": 0,
+      "failures": []
+    },
+    "artifact-runtime": {
+      "files": 9,
+      "passed": 9,
+      "failed": 0,
+      "failures": []
+    },
+    "bench-integrity": {
+      "files": 19,
+      "passed": 16,
+      "failed": 3,
+      "failures": [
+        {
+          "file": "tests/bench-integrity/owner-plan-authority.ts",
+          "class": "assertion",
+          "excerpt": "Error: ENOENT: no such file or directory, open 'docs/V6_8_5_4_ISSUE_STATUS.md'"
+        },
+        {
+          "file": "tests/bench-integrity/v6842-engineering-handoff.ts",
+          "class": "assertion",
+          "excerpt": "FAIL v6842.handoff.baseline_authority_registration_and_candidate_truth — v6842.engineering_handoff: Expected values to be strictly equal:\nEngineering candidate contract only; independent qualification and owner visuals remain pending: 1 production assertion failed."
+        },
+        {
+          "file": "tests/bench-integrity/v6842-r1-engineering-handoff.ts",
+          "class": "assertion",
+          "excerpt": "FAIL r1.handoff.additive_claims_authorized_hydration_and_owner_truth — v6842.r1.engineering_handoff: Expected values to be strictly equal:\nR1 engineering authority only; no qualification promotion: 1 production assertion failed."
+        }
+      ]
+    },
+    "benchmark-canaries": {
+      "files": 6,
+      "passed": 6,
+      "failed": 0,
+      "failures": []
+    },
+    "exact-models": {
+      "files": 5,
+      "passed": 5,
+      "failed": 0,
+      "failures": []
+    },
+    "hub-execution": {
+      "files": 16,
+      "passed": 16,
+      "failed": 0,
+      "failures": []
+    },
+    "live-session": {
+      "files": 44,
+      "passed": 44,
+      "failed": 0,
+      "failures": []
+    },
+    "model-discovery": {
+      "files": 8,
+      "passed": 8,
+      "failed": 0,
+      "failures": []
+    },
+    "mounted-ui": {
+      "files": 85,
+      "passed": 79,
+      "failed": 6,
+      "failures": [
+        {
+          "file": "tests/mounted-ui/app-root.tsx",
+          "class": "assertion",
+          "excerpt": "/* assert on the output */\n/* assert on the output */\n/* assert on the output */\n/* assert on the output */\n/* assert on the output */\n/* assert on the output */\n/* assert on the output */\n/* assert on the output */\n/* assert on the output */\n/* assert on the output */\n/* assert on the output */\n/* assert on the output */"
+        },
+        {
+          "file": "tests/mounted-ui/tai-companion.tsx",
+          "class": "assertion",
+          "excerpt": "FAIL v681.tai.contained_no_authority — plan.35.18: no navigation, sender, broker, ledger, Hub or Governor imports\nv6.8.1 TAI Companion · Test Lab experiment #3 · real scene (stub GL), mounted modes, events, containment · $0: 1 production assertion failed.\nPASS v682.tai.strict_start_and_runtime_failure — production-mount+production-behavior @ StrictMode TaiCompanion → real TaiScene first frame, failing render, fallback → retry\nPASS v682.tai.resize_and_event_failure — production-behavior @ TaiScene guarded resize/react"
+        },
+        {
+          "file": "tests/mounted-ui/tai-composer.tsx",
+          "class": "assertion",
+          "excerpt": "FAIL v683.c.one_surface — v683.composer.one_surface, v683.composer.navigate_prefill_never_send, v683.composer.plain_text_is_conversation, v683.composer.no_duplicate_tab: typing-only mode never shows TAI thinking about a reply that cannot come\n/* assert on the output */\n/* assert on the output */\n/* assert on the output */\n/* assert on the output */\n/* assert on the output */\n/* assert on the output */\nv6.8.3 Gate C — Composer inside TAI (mounted; owner visual acceptance pending): 1 production assertion failed."
+        },
+        {
+          "file": "tests/mounted-ui/taui-stage.tsx",
+          "class": "assertion",
+          "excerpt": "FAIL v6831.g.stage_layout — v6831.taui.unboxed_stage, v6831.taui.home_prototype_panes, v6831.taui.stable_single_instance: No instances found matching custom predicate: (n) => n.props?.className === \"taui-status\"\n/* assert on the output */\n/* assert on the output */\nFAIL v6831.g.readiness — v6831.tai.readiness_truthful, v6831.tai.launcher_offline_not_unsupported, v6831.tai.readiness_epoch_guard, v6831.tai.readiness_reset_on_leave: Cannot read properties of undefined (reading 'props')\n/* assert on the output */\nv6.8.3.1 Gate G — TAI stage (owner visual acceptance pending): 2 production assertions failed."
+        },
+        {
+          "file": "tests/mounted-ui/v6835-r11-presentation.tsx",
+          "class": "assertion",
+          "excerpt": "FAIL v6835.r11.controls_timer_and_long_streamer — : No instances found with props: {\"data-tai-session-state\":\"deciding\"}\nv6.8.3.5 R1.1 controls, timer and transcript integrity: 1 production assertion failed."
+        },
+        {
+          "file": "tests/mounted-ui/v6853-horizon-reissue.ts",
+          "class": "assertion",
+          "excerpt": "FAIL v6853.ee.hot_ring_and_dot_in_the_shader_core_calm — : stage text too, not colour alone\nv6.8.5.3 Gate E reissue D/E — camera optic in the photon ring, ambient hot-microphone ring, Mini bound only by its ring (production bus + source; pixels are browser evidence): 1 production assertion failed."
+        }
+      ]
+    },
+    "planner-routing": {
+      "files": 8,
+      "passed": 8,
+      "failed": 0,
+      "failures": []
+    },
+    "pricing": {
+      "files": 8,
+      "passed": 8,
+      "failed": 0,
+      "failures": []
+    },
+    "provider-wire": {
+      "files": 52,
+      "passed": 52,
+      "failed": 0,
+      "failures": []
+    },
+    "recovery-review": {
+      "files": 8,
+      "passed": 8,
+      "failed": 0,
+      "failures": []
+    },
+    "storage-integrity": {
+      "files": 16,
+      "passed": 16,
+      "failed": 0,
+      "failures": []
+    },
+    "surface-parity": {
+      "files": 22,
+      "passed": 22,
+      "failed": 0,
+      "failures": []
+    },
+    "ui-honesty": {
+      "files": 7,
+      "passed": 7,
+      "failed": 0,
+      "failures": []
+    },
+    "work-queue": {
+      "files": 9,
+      "passed": 9,
+      "failed": 0,
+      "failures": []
+    }
+  }
+}

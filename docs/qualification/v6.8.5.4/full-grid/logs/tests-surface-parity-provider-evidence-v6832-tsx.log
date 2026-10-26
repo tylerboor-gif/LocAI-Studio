@@ -1,0 +1,16 @@
+PASS v6832.d.responses_search_evidence — wire-request+production-behavior @ sendChatMessage real Responses events → request-local hostedToolEvidence
+PASS v6832.d.anthropic_search_fetch — wire-request+production-behavior @ sendClaudeMessage native result blocks and usage → ChatToolEvent
+PASS v6832.d.compat_metadata_only — wire-request+production-behavior @ sendChatMessage native Qwen/GLM response metadata; DeepSeek exclusion
+PASS v6832.d.kimi_all_outcomes — wire-request+production-behavior @ Kimi standalone services → normalized events, receipts and chronological work log
+PASS v6832.d.gemini_and_deepseek — wire-request+production-behavior @ Gemini streaming adapter and DeepSeek function-only adapter
+PASS v6832.d.real_adapter_outputs_in_all_hosts — production-mount @ production adapter outputs → Interact + Projects + mixed Roundtable live/replay
+
+Gate D real provider-shaped evidence → shared turn hosts · $0: all production assertions passed. $0 — no provider, no network.
+
+── stderr ──
+Warning: KaTeX doesn't work in quirks mode. Make sure your website has a suitable doctype.
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer

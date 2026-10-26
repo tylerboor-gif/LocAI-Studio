@@ -1,0 +1,6 @@
+PASS v6821.canary.production_lifecycle — production-callsite+wire-request+production-behavior+artifact @ planJob → approvePlanRevision → runJob → makeRunRoundtableSpeaker (Gemini Interactions wire replayed) → write_file import → verifyArtifactAcceptance (emulated DOM) → reviewer truncation → Review → verifySavedOutput → acceptDespiteWarning → ownerAccept
+
+v6.8.2.1 · canary production lifecycle · $0: all production assertions passed. $0 — no provider, no network.
+
+── stderr ──
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer

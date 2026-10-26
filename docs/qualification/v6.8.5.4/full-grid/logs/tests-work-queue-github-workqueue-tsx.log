@@ -1,0 +1,9 @@
+PASS v6843.github.single_authority_and_legacy_orphan — production-callsite+production-behavior @ tickets production GitHub projection; shared writer callsites
+PASS v6843.github.mounted_issue_truth_safe_review — production-mount+production-behavior @ WorkQueue → real fake-GitHub launcher preview/approve; inert issue text
+PASS v6843.github.intake_unsent_preview_remote_receipt — production-mount+production-behavior @ Topbar TicketIntake real DOM portal → persistent draft → owner preview → exact remote receipt
+PASS v6843.github.list_race_preserves_latest_response — production-behavior @ refreshGitHubTickets request generation
+
+v6.8.4.3 GitHub-authoritative Work Queue, unsent drafts and remote-safe mounted controls: all production assertions passed. $0 — no provider, no network.
+
+── stderr ──
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer

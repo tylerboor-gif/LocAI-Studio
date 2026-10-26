@@ -1,0 +1,8 @@
+PASS v6853.ee.ambient_hot_only_while_the_ambient_microphone_captures — production-behavior @ horizonBus ambientHot → sim.hot → u.hot (shader u_hot)
+PASS v6853.ed.camera_optic_lives_in_the_ring_not_over_the_core — source-static @ horizonShader camera block; dockRing camera branch
+PASS v6853.em.mini_bound_only_by_its_ring — source-static @ 71-v6852-void.css .tai-dock-orb .tai-host mask; .tai-flash round; taiScene flashEl
+
+── stderr ──
+FAIL v6853.ee.hot_ring_and_dot_in_the_shader_core_calm — : stage text too, not colour alone
+
+v6.8.5.3 Gate E reissue D/E — camera optic in the photon ring, ambient hot-microphone ring, Mini bound only by its ring (production bus + source; pixels are browser evidence): 1 production assertion failed.

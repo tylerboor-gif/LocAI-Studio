@@ -1,0 +1,6 @@
+PASS v685.m10.speed_pass_times_whole_turns_and_stores_them — production-callsite+production-behavior @ runPerfMode → TaiSessionController.start/say → appleSpeechAdapter → /tai/speech/* → fixture LocAI Voice; observe events → metrics → putBenchRun(kind perf) → telemetry store
+PASS v685.m10.baseline_and_regression_flags — production-behavior @ baselineFor (first complete run per option and macOS build, or the owner-marked one) → comparePerf (25 % and 150 ms slower = regressed)
+PASS v685.m10.failed_option_is_recorded_not_hidden — production-behavior @ runPerfMode: start failure → status failed with the reason, stored
+PASS v685.m10.final_check_reads_baselines — production-callsite+production-behavior @ acceptance perf-baselines (Final) → perfRuns → baselineFor/comparePerf; never starts a run
+
+v6.8.5 M10 speed pass: whole turns per option, baselines, regression flags: all production assertions passed. $0 — no provider, no network.

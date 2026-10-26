@@ -1,0 +1,5 @@
+PASS v6851.e.a_seat_never_answers_another_seats_tool_call — production-callsite+wire-request+production-behavior @ makeRunRoundtableSpeaker file-tool loop (turn-local call list) → sendChatMessage → /v1/responses previous_response_id + function_call_output
+PASS v6851.e.a_seats_own_tool_turn_still_continues_correctly — wire-request+production-behavior @ makeRunRoundtableSpeaker: the seat answers exactly the calls its own response issued, chained to that response
+PASS v6851.e.a_continuation_cut_off_at_its_cap_is_reported_truncated — wire-request+production-behavior @ makeRunRoundtableSpeaker tool continuation → sendChatMessage onFinishReason (response.incomplete) → RoundtableWorkspace shouldRecoverSeat → classifyFinishReason
+
+v6.8.5.1 #62 — Roundtable tool calls stay with the seat that made them (Responses edge replayed; $0): all production assertions passed. $0 — no provider, no network.

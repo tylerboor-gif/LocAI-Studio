@@ -1,0 +1,7 @@
+PASS v685.m3.apple_brain_stream_cancel_overflow_guardrail — production-callsite+production-behavior @ appleBrain → nativeClient → /tai/native/invoke → supervisor → fixture appleModel (twin of AppleModelModule.swift)
+PASS v685.m3.apple_intelligence_voice_session — production-callsite+production-behavior @ TaiSessionController → Apple speech adapter (fixture speech) → appleBrain → broker fixture; reply spoken through speech helper
+PASS v685.m3.hybrid_routes_and_records_escalation — production-behavior @ hybridBrain: route hook, Apple answer, guardrail → Qwen escalation recorded, Apple unavailable → Qwen-only with event
+PASS v685.m3.apple_unavailable_fails_closed — production-behavior @ fixture --behave apple-off: availability reports apple-intelligence-off; standalone prepare refuses; hybrid falls back to Qwen with an apple-unavailable event
+PASS v685.m3.selector_order_labels_and_old_modes — production-behavior @ host.ts TRANSPORT_ORDER/TRANSPORT_LABEL; voicePrefs mapping; sessionProtocol reduces old modes; transcript lines
+
+v6.8.5 M3 Apple Intelligence brain, hybrid and selector (fixture broker): all production assertions passed. $0 — no provider, no network.

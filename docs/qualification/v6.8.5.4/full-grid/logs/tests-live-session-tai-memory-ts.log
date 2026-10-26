@@ -1,0 +1,8 @@
+PASS v685.m7.launcher_memory_with_apple_nl_embeddings — production-callsite+production-behavior @ memory/client → /tai/memory/* → createMemoryStore → embedder → consent(language) → supervisor → fixture language.embed
+PASS v685.m7.tai_learned_log_with_correct_and_delete — production-callsite+production-behavior @ learner.learnFromOwnerText/learnFromTurn → /tai/memory/put (tai-learned) → learned log; memoryUpdate / memoryRemove; observer on user.final in live local modes only
+PASS v685.m7.import_from_indexeddb_survives_clearing_browser_data — production-callsite+production-behavior @ importer.importBrowserMemory reads memoryTool (IndexedDB) → /tai/memory/import; browser copy unchanged; clearMemory() (site data cleared) leaves TAI memory intact
+PASS v685.m7.budgeted_packing_per_brain — production-behavior @ packer.packMemory compact (Apple) and full (Qwen)
+PASS v685.m7.three_local_options_recall_the_same_fact — production-callsite+production-behavior @ withMemory(recallFor → /tai/memory/search) → qwenResponder system message (mocked Qwen wire) | appleBrain prompt (fixture appleModel) | hybridBrain → both; route.memory counts
+PASS v685.m7.loop_c_memory_check — production-callsite+production-behavior @ acceptance memory-store → memoryPut → recallFor → fixture appleModel → (Qwen not running) → memoryRemove
+
+v6.8.5 M7 TAI memory: launcher store, apple-nl, learner, import, recall in every local option: all production assertions passed. $0 — no provider, no network.
