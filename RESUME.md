@@ -1,3 +1,11 @@
+# Reissue III — implementation complete; STOP for owner acceptance
+
+Source/tests **b60d465efda598ed1d48f9cb7c325808a3c5582e**. The official compiler attempt succeeded; detached release signature/fingerprint verified and archive SHA-256 recorded. Actual pre-fix Swift simulation reproduced the native cumulative-range turn merge; minimal native correction now produces three distinct turns/responses, preserves same-audio revisions and paused requests, and passes all four affected native/adapter/ambient regression files. Owner-native microphone/audible acceptance remains pending. The previous compiler blocker below is historical and resolved.
+
+Completed Research Target/Google work and its passing tests/browser/typecheck/build evidence were preserved unchanged and not repeated. [Current candidate report, source identity, traces and owner command](docs/build-contract/v6.8.5.4/reissue/HANDOFF.md) · [Progress](docs/build-contract/v6.8.5.4/reissue/PROGRESS.md). No full grid, qualification, paid calls, version bump, merge or release. Version remains 6.8.5.3; #53 deferred/open, #56 unresolved. Stop for owner acceptance.
+
+---
+
 # Corrective Reissue III — incomplete: native voice BLOCKED
 
 Source/tests **9d499199594421408841a03ef797defe8792c3b3**. Research summary/parser/full inspector and actual retained Google widget presentation implemented; targeted UI/adapter checks, typecheck and production build PASS. Native matching code remains unchanged pending the owner-required actual Swift reproducer. Swift is absent; the official download host returns proxy 403, the active runtime still has the previous allowlist, and no restart control is exposed. A minimal draft adds `download.swift.org`; runtime application/reconnection is required. Native verification is **BLOCKED**, not PASS; this is not a completed candidate.

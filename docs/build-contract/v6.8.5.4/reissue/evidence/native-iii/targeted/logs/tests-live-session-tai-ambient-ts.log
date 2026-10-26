@@ -1,0 +1,69 @@
+PASS v685.m9.ambient_capture_needs_consent — production-callsite+production-behavior @ /tai/speech/command start{ambient} → consent.authorize(voice,start,{ambient}) → 403 | arm → supervisor → fixture voice twin ambientArmed
+PASS v685.m9.only_addressed_words_leave_voice — production-callsite+production-behavior @ armAmbient → consent arm → TaiSessionController.start → appleSpeechAdapter.startCapture(ambient) → fixture AmbientEngine twin → final(ambient) → user turn → brain
+PASS v685.m9.music_and_tais_voice_wake_nothing — production-callsite+production-behavior @ fixture voice twin: simulate{music} → musicGated + ambientDiscarded(music); simulate while speaking → ignoredWhileSpeaking
+PASS v685.m9.consent_end_stops_capture_and_says_why — production-callsite+production-behavior @ consent disarm/expiry → launcher stopAmbient → voice stop → ambientDisarmed{reason} → appleSpeechAdapter → noteAmbientEnded
+PASS v685.m9.ambient_consent_never_outlives_the_day — production-behavior @ consent.mjs arm(ambient-listening): min(minutes, end of today); expiry at its time
+PASS v685.m9.acceptance_ambient_check_counts_only — production-callsite+production-behavior @ acceptance ambient-listening → nativeConsent log + voice.ambientStats → needs-owner with an owner question
+PASS v685.gate_c.ambient_rejection_reasons_survive_disarm — production-callsite+production-behavior @ fixture AmbientEngine twin: reject.<category> + utteranceWords.<bucket> → launcher retain() on LocAI Voice stop → /tai/speech/retained-stats → acceptance ambient-listening detail
+PASS v685.gate_d.hey_ty_is_an_explicit_opt_in — production-callsite+production-behavior @ TaiAlwaysOnPanel armedPhrases → armAmbient → appleSpeechAdapter start{ambient} → VERBS.start (isOwnerNameAlone dropped) → fixture AmbientEngine twin → final(ambient) → brain; acceptance ambient-listening
+PASS v685.m9.unaddressed_words_reach_no_store — production-behavior @ telemetry, memory and background stores (LOCAI_TAI_*_DIR) and the consent ledger after the ambient scenarios
+PASS v685.m9.always_on_routes — production-callsite+production-behavior @ TaiAlwaysOnPanel client → /tai/background/always-on|status → background layer → consent calendar-read → fixture LocAI Senses calendar
+PASS v685.m9.reminders_queue_and_raise — production-behavior @ background.mjs createBackgroundLayer: calendar-read authorize → senses calendar.upcoming → reminders at start − lead → due → raised
+PASS v685.m9.legacy_helper_refuses_ambient — production-callsite+production-behavior @ LOCAI_TAI_VOICE_PATH=legacy: start{ambient} → 409; the v6.8.3 helper is unchanged
+PASS v685.m9.ambient_is_its_own_horizon_state — production-behavior @ useTaiHorizon.horizonStateFor: listening/rest/transcribing → ambient while armed; other states unchanged
+PASS v685.m9.ambient_sim_assembles_the_real_engine — artifact @ scripts/tai-native/ambient-sim.mjs: Voice/Ambient.swift unchanged + words() from VoiceModule.swift + tests/support/voice-ambient/scenarios.swift
+NOT RUN v685.m9.ambient_engine_scenarios — Swift compile failed
+.wait(19000), .partial("second"), .wait(2000), .final("second question fully")], Expect(finals: ["first question", "second question fully"], wakes: 1, counters: ["engagedFollowUpTurns": 1]))
+132 | scenario("E16-stalled-provisional-returns-ambient", [.final("Hey Tai first question"), .wait(1200), .playbackStart, .playbackEnd(true), .replyEnd, .partial("unrelated"), .wait(9000), .final("private words")], Expect(finals: ["first question"], wakes: 1, counters: ["unaddressedDiscarded": 1]))
+    |                                                                                                                      `- error: type 'Step' has no member 'playbackEnd'
+133 | 
+
+/tmp/locai-ambient-UlwDjI/main.swift:132:138: error: type 'Step' has no member 'replyEnd'
+130 | 
+131 | scenario("E15-start-before-deadline-can-finish", [.final("Hey Tai first question"), .wait(1200), .playbackStart, .playbackEnd(true), .replyEnd, .wait(19000), .partial("second"), .wait(2000), .final("second question fully")], Expect(finals: ["first question", "second question fully"], wakes: 1, counters: ["engagedFollowUpTurns": 1]))
+132 | scenario("E16-stalled-provisional-returns-ambient", [.final("Hey Tai first question"), .wait(1200), .playbackStart, .playbackEnd(true), .replyEnd, .partial("unrelated"), .wait(9000), .final("private words")], Expect(finals: ["first question"], wakes: 1, counters: ["unaddressedDiscarded": 1]))
+    |                                                                                                                                          `- error: type 'Step' has no member 'replyEnd'
+133 | 
+
+/tmp/locai-ambient-UlwDjI/main.swift:41:15: error: type 'Step' has no member 'playbackStart'
+ 39 |         case .wait(let ms): run(until: clock + ms)
+ 40 |         case .speaking(let on): speaking = on
+ 41 |         case .playbackStart:
+    |               `- error: type 'Step' has no member 'playbackStart'
+ 42 |             if let turn = events.last(where: { $0.0 == "final" })?.1["turnId"] as? String { a.playbackStarted(turnId: turn) }
+ 43 |         case .playbackEnd(let completed):
+
+/tmp/locai-ambient-UlwDjI/main.swift:43:15: error: type 'Step' has no member 'playbackEnd'
+ 41 |         case .playbackStart:
+ 42 |             if let turn = events.last(where: { $0.0 == "final" })?.1["turnId"] as? String { a.playbackStarted(turnId: turn) }
+ 43 |         case .playbackEnd(let completed):
+    |               `- error: type 'Step' has no member 'playbackEnd'
+ 44 |             if let turn = events.last(where: { $0.0 == "final" })?.1["turnId"] as? String { a.playbackFinished(turnId: turn, completed: completed) }
+ 45 |         case .replyEnd:
+
+/tmp/locai-ambient-UlwDjI/main.swift:45:15: error: type 'Step' has no member 'replyEnd'
+ 43 |         case .playbackEnd(let completed):
+ 44 |             if let turn = events.last(where: { $0.0 == "final" })?.1["turnId"] as? String { a.playbackFinished(turnId: turn, completed: completed) }
+ 45 |         case .replyEnd:
+    |               `- error: type 'Step' has no member 'replyEnd'
+ 46 |             if let turn = events.last(where: { $0.0 == "final" })?.1["turnId"] as? String { a.replyEnded(turnId: turn) }
+ 47 |         case .reset: a.reset()
+
+/tmp/locai-ambient-UlwDjI/main.swift:47:15: error: type 'Step' has no member 'reset'
+ 45 |         case .replyEnd:
+ 46 |             if let turn = events.last(where: { $0.0 == "final" })?.1["turnId"] as? String { a.replyEnded(turnId: turn) }
+ 47 |         case .reset: a.reset()
+    |               `- error: type 'Step' has no member 'reset'
+ 48 |         case .echo(let on): echo = on
+ 49 |         }
+
+/tmp/locai-ambient-UlwDjI/main.swift:48:15: error: type 'Step' has no member 'echo'
+ 46 |             if let turn = events.last(where: { $0.0 == "final" })?.1["turnId"] as? String { a.replyEnded(turnId: turn) }
+ 47 |         case .reset: a.reset()
+ 48 |         case .echo(let on): echo = on
+    |               `- error: type 'Step' has no member 'echo'
+ 49 |         }
+ 50 |     }
+
+
+v6.8.5 M9 ambient listening and Always on: consent, addressed-only output, music and own-voice gating, disarm reasons, background reminders: all production assertions passed. $0 — no provider, no network.
