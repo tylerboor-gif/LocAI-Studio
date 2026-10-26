@@ -1,7 +1,9 @@
+import {ResearchTargetPill} from './components/ResearchTargetPill';
+import {snapshotResearch,researchDraft,researchHubSeed} from './utils/researchTarget';
 import {createCreativeSpendSink,type CreativeSpendMeta} from './utils/creativeSpend';
 import { prepareTaiImageDraft } from './utils/tai/imageDraft';
 import { taiPassageAvailable } from './utils/tai/hostBridge';
-import {QualificationDraftPanel,type QualificationInsertion} from "./components/QualificationDraftPanel";
+import {type QualificationInsertion} from "./components/QualificationDraftPanel";
 import { navigateLabPlan } from './utils/testLab/navigation';
 import type { NavigationPlan, WorkspaceNavigationRequest } from './utils/testLab/commands';
 import { ensureProjectsLoaded, getProjects } from './utils/projectStore';
@@ -47,13 +49,13 @@ import { ProjectsAccountPage } from './components/ProjectsAccount';
 import { HubAccountPage } from './components/HubAccount';
 import { repoWidget } from './components/RepoBrowser';
 import { rateOrNull } from './utils/pricing';
-import { subscribeHubSeed, takePendingHubSeed, rememberPendingHubSeed, clearPendingHubSeed } from './utils/hubSeed';
+import { requestHubJob, subscribeHubSeed, takePendingHubSeed, rememberPendingHubSeed, clearPendingHubSeed } from './utils/hubSeed';
 import { withHubOnlyModels } from './utils/audioWorker';
 import { buildRepairPacket, repairGoalFor, nominateBaselineCandidate, ensureBaselinesLoaded, getBaselineState, subscribeBaselines, nominateBaselineDurable, acceptBaselineCandidate } from './utils/benchHandoff';
 import { getJobs as hubGetJobs } from './utils/hub';
 import { TicketPill, type IntakeProvider } from './components/TicketIntake';
 import { NewModelsIndicator } from './components/NewModelsIndicator';
-import { openPacketDraft, type PacketSurface, type QualificationPacket } from './utils/modelDiscovery';
+import { packetBrief, openPacketDraft, type PacketSurface, type QualificationPacket } from './utils/modelDiscovery';
 import { discoverXaiModels } from './utils/api';
 import { HandoffBanner, type LinkedTickets } from './components/HandoffBanner';
 import { registerHandoffHandler, setPendingHandoff, attachReplyAsDiagnosis } from './utils/workHandoff';
@@ -464,8 +466,8 @@ export default function App() {
   const [qualificationRouteError,setQualificationRouteError]=useState('');
   const [qualificationRequested,setQualificationRequested]=useState<{surface:PacketSurface;packet:QualificationPacket}|null>(null);
   /* v6.8.3.1 NM-04 — which packet's prompt actually reached a destination composer (drives the compact receipt). */
-  const [qualificationInserted,setQualificationInserted]=useState<{packetId:string;surface:PacketSurface}|null>(null);
-  const [qualificationInsertion,setQualificationInsertion]=useState<(QualificationInsertion&{surface:'projects'|'roundtable';resolve:(error?:string)=>void})|null>(null);
+  const qualificationAttempt=React.useRef<{surface:PacketSurface;packet:QualificationPacket}|null>(null);
+  const [qualificationInsertion,setQualificationInsertion]=useState<(QualificationInsertion&{surface:'interact'|'projects'|'roundtable';resolve:(error?:string)=>void})|null>(null);
   const [injectedPrompt, setInjectedPrompt] = useState('');
   const [injectedNegativePrompt, setInjectedNegativePrompt] = useState('');
   const [injectedProviderRecipe, setInjectedProviderRecipe] = useState<ProviderRecipe | null>(null);
@@ -1884,10 +1886,12 @@ export default function App() {
   function routeQualificationPacket(surface: PacketSurface, packet: QualificationPacket) {
     setQualificationRequested({surface,packet});setQualificationRouteError('');
     try {
+      if(!['interact','projects','roundtable','hub'].includes(surface))throw new Error('Unsupported research destination. Packet retained.');
       const qualificationDraft=openPacketDraft(packet.id,surface);
       if(surface==='hub'){
-        if(!currentComposerActions()){setHubSeed({name:`Model Integration · ${qualificationDraft.model}`,goal:qualificationDraft.drafts!.hub!.text,projectId:'',presetId:'model-integration',standalone:true});setQualificationInserted({packetId:packet.id,surface:'hub'});}
-        runSpaceTransition('hub','hub');return;
+        const target=snapshotResearch(researchDraft(qualificationDraft),qualificationDraft.drafts!.hub!.text,{surface:'discovery',conversation:packet.id});
+        if(!requestHubJob(researchHubSeed(target,{text:'Research not started. Canonical packet only.',incomplete:true})))throw new Error('Current Hub draft preserved. Retry when ready to replace it.');
+        setQualificationRequested(null);return;
       }
       if(surface==='interact'&&!providerSurfacesFor('interact',providerConnected).some(p=>p.hasPages&&providerConnected[p.id]))
         throw new Error('Connect an eligible research model before opening Interact. The target remains unqualified and the draft is saved.');
@@ -1959,6 +1963,7 @@ export default function App() {
      The Memory pane lives on six account boards; a callback prop would have to
      be passed to all six and would be missing from the seventh. */
   React.useEffect(() => subscribeHubSeed(seed => {
+    if(seed.researchTarget&&(currentComposerActions()||takePendingHubSeed())&&!window.confirm('Replace the unsent Hub draft with this Model Integration research? Cancel preserves the current draft.'))return false;
     setHubSeed(seed);
     runSpaceTransition('hub', 'hub');
   }), []);
@@ -2000,24 +2005,33 @@ export default function App() {
     'alibaba-chat':{input:alibabaChatInput,setInput:setAlibabaChatInput},'alibaba-code':{input:alibabaCodeInput,setInput:setAlibabaCodeInput},
   };
   const qualificationSurface:PacketSurface|null=qualificationRouteError?qualificationRequested?.surface??null:['interact','projects','roundtable','hub'].includes(activeDestination)?activeDestination as PacketSurface:null;
-  async function useQualificationDraft(packet:QualificationPacket,text:string):Promise<void>{
+  async function applyQualificationDraft(packet:QualificationPacket,text:string):Promise<void>{
     await insertQualificationDraft(packet,text);
-    if(qualificationSurface)setQualificationInserted({packetId:packet.id,surface:qualificationSurface});
+    setQualificationRequested(null);setQualificationRouteError('');
   }
   async function insertQualificationDraft(packet:QualificationPacket,text:string):Promise<void>{
     if(qualificationSurface==='hub'){
       if(currentComposerActions()&&!window.confirm('Open a new Model Integration draft with this research prompt? This replaces the current unsent Hub composer; saved jobs stay unchanged.'))throw new Error('Current Hub draft preserved. The research prompt remains available.');
       setHubSeed({name:`Model Integration · ${packet.model}`,goal:text,projectId:'',presetId:'model-integration',standalone:true});runSpaceTransition('hub','hub');return;
     }
-    if(qualificationSurface==='interact'){
-      const target=qualificationInputTargets[page];if(!target)throw new Error('Open an eligible Interact conversation, then retry. The editable research draft is retained.');
-      target.setInput(target.input.trim()?`${target.input}\n\n${text}`:text);return;
-    }
-    if(qualificationSurface==='projects'||qualificationSurface==='roundtable'){
-      const surface=qualificationSurface;await new Promise<void>((resolve,reject)=>setQualificationInsertion({id:`qualification-${packet.id}-${Date.now()}`,surface,text,resolve:error=>{setQualificationInsertion(null);if(error)reject(new Error(error));else resolve();}}));return;
+    if(qualificationSurface==='interact'||qualificationSurface==='projects'||qualificationSurface==='roundtable'){
+      if(qualificationSurface==='interact'&&!qualificationInputTargets[page])throw new Error('Open an existing eligible Interact conversation, then retry. Research is retained.');
+      const surface=qualificationSurface;
+      await new Promise<void>((resolve,reject)=>{
+        const id=`qualification-${packet.id}-${Date.now()}`;
+        const complete=(error?:string)=>{setQualificationInsertion(current=>current?.id===id?null:current);if(error)reject(new Error(error));else resolve();};
+        setQualificationInsertion({id,surface,text,packet,targetPage:page,complete,resolve:complete});
+      });return;
     }
     throw new Error('This destination cannot use the draft. Copy it explicitly or retry in a supported conversation.');
   }
+  React.useEffect(()=>{
+    const request=qualificationRequested;
+    if(!request||qualificationRouteError||request.surface!==qualificationSurface||qualificationAttempt.current===request)return;
+    if(request.surface==='interact'&&!qualificationInputTargets[page])return;
+    qualificationAttempt.current=request;
+    void applyQualificationDraft(request.packet,request.packet.drafts?.[request.surface]?.text??packetBrief(request.packet)).catch(error=>setQualificationRouteError(error instanceof Error?error.message:String(error)));
+  },[qualificationRequested,qualificationSurface,page,qualificationRouteError]);
   const interactRef = React.useRef(interactTable);
   interactRef.current = interactTable;
   // runSpaceTransition reads current state; the once-registered handler must call the latest one.
@@ -3931,7 +3945,7 @@ export default function App() {
         />
       )}
       {uiMode !== 'studio' && isConversationSurface(page) && <div className="studio-pagehead"><ConversationHeader key={page} surfaceKey={page} fallback={pageMeta.label}/></div>}
-      <QualificationDraftPanel surface={qualificationSurface} fallbackPacket={qualificationRequested?.packet} inserted={qualificationInserted} onSendToHub={packet=>routeQualificationPacket('hub',packet)} onUse={useQualificationDraft} routeError={qualificationRouteError} onRetry={qualificationRequested?()=>routeQualificationPacket(qualificationRequested.surface,qualificationRequested.packet):undefined}/>
+      {qualificationRouteError&&qualificationRequested&&<div className="research-route-notice" role="alert"><ResearchTargetPill draft={{packet:qualificationRequested.packet,originalBrief:packetBrief(qualificationRequested.packet)}}/><span>{qualificationRouteError}</span><button type="button" onClick={()=>routeQualificationPacket(qualificationRequested.surface,qualificationRequested.packet)}>Retry research handoff</button></div>}
       {interactLinks[page] && (() => {
         const link = interactLinks[page];
         const entry = interactTable[link.space];
@@ -3943,8 +3957,8 @@ export default function App() {
             onAppend={() => { if (link.pending) entry?.setInput(`${entry.input}\n\n${link.pending}`); setInteractLinks(prev => ({ ...prev, [page]: { ...link, pending: null } })); }}
             onDismissPending={() => setInteractLinks(prev => ({ ...prev, [page]: { ...link, pending: null } }))}
             latestReply={last ? { raw: last.content, provider: link.space, model: entry?.model } : null}
-            onAttach={() => { if (last) attachReplyAsDiagnosis({ ticketIds: link.ticketIds, raw: last.content, surface: 'interact', surfaceId: page, provider: link.space, model: entry?.model, dossier: link.dossier, independent: link.independent }); }}
-            onUnlink={() => setInteractLinks(prev => { const next = { ...prev }; delete next[page]; return next; })}
+            onAttach={() => last ? attachReplyAsDiagnosis({ ticketIds: link.ticketIds, raw: last.content, surface: 'interact', surfaceId: page, provider: link.space, model: entry?.model, dossier: link.dossier, independent: link.independent }) : 0}
+            onUnlink={() => setInteractLinks(prev => { const next = { ...prev }; if (link.pending) next[page] = { ...link, ticketIds: [] }; else delete next[page]; return next; })}
           />
         );
       })()}
@@ -4106,7 +4120,7 @@ export default function App() {
         {/* v4.0 Phase 0: keep-alive for Kimi + GPT chat */}
         <KeepAlive show={page === 'kimi-chat'} where='kimi-chat'>
           <ConversationRail surfaceKey="kimi-chat" />
-          <ChatPage sessionKey="kimi-chat" scopeKey={kimiChatScope} provider="kimi"
+          <ChatPage qualificationInsertion={qualificationInsertion?.surface==='interact'?qualificationInsertion:null} onQualificationInserted={error=>qualificationInsertion?.resolve(error)} sessionKey="kimi-chat" scopeKey={kimiChatScope} provider="kimi"
             mcpServers={mcpForRequest(page.startsWith('gpt') ? 'openai' : page.startsWith('kimi') ? 'kimi' : 'xai', mcpServers)}
             injectedImage={chatInjectImage?.page === page ? chatInjectImage.uri : undefined}
             onInjectedImageConsumed={() => setChatInjectImage(null)}
@@ -4151,7 +4165,7 @@ export default function App() {
           {/* v6.6.5 §16/§17 — sibling conversations for this surface only.
               Compact, inside Interact, and no global nav was touched. */}
           <ConversationRail surfaceKey="gpt-chat" />
-          <ChatPage sessionKey="gpt-chat" scopeKey={gptChatScope} provider="gpt"
+          <ChatPage qualificationInsertion={qualificationInsertion?.surface==='interact'?qualificationInsertion:null} onQualificationInserted={error=>qualificationInsertion?.resolve(error)} sessionKey="gpt-chat" scopeKey={gptChatScope} provider="gpt"
             mcpServers={mcpForRequest(page.startsWith('gpt') ? 'openai' : page.startsWith('kimi') ? 'kimi' : 'xai', mcpServers)}
             injectedImage={chatInjectImage?.page === page ? chatInjectImage.uri : undefined}
             onInjectedImageConsumed={() => setChatInjectImage(null)}
@@ -4413,7 +4427,7 @@ export default function App() {
         </KeepAlive>
         <KeepAlive show={page === 'gpt-code'} where='gpt-code'>
           <ConversationRail surfaceKey="gpt-code" showMode={false} />
-          <ChatPage sessionKey="gpt-code" scopeKey={gptCodeScope} provider="gpt"
+          <ChatPage qualificationInsertion={qualificationInsertion?.surface==='interact'?qualificationInsertion:null} onQualificationInserted={error=>qualificationInsertion?.resolve(error)} sessionKey="gpt-code" scopeKey={gptCodeScope} provider="gpt"
             mcpServers={mcpForRequest(page.startsWith('gpt') ? 'openai' : page.startsWith('kimi') ? 'kimi' : 'xai', mcpServers)}
             injectedImage={chatInjectImage?.page === page ? chatInjectImage.uri : undefined}
             onInjectedImageConsumed={() => setChatInjectImage(null)}
@@ -4525,7 +4539,7 @@ export default function App() {
           {/* v5.2.6 — the SAME page every other space uses. See `geminiSender`
               for what stays Gemini-shaped and what is now shared. */}
           <ConversationRail surfaceKey="gemini-chat" />
-          <ChatPage sessionKey="gemini-chat" scopeKey={geminiChatScope} provider="gemini"
+          <ChatPage qualificationInsertion={qualificationInsertion?.surface==='interact'?qualificationInsertion:null} onQualificationInserted={error=>qualificationInsertion?.resolve(error)} sessionKey="gemini-chat" scopeKey={geminiChatScope} provider="gemini"
             {...commonProps}
             apiKey={geminiKey}
             apiBase="/gemini"
@@ -4726,7 +4740,7 @@ export default function App() {
           return [p.chat, p.code].map(tab => (
             <KeepAlive key={tab.key} show={page === tab.key} where={tab.key}>
               <ConversationRail surfaceKey={tab.key} showMode={tab.key.endsWith('-chat')} />
-              <ChatPage sessionKey={tab.key}
+              <ChatPage qualificationInsertion={qualificationInsertion?.surface==='interact'?qualificationInsertion:null} onQualificationInserted={error=>qualificationInsertion?.resolve(error)} sessionKey={tab.key}
                 scopeKey={conversationScope(tab.key, activeConversationId(tab.key))}
                 provider={p.space}
                 onRunAppTool={runAppTool}
@@ -4847,7 +4861,7 @@ export default function App() {
         <KeepAlive show={page === 'claude-chat'} where='claude-chat'>
           {/* v6.6.5 §16/§17 — the second migrated surface gets the same rail. */}
           <ConversationRail surfaceKey="claude-chat" />
-          <ChatPage sessionKey="claude-chat" scopeKey={claudeChatScope} provider="anthropic"
+          <ChatPage qualificationInsertion={qualificationInsertion?.surface==='interact'?qualificationInsertion:null} onQualificationInserted={error=>qualificationInsertion?.resolve(error)} sessionKey="claude-chat" scopeKey={claudeChatScope} provider="anthropic"
             injectedImage={chatInjectImage?.page === page ? chatInjectImage.uri : undefined}
             onInjectedImageConsumed={()=>setChatInjectImage(null)}
             onRunAppTool={runAppTool}
@@ -4885,7 +4899,7 @@ export default function App() {
 
         <KeepAlive show={page === 'claude-code'} where='claude-code'>
           <ConversationRail surfaceKey="claude-code" showMode={false} />
-          <ChatPage sessionKey="claude-code" scopeKey={claudeCodeScope} provider="anthropic"
+          <ChatPage qualificationInsertion={qualificationInsertion?.surface==='interact'?qualificationInsertion:null} onQualificationInserted={error=>qualificationInsertion?.resolve(error)} sessionKey="claude-code" scopeKey={claudeCodeScope} provider="anthropic"
             {...commonProps}
             apiKey={claudeKey}
             apiBase={ANTHROPIC_API_BASE}
@@ -5034,7 +5048,7 @@ export default function App() {
         {/* v4.0 Phase 0: keep-alive mounts — draft + in-flight work survive tab switches */}
         <KeepAlive show={page === 'chat'} where='chat'>
           <ConversationRail surfaceKey="chat" />
-          <ChatPage sessionKey="chat" scopeKey={chatScope} provider="xai"
+          <ChatPage qualificationInsertion={qualificationInsertion?.surface==='interact'?qualificationInsertion:null} onQualificationInserted={error=>qualificationInsertion?.resolve(error)} sessionKey="chat" scopeKey={chatScope} provider="xai"
             mcpServers={mcpForRequest(page.startsWith('gpt') ? 'openai' : page.startsWith('kimi') ? 'kimi' : 'xai', mcpServers)}
             injectedImage={chatInjectImage?.page === page ? chatInjectImage.uri : undefined}
             onInjectedImageConsumed={() => setChatInjectImage(null)}
@@ -5054,7 +5068,7 @@ export default function App() {
         </KeepAlive>
         <KeepAlive show={page === 'code'} where='code'>
           <ConversationRail surfaceKey="code" showMode={false} />
-          <ChatPage sessionKey="code" scopeKey={codeScope} provider="xai"
+          <ChatPage qualificationInsertion={qualificationInsertion?.surface==='interact'?qualificationInsertion:null} onQualificationInserted={error=>qualificationInsertion?.resolve(error)} sessionKey="code" scopeKey={codeScope} provider="xai"
             mcpServers={mcpForRequest(page.startsWith('gpt') ? 'openai' : page.startsWith('kimi') ? 'kimi' : 'xai', mcpServers)}
             injectedImage={chatInjectImage?.page === page ? chatInjectImage.uri : undefined}
             onInjectedImageConsumed={() => setChatInjectImage(null)}

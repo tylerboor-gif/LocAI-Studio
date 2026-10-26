@@ -1,0 +1,7 @@
+PASS v681c.hub.interactive_web_contract — production-behavior @ executionExport.hubExecutionOutputs
+PASS v681c.hub.scratch_vs_export — wire-request+production-behavior @ runProviderExecution openai-shell → dispatch instructions → paginated scoped retrieval → importFiles
+PASS v681c.hub.exact_outputs_stop_early — wire-request+production-behavior @ walkProviderFilePages early stop for exact-path contracts; undeclared export files ignored
+PASS v681c.hub.no_dirty_runtime_reuse — wire-request+production-behavior @ providerExecution dispatchInFlight → retire → fresh runtime
+PASS v681c.hub.clean_reuse_and_expired_probe — wire-request+production-behavior @ providerExecution runtime-validate GET for clean runtimes
+
+v6.8.1 corrective · Hosted Shell scratch/export boundary, scoped paginated retrieval, no dirty-runtime reuse · fixture transport, $0: all production assertions passed. $0 — no provider, no network.

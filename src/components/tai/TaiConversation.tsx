@@ -1,3 +1,4 @@
+import {taiSessionPresentation} from './sessionPresentation';
 import { createPortal } from 'react-dom';
 /**
  * TAI's conversation surface (presentation only), v6.8.3.1.
@@ -230,7 +231,8 @@ export function useTaiConversationParts(p: TaiConversationProps) {
   };
   const posture = postureFor(s.state);
   const runtime=taiRuntimeVisual(s);
-  const micOn = runtime.micOn;
+  const sessionPresentation=taiSessionPresentation(s,p.ambientMic);
+  const micOn = sessionPresentation.micOn;
   const speaking = s.state === 'speaking' || !!s.activeResponseId;
   const capMs = capMin * 60_000;
   const ready = !!transport && transport.available === true;
@@ -254,15 +256,16 @@ export function useTaiConversationParts(p: TaiConversationProps) {
   const capturePending = live && s.mode.startsWith('gemini-live-') && !s.captureActive && !['error','stopped'].includes(s.state);
   const statusWord = capturePending ? s.privacy.microphone==='requested' ? 'Awaiting microphone permission' : s.connectedAt!=null ? 'Initializing microphone capture' : 'Connecting' : live && s.mode==='qwen-text' && s.state==='listening' ? 'Ready for typed conversation' : live ? POSTURE_COPY[posture] : transport && transport.mode !== 'text' && transport.readiness && transport.readiness !== 'ready' ? READINESS_COPY[transport.readiness] : POSTURE_COPY[posture];
 
+  const interrupt = speaking && <button type="button" className="btn btn-ghost" data-tai-session="interrupt" title={s.mode.startsWith('gemini-live-') ? 'Ends the Google Live connection. You can also just talk over TAI.' : undefined} onClick={p.onInterrupt}>Stop speaking</button>;
   const status = (
     <div className="tai-conv-head" data-tai-posture={posture} data-tai-session-state={s.state} data-tai-readiness={transport?.readiness ?? 'unchecked'}>
       <span className="tai-posture" role="status" data-posture={posture}>{statusWord}</span>
       <span className="tai-fine" data-tai-runtime-state={runtime.state}>{runtime.fixture ? 'Simulated session' : runtime.speaking ? 'Audio playback active' : runtime.state === 'processing' ? 'Processing · no playback yet' : runtime.state}</span>
       <span className={`tai-live${micOn ? ' on' : ''}`} data-tai-mic={micOn ? 'on' : 'off'}>
-        {micOn && p.ambientMic === 'hot' ? `● Ambient microphone on · waiting for your wake phrase · ${s.privacy.egress === 'none' ? 'audio stays on this Mac' : 'audio leaves this Mac'}` : micOn ? `● Microphone on · ${s.privacy.egress === 'none' ? 'audio stays on this Mac' : s.privacy.egress==='google-live' ? 'audio is sent to Google' : 'audio is sent to xAI'}` : s.mode === 'fixture' ? 'Rehearsal · simulated events · no audio' : live ? s.connectedAt!=null ? 'Transport connected · microphone off' : 'Connecting · microphone off' : s.mode === 'text' ? 'Typing only' : 'No live session'}
+        {micOn?'● ':''}{sessionPresentation.privacy}
       </span>
-      {live && <button type="button" className="btn btn-ghost danger" data-tai-session="stop" onClick={p.onStop}>Stop session</button>}
-      {speaking && <button type="button" className="btn btn-ghost" data-tai-session="interrupt" title={s.mode.startsWith('gemini-live-') ? 'Ends the Google Live connection. You can also just talk over TAI.' : undefined} onClick={p.onInterrupt}>Stop speaking</button>}
+      {live && railStart && <button type="button" className="btn btn-ghost danger" data-tai-session="stop" onClick={p.onStop}>Stop session</button>}
+      {interrupt}
     </div>
   );
 
@@ -398,7 +401,7 @@ export function useTaiConversationParts(p: TaiConversationProps) {
     </details>
   );
 
-  return { status, sessionPanel, transcript, streamer, tools, live, posture, inspector };
+  return { status, interrupt, sessionPanel, transcript, streamer, tools, live, posture, inspector };
 }
 
 /** Stacked composition (used when TAI is not hosted on its stage layout). */

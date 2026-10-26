@@ -1,0 +1,7 @@
+PASS v684.r1.current_tai_usage_not_hub_or_invoice — production-mount @ Existing StudioRail override → actual controller-session read-only facts; canonical pre-estimated observations
+PASS v684.r1.resting_30_60_same_simulation_reduced_policy — production-behavior @ Actual Horizon bus uniform projection; cadence changes no accepted shader/geometry
+
+R1 truthful current-session usage and deterministic cadence policy; no invoice or Mac GPU acceptance: all production assertions passed. $0 — no provider, no network.
+
+── stderr ──
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer

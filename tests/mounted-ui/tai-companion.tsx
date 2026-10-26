@@ -357,13 +357,22 @@ proves({ claim: 'plan.35.18', id: "v681.tai.contained_no_authority", evidence: "
   const allowed = /^(react|three|three\/examples\/jsm\/postprocessing\/[A-Za-z]+\.js|\.\/taiModel|\.\/taiScene|\.\/TaiConversation|\.\.\/\.\.\/utils\/testLab\/events|\.\.\/\.\.\/utils\/tai\/(sessionProtocol|behaviorContract))$/;
   // v6.8.3.5: approved shared radial host, local validation, and isolated read-only backdrop rendering.
   // Exact dependencies only; executable transports/financial/navigation modules remain forbidden.
-  const v635 = new Set(['../CapabilitySwitch','./useTaiDock', 'react-dom','./TaiImageDrop','../RadialSendTo','../../utils/tai/localImage','../../utils/tai/imageDraft','./horizon/horizonBus','./horizon/useTaiHorizon','./horizonBus','./horizonShader','./horizonCanvas','./dockRing','../taiModel','../taiScene','../../../surface/palette','../../../surface/tier','../../../utils/tai/sessionProtocol',
+  const v635 = new Set(['./sessionPresentation','../CapabilitySwitch','./useTaiDock', 'react-dom','./TaiImageDrop','../RadialSendTo','../../utils/tai/localImage','../../utils/tai/imageDraft','./horizon/horizonBus','./horizon/useTaiHorizon','./horizonBus','./horizonShader','./horizonCanvas','./dockRing','../taiModel','../taiScene','../../../surface/palette','../../../surface/tier','../../../utils/tai/sessionProtocol',
     /* v6.8.5.3 Gate P: the horizon reads the composer void (pure geometry + shared GLSL); the drop target registers its own picker. */
     '../../../surface/voidGlsl','../../../surface/voidField','../../../surface/voidLattice','./taiAttach',
     /* v6.8.5.3 D2: the resting Mini claims its own void (the honeycomb falls into his photon ring). Pure geometry. */
     '../../surface/voidField']);
   assert.deepEqual(imports.filter((i) => !allowed.test(i) && !v635.has(i)), [], "no navigation, sender, broker, ledger, Hub or Governor imports");
   assert.doesNotMatch(readFileSync('src/components/CapabilitySwitch.tsx','utf8'), /\bimport\b|fetch\(|inferenceFetch|recordLedger|onNavigate/, 'shared Interact switch remains a pure supplied-callback view');
+  const pureDependencies = ['src/components/tai/sessionPresentation.ts','src/components/tai/taiModel.ts','src/utils/tai/sessionProtocol.ts'];
+  for (const path of pureDependencies) {
+    const source = readFileSync(path,'utf8');
+    // Inline import(...).Type annotations are erased, not executable Governor authority.
+    const executable = source.replace(/import\(['"](?:\.\.\/governor\/protocol|\.\.\/\.\.\/utils\/tai\/sessionProtocol)['"]\)\.[A-Za-z]+/g,'ErasedType');
+    const deps = [...executable.matchAll(/(?:from\s+|import\s*\()['"]([^'"]+)['"]/g)].map(m=>m[1]);
+    assert.ok(deps.every(d=>['../../utils/tai/sessionProtocol','./taiModel'].includes(d)), path+' remains a closed pure dependency chain');
+    assert.doesNotMatch(executable,/\bfetch\s*\(|\bimport\s*\(\s*[^\s'"]|recordLedger|onNavigate|sessionController\s*\(/,path+' cannot acquire executable authority');
+  }
   const imageAdapter = readFileSync('src/utils/tai/imageDraft.ts','utf8') + readFileSync('src/utils/tai/localImage.ts','utf8');
   assert.doesNotMatch(imageAdapter, /fetch\(|inferenceFetch|recordLedger|navigateLabPlan|from ['"][^'"]*(broker|Governor|senders|ledger)/, 'image host validates then calls supplied draft callbacks, never execution authority');
   assert.doesNotMatch(taiSources, /fetch\(|inferenceFetch|onNavigate|navigateLabPlan|recordLedger/, "no network, spend or navigation calls");

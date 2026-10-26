@@ -293,17 +293,16 @@ await provesAsync({ claim: ['v6852.void_composer', 'v6852.mini_composer'], id: '
     assert.equal(mini.querySelector('.taui-composer-status summary'),null); assert.equal(mini.getAttribute('data-void-presentation'), 'mini');
     focused(mini.querySelector('textarea'), 'focus lands in the Mini composer');
     assert.equal((mini.querySelector('textarea') as HTMLTextAreaElement).value,retained,'the exact canonical multiline draft moves with the one composer');
-    await click(mini.querySelector('[data-composer-destinations]'));
-    const destinationMenu=document.querySelector('[data-composer-destination-popup]')!;
-    assert.ok(destinationMenu,'the same real destination chooser is available in Mini');
-    // setup.ts uses Node's Event for the window bus; linkedom cannot dispatch that object through a portal.
-    // Exercise both real React handlers in capture/bubble order; real-browser coverage uses keyboard.press('Escape').
+    const miniInput=mini.querySelector('textarea')!;
+    // The existing slash list is the route chooser in Mini; it uses the same draft and keyboard handler.
+    await act(async()=>props(miniInput).onChange!({target:{value:'/gallery'}})); await settle();
+    assert.ok(mini.querySelector('#tl-commands'),'the canonical route suggestions are available in Mini');
     await act(async()=>{
-      const e={key:'Escape',target:destinationMenu,currentTarget:whisper,preventDefault(){},stopPropagation(){}};
-      props(whisper).onKeyDownCapture!(e);props(destinationMenu).onKeyDown!(e);
-    });await settle();
-    assert.ok(document.querySelector('[data-tai-whisper]'),'Escape closes the portal menu before the Mini');
-    assert.equal(document.querySelector('[data-composer-destination-popup]'),null);
+      const e={key:'Escape',target:miniInput,currentTarget:whisper,preventDefault(){},stopPropagation(){}};
+      props(whisper).onKeyDownCapture!(e);props(miniInput).onKeyDown!(e);
+    }); await settle();
+    assert.ok(document.querySelector('[data-tai-whisper]'),'Escape closes suggestions before the Mini');
+    assert.equal(mini.querySelector('#tl-commands'),null);
     const slot = document.querySelector('.tai-panel[data-taui] .taui-composer, .taui-composer[data-taui-composer-held]')!;
     assert.ok(slot.hasAttribute('data-taui-composer-held'), 'the stage keeps the composer space');
     assert.match(slot.textContent!, /The composer is open beside the docked TAI/);
@@ -324,8 +323,8 @@ await provesAsync({ claim: ['v6852.void_composer', 'v6852.mini_composer'], id: '
     const restored=composers()[0].querySelector('textarea') as HTMLTextAreaElement;
     // linkedom exposes a remounted React textarea's initial text through defaultValue; its .value stays empty until
     // a subsequent update. Assert both the canonical React value and initial DOM text. Browser proof checks .inputValue().
-    assert.equal(props(restored).value,retained,'dismiss preserves the canonical draft');
-    assert.equal(restored.defaultValue,retained,'the remounted input receives that exact draft');
+    assert.equal(props(restored).value,'/gallery','dismiss preserves the newly edited canonical draft');
+    assert.equal(restored.defaultValue,'/gallery','the remounted input receives that exact edited draft');
 
     await key(window, { key: ' ', code: 'Space', ctrlKey: true, shiftKey: true });
     assert.ok(document.querySelector('[data-tai-whisper]'), 'Ctrl+Shift+Space summons it');

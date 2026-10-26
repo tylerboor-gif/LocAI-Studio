@@ -1,0 +1,6 @@
+PASS v6852.b3.exact_bytes_by_conversation_and_hash_never_in_the_transcript — production-behavior @ lookRetention.observe(response.local-receipt retainRequested) → previewBytes → saveTaiLookImage (one IndexedDB transaction with the transcript index) → Blob at tai:media:<session>:<sha>
+PASS v6852.b3.ceilings_evict_oldest_images_only — production-behavior @ lookMedia.pruneLookMedia: per-conversation 4, 20 images, 128 MiB total, 32 MiB per image; tombstones; transcript untouched
+PASS v6852.b3.follows_history_preferences_and_conversation_deletion — production-behavior @ transcriptStore saveTaiTranscript / setTaiHistoryPreferences / deleteTaiTranscripts → pruneMedia in the same transaction; saveLookImage refuses when history is off or the conversation is deleted
+PASS v6852.b3.explicit_deletion_and_storage_failure_are_honest — production-behavior @ deleteLookImages(one | all); saveLookImage quota/abort → not-retained with reason; transcript untouched
+
+v6.8.5.2 Gate B3 — local look image retention (real IndexedDB path; no network, camera or Mac claim): all production assertions passed. $0 — no provider, no network.

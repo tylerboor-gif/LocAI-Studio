@@ -138,7 +138,7 @@ export function mountHorizonCanvas(onFault: (reason: string | null) => void = ()
   let p95 = 0;
 
   // ── loop ──
-  let raf = 0, last = performance.now(), lastDraw = -1e9, wasActive = false, disposed = false, sleeping = false;
+  let raf = 0, last = performance.now(), lastDraw = -1e9, wasActive = false, disposed = false, sleeping = false, needsDraw = true;
   let fpsN = 0, fpsT = 0, drawN = 0, fps = 0, dps = 0, shaded = 0;
   const frame = (now: number) => {
     if (disposed || document.hidden || lost) { raf = 0; setHole(null); return; }
@@ -157,13 +157,13 @@ export function mountHorizonCanvas(onFault: (reason: string | null) => void = ()
     }
     const voidMoving = voidFrame(now).animating || orbVoidFrame(now).animating;
     const target = Math.min(voidMoving ? 60 : f.targetFps, fpsCap);
-    if (target === 0 && wasActive && f.settled) return;      // reduced motion, nothing changed
+    if (target === 0 && wasActive && f.settled && !needsDraw) return;      // reduced motion, nothing changed
     if (target > 0 && now - lastDraw < 1000 / target - 3 && wasActive) return;
     if (wasActive && raw < 250) {                            // a pause is not load
       intervals.push(now - lastDraw); if (intervals.length > 120) intervals.shift();
     }
     lastDraw = now; drawN++;
-    try { const painted = draw(f); const error = gl.getError(); if (error !== gl.NO_ERROR) throw new Error(`GL ${error}`); setHole(painted ? f : null); }
+    try { const painted = draw(f); const error = gl.getError(); if (error !== gl.NO_ERROR) throw new Error(`GL ${error}`); setHole(painted ? f : null); needsDraw = false; }
     catch (error) { canvas.style.visibility = 'hidden'; lost = true; horizon.setDrawable(false); cancelAnimationFrame(raf); raf = 0; setHole(null); onFault(`Horizon drawing stopped (${error instanceof Error ? error.message : 'graphics fault'}); original backdrop preserved.`); return; }
     wasActive = true;
     // Guard: sustained p95 between OUR frames above 1.6× the target interval → step down.
@@ -221,7 +221,7 @@ export function mountHorizonCanvas(onFault: (reason: string | null) => void = ()
   const onLost = (e: Event) => { e.preventDefault(); canvas.style.visibility = 'hidden'; prog = null; vao = null; loc = {}; lost = true; horizon.setDrawable(false); cancelAnimationFrame(raf); raf = 0; setHole(null); onFault('Horizon context lost; original backdrop preserved.'); };
   const onRestored = () => { if (disposed) return; lost = ++restores > 2 || !build(); wasActive = false; horizon.setDrawable(!lost); if (lost) { setHole(null); onFault('Horizon restore failed; original backdrop preserved. Toggle horizon to retry.'); } else { canvas.style.visibility = ''; onFault(null); sleeping = false; last = performance.now(); if (!document.hidden) raf = requestAnimationFrame(frame); } };
   const visibility = () => { cancelAnimationFrame(raf); raf = 0; sleeping = false; setHole(null); wasActive = false; if (document.hidden) { if (!lost) { gl.disable(gl.SCISSOR_TEST); gl.clear(gl.COLOR_BUFFER_BIT); } } else if (!disposed && !lost) { last = performance.now(); raf = requestAnimationFrame(frame); } };
-  const wake = () => { if (!sleeping || disposed || lost || document.hidden || raf) return; sleeping = false; last = performance.now(); raf = requestAnimationFrame(frame); };
+  const wake = () => { needsDraw = true; if (!sleeping || disposed || lost || document.hidden || raf) return; sleeping = false; last = performance.now(); raf = requestAnimationFrame(frame); };
   const unWake = subscribeHorizon(wake), unVoid = subscribeVoid(() => { lastDraw = -1e9; wake(); });
   document.addEventListener('visibilitychange', visibility);
   canvas.addEventListener('webglcontextlost', onLost);

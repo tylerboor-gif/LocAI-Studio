@@ -1,0 +1,4 @@
+PASS v6854.ambient.native_playback_context_and_revocation.complete — production-behavior+production-callsite @ Apple adapter + real session controller; scripted native events, real consent client; no microphone or acoustic claim
+PASS v6854.ambient.native_playback_context_and_revocation.streaming — production-behavior+production-callsite @ Apple adapter + real session controller; scripted native events, real consent client; no microphone or acoustic claim
+
+v6.8.5.4 bounded ambient continuation — scripted native facts, not Mac acceptance: all production assertions passed. $0 — no provider, no network.

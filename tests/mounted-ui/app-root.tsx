@@ -34,6 +34,8 @@ import { HubGlobalLedger } from '../../src/components/HubGlobalLedger';
 import { HubAccountPage } from '../../src/components/HubAccount';
 import { StageStrip,ClaimCoveragePanel } from '../../src/components/HubWorkspace';
 import { role } from '../support/fixtures';
+import {requestHubJob} from '../../src/utils/hubSeed';
+import {researchDraft,snapshotResearch,researchHubSeed} from '../../src/utils/researchTarget';
 import { HubWorkspace } from '../../src/components/HubWorkspace';
 import { RoundtableWorkspace } from '../../src/components/RoundtableWorkspace';
 import { StudioTopBar } from '../../src/components/StudioTopBar';
@@ -145,7 +147,7 @@ await provesAsync({claim:'owner.10.09',id:'release.current_ui_notes_render',evid
  const currentStatus=currentRow.findAll(n=>n.type==='span'&&n.children.length===1&&typeof n.children[0]==='string').map(n=>String(n.children[0])).find(s=>/owner-smoke acceptance/i.test(s));
  assert.ok(currentStatus,'the current release heading exposes the scoped owner-smoke disposition');
  assert.match(currentStatus!,/scoped owner-smoke acceptance/i,'only the specifically reported smoke outcomes are accepted');
- assert.match(currentStatus!,/qualification blocked/i,'the current row reflects the completed failed qualification');
+ assert.match(currentStatus!,/qualification failed/i,'the current row reflects the completed failed qualification');
  assert.match(currentStatus!,/candidate, not released/i,'the current row remains a candidate and is not released');
  assert.doesNotMatch(currentStatus!,/\b(?:qualified|officially released)\b/i,'the current row does not claim qualification or official release');
  const history=root.root.findAll(n=>n.type==='button'&&n.children.includes('6')&&n.children.includes(' line'))[0];assert.ok(history,'v6 history remains accessible');await act(async()=>history.props.onClick());text=JSON.stringify(root.toJSON());
@@ -260,38 +262,41 @@ await provesAsync({claim:['v682.surface_header.decision_lab.canonical','v682.sur
  } }finally{await close(root);}
 });
 
-await provesAsync({claim:'models.qualification_packet',id:'v6823.app_exact_packet_handoff_all_four_destinations',evidence:['production-mount','production-callsite'],sourceRef:'App NewModelsIndicator callback → visible canonical draft → explicit current composer append / Model Integration seed'},async()=>{
+await provesAsync({claim:'models.qualification_packet',id:'v6823.app_exact_packet_handoff_all_four_destinations',evidence:['production-mount','production-callsite'],sourceRef:'App NewModelsIndicator → actual current composer / safe conflict choices / Model Integration input seed'},async()=>{
  const prior=localStorage.getItem('grok-studio-openai-key'),originalFetch=globalThis.fetch;let posts=0,root:Root|undefined;
+ const settle=async()=>act(async()=>{await new Promise(r=>setTimeout(r,400));});
+ const click=async(label:string)=>{const button=root!.root.findAllByType('button').find(n=>n.children.join('')===label);assert.ok(button,label);await act(async()=>button.props.onClick());await settle();};
  try{
   localStorage.setItem('grok-studio-openai-key','fixture-only');
   globalThis.fetch=async(input,init)=>{if((init?.method??'GET').toUpperCase()!=='GET'){posts++;throw new Error('No paid research calls');}if(String(input)==='/openai/v1/models')return new Response(JSON.stringify({data:[{id:'gpt-6.1-sol',object:'model'}]}));throw new Error('Unrelated network request blocked');};
-  __resetDiscoveriesForTests();const packet=learnAndIntegrate({provider:'anthropic',model:'claude-unpublished-fixture-634',firstSeenAt:1791540000000});assert.ok(PACKET_FIELDS.every(f=>packet.facts[f].status==='unknown'));
-  await ensureProjectsLoaded();setSharedProjects([newProject('Owner research project')]);const researchRoom=newProject('Owner research room');researchRoom.chats=[newChat('Owner research session')];researchRoom.lastActiveChatId=researchRoom.chats[0].id;await saveProjects('compare',[researchRoom]);
-  sessionStorage.setItem('locai-navigation-v1',JSON.stringify({page:'gpt-chat',space:'gpt',welcome:false}));root=await mount();await act(async()=>{await new Promise(r=>setTimeout(r,80));});
-  const chat=root.root.findAllByType(ChatPage).find(n=>n.props.sessionKey==='gpt-chat')!;await act(async()=>chat.props.setInput('Owner existing draft'));const beforeModel=chat.props.config.model;
-  for(const surface of ['interact','projects','roundtable','hub'] as const){
-   await act(async()=>root!.root.findByType(NewModelsIndicator).props.onRoute(surface,packet));await act(async()=>{await new Promise(r=>setTimeout(r,350));});
-   assert.ok(root.root.findAllByProps({'data-qualification-surface':surface}).length,`visible draft on ${surface}`);
-   const panel=root.root.findByProps({'data-qualification-surface':surface});assert.equal(panel.props['data-qualification-packet'],packet.id);/* v6.8.3.1 NM-04: once the prompt is IN the Hub draft, the panel is a compact receipt; the editor is one click away. */if(panel.props['data-qualification-receipt']){assert.equal(surface,'hub','only a successful insertion collapses the editor');await act(async()=>panel.findAll(n=>n.type==='button'&&n.children.join('')==='Edit research prompt here')[0].props.onClick());}const prompt=root.root.findByProps({'data-qualification-surface':surface}).findByProps({'aria-label':'Editable qualification research prompt'});assert.ok(prompt.props.value.includes('claude-unpublished-fixture-634'));assert.ok(prompt.props.value.includes(packet.id));
-   if(surface==='interact'){
-    const current=root.root.findAllByType(ChatPage).find(n=>n.props.sessionKey==='gpt-chat')!;assert.equal(current.props.input,'Owner existing draft');assert.equal(current.props.config.model,beforeModel);
-    await act(async()=>panel.findAllByType('button').find(n=>n.props.className==='btn btn-primary')!.props.onClick());assert.ok(root.root.findAllByType(ChatPage).find(n=>n.props.sessionKey==='gpt-chat')!.props.input.startsWith('Owner existing draft\n\n'));assert.equal(root.root.findAllByType(ChatPage).find(n=>n.props.sessionKey==='gpt-chat')!.props.config.model,beforeModel);
-   }
-   if(surface==='projects'||surface==='roundtable'){
-    if(surface==='roundtable'){let nav=root.root.findByType(StudioSidebar).findByType(WorkspaceParentNav);if(!nav.props.items.length){await act(async()=>nav.props.onNewName('Owner research room'));await act(async()=>root!.root.findByType(StudioSidebar).findByType(WorkspaceParentNav).props.onCreate());nav=root.root.findByType(StudioSidebar).findByType(WorkspaceParentNav);}const room=nav.props.items[0];assert.ok(room,'owner-created research room');await act(async()=>nav.props.onSelect(room.id,room.chats[0].id));}
-    const match=(n:any)=>n.type==='textarea' && (surface==='projects'?String(n.props.placeholder??'').startsWith('Message '):String(n.props.placeholder??'').startsWith('Put a question'));
-    const field=root.root.findAll(match)[0];assert.ok(field,`existing ${surface} conversation composer`);
-    await act(async()=>field.props.onChange({target:{value:'Owner preserved workspace draft'}}));
-    let insertion:Promise<void>|undefined;await act(async()=>{insertion=panel.findAllByType('button').find(n=>n.props.className==='btn btn-primary')!.props.onClick();});await insertion;
-    assert.ok(root.root.findAll(match)[0].props.value.startsWith('Owner preserved workspace draft\n\n'));assert.ok(root.root.findAll(match)[0].props.value.includes(packet.id));
-   }
-   if(surface==='hub'){
-    const confirm=window.confirm;window.confirm=()=>true;try{await act(async()=>panel.findAllByType('button').find(n=>n.props.className==='btn btn-primary')!.props.onClick());}finally{window.confirm=confirm;}
-    const composer=root.root.findAll(n=>typeof n.type==='function'&&n.type.name==='Composer')[0];assert.equal(composer.props.seed.presetId,'model-integration');assert.ok(composer.props.seed.goal.includes(packet.id));
-   }
-   assert.equal(packetFor('anthropic','claude-unpublished-fixture-634')!.state,'unqualified');
+  __resetDiscoveriesForTests();const packet=learnAndIntegrate({provider:'anthropic',model:'claude-unpublished-fixture-634',firstSeenAt:1791540000000});
+  await ensureProjectsLoaded();const ownerProject=newProject('Owner research project');setSharedProjects([ownerProject]);const researchRoom=newProject('Owner research room');researchRoom.lastActiveChatId=researchRoom.chats[0].id;await saveProjects('compare',[researchRoom]);
+  sessionStorage.setItem('locai-navigation-v1',JSON.stringify({page:'gpt-chat',space:'gpt',welcome:false}));root=await mount();await settle();
+  const currentChat=()=>root!.root.findAllByType(ChatPage).find(n=>n.props.sessionKey==='gpt-chat')!;
+  await act(async()=>currentChat().props.setInput('Owner existing draft'));const beforeModel=currentChat().props.config.model;
+  const route=async(surface:'interact'|'projects'|'roundtable'|'hub')=>{await act(async()=>root!.root.findByType(NewModelsIndicator).props.onRoute(surface,packet));await settle();};
+  await route('interact');assert.equal(currentChat().props.input,'Owner existing draft');await click('Cancel');assert.equal(currentChat().props.input,'Owner existing draft');
+  await route('interact');await click('Append research');assert.ok(currentChat().props.input.startsWith('Owner existing draft\n\n'));assert.equal(currentChat().props.config.model,beforeModel);assert.equal(root.root.findAllByType(QualificationDraftPanel).length,0,'no duplicate full editor');
+  for(const surface of ['projects','roundtable'] as const){
+   await route(surface);const nav=root.root.findByType(StudioSidebar).findByType(WorkspaceParentNav);
+   const owner=nav.props.items.find((p:{id:string})=>p.id===(surface==='projects'?ownerProject.id:researchRoom.id));assert.ok(owner,'route preserves existing owner conversation inventory');
+   await act(async()=>nav.props.onSelect(owner.id,owner.chats[0].id));await settle();
+   const match=(n:TestRenderer.ReactTestInstance)=>n.type==='textarea'&&String(n.props.placeholder??'').startsWith(surface==='projects'?'Message ':'Put a question');
+   const field=()=>root!.root.findAll(match)[0];assert.ok(field());
+   await act(async()=>field().props.onChange({target:{value:'Owner preserved workspace draft'}}));await route(surface);
+   assert.equal(field().props.value,'Owner preserved workspace draft');await click('Replace draft');assert.ok(field().props.value.includes(packet.id));
+   assert.ok(root.root.findAllByProps({'data-research-target':packet.model}).length);
   }
-  assert.equal(packets().filter(p=>p.id===packet.id).length,1);assert.equal(posts,0);
+  await route('hub');const hub=root.root.findByType(HubWorkspace);assert.equal(hub.props.seed.presetId,'model-integration');
+  const evidence=hub.props.seed.files.find((f:{name:string})=>f.name==='research-evidence.json');assert.ok(evidence);assert.equal(JSON.parse(evidence.text).target.packet.id,packet.id);
+  const goal=()=>root!.root.findAllByType('textarea').find(n=>String(n.props.value).includes('Review research-evidence.json'))!;
+  assert.ok(goal());await act(async()=>goal().props.onChange({target:{value:'Owner unsent Hub goal'}}));
+  const target=snapshotResearch(researchDraft(packet),'Exact research',{surface:'interact',conversation:'owner'}),next=researchHubSeed(target,{text:'New result',incomplete:true});
+  const originalConfirm=window.confirm;try{
+   window.confirm=()=>false;await act(async()=>assert.equal(requestHubJob(next),false));await settle();assert.ok(root.root.findAllByType('textarea').some(n=>n.props.value==='Owner unsent Hub goal'),'Cancel preserves actual edited Hub composer');assert.equal(root.root.findByType(HubWorkspace).props.seed,hub.props.seed);
+   window.confirm=()=>true;await act(async()=>assert.equal(requestHubJob(next),true));await settle();assert.equal(root.root.findByType(HubWorkspace).props.seed.goal,next.goal);assert.ok(goal());
+  }finally{window.confirm=originalConfirm;}
+  assert.equal(packetFor('anthropic',packet.model)!.state,'unqualified');assert.equal(packets().filter(p=>p.id===packet.id).length,1);assert.equal(posts,0);
  }finally{if(root)await close(root);globalThis.fetch=originalFetch;if(prior===null)localStorage.removeItem('grok-studio-openai-key');else localStorage.setItem('grok-studio-openai-key',prior);}
 });
 

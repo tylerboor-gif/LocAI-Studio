@@ -1,12 +1,16 @@
 import '../support/setup';
 import {strict as assert} from 'node:assert';
 import {act} from 'react';
+import {LabComposer} from '../../src/components/LabComposer';
+import {useLabComposer} from '../../src/utils/testLab/useLabComposer';
+import {taiSessionPresentation} from '../../src/components/tai/sessionPresentation';
+function StatusComposer({session}:{session:TaiSessionV1}){const m=useLabComposer({active:true,onNavigate:async()=> 'committed',onSay:async()=>{}});return <LabComposer m={m} quick conversationHint="Fixture" liveStatus={taiSessionPresentation(session)}/>;}
 import TestRenderer from 'react-test-renderer';
 import {TaiCompanion,__resetTaiSessionForTests} from '../../src/components/tai/TaiCompanion';
 import {newTaiSession,reduceTaiSession,transcriptLines,type TaiSessionV1} from '../../src/utils/tai/sessionProtocol';
 import {provesAsync,proves,finishEvidenceSuite} from '../support/evidence';
 const initial=()=>newTaiSession({sessionId:'r11-presentation',mode:'xai-realtime',at:1});
-const props=(session:TaiSessionV1)=>({session,transports:[],voices:{},voiceIds:{},onVoice(){},onLoadVoices(){},onStart(){},onStop(){},onInterrupt(){},composer:<textarea aria-label="Fixture composer"/>});
+const props=(session:TaiSessionV1)=>({session,transports:[],voices:{},voiceIds:{},onVoice(){},onLoadVoices(){},onStart(){},onStop(){},onInterrupt(){},composer:<StatusComposer session={session}/>});
 await provesAsync({claim:undefined as never,id:'v6835.r11.controls_timer_and_long_streamer',evidence:'production-mount',sourceRef:'Actual TaiCompanion/TaiStage/useTaiConversationParts with canonical session/spend and unsent controls'},async()=>{
  __resetTaiSessionForTests();let session=initial();const long='Deterministic long transcript fixture '.repeat(400);
  session=reduceTaiSession(session,{type:'session.connected',epoch:session.epoch,at:2});
@@ -14,7 +18,7 @@ await provesAsync({claim:undefined as never,id:'v6835.r11.controls_timer_and_lon
  session=reduceTaiSession(session,{type:'spend.updated',epoch:session.epoch,at:4,spend:{...session.spend,kind:'xai-realtime-minute',elapsedMs:30000,capMs:120000,ratePerMinuteUsd:.08,estimateUsd:.04,confidence:'derived'}});
  const spend=structuredClone(session.spend);let root!:TestRenderer.ReactTestRenderer;
  try{await act(async()=>{root=TestRenderer.create(<TaiCompanion active selected webgl={false} conversation={props(session)}/>);});
-  const header=root.root.findByProps({'data-tai-session-state':'deciding'});assert.equal(header.findAll(n=>n.props['data-tai-countdown']!==undefined).length,0,'central status has no timer');
+  const header=root.root.find(n=>typeof n.type==='string'&&n.props['data-composer-live-status']!==undefined);assert.match(header.props.title,/Thinking.*Mic off/);assert.equal(root.root.findAll(n=>n.props.className==='taui-status').length,0);assert.equal(header.findAll(n=>n.props['data-tai-countdown']!==undefined).length,0,'central status has no timer');
   const rail=root.root.findByProps({'aria-label':'Voice and session'}),timer=rail.findByProps({'data-tai-countdown':true});assert.equal(timer.props.role,'timer');assert.match(JSON.stringify(timer.findByType('strong').children),/1:30 remaining/);
   const disclosure=JSON.stringify(timer.findByType('small').children);assert.match(disclosure,/LocAI stops at the duration limit/);assert.match(disclosure,/not a provider invoice ceiling/);assert.deepEqual(session.spend,spend,'presentation owns no clock or budget changes');
   assert.equal(root.root.findAll(n=>n.type==='summary'&&n.children.includes('Conversation history')).length,0);

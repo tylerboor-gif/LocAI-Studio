@@ -1,0 +1,6 @@
+PASS recovery.c.expand_fills_workspace — production-behavior @ ArtifactViewer.artifactStageHeight
+PASS recovery.c.boot_gate — production-behavior @ ArtifactViewer.isArtifactBootReady
+PASS recovery.c.lifecycle_receipts — production-behavior @ runtimeDeps permission queue → lifecycle reporter (registered by ArtifactViewer) → Hub events
+PASS recovery.c.persistent_mount_and_scroll_owner — source-static @ HubWorkspace stage + 42-v6669.css
+
+v6.6.6.9 final recovery — artifact viewer stage: all production assertions passed. $0 — no provider, no network.

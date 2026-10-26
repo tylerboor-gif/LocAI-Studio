@@ -1,0 +1,6 @@
+PASS v685.m7.memory_crud_and_true_delete — production-behavior @ createMemoryStore put/get/list/update/remove on node:sqlite + JSONL journal + learned log
+PASS v685.m7.import_is_idempotent_and_never_resurrects — production-behavior @ createMemoryStore.importFiles / memoryFileEntries
+PASS v685.m7.model_tagged_vectors_and_reindex — production-behavior @ createMemoryStore index/search/setBackend with a model-tagged embedder
+PASS v685.m7.node_sqlite_pinned — production-behavior @ node:sqlite DatabaseSync via scripts/tai-store/sqlite.mjs (experimental in Node 22/24)
+
+v6.8.5 M7 TAI memory store (node:sqlite, JSONL fallback, import, model-tagged re-indexing): all production assertions passed. $0 — no provider, no network.

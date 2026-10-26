@@ -1,0 +1,4 @@
+
+── build error ──
+Build failed with 1 error:
+tests/mounted-ui/tai-companion.tsx:372:73: ERROR: Syntax error "."

@@ -14,7 +14,7 @@ export function PageHeaderNav({ label, surface, children }: { label: string; sur
 }
 
 /** Publishes the page's local nav into the canonical page-header row. Renders nothing in place. */
-export function LocalSurfaceHeader({ label, children, surface, active }: { title?: string; label: string; children: ReactNode; surface: string; active: boolean }) {
-  usePublishBanner(`local-nav:${surface}`, <PageHeaderNav label={label} surface={surface}>{children}</PageHeaderNav>, active);
+export function LocalSurfaceHeader({ label, children, surface, active, readout }: { title?: string; label: string; children: ReactNode; surface: string; active: boolean; readout?: ReactNode }) {
+  usePublishBanner(`local-nav:${surface}`, <><PageHeaderNav label={label} surface={surface}>{children}</PageHeaderNav>{readout}</>, active);
   return null;
 }

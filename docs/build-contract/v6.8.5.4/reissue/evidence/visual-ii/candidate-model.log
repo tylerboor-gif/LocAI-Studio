@@ -1,0 +1,18 @@
+
+══ suite model-discovery — Model discovery / lifecycle (3 files) ══
+
+━━ tests/model-discovery/research-findings.tsx ━━
+  PASS    tests/model-discovery/research-findings.tsx · compile 484 ms · run 352 ms
+
+━━ tests/model-discovery/research-target-hub.tsx ━━
+  PASS    tests/model-discovery/research-target-hub.tsx · compile 652 ms · run 849 ms
+
+━━ tests/model-discovery/research-target-turns.tsx ━━
+  PASS    tests/model-discovery/research-target-turns.tsx · compile 619 ms · run 2184 ms
+
+Environment: nested Node ok · free disk 28248 MB · free memory 30543 MB
+
+EXECUTED 3 (PASS 3) · REUSED 0 · SKIPPED (not claimed) 0 · FAILED 0 · UNKNOWN 0 · NOT RUN 0 · wall 5 s
+
+Bench suites: all 3 files in 1 suites passed.
+Report: /workspace/artifacts/LocAI-v6854/reissue-ii/candidate-model/summary.json

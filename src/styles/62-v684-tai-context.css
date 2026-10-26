@@ -132,3 +132,25 @@
 .tai-contextual-settings .taui-target-input input { width:72px; }
 .tai-contextual-settings .taui-profile-id { opacity:.75; }
 .tai-contextual-settings .taui-probe { justify-self:start;font-size:11px;padding:2px 8px; }
+
+/* v6.8.5.4 owner refinement: one geometry for the real stage and its inert header anchor.
+   The anchor retains that geometry on Tuning, where the one Companion is hidden. */
+.test-lab { --tai-stage-columns: minmax(210px,250px) minmax(0,1fr); --tai-stage-gap: 14px; --tai-stage-padding: 0; --tai-stage-column: 2; }
+.test-lab .tl-stage-host { position: relative; }
+.test-lab .tai-panel[data-taui][data-taui-settings="contextual"], .test-lab .tai-layout-anchor {
+  grid-template-columns: var(--tai-stage-columns); gap: var(--tai-stage-gap); padding: var(--tai-stage-padding);
+}
+.test-lab .tai-layout-anchor { position: absolute; inset: 0; display: grid; visibility: hidden; pointer-events: none; }
+.test-lab [data-tai-stage-anchor] { grid-column: var(--tai-stage-column); min-width: 0; }
+@media (max-width: 1180px), (max-height: 639px) {
+  .test-lab { --tai-stage-gap: 20px; --tai-stage-padding: 8px 4px 24px; }
+}
+@media (max-width: 1180px) { .test-lab { --tai-stage-column: 1 / -1; } }
+@media (max-width: 1000px) { .test-lab { --tai-stage-columns: minmax(0,1fr); } }
+/* Move only the unchanged visualization frame by a small share of its own height.
+   Grid tracks, composer clearance, renderer dimensions and Full/Mini host movement stay intact. */
+.tai-panel[data-taui][data-tai-mode="full"] .tai-stage-frame { translate: 0 -3%; }
+/* Always discoverable over busy content; full contrast on hover/focus, same controls and hit areas. */
+.tai-dock .tai-dock-actions { opacity: .88; transform: none; }
+.tai-dock .tai-dock-actions .btn { background: color-mix(in srgb, var(--bg2) 94%, transparent); color: var(--text); border: 1px solid var(--border); box-shadow: 0 1px 5px #0003; }
+.tai-dock:is(:hover, :focus-within) .tai-dock-actions { opacity: 1; }

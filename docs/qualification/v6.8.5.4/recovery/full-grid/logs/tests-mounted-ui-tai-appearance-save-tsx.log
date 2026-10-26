@@ -1,0 +1,4 @@
+PASS v6851.e.save_appearance_survives_a_restart_without_render_time_requests — production-mount+production-callsite @ TaiCompanion Save appearance → TestLab onSave → saveAppearance → launcher /tai/preferences/appearance → createAppearanceStore; restart → cachedAppearance → TaiCompanion restore
+PASS v6851.e.tuning_appearance_restores_from_the_file_and_steps_back — production-mount+production-callsite @ TaiTuningWorkspace Appearance → TaiAppearancePanel → readSavedAppearance / restorePreviousAppearance → cacheAppearance → TaiCompanion restore (hidden stage, same TAI)
+
+v6.8.5.1 #57 — Save appearance mounted in Test Lab with the real launcher store (temporary folder; no WebGL pixels or Mac restart claimed): all production assertions passed. $0 — no provider, no network.

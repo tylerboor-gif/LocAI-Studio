@@ -42,7 +42,6 @@
 .taui-composer {position:relative;bottom:auto;box-shadow:0 10px 36px #0004;border-color:color-mix(in srgb,var(--accent) 35%,var(--border))}
 .taui-composer:focus-within {box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 65%,transparent),0 12px 40px #0005}
 .test-lab .taui-destinations {width:auto;max-width:100%;border-radius:999px;padding:5px 12px}
-.taui-greeting p {margin:2px 0}
 .taui-composer .tai-composer-preview {max-height:18vh;overflow:auto}
 .hub-batch-work {padding:12px;border:1px solid var(--border);border-radius:12px;margin-bottom:12px}
 .hub-batch-work fieldset {display:grid;gap:10px;border:0;min-width:0}

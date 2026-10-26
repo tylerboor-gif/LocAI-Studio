@@ -1,0 +1,8 @@
+PASS v685.gate_c.decision_lab_shows_the_selected_candidates_readiness — production-mount+production-behavior @ DecisionLab Candidate select → AppleGovernorReadinessCard (appleModel.availability) | QwenReadinessCard
+PASS v685.gate_d.apple_case_admission_before_execution — production-mount+production-behavior @ DecisionLab prepare → previewAudition → withoutUnanswerableCases (adapter.answerable: Apple context budget) → excluded list with measurements | no preview when nothing fits
+
+v6.8.5 Gate C Decision Lab: the selected candidate's readiness: all production assertions passed. $0 — no provider, no network.
+
+── stderr ──
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer

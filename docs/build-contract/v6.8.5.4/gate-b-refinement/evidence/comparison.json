@@ -1,0 +1,1874 @@
+[
+  {
+    "scheme": "light",
+    "width": 3440,
+    "view": "tai-companion",
+    "before": {
+      "anchor": {
+        "x": 536,
+        "y": 215,
+        "width": 2584,
+        "height": 1213,
+        "bottom": 1428,
+        "right": 3120
+      },
+      "liveAnchor": {
+        "x": 1828,
+        "y": 763.296875,
+        "radius": 391.174375
+      },
+      "horizonX": "1828px",
+      "horizonY": "763.296875px",
+      "host": {
+        "x": 536,
+        "y": 248.59375,
+        "width": 2584,
+        "height": 1029.40625,
+        "bottom": 1278,
+        "right": 3120
+      },
+      "header": {
+        "x": 256,
+        "y": 116,
+        "width": 2880,
+        "height": 36,
+        "bottom": 152,
+        "right": 3136
+      },
+      "nav": {
+        "x": 375.46875,
+        "y": 116,
+        "width": 210.65625,
+        "height": 36,
+        "bottom": 152,
+        "right": 586.125
+      },
+      "greeting": {
+        "x": 1528,
+        "y": 124.40625,
+        "width": 600,
+        "height": 19.1875,
+        "bottom": 143.59375,
+        "right": 2128
+      },
+      "stage": {
+        "x": 536,
+        "y": 248.59375,
+        "width": 2584,
+        "height": 1179.40625,
+        "bottom": 1428,
+        "right": 3120
+      },
+      "frame": {
+        "x": 536,
+        "y": 248.59375,
+        "width": 2584,
+        "height": 1029.40625,
+        "bottom": 1278,
+        "right": 3120
+      },
+      "composer": {
+        "x": 1198,
+        "y": 1302,
+        "width": 1260,
+        "height": 106,
+        "bottom": 1408,
+        "right": 2458
+      },
+      "canvases": 3,
+      "overflow": false
+    },
+    "metrics": {
+      "anchor": {
+        "x": 536,
+        "y": 215,
+        "width": 2584,
+        "height": 1213,
+        "bottom": 1428,
+        "right": 3120
+      },
+      "liveAnchor": {
+        "x": 1828,
+        "y": 732.4146881103516,
+        "radius": 391.174375
+      },
+      "horizonX": "1828px",
+      "horizonY": "732.4146881103516px",
+      "host": {
+        "x": 536,
+        "y": 217.71156311035156,
+        "width": 2584,
+        "height": 1029.40625,
+        "bottom": 1247.1178131103516,
+        "right": 3120
+      },
+      "header": {
+        "x": 256,
+        "y": 116,
+        "width": 2880,
+        "height": 36,
+        "bottom": 152,
+        "right": 3136
+      },
+      "nav": {
+        "x": 375.46875,
+        "y": 116,
+        "width": 210.65625,
+        "height": 36,
+        "bottom": 152,
+        "right": 586.125
+      },
+      "greeting": {
+        "x": 1528,
+        "y": 119.203125,
+        "width": 600,
+        "height": 29.578125,
+        "bottom": 148.78125,
+        "right": 2128
+      },
+      "stage": {
+        "x": 536,
+        "y": 248.59375,
+        "width": 2584,
+        "height": 1179.40625,
+        "bottom": 1428,
+        "right": 3120
+      },
+      "frame": {
+        "x": 536,
+        "y": 217.71156311035156,
+        "width": 2584,
+        "height": 1029.40625,
+        "bottom": 1247.1178131103516,
+        "right": 3120
+      },
+      "composer": {
+        "x": 1198,
+        "y": 1302,
+        "width": 1260,
+        "height": 106,
+        "bottom": 1408,
+        "right": 2458
+      },
+      "canvases": 3,
+      "overflow": false
+    },
+    "errors": [],
+    "centerError": 0.0,
+    "stageCenterDelta": -30.882186889648438,
+    "composerTopDelta": 0
+  },
+  {
+    "scheme": "light",
+    "width": 3440,
+    "view": "tai-tuning",
+    "metrics": {
+      "anchor": {
+        "x": 536,
+        "y": 215,
+        "width": 2584,
+        "height": 1213,
+        "bottom": 1428,
+        "right": 3120
+      },
+      "liveAnchor": {
+        "x": 1720.1875,
+        "y": 1261.1875,
+        "radius": 68.88
+      },
+      "horizonX": "",
+      "horizonY": "",
+      "host": null,
+      "header": {
+        "x": 256,
+        "y": 116,
+        "width": 2880,
+        "height": 36,
+        "bottom": 152,
+        "right": 3136
+      },
+      "nav": {
+        "x": 375.46875,
+        "y": 116,
+        "width": 210.65625,
+        "height": 36,
+        "bottom": 152,
+        "right": 586.125
+      },
+      "greeting": {
+        "x": 1528,
+        "y": 119.203125,
+        "width": 600,
+        "height": 29.578125,
+        "bottom": 148.78125,
+        "right": 2128
+      },
+      "stage": {
+        "x": 0,
+        "y": 0,
+        "width": 0,
+        "height": 0,
+        "bottom": 0,
+        "right": 0
+      },
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "width": 0,
+        "height": 0,
+        "bottom": 0,
+        "right": 0
+      },
+      "composer": {
+        "x": 0,
+        "y": 0,
+        "width": 0,
+        "height": 0,
+        "bottom": 0,
+        "right": 0
+      },
+      "canvases": 5,
+      "overflow": false
+    },
+    "errors": [],
+    "centerError": 0.0
+  },
+  {
+    "scheme": "light",
+    "width": 1440,
+    "view": "tai-companion",
+    "before": {
+      "anchor": {
+        "x": 536,
+        "y": 215,
+        "width": 584,
+        "height": 773,
+        "bottom": 988,
+        "right": 1120
+      },
+      "liveAnchor": {
+        "x": 828,
+        "y": 568.890625,
+        "radius": 204.523125
+      },
+      "horizonX": "828px",
+      "horizonY": "568.890625px",
+      "host": {
+        "x": 536,
+        "y": 299.78125,
+        "width": 584,
+        "height": 538.21875,
+        "bottom": 838,
+        "right": 1120
+      },
+      "header": {
+        "x": 256,
+        "y": 116,
+        "width": 880,
+        "height": 36,
+        "bottom": 152,
+        "right": 1136
+      },
+      "nav": {
+        "x": 375.46875,
+        "y": 116,
+        "width": 210.65625,
+        "height": 36,
+        "bottom": 152,
+        "right": 586.125
+      },
+      "greeting": {
+        "x": 604.125,
+        "y": 124.40625,
+        "width": 447.75,
+        "height": 19.1875,
+        "bottom": 143.59375,
+        "right": 1051.875
+      },
+      "stage": {
+        "x": 536,
+        "y": 299.78125,
+        "width": 584,
+        "height": 688.21875,
+        "bottom": 988,
+        "right": 1120
+      },
+      "frame": {
+        "x": 536,
+        "y": 299.78125,
+        "width": 584,
+        "height": 538.21875,
+        "bottom": 838,
+        "right": 1120
+      },
+      "composer": {
+        "x": 548,
+        "y": 862,
+        "width": 560,
+        "height": 106,
+        "bottom": 968,
+        "right": 1108
+      },
+      "canvases": 3,
+      "overflow": false
+    },
+    "metrics": {
+      "anchor": {
+        "x": 536,
+        "y": 215,
+        "width": 584,
+        "height": 773,
+        "bottom": 988,
+        "right": 1120
+      },
+      "liveAnchor": {
+        "x": 828,
+        "y": 552.7440490722656,
+        "radius": 204.523125
+      },
+      "horizonX": "828px",
+      "horizonY": "552.7440490722656px",
+      "host": {
+        "x": 536,
+        "y": 283.6346740722656,
+        "width": 584,
+        "height": 538.21875,
+        "bottom": 821.8534240722656,
+        "right": 1120
+      },
+      "header": {
+        "x": 256,
+        "y": 116,
+        "width": 880,
+        "height": 36,
+        "bottom": 152,
+        "right": 1136
+      },
+      "nav": {
+        "x": 375.46875,
+        "y": 116,
+        "width": 210.65625,
+        "height": 36,
+        "bottom": 152,
+        "right": 586.125
+      },
+      "greeting": {
+        "x": 604.125,
+        "y": 119.203125,
+        "width": 447.75,
+        "height": 29.578125,
+        "bottom": 148.78125,
+        "right": 1051.875
+      },
+      "stage": {
+        "x": 536,
+        "y": 299.78125,
+        "width": 584,
+        "height": 688.21875,
+        "bottom": 988,
+        "right": 1120
+      },
+      "frame": {
+        "x": 536,
+        "y": 283.6346740722656,
+        "width": 584,
+        "height": 538.21875,
+        "bottom": 821.8534240722656,
+        "right": 1120
+      },
+      "composer": {
+        "x": 548,
+        "y": 862,
+        "width": 560,
+        "height": 106,
+        "bottom": 968,
+        "right": 1108
+      },
+      "canvases": 3,
+      "overflow": false
+    },
+    "errors": [],
+    "centerError": 0.0,
+    "stageCenterDelta": -16.146575927734375,
+    "composerTopDelta": 0
+  },
+  {
+    "scheme": "light",
+    "width": 1440,
+    "view": "tai-tuning",
+    "metrics": {
+      "anchor": {
+        "x": 536,
+        "y": 215,
+        "width": 584,
+        "height": 773,
+        "bottom": 988,
+        "right": 1120
+      },
+      "liveAnchor": {
+        "x": 1062.1875,
+        "y": 147.1875,
+        "radius": 60.48
+      },
+      "horizonX": "",
+      "horizonY": "",
+      "host": null,
+      "header": {
+        "x": 256,
+        "y": 116,
+        "width": 880,
+        "height": 36,
+        "bottom": 152,
+        "right": 1136
+      },
+      "nav": {
+        "x": 375.46875,
+        "y": 116,
+        "width": 210.65625,
+        "height": 36,
+        "bottom": 152,
+        "right": 586.125
+      },
+      "greeting": {
+        "x": 604.125,
+        "y": 119.203125,
+        "width": 447.75,
+        "height": 29.578125,
+        "bottom": 148.78125,
+        "right": 1051.875
+      },
+      "stage": {
+        "x": 0,
+        "y": 0,
+        "width": 0,
+        "height": 0,
+        "bottom": 0,
+        "right": 0
+      },
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "width": 0,
+        "height": 0,
+        "bottom": 0,
+        "right": 0
+      },
+      "composer": {
+        "x": 0,
+        "y": 0,
+        "width": 0,
+        "height": 0,
+        "bottom": 0,
+        "right": 0
+      },
+      "canvases": 5,
+      "overflow": false
+    },
+    "errors": [],
+    "centerError": 0.0
+  },
+  {
+    "scheme": "light",
+    "width": 1100,
+    "view": "tai-companion",
+    "before": {
+      "anchor": {
+        "x": 282,
+        "y": 270.1875,
+        "width": 488,
+        "height": 2653.875,
+        "bottom": 2924.0625,
+        "right": 770
+      },
+      "liveAnchor": {
+        "x": 526,
+        "y": 656.96875,
+        "radius": 185.44
+      },
+      "horizonX": "526px",
+      "horizonY": "656.96875px",
+      "host": {
+        "x": 282,
+        "y": 366.96875,
+        "width": 488,
+        "height": 580,
+        "bottom": 946.96875,
+        "right": 770
+      },
+      "header": {
+        "x": 256,
+        "y": 116,
+        "width": 540,
+        "height": 73.1875,
+        "bottom": 189.1875,
+        "right": 796
+      },
+      "nav": {
+        "x": 364.890625,
+        "y": 116,
+        "width": 210.65625,
+        "height": 36,
+        "bottom": 152,
+        "right": 575.546875
+      },
+      "greeting": {
+        "x": 256,
+        "y": 170,
+        "width": 540,
+        "height": 19.1875,
+        "bottom": 189.1875,
+        "right": 796
+      },
+      "stage": {
+        "x": 282,
+        "y": 366.96875,
+        "width": 488,
+        "height": 730,
+        "bottom": 1096.96875,
+        "right": 770
+      },
+      "frame": {
+        "x": 282,
+        "y": 366.96875,
+        "width": 488,
+        "height": 580,
+        "bottom": 946.96875,
+        "right": 770
+      },
+      "composer": {
+        "x": 294,
+        "y": 970.96875,
+        "width": 464,
+        "height": 106,
+        "bottom": 1076.96875,
+        "right": 758
+      },
+      "canvases": 3,
+      "overflow": false
+    },
+    "metrics": {
+      "anchor": {
+        "x": 282,
+        "y": 270.1875,
+        "width": 488,
+        "height": 2653.875,
+        "bottom": 2924.0625,
+        "right": 770
+      },
+      "liveAnchor": {
+        "x": 526,
+        "y": 639.5687561035156,
+        "radius": 185.44
+      },
+      "horizonX": "526px",
+      "horizonY": "639.5687561035156px",
+      "host": {
+        "x": 282,
+        "y": 349.5687561035156,
+        "width": 488,
+        "height": 580,
+        "bottom": 929.5687561035156,
+        "right": 770
+      },
+      "header": {
+        "x": 256,
+        "y": 116,
+        "width": 540,
+        "height": 73.1875,
+        "bottom": 189.1875,
+        "right": 796
+      },
+      "nav": {
+        "x": 364.890625,
+        "y": 116,
+        "width": 210.65625,
+        "height": 36,
+        "bottom": 152,
+        "right": 575.546875
+      },
+      "greeting": {
+        "x": 256,
+        "y": 159.609375,
+        "width": 540,
+        "height": 29.578125,
+        "bottom": 189.1875,
+        "right": 796
+      },
+      "stage": {
+        "x": 282,
+        "y": 366.96875,
+        "width": 488,
+        "height": 730,
+        "bottom": 1096.96875,
+        "right": 770
+      },
+      "frame": {
+        "x": 282,
+        "y": 349.5687561035156,
+        "width": 488,
+        "height": 580,
+        "bottom": 929.5687561035156,
+        "right": 770
+      },
+      "composer": {
+        "x": 294,
+        "y": 970.96875,
+        "width": 464,
+        "height": 106,
+        "bottom": 1076.96875,
+        "right": 758
+      },
+      "canvases": 3,
+      "overflow": false
+    },
+    "errors": [],
+    "centerError": 0.0,
+    "stageCenterDelta": -17.399993896484375,
+    "composerTopDelta": 0.0
+  },
+  {
+    "scheme": "light",
+    "width": 1100,
+    "view": "tai-tuning",
+    "metrics": {
+      "anchor": {
+        "x": 282,
+        "y": 270.1875,
+        "width": 488,
+        "height": 4007.578125,
+        "bottom": 4277.765625,
+        "right": 770
+      },
+      "liveAnchor": {
+        "x": 310.390625,
+        "y": 482.390625,
+        "radius": 53.76
+      },
+      "horizonX": "",
+      "horizonY": "",
+      "host": null,
+      "header": {
+        "x": 256,
+        "y": 116,
+        "width": 540,
+        "height": 73.1875,
+        "bottom": 189.1875,
+        "right": 796
+      },
+      "nav": {
+        "x": 364.890625,
+        "y": 116,
+        "width": 210.65625,
+        "height": 36,
+        "bottom": 152,
+        "right": 575.546875
+      },
+      "greeting": {
+        "x": 256,
+        "y": 159.609375,
+        "width": 540,
+        "height": 29.578125,
+        "bottom": 189.1875,
+        "right": 796
+      },
+      "stage": {
+        "x": 0,
+        "y": 0,
+        "width": 0,
+        "height": 0,
+        "bottom": 0,
+        "right": 0
+      },
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "width": 0,
+        "height": 0,
+        "bottom": 0,
+        "right": 0
+      },
+      "composer": {
+        "x": 0,
+        "y": 0,
+        "width": 0,
+        "height": 0,
+        "bottom": 0,
+        "right": 0
+      },
+      "canvases": 5,
+      "overflow": false
+    },
+    "errors": [],
+    "centerError": 0.0
+  },
+  {
+    "scheme": "light",
+    "width": 800,
+    "view": "tai-companion",
+    "before": {
+      "anchor": {
+        "x": 282,
+        "y": 333.765625,
+        "width": 188,
+        "height": 3518.4375,
+        "bottom": 3852.203125,
+        "right": 470
+      },
+      "liveAnchor": {
+        "x": 376,
+        "y": 761.734375,
+        "radius": 71.44
+      },
+      "horizonX": "376px",
+      "horizonY": "761.734375px",
+      "host": {
+        "x": 282,
+        "y": 471.734375,
+        "width": 188,
+        "height": 580,
+        "bottom": 1051.734375,
+        "right": 470
+      },
+      "header": {
+        "x": 256,
+        "y": 116,
+        "width": 240,
+        "height": 116.765625,
+        "bottom": 232.765625,
+        "right": 496
+      },
+      "nav": {
+        "x": 256,
+        "y": 159.578125,
+        "width": 210.65625,
+        "height": 36,
+        "bottom": 195.578125,
+        "right": 466.65625
+      },
+      "greeting": {
+        "x": 256,
+        "y": 213.578125,
+        "width": 240,
+        "height": 19.1875,
+        "bottom": 232.765625,
+        "right": 496
+      },
+      "stage": {
+        "x": 282,
+        "y": 471.734375,
+        "width": 188,
+        "height": 730,
+        "bottom": 1201.734375,
+        "right": 470
+      },
+      "frame": {
+        "x": 282,
+        "y": 471.734375,
+        "width": 188,
+        "height": 580,
+        "bottom": 1051.734375,
+        "right": 470
+      },
+      "composer": {
+        "x": 294,
+        "y": 1075.734375,
+        "width": 164,
+        "height": 106,
+        "bottom": 1181.734375,
+        "right": 458
+      },
+      "canvases": 3,
+      "overflow": false
+    },
+    "metrics": {
+      "anchor": {
+        "x": 282,
+        "y": 333.765625,
+        "width": 188,
+        "height": 3518.4375,
+        "bottom": 3852.203125,
+        "right": 470
+      },
+      "liveAnchor": {
+        "x": 376,
+        "y": 744.3343811035156,
+        "radius": 71.44
+      },
+      "horizonX": "376px",
+      "horizonY": "744.3343811035156px",
+      "host": {
+        "x": 282,
+        "y": 454.3343811035156,
+        "width": 188,
+        "height": 580,
+        "bottom": 1034.3343811035156,
+        "right": 470
+      },
+      "header": {
+        "x": 256,
+        "y": 116,
+        "width": 240,
+        "height": 116.765625,
+        "bottom": 232.765625,
+        "right": 496
+      },
+      "nav": {
+        "x": 256,
+        "y": 159.578125,
+        "width": 210.65625,
+        "height": 36,
+        "bottom": 195.578125,
+        "right": 466.65625
+      },
+      "greeting": {
+        "x": 256,
+        "y": 203.1875,
+        "width": 240,
+        "height": 29.578125,
+        "bottom": 232.765625,
+        "right": 496
+      },
+      "stage": {
+        "x": 282,
+        "y": 471.734375,
+        "width": 188,
+        "height": 730,
+        "bottom": 1201.734375,
+        "right": 470
+      },
+      "frame": {
+        "x": 282,
+        "y": 454.3343811035156,
+        "width": 188,
+        "height": 580,
+        "bottom": 1034.3343811035156,
+        "right": 470
+      },
+      "composer": {
+        "x": 294,
+        "y": 1075.734375,
+        "width": 164,
+        "height": 106,
+        "bottom": 1181.734375,
+        "right": 458
+      },
+      "canvases": 3,
+      "overflow": false
+    },
+    "errors": [],
+    "centerError": 0.0,
+    "stageCenterDelta": -17.399993896484375,
+    "composerTopDelta": 0.0
+  },
+  {
+    "scheme": "light",
+    "width": 800,
+    "view": "tai-tuning",
+    "metrics": {
+      "anchor": {
+        "x": 282,
+        "y": 333.765625,
+        "width": 188,
+        "height": 17861.46875,
+        "bottom": 18195.234375,
+        "right": 470
+      },
+      "liveAnchor": {
+        "x": 310.390625,
+        "y": 843.390625,
+        "radius": 53.76
+      },
+      "horizonX": "",
+      "horizonY": "",
+      "host": null,
+      "header": {
+        "x": 256,
+        "y": 116,
+        "width": 240,
+        "height": 116.765625,
+        "bottom": 232.765625,
+        "right": 496
+      },
+      "nav": {
+        "x": 256,
+        "y": 159.578125,
+        "width": 210.65625,
+        "height": 36,
+        "bottom": 195.578125,
+        "right": 466.65625
+      },
+      "greeting": {
+        "x": 256,
+        "y": 203.1875,
+        "width": 240,
+        "height": 29.578125,
+        "bottom": 232.765625,
+        "right": 496
+      },
+      "stage": {
+        "x": 0,
+        "y": 0,
+        "width": 0,
+        "height": 0,
+        "bottom": 0,
+        "right": 0
+      },
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "width": 0,
+        "height": 0,
+        "bottom": 0,
+        "right": 0
+      },
+      "composer": {
+        "x": 0,
+        "y": 0,
+        "width": 0,
+        "height": 0,
+        "bottom": 0,
+        "right": 0
+      },
+      "canvases": 5,
+      "overflow": false
+    },
+    "errors": [],
+    "centerError": 0.0
+  },
+  {
+    "scheme": "dark",
+    "width": 3440,
+    "view": "tai-companion",
+    "before": {
+      "anchor": {
+        "x": 536,
+        "y": 215,
+        "width": 2584,
+        "height": 1213,
+        "bottom": 1428,
+        "right": 3120
+      },
+      "liveAnchor": {
+        "x": 1828,
+        "y": 763.296875,
+        "radius": 391.174375
+      },
+      "horizonX": "1828px",
+      "horizonY": "763.296875px",
+      "host": {
+        "x": 536,
+        "y": 248.59375,
+        "width": 2584,
+        "height": 1029.40625,
+        "bottom": 1278,
+        "right": 3120
+      },
+      "header": {
+        "x": 256,
+        "y": 116,
+        "width": 2880,
+        "height": 36,
+        "bottom": 152,
+        "right": 3136
+      },
+      "nav": {
+        "x": 375.46875,
+        "y": 116,
+        "width": 210.65625,
+        "height": 36,
+        "bottom": 152,
+        "right": 586.125
+      },
+      "greeting": {
+        "x": 1528,
+        "y": 124.40625,
+        "width": 600,
+        "height": 19.1875,
+        "bottom": 143.59375,
+        "right": 2128
+      },
+      "stage": {
+        "x": 536,
+        "y": 248.59375,
+        "width": 2584,
+        "height": 1179.40625,
+        "bottom": 1428,
+        "right": 3120
+      },
+      "frame": {
+        "x": 536,
+        "y": 248.59375,
+        "width": 2584,
+        "height": 1029.40625,
+        "bottom": 1278,
+        "right": 3120
+      },
+      "composer": {
+        "x": 1198,
+        "y": 1302,
+        "width": 1260,
+        "height": 106,
+        "bottom": 1408,
+        "right": 2458
+      },
+      "canvases": 3,
+      "overflow": false
+    },
+    "metrics": {
+      "anchor": {
+        "x": 536,
+        "y": 215,
+        "width": 2584,
+        "height": 1213,
+        "bottom": 1428,
+        "right": 3120
+      },
+      "liveAnchor": {
+        "x": 1828,
+        "y": 732.4146881103516,
+        "radius": 391.174375
+      },
+      "horizonX": "1828px",
+      "horizonY": "732.4146881103516px",
+      "host": {
+        "x": 536,
+        "y": 217.71156311035156,
+        "width": 2584,
+        "height": 1029.40625,
+        "bottom": 1247.1178131103516,
+        "right": 3120
+      },
+      "header": {
+        "x": 256,
+        "y": 116,
+        "width": 2880,
+        "height": 36,
+        "bottom": 152,
+        "right": 3136
+      },
+      "nav": {
+        "x": 375.46875,
+        "y": 116,
+        "width": 210.65625,
+        "height": 36,
+        "bottom": 152,
+        "right": 586.125
+      },
+      "greeting": {
+        "x": 1528,
+        "y": 119.203125,
+        "width": 600,
+        "height": 29.578125,
+        "bottom": 148.78125,
+        "right": 2128
+      },
+      "stage": {
+        "x": 536,
+        "y": 248.59375,
+        "width": 2584,
+        "height": 1179.40625,
+        "bottom": 1428,
+        "right": 3120
+      },
+      "frame": {
+        "x": 536,
+        "y": 217.71156311035156,
+        "width": 2584,
+        "height": 1029.40625,
+        "bottom": 1247.1178131103516,
+        "right": 3120
+      },
+      "composer": {
+        "x": 1198,
+        "y": 1302,
+        "width": 1260,
+        "height": 106,
+        "bottom": 1408,
+        "right": 2458
+      },
+      "canvases": 3,
+      "overflow": false
+    },
+    "errors": [],
+    "centerError": 0.0,
+    "stageCenterDelta": -30.882186889648438,
+    "composerTopDelta": 0
+  },
+  {
+    "scheme": "dark",
+    "width": 3440,
+    "view": "tai-tuning",
+    "metrics": {
+      "anchor": {
+        "x": 536,
+        "y": 215,
+        "width": 2584,
+        "height": 1213,
+        "bottom": 1428,
+        "right": 3120
+      },
+      "liveAnchor": {
+        "x": 1720.1875,
+        "y": 1261.1875,
+        "radius": 68.88
+      },
+      "horizonX": "",
+      "horizonY": "",
+      "host": null,
+      "header": {
+        "x": 256,
+        "y": 116,
+        "width": 2880,
+        "height": 36,
+        "bottom": 152,
+        "right": 3136
+      },
+      "nav": {
+        "x": 375.46875,
+        "y": 116,
+        "width": 210.65625,
+        "height": 36,
+        "bottom": 152,
+        "right": 586.125
+      },
+      "greeting": {
+        "x": 1528,
+        "y": 119.203125,
+        "width": 600,
+        "height": 29.578125,
+        "bottom": 148.78125,
+        "right": 2128
+      },
+      "stage": {
+        "x": 0,
+        "y": 0,
+        "width": 0,
+        "height": 0,
+        "bottom": 0,
+        "right": 0
+      },
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "width": 0,
+        "height": 0,
+        "bottom": 0,
+        "right": 0
+      },
+      "composer": {
+        "x": 0,
+        "y": 0,
+        "width": 0,
+        "height": 0,
+        "bottom": 0,
+        "right": 0
+      },
+      "canvases": 5,
+      "overflow": false
+    },
+    "errors": [],
+    "centerError": 0.0
+  },
+  {
+    "scheme": "dark",
+    "width": 1440,
+    "view": "tai-companion",
+    "before": {
+      "anchor": {
+        "x": 536,
+        "y": 215,
+        "width": 584,
+        "height": 773,
+        "bottom": 988,
+        "right": 1120
+      },
+      "liveAnchor": {
+        "x": 828,
+        "y": 568.890625,
+        "radius": 204.523125
+      },
+      "horizonX": "828px",
+      "horizonY": "568.890625px",
+      "host": {
+        "x": 536,
+        "y": 299.78125,
+        "width": 584,
+        "height": 538.21875,
+        "bottom": 838,
+        "right": 1120
+      },
+      "header": {
+        "x": 256,
+        "y": 116,
+        "width": 880,
+        "height": 36,
+        "bottom": 152,
+        "right": 1136
+      },
+      "nav": {
+        "x": 375.46875,
+        "y": 116,
+        "width": 210.65625,
+        "height": 36,
+        "bottom": 152,
+        "right": 586.125
+      },
+      "greeting": {
+        "x": 604.125,
+        "y": 124.40625,
+        "width": 447.75,
+        "height": 19.1875,
+        "bottom": 143.59375,
+        "right": 1051.875
+      },
+      "stage": {
+        "x": 536,
+        "y": 299.78125,
+        "width": 584,
+        "height": 688.21875,
+        "bottom": 988,
+        "right": 1120
+      },
+      "frame": {
+        "x": 536,
+        "y": 299.78125,
+        "width": 584,
+        "height": 538.21875,
+        "bottom": 838,
+        "right": 1120
+      },
+      "composer": {
+        "x": 548,
+        "y": 862,
+        "width": 560,
+        "height": 106,
+        "bottom": 968,
+        "right": 1108
+      },
+      "canvases": 3,
+      "overflow": false
+    },
+    "metrics": {
+      "anchor": {
+        "x": 536,
+        "y": 215,
+        "width": 584,
+        "height": 773,
+        "bottom": 988,
+        "right": 1120
+      },
+      "liveAnchor": {
+        "x": 828,
+        "y": 552.7440490722656,
+        "radius": 204.523125
+      },
+      "horizonX": "828px",
+      "horizonY": "552.7440490722656px",
+      "host": {
+        "x": 536,
+        "y": 283.6346740722656,
+        "width": 584,
+        "height": 538.21875,
+        "bottom": 821.8534240722656,
+        "right": 1120
+      },
+      "header": {
+        "x": 256,
+        "y": 116,
+        "width": 880,
+        "height": 36,
+        "bottom": 152,
+        "right": 1136
+      },
+      "nav": {
+        "x": 375.46875,
+        "y": 116,
+        "width": 210.65625,
+        "height": 36,
+        "bottom": 152,
+        "right": 586.125
+      },
+      "greeting": {
+        "x": 604.125,
+        "y": 119.203125,
+        "width": 447.75,
+        "height": 29.578125,
+        "bottom": 148.78125,
+        "right": 1051.875
+      },
+      "stage": {
+        "x": 536,
+        "y": 299.78125,
+        "width": 584,
+        "height": 688.21875,
+        "bottom": 988,
+        "right": 1120
+      },
+      "frame": {
+        "x": 536,
+        "y": 283.6346740722656,
+        "width": 584,
+        "height": 538.21875,
+        "bottom": 821.8534240722656,
+        "right": 1120
+      },
+      "composer": {
+        "x": 548,
+        "y": 862,
+        "width": 560,
+        "height": 106,
+        "bottom": 968,
+        "right": 1108
+      },
+      "canvases": 3,
+      "overflow": false
+    },
+    "errors": [],
+    "centerError": 0.0,
+    "stageCenterDelta": -16.146575927734375,
+    "composerTopDelta": 0
+  },
+  {
+    "scheme": "dark",
+    "width": 1440,
+    "view": "tai-tuning",
+    "metrics": {
+      "anchor": {
+        "x": 536,
+        "y": 215,
+        "width": 584,
+        "height": 773,
+        "bottom": 988,
+        "right": 1120
+      },
+      "liveAnchor": {
+        "x": 1062.1875,
+        "y": 147.1875,
+        "radius": 60.48
+      },
+      "horizonX": "",
+      "horizonY": "",
+      "host": null,
+      "header": {
+        "x": 256,
+        "y": 116,
+        "width": 880,
+        "height": 36,
+        "bottom": 152,
+        "right": 1136
+      },
+      "nav": {
+        "x": 375.46875,
+        "y": 116,
+        "width": 210.65625,
+        "height": 36,
+        "bottom": 152,
+        "right": 586.125
+      },
+      "greeting": {
+        "x": 604.125,
+        "y": 119.203125,
+        "width": 447.75,
+        "height": 29.578125,
+        "bottom": 148.78125,
+        "right": 1051.875
+      },
+      "stage": {
+        "x": 0,
+        "y": 0,
+        "width": 0,
+        "height": 0,
+        "bottom": 0,
+        "right": 0
+      },
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "width": 0,
+        "height": 0,
+        "bottom": 0,
+        "right": 0
+      },
+      "composer": {
+        "x": 0,
+        "y": 0,
+        "width": 0,
+        "height": 0,
+        "bottom": 0,
+        "right": 0
+      },
+      "canvases": 5,
+      "overflow": false
+    },
+    "errors": [],
+    "centerError": 0.0
+  },
+  {
+    "scheme": "dark",
+    "width": 1100,
+    "view": "tai-companion",
+    "before": {
+      "anchor": {
+        "x": 282,
+        "y": 270.1875,
+        "width": 488,
+        "height": 2653.875,
+        "bottom": 2924.0625,
+        "right": 770
+      },
+      "liveAnchor": {
+        "x": 526,
+        "y": 656.96875,
+        "radius": 185.44
+      },
+      "horizonX": "526px",
+      "horizonY": "656.96875px",
+      "host": {
+        "x": 282,
+        "y": 366.96875,
+        "width": 488,
+        "height": 580,
+        "bottom": 946.96875,
+        "right": 770
+      },
+      "header": {
+        "x": 256,
+        "y": 116,
+        "width": 540,
+        "height": 73.1875,
+        "bottom": 189.1875,
+        "right": 796
+      },
+      "nav": {
+        "x": 364.890625,
+        "y": 116,
+        "width": 210.65625,
+        "height": 36,
+        "bottom": 152,
+        "right": 575.546875
+      },
+      "greeting": {
+        "x": 256,
+        "y": 170,
+        "width": 540,
+        "height": 19.1875,
+        "bottom": 189.1875,
+        "right": 796
+      },
+      "stage": {
+        "x": 282,
+        "y": 366.96875,
+        "width": 488,
+        "height": 730,
+        "bottom": 1096.96875,
+        "right": 770
+      },
+      "frame": {
+        "x": 282,
+        "y": 366.96875,
+        "width": 488,
+        "height": 580,
+        "bottom": 946.96875,
+        "right": 770
+      },
+      "composer": {
+        "x": 294,
+        "y": 970.96875,
+        "width": 464,
+        "height": 106,
+        "bottom": 1076.96875,
+        "right": 758
+      },
+      "canvases": 3,
+      "overflow": false
+    },
+    "metrics": {
+      "anchor": {
+        "x": 282,
+        "y": 270.1875,
+        "width": 488,
+        "height": 2653.875,
+        "bottom": 2924.0625,
+        "right": 770
+      },
+      "liveAnchor": {
+        "x": 526,
+        "y": 639.5687561035156,
+        "radius": 185.44
+      },
+      "horizonX": "526px",
+      "horizonY": "639.5687561035156px",
+      "host": {
+        "x": 282,
+        "y": 349.5687561035156,
+        "width": 488,
+        "height": 580,
+        "bottom": 929.5687561035156,
+        "right": 770
+      },
+      "header": {
+        "x": 256,
+        "y": 116,
+        "width": 540,
+        "height": 73.1875,
+        "bottom": 189.1875,
+        "right": 796
+      },
+      "nav": {
+        "x": 364.890625,
+        "y": 116,
+        "width": 210.65625,
+        "height": 36,
+        "bottom": 152,
+        "right": 575.546875
+      },
+      "greeting": {
+        "x": 256,
+        "y": 159.609375,
+        "width": 540,
+        "height": 29.578125,
+        "bottom": 189.1875,
+        "right": 796
+      },
+      "stage": {
+        "x": 282,
+        "y": 366.96875,
+        "width": 488,
+        "height": 730,
+        "bottom": 1096.96875,
+        "right": 770
+      },
+      "frame": {
+        "x": 282,
+        "y": 349.5687561035156,
+        "width": 488,
+        "height": 580,
+        "bottom": 929.5687561035156,
+        "right": 770
+      },
+      "composer": {
+        "x": 294,
+        "y": 970.96875,
+        "width": 464,
+        "height": 106,
+        "bottom": 1076.96875,
+        "right": 758
+      },
+      "canvases": 3,
+      "overflow": false
+    },
+    "errors": [],
+    "centerError": 0.0,
+    "stageCenterDelta": -17.399993896484375,
+    "composerTopDelta": 0.0
+  },
+  {
+    "scheme": "dark",
+    "width": 1100,
+    "view": "tai-tuning",
+    "metrics": {
+      "anchor": {
+        "x": 282,
+        "y": 270.1875,
+        "width": 488,
+        "height": 4007.578125,
+        "bottom": 4277.765625,
+        "right": 770
+      },
+      "liveAnchor": {
+        "x": 310.390625,
+        "y": 482.390625,
+        "radius": 53.76
+      },
+      "horizonX": "",
+      "horizonY": "",
+      "host": null,
+      "header": {
+        "x": 256,
+        "y": 116,
+        "width": 540,
+        "height": 73.1875,
+        "bottom": 189.1875,
+        "right": 796
+      },
+      "nav": {
+        "x": 364.890625,
+        "y": 116,
+        "width": 210.65625,
+        "height": 36,
+        "bottom": 152,
+        "right": 575.546875
+      },
+      "greeting": {
+        "x": 256,
+        "y": 159.609375,
+        "width": 540,
+        "height": 29.578125,
+        "bottom": 189.1875,
+        "right": 796
+      },
+      "stage": {
+        "x": 0,
+        "y": 0,
+        "width": 0,
+        "height": 0,
+        "bottom": 0,
+        "right": 0
+      },
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "width": 0,
+        "height": 0,
+        "bottom": 0,
+        "right": 0
+      },
+      "composer": {
+        "x": 0,
+        "y": 0,
+        "width": 0,
+        "height": 0,
+        "bottom": 0,
+        "right": 0
+      },
+      "canvases": 5,
+      "overflow": false
+    },
+    "errors": [],
+    "centerError": 0.0
+  },
+  {
+    "scheme": "dark",
+    "width": 800,
+    "view": "tai-companion",
+    "before": {
+      "anchor": {
+        "x": 282,
+        "y": 333.765625,
+        "width": 188,
+        "height": 3518.4375,
+        "bottom": 3852.203125,
+        "right": 470
+      },
+      "liveAnchor": {
+        "x": 376,
+        "y": 761.734375,
+        "radius": 71.44
+      },
+      "horizonX": "376px",
+      "horizonY": "761.734375px",
+      "host": {
+        "x": 282,
+        "y": 471.734375,
+        "width": 188,
+        "height": 580,
+        "bottom": 1051.734375,
+        "right": 470
+      },
+      "header": {
+        "x": 256,
+        "y": 116,
+        "width": 240,
+        "height": 116.765625,
+        "bottom": 232.765625,
+        "right": 496
+      },
+      "nav": {
+        "x": 256,
+        "y": 159.578125,
+        "width": 210.65625,
+        "height": 36,
+        "bottom": 195.578125,
+        "right": 466.65625
+      },
+      "greeting": {
+        "x": 256,
+        "y": 213.578125,
+        "width": 240,
+        "height": 19.1875,
+        "bottom": 232.765625,
+        "right": 496
+      },
+      "stage": {
+        "x": 282,
+        "y": 471.734375,
+        "width": 188,
+        "height": 730,
+        "bottom": 1201.734375,
+        "right": 470
+      },
+      "frame": {
+        "x": 282,
+        "y": 471.734375,
+        "width": 188,
+        "height": 580,
+        "bottom": 1051.734375,
+        "right": 470
+      },
+      "composer": {
+        "x": 294,
+        "y": 1075.734375,
+        "width": 164,
+        "height": 106,
+        "bottom": 1181.734375,
+        "right": 458
+      },
+      "canvases": 3,
+      "overflow": false
+    },
+    "metrics": {
+      "anchor": {
+        "x": 282,
+        "y": 333.765625,
+        "width": 188,
+        "height": 3518.4375,
+        "bottom": 3852.203125,
+        "right": 470
+      },
+      "liveAnchor": {
+        "x": 376,
+        "y": 744.3343811035156,
+        "radius": 71.44
+      },
+      "horizonX": "376px",
+      "horizonY": "744.3343811035156px",
+      "host": {
+        "x": 282,
+        "y": 454.3343811035156,
+        "width": 188,
+        "height": 580,
+        "bottom": 1034.3343811035156,
+        "right": 470
+      },
+      "header": {
+        "x": 256,
+        "y": 116,
+        "width": 240,
+        "height": 116.765625,
+        "bottom": 232.765625,
+        "right": 496
+      },
+      "nav": {
+        "x": 256,
+        "y": 159.578125,
+        "width": 210.65625,
+        "height": 36,
+        "bottom": 195.578125,
+        "right": 466.65625
+      },
+      "greeting": {
+        "x": 256,
+        "y": 203.1875,
+        "width": 240,
+        "height": 29.578125,
+        "bottom": 232.765625,
+        "right": 496
+      },
+      "stage": {
+        "x": 282,
+        "y": 471.734375,
+        "width": 188,
+        "height": 730,
+        "bottom": 1201.734375,
+        "right": 470
+      },
+      "frame": {
+        "x": 282,
+        "y": 454.3343811035156,
+        "width": 188,
+        "height": 580,
+        "bottom": 1034.3343811035156,
+        "right": 470
+      },
+      "composer": {
+        "x": 294,
+        "y": 1075.734375,
+        "width": 164,
+        "height": 106,
+        "bottom": 1181.734375,
+        "right": 458
+      },
+      "canvases": 3,
+      "overflow": false
+    },
+    "errors": [],
+    "centerError": 0.0,
+    "stageCenterDelta": -17.399993896484375,
+    "composerTopDelta": 0.0
+  },
+  {
+    "scheme": "dark",
+    "width": 800,
+    "view": "tai-tuning",
+    "metrics": {
+      "anchor": {
+        "x": 282,
+        "y": 333.765625,
+        "width": 188,
+        "height": 17861.46875,
+        "bottom": 18195.234375,
+        "right": 470
+      },
+      "liveAnchor": {
+        "x": 310.390625,
+        "y": 843.390625,
+        "radius": 53.76
+      },
+      "horizonX": "",
+      "horizonY": "",
+      "host": null,
+      "header": {
+        "x": 256,
+        "y": 116,
+        "width": 240,
+        "height": 116.765625,
+        "bottom": 232.765625,
+        "right": 496
+      },
+      "nav": {
+        "x": 256,
+        "y": 159.578125,
+        "width": 210.65625,
+        "height": 36,
+        "bottom": 195.578125,
+        "right": 466.65625
+      },
+      "greeting": {
+        "x": 256,
+        "y": 203.1875,
+        "width": 240,
+        "height": 29.578125,
+        "bottom": 232.765625,
+        "right": 496
+      },
+      "stage": {
+        "x": 0,
+        "y": 0,
+        "width": 0,
+        "height": 0,
+        "bottom": 0,
+        "right": 0
+      },
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "width": 0,
+        "height": 0,
+        "bottom": 0,
+        "right": 0
+      },
+      "composer": {
+        "x": 0,
+        "y": 0,
+        "width": 0,
+        "height": 0,
+        "bottom": 0,
+        "right": 0
+      },
+      "canvases": 5,
+      "overflow": false
+    },
+    "errors": [],
+    "centerError": 0.0
+  }
+]

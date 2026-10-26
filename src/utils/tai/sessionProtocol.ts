@@ -80,7 +80,7 @@ export interface TaiLocalGenerationReceipt {
 export interface TaiImageReceipt {
   source: 'camera' | 'screen';
   /** v6.8.5.3 Gate B — the transport-set origin of the owner turn that authorized this look. */
-  origin?: 'typed' | 'active-speech' | 'ambient-wake';
+  origin?: 'typed' | 'active-speech' | 'ambient-wake' | 'ambient-follow-up';
   consent: 'camera-look' | 'screen-look';
   /** The worker's own facts after decoding: original and model-input sizes, image tokens, blankness scalars. */
   format?: string; bytes?: number; sourceWidth?: number; sourceHeight?: number; width?: number; height?: number; tokens?: number;
@@ -128,7 +128,7 @@ export interface TaiUserTurnV1 {
   /** Number of partial revisions received; a cumulative replace increments this. */
   revisions: number;
   /** Local content-redacted final-event facts (UTF-16 length counts). No partial text is retained or sent to telemetry. */
-  transcriptionReceipt?: { source: TaiUtteranceSource; partialChars: number; finalChars: number; partialRevisions: number; finalAt: number; shorterFinal: boolean;
+  transcriptionReceipt?: { origin?: TaiImageReceipt['origin']; nativeAmbientAuthorized?: boolean; source: TaiUtteranceSource; partialChars: number; finalChars: number; partialRevisions: number; finalAt: number; shorterFinal: boolean;
     /** v6.8.5.3 Gate E reissue — how LocAI Voice closed this turn and the calibration it actually used (scalars only). */
     voiceTiming?: TaiVoiceTiming };
 }
@@ -310,7 +310,7 @@ export type TaiSessionEvent =
   | { type: 'mic.stopped'; epoch: number; at: number; reason: 'stop' | 'timeout' | 'device-lost' | 'permission-revoked' | 'switch' | 'error' }
   | { type: 'user.speech-started'; epoch: number; at: number }
   | { type: 'user.partial'; epoch: number; at: number; turnId: string; text: string; source: TaiUtteranceSource; cumulative: true }
-  | { type: 'user.final'; epoch: number; at: number; turnId: string; text: string; source: TaiUtteranceSource; revision?: boolean; voiceTiming?: TaiVoiceTiming }
+  | { type: 'user.final'; epoch: number; at: number; turnId: string; text: string; source: TaiUtteranceSource; revision?: boolean; voiceTiming?: TaiVoiceTiming; origin?: TaiImageReceipt['origin']; nativeAmbientAuthorized?: boolean }
   | { type: 'user.typed'; epoch: number; at: number; turnId: string; text: string }
   | { type: 'response.started'; epoch: number; at: number; responseId: string; source: TaiResponderSource; speechSource?: TaiAssistantTurnV1['speechSource']; model?: { requested: string; resolved: string | null } }
   | { type: 'response.local-receipt'; epoch: number; at: number; responseId: string; receipt: TaiLocalGenerationReceipt }
@@ -419,7 +419,7 @@ export function reduceTaiSession(s: TaiSessionV1, e: TaiSessionEvent): TaiSessio
           ...(r ? { transcriptionReceipt: { ...r, finalChars: e.text.length, ...(e.voiceTiming ? { voiceTiming: { ...r.voiceTiming, ...e.voiceTiming } } : {}) } } : {}) };
         return { ...s, turns: s.turns.map(t => (t.id === e.turnId ? revised : t)) };
       }
-      const turn: TaiUserTurnV1 = { ...(existing ?? { id: e.turnId, role: 'user', source: e.source, recognizedOn: recognizedOn(e.source), startedAt: e.at, revisions: 0 }), text: e.text, status: 'final', updatedAt: e.at, ...(e.source !== 'typed' ? {transcriptionReceipt:{source:e.source,partialChars:existing?.text.length??0,finalChars:e.text.length,partialRevisions:existing?.revisions??0,finalAt:e.at,shorterFinal:!!existing&&e.text.length<existing.text.length,...(e.voiceTiming?{voiceTiming:e.voiceTiming}:{})}} : {}) } as TaiUserTurnV1;
+      const turn: TaiUserTurnV1 = { ...(existing ?? { id: e.turnId, role: 'user', source: e.source, recognizedOn: recognizedOn(e.source), startedAt: e.at, revisions: 0 }), text: e.text, status: 'final', updatedAt: e.at, ...(e.source !== 'typed' ? {transcriptionReceipt:{source:e.source,...(e.origin ? { origin: e.origin } : {}), ...(e.nativeAmbientAuthorized === true ? { nativeAmbientAuthorized: true } : {}),partialChars:existing?.text.length??0,finalChars:e.text.length,partialRevisions:existing?.revisions??0,finalAt:e.at,shorterFinal:!!existing&&e.text.length<existing.text.length,...(e.voiceTiming?{voiceTiming:e.voiceTiming}:{})}} : {}) } as TaiUserTurnV1;
       return { ...s, state: 'deciding', turns: bounded(existing ? s.turns.map(t => (t.id === e.turnId ? turn : t)) : [...s.turns, turn]) };
     }
     case 'user.typed': {

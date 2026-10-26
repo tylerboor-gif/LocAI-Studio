@@ -1,0 +1,7 @@
+PASS v6852.c2.qwen_sampling_is_validated_by_the_worker_and_echoed — production-behavior @ Qwen service /tai/local/generate → production worker validate_sampling → started{sampling} → MlxRuntime stream(temperature, top_p) (fixture runtime)
+PASS v6852.c2.apple_guardrails_chosen_at_open_and_echoed_settings_on_each_turn — production-behavior+production-callsite @ appleBrain → nativeInvoke → LocAI Senses twin appleModel (availability guardrailModes, open guardrails echo, respond bounds) mirroring AppleModelModule.swift
+PASS v6852.c2.permissive_from_a_build_without_it_fails_closed — production-behavior @ appleBrain.open: requested guardrails ≠ module echo → close + AppleUnavailable; availability without guardrailModes → card control disabled
+PASS v6852.c3.harmless_profanity_differential_and_refusal_kinds — production-behavior @ appleBrain (Default vs Permissive) on the Senses twin --behave apple-profanity-guardrail; classifyTaiReply; Qwen worker has no moderation layer
+PASS v6852.c2.gemini_activity_detection_is_locked_into_the_approved_setup — production-behavior+provider-request-shape @ createLocalServices → Gemini Live broker → geminiLiveSetup(activity) in the AuthToken bidiGenerateContentSetup (scripted Google response)
+
+v6.8.5.2 Gate C — model settings on the exact wire (fixture worker, Senses twin, scripted Google; no provider or Mac claim): all production assertions passed. $0 — no provider, no network.

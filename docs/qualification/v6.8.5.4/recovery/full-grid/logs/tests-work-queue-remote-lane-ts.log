@@ -1,0 +1,12 @@
+PASS v6843.remote.real_helper_checkpoint_publishes_and_recovers — production-callsite+production-behavior (downgraded: static check) @ native-grant production publisher → coordinator → issued archive → actual remote verify helper → ZIP validation → Git Data fake → scratch Git readback
+PASS v6843.remote.publication_failure_not_verification_failure — source-static (downgraded: static check) @ real bound checkpoint retained after ambiguous GitHub write, explicit same-gate publication retry
+PASS v6843.remote.execution_latch_actual_entrypoints — production-behavior @ actual generic runner, Self-Heal runner/session and durable nested/sibling latch
+PASS v6843.remote.native_denial_local_lane_and_forged_http — production-callsite @ production native publisher and exact HTTP capability/origin boundary
+PASS v6843.remote.archive_source_contract — source-static (downgraded: static check) @ real manifest/source transfer excludes secrets/evidence and refuses credentials, symlinks, nonregistry locks and file-count overflow
+PASS v6843.remote.invalid_checkpoint_never_publishes — source-static (downgraded: static check) @ coordinator receives original helper archive then rejects altered bytes, identity, extra members and oversized compressed input
+PASS v6843.remote.ordered_wip_pr_native_and_ref_restrictions — source-static (downgraded: static check) @ production remote normal/WIP/normal Git ancestry, exact native PR review and forbidden ref writes
+PASS v6843.remote.dependency_grant_and_receipt_tamper — source-static (downgraded: static check) @ actual ingest enforces native dependency authorization; publisher refuses indexed receipt/ZIP tampering and revoked grant
+PASS v6843.remote.durable_partial_apply_recovery_preserves_edits — source-static (downgraded: static check) @ real persisted checkpoint recovery refuses unrelated edits, resumes same bytes and confirms one remote commit
+PASS v6843.remote.activity_lock_is_not_os_isolation — production-callsite @ actual publisher rejects tracked activity; independent detached process survives activity release, proving lock is not isolation
+
+v6.8.4.3 production remote lane integration, actual helper and recoverable publisher: all production assertions passed (7 behavioural labels downgraded to static/helper evidence). $0 — no provider, no network.

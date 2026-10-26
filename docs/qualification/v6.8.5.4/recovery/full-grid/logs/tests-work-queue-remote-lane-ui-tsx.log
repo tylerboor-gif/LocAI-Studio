@@ -1,0 +1,7 @@
+PASS v6843.remote.mounted_real_publication_status_and_retry — production-mount+production-callsite+production-behavior @ IssueJobPublishing production mount → launcher client saved-publication retry → confirmed pushed SHA
+
+Mounted remote-lane publication truth and bounded retry: all production assertions passed. $0 — no provider, no network.
+
+── stderr ──
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer

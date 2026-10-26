@@ -1,0 +1,15 @@
+
+══ suite bench-integrity — Bench integrity (2 files) ══
+
+━━ tests/bench-integrity/v6842-engineering-handoff.ts ━━
+  PASS    tests/bench-integrity/v6842-engineering-handoff.ts · compile 68 ms · run 100 ms
+
+━━ tests/bench-integrity/v6842-r1-engineering-handoff.ts ━━
+  PASS    tests/bench-integrity/v6842-r1-engineering-handoff.ts · compile 47 ms · run 104 ms
+
+Environment: nested Node ok · free disk 25886 MB · free memory 32822 MB
+
+EXECUTED 2 (PASS 2) · REUSED 0 · SKIPPED (not claimed) 0 · FAILED 0 · UNKNOWN 0 · NOT RUN 0 · wall 0 s
+
+Bench suites: all 2 files in 1 suites passed.
+Report: /workspace/artifacts/LocAI-v6854/recovery/final-lifecycle/summary.json

@@ -648,7 +648,7 @@ async (a: SpeakerRunArgs) => {
       trace: speakerTrace(a),
     });
     finish(finishReason);
-    if (grounding?.length || usage?.googleSearchQueries) a.onToolEvent?.({ id: `gemini-web-${crypto.randomUUID()}`, tool: 'web_search', title: grounding?.length ? `Google Search executed · ${grounding.length} sources` : 'Search executed · no citations returned', links: (grounding ?? []).map(g => g.uri).filter(Boolean) as string[], ...(searchSuggestions?.length ? { suggestionsHtml: searchSuggestions } : {}) });
+    if (grounding?.length || searchSuggestions?.length || usage?.googleSearchQueries) a.onToolEvent?.({ id: `gemini-web-${crypto.randomUUID()}`, tool: 'web_search', title: grounding?.length ? `Google Search executed · ${grounding.length} sources` : 'Search executed · no citations returned', links: (grounding ?? []).map(g => g.uri).filter(Boolean) as string[], ...(searchSuggestions?.length ? { suggestionsHtml: searchSuggestions } : {}) });
     for (const [i, event] of (codeExecution ?? []).entries()) a.onToolEvent?.({ id: `gemini-code-${Date.now()}-${i}`, tool: 'code_interpreter', title: event.status==='failed'?'Code execution failed':event.status==='executed'?'Code executed by provider':'Code execution requested', status:event.status, code: event.code, output: event.result });
     if (!streamed) a.onChunk(text);
     if (usage) {
@@ -937,7 +937,7 @@ export function makeGeminiProjectSender(deps: GeminiProjectSenderDeps) {
 async (a: SendArgs) => {
   const req = productionWire('gemini', a, 'projects');
   if (await executeBinding(a.execution, { provider: 'gemini', model: a.model, key: geminiKey, surface: 'projects', actionId: projectTrace(a).actionId, budget: projectTrace(a).budget, system: a.system, messages: a.messages, signal: a.signal, onChunk: a.onChunk, onStatus: (a as { onNotice?: (status: string) => void }).onNotice, onReceipt: u => a.onUsage?.({ inputTokens: u.inputTokens ?? 0, outputTokens: u.outputTokens ?? 0, cost: u.usd ?? 0, receipt: u }) })) return;
-  const { text, usage, costUsd, usageReceipt, streamed, grounding, codeExecution } = await geminiTurn({
+  const { text, usage, costUsd, usageReceipt, streamed, grounding, codeExecution, searchSuggestions } = await geminiTurn({
     key: geminiKey,
     model: a.model,
     /* v6.7 — a project seat may carry a thinking level the owner chose; the transport gate keeps it only where
@@ -984,7 +984,7 @@ async (a: SendArgs) => {
     trace: projectTrace(a),
   });
   /* v6.7.9.2 §10 (CP-04) — the same normalized grounding / code-execution events the Roundtable speaker emits. */
-  if (grounding?.length || usage?.googleSearchQueries) a.onToolEvent?.({ id: `gemini-web-${crypto.randomUUID()}`, tool: 'web_search', title: grounding?.length ? `Google Search executed · ${grounding.length} sources` : 'Search executed · no citations returned', links: (grounding ?? []).map(g => g.uri).filter(Boolean) as string[] });
+  if (grounding?.length || searchSuggestions?.length || usage?.googleSearchQueries) a.onToolEvent?.({ id: `gemini-web-${crypto.randomUUID()}`, tool: 'web_search', title: grounding?.length ? `Google Search executed · ${grounding.length} sources` : 'Search executed · no citations returned', links: (grounding ?? []).map(g => g.uri).filter(Boolean) as string[], ...(searchSuggestions?.length ? { suggestionsHtml: searchSuggestions } : {}) });
   for (const [i, event] of (codeExecution ?? []).entries()) a.onToolEvent?.({ id: `gemini-code-${Date.now()}-${i}`, tool: 'code_interpreter', title: event.status==='failed'?'Code execution failed':event.status==='executed'?'Code executed by provider':'Code execution requested',status:event.status, code: event.code, output: event.result });
   if (!streamed) a.onChunk(text);
   if (usage) {

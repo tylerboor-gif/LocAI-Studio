@@ -1,0 +1,14 @@
+
+> locai-studio@6.8.5.3 build
+> node scripts/check-version.mjs && tsc -b && node scripts/with-app-env.mjs vite build
+
+check-version: 6.8.5.3 ✓
+src/App.tsx(3946,13): error TS2322: Type '() => void' is not assignable to type '() => number | Promise<number>'.
+  Type 'void' is not assignable to type 'number | Promise<number>'.
+src/utils/referenceSpec.ts(212,129): error TS2554: Expected 0-1 arguments, but got 2.
+src/utils/referenceSpec.ts(250,128): error TS2554: Expected 0-1 arguments, but got 2.
+npm notice
+npm notice New major version of npm available! 11.9.0 -> 12.2.1
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.1
+npm notice To update run: npm install -g npm@12.2.1
+npm notice

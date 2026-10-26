@@ -1,0 +1,15 @@
+PASS v6854.research.interact_normal_send_conflict_and_snapshot — production-mount+production-behavior @ Real ChatPage normal Send, canonical QualificationInsertion, editable prompt and immutable message snapshot
+PASS v6854.research.projects_real_send_reload — production-mount+production-behavior @ ProjectWorkspace actual composer → onSend edge fixture → persisted ProjectMessage → replay
+PASS v6854.research.roundtable_distinct_seats_and_reload — production-mount+production-behavior @ RoundtableWorkspace normal Ask → two fixture seats → distinct persisted research replies and shared request association
+
+Research Target actual turn ownership across all three real surfaces; fixture sends only: all production assertions passed. $0 — no provider, no network.
+
+── stderr ──
+Warning: KaTeX doesn't work in quirks mode. Make sure your website has a suitable doctype.
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer

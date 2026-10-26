@@ -1,0 +1,13 @@
+{
+  "provenance": "Exact publicly retained Google-generated Search Suggestion output, not owner response and not a new live API result",
+  "repository": "google-gemini/cookbook",
+  "commit": "550674681574d7aa24304b8fa9b31234e241ed7e",
+  "notebook": "examples/Search_grounding_for_research_report.ipynb",
+  "cell": 20,
+  "output": 31,
+  "source": "https://raw.githubusercontent.com/google-gemini/cookbook/550674681574d7aa24304b8fa9b31234e241ed7e/examples/Search_grounding_for_research_report.ipynb",
+  "license": "Apache-2.0 (Google cookbook); Google Search Suggestions branding/display terms remain applicable",
+  "sha256": "ac495e7023a87a28f138b9f0af249a7c5a47128ce3c47fc3ec5c24095ca11840",
+  "bytes": 7288,
+  "retrievedDate": "2026-10-25"
+}

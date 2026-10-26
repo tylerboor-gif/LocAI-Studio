@@ -1,0 +1,6 @@
+PASS v6843.github.fixed_private_read_transport — production-callsite+production-behavior @ scripts/github/service.mjs injected GitHub fetch
+PASS v6843.github.error_redaction_backoff — production-behavior @ GitHubFault safe response classes and capped JSON
+PASS v6843.github.local_capability_boundary — production-behavior @ scripts/github/routes.mjs all write routes
+PASS v6843.github.bounded_reads_and_stale_cache — production-behavior @ GitHub service caps, timeout and request sequence
+
+v6.8.4.3 GitHub read service, private errors and owner route boundary: all production assertions passed. $0 — no provider, no network.

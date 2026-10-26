@@ -1,0 +1,22 @@
+PASS bench.frozen_owner_requirements_not_builder_changelog — production-behavior+artifact @ parseBuildPlanClaims owner acceptance parser → independent completeness → frozen receipt hashes
+PASS bench.historical_v678_owner_checklist_complete — artifact @ Frozen v6.7.8 owner checklist → parser + independent completeness
+PASS bench.current_v679_frozen_plan_complete — artifact @ Frozen v6.7.9 bytes → canonical parser → all 29 required claims
+
+── stderr ──
+node:fs:484
+    return binding.readFileUtf8(path, stringToFlags(options.flag));
+                   ^
+
+Error: ENOENT: no such file or directory, open 'docs/V6_8_5_4_ISSUE_STATUS.md'
+    at readFileSync (node:fs:484:20)
+    at patchedRead (file:///tmp/locai-bench-integrity-tests-bench-integrity-owner-plan-authority-ts-nYSXKf/owner-plan-authority.mjs:16570:28)
+    at file:///tmp/locai-bench-integrity-tests-bench-integrity-owner-plan-authority-ts-nYSXKf/owner-plan-authority.mjs:16754:40
+    at Array.map (<anonymous>)
+    at file:///tmp/locai-bench-integrity-tests-bench-integrity-owner-plan-authority-ts-nYSXKf/owner-plan-authority.mjs:16754:3 {
+  errno: -2,
+  code: 'ENOENT',
+  syscall: 'open',
+  path: 'docs/V6_8_5_4_ISSUE_STATUS.md'
+}
+
+Node.js v24.19.0

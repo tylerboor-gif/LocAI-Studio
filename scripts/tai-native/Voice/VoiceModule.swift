@@ -78,10 +78,15 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable 
     var text = ""
     var heardUpTo = 0          // character offset fully spoken so far
     var startedAt: Double = 0
+    var lastPlaybackEndedAt: Double?
     var stopRequestedAt: Double?
     var stopCause: String?
     var speaking: Bool { utteranceId != nil }
     weak var engine: VoiceTurnEngine?
+    private var currentUtterance: AVSpeechUtterance?
+    var ambientTurnId: String?
+    var ambientStarted: ((String) -> Void)?
+    var ambientFinished: ((String, Bool) -> Void)?
     /// v6.8.5.2 Gate D: the next sentence of a reply, held (not spoken) while TAI yields to speech it could not attribute.
     var held: (id: String, text: String, voiceId: String?, rate: Float?, replyId: String?, final: Bool)?
 
@@ -119,6 +124,8 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable 
         if let voice = selectedVoice { u.voice = voice }
         if let r = rate { u.rate = max(AVSpeechUtteranceMinimumSpeechRate, min(AVSpeechUtteranceMaximumSpeechRate, r)) }
         utteranceId = id; self.text = text; heardUpTo = 0; startedAt = nowMs(); stopRequestedAt = nil; stopCause = nil
+        if let turn = ambientTurnId { ambientStarted?(turn) }
+        currentUtterance = u
         synth.speak(u)
     }
 
@@ -157,8 +164,8 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable 
         heardUpTo = max(heardUpTo, r.location)   // words before the one now starting are fully heard
         emit("ttsProgress", ["utteranceId": id, "heardText": heardText(), "heardMs": Int(nowMs() - startedAt), "basis": "synthesizer-range"])
     }
-    func speechSynthesizer(_ s: AVSpeechSynthesizer, didFinish u: AVSpeechUtterance) { finish(completed: true) }
-    func speechSynthesizer(_ s: AVSpeechSynthesizer, didCancel u: AVSpeechUtterance) { finish(completed: false) }
+    func speechSynthesizer(_ s: AVSpeechSynthesizer, didFinish u: AVSpeechUtterance) { if currentUtterance === u { finish(completed: true) } }
+    func speechSynthesizer(_ s: AVSpeechSynthesizer, didCancel u: AVSpeechUtterance) { if currentUtterance === u { finish(completed: false) } }
 
     private func finish(completed: Bool) {
         guard let id = utteranceId else { return }
@@ -166,9 +173,10 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable 
         var fields: [String: Any] = ["utteranceId": id, "completed": completed, "heardText": heardText(),
                                      "heardMs": Int(nowMs() - startedAt), "basis": "synthesizer-range"]
         if let asked = stopRequestedAt { fields["stopLatencyMs"] = Int(nowMs() - asked); fields["cause"] = stopCause ?? "stop" }
-        utteranceId = nil
+        utteranceId = nil; currentUtterance = nil; lastPlaybackEndedAt = nowMs()
         if !completed { engine?.stopAcknowledged(cause: stopCause) }   // the audible stop, timed from the barge-in decision
         engine?.segmentEnded(utteranceId: id, completed: completed)
+        if let turn = ambientTurnId { ambientFinished?(turn, completed) }
         emit("ttsEnded", fields)
     }
 }
@@ -195,6 +203,7 @@ final class Listener: @unchecked Sendable {
     var resultsTask: Task<Void, Never>?
     var converter: AVAudioConverter?
     var running = false
+    private var captureEpoch = 0
     var captureDeadline: DispatchWorkItem?
     var diagnosticsEnabled = false
     var diagnosticCount = 0
@@ -225,6 +234,8 @@ final class Listener: @unchecked Sendable {
     weak var speaker: Speaker? {
         didSet {
             speaker?.engine = turns
+            speaker?.ambientStarted = { [weak self] turn in self?.ambient?.playbackStarted(turnId: turn) }
+            speaker?.ambientFinished = { [weak self] turn, completed in self?.ambient?.playbackFinished(turnId: turn, completed: completed) }
             turns.stopSpeech = { [weak self] cause in self?.speaker?.stop(cause: cause) ?? false }
             // v6.8.5.2 Gate D: a sentence held while TAI yields is spoken on resume, or reported unspoken when dropped.
             turns.resumeHeld = { [weak self] in self?.speaker?.resumeHeld() }
@@ -260,6 +271,8 @@ final class Listener: @unchecked Sendable {
         do { try await a.start(inputSequence: stream) } catch {
             emit("error", ["code": "analyzer-start", "message": "\(error)"]); return
         }
+        captureEpoch += 1
+        let epoch = captureEpoch
         transcriber = t; analyzer = a; input = cont
         resultsTask = Task { [weak self] in
             do {
@@ -267,11 +280,15 @@ final class Listener: @unchecked Sendable {
                     let text = String(r.text.characters)
                     let (start, end) = audioRangeSeconds(r)
                     DispatchQueue.main.async {
-                        if let a = self?.ambient { a.result(text: text, isFinal: r.isFinal) }   // ambient: only addressed words leave
+                        guard self?.running == true, self?.captureEpoch == epoch else { return }
+                        if let a = self?.ambient { a.result(text: text, isFinal: r.isFinal, audioStart: start, audioEnd: end) }   // ambient: only addressed words leave
                         else { self?.turns.result(text: text, isFinal: r.isFinal, audioStart: start, audioEnd: end) }
                     }
                 }
-            } catch { emit("error", ["code": "results", "message": "\(error)"]) }
+            } catch {
+                emit("error", ["code": "results", "message": "\(error)"])
+                if self?.captureEpoch == epoch { await self?.stop(reason: "error") }
+            }
         }
         let node = engine.inputNode
         let inFormat = node.outputFormat(forBus: 0)
@@ -283,8 +300,18 @@ final class Listener: @unchecked Sendable {
         if let phrases = ambientWake {
             var tuning = AmbientEngine.Tuning()
             if !phrases.isEmpty { tuning.wakePhrases = phrases }
-            let a = AmbientEngine(tuning: tuning, totals: ambientTotals, now: nowMs, schedule: { ms, body in MainQueueTimer(ms, body) }, emit: { type, fields in emit(type, fields) })
+            let a = AmbientEngine(tuning: tuning, totals: ambientTotals, now: nowMs, schedule: { ms, body in MainQueueTimer(ms, body) }, emit: { [weak self] type, fields in
+                emit(type, fields)
+                if type == "ambientEndRequested", fields["stopCapture"] as? Bool == true {
+                    Task { await self?.stop(reason: "stop") }
+                }
+            })
             a.speaking = { [weak self] in self?.speaker?.speaking ?? false }
+            a.echo = { [weak self] heard in
+                guard let speaker = self?.speaker, let end = speaker.lastPlaybackEndedAt,
+                      nowMs() - end <= interruptionRecognitionWindowMs else { return false }
+                return looksLikeEcho(heard, spoken: speaker.text)
+            }
             ambient = a
             soundGate = try? SoundGate(format: inFormat) { [weak a] music, speech in a?.sound(music: music, speech: speech) }
             emit("ambientArmed", ["wakePhrases": tuning.wakePhrases.map { $0.joined(separator: " ") }, "soundGate": soundGate != nil])
@@ -353,7 +380,7 @@ final class Listener: @unchecked Sendable {
 
     func stop(reason: String) async {
         guard running || analyzer != nil else { return }
-        running = false
+        running = false; captureEpoch += 1
         diagnosticsEnabled = false
         captureDeadline?.cancel(); turns.reset()
         ambient?.reset(); soundGate?.stop(); soundGate = nil
@@ -433,10 +460,12 @@ final class VoiceModule: BrokerModule, @unchecked Sendable {
                 call.fail("bad-speak", "speak needs utteranceId and 1–4000 characters", .invalid); return
             }
             let reply = (cmd["replyId"] as? String).flatMap { $0.count <= 80 ? $0 : nil }
+            speaker.ambientTurnId = cmd["ambientTurnId"] as? String
             speaker.speak(id: uid, text: text, voiceId: cmd["voiceId"] as? String, rate: (cmd["rate"] as? Double).map { Float($0) },
                           replyId: reply, final: (cmd["final"] as? Bool) == true)
         case "replyEnd":
             if let reply = cmd["replyId"] as? String, reply.count <= 80 { listener.turns.replyEnded(replyId: reply) }
+            if let turn = cmd["ambientTurnId"] as? String, turn.count <= 80 { listener.ambient?.replyEnded(turnId: turn) }
         case "ambientStats":
             let stats: [String: Any] = listener.ambient?.stats() ?? ["counters": [String: Int](), "sinceVoiceStarted": listener.ambientTotals.counts, "armed": false,
                                                                       "basis": "scalar counts from LocAI Voice ambient listening; no words or audio"]

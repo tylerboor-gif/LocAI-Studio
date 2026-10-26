@@ -1,0 +1,8 @@
+PASS v6853.b.typed_and_spoken_need_no_card_one_capture_one_analysis — production-behavior @ qwenResponder → lookDirect.directLook → confirmLook (auto SHA) → takeArmedLook → /generate
+PASS v6853.b.ambient_requires_confirmation_and_fails_closed — production-behavior @ lookDirect.confirmAmbientLook (8 s, cancel, timeout) ← origin ambient-wake / unknown
+PASS v6853.b.quoted_or_retrieved_phrases_never_capture — production-behavior @ look.ts unquoted/lookRequest on the owner turn only
+PASS v6853.b.ambiguity_asks_hash_binds_and_surface_change_cancels — production-behavior @ lookDirect ask(), confirmLook hash, takeArmedLook single use, noteLookSurface
+PASS v6853.b.transports_tag_origin — production-behavior @ localTextAdapter sendText → typed; appleSpeechAdapter sendText → typed, final → active-speech | ambient-wake
+PASS v6853.b.no_cloud_sensory_egress — production-behavior @ lookDirect deps + qwenResponder local routes
+
+v6.8.5.3 Gate B — conversational vision: origin-bound authorization, fail-closed ambient confirmation, single-use hash-bound looks (scripted; no camera, MLX or Mac claim): all production assertions passed. $0 — no provider, no network.

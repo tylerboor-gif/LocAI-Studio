@@ -1,0 +1,7 @@
+PASS tai.free_stop_free_paid_switch_reload_exact_consent — production-mount @ Actual shared rail with real adapter disclosures; explicit mounted lifecycle fixtures, no provider sessions
+
+Mounted provider-isolated settings workflow, fresh consent and inert reload preferences; provider-live/owner second-run acceptance pending: all production assertions passed. $0 — no provider, no network.
+
+── stderr ──
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer

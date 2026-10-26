@@ -1,0 +1,4 @@
+Real repository-index evidence transported: 46735453 bytes
+PASS source.live_index_namespace_no_edit_root — production-callsite+production-behavior+wire-request @ launcherRepoTransport → actual repoSourceRequest route → buildRepoIndex current tree
+
+Production read-only source contract: all production assertions passed. $0 — no provider, no network.

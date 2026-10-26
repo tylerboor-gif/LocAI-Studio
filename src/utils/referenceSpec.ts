@@ -209,7 +209,7 @@ export async function prepareReferenceDataUri(entryId: string): Promise<string> 
         }
         dataUri = await toDataUri(blob);
       } catch (e) {
-        throw new Error(`it is stored as a link that could not be loaded (${e instanceof Error ? e.message : 'fetch failed'})`);
+        throw Object.assign(new Error(`it is stored as a link that could not be loaded (${e instanceof Error ? e.message : 'fetch failed'})`), { cause: e });
       }
     } else {
       throw new Error('its stored value is not an image');
@@ -247,7 +247,7 @@ export async function collectReferenceDataUris(
       out.push(await prepareReferenceDataUri(spec.members[i].entryId));
     } catch (e) {
       const why = e instanceof Error ? e.message : 'it could not be read';
-      throw new Error(`Reference ${i + 1} cannot be used — ${why}. Remove it in the Reference Builder and add a still image.`);
+      throw Object.assign(new Error(`Reference ${i + 1} cannot be used — ${why}. Remove it in the Reference Builder and add a still image.`), { cause: e });
     }
     onStatus?.(i + 1, spec.members.length);
   }

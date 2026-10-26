@@ -1,0 +1,10 @@
+PASS v685.m6.native_capabilities_lab_mounted — production-mount+production-callsite+production-behavior @ NativeCapabilitiesLab → senseStates/nativeConsent*/smoke.ts → launcher /tai/native/* → consent ledger → fixture twins
+PASS v685.m6.calendar_preview_card_writes_only_after_tick_and_confirm — production-mount+production-behavior @ CalendarPreviewCard → createConfirmedEvent → consent grant bound to the preview → fixture calendar.create
+PASS v685.m6.image_drop_reads_text_and_hands_it_to_tai — production-mount+production-callsite+production-behavior @ TaiImageDrop onReadText (host: readDroppedImageText → exchange → vision drop source) → onAskTai
+
+v6.8.5 M6 Decision Lab Native capabilities, calendar preview card and image text, mounted: all production assertions passed. $0 — no provider, no network.
+
+── stderr ──
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer

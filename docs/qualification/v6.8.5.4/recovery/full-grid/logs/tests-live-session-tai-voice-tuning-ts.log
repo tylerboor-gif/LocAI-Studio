@@ -1,0 +1,10 @@
+PASS v685.closure.tuning_validation — artifact @ scripts/tai-native/voice-tuning.mjs validateVoiceTuning (the launcher and twin share it; LocAI Voice mirrors it)
+PASS v685.closure.reading_never_starts_voice — production-callsite+production-behavior @ GET /tai/speech/tuning and /tai/speech/levels → readTuning/readLevels (no native.ready)
+PASS v685.closure.apply_revert_defaults_live — production-callsite+production-behavior @ TaiSessionController (frozen) + appleSpeechAdapter → POST /tai/speech/tuning → supervisor → voice twin tuning op
+PASS v685.closure.held_words_never_reach_the_conversation — production-callsite+production-behavior @ voice twin simulate {quiet} → partial {held:true} → appleSpeechAdapter onHelper drops it → no user turn; authorized barge-in still interrupts
+PASS v685.closure.save_is_explicit_and_versioned — production-callsite+production-behavior @ POST /tai/speech/tuning {save} → scripts/tai-store/calibration.mjs (atomic, previous kept)
+PASS v685.closure.saved_calibration_restored_after_restarts — production-callsite+production-behavior @ createTaiServices tuningState ← calibration.load(); broker.command(start) → pushTuning; supervisor stop/launch of LocAI Voice
+PASS v685.closure.unreadable_calibration_falls_back_safely — production-behavior @ scripts/tai-store/calibration.mjs load()
+PASS v685.closure.legacy_path_unchanged — production-behavior @ LOCAI_TAI_VOICE_PATH=legacy: changeTuning refuses; the v6.8.3 helper is untouched
+
+v6.8.5 voice closure: TAI Tuning live values, persistence and held provisional words: all production assertions passed. $0 — no provider, no network.

@@ -1,0 +1,14 @@
+PASS lanea.normalize.matrix — production-behavior @ hubStructuredProtocol.normalizeStructuredJson — shared by planner, verifier, reviewer and closing review
+PASS lanea.binding.host_order — production-behavior @ artifactAcceptance.bindBlindScripts / hostScriptCriteria
+PASS lanea.binding.frozen_order_contract — production-behavior @ artifactAcceptance.verifierOrderContract → bindBlindScripts(order)
+PASS lanea.failure_b_fenced_verifier_reaches_approvable — production-callsite+wire-request+production-behavior @ planJob → actual Gemini sender → verifier reply fenced + trailing prose → shared boundary → host binding → planned
+PASS lanea.repair_is_its_own_canonical_spend — production-callsite+wire-request+production-behavior @ planJob one bounded repair per stage → runHubWorkerTurn operation → broker EconomicRequest.stage → recordLedger operation/parentOperation
+PASS lanea.failed_repair_no_partial_commit_and_diagnostics — production-callsite+production-behavior @ planJob verifier repair rejected → failPlanning → draft with planFailure; exportHubDiagnostics planning.protocolTurns
+PASS lanea.mounted_retry_planning — production-mount+production-callsite+production-behavior @ HubWorkspace → PlanFailurePanel [data-retry-planning] click → planJob on the same job
+PASS lanea.mounted_retry_revision — production-mount+production-callsite+production-behavior @ revisePlanWithIntent failure → preserved revisionInstruction → mounted Retry revision → same revision transaction
+PASS lanea.non_retryable_is_truthful — production-mount+production-behavior @ PlanFailurePanel retryable=false → no button, stated reason
+
+v6.8 Lane A · Hub structured-protocol boundary, host-owned verifier identity, bounded repair, mounted Retry · provider-shaped transport, $0: all production assertions passed. $0 — no provider, no network.
+
+── stderr ──
+Warning: KaTeX doesn't work in quirks mode. Make sure your website has a suitable doctype.

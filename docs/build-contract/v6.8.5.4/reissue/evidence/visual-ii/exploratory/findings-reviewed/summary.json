@@ -1,0 +1,70 @@
+{
+ "runner": "tqe-1",
+ "startedAt": "2026-10-25T19:16:59.616Z",
+ "commit": "c8dc8305c1e3287a944c217b78655138090f72cc",
+ "dirty": true,
+ "treeHash": "d746ccda91aa091d340e9ae7d40410ae30b7d4eb927e1fde275855c58123fd39",
+ "env": {
+  "node": "v24.19.0",
+  "platform": "linux",
+  "arch": "x64",
+  "esbuild": "0.28.2",
+  "runner": "tqe-1",
+  "vars": [
+   "LANG=C.UTF-8",
+   "LC_ALL=C.UTF-8"
+  ]
+ },
+ "argv": [
+  "--suite",
+  "model-discovery",
+  "research-findings",
+  "--report",
+  "--report-dir",
+  "/workspace/artifacts/LocAI-v6854/reissue-ii/findings-reviewed"
+ ],
+ "mode": {
+  "impacted": false,
+  "since": null,
+  "reusePasses": false,
+  "compileCache": false,
+  "analyzeOnly": false,
+  "noCache": false,
+  "timeoutMs": 0
+ },
+ "knownNondeterministic": [
+  {
+   "file": "tests/hub-execution/502-complete-job.tsx",
+   "issue": "HX-502 — root cause found 2026-10-11 (fixed 50 ms sleep raced a delayed successful model reply); replaced by a bounded condition wait. OPEN until the final full grid confirms; never reused until then."
+  }
+ ],
+ "wallMs": 281,
+ "finishedAt": "2026-10-25T19:17:00.646Z",
+ "complete": true,
+ "counts": {
+  "EXECUTED": 1,
+  "PASSED": 1,
+  "REUSED": 0,
+  "SKIPPED": 0,
+  "FAILED": 0,
+  "UNKNOWN": 0,
+  "NOT_RUN": 0,
+  "ANALYZED": 0
+ },
+ "unqualified": [],
+ "totals": {
+  "compileMs": 132,
+  "runMs": 142,
+  "totalMs": 275
+ },
+ "environment": {
+  "at": "2026-10-25T19:17:00.334Z",
+  "node": "v24.19.0",
+  "execPath": "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+  "nestedNode": "ok",
+  "freeDiskMb": 28251,
+  "freeMemMb": 32015
+ },
+ "stopReason": null,
+ "failureClasses": {}
+}

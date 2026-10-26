@@ -184,4 +184,16 @@ await provesAsync({ claim: undefined as never, id: 'v6853.eb.effective_versus_pe
   await c.stop();
 });
 
+await provesAsync({claim:undefined as never,id:'v6854.iii.normal_questions_repeats_and_stale_capture',evidence:['production-behavior','production-callsite'],sourceRef:'Real appleSpeechAdapter + controller + Qwen responder: three native-identified turns, genuine repeats, same-audio revision and stopped/replaced-stream guard'},async()=>{
+ for(const questions of [['What is twelve times twelve?','Which day comes after Monday?','How many sides does a triangle have?'],['What is twelve times twelve?','What is twelve times twelve?','What is twelve times twelve?']]){
+  const c=await session();try{
+   for(let i=0;i<questions.length;i++){push({type:'final',turnId:`apple-u${i+1}`,text:questions[i],provisional:false,revision:0,audioMs:[0,(i*4+1)*1000],timing:{...timing(),closedOn:'final'}});await until(()=>replies(c).filter(r=>r.delivery==='heard').length===i+1,'one audible-shaped reply per native turn');}
+   assert.equal(users(c).length,3);assert.equal(new Set(users(c).map(t=>t.id)).size,3);assert.equal(gens.length,3);assert.equal(maxActive,1);assert.equal(grants.length+looks.length,0);
+   push({type:'final',turnId:'apple-u3',text:questions[2]+' Corrected transcription.',provisional:false,revision:1,audioMs:[0,9000],timing:{...timing(),closedOn:'final'}});await sleep(30);assert.equal(gens.length,3,'same native audio ID revision cannot authorize another answer after playback');
+   const stale=push;await c.stop();stale({type:'final',turnId:'stale-turn',text:'Look at my screen',provisional:false});await sleep(20);assert.equal(gens.length,3);assert.equal(grants.length+looks.length,0);
+   const next=await session();try{stale({type:'final',turnId:'old-stream',text:'Look at my screen',provisional:false});await sleep(20);assert.equal(gens.length,0,'old disconnected event stream cannot authorize a request in the new capture');assert.equal(grants.length+looks.length,0);}finally{await next.stop();}
+  }finally{await c.stop();}
+ }
+});
+
 finishEvidenceSuite('v6.8.5.3 Gate E reissue B — speech turn integrity (one utterance → one turn → one capture → one generation), genuine repeats, drained cancellations, late revisions and calibration facts (scripted LocAI Voice + launcher; no microphone or Mac claim)');

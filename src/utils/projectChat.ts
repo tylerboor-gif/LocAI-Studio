@@ -90,6 +90,7 @@ export interface ProjectFile {
 }
 
 export interface ProjectMessage {
+  researchTarget?: import('./researchTarget').ResearchTarget;
   role: 'user' | 'assistant';
   content: string;
   /** v6.6.6.9 WS-B4 — receipt when this reply used read-only LocAI source evidence. */

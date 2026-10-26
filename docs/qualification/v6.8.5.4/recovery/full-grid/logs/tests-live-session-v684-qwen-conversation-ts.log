@@ -1,0 +1,9 @@
+PASS v684.conversation.stream_speech_context_provenance — production-behavior+production-callsite @ SessionController → Apple responder seam → Qwen request/stream parser → existing helper IPC/reducer
+PASS v6851.r1.voice_look_without_text_priming_uses_shared_speech_and_turn — production-behavior+production-callsite @ Real controller → Apple speech fixture → spoken final → Qwen responder host Look request → approved image → same adapter speaks answer
+PASS v684.conversation.cancel_and_switch_reject_stale — production-behavior @ Responder abort → local cancel; queued segments and controller epoch reject late output
+PASS v6851.reissue.discarded_text_look_is_cancelled_not_session_error — production-behavior @ Real localTextAdapter/controller/Qwen responder: Look AbortError stays a cancelled response; next turn still works
+PASS v684.conversation.fixture_runtime_is_not_qwen — production-behavior @ Qwen readiness identity guard; incompatible/fixture runtime refuses before speech capture
+PASS v684.conversation.interrupt_streaming_speech_and_native_guard — production-behavior @ Shared Apple segment queue retains real partial delivery and drops unsent speech; production native-helper guard
+PASS v684.conversation.stop_during_loading_never_activates_capture — production-behavior @ Controller immediate setup abort → Apple responder prepare → serialized cleanup
+
+v6.8.4 — local conversational integration (explicit MLX wire and speech fixtures; owner hardware pending): all production assertions passed. $0 — no provider, no network.

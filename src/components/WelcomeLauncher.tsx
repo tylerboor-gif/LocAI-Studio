@@ -22,14 +22,7 @@ import type { CompareMode } from '../nav';
 import type { GlobalDestinationId } from '../globalNavigation';
 import { compareSplit, SPEAKER_TINTS } from './StudioTopBar';
 
-/** v4.4 — cycled on the strip's 15s beat. Statements of fact about the product,
- *  not marketing: the launcher is the first thing a new user reads. */
-const EYEBROW_LINES = [
-  'Everything runs where you tell it to',
-  'Your engines, one workspace',
-  'Local first — nothing leaves unless you send it',
-  'Your archive stays on this machine',
-];
+import { EYEBROW_LINES } from '../utils/welcomeLines';
 
 const COMPARE_SPEAKERS: Array<keyof typeof SPEAKER_TINTS> = [
   'xai', 'gpt', 'gemini', 'kimi', 'anthropic',

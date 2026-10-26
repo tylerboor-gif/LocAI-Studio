@@ -1,0 +1,5 @@
+PASS v6851.e.deepseek_seat_carries_the_broker_settled_receipt — production-callsite+wire-request+production-behavior @ makeRunRoundtableSpeaker (deepseek-responses) → makeDeepSeekSender → inferenceFetch → settleInferenceResponse → onDone.receipt → onCost(usd, receipt)
+PASS v6851.e.deepseek_continuations_aggregate_without_rebilling — wire-request+production-behavior @ makeDeepSeekSender tool loop (initial + continuation + forced terminal) → three broker settlements → one combineBillingReceipts aggregate on the seat
+PASS v6851.e.deepseek_missing_usage_is_unknown_not_free — production-behavior @ makeDeepSeekSender: a round with no usage settles as unknown (unresolved exposure); the aggregate stays unknown with no dollar figure
+
+v6.8.5.1 #62/#45 — Roundtable DeepSeek seat receipts (DeepSeek network edge replayed; $0): all production assertions passed. $0 — no provider, no network.

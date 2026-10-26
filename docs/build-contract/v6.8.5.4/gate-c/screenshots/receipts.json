@@ -1,0 +1,174 @@
+[
+  {
+    "scheme": "light",
+    "headers": [
+      {
+        "width": 3440,
+        "row": {
+          "left": 256,
+          "width": 2880
+        },
+        "greeting": {
+          "left": 1598.75,
+          "width": 194.484375,
+          "top": 124.40625
+        },
+        "nav": {
+          "right": 586.125,
+          "bottom": 152
+        },
+        "centreError": 0.0078125,
+        "overflow": false,
+        "wrap": "false"
+      },
+      {
+        "width": 1440,
+        "row": {
+          "left": 256,
+          "width": 880
+        },
+        "greeting": {
+          "left": 598.75,
+          "width": 194.484375,
+          "top": 124.40625
+        },
+        "nav": {
+          "right": 586.125,
+          "bottom": 152
+        },
+        "centreError": 0.0078125,
+        "overflow": false,
+        "wrap": "false"
+      },
+      {
+        "width": 1100,
+        "row": {
+          "left": 256,
+          "width": 540
+        },
+        "greeting": {
+          "left": 428.75,
+          "width": 194.484375,
+          "top": 124.40625
+        },
+        "nav": {
+          "right": 575.546875,
+          "bottom": 152
+        },
+        "centreError": 0.0078125,
+        "overflow": false,
+        "wrap": "false"
+      },
+      {
+        "width": 800,
+        "row": {
+          "left": 256,
+          "width": 240
+        },
+        "greeting": {
+          "left": 256,
+          "width": 240,
+          "top": 213.578125
+        },
+        "nav": {
+          "right": 466.65625,
+          "bottom": 195.578125
+        },
+        "centreError": 0,
+        "overflow": false,
+        "wrap": "true"
+      }
+    ],
+    "fullStop": true,
+    "miniStop": true,
+    "routeDraft": true,
+    "writes": [],
+    "errors": []
+  },
+  {
+    "scheme": "dark",
+    "headers": [
+      {
+        "width": 3440,
+        "row": {
+          "left": 256,
+          "width": 2880
+        },
+        "greeting": {
+          "left": 1598.75,
+          "width": 194.484375,
+          "top": 124.40625
+        },
+        "nav": {
+          "right": 586.125,
+          "bottom": 152
+        },
+        "centreError": 0.0078125,
+        "overflow": false,
+        "wrap": "false"
+      },
+      {
+        "width": 1440,
+        "row": {
+          "left": 256,
+          "width": 880
+        },
+        "greeting": {
+          "left": 598.75,
+          "width": 194.484375,
+          "top": 124.40625
+        },
+        "nav": {
+          "right": 586.125,
+          "bottom": 152
+        },
+        "centreError": 0.0078125,
+        "overflow": false,
+        "wrap": "false"
+      },
+      {
+        "width": 1100,
+        "row": {
+          "left": 256,
+          "width": 540
+        },
+        "greeting": {
+          "left": 374.40625,
+          "width": 303.171875,
+          "top": 170
+        },
+        "nav": {
+          "right": 575.546875,
+          "bottom": 152
+        },
+        "centreError": 0.0078125,
+        "overflow": false,
+        "wrap": "true"
+      },
+      {
+        "width": 800,
+        "row": {
+          "left": 256,
+          "width": 240
+        },
+        "greeting": {
+          "left": 256,
+          "width": 240,
+          "top": 213.578125
+        },
+        "nav": {
+          "right": 466.65625,
+          "bottom": 195.578125
+        },
+        "centreError": 0,
+        "overflow": false,
+        "wrap": "true"
+      }
+    ],
+    "fullStop": true,
+    "miniStop": true,
+    "routeDraft": true,
+    "writes": [],
+    "errors": []
+  }
+]

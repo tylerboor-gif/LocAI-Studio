@@ -44,7 +44,11 @@ await provesAsync({ claim: ["v6831.taui.unboxed_stage", "v6831.taui.home_prototy
   const ctx = panel.find((n) => n.props?.["aria-label"] === "About this experiment");
   assert.match(txt(ctx), /home-screen prototype/i); assert.match(txt(ctx), /None · experiment only/); assert.match(txt(ctx), /not model internals/, "honesty note stays with the experiment context");
   const centre = panel.find((n) => n.props?.className === "taui-center");
-  assert.match(txt(centre), /Good (morning|afternoon|evening|night)/);
+  assert.doesNotMatch(txt(centre), /Good (morning|afternoon|evening|night)/, 'the floating greeting moved to the canonical header');
+  const greeting = r.root.find(n => n.type === 'div' && n.props['data-test-lab-greeting'] !== undefined);
+  assert.match(txt(greeting), /Good (morning|afternoon|evening|night)/);
+  assert.equal(centre.findAll(n=>n.props?.className==='taui-status').length,0,'retired status stays absent');
+  assert.equal(centre.findAll(n=>typeof n.type==='string'&&n.props['data-composer-live-status']!==undefined).length,1,'one current composer status');
   assert.ok(centre.find((n) => n.props?.className === "tai-stage-frame"), "the stage sits in the centre column");
   assert.ok(centre.find((n) => n.props?.className === "taui-composer").find((n) => n.props?.id === "tl-command"), "one composer floats under the orb");
   const session = panel.find((n) => n.props?.["aria-label"] === "Voice and session");
@@ -84,23 +88,14 @@ await provesAsync({ claim: ["v6831.taui.unboxed_stage", "v6831.taui.home_prototy
   Object.defineProperty(window, "innerHeight", { configurable: true, value: 800 });
   try {
     await act(async () => domRoot.render(<TestLab onNavigate={async p => { nav.push(p); }} />)); await settle();
-    const destinationsPill = host.querySelector<HTMLButtonElement>('button[data-composer-destinations]');
-    assert.ok(destinationsPill, "the accessible Destinations pill is mounted");
-    assert.equal(destinationsPill.getAttribute("aria-label"), "Destinations");
-    assert.equal(destinationsPill.getAttribute("aria-expanded"), "false");
-    destinationsPill.getBoundingClientRect = () => ({ left: 24, right: 132, top: 640, bottom: 680, width: 108, height: 40, x: 24, y: 640, toJSON() { return {}; } } as DOMRect);
-    await act(async () => destinationsPill.click()); await settle();
-    const menu = document.querySelector<HTMLElement>('[data-composer-destination-popup]');
-    assert.ok(menu, "the Destinations pill opens its actual route menu");
-    const dropdown = menu.querySelector<HTMLSelectElement>('select[data-taui-destinations]');
-    assert.ok(dropdown, "the real accessible route selector is inside the menu");
-    const options = Array.from(dropdown.options).filter(o => o.value);
-    assert.deepEqual(options.map(o => o.value), COMMANDS.filter(c => c.resolver === 'destination').map(c => c.command));
-    const chosen = options[0].value;
-    await act(async () => {
-      options[0].selected = true;
-      dropdown.dispatchEvent(new (document.defaultView as any).Event("change", { bubbles: true }));
-    }); await settle();
+    assert.equal(host.querySelector('[data-composer-destinations]'),null,'redundant destination pill is retired');
+    const input = host.querySelector<HTMLTextAreaElement>('#tl-command')!;
+    const props = (el: Element) => (el as unknown as Record<string, Record<string, (e?: unknown) => void>>)[Object.keys(el).find(k => k.startsWith('__reactProps'))!];
+    await act(async()=>props(input).onFocus()); await settle();
+    const options = [...host.querySelectorAll<HTMLButtonElement>('[role=option]')];
+    assert.ok(options.length, 'empty-input focus discovers real destination choices');
+    const chosen = options[0].querySelector('code')!.textContent;
+    await act(async()=>options[0].click()); await settle();
     assert.equal(host.querySelector<HTMLTextAreaElement>("#tl-command")?.value, chosen, "route selection fills the unsent composer draft");
     assert.equal(nav.length, 0, "route selection does not navigate");
     assert.equal(foreign, 0, "route selection makes no provider or network call");
@@ -127,7 +122,9 @@ await provesAsync({ claim: ["v6831.tai.readiness_truthful", "v6831.tai.launcher_
   assert.equal(startBlocked(composerStart().props), true);
   await act(async () => composerStart().props.onClick()); await settle(5);
   assert.match(txt(one("data-composer-start-note")), /launcher is not reachable/i, "the real composer Start explains the offline block");
-  assert.equal(one("data-tai-session-state").props["data-tai-session-state"], "idle", "a blocked Start does not create a session");
+  assert.equal(one('data-composer-live-status').props['data-tai-mic'],'off','blocked Start never captures');
+  assert.match(txt(one('data-composer-live-status')),/Resting/);
+  assert.match(one('data-composer-live-status').props.title,/Typing only · microphone off/);
   // Epoch guard: a slow "ready" from an earlier check cannot overwrite a newer "offline".
   let releaseSlow!: () => void;
   launcher = () => new Promise((res) => { releaseSlow = () => res(new Response(JSON.stringify({ built: true, state: "stopped" }), { status: 200 })); });

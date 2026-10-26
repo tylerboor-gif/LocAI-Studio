@@ -1,3 +1,5 @@
+import {useResearchComposer} from '../hooks/useResearchComposer';
+import {ResearchTargetPill} from './ResearchTargetPill';
 import type {QualificationInsertion} from "./QualificationDraftPanel";
 import { roundtableSeatEconomics, roundtableEconomicsSummary, unknownSeatLines } from '../utils/roundtableAdmission';
 import { roundtablePosture, postureEnforces, newDefaultPosture, DEFAULT_ROUNDTABLE_TARGET_USD, type SpendPosture } from '../utils/spendPosture';
@@ -391,14 +393,7 @@ export function RoundtableWorkspace({
 
   const project = projects.find(p => p.id === activeProjectId) ?? null;
   const chat = project?.chats.find(c => c.id === activeChatId) ?? null;
-  const qualificationConsumed=useRef('');
-  useEffect(()=>{
-    if(!active||!loaded||!qualificationInsertion||qualificationConsumed.current===qualificationInsertion.id)return;
-    qualificationConsumed.current=qualificationInsertion.id;
-    if(!project||!chat||running){onQualificationInserted?.('Choose a conversation and wait for its current turn to finish, then retry. Your research draft is retained.');return;}
-    setInput(prev=>prev.trim()?`${prev}\n\n${qualificationInsertion.text}`:qualificationInsertion.text);
-    setView('chat');onQualificationInserted?.();
-  },[active,loaded,qualificationInsertion,project?.id,chat?.id,running,onQualificationInserted]);
+  const research=useResearchComposer({scope:`roundtable:${project?.id??'none'}:${chat?.id??'none'}`,surface:'roundtable',input,setInput,request:qualificationInsertion,onConsumed:onQualificationInserted,active:active&&loaded,available:!!project&&!!chat&&!running});
 
   useEffect(() => { onSessionChange?.(activeChatId);if(loaded&&activeProjectId&&activeChatId)setProjects(prev=>prev.map(p=>p.id===activeProjectId&&p.lastActiveChatId!==activeChatId?{...p,lastActiveChatId:activeChatId,updatedAt:Date.now()}:p)); }, [activeChatId, activeProjectId, loaded, onSessionChange]);
   const transcript = (chat?.messages ?? []) as RoundtableMessage[];
@@ -616,7 +611,7 @@ export function RoundtableWorkspace({
           const recent = live.slice(lastHumanIndex(live) + 1);
           for (const pending of cfg.participants.filter(p => !recent.some(m => m.speaker === p && m.participation))) {
             const failure = structuredConversationFailure('The strict operation stopped before this seat; see the operation summary.', { sentToProvider: false, provider: pending, model: cfg.models[pending] });
-            const skipped: RoundtableMessage = { role: 'assistant', content: '', ts: Date.now(), speaker: pending, model: cfg.models[pending], turnId: `${actionId}-skipped-${pending}`, participation: { status: 'skipped', reason: 'Not sent — strict operation stopped (see summary).' }, failure };
+            const skipped: RoundtableMessage = { researchTarget:seedMessage?.researchTarget, role: 'assistant', content: '', ts: Date.now(), speaker: pending, model: cfg.models[pending], turnId: `${actionId}-skipped-${pending}`, participation: { status: 'skipped', reason: 'Not sent — strict operation stopped (see summary).' }, failure };
             live.push(skipped); appendMessage(project.id, chat.id, skipped);
           }
           break;
@@ -799,7 +794,7 @@ export function RoundtableWorkspace({
           ? acc
           : `_[${SPEAKER_META[speaker].label} used tools without adding anything to the conversation]_`;
         const msg: RoundtableMessage = {
-          role: 'assistant', content: acc2, ts: Date.now(), speaker,
+          role: 'assistant', content: acc2, ts: Date.now(), speaker, researchTarget:seedMessage?.researchTarget,
           /* reissue C4 — this seat's answer carries the evidence it actually had (shared + seat reads so far). */
           ...(rtReceipt?{sourceReceipt:rtReceipt,sourceRefs:rtRefs.slice(0,40)}:{}),
           // Optional on the type, so every transcript saved before this build
@@ -867,9 +862,10 @@ export function RoundtableWorkspace({
   }
 
   function send() {
-    if (!input.trim() || running) return;
+    if (!input.trim() || running || !project || !chat) return;
+    if(cfg.execution&&(!cfg.builder||!cfg.participants.includes(cfg.builder))){setError('Choose a participating Producer before starting table execution.');return;}
     if (editorialActive && editorialWarning) setError(editorialWarning);
-    const msg: RoundtableMessage = { role: 'user', content: input.trim(), ts: Date.now() };
+    const msg: RoundtableMessage = { role: 'user', content: input.trim(), ts: Date.now(), researchTarget:research.take(input.trim()) };
     setInput('');
     scrollToBottom();   // v5.4.1 — sending always returns you to the bottom
     void runDebate(msg);
@@ -1146,16 +1142,20 @@ export function RoundtableWorkspace({
           </HubSheet>
         )}
         <LabDraftNotice prompt={labDraft} onAppend={() => { if (labDraft) setInput(prev => `${prev}\n\n${labDraft}`); setLabDraft(null); }} onDismiss={() => setLabDraft(null)} />
-        {chat && (handoffLinks[chat.id] || chat.ticketIds?.length) ? (() => {
+        {chat && (handoffLinks[chat.id] || chat.ticketIds?.length || handoffPending) ? (() => {
           const link = handoffLinks[chat.id] ?? { ticketIds: chat.ticketIds ?? [] };
           const last = [...transcript].reverse().find(m => m.speaker && m.content.trim());
           return (
-            <HandoffBanner linked={link} pendingText={handoffPending}
+            <HandoffBanner key={chat.id} linked={link} pendingText={handoffPending}
               onReplace={() => { if (handoffPending) setInput(handoffPending); setHandoffPending(null); }}
               onAppend={() => { if (handoffPending) setInput(prev => `${prev}\n\n${handoffPending}`); setHandoffPending(null); }}
               onDismissPending={() => setHandoffPending(null)}
               latestReply={last ? { raw: last.content, provider: last.speaker, model: last.model } : null}
-              onAttach={() => { if (last) attachReplyAsDiagnosis({ ticketIds: link.ticketIds, raw: last.content, surface: 'roundtable', surfaceId: project?.id, provider: last.speaker, model: last.model, dossier: link.dossier, independent: link.independent }); }}
+              onAttach={() => last ? attachReplyAsDiagnosis({ ticketIds: link.ticketIds, raw: last.content, surface: 'roundtable', surfaceId: project?.id, provider: last.speaker, model: last.model, dossier: link.dossier, independent: link.independent }) : 0}
+              onUnlink={() => {
+                setHandoffLinks(prev => { const next = { ...prev }; delete next[chat.id]; return next; });
+                setProjects(prev => prev.map(p => p.id !== project?.id ? p : { ...p, chats: p.chats.map(c => c.id !== chat.id ? c : { ...c, ticketIds: [] }), updatedAt: Date.now() }));
+              }}
             />
           );
         })() : null}
@@ -1199,6 +1199,7 @@ export function RoundtableWorkspace({
                   background: meta ? `color-mix(in srgb, ${meta.tint} 9%, var(--bg3))` : 'var(--accent-bg)',
                   borderLeft: meta ? `2px solid ${meta.tint}` : 'none',
                 }}>
+                  {m.researchTarget&&<ResearchTargetPill target={m.researchTarget} result={m.role==='assistant'?{text:m.content,events:m.toolEvents,provider:m.speaker,model:m.model,turnId:m.turnId,incomplete:!!m.failure||m.participation?.status==='failed'||m.participation?.status==='skipped'}:undefined}/>}
                   {m.role === 'assistant'
                     ? <InterleavedTurn turn={m.turnId} content={m.content} activity={m.workLog} evidence={m.toolEvents} />
                     : <MessageContent text={m.content} />}
@@ -1300,6 +1301,7 @@ export function RoundtableWorkspace({
         <div hidden={view==='home'} ref={composerRef} data-tai-avoid style={{ position: 'absolute', left: 0, right: 0, bottom: 0, zIndex: 5 }}>
           <div className="chat-composer-pill" onMouseDown={focusComposer} style={{ padding: 12 }}>
             <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
+              {research.controls}
               <textarea ref={composerTextRef} value={input} onChange={e => setInput(e.target.value)}
                 /* v5.3.1 — Enter sends, Shift+Enter newlines, same as every
                    other composer in the app. Cmd/Ctrl+Enter still works so a

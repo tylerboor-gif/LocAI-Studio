@@ -1,0 +1,11 @@
+PASS v6831.g.stage_layout — production-mount @ TestLab stageMode → TestLabShell immersive → TaiCompanion TaiStage (rails + centre)
+PASS v6831.g.readiness — production-mount+production-behavior @ TAI Tuning diagnostic fixture opt-in → current transport/model control → composer Start action and readiness epoch guard
+PASS v6831.g.consent_and_voice — production-mount+production-behavior @ TAI Tuning diagnostic fixture opt-in; paid consent/cap remains in real session rail; composer owns Start; VoicePill reports discovery truth
+
+v6.8.3.1 Gate G — TAI stage (owner visual acceptance pending): all production assertions passed. $0 — no provider, no network.
+
+── stderr ──
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer

@@ -1,0 +1,6 @@
+PASS v6852.b1.owner_phrases_map_to_the_right_look — production-behavior @ look.ts lookRequest / lookQuestionFor
+PASS v6852.b1.visual_analysis_asks_screen_or_camera_and_captures_nothing — production-behavior @ qwenResponder.respond → lookRequest ask → askLookSource (clarifying, host sentence) → next turn lookClarificationAnswer → requestLook(source, question)
+PASS v6852.b1.the_question_expires_unanswered — production-behavior @ look.ts askLookSource expiry (LOOK_CLARIFY_TTL_MS)
+PASS v6852.b1.hybrid_routes_the_question_and_its_answer_to_qwen_apple_alone_says_it_cannot_see — production-behavior @ hybridBrain.respond (lookRequest | lookClarifying → Qwen); appleBrain.respond standalone → lookUnsupportedReason
+
+v6.8.5.2 Gate B1 — conversational look intents (production modules, scripted launcher; no camera, MLX or Mac claim): all production assertions passed. $0 — no provider, no network.

@@ -124,6 +124,23 @@ export interface ReleaseManifest {
 
 export const RELEASE_MANIFESTS: ReleaseManifest[] = [
   {
+    version: '6.8.5.4',
+    note: 'Refinement Pass development candidate. Bounded wake continuation, stage-aligned 15-second header, composer Stop and route discovery, compact linked-ticket context, bounded lint repair. Hub populated-profile RCA deferred pending owner evidence. All 17 suites remain blocking. Grid and independent qualification NOT RUN; no release designation.',
+    releaseBlocking: PERMANENT_SUITES.map(s => s.id),
+    newRegressions: [
+      'tests/live-session/v6854-ambient-continuation.ts',
+      'tests/mounted-ui/v6854-test-lab-header.tsx',
+      'tests/mounted-ui/v6854-composer-safety.tsx',
+      'tests/mounted-ui/v6854-ticket-context.tsx',
+      'tests/storage-integrity/v6854-sanitizers.ts',
+      'tests/model-discovery/research-target-turns.tsx',
+      'tests/model-discovery/research-target-hub.tsx',
+      'tests/model-discovery/research-findings.tsx',
+      'tests/mounted-ui/v6854-composer-status.tsx',
+      'tests/mounted-ui/v6854-lint-preservation.tsx',
+    ],
+  },
+  {
     version:'6.8.5.3',
     note:'The First Walk engineering candidate. Persistent Mini TAI, shared conversation/composer, governed local conversational vision and evidence, communication profiles, Hex Tunnel, and visual/stability refinements. All 17 permanent suites block. Owner smoke evidence is limited to the recorded screen-geometry, camera/ambient visual, and composer-navigation outcomes; native speech-turn reliability and other owner-Mac/provider-live acceptance remain pending. #71 cleanup is deferred. Not released.',
     releaseBlocking:PERMANENT_SUITES.map(s=>s.id),

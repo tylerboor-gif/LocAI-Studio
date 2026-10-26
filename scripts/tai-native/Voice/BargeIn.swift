@@ -235,6 +235,10 @@ final class VoiceTurnEngine {
     func segmentStarted(utteranceId: String, replyId: String?, text: String, final: Bool) -> Bool {
         let reply = replyId ?? utteranceId
         if reply == bargedReplyId { bump("segmentsRefusedAfterBargeIn"); return false }
+        // Once a response starts, newly extending capture audio can belong to the next request.
+        // Keep this boundary through a late same-audio revision of the answered turn.
+        lastClosed?.responseStarted = true
+        if turnRevision > 0 { turnResponseStarted = true }
         if episodeId != reply {
             closeEpisode()
             episodeId = reply; episodeText = ""; episodeComplete = false; bargedReplyId = nil
@@ -469,6 +473,7 @@ final class VoiceTurnEngine {
         /// Closed on provisional words: the browser waits for it to be settled before replying.
         var provisional: Bool
         var revision: Int
+        var responseStarted: Bool
     }
     private var lastClosed: ClosedTurn?
     private var settleTimer: VoiceTimer?
@@ -477,6 +482,7 @@ final class VoiceTurnEngine {
     let closedAudioMemoryMs: Double = 30_000
     private var turnAudioStart: Double?
     private var turnRevision = 0
+    private var turnResponseStarted = false
 
     private func cumulative() -> String { [finalized, volatile].filter { !$0.isEmpty }.joined(separator: " ") }
 
@@ -484,7 +490,7 @@ final class VoiceTurnEngine {
         turnLevelSum = 0; turnLevelN = 0
         turnSeq += 1; turnId = "apple-u\(turnSeq)"; finalized = ""; volatile = ""; turnHeard = false
         turnDuringPlayback = false; turnBargeConfirmed = false; turnPlaybackText = ""; turnEpisodeId = nil; turnAudioEnd = nil
-        turnAudioStart = nil; turnRevision = 0
+        turnAudioStart = nil; turnRevision = 0; turnResponseStarted = false
     }
 
     /// One recognizer result. `audioStart`/`audioEnd` are the result's audio range in seconds when the recognizer reports it.
@@ -524,7 +530,10 @@ final class VoiceTurnEngine {
         let extends = heard.count > closedWords.count && Array(heard.prefix(closedWords.count)) == closedWords
         let sameAudio: Bool
         if let start = audioStart, let end = closed.audioEnd {
-            sameAudio = t - closed.at <= closedAudioMemoryMs && start < end - 0.05          // starts inside the closed turn's audio
+            // A cumulative range may start inside old audio while containing a genuinely new question.
+            // Only a response boundary makes extension decisive: an unanswered paused request may still grow.
+            let newAudioAfterResponse = closed.responseStarted && audioEnd.map { $0 > end + 0.05 } == true
+            sameAudio = !newAudioAfterResponse && t - closed.at <= closedAudioMemoryMs && start < end - 0.05
         } else {
             // Without audio ranges: within the window, a final with the same words, or the same words followed by more.
             // Provisional words that only repeat the turn mean the owner is speaking again.
@@ -543,6 +552,7 @@ final class VoiceTurnEngine {
         bump("turnsReopened")
         emit("turnReopened", ["turnId": closed.turnId, "chars": text.count, "final": isFinal, "audioRanges": audioStart != nil])
         turnId = closed.turnId; turnRevision = closed.revision + 1; turnHeard = true
+        turnResponseStarted = closed.responseStarted
         // A result covering the turn from its start replaces all of it; otherwise it replaces the provisional tail only.
         let fromStart = audioStart.map { s in closed.audioStart.map { s <= $0 + 0.05 } ?? true } ?? true
         finalized = fromStart ? "" : closed.finalizedPart
@@ -596,7 +606,7 @@ final class VoiceTurnEngine {
         if turnLevelN > 0 && turnRevision == 0 { bump("owner.levelMilli.\(levelBucket(turnLevelSum / Float(turnLevelN)))") }   // the owner's speaking level, per turn
         settleTimer?.cancel(); settleTimer = nil
         if let previous = lastClosed, previous.turnId != turnId { lastClosed = previous; settleClosed("next-turn") }
-        lastClosed = ClosedTurn(turnId: turnId, text: text, finalizedPart: finalized, at: now(), audioStart: turnAudioStart, audioEnd: turnAudioEnd, provisional: provisional, revision: turnRevision)
+        lastClosed = ClosedTurn(turnId: turnId, text: text, finalizedPart: finalized, at: now(), audioStart: turnAudioStart, audioEnd: turnAudioEnd, provisional: provisional, revision: turnRevision, responseStarted: turnResponseStarted)
         if provisional {
             let id = turnId
             settleTimer = schedule(Int(tuning.lateFinalWindowMs)) { [weak self] in

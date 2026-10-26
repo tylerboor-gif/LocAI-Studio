@@ -1,0 +1,3 @@
+PASS v685.loopa.stop_is_not_barge_in — production-behavior @ sessionProtocol.reduceTaiSession interruption.detected / session.stopped / error → endedBy; transcriptLines
+
+v6.8.5 loop A observation 2 — how an unfinished reply ended: all production assertions passed. $0 — no provider, no network.

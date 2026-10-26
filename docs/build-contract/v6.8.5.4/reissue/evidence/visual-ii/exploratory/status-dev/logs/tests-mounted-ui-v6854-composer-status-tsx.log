@@ -1,0 +1,6 @@
+PASS v6854.ii.status.actual_capture_not_readiness — production-behavior @ Same existing runtime capture projection, passive presentation only; synthetic session facts are not native microphone acceptance
+
+── stderr ──
+FAIL v6854.ii.status.existing_footer_alert_and_stop_preserved — : Cannot read properties of null (reading 'click')
+
+Full composer status shares existing capture truth; no native capture or live provider call: 1 production assertion failed.

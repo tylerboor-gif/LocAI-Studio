@@ -414,10 +414,10 @@ await provesAsync(
     await act(async () =>
       r.root.findByProps({ id: "tl-command" }).props.onChange({ target: { value: "/" } }),
     );
-    assert.equal(r.root.findByProps({ role: "listbox" }).props["data-placement"], "above");
+    assert.equal(r.root.findByProps({ role: "listbox" }).parent!.props["data-placement"], "above");
     bottom = 200;
     await act(async () => window.dispatchEvent(new Event("resize")));
-    assert.equal(r.root.findByProps({ role: "listbox" }).props["data-placement"], "below");
+    assert.equal(r.root.findByProps({ role: "listbox" }).parent!.props["data-placement"], "below");
     await act(async () =>
       r.root
         .findByProps({ id: "tl-command" })

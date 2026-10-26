@@ -8,7 +8,7 @@ export const BUILT_IN_ROLE_ICONS = ['◆', '▣', '⌂', '◐', '☑', '◎', '�
 
 /** Plain-text glyph only: no markup, no control characters, at most 2 code points. */
 export function sanitizeRoleIcon(raw: string): string {
-  const text = String(raw ?? '').replace(/[\u0000-\u001F\u007F<>&"'`\\]/g, '').trim();
+  const text = [...String(raw ?? '')].filter(char => char.codePointAt(0)! > 31 && char !== '\u007F').join('').replace(/[<>&"'`\\]/g, '').trim();
   return [...text].slice(0, 2).join('');
 }
 

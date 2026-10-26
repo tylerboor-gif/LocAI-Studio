@@ -22,21 +22,22 @@ import {
 } from './look';
 
 /** Where an owner turn came from, set by the transport that produced it. */
-export type TaiTurnOrigin = 'typed' | 'active-speech' | 'ambient-wake';
+export type TaiTurnOrigin = 'typed' | 'active-speech' | 'ambient-wake' | 'ambient-follow-up';
 export const AMBIENT_LOOK_CONFIRM_MS = 8000;
 
 // ── the one retained approval: ambient-originated look requests ───────────────────────────────────────────────────
 export interface LookConsentRequest { id: number; heard: string; source: LookSource; expiresAt: number }
 let pending: (LookConsentRequest & { resolve: (allowed: boolean) => void }) | null = null;
+let pendingRequest: LookConsentRequest | null = null;
 let consentSeq = 0;
 const consentListeners = new Set<() => void>();
 const notifyConsent = () => { for (const f of consentListeners) f(); };
-export const lookConsentRequest = (): LookConsentRequest | null => pending && { id: pending.id, heard: pending.heard, source: pending.source, expiresAt: pending.expiresAt };
+export const lookConsentRequest = (): LookConsentRequest | null => pendingRequest;
 export const subscribeLookConsent = (f: () => void) => { consentListeners.add(f); return () => { consentListeners.delete(f); }; };
 /** The owner's Allow / Cancel. Only the request currently shown can be answered. */
 export function answerLookConsent(id: number, allowed: boolean): boolean {
   if (!pending || pending.id !== id) return false;
-  const p = pending; pending = null; notifyConsent(); p.resolve(allowed); return true;
+  const p = pending; pending = null; pendingRequest = null; notifyConsent(); p.resolve(allowed); return true;
 }
 /** Ask the owner to confirm an ambient look; resolves false on Cancel, timeout (fail-closed), abort or a newer request. */
 export function confirmAmbientLook(heard: string, source: LookSource, signal?: AbortSignal, ms = AMBIENT_LOOK_CONFIRM_MS): Promise<boolean> {
@@ -46,7 +47,9 @@ export function confirmAmbientLook(heard: string, source: LookSource, signal?: A
     const done = (v: boolean) => { clearTimeout(timer); signal?.removeEventListener('abort', abort); resolve(v); };
     const abort = () => answerLookConsent(id, false);
     const timer = setTimeout(() => answerLookConsent(id, false), ms);
-    pending = { id, heard: heard.slice(0, 120), source, expiresAt: Date.now() + ms, resolve: done };
+    // useSyncExternalStore requires stable public identity until this request changes. Never expose the resolver.
+    pendingRequest = Object.freeze({ id, heard: heard.slice(0, 120), source, expiresAt: Date.now() + ms });
+    pending = { ...pendingRequest, resolve: done };
     signal?.addEventListener('abort', abort, { once: true });
     notifyConsent();
     if (signal?.aborted) abort();
@@ -299,4 +302,4 @@ export async function directLook(o: { source: LookSource; question: string | nul
 }
 
 /** Tests only. */
-export function __resetDirectLookForTests() { if (pending) answerLookConsent(pending.id, false); pending = null; choice = null; consentListeners.clear(); for (const k of Object.keys(preferredCache)) delete preferredCache[k as LookSource]; }
+export function __resetDirectLookForTests() { if (pending) answerLookConsent(pending.id, false); pending = null; pendingRequest = null; choice = null; consentListeners.clear(); for (const k of Object.keys(preferredCache)) delete preferredCache[k as LookSource]; }

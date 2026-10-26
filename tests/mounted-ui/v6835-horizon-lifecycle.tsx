@@ -35,8 +35,14 @@ proves({claim:undefined as never,id:'v6835.horizon.failed_context_mask_loss_rest
  try{
   __resetHorizonForTests();assert.equal(mountHorizonCanvas(),null);assert.equal(document.querySelectorAll('.tai-horizon-canvas').length,0);assert.equal(document.documentElement.dataset.taiHorizon,undefined);
   context=gl;compile=false;assert.equal(mountHorizonCanvas(),null);assert.ok(calls.deleteShader>0,'failed shader allocations disposed');assert.equal(document.querySelectorAll('.tai-horizon-canvas').length,0);
-  compile=true;const detach=horizon.attach({anchor:()=>({x:500,y:400,radius:100}),stage:()=>({x:200,y:100,w:800,h:700})});horizon.publish({mode:'full',settings:{...HORIZON_DEFAULTS}});canvas=mountHorizonCanvas();assert.ok(canvas);assert.equal(document.documentElement.dataset.taiHorizon,undefined,'no mask before a successful frame');
+  let anchorX=500;compile=true;const detach=horizon.attach({anchor:()=>({x:anchorX,y:400,radius:100}),stage:()=>({x:200,y:100,w:800,h:700})});horizon.publish({mode:'full',settings:{...HORIZON_DEFAULTS}});canvas=mountHorizonCanvas();assert.ok(canvas);assert.equal(document.documentElement.dataset.taiHorizon,undefined,'no mask before a successful frame');
   for(let i=0;i<12;i++)tick(i*50);assert.ok(calls.draw>0);assert.equal(document.documentElement.dataset.taiHorizon,'on');
+  // A settled reduced-motion frame still repaints once when layout changes, then stays still.
+  horizon.publish({reduced:true});tick(650);tick(700);const still=calls.draw;tick(750);assert.equal(calls.draw,still);
+  anchorX=560;horizon.invalidate();tick(800);assert.equal(calls.draw,still+1);
+  assert.equal(document.documentElement.style.getPropertyValue('--tai-hx'),'560px','painted horizon follows the actual new center');
+  tick(850);assert.equal(calls.draw,still+1,'no continuous animation introduced');
+  horizon.publish({reduced:false});tick(900);
   const el=document.querySelector('.tai-horizon-canvas')!;generation++;el.dispatchEvent(new DomEvent('webglcontextlost',{cancelable:true}));assert.equal(document.documentElement.dataset.taiHorizon,undefined);assert.equal(pending.size,0);
   el.dispatchEvent(new DomEvent('webglcontextrestored'));tick(1000);assert.equal(canvas.stats().lost,false);assert.equal(document.documentElement.dataset.taiHorizon,'on');
   hidden(true);assert.equal(document.documentElement.dataset.taiHorizon,undefined);assert.equal(pending.size,0);hidden(false);tick(1100);assert.equal(document.documentElement.dataset.taiHorizon,'on');

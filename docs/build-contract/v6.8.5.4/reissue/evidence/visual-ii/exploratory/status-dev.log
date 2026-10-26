@@ -1,0 +1,24 @@
+
+══ suite mounted-ui — Mounted UI behavior (5 files) ══
+
+━━ tests/mounted-ui/tai-model-cards.tsx ━━
+  PASS    tests/mounted-ui/tai-model-cards.tsx · compile 434 ms · run 2405 ms
+
+━━ tests/mounted-ui/tai-void-composer.tsx ━━
+  PASS    tests/mounted-ui/tai-void-composer.tsx · compile 413 ms · run 2550 ms
+
+━━ tests/mounted-ui/v6835-horizon-lifecycle.tsx ━━
+  PASS    tests/mounted-ui/v6835-horizon-lifecycle.tsx · compile 72 ms · run 120 ms
+
+━━ tests/mounted-ui/v6854-composer-safety.tsx ━━
+  PASS    tests/mounted-ui/v6854-composer-safety.tsx · compile 282 ms · run 1915 ms
+
+━━ tests/mounted-ui/v6854-composer-status.tsx ━━
+  FAILED  tests/mounted-ui/v6854-composer-status.tsx · compile 201 ms · run 152 ms
+
+Environment: nested Node ok · free disk 28270 MB · free memory 31477 MB
+
+EXECUTED 5 (PASS 4) · REUSED 0 · SKIPPED (not claimed) 0 · FAILED 1 · UNKNOWN 0 · NOT RUN 0 · wall 9 s
+
+Bench suites: FAILED tests/mounted-ui/v6854-composer-status.tsx
+Report: /workspace/artifacts/LocAI-v6854/reissue-ii/status-dev/summary.json

@@ -1,3 +1,107 @@
+# v6.8.5.4 — qualification failure recovery candidate
+
+**QUALIFICATION FAILED / NOT RELEASED · OWNER ACCEPTED observations**
+
+Original frozen source `2acaf2125a67203e7f00c151e1536d01a35278cc`: 334 executed, 325 passed, 9 failed, zero reused/skipped/unknown/not run. Version-integrity, typecheck and production build passed. The original failure remains permanent evidence in [the qualification report](docs/qualification/v6.8.5.4/FINAL_QUALIFICATION.md). Focused builder corrections do not qualify this candidate; a new independent full run requires separate authorization.
+
+The owner accepted the corrected presentation and ordinary TAI conversations, Research Target workflow and compact Gemini Search Suggestions. Native turn-boundary simulation passed; this does not claim exhaustive acoustic/provider testing. #53 OPEN / owner-accepted deferral; #56 OPEN / lint FAIL (last inventory 272 errors, 204 warnings). Research findings and Hub handoff do not qualify models, register Kimi K3.1 or authorize paid calls. Version authorities agree at 6.8.5.4.
+
+# Historical checkpoints
+
+# Reissue III — implementation complete; STOP for owner acceptance
+
+Source/tests **b60d465efda598ed1d48f9cb7c325808a3c5582e**. The official compiler attempt succeeded; detached release signature/fingerprint verified and archive SHA-256 recorded. Actual pre-fix Swift simulation reproduced the native cumulative-range turn merge; minimal native correction now produces three distinct turns/responses, preserves same-audio revisions and paused requests, and passes all four affected native/adapter/ambient regression files. Owner-native microphone/audible acceptance remains pending. The previous compiler blocker below is historical and resolved.
+
+Completed Research Target/Google work and its passing tests/browser/typecheck/build evidence were preserved unchanged and not repeated. [Current candidate report, source identity, traces and owner command](docs/build-contract/v6.8.5.4/reissue/HANDOFF.md) · [Progress](docs/build-contract/v6.8.5.4/reissue/PROGRESS.md). No full grid, qualification, paid calls, version bump, merge or release. Version remains 6.8.5.3; #53 deferred/open, #56 unresolved. Stop for owner acceptance.
+
+---
+
+# Corrective Reissue III — incomplete: native voice BLOCKED
+
+Source/tests **9d499199594421408841a03ef797defe8792c3b3**. Research summary/parser/full inspector and actual retained Google widget presentation implemented; targeted UI/adapter checks, typecheck and production build PASS. Native matching code remains unchanged pending the owner-required actual Swift reproducer. Swift is absent; the official download host returns proxy 403, the active runtime still has the previous allowlist, and no restart control is exposed. A minimal draft adds `download.swift.org`; runtime application/reconnection is required. Native verification is **BLOCKED**, not PASS; this is not a completed candidate.
+
+[Current report, screenshots and exact resume steps](docs/build-contract/v6.8.5.4/reissue/HANDOFF.md) · [Progress](docs/build-contract/v6.8.5.4/reissue/PROGRESS.md). Preserve completed UI work/evidence; resume native reproduction, correction and affected checks when official compiler access is available. Version 6.8.5.3; #53 deferred/open and #56 unresolved. No full grid, qualification, version bump, merge or release. Historical entries below are superseded where the new owner instruction applies.
+
+---
+
+# Owner-Visual Corrective Reissue II — complete; STOP for owner review
+
+Preserved baseline **c8dc830**; final source/tests **067cf23761e1d679b29ce37ba92a50aed89656c3**. Original Google suggestions now fit a compact activity group; returned Research Target inspectors lead with unverified candidate fields and retain canonical/raw evidence; Full TAI status reuses the existing composer footer, with the failed rim publisher retired. Native/session/provider and financial authority remain unchanged.
+
+**11 directly affected files / 11 PASS** on clean committed source, no reuse/skips/failures/unknowns. Typecheck/build exit **0**. Actual browser evidence includes five independent suggestions, 18 baseline rectangle comparisons, 168 status/size/theme snapshots, Mini Whisper and actual App idle screenshots. Void/stage/host/control rectangles show **0 px change**, one 30 px footer, unchanged 106/218 px composer heights. Fixture capture facts are not native microphone acceptance; shipped size range unchanged, with a controlled 150% stress input.
+
+[Current report and review screenshots](docs/build-contract/v6.8.5.4/reissue/HANDOFF.md) · [Progress](docs/build-contract/v6.8.5.4/reissue/PROGRESS.md). Prior whole-project lint **272/204 FAIL** remains documented, #56 OPEN; no broader lint project restarted. Hub Gate E/#53 remains **DEFERRED, OPEN and UNRESOLVED**, untouched. Version **6.8.5.3**. No paid provider calls, full grid, independent qualification, version bump, merge, tag or release. Next action is owner visual review. Entries below are historical and superseded where the latest owner instruction replaces them.
+
+---
+
+# Corrective reissue complete — STOP for owner visual review
+
+The premature b21ec06 WIP stop is superseded. Source/tests **2297384e4e91092635215d49670ad9e891c1a032** finish canonical Research Target composer/turn persistence, result inspectors and safe actual Model Integration Hub handoff, plus bounded lint repairs. Gate 1/2 implementation and passing evidence are preserved.
+
+On the clean committed source: **10 selected files / 10 PASS**, no reuse/skips/failures/unknowns; typecheck and production build PASS. Lint **321/205 → 272/204**, exit 1; 22 above the <=250 target, with a documented safe boundary and #56 OPEN. Browser inspectors verified in both themes at 1440/800/390 with production components and controlled fixture data; owner visual acceptance remains pending.
+
+[Current corrective report and screenshots](docs/build-contract/v6.8.5.4/reissue/HANDOFF.md) · [Current progress](docs/build-contract/v6.8.5.4/reissue/PROGRESS.md). No full grid or independent qualification. Version stays **6.8.5.3**. Gate E/#53 remains **OWNER-ACCEPTED DEFERRED, OPEN and UNRESOLVED**, with no startup/financial/ledger changes. No merge, tag or release. Earlier entries below are historical.
+
+---
+
+# v6.8.5.4 corrective reissue — implementation INCOMPLETE
+
+The owner attached a new limited corrective reissue and authorized execution without a visual-review pause. The prior builder-complete handoff below is historical and does not mean this corrective reissue is complete. Read [the new plan](docs/build-contract/v6.8.5.4/reissue/PLAN.md) and [current progress/remaining seams](docs/build-contract/v6.8.5.4/reissue/PROGRESS.md).
+
+Current checkpoint implements status-rim placement and shared Gemini evidence/sender corrections; five focused files and production build PASS. Browser matrix/Google sizing review, the entire durable Research Target journey (Gate 3), meaningful lint reduction (Gate 4), and final corrective delivery remain unfinished. Lint baseline reconfirmed 321/205. Continue those authorized tasks; do not pause for owner visual permission and do not claim this reissue ready for qualification.
+
+No version bump, full grid, qualification, merge or release. Hub startup/#53 stays explicitly deferred and untouched.
+
+---
+
+# v6.8.5.4 — builder complete; STOP before grid/final qualification
+
+The owner explicitly accepted Gate C and requested completion of remaining builder work, then a stop before the test grid or final qualification. **That boundary is now reached.** Branch `feat/v6.8.5.4-refinement`; clean tested source `888bf8b76a53179fbc28caf633826f20a219b2fa`, tree `7f1b0194db2fe2f5caf00e6345cd6f1f1bd095e7`. Builder source/test digest `2b1fdc25d0f402f203024339bcab88a856f6cdd65f702ab2e669a9d74f24a6cc` (1,293 entries; exact algorithm/file list in handoff). Later closeout is documentation-only. Package/lock/type version stays **6.8.5.3** pending candidate acceptance and mechanical bump authorization; explicit 6.8.5.4 regression manifest is prepared with all 17 suites retained.
+
+Latest owner B amendment supersedes whole-header-row centering: greeting above date, centered on the real Full TAI stage/horizon; **15-second cadence retained**. Full frame rises 16–31 px while same-page comparison shows **0 px composer movement**, with dimensions unchanged. More opaque Mini controls; one-shot reduced-motion ring redraw fixes a reproduced stale painted center. Both themes, Companion/Tuning and 3440/1440/1100/800 screenshots provided. New visual review remains owner-pending.
+
+D compact ticket disclosure and truthful latest-reply result implemented; unsent pending seed survives Unlink. E source/empty-profile investigation documented; populated Mac profile unavailable and cause unproven, so **deferred without Hub patch**. F current lint **325/205 → 321/205**, not clean. Original #25/#61/#24/#54 closures retained. New B/D review, #63 whole-room findings, #53 performance evidence and #56 remaining debt stay open.
+
+On the exact clean source: **10 focused files executed / 10 PASS / no reuse, skips, failures, unknowns or not-run selections**; npm build PASS. No complete grid or final qualification. Swift unavailable; latest sandbox nested-Node environment probe says EPERM despite the ten selected executions passing. No new native/paid-provider acceptance inferred.
+
+[Full handoff, commands, source hashes, actual screenshots, limits and continuation](docs/build-contract/v6.8.5.4/HANDOFF.md). **Do not start the grid, qualifier, version bump, merge, tag or release without the later owner direction.** Four additional issue-status comments were initially blocked by automatic approval review, then **posted after the owner explicitly authorized GitHub notes**; URLs/IDs and OPEN read-back states are in the handoff. Branch pushes and earlier verification closures are complete. This notes authorization does not authorize the grid or qualification.
+
+Historical entries below remain preserved and are superseded by this current state.
+
+---
+
+# v6.8.5.4 — Gate C owner smoke hold; header amendment included
+
+Branch `feat/v6.8.5.4-refinement`, current source/test `f2e133789ebcfb0014890e3e4a5ee580c3f8f237`, tree `e1d86e309ac7f54c4044b4bf25c807e718e7ccd3`; product implementation `4de05cd`, owner header amendment `9ab34cf`. Version remains **6.8.5.3**. Owner verified the previous Gate A/B checkpoint and requested **15-second** greeting rotation and centring across the entire header row; those later directions supersede the historical seven-second layout/cadence receipts.
+
+Implemented C: persistent one-row composer Stop alongside send/routes, existing controller teardown and emergency Control+Option+. on Mac; redundant Destinations/above-stage Stop retired only with safe replacements; empty-focus slash discovery and named-choice IDs; all six unique reaction previews rehomed to Tuning Diagnostics with labelled receipts. Reproduced pending-look confirmation snapshot loop corrected without changing consent/expiry/grants. Genuine Mini mic/status readout and fallback Stop remain.
+
+Focused results: 19 distinct files latest PASS, 20 executions (19 passing / 1 preserved stale-placement assertion failure corrected test-only), no reused/skipped/unknown selected files; version/typecheck/build PASS. Browser Full/Mini Stop/draft/route smoke passes in both themes with no native/generation calls. Entire-row header centre error ≤0.008 px at 3440/1440/1100/800, no document overflow. [Exact commands, reports, screenshots, failure provenance and Mac smoke](docs/build-contract/v6.8.5.4/gate-c/README.md).
+
+**STOP for the plan's Gate C owner Full/Mini visual and actual Stop/route smoke.** This review includes the requested 15-second/centred header amendment. On acceptance resume D Roundtable compact context, E representative Hub timing RCA, F bounded lint, G final handoff. Do not restart accepted A/B or the previous verification closures. #71 remains open pending C acceptance; #25/#61/#24/#54 remain closed. No full grid, version bump, main merge, tag or official release.
+
+---
+
+# v6.8.5.4 — Gate A owner accepted; acknowledgement added; Gate B visual hold
+
+Branch `feat/v6.8.5.4-refinement`. Source `bc1adc2a786de95d7de5ed2363f8fae85f06cbb4` (tree `61a1b035298459c656ebfca6c925ff6b05708d83`); version **6.8.5.3**. Owner reports Gate A native conversation smoke successful and authorizes continuation. Added built-in local “What's up?” once per new native wake engagement; no model request, actual playback before the question's answer, same selected native voice. Follow-ups do not repeat it; Stop during the cue cancels the queued question. Cue's own native acoustic check remains pending.
+
+Gate B moves greeting/local date into the one canonical Test Lab header publication with Companion/Tuning navigation. Shared Welcome phrases rotate every 7 seconds there; Welcome remains 15 seconds. Native status stays above TAI. Six selected mounted files, three voice files and production build PASS; no full grid. [Gate B source, receipts, screenshots and limits](docs/build-contract/v6.8.5.4/gate-b/README.md). Existing accepted Gate A, historical evidence and issue closures are preserved.
+
+**STOP for the plan's Gate B owner visual review.** Check both views, actual header rotation/date, resulting Full placement/size and Mini/Full return. Linux browser receipts do not replace owner Mac GPU/native speech acceptance. On acceptance continue Gate C control consolidation, then D/E/F/G. Do not bump version or run independent qualification before their later explicit acceptance/authorization gates.
+
+---
+
+# v6.8.5.4 refinement — Gate A native smoke hold
+
+Branch `feat/v6.8.5.4-refinement`, from exact main `d0d916d83069d12d6ed760fd1b15cea0585031ba`. Source `1dff606ed1e06bde89d443fd1d959127643bf2f1` (native deadline follow-up to `4c38da5`): bounded ambient continuation, native playback-gated 20-second window, five-minute cap, same session/history, truthful engagement/origin and revocation. Focused 16/16 files and production build PASS at 4c38da5; the native-only deadline follow-up passes its two affected focused files. Swift scenarios remain unexecuted. Swift/native simulations NOT RUN (no compiler); no acoustic/Mac acceptance claimed. Version remains 6.8.5.3.
+
+[Gate A report, exact commands, limits and native smoke](docs/build-contract/v6.8.5.4/GATE-A.md). [Verification-only maintenance matrix](docs/build-contract/v6.8.5.4/MAINTENANCE.md): #25/#61/#24/#54 code checks pass and all four are CLOSED on GitHub under explicit owner verification/closure authority. Other gates remain pending.
+
+**STOP at the plan's Gate A for owner-Mac speech smoke.** Resume Gate B canonical header only after the native behavior review. Preserve source checkpoint and historical evidence; no version bump, full grid, merge, tag or release. Separate independent qualification requires later owner authorization.
+
+---
+
 # Resume — LocAI v6.8.5.3 qualified candidate / owner promotion pending
 
 **INDEPENDENTLY QUALIFIED DEVELOPMENT CANDIDATE / OWNER PROMOTION PENDING / NOT OFFICIALLY RELEASED.** Final uncached grid on `b869676fd9caa50faacc36a2e95b322bba992f8d`: 17 suites, 324 executed, 324 passed, zero failed/reused/skipped/unknown/not-run. Earlier 318/324 and 322/324 failures remain archived unchanged.

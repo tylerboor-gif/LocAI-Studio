@@ -1,0 +1,8 @@
+NOT RUN v6852.d.engine_yield_scenarios — No Swift toolchain (set LOCAI_SWIFTC or put swiftc on PATH).
+PASS v6852.d.an_aside_pauses_tai_then_it_resumes_with_receipts — production-callsite+production-behavior @ appleSpeechAdapter (interruptionPolicy, yield events → interruption.mark) → /tai/speech/command → LocAI Voice twin → controller/reducer → transcript record
+PASS v6852.d.addressed_speech_and_stop_stay_immediate — production-callsite+production-behavior @ twin addressed words (interruption-words.mjs) → bargeIn → controller interrupt(user-speech); Stop during a hold drops the held sentence
+PASS v6852.d.a_long_nearby_conversation_ends_the_yield_at_its_bound — production-callsite+production-behavior @ twin --behave yield-fast (bound 900 ms here; 8 s in LocAI Voice) → bargeIn yield-expired → hard-stop mark
+PASS v6852.d.immediate_cutoff_is_the_v685_behaviour — production-callsite+production-behavior @ saveInterruptionPolicy(immediate) → adapter.setInterruptionPolicy → twin → any qualified speech barges in
+PASS v6852.d.legacy_path_reports_unavailable — production-callsite+production-behavior @ LOCAI_TAI_VOICE_PATH=legacy: interruptionPolicy answered without forwarding → voice.policy unavailable
+
+v6.8.5.2 Gate D — local conversational interruption (scripted engine + LocAI Voice twin; not acoustic or speaker-ID evidence): all production assertions passed. $0 — no provider, no network.

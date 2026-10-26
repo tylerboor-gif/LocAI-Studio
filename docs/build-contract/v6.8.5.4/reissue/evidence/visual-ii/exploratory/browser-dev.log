@@ -1,0 +1,8 @@
+page.waitForSelector: Timeout 30000ms exceeded.
+Call log:
+[2m  - waiting for locator('#tl-command') to be visible[22m
+
+    at /workspace/artifacts/LocAI-v6854/reissue-ii/browser-review.cjs:36:55 {
+  log: [ "  - waiting for locator('#tl-command') to be visible" ],
+  name: 'TimeoutError'
+}

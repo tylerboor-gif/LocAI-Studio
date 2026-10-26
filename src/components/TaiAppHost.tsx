@@ -1,3 +1,4 @@
+import {taiSessionPresentation} from './tai/sessionPresentation';
 /* ── TaiAppHost (v6.8.5.3 Gate A) — the one persistent TAI ─────────────────────────────────────────────────────────
  * Mounted once by the app shell, outside every keep-alive page, so TAI's lifetime is LocAI's rather than Test Lab's.
  * It owns the session controller, transcript recorder and evidence, memory, telemetry, look retention, the tuning
@@ -203,6 +204,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
     },
   }), [savedLook]);
   /* v6.8.5.1 #54/#60 — diagnostics live in TAI Tuning; the chosen Tuning area survives navigation. */
+  const [rehearsalEl, setRehearsalEl] = useState<HTMLDivElement | null>(null);
   const [tuningArea, setTuningArea] = useState<TuningArea>('voice');
   const openDiagnostics = useCallback(() => { setTuningArea('diagnostics'); facts.requestView?.('tai-tuning'); }, [facts]);
 
@@ -281,6 +283,17 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   const { ambient, endAmbient } = useAmbientLifecycle({ active: labActive, sessionState: session.state, liveState, stopSession });
   const [ambientError, setAmbientError] = useState('');
   const live = !ENDED.includes(session.state);
+  const ownerStop = useCallback(() => { discardLook('session-ended'); void controller.stop('stopped by owner'); }, [controller]);
+  useEffect(() => {
+    const emergencyStop = (e: KeyboardEvent) => {
+      const current = controller.getSnapshot();
+      if (!e.repeat && e.ctrlKey && e.altKey && !e.metaKey && (e.code === 'Period' || e.key === '.') && current.mode !== 'text' && !ENDED.includes(current.state)) {
+        e.preventDefault(); e.stopPropagation(); ownerStop();
+      }
+    };
+    window.addEventListener('keydown', emergencyStop, true);
+    return () => window.removeEventListener('keydown', emergencyStop, true);
+  }, [controller, ownerStop]);
   const canArm = AMBIENT_MODES.has(preferredMode) && !live && !sessionBusy;
   const armAmbientListening = async (o: { wakePhrases: string[]; minutes: number }) => {
     setAmbientError('');
@@ -308,6 +321,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   const composerCompactStatus = composerReadiness?.readiness ? READINESS_COPY[composerReadiness.readiness]
     : ['text', 'fixture'].includes(composerMode) ? 'No provider call'
     : localModes.includes(composerMode) ? 'Local · Not started' : 'Not checked';
+  const composerLiveStatus=taiSessionPresentation(session,ambient.armed&&!ambient.engaged&&session.captureActive?'hot':null);
   const composerFeedback = <span title={composerStatus} data-composer-readiness-state={composerReadiness?.readiness ?? 'unchecked'}>{composerCompactStatus}</span>;
   const composerControls = <>
     {composerHasVoice ? <VoicePill key={composerMode} compact label="Voice" mode={composerMode} value={voiceIds[composerMode]} voices={voices[composerMode]} discovery={voiceDiscovery[composerMode]}
@@ -361,9 +375,10 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
         renderSettings={facts.settingsRailEl && labActive ? node => createPortal(node, facts.settingsRailEl!) : undefined}
         imageDraft={onTaiImageDraft ? { context: radialContext, onOpenDraft: onTaiImageDraft, onReadText: readImageText, onAskTai: text => { void controller.say(`Here is text read from an image I gave you:\n\n${text.slice(0, 4000)}`); } } : undefined}
         selected={selected}
-        ambient={{ armed: ambient.armed, wakePhrase: ambient.wakePhrases[0] ?? 'Hey TAI' }}
+        ambient={{ armed: ambient.armed, engaged: ambient.engaged, wakePhrase: ambient.wakePhrases[0] ?? 'Hey TAI' }}
         vision={vision}
         appearance={appearance}
+        diagnosticsHost={rehearsalEl}
         lifecycle={facts.selected ? (embedded ? embedded.lifecycle : slot(setLifecycleEl, 'lifecycle')) : undefined}
         context={facts.stageMode ? (embedded ? embedded.context : slot(setContextEl, 'context')) : undefined}
         conversation={{
@@ -375,10 +390,10 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
           onVoice: chooseVoice, onLoadVoices: loadVoices, onProbe: (mode) => void probe(mode), composerOwnsControls: true,
           onStartAction: publishTaiStartAction, composerMounted: composersMounted > 0,
           onStart: (mode, consent) => void (getAmbient().armed ? endAmbient('owner').then(() => startSession(mode, consent)) : startSession(mode, consent)),   // a live session ends ambient first
-          onStop: () => { discardLook('session-ended'); void controller.stop('stopped by owner'); },
+          onStop: ownerStop,
           onInterrupt: () => void controller.interrupt('stop-control'),
-          composer: <LabComposer m={composer} quick controls={composerControls} feedback={composerFeedback} conversationHint={composerHint} />,
-          renderComposer: (presentation, o) => <LabComposer m={composer} quick controls={composerControls} feedback={composerFeedback} presentation={presentation} autoFocus={o?.autoFocus} conversationHint={composerHint} />,
+          composer: <LabComposer m={composer} quick liveStatus={composerLiveStatus} controls={composerControls} feedback={composerFeedback} conversationHint={composerHint} />,
+          renderComposer: (presentation, o) => <LabComposer m={composer} quick liveStatus={presentation==='full'?composerLiveStatus:undefined} controls={composerControls} feedback={composerFeedback} presentation={presentation} autoFocus={o?.autoFocus} conversationHint={composerHint} />,
           approvals: <TaiRetrievalApprovals />, tools: <LabComposerHelp m={composer} />,
           vision: <TaiVisionEvidence session={session} onAsk={text => controller.say(text)} onStartLocal={() => startSession('qwen-local')} />,
           renderVisionEvidence: (s, responseId, onClose) => <TaiVisionInspect session={s} responseId={responseId} onClose={onClose} />,
@@ -393,6 +408,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
           <div className="ttune-diag-groups" data-ttune-diag-groups>
             <section className="ttune-card ttune-diag-card" aria-labelledby="ttune-fixtures" data-ttune-fixtures>
               <header className="ttune-card-head"><h3 id="ttune-fixtures">Session &amp; Test Fixtures</h3><p>Diagnostic-only rehearsal transports: no model, scripted dialogue.</p></header>
+              <div ref={setRehearsalEl} data-tai-rehearsal-slot />
               <CapabilitySwitch glyph="◇" label="Deterministic fixture sessions" blurb="Rehearsal transports for diagnostics" hint="Shows the fixture transports in TAI's session rail. Real conversations never need them." on={fixtures} onToggle={setFixtureTransports} />
               <p className="tai-fine" role="status" data-ttune-fixtures-state={fixtures ? 'on' : 'off'}>{fixtures ? 'On · fixture transports are listed in the session rail (diagnostics only).' : 'Off · only real transports are listed.'}</p>
             </section>

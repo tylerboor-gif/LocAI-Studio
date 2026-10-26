@@ -1,3 +1,21 @@
+# v6.8.5.4 — qualification failure recovery candidate
+
+**QUALIFICATION FAILED / NOT RELEASED · OWNER ACCEPTED observations**
+
+Original frozen source `2acaf2125a67203e7f00c151e1536d01a35278cc`: 334 executed, 325 passed, 9 failed, zero reused/skipped/unknown/not run. Version-integrity, typecheck and production build passed. The original failure remains permanent evidence in [the qualification report](docs/qualification/v6.8.5.4/FINAL_QUALIFICATION.md). Focused builder corrections do not qualify this candidate; a new independent full run requires separate authorization.
+
+The owner accepted the corrected presentation and ordinary TAI conversations, Research Target workflow and compact Gemini Search Suggestions. Native turn-boundary simulation passed; this does not claim exhaustive acoustic/provider testing. #53 OPEN / owner-accepted deferral; #56 OPEN / lint FAIL (last inventory 272 errors, 204 warnings). Research findings and Hub handoff do not qualify models, register Kimi K3.1 or authorize paid calls. Version authorities agree at 6.8.5.4.
+
+# Historical checkpoints
+
+# Current feature-branch builder handoff: v6.8.5.4 — STOP before qualification
+
+**Builder work complete with documented Hub deferral / new candidate visuals pending owner review / grid and final qualification NOT RUN.** Source `888bf8b` on `feat/v6.8.5.4-refinement`; package remains 6.8.5.3 until candidate acceptance and bump authorization. Gate C is owner-accepted. The new 15-second stage-aligned two-line header, raised visualization with fixed composer, Mini controls and compact Roundtable context have focused checks and actual screenshots. Ten clean-source focused files and build PASS. Read [the complete handoff](build-contract/v6.8.5.4/HANDOFF.md), [draft changelog](V6_8_5_4_CHANGELOG.md) and [RESUME](../RESUME.md). Do not run a grid or qualifier from this handoff without separate owner authorization.
+
+The qualified v6.8.5.3 baseline below is preserved historical authority, not qualification of this new branch.
+
+---
+
 # Current development candidate: LocAI v6.8.5.3 — The First Walk
 
 **INDEPENDENTLY QUALIFIED DEVELOPMENT CANDIDATE / OWNER PROMOTION PENDING / NOT OFFICIALLY RELEASED.** The final uncached 17-suite grid passed 324/324 with no reuse, skips, unknowns or unrun files. The previous two failed campaigns and all recovery evidence remain preserved. Exact source identity and archive checksum are in the [v6.8.5.3 recovery report](qualification/v6.8.5.3/gate-f/RECOVERY-REPORT.md). Version/typecheck/build passed. Owner-smoke evidence remains limited to screen geometry/evidence, camera and ambient visuals, and composer navigation. Native speech-turn reliability and other owner-Mac/provider-live checks are not claimed. GitHub #71 is deferred. The integrated, owner-accepted v6.8.5.2 baseline remains preserved below.

@@ -1,0 +1,3 @@
+PASS v685.loop_b.acceptance_checks — production-callsite+production-behavior @ acceptance.ts Loop B checks → nativeClient/telemetry client → launcher routes → fixture broker (apple-slow) and node:sqlite store
+
+v6.8.5 Loop B acceptance checks (fixture broker): all production assertions passed. $0 — no provider, no network.
