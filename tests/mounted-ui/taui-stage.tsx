@@ -47,7 +47,8 @@ await provesAsync({ claim: ["v6831.taui.unboxed_stage", "v6831.taui.home_prototy
   assert.doesNotMatch(txt(centre), /Good (morning|afternoon|evening|night)/, 'the floating greeting moved to the canonical header');
   const greeting = r.root.find(n => n.type === 'div' && n.props['data-test-lab-greeting'] !== undefined);
   assert.match(txt(greeting), /Good (morning|afternoon|evening|night)/);
-  assert.ok(centre.find(n => n.props?.className === 'taui-status'), 'real session status remains associated with the stage');
+  assert.equal(centre.findAll(n=>n.props?.className==='taui-status').length,0,'retired status stays absent');
+  assert.equal(centre.findAll(n=>typeof n.type==='string'&&n.props['data-composer-live-status']!==undefined).length,1,'one current composer status');
   assert.ok(centre.find((n) => n.props?.className === "tai-stage-frame"), "the stage sits in the centre column");
   assert.ok(centre.find((n) => n.props?.className === "taui-composer").find((n) => n.props?.id === "tl-command"), "one composer floats under the orb");
   const session = panel.find((n) => n.props?.["aria-label"] === "Voice and session");
@@ -121,7 +122,9 @@ await provesAsync({ claim: ["v6831.tai.readiness_truthful", "v6831.tai.launcher_
   assert.equal(startBlocked(composerStart().props), true);
   await act(async () => composerStart().props.onClick()); await settle(5);
   assert.match(txt(one("data-composer-start-note")), /launcher is not reachable/i, "the real composer Start explains the offline block");
-  assert.equal(one("data-tai-session-state").props["data-tai-session-state"], "idle", "a blocked Start does not create a session");
+  assert.equal(one('data-composer-live-status').props['data-tai-mic'],'off','blocked Start never captures');
+  assert.match(txt(one('data-composer-live-status')),/Resting/);
+  assert.match(one('data-composer-live-status').props.title,/Typing only · microphone off/);
   // Epoch guard: a slow "ready" from an earlier check cannot overwrite a newer "offline".
   let releaseSlow!: () => void;
   launcher = () => new Promise((res) => { releaseSlow = () => res(new Response(JSON.stringify({ built: true, state: "stopped" }), { status: 200 })); });

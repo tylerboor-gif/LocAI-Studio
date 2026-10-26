@@ -25,6 +25,11 @@ interface Release {
 }
 
 const RELEASES: Release[] = [
+  {version:'v6.8.5.4',date:'Oct 26, 2026',label:'Scoped owner-smoke acceptance · QUALIFICATION FAILED · 325/334 · Candidate, not released',changes:[
+    {type:'✨',text:'Refinement includes the compact stage-aligned greeting, 15-second rotation, clearer Mini controls, shared composer status and ticket context. Owner smokes accepted the corrected presentation and ordinary TAI conversations.'},
+    {type:'🐛',text:'Research Target attachments persist with sent turns and findings support a safe evidence-bearing Hub handoff. Gemini Search Suggestions use the compact retained widget. The native voice fix separates cumulative recognition at turn boundaries while preserving revisions.'},
+    {type:'⚠️',text:'Independent qualification FAILED: 325/334 files passed, nine blocking failures. The corrective candidate is NOT RELEASED. #53 remains deferred/open; #56 remains open with lint FAIL. Research does not qualify or register models.'},
+  ]},
   {version:'v6.8.5.3',date:'Oct 24, 2026',label:'The First Walk · scoped owner-smoke acceptance · qualification blocked · candidate, not released',changes:[
     {type:'✨',text:'One persistent TAI follows you through LocAI, with one conversation and shared Full/Mini composer. TAI can inspect a requested screen or camera through the existing local, request-bound vision path and retain inspectable turn evidence without adding cloud sensory routing or new authority.'},
     {type:'✨',text:'The First Walk adds four communication profiles, Hex Tunnel navigation inside the existing horizon renderer, and app-wide Mini docking. Existing routing, drafts, sessions and visual preferences remain shared across workspaces.'},

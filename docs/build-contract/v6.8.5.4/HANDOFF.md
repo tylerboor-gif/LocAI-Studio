@@ -1,3 +1,9 @@
+# v6.8.5.4 — qualification failure recovery
+
+**QUALIFICATION FAILED / NOT RELEASED · OWNER ACCEPTED observations**
+
+Original full run: 334 executed, 325 passed, 9 failed. Recovery is limited to stale contracts and current release metadata. Focused tests do not qualify the candidate; independent full requalification requires separate authorization. #53 OPEN/deferred; #56 OPEN/lint FAIL. See [original report](../../qualification/v6.8.5.4/FINAL_QUALIFICATION.md).
+
 # v6.8.5.4 Refinement Pass — builder handoff
 
 **BUILDER IMPLEMENTATION COMPLETE WITH DOCUMENTED HUB DEFERRAL / OWNER CANDIDATE REVIEW PENDING / GRID AND FINAL QUALIFICATION NOT RUN.**

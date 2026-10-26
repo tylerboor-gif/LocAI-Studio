@@ -1,0 +1,267 @@
+[
+  {
+    "path": "RECOVERY.md",
+    "bytes": 5139,
+    "sha256": "a2f6450b04b6754a89b85d2e4ea3564adcd771c7e4c71e92f46305148d515309"
+  },
+  {
+    "path": "containment/done.json",
+    "bytes": 157,
+    "sha256": "b4b7144760c2cdba2ccdda6313e4a1be603fa1b9c0378a780fe5e966a4ed68fa"
+  },
+  {
+    "path": "containment/logs/tests-mounted-ui-tai-companion-tsx.log",
+    "bytes": 2235,
+    "sha256": "9a9dce382e3ed77e013bc6db305df841eb7fbca587ba31cd9da70e343322a28c"
+  },
+  {
+    "path": "containment/results.ndjson",
+    "bytes": 1015,
+    "sha256": "d31d2ccf7920af38db9db6a2c5f2416f6aff759bf4eb5e4cbea088de3b995b27"
+  },
+  {
+    "path": "containment/summary.json",
+    "bytes": 1647,
+    "sha256": "864cfd7cc5c62f58e15a8b8f579f8fa3cca8f6ef3033c02d3b75efcf8390f5a3"
+  },
+  {
+    "path": "containment/timing.json",
+    "bytes": 1101,
+    "sha256": "f2661136f6c096a2ad0f35fd063b670a48c51a189d4780ba0b87eb69913331ba"
+  },
+  {
+    "path": "corrected/done.json",
+    "bytes": 157,
+    "sha256": "6ffdc812c3ff9db3fb5bc9f28f36064d2fe7acbdbdeadc15dfd601dc34667ad8"
+  },
+  {
+    "path": "corrected/logs/tests-bench-integrity-v6842-engineering-handoff-ts.log",
+    "bytes": 446,
+    "sha256": "5cc613b38e85cddfcbe7747d3362f0c62b2e57c1d5fca31ad8417029098879ec"
+  },
+  {
+    "path": "corrected/logs/tests-bench-integrity-v6842-r1-engineering-handoff-ts.log",
+    "bytes": 413,
+    "sha256": "5be7e2f451da72194de4220c516169bd1951839baa573a76a2b00730bdee31f1"
+  },
+  {
+    "path": "corrected/logs/tests-mounted-ui-app-root-tsx.log",
+    "bytes": 7006,
+    "sha256": "1028e6444b7173de8a64a63a063077559faad8a97fe305060b689086c7cadc57"
+  },
+  {
+    "path": "corrected/logs/tests-mounted-ui-tai-companion-tsx.log",
+    "bytes": 120,
+    "sha256": "33c01365297a88878baa31617ed79f4391c6170a4920bb05d448e1b2bef567bc"
+  },
+  {
+    "path": "corrected/logs/tests-mounted-ui-taui-stage-tsx.log",
+    "bytes": 1040,
+    "sha256": "889af5812712dc1e6201ca87dcf6c747317ef2545291258085565ccc97cf3cff"
+  },
+  {
+    "path": "corrected/results.ndjson",
+    "bytes": 2240,
+    "sha256": "dec4a6afdc511cd9c405567febb4635be1f06b033441f9e12001f8f50646da3d"
+  },
+  {
+    "path": "corrected/summary.json",
+    "bytes": 1760,
+    "sha256": "47f9ab56121e0f15b868920888cacf5a870b7b14a0bc2c6478d7b3fc194f3949"
+  },
+  {
+    "path": "corrected/timing.json",
+    "bytes": 2622,
+    "sha256": "af313549adfec509db1a8c350b0ab627ecb47e631d9135e826d5f6fa6beca3e2"
+  },
+  {
+    "path": "final-contracts/done.json",
+    "bytes": 157,
+    "sha256": "da352da223e604a6ec6390f655977008096695d827a60d8694bafbdf4cdca6bb"
+  },
+  {
+    "path": "final-contracts/logs/tests-bench-integrity-owner-plan-authority-ts.log",
+    "bytes": 969,
+    "sha256": "b8530625f7979113f0e2251c8029f8fff712839ef7df19bb016471a3338c7724"
+  },
+  {
+    "path": "final-contracts/logs/tests-mounted-ui-tai-companion-tsx.log",
+    "bytes": 2264,
+    "sha256": "d71bc1f190e5e7d594dc6e7d14c557bf4796c84288e12d93ca53708f09cac6e3"
+  },
+  {
+    "path": "final-contracts/results.ndjson",
+    "bytes": 861,
+    "sha256": "a9b42f2419b8ac272fa51993ae9745ecf26134332e2d963eaee6fc27af9be219"
+  },
+  {
+    "path": "final-contracts/summary.json",
+    "bytes": 1660,
+    "sha256": "9189c42e64b565002871cebabee75442b7dc2321695feab0bc358c8dafc3f349"
+  },
+  {
+    "path": "final-contracts/timing.json",
+    "bytes": 1015,
+    "sha256": "fa0f39f553361e09c2c67a2802446d9319347b856a0d2ad12c149584205c5ca4"
+  },
+  {
+    "path": "final-lifecycle/done.json",
+    "bytes": 157,
+    "sha256": "da352da223e604a6ec6390f655977008096695d827a60d8694bafbdf4cdca6bb"
+  },
+  {
+    "path": "final-lifecycle/logs/tests-bench-integrity-v6842-engineering-handoff-ts.log",
+    "bytes": 446,
+    "sha256": "5cc613b38e85cddfcbe7747d3362f0c62b2e57c1d5fca31ad8417029098879ec"
+  },
+  {
+    "path": "final-lifecycle/logs/tests-bench-integrity-v6842-r1-engineering-handoff-ts.log",
+    "bytes": 413,
+    "sha256": "5be7e2f451da72194de4220c516169bd1951839baa573a76a2b00730bdee31f1"
+  },
+  {
+    "path": "final-lifecycle/results.ndjson",
+    "bytes": 899,
+    "sha256": "d79f6524e1b008542a2b77def100a1a7eedef62920ba24c031dc617d56333bed"
+  },
+  {
+    "path": "final-lifecycle/summary.json",
+    "bytes": 1682,
+    "sha256": "3df5b9a38649124b00e7a1314890f796b0f6115ba4aa6c45d9b11656fa7ce70c"
+  },
+  {
+    "path": "final-lifecycle/timing.json",
+    "bytes": 1053,
+    "sha256": "a7f168bfdd18024150f6bf16ba26d76dc179183cc9be6a2aca2c5ea51c30f97f"
+  },
+  {
+    "path": "focused/done.json",
+    "bytes": 157,
+    "sha256": "ca4e61a35a6b48556b635ce8ad217cdcdb361cacec73f910465645c8079c0aa6"
+  },
+  {
+    "path": "focused/logs/tests-bench-integrity-owner-plan-authority-ts.log",
+    "bytes": 969,
+    "sha256": "b8530625f7979113f0e2251c8029f8fff712839ef7df19bb016471a3338c7724"
+  },
+  {
+    "path": "focused/logs/tests-bench-integrity-v6842-engineering-handoff-ts.log",
+    "bytes": 348,
+    "sha256": "a3d8216ee960868f795f41268f69bfdd6d2a07ec7fcd1f4f04d5d9d80dde762b"
+  },
+  {
+    "path": "focused/logs/tests-bench-integrity-v6842-r1-engineering-handoff-ts.log",
+    "bytes": 311,
+    "sha256": "79f0e6e30a5c8f5e629a7e8614040c4bdb79bf40f4596952d67bc8f3ba22f101"
+  },
+  {
+    "path": "focused/logs/tests-mounted-ui-app-root-tsx.log",
+    "bytes": 6919,
+    "sha256": "adae5facc4880119fb93777bb1785dab2561804d0793265c50b872151dc9c4ee"
+  },
+  {
+    "path": "focused/logs/tests-mounted-ui-tai-companion-tsx.log",
+    "bytes": 2230,
+    "sha256": "78422551b70b27801b67b346afca59632d0b4bb83a501e44e65d8db2beb6f705"
+  },
+  {
+    "path": "focused/logs/tests-mounted-ui-tai-composer-tsx.log",
+    "bytes": 2929,
+    "sha256": "3aae431e797671df58ecd2919e11d3d0468f22950a3f042adb52000bcd8000b2"
+  },
+  {
+    "path": "focused/logs/tests-mounted-ui-taui-stage-tsx.log",
+    "bytes": 1111,
+    "sha256": "84fdbe48110a403f20892c1ef694541a4c9b5cfb88988cdff06a1e10cbc495cb"
+  },
+  {
+    "path": "focused/logs/tests-mounted-ui-v6835-r11-presentation-tsx.log",
+    "bytes": 584,
+    "sha256": "054993ffd7dfacba03c532440579f37584c81bfb4da46926f4e93673d19bfa11"
+  },
+  {
+    "path": "focused/logs/tests-mounted-ui-v6853-horizon-reissue-ts.log",
+    "bytes": 1081,
+    "sha256": "46edd609052f6a47b3878457704f679ba082a816c7f0a387bc9c8dc1181a2320"
+  },
+  {
+    "path": "focused/results.ndjson",
+    "bytes": 5707,
+    "sha256": "d036638ecd72b2dba99078fd8fb6fe29c05620d62a100f715566ce77ab4825b1"
+  },
+  {
+    "path": "focused/summary.json",
+    "bytes": 1868,
+    "sha256": "f2dbf585682fa7d314309cf728a566369eeed3b2a27b19c99027292d8f00e5fd"
+  },
+  {
+    "path": "focused/timing.json",
+    "bytes": 6433,
+    "sha256": "8e5c73b26cf1005fdb6708672bb3c5df5a9f04f96475be58961c9cbdb8a42c01"
+  },
+  {
+    "path": "focused-outcomes.json",
+    "bytes": 5675,
+    "sha256": "8629abffae7cd0dee65d04ca5beccbfb895551d6f96a8d8f211ff0d7a24b8624"
+  },
+  {
+    "path": "manifest-audit.json",
+    "bytes": 1006,
+    "sha256": "b9dfcc6ac75dfb3b540e1e96830087ffb361b4697daf1182dbefa711f82633ca"
+  },
+  {
+    "path": "recovery-build.log",
+    "bytes": 9612,
+    "sha256": "064dc138965f84472d2504a2763b108815ac7ceef84e98fc2fa1b41b9bb5cb6d"
+  },
+  {
+    "path": "recovery-containment.log",
+    "bytes": 510,
+    "sha256": "67368856c1fd4506d1244818ffaa6e31fa1ccf2bfeae6cf570b1ed5f172e7a95"
+  },
+  {
+    "path": "recovery-corrected.log",
+    "bytes": 2576,
+    "sha256": "9e5228b0ba3b276d87d78379d6645668726f358d1f3f8d4313b40f07fcd40cb1"
+  },
+  {
+    "path": "recovery-final-build.log",
+    "bytes": 9612,
+    "sha256": "96ac2073390eee0581aa54d681084c2523df2f9a435387966513f7a26d882c54"
+  },
+  {
+    "path": "recovery-final-contracts.log",
+    "bytes": 1950,
+    "sha256": "5e4a71ec8a11bd3cf026ce85b227ab046f5a2d7f446d19db766d9d25622b9cfa"
+  },
+  {
+    "path": "recovery-final-lifecycle.log",
+    "bytes": 700,
+    "sha256": "0fbaf735492fc4b206501390a8ed47eea894cba5877803c206f4bd1f11faedb7"
+  },
+  {
+    "path": "recovery-final-typecheck.log",
+    "bytes": 59,
+    "sha256": "56e0ce3ea5c3a732799142dad5e6a5f2b4a6fdf5c0edfa52f6be90ec1c058340"
+  },
+  {
+    "path": "recovery-focused.log",
+    "bytes": 3099,
+    "sha256": "d9a2d11b6fd787aad7c16131224d80751da081513045abc1a14cb23e5b2c8365"
+  },
+  {
+    "path": "recovery-typecheck.log",
+    "bytes": 59,
+    "sha256": "56e0ce3ea5c3a732799142dad5e6a5f2b4a6fdf5c0edfa52f6be90ec1c058340"
+  },
+  {
+    "path": "source-test-identity.json",
+    "bytes": 169155,
+    "sha256": "7bae961552225052044b898bce470dc6d440b8d4114cd9db4e1bb3164831f79f"
+  },
+  {
+    "path": "version-integrity.log",
+    "bytes": 27,
+    "sha256": "2cc33ed18dd4c8ad46bce52cc49d04e014b1064b059f3be1f1fba232cd869526"
+  }
+]

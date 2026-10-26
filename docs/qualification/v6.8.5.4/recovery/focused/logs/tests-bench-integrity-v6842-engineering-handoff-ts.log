@@ -1,0 +1,11 @@
+
+── stderr ──
+FAIL v6842.handoff.baseline_authority_registration_and_candidate_truth — v6842.engineering_handoff: Expected values to be strictly equal:
++ actual - expected
+
++ '6.8.5.3'
+- '6.8.5.4'
+         ^
+
+
+Engineering candidate contract only; independent qualification and owner visuals remain pending: 1 production assertion failed.

@@ -45,7 +45,12 @@ await provesAsync({ claim: ["v683.composer.one_surface", "v683.composer.navigate
   await enter();
   assert.match(transcript(), /What should I work on next\?/);
   assert.match(transcript(), /typed/);
-  assert.equal(byData("data-tai-posture")?.props["data-tai-posture"], "rest", "typing-only mode never shows TAI thinking about a reply that cannot come");
+  const status=byData('data-composer-live-status');
+  assert.ok(status,'existing composer publishes the current status');
+  assert.equal(status.props['data-tai-mic'],'off');
+  assert.match(txt(status),/Resting/);
+  assert.match(status.props.title,/Typing only · microphone off/);
+  assert.doesNotMatch(txt(status),/Thinking|Listening|Mic on/);
   assert.equal(nav.length, 0, "conversation never navigates");
   await type("/generate-xAI a quiet forest");
   await enter();

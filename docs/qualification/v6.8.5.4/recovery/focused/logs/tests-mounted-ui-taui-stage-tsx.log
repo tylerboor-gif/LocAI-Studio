@@ -1,0 +1,14 @@
+PASS v6831.g.stage_layout — production-mount @ TestLab stageMode → TestLabShell immersive → TaiCompanion TaiStage (rails + centre)
+PASS v6831.g.consent_and_voice — production-mount+production-behavior @ TAI Tuning diagnostic fixture opt-in; paid consent/cap remains in real session rail; composer owns Start; VoicePill reports discovery truth
+
+── stderr ──
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+FAIL v6831.g.readiness — v6831.tai.readiness_truthful, v6831.tai.launcher_offline_not_unsupported, v6831.tai.readiness_epoch_guard, v6831.tai.readiness_reset_on_leave: The input did not match the regular expression /No live session/. Input:
+
+'Resting · Mic off. Typing only · microphone off'
+
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+v6.8.3.1 Gate G — TAI stage (owner visual acceptance pending): 1 production assertion failed.

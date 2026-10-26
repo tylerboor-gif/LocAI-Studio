@@ -8,7 +8,13 @@ import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { horizon, horizonFrame, __resetHorizonForTests, __setHorizonTimeForTests, HORIZON_DEFAULTS, ambientHot, ringTint, type HorizonState } from '../../src/components/tai/horizon/horizonBus';
 import { HZ_FRAG } from '../../src/components/tai/horizon/horizonShader';
-import { proves, finishEvidenceSuite } from '../support/evidence';
+import React,{act} from 'react';
+import TestRenderer from 'react-test-renderer';
+import {LabComposer} from '../../src/components/LabComposer';
+import {useLabComposer} from '../../src/utils/testLab/useLabComposer';
+import {taiSessionPresentation} from '../../src/components/tai/sessionPresentation';
+import {newTaiSession} from '../../src/utils/tai/sessionProtocol';
+import { proves,provesAsync, finishEvidenceSuite } from '../support/evidence';
 
 const g = globalThis as unknown as { innerWidth: number; innerHeight: number }; g.innerWidth = 1440; g.innerHeight = 1000;
 function run(steps: Array<{ at: number; state?: HorizonState; micOn?: boolean; reduced?: boolean; mode?: 'full' | 'minimized' }>, until: number) {
@@ -40,7 +46,7 @@ proves({ claim: undefined as never, id: 'v6853.ee.ambient_hot_only_while_the_amb
   assert.deepEqual(ringTint('ambient', false), ringTint('ambient', true), 'the tint is not how hot is shown; u_hot is');
 });
 
-proves({ claim: undefined as never, id: 'v6853.ee.hot_ring_and_dot_in_the_shader_core_calm', evidence: 'source-static', sourceRef: 'horizonShader u_hot; dockRing hot; TaiCompanion ambientMic → calm scene runtime + text' }, () => {
+await provesAsync({ claim: undefined as never, id: 'v6853.ee.hot_ring_and_dot_in_the_shader_core_calm', evidence: ['source-static','production-mount'], sourceRef: 'horizonShader u_hot; dockRing hot; TaiCompanion ambientMic → calm scene runtime + real composer privacy disclosure' }, async () => {
   assert.match(HZ_FRAG, /uniform float u_hot;/);
   assert.match(HZ_FRAG, /rc = mix\(rc, hotCol, 0\.82 \* u_hot\);/, 'restrained red ring');
   assert.match(HZ_FRAG, /length\(v \/ u_rh - vec2\(0\.0, -1\.0\)\)/, 'the dot sits ON the ring at 12 o\'clock');
@@ -49,7 +55,18 @@ proves({ claim: undefined as never, id: 'v6853.ee.hot_ring_and_dot_in_the_shader
   const comp = readFileSync('src/components/tai/TaiCompanion.tsx', 'utf8');
   assert.match(comp, /setRuntime\(ambientMic==='hot'\?\{\.\.\.runtime,micOn:false,state:'rest'\}:runtime\)/, 'the core stays calm: live listening\'s red core is not reproduced');
   assert.match(comp, /● Ambient microphone on · listening for/); assert.match(comp, /◌ Ambient armed · microphone off/);
-  assert.match(readFileSync('src/components/tai/TaiConversation.tsx', 'utf8'), /● Ambient microphone on · waiting for your wake phrase/, 'stage text too, not colour alone');
+  const base=newTaiSession({sessionId:'ambient-disclosure',mode:'apple-local',at:1});
+  function Composer({capture,armed=false}:{capture:boolean;armed?:boolean}){const m=useLabComposer({active:true,onNavigate:async()=> 'committed',onSay:async()=>{}});return React.createElement(LabComposer,{m,quick:true,conversationHint:'Fixture',liveStatus:taiSessionPresentation({...base,state:'listening',captureActive:capture},armed?'armed':'hot')});}
+  let mounted!:TestRenderer.ReactTestRenderer;
+  try {
+    await act(async()=>{mounted=TestRenderer.create(React.createElement(Composer,{capture:true}));});
+    const status=()=>mounted.root.find(n=>typeof n.type==='string'&&n.props['data-composer-live-status']!==undefined);
+    assert.equal(status().props['data-tai-mic'],'on');assert.match(status().props.title,/Ambient microphone on · waiting for your wake phrase/);
+    assert.ok(status().findAll(n=>n.props.className==='taui-sr-only').some(n=>n.children.join('').includes('Ambient microphone on')),'accessible privacy disclosure is rendered');
+    assert.equal(mounted.root.findByProps({className:'taui-composer-status'}).props.role,'status');
+    await act(async()=>mounted.update(React.createElement(Composer,{capture:false,armed:true})));
+    assert.equal(status().props['data-tai-mic'],'off');assert.doesNotMatch(status().props.title,/Ambient microphone on|Mic on/);
+  } finally {if(mounted)await act(async()=>mounted.unmount());}
 });
 
 proves({ claim: undefined as never, id: 'v6853.ed.camera_optic_lives_in_the_ring_not_over_the_core', evidence: 'source-static', sourceRef: 'horizonShader camera block; dockRing camera branch' }, () => {
