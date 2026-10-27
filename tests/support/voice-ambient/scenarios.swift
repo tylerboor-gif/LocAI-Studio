@@ -15,7 +15,8 @@ func run(until end: Double) {
     clock = end
 }
 
-enum Step { case partial(String), final(String), music(Double, Double), wait(Double), speaking(Bool) }
+/* v6.8.6 F3 — the playback, reply, echo and reset steps used by E15/E16 (engagement after playback). The runner switch below handles each. */
+enum Step { case partial(String), final(String), music(Double, Double), wait(Double), speaking(Bool), playbackStart, playbackEnd(Bool), replyEnd, echo(Bool), reset }
 struct Expect { var finals: [String] = []; var wakes = 0; var discardedMusic = 0; var counters: [String: Int] = [:] }
 
 func scenario(_ id: String, _ steps: [Step], _ expect: Expect, phrases: [[String]]? = nil) {

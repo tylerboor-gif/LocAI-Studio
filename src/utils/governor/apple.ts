@@ -24,16 +24,10 @@ import { APPLE, APPLE_CANDIDATE_ID, APPLE_MODEL_PREFIX, appleBuildOf, appleRunNe
 import { currentAppleBuild } from '../tai/appleBuild';
 export { APPLE, APPLE_CANDIDATE_ID, APPLE_MODEL_PREFIX, appleBuildOf, appleRunNeedsRegrade, currentAppleBuild };
 
-/** VERIFY on Tahoe 26.5.2: the on-device context window and whether a token-count API exists (none on Tahoe so far). */
-export const APPLE_CONTEXT = Object.freeze({ tokens: 4096, reservedOutputTokens: 512, charsPerToken: 3, safety: 0.8, basis: 'conservative character estimate; no token-count API on Tahoe (VERIFY)' });
-export const APPLE_PROMPT_BUDGET_CHARS = Math.floor((APPLE_CONTEXT.tokens - APPLE_CONTEXT.reservedOutputTokens) * APPLE_CONTEXT.charsPerToken * APPLE_CONTEXT.safety);
-/* v6.8.6 Gate G — on macOS 27, LocAI Senses (built with LOCAI_SDK_27) reports the on-device model's context size; LocAI
-   then uses it. On 26.5.2 nothing is reported and the 4,096-token fallback above stays in force. */
-let reportedTokens: number | null = null;
-export function noteAppleContextTokens(tokens: unknown) { reportedTokens = typeof tokens === 'number' && Number.isInteger(tokens) && tokens > APPLE_CONTEXT.reservedOutputTokens && tokens <= 1_000_000 ? tokens : null; }
-export const appleContextTokens = () => reportedTokens ?? APPLE_CONTEXT.tokens;
-export const appleContextBasis = (): 'runtime-reported' | 'fallback' => (reportedTokens != null ? 'runtime-reported' : 'fallback');
-export const applePromptBudgetChars = () => Math.floor((appleContextTokens() - APPLE_CONTEXT.reservedOutputTokens) * APPLE_CONTEXT.charsPerToken * APPLE_CONTEXT.safety);
+/* v6.8.6 F1 — the context state lives in an authority-neutral TAI module (production execution may not import this adapter).
+   It is re-exported here so the Governor's Apple API and its tests keep their existing names; there is one copy of the state. */
+import { APPLE_CONTEXT, appleContextBasis, appleContextTokens, applePromptBudgetChars } from '../tai/appleContext';
+export { APPLE_CONTEXT, APPLE_PROMPT_BUDGET_CHARS, noteAppleContextTokens, appleContextTokens, appleContextBasis, applePromptBudgetChars } from '../tai/appleContext';
 
 const UNKNOWN = 'unknown';
 const fieldName = (id: string) => `q_${id.replace(/[^A-Za-z0-9_]/g, '_')}`.slice(0, 48);

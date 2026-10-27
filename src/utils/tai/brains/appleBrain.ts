@@ -10,7 +10,7 @@ import type { Brain, BrainManifest } from '../contracts';
 import type { TaiResponderContext } from '../responder';
 import { lookRequest, lookUnsupportedReason } from '../senses/look';
 import { noteAppleGuardrailModes, configReceipt, type TaiConfigValues } from '../modelConfig';
-import { noteAppleContextTokens } from '../../governor/apple';
+import { noteAppleContextTokens } from '../appleContext';
 
 export interface AppleReplyMetrics {
   ttftMs: number | null; totalMs: number; chars: number; estTokens: number; prewarmed: boolean; turn: number;

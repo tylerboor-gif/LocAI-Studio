@@ -61,8 +61,20 @@ proves({ claim: ['v6852.model_config_contract'], id: 'v6852.c2.persisted_version
 });
 
 proves({ claim: ['v6852.model_config_contract', 'v6852.live_settings'], id: 'v6852.c2.cards_and_gemini_activity_fields_are_exact', evidence: 'production-behavior', sourceRef: 'modelConfig MODEL_CARDS / cardForMode / geminiActivityDetection; gemini-live-wire geminiLiveSetup/geminiActivityProblem' }, () => {
-  assert.deepEqual(MODEL_CARDS.map(c => c.id), ['apple-intelligence', 'qwen', 'qwen-apple', 'xai-realtime', 'gemini-live-free', 'gemini-live-paid']);
+  /* v6.8.6 F2 — the seventh card, `macgpt`, is intentional: it sits after the Apple-side cards, before the cloud voices. */
+  assert.deepEqual(MODEL_CARDS.map(c => c.id), ['apple-intelligence', 'qwen', 'qwen-apple', 'macgpt', 'xai-realtime', 'gemini-live-free', 'gemini-live-paid']);
   assert.equal(cardForMode('qwen-text'), 'qwen'); assert.equal(cardForMode('qwen-local'), 'qwen'); assert.equal(cardForMode('fixture'), null); assert.equal(cardForMode('text'), null);
+  /* v6.8.6 F2 — MacGPT: maps from its own session mode, is explicit-only, invents no controls, keeps its egress disclosure. */
+  const macgpt = MODEL_CARDS.find(c => c.id === 'macgpt')!;
+  assert.equal(cardForMode('macgpt'), 'macgpt', 'the macgpt session mode maps to its card');
+  assert.equal(macgpt.family, 'cloud', 'a cloud card: it sends turns off this Mac');
+  assert.deepEqual(macgpt.sections, [], 'no generation controls are invented for MacGPT');
+  assert.match(macgpt.note, /Never chosen automatically/, 'explicitly selected, never automatically chosen');
+  assert.match(macgpt.egress, /OpenAI/, 'the cloud destination is disclosed');
+  assert.match(macgpt.egress, /text/, 'only text leaves the Mac, disclosed as such');
+  assert.equal(macgpt.facts.find(f => f.label === 'Images')?.state, 'unsupported', 'pixels never go to MacGPT');
+  assert.deepEqual(Object.keys(DEFAULT_VALUES).sort(), ['apple', 'geminiFree', 'geminiPaid', 'qwen'], 'MacGPT adds no default value');
+  assert.equal(cardForMode('qwen-apple'), 'qwen-apple'); assert.equal(cardForMode('apple-intelligence'), 'apple-intelligence'); assert.equal(cardForMode('xai-realtime'), 'xai-realtime'); assert.equal(cardForMode('gemini-live-free'), 'gemini-live-free'); assert.equal(cardForMode('gemini-live-paid'), 'gemini-live-paid');
   const grok = MODEL_CARDS.find(c => c.id === 'xai-realtime')!;
   assert.deepEqual(grok.sections, [], 'no adjustable Grok generation control is invented');
   assert.equal(grok.facts.find(f => /Reasoning/.test(f.label))?.state, 'unwired', 'reasoning high/none is stated, not offered');
