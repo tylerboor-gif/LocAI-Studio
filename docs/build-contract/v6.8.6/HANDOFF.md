@@ -1,6 +1,6 @@
 # v6.8.6 — builder handoff (Phase 1 complete)
 
-**QUALIFICATION IN PROGRESS (not started) / NOT RELEASED · OWNER-MAC VERIFY PENDING for two round-3 fixes**
+**QUALIFICATION IN PROGRESS (not started) / NOT RELEASED · OWNER-MAC VERIFY PENDING: explicit iPhone microphone route (round 5)**
 
 Plan: `LocAI_v6_8_6_APPLE_CLOUD_SHORTCUTS_SENSES_BUILD_PLAN_2026-10-26.md` (owner upload). Logical branch `feat/v6.8.6-apple-cloud-shortcuts`; git ref **`claude/inspiring-goodall-ph6z3n`** (D-01). Baseline v6.8.5.4 `51306371d2905cb96e11fc3efa49dbebb02e8ec1` (qualified 334/334). Version 6.8.6.
 
@@ -18,8 +18,9 @@ Plan: `LocAI_v6_8_6_APPLE_CLOUD_SHORTCUTS_SENSES_BUILD_PLAN_2026-10-26.md` (owne
 | G | macOS 27 readiness | `v686-macos27-readiness.ts` |
 | S | Temporary smoke panel; three owner-Mac rounds (D-32) | results in `smoke/` |
 | H | Panel removed; docs; version 6.8.6; release manifest | `v686-closeout.ts` |
+| Round 4–5 | iPhone microphone: capture diagnostics (round 4, temporary panel); final corrective (round 5): route before engine, fresh validated graph, streaming only with PCM, bounded recovery, kept preference; panel removed again | `v686-mic.ts` (sim E1–E15) |
 
-Details, owner-Mac rounds and the decision register (D-01 to D-37) are in [PROGRESS.md](PROGRESS.md). The claims are in [CLAIM_MATRIX.md](CLAIM_MATRIX.md). What is left for the owner is in [OWNER_MAC_SMOKE.md](OWNER_MAC_SMOKE.md). The qualifier's steps are in [SONNET_QUALIFICATION_RUNBOOK.md](SONNET_QUALIFICATION_RUNBOOK.md).
+Details, owner-Mac rounds and the decision register (D-01 to D-42) are in [PROGRESS.md](PROGRESS.md). The claims are in [CLAIM_MATRIX.md](CLAIM_MATRIX.md). What is left for the owner is in [OWNER_MAC_SMOKE.md](OWNER_MAC_SMOKE.md). The qualifier's steps are in [SONNET_QUALIFICATION_RUNBOOK.md](SONNET_QUALIFICATION_RUNBOOK.md).
 
 ## Gate H verification (builder, Linux container; exact commands)
 
@@ -37,21 +38,34 @@ Not run, by design (plan §STOP): `npm test`, `npm run test:all`, the release gr
 
 ## Known VERIFY items (owner's Mac)
 
-1. **iPhone Mirroring capture** (round-3 fix: display+including, cropped; LocAI Senses had aborted inside `SCContentFilter(desktopIndependentWindow:)`).
-2. **iPhone-microphone conversation** (round-3 fix: the converter follows the device format; an `input-silent` watchdog).
+1. **Explicit iPhone microphone route** (round 5: a fresh engine, the client rate aligned to the hardware, validated before a format-nil tap). This route is Linux-checked only. If the Mac still gets no tap callbacks, the next step is an isolated AUHAL input adapter (D-42).
+2. ~~iPhone Mirroring capture~~: owner-verified on `25b203c`. ~~iPhone microphone on the default route~~: owner conversation PASS in round 4, now used automatically when the chosen iPhone is the Mac's input.
 3. **The Swift for macOS 27** (`#if LOCAI_SDK_27`) cannot compile on 26.5.2 or Linux.
 4. **The plan's remaining owner items:** `OWNER_MAC_SMOKE.md` B1–B8.
 
-## Frozen identity
+## Round-5 verification (builder, Linux container; exact commands)
 
-> **Round 4 (2026-10-27): this freeze is WITHDRAWN as a qualification target.** On `25b203c` the owner confirmed iPhone Mirroring passes, but the iPhone microphone still gives no audio. Following the planner's corrective, the builder restored check 9 temporarily, so `v686-closeout.ts` fails on purpose until the panel is removed again. A new SHA will be frozen and recorded here once check 9 passes for the iPhone mic, and Sonnet qualifies that SHA from the start. The record below is kept as history.
+| Command | Result |
+|---|---|
+| `LOCAI_SWIFTC=… npm run tai:voice-input-sim` | E1–E15 all correct (Swift 6.2, Linux) |
+| `node scripts/run-suites.mjs --suite live-session v686` (`LOCAI_SWIFTC` set) | 8/8 files PASS, including `v686-mic.ts` and `v686-closeout.ts` |
+| `--suite live-session tai-native-build-stall` / `tai-ambient` / `tai-voice` / `tai-native` | 1 / 1 / 3 / 3 files PASS |
+| `--suite mounted-ui v686` / `tai-companion` / `tai-void-composer` / `taui-stage` | PASS |
+| `node scripts/check-version.mjs` | `check-version: 6.8.6 ✓` |
+| `npm run typecheck` | exit 0 |
+| `npm run build` | exit 0 (`✓ built in 7.50s`) |
+| `npm run tai:native-build` / `tai:native-check` | not supported here (Linux, no Apple SDK); the Swift is owner-Mac VERIFY |
+
+Not run, by design: `npm test`, `npm run test:all`, the release grid, qualification, and any owner-Mac smoke round.
+
+## Frozen identity
 
 | Field | Value |
 |---|---|
-| Frozen source SHA | `25b203c25045c6e8a0bb50721fbbe2a75cf4b998` ("v6.8.6 Gate H: closeout") |
-| Tree | `0420a121757946b8387d5c562df25a406a7f4f09` |
-| Product/test source fingerprint | `6c2d827d1d89d5742cb9686d3d679e58e448c43da71870bcf1040f7c01484389` (1,330 blobs) |
-| Qualification head | the single commit right after the freeze, which adds this record (D-37); its SHA is reported in the builder's final message |
+| Frozen source SHA (round 5) | `@@X@@` |
+| Tree | `@@TREE@@` |
+| Product/test source fingerprint | `@@FP@@` (@@N@@ blobs) |
+| Qualification head | the single commit right after the freeze, which adds this record (D-37); its SHA is in the builder's final message |
 
 The fingerprint is reproducible on either commit:
 
@@ -59,4 +73,6 @@ The fingerprint is reproducible on either commit:
 git ls-tree -r HEAD -- src tests scripts server migrations public package.json package-lock.json index.html vite.config.ts tsconfig.json tsconfig.app.json tsconfig.node.json eslint.config.mjs node-shims.d.ts | sha256sum
 ```
 
-To check the qualification head, `git rev-parse HEAD^` must print the frozen source SHA, and `git diff --stat 25b203c HEAD` must list only `docs/build-contract/v6.8.6/HANDOFF.md`, `PROGRESS.md` and `SONNET_QUALIFICATION_RUNBOOK.md`.
+To check the qualification head, `git rev-parse HEAD^` must print the frozen source SHA, and `git diff --stat @@XS@@ HEAD` must list only `docs/build-contract/v6.8.6/HANDOFF.md`, `PROGRESS.md` and `SONNET_QUALIFICATION_RUNBOOK.md`.
+
+**History:** the Gate H freeze `25b203c25045c6e8a0bb50721fbbe2a75cf4b998` (tree `0420a121…`, fingerprint `6c2d827d…4389`) was withdrawn in round 4 and is superseded by the round-5 freeze above.

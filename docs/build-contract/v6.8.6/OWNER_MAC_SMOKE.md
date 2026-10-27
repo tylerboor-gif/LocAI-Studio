@@ -5,18 +5,14 @@ The temporary smoke panel's results are owner-Mac evidence: [round 1](smoke/roun
 This checklist covers only what is left. Before starting, get the latest branch and rebuild:
 `git pull origin claude/inspiring-goodall-ph6z3n`, then `npm run tai:native-build`, then `npm run tai:native-check`.
 
-## A. VERIFY: round-3 fixes, not yet seen on a Mac
+## A. VERIFY: the iPhone microphone (round 5)
 
-These failed in round 3. Their fixes are checked on Linux only.
-
-1. **iPhone microphone conversation.**
-   - Select your iPhone in the **Mic** pill, start Qwen + Apple Intelligence and say a sentence.
+1. **iPhone microphone, chosen in TAI** (round-5 fix; Linux-checked only).
+   - **a.** Set your iPhone as the input in System Settings → Sound, pick the iPhone in TAI's **Mic** pill, and talk to TAI. This is the route already proven in round 4; it should simply work, with no need to switch TAI to System default.
+   - **b.** Set System Settings → Sound back to your Yeti, keep the iPhone chosen in TAI, and talk to TAI. This is the explicit route the round-5 fix targets.
    - Pass: your words appear in the feed and TAI answers.
-   - If LocAI cannot hear the phone, the conversation shows: "The microphone is connected but LocAI received no audio from it…" That message is not a pass, but it is the honest outcome; tell the builder.
-2. **iPhone Mirroring look.**
-   - Open the iPhone Mirroring app, then say "look at my phone screen" (choose the screen if TAI asks).
-   - Pass: TAI describes the phone's screen and LocAI Senses keeps running.
-   - If it fails, look for `~/Library/Logs/DiagnosticReports/LocAISenses-*.ips`. A new one there means the fix did not hold.
+   - If LocAI still cannot hear the phone on **b**, it now says so plainly: either "…LocAI received no audio from it…" or "…runs at 48000 Hz but LocAI's input stayed at…". Report which.
+2. **iPhone Mirroring look:** owner-verified on `25b203c` (round 3). Nothing left to do.
 
 ## B. The plan's remaining items
 

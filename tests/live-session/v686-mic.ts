@@ -19,14 +19,13 @@ import { TaiSessionController } from '../../src/utils/tai/sessionController';
 import { listMicInputs, loadMicPrefs, chooseMic, setEchoCancellation, micStartFields, echoBlockedFor, resetMicPrefsForTests, type MicInput } from '../../src/utils/tai/micPrefs';
 import { micChoiceRequest, withMicChoice } from '../../src/utils/tai/micIntent';
 import { MicPill } from '../../src/components/TaiMicPill';
-import { SMOKE_CHECKS, buildSmokeReport, scrubDiagnostics, type SmokeResult } from '../../src/utils/tai/smoke686';
 import type { TaiResponder } from '../../src/utils/tai/responder';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
 
 const sim = runVoiceInputSim();
 if (!sim.ran) console.log(`NOT RUN v686.e.input_choice_sim — ${sim.reason}${sim.output ? `\n${sim.output}` : ''}`);
 else proves({ claim: ['v686.mic_picker'], id: 'v686.e.input_choice_sim', evidence: 'artifact', sourceRef: `voice-input-sim (${sim.compiler}): Voice/InputChoice.swift unchanged + tests/support/voice-input/scenarios.swift`, detail: 'Linux simulation of the decisions; Core Audio is owner-Mac smoke' }, () => {
-  assert.equal(sim.rows.length, 11); for (const r of sim.rows as Array<{ scenario: string; correct: boolean }>) assert.equal(r.correct, true, r.scenario);
+  assert.equal(sim.rows.length, 15); for (const r of sim.rows as Array<{ scenario: string; correct: boolean }>) assert.equal(r.correct, true, r.scenario);
 });
 
 const realFetch = globalThis.fetch;
@@ -68,19 +67,30 @@ try {
     const start = commands.find(x => x.cmd === 'start')!;
     assert.equal(start.inputUID, 'fixture-iphone-mic'); assert.equal(start.voiceProcessing, true, 'both apply at the next mic start');
     assert.equal(loadMicPrefs().lastCapture?.uid, 'fixture-iphone-mic'); assert.equal(loadMicPrefs().lastCapture?.voiceProcessing.enabled, true);
-    // Mid-session: the iPhone walks away. TAI switches to the system default, records it once and keeps listening.
+    // Mid-session: the iPhone walks away. TAI keeps listening on the system default, says so, and (round 5) KEEPS the
+    // owner's preference: the restart asks for the iPhone again and LocAI Voice reports the fallback honestly.
     commands.length = 0;
     await launcherSpeechBridge(L.localFetch).post('/tai/speech/command', { cmd: 'simulate', deviceLost: true });
-    await until(() => commands.filter(x => x.cmd === 'start').length === 1 && c.getSnapshot().captureActive, 'restarted on the default');
-    assert.equal(commands.find(x => x.cmd === 'start')!.inputUID, undefined, 'restarted with the system default');
+    await until(() => commands.filter(x => x.cmd === 'start').length === 1 && c.getSnapshot().captureActive, 'restarted after the loss');
+    assert.equal(commands.find(x => x.cmd === 'start')!.inputUID, 'fixture-iphone-mic', 'the preference is retried, not dropped');
     assert.notEqual(c.getSnapshot().state, 'error', 'the session goes on'); assert.equal(c.getSnapshot().error, undefined);
-    const p = loadMicPrefs();
-    assert.equal(p.inputUID, null); assert.equal(p.fallbacks.length, 1); assert.equal(p.fallbacks[0].from, 'fixture-iphone-mic'); assert.equal(p.fallbacks[0].reason, 'disconnected');
+    let p = loadMicPrefs();
+    assert.equal(p.inputUID, 'fixture-iphone-mic', 'the preference survives the fallback');
+    assert.deepEqual(p.fallbacks.map(f => [f.from, f.reason]), [['fixture-iphone-mic', 'disconnected'], ['fixture-iphone-mic', 'not-available']]);
+    assert.equal(p.lastCapture?.reason, 'not-available'); assert.equal(p.lastCapture?.uid, 'fixture-usb-interface', 'the capture says it is the default, not the iPhone');
     await c.stop();
-    // A chosen device that is not there at start falls back too, and says so.
+    // The iPhone comes back: the next session uses it again without the owner re-choosing it (explicit route: it is not
+    // the default here), and audio streaming is only recorded once the helper says real audio reached the recognizer.
+    await launcherSpeechBridge(L.localFetch).post('/tai/speech/command', { cmd: 'simulate', deviceBack: true });
+    commands = []; c = await session(L, commands);
+    p = loadMicPrefs();
+    assert.equal(p.lastCapture?.uid, 'fixture-iphone-mic'); assert.equal(p.lastCapture?.reason, 'selected'); assert.equal(p.lastCapture?.route, 'explicit');
+    await until(() => loadMicPrefs().lastCapture?.streaming === true, 'streaming confirmed by micStreaming');
+    await c.stop();
+    // A chosen device that is not there at start falls back too, says so, and is kept as the preference.
     chooseMic('fixture-gone', 'Old Mic');
     commands = []; c = await session(L, commands);
-    assert.equal(loadMicPrefs().lastCapture?.reason, 'not-available'); assert.equal(loadMicPrefs().fallbacks.at(-1)?.from, 'fixture-gone'); assert.equal(loadMicPrefs().inputUID, null);
+    assert.equal(loadMicPrefs().lastCapture?.reason, 'not-available'); assert.equal(loadMicPrefs().fallbacks.at(-1)?.from, 'fixture-gone'); assert.equal(loadMicPrefs().inputUID, 'fixture-gone');
     await c.stop();
   });
 } finally { await L.close(); }
@@ -112,55 +122,63 @@ try {
     chooseMic('fixture-iphone-mic', 'iPhone Microphone (fixture)');
     const c = await session(L, []);
     await until(() => /received no audio/.test(String(c.getSnapshot().error?.reason ?? '')), 'the session says the microphone sends no audio');
+    assert.equal(loadMicPrefs().lastCapture?.streaming, false, 'an engine that started without audio is never recorded as streaming');
     await c.stop();
   });
 } finally { await L.close(); }
 
 /* Owner-Mac round 4 (planner corrective): a tap delivers its INSTALL format, so round 3's rebuild could never fire; the
    tap had been installed with a format read before the engine was prepared (possibly the previous device's). */
-proves({ claim: ['v686.mic_picker'], id: 'v686.e.prepare_then_tap_nil_converter_from_buffer', evidence: 'source-static', sourceRef: 'Voice/VoiceModule.swift Listener.start / config change / onBuffer / levels (plans: InputChoice.swift, sim E9–E11)' }, () => {
-  const src = readFileSync('scripts/tai-native/Voice/VoiceModule.swift', 'utf8');
-  const start = src.slice(src.indexOf('    func start(localeId:'), src.indexOf('    func onBuffer('));
-  const order = ['engine.prepare()', 'node.inputFormat(forBus: 0)', 'node.outputFormat(forBus: 0)', 'converter = nil', 'installTap(onBus: 0, bufferSize: 4096, format: nil)', 'try engine.start()'];
-  const at = order.map(t => start.indexOf(t));
-  assert.ok(at.every(i => i >= 0), `all present: ${JSON.stringify(at)}`); assert.deepEqual([...at].sort((a, b) => a - b), at, 'prepare → formats → converter reset → tap(nil) → start');
-  assert.doesNotMatch(src, /installTap\(onBus: 0, bufferSize: 4096, format: (?!nil)/, 'every tap uses the node\'s current format');
-  assert.match(start, /for step in settleRestartPlan\(chosenUID: self\.chosenInputUID, boundUID: boundNow\)/, 'the restart follows the simulated plan');
-  assert.match(start, /case "reselect": if let uid = self\.chosenInputUID \{ _ = selectEngineInput\(self\.engine, uid: uid\) \}/);
-  assert.match(start, /"boundUID": boundAfter/, 'inputSettled reports the bound device and both formats');
-  const onBuffer = src.slice(src.indexOf('    func onBuffer('), src.indexOf('    func levels(of b'));
-  assert.match(onBuffer, /if let existing = self\.converter, existing\.inputFormat == buffer\.format \{ converter = existing \}/);
-  assert.match(onBuffer, /AVAudioConverter\(from: buffer\.format, to: target\)/, 'built from the actual buffer');
-  assert.match(onBuffer, /noteTapBuffer\(/); assert.match(onBuffer, /noteConverterError\(err\.localizedDescription\)/); assert.match(onBuffer, /noteYield\(frames: frames\)/);
-  assert.match(src, /"code": "input-silent"/); assert.match(src, /out\["capture"\] = listener\.diagnostics\(\)/);
-});
+/* Owner-Mac round 5 (final corrective). Round 4 evidence: System default with the iPhone as macOS's input worked (67 tap
+   buffers, 107,148 frames, 21 results); the explicit iPhone stayed bound but ran at 48 kHz against a node still at 44.1 kHz
+   and the tap never fired. */
+L = await launcher(env('mic-iphone-default'));
+try {
+  await provesAsync({ claim: ['v686.mic_picker'], id: 'v686.e.preferred_iphone_that_is_default_uses_default_path', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'micStartFields → VERBS.start(inputUID) → fixture twin of resolveCaptureRoute → noteMicCapture(route)' }, async () => {
+    resetMicPrefsForTests(); const { systemDefault } = await listMicInputs();
+    assert.equal(systemDefault, 'fixture-iphone-mic', 'the iPhone is macOS\'s input here');
+    chooseMic('fixture-iphone-mic', 'iPhone Microphone (fixture)');
+    const commands: Array<Record<string, unknown>> = []; const c = await session(L, commands);
+    assert.equal(commands.find(x => x.cmd === 'start')!.inputUID, 'fixture-iphone-mic', 'the owner\'s preference is what TAI asks for');
+    const cap = loadMicPrefs().lastCapture!;
+    assert.equal(cap.route, 'preferred-is-default', 'no device override: the proven default path'); assert.equal(cap.uid, 'fixture-iphone-mic'); assert.equal(cap.reason, 'selected');
+    assert.equal(loadMicPrefs().inputUID, 'fixture-iphone-mic', 'the picker keeps showing the iPhone');
+    await c.stop();
+    chooseMic(null); const c2 = await session(L, []);
+    assert.equal(loadMicPrefs().lastCapture?.route, 'system-default', 'System default stays its own preference: it follows macOS');
+    await c2.stop();
+  });
+} finally { await L.close(); }
 
-/* Owner-Mac round 4 (TEMPORARY with the restored check 9): the check reads LocAI Voice's capture record for each
-   microphone, fails when no audio reaches TAI, reports the "no audio" message, and aliases device UIDs in the report. */
-for (const [behave, want] of [['', 'pass'], ['mic-iphone-silent', 'fail']] as const) {
-  L = await launcher(env(behave));
-  globalThis.fetch = L.localFetch;   // the speech bridge posts to /launcher/… like the browser does
-  try {
-    await provesAsync({ claim: ['v686.mic_picker'], id: `v686.e.round4_check9_${want}`, evidence: ['production-callsite', 'production-behavior'], sourceRef: 'smoke686 microphones → launcher speech bridge → fixture twin levels.capture (twin of CaptureDiag)' }, async () => {
-      resetMicPrefsForTests();
-      const c = SMOKE_CHECKS.find(x => x.id === 'microphones')!;
-      const o = await c.run({ signal: new AbortController().signal, log: () => {} });
-      assert.equal(o.status, want, o.reason);
-      const runs = o.diagnostics.runs as Record<string, { capture?: Record<string, unknown>; noAudioMessageInConversation?: boolean }>;
-      assert.deepEqual(Object.keys(runs), ['system default', 'usb mic 1', 'iphone mic 2']);
-      for (const k of ['requestedUID', 'bound', 'hwInputFormat', 'nodeOutputFormat', 'tapBuffers', 'rawPeakMilli', 'rawRmsMilli', 'converterOutputFrames', 'converterErrors', 'yieldedFrames', 'recognizerResults', 'inputSilentFired'])
-        assert.ok(k in runs['iphone mic 2'].capture!, k);
-      assert.equal(runs['iphone mic 2'].noAudioMessageInConversation, want === 'fail'); assert.equal(runs['usb mic 1'].noAudioMessageInConversation, false);
-      if (want === 'fail') assert.match(o.reason, /No audio reached TAI from: iphone mic 2/);
-      const report = JSON.stringify(await buildSmokeReport([{ id: c.id, title: c.title, ms: 0, at: 0, ...o } as SmokeResult]));
-      assert.doesNotMatch(report, /fixture-iphone-mic|fixture-usb-interface|iPhone Microphone \(fixture\)/, 'no device UIDs or names in the report');
-      assert.match(report, /"requestedUID":"dev-\d+"/);
-    });
-  } finally { globalThis.fetch = realFetch; await L.close(); }
-}
-proves({ claim: ['v686.mic_picker'], id: 'v686.e.round4_report_aliases_device_ids', evidence: 'production-behavior', sourceRef: 'smoke686 scrubDiagnostics' }, () => {
-  const d = scrubDiagnostics({ a: { requested: 'AAA', bound: [{ stage: 'selected', uid: 'AAA' }, { stage: 'config-1', uid: 'BBB' }], name: 'Ty’s iPhone' }, boundUID: 'BBB' });
-  assert.deepEqual(d, { a: { requested: 'dev-1', bound: [{ stage: 'selected', uid: 'dev-1' }, { stage: 'config-1', uid: 'dev-2' }], name: '[device name omitted]' }, boundUID: 'dev-2' }, 'same device, same alias; names omitted');
+proves({ claim: ['v686.mic_picker'], id: 'v686.e.route_fresh_graph_validated_bounded_recovery', evidence: 'source-static', sourceRef: 'Voice/VoiceModule.swift start / openInputGraph / reopenInput / observeConfiguration / watchForSilence / onBuffer (decisions: InputChoice.swift, sim E12–E15)' }, () => {
+  const src = readFileSync('scripts/tai-native/Voice/VoiceModule.swift', 'utf8');
+  const fn = (name: string) => { const i = src.indexOf(`    func ${name}(`); assert.ok(i >= 0, name); return src.slice(i, src.indexOf('\n    }\n', i)); };
+  const start = fn('start'), graph = fn('openInputGraph'), reopen = fn('reopenInput'), observe = fn('observeConfiguration'), silence = fn('watchForSilence'), onBuffer = fn('onBuffer');
+  // (1)(2)(3) the route is resolved before any engine; only an explicit route sets a device, on a fresh engine.
+  assert.ok(start.indexOf('resolveCaptureRoute(') < start.indexOf('openInputGraph('), 'route first');
+  assert.doesNotMatch(start, /selectEngineInput\(/, 'start never sets a device itself');
+  assert.match(graph, /^ {4}func openInputGraph[^\n]*\n(?:[^\n]*\n){0,1}\s+engine = AVAudioEngine\(\)/, 'every graph is a fresh engine');
+  assert.match(graph, /if let uid = route\.deviceToSet \{\s+g\.inputError = selectEngineInput\(engine, uid: uid\)/, 'only an explicit route sets the device');
+  const order = ['selectEngineInput(engine, uid: uid)', 'alignInputClientRate(engine)', 'engine.prepare()', 'inputFormatValid(', 'installTap(onBus: 0, bufferSize: 4096, format: nil)'];
+  const at = order.map(t => graph.indexOf(t)); assert.ok(at.every(i => i >= 0), JSON.stringify(at)); assert.deepEqual([...at].sort((a, b) => a - b), at, 'select → align → prepare → validate → tap(nil)');
+  assert.match(graph, /"input-format-unsupported"/); assert.match(graph, /"input-not-bound"/);
+  // (4) engine started ≠ streaming: micStreaming only after a real yield.
+  assert.ok(onBuffer.indexOf('input?.yield(') < onBuffer.indexOf('emit("micStreaming"'), 'streaming is claimed after PCM reached the recognizer');
+  assert.doesNotMatch(start, /emit\("micStreaming"/, 'start never claims streaming');
+  assert.match(onBuffer, /AVAudioConverter\(from: buffer\.format, to: target\)/, 'conversion only from genuine buffers');
+  // (5) bounded recovery for the SAME preferred microphone; no loops.
+  assert.match(reopen, /resolveCaptureRoute\(requested: route\.preferredUID,/, 'recovery re-resolves the same preferred microphone');
+  assert.match(reopen, /guard next\.effective != "unavailable" else \{ return false \}/, 'never another physical microphone');
+  assert.match(silence, /silentInputAction\(recoveriesUsed: self\.recoveries\) == "recover"/); assert.match(silence, /"code": "input-silent"/);
+  assert.match(observe, /self\.reroutes < MAX_REROUTES/);
+  // Observers: one at a time, after the engine runs, removed on stop and before a reopen (round 2).
+  assert.ok(start.indexOf('try engine.start()') < start.indexOf('observeConfiguration(target: target)'), 'observer after the engine runs');
+  assert.match(observe, /if let old = configObserver \{ NotificationCenter\.default\.removeObserver\(old\) \}/);
+  assert.equal((src.match(/addObserver\(forName: \.AVAudioEngineConfigurationChange/g) ?? []).length, 1);
+  assert.match(reopen, /if let o = configObserver \{ NotificationCenter\.default\.removeObserver\(o\); configObserver = nil \}/);
+  const stopFn = src.slice(src.indexOf('    func stop(reason: String) async {'), src.indexOf('\n    }\n', src.indexOf('    func stop(reason: String) async {')));
+  assert.match(stopFn, /if let o = configObserver \{ NotificationCenter\.default\.removeObserver\(o\); configObserver = nil \}/);
+  assert.match(src, /out\["capture"\] = listener\.diagnostics\(\)/);
 });
 
 const inputs: MicInput[] = [{ uid: 'usb', name: 'Studio Interface', kind: 'usb', isDefault: true, channels: 2 }, { uid: 'phone', name: 'Ty’s iPhone Microphone', kind: 'iphone', isDefault: false, channels: 1 }];
@@ -221,22 +239,11 @@ proves({ claim: ['v686.mic_picker'], id: 'v686.e.listener_start_binds_each_name_
   const src = readFileSync('scripts/tai-native/Voice/VoiceModule.swift', 'utf8');
   const from = src.indexOf('    func start(localeId:'), body = src.slice(from, src.indexOf('\n    }\n', from));
   const names = [...body.matchAll(/^ {8}(?:guard )?(?:let|var) ([A-Za-z_]\w*)\b/gm)].map(m => m[1]);
-  assert.ok(names.includes('target') && names.includes('inputTarget'), String(names));
+  assert.ok(names.includes('target') && names.includes('route'), String(names));   // round 5: the device target became the route
   assert.deepEqual(names.filter((n, i) => names.indexOf(n) !== i), [], 'no name is bound twice at the top level of start()');
 });
 
 /* Owner-Mac round 2: the iPhone microphone failed to start ('stop') after configuration-change events. Block observers
    were never removed (removeObserver(self) does not remove them), and the observer was registered before engine.start,
    so the device selection itself — and every earlier capture's observer — stopped the capture being started. */
-proves({ claim: ['v686.mic_picker'], id: 'v686.e.config_observer_one_at_a_time_after_start', evidence: 'source-static', sourceRef: 'Voice/VoiceModule.swift Listener.start/stop + InputChoice.swift (sim E7/E8)' }, () => {
-  const src = readFileSync('scripts/tai-native/Voice/VoiceModule.swift', 'utf8');
-  const from = src.indexOf('    func start(localeId:'), body = src.slice(from, src.indexOf('\n    }\n', from));
-  assert.ok(body.indexOf('try engine.start()') < body.indexOf('configObserver = NotificationCenter.default.addObserver'), 'the observer is registered after the engine runs');
-  assert.equal((body.match(/addObserver\(forName: \.AVAudioEngineConfigurationChange/g) ?? []).length, 1);
-  assert.match(body, /if let old = configObserver \{ NotificationCenter\.default\.removeObserver\(old\) \}/);
-  assert.match(body, /configurationChangeAction\(/); assert.match(body, /engineStartRetryDelayMs\(/);
-  const stop = src.slice(src.indexOf('    func stop(reason: String) async {'), src.indexOf('    func stop(reason: String) async {') + 1200);
-  assert.match(stop, /if let o = configObserver \{ NotificationCenter\.default\.removeObserver\(o\); configObserver = nil \}/, 'stop removes the block observer by its token');
-});
-
 finishEvidenceSuite('v6.8.6 Gate E microphone picker and echo test — Linux simulation and fixture LocAI Voice; Core Audio is owner-Mac smoke');

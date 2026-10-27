@@ -15,6 +15,7 @@ v6.8.6 is a feature candidate (Apple Cloud, Shortcuts & Senses Parity). It does 
 
 These are items for the planner, not filed by the builder:
 
-- **Owner-Mac VERIFY:** the iPhone Mirroring capture via display+including (round 3) and the iPhone-microphone conversation (round 3). See `build-contract/v6.8.6/OWNER_MAC_SMOKE.md`.
+- **Owner-Mac VERIFIED:** the iPhone Mirroring capture via display+including (round 3; confirmed by the owner on `25b203c`).
+- **Owner-Mac VERIFY (round 5):** the explicit (non-default) iPhone microphone route: a fresh engine, the client rate aligned to the hardware, validated before the tap. The default-matched route is owner-proven (round 4). If the explicit route still gets no tap callbacks on the Mac, the planned next step is an isolated Core Audio (AUHAL) input adapter (PROGRESS D-42). See `build-contract/v6.8.6/OWNER_MAC_SMOKE.md` A1.
 - **Observation:** in one round-2 escalation, the Apple Cloud answer described itself as "a language model created by Apple" rather than as TAI. This is a persona/prompt-wording item for the planner.
 - **Echo cancellation:** Apple's voice processing replaces an owner-chosen iPhone microphone on this Mac. LocAI reports this and does not use the combination (D-25); echo cancellation works with the system default.

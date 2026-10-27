@@ -52,3 +52,30 @@ row("E11-capture-diag", dd["tapBuffers"] as? Int == 2 && dd["rawPeakMilli"] as? 
     && dd["yieldedFrames"] as? Int == 1365 && dd["converterErrors"] as? Int == 1 && (dd["lastConverterError"] as? String)?.count == 300
     && ((dd["firstBufferFormat"] as? [String: Any])?["sampleRate"] as? Double) == 48000 && (dd["bound"] as? [[String: Any]])?.count == 2
     && JSONSerialization.isValidJSONObject(dd), ["diag": "\(dd)".prefix(200)])
+// Owner-Mac round 5 (final corrective): route before engine; default-matched preferred mic uses the proven default path.
+let phoneDefault = AudioInputInfo(uid: "cc-1", name: "Ty’s iPhone Microphone", transport: "ccwl", isDefault: true, channels: 1)
+let r1 = resolveCaptureRoute(requested: "cc-1", available: [usb, phoneDefault], systemDefaultUID: "cc-1")
+let r2 = resolveCaptureRoute(requested: nil, available: all, systemDefaultUID: "usb-1")
+let r3 = resolveCaptureRoute(requested: "cc-1", available: all, systemDefaultUID: "usb-1")
+let r4 = resolveCaptureRoute(requested: "cc-9", available: all, systemDefaultUID: "usb-1")
+row("E12-routes", r1 == CaptureRoute(preferredUID: "cc-1", deviceToSet: nil, effective: "preferred-is-default")
+    && r2 == CaptureRoute(preferredUID: nil, deviceToSet: nil, effective: "system-default")
+    && r3 == CaptureRoute(preferredUID: "cc-1", deviceToSet: "cc-1", effective: "explicit")
+    && r4.effective == "unavailable" && r4.deviceToSet == nil && r4.preferredUID == "cc-9"
+    && resolveCaptureRoute(requested: "hdmi", available: all, systemDefaultUID: "hdmi").effective == "unavailable", ["r1": r1.effective, "r3": r3.effective])
+row("E13-explicit-format-validation", inputFormatDecision(hwRate: 48000, hwChannels: 1, nodeRate: 44100, nodeChannels: 1) == "align-rate"
+    && inputFormatDecision(hwRate: 48000, hwChannels: 1, nodeRate: 48000, nodeChannels: 1) == "ok"
+    && inputFormatDecision(hwRate: 0, hwChannels: 1, nodeRate: 44100, nodeChannels: 1) == "no-hardware-format"
+    && inputFormatDecision(hwRate: .nan, hwChannels: 1, nodeRate: 44100, nodeChannels: 1) == "no-hardware-format"
+    && !inputFormatValid(hwRate: 48000, hwChannels: 1, nodeRate: 44100, nodeChannels: 1) && inputFormatValid(hwRate: 44100, hwChannels: 1, nodeRate: 44100, nodeChannels: 1))
+var started = CaptureDiag(); started.noteBound("started", "cc-1")
+let notYet = started.dictionary()["streaming"] as? Bool
+started.noteTapBuffer(rate: 48000, channels: 1, peak: 0.01, rms: 0.002)
+let tapOnly = started.dictionary()["streaming"] as? Bool
+started.noteYield(frames: 1365)
+row("E14-streaming-only-with-pcm", notYet == false && tapOnly == false && started.dictionary()["streaming"] as? Bool == true)
+row("E15-recovery-is-bounded-and-same-device", silentInputAction(recoveriesUsed: 0) == "recover" && silentInputAction(recoveriesUsed: 1) == "report" && silentInputAction(recoveriesUsed: 5) == "report"
+    && routeNeedsReroute(r1, systemDefaultUID: "usb-1") && !routeNeedsReroute(r1, systemDefaultUID: "cc-1") && !routeNeedsReroute(r2, systemDefaultUID: "usb-1") && !routeNeedsReroute(r3, systemDefaultUID: "cc-1")
+    && MAX_REROUTES == 2
+    && resolveCaptureRoute(requested: r1.preferredUID, available: all, systemDefaultUID: "usb-1") == CaptureRoute(preferredUID: "cc-1", deviceToSet: "cc-1", effective: "explicit")
+    && resolveCaptureRoute(requested: r1.preferredUID, available: [usb], systemDefaultUID: "usb-1").effective == "unavailable")

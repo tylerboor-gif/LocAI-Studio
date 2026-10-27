@@ -5,7 +5,9 @@
 import { nativeInvoke } from './nativeClient';
 
 export interface MicInput { uid: string; name: string; kind: 'iphone' | 'built-in' | 'usb' | 'bluetooth' | 'virtual' | 'aggregate' | 'other'; transport?: string; isDefault: boolean; channels: number }
-export interface MicCapture { at: number; requested: string | null; uid: string | null; name: string | null; reason: string; voiceProcessing: { requested: boolean; enabled: boolean; overridesDevice?: boolean; reason?: string; error?: string } }
+/** v6.8.6 round 5: `route` is how LocAI Voice reached it (system-default · preferred-is-default · explicit); `streaming`
+ *  turns true only when real audio reached the recognizer (micStreaming), never at engine start. */
+export interface MicCapture { at: number; requested: string | null; uid: string | null; name: string | null; reason: string; route?: string; streaming?: boolean; voiceProcessing: { requested: boolean; enabled: boolean; overridesDevice?: boolean; reason?: string; error?: string } }
 export interface MicPrefs {
   /** null = System default. */
   inputUID: string | null; inputName: string | null; echoCancellation: boolean;
@@ -55,10 +57,16 @@ export function noteMicCapture(c: MicCapture) {
   const blocked = c.voiceProcessing.overridesDevice && c.requested ? { ...p.blockedWithEcho, [c.requested]: c.voiceProcessing.reason ?? 'Echo cancellation replaced this microphone on this Mac.' } : p.blockedWithEcho;
   save({ ...p, lastCapture: c, blockedWithEcho: blocked });
 }
-/** The chosen microphone went away: TAI uses the system default from now on and says so once. */
+/** The chosen microphone was not there (or went away): this capture used the system default, said once. v6.8.6 round 5:
+ *  the owner's preference is KEPT, so TAI tries that microphone again at the next start (e.g. when the iPhone is back). */
 export function noteMicFallback(from: string, reason: string, at = Date.now()) {
   const p = loadMicPrefs();
-  save({ ...p, inputUID: null, inputName: null, fallbacks: [...p.fallbacks, { at, from, reason }].slice(-20) });
+  save({ ...p, fallbacks: [...p.fallbacks, { at, from, reason }].slice(-20) });
+}
+/** Real audio from the capture reached the recognizer (LocAI Voice micStreaming). */
+export function noteMicStreaming() {
+  const p = loadMicPrefs();
+  if (p.lastCapture && !p.lastCapture.streaming) save({ ...p, lastCapture: { ...p.lastCapture, streaming: true } });
 }
 
 /** The inputs LocAI Voice can capture from (reads only; never opens the microphone). */

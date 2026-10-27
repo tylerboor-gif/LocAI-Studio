@@ -17,7 +17,7 @@ import { SpeechSegments } from './speechSegments';
 import { loadInterruptionPolicy, type LocalInterruptionPolicy } from './interruptionPolicy';
 import type { TaiInterruptionMark, TaiVoiceTiming } from './sessionProtocol';
 import { lookState } from './senses/look';
-import { micStartFields, noteMicCapture, noteMicFallback, type MicCapture } from './micPrefs';
+import { micStartFields, noteMicCapture, noteMicFallback, noteMicStreaming, type MicCapture } from './micPrefs';
 
 /** v6.8.5.3 Gate E reissue — the browser's own bound on waiting for LocAI Voice to settle a turn it closed on provisional
  *  words (LocAI Voice settles it itself within its 4 s late-final window; this only guards a helper that never does). */
@@ -285,12 +285,13 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
       case 'micStarted':
         // v6.8.6 Gate E: what LocAI Voice actually captured from (and whether echo cancellation could be combined with it).
         if (e.input && typeof e.input === 'object') { const i = e.input as Record<string, unknown>, v = (e.voiceProcessing ?? {}) as MicCapture['voiceProcessing'];
-          noteMicCapture({ at, requested: typeof i.requested === 'string' ? i.requested : null, uid: typeof i.uid === 'string' ? i.uid : null, name: typeof i.name === 'string' ? i.name : null, reason: String(i.reason ?? ''), voiceProcessing: { requested: v.requested === true, enabled: v.enabled === true, ...(v.overridesDevice ? { overridesDevice: true, reason: String(v.reason ?? '') } : {}), ...(v.error ? { error: String(v.error) } : {}) } }); }
+          noteMicCapture({ at, requested: typeof i.requested === 'string' ? i.requested : null, uid: typeof i.uid === 'string' ? i.uid : null, name: typeof i.name === 'string' ? i.name : null, reason: String(i.reason ?? ''), ...(typeof i.route === 'string' ? { route: i.route } : {}), streaming: false, voiceProcessing: { requested: v.requested === true, enabled: v.enabled === true, ...(v.overridesDevice ? { overridesDevice: true, reason: String(v.reason ?? '') } : {}), ...(v.error ? { error: String(v.error) } : {}) } }); }
         emit({ type: 'mic.started', at }); break;
       // v6.8.6 Gate E: the owner's chosen microphone was not there at start, or went away mid-session: TAI falls back to the
       // system default once, records it, and keeps listening (never a silent substitution).
       case 'inputFallback': if (typeof e.requested === 'string' && e.requested) noteMicFallback(e.requested, String(e.reason ?? 'not-available')); break;
       case 'inputLost': if (typeof e.uid === 'string') lostInput = e.uid; break;
+      case 'micStreaming': noteMicStreaming(); break;   // v6.8.6 round 5: audio really reached the recognizer
       case 'micStopped':
         noteAmbientEngagement(false);
         if (e.reason === 'device-lost' && lostInput && ctx && !ctx.signal.aborted) {

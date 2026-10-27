@@ -6,15 +6,45 @@ Baseline `51306371d2905cb96e11fc3efa49dbebb02e8ec1` (v6.8.5.4, qualified 334/334
 
 ## Current gate
 
-**Owner-Mac round 4 (planner corrective, iPhone microphone): built, pushed — STOPPED for the owner's check-9 results.** The `25b203c` freeze is withdrawn as a qualification target (see HANDOFF). Do not run the grid.
+**Round 5 (final iPhone microphone corrective) complete — STOP.** The candidate is frozen (identity in [HANDOFF.md](HANDOFF.md#frozen-identity)). The temporary smoke panel has been removed again. No grid, qualification or owner-Mac smoke round was run (corrective §4/§5). The explicit-iPhone capture fix is **owner-Mac VERIFY**: it is written and Linux-checked, but has not been heard on a Mac.
 
-### Waiting on the owner (round 4)
-1. Pull, then run `npm run tai:native-build` and `npm run tai:native-check`.
-2. Restart LocAI and stop any TAI session. Turn echo cancellation OFF (Mic pill).
-3. In Test Lab, find **v6.8.6 Smoke · round 4 (temporary)** and **Run** check 9. Count aloud during each capture.
-4. Say whether a "no audio" message appeared in a conversation, then **Copy results** and paste them.
-
-On arrival: commit the report as `smoke/round-4-<sha>.json` and fix only what the counters show (at most two re-run rounds, then escalate to the planner with the evidence). When check 9 passes for the iPhone mic: remove the panel again (so `v686-closeout.ts` passes), refreeze, update HANDOFF.md, and report "Ready for Sonnet qualification" with the new SHA.
+### Round 5 — final iPhone microphone corrective (planner instruction, 2026-10-27)
+- **Baseline:** `5a6f1ca7843ef50e18f977c6c8aebe3061264065` (branch HEAD = origin, verified).
+- **Evidence:** [smoke/round-4-5a6f1ca-summary.md](smoke/round-4-5a6f1ca-summary.md).
+  - Working: System default with the iPhone as macOS's input (67 tap buffers, 107,148 frames, 21 results).
+  - Failing: the explicit iPhone (bound correctly; hardware 48 kHz against the node at 44.1 kHz; zero tap callbacks).
+- **Root cause, established by evidence:** the failure is in the explicit device-selection and capture-initialisation path, not in the hardware, the recognizer or the conversion. No tap callbacks means nothing downstream can work.
+- **Leading hypothesis (VERIFY):** after the device switch on an engine whose input node was created for the default device, the node kept the previous device's 44.1 kHz client rate against the iPhone's 48 kHz hardware. An AVAudioEngine input node cannot resample, so the tap never fired.
+- **Not established:** whether aligning the client rate on a fresh engine is enough on macOS 26.5.2 for a Continuity microphone. If it is not, the next step is an isolated Core Audio (AUHAL) input adapter feeding the same SpeechAnalyzer pipeline. That was not built: the smaller fix comes first, per the corrective's "smallest correct implementation".
+- **A. Route before engine** (`InputChoice.swift` `resolveCaptureRoute`):
+  - **system-default:** no preference; follows macOS.
+  - **preferred-is-default:** the preferred mic is macOS's current default input, so the proven default path is used with no `kAudioOutputUnitProperty_CurrentDevice` write.
+  - **explicit:** a non-default preferred mic.
+  - **unavailable:** the preference is kept; this capture uses System default, reported as a fallback.
+  - The route is reported as `micStarted.input.route` and recorded in `MicCapture.route`.
+- **B. A fresh engine for every capture graph** (`VoiceModule.swift` `openInputGraph`):
+  - An explicit device is set before anything reads the node, and its binding is checked (else `input-not-bound`).
+  - The node's client rate is aligned to the hardware rate (`AudioInputs.swift` `alignInputClientRate`, which never asks for more channels than the device has).
+  - Then prepare, read both formats and validate the rates are equal (else `input-format-unsupported`, explained). Then tap with format nil.
+  - The converter comes only from genuine buffers.
+- **C. Streaming is claimed only after real PCM** (`micStreaming`, once per graph after a yield; `MicCapture.streaming`).
+  - The silence watchdog makes one recovery on a fresh graph (`reopenInput`, which re-resolves the SAME preferred mic, so it takes the default path if that mic is now the default). Then the plain "no audio" message.
+  - A default-matched route whose macOS default moves elsewhere is re-routed to the same mic (at most `MAX_REROUTES` = 2), never to the new default.
+  - Explicit-route settle restarts use a fresh, validated graph; default-route restarts re-tap in place (round 4).
+  - Observers: one at a time, after start, removed on stop and on reopen.
+- **D. Preference continuity:**
+  - `noteMicFallback` keeps `inputUID` (D-40), so TAI retries the preferred mic at every start and uses it again when the iPhone is back, without a restart.
+  - The Mic pill shows "fallback" only while it is still true ("…isn't available, so TAI is using the system default for now…").
+  - macOS's system input is never changed (D-41).
+- **Panel removed again:**
+  - `TaiSmokePanel.tsx`, `smoke686.ts`, the host mount, the CSS and the round-4 panel tests are deleted; `v686-closeout.ts` passes again.
+  - Kept as bounded production telemetry: `CaptureDiag` via `levels.capture`, the `micStreaming` / `inputRecovered` / `input-silent` events, and route reporting.
+- **Tests (Linux, with `LOCAI_SWIFTC` set):**
+  - `tai:voice-input-sim` E1–E15 all correct (new: E12 routes, E13 format validation, E14 streaming only with PCM, E15 bounded recovery on the same device).
+  - `v686-mic.ts` PASS. New: `preferred_iphone_that_is_default_uses_default_path` (fixture `mic-iphone-default`), `route_fresh_graph_validated_bounded_recovery` (static), and the loss / return / kept-preference flow. The silent test asserts no streaming.
+  - All 8 v6.8.6 live-session files PASS. Also PASS: `tai-native-build-stall`, `tai-ambient`, the `tai-voice*` files (3), the `tai-native*` files (3), mounted-ui `v686-deliberating`, `tai-companion`, `tai-void-composer` and `taui-stage`.
+  - `node scripts/check-version.mjs` → 6.8.6 ✓; `npm run typecheck` exit 0; `npm run build` exit 0 (✓ built in 7.50s).
+  - Not supported here: `npm run tai:native-build` / `tai:native-check` (Linux, no Apple SDK). The Swift changes are VERIFY on the Mac.
 
 ### Owner-Mac round 4 — planner corrective (iPhone microphone)
 - **Owner result on `25b203c`:** native build v6.8.6, echo cancellation off. iPhone Mirroring PASS. iPhone mic: the phone's mic is held, but no transcript, level 0, and TAI never responds.
@@ -239,7 +269,7 @@ Diagnosis and fixes:
 - [x] Gate F — iPhone-assisted senses
 - [x] Gate G — macOS 27 readiness
 - [x] Gate S — temporary smoke panel → owner results, three rounds (D-32)
-- [x] Gate H — closeout done; **refreeze pending owner-Mac round 4** (iPhone microphone, D-38)
+- [x] Gate H — closeout; refrozen after the round-5 iPhone microphone corrective (see HANDOFF)
 
 ## Decision register
 
@@ -287,3 +317,6 @@ Decisions the plan did not settle. Owner decisions are marked; builder decisions
 | D-37 | Frozen identity in two commits: the source freeze, then one docs-only commit recording its SHA, tree and source fingerprint in HANDOFF.md (plus PROGRESS and the runbook). Sonnet verifies the head, checks that the diff from the freeze touches only those docs, and recomputes the fingerprint. | Builder | A commit cannot contain its own SHA. |
 | D-38 | For round 4 the builder restored the smoke panel with check 9 only (the other checks have passed; check 8 needed the removed visual override). `v686-closeout.ts` is left failing on purpose while the panel is present, so the tree cannot be frozen with it. The panel is removed again before the refreeze. | Builder (planner corrective) | The planner asked for "smoke check 9 … Copy results" after Gate H had removed the panel. |
 | D-39 | The round-4 report replaces device UIDs with stable per-report aliases (`dev-1`, `dev-2` …) instead of blanking them, so "bound" can still be compared with "requested"; names are omitted and kinds kept. | Builder | D-28 privacy, and the planner's bound-vs-requested diagnostics. |
+| D-40 | A microphone preference survives a fallback. The capture that falls back is labelled as one, and TAI retries the preferred microphone at every start, so it returns to the iPhone without the owner re-choosing it. This replaces Gate E's "fallback clears the choice". | Planner corrective §2D | "Preserve microphone preference independently of the effective implementation route." |
+| D-41 | LocAI never changes macOS's system-wide input. A preferred microphone that is already the default uses the default path; anything that changes the system input would need a separate owner decision. | Planner corrective §2C | It affects other applications. |
+| D-42 | The explicit-route fix is "fresh engine + align the client rate + validate", not an AUHAL capture adapter. If the owner's Mac shows the tap still silent on the explicit route, the next step is the isolated Core Audio adapter, and the default-matched route keeps working meanwhile. | Builder | The corrective asks for the smallest correct implementation supported by the SDK, without speculative API calls. |

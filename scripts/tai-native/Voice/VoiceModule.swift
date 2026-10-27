@@ -196,7 +196,15 @@ final class MainQueueTimer: VoiceTimer {
 /// and only reads its own buffer, then hops to main through a weak capture; the results task hops to main likewise.
 /// v6.8.5 Gate B: turn assembly and barge-in live in VoiceTurnEngine (BargeIn.swift); this class only captures audio.
 final class Listener: @unchecked Sendable {
-    let engine = AVAudioEngine()
+    /// Owner-Mac round 5: a FRESH engine for every capture graph (openInputGraph): an input node made for one device
+    /// keeps that device's formats, so a graph is never reused across microphones.
+    private(set) var engine = AVAudioEngine()
+    /// Round 5: how this capture reaches the owner's preferred microphone (InputChoice.swift CaptureRoute), and the
+    /// bounded recoveries / re-routes it has used. streamingClaimed: micStreaming was emitted for this graph.
+    var route = CaptureRoute(preferredUID: nil, deviceToSet: nil, effective: "system-default")
+    var recoveries = 0
+    var reroutes = 0
+    var streamingClaimed = false
     var analyzer: SpeechAnalyzer?
     var transcriber: SpeechTranscriber?
     var input: AsyncStream<AnalyzerInput>.Continuation?
@@ -313,42 +321,28 @@ final class Listener: @unchecked Sendable {
                 if self?.captureEpoch == epoch { await self?.stop(reason: "error") }
             }
         }
-        // v6.8.6 Gate E — TAI's own input (the macOS system input setting is never changed) and the echo-cancellation
-        // test, both before the tap format is read (voice processing may change it). VERIFY on the owner's Mac.
+        // Owner-Mac round 5 (final corrective): the capture ROUTE is decided before any engine exists (InputChoice.swift
+        // resolveCaptureRoute). A preferred microphone that IS macOS's current default input uses the proven default path
+        // with no device override; only a non-default preferred microphone is set explicitly, on a fresh engine. The
+        // macOS system input setting is never changed.
         let available = audioInputDevices().map { $0.info }
-        let resolution = resolveAudioInput(requested: inputUID, available: available)
-        if resolution.fellBack { emit("inputFallback", ["requested": inputUID ?? "", "reason": resolution.reason]) }
-        let inputTarget = resolution.uid ?? (chosenInputUID != nil ? systemDefaultInputUID() : nil)   // back to default if a device was set before
-        var inputError: String? = nil
-        if let inputTarget { inputError = selectEngineInput(engine, uid: inputTarget) }
-        var vpError: String? = nil
-        if voiceProcessing || voiceProcessingOn { vpError = setVoiceProcessing(engine, voiceProcessing) }
-        voiceProcessingOn = voiceProcessing && vpError == nil
-        var vpReport = voiceProcessingReport(requestedUID: resolution.uid, actualUID: engineInputUID(engine), requested: voiceProcessing, enabled: voiceProcessingOn, error: vpError)
-        if vpReport["overridesDevice"] as? Bool == true {
-            // Keep the owner's microphone: the combination is reported and not used.
-            _ = setVoiceProcessing(engine, false); voiceProcessingOn = false
-            if let uid = resolution.uid { inputError = selectEngineInput(engine, uid: uid) }
-            vpReport["enabled"] = false
+        var route = resolveCaptureRoute(requested: inputUID, available: available, systemDefaultUID: systemDefaultInputUID())
+        if route.effective == "unavailable" {
+            // Said, never silent: the preference is kept (TAI tries it again at the next start) and this capture uses the
+            // system default, reported as a fallback.
+            emit("inputFallback", ["requested": inputUID ?? "", "reason": "not-available"])
+            route = CaptureRoute(preferredUID: nil, deviceToSet: nil, effective: "system-default")
         }
-        chosenInputUID = resolution.uid
+        self.route = route; chosenInputUID = route.preferredUID
+        recoveries = 0; reroutes = 0
+        withDiag { d in d = CaptureDiag(); d.requestedUID = inputUID; d.route = route.effective }
+        let graph = openInputGraph(route: route, voiceProcessing: voiceProcessing, target: target)
+        if let failure = graph.failure { emit("error", failure); await stop(reason: "error"); return }
+        let inFormat = engine.inputNode.outputFormat(forBus: 0)
         let actualInput = engineInputUID(engine)
-        withDiag { d in d = CaptureDiag(); d.requestedUID = inputUID; d.noteBound("selected", actualInput) }
         let inputReport: [String: Any] = ["requested": inputUID ?? NSNull(), "uid": actualInput ?? NSNull(), "name": available.first(where: { $0.uid == actualInput })?.name ?? NSNull(),
-                                          "reason": resolution.reason, "error": inputError ?? NSNull(), "systemDefault": resolution.uid == nil]
-        // Owner-Mac round 4 (InputChoice.swift captureStartPlan): prepare FIRST, so the input unit has really switched to
-        // the selected device, then read the hardware and node formats. Read before prepare, the node could still report
-        // the previous device's format, and a tap installed with it heard nothing from an iPhone microphone.
-        engine.prepare()
-        let node = engine.inputNode
-        let hwFormat = node.inputFormat(forBus: 0)
-        let inFormat = node.outputFormat(forBus: 0)
-        let preparedInput = engineInputUID(engine)
-        withDiag { d in
-            d.noteBound("prepared", preparedInput)
-            d.noteFormats(hwRate: hwFormat.sampleRate, hwChannels: Int(hwFormat.channelCount), nodeRate: inFormat.sampleRate, nodeChannels: Int(inFormat.channelCount))
-        }
-        converter = nil   // built from the tap's first actual buffer (onBuffer)
+                                          "reason": inputUID == nil || inputUID?.isEmpty == true ? "system-default" : route.preferredUID == nil ? "not-available" : "selected",
+                                          "route": route.effective, "error": graph.inputError ?? NSNull(), "systemDefault": route.deviceToSet == nil]
         turns.newTurn(); turns.resetCounters()
         let device = layout(inFormat), heard = layout(target)
         deviceLayout = device; analyzerLayout = heard
@@ -372,16 +366,13 @@ final class Listener: @unchecked Sendable {
             soundGate = try? SoundGate(format: inFormat) { [weak a] music, speech in a?.sound(music: music, speech: speech) }
             emit("ambientArmed", ["wakePhrases": tuning.wakePhrases.map { $0.joined(separator: " ") }, "soundGate": soundGate != nil])
         }
-        // format: nil — the tap always delivers the node's current output format, whatever the device turned out to be.
-        tapActive = true
-        node.installTap(onBus: 0, bufferSize: 4096, format: nil) { [weak self] buffer, _ in self?.onBuffer(buffer, target: target) }
         // Owner-Mac round 2: a chosen Continuity (iPhone) microphone may not be running yet ('stop'); retry while it is
         // still present (InputChoice.swift engineStartRetryDelayMs), then give up with the error as before.
         var attempt = 0
         while true {
             do { try engine.start(); break } catch {
                 attempt += 1
-                if let waitMs = engineStartRetryDelayMs(attempt: attempt, chosenUID: resolution.uid, available: audioInputDevices().map { $0.info }) {
+                if let waitMs = engineStartRetryDelayMs(attempt: attempt, chosenUID: route.deviceToSet, available: audioInputDevices().map { $0.info }) {
                     emit("inputSettling", ["attempt": attempt, "waitMs": waitMs, "message": "\(error)"])
                     try? await Task.sleep(nanoseconds: UInt64(waitMs) * 1_000_000)
                     if captureEpoch != epoch { return }   // stopped while waiting
@@ -390,42 +381,153 @@ final class Listener: @unchecked Sendable {
                 emit("error", ["code": "engine-start", "message": "\(error)", "attempts": attempt]); await stop(reason: "error"); return
             }
         }
-        // Registered only once the engine runs, and one at a time: the device selection above must not count as a loss.
         startedAt = Date(); settleRestarts = 0
+        observeConfiguration(target: target)
+        running = true
+        let startedInput = engineInputUID(engine)
+        withDiag { $0.noteBound("started", startedInput) }
+        // "Engine started" is not "streaming": micStreaming follows once real PCM reaches the recognizer (onBuffer).
+        emit("micStarted", ["sampleRate": inFormat.sampleRate, "channels": Int(inFormat.channelCount),
+                            "analyzerSampleRate": target.sampleRate, "locale": locale.identifier(.bcp47),
+                            "interleaved": device.interleaved, "sampleFormat": device.sampleFormat,
+                            "analyzerChannels": heard.channels, "analyzerSampleFormat": heard.sampleFormat, "input": inputReport, "voiceProcessing": graph.vpReport, "startAttempts": attempt + 1, "capture": diagnostics()])
+        // Owner-Mac round 3/5: never a silent session — one recovery on a fresh graph, then the plain "no audio" message.
+        watchForSilence(epoch: epoch, target: target)
+        let deadline = DispatchWorkItem { [weak self] in Task { await self?.stop(reason: "timeout") } }
+        captureDeadline = deadline
+        DispatchQueue.main.asyncAfter(deadline: .now() + .seconds(max(10, min(maxSeconds, 1800))), execute: deadline)
+    }
+
+    struct InputGraph { var failure: [String: Any]? = nil; var inputError: String? = nil; var vpReport: [String: Any] = [:] }
+
+    /// Owner-Mac round 5: one capture graph for a resolved route, on a FRESH engine. An explicit device is set before
+    /// anything reads the node, its binding is checked, and the node's rate is aligned to the hardware and validated
+    /// (an input node cannot resample: a stale rate meant a tap that never fired). Then the tap goes on with format
+    /// nil. A failure is typed and explained; nothing here claims audio is flowing.
+    func openInputGraph(route: CaptureRoute, voiceProcessing: Bool, target: AVAudioFormat) -> InputGraph {
+        engine = AVAudioEngine()
+        converter = nil; tapActive = false; streamingClaimed = false; yieldedBuffers = 0; formatChanges = 0
+        var g = InputGraph()
+        let fail = { (code: String, message: String) -> InputGraph in
+            InputGraph(failure: ["code": code, "message": message, "route": route.effective, "capture": self.diagnostics()], inputError: g.inputError, vpReport: g.vpReport)
+        }
+        if let uid = route.deviceToSet {
+            g.inputError = selectEngineInput(engine, uid: uid)
+            let bound = engineInputUID(engine)
+            withDiag { $0.noteBound("selected", bound) }
+            if g.inputError != nil || bound != uid {
+                return fail("input-not-bound", "LocAI could not switch its capture to the chosen microphone (\(g.inputError ?? "macOS kept another device")). Choose System default, or make it your Mac's input in System Settings → Sound, then start again.")
+            }
+        } else {
+            let bound = engineInputUID(engine)
+            withDiag { $0.noteBound("selected", bound) }
+        }
+        // Echo-cancellation test (Gate E): after the device, before formats are read (voice processing may change them).
+        var vpError: String? = nil
+        if voiceProcessing { vpError = setVoiceProcessing(engine, true) }
+        voiceProcessingOn = voiceProcessing && vpError == nil
+        g.vpReport = voiceProcessingReport(requestedUID: route.deviceToSet, actualUID: engineInputUID(engine), requested: voiceProcessing, enabled: voiceProcessingOn, error: vpError)
+        if g.vpReport["overridesDevice"] as? Bool == true {
+            // Keep the owner's microphone: the combination is reported and not used.
+            _ = setVoiceProcessing(engine, false); voiceProcessingOn = false
+            if let uid = route.deviceToSet { g.inputError = selectEngineInput(engine, uid: uid) }
+            g.vpReport["enabled"] = false
+        }
+        let node = engine.inputNode
+        if route.deviceToSet != nil && !voiceProcessingOn {
+            let hw = node.inputFormat(forBus: 0), out = node.outputFormat(forBus: 0)
+            switch inputFormatDecision(hwRate: hw.sampleRate, hwChannels: Int(hw.channelCount), nodeRate: out.sampleRate, nodeChannels: Int(out.channelCount)) {
+            case "align-rate": if let e = alignInputClientRate(engine) { g.inputError = e }
+            case "no-hardware-format": return fail("input-format-unsupported", "The chosen microphone reports no usable audio format, so LocAI cannot listen to it. Choose another microphone or System default.")
+            default: break
+            }
+        }
+        // Prepare FIRST (round 4), then read the hardware and node formats the tap will really get.
+        engine.prepare()
+        let hwFormat = node.inputFormat(forBus: 0), inFormat = node.outputFormat(forBus: 0)
+        let preparedInput = engineInputUID(engine)
+        withDiag { d in
+            d.noteBound("prepared", preparedInput)
+            d.noteFormats(hwRate: hwFormat.sampleRate, hwChannels: Int(hwFormat.channelCount), nodeRate: inFormat.sampleRate, nodeChannels: Int(inFormat.channelCount))
+        }
+        if route.deviceToSet != nil && !voiceProcessingOn
+            && !inputFormatValid(hwRate: hwFormat.sampleRate, hwChannels: Int(hwFormat.channelCount), nodeRate: inFormat.sampleRate, nodeChannels: Int(inFormat.channelCount)) {
+            return fail("input-format-unsupported", "The chosen microphone runs at \(Int(hwFormat.sampleRate)) Hz but LocAI's input stayed at \(Int(inFormat.sampleRate)) Hz, so it would hear nothing. Choose System default, or make this microphone your Mac's input in System Settings → Sound, then start again.")
+        }
+        // format: nil — the tap always delivers the node's current output format; the converter is built from the
+        // tap's first actual buffer (onBuffer).
+        tapActive = true
+        node.installTap(onBus: 0, bufferSize: 4096, format: nil) { [weak self] buffer, _ in self?.onBuffer(buffer, target: target) }
+        return g
+    }
+
+    /// Owner-Mac round 5: tear the input graph down and open a fresh one for the SAME preferred microphone, re-resolved
+    /// now (if it has become macOS's default, the proven default path). Never another physical microphone; the analyzer,
+    /// turn engine and session stay as they are. Bounded by the callers (silence: once; re-route: MAX_REROUTES).
+    func reopenInput(target: AVAudioFormat, why: String) -> Bool {
+        if let o = configObserver { NotificationCenter.default.removeObserver(o); configObserver = nil }
+        tapActive = false
+        engine.inputNode.removeTap(onBus: 0)
+        engine.stop()
+        let next = resolveCaptureRoute(requested: route.preferredUID, available: audioInputDevices().map { $0.info }, systemDefaultUID: systemDefaultInputUID())
+        guard next.effective != "unavailable" else { return false }
+        route = next
+        withDiag { $0.route = next.effective }
+        let g = openInputGraph(route: next, voiceProcessing: voiceProcessingOn, target: target)
+        guard g.failure == nil, (try? engine.start()) != nil else { return false }
+        startedAt = Date(); settleRestarts = 0
+        observeConfiguration(target: target)
+        let bound = engineInputUID(engine)
+        withDiag { $0.noteBound("reopened-\(why)", bound) }
+        emit("inputRecovered", ["why": why, "route": next.effective])
+        return true
+    }
+
+    /// One configuration-change observer at a time, registered once the engine runs (round 2).
+    func observeConfiguration(target: AVAudioFormat) {
         if let old = configObserver { NotificationCenter.default.removeObserver(old) }
         configObserver = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
             guard let self else { return }
-            let action = configurationChangeAction(chosenUID: self.chosenInputUID, available: audioInputDevices().map { $0.info },
-                                                   msSinceStart: Int(Date().timeIntervalSince(self.startedAt) * 1000), restartsSoFar: self.settleRestarts)
             let boundNow = engineInputUID(self.engine)
             self.withDiag { d in d.configChanges += 1; d.noteBound("config-\(d.configChanges)", boundNow) }
+            // Round 5: a default-matched route stops capturing the preferred microphone when macOS moves its default
+            // elsewhere; re-route to the SAME microphone (bounded), never follow the new default.
+            if routeNeedsReroute(self.route, systemDefaultUID: systemDefaultInputUID()), self.reroutes < MAX_REROUTES {
+                self.reroutes += 1; self.withDiag { $0.reroutes += 1 }
+                if self.reopenInput(target: target, why: "default-moved") { return }
+            }
+            let action = configurationChangeAction(chosenUID: self.chosenInputUID, available: audioInputDevices().map { $0.info },
+                                                   msSinceStart: Int(Date().timeIntervalSince(self.startedAt) * 1000), restartsSoFar: self.settleRestarts)
             if action == "restart" {
-                // Owner-Mac round 4 (InputChoice.swift settleRestartPlan): re-check which device the input unit is bound
-                // to, re-apply the owner's choice if macOS moved it, prepare, and re-tap with format nil.
                 self.settleRestarts += 1
-                let node = self.engine.inputNode
-                var started = false, hw = node.inputFormat(forBus: 0), out = node.outputFormat(forBus: 0)
-                for step in settleRestartPlan(chosenUID: self.chosenInputUID, boundUID: boundNow) {
-                    switch step {
-                    case "removeTap": node.removeTap(onBus: 0)
-                    case "reselect": if let uid = self.chosenInputUID { _ = selectEngineInput(self.engine, uid: uid) }
-                    case "prepare": self.engine.prepare()
-                    case "readFormats": hw = node.inputFormat(forBus: 0); out = node.outputFormat(forBus: 0)
-                    case "resetConverter": self.converter = nil
-                    case "installTapNilFormat": node.installTap(onBus: 0, bufferSize: 4096, format: nil) { [weak self] buffer, _ in self?.onBuffer(buffer, target: target) }
-                    case "start": started = (try? self.engine.start()) != nil
-                    default: break
+                // An explicit route gets a fresh, validated graph (round 5); the default route re-taps in place
+                // (round 4, InputChoice.swift settleRestartPlan) with format nil and a converter from the next buffer.
+                if self.route.deviceToSet != nil {
+                    if self.reopenInput(target: target, why: "settle") { return }
+                } else {
+                    let node = self.engine.inputNode
+                    var started = false, hw = node.inputFormat(forBus: 0), out = node.outputFormat(forBus: 0)
+                    for step in settleRestartPlan(chosenUID: nil, boundUID: boundNow) {
+                        switch step {
+                        case "removeTap": node.removeTap(onBus: 0)
+                        case "prepare": self.engine.prepare()
+                        case "readFormats": hw = node.inputFormat(forBus: 0); out = node.outputFormat(forBus: 0)
+                        case "resetConverter": self.converter = nil
+                        case "installTapNilFormat": node.installTap(onBus: 0, bufferSize: 4096, format: nil) { [weak self] buffer, _ in self?.onBuffer(buffer, target: target) }
+                        case "start": started = (try? self.engine.start()) != nil
+                        default: break
+                        }
                     }
-                }
-                let boundAfter = engineInputUID(self.engine)
-                self.withDiag { d in
-                    d.noteBound("restarted-\(d.configChanges)", boundAfter)
-                    d.noteFormats(hwRate: hw.sampleRate, hwChannels: Int(hw.channelCount), nodeRate: out.sampleRate, nodeChannels: Int(out.channelCount))
-                }
-                if started {
-                    emit("inputSettled", ["restarts": self.settleRestarts, "boundUID": boundAfter ?? NSNull(), "chosenUID": self.chosenInputUID ?? NSNull(),
-                                          "hwInputFormat": ["sampleRate": hw.sampleRate, "channels": Int(hw.channelCount)],
-                                          "nodeOutputFormat": ["sampleRate": out.sampleRate, "channels": Int(out.channelCount)]]); return
+                    let boundAfter = engineInputUID(self.engine)
+                    self.withDiag { d in
+                        d.noteBound("restarted-\(d.configChanges)", boundAfter)
+                        d.noteFormats(hwRate: hw.sampleRate, hwChannels: Int(hw.channelCount), nodeRate: out.sampleRate, nodeChannels: Int(out.channelCount))
+                    }
+                    if started {
+                        emit("inputSettled", ["restarts": self.settleRestarts, "boundUID": boundAfter ?? NSNull(), "chosenUID": self.chosenInputUID ?? NSNull(),
+                                              "hwInputFormat": ["sampleRate": hw.sampleRate, "channels": Int(hw.channelCount)],
+                                              "nodeOutputFormat": ["sampleRate": out.sampleRate, "channels": Int(out.channelCount)]]); return
+                    }
                 }
             }
             // v6.8.6 Gate E: say whether the owner's chosen microphone is the one that went away (LocAI falls back once).
@@ -433,24 +535,21 @@ final class Listener: @unchecked Sendable {
             emit("deviceChanged", [:])
             Task { await self.stop(reason: "device-lost") }
         }
-        running = true
-        let startedInput = engineInputUID(engine)
-        withDiag { $0.noteBound("started", startedInput) }
-        emit("micStarted", ["sampleRate": inFormat.sampleRate, "channels": Int(inFormat.channelCount),
-                            "analyzerSampleRate": target.sampleRate, "locale": locale.identifier(.bcp47),
-                            "interleaved": device.interleaved, "sampleFormat": device.sampleFormat,
-                            "analyzerChannels": heard.channels, "analyzerSampleFormat": heard.sampleFormat, "input": inputReport, "voiceProcessing": vpReport, "startAttempts": attempt + 1, "capture": diagnostics()])
-        // Owner-Mac round 3: never a silent session. No audio reaching the recognizer 5 s after the start is said plainly.
-        yieldedBuffers = 0; formatChanges = 0
+    }
+
+    /// Owner-Mac round 3/5: 5 s after a (re)start with no audio at the recognizer, one recovery on a fresh graph for the
+    /// same preferred microphone; if that also stays silent, the plain "no audio" message. Never a loop.
+    func watchForSilence(epoch: Int, target: AVAudioFormat) {
         DispatchQueue.main.asyncAfter(deadline: .now() + .seconds(5)) { [weak self] in
             guard let self, self.running, self.captureEpoch == epoch, self.yieldedBuffers == 0 else { return }
+            if silentInputAction(recoveriesUsed: self.recoveries) == "recover" {
+                self.recoveries += 1; self.withDiag { $0.recoveries += 1 }
+                if self.reopenInput(target: target, why: "silent") { self.watchForSilence(epoch: epoch, target: target); return }
+            }
             self.withDiag { $0.inputSilentFired = true }
             emit("error", ["code": "input-silent", "message": "The microphone is connected but LocAI received no audio from it. Choose another microphone or System default, then start again.",
-                           "formatChanges": self.formatChanges, "settleRestarts": self.settleRestarts, "capture": self.diagnostics()])
+                           "route": self.route.effective, "recoveries": self.recoveries, "formatChanges": self.formatChanges, "settleRestarts": self.settleRestarts, "capture": self.diagnostics()])
         }
-        let deadline = DispatchWorkItem { [weak self] in Task { await self?.stop(reason: "timeout") } }
-        captureDeadline = deadline
-        DispatchQueue.main.asyncAfter(deadline: .now() + .seconds(max(10, min(maxSeconds, 1800))), execute: deadline)
     }
 
     func onBuffer(_ buffer: AVAudioPCMBuffer, target: AVAudioFormat) {
@@ -495,6 +594,12 @@ final class Listener: @unchecked Sendable {
         yieldedBuffers += 1
         let frames = Int(out.frameLength)
         withDiag { $0.noteYield(frames: frames) }
+        // Round 5: "streaming" only now — real PCM reached the recognizer — once per graph.
+        if !streamingClaimed {
+            streamingClaimed = true
+            let routeNow = route.effective
+            DispatchQueue.main.async { emit("micStreaming", ["route": routeNow]) }
+        }
     }
 
     /// Every channel's level of one buffer, whatever its sample format and layout (scalars; the samples are not kept).

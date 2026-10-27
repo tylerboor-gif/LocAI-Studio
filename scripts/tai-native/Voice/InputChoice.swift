@@ -140,6 +140,12 @@ struct CaptureDiag {
     var recognizerResults = 0
     var inputSilentFired = false
     var configChanges = 0
+    /// Round 5: the capture route ("system-default" · "preferred-is-default" · "explicit"), in-place recoveries and
+    /// re-routes used, and whether real PCM reached the recognizer (streaming is claimed only then).
+    var route: String? = nil
+    var recoveries = 0
+    var reroutes = 0
+    var streaming = false
 
     mutating func noteBound(_ stage: String, _ uid: String?) { if bound.count < 16 { bound.append((stage, uid)) } }
     mutating func noteFormats(hwRate: Double, hwChannels: Int, nodeRate: Double, nodeChannels: Int) {
@@ -153,7 +159,7 @@ struct CaptureDiag {
         if rms.isFinite { rawRmsMilli = max(rawRmsMilli, rms * 1000) }
     }
     mutating func noteConverterError(_ message: String) { converterErrors += 1; lastConverterError = String(message.prefix(300)) }
-    mutating func noteYield(frames: Int) { converterOutputFrames += frames; yieldedBuffers += 1; yieldedFrames += frames }
+    mutating func noteYield(frames: Int) { converterOutputFrames += frames; yieldedBuffers += 1; yieldedFrames += frames; if frames > 0 { streaming = true } }
 
     func dictionary() -> [String: Any] {
         let fmt: ((rate: Double, channels: Int)?) -> Any = { f in f.map { ["sampleRate": $0.rate, "channels": $0.channels] as [String: Any] } ?? NSNull() }
@@ -162,6 +168,55 @@ struct CaptureDiag {
                 "tapBuffers": tapBuffers, "rawPeakMilli": (rawPeakMilli * 10).rounded() / 10, "rawRmsMilli": (rawRmsMilli * 10).rounded() / 10,
                 "converterBuilds": converterBuilds, "converterOutputFrames": converterOutputFrames, "converterErrors": converterErrors,
                 "lastConverterError": lastConverterError ?? NSNull(), "yieldedBuffers": yieldedBuffers, "yieldedFrames": yieldedFrames,
-                "recognizerResults": recognizerResults, "inputSilentFired": inputSilentFired, "configChanges": configChanges]
+                "recognizerResults": recognizerResults, "inputSilentFired": inputSilentFired, "configChanges": configChanges,
+                "route": route ?? NSNull(), "recoveries": recoveries, "reroutes": reroutes, "streaming": streaming]
     }
 }
+
+/* ── Owner-Mac round 5 (final iPhone microphone corrective, 2026-10-27) ─────────────────────────────────────────────
+   Evidence: with the iPhone as macOS's default input and TAI on System default, TAI heard and conversed (67 tap buffers,
+   107,148 frames, 21 results). With the iPhone chosen explicitly: the right device stayed bound, but the hardware ran at
+   48 kHz while the input node still reported 44.1 kHz, and the tap never fired once. An AVAudioEngine input node cannot
+   resample, so a node format left over from the previous device delivers nothing. The route is now decided before any
+   engine exists; every capture graph is a fresh engine; an explicit device's node rate is aligned to the hardware and
+   validated before the tap; and "streaming" is only claimed once real buffers reach the recognizer. */
+
+/// How a capture reaches the owner's preferred microphone.
+/// `effective`: "system-default" (no preference: follow macOS), "preferred-is-default" (the preferred microphone IS
+/// macOS's current default input: use the proven default path, no device override), "explicit" (set the device on a
+/// fresh engine), or "unavailable" (the preferred microphone is not connected).
+struct CaptureRoute: Equatable {
+    let preferredUID: String?
+    let deviceToSet: String?
+    let effective: String
+}
+
+func resolveCaptureRoute(requested: String?, available: [AudioInputInfo], systemDefaultUID: String?) -> CaptureRoute {
+    guard let requested, !requested.isEmpty else { return CaptureRoute(preferredUID: nil, deviceToSet: nil, effective: "system-default") }
+    guard available.contains(where: { $0.uid == requested && $0.channels > 0 }) else { return CaptureRoute(preferredUID: requested, deviceToSet: nil, effective: "unavailable") }
+    if requested == systemDefaultUID { return CaptureRoute(preferredUID: requested, deviceToSet: nil, effective: "preferred-is-default") }
+    return CaptureRoute(preferredUID: requested, deviceToSet: requested, effective: "explicit")
+}
+
+/// A default-matched route captures the preferred microphone only while macOS keeps it as the default input. When the
+/// default moves elsewhere, the capture must be re-routed to the SAME preferred microphone (never follow the new default).
+func routeNeedsReroute(_ route: CaptureRoute, systemDefaultUID: String?) -> Bool {
+    route.effective == "preferred-is-default" && systemDefaultUID != route.preferredUID
+}
+let MAX_REROUTES = 2
+
+/// After an explicit device is set on a fresh engine: "ok" when the node already runs at the hardware rate, "align-rate"
+/// when the node still reports another rate (set the input unit's client rate to the hardware's), "no-hardware-format"
+/// when the device reports no usable format.
+func inputFormatDecision(hwRate: Double, hwChannels: Int, nodeRate: Double, nodeChannels: Int) -> String {
+    guard hwRate.isFinite, hwRate > 0, hwChannels > 0 else { return "no-hardware-format" }
+    return nodeRate == hwRate && nodeChannels > 0 ? "ok" : "align-rate"
+}
+/// The graph may only start when the node's rate equals the hardware's (an input node cannot resample).
+func inputFormatValid(hwRate: Double, hwChannels: Int, nodeRate: Double, nodeChannels: Int) -> Bool {
+    inputFormatDecision(hwRate: hwRate, hwChannels: hwChannels, nodeRate: nodeRate, nodeChannels: nodeChannels) == "ok"
+}
+
+/// No audio reached the recognizer (the 5-second watchdog): one recovery on a fresh graph for the same preferred
+/// microphone, then the plain "no audio" message. Never a loop.
+func silentInputAction(recoveriesUsed: Int) -> String { recoveriesUsed < 1 ? "recover" : "report" }

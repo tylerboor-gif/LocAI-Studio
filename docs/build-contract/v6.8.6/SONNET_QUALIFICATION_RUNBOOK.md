@@ -1,6 +1,6 @@
 # v6.8.6 — Phase 2 qualification runbook (Claude Sonnet, separate session)
 
-> **Do not start yet (round 4).** The frozen SHA in HANDOFF.md is withdrawn until owner-Mac check 9 passes for the iPhone microphone and a new SHA is frozen. The steps below then apply to that new SHA, from the start.
+> **Round 5:** qualify the round-5 freeze recorded in HANDOFF.md, from the start. The earlier Gate H freeze `25b203c` is withdrawn.
 
 **Role: run, observe, record. Sonnet fixes nothing.** This follows the build plan's §14; frozen identity is in [HANDOFF.md § Frozen identity](HANDOFF.md#frozen-identity).
 
@@ -18,9 +18,9 @@
 1. **Identity.**
    - `git fetch origin claude/inspiring-goodall-ph6z3n && git checkout claude/inspiring-goodall-ph6z3n` (logical name `feat/v6.8.6-apple-cloud-shortcuts`).
    - `git rev-parse HEAD` must equal the qualification head the builder reported, the commit right after the freeze.
-   - `git rev-parse HEAD^` must equal the frozen source SHA `25b203c25045c6e8a0bb50721fbbe2a75cf4b998`.
-   - `git diff --stat 25b203c HEAD` must list only `docs/build-contract/v6.8.6/HANDOFF.md`, `docs/build-contract/v6.8.6/PROGRESS.md` and this runbook.
-   - Recompute the source fingerprint (command in HANDOFF.md) and compare it with `6c2d827d…4389`.
+   - `git rev-parse HEAD^` must equal the frozen source SHA `@@X@@`.
+   - `git diff --stat @@XS@@ HEAD` must list only `docs/build-contract/v6.8.6/HANDOFF.md`, `docs/build-contract/v6.8.6/PROGRESS.md` and this runbook.
+   - Recompute the source fingerprint (command in HANDOFF.md) and compare it with the value in HANDOFF.md.
    - If any of these differ: STOP and record the mismatch.
 2. **Environment.**
    - `git status --porcelain` must be empty.
@@ -40,8 +40,9 @@
    - Several grid files also compile these sims when `LOCAI_SWIFTC` is set (otherwise they print `NOT RUN`). Run the grid with it set, and say so.
    - If the toolchain can't be obtained, record the sims as **BLOCKED (environment)**.
 7. **Mac-only items.**
-   - Cite the committed Gate S results as owner-Mac evidence; do not re-judge them: `docs/build-contract/v6.8.6/smoke/round-1-3936eec.json`, `round-2-ff91508.json`, `round-3-2b11237.json` and `round-3-senses-crash.txt`.
-   - Record as **OWNER-MAC PENDING** both the round-3 VERIFY fixes (iPhone Mirroring capture; iPhone-microphone conversation) and every item in `OWNER_MAC_SMOKE.md`, unless the owner has reported them. Never simulate them as passes.
+   - Cite the committed Gate S results as owner-Mac evidence; do not re-judge them: `docs/build-contract/v6.8.6/smoke/round-1-3936eec.json`, `round-2-ff91508.json`, `round-3-2b11237.json`, `round-3-senses-crash.txt` and `round-4-5a6f1ca-summary.md`.
+   - Also cite the round-4 summary `smoke/round-4-5a6f1ca-summary.md`. iPhone Mirroring and the default-route iPhone microphone are owner-verified.
+   - Record as **OWNER-MAC PENDING** the explicit iPhone microphone route (round 5) and every item in `OWNER_MAC_SMOKE.md`, unless the owner has reported them. Never simulate them as passes.
 
 ## The 6.8.6 suite manifest
 

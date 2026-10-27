@@ -9,7 +9,7 @@
   - He shows a calm blue **deliberating** look.
   - Every answer carries a receipt: where it went, what was included, how long it took. Pictures never go to a cloud lane.
 - **Your own shortcuts.** TAI finds the shortcuts in your **TAI** folder. Each one is **Not approved**, **Ask first** or **Run freely**, and TAI only runs what you approve. He can also draft a shortcut *recipe* for you, with an **Open in Shortcuts** button.
-- **Pick TAI's microphone.** The new **Mic** pill lets TAI listen through your iPhone or another input without changing your Mac's own setting. There is also an **echo-cancellation test** you can switch on.
+- **Pick TAI's microphone.** The new **Mic** pill lets TAI listen through your iPhone or another input without changing your Mac's own setting. If your chosen microphone is already your Mac's input, TAI uses it the way that already works. If it's missing, TAI says so, uses the system default for now, and goes back to your choice when it returns. There is also an **echo-cancellation test** you can switch on.
 - **Look through your iPhone.** "Look at my phone" can use Desk View or the iPhone Mirroring window; if both are there, TAI asks which.
 - **Ready for macOS 27.** LocAI notices an OS or Xcode upgrade and rebuilds its helper apps, warning that macOS may ask for permissions again.
 - **Mini composer.** When space is tight, the Voice and Mic pills become icons.
@@ -28,7 +28,18 @@ Fixed during the smoke rounds:
 - the escalation check's criterion;
 - the Mini composer overflow.
 
-**Owner-Mac VERIFY:** the round-3 fixes for the iPhone Mirroring capture (LocAI Senses aborted inside Apple's window filter) and for an iPhone-microphone conversation (TAI heard nothing) are Linux-checked only.
+**Owner-Mac verified after round 3:** iPhone Mirroring (the owner confirmed it on `25b203c`).
+
+**iPhone microphone (rounds 4–5).**
+- On the owner's Mac, TAI talks through the iPhone microphone when the iPhone is macOS's input and TAI is on System default (round 4: 21 recognition results).
+- Choosing the iPhone explicitly in TAI captured nothing. The device bound correctly, but its 48 kHz hardware rate met a node left at 44.1 kHz, so no audio arrived.
+- Round 5 changes:
+  - choosing the iPhone when it is already the Mac's input uses that proven path;
+  - an explicit choice gets a fresh, rate-aligned and validated capture graph;
+  - TAI only reports audio "streaming" once real audio reaches the recognizer;
+  - one bounded recovery, then a plain "no audio" message;
+  - your microphone choice is kept through a fallback.
+- **Owner-Mac VERIFY:** the explicit (non-default) iPhone route is Linux-checked only.
 
 ## For engineers
 

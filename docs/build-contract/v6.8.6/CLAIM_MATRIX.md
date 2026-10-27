@@ -21,10 +21,10 @@ Each v6.8.6 claim, the focused test files that prove it (Linux simulation, fixtu
 | `v686.shortcut_recipes` | Recipe card + Open in Shortcuts | v686-owner-shortcuts.ts | OWNER_MAC_SMOKE item 5 |
 | `v686.synced_shortcuts` | iPhone-synced shortcuts appear; iPhone-only actions fail with their own message | v686-owner-shortcuts.ts | fixture only |
 | `v686.tai_only_boundary` | Hub/Roundtable/build-crew/tool-loop never reach shortcuts | v686-shortcuts-boundary.ts | source-static |
-| `v686.mic_picker` | Microphone picker, iPhone mic, fallback, settle/format handling, input-silent | v686-mic.ts (sim E1–E8) | Check 9 PASS round 3 (start); conversation: OWNER-MAC VERIFY (round-3 fix) |
+| `v686.mic_picker` | Microphone picker, iPhone mic, route resolution (preferred-is-default / explicit), fresh validated graph, kept preference, bounded recovery, input-silent | v686-mic.ts (sim E1–E15) | Default-matched iPhone route: owner conversation PASS (round 4, 21 results). Explicit iPhone route: OWNER-MAC VERIFY (round-5 fix) |
 | `v686.echo_test` | Echo-cancellation test and blocked combinations | v686-mic.ts | Check 10 PASS round 1 |
 | `v686.iphone_senses` | Desk View; "look at my phone" asks which | v686-iphone-senses.ts | Check 11 owner PASS; OWNER_MAC_SMOKE item 6 |
-| `v686.iphone_mirroring` | iPhone Mirroring as a look-only target | v686-iphone-senses.ts (sim G1–G5) | Check 12 FAIL rounds 2–3 (Senses abort); round-3 fix: OWNER-MAC VERIFY |
+| `v686.iphone_mirroring` | iPhone Mirroring as a look-only target | v686-iphone-senses.ts (sim G1–G5) | Owner PASS on `25b203c` (round-3 fix) |
 | `v686.macos27_readiness` | Build stamp, rebuild on OS/SDK change, LOCAI_SDK_27 flag, context fallback | v686-macos27-readiness.ts | Check 1, 13 PASS |
 | `v686.closeout` | Temporary smoke panel removed; evidence kept | v686-closeout.ts | — |
 

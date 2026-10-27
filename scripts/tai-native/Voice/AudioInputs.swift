@@ -93,3 +93,28 @@ func engineInputUID(_ engine: AVAudioEngine) -> String? {
 func setVoiceProcessing(_ engine: AVAudioEngine, _ on: Bool) -> String? {
     do { try engine.inputNode.setVoiceProcessingEnabled(on); return nil } catch { return "\(error)" }
 }
+
+/// Owner-Mac round 5: after an explicit device switch the input node can keep the previous device's rate on its
+/// output (client) side — the owner's iPhone ran at 48 kHz while the node still said 44.1 kHz, and the tap never fired,
+/// because an input node does not resample. Set the input unit's client stream format (output scope, input element 1)
+/// to the hardware's own rate, keeping the node's channel count and sample layout. Returns nil on success.
+/// VERIFY on the owner's Mac: kAudioUnitProperty_StreamFormat on AUHAL output scope element 1 for a Continuity input.
+func alignInputClientRate(_ engine: AVAudioEngine) -> String? {
+    let node = engine.inputNode
+    guard let au = node.audioUnit else { return "no-input-unit" }
+    let hw = node.inputFormat(forBus: 0)
+    guard hw.sampleRate > 0, hw.channelCount > 0 else { return "no-hardware-format" }
+    var asbd = node.outputFormat(forBus: 0).streamDescription.pointee
+    guard asbd.mSampleRate != hw.sampleRate else { return nil }
+    asbd.mSampleRate = hw.sampleRate
+    if asbd.mChannelsPerFrame == 0 { return "no-channel-layout" }
+    if asbd.mChannelsPerFrame > hw.channelCount {
+        // Never ask for more channels than the device has (a stereo stale format on a mono iPhone microphone).
+        let interleaved = asbd.mFormatFlags & kAudioFormatFlagIsNonInterleaved == 0
+        let bytesPerSample = interleaved ? asbd.mBytesPerFrame / max(1, asbd.mChannelsPerFrame) : asbd.mBytesPerFrame
+        asbd.mChannelsPerFrame = hw.channelCount
+        if interleaved { asbd.mBytesPerFrame = bytesPerSample * hw.channelCount; asbd.mBytesPerPacket = asbd.mBytesPerFrame * max(1, asbd.mFramesPerPacket) }
+    }
+    let st = AudioUnitSetProperty(au, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Output, 1, &asbd, UInt32(MemoryLayout<AudioStreamBasicDescription>.size))
+    return st == noErr ? nil : "OSStatus \(st)"
+}

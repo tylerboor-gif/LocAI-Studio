@@ -16,7 +16,11 @@ export function MicPill({ live }: { live: boolean }) {
   const [open, setOpen] = useState(false), [state, setState] = useState<{ loading: boolean; error?: string }>({ loading: false });
   const [placement, setPlacement] = useState<ReturnType<typeof taiVoiceMenuRect>>({ left: 8, top: 8, width: 240, maxHeight: 320 });
   const button = useRef<HTMLButtonElement>(null), list = useRef<HTMLDivElement>(null), box = useRef<HTMLDivElement>(null), listId = useId();
-  const recentFallback = p.fallbacks.at(-1) && Date.now() - p.fallbacks.at(-1)!.at < 10 * 60000 ? p.fallbacks.at(-1)! : null;
+  // v6.8.6 round 5: the preference is kept through a fallback, so "fallback" is shown only while it is still true — the
+  // latest fallback came after the latest capture that used the preferred microphone (cleared once TAI hears it again).
+  const lastFallback = p.fallbacks.at(-1);
+  const usedPreferred = !!p.lastCapture && p.lastCapture.reason === 'selected' && p.lastCapture.requested === p.inputUID && (!lastFallback || p.lastCapture.at > lastFallback.at);
+  const recentFallback = lastFallback && p.inputUID === lastFallback.from && !usedPreferred && Date.now() - lastFallback.at < 10 * 60000 ? lastFallback : null;
   const fellFrom = recentFallback ? p.known.find(i => i.uid === recentFallback.from)?.name ?? 'Your chosen microphone' : null;
   const current = `Mic · ${p.inputUID ? p.inputName ?? 'Chosen input' : 'System default'}`;
   const blocked = echoBlockedFor(p.inputUID);
@@ -41,10 +45,10 @@ export function MicPill({ live }: { live: boolean }) {
   }, [open, p.known.length]);
   const pick = (uid: string | null, name: string | null) => { chooseMic(uid, name); close(true); };
   return <div className="taui-voice" data-tai-mic-picker ref={box}>
-    <button ref={button} type="button" className="btn btn-ghost taui-voice-pill" aria-haspopup="listbox" aria-expanded={open} aria-controls={listId} aria-label={`TAI microphone: ${current}${fellFrom ? ' (fallback)' : ''}`} title={fellFrom ? `${fellFrom} disconnected; using the system default.` : current}
+    <button ref={button} type="button" className="btn btn-ghost taui-voice-pill" aria-haspopup="listbox" aria-expanded={open} aria-controls={listId} aria-label={`TAI microphone: ${current}${fellFrom ? ' (fallback)' : ''}`} title={fellFrom ? `${fellFrom} isn’t available; using the system default for now.` : current}
       onKeyDown={e => { if (e.key === 'Escape') close(true); }} onClick={() => { if (open) { close(true); return; } setOpen(true); void load(); }}><span className="taui-label-roomy">{current}{fellFrom ? ' · fallback' : ''} ▾</span><span className="taui-label-compact"><MicPickGlyph /></span></button>
     {open && createPortal(<div ref={list} className="taui-voice-list tai-mic-list" data-tai-mic-popup style={placement} onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); close(true); } }}>
-      {fellFrom && <p className="tai-fine" role="status" data-tai-mic-fallback>{fellFrom} disconnected, so TAI switched to the system default.</p>}
+      {fellFrom && <p className="tai-fine" role="status" data-tai-mic-fallback>{fellFrom} isn’t available, so TAI is using the system default for now. TAI tries {fellFrom} again next time you start.</p>}
       {live && <p className="tai-fine" role="status">Changes apply the next time the mic starts.</p>}
       <div id={listId} role="listbox" aria-label="TAI microphone">
         <button type="button" role="option" aria-selected={!p.inputUID} onClick={() => pick(null, null)}>System default</button>
