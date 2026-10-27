@@ -15,7 +15,7 @@ import { __resetDirectLookForTests, parseLookTarget, type DirectLookDeps } from 
 import { screenTargets } from '../../src/utils/tai/senses/vision';
 import { NativeCallError, setNativeTransportForTests } from '../../src/utils/tai/nativeClient';
 import { runScreenGeometrySim } from '../../scripts/tai-native/screen-geometry-sim.mjs';
-import { provesAsync, proves, finishEvidenceSuite } from '../support/evidence';
+import { provesAsync, proves, provesRan, finishEvidenceSuite } from '../support/evidence';
 
 const still = readFileSync('scripts/tai-native/fixture-look/camera.jpg'), sha = createHash('sha256').update(still).digest('hex');
 const identity = { id: 'mlx-community/Qwen3.5-4B-MLX-4bit', runtime: 'mlx-vlm', runtimeVersion: '0.7.8', contextTokens: 16384, fixture: false, configSha256: 'a'.repeat(64) };
@@ -103,8 +103,7 @@ await provesAsync({ claim: ['v686.iphone_senses'], id: 'v686.f.fixture_senses_li
    called by SCContentFilter(desktopIndependentWindow:). The geometry is now LocAI's own (Linux-simulated), the
    Mirroring window never goes through that initializer, and a window on no display is refused instead. */
 const geo = runScreenGeometrySim();
-if (!geo.ran) console.log(`NOT RUN v686.f.screen_geometry_sim — ${geo.reason}${geo.output ? `\n${geo.output}` : ''}`);
-else proves({ claim: ['v686.iphone_mirroring'], id: 'v686.f.screen_geometry_sim', evidence: 'artifact', sourceRef: `screen-geometry-sim (${geo.compiler}): Senses/ScreenGeometry.swift unchanged + tests/support/screen-geometry/scenarios.swift`, detail: 'Linux simulation of the decisions; ScreenCaptureKit is owner-Mac smoke' }, () => {
+provesRan({ claim: ['v686.iphone_mirroring'], id: 'v686.f.screen_geometry_sim', evidence: 'artifact', sourceRef: `screen-geometry-sim (${geo.compiler}): Senses/ScreenGeometry.swift unchanged + tests/support/screen-geometry/scenarios.swift`, detail: 'Linux simulation of the decisions; ScreenCaptureKit is owner-Mac smoke' }, geo.ran, geo.reason, () => {
   assert.equal(geo.rows.length, 5); for (const r of geo.rows as Array<{ scenario: string; correct: boolean }>) assert.equal(r.correct, true, r.scenario);
 });
 proves({ claim: ['v686.iphone_mirroring'], id: 'v686.f.mirroring_avoids_window_filter', evidence: 'source-static', sourceRef: 'Senses/ImageSources.swift screenCapture / screenTargets' }, () => {

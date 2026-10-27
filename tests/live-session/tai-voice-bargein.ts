@@ -15,7 +15,7 @@ import { TaiSessionController } from '../../src/utils/tai/sessionController';
 import { checksForLoop, runCheck } from '../../src/utils/tai/acceptance';
 import type { TaiAssistantTurnV1 } from '../../src/utils/tai/sessionProtocol';
 import type { TaiResponder } from '../../src/utils/tai/responder';
-import { provesAsync, proves, finishEvidenceSuite } from '../support/evidence';
+import { provesAsync, proves, notRun, finishEvidenceSuite } from '../support/evidence';
 import { VOICE_TUNING_PARAMETERS } from '../../scripts/tai-native/voice-tuning.mjs';
 import { VOICE_TUNING_CONTROLS } from '../../src/utils/tai/tuning/voiceTuning';
 
@@ -141,7 +141,7 @@ proves({claim:undefined as never,id:'v6854.iii.native_consecutive_cumulative_ran
  assert.equal(rows.length,4);for(const row of rows){assert.equal(row.correct,true,row.turnBoundaryScenario);assert.equal(row.responseDispatches,row.expected);assert.equal(row.turnIds.length,row.expected);}
 });
 
-if (!sim.ran) console.log(`NOT RUN v685.gate_b.scripted_reproduction — ${sim.reason}${sim.output ? `\n${sim.output}` : ''}`);
+if (!sim.ran) notRun({ claim: ['v685.voice_bargein_reply_scope'], id: 'v685.gate_b.scripted_reproduction', evidence: 'artifact', sourceRef: 'bargein-sim: scripted energy/recognition/playback through the extracted v6.8.3 Listener and VoiceTurnEngine' }, sim.reason);
 else {
   proves({ claim: ['v685.voice_bargein_reply_scope'], id: 'v685.gate_b.scripted_reproduction', evidence: 'artifact', sourceRef: `bargein-sim (${sim.compiler}): scripted energy/recognition/playback through the extracted v6.8.3 Listener and VoiceTurnEngine`, detail: 'scripted inputs; not acoustic evidence; not the owner Mac comparison' }, () => {
     const rows = sim.rows as Array<{ scenario: string; listener: string; correct: boolean; knownLimit: boolean }>;

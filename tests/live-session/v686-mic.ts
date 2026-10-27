@@ -20,11 +20,10 @@ import { listMicInputs, loadMicPrefs, chooseMic, setEchoCancellation, micStartFi
 import { micChoiceRequest, withMicChoice } from '../../src/utils/tai/micIntent';
 import { MicPill } from '../../src/components/TaiMicPill';
 import type { TaiResponder } from '../../src/utils/tai/responder';
-import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
+import { proves, provesAsync, provesRan, finishEvidenceSuite } from '../support/evidence';
 
 const sim = runVoiceInputSim();
-if (!sim.ran) console.log(`NOT RUN v686.e.input_choice_sim — ${sim.reason}${sim.output ? `\n${sim.output}` : ''}`);
-else proves({ claim: ['v686.mic_picker'], id: 'v686.e.input_choice_sim', evidence: 'artifact', sourceRef: `voice-input-sim (${sim.compiler}): Voice/InputChoice.swift unchanged + tests/support/voice-input/scenarios.swift`, detail: 'Linux simulation of the decisions; Core Audio is owner-Mac smoke' }, () => {
+provesRan({ claim: ['v686.mic_picker'], id: 'v686.e.input_choice_sim', evidence: 'artifact', sourceRef: `voice-input-sim (${sim.compiler}): Voice/InputChoice.swift unchanged + tests/support/voice-input/scenarios.swift`, detail: 'Linux simulation of the decisions; Core Audio is owner-Mac smoke' }, sim.ran, sim.reason, () => {
   assert.equal(sim.rows.length, 15); for (const r of sim.rows as Array<{ scenario: string; correct: boolean }>) assert.equal(r.correct, true, r.scenario);
 });
 

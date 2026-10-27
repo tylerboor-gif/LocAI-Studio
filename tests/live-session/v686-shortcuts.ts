@@ -15,7 +15,7 @@ import { MODULE_MAX_DEADLINE_MS, MAX_DEADLINE_MS } from '../../scripts/tai-nativ
 import { setNativeTransportForTests, nativeCapabilities } from '../../src/utils/tai/nativeClient';
 import { runShortcut, listTaiShortcuts, cancelShortcut, openShortcut, confirmShortcutRun, ShortcutRunError, LANE_SHORTCUTS, SMOKE_MISSING_SHORTCUT, SHORTCUT_LIMITS } from '../../src/utils/tai/senses/shortcuts';
 import { recordShortcutListing, setShortcutApproval, resetShortcutPrefsForTests } from '../../src/utils/tai/shortcutPrefs';
-import { provesAsync, proves, finishEvidenceSuite } from '../support/evidence';
+import { provesAsync, proves, provesRan, finishEvidenceSuite } from '../support/evidence';
 
 const PCC_PROMPT = 'Reply with exactly: PCC test complete.';
 let invokes = 0, cancels = 0;
@@ -33,8 +33,7 @@ const leftovers = async (tai: Awaited<ReturnType<typeof launcher>>['tai']) => re
 
 /* ── (1) the Swift runner, really compiled and run ── */
 const sim = runShortcutsSim();
-if (!sim.ran) console.log(`NOT RUN v686.a.shortcuts_runner_sim — ${sim.reason}${sim.output ? `\n${sim.output}` : ''}`);
-else proves({ claim: ['v686.shortcuts_runner'], id: 'v686.a.shortcuts_runner_sim', evidence: 'artifact', sourceRef: `shortcuts-sim (${sim.compiler}): ShortcutsRunner.swift unchanged + tests/support/shortcuts-runner/scenarios.swift against fixture-shortcuts.mjs`, detail: 'Linux simulation: real child processes and signals; not Apple’s shortcuts tool; not the owner Mac' }, () => {
+provesRan({ claim: ['v686.shortcuts_runner'], id: 'v686.a.shortcuts_runner_sim', evidence: 'artifact', sourceRef: `shortcuts-sim (${sim.compiler}): ShortcutsRunner.swift unchanged + tests/support/shortcuts-runner/scenarios.swift against fixture-shortcuts.mjs`, detail: 'Linux simulation: real child processes and signals; not Apple’s shortcuts tool; not the owner Mac' }, sim.ran, sim.reason, () => {
   const rows = sim.rows as Array<{ scenario: string; correct: boolean; leftovers: string[] }>;
   assert.equal(rows.length, 22);
   for (const r of rows) { assert.equal(r.correct, true, r.scenario); assert.deepEqual(r.leftovers, [], `${r.scenario} left temp files`); }

@@ -193,6 +193,19 @@ export async function provesAsync(opts: ProvesOptions, check: () => Promise<void
   return record(opts, passed, detail);
 }
 
+/**
+ * A check whose simulation or toolchain did not run. NOT RUN is a failed assertion, never a pass: the reason is recorded
+ * and the file exits nonzero.
+ */
+export function notRun(opts: ProvesOptions, reason: string | undefined): boolean {
+  return record(opts, false, `NOT RUN: ${reason ?? 'the simulation did not run'}`);
+}
+
+/** `check` runs only when the simulation ran; otherwise the check is a NOT RUN failure and `check` does not run. */
+export function provesRan(opts: ProvesOptions, ran: boolean, reason: string | undefined, check: () => void | boolean): boolean {
+  return ran ? proves(opts, check) : notRun(opts, reason);
+}
+
 /** An honest static check. Emits `source-static`, which no behavioural claim accepts. */
 export function provesStatic(opts: Omit<ProvesOptions, 'evidence' | 'mechanism'>, check: () => void | boolean): boolean {
   return proves({ ...opts, evidence: 'source-static', mechanism: 'static' }, check);

@@ -7,7 +7,7 @@ import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { createServer } from 'node:http';
 import { spawnSync } from 'node:child_process';
-import { findSwiftc } from '../../scripts/tai-native/bargein-sim.mjs';
+import { findSwiftc, swiftcMissingReason } from '../../scripts/tai-native/bargein-sim.mjs';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -31,7 +31,7 @@ import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/resp
 import type { TaiTurnRoute } from '../../src/utils/tai/sessionProtocol';
 import { checksForLoop, runCheck, buildAcceptanceReport } from '../../src/utils/tai/acceptance';
 import { nextFullHour, smokeCalendarPreview } from '../../src/utils/tai/senses/smoke';
-import { provesAsync, proves, finishEvidenceSuite } from '../support/evidence';
+import { provesAsync, proves, notRun, finishEvidenceSuite } from '../support/evidence';
 
 async function launcher(extra: Record<string, string> = {}) {
   const tai = createTaiServices({ selfRoot: process.cwd(), envValue: (k: string) => ({ LOCAI_TAI_NATIVE_FIXTURE: '1', ...extra } as Record<string, string>)[k], platform: 'linux' });
@@ -137,7 +137,7 @@ try {
       assert.match(preview.start, /\.\d{3}Z$/, 'what the owner\'s confirmed create sends'); assert.match(preview.end, /\.\d{3}Z$/);
     });
     const tool = findSwiftc();
-    if (!tool) console.log('NOT RUN v685.gate_d.senses_parses_browser_iso_dates — No Swift toolchain (set LOCAI_SWIFTC or put swiftc on PATH).');
+    if (!tool) notRun({ claim: ['v685.calendar'], id: 'v685.gate_d.senses_parses_browser_iso_dates', evidence: 'artifact', sourceRef: 'Senses/ISODate.swift parseISODate' }, swiftcMissingReason());
     else {
       const dir = mkdtempSync(join(tmpdir(), 'locai-isodate-'));
       writeFileSync(join(dir, 'main.swift'), `import Foundation\nfor s in ${JSON.stringify(samples)} { if let d = parseISODate(s) { print(Int(d.timeIntervalSince1970 * 1000)) } else { print("nil") } }\n`);
@@ -156,7 +156,7 @@ try {
   // plus overlapping full-resolution tiles, merged. The tile plan and the merge are Foundation-only and run here.
   {
     const tool = findSwiftc();
-    if (!tool) console.log('NOT RUN v685.gate_d.vision_tiles_plan_and_merge — No Swift toolchain (set LOCAI_SWIFTC or put swiftc on PATH).');
+    if (!tool) notRun({ claim: ['v685.vision_sources'], id: 'v685.gate_d.vision_tiles_plan_and_merge', evidence: 'artifact', sourceRef: 'Senses/VisionTiles.swift planTiles/mergeTileLines' }, swiftcMissingReason());
     else {
       const dir = mkdtempSync(join(tmpdir(), 'locai-vision-tiles-'));
       const c = spawnSync(tool.swiftc, ['-swift-version', '5', '-o', join(dir, 'vt'), join(process.cwd(), 'tests/support/vision-tiles/main.swift'), join(process.cwd(), 'scripts/tai-native/Senses/VisionTiles.swift')], { encoding: 'utf8', timeout: 600000 });

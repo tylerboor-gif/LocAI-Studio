@@ -27,7 +27,7 @@ import { armedPhrases } from '../../src/utils/tai/ambient/ambient';
 import { isOwnerNameAlone } from '../../scripts/locai-tai-services.mjs';
 import { checksForLoop, runCheck } from '../../src/utils/tai/acceptance';
 import type { TaiResponder } from '../../src/utils/tai/responder';
-import { provesAsync, proves, finishEvidenceSuite } from '../support/evidence';
+import { provesAsync, proves, provesRan, finishEvidenceSuite } from '../support/evidence';
 
 const realFetch = globalThis.fetch;
 const storeRoot = mkdtempSync(join(tmpdir(), 'locai-tai-ambient-'));
@@ -334,13 +334,10 @@ proves({ claim: ['v685.ambient_listening'], id: 'v685.m9.ambient_sim_assembles_t
   assert.ok(files['main.swift'].includes('func words(_ s: String) -> [String] {'));
 });
 const ambientSim = runAmbientSim();
-if (!ambientSim.ran) console.log(`NOT RUN v685.m9.ambient_engine_scenarios — ${ambientSim.reason}${ambientSim.output ? `\n${ambientSim.output}` : ''}`);
-else {
-  proves({ claim: ['v685.ambient_listening'], id: 'v685.m9.ambient_engine_scenarios', evidence: 'artifact', sourceRef: `ambient-sim (${ambientSim.compiler}): scripted recognizer results and classifier windows through LocAI Voice's AmbientEngine`, detail: 'scripted inputs; not acoustic evidence; not SpeechTranscriber spellings or SoundAnalysis labels' }, () => {
-    const rows = ambientSim.rows as Array<{ scenario: string; correct: boolean; leaked: string[] }>;
-    assert.ok(rows.length >= 13);
-    for (const r of rows) { assert.equal(r.correct, true, r.scenario); assert.deepEqual(r.leaked, [], `${r.scenario}: no unaddressed word leaves`); }
-  });
-}
+provesRan({ claim: ['v685.ambient_listening'], id: 'v685.m9.ambient_engine_scenarios', evidence: 'artifact', sourceRef: `ambient-sim (${ambientSim.ran ? ambientSim.compiler : 'no toolchain'}): scripted recognizer results and classifier windows through LocAI Voice's AmbientEngine`, detail: 'scripted inputs; not acoustic evidence; not SpeechTranscriber spellings or SoundAnalysis labels' }, ambientSim.ran, ambientSim.reason, () => {
+  const rows = ambientSim.rows as Array<{ scenario: string; correct: boolean; leaked: string[] }>;
+  assert.ok(rows.length >= 44, `${rows.length} rows: 42 engine scenarios and 2 leak-rule controls`);
+  for (const r of rows) { assert.equal(r.correct, true, r.scenario); assert.deepEqual(r.leaked, [], `${r.scenario}: no unaddressed word leaves`); }
+});
 
 finishEvidenceSuite('v6.8.5 M9 ambient listening and Always on: consent, addressed-only output, music and own-voice gating, disarm reasons, background reminders');

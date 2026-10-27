@@ -13,7 +13,7 @@ import { readFileSync, writeFileSync, mkdtempSync, mkdirSync, rmSync, chmodSync,
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { findSwiftc } from './bargein-sim.mjs';
+import { findSwiftc, swiftcMissingReason } from './bargein-sim.mjs';
 
 const ROOT = process.cwd();   // run from the LocAI folder; tests bundle this file elsewhere
 const PRELUDE = 'import Foundation\n#if canImport(Glibc)\nimport Glibc\n#elseif canImport(Darwin)\nimport Darwin\n#endif\n';
@@ -28,7 +28,7 @@ export function assembleShortcutsSim(root = ROOT) {
 /** Compile and run. Returns { ran:false, reason } without a toolchain; never reports a pass it did not observe. */
 export function runShortcutsSim({ root = ROOT, env = process.env } = {}) {
   const tool = findSwiftc(env);
-  if (!tool) return { ran: false, reason: 'No Swift toolchain (set LOCAI_SWIFTC or put swiftc on PATH).' };
+  if (!tool) return { ran: false, reason: swiftcMissingReason(env) };
   const dir = mkdtempSync(join(tmpdir(), 'locai-shortcuts-'));
   try {
     for (const [name, text] of Object.entries(assembleShortcutsSim(root))) writeFileSync(join(dir, name), text);
@@ -48,7 +48,7 @@ export function runShortcutsSim({ root = ROOT, env = process.env } = {}) {
 
 if (/shortcuts-sim\.mjs$/.test(process.argv[1] ?? '')) {
   const out = runShortcutsSim();
-  if (!out.ran) { console.log(`NOT RUN — ${out.reason}${out.output ? `\n${out.output}` : ''}`); process.exit(out.compiled === false ? 1 : 0); }
+  if (!out.ran) { console.log(`NOT RUN — ${out.reason}${out.output ? `\n${out.output}` : ''}`); process.exit(1); }
   console.log(`Shortcuts runner simulation (${out.compiler}). Real processes against a fake shortcuts command; not Apple's tool.\n`);
   for (const r of out.rows) { const { scenario, correct, leftovers, ...rest } = r; console.log(`${String(scenario).padEnd(36)} ${correct ? 'correct' : 'WRONG  '} ${JSON.stringify(rest)}${leftovers.length ? ` LEFTOVER ${leftovers.join(' ')}` : ''}`); }
   process.exit(out.rows.every(r => r.correct) ? 0 : 1);
