@@ -10,6 +10,7 @@ import { createServer } from 'node:http';
 import { readdirSync } from 'node:fs';
 import { createTaiServices } from '../../scripts/locai-tai-services.mjs';
 import { runShortcutsSim } from '../../scripts/tai-native/shortcuts-sim.mjs';
+import { plainTextFromRTF } from '../../scripts/tai-native/fixture-senses.mjs';
 import { MODULE_MAX_DEADLINE_MS, MAX_DEADLINE_MS } from '../../scripts/tai-native/supervisor.mjs';
 import { setNativeTransportForTests, nativeCapabilities } from '../../src/utils/tai/nativeClient';
 import { runShortcut, listTaiShortcuts, cancelShortcut, openShortcut, confirmShortcutRun, ShortcutRunError, LANE_SHORTCUTS, SMOKE_MISSING_SHORTCUT, SHORTCUT_LIMITS } from '../../src/utils/tai/senses/shortcuts';
@@ -35,7 +36,7 @@ const sim = runShortcutsSim();
 if (!sim.ran) console.log(`NOT RUN v686.a.shortcuts_runner_sim — ${sim.reason}${sim.output ? `\n${sim.output}` : ''}`);
 else proves({ claim: ['v686.shortcuts_runner'], id: 'v686.a.shortcuts_runner_sim', evidence: 'artifact', sourceRef: `shortcuts-sim (${sim.compiler}): ShortcutsRunner.swift unchanged + tests/support/shortcuts-runner/scenarios.swift against fixture-shortcuts.mjs`, detail: 'Linux simulation: real child processes and signals; not Apple’s shortcuts tool; not the owner Mac' }, () => {
   const rows = sim.rows as Array<{ scenario: string; correct: boolean; leftovers: string[] }>;
-  assert.equal(rows.length, 21);
+  assert.equal(rows.length, 22);
   for (const r of rows) { assert.equal(r.correct, true, r.scenario); assert.deepEqual(r.leftovers, [], `${r.scenario} left temp files`); }
 });
 
@@ -156,6 +157,25 @@ await provesAsync({ claim: ['v686.shortcuts_runner'], id: 'v686.a.watchdog_runne
     assert.deepEqual(beats, [1000]); assert.ok(Date.now() - t0 < 2000);
     assert.match(e.message, /stopped reporting/);
   } finally { setNativeTransportForTests(null); }
+});
+
+/* Owner-Mac round 2 (2026-10-27): on macOS 26.5.2 the lane shortcuts' "Use Model" answer came back as RTF and LocAI
+   passed the markup on. The runner (Swift, A22) and its twin now return the words; this checks the twin end to end. */
+await provesAsync({ claim: ['v686.shortcuts_runner', 'v686.apple_cloud_lane'], id: 'v686.a.rtf_answer_is_plain_text', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'runShortcut → launcher → twin classifyShortcutOutput/plainTextFromRTF (mirrors ShortcutsRunner.swift)' }, async () => {
+  const mac = String.raw`{\rtf1\ansi\ansicpg1252\cocoartf2870
+\cocoatextscaling0\cocoaplatform0{\fonttbl\f0\fswiss\fcharset0 Helvetica;}
+{\colortbl;\red255\green255\blue255;}
+{\*\expandedcolortbl;;}
+\pard\tx560\tx1120\tx1680\pardirnatural\partightenfactor0
+
+\f0\fs24 \cf0 PCC test complete.}`;
+  assert.equal(plainTextFromRTF(mac), 'PCC test complete.');
+  assert.equal(plainTextFromRTF(String.raw`{\rtf1{\fonttbl\f0 X;}Caf\'e9 \u8217?s \{ok\}\par two\tab three}`), 'Café ’s {ok}\ntwo\tthree', 'same rules as the Swift runner (A22)');
+  const L = await launcher('cloud-rtf');
+  try {
+    const r = await runShortcut(LANE_SHORTCUTS['apple-cloud'], PCC_PROMPT, { auth: cloud });
+    assert.equal(r.text, 'PCC test complete.'); assert.equal(r.outputKind, 'text');
+  } finally { await L.close(); }
 });
 
 finishEvidenceSuite('v6.8.6 Gate A Shortcuts runner — Linux simulation and fixture twin, not owner-Mac smoke');

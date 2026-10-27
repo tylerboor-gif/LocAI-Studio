@@ -146,3 +146,10 @@ scenario("A21-run-waits-for-a-stopping-run") {
     sem.wait()
     return ["correct": first.outcome == .cancelled && first.killed && second.outcome == .ok && second.text == "ok:2" && third.outcome == .busy, "first": first.outcome.rawValue, "second": second.outcome.rawValue, "third": third.outcome.rawValue]
 }
+// Owner-Mac round 2: "Use Model" answers arrive as RTF (the fake writes the macOS 26.5.2 shape). TAI gets the words.
+scenario("A22-rtf-output-is-plain-text") {
+    let (r, _) = runOnce(runner, "sim-rtf", input: "PCC test complete.")
+    let direct = shortcutsPlainText(fromRTF: "{\\rtf1\\ansi{\\fonttbl\\f0 Helvetica;}{\\*\\expandedcolortbl;;}\\f0\\fs24 \\cf0 PCC test complete.}")
+    let want = "Caf\u{00E9} \u{2019}s {ok}\nPCC test complete."
+    return ["correct": r.outcome == .ok && r.outputKind == .text && r.text == want && direct == "PCC test complete.", "outcome": r.outcome.rawValue, "text": r.text ?? NSNull(), "direct": direct]
+}

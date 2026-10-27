@@ -12,6 +12,25 @@ Baseline `51306371d2905cb96e11fc3efa49dbebb02e8ec1` (v6.8.5.4, qualified 334/334
 Follow `SMOKE_PANEL.md`: pull this branch on the Mac → `npm run tai:native-build` → `npm run tai:native-check` → start LocAI → Hub → Test Lab → **v6.8.6 Smoke (temporary)** → **Run all checks** → answer the owner looks (checks 8, 11, 12) → **Copy results** → paste into the session.
 On arrival: commit the report under `docs/build-contract/v6.8.6/smoke/` (owner-Mac evidence); fix within scope; owner re-runs only failed checks (≤ 2 rounds); a check-3 failure goes to the planner. Then Gate H.
 
+### Owner-Mac smoke results, round 1 (on `3936eec`) — `smoke/round-1-3936eec.json` (owner-Mac evidence)
+Both apps built and native-check passed. Results:
+- **Passed (10):** 1 build, 2 folder, 5 failure handling, 7 escalation (receipt), 10 echo A/B, 11 Desk View (owner: shows the desk), 13 context fallback, 14 retained state.
+- **Failed:** 3 Apple Cloud and 4 MacGPT, both answered in about 2 s. 9 Microphones: the iPhone mic gave no `micStarted` within 8 s, yet it started fine in check 10.
+- **Unknown:** 6 Cancel (the run finished in under 1 s, before the cancel) and 12 Mirroring (iPhone Mirroring was not open).
+- **Owner look still open:** 8 (both Pass/Fail chips unanswered).
+
+Diagnosis and fixes:
+- **3 / 4 / 7, a real defect:**
+  - "Use Model" answers come back as rich text, and `shortcuts run -o` writes them as RTF. LocAI passed the RTF markup through as the answer, so TAI would have spoken it. Check 7 passed only because it checked the receipt, not the words.
+  - Fix: `ShortcutsRunner.swift` `shortcutsPlainText(fromRTF:)` (Foundation only; sim A22 uses the exact macOS 26.5.2 shape). The twin port `plainTextFromRTF` in `fixture-senses.mjs` gets the new behave `cloud-rtf`, covered by test `v686.a.rtf_answer_is_plain_text`.
+  - Check 7 now also requires the plain answer text.
+  - I did not add `--output-type`: its stdout behaviour is unverified, and a wrong flag would fail every run.
+- **9, a test-timing defect:** the iPhone (Continuity) mic can take more than 8 s to connect the first time it is chosen. TAI's real voice path waits for `micStarted` with no 8 s limit. The check now waits up to 30 s, and reports `startMs` and the event types if the start still fails. Echo A/B also shows the iPhone mic capturing; with echo cancellation on it was correctly declined (D-25).
+- **6:** the cancel run now asks for a longer answer (`CANCEL_PROMPT`), so it is still running at 2 s.
+- **12:** the check note now says to open iPhone Mirroring first.
+- **8:** the readings match Gate C. The mic marker is 0 for listening by design, because the whole ring is mic-red then (`liveMicMarker`). Ambient shows `hot` = 1. Waiting on the owner's two answers.
+- D-31: although the plan sends a check-3 failure to the planner, this one was fixed in scope because PCC answered correctly and the defect was LocAI's text handling. If check 3 fails again after this fix, it goes to the planner.
+
 ### Owner-Mac round 1 (2026-10-27) — native build failed (owner-Mac evidence)
 - Owner ran S2 on `c9c160d`. `npm run tai:native-build`: **senses built (11.7 s); voice FAILED (Swift compile)**. `tai:native-check` FAIL for the same reason. Report seen as a Terminal screenshot; compiler output not pasted.
 - Cause found by review: Gate E's block in `Listener.start` (`Voice/VoiceModule.swift`) declared `let target`. `target` is already the analyzer audio format bound by `guard let target = await SpeechAnalyzer.bestAvailableAudioFormat(...)` in the same scope, so this is an invalid redeclaration. Linux cannot compile AVFoundation, so the error only showed on the Mac.
@@ -149,3 +168,4 @@ Decisions the plan did not settle. Owner decisions are marked; builder decisions
 | D-28 | The smoke report replaces device names and device UIDs (CoreAudio UIDs can carry serials) with placeholders, and keeps kinds plus a `systemInputUnchanged` boolean. | Builder | Plan S4 says "no personal data". |
 | D-29 | Whole-page screenshots are JPEG (quality 82); element screenshots are PNG. | Builder | The WebGL scene made PNG captures 36 MB; 7.6 MB as JPEG. |
 | D-30 | The rail Shortcuts panel shows the last listing and checks the folder only on **Refresh**, not on render. | Builder | The panel is always mounted in the rail, and existing contracts require that rendering Test Lab asks the native apps nothing. |
+| D-31 | Check 3's round-1 failure was fixed in scope instead of going to the planner: PCC answered in 1.9 s and the defect was LocAI reading the RTF output as text. A failure after the fix goes to the planner. | Builder | The plan's escalation is for Apple Cloud not working; here it worked. |

@@ -101,7 +101,74 @@ func shortcutsClassifyOutput(_ data: Data?) -> (kind: ShortcutsOutputKind, text:
     if isMedia || data.contains(0) { return (.nonText, nil, false) }
     guard let s = String(data: data, encoding: .utf8) else { return (.empty, nil, true) }
     if s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return (.empty, nil, false) }
+    // Owner-Mac round 2: "Use Model" hands back rich text, and `shortcuts run -o` writes it as RTF. TAI needs the words.
+    if s.hasPrefix("{\\rtf") {
+        let plain = shortcutsPlainText(fromRTF: s)
+        return plain.isEmpty ? (.empty, nil, false) : (.text, plain, false)
+    }
     return (.text, s, false)
+}
+
+/// The visible text of an RTF document (Foundation only, so it is Linux-simulated): destinations such as the font and
+/// colour tables are skipped; \par / \line become newlines, \tab a tab; \'hh is Windows-1252; \uN is Unicode (its
+/// \ucN fallback characters are dropped); \{ \} \\ are literal. Formatting is discarded.
+func shortcutsPlainText(fromRTF rtf: String) -> String {
+    let skipWords: Set<String> = ["fonttbl", "colortbl", "expandedcolortbl", "stylesheet", "info", "pict", "header", "footer", "listtable", "listoverridetable", "generator"]
+    let chars = Array(rtf.unicodeScalars)
+    var out = String.UnicodeScalarView()
+    var skipStack: [Bool] = [], skip = false, ucSkip = 1, pendingSkip = 0
+    var bytes: [UInt8] = []
+    func flushBytes() {
+        guard !bytes.isEmpty else { return }
+        if !skip, let t = String(data: Data(bytes), encoding: .windowsCP1252) { out.append(contentsOf: t.unicodeScalars) }
+        bytes.removeAll()
+    }
+    func emitChar(_ c: Unicode.Scalar) {
+        if pendingSkip > 0 { pendingSkip -= 1; return }
+        flushBytes(); if !skip { out.append(c) }
+    }
+    var i = 0
+    while i < chars.count {
+        let c = chars[i]
+        switch c {
+        case "{": flushBytes(); skipStack.append(skip); i += 1
+        case "}": flushBytes(); skip = skipStack.popLast() ?? false; i += 1
+        case "\r", "\n": i += 1
+        case "\\":
+            guard i + 1 < chars.count else { i += 1; continue }
+            let n = chars[i + 1]
+            if n == "{" || n == "}" || n == "\\" { emitChar(n); i += 2 }
+            else if n == "'" {
+                let hex = i + 3 < chars.count ? String(String.UnicodeScalarView([chars[i + 2], chars[i + 3]])) : ""
+                if pendingSkip > 0 { pendingSkip -= 1 } else if let b = UInt8(hex, radix: 16) { bytes.append(b) }
+                i += 4
+            } else if n == "*" { skip = true; i += 2 }
+            else if n == "\n" || n == "\r" { emitChar("\n"); i += 2 }
+            else if n == "~" { emitChar("\u{00A0}"); i += 2 }
+            else if n == "_" { emitChar("-"); i += 2 }
+            else if CharacterSet.letters.contains(n) {
+                var j = i + 1, word = String.UnicodeScalarView()
+                while j < chars.count, CharacterSet.letters.contains(chars[j]), chars[j].isASCII { word.append(chars[j]); j += 1 }
+                var num = String.UnicodeScalarView()
+                if j < chars.count, chars[j] == "-" { num.append(chars[j]); j += 1 }
+                while j < chars.count, CharacterSet.decimalDigits.contains(chars[j]), chars[j].isASCII { num.append(chars[j]); j += 1 }
+                if j < chars.count, chars[j] == " " { j += 1 }
+                let w = String(word), value = Int(String(num))
+                switch w {
+                case "par", "line", "row": emitChar("\n")
+                case "tab", "cell": emitChar("\t")
+                case "uc": ucSkip = max(0, value ?? 1)
+                case "u":
+                    if let v = value, let scalar = Unicode.Scalar(UInt32(v < 0 ? v + 65536 : v)) { emitChar(scalar); pendingSkip = ucSkip }
+                default: if skipWords.contains(w) { skip = true }
+                }
+                i = j
+            } else { i += 2 }
+        default: emitChar(c); i += 1
+        }
+    }
+    flushBytes()
+    return String(out).trimmingCharacters(in: .whitespacesAndNewlines)
 }
 
 /// A shortcut name LocAI will pass to the command: 1–255 characters, no control characters. Arguments go straight to

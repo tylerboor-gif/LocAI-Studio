@@ -13,7 +13,7 @@
 // in the exchange directory and output classification as the Swift runner.
 //
 // --behave (tests only): no-camera · calendar-denied · screen-denied · blank-look ·
-//   shortcuts-no-folder · shortcuts-cli-missing · cloud-slow · cloud-fail · cloud-empty · cloud-hang · shortcuts-hb-fast
+//   shortcuts-no-folder · shortcuts-cli-missing · cloud-slow · cloud-fail · cloud-empty · cloud-hang · cloud-rtf · shortcuts-hb-fast
 import { readFileSync, rmSync, readdirSync, statSync, writeFileSync, existsSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { dirname, join, resolve, basename } from 'node:path';
@@ -214,6 +214,46 @@ const FAKE_SHORTCUTS = join(dirname(fileURLToPath(import.meta.url)), 'fixture-sh
 /** Same rule as shortcutsValidName (ShortcutsRunner.swift). */
 export const shortcutsValidName = (n) => typeof n === 'string' && n.length >= 1 && [...n].length <= 255 && !/[\u0000-\u001f\u007f-\u009f]/.test(n);
 /** Same rule as shortcutsClassifyOutput (ShortcutsRunner.swift). */
+/** Twin of ShortcutsRunner.swift shortcutsPlainText(fromRTF:) (owner-Mac round 2: "Use Model" output arrives as RTF). */
+const RTF_SKIP = new Set(['fonttbl', 'colortbl', 'expandedcolortbl', 'stylesheet', 'info', 'pict', 'header', 'footer', 'listtable', 'listoverridetable', 'generator']);
+export function plainTextFromRTF(rtf) {
+  const ch = [...rtf]; let out = '', skip = false, uc = 1, pending = 0, bytes = [];
+  const stack = [];
+  const flush = () => { if (bytes.length) { if (!skip) out += new TextDecoder('windows-1252').decode(Uint8Array.from(bytes)); bytes = []; } };
+  const put = (c) => { if (pending > 0) { pending--; return; } flush(); if (!skip) out += c; };
+  for (let i = 0; i < ch.length;) {
+    const c = ch[i];
+    if (c === '{') { flush(); stack.push(skip); i++; }
+    else if (c === '}') { flush(); skip = stack.pop() ?? false; i++; }
+    else if (c === '\r' || c === '\n') i++;
+    else if (c === '\\') {
+      if (i + 1 >= ch.length) { i++; continue; }
+      const n = ch[i + 1];
+      if (n === '{' || n === '}' || n === '\\') { put(n); i += 2; }
+      else if (n === "'") { const b = parseInt((ch[i + 2] ?? '') + (ch[i + 3] ?? ''), 16); if (pending > 0) pending--; else if (!Number.isNaN(b)) bytes.push(b); i += 4; }
+      else if (n === '*') { skip = true; i += 2; }
+      else if (n === '\n' || n === '\r') { put('\n'); i += 2; }
+      else if (n === '~') { put('\u00a0'); i += 2; }
+      else if (n === '_') { put('-'); i += 2; }
+      else if (/[A-Za-z]/.test(n)) {
+        let j = i + 1, w = '', num = '';
+        while (j < ch.length && /[A-Za-z]/.test(ch[j])) w += ch[j++];
+        if (ch[j] === '-') num += ch[j++];
+        while (j < ch.length && /[0-9]/.test(ch[j])) num += ch[j++];
+        if (ch[j] === ' ') j++;
+        const v = num && num !== '-' ? Number(num) : null;
+        if (w === 'par' || w === 'line' || w === 'row') put('\n');
+        else if (w === 'tab' || w === 'cell') put('\t');
+        else if (w === 'uc') uc = Math.max(0, v ?? 1);
+        else if (w === 'u') { if (v != null) { put(String.fromCodePoint(v < 0 ? v + 65536 : v)); pending = uc; } }
+        else if (RTF_SKIP.has(w)) skip = true;
+        i = j;
+      } else i += 2;
+    } else { put(c); i++; }
+  }
+  flush();
+  return out.trim();
+}
 export function classifyShortcutOutput(buf) {
   if (!buf || !buf.length) return { kind: 'empty', text: null, nonUTF8: false };
   const b = [...buf.subarray(0, 16)];
@@ -222,12 +262,14 @@ export function classifyShortcutOutput(buf) {
   if (media || buf.includes(0)) return { kind: 'non-text', text: null, nonUTF8: false };
   let text;
   try { text = new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch { return { kind: 'empty', text: null, nonUTF8: true }; }
-  return text.trim() ? { kind: 'text', text, nonUTF8: false } : { kind: 'empty', text: null, nonUTF8: false };
+  if (!text.trim()) return { kind: 'empty', text: null, nonUTF8: false };
+  if (text.startsWith('{\\rtf')) { const plain = plainTextFromRTF(text); return plain ? { kind: 'text', text: plain, nonUTF8: false } : { kind: 'empty', text: null, nonUTF8: false }; }
+  return { kind: 'text', text, nonUTF8: false };
 }
 
 export function createShortcutsTwin({ behave = new Set(), exchangeDir = '' } = {}) {
   const L = { ...SHORTCUTS_LIMITS, ...(behave.has('shortcuts-hb-fast') ? { heartbeatMs: 100, killGraceMs: 300 } : {}) };
-  const lane = behave.has('cloud-slow') ? 'slow' : behave.has('cloud-fail') ? 'fail' : behave.has('cloud-empty') ? 'empty' : behave.has('cloud-hang') ? 'hang' : 'ok';
+  const lane = behave.has('cloud-slow') ? 'slow' : behave.has('cloud-fail') ? 'fail' : behave.has('cloud-empty') ? 'empty' : behave.has('cloud-hang') ? 'hang' : behave.has('cloud-rtf') ? 'rtf' : 'ok';
   const env = { PATH: process.env.PATH, HOME: process.env.HOME, LOCAI_FAKE_SHORTCUTS_LANE: lane, LOCAI_FAKE_SHORTCUTS_SLOW_MS: behave.has('shortcuts-hb-fast') ? '600' : '3000',
     ...(behave.has('shortcuts-no-folder') ? { LOCAI_FAKE_SHORTCUTS_NO_FOLDER: '1' } : {}) };
   const present = !behave.has('shortcuts-cli-missing');

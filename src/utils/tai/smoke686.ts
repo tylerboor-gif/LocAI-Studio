@@ -23,6 +23,7 @@ import type { TaiTurnRoute } from './sessionProtocol';
 /** Shown only on the v6.8.6 build branch until Gate H removes this module, its panel and its mount. */
 export const SMOKE_686_ENABLED = true;
 export const SMOKE_PROMPT = 'Reply with exactly: PCC test complete.';
+export const CANCEL_PROMPT = 'Write a careful 500-word explanation of how mechanical clocks keep time. This is a LocAI cancel test.';
 export const SMOKE_EXPECTED = 'PCC test complete.';
 export const ECHO_PASSAGE = 'This is LocAI’s echo test. I am reading a short passage aloud so the microphone can hear me. If you can hear these words, the test is working. The quick brown fox jumps over the lazy dog.';
 
@@ -56,15 +57,20 @@ function speech() {
     command: (body: Record<string, unknown>) => bridge.post('/tai/speech/command', body),
   };
 }
+const MIC_START_WAIT_MS = 30000;
 async function capture2s(sp: ReturnType<typeof speech>, input: MicInput | null, signal: AbortSignal, vp = false) {
   const from = sp.events.length;
   const r = await sp.command({ cmd: 'start', locale: 'en-US', maxSeconds: 60, ...(input ? { inputUID: input.uid } : {}), ...(vp ? { voiceProcessing: true } : {}) });
   if (!r.ok) return { started: false, error: String((r.body as { error?: string })?.error ?? r.status) };
-  const started = await sp.waitFor(e => e.type === 'micStarted' || e.type === 'error', 8000, from);
-  if (!started || started.type !== 'micStarted') return { started: false, error: started ? String(started.message ?? started.code) : 'no micStarted within 8 s' };
+  // Owner-Mac round 2: the iPhone (Continuity) microphone can take well over 8 s to connect the first time it is chosen;
+  // TAI's own voice path waits for it, so the check waits up to 30 s and reports how long the start took.
+  const t0 = Date.now();
+  const started = await sp.waitFor(e => e.type === 'micStarted' || e.type === 'error', MIC_START_WAIT_MS, from);
+  if (!started || started.type !== 'micStarted') return { started: false, error: started ? String(started.message ?? started.code) : `no micStarted within ${MIC_START_WAIT_MS / 1000} s`, events: sp.events.slice(from).map(e => e.type).slice(0, 40) };
+  const startMs = Date.now() - t0;
   await sleep(2000, signal);
   const lv = await voiceLevels().catch(e => ({ error: msg(e) }) as never);
-  return { started: true, input: started.input ?? null, voiceProcessing: started.voiceProcessing ?? null, levelMilli: lv.levelMilli ?? null, levelPeakMilli: lv.levelPeakMilli ?? null, capturing: lv.capturing ?? null, from };
+  return { started: true, startMs, input: started.input ?? null, voiceProcessing: started.voiceProcessing ?? null, levelMilli: lv.levelMilli ?? null, levelPeakMilli: lv.levelPeakMilli ?? null, capturing: lv.capturing ?? null, from };
 }
 async function stopCapture(sp: ReturnType<typeof speech>) { const from = sp.events.length; await sp.command({ cmd: 'stop' }); await sp.waitFor(e => e.type === 'micStopped', 5000, from); }
 
@@ -129,11 +135,12 @@ export const SMOKE_CHECKS: readonly SmokeCheck[] = [
     try { await runShortcut(SMOKE_MISSING_SHORTCUT, null, { auth: { kind: 'smoke-missing' }, signal, deadlineMs: 30000 }); return out('fail', 'A nonexistent shortcut reported success.', {}); }
     catch (e) { if (!(e instanceof ShortcutRunError)) throw e; return e.outcome === 'nonzero-exit' ? out('pass', 'A nonexistent shortcut fails as nonzero-exit with Shortcuts’ own message.', shortcutDiag(e)) : out('fail', `Unexpected outcome ${e.outcome}.`, shortcutDiag(e)); }
   } },
-  { id: 'cancel', title: 'Cancel', note: 'Starts one TAI Cloud run and cancels it after 2 s (it may still count against the daily limit).', async run() {
+  { id: 'cancel', title: 'Cancel', note: 'Starts one longer TAI Cloud request and cancels it after 2 s (it may still count against the daily limit).', async run() {
     const ac = new AbortController(), t0 = Date.now();
     setTimeout(() => ac.abort(), 2000);
     let outcome = 'none', diag: Record<string, unknown> = {};
-    try { await runShortcut(LANE_SHORTCUTS['apple-cloud'], SMOKE_PROMPT, { auth: { kind: 'lane', lane: 'apple-cloud' }, signal: ac.signal }); outcome = 'finished-before-cancel'; }
+    // Owner-Mac round 2: the fixed test sentence came back in under a second, before the cancel, so this asks for longer.
+    try { await runShortcut(LANE_SHORTCUTS['apple-cloud'], CANCEL_PROMPT, { auth: { kind: 'lane', lane: 'apple-cloud' }, signal: ac.signal }); outcome = 'finished-before-cancel'; }
     catch (e) { if (!(e instanceof ShortcutRunError)) throw e; outcome = e.outcome; diag = shortcutDiag(e); }
     await sleep(2500);   // SIGTERM, then SIGKILL after 2 s
     const stillRunning = await cancelShortcut();
@@ -149,6 +156,8 @@ export const SMOKE_CHECKS: readonly SmokeCheck[] = [
     const c = routes.filter(r => r.cloud).at(-1)?.cloud;
     const d = { answer: text.slice(0, 200), receipt: c ? { lane: c.lane, state: c.state, destination: c.destination, leftThisMac: c.leftThisMac, memoryIncluded: c.memoryIncluded, sensoryIncluded: c.sensoryIncluded, ms: c.ms, promptChars: c.promptChars, droppedTurns: c.droppedTurns, outcome: c.outcome, reason: c.reason ?? null } : null, heartbeatsSeen: routes.filter(r => r.cloud?.state === 'running' && r.cloud.lastHeartbeatAt).length };
     if (!c) return out('fail', 'No cloud receipt was recorded.', d);
+    // Owner-Mac round 2: the receipt alone passed while the answer was RTF markup; the words must arrive too.
+    if (!/PCC test complete/.test(text) || /\\rtf/.test(text)) return out('fail', 'The receipt is complete but the answer is not the plain test text.', d);
     const ok = c.state === 'answered' && c.lane === 'apple-cloud' && c.destination === 'apple-private-cloud-compute' && c.leftThisMac === true && typeof c.memoryIncluded === 'boolean' && typeof c.sensoryIncluded === 'boolean' && typeof c.ms === 'number';
     return ok ? out('pass', `Receipt complete: Apple Private Cloud Compute, ${((c.ms ?? 0) / 1000).toFixed(1)} s.`, d) : out('fail', c.reason ?? 'The receipt is incomplete or the lane failed.', d);
   } },
@@ -222,7 +231,7 @@ export const SMOKE_CHECKS: readonly SmokeCheck[] = [
     const s = await oneStill({ source: 'camera', deviceId: desk.id });
     return out('owner-look', 'One still taken and discarded.', { ...d, width: s.width, height: s.height, captureMs: s.captureMs }, { ownerLooks: [{ id: 'desk', question: 'The thumbnail shows the desk', answer: null }], thumbnails: [{ label: 'Desk View', dataUri: s.dataUri }] });
   } },
-  { id: 'iphone-mirroring', title: 'iPhone Mirroring', note: 'One capture of the window, shown here only and discarded; then Desk View and Mirroring together.', async run() {
+  { id: 'iphone-mirroring', title: 'iPhone Mirroring', note: 'Open iPhone Mirroring first. One capture of the window, shown here only and discarded; then Desk View and Mirroring together.', async run() {
     const t = (await screenTargets()).targets, w = t.find(x => x.named === 'iphone-mirroring');
     if (!w) return out('unknown', 'The iPhone Mirroring window was not found (open iPhone Mirroring first).', { windows: t.filter(x => x.kind === 'window').length });
     const why = await visionNotReady();

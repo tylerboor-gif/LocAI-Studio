@@ -20,7 +20,7 @@ const SLOW_MS = Number(env.LOCAI_FAKE_SHORTCUTS_SLOW_MS) || 3000;
 const FOLDER = 'TAI';
 const RESERVED = ['TAI Cloud', 'TAI ChatGPT'];
 const OWNER = ['Summarize Clipboard', 'Morning Brief', 'Log Water', 'Set Focus (iPhone)'];
-const SIM = ['sim-ok', 'sim-ok-slow', 'sim-empty', 'sim-no-output', 'sim-nonzero', 'sim-hang', 'sim-stubborn', 'sim-non-text', 'sim-non-utf8', 'sim-stderr-flood', 'sim-echo'];
+const SIM = ['sim-rtf', 'sim-ok', 'sim-ok-slow', 'sim-empty', 'sim-no-output', 'sim-nonzero', 'sim-hang', 'sim-stubborn', 'sim-non-text', 'sim-non-utf8', 'sim-stderr-flood', 'sim-echo'];
 const extra = String(env.LOCAI_FAKE_SHORTCUTS_EXTRA ?? '').split(',').map(s => s.trim()).filter(Boolean);
 const inFolder = () => env.LOCAI_FAKE_SHORTCUTS_NO_FOLDER === '1' ? null : [...RESERVED, ...OWNER, ...extra];
 const all = () => [...(inFolder() ?? []), ...SIM, 'Other Shortcut'];
@@ -29,6 +29,9 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 const hang = () => new Promise(() => { setInterval(() => {}, 1 << 30); });
 const fail = (msg, code = 1) => { process.stderr.write(msg + '\n'); process.exit(code); };
 const out = (bytes) => { const o = flag('-o', '--output-path'); if (o) writeFileSync(o, bytes); else process.stdout.write(bytes); };
+
+/* The shape of a real macOS 26.5.2 "Use Model" answer written by `shortcuts run -o` (owner-Mac round 2, 2026-10-27). */
+export const macRtf = (body) => `{\\rtf1\\ansi\\ansicpg1252\\cocoartf2870\n\\cocoatextscaling0\\cocoaplatform0{\\fonttbl\\f0\\fswiss\\fcharset0 Helvetica;}\n{\\colortbl;\\red255\\green255\\blue255;}\n{\\*\\expandedcolortbl;;}\n\\pard\\tx560\\tx1120\\tx1680\\tx2240\\tx2800\\tx3360\\tx3920\\tx4480\\tx5040\\tx5600\\tx6160\\tx6720\\pardirnatural\\partightenfactor0\n\n\\f0\\fs24 \\cf0 ${body}}`;
 
 async function run(name) {
   if (!all().includes(name)) fail(`Error: The operation couldn’t be completed. Couldn’t find shortcut “${name}”.`);
@@ -40,11 +43,13 @@ async function run(name) {
     if (mode === 'slow') await sleep(SLOW_MS);
     if (mode === 'fail') fail('Error: Use Model failed. The request could not be completed (fixture).');
     if (mode === 'empty') return out('');
-    if (/Reply with exactly: PCC test complete\./.test(input)) return out('PCC test complete.');
+    const wrap = (t) => (mode === 'rtf' ? macRtf(t) : t);
+    if (/Reply with exactly: PCC test complete\./.test(input)) return out(wrap('PCC test complete.'));
     const lane = name === 'TAI Cloud' ? 'Apple Cloud' : 'MacGPT';
-    return out(`Fixture answer from ${lane}. I read ${input.length} characters. This is deterministic test text, not a model.`);
+    return out(wrap(`Fixture answer from ${lane}. I read ${input.length} characters. This is deterministic test text, not a model.`));
   }
   switch (name) {
+    case 'sim-rtf': return out(macRtf(`Caf\\'e9 \\u8217?s \\{ok\\}\\\n${input}`));
     case 'sim-ok': return out(`ok:${input.length}`);
     case 'sim-echo': return out(input);
     case 'sim-ok-slow': await sleep(SLOW_MS); return out('slow ok');
