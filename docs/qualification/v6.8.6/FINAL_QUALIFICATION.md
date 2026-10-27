@@ -1,3 +1,5 @@
+> **SUPERSEDED FOR THE NEXT CANDIDATE (historical FAIL evidence, kept unchanged).** This qualification ran on `4c90cb2`. Corrective work is in `CORRECTIVE_REQUALIFICATION_HANDOFF.md` (source `1bdda6c`). The FAIL result and its receipts are not withdrawn.
+
 # v6.8.6 — independent qualification
 
 **Status: QUALIFICATION COMPLETE · DISPOSITION: FAIL · NOT RELEASED**
