@@ -6,11 +6,28 @@ Baseline `51306371d2905cb96e11fc3efa49dbebb02e8ec1` (v6.8.5.4, qualified 334/334
 
 ## Current gate
 
-**Gate S: owner smoke round 2 done (the last round in the plan); fixes for 7, 9 and 12 pushed, not verified on the Mac — owner chose a third verification round (D-32): WAITING on checks 7, 9 and 12 from `719a2a0`.** Nothing else proceeds until the pasted report arrives.
+**Gate H closeout complete — STOP. Ready for Sonnet qualification.** No full grid, `npm test` or qualification was run by the builder (plan §STOP). The frozen identity is in [HANDOFF.md](HANDOFF.md#frozen-identity). Phase 2 follows [SONNET_QUALIFICATION_RUNBOOK.md](SONNET_QUALIFICATION_RUNBOOK.md). The owner's remaining Mac items are in [OWNER_MAC_SMOKE.md](OWNER_MAC_SMOKE.md).
 
-### Waiting on the owner
-Follow `SMOKE_PANEL.md`: pull this branch on the Mac → `npm run tai:native-build` → `npm run tai:native-check` → start LocAI → Hub → Test Lab → **v6.8.6 Smoke (temporary)** → **Run all checks** → answer the owner looks (checks 8, 11, 12) → **Copy results** → paste into the session.
-On arrival: commit the report under `docs/build-contract/v6.8.6/smoke/` (owner-Mac evidence); fix within scope; owner re-runs only failed checks (≤ 2 rounds); a check-3 failure goes to the planner. Then Gate H.
+### Gate H summary
+- **Smoke panel removed:** `TaiSmokePanel.tsx`, `smoke686.ts`, `components/tai/visualOverride.ts` and `v686-smoke-panel.ts` are deleted.
+  - Its host mount, CSS and containment/camera-policy allowances are gone too.
+  - `TaiCompanion` again draws only the live session; it differs from the baseline only by the MacGPT label.
+- **Probe code kept, because real features use it:** launcher status `source` / compiler output / `rebuildReason` / `warnings`, `horizonDebug` readings, the Shortcuts manifest `exchangeLeftovers`, and Voice `levels.yieldedBuffers` / `formatChanges`.
+- **New test:** `tests/live-session/v686-closeout.ts` (the panel is gone; smoke evidence kept, with no images or device UIDs).
+- **Docs:**
+  - new: `docs/V6_8_6_CHANGELOG.md`, `docs/V6_8_6_ISSUE_STATUS.md`, `HANDOFF.md`, `CLAIM_MATRIX.md`, `OWNER_MAC_SMOKE.md`, `SONNET_QUALIFICATION_RUNBOOK.md`;
+  - updated: `BUILD_STATE.md` / `RESUME.md` / `docs/LocAI_START_HERE.md` (6.8.6 status prepended, history verbatim);
+  - marked historical: `SMOKE_PANEL.md` and `screens/capture.cjs`.
+- **Version 6.8.6:**
+  - bumped in `package.json`, `package-lock.json` (both fields), `src/types.ts` `APP_VERSION` and the `src/pages/Releases.tsx` current row;
+  - added the `RELEASE_MANIFESTS` 6.8.6 entry (17 blocking suites + nine focused files);
+  - added the `tai:screen-geometry-sim` script;
+  - `node scripts/check-version.mjs` → `6.8.6 ✓`.
+- **Version-coupled contracts:**
+  - `app-root.tsx` now accepts the current row's stated qualification lifecycle (D-36);
+  - added the `docs/qualification/v6.8.6/FINAL_QUALIFICATION.md` placeholder (D-36);
+  - these three files failed for exactly this reason in the 6.8.5.4 qualification.
+- **Verification:** `npm run typecheck` exit 0; `npm run build` exit 0 (`✓ built in 7.26s`). Focused results are below.
 
 ### Owner-Mac smoke results, round 3 (on `2b11237`, the owner-approved extra round, D-32) — `smoke/round-3-2b11237.json`, `smoke/round-3-senses-crash.txt`
 - **Passed:** 7 Escalation (answer "391", receipt complete); 9 Microphones (iPhone mic started in 3.3 s). The Mini composer fix is confirmed by the owner.
@@ -178,8 +195,8 @@ Diagnosis and fixes:
 - [x] Gate E — microphone picker and echo cancellation
 - [x] Gate F — iPhone-assisted senses
 - [x] Gate G — macOS 27 readiness
-- [x] Gate S — temporary smoke panel → **STOPPED for owner results**
-- [ ] Gate H — closeout → **STOP, ready for Sonnet**
+- [x] Gate S — temporary smoke panel → owner results, three rounds (D-32)
+- [x] Gate H — closeout → **STOP, ready for Sonnet**
 
 ## Decision register
 
@@ -222,3 +239,6 @@ Decisions the plan did not settle. Owner decisions are marked; builder decisions
 | D-32 | After round 2, checks 7, 9 and 12 have fixes that only a Mac can verify, and the plan allows no third round. **Owner chose a third verification round (checks 7, 9 and 12 only) on `719a2a0`** before Gate H. | Owner (2026-10-27) | The plan's two-round limit versus unverified native fixes. |
 | D-33 | The builder redacted the one unscrubbed device UID in the committed round-3 report: the smoke report's scrub missed the `requested` key, and the panel is removed in Gate H. | Builder | D-28: no device identifiers in committed evidence. |
 | D-34 | After round 3, the builder proceeds to Gate H with the check-12 and iPhone-conversation fixes unverified on the Mac, under the owner's round-3 instruction. Both are listed as owner-Mac VERIFY items. | Owner instruction + builder judgment | The owner preferred closeout over a fourth round when the fix is concrete. |
+| D-35 | The native app `Info.plist` versions stay 6.8.5, the convention kept through 6.8.5.x. `tai-native-build-stall.ts` pins it; the bump covers package, lockfile, `APP_VERSION`, the Releases row and the release manifest. | Builder | "Mechanical bump of package, lockfile, app constants and manifest"; changing the bundle version would also edit a permanent test. |
+| D-36 | Version-coupled contracts: `app-root.tsx` accepts `qualification (failed\|in progress\|blocked)` in the current Releases row instead of the 6.8.5.4-specific "failed". The builder added a `docs/qualification/v6.8.6/FINAL_QUALIFICATION.md` placeholder ("QUALIFICATION IN PROGRESS: not started") that the handoff contracts read. | Builder | These failed the 6.8.5.4 qualification for the same reason. The placeholder makes no claim; Sonnet replaces it. |
+| D-37 | Frozen identity in two commits: the source freeze, then one docs-only commit recording its SHA, tree and source fingerprint in HANDOFF.md (plus PROGRESS and the runbook). Sonnet verifies the head, checks that the diff from the freeze touches only those docs, and recomputes the fingerprint. | Builder | A commit cannot contain its own SHA. |

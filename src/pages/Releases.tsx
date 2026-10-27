@@ -25,6 +25,12 @@ interface Release {
 }
 
 const RELEASES: Release[] = [
+  {version:'v6.8.6',date:'Oct 27, 2026',label:'Apple Cloud, Shortcuts & Senses Parity · Scoped owner-smoke acceptance · QUALIFICATION IN PROGRESS · Candidate, not released',changes:[
+    {type:'✨',text:'TAI can think harder in the cloud on request: Apple Private Cloud Compute through your “TAI Cloud” shortcut, or ChatGPT through “TAI ChatGPT” (MacGPT). He says so out loud, shows a calm deliberating look, and every answer carries a receipt of where it went and what was included.'},
+    {type:'✨',text:'TAI runs the shortcuts you approve from your TAI folder (Ask first or Run freely), drafts shortcut recipes with Open in Shortcuts, lets you pick his microphone (including your iPhone) with an echo-cancellation test, and can look through Desk View or iPhone Mirroring.'},
+    {type:'🐛',text:'Owner-Mac smoke fixes: lane answers arrive as plain words (not RTF), the iPhone microphone starts and is heard, the iPhone Mirroring capture no longer goes through the window filter that stopped LocAI Senses, and the Mini composer uses icons when space is tight.'},
+    {type:'⚠️',text:'The iPhone Mirroring capture and the iPhone-microphone conversation fixes are pending owner-Mac verification. Independent qualification has not run; the candidate is NOT RELEASED.'},
+  ]},
   {version:'v6.8.5.4',date:'Oct 26, 2026',label:'Scoped owner-smoke acceptance · QUALIFICATION FAILED · 325/334 · Candidate, not released',changes:[
     {type:'✨',text:'Refinement includes the compact stage-aligned greeting, 15-second rotation, clearer Mini controls, shared composer status and ticket context. Owner smokes accepted the corrected presentation and ordinary TAI conversations.'},
     {type:'🐛',text:'Research Target attachments persist with sent turns and findings support a safe evidence-bearing Hub handoff. Gemini Search Suggestions use the compact retained widget. The native voice fix separates cumulative recognition at turn boundaries while preserving revisions.'},

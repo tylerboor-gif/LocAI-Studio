@@ -361,9 +361,7 @@ proves({ claim: 'plan.35.18', id: "v681.tai.contained_no_authority", evidence: "
     /* v6.8.5.3 Gate P: the horizon reads the composer void (pure geometry + shared GLSL); the drop target registers its own picker. */
     '../../../surface/voidGlsl','../../../surface/voidField','../../../surface/voidLattice','./taiAttach',
     /* v6.8.5.3 D2: the resting Mini claims its own void (the honeycomb falls into his photon ring). Pure geometry. */
-    '../../surface/voidField',
-    /* v6.8.6 Gate S (TEMPORARY, removed in Gate H with the smoke panel): a pure presentation-only override store. */
-    './visualOverride']);
+    '../../surface/voidField']);
   assert.deepEqual(imports.filter((i) => !allowed.test(i) && !v635.has(i)), [], "no navigation, sender, broker, ledger, Hub or Governor imports");
   assert.doesNotMatch(readFileSync('src/components/CapabilitySwitch.tsx','utf8'), /\bimport\b|fetch\(|inferenceFetch|recordLedger|onNavigate/, 'shared Interact switch remains a pure supplied-callback view');
   const pureDependencies = ['src/components/tai/sessionPresentation.ts','src/components/tai/taiModel.ts','src/utils/tai/sessionProtocol.ts'];

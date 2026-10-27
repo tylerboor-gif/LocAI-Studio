@@ -1,3 +1,5 @@
+// HISTORICAL (Gate S): uses the temporary visual override (src/components/tai/visualOverride.ts), removed in Gate H.
+// Kept with the captures it produced; it no longer runs against the current source.
 // v6.8.6 UI evidence — real browser screenshots of the real app (Vite dev server, no launcher). LocAI Senses / Voice
 // answers for the Shortcuts list and microphone list come from a scripted page-level native transport (labelled fixture);
 // the Gate C states are drawn by TAI's real renderer through the temporary visual override (presentation only).

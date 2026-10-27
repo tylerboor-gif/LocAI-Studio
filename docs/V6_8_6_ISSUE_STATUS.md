@@ -1,0 +1,18 @@
+# v6.8.6 — issue status
+
+**Candidate · QUALIFICATION IN PROGRESS (not started) · NOT RELEASED**
+
+v6.8.6 is a feature candidate (Apple Cloud, Shortcuts & Senses Parity). It does not change the status of the issues carried from v6.8.5.4:
+
+| Issue | Status at 6.8.6 | Note |
+|---|---|---|
+| #53 | OPEN · owner-accepted deferral (unchanged) | Not touched by v6.8.6. |
+| #56 | OPEN · lint FAIL (unchanged) | Lint was not re-measured in Phase 1. Sonnet records the count as information only (last inventory: 272 errors, 204 warnings). |
+
+## New v6.8.6 follow-ups (not filed as issues)
+
+These are items for the planner, not filed by the builder:
+
+- **Owner-Mac VERIFY:** the iPhone Mirroring capture via display+including (round 3) and the iPhone-microphone conversation (round 3). See `build-contract/v6.8.6/OWNER_MAC_SMOKE.md`.
+- **Observation:** in one round-2 escalation, the Apple Cloud answer described itself as "a language model created by Apple" rather than as TAI. This is a persona/prompt-wording item for the planner.
+- **Echo cancellation:** Apple's voice processing replaces an owner-chosen iPhone microphone on this Mac. LocAI reports this and does not use the combination (D-25); echo cancellation works with the system default.

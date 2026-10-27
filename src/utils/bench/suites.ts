@@ -124,6 +124,22 @@ export interface ReleaseManifest {
 
 export const RELEASE_MANIFESTS: ReleaseManifest[] = [
   {
+    version: '6.8.6',
+    note: 'Apple Cloud, Shortcuts & Senses Parity. TAI reaches Apple Private Cloud Compute and ChatGPT through the owner\'s Shortcuts (LocAI Senses runner), escalates on request with a deliberating state and a spoken bridge line, runs the owner\'s approved shortcuts, offers a microphone picker with an echo-cancellation test, adds Desk View and iPhone Mirroring as look sources, and is ready for macOS 27. Owner-Mac smoke (Gate S, three rounds) committed under docs/build-contract/v6.8.6/smoke; iPhone Mirroring capture and the iPhone-microphone conversation fixes from round 3 are owner-Mac VERIFY. All 17 permanent suites block. Grid and independent qualification NOT RUN; no release designation.',
+    releaseBlocking: PERMANENT_SUITES.map(s => s.id),
+    newRegressions: [
+      'tests/live-session/v686-shortcuts.ts',
+      'tests/live-session/v686-shortcuts-boundary.ts',
+      'tests/live-session/v686-cloud-lanes.ts',
+      'tests/mounted-ui/v686-deliberating.tsx',
+      'tests/live-session/v686-owner-shortcuts.ts',
+      'tests/live-session/v686-mic.ts',
+      'tests/live-session/v686-iphone-senses.ts',
+      'tests/live-session/v686-macos27-readiness.ts',
+      'tests/live-session/v686-closeout.ts',
+    ],
+  },
+  {
     version: '6.8.5.4',
     note: 'Refinement Pass development candidate. Bounded wake continuation, stage-aligned 15-second header, composer Stop and route discovery, compact linked-ticket context, bounded lint repair. Hub populated-profile RCA deferred pending owner evidence. All 17 suites remain blocking. Grid and independent qualification NOT RUN; no release designation.',
     releaseBlocking: PERMANENT_SUITES.map(s => s.id),

@@ -1,3 +1,5 @@
+> **Historical (Gate S).** The temporary smoke panel was removed in Gate H. Its results are committed under `smoke/`, and what remains for the owner is in [OWNER_MAC_SMOKE.md](OWNER_MAC_SMOKE.md).
+
 # v6.8.6 Smoke panel (temporary)
 
 ## Before you start (on the Mac)

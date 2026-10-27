@@ -1,4 +1,4 @@
-/* v6.8.6 — TAI's Shortcuts cloud lanes, owner shortcuts, recipe card, mic picker and smoke panel. Existing tokens and the
+/* v6.8.6 — TAI's Shortcuts cloud lanes, owner shortcuts, recipe card and mic picker. Existing tokens and the
    one pill grammar (.locai-pill) only; no new design tokens. Status is always inside its owning chip or row. */
 .tai-chip{display:inline-flex;align-items:center;gap:4px;min-height:20px;padding:2px 8px;border-radius:999px;font-size:10px;font-weight:700;letter-spacing:.02em;
   line-height:1.2;white-space:nowrap;border:1px solid var(--border);color:var(--text-dim);background:color-mix(in srgb,var(--bg-panel) 55%,transparent);max-width:100%;overflow:hidden;text-overflow:ellipsis}
@@ -26,14 +26,6 @@
 .tai-mic-echo{display:grid;gap:4px;padding-top:6px;border-top:1px solid var(--border)}
 .tai-mic-echo-row{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;white-space:nowrap}
 .tai-mic-echo p{margin:0;text-wrap:pretty}
-/* v6.8.6 Gate S — temporary smoke panel (removed in Gate H). */
-.tai-smoke-primary{border-color:var(--accent);color:var(--text)}
-.tai-smoke-list{list-style:none;margin:0;padding:0;display:grid;gap:10px}
-.tai-smoke-row{display:grid;gap:4px;min-width:0;padding-top:8px;border-top:1px solid var(--border)}
-.tai-smoke-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0}
-.tai-smoke-head .tai-shortcut-name{white-space:normal;text-wrap:pretty}
-.tai-smoke-row p{margin:0;text-wrap:pretty}
-.tai-smoke-thumb{max-width:100%;max-height:160px;border-radius:8px;border:1px solid var(--border);object-fit:contain}
 /* The pill's label is a span now (roomy / compact): it carries the ellipsis itself, so a long microphone or voice name
    ends in "…" instead of spilling past both edges of a centred pill. */
 .taui-voice-pill .taui-label-roomy { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
