@@ -212,6 +212,11 @@ final class Listener: @unchecked Sendable {
     var configObserver: NSObjectProtocol?
     var startedAt = Date()
     var settleRestarts = 0
+    /// Owner-Mac round 3: buffers handed to SpeechAnalyzer this capture, and format changes seen at the tap. The iPhone
+    /// microphone delivered a different format once it was running, the converter built at start failed on every
+    /// buffer, and TAI heard nothing (level 0, no words) while the phone's microphone stayed on.
+    var yieldedBuffers = 0
+    var formatChanges = 0
     private var captureEpoch = 0
     var captureDeadline: DispatchWorkItem?
     var diagnosticsEnabled = false
@@ -371,8 +376,17 @@ final class Listener: @unchecked Sendable {
             let action = configurationChangeAction(chosenUID: self.chosenInputUID, available: audioInputDevices().map { $0.info },
                                                    msSinceStart: Int(Date().timeIntervalSince(self.startedAt) * 1000), restartsSoFar: self.settleRestarts)
             if action == "restart" {
+                // The device may now run at another rate or channel count: tap it afresh with the format it has now.
                 self.settleRestarts += 1
-                if (try? self.engine.start()) != nil { emit("inputSettled", ["restarts": self.settleRestarts]); return }
+                let node = self.engine.inputNode
+                node.removeTap(onBus: 0)
+                let fresh = node.outputFormat(forBus: 0)
+                if fresh.sampleRate > 0 && fresh.channelCount > 0 {
+                    node.installTap(onBus: 0, bufferSize: 4096, format: fresh) { [weak self] buffer, _ in self?.onBuffer(buffer, target: target) }
+                    if (try? self.engine.start()) != nil {
+                        emit("inputSettled", ["restarts": self.settleRestarts, "sampleRate": fresh.sampleRate, "channels": Int(fresh.channelCount)]); return
+                    }
+                }
             }
             // v6.8.6 Gate E: say whether the owner's chosen microphone is the one that went away (LocAI falls back once).
             if action == "input-lost", let chosen = self.chosenInputUID { emit("inputLost", ["uid": chosen]) }
@@ -384,6 +398,13 @@ final class Listener: @unchecked Sendable {
                             "analyzerSampleRate": target.sampleRate, "locale": locale.identifier(.bcp47),
                             "interleaved": device.interleaved, "sampleFormat": device.sampleFormat,
                             "analyzerChannels": heard.channels, "analyzerSampleFormat": heard.sampleFormat, "input": inputReport, "voiceProcessing": vpReport, "startAttempts": attempt + 1])
+        // Owner-Mac round 3: never a silent session. No audio reaching the recognizer 5 s after the start is said plainly.
+        yieldedBuffers = 0; formatChanges = 0
+        DispatchQueue.main.asyncAfter(deadline: .now() + .seconds(5)) { [weak self] in
+            guard let self, self.running, self.captureEpoch == epoch, self.yieldedBuffers == 0 else { return }
+            emit("error", ["code": "input-silent", "message": "The microphone is connected but LocAI received no audio from it. Choose another microphone or System default, then start again.",
+                           "formatChanges": self.formatChanges, "settleRestarts": self.settleRestarts])
+        }
         let deadline = DispatchWorkItem { [weak self] in Task { await self?.stop(reason: "timeout") } }
         captureDeadline = deadline
         DispatchQueue.main.asyncAfter(deadline: .now() + .seconds(max(10, min(maxSeconds, 1800))), execute: deadline)
@@ -394,7 +415,14 @@ final class Listener: @unchecked Sendable {
         let device = levels(of: buffer)
         let durationMs = buffer.format.sampleRate > 0 ? Double(buffer.frameLength) / buffer.format.sampleRate * 1000 : nil
         if buffer.floatChannelData != nil { soundGate?.analyze(buffer) }   // ambient sound classifier: unchanged input
-        guard let converter else { return }
+        guard var converter else { return }
+        // Owner-Mac round 3: the device's format can change after the start (an iPhone microphone settling); convert
+        // from the buffer's own format rather than failing on every buffer.
+        if converter.inputFormat != buffer.format, buffer.format.sampleRate > 0, let rebuilt = AVAudioConverter(from: buffer.format, to: target) {
+            converter = rebuilt; self.converter = rebuilt; formatChanges += 1
+            let rate = buffer.format.sampleRate, ch = Int(buffer.format.channelCount)
+            DispatchQueue.main.async { emit("inputFormatChanged", ["sampleRate": rate, "channels": ch]) }
+        }
         let ratio = target.sampleRate / buffer.format.sampleRate
         guard let out = AVAudioPCMBuffer(pcmFormat: target, frameCapacity: AVAudioFrameCount(Double(buffer.frameLength) * ratio) + 32) else { return }
         var supplied = false, err: NSError?
@@ -409,6 +437,7 @@ final class Listener: @unchecked Sendable {
         let channels = device.map { $0.rms }, dc = device.map { $0.dc }
         DispatchQueue.main.async { [weak self] in if self?.ambient == nil { self?.turns.energy(heard, durationMs: durationMs, channels: channels, channelDc: dc) } }
         input?.yield(AnalyzerInput(buffer: out))
+        yieldedBuffers += 1
     }
 
     /// Every channel's level of one buffer, whatever its sample format and layout (scalars; the samples are not kept).
@@ -550,6 +579,7 @@ final class VoiceModule: BrokerModule, @unchecked Sendable {
             var out = listener.turns.levels()
             out["capturing"] = listener.running && listener.ambient == nil
             out["ambient"] = listener.ambient != nil
+            out["yieldedBuffers"] = listener.yieldedBuffers; out["formatChanges"] = listener.formatChanges   // owner-Mac round 3
             if let d = listener.deviceLayout { out["device"] = d.dictionary }
             if let a = listener.analyzerLayout { out["analyzer"] = a.dictionary }
             out["tuningRevision"] = listener.turns.appliedRevision

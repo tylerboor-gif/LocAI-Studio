@@ -71,7 +71,7 @@ async function capture2s(sp: ReturnType<typeof speech>, input: MicInput | null, 
   const startMs = Date.now() - t0;
   await sleep(2000, signal);
   const lv = await voiceLevels().catch(e => ({ error: msg(e) }) as never);
-  return { started: true, startMs, input: started.input ?? null, voiceProcessing: started.voiceProcessing ?? null, levelMilli: lv.levelMilli ?? null, levelPeakMilli: lv.levelPeakMilli ?? null, capturing: lv.capturing ?? null, from };
+  return { started: true, startMs, input: started.input ?? null, voiceProcessing: started.voiceProcessing ?? null, levelMilli: lv.levelMilli ?? null, levelPeakMilli: lv.levelPeakMilli ?? null, capturing: lv.capturing ?? null, yieldedBuffers: lv.yieldedBuffers ?? null, formatChanges: lv.formatChanges ?? null, from };
 }
 async function stopCapture(sp: ReturnType<typeof speech>) { const from = sp.events.length; await sp.command({ cmd: 'stop' }); await sp.waitFor(e => e.type === 'micStopped', 5000, from); }
 
@@ -190,8 +190,9 @@ export const SMOKE_CHECKS: readonly SmokeCheck[] = [
       const after = await listMicInputs();
       const d = { inputs: before.inputs.map(i => ({ name: i.name, kind: i.kind })), iphonePresent: before.inputs.some(i => i.kind === 'iphone'), builtInPresent: before.inputs.some(i => i.kind === 'built-in'), runs, systemDefaultBefore: before.systemDefault, systemDefaultAfter: after.systemDefault, systemInputUnchanged: before.systemDefault === after.systemDefault };
       if (before.systemDefault !== after.systemDefault) return out('fail', 'The macOS system input changed.', d);
-      const bad = Object.entries(runs).filter(([, r]) => !(r as { started: boolean }).started || (r as { levelMilli: unknown }).levelMilli == null);
-      if (bad.length) return out('fail', `No level from: ${bad.map(([l]) => l).join(', ')}.`, d);
+      // Owner-Mac round 3: a started capture with level 0 hid an iPhone microphone whose audio never reached the recognizer.
+      const bad = Object.entries(runs).filter(([, r]) => { const x = r as { started: boolean; levelMilli: unknown; yieldedBuffers?: number | null }; return !x.started || x.levelMilli == null || x.yieldedBuffers === 0; });
+      if (bad.length) return out('fail', `No audio reached TAI from: ${bad.map(([l]) => l).join(', ')}.`, d);
       if (!d.iphonePresent) return out('unknown', 'Other microphones captured; no iPhone microphone was offered (unlock the iPhone near the Mac with Continuity on to test it).', d);
       return out('pass', `Captured from ${targets.length} microphones; the system input setting is unchanged.`, d);
     } finally { sp.close(); }

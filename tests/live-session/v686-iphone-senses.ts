@@ -14,6 +14,7 @@ import { resetLookForTests, lookRequest, iphoneLookHint, lookCameras } from '../
 import { __resetDirectLookForTests, parseLookTarget, type DirectLookDeps } from '../../src/utils/tai/senses/lookDirect';
 import { screenTargets } from '../../src/utils/tai/senses/vision';
 import { NativeCallError, setNativeTransportForTests } from '../../src/utils/tai/nativeClient';
+import { runScreenGeometrySim } from '../../scripts/tai-native/screen-geometry-sim.mjs';
 import { provesAsync, proves, finishEvidenceSuite } from '../support/evidence';
 
 const still = readFileSync('scripts/tai-native/fixture-look/camera.jpg'), sha = createHash('sha256').update(still).digest('hex');
@@ -96,6 +97,24 @@ await provesAsync({ claim: ['v686.iphone_senses'], id: 'v686.f.fixture_senses_li
     const t = (await screenTargets()).targets;
     assert.deepEqual(t.find(x => x.named === 'iphone-mirroring'), { kind: 'window', id: 'window-77', label: 'iPhone Mirroring', named: 'iphone-mirroring' }, 'labelled without the window title');
   } finally { setNativeTransportForTests(null); await tai.native.shutdown(); await new Promise<void>(r => server.close(() => r())); }
+});
+
+/* Owner-Mac round 3: capturing the iPhone Mirroring window aborted LocAI Senses inside SkyLight's SLSGetDisplaysWithRect,
+   called by SCContentFilter(desktopIndependentWindow:). The geometry is now LocAI's own (Linux-simulated), the
+   Mirroring window never goes through that initializer, and a window on no display is refused instead. */
+const geo = runScreenGeometrySim();
+if (!geo.ran) console.log(`NOT RUN v686.f.screen_geometry_sim — ${geo.reason}${geo.output ? `\n${geo.output}` : ''}`);
+else proves({ claim: ['v686.iphone_mirroring'], id: 'v686.f.screen_geometry_sim', evidence: 'artifact', sourceRef: `screen-geometry-sim (${geo.compiler}): Senses/ScreenGeometry.swift unchanged + tests/support/screen-geometry/scenarios.swift`, detail: 'Linux simulation of the decisions; ScreenCaptureKit is owner-Mac smoke' }, () => {
+  assert.equal(geo.rows.length, 5); for (const r of geo.rows as Array<{ scenario: string; correct: boolean }>) assert.equal(r.correct, true, r.scenario);
+});
+proves({ claim: ['v686.iphone_mirroring'], id: 'v686.f.mirroring_avoids_window_filter', evidence: 'source-static', sourceRef: 'Senses/ImageSources.swift screenCapture / screenTargets' }, () => {
+  const src = readFileSync('scripts/tai-native/Senses/ImageSources.swift', 'utf8');
+  const cap = src.slice(src.indexOf('func screenCapture(target: String)'), src.indexOf('final class ScreenSource'));
+  assert.ok(cap.indexOf('displayIndexHolding(window: w.frame') < cap.indexOf('SCContentFilter(desktopIndependentWindow: w)'), 'the display is found (or the window refused) before any window filter');
+  const mirror = cap.slice(cap.indexOf('if isIPhoneMirroring('), cap.indexOf('} else {', cap.indexOf('if isIPhoneMirroring(')));
+  assert.match(mirror, /SCContentFilter\(display: d, including: \[w\]\); crop = c/); assert.doesNotMatch(mirror, /desktopIndependentWindow/);
+  assert.match(cap, /if let crop \{ config\.sourceRect = crop \}/);
+  assert.match(src, /preferredWindowIndex\(frames: mirrors\.map/, 'one Mirroring window is offered: the largest on a display');
 });
 
 finishEvidenceSuite('v6.8.6 Gate F iPhone-assisted senses — production look path, scripted native seam and fixture lists; Continuity on the Mac is Gate S');

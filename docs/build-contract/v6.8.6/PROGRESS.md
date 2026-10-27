@@ -12,6 +12,29 @@ Baseline `51306371d2905cb96e11fc3efa49dbebb02e8ec1` (v6.8.5.4, qualified 334/334
 Follow `SMOKE_PANEL.md`: pull this branch on the Mac → `npm run tai:native-build` → `npm run tai:native-check` → start LocAI → Hub → Test Lab → **v6.8.6 Smoke (temporary)** → **Run all checks** → answer the owner looks (checks 8, 11, 12) → **Copy results** → paste into the session.
 On arrival: commit the report under `docs/build-contract/v6.8.6/smoke/` (owner-Mac evidence); fix within scope; owner re-runs only failed checks (≤ 2 rounds); a check-3 failure goes to the planner. Then Gate H.
 
+### Owner-Mac smoke results, round 3 (on `2b11237`, the owner-approved extra round, D-32) — `smoke/round-3-2b11237.json`, `smoke/round-3-senses-crash.txt`
+- **Passed:** 7 Escalation (answer "391", receipt complete); 9 Microphones (iPhone mic started in 3.3 s). The Mini composer fix is confirmed by the owner.
+- **Still failing:**
+  - **12:** LocAI Senses aborted again. The crash report shows `__assert_rtn` in SkyLight `SLSGetDisplaysWithRect`, called from `SCContentFilter initWithDesktopIndependentWindow:` in `screenCapture(target:)`.
+  - **iPhone mic in a real conversation:** the phone's microphone stayed on all session, but no words and no answer. Check 9's iPhone run read level exactly 0, the same symptom.
+- **Fixes (Linux-checked; owner-Mac VERIFY):**
+  - **12:** new `Senses/ScreenGeometry.swift` (Foundation only, sim G1–G5): `displayIndexHolding`, `windowCropOnDisplay`, `preferredWindowIndex`.
+    - `screenCapture` finds the window's display itself and refuses a window on none.
+    - The iPhone Mirroring window never goes through `desktopIndependentWindow`. It is captured as `SCContentFilter(display:including:[w])` with `sourceRect` = the window's crop.
+    - Targets offer one Mirroring window: the largest on a display.
+    - Tests: `v686.f.screen_geometry_sim`, `v686.f.mirroring_avoids_window_filter`. `v6853` geometry pin updated for `crop ??`.
+  - **iPhone mic:** `onBuffer` converted with the converter built at start. Once the iPhone mic was running at its own format, every `convert` failed, so nothing reached the level meter or SpeechAnalyzer while audio flowed.
+    - The converter is rebuilt from the buffer's format (`inputFormatChanged`).
+    - A settle restart re-taps with the fresh format.
+    - A 5 s watchdog emits `error` `input-silent` ("…received no audio from it…"), so a silent session is reported, never hidden.
+    - `levels` reports `yieldedBuffers` / `formatChanges`; check 9 now requires `yieldedBuffers > 0`.
+    - Fixture behave `mic-iphone-silent`.
+    - Tests: `v686.e.silent_input_is_said_not_hidden`, `v686.e.converter_follows_device_format`.
+- Owner instruction (round 3): "If you think you've got a concrete fix, go ahead and patch it and continue through Gate H (stop before full grid or qual)."
+  - The builder judged both fixes concrete: the crash site is exactly the initializer now avoided, and level 0 with the device held matches the converter failure.
+  - Both are carried as owner-Mac VERIFY items in `OWNER_MAC_SMOKE.md`.
+- D-33: the builder redacted the unscrubbed CoreAudio UID (the report's `requested` key) in the committed round-3 report.
+
 ### Owner-Mac smoke results, round 2 (on `ff91508`) — `smoke/round-2-ff91508.json` (owner-Mac evidence) · the plan's LAST re-run round
 - **Now passing:**
   - 3 Apple Cloud: "PCC test complete." in 2.4 s, so the RTF fix works on the Mac.
@@ -197,3 +220,5 @@ Decisions the plan did not settle. Owner decisions are marked; builder decisions
 | D-30 | The rail Shortcuts panel shows the last listing and checks the folder only on **Refresh**, not on render. | Builder | The panel is always mounted in the rail, and existing contracts require that rendering Test Lab asks the native apps nothing. |
 | D-31 | Check 3's round-1 failure was fixed in scope instead of going to the planner: PCC answered in 1.9 s and the defect was LocAI reading the RTF output as text. A failure after the fix goes to the planner. | Builder | The plan's escalation is for Apple Cloud not working; here it worked. |
 | D-32 | After round 2, checks 7, 9 and 12 have fixes that only a Mac can verify, and the plan allows no third round. **Owner chose a third verification round (checks 7, 9 and 12 only) on `719a2a0`** before Gate H. | Owner (2026-10-27) | The plan's two-round limit versus unverified native fixes. |
+| D-33 | The builder redacted the one unscrubbed device UID in the committed round-3 report: the smoke report's scrub missed the `requested` key, and the panel is removed in Gate H. | Builder | D-28: no device identifiers in committed evidence. |
+| D-34 | After round 3, the builder proceeds to Gate H with the check-12 and iPhone-conversation fixes unverified on the Mac, under the owner's round-3 instruction. Both are listed as owner-Mac VERIFY items. | Owner instruction + builder judgment | The owner preferred closeout over a fourth round when the fix is concrete. |

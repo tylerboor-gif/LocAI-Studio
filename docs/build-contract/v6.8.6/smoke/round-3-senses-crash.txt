@@ -1,0 +1,29 @@
+Owner-Mac round 3 (2026-10-27) — LocAI Senses crash during smoke check 12 (iPhone Mirroring). Excerpt of the owner's
+.ips translated report as pasted; the user-path segment was already redacted by macOS ("/Users/USER/*/").
+
+Process:             LocAISenses [15668]
+Identifier:          local.locai.senses
+Version:             6.8.5 (6.8.5)
+Code Type:           ARM-64 (Native)
+Hardware Model:      Mac14,12
+OS Version:          macOS 26.5.2 (25F84)
+Exception Type:      EXC_CRASH (SIGABRT)
+Termination Reason:  Namespace SIGNAL, Code 6, Abort trap: 6
+
+Thread 0 Crashed::  Dispatch queue: com.apple.root.user-initiated-qos.cooperative
+0   libsystem_kernel.dylib        __pthread_kill + 8
+1   libsystem_pthread.dylib       pthread_kill + 296
+2   libsystem_c.dylib             abort + 148
+3   libsystem_c.dylib             __assert_rtn + 284
+4   SkyLight                      SLSGetDisplaysWithRect + 500
+5   SkyLight                      SLGetDisplaysWithRect + 68
+6   ScreenCaptureKit              -[SCContentFilter setContentsAndStreamType] + 232
+7   ScreenCaptureKit              -[SCContentFilter initWithDesktopIndependentWindow:] + 420
+8   LocAISenses                   screenCapture(target:) + 516
+9   LocAISenses                   ScreenSource.still(_:) + 1
+11  LocAISenses                   closure #4 in ImageSourceModule.invoke(_:) + 1
+
+Reading: the abort is an assertion inside Apple's SCContentFilter(desktopIndependentWindow:) while SkyLight maps the
+window's rectangle to displays, before any LocAI code runs again. Round-2's guard (after the filter) could not help.
+Round-3 fix: Senses/ScreenGeometry.swift + ImageSources.swift — LocAI finds the window's display itself, refuses a
+window on none, and captures the iPhone Mirroring window with SCContentFilter(display:including:) cropped to its frame.

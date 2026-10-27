@@ -66,6 +66,7 @@ const system = {
 
 // ── module: voice (Voice.app) — same verbs and event vocabulary as the v6.8.3 speech fixture ────────
 const voiceEvent = (type, f = {}) => send({ t: 'event', module: 'voice', event: { type, at: now(), fixture: true, ...f } });
+let silentInput = false;
 let capturing = false, speaking = null, turn = 0, bargedReply = null;
 /* v6.8.5.2 Gate D — twin of VoiceTurnEngine's conversational interruption (BargeIn.swift): same address words, same
    sentence-boundary hold, same bounded yield. `simulate {holdMs}` says how long the scripted aside lasts. */
@@ -146,6 +147,10 @@ const voice = {
         const vpRequested = c.voiceProcessing === true, overrides = vpRequested && !!chosenInput && behave.has('mic-vp-override');
         voiceProcessingOn = vpRequested && !overrides;
         const actual = chosenInput ?? 'fixture-usb-interface';
+        /* Owner-Mac round 3 twin: `mic-iphone-silent` — the iPhone microphone opens but no audio reaches the recognizer;
+           LocAI Voice says so (input-silent) instead of a silent session. */
+        silentInput = behave.has('mic-iphone-silent') && chosenInput === 'fixture-iphone-mic';
+        if (silentInput) setTimeout(() => { if (capturing && silentInput) voiceEvent('error', { code: 'input-silent', message: 'The microphone is connected but LocAI received no audio from it. Choose another microphone or System default, then start again.', formatChanges: 0, settleRestarts: 0 }); }, 50);
         capturing = true; voiceEvent('permission', { microphone: 'granted' }); voiceEvent('micStarted', { sampleRate: 44100, channels: 1, analyzerSampleRate: 16000, locale: c.locale || 'en-US',
           input: { requested, uid: actual, name: inputs.find(i => i.uid === actual)?.name ?? null, reason: requested ? (found ? 'selected' : 'not-available') : 'system-default', error: null, systemDefault: !chosenInput },
           voiceProcessing: { requested: vpRequested, enabled: voiceProcessingOn, ...(overrides ? { overridesDevice: true, reason: 'Echo cancellation replaced the chosen microphone on this Mac, so this combination is not used.' } : {}) } });
@@ -177,7 +182,7 @@ const voice = {
       }
       case 'levels': return call.finish({ levelMilli: 0, levelPeakMilli: 0, channelsMilli: capturing ? [0] : [], channelPeaksMilli: capturing ? [0] : [], channelDcMilli: capturing ? [0] : [],
         noiseFloorMilli: 5, thresholdMilli: voiceTuning.values.startThresholdMilli, ownerLevelMilli: 0, ownerSamples: 0, ownerLevelKnown: false, holdMs: 0, holdNeededMs: voiceTuning.values.speechHoldMs,
-        playback: !!speaking, ownerSpeaking: false, turnHeld: false, energyQualifiedAgoMs: -1, capturing: capturing && !ambient, ambient: !!ambient,
+        playback: !!speaking, ownerSpeaking: false, turnHeld: false, energyQualifiedAgoMs: -1, capturing: capturing && !ambient, ambient: !!ambient, yieldedBuffers: capturing && !silentInput ? 50 : 0, formatChanges: 0,
         ...(capturing ? { device: { sampleRate: 44100, channels: 1, interleaved: false, sampleFormat: 'float32' }, analyzer: { sampleRate: 16000, channels: 1, interleaved: true, sampleFormat: 'int16' } } : {}),
         tuningRevision: voiceTuning.appliedRevision, basis: 'levels LocAI Voice measured in the last second; scalars only, nothing recorded', fixture: true });
       case 'interrupt': { if (yielding) endYield('stopped'); const dropped = dropHeld(c.cause || 'interrupt'); const had = stopSpeaking(c.cause || 'interrupt') || dropped; voiceEvent('interruptAck', { wasSpeaking: had }); return call.finish({ accepted: true, wasSpeaking: had }); }

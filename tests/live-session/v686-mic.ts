@@ -102,6 +102,29 @@ try {
   });
 } finally { await L.close(); }
 
+/* Owner-Mac round 3: with the iPhone microphone chosen, the phone's microphone stayed on but TAI heard nothing and said
+   nothing. LocAI Voice now converts from the device's own format (the cause) and reports no audio plainly (the guard). */
+L = await launcher(env('mic-iphone-silent'));
+try {
+  await provesAsync({ claim: ['v686.mic_picker'], id: 'v686.e.silent_input_is_said_not_hidden', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'fixture twin input-silent (twin of the Listener.start 5 s watchdog) → appleSpeechAdapter error → session error' }, async () => {
+    resetMicPrefsForTests(); await listMicInputs();
+    chooseMic('fixture-iphone-mic', 'iPhone Microphone (fixture)');
+    const c = await session(L, []);
+    await until(() => /received no audio/.test(String(c.getSnapshot().error?.reason ?? '')), 'the session says the microphone sends no audio');
+    await c.stop();
+  });
+} finally { await L.close(); }
+
+proves({ claim: ['v686.mic_picker'], id: 'v686.e.converter_follows_device_format', evidence: 'source-static', sourceRef: 'Voice/VoiceModule.swift onBuffer / settle restart / watchdog / levels' }, () => {
+  const src = readFileSync('scripts/tai-native/Voice/VoiceModule.swift', 'utf8');
+  const onBuffer = src.slice(src.indexOf('    func onBuffer('), src.indexOf('    func levels(of b'));
+  assert.match(onBuffer, /if converter\.inputFormat != buffer\.format, buffer\.format\.sampleRate > 0, let rebuilt = AVAudioConverter\(from: buffer\.format, to: target\)/, 'the converter is rebuilt from the buffer format');
+  assert.ok(onBuffer.indexOf('rebuilt') < onBuffer.indexOf('converter.convert(to: out'), 'before converting');
+  assert.match(onBuffer, /yieldedBuffers \+= 1/);
+  assert.match(src, /node\.removeTap\(onBus: 0\)\n\s+let fresh = node\.outputFormat\(forBus: 0\)/, 'a settle restart re-taps with the fresh format');
+  assert.match(src, /"code": "input-silent"/); assert.match(src, /out\["yieldedBuffers"\] = listener\.yieldedBuffers/);
+});
+
 const inputs: MicInput[] = [{ uid: 'usb', name: 'Studio Interface', kind: 'usb', isDefault: true, channels: 2 }, { uid: 'phone', name: 'Ty’s iPhone Microphone', kind: 'iphone', isDefault: false, channels: 1 }];
 proves({ claim: ['v686.mic_picker'], id: 'v686.e.voice_phrases', evidence: 'production-behavior', sourceRef: 'micIntent.micChoiceRequest' }, () => {
   assert.deepEqual(micChoiceRequest('use my iPhone mic', inputs), { uid: 'phone', name: 'Ty’s iPhone Microphone' });

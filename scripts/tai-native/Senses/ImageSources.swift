@@ -74,7 +74,11 @@ func screenPermission() -> String { CGPreflightScreenCaptureAccess() ? "granted"
 func screenTargets() async throws -> [[String: Any]] {
     let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
     let displays: [[String: Any]] = content.displays.map { ["kind": "display", "id": "display-\($0.displayID)", "label": "Display \($0.displayID)", "width": $0.width, "height": $0.height] }
-    let windows: [[String: Any]] = content.windows.filter { $0.isOnScreen && $0.frame.width >= 80 && $0.frame.height >= 60 }.prefix(60).map {
+    let shown = content.windows.filter { $0.isOnScreen && $0.frame.width >= 80 && $0.frame.height >= 60 }.prefix(60)
+    // Owner-Mac round 3: iPhone Mirroring may own more than one window; only the largest one on a display is offered.
+    let mirrors = shown.filter { isIPhoneMirroring($0.owningApplication?.bundleIdentifier) }
+    let mirror = preferredWindowIndex(frames: mirrors.map { $0.frame }, displays: content.displays.map { $0.frame }).map { mirrors[mirrors.startIndex + $0].windowID }
+    let windows: [[String: Any]] = shown.filter { !isIPhoneMirroring($0.owningApplication?.bundleIdentifier) || $0.windowID == mirror }.map {
         // v6.8.6 Gate F: the iPhone Mirroring app's window is a named, look-only target (no clicks or typing into the phone).
         isIPhoneMirroring($0.owningApplication?.bundleIdentifier)
             ? ["kind": "window", "id": "window-\($0.windowID)", "label": "iPhone Mirroring", "named": "iphone-mirroring"]
@@ -105,12 +109,26 @@ func screenCapture(target: String) async throws -> (image: CGImage, geometry: [S
     let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
     let config = SCStreamConfiguration()
     let filter: SCContentFilter, kind: String
+    var crop: CGRect? = nil
     if target.hasPrefix("window-"), let id = UInt32(target.dropFirst(7)), let w = content.windows.first(where: { $0.windowID == id }) {
-        filter = SCContentFilter(desktopIndependentWindow: w); kind = "window"
+        // Owner-Mac round 3 (ScreenGeometry.swift): the window filter's own display lookup aborted LocAI Senses for the
+        // iPhone Mirroring window. Find the display here; refuse a window on none; capture iPhone Mirroring as its display
+        // with only that window included, cropped to the window (VERIFY on the owner's Mac).
+        guard let di = displayIndexHolding(window: w.frame, displays: content.displays.map { $0.frame }) else {
+            throw ImageSourceError.unavailable("That window is not on a display LocAI can capture right now.")
+        }
+        if isIPhoneMirroring(w.owningApplication?.bundleIdentifier) {
+            let d = content.displays[di]
+            guard let c = windowCropOnDisplay(window: w.frame, display: d.frame) else { throw ImageSourceError.unavailable("The iPhone Mirroring window is not on a display right now.") }
+            filter = SCContentFilter(display: d, including: [w]); crop = c
+        } else {
+            filter = SCContentFilter(desktopIndependentWindow: w)
+        }
+        kind = "window"
     } else if target.hasPrefix("display-"), let id = UInt32(target.dropFirst(8)), let d = content.displays.first(where: { $0.displayID == id }) {
         filter = SCContentFilter(display: d, excludingWindows: []); kind = "display"
     } else { throw ImageSourceError.invalid("Choose a display or window that is on screen now.") }
-    let rect = filter.contentRect, scale = Double(filter.pointPixelScale)
+    let rect = crop ?? filter.contentRect, scale = Double(filter.pointPixelScale)
     // Owner-Mac round 2: capturing the iPhone Mirroring window stopped LocAI Senses. A content rect that is empty or
     // not a finite size would trap in the Int conversions below (VERIFY which); refuse it instead of crashing.
     guard screenRectUsable(widthPt: Double(rect.width), heightPt: Double(rect.height)) else {
@@ -121,6 +139,7 @@ func screenCapture(target: String) async throws -> (image: CGImage, geometry: [S
     config.scalesToFit = size.reduced
     config.preservesAspectRatio = true
     config.showsCursor = false
+    if let crop { config.sourceRect = crop }
     let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
     let geometry: [String: Any] = ["targetKind": kind, "contentWidthPt": Int(rect.width.rounded()), "contentHeightPt": Int(rect.height.rounded()),
                                    "pointPixelScale": scale, "outputWidth": size.width, "outputHeight": size.height, "reduced": size.reduced,

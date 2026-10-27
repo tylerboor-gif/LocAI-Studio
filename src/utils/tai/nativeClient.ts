@@ -85,6 +85,8 @@ export interface VoiceLevels {
   path: 'broker' | 'legacy'; voiceRunning: boolean; capturing: boolean; ambient?: boolean; note?: string; error?: string;
   levelMilli?: number; levelPeakMilli?: number; channelsMilli?: number[]; channelPeaksMilli?: number[]; channelDcMilli?: number[];
   noiseFloorMilli?: number; thresholdMilli?: number; ownerLevelMilli?: number; ownerSamples?: number; ownerLevelKnown?: boolean;
+  /** v6.8.6 owner-Mac round 3: buffers handed to the recognizer this capture, and device format changes seen. */
+  yieldedBuffers?: number; formatChanges?: number;
   holdMs?: number; holdNeededMs?: number; playback?: boolean; ownerSpeaking?: boolean; turnHeld?: boolean; energyQualifiedAgoMs?: number; lastStopLatencyMs?: number;
   device?: { sampleRate: number; channels: number; interleaved: boolean; sampleFormat: string }; analyzer?: { sampleRate: number; channels: number; interleaved: boolean; sampleFormat: string };
   tuningRevision?: number; fixture?: boolean;
