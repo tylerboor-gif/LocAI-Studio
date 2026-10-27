@@ -1,0 +1,15 @@
+
+══ suite live-session — TAI live session / voice / local Governor (1 file) ══
+
+━━ tests/live-session/v686-iphone-senses.ts ━━
+PASS v686.f.phrases — production-behavior @ look.ts iphoneLookHint / lookRequest
+PASS v686.f.desk_view_and_mirroring_targets — production-behavior @ qwenResponder → directLook(hint) → capture
+PASS v686.f.phone_asks_which — production-behavior @ directLook phone hint → ask (existing choice flow) → resolveLookChoice → directLook(prefixed target)
+PASS v686.f.unavailable_and_conflict — production-behavior @ directLook plain refusals; capture failure reported once
+PASS v686.f.fixture_senses_lists — production-callsite+production-behavior @ lookCameras / screenTargets → launcher → fixture imageSource twin (iphone-continuity)
+PASS v686.f.screen_geometry_sim — artifact @ screen-geometry-sim (Swift version 6.0.3 (swift-6.0.3-RELEASE)): Senses/ScreenGeometry.swift unchanged + tests/support/screen-geometry/scenarios.swift
+PASS v686.f.mirroring_avoids_window_filter — source-static @ Senses/ImageSources.swift screenCapture / screenTargets
+
+v6.8.6 Gate F iPhone-assisted senses — production look path, scripted native seam and fixture lists; Continuity on the Mac is Gate S: all production assertions passed. $0 — no provider, no network.
+
+Bench suites: all 1 files in 1 suites passed.

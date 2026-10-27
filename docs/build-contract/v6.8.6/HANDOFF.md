@@ -1,6 +1,6 @@
 # v6.8.6 — builder handoff (Phase 1 complete)
 
-**QUALIFICATION IN PROGRESS (not started) / NOT RELEASED · OWNER-MAC VERIFY PENDING: explicit iPhone microphone route (round 5)**
+**QUALIFICATION IN PROGRESS (not started) / NOT RELEASED · OWNER-MAC VERIFY PENDING: explicit iPhone microphone route (round 5) · CORRECTIVE FROZEN at `c73301b` (E8 decided; NOT RUN fails its file) · REQUALIFICATION PENDING (one full, uncached grid)**
 
 Plan: `LocAI_v6_8_6_APPLE_CLOUD_SHORTCUTS_SENSES_BUILD_PLAN_2026-10-26.md` (owner upload). Logical branch `feat/v6.8.6-apple-cloud-shortcuts`; git ref **`claude/inspiring-goodall-ph6z3n`** (D-01). Baseline v6.8.5.4 `51306371d2905cb96e11fc3efa49dbebb02e8ec1` (qualified 334/334). Version 6.8.6.
 
@@ -58,7 +58,15 @@ Not run, by design (plan §STOP): `npm test`, `npm run test:all`, the release gr
 
 Not run, by design: `npm test`, `npm run test:all`, the release grid, qualification, and any owner-Mac smoke round.
 
-## Frozen identity
+## Corrective: E8 decision and NOT RUN (frozen `c73301b`)
+
+- **E8 is a harness-rule defect.** `Ambient.swift` and E8's expectation (`discardedMusic: 1`) are unchanged. The ambient privacy contract forbids an unaddressed utterance's words, partials or text from leaving LocAI Voice. A fixed, enumerated label the engine emits (`ambientDiscarded.reason = "music"`, the `ambientEngagement` reasons, event types, `ambient-u<n>` turn ids) is not utterance content. The leak rule now checks those labels against their declared sets, and still scans free text for unaddressed words. Negative controls N1 and N2 prove the rule is not weaker.
+- **NOT RUN is a failure.** `notRun` and `provesRan` in `tests/support/evidence.ts` record a failed assertion with the reason. The seven Swift-dependent live-session files and the five sim CLIs no longer pass a NOT RUN.
+- Focused results, commands and logs: [CORRECTIVE_REQUALIFICATION_HANDOFF.md](../../qualification/v6.8.6/CORRECTIVE_REQUALIFICATION_HANDOFF.md) (`Current` section) and `docs/qualification/v6.8.6/evidence/corrective-e8/`. `npm run tai:ambient-sim` gives 44 correct rows with a Swift toolchain.
+- Pre-existing, not changed here: `live-session/v686-shortcuts` fails `A22-rtf-output-is-plain-text` on the Linux Swift 6.0.3 toolchain, and it fails at `348faa7` too.
+- Frozen corrective identity: source `c73301b042eee50e2b88888178e812479495c4c1`, tree `5e01808a5163d84c8ee7f646018e18ed5f32cbcc`, fingerprint `e9f037ea8164717d38fab97d292d53f43501349b0cb9426b887b82c86b510463` (1,332 blobs). The round-5 freeze below is superseded for the next candidate. Requalification (one full, uncached grid run from the start) has not been run.
+
+## Frozen identity (round 5, superseded for the next candidate)
 
 | Field | Value |
 |---|---|
