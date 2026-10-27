@@ -11,6 +11,8 @@ import { createPortal } from 'react-dom';
 import { useEffect, useLayoutEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { postureFor, transcriptLines, READINESS_COPY, type TaiReadiness, type TaiSessionMode, type TaiSessionV1 } from '../../utils/tai/sessionProtocol';
 import {taiRuntimeVisual} from './taiModel';
+import { openShortcut } from '../../utils/tai/senses/shortcuts';
+import { pendingShortcutQuestion } from '../../utils/tai/ownerShortcuts';
 
 import type { TaiVoiceDiscovery as VoiceDiscovery } from '../../utils/tai/sessionProtocol';
 
@@ -85,6 +87,8 @@ export interface TaiConversationProps {
   modelSettings?: (mode: TaiSessionMode, live: boolean) => ReactNode;
   historyPanel?: ReactNode;
   usagePanel?:ReactNode;
+  /** v6.8.6 Gate D — say a short owner turn for them (the Ask-first Run / Not now chips go through the same turn path). */
+  onSay?: (text: string) => void;
 }
 
 const POSTURE_COPY = { rest: 'Resting', listening: 'Listening', thinking: 'Thinking', speaking: 'Speaking', interrupted: 'Interrupted', error: 'Needs attention' } as const;
@@ -379,9 +383,17 @@ export function useTaiConversationParts(p: TaiConversationProps) {
   );
 
   const lines = transcriptLines(s);
+  const lastReply = [...s.turns].reverse().find(t => t.role === 'assistant'), lastReplyId = lastReply?.role === 'assistant' ? lastReply.responseId : null;
+  const pendingShortcut = live ? pendingShortcutQuestion(s.sessionId) : null;
   /* v6.8.5.2 — a look's evidence belongs to its own turn: "View vision evidence" opens the read-only panel for it. */
   const turnExtras = (id: string) => { const turn = s.turns.find(t => t.id === id); if (turn?.role !== 'assistant') return null; return <>
     {turn.generationReceipt?.image && p.renderVisionEvidence && <button type="button" className="locai-pill tai-vision-turn" data-tai-vision-turn={turn.responseId} aria-haspopup="dialog" onClick={() => setInspect(turn.responseId)}>◉ View vision evidence</button>}
+    {turn.route?.recipe && <div className="tai-recipe" data-tai-recipe={turn.responseId}><div className="tai-recipe-head"><strong>Draft recipe</strong>
+      <button type="button" className="locai-pill tai-pill-tertiary" onClick={() => void openShortcut().catch(() => undefined)}>Open in Shortcuts</button></div>
+      <p className="tai-fine">Action names may differ slightly in the Shortcuts app.</p></div>}
+    {p.onSay && turn.responseId === lastReplyId && pendingShortcut && <div className="tai-turn-chips" data-tai-shortcut-ask={pendingShortcut}>
+      <button type="button" className="locai-pill" onClick={() => p.onSay!(`Yes, run ${pendingShortcut}.`)}>Run {pendingShortcut}</button>
+      <button type="button" className="locai-pill tai-pill-tertiary" onClick={() => p.onSay!('Not now.')}>Not now</button></div>}
     {turn.evidenceReceipts?.length ? <details><summary>Retrieval evidence</summary>{turn.evidenceReceipts.map((r,i) => <p key={i}>{r}</p>)}{turn.governorRecommendation && <pre>{JSON.stringify(turn.governorRecommendation,null,2)}</pre>}</details> : null}
   </>; };
   const inspector = inspect && p.renderVisionEvidence ? p.renderVisionEvidence(s, inspect, () => setInspect(null)) : null;

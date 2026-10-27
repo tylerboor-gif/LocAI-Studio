@@ -6,7 +6,13 @@ Baseline `51306371d2905cb96e11fc3efa49dbebb02e8ec1` (v6.8.5.4, qualified 334/334
 
 ## Current gate
 
-**Gates A, B, C complete.** Next: Gate D (owner shortcuts: discovery, approval, run, recipes).
+**Gates A–D complete.** Next: Gate E (microphone picker and echo cancellation).
+
+### Gate D summary
+- `src/utils/tai/shortcutIntents.ts` (run / use-on-this / refresh / recipe phrases; `matchShortcut` against approved names, ambiguous → TAI asks which; yes/no answers).
+- `src/utils/tai/ownerShortcuts.ts`: `discoverTaiShortcuts` (lane shortcuts excluded; discovered unapproved; Missing; rename = new), `withShortcuts` (outside withMemory; Run freely runs; Ask first asks and only the owner's next "yes" in the same session runs it once; non-text reported by size; failure said plainly with the shortcut's own error, iPhone-only detected, never retried; recipes via Apple Cloud → local brain, marked `route.recipe`). Runs use `route.cloud` lane `shortcut` → deliberating look "Running ⟨name⟩ · 6s".
+- UI: `TaiShortcutsPanel.tsx` in the Test Lab rail (folder status chip, Refresh, Open in Shortcuts, brain rows, approval pills, Open/Remove; long names truncate with the full name in `title`); "Draft recipe" card with Open in Shortcuts pill and Ask-first Run / Not now chips in `TaiConversation` turn extras (chips send the owner turn through the same deterministic path).
+- Tests: `tests/live-session/v686-owner-shortcuts.ts` (7 PASS); boundary test still green.
 
 ### Gate B summary
 - Brains `apple-cloud` / `macgpt` in `BRAIN_MANIFESTS` (new residencies `apple-cloud`, `third-party-cloud-via-apple`; metering `free-daily-limit`; `brainManifestProblems` keeps "a paid cloud brain is metered").
@@ -51,7 +57,7 @@ Baseline `51306371d2905cb96e11fc3efa49dbebb02e8ec1` (v6.8.5.4, qualified 334/334
 - [x] Gate A — Shortcuts native module and adapter
 - [x] Gate B — Apple Cloud and MacGPT brain lanes
 - [x] Gate C — deliberating state, spoken bridge, hot-mic precedence (screenshots pending, see summary)
-- [ ] Gate D — owner shortcuts: discovery, approval, run, recipes
+- [x] Gate D — owner shortcuts: discovery, approval, run, recipes
 - [ ] Gate E — microphone picker and echo cancellation
 - [ ] Gate F — iPhone-assisted senses
 - [ ] Gate G — macOS 27 readiness
@@ -83,3 +89,7 @@ Decisions the plan did not settle. Owner decisions are marked; builder decisions
 | D-16 | Lane status chips show "Not checked" until the owner presses Check. | Builder | Viewing settings never launches LocAI Senses. |
 | D-17 | Local cards' egress copy now says "Stays on this Mac unless Apple Cloud answers (text only)"; adapter disclosure says text may go to PCC / OpenAI. | Builder | Honesty: the old "Nothing leaves this Mac" became untrue. |
 | D-18 | The reducer keeps Qwen receipts for `macgpt` turns too. | Builder | A look answered by MacGPT's local fallback must keep its sensory marker. |
+| D-19 | "Discovery at startup" = when TAI's Test Lab rail first shows the Shortcuts panel (it lists on open), plus Refresh and "check for new shortcuts". | Builder | Listing launches LocAI Senses; starting it at LocAI launch with no TAI surface visible would be a surprise launch. |
+| D-20 | Ask-first confirmation is a pending question bound to session + name for 2 minutes; the Run chip says "Yes, run ⟨name⟩." through the same turn path. Any other turn drops the question. | Builder | One deterministic confirmation path for voice, chat and chip. |
+| D-21 | A bare "run X" with no approved match passes through to the brain (e.g. "run a mile"); "run my X shortcut" with no match gets a plain "I don't have an approved shortcut called X." | Builder | Avoids hijacking ordinary speech. |
+| D-22 | Owner-shortcut receipts record `leftThisMac: null` (unknown): what a shortcut's actions do is not visible to LocAI. | Builder | Honesty rule. |

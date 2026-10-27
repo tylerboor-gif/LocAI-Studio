@@ -219,6 +219,8 @@ export interface TaiTurnRoute {
   /** v6.8.6 — a Shortcuts cloud lane (Apple Cloud or MacGPT) or an owner shortcut ran for this turn. Live while it runs
    *  (heartbeats update `lastHeartbeatAt`/`elapsedMs`), then its receipt. Never prompt text. */
   cloud?: TaiCloudRoute;
+  /** v6.8.6 Gate D — this reply is a drafted Shortcuts recipe (shown as a "Draft recipe" card). */
+  recipe?: true;
 }
 /** v6.8.6 — where a cloud turn's text went and what it carried. `state: running` drives TAI's deliberating look. */
 export interface TaiCloudRoute {
