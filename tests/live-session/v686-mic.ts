@@ -7,6 +7,7 @@
 // Continuity, voice processing) is owner-Mac smoke (Gate S). $0, loopback only.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
+import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -151,6 +152,16 @@ await provesAsync({ claim: ['v686.mic_picker', 'v686.echo_test'], id: 'v686.e.pi
   } finally { await act(async () => root.unmount()); host.remove(); setNativeTransportForTests(null); }
   chooseMic('phone', 'Ty’s iPhone Microphone');
   assert.equal(loadMicPrefs().inputName, 'Ty’s iPhone Microphone');
+});
+
+/* Owner-Mac round 1: LocAI Voice failed to compile because the Gate E block re-bound `target` (already the analyzer
+   format) in Listener.start. Linux cannot compile AVFoundation, so this static guard catches a re-bound name there. */
+proves({ claim: ['v686.mic_picker'], id: 'v686.e.listener_start_binds_each_name_once', evidence: 'source-static', sourceRef: 'Voice/VoiceModule.swift Listener.start' }, () => {
+  const src = readFileSync('scripts/tai-native/Voice/VoiceModule.swift', 'utf8');
+  const from = src.indexOf('    func start(localeId:'), body = src.slice(from, src.indexOf('\n    }\n', from));
+  const names = [...body.matchAll(/^ {8}(?:guard )?(?:let|var) ([A-Za-z_]\w*)\b/gm)].map(m => m[1]);
+  assert.ok(names.includes('target') && names.includes('inputTarget'), String(names));
+  assert.deepEqual(names.filter((n, i) => names.indexOf(n) !== i), [], 'no name is bound twice at the top level of start()');
 });
 
 finishEvidenceSuite('v6.8.6 Gate E microphone picker and echo test — Linux simulation and fixture LocAI Voice; Core Audio is owner-Mac smoke');

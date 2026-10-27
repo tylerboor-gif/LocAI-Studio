@@ -12,6 +12,13 @@ Baseline `51306371d2905cb96e11fc3efa49dbebb02e8ec1` (v6.8.5.4, qualified 334/334
 Follow `SMOKE_PANEL.md`: pull this branch on the Mac → `npm run tai:native-build` → `npm run tai:native-check` → start LocAI → Hub → Test Lab → **v6.8.6 Smoke (temporary)** → **Run all checks** → answer the owner looks (checks 8, 11, 12) → **Copy results** → paste into the session.
 On arrival: commit the report under `docs/build-contract/v6.8.6/smoke/` (owner-Mac evidence); fix within scope; owner re-runs only failed checks (≤ 2 rounds); a check-3 failure goes to the planner. Then Gate H.
 
+### Owner-Mac round 1 (2026-10-27) — native build failed (owner-Mac evidence)
+- Owner ran S2 on `c9c160d`. `npm run tai:native-build`: **senses built (11.7 s); voice FAILED (Swift compile)**. `tai:native-check` FAIL for the same reason. Report seen as a Terminal screenshot; compiler output not pasted.
+- Cause found by review: Gate E's block in `Listener.start` (`Voice/VoiceModule.swift`) declared `let target`. `target` is already the analyzer audio format bound by `guard let target = await SpeechAnalyzer.bestAvailableAudioFormat(...)` in the same scope, so this is an invalid redeclaration. Linux cannot compile AVFoundation, so the error only showed on the Mac.
+- Fix: renamed to `inputTarget`. Also gave the `audioInputDevices()` `compactMap` closure an explicit labelled-tuple return type, so it doesn't depend on type inference.
+- Guard: `v686.e.listener_start_binds_each_name_once` (static). It fails on `c9c160d` and passes on the fix.
+- If voice still fails, the next step needs the `compilerOutput` from `.locai/native/report.json` (`apps.voice.compilerOutput`).
+
 ### Gate S summary
 - `src/utils/tai/smoke686.ts` (14 checks, plan S3, real TAI paths) + `src/components/TaiSmokePanel.tsx`, mounted in the Test Lab rail under Shortcuts. Pass / Fail / Unknown / Needs owner look; per-check Run pills; Stop; Copy results / Save results (Downloads). Results kept in `localStorage['locai:tai:smoke686:v1']` (convenience only).
 - Report (`locai-v686-smoke/1`): branch commit, source identity, OS, toolchain, results + diagnostics; images dropped; device names and device UIDs scrubbed (D-28).

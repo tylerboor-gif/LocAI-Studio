@@ -63,7 +63,7 @@ func audioInputDevices() -> [(id: AudioDeviceID, info: AudioInputInfo)] {
     var ids = [AudioDeviceID](repeating: 0, count: Int(size) / MemoryLayout<AudioDeviceID>.size)
     guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &addr, 0, nil, &size, &ids) == noErr else { return [] }
     let def = systemDefaultInputID()
-    return ids.compactMap { id in
+    return ids.compactMap { id -> (id: AudioDeviceID, info: AudioInputInfo)? in
         let ch = inputChannels(id)
         guard ch > 0, let uid = caString(id, kAudioDevicePropertyDeviceUID) else { return nil }
         let name = caString(id, kAudioObjectPropertyName) ?? uid

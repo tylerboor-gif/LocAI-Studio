@@ -298,9 +298,9 @@ final class Listener: @unchecked Sendable {
         let available = audioInputDevices().map { $0.info }
         let resolution = resolveAudioInput(requested: inputUID, available: available)
         if resolution.fellBack { emit("inputFallback", ["requested": inputUID ?? "", "reason": resolution.reason]) }
-        let target = resolution.uid ?? (chosenInputUID != nil ? systemDefaultInputUID() : nil)   // back to default if a device was set before
+        let inputTarget = resolution.uid ?? (chosenInputUID != nil ? systemDefaultInputUID() : nil)   // back to default if a device was set before
         var inputError: String? = nil
-        if let target { inputError = selectEngineInput(engine, uid: target) }
+        if let inputTarget { inputError = selectEngineInput(engine, uid: inputTarget) }
         var vpError: String? = nil
         if voiceProcessing || voiceProcessingOn { vpError = setVoiceProcessing(engine, voiceProcessing) }
         voiceProcessingOn = voiceProcessing && vpError == nil
