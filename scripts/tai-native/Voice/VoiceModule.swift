@@ -89,8 +89,19 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable 
     var ambientFinished: ((String, Bool) -> Void)?
     /// v6.8.5.2 Gate D: the next sentence of a reply, held (not spoken) while TAI yields to speech it could not attribute.
     var held: (id: String, text: String, voiceId: String?, rate: Float?, replyId: String?, final: Bool)?
+    /// v6.8.6.1 Gate F: generated speech (Qwen3-TTS audio the launcher streams in), on Voice.app's own output engine, so
+    /// LocAI Voice stays the one playback owner. The sentence playing now, a held generated sentence with its audio, the
+    /// sentences already ended (late chunks are dropped), and how heard text is known for the current utterance.
+    let genEngine = AVAudioEngine()
+    let genNode = AVAudioPlayerNode()
+    var genFormat: AVAudioFormat?
+    var generated: GeneratedSentence?
+    var heldGen: (sentence: GeneratedSentence, buffers: [AVAudioPCMBuffer])?
+    var endedGenerated = EndedSentences()
+    var genProgress: DispatchSourceTimer?
+    var heardBasis = "synthesizer-range"
 
-    override init() { super.init(); synth.delegate = self }
+    override init() { super.init(); synth.delegate = self; genEngine.attach(genNode) }
 
     func voices() -> [[String: Any]] {
         AVSpeechSynthesisVoice.speechVoices().map {
@@ -131,6 +142,7 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable 
 
     /// Speak the held sentence (the yield ended without the owner redirecting TAI). Exactly the sentence that was held.
     func resumeHeld() {
+        if let g = heldGen { heldGen = nil; beginGenerated(g.sentence, buffers: g.buffers); return }
         guard let h = held else { return }
         held = nil
         speak(id: h.id, text: h.text, voiceId: h.voiceId, rate: h.rate, replyId: h.replyId, final: h.final)
@@ -138,6 +150,11 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable 
     /// Report the held sentence as never spoken (Stop, a barge-in, an expired yield or the end of capture).
     @discardableResult
     func dropHeld(cause: String) -> Bool {
+        if let g = heldGen {
+            heldGen = nil; endedGenerated.add(g.sentence.id)
+            emit("ttsEnded", ["utteranceId": g.sentence.id, "completed": false, "heardText": "", "heardMs": 0, "basis": "proportional-estimate", "cause": cause])
+            return true
+        }
         guard let h = held else { return false }
         held = nil
         emit("ttsEnded", ["utteranceId": h.id, "completed": false, "heardText": "", "heardMs": 0, "basis": "synthesizer-range", "cause": cause])
@@ -150,7 +167,107 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable 
         let droppedHeld = dropHeld(cause: cause)
         guard speaking else { return droppedHeld }
         stopRequestedAt = nowMs(); stopCause = cause
+        if let g = generated {   // generated speech stops at once; heard text is the estimate at this moment
+            heardUpTo = max(heardUpTo, g.heardChars())
+            genNode.stop()
+            finish(completed: false)
+            return true
+        }
         return synth.stopSpeaking(at: .immediate)
+    }
+
+    // ── v6.8.6.1 Gate F: generated speech ─────────────────────────────────────────────────────────────
+    /// One chunk of one generated sentence. The first chunk carries the sentence text and goes through the same reply
+    /// rules as speak() (hold while yielding, refuse after a barge-in); later chunks append to it in order.
+    func playGenerated(id: String, text: String?, replyId: String?, final: Bool, sampleRate: Double, pcm: Data, seq: Int, last: Bool) {
+        if endedGenerated.contains(id) { return }
+        let buffer = pcm.isEmpty ? nil : pcmBuffer(pcm, sampleRate: sampleRate)
+        let frames = buffer.map { Int($0.frameLength) } ?? 0
+        if var h = heldGen, h.sentence.id == id {
+            if h.sentence.accept(seq: seq, samples: frames, last: last), let b = buffer { h.buffers.append(b) }
+            heldGen = h; return
+        }
+        if var g = generated, g.id == id {
+            guard g.accept(seq: seq, samples: frames, last: last) else { emit("ttsChunkRefused", ["utteranceId": id, "seq": seq]); return }
+            generated = g
+            if let b = buffer { schedule(b, id: id) }
+            if g.complete { finish(completed: true) }
+            return
+        }
+        guard let text, !text.isEmpty else { return }
+        var s = GeneratedSentence(id: id, text: text, replyId: replyId, final: final, sampleRate: sampleRate)
+        _ = s.accept(seq: seq, samples: frames, last: last)
+        if speaking { stop(cause: "superseded") }
+        if let engine, engine.shouldHold(replyId: replyId ?? id) {
+            _ = dropHeld(cause: "superseded")
+            heldGen = (s, buffer.map { [$0] } ?? [])
+            engine.segmentHeld(utteranceId: id)
+            return
+        }
+        beginGenerated(s, buffers: buffer.map { [$0] } ?? [])
+    }
+    private func beginGenerated(_ s: GeneratedSentence, buffers: [AVAudioPCMBuffer]) {
+        if let engine, !engine.segmentStarted(utteranceId: s.id, replyId: s.replyId, text: s.text, final: s.final) {
+            endedGenerated.add(s.id)
+            emit("ttsEnded", ["utteranceId": s.id, "completed": false, "heardText": "", "heardMs": 0, "basis": "proportional-estimate", "cause": "barge-in"])
+            return
+        }
+        guard ensureGenEngine(sampleRate: s.sampleRate) else {
+            endedGenerated.add(s.id)
+            emit("error", ["code": "playback-output", "message": "LocAI Voice could not open its audio output for generated speech.", "utteranceId": s.id])
+            emit("ttsEnded", ["utteranceId": s.id, "completed": false, "heardText": "", "heardMs": 0, "basis": "proportional-estimate", "cause": "output-unavailable"])
+            return
+        }
+        utteranceId = s.id; text = s.text; heardUpTo = 0; startedAt = nowMs(); stopRequestedAt = nil; stopCause = nil
+        heardBasis = "proportional-estimate"; generated = s; currentUtterance = nil
+        if let turn = ambientTurnId { ambientStarted?(turn) }
+        for b in buffers { schedule(b, id: s.id) }
+        genNode.play()
+        emit("ttsStarted", ["utteranceId": s.id, "voiceId": "qwen3-tts", "voiceLabel": "Qwen3-TTS", "generated": true])
+        startGenProgress()
+        if s.complete { finish(completed: true) }
+    }
+    private func ensureGenEngine(sampleRate: Double) -> Bool {
+        if genFormat?.sampleRate != sampleRate || !genEngine.isRunning {
+            guard let f = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: sampleRate, channels: 1, interleaved: false) else { return false }
+            if genFormat?.sampleRate != sampleRate { genEngine.disconnectNodeOutput(genNode); genEngine.connect(genNode, to: genEngine.mainMixerNode, format: f); genFormat = f }
+            if !genEngine.isRunning { genEngine.prepare(); do { try genEngine.start() } catch { return false } }
+        }
+        return true
+    }
+    private func pcmBuffer(_ pcm: Data, sampleRate: Double) -> AVAudioPCMBuffer? {
+        let frames = pcm.count / 2
+        guard frames > 0, let f = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: sampleRate, channels: 1, interleaved: false),
+              let b = AVAudioPCMBuffer(pcmFormat: f, frameCapacity: AVAudioFrameCount(frames)), let out = b.floatChannelData?[0] else { return nil }
+        pcm.withUnsafeBytes { (raw: UnsafeRawBufferPointer) in
+            for i in 0..<frames { out[i] = Float(Int16(littleEndian: raw.loadUnaligned(fromByteOffset: i * 2, as: Int16.self))) / 32768 }
+        }
+        b.frameLength = AVAudioFrameCount(frames)
+        return b
+    }
+    private func schedule(_ b: AVAudioPCMBuffer, id: String) {
+        let frames = Int(b.frameLength)
+        genNode.scheduleBuffer(b, completionCallbackType: .dataPlayedBack) { [weak self] _ in
+            DispatchQueue.main.async {
+                guard let self, var g = self.generated, g.id == id else { return }
+                g.playedSamples += frames; self.generated = g
+                if g.complete { self.finish(completed: true) }
+            }
+        }
+    }
+    private func startGenProgress() {
+        genProgress?.cancel()
+        let t = DispatchSource.makeTimerSource(queue: .main)
+        t.schedule(deadline: .now() + .milliseconds(200), repeating: .milliseconds(200))
+        t.setEventHandler { [weak self] in
+            guard let self, let id = self.utteranceId, var g = self.generated, g.id == id else { return }
+            if let nt = self.genNode.lastRenderTime, let pt = self.genNode.playerTime(forNodeTime: nt), pt.sampleTime > 0 { g.playedSamples = max(g.playedSamples, min(Int(pt.sampleTime), g.receivedSamples)) }
+            let chars = g.heardChars()
+            guard chars > self.heardUpTo else { return }
+            self.heardUpTo = chars
+            emit("ttsProgress", ["utteranceId": id, "heardText": self.heardText(), "heardMs": Int(nowMs() - self.startedAt), "basis": "proportional-estimate"])
+        }
+        genProgress = t; t.resume()
     }
 
     func heardText() -> String { String(text.prefix(heardUpTo)) }
@@ -170,8 +287,10 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable 
     private func finish(completed: Bool) {
         guard let id = utteranceId else { return }
         if completed { heardUpTo = text.count }
+        if generated != nil { generated = nil; endedGenerated.add(id); genProgress?.cancel(); genProgress = nil }
         var fields: [String: Any] = ["utteranceId": id, "completed": completed, "heardText": heardText(),
-                                     "heardMs": Int(nowMs() - startedAt), "basis": "synthesizer-range"]
+                                     "heardMs": Int(nowMs() - startedAt), "basis": heardBasis]
+        heardBasis = "synthesizer-range"
         if let asked = stopRequestedAt { fields["stopLatencyMs"] = Int(nowMs() - asked); fields["cause"] = stopCause ?? "stop" }
         utteranceId = nil; currentUtterance = nil; lastPlaybackEndedAt = nowMs()
         if !completed { engine?.stopAcknowledged(cause: stopCause) }   // the audible stop, timed from the barge-in decision
@@ -774,7 +893,7 @@ final class VoiceModule: BrokerModule, @unchecked Sendable {
 
     func manifest() -> [String: Any] {
         ["id": id, "version": version, "protocol": PROTOCOL,
-         "operations": ["hello", "voices", "inputs", "start", "stop", "speak", "replyEnd", "interrupt", "bargeIn", "bargeInStats", "ambientStats", "interruptionDiagnostics", "tuning", "levels", "interruptionPolicy", "scribeStart", "scribeStop", "scribeCancel", "scribeStatus"],
+         "operations": ["hello", "voices", "inputs", "start", "stop", "speak", "playAudio", "replyEnd", "interrupt", "bargeIn", "bargeInStats", "ambientStats", "interruptionDiagnostics", "tuning", "levels", "interruptionPolicy", "scribeStart", "scribeStop", "scribeCancel", "scribeStatus"],
          "readiness": SpeechTranscriber.isAvailable ? "ready" : "unavailable",
          "readinessReason": SpeechTranscriber.isAvailable ? "" : "SpeechTranscriber is not available on this Mac",
          "permission": ["microphone": microphoneState()], "osGating": ["minimum": "26.0"]]
@@ -835,6 +954,19 @@ final class VoiceModule: BrokerModule, @unchecked Sendable {
             speaker.ambientTurnId = cmd["ambientTurnId"] as? String
             speaker.speak(id: uid, text: text, voiceId: cmd["voiceId"] as? String, rate: (cmd["rate"] as? Double).map { Float($0) },
                           replyId: reply, final: (cmd["final"] as? Bool) == true)
+        // v6.8.6.1 Gate F: one chunk of a generated (Qwen3-TTS) sentence from the launcher; LocAI Voice plays it and reports
+        // the same playback facts as speak. The first chunk carries the sentence text; "last" closes the sentence.
+        case "playAudio":
+            guard let uid = cmd["utteranceId"] as? String, uid.count <= 80, let seq = cmd["seq"] as? Int, seq >= 1 else {
+                call.fail("bad-play", "playAudio needs utteranceId and seq", .invalid); return
+            }
+            let rate = (cmd["sampleRate"] as? Double) ?? (cmd["sampleRate"] as? Int).map(Double.init) ?? 24000
+            let pcm = (cmd["pcm16"] as? String).flatMap { Data(base64Encoded: $0) } ?? Data()
+            guard (8000...48000).contains(rate), pcm.count <= 4 * 1024 * 1024 else { call.fail("bad-play", "playAudio: sample rate 8–48 kHz, chunk at most 4 MB", .invalid); return }
+            let text = (cmd["text"] as? String).flatMap { $0.count <= 4000 ? $0 : nil }
+            if text != nil { speaker.ambientTurnId = cmd["ambientTurnId"] as? String }
+            speaker.playGenerated(id: uid, text: text, replyId: (cmd["replyId"] as? String).flatMap { $0.count <= 80 ? $0 : nil }, final: (cmd["final"] as? Bool) == true,
+                                  sampleRate: rate, pcm: pcm, seq: seq, last: (cmd["last"] as? Bool) == true)
         case "replyEnd":
             if let reply = cmd["replyId"] as? String, reply.count <= 80 { listener.turns.replyEnded(replyId: reply) }
             if let turn = cmd["ambientTurnId"] as? String, turn.count <= 80 { listener.ambient?.replyEnded(turnId: turn) }

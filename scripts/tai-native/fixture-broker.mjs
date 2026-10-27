@@ -71,6 +71,7 @@ let capturing = false, speaking = null, turn = 0, bargedReply = null;
 /* v6.8.5.2 Gate D — twin of VoiceTurnEngine's conversational interruption (BargeIn.swift): same address words, same
    sentence-boundary hold, same bounded yield. `simulate {holdMs}` says how long the scripted aside lasts. */
 let interruptionPolicy = 'immediate', yielding = null, held = null;
+const endedGenerated = new Set();   // v6.8.6.1: generated sentences already stopped (late chunks are dropped)
 function dropHeld(cause) { if (!held) return false; const h = held; held = null; voiceEvent('ttsEnded', { utteranceId: h.utteranceId, completed: false, heardText: '', heardMs: 0, basis: 'synthesizer-range', cause }); return true; }
 function endYield(outcome) {
   if (!yielding) return; const y = yielding; yielding = null; clearTimeout(y.timer);
@@ -116,15 +117,18 @@ const tuningStateTwin = () => ({ effective: { ...voiceTuning.values }, revision:
   basis: 'LocAI Voice turn engine values in use; scalars only', fixture: true });
 function stopSpeaking(cause) {
   if (!speaking) return false;
-  const s = speaking; speaking = null; clearTimeout(s.timer);
-  voiceEvent('ttsEnded', { utteranceId: s.id, completed: false, heardText: s.words.slice(0, s.i).join(' '), heardMs: now() - s.started, basis: 'synthesizer-range', stopLatencyMs: 1, cause });
+  const s = speaking; speaking = null; clearTimeout(s.timer); if (s.generated) endedGenerated.add(s.id);
+  voiceEvent('ttsEnded', { utteranceId: s.id, completed: false, heardText: s.words.slice(0, s.i).join(' '), heardMs: now() - s.started, basis: s.generated ? 'proportional-estimate' : 'synthesizer-range', stopLatencyMs: 1, cause });
   return true;
 }
 function step() {
   const s = speaking; if (!s) return;
+  // v6.8.6.1: generated audio cannot outrun the audio LocAI Voice has received; its heard text is a proportional estimate.
+  if (s.generated && !s.last && s.i + 1 >= s.words.length) { s.timer = null; return; }
   s.i++;
-  voiceEvent('ttsProgress', { utteranceId: s.id, heardText: s.words.slice(0, s.i).join(' '), heardMs: now() - s.started, basis: 'synthesizer-range' });
-  if (s.i >= s.words.length) { speaking = null; voiceEvent('ttsEnded', { utteranceId: s.id, completed: true, heardText: s.words.join(' '), heardMs: now() - s.started, basis: 'synthesizer-range' }); }
+  const basis = s.generated ? 'proportional-estimate' : 'synthesizer-range';
+  voiceEvent('ttsProgress', { utteranceId: s.id, heardText: s.words.slice(0, s.i).join(' '), heardMs: now() - s.started, basis });
+  if (s.i >= s.words.length) { speaking = null; voiceEvent('ttsEnded', { utteranceId: s.id, completed: true, heardText: s.words.join(' '), heardMs: now() - s.started, basis }); }
   else s.timer = setTimeout(step, wordMs);
 }
 /* v6.8.6 Gate E — fixture microphones: a Mac mini has no built-in one. `mic-iphone-gone` removes the iPhone microphone. */
@@ -194,7 +198,7 @@ function scribeUtterance(c) {
   scribeTail('');
 }
 const voice = {
-  manifest: () => ({ id: 'voice', version: '1', protocol: 'locai-tai-speech/1', operations: ['hello', 'voices', 'inputs', 'start', 'stop', 'speak', 'replyEnd', 'interrupt', 'bargeIn', 'bargeInStats', 'ambientStats', 'interruptionDiagnostics', 'tuning', 'levels', 'interruptionPolicy', 'scribeStart', 'scribeStop', 'scribeCancel', 'scribeStatus', 'simulate'], readiness: 'ready', readinessReason: '', permission: { microphone: 'granted' }, osGating: { minimum: '26.0' }, fixture: true }),
+  manifest: () => ({ id: 'voice', version: '1', protocol: 'locai-tai-speech/1', operations: ['hello', 'voices', 'inputs', 'start', 'stop', 'speak', 'replyEnd', 'interrupt', 'bargeIn', 'bargeInStats', 'ambientStats', 'interruptionDiagnostics', 'tuning', 'levels', 'interruptionPolicy', 'scribeStart', 'scribeStop', 'scribeCancel', 'scribeStatus', 'playAudio', 'simulate'], readiness: 'ready', readinessReason: '', permission: { microphone: 'granted' }, osGating: { minimum: '26.0' }, fixture: true }),
   invoke(call) {
     const c = call.args;
     switch (call.op) {
@@ -257,6 +261,23 @@ const voice = {
           if (reply === bargedReply) { bump('segmentsRefusedAfterBargeIn'); voiceEvent('ttsEnded', { utteranceId: c.utteranceId, completed: false, heardText: '', heardMs: 0, basis: 'synthesizer-range', cause: 'barge-in' }); break; }
           bump('segments'); speaking = { id: c.utteranceId, reply, words: String(c.text).split(/\s+/), i: 0, started: now(), timer: null }; }
         voiceEvent('ttsStarted', { utteranceId: c.utteranceId }); speaking.timer = setTimeout(step, wordMs); break;
+      /* v6.8.6.1 Gate F — twin of Speaker's generated playback (Qwen3-TTS audio from the launcher): the same reply rules
+         and playback facts as `speak`. A sentence for a reply the owner talked over is refused; while TAI yields, the
+         sentence is held as text (twin simplification: it resumes as ordinary speech). */
+      case 'playAudio': {
+        if (typeof c.utteranceId !== 'string') return call.fail('bad-play', 'playAudio needs an utteranceId', 'invalid');
+        if (speaking?.generated && speaking.id === c.utteranceId) { if (c.last) { speaking.last = true; if (!speaking.timer) speaking.timer = setTimeout(step, wordMs); } else { speaking.samples += Buffer.byteLength(String(c.pcm16 ?? ''), 'base64') / 2; } break; }
+        if (endedGenerated.has(c.utteranceId)) break;   // chunks for a sentence that was already stopped are dropped
+        if (typeof c.text !== 'string' || !c.text) return call.fail('bad-play', 'the first chunk carries the sentence text', 'invalid');
+        stopSpeaking('superseded');
+        const reply = typeof c.replyId === 'string' ? c.replyId : c.utteranceId;
+        if (yielding && reply === yielding.reply) { dropHeld('superseded'); held = { utteranceId: c.utteranceId, text: c.text, replyId: c.replyId, final: c.final }; yielding.heldSegments++; bump('yield.heldSegments'); voiceEvent('yieldHolding', { utteranceId: c.utteranceId, replyId: yielding.reply }); endedGenerated.add(c.utteranceId); break; }
+        if (reply === bargedReply) { bump('segmentsRefusedAfterBargeIn'); endedGenerated.add(c.utteranceId); voiceEvent('ttsEnded', { utteranceId: c.utteranceId, completed: false, heardText: '', heardMs: 0, basis: 'proportional-estimate', cause: 'barge-in' }); break; }
+        bump('segments'); bump('generatedSegments');
+        speaking = { id: c.utteranceId, reply, words: String(c.text).split(/\s+/), i: 0, started: now(), timer: null, generated: true, last: c.last === true, samples: Buffer.byteLength(String(c.pcm16 ?? ''), 'base64') / 2 };
+        voiceEvent('ttsStarted', { utteranceId: c.utteranceId, voiceId: 'qwen3-tts', voiceLabel: 'Qwen3-TTS', generated: true });
+        speaking.timer = setTimeout(step, wordMs); break;
+      }
       case 'replyEnd': break;
       case 'bargeInStats': { const stats = { counters: { ...bargeCounters }, noiseFloorMilli: 5, lastThresholdMilli: 20, peakPlaybackRmsMilli: 0, tuningRevision: voiceTuning.appliedRevision, basis: 'scalar counts from LocAI Voice; no words or audio', fixture: true }; voiceEvent('bargeInStats', stats); return call.finish(stats); }
       case 'interruptionDiagnostics': voiceEvent('interruptionDiagnostics', { enabled: c.enabled === true, maxEvents: 128 }); break;

@@ -206,16 +206,22 @@ export function createTtsService({ selfRoot, envValue, now = () => Date.now(), s
     return { error: 'Not a Qwen3-TTS voice.', code: 'voice' };
   }
   /** One sentence. Calls onChunk for each PCM chunk; resolves the metrics. Records them; arms the idle unload. */
+  /* The worker runs one generation at a time: sentences queue here (the next sentence of a reply is generated while the
+     current one plays, so only the first sentence's time to first audio is exposed). */
+  let queue = Promise.resolve();
   async function synthesize({ voiceId, text, design }, onChunk, signal) {
     const p = await plan(voiceId, text, { design });
     if (p.error) throw Object.assign(new Error(p.error), { code: p.code });
     active++; clearTimeout(idleTimer);
-    try {
+    const turn = queue.then(async () => {
+      if (signal?.aborted) throw Object.assign(new Error('Cancelled before it started.'), { code: 'cancelled' });
       const m = await backend.synthesize(p.req, onChunk, signal);
       const rec = { at: now(), repo: p.req.repo, mode: p.req.mode, chars: text.length, ...m };
       ring(metrics, rec);
       return rec;
-    } finally { active--; armIdle(); }
+    });
+    queue = turn.catch(() => undefined);
+    try { return await turn; } finally { active--; armIdle(); }
   }
   async function wavFor(args) {
     const chunks = []; let rate = TTS_SAMPLE_RATE;

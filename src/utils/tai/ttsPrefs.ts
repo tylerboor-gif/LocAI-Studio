@@ -1,0 +1,60 @@
+/** v6.8.6.1 Gate F — TAI's voice engines (TAI settings › Voice engines), kept locally like voicePrefs. Choices only.
+ *
+ *   engines            which voices the composer's voice menu offers: Apple · Qwen3-TTS · Both. Until the owner chooses,
+ *                      it is Both once a Qwen3-TTS voice is saved, Apple before that. Apple voices never disappear unless
+ *                      the owner picks Qwen3-TTS only.
+ *   fallbackAppleVoice the Apple voice that speaks a sentence when Qwen3-TTS is not ready, is too slow to start (more than
+ *                      firstAudioMs) or fails — never a silent gap.
+ * Storage failures degrade to the defaults and never throw. Fallbacks are recorded (bounded) with their reason. */
+export type VoiceEngines = 'apple' | 'qwen' | 'both';
+const KEY = 'locai:tai:voice-engines:v1';
+export interface TtsPrefs { engines: VoiceEngines | null; fallbackAppleVoice: string | null; firstAudioMs: number; idleUnloadMin: number }
+export const TTS_DEFAULTS: Readonly<TtsPrefs> = Object.freeze({ engines: null, fallbackAppleVoice: null, firstAudioMs: 1500, idleUnloadMin: 10 });
+const listeners = new Set<() => void>();
+let cache: TtsPrefs | null = null, revision = 0;
+function normalize(v: Partial<TtsPrefs>): TtsPrefs {
+  return {
+    engines: v.engines === 'apple' || v.engines === 'qwen' || v.engines === 'both' ? v.engines : null,
+    fallbackAppleVoice: typeof v.fallbackAppleVoice === 'string' && v.fallbackAppleVoice.length <= 200 && !v.fallbackAppleVoice.startsWith('qwen:') ? v.fallbackAppleVoice : null,
+    firstAudioMs: Number.isInteger(v.firstAudioMs) && (v.firstAudioMs as number) >= 500 && (v.firstAudioMs as number) <= 5000 ? v.firstAudioMs as number : TTS_DEFAULTS.firstAudioMs,
+    idleUnloadMin: Number.isInteger(v.idleUnloadMin) && (v.idleUnloadMin as number) >= 1 && (v.idleUnloadMin as number) <= 120 ? v.idleUnloadMin as number : TTS_DEFAULTS.idleUnloadMin,
+  };
+}
+export function loadTtsPrefs(): TtsPrefs {
+  if (cache) return cache;
+  let v: Partial<TtsPrefs> = {};
+  try { const raw = JSON.parse(globalThis.localStorage?.getItem(KEY) ?? '{}'); if (raw && typeof raw === 'object') v = raw; } catch { v = {}; }
+  return (cache = normalize(v));
+}
+export function saveTtsPrefs(patch: Partial<TtsPrefs>): TtsPrefs {
+  cache = normalize({ ...loadTtsPrefs(), ...patch });
+  try { globalThis.localStorage?.setItem(KEY, JSON.stringify(cache)); } catch { /* private mode: this page only */ }
+  revision++; for (const f of listeners) f();
+  return cache;
+}
+export const subscribeTtsPrefs = (f: () => void) => { listeners.add(f); return () => { listeners.delete(f); }; };
+export const ttsPrefsRevision = () => revision;
+export function resetTtsPrefsForTests() { cache = null; fallbacks.length = 0; try { globalThis.localStorage?.removeItem(KEY); } catch { /* none */ } revision++; }
+/** The engines in force: the owner's choice, else Both once a Qwen3-TTS voice is saved, else Apple. */
+export const effectiveEngines = (savedQwenVoices: number): VoiceEngines => loadTtsPrefs().engines ?? (savedQwenVoices > 0 ? 'both' : 'apple');
+export const isQwenVoice = (id: string | null | undefined) => typeof id === 'string' && /^qwen:/.test(id);
+
+/** The voice menu for one mode: Apple voices and/or Qwen3-TTS voices, by the engine selection. Order: Qwen first when on. */
+export function voicesForEngines<T extends { id: string; engine?: 'apple' | 'qwen' }>(apple: readonly T[], qwen: readonly T[], engines: VoiceEngines): T[] {
+  return engines === 'apple' ? [...apple] : engines === 'qwen' ? [...qwen] : [...qwen, ...apple];
+}
+
+/* ── fallback receipts (bounded; reasons only, never text) ── */
+export interface TtsFallback { at: number; utteranceId: string; voiceId: string; reason: string; fallbackVoiceId: string | null; partial?: boolean }
+const fallbacks: TtsFallback[] = [];
+export function noteTtsFallback(f: TtsFallback) { fallbacks.unshift(f); fallbacks.length = Math.min(fallbacks.length, 50); revision++; for (const l of listeners) l(); }
+export const ttsFallbacks = (): readonly TtsFallback[] => fallbacks;
+export const FALLBACK_COPY: Readonly<Record<string, string>> = Object.freeze({
+  'slow-first-audio': 'Qwen3-TTS took too long to start, so Apple spoke this sentence',
+  'not-downloaded': 'The Qwen3-TTS model is not downloaded, so Apple spoke',
+  'no-voice': 'That saved voice is gone, so Apple spoke',
+  'synthesis': 'Qwen3-TTS failed, so Apple spoke this sentence',
+  'synthesis-failed': 'Qwen3-TTS failed, so Apple spoke this sentence',
+  'failed-mid-sentence': 'Qwen3-TTS stopped mid-sentence; the rest was not repeated',
+  'no-audio': 'Qwen3-TTS produced no audio, so Apple spoke',
+});
