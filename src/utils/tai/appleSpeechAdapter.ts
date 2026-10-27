@@ -18,6 +18,7 @@ import { loadInterruptionPolicy, type LocalInterruptionPolicy } from './interrup
 import type { TaiInterruptionMark, TaiVoiceTiming } from './sessionProtocol';
 import { lookState } from './senses/look';
 import { micStartFields, noteMicCapture, noteMicFallback, noteMicStreaming, type MicCapture } from './micPrefs';
+import { attachScribeTransport, noteScribeEvent } from './scribe/scribeSession';
 
 /** v6.8.5.3 Gate E reissue — the browser's own bound on waiting for LocAI Voice to settle a turn it closed on provisional
  *  words (LocAI Voice settles it itself within its 4 s late-final window; this only guards a helper that never does). */
@@ -69,6 +70,9 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
   let ctx: TaiAdapterConnectContext | null = null, stream: AbortController | null = null, voiceId: string | null = null;
   let replies = 0, activeUtterance: string | null = null, runtime: string | null = null;
   let transcriberReady = false, captureAmbient = false, lostInput: string | null = null;   // v6.8.5.3 Gate B: the current capture runs in ambient mode
+  /* v6.8.6.1 Gate B: while this session lends LocAI Voice's microphone to scribe mode, capture events belong to the scribe
+     session (scribeSession.ts), not to this conversation. `liveCapturing` tracks this session's own capture. */
+  let scribeCapture = false, liveCapturing = false, hostLines = 0, detachScribe: (() => void) | null = null;
   type Reply = { id: string; abort: AbortController; context: TaiAdapterConnectContext; heard: string; heardMs: number; started: boolean; sequence: number; error?: unknown;
     /** v6.8.5.3 Gate E reissue: the owner turn this reply answers, and the look operation in force when it began. */
     turnId?: string; lookOp?: number; settled?: Promise<void> };
@@ -131,6 +135,44 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
       j.abort.signal.addEventListener('abort', aborted, { once: true });
       // v6.8.5 Gate B: LocAI Voice keys barge-in to the reply, not the sentence (replyId; final marks the last sentence).
       void command({ cmd: 'speak', utteranceId, text, replyId: j.id, ...(captureAmbient ? { ambientTurnId: j.turnId } : {}), ...(final ? { final: true } : {}), ...(voiceId ? { voiceId } : {}) }).catch(err => { cleanup(); reject(err); });
+    });
+  }
+
+  /** v6.8.6.1 Gate B — one short host line (scribe confirmation, status, recap): built-in speech, never a model
+   *  response. Waits for any reply in progress so lines never talk over TAI. */
+  async function sayHostLine(c: TaiAdapterConnectContext, text: string) {
+    const prior = reply; if (prior?.settled) await prior.settled;
+    if (ctx !== c || c.signal.aborted) return;
+    const j: Reply = { id: `apple-host${++hostLines}`, abort: new AbortController(), context: c, heard: '', heardMs: 0, started: false, sequence: 0 };
+    const abort = () => j.abort.abort(); c.signal.addEventListener('abort', abort, { once: true });
+    reply = j;
+    emit({ type: 'response.started', at: now(), responseId: j.id, source: 'local-echo', model: { requested: 'Built-in TAI line', resolved: 'local-host-line' } });
+    emit({ type: 'response.generated', at: now(), responseId: j.id, text, cumulative: true });
+    emit({ type: 'response.completed', at: now(), responseId: j.id, audible: true });
+    try {
+      await speakSegment(j, text, true);
+      if (current(j)) emit({ type: 'playback.ended', at: now(), responseId: j.id, heardText: j.heard, heardMs: j.heardMs, completed: true, basis: 'synthesizer-reported-range' });
+    } catch { /* an interrupted host line is simply not finished */ }
+    finally { c.signal.removeEventListener('abort', abort); if (reply === j) reply = null; }
+  }
+  /** v6.8.6.1 Gate B — this session lends LocAI Voice's microphone to scribe mode (one capture at a time). */
+  function scribeTransport(c: TaiAdapterConnectContext) {
+    const quiet = async () => { await new Promise(r => setTimeout(r, 60)); const j = reply; if (j?.settled) await j.settled; for (let i = 0; i < 400 && (speech.size > 0 || activeUtterance); i++) await new Promise(r => setTimeout(r, 50)); };
+    return attachScribeTransport({
+      kind: 'voice-session',
+      command: (body) => bridge.post('/tai/speech/command', body),
+      say: (text) => sayHostLine(c, text),
+      whenQuiet: quiet,
+      async beforeScribe() {
+        if (ctx !== c || c.signal.aborted) throw new Error('The voice session ended.');
+        scribeCapture = true;
+        if (liveCapturing) { const stopped = waitFor('micStopped', 5000); await command({ cmd: 'stop' }); await stopped; }
+        emit({ type: 'mic.stopped', at: now(), reason: 'switch' });   // the microphone stays with LocAI Voice (scribe mode)
+      },
+      async afterScribe() {
+        scribeCapture = false;
+        if (ctx === c && !c.signal.aborted) await adapter.startCapture();   // TAI listens again
+      },
     });
   }
 
@@ -279,6 +321,17 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
     for (const w of waiters.get(e.type) ?? []) w(e);
     waiters.delete(e.type);
     const at = now();
+    if (e.type === 'micStarted' || e.type === 'micStreaming') liveCapturing = !scribeCapture;
+    if (e.type === 'micStopped') liveCapturing = false;
+    // v6.8.6.1: scribe events, and capture events while the microphone is lent to scribe mode, go to the scribe session.
+    if (String(e.type).startsWith('scribe')) { noteScribeEvent(e); return; }
+    if (scribeCapture && (e.type === 'micStarted' || e.type === 'micStopped' || e.type === 'micStreaming' || e.type === 'error' || e.type === 'inputFallback' || e.type === 'permission')) {
+      if (e.type === 'micStarted' || e.type === 'error') noteScribeEvent(e);
+      if (e.type === 'micStarted' && e.input && typeof e.input === 'object') { const i = e.input as Record<string, unknown>; noteMicCapture({ at, requested: typeof i.requested === 'string' ? i.requested : null, uid: typeof i.uid === 'string' ? i.uid : null, name: typeof i.name === 'string' ? i.name : null, reason: String(i.reason ?? ''), ...(typeof i.route === 'string' ? { route: i.route } : {}), streaming: false, voiceProcessing: { requested: false, enabled: false } }); }
+      if (e.type === 'inputFallback' && typeof e.requested === 'string' && e.requested) noteMicFallback(e.requested, String(e.reason ?? 'not-available'));
+      if (e.type === 'micStreaming') noteMicStreaming();
+      return;
+    }
     switch (e.type) {
       case 'ready': runtime = e.fixture ? 'fixture' : 'apple-speech'; transcriberReady = e.transcriberAvailable === true; break;
       case 'permission': emit({ type: 'permission.result', at, microphone: e.microphone === 'granted' ? 'granted' : e.microphone === 'requested' ? 'requested' : 'denied' }); break;
@@ -430,6 +483,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
       if (opts.mode && opts.mode !== 'apple-local' && runtime !== 'apple-speech' && !opts.allowFixtureSpeech)
         throw new Error('This local option requires the native Apple speech helper (LocAI Voice). Simulated audio cannot be presented as a genuine local session.');
       const fmt: TaiAudioFormat = { channels: 1, sampleRateHz: 16000, encoding: 'system' };
+      detachScribe?.(); detachScribe = scribeTransport(c);
       emit({ type: 'session.connected', at: now(), inputFormat: fmt, outputFormat: { channels: 1, sampleRateHz: 0, encoding: 'system' }, model: responder.model });
     },
     async startCapture() {
@@ -452,7 +506,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
       stream?.abort(); stream = null;
       await responder.close?.();
     },
-    dispose() { noteAmbientEngagement(false); reply?.abort.abort(); stream?.abort(); stream = null; ctx = null; for (const pending of speech.values()) pending.cancel(); for (const cancel of cancelledWaiters) cancel(); waiters.clear(); },
+    dispose() { detachScribe?.(); detachScribe = null; scribeCapture = false; noteAmbientEngagement(false); reply?.abort.abort(); stream?.abort(); stream = null; ctx = null; for (const pending of speech.values()) pending.cancel(); for (const cancel of cancelledWaiters) cancel(); waiters.clear(); },
   };
   return adapter;
 }

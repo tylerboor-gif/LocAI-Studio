@@ -22,6 +22,9 @@ const RESERVED = ['TAI Cloud', 'TAI ChatGPT'];
 const OWNER = ['Summarize Clipboard', 'Morning Brief', 'Log Water', 'Set Focus (iPhone)'];
 const SIM = ['sim-rtf', 'sim-ok', 'sim-ok-slow', 'sim-empty', 'sim-no-output', 'sim-nonzero', 'sim-hang', 'sim-stubborn', 'sim-non-text', 'sim-non-utf8', 'sim-stderr-flood', 'sim-echo'];
 const extra = String(env.LOCAI_FAKE_SHORTCUTS_EXTRA ?? '').split(',').map(s => s.trim()).filter(Boolean);
+/* v6.8.6.1: the owner-built "TAI Save to Notes" (Receive Text → Create Note → Stop and Output "Saved"), present only when
+   LOCAI_FAKE_SHORTCUTS_NOTES=1 so the missing state is the default. */
+if (env.LOCAI_FAKE_SHORTCUTS_NOTES === '1') extra.push('TAI Save to Notes');
 const inFolder = () => env.LOCAI_FAKE_SHORTCUTS_NO_FOLDER === '1' ? null : [...RESERVED, ...OWNER, ...extra];
 const all = () => [...(inFolder() ?? []), ...SIM, 'Other Shortcut'];
 const flag = (...names) => { for (const n of names) { const i = argv.indexOf(n); if (i !== -1) return argv[i + 1]; } return undefined; };
@@ -49,6 +52,7 @@ async function run(name) {
     return out(wrap(`Fixture answer from ${lane}. I read ${input.length} characters. This is deterministic test text, not a model.`));
   }
   switch (name) {
+    case 'TAI Save to Notes': if (!input.trim()) fail('Error: No input (the shortcut stops and responds).'); return out('Saved');
     case 'sim-rtf': return out(macRtf(`Caf\\'e9 \\u8217?s \\{ok\\}\\\n${input}`));
     case 'sim-ok': return out(`ok:${input.length}`);
     case 'sim-echo': return out(input);

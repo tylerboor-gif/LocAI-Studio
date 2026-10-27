@@ -20,13 +20,17 @@ export const TAI_SHORTCUTS_FOLDER = 'TAI';
 export const LANE_SHORTCUTS = Object.freeze({ 'apple-cloud': 'TAI Cloud', macgpt: 'TAI ChatGPT' } as const);
 export type ShortcutLane = keyof typeof LANE_SHORTCUTS;
 export const isLaneShortcut = (name: string) => (Object.values(LANE_SHORTCUTS) as string[]).includes(name);
+/** v6.8.6.1 Gate D — the owner's Notes shortcut: a reserved lane like "TAI Cloud". It copies minutes into Apple Notes,
+ *  runs only on the owner's tap, explicit request or auto-send setting, and is never offered among general approvals. */
+export const NOTES_SHORTCUT = 'TAI Save to Notes';
+export const isReservedShortcut = (name: string) => isLaneShortcut(name) || name === NOTES_SHORTCUT;
 /** A name that can never exist in the folder: the Gate S failure-handling check runs it to see the typed failure. */
 export const SMOKE_MISSING_SHORTCUT = 'LocAI smoke · no such shortcut';
 export const SHORTCUT_LIMITS = Object.freeze({ maxInputChars: 24000, defaultDeadlineMs: 120000, maxDeadlineMs: 300000, watchdogMs: 5000, stderrChars: 4096 });
 
 export type ShortcutOutcome = 'ok' | 'non-text' | 'empty' | 'non-utf8' | 'nonzero-exit' | 'timed-out' | 'cancelled' | 'launch-failed' | 'busy' | 'invalid'
   | 'runner-lost' | 'unavailable' | 'not-approved';
-export type ShortcutAuthorization = { kind: 'lane'; lane: ShortcutLane } | { kind: 'owner'; confirmation?: string } | { kind: 'smoke-missing' };
+export type ShortcutAuthorization = { kind: 'lane'; lane: ShortcutLane } | { kind: 'owner'; confirmation?: string } | { kind: 'smoke-missing' } | { kind: 'notes' };
 
 export interface ShortcutRunResult {
   name: string; outcome: ShortcutOutcome; text: string | null; exitCode: number | null; ms: number; outputBytes: number;
@@ -66,7 +70,9 @@ export function confirmShortcutRun(name: string, now = Date.now()): string {
 export function runRefusal(name: string, auth: ShortcutAuthorization, now = Date.now()): string | null {
   if (auth.kind === 'lane') return LANE_SHORTCUTS[auth.lane] === name ? null : 'A cloud lane runs only its own reserved shortcut.';
   if (auth.kind === 'smoke-missing') return name === SMOKE_MISSING_SHORTCUT ? null : 'The smoke check runs only its nonexistent name.';
+  if (auth.kind === 'notes') return name === NOTES_SHORTCUT ? null : 'The Notes lane runs only “TAI Save to Notes”.';
   if (isLaneShortcut(name)) return 'TAI Cloud and TAI ChatGPT are TAI’s brains, not tools.';
+  if (name === NOTES_SHORTCUT) return '“TAI Save to Notes” is TAI’s minutes lane; it runs from a minutes card, not as a tool.';
   const approval = shortcutApproval(name);
   if (approval === 'free') return null;
   if (approval === 'ask') {

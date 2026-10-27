@@ -271,7 +271,7 @@ export function createShortcutsTwin({ behave = new Set(), exchangeDir = '' } = {
   const L = { ...SHORTCUTS_LIMITS, ...(behave.has('shortcuts-hb-fast') ? { heartbeatMs: 100, killGraceMs: 300 } : {}) };
   const lane = behave.has('cloud-slow') ? 'slow' : behave.has('cloud-fail') ? 'fail' : behave.has('cloud-empty') ? 'empty' : behave.has('cloud-hang') ? 'hang' : behave.has('cloud-rtf') ? 'rtf' : 'ok';
   const env = { PATH: process.env.PATH, HOME: process.env.HOME, LOCAI_FAKE_SHORTCUTS_LANE: lane, LOCAI_FAKE_SHORTCUTS_SLOW_MS: behave.has('shortcuts-hb-fast') ? '600' : '3000',
-    ...(behave.has('shortcuts-no-folder') ? { LOCAI_FAKE_SHORTCUTS_NO_FOLDER: '1' } : {}) };
+    ...(behave.has('shortcuts-no-folder') ? { LOCAI_FAKE_SHORTCUTS_NO_FOLDER: '1' } : {}), ...(behave.has('notes-shortcut') ? { LOCAI_FAKE_SHORTCUTS_NOTES: '1' } : {}) };
   const present = !behave.has('shortcuts-cli-missing');
   let active = null, lastFolderMissing = null, deferred = null;
   const bound = (s) => s.length > L.stderrLimit ? `${s.slice(0, L.stderrLimit)}…` : s;

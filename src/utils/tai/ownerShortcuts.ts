@@ -13,7 +13,7 @@
 import type { TaiResponder, TaiResponderContext } from './responder';
 import type { TaiCloudRoute } from './sessionProtocol';
 import { shortcutRequest, matchShortcut, confirmsRun, declinesRun } from './shortcutIntents';
-import { runShortcut, listTaiShortcuts, confirmShortcutRun, isLaneShortcut, ShortcutRunError, type ShortcutRunResult } from './senses/shortcuts';
+import { runShortcut, listTaiShortcuts, confirmShortcutRun, isReservedShortcut, ShortcutRunError, type ShortcutRunResult } from './senses/shortcuts';
 import { loadShortcutPrefs, recordShortcutListing, type ShortcutApproval } from './shortcutPrefs';
 import { runCloudLane, laneReadiness, laneFailureNotice, CloudLaneError, type CloudLaneDeps } from './brains/cloudLane';
 import { loadCloudPrefs } from './cloudPrefs';
@@ -29,7 +29,7 @@ export async function discoverTaiShortcuts(list: typeof listTaiShortcuts = listT
   const before = new Set(loadShortcutPrefs().shortcuts.map(s => s.name));
   try {
     const l = await list();
-    const names = l.names.filter(n => !isLaneShortcut(n));
+    const names = l.names.filter(n => !isReservedShortcut(n));   // v6.8.6.1: the Notes lane is reserved too
     const doc = recordShortcutListing(names, l.folderMissing, now);
     return { ok: true, folderMissing: l.folderMissing, total: names.length, fresh: names.filter(n => !before.has(n)), missing: doc.shortcuts.filter(s => s.missing).map(s => s.name) };
   } catch (e) { return { ok: false, folderMissing: false, total: 0, fresh: [], missing: [], error: String((e as Error)?.message ?? e).slice(0, 200) }; }
