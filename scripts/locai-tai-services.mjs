@@ -63,7 +63,18 @@ const VERBS = {
   interruptionDiagnostics: (c) => { if (typeof c.enabled !== 'boolean') throw new Error('diagnostics needs an explicit boolean'); return { enabled: c.enabled }; },
   /* v6.8.5.2 Gate D: the owner's local interruption policy. The legacy helper has no such verb; it is answered there without forwarding. */
   interruptionPolicy: (c) => { if (c.policy !== 'conversational' && c.policy !== 'immediate') throw new Error('policy must be conversational or immediate'); return { policy: c.policy }; },
+  /* v6.8.6.1 Gate A: scribe mode (listen-only meeting capture, LocAI Voice only). Its own duration cap: default 3 h, at
+     most 4 h (the live/ambient 30-minute clamp above is unchanged). One capture at a time: LocAI Voice refuses a second. */
+  scribeStart: (c) => ({ locale: typeof c.locale === 'string' && /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(c.locale) ? c.locale : 'en-US',
+    maxSeconds: Number.isInteger(c.maxSeconds) ? Math.max(60, Math.min(SCRIBE_MAX_SECONDS, c.maxSeconds)) : SCRIBE_DEFAULT_SECONDS,
+    ...(typeof c.inputUID === 'string' && c.inputUID.length >= 1 && c.inputUID.length <= 200 && !/[\u0000-\u001f]/.test(c.inputUID) ? { inputUID: c.inputUID } : {}) }),
+  scribeStop: () => ({}),
+  scribeCancel: () => ({}),
+  scribeStatus: () => ({}),
 };
+export const SCRIBE_DEFAULT_SECONDS = 3 * 3600;
+export const SCRIBE_MAX_SECONDS = 4 * 3600;
+const SCRIBE_VERBS = new Set(['scribeStart', 'scribeStop', 'scribeCancel', 'scribeStatus']);
 
 /** v6.8.5 Gate D: the owner's name alone ("Ty") is never a wake phrase, so anyone saying it cannot wake TAI. "Hey Ty"
  *  (two words) is allowed only because the owner opts in to it in Test Lab. */
@@ -299,7 +310,9 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     },
     async command(body) {
       const verb = String(body?.cmd ?? '');
-      const buildFields = VERBS[verb] ?? (native.mode === 'fixture' && verb === 'simulate' ? (c) => ({ text: String(c.text ?? '').slice(0, 400), ...(c.music === true ? { music: true } : {}), ...(c.quiet === true ? { quiet: true } : {}), ...(Number.isFinite(c.holdMs) ? { holdMs: Math.max(0, Math.min(20000, Number(c.holdMs))) } : {}), ...(c.deviceLost === true ? { deviceLost: true } : {}) }) : null);
+      const buildFields = VERBS[verb] ?? (native.mode === 'fixture' && verb === 'simulate' ? (c) => ({ text: String(c.text ?? '').slice(0, 400), ...(c.music === true ? { music: true } : {}), ...(c.quiet === true ? { quiet: true } : {}), ...(Number.isFinite(c.holdMs) ? { holdMs: Math.max(0, Math.min(20000, Number(c.holdMs))) } : {}), ...(c.deviceLost === true ? { deviceLost: true } : {}),
+        /* v6.8.6.1 Gate A (fixture only): scribe partials and a wordless stretch of input (seconds) for the gap rule. */
+        ...(c.partial === true ? { partial: true } : {}), ...(Number.isFinite(c.gapSec) ? { gapSec: Math.max(0, Math.min(3600, Number(c.gapSec))) } : {}) }) : null);
       if (!buildFields) return { code: 422, body: { error: `Unsupported speech verb "${verb.slice(0, 40)}".` } };
       let fields;
       try { fields = buildFields(body); } catch (e) { return { code: 422, body: { error: e.message } }; }
@@ -317,10 +330,11 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
         fields.maxSeconds = Math.max(10, Math.min(1800, Math.ceil(((until ?? now() + 1800000) - now()) / 1000)));
         a.consume();
       }
+      if (verb === 'scribeStart') { await retain({ ambient: false }); captureMode = null; }   // scribing is never a live capture; an armed ambient capture makes LocAI Voice refuse it (one capture at a time)
       try {
-        await native.supervisor.invoke('voice', 'voice', verb, fields, { deadlineMs: 5000 });
+        const out = await native.supervisor.invoke('voice', 'voice', verb, fields, { deadlineMs: 5000 });
         if (ambientStart) armAmbientTimer(); else if (verb === 'stop') clearAmbient();
-        return { code: 202, body: { ok: true } };
+        return { code: 202, body: { ok: true, ...(verb === 'scribeStatus' ? { status: out?.result ?? null } : {}) } };
       }
       catch (e) { return { code: e.code === 'invalid' || e.code === 'bad-speak' ? 422 : 409, body: { error: e.message, code: e.code } }; }
     },
@@ -382,6 +396,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     try { fields = build(body); } catch (e) { return { code: 422, body: { error: e.message } }; }
     if (verb === 'replyEnd' || verb === 'interruptionPolicy') return { code: 202, body: { ok: true, forwarded: false } };   // v6.8.3 helper: unchanged comparison path
     if (verb === 'start' && fields.ambient) return { code: 409, body: { error: 'Ambient listening needs LocAI Voice; the legacy speech helper (LOCAI_TAI_VOICE_PATH=legacy) does not have it.' } };
+    if (SCRIBE_VERBS.has(verb)) return { code: 409, body: { error: 'Taking minutes needs LocAI Voice; the legacy speech helper (LOCAI_TAI_VOICE_PATH=legacy) does not have it.' } };
     if (!safeWrite(helper.stdin, JSON.stringify({ cmd: verb, ...fields }) + '\n', 'helper-stdin'))
       return { code: 409, body: { error: 'The speech helper is no longer accepting commands (it exited or closed its input). Start the session again.' } };
     return { code: 202, body: { ok: true } };

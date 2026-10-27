@@ -30,6 +30,7 @@
     "tai:shortcuts-sim": "node scripts/tai-native/shortcuts-sim.mjs",
     "tai:voice-input-sim": "node scripts/tai-native/voice-input-sim.mjs",
     "tai:screen-geometry-sim": "node scripts/tai-native/screen-geometry-sim.mjs",
+    "tai:scribe-sim": "node scripts/tai-native/scribe-sim.mjs",
     "tai:guardrail-diff": "node scripts/tai-native/guardrail-diff.mjs",
     "test": "node scripts/run-suites.mjs --release current",
     "test:suite": "node scripts/run-suites.mjs --suite",
