@@ -6,7 +6,7 @@ Baseline `51306371d2905cb96e11fc3efa49dbebb02e8ec1` (v6.8.5.4, qualified 334/334
 
 ## Current gate
 
-**Gate S: owner smoke round 2 done (the last round in the plan); fixes for 7, 9 and 12 pushed, not verified on the Mac — WAITING on the owner's choice (D-32).** Nothing else proceeds until the pasted report arrives.
+**Gate S: owner smoke round 2 done (the last round in the plan); fixes for 7, 9 and 12 pushed, not verified on the Mac — owner chose a third verification round (D-32): WAITING on checks 7, 9 and 12 from `719a2a0`.** Nothing else proceeds until the pasted report arrives.
 
 ### Waiting on the owner
 Follow `SMOKE_PANEL.md`: pull this branch on the Mac → `npm run tai:native-build` → `npm run tai:native-check` → start LocAI → Hub → Test Lab → **v6.8.6 Smoke (temporary)** → **Run all checks** → answer the owner looks (checks 8, 11, 12) → **Copy results** → paste into the session.
@@ -196,4 +196,4 @@ Decisions the plan did not settle. Owner decisions are marked; builder decisions
 | D-29 | Whole-page screenshots are JPEG (quality 82); element screenshots are PNG. | Builder | The WebGL scene made PNG captures 36 MB; 7.6 MB as JPEG. |
 | D-30 | The rail Shortcuts panel shows the last listing and checks the folder only on **Refresh**, not on render. | Builder | The panel is always mounted in the rail, and existing contracts require that rendering Test Lab asks the native apps nothing. |
 | D-31 | Check 3's round-1 failure was fixed in scope instead of going to the planner: PCC answered in 1.9 s and the defect was LocAI reading the RTF output as text. A failure after the fix goes to the planner. | Builder | The plan's escalation is for Apple Cloud not working; here it worked. |
-| D-32 | After round 2, checks 7, 9 and 12 have fixes that only a Mac can verify, and the plan allows no third round. Asked the owner: run a third verification round, or go to Gate H and carry them as owner-Mac VERIFY items. | Owner (pending) | The plan's two-round limit versus unverified native fixes. |
+| D-32 | After round 2, checks 7, 9 and 12 have fixes that only a Mac can verify, and the plan allows no third round. **Owner chose a third verification round (checks 7, 9 and 12 only) on `719a2a0`** before Gate H. | Owner (2026-10-27) | The plan's two-round limit versus unverified native fixes. |
