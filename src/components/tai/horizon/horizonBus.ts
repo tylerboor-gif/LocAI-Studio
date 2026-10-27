@@ -9,7 +9,7 @@
  * Plain mutable state, no React (same shape as LocAI's pointerBus/impulses).
  */
 
-export type HorizonState = 'rest' | 'listening' | 'transcribing' | 'processing' | 'speaking' | 'interrupted' | 'error' | 'ambient';
+export type HorizonState = 'rest' | 'listening' | 'transcribing' | 'processing' | 'deliberating' | 'speaking' | 'interrupted' | 'error' | 'ambient';
 /** v6.8.5.1 (#59) — TAI's own vision response at his photon ring: the camera lens (v6.8.5.3: TAI is the lens) or a screen frame
  *  and scan. It follows the real look lifecycle (senses/look.ts) and nothing else: no stage means no vision drawn. */
 export type HorizonVisionKind = 'camera' | 'screen' | null;
@@ -86,6 +86,10 @@ export const STATE_PROFILES: Readonly<Record<HorizonState, StateProfile>> = Obje
   listening:    { lens: 1.05, size: 1.04, drag: 0.7, osc: 0.30, ring: 1.15, ringWidth: 0.85, beam: 0.20, inflow: 1, breathMs: 3400 },
   transcribing: { lens: 1.05, size: 1.04, drag: 0.7, osc: 0.30, ring: 1.15, ringWidth: 0.85, beam: 0.20, inflow: 1, breathMs: 2800 },
   processing:   { lens: 1.12, size: 1.02, drag: 1.7, osc: 0.20, ring: 1.10, ringWidth: 1.1,  beam: 1.20, inflow: 0, breathMs: 1900 },
+  /* v6.8.6 Gate C — deliberating: a cloud lane (Apple Cloud, MacGPT) or an owner shortcut is running, kept alive by real
+     heartbeats. Clearly not processing: a slower, deeper breath, a stronger gravitational pull (drag) with little
+     oscillation, a slow beam orbit and a wider ring in a cooler tint. */
+  deliberating: { lens: 1.16, size: 1.05, drag: 2.3, osc: 0.08, ring: 1.18, ringWidth: 1.3,  beam: 0.32, inflow: 0.2, breathMs: 4800 },
   speaking:     { lens: 1.06, size: 1.01, drag: 1.0, osc: 0.06, ring: 1.12, ringWidth: 1.0,  beam: 0.50, inflow: 0, breathMs: 2600 },
   interrupted:  { lens: 1.00, size: 1.00, drag: 1.0, osc: 0.40, ring: 0.70, ringWidth: 1.0,  beam: 0.35, inflow: 0, breathMs: 2000 },
   error:        { lens: 0.90, size: 1.00, drag: 0.6, osc: 0.20, ring: 0.45, ringWidth: 1.0,  beam: 0.10, inflow: 0, breathMs: 5600 },
@@ -98,11 +102,17 @@ export const STATE_PROFILES: Readonly<Record<HorizonState, StateProfile>> = Obje
 /** v6.8.5.3 Gate E reissue (E): ambient listening whose microphone is actually capturing ("hot"). Armed ambient with the
  *  microphone off is not hot; live conversational listening (not ambient) is not ambient. Presentation only. */
 export const ambientHot = (state: HorizonState, micOn: boolean) => state === 'ambient' && micOn;
+/** v6.8.6 Gate C (hot-mic precedence) — live listening's microphone is still capturing while TAI transcribes, processes,
+ *  deliberates, speaks or is interrupted. Those states keep their own tint and motion; this restrained marker (the same
+ *  12 o'clock dot as ambient's, without ambient's red ring) shows the microphone is live. Pure listening keeps its look;
+ *  ambient is unchanged (ambientHot). */
+export const liveMicMarker = (state: HorizonState, micOn: boolean) => micOn && state !== 'rest' && state !== 'listening' && state !== 'ambient';
 export function ringTint(state: HorizonState, micOn: boolean): [number, number, number] {
   // Ambient armed with the microphone off keeps its calm teal. A HOT ambient microphone is shown by the ring itself (a
   // restrained red ring and a 12 o'clock dot, shader `u_hot`); the core stays calm (TaiCompanion), unlike live listening.
-  const rc: [number, number, number] = state === 'ambient' ? [0.25, 0.95, 0.72] : micOn ? [1, 0.04, 0.09] : state === 'speaking' ? [1, 0.72, 0.2]
-    : state === 'processing' ? [0.75, 0.4, 1] : state === 'transcribing' ? [0.2, 1, 0.85]
+  // v6.8.6: the live microphone's red applies only to listening (and rest); every other state shows its own tint.
+  const rc: [number, number, number] = state === 'ambient' ? [0.25, 0.95, 0.72] : micOn && (state === 'listening' || state === 'rest') ? [1, 0.04, 0.09] : state === 'speaking' ? [1, 0.72, 0.2]
+    : state === 'deliberating' ? [0.28, 0.66, 1] : state === 'processing' ? [0.75, 0.4, 1] : state === 'transcribing' ? [0.2, 1, 0.85]
     : state === 'interrupted' ? [1, 0.48, 0.15] : state === 'error' ? [0.4, 0.42, 0.48] : [0.42, 0.62, 1];
   return [0.85 + rc[0] * 0.15, 0.85 + rc[1] * 0.15, 0.85 + rc[2] * 0.15];
 }
@@ -168,7 +178,7 @@ const sim = {
   anchor: null as HorizonAnchor | null, stage: null as HorizonRect | null,
   px: NaN, py: NaN, vx: 0, vy: 0, moving: false, peak: 0, ripples: [] as Ripple[], level: 0, flash: 0,
   breathT0: 0, breathMs: STATE_PROFILES.rest.breathMs,
-  aperture: 0, defocus: 0, shutterAt: -1e9, frame: 0, sweep: 0, sweepRate: 0, focus: 0, shutter: 0, lastVisionStage: 'none' as HorizonVisionStage, visionAt: 0, lastVisionKind: null as HorizonVisionKind, hot: 0,
+  aperture: 0, defocus: 0, shutterAt: -1e9, frame: 0, sweep: 0, sweepRate: 0, focus: 0, shutter: 0, lastVisionStage: 'none' as HorizonVisionStage, visionAt: 0, lastVisionKind: null as HorizonVisionKind, hot: 0, mic: 0,
   /* v6.8.5.3 Gate S — smoothed energy and CPU-integrated phases. `sin(time * speed)` with a changing speed jumps the
      phase by elapsed × Δspeed (worse with uptime); integrating dt × speed keeps every frame-to-frame step small. */
   E: 0, oscPhase: 0, beamPhase: 0,
@@ -286,6 +296,8 @@ export interface HorizonUniforms {
   aperture: [number, number, number];
   /** v6.8.5.3 Gate E reissue (E) — ambient microphone actually capturing: 0..1 (eased; immediate under reduced motion). */
   hot: number;
+  /** v6.8.6 — the live microphone marker (12 o'clock dot only), 0..1. */
+  mic: number;
   scan: [number, number, number];
   /** Rack-focus error 0..1 (camera), shutter pulse, one-shot camera request (the sensor tally), kind (camera=1/screen=2). */
   sight: [number, number, number, number];
@@ -420,6 +432,9 @@ export function horizonFrame(now: number): HorizonFrame {
   // Ambient hot microphone: on quickly, and OFF promptly when capture stops (never lingers past the real microphone).
   const hotT = ambientHot(pub.state, pub.micOn) ? 1 : 0;
   sim.hot = rm ? hotT : Math.abs(sim.hot - hotT) < 0.01 ? hotT : ease(sim.hot, hotT, hotT > sim.hot ? 8 : 16, dt);
+  // v6.8.6: the live microphone marker (dot only) follows the real capture just as promptly.
+  const micT = liveMicMarker(pub.state, pub.micOn) ? 1 : 0;
+  sim.mic = rm ? micT : Math.abs(sim.mic - micT) < 0.01 ? micT : ease(sim.mic, micT, micT > sim.mic ? 8 : 16, dt);
   const rawE = Math.min(1, Math.max(0, source?.energy?.() ?? pub.energy));
   sim.E = rm ? rawE : ease(sim.E, rawE, 10, dt);
   const I = Math.max(0, S.intensity), E = sim.E;
@@ -470,6 +485,7 @@ export function horizonFrame(now: number): HorizonFrame {
     ringTint: ringTint(pub.state, pub.micOn), stage,
     aperture: [sim.aperture * sim.on, 1 - LENS_TIGHTEN * sim.aperture - SHUTTER_CONTRACT * shutterPulse, sim.shutter * sim.on],
     hot: sim.hot * sim.on * miniKeep,
+    mic: sim.mic * sim.on * miniKeep,
     scan: [sim.frame * sim.on, sim.sweep, sim.sweepRate > 0 ? sim.frame * sim.on : 0],
     sight: [sim.defocus * sim.aperture, shutterPulse, vk === 'camera' && vs === 'capturing' ? 1 : 0, sim.lastVisionKind === 'camera' ? 1 : sim.lastVisionKind === 'screen' ? 2 : 0],
     tunnel: [sim.tunnelA * sim.on, sim.tunnelFlow % (Math.sqrt(3) * 200), tunnelTwist, tunnelGlow],
@@ -481,7 +497,7 @@ export function horizonFrame(now: number): HorizonFrame {
   const visible = sim.on > 0.002 || onT === 1;
   const visionSettled = sim.aperture === apT && sim.frame === frT && sim.sweepRate === 0 && sim.shutter === 0 && shutterPulse <= 0 && sim.defocus === dfT && (vs !== 'capturing' || visionAge > 3 || rm)
     && (rm || vk !== 'camera' || vs !== 'examining');   // the slow refocus needs frames while Qwen examines
-  const settled = sim.on === onT && sim.dark === darkT && profDelta < 0.002 && speed < 5 && sim.ripples.length === 0 && !transitioning && visionSettled && sim.hot === hotT && !tunnelOn && sim.arrival === 0 && sim.miniHold === 0;
+  const settled = sim.on === onT && sim.dark === darkT && profDelta < 0.002 && speed < 5 && sim.ripples.length === 0 && !transitioning && visionSettled && sim.hot === hotT && sim.mic === micT && !tunnelOn && sim.arrival === 0 && sim.miniHold === 0;
   // R1: compare 30/60 resting draw cadence with identical continuous simulation/shader sampling. Adaptive/reduced caps stay authoritative.
   const targetFps = !visible ? 0 : rm ? (settled ? 0 : 60) : settled && pub.state === 'rest' && sim.level < 0.01 ? (S.restFps===30?30:60) : 60;
   const pad = Math.max(wx, wy) + Math.abs(lag);
@@ -501,7 +517,7 @@ export function __resetHorizonForTests(): void {
   Object.assign(pub, { mode: 'closed', state: 'rest', micOn: false, energy: 0, reduced: false, dark: false, settings: { ...HORIZON_DEFAULTS }, visionKind: null, visionStage: 'none' });
   Object.assign(sim, { on: 0, lastMs: -1, time: 0, prof: { ...STATE_PROFILES.rest }, dark: 0, ringF: 1, anchor: null, stage: null,
     px: NaN, py: NaN, vx: 0, vy: 0, moving: false, peak: 0, ripples: [], level: 0, flash: 0, breathT0: 0, breathMs: STATE_PROFILES.rest.breathMs,
-    aperture: 0, defocus: 0, shutterAt: -1e9, frame: 0, sweep: 0, sweepRate: 0, focus: 0, shutter: 0, lastVisionStage: 'none', visionAt: 0, lastVisionKind: null, hot: 0,
+    aperture: 0, defocus: 0, shutterAt: -1e9, frame: 0, sweep: 0, sweepRate: 0, focus: 0, shutter: 0, lastVisionStage: 'none', visionAt: 0, lastVisionKind: null, hot: 0, mic: 0,
     E: 0, oscPhase: 0, beamPhase: 0, tunnelA: 0, tunnelFlow: 0, tunnelT: 0, arrival: 0, tunnelMouth: 0, tunnelExit: 0, miniHold: 0 });
   tunnelRun = null; tunnelSeq = 0;
 }

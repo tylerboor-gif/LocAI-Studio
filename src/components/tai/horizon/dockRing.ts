@@ -7,7 +7,7 @@
  * Animation on opacity, and which flashes on real playback marks. It never
  * lenses anything.
  */
-import { horizon, subscribeHorizon, subscribeMarks, ringTint, ambientHot, GEOMETRY, STATE_PROFILES, VISION_PROFILES, LENS_TIGHTEN } from './horizonBus';
+import { horizon, subscribeHorizon, subscribeMarks, ringTint, ambientHot, liveMicMarker, GEOMETRY, STATE_PROFILES, VISION_PROFILES, LENS_TIGHTEN } from './horizonBus';
 
 export class DockRing {
   private wrap = document.createElement('div');
@@ -72,7 +72,7 @@ export class DockRing {
 
   private draw(size: number, dpr: number, Rh: number): void {
     const st = horizon.state, W = Math.round(size * dpr), c = W / 2, rh = Rh * dpr;
-    const tint = ringTint(st.state, st.micOn), hot = ambientHot(st.state, st.micOn);
+    const tint = ringTint(st.state, st.micOn), hot = ambientHot(st.state, st.micOn), mic = liveMicMarker(st.state, st.micOn);
     // v6.8.5.3 Gate E reissue (E): a hot ambient microphone turns the Mini's ring a restrained red (the core stays calm).
     const col = hot ? (st.dark ? [1.0, 0.30, 0.32] : [0.86, 0.16, 0.20]) : st.dark ? [0.86 * tint[0], 0.89 * tint[1], tint[2]] : [0.62 * tint[0], 0.76 * tint[1], tint[2]];
     const w = 0.02 * STATE_PROFILES[st.state].ringWidth;
@@ -101,7 +101,7 @@ export class DockRing {
         img.data[o + 3] = alpha * 255;
       }
       ctx.putImageData(img, 0, 0);
-      if (cv === this.base && hot) {
+      if (cv === this.base && (hot || mic)) {
         // …with one clear red dot ON the ring at 12 o'clock while the ambient microphone is capturing.
         ctx.save(); ctx.globalAlpha = st.settings.opacity; ctx.fillStyle = st.dark ? '#ff4d52' : '#db2a33';
         ctx.beginPath(); ctx.arc(c, c - rh, Math.max(3 * dpr, rh * 0.06), 0, Math.PI * 2); ctx.fill(); ctx.restore();

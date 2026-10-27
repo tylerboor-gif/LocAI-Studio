@@ -559,16 +559,21 @@ export class TaiScene {
       } else this.aCol.fill(0, base, base + SEG * 6);
     }
     // Core, rings, dust.
-    const rc = this.runtime.micOn ? [1,0.04,0.09] : this.runtime.speaking ? [1,0.72,0.2] : this.runtime.state==='processing' ? [0.75,0.4,1] : this.runtime.state==='transcribing' ? [0.2,1,0.85] : this.runtime.state==='interrupted' ? [1,0.48,0.15] : this.runtime.state==='error' ? [0.4,0.42,0.48] : hc;
-    const speechPulse=this.runtime.speaking&&!reduce ? 0.12*Math.sin(this.time*8) : 0;
+    // v6.8.6 Gate C: the live microphone's red core belongs to listening only; deliberating, speaking, processing,
+    // transcribing and interrupted show their own colour while the horizon's 12 o'clock marker says the mic is live.
+    const st = this.runtime.state, listeningHot = this.runtime.micOn && (st === 'listening' || st === 'rest');
+    const rc = st==='deliberating' ? [0.28,0.66,1] : listeningHot ? [1,0.04,0.09] : this.runtime.speaking ? [1,0.72,0.2] : this.runtime.state==='processing' ? [0.75,0.4,1] : this.runtime.state==='transcribing' ? [0.2,1,0.85] : this.runtime.state==='interrupted' ? [1,0.48,0.15] : this.runtime.state==='error' ? [0.4,0.42,0.48] : hc;
+    // Deliberating: a slow orbit and a slow, deep swell instead of speech's quick pulse (a bridge line may be playing).
+    const deliberating = st === 'deliberating';
+    const speechPulse=reduce ? 0 : deliberating ? 0.07*Math.sin(this.time*1.3) : this.runtime.speaking ? 0.12*Math.sin(this.time*8) : 0;
     this.core.scale.setScalar(1 + speechPulse + 0.06 * Math.sin(this.time * 4) * (reduce ? 0 : 1) + Math.min(1.6, e) * 0.22 + this.charge * 0.3);
-    const spin = reduce ? 0 : 1;
+    const spin = reduce ? 0 : deliberating ? 0.4 : 1;
     this.icoA.rotation.x += dt * (0.3 + e * 2.2) * spin; this.icoA.rotation.y += dt * (0.2 + e * 1.5) * spin;
     this.icoB.rotation.x -= dt * (0.5 + e * 3) * spin; this.icoB.rotation.z += dt * (0.4 + e * 2) * spin;
     (this.icoA.material as THREE.LineBasicMaterial).color.setRGB(rc[0] * 0.7, rc[1] * 0.7, rc[2] * 0.7);
     (this.icoB.material as THREE.LineBasicMaterial).color.setRGB(rc[0], rc[1], rc[2]);
     (this.icoA.material as THREE.LineBasicMaterial).opacity = 0.35 + Math.min(0.5, e * 0.3);
-    this.glow.c.set(this.runtime.micOn ? rc : [rc[0] * 0.7 + 0.3, rc[1] * 0.7 + 0.3, rc[2] * 0.7 + 0.3], 0);
+    this.glow.c.set(listeningHot ? rc : [rc[0] * 0.7 + 0.3, rc[1] * 0.7 + 0.3, rc[2] * 0.7 + 0.3], 0);
     this.glow.s[0] = 40 + Math.min(1.6, e) * 45 + Math.sin(this.time * 6) * 4 * spin; this.glow.a[0] = 0.55 + Math.min(0.45, e * 0.3);
     for (const rg of this.rings) {
       rg.m.rotation.z += dt * rg.spin * (1 + e * 3 + this.charge * 6) * spin;

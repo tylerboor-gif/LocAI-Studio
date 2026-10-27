@@ -35,14 +35,31 @@ export const TAI_CLUSTERS: readonly TaiCluster[] = [
 ];
 export const TAI_BASE_COLOR: readonly [number, number, number] = [0.42, 0.62, 1];
 
-export interface TaiRuntimeVisual {micOn:boolean;speaking:boolean;state:'rest'|'listening'|'transcribing'|'processing'|'speaking'|'interrupted'|'error';fixture:boolean}
-/** One projection for Apple/Grok and full/mini. Neither permission nor model intent means audio is active. */
+export interface TaiRuntimeVisual {micOn:boolean;speaking:boolean;state:'rest'|'listening'|'transcribing'|'processing'|'deliberating'|'speaking'|'interrupted'|'error';fixture:boolean;
+ /** v6.8.6 — a cloud lane or owner shortcut is running for the active reply (real heartbeats), or just failed. */
+ escalation?:{lane:'apple-cloud'|'macgpt'|'shortcut';shortcut:string;elapsedMs:number;failed?:string}}
+/** One projection for Apple/Grok and full/mini. Neither permission nor model intent means audio is active.
+ *  v6.8.6: `deliberating` while the active reply's cloud lane (or owner shortcut) is running, from its heartbeats; it
+ *  outranks a short bridge line being spoken. A lane that failed shows `error` with its reason until the fallback
+ *  answer starts playing (or, typed, until it completes). */
 export function taiRuntimeVisual(s?:import('../../utils/tai/sessionProtocol').TaiSessionV1):TaiRuntimeVisual {
  const fixture=s?.mode==='fixture';const live=!!s&&!['idle','stopped','error'].includes(s.state);
  const micOn=live&&!fixture&&s?.mode!=='text'&&s?.captureActive===true;
  const speaking=live&&!fixture&&!!s?.playbackResponseId;
- const state=s?.state==='error'?'error':speaking?'speaking':s?.state==='interrupted'?'interrupted':s?.state==='transcribing'?'transcribing':s&&['deciding','responding','connecting','recovering','requesting-permission'].includes(s.state)?'processing':micOn?'listening':'rest';
- return {micOn,speaking,state,fixture};
+ const reply=live&&s?.activeResponseId?s.turns.find((t):t is import('../../utils/tai/sessionProtocol').TaiAssistantTurnV1=>t.role==='assistant'&&t.responseId===s.activeResponseId):undefined;
+ const cloud=reply?.route?.cloud;
+ const deliberating=cloud?.state==='running';
+ const cloudFailed=cloud?.state==='failed'&&!speaking&&reply?.delivery==='generated';
+ const state=s?.state==='error'?'error':deliberating?'deliberating':speaking?'speaking':cloudFailed?'error':s?.state==='interrupted'?'interrupted':s?.state==='transcribing'?'transcribing':s&&['deciding','responding','connecting','recovering','requesting-permission'].includes(s.state)?'processing':micOn?'listening':'rest';
+ const escalation=cloud&&(deliberating||cloudFailed)?{lane:cloud.lane,shortcut:cloud.shortcut,elapsedMs:cloud.elapsedMs??0,...(cloudFailed?{failed:cloud.reason??'The cloud request failed'}:{})}:undefined;
+ return {micOn,speaking,state,fixture,...(escalation?{escalation}:{})};
+}
+/** v6.8.6 — the composer footer's words for a running lane: "Thinking in Apple's cloud · 14s", "Asking MacGPT · 9s",
+ *  "Running Morning Brief · 6s"; and for one that failed, its reason. Elapsed time comes from heartbeats. */
+export function escalationLabel(e:NonNullable<TaiRuntimeVisual['escalation']>):string{
+ if(e.failed)return e.failed;
+ const secs=`${Math.max(0,Math.round(e.elapsedMs/1000))}s`;
+ return e.lane==='apple-cloud'?`Thinking in Apple’s cloud · ${secs}`:e.lane==='macgpt'?`Asking MacGPT · ${secs}`:`Running ${e.shortcut} · ${secs}`;
 }
 
 /** Which cluster a LocAI destination lights. Gallery/Accounts are not routing lobes. */
