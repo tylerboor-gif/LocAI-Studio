@@ -251,10 +251,20 @@ Diagnosis and fixes:
 - Tests: `tests/live-session/v686-shortcuts.ts` (10 checks PASS), `tests/live-session/v686-shortcuts-boundary.ts` (4 checks PASS, source-static). `tai-native-broker.ts` module-list expectation updated for the new module.
 - Found and fixed while testing: a run sent right after a cancel got `busy` because the old process was still exiting. The runner now lets one run wait for a run that is already stopping, and the adapter calls `cancel` explicitly on abort before releasing its queue. Covered by sim A21 and the queue test.
 
+### Corrective — A22 RTF output and toolchain pin (2026-10-27)
+
+- **A22-rtf-output-is-plain-text (`v686-shortcuts`, 21/22 since `348faa7`).** Output was `Caf ’s {ok}`: the é was dropped.
+- **Cause: platform difference, not a logic defect.** The RTF path is `shortcutsPlainText(fromRTF:)` in `scripts/tai-native/Senses/ShortcutsRunner.swift` (Foundation only, no AppKit). It decoded each `\'hh` byte with `String(data:encoding: .windowsCP1252)`. A probe on Swift 6.2, Linux: `windowsCP1252 decode of 0xE9: nil`, while `isoLatin1` decodes it to `é`. swift-corelibs-foundation has no Windows-1252 decoder, so the byte was dropped without error. Mac Foundation supports Windows-1252, so the platforms differed. The parser logic is right on both: the same bytes decode identically through a table. (The Mac result is inferred from API support; it was not run here.)
+- **Fix:** `windows1252Scalar` maps each byte explicitly: 0x80–0x9F through the Windows-1252 table, every other byte as its Latin-1 code point. No encoding lookup. Commit `e2c0e90`.
+- **Not added:** the AppKit (`NSAttributedString`) branch proposed in the corrective brief. The runner never used AppKit, so adding one would change Mac behaviour and could not be verified on Linux.
+- **Evidence:** `shortcuts-sim` 22/22 on Swift 6.2 and `live-session v686-shortcuts` PASS (`docs/qualification/v6.8.6/evidence/pin-swift-6.2/`). A22's expectation is unchanged.
+- **Toolchain pin:** Swift 6.2 release, archive SHA-256 and GPG check in `GATE_0_INVENTORY.md` § Swift toolchain. All Swift simulations in this entry were run on that pin.
+- **ONNX:** the documented `NODE_USE_ENV_PROXY=1 GLOBAL_AGENT_HTTPS_PROXY='' NODE_EXTRA_CA_CERTS=/root/.ccr/ca-bundle.crt npm ci` works under the proxy with postinstall enabled (exit 0, `onnxruntime-node` loads). Recorded in `GATE_0_INVENTORY.md` § Dependency install.
+
 ## Resume (fresh session)
 
 1. `git fetch origin claude/inspiring-goodall-ph6z3n && git checkout claude/inspiring-goodall-ph6z3n`
-2. Toolchain (not committed): repeat the download, GPG check and extract steps from `GATE_0_INVENTORY.md` into `/workspace/.locai-swift`; then `export LOCAI_SWIFTC=/workspace/.locai-swift/swift-6.2-RELEASE-ubuntu24.04/usr/bin/swiftc`.
+2. Toolchain (not committed): repeat the pinned download, SHA-256, GPG check and extract steps from `GATE_0_INVENTORY.md` § Swift toolchain into `/workspace/.locai-swift`; then `export LOCAI_SWIFTC=/workspace/.locai-swift/swift-6.2-RELEASE-ubuntu24.04/usr/bin/swiftc`.
 3. `NODE_USE_ENV_PROXY=1 GLOBAL_AGENT_HTTPS_PROXY='' NODE_EXTRA_CA_CERTS=/root/.ccr/ca-bundle.crt npm ci`
 4. Continue at the first gate whose box below is unchecked.
 

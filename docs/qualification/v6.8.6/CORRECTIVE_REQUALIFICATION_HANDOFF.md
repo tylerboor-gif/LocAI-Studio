@@ -1,10 +1,58 @@
 # v6.8.6 — corrective handoff (after FAIL qualification)
 
-**Status: E8 decided; corrective frozen at `c73301b`. Requalification NOT RUN (pending: one full, uncached grid run on that SHA).** Not qualified. Not RELEASED.
+**Status: E8 decided, A22 fixed, toolchain pinned. Corrective frozen at `e2c0e90` (source of record for the next requalification). Requalification NOT RUN (pending: one full, uncached grid run on that SHA).** Not qualified. Not RELEASED.
 
 The FAIL report at `4c90cb2` (QUALIFICATION_REPORT.md, FINAL_QUALIFICATION.md) is **superseded for the next candidate** and kept as historical evidence. Its grid receipts are in `evidence/`.
 
-## Current: E8 decision, leak rule and NOT RUN (frozen `c73301b`)
+## Current (round 2): A22, Swift pin, ONNX — frozen `e2c0e90`
+
+| Field | Value |
+|---|---|
+| Frozen source SHA | `e2c0e903242cb067aca24f38e754157a7bb45d7a` |
+| Parent | `33242dd` (the E8 record below) |
+| Tree | `4b9e445afc3270f439471336dda788e382f4c74a` |
+| Product/test source fingerprint | `993a70914e337cce812f09de2efadc63493ee9691419aaf8375a82e52bd0070c` (1,332 blobs) |
+| Change | `scripts/tai-native/Senses/ShortcutsRunner.swift` only |
+
+### A22-rtf-output-is-plain-text: platform difference, fixed
+
+- The failure was real on Linux, not in the logic. `\'hh` bytes were decoded with `String(data:encoding: .windowsCP1252)`. swift-corelibs-foundation has no Windows-1252 decoder (`nil`), so é was dropped. Mac Foundation has one.
+- Fix: an explicit Windows-1252 table, so both platforms give the same result. A22's expectation is unchanged. Not weakened.
+- The AppKit branch proposed in the brief was not added. The runner never used AppKit, so it would change Mac behaviour and could not be verified here.
+- Evidence: `shortcuts-sim` 22/22, `live-session v686-shortcuts` PASS on the pinned toolchain.
+- The "Pre-existing FAIL: A22" statements below are superseded.
+
+### Toolchain pin
+
+- Pin: **Swift 6.2 release (`swift-6.2-RELEASE`, Ubuntu 24.04)**, archive SHA-256 `8e3d63a3371caad495e694414b9b9a22c5f68c6473077406c7296472a41bc077`, GPG VALIDSIG `52BB7E3DE28A71BE22EC05FFEF80A866B47A981F`. Procedure in `docs/build-contract/v6.8.6/GATE_0_INVENTORY.md` § Swift toolchain.
+- Every simulation result below was run on this pin. The earlier 6.0.3 results (the `corrective-e8` folder and the E8 table) are superseded by the pinned results.
+
+### ONNX install
+
+- Qualification install: `NODE_USE_ENV_PROXY=1 GLOBAL_AGENT_HTTPS_PROXY='' NODE_EXTRA_CA_CERTS=/root/.ccr/ca-bundle.crt npm ci`, postinstall enabled. Verified exit 0, `onnxruntime-node` loads. Documented in `GATE_0_INVENTORY.md` § Dependency install.
+- `npm ci --ignore-scripts` is **not** a qualification install. Earlier focused runs used it; they are superseded.
+
+### Focused results (frozen `e2c0e90`, Swift 6.2)
+
+| Command | Exit | Result |
+|---|---|---|
+| `npm run tai:ambient-sim` | 0 | 44 correct (42 engine scenarios, N1, N2), 0 wrong |
+| `npm run tai:bargein-sim` | 0 | exit 0. Its 24 WRONG marks are all in the legacy v6.8.3 column, which the consumer asserts must reproduce the defects. Engine column correct, with 3 documented known-limit rows |
+| `npm run tai:voice-input-sim` | 0 | 15/15 correct |
+| `npm run tai:shortcuts-sim` | 0 | **22/22 correct** (A22 passes) |
+| `npm run tai:screen-geometry-sim` | 0 | 5/5 correct |
+| `run-suites --suite live-session v686-shortcuts` | 0 | PASS (22 rows, all correct) |
+| `live-session tai-ambient`, `tai-voice-bargein`, `tai-voice-yield`, `v686-mic`, `v686-iphone-senses`, `tai-senses` | 0 | all PASS |
+| `run-suites --suite artifact-contracts sim-not-run` | 0 | 3 PASS |
+| `npm run check:version` | 0 | `check-version: 6.8.6 ✓` |
+| `npm run typecheck` | 0 | |
+| `npm run build` | 0 | built |
+
+Logs, each with the Swift version in its header: `docs/qualification/v6.8.6/evidence/pin-swift-6.2/`.
+
+Requalification is still the next step, unchanged: one full, uncached grid on `e2c0e90`, from the start. This round did not run it.
+
+## Current (round 1): E8 decision, leak rule and NOT RUN (frozen `c73301b`)
 
 | Field | Value |
 |---|---|
@@ -68,7 +116,7 @@ Before the fix, at `348faa7` with the `Step` enum restored (the file did not com
 - Why a full run: product source changed after the last full run (`src/utils/tai/appleContext.ts`, `src/utils/governor/apple.ts`, `src/utils/tai/brains/appleBrain.ts`), and the test harness changed (`scenarios.swift`, `evidence.ts`, the five sims, the live-session consumers). Earlier passes do not carry over.
 - The FAIL reports at `4c90cb2` keep their supersession banners and stay as historical evidence. The new run goes in a new report.
 - Expect a NOT RUN to count as a failure in the grid. Set `LOCAI_SWIFTC` to a Swift toolchain, or the Swift-dependent files FAIL.
-- Open item for the reviewer: `v686-shortcuts` (A22) is a pre-existing FAIL on this Linux toolchain. Decide whether that is a product defect, a Linux-only harness difference, or a harness fix, before the grid is read.
+- ~~Open item: `v686-shortcuts` (A22)~~ **Resolved in round 2** (platform difference, fixed in `e2c0e90`). The grid must show A22 22/22.
 - `npm run lint` remains informational debt, as before.
 
 ## History

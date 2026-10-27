@@ -21,15 +21,27 @@ Note: the top of `BUILD_STATE.md` still shows the earlier failed-run banner ("QU
 
 The plan names the branch `feat/v6.8.6-apple-cloud-shortcuts`. This cloud session can only push to `claude/inspiring-goodall-ph6z3n`, and that branch starts exactly at `5130637`. On 2026-10-27 the owner chose to **build on the session branch** (decision D-01 in `PROGRESS.md`). In every v6.8.6 document, `feat/v6.8.6-apple-cloud-shortcuts` is the logical name, and `claude/inspiring-goodall-ph6z3n` is the git ref that holds the work. Ancestry is preserved; nothing is force-pushed.
 
-## Swift toolchain (cloud environment)
+## Swift toolchain (cloud environment) — pinned
 
-The procedure is the one in `docs/build-contract/v6.8.5.4/reissue/HANDOFF.md`, repeated here:
+**Pin: Swift 6.2 release, `swift-6.2-RELEASE`, Ubuntu 24.04 archive.** Every Swift simulation in v6.8.6 runs on this exact release, and every simulation result records its version. Earlier notes that said "6.2.1" (v6.8.5 cross-model handoff) and the 6.0.3 toolchain used in the 2026-10-27 corrective session are not the pin. Results obtained with them are labelled as such. The procedure replaces the earlier one copied from `v6.8.5.4/reissue/HANDOFF.md`.
 
-- Archive: `https://download.swift.org/swift-6.2-release/ubuntu2404/swift-6.2-RELEASE/swift-6.2-RELEASE-ubuntu24.04.tar.gz`, 1,007,380,084 bytes, SHA-256 `8e3d63a3371caad495e694414b9b9a22c5f68c6473077406c7296472a41bc077`. This matches the v6.8.5.4 record byte for byte.
-- Detached signature `.sig` from the same location. GPG in an isolated keyring, with the key bundle `swiftlang/swift-org-website/main/keys/all-keys.asc`: **GOODSIG / VALIDSIG `52BB7E3DE28A71BE22EC05FFEF80A866B47A981F`** (Swift 6.x Release Signing Key). This fingerprint matches the one recorded in v6.8.5.4.
-- Installed at `/workspace/.locai-swift/swift-6.2-RELEASE-ubuntu24.04` (not committed). `swiftc --version` reports `Swift version 6.2 (swift-6.2-RELEASE)`, target `x86_64-unknown-linux-gnu`.
-- Baseline check: `LOCAI_SWIFTC=… node scripts/run-suites.mjs --suite live-session tai-voice-bargein tai-ambient` → **2 files / 2 PASS** (barge-in and ambient sims compiled and ran). This is the known-good baseline for later Linux simulations.
-- Dependency install: plain `npm ci` failed at `onnxruntime-node`'s postinstall (`ECONNRESET`). The workaround documented in `docs/build-contract/v6.8.5.3/GATE-F.md` worked: the single invocation `NODE_USE_ENV_PROXY=1 GLOBAL_AGENT_HTTPS_PROXY='' NODE_EXTRA_CA_CERTS=/root/.ccr/ca-bundle.crt npm ci`. No persistent proxy change, no TLS bypass, and no lockfile change. Node v22.22.0.
+Steps. Work in a scratch directory outside the repository and do not commit the toolchain.
+
+1. **Archive.** `https://download.swift.org/swift-6.2-release/ubuntu2404/swift-6.2-RELEASE/swift-6.2-RELEASE-ubuntu24.04.tar.gz`. Size **1,007,380,084 bytes**. SHA-256 **`8e3d63a3371caad495e694414b9b9a22c5f68c6473077406c7296472a41bc077`**.
+2. **Signature.** The same URL with `.sig` appended.
+3. **Key.** `https://swift.org/keys/release-key-swift-6.x.asc`. Fingerprint **`52BB 7E3D E28A 71BE 22EC 05FF EF80 A866 B47A 981F`** (long ID `EF80A866B47A981F`). Import into an isolated keyring: `gpg --homedir <dir>/gnupg --batch --import release-key-swift-6.x.asc`.
+4. **Verify before extracting.** `sha256sum` must print the SHA-256 in step 1. `gpg --homedir <dir>/gnupg --batch --status-fd 1 --verify <tar>.sig <tar>` must print `GOODSIG` and `VALIDSIG 52BB7E3DE28A71BE22EC05FFEF80A866B47A981F`. "not certified with a trusted signature" is expected in an isolated keyring. Any other result: stop, and do not extract.
+5. **Extract** with `tar -xzf`. Then `<dir>/swift-6.2-RELEASE-ubuntu24.04/usr/bin/swiftc --version` must print `Swift version 6.2 (swift-6.2-RELEASE)`, target `x86_64-unknown-linux-gnu`.
+6. **Point the simulations at it:** `export LOCAI_SWIFTC=<dir>/swift-6.2-RELEASE-ubuntu24.04/usr/bin/swiftc`.
+
+Verified 2026-10-27 (corrective): the archive size and SHA-256 match step 1, the signature verifies with the fingerprint in step 3, and `swiftc --version` prints the pin. Logs: `docs/qualification/v6.8.6/evidence/pin-swift-6.2/`.
+
+## Dependency install (ONNX) under the proxy
+
+- **Qualification install:** `NODE_USE_ENV_PROXY=1 GLOBAL_AGENT_HTTPS_PROXY='' NODE_EXTRA_CA_CERTS=/root/.ccr/ca-bundle.crt npm ci`. Run it exactly like this, with postinstall scripts enabled. Verified 2026-10-27: exit 0, and `onnxruntime-node` loads. No TLS bypass and no lockfile change. This is the invocation recorded in the `v6.8.5.3/GATE-F.md` workaround and in the v6.8.6 qualification report.
+- **Do not use `npm ci --ignore-scripts` for qualification.** Without the postinstall, the ONNX native binding is missing and ONNX-dependent suites cannot run.
+- **Plain `npm ci`** fails at `onnxruntime-node`'s postinstall download (`ECONNRESET`) under this proxy. If the invocation above also fails, record the ONNX-dependent suites as **BLOCKED (environment)**, never PASS.
+- Node v22.22.0 in the cloud container.
 
 ## Inventory
 
