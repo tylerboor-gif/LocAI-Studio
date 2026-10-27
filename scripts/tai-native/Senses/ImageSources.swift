@@ -75,7 +75,10 @@ func screenTargets() async throws -> [[String: Any]] {
     let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
     let displays: [[String: Any]] = content.displays.map { ["kind": "display", "id": "display-\($0.displayID)", "label": "Display \($0.displayID)", "width": $0.width, "height": $0.height] }
     let windows: [[String: Any]] = content.windows.filter { $0.isOnScreen && $0.frame.width >= 80 && $0.frame.height >= 60 }.prefix(60).map {
-        ["kind": "window", "id": "window-\($0.windowID)", "label": "\($0.owningApplication?.applicationName ?? "App") — \($0.title ?? "Untitled")"]
+        // v6.8.6 Gate F: the iPhone Mirroring app's window is a named, look-only target (no clicks or typing into the phone).
+        isIPhoneMirroring($0.owningApplication?.bundleIdentifier)
+            ? ["kind": "window", "id": "window-\($0.windowID)", "label": "iPhone Mirroring", "named": "iphone-mirroring"]
+            : ["kind": "window", "id": "window-\($0.windowID)", "label": "\($0.owningApplication?.applicationName ?? "App") — \($0.title ?? "Untitled")"]
     }
     return displays + windows
 }
@@ -133,8 +136,11 @@ final class ScreenSource: ImageSource {
 }
 
 // ── camera: built, not enabled for TAI on his own ────────────────────────────────────────────────
-/// VERIFY (macOS 26): device type names for built-in, external (USB) and Continuity Camera devices.
-func cameraDeviceTypes() -> [AVCaptureDevice.DeviceType] { [.builtInWideAngleCamera, .external, .continuityCamera] }
+/// VERIFY (macOS 26): device type names for built-in, external (USB), Continuity Camera and (v6.8.6 Gate F) Desk View.
+func cameraDeviceTypes() -> [AVCaptureDevice.DeviceType] { [.builtInWideAngleCamera, .external, .continuityCamera, .deskViewCamera] }
+/// VERIFY (macOS 26): the iPhone Mirroring app's bundle identifier.
+let IPHONE_MIRRORING_BUNDLE_IDS: Set<String> = ["com.apple.ScreenContinuity"]
+func isIPhoneMirroring(_ bundleId: String?) -> Bool { bundleId.map { IPHONE_MIRRORING_BUNDLE_IDS.contains($0) } ?? false }
 func cameraDevices() -> [AVCaptureDevice] {
     AVCaptureDevice.DiscoverySession(deviceTypes: cameraDeviceTypes(), mediaType: .video, position: .unspecified).devices
 }
@@ -146,7 +152,7 @@ func cameraPermission() -> String {
     }
 }
 func cameraKind(_ d: AVCaptureDevice) -> String {
-    d.deviceType == .continuityCamera ? "continuity" : d.deviceType == .external ? "external" : "built-in"
+    d.deviceType == .deskViewCamera ? "desk-view" : d.deviceType == .continuityCamera ? "continuity" : d.deviceType == .external ? "external" : "built-in"
 }
 
 /// Captures still images and bounded frames from one camera in memory. The session stops as soon as it is done, so
@@ -287,7 +293,7 @@ final class ImageSourceModule: BrokerModule {
                 catch { call.fail("screen-unavailable", "Screen sources are unavailable: \(error)", .unavailable) }
             }
         case "cameras":
-            call.finish(["cameras": cameraDevices().map { ["id": $0.uniqueID, "label": $0.localizedName, "kind": cameraKind($0)] }, "permission": cameraPermission(), "taiCameraUse": TAI_CAMERA_USE])
+            call.finish(["cameras": cameraDevices().map { ["id": $0.uniqueID, "label": cameraKind($0) == "desk-view" ? "Desk View (iPhone)" : $0.localizedName, "kind": cameraKind($0)] }, "permission": cameraPermission(), "taiCameraUse": TAI_CAMERA_USE])
         case "look":
             let sourceId = call.args["source"] as? String ?? ""
             guard sourceId == "camera" || sourceId == "screen" else {

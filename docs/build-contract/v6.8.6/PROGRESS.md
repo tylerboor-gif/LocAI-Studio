@@ -6,7 +6,13 @@ Baseline `51306371d2905cb96e11fc3efa49dbebb02e8ec1` (v6.8.5.4, qualified 334/334
 
 ## Current gate
 
-**Gates A–E complete.** Next: Gate F (iPhone-assisted senses: Desk View, iPhone Mirroring).
+**Gates A–F complete.** Next: Gate G (macOS 27 readiness, inert on 26.5.2).
+
+### Gate F summary
+- Native (VERIFY): `cameraDeviceTypes()` adds `.deskViewCamera`; `cameraKind` → `desk-view`, label "Desk View (iPhone)"; screen targets mark the iPhone Mirroring window (`com.apple.ScreenContinuity`, VERIFY) as `named: iphone-mirroring`, labelled "iPhone Mirroring" (no window title).
+- TS: `look.ts iphoneLookHint` ("desk"/"desk view" → Desk View camera; "phone screen"/"iPhone Mirroring" → the window; "my phone" → asks between iPhone camera / Desk View / Mirroring through the existing choice flow, answers like "the screen" or "the camera" understood); `lookDirect.directLook` plain unavailable sentences; a Continuity conflict is reported once with LocAI Senses' own reason, never retried. Ordinary "look at my screen" is unchanged (displays only).
+- Fixture twin: `iphone-continuity`, `continuity-conflict` behaviours.
+- Tests: `tests/live-session/v686-iphone-senses.ts` (5 PASS); existing look suites (`v6853-direct-look`, `v6853-look-choice-recovery`, `tai-qwen-vision`, `tai-look-intents`) re-run PASS.
 
 ### Gate E summary
 - Native: `Voice/InputChoice.swift` (Foundation only; resolution, kinds, voice-processing override report, lost detection) — **Linux simulation 6/6** (`scripts/tai-native/voice-input-sim.mjs`). `Voice/AudioInputs.swift` (Core Audio VERIFY adapters: enumerate inputs, read the system default, set the device on LocAI Voice's own engine input unit only, read back the actual device, `setVoiceProcessingEnabled`). `VoiceModule.swift`: `inputs` op; `start {inputUID, voiceProcessing}` selects before reading the tap format; if voice processing replaces the chosen device, voice processing is turned off for that capture and the combination is reported; `inputFallback` / `inputLost` events. `build.mjs` Voice source list updated.
@@ -66,7 +72,7 @@ Baseline `51306371d2905cb96e11fc3efa49dbebb02e8ec1` (v6.8.5.4, qualified 334/334
 - [x] Gate C — deliberating state, spoken bridge, hot-mic precedence (screenshots pending, see summary)
 - [x] Gate D — owner shortcuts: discovery, approval, run, recipes
 - [x] Gate E — microphone picker and echo cancellation
-- [ ] Gate F — iPhone-assisted senses
+- [x] Gate F — iPhone-assisted senses
 - [ ] Gate G — macOS 27 readiness
 - [ ] Gate S — temporary smoke panel → **STOP for owner results**
 - [ ] Gate H — closeout → **STOP, ready for Sonnet**
@@ -103,3 +109,4 @@ Decisions the plan did not settle. Owner decisions are marked; builder decisions
 | D-23 | A lost chosen mic is announced visibly (Mic pill "· fallback" and popover notice) and recorded, not spoken. | Builder | A spoken line outside a reply would confuse playback tracking in the frozen session model. VERIFY with the owner whether a spoken line is wanted. |
 | D-24 | A device chosen by voice or picker applies at the next mic start, like the echo test. | Builder | Changing the device mid-capture needs a restart; one consistent rule. |
 | D-25 | When voice processing replaces the chosen device, LocAI Voice keeps the owner's mic and turns voice processing off for that capture; TS then stops requesting that combination and shows the reason. | Builder | "Disable that combination with the reason instead of pretending." |
+| D-26 | "Look at my phone" offers every iPhone source present (iPhone camera, Desk View, iPhone Mirroring); a single one is used without asking. | Builder | Plan names camera vs Mirroring; Desk View is also an iPhone camera, so it's listed rather than silently preferred. |

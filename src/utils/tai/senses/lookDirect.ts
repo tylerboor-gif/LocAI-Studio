@@ -17,7 +17,7 @@ import type { TaiSessionMode } from '../sessionProtocol';
 import { NativeCallError } from '../nativeClient';
 import { screenTargets } from './vision';
 import {
-  captureLook, confirmLook, ensureVisionReady, lookCameras, lookOperationCurrent, lookOperationSignal, lookRequest, lookState, lookSurface, requestLook, setLookPhase, showCapture, takeArmedLook,
+  iphoneLookHint, captureLook, confirmLook, ensureVisionReady, lookCameras, lookOperationCurrent, lookOperationSignal, lookRequest, lookState, lookSurface, requestLook, setLookPhase, showCapture, takeArmedLook,
   type ArmedLook, type LookCapture, type LookSource,
 } from './look';
 
@@ -141,6 +141,12 @@ export function parseLookTarget(text: string, options: readonly LookTargetOption
   if (ordinals.length) rest = rest.filter(w => w !== 'one');                       // "the second one"
   if (rest.length === 1 && rest[0] in CARDINAL) picks.add(CARDINAL[rest[0]]);
   if (options.length === 1 && /^\W*(?:yes|yeah|yep|yup|sure|ok(?:ay)?|go ahead|do it|use it|please)\b/i.test(text.trim())) picks.add(0);
+  // v6.8.6 Gate F: the "camera or its screen?" question for the iPhone — "the screen" / "mirroring" or "the camera".
+  if (!picks.size && options.some(o => o.id.startsWith('screen:')) && options.some(o => o.id.startsWith('camera:'))) {
+    const kind = said.has('screen') || said.has('mirroring') || said.has('mirror') ? 'screen:' : said.has('camera') || said.has('cam') ? 'camera:' : null;
+    const of = kind ? options.map((o, i) => o.id.startsWith(kind) ? i : -1).filter(i => i >= 0) : [];
+    if (of.length === 1) picks.add(of[0]);
+  }
   if (picks.size !== 1) return null;
   const [i] = picks;
   return i < options.length ? i : null;
@@ -217,6 +223,8 @@ export function lookChoiceLapsedText(why: Lapse, source: LookSource): string {
 export interface DirectLookDeps {
   cameras(): Promise<Array<{ id: string; label: string; kind?: string }>>;
   displays(): Promise<LookTargetOption[]>;
+  /** v6.8.6 Gate F — named window targets (iPhone Mirroring). Optional: absent means none. */
+  namedWindows?(): Promise<Array<LookTargetOption & { named: string }>>;
   ready(): Promise<unknown>;
   capture(o: { source: LookSource; deviceId?: string; target?: string; signal: AbortSignal }): Promise<LookCapture>;
   /** The launcher's slot binding (tests inject; production posts /tai/local/vision/confirm). */
@@ -225,6 +233,7 @@ export interface DirectLookDeps {
 export const NATIVE_LOOK: DirectLookDeps = {
   cameras: lookCameras,
   displays: async () => (await screenTargets()).targets.filter(t => t.kind === 'display').map(t => ({ id: t.id, label: t.label })),
+  namedWindows: async () => (await screenTargets()).targets.filter(t => t.kind === 'window' && t.named).map(t => ({ id: t.id, label: t.label, named: t.named! })),
   ready: ensureVisionReady,
   capture: o => captureLook(o),
 };
@@ -236,10 +245,15 @@ const say = (text: string, reason: string): DirectLookResult => ({ kind: 'reply'
  * Run one owner-requested look and return it ARMED for this turn (or the truthful sentence TAI says instead).
  * `target` is set when the owner already chose (an answer to "Which screen?"); it is revalidated before capture.
  */
-export async function directLook(o: { source: LookSource; question: string | null; origin: TaiTurnOrigin | undefined; heard: string; mode?: TaiSessionMode; signal?: AbortSignal; deps?: DirectLookDeps; target?: LookTargetOption; sessionId?: string }): Promise<DirectLookResult> {
+export async function directLook(o: { source: LookSource; question: string | null; origin: TaiTurnOrigin | undefined; heard: string; mode?: TaiSessionMode; signal?: AbortSignal; deps?: DirectLookDeps; target?: LookTargetOption; sessionId?: string; confirmed?: boolean }): Promise<DirectLookResult> {
   const deps = o.deps ?? NATIVE_LOOK;
-  const what = o.source === 'camera' ? 'camera' : 'screen';
-  if (o.origin !== 'typed' && o.origin !== 'active-speech') {
+  // v6.8.6 Gate F: "look at my phone" may mean the iPhone's camera or its screen in iPhone Mirroring. A chosen option
+  // from that question carries its own source ("screen:" ids).
+  if (o.target?.id.startsWith('screen:')) return directLook({ ...o, source: 'screen', target: { id: o.target.id.slice(7), label: o.target.label } });
+  if (o.target?.id.startsWith('camera:')) return directLook({ ...o, source: 'camera', target: { id: o.target.id.slice(7), label: o.target.label } });   // (each once: the ids lose their prefix)
+  const hint = o.target ? null : iphoneLookHint(o.heard);
+  const what = hint === 'phone' ? 'phone' : o.source === 'camera' ? 'camera' : 'screen';
+  if (o.origin !== 'typed' && o.origin !== 'active-speech' && !o.confirmed) {
     // Ambient audio can be the TV, another person or a mis-hearing: one visible, cancelable confirmation, fail-closed.
     const allowed = await confirmAmbientLook(o.heard, o.source, o.signal);
     if (!allowed) return say(`I didn't look at your ${what}. Nothing was captured.`, 'Ambient look request not confirmed (cancelled or expired); nothing captured.');
@@ -251,13 +265,30 @@ export async function directLook(o: { source: LookSource; question: string | nul
   let deviceId: string | undefined, target: string | undefined, targetLabel: string | undefined;
   try {
     // Every look lists what is connected now: an owner's earlier answer or preference is revalidated, never assumed.
-    const available: Array<LookTargetOption & { kind?: string }> = o.source === 'camera' ? await deps.cameras() : await deps.displays();
+    let available: Array<LookTargetOption & { kind?: string }> = o.source === 'camera' ? await deps.cameras() : await deps.displays();
     if (!current()) return gone();
+    // An answer naming a window (iPhone Mirroring) is revalidated against the named windows on screen now.
+    if (o.source === 'screen' && o.target?.id.startsWith('window-')) available = [...available, ...(await deps.namedWindows?.() ?? [])];
+    if (hint) {
+      const phoneCams = o.source === 'camera' ? available.filter(c => hint === 'desk' ? c.kind === 'desk-view' : c.kind === 'continuity' || c.kind === 'desk-view') : [];
+      const mirror = hint === 'desk' ? [] : (await deps.namedWindows?.() ?? []).filter(w => w.named === 'iphone-mirroring');
+      if (!current()) return gone();
+      if (hint === 'desk' && !phoneCams.length) { setLookPhase('refused', { source: 'camera', detail: 'Desk View is not offered.' }, operationId); return say("Desk View isn't offered right now: your iPhone needs to be near this Mac, locked, with Continuity Camera on. Nothing was captured.", 'Desk View requested but not offered; nothing captured.'); }
+      if (hint === 'mirroring' && !mirror.length) { setLookPhase('refused', { source: 'screen', detail: 'iPhone Mirroring is not open.' }, operationId); return say("iPhone Mirroring isn't open on this Mac, so I didn't look. Open it and ask again. Nothing was captured.", 'iPhone Mirroring requested but its window was not found; nothing captured.'); }
+      if (hint === 'phone') {
+        const options = [...phoneCams.map(c => ({ id: `camera:${c.id}`, label: c.label })), ...mirror.map(w => ({ id: `screen:${w.id}`, label: w.label }))];
+        if (!options.length) { setLookPhase('refused', { source: o.source, detail: 'No iPhone source.' }, operationId); return say("I don't see your iPhone's camera or iPhone Mirroring right now. Nothing was captured.", 'Phone look requested; no Continuity Camera, Desk View or iPhone Mirroring available.'); }
+        if (options.length > 1) return ask(options, undefined, 'Phone look: both the iPhone camera and iPhone Mirroring are available; asked which. Nothing captured.');
+        setLookPhase('idle', {}, operationId);
+        return directLook({ ...o, target: options[0], confirmed: true });   // the owner already confirmed this turn (ambient)
+      }
+      available = hint === 'mirroring' ? mirror : phoneCams;
+    }
     if (!available.length) {
       setLookPhase('refused', { source: o.source, detail: `No ${o.source === 'camera' ? 'camera' : 'display'} is available.` }, operationId);
       return say(o.source === 'camera' ? "I can't look: this Mac reported no camera. Nothing was captured." : "I can't look: no screen is available to capture. Nothing was captured.", `No ${o.source === 'camera' ? 'camera' : 'display'} available.`);
     }
-    const preferred = lookPreferredTarget(o.source);
+    const preferred = hint ? null : lookPreferredTarget(o.source);
     let pick: LookTargetOption | null = null;
     if (o.target) {
       pick = available.find(x => x.id === o.target!.id) ?? null;
@@ -296,7 +327,7 @@ export async function directLook(o: { source: LookSource; question: string | nul
     choice = { source: o.source, question: o.question, options, until: Date.now() + LOOK_CHOICE_TTL_MS, operationId, sessionId: o.sessionId ?? null, surface: lookSurface(), origin: o.origin, unclear: 0 };
     setLookPhase('idle', {}, operationId);
     const names = options.map((x, i) => `${ORDINAL[i]}: ${x.label}`).join('; ');
-    const q = options.length === 1 ? `Should I use the ${options[0].label}? Say yes or cancel.` : `Which ${what} should I look at? ${names}.`;
+    const q = options.length === 1 ? `Should I use the ${options[0].label}? Say yes or cancel.` : what === 'phone' ? `Your iPhone's camera or its screen? ${names}.` : `Which ${what} should I look at? ${names}.`;
     return say(lead ? `${lead} ${q}` : q, reason ?? `Several ${o.source === 'camera' ? 'cameras' : 'displays'} and no owner preference: asked which. Nothing captured.`);
   }
 }

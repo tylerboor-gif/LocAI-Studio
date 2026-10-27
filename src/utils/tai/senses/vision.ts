@@ -22,8 +22,8 @@ export async function readDroppedImageText(dataUri: string, opts: { signal?: Abo
 }
 
 /** Displays and windows the owner can choose for one capture. */
-export async function screenTargets(): Promise<{ targets: Array<{ kind: 'display' | 'window'; id: string; label: string }>; permission: string }> {
-  return (await nativeInvoke<{ targets: Array<{ kind: 'display' | 'window'; id: string; label: string }>; permission: string }>('senses', 'imageSource', 'targets', {}, { deadlineMs: 15000 })).result;
+export async function screenTargets(): Promise<{ targets: Array<{ kind: 'display' | 'window'; id: string; label: string; named?: string }>; permission: string }> {
+  return (await nativeInvoke<{ targets: Array<{ kind: 'display' | 'window'; id: string; label: string; named?: string }>; permission: string }>('senses', 'imageSource', 'targets', {}, { deadlineMs: 15000 })).result;
 }
 
 /** One capture of the window or display the owner chose, read for text. Asked every time; nothing is kept. */

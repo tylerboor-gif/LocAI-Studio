@@ -29,7 +29,9 @@ const LOOK_FIXTURES = join(dirname(fileURLToPath(import.meta.url)), 'fixture-loo
 
 export function createSensesTwins({ behave = new Set(), socketPath = '', now = () => Date.now() } = {}) {
   const exchangeDir = socketPath ? join(dirname(socketPath), 'x') : '';
-  const camera = behave.has('no-camera') ? [] : [{ id: 'fixture-camera-1', label: 'FaceTime HD Camera (fixture)', kind: 'built-in' }];
+  const camera = behave.has('no-camera') ? [] : [{ id: 'fixture-camera-1', label: 'FaceTime HD Camera (fixture)', kind: 'built-in' },
+    // v6.8.6 Gate F: an iPhone near the Mac (Continuity Camera and Desk View) and, with iPhone Mirroring open, its window.
+    ...(behave.has('iphone-continuity') ? [{ id: 'fixture-continuity', label: 'Ty’s iPhone Camera (fixture)', kind: 'continuity' }, { id: 'fixture-desk-view', label: 'Desk View (iPhone)', kind: 'desk-view' }] : [])];
   const sources = () => [
     { id: 'drop', kind: 'drop', consent: 'owner-provided', readiness: exchangeDir ? 'ready' : 'unavailable', detail: '' },
     { id: 'screen', kind: 'screen', consent: 'each-capture', readiness: 'ready', detail: '' },
@@ -58,6 +60,8 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
     if (id === 'camera') {
       if (!(FIXTURE_TAI_CAMERA_USE || args.purpose === CAMERA_SMOKE_PURPOSE || args.purpose === CAMERA_LOOK_PURPOSE)) throw { code: 'refused', message: 'TAI cannot use the camera on his own. Only the owner\'s camera smoke or Look click can take one still.', cls: 'refused' };
       if (!camera.length) throw { code: 'unavailable', message: 'No camera is connected.', cls: 'unavailable' };
+      // v6.8.6 Gate F: Continuity can't stream the iPhone camera while iPhone Mirroring uses the phone (VERIFY the real text).
+      if (behave.has('continuity-conflict') && /^fixture-(continuity|desk-view)$/.test(String(args.deviceId ?? ''))) throw { code: 'unavailable', message: 'The iPhone camera is unavailable while iPhone Mirroring is in use.', cls: 'unavailable' };
       counters.cameraStills++;
       return { text: 'Fixture camera still: LOCAI', width: 1280, height: 720 };
     }
@@ -69,7 +73,8 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
       permission: { screen: screenPermission, camera: camera.length ? 'not-requested' : 'not-requested' }, taiCameraUse: FIXTURE_TAI_CAMERA_USE, osGating: { minimum: '26.0' }, sources: sources(), fixture: true }),
     invoke(call) {
       if (call.op === 'list') return call.finish({ sources: sources(), taiCameraUse: FIXTURE_TAI_CAMERA_USE, fixture: true });
-      if (call.op === 'targets') return call.finish({ targets: [{ kind: 'display', id: 'display-1', label: 'Display 1', width: 1920, height: 1080 }, { kind: 'window', id: 'window-42', label: 'Logic Pro — Untitled' }], permission: screenPermission, fixture: true });
+      if (call.op === 'targets') return call.finish({ targets: [{ kind: 'display', id: 'display-1', label: 'Display 1', width: 1920, height: 1080 }, { kind: 'window', id: 'window-42', label: 'Logic Pro — Untitled' },
+        ...(behave.has('iphone-continuity') ? [{ kind: 'window', id: 'window-77', label: 'iPhone Mirroring', named: 'iphone-mirroring' }] : [])], permission: screenPermission, fixture: true });
       if (call.op === 'cameras') return call.finish({ cameras: camera, permission: 'not-requested', taiCameraUse: FIXTURE_TAI_CAMERA_USE, counters: { ...counters }, fixture: true });
       if (call.op === 'look') {
         const id = String(call.args.source ?? '');
