@@ -19,13 +19,14 @@ import { TaiSessionController } from '../../src/utils/tai/sessionController';
 import { listMicInputs, loadMicPrefs, chooseMic, setEchoCancellation, micStartFields, echoBlockedFor, resetMicPrefsForTests, type MicInput } from '../../src/utils/tai/micPrefs';
 import { micChoiceRequest, withMicChoice } from '../../src/utils/tai/micIntent';
 import { MicPill } from '../../src/components/TaiMicPill';
+import { SMOKE_CHECKS, buildSmokeReport, scrubDiagnostics, type SmokeResult } from '../../src/utils/tai/smoke686';
 import type { TaiResponder } from '../../src/utils/tai/responder';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
 
 const sim = runVoiceInputSim();
 if (!sim.ran) console.log(`NOT RUN v686.e.input_choice_sim — ${sim.reason}${sim.output ? `\n${sim.output}` : ''}`);
 else proves({ claim: ['v686.mic_picker'], id: 'v686.e.input_choice_sim', evidence: 'artifact', sourceRef: `voice-input-sim (${sim.compiler}): Voice/InputChoice.swift unchanged + tests/support/voice-input/scenarios.swift`, detail: 'Linux simulation of the decisions; Core Audio is owner-Mac smoke' }, () => {
-  assert.equal(sim.rows.length, 8); for (const r of sim.rows as Array<{ scenario: string; correct: boolean }>) assert.equal(r.correct, true, r.scenario);
+  assert.equal(sim.rows.length, 11); for (const r of sim.rows as Array<{ scenario: string; correct: boolean }>) assert.equal(r.correct, true, r.scenario);
 });
 
 const realFetch = globalThis.fetch;
@@ -115,14 +116,51 @@ try {
   });
 } finally { await L.close(); }
 
-proves({ claim: ['v686.mic_picker'], id: 'v686.e.converter_follows_device_format', evidence: 'source-static', sourceRef: 'Voice/VoiceModule.swift onBuffer / settle restart / watchdog / levels' }, () => {
+/* Owner-Mac round 4 (planner corrective): a tap delivers its INSTALL format, so round 3's rebuild could never fire; the
+   tap had been installed with a format read before the engine was prepared (possibly the previous device's). */
+proves({ claim: ['v686.mic_picker'], id: 'v686.e.prepare_then_tap_nil_converter_from_buffer', evidence: 'source-static', sourceRef: 'Voice/VoiceModule.swift Listener.start / config change / onBuffer / levels (plans: InputChoice.swift, sim E9–E11)' }, () => {
   const src = readFileSync('scripts/tai-native/Voice/VoiceModule.swift', 'utf8');
+  const start = src.slice(src.indexOf('    func start(localeId:'), src.indexOf('    func onBuffer('));
+  const order = ['engine.prepare()', 'node.inputFormat(forBus: 0)', 'node.outputFormat(forBus: 0)', 'converter = nil', 'installTap(onBus: 0, bufferSize: 4096, format: nil)', 'try engine.start()'];
+  const at = order.map(t => start.indexOf(t));
+  assert.ok(at.every(i => i >= 0), `all present: ${JSON.stringify(at)}`); assert.deepEqual([...at].sort((a, b) => a - b), at, 'prepare → formats → converter reset → tap(nil) → start');
+  assert.doesNotMatch(src, /installTap\(onBus: 0, bufferSize: 4096, format: (?!nil)/, 'every tap uses the node\'s current format');
+  assert.match(start, /for step in settleRestartPlan\(chosenUID: self\.chosenInputUID, boundUID: boundNow\)/, 'the restart follows the simulated plan');
+  assert.match(start, /case "reselect": if let uid = self\.chosenInputUID \{ _ = selectEngineInput\(self\.engine, uid: uid\) \}/);
+  assert.match(start, /"boundUID": boundAfter/, 'inputSettled reports the bound device and both formats');
   const onBuffer = src.slice(src.indexOf('    func onBuffer('), src.indexOf('    func levels(of b'));
-  assert.match(onBuffer, /if converter\.inputFormat != buffer\.format, buffer\.format\.sampleRate > 0, let rebuilt = AVAudioConverter\(from: buffer\.format, to: target\)/, 'the converter is rebuilt from the buffer format');
-  assert.ok(onBuffer.indexOf('rebuilt') < onBuffer.indexOf('converter.convert(to: out'), 'before converting');
-  assert.match(onBuffer, /yieldedBuffers \+= 1/);
-  assert.match(src, /node\.removeTap\(onBus: 0\)\n\s+let fresh = node\.outputFormat\(forBus: 0\)/, 'a settle restart re-taps with the fresh format');
-  assert.match(src, /"code": "input-silent"/); assert.match(src, /out\["yieldedBuffers"\] = listener\.yieldedBuffers/);
+  assert.match(onBuffer, /if let existing = self\.converter, existing\.inputFormat == buffer\.format \{ converter = existing \}/);
+  assert.match(onBuffer, /AVAudioConverter\(from: buffer\.format, to: target\)/, 'built from the actual buffer');
+  assert.match(onBuffer, /noteTapBuffer\(/); assert.match(onBuffer, /noteConverterError\(err\.localizedDescription\)/); assert.match(onBuffer, /noteYield\(frames: frames\)/);
+  assert.match(src, /"code": "input-silent"/); assert.match(src, /out\["capture"\] = listener\.diagnostics\(\)/);
+});
+
+/* Owner-Mac round 4 (TEMPORARY with the restored check 9): the check reads LocAI Voice's capture record for each
+   microphone, fails when no audio reaches TAI, reports the "no audio" message, and aliases device UIDs in the report. */
+for (const [behave, want] of [['', 'pass'], ['mic-iphone-silent', 'fail']] as const) {
+  L = await launcher(env(behave));
+  globalThis.fetch = L.localFetch;   // the speech bridge posts to /launcher/… like the browser does
+  try {
+    await provesAsync({ claim: ['v686.mic_picker'], id: `v686.e.round4_check9_${want}`, evidence: ['production-callsite', 'production-behavior'], sourceRef: 'smoke686 microphones → launcher speech bridge → fixture twin levels.capture (twin of CaptureDiag)' }, async () => {
+      resetMicPrefsForTests();
+      const c = SMOKE_CHECKS.find(x => x.id === 'microphones')!;
+      const o = await c.run({ signal: new AbortController().signal, log: () => {} });
+      assert.equal(o.status, want, o.reason);
+      const runs = o.diagnostics.runs as Record<string, { capture?: Record<string, unknown>; noAudioMessageInConversation?: boolean }>;
+      assert.deepEqual(Object.keys(runs), ['system default', 'usb mic 1', 'iphone mic 2']);
+      for (const k of ['requestedUID', 'bound', 'hwInputFormat', 'nodeOutputFormat', 'tapBuffers', 'rawPeakMilli', 'rawRmsMilli', 'converterOutputFrames', 'converterErrors', 'yieldedFrames', 'recognizerResults', 'inputSilentFired'])
+        assert.ok(k in runs['iphone mic 2'].capture!, k);
+      assert.equal(runs['iphone mic 2'].noAudioMessageInConversation, want === 'fail'); assert.equal(runs['usb mic 1'].noAudioMessageInConversation, false);
+      if (want === 'fail') assert.match(o.reason, /No audio reached TAI from: iphone mic 2/);
+      const report = JSON.stringify(await buildSmokeReport([{ id: c.id, title: c.title, ms: 0, at: 0, ...o } as SmokeResult]));
+      assert.doesNotMatch(report, /fixture-iphone-mic|fixture-usb-interface|iPhone Microphone \(fixture\)/, 'no device UIDs or names in the report');
+      assert.match(report, /"requestedUID":"dev-\d+"/);
+    });
+  } finally { globalThis.fetch = realFetch; await L.close(); }
+}
+proves({ claim: ['v686.mic_picker'], id: 'v686.e.round4_report_aliases_device_ids', evidence: 'production-behavior', sourceRef: 'smoke686 scrubDiagnostics' }, () => {
+  const d = scrubDiagnostics({ a: { requested: 'AAA', bound: [{ stage: 'selected', uid: 'AAA' }, { stage: 'config-1', uid: 'BBB' }], name: 'Ty’s iPhone' }, boundUID: 'BBB' });
+  assert.deepEqual(d, { a: { requested: 'dev-1', bound: [{ stage: 'selected', uid: 'dev-1' }, { stage: 'config-1', uid: 'dev-2' }], name: '[device name omitted]' }, boundUID: 'dev-2' }, 'same device, same alias; names omitted');
 });
 
 const inputs: MicInput[] = [{ uid: 'usb', name: 'Studio Interface', kind: 'usb', isDefault: true, channels: 2 }, { uid: 'phone', name: 'Ty’s iPhone Microphone', kind: 'iphone', isDefault: false, channels: 1 }];

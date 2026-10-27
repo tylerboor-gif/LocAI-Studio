@@ -1,5 +1,7 @@
 # v6.8.6 — Phase 2 qualification runbook (Claude Sonnet, separate session)
 
+> **Do not start yet (round 4).** The frozen SHA in HANDOFF.md is withdrawn until owner-Mac check 9 passes for the iPhone microphone and a new SHA is frozen. The steps below then apply to that new SHA, from the start.
+
 **Role: run, observe, record. Sonnet fixes nothing.** This follows the build plan's §14; frozen identity is in [HANDOFF.md § Frozen identity](HANDOFF.md#frozen-identity).
 
 ## Hard rules (§14.1)

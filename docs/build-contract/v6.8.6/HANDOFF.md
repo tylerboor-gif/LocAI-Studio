@@ -44,6 +44,8 @@ Not run, by design (plan §STOP): `npm test`, `npm run test:all`, the release gr
 
 ## Frozen identity
 
+> **Round 4 (2026-10-27): this freeze is WITHDRAWN as a qualification target.** On `25b203c` the owner confirmed iPhone Mirroring passes, but the iPhone microphone still gives no audio. Following the planner's corrective, the builder restored check 9 temporarily, so `v686-closeout.ts` fails on purpose until the panel is removed again. A new SHA will be frozen and recorded here once check 9 passes for the iPhone mic, and Sonnet qualifies that SHA from the start. The record below is kept as history.
+
 | Field | Value |
 |---|---|
 | Frozen source SHA | `25b203c25045c6e8a0bb50721fbbe2a75cf4b998` ("v6.8.6 Gate H: closeout") |

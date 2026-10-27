@@ -183,6 +183,11 @@ const voice = {
       case 'levels': return call.finish({ levelMilli: 0, levelPeakMilli: 0, channelsMilli: capturing ? [0] : [], channelPeaksMilli: capturing ? [0] : [], channelDcMilli: capturing ? [0] : [],
         noiseFloorMilli: 5, thresholdMilli: voiceTuning.values.startThresholdMilli, ownerLevelMilli: 0, ownerSamples: 0, ownerLevelKnown: false, holdMs: 0, holdNeededMs: voiceTuning.values.speechHoldMs,
         playback: !!speaking, ownerSpeaking: false, turnHeld: false, energyQualifiedAgoMs: -1, capturing: capturing && !ambient, ambient: !!ambient, yieldedBuffers: capturing && !silentInput ? 50 : 0, formatChanges: 0,
+        /* Owner-Mac round 4 twin of Listener's CaptureDiag (scalars only). */
+        capture: capturing ? { requestedUID: chosenInput, bound: [{ stage: 'selected', uid: chosenInput ?? 'fixture-usb-interface' }, { stage: 'prepared', uid: chosenInput ?? 'fixture-usb-interface' }, { stage: 'started', uid: chosenInput ?? 'fixture-usb-interface' }],
+          hwInputFormat: { sampleRate: 48000, channels: 1 }, nodeOutputFormat: { sampleRate: 48000, channels: 1 }, firstBufferFormat: silentInput ? null : { sampleRate: 48000, channels: 1 },
+          tapBuffers: silentInput ? 0 : 50, rawPeakMilli: silentInput ? 0 : 12.5, rawRmsMilli: silentInput ? 0 : 3.1, converterBuilds: silentInput ? 0 : 1, converterOutputFrames: silentInput ? 0 : 68250,
+          converterErrors: 0, lastConverterError: null, yieldedBuffers: silentInput ? 0 : 50, yieldedFrames: silentInput ? 0 : 68250, recognizerResults: silentInput ? 0 : 3, inputSilentFired: silentInput, configChanges: 0 } : null,
         ...(capturing ? { device: { sampleRate: 44100, channels: 1, interleaved: false, sampleFormat: 'float32' }, analyzer: { sampleRate: 16000, channels: 1, interleaved: true, sampleFormat: 'int16' } } : {}),
         tuningRevision: voiceTuning.appliedRevision, basis: 'levels LocAI Voice measured in the last second; scalars only, nothing recorded', fixture: true });
       case 'interrupt': { if (yielding) endYield('stopped'); const dropped = dropHeld(c.cause || 'interrupt'); const had = stopSpeaking(c.cause || 'interrupt') || dropped; voiceEvent('interruptAck', { wasSpeaking: had }); return call.finish({ accepted: true, wasSpeaking: had }); }

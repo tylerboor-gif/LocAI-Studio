@@ -217,6 +217,14 @@ final class Listener: @unchecked Sendable {
     /// buffer, and TAI heard nothing (level 0, no words) while the phone's microphone stayed on.
     var yieldedBuffers = 0
     var formatChanges = 0
+    /// Owner-Mac round 4: buffers are converted only while a tap is installed for a capture; the converter is built
+    /// from the tap's first real buffer (a nil converter means "build it from the next buffer").
+    var tapActive = false
+    /// Round-4 capture diagnostics (InputChoice.swift CaptureDiag; scalars only), guarded: the tap thread writes them.
+    private let diagLock = NSLock()
+    private var diag = CaptureDiag()
+    func withDiag(_ f: (inout CaptureDiag) -> Void) { diagLock.lock(); f(&diag); diagLock.unlock() }
+    func diagnostics() -> [String: Any] { diagLock.lock(); defer { diagLock.unlock() }; return diag.dictionary() }
     private var captureEpoch = 0
     var captureDeadline: DispatchWorkItem?
     var diagnosticsEnabled = false
@@ -291,6 +299,7 @@ final class Listener: @unchecked Sendable {
         resultsTask = Task { [weak self] in
             do {
                 for try await r in t.results {
+                    self?.withDiag { $0.recognizerResults += 1 }   // round 4: how many results the recognizer produced
                     let text = String(r.text.characters)
                     let (start, end) = audioRangeSeconds(r)
                     DispatchQueue.main.async {
@@ -324,11 +333,22 @@ final class Listener: @unchecked Sendable {
         }
         chosenInputUID = resolution.uid
         let actualInput = engineInputUID(engine)
+        withDiag { d in d = CaptureDiag(); d.requestedUID = inputUID; d.noteBound("selected", actualInput) }
         let inputReport: [String: Any] = ["requested": inputUID ?? NSNull(), "uid": actualInput ?? NSNull(), "name": available.first(where: { $0.uid == actualInput })?.name ?? NSNull(),
                                           "reason": resolution.reason, "error": inputError ?? NSNull(), "systemDefault": resolution.uid == nil]
+        // Owner-Mac round 4 (InputChoice.swift captureStartPlan): prepare FIRST, so the input unit has really switched to
+        // the selected device, then read the hardware and node formats. Read before prepare, the node could still report
+        // the previous device's format, and a tap installed with it heard nothing from an iPhone microphone.
+        engine.prepare()
         let node = engine.inputNode
+        let hwFormat = node.inputFormat(forBus: 0)
         let inFormat = node.outputFormat(forBus: 0)
-        converter = AVAudioConverter(from: inFormat, to: target)
+        let preparedInput = engineInputUID(engine)
+        withDiag { d in
+            d.noteBound("prepared", preparedInput)
+            d.noteFormats(hwRate: hwFormat.sampleRate, hwChannels: Int(hwFormat.channelCount), nodeRate: inFormat.sampleRate, nodeChannels: Int(inFormat.channelCount))
+        }
+        converter = nil   // built from the tap's first actual buffer (onBuffer)
         turns.newTurn(); turns.resetCounters()
         let device = layout(inFormat), heard = layout(target)
         deviceLayout = device; analyzerLayout = heard
@@ -352,7 +372,9 @@ final class Listener: @unchecked Sendable {
             soundGate = try? SoundGate(format: inFormat) { [weak a] music, speech in a?.sound(music: music, speech: speech) }
             emit("ambientArmed", ["wakePhrases": tuning.wakePhrases.map { $0.joined(separator: " ") }, "soundGate": soundGate != nil])
         }
-        node.installTap(onBus: 0, bufferSize: 4096, format: inFormat) { [weak self] buffer, _ in self?.onBuffer(buffer, target: target) }
+        // format: nil — the tap always delivers the node's current output format, whatever the device turned out to be.
+        tapActive = true
+        node.installTap(onBus: 0, bufferSize: 4096, format: nil) { [weak self] buffer, _ in self?.onBuffer(buffer, target: target) }
         // Owner-Mac round 2: a chosen Continuity (iPhone) microphone may not be running yet ('stop'); retry while it is
         // still present (InputChoice.swift engineStartRetryDelayMs), then give up with the error as before.
         var attempt = 0
@@ -375,17 +397,35 @@ final class Listener: @unchecked Sendable {
             guard let self else { return }
             let action = configurationChangeAction(chosenUID: self.chosenInputUID, available: audioInputDevices().map { $0.info },
                                                    msSinceStart: Int(Date().timeIntervalSince(self.startedAt) * 1000), restartsSoFar: self.settleRestarts)
+            let boundNow = engineInputUID(self.engine)
+            self.withDiag { d in d.configChanges += 1; d.noteBound("config-\(d.configChanges)", boundNow) }
             if action == "restart" {
-                // The device may now run at another rate or channel count: tap it afresh with the format it has now.
+                // Owner-Mac round 4 (InputChoice.swift settleRestartPlan): re-check which device the input unit is bound
+                // to, re-apply the owner's choice if macOS moved it, prepare, and re-tap with format nil.
                 self.settleRestarts += 1
                 let node = self.engine.inputNode
-                node.removeTap(onBus: 0)
-                let fresh = node.outputFormat(forBus: 0)
-                if fresh.sampleRate > 0 && fresh.channelCount > 0 {
-                    node.installTap(onBus: 0, bufferSize: 4096, format: fresh) { [weak self] buffer, _ in self?.onBuffer(buffer, target: target) }
-                    if (try? self.engine.start()) != nil {
-                        emit("inputSettled", ["restarts": self.settleRestarts, "sampleRate": fresh.sampleRate, "channels": Int(fresh.channelCount)]); return
+                var started = false, hw = node.inputFormat(forBus: 0), out = node.outputFormat(forBus: 0)
+                for step in settleRestartPlan(chosenUID: self.chosenInputUID, boundUID: boundNow) {
+                    switch step {
+                    case "removeTap": node.removeTap(onBus: 0)
+                    case "reselect": if let uid = self.chosenInputUID { _ = selectEngineInput(self.engine, uid: uid) }
+                    case "prepare": self.engine.prepare()
+                    case "readFormats": hw = node.inputFormat(forBus: 0); out = node.outputFormat(forBus: 0)
+                    case "resetConverter": self.converter = nil
+                    case "installTapNilFormat": node.installTap(onBus: 0, bufferSize: 4096, format: nil) { [weak self] buffer, _ in self?.onBuffer(buffer, target: target) }
+                    case "start": started = (try? self.engine.start()) != nil
+                    default: break
                     }
+                }
+                let boundAfter = engineInputUID(self.engine)
+                self.withDiag { d in
+                    d.noteBound("restarted-\(d.configChanges)", boundAfter)
+                    d.noteFormats(hwRate: hw.sampleRate, hwChannels: Int(hw.channelCount), nodeRate: out.sampleRate, nodeChannels: Int(out.channelCount))
+                }
+                if started {
+                    emit("inputSettled", ["restarts": self.settleRestarts, "boundUID": boundAfter ?? NSNull(), "chosenUID": self.chosenInputUID ?? NSNull(),
+                                          "hwInputFormat": ["sampleRate": hw.sampleRate, "channels": Int(hw.channelCount)],
+                                          "nodeOutputFormat": ["sampleRate": out.sampleRate, "channels": Int(out.channelCount)]]); return
                 }
             }
             // v6.8.6 Gate E: say whether the owner's chosen microphone is the one that went away (LocAI falls back once).
@@ -394,16 +434,19 @@ final class Listener: @unchecked Sendable {
             Task { await self.stop(reason: "device-lost") }
         }
         running = true
+        let startedInput = engineInputUID(engine)
+        withDiag { $0.noteBound("started", startedInput) }
         emit("micStarted", ["sampleRate": inFormat.sampleRate, "channels": Int(inFormat.channelCount),
                             "analyzerSampleRate": target.sampleRate, "locale": locale.identifier(.bcp47),
                             "interleaved": device.interleaved, "sampleFormat": device.sampleFormat,
-                            "analyzerChannels": heard.channels, "analyzerSampleFormat": heard.sampleFormat, "input": inputReport, "voiceProcessing": vpReport, "startAttempts": attempt + 1])
+                            "analyzerChannels": heard.channels, "analyzerSampleFormat": heard.sampleFormat, "input": inputReport, "voiceProcessing": vpReport, "startAttempts": attempt + 1, "capture": diagnostics()])
         // Owner-Mac round 3: never a silent session. No audio reaching the recognizer 5 s after the start is said plainly.
         yieldedBuffers = 0; formatChanges = 0
         DispatchQueue.main.asyncAfter(deadline: .now() + .seconds(5)) { [weak self] in
             guard let self, self.running, self.captureEpoch == epoch, self.yieldedBuffers == 0 else { return }
+            self.withDiag { $0.inputSilentFired = true }
             emit("error", ["code": "input-silent", "message": "The microphone is connected but LocAI received no audio from it. Choose another microphone or System default, then start again.",
-                           "formatChanges": self.formatChanges, "settleRestarts": self.settleRestarts])
+                           "formatChanges": self.formatChanges, "settleRestarts": self.settleRestarts, "capture": self.diagnostics()])
         }
         let deadline = DispatchWorkItem { [weak self] in Task { await self?.stop(reason: "timeout") } }
         captureDeadline = deadline
@@ -415,13 +458,24 @@ final class Listener: @unchecked Sendable {
         let device = levels(of: buffer)
         let durationMs = buffer.format.sampleRate > 0 ? Double(buffer.frameLength) / buffer.format.sampleRate * 1000 : nil
         if buffer.floatChannelData != nil { soundGate?.analyze(buffer) }   // ambient sound classifier: unchanged input
-        guard var converter else { return }
-        // Owner-Mac round 3: the device's format can change after the start (an iPhone microphone settling); convert
-        // from the buffer's own format rather than failing on every buffer.
-        if converter.inputFormat != buffer.format, buffer.format.sampleRate > 0, let rebuilt = AVAudioConverter(from: buffer.format, to: target) {
-            converter = rebuilt; self.converter = rebuilt; formatChanges += 1
-            let rate = buffer.format.sampleRate, ch = Int(buffer.format.channelCount)
-            DispatchQueue.main.async { emit("inputFormatChanged", ["sampleRate": rate, "channels": ch]) }
+        let rawPeak = Double(device.map { $0.peak }.max() ?? 0), rawRms = Double(device.map { $0.rms }.max() ?? 0)
+        withDiag { $0.noteTapBuffer(rate: buffer.format.sampleRate, channels: Int(buffer.format.channelCount), peak: rawPeak, rms: rawRms) }
+        guard tapActive else { return }
+        // Owner-Mac round 4: the converter comes from the tap's actual buffer format: built on the first buffer, and after
+        // a reset (settle restart). The comparison stays only as a cheap guard.
+        let converter: AVAudioConverter
+        if let existing = self.converter, existing.inputFormat == buffer.format { converter = existing }
+        else {
+            guard buffer.format.sampleRate > 0, let built = AVAudioConverter(from: buffer.format, to: target) else {
+                withDiag { $0.noteConverterError("No converter from \(buffer.format.sampleRate) Hz × \(buffer.format.channelCount) to the analyzer format") }; return
+            }
+            if self.converter != nil {
+                formatChanges += 1
+                let rate = buffer.format.sampleRate, ch = Int(buffer.format.channelCount)
+                DispatchQueue.main.async { emit("inputFormatChanged", ["sampleRate": rate, "channels": ch]) }
+            }
+            converter = built; self.converter = built
+            withDiag { $0.converterBuilds += 1 }
         }
         let ratio = target.sampleRate / buffer.format.sampleRate
         guard let out = AVAudioPCMBuffer(pcmFormat: target, frameCapacity: AVAudioFrameCount(Double(buffer.frameLength) * ratio) + 32) else { return }
@@ -430,7 +484,8 @@ final class Listener: @unchecked Sendable {
             if supplied { status.pointee = .noDataNow; return nil }
             supplied = true; status.pointee = .haveData; return buffer
         }
-        guard err == nil, out.frameLength > 0 else { return }
+        if let err { withDiag { $0.noteConverterError(err.localizedDescription) }; return }
+        guard out.frameLength > 0 else { return }
         // …and the barge-in gate measures the very buffer handed to SpeechAnalyzer, so the gate and the recognizer hear
         // one signal (before this, the gate read channel 0 of the device buffer).
         let heard = combinedLevel(levels(of: out))
@@ -438,6 +493,8 @@ final class Listener: @unchecked Sendable {
         DispatchQueue.main.async { [weak self] in if self?.ambient == nil { self?.turns.energy(heard, durationMs: durationMs, channels: channels, channelDc: dc) } }
         input?.yield(AnalyzerInput(buffer: out))
         yieldedBuffers += 1
+        let frames = Int(out.frameLength)
+        withDiag { $0.noteYield(frames: frames) }
     }
 
     /// Every channel's level of one buffer, whatever its sample format and layout (scalars; the samples are not kept).
@@ -468,6 +525,7 @@ final class Listener: @unchecked Sendable {
         diagnosticsEnabled = false
         captureDeadline?.cancel(); turns.reset()
         ambient?.reset(); soundGate?.stop(); soundGate = nil
+        tapActive = false   // round 4: no converter is rebuilt for a capture that has ended
         engine.inputNode.removeTap(onBus: 0)
         engine.stop()
         NotificationCenter.default.removeObserver(self)
@@ -580,6 +638,7 @@ final class VoiceModule: BrokerModule, @unchecked Sendable {
             out["capturing"] = listener.running && listener.ambient == nil
             out["ambient"] = listener.ambient != nil
             out["yieldedBuffers"] = listener.yieldedBuffers; out["formatChanges"] = listener.formatChanges   // owner-Mac round 3
+            out["capture"] = listener.diagnostics()   // owner-Mac round 4: the whole capture record (scalars only)
             if let d = listener.deviceLayout { out["device"] = d.dictionary }
             if let a = listener.analyzerLayout { out["analyzer"] = a.dictionary }
             out["tuningRevision"] = listener.turns.appliedRevision

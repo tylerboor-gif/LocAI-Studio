@@ -6,7 +6,47 @@ Baseline `51306371d2905cb96e11fc3efa49dbebb02e8ec1` (v6.8.5.4, qualified 334/334
 
 ## Current gate
 
-**Gate H closeout complete — STOP. Ready for Sonnet qualification.** No full grid, `npm test` or qualification was run by the builder (plan §STOP). Frozen source `25b203c25045c6e8a0bb50721fbbe2a75cf4b998` (tree `0420a121…`, source fingerprint `6c2d827d…4389`); the qualification head is the docs-only commit right after it ([HANDOFF.md](HANDOFF.md#frozen-identity)). Phase 2 follows [SONNET_QUALIFICATION_RUNBOOK.md](SONNET_QUALIFICATION_RUNBOOK.md). The owner's remaining Mac items are in [OWNER_MAC_SMOKE.md](OWNER_MAC_SMOKE.md).
+**Owner-Mac round 4 (planner corrective, iPhone microphone): built, pushed — STOPPED for the owner's check-9 results.** The `25b203c` freeze is withdrawn as a qualification target (see HANDOFF). Do not run the grid.
+
+### Waiting on the owner (round 4)
+1. Pull, then run `npm run tai:native-build` and `npm run tai:native-check`.
+2. Restart LocAI and stop any TAI session. Turn echo cancellation OFF (Mic pill).
+3. In Test Lab, find **v6.8.6 Smoke · round 4 (temporary)** and **Run** check 9. Count aloud during each capture.
+4. Say whether a "no audio" message appeared in a conversation, then **Copy results** and paste them.
+
+On arrival: commit the report as `smoke/round-4-<sha>.json` and fix only what the counters show (at most two re-run rounds, then escalate to the planner with the evidence). When check 9 passes for the iPhone mic: remove the panel again (so `v686-closeout.ts` passes), refreeze, update HANDOFF.md, and report "Ready for Sonnet qualification" with the new SHA.
+
+### Owner-Mac round 4 — planner corrective (iPhone microphone)
+- **Owner result on `25b203c`:** native build v6.8.6, echo cancellation off. iPhone Mirroring PASS. iPhone mic: the phone's mic is held, but no transcript, level 0, and TAI never responds.
+- **Planner's review:**
+  1. A tap delivers its INSTALL format, so round 3's converter rebuild could never fire.
+  2. `node.outputFormat` was read right after the device switch and before `engine.prepare()`, so it could still be the previous device's format. The tap was installed with that format.
+  3. The restart path never re-checked the bound device.
+- **Changes (Voice only):**
+  - **A.** `Listener.start`:
+    - order: select device → `engine.prepare()` → read `node.inputFormat` (hardware) and `node.outputFormat` → `converter = nil` → `installTap(format: nil)` → start;
+    - the converter is built from the tap's first real buffer.
+  - **B.** The config-change restart follows `settleRestartPlan`:
+    - remove the tap; re-read `engineInputUID`; re-apply `chosenInputUID` if macOS moved it; prepare; read formats; reset the converter; re-tap with format nil; start;
+    - `inputSettled` reports the bound UID and both formats.
+  - **C.** `onBuffer` builds the converter from the buffer's actual format; the comparison stays only as a cheap guard (it rebuilds after a reset).
+  - **D.** `CaptureDiag` (InputChoice.swift) records:
+    - the requested UID, and the bound UID at selected / prepared / started / config-N / restarted-N;
+    - the hardware and node formats at tap install, and the first buffer format;
+    - tap buffers and raw peak/RMS;
+    - converter builds, output frames and errors;
+    - frames and buffers yielded to the analyzer, and recognizer results;
+    - whether `input-silent` fired, and the number of config changes.
+    - It is exposed via `levels.capture` and in `micStarted` / `input-silent`.
+  - **E.** Linux sim E9–E11 cover `captureStartPlan`, `settleRestartPlan` and `CaptureDiag`. The Core Audio and AVAudioEngine behaviour itself is VERIFY on the owner's Mac.
+- **Check 9 restored (check 9 only):**
+  - It captures 6.5 s each from System default and every non-virtual input (the Yeti, the iPhone …), with the owner counting aloud.
+  - Pass needs tap buffers > 0 and frames yielded > 0 for every capture.
+  - It reports whether the "no audio" message fired (`noAudioMessageInConversation`) and an event timeline.
+  - The report replaces device UIDs with stable aliases `dev-N` and omits names (D-39).
+- **Not touched:** SoundGate. Its buffer-lifetime issue is logged in `docs/V6_8_6_ISSUE_STATUS.md`.
+- **Tests:** `v686-mic.ts` (sim E1–E11, `prepare_then_tap_nil_converter_from_buffer`, `round4_check9_pass` / `round4_check9_fail` (fixture `mic-iphone-silent`), `round4_report_aliases_device_ids`) PASS.
+  - Typecheck clean. live-session: every file passes except `v686-closeout.ts`, which fails by design (D-38). mounted-ui 86/86.
 
 ### Gate H summary
 - **Smoke panel removed:** `TaiSmokePanel.tsx`, `smoke686.ts`, `components/tai/visualOverride.ts` and `v686-smoke-panel.ts` are deleted.
@@ -199,7 +239,7 @@ Diagnosis and fixes:
 - [x] Gate F — iPhone-assisted senses
 - [x] Gate G — macOS 27 readiness
 - [x] Gate S — temporary smoke panel → owner results, three rounds (D-32)
-- [x] Gate H — closeout → **STOP, ready for Sonnet**
+- [x] Gate H — closeout done; **refreeze pending owner-Mac round 4** (iPhone microphone, D-38)
 
 ## Decision register
 
@@ -245,3 +285,5 @@ Decisions the plan did not settle. Owner decisions are marked; builder decisions
 | D-35 | The native app `Info.plist` versions stay 6.8.5, the convention kept through 6.8.5.x. `tai-native-build-stall.ts` pins it; the bump covers package, lockfile, `APP_VERSION`, the Releases row and the release manifest. | Builder | "Mechanical bump of package, lockfile, app constants and manifest"; changing the bundle version would also edit a permanent test. |
 | D-36 | Version-coupled contracts: `app-root.tsx` accepts `qualification (failed\|in progress\|blocked)` in the current Releases row instead of the 6.8.5.4-specific "failed". The builder added a `docs/qualification/v6.8.6/FINAL_QUALIFICATION.md` placeholder ("QUALIFICATION IN PROGRESS: not started") that the handoff contracts read. | Builder | These failed the 6.8.5.4 qualification for the same reason. The placeholder makes no claim; Sonnet replaces it. |
 | D-37 | Frozen identity in two commits: the source freeze, then one docs-only commit recording its SHA, tree and source fingerprint in HANDOFF.md (plus PROGRESS and the runbook). Sonnet verifies the head, checks that the diff from the freeze touches only those docs, and recomputes the fingerprint. | Builder | A commit cannot contain its own SHA. |
+| D-38 | For round 4 the builder restored the smoke panel with check 9 only (the other checks have passed; check 8 needed the removed visual override). `v686-closeout.ts` is left failing on purpose while the panel is present, so the tree cannot be frozen with it. The panel is removed again before the refreeze. | Builder (planner corrective) | The planner asked for "smoke check 9 … Copy results" after Gate H had removed the panel. |
+| D-39 | The round-4 report replaces device UIDs with stable per-report aliases (`dev-1`, `dev-2` …) instead of blanking them, so "bound" can still be compared with "requested"; names are omitted and kinds kept. | Builder | D-28 privacy, and the planner's bound-vs-requested diagnostics. |

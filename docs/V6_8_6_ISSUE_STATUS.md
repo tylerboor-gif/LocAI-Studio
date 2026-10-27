@@ -11,6 +11,8 @@ v6.8.6 is a feature candidate (Apple Cloud, Shortcuts & Senses Parity). It does 
 
 ## New v6.8.6 follow-ups (not filed as issues)
 
+- **SoundGate tap-buffer lifetime (planner, round 4; for a future build, deliberately not changed in v6.8.6).** `Voice/SoundGate.swift` `SoundGate.analyze()` dispatches the tap's `AVAudioPCMBuffer` to another queue without copying it. A tap buffer is only guaranteed to stay valid during the tap callback, so it should be copied before dispatch. It is used only for the ambient sound classifier (music/speech), not for TAI's transcription path.
+
 These are items for the planner, not filed by the builder:
 
 - **Owner-Mac VERIFY:** the iPhone Mirroring capture via display+including (round 3) and the iPhone-microphone conversation (round 3). See `build-contract/v6.8.6/OWNER_MAC_SMOKE.md`.

@@ -33,3 +33,22 @@ row("E7-settling-is-not-loss", configurationChangeAction(chosenUID: "cc-1", avai
 row("E8-start-retries-only-for-a-present-chosen-input", engineStartRetryDelayMs(attempt: 1, chosenUID: "cc-1", available: all) == 500
     && engineStartRetryDelayMs(attempt: 4, chosenUID: "cc-1", available: all) == 2500 && engineStartRetryDelayMs(attempt: 5, chosenUID: "cc-1", available: all) == nil
     && engineStartRetryDelayMs(attempt: 1, chosenUID: nil, available: all) == nil && engineStartRetryDelayMs(attempt: 1, chosenUID: "cc-1", available: [usb]) == nil)
+// Owner-Mac round 4 (planner corrective): prepare before reading formats; tap with format nil; converter from the first
+// real buffer; a settle restart re-checks the bound device and re-applies the owner's choice only when macOS moved it.
+let startPlan = captureStartPlan(selectsDevice: true, voiceProcessing: false)
+row("E9-start-order", startPlan == ["selectInput", "prepare", "readFormats", "resetConverter", "installTapNilFormat", "start"]
+    && captureStartPlan(selectsDevice: false, voiceProcessing: true) == ["voiceProcessing", "prepare", "readFormats", "resetConverter", "installTapNilFormat", "start"]
+    && startPlan.firstIndex(of: "prepare")! < startPlan.firstIndex(of: "readFormats")!, ["plan": startPlan])
+let moved = settleRestartPlan(chosenUID: "cc-1", boundUID: "usb-1"), kept = settleRestartPlan(chosenUID: "cc-1", boundUID: "cc-1"), dflt = settleRestartPlan(chosenUID: nil, boundUID: "usb-1")
+row("E10-restart-rebinds-only-when-moved", moved == ["removeTap", "reselect", "prepare", "readFormats", "resetConverter", "installTapNilFormat", "start"]
+    && kept == ["removeTap", "prepare", "readFormats", "resetConverter", "installTapNilFormat", "start"] && dflt == kept
+    && settleRestartPlan(chosenUID: "cc-1", boundUID: nil).contains("reselect"), ["moved": moved])
+var cd = CaptureDiag(); cd.requestedUID = "cc-1"; cd.noteBound("selected", "cc-1"); cd.noteBound("prepared", "cc-1")
+cd.noteFormats(hwRate: 48000, hwChannels: 1, nodeRate: 48000, nodeChannels: 1)
+cd.noteTapBuffer(rate: 48000, channels: 1, peak: 0.0123, rms: 0.004); cd.noteTapBuffer(rate: 48000, channels: 1, peak: 0.002, rms: .nan)
+cd.converterBuilds = 1; cd.noteYield(frames: 1365); cd.noteConverterError(String(repeating: "x", count: 500))
+let dd = cd.dictionary()
+row("E11-capture-diag", dd["tapBuffers"] as? Int == 2 && dd["rawPeakMilli"] as? Double == 12.3 && dd["rawRmsMilli"] as? Double == 4
+    && dd["yieldedFrames"] as? Int == 1365 && dd["converterErrors"] as? Int == 1 && (dd["lastConverterError"] as? String)?.count == 300
+    && ((dd["firstBufferFormat"] as? [String: Any])?["sampleRate"] as? Double) == 48000 && (dd["bound"] as? [[String: Any]])?.count == 2
+    && JSONSerialization.isValidJSONObject(dd), ["diag": "\(dd)".prefix(200)])

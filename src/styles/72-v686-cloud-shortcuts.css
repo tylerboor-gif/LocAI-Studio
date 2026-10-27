@@ -38,3 +38,11 @@
   .taui-composer-bar .taui-voice-pill:has(.taui-label-compact) { max-width: none; }
   .taui-composer-bar .taui-voice-pill .taui-label-roomy { display: none; }
 }
+/* v6.8.6 owner-Mac round 4 — temporary smoke panel (check 9 only); removed again before the refreeze. */
+.tai-smoke-primary{border-color:var(--accent);color:var(--text)}
+.tai-smoke-list{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.tai-smoke-row{display:grid;gap:4px;min-width:0;padding-top:8px;border-top:1px solid var(--border)}
+.tai-smoke-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0}
+.tai-smoke-head .tai-shortcut-name{white-space:normal;text-wrap:pretty}
+.tai-smoke-row p{margin:0;text-wrap:pretty}
+.tai-smoke-thumb{max-width:100%;max-height:160px;border-radius:8px;border:1px solid var(--border);object-fit:contain}
