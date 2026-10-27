@@ -109,6 +109,14 @@ func shortcutsClassifyOutput(_ data: Data?) -> (kind: ShortcutsOutputKind, text:
     return (.text, s, false)
 }
 
+/// One Windows-1252 byte as a scalar. Explicit rather than `String(data:encoding: .windowsCP1252)`: swift-corelibs
+/// Foundation on Linux has no Windows-1252 decoder and returns nil, which silently dropped every \'hh (A22, v6.8.6).
+func windows1252Scalar(_ b: UInt8) -> Unicode.Scalar {
+    let high: [UInt32] = [0x20AC, 0x81, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021, 0x02C6, 0x2030, 0x0160, 0x2039, 0x0152, 0x8D, 0x017D, 0x8F,
+                          0x90, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014, 0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0x9D, 0x017E, 0x0178]
+    return Unicode.Scalar(b >= 0x80 && b < 0xA0 ? high[Int(b - 0x80)] : UInt32(b))!
+}
+
 /// The visible text of an RTF document (Foundation only, so it is Linux-simulated): destinations such as the font and
 /// colour tables are skipped; \par / \line become newlines, \tab a tab; \'hh is Windows-1252; \uN is Unicode (its
 /// \ucN fallback characters are dropped); \{ \} \\ are literal. Formatting is discarded.
@@ -120,7 +128,7 @@ func shortcutsPlainText(fromRTF rtf: String) -> String {
     var bytes: [UInt8] = []
     func flushBytes() {
         guard !bytes.isEmpty else { return }
-        if !skip, let t = String(data: Data(bytes), encoding: .windowsCP1252) { out.append(contentsOf: t.unicodeScalars) }
+        if !skip { for b in bytes { out.append(windows1252Scalar(b)) } }
         bytes.removeAll()
     }
     func emitChar(_ c: Unicode.Scalar) {
