@@ -110,6 +110,11 @@ func shortcutsValidName(_ name: String) -> Bool {
     !name.isEmpty && name.count <= 255 && !name.unicodeScalars.contains { CharacterSet.controlCharacters.contains($0) }
 }
 
+/// Temp files the runner left in the exchange directory (0 unless a run is in progress). The Gate S retained-state check.
+func shortcutsLeftoverCount(_ dir: String) -> Int {
+    ((try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []).filter { $0.hasPrefix("sc-") }.count
+}
+
 final class ShortcutsRunner: @unchecked Sendable {
     let executable: String
     let openExecutable: String

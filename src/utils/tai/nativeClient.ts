@@ -31,7 +31,10 @@ export interface NativeAppStatus {
 export interface NativeStatus {
   mode: 'native' | 'fixture'; platform: string; building: boolean; protocol: string; receipts: number; hint: string | null;
   build: Record<NativeApp, { freshness: string; bundle: string; bundleId: string }>;
-  lastBuild: { ok: boolean; at?: string; reason: string | null; signing: { identity: string; mode: string; note: string } | null; apps: Record<string, { built: boolean; skipped: boolean; error: string | null; ms: number | null }> } | null;
+  lastBuild: { ok: boolean; at?: string; reason: string | null; signing: { identity: string; mode: string; note: string } | null; toolchain?: { swiftVersion: string; sdkVersion: string } | null; warnings?: string[];
+    apps: Record<string, { built: boolean; skipped: boolean; error: string | null; ms: number | null; compilerOutput?: string; rebuildReason?: string }> } | null;
+  /** v6.8.6 — the commit LocAI runs from. */
+  source?: { commit: string; branch: string; dirty: boolean };
   apps: Record<NativeApp, NativeAppStatus>;
 }
 

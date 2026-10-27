@@ -22,6 +22,7 @@ import { provesAsync, proves, finishEvidenceSuite } from '../support/evidence';
 
 /* ── scripted LocAI Senses: list and run ── */
 let folder: string[] = [], folderMissing = false;
+const calls: Array<{ module: string; op: string }> = [];
 const ran: Array<{ name: string; input?: string }> = [];
 const outputs: Record<string, Record<string, unknown>> = {
   'Morning Brief': { outcome: 'ok', text: 'Good morning. Two sessions today.', outputKind: 'text', outputBytes: 33 },
@@ -32,7 +33,7 @@ const outputs: Record<string, Record<string, unknown>> = {
 };
 const ndjson = (lines: unknown[]) => new Response(lines.map(l => JSON.stringify(l)).join('\n') + '\n', { status: 200 });
 setNativeTransportForTests((async (_u: string, init?: RequestInit) => {
-  const b = JSON.parse(String(init?.body ?? '{}'));
+  const b = JSON.parse(String(init?.body ?? '{}')); calls.push({ module: b.module, op: b.op });
   if (b.op === 'list') return ndjson([{ t: 'result', result: { names: b.args.all ? [...folder, 'Elsewhere'] : folderMissing ? [] : folder, folderMissing, ms: 3 }, receipt: null }]);
   if (b.op === 'run') { ran.push({ name: b.args.name, input: b.args.inputText }); return ndjson([{ t: 'stream', seq: 1, chunk: { type: 'heartbeat', elapsedMs: 1000 } }, { t: 'result', result: { exitCode: 0, ms: 1200, stderr: '', heartbeats: 1, killed: false, ...outputs[b.args.name] }, receipt: null }]); }
   return ndjson([{ t: 'result', result: { cancelled: false }, receipt: null }]);
@@ -141,11 +142,17 @@ await provesAsync({ claim: ['v686.shortcut_recipes'], id: 'v686.d.recipe_fallbac
   assert.deepEqual(ran, [], 'a recipe never runs anything');
 });
 
-await provesAsync({ claim: ['v686.owner_shortcuts'], id: 'v686.d.panel', evidence: ['production-mount', 'production-behavior'], sourceRef: 'TaiShortcutsPanel → discoverTaiShortcuts on open → approval pills → shortcutPrefs' }, async () => {
+await provesAsync({ claim: ['v686.owner_shortcuts'], id: 'v686.d.panel', evidence: ['production-mount', 'production-behavior'], sourceRef: 'TaiShortcutsPanel → Refresh → discoverTaiShortcuts → approval pills → shortcutPrefs; rendering lists nothing' }, async () => {
   reset(); folder = ['TAI Cloud', 'TAI ChatGPT', 'Morning Brief', 'A very long shortcut name that should truncate with its full name reachable'];
   let m!: TestRenderer.ReactTestRenderer;
   try {
+    const listed = () => calls.filter(c => c.module === 'shortcuts' && c.op === 'list').length, before = listed();
     await act(async () => { m = TestRenderer.create(React.createElement(TaiShortcutsPanel)); }); await act(async () => { await new Promise(r => setTimeout(r, 20)); });
+    assert.equal(listed(), before, 'rendering the rail panel asks LocAI Senses nothing');
+    assert.equal(m.root.findByProps({ 'data-tai-shortcuts-folder': 'unknown' }).children.join(''), 'Not checked');
+    const refresh = m.root.findAll(n => n.type === 'button' && n.children.join('') === 'Refresh')[0];
+    await act(async () => { await refresh.props.onClick(); }); await act(async () => { await new Promise(r => setTimeout(r, 20)); });
+    assert.equal(listed(), before + 1);
     const rows = m.root.findAll(n => n.props['data-tai-shortcut'] !== undefined && typeof n.type === 'string');
     assert.deepEqual(rows.map(r => r.props['data-tai-shortcut']), ['Morning Brief', 'A very long shortcut name that should truncate with its full name reachable']);
     assert.deepEqual(m.root.findAll(n => n.props['data-tai-shortcut-brain'] !== undefined && typeof n.type === 'string').map(n => n.props['data-tai-shortcut-brain']), ['apple-cloud', 'macgpt'], 'lanes shown as brains');

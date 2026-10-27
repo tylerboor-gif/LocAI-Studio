@@ -1,0 +1,61 @@
+/**
+ * v6.8.6 Gate E — TAI's microphone and the echo-cancellation test. Lives beside the host (not in components/tai) because it
+ * asks LocAI Voice for the input list; it reuses the voice picker's anchored-popover placement from TaiConversation.
+ */
+import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { createPortal } from 'react-dom';
+import { loadMicPrefs, subscribeMicPrefs, micPrefsRevision, listMicInputs, chooseMic, setEchoCancellation, echoBlockedFor } from '../utils/tai/micPrefs';
+import { taiVoiceMenuRect, taiComposerMenuRect, composerOpening } from './tai/TaiConversation';
+
+/** v6.8.6 Gate E — TAI's microphone and the echo-cancellation test, in the same anchored-popover family as the voice
+ *  picker (same placement rules, so it opens above its own pill and never lands on the settings rail). Choices apply the
+ *  next time the microphone starts; the macOS system input setting is never changed. */
+export function MicPill({ live }: { live: boolean }) {
+  useSyncExternalStore(subscribeMicPrefs, micPrefsRevision);
+  const p = loadMicPrefs();
+  const [open, setOpen] = useState(false), [state, setState] = useState<{ loading: boolean; error?: string }>({ loading: false });
+  const [placement, setPlacement] = useState<ReturnType<typeof taiVoiceMenuRect>>({ left: 8, top: 8, width: 240, maxHeight: 320 });
+  const button = useRef<HTMLButtonElement>(null), list = useRef<HTMLDivElement>(null), box = useRef<HTMLDivElement>(null), listId = useId();
+  const recentFallback = p.fallbacks.at(-1) && Date.now() - p.fallbacks.at(-1)!.at < 10 * 60000 ? p.fallbacks.at(-1)! : null;
+  const fellFrom = recentFallback ? p.known.find(i => i.uid === recentFallback.from)?.name ?? 'Your chosen microphone' : null;
+  const current = `Mic · ${p.inputUID ? p.inputName ?? 'Chosen input' : 'System default'}`;
+  const blocked = echoBlockedFor(p.inputUID);
+  const load = async () => { setState({ loading: true }); try { await listMicInputs(); setState({ loading: false }); } catch (e) { setState({ loading: false, error: String((e as Error).message ?? e).slice(0, 160) }); } };
+  const close = (focus = false) => { setOpen(false); if (focus) button.current?.focus(); };
+  useEffect(() => {
+    if (!open) return;
+    const outside = (e: PointerEvent) => { if (e.target instanceof Node && !box.current?.contains(e.target) && !list.current?.contains(e.target)) close(); };
+    document.addEventListener('pointerdown', outside); return () => document.removeEventListener('pointerdown', outside);
+  }, [open]);
+  useLayoutEffect(() => {
+    if (!open) return;
+    const position = () => {
+      const anchor = button.current?.getBoundingClientRect(); if (!anchor) return;
+      const v = window.visualViewport, viewport = { left: v?.offsetLeft ?? 0, top: v?.offsetTop ?? 0, width: v?.width ?? window.innerWidth, height: v?.height ?? window.innerHeight };
+      const desired = Math.min(320, list.current?.scrollHeight || 320);
+      const next = button.current ? taiComposerMenuRect(anchor, viewport, desired, composerOpening(button.current)) : taiVoiceMenuRect(anchor, viewport, desired);
+      setPlacement(prev => Object.keys(next).every(k => next[k as keyof typeof next] === prev[k as keyof typeof prev]) ? prev : next);
+    };
+    position(); window.addEventListener('resize', position); window.addEventListener('scroll', position, true);
+    return () => { window.removeEventListener('resize', position); window.removeEventListener('scroll', position, true); };
+  }, [open, p.known.length]);
+  const pick = (uid: string | null, name: string | null) => { chooseMic(uid, name); close(true); };
+  return <div className="taui-voice" data-tai-mic-picker ref={box}>
+    <button ref={button} type="button" className="btn btn-ghost taui-voice-pill" aria-haspopup="listbox" aria-expanded={open} aria-controls={listId} title={fellFrom ? `${fellFrom} disconnected; using the system default.` : current}
+      onKeyDown={e => { if (e.key === 'Escape') close(true); }} onClick={() => { if (open) { close(true); return; } setOpen(true); void load(); }}>{current}{fellFrom ? ' · fallback' : ''} ▾</button>
+    {open && createPortal(<div ref={list} className="taui-voice-list tai-mic-list" data-tai-mic-popup style={placement} onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); close(true); } }}>
+      {fellFrom && <p className="tai-fine" role="status" data-tai-mic-fallback>{fellFrom} disconnected, so TAI switched to the system default.</p>}
+      {live && <p className="tai-fine" role="status">Changes apply the next time the mic starts.</p>}
+      <div id={listId} role="listbox" aria-label="TAI microphone">
+        <button type="button" role="option" aria-selected={!p.inputUID} onClick={() => pick(null, null)}>System default</button>
+        {state.error ? <p className="tai-fine" role="alert">LocAI Voice could not list microphones: {state.error}</p>
+          : state.loading && !p.known.length ? <p className="tai-fine" role="status">Asking this Mac for microphones…</p>
+          : p.known.map(i => <button key={i.uid} type="button" role="option" aria-selected={p.inputUID === i.uid} title={i.name} onClick={() => pick(i.uid, i.name)}>{i.name}{i.kind === 'iphone' ? ' · iPhone' : ''}{i.isDefault ? ' · system default' : ''}</button>)}
+      </div>
+      <div className="tai-mic-echo" data-tai-echo-test={p.echoCancellation ? 'on' : 'off'}>
+        <label className="tai-mic-echo-row"><input type="checkbox" checked={p.echoCancellation && !blocked} disabled={!!blocked} onChange={e => setEchoCancellation(e.target.checked)} /><span>Echo cancellation · Test</span></label>
+        <p className="tai-fine">{blocked ? blocked : 'Can reduce TAI hearing himself. It may lower other audio while it’s on.'}{live && !blocked ? ' Applies next time the mic starts.' : ''}</p>
+      </div>
+    </div>, document.body)}
+  </div>;
+}

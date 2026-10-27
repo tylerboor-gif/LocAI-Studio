@@ -42,7 +42,8 @@ final class ShortcutsModule: BrokerModule {
         return ["id": id, "version": version, "operations": ["list", "run", "cancel", "open"], "readiness": state, "readinessReason": reason,
                 "permission": "not-required", "osGating": ["minimum": "26.0"], "busy": runner.busy,
                 "executable": overridden ? "override" : "system", "maxInputChars": SHORTCUTS_MAX_INPUT_CHARS,
-                "maxDeadlineMs": SHORTCUTS_MAX_DEADLINE_MS, "heartbeatMs": SHORTCUTS_HEARTBEAT_MS]
+                "maxDeadlineMs": SHORTCUTS_MAX_DEADLINE_MS, "heartbeatMs": SHORTCUTS_HEARTBEAT_MS,
+                "exchangeLeftovers": shortcutsLeftoverCount(sensesExchangeDir)]
     }
 
     func invoke(_ call: BrokerCall) {

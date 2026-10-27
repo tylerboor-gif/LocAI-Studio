@@ -23,6 +23,7 @@ import { createPortal } from 'react-dom';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type * as THREE from 'three';
 import { subscribeTestLabEvents, recentTestLabEvents, type StampedTestLabEvent, type TestLabEvent } from '../../utils/testLab/events';
+import { subscribeTaiVisualOverride, taiVisualOverride } from './visualOverride';
 import { TAI_CLUSTERS, buildTaiGraph, clusterForDestination, taiRuntimeVisual, type TaiQuality, type TaiReaction } from './taiModel';
 import type { TaiScene, TaiStats, TaiHover } from './taiScene';
 import { TaiImageDrop, type TaiImageDropProps } from './TaiImageDrop';
@@ -423,20 +424,21 @@ export function TaiCompanion({ active, stageVisible = true, stageHost, selected,
 
   // Loop runs only when Test Lab is active, the tab is visible and TAI is open.
   const running = active && pageVisible && mode !== 'closed';
-  const runtime=taiRuntimeVisual(conversation?.session);
+  const visualOverride = useSyncExternalStore(subscribeTaiVisualOverride, taiVisualOverride);   // v6.8.6 Gate S (temporary)
+  const runtime=visualOverride?.runtime ?? taiRuntimeVisual(conversation?.session);
   /* v6.8.5.3 Gate E reissue (E) — ambient listening whose microphone is really capturing is "hot": the photon ring shows
      it (restrained red + a 12 o'clock dot; horizon/dock ring), while his core stays calm — the strong red live-listening
      core is NOT reproduced. Armed with the microphone off is not hot. Text says the same thing (stage and Mini). */
-  const ambientMic: 'hot' | 'armed' | null = ambient?.armed && !ambient?.engaged ? (runtime.micOn && ['listening', 'rest', 'transcribing'].includes(runtime.state) ? 'hot' : 'armed') : null;
+  const ambientMic: 'hot' | 'armed' | null = visualOverride?.ambient ? 'hot' : ambient?.armed && !ambient?.engaged ? (runtime.micOn && ['listening', 'rest', 'transcribing'].includes(runtime.state) ? 'hot' : 'armed') : null;
   const stageConversation = useMemo(() => conversation && { ...conversation, ambientMic }, [conversation, ambientMic]);
   useEffect(()=>{
     sceneRef.current?.setRuntime(ambientMic==='hot'?{...runtime,micOn:false,state:'rest'}:runtime);
     host.dataset.taiRuntime=runtime.state;host.dataset.taiMic=runtime.micOn?'on':'off';
     host.dataset.taiAmbient=ambientMic==='hot'?'hot':ambient?.armed?'on':'off';
-  },[conversation?.session,stats,host,ambient?.armed,ambientMic]);
+  },[conversation?.session,stats,host,ambient?.armed,ambientMic,visualOverride]);
   useEffect(() => { sceneRef.current?.setActive(running); }, [running, stats]);
   // v6.8.3.5 — event horizon V4: publishes TAI's existing facts; owns no authority.
-  const horizonFault = useTaiHorizon({ active, selected, running, visualReady: canWebgl && !failed && firstFrame, host, mode, runtime, reduced, settings: hz, sceneRef, frameRef, dockRef, session: conversation?.session, ambient: !!ambient?.armed && !ambient?.engaged });
+  const horizonFault = useTaiHorizon({ active, selected, running, visualReady: canWebgl && !failed && firstFrame, host, mode, runtime, reduced, settings: hz, sceneRef, frameRef, dockRef, session: conversation?.session, ambient: visualOverride ? !!visualOverride.ambient : !!ambient?.armed && !ambient?.engaged });
   useEffect(() => { sceneRef.current?.setReducedMotion(reduced); }, [reduced]);
   useEffect(() => { sceneRef.current?.setVolatility(volatility); }, [volatility]);
   useEffect(() => {

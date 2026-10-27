@@ -510,7 +510,9 @@ export function horizonFrame(now: number): HorizonFrame {
 
 export function horizonDebug() {
   return { on: sim.on, anchor: sim.anchor && { ...sim.anchor }, stage: sim.stage && { ...sim.stage }, ripples: sim.ripples.length,
-    transitioning, mode: pub.mode, state: pub.state, attached: !!source };
+    transitioning, mode: pub.mode, state: pub.state, attached: !!source,
+    // v6.8.6: what the renderer is showing now (read by the Gate S smoke check; no side effects).
+    micOn: pub.micOn, hot: sim.hot, mic: sim.mic, breathMs: sim.breathMs, ringTint: ringTint(pub.state, pub.micOn), reduced: pub.reduced };
 }
 export function __resetHorizonForTests(): void {
   source = null; clearTransition(); dirty = true;

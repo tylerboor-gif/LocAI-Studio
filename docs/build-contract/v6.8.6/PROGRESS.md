@@ -6,7 +6,29 @@ Baseline `51306371d2905cb96e11fc3efa49dbebb02e8ec1` (v6.8.5.4, qualified 334/334
 
 ## Current gate
 
-**Gates A–G complete.** Next: Gate S (temporary smoke panel), then STOP for owner results.
+**Gate S built — STOPPED for the owner's smoke results** (plan S5). Nothing else proceeds until the pasted report arrives.
+
+### Waiting on the owner
+Follow `SMOKE_PANEL.md`: pull this branch on the Mac → `npm run tai:native-build` → `npm run tai:native-check` → start LocAI → Hub → Test Lab → **v6.8.6 Smoke (temporary)** → **Run all checks** → answer the owner looks (checks 8, 11, 12) → **Copy results** → paste into the session.
+On arrival: commit the report under `docs/build-contract/v6.8.6/smoke/` (owner-Mac evidence); fix within scope; owner re-runs only failed checks (≤ 2 rounds); a check-3 failure goes to the planner. Then Gate H.
+
+### Gate S summary
+- `src/utils/tai/smoke686.ts` (14 checks, plan S3, real TAI paths) + `src/components/TaiSmokePanel.tsx`, mounted in the Test Lab rail under Shortcuts. Pass / Fail / Unknown / Needs owner look; per-check Run pills; Stop; Copy results / Save results (Downloads). Results kept in `localStorage['locai:tai:smoke686:v1']` (convenience only).
+- Report (`locai-v686-smoke/1`): branch commit, source identity, OS, toolchain, results + diagnostics; images dropped; device names and device UIDs scrubbed (D-28).
+- Launcher `GET /launcher/tai/native/status` gains `source` (git commit, branch, dirty), the failed build's compiler output, `rebuildReason` and `warnings` so check 1 can show them verbatim. LocAI Senses' Shortcuts manifest reports `exchangeLeftovers` (check 14).
+- `src/components/tai/visualOverride.ts` (TEMPORARY): presentation-only store that check 8 uses to drive TAI's real renderer through the five states (D-27).
+- **Containment fixes found while running the wider suites (regressions from Gates D–F, now fixed):**
+  - `MicPill` moved out of `components/tai` to `src/components/TaiMicPill.tsx`. It asks LocAI Voice for inputs, and `components/tai` may not import transports.
+  - The recipe card's "Open in Shortcuts" and the Ask-first chips now take host-supplied `shortcutAsk` / `onOpenShortcuts` props.
+  - The Shortcuts panel no longer checks the folder when it renders, because it lives in the rail and the rendering-reads-nothing tests caught it. The folder is checked on Refresh, or when TAI is asked to run a shortcut (D-30).
+  - `tai-senses.ts` camera-policy requesters list adds `lookDirect.ts` (Gate F) and `smoke686.ts`. Both capture only through `look.ts`, which holds the camera-look consent grant, and the test now asserts that.
+- UI evidence (real Chromium + SwiftShader WebGL against the Vite dev server; fixture answers for the Shortcuts and microphone lists): `screens/` — 70 captures listed in `screens/index.json`, made by `screens/capture.cjs`.
+  - Surfaces: model cards and settings, Apple Cloud and MacGPT settings, Shortcuts panel, smoke panel, Mic popover, Test Lab — light/dark × 1440/800/390.
+  - Gate C states: listening/processing/deliberating/speaking-hot and ambient, Full and Mini TAI, light/dark, plus reduced motion.
+  - No page errors.
+- Not captured in a browser: the recipe card and Ask-first chips. They only appear after a live turn. Mounted coverage is the Gate D logic tests; the chips reuse existing pill classes.
+- Suites re-run after these fixes (with `LOCAI_SWIFTC`): mounted-ui 86/86 files PASS, live-session 52/52 files PASS (Linux, fixture). Typecheck clean.
+- Tests: `tests/live-session/v686-smoke-panel.ts` (all 14 checks against the fixture twins; report scrub) PASS. This proves wiring, **not** a Mac pass.
 
 ### Gate G summary
 - `build.mjs`: JSON build stamp `{sourceHash, macOSBuild, sdkVersion, swiftVersion}`; `staleReason` (sources / os / sdk / compiler; a pre-6.8.6 stamp rebuilds once); `currentPlatformStamp()` (darwin, cached 30 s) used by `freshness`; `rebuildReason` per app and `OS_UPGRADE_PERMISSION_WARNING` in the build report, copied into the `tai:native-check` report with the platform facts.
@@ -75,12 +97,12 @@ Baseline `51306371d2905cb96e11fc3efa49dbebb02e8ec1` (v6.8.5.4, qualified 334/334
 - [x] Gate 0 — baseline, inventory, branch, toolchain (`GATE_0_INVENTORY.md`)
 - [x] Gate A — Shortcuts native module and adapter
 - [x] Gate B — Apple Cloud and MacGPT brain lanes
-- [x] Gate C — deliberating state, spoken bridge, hot-mic precedence (screenshots pending, see summary)
+- [x] Gate C — deliberating state, spoken bridge, hot-mic precedence (screenshots in `screens/state-*`)
 - [x] Gate D — owner shortcuts: discovery, approval, run, recipes
 - [x] Gate E — microphone picker and echo cancellation
 - [x] Gate F — iPhone-assisted senses
 - [x] Gate G — macOS 27 readiness
-- [ ] Gate S — temporary smoke panel → **STOP for owner results**
+- [x] Gate S — temporary smoke panel → **STOPPED for owner results**
 - [ ] Gate H — closeout → **STOP, ready for Sonnet**
 
 ## Decision register
@@ -116,3 +138,7 @@ Decisions the plan did not settle. Owner decisions are marked; builder decisions
 | D-24 | A device chosen by voice or picker applies at the next mic start, like the echo test. | Builder | Changing the device mid-capture needs a restart; one consistent rule. |
 | D-25 | When voice processing replaces the chosen device, LocAI Voice keeps the owner's mic and turns voice processing off for that capture; TS then stops requesting that combination and shows the reason. | Builder | "Disable that combination with the reason instead of pretending." |
 | D-26 | "Look at my phone" offers every iPhone source present (iPhone camera, Desk View, iPhone Mirroring); a single one is used without asking. | Builder | Plan names camera vs Mirroring; Desk View is also an iPhone camera, so it's listed rather than silently preferred. |
+| D-27 | Check 8 drives TAI's real renderer through a temporary presentation-only override store (`components/tai/visualOverride.ts`). It never touches the session or the mic. It is allowed in the containment test with a TEMPORARY note and is removed in Gate H. | Builder | The plan asks for the real visual state on the Mac without a live session; faking a session would touch authority. |
+| D-28 | The smoke report replaces device names and device UIDs (CoreAudio UIDs can carry serials) with placeholders, and keeps kinds plus a `systemInputUnchanged` boolean. | Builder | Plan S4 says "no personal data". |
+| D-29 | Whole-page screenshots are JPEG (quality 82); element screenshots are PNG. | Builder | The WebGL scene made PNG captures 36 MB; 7.6 MB as JPEG. |
+| D-30 | The rail Shortcuts panel shows the last listing and checks the folder only on **Refresh**, not on render. | Builder | The panel is always mounted in the rail, and existing contracts require that rendering Test Lab asks the native apps nothing. |

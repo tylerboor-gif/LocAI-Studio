@@ -5,7 +5,7 @@
  * Approvals are by exact name, so a renamed shortcut is new and unapproved. Opening the panel checks the folder; the run
  * path enforces approval again at execution, so this panel is the owner's choice, not the lock.
  */
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import { loadShortcutPrefs, setShortcutApproval, removeShortcut, subscribeShortcutPrefs, shortcutPrefsRevision, type ShortcutApproval } from '../utils/tai/shortcutPrefs';
 import { discoverTaiShortcuts, type DiscoverySummary } from '../utils/tai/ownerShortcuts';
 import { LANE_SHORTCUTS, openShortcut } from '../utils/tai/senses/shortcuts';
@@ -19,7 +19,7 @@ export function TaiShortcutsPanel() {
   const doc = loadShortcutPrefs();
   const [busy, setBusy] = useState(false), [last, setLast] = useState<DiscoverySummary | null>(null), [note, setNote] = useState('');
   const refresh = async () => { setBusy(true); setLast(await discoverTaiShortcuts()); setBusy(false); };
-  useEffect(() => { void refresh(); }, []);   // opening the panel checks the folder
+  // Rendering reads nothing (the panel lives in the rail): the folder is checked on Refresh, or when TAI is asked to run one.
   const open = async (name?: string) => { try { await openShortcut(name); setNote(''); } catch (e) { setNote(`Shortcuts could not be opened: ${String((e as Error).message ?? e).slice(0, 120)}`); } };
   const folder = busy ? { label: 'Checking…', state: 'checking' } : last && !last.ok ? { label: 'Unavailable', state: 'unavailable' } : (last?.folderMissing ?? doc.folderMissing) ? { label: 'No TAI folder', state: 'not-set-up' } : doc.listedAt ? { label: 'TAI folder found', state: 'ready' } : { label: 'Not checked', state: 'unknown' };
   return <section className="tai-shortcuts" aria-labelledby="tai-shortcuts-h" data-tai-shortcuts>

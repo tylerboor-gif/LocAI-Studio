@@ -253,7 +253,7 @@ export function createShortcutsTwin({ behave = new Set(), exchangeDir = '' } = {
     r.kill = setTimeout(() => { if (r.child.exitCode === null && r.child.signalCode === null) { r.killed = true; r.child.kill('SIGKILL'); } }, L.killGraceMs);
   }
   return {
-    manifest: () => { const [readinessState, readinessReason] = readiness(); return { id: 'shortcuts', version: '1', operations: ['list', 'run', 'cancel', 'open'], readiness: readinessState, readinessReason, permission: 'not-required', osGating: { minimum: '26.0' }, busy: !!active, executable: 'override', maxInputChars: L.maxInputChars, maxDeadlineMs: L.maxDeadlineMs, heartbeatMs: L.heartbeatMs, fixture: true }; },
+    manifest: () => { const [readinessState, readinessReason] = readiness(); return { id: 'shortcuts', version: '1', operations: ['list', 'run', 'cancel', 'open'], readiness: readinessState, readinessReason, permission: 'not-required', osGating: { minimum: '26.0' }, busy: !!active, executable: 'override', maxInputChars: L.maxInputChars, maxDeadlineMs: L.maxDeadlineMs, heartbeatMs: L.heartbeatMs, exchangeLeftovers: (() => { try { return readdirSync(exchangeDir).filter(f => f.startsWith('sc-')).length; } catch { return 0; } })(), fixture: true }; },
     async invoke(call) {
       const a = call.args;
       if (call.op === 'list') {

@@ -239,7 +239,11 @@ try {
     assert.match(swift, /guard TAI_CAMERA_USE else \{ throw ImageSourceError\.refused/, 'frames() refuses');
     // A camera request is a `source: 'camera'` value (not a type) or a camera grant. v6.8.5.1 adds exactly one requester.
     const reach = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap(d => d.isDirectory() ? reach(join(dir, d.name)) : /\.(ts|tsx)$/.test(d.name) && /source: 'camera'(?!\s*\|)|nativeConsentGrant\('camera-(?:smoke|look)'/.test(readFileSync(join(dir, d.name), 'utf8')) ? [join(dir, d.name)] : []);
-    assert.deepEqual(reach('src').sort(), ['src/utils/tai/acceptance.ts', 'src/utils/tai/senses/look.ts'], 'only the Acceptance smoke and the owner\'s Look request a camera capture');
+    /* v6.8.6: lookDirect.ts (the owner's spoken Look choosing an iPhone camera, Gate F) and smoke686.ts (the owner-run
+       Desk View still, Gate S — TEMPORARY, removed in Gate H) both capture through look.ts captureLook, so the camera-look
+       consent grant still gates them. */
+    assert.deepEqual(reach('src').sort(), ['src/utils/tai/acceptance.ts', 'src/utils/tai/senses/look.ts', 'src/utils/tai/senses/lookDirect.ts', 'src/utils/tai/smoke686.ts'], 'only the Acceptance smoke and the owner\'s Look request a camera capture');
+    for (const f of ['src/utils/tai/senses/lookDirect.ts', 'src/utils/tai/smoke686.ts']) assert.doesNotMatch(readFileSync(f, 'utf8'), /nativeConsentGrant|nativeLook\(/, `${f} captures only through look.ts`);
     assert.match(swift, /let CAMERA_LOOK_PURPOSE = "owner-look"/); assert.match(swift, /purpose == CAMERA_SMOKE_PURPOSE \|\| purpose == CAMERA_LOOK_PURPOSE/);
   });
 

@@ -17,7 +17,7 @@ import { createAppleSpeechAdapter, launcherSpeechBridge, type SpeechBridge } fro
 import { TaiSessionController } from '../../src/utils/tai/sessionController';
 import { listMicInputs, loadMicPrefs, chooseMic, setEchoCancellation, micStartFields, echoBlockedFor, resetMicPrefsForTests, type MicInput } from '../../src/utils/tai/micPrefs';
 import { micChoiceRequest, withMicChoice } from '../../src/utils/tai/micIntent';
-import { MicPill } from '../../src/components/tai/TaiConversation';
+import { MicPill } from '../../src/components/TaiMicPill';
 import type { TaiResponder } from '../../src/utils/tai/responder';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
 
