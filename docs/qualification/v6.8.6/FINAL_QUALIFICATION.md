@@ -1,7 +1,18 @@
 # v6.8.6 — independent qualification
 
-**Status: QUALIFICATION IN PROGRESS: not started.**
+**Status: QUALIFICATION COMPLETE · DISPOSITION: FAIL · NOT RELEASED**
 
-The builder (Phase 1) wrote this file only so the permanent handoff contracts can read the current lifecycle. Independent qualification (Phase 2, Sonnet) follows `docs/build-contract/v6.8.6/SONNET_QUALIFICATION_RUNBOOK.md` and records its result in `docs/qualification/v6.8.6/QUALIFICATION_REPORT.md`.
+Qualified head: `348faa7d3e8288b20bc7846b6a489ec49890a139` (frozen source `b49b58ad2d00015518475563622cc12153643353`).
 
-**Decision:** NOT YET MADE. No grid has run on 6.8.6.
+The release grid ran to completion: 343 files, 341 passed, 2 failed, 0 unknown, 0 reused. The two failures are deterministic (`storage-integrity`):
+
+- `governor-evidence-integrity.tsx`: `appleBrain.ts` imports `governor/apple` (added in `7cfa519`, a 6.8.6 change).
+- `tai-model-config.ts`: the expected model-card list lacks `macgpt` (new in 6.8.6).
+
+The ambient native simulation does not compile (`scripts/tai-native/` `tests/support/voice-ambient/scenarios.swift`, `Step` enum; defect from `1dff606`, 2026-10-25). Lint is 273 errors against the 272 baseline.
+
+Owner-Mac items (explicit iPhone microphone route, `OWNER_MAC_SMOKE.md`) remain pending and were not simulated as passes.
+
+Full detail: [QUALIFICATION_REPORT.md](QUALIFICATION_REPORT.md). Evidence logs: [evidence/](evidence/).
+
+No merge, tag, release or paid provider call was made.

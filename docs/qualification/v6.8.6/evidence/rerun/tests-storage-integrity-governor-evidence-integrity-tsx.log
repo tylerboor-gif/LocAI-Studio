@@ -1,0 +1,23 @@
+PASS v681.gov.self_exclusion — production-behavior @ evidence.historicalTelemetry → materializeEvidence → projectEvidenceForCandidate
+PASS v681.gov.strict_as_of — production-behavior @ evidence.historicalTelemetry e.at < evidenceAsOf
+PASS v681.gov.downstream_outcomes — production-behavior @ evidence.historicalTelemetry outcome provenance filter
+PASS v681.gov.aggregate_bounds — production-behavior @ evidence.aggregateTelemetry / EvidenceWindow
+PASS v681.gov.projection_manifest — production-behavior @ governor/projection.projectEvidenceForCandidate
+PASS v681.gov.lens_parity — production-mount+production-behavior @ mounted CapabilityLens (Squad → Capabilities) vs materializeEvidence via capabilityQueriesForCase
+PASS v681.gov.min_participants — production-behavior @ evidence.eligibleDestinationsFor + materializeEvidence
+PASS v681.gov.integer_ordinals — production-behavior @ governor/luna.parseDecisions validValue
+PASS v681.gov.seed_integrity — production-behavior @ evidence.seedCases (library v2) / rubricAssessment / whatIfCase
+PASS v681.gov.immutable_decision_provenance — production-behavior @ previewAudition → existing atomic store → actual telemetry outcome links → reload
+
+── stderr ──
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+FAIL v681.gov.no_production_authority — governor.production_authority.none, plan.35.9: production routing/execution code cannot import Governor modules
++ actual - expected
+
++ [
++   'src/utils/tai/brains/appleBrain.ts → ../../governor/apple'
++ ]
+- []
+
+
+v6.8.1 Governor evidence integrity · Lanes A–F · injected telemetry, mounted Capability Lens · $0: 1 production assertion failed.

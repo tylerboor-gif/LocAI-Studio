@@ -1,0 +1,9 @@
+
+> locai-studio@6.8.6 tai:screen-geometry-sim
+> node scripts/tai-native/screen-geometry-sim.mjs
+
+G1-window-on-a-display           correct
+G2-straddling-picks-the-larger-share correct
+G3-off-display-or-invalid-is-refused correct
+G4-crop-in-display-points        correct
+G5-preferred-mirroring-window    correct
