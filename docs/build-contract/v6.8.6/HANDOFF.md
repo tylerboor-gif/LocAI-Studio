@@ -28,9 +28,10 @@ Details, owner-Mac rounds and the decision register (D-01 to D-37) are in [PROGR
 | `node scripts/check-version.mjs` | `check-version: 6.8.6 ✓` |
 | `npm run typecheck` | exit 0 (51 s) |
 | `npm run build` | exit 0: check-version ✓, tsc ✓, `vite build` "✓ built in 7.26s" (55 s total) |
-| Focused (`LOCAI_SWIFTC` set): `node scripts/run-suites.mjs --suite live-session v686` | see PROGRESS (all v6.8.6 live-session files PASS) |
-| Focused: `node scripts/run-suites.mjs --suite mounted-ui v686-deliberating` | PASS |
-| Version-coupled contracts: `app-root`, `v6842-engineering-handoff`, `v6842-r1-engineering-handoff`, `owner-plan-authority`, `v6843-evidence-hygiene` | see PROGRESS |
+| Focused (`LOCAI_SWIFTC` set): `node scripts/run-suites.mjs --suite live-session v686` | 8/8 files PASS; Swift sims compiled with Swift 6.2 (Linux) |
+| Focused: `node scripts/run-suites.mjs --suite mounted-ui v686` | 1/1 PASS |
+| Version-coupled contracts: `app-root`, `v6842-engineering-handoff`, `v6842-r1-engineering-handoff`, `owner-plan-authority` | PASS |
+| Touched suites on the committed freeze (`--suite bench-integrity` / `mounted-ui` / `live-session`, `LOCAI_SWIFTC` set) | 19/19 · 86/86 · 52/52 files PASS (Linux, fixture; the other 14 permanent suites were not run) |
 
 Not run, by design (plan §STOP): `npm test`, `npm run test:all`, the release grid and qualification.
 
@@ -43,4 +44,17 @@ Not run, by design (plan §STOP): `npm test`, `npm run test:all`, the release gr
 
 ## Frozen identity
 
-Filled in by the docs-only commit that follows the source freeze (see below).
+| Field | Value |
+|---|---|
+| Frozen source SHA | `25b203c25045c6e8a0bb50721fbbe2a75cf4b998` ("v6.8.6 Gate H: closeout") |
+| Tree | `0420a121757946b8387d5c562df25a406a7f4f09` |
+| Product/test source fingerprint | `6c2d827d1d89d5742cb9686d3d679e58e448c43da71870bcf1040f7c01484389` (1,330 blobs) |
+| Qualification head | the single commit right after the freeze, which adds this record (D-37); its SHA is reported in the builder's final message |
+
+The fingerprint is reproducible on either commit:
+
+```
+git ls-tree -r HEAD -- src tests scripts server migrations public package.json package-lock.json index.html vite.config.ts tsconfig.json tsconfig.app.json tsconfig.node.json eslint.config.mjs node-shims.d.ts | sha256sum
+```
+
+To check the qualification head, `git rev-parse HEAD^` must print the frozen source SHA, and `git diff --stat 25b203c HEAD` must list only `docs/build-contract/v6.8.6/HANDOFF.md`, `PROGRESS.md` and `SONNET_QUALIFICATION_RUNBOOK.md`.

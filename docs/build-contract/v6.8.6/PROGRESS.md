@@ -6,7 +6,7 @@ Baseline `51306371d2905cb96e11fc3efa49dbebb02e8ec1` (v6.8.5.4, qualified 334/334
 
 ## Current gate
 
-**Gate H closeout complete — STOP. Ready for Sonnet qualification.** No full grid, `npm test` or qualification was run by the builder (plan §STOP). The frozen identity is in [HANDOFF.md](HANDOFF.md#frozen-identity). Phase 2 follows [SONNET_QUALIFICATION_RUNBOOK.md](SONNET_QUALIFICATION_RUNBOOK.md). The owner's remaining Mac items are in [OWNER_MAC_SMOKE.md](OWNER_MAC_SMOKE.md).
+**Gate H closeout complete — STOP. Ready for Sonnet qualification.** No full grid, `npm test` or qualification was run by the builder (plan §STOP). Frozen source `25b203c25045c6e8a0bb50721fbbe2a75cf4b998` (tree `0420a121…`, source fingerprint `6c2d827d…4389`); the qualification head is the docs-only commit right after it ([HANDOFF.md](HANDOFF.md#frozen-identity)). Phase 2 follows [SONNET_QUALIFICATION_RUNBOOK.md](SONNET_QUALIFICATION_RUNBOOK.md). The owner's remaining Mac items are in [OWNER_MAC_SMOKE.md](OWNER_MAC_SMOKE.md).
 
 ### Gate H summary
 - **Smoke panel removed:** `TaiSmokePanel.tsx`, `smoke686.ts`, `components/tai/visualOverride.ts` and `v686-smoke-panel.ts` are deleted.
@@ -27,7 +27,10 @@ Baseline `51306371d2905cb96e11fc3efa49dbebb02e8ec1` (v6.8.5.4, qualified 334/334
   - `app-root.tsx` now accepts the current row's stated qualification lifecycle (D-36);
   - added the `docs/qualification/v6.8.6/FINAL_QUALIFICATION.md` placeholder (D-36);
   - these three files failed for exactly this reason in the 6.8.5.4 qualification.
-- **Verification:** `npm run typecheck` exit 0; `npm run build` exit 0 (`✓ built in 7.26s`). Focused results are below.
+- **Verification:**
+  - `npm run typecheck` exit 0; `npm run build` exit 0 (`✓ built in 7.26s`).
+  - All v6.8.6 focused files and the version-coupled contracts PASS.
+  - On the committed freeze: bench-integrity 19/19, mounted-ui 86/86 and live-session 52/52 files PASS (Linux, fixture, `LOCAI_SWIFTC` set).
 
 ### Owner-Mac smoke results, round 3 (on `2b11237`, the owner-approved extra round, D-32) — `smoke/round-3-2b11237.json`, `smoke/round-3-senses-crash.txt`
 - **Passed:** 7 Escalation (answer "391", receipt complete); 9 Microphones (iPhone mic started in 3.3 s). The Mini composer fix is confirmed by the owner.
