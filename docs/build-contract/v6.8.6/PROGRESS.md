@@ -6,7 +6,7 @@ Baseline `51306371d2905cb96e11fc3efa49dbebb02e8ec1` (v6.8.5.4, qualified 334/334
 
 ## Current gate
 
-**Round 5 (final iPhone microphone corrective) complete — STOP.** The candidate is frozen (identity in [HANDOFF.md](HANDOFF.md#frozen-identity)). The temporary smoke panel has been removed again. No grid, qualification or owner-Mac smoke round was run (corrective §4/§5). The explicit-iPhone capture fix is **owner-Mac VERIFY**: it is written and Linux-checked, but has not been heard on a Mac.
+**Round 5 (final iPhone microphone corrective) complete — STOP.** Frozen source `b49b58ad2d00015518475563622cc12153643353` (tree `ed290062…`, source fingerprint `a0b1bcc4…ad44`); the qualification head is the docs-only commit right after it ([HANDOFF.md](HANDOFF.md#frozen-identity)). The temporary smoke panel has been removed again. No grid, qualification or owner-Mac smoke round was run (corrective §4/§5). The explicit-iPhone capture fix is **owner-Mac VERIFY**: it is written and Linux-checked, but has not been heard on a Mac.
 
 ### Round 5 — final iPhone microphone corrective (planner instruction, 2026-10-27)
 - **Baseline:** `5a6f1ca7843ef50e18f977c6c8aebe3061264065` (branch HEAD = origin, verified).

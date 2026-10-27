@@ -18,8 +18,8 @@
 1. **Identity.**
    - `git fetch origin claude/inspiring-goodall-ph6z3n && git checkout claude/inspiring-goodall-ph6z3n` (logical name `feat/v6.8.6-apple-cloud-shortcuts`).
    - `git rev-parse HEAD` must equal the qualification head the builder reported, the commit right after the freeze.
-   - `git rev-parse HEAD^` must equal the frozen source SHA `@@X@@`.
-   - `git diff --stat @@XS@@ HEAD` must list only `docs/build-contract/v6.8.6/HANDOFF.md`, `docs/build-contract/v6.8.6/PROGRESS.md` and this runbook.
+   - `git rev-parse HEAD^` must equal the frozen source SHA `b49b58ad2d00015518475563622cc12153643353`.
+   - `git diff --stat b49b58a HEAD` must list only `docs/build-contract/v6.8.6/HANDOFF.md`, `docs/build-contract/v6.8.6/PROGRESS.md` and this runbook.
    - Recompute the source fingerprint (command in HANDOFF.md) and compare it with the value in HANDOFF.md.
    - If any of these differ: STOP and record the mismatch.
 2. **Environment.**

@@ -62,9 +62,9 @@ Not run, by design: `npm test`, `npm run test:all`, the release grid, qualificat
 
 | Field | Value |
 |---|---|
-| Frozen source SHA (round 5) | `@@X@@` |
-| Tree | `@@TREE@@` |
-| Product/test source fingerprint | `@@FP@@` (@@N@@ blobs) |
+| Frozen source SHA (round 5) | `b49b58ad2d00015518475563622cc12153643353` |
+| Tree | `ed2900622dfeeb3d0b329db73e68c4686f74a5bb` |
+| Product/test source fingerprint | `a0b1bcc4843c9d62200ac624d03ae8b806d338da0380c940a5c2838dc7e6ad44` (1,330 blobs) |
 | Qualification head | the single commit right after the freeze, which adds this record (D-37); its SHA is in the builder's final message |
 
 The fingerprint is reproducible on either commit:
@@ -73,6 +73,6 @@ The fingerprint is reproducible on either commit:
 git ls-tree -r HEAD -- src tests scripts server migrations public package.json package-lock.json index.html vite.config.ts tsconfig.json tsconfig.app.json tsconfig.node.json eslint.config.mjs node-shims.d.ts | sha256sum
 ```
 
-To check the qualification head, `git rev-parse HEAD^` must print the frozen source SHA, and `git diff --stat @@XS@@ HEAD` must list only `docs/build-contract/v6.8.6/HANDOFF.md`, `PROGRESS.md` and `SONNET_QUALIFICATION_RUNBOOK.md`.
+To check the qualification head, `git rev-parse HEAD^` must print the frozen source SHA, and `git diff --stat b49b58a HEAD` must list only `docs/build-contract/v6.8.6/HANDOFF.md`, `PROGRESS.md` and `SONNET_QUALIFICATION_RUNBOOK.md`.
 
 **History:** the Gate H freeze `25b203c25045c6e8a0bb50721fbbe2a75cf4b998` (tree `0420a121…`, fingerprint `6c2d827d…4389`) was withdrawn in round 4 and is superseded by the round-5 freeze above.
