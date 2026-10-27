@@ -125,17 +125,33 @@ function step() {
   if (s.i >= s.words.length) { speaking = null; voiceEvent('ttsEnded', { utteranceId: s.id, completed: true, heardText: s.words.join(' '), heardMs: now() - s.started, basis: 'synthesizer-range' }); }
   else s.timer = setTimeout(step, wordMs);
 }
+/* v6.8.6 Gate E — fixture microphones: a Mac mini has no built-in one. `mic-iphone-gone` removes the iPhone microphone. */
+let chosenInput = null, voiceProcessingOn = false;
+const fixtureInputs = () => [{ uid: 'fixture-usb-interface', name: 'Studio Interface (fixture)', kind: 'usb', transport: 'usb ', isDefault: true, channels: 2 },
+  ...(behave.has('mic-iphone-gone') ? [] : [{ uid: 'fixture-iphone-mic', name: 'iPhone Microphone (fixture)', kind: 'iphone', transport: 'ccwl', isDefault: false, channels: 1 }])];
 const voice = {
-  manifest: () => ({ id: 'voice', version: '1', protocol: 'locai-tai-speech/1', operations: ['hello', 'voices', 'start', 'stop', 'speak', 'replyEnd', 'interrupt', 'bargeIn', 'bargeInStats', 'ambientStats', 'interruptionDiagnostics', 'tuning', 'levels', 'interruptionPolicy', 'simulate'], readiness: 'ready', readinessReason: '', permission: { microphone: 'granted' }, osGating: { minimum: '26.0' }, fixture: true }),
+  manifest: () => ({ id: 'voice', version: '1', protocol: 'locai-tai-speech/1', operations: ['hello', 'voices', 'inputs', 'start', 'stop', 'speak', 'replyEnd', 'interrupt', 'bargeIn', 'bargeInStats', 'ambientStats', 'interruptionDiagnostics', 'tuning', 'levels', 'interruptionPolicy', 'simulate'], readiness: 'ready', readinessReason: '', permission: { microphone: 'granted' }, osGating: { minimum: '26.0' }, fixture: true }),
   invoke(call) {
     const c = call.args;
     switch (call.op) {
       case 'hello': voiceEvent('ready', { protocol: 'locai-tai-speech/1', transcriberAvailable: true, installedLocales: ['en-US'], os: 'fixture', microphone: 'granted', identity: 'local.locai.voice' }); break;
       case 'voices': voiceEvent('voices', { voices: [{ id: 'fixture.voice.ava', label: 'Ava (fixture)', locale: 'en-US', quality: 'enhanced' }] }); break;
-      case 'start':
-        capturing = true; voiceEvent('permission', { microphone: 'granted' }); voiceEvent('micStarted', { sampleRate: 44100, channels: 1, analyzerSampleRate: 16000, locale: c.locale || 'en-US' });
+      case 'inputs': return call.finish({ inputs: fixtureInputs(), systemDefault: 'fixture-usb-interface', chosen: chosenInput, voiceProcessing: voiceProcessingOn, fixture: true });
+      case 'start': {
+        /* v6.8.6 Gate E — twin of Listener.start's input selection and echo-cancellation test (InputChoice.swift rules). */
+        const inputs = fixtureInputs(), requested = typeof c.inputUID === 'string' ? c.inputUID : null;
+        const found = requested ? inputs.find(i => i.uid === requested) : null;
+        if (requested && !found) voiceEvent('inputFallback', { requested, reason: 'not-available' });
+        chosenInput = found ? found.uid : null;
+        const vpRequested = c.voiceProcessing === true, overrides = vpRequested && !!chosenInput && behave.has('mic-vp-override');
+        voiceProcessingOn = vpRequested && !overrides;
+        const actual = chosenInput ?? 'fixture-usb-interface';
+        capturing = true; voiceEvent('permission', { microphone: 'granted' }); voiceEvent('micStarted', { sampleRate: 44100, channels: 1, analyzerSampleRate: 16000, locale: c.locale || 'en-US',
+          input: { requested, uid: actual, name: inputs.find(i => i.uid === actual)?.name ?? null, reason: requested ? (found ? 'selected' : 'not-available') : 'system-default', error: null, systemDefault: !chosenInput },
+          voiceProcessing: { requested: vpRequested, enabled: voiceProcessingOn, ...(overrides ? { overridesDevice: true, reason: 'Echo cancellation replaced the chosen microphone on this Mac, so this combination is not used.' } : {}) } });
         if (c.ambient) { const phrases = (c.ambient.wakePhrases ?? []).map(ambientWords).filter(p => p.length); ambient = { phrases: phrases.length ? phrases : [['hey', 'tai'], ['tai']], until: null, counters: {} }; if (ambient.phrases.some(p => p.join(' ') === 'hey ty')) ambientTotals.armedWithHeyTy = (ambientTotals.armedWithHeyTy ?? 0) + 1; voiceEvent('ambientArmed', { wakePhrases: ambient.phrases.map(p => p.join(' ')), soundGate: true }); }
         break;
+      }
       case 'stop': if (yielding) endYield('stopped'); if (capturing) { capturing = false; const was = !!ambient; ambient = null; voiceEvent('micStopped', { reason: 'stop', ambient: was }); } break;
       case 'ambientStats': return call.finish({ counters: ambient ? { ...ambient.counters } : {}, sinceVoiceStarted: { ...ambientTotals }, armed: !!ambient, basis: 'scalar counts from LocAI Voice ambient listening; no words or audio', fixture: true });
       case 'speak':
@@ -168,6 +184,8 @@ const voice = {
       case 'interruptionPolicy': if (!['conversational', 'immediate'].includes(c.policy)) return call.fail('invalid', 'policy must be conversational or immediate', 'invalid'); interruptionPolicy = c.policy; return call.finish({ accepted: true, policy: c.policy, maxYieldMs: MAX_YIELD_MS });
       case 'bargeIn': break;
       case 'simulate': {
+        // v6.8.6 Gate E: the microphone in use goes away (an iPhone walking out of range).
+        if (c.deviceLost === true && capturing) { if (chosenInput) voiceEvent('inputLost', { uid: chosenInput }); voiceEvent('deviceChanged', {}); capturing = false; voiceEvent('micStopped', { reason: 'device-lost' }); break; }
         if (!capturing) { voiceEvent('error', { code: 'not-capturing', message: 'start capture first' }); break; }
         if (ambient) {   // one complete utterance through the ambient rules
           const a = ambient, bump = (k) => { a.counters[k] = (a.counters[k] ?? 0) + 1; ambientTotals[k] = (ambientTotals[k] ?? 0) + 1; }, t = now(), text = String(c.text ?? '');

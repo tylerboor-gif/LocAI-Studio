@@ -22,3 +22,7 @@
 .tai-recipe-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px}.tai-recipe-head strong{font-size:12px;margin-right:auto}
 .tai-recipe p{margin:0;text-wrap:pretty}
 .tai-turn-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.tai-mic-list{display:grid;gap:6px}
+.tai-mic-echo{display:grid;gap:4px;padding-top:6px;border-top:1px solid var(--border)}
+.tai-mic-echo-row{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;white-space:nowrap}
+.tai-mic-echo p{margin:0;text-wrap:pretty}

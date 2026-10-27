@@ -203,6 +203,9 @@ final class Listener: @unchecked Sendable {
     var resultsTask: Task<Void, Never>?
     var converter: AVAudioConverter?
     var running = false
+    /// v6.8.6 Gate E: the input LocAI Voice set on its own engine (nil = the system default) and the echo-cancellation test.
+    var chosenInputUID: String?
+    var voiceProcessingOn = false
     private var captureEpoch = 0
     var captureDeadline: DispatchWorkItem?
     var diagnosticsEnabled = false
@@ -243,7 +246,7 @@ final class Listener: @unchecked Sendable {
         }
     }
 
-    func start(localeId: String, maxSeconds: Int, ambientWake: [[String]]? = nil) async {
+    func start(localeId: String, maxSeconds: Int, ambientWake: [[String]]? = nil, inputUID: String? = nil, voiceProcessing: Bool = false) async {
         guard !running else { emit("error", ["code": "already-capturing", "message": "Microphone already captured by this helper"]); return }
         guard SpeechTranscriber.isAvailable else { emit("error", ["code": "transcriber-unavailable", "message": "SpeechTranscriber is not available on this Mac"]); return }
         switch AVCaptureDevice.authorizationStatus(for: .audio) {
@@ -290,6 +293,28 @@ final class Listener: @unchecked Sendable {
                 if self?.captureEpoch == epoch { await self?.stop(reason: "error") }
             }
         }
+        // v6.8.6 Gate E — TAI's own input (the macOS system input setting is never changed) and the echo-cancellation
+        // test, both before the tap format is read (voice processing may change it). VERIFY on the owner's Mac.
+        let available = audioInputDevices().map { $0.info }
+        let resolution = resolveAudioInput(requested: inputUID, available: available)
+        if resolution.fellBack { emit("inputFallback", ["requested": inputUID ?? "", "reason": resolution.reason]) }
+        let target = resolution.uid ?? (chosenInputUID != nil ? systemDefaultInputUID() : nil)   // back to default if a device was set before
+        var inputError: String? = nil
+        if let target { inputError = selectEngineInput(engine, uid: target) }
+        var vpError: String? = nil
+        if voiceProcessing || voiceProcessingOn { vpError = setVoiceProcessing(engine, voiceProcessing) }
+        voiceProcessingOn = voiceProcessing && vpError == nil
+        var vpReport = voiceProcessingReport(requestedUID: resolution.uid, actualUID: engineInputUID(engine), requested: voiceProcessing, enabled: voiceProcessingOn, error: vpError)
+        if vpReport["overridesDevice"] as? Bool == true {
+            // Keep the owner's microphone: the combination is reported and not used.
+            _ = setVoiceProcessing(engine, false); voiceProcessingOn = false
+            if let uid = resolution.uid { inputError = selectEngineInput(engine, uid: uid) }
+            vpReport["enabled"] = false
+        }
+        chosenInputUID = resolution.uid
+        let actualInput = engineInputUID(engine)
+        let inputReport: [String: Any] = ["requested": inputUID ?? NSNull(), "uid": actualInput ?? NSNull(), "name": available.first(where: { $0.uid == actualInput })?.name ?? NSNull(),
+                                          "reason": resolution.reason, "error": inputError ?? NSNull(), "systemDefault": resolution.uid == nil]
         let node = engine.inputNode
         let inFormat = node.outputFormat(forBus: 0)
         converter = AVAudioConverter(from: inFormat, to: target)
@@ -318,6 +343,8 @@ final class Listener: @unchecked Sendable {
         }
         node.installTap(onBus: 0, bufferSize: 4096, format: inFormat) { [weak self] buffer, _ in self?.onBuffer(buffer, target: target) }
         NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
+            // v6.8.6 Gate E: say whether the owner's chosen microphone is the one that went away (LocAI falls back once).
+            if let chosen = self?.chosenInputUID, chosenInputLost(chosenUID: chosen, available: audioInputDevices().map { $0.info }) { emit("inputLost", ["uid": chosen]) }
             emit("deviceChanged", [:])
             Task { await self?.stop(reason: "device-lost") }
         }
@@ -328,7 +355,7 @@ final class Listener: @unchecked Sendable {
         emit("micStarted", ["sampleRate": inFormat.sampleRate, "channels": Int(inFormat.channelCount),
                             "analyzerSampleRate": target.sampleRate, "locale": locale.identifier(.bcp47),
                             "interleaved": device.interleaved, "sampleFormat": device.sampleFormat,
-                            "analyzerChannels": heard.channels, "analyzerSampleFormat": heard.sampleFormat])
+                            "analyzerChannels": heard.channels, "analyzerSampleFormat": heard.sampleFormat, "input": inputReport, "voiceProcessing": vpReport])
         let deadline = DispatchWorkItem { [weak self] in Task { await self?.stop(reason: "timeout") } }
         captureDeadline = deadline
         DispatchQueue.main.asyncAfter(deadline: .now() + .seconds(max(10, min(maxSeconds, 1800))), execute: deadline)
@@ -425,7 +452,7 @@ final class VoiceModule: BrokerModule, @unchecked Sendable {
 
     func manifest() -> [String: Any] {
         ["id": id, "version": version, "protocol": PROTOCOL,
-         "operations": ["hello", "voices", "start", "stop", "speak", "replyEnd", "interrupt", "bargeIn", "bargeInStats", "ambientStats", "interruptionDiagnostics", "tuning", "levels", "interruptionPolicy"],
+         "operations": ["hello", "voices", "inputs", "start", "stop", "speak", "replyEnd", "interrupt", "bargeIn", "bargeInStats", "ambientStats", "interruptionDiagnostics", "tuning", "levels", "interruptionPolicy"],
          "readiness": SpeechTranscriber.isAvailable ? "ready" : "unavailable",
          "readinessReason": SpeechTranscriber.isAvailable ? "" : "SpeechTranscriber is not available on this Mac",
          "permission": ["microphone": microphoneState()], "osGating": ["minimum": "26.0"]]
@@ -442,6 +469,10 @@ final class VoiceModule: BrokerModule, @unchecked Sendable {
                                "microphone": microphoneState(), "identity": Bundle.main.bundleIdentifier ?? "unbundled"])
             }
         case "voices": emit("voices", ["voices": speaker.voices()])
+        // v6.8.6 Gate E: the inputs TAI can capture from (names, kinds, which one macOS uses by default). Reads only.
+        case "inputs":
+            call.finish(["inputs": inputRows(audioInputDevices().map { $0.info }), "systemDefault": systemDefaultInputUID() ?? NSNull(),
+                         "chosen": listener.chosenInputUID ?? NSNull(), "voiceProcessing": listener.voiceProcessingOn]); return
         case "start":
             let locale = (cmd["locale"] as? String).flatMap { $0.count <= 20 ? $0 : nil } ?? "en-US"
             let maxSeconds = cmd["maxSeconds"] as? Int ?? 300
@@ -450,7 +481,10 @@ final class VoiceModule: BrokerModule, @unchecked Sendable {
                 ((a["wakePhrases"] as? [String]) ?? []).prefix(5).map { words(String($0.prefix(40))) }.filter { !$0.isEmpty && $0 != ["ty"] }   // the owner's name alone never wakes TAI (Gate D)
             }
             let l = listener
-            Task { @MainActor in await l.start(localeId: locale, maxSeconds: maxSeconds, ambientWake: wake) }
+            // v6.8.6 Gate E: the owner's microphone (UID) and the echo-cancellation test; both apply at this capture start.
+            let inputUID = (cmd["inputUID"] as? String).flatMap { $0.count <= 200 && !$0.isEmpty ? $0 : nil }
+            let vp = (cmd["voiceProcessing"] as? Bool) == true
+            Task { @MainActor in await l.start(localeId: locale, maxSeconds: maxSeconds, ambientWake: wake, inputUID: inputUID, voiceProcessing: vp) }
         case "stop":
             let l = listener
             Task { @MainActor in await l.stop(reason: "stop") }

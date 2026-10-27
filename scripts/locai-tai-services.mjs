@@ -44,7 +44,10 @@ const VERBS = {
   voices: () => ({}),
   start: (c) => ({ locale: typeof c.locale === 'string' && /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(c.locale) ? c.locale : 'en-US', maxSeconds: Number.isInteger(c.maxSeconds) ? Math.max(10, Math.min(1800, c.maxSeconds)) : 300,
     /* v6.8.5 M9: ambient listening (LocAI Voice only; needs the owner's ambient-listening consent). */
-    ...(c.ambient && typeof c.ambient === 'object' ? { ambient: { wakePhrases: (Array.isArray(c.ambient.wakePhrases) ? c.ambient.wakePhrases : []).filter(w => typeof w === 'string' && w.trim() && w.length <= 40 && !isOwnerNameAlone(w)).slice(0, 5) } } : {}) }),
+    ...(c.ambient && typeof c.ambient === 'object' ? { ambient: { wakePhrases: (Array.isArray(c.ambient.wakePhrases) ? c.ambient.wakePhrases : []).filter(w => typeof w === 'string' && w.trim() && w.length <= 40 && !isOwnerNameAlone(w)).slice(0, 5) } } : {}),
+    /* v6.8.6 Gate E: TAI's own microphone (a Core Audio UID; absent = the system default) and the echo-cancellation test. */
+    ...(typeof c.inputUID === 'string' && c.inputUID.length >= 1 && c.inputUID.length <= 200 && !/[\u0000-\u001f]/.test(c.inputUID) ? { inputUID: c.inputUID } : {}),
+    ...(c.voiceProcessing === true ? { voiceProcessing: true } : {}) }),
   stop: () => ({}),
   speak: (c) => {
     if (typeof c.utteranceId !== 'string' || !/^[\w.:-]{1,80}$/.test(c.utteranceId)) throw new Error('speak needs a short utteranceId');
@@ -296,7 +299,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     },
     async command(body) {
       const verb = String(body?.cmd ?? '');
-      const buildFields = VERBS[verb] ?? (native.mode === 'fixture' && verb === 'simulate' ? (c) => ({ text: String(c.text ?? '').slice(0, 400), ...(c.music === true ? { music: true } : {}), ...(c.quiet === true ? { quiet: true } : {}), ...(Number.isFinite(c.holdMs) ? { holdMs: Math.max(0, Math.min(20000, Number(c.holdMs))) } : {}) }) : null);
+      const buildFields = VERBS[verb] ?? (native.mode === 'fixture' && verb === 'simulate' ? (c) => ({ text: String(c.text ?? '').slice(0, 400), ...(c.music === true ? { music: true } : {}), ...(c.quiet === true ? { quiet: true } : {}), ...(Number.isFinite(c.holdMs) ? { holdMs: Math.max(0, Math.min(20000, Number(c.holdMs))) } : {}), ...(c.deviceLost === true ? { deviceLost: true } : {}) }) : null);
       if (!buildFields) return { code: 422, body: { error: `Unsupported speech verb "${verb.slice(0, 40)}".` } };
       let fields;
       try { fields = buildFields(body); } catch (e) { return { code: 422, body: { error: e.message } }; }

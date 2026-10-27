@@ -22,7 +22,7 @@ export const MIN_MACOS = '26.0';
 
 const sensesSources = (nativeDir) => ['Shared/BrokerCore.swift', ...readdirSync(join(nativeDir, 'Senses')).filter(f => f.endsWith('.swift')).sort().map(f => `Senses/${f}`)];
 export const APPS = Object.freeze({
-  voice: { bundle: 'LocAI Voice.app', exe: 'LocAIVoice', id: 'local.locai.voice', plist: 'Voice/Info.plist', sources: (_nativeDir) => ['Shared/BrokerCore.swift', 'Voice/Ambient.swift', 'Voice/BargeIn.swift', 'Voice/SignalMeter.swift', 'Voice/SoundGate.swift', 'Voice/VoiceModule.swift', 'Voice/main.swift'] },
+  voice: { bundle: 'LocAI Voice.app', exe: 'LocAIVoice', id: 'local.locai.voice', plist: 'Voice/Info.plist', sources: (_nativeDir) => ['Shared/BrokerCore.swift', 'Voice/Ambient.swift', 'Voice/AudioInputs.swift', 'Voice/BargeIn.swift', 'Voice/InputChoice.swift', 'Voice/SignalMeter.swift', 'Voice/SoundGate.swift', 'Voice/VoiceModule.swift', 'Voice/main.swift'] },
   senses: { bundle: 'LocAI Senses.app', exe: 'LocAISenses', id: 'local.locai.senses', plist: 'Senses/Info.plist', sources: sensesSources },
 });
 

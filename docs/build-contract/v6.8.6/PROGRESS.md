@@ -6,7 +6,14 @@ Baseline `51306371d2905cb96e11fc3efa49dbebb02e8ec1` (v6.8.5.4, qualified 334/334
 
 ## Current gate
 
-**Gates A–D complete.** Next: Gate E (microphone picker and echo cancellation).
+**Gates A–E complete.** Next: Gate F (iPhone-assisted senses: Desk View, iPhone Mirroring).
+
+### Gate E summary
+- Native: `Voice/InputChoice.swift` (Foundation only; resolution, kinds, voice-processing override report, lost detection) — **Linux simulation 6/6** (`scripts/tai-native/voice-input-sim.mjs`). `Voice/AudioInputs.swift` (Core Audio VERIFY adapters: enumerate inputs, read the system default, set the device on LocAI Voice's own engine input unit only, read back the actual device, `setVoiceProcessingEnabled`). `VoiceModule.swift`: `inputs` op; `start {inputUID, voiceProcessing}` selects before reading the tap format; if voice processing replaces the chosen device, voice processing is turned off for that capture and the combination is reported; `inputFallback` / `inputLost` events. `build.mjs` Voice source list updated.
+- Launcher `VERBS.start` validates `inputUID` / `voiceProcessing`; fixture `simulate {deviceLost}`. Fixture twin: inputs (USB interface + iPhone mic; a Mac mini has no built-in mic), `mic-vp-override`, `mic-iphone-gone`.
+- TS: `micPrefs.ts` (choice, echo test off by default, blocked combinations, last capture, fallback log), `appleSpeechAdapter` sends both at each mic start; a chosen mic lost mid-session → recorded fallback and restart on the system default without ending the session; `micIntent.ts` ("use my iPhone mic" / "the default mic" / "the Mac mic" / by name; ambiguous → asks); `MicPill` popover (same placement rules as the voice picker) with "Echo cancellation · Test".
+- `docs/build-contract/v6.8.6/ECHO_AB_PROTOCOL.md` written.
+- Tests: `tests/live-session/v686-mic.ts` (7 PASS).
 
 ### Gate D summary
 - `src/utils/tai/shortcutIntents.ts` (run / use-on-this / refresh / recipe phrases; `matchShortcut` against approved names, ambiguous → TAI asks which; yes/no answers).
@@ -58,7 +65,7 @@ Baseline `51306371d2905cb96e11fc3efa49dbebb02e8ec1` (v6.8.5.4, qualified 334/334
 - [x] Gate B — Apple Cloud and MacGPT brain lanes
 - [x] Gate C — deliberating state, spoken bridge, hot-mic precedence (screenshots pending, see summary)
 - [x] Gate D — owner shortcuts: discovery, approval, run, recipes
-- [ ] Gate E — microphone picker and echo cancellation
+- [x] Gate E — microphone picker and echo cancellation
 - [ ] Gate F — iPhone-assisted senses
 - [ ] Gate G — macOS 27 readiness
 - [ ] Gate S — temporary smoke panel → **STOP for owner results**
@@ -93,3 +100,6 @@ Decisions the plan did not settle. Owner decisions are marked; builder decisions
 | D-20 | Ask-first confirmation is a pending question bound to session + name for 2 minutes; the Run chip says "Yes, run ⟨name⟩." through the same turn path. Any other turn drops the question. | Builder | One deterministic confirmation path for voice, chat and chip. |
 | D-21 | A bare "run X" with no approved match passes through to the brain (e.g. "run a mile"); "run my X shortcut" with no match gets a plain "I don't have an approved shortcut called X." | Builder | Avoids hijacking ordinary speech. |
 | D-22 | Owner-shortcut receipts record `leftThisMac: null` (unknown): what a shortcut's actions do is not visible to LocAI. | Builder | Honesty rule. |
+| D-23 | A lost chosen mic is announced visibly (Mic pill "· fallback" and popover notice) and recorded, not spoken. | Builder | A spoken line outside a reply would confuse playback tracking in the frozen session model. VERIFY with the owner whether a spoken line is wanted. |
+| D-24 | A device chosen by voice or picker applies at the next mic start, like the echo test. | Builder | Changing the device mid-capture needs a restart; one consistent rule. |
+| D-25 | When voice processing replaces the chosen device, LocAI Voice keeps the owner's mic and turns voice processing off for that capture; TS then stops requesting that combination and shows the reason. | Builder | "Disable that combination with the reason instead of pretending." |
