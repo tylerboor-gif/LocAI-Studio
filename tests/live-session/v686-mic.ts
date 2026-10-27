@@ -25,7 +25,7 @@ import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
 const sim = runVoiceInputSim();
 if (!sim.ran) console.log(`NOT RUN v686.e.input_choice_sim — ${sim.reason}${sim.output ? `\n${sim.output}` : ''}`);
 else proves({ claim: ['v686.mic_picker'], id: 'v686.e.input_choice_sim', evidence: 'artifact', sourceRef: `voice-input-sim (${sim.compiler}): Voice/InputChoice.swift unchanged + tests/support/voice-input/scenarios.swift`, detail: 'Linux simulation of the decisions; Core Audio is owner-Mac smoke' }, () => {
-  assert.equal(sim.rows.length, 6); for (const r of sim.rows as Array<{ scenario: string; correct: boolean }>) assert.equal(r.correct, true, r.scenario);
+  assert.equal(sim.rows.length, 8); for (const r of sim.rows as Array<{ scenario: string; correct: boolean }>) assert.equal(r.correct, true, r.scenario);
 });
 
 const realFetch = globalThis.fetch;
@@ -162,6 +162,20 @@ proves({ claim: ['v686.mic_picker'], id: 'v686.e.listener_start_binds_each_name_
   const names = [...body.matchAll(/^ {8}(?:guard )?(?:let|var) ([A-Za-z_]\w*)\b/gm)].map(m => m[1]);
   assert.ok(names.includes('target') && names.includes('inputTarget'), String(names));
   assert.deepEqual(names.filter((n, i) => names.indexOf(n) !== i), [], 'no name is bound twice at the top level of start()');
+});
+
+/* Owner-Mac round 2: the iPhone microphone failed to start ('stop') after configuration-change events. Block observers
+   were never removed (removeObserver(self) does not remove them), and the observer was registered before engine.start,
+   so the device selection itself — and every earlier capture's observer — stopped the capture being started. */
+proves({ claim: ['v686.mic_picker'], id: 'v686.e.config_observer_one_at_a_time_after_start', evidence: 'source-static', sourceRef: 'Voice/VoiceModule.swift Listener.start/stop + InputChoice.swift (sim E7/E8)' }, () => {
+  const src = readFileSync('scripts/tai-native/Voice/VoiceModule.swift', 'utf8');
+  const from = src.indexOf('    func start(localeId:'), body = src.slice(from, src.indexOf('\n    }\n', from));
+  assert.ok(body.indexOf('try engine.start()') < body.indexOf('configObserver = NotificationCenter.default.addObserver'), 'the observer is registered after the engine runs');
+  assert.equal((body.match(/addObserver\(forName: \.AVAudioEngineConfigurationChange/g) ?? []).length, 1);
+  assert.match(body, /if let old = configObserver \{ NotificationCenter\.default\.removeObserver\(old\) \}/);
+  assert.match(body, /configurationChangeAction\(/); assert.match(body, /engineStartRetryDelayMs\(/);
+  const stop = src.slice(src.indexOf('    func stop(reason: String) async {'), src.indexOf('    func stop(reason: String) async {') + 1200);
+  assert.match(stop, /if let o = configObserver \{ NotificationCenter\.default\.removeObserver\(o\); configObserver = nil \}/, 'stop removes the block observer by its token');
 });
 
 finishEvidenceSuite('v6.8.6 Gate E microphone picker and echo test — Linux simulation and fixture LocAI Voice; Core Audio is owner-Mac smoke');

@@ -6,11 +6,38 @@ Baseline `51306371d2905cb96e11fc3efa49dbebb02e8ec1` (v6.8.5.4, qualified 334/334
 
 ## Current gate
 
-**Gate S built — STOPPED for the owner's smoke results** (plan S5). Nothing else proceeds until the pasted report arrives.
+**Gate S: owner smoke round 2 done (the last round in the plan); fixes for 7, 9 and 12 pushed, not verified on the Mac — WAITING on the owner's choice (D-32).** Nothing else proceeds until the pasted report arrives.
 
 ### Waiting on the owner
 Follow `SMOKE_PANEL.md`: pull this branch on the Mac → `npm run tai:native-build` → `npm run tai:native-check` → start LocAI → Hub → Test Lab → **v6.8.6 Smoke (temporary)** → **Run all checks** → answer the owner looks (checks 8, 11, 12) → **Copy results** → paste into the session.
 On arrival: commit the report under `docs/build-contract/v6.8.6/smoke/` (owner-Mac evidence); fix within scope; owner re-runs only failed checks (≤ 2 rounds); a check-3 failure goes to the planner. Then Gate H.
+
+### Owner-Mac smoke results, round 2 (on `ff91508`) — `smoke/round-2-ff91508.json` (owner-Mac evidence) · the plan's LAST re-run round
+- **Now passing:**
+  - 3 Apple Cloud: "PCC test complete." in 2.4 s, so the RTF fix works on the Mac.
+  - 4 MacGPT: 1.8 s.
+  - 6 Cancel: cancelled cleanly, nothing left behind.
+  - 8 Deliberating visual: owner answered Pass on both.
+- **Still failing:** 7, 9 and 12. Owner-reported context:
+  - 9: the iPhone's microphone indicator came on and stayed on.
+  - 12: run again with Qwen loaded.
+  - The iPhone mic also failed in a real conversation the night before.
+- **Owner UI note:** the Mini TAI composer truncated its pills (Voice · Mic · Check).
+
+Diagnosis and fixes (built and checked on Linux only; **not verified on the Mac** because the round limit is reached):
+- **9, a real defect (Gate E), also behind the failed real conversation.** `AVAudioEngineConfigurationChange` observers were added with a block, but `stop()` called `removeObserver(self)`, which does not remove block observers. Each capture left one behind. The observer was also registered before `engine.start()`. So choosing the iPhone mic, which changes the engine's device, fired the stale observers and the new one; each treated the change as "device lost" and stopped the capture being started. That produced `deviceChanged` ×2, `kAUStartIO` 'stop' and `micStopped` ×3.
+  - Fix in `VoiceModule.swift`:
+    - the observer token is kept and removed in `stop()`; one observer at a time, registered after the engine runs;
+    - a change during the first 4 s, with the chosen device still present, restarts the engine (at most 3 times) instead of stopping;
+    - `engine.start()` is retried for an owner-chosen input that is still present: up to 5 attempts, about 6 s;
+    - new events `inputSettling` / `inputSettled`; `micStarted.startAttempts`.
+  - The decisions live in `InputChoice.swift` (`configurationChangeAction`, `engineStartRetryDelayMs`), covered by sim E7/E8.
+  - Static guard: `v686.e.config_observer_one_at_a_time_after_start`.
+- **12, LocAI Senses stopped during the Mirroring window capture (cause unconfirmed; the crash report was requested).** The only Mirroring-specific input is the window's `SCContentFilter.contentRect`. A non-finite or absurd size there traps in `screenCaptureSize` / geometry `Int(...)` conversions, which the Linux check confirms for `CGRect.infinite`. `screenCapture` now refuses an unusable rect (`screenRectUsable`) with an "unavailable" message instead of trapping.
+- **7, a test-criterion defect.** Inside TAI's full prompt, "Reply with exactly … PCC test complete" drew a refusal from Apple's model ("as a language model created by Apple, I can't … run tests"). The receipt was complete and the answer was plain words, which meets the plan's criterion. My round-1 exact-text rule was stricter than the plan. The check now asks an ordinary question (`ESCALATION_PROMPT`) and requires a complete receipt plus a non-empty plain-text answer. Observation for the planner: the lane answer spoke as "a language model created by Apple" rather than as TAI.
+- **Mini composer:** below 620 px the Voice and Mic pills become a glyph and caret (speaker / microphone ▾), with the full label kept as the accessible name and title, the same pattern as Check Readiness → Check. Wider pills now end long names in "…" instead of spilling both ways. Evidence: `screens/round2-composer-{mini,full}-{light,dark}.png`.
+- Suites after these fixes (Linux, fixture, with `LOCAI_SWIFTC`): mounted-ui 86/86 files, live-session 52/52 files. Typecheck clean.
+- D-32: the round limit is reached with 7, 9 and 12 fixed but unverified on the Mac. Owner to choose: a third verification round outside the plan, or Gate H with these three recorded as owner-Mac VERIFY items in the qualification runbook.
 
 ### Owner-Mac smoke results, round 1 (on `3936eec`) — `smoke/round-1-3936eec.json` (owner-Mac evidence)
 Both apps built and native-check passed. Results:
@@ -169,3 +196,4 @@ Decisions the plan did not settle. Owner decisions are marked; builder decisions
 | D-29 | Whole-page screenshots are JPEG (quality 82); element screenshots are PNG. | Builder | The WebGL scene made PNG captures 36 MB; 7.6 MB as JPEG. |
 | D-30 | The rail Shortcuts panel shows the last listing and checks the folder only on **Refresh**, not on render. | Builder | The panel is always mounted in the rail, and existing contracts require that rendering Test Lab asks the native apps nothing. |
 | D-31 | Check 3's round-1 failure was fixed in scope instead of going to the planner: PCC answered in 1.9 s and the defect was LocAI reading the RTF output as text. A failure after the fix goes to the planner. | Builder | The plan's escalation is for Apple Cloud not working; here it worked. |
+| D-32 | After round 2, checks 7, 9 and 12 have fixes that only a Mac can verify, and the plan allows no third round. Asked the owner: run a third verification round, or go to Gate H and carry them as owner-Mac VERIFY items. | Owner (pending) | The plan's two-round limit versus unverified native fixes. |

@@ -88,6 +88,10 @@ func screenTargets() async throws -> [[String: Any]] {
 /// and the rest stayed black, so Qwen saw a quarter-size screen. Very large content is reduced proportionally (scalesToFit,
 /// aspect preserved) so the buffer stays bounded; the encoder then caps the longest side at LOOK_MAX_SIDE as before.
 let SCREEN_CAPTURE_MAX_SIDE = 8192
+/// A capture size LocAI can turn into a pixel buffer: finite, positive, and below an absurd bound (100,000 points).
+func screenRectUsable(widthPt: Double, heightPt: Double) -> Bool {
+    widthPt.isFinite && heightPt.isFinite && widthPt >= 1 && heightPt >= 1 && widthPt <= 100_000 && heightPt <= 100_000
+}
 func screenCaptureSize(contentWidthPt: Double, contentHeightPt: Double, pointPixelScale: Double, maxSide: Int = SCREEN_CAPTURE_MAX_SIDE) -> (width: Int, height: Int, reduced: Bool) {
     let scale = pointPixelScale.isFinite && pointPixelScale > 0 ? pointPixelScale : 1
     let w = max(1.0, (contentWidthPt * scale).rounded()), h = max(1.0, (contentHeightPt * scale).rounded())
@@ -107,6 +111,11 @@ func screenCapture(target: String) async throws -> (image: CGImage, geometry: [S
         filter = SCContentFilter(display: d, excludingWindows: []); kind = "display"
     } else { throw ImageSourceError.invalid("Choose a display or window that is on screen now.") }
     let rect = filter.contentRect, scale = Double(filter.pointPixelScale)
+    // Owner-Mac round 2: capturing the iPhone Mirroring window stopped LocAI Senses. A content rect that is empty or
+    // not a finite size would trap in the Int conversions below (VERIFY which); refuse it instead of crashing.
+    guard screenRectUsable(widthPt: Double(rect.width), heightPt: Double(rect.height)) else {
+        throw ImageSourceError.unavailable("This \(kind) reports no usable size to capture (\(rect.width) × \(rect.height) points).")
+    }
     let size = screenCaptureSize(contentWidthPt: Double(rect.width), contentHeightPt: Double(rect.height), pointPixelScale: scale)
     config.width = size.width; config.height = size.height
     config.scalesToFit = size.reduced

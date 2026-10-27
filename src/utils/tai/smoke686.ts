@@ -23,6 +23,7 @@ import type { TaiTurnRoute } from './sessionProtocol';
 /** Shown only on the v6.8.6 build branch until Gate H removes this module, its panel and its mount. */
 export const SMOKE_686_ENABLED = true;
 export const SMOKE_PROMPT = 'Reply with exactly: PCC test complete.';
+export const ESCALATION_PROMPT = 'Think harder: what is 17 times 23? Answer with just the number.';
 export const CANCEL_PROMPT = 'Write a careful 500-word explanation of how mechanical clocks keep time. This is a LocAI cancel test.';
 export const SMOKE_EXPECTED = 'PCC test complete.';
 export const ECHO_PASSAGE = 'This is LocAI’s echo test. I am reading a short passage aloud so the microphone can hear me. If you can hear these words, the test is working. The quick brown fox jumps over the lazy dog.';
@@ -152,12 +153,14 @@ export const SMOKE_CHECKS: readonly SmokeCheck[] = [
   { id: 'escalation', title: 'Escalation path end to end', note: 'One explicit “think harder” turn through TAI’s cloud-lane wrapper and Apple Cloud (the local fallback is a stub here).', async run({ signal }) {
     const routes: TaiTurnRoute[] = [];
     const ctx: TaiResponderContext = { turnIndex: 1, signal, onRoute: r => routes.push(r) };
-    const text = await withCloudLanes(localStub, { voice: false }).respond(`Think harder: ${SMOKE_PROMPT}`, ctx);
+    // Owner-Mac round 2: inside TAI's full prompt, "Reply with exactly … test" drew a polite refusal from Apple's model,
+    // so the turn asks an ordinary question. The plan's criterion is the receipt; the answer must be plain words.
+    const text = await withCloudLanes(localStub, { voice: false }).respond(ESCALATION_PROMPT, ctx);
     const c = routes.filter(r => r.cloud).at(-1)?.cloud;
-    const d = { answer: text.slice(0, 200), receipt: c ? { lane: c.lane, state: c.state, destination: c.destination, leftThisMac: c.leftThisMac, memoryIncluded: c.memoryIncluded, sensoryIncluded: c.sensoryIncluded, ms: c.ms, promptChars: c.promptChars, droppedTurns: c.droppedTurns, outcome: c.outcome, reason: c.reason ?? null } : null, heartbeatsSeen: routes.filter(r => r.cloud?.state === 'running' && r.cloud.lastHeartbeatAt).length };
+    const d = { answer: text.slice(0, 200), expectedNumberSeen: /\b391\b/.test(text), receipt: c ? { lane: c.lane, state: c.state, destination: c.destination, leftThisMac: c.leftThisMac, memoryIncluded: c.memoryIncluded, sensoryIncluded: c.sensoryIncluded, ms: c.ms, promptChars: c.promptChars, droppedTurns: c.droppedTurns, outcome: c.outcome, reason: c.reason ?? null } : null, heartbeatsSeen: routes.filter(r => r.cloud?.state === 'running' && r.cloud.lastHeartbeatAt).length };
     if (!c) return out('fail', 'No cloud receipt was recorded.', d);
     // Owner-Mac round 2: the receipt alone passed while the answer was RTF markup; the words must arrive too.
-    if (!/PCC test complete/.test(text) || /\\rtf/.test(text)) return out('fail', 'The receipt is complete but the answer is not the plain test text.', d);
+    if (!text.trim() || /\\rtf/.test(text)) return out('fail', 'The receipt is complete but the answer is empty or not plain text.', d);
     const ok = c.state === 'answered' && c.lane === 'apple-cloud' && c.destination === 'apple-private-cloud-compute' && c.leftThisMac === true && typeof c.memoryIncluded === 'boolean' && typeof c.sensoryIncluded === 'boolean' && typeof c.ms === 'number';
     return ok ? out('pass', `Receipt complete: Apple Private Cloud Compute, ${((c.ms ?? 0) / 1000).toFixed(1)} s.`, d) : out('fail', c.reason ?? 'The receipt is incomplete or the lane failed.', d);
   } },

@@ -41,8 +41,8 @@ export function MicPill({ live }: { live: boolean }) {
   }, [open, p.known.length]);
   const pick = (uid: string | null, name: string | null) => { chooseMic(uid, name); close(true); };
   return <div className="taui-voice" data-tai-mic-picker ref={box}>
-    <button ref={button} type="button" className="btn btn-ghost taui-voice-pill" aria-haspopup="listbox" aria-expanded={open} aria-controls={listId} title={fellFrom ? `${fellFrom} disconnected; using the system default.` : current}
-      onKeyDown={e => { if (e.key === 'Escape') close(true); }} onClick={() => { if (open) { close(true); return; } setOpen(true); void load(); }}>{current}{fellFrom ? ' · fallback' : ''} ▾</button>
+    <button ref={button} type="button" className="btn btn-ghost taui-voice-pill" aria-haspopup="listbox" aria-expanded={open} aria-controls={listId} aria-label={`TAI microphone: ${current}${fellFrom ? ' (fallback)' : ''}`} title={fellFrom ? `${fellFrom} disconnected; using the system default.` : current}
+      onKeyDown={e => { if (e.key === 'Escape') close(true); }} onClick={() => { if (open) { close(true); return; } setOpen(true); void load(); }}><span className="taui-label-roomy">{current}{fellFrom ? ' · fallback' : ''} ▾</span><span className="taui-label-compact"><MicPickGlyph /></span></button>
     {open && createPortal(<div ref={list} className="taui-voice-list tai-mic-list" data-tai-mic-popup style={placement} onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); close(true); } }}>
       {fellFrom && <p className="tai-fine" role="status" data-tai-mic-fallback>{fellFrom} disconnected, so TAI switched to the system default.</p>}
       {live && <p className="tai-fine" role="status">Changes apply the next time the mic starts.</p>}
@@ -59,3 +59,6 @@ export function MicPill({ live }: { live: boolean }) {
     </div>, document.body)}
   </div>;
 }
+
+/** The narrow composer's Mic pill: the composer's microphone glyph and a caret ("choose"), unlike the round record button. */
+const MicPickGlyph = () => <svg aria-hidden="true" width="22" height="15" viewBox="0 0 34 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="7" y="3" width="6" height="11" rx="3" /><path d="M3 11a7 7 0 0 0 14 0" /><path d="M10 18v3" /><path d="M26 10.5l3 3 3-3" /></svg>;

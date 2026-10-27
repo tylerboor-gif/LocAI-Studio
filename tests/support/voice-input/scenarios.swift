@@ -24,3 +24,12 @@ row("E4-voice-processing-override", keep["overridesDevice"] == nil && over["over
 let rows = inputRows(all)
 row("E5-rows-only-inputs", rows.count == 2 && rows.first?["kind"] as? String == "usb" && rows.last?["kind"] as? String == "iphone", ["count": rows.count])
 row("E6-lost", chosenInputLost(chosenUID: "cc-1", available: [usb]) && !chosenInputLost(chosenUID: "cc-1", available: all) && !chosenInputLost(chosenUID: nil, available: []))
+// Owner-Mac round 2: a configuration change while the chosen iPhone mic settles restarts the engine instead of stopping.
+row("E7-settling-is-not-loss", configurationChangeAction(chosenUID: "cc-1", available: all, msSinceStart: 300, restartsSoFar: 0) == "restart"
+    && configurationChangeAction(chosenUID: "cc-1", available: [usb], msSinceStart: 300, restartsSoFar: 0) == "input-lost"
+    && configurationChangeAction(chosenUID: "cc-1", available: all, msSinceStart: 9000, restartsSoFar: 0) == "device-lost"
+    && configurationChangeAction(chosenUID: "cc-1", available: all, msSinceStart: 300, restartsSoFar: 3) == "device-lost"
+    && configurationChangeAction(chosenUID: nil, available: all, msSinceStart: 300, restartsSoFar: 0) == "restart")
+row("E8-start-retries-only-for-a-present-chosen-input", engineStartRetryDelayMs(attempt: 1, chosenUID: "cc-1", available: all) == 500
+    && engineStartRetryDelayMs(attempt: 4, chosenUID: "cc-1", available: all) == 2500 && engineStartRetryDelayMs(attempt: 5, chosenUID: "cc-1", available: all) == nil
+    && engineStartRetryDelayMs(attempt: 1, chosenUID: nil, available: all) == nil && engineStartRetryDelayMs(attempt: 1, chosenUID: "cc-1", available: [usb]) == nil)

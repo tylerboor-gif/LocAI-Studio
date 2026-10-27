@@ -74,3 +74,26 @@ func chosenInputLost(chosenUID: String?, available: [AudioInputInfo]) -> Bool {
     guard let chosenUID else { return false }
     return !available.contains { $0.uid == chosenUID }
 }
+
+/* Owner-Mac round 2 (2026-10-27): choosing the iPhone microphone failed with "device not running" ('stop') after two
+   configuration-change events. Selecting a device on the engine, and a Continuity microphone connecting, both post
+   AVAudioEngineConfigurationChange; LocAI treated every one as "device lost" and stopped the capture it was starting. */
+
+/// How long after a capture starts a configuration change is treated as the chosen device settling, not as a loss.
+let INPUT_SETTLE_MS = 4000
+
+/// What to do with an AVAudioEngineConfigurationChange: the chosen device really went away → "input-lost" (fall back
+/// once, as before); a change while the capture is still settling with its device present → "restart" the engine;
+/// otherwise → "device-lost" (the pre-6.8.6 behaviour: stop and let LocAI restart).
+func configurationChangeAction(chosenUID: String?, available: [AudioInputInfo], msSinceStart: Int, restartsSoFar: Int) -> String {
+    if chosenInputLost(chosenUID: chosenUID, available: available) { return "input-lost" }
+    if msSinceStart <= INPUT_SETTLE_MS && restartsSoFar < 3 { return "restart" }
+    return "device-lost"
+}
+
+/// Whether to try engine.start() again, and after how long. Only an owner-chosen input that is still present gets
+/// retries (a Continuity microphone can take a few seconds to start running); at most 5 attempts, about 6 s in all.
+func engineStartRetryDelayMs(attempt: Int, chosenUID: String?, available: [AudioInputInfo]) -> Int? {
+    guard let chosenUID, available.contains(where: { $0.uid == chosenUID }), attempt < 5 else { return nil }
+    return [500, 1000, 1500, 2500][min(attempt - 1, 3)]
+}

@@ -127,6 +127,9 @@ export function composerOpening(anchor: HTMLElement) {
   return anchor.closest('.tai-void, [data-tai-composer]')?.getBoundingClientRect();
 }
 
+/** v6.8.6 — the narrow composer's Voice pill: a speaker and a caret (the full label stays the accessible name and title). */
+export const SpeakerGlyph = () => <svg aria-hidden="true" width="22" height="15" viewBox="0 0 34 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 9h4l5-4v14l-5-4H3z" /><path d="M16 8.5a5 5 0 0 1 0 7" /><path d="M19.5 5.5a9 9 0 0 1 0 13" /><path d="M26 10.5l3 3 3-3" /></svg>;
+
 /** Compact voice chooser: a pill that opens a short list; a single reported voice is stated, not offered as a menu. */
 export function VoicePill({ label, mode, value, voices, discovery, onOpen, onRefresh, onPick, compact = false, sessionNote }: { label: string; mode: TaiSessionMode; value?: string; voices?: Array<{ id: string; label: string; locale?: string; quality?: string }>; discovery?: VoiceDiscovery; onOpen: () => void; onRefresh: () => void; onPick: (id: string) => void; compact?: boolean; sessionNote?: string }) {
   const [open,setOpen]=useState(false),[placement,setPlacement]=useState<ReturnType<typeof taiVoiceMenuRect>>({left:8,top:8,width:220,maxHeight:260});
@@ -163,7 +166,7 @@ export function VoicePill({ label, mode, value, voices, discovery, onOpen, onRef
     {!compact && <span className="taui-voice-label">{label}</span>}
     <button ref={button} type="button" className="btn btn-ghost taui-voice-pill" aria-haspopup="listbox" aria-expanded={open} aria-controls={listId} aria-label={`${label} voice: ${current}`} title={value ? `${selected?.label??'Selected voice'} · ${value}` : current}
       onKeyDown={e=>{if(e.key==='Escape')close(true);}}
-      onClick={()=>{if(open){close(true);return;}onOpen();setOpen(true);}}>{current} ▾</button>
+      onClick={()=>{if(open){close(true);return;}onOpen();setOpen(true);}}>{compact ? <><span className="taui-label-roomy">{current} ▾</span><span className="taui-label-compact"><SpeakerGlyph /></span></> : <>{current} ▾</>}</button>
     {open&&createPortal(<div ref={list} className="taui-voice-list" data-tai-voice-popup style={placement}
       onKeyDown={e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();close(true);}else if(e.key==='Tab')close(true);else if(['ArrowDown','ArrowUp','Home','End'].includes(e.key)){
         e.preventDefault();const options=Array.from(list.current?.querySelectorAll<HTMLButtonElement>('button[role="option"]')??[]),i=options.indexOf(document.activeElement as HTMLButtonElement);

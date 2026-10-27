@@ -206,6 +206,12 @@ final class Listener: @unchecked Sendable {
     /// v6.8.6 Gate E: the input LocAI Voice set on its own engine (nil = the system default) and the echo-cancellation test.
     var chosenInputUID: String?
     var voiceProcessingOn = false
+    /// Owner-Mac round 2: the configuration-change observer's token (a block observer is NOT removed by
+    /// removeObserver(self), so earlier captures' observers used to pile up and stop later ones), when this capture
+    /// started, and how many settling restarts it has used.
+    var configObserver: NSObjectProtocol?
+    var startedAt = Date()
+    var settleRestarts = 0
     private var captureEpoch = 0
     var captureDeadline: DispatchWorkItem?
     var diagnosticsEnabled = false
@@ -342,20 +348,42 @@ final class Listener: @unchecked Sendable {
             emit("ambientArmed", ["wakePhrases": tuning.wakePhrases.map { $0.joined(separator: " ") }, "soundGate": soundGate != nil])
         }
         node.installTap(onBus: 0, bufferSize: 4096, format: inFormat) { [weak self] buffer, _ in self?.onBuffer(buffer, target: target) }
-        NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
-            // v6.8.6 Gate E: say whether the owner's chosen microphone is the one that went away (LocAI falls back once).
-            if let chosen = self?.chosenInputUID, chosenInputLost(chosenUID: chosen, available: audioInputDevices().map { $0.info }) { emit("inputLost", ["uid": chosen]) }
-            emit("deviceChanged", [:])
-            Task { await self?.stop(reason: "device-lost") }
+        // Owner-Mac round 2: a chosen Continuity (iPhone) microphone may not be running yet ('stop'); retry while it is
+        // still present (InputChoice.swift engineStartRetryDelayMs), then give up with the error as before.
+        var attempt = 0
+        while true {
+            do { try engine.start(); break } catch {
+                attempt += 1
+                if let waitMs = engineStartRetryDelayMs(attempt: attempt, chosenUID: resolution.uid, available: audioInputDevices().map { $0.info }) {
+                    emit("inputSettling", ["attempt": attempt, "waitMs": waitMs, "message": "\(error)"])
+                    try? await Task.sleep(nanoseconds: UInt64(waitMs) * 1_000_000)
+                    if captureEpoch != epoch { return }   // stopped while waiting
+                    continue
+                }
+                emit("error", ["code": "engine-start", "message": "\(error)", "attempts": attempt]); await stop(reason: "error"); return
+            }
         }
-        do { try engine.start() } catch {
-            emit("error", ["code": "engine-start", "message": "\(error)"]); await stop(reason: "error"); return
+        // Registered only once the engine runs, and one at a time: the device selection above must not count as a loss.
+        startedAt = Date(); settleRestarts = 0
+        if let old = configObserver { NotificationCenter.default.removeObserver(old) }
+        configObserver = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
+            guard let self else { return }
+            let action = configurationChangeAction(chosenUID: self.chosenInputUID, available: audioInputDevices().map { $0.info },
+                                                   msSinceStart: Int(Date().timeIntervalSince(self.startedAt) * 1000), restartsSoFar: self.settleRestarts)
+            if action == "restart" {
+                self.settleRestarts += 1
+                if (try? self.engine.start()) != nil { emit("inputSettled", ["restarts": self.settleRestarts]); return }
+            }
+            // v6.8.6 Gate E: say whether the owner's chosen microphone is the one that went away (LocAI falls back once).
+            if action == "input-lost", let chosen = self.chosenInputUID { emit("inputLost", ["uid": chosen]) }
+            emit("deviceChanged", [:])
+            Task { await self.stop(reason: "device-lost") }
         }
         running = true
         emit("micStarted", ["sampleRate": inFormat.sampleRate, "channels": Int(inFormat.channelCount),
                             "analyzerSampleRate": target.sampleRate, "locale": locale.identifier(.bcp47),
                             "interleaved": device.interleaved, "sampleFormat": device.sampleFormat,
-                            "analyzerChannels": heard.channels, "analyzerSampleFormat": heard.sampleFormat, "input": inputReport, "voiceProcessing": vpReport])
+                            "analyzerChannels": heard.channels, "analyzerSampleFormat": heard.sampleFormat, "input": inputReport, "voiceProcessing": vpReport, "startAttempts": attempt + 1])
         let deadline = DispatchWorkItem { [weak self] in Task { await self?.stop(reason: "timeout") } }
         captureDeadline = deadline
         DispatchQueue.main.asyncAfter(deadline: .now() + .seconds(max(10, min(maxSeconds, 1800))), execute: deadline)
@@ -414,6 +442,7 @@ final class Listener: @unchecked Sendable {
         engine.inputNode.removeTap(onBus: 0)
         engine.stop()
         NotificationCenter.default.removeObserver(self)
+        if let o = configObserver { NotificationCenter.default.removeObserver(o); configObserver = nil }
         input?.finish(); input = nil
         if let a = analyzer { try? await a.finalizeAndFinishThroughEndOfInput() }
         resultsTask?.cancel(); resultsTask = nil

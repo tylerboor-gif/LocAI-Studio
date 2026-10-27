@@ -34,3 +34,15 @@
 .tai-smoke-head .tai-shortcut-name{white-space:normal;text-wrap:pretty}
 .tai-smoke-row p{margin:0;text-wrap:pretty}
 .tai-smoke-thumb{max-width:100%;max-height:160px;border-radius:8px;border:1px solid var(--border);object-fit:contain}
+/* The pill's label is a span now (roomy / compact): it carries the ellipsis itself, so a long microphone or voice name
+   ends in "…" instead of spilling past both edges of a centred pill. */
+.taui-voice-pill .taui-label-roomy { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.taui-composer-bar .taui-label-compact:has(svg) { line-height: 0; }
+/* v6.8.6 owner-Mac round 2 — the Mini/narrow composer ran out of room for Voice · Mic · Check: below 620 px the Voice
+   and Mic pills become their glyph and caret (full label kept as the accessible name and title), like Check Readiness → Check. */
+@container composer-opening (max-width: 620px) {
+  .taui-composer-bar .taui-voice:has(.taui-label-compact) { flex: 0 0 auto; }
+  .taui-composer-bar .taui-voice-pill .taui-label-compact svg { display: block; }
+  .taui-composer-bar .taui-voice-pill:has(.taui-label-compact) { max-width: none; }
+  .taui-composer-bar .taui-voice-pill .taui-label-roomy { display: none; }
+}
