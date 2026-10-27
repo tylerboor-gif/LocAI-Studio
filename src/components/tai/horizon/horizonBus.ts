@@ -9,7 +9,7 @@
  * Plain mutable state, no React (same shape as LocAI's pointerBus/impulses).
  */
 
-export type HorizonState = 'rest' | 'listening' | 'transcribing' | 'processing' | 'deliberating' | 'speaking' | 'interrupted' | 'error' | 'ambient';
+export type HorizonState = 'rest' | 'listening' | 'transcribing' | 'processing' | 'deliberating' | 'speaking' | 'interrupted' | 'error' | 'ambient' | 'scribing';
 /** v6.8.5.1 (#59) — TAI's own vision response at his photon ring: the camera lens (v6.8.5.3: TAI is the lens) or a screen frame
  *  and scan. It follows the real look lifecycle (senses/look.ts) and nothing else: no stage means no vision drawn. */
 export type HorizonVisionKind = 'camera' | 'screen' | null;
@@ -96,7 +96,15 @@ export const STATE_PROFILES: Readonly<Record<HorizonState, StateProfile>> = Obje
   /* v6.8.5 M9 — ambient listening: calmer and wider than live listening; a slow, broad breath says "I can hear you
      if you call me", not "I am taking this down". */
   ambient:      { lens: 1.02, size: 1.03, drag: 0.8, osc: 0.10, ring: 1.24, ringWidth: 1.4,  beam: 0.06, inflow: 0.35, breathMs: 7400 },
+  /* v6.8.6.1 Gate D — scribing: TAI is taking minutes. Quieter than ambient and clearly not deliberating: a very slow,
+     shallow breath, almost no drag, oscillation, beam or inflow, a slim ring in its own tint. Drawn at ≤ 12 fps
+     (SCRIBING_FPS) and static under reduced motion: a long meeting must not heat the Mac. */
+  scribing:     { lens: 1.01, size: 1.00, drag: 0.6, osc: 0.03, ring: 1.08, ringWidth: 0.9,  beam: 0.03, inflow: 0.1,  breathMs: 9600 },
 });
+/** v6.8.6.1 — the horizon's frame cap while scribing (the plan's power budget: ≤ 15 fps). */
+export const SCRIBING_FPS = 12;
+/** v6.8.6.1 — the scribing tint (a soft rose, distinct from listening red, ambient teal, deliberating blue, speaking amber). */
+export const SCRIBING_TINT: [number, number, number] = [0.94, 0.58, 0.82];
 
 /** 15% toward the core colour TaiScene already uses for the state (taiScene.ts `rc`). */
 /** v6.8.5.3 Gate E reissue (E): ambient listening whose microphone is actually capturing ("hot"). Armed ambient with the
@@ -111,7 +119,7 @@ export function ringTint(state: HorizonState, micOn: boolean): [number, number, 
   // Ambient armed with the microphone off keeps its calm teal. A HOT ambient microphone is shown by the ring itself (a
   // restrained red ring and a 12 o'clock dot, shader `u_hot`); the core stays calm (TaiCompanion), unlike live listening.
   // v6.8.6: the live microphone's red applies only to listening (and rest); every other state shows its own tint.
-  const rc: [number, number, number] = state === 'ambient' ? [0.25, 0.95, 0.72] : micOn && (state === 'listening' || state === 'rest') ? [1, 0.04, 0.09] : state === 'speaking' ? [1, 0.72, 0.2]
+  const rc: [number, number, number] = state === 'ambient' ? [0.25, 0.95, 0.72] : state === 'scribing' ? SCRIBING_TINT : micOn && (state === 'listening' || state === 'rest') ? [1, 0.04, 0.09] : state === 'speaking' ? [1, 0.72, 0.2]
     : state === 'deliberating' ? [0.28, 0.66, 1] : state === 'processing' ? [0.75, 0.4, 1] : state === 'transcribing' ? [0.2, 1, 0.85]
     : state === 'interrupted' ? [1, 0.48, 0.15] : state === 'error' ? [0.4, 0.42, 0.48] : [0.42, 0.62, 1];
   return [0.85 + rc[0] * 0.15, 0.85 + rc[1] * 0.15, 0.85 + rc[2] * 0.15];
@@ -499,7 +507,7 @@ export function horizonFrame(now: number): HorizonFrame {
     && (rm || vk !== 'camera' || vs !== 'examining');   // the slow refocus needs frames while Qwen examines
   const settled = sim.on === onT && sim.dark === darkT && profDelta < 0.002 && speed < 5 && sim.ripples.length === 0 && !transitioning && visionSettled && sim.hot === hotT && sim.mic === micT && !tunnelOn && sim.arrival === 0 && sim.miniHold === 0;
   // R1: compare 30/60 resting draw cadence with identical continuous simulation/shader sampling. Adaptive/reduced caps stay authoritative.
-  const targetFps = !visible ? 0 : rm ? (settled ? 0 : 60) : settled && pub.state === 'rest' && sim.level < 0.01 ? (S.restFps===30?30:60) : 60;
+  const targetFps = !visible ? 0 : rm ? (settled ? 0 : 60) : pub.state === 'scribing' && !transitioning && !tunnelOn ? SCRIBING_FPS : settled && pub.state === 'rest' && sim.level < 0.01 ? (S.restFps===30?30:60) : 60;
   const pad = Math.max(wx, wy) + Math.abs(lag);
   return {
     u, active: visible, lattice: visible, targetFps,

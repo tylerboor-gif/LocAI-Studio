@@ -202,10 +202,14 @@ export async function runTaiLibraryRetention(days: number, at = Date.now()): Pro
   return expired;
 }
 
-let timer: ReturnType<typeof setInterval> | null = null;
-/** Start the retention schedule (runs now, then hourly). Idempotent; returns a stop function. */
-export function startTaiLibraryRetention(days: () => number, everyMs = 3_600_000): () => void {
+let timer: ReturnType<typeof setInterval> | null = null, first: ReturnType<typeof setTimeout> | null = null;
+/** Start the retention schedule: shortly after startup (off the first paint, so it never delays the stores the app loads
+ *  first), then hourly. Idempotent; returns a stop function. */
+export function startTaiLibraryRetention(days: () => number, everyMs = 3_600_000, startupDelayMs = 5000): () => void {
   const tick = () => { void runTaiLibraryRetention(days()).catch(() => undefined); };
-  if (!timer) { tick(); timer = setInterval(tick, everyMs); (timer as { unref?: () => void }).unref?.(); }
-  return () => { if (timer) { clearInterval(timer); timer = null; } };
+  if (!timer) {
+    first = setTimeout(tick, startupDelayMs); (first as { unref?: () => void }).unref?.();
+    timer = setInterval(tick, everyMs); (timer as { unref?: () => void }).unref?.();
+  }
+  return () => { if (first) { clearTimeout(first); first = null; } if (timer) { clearInterval(timer); timer = null; } };
 }

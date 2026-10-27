@@ -35,7 +35,7 @@ export const TAI_CLUSTERS: readonly TaiCluster[] = [
 ];
 export const TAI_BASE_COLOR: readonly [number, number, number] = [0.42, 0.62, 1];
 
-export interface TaiRuntimeVisual {micOn:boolean;speaking:boolean;state:'rest'|'listening'|'transcribing'|'processing'|'deliberating'|'speaking'|'interrupted'|'error';fixture:boolean;
+export interface TaiRuntimeVisual {micOn:boolean;speaking:boolean;state:'rest'|'listening'|'transcribing'|'processing'|'deliberating'|'speaking'|'interrupted'|'error'|'scribing';fixture:boolean;
  /** v6.8.6 — a cloud lane or owner shortcut is running for the active reply (real heartbeats), or just failed. */
  escalation?:{lane:'apple-cloud'|'macgpt'|'shortcut';shortcut:string;elapsedMs:number;failed?:string}}
 /** One projection for Apple/Grok and full/mini. Neither permission nor model intent means audio is active.
@@ -53,6 +53,13 @@ export function taiRuntimeVisual(s?:import('../../utils/tai/sessionProtocol').Ta
  const state=s?.state==='error'?'error':deliberating?'deliberating':speaking?'speaking':cloudFailed?'error':s?.state==='interrupted'?'interrupted':s?.state==='transcribing'?'transcribing':s&&['deciding','responding','connecting','recovering','requesting-permission'].includes(s.state)?'processing':micOn?'listening':'rest';
  const escalation=cloud&&(deliberating||cloudFailed)?{lane:cloud.lane,shortcut:cloud.shortcut,elapsedMs:cloud.elapsedMs??0,...(cloudFailed?{failed:cloud.reason??'The cloud request failed'}:{})}:undefined;
  return {micOn,speaking,state,fixture,...(escalation?{escalation}:{})};
+}
+/** v6.8.6.1 Gate D — TAI is taking minutes (scribe mode holds the microphone). Scribing replaces rest, listening,
+ *  transcribing and processing; speaking a status line, deliberating and errors keep their own look. The microphone is
+ *  live (LocAI Voice captures for the minutes), so the hot-mic marker shows. Presentation only. */
+export function withScribing(r:TaiRuntimeVisual,scribing:boolean):TaiRuntimeVisual{
+ if(!scribing||r.state==='error'||r.state==='deliberating'||r.state==='speaking'||r.state==='interrupted')return r;
+ return {...r,state:'scribing',micOn:true};
 }
 /** v6.8.6 — the composer footer's words for a running lane: "Thinking in Apple's cloud · 14s", "Asking MacGPT · 9s",
  *  "Running Morning Brief · 6s"; and for one that failed, its reason. Elapsed time comes from heartbeats. */

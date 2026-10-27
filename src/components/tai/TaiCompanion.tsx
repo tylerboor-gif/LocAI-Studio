@@ -23,7 +23,8 @@ import { createPortal } from 'react-dom';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type * as THREE from 'three';
 import { subscribeTestLabEvents, recentTestLabEvents, type StampedTestLabEvent, type TestLabEvent } from '../../utils/testLab/events';
-import { TAI_CLUSTERS, buildTaiGraph, clusterForDestination, taiRuntimeVisual, type TaiQuality, type TaiReaction } from './taiModel';
+import { TAI_CLUSTERS, buildTaiGraph, clusterForDestination, taiRuntimeVisual, withScribing, type TaiQuality, type TaiReaction } from './taiModel';
+import { SCRIBING_FPS } from './horizon/horizonBus';
 import type { TaiScene, TaiStats, TaiHover } from './taiScene';
 import { TaiImageDrop, type TaiImageDropProps } from './TaiImageDrop';
 import { useTaiConversationParts, type TaiConversationProps } from './TaiConversation';
@@ -190,9 +191,11 @@ export interface TaiCompanionProps {
     saved: { appearance: Record<string, unknown>; savedAt: number | null } | null;
     onSave: (look: TaiAppearance) => Promise<{ ok: boolean; message: string }>;
   };
+  /** v6.8.6.1 Gate D — TAI is taking minutes (presentation only: the scribing state, low power). */
+  scribing?: boolean;
 }
 
-export function TaiCompanion({ active, stageVisible = true, stageHost, selected, createRenderer, webgl, lifecycle, conversation, context, imageDraft, renderSettings, diagnosticsHost, ambient, vision, appearance }: TaiCompanionProps) {
+export function TaiCompanion({ active, stageVisible = true, stageHost, selected, createRenderer, webgl, lifecycle, conversation, context, imageDraft, renderSettings, diagnosticsHost, ambient, vision, appearance, scribing }: TaiCompanionProps) {
   const prefersReduced = usePrefersReducedMotion();
   const [mode, setModeState] = useState<TaiMode>(session.mode);
   const look = useSyncExternalStore(subscribeLook, getLook, getLook);
@@ -423,7 +426,10 @@ export function TaiCompanion({ active, stageVisible = true, stageHost, selected,
 
   // Loop runs only when Test Lab is active, the tab is visible and TAI is open.
   const running = active && pageVisible && mode !== 'closed';
-  const runtime=taiRuntimeVisual(conversation?.session);
+  /* v6.8.6.1 Gate D — taking minutes is its own calm, low-power state (Full and Mini; never hidden). The host says
+     when; this component imports no session authority. */
+  const scribingNow = !!scribing;
+  const runtime=withScribing(taiRuntimeVisual(conversation?.session),scribingNow);
   /* v6.8.5.3 Gate E reissue (E) — ambient listening whose microphone is really capturing is "hot": the photon ring shows
      it (restrained red + a 12 o'clock dot; horizon/dock ring), while his core stays calm — the strong red live-listening
      core is NOT reproduced. Armed with the microphone off is not hot. Text says the same thing (stage and Mini). */
@@ -433,11 +439,12 @@ export function TaiCompanion({ active, stageVisible = true, stageHost, selected,
     sceneRef.current?.setRuntime(ambientMic==='hot'?{...runtime,micOn:false,state:'rest'}:runtime);
     host.dataset.taiRuntime=runtime.state;host.dataset.taiMic=runtime.micOn?'on':'off';
     host.dataset.taiAmbient=ambientMic==='hot'?'hot':ambient?.armed?'on':'off';
-  },[conversation?.session,stats,host,ambient?.armed,ambientMic]);
+  },[conversation?.session,stats,host,ambient?.armed,ambientMic,scribingNow]);
   useEffect(() => { sceneRef.current?.setActive(running); }, [running, stats]);
   // v6.8.3.5 — event horizon V4: publishes TAI's existing facts; owns no authority.
   const horizonFault = useTaiHorizon({ active, selected, running, visualReady: canWebgl && !failed && firstFrame, host, mode, runtime, reduced, settings: hz, sceneRef, frameRef, dockRef, session: conversation?.session, ambient: !!ambient?.armed && !ambient?.engaged });
-  useEffect(() => { sceneRef.current?.setReducedMotion(reduced); }, [reduced]);
+  // v6.8.6.1: while scribing the neural core goes near-static (Calm or lower) and is capped like the horizon.
+  useEffect(() => { sceneRef.current?.setReducedMotion(reduced || scribingNow); sceneRef.current?.setFrameCap(scribingNow ? SCRIBING_FPS : null); }, [reduced, scribingNow, stats]);
   useEffect(() => { sceneRef.current?.setVolatility(volatility); }, [volatility]);
   useEffect(() => {
     const s = sceneRef.current; if (!s) return;

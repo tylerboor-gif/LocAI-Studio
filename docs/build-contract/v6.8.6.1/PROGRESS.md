@@ -6,7 +6,7 @@ Baseline `9b9152cf9db157c0ece2f2b65c2d00f630976d09` (v6.8.6, requalified PASS 34
 
 ## Current gate
 
-**Gates A, B and C complete.** Next: Gate D (delivery UI and the scribing state).
+**Gates A–D complete.** Next: Gate E (Qwen3-TTS host). Screenshots for all changed surfaces are taken together before Gate S (§11).
 
 **Resume step:** install Swift 6.2 per `GATE_0_INVENTORY.md`, `export LOCAI_SWIFTC=…/usr/bin/swiftc`, install npm with the documented proxy invocation, then continue at the first unchecked gate below.
 
@@ -16,7 +16,7 @@ Baseline `9b9152cf9db157c0ece2f2b65c2d00f630976d09` (v6.8.6, requalified PASS 34
 - [x] Gate A — Scribe capture
 - [x] Gate B — Session, storage, retention
 - [x] Gate C — Minutes pipeline
-- [ ] Gate D — Delivery and the scribing UI
+- [x] Gate D — Delivery and the scribing UI (screenshots pending, taken before Gate S)
 - [ ] Gate E — Qwen3-TTS host
 - [ ] Gate F — Playback, engine selection, fallback
 - [ ] Gate D2 — Voice Calibration voice studio
@@ -41,6 +41,11 @@ Baseline `9b9152cf9db157c0ece2f2b65c2d00f630976d09` (v6.8.6, requalified PASS 34
 - **D-15 Rolling notes on the transcript clock.** A note is scheduled when the transcript passes each interval boundary, and covers exactly the segments up to that boundary (plus any missed chunk). Notes are Apple-sized (≤ 7,000 characters per prompt); the final Qwen input stays within ~34,000 characters, condensing notes first when they would take more than 60% of it.
 - **D-16 Minutes storage.** Structured minutes live under `tai:minutes:*` (never expire) for the card; the Markdown is a project file (`source: 'model'`, written by TAI) in the minutes project through `projectStore.setProjects`, the same path as other project files.
 - **D-17 Notes lane.** `NOTES_SHORTCUT = "TAI Save to Notes"`, auth kind `notes` (runs only that name); owner/general runs of it are refused and it is filtered from owner shortcut listings (`isReservedShortcut`).
+- **D-18 Scribing visual state.** `HorizonState` `scribing` (own profile: 9.6 s breath, minimal motion; own rose tint; hot-mic marker). `withScribing` (taiModel) maps rest/listening/transcribing/processing to scribing; speaking (a status line), deliberating, interrupted and error keep their look. Power: the horizon draws at `SCRIBING_FPS` = 12 (static under reduced motion), and TaiScene goes near-static (reduced-motion rendering) with the same 12 fps cap (`setFrameCap`). TaiCompanion receives `scribing` as a prop (its containment test forbids session/sender imports).
+- **D-19 Strip and pane.** The strip replaces the composer footer's status slot (`LabComposer scribeStrip`), so it is never stage text and the bar keeps its one row; Full and the Mini whisper composer both get it. The preview pane is a 44 px-row virtualized list anchored above the strip, opening only on tap.
+- **D-20 Open = minutes viewer.** The existing `ArtifactViewer` is the sandboxed HTML-artifact stage bound to Project/Hub artifact records; minutes are Markdown, so the card's Open shows a read-only minutes viewer (same Markdown as the project file).
+- **D-21 No probe on render.** "Polish with Apple Cloud" is offered while the owner's Apple Cloud lane setting is on (D-02: it works from LocAI Senses); the lane is exercised only when minutes are written, and a failure is recorded on the minutes. A first version probed `laneReadiness` on render and broke the "nothing touches the network on render" contract (`tai-vision-evidence`, `tai-composer`); fixed before commit.
+- **D-22 Retention start is deferred 5 s.** Running the retention transaction at mount delayed the Projects load in `test-lab.tsx` (route names not ready within the test's settle window). Production still runs it at startup, 5 s in, then hourly.
 - **D-03 B4 SoundGate.** Scribe mode creates no SoundGate and passes tap buffers to no other queue, so the SoundGate buffer-copy fix is not in scope (plan §B4 condition not met).
 
 ## Log
@@ -65,3 +70,8 @@ Baseline `9b9152cf9db157c0ece2f2b65c2d00f630976d09` (v6.8.6, requalified PASS 34
 - `src/utils/tai/scribe/`: `scribeIntent.ts` (phrases), `scribePrefs.ts` (settings), `scribeSession.ts` (controller, transports, `withScribe`), `minutes.ts` (shape, grounding, Markdown, validator), `minutesPipeline.ts` (rolling + final + polish), `minutesBrains.ts` (Apple/Qwen/Apple Cloud), `minutesDelivery.ts` (record, project, Notes, export).
 - `appleSpeechAdapter.ts` attaches the scribe transport; `host.ts` wraps every local responder with `withScribe`; `artifactShapes.ts` registers `meeting-minutes`; `senses/shortcuts.ts` adds the Notes lane.
 - Tests (Linux, fixture): `storage-integrity/v6861-tai-library.ts` 5/5, `live-session/v6861-scribe-session.ts` 5/5, `live-session/v6861-minutes-pipeline.ts` 7/7, `live-session/v6861-scribe-capture.ts` 5/5. Regression: `v686-shortcuts*`, `v686-owner-shortcuts`, `v686-cloud-lanes` PASS. Typecheck exit 0.
+
+### Gate D (2026-10-27)
+- `src/components/TaiMinutes.tsx` (ScribeStrip, ScribePreview, MinutesCard, MinutesCards, MinutesViewer, TaiMinutesSettings), `src/components/ProjectMinutesNote.tsx`, `src/styles/73-v6861-scribe-voice.css` (existing tokens only).
+- Wiring: `LabComposer` (`scribeStrip`), `TaiConversation` (`afterTurns`, "Listening & minutes" fold, `voiceEnginesPanel` slot), `TaiAppHost` (configureScribe with production brains, delivery, retention schedule, minutes index, viewer), `TaiCompanion` (`scribing` prop), horizon bus / TaiScene (scribing state, frame cap), `ProjectPanels` (read-only note), `TaiShortcutsPanel` (Notes lane row).
+- Tests: `mounted-ui/v6861-scribe-ui.tsx` 8/8; `live-session/v6861-minutes-delivery.ts` 3/3. Full `mounted-ui` suite: all files pass once the clone has full history (`gallery-radial-preview` runs `git show` on a historical commit and fails in a shallow clone, on the baseline too; `git fetch --unshallow` fixes it). Typecheck exit 0.
