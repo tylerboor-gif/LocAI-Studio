@@ -121,7 +121,7 @@ try {
 } finally { globalThis.fetch = realFetch; }
 
 proves({ claim: ['v685.selector'], id: 'v685.m3.selector_order_labels_and_old_modes', evidence: 'production-behavior', sourceRef: 'host.ts TRANSPORT_ORDER/TRANSPORT_LABEL; voicePrefs mapping; sessionProtocol reduces old modes; transcript lines' }, () => {
-  assert.deepEqual(TRANSPORT_ORDER, ['text', 'qwen-apple', 'apple-intelligence', 'qwen-local', 'qwen-text', 'xai-realtime', 'gemini-live-free', 'gemini-live-paid', 'apple-local', 'fixture']);
+  assert.deepEqual(TRANSPORT_ORDER, ['text', 'qwen-apple', 'apple-intelligence', 'qwen-local', 'qwen-text', 'macgpt', 'xai-realtime', 'gemini-live-free', 'gemini-live-paid', 'apple-local', 'fixture']);   // v6.8.6 Gate B: MacGPT
   assert.equal(TRANSPORT_LABEL['apple-intelligence'], 'Apple Intelligence · on-device'); assert.equal(TRANSPORT_LABEL['qwen-apple'], 'Qwen + Apple Intelligence'); assert.equal(TRANSPORT_LABEL['qwen-local'], 'Qwen + Apple voice (control)');
   assert.equal(TRANSPORT_LABEL.fixture, 'Rehearsal (no audio)'); assert.equal(DEFAULT_LOCAL_MODE, 'qwen-apple');
   assert.equal(TRANSPORT_LABEL['apple-local'], 'Rehearsal · Apple voice, fixture dialogue', 'the fixture dialogue stays reachable, under Rehearsal');

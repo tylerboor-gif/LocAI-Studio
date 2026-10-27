@@ -11,6 +11,7 @@ import {
   type TaiConfigSection, type TaiConfigValues, type TaiControl, type TaiFact,
 } from '../utils/tai/modelConfig';
 import type { TaiSessionMode } from '../utils/tai/sessionProtocol';
+import { AppleCloudSettings, MacGptSettings } from './TaiCloudLanes';
 
 /** The nearest allowed step (the store refuses anything off-step rather than rounding it silently). */
 const snap = (c: { min: number; step: number }, x: number) => Number((Math.round((x - c.min) / c.step) * c.step + c.min).toFixed(4));
@@ -35,6 +36,8 @@ export function TaiModelSettings({ mode, live, startedWith }: { mode: TaiSession
     <div className="taui-model-tools" data-tai-model-tools><p className="field-label">Tools</p>
       {card.tools.length ? <dl className="taui-model-truth">{card.tools.map(f => <Fact key={f.label} f={f} />)}</dl> : <p className="tai-fine">Same as Qwen and Apple: LocAI actions are app-directed and need your approval.</p>}
     </div>
+    {/* v6.8.6 Gate B: TAI's Shortcuts cloud lanes. Apple Cloud is an escalation inside the local modes; MacGPT is its own card. */}
+    {card.id === 'macgpt' ? <MacGptSettings /> : card.family !== 'cloud' && <AppleCloudSettings />}
     {restored.length > 0 && <p className="tai-fine" role="status">Saved settings for {restored.join(', ')} were not valid and the defaults are in use.</p>}
     {error && <p className="tn-error" role="alert">{error}</p>}
   </section>;

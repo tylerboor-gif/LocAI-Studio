@@ -23,7 +23,7 @@ const answeredByFor = (mode: TaiSessionMode, t: TaiAssistantTurnV1): TaiTurnReco
   if (t.route?.answeredBy) return t.route.answeredBy;
   if (mode === 'apple-intelligence') return 'apple';
   if (mode === 'qwen-local' || mode === 'qwen-text' || mode === 'qwen-apple') return 'qwen';
-  if (mode === 'xai-realtime' || mode.startsWith('gemini-live-')) return 'cloud';
+  if (mode === 'xai-realtime' || mode.startsWith('gemini-live-') || mode === 'macgpt') return 'cloud';
   return 'none';
 };
 

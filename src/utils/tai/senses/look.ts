@@ -42,7 +42,7 @@ export interface QwenVisionStatus {
 }
 
 /** Only Qwen options can see pixels; the others say so before anything is captured. */
-export const LOOK_MODES: readonly TaiSessionMode[] = ['qwen-apple', 'qwen-local', 'qwen-text'];
+export const LOOK_MODES: readonly TaiSessionMode[] = ['qwen-apple', 'qwen-local', 'qwen-text', 'macgpt'];   // v6.8.6: MacGPT hands a look to its local fallback brain
 export function lookUnsupportedReason(mode: TaiSessionMode): string | null {
   if (LOOK_MODES.includes(mode)) return null;
   if (mode === 'apple-intelligence') return "Apple Intelligence can't see images. Choose a Qwen option to let TAI look.";

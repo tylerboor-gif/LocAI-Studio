@@ -7,9 +7,11 @@ import type { PersonaRendering } from './persona';
 
 export const BRAIN_CONTRACT_VERSION = 1 as const;
 
-export type BrainId = 'apple-intelligence' | 'qwen' | 'qwen-apple-hybrid' | 'grok-realtime' | 'gemini-live' | 'rehearsal';
-/** Where the model runs. `on-device-os` = managed by macOS (Apple's model), not loaded by LocAI. */
-export type BrainResidency = 'on-device-os' | 'on-device-launcher' | 'cloud' | 'none';
+export type BrainId = 'apple-intelligence' | 'qwen' | 'qwen-apple-hybrid' | 'grok-realtime' | 'gemini-live' | 'rehearsal' | 'apple-cloud' | 'macgpt';
+/** Where the model runs. `on-device-os` = managed by macOS (Apple's model), not loaded by LocAI.
+ *  v6.8.6: `apple-cloud` = Apple's Private Cloud Compute, reached through the owner's "TAI Cloud" shortcut;
+ *  `third-party-cloud-via-apple` = OpenAI's ChatGPT through Apple's ChatGPT integration ("TAI ChatGPT" shortcut). */
+export type BrainResidency = 'on-device-os' | 'on-device-launcher' | 'cloud' | 'apple-cloud' | 'third-party-cloud-via-apple' | 'none';
 
 export interface BrainManifest {
   contract: typeof BRAIN_CONTRACT_VERSION;
@@ -32,7 +34,8 @@ export interface BrainManifest {
   persona: PersonaRendering;
   /** How speech reaches the owner, for persona capability facts. */
   speech: 'apple-native' | 'xai-native' | 'google-native' | 'none';
-  metering: 'not-metered' | 'metered';
+  /** v6.8.6: `free-daily-limit` = $0 to LocAI, with a daily limit set by Apple (or OpenAI) that LocAI cannot see. */
+  metering: 'not-metered' | 'metered' | 'free-daily-limit';
 }
 
 export interface Brain extends TaiResponder { readonly manifest: BrainManifest }
@@ -47,5 +50,6 @@ export function brainManifestProblems(m: BrainManifest): string[] {
   if (m.contextTokens == null && m.contextBasis !== 'unknown' && m.contextBasis !== 'verify-on-mac') p.push('an unknown context size must say so');
   if (!m.languages.length) p.push('languages must be declared');
   if (m.residency === 'cloud' && m.metering !== 'metered') p.push('a cloud brain is metered');
+  if ((m.residency === 'apple-cloud' || m.residency === 'third-party-cloud-via-apple') !== (m.metering === 'free-daily-limit')) p.push('only the Shortcuts cloud lanes are free with a daily limit, and they always are');
   return p;
 }

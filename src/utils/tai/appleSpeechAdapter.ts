@@ -60,7 +60,7 @@ export function launcherSpeechBridge(fetchImpl: typeof fetch = (...a) => fetch(.
 const READY_TIMEOUT_MS = 8000;
 const BUILD_TIMEOUT_MS = 240_000;
 
-export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => LocalInterruptionPolicy; bridge?: SpeechBridge; responder?: TaiResponder; mode?: Extract<TaiSessionMode, 'apple-local' | 'qwen-local' | 'apple-intelligence' | 'qwen-apple'>; allowFixtureSpeech?: boolean; locale?: string; maxCaptureSeconds?: number; now?: () => number; buildPollMs?: number; speechTimeoutMs?: number } = {}): TaiVoiceAdapter & { readonly helperRuntime: string | null; setInterruptionPolicy(): Promise<void> } {
+export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => LocalInterruptionPolicy; bridge?: SpeechBridge; responder?: TaiResponder; mode?: Extract<TaiSessionMode, 'apple-local' | 'qwen-local' | 'apple-intelligence' | 'qwen-apple' | 'macgpt'>; allowFixtureSpeech?: boolean; locale?: string; maxCaptureSeconds?: number; now?: () => number; buildPollMs?: number; speechTimeoutMs?: number } = {}): TaiVoiceAdapter & { readonly helperRuntime: string | null; setInterruptionPolicy(): Promise<void> } {
   const bridge = opts.bridge ?? launcherSpeechBridge();
   const responder = opts.responder ?? createFixtureResponder();
   const now = opts.now ?? (() => Date.now());
@@ -172,7 +172,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
   }
   async function answer(j: Reply, c: TaiAdapterConnectContext, userText: string, turnId: string, origin: TaiTurnOrigin, turnIndex: number) {
     const abort = () => j.abort.abort(); c.signal.addEventListener('abort', abort, { once: true });
-    emit({ type: 'response.started', at: now(), responseId: j.id, source: responder.source, model: responder.model, ...(opts.mode === 'apple-intelligence' || opts.mode === 'qwen-apple' ? { speechSource: 'apple-native' as const } : {}) });
+    emit({ type: 'response.started', at: now(), responseId: j.id, source: responder.source, model: responder.model, ...(opts.mode === 'apple-intelligence' || opts.mode === 'qwen-apple' || opts.mode === 'macgpt' ? { speechSource: 'apple-native' as const } : {}) });
     const buffer = new SpeechSegments();
     let queued: Promise<void> = Promise.resolve();
     const enqueue = (segments: string[], last = false) => {
@@ -369,11 +369,13 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
 
   return {
     mode: opts.mode ?? 'apple-local',
-    label: responder.source === 'qwen-local' ? 'Local Qwen intelligence + Apple voice' : responder.source === 'apple-intelligence' ? "Apple Intelligence · Apple's on-device model + Apple voice" : responder.source === 'qwen-apple' ? 'Qwen + Apple Intelligence + Apple voice' : 'Local Apple voice (fixture responder)',
+    label: responder.source === 'qwen-local' ? 'Local Qwen intelligence + Apple voice' : responder.source === 'apple-intelligence' ? "Apple Intelligence · Apple's on-device model + Apple voice" : responder.source === 'qwen-apple' ? 'Qwen + Apple Intelligence + Apple voice' : responder.source === 'macgpt' ? 'MacGPT (ChatGPT via Apple Intelligence) + Apple voice' : 'Local Apple voice (fixture responder)',
     capabilities: { capture: true, playback: true, responder: responder.source, remoteCancel: false, serverTruncate: 'unsupported', voiceSelection: true, onDevice: true, bargeIn: 'natural' },
     disclosure: {
-      egress: 'none', billing: 'No provider request. $0.',
-      privacy: 'macOS recognizes and speaks on this Mac; audio never leaves it and is not stored. Headphones make talking over TAI reliable; without them TAI rejects obvious echo and Stop always works.',
+      egress: 'none',
+      // v6.8.6: audio never leaves the Mac in any local mode; a turn's TEXT may (MacGPT always; Apple Cloud when it escalates).
+      billing: opts.mode === 'macgpt' ? 'No paid provider. $0 to LocAI · daily limit applies.' : opts.mode && opts.mode !== 'apple-local' ? 'No paid provider request. $0 (Apple Cloud: $0 to LocAI · daily limit applies).' : 'No provider request. $0.',
+      privacy: `macOS recognizes and speaks on this Mac; audio never leaves it and is not stored.${opts.mode === 'macgpt' ? ' Each turn’s text goes to OpenAI via Apple’s ChatGPT integration (memory and what TAI has seen only if you allow it).' : opts.mode && opts.mode !== 'apple-local' ? ' A deep question, or one you ask TAI to think harder about, may go as text to Apple Private Cloud Compute when Apple Cloud is on.' : ''} Headphones make talking over TAI reliable; without them TAI rejects obvious echo and Stop always works.`,
       ratePerMinuteUsd: null, rateSource: null, rateAsOf: null,
     },
     get helperRuntime() { return runtime; },

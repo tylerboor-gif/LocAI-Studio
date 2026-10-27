@@ -50,6 +50,8 @@ export function brainFacts(brain: PersonaInputs['brain']): string[] {
   if (brain.residency === 'on-device-os') facts.push("You run on Apple's on-device model on this Mac; this conversation does not leave it.");
   else if (brain.residency === 'on-device-launcher') facts.push('You run on a local model on this Mac; this conversation does not leave it.');
   else if (brain.residency === 'cloud') facts.push(`This conversation runs on ${brain.label}, a cloud service the owner approved for this session.`);
+  else if (brain.residency === 'apple-cloud') facts.push("This reply is written in Apple's Private Cloud Compute, through the owner's TAI Cloud shortcut; this turn's text left this Mac for Apple's cloud. You cannot see images or browse the web here.");
+  else if (brain.residency === 'third-party-cloud-via-apple') facts.push("This reply is written by OpenAI's ChatGPT through Apple's ChatGPT integration (the owner's TAI ChatGPT shortcut); this turn's text left this Mac for OpenAI. You cannot see images or browse the web here.");
   if (brain.speech === 'apple-native') facts.push('You hear the owner through speech recognition on this Mac, and your replies are spoken aloud.');
   else if (brain.speech === 'xai-native' || brain.speech === 'google-native') facts.push('The owner speaks with you live, and your replies are spoken aloud.');
   else facts.push('The owner types to you and reads your replies.');

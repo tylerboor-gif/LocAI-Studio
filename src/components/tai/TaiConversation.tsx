@@ -125,7 +125,7 @@ export function composerOpening(anchor: HTMLElement) {
 export function VoicePill({ label, mode, value, voices, discovery, onOpen, onRefresh, onPick, compact = false, sessionNote }: { label: string; mode: TaiSessionMode; value?: string; voices?: Array<{ id: string; label: string; locale?: string; quality?: string }>; discovery?: VoiceDiscovery; onOpen: () => void; onRefresh: () => void; onPick: (id: string) => void; compact?: boolean; sessionNote?: string }) {
   const [open,setOpen]=useState(false),[placement,setPlacement]=useState<ReturnType<typeof taiVoiceMenuRect>>({left:8,top:8,width:220,maxHeight:260});
   const button=useRef<HTMLButtonElement>(null),box=useRef<HTMLDivElement>(null),list=useRef<HTMLDivElement>(null),listId=useId();
-  const local=mode==='apple-local'||mode==='qwen-local'||mode==='apple-intelligence'||mode==='qwen-apple',google=mode.startsWith('gemini-live-');
+  const local=mode==='apple-local'||mode==='qwen-local'||mode==='apple-intelligence'||mode==='qwen-apple'||mode==='macgpt',google=mode.startsWith('gemini-live-');
   const fallback=local?'System default':google?'Provider default':'Eve (default)';
   const selected=voices?.find(v=>v.id===value);
   const current=compact ? discovery?.state==='error' ? 'Voice unavailable' : discovery?.state==='loading' ? 'Voice · Loading…' : voices===undefined ? 'Voice · Choose…' : value&&!selected ? 'Voice unavailable' : `Voice · ${selected?.label??fallback}`
@@ -248,7 +248,7 @@ export function useTaiConversationParts(p: TaiConversationProps) {
   const ownStart = useRef({ start, stop: p.onStop });
   useLayoutEffect(() => { ownStart.current = { start, stop: p.onStop }; });
   const [ownActions] = useState(() => ({ start: () => ownStart.current.start(), stop: () => ownStart.current.stop() }));
-  const VOICE_MODES = ['apple-local', 'qwen-local', 'apple-intelligence', 'qwen-apple', 'xai-realtime', 'gemini-live-free', 'gemini-live-paid'];
+  const VOICE_MODES = ['apple-local', 'qwen-local', 'apple-intelligence', 'qwen-apple', 'macgpt', 'xai-realtime', 'gemini-live-free', 'gemini-live-paid'];
   const startState: TaiStartFacts = { startable: !live && !!transport && transport.mode !== 'text', voice: VOICE_MODES.includes(picked), canStart, blocker: startBlocker,
     needsApproval: (paid || google) && !approved, live, liveMode: live ? s.mode : null, busy: !!p.busy, label: transport?.label ?? '' };
   useEffect(() => { p.onStartAction?.(startState, ownActions); });
@@ -299,8 +299,8 @@ export function useTaiConversationParts(p: TaiConversationProps) {
       {live&&<p className="tai-fine" data-tai-active-profile data-tai-voice-applies>Active: {cards.find(c=>c.modes.some(m=>m.mode===s.mode))?.title ?? s.mode}{s.billing ? ` · ${s.billing.tier}` : ''} · voice {s.voice.label??s.voice.id??'provider default'}.{nextPick!==s.mode?` Next session: ${cards.find(c=>c.modes.some(m=>m.mode===nextPick))?.title ?? nextPick} — stop this session to switch; nothing switches on its own.`:' Session settings apply to your next session.'}</p>}
       {p.modelSettings?.(live ? s.mode : picked, live)}
       {!p.composerOwnsControls&&<div className="taui-voices">
-        {p.transports.filter(t => t.mode===(live?s.mode:picked) && ['apple-local','qwen-local','apple-intelligence','qwen-apple','xai-realtime','gemini-live-free','gemini-live-paid'].includes(t.mode)).map(t => (
-          <VoicePill key={t.mode} label={t.mode==='qwen-local'?'Qwen speech · Apple':['qwen-apple','apple-intelligence'].includes(t.mode)?'Apple voice':t.mode==='apple-local'?'Apple fixture speech':t.mode.startsWith('gemini-live-')?'Gemini native voice':'Grok voice'} mode={t.mode} value={p.voiceIds[t.mode]} voices={p.voices[t.mode]} discovery={p.voiceDiscovery?.[t.mode]}
+        {p.transports.filter(t => t.mode===(live?s.mode:picked) && ['apple-local','qwen-local','apple-intelligence','qwen-apple','macgpt','xai-realtime','gemini-live-free','gemini-live-paid'].includes(t.mode)).map(t => (
+          <VoicePill key={t.mode} label={t.mode==='qwen-local'?'Qwen speech · Apple':['qwen-apple','apple-intelligence','macgpt'].includes(t.mode)?'Apple voice':t.mode==='apple-local'?'Apple fixture speech':t.mode.startsWith('gemini-live-')?'Gemini native voice':'Grok voice'} mode={t.mode} value={p.voiceIds[t.mode]} voices={p.voices[t.mode]} discovery={p.voiceDiscovery?.[t.mode]}
             onOpen={()=>p.onLoadVoices(t.mode)} onRefresh={()=>p.onLoadVoices(t.mode,true)} onPick={id=>p.onVoice(t.mode,id)}/>
         ))}
       </div>}

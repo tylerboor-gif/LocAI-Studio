@@ -394,7 +394,7 @@ proves({ claim: ['v6851.look_routing'], id: 'v6851.b.looks_are_offered_only_wher
   }
   assert.match(lookUnsupportedReason('apple-intelligence')!, /can't see images/);
   assert.match(lookUnsupportedReason('xai-realtime')!, /never receive images/);
-  assert.deepEqual([...LOOK_MODES].sort(), ['qwen-apple', 'qwen-local', 'qwen-text']);
+  assert.deepEqual([...LOOK_MODES].sort(), ['macgpt', 'qwen-apple', 'qwen-local', 'qwen-text']);   // v6.8.6: MacGPT hands a look to its local Qwen fallback
 });
 
 await provesAsync({ claim: ['v6851.owner_preview', 'v6851.look_routing'], id: 'v6851.r1.cancel_expire_replace_reject_late_callbacks', evidence: ['production-behavior'], sourceRef: 'look operation ownership, capture/confirmation expiry, progress/finish guards' }, async () => {

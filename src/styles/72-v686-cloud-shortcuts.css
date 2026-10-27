@@ -1,0 +1,13 @@
+/* v6.8.6 — TAI's Shortcuts cloud lanes, owner shortcuts, recipe card, mic picker and smoke panel. Existing tokens and the
+   one pill grammar (.locai-pill) only; no new design tokens. Status is always inside its owning chip or row. */
+.tai-chip{display:inline-flex;align-items:center;gap:4px;min-height:20px;padding:2px 8px;border-radius:999px;font-size:10px;font-weight:700;letter-spacing:.02em;
+  line-height:1.2;white-space:nowrap;border:1px solid var(--border);color:var(--text-dim);background:color-mix(in srgb,var(--bg-panel) 55%,transparent);max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.tai-chip.is-passive{font-weight:600;color:var(--text-dimmer)}
+.tai-chip[data-state="ready"],.tai-chip[data-state="pass"],.tai-chip[data-state="answered"]{border-color:color-mix(in srgb,var(--green) 55%,var(--border));color:var(--green)}
+.tai-chip[data-state="not-set-up"],.tai-chip[data-state="checking"],.tai-chip[data-state="unknown"],.tai-chip[data-state="owner-look"],.tai-chip[data-state="ask"]{border-color:color-mix(in srgb,var(--amber) 55%,var(--border));color:var(--amber)}
+.tai-chip[data-state="unavailable"],.tai-chip[data-state="fail"],.tai-chip[data-state="failed"],.tai-chip[data-state="missing"],.tai-chip[data-state="launcher-offline"]{border-color:color-mix(in srgb,var(--red) 55%,var(--border));color:var(--red)}
+.tai-pill-tertiary{min-height:22px;padding:3px 10px;font-size:11px}
+.tai-lane-status{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0}
+.tai-lane-reason{flex-basis:100%;margin:0;text-wrap:pretty}
+.tai-cloud-lane{padding-top:8px;border-top:1px solid var(--border)}
+.tai-cloud-lane .taui-control-note{text-wrap:pretty}

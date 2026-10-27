@@ -6,7 +6,27 @@ Baseline `51306371d2905cb96e11fc3efa49dbebb02e8ec1` (v6.8.5.4, qualified 334/334
 
 ## Current gate
 
-**Gate A complete.** Next: Gate B (Apple Cloud and MacGPT brain lanes).
+**Gates A, B, C complete.** Next: Gate D (owner shortcuts: discovery, approval, run, recipes).
+
+### Gate B summary
+- Brains `apple-cloud` / `macgpt` in `BRAIN_MANIFESTS` (new residencies `apple-cloud`, `third-party-cloud-via-apple`; metering `free-daily-limit`; `brainManifestProblems` keeps "a paid cloud brain is metered").
+- `brains/cloudIntents.ts` (the one phrase list), `brains/cloudPrompt.ts` (per-lane data policy, budget 24,000 chars: oldest turns → compact memory → no memory; sensory-turn detection; data-URI/capture-path scrub; bridge lines stripped), `brains/cloudLane.ts` (`runCloudLane`, `withCloudLanes`, `createMacGptBrain`, `laneReadiness`, failure labels incl. "Apple Cloud unavailable (may be the daily limit)").
+- Hybrid calls `context.cloudAuto(decision)` (auto rule: `deep` or `needs_frontier`, never `needs_fresh_information`, tier `apple-model` only).
+- New session mode `macgpt` (model card "MacGPT · ChatGPT via Apple Intelligence", Apple voice, fallback = Qwen + Apple hybrid, loaded only on failure). Every local mode carries `withCloudLanes` inside `withMemory`.
+- Receipts: `TaiTurnRoute.cloud` (`TaiCloudRoute`: lane, shortcut, state, trigger, ms, outcome, reason, rawError, leftThisMac, destination, memory/sensory flags, promptChars, droppedTurns…); `routeChip` names the destination and never says "local" for a cloud answer.
+- Settings: `TaiCloudLanes.tsx` (Apple Cloud on/off + automatic on/off on local cards; MacGPT "Share memory and what TAI has seen with MacGPT", default off), `cloudPrefs.ts`, CSS `72-v686-cloud-shortcuts.css` (existing tokens only).
+- Tests: `tests/live-session/v686-cloud-lanes.ts` (11 PASS). Updated expectations for the new mode/card: `tai-apple-brain.ts`, `tai-qwen-vision.ts`, `tests/mounted-ui/tai-model-cards.tsx`.
+
+### Gate C summary
+- Hot-mic precedence: `ringTint` red only for listening/rest; new `liveMicMarker` → `u_mic` (12 o'clock dot only) in shader and dock ring; `taiScene` red core and glow only for listening. Ambient (`ambientHot`, `u_hot`) unchanged.
+- Finding (C1): the core's motion (energy from the existing `deliberate` reaction, speech pulse from `runtime.speaking`) never depended on `micOn`; only colour was masked. Deliberating now also slows spin (0.4×) and swaps the speech pulse for a slow swell.
+- `deliberating` in `HorizonState`/`TaiRuntimeVisual` with its own `STATE_PROFILES` entry; driven by the active reply's `route.cloud.state === 'running'`; failure → `error` + reason. Footer label via `taiSessionPresentation` ("Thinking in Apple’s cloud · 14s", "Asking MacGPT · 9s", "Running ⟨name⟩ · 6s").
+- Bridge: voice only, 1.5 s, rotating fixed lines per lane (in `runCloudLane`).
+- Tests: `tests/mounted-ui/v686-deliberating.tsx` (6 PASS). **Screenshots for Gate C are deferred to the UI evidence pass after Gate F** (one browser session for all changed surfaces).
+
+### Environment observations
+- `tai-ambient.ts` `v685.m9.consent_end_stops_capture_and_says_why` failed once during a full live-session run while compiles ran concurrently; passed on immediate re-run alone (intermittent under load; not changed).
+- The session clone was shallow; `gallery-radial-preview.tsx` needs a historical commit. Fixed by `git fetch --unshallow origin main` (environment only).
 
 ### Gate A summary
 - `scripts/tai-native/Senses/ShortcutsRunner.swift` (Foundation only) + `ShortcutsModule.swift` (module `shortcuts`: list/run/cancel/open), registered in `SensesModules.swift`.
@@ -29,8 +49,8 @@ Baseline `51306371d2905cb96e11fc3efa49dbebb02e8ec1` (v6.8.5.4, qualified 334/334
 
 - [x] Gate 0 — baseline, inventory, branch, toolchain (`GATE_0_INVENTORY.md`)
 - [x] Gate A — Shortcuts native module and adapter
-- [ ] Gate B — Apple Cloud and MacGPT brain lanes
-- [ ] Gate C — deliberating state, spoken bridge, hot-mic precedence
+- [x] Gate B — Apple Cloud and MacGPT brain lanes
+- [x] Gate C — deliberating state, spoken bridge, hot-mic precedence (screenshots pending, see summary)
 - [ ] Gate D — owner shortcuts: discovery, approval, run, recipes
 - [ ] Gate E — microphone picker and echo cancellation
 - [ ] Gate F — iPhone-assisted senses
@@ -53,3 +73,13 @@ Decisions the plan did not settle. Owner decisions are marked; builder decisions
 | D-06 | Output classification: valid UTF-8 → text (whitespace only → empty); NUL bytes or a media signature (PNG/JPEG/GIF/PDF/ZIP/ISO-BMFF) → non-text; anything else → `non-utf8`. VERIFY what `shortcuts run -o` writes for non-text results. | Builder | The plan lists both "non-text" and "non-UTF-8" outcomes without defining the boundary between them. |
 | D-07 | Approval kinds at execution: `lane` (only that lane's reserved name), `owner` (Run freely, or Ask first plus a single-use 2-minute confirmation bound to that name), and `smoke-missing` (only the constant nonexistent name, used by Gate S check 5). | Builder | Satisfies "approval enforced at the point of execution" while still letting Gate S see a real typed failure. |
 | D-08 | The executable override `LOCAI_SHORTCUTS_EXECUTABLE` (absolute path to an executable) is honoured by LocAI Senses and reported in the manifest as `executable: override`. | Builder | The plan asks for an overridable path. Reporting it in the manifest keeps the override visible rather than silent. |
+| D-09 | MacGPT's fallback is the default local brain (Qwen + Apple hybrid), prepared lazily on the first failure. | Builder | "Answered by the default local brain" without loading Qwen while MacGPT works. |
+| D-10 | The bridge line is part of the reply's text (spoken and shown) and is stripped from history sent to a lane. | Builder | Keeps one speech path; transcript stays truthful about what was said. |
+| D-11 | When a lane fails, TAI says one short line ("Apple’s cloud didn’t come through…", "MacGPT is unavailable right now…") before the local answer. | Builder | "Never silent." |
+| D-12 | Deliberating outranks speaking while the lane runs (a bridge line may be playing). | Builder | Otherwise the 1.5 s bridge would end the deliberating look. |
+| D-13 | A failed lane shows `error` until the fallback's playback starts (voice) or the reply completes (typed). | Builder | The renderer state is a pure function of the session (no timers). |
+| D-14 | A turn that is a look request never goes to a cloud lane, even with "think harder"; the local brain takes it. | Builder | No pixels leave the Mac. |
+| D-15 | The MacGPT card uses the existing Apple accent. | Builder | No new design tokens. |
+| D-16 | Lane status chips show "Not checked" until the owner presses Check. | Builder | Viewing settings never launches LocAI Senses. |
+| D-17 | Local cards' egress copy now says "Stays on this Mac unless Apple Cloud answers (text only)"; adapter disclosure says text may go to PCC / OpenAI. | Builder | Honesty: the old "Nothing leaves this Mac" became untrue. |
+| D-18 | The reducer keeps Qwen receipts for `macgpt` turns too. | Builder | A look answered by MacGPT's local fallback must keep its sensory marker. |

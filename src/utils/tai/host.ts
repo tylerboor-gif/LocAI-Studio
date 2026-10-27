@@ -5,6 +5,7 @@ import { brainForMode } from './brains/manifests';
 import { createSenseContext, type HybridSenses } from './senses/senseContext';
 import { withMemory } from './memory/withMemory';
 import { withNavigation } from './navIntent';
+import { withCloudLanes, createMacGptBrain } from './brains/cloudLane';
 import { createLocalTextAdapter } from './localTextAdapter';
 /**
  * v6.8.3 Gate C — build a TAI Session Controller with the v6.8.3 transports. Host-agnostic: the caller injects
@@ -30,9 +31,9 @@ import { modelConfigValues, configReceipt, configId, geminiActivityDetection, ty
 /* v6.8.5 M3 — Apple Intelligence takes the local place of the old fixture-dialogue option, which stays reachable
    under Rehearsal. Qwen + Apple Intelligence is the default (first) local option; Qwen + Apple voice is kept
    unchanged as the control. */
-export const TRANSPORT_ORDER: TaiSessionMode[] = ['text', 'qwen-apple', 'apple-intelligence', 'qwen-local', 'qwen-text', 'xai-realtime', 'gemini-live-free', 'gemini-live-paid', 'apple-local', 'fixture'];
+export const TRANSPORT_ORDER: TaiSessionMode[] = ['text', 'qwen-apple', 'apple-intelligence', 'qwen-local', 'qwen-text', 'macgpt', 'xai-realtime', 'gemini-live-free', 'gemini-live-paid', 'apple-local', 'fixture'];
 export const DEFAULT_LOCAL_MODE: TaiSessionMode = 'qwen-apple';
-export const TRANSPORT_LABEL: Record<TaiSessionMode, string> = { text: 'Notes only · no model', 'qwen-text':'Local Qwen · text only', fixture: 'Rehearsal (no audio)', 'apple-local': 'Rehearsal · Apple voice, fixture dialogue', 'qwen-local': 'Qwen + Apple voice (control)', 'apple-intelligence': 'Apple Intelligence · on-device', 'qwen-apple': 'Qwen + Apple Intelligence', 'xai-realtime': 'Grok voice · paid', 'gemini-live-free':'Gemini Live · Free profile', 'gemini-live-paid':'Gemini Live · Paid profile' };
+export const TRANSPORT_LABEL: Record<TaiSessionMode, string> = { text: 'Notes only · no model', 'qwen-text':'Local Qwen · text only', fixture: 'Rehearsal (no audio)', 'apple-local': 'Rehearsal · Apple voice, fixture dialogue', 'qwen-local': 'Qwen + Apple voice (control)', 'apple-intelligence': 'Apple Intelligence · on-device', 'qwen-apple': 'Qwen + Apple Intelligence', macgpt: 'MacGPT · ChatGPT via Apple Intelligence', 'xai-realtime': 'Grok voice · paid', 'gemini-live-free':'Gemini Live · Free profile', 'gemini-live-paid':'Gemini Live · Paid profile' };
 
 export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: TaiSessionV1) => void; getXaiApiKey?: () => string | undefined; getEvidenceContext?: () => EvidenceContext; route?: TurnRouter; onHybridEvent?: (e: HybridEvent) => void; senses?: HybridSenses;
   /** v6.8.5.2 — the TAI model-card settings (defaults to the saved ones). Per-turn values are read at each turn; session-bound
@@ -54,20 +55,26 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
       setResumption:state=>{if(state&&credential)resumptions.set(profile.id,{state,credential});else resumptions.delete(profile.id);},
     });
   };
+  const hybridBrain = () => {
+    const qwen = asQwenBrain(opts.getEvidenceContext ? createQwenConductor({ getEvidenceContext: opts.getEvidenceContext, getSampling: sampling }) : createQwenResponder({ getSampling: sampling }));
+    const hybrid = createHybridBrain({ qwen, apple: createAppleBrain({ sessionPrefix: 'hybrid', refusalAsReply: false, config: apple }), route: opts.route, senses: opts.senses ?? createSenseContext() });
+    hybrid.onEvent = opts.onHybridEvent;
+    return hybrid;
+  };
   const factories: Partial<Record<TaiSessionMode, () => TaiVoiceAdapter>> = {
     fixture: () => createFixtureAdapter(),
     'apple-local': () => createAppleSpeechAdapter(),
-    'qwen-text':()=>createLocalTextAdapter(withNavigation(withMemory(opts.getEvidenceContext ? createQwenConductor({getEvidenceContext:opts.getEvidenceContext,brain:brainForMode('qwen-text'),getSampling:sampling}) : createQwenResponder({brain:brainForMode('qwen-text'),getSampling:sampling})))),
+    // v6.8.6 Gate B: every local option carries TAI's cloud lanes (explicit phrases; the hybrid also escalates
+    // automatically from its typed route), inside withMemory so a lane gets the same recall. Text sessions never bridge.
+    'qwen-text':()=>createLocalTextAdapter(withNavigation(withMemory(withCloudLanes(opts.getEvidenceContext ? createQwenConductor({getEvidenceContext:opts.getEvidenceContext,brain:brainForMode('qwen-text'),getSampling:sampling}) : createQwenResponder({brain:brainForMode('qwen-text'),getSampling:sampling}), { voice: false })))),
     // v6.8.5.3 Gate D2: every local option routes a clear "take me to Projects" through the host (navIntent.ts), never the model.
     // v6.8.5 M7: every local option recalls from TAI's one memory (the control keeps its pipeline; its memory is the shared one).
-    'qwen-local': () => createAppleSpeechAdapter({ mode: 'qwen-local', responder: withNavigation(withMemory(opts.getEvidenceContext ? createQwenConductor({ getEvidenceContext: opts.getEvidenceContext, getSampling: sampling }) : createQwenResponder({ getSampling: sampling }))) }),
-    'apple-intelligence': () => createAppleSpeechAdapter({ mode: 'apple-intelligence', responder: withNavigation(withMemory(createAppleBrain({ config: apple }))) }),
-    'qwen-apple': () => {
-      const qwen = asQwenBrain(opts.getEvidenceContext ? createQwenConductor({ getEvidenceContext: opts.getEvidenceContext, getSampling: sampling }) : createQwenResponder({ getSampling: sampling }));
-      const hybrid = createHybridBrain({ qwen, apple: createAppleBrain({ sessionPrefix: 'hybrid', refusalAsReply: false, config: apple }), route: opts.route, senses: opts.senses ?? createSenseContext() });
-      hybrid.onEvent = opts.onHybridEvent;
-      return createAppleSpeechAdapter({ mode: 'qwen-apple', responder: withNavigation(withMemory(hybrid)) });
-    },
+    'qwen-local': () => createAppleSpeechAdapter({ mode: 'qwen-local', responder: withNavigation(withMemory(withCloudLanes(opts.getEvidenceContext ? createQwenConductor({ getEvidenceContext: opts.getEvidenceContext, getSampling: sampling }) : createQwenResponder({ getSampling: sampling }), { voice: true }))) }),
+    'apple-intelligence': () => createAppleSpeechAdapter({ mode: 'apple-intelligence', responder: withNavigation(withMemory(withCloudLanes(createAppleBrain({ config: apple }), { voice: true }))) }),
+    'qwen-apple': () => createAppleSpeechAdapter({ mode: 'qwen-apple', responder: withNavigation(withMemory(withCloudLanes(hybridBrain(), { voice: true }))) }),
+    // v6.8.6 Gate B: MacGPT, selected by the owner. Its fallback is the default local brain (Qwen + Apple Intelligence),
+    // loaded only if MacGPT fails. Apple voice; nothing here starts a paid provider.
+    macgpt: () => createAppleSpeechAdapter({ mode: 'macgpt', responder: withNavigation(withMemory(withCloudLanes(createMacGptBrain({ fallback: hybridBrain() }), { voice: true }))) }),
     'gemini-live-free':()=>google('free'),
     'gemini-live-paid':()=>google('paid'),
     'xai-realtime': () => createXaiRealtimeAdapter({
@@ -79,7 +86,7 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
   };
   // v6.8.5: the session controller is frozen authority (v6.8.4.2 preserved hashes), so the new on-device modes get
   // the same "an adapter error ends the session" rule as qwen-local here, from the observer, instead of inside it.
-  const endsOnError = new Set<TaiSessionMode>(['apple-intelligence', 'qwen-apple']);
+  const endsOnError = new Set<TaiSessionMode>(['apple-intelligence', 'qwen-apple', 'macgpt']);
   const controller: TaiSessionController = new TaiSessionController({ adapters: factories, onClosed: recordVoiceReceipt, observe: (e, s) => {
     opts.observe?.(e, s);
     if (e.type === 'error' && s.state === 'error' && endsOnError.has(s.mode)) queueMicrotask(() => void controller.stop('Adapter connection ended'));

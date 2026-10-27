@@ -36,9 +36,9 @@ export interface TaiSessionEvidenceV1 {
 }
 
 /** Modes whose microphone and speech run through LocAI Voice (the only source of barge-in and wake counters). */
-export const NATIVE_VOICE_MODES: readonly TaiSessionMode[] = ['apple-local', 'qwen-local', 'apple-intelligence', 'qwen-apple'];
+export const NATIVE_VOICE_MODES: readonly TaiSessionMode[] = ['apple-local', 'qwen-local', 'apple-intelligence', 'qwen-apple', 'macgpt'];
 /** Modes that can use LocAI's native senses (looks, Spotlight, calendar), so the consent ledger applies. */
-const SENSE_MODES: readonly TaiSessionMode[] = ['apple-local', 'qwen-local', 'qwen-text', 'apple-intelligence', 'qwen-apple'];
+const SENSE_MODES: readonly TaiSessionMode[] = ['apple-local', 'qwen-local', 'qwen-text', 'apple-intelligence', 'qwen-apple', 'macgpt'];
 /** Rehearsal and typing-only sessions touch no launcher service, so collecting their evidence reads nothing either. */
 const NO_LAUNCHER_MODES: readonly TaiSessionMode[] = ['fixture', 'text'];
 /** Turn telemetry skips these modes (telemetry/session.ts). */

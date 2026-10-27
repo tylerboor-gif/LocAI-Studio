@@ -4,7 +4,7 @@
 import type { TaiSessionEvent, TaiSessionMode, TaiSessionV1 } from '../sessionProtocol';
 import { learnFromTurn } from './learner';
 
-export const LEARNING_MODES: ReadonlySet<TaiSessionMode> = new Set(['qwen-apple', 'apple-intelligence', 'qwen-local', 'qwen-text']);
+export const LEARNING_MODES: ReadonlySet<TaiSessionMode> = new Set(['qwen-apple', 'apple-intelligence', 'qwen-local', 'qwen-text', 'macgpt']);
 
 export function createMemoryObserver(learn: typeof learnFromTurn = learnFromTurn) {
   const seen = new Set<string>();
