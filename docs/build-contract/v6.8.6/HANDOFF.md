@@ -1,6 +1,6 @@
 # v6.8.6 — builder handoff (Phase 1 complete)
 
-**QUALIFICATION IN PROGRESS (not started) / NOT RELEASED · OWNER-MAC VERIFY PENDING: explicit iPhone microphone route (round 5) · CORRECTIVE FROZEN at `e2c0e90` (E8 decided; NOT RUN fails its file; A22 portable; Swift 6.2 pinned) · REQUALIFICATION PENDING (one full, uncached grid)**
+**QUALIFICATION IN PROGRESS (not started) / NOT RELEASED · OWNER-MAC VERIFY PENDING: explicit iPhone microphone route (round 5) · CORRECTIVE FROZEN at `e2c0e90` (E8 decided; NOT RUN fails its file; A22 portable; Swift 6.2 pinned) · REQUALIFIED on `e4627cc` (full uncached grid 344/344 PASS; see docs/qualification/v6.8.6/REQUALIFICATION_REPORT.md) · owner-Mac items remain · NOT RELEASED**
 
 Plan: `LocAI_v6_8_6_APPLE_CLOUD_SHORTCUTS_SENSES_BUILD_PLAN_2026-10-26.md` (owner upload). Logical branch `feat/v6.8.6-apple-cloud-shortcuts`; git ref **`claude/inspiring-goodall-ph6z3n`** (D-01). Baseline v6.8.5.4 `51306371d2905cb96e11fc3efa49dbebb02e8ec1` (qualified 334/334). Version 6.8.6.
 
@@ -58,7 +58,7 @@ Not run, by design (plan §STOP): `npm test`, `npm run test:all`, the release gr
 
 Not run, by design: `npm test`, `npm run test:all`, the release grid, qualification, and any owner-Mac smoke round.
 
-## Corrective: E8 decision and NOT RUN (frozen `c73301b`)
+## Corrective: E8 decision and NOT RUN (frozen `c73301b`; round 2 `e2c0e90`; requalified `e4627cc`)
 
 - **E8 is a harness-rule defect.** `Ambient.swift` and E8's expectation (`discardedMusic: 1`) are unchanged. The ambient privacy contract forbids an unaddressed utterance's words, partials or text from leaving LocAI Voice. A fixed, enumerated label the engine emits (`ambientDiscarded.reason = "music"`, the `ambientEngagement` reasons, event types, `ambient-u<n>` turn ids) is not utterance content. The leak rule now checks those labels against their declared sets, and still scans free text for unaddressed words. Negative controls N1 and N2 prove the rule is not weaker.
 - **NOT RUN is a failure.** `notRun` and `provesRan` in `tests/support/evidence.ts` record a failed assertion with the reason. The seven Swift-dependent live-session files and the five sim CLIs no longer pass a NOT RUN.

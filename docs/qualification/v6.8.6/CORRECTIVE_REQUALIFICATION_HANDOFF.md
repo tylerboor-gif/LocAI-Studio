@@ -1,10 +1,8 @@
-# v6.8.6 — corrective handoff (after FAIL qualification)
-
-**Status: E8 decided, A22 fixed, toolchain pinned. Corrective frozen at `e2c0e90` (source of record for the next requalification). Requalification NOT RUN (pending: one full, uncached grid run on that SHA).** Not qualified. Not RELEASED.
+**Status: REQUALIFIED on `e4627cc` (full uncached grid: 344/344 PASS, 0 NOT RUN). See `REQUALIFICATION_REPORT.md`. Owner-Mac items remain. Not released.**
 
 The FAIL report at `4c90cb2` (QUALIFICATION_REPORT.md, FINAL_QUALIFICATION.md) is **superseded for the next candidate** and kept as historical evidence. Its grid receipts are in `evidence/`.
 
-## Current (round 2): A22, Swift pin, ONNX — frozen `e2c0e90`
+## Current (round 2): A22, Swift pin, ONNX — frozen `e2c0e90` (grid FAIL; superseded by `e4627cc`, see the requalification report)
 
 | Field | Value |
 |---|---|
