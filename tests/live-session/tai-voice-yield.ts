@@ -18,11 +18,11 @@ import { saveInterruptionPolicy, loadInterruptionPolicy } from '../../src/utils/
 import { transcriptLines, type TaiAssistantTurnV1 } from '../../src/utils/tai/sessionProtocol';
 import { taiTranscriptRecord } from '../../src/utils/tai/transcriptStore';
 import type { TaiResponder } from '../../src/utils/tai/responder';
-import { provesAsync, proves, finishEvidenceSuite } from '../support/evidence';
+import { provesAsync, proves, notRun, finishEvidenceSuite } from '../support/evidence';
 
 // ── 1. LocAI Voice's own engine, scripted ─────────────────────────────────────────────────────────────
 const sim = runSim();
-if (!sim.ran) console.log(`NOT RUN v6852.d.engine_yield_scenarios — ${sim.reason}`);
+if (!sim.ran) notRun({ claim: ['v6852.local_interruption_yield'], id: 'v6852.d.engine_yield_scenarios', evidence: 'artifact', sourceRef: 'bargein-sim: VoiceTurnEngine conversational policy — D1–D7 scripted energy/recognition/playback' }, sim.reason);
 else {
   proves({ claim: ['v6852.local_interruption_yield'], id: 'v6852.d.engine_yield_scenarios', evidence: 'artifact', sourceRef: `bargein-sim (${sim.compiler}): VoiceTurnEngine conversational policy — D1–D7 scripted energy/recognition/playback` }, () => {
     const rows = sim.yields as Array<{ yieldScenario: string; correct: boolean; yieldOutcomes: string[]; bargeIns: number; finals: number; sentencesSpoken: number; heldSentences: number }>;

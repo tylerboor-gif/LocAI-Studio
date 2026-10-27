@@ -1,0 +1,16 @@
+# Swift pin: swift-6.2-RELEASE (Ubuntu 24.04 archive, SHA-256 8e3d63a3371caad495e694414b9b9a22c5f68c6473077406c7296472a41bc077, GPG VALIDSIG 52BB7E3DE28A71BE22EC05FFEF80A866B47A981F). swiftc: Swift version 6.2 (swift-6.2-RELEASE)
+E1-kinds                         correct
+E2-fourcc                        correct
+E3-resolution                    correct
+E4-voice-processing-override     correct
+E5-rows-only-inputs              correct
+E6-lost                          correct
+E7-settling-is-not-loss          correct
+E8-start-retries-only-for-a-present-chosen-input correct
+E9-start-order                   correct
+E10-restart-rebinds-only-when-moved correct
+E11-capture-diag                 correct
+E12-routes                       correct
+E13-explicit-format-validation   correct
+E14-streaming-only-with-pcm      correct
+E15-recovery-is-bounded-and-same-device correct

@@ -4,7 +4,7 @@ import type { TaiSessionMode } from './sessionProtocol';
 const KEY = 'locai:tai:voices:v1';
 export type VoicePrefs = Partial<Record<TaiSessionMode, string>>;
 export function loadVoicePrefs(): VoicePrefs {
-  try { const v = JSON.parse(globalThis.localStorage?.getItem(KEY) ?? '{}'); return v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([k, x]) => ['apple-local', 'qwen-local', 'apple-intelligence', 'qwen-apple', 'xai-realtime', 'gemini-live-free', 'gemini-live-paid'].includes(k) && typeof x === 'string' && x.length <= 200)) as VoicePrefs : {}; }
+  try { const v = JSON.parse(globalThis.localStorage?.getItem(KEY) ?? '{}'); return v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([k, x]) => ['apple-local', 'qwen-local', 'apple-intelligence', 'qwen-apple', 'macgpt', 'xai-realtime', 'gemini-live-free', 'gemini-live-paid'].includes(k) && typeof x === 'string' && x.length <= 200)) as VoicePrefs : {}; }
   catch { return {}; }
 }
 export function saveVoicePrefs(p: VoicePrefs) { try { globalThis.localStorage?.setItem(KEY, JSON.stringify(p)); } catch { /* private mode: keep in memory */ } }
@@ -20,7 +20,7 @@ export const fixtureTransportsEnabled = (): boolean => { try { return globalThis
 export function setFixtureTransports(on: boolean) { try { if (on) localStorage.setItem(FIXTURE_KEY, '1'); else localStorage.removeItem(FIXTURE_KEY); } catch { /* a convenience */ } for (const f of fixtureListeners) f(); }
 export const subscribeFixtureTransports = (f: () => void) => { fixtureListeners.add(f); return () => { fixtureListeners.delete(f); }; };
 export function loadTaiTransportPreference(): TaiSessionMode {
-  try { const mode = globalThis.localStorage?.getItem(MODE_KEY); if (FIXTURE_TRANSPORTS.has(mode as TaiSessionMode) && !fixtureTransportsEnabled()) return 'text'; return ['text','fixture','apple-local','qwen-local','qwen-text','xai-realtime','gemini-live-free','gemini-live-paid','apple-intelligence','qwen-apple'].includes(mode ?? '') ? mode as TaiSessionMode : 'text'; }
+  try { const mode = globalThis.localStorage?.getItem(MODE_KEY); if (FIXTURE_TRANSPORTS.has(mode as TaiSessionMode) && !fixtureTransportsEnabled()) return 'text'; return ['text','fixture','apple-local','qwen-local','qwen-text','xai-realtime','gemini-live-free','gemini-live-paid','apple-intelligence','qwen-apple','macgpt'].includes(mode ?? '') ? mode as TaiSessionMode : 'text'; }
   catch { return 'text'; }
 }
 /** An inert next-session preference. Never a persisted session or approval. */

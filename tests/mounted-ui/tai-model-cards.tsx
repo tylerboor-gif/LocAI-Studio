@@ -53,7 +53,7 @@ await provesAsync({ claim: ['v6852.model_cards', 'v6852.model_config_contract', 
     const group = rail.querySelector('[data-tai-mode-selector]')!;
     assert.ok(group, 'the model cards are in the settings rail'); assert.equal(group.getAttribute('role'), 'radiogroup');
     assert.equal(rail.querySelector('select[data-tai-mode-selector]'), null, 'no dropdown');
-    assert.deepEqual([...rail.querySelectorAll('[data-tai-model-card]')].map(c => c.getAttribute('data-tai-model-card')), ['apple-intelligence', 'qwen', 'qwen-apple', 'xai-realtime', 'gemini-live-free', 'gemini-live-paid']);
+    assert.deepEqual([...rail.querySelectorAll('[data-tai-model-card]')].map(c => c.getAttribute('data-tai-model-card')), ['apple-intelligence', 'qwen', 'qwen-apple', 'macgpt', 'xai-realtime', 'gemini-live-free', 'gemini-live-paid']);   // v6.8.6 Gate B: MacGPT
     assert.match(rail.querySelector('[data-tai-model-card="qwen-apple"]')!.textContent!, /Qwen \+ Apple/);
     // v6.8.5.3 Gate E: Notes stays; the rehearsal transports left the rail and return only through the diagnostics switch.
     assert.ok(rail.querySelector('[data-tai-mode-option="text"]'), 'notes remain');

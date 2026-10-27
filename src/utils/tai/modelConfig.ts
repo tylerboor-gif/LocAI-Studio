@@ -15,7 +15,7 @@ import type { TaiSessionMode, TaiConfigReceiptV1 } from './sessionProtocol';
 export const MODEL_CONFIG_SCHEMA = 'locai.tai.modelConfig/1';
 const STORAGE_KEY = 'locai.tai.modelConfig.v1';
 
-export type TaiModelCardId = 'apple-intelligence' | 'qwen' | 'qwen-apple' | 'xai-realtime' | 'gemini-live-free' | 'gemini-live-paid';
+export type TaiModelCardId = 'apple-intelligence' | 'qwen' | 'qwen-apple' | 'macgpt' | 'xai-realtime' | 'gemini-live-free' | 'gemini-live-paid';
 export type TaiConfigSection = 'apple' | 'qwen' | 'geminiFree' | 'geminiPaid';
 export type ControlState = 'wired' | 'fixed' | 'unwired' | 'unsupported' | 'sdk-dependent';
 export type ControlBinding = 'turn' | 'session';
@@ -81,9 +81,17 @@ export const MODEL_CARDS: readonly TaiModelCard[] = [
       { label: 'Context window', state: 'fixed', value: '16,384 tokens', basis: 'Runtime contract; not a casual slider.' },
       { label: 'Top-K, min-P, repetition penalty', state: 'unwired', value: 'Not offered', basis: 'Not verified against the pinned mlx-vlm 0.7.8 stream.' }],
     tools: [{ label: 'LocAI tools', state: 'fixed', value: 'App-directed, with approval', basis: 'Read-only retrieval and Spotlight run through LocAI approvals, never model-native tools.' }] },
-  { id: 'qwen-apple', title: 'Qwen + Apple', family: 'hybrid', residency: 'On this Mac', egress: 'Nothing leaves this Mac', voice: 'Apple voice', model: 'Route: Apple answers quick turns, Qwen the rest',
+  { id: 'qwen-apple', title: 'Qwen + Apple', family: 'hybrid', residency: 'On this Mac', egress: 'Stays on this Mac unless Apple Cloud answers (text only)', voice: 'Apple voice', model: 'Route: Apple answers quick turns, Qwen the rest; deep ones may go to Apple Cloud',
     sections: ['apple', 'qwen'], note: 'A route between the two local models, not a third model. Each turn records which one answered.',
     facts: [{ label: 'Routing', state: 'fixed', value: 'LocAI typed router', basis: 'Looks and file search always go to Qwen.' }], tools: [] },
+  /* v6.8.6 Gate B — MacGPT: the owner's "TAI ChatGPT" shortcut (Use Model → ChatGPT extension). Selectable, never automatic. */
+  { id: 'macgpt', title: 'MacGPT', family: 'cloud', residency: 'ChatGPT via Apple Intelligence', egress: 'Each turn’s text goes to OpenAI via Apple’s ChatGPT integration', voice: 'Apple voice', model: 'Your “TAI ChatGPT” shortcut · ChatGPT via Apple Intelligence',
+    sections: [], note: '$0 to LocAI · daily limit applies. Never chosen automatically; if it fails, TAI answers on this Mac and says so.',
+    facts: [{ label: 'Shortcut', state: 'fixed', value: 'TAI ChatGPT', basis: 'A shortcut with exactly this name in your Shortcuts folder named TAI: Receive Text → Use Model (ChatGPT) → Stop and Output.' },
+      { label: 'Images', state: 'unsupported', value: 'Never', basis: 'No pixels leave this Mac. A look is answered by TAI’s local brain.' },
+      { label: 'Context size', state: 'unsupported', value: 'Unknown', basis: 'Shortcuts reports none; TAI sends at most 24,000 characters.' },
+      { label: 'Daily limit', state: 'unsupported', value: 'Unknown', basis: 'No quota meter is exposed; a failure that may be the limit says so.' }],
+    tools: [{ label: 'Model tools', state: 'unsupported', value: 'None', basis: 'Shortcuts run only on your request, through LocAI approvals.' }] },
   { id: 'xai-realtime', title: 'Grok Realtime', family: 'cloud', residency: 'xAI cloud', egress: 'Your voice is sent to xAI', voice: 'Grok voices', model: 'grok-voice-think-fast-2.0 (pinned in the connection)',
     sections: [], note: 'Paid per minute. Each session needs your approval; nothing reconnects or switches on its own.',
     facts: [{ label: 'Turn detection', state: 'fixed', value: 'Server VAD', basis: 'Manual turn detection needs client commits this connection does not send.' },
@@ -106,7 +114,7 @@ export const SECTION_LABEL: Record<TaiConfigSection, string> = { apple: 'Apple I
 /** The card a session mode belongs to (rehearsal and notes have none). */
 export function cardForMode(mode: TaiSessionMode): TaiModelCardId | null {
   if (mode === 'qwen-local' || mode === 'qwen-text') return 'qwen';
-  return (['apple-intelligence', 'qwen-apple', 'xai-realtime', 'gemini-live-free', 'gemini-live-paid'] as const).find(m => m === mode) ?? null;
+  return (['apple-intelligence', 'qwen-apple', 'macgpt', 'xai-realtime', 'gemini-live-free', 'gemini-live-paid'] as const).find(m => m === mode) ?? null;
 }
 
 // ── validation ──────────────────────────────────────────────────────────────────────────────────────

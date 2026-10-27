@@ -1,3 +1,15 @@
+# v6.8.6 — Apple Cloud, Shortcuts & Senses Parity · builder closeout
+
+**QUALIFICATION IN PROGRESS / NOT RELEASED · scoped owner-Mac smoke recorded · OWNER-MAC VERIFY PENDING: explicit iPhone microphone route (round 5)**
+
+Round 5 (2026-10-27), the final iPhone-microphone corrective:
+- iPhone Mirroring is owner-verified.
+- TAI conversed through the iPhone microphone on the default route (round 4).
+- The explicit-route fix is built and Linux-checked, and the temporary smoke panel is removed.
+- The candidate is refrozen for independent qualification (see the handoff); the builder did not run the full grid.
+
+The builder's Phase 1 is complete on branch `claude/inspiring-goodall-ph6z3n` (logical `feat/v6.8.6-apple-cloud-shortcuts`). Version authorities agree at 6.8.6. Typecheck and production build pass; focused v6.8.6 tests pass (Linux simulation and fixture). Three rounds of owner-Mac smoke are committed under `docs/build-contract/v6.8.6/smoke/`. The iPhone Mirroring capture fix and the iPhone-microphone conversation fix came from round 3 and remain owner-Mac VERIFY. Independent Sonnet qualification has not started: the full grid has NOT RUN. No merge, tag or paid call. [Handoff](docs/build-contract/v6.8.6/HANDOFF.md) · [Progress](docs/build-contract/v6.8.6/PROGRESS.md) · [Owner-Mac checklist](docs/build-contract/v6.8.6/OWNER_MAC_SMOKE.md) · [Qualification runbook](docs/build-contract/v6.8.6/SONNET_QUALIFICATION_RUNBOOK.md).
+
 # v6.8.5.4 — qualification failure recovery candidate
 
 **QUALIFICATION FAILED / NOT RELEASED · OWNER ACCEPTED observations**

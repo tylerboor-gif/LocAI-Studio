@@ -26,14 +26,15 @@
 export const TAI_SESSION_VERSION = 1 as const;
 
 /** v6.8.3.1 (A-03/G-04) — transport readiness, checked against the real launcher/helper, never inferred from a mode. */
-export type TaiReadiness = 'checking' | 'ready' | 'build-required' | 'runtime-stopped' | 'building' | 'launcher-offline' | 'helper-unavailable' | 'credential-missing' | 'unavailable';
+export type TaiReadiness = 'checking' | 'ready' | 'build-required' | 'runtime-stopped' | 'building' | 'launcher-offline' | 'helper-unavailable' | 'credential-missing' | 'unavailable' | 'not-set-up';
 export const READINESS_COPY: Record<TaiReadiness, string> = {
   checking: 'Checking', ready: 'Ready', 'build-required': 'Builds once on start', building: 'Helper building',
   'runtime-stopped': 'Loads locally on Start',
   'launcher-offline': 'Launcher offline', 'helper-unavailable': 'Helper unavailable', 'credential-missing': 'Needs selected credential', unavailable: 'Unavailable',
+  'not-set-up': 'Not set up',
 };
 
-export type TaiSessionMode = 'text' | 'apple-local' | 'qwen-local' | 'qwen-text' | 'xai-realtime' | 'gemini-live-free' | 'gemini-live-paid' | 'fixture' | 'apple-intelligence' | 'qwen-apple';
+export type TaiSessionMode = 'text' | 'apple-local' | 'qwen-local' | 'qwen-text' | 'xai-realtime' | 'gemini-live-free' | 'gemini-live-paid' | 'fixture' | 'apple-intelligence' | 'qwen-apple' | 'macgpt';
 
 export type TaiSessionState =
   | 'idle' | 'requesting-permission' | 'connecting' | 'listening' | 'transcribing'
@@ -42,7 +43,7 @@ export type TaiSessionState =
 /** Where a user turn's text came from. Provenance is never inferred after the fact. */
 export type TaiUtteranceSource = 'typed' | 'apple-transcribed' | 'xai-transcribed' | 'gemini-transcribed' | 'fixture-transcribed';
 /** Where an assistant turn came from. `fixture` is disclosed deterministic dialogue, never intelligence. */
-export type TaiResponderSource = 'gemini-live' | 'xai-realtime' | 'qwen-local' | 'fixture' | 'local-echo' | 'apple-intelligence' | 'qwen-apple';
+export type TaiResponderSource = 'gemini-live' | 'xai-realtime' | 'qwen-local' | 'fixture' | 'local-echo' | 'apple-intelligence' | 'qwen-apple' | 'macgpt';
 
 /** Local runtime facts, not an owner-hardware performance acceptance or provider invoice. */
 export interface TaiLocalGenerationReceipt {
@@ -215,6 +216,41 @@ export interface TaiTurnRoute {
   apple?: { ttftMs: number | null; totalMs: number; chars: number; estTokens: number; prewarmed: boolean; compacted: boolean; overflowEvents: number; resultClass: string; osBuild: string };
   /** v6.8.5.2 — Apple's generation settings for this turn (Qwen's are on its generation receipt). */
   appleConfig?: TaiConfigReceiptV1;
+  /** v6.8.6 — a Shortcuts cloud lane (Apple Cloud or MacGPT) or an owner shortcut ran for this turn. Live while it runs
+   *  (heartbeats update `lastHeartbeatAt`/`elapsedMs`), then its receipt. Never prompt text. */
+  cloud?: TaiCloudRoute;
+  /** v6.8.6 Gate D — this reply is a drafted Shortcuts recipe (shown as a "Draft recipe" card). */
+  recipe?: true;
+}
+/** v6.8.6 — where a cloud turn's text went and what it carried. `state: running` drives TAI's deliberating look. */
+export interface TaiCloudRoute {
+  lane: 'apple-cloud' | 'macgpt' | 'shortcut';
+  /** The shortcut that ran ("TAI Cloud", "TAI ChatGPT" or the owner's approved shortcut). */
+  shortcut: string;
+  state: 'running' | 'answered' | 'failed' | 'cancelled';
+  trigger?: 'auto' | 'explicit' | 'selected' | 'owner-run' | 'recipe';
+  startedAt: number;
+  lastHeartbeatAt?: number;
+  elapsedMs?: number;
+  ms?: number;
+  /** Typed run outcome (senses/shortcuts.ts ShortcutOutcome) and the plain reason when it failed. */
+  outcome?: string;
+  reason?: string;
+  /** stderr of a failed run, bounded and redacted (the raw error is kept, not interpreted). */
+  rawError?: string;
+  /** The text left this Mac. Always true for apple-cloud and macgpt; owner shortcuts: unknown (their actions decide). */
+  leftThisMac?: boolean | null;
+  destination?: 'apple-private-cloud-compute' | 'openai-via-apple' | 'owner-shortcut';
+  memoryIncluded?: boolean;
+  sensoryIncluded?: boolean;
+  memoryForm?: 'full' | 'compact' | 'none';
+  promptChars?: number;
+  droppedTurns?: number;
+  /** Turns left out because they carried look/vision/screen evidence (MacGPT with sharing off). */
+  excludedSensoryTurns?: number;
+  outputKind?: 'text' | 'non-text' | 'empty';
+  outputBytes?: number;
+  note?: string;
 }
 
 export type TaiEndedBy = 'barge-in' | 'interrupt-control' | 'session-stopped' | 'error';
@@ -438,7 +474,8 @@ export function reduceTaiSession(s: TaiSessionV1, e: TaiSessionEvent): TaiSessio
     }
     case 'response.local-receipt': {
       const a = assistant(s, e.responseId);
-      if (!a || (a.source !== 'qwen-local' && a.source !== 'qwen-apple')) return s;
+      // v6.8.6: MacGPT's local fallback is Qwen, so its receipts (and a look's image marker) are kept too.
+      if (!a || (a.source !== 'qwen-local' && a.source !== 'qwen-apple' && a.source !== 'macgpt')) return s;
       return { ...s, turns: upsertAssistant(s, e.responseId, t => ({ ...t, generationReceipt: e.receipt, updatedAt: e.at })) };
     }
     case 'response.route': {
@@ -448,7 +485,7 @@ export function reduceTaiSession(s: TaiSessionV1, e: TaiSessionEvent): TaiSessio
     }
     case 'response.evidence': {
       const a = assistant(s, e.responseId);
-      if (!a || e.responseId !== s.activeResponseId || (a.source !== 'qwen-local' && a.source !== 'qwen-apple')) return s;
+      if (!a || e.responseId !== s.activeResponseId || (a.source !== 'qwen-local' && a.source !== 'qwen-apple' && a.source !== 'macgpt')) return s;
       return { ...s, turns: upsertAssistant(s, e.responseId, t => ({ ...t, evidenceReceipts: e.receipts, governorRecommendation: e.recommendation, updatedAt: e.at })) };
     }
     case 'response.generated': {
@@ -550,9 +587,24 @@ export const ENDED_BY_LABEL: Record<TaiEndedBy | 'unknown', string> = {
   'barge-in': 'interrupted when you spoke', 'interrupt-control': 'stopped with the interrupt control',
   'session-stopped': 'cut off when the session was stopped', error: 'cut off by an error', unknown: 'interrupted',
 };
+/** v6.8.6 — where a cloud lane turn's text went and what it carried. Never "local" or "on-device". */
+export const CLOUD_DESTINATION_COPY = { 'apple-private-cloud-compute': 'Apple Private Cloud Compute', 'openai-via-apple': 'OpenAI via Apple’s ChatGPT integration', 'owner-shortcut': 'Your shortcut' } as const;
+export function cloudChip(c: TaiCloudRoute): string {
+  const where = c.destination ? CLOUD_DESTINATION_COPY[c.destination] : c.shortcut;
+  const secs = (ms?: number) => (ms != null ? `${(ms / 1000).toFixed(ms < 10000 ? 1 : 0)} s` : '');
+  if (c.lane === 'shortcut') return c.state === 'running' ? `Running ${c.shortcut} · ${secs(c.elapsedMs) || '0 s'}` : c.state === 'answered' ? `Ran ${c.shortcut} · ${secs(c.ms)}` : `${c.shortcut} failed${c.reason ? ` · ${c.reason}` : ''}`;
+  const carried = c.lane === 'macgpt'
+    ? (c.memoryIncluded || c.sensoryIncluded ? `shared ${[c.memoryIncluded ? 'memory' : '', c.sensoryIncluded ? 'what TAI saw' : ''].filter(Boolean).join(' and ')}` : 'memory and what TAI saw not shared')
+    : `${c.memoryIncluded ? 'memory included' : 'no memory'}${c.sensoryIncluded ? ' · what TAI saw included' : ''}`;
+  if (c.state === 'running') return `${c.lane === 'macgpt' ? 'Asking MacGPT' : 'Thinking in Apple’s cloud'} · ${secs(c.elapsedMs) || '0 s'} · ${where}`;
+  if (c.state === 'answered') return `${where} · ${secs(c.ms)} · ${carried} · $0 to LocAI`;
+  return `${c.reason ?? (c.lane === 'macgpt' ? 'MacGPT unavailable' : 'Apple Cloud unavailable')}${c.state === 'cancelled' ? ' (cancelled)' : ''} → answered on this Mac`;
+}
+
 /** v6.8.5 — the per-turn chip: "Apple routed in 140 ms → Qwen", "Apple answered · first word 0.6 s". */
 export function routeChip(route: TaiTurnRoute | undefined): string {
   if (!route) return '';
+  if (route.cloud) return cloudChip(route.cloud);
   const s = (ms: number | null | undefined) => (ms == null ? null : ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`);
   const first = s(route.apple?.ttftMs);
   if (route.answeredBy === 'apple') return `${route.tier === 'apple-model' && route.routeMs != null ? `Apple routed in ${s(route.routeMs)} · answered` : 'Apple answered'}${first ? ` · first word ${first}` : ''}`;
@@ -567,7 +619,7 @@ export function transcriptLines(s: TaiSessionV1): Array<{ id: string; who: 'You'
   return s.turns.map(t => t.role === 'user'
     ? { id: t.id, who: 'You' as const, text: t.text, note: `${t.source === 'typed' ? 'typed' : t.recognizedOn === 'on-device' ? 'heard on this Mac' : t.source === 'gemini-transcribed' ? 'transcribed by Google' : 'transcribed by xAI'}${t.status === 'partial' ? s.state === 'stopped' || s.state === 'error' ? ' · partial recognition, not confirmed' : ' · listening…' : ''}` }
     : { id: t.id, who: 'TAI' as const, text: t.delivery === 'interrupted' || t.delivery === 'cancelled' ? t.heardText : t.heardText || t.generatedText,
-        note: `${t.delivery === 'interrupted' ? `${ENDED_BY_LABEL[t.endedBy ?? 'unknown']} · ${t.heardText ? 'only the reported-heard part is shown' : 'nothing reported heard'}` : t.delivery === 'cancelled' ? 'cancelled before playback' : t.delivery === 'playing' ? 'speaking…' : t.delivery === 'heard' ? 'spoken' : t.delivery === 'text-only' ? 'shown' : 'generated, not yet played'}${t.source === 'gemini-live' ? ` · ${t.model?.resolved ?? t.model?.requested ?? 'Gemini Live'} · Google native speech` : t.source === 'fixture' ? ' · fixture dialogue' : t.source === 'qwen-local' ? ` · Qwen3.5-4B on this Mac · ${t.speechSource==='none'?'text only':'Apple speech'}` : t.source === 'apple-intelligence' ? " · Apple Intelligence on this Mac · Apple speech" : t.source === 'qwen-apple' ? ' · Qwen + Apple Intelligence on this Mac · Apple speech' : ''}${t.heardBasis && t.heardBasis !== 'text-shown' ? ` · ${HEARD_BASIS_LABEL[t.heardBasis]}` : ''}${routeChip(t.route) ? ` · ${routeChip(t.route)}` : ''}${interruptionChip(t.interruptions)}` });
+        note: `${t.delivery === 'interrupted' ? `${ENDED_BY_LABEL[t.endedBy ?? 'unknown']} · ${t.heardText ? 'only the reported-heard part is shown' : 'nothing reported heard'}` : t.delivery === 'cancelled' ? 'cancelled before playback' : t.delivery === 'playing' ? 'speaking…' : t.delivery === 'heard' ? 'spoken' : t.delivery === 'text-only' ? 'shown' : 'generated, not yet played'}${t.source === 'gemini-live' ? ` · ${t.model?.resolved ?? t.model?.requested ?? 'Gemini Live'} · Google native speech` : t.source === 'fixture' ? ' · fixture dialogue' : t.source === 'qwen-local' ? ` · Qwen3.5-4B on this Mac · ${t.speechSource==='none'?'text only':'Apple speech'}` : t.route?.answeredBy === 'cloud' && t.route.cloud?.state === 'answered' ? ' · Apple speech' : t.source === 'apple-intelligence' ? " · Apple Intelligence on this Mac · Apple speech" : t.source === 'qwen-apple' ? ' · Qwen + Apple Intelligence on this Mac · Apple speech' : t.source === 'macgpt' ? ' · Apple speech' : ''}${t.heardBasis && t.heardBasis !== 'text-shown' ? ` · ${HEARD_BASIS_LABEL[t.heardBasis]}` : ''}${routeChip(t.route) ? ` · ${routeChip(t.route)}` : ''}${interruptionChip(t.interruptions)}` });
 }
 
 /** v6.8.5.2 Gate D — one short note for what other speech did to a reply (nothing when none happened). */

@@ -15,8 +15,40 @@ func run(until end: Double) {
     clock = end
 }
 
-enum Step { case partial(String), final(String), music(Double, Double), wait(Double), speaking(Bool) }
+/* v6.8.6 F3 — the playback, reply, echo and reset steps used by E15/E16 (engagement after playback). The runner switch below handles each. */
+enum Step { case partial(String), final(String), music(Double, Double), wait(Double), speaking(Bool), playbackStart, playbackEnd(Bool), replyEnd, echo(Bool), reset }
 struct Expect { var finals: [String] = []; var wakes = 0; var discardedMusic = 0; var counters: [String: Int] = [:] }
+
+// Leak rule. Every string an engine event carries is one of three things:
+//  - a fixed label: an enumerated code the engine emits, checked against the declared set below (never scanned as words);
+//  - a turn id: ambient-u<number>;
+//  - free text: anything else, including text, partial and transcript, scanned for words of unaddressed utterances.
+// Event types outside emittedTypes are leaks. Labels were read from every emit(...) call in scripts/tai-native/Voice/Ambient.swift.
+let emittedTypes: Set<String> = ["ambientEngagement", "ambientWake", "ambientDiscarded", "ambientEndRequested", "final"]
+let fixedLabels: [String: [String: Set<String>]] = [
+    "ambientEngagement": ["reason": ["wake", "maximum", "playback-cancelled", "playback-completed", "inactivity", "owner", "stopped", "recognition-timeout", "bare-wake-timeout"]],
+    "ambientDiscarded": ["reason": ["music"]],
+]
+func isTurnId(_ s: String) -> Bool {
+    let n = s.dropFirst("ambient-u".count)
+    return s.hasPrefix("ambient-u") && !n.isEmpty && n.allSatisfy { $0.isASCII && $0.isNumber }
+}
+/// What leaked in one run. An undeclared event type, a fixed label outside its declared set, or a malformed turn id is a leak;
+/// so is any word of an unaddressed utterance that appears in free text.
+func leaks(_ events: [(String, [String: Any])], unaddressed: [String], addressed: Set<String>) -> [String] {
+    var found: [String] = [], freeText: [String] = []
+    for (type, fields) in events {
+        guard emittedTypes.contains(type) else { found.append("event:\(type)"); continue }
+        for (key, value) in fields.sorted(by: { $0.key < $1.key }) {
+            guard let s = value as? String else { continue }
+            if let declared = fixedLabels[type]?[key] { if !declared.contains(s) { found.append("\(type).\(key)=\(s)") } }
+            else if key == "turnId" { if !isTurnId(s) { found.append("turnId=\(s)") } }
+            else { freeText.append(s) }
+        }
+    }
+    let heard = Set(words(freeText.joined(separator: " ")))
+    return found + unaddressed.filter { !addressed.contains($0) && !AmbientEngine.taiSpellings.contains($0) && $0 != "hey" && heard.contains($0) }
+}
 
 func scenario(_ id: String, _ steps: [Step], _ expect: Expect, phrases: [[String]]? = nil) {
     clock = 0; queue = []; seq = 0
@@ -47,11 +79,11 @@ func scenario(_ id: String, _ steps: [Step], _ expect: Expect, phrases: [[String
     let finals = events.filter { $0.0 == "final" }.map { $0.1["text"] as? String ?? "" }
     let wakes = events.filter { $0.0 == "ambientWake" }.count
     let discarded = events.filter { $0.0 == "ambientDiscarded" }.count
-    // Nothing that was not addressed may appear in any emitted field.
-    let emittedText = events.flatMap { $0.1.values.compactMap { $0 as? String } }.joined(separator: " ")
+    // Nothing that was not addressed may appear in any emitted field (see leaks()).
     let addressedWords = Set(expect.finals.flatMap { words($0) })
-    let leaked = steps.compactMap { s -> String? in if case .final(let t) = s { return t }; if case .partial(let t) = s { return t }; return nil }
-        .flatMap { words($0) }.filter { !addressedWords.contains($0) && !AmbientEngine.taiSpellings.contains($0) && $0 != "hey" && words(emittedText).contains($0) }
+    let unaddressed = steps.compactMap { s -> String? in if case .final(let t) = s { return t }; if case .partial(let t) = s { return t }; return nil }
+        .flatMap { words($0) }
+    let leaked = leaks(events, unaddressed: unaddressed, addressed: addressedWords)
     var ok = finals == expect.finals && wakes == expect.wakes && discarded == expect.discardedMusic && leaked.isEmpty
     for (k, v) in expect.counters where (a.counters[k] ?? 0) != v { ok = false }
     let row: [String: Any] = ["scenario": id, "correct": ok, "finals": finals, "wakes": wakes, "musicDiscarded": discarded, "counters": a.counters, "leaked": leaked]
@@ -125,3 +157,13 @@ scenario("E14-delayed-own-echo-rejected", [.final("Hey Tai first question"), .wa
 
 scenario("E15-start-before-deadline-can-finish", [.final("Hey Tai first question"), .wait(1200), .playbackStart, .playbackEnd(true), .replyEnd, .wait(19000), .partial("second"), .wait(2000), .final("second question fully")], Expect(finals: ["first question", "second question fully"], wakes: 1, counters: ["engagedFollowUpTurns": 1]))
 scenario("E16-stalled-provisional-returns-ambient", [.final("Hey Tai first question"), .wait(1200), .playbackStart, .playbackEnd(true), .replyEnd, .partial("unrelated"), .wait(9000), .final("private words")], Expect(finals: ["first question"], wakes: 1, counters: ["unaddressedDiscarded": 1]))
+
+// Negative controls for the leak rule itself. The engine never emits either shape, so the events are synthetic: a control
+// is correct when the rule CATCHES it. A rule that let either through would be weaker than the privacy contract.
+func control(_ id: String, _ events: [(String, [String: Any])], unaddressed: [String]) {
+    let caught = leaks(events, unaddressed: unaddressed, addressed: [])
+    let row: [String: Any] = ["scenario": id, "correct": !caught.isEmpty, "finals": [String](), "wakes": 0, "musicDiscarded": 0, "counters": [String: Int](), "leaked": [String](), "caught": caught]
+    print(String(data: try! JSONSerialization.data(withJSONObject: row, options: [.sortedKeys]), encoding: .utf8)!)
+}
+control("N1-unaddressed-word-in-free-text-fails", [("final", ["turnId": "ambient-u1", "text": "private note"])], unaddressed: ["private", "note"])
+control("N2-fixed-label-outside-set-fails", [("ambientDiscarded", ["reason": "private"])], unaddressed: ["private"])

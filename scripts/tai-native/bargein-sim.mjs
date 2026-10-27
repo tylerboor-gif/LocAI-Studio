@@ -64,10 +64,15 @@ export function findSwiftc(env = process.env) {
   return null;
 }
 
+/** Why a Swift simulation did not run: names what is missing, so a NOT RUN says what to install or set. */
+export function swiftcMissingReason(env = process.env) {
+  return `Swift toolchain missing: ${env.LOCAI_SWIFTC ? `LOCAI_SWIFTC=${env.LOCAI_SWIFTC} does not run` : 'LOCAI_SWIFTC not set'}, and no swiftc on PATH`;
+}
+
 /** Compile and run. Returns { ran:false, reason } without a toolchain; never reports a pass it did not observe. */
 export function runSim({ root = ROOT, env = process.env } = {}) {
   const tool = findSwiftc(env);
-  if (!tool) return { ran: false, reason: 'No Swift toolchain (set LOCAI_SWIFTC or put swiftc on PATH).' };
+  if (!tool) return { ran: false, reason: swiftcMissingReason(env) };
   const dir = mkdtempSync(join(tmpdir(), 'locai-bargein-'));
   try {
     const files = assembleSim(root);
@@ -84,7 +89,7 @@ export function runSim({ root = ROOT, env = process.env } = {}) {
 
 if (/bargein-sim\.mjs$/.test(process.argv[1] ?? '')) {
   const out = runSim();
-  if (!out.ran) { console.log(`NOT RUN — ${out.reason}${out.output ? `\n${out.output}` : ''}`); process.exit(out.compiled === false ? 1 : 0); }
+  if (!out.ran) { console.log(`NOT RUN — ${out.reason}${out.output ? `\n${out.output}` : ''}`); process.exit(1); }
   console.log(`Scripted barge-in reproduction (${out.compiler}). Not acoustic evidence; not the owner's Mac comparison.\n`);
   const pad = (s, n) => String(s).padEnd(n);
   console.log(`${pad('scenario', 44)} ${pad('legacy v6.8.3 listener', 26)} ${pad('engine, channel-0 gate', 26)} LocAI Voice turn engine (aligned gate)`);

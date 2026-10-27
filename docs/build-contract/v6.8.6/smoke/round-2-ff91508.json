@@ -1,0 +1,34 @@
+{
+  "schema": "locai-v686-smoke/1",
+  "at": "2026-10-27T13:15:00.887Z",
+  "branchCommit": "ff9150854c76b5dd368ccb8ca378659400ec96ad",
+  "source": { "commit": "ff9150854c76b5dd368ccb8ca378659400ec96ad", "branch": "claude/inspiring-goodall-ph6z3n", "dirty": false },
+  "os": { "build": "25F84", "version": "26.5.2" },
+  "toolchain": { "swiftVersion": "Apple Swift version 6.3.3 (swiftlang-6.3.3.1.3 clang-2100.1.1.101)", "sdkVersion": "26.5" },
+  "_builderNote": "Owner-pasted round-2 report, transcribed by the builder. Round 2 re-ran only checks 3, 4, 6, 7, 8, 9 and 12. The entries for checks 1, 2, 5, 10, 11, 13 and 14 in the owner's paste were the retained round-1 results: same 'at' timestamps and same contents as smoke/round-1-3936eec.json. They are listed by id below rather than repeated. Check 8's renderer readings are identical to round 1; only the owner's answers are new. The owner also reported: (a) this morning the iPhone's own microphone indicator came on and stayed on during check 9; (b) check 12 was run twice, first without and then with Qwen loaded, and the result below is the second run; (c) last night a real TAI conversation on the iPhone microphone also failed.",
+  "carriedFromRound1": ["native-build", "shortcuts-folder", "failure-handling", "echo-ab", "desk-view", "apple-context", "retained-state"],
+  "results": [
+    { "id": "apple-cloud", "title": "Apple Cloud from LocAI Senses (critical)", "status": "pass", "reason": "Answered “PCC test complete.” in 2.4 s (2 heartbeats).",
+      "diagnostics": { "text": "PCC test complete.", "ms": 2396, "heartbeats": 2, "outputKind": "text", "outputBytes": 329 }, "ms": 3466, "at": 1793105980369 },
+    { "id": "macgpt", "title": "MacGPT from LocAI Senses", "status": "pass", "reason": "Answered in 1.8 s.",
+      "diagnostics": { "text": "PCC test complete.", "ms": 1789, "heartbeats": 1 }, "ms": 1817, "at": 1793105988484 },
+    { "id": "cancel", "title": "Cancel", "status": "pass", "reason": "Stopped cleanly: no process or temp file left.",
+      "diagnostics": { "outcome": "cancelled", "message": "The shortcut was cancelled.", "exitCode": null, "ms": 4583, "heartbeats": 0, "stderr": "", "note": "The request may still have completed on Apple’s side and counted against the daily limit.", "stillRunningAfter": false, "busy": false, "exchangeLeftovers": 0 }, "ms": 4584, "at": 1793106007316 },
+    { "id": "escalation", "title": "Escalation path end to end", "status": "fail", "reason": "The receipt is complete but the answer is not the plain test text.",
+      "diagnostics": { "answer": "I'm sorry, but as a language model created by Apple, I can't do that. I don't have the ability to run tests or perform any actions outside of what you specifically ask me to do within LocAI. \n\nWould y",
+        "receipt": { "lane": "apple-cloud", "state": "answered", "destination": "apple-private-cloud-compute", "leftThisMac": true, "memoryIncluded": false, "sensoryIncluded": false, "ms": 1452, "promptChars": 2555, "droppedTurns": 0, "outcome": "ok", "reason": null }, "heartbeatsSeen": 1 }, "ms": 1950, "at": 1793106037007 },
+    { "id": "deliberating-visual", "title": "Deliberating visual", "status": "pass", "reason": "Renderer readings captured; your judgment needed. Owner: Each state looked distinct and the mic marker stayed visible — pass; Ambient looked unchanged — pass.",
+      "diagnostics": { "readings": "identical to smoke/round-1-3936eec.json (listening-hot mic 0; processing/deliberating/speaking-hot mic 1; ambient hot 1)" },
+      "ownerLooks": [ { "id": "distinct", "question": "Each state looked distinct and the mic marker stayed visible", "answer": "pass" }, { "id": "ambient", "question": "Ambient looked unchanged", "answer": "pass" } ], "ms": 15027, "at": 1793106503905 },
+    { "id": "microphones", "title": "Microphones", "status": "fail", "reason": "No level from: iPhone mic.",
+      "diagnostics": { "inputs": [ { "name": "[device name omitted]", "kind": "iphone" }, { "name": "[device name omitted]", "kind": "usb" }, { "name": "[device name omitted]", "kind": "usb" }, { "name": "[device name omitted]", "kind": "virtual" }, { "name": "[device name omitted]", "kind": "virtual" }, { "name": "[device name omitted]", "kind": "virtual" }, { "name": "[device name omitted]", "kind": "virtual" } ],
+        "iphonePresent": true, "builtInPresent": false,
+        "runs": {
+          "system default": { "started": true, "startMs": 753, "input": { "error": null, "name": null, "reason": "system-default", "requested": null, "systemDefault": true, "uid": "[device id omitted]" }, "voiceProcessing": { "enabled": false, "requested": false }, "levelMilli": 2, "levelPeakMilli": 2, "capturing": true, "from": 0 },
+          "iPhone mic": { "started": false, "error": "Error Domain=com.apple.coreaudio.avfaudio Code=1937010544 \"(null)\" UserInfo={failed call=err = PerformCommand(*ioNode, kAUStartIO, NULL, 0)}",
+            "events": ["bargeInStats", "tuningApplied", "permission", "deviceChanged", "deviceChanged", "error", "micStopped", "micStopped", "micStopped"] } },
+        "systemDefaultBefore": "[device id omitted]", "systemDefaultAfter": "[device id omitted]", "systemInputUnchanged": true }, "ms": 33370, "at": 1793106240917 },
+    { "id": "iphone-mirroring", "title": "iPhone Mirroring", "status": "fail", "reason": "The check itself failed: LocAI senses stopped before answering.", "ms": 4052, "at": 1793106836151,
+      "diagnostics": { "error": "NativeCallError: LocAI senses stopped before answering.\n    at postJson (http://localhost:5173/src/utils/tai/nativeClient.ts:50:19)\n    at async oneStill (http://localhost:5173/src/utils/tai/smoke686.ts:137:12)\n    at async Object.run (http://localhost:5173/src/utils/tai/smoke686.ts:570:14)\n    at async runOne (http://localhost:5173/src/components/TaiSmokePanel.tsx:86:14)" } }
+  ]
+}

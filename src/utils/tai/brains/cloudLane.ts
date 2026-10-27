@@ -1,0 +1,213 @@
+// ── brains/cloudLane.ts (v6.8.6 Gate B) — TAI's two Shortcuts cloud lanes on TAI's existing router ──
+//
+//   Apple Cloud  "TAI Cloud" shortcut → Use Model (Private Cloud Compute). An escalation target inside TAI's local modes:
+//                automatically when the typed route says reasoning_depth "deep" or needs_frontier (never for turns
+//                that need fresh information: PCC has no web access), and on explicit owner phrases (cloudIntents.ts).
+//   MacGPT       "TAI ChatGPT" shortcut → Use Model → ChatGPT extension (OpenAI via Apple's ChatGPT integration). Only
+//                when the owner selects it in the model selector or explicitly asks; never automatically, never as a
+//                fallback.
+// Both are non-streamed: TAI shows his deliberating look from real heartbeats (route.cloud.state "running"), may speak
+// one bridge line in voice sessions, then the whole answer goes through the adapter's existing SpeechSegments path
+// (first sentence first). A failure falls back to the local brain that would otherwise have answered and is recorded
+// (escalation-failed), never silent. $0 to LocAI; daily limits apply and are unknown; no quota number is ever shown.
+import { runShortcut, listTaiShortcuts, LANE_SHORTCUTS, ShortcutRunError, type ShortcutOutcome } from '../senses/shortcuts';
+import { buildCloudPrompt, CloudPromptTooLong, BRIDGE_LINES } from './cloudPrompt';
+import { explicitCloudLane, type CloudLane } from './cloudIntents';
+import { BRAIN_MANIFESTS } from './manifests';
+import { personaFor } from '../persona';
+import { loadTaiBehavior } from '../behaviorPrefs';
+import { loadCloudPrefs, type CloudPrefs } from '../cloudPrefs';
+import { lookRequest } from '../senses/look';
+import type { TaiResponder, TaiResponderContext } from '../responder';
+import type { TaiCloudRoute, TaiReadiness } from '../sessionProtocol';
+import type { Brain } from '../contracts';
+
+export const LANE_LABEL: Readonly<Record<CloudLane, string>> = Object.freeze({ 'apple-cloud': 'Apple Cloud', macgpt: 'MacGPT' });
+export const LANE_DESTINATION: Readonly<Record<CloudLane, NonNullable<TaiCloudRoute['destination']>>> = Object.freeze({ 'apple-cloud': 'apple-private-cloud-compute', macgpt: 'openai-via-apple' });
+export const DESTINATION_COPY: Readonly<Record<NonNullable<TaiCloudRoute['destination']>, string>> = Object.freeze({
+  'apple-private-cloud-compute': 'Apple Private Cloud Compute', 'openai-via-apple': 'OpenAI via Apple’s ChatGPT integration', 'owner-shortcut': 'Your shortcut',
+});
+/** Spend and quota wording. LocAI pays nothing; the daily limit is Apple's (or OpenAI's) and is not visible to LocAI. */
+export const LANE_COST_COPY = '$0 to LocAI · daily limit applies';
+/** A bridge line is skipped when the answer arrives within this long. */
+export const BRIDGE_DELAY_MS = 1500;
+
+export class CloudLaneError extends Error {
+  constructor(public lane: CloudLane, public outcome: ShortcutOutcome | 'too-long' | 'non-text', message: string, public route: TaiCloudRoute) { super(message); this.name = 'CloudLaneError'; }
+}
+
+/** The owner-facing reason for a failed lane run. A failure that might be the quota says so, and only "may be". */
+export function laneFailureLabel(lane: CloudLane, outcome: CloudLaneError['outcome']): string {
+  const who = LANE_LABEL[lane];
+  if (outcome === 'timed-out') return `${who} took too long and was stopped`;
+  if (outcome === 'runner-lost') return `LocAI Senses stopped reporting on ${who}`;
+  if (outcome === 'cancelled') return `${who} was cancelled`;
+  if (outcome === 'too-long') return `This request is too long for ${who}`;
+  if (outcome === 'non-text') return `${who} answered with something that isn’t text`;
+  if (outcome === 'busy') return `${who} is busy with another request`;
+  if (outcome === 'unavailable' || outcome === 'launch-failed') return `${who} is unavailable (LocAI Senses could not run the shortcut)`;
+  return lane === 'apple-cloud' ? 'Apple Cloud unavailable (may be the daily limit)' : 'MacGPT is unavailable (may be the daily limit)';
+}
+
+export interface CloudLaneDeps {
+  run?: typeof runShortcut; list?: typeof listTaiShortcuts; prefs?: () => CloudPrefs; now?: () => number;
+  /** Voice sessions speak a bridge line; text sessions never do. */
+  voice?: boolean; bridgeDelayMs?: number; readinessTtlMs?: number;
+}
+
+/* ── readiness: the reserved shortcut is in the owner's TAI folder (or anywhere), cached briefly ── */
+const readinessCache = new Map<CloudLane, { at: number; value: { readiness: TaiReadiness; reason?: string } }>();
+export function resetCloudLaneReadinessForTests() { readinessCache.clear(); }
+export async function laneReadiness(lane: CloudLane, deps: CloudLaneDeps = {}): Promise<{ readiness: TaiReadiness; reason?: string }> {
+  const now = (deps.now ?? Date.now)(), hit = readinessCache.get(lane);
+  if (hit && now - hit.at < (deps.readinessTtlMs ?? 30000)) return hit.value;
+  const list = deps.list ?? listTaiShortcuts, name = LANE_SHORTCUTS[lane];
+  let value: { readiness: TaiReadiness; reason?: string };
+  try {
+    const folder = await list();
+    if (folder.names.includes(name)) value = { readiness: 'ready' };
+    else if ((await list({ all: true })).names.includes(name)) value = { readiness: 'ready', reason: `“${name}” is outside the TAI folder; it still runs.` };
+    else value = { readiness: 'not-set-up', reason: folder.folderMissing ? `Create a Shortcuts folder named TAI with a shortcut named “${name}”.` : `Add a shortcut named “${name}” to your TAI folder in Shortcuts.` };
+  } catch (e) { value = { readiness: 'unavailable', reason: `LocAI Senses could not list Shortcuts: ${String((e as Error)?.message ?? e).slice(0, 160)}` }; }
+  readinessCache.set(lane, { at: now, value });
+  return value;
+}
+
+/** One lane run for one turn. Reports live state and the receipt through context.onRoute; resolves the answer text
+ *  (already delivered through onText, after any bridge line), or rejects CloudLaneError after recording the failure. */
+export async function runCloudLane(lane: CloudLane, text: string, context: TaiResponderContext, opts: { trigger: NonNullable<TaiCloudRoute['trigger']>; deps?: CloudLaneDeps }): Promise<string> {
+  const deps = opts.deps ?? {}, now = deps.now ?? Date.now, prefs = (deps.prefs ?? loadCloudPrefs)();
+  const name = LANE_SHORTCUTS[lane], startedAt = now();
+  const base: TaiCloudRoute = { lane, shortcut: name, state: 'running', trigger: opts.trigger, startedAt, destination: LANE_DESTINATION[lane], leftThisMac: true };
+  const report = (cloud: TaiCloudRoute, extra: Record<string, unknown> = {}) => context.onRoute?.({ answeredBy: 'cloud', cloud, ...extra });
+  let prompt;
+  try {
+    prompt = buildCloudPrompt({ lane, persona: personaFor(BRAIN_MANIFESTS[lane], context.behaviorText ?? loadTaiBehavior().text).text, turn: text, history: context.history, memory: context.memory ?? null, share: prefs.macgptShare });
+  } catch (e) {
+    if (!(e instanceof CloudPromptTooLong)) throw e;
+    const reason = laneFailureLabel(lane, 'too-long'), failed: TaiCloudRoute = { ...base, state: 'failed', outcome: 'too-long', reason, ms: 0, leftThisMac: false };
+    report(failed, { escalationReason: `escalation-failed: ${reason}` });
+    throw new CloudLaneError(lane, 'too-long', reason, failed);
+  }
+  const facts: TaiCloudRoute = { ...base, memoryIncluded: prompt.memoryIncluded, sensoryIncluded: prompt.sensoryIncluded, memoryForm: prompt.memoryForm, promptChars: prompt.promptChars,
+    droppedTurns: prompt.droppedTurns, excludedSensoryTurns: prompt.excludedSensoryTurns };
+  report(facts, { reason: `${LANE_LABEL[lane]} (${opts.trigger}) · ${DESTINATION_COPY[LANE_DESTINATION[lane]]}` });
+  // Voice only: one deterministic bridge line, unless the answer arrives first.
+  let bridged = '';
+  const bridge = deps.voice && context.onText ? setTimeout(() => {
+    const lines = BRIDGE_LINES[lane], line = lines[Math.floor(startedAt / 1000) % lines.length];
+    bridged = `${line} `; context.onText?.(bridged);
+  }, deps.bridgeDelayMs ?? BRIDGE_DELAY_MS) : null;
+  try {
+    const r = await (deps.run ?? runShortcut)(name, prompt.text, { auth: { kind: 'lane', lane }, signal: context.signal,
+      onHeartbeat: elapsedMs => report({ ...facts, lastHeartbeatAt: now(), elapsedMs }) });
+    if (bridge) clearTimeout(bridge);
+    if (r.outcome === 'non-text' || r.text == null) throw new CloudLaneError(lane, 'non-text', laneFailureLabel(lane, 'non-text'), { ...facts, state: 'failed', outcome: 'non-text', ms: r.ms, outputKind: r.outputKind, outputBytes: r.outputBytes });
+    const answer = r.text.trim();
+    report({ ...facts, state: 'answered', outcome: 'ok', ms: r.ms, elapsedMs: r.ms, outputKind: 'text', outputBytes: r.outputBytes });
+    context.onText?.(answer);
+    return bridged + answer;
+  } catch (e) {
+    if (bridge) clearTimeout(bridge);
+    const lost = e instanceof ShortcutRunError ? e : null;
+    const outcome = e instanceof CloudLaneError ? e.outcome : lost?.outcome ?? 'unavailable';
+    const reason = laneFailureLabel(lane, outcome);
+    const failed: TaiCloudRoute = { ...facts, state: outcome === 'cancelled' && context.signal?.aborted ? 'cancelled' : 'failed', outcome, reason, ms: lost?.result.ms ?? now() - startedAt,
+      ...(lost?.result.stderr ? { rawError: lost.result.stderr.slice(0, 600) } : !lost && !(e instanceof CloudLaneError) ? { rawError: String((e as Error)?.message ?? e).slice(0, 600) } : {}),
+      ...(lost?.result.note ? { note: lost.result.note } : {}) };
+    report(failed, { escalationReason: `escalation-failed: ${reason}` });
+    throw new CloudLaneError(lane, outcome, reason, failed);
+  }
+}
+
+/** What TAI says before the local answer when a lane failed (the receipt holds the details). */
+export function laneFailureNotice(lane: CloudLane): string {
+  return lane === 'macgpt' ? 'MacGPT is unavailable right now, so I’ll answer here.' : 'Apple’s cloud didn’t come through, so here’s my local answer.';
+}
+
+type AutoDecision = { tier?: string; reasoningDepth?: string; needsFrontier?: boolean; needsFreshInformation?: boolean };
+/** The automatic Apple Cloud rule, applied to the typed route (hybrid mode). MacGPT is never automatic. */
+export const autoEscalates = (d: AutoDecision) => d.tier === 'apple-model' && (d.reasoningDepth === 'deep' || d.needsFrontier === true) && d.needsFreshInformation !== true;
+
+/**
+ * Wrap a local brain with TAI's cloud lanes: explicit phrases for both lanes, and the automatic Apple Cloud hook the
+ * hybrid brain calls with its typed route (`context.cloudAuto`). Placed inside withMemory, so a lane receives the same
+ * recall the local brains get. A look request never goes to a cloud lane (no pixels leave the Mac).
+ */
+export function withCloudLanes<T extends TaiResponder>(responder: T, deps: CloudLaneDeps = {}): T {
+  const wrapped = Object.create(responder) as T;
+  const prefs = () => (deps.prefs ?? loadCloudPrefs)();
+  const local = (text: string, context: TaiResponderContext) => responder.respond(text, { ...context, cloudAuto: undefined });
+  async function viaLane(lane: CloudLane, text: string, context: TaiResponderContext, trigger: NonNullable<TaiCloudRoute['trigger']>, fallback: () => Promise<string>) {
+    try { return await runCloudLane(lane, text, context, { trigger, deps }); }
+    catch (e) {
+      if (context.signal?.aborted || !(e instanceof CloudLaneError)) throw e;
+      const notice = laneFailureNotice(lane);
+      context.onText?.(`${notice} `);
+      return `${notice} ${await fallback()}`;
+    }
+  }
+  wrapped.respond = async (text: string, context: TaiResponderContext) => {
+    const lane = lookRequest(text) ? null : explicitCloudLane(text);
+    if (lane === 'macgpt' && responder.source === 'macgpt') return local(text, context);   // MacGPT is already the selected brain
+    if (lane === 'macgpt') return viaLane('macgpt', text, context, 'explicit', () => local(text, context));
+    if (lane === 'apple-cloud') {
+      if (!prefs().appleCloud) { context.onRoute?.({ answeredBy: 'none', reason: 'Apple Cloud is off in TAI’s settings; answered on this Mac.' }); return local(text, context); }
+      return viaLane('apple-cloud', text, context, 'explicit', () => local(text, context));
+    }
+    const p = prefs();
+    if (!p.appleCloud || !p.autoEscalate) return local(text, context);
+    return responder.respond(text, { ...context, cloudAuto: async (decision) => {
+      if (!autoEscalates(decision) || (await laneReadiness('apple-cloud', deps)).readiness !== 'ready') return null;
+      try { return await runCloudLane('apple-cloud', text, context, { trigger: 'auto', deps }); }
+      catch (e) {
+        if (context.signal?.aborted || !(e instanceof CloudLaneError)) throw e;
+        context.onText?.(`${laneFailureNotice('apple-cloud')} `);
+        return null;   // recorded; the hybrid answers with the brain it would otherwise have used
+      }
+    } });
+  };
+  return wrapped;
+}
+
+/**
+ * MacGPT as the selected brain. Every turn goes to the "TAI ChatGPT" shortcut, except a look (MacGPT cannot see; the
+ * local brain answers and says so in the receipt). On failure TAI says MacGPT is unavailable and the default local brain
+ * answers, recorded the same way. Selecting MacGPT never starts a paid provider.
+ */
+export function createMacGptBrain(opts: { fallback: TaiResponder; deps?: CloudLaneDeps }): Brain {
+  const { fallback } = opts, deps = opts.deps ?? {};
+  let fallbackReady: Promise<void> | null = null;
+  const local = async (text: string, context: TaiResponderContext) => {
+    fallbackReady ??= Promise.resolve(fallback.prepare?.(context.signal ?? new AbortController().signal)).catch(e => { fallbackReady = null; throw e; });
+    await fallbackReady;
+    return fallback.respond(text, { ...context, cloudAuto: undefined });
+  };
+  return {
+    manifest: BRAIN_MANIFESTS.macgpt, source: 'macgpt', label: 'MacGPT · ChatGPT via Apple Intelligence', streaming: true,
+    model: { requested: 'macgpt', resolved: `shortcut:${LANE_SHORTCUTS.macgpt}` },
+    async availability() {
+      const r = await laneReadiness('macgpt', deps);
+      return r.readiness === 'ready' ? { available: true, state: 'ready' as const, ...(r.reason ? { reason: r.reason } : {}) } : { available: false, state: r.readiness, reason: r.reason };
+    },
+    async prepare() {
+      const r = await laneReadiness('macgpt', { ...deps, readinessTtlMs: 0 });
+      if (r.readiness !== 'ready') throw new Error(r.reason ?? 'MacGPT is not set up.');
+    },
+    async close() { await fallback.close?.(); fallbackReady = null; },
+    async respond(text: string, context: TaiResponderContext) {
+      if (lookRequest(text)) {
+        context.onRoute?.({ answeredBy: 'none', reason: 'MacGPT cannot see images and no pixels leave this Mac; TAI’s local brain takes this look.' });
+        return local(text, context);
+      }
+      if (explicitCloudLane(text) === 'apple-cloud' && (deps.prefs ?? loadCloudPrefs)().appleCloud) return local(text, context);   // the outer wrapper already ran Apple Cloud
+      try { return await runCloudLane('macgpt', text, context, { trigger: 'selected', deps }); }
+      catch (e) {
+        if (context.signal?.aborted || !(e instanceof CloudLaneError)) throw e;
+        const notice = laneFailureNotice('macgpt');
+        context.onText?.(`${notice} `);
+        return `${notice} ${await local(text, context)}`;
+      }
+    },
+  };
+}

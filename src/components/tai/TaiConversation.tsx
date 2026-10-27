@@ -85,6 +85,12 @@ export interface TaiConversationProps {
   modelSettings?: (mode: TaiSessionMode, live: boolean) => ReactNode;
   historyPanel?: ReactNode;
   usagePanel?:ReactNode;
+  /** v6.8.6 Gate D — say a short owner turn for them (the Ask-first Run / Not now chips go through the same turn path). */
+  onSay?: (text: string) => void;
+  /** v6.8.6 Gate D — the host's Shortcuts hooks (the transport stays outside components/tai): the shortcut waiting on an
+   *  Ask-first answer for this session, and opening the Shortcuts app for a draft recipe. */
+  shortcutAsk?: (sessionId: string) => string | null;
+  onOpenShortcuts?: () => void;
 }
 
 const POSTURE_COPY = { rest: 'Resting', listening: 'Listening', thinking: 'Thinking', speaking: 'Speaking', interrupted: 'Interrupted', error: 'Needs attention' } as const;
@@ -121,11 +127,14 @@ export function composerOpening(anchor: HTMLElement) {
   return anchor.closest('.tai-void, [data-tai-composer]')?.getBoundingClientRect();
 }
 
+/** v6.8.6 — the narrow composer's Voice pill: a speaker and a caret (the full label stays the accessible name and title). */
+export const SpeakerGlyph = () => <svg aria-hidden="true" width="22" height="15" viewBox="0 0 34 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 9h4l5-4v14l-5-4H3z" /><path d="M16 8.5a5 5 0 0 1 0 7" /><path d="M19.5 5.5a9 9 0 0 1 0 13" /><path d="M26 10.5l3 3 3-3" /></svg>;
+
 /** Compact voice chooser: a pill that opens a short list; a single reported voice is stated, not offered as a menu. */
 export function VoicePill({ label, mode, value, voices, discovery, onOpen, onRefresh, onPick, compact = false, sessionNote }: { label: string; mode: TaiSessionMode; value?: string; voices?: Array<{ id: string; label: string; locale?: string; quality?: string }>; discovery?: VoiceDiscovery; onOpen: () => void; onRefresh: () => void; onPick: (id: string) => void; compact?: boolean; sessionNote?: string }) {
   const [open,setOpen]=useState(false),[placement,setPlacement]=useState<ReturnType<typeof taiVoiceMenuRect>>({left:8,top:8,width:220,maxHeight:260});
   const button=useRef<HTMLButtonElement>(null),box=useRef<HTMLDivElement>(null),list=useRef<HTMLDivElement>(null),listId=useId();
-  const local=mode==='apple-local'||mode==='qwen-local'||mode==='apple-intelligence'||mode==='qwen-apple',google=mode.startsWith('gemini-live-');
+  const local=mode==='apple-local'||mode==='qwen-local'||mode==='apple-intelligence'||mode==='qwen-apple'||mode==='macgpt',google=mode.startsWith('gemini-live-');
   const fallback=local?'System default':google?'Provider default':'Eve (default)';
   const selected=voices?.find(v=>v.id===value);
   const current=compact ? discovery?.state==='error' ? 'Voice unavailable' : discovery?.state==='loading' ? 'Voice · Loading…' : voices===undefined ? 'Voice · Choose…' : value&&!selected ? 'Voice unavailable' : `Voice · ${selected?.label??fallback}`
@@ -157,7 +166,7 @@ export function VoicePill({ label, mode, value, voices, discovery, onOpen, onRef
     {!compact && <span className="taui-voice-label">{label}</span>}
     <button ref={button} type="button" className="btn btn-ghost taui-voice-pill" aria-haspopup="listbox" aria-expanded={open} aria-controls={listId} aria-label={`${label} voice: ${current}`} title={value ? `${selected?.label??'Selected voice'} · ${value}` : current}
       onKeyDown={e=>{if(e.key==='Escape')close(true);}}
-      onClick={()=>{if(open){close(true);return;}onOpen();setOpen(true);}}>{current} ▾</button>
+      onClick={()=>{if(open){close(true);return;}onOpen();setOpen(true);}}>{compact ? <><span className="taui-label-roomy">{current} ▾</span><span className="taui-label-compact"><SpeakerGlyph /></span></> : <>{current} ▾</>}</button>
     {open&&createPortal(<div ref={list} className="taui-voice-list" data-tai-voice-popup style={placement}
       onKeyDown={e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();close(true);}else if(e.key==='Tab')close(true);else if(['ArrowDown','ArrowUp','Home','End'].includes(e.key)){
         e.preventDefault();const options=Array.from(list.current?.querySelectorAll<HTMLButtonElement>('button[role="option"]')??[]),i=options.indexOf(document.activeElement as HTMLButtonElement);
@@ -248,7 +257,7 @@ export function useTaiConversationParts(p: TaiConversationProps) {
   const ownStart = useRef({ start, stop: p.onStop });
   useLayoutEffect(() => { ownStart.current = { start, stop: p.onStop }; });
   const [ownActions] = useState(() => ({ start: () => ownStart.current.start(), stop: () => ownStart.current.stop() }));
-  const VOICE_MODES = ['apple-local', 'qwen-local', 'apple-intelligence', 'qwen-apple', 'xai-realtime', 'gemini-live-free', 'gemini-live-paid'];
+  const VOICE_MODES = ['apple-local', 'qwen-local', 'apple-intelligence', 'qwen-apple', 'macgpt', 'xai-realtime', 'gemini-live-free', 'gemini-live-paid'];
   const startState: TaiStartFacts = { startable: !live && !!transport && transport.mode !== 'text', voice: VOICE_MODES.includes(picked), canStart, blocker: startBlocker,
     needsApproval: (paid || google) && !approved, live, liveMode: live ? s.mode : null, busy: !!p.busy, label: transport?.label ?? '' };
   useEffect(() => { p.onStartAction?.(startState, ownActions); });
@@ -299,8 +308,8 @@ export function useTaiConversationParts(p: TaiConversationProps) {
       {live&&<p className="tai-fine" data-tai-active-profile data-tai-voice-applies>Active: {cards.find(c=>c.modes.some(m=>m.mode===s.mode))?.title ?? s.mode}{s.billing ? ` · ${s.billing.tier}` : ''} · voice {s.voice.label??s.voice.id??'provider default'}.{nextPick!==s.mode?` Next session: ${cards.find(c=>c.modes.some(m=>m.mode===nextPick))?.title ?? nextPick} — stop this session to switch; nothing switches on its own.`:' Session settings apply to your next session.'}</p>}
       {p.modelSettings?.(live ? s.mode : picked, live)}
       {!p.composerOwnsControls&&<div className="taui-voices">
-        {p.transports.filter(t => t.mode===(live?s.mode:picked) && ['apple-local','qwen-local','apple-intelligence','qwen-apple','xai-realtime','gemini-live-free','gemini-live-paid'].includes(t.mode)).map(t => (
-          <VoicePill key={t.mode} label={t.mode==='qwen-local'?'Qwen speech · Apple':['qwen-apple','apple-intelligence'].includes(t.mode)?'Apple voice':t.mode==='apple-local'?'Apple fixture speech':t.mode.startsWith('gemini-live-')?'Gemini native voice':'Grok voice'} mode={t.mode} value={p.voiceIds[t.mode]} voices={p.voices[t.mode]} discovery={p.voiceDiscovery?.[t.mode]}
+        {p.transports.filter(t => t.mode===(live?s.mode:picked) && ['apple-local','qwen-local','apple-intelligence','qwen-apple','macgpt','xai-realtime','gemini-live-free','gemini-live-paid'].includes(t.mode)).map(t => (
+          <VoicePill key={t.mode} label={t.mode==='qwen-local'?'Qwen speech · Apple':['qwen-apple','apple-intelligence','macgpt'].includes(t.mode)?'Apple voice':t.mode==='apple-local'?'Apple fixture speech':t.mode.startsWith('gemini-live-')?'Gemini native voice':'Grok voice'} mode={t.mode} value={p.voiceIds[t.mode]} voices={p.voices[t.mode]} discovery={p.voiceDiscovery?.[t.mode]}
             onOpen={()=>p.onLoadVoices(t.mode)} onRefresh={()=>p.onLoadVoices(t.mode,true)} onPick={id=>p.onVoice(t.mode,id)}/>
         ))}
       </div>}
@@ -379,9 +388,17 @@ export function useTaiConversationParts(p: TaiConversationProps) {
   );
 
   const lines = transcriptLines(s);
+  const lastReply = [...s.turns].reverse().find(t => t.role === 'assistant'), lastReplyId = lastReply?.role === 'assistant' ? lastReply.responseId : null;
+  const pendingShortcut = live && p.shortcutAsk ? p.shortcutAsk(s.sessionId) : null;
   /* v6.8.5.2 — a look's evidence belongs to its own turn: "View vision evidence" opens the read-only panel for it. */
   const turnExtras = (id: string) => { const turn = s.turns.find(t => t.id === id); if (turn?.role !== 'assistant') return null; return <>
     {turn.generationReceipt?.image && p.renderVisionEvidence && <button type="button" className="locai-pill tai-vision-turn" data-tai-vision-turn={turn.responseId} aria-haspopup="dialog" onClick={() => setInspect(turn.responseId)}>◉ View vision evidence</button>}
+    {turn.route?.recipe && <div className="tai-recipe" data-tai-recipe={turn.responseId}><div className="tai-recipe-head"><strong>Draft recipe</strong>
+      {p.onOpenShortcuts && <button type="button" className="locai-pill tai-pill-tertiary" onClick={p.onOpenShortcuts}>Open in Shortcuts</button>}</div>
+      <p className="tai-fine">Action names may differ slightly in the Shortcuts app.</p></div>}
+    {p.onSay && turn.responseId === lastReplyId && pendingShortcut && <div className="tai-turn-chips" data-tai-shortcut-ask={pendingShortcut}>
+      <button type="button" className="locai-pill" onClick={() => p.onSay!(`Yes, run ${pendingShortcut}.`)}>Run {pendingShortcut}</button>
+      <button type="button" className="locai-pill tai-pill-tertiary" onClick={() => p.onSay!('Not now.')}>Not now</button></div>}
     {turn.evidenceReceipts?.length ? <details><summary>Retrieval evidence</summary>{turn.evidenceReceipts.map((r,i) => <p key={i}>{r}</p>)}{turn.governorRecommendation && <pre>{JSON.stringify(turn.governorRecommendation,null,2)}</pre>}</details> : null}
   </>; };
   const inspector = inspect && p.renderVisionEvidence ? p.renderVisionEvidence(s, inspect, () => setInspect(null)) : null;

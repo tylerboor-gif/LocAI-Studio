@@ -51,7 +51,11 @@ import { TaiVisionEvidence, TaiVisionInspect } from './TaiVisionEvidence';
 import { discardLook, lookState, lookVision, noteLookSurface, subscribeLook } from '../utils/tai/senses/look';
 import { TaiLookConsent } from './TaiLookConsent';
 import { VoicePill, ComposerReadiness, type TaiTransportOption, type TaiModelCardView } from './tai/TaiConversation';
+import { MicPill } from './TaiMicPill';
+import { openShortcut } from '../utils/tai/senses/shortcuts';
+import { pendingShortcutQuestion } from '../utils/tai/ownerShortcuts';
 import { TaiModelSettings } from './TaiModelSettings';
+import { TaiShortcutsPanel } from './TaiShortcutsPanel';
 import { MODEL_CARDS, cardForMode, configId, modelConfigValues, subscribeModelConfig, modelConfigVersion, type TaiConfigValues } from '../utils/tai/modelConfig';
 import { createTaiController, TRANSPORT_ORDER, TRANSPORT_LABEL } from '../utils/tai/host';
 import { testLabObserver } from '../utils/tai/testLabBridge';
@@ -68,10 +72,10 @@ import { hostFacts, setTaiPassageProbe, testLabFacts, type TaiTestLabFacts } fro
 /** v6.8.5.2 (#69) — the curated model cards as plain data for TAI's conversation view. Provider accents stay in the rail. */
 const CARD_MODES: Record<string, TaiModelCardView['modes']> = {
   'apple-intelligence': [{ mode: 'apple-intelligence', label: 'Apple voice' }], qwen: [{ mode: 'qwen-local', label: 'Apple voice' }, { mode: 'qwen-text', label: 'Text only' }],
-  'qwen-apple': [{ mode: 'qwen-apple', label: 'Apple voice' }], 'xai-realtime': [{ mode: 'xai-realtime', label: 'Grok voice' }],
+  'qwen-apple': [{ mode: 'qwen-apple', label: 'Apple voice' }], macgpt: [{ mode: 'macgpt', label: 'Apple voice' }], 'xai-realtime': [{ mode: 'xai-realtime', label: 'Grok voice' }],
   'gemini-live-free': [{ mode: 'gemini-live-free', label: 'Gemini voice' }], 'gemini-live-paid': [{ mode: 'gemini-live-paid', label: 'Gemini voice' }],
 };
-const ACCENT: Record<string, TaiModelCardView['accent']> = { 'apple-intelligence': 'apple', qwen: 'qwen', 'qwen-apple': 'hybrid', 'xai-realtime': 'xai', 'gemini-live-free': 'gemini', 'gemini-live-paid': 'gemini' };
+const ACCENT: Record<string, TaiModelCardView['accent']> = { 'apple-intelligence': 'apple', qwen: 'qwen', 'qwen-apple': 'hybrid', macgpt: 'apple', 'xai-realtime': 'xai', 'gemini-live-free': 'gemini', 'gemini-live-paid': 'gemini' };
 const TAI_CARDS: TaiModelCardView[] = MODEL_CARDS.map(c => ({ id: c.id, title: c.title, family: c.family, modes: CARD_MODES[c.id], residency: c.residency, egress: c.egress, voice: c.voice, model: c.model, note: c.note, accent: ACCENT[c.id] }));
 /** Identity of the settings a mode would start with (an approval for a paid or Live session is bound to it). */
 const startConfigId = (mode: TaiSessionMode, v: TaiConfigValues) => { const card = MODEL_CARDS.find(c => c.id === cardForMode(mode)); return card?.sections.length ? card.sections.map(s => configId(s, v[s])).join('+') : undefined; };
@@ -311,8 +315,8 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   const composerLive = !ENDED.includes(session.state) && session.mode !== 'text';
   const composerMode = composerLive ? session.mode : preferredMode;
   const composerReadiness = transportState[composerMode];
-  const composerHasVoice = ['apple-local', 'qwen-local', 'apple-intelligence', 'qwen-apple', 'xai-realtime', 'gemini-live-free', 'gemini-live-paid'].includes(composerMode);
-  const localModes = ['qwen-local', 'qwen-text', 'qwen-apple', 'apple-intelligence', 'apple-local'];
+  const composerHasVoice = ['apple-local', 'qwen-local', 'apple-intelligence', 'qwen-apple', 'macgpt', 'xai-realtime', 'gemini-live-free', 'gemini-live-paid'].includes(composerMode);
+  const localModes = ['qwen-local', 'qwen-text', 'qwen-apple', 'apple-intelligence', 'apple-local', 'macgpt'];
   const composerStatus = composerReadiness?.readiness
     ? `${READINESS_COPY[composerReadiness.readiness]}${composerReadiness.reason ? ` · ${composerReadiness.reason}` : ''}`
     : ['text', 'fixture'].includes(composerMode) ? composerMode === 'fixture' ? 'No provider call · Fixture (diagnostics)' : 'No provider call · Notes only'
@@ -328,6 +332,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
       onOpen={() => loadVoices(composerMode)} onRefresh={() => loadVoices(composerMode, true)} onPick={id => chooseVoice(composerMode, id)}
       sessionNote={composerLive ? `Active voice: ${session.voice.label ?? session.voice.id ?? 'default'}. Changes apply when you start a new session.` : undefined} />
       : <button className="btn btn-ghost taui-voice-pill" disabled title="This transport has no spoken voice.">Voice · text only</button>}
+    {['qwen-local', 'apple-intelligence', 'qwen-apple', 'macgpt'].includes(composerMode) && <MicPill live={composerLive} />}
     <ComposerReadiness mode={composerMode} readiness={composerReadiness?.readiness} reason={composerReadiness?.reason} onProbe={() => void probe(composerMode)} />
   </>;
 
@@ -364,7 +369,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   const selected = labActive && facts.selected;
   return (
     <>
-      {labActive && facts.usageRailEl && createPortal(<><p className="tai-fine" data-tai-usage-provenance>Retained session facts · {session.mode}{session.billing ? ` · ${session.billing.profileId} · ${session.billing.tier}` : ''}. Separate from the next selected transport.</p><TaiSessionUsage session={session} /><TaiAlwaysOnPanel ambient={ambient} modeLabel={TRANSPORT_LABEL[preferredMode] ?? preferredMode} canArm={canArm} error={ambientError} onArm={o => void armAmbientListening(o)} onDisarm={() => void endAmbient('owner')} onWarm={warmBrain} /><TaiRailStatus onOpenDiagnostics={openDiagnostics} /></>, facts.usageRailEl)}
+      {labActive && facts.usageRailEl && createPortal(<><p className="tai-fine" data-tai-usage-provenance>Retained session facts · {session.mode}{session.billing ? ` · ${session.billing.profileId} · ${session.billing.tier}` : ''}. Separate from the next selected transport.</p><TaiSessionUsage session={session} /><TaiShortcutsPanel /><TaiAlwaysOnPanel ambient={ambient} modeLabel={TRANSPORT_LABEL[preferredMode] ?? preferredMode} canArm={canArm} error={ambientError} onArm={o => void armAmbientListening(o)} onDisarm={() => void endAmbient('owner')} onWarm={warmBrain} /><TaiRailStatus onOpenDiagnostics={openDiagnostics} /></>, facts.usageRailEl)}
       {/* v6.8.5.3 Gate B — the one retained approval: an ambient-originated look request (fail-closed in 8 s). */}
       <TaiLookConsent />
       <TaiCompanion
@@ -396,6 +401,8 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
           renderComposer: (presentation, o) => <LabComposer m={composer} quick liveStatus={presentation==='full'?composerLiveStatus:undefined} controls={composerControls} feedback={composerFeedback} presentation={presentation} autoFocus={o?.autoFocus} conversationHint={composerHint} />,
           approvals: <TaiRetrievalApprovals />, tools: <LabComposerHelp m={composer} />,
           vision: <TaiVisionEvidence session={session} onAsk={text => controller.say(text)} onStartLocal={() => startSession('qwen-local')} />,
+          onSay: text => void controller.say(text),
+          shortcutAsk: pendingShortcutQuestion, onOpenShortcuts: () => void openShortcut().catch(() => undefined),
           renderVisionEvidence: (s, responseId, onClose) => <TaiVisionInspect session={s} responseId={responseId} onClose={onClose} />,
         }}
       />

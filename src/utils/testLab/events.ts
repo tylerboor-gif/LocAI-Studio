@@ -41,7 +41,7 @@ export type TestLabEvent =
   | { type: 'voice.spend-updated'; sessionId: string; via: TaiVia; rehearsal: boolean; estimateUsd: number | null; confidence: string; elapsedMs: number };
 
 /** Which TAI transport produced a voice fact. */
-export type TaiVia = 'text' | 'apple-local' | 'qwen-local' | 'qwen-text' | 'gemini-live-free' | 'gemini-live-paid' | 'xai-realtime' | 'fixture' | 'apple-intelligence' | 'qwen-apple';
+export type TaiVia = 'text' | 'apple-local' | 'qwen-local' | 'qwen-text' | 'gemini-live-free' | 'gemini-live-paid' | 'xai-realtime' | 'fixture' | 'apple-intelligence' | 'qwen-apple' | 'macgpt';
 
 export interface StampedTestLabEvent { id: number; at: number; event: TestLabEvent }
 

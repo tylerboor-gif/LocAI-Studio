@@ -30,10 +30,13 @@ export async function runNativeCheck({ selfRoot, fixture = false, rebuild = fals
     const build = await step(rebuild ? 'build (forced rebuild)' : 'build (only if sources changed)', async () => {
       const r = await buildNative({ selfRoot, force: rebuild, platform });
       if (!r.ok) throw Object.assign(new Error(r.reason ?? Object.entries(r.apps).filter(([, a]) => !a.built).map(([n, a]) => `${n}: ${a.error}`).join('; ')), { code: 'build-failed' });
-      return { signing: r.toolchain.signing, apps: Object.fromEntries(Object.entries(r.apps).map(([n, a]) => [n, { built: a.built, skipped: !!a.skipped, ms: a.ms ?? 0 }])) };
+      return { signing: r.toolchain.signing, warnings: r.warnings ?? [], platform: { macOSBuild: r.toolchain.macOS?.build ?? 'Unknown', sdkVersion: r.toolchain.sdkVersion, swiftVersion: r.toolchain.swiftVersion },
+        apps: Object.fromEntries(Object.entries(r.apps).map(([n, a]) => [n, { built: a.built, skipped: !!a.skipped, ms: a.ms ?? 0, ...(a.rebuildReason ? { rebuildReason: a.rebuildReason } : {}), ...(a.sdkFlags?.length ? { sdkFlags: a.sdkFlags } : {}) }])) };
     });
     if (!build) { report.verdict = 'FAIL — the native apps did not build. Upload this report.'; report.totalMs = Date.now() - started; writeReportSection(selfRoot, 'check', report); return report; }
     report.signing = build.signing;
+    report.platform = build.platform; report.buildApps = build.apps;
+    if (build.warnings?.length) report.warnings = build.warnings;   // v6.8.6 Gate G: OS/SDK upgrade → permissions may be asked again
   }
 
   const supervisor = createNativeSupervisor({ selfRoot, mode: fixture ? 'fixture' : 'native', platform, log: (m) => log(`    ${m}`), ...supervisorOptions });

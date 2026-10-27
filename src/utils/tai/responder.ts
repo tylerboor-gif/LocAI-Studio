@@ -28,6 +28,10 @@ export interface TaiResponderContext {
   /** v6.8.5.3 Gate B — where this owner turn came from, set by the transport (never inferred from text). A look request
    *  from `ambient-wake` (or with no origin) needs the owner's visible confirmation; typed and active speech do not. */
   origin?: import('./senses/lookDirect').TaiTurnOrigin;
+  /** v6.8.6 — the automatic Apple Cloud escalation (brains/cloudLane.ts withCloudLanes), offered to the hybrid brain with
+   *  its typed route. Resolves the answer when Apple Cloud answered, or null to answer as usual (not escalated, or the
+   *  lane failed and the failure is already recorded). Absent: no automatic escalation for this turn. */
+  cloudAuto?: (decision: { tier?: string; reasoningDepth?: string; needsFrontier?: boolean; needsFreshInformation?: boolean }) => Promise<string | null>;
 }
 
 export interface TaiResponder {

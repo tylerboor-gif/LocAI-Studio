@@ -11,7 +11,7 @@ import { readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { findSwiftc } from './bargein-sim.mjs';
+import { findSwiftc, swiftcMissingReason } from './bargein-sim.mjs';
 
 const ROOT = process.cwd();   // run from the LocAI folder; tests bundle this file elsewhere
 
@@ -30,7 +30,7 @@ export function assembleAmbientSim(root = ROOT) {
 
 export function runAmbientSim({ root = ROOT, env = process.env } = {}) {
   const tool = findSwiftc(env);
-  if (!tool) return { ran: false, reason: 'No Swift toolchain (set LOCAI_SWIFTC or put swiftc on PATH).' };
+  if (!tool) return { ran: false, reason: swiftcMissingReason(env) };
   const dir = mkdtempSync(join(tmpdir(), 'locai-ambient-'));
   try {
     for (const [name, text] of Object.entries(assembleAmbientSim(root))) writeFileSync(join(dir, name), text);
@@ -45,8 +45,8 @@ export function runAmbientSim({ root = ROOT, env = process.env } = {}) {
 
 if (/ambient-sim\.mjs$/.test(process.argv[1] ?? '')) {
   const out = runAmbientSim();
-  if (!out.ran) { console.log(`NOT RUN — ${out.reason}${out.output ? `\n${out.output}` : ''}`); process.exit(out.compiled === false ? 1 : 0); }
+  if (!out.ran) { console.log(`NOT RUN — ${out.reason}${out.output ? `\n${out.output}` : ''}`); process.exit(1); }
   console.log(`Scripted ambient-listening scenarios (${out.compiler}). Not acoustic evidence.\n`);
-  for (const r of out.rows) console.log(`${String(r.scenario).padEnd(40)} ${r.correct ? 'correct' : 'WRONG  '} finals ${JSON.stringify(r.finals)} counters ${JSON.stringify(r.counters)}${r.leaked.length ? ` LEAKED ${r.leaked.join(' ')}` : ''}`);
+  for (const r of out.rows) console.log(`${String(r.scenario).padEnd(40)} ${r.correct ? 'correct' : 'WRONG  '} finals ${JSON.stringify(r.finals)} counters ${JSON.stringify(r.counters)}${r.leaked.length ? ` LEAKED ${r.leaked.join(' ')}` : ''}${r.caught ? ` CAUGHT ${r.caught.join(' ')}` : ''}`);
   process.exit(out.rows.every(r => r.correct) ? 0 : 1);
 }

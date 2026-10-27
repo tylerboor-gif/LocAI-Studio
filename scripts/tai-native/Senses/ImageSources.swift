@@ -74,8 +74,15 @@ func screenPermission() -> String { CGPreflightScreenCaptureAccess() ? "granted"
 func screenTargets() async throws -> [[String: Any]] {
     let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
     let displays: [[String: Any]] = content.displays.map { ["kind": "display", "id": "display-\($0.displayID)", "label": "Display \($0.displayID)", "width": $0.width, "height": $0.height] }
-    let windows: [[String: Any]] = content.windows.filter { $0.isOnScreen && $0.frame.width >= 80 && $0.frame.height >= 60 }.prefix(60).map {
-        ["kind": "window", "id": "window-\($0.windowID)", "label": "\($0.owningApplication?.applicationName ?? "App") — \($0.title ?? "Untitled")"]
+    let shown = content.windows.filter { $0.isOnScreen && $0.frame.width >= 80 && $0.frame.height >= 60 }.prefix(60)
+    // Owner-Mac round 3: iPhone Mirroring may own more than one window; only the largest one on a display is offered.
+    let mirrors = shown.filter { isIPhoneMirroring($0.owningApplication?.bundleIdentifier) }
+    let mirror = preferredWindowIndex(frames: mirrors.map { $0.frame }, displays: content.displays.map { $0.frame }).map { mirrors[mirrors.startIndex + $0].windowID }
+    let windows: [[String: Any]] = shown.filter { !isIPhoneMirroring($0.owningApplication?.bundleIdentifier) || $0.windowID == mirror }.map {
+        // v6.8.6 Gate F: the iPhone Mirroring app's window is a named, look-only target (no clicks or typing into the phone).
+        isIPhoneMirroring($0.owningApplication?.bundleIdentifier)
+            ? ["kind": "window", "id": "window-\($0.windowID)", "label": "iPhone Mirroring", "named": "iphone-mirroring"]
+            : ["kind": "window", "id": "window-\($0.windowID)", "label": "\($0.owningApplication?.applicationName ?? "App") — \($0.title ?? "Untitled")"]
     }
     return displays + windows
 }
@@ -85,6 +92,10 @@ func screenTargets() async throws -> [[String: Any]] {
 /// and the rest stayed black, so Qwen saw a quarter-size screen. Very large content is reduced proportionally (scalesToFit,
 /// aspect preserved) so the buffer stays bounded; the encoder then caps the longest side at LOOK_MAX_SIDE as before.
 let SCREEN_CAPTURE_MAX_SIDE = 8192
+/// A capture size LocAI can turn into a pixel buffer: finite, positive, and below an absurd bound (100,000 points).
+func screenRectUsable(widthPt: Double, heightPt: Double) -> Bool {
+    widthPt.isFinite && heightPt.isFinite && widthPt >= 1 && heightPt >= 1 && widthPt <= 100_000 && heightPt <= 100_000
+}
 func screenCaptureSize(contentWidthPt: Double, contentHeightPt: Double, pointPixelScale: Double, maxSide: Int = SCREEN_CAPTURE_MAX_SIDE) -> (width: Int, height: Int, reduced: Bool) {
     let scale = pointPixelScale.isFinite && pointPixelScale > 0 ? pointPixelScale : 1
     let w = max(1.0, (contentWidthPt * scale).rounded()), h = max(1.0, (contentHeightPt * scale).rounded())
@@ -98,17 +109,37 @@ func screenCapture(target: String) async throws -> (image: CGImage, geometry: [S
     let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
     let config = SCStreamConfiguration()
     let filter: SCContentFilter, kind: String
+    var crop: CGRect? = nil
     if target.hasPrefix("window-"), let id = UInt32(target.dropFirst(7)), let w = content.windows.first(where: { $0.windowID == id }) {
-        filter = SCContentFilter(desktopIndependentWindow: w); kind = "window"
+        // Owner-Mac round 3 (ScreenGeometry.swift): the window filter's own display lookup aborted LocAI Senses for the
+        // iPhone Mirroring window. Find the display here; refuse a window on none; capture iPhone Mirroring as its display
+        // with only that window included, cropped to the window (VERIFY on the owner's Mac).
+        guard let di = displayIndexHolding(window: w.frame, displays: content.displays.map { $0.frame }) else {
+            throw ImageSourceError.unavailable("That window is not on a display LocAI can capture right now.")
+        }
+        if isIPhoneMirroring(w.owningApplication?.bundleIdentifier) {
+            let d = content.displays[di]
+            guard let c = windowCropOnDisplay(window: w.frame, display: d.frame) else { throw ImageSourceError.unavailable("The iPhone Mirroring window is not on a display right now.") }
+            filter = SCContentFilter(display: d, including: [w]); crop = c
+        } else {
+            filter = SCContentFilter(desktopIndependentWindow: w)
+        }
+        kind = "window"
     } else if target.hasPrefix("display-"), let id = UInt32(target.dropFirst(8)), let d = content.displays.first(where: { $0.displayID == id }) {
         filter = SCContentFilter(display: d, excludingWindows: []); kind = "display"
     } else { throw ImageSourceError.invalid("Choose a display or window that is on screen now.") }
-    let rect = filter.contentRect, scale = Double(filter.pointPixelScale)
+    let rect = crop ?? filter.contentRect, scale = Double(filter.pointPixelScale)
+    // Owner-Mac round 2: capturing the iPhone Mirroring window stopped LocAI Senses. A content rect that is empty or
+    // not a finite size would trap in the Int conversions below (VERIFY which); refuse it instead of crashing.
+    guard screenRectUsable(widthPt: Double(rect.width), heightPt: Double(rect.height)) else {
+        throw ImageSourceError.unavailable("This \(kind) reports no usable size to capture (\(rect.width) × \(rect.height) points).")
+    }
     let size = screenCaptureSize(contentWidthPt: Double(rect.width), contentHeightPt: Double(rect.height), pointPixelScale: scale)
     config.width = size.width; config.height = size.height
     config.scalesToFit = size.reduced
     config.preservesAspectRatio = true
     config.showsCursor = false
+    if let crop { config.sourceRect = crop }
     let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
     let geometry: [String: Any] = ["targetKind": kind, "contentWidthPt": Int(rect.width.rounded()), "contentHeightPt": Int(rect.height.rounded()),
                                    "pointPixelScale": scale, "outputWidth": size.width, "outputHeight": size.height, "reduced": size.reduced,
@@ -133,8 +164,11 @@ final class ScreenSource: ImageSource {
 }
 
 // ── camera: built, not enabled for TAI on his own ────────────────────────────────────────────────
-/// VERIFY (macOS 26): device type names for built-in, external (USB) and Continuity Camera devices.
-func cameraDeviceTypes() -> [AVCaptureDevice.DeviceType] { [.builtInWideAngleCamera, .external, .continuityCamera] }
+/// VERIFY (macOS 26): device type names for built-in, external (USB), Continuity Camera and (v6.8.6 Gate F) Desk View.
+func cameraDeviceTypes() -> [AVCaptureDevice.DeviceType] { [.builtInWideAngleCamera, .external, .continuityCamera, .deskViewCamera] }
+/// VERIFY (macOS 26): the iPhone Mirroring app's bundle identifier.
+let IPHONE_MIRRORING_BUNDLE_IDS: Set<String> = ["com.apple.ScreenContinuity"]
+func isIPhoneMirroring(_ bundleId: String?) -> Bool { bundleId.map { IPHONE_MIRRORING_BUNDLE_IDS.contains($0) } ?? false }
 func cameraDevices() -> [AVCaptureDevice] {
     AVCaptureDevice.DiscoverySession(deviceTypes: cameraDeviceTypes(), mediaType: .video, position: .unspecified).devices
 }
@@ -146,7 +180,7 @@ func cameraPermission() -> String {
     }
 }
 func cameraKind(_ d: AVCaptureDevice) -> String {
-    d.deviceType == .continuityCamera ? "continuity" : d.deviceType == .external ? "external" : "built-in"
+    d.deviceType == .deskViewCamera ? "desk-view" : d.deviceType == .continuityCamera ? "continuity" : d.deviceType == .external ? "external" : "built-in"
 }
 
 /// Captures still images and bounded frames from one camera in memory. The session stops as soon as it is done, so
@@ -287,7 +321,7 @@ final class ImageSourceModule: BrokerModule {
                 catch { call.fail("screen-unavailable", "Screen sources are unavailable: \(error)", .unavailable) }
             }
         case "cameras":
-            call.finish(["cameras": cameraDevices().map { ["id": $0.uniqueID, "label": $0.localizedName, "kind": cameraKind($0)] }, "permission": cameraPermission(), "taiCameraUse": TAI_CAMERA_USE])
+            call.finish(["cameras": cameraDevices().map { ["id": $0.uniqueID, "label": cameraKind($0) == "desk-view" ? "Desk View (iPhone)" : $0.localizedName, "kind": cameraKind($0)] }, "permission": cameraPermission(), "taiCameraUse": TAI_CAMERA_USE])
         case "look":
             let sourceId = call.args["source"] as? String ?? ""
             guard sourceId == "camera" || sourceId == "screen" else {

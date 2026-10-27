@@ -19,8 +19,8 @@ import { CLOSURE_QUESTIONS, buildCalibrationReport, type OwnerAnswer, type Tunin
 import { loadInterruptionPolicy, saveInterruptionPolicy, subscribeInterruptionPolicy, interruptionPolicyVersion, type LocalInterruptionPolicy } from '../utils/tai/interruptionPolicy';
 
 const LIVE_MS = 250, IDLE_MS = 2000, STATE_MS = 2500, COUNTS_MS = 3000;
-const LOCAL_MODES = new Set(['qwen-apple', 'apple-intelligence', 'qwen-local', 'apple-local']);
-const MODE_LABEL: Record<string, string> = { 'qwen-apple': 'Qwen + Apple Intelligence', 'apple-intelligence': 'Apple Intelligence · on-device', 'qwen-local': 'Qwen + Apple voice (control)', 'apple-local': 'Local Apple voice' };
+const LOCAL_MODES = new Set(['qwen-apple', 'apple-intelligence', 'qwen-local', 'apple-local', 'macgpt']);
+const MODE_LABEL: Record<string, string> = { 'qwen-apple': 'Qwen + Apple Intelligence', 'apple-intelligence': 'Apple Intelligence · on-device', 'qwen-local': 'Qwen + Apple voice (control)', 'apple-local': 'Local Apple voice', macgpt: 'MacGPT · Apple voice' };
 const FUTURE_AREAS = ['Senses', 'Intelligence'] as const;
 /** v6.8.5.1 — the areas that exist. Each mounts only while it is open, so only the open area reads anything. */
 export type TuningArea = 'voice' | 'personality' | 'diagnostics' | 'appearance';

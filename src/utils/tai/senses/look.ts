@@ -42,7 +42,7 @@ export interface QwenVisionStatus {
 }
 
 /** Only Qwen options can see pixels; the others say so before anything is captured. */
-export const LOOK_MODES: readonly TaiSessionMode[] = ['qwen-apple', 'qwen-local', 'qwen-text'];
+export const LOOK_MODES: readonly TaiSessionMode[] = ['qwen-apple', 'qwen-local', 'qwen-text', 'macgpt'];   // v6.8.6: MacGPT hands a look to its local fallback brain
 export function lookUnsupportedReason(mode: TaiSessionMode): string | null {
   if (LOOK_MODES.includes(mode)) return null;
   if (mode === 'apple-intelligence') return "Apple Intelligence can't see images. Choose a Qwen option to let TAI look.";
@@ -84,6 +84,20 @@ export function lookRequest(text: string): LookSource | 'ask' | null {
   if (/\b(?:look at|inspect|see|show|capture)\b.*\b(?:screen|window|display)\b|\bwhat(?:'s| is) (?:on|wrong with) (?:this |my |the )?screen\b/i.test(t)) return 'screen';
   if (/\bwhat am i holding\b|\bwhat(?:'s| is) in my hands?\b|\blook at (?:me|this)\b|\b(?:look|see|show)\b.*\b(?:camera|webcam)\b/i.test(t)) return 'camera';
   if (/^\W*(?:a\s+)?(?:visual|vision|image|sight)\s+(?:analysis|check|inspection)\W*$|\b(?:do|run|start) (?:a |an )?(?:visual|vision) (?:analysis|check)\b/i.test(t)) return 'ask';
+  // v6.8.6 Gate F: the iPhone. Its screen (iPhone Mirroring) is a screen look; Desk View and "my phone" start as camera
+  // looks, and directLook resolves "my phone" between the iPhone camera and iPhone Mirroring (asking when both exist).
+  const hint = iphoneLookHint(t);
+  if (hint === 'mirroring') return 'screen';
+  if (hint) return 'camera';
+  return null;
+}
+/** v6.8.6 Gate F — which iPhone-assisted source a look request names, if any. Look-only: no clicks or typing on the phone. */
+export function iphoneLookHint(text: string): 'mirroring' | 'desk' | 'phone' | null {
+  const t = unquoted(text);
+  if (!/\b(?:look(?:ing)? at|look on|see|check|inspect|show me|what(?:'s| is) on|read)\b/i.test(t)) return null;
+  if (/\biphone mirroring\b|\b(?:my |the )?(?:i)?phone(?:'s|s)? screen\b|\bmirrored (?:i)?phone\b/i.test(t)) return 'mirroring';
+  if (/\bdesk(?:\s*view)?\b/i.test(t)) return 'desk';
+  if (/\b(?:my |the )?(?:i)?phone\b/i.test(t)) return 'phone';
   return null;
 }
 /** The text with quoted passages removed ("…", “…”, ‘…’, '…' of two words or more, `…`). */

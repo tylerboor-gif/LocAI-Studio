@@ -1,0 +1,72 @@
+{
+ "runner": "tqe-1",
+ "startedAt": "2026-10-27T20:02:37.265Z",
+ "commit": "348faa7d3e8288b20bc7846b6a489ec49890a139",
+ "dirty": false,
+ "treeHash": "07474351e182c276a976c732b40c5fd4258cd509b1acebc2a12359271dcbe684",
+ "env": {
+  "node": "v22.22.0",
+  "platform": "linux",
+  "arch": "x64",
+  "esbuild": "0.28.2",
+  "runner": "tqe-1",
+  "vars": [
+   "LOCAI_SWIFTC=/tmp/claude-0/-home-user-LocAI-Studio/71ed80fe-7770-5ab5-ac15-12924182ee5b/scratchpad/swift/swift-6.2-RELEASE-ubuntu24.04/usr/bin/swiftc",
+   "NODE_OPTIONS=--use-openssl-ca"
+  ]
+ },
+ "argv": [
+  "--release",
+  "current",
+  "--no-cache",
+  "--report",
+  "--report-dir",
+  "/tmp/claude-0/-home-user-LocAI-Studio/71ed80fe-7770-5ab5-ac15-12924182ee5b/scratchpad/grid/receipts"
+ ],
+ "mode": {
+  "impacted": false,
+  "since": null,
+  "reusePasses": false,
+  "compileCache": false,
+  "analyzeOnly": false,
+  "noCache": true,
+  "timeoutMs": 0
+ },
+ "knownNondeterministic": [
+  {
+   "file": "tests/hub-execution/502-complete-job.tsx",
+   "issue": "HX-502 — root cause found 2026-10-11 (fixed 50 ms sleep raced a delayed successful model reply); replaced by a bounded condition wait. OPEN until the final full grid confirms; never reused until then."
+  }
+ ],
+ "wallMs": 1347016,
+ "finishedAt": "2026-10-27T20:25:12.225Z",
+ "complete": true,
+ "counts": {
+  "EXECUTED": 343,
+  "PASSED": 341,
+  "REUSED": 0,
+  "SKIPPED": 0,
+  "FAILED": 2,
+  "UNKNOWN": 0,
+  "NOT_RUN": 0,
+  "ANALYZED": 0
+ },
+ "unqualified": [],
+ "totals": {
+  "compileMs": 83547,
+  "runMs": 1261383,
+  "totalMs": 1345156
+ },
+ "environment": {
+  "at": "2026-10-27T20:02:45.167Z",
+  "node": "v22.22.0",
+  "execPath": "/opt/node22/bin/node",
+  "nestedNode": "ok",
+  "freeDiskMb": 23908,
+  "freeMemMb": 15363
+ },
+ "stopReason": null,
+ "failureClasses": {
+  "assertion": 2
+ }
+}

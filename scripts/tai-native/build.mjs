@@ -8,7 +8,7 @@
 // permission grants across rebuilds); otherwise ad-hoc, reported plainly as "permissions may not persist".
 // The report holds versions, compiler output and signing facts only: no tokens, no personal content, and the
 // home folder is shortened to "~".
-import { execFile } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync, rmSync, renameSync, readdirSync } from 'node:fs';
 import { homedir, arch as osArch } from 'node:os';
@@ -22,7 +22,7 @@ export const MIN_MACOS = '26.0';
 
 const sensesSources = (nativeDir) => ['Shared/BrokerCore.swift', ...readdirSync(join(nativeDir, 'Senses')).filter(f => f.endsWith('.swift')).sort().map(f => `Senses/${f}`)];
 export const APPS = Object.freeze({
-  voice: { bundle: 'LocAI Voice.app', exe: 'LocAIVoice', id: 'local.locai.voice', plist: 'Voice/Info.plist', sources: (_nativeDir) => ['Shared/BrokerCore.swift', 'Voice/Ambient.swift', 'Voice/BargeIn.swift', 'Voice/SignalMeter.swift', 'Voice/SoundGate.swift', 'Voice/VoiceModule.swift', 'Voice/main.swift'] },
+  voice: { bundle: 'LocAI Voice.app', exe: 'LocAIVoice', id: 'local.locai.voice', plist: 'Voice/Info.plist', sources: (_nativeDir) => ['Shared/BrokerCore.swift', 'Voice/Ambient.swift', 'Voice/AudioInputs.swift', 'Voice/BargeIn.swift', 'Voice/InputChoice.swift', 'Voice/SignalMeter.swift', 'Voice/SoundGate.swift', 'Voice/VoiceModule.swift', 'Voice/main.swift'] },
   senses: { bundle: 'LocAI Senses.app', exe: 'LocAISenses', id: 'local.locai.senses', plist: 'Senses/Info.plist', sources: sensesSources },
 });
 
@@ -39,13 +39,51 @@ export function sourceHash(selfRoot, app) {
   return h.digest('hex');
 }
 
-export function freshness(selfRoot, app) {
+/* v6.8.6 Gate G — the build stamp also records the macOS build, SDK and compiler a bundle was built with, so an OS (or
+   Xcode) upgrade marks both apps stale and the next tai:native-check rebuilds them. */
+export const platformStampOf = (facts) => facts ? { macOSBuild: facts.macOS?.build ?? 'Unknown', sdkVersion: facts.sdkVersion ?? 'Unknown', swiftVersion: facts.swiftVersion ?? 'Unknown' } : null;
+let cachedPlatform = null;
+/** This Mac's macOS build, SDK and compiler now (darwin only; cached 30 s). Null elsewhere: then only sources count. */
+export function currentPlatformStamp(platform = process.platform) {
+  if (platform !== 'darwin') return null;
+  if (cachedPlatform && Date.now() - cachedPlatform.at < 30000) return cachedPlatform.value;
+  const first = (cmd, args) => { try { return execFileSync(cmd, args, { encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'pipe'] }).trim().split('\n')[0] || 'Unknown'; } catch { return 'Unknown'; } };
+  const value = { macOSBuild: first('sw_vers', ['-buildVersion']), sdkVersion: first('xcrun', ['--show-sdk-version']), swiftVersion: first('swiftc', ['--version']) };
+  cachedPlatform = { at: Date.now(), value };
+  return value;
+}
+function readStamp(selfRoot, app) {
+  let raw = '';
+  try { raw = readFileSync(stampPath(selfRoot, app), 'utf8').trim(); } catch { return null; }
+  if (/^[0-9a-f]{64}$/.test(raw)) return { sourceHash: raw };   // pre-6.8.6 stamp: sources only
+  try { const v = JSON.parse(raw); return v && typeof v.sourceHash === 'string' ? v : { sourceHash: '' }; } catch { return { sourceHash: '' }; }
+}
+/** Why a built bundle is out of date: sources, macOS build, SDK or compiler; null when fresh. */
+export function staleReason(selfRoot, app, platform = currentPlatformStamp()) {
+  const st = readStamp(selfRoot, app);
+  if (!st) return 'unstamped';
+  if (st.sourceHash !== sourceHash(selfRoot, app)) return 'sources';
+  if (platform) {
+    if (!st.macOSBuild) return 'os';   // built before LocAI recorded the OS
+    if (st.macOSBuild !== platform.macOSBuild) return 'os';
+    if (st.sdkVersion !== platform.sdkVersion) return 'sdk';
+    if (st.swiftVersion !== platform.swiftVersion) return 'compiler';
+  }
+  return null;
+}
+export function freshness(selfRoot, app, platform = currentPlatformStamp()) {
   const exe = join(bundlePath(selfRoot, app), 'Contents', 'MacOS', APPS[app].exe);
   if (!existsSync(exe)) return 'missing';
-  let stamp = '';
-  try { stamp = readFileSync(stampPath(selfRoot, app), 'utf8').trim(); } catch { return 'unstamped'; }
-  return stamp === sourceHash(selfRoot, app) ? 'fresh' : 'stale';
+  const why = staleReason(selfRoot, app, platform);
+  return why === 'unstamped' ? 'unstamped' : why ? 'stale' : 'fresh';
 }
+/** v6.8.6 Gate G — symbols that exist only in the macOS 27 SDK compile only with this flag (a runtime #available
+ *  check does not hide a type missing from the 26 SDK). */
+export function sdkCompileFlags(sdkVersion) {
+  const major = Number(String(sdkVersion ?? '').split('.')[0]);
+  return Number.isFinite(major) && major >= 27 ? ['-D', 'LOCAI_SDK_27'] : [];
+}
+export const OS_UPGRADE_PERMISSION_WARNING = 'macOS or the SDK changed since the last build, so the native apps were rebuilt. With ad-hoc signing, macOS may ask again for microphone, camera, screen recording and other permissions.';
 
 const home = homedir();
 const scrub = (s) => String(s ?? '').split(home).join('~').slice(-12000);
@@ -83,8 +121,9 @@ async function buildOne(selfRoot, app, facts, run) {
   const target = `${osArch() === 'x64' ? 'x86_64' : 'arm64'}-apple-macosx${MIN_MACOS}`;
   const nativeDir = nativeDirFor(selfRoot);
   const sources = spec.sources(nativeDir).map(f => join(nativeDir, f));
-  const compile = await run('swiftc', ['-O', '-swift-version', '5', '-target', target, '-module-name', spec.exe, '-o', join(macos, spec.exe), ...sources], { timeout: 600000 });
-  const result = { built: false, sourceHash: sourceHash(selfRoot, app), bundleId: spec.id, target, compilerExit: compile.code, compilerOutput: scrub(compile.stdout + compile.stderr + (compile.error ?? '')), ms: 0 };
+  const flags = sdkCompileFlags(facts.sdkVersion);
+  const compile = await run('swiftc', ['-O', '-swift-version', '5', '-target', target, ...flags, '-module-name', spec.exe, '-o', join(macos, spec.exe), ...sources], { timeout: 600000 });
+  const result = { built: false, sourceHash: sourceHash(selfRoot, app), bundleId: spec.id, target, sdkFlags: flags, platform: platformStampOf(facts), compilerExit: compile.code, compilerOutput: scrub(compile.stdout + compile.stderr + (compile.error ?? '')), ms: 0 };
   if (compile.code !== 0) { result.ms = Date.now() - started; result.error = 'Swift compile failed; compilerOutput has the details.'; return result; }
   writeFileSync(join(stage, 'Contents', 'Info.plist'), readFileSync(join(nativeDir, spec.plist)));
   writeFileSync(join(stage, 'Contents', 'PkgInfo'), 'APPL????');
@@ -96,7 +135,7 @@ async function buildOne(selfRoot, app, facts, run) {
   renameSync(stage, final);
   const verify = await run('codesign', ['-dv', '--verbose=2', '-r-', final]);
   result.codesignDetails = scrub(verify.stdout + verify.stderr).split('\n').filter(l => /^(Identifier|Authority|TeamIdentifier|Signature|CDHash|designated)/.test(l) || l.startsWith('# designated')).slice(0, 12);
-  writeFileSync(stampPath(selfRoot, app), result.sourceHash + '\n');
+  writeFileSync(stampPath(selfRoot, app), JSON.stringify({ sourceHash: result.sourceHash, ...platformStampOf(facts) }) + '\n');
   result.built = true; result.ms = Date.now() - started; result.bundlePath = scrub(final);
   return result;
 }
@@ -125,10 +164,13 @@ export async function buildNative({ selfRoot, force = false, apps = Object.keys(
   }
   const facts = await toolchainFacts(run);
   const report = { at, ok: true, toolchain: facts, apps: {} };
+  const platformNow = platformStampOf(facts);
   for (const app of apps) {
-    const fresh = freshness(selfRoot, app);
+    const fresh = freshness(selfRoot, app, platformNow), why = staleReason(selfRoot, app, platformNow);
     if (!force && fresh === 'fresh') { report.apps[app] = { built: true, skipped: true, reason: 'sources unchanged', sourceHash: sourceHash(selfRoot, app), bundleId: APPS[app].id }; continue; }
-    report.apps[app] = await buildOne(selfRoot, app, facts, run);
+    report.apps[app] = { ...(await buildOne(selfRoot, app, facts, run)), ...(why && why !== 'unstamped' ? { rebuildReason: why } : {}) };
+    // v6.8.6 Gate G: an OS or SDK upgrade rebuilt the apps; ad-hoc-signed bundles may be asked about permissions again.
+    if (why === 'os' || why === 'sdk') report.warnings = [...new Set([...(report.warnings ?? []), OS_UPGRADE_PERMISSION_WARNING])];
     if (!report.apps[app].built) report.ok = false;
   }
   writeReportSection(selfRoot, 'build', report);

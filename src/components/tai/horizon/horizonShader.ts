@@ -55,6 +55,7 @@ uniform vec3  u_ringTint;
 uniform vec3  u_stage;     // x = stage left edge, y = right edge (CSS px), z = taper width (px). Distortion fades to 0 at the edges.
 uniform vec3  u_aperture;  // camera look: presence, opening (0.2–1), shutter flash
 uniform float u_hot;       // v6.8.5.3 Gate E reissue: ambient microphone actually capturing (red ring + 12 o'clock dot)
+uniform float u_mic;       // v6.8.6: live microphone still capturing during another state (12 o'clock dot only; ring keeps its tint)
 uniform vec4 u_sight;     // damped focus, confirmed lock pulse, one-shot camera request, kind
 uniform vec4 u_scanDetail; // frame morph, schematic regions, attention phase, actual model examination
 uniform vec3  u_scan;      // screen look: frame presence, sweep position (0–1), sweep strength
@@ -368,12 +369,14 @@ void main() {
   vec3 hotCol = mix(vec3(0.86, 0.16, 0.20), vec3(1.0, 0.30, 0.32), u_dark);
   rc = mix(rc, hotCol, 0.82 * u_hot);
   acc = over(vec4(rc, 1.0) * ra, acc);
-  if (u_hot > 0.001) {
-    // …and one clear red indicator dot ON the ring at 12 o'clock, for as long as the ambient microphone is capturing.
+  float dotOn = max(u_hot, u_mic);
+  if (dotOn > 0.001) {
+    // …and one clear red indicator dot ON the ring at 12 o'clock, for as long as the microphone is capturing (ambient, or
+    // v6.8.6 live listening while TAI transcribes, processes, deliberates or speaks).
     float hd = length(v / u_rh - vec2(0.0, -1.0));
     float dot12 = 1.0 - smoothstep(0.034, 0.034 + 1.5 * pxu, hd);
-    acc = over(vec4(hotCol, 1.0) * dot12 * u_hot, acc);
-    acc = over(vec4(1.0, 0.9, 0.9, 1.0) * (1.0 - smoothstep(0.0, 0.016, hd)) * 0.35 * u_hot, acc);
+    acc = over(vec4(hotCol, 1.0) * dot12 * dotOn, acc);
+    acc = over(vec4(1.0, 0.9, 0.9, 1.0) * (1.0 - smoothstep(0.0, 0.016, hd)) * 0.35 * dotOn, acc);
   }
   if (lensK > 0.001) {
     // A faint chromatic edge, scaled by the focus error and settling to zero as he finds focus.

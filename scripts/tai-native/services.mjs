@@ -24,6 +24,7 @@
 // Same guard as every /tai route (loopback Host and Origin, X-LocAI-Client). The browser never reaches native
 // code any other way. `policy()` is the single gate later milestones extend (consent ledger, camera policy).
 import { guardRequest, readBoundedJson } from '../locai-local-services.mjs';
+import { execFileSync } from 'node:child_process';
 import { createNativeSupervisor, NativeError, APP_NAMES } from './supervisor.mjs';
 import { readFileSync, writeFileSync, readdirSync, statSync, lstatSync, rmSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -93,13 +94,25 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
     if (lastBuild && (!saved?.at || String(lastBuild.at) >= String(saved.at))) return lastBuild;
     return saved;
   }
+  /** v6.8.6 — the commit this LocAI runs from (git, cached 30 s); Unknown outside a git checkout. */
+  let sourceCache = null;
+  function sourceIdentity() {
+    if (sourceCache && Date.now() - sourceCache.at < 30000) return sourceCache.value;
+    const git = (args) => { try { return execFileSync('git', args, { cwd: selfRoot, encoding: 'utf8', timeout: 3000, stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return null; } };
+    const value = { commit: git(['rev-parse', 'HEAD']) ?? 'Unknown', branch: git(['rev-parse', '--abbrev-ref', 'HEAD']) ?? 'Unknown', dirty: (git(['status', '--porcelain', '--untracked-files=no']) ?? '') !== '' };
+    sourceCache = { at: Date.now(), value };
+    return value;
+  }
   function status() {
     const sup = supervisor.status();
     const built = fixture ? lastBuild : buildRecord();
     return {
       mode, platform, building: !!building,
       build: Object.fromEntries(Object.keys(APPS).map(a => [a, { freshness: appFreshness(a), bundle: APPS[a].bundle, bundleId: APPS[a].id }])),
-      lastBuild: built ? { ok: built.ok, at: built.at, reason: built.reason ?? null, signing: built.toolchain?.signing ?? null, toolchain: built.toolchain ? { swiftVersion: built.toolchain.swiftVersion, sdkVersion: built.toolchain.sdkVersion } : null, apps: Object.fromEntries(Object.entries(built.apps ?? {}).map(([a, r]) => [a, { built: r.built, skipped: !!r.skipped, error: r.error ?? null, ms: r.ms ?? null }])) } : null,
+      lastBuild: built ? { ok: built.ok, at: built.at, reason: built.reason ?? null, signing: built.toolchain?.signing ?? null, toolchain: built.toolchain ? { swiftVersion: built.toolchain.swiftVersion, sdkVersion: built.toolchain.sdkVersion } : null, apps: Object.fromEntries(Object.entries(built.apps ?? {}).map(([a, r]) => [a, { built: r.built, skipped: !!r.skipped, error: r.error ?? null, ms: r.ms ?? null,
+        // v6.8.6: a failed compile's own output (already home-scrubbed by build.mjs), so the owner sees it verbatim.
+        ...(r.error && r.compilerOutput ? { compilerOutput: String(r.compilerOutput).slice(-6000) } : {}), ...(r.rebuildReason ? { rebuildReason: r.rebuildReason } : {}) }])), warnings: built.warnings ?? [] } : null,
+      source: sourceIdentity(),
       apps: sup.apps, protocol: sup.protocol, receipts: sup.receipts,
       hint: fixture ? 'Fixture broker (tests): no audio, camera or model.' : platform !== 'darwin' ? 'Native apps run only on macOS.' : null,
     };

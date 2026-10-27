@@ -25,7 +25,8 @@ const encoded = (w: number, h: number) => { const k = Math.min(1, LOOK_MAX / Mat
 
 proves({ claim: undefined as never, id: 'v6853.ea.swift_sizes_from_content_rect_and_pixel_scale', evidence: 'source-static', sourceRef: 'ImageSources.swift screenCapture/screenCaptureSize/ScreenSource + look op geometry; VisionModule.swift imageContentBounds' }, () => {
   assert.doesNotMatch(capture, /\*\s*2\b/, 'no fixed 2× multiplier');
-  assert.match(capture, /let rect = filter\.contentRect, scale = Double\(filter\.pointPixelScale\)/, "the selected filter's own point rect and pixel scale");
+  // v6.8.6 owner-Mac round 3: the iPhone Mirroring window is captured from its display, cropped (`crop ??`).
+  assert.match(capture, /let rect = crop \?\? filter\.contentRect, scale = Double\(filter\.pointPixelScale\)/, "the selected filter's own point rect (or the window's crop) and pixel scale");
   assert.match(capture, /screenCaptureSize\(contentWidthPt: Double\(rect\.width\), contentHeightPt: Double\(rect\.height\), pointPixelScale: scale\)/);
   assert.match(capture, /config\.width = size\.width; config\.height = size\.height/);
   assert.match(capture, /config\.scalesToFit = size\.reduced/); assert.match(capture, /config\.preservesAspectRatio = true/);

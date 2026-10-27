@@ -31,7 +31,10 @@ export interface NativeAppStatus {
 export interface NativeStatus {
   mode: 'native' | 'fixture'; platform: string; building: boolean; protocol: string; receipts: number; hint: string | null;
   build: Record<NativeApp, { freshness: string; bundle: string; bundleId: string }>;
-  lastBuild: { ok: boolean; at?: string; reason: string | null; signing: { identity: string; mode: string; note: string } | null; apps: Record<string, { built: boolean; skipped: boolean; error: string | null; ms: number | null }> } | null;
+  lastBuild: { ok: boolean; at?: string; reason: string | null; signing: { identity: string; mode: string; note: string } | null; toolchain?: { swiftVersion: string; sdkVersion: string } | null; warnings?: string[];
+    apps: Record<string, { built: boolean; skipped: boolean; error: string | null; ms: number | null; compilerOutput?: string; rebuildReason?: string }> } | null;
+  /** v6.8.6 — the commit LocAI runs from. */
+  source?: { commit: string; branch: string; dirty: boolean };
   apps: Record<NativeApp, NativeAppStatus>;
 }
 
@@ -82,6 +85,8 @@ export interface VoiceLevels {
   path: 'broker' | 'legacy'; voiceRunning: boolean; capturing: boolean; ambient?: boolean; note?: string; error?: string;
   levelMilli?: number; levelPeakMilli?: number; channelsMilli?: number[]; channelPeaksMilli?: number[]; channelDcMilli?: number[];
   noiseFloorMilli?: number; thresholdMilli?: number; ownerLevelMilli?: number; ownerSamples?: number; ownerLevelKnown?: boolean;
+  /** v6.8.6 owner-Mac round 3: buffers handed to the recognizer this capture, and device format changes seen. */
+  yieldedBuffers?: number; formatChanges?: number;
   holdMs?: number; holdNeededMs?: number; playback?: boolean; ownerSpeaking?: boolean; turnHeld?: boolean; energyQualifiedAgoMs?: number; lastStopLatencyMs?: number;
   device?: { sampleRate: number; channels: number; interleaved: boolean; sampleFormat: string }; analyzer?: { sampleRate: number; channels: number; interleaved: boolean; sampleFormat: string };
   tuningRevision?: number; fixture?: boolean;

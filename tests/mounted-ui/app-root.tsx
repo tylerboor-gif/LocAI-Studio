@@ -147,7 +147,8 @@ await provesAsync({claim:'owner.10.09',id:'release.current_ui_notes_render',evid
  const currentStatus=currentRow.findAll(n=>n.type==='span'&&n.children.length===1&&typeof n.children[0]==='string').map(n=>String(n.children[0])).find(s=>/owner-smoke acceptance/i.test(s));
  assert.ok(currentStatus,'the current release heading exposes the scoped owner-smoke disposition');
  assert.match(currentStatus!,/scoped owner-smoke acceptance/i,'only the specifically reported smoke outcomes are accepted');
- assert.match(currentStatus!,/qualification failed/i,'the current row reflects the completed failed qualification');
+ // v6.8.6: the current row states its own qualification lifecycle (6.8.5.4's was FAILED; 6.8.6 awaits independent qualification).
+ assert.match(currentStatus!,/qualification (?:failed|in progress|blocked)/i,'the current row states its actual qualification lifecycle');
  assert.match(currentStatus!,/candidate, not released/i,'the current row remains a candidate and is not released');
  assert.doesNotMatch(currentStatus!,/\b(?:qualified|officially released)\b/i,'the current row does not claim qualification or official release');
  const history=root.root.findAll(n=>n.type==='button'&&n.children.includes('6')&&n.children.includes(' line'))[0];assert.ok(history,'v6 history remains accessible');await act(async()=>history.props.onClick());text=JSON.stringify(root.toJSON());

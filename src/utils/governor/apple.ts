@@ -24,9 +24,10 @@ import { APPLE, APPLE_CANDIDATE_ID, APPLE_MODEL_PREFIX, appleBuildOf, appleRunNe
 import { currentAppleBuild } from '../tai/appleBuild';
 export { APPLE, APPLE_CANDIDATE_ID, APPLE_MODEL_PREFIX, appleBuildOf, appleRunNeedsRegrade, currentAppleBuild };
 
-/** VERIFY on Tahoe 26.5.2: the on-device context window and whether a token-count API exists (none on Tahoe so far). */
-export const APPLE_CONTEXT = Object.freeze({ tokens: 4096, reservedOutputTokens: 512, charsPerToken: 3, safety: 0.8, basis: 'conservative character estimate; no token-count API on Tahoe (VERIFY)' });
-export const APPLE_PROMPT_BUDGET_CHARS = Math.floor((APPLE_CONTEXT.tokens - APPLE_CONTEXT.reservedOutputTokens) * APPLE_CONTEXT.charsPerToken * APPLE_CONTEXT.safety);
+/* v6.8.6 F1 — the context state lives in an authority-neutral TAI module (production execution may not import this adapter).
+   It is re-exported here so the Governor's Apple API and its tests keep their existing names; there is one copy of the state. */
+import { APPLE_CONTEXT, appleContextBasis, appleContextTokens, applePromptBudgetChars } from '../tai/appleContext';
+export { APPLE_CONTEXT, APPLE_PROMPT_BUDGET_CHARS, noteAppleContextTokens, appleContextTokens, appleContextBasis, applePromptBudgetChars } from '../tai/appleContext';
 
 const UNKNOWN = 'unknown';
 const fieldName = (id: string) => `q_${id.replace(/[^A-Za-z0-9_]/g, '_')}`.slice(0, 48);
@@ -56,10 +57,10 @@ export function appleAnswerable(evidence: CandidateEvidenceProjection, set: Ques
   for (const q of set.questions) {
     if (q.kind === 'unsupported') { unsupported[q.id] = q.reason; continue; }
     const size = questionText(q).length + choicesFor(q).join('').length + 40;
-    if (used + size > APPLE_PROMPT_BUDGET_CHARS) { unsupported[q.id] = `Over Apple's on-device context budget: about ${used + size} characters needed, ${APPLE_PROMPT_BUDGET_CHARS} allowed (${APPLE_CONTEXT.basis}).`; continue; }
+    if (used + size > applePromptBudgetChars()) { unsupported[q.id] = `Over Apple's on-device context budget: about ${used + size} characters needed, ${applePromptBudgetChars()} allowed (${appleContextBasis() === 'runtime-reported' ? `context reported by macOS: ${appleContextTokens()} tokens` : APPLE_CONTEXT.basis}).`; continue; }
     answerable.push(q.id); used += size;
   }
-  return { answerable, unsupported, note: `Measured against ${APPLE_PROMPT_BUDGET_CHARS} characters (${APPLE_CONTEXT.basis}). "unknown" is a typed abstention; Apple's model reports no confidence.` };
+  return { answerable, unsupported, note: `Measured against ${applePromptBudgetChars()} characters (${appleContextBasis() === 'runtime-reported' ? `context reported by macOS: ${appleContextTokens()} tokens` : APPLE_CONTEXT.basis}). "unknown" is a typed abstention; Apple's model reports no confidence.` };
 }
 
 /** Map the typed values back; anything outside the schema is rejected rather than coerced. */

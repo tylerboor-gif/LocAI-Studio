@@ -78,10 +78,16 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
       brain.onEvent?.({ type: 'routed', decision });
       const { answer: _answer, ...facts } = decision;
       context.onRoute?.({ ...facts, answeredBy: decision.answer });
+      // v6.8.6 Gate B: a deep or frontier-level turn may go to Apple Cloud first (withCloudLanes decides from the typed
+      // route; a failure is recorded there and this turn continues below with the brain the route chose).
+      if (context.cloudAuto) {
+        const cloud = await context.cloudAuto(decision);
+        if (cloud != null) { brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by: 'cloud' }); return cloud; }
+      }
       let escalationReason: string | undefined;
       if (decision.answer === 'apple' && appleReady) {
         try {
-          const out = await apple.respond(text, context);
+          const out = await apple.respond(text, { ...context, cloudAuto: undefined });
           brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by: 'apple' });
           return out;
         } catch (e) {
@@ -91,7 +97,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
           else escalationReason = `Apple failed (${String((e as Error).message ?? e).slice(0, 160)}); Qwen answered.`;
         }
       }
-      const out = await qwen.respond(text, withSenses(await assisted(context), await senseTurn(decision.intent, context)));
+      const out = await qwen.respond(text, withSenses(await assisted({ ...context, cloudAuto: undefined }), await senseTurn(decision.intent, context)));
       const by = escalationReason ? 'apple-then-qwen' : 'qwen';
       context.onRoute?.({ answeredBy: by, ...(escalationReason ? { escalationReason } : {}) });
       brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by, ...(escalationReason ? { escalationReason } : {}) });

@@ -195,7 +195,7 @@ export const ACCEPTANCE_CHECKS: AcceptanceCheck[] = [
         tooFewWords: c['decision.too-few-words'] ?? 0, energyNotQualified: c['decision.energy-not-qualified'] ?? 0, energyExpired: c['decision.energy-expired'] ?? 0,
         noiseFloorMilli: stats.noiseFloorMilli, thresholdMilli: stats.lastThresholdMilli, peakPlaybackRmsMilli: stats.peakPlaybackRmsMilli });
       // Gate C: per local option, so a mode-dependent failure shows which gate held the interruption back.
-      const MODE_WORDS: Record<string, string> = { 'qwen-apple': 'Qwen + Apple Intelligence', 'apple-intelligence': 'Apple Intelligence · on-device', 'qwen-local': 'Qwen + Apple voice (control)', 'apple-local': 'Local Apple voice', unlabelled: 'unlabelled' };
+      const MODE_WORDS: Record<string, string> = { 'qwen-apple': 'Qwen + Apple Intelligence', 'apple-intelligence': 'Apple Intelligence · on-device', 'qwen-local': 'Qwen + Apple voice (control)', 'apple-local': 'Local Apple voice', macgpt: 'MacGPT · Apple voice', unlabelled: 'unlabelled' };
       const perMode = Object.entries(retainedStats?.bargeInByMode ?? {}).filter(([, m]) => Object.keys(m).length).map(([mode, m]) => {
         const b = (m.bargeIn ?? 0) + (m.bargeInBetweenSentences ?? 0);
         for (const [k, v] of Object.entries({ replies: m.episodes ?? 0, bargeIns: b, tooQuiet: m['decision.energy-not-qualified'] ?? 0, tooFewWords: m['decision.too-few-words'] ?? 0, echo: m.echoSuppressed ?? 0 })) metrics[`${mode}.${k}`] = v;

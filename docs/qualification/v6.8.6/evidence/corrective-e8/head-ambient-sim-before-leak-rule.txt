@@ -1,0 +1,44 @@
+Scripted ambient-listening scenarios (Swift version 6.0.3 (swift-6.0.3-RELEASE)). Not acoustic evidence.
+
+A1-unaddressed-dropped                   correct finals [] counters {"reject.no-wake-word":1,"unaddressedDiscarded":1,"utteranceWords.4-10":1}
+A2-thai-food-does-not-wake               correct finals [] counters {"reject.tai-not-standalone":1,"unaddressedDiscarded":1,"utteranceWords.4-10":1}
+A3-tai-chi-does-not-wake                 correct finals [] counters {"reject.tai-not-standalone":1,"unaddressedDiscarded":1,"utteranceWords.4-10":1}
+A4-ty-is-the-owner-not-tai               correct finals [] counters {"reject.ty-first":1,"unaddressedDiscarded":1,"utteranceWords.4-10":1}
+A5-hey-tai-question                      correct finals ["what time is it?"] counters {"addressedTurns":1,"wake.hey-tai":1,"wakeQualifiedTurns":1,"wakes":1}
+A6-tie-comma-spelling-wakes              correct finals ["are you there?"] counters {"addressedTurns":1,"wake.tai":1,"wakeQualifiedTurns":1,"wakes":1}
+A7-bare-wake-addresses-next              correct finals ["Remind me about the mix."] counters {"addressedTurns":1,"bareWakes":1,"engagedFollowUpTurns":1,"wake.tai":1,"wakes":1}
+A8-bare-wake-window-expires              correct finals [] counters {"bareWakes":1,"reject.no-wake-word":1,"unaddressedDiscarded":1,"utteranceWords.4-10":1,"wake.tai":1,"wakes":1}
+A9-music-gates-wake                      correct finals [] counters {"musicGated":1,"wake.hey-tai":1,"wakes":1}
+A10-music-long-before-does-not-gate      correct finals ["turn it up."] counters {"addressedTurns":1,"wake.hey-tai":1,"wakeQualifiedTurns":1,"wakes":1}
+A11-speech-over-music-not-music          correct finals ["what key is this?"] counters {"addressedTurns":1,"wake.hey-tai":1,"wakeQualifiedTurns":1,"wakes":1}
+A12-ignored-while-speaking               correct finals [] counters {"ignoredWhileSpeaking":1}
+A13-unaddressed-then-addressed           correct finals ["add milk to the list."] counters {"addressedTurns":1,"reject.no-wake-word":1,"unaddressedDiscarded":1,"utteranceWords.4-10":1,"wake.hey-tai":1,"wakeQualifiedTurns":1,"wakes":1}
+C1-hey-ty-is-rejected-and-says-so        correct finals [] counters {"reject.greeting-then-ty":1,"unaddressedDiscarded":1,"utteranceWords.4-10":1}
+C2-ty-first                              correct finals [] counters {"reject.ty-first":1,"unaddressedDiscarded":1,"utteranceWords.4-10":1}
+C3-tai-without-punctuation               correct finals [] counters {"reject.tai-not-standalone":1,"unaddressedDiscarded":1,"utteranceWords.4-10":1}
+C4-wake-later-in-utterance               correct finals [] counters {"reject.tai-or-ty-later":1,"unaddressedDiscarded":1,"utteranceWords.4-10":1}
+C5-spelled-letters                       correct finals [] counters {"reject.spelled-letters":1,"unaddressedDiscarded":1,"utteranceWords.4-10":1}
+C6-plain-speech                          correct finals [] counters {"reject.no-wake-word":1,"unaddressedDiscarded":1,"utteranceWords.4-10":1}
+C7-hey-thai-wakes                        correct finals ["what time is it?"] counters {"addressedTurns":1,"wake.hey-tai":1,"wakeQualifiedTurns":1,"wakes":1}
+C8-totals-across-arms                    correct finals ["ambient-u1","ambient-u3"] counters {"addressedTurns":2,"reject.tai-not-standalone":2,"unaddressedDiscarded":2,"utteranceWords.4-10":2,"wake.hey-tai":2,"wakeQualifiedTurns":2,"wakes":2}
+D1-hey-ty-opted-in-wakes                 correct finals ["what time is it?"] counters {"addressedTurns":1,"wake.hey-ty":1,"wakeQualifiedTurns":1,"wakes":1}
+D2-ty-alone-never-wakes                  correct finals [] counters {"reject.ty-first":1,"unaddressedDiscarded":1,"utteranceWords.4-10":1}
+D3-hey-ty-not-opted-in                   correct finals [] counters {"reject.greeting-then-ty":1,"unaddressedDiscarded":1,"utteranceWords.4-10":1}
+D4-hey-tai-still-wakes-when-opted-in     correct finals ["what time is it?"] counters {"addressedTurns":1,"wake.hey-tai":1,"wakeQualifiedTurns":1,"wakes":1}
+D5-hey-ty-music-still-gated              correct finals [] counters {"musicGated":1,"wake.hey-ty":1,"wakes":1}
+E1-wake-answer-followups                 correct finals ["first question","second question","third question"] counters {"addressedTurns":3,"engagedFollowUpTurns":2,"wake.hey-tai":1,"wakeQualifiedTurns":1,"wakes":1}
+E2-generation-is-not-playback            correct finals ["first question"] counters {"addressedTurns":1,"reject.no-wake-word":1,"unaddressedDiscarded":1,"utteranceWords.1-3":1,"wake.hey-tai":1,"wakeQualifiedTurns":1,"wakes":1}
+E3-expired-followup-discarded            correct finals ["first question"] counters {"addressedTurns":1,"reject.no-wake-word":1,"unaddressedDiscarded":1,"utteranceWords.1-3":1,"wake.hey-tai":1,"wakeQualifiedTurns":1,"wakes":1}
+E4-five-minute-cap                       correct finals ["first question"] counters {"addressedTurns":1,"reject.no-wake-word":1,"unaddressedDiscarded":1,"utteranceWords.1-3":1,"wake.hey-tai":1,"wakeQualifiedTurns":1,"wakes":1}
+E5-reset-revokes-late-completion         correct finals ["first question"] counters {"addressedTurns":1,"wake.hey-tai":1,"wakeQualifiedTurns":1,"wakes":1}
+E6-playback-cancel-fails-closed          correct finals ["first question"] counters {"addressedTurns":1,"reject.no-wake-word":1,"unaddressedDiscarded":1,"utteranceWords.1-3":1,"wake.hey-tai":1,"wakeQualifiedTurns":1,"wakes":1}
+E7-own-voice-in-engagement               correct finals ["first question"] counters {"addressedTurns":1,"ignoredWhileSpeaking":1,"wake.hey-tai":1,"wakeQualifiedTurns":1,"wakes":1}
+E8-music-in-engagement                   WRONG   finals ["first question"] counters {"addressedTurns":1,"musicGated":1,"wake.hey-tai":1,"wakeQualifiedTurns":1,"wakes":1} LEAKED music
+E9-thats-all-returns-ambient             correct finals ["first question"] counters {"addressedTurns":1,"reject.no-wake-word":1,"unaddressedDiscarded":1,"utteranceWords.1-3":1,"wake.hey-tai":1,"wakeQualifiedTurns":1,"wakes":1}
+E10-stop-listening-ends                  correct finals ["first question"] counters {"addressedTurns":1,"reject.no-wake-word":1,"unaddressedDiscarded":1,"utteranceWords.1-3":1,"wake.hey-tai":1,"wakeQualifiedTurns":1,"wakes":1}
+E11-expired-rewake                       correct finals ["first question","renewed question"] counters {"addressedTurns":2,"wake.hey-tai":2,"wakeQualifiedTurns":2,"wakes":2}
+E12-revised-wake-rejected                correct finals [] counters {"reject.greeting-then-other":1,"unaddressedDiscarded":1,"utteranceWords.4-10":1,"wake.hey-tai":1,"wakes":1}
+E13-provisional-pause-never-answers      correct finals ["first question continued fully"] counters {"addressedTurns":1,"wake.hey-tai":1,"wakeQualifiedTurns":1,"wakes":1}
+E14-delayed-own-echo-rejected            correct finals ["first question"] counters {"addressedTurns":1,"echoGated":1,"wake.hey-tai":1,"wakeQualifiedTurns":1,"wakes":1}
+E15-start-before-deadline-can-finish     correct finals ["first question","second question fully"] counters {"addressedTurns":2,"engagedFollowUpTurns":1,"wake.hey-tai":1,"wakeQualifiedTurns":1,"wakes":1}
+E16-stalled-provisional-returns-ambient  correct finals ["first question"] counters {"addressedTurns":1,"reject.no-wake-word":1,"unaddressedDiscarded":1,"utteranceWords.1-3":1,"wake.hey-tai":1,"wakeQualifiedTurns":1,"wakes":1}

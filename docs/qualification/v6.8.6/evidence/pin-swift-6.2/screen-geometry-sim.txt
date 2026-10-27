@@ -1,0 +1,6 @@
+# Swift pin: swift-6.2-RELEASE (Ubuntu 24.04 archive, SHA-256 8e3d63a3371caad495e694414b9b9a22c5f68c6473077406c7296472a41bc077, GPG VALIDSIG 52BB7E3DE28A71BE22EC05FFEF80A866B47A981F). swiftc: Swift version 6.2 (swift-6.2-RELEASE)
+G1-window-on-a-display           correct
+G2-straddling-picks-the-larger-share correct
+G3-off-display-or-invalid-is-refused correct
+G4-crop-in-display-points        correct
+G5-preferred-mirroring-window    correct

@@ -17,6 +17,7 @@ import { SpeechSegments } from './speechSegments';
 import { loadInterruptionPolicy, type LocalInterruptionPolicy } from './interruptionPolicy';
 import type { TaiInterruptionMark, TaiVoiceTiming } from './sessionProtocol';
 import { lookState } from './senses/look';
+import { micStartFields, noteMicCapture, noteMicFallback, noteMicStreaming, type MicCapture } from './micPrefs';
 
 /** v6.8.5.3 Gate E reissue — the browser's own bound on waiting for LocAI Voice to settle a turn it closed on provisional
  *  words (LocAI Voice settles it itself within its 4 s late-final window; this only guards a helper that never does). */
@@ -60,14 +61,14 @@ export function launcherSpeechBridge(fetchImpl: typeof fetch = (...a) => fetch(.
 const READY_TIMEOUT_MS = 8000;
 const BUILD_TIMEOUT_MS = 240_000;
 
-export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => LocalInterruptionPolicy; bridge?: SpeechBridge; responder?: TaiResponder; mode?: Extract<TaiSessionMode, 'apple-local' | 'qwen-local' | 'apple-intelligence' | 'qwen-apple'>; allowFixtureSpeech?: boolean; locale?: string; maxCaptureSeconds?: number; now?: () => number; buildPollMs?: number; speechTimeoutMs?: number } = {}): TaiVoiceAdapter & { readonly helperRuntime: string | null; setInterruptionPolicy(): Promise<void> } {
+export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => LocalInterruptionPolicy; bridge?: SpeechBridge; responder?: TaiResponder; mode?: Extract<TaiSessionMode, 'apple-local' | 'qwen-local' | 'apple-intelligence' | 'qwen-apple' | 'macgpt'>; allowFixtureSpeech?: boolean; locale?: string; maxCaptureSeconds?: number; now?: () => number; buildPollMs?: number; speechTimeoutMs?: number } = {}): TaiVoiceAdapter & { readonly helperRuntime: string | null; setInterruptionPolicy(): Promise<void> } {
   const bridge = opts.bridge ?? launcherSpeechBridge();
   const responder = opts.responder ?? createFixtureResponder();
   const now = opts.now ?? (() => Date.now());
   const buildPollMs = opts.buildPollMs ?? 1500;
   let ctx: TaiAdapterConnectContext | null = null, stream: AbortController | null = null, voiceId: string | null = null;
   let replies = 0, activeUtterance: string | null = null, runtime: string | null = null;
-  let transcriberReady = false, captureAmbient = false;   // v6.8.5.3 Gate B: the current capture runs in ambient mode
+  let transcriberReady = false, captureAmbient = false, lostInput: string | null = null;   // v6.8.5.3 Gate B: the current capture runs in ambient mode
   type Reply = { id: string; abort: AbortController; context: TaiAdapterConnectContext; heard: string; heardMs: number; started: boolean; sequence: number; error?: unknown;
     /** v6.8.5.3 Gate E reissue: the owner turn this reply answers, and the look operation in force when it began. */
     turnId?: string; lookOp?: number; settled?: Promise<void> };
@@ -172,7 +173,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
   }
   async function answer(j: Reply, c: TaiAdapterConnectContext, userText: string, turnId: string, origin: TaiTurnOrigin, turnIndex: number) {
     const abort = () => j.abort.abort(); c.signal.addEventListener('abort', abort, { once: true });
-    emit({ type: 'response.started', at: now(), responseId: j.id, source: responder.source, model: responder.model, ...(opts.mode === 'apple-intelligence' || opts.mode === 'qwen-apple' ? { speechSource: 'apple-native' as const } : {}) });
+    emit({ type: 'response.started', at: now(), responseId: j.id, source: responder.source, model: responder.model, ...(opts.mode === 'apple-intelligence' || opts.mode === 'qwen-apple' || opts.mode === 'macgpt' ? { speechSource: 'apple-native' as const } : {}) });
     const buffer = new SpeechSegments();
     let queued: Promise<void> = Promise.resolve();
     const enqueue = (segments: string[], last = false) => {
@@ -281,8 +282,25 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
     switch (e.type) {
       case 'ready': runtime = e.fixture ? 'fixture' : 'apple-speech'; transcriberReady = e.transcriberAvailable === true; break;
       case 'permission': emit({ type: 'permission.result', at, microphone: e.microphone === 'granted' ? 'granted' : e.microphone === 'requested' ? 'requested' : 'denied' }); break;
-      case 'micStarted': emit({ type: 'mic.started', at }); break;
-      case 'micStopped': noteAmbientEngagement(false); emit({ type: 'mic.stopped', at, reason: e.reason === 'device-lost' ? 'device-lost' : e.reason === 'timeout' ? 'timeout' : e.reason === 'error' ? 'error' : 'stop' }); break;
+      case 'micStarted':
+        // v6.8.6 Gate E: what LocAI Voice actually captured from (and whether echo cancellation could be combined with it).
+        if (e.input && typeof e.input === 'object') { const i = e.input as Record<string, unknown>, v = (e.voiceProcessing ?? {}) as MicCapture['voiceProcessing'];
+          noteMicCapture({ at, requested: typeof i.requested === 'string' ? i.requested : null, uid: typeof i.uid === 'string' ? i.uid : null, name: typeof i.name === 'string' ? i.name : null, reason: String(i.reason ?? ''), ...(typeof i.route === 'string' ? { route: i.route } : {}), streaming: false, voiceProcessing: { requested: v.requested === true, enabled: v.enabled === true, ...(v.overridesDevice ? { overridesDevice: true, reason: String(v.reason ?? '') } : {}), ...(v.error ? { error: String(v.error) } : {}) } }); }
+        emit({ type: 'mic.started', at }); break;
+      // v6.8.6 Gate E: the owner's chosen microphone was not there at start, or went away mid-session: TAI falls back to the
+      // system default once, records it, and keeps listening (never a silent substitution).
+      case 'inputFallback': if (typeof e.requested === 'string' && e.requested) noteMicFallback(e.requested, String(e.reason ?? 'not-available')); break;
+      case 'inputLost': if (typeof e.uid === 'string') lostInput = e.uid; break;
+      case 'micStreaming': noteMicStreaming(); break;   // v6.8.6 round 5: audio really reached the recognizer
+      case 'micStopped':
+        noteAmbientEngagement(false);
+        if (e.reason === 'device-lost' && lostInput && ctx && !ctx.signal.aborted) {
+          const from = lostInput; lostInput = null; noteMicFallback(from, 'disconnected');
+          emit({ type: 'mic.stopped', at, reason: 'switch' });
+          void adapter.startCapture().catch(err => emit({ type: 'error', at: now(), reason: `Microphone fallback: ${String((err as Error)?.message ?? err)}`, retryable: true }));
+          break;
+        }
+        emit({ type: 'mic.stopped', at, reason: e.reason === 'device-lost' ? 'device-lost' : e.reason === 'timeout' ? 'timeout' : e.reason === 'error' ? 'error' : 'stop' }); break;
       // Provisional recognition is not confirmed barge-in. Partial events still
       // present the transcript; only the helper's energy/echo-qualified signal cancels.
       case 'speechStarted': void responder.prewarm?.().catch(() => undefined); break; // v6.8.5: warm Apple's model while the owner is still speaking
@@ -367,13 +385,15 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
     if (requireTranscriber && r.transcriberAvailable !== true) throw new Error('SpeechTranscriber is not available on this Mac');
   }
 
-  return {
+  const adapter: TaiVoiceAdapter & { readonly helperRuntime: string | null; setInterruptionPolicy(): Promise<void> } = {
     mode: opts.mode ?? 'apple-local',
-    label: responder.source === 'qwen-local' ? 'Local Qwen intelligence + Apple voice' : responder.source === 'apple-intelligence' ? "Apple Intelligence · Apple's on-device model + Apple voice" : responder.source === 'qwen-apple' ? 'Qwen + Apple Intelligence + Apple voice' : 'Local Apple voice (fixture responder)',
+    label: responder.source === 'qwen-local' ? 'Local Qwen intelligence + Apple voice' : responder.source === 'apple-intelligence' ? "Apple Intelligence · Apple's on-device model + Apple voice" : responder.source === 'qwen-apple' ? 'Qwen + Apple Intelligence + Apple voice' : responder.source === 'macgpt' ? 'MacGPT (ChatGPT via Apple Intelligence) + Apple voice' : 'Local Apple voice (fixture responder)',
     capabilities: { capture: true, playback: true, responder: responder.source, remoteCancel: false, serverTruncate: 'unsupported', voiceSelection: true, onDevice: true, bargeIn: 'natural' },
     disclosure: {
-      egress: 'none', billing: 'No provider request. $0.',
-      privacy: 'macOS recognizes and speaks on this Mac; audio never leaves it and is not stored. Headphones make talking over TAI reliable; without them TAI rejects obvious echo and Stop always works.',
+      egress: 'none',
+      // v6.8.6: audio never leaves the Mac in any local mode; a turn's TEXT may (MacGPT always; Apple Cloud when it escalates).
+      billing: opts.mode === 'macgpt' ? 'No paid provider. $0 to LocAI · daily limit applies.' : opts.mode && opts.mode !== 'apple-local' ? 'No paid provider request. $0 (Apple Cloud: $0 to LocAI · daily limit applies).' : 'No provider request. $0.',
+      privacy: `macOS recognizes and speaks on this Mac; audio never leaves it and is not stored.${opts.mode === 'macgpt' ? ' Each turn’s text goes to OpenAI via Apple’s ChatGPT integration (memory and what TAI has seen only if you allow it).' : opts.mode && opts.mode !== 'apple-local' ? ' A deep question, or one you ask TAI to think harder about, may go as text to Apple Private Cloud Compute when Apple Cloud is on.' : ''} Headphones make talking over TAI reliable; without them TAI rejects obvious echo and Stop always works.`,
       ratePerMinuteUsd: null, rateSource: null, rateAsOf: null,
     },
     get helperRuntime() { return runtime; },
@@ -416,7 +436,8 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
       if (ctx?.signal.aborted) return;
       const ambient = ambientCapture(); captureAmbient = !!ambient; acknowledgedEpoch = null;   // v6.8.5 M9: armed by the owner → LocAI Voice passes on only addressed words
       // mode: a label the launcher keeps beside LocAI Voice's barge-in counts (Gate C); never forwarded to LocAI Voice.
-      await command({ cmd: 'start', locale: opts.locale ?? 'en-US', maxSeconds: ambient?.maxSeconds ?? opts.maxCaptureSeconds ?? 300, ...(ambient ? { ambient: { wakePhrases: ambient.wakePhrases } } : {}), ...(opts.mode ? { mode: opts.mode } : {}) });
+      await command({ cmd: 'start', locale: opts.locale ?? 'en-US', maxSeconds: ambient?.maxSeconds ?? opts.maxCaptureSeconds ?? 300, ...(ambient ? { ambient: { wakePhrases: ambient.wakePhrases } } : {}), ...(opts.mode ? { mode: opts.mode } : {}),
+        ...micStartFields() });   // v6.8.6 Gate E: the owner's microphone and echo-cancellation test, read at each mic start
       await applyInterruptionPolicy();
     },
     /** v6.8.5.2 Gate D — send the owner's choice again (it applies from LocAI Voice's next decision). */
@@ -433,4 +454,5 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
     },
     dispose() { noteAmbientEngagement(false); reply?.abort.abort(); stream?.abort(); stream = null; ctx = null; for (const pending of speech.values()) pending.cancel(); for (const cancel of cancelledWaiters) cancel(); waiters.clear(); },
   };
+  return adapter;
 }

@@ -24,6 +24,8 @@ export const MAX_ARGS_BYTES = 256 * 1024;
 export const MAX_IN_FLIGHT = 32;
 export const DEFAULT_DEADLINE_MS = 15000;
 export const MAX_DEADLINE_MS = 120000;
+/** v6.8.6 Gate A: a shortcut run may take up to 300 s (its own deadline), plus 10 s for the runner to report. */
+export const MODULE_MAX_DEADLINE_MS = Object.freeze({ shortcuts: 310000 });
 export const DEADLINE_GRACE_MS = 1500;
 export const HEARTBEAT_MS = 1000;
 export const HEARTBEAT_TIMEOUT_MS = 3500;
@@ -291,7 +293,7 @@ export function createNativeSupervisor({
 
   /**
    * One native call. Resolves { result, receipt }; rejects NativeError(code) with a receipt. Bounded: in-flight
-   * cap, argument size cap, deadline (default 15 s, max 120 s) and an abort path that cancels in the app.
+   * cap, argument size cap, deadline (default 15 s, max 120 s; shortcuts 310 s) and an abort path that cancels in the app.
    */
   /* v6.8.5 voice closure: `launch: false` never starts a stopped app (TAI Tuning's reads must not open LocAI Voice);
      `record: false` keeps a read-only meter poll out of the 200-receipt ring so it cannot push real receipts out. */
@@ -304,7 +306,7 @@ export function createNativeSupervisor({
     if (s.state !== 'ready' && !launch) throw new NativeError('not-running', `LocAI ${app} is not running.`);
     if (s.state !== 'ready') await ensure(app);
     if ([...calls.values()].filter(c => c.app === app).length >= MAX_IN_FLIGHT) throw new NativeError('busy', `LocAI ${app} already has ${MAX_IN_FLIGHT} calls in flight.`);
-    const budget = Math.max(1, Math.min(MAX_DEADLINE_MS, Number(deadlineMs) || DEFAULT_DEADLINE_MS));
+    const budget = Math.max(1, Math.min(MODULE_MAX_DEADLINE_MS[module] ?? MAX_DEADLINE_MS, Number(deadlineMs) || DEFAULT_DEADLINE_MS));
     const id = `n${++seq}-${randomBytes(4).toString('hex')}`;
     const startedAt = now();
     return new Promise((resolve, reject) => {
