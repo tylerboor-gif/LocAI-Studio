@@ -8,8 +8,14 @@
 // v6.8.5.1: imageSource.look writes one fixture JPEG (fixture-look/*.jpg, no owner content) into the exchange
 // directory the way LocAI Senses writes a real capture, and returns its handle.
 //
-// --behave (tests only): no-camera · calendar-denied · screen-denied · blank-look
-import { readFileSync, rmSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+// v6.8.6 Gate A: shortcuts — twin of ShortcutsModule.swift/ShortcutsRunner.swift. It launches fixture-shortcuts.mjs as
+// a real child process with the same arguments, heartbeats, deadline, SIGTERM→SIGKILL cancel, busy rule, temp files
+// in the exchange directory and output classification as the Swift runner.
+//
+// --behave (tests only): no-camera · calendar-denied · screen-denied · blank-look ·
+//   shortcuts-no-folder · shortcuts-cli-missing · cloud-slow · cloud-fail · cloud-empty · cloud-hang · shortcuts-hb-fast
+import { readFileSync, rmSync, readdirSync, statSync, writeFileSync, existsSync } from 'node:fs';
+import { spawn } from 'node:child_process';
 import { dirname, join, resolve, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash, randomBytes } from 'node:crypto';
@@ -194,5 +200,118 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
     shutdown() {},
   };
 
-  return { imageSource, vision, language, calendar, spotlight };
+  return { imageSource, vision, language, calendar, spotlight, shortcuts: createShortcutsTwin({ behave, exchangeDir }) };
+}
+
+/* ── shortcuts (v6.8.6 Gate A) ─────────────────────────────────────────────────────────────────── */
+export const SHORTCUTS_LIMITS = Object.freeze({ maxInputChars: 24000, defaultDeadlineMs: 120000, maxDeadlineMs: 300000, stderrLimit: 4096, heartbeatMs: 1000, killGraceMs: 2000 });
+const FAKE_SHORTCUTS = join(dirname(fileURLToPath(import.meta.url)), 'fixture-shortcuts.mjs');
+/** Same rule as shortcutsValidName (ShortcutsRunner.swift). */
+export const shortcutsValidName = (n) => typeof n === 'string' && n.length >= 1 && [...n].length <= 255 && !/[\u0000-\u001f\u007f-\u009f]/.test(n);
+/** Same rule as shortcutsClassifyOutput (ShortcutsRunner.swift). */
+export function classifyShortcutOutput(buf) {
+  if (!buf || !buf.length) return { kind: 'empty', text: null, nonUTF8: false };
+  const b = [...buf.subarray(0, 16)];
+  const magic = [[0x89, 0x50, 0x4e, 0x47], [0xff, 0xd8, 0xff], [0x47, 0x49, 0x46, 0x38], [0x25, 0x50, 0x44, 0x46], [0x50, 0x4b, 0x03, 0x04]];
+  const media = magic.some(m => b.length >= m.length && m.every((x, i) => b[i] === x)) || (b.length >= 8 && b[4] === 0x66 && b[5] === 0x74 && b[6] === 0x79 && b[7] === 0x70);
+  if (media || buf.includes(0)) return { kind: 'non-text', text: null, nonUTF8: false };
+  let text;
+  try { text = new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch { return { kind: 'empty', text: null, nonUTF8: true }; }
+  return text.trim() ? { kind: 'text', text, nonUTF8: false } : { kind: 'empty', text: null, nonUTF8: false };
+}
+
+export function createShortcutsTwin({ behave = new Set(), exchangeDir = '' } = {}) {
+  const L = { ...SHORTCUTS_LIMITS, ...(behave.has('shortcuts-hb-fast') ? { heartbeatMs: 100, killGraceMs: 300 } : {}) };
+  const lane = behave.has('cloud-slow') ? 'slow' : behave.has('cloud-fail') ? 'fail' : behave.has('cloud-empty') ? 'empty' : behave.has('cloud-hang') ? 'hang' : 'ok';
+  const env = { PATH: process.env.PATH, HOME: process.env.HOME, LOCAI_FAKE_SHORTCUTS_LANE: lane, LOCAI_FAKE_SHORTCUTS_SLOW_MS: behave.has('shortcuts-hb-fast') ? '600' : '3000',
+    ...(behave.has('shortcuts-no-folder') ? { LOCAI_FAKE_SHORTCUTS_NO_FOLDER: '1' } : {}) };
+  const present = !behave.has('shortcuts-cli-missing');
+  let active = null, lastFolderMissing = null, deferred = null;
+  const bound = (s) => s.length > L.stderrLimit ? `${s.slice(0, L.stderrLimit)}…` : s;
+  const capture = (args) => new Promise((done) => {
+    if (!present) return done({ code: null, out: '', err: 'The shortcuts command is not installed (fixture).' });
+    const c = spawn(process.execPath, [FAKE_SHORTCUTS, ...args], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+    let out = '', err = '';
+    c.stdout.on('data', d => { out += d; }); c.stderr.on('data', d => { err += d; });
+    const t = setTimeout(() => c.kill('SIGTERM'), 15000);
+    c.on('close', (code) => { clearTimeout(t); done({ code, out, err: bound(err) }); });
+  });
+  const lines = (s) => s.split('\n').map(x => x.trim()).filter(Boolean);
+  function readiness() {
+    if (!present) return ['shortcuts-cli-missing', 'The shortcuts command was not found (fixture).'];
+    return lastFolderMissing === true ? ['folder-missing', 'There is no Shortcuts folder named TAI yet.'] : lastFolderMissing === false ? ['ready', ''] : ['unknown', 'Shortcuts has not been listed yet.'];
+  }
+  function stop(r, reason) {
+    if (active !== r || r.stopReason) return;
+    r.stopReason = reason;
+    r.child.kill('SIGTERM');
+    r.kill = setTimeout(() => { if (r.child.exitCode === null && r.child.signalCode === null) { r.killed = true; r.child.kill('SIGKILL'); } }, L.killGraceMs);
+  }
+  return {
+    manifest: () => { const [readinessState, readinessReason] = readiness(); return { id: 'shortcuts', version: '1', operations: ['list', 'run', 'cancel', 'open'], readiness: readinessState, readinessReason, permission: 'not-required', osGating: { minimum: '26.0' }, busy: !!active, executable: 'override', maxInputChars: L.maxInputChars, maxDeadlineMs: L.maxDeadlineMs, heartbeatMs: L.heartbeatMs, fixture: true }; },
+    async invoke(call) {
+      const a = call.args;
+      if (call.op === 'list') {
+        const folder = shortcutsValidName(a.folder) ? a.folder : 'TAI', started = Date.now();
+        if (a.all === true) { const r = await capture(['list']); return r.code === 0 ? call.finish({ names: lines(r.out), folderMissing: false, ok: true, detail: '', ms: Date.now() - started, fixture: true }) : call.fail('list-failed', r.err || 'Shortcuts could not be listed.', 'unavailable'); }
+        const f = await capture(['list', '--folders']);
+        if (f.code !== 0) return call.fail('list-failed', f.err || 'Shortcuts could not be listed.', 'unavailable');
+        if (!lines(f.out).includes(folder)) { lastFolderMissing = true; return call.finish({ names: [], folderMissing: true, ok: true, detail: '', ms: Date.now() - started, fixture: true }); }
+        const r = await capture(['list', '--folder-name', folder]);
+        if (r.code !== 0) return call.fail('list-failed', r.err, 'unavailable');
+        lastFolderMissing = false;
+        return call.finish({ names: lines(r.out), folderMissing: false, ok: true, detail: '', ms: Date.now() - started, fixture: true });
+      }
+      if (call.op === 'cancel') { const had = !!active; if (active) stop(active, 'cancelled'); return call.finish({ cancelled: had, fixture: true }); }
+      if (call.op === 'open') {
+        if (a.name === undefined) return call.finish({ opened: true, how: 'create-url', fixture: true });
+        if (!shortcutsValidName(a.name)) return call.fail('open-failed', 'Invalid shortcut name.', 'unavailable');
+        const r = await capture(['view', a.name]);
+        return r.code === 0 ? call.finish({ opened: true, how: 'view', fixture: true }) : call.fail('open-failed', r.err || 'Shortcuts could not be opened.', 'unavailable');
+      }
+      if (call.op !== 'run') return call.fail('unknown-op', `shortcuts has no operation ${call.op}.`, 'invalid');
+      if (!shortcutsValidName(a.name)) return call.fail('invalid', 'run needs a shortcut name.', 'invalid');
+      if (active) {
+        // Same rule as ShortcutsRunner.swift: one run may wait for a run that is already stopping.
+        if (active.stopReason && !deferred) { deferred = () => this.invoke(call); return; }
+        return call.fail('busy', 'Another shortcut is running.', 'refused');
+      }
+      if (typeof a.inputText === 'string' && [...a.inputText].length > L.maxInputChars) return call.fail('invalid', `The input is ${[...a.inputText].length} characters; the limit is ${L.maxInputChars}.`, 'invalid');
+      if (!present) return call.fail('launch-failed', 'The shortcuts command could not start: not installed (fixture).', 'unavailable');
+      if (!exchangeDir || !existsSync(exchangeDir)) return call.fail('launch-failed', "The input could not be written to LocAI Senses' exchange directory.", 'unavailable');
+      const id = randomBytes(8).toString('hex'), outPath = join(exchangeDir, `sc-out-${id}`);
+      const inPath = typeof a.inputText === 'string' ? join(exchangeDir, `sc-in-${id}.txt`) : null;
+      if (inPath) writeFileSync(inPath, a.inputText, { mode: 0o600 });
+      const deadline = Math.max(1, Math.min(Number(a.deadlineMs) || L.defaultDeadlineMs, L.maxDeadlineMs));
+      const started = Date.now();
+      const child = spawn(process.execPath, [FAKE_SHORTCUTS, 'run', a.name, ...(inPath ? ['-i', inPath] : []), '-o', outPath], { env, stdio: ['ignore', 'ignore', 'pipe'] });
+      const r = { child, stopReason: null, killed: false, heartbeats: 0, err: '', kill: null };
+      active = r;
+      child.stderr.on('data', d => { if (r.err.length <= L.stderrLimit) r.err += d; });
+      const hb = setInterval(() => { if (active === r) { r.heartbeats++; call.chunk({ type: 'heartbeat', elapsedMs: Date.now() - started }); } }, L.heartbeatMs);
+      const dl = setTimeout(() => stop(r, 'timed-out'), deadline);
+      call.onCancel = () => stop(r, 'cancelled');
+      child.on('close', (code, signal) => {
+        clearInterval(hb); clearTimeout(dl); clearTimeout(r.kill);
+        if (active === r) active = null;
+        let data = null; try { data = readFileSync(outPath); } catch { data = null; }
+        rmSync(outPath, { force: true }); if (inPath) rmSync(inPath, { force: true });
+        const res = { outcome: 'ok', text: null, exitCode: code, ms: Date.now() - started, outputBytes: data?.length ?? 0, outputKind: 'empty', stderr: bound(r.err), heartbeats: r.heartbeats, killed: r.killed, fixture: true };
+        if (r.stopReason) Object.assign(res, { outcome: r.stopReason, outputBytes: 0, detail: r.stopReason === 'timed-out' ? 'The shortcut passed its deadline and was stopped.' : 'Cancelled by LocAI.' });
+        else if (signal || code !== 0) Object.assign(res, { outcome: 'nonzero-exit', detail: `The shortcuts command exited with status ${code ?? signal}.` });
+        else {
+          const c = classifyShortcutOutput(data);
+          res.outputKind = c.nonUTF8 ? 'text' : c.kind;
+          if (c.nonUTF8) Object.assign(res, { outcome: 'non-utf8', detail: 'The output is not valid UTF-8 text.' });
+          else if (c.kind === 'empty') Object.assign(res, { outcome: 'empty', detail: 'The shortcut produced no output.' });
+          else if (c.kind === 'non-text') Object.assign(res, { outcome: 'non-text', detail: `The shortcut produced something that is not text (${res.outputBytes} bytes).` });
+          else res.text = c.text;
+        }
+        if (!(res.outcome === 'cancelled' && call.done))   // otherwise the broker already answered the cancel
+          call.finish(res, res.outcome === 'ok' || res.outcome === 'non-text' ? 'ok' : res.outcome === 'timed-out' ? 'deadline' : res.outcome === 'cancelled' ? 'cancelled' : 'error');
+        if (deferred) { const next = deferred; deferred = null; next(); }
+      });
+    },
+    shutdown() { if (active) stop(active, 'cancelled'); },
+  };
 }

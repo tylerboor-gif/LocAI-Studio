@@ -1,0 +1,73 @@
+#!/usr/bin/env node
+// ── scripts/tai-native/fixture-shortcuts.mjs (v6.8.6 Gate A) — a stand-in for Apple's `shortcuts` command ──
+//
+// Speaks the subset of `shortcuts` that LocAI uses (VERIFY on the owner's Mac against the real tool):
+//   shortcuts list [--folders | --folder-name <f> | -f <f>]
+//   shortcuts run <name> [-i <input file>] [-o <output file>]
+//   shortcuts view <name>
+// Used by the Linux simulation of ShortcutsRunner.swift (shortcuts-sim.mjs) and by the fixture broker's shortcuts twin.
+// Deterministic; no Apple Intelligence, no network, no owner content. Behaviour is chosen by the shortcut name (the
+// `sim-*` names) or, for the two reserved lane shortcuts, by LOCAI_FAKE_SHORTCUTS_LANE (ok | slow | fail | empty | hang).
+//
+//   LOCAI_FAKE_SHORTCUTS_NO_FOLDER=1   there is no "TAI" folder
+//   LOCAI_FAKE_SHORTCUTS_EXTRA=a,b     more shortcut names in the TAI folder
+//   LOCAI_FAKE_SHORTCUTS_SLOW_MS=n     how long the slow modes take (default 3000)
+import { readFileSync, writeFileSync } from 'node:fs';
+
+const argv = process.argv.slice(2);
+const env = process.env;
+const SLOW_MS = Number(env.LOCAI_FAKE_SHORTCUTS_SLOW_MS) || 3000;
+const FOLDER = 'TAI';
+const RESERVED = ['TAI Cloud', 'TAI ChatGPT'];
+const OWNER = ['Summarize Clipboard', 'Morning Brief', 'Log Water', 'Set Focus (iPhone)'];
+const SIM = ['sim-ok', 'sim-ok-slow', 'sim-empty', 'sim-no-output', 'sim-nonzero', 'sim-hang', 'sim-stubborn', 'sim-non-text', 'sim-non-utf8', 'sim-stderr-flood', 'sim-echo'];
+const extra = String(env.LOCAI_FAKE_SHORTCUTS_EXTRA ?? '').split(',').map(s => s.trim()).filter(Boolean);
+const inFolder = () => env.LOCAI_FAKE_SHORTCUTS_NO_FOLDER === '1' ? null : [...RESERVED, ...OWNER, ...extra];
+const all = () => [...(inFolder() ?? []), ...SIM, 'Other Shortcut'];
+const flag = (...names) => { for (const n of names) { const i = argv.indexOf(n); if (i !== -1) return argv[i + 1]; } return undefined; };
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+const hang = () => new Promise(() => { setInterval(() => {}, 1 << 30); });
+const fail = (msg, code = 1) => { process.stderr.write(msg + '\n'); process.exit(code); };
+const out = (bytes) => { const o = flag('-o', '--output-path'); if (o) writeFileSync(o, bytes); else process.stdout.write(bytes); };
+
+async function run(name) {
+  if (!all().includes(name)) fail(`Error: The operation couldn’t be completed. Couldn’t find shortcut “${name}”.`);
+  const i = flag('-i', '--input-path');
+  const input = i ? readFileSync(i, 'utf8') : '';
+  if (RESERVED.includes(name)) {
+    const mode = env.LOCAI_FAKE_SHORTCUTS_LANE ?? 'ok';
+    if (mode === 'hang') return hang();
+    if (mode === 'slow') await sleep(SLOW_MS);
+    if (mode === 'fail') fail('Error: Use Model failed. The request could not be completed (fixture).');
+    if (mode === 'empty') return out('');
+    if (/Reply with exactly: PCC test complete\./.test(input)) return out('PCC test complete.');
+    const lane = name === 'TAI Cloud' ? 'Apple Cloud' : 'MacGPT';
+    return out(`Fixture answer from ${lane}. I read ${input.length} characters. This is deterministic test text, not a model.`);
+  }
+  switch (name) {
+    case 'sim-ok': return out(`ok:${input.length}`);
+    case 'sim-echo': return out(input);
+    case 'sim-ok-slow': await sleep(SLOW_MS); return out('slow ok');
+    case 'sim-empty': return out('');
+    case 'sim-no-output': return;
+    case 'sim-nonzero': case 'Set Focus (iPhone)': fail('Error: The action “Set Focus” could not run because it is not supported on this Mac.', 1); return;
+    case 'sim-hang': return hang();
+    case 'sim-stubborn': process.on('SIGTERM', () => {}); return hang();
+    case 'sim-non-text': return out(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d, 0x49, 0x48, 0x44, 0x52]));
+    case 'sim-non-utf8': return out(Buffer.from([0x63, 0x61, 0x66, 0xe9, 0x20, 0xff, 0xfe, 0x21]));
+    case 'sim-stderr-flood': process.stderr.write(`Authorization: Bearer sk-fixture-secret-0123456789abcdef ${'x'.repeat(20000)}\n`); process.exit(3); return;
+    default: return out(`Fixture output from ${name}. ${input ? `Input: ${input.slice(0, 80)}` : 'No input.'}`);
+  }
+}
+
+const [cmd, ...rest] = argv;
+if (cmd === 'list') {
+  if (argv.includes('--folders')) { if (inFolder()) process.stdout.write(`${FOLDER}\nStarter Shortcuts\n`); else process.stdout.write('Starter Shortcuts\n'); process.exit(0); }
+  const f = flag('--folder-name', '-f');
+  if (f !== undefined) { if (f !== FOLDER || !inFolder()) fail(`Error: Couldn’t find folder “${f}”.`); process.stdout.write(inFolder().join('\n') + '\n'); process.exit(0); }
+  process.stdout.write(all().join('\n') + '\n');
+} else if (cmd === 'run' && rest[0]) {
+  await run(rest[0]);
+} else if (cmd === 'view' && rest[0]) {
+  if (!all().includes(rest[0])) fail(`Error: Couldn’t find shortcut “${rest[0]}”.`);
+} else fail('Usage: shortcuts <list|run|view> …', 64);

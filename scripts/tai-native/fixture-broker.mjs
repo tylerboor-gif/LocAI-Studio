@@ -315,7 +315,7 @@ const appleModel = {
 
 /** Module registry per app. Later milestones add fixture twins beside each Swift module. */
 const senses = createSensesTwins({ behave, socketPath, now });
-export const FIXTURE_MODULES = { voice: [voice, system], senses: [system, appleModel, senses.imageSource, senses.vision, senses.language, senses.calendar, senses.spotlight] };
+export const FIXTURE_MODULES = { voice: [voice, system], senses: [system, appleModel, senses.imageSource, senses.vision, senses.language, senses.calendar, senses.spotlight, senses.shortcuts] };
 const modules = FIXTURE_MODULES[app] ?? [system];
 
 let welcomed = false, pending = '';
