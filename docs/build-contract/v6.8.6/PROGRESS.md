@@ -6,7 +6,13 @@ Baseline `51306371d2905cb96e11fc3efa49dbebb02e8ec1` (v6.8.5.4, qualified 334/334
 
 ## Current gate
 
-**Gates A–F complete.** Next: Gate G (macOS 27 readiness, inert on 26.5.2).
+**Gates A–G complete.** Next: Gate S (temporary smoke panel), then STOP for owner results.
+
+### Gate G summary
+- `build.mjs`: JSON build stamp `{sourceHash, macOSBuild, sdkVersion, swiftVersion}`; `staleReason` (sources / os / sdk / compiler; a pre-6.8.6 stamp rebuilds once); `currentPlatformStamp()` (darwin, cached 30 s) used by `freshness`; `rebuildReason` per app and `OS_UPGRADE_PERMISSION_WARNING` in the build report, copied into the `tai:native-check` report with the platform facts.
+- `sdkCompileFlags`: `-D LOCAI_SDK_27` only for SDK major ≥ 27.
+- `AppleModelModule.swift`: one `#if LOCAI_SDK_27` block reading `SystemLanguageModel.default.contextSize` (**VERIFY-ON-27**; cannot compile here or on 26.5.2); reported in the manifest and `availability`. TS `governor/apple.ts`: `appleContextTokens()` uses the reported value, else 4,096; `appleContextBasis()` = `runtime-reported` / `fallback`.
+- Tests: `tests/live-session/v686-macos27-readiness.ts` (4 PASS); `tai-native-build-stall.ts` re-run PASS.
 
 ### Gate F summary
 - Native (VERIFY): `cameraDeviceTypes()` adds `.deskViewCamera`; `cameraKind` → `desk-view`, label "Desk View (iPhone)"; screen targets mark the iPhone Mirroring window (`com.apple.ScreenContinuity`, VERIFY) as `named: iphone-mirroring`, labelled "iPhone Mirroring" (no window title).
@@ -73,7 +79,7 @@ Baseline `51306371d2905cb96e11fc3efa49dbebb02e8ec1` (v6.8.5.4, qualified 334/334
 - [x] Gate D — owner shortcuts: discovery, approval, run, recipes
 - [x] Gate E — microphone picker and echo cancellation
 - [x] Gate F — iPhone-assisted senses
-- [ ] Gate G — macOS 27 readiness
+- [x] Gate G — macOS 27 readiness
 - [ ] Gate S — temporary smoke panel → **STOP for owner results**
 - [ ] Gate H — closeout → **STOP, ready for Sonnet**
 

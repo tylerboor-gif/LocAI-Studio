@@ -146,12 +146,13 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
 
     func manifest() -> [String: Any] {
         let r = appleModelReadiness()
+        let context = appleRuntimeContextSize()
         return ["id": id, "version": version,
                 "operations": ["availability", "open", "prewarm", "respond", "decide", "close"],
                 "readiness": r.state == "available" ? "ready" : r.state, "readinessReason": r.detail,
                 "permission": "not-required", "osGating": ["minimum": "26.0"], "guardrailModes": appleGuardrailModes,
                 "model": ["identity": "apple-on-device", "version": "macos-\(brokerOSBuild())",
-                          "contextTokens": NSNull(), "contextBasis": "verify-on-mac", "tokenCount": "estimate-chars-div-4"]]
+                          "contextTokens": context.map { $0 as Any } ?? NSNull(), "contextBasis": context == nil ? "verify-on-mac" : "runtime-reported", "tokenCount": "estimate-chars-div-4"]]
     }
 
     private func refuseUnlessReady(_ call: BrokerCall) -> Bool {
@@ -166,7 +167,8 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
         switch call.op {
         case "availability":
             let r = appleModelReadiness()
-            call.finish(["state": r.state, "detail": r.detail, "osBuild": brokerOSBuild(), "guardrailModes": appleGuardrailModes])
+            call.finish(["state": r.state, "detail": r.detail, "osBuild": brokerOSBuild(), "guardrailModes": appleGuardrailModes,
+                         "contextTokens": appleRuntimeContextSize().map { $0 as Any } ?? NSNull()])
         case "open":
             if refuseUnlessReady(call) { return }
             guard let sid = a["sessionId"] as? String, sid.count <= 80, let instr = a["instructions"] as? String, instr.count <= AppleModelModule.maxInstructionChars else {
@@ -299,3 +301,15 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
         tasks = [:]; conversations = [:]
     }
 }
+
+// ── v6.8.6 Gate G — macOS 27 readiness, inert on the macOS 26 SDK ─────────────────────────────────────────────────────
+// build.mjs passes -D LOCAI_SDK_27 only when `xcrun --show-sdk-version` reports 27 or later: a runtime #available check
+// cannot hide a symbol the 26 SDK does not have. VERIFY-ON-27 (cannot be compiled here or on the owner's 26.5.2 Mac).
+#if LOCAI_SDK_27
+func appleRuntimeContextSize() -> Int? {
+    if #available(macOS 27.0, *) { return SystemLanguageModel.default.contextSize }
+    return nil
+}
+#else
+func appleRuntimeContextSize() -> Int? { nil }
+#endif

@@ -10,6 +10,7 @@ import type { Brain, BrainManifest } from '../contracts';
 import type { TaiResponderContext } from '../responder';
 import { lookRequest, lookUnsupportedReason } from '../senses/look';
 import { noteAppleGuardrailModes, configReceipt, type TaiConfigValues } from '../modelConfig';
+import { noteAppleContextTokens } from '../../governor/apple';
 
 export interface AppleReplyMetrics {
   ttftMs: number | null; totalMs: number; chars: number; estTokens: number; prewarmed: boolean; turn: number;
@@ -49,8 +50,9 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
     get readiness() { return readiness; },
     async availability() {
       try {
-        const { result } = await invoke<{ state: AppleReadiness; detail: string; osBuild: string; guardrailModes?: string[] }>('senses', 'appleModel', 'availability', {}, { deadlineMs: 15000, trace: false });
+        const { result } = await invoke<{ state: AppleReadiness; detail: string; osBuild: string; guardrailModes?: string[]; contextTokens?: number | null }>('senses', 'appleModel', 'availability', {}, { deadlineMs: 15000, trace: false });
         readiness = result.state; osBuild = result.osBuild ?? osBuild;
+        noteAppleContextTokens(result.contextTokens ?? null);   // v6.8.6 Gate G: only a macOS 27 build reports it
         noteAppleGuardrailModes(result.guardrailModes ?? null);   // a build that predates v6.8.5.2 reports none
         return result.state === 'available' ? { available: true, state: 'ready' as const } : { available: false, state: 'unavailable' as const, reason: result.detail };
       } catch (e) {
