@@ -6,9 +6,9 @@ Baseline `9b9152cf9db157c0ece2f2b65c2d00f630976d09` (v6.8.6, requalified PASS 34
 
 ## Current gate
 
-**Gates 0 and A–F complete in source/fixture checks. D2 is complete. Gate S panel prepared; browser evidence in progress. Owner-Mac acceptance remains pending.**
+**STOP AT GATE S — Gates 0, A–F and D2 are implemented and pushed. The temporary smoke panel, owner instructions and browser evidence are ready. OWNER-MAC ACCEPTANCE PENDING.**
 
-**Resume step:** finish/review Gate S browser evidence, push and STOP for owner results. See `S_CHECKPOINT.md` and `SMOKE_PANEL.md`.
+**Owner step:** follow [SMOKE_PANEL.md](SMOKE_PANEL.md), paste Copy results and native build/check output, then explicitly accept Gate S. Builder resumes only from those results. H/version bump/qualification remain pending.
 
 ## Gates
 
@@ -20,7 +20,7 @@ Baseline `9b9152cf9db157c0ece2f2b65c2d00f630976d09` (v6.8.6, requalified PASS 34
 - [x] Gate E — Qwen3-TTS host
 - [x] Gate F — Playback, engine selection, fallback
 - [x] Gate D2 — Voice Calibration voice studio
-- [ ] Gate S — Temporary smoke panel → STOP for owner
+- [x] Gate S — Temporary panel + browser evidence prepared → **STOP; owner results/acceptance pending**
 - [ ] Gate H — Closeout → STOP
 
 ## Decision register
@@ -88,10 +88,11 @@ pre-development checkpoint `1b551d2` (clean branch/HEAD/remote verification).
 E/F implementation and focused results: [E_F_CHECKPOINT.md](E_F_CHECKPOINT.md).
 
 D2 voice studio complete: [D2_CHECKPOINT.md](D2_CHECKPOINT.md).
-Next: S (§10a),
-real browser screenshots (§11), `SMOKE_PANEL.md`, push and STOP for owner testing.
+Gate S prepared: [S_CHECKPOINT.md](S_CHECKPOINT.md), [owner steps](SMOKE_PANEL.md),
+91 browser captures in [screens/index.json](screens/index.json). **STOP for owner testing.**
 H (including version bump and release closeout) requires separate owner acceptance.
-No full grid or qualification. Gates 0 and A–D stay preserved.
+No full grid or qualification. Version/release status remain 6.8.6 until H.
+Gates 0 and A–D stay preserved; no merge or edit to main.
 
 Environment: `npm ci` with install scripts, inherited proxy/CA and
 `npm_config_cache=/workspace/.npm-cache`; Swift 6.2 archive SHA-256 and GPG

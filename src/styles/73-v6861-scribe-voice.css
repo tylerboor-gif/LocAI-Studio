@@ -118,3 +118,10 @@
 /* A long live line must not become the grid's minimum width and push Stop outside the composer. */
 :is(.tai-panel[data-taui], .tai-whisper) .tai-void:has(.taui-scribe-strip) { grid-template-columns: minmax(0,1fr); }
 .taui-composer-bar:has(.taui-scribe-strip) { min-width: 0; max-width: 100%; }
+@container composer-opening (max-width: 620px) {
+  /* While capture owns the mic, prioritize its live strip and Stop over next-session pickers. */
+  .taui-composer-bar:has(.taui-scribe-strip) > .taui-voice,
+  .taui-composer-bar:has(.taui-scribe-strip) > [data-composer-readiness],
+  .taui-composer-bar:has(.taui-scribe-strip) > [data-composer-action="start"] { display: none; }
+  .tai-void .taui-composer-bar:has(.taui-scribe-strip) .taui-scribe-strip { flex: 1 1 auto; }
+}

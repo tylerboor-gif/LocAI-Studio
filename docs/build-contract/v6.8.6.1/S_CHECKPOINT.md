@@ -1,32 +1,56 @@
-# Gate S preparation checkpoint
+# Gate S — STOP for owner-Mac testing
 
-D2 pushed checkpoint: `11422e9c0c2f42713df06d8385297821025c33b7`.
-Temporary owner smoke panel and instructions are implemented. Browser evidence
-is being finished; this checkpoint is NOT owner acceptance or qualification.
+E/F: `bb0a3e4181874ac423568757a8e7cbf12995ef40`.
+D2: `11422e9c0c2f42713df06d8385297821025c33b7`.
+Panel/instructions: `e555f28c576be3f8d6d008c6136f95c3eae91663`.
+Layout checkpoint: `388c2cea3f27c29b4ba4dabfa004cbf54ff01206`.
+Final Gate S SHA is the commit containing this revision (`git log -1 --format=%H
+-- docs/build-contract/v6.8.6.1/S_CHECKPOINT.md`), also reported to the owner.
 
-Changes: 11 owner checks, per-check/Run all/Copy/Save, raw scalar diagnostics,
-three-minute script, 10+2 minute CPU/RSS/render sampling, forced missing-voice
-Apple fallback, owner answers, privacy contract and negative controls. The
-retention test can age ONLY a newly-created `v6861-smoke-*` transcript; all other
-transcripts and minutes/project file counts are checked unchanged.
+Implemented: all 11 temporary owner checks; Run all/per-check/Copy/Save; raw
+scalar diagnostics; three-minute script; 10+2 minute CPU/RSS/render sampling;
+forced Apple fallback; explicit owner answers and privacy negative controls.
+The retention test clock can age ONLY its new `v6861-smoke-*` transcript.
+Real transcripts, minutes and Project files are preserved and compared.
 
-Browser review fixes: studio action rows no longer inherit the calibration
-sticky toolbar; Qwen-only hides the Apple default entry; saved voice counts
-update automatic Both; persisted idle unload is applied on generated speech.
-The new studio also reclaims the navigation column below 600px only while
-open, and long scribe lines stay within the composer grid with a readable Stop
-pill. The generated-playback check now uses simulated spoken “stop” and requires
-a native bargeIn receipt. These are directly related to the new surfaces, not unrelated refactors.
+Final browser review fixes stay within the new surfaces: flat studio action
+rows, bounded long names, a full-width studio below 600px while that view is open,
+Qwen-only hiding Apple default, automatic Both after a saved voice across reloads,
+persisted idle timeout applied on speech, and a bounded scribe footer with a
+readable Stop. Narrow scribing prioritizes its strip/Stop over next-session
+pickers. Existing v6.8.6 capture/device corrections were not changed.
 
-Focused checks on this increment:
-- live-session `v6861-smoke-panel v6861-tts`: all 3 files pass (18 rows).
-- mounted-ui `v6861-smoke-panel v6861-voice-engines v6861-voice-studio`:
-  all 3 files pass (5 rows).
-- shared-path regressions: `v6861-scribe-session` (5 rows) and storage-integrity
-  `v6861-tai-library` (5 rows) pass.
-- typecheck, Python compile and `git diff --check`: pass.
-- Native build/MLX/audio/heat acceptance: OWNER-MAC PENDING.
+Focused checks (Linux simulation/fixtures, never Mac acceptance):
+- `node scripts/run-suites.mjs --suite live-session v6861-smoke-panel v6861-tts`:
+  all 3 files / 18 evidence rows pass. Playback includes simulated spoken Stop
+  with a native bargeIn receipt, generated hold/resume, pending-audio cancellation
+  and all fallbacks. Swift 6.2 playback simulation: 6/6.
+- `--suite mounted-ui v6861-smoke-panel v6861-voice-engines v6861-voice-studio`:
+  all 3 files / 5 rows pass.
+- Dependency checks: live-session `v6861-scribe-session` (5 rows),
+  storage-integrity `v6861-tai-library` (5), mounted-ui `v6861-scribe-ui` (8)
+  all pass. Earlier E/F/D2 dependency results stay in their checkpoint files.
+- Final targeted playback, engine UI and host repeats pass after their last
+  changes. The host test runs the real Python HTTP layer with fake runtime/Hub,
+  covering auth, validation, model metadata, download progress, delete/busy,
+  chunks/metrics, cancel, unload and shutdown without weights or network.
+- `npm run typecheck`, Python compile, JS syntax and `git diff --check`: pass.
+- `screens/index.json`: 91 real-browser captures; both themes × 1440/800/390,
+  Full/Mini, studio sections, minutes, preview, settings, badges, smoke and reduced
+  motion. All six page records have zero page errors and no page/studio overflow.
+  Some software-WebGL captures use the existing still-network fallback; these
+  are labelled browser evidence, never animated-state or Mac power acceptance.
 
-Resume: finish/review `screens/capture.cjs` browser evidence and its index,
-commit/push it, then STOP for owner using `SMOKE_PANEL.md`. No H/version bump,
-full grid, production qualification, merge, release or model download.
+## Next step — owner only
+
+Follow [SMOKE_PANEL.md](SMOKE_PANEL.md). On the Mac: pull this branch, install/check
+mlx-audio 0.5.9 separately, native-build/native-check, import the reference WAV,
+confirm real model downloads in the UI, run the guided checks and paste the JSON.
+No owner reference WAV, actual MLX/audio, long meeting, power/heat, Notes UI or
+macOS native build has been accepted by this cloud session.
+
+STOP. After separately authorized acceptance/results, fix only demonstrated
+failures (at most two smoke rounds), then H. H removes the panel and temporary
+resource/tail/retention hooks, bumps 6.8.6 → 6.8.6.1, does release closeout and
+prepares the qualifier handoff. No full grid, qualification, merge, tag, release,
+paid calls or model weights occurred here. `main` remains `9b9152c`.

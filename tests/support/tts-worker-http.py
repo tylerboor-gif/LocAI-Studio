@@ -16,6 +16,20 @@ class Fake:
             yield b'\0\0' * 2400, 24000
 
 if len(sys.argv) > 1:
+    import tempfile, types
+    cache = tempfile.TemporaryDirectory(prefix='locai-worker-http-')
+    class Progress:
+        def __init__(self, total=9): self.n = 0; self.total = total
+        def update(self, n=1): self.n += n
+    def snapshot(repo, tqdm_class):
+        Path(cache.name, 'fixture.txt').write_bytes(b'fake-data')
+        progress = tqdm_class(total=9); progress.update(9)
+        return cache.name
+    hub = types.ModuleType('huggingface_hub')
+    hub.snapshot_download = snapshot
+    hub.scan_cache_dir = lambda: types.SimpleNamespace(repos=[types.SimpleNamespace(repo_id='mlx-community/Qwen3-TTS-test', revisions=[types.SimpleNamespace(commit_hash='fixture')])], delete_revisions=lambda *revs: types.SimpleNamespace(execute=lambda: None))
+    auto = types.ModuleType('tqdm.auto'); auto.tqdm = Progress
+    sys.modules['huggingface_hub'] = hub; sys.modules['tqdm.auto'] = auto
     w.pcm16 = lambda raw: raw
     w.model_facts = lambda repos: [dict(repo=r, downloaded=True, bytes=9600, sizeSource='disk') for r in repos]
     w.serve('fixture-http-token', runtime_factory=Fake)
@@ -33,6 +47,10 @@ try:
     assert call('/synthesize', {'mode':'preset','repo':'other','text':'x','speaker':'Ryan'})[0] == 400
     body = dict(mode='preset', repo='mlx-community/Qwen3-TTS-test', speaker='Ryan', text='hello')
     assert call('/synthesize', {**body,'text':'x'*401})[0] == 400
+    assert call('/download', {'repo':'unapproved-repo'})[0] == 400
+    download = [json.loads(x) for x in call('/download', {'repo':body['repo']})[1].splitlines()]
+    assert download[0]['type'] == 'progress' and download[0]['bytes'] == 9
+    assert download[-1]['type'] == 'done' and download[-1]['bytes'] == 9
     rows = [json.loads(x) for x in call('/synthesize', body)[1].splitlines()]
     assert [x['type'] for x in rows] == ['started','audio','audio','metrics','completed']
     assert rows[1]['seq'] == 1 and rows[2]['seq'] == 2 and rows[-1]['samples'] == 4800
@@ -46,12 +64,14 @@ try:
     t = threading.Thread(target=lambda:result.append(call('/synthesize', {**body,'text':'slow'})))
     t.start(); time.sleep(.06)
     assert call('/unload', {})[0] == 409
+    assert call('/delete', {'repo':body['repo']})[0] == 409
     assert call('/synthesize', body)[0] == 409
     assert call('/cancel', {})[0] == 200
     t.join()
     assert any(json.loads(x).get('cancelled') for x in result[0][1].splitlines())
+    assert json.loads(call('/delete', {'repo':body['repo']})[1])['deleted'] is True
     assert call('/shutdown', {})[0] == 200
     p.wait(timeout=3)
-    print('worker HTTP: PASS (auth, validation, chunks, metrics, models, unload, busy, cancel, shutdown; fake runtime)')
+    print('worker HTTP: PASS (auth, validation, chunks, metrics, models, download, delete, unload, busy, cancel, shutdown; fake runtime)')
 finally:
     if p.poll() is None: p.kill(); p.wait()
