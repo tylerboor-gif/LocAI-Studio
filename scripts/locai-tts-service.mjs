@@ -27,6 +27,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { resolvePath } from './locai-local-services.mjs';
+import { createTtsRuntime } from './locai-tts-runtime.mjs';
 import { discoverTtsCache } from './locai-tts-cache.mjs';
 import { createVoiceStore, voicesDirFor } from './tai-store/voices.mjs';
 
@@ -147,7 +148,7 @@ function createWorkerBackend({ selfRoot, python, spawnImpl = spawn, fetchImpl = 
     if (child && port) return;
     if (starting) return starting;
     starting = (async () => {
-      if (!existsSync(python)) { lastError = { code: 'not-installed', message: `No interpreter at ${python}. Repair with: bash scripts/setup-locai-tts.sh /path/to/python3.11 (or set LOCAI_TTS_PYTHON to an existing compatible environment). Existing model weights are preserved.` }; throw new Error(lastError.message); }
+      if (!existsSync(python)) { lastError = { code: 'not-installed', message: `No interpreter at ${python}. Open Voice Studio and choose Set up voice engine. Existing model weights are preserved.` }; throw new Error(lastError.message); }
       token = randomBytes(24).toString('hex'); port = null; lastError = null;
       child = spawnImpl(python, [join(selfRoot, 'scripts/locai-tts-worker.py')], { cwd: selfRoot, stdio: ['ignore', 'pipe', 'pipe'],
         env: { ...Object.fromEntries(['HF_HOME','HF_HUB_CACHE','HUGGINGFACE_HUB_CACHE','XDG_CACHE_HOME','HTTP_PROXY','HTTPS_PROXY','SSL_CERT_FILE','REQUESTS_CA_BUNDLE'].filter(k => envValueForWorker[k]).map(k => [k, envValueForWorker[k]])), PATH: process.env.PATH, HOME: process.env.HOME, LOCAI_WORKER_TOKEN: token, LOCAI_WORKER_PORT: '0', HF_HUB_DISABLE_TELEMETRY: '1', PYTHONUNBUFFERED: '1' } });
@@ -206,8 +207,16 @@ export function wavFromPcm16(pcm, sampleRate = TTS_SAMPLE_RATE) {
 export function createTtsService({ selfRoot, envValue, now = () => Date.now(), spawnImpl, fetchImpl, voicesDir, playPreview }) {
   const fixture = envValue('LOCAI_TTS_FIXTURE') === '1';
   const behave = new Set(String(envValue('LOCAI_TTS_FIXTURE_BEHAVE') ?? '').split(',').map(s => s.trim()).filter(Boolean));
-  const python = resolvePath(envValue('LOCAI_TTS_PYTHON') || '~/locai-tts/.venv/bin/python', selfRoot);
-  const backend = fixture ? createFixtureTtsBackend({ behave, now }) : createWorkerBackend({ selfRoot, python, spawnImpl, fetchImpl, now, envValueForWorker: Object.fromEntries(['HF_HOME','HF_HUB_CACHE','HUGGINGFACE_HUB_CACHE','XDG_CACHE_HOME','HTTP_PROXY','HTTPS_PROXY','SSL_CERT_FILE','REQUESTS_CA_BUNDLE'].map(k => [k, envValue(k) ?? process.env[k]])) });
+  let python = resolvePath(envValue('LOCAI_TTS_PYTHON') || '~/locai-tts/.venv/bin/python', selfRoot);
+  let backend = fixture ? createFixtureTtsBackend({ behave, now }) : createWorkerBackend({ selfRoot, python, spawnImpl, fetchImpl, now, envValueForWorker: Object.fromEntries(['HF_HOME','HF_HUB_CACHE','HUGGINGFACE_HUB_CACHE','XDG_CACHE_HOME','HTTP_PROXY','HTTPS_PROXY','SSL_CERT_FILE','REQUESTS_CA_BUNDLE'].map(k => [k, envValue(k) ?? process.env[k]])) });
+  const runtimeSetup = createTtsRuntime({envValue,selfRoot});
+  let runtimeVerified = false, discovery = null, checkedAt = 0;
+  async function discoverRuntime(force=false) {
+    if(fixture)return;
+    if(discovery)return discovery;
+    if(!force&&now()-checkedAt<30000)return;
+    discovery=(async()=>{const found=await runtimeSetup.discover();runtimeVerified=!!found;if(found&&(found!==python||force)){backend.shutdown();python=found;backend=createWorkerBackend({selfRoot,python,spawnImpl,fetchImpl,now,envValueForWorker:Object.fromEntries(['HF_HOME','HF_HUB_CACHE','HUGGINGFACE_HUB_CACHE','XDG_CACHE_HOME'].map(k=>[k,envValue(k)??process.env[k]]))});}checkedAt=now();})().finally(()=>{discovery=null;});return discovery;
+  }
   const voices = createVoiceStore({ dir: voicesDir ?? voicesDirFor(selfRoot), now });
   const idleUnloadMs = Number(envValue('LOCAI_TTS_IDLE_UNLOAD_MS')) > 0 ? Number(envValue('LOCAI_TTS_IDLE_UNLOAD_MS')) : DEFAULT_IDLE_UNLOAD_MS;
   const metrics = [], fallbacks = [], downloads = new Map();
@@ -220,6 +229,7 @@ export function createTtsService({ selfRoot, envValue, now = () => Date.now(), s
 
   async function modelFacts(force = false) {
     if (!force && factsCache && now() - factsCache.at < 30_000) return factsCache.list;
+    await discoverRuntime();
     let facts = [];
     const cached = fixture ? [] : discoverTtsCache(TTS_MODELS.map(m => m.repo), k => envValue(k) ?? process.env[k]);
     // Cache presence is independent of worker readiness. No interpreter is needed to see existing weights.
@@ -278,8 +288,9 @@ export function createTtsService({ selfRoot, envValue, now = () => Date.now(), s
   const noteFallback = (f) => ring(fallbacks, { at: now(), ...f });
 
   async function status() {
+    await discoverRuntime();
     const h = await backend.health().catch(e => ({ state: 'failed', error: { message: String(e.message ?? e) } }));
-    return { runtime: { name: 'mlx-audio', version: MLX_AUDIO_VERSION, python: fixture ? 'fixture' : python, installed: fixture ? !behave.has('not-installed') : existsSync(python) }, worker: h, fixture,
+    return { runtime: { name: 'mlx-audio', version: MLX_AUDIO_VERSION, python: fixture ? 'fixture' : python, installed: fixture ? !behave.has('not-installed') : runtimeVerified, setup: runtimeSetup.status() }, worker: h, fixture,
       idleUnloadMs: configuredIdleMs, lastMetrics: metrics[0] ?? null, metrics: metrics.slice(0, 10), fallbacks: fallbacks.slice(0, 10), license: { runtime: 'mlx-audio · MIT', models: 'Qwen3-TTS · Apache-2.0 (see THIRD_PARTY_NOTICES.md)' } };
   }
 
@@ -310,6 +321,14 @@ export function createTtsService({ selfRoot, envValue, now = () => Date.now(), s
       if (req.method !== 'POST') { json(405, { error: 'Use POST for this operation.' }); return true; }
       const { body, error } = await readBody(req, 12 * 1024 * 1024);
       if (error) { json(400, { error: 'Bad or oversized request.' }); return true; }
+      if (path === 'setup') {
+        // Explicit request-bound consent; errors/progress persist for polling and retry.
+        const info=runtimeSetup.status();
+        if(body?.consent?.manifestId!==info.manifestId||body?.consent?.destination!==info.destination||body?.consent?.networkBytes!==info.networkBytes){json(403,{error:'Review and approve this voice-engine installation first.'});return true;}
+        if(!info.supported||fixture){json(409,{error:'Setup runs only on the owner Apple Silicon Mac.'});return true;}
+        void runtimeSetup.install(body.consent).then(async()=>{await discoverRuntime(true);factsCache=null;await backend.health();}).catch(()=>undefined);
+        json(202,{accepted:true});return true;
+      }
       if (path === 'settings') {
         const min = body?.idleUnloadMin;
         if (!Number.isInteger(min) || min < 1 || min > 120) { json(422, { error: 'Idle unload must be 1–120 minutes.' }); return true; }
@@ -353,5 +372,5 @@ export function createTtsService({ selfRoot, envValue, now = () => Date.now(), s
       json(404, { error: 'unknown TTS route' }); return true;
     } catch (e) { json(e.code === 'not-downloaded' || e.code === 'busy' ? 409 : 502, { error: String(e.message ?? e).slice(0, 300), code: e.code ?? 'tts' }); return true; }
   }
-  return { handle, status, synthesize, setIdleMinutes, plan, noteFallback, models: modelFacts, voices, fixture, shutdown: () => { clearTimeout(idleTimer); backend.shutdown(); }, idleUnloadMs };
+  return { handle, status, synthesize, setIdleMinutes, plan, noteFallback, models: modelFacts, voices, fixture, shutdown: () => { clearTimeout(idleTimer); runtimeSetup.shutdown(); backend.shutdown(); }, idleUnloadMs };
 }

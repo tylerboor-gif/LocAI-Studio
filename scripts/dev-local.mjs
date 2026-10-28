@@ -937,6 +937,8 @@ function startLauncher() {
   const githubRemote=createRemoteCoordinator({publisher:githubPublisher,resolveJob:jobId=>heal.codeWorkspace(CODE_WS_DIR,jobId)});
   const githubRoutes=createGitHubRoutes({service:githubService,credentialStore:githubCredentials,mutations:githubMutations,publisher:githubPublisher,remote:githubRemote});
   localServices = createLocalServices({ selfRoot: SELF_ROOT, envValue, log: (m) => console.log(dim(m)) });
+  if (process.platform === 'darwin') void localServices.tai.native.build().catch(e => console.error('Native startup build failed:', e.message));
+  else console.log(dim('Native macOS compilation unsupported here; not executed.'));
   const server = createServer(async (req, res) => {
     res.setHeader('Content-Type', 'application/json');
     const url = new URL(req.url || '/', 'http://127.0.0.1');

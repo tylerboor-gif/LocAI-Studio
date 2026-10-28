@@ -48,10 +48,17 @@ try{await provesAsync({claim:['v6861.voice_studio'],id:'v6861.d2.download_states
  await act(async()=>second.render(<TaiVoiceStudio onUse={()=>{}}/>));await waitFor(()=>host.querySelectorAll('[data-tts-model]').length===7);assert.match(host.textContent!,/Download model · 1.63 GB/);
  await act(async()=>button('Download').click());assert.ok(host.querySelector('[aria-label="Confirm model download"]'));await act(async()=>button('Download 3.10 GB').click());await waitFor(()=>host.querySelector('[data-tts-model="base-1.7b-8bit"]')?.textContent?.includes('Downloaded')??false);
 });}finally{await act(async()=>second.unmount());globalThis.fetch=realFetch;await M.close();}
-const unavailable=await ttsLauncher('all-downloaded,not-installed');globalThis.fetch=unavailable.fetcher;const third=createRoot(host);
+const unavailable=await ttsLauncher('all-downloaded,not-installed');let setupRequested:any=null;
+globalThis.fetch=(async(input:RequestInfo|URL,init?:RequestInit)=>{
+ if(String(input).endsWith('/tai/tts/setup')){setupRequested=JSON.parse(String(init?.body));return new Response(JSON.stringify({accepted:true}),{status:202});}
+ const response=await unavailable.fetcher(input,init);
+ if(String(input).endsWith('/tai/tts/status')){const b=await response.json();b.runtime.setup.supported=true;if(setupRequested){b.runtime.installed=true;b.worker.state='ready';}return new Response(JSON.stringify(b));}return response;
+}) as typeof fetch;const third=createRoot(host);
 try{await provesAsync({claim:['v6861.voice_studio'],id:'v6861.runtime.installed_weights_unavailable_runtime_ui',evidence:['mounted-ui','production-behavior'],sourceRef:'studio runtime warning independent of installed models'},async()=>{
  await act(async()=>third.render(<TaiVoiceStudio onUse={()=>{}}/>));await waitFor(()=>host.querySelectorAll('[data-tts-model]').length===7);
- assert.match(host.textContent!,/Voice runtime unavailable/);assert.ok(!host.textContent!.includes('Not downloaded'));assert.equal(button('Preview').disabled,true);
- const sections=Array.from(host.querySelectorAll('section[aria-label]')).map(e=>e.getAttribute('aria-label'));assert.ok(sections.indexOf('Preset voices')<sections.indexOf('Models'));
+ assert.match(host.textContent!,/Voice engine needs setup/);assert.ok(!host.textContent!.includes('Not downloaded'));assert.equal(button('Preview').disabled,true);
+ const sections=Array.from(host.querySelectorAll('section[aria-label],details[aria-label]')).map(e=>e.getAttribute('aria-label'));assert.ok(sections.indexOf('Preset voices')<sections.indexOf('Models'));
+ assert.ok(button('Set up voice engine'));await act(async()=>button('Set up voice engine').click());assert.ok(host.querySelector('[aria-label="Approve voice engine setup"]'));assert.match(host.textContent!,/Existing model weights stay where they are/);
+ assert.equal(setupRequested,null);await act(async()=>button('Approve installation').click());await waitFor(()=>setupRequested!==null&&!button('Preview').disabled);assert.ok(setupRequested.consent.manifestId);assert.ok(setupRequested.consent.destination);assert.ok(setupRequested.consent.networkBytes>0);
 });}finally{await act(async()=>third.unmount());globalThis.fetch=realFetch;await unavailable.close();}
 finishEvidenceSuite('v6861-voice-studio');

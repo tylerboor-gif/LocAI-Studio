@@ -8,9 +8,9 @@ Baseline `9b9152cf9db157c0ece2f2b65c2d00f630976d09` (v6.8.6, requalified PASS 34
 
 **STOP AT GATE S — Gates 0, A–F and D2 are implemented and pushed. The temporary smoke panel, owner instructions and browser evidence are ready. OWNER-MAC ACCEPTANCE PENDING.**
 
-**Current corrective:** owner weights confirmed present; missing TTS interpreter. Read [RUNTIME_REPAIR.md](RUNTIME_REPAIR.md). Cache discovery/runtime/UI correction implemented; actual Mac synthesis is pending.
+**Current corrective:** manual runtime setup rejected. Application-managed consent/progress/retry/reconnection and automatic native build orchestration implemented; see [MANAGED_SETUP.md](MANAGED_SETUP.md). Existing weights preserved. Actual Mac setup/build/synthesis acceptance pending.
 
-**Owner step:** follow [SMOKE_PANEL.md](SMOKE_PANEL.md), paste Copy results and native build/check output, then explicitly accept Gate S. Builder resumes only from those results. H/version bump/qualification remain pending.
+**Owner step:** follow [SMOKE_PANEL.md](SMOKE_PANEL.md), paste Copy results and any in-app setup/native-build error, then explicitly accept Gate S. Builder resumes only from those results. H/version bump/qualification remain pending.
 
 ## Gates
 

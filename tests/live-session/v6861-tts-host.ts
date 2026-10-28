@@ -9,6 +9,7 @@ provesRan({claim:['v6861.tts_host'],id:'v6861.e.worker_http',evidence:'productio
 const L=await ttsLauncher('all-downloaded',{LOCAI_TTS_IDLE_UNLOAD_MS:'80'});
 try {
  await provesAsync({claim:['v6861.tts_host'],id:'v6861.e.models_consent_download',evidence:['production-callsite','production-behavior'],sourceRef:'launcher /tai/tts models/download/delete (fixture backend)'},async()=>{
+  assert.equal((await L.request('setup',{})).status,403,'runtime installation requires explicit consent');
   const models=(await (await L.request('models')).json()).models; assert.equal(models.length,7); assert.ok(models.every((m:any)=>m.fixture&&m.bytes>0&&m.sizeSource==='disk'));
   const model=models[0];assert.equal((await L.request('download',{model:model.id})).status,403);
   assert.equal((await L.request('download',{model:model.id,consent:{model:model.id,bytes:1}})).status,409);

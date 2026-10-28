@@ -43,11 +43,12 @@ Focused checks (Linux simulation/fixtures, never Mac acceptance):
 
 ## Next step — owner only
 
-Follow [SMOKE_PANEL.md](SMOKE_PANEL.md). On the Mac: pull this branch, install/check
-mlx-audio 0.5.9 separately, native-build/native-check, import the reference WAV,
-confirm real model downloads in the UI, run the guided checks and paste the JSON.
-No owner reference WAV, actual MLX/audio, long meeting, power/heat, Notes UI or
-macOS native build has been accepted by this cloud session.
+Follow [MANAGED_SETUP.md](MANAGED_SETUP.md) and the smoke panel. Use the normal
+LocAI workflow; native freshness/builds are automatic. In Voice Studio, approve
+one-time voice engine setup if needed, then preview existing installed voices.
+No owner Python commands, shell exports, duplicate model downloads or repeated
+manual native build/check steps. Paste the smoke JSON and in-app errors here.
+Actual Mac setup, native compilation and audible synthesis remain pending.
 
 STOP. After separately authorized acceptance/results, fix only demonstrated
 failures (at most two smoke rounds), then H. H removes the panel and temporary

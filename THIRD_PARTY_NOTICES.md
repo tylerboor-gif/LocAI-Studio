@@ -75,3 +75,7 @@ THE SOFTWARE.
   <https://huggingface.co/mlx-community>
 
 Cloning is for voices the owner designed, owns, or has permission to use.
+
+## Managed voice runtime (owner-invoked acquisition)
+
+CPython 3.11.13 uses the Python Software Foundation license: <https://docs.python.org/3.11/license.html>. The pinned Apple Silicon distribution is from python-build-standalone release 20250818: <https://github.com/astral-sh/python-build-standalone/releases/tag/20250818>. Runtime archive and wheel SHA-256 pins are in `scripts/tts-runtime/manifest.json`; installed distributions retain their upstream license metadata. No runtime or model weights are bundled in LocAI.

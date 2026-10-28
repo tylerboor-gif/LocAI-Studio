@@ -127,6 +127,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   /* v6.8.5 M9 — background layer (Always on): calendar watch queueing reminders for Test Lab. */
   /* v6.8.6.1 Gate E — TAI's local voice engine (Qwen3-TTS via mlx-audio, a sibling worker; LOCAI_TTS_FIXTURE=1 in tests). */
   const tts = createTtsService({ selfRoot, envValue, now, playPreview: async ({ pcm16, sampleRate, text }) => {
+    await native.ready('voice');
     const utteranceId = `tts-preview-${now()}`;
     await native.supervisor.invoke('voice', 'voice', 'playAudio', { utteranceId, replyId: utteranceId, text, seq: 1, pcm16, sampleRate, last: true, final: true }, { deadlineMs: 8000 });
   }, ...(envValue('LOCAI_TAI_VOICES_DIR') ? { voicesDir: envValue('LOCAI_TAI_VOICES_DIR') } : native.mode === 'fixture' ? { voicesDir: mkdtempSync(join(tmpdir(), 'locai-tai-voices-')) } : {}) });
@@ -253,7 +254,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   }
   function prefetch(f) { if (!jobs.has(f.utteranceId)) startJob(f); }
   function abortGenerated() { for (const j of jobs.values()) { j.ac.abort(); j.wake?.(); } jobs.clear(); }
-  const voiceInvoke = (op, args) => native.supervisor.invoke('voice', 'voice', op, args, { deadlineMs: 5000 });
+  const voiceInvoke = async (op, args) => { await native.ready('voice'); return native.supervisor.invoke('voice', 'voice', op, args, { deadlineMs: 5000 }); };
   async function speakGenerated(f) {
     tts.setIdleMinutes(f.idleUnloadMin);
     const job = jobs.get(f.utteranceId) && jobs.get(f.utteranceId).voiceId === f.voiceId && jobs.get(f.utteranceId).text === f.text ? jobs.get(f.utteranceId) : startJob(f);
