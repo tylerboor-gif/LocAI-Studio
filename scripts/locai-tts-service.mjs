@@ -28,6 +28,7 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { resolvePath } from './locai-local-services.mjs';
 import { createTtsRuntime } from './locai-tts-runtime.mjs';
+import ttsModels from './tts-models.json' with { type: 'json' };
 import { discoverTtsCache } from './locai-tts-cache.mjs';
 import { createVoiceStore, voicesDirFor } from './tai-store/voices.mjs';
 
@@ -36,15 +37,7 @@ export const MLX_AUDIO_VERSION = '0.5.9';
 export const TTS_MAX_TEXT = 400;
 export const TTS_SAMPLE_RATE = 24000;
 /** The Qwen3-TTS models LocAI knows (mlx-community conversions; exact repo names VERIFY on the owner's Mac). */
-export const TTS_MODELS = Object.freeze([
-  { id: 'base-1.7b-8bit', role: 'base', label: 'Base 1.7B · 8-bit', repo: 'mlx-community/Qwen3-TTS-12Hz-1.7B-Base-8bit', preferred: true },
-  { id: 'base-1.7b-4bit', role: 'base', label: 'Base 1.7B · 4-bit', repo: 'mlx-community/Qwen3-TTS-12Hz-1.7B-Base-4bit' },
-  { id: 'base-0.6b-8bit', role: 'base', label: 'Base 0.6B · 8-bit', repo: 'mlx-community/Qwen3-TTS-12Hz-0.6B-Base-8bit' },
-  { id: 'design-1.7b-8bit', role: 'design', label: 'VoiceDesign 1.7B · 8-bit', repo: 'mlx-community/Qwen3-TTS-12Hz-1.7B-VoiceDesign-8bit', preferred: true },
-  { id: 'custom-1.7b-4bit', role: 'custom', label: 'CustomVoice 1.7B · 4-bit', repo: 'mlx-community/Qwen3-TTS-12Hz-1.7B-CustomVoice-4bit', preferred: true },
-  { id: 'custom-1.7b-8bit', role: 'custom', label: 'CustomVoice 1.7B · 8-bit', repo: 'mlx-community/Qwen3-TTS-12Hz-1.7B-CustomVoice-8bit' },
-  { id: 'custom-0.6b-8bit', role: 'custom', label: 'CustomVoice 0.6B · 8-bit', repo: 'mlx-community/Qwen3-TTS-12Hz-0.6B-CustomVoice-8bit' },
-]);
+export const TTS_MODELS = Object.freeze(ttsModels);
 export const ROLE_COPY = Object.freeze({ base: 'Clones a saved voice from its clip and exact words (TAI’s own voice)', design: 'Designs a new voice from a description', custom: 'Preset voices, with style instructions' });
 /** Presets and descriptions verified from the official CustomVoice card; metadata only, no weights. */
 export const PRESET_VOICES = Object.freeze([
@@ -182,13 +175,14 @@ function createWorkerBackend({ selfRoot, python, spawnImpl = spawn, fetchImpl = 
     async remove(model) { await ensure(); return json(await call('/delete', { repo: model.repo })); },
     async unload() { if (port) await json(await call('/unload', {})); },
     async synthesize(req, onChunk, signal) {
-      await ensure(); let metrics = null, err = null;
+      await ensure(); let metrics = null, err = null, samples = 0, completed = false;
       const cancel = () => { void call('/cancel', {}).catch(() => undefined); };
       signal?.addEventListener('abort', cancel, { once: true });
       try {
-      await ndjson(await call('/synthesize', req, { signal }), p => { if (p.type === 'audio') onChunk({ seq: p.seq, sampleRate: p.sampleRate, pcm16: p.pcm16, samples: Buffer.byteLength(p.pcm16, 'base64') / 2 }); if (p.type === 'metrics') metrics = p; if (p.type === 'error') err = p; });
+      await ndjson(await call('/synthesize', req, { signal }), p => { if (p.type === 'audio') { const count = Buffer.byteLength(p.pcm16, 'base64') / 2; samples += count; onChunk({ seq: p.seq, sampleRate: p.sampleRate, pcm16: p.pcm16, samples: count }); } if (p.type === 'metrics') metrics = p; if (p.type === 'completed') completed = true; if (p.type === 'error') err = p; });
       if (err) throw Object.assign(new Error(err.message), { code: err.code });
       if (!metrics) throw Object.assign(new Error('The voice stream ended without completion metrics.'), { code: 'synthesis' });
+      if (!completed || !samples) throw Object.assign(new Error('The voice stream did not complete with generated audio.'), { code: 'no-audio' });
       return metrics;
       } finally { signal?.removeEventListener('abort', cancel); }
     },
@@ -235,9 +229,10 @@ export function createTtsService({ selfRoot, envValue, now = () => Date.now(), s
     // Cache presence is independent of worker readiness. No interpreter is needed to see existing weights.
     if (!fixture && !existsSync(python)) facts = cached;
     else { try { facts = await backend.models(); } catch { facts = cached; } }
-    facts = facts.map(f => cached.find(c => c.repo === f.repo && c.downloaded === true) ?? f);
+    facts = facts.map(f => { const c = cached.find(c => c.repo === f.repo); return c ? { ...f, ...c, ...(f.error ? { workerError: f.error } : {}) } : f; });
 
     const list = TTS_MODELS.map(m => { const f = facts.find(x => x.repo === m.repo) ?? {}; return { ...m, roleCopy: ROLE_COPY[m.role], downloaded: f.downloaded === true ? true : f.downloaded === false ? false : null, discovery: f.discovery ?? (typeof f.downloaded === 'boolean' ? 'verified' : 'unavailable'), bytes: typeof f.bytes === 'number' ? f.bytes : null, sizeSource: f.sizeSource ?? 'unknown', ...(f.offered ? { offered: f.offered } : {}), ...(f.license ? { license: f.license } : {}),
+      weightsPresent: f.weightsPresent ?? null, snapshotResolvable: f.snapshotResolvable ?? null, snapshot: f.snapshot ?? null, cacheError: f.error ?? null, workerError: f.workerError ?? null,
       lastMetrics: metrics.find(x => x.repo === m.repo) ?? null, downloading: downloads.get(m.id) ?? null, ...(backend.fixture ? { fixture: true } : {}) }; });
     factsCache = { at: now(), list };
     return list;

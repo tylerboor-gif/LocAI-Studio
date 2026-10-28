@@ -21,13 +21,13 @@ if len(sys.argv) > 1:
     class Progress:
         def __init__(self, total=9): self.n = 0; self.total = total
         def update(self, n=1): self.n += n
-    def snapshot(repo, tqdm_class):
+    def snapshot(repo, tqdm_class, **kwargs):
         Path(cache.name, 'fixture.txt').write_bytes(b'fake-data')
         progress = tqdm_class(total=9); progress.update(9)
         return cache.name
     hub = types.ModuleType('huggingface_hub')
     hub.snapshot_download = snapshot
-    hub.scan_cache_dir = lambda: types.SimpleNamespace(repos=[types.SimpleNamespace(repo_id='mlx-community/Qwen3-TTS-test', revisions=[types.SimpleNamespace(commit_hash='fixture')])], delete_revisions=lambda *revs: types.SimpleNamespace(execute=lambda: None))
+    hub.scan_cache_dir = lambda **kwargs: types.SimpleNamespace(repos=[types.SimpleNamespace(repo_id='mlx-community/Qwen3-TTS-12Hz-1.7B-CustomVoice-4bit', revisions=[types.SimpleNamespace(commit_hash='fixture')])], delete_revisions=lambda *revs: types.SimpleNamespace(execute=lambda: None))
     auto = types.ModuleType('tqdm.auto'); auto.tqdm = Progress
     sys.modules['huggingface_hub'] = hub; sys.modules['tqdm.auto'] = auto
     w.pcm16 = lambda raw: raw
@@ -45,7 +45,7 @@ try:
     assert call('/health', token='wrong')[0] == 403
     assert json.loads(call('/health')[1])['state'] == 'ready'
     assert call('/synthesize', {'mode':'preset','repo':'other','text':'x','speaker':'Ryan'})[0] == 400
-    body = dict(mode='preset', repo='mlx-community/Qwen3-TTS-test', speaker='Ryan', text='hello')
+    body = dict(mode='preset', repo='mlx-community/Qwen3-TTS-12Hz-1.7B-CustomVoice-4bit', speaker='Ryan', text='hello')
     assert call('/synthesize', {**body,'text':'x'*401})[0] == 400
     assert call('/download', {'repo':'unapproved-repo'})[0] == 400
     download = [json.loads(x) for x in call('/download', {'repo':body['repo']})[1].splitlines()]

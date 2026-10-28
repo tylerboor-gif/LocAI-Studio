@@ -8,11 +8,9 @@ Baseline `9b9152cf9db157c0ece2f2b65c2d00f630976d09` (v6.8.6, requalified PASS 34
 
 **STOP AT GATE S — Gates 0, A–F and D2 are implemented and pushed. The temporary smoke panel, owner instructions and browser evidence are ready. OWNER-MAC ACCEPTANCE PENDING.**
 
-**Current corrective:** manual runtime setup rejected. Application-managed consent/progress/retry/reconnection and automatic native build orchestration implemented; see [MANAGED_SETUP.md](MANAGED_SETUP.md). Existing weights preserved. Actual Mac setup/build/synthesis acceptance pending.
+**Current corrective:** owner confirms installed weights, managed runtime installed and worker READY, but Ryan preview failed cache lookup. Launcher/worker now share the same read-only snapshot contract (optional refs/main, configured cache roots, verified complete shards). Typed sanitized cache/load/generation errors and separate weights/snapshot/model/synthesis diagnostics are preserved. See [CACHE_PREVIEW_REPAIR.md](CACHE_PREVIEW_REPAIR.md). Startup race fix `7f36499` preserved; owner native-check PASS accepted. **Actual generated audible speech remains unverified.**
 
-**Startup regression correction (after `a8dfb46`):** owner Mac native-check PASS accepted; no repeat requested. Dev startup now awaits the existing TAI initialization promise before using its coalesced native builder, with the same preflight report validation used by production build (`ok:false` fails). Incremental compilation and Qwen setup/cache code preserved. Focused `v6861-dev-startup`: 3 PASS through actual npm/dev launcher, dynamic import, native coordinator, HTTP and Vite (delayed import; successful, failed-report and rejected compiler outcomes simulated on Linux). Managed setup: 2 PASS. JS syntax/diff checks PASS. Ordinary unmodified Linux `npm run dev` smoke PASS; macOS compilation/audio remain owner verification using ordinary `npm run dev`. STOP at S; no H/version bump/full grid.
-
-**Owner step:** follow [SMOKE_PANEL.md](SMOKE_PANEL.md), paste Copy results and any in-app setup/native-build error, then explicitly accept Gate S. Builder resumes only from those results. H/version bump/qualification remain pending.
+**Owner step:** one ordinary in-app Ryan Preview as described in [CACHE_PREVIEW_REPAIR.md](CACHE_PREVIEW_REPAIR.md). Report audible generated speech or the displayed error; Gate S acceptance remains pending. Builder resumes only from those results. H/version bump/qualification remain pending.
 
 ## Gates
 

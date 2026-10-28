@@ -18,6 +18,8 @@ No text, audio or paths are printed to the console. Model files are read from th
 (HF_HUB_OFFLINE for loads); downloading is a separate, explicit call.
 """
 import base64, json, os, resource, subprocess, sys, threading, time
+import re, io, contextlib
+from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PROTOCOL = "locai-tts/1"
@@ -25,6 +27,93 @@ MLX_AUDIO_VERSION = "0.5.9"
 MAX_TEXT = 400
 MAX_BODY = 64 * 1024
 MAX_DESIGN_BODY = 1024
+KNOWN_REPOS = {m['repo'] for m in json.loads(Path(__file__).with_name('tts-models.json').read_text())}
+
+
+def diagnostic(error):
+    """Keep exception category/details without home paths, credentials or control characters."""
+    message = str(error).replace(str(cache_root()), '<hf-cache>').replace(str(Path.home()), '~')
+    message = re.sub(r'https?://\S+', '[url]', message)
+    message = re.sub(r'(?i)(?:hf_[a-z0-9]+|bearer\s+\S+|(?:token|password|secret)\s*[=:]\s*\S+)', '[redacted]', message)
+    return re.sub(r'[\x00-\x1f\x7f]', ' ', f'{type(error).__name__}: {message}')[:500]
+
+
+def cache_root():
+    return Path(os.environ.get('HF_HUB_CACHE') or os.environ.get('HUGGINGFACE_HUB_CACHE') or
+                str(Path(os.environ.get('HF_HOME') or str(Path(os.environ.get('XDG_CACHE_HOME') or str(Path.home() / '.cache')) / 'huggingface')) / 'hub')).absolute()
+
+
+def cached_snapshot(repo):
+    """Read-only contract shared with locai-tts-cache.mjs: main first, then sorted
+    snapshots; valid config, resolving repository-local files and complete weight shards.
+    refs/main is optional. No caller path, Hub lookup, cache repair or download."""
+    if repo not in KNOWN_REPOS:
+        raise WorkerError('repo', 'Only Qwen3-TTS models known to LocAI.')
+    root = cache_root()
+    try:
+        root.stat()
+        if not root.is_dir(): raise ValueError('Configured cache root is not a directory')
+    except (OSError, ValueError) as e:
+        raise WorkerError('cache-resolution', diagnostic(e), 424) from e
+    base = root / ('models--' + repo.replace('/', '--'))
+    try:
+        base.stat()
+    except FileNotFoundError as e:
+        if base.is_symlink():
+            raise WorkerError('cache-resolution', diagnostic(e), 424) from e
+        raise WorkerError('not-downloaded', 'Model repository is absent from the configured cache.', 409) from e
+    except OSError as e:
+        raise WorkerError('cache-resolution', diagnostic(e), 424) from e
+    try:
+        snapshots = base / 'snapshots'
+        names = sorted(p.name for p in snapshots.iterdir())
+        try:
+            main = (base / 'refs' / 'main').read_text().strip()
+            if main in names: names = [main] + [n for n in names if n != main]
+        except FileNotFoundError:
+            pass
+        last_error = None
+        for name in names:
+            if not re.fullmatch(r'[a-zA-Z0-9_-]+', name): continue
+            try:
+                directory = snapshots / name
+                if snapshots.is_symlink() or directory.is_symlink() or base.is_symlink():
+                    raise ValueError('Repository/snapshot directories must not be symlinks')
+                files = []
+                def walk(folder):
+                    for entry in sorted(folder.iterdir()):
+                        target = entry.resolve(strict=True)
+                        if not target.is_relative_to(base.resolve()): raise ValueError('Snapshot link escapes selected repository')
+                        if entry.is_dir():
+                            if entry.is_symlink(): raise ValueError('Snapshot directory link is unsupported')
+                            walk(entry)
+                        elif entry.is_file(): files.append(entry)
+                        else: raise ValueError('Snapshot entry is not a regular file')
+                walk(directory)
+                config = json.loads((directory / 'config.json').read_text())
+                if not isinstance(config, dict): raise ValueError('Invalid model configuration')
+                weights = [f for f in files if re.search(r'\.(safetensors|bin)$', f.name) and f.stat().st_size > 0]
+                if not any(f.parent == directory for f in weights): raise ValueError('Snapshot has no complete model weights')
+                for index in [f for f in files if f.name.endswith('.index.json')]:
+                    mapping = json.loads(index.read_text()).get('weight_map', {})
+                    for shard in mapping.values():
+                        if not isinstance(shard, str) or '..' in shard or Path(shard).is_absolute() or directory / shard not in files or not (directory / shard).stat().st_size:
+                            raise ValueError('Incomplete or unsafe weight shard')
+                for weight in weights:
+                    match = re.fullmatch(r'(.+)-(\d+)-of-(\d+)(\.(?:safetensors|bin))', weight.name)
+                    if match:
+                        prefix, part, total, suffix = match.groups()
+                        if not 0 < int(total) <= 10000 or not 0 < int(part) <= int(total): raise ValueError('Invalid shard count')
+                        for i in range(1, int(total) + 1):
+                            shard = weight.with_name(f'{prefix}-{i:0{len(part)}d}-of-{total}{suffix}')
+                            if shard not in weights: raise ValueError('Incomplete weight shards')
+                return {'repo': repo, 'downloaded': True, 'weightsPresent': True, 'snapshotResolvable': True,
+                        'snapshot': name, 'bytes': sum(f.stat().st_size for f in files), 'sizeSource': 'cache-snapshot', 'discovery': 'verified'}, directory
+            except (OSError, ValueError, TypeError, AttributeError) as e:
+                last_error = e
+        raise last_error or ValueError('No valid cached snapshot')
+    except (OSError, ValueError, TypeError, AttributeError) as e:
+        raise WorkerError('cache-resolution', diagnostic(e), 424) from e
 
 
 class WorkerError(Exception):
@@ -42,7 +131,7 @@ def validate_synth(body):
     if mode not in ("preset", "clone", "design"):
         raise WorkerError("mode", "mode must be preset, clone or design.")
     repo = body.get("repo")
-    if not isinstance(repo, str) or not repo.startswith("mlx-community/Qwen3-TTS-"):
+    if not isinstance(repo, str) or repo not in KNOWN_REPOS:
         raise WorkerError("repo", "Only Qwen3-TTS models known to LocAI.")
     if mode == "preset" and not isinstance(body.get("speaker"), str):
         raise WorkerError("speaker", "A preset voice needs a speaker.")
@@ -74,21 +163,36 @@ class MlxAudioRuntime:
         from mlx_audio.tts.utils import load_model
         self.mx, self.load_model, self.version = mx, load_model, version
         self.repo, self.model, self.load_ms = None, None, None
+        self.resolution = None
 
     def local_path(self, repo):
-        from huggingface_hub import snapshot_download
-        return snapshot_download(repo, local_files_only=True)
+        self.resolution, path = cached_snapshot(repo)
+        return path
 
     def ensure(self, repo):
         if self.repo == repo and self.model is not None:
             return False
         self.unload()
+        self.resolution = None
         try:
             path = self.local_path(repo)
-        except Exception:
-            raise WorkerError("not-downloaded", "That voice model is not downloaded yet.", 409)
+        except WorkerError:
+            raise
+        except Exception as e:
+            raise WorkerError('cache-resolution', diagnostic(e), 424) from e
         t0 = time.perf_counter()
-        self.model = self.load_model(path)
+        # Pinned mlx-audio accepts an existing local Path and loads its tokenizer
+        # from that directory. No Hub lookup or repo id is passed to the loader.
+        load_log = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(load_log), contextlib.redirect_stderr(load_log):
+                self.model = self.load_model(path)
+            if self.model is None: raise ValueError('load_model returned no model')
+            if getattr(self.model, 'tokenizer', None) is None or getattr(self.model, 'speech_tokenizer', None) is None:
+                raise ValueError('Qwen3-TTS loaded without its text or speech tokenizer. ' + load_log.getvalue()[-350:])
+        except Exception as e:
+            self.model = None
+            raise WorkerError('model-load', diagnostic(e), 424) from e
         self.repo, self.load_ms = repo, (time.perf_counter() - t0) * 1000
         return True
 
@@ -123,26 +227,18 @@ class MlxAudioRuntime:
 
 
 def model_facts(repos):
-    """Downloaded state and size for each repo: on disk if cached, else the Hub's file metadata now, else unknown."""
+    """The same read-only cached-snapshot contract as launcher discovery."""
     out = []
-    try:
-        from huggingface_hub import scan_cache_dir, HfApi
-        cached = {r.repo_id: r for r in scan_cache_dir().repos}
-        api = HfApi()
-    except Exception as e:  # huggingface_hub missing: report honestly
-        return [{"repo": r, "downloaded": None, "discovery": "unavailable", "bytes": None, "sizeSource": "unknown", "error": str(e)[:160]} for r in repos]
     for repo in repos:
-        if repo in cached:
-            out.append({"repo": repo, "downloaded": True, "bytes": cached[repo].size_on_disk, "sizeSource": "disk"})
-            continue
         try:
-            info = api.model_info(repo, files_metadata=True)
-            size = sum((s.size or 0) for s in (info.siblings or []))
-            card = getattr(info, "card_data", None) or getattr(info, "cardData", None)
-            lic = card.get("license") if isinstance(card, dict) else getattr(card, "license", None) if card else None
-            out.append({"repo": repo, "downloaded": False, "bytes": size or None, "sizeSource": "hub" if size else "unknown", "license": lic})
-        except Exception as e:
-            out.append({"repo": repo, "downloaded": False, "bytes": None, "sizeSource": "unknown", "offered": "not-found" if "404" in str(e) else "unknown"})
+            facts, _ = cached_snapshot(repo)
+            out.append(facts)
+        except WorkerError as e:
+            missing = e.code == 'not-downloaded'
+            out.append({'repo': repo, 'downloaded': False if missing else None,
+                        'weightsPresent': False if missing else None, 'snapshotResolvable': False,
+                        'bytes': None, 'sizeSource': 'unknown', 'discovery': 'verified' if missing else 'unavailable',
+                        'error': {'code': e.code, 'message': str(e)}})
     return out
 
 
@@ -160,7 +256,8 @@ def resident_mb():
 def serve(token, port=0, runtime_factory=None):
     if not token:
         raise WorkerError("auth", "Missing per-spawn worker token.", 403)
-    state = {"state": "starting", "protocol": PROTOCOL, "runtime": None, "loaded": None, "busy": False, "lastMetrics": None, "error": None}
+    state = {"state": "starting", "protocol": PROTOCOL, "runtime": None, "loaded": None, "busy": False, "lastMetrics": None, "error": None,
+             "synthesis": {"repo": None, "weightsPresent": None, "snapshotResolvable": None, "modelLoaded": False, "synthesisReady": False, "error": None}}
     runtime = None
     lock = threading.Lock()
     cancel = threading.Event()
@@ -206,12 +303,14 @@ def serve(token, port=0, runtime_factory=None):
                     self.send_json(200, {"models": model_facts(repos)}); return
                 if self.path == "/delete":
                     repo = body.get("repo")
+                    if repo not in KNOWN_REPOS: raise WorkerError('repo', 'Only Qwen3-TTS models known to LocAI.')
                     from huggingface_hub import scan_cache_dir
-                    cache = scan_cache_dir()
+                    cache = scan_cache_dir(cache_dir=cache_root())
                     revs = [rev.commit_hash for r in cache.repos if r.repo_id == repo for rev in r.revisions]
                     if runtime is not None and runtime.repo == repo:
                         if state["busy"]: raise WorkerError("busy", "That model is speaking right now.", 409)
                         runtime.unload(); state["loaded"] = None
+                        state['synthesis'].update(modelLoaded=False, synthesisReady=False)
                     if revs: cache.delete_revisions(*revs).execute()
                     self.send_json(200, {"ok": True, "deleted": bool(revs)}); return
                 if self.path == "/download":
@@ -219,7 +318,9 @@ def serve(token, port=0, runtime_factory=None):
                 if self.path == "/unload":
                     if state["busy"]: raise WorkerError("busy", "Not while speaking.", 409)
                     if runtime is not None: runtime.unload()
-                    state["loaded"] = None; self.send_json(200, {"ok": True}); return
+                    state["loaded"] = None
+                    state['synthesis'].update(modelLoaded=False, synthesisReady=False)
+                    self.send_json(200, {"ok": True}); return
                 if self.path != "/synthesize":
                     self.send_json(404, {"error": "unknown route"}); return
                 mode, repo, text = validate_synth(body)
@@ -236,7 +337,7 @@ def serve(token, port=0, runtime_factory=None):
 
         def download(self, body):
             repo = body.get("repo")
-            if not isinstance(repo, str) or not repo.startswith("mlx-community/Qwen3-TTS-"):
+            if not isinstance(repo, str) or repo not in KNOWN_REPOS:
                 raise WorkerError("repo", "Only Qwen3-TTS models known to LocAI.")
             emit = self.stream()
             try:
@@ -249,18 +350,25 @@ def serve(token, port=0, runtime_factory=None):
                         try: emit({"type": "progress", "bytes": int(self.n), "total": int(self.total or 0)})
                         except Exception: pass
                         return r
-                path = snapshot_download(repo, tqdm_class=Progress)
+                path = snapshot_download(repo, cache_dir=cache_root(), tqdm_class=Progress)
                 emit({"type": "done", "repo": repo, "bytes": sum(os.path.getsize(os.path.join(d, f)) for d, _, fs in os.walk(path) for f in fs)})
             except Exception as e:
                 emit({"type": "error", "message": str(e)[:240]})
 
         def synthesize(self, mode, repo, body):
             state["busy"] = True; cancel.clear()
+            state['lastMetrics'] = None
+            state['synthesis'] = {'repo': repo, 'weightsPresent': None, 'snapshotResolvable': None,
+                                  'modelLoaded': False, 'synthesisReady': False, 'error': None}
             emit = self.stream()
             try:
                 t0 = time.perf_counter()
                 loaded = runtime.ensure(repo)
                 state["loaded"] = repo
+                resolution = getattr(runtime, 'resolution', None)
+                state['synthesis'].update(weightsPresent=resolution.get('weightsPresent') if resolution else None,
+                                          snapshotResolvable=resolution.get('snapshotResolvable') if resolution else None,
+                                          snapshot=resolution.get('snapshot') if resolution else None, modelLoaded=True)
                 load_ms = runtime.load_ms if loaded else 0
                 emit({"type": "started", "repo": repo, "loadMs": load_ms})
                 g0, first, samples, seq, rate = time.perf_counter(), None, 0, 0, 24000
@@ -271,16 +379,26 @@ def serve(token, port=0, runtime_factory=None):
                     seq += 1; samples += len(raw) // 2
                     emit({"type": "audio", "seq": seq, "sampleRate": rate, "pcm16": base64.b64encode(raw).decode()})
                 gen = time.perf_counter() - g0
+                if not samples and not cancel.is_set():
+                    raise WorkerError('no-audio', 'The model returned no generated audio.', 424)
                 audio_sec = samples / rate if rate else 0
                 metrics = {"type": "metrics", "loadMs": load_ms, "ttfaMs": first, "genMs": gen * 1000, "audioSec": audio_sec,
                            "rtf": (gen / audio_sec) if audio_sec else None, "totalMs": (time.perf_counter() - t0) * 1000,
                            "peakMemoryGb": runtime.peak_memory_gb(), "rssMb": resident_mb(), "cancelled": cancel.is_set()}
                 state["lastMetrics"] = metrics
+                state['synthesis']['synthesisReady'] = samples > 0 and not cancel.is_set()
                 emit(metrics); emit({"type": "completed", "samples": samples})
             except WorkerError as e:
+                resolution = getattr(runtime, 'resolution', None)
+                state['loaded'] = getattr(runtime, 'repo', None)
+                state['synthesis'].update(weightsPresent=resolution.get('weightsPresent') if resolution else (False if e.code == 'not-downloaded' else None),
+                                          snapshotResolvable=bool(resolution), modelLoaded=state['loaded'] == repo,
+                                          error={'code': e.code, 'message': str(e)})
                 emit({"type": "error", "code": e.code, "message": str(e)})
             except Exception as e:
-                emit({"type": "error", "code": "synthesis", "message": str(e)[:240]})
+                error = {'code': 'synthesis', 'message': diagnostic(e)}
+                state['synthesis']['error'] = error
+                emit({"type": "error", **error})
 
     server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     print(json.dumps({"protocol": PROTOCOL, "port": server.server_address[1]}), flush=True)
