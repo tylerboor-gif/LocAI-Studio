@@ -97,3 +97,24 @@
 .tai-v6861-smoke .locai-pill { white-space: nowrap; }
 
 .ttune-voice-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+/* The existing mobile shell can leave a very narrow main column. Keep new surfaces within it. */
+.ttune-voice-studio, .ttune-voice-section { grid-template-columns: minmax(0, 1fr); }
+.ttune-voice-studio > *, .ttune-voice-section > *, .ttune-voice-actions > * { min-width: 0; max-width: 100%; }
+.ttune-voice-studio .tai-chip { display: inline-block; box-sizing: border-box; max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
+.ttune-voice-studio .locai-pill { box-sizing: border-box; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.ttune-voice-studio :is(h3,h4) { white-space: normal; overflow-wrap: anywhere; }
+@media (max-width: 600px) {
+  /* Only while the new studio is open: give its controls the narrow window's width.
+     TAI Companion remains in the header and restores the normal navigation column. */
+  .app-shell:has([data-voice-studio]) { --sidebar-w: 0px; }
+  .app-shell:has([data-voice-studio]) > .sidebar { visibility: hidden; padding: 0; border: 0; }
+}
+/* The composer is always dark, including in the light app theme. Keep its Stop pill readable. */
+:is(.tai-panel[data-taui], .tai-whisper) .tai-void .taui-composer-bar .taui-scribe-strip .locai-pill {
+  flex: 0 0 auto; color: var(--void-ink); border-color: var(--void-pill-border); background: rgba(255,255,255,.03);
+}
+.taui-scribe-readout { overflow: hidden; }
+.taui-scribe-head { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* A long live line must not become the grid's minimum width and push Stop outside the composer. */
+:is(.tai-panel[data-taui], .tai-whisper) .tai-void:has(.taui-scribe-strip) { grid-template-columns: minmax(0,1fr); }
+.taui-composer-bar:has(.taui-scribe-strip) { min-width: 0; max-width: 100%; }

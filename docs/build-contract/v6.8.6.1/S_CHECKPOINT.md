@@ -13,7 +13,10 @@ transcripts and minutes/project file counts are checked unchanged.
 Browser review fixes: studio action rows no longer inherit the calibration
 sticky toolbar; Qwen-only hides the Apple default entry; saved voice counts
 update automatic Both; persisted idle unload is applied on generated speech.
-These are directly related to the new surfaces, not unrelated refactors.
+The new studio also reclaims the navigation column below 600px only while
+open, and long scribe lines stay within the composer grid with a readable Stop
+pill. The generated-playback check now uses simulated spoken “stop” and requires
+a native bargeIn receipt. These are directly related to the new surfaces, not unrelated refactors.
 
 Focused checks on this increment:
 - live-session `v6861-smoke-panel v6861-tts`: all 3 files pass (18 rows).

@@ -34,10 +34,11 @@ export function saveTtsPrefs(patch: Partial<TtsPrefs>): TtsPrefs {
 }
 export const subscribeTtsPrefs = (f: () => void) => { listeners.add(f); return () => { listeners.delete(f); }; };
 export const ttsPrefsRevision = () => revision;
-export function resetTtsPrefsForTests() { cache = null; savedVoiceCount = 0; fallbacks.length = 0; try { globalThis.localStorage?.removeItem(KEY); } catch { /* none */ } revision++; }
+export function resetTtsPrefsForTests() { cache = null; savedVoiceCount = 0; fallbacks.length = 0; try { globalThis.localStorage?.removeItem(KEY); globalThis.localStorage?.removeItem(COUNT_KEY); } catch { /* none */ } revision++; }
 /** The engines in force: the owner's choice, else Both once a Qwen3-TTS voice is saved, else Apple. */
-let savedVoiceCount = 0;
-export function noteSavedVoiceCount(n: number) { if (savedVoiceCount !== n) { savedVoiceCount = n; revision++; for (const f of listeners) f(); } }
+const COUNT_KEY = 'locai:tai:saved-voice-count:v1';
+let savedVoiceCount = (() => { try { const n = Number(globalThis.localStorage?.getItem(COUNT_KEY) ?? 0); return Number.isInteger(n) && n >= 0 && n <= 50 ? n : 0; } catch { return 0; } })();
+export function noteSavedVoiceCount(n: number) { if (savedVoiceCount !== n) { savedVoiceCount = n; try { globalThis.localStorage?.setItem(COUNT_KEY, String(n)); } catch { /* page only */ } revision++; for (const f of listeners) f(); } }
 export const effectiveEngines = (savedQwenVoices = savedVoiceCount): VoiceEngines => loadTtsPrefs().engines ?? (savedQwenVoices > 0 ? 'both' : 'apple');
 export const isQwenVoice = (id: string | null | undefined) => typeof id === 'string' && /^qwen:/.test(id);
 
