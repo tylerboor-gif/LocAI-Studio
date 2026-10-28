@@ -69,3 +69,20 @@
 .tai-voice-engines label { display: grid; gap: 4px; font-size: 12px; }
 .tai-voice-engines :is(input, select) { min-width: 0; max-width: 100%; color: var(--text); background: var(--bg2); border: 1px solid var(--border); border-radius: 8px; padding: 6px; }
 .tai-voice-engines .locai-pill { white-space: nowrap; }
+
+/* Voice studio: one glass surface with divided rows, no nested card stack. */
+.ttune-voice-studio { min-width: 0; padding: clamp(12px,2vw,24px); border: 1px solid var(--border); border-radius: 16px; background: color-mix(in srgb,var(--bg2) 45%,transparent); display: grid; gap: 14px; margin-bottom: 20px; }
+.ttune-voice-section { min-width: 0; border-top: 1px solid var(--border); padding-top: 12px; display: grid; gap: 10px; }
+.ttune-voice-section h4 { margin: 0; }
+.ttune-voice-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; min-width: 0; padding: 9px 0; border-bottom: 1px solid color-mix(in srgb,var(--border) 50%,transparent); }
+.ttune-voice-row > div { flex: 1 1 240px; min-width: 0; }
+.ttune-voice-row strong { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ttune-voice-studio p { margin: 0; text-wrap: pretty; overflow-wrap: anywhere; }
+.ttune-voice-studio label { display: grid; gap: 5px; min-width: 0; font-size: 12px; }
+.ttune-voice-studio :is(input,textarea,select) { width: 100%; box-sizing: border-box; min-width: 0; max-width: 100%; color: var(--text); background: color-mix(in srgb,var(--bg) 65%,transparent); border: 1px solid var(--border); border-radius: 8px; padding: 8px; font: inherit; }
+.ttune-voice-studio textarea { min-height: 70px; resize: vertical; }
+.ttune-voice-studio .locai-pill { white-space: nowrap; max-width: 100%; }
+.ttune-voice-studio .ttune-toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.ttune-voice-metrics { display: flex; flex-wrap: wrap; gap: 8px 16px; font-size: 12px; color: var(--text-dim); }
+.ttune-voice-confirm { padding: 10px; border: 1px solid var(--border); border-radius: 10px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.ttune-voice-confirm p { flex-basis: 100%; }

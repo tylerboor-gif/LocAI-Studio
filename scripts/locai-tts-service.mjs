@@ -201,7 +201,7 @@ export function wavFromPcm16(pcm, sampleRate = TTS_SAMPLE_RATE) {
   return Buffer.concat([h, pcm]);
 }
 
-export function createTtsService({ selfRoot, envValue, now = () => Date.now(), spawnImpl, fetchImpl, voicesDir }) {
+export function createTtsService({ selfRoot, envValue, now = () => Date.now(), spawnImpl, fetchImpl, voicesDir, playPreview }) {
   const fixture = envValue('LOCAI_TTS_FIXTURE') === '1';
   const behave = new Set(String(envValue('LOCAI_TTS_FIXTURE_BEHAVE') ?? '').split(',').map(s => s.trim()).filter(Boolean));
   const python = resolvePath(envValue('LOCAI_TTS_PYTHON') || '~/locai-tts/.venv/bin/python', selfRoot);
@@ -322,6 +322,7 @@ export function createTtsService({ selfRoot, envValue, now = () => Date.now(), s
       }
       if (path === 'design' || path === 'preview') {
         const r = await wavFor(path === 'design' ? { design: String(body?.instruct ?? '').slice(0, 1024), text: String(body?.text ?? '') } : { voiceId: body?.voiceId, text: String(body?.text ?? '') });
+        if (body?.play === true) { if (!playPreview) throw new Error('LocAI Voice preview playback is unavailable.'); await playPreview({ pcm16: r.wav.subarray(44).toString('base64'), sampleRate: TTS_SAMPLE_RATE, text: String(body.text) }); }
         json(200, { audioBase64: r.wav.toString('base64'), sampleRate: TTS_SAMPLE_RATE, metrics: r.metrics, ...(path === 'design' ? { instruct: String(body?.instruct ?? '').slice(0, 1024) } : {}) });
         return true;
       }

@@ -6,9 +6,9 @@ Baseline `9b9152cf9db157c0ece2f2b65c2d00f630976d09` (v6.8.6, requalified PASS 34
 
 ## Current gate
 
-**Gates 0 and A–F complete in source/fixture checks. D2 is next. Owner-Mac acceptance remains pending.**
+**Gates 0 and A–F complete in source/fixture checks. D2 is complete. S is next. Owner-Mac acceptance remains pending.**
 
-**Resume step:** Gate D2 voice studio in Voice Calibration; then Gate S smoke panel, screenshots and owner instructions. STOP there. See `E_F_CHECKPOINT.md`.
+**Resume step:** Gate S smoke panel, screenshots and owner instructions. STOP for owner results. See `D2_CHECKPOINT.md`.
 
 ## Gates
 
@@ -19,7 +19,7 @@ Baseline `9b9152cf9db157c0ece2f2b65c2d00f630976d09` (v6.8.6, requalified PASS 34
 - [x] Gate D — Delivery and the scribing UI (screenshots pending, taken before Gate S)
 - [x] Gate E — Qwen3-TTS host
 - [x] Gate F — Playback, engine selection, fallback
-- [ ] Gate D2 — Voice Calibration voice studio
+- [x] Gate D2 — Voice Calibration voice studio
 - [ ] Gate S — Temporary smoke panel → STOP for owner
 - [ ] Gate H — Closeout → STOP
 
@@ -87,7 +87,8 @@ Verified continuation base `91047a517fe6f5371a929bff7ff31785ad1f8efd`;
 pre-development checkpoint `1b551d2` (clean branch/HEAD/remote verification).
 E/F implementation and focused results: [E_F_CHECKPOINT.md](E_F_CHECKPOINT.md).
 
-Next: D2 voice studio (§10 of the owner's attached plan), then S (§10a),
+D2 voice studio complete: [D2_CHECKPOINT.md](D2_CHECKPOINT.md).
+Next: S (§10a),
 real browser screenshots (§11), `SMOKE_PANEL.md`, push and STOP for owner testing.
 H (including version bump and release closeout) requires separate owner acceptance.
 No full grid or qualification. Gates 0 and A–D stay preserved.

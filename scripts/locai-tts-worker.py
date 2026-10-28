@@ -17,7 +17,7 @@ mlx/transformers than the source-reviewed mlx-vlm 0.7.8 the Qwen worker pins. St
 No text, audio or paths are printed to the console. Model files are read from the local cache only while generating
 (HF_HUB_OFFLINE for loads); downloading is a separate, explicit call.
 """
-import base64, json, os, resource, sys, threading, time
+import base64, json, os, resource, subprocess, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PROTOCOL = "locai-tts/1"
@@ -146,6 +146,17 @@ def model_facts(repos):
     return out
 
 
+def resident_mb():
+    """Current worker RSS (separate from MLX peak); Qwen companion RSS is captured by Gate S."""
+    try:
+        if sys.platform == "darwin":
+            return int(subprocess.check_output(["/bin/ps", "-o", "rss=", "-p", str(os.getpid())], timeout=1).strip()) / 1024
+        with open("/proc/self/statm") as f:
+            return int(f.read().split()[1]) * os.sysconf("SC_PAGE_SIZE") / 1024**2
+    except Exception:
+        return None
+
+
 def serve(token, port=0, runtime_factory=None):
     if not token:
         raise WorkerError("auth", "Missing per-spawn worker token.", 403)
@@ -176,7 +187,7 @@ def serve(token, port=0, runtime_factory=None):
             if self.path != "/health":
                 self.send_json(404, {"error": "unknown route"}); return
             rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-            self.send_json(200, {**state, "rssPeakMb": rss / (1024 * 1024 if sys.platform == "darwin" else 1024)})
+            self.send_json(200, {**state, "rssMb": resident_mb(), "rssPeakMb": rss / (1024 * 1024 if sys.platform == "darwin" else 1024)})
 
         def do_POST(self):
             nonlocal runtime
@@ -263,7 +274,7 @@ def serve(token, port=0, runtime_factory=None):
                 audio_sec = samples / rate if rate else 0
                 metrics = {"type": "metrics", "loadMs": load_ms, "ttfaMs": first, "genMs": gen * 1000, "audioSec": audio_sec,
                            "rtf": (gen / audio_sec) if audio_sec else None, "totalMs": (time.perf_counter() - t0) * 1000,
-                           "peakMemoryGb": runtime.peak_memory_gb(), "cancelled": cancel.is_set()}
+                           "peakMemoryGb": runtime.peak_memory_gb(), "rssMb": resident_mb(), "cancelled": cancel.is_set()}
                 state["lastMetrics"] = metrics
                 emit(metrics); emit({"type": "completed", "samples": samples})
             except WorkerError as e:
