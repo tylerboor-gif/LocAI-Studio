@@ -169,7 +169,13 @@ function segmentFrom(e: HelperEvent): ScribeSegment | null {
 }
 
 /** LocAI Voice's scribe events (forwarded by a voice session's adapter, or read by the standalone transport). */
+/** TEMPORARY Gate S scalar diagnostics. No transcript words/audio retained. */
+let smokeTailTimes: number[] = [], smokeMaxTailHz = 0;
+export const scribeSmokeStats = () => ({ maxTailPerSecond: smokeMaxTailHz });
 export function noteScribeEvent(e: HelperEvent): void {
+  if (e.type === 'scribeStarted') { smokeTailTimes = []; smokeMaxTailHz = 0; }
+  if (e.type === 'scribeTail') { const at = typeof e.at === 'number' ? e.at : Date.now(); smokeTailTimes = smokeTailTimes.filter(t => t > at - 1000); smokeTailTimes.push(at); smokeMaxTailHz = Math.max(smokeMaxTailHz, smokeTailTimes.length); }
+
   if (!String(e.type).startsWith('scribe') && e.type !== 'micStarted' && e.type !== 'error') return;
   if (state.phase === 'idle' || state.phase === 'done' || state.phase === 'cancelled') return;
   switch (e.type) {

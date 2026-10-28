@@ -1,3 +1,4 @@
+import { noteSavedVoiceCount } from './ttsPrefs';
 /** Owner-invoked launcher operations. No work happens on import/render. */
 export interface TtsMetrics { loadMs?: number; ttfaMs?: number; rtf?: number; totalMs?: number; peakMemoryGb?: number; rssMb?: number; fixture?: boolean }
 export interface TtsModel { id:string; role:'base'|'design'|'custom'; label:string; repo:string; preferred?:boolean; downloaded:boolean; bytes:number|null; sizeSource:string; roleCopy:string; lastMetrics:TtsMetrics|null; fixture?:boolean }
@@ -8,7 +9,7 @@ export interface TtsStatus { fixture:boolean; runtime:{installed:boolean;version
 export interface TtsWav {audioBase64:string;sampleRate:number;metrics:TtsMetrics;instruct?:string}
 export async function ttsCall<T>(path:string,body?:unknown):Promise<T> {
  const r=await fetch(`/launcher/tai/tts/${path}`,{method:body===undefined?'GET':'POST',headers:{'X-LocAI-Client':'locai-app',...(body===undefined?{}:{'Content-Type':'application/json'})},...(body===undefined?{}:{body:JSON.stringify(body)})});
- const b=await r.json(); if(!r.ok)throw new Error(b.error??`Voice engine HTTP ${r.status}`);return b as T;
+ const b=await r.json(); if(!r.ok)throw new Error(b.error??`Voice engine HTTP ${r.status}`);if(path==='voices'&&Array.isArray(b.saved))noteSavedVoiceCount(b.saved.length);return b as T;
 }
 export const modelSize=(bytes:number|null)=>bytes===null?'size unknown':`${(bytes/1e9).toFixed(2)} GB`;
 export async function downloadTtsModel(model:TtsModel,onProgress:(label:string)=>void) {

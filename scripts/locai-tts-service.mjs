@@ -20,7 +20,8 @@
  * LOCAI_TTS_FIXTURE=1 replaces the worker with a deterministic twin (tones of the right length, simulated latency,
  * failures and missing models; LOCAI_TTS_FIXTURE_BEHAVE): the cloud environment cannot run MLX. Every answer says fixture.
  */
-import { spawn } from 'node:child_process';
+import { promisify } from 'node:util';
+import { execFile, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -210,6 +211,7 @@ export function createTtsService({ selfRoot, envValue, now = () => Date.now(), s
   const idleUnloadMs = Number(envValue('LOCAI_TTS_IDLE_UNLOAD_MS')) > 0 ? Number(envValue('LOCAI_TTS_IDLE_UNLOAD_MS')) : DEFAULT_IDLE_UNLOAD_MS;
   const metrics = [], fallbacks = [], downloads = new Map();
   let configuredIdleMs = idleUnloadMs;
+  const setIdleMinutes = n => { if (Number.isInteger(n) && n >= 1 && n <= 120) configuredIdleMs = n * 60000; };
   let idleTimer = null, active = 0, factsCache = null;
 
   const ring = (list, item, n = 20) => { list.unshift(item); list.length = Math.min(list.length, n); };
@@ -277,6 +279,15 @@ export function createTtsService({ selfRoot, envValue, now = () => Date.now(), s
     if (!g.ok) { json(g.code, { error: g.error }); return true; }
     const path = url.pathname.slice('/tai/tts/'.length);
     try {
+      // Temporary Gate S: process scalars only; no command arguments, text, audio or paths exported.
+      if (get && path === 'smoke/resources') {
+        if (process.platform !== 'darwin') { json(200, { platform: process.platform, fixture: true, processes: [] }); return true; }
+        const { stdout } = await promisify(execFile)('/bin/ps', ['-axo', 'pid=,ppid=,%cpu=,rss=,comm='], { timeout: 3000, maxBuffer: 2 * 1024 * 1024 });
+        const processes = stdout.trim().split('\n').map(line => /^\s*(\d+)\s+(\d+)\s+([\d.]+)\s+(\d+)\s+(.+)$/.exec(line)).filter(Boolean)
+          .filter(m => Number(m[1]) === process.pid || Number(m[2]) === process.pid || /LocAI (Voice|Senses)/.test(m[5]))
+          .map(m => ({ role: /LocAI Voice/.test(m[5]) ? 'voice' : /LocAI Senses/.test(m[5]) ? 'senses' : Number(m[1]) === process.pid ? 'launcher' : /python/i.test(m[5]) ? 'model-worker' : 'launcher-child', pid: Number(m[1]), cpuPct: Number(m[3]), residentMb: Number(m[4]) / 1024 }));
+        json(200, { platform: 'darwin', fixture: false, processes }); return true;
+      }
       if (get && path === 'status') { json(200, await status()); return true; }
       if (get && path === 'models') { json(200, { models: await modelFacts(url.searchParams.get('refresh') === '1') }); return true; }
       if (get && path === 'voices') {
@@ -291,7 +302,7 @@ export function createTtsService({ selfRoot, envValue, now = () => Date.now(), s
       if (path === 'settings') {
         const min = body?.idleUnloadMin;
         if (!Number.isInteger(min) || min < 1 || min > 120) { json(422, { error: 'Idle unload must be 1–120 minutes.' }); return true; }
-        configuredIdleMs = min * 60000; if (!active) armIdle(); json(200, { idleUnloadMs: configuredIdleMs }); return true;
+        setIdleMinutes(min); if (!active) armIdle(); json(200, { idleUnloadMs: configuredIdleMs }); return true;
       }
       if (path === 'download') {
         const m = TTS_MODELS.find(x => x.id === body?.model);
@@ -329,5 +340,5 @@ export function createTtsService({ selfRoot, envValue, now = () => Date.now(), s
       json(404, { error: 'unknown TTS route' }); return true;
     } catch (e) { json(e.code === 'not-downloaded' || e.code === 'busy' ? 409 : 502, { error: String(e.message ?? e).slice(0, 300), code: e.code ?? 'tts' }); return true; }
   }
-  return { handle, status, synthesize, plan, noteFallback, models: modelFacts, voices, fixture, shutdown: () => { clearTimeout(idleTimer); backend.shutdown(); }, idleUnloadMs };
+  return { handle, status, synthesize, setIdleMinutes, plan, noteFallback, models: modelFacts, voices, fixture, shutdown: () => { clearTimeout(idleTimer); backend.shutdown(); }, idleUnloadMs };
 }

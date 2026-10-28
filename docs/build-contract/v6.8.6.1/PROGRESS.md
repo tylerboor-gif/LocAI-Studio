@@ -6,9 +6,9 @@ Baseline `9b9152cf9db157c0ece2f2b65c2d00f630976d09` (v6.8.6, requalified PASS 34
 
 ## Current gate
 
-**Gates 0 and A–F complete in source/fixture checks. D2 is complete. S is next. Owner-Mac acceptance remains pending.**
+**Gates 0 and A–F complete in source/fixture checks. D2 is complete. Gate S panel prepared; browser evidence in progress. Owner-Mac acceptance remains pending.**
 
-**Resume step:** Gate S smoke panel, screenshots and owner instructions. STOP for owner results. See `D2_CHECKPOINT.md`.
+**Resume step:** finish/review Gate S browser evidence, push and STOP for owner results. See `S_CHECKPOINT.md` and `SMOKE_PANEL.md`.
 
 ## Gates
 

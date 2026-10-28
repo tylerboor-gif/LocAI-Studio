@@ -8,10 +8,11 @@ import { createPortal } from 'react-dom';
  * (transport, readiness, paid consent, voice) in the side rail. `TaiConversation` composes them stacked, as
  * before. Every consequential act is a host callback; nothing here navigates, sends, spends or opens a microphone.
  */
-import { useEffect, useLayoutEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { postureFor, transcriptLines, READINESS_COPY, type TaiReadiness, type TaiSessionMode, type TaiSessionV1 } from '../../utils/tai/sessionProtocol';
 import {taiRuntimeVisual} from './taiModel';
 
+import { loadTtsPrefs, subscribeTtsPrefs, ttsPrefsRevision } from '../../utils/tai/ttsPrefs';
 import type { TaiVoiceDiscovery as VoiceDiscovery } from '../../utils/tai/sessionProtocol';
 
 export interface TaiTransportOption {
@@ -90,6 +91,7 @@ export interface TaiConversationProps {
   afterTurns?: ReactNode;
   minutesPanel?: ReactNode;
   voiceEnginesPanel?: ReactNode;
+  smokePanel?: ReactNode;
   /** v6.8.6 Gate D — say a short owner turn for them (the Ask-first Run / Not now chips go through the same turn path). */
   onSay?: (text: string) => void;
   /** v6.8.6 Gate D — the host's Shortcuts hooks (the transport stays outside components/tai): the shortcut waiting on an
@@ -140,7 +142,9 @@ export function VoicePill({ label, mode, value, voices, discovery, onOpen, onRef
   const [open,setOpen]=useState(false),[placement,setPlacement]=useState<ReturnType<typeof taiVoiceMenuRect>>({left:8,top:8,width:220,maxHeight:260});
   const button=useRef<HTMLButtonElement>(null),box=useRef<HTMLDivElement>(null),list=useRef<HTMLDivElement>(null),listId=useId();
   const local=mode==='apple-local'||mode==='qwen-local'||mode==='apple-intelligence'||mode==='qwen-apple'||mode==='macgpt',google=mode.startsWith('gemini-live-');
-  const fallback=local?'System default':google?'Provider default':'Eve (default)';
+  useSyncExternalStore(subscribeTtsPrefs,ttsPrefsRevision,ttsPrefsRevision);
+  const qwenOnly=local&&loadTtsPrefs().engines==='qwen';
+  const fallback=qwenOnly?'Choose a Qwen voice':local?'System default':google?'Provider default':'Eve (default)';
   const selected=voices?.find(v=>v.id===value);
   const current=compact ? discovery?.state==='error' ? 'Voice unavailable' : discovery?.state==='loading' ? 'Voice · Loading…' : voices===undefined ? 'Voice · Choose…' : value&&!selected ? 'Voice unavailable' : `Voice · ${selected?.label??fallback}`
     : selected?.label??(value?'Unavailable selection':fallback);
@@ -178,7 +182,7 @@ export function VoicePill({ label, mode, value, voices, discovery, onOpen, onRef
         options[e.key==='Home'?0:e.key==='End'?options.length-1:(i+(e.key==='ArrowDown'?1:-1)+options.length)%options.length]?.focus();}}}>
       {sessionNote && <p className="tai-fine" role="status">{sessionNote}</p>}
       <div id={listId} role="listbox" aria-label={`${label} voices`}>
-      <button type="button" role="option" aria-selected={!value} onClick={()=>{onPick('');close(true);}}>{fallback}</button>
+      {!qwenOnly&&<button type="button" role="option" aria-selected={!value} onClick={()=>{onPick('');close(true);}}>{fallback}</button>}
       {discovery?.state==='error'?<p className="tai-fine" role="alert">Voice discovery failed: {discovery.reason}. This is not an empty installed roster.</p>:discovery?.state==='loading'||voices===undefined?<p className="tai-fine" role="status">Asking the {local?'Mac':'provider list'} for voices…</p>:voices.length===0?<p className="tai-fine">{local?'This Mac reported no other installed voices. Add voices in System Settings › Accessibility › Spoken Content.':'No other voices listed.'}</p>:voices.map(v=><button key={v.id} type="button" role="option" aria-selected={v.id===value} onClick={()=>{onPick(v.id);close(true);}} title={v.note??v.label}>{v.label}{local&&<span className="tai-chip">{v.engine==='qwen'?'Qwen':'Apple'}</span>}{v.id===value&&<span className="tai-chip">Active</span>}{v.locale?` · ${v.locale}`:''}{v.quality&&v.quality!=='default'?` · ${v.quality}`:''}</button>)}
       </div>
       <button type="button" className="btn btn-ghost" disabled={discovery?.state==='loading'} onClick={onRefresh}>{discovery?.state==='error'?'Retry voice discovery':'Refresh voices'}</button>
@@ -389,6 +393,7 @@ export function useTaiConversationParts(p: TaiConversationProps) {
       {p.usagePanel&&<details className="taui-fold"><summary>Session usage &amp; diagnostics</summary><div data-tai-usage-context={showSessionFacts?'current-session':'previous-session'}>{!showSessionFacts&&<p className="tai-fine">Previous session usage · {s.mode}. These are retained facts, separate from the selected next transport.</p>}{p.usagePanel}</div></details>}
 
       {p.minutesPanel&&<details className="taui-fold" data-tai-minutes-fold><summary>Listening &amp; minutes</summary>{p.minutesPanel}</details>}
+      {p.smokePanel&&<details className="taui-fold" data-v6861-smoke-fold><summary>v6.8.6.1 Smoke (temporary)</summary>{p.smokePanel}</details>}
       {p.voiceEnginesPanel&&<details className="taui-fold" data-tai-voice-engines-fold><summary>Voice engines</summary>{p.voiceEnginesPanel}</details>}
       {p.behaviorEditor&&<details className="taui-fold" data-tai-behavior-fold><summary>Conversation style</summary>{p.behaviorEditor}</details>}
     </div>

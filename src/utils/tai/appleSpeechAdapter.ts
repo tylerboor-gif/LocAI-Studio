@@ -153,7 +153,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
       // the owner's fallback Apple voice speaks the sentence if Qwen3-TTS is not ready, too slow to start, or fails.
       const tts = loadTtsPrefs(), generated = isQwenVoice(voiceId) && text.length <= 400;
       void command({ cmd: generated ? 'speakGenerated' : 'speak', utteranceId, text, replyId: j.id, ...(captureAmbient ? { ambientTurnId: j.turnId } : {}), ...(final ? { final: true } : {}),
-        ...(generated ? { voiceId, firstAudioMs: tts.firstAudioMs, ...(tts.fallbackAppleVoice ? { fallbackVoiceId: tts.fallbackAppleVoice } : {}) } : voiceId && !isQwenVoice(voiceId) ? { voiceId } : tts.fallbackAppleVoice && isQwenVoice(voiceId) ? { voiceId: tts.fallbackAppleVoice } : {}) }).catch(err => { cleanup(); reject(err); });
+        ...(generated ? { voiceId, firstAudioMs: tts.firstAudioMs, idleUnloadMin: tts.idleUnloadMin, ...(tts.fallbackAppleVoice ? { fallbackVoiceId: tts.fallbackAppleVoice } : {}) } : voiceId && !isQwenVoice(voiceId) ? { voiceId } : tts.fallbackAppleVoice && isQwenVoice(voiceId) ? { voiceId: tts.fallbackAppleVoice } : {}) }).catch(err => { cleanup(); reject(err); });
       if (generated) prefetchNext(j, seq);
     });
   }

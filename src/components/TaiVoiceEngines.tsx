@@ -2,7 +2,7 @@ import { useState,useSyncExternalStore } from 'react';
 import { effectiveEngines,loadTtsPrefs,saveTtsPrefs,subscribeTtsPrefs,ttsPrefsRevision,type VoiceEngines } from '../utils/tai/ttsPrefs';
 import { nativeInvoke } from '../utils/tai/nativeClient';
 import { ttsCall } from '../utils/tai/ttsClient';
-export function TaiVoiceEngines({savedCount=0,onChange}:{savedCount?:number;onChange?:()=>void}) {
+export function TaiVoiceEngines({savedCount,onChange}:{savedCount?:number;onChange?:()=>void}) {
  useSyncExternalStore(subscribeTtsPrefs,ttsPrefsRevision,ttsPrefsRevision);
  const p=loadTtsPrefs(),engine=effectiveEngines(savedCount);
  const [voices,setVoices]=useState<Array<{id:string;label:string}>>([]),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false);

@@ -76,7 +76,7 @@ const VERBS = {
     const base = VERBS.speak(c);
     if (typeof c.voiceId !== 'string' || !/^qwen:(?:preset:[A-Za-z_]{1,40}|voice:v-[0-9a-f]{12})$/.test(c.voiceId)) throw new Error('speakGenerated needs a Qwen3-TTS voice id');
     if (c.text.length > 400) throw new Error('speakGenerated speaks one sentence (at most 400 characters)');
-    return { ...base, voiceId: c.voiceId, ...(typeof c.fallbackVoiceId === 'string' && c.fallbackVoiceId.length <= 200 ? { fallbackVoiceId: c.fallbackVoiceId } : {}),
+    return { ...base, voiceId: c.voiceId, ...(Number.isInteger(c.idleUnloadMin) && c.idleUnloadMin >= 1 && c.idleUnloadMin <= 120 ? { idleUnloadMin: c.idleUnloadMin } : {}), ...(typeof c.fallbackVoiceId === 'string' && c.fallbackVoiceId.length <= 200 ? { fallbackVoiceId: c.fallbackVoiceId } : {}),
       firstAudioMs: Number.isInteger(c.firstAudioMs) ? Math.max(200, Math.min(10000, c.firstAudioMs)) : 1500 };
   },
   /* v6.8.6.1 Gate F: the next sentence of a reply, synthesized while the current one plays (one-sentence lookahead). */
@@ -255,6 +255,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   function abortGenerated() { for (const j of jobs.values()) { j.ac.abort(); j.wake?.(); } jobs.clear(); }
   const voiceInvoke = (op, args) => native.supervisor.invoke('voice', 'voice', op, args, { deadlineMs: 5000 });
   async function speakGenerated(f) {
+    tts.setIdleMinutes(f.idleUnloadMin);
     const job = jobs.get(f.utteranceId) && jobs.get(f.utteranceId).voiceId === f.voiceId && jobs.get(f.utteranceId).text === f.text ? jobs.get(f.utteranceId) : startJob(f);
     const meta = { utteranceId: f.utteranceId, text: f.text, ...(f.replyId ? { replyId: f.replyId } : {}), ...(f.final ? { final: true } : {}), ...(f.ambientTurnId ? { ambientTurnId: f.ambientTurnId } : {}) };
     const fallback = async (reason, detail) => {
