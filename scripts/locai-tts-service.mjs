@@ -27,6 +27,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { resolvePath } from './locai-local-services.mjs';
+import { discoverTtsCache } from './locai-tts-cache.mjs';
 import { createVoiceStore, voicesDirFor } from './tai-store/voices.mjs';
 
 export const TTS_PROTOCOL = 'locai-tts/1';
@@ -135,7 +136,7 @@ export function createFixtureTtsBackend({ behave = new Set(), now = () => Date.n
 }
 
 /* ── the real worker (scripts/locai-tts-worker.py) ─────────────────────────────────────────────────────────────── */
-function createWorkerBackend({ selfRoot, python, spawnImpl = spawn, fetchImpl = fetch, now = () => Date.now(), loadTimeoutMs = 30_000 }) {
+function createWorkerBackend({ selfRoot, python, spawnImpl = spawn, fetchImpl = fetch, now = () => Date.now(), loadTimeoutMs = 30_000, envValueForWorker = process.env }) {
   let child = null, token = '', port = null, lastError = null, starting = null;
   const call = async (path, body, { signal, timeoutMs = 600_000 } = {}) => {
     if (!port) throw new Error('The voice worker is not running.');
@@ -146,10 +147,10 @@ function createWorkerBackend({ selfRoot, python, spawnImpl = spawn, fetchImpl = 
     if (child && port) return;
     if (starting) return starting;
     starting = (async () => {
-      if (!existsSync(python)) { lastError = { code: 'not-installed', message: `No interpreter at ${python}. Create it with: python3 -m venv ~/locai-tts/.venv && ~/locai-tts/.venv/bin/pip install mlx-audio==${MLX_AUDIO_VERSION}` }; throw new Error(lastError.message); }
+      if (!existsSync(python)) { lastError = { code: 'not-installed', message: `No interpreter at ${python}. Repair with: bash scripts/setup-locai-tts.sh /path/to/python3.11 (or set LOCAI_TTS_PYTHON to an existing compatible environment). Existing model weights are preserved.` }; throw new Error(lastError.message); }
       token = randomBytes(24).toString('hex'); port = null; lastError = null;
       child = spawnImpl(python, [join(selfRoot, 'scripts/locai-tts-worker.py')], { cwd: selfRoot, stdio: ['ignore', 'pipe', 'pipe'],
-        env: { PATH: process.env.PATH, HOME: process.env.HOME, LOCAI_WORKER_TOKEN: token, LOCAI_WORKER_PORT: '0', HF_HUB_DISABLE_TELEMETRY: '1', PYTHONUNBUFFERED: '1' } });
+        env: { ...Object.fromEntries(['HF_HOME','HF_HUB_CACHE','HUGGINGFACE_HUB_CACHE','XDG_CACHE_HOME','HTTP_PROXY','HTTPS_PROXY','SSL_CERT_FILE','REQUESTS_CA_BUNDLE'].filter(k => envValueForWorker[k]).map(k => [k, envValueForWorker[k]])), PATH: process.env.PATH, HOME: process.env.HOME, LOCAI_WORKER_TOKEN: token, LOCAI_WORKER_PORT: '0', HF_HUB_DISABLE_TELEMETRY: '1', PYTHONUNBUFFERED: '1' } });
       const mine = child;
       mine.stderr?.resume(); mine.on('error', () => { if (child === mine) { child = null; port = null; lastError = { code: 'spawn', message: 'The voice worker could not start.' }; } });
       const lines = createInterface({ input: mine.stdout });
@@ -206,7 +207,7 @@ export function createTtsService({ selfRoot, envValue, now = () => Date.now(), s
   const fixture = envValue('LOCAI_TTS_FIXTURE') === '1';
   const behave = new Set(String(envValue('LOCAI_TTS_FIXTURE_BEHAVE') ?? '').split(',').map(s => s.trim()).filter(Boolean));
   const python = resolvePath(envValue('LOCAI_TTS_PYTHON') || '~/locai-tts/.venv/bin/python', selfRoot);
-  const backend = fixture ? createFixtureTtsBackend({ behave, now }) : createWorkerBackend({ selfRoot, python, spawnImpl, fetchImpl, now });
+  const backend = fixture ? createFixtureTtsBackend({ behave, now }) : createWorkerBackend({ selfRoot, python, spawnImpl, fetchImpl, now, envValueForWorker: Object.fromEntries(['HF_HOME','HF_HUB_CACHE','HUGGINGFACE_HUB_CACHE','XDG_CACHE_HOME','HTTP_PROXY','HTTPS_PROXY','SSL_CERT_FILE','REQUESTS_CA_BUNDLE'].map(k => [k, envValue(k) ?? process.env[k]])) });
   const voices = createVoiceStore({ dir: voicesDir ?? voicesDirFor(selfRoot), now });
   const idleUnloadMs = Number(envValue('LOCAI_TTS_IDLE_UNLOAD_MS')) > 0 ? Number(envValue('LOCAI_TTS_IDLE_UNLOAD_MS')) : DEFAULT_IDLE_UNLOAD_MS;
   const metrics = [], fallbacks = [], downloads = new Map();
@@ -220,13 +221,23 @@ export function createTtsService({ selfRoot, envValue, now = () => Date.now(), s
   async function modelFacts(force = false) {
     if (!force && factsCache && now() - factsCache.at < 30_000) return factsCache.list;
     let facts = [];
-    try { facts = await backend.models(); } catch (e) { facts = TTS_MODELS.map(m => ({ repo: m.repo, downloaded: false, bytes: null, sizeSource: 'unknown', error: String(e.message ?? e).slice(0, 160) })); }
-    const list = TTS_MODELS.map(m => { const f = facts.find(x => x.repo === m.repo) ?? {}; return { ...m, roleCopy: ROLE_COPY[m.role], downloaded: !!f.downloaded, bytes: typeof f.bytes === 'number' ? f.bytes : null, sizeSource: f.sizeSource ?? 'unknown', ...(f.offered ? { offered: f.offered } : {}), ...(f.license ? { license: f.license } : {}),
+    const cached = fixture ? [] : discoverTtsCache(TTS_MODELS.map(m => m.repo), k => envValue(k) ?? process.env[k]);
+    // Cache presence is independent of worker readiness. No interpreter is needed to see existing weights.
+    if (!fixture && !existsSync(python)) facts = cached;
+    else { try { facts = await backend.models(); } catch { facts = cached; } }
+    facts = facts.map(f => cached.find(c => c.repo === f.repo && c.downloaded === true) ?? f);
+
+    const list = TTS_MODELS.map(m => { const f = facts.find(x => x.repo === m.repo) ?? {}; return { ...m, roleCopy: ROLE_COPY[m.role], downloaded: f.downloaded === true ? true : f.downloaded === false ? false : null, discovery: f.discovery ?? (typeof f.downloaded === 'boolean' ? 'verified' : 'unavailable'), bytes: typeof f.bytes === 'number' ? f.bytes : null, sizeSource: f.sizeSource ?? 'unknown', ...(f.offered ? { offered: f.offered } : {}), ...(f.license ? { license: f.license } : {}),
       lastMetrics: metrics.find(x => x.repo === m.repo) ?? null, downloading: downloads.get(m.id) ?? null, ...(backend.fixture ? { fixture: true } : {}) }; });
     factsCache = { at: now(), list };
     return list;
   }
-  const modelFor = async (role) => (await modelFacts()).filter(m => m.role === role && m.downloaded).sort((a, b) => Number(!!b.preferred) - Number(!!a.preferred))[0] ?? null;
+  const modelFor = async (role) => {
+    const choices = (await modelFacts()).filter(m => m.role === role);
+    const found = choices.filter(m => m.downloaded).sort((a,b) => Number(!!b.preferred)-Number(!!a.preferred))[0];
+    if (!found && choices.some(m => m.downloaded === null)) throw Object.assign(new Error('Model discovery is unavailable. Repair the voice runtime; existing weights have not been declared missing.'), { code: 'discovery-unavailable' });
+    return found ?? null;
+  };
 
   /** Which model, mode and reference a voice id needs ("qwen:preset:Ryan", "qwen:voice:v-…"). */
   async function plan(voiceId, text, extra = {}) {
@@ -309,6 +320,8 @@ export function createTtsService({ selfRoot, envValue, now = () => Date.now(), s
         if (!m) { json(422, { error: 'Unknown model.' }); return true; }
         // Explicit owner consent for THIS model and the size the owner was shown (or "size unknown").
         if (!body.consent || body.consent.model !== m.id || !('bytes' in body.consent)) { json(403, { error: 'Downloading needs your explicit consent for this model and its size.', code: 'consent-required' }); return true; }
+        const existing = (await modelFacts(true)).find(x => x.id === m.id);
+        if (existing.downloaded !== false) { json(409, { error: existing.downloaded ? 'Model already present in cache. Repair the runtime; no download started.' : 'Discovery unavailable. Repair discovery before requesting a download.' }); return true; }
         const shown = (await modelFacts()).find(x => x.id === m.id);
         if (body.consent.bytes !== shown.bytes) { json(409, { error: 'Model size changed. Refresh and confirm the size again.', code: 'consent-stale' }); return true; }
         if (downloads.has(m.id)) { json(409, { error: 'Already downloading.' }); return true; }

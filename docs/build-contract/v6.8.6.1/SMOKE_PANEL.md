@@ -1,3 +1,5 @@
+> **Runtime corrective:** owner weights are confirmed present. Follow [RUNTIME_REPAIR.md](RUNTIME_REPAIR.md) first. Do not repeat model downloads or remove cache contents. The earlier generic setup/download steps below are superseded for this owner.
+
 # v6.8.6.1 owner-Mac smoke — STOP gate
 
 The builder is waiting here. No qualification, merge or release is authorized.

@@ -1,7 +1,7 @@
 import { noteSavedVoiceCount } from './ttsPrefs';
 /** Owner-invoked launcher operations. No work happens on import/render. */
 export interface TtsMetrics { loadMs?: number; ttfaMs?: number; rtf?: number; totalMs?: number; peakMemoryGb?: number; rssMb?: number; fixture?: boolean }
-export interface TtsModel { id:string; role:'base'|'design'|'custom'; label:string; repo:string; preferred?:boolean; downloaded:boolean; bytes:number|null; sizeSource:string; roleCopy:string; lastMetrics:TtsMetrics|null; fixture?:boolean }
+export interface TtsModel { id:string; role:'base'|'design'|'custom'; label:string; repo:string; preferred?:boolean; downloaded:boolean|null; discovery?:'verified'|'unavailable'; bytes:number|null; sizeSource:string; roleCopy:string; lastMetrics:TtsMetrics|null; fixture?:boolean }
 export interface SavedTtsVoice { id:string; voiceId:string; name:string; origin:string; createdAt:number; durationSec:number; refText:string }
 export interface TtsPreset { id:string; name:string; description:string; downloaded:boolean }
 export interface TtsRoster { saved:SavedTtsVoice[]; presets:TtsPreset[]; baseReady:boolean; presetSource:string }

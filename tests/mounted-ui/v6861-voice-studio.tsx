@@ -48,4 +48,10 @@ try{await provesAsync({claim:['v6861.voice_studio'],id:'v6861.d2.download_states
  await act(async()=>second.render(<TaiVoiceStudio onUse={()=>{}}/>));await waitFor(()=>host.querySelectorAll('[data-tts-model]').length===7);assert.match(host.textContent!,/Download model · 1.63 GB/);
  await act(async()=>button('Download').click());assert.ok(host.querySelector('[aria-label="Confirm model download"]'));await act(async()=>button('Download 3.10 GB').click());await waitFor(()=>host.querySelector('[data-tts-model="base-1.7b-8bit"]')?.textContent?.includes('Downloaded')??false);
 });}finally{await act(async()=>second.unmount());globalThis.fetch=realFetch;await M.close();}
+const unavailable=await ttsLauncher('all-downloaded,not-installed');globalThis.fetch=unavailable.fetcher;const third=createRoot(host);
+try{await provesAsync({claim:['v6861.voice_studio'],id:'v6861.runtime.installed_weights_unavailable_runtime_ui',evidence:['mounted-ui','production-behavior'],sourceRef:'studio runtime warning independent of installed models'},async()=>{
+ await act(async()=>third.render(<TaiVoiceStudio onUse={()=>{}}/>));await waitFor(()=>host.querySelectorAll('[data-tts-model]').length===7);
+ assert.match(host.textContent!,/Voice runtime unavailable/);assert.ok(!host.textContent!.includes('Not downloaded'));assert.equal(button('Preview').disabled,true);
+ const sections=Array.from(host.querySelectorAll('section[aria-label]')).map(e=>e.getAttribute('aria-label'));assert.ok(sections.indexOf('Preset voices')<sections.indexOf('Models'));
+});}finally{await act(async()=>third.unmount());globalThis.fetch=realFetch;await unavailable.close();}
 finishEvidenceSuite('v6861-voice-studio');

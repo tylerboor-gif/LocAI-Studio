@@ -130,7 +130,7 @@ def model_facts(repos):
         cached = {r.repo_id: r for r in scan_cache_dir().repos}
         api = HfApi()
     except Exception as e:  # huggingface_hub missing: report honestly
-        return [{"repo": r, "downloaded": False, "bytes": None, "sizeSource": "unknown", "error": str(e)[:160]} for r in repos]
+        return [{"repo": r, "downloaded": None, "discovery": "unavailable", "bytes": None, "sizeSource": "unknown", "error": str(e)[:160]} for r in repos]
     for repo in repos:
         if repo in cached:
             out.append({"repo": repo, "downloaded": True, "bytes": cached[repo].size_on_disk, "sizeSource": "disk"})
