@@ -55,6 +55,6 @@ export const FALLBACK_COPY: Readonly<Record<string, string>> = Object.freeze({
   'no-voice': 'That saved voice is gone, so Apple spoke',
   'synthesis': 'Qwen3-TTS failed, so Apple spoke this sentence',
   'synthesis-failed': 'Qwen3-TTS failed, so Apple spoke this sentence',
-  'failed-mid-sentence': 'Qwen3-TTS stopped mid-sentence; the rest was not repeated',
+  'failed-mid-sentence': 'Qwen3-TTS stopped mid-sentence; Apple repeated the sentence',
   'no-audio': 'Qwen3-TTS produced no audio, so Apple spoke',
 });

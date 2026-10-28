@@ -179,8 +179,9 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable 
     // ── v6.8.6.1 Gate F: generated speech ─────────────────────────────────────────────────────────────
     /// One chunk of one generated sentence. The first chunk carries the sentence text and goes through the same reply
     /// rules as speak() (hold while yielding, refuse after a barge-in); later chunks append to it in order.
-    func playGenerated(id: String, text: String?, replyId: String?, final: Bool, sampleRate: Double, pcm: Data, seq: Int, last: Bool) {
+    func playGenerated(id: String, text: String?, replyId: String?, final: Bool, sampleRate: Double, pcm: Data, seq: Int, last: Bool, failed: Bool = false) {
         if endedGenerated.contains(id) { return }
+        if failed { stop(cause: "synthesis-failed"); endedGenerated.add(id); return }
         let buffer = pcm.isEmpty ? nil : pcmBuffer(pcm, sampleRate: sampleRate)
         let frames = buffer.map { Int($0.frameLength) } ?? 0
         if var h = heldGen, h.sentence.id == id {
@@ -196,7 +197,7 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable 
         }
         guard let text, !text.isEmpty else { return }
         var s = GeneratedSentence(id: id, text: text, replyId: replyId, final: final, sampleRate: sampleRate)
-        _ = s.accept(seq: seq, samples: frames, last: last)
+        guard s.accept(seq: seq, samples: frames, last: last) else { emit("ttsChunkRefused", ["utteranceId": id, "seq": seq]); return }
         if speaking { stop(cause: "superseded") }
         if let engine, engine.shouldHold(replyId: replyId ?? id) {
             _ = dropHeld(cause: "superseded")
@@ -262,6 +263,7 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable 
         t.setEventHandler { [weak self] in
             guard let self, let id = self.utteranceId, var g = self.generated, g.id == id else { return }
             if let nt = self.genNode.lastRenderTime, let pt = self.genNode.playerTime(forNodeTime: nt), pt.sampleTime > 0 { g.playedSamples = max(g.playedSamples, min(Int(pt.sampleTime), g.receivedSamples)) }
+            self.generated = g
             let chars = g.heardChars()
             guard chars > self.heardUpTo else { return }
             self.heardUpTo = chars
@@ -287,7 +289,7 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable 
     private func finish(completed: Bool) {
         guard let id = utteranceId else { return }
         if completed { heardUpTo = text.count }
-        if generated != nil { generated = nil; endedGenerated.add(id); genProgress?.cancel(); genProgress = nil }
+        if generated != nil { genNode.stop(); generated = nil; endedGenerated.add(id); genProgress?.cancel(); genProgress = nil }
         var fields: [String: Any] = ["utteranceId": id, "completed": completed, "heardText": heardText(),
                                      "heardMs": Int(nowMs() - startedAt), "basis": heardBasis]
         heardBasis = "synthesizer-range"
@@ -909,7 +911,8 @@ final class VoiceModule: BrokerModule, @unchecked Sendable {
                                "installedLocales": installed, "os": ProcessInfo.processInfo.operatingSystemVersionString,
                                "microphone": microphoneState(), "identity": Bundle.main.bundleIdentifier ?? "unbundled"])
             }
-        case "voices": emit("voices", ["voices": speaker.voices()])
+        case "voices":
+            let roster = speaker.voices(); emit("voices", ["voices": roster]); call.finish(["voices": roster]); return
         // v6.8.6 Gate E: the inputs TAI can capture from (names, kinds, which one macOS uses by default). Reads only.
         case "inputs":
             call.finish(["inputs": inputRows(audioInputDevices().map { $0.info }), "systemDefault": systemDefaultInputUID() ?? NSNull(),
@@ -966,7 +969,7 @@ final class VoiceModule: BrokerModule, @unchecked Sendable {
             let text = (cmd["text"] as? String).flatMap { $0.count <= 4000 ? $0 : nil }
             if text != nil { speaker.ambientTurnId = cmd["ambientTurnId"] as? String }
             speaker.playGenerated(id: uid, text: text, replyId: (cmd["replyId"] as? String).flatMap { $0.count <= 80 ? $0 : nil }, final: (cmd["final"] as? Bool) == true,
-                                  sampleRate: rate, pcm: pcm, seq: seq, last: (cmd["last"] as? Bool) == true)
+                                  sampleRate: rate, pcm: pcm, seq: seq, last: (cmd["last"] as? Bool) == true, failed: (cmd["failed"] as? Bool) == true)
         case "replyEnd":
             if let reply = cmd["replyId"] as? String, reply.count <= 80 { listener.turns.replyEnded(replyId: reply) }
             if let turn = cmd["ambientTurnId"] as? String, turn.count <= 80 { listener.ambient?.replyEnded(turnId: turn) }

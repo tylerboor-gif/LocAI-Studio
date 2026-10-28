@@ -76,7 +76,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
   let scribeCapture = false, liveCapturing = false, hostLines = 0, detachScribe: (() => void) | null = null;
   type Reply = { id: string; abort: AbortController; context: TaiAdapterConnectContext; heard: string; heardMs: number; started: boolean; sequence: number; error?: unknown;
     /** v6.8.6.1 Gate F: the reply's sentences in order (for the one-sentence lookahead of a Qwen3-TTS voice). */
-    texts?: string[]; prefetched?: Set<number>;
+    texts?: string[]; prefetched?: Set<number>; basis?: 'proportional-estimate' | 'synthesizer-reported-range';
     /** v6.8.5.3 Gate E reissue: the owner turn this reply answers, and the look operation in force when it began. */
     turnId?: string; lookOp?: number; settled?: Promise<void> };
   let reply: Reply | null = null;
@@ -125,6 +125,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
     j.prefetched.add(seq + 1);
     void command({ cmd: 'ttsPrefetch', utteranceId: `${j.id}-s${seq + 1}`, text: next, voiceId }).catch(() => undefined);
   }
+  const playbackBasis = (e: HelperEvent) => e.basis === 'proportional-estimate' ? 'proportional-estimate' as const : 'synthesizer-reported-range' as const;
   async function speakSegment(j: Reply, text: string, final = false) {
     if (!current(j)) return;
     const utteranceId = `${j.id}-s${++j.sequence}`;
@@ -139,8 +140,9 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
         cleanup();
         if (ctx === j.context) {
           j.heard += String(e.heardText ?? ''); j.heardMs += Number(e.heardMs ?? 0);
-          if (e.completed === true && current(j)) emit({ type: 'playback.progress', at: now(), responseId: j.id, heardText: j.heard, heardMs: j.heardMs, basis: 'synthesizer-reported-range' });
-          else if (j.started) emit({ type: 'playback.ended', at: now(), responseId: j.id, heardText: j.heard, heardMs: j.heardMs, completed: false, basis: 'synthesizer-reported-range', ...(typeof e.stopLatencyMs === 'number' ? { stopLatencyMs: e.stopLatencyMs } : {}) });
+          if (e.basis === 'proportional-estimate') j.basis = 'proportional-estimate';
+          if (e.completed === true && current(j)) emit({ type: 'playback.progress', at: now(), responseId: j.id, heardText: j.heard, heardMs: j.heardMs, basis: j.basis ?? 'synthesizer-reported-range' });
+          else if (j.started) emit({ type: 'playback.ended', at: now(), responseId: j.id, heardText: j.heard, heardMs: j.heardMs, completed: false, basis: j.basis ?? 'synthesizer-reported-range', ...(typeof e.stopLatencyMs === 'number' ? { stopLatencyMs: e.stopLatencyMs } : {}) });
         }
         if (e.completed === true) resolve(); else reject(new DOMException('Speech interrupted', 'AbortError'));
       };
@@ -169,7 +171,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
     emit({ type: 'response.completed', at: now(), responseId: j.id, audible: true });
     try {
       await speakSegment(j, text, true);
-      if (current(j)) emit({ type: 'playback.ended', at: now(), responseId: j.id, heardText: j.heard, heardMs: j.heardMs, completed: true, basis: 'synthesizer-reported-range' });
+      if (current(j)) emit({ type: 'playback.ended', at: now(), responseId: j.id, heardText: j.heard, heardMs: j.heardMs, completed: true, basis: j.basis ?? 'synthesizer-reported-range' });
     } catch { /* an interrupted host line is simply not finished */ }
     finally { c.signal.removeEventListener('abort', abort); if (reply === j) reply = null; }
   }
@@ -205,7 +207,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
     try {
       await speakSegment(j, "What's up?", true);
       if (!current(j)) return false;
-      emit({ type: 'playback.ended', at: now(), responseId: j.id, heardText: j.heard, heardMs: j.heardMs, completed: true, basis: 'synthesizer-reported-range' });
+      emit({ type: 'playback.ended', at: now(), responseId: j.id, heardText: j.heard, heardMs: j.heardMs, completed: true, basis: j.basis ?? 'synthesizer-reported-range' });
       return true;
     } catch (err) {
       if (ctx === c && !c.signal.aborted) {
@@ -234,7 +236,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
   async function answer(j: Reply, c: TaiAdapterConnectContext, userText: string, turnId: string, origin: TaiTurnOrigin, turnIndex: number) {
     const abort = () => j.abort.abort(); c.signal.addEventListener('abort', abort, { once: true });
     emit({ type: 'response.started', at: now(), responseId: j.id, source: responder.source, model: responder.model, ...(opts.mode === 'apple-intelligence' || opts.mode === 'qwen-apple' || opts.mode === 'macgpt' ? { speechSource: 'apple-native' as const } : {}) });
-    const buffer = new SpeechSegments();
+    const buffer = new SpeechSegments(isQwenVoice(voiceId) ? 400 : 1800);
     let queued: Promise<void> = Promise.resolve();
     j.texts = [];
     const enqueue = (segments: string[], last = false) => {
@@ -255,7 +257,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
       if (!responder.streaming) {
         emit({ type: 'response.generated', at: now(), responseId: j.id, text, cumulative: true });
         emit({ type: 'response.completed', at: now(), responseId: j.id, audible: true });
-        if (captureAmbient) {
+        if (captureAmbient && !isQwenVoice(voiceId)) {
           await speakSegment(j, text, true);
           if (current(j)) {
             await command({ cmd: 'replyEnd', replyId: j.id, ambientTurnId: j.turnId });
@@ -264,10 +266,10 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
           return;
         }
         if (isQwenVoice(voiceId)) {   // v6.8.6.1: generated speech is one sentence per call (≤ 400 characters)
-          const parts = new SpeechSegments(); enqueue([...parts.push(text), ...parts.finish()], true);
+          const parts = new SpeechSegments(400); enqueue([...parts.push(text), ...parts.finish()], true);
           await queued; if (j.error) throw j.error;
-          if (current(j)) await command({ cmd: 'replyEnd', replyId: j.id });
-          if (current(j) && j.started) emit({ type: 'playback.ended', at: now(), responseId: j.id, heardText: j.heard, heardMs: j.heardMs, completed: true, basis: 'proportional-estimate' });
+          if (current(j)) await command({ cmd: 'replyEnd', replyId: j.id, ...(captureAmbient ? { ambientTurnId: j.turnId } : {}) });
+          if (current(j) && j.started) emit({ type: 'playback.ended', at: now(), responseId: j.id, heardText: j.heard, heardMs: j.heardMs, completed: true, basis: j.basis ?? 'synthesizer-reported-range' });
           return;
         }
         activeUtterance = j.id;
@@ -280,7 +282,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
       await queued;
       if (j.error) throw j.error;
       if (current(j) && (captureAmbient || !tail.length)) await command({ cmd: 'replyEnd', replyId: j.id, ...(captureAmbient && j.started ? { ambientTurnId: j.turnId } : {}) }); // after every native segment actually finished
-      if (current(j) && j.started) emit({ type: 'playback.ended', at: now(), responseId: j.id, heardText: j.heard, heardMs: j.heardMs, completed: true, basis: 'synthesizer-reported-range' });
+      if (current(j) && j.started) emit({ type: 'playback.ended', at: now(), responseId: j.id, heardText: j.heard, heardMs: j.heardMs, completed: true, basis: j.basis ?? 'synthesizer-reported-range' });
     } catch (err) {
       const failure = j.error ?? err;
       const cancelled = j.abort.signal.aborted && !j.error || (failure as Error)?.name === 'AbortError';
@@ -414,15 +416,15 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
       }
       case 'ttsProgress': {
         const segment = speech.get(String(e.utteranceId));
-        if (segment && ctx === segment.reply.context) emit({ type: 'playback.progress', at, responseId: segment.reply.id, heardText: segment.reply.heard + String(e.heardText ?? ''), heardMs: segment.reply.heardMs + Number(e.heardMs ?? 0), basis: 'synthesizer-reported-range' });
-        else if (!segment && reply?.id === e.utteranceId) emit({ type: 'playback.progress', at, responseId: String(e.utteranceId), heardText: String(e.heardText ?? ''), heardMs: Number(e.heardMs ?? 0), basis: 'synthesizer-reported-range' });
+        if (segment && ctx === segment.reply.context) emit({ type: 'playback.progress', at, responseId: segment.reply.id, heardText: segment.reply.heard + String(e.heardText ?? ''), heardMs: segment.reply.heardMs + Number(e.heardMs ?? 0), basis: playbackBasis(e) });
+        else if (!segment && reply?.id === e.utteranceId) emit({ type: 'playback.progress', at, responseId: String(e.utteranceId), heardText: String(e.heardText ?? ''), heardMs: Number(e.heardMs ?? 0), basis: playbackBasis(e) });
         break;
       }
       case 'ttsEnded': {
         if (activeUtterance === e.utteranceId) activeUtterance = null;
         const segment = speech.get(String(e.utteranceId));
         if (segment) segment.finish(e);
-        else if (reply?.id === e.utteranceId) emit({ type: 'playback.ended', at, responseId: String(e.utteranceId), heardText: String(e.heardText ?? ''), heardMs: Number(e.heardMs ?? 0), completed: e.completed === true, basis: 'synthesizer-reported-range', ...(typeof e.stopLatencyMs === 'number' ? { stopLatencyMs: e.stopLatencyMs } : {}) });
+        else if (reply?.id === e.utteranceId) emit({ type: 'playback.ended', at, responseId: String(e.utteranceId), heardText: String(e.heardText ?? ''), heardMs: Number(e.heardMs ?? 0), completed: e.completed === true, basis: playbackBasis(e), ...(typeof e.stopLatencyMs === 'number' ? { stopLatencyMs: e.stopLatencyMs } : {}) });
         if (!segment && reply?.id === e.utteranceId) reply = null;
         break;
       }
@@ -430,7 +432,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
       // v6.8.6.1 Gate F: a Qwen3-TTS sentence was spoken by the fallback Apple voice (or stopped mid-sentence), with why.
       case 'ttsFallback':
         noteTtsFallback({ at, utteranceId: String(e.utteranceId ?? ''), voiceId: String(e.voiceId ?? ''), reason: String(e.reason ?? 'unknown'), fallbackVoiceId: typeof e.fallbackVoiceId === 'string' ? e.fallbackVoiceId : null, ...(e.partial === true ? { partial: true } : {}) });
-        if (e.partial !== true) emit({ type: 'voice.resolved', at, requestedId: voiceId, resolvedId: typeof e.fallbackVoiceId === 'string' ? e.fallbackVoiceId : null, label: `Apple (fallback: ${String(e.reason ?? 'unknown')})` });
+        emit({ type: 'voice.resolved', at, requestedId: voiceId, resolvedId: typeof e.fallbackVoiceId === 'string' ? e.fallbackVoiceId : null, label: `Apple (fallback: ${String(e.reason ?? 'unknown')})` });
         break;
       case 'error': reply?.abort.abort(); emit({ type: 'error', at, reason: `Speech helper: ${String(e.message ?? e.code)}`, retryable: e.code !== 'transcriber-unavailable' && e.code !== 'locale-not-installed' }); break;
       case 'helperExited': emit({ type: 'error', at, reason: 'The speech helper exited', retryable: true, hint: 'Typed conversation still works.' }); break;

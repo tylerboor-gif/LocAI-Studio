@@ -60,3 +60,18 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ```
+
+## Qwen3-TTS voice pilot (v6.8.6.1, owner-Mac acceptance pending)
+
+- **mlx-audio 0.5.9** — MIT. Pin and API reviewed from its PyPI wheel
+  (`mlx_audio-0.5.9.dist-info/METADATA`, Qwen3-TTS implementation).
+  <https://github.com/Blaizzy/mlx-audio>
+- **Qwen3-TTS** — Apache License 2.0, verified from the official model card's
+  `license: apache-2.0` metadata (2026-10-28 UTC). Preset names and descriptions
+  come from the official CustomVoice speaker table, including Japanese/Korean.
+  <https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice>
+- MLX community conversions retain upstream model licensing. The launcher reads
+  current repository metadata and sizes; no weights are bundled with LocAI.
+  <https://huggingface.co/mlx-community>
+
+Cloning is for voices the owner designed, owns, or has permission to use.

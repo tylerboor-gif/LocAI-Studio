@@ -64,3 +64,8 @@
 .taui-minutes-settings > .tai-fine { margin: -4px 0 0; text-wrap: pretty; }
 .taui-project-minutes-note { white-space: normal; text-wrap: balance; max-width: 100%; }
 @media (prefers-reduced-motion: reduce) { .taui-scribe-dot { animation: none; } }
+
+.tai-voice-engines { display: grid; gap: 10px; padding: 12px; min-width: 0; }
+.tai-voice-engines label { display: grid; gap: 4px; font-size: 12px; }
+.tai-voice-engines :is(input, select) { min-width: 0; max-width: 100%; color: var(--text); background: var(--bg2); border: 1px solid var(--border); border-radius: 8px; padding: 6px; }
+.tai-voice-engines .locai-pill { white-space: nowrap; }

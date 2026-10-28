@@ -72,11 +72,11 @@ let capturing = false, speaking = null, turn = 0, bargedReply = null;
    sentence-boundary hold, same bounded yield. `simulate {holdMs}` says how long the scripted aside lasts. */
 let interruptionPolicy = 'immediate', yielding = null, held = null;
 const endedGenerated = new Set();   // v6.8.6.1: generated sentences already stopped (late chunks are dropped)
-function dropHeld(cause) { if (!held) return false; const h = held; held = null; voiceEvent('ttsEnded', { utteranceId: h.utteranceId, completed: false, heardText: '', heardMs: 0, basis: 'synthesizer-range', cause }); return true; }
+function dropHeld(cause) { if (!held) return false; const h = held; held = null; voiceEvent('ttsEnded', { utteranceId: h.utteranceId, completed: false, heardText: '', heardMs: 0, basis: h.generated ? 'proportional-estimate' : 'synthesizer-range', cause }); return true; }
 function endYield(outcome) {
   if (!yielding) return; const y = yielding; yielding = null; clearTimeout(y.timer);
   bump(`yield.${outcome}`); voiceEvent('yieldEnded', { replyId: y.reply, outcome, heldMs: now() - y.started, heldSegments: y.heldSegments });
-  if (outcome === 'resumed') { const h = held; held = null; if (h) voice.invoke({ op: 'speak', args: h, finish() {}, fail() {} }); } else dropHeld(outcome);
+  if (outcome === 'resumed') { const h = held; held = null; if (h) { for (const c of [h, ...(h.chunks ?? [])]) voice.invoke({ op: h.generated ? 'playAudio' : 'speak', args: c, finish() {}, fail() {} }); } } else dropHeld(outcome);
 }
 /* v6.8.5 M9 — twin of AmbientEngine (Ambient.swift): only addressed words leave; everything else is a count. */
 let ambient = null;
@@ -203,7 +203,7 @@ const voice = {
     const c = call.args;
     switch (call.op) {
       case 'hello': voiceEvent('ready', { protocol: 'locai-tai-speech/1', transcriberAvailable: true, installedLocales: ['en-US'], os: 'fixture', microphone: 'granted', identity: 'local.locai.voice' }); break;
-      case 'voices': voiceEvent('voices', { voices: [{ id: 'fixture.voice.ava', label: 'Ava (fixture)', locale: 'en-US', quality: 'enhanced' }] }); break;
+      case 'voices': { const voices = [{ id: 'fixture.voice.ava', label: 'Ava (fixture)', locale: 'en-US', quality: 'enhanced' }]; voiceEvent('voices', { voices }); return call.finish({ voices }); }
       case 'inputs': return call.finish({ inputs: fixtureInputs(), systemDefault: fixtureInputs().find(i => i.isDefault)?.uid ?? null, chosen: chosenInput, voiceProcessing: voiceProcessingOn, fixture: true });
       case 'start': {
         if (scribe) { voiceEvent('error', { code: 'already-capturing', message: 'Microphone already captured by this helper' }); break; }   // v6.8.6.1: one capture at a time
@@ -260,18 +260,20 @@ const voice = {
         { const reply = typeof c.replyId === 'string' ? c.replyId : c.utteranceId;
           if (reply === bargedReply) { bump('segmentsRefusedAfterBargeIn'); voiceEvent('ttsEnded', { utteranceId: c.utteranceId, completed: false, heardText: '', heardMs: 0, basis: 'synthesizer-range', cause: 'barge-in' }); break; }
           bump('segments'); speaking = { id: c.utteranceId, reply, words: String(c.text).split(/\s+/), i: 0, started: now(), timer: null }; }
-        voiceEvent('ttsStarted', { utteranceId: c.utteranceId }); speaking.timer = setTimeout(step, wordMs); break;
+        voiceEvent('ttsStarted', { utteranceId: c.utteranceId, voiceId: c.voiceId ?? '', voiceLabel: 'Apple (fixture)' }); speaking.timer = setTimeout(step, wordMs); break;
       /* v6.8.6.1 Gate F — twin of Speaker's generated playback (Qwen3-TTS audio from the launcher): the same reply rules
          and playback facts as `speak`. A sentence for a reply the owner talked over is refused; while TAI yields, the
          sentence is held as text (twin simplification: it resumes as ordinary speech). */
       case 'playAudio': {
         if (typeof c.utteranceId !== 'string') return call.fail('bad-play', 'playAudio needs an utteranceId', 'invalid');
+        if (c.failed) { if (speaking?.id === c.utteranceId) stopSpeaking('synthesis-failed'); if (held?.utteranceId === c.utteranceId) dropHeld('synthesis-failed'); endedGenerated.add(c.utteranceId); break; }
+        if (held?.generated && held.utteranceId === c.utteranceId) { held.chunks.push(c); break; }
         if (speaking?.generated && speaking.id === c.utteranceId) { if (c.last) { speaking.last = true; if (!speaking.timer) speaking.timer = setTimeout(step, wordMs); } else { speaking.samples += Buffer.byteLength(String(c.pcm16 ?? ''), 'base64') / 2; } break; }
         if (endedGenerated.has(c.utteranceId)) break;   // chunks for a sentence that was already stopped are dropped
         if (typeof c.text !== 'string' || !c.text) return call.fail('bad-play', 'the first chunk carries the sentence text', 'invalid');
         stopSpeaking('superseded');
         const reply = typeof c.replyId === 'string' ? c.replyId : c.utteranceId;
-        if (yielding && reply === yielding.reply) { dropHeld('superseded'); held = { utteranceId: c.utteranceId, text: c.text, replyId: c.replyId, final: c.final }; yielding.heldSegments++; bump('yield.heldSegments'); voiceEvent('yieldHolding', { utteranceId: c.utteranceId, replyId: yielding.reply }); endedGenerated.add(c.utteranceId); break; }
+        if (yielding && reply === yielding.reply) { dropHeld('superseded'); held = { ...c, generated: true, chunks: [] }; yielding.heldSegments++; bump('yield.heldSegments'); voiceEvent('yieldHolding', { utteranceId: c.utteranceId, replyId: yielding.reply }); break; }
         if (reply === bargedReply) { bump('segmentsRefusedAfterBargeIn'); endedGenerated.add(c.utteranceId); voiceEvent('ttsEnded', { utteranceId: c.utteranceId, completed: false, heardText: '', heardMs: 0, basis: 'proportional-estimate', cause: 'barge-in' }); break; }
         bump('segments'); bump('generatedSegments');
         speaking = { id: c.utteranceId, reply, words: String(c.text).split(/\s+/), i: 0, started: now(), timer: null, generated: true, last: c.last === true, samples: Buffer.byteLength(String(c.pcm16 ?? ''), 'base64') / 2 };

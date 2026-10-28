@@ -1,0 +1,21 @@
+import '../support/setup';
+import {strict as assert} from 'node:assert';
+import React,{act} from 'react';
+import {createRoot} from 'react-dom/client';
+import {TaiVoiceEngines} from '../../src/components/TaiVoiceEngines';
+import {VoicePill} from '../../src/components/tai/TaiConversation';
+import {loadTtsPrefs,resetTtsPrefsForTests} from '../../src/utils/tai/ttsPrefs';
+import {provesAsync,finishEvidenceSuite} from '../support/evidence';
+const host=document.createElement('div');document.body.appendChild(host);const root=createRoot(host);
+await provesAsync({claim:['v6861.tts_playback'],id:'v6861.f.engine_settings_ui',evidence:['mounted-ui','production-behavior'],sourceRef:'TaiVoiceEngines owner choices + VoicePill engine badges'},async()=>{
+ resetTtsPrefsForTests();let changed=0;
+ await act(async()=>root.render(<TaiVoiceEngines savedCount={1} onChange={()=>changed++}/>));
+ assert.equal(host.querySelector('[aria-checked="true"]')?.textContent,'Both');
+ await act(async()=>Array.from(host.querySelectorAll('button')).find(e=>e.textContent==='Qwen3-TTS')!.click());assert.equal(loadTtsPrefs().engines,'qwen');assert.equal(changed,1);assert.ok(host.querySelector('[aria-label="Fallback Apple voice"]'));assert.ok(host.querySelector('[aria-label="First audio limit (ms)"]'));
+ await act(async()=>root.render(<VoicePill label="Voice" mode="qwen-apple" value="qwen:voice:test" voices={[{id:'qwen:voice:test',label:'TAI',engine:'qwen'},{id:'apple',label:'Ava',engine:'apple'}]} discovery={{state:'ready'}} onOpen={()=>{}} onRefresh={()=>{}} onPick={()=>{}}/>));
+ await act(async()=>host.querySelector('button')!.click());
+ const options=Array.from(document.querySelectorAll('[role="option"]'));
+ assert.ok(options.some(e=>e.textContent?.includes('Qwen')&&e.textContent.includes('Active')));assert.ok(options.some(e=>e.textContent?.includes('Apple')));
+ await act(async()=>root.unmount());resetTtsPrefsForTests();
+});
+finishEvidenceSuite('v6861-voice-engines');

@@ -6,9 +6,9 @@ Baseline `9b9152cf9db157c0ece2f2b65c2d00f630976d09` (v6.8.6, requalified PASS 34
 
 ## Current gate
 
-**Gates A–D complete and pushed. Gates E/F in progress (WIP checkpoint, paused at the owner's request for budget).** See "Builder handoff — resume here" below.
+**Gates 0 and A–F complete in source/fixture checks. D2 is next. Owner-Mac acceptance remains pending.**
 
-**Resume step:** install Swift 6.2 per `GATE_0_INVENTORY.md`, `export LOCAI_SWIFTC=…/usr/bin/swiftc`, install npm with the documented proxy invocation, then continue at the first unchecked gate below.
+**Resume step:** Gate D2 voice studio in Voice Calibration; then Gate S smoke panel, screenshots and owner instructions. STOP there. See `E_F_CHECKPOINT.md`.
 
 ## Gates
 
@@ -17,8 +17,8 @@ Baseline `9b9152cf9db157c0ece2f2b65c2d00f630976d09` (v6.8.6, requalified PASS 34
 - [x] Gate B — Session, storage, retention
 - [x] Gate C — Minutes pipeline
 - [x] Gate D — Delivery and the scribing UI (screenshots pending, taken before Gate S)
-- [ ] Gate E — Qwen3-TTS host
-- [ ] Gate F — Playback, engine selection, fallback
+- [x] Gate E — Qwen3-TTS host
+- [x] Gate F — Playback, engine selection, fallback
 - [ ] Gate D2 — Voice Calibration voice studio
 - [ ] Gate S — Temporary smoke panel → STOP for owner
 - [ ] Gate H — Closeout → STOP
@@ -81,32 +81,27 @@ Baseline `9b9152cf9db157c0ece2f2b65c2d00f630976d09` (v6.8.6, requalified PASS 34
 - Wiring: `LabComposer` (`scribeStrip`), `TaiConversation` (`afterTurns`, "Listening & minutes" fold, `voiceEnginesPanel` slot), `TaiAppHost` (configureScribe with production brains, delivery, retention schedule, minutes index, viewer), `TaiCompanion` (`scribing` prop), horizon bus / TaiScene (scribing state, frame cap), `ProjectPanels` (read-only note), `TaiShortcutsPanel` (Notes lane row).
 - Tests: `mounted-ui/v6861-scribe-ui.tsx` 8/8; `live-session/v6861-minutes-delivery.ts` 3/3. Full `mounted-ui` suite: all files pass once the clone has full history (`gallery-radial-preview` runs `git show` on a historical commit and fails in a shallow clone, on the baseline too; `git fetch --unshallow` fixes it). Typecheck exit 0.
 
-## Builder handoff — resume here (WIP checkpoint, 2026-10-27)
+## Builder handoff — resume here
 
-**Pushed state.** Gates 0, A, B, C, D are complete, tested and pushed (last gate commit `4548a0f`). This checkpoint commit adds Gate E/F work in progress. **Nothing in E/F is verified end to end yet**; do not treat it as complete. Typecheck was exit 0 just before the checkpoint.
+Verified continuation base `91047a517fe6f5371a929bff7ff31785ad1f8efd`;
+pre-development checkpoint `1b551d2` (clean branch/HEAD/remote verification).
+E/F implementation and focused results: [E_F_CHECKPOINT.md](E_F_CHECKPOINT.md).
 
-**Environment setup (fresh session).**
-1. `git fetch --unshallow origin` (one mounted-ui test needs full history).
-2. Swift 6.2 per `GATE_0_INVENTORY.md` (verify SHA-256 + GPG), `export LOCAI_SWIFTC=<dir>/swift-6.2-RELEASE-ubuntu24.04/usr/bin/swiftc`.
-3. `NODE_USE_ENV_PROXY=1 GLOBAL_AGENT_HTTPS_PROXY='' NODE_EXTRA_CA_CERTS=/root/.ccr/ca-bundle.crt npm ci` (no `--ignore-scripts`).
-4. Check the checkpoint still holds: `npx tsc -b --pretty false`; `npm run tai:scribe-sim`; `npm run tai:playback-sim`; `node scripts/run-suites.mjs --suite live-session v6861`; `--suite mounted-ui v6861`; `--suite storage-integrity v6861`.
+Next: D2 voice studio (§10 of the owner's attached plan), then S (§10a),
+real browser screenshots (§11), `SMOKE_PANEL.md`, push and STOP for owner testing.
+H (including version bump and release closeout) requires separate owner acceptance.
+No full grid or qualification. Gates 0 and A–D stay preserved.
 
-**What exists for E/F (in this checkpoint).**
-- `scripts/locai-tts-worker.py` — Python worker (mlx-audio 0.5.9): /health, /models, /download (NDJSON), /delete, /synthesize (NDJSON PCM16 chunks + metrics, ≤ 400 chars), /unload, /cancel, /shutdown; injectable runtime. **Not yet exercised**: write a Linux test that runs it with a fake runtime (`runtime_factory`) through its HTTP API (`python3 -m py_compile` at least).
-- `scripts/locai-tts-service.mjs` — catalog (`TTS_MODELS`), presets, fixture backend (`LOCAI_TTS_FIXTURE=1`, `LOCAI_TTS_FIXTURE_BEHAVE`: not-installed, all-downloaded, base-downloaded, slow-first-audio, fail, fail-mid, download-fails), worker backend, consent-gated downloads, voices, design/preview WAV, metrics/fallback rings, idle unload, serialized synthesis queue. Mounted at `/tai/tts/*` from `scripts/locai-tai-services.mjs`.
-- `scripts/tai-store/voices.mjs` — saved voices (WAV validation 1–45 s, exact transcript required).
-- `scripts/locai-tai-services.mjs` — verbs `speakGenerated`, `ttsPrefetch`; generated-speech jobs, first-audio fallback, abort on interrupt/stop and on a stopped `ttsEnded`; legacy helper refuses them.
-- `scripts/tai-native/Voice/GeneratedPlayback.swift` (Foundation; sim `npm run tai:playback-sim` 6/6) and `Speaker.playGenerated` + `playAudio` op in `VoiceModule.swift` (AVAudioPlayerNode on Voice.app's own engine; hold/resume, barge-in refusal, stop with estimate). **Cannot compile on Linux: review by eye; owner-Mac VERIFY.**
-- Fixture twin `playAudio` in `scripts/tai-native/fixture-broker.mjs` (joins the same `speaking` state as `speak`).
-- Browser: `src/utils/tai/ttsPrefs.ts` (engines Apple/Qwen/Both, fallback Apple voice, first-audio bound, fallback receipts); `TaiVoice.engine` in `voiceAdapter.ts`; `appleSpeechAdapter.ts` sends `speakGenerated` + `ttsPrefetch` for `qwen:` voices, merges Qwen voices into `voices()` by engine selection, records `ttsFallback`, skips the Apple roster check for Qwen voices.
+Environment: `npm ci` with install scripts, inherited proxy/CA and
+`npm_config_cache=/workspace/.npm-cache`; Swift 6.2 archive SHA-256 and GPG
+verified per Gate 0 (historical keyring used, exact fingerprint checked).
+`LOCAI_SWIFTC=/tmp/locai-swift62/swift-6.2-RELEASE-ubuntu24.04/usr/bin/swiftc`
+and `CLANG_MODULE_CACHE_PATH=/tmp/locai-swift62/module-cache` (home is read-only).
+Use network-enabled execution for test subprocesses and loopback sockets.
 
-**Next steps, in order.**
-1. **Unfinished edit:** in `appleSpeechAdapter.ts` `answer()`, the NON-streaming, non-ambient branch still sends one `speak` with the whole reply and the voice id. For a `qwen:` voice it must split with `SpeechSegments` and go through `enqueue`/`speakSegment` (one sentence per call), then `replyEnd` and `playback.ended` (basis `proportional-estimate`). The ambient branch calls `speakSegment` for the whole text: also split for Qwen voices (≤ 400 chars).
-2. Gate E tests: `tests/live-session/v6861-tts-host.ts` (launcher + `LOCAI_TTS_FIXTURE=1`): models/sizes, consent refusal, download progress, delete, voices save/rename/delete (empty transcript refused, active-voice delete refused), design/preview WAVs, metrics, idle unload; worker HTTP layer with a fake runtime.
-3. Gate F tests: `tests/live-session/v6861-tts-playback.ts`: playback-fact parity with Apple (`ttsStarted/Progress/Ended`), barge-in during generated speech, hold/resume, fallbacks (not-downloaded, slow-first-audio, fail, fail-mid), lookahead ordering (prefetch of n+1 while n plays), dropdown filtering by engine (`voicesForEngines`/`effectiveEngines`); `provesRan` on `runPlaybackSim`; a static test that every `Voice/*.swift` is in the build list (D-27).
-4. UI F2: "Voice engines" fold in the settings rail (`TaiConversation` already has the `voiceEnginesPanel` slot; wire from `TaiAppHost`): Apple / Qwen3-TTS / Both, fallback Apple voice picker, first-audio bound. `VoicePill` in `TaiConversation.tsx`: show an engine badge (`tai-chip`) per voice and mark the active one.
-5. `THIRD_PARTY_NOTICES.md`: mlx-audio 0.5.9 MIT (verified); Qwen3-TTS model license VERIFY on the Mac. Voice-ethics line in the studio UI.
-6. Gate D2 voice studio in `TaiTuningWorkspace` Voice calibration area (plan §10); Gate S smoke panel (plan §10a) and `SMOKE_PANEL.md` with owner steps (incl. `python3 -m venv ~/locai-tts/.venv && ~/locai-tts/.venv/bin/pip install mlx-audio==0.5.9`); browser screenshots of every changed surface (§11, still pending for Gate D too); **STOP for the owner**. Then Gate H.
-7. Update this file and push at the end of each gate. Never run the full grid (plan §12 STOP).
-
-**Known observations.** `tai-ambient.ts` failed once under load (600 ms consent-expiry timing), passed on reruns and on the baseline. `gallery-radial-preview.tsx` needs a non-shallow clone.
+Corrections to earlier decisions: Hugging Face metadata is reachable here;
+all seven catalog repos and Apache-2.0 licenses verified, and all nine official
+preset descriptions recorded. Mid-sentence failure repeats the sentence in
+Apple with a partial-failure receipt; it no longer silently ends the reply.
+No model weights downloaded. Actual MLX, AVFoundation, audio, power/heat and
+the owner's reference clip are still owner-Mac inputs.

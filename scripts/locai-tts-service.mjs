@@ -43,15 +43,46 @@ export const TTS_MODELS = Object.freeze([
   { id: 'custom-0.6b-8bit', role: 'custom', label: 'CustomVoice 0.6B · 8-bit', repo: 'mlx-community/Qwen3-TTS-12Hz-0.6B-CustomVoice-8bit' },
 ]);
 export const ROLE_COPY = Object.freeze({ base: 'Clones a saved voice from its clip and exact words (TAI’s own voice)', design: 'Designs a new voice from a description', custom: 'Preset voices, with style instructions' });
-/** CustomVoice preset speakers. Source: the speaker list in mlx-audio 0.5.9's Qwen3-TTS README (bundled with the pinned
- *  package); Hugging Face is not reachable from the build container, so the model card's own descriptions replace these
- *  once the CustomVoice model is downloaded (the worker reads its README). */
+/** Presets and descriptions verified from the official CustomVoice card; metadata only, no weights. */
 export const PRESET_VOICES = Object.freeze([
-  { name: 'Ryan', description: 'English' }, { name: 'Aiden', description: 'English' },
-  { name: 'Vivian', description: 'Chinese' }, { name: 'Serena', description: 'Chinese' }, { name: 'Uncle_Fu', description: 'Chinese' },
-  { name: 'Dylan', description: 'Chinese · Beijing dialect' }, { name: 'Eric', description: 'Chinese · Sichuan dialect' },
+  {
+    "name": "Vivian",
+    "description": "Bright, slightly edgy young female voice. Chinese"
+  },
+  {
+    "name": "Serena",
+    "description": "Warm, gentle young female voice. Chinese"
+  },
+  {
+    "name": "Uncle_Fu",
+    "description": "Seasoned male voice with a low, mellow timbre. Chinese"
+  },
+  {
+    "name": "Dylan",
+    "description": "Youthful Beijing male voice with a clear, natural timbre. Chinese (Beijing Dialect)"
+  },
+  {
+    "name": "Eric",
+    "description": "Lively Chengdu male voice with a slightly husky brightness. Chinese (Sichuan Dialect)"
+  },
+  {
+    "name": "Ryan",
+    "description": "Dynamic male voice with strong rhythmic drive. English"
+  },
+  {
+    "name": "Aiden",
+    "description": "Sunny American male voice with a clear midrange. English"
+  },
+  {
+    "name": "Ono_Anna",
+    "description": "Playful Japanese female voice with a light, nimble timbre. Japanese"
+  },
+  {
+    "name": "Sohee",
+    "description": "Warm Korean female voice with rich emotion. Korean"
+  }
 ]);
-export const PRESET_SOURCE = 'mlx-audio 0.5.9 README (Qwen3-TTS speakers); replaced by the model card once downloaded';
+export const PRESET_SOURCE = 'https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice (retrieved 2026-10-28 UTC)';
 export const DEFAULT_IDLE_UNLOAD_MS = 10 * 60_000;
 
 /* ── the fixture twin (tests and the cloud environment) ─────────────────────────────────────────────────────────── */
@@ -107,10 +138,8 @@ function createWorkerBackend({ selfRoot, python, spawnImpl = spawn, fetchImpl = 
   let child = null, token = '', port = null, lastError = null, starting = null;
   const call = async (path, body, { signal, timeoutMs = 600_000 } = {}) => {
     if (!port) throw new Error('The voice worker is not running.');
-    const ac = new AbortController(), t = setTimeout(() => ac.abort(), timeoutMs);
-    signal?.addEventListener('abort', () => ac.abort(), { once: true });
-    try { return await fetchImpl(`http://127.0.0.1:${port}${path}`, { method: body === undefined ? 'GET' : 'POST', headers: { 'X-LocAI-Worker-Token': token, 'Content-Type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: ac.signal }); }
-    finally { clearTimeout(t); }
+    const bounded = AbortSignal.timeout(timeoutMs);
+    return await fetchImpl(`http://127.0.0.1:${port}${path}`, { method: body === undefined ? 'GET' : 'POST', headers: { 'X-LocAI-Worker-Token': token, 'Content-Type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: signal ? AbortSignal.any([signal, bounded]) : bounded });
   };
   async function ensure() {
     if (child && port) return;
@@ -151,10 +180,14 @@ function createWorkerBackend({ selfRoot, python, spawnImpl = spawn, fetchImpl = 
     async unload() { if (port) await json(await call('/unload', {})); },
     async synthesize(req, onChunk, signal) {
       await ensure(); let metrics = null, err = null;
-      signal?.addEventListener('abort', () => { void call('/cancel', {}).catch(() => undefined); }, { once: true });
+      const cancel = () => { void call('/cancel', {}).catch(() => undefined); };
+      signal?.addEventListener('abort', cancel, { once: true });
+      try {
       await ndjson(await call('/synthesize', req, { signal }), p => { if (p.type === 'audio') onChunk({ seq: p.seq, sampleRate: p.sampleRate, pcm16: p.pcm16, samples: Buffer.byteLength(p.pcm16, 'base64') / 2 }); if (p.type === 'metrics') metrics = p; if (p.type === 'error') err = p; });
       if (err) throw Object.assign(new Error(err.message), { code: err.code });
-      return metrics ?? {};
+      if (!metrics) throw Object.assign(new Error('The voice stream ended without completion metrics.'), { code: 'synthesis' });
+      return metrics;
+      } finally { signal?.removeEventListener('abort', cancel); }
     },
     shutdown() { if (port) void call('/shutdown', {}, { timeoutMs: 1000 }).catch(() => undefined); setTimeout(() => { try { child?.kill('SIGTERM'); } catch { /* gone */ } }, 1500).unref?.(); },
   };
@@ -176,10 +209,11 @@ export function createTtsService({ selfRoot, envValue, now = () => Date.now(), s
   const voices = createVoiceStore({ dir: voicesDir ?? voicesDirFor(selfRoot), now });
   const idleUnloadMs = Number(envValue('LOCAI_TTS_IDLE_UNLOAD_MS')) > 0 ? Number(envValue('LOCAI_TTS_IDLE_UNLOAD_MS')) : DEFAULT_IDLE_UNLOAD_MS;
   const metrics = [], fallbacks = [], downloads = new Map();
+  let configuredIdleMs = idleUnloadMs;
   let idleTimer = null, active = 0, factsCache = null;
 
   const ring = (list, item, n = 20) => { list.unshift(item); list.length = Math.min(list.length, n); };
-  function armIdle() { clearTimeout(idleTimer); idleTimer = setTimeout(() => { if (active === 0) void backend.unload().catch(() => undefined); }, idleUnloadMs); idleTimer.unref?.(); }
+  function armIdle() { clearTimeout(idleTimer); idleTimer = setTimeout(() => { if (active === 0) void backend.unload().catch(() => undefined); }, configuredIdleMs); idleTimer.unref?.(); }
 
   async function modelFacts(force = false) {
     if (!force && factsCache && now() - factsCache.at < 30_000) return factsCache.list;
@@ -233,7 +267,7 @@ export function createTtsService({ selfRoot, envValue, now = () => Date.now(), s
   async function status() {
     const h = await backend.health().catch(e => ({ state: 'failed', error: { message: String(e.message ?? e) } }));
     return { runtime: { name: 'mlx-audio', version: MLX_AUDIO_VERSION, python: fixture ? 'fixture' : python, installed: fixture ? !behave.has('not-installed') : existsSync(python) }, worker: h, fixture,
-      idleUnloadMs, lastMetrics: metrics[0] ?? null, metrics: metrics.slice(0, 10), fallbacks: fallbacks.slice(0, 10), license: { runtime: 'mlx-audio · MIT', models: 'Qwen3-TTS · VERIFY (see THIRD_PARTY_NOTICES.md)' } };
+      idleUnloadMs: configuredIdleMs, lastMetrics: metrics[0] ?? null, metrics: metrics.slice(0, 10), fallbacks: fallbacks.slice(0, 10), license: { runtime: 'mlx-audio · MIT', models: 'Qwen3-TTS · Apache-2.0 (see THIRD_PARTY_NOTICES.md)' } };
   }
 
   async function handle(url, req, json, res, readBody, guard) {
@@ -251,13 +285,21 @@ export function createTtsService({ selfRoot, envValue, now = () => Date.now(), s
           saved: voices.list().map(v => ({ id: `qwen:voice:${v.id}`, voiceId: v.id, name: v.name, origin: v.origin, createdAt: v.createdAt, durationSec: v.durationSec, refText: v.refText })), baseReady: !!(await modelFor('base')) });
         return true;
       }
+      if (req.method !== 'POST') { json(405, { error: 'Use POST for this operation.' }); return true; }
       const { body, error } = await readBody(req, 12 * 1024 * 1024);
       if (error) { json(400, { error: 'Bad or oversized request.' }); return true; }
+      if (path === 'settings') {
+        const min = body?.idleUnloadMin;
+        if (!Number.isInteger(min) || min < 1 || min > 120) { json(422, { error: 'Idle unload must be 1–120 minutes.' }); return true; }
+        configuredIdleMs = min * 60000; if (!active) armIdle(); json(200, { idleUnloadMs: configuredIdleMs }); return true;
+      }
       if (path === 'download') {
         const m = TTS_MODELS.find(x => x.id === body?.model);
         if (!m) { json(422, { error: 'Unknown model.' }); return true; }
         // Explicit owner consent for THIS model and the size the owner was shown (or "size unknown").
         if (!body.consent || body.consent.model !== m.id || !('bytes' in body.consent)) { json(403, { error: 'Downloading needs your explicit consent for this model and its size.', code: 'consent-required' }); return true; }
+        const shown = (await modelFacts()).find(x => x.id === m.id);
+        if (body.consent.bytes !== shown.bytes) { json(409, { error: 'Model size changed. Refresh and confirm the size again.', code: 'consent-stale' }); return true; }
         if (downloads.has(m.id)) { json(409, { error: 'Already downloading.' }); return true; }
         res.writeHead(200, { 'Content-Type': 'application/x-ndjson', 'Cache-Control': 'no-store' });
         const write = (o) => { try { res.write(JSON.stringify(o) + '\n'); } catch { /* client gone */ } };

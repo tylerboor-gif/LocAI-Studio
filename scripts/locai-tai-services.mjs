@@ -185,6 +185,8 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     catch (err) { fault(kind, err); return false; }
   };
   const deliver = (event) => {
+    // Replacing failed partial synthesis with Apple keeps this sentence's browser waiter alive.
+    if (event?.type === 'ttsEnded' && event.cause === 'synthesis-failed' && jobsRef.get(event.utteranceId)?.replacing) return;
     // v6.8.6.1: a generated sentence LocAI Voice stopped (barge-in, Stop) stops being generated too.
     if (event?.type === 'ttsEnded' && event.completed === false && typeof event.utteranceId === 'string') { const j = jobsRef.get(event.utteranceId); if (j) { j.ac.abort(); jobsRef.delete(event.utteranceId); } }
     if (subscriber && safeWrite(subscriber, JSON.stringify(event) + '\n', 'subscriber-write')) return;
@@ -247,15 +249,16 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     return job;
   }
   function prefetch(f) { if (!jobs.has(f.utteranceId)) startJob(f); }
-  function abortGenerated() { for (const j of jobs.values()) j.ac.abort(); jobs.clear(); }
+  function abortGenerated() { for (const j of jobs.values()) { j.ac.abort(); j.wake?.(); } jobs.clear(); }
   const voiceInvoke = (op, args) => native.supervisor.invoke('voice', 'voice', op, args, { deadlineMs: 5000 });
   async function speakGenerated(f) {
-    const job = jobs.get(f.utteranceId) && jobs.get(f.utteranceId).voiceId === f.voiceId ? jobs.get(f.utteranceId) : startJob(f);
+    const job = jobs.get(f.utteranceId) && jobs.get(f.utteranceId).voiceId === f.voiceId && jobs.get(f.utteranceId).text === f.text ? jobs.get(f.utteranceId) : startJob(f);
     const meta = { utteranceId: f.utteranceId, text: f.text, ...(f.replyId ? { replyId: f.replyId } : {}), ...(f.final ? { final: true } : {}), ...(f.ambientTurnId ? { ambientTurnId: f.ambientTurnId } : {}) };
     const fallback = async (reason, detail) => {
+      if (job.ac.signal.aborted) return;
       job.ac.abort(); jobs.delete(job.id);
       tts.noteFallback({ utteranceId: f.utteranceId, voiceId: f.voiceId, reason, detail: detail ? String(detail).slice(0, 200) : undefined });
-      deliver({ type: 'ttsFallback', utteranceId: f.utteranceId, voiceId: f.voiceId, fallbackVoiceId: f.fallbackVoiceId ?? null, reason, ...(detail ? { detail: String(detail).slice(0, 200) } : {}), at: now() });
+      deliver({ type: 'ttsFallback', utteranceId: f.utteranceId, voiceId: f.voiceId, fallbackVoiceId: f.fallbackVoiceId ?? null, reason, ...(reason === 'failed-mid-sentence' ? { partial: true } : {}), ...(detail ? { detail: String(detail).slice(0, 200) } : {}), at: now() });
       try { await voiceInvoke('speak', { ...meta, ...(f.fallbackVoiceId ? { voiceId: f.fallbackVoiceId } : {}) }); }
       catch (e) { deliver({ type: 'error', code: 'tts-fallback-failed', message: `The fallback voice could not speak either: ${e.message}`, utteranceId: f.utteranceId, at: now() }); }
     };
@@ -263,6 +266,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     // First audio within the bound, or the fallback speaks the sentence.
     const deadline = (job.at ?? now()) + f.firstAudioMs;
     while (!job.chunks.length && !job.done) { const left = deadline - now(); if (left <= 0 || !(await waitFor(left))) break; }
+    if (job.ac.signal.aborted) return;
     if (!job.chunks.length) {
       if (job.error && job.error.code === 'cancelled') return;
       return fallback(job.error ? job.error.code ?? 'synthesis-failed' : job.done ? 'no-audio' : 'slow-first-audio', job.error?.message);
@@ -270,15 +274,19 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     let sent = 0;
     try {
       for (;;) {
-        while (sent < job.chunks.length) { const c = job.chunks[sent++]; await voiceInvoke('playAudio', { ...meta, seq: sent, sampleRate: c.sampleRate, pcm16: c.pcm16, last: false }); }
-        if (job.done) break;
+        while (sent < job.chunks.length && !job.ac.signal.aborted) { const c = job.chunks[sent++]; await voiceInvoke('playAudio', { ...meta, seq: sent, sampleRate: c.sampleRate, pcm16: c.pcm16, last: false }); }
+        if (job.done || job.ac.signal.aborted) break;
         await waitFor(60_000);
         if (job.ac.signal.aborted && !job.done) break;
       }
-      await voiceInvoke('playAudio', { ...meta, seq: sent + 1, last: true, ...(job.metrics ? { metrics: { ttfaMs: job.metrics.ttfaMs ?? null, rtf: job.metrics.rtf ?? null } } : {}) });
-      if (job.error && job.error.code !== 'cancelled') {   // the sentence played only in part: say so; it is not repeated
-        tts.noteFallback({ utteranceId: f.utteranceId, voiceId: f.voiceId, reason: 'failed-mid-sentence', detail: String(job.error.message).slice(0, 200) });
-        deliver({ type: 'ttsFallback', utteranceId: f.utteranceId, voiceId: f.voiceId, reason: 'failed-mid-sentence', partial: true, at: now() });
+      if (job.ac.signal.aborted) return;
+      if (job.error && job.error.code !== 'cancelled') {
+        job.replacing = true;
+        await voiceInvoke('playAudio', { ...meta, seq: sent + 1, last: true, failed: true });
+        job.replacing = false;
+        await fallback('failed-mid-sentence', job.error.message);
+      } else {
+        await voiceInvoke('playAudio', { ...meta, seq: sent + 1, last: true, ...(job.metrics ? { metrics: { ttfaMs: job.metrics.ttfaMs ?? null, rtf: job.metrics.rtf ?? null } } : {}) });
       }
     } catch (e) { deliver({ type: 'error', code: 'play-audio', message: `LocAI Voice could not play the generated audio: ${e.message}`, utteranceId: f.utteranceId, at: now() }); }
     finally { jobs.delete(job.id); }

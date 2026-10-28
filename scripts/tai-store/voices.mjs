@@ -19,10 +19,13 @@ export function wavFacts(buf) {
   let off = 12, fmt = null, dataBytes = null;
   while (off + 8 <= buf.length) {
     const id = buf.toString('ascii', off, off + 4), size = buf.readUInt32LE(off + 4);
+    if (size > buf.length - off - 8) return { error: 'The WAV file is truncated.' };
+    if (id === 'fmt ' && size < 16) return { error: 'The WAV format header is truncated.' };
     if (id === 'fmt ') fmt = { format: buf.readUInt16LE(off + 8), channels: buf.readUInt16LE(off + 10), sampleRate: buf.readUInt32LE(off + 12), bits: buf.readUInt16LE(off + 22) };
     if (id === 'data') { dataBytes = Math.min(size, buf.length - off - 8); break; }
     off += 8 + size + (size % 2);
   }
+  if (fmt && (![1, 3].includes(fmt.format) || ![8, 16, 24, 32].includes(fmt.bits) || fmt.channels > 2 || fmt.sampleRate > 192000)) return { error: 'Use a PCM or float WAV with one or two channels.' };
   if (!fmt || dataBytes == null || !fmt.sampleRate || !fmt.channels || !fmt.bits) return { error: 'The WAV file has no audio data.' };
   const durationSec = dataBytes / (fmt.sampleRate * fmt.channels * (fmt.bits / 8));
   return { ...fmt, durationSec };
