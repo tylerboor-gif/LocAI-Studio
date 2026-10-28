@@ -16,7 +16,7 @@ Baseline `9b9152cf9db157c0ece2f2b65c2d00f630976d09` (v6.8.6, requalified PASS 34
 - [x] Gate A — Scribe capture
 - [x] Gate B — Session, storage, retention
 - [x] Gate C — Minutes pipeline
-- [x] Gate D — Delivery and the scribing UI (screenshots pending, taken before Gate S)
+- [x] Gate D — Delivery and the scribing UI (browser screenshots committed at Gate S)
 - [x] Gate E — Qwen3-TTS host
 - [x] Gate F — Playback, engine selection, fallback
 - [x] Gate D2 — Voice Calibration voice studio

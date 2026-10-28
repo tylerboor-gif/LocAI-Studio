@@ -13,7 +13,7 @@ forced Apple fallback; explicit owner answers and privacy negative controls.
 The retention test clock can age ONLY its new `v6861-smoke-*` transcript.
 Real transcripts, minutes and Project files are preserved and compared.
 
-Final browser review fixes stay within the new surfaces: flat studio action
+Browser review is complete, including Gate D screenshots. Final fixes stay within the new surfaces: flat studio action
 rows, bounded long names, a full-width studio below 600px while that view is open,
 Qwen-only hiding Apple default, automatic Both after a saved voice across reloads,
 persisted idle timeout applied on speech, and a bounded scribe footer with a
