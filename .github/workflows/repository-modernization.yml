@@ -43,7 +43,7 @@ jobs:
           assert '344 executed, 344 pass, 0 FAIL, 0 UNKNOWN, 0 NOT RUN' in report
           assert 'Not released' in report
           changed = git('diff', '--name-status', base, 'HEAD').decode().splitlines()
-          allowed = ['.github/workflows/repository-modernization.yml', 'docs/engineering/modernization/', 'scripts/test-impact.mjs', 'scripts/run-suites.mjs', 'scripts/preflight.mjs', 'scripts/modernization-preflight.test.mjs', 'tests/bench-integrity/qualification-efficiency.ts']
+          allowed = ['.github/workflows/repository-modernization.yml', 'docs/engineering/modernization/', 'scripts/test-impact.mjs', 'scripts/run-suites.mjs', 'scripts/preflight.mjs', 'scripts/modernization-preflight.test.mjs', 'tests/bench-integrity/qualification-efficiency.ts', 'scripts/check-current-authority.py', 'docs/qualification/current.json', 'BUILD_STATE.md', 'RESUME.md', 'docs/LocAI_START_HERE.md']
           for change in changed:
               status, path = change.split('\t', 1)
               assert status != 'D', change
@@ -73,3 +73,8 @@ jobs:
         run: |
           node scripts/run-suites.mjs --suite bench-integrity qualification-efficiency plan-intent permanent-suites --no-cache --report-dir "$RUNNER_TEMP/modernization-bench"
           node scripts/run-suites.mjs --suite artifact-contracts sim-not-run-fails-the-file --no-cache --report-dir "$RUNNER_TEMP/modernization-not-run"
+      - name: Current authority positive and exact negative controls
+        run: python3 scripts/check-current-authority.py
+      - name: Existing handoff lifecycle and frozen history regressions
+        if: env.FOCUSED == 'true'
+        run: node scripts/run-suites.mjs --suite bench-integrity v6842-engineering-handoff v6842-r1-engineering-handoff --no-cache --report-dir "$RUNNER_TEMP/modernization-handoff"

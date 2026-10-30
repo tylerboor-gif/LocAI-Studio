@@ -1,3 +1,17 @@
+# v6.8.6 — repository modernization current handoff
+
+**QUALIFICATION IN PROGRESS / NOT RELEASED · modernization candidate; historical baseline qualification is separate**
+
+Owner-authorized scope: GitHub-native Gates A–E on `chore/repository-qualification-modernization`; stop before merge. No owner-Mac access, paid provider calls, full-grid loop or changes to the parallel v6.8.6.1 branch.
+
+Current automated baseline: [requalification report](qualification/v6.8.6/REQUALIFICATION_REPORT.md), 344/344 at frozen `e4627cc43aeac1619432317b71da84bee8f4b3cb`, integrated as `9b9152cf9db157c0ece2f2b65c2d00f630976d09`. That observation does not qualify modernization changes. Owner-device and macOS 27 SDK gates remain separate.
+
+Use [current source/qualification pointer](qualification/current.json), [authority map](engineering/modernization/AUTHORITY.md) and [gate checkpoints](engineering/modernization/README.md). Preserve all current financial, Governor, consent/privacy, persistence, recovery, execution and evidence safeguards. No historical evidence retirement before independently verified archive/recovery and affected-reference proof.
+
+The earlier snapshots below are retained byte-for-byte as history. Their superseded operational status is not current instruction. Their original owner decisions and safety constraints remain available by pinned source; unresolved decisions must be carried forward.
+
+# Historical snapshots — not current operating instructions
+
 # v6.8.6 — Apple Cloud, Shortcuts & Senses Parity · builder closeout
 
 **QUALIFICATION IN PROGRESS / NOT RELEASED · scoped owner-Mac smoke recorded · OWNER-MAC VERIFY PENDING: explicit iPhone microphone route (round 5)**
