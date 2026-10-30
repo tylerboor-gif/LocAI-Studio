@@ -3645,7 +3645,7 @@ export default function App() {
           compareResponders={compareRoster}
             attention={attention}
             quickAsk={<QuickAsk geminiKey={geminiKey} models={geminiModels.chat} onSpend={addGeminiSpend} />}
-            ticketTrigger={<><NewModelsIndicator onRoute={routeQualificationPacket} /><TicketPill providers={intakeProviders} /></>}
+            ticketTrigger={<><NewModelsIndicator onRoute={routeQualificationPacket} onBatch={() => runSpaceTransition('hub', 'hub')} /><TicketPill providers={intakeProviders} /></>}
           />
         ) : (<>
         <div className="space-tabs">

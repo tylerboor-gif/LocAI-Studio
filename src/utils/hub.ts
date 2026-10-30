@@ -17,7 +17,7 @@ import { canonicalTextRates } from './exactPricing';
 import {rememberCompletedImportRetry} from './providerExecution';
 import { failoverReservation } from './failoverCost';
 import { budgetSnapshot, flushBudgetWrites } from './inferenceBroker';
-import {hydrateBudgets,subscribeBudgets,recoverOwnedBudgetRequests,scopedEconomicKnown} from './durableBudget';
+import {hydrateBudgets,subscribeBudgets,recoverOwnedBudgetRequests,recoverBudgetRequests,scopedEconomicRequests,scopedEconomicKnown} from './durableBudget';
 import { containedExecutionCopies,containedAcceptanceSnapshot } from './containedExecution';
 import { isRemoteLaneJob, remoteExecutionCopies, remoteLaneProblem, isRemoteLaneEnvironment, REMOTE_LANE_ENVIRONMENTS, type RemoteLaneEnvironment, type RemoteExecutionCopies } from './remoteCodeJob';
 import { healRemoteEnroll, healRemoteStatus } from './healClient';
@@ -676,6 +676,10 @@ export interface HubJob {
   /** v6.6.6.9 WS-E3 — Roundtable's owner-selected outcome / evidence / dissent. */
   roundtableHandoff?: import('./handoffEnvelope').RoundtableHandoff;
   workplanId?: string;
+  /** v6.8.6.2 Gate I — one model of an owner-approved Model Integration batch. The batch wallet
+   *  (`hub:integration-batch:<batchId>`, hard, total ceiling) is admitted alongside this job's own wallet,
+   *  so one approval bounds every job in the batch. `drivenAt` marks that the batch runner started it. */
+  integrationBatch?: { batchId: string; packetId: string; batchCeilingUsd: number; drivenAt?: number };
   workspaceKind?: 'standalone' | 'project';
   /** v6.5 — plan identity. Approval freezes a revision; later edits stale it. */
   planRevision?: number;
@@ -1995,6 +1999,16 @@ export function taskLiveState(task: Pick<HubTask, 'status'>, attempt: Pick<Activ
 }
 export function subscribeActiveAttempts(fn: () => void): () => void { activeAttemptListeners.add(fn); return () => activeAttemptListeners.delete(fn); }
 export function activeAttemptsSnapshot(): string { return JSON.stringify([...activeAttempts.values()]); }
+/** v6.8.6.2 Gate I — the integration-batch wallet is SHARED by the batch's jobs, so whole-wallet recovery
+ *  would release another live job's money. A new scheduler recovers only ITS job's abandoned holds there,
+ *  by id, with the existing primitive. */
+export async function recoverBatchWalletHolds(job:Pick<HubJob,'id'|'integrationBatch'>,lease:JobLease):Promise<void>{
+  if(!job.integrationBatch)return;
+  const batchRef={id:`hub:integration-batch:${job.integrationBatch.batchId}`,ceilingUsd:job.integrationBatch.batchCeilingUsd};
+  await hydrateBudgets([batchRef]);
+  const abandoned=scopedEconomicRequests(batchRef,{jobId:job.id}).filter(r=>['reserved','dispatched'].includes(r.state)&&r.executionEpoch!==lease.epoch).map(r=>r.id);
+  await recoverBudgetRequests([batchRef],abandoned);
+}
 async function claimController(id:string,kind:JobController['kind']):Promise<JobController|undefined>{
   const lease=await acquireJobLease(id);if(!lease){logJob(id,{kind:'info',text:'This job is already owned by another active scheduler. No duplicate workers were started.'});return;}
   try {
@@ -2004,6 +2018,7 @@ async function claimController(id:string,kind:JobController['kind']):Promise<Job
       ...job.roles.filter(r=>r.ceilingUsd>0).map(r=>({id:`hub:${id}:role:${r.id}`,ceilingUsd:r.ceilingUsd,committedUsd:job.spendByRole[r.id]??0})),
       ...job.tasks.flatMap(t=>t.workerOverride?.wallet?[{id:t.workerOverride.wallet.id,ceilingUsd:t.workerOverride.wallet.ceilingUsd,committedUsd:Math.max(0,t.spendUsd-t.workerOverride.wallet.spentBefore)}]:[]),
     ],lease);
+    if(job)await recoverBatchWalletHolds(job,lease);
   }catch(error){await releaseJobLease(lease);throw error;}
   const ctrl=new AbortController();
   const heartbeat=setInterval(()=>{void renewJobLease(lease).catch(()=>ctrl.abort('Stale execution owner'));},8000);
@@ -3210,6 +3225,7 @@ export async function runHubWorkerTurn(
     {id:`hub:${job.id}:job`,mode:job.settings.spendPosture?.mode,ceilingUsd:spendingAuthority(job).enforcedJobCeilingUsd,committedUsd:job.totalUsd,legacyTaskUsd:Object.fromEntries(job.tasks.map(t=>[t.id,t.spendUsd])),legacyRoleUsd:job.spendByRole},
     ...(task?.workerOverride?.wallet ? [{id:task.workerOverride.wallet.id,ceilingUsd:task.workerOverride.wallet.ceilingUsd,committedUsd:Math.max(0,task.spendUsd-task.workerOverride.wallet.spentBefore)}] : role.ceilingUsd>0 ? [{id:`hub:${job.id}:role:${role.id}`,ceilingUsd:role.ceilingUsd,committedUsd:job.spendByRole[role.id]??0}] : []),
     ...(options.extraBudget?[options.extraBudget]:[]),
+    ...(job.integrationBatch?[{id:`hub:integration-batch:${job.integrationBatch.batchId}`,mode:'hard' as const,ceilingUsd:job.integrationBatch.batchCeilingUsd}]:[]),
   ].map(ref=>({...ref,allowUnknownPricing:spendingAuthority(job).generalUnknownApproved,ownerLease:controllers.get(job.id)?.lease,
     provenance:{taskClass:role.kind,operation:options.operation?.stage ?? (task && isRepairHelper(task)?'artifact-repair':traceKind),...(options.operation?{operation:options.operation.stage,...(options.operation.parent?{parentOperation:options.operation.parent}:{}),...(options.operation.reason?{operationReason:options.operation.reason.slice(0,300)}:{})}:{}),jobId:job.id,taskId:economicTask?.id,attemptId:economicTask?peekLedger(job.id)?.tasks[economicTask.id]?.attempts.at(-1)?.id:undefined,logicalRoleId:economicTask?.roleId,executionRoleId:role.id,executionEpoch:controllers.get(job.id)?.lease.epoch}}));
   await hydrateBudgets(budgetRefs);

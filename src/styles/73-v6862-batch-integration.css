@@ -1,0 +1,31 @@
+/* v6.8.6.2 Gate I — batch model integration: New Models multi-select and the Hub batch card.
+   Existing tokens, the existing .nm-state chip and .btn pills only; no new design tokens.
+   Every status sits inside its owning row or chip; pill labels never wrap. */
+.nm-card .nm-id:has(.nm-select){display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start;gap:6px}
+.nm-select{margin:2px 0 0;accent-color:var(--accent)}
+.nm-card.is-selected{border-color:color-mix(in srgb,var(--accent) 45%,var(--border))}
+.nm-batch{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0;padding-top:8px;border-top:1px solid var(--border)}
+.nm-batch .btn{white-space:nowrap}
+.nm-batch-count{flex:1 1 140px;min-width:0;text-wrap:pretty}
+.nm-batch-error{flex-basis:100%;color:var(--red);text-wrap:pretty}
+
+.hub-ibatches{display:grid;gap:8px;margin-bottom:8px;min-width:0}
+.hub-ibatch{display:grid;gap:8px;min-width:0;padding:8px 10px;border:1px solid var(--border);border-radius:12px;background:color-mix(in srgb,var(--bg2) 70%,transparent);font-size:12px}
+.hub-ibatch-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px;cursor:pointer;min-width:0}
+.hub-ibatch-head b{margin-right:auto;min-width:0;text-wrap:balance}
+.hub-ibatch-list{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.hub-ibatch-row{display:flex;align-items:center;gap:6px;min-width:0}
+.hub-ibatch-model{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text-dim)}
+.hub-ibatch-model b{color:var(--text)}
+.hub-ibatch-row .nm-state{white-space:nowrap;text-transform:none}
+.hub-ibatch-row .nm-state.is-complete{border-style:solid;border-color:color-mix(in srgb,var(--green) 60%,var(--border))}
+.hub-ibatch-row .nm-state.is-failed,.hub-ibatch-row .nm-state.is-stopped{border-style:solid;border-color:color-mix(in srgb,var(--red) 55%,var(--border))}
+.hub-ibatch-row .nm-state.is-active{border-style:solid}
+.hub-ibatch-open{min-height:22px;padding:2px 10px;font-size:11px;white-space:nowrap}
+.hub-ibatch-foot{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0;padding-top:6px;border-top:1px solid var(--border)}
+.hub-ibatch-foot .btn{white-space:nowrap}
+.hub-ibatch-terms{flex:1 1 220px;min-width:0;margin:0;text-wrap:pretty}
+.hub-ibatch-conc{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.hub-ibatch-conc select{font:inherit;padding:1px 4px;border:1px solid var(--border);border-radius:6px;background:transparent;color:var(--text)}
+.hub-ibatch-error{flex-basis:100%;color:var(--red);text-wrap:pretty}
+.hub-ibatch-plan pre{max-height:320px;overflow:auto;margin:6px 0 0;padding:8px;border:1px solid var(--border);border-radius:8px;font-size:11px;white-space:pre-wrap;overflow-wrap:anywhere;background:transparent}

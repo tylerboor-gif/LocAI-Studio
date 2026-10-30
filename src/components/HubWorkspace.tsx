@@ -17,7 +17,6 @@ import { fileBytes, type ExecutionFile } from '../utils/executionFiles';
 import { CapabilitySwitch } from './ChatConfigPanel';
 import { ExecutionControl } from './ExecutionControl';
 import { setPreviewScope } from '../utils/preview';
-import { buildSelfBuildManifest } from '../utils/bench/buildManifest';
 import { roleSelectionBasis } from '../utils/roleProvenance';
 import { clearPendingHubSeed } from '../utils/hubSeed';
 import { ensureOllamaRunning, ollamaTextReadiness, type OllamaModel } from '../utils/ollama';
@@ -99,8 +98,8 @@ import type { SourceCapture } from '../utils/sourceCapture';
 import { publishAppContext } from '../utils/appContext';
 import { AudioClipSource } from './AudioClipSource';
 import { audioCapabilityOf } from '../utils/audioWorker';
-import { parseBuildPlanClaims, verifyParserCompleteness } from '../utils/bench/planClaims';
-import { freezePlanReceipt, sha256Hex } from '../utils/bench/receipts';
+import { freezeBuildPlanText, stageBuildPlan } from '../utils/bench/buildPlanIntake';
+import { IntegrationBatchCards, useIntegrationBatchRunner } from './IntegrationBatchCard';
 import { describeCoverage } from '../utils/hubClaimCoverage';
 import { jobActions, jobBlockers, runnableTasks } from '../utils/hubJobActions';
 import { healDiscard, healExport, healPackage, healStageFromPath, healStageRoot, healDownloadUrl } from '../utils/healClient';
@@ -238,6 +237,8 @@ export function HubSpendApproval({value,onChange}:{value:boolean;onChange:(value
 export function HubWorkspace({ engine, catalogs, connections, active = true, settingsRailEl, seed, onSeedConsumed, onNavigate }: HubWorkspaceProps) {
   const [jobs, jobsReady] = useJobs();
   const presets = usePresets();
+  /* v6.8.6.2 Gate I — approved Model Integration batches run here, where the engine lives. */
+  useIntegrationBatchRunner(engine, jobs, jobsReady, presets.roles, catalogs);
   const [projects, , projectsReady] = useSharedProjects();
   const ledger = useSyncExternalStore(subscribeLedger, getLedger, getLedger);
   useEffect(()=>{if(!active||!jobsReady||typeof requestAnimationFrame==='undefined')return;let second:number|undefined;const frame=requestAnimationFrame(()=>{second=requestAnimationFrame(hubFirstUsefulFrame);});return()=>{cancelAnimationFrame(frame);if(second!==undefined)cancelAnimationFrame(second);};},[active,jobsReady]);
@@ -754,6 +755,7 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
 
       <section className="hub-main" data-workspace-scroll>
         {/* v6.6.6.5 Gate H — the legacy full-width draft strip is gone; drafts use the compact header-row lifecycle (banner). */}
+        <IntegrationBatchCards jobs={jobs} onOpenJob={selectJob} rolePresets={presets.roles} catalogs={catalogs} />
         {(composing || noJobs || !job) ? (
           <Composer key={`${draftId ?? `seed:${seed?.name ?? "new"}`}:${composerNonce}`} projects={projects} presets={presets.jobs} rolePresets={presets.roles} catalogs={catalogs} connections={connections} jobs={jobs} seed={seed ?? null}
             draft={draftId ? jobs.find(j => j.id === draftId) ?? null : null}
@@ -1716,7 +1718,9 @@ export function Composer({ projects, presets, rolePresets, catalogs, connections
     ? (isStandaloneJob(draft) ? undefined : projects.find(p => p.id === draft.projectId))
     : projects.find(p => p.id === (seed?.projectId ?? (seed?.standalone ? '' : projects[0]?.id ?? '')));
   const [localSettings, setLocalSettings] = useState<Partial<JobSettings>>(() => {
-    const base = { ...(draft?.settings ?? seeded?.settings ?? {}) };
+    /* v6.8.6.2 Gate I — a seeded frozen plan (the integration batch's combined plan) arrives attached,
+       exactly as if the owner had attached the same bytes. A repair seed keeps its own binding below. */
+    const base = { ...(draft?.settings ?? seeded?.settings ?? {}), ...(!draft && seed?.buildPlan && !seed.repairPacket ? { buildPlan: seed.buildPlan } : {}) };
     return { maxParallel:1, reviewPolicy:'final-output' as const, jobCeilingUsd:DEFAULT_HUB_TARGET_USD, /* v6.8.2.2 A3 — a NEW composer is Advisory unless its draft already carries a posture */ ...(draft ? {} : { spendPosture: newDefaultPosture(Number(base.jobCeilingUsd ?? DEFAULT_HUB_TARGET_USD)) }), ...base, ...composerScopeFromState(initialProject, draft ? draft.settings : base, seedFileNames) };
   });
   /* ⚠️ v6.6.6.2 §2.1 / §5.2 RCA — THE SECOND AUTHORITY.
@@ -1804,29 +1808,8 @@ export function Composer({ projects, presets, rolePresets, catalogs, connections
     setBuildPlanError('');
     try {
       const text = await file.text();
-      const manifest = parseBuildPlanClaims(text);
-      const omissions = verifyParserCompleteness(text, manifest);
-      if (omissions.length) throw new Error(omissions[0]);
-      const receipt = await freezePlanReceipt({
-        path: file.name,
-        markdownBytes: new TextEncoder().encode(text).length,
-        markdownSha256: await sha256Hex(text),
-        manifest,
-      });
-      /* v6.6.6.9 WS-F — the canonical execution manifest, derived (never hand-written). */
-      receipt.buildManifest = buildSelfBuildManifest([{ doc: { role: 'primary', order: 0, name: file.name, sha256: receipt.sha256 }, markdown: text, manifest }]);
-      receipt.claims = receipt.buildManifest.claims;
-      /* §12 — stage the same bytes through the bench's bounded intake so the
-         qualification run can read them from disk. The launcher hashes what it
-         stored; a mismatch with the browser's SHA would mean two identities and
-         is refused. Staging is optional at attach time (no launcher = no path),
-         but qualification cannot run without it. */
-      try {
-        const base64 = btoa(String.fromCharCode(...new TextEncoder().encode(text)));
-        const res = await fetch('/launcher/bench/intake', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ role: 'build-plan', name: file.name, base64 }) });
-        const staged = await res.json() as { path?: string; sha256?: string };
-        if (res.ok && staged.path && staged.sha256 === receipt.sha256) receipt.stagedPath = staged.path;
-      } catch { /* launcher not running; the receipt is still valid */ }
+      /* v6.8.6.2 Gate I — the same parse/freeze/stage path, shared with text plans (buildPlanIntake). */
+      const receipt = await stageBuildPlan(await freezeBuildPlanText(file.name, text), file.name, text);
       setSettings(s => ({ ...s, buildPlan: receipt }));
     } catch (error) {
       setBuildPlanError(error instanceof Error ? error.message : String(error));
