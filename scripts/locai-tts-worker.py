@@ -83,10 +83,10 @@ def cached_snapshot(repo):
                 # config.json and the top-level *.safetensors (else *.npz). Entries the loader never reads (index
                 # JSON, README/.gitattributes links, Finder files, a link whose blob is gone) cannot hide a loadable
                 # model. Speech-tokenizer and tokenizer problems surface as typed model-load errors, never absence.
-                repo_root = base.resolve()
+                # A file link may point outside the repository (blobs kept on another volume or in another cache):
+                # the loader follows it, so discovery does too.
                 def required(entry):
                     target = entry.resolve(strict=True)
-                    if not target.is_relative_to(repo_root): raise ValueError(f'{entry.name}: link escapes selected repository')
                     if not target.is_file(): raise ValueError(f'{entry.name}: not a regular file')
                     return target
                 config = json.loads(required(directory / 'config.json').read_text())
@@ -101,7 +101,7 @@ def cached_snapshot(repo):
                     for entry in sorted(folder.iterdir()):
                         try:
                             if entry.is_dir() and not entry.is_symlink(): walk(entry)
-                            elif entry.is_file() and entry.resolve(strict=True).is_relative_to(repo_root): files.append(entry)
+                            elif entry.is_file(): files.append(entry)
                         except OSError:
                             continue
                 walk(directory)

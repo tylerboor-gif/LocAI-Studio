@@ -4,7 +4,7 @@
  * complete). Never query/repair the Hub or accept caller paths.
  */
 import { readdirSync, readFileSync, statSync, lstatSync, realpathSync } from 'node:fs';
-import { join, relative, isAbsolute, resolve, dirname } from 'node:path';
+import { join, resolve, dirname } from 'node:path';
 import { homedir } from 'node:os';
 export function discoverTtsCache(repos, envValue = k => process.env[k]) {
  const root=resolve(envValue('HF_HUB_CACHE') || envValue('HUGGINGFACE_HUB_CACHE') || join(envValue('HF_HOME') || join(envValue('XDG_CACHE_HOME') || join(homedir(),'.cache'),'huggingface'),'hub'));
@@ -27,13 +27,13 @@ export function discoverTtsCache(repos, envValue = k => process.env[k]) {
      // "Installed" = exactly what pinned mlx-audio 0.5.9 reads: config.json + top-level *.safetensors (else *.npz).
      // Entries the loader never reads (index JSON, README/.gitattributes links, Finder files, a link whose blob is gone)
      // cannot hide a loadable model; tokenizer problems surface as typed model-load errors, never absence.
-     const canonicalBase=realpathSync(base);
-     const required=p=>{const real=realpathSync(p),rel=relative(canonicalBase,real);if(rel.startsWith('..')||isAbsolute(rel))throw new Error(`${p.slice(dir.length+1)}: link escapes selected repository`);const s=statSync(real);if(!s.isFile())throw new Error(`${p.slice(dir.length+1)}: not a regular file`);return s;};
+     // A file link may point outside the repository (blobs on another volume or cache): the loader follows it, so do we.
+     const required=p=>{const s=statSync(realpathSync(p));if(!s.isFile())throw new Error(`${p.slice(dir.length+1)}: not a regular file`);return s;};
      required(join(dir,'config.json'));const config=JSON.parse(readFileSync(join(dir,'config.json'),'utf8'));if(!config||typeof config!=='object'||Array.isArray(config))throw new Error('Invalid model configuration');
      const top=readdirSync(dir).sort();let names2=top.filter(f=>f.endsWith('.safetensors'));if(!names2.length)names2=top.filter(f=>f.endsWith('.npz'));
      if(!names2.length)throw new Error('Snapshot has no top-level model weights (*.safetensors)');
      const weights=names2.map(f=>{const path=join(dir,f),st=required(path);if(!st.size)throw new Error(`${f}: empty weight file`);return {path,size:st.size};});
-     const walk=p=>{for(const f of readdirSync(p).sort()){const path=join(p,f);try{const l=lstatSync(path);if(l.isDirectory()){walk(path);continue;}const real=realpathSync(path),rel=relative(canonicalBase,real),s=statSync(real);if(s.isFile()&&!rel.startsWith('..')&&!isAbsolute(rel))files.push({path,size:s.size});}catch{/* size only: skipped, never fatal */}}};
+     const walk=p=>{for(const f of readdirSync(p).sort()){const path=join(p,f);try{const l=lstatSync(path);if(l.isDirectory()){walk(path);continue;}const s=statSync(realpathSync(path));if(s.isFile())files.push({path,size:s.size});}catch{/* size only: skipped, never fatal */}}};
      walk(dir);
      for(const f of weights){const m=f.path.match(/(.+)-(\d+)-of-(\d+)(\.(?:safetensors|bin))$/);if(m){const [,prefix,part,total,suffix]=m;if(!(Number(total)>0&&Number(total)<=10000&&Number(part)>0&&Number(part)<=Number(total)))throw new Error('Invalid shard count');for(let i=1;i<=Number(total);i++)if(!weights.some(f=>f.path===`${prefix}-${String(i).padStart(part.length,'0')}-of-${total}${suffix}`))throw new Error('Incomplete weight shards');}}
      return {repo,downloaded:true,weightsPresent:true,snapshotResolvable:true,bytes:files.reduce((n,f)=>n+f.size,0),sizeSource:'cache-snapshot',discovery:'verified',snapshot:name};

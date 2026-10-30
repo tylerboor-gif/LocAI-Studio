@@ -82,6 +82,9 @@ with tempfile.TemporaryDirectory(prefix='locai-cache-resolution-') as temporary:
     outside = root / 'outside-weight'; outside.write_bytes(b'outside')
     for revision in ('bbb', 'ccc'):
         weight = base / 'snapshots' / revision / 'model.safetensors'; weight.unlink(); weight.symlink_to(outside)
+    # Weights linked outside the repository (owner layout: blobs on another volume/cache) load in mlx-audio, so they count.
+    outer = compare(); assert outer['downloaded'] is True, outer
+    outside.unlink()   # ...but a weight link whose target is gone is still unresolvable, never absence
     failed = compare(); assert failed['downloaded'] is None and failed['error']['code'] == 'cache-resolution'
     # Missing *repository* is the only confirmed absence; malformed snapshots aren't.
     os.environ['HF_HUB_CACHE'] = str(root / 'absent')
@@ -92,7 +95,7 @@ with tempfile.TemporaryDirectory(prefix='locai-cache-resolution-') as temporary:
     except w.WorkerError as e: assert e.code == 'repo'
     else: raise AssertionError('arbitrary caller path accepted')
     for key, value in before.items(): assert (Path(key).stat().st_size, Path(key).stat().st_mtime_ns) == value
-    print('cache parity PASS: missing/stale refs, sorted fallback, main priority, shards, custom roots, escaping links, absence, unchanged blobs')
+    print('cache parity PASS: missing/stale refs, sorted fallback, main priority, shards, custom roots, weights linked outside the repo, absence, unchanged blobs')
 
     os.environ['HF_HUB_CACHE'] = str(root / 'load hub'); fixture(w.cache_root())
     loaded_paths = []

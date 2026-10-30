@@ -21,7 +21,7 @@ The pinned loader was read in the mlx-audio 0.5.9 wheel (the same wheel the runt
 
 ## Repair (minimal)
 
-- Both resolvers (`scripts/locai-tts-worker.py` `cached_snapshot`, `scripts/locai-tts-cache.mjs`): installed = what the loader reads. That is `config.json` plus top-level weights, resolving inside the repository, non-empty, with complete numbered shards. Other entries can't hide a model; the walk is used for size only. Safety kept: no symlinked repo/snapshot directories, and an escaping link on config/weights still rejects the snapshot; caller paths are still refused.
+- Both resolvers (`scripts/locai-tts-worker.py` `cached_snapshot`, `scripts/locai-tts-cache.mjs`): installed = what the loader reads. That is `config.json` plus top-level weights, resolving inside the repository, non-empty, with complete numbered shards. Other entries can't hide a model; the walk is used for size only. Safety kept: no symlinked repo/snapshot directories; caller paths are still refused. (Amended after the owner's Mac check, below: config/weight links may point outside the repository.)
 - `modelFor()`: tries the preferred model that is installed, else the preferred not-confirmed-absent one; a model confirmed absent is still skipped. The worker's typed error is what the owner sees.
 - Voice Studio: Preview / Play clone stay enabled while availability is unknown (only "confirmed absent" disables them), titled "Preview tries the installed model and shows the exact error".
 - `playPreview`: ordered 2 s `playAudio` chunks (the same sequence conversation speech uses).
@@ -44,3 +44,10 @@ Focused checks: `live-session v6861` 13/13 files PASS (Swift 6.2 sims run); `mou
 Voice Calibration → Voice Studio → **Ryan → Preview** once, with the default sentence.
 - **Audible speech:** done.
 - **Otherwise:** the status line now shows the worker's own typed error (`cache-resolution: <rule>`, `not-downloaded`, `model-load: …` or `synthesis: …`). Paste that one line back. It names the exact remaining cause without any Terminal work.
+
+## Owner Mac check 1 (after 2ac4cfb): `cache-resolution: ValueError: model.safetensors: link escapes selected repository`
+
+- Evidence: the owner's screenshot. Both resolvers rejected Base 1.7B 8-bit, VoiceDesign 1.7B and CustomVoice 1.7B 4-bit with the same rule. `config.json` passed it, and `model.safetensors` failed it.
+- Cause: the owner's weight links resolve outside `models--…/` (blobs kept elsewhere). mlx-audio follows the link, which is why the Terminal preview of Ryan spoke. The containment rule was LocAI's own invention, kept in 2ac4cfb "for safety"; the loader has no such rule.
+- Fix: config/weight links must resolve to a regular, non-empty file wherever they point. A link whose target is gone is still `cache-resolution`, never absence. Covered in `tests/support/tts-cache-resolution.py` (weights linked outside the repo are accepted by both resolvers; a dangling one is still rejected).
+- Not claimed: real-Mac synthesis. Owner check unchanged: Ryan → Preview.
