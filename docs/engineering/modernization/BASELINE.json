@@ -1,0 +1,1447 @@
+{
+  "schema": 1,
+  "status": "GATE_A_CHECKPOINT_PENDING_HOSTED_VERIFICATION",
+  "source_commit": "9b9152cf9db157c0ece2f2b65c2d00f630976d09",
+  "source_tree": "074c5a5bb410383c89524a39024705bae2c42790",
+  "tracked_files": 10516,
+  "tracked_bytes": 669242214,
+  "archive_branch": "archive/locai-pre-modernization-v6.8.6",
+  "archive_commit": "9b9152cf9db157c0ece2f2b65c2d00f630976d09",
+  "archive_is_immutable_external_backup": false,
+  "audit_package": "https://chatgpt.com/library?file_id=libfile_95a8fe97961481919e0ed863da107f79&account_id=personal",
+  "qualified_commit": "e4627cc43aeac1619432317b71da84bee8f4b3cb",
+  "qualified_fingerprint": "5cf3f3d60e1bbd433010d9ce9c1c3450c87133209038080371dc0d9f781efc70",
+  "qualification_report": "docs/qualification/v6.8.6/REQUALIFICATION_REPORT.md",
+  "qualification_result": {
+    "executed": 344,
+    "pass": 344,
+    "fail": 0,
+    "unknown": 0,
+    "not_run": 0,
+    "reused": 0
+  },
+  "owner_mac_acceptance": "PENDING_SEPARATE",
+  "macos27_sdk": "PENDING_SEPARATE",
+  "release": "NOT_RELEASED",
+  "current_blockers_unchanged": true,
+  "removed_files": [],
+  "retired_tests": [],
+  "release_tests": [
+    {
+      "path": "tests/artifact-contracts/causal-repair.ts",
+      "blob": "a5a61d8d0f4ed635f3e8e7998c3070d37a049b2b"
+    },
+    {
+      "path": "tests/artifact-contracts/deliverables.ts",
+      "blob": "e7399173eb11f8709d36e99707bd0398a5df8a4d"
+    },
+    {
+      "path": "tests/artifact-contracts/execution-binary-roundtrip.ts",
+      "blob": "5ad179c10efd3cf4d401f0fb8bf6b0541d433892"
+    },
+    {
+      "path": "tests/artifact-contracts/owner-exception-eligibility.tsx",
+      "blob": "f98e4996b38862ba0356d45801137474235c9e51"
+    },
+    {
+      "path": "tests/artifact-contracts/owner-verification-exceptions.ts",
+      "blob": "d6987e52579cab9bd9f69b35ff8a010759d562c7"
+    },
+    {
+      "path": "tests/artifact-contracts/repair-bookkeeping.ts",
+      "blob": "979b50a8b7e5ae9e6a03b77188218b4445cbcf94"
+    },
+    {
+      "path": "tests/artifact-contracts/sim-not-run-fails-the-file.ts",
+      "blob": "0e5df6ce6d3d3b11568379b6d33acbbcca041e74"
+    },
+    {
+      "path": "tests/artifact-contracts/stabilization-baseline.ts",
+      "blob": "995b4a1b15e76216052c14f225003f9d997d1568"
+    },
+    {
+      "path": "tests/artifact-contracts/tablature-handoff.ts",
+      "blob": "2734557058a3e71e4e16df46b8a6ef3b5bedfa8b"
+    },
+    {
+      "path": "tests/artifact-contracts/tablature-obligations.ts",
+      "blob": "7e27a2ba5e61199a36bfaddca4f43fe28d7cb10f"
+    },
+    {
+      "path": "tests/artifact-contracts/v6821-canary-closeout.ts",
+      "blob": "8299800cd24e367ab030e26dca460b84554d9357"
+    },
+    {
+      "path": "tests/artifact-contracts/verification-evidence-compat.tsx",
+      "blob": "1ee42000ef657f0fca1d8b0c70748493abb2c64c"
+    },
+    {
+      "path": "tests/artifact-contracts/verification-truth.ts",
+      "blob": "d857b8806c0a478551f0a07832846f11d0b43839"
+    },
+    {
+      "path": "tests/artifact-runtime/acceptance-condition-wait.ts",
+      "blob": "199f0920e86c7bd5a92622fca1f91364ed40f293"
+    },
+    {
+      "path": "tests/artifact-runtime/blind-acceptance.ts",
+      "blob": "759f134f74246904d99f2c2e38fde3964a7f8727"
+    },
+    {
+      "path": "tests/artifact-runtime/capability-substrate.ts",
+      "blob": "f5b6fec502ff3e1b5ed1991ca4b3eb81ed256252"
+    },
+    {
+      "path": "tests/artifact-runtime/package-export.ts",
+      "blob": "2c552e18da92c28998c36498eebfa3549aa390e7"
+    },
+    {
+      "path": "tests/artifact-runtime/runtime-ii-host.ts",
+      "blob": "70f20cdd02915a2074f915b0a49a032b16d43ceb"
+    },
+    {
+      "path": "tests/artifact-runtime/runtime-ii-live-wiring.tsx",
+      "blob": "94db65cf84842beba82f0f2ae876ec07d99e93a4"
+    },
+    {
+      "path": "tests/artifact-runtime/runtime-ii-reissue.ts",
+      "blob": "6d88c3596bfa70a586914bd8de50dea36b71cc69"
+    },
+    {
+      "path": "tests/artifact-runtime/viewer-stage.tsx",
+      "blob": "2d364118f2c9b585492280f54497f69eb0b9abd6"
+    },
+    {
+      "path": "tests/artifact-runtime/website-preview.tsx",
+      "blob": "5a5c41e466caa92a623fd1afdc18b0df22dbabfc"
+    },
+    {
+      "path": "tests/bench-integrity/amended-authoring-claims.ts",
+      "blob": "7f97b8838221208471de1dfff4e4a38c93aea9d1"
+    },
+    {
+      "path": "tests/bench-integrity/build-contract.ts",
+      "blob": "7534d6b6dd6f2f2bf17b36dd37ec09951a99dcd4"
+    },
+    {
+      "path": "tests/bench-integrity/candidate-download.tsx",
+      "blob": "e3118d565383c77845f2c9cc8053f9a65b417141"
+    },
+    {
+      "path": "tests/bench-integrity/evidence-integrity.ts",
+      "blob": "131d8db8a91e1e595039378435817998e6ab31c6"
+    },
+    {
+      "path": "tests/bench-integrity/full-release-execution.ts",
+      "blob": "aaefdf0a0b05a00d54c5686575b8fafa45257e22"
+    },
+    {
+      "path": "tests/bench-integrity/owner-plan-authority.ts",
+      "blob": "89bdec44b90f9bfac381aadaef8ac6f773ef697e"
+    },
+    {
+      "path": "tests/bench-integrity/package-hygiene.ts",
+      "blob": "a8fb2b4848a979fb023fc6ee69c440c5fc019bfb"
+    },
+    {
+      "path": "tests/bench-integrity/permanent-suites.ts",
+      "blob": "8c7164c24787aecdba234a2ee2ef4e0f3d271e83"
+    },
+    {
+      "path": "tests/bench-integrity/plan-intent.ts",
+      "blob": "5ba6715f6a2a9cd850e8d1617ac0f0c25e57021c"
+    },
+    {
+      "path": "tests/bench-integrity/qualification-efficiency.ts",
+      "blob": "c8ad8a0baa172f9abdb9566586f200fd83716bb8"
+    },
+    {
+      "path": "tests/bench-integrity/reissue-flow.ts",
+      "blob": "f2f51ecbed7b1bd8dd7023c5dee94cdd588b2fdb"
+    },
+    {
+      "path": "tests/bench-integrity/self-build-manifest.tsx",
+      "blob": "40b362ae8cc47d5cd494288b49d80b16ec655f61"
+    },
+    {
+      "path": "tests/bench-integrity/v681-claim-traceability.ts",
+      "blob": "78c75b9fd8a424e627d0978a7881ae56de001de2"
+    },
+    {
+      "path": "tests/bench-integrity/v6821-claim-traceability.ts",
+      "blob": "17dc49b02c0bab666b8dabd39ae7e65ff761bce3"
+    },
+    {
+      "path": "tests/bench-integrity/v684-engineering-handoff.ts",
+      "blob": "2179256f28315f1fbbbcf04f57b478886da1db5a"
+    },
+    {
+      "path": "tests/bench-integrity/v6842-engineering-handoff.ts",
+      "blob": "79a8cf15fd00225dd0d5fbb6301ba2358b7e6579"
+    },
+    {
+      "path": "tests/bench-integrity/v6842-evidence-packaging.ts",
+      "blob": "f3a9a464ec717fa88a7a9d3f1fdf9ed20c2d23fb"
+    },
+    {
+      "path": "tests/bench-integrity/v6842-r1-engineering-handoff.ts",
+      "blob": "288e39cfe8f1d836ab4415258df25c372b9367b9"
+    },
+    {
+      "path": "tests/bench-integrity/v6843-evidence-hygiene.ts",
+      "blob": "ccb2e9001b98457d799b3635ca35c8c73db777bb"
+    },
+    {
+      "path": "tests/benchmark-canaries/behold-svg.ts",
+      "blob": "6f1adf5918802195219605f9b4cc3827ab287df0"
+    },
+    {
+      "path": "tests/benchmark-canaries/chess-owner-path.ts",
+      "blob": "af38bc567540e075dd6b8252d3cc28dc2b3cfe29"
+    },
+    {
+      "path": "tests/benchmark-canaries/chess-vs-grok.ts",
+      "blob": "001d24666e3bd757e7a629305e9eb6a889b3010f"
+    },
+    {
+      "path": "tests/benchmark-canaries/runtime-verifier-truth.tsx",
+      "blob": "7ec84aa6d20fe13181ceec00118c032b8c77a398"
+    },
+    {
+      "path": "tests/benchmark-canaries/tablature.ts",
+      "blob": "78596cb66e56899063271a26e00bcf0f51600edd"
+    },
+    {
+      "path": "tests/benchmark-canaries/website.tsx",
+      "blob": "4fd75b5e70843040d612fbc0a9b97cd61d6973ec"
+    },
+    {
+      "path": "tests/exact-models/frontier-contracts.ts",
+      "blob": "4cceac793c5ab3aa0ff428241742942f97cfa018"
+    },
+    {
+      "path": "tests/exact-models/gemini-capability-authority.tsx",
+      "blob": "9bbc689e8a8d558f531f4df3d9b36e152175bc40"
+    },
+    {
+      "path": "tests/exact-models/gemini-profile-authority.ts",
+      "blob": "905e1ecc96106cec5cf0e57ede2600f0b374cf0b"
+    },
+    {
+      "path": "tests/exact-models/model-census.ts",
+      "blob": "bf41b24dfb5d2b0478b8e9635aa293f4364e0d5d"
+    },
+    {
+      "path": "tests/exact-models/sonnet-5-5-contract.ts",
+      "blob": "611ebf6a87c4e02da22eb21942e25e35afbde44f"
+    },
+    {
+      "path": "tests/hub-execution/502-complete-job.tsx",
+      "blob": "9745d24cf1242b97b182b58f52e8f41a21e4adfb"
+    },
+    {
+      "path": "tests/hub-execution/composed-recovery.tsx",
+      "blob": "6fc7807847a6e6fa05eb9e48238791af806adc37"
+    },
+    {
+      "path": "tests/hub-execution/durable-ownership.ts",
+      "blob": "2b7c080d824741e632fc378a7f38e13ea2b13e33"
+    },
+    {
+      "path": "tests/hub-execution/gate-b-lifecycle.tsx",
+      "blob": "ebe5213a6bd61865096db682070e851a1b52d49d"
+    },
+    {
+      "path": "tests/hub-execution/hosted-shell-export.tsx",
+      "blob": "e4b0b8edd4b951d1ec2536964ddc983c186f123d"
+    },
+    {
+      "path": "tests/hub-execution/job-level-live.tsx",
+      "blob": "3cb8b24c2d395439e61a85c56644a40aab8ca69d"
+    },
+    {
+      "path": "tests/hub-execution/output-coverage.tsx",
+      "blob": "01ce8b9999aa26c755f0b8059b838bf9d731d1e4"
+    },
+    {
+      "path": "tests/hub-execution/owner-revision-reconciliation.tsx",
+      "blob": "214c011d77ad41e84d3dde82766dadf6618a6c4e"
+    },
+    {
+      "path": "tests/hub-execution/parallel-attempts.tsx",
+      "blob": "8419bfb07f41cd1118a22e08969394909a814715"
+    },
+    {
+      "path": "tests/hub-execution/recovery-bounds.ts",
+      "blob": "10f34cfd27d283e4ad6c9fe7cef4dc673c54eada"
+    },
+    {
+      "path": "tests/hub-execution/retained-handoff.tsx",
+      "blob": "19ff7826705338a511886c2594168efb6422c798"
+    },
+    {
+      "path": "tests/hub-execution/structured-protocol-boundary.tsx",
+      "blob": "cb826a9cdc56bca629db2f332376869fad2bbb3b"
+    },
+    {
+      "path": "tests/hub-execution/typed-estimates.tsx",
+      "blob": "d26018f857d66060dfe1100968e8d5f888ffce81"
+    },
+    {
+      "path": "tests/hub-execution/v6821-contained-large-build.ts",
+      "blob": "3244964aea84520ac1bcb13551543ea1c3c8f81e"
+    },
+    {
+      "path": "tests/hub-execution/v6821-contained-profile.ts",
+      "blob": "961dfe8e9e2dc9a0f758ac4a532cc796a75d7d63"
+    },
+    {
+      "path": "tests/hub-execution/v6842-cold-hydration.ts",
+      "blob": "1cf0f0d8af036b4b3d6e1cc6c2aa992b00d21452"
+    },
+    {
+      "path": "tests/live-session/apple-bridge.ts",
+      "blob": "fe62c35ad633f529f279d775189558bd012c4acb"
+    },
+    {
+      "path": "tests/live-session/apple-interruption-boundary.ts",
+      "blob": "0a2cab77bf4d777f603f9b54e4477bfc1a4507dc"
+    },
+    {
+      "path": "tests/live-session/grok-broker-taxonomy.ts",
+      "blob": "c5ac498b9641ccb638d3c64aad2b3838cac4f44d"
+    },
+    {
+      "path": "tests/live-session/launcher-resilience.ts",
+      "blob": "ef92df8def2ab72657cf754c1267f44c5c0bccd6"
+    },
+    {
+      "path": "tests/live-session/laya-governor.ts",
+      "blob": "3222e2e3fdfae31b16182c70cae5fad023eab239"
+    },
+    {
+      "path": "tests/live-session/laya-result-truth.tsx",
+      "blob": "439dd746ca6584ce0c7a63b5aab3426a2f5c3fde"
+    },
+    {
+      "path": "tests/live-session/local-model-retirement.tsx",
+      "blob": "63673553f6b8de0ce1f99026ede537b98221acbb"
+    },
+    {
+      "path": "tests/live-session/session-contract.ts",
+      "blob": "ad989df1dacdc2b624ca67dea298d13f529e574f"
+    },
+    {
+      "path": "tests/live-session/tai-acceptance-loop-b.ts",
+      "blob": "efaf61fb5ae2edcf1c0d635e530b6a28b7e20c22"
+    },
+    {
+      "path": "tests/live-session/tai-ambient.ts",
+      "blob": "7129372744f9279d736879920303ac167c0d879f"
+    },
+    {
+      "path": "tests/live-session/tai-apple-brain.ts",
+      "blob": "a339263eddbc88b5b06366b3fc8f02016f176b8e"
+    },
+    {
+      "path": "tests/live-session/tai-apple-governor.ts",
+      "blob": "fbe81364ebf3c8dc746bf12bd1804f8873dc30ea"
+    },
+    {
+      "path": "tests/live-session/tai-ended-by.ts",
+      "blob": "7df62f37e3b41e7a45ce5463d6f4c0d48dc9e3f6"
+    },
+    {
+      "path": "tests/live-session/tai-look-intents.ts",
+      "blob": "5550591822a2004467bc17101d113a736284f8d1"
+    },
+    {
+      "path": "tests/live-session/tai-memory.ts",
+      "blob": "00a43ae4be08c6513e1a0e1bdb33768c6a2f16ce"
+    },
+    {
+      "path": "tests/live-session/tai-model-config-wire.ts",
+      "blob": "ab7012f8c6a2f0ec90cf770d6b662646ce56dc17"
+    },
+    {
+      "path": "tests/live-session/tai-native-broker.ts",
+      "blob": "1c295a9e1ed748046730774fcb81398cebb954e5"
+    },
+    {
+      "path": "tests/live-session/tai-native-build-stall.ts",
+      "blob": "c18c1eb09d78d553797a6211cb5da7528e1b8a55"
+    },
+    {
+      "path": "tests/live-session/tai-native-launcher.ts",
+      "blob": "1cae0f4f869ac8727ba4d2a269be4afce5952b23"
+    },
+    {
+      "path": "tests/live-session/tai-perf.ts",
+      "blob": "ca7f39a9fa897d6dc4978da571afbb824e95aee0"
+    },
+    {
+      "path": "tests/live-session/tai-persona-registry.tsx",
+      "blob": "32390acaf9f2fcb52430c37bb7b9dac1bbeaa143"
+    },
+    {
+      "path": "tests/live-session/tai-qwen-vision.ts",
+      "blob": "01c679b8ae840fb3867132ee226937c5f5f7ed36"
+    },
+    {
+      "path": "tests/live-session/tai-senses.ts",
+      "blob": "0e7d8b904b2e156a532f39ac1ab998b75142c34a"
+    },
+    {
+      "path": "tests/live-session/tai-spotlight-conductor.ts",
+      "blob": "d1977a2b8fe69a1f5bc41a69fed9516ac22a1c20"
+    },
+    {
+      "path": "tests/live-session/tai-telemetry-router.tsx",
+      "blob": "f7853f6caf3194ca9d8cf788147f10d79e6c9a35"
+    },
+    {
+      "path": "tests/live-session/tai-voice-bargein.ts",
+      "blob": "604ede0151531c87cb0428124bedec69cc833e41"
+    },
+    {
+      "path": "tests/live-session/tai-voice-tuning.ts",
+      "blob": "a47e711ac60cd214bef1959cd6eed706f5b3e0c8"
+    },
+    {
+      "path": "tests/live-session/tai-voice-yield.ts",
+      "blob": "27e2617ab3f9f3a2cd7f37f40efcbb8568ee9af4"
+    },
+    {
+      "path": "tests/live-session/v6834-behavior-runtime.tsx",
+      "blob": "2b768d12c7004bda3d65a9d9acedad6c278f1740"
+    },
+    {
+      "path": "tests/live-session/v684-gemini-live.ts",
+      "blob": "5e0889cee3ae31c8914335ea75ddb2c3040c4dca"
+    },
+    {
+      "path": "tests/live-session/v684-local-text.ts",
+      "blob": "48bcc89d6f32ed001929dd9f9f6d82ae186eed14"
+    },
+    {
+      "path": "tests/live-session/v684-qwen-conversation.ts",
+      "blob": "af1a9dca0f5a24e34f794b392a7b9c023fba0e4c"
+    },
+    {
+      "path": "tests/live-session/v684-qwen-governor-tools.ts",
+      "blob": "247bd0cba1e4a2935a70182190a94035f2e21518"
+    },
+    {
+      "path": "tests/live-session/v684-qwen-runtime.ts",
+      "blob": "cb117fa1a83f99dc42ef4c845dd2e17d29e8fc3a"
+    },
+    {
+      "path": "tests/live-session/v684-r1-lifecycle.ts",
+      "blob": "d3ffa5d0f10c2843aecb055e2e3540f36b91aec1"
+    },
+    {
+      "path": "tests/live-session/v6841-r3-gemini-start-freeze.ts",
+      "blob": "22e767df842cf4a56d74f6b61fc6886d00bcbf88"
+    },
+    {
+      "path": "tests/live-session/v6853-direct-look.ts",
+      "blob": "5f64e38528165b840ed60d68f0838746aa89803e"
+    },
+    {
+      "path": "tests/live-session/v6853-look-choice-recovery.ts",
+      "blob": "fedb6b225f3ac1c998191c661e575203a256b0b2"
+    },
+    {
+      "path": "tests/live-session/v6853-personality.ts",
+      "blob": "c18ae53eab6eb55fdfd48b67e261e8df76d04fa0"
+    },
+    {
+      "path": "tests/live-session/v6853-reissue-truth.ts",
+      "blob": "576201af63c9548804ecbb03758937d75baa86cf"
+    },
+    {
+      "path": "tests/live-session/v6853-screen-geometry.ts",
+      "blob": "ed59540e641195d61fe8a0794fbbd9c16892b495"
+    },
+    {
+      "path": "tests/live-session/v6853-speech-turn-integrity.ts",
+      "blob": "19991e6f64d6ce2df8fce1714f83e0dc9a43f40f"
+    },
+    {
+      "path": "tests/live-session/v6854-ambient-continuation.ts",
+      "blob": "90538cb5ec1fa51a3511b0d8225481e3fd9d973b"
+    },
+    {
+      "path": "tests/live-session/v686-closeout.ts",
+      "blob": "bba1082dffcf822a991c1f0b8778298bb2034e1e"
+    },
+    {
+      "path": "tests/live-session/v686-cloud-lanes.ts",
+      "blob": "4e6a17146c8034488506ed473ef4c1ff11d84fd3"
+    },
+    {
+      "path": "tests/live-session/v686-iphone-senses.ts",
+      "blob": "fb2a50c48f596e8bcd21895d358ba4aa95dbb1c3"
+    },
+    {
+      "path": "tests/live-session/v686-macos27-readiness.ts",
+      "blob": "1e5a59126128d139aabeeafedf95a2bfa9a406d7"
+    },
+    {
+      "path": "tests/live-session/v686-mic.ts",
+      "blob": "59777b53a0054a0811fd665a3c51cf217ad2244d"
+    },
+    {
+      "path": "tests/live-session/v686-owner-shortcuts.ts",
+      "blob": "d170fab148333895a693ca0f6c63933fd34ada1d"
+    },
+    {
+      "path": "tests/live-session/v686-shortcuts-boundary.ts",
+      "blob": "93e2b394ebf5f0fa9ac2ccd686b7c8aa17485a24"
+    },
+    {
+      "path": "tests/live-session/v686-shortcuts.ts",
+      "blob": "91c32f9c2f773c3c09b965c231692c2fb57afdcf"
+    },
+    {
+      "path": "tests/live-session/xai-realtime.ts",
+      "blob": "e018a6a7e73ba76806a04a4a3d3a721e5fb55cef"
+    },
+    {
+      "path": "tests/model-discovery/discovery-qualification.tsx",
+      "blob": "0bcec1f903d3d75c7db0f5af8be3010bf3576497"
+    },
+    {
+      "path": "tests/model-discovery/lifecycle-registry.tsx",
+      "blob": "ce6e6db80737b75d4117eb11c2846a14d95de63e"
+    },
+    {
+      "path": "tests/model-discovery/qualification-drafts.tsx",
+      "blob": "23c3c39652c7d9faec3c35b34c26bcc83c63558d"
+    },
+    {
+      "path": "tests/model-discovery/research-findings.tsx",
+      "blob": "1859abce0d9760f7b64602db8e093fe3e23eba5b"
+    },
+    {
+      "path": "tests/model-discovery/research-target-hub.tsx",
+      "blob": "89447f1ec76afdefe6f2818df67a766da8d2b4b8"
+    },
+    {
+      "path": "tests/model-discovery/research-target-turns.tsx",
+      "blob": "06c7c76c60ae4655881441bb512d14d61bfd621d"
+    },
+    {
+      "path": "tests/model-discovery/supported-catalog-reconciliation.ts",
+      "blob": "f342129baa224d9ca98aec8e8259dbb3cca49ea0"
+    },
+    {
+      "path": "tests/model-discovery/v67-discovery-truth.tsx",
+      "blob": "cf25c779d51379ec524b51dfa96aec6cdf45e556"
+    },
+    {
+      "path": "tests/mounted-ui/about-locai.tsx",
+      "blob": "76a6f642650fd538ab3d248df888c3d395f4f326"
+    },
+    {
+      "path": "tests/mounted-ui/app-root.tsx",
+      "blob": "58ba37a2fc14ee8cfff519c1ff006cf146a6093d"
+    },
+    {
+      "path": "tests/mounted-ui/batch-offer.tsx",
+      "blob": "f307e2390b47652690ac8f1ffc5dc5e05d6bea76"
+    },
+    {
+      "path": "tests/mounted-ui/code-setup.tsx",
+      "blob": "7689c46cb1d6064939b9a15a9453e33cd66ae958"
+    },
+    {
+      "path": "tests/mounted-ui/cohesion-polish.tsx",
+      "blob": "0dcf7dae960eaa465e0921b5dda21254aaf34ee1"
+    },
+    {
+      "path": "tests/mounted-ui/conversation-navigation.tsx",
+      "blob": "84a8449e517af81e3ac21a696d9b4c440252ff76"
+    },
+    {
+      "path": "tests/mounted-ui/decision-lab-apple-candidate.tsx",
+      "blob": "54270eca16cf435e363b15b92fefe087eafa3a65"
+    },
+    {
+      "path": "tests/mounted-ui/decision-lab.tsx",
+      "blob": "c21337d6e254915e86ad0cb298dfb5018e30568a"
+    },
+    {
+      "path": "tests/mounted-ui/dependency-readiness.tsx",
+      "blob": "0511fc6aa7ae7f04f948ca38d40b652d9825ab38"
+    },
+    {
+      "path": "tests/mounted-ui/draft-header-pill.tsx",
+      "blob": "83fbe5bbbf61df19da76c1f25ae9a814fff453db"
+    },
+    {
+      "path": "tests/mounted-ui/economics-readouts.tsx",
+      "blob": "f82cee7d1203d95f6696e3948cb007356abbfbe7"
+    },
+    {
+      "path": "tests/mounted-ui/export-button-portal.tsx",
+      "blob": "80cbd23172772ed64fe036e1c7be9932861ea12c"
+    },
+    {
+      "path": "tests/mounted-ui/gallery-radial-preview.tsx",
+      "blob": "36cf56482d52f89b2e5f02a8c3d0d3706d2734c1"
+    },
+    {
+      "path": "tests/mounted-ui/global-ledger.tsx",
+      "blob": "2fa76fe6a2fe3a058d457e62d7c8309416466ae7"
+    },
+    {
+      "path": "tests/mounted-ui/governor-apple-preferences.tsx",
+      "blob": "c59f4f7da851cc936d8cb3c9b5003a7447f0519e"
+    },
+    {
+      "path": "tests/mounted-ui/hub-artifact-presentation.tsx",
+      "blob": "7590b02cca19f2ece61aa25d5455099711f2bdb1"
+    },
+    {
+      "path": "tests/mounted-ui/hub-batch-work.tsx",
+      "blob": "ebad2e28f5ff1da9c9ed30790c8ef2ceb54c298e"
+    },
+    {
+      "path": "tests/mounted-ui/hub-product-truth.tsx",
+      "blob": "2da4b0800d88e1decea0778d4e00ab6d8c57a004"
+    },
+    {
+      "path": "tests/mounted-ui/hub-toolbar-consolidation.tsx",
+      "blob": "52559c3a346b84497f3c9c9cca0983085563f51a"
+    },
+    {
+      "path": "tests/mounted-ui/ledger-containment.tsx",
+      "blob": "6765b59a7a5443a7ff041b2b98b22c2acdfa149a"
+    },
+    {
+      "path": "tests/mounted-ui/ledger-visuals.tsx",
+      "blob": "d4e58ca6205ae98c62643fc5ca062511a1b98270"
+    },
+    {
+      "path": "tests/mounted-ui/mission-control-composition.tsx",
+      "blob": "b26aa76ccce63a3bad424794a7f4f85ab6df2932"
+    },
+    {
+      "path": "tests/mounted-ui/mission-control-polish.tsx",
+      "blob": "cd62f3a59e99ed995b45fb439fb4644d3dd09856"
+    },
+    {
+      "path": "tests/mounted-ui/mission-crew-waveform.tsx",
+      "blob": "15134e855bfe0f2e6be5b579bd8cf9b10ad1f863"
+    },
+    {
+      "path": "tests/mounted-ui/native-capabilities-lab.tsx",
+      "blob": "c08257d3656498730e9467ff60254d547390458f"
+    },
+    {
+      "path": "tests/mounted-ui/product-truth.tsx",
+      "blob": "b7cec27130cb465daef9b28e2d55c93abef1b6dd"
+    },
+    {
+      "path": "tests/mounted-ui/provider-store-popover.tsx",
+      "blob": "c28bd0b3c607b5f1b240739f02f62dbfc4db611e"
+    },
+    {
+      "path": "tests/mounted-ui/radial-slot-closure.tsx",
+      "blob": "2a094e1805ad923ba227cd9e12f9f07001e1771f"
+    },
+    {
+      "path": "tests/mounted-ui/radial-wheel.tsx",
+      "blob": "f8e474ef688c84df7096fe7b489d9a6cbc4df4c6"
+    },
+    {
+      "path": "tests/mounted-ui/roundtable-notes.tsx",
+      "blob": "4a9d144fd6cb2f27afd2ec3b773182b35ee285c1"
+    },
+    {
+      "path": "tests/mounted-ui/roundtable-presentation-scope.tsx",
+      "blob": "9650fd06355db493ab1df42d1c243d35b4e032fd"
+    },
+    {
+      "path": "tests/mounted-ui/stabilization-controls.tsx",
+      "blob": "d9d0e3ddc1aeb7046948e2264be140739f9e04a9"
+    },
+    {
+      "path": "tests/mounted-ui/tai-always-on-panel.tsx",
+      "blob": "f2fd7a46e7321e22dff43fbba42a671d32caeaef"
+    },
+    {
+      "path": "tests/mounted-ui/tai-appearance-save.tsx",
+      "blob": "dcffc3dab921d5988ec9741724484e49aa5fa0ae"
+    },
+    {
+      "path": "tests/mounted-ui/tai-companion.tsx",
+      "blob": "dda0e058b61a0ee615d91bef061cea362a1d8201"
+    },
+    {
+      "path": "tests/mounted-ui/tai-composer.tsx",
+      "blob": "e8d44dbe5d768d56fe7b36c3a0e8fa12bdae8800"
+    },
+    {
+      "path": "tests/mounted-ui/tai-memory-panel.tsx",
+      "blob": "d9668111464dfd46b3c81321a96b37eb6176d297"
+    },
+    {
+      "path": "tests/mounted-ui/tai-model-cards.tsx",
+      "blob": "908bbcbfbe241f183c98fa5a9f00277338cdce73"
+    },
+    {
+      "path": "tests/mounted-ui/tai-native-rail.tsx",
+      "blob": "a4020beb9af3f0ac44cdf73603ff8a7afbc5b348"
+    },
+    {
+      "path": "tests/mounted-ui/tai-perf-panel.tsx",
+      "blob": "defc9e9271eb4144e8100e8f1e97fea26fbf621f"
+    },
+    {
+      "path": "tests/mounted-ui/tai-provider-lifecycle.tsx",
+      "blob": "4b5ca96aa38d9848484c2622edc47b8e8c95297b"
+    },
+    {
+      "path": "tests/mounted-ui/tai-rail-legibility.tsx",
+      "blob": "dddd6361c2efaf61f1c805efc9ff4ee087ccb8d4"
+    },
+    {
+      "path": "tests/mounted-ui/tai-rail-rehome.tsx",
+      "blob": "4b911cb19601fc8c6d17096e294a37347b67cf58"
+    },
+    {
+      "path": "tests/mounted-ui/tai-retrieval-approvals.tsx",
+      "blob": "99419b77c01de88c31c2a97f4d63e316b6f0405b"
+    },
+    {
+      "path": "tests/mounted-ui/tai-stabilization.tsx",
+      "blob": "8355179bc5583350d7a114b7ccdc6ed14dd8039b"
+    },
+    {
+      "path": "tests/mounted-ui/tai-tuning-workspace.tsx",
+      "blob": "63a876ef6643eb1fceb531f2f23c249c5cea44e7"
+    },
+    {
+      "path": "tests/mounted-ui/tai-vision-evidence.tsx",
+      "blob": "affb7871f3727408db03616287a6bb39cc911952"
+    },
+    {
+      "path": "tests/mounted-ui/tai-vision-turn-evidence.tsx",
+      "blob": "1bac28964d16ff0e4678845bf4ddf96e0643f593"
+    },
+    {
+      "path": "tests/mounted-ui/tai-void-composer.tsx",
+      "blob": "01aa991578396741b5942ea848b347266de4e965"
+    },
+    {
+      "path": "tests/mounted-ui/taui-stage.tsx",
+      "blob": "a6bdca941781e5174023d2cd7d437861ec392815"
+    },
+    {
+      "path": "tests/mounted-ui/test-lab.tsx",
+      "blob": "7096f7872563f8f884ae41a6489eb8934463549a"
+    },
+    {
+      "path": "tests/mounted-ui/v6821-guided-draft.tsx",
+      "blob": "46d021c2dd4a1163e87c2534effafd94ab75840f"
+    },
+    {
+      "path": "tests/mounted-ui/v6821-preview-quality.tsx",
+      "blob": "caa3c7f2f49ec79c446547256e53e55083f876c6"
+    },
+    {
+      "path": "tests/mounted-ui/v6821-roundtable-conversation.tsx",
+      "blob": "d440497cc6cf0cda3b158d8fbc5ae3740015587b"
+    },
+    {
+      "path": "tests/mounted-ui/v6821-roundtable-kimi-web.tsx",
+      "blob": "624ff0e352594855025d6e2fdd5ef68310d27341"
+    },
+    {
+      "path": "tests/mounted-ui/v6821-spending-posture.tsx",
+      "blob": "53db3b9ed4ab9953b3cb0d9cc8c3f1765c42fb48"
+    },
+    {
+      "path": "tests/mounted-ui/v6822-roundtable-continuity.tsx",
+      "blob": "eb91162c9cb8939aa5c6b8a87ed9e6ee0953b203"
+    },
+    {
+      "path": "tests/mounted-ui/v6822-spend-controls.tsx",
+      "blob": "4ac99f2fe71ada7bc98202c96cc9a029c2269eaa"
+    },
+    {
+      "path": "tests/mounted-ui/v6831-controls.tsx",
+      "blob": "f970ef07af6bc0b72786963112637247af035610"
+    },
+    {
+      "path": "tests/mounted-ui/v6834-gallery-production.tsx",
+      "blob": "61f50d4d7501947004fe81111bf73f5c857ae3d5"
+    },
+    {
+      "path": "tests/mounted-ui/v6834-inspector-ownership.tsx",
+      "blob": "ff010a50f4e226700e37ec75414054dafca1bb11"
+    },
+    {
+      "path": "tests/mounted-ui/v6835-horizon-lifecycle.tsx",
+      "blob": "3a4187e67e51ca078a7be75426f426abccd9b054"
+    },
+    {
+      "path": "tests/mounted-ui/v6835-r11-presentation.tsx",
+      "blob": "b236ea2b90f19139f7b3486f107dca7c1f7a0610"
+    },
+    {
+      "path": "tests/mounted-ui/v6835-tai-image-drop.tsx",
+      "blob": "1564e740448f6c9694e84db07a3e8e7593c10655"
+    },
+    {
+      "path": "tests/mounted-ui/v684-live-accounts.tsx",
+      "blob": "026870a9352aed739a839d2f7495b3286da460bf"
+    },
+    {
+      "path": "tests/mounted-ui/v684-r1-settings.tsx",
+      "blob": "df285518257b91b07eadbd0cdc79930858820fb3"
+    },
+    {
+      "path": "tests/mounted-ui/v684-r1-usage-pacing.tsx",
+      "blob": "1f4bde10a9c3b64754b3ee6bb7c35c4e08c942df"
+    },
+    {
+      "path": "tests/mounted-ui/v684-tai-stage.tsx",
+      "blob": "8920456c12d1f4e763cc3f7368f654a19c2149f9"
+    },
+    {
+      "path": "tests/mounted-ui/v6841-r3-gemini-rail.tsx",
+      "blob": "c6117ea0d3a0190fa1e62101ed37271ea05b6751"
+    },
+    {
+      "path": "tests/mounted-ui/v6842-financial-observatory.tsx",
+      "blob": "9909b070cceef6d527aa20ad5a88726886b7d036"
+    },
+    {
+      "path": "tests/mounted-ui/v6842-r1-transaction-rows.tsx",
+      "blob": "e332ed419f84cf7e85d8a82d0cddd4494d23e146"
+    },
+    {
+      "path": "tests/mounted-ui/v6853-composer-action.tsx",
+      "blob": "0311550d095d2831f7d3f9babf20d77d0963824e"
+    },
+    {
+      "path": "tests/mounted-ui/v6853-composer-fidelity.tsx",
+      "blob": "5f90f0b2a6d78c923293de6c518e5bf7fbc1da2d"
+    },
+    {
+      "path": "tests/mounted-ui/v6853-d2-navigation.tsx",
+      "blob": "42dd4462afadc42c96198d1a6361350b6c0023ea"
+    },
+    {
+      "path": "tests/mounted-ui/v6853-dock-placement.tsx",
+      "blob": "21ded5a3e1630c5708e8543b0acedca34d40323f"
+    },
+    {
+      "path": "tests/mounted-ui/v6853-hex-tunnel.ts",
+      "blob": "006288d789fba06b3a4604ce7512dfad6d6a6a0e"
+    },
+    {
+      "path": "tests/mounted-ui/v6853-horizon-phase-continuity.ts",
+      "blob": "b274f825d61001bd769e9d0f7bcde5a4ad46dd40"
+    },
+    {
+      "path": "tests/mounted-ui/v6853-horizon-reissue.ts",
+      "blob": "c972ad5eb9ff426e504e6446316ed0a35831db94"
+    },
+    {
+      "path": "tests/mounted-ui/v6853-tai-host-lifecycle.tsx",
+      "blob": "2b056664ec7ed1dc5cc4dd4ed0d2854926b1a851"
+    },
+    {
+      "path": "tests/mounted-ui/v6854-composer-safety.tsx",
+      "blob": "5d4477b4ff3d9a0962ef2a81b366ba4408fa8104"
+    },
+    {
+      "path": "tests/mounted-ui/v6854-composer-status.tsx",
+      "blob": "915c0945f2b18dd98465e42bf575d0c5efe264ea"
+    },
+    {
+      "path": "tests/mounted-ui/v6854-lint-preservation.tsx",
+      "blob": "65cbbc52b76397dfdcd6cf8af3fe9368b1b2a15c"
+    },
+    {
+      "path": "tests/mounted-ui/v6854-test-lab-header.tsx",
+      "blob": "98399f0162aa88ee3dda8447bdc850a828867ba4"
+    },
+    {
+      "path": "tests/mounted-ui/v6854-ticket-context.tsx",
+      "blob": "bc61eb26a52c577a2f555d16b88d9b7e831c8757"
+    },
+    {
+      "path": "tests/mounted-ui/v686-deliberating.tsx",
+      "blob": "ff8e0ce1661da3146610d2c8c98e397dea7cd6fa"
+    },
+    {
+      "path": "tests/mounted-ui/workspace-recovery.tsx",
+      "blob": "12f51d72a8ddb050a34f1602ac7dd8c012950073"
+    },
+    {
+      "path": "tests/planner-routing/benchmark-isolation.ts",
+      "blob": "087447d5de179071dc0311c1fd2c4ab639379e20"
+    },
+    {
+      "path": "tests/planner-routing/capability-validation.ts",
+      "blob": "1c28f9714027f8f010f0c2e4f4ab9b0985c2d5e8"
+    },
+    {
+      "path": "tests/planner-routing/corrective-lifecycle.ts",
+      "blob": "477268ebea3179369908d4c1c68e1d5dbe4549fc"
+    },
+    {
+      "path": "tests/planner-routing/decisioning-provenance.tsx",
+      "blob": "53886eb8689a3e61667f0b2eda4578c9973ef80f"
+    },
+    {
+      "path": "tests/planner-routing/decisioning.ts",
+      "blob": "e14efd2502b6550cf7b0141c50621892f0da736a"
+    },
+    {
+      "path": "tests/planner-routing/native-json-and-recovery.ts",
+      "blob": "ebcc9d54544d0405deabb8404ad037fbe343c244"
+    },
+    {
+      "path": "tests/planner-routing/tool-recommendations.ts",
+      "blob": "ea91825a1214d37e6cd9f5a7bdf31a7ea8daf34b"
+    },
+    {
+      "path": "tests/planner-routing/v6843-interface-quality.ts",
+      "blob": "319f107fa83eb1da462b7546b2c1bee70ef46dee"
+    },
+    {
+      "path": "tests/pricing/canonical-registry.ts",
+      "blob": "f58fabf45baa3520b23eaa8500bb5994cfc4bd07"
+    },
+    {
+      "path": "tests/pricing/frontier-pricing.ts",
+      "blob": "6929e3db0f77596c074249cfb37cd34d0222bd07"
+    },
+    {
+      "path": "tests/pricing/gemini-argon.ts",
+      "blob": "e234ddbc47affd27b6ce8fcca4ef197415092c2c"
+    },
+    {
+      "path": "tests/pricing/gemini-pricing.tsx",
+      "blob": "e758ac6a3cd29a5d1029cc1f957aff71fa050feb"
+    },
+    {
+      "path": "tests/pricing/published-exact-667.ts",
+      "blob": "cf9d3db9707706bf1f768ad4d83e7404f78d7685"
+    },
+    {
+      "path": "tests/pricing/published-pricing.tsx",
+      "blob": "a2c2a2d8146c4df55c236bf274da64223aa7de9b"
+    },
+    {
+      "path": "tests/pricing/service-prices.ts",
+      "blob": "6f1a17ac61ce69ae16db697ca44fa16b3c6bd91d"
+    },
+    {
+      "path": "tests/pricing/v6834-model-intake.ts",
+      "blob": "49fd22788a44e5108b3c292c367301302591a993"
+    },
+    {
+      "path": "tests/provider-wire/account-balances.tsx",
+      "blob": "1dbe660d8eb76aa04af46507e932327bbd65c4e8"
+    },
+    {
+      "path": "tests/provider-wire/alibaba-request-contracts.tsx",
+      "blob": "c48fe8e5c0674cb8e929f62d2b62d6aa2c5e6904"
+    },
+    {
+      "path": "tests/provider-wire/anthropic-cache-wire.ts",
+      "blob": "91a1f1846d97298a7ecb577056d58410834c6318"
+    },
+    {
+      "path": "tests/provider-wire/batch-lifecycle.ts",
+      "blob": "d44c78d4315f15268152e18192c4733c60dfc7f9"
+    },
+    {
+      "path": "tests/provider-wire/billing-allowance.ts",
+      "blob": "915feb9ce98c225a7f19cc0d37a3bf1e3aecf6ff"
+    },
+    {
+      "path": "tests/provider-wire/blind-acceptance-hub.ts",
+      "blob": "7961e29b9d9d594a9074e5306c45e25cb75e2ed3"
+    },
+    {
+      "path": "tests/provider-wire/cache-production-paths.ts",
+      "blob": "2eea1fcbd3fed691302bf3379fea7092b4754337"
+    },
+    {
+      "path": "tests/provider-wire/canonical-cost-authority.ts",
+      "blob": "47fc441ce63e47749b437154b57b6ae12fa1f558"
+    },
+    {
+      "path": "tests/provider-wire/contained-source-acceptance.ts",
+      "blob": "2b8ea14d0678ed754bdc00931fbb142b8a263d8a"
+    },
+    {
+      "path": "tests/provider-wire/current-native-tools.ts",
+      "blob": "aa3f5e3b0082db26f82698c07b81b0a5caedebbf"
+    },
+    {
+      "path": "tests/provider-wire/deepseek-control-normalization.ts",
+      "blob": "be468161f562ce0eae41acc847f9455109c10da0"
+    },
+    {
+      "path": "tests/provider-wire/durable-hub-economics.ts",
+      "blob": "74fa123cc5e7e079fcddc37d9bd024aee4c93ea4"
+    },
+    {
+      "path": "tests/provider-wire/economics-optimization-off.ts",
+      "blob": "cb2c8b95d5ba9cafd5ea372b25901349e148d8de"
+    },
+    {
+      "path": "tests/provider-wire/execution-cost-composition.ts",
+      "blob": "2844a207c660f099102d8b698d7fba9746b0d3be"
+    },
+    {
+      "path": "tests/provider-wire/execution-delivery.ts",
+      "blob": "df0ffcb2193ef2bc830cbbc64d2cebd21eef525c"
+    },
+    {
+      "path": "tests/provider-wire/execution-environments.ts",
+      "blob": "15463871bf725124bc13e1f7c55dd111322f8ad9"
+    },
+    {
+      "path": "tests/provider-wire/execution-recovery.tsx",
+      "blob": "0a63b8b0c541ca0ab2a7e3e424cff5582ac46f24"
+    },
+    {
+      "path": "tests/provider-wire/gemini-argon-contract.ts",
+      "blob": "bb5863af13cf22b16c9463c5667c6e332a416ab0"
+    },
+    {
+      "path": "tests/provider-wire/gemini-estimate-budget.ts",
+      "blob": "784abf49b993a49e82493c416b0974e7f085de9d"
+    },
+    {
+      "path": "tests/provider-wire/gemini-interactions-engine.ts",
+      "blob": "b942814b78fcdd5cea4a86bb87bbe8a5d0a89d31"
+    },
+    {
+      "path": "tests/provider-wire/gemini-planning-json.ts",
+      "blob": "baba66cf586cfd9d8da9d196297ab99461a1555a"
+    },
+    {
+      "path": "tests/provider-wire/gemini-transport-resolver.ts",
+      "blob": "c4f5a93b047416820a4aefa37629c73c7a2c85f6"
+    },
+    {
+      "path": "tests/provider-wire/github-service.ts",
+      "blob": "8e94a01cfeeab71dace88abaa1d43fff22d66a81"
+    },
+    {
+      "path": "tests/provider-wire/governor-decisions.ts",
+      "blob": "e441ddc06c013a06871b02493778e8d44b2c9caf"
+    },
+    {
+      "path": "tests/provider-wire/hub-adapter-recovery.ts",
+      "blob": "9928f814127ceb025286096903a99c19e57b21f6"
+    },
+    {
+      "path": "tests/provider-wire/hub-spend-authority.tsx",
+      "blob": "6c0a5154beae3aa9a94761de99ca8599daaaf230"
+    },
+    {
+      "path": "tests/provider-wire/hub-spend-truth.tsx",
+      "blob": "a0bf03e5059043beb09534f3a557adee9a4f0f9f"
+    },
+    {
+      "path": "tests/provider-wire/interrupted-hub-economics.ts",
+      "blob": "f38891abaaa7b5cfb39e7b98098fcc80f00bdd78"
+    },
+    {
+      "path": "tests/provider-wire/kimi-native-search.ts",
+      "blob": "effe85191f27b227be5e52eda3db2e31c44d83b0"
+    },
+    {
+      "path": "tests/provider-wire/managed-provisioning-recovery.ts",
+      "blob": "5f82f2c91559c1a9de85b14db25a8fddc1f1c39b"
+    },
+    {
+      "path": "tests/provider-wire/moonshot-standalone-tools.ts",
+      "blob": "e2a3c8913b085424bbd9c2aa21deca7ba49e71f5"
+    },
+    {
+      "path": "tests/provider-wire/openai-settlement.ts",
+      "blob": "45012ee328c7872b97ae5d1e84a78478591ef10f"
+    },
+    {
+      "path": "tests/provider-wire/opus-fast-mode.ts",
+      "blob": "2c8c463bbbdbbb71717268082663a485fbd9efb5"
+    },
+    {
+      "path": "tests/provider-wire/remote-lane-hosted.ts",
+      "blob": "b59d85a24c84908b65e2451414a5e7e1550ba2ca"
+    },
+    {
+      "path": "tests/provider-wire/role-params.tsx",
+      "blob": "bee1d18760f0eb4dee1ca8dbe76756c85da32b09"
+    },
+    {
+      "path": "tests/provider-wire/roundtable-seat-receipts.ts",
+      "blob": "2e7e6cf85a6a3b5bb1df7fcd6f450b6e6584a159"
+    },
+    {
+      "path": "tests/provider-wire/roundtable-tool-call-isolation.ts",
+      "blob": "16b70b5ef72ad61dd923d5521286c73d4e39f5f7"
+    },
+    {
+      "path": "tests/provider-wire/runtime-ii-network-edge.tsx",
+      "blob": "4c7fb584fed1577bfdabb06a482c14e1ff082ef5"
+    },
+    {
+      "path": "tests/provider-wire/shared-spend-admission.tsx",
+      "blob": "7e57d549c82c33e20632e4523ad1eb0a498f0274"
+    },
+    {
+      "path": "tests/provider-wire/task-scoped-execution.tsx",
+      "blob": "3ad9381009d19d23f3db69ae38ffe819dd24a22f"
+    },
+    {
+      "path": "tests/provider-wire/v682-pricing-economics.tsx",
+      "blob": "da44627964d1c3583d15ac2cdeed3f223a1af4d7"
+    },
+    {
+      "path": "tests/provider-wire/v6821-authority-lifecycle.tsx",
+      "blob": "300d45ae358d0a45e2ee48bc7ca3b51d142145cd"
+    },
+    {
+      "path": "tests/provider-wire/v6821-canary-lifecycle.tsx",
+      "blob": "bdcd411211d55ec5cf23e1a983a8d3f384d6f2bc"
+    },
+    {
+      "path": "tests/provider-wire/v6821-execution-provenance.ts",
+      "blob": "1ced55e0a528925cfa0e6e019fb9e71ddc66bb60"
+    },
+    {
+      "path": "tests/provider-wire/v6821-full-send.tsx",
+      "blob": "7c43f544b5ff814c007881d9bf73cb357d8305b8"
+    },
+    {
+      "path": "tests/provider-wire/v6821-workflow-rehearsals.ts",
+      "blob": "2291ef207b529f3ab2cc34d5e89cc3c10eb8bf7c"
+    },
+    {
+      "path": "tests/provider-wire/v6821c2-retry-vs-continuation.ts",
+      "blob": "f667d36279a1d02c66f53b28ee0f6e480b136df5"
+    },
+    {
+      "path": "tests/provider-wire/v6822-spend-posture.ts",
+      "blob": "e88c801a52c9c5d32b906d5cc20a93b5c6db8f91"
+    },
+    {
+      "path": "tests/provider-wire/v6834-haiku55.ts",
+      "blob": "08d2b47323a2f714f01604e55bfa4f13676f11b0"
+    },
+    {
+      "path": "tests/provider-wire/v6834-lite-basic.ts",
+      "blob": "c3ef3b3630a2746b9d3d49fa5cc37332f3ecac77"
+    },
+    {
+      "path": "tests/provider-wire/v6842-r1-creative-receipts.ts",
+      "blob": "fc3de32edd80a9812ba0720c30a466593e93fb25"
+    },
+    {
+      "path": "tests/provider-wire/xai-discovery-auth.ts",
+      "blob": "082e7ae27bc0fd031b2ab7f0983ef066ec7506c2"
+    },
+    {
+      "path": "tests/recovery-review/clear-draft.tsx",
+      "blob": "544c2e83845bb91a1fee3f180ed9649c601c33a1"
+    },
+    {
+      "path": "tests/recovery-review/closing-review.ts",
+      "blob": "6eb2ce97a9d454858958690412e7804b456a9cf2"
+    },
+    {
+      "path": "tests/recovery-review/cost-aware-failover.ts",
+      "blob": "e444595d25fcaa209c81e98d6ebc71fefe88e0c0"
+    },
+    {
+      "path": "tests/recovery-review/creative-closing-review.ts",
+      "blob": "4188bc74274344e67f227d643ad4ee8ccddb24a6"
+    },
+    {
+      "path": "tests/recovery-review/discard-draft.tsx",
+      "blob": "e280702b0c743a428ac4f6131110cc4f5e8a206c"
+    },
+    {
+      "path": "tests/recovery-review/execution-seats.ts",
+      "blob": "1fbcbfaf0aff5b81a07c9785807abfb4331a0cd0"
+    },
+    {
+      "path": "tests/recovery-review/owner-decision.tsx",
+      "blob": "553d37616559333eadc5ae9401dd72bf894f5c15"
+    },
+    {
+      "path": "tests/recovery-review/return-to-plan-owner.ts",
+      "blob": "fafc7a875e7551cb9fa952e4c9f3e3ecfd661e9e"
+    },
+    {
+      "path": "tests/storage-integrity/governor-evidence-integrity.tsx",
+      "blob": "4e29f414553ae2b17a2ab543c38efb0c90b44353"
+    },
+    {
+      "path": "tests/storage-integrity/governor-evidence.ts",
+      "blob": "7f350894f45b6dcb178d5d533e447ea7ede7724b"
+    },
+    {
+      "path": "tests/storage-integrity/memory-provenance.ts",
+      "blob": "dd6ab3bd09a59e8ddb6d9d52958edb50e8521e2f"
+    },
+    {
+      "path": "tests/storage-integrity/package-fingerprint.ts",
+      "blob": "ce071c760c6789de4e4720287bfcf72816e28733"
+    },
+    {
+      "path": "tests/storage-integrity/repository-intelligence.ts",
+      "blob": "374711aa16c9f89d3533f474bc709f56e2556f97"
+    },
+    {
+      "path": "tests/storage-integrity/source-production-contract.ts",
+      "blob": "39bf899bb38680337ffd87ea3c4a6eb3e0db4e15"
+    },
+    {
+      "path": "tests/storage-integrity/tai-appearance-store.ts",
+      "blob": "bde550ba42088bee2ec141d0eb92c3b43fc05ecf"
+    },
+    {
+      "path": "tests/storage-integrity/tai-look-media.ts",
+      "blob": "cca1657482a0688d7d4a87efe748a9785037700b"
+    },
+    {
+      "path": "tests/storage-integrity/tai-memory-store.ts",
+      "blob": "98792674c3bcbfa4691f3f5fb91429fd947f4e64"
+    },
+    {
+      "path": "tests/storage-integrity/tai-model-config.ts",
+      "blob": "83aa8d021a86f2d592294e0d85a9b21d1fe7194b"
+    },
+    {
+      "path": "tests/storage-integrity/tai-session-evidence.ts",
+      "blob": "0f98972e6090265e5c3205fb28a19b94e53b059f"
+    },
+    {
+      "path": "tests/storage-integrity/v684-r1-transcript-integrity.ts",
+      "blob": "37deb0b109430db41fb8f055db739d5374323cf4"
+    },
+    {
+      "path": "tests/storage-integrity/v684-tai-transcripts.ts",
+      "blob": "531e1f277c74a1b5921b90b3e6de2310948656c1"
+    },
+    {
+      "path": "tests/storage-integrity/v6842-ledger-history.ts",
+      "blob": "e71fb6a3e53ce6fb8f5ec70d416455977773990c"
+    },
+    {
+      "path": "tests/storage-integrity/v6842-r1-wallet-hydration.ts",
+      "blob": "e588fe78a563c7543de525d94c94f00c6de0e228"
+    },
+    {
+      "path": "tests/storage-integrity/v6854-sanitizers.ts",
+      "blob": "ac50ec50218a2792b67df3d111f47329846d75b1"
+    },
+    {
+      "path": "tests/surface-parity/control-coherence.tsx",
+      "blob": "d87af78524be07f4b1f9b4e3206c70201236d34c"
+    },
+    {
+      "path": "tests/surface-parity/conversation-presentation-parity.tsx",
+      "blob": "f372b8cbce7a02a151f6c9616ee71596a62aa6cb"
+    },
+    {
+      "path": "tests/surface-parity/conversation-workspace-lifecycle.tsx",
+      "blob": "3a7a4a21f5bf1adf6707aff93bc6cb8a439705b0"
+    },
+    {
+      "path": "tests/surface-parity/exact-contract-parity.ts",
+      "blob": "86efe4a28bdfe74c01285e86e0093465257ae36c"
+    },
+    {
+      "path": "tests/surface-parity/gemini-argon-surfaces.tsx",
+      "blob": "b303b4c0e50ceb3f0bfddb56c0a656592cde83a0"
+    },
+    {
+      "path": "tests/surface-parity/gemini-creative-closure.tsx",
+      "blob": "70007a66cf9662f213547fbe8964510a065c703e"
+    },
+    {
+      "path": "tests/surface-parity/gemini-creative.tsx",
+      "blob": "24abd9249eedff894a0d28f9a3ff1d0621bd18ae"
+    },
+    {
+      "path": "tests/surface-parity/gemini-defaults.ts",
+      "blob": "9309b75cab5e2448cecc09033acc3446c5fc2a9c"
+    },
+    {
+      "path": "tests/surface-parity/gemini-evidence-in-turn.tsx",
+      "blob": "76d87a2cacd7ed1a03ee53b7035c2e41193d05d5"
+    },
+    {
+      "path": "tests/surface-parity/gemini-image-ui.tsx",
+      "blob": "4837d27e621603cc1c0000e6160d5f96e97f8308"
+    },
+    {
+      "path": "tests/surface-parity/gemini-plan-closure.ts",
+      "blob": "9f9207c4876045e0e9315c2fdd57365e6b7cafe1"
+    },
+    {
+      "path": "tests/surface-parity/gemini-projects-roundtable-integration.ts",
+      "blob": "c4b583a11b382b8619071286fd185abc72e20f3e"
+    },
+    {
+      "path": "tests/surface-parity/gemini-search-widget.tsx",
+      "blob": "a664733aa92eb70acfc0f537f369bbf98c8869fa"
+    },
+    {
+      "path": "tests/surface-parity/gemini-surfaces-projects-ledger.tsx",
+      "blob": "9dd5e78deeaaca20927a40c584e0e684cd26a41a"
+    },
+    {
+      "path": "tests/surface-parity/gemini-surfaces-transport.ts",
+      "blob": "f853f6329d95bc4cab39aab1fe54ff739a5dee2a"
+    },
+    {
+      "path": "tests/surface-parity/gemini-turn-identity.ts",
+      "blob": "3c6dc0d471c26cb417e6e324edff1936d65edb14"
+    },
+    {
+      "path": "tests/surface-parity/locai-source-surfaces.tsx",
+      "blob": "a3ce8b35df7f5d1b41db226011467ad50d2e6a71"
+    },
+    {
+      "path": "tests/surface-parity/moonshot-surface-integration.tsx",
+      "blob": "9a1967cfc7b40f6d4c3c8f3b54d9c969e2689284"
+    },
+    {
+      "path": "tests/surface-parity/provider-evidence-v6832.tsx",
+      "blob": "126e8e0e0f6fc52bc5daca1795c572e1ea88942a"
+    },
+    {
+      "path": "tests/surface-parity/roundtable-stances.ts",
+      "blob": "4992f8e8910a7f8257892e7c8d1a98819d0293d5"
+    },
+    {
+      "path": "tests/surface-parity/source-iterative-authority.tsx",
+      "blob": "b8daa6346747ade9005d7f5c4100631723822edb"
+    },
+    {
+      "path": "tests/surface-parity/v6834-model-intake.tsx",
+      "blob": "f7053889c65d51e151084368ab2fda2bff9bd443"
+    },
+    {
+      "path": "tests/ui-honesty/approval-resolvers.tsx",
+      "blob": "7783d971c03a767c2a18e1d64f688d7bee740dde"
+    },
+    {
+      "path": "tests/ui-honesty/layer-contract.ts",
+      "blob": "65b0b5b8557ac7f41eda74b8d81a881c5f84dc83"
+    },
+    {
+      "path": "tests/ui-honesty/lifecycle-actions.tsx",
+      "blob": "301a764643e6562f8e418ea42fb7638a93cac4eb"
+    },
+    {
+      "path": "tests/ui-honesty/mission-surfaces.tsx",
+      "blob": "c8024a6dd2719b707e54e2021409c7e5b2a4bf26"
+    },
+    {
+      "path": "tests/ui-honesty/new-models-containment.ts",
+      "blob": "95310858a5c695a87bd302ea34e27bb3a83092a1"
+    },
+    {
+      "path": "tests/ui-honesty/test-bench-lifecycle.tsx",
+      "blob": "a1c67ca823e71095d204037aee734bc33ef51c87"
+    },
+    {
+      "path": "tests/ui-honesty/test-bench-ux.tsx",
+      "blob": "143f34c14e1cbb904e4cd789544b8e89a8fd248e"
+    },
+    {
+      "path": "tests/work-queue/actions-and-resolution.tsx",
+      "blob": "7affc7d8b88b016151a8170999c0cb5961a82468"
+    },
+    {
+      "path": "tests/work-queue/gate-d4-adversarial.ts",
+      "blob": "9ecf8387d4c8129728a78ca940e665505c95de9d"
+    },
+    {
+      "path": "tests/work-queue/github-mutations.ts",
+      "blob": "ae6d06e8d43c0a9cfdc3fad33d67bbb6283f0098"
+    },
+    {
+      "path": "tests/work-queue/github-publisher.ts",
+      "blob": "b726c8a7ad43368e2f1478f00b674115f918472c"
+    },
+    {
+      "path": "tests/work-queue/github-workqueue.tsx",
+      "blob": "fbd74e73f7af0965587658659e4fabff2e301232"
+    },
+    {
+      "path": "tests/work-queue/owner-smoke-ticket.tsx",
+      "blob": "fb24fb2dc8ed2653c43da9e0d9e707430bb0484a"
+    },
+    {
+      "path": "tests/work-queue/remote-lane-ui.tsx",
+      "blob": "508c41c7a230b74787d79aeade16f26fe1b83345"
+    },
+    {
+      "path": "tests/work-queue/remote-lane.ts",
+      "blob": "501da24029f9f8d539ecb9dcc2164743c1863740"
+    },
+    {
+      "path": "tests/work-queue/surface-handoffs.ts",
+      "blob": "fd667c7780254035b110be3185c9b562adbff41f"
+    }
+  ],
+  "additional_script_tests": [
+    {
+      "path": "scripts/brand-check.test.mjs",
+      "blob": "fc0a4faddfe69eac2bfe09487c3800b290b0a698"
+    },
+    {
+      "path": "scripts/browser-smoke-verdict.test.mjs",
+      "blob": "d326fd3a6e4ed2f6f5d8c40b53086f9f85bae3e1"
+    },
+    {
+      "path": "scripts/check-auth-invariant.test.mjs",
+      "blob": "4cc9b6faa28b56c83a498003bfc9a2b200aad276"
+    },
+    {
+      "path": "scripts/grok-pwa-plugin.test.mjs",
+      "blob": "69b32de8995a01c68550a6870fb7c1187e6f55a3"
+    },
+    {
+      "path": "scripts/migration-plan.test.mjs",
+      "blob": "ae2ffa74f0f722e0f99f0c6003c0aa367d1d06a1"
+    },
+    {
+      "path": "scripts/preview.test.mjs",
+      "blob": "cf39aecf27ccf30de42a28da07a88dd6b884095f"
+    },
+    {
+      "path": "scripts/sign-out-plan.test.mjs",
+      "blob": "7c20d88df5ef0d8a448d007fe5e0aae9ae2e8883"
+    },
+    {
+      "path": "scripts/with-app-env.test.mjs",
+      "blob": "823092f39cbf708d84a9abd5c0f4e658687b7265"
+    },
+    {
+      "path": "scripts/write-atomic.test.mjs",
+      "blob": "6df411a7d88059be2113bf1138ceb5982fcfb16e"
+    }
+  ],
+  "scope": "GitHub-native modernization. No owner-Mac access. Main and parallel product branches unchanged. No full grid or paid provider requests.",
+  "next_gate": "B only after hosted Gate A verification is available and passes."
+}

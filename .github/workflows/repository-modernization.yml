@@ -1,0 +1,59 @@
+name: Repository modernization
+on:
+  push:
+    branches: [chore/repository-qualification-modernization]
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/repository-modernization.yml'
+      - 'docs/engineering/modernization/**'
+permissions:
+  contents: read
+jobs:
+  gate-a:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify pinned baseline, current safeguards and qualification identity
+        shell: python
+        run: |
+          import hashlib, json, os, pathlib, subprocess
+          def git(*args): return subprocess.check_output(['git', *args])
+          root = pathlib.Path('.')
+          spec = json.loads((root/'docs/engineering/modernization/BASELINE.json').read_text())
+          base = spec['source_commit']
+          assert git('rev-parse', base+'^{tree}').decode().strip() == spec['source_tree']
+          entries = git('ls-tree', '-r', '-l', '-z', base).split(b'\0')
+          count = size = 0
+          for entry in filter(None, entries):
+              metadata, path = entry.split(b'\t', 1)
+              mode, kind, blob, length = metadata.split()
+              assert kind == b'blob'
+              count += 1
+              size += int(length)
+          assert count == spec['tracked_files'], (count, spec['tracked_files'])
+          assert size == spec['tracked_bytes'], (size, spec['tracked_bytes'])
+          paths = ['src', 'tests', 'scripts', 'server', 'migrations', 'public', 'package.json', 'package-lock.json', 'index.html', 'vite.config.ts', 'tsconfig.json', 'tsconfig.app.json', 'tsconfig.node.json', 'eslint.config.mjs', 'node-shims.d.ts']
+          fingerprint = hashlib.sha256(git('ls-tree', '-r', base, '--', *paths)).hexdigest()
+          assert fingerprint == spec['qualified_fingerprint'], fingerprint
+          for item in spec['release_tests'] + spec['additional_script_tests']:
+              assert git('rev-parse', base+':'+item['path']).decode().strip() == item['blob']
+          assert len(spec['release_tests']) == 344
+          assert len(spec['additional_script_tests']) == 9
+          report = git('show', base+':'+spec['qualification_report']).decode()
+          assert '344 executed, 344 pass, 0 FAIL, 0 UNKNOWN, 0 NOT RUN' in report
+          assert 'Not released' in report
+          changed = git('diff', '--name-status', base, 'HEAD').decode().splitlines()
+          allowed = ['.github/workflows/repository-modernization.yml', 'docs/engineering/modernization/']
+          for change in changed:
+              status, path = change.split('\t', 1)
+              assert status != 'D', change
+              assert any(path == prefix or path.startswith(prefix) for prefix in allowed), change
+          receipt = dict(status='GATE_A_BASELINE_PASS', source=base, assessed=git('rev-parse','HEAD').decode().strip(), files=count, bytes=size, fingerprint=fingerprint, original_release_tests=344, additional_script_tests=9, removed_files=0, application_tests_executed=0, owner_mac='NOT_RUN', sdk27='NOT_RUN', product_qualification='NOT_CLAIMED')
+          print(json.dumps(receipt, indent=2))
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as f:
+              f.write('## Gate A baseline verification\n\n\x60\x60\x60json\n'+json.dumps(receipt, indent=2)+'\n\x60\x60\x60\n')
