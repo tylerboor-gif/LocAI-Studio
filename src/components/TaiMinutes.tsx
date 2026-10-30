@@ -183,9 +183,10 @@ export function ScribeStatusRow({ now: nowOverride }: { now?: number }) {
 /** The minutes for this conversation (taken while it ran, or with no session at all): one pill each, opening the minutes window. */
 export function MinutesCards({ sessionId, onOpen }: { sessionId: string | null; onOpen?: (m: MeetingMinutes) => void }) {
   const records = useMinutesRecords();
-  const mine = useMemo(() => records.filter(r => r.sessionId === sessionId || (!r.sessionId && Date.now() - r.savedAt < 12 * 3600_000)).sort((a, b) => a.startedAt - b.startedAt), [records, sessionId]);
+  // One pill per meeting (owner Mac 2026-10-30 saw the same meeting's pill twice).
+  const mine = useMemo(() => records.filter((r, i) => records.findIndex(x => x.meetingId === r.meetingId) === i).filter(r => r.sessionId === sessionId || (!r.sessionId && Date.now() - r.savedAt < 12 * 3600_000)).sort((a, b) => a.startedAt - b.startedAt), [records, sessionId]);
   if (!mine.length) return null;
-  return <>{mine.map(r => <li key={r.id} data-who="TAI" className="taui-minutes-li">
+  return <>{mine.map(r => <li key={r.meetingId} data-who="TAI" className="taui-minutes-li">
     <button type="button" className="locai-pill taui-minutes-pill" data-minutes-pill={r.id} disabled={!onOpen} title={`Open the minutes${r.projectName ? ` (saved to ${r.projectName})` : ''}`}
       onClick={() => void loadMinutes(r.id).then(m => { if (m) onOpen?.(m); })}>Minutes · {r.title} · {clockLabel(r.startedAt)}</button></li>)}</>;
 }

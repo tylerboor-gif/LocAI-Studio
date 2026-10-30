@@ -38,3 +38,14 @@ Owner results: 2 Pass (minutes with decisions, actions and questions), 8 Pass, 1
 | Power test created minutes | Its capture ended early (~65 s in the samples) through a normal stop, which writes minutes; the panel's cancel came later. | The power test starts a discard-only capture: however it ends, nothing is kept and the session returns to idle. The panel reports `scribingEndedEarlyAtSec`. Check 6 is no longer auto-failed on draw rate. |
 | Redundant minutes pill in composer and conversation | The composer strip stayed after capture ("Minutes ready · Open"). | Composer strip only while capturing. The conversation shows a TRANSCRIBING row with a pulsing indicator, then "Writing the minutes…", then the one minutes pill. Errors and discards are shown in that row with Dismiss. |
 | Check 9 inconclusive | Owner judgement (designed voice vs Base clone of it). | Instructions now say what Pass means: the same person, cadence may differ. No code change. |
+
+## Round 3 results (2026-10-30, owner smoke at 2fe8dc7) → owner accepted; Gate H authorized
+
+Owner: "Other than that this tested out fine." Minutes `Minutes – Gate S launch review – 2026-10-30_2.md` were written by Apple
+notes, Qwen's final pass and Apple Cloud polish. Dana/Friday, Morgan/Tuesday and the unassigned item were grounded; no
+control phrases appeared. Two findings, fixed before Gate H:
+
+| Finding | Cause | Fix |
+|---|---|---|
+| Full transcript "hidden in an out-of-sight popover" | The card reused the live preview pane, which is styled as the strip's anchored popover (`position: absolute; bottom: 100%`). | Inside the minutes window the pane is inline (`.taui-minutes-transcript .taui-scribe-pane { position: static }`). |
+| Redundant minutes pill in the conversation | Not reproduced from the evidence. Records are unique per minutes id, so either one meeting's end was handled twice (two event paths) or two records shared a meeting. | `scribeStopped` is handled once per meeting, and the conversation shows one pill per meeting. Both are tested. |

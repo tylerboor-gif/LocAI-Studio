@@ -8,6 +8,7 @@
 // Apple Cloud toggle shown only when the lane is ready. (5) The project overview's read-only retention note.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
+import { readFileSync } from 'node:fs';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { horizon, horizonFrame, __resetHorizonForTests, __setHorizonTimeForTests, HORIZON_DEFAULTS, ringTint, liveMicMarker, STATE_PROFILES, type HorizonState } from '../../src/components/tai/horizon/horizonBus';
@@ -204,15 +205,16 @@ proves({ claim: ['v6861.transcript_retention'], id: 'v6861.d.project_overview_no
 await provesAsync({ claim: ['v6861.minutes_delivery'], id: 'v6861.d.minutes_pill_opens_window', evidence: ['mounted-ui', 'production-behavior'], sourceRef: 'TaiMinutes MinutesCards pill → MinutesViewer(MinutesCard)' }, async () => {
   resetMinutesDeliveryForTests();
   await deliverMinutes(minutes, { sessionId: 'sess-pill' });
+  await deliverMinutes({ ...minutes, id: `${minutes.id}-again` }, { sessionId: 'sess-pill' });   // the same meeting delivered twice
   const el = document.createElement('ul'); document.body.appendChild(el);
   const root = createRoot(el);
   let opened: MeetingMinutes | null = null;
   await act(async () => { root.render(<MinutesCards sessionId="sess-pill" onOpen={m => { opened = m; }} />); });
   const pill = el.querySelector('[data-minutes-pill]') as HTMLButtonElement;
-  assert.ok(pill, 'one pill'); assert.equal(el.querySelectorAll('[data-minutes-card]').length, 0, 'no full card in the conversation');
+  assert.ok(pill, 'one pill'); assert.equal(el.querySelectorAll('[data-minutes-pill]').length, 1, 'one pill per meeting'); assert.equal(el.querySelectorAll('[data-minutes-card]').length, 0, 'no full card in the conversation');
   assert.match(pill.textContent!, /Minutes · Launch planning/);
   await act(async () => { pill.click(); await new Promise(r => setTimeout(r, 30)); });
-  assert.equal(opened?.id, minutes.id, 'the pill opens these minutes');
+  assert.equal(opened?.meetingId, minutes.meetingId, 'the pill opens this meeting\'s minutes');
   await act(async () => { root.render(<MinutesViewer minutes={opened!} onClose={() => undefined} />); await new Promise(r => setTimeout(r, 30)); });
   const card = el.querySelector('[role="dialog"] [data-minutes-card]')!;
   assert.ok(card, 'the window holds the full card');
@@ -244,13 +246,19 @@ await provesAsync({ claim: ['v6861.scribing_visual'], id: 'v6861.d.strip_only_wh
   assert.equal(el.querySelector('[data-scribe-status]'), null, 'the row gives way to the pill');
   assert.equal(el.querySelector('[data-scribe-strip]'), null);
   // Power test: however it ends (here a normal stop), nothing is written and the session returns to idle.
-  let delivered = 0; configureScribe({ onMinutes: async () => { delivered++; } });
+  const delivered: string[] = []; configureScribe({ onMinutes: async m => { delivered.push(m.title); } });   // titles: an earlier test's meeting may still be finishing
   const phases: string[] = []; const off = subscribeScribe(() => phases.push(scribeState().phase));
   assert.equal(await startScribe({ origin: 'tap', title: 'Power test (discarded)', discardAtEnd: true }), true);
   noteScribeEvent({ type: 'scribeStarted', wallStart: T0, capSec: 10800 }); noteScribeEvent({ type: 'scribeSegment', ...seg(1) });
   noteScribeEvent({ type: 'scribeStopped', reason: 'phrase', discarded: false });
   await until(() => scribeState().phase === 'idle', 'power test returns to idle'); off();
-  assert.equal(delivered, 0, 'no minutes from a power test'); assert.ok(!phases.includes('writing'));
+  // A repeated scribeStopped (two event paths) writes the minutes once.
+  assert.equal(await startScribe({ origin: 'tap', title: 'Twice' }), true);
+  noteScribeEvent({ type: 'scribeStarted', wallStart: T0, capSec: 10800 }); noteScribeEvent({ type: 'scribeSegment', ...seg(1) });
+  noteScribeEvent({ type: 'scribeStopped', reason: 'phrase', discarded: false }); noteScribeEvent({ type: 'scribeStopped', reason: 'phrase', discarded: false });
+  await until(() => scribeState().phase === 'done', 'done once'); await act(async () => { await new Promise(r => setTimeout(r, 30)); });
+  assert.equal(delivered.filter(t => t === 'Twice').length, 1, 'minutes delivered once'); assert.equal(scribeState().error, null);
+  assert.ok(!delivered.includes('Power test (discarded)'), 'no minutes from a power test'); assert.ok(!phases.includes('writing'));
   act(() => root.unmount());
 });
 
@@ -269,6 +277,7 @@ await provesAsync({ claim: ['v6861.minutes_delivery'], id: 'v6861.d.full_transcr
   const t = el.querySelector('[data-minutes-transcript]')!;
   assert.match(t.textContent!, /Full transcript/); assert.match(t.textContent!, /Dana will send the draft by Friday\./); assert.match(t.textContent!, /Priya mentioned the venue/);
   assert.ok([...t.querySelectorAll('button')].some(b => b.textContent === 'Export transcript .md'));
+  assert.match(readFileSync('src/styles/73-v6861-scribe-voice.css', 'utf8'), /\.taui-minutes-transcript \.taui-scribe-pane \{ position: static;/, 'in the card the transcript is inline, not the strip popover');
   act(() => root.unmount());
 });
 

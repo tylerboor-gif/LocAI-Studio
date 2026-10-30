@@ -39,6 +39,8 @@
 .taui-scribe-status-head { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; }
 .taui-scribe-status .tai-fine { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .taui-minutes-transcript { display: grid; gap: 8px; min-width: 0; }
+/* In the minutes window the transcript is part of the card, not the strip's anchored popover (owner Mac: it floated off-screen). */
+.taui-minutes-transcript .taui-scribe-pane { position: static; width: auto; inset: auto; z-index: auto; box-shadow: none; }
 .taui-minutes-pill { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .taui-minutes-viewer .taui-minutes-card { max-width: none; margin: 0; }
 .taui-minutes-card { display: grid; gap: 8px; min-width: 0; max-width: 720px; margin: 6px 0; padding: 12px 14px; border-radius: 14px;

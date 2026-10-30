@@ -83,7 +83,7 @@ export function configureScribe(opts: { brains?: (o: { cloud: boolean }) => Minu
 }
 export function resetScribeForTests() {
   run?.cancel(); run = null; segs = []; pendingWrites = []; writing = Promise.resolve();
-  transport?.close?.(); transport = null; attached = null; state = IDLE; typedCancelUntil = 0; discardAtEnd = false; onMinutes = null; minutesBrains = () => ({}); cloudAvailable = () => false; standaloneBridge = () => launcherSpeechBridge(); clock = () => Date.now();
+  transport?.close?.(); transport = null; attached = null; state = IDLE; typedCancelUntil = 0; discardAtEnd = false; finishing = null; onMinutes = null; minutesBrains = () => ({}); cloudAvailable = () => false; standaloneBridge = () => launcherSpeechBridge(); clock = () => Date.now();
   for (const f of [...listeners]) f();
 }
 
@@ -200,7 +200,7 @@ export function noteScribeEvent(e: HelperEvent): void {
     case 'scribeCancelPending': set({ cancelPending: true }); void say('Say “yes, discard” to delete these minutes.'); return;
     case 'scribeCancelExpired': set({ cancelPending: false }); return;
     case 'scribeInterrupted': set({ warning: e.recovered === true ? 'The microphone dropped; TAI switched to the system default and kept going.' : 'The microphone dropped.' }); if (e.recovered === true) void say('I lost that microphone, so I switched to the default one. Still taking minutes.'); return;
-    case 'scribeStopped': void finishMeeting(String(e.reason ?? 'stop'), e.discarded === true); return;
+    case 'scribeStopped': if (finishing === state.meetingId) return; finishing = state.meetingId; void finishMeeting(String(e.reason ?? 'stop'), e.discarded === true); return;   // once per meeting
     default: return;
   }
 }
@@ -245,6 +245,8 @@ export function recapLine(m: MeetingMinutes, project: string): string {
 async function recap(m: MeetingMinutes) { const t = attached; if (t?.say) { try { await t.say(recapLine(m, loadMinutesPrefs().project)); } catch { /* shown on the card */ } } }
 
 let typedCancelUntil = 0;
+/** The meeting whose end is being handled: a repeated scribeStopped (two event paths) never writes minutes twice. */
+let finishing: string | null = null;
 /** A test capture (the smoke panel's power check): however it ends, nothing is kept and no minutes are written. */
 let discardAtEnd = false;
 const HOLD = 'I’m taking minutes right now, so I’m only listening. Say “TAI, that’s a wrap” when you’re done.';
