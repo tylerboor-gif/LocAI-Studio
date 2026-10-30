@@ -1,0 +1,56 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, writeFileSync, rmSync, mkdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { selectImpacted, reuseDecision, environmentKey, RUNNER_VERSION, analyzeMetafile, dependencyPathsOverlap } from './test-impact.mjs';
+import { claimsFromSource, claimProblems } from './preflight.mjs';
+test('unknown computed runtime reads expand selection', () => {
+  const files=['tests/x/a.ts']; const index={tests:{[files[0]]:{inputs:['src/a.ts'],scope:'tree',literalTokens:[],repoWalk:false}}};
+  assert.equal(selectImpacted({files,changed:['src/a.ts'],index}).size,1);
+  // Known module input belongs to a second test; unknown reader still runs.
+  index.tests['tests/y/b.ts']={inputs:['src/b.ts'],scope:'bundle'};
+  assert.equal(selectImpacted({files,changed:['src/b.ts'],index}).size,1);
+});
+test('declared directory, ancestor, deleted and invalid paths cannot narrow falsely', () => {
+  const file='tests/x/a.ts', index={tests:{[file]:{inputs:['src/a.ts'],scope:'bundle',declaredDeps:['fixtures']}}};
+  for(const changed of [['fixtures/new.json'],['fixtures'],['new/resolver.ts'],['src']]) assert.equal(selectImpacted({files:[file],changed,index}).size,1);
+  assert.equal(dependencyPathsOverlap('../escape','src/a.ts'),true);
+  assert.equal(dependencyPathsOverlap('fixtures','fixtures-other/a.json'),false);
+  assert.equal(dependencyPathsOverlap('fixtures/','fixtures/a.json'),true);
+});
+test('native/runtime results never reused before dependency validation', () => {
+  const file='tests/x/a.ts', index={tests:{[file]:{scope:'tree',inputs:['src/a.ts'],lastPass:{fingerprint:'fake'}}}};
+  assert.equal(reuseDecision(index,file,{env:environmentKey(),optionsKey:'x'}).reuse,false);
+  assert.notDeepEqual(environmentKey({PATH:'/tool/a'}), environmentKey({PATH:'/tool/b'}));
+  assert.notDeepEqual(environmentKey({SDKROOT:'/sdk/a'}), environmentKey({SDKROOT:'/sdk/b'}));
+  assert.notEqual(RUNNER_VERSION,'tqe-1');
+});
+test('declaration is selection data, not trusted proof of complete filesystem reads', () => {
+  const root=mkdtempSync(join(tmpdir(),'locai-dep-negative-'));
+  try {
+    mkdirSync(join(root,'src'));writeFileSync(join(root,'src/a.ts'),"import {readFileSync} from 'node:fs';\n// @locai-test-deps none — assertion only\nreadFileSync(computedPath);\n");
+    const result=analyzeMetafile({inputs:{'src/a.ts':{}}},root);
+    assert.equal(result.scope,'tree');
+  } finally {rmSync(root,{recursive:true,force:true});}
+});
+test('AST claims ignore prose; known late ambient metadata failure is caught', () => {
+  const old=claimsFromSource('fixture.ts',"proves({claim:undefined as never,id:'harness'},()=>{});");
+  const current=claimsFromSource('fixture.ts',"proves({claim:'v685.ambient_listening',id:'harness'},()=>{});");
+  assert.deepEqual(old.claims,[]);
+  assert.match(claimProblems('tests/artifact-contracts/a.ts',current,old,['artifact.execution_binary_roundtrip']).join(),/undeclared claim/);
+  const valid=claimsFromSource('fixture.ts',"proves({claim:['a','b']},()=>{}); // claim: 'prose'\n");
+  assert.deepEqual(valid.claims,['a','b']);
+  assert.deepEqual(claimProblems('fixture.ts',valid,valid,['a','b']),[]);
+  assert.match(claimProblems('fixture.ts',{claims:[],dynamic:[]},valid,[]).join(),/removed claim/);
+});
+
+test('both runner paths reject an explicitly unmatched selection', () => {
+  for (const extra of [[],['--no-cache','--report-dir',join(tmpdir(),'locai-zero-'+Date.now())]]) {
+    const r=spawnSync(process.execPath,['scripts/run-suites.mjs','--suite','pricing','__modernization_nonexistent_test__',...extra],{encoding:'utf8',timeout:30000});
+    assert.equal(r.status,3,r.stdout+r.stderr);
+    assert.match(r.stderr,/matched zero files/);
+    assert.doesNotMatch(r.stdout,/all 0 files.*passed/);
+  }
+});

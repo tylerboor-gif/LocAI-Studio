@@ -20,7 +20,7 @@ import { dirname, join, relative, resolve, sep } from 'node:path';
 import { spawnSync } from 'node:child_process';
 
 /** Bump when the fingerprint recipe or runner semantics change: invalidates every stored PASS. */
-export const RUNNER_VERSION = 'tqe-1';
+export const RUNNER_VERSION = 'tqe-2';
 
 /** Changes here can alter every test's runtime or the runner itself → select every file. */
 export const BROAD_TRIGGERS = [
@@ -134,6 +134,8 @@ export function analyzeMetafile(metafile, cwd = '.') {
     const decl = DECLARED_DEPS.exec(text);
     if (fsUse && decl) {
       const paths = decl[1].split(/\s[—–]\s|\s--\s|;/)[0].trim().split(/\s+/).filter(p => p && p !== 'none');
+      // Declarations are useful selection edges, not proof that all reads are known.
+      reasons.push(`unvalidated runtime dependency declaration in ${rel}`);
       for (const p of paths) { declared.add(p); tokens.add(p); }
       if (DYNAMIC_IMPORT.test(text)) reasons.push(`non-literal dynamic import in ${rel}`);
       continue;
@@ -165,7 +167,7 @@ export function literalPathTokens(text) {
 }
 
 // ── fingerprints ─────────────────────────────────────────────────────────────
-const ENV_KEYS = /^(LOCAI_|TZ$|LANG$|LC_ALL$|NODE_OPTIONS$|NODE_ENV$)/;
+const ENV_KEYS = /^(LOCAI_|PATH$|SDKROOT$|DEVELOPER_DIR$|SWIFT_EXEC$|SWIFTFLAGS$|TZ$|LANG$|LC_ALL$|NODE_OPTIONS$|NODE_ENV$)/;
 export function environmentKey(env = process.env, esbuildVersion = 'unknown') {
   const vars = Object.keys(env).filter(k => ENV_KEYS.test(k) && !/KEY|TOKEN|SECRET/i.test(k)).sort().map(k => `${k}=${env[k]}`);
   return { node: process.version, platform: process.platform, arch: process.arch, esbuild: esbuildVersion, runner: RUNNER_VERSION, vars };
@@ -219,6 +221,9 @@ export function recordExecution(index, file, { analysis, compile, fingerprint, o
 export function reuseDecision(index, file, { env, args = [], cwd = '.', knownNondeterministic = [], optionsKey }) {
   if (knownNondeterministic.includes(file)) return { reuse: false, reason: 'known nondeterministic — always executed, never reused' };
   const rec = index.tests[file];
+  // Runtime/native I/O declarations have not yet been independently validated.
+  // Never reuse their result merely because a bundle or literal token matches.
+  if (rec?.scope !== 'bundle') return { reuse: false, reason: 'unknown runtime/native dependencies — execute, never reuse' };
   if (!rec?.lastPass) return { reuse: false, reason: rec ? `no clean pass on record (last ${rec.lastOutcome?.status ?? 'unknown'})` : 'no analysis record' };
   if (!rec.inputs?.length) return { reuse: false, reason: 'no dependency record' };
   const compile = compileKey(rec.inputs, file, optionsKey, env, cwd);
@@ -228,6 +233,12 @@ export function reuseDecision(index, file, { env, args = [], cwd = '.', knownNon
 }
 
 // ── impact selection ─────────────────────────────────────────────────────────
+export function dependencyPathsOverlap(a, b) {
+  const valid = p => typeof p === 'string' && p.length > 0 && !p.startsWith('/') && !p.includes(String.fromCharCode(92)) && !p.split('/').includes('..') && !/^[a-z]+:/i.test(p);
+  if (!valid(a) || !valid(b)) return true; // invalid declarations cannot prove exclusion
+  const x = a.endsWith('/') ? a.slice(0, -1) : a, y = b.endsWith('/') ? b.slice(0, -1) : b;
+  return x === y || x.startsWith(y + '/') || y.startsWith(x + '/');
+}
 function tokenMatches(token, file) {
   return file === token || file.startsWith(`${token}/`) || file.endsWith(`/${token}`);
 }
@@ -241,15 +252,26 @@ export function selectImpacted({ files, changed, index }) {
   if (changed === null) { for (const f of files) out.set(f, 'changed set unknown (ref not resolvable) — run'); return out; }
   const broad = changed.find(c => BROAD_TRIGGERS.some(r => r.test(c)));
   const critical = changed.filter(c => CRITICAL_TRIGGERS.some(r => r.test(c)));
+  const recorded = new Set(Object.values(index.tests).flatMap(r => r.inputs ?? []));
+  const unknown = changed.find(c => !recorded.has(c) && !files.includes(c));
   for (const f of files) {
     const rec = index.tests[f];
     const suiteDir = f.split('/')[1];
     if (broad) { out.set(f, `broad trigger ${broad}`); continue; }
     if (changed.includes(f)) { out.set(f, 'test file changed'); continue; }
     if (!rec?.inputs?.length) { out.set(f, 'no dependency record — run'); continue; }
-    const hit = changed.find(c => rec.inputs.includes(c));
+    // Ancestor changes/deletions can invalidate resolution as well as exact files.
+    const hit = changed.find(c => rec.inputs.some(p => dependencyPathsOverlap(p, c)));
+    // A newly added resolver neighbour or glob member is not in the old graph.
+    // Until before/after graph proof exists, unknown paths expand selection.
     if (hit) { out.set(f, `imports ${hit}`); continue; }
     if (critical.length && CRITICAL_SUITE_DIRS.includes(suiteDir)) { out.set(f, `critical authority ${critical[0]} → critical suite ${suiteDir}`); continue; }
+    if (unknown) { out.set(f, `unrecorded changed path ${unknown} — run`); continue; }
+    const declared = changed.find(c => (rec.declaredDeps ?? []).some(d => dependencyPathsOverlap(d, c)));
+    if (declared) { out.set(f, `declared runtime dependency ${declared}`); continue; }
+    if (rec.scope !== 'bundle' && changed.length) {
+      out.set(f, 'unknown runtime dependencies — fail closed and run'); continue;
+    }
     if (rec.scope === 'tree') {
       if (rec.repoWalk && changed.length) { out.set(f, `walks the repository (${changed[0]} changed)`); continue; }
       const tok = changed.map(c => [c, (rec.literalTokens ?? []).find(t => tokenMatches(t, c))]).find(([, t]) => t);

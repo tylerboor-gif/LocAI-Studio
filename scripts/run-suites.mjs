@@ -60,6 +60,15 @@ if (release) {
 const only = flag('suite');
 if (only) suites = suites.filter(s => s.id === only);
 if (!suites.length) { console.error('No suites selected.'); process.exit(2); }
+const matchedFiles = suites.flatMap(s => suiteFiles(s.dir)).filter(f => !positional.length || positional.some(p => f.includes(p)));
+if (positional.length && !matchedFiles.length) {
+  console.error('UNQUALIFIED: requested test filter matched zero files; no PASS is claimed.');
+  process.exit(UNQUALIFIED_EXIT);
+}
+if (release) {
+  const { runPreflight } = await import('./preflight.mjs');
+  await runPreflight({ native: true });
+}
 
 const full = has('full');
 const noCache = has('no-cache');

@@ -2,11 +2,6 @@ name: Repository modernization
 on:
   push:
     branches: [chore/repository-qualification-modernization]
-  pull_request:
-    branches: [main]
-    paths:
-      - '.github/workflows/repository-modernization.yml'
-      - 'docs/engineering/modernization/**'
 permissions:
   contents: read
 jobs:
@@ -16,7 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          fetch-depth: 2
+          fetch-depth: 0
           persist-credentials: false
       - name: Verify pinned baseline, current safeguards and qualification identity
         shell: python
@@ -48,12 +43,33 @@ jobs:
           assert '344 executed, 344 pass, 0 FAIL, 0 UNKNOWN, 0 NOT RUN' in report
           assert 'Not released' in report
           changed = git('diff', '--name-status', base, 'HEAD').decode().splitlines()
-          allowed = ['.github/workflows/repository-modernization.yml', 'docs/engineering/modernization/']
+          allowed = ['.github/workflows/repository-modernization.yml', 'docs/engineering/modernization/', 'scripts/test-impact.mjs', 'scripts/run-suites.mjs', 'scripts/preflight.mjs', 'scripts/modernization-preflight.test.mjs', 'tests/bench-integrity/qualification-efficiency.ts']
           for change in changed:
               status, path = change.split('\t', 1)
               assert status != 'D', change
               assert any(path == prefix or path.startswith(prefix) for prefix in allowed), change
+          changed_now = git('diff', '--name-only', 'HEAD^', 'HEAD').decode().splitlines()
+          focused = any(p.startswith(('scripts/', 'tests/', 'src/', '.github/')) or p in ('package.json','package-lock.json') for p in changed_now)
+          with open(os.environ['GITHUB_ENV'], 'a') as f: f.write('FOCUSED=' + ('true' if focused else 'false') + '\n')
           receipt = dict(status='GATE_A_BASELINE_PASS', source=base, assessed=git('rev-parse','HEAD').decode().strip(), files=count, bytes=size, fingerprint=fingerprint, original_release_tests=344, additional_script_tests=9, removed_files=0, application_tests_executed=0, owner_mac='NOT_RUN', sdk27='NOT_RUN', product_qualification='NOT_CLAIMED')
           print(json.dumps(receipt, indent=2))
           with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as f:
               f.write('## Gate A baseline verification\n\n\x60\x60\x60json\n'+json.dumps(receipt, indent=2)+'\n\x60\x60\x60\n')
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        if: env.FOCUSED == 'true'
+        with:
+          node-version: '24'
+      - name: Install locked verification dependencies without lifecycle scripts
+        if: env.FOCUSED == 'true'
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Selector, claim and zero-match adversarial checks
+        if: env.FOCUSED == 'true'
+        run: node --test scripts/modernization-preflight.test.mjs
+      - name: Early metadata and required scripted native readiness
+        if: env.FOCUSED == 'true'
+        run: node scripts/preflight.mjs --native
+      - name: Existing affected harness regressions
+        if: env.FOCUSED == 'true'
+        run: |
+          node scripts/run-suites.mjs --suite bench-integrity qualification-efficiency plan-intent permanent-suites --no-cache --report-dir "$RUNNER_TEMP/modernization-bench"
+          node scripts/run-suites.mjs --suite artifact-contracts sim-not-run-fails-the-file --no-cache --report-dir "$RUNNER_TEMP/modernization-not-run"
