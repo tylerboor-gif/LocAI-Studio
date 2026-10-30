@@ -42,7 +42,7 @@ def main():
                 if p in candidates:protected[p].add(source+' exact '+p)
                 if p.endswith(('.md','.json','.txt')) and p not in visited:queue.append(p)
             elif p.rstrip('/') in directories:
-                if not directory_binding:continue # prose/navigation does not require every descendant to stay live
+                if not directory_binding:continue # inline directory prose is not a descendant residency contract
                 # These audited packagers enumerate available current files; actual
                 # package-hygiene verification remains required after migration.
                 if source in packagers:continue
@@ -64,48 +64,10 @@ def main():
             token=m.group(2)
             if token=='docs' and not p.endswith(('.md','.json')):
                 before=text[max(0,m.start()-100):m.start()]
-                direct=re.search(r'(?:readdirSync|readdir|walk|glob|join|resolve)\s*\(\s*
-        if p.endswith('.json'):
-            try:data=json.loads(text)
-            except json.JSONDecodeError:continue
-            def walk(x):
-                if isinstance(x,str):reference(p,x)
-                elif isinstance(x,list):
-                    for v in x:walk(v)
-                elif isinstance(x,dict):
-                    for v in x.values():walk(v)
-            walk(data)
-        if p.endswith('.md'):
-            for link in re.findall(r'\]\(([^)\s]+)(?:\s+[^)]*)?\)',text):reference(p,link,directory_binding=True)
-    removed=[dict(path=p,blob=x['blob'],mode=x['mode'],bytes=x['bytes'],sha256=x['sha256'],version=(re.search(r'v(\d+(?:\.\d+)+)',p).group(1) if re.search(r'v(\d+(?:\.\d+)+)',p) else 'historical/unversioned'),rationale='generated historical payload; verified private archive; no active literal, directory, glob, referenced JSON or current-doc dependency found',references=[]) for p,x in candidates.items() if p not in protected]
-    result=dict(schema=1,status='PROPOSED_RESTORE_BACKED_GENERATED_PAYLOAD_RETIREMENT',source_commit=BASE,source_tree=archived['source_tree'],assessed_source=cmd('git','rev-parse','HEAD').decode().strip(),archive_sha256=receipt['archive_sha256'],manifest_sha256=receipt['manifest_sha256'],archive_url=receipt['release_url'],removed=sorted(removed,key=lambda x:x['path']),consolidated=[],retired_test_files=[],claims_removed=[],reference_check=dict(files_scanned=len(visited),protected_candidates=len(protected),directory_and_dynamic_scopes=patterns,exemptions_with_replacement={'tests/bench-integrity/v6843-evidence-hygiene.ts':'pinned original replay plus restore-backed path ledger; hosted PASS 41146829128','scripts/archive-baseline.py':'reads original committed Git tree, not candidate working-tree evidence','scripts/plan-evidence-retirement.py':'this analysis script; never a product input'},packager_directory_enumeration='audited current-tree enumeration; package-hygiene must pass after migration',limitations='conservative lexical/referenced-data closure, not a runtime filesystem trace; no final full release or owner/platform acceptance claimed'),count=len(removed),bytes=sum(x['bytes'] for x in removed))
-    output=work/('retirement-plan-'+os.environ['GITHUB_SHA']+'.json');output.write_text(json.dumps(result,separators=(',',':'))+'\n')
-    cmd('gh','release','upload',TAG,str(output),'--repo',REPO)
-    print('RETIREMENT_PLAN_JSON='+json.dumps(result,separators=(',',':')))
-if __name__=='__main__':main()
-,before)
-                assigned=re.search(r'(?:const|let)\s+(\w+)\s*=\s*
-        if p.endswith('.json'):
-            try:data=json.loads(text)
-            except json.JSONDecodeError:continue
-            def walk(x):
-                if isinstance(x,str):reference(p,x)
-                elif isinstance(x,list):
-                    for v in x:walk(v)
-                elif isinstance(x,dict):
-                    for v in x.values():walk(v)
-            walk(data)
-        if p.endswith('.md'):
-            for link in re.findall(r'\]\(([^)\s]+)(?:\s+[^)]*)?\)',text):reference(p,link)
-    removed=[dict(path=p,blob=x['blob'],mode=x['mode'],bytes=x['bytes'],sha256=x['sha256'],version=(re.search(r'v(\d+(?:\.\d+)+)',p).group(1) if re.search(r'v(\d+(?:\.\d+)+)',p) else 'historical/unversioned'),rationale='generated historical payload; verified private archive; no active literal, directory, glob, referenced JSON or current-doc dependency found',references=[]) for p,x in candidates.items() if p not in protected]
-    result=dict(schema=1,status='PROPOSED_RESTORE_BACKED_GENERATED_PAYLOAD_RETIREMENT',source_commit=BASE,source_tree=archived['source_tree'],assessed_source=cmd('git','rev-parse','HEAD').decode().strip(),archive_sha256=receipt['archive_sha256'],manifest_sha256=receipt['manifest_sha256'],archive_url=receipt['release_url'],removed=sorted(removed,key=lambda x:x['path']),consolidated=[],retired_test_files=[],claims_removed=[],reference_check=dict(files_scanned=len(visited),protected_candidates=len(protected),directory_and_dynamic_scopes=patterns,exemptions_with_replacement={'tests/bench-integrity/v6843-evidence-hygiene.ts':'pinned original replay plus restore-backed path ledger; hosted PASS 41146829128','scripts/archive-baseline.py':'reads original committed Git tree, not candidate working-tree evidence','scripts/plan-evidence-retirement.py':'this analysis script; never a product input'},packager_directory_enumeration='audited current-tree enumeration; package-hygiene must pass after migration',limitations='conservative lexical/referenced-data closure, not a runtime filesystem trace; no final full release or owner/platform acceptance claimed'),count=len(removed),bytes=sum(x['bytes'] for x in removed))
-    output=work/('retirement-plan-'+os.environ['GITHUB_SHA']+'.json');output.write_text(json.dumps(result,separators=(',',':'))+'\n')
-    cmd('gh','release','upload',TAG,str(output),'--repo',REPO)
-    print('RETIREMENT_PLAN_JSON='+json.dumps(result,separators=(',',':')))
-if __name__=='__main__':main()
-,before)
+                direct=re.search(r'(?:readdirSync|readdir|walk|glob|join|resolve)\s*\(\s*$',before)
+                assigned=re.search(r'(?:const|let)\s+(\w+)\s*=\s*$',before)
                 used=assigned and re.search(r'(?:readdirSync|readdir|walk|glob)\s*\(\s*'+re.escape(assigned.group(1))+r'\b',text)
-                if not direct and not used:continue # e.g. filename-filter segment comparison
+                if not direct and not used:continue # filename segment comparison is not a file read
             if 'docs' in token or p.endswith(('.md','.json')):reference(p,token)
         if p.endswith('.json'):
             try:data=json.loads(text)
@@ -118,7 +80,7 @@ if __name__=='__main__':main()
                     for v in x.values():walk(v)
             walk(data)
         if p.endswith('.md'):
-            for link in re.findall(r'\]\(([^)\s]+)(?:\s+[^)]*)?\)',text):reference(p,link)
+            for link in re.findall(r'\]\(([^)\s]+)(?:\s+[^)]*)?\)',text):reference(p,link,directory_binding=True)
     removed=[dict(path=p,blob=x['blob'],mode=x['mode'],bytes=x['bytes'],sha256=x['sha256'],version=(re.search(r'v(\d+(?:\.\d+)+)',p).group(1) if re.search(r'v(\d+(?:\.\d+)+)',p) else 'historical/unversioned'),rationale='generated historical payload; verified private archive; no active literal, directory, glob, referenced JSON or current-doc dependency found',references=[]) for p,x in candidates.items() if p not in protected]
     result=dict(schema=1,status='PROPOSED_RESTORE_BACKED_GENERATED_PAYLOAD_RETIREMENT',source_commit=BASE,source_tree=archived['source_tree'],assessed_source=cmd('git','rev-parse','HEAD').decode().strip(),archive_sha256=receipt['archive_sha256'],manifest_sha256=receipt['manifest_sha256'],archive_url=receipt['release_url'],removed=sorted(removed,key=lambda x:x['path']),consolidated=[],retired_test_files=[],claims_removed=[],reference_check=dict(files_scanned=len(visited),protected_candidates=len(protected),directory_and_dynamic_scopes=patterns,exemptions_with_replacement={'tests/bench-integrity/v6843-evidence-hygiene.ts':'pinned original replay plus restore-backed path ledger; hosted PASS 41146829128','scripts/archive-baseline.py':'reads original committed Git tree, not candidate working-tree evidence','scripts/plan-evidence-retirement.py':'this analysis script; never a product input'},packager_directory_enumeration='audited current-tree enumeration; package-hygiene must pass after migration',limitations='conservative lexical/referenced-data closure, not a runtime filesystem trace; no final full release or owner/platform acceptance claimed'),count=len(removed),bytes=sum(x['bytes'] for x in removed))
     output=work/('retirement-plan-'+os.environ['GITHUB_SHA']+'.json');output.write_text(json.dumps(result,separators=(',',':'))+'\n')

@@ -18,6 +18,8 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Validate planner syntax before expensive work
+        run: python3 -c "import ast,pathlib; ast.parse(pathlib.Path('scripts/plan-evidence-retirement.py').read_text())"
       - name: Trace retained code and data references before proposing any removal
         env:
           GH_TOKEN: ${{ github.token }}
